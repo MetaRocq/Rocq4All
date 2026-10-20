@@ -25,7 +25,9 @@
 
     The round trip is exact up to the universe sets, which are AVL trees
     and come back only up to [Equal] ([env_equiv]); concretely, the parser
-    returns [canon_env Σ]. *)
+    returns [canon_env Σ].  Conversely, every parsed environment is
+    exportable ([parse_env_exportable]), so printing it again is again
+    read back ([parse_print_parse]). *)
 From Stdlib Require Import List NArith Lia MSetProperties SetoidList.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes Environment.
@@ -198,6 +200,17 @@ Definition cstW (c : constant_body) :=
 Definition c_cst_line (tb : table) := c_pair c_kername (c_cst (c_ref tb)).
 Definition c_mib_line (tb : table) := c_pair c_kername (c_mib (c_ref tb)).
 
+(** The printer prints references as numbers: the encoders of declaration
+    lines do not depend on the table. *)
+Definition enc_cst_line := enc (c_cst_line empty_table).
+Definition enc_mib_line := enc (c_mib_line empty_table).
+
+Lemma enc_cst_line_table tb x rest : enc (c_cst_line tb) x rest = enc_cst_line x rest.
+Proof. reflexivity. Qed.
+
+Lemma enc_mib_line_table tb x rest : enc (c_mib_line tb) x rest = enc_mib_line x rest.
+Proof. reflexivity. Qed.
+
 Definition emit_line (L : list token) (ws : wstate) : wstate :=
   mk_wstate (w_next ws) (List.rev_append L (w_out ws)).
 
@@ -206,10 +219,10 @@ Definition print_decl (kd : kername * global_decl) (ws : wstate) : wstate :=
   match snd kd with
   | ConstantDecl c =>
     let '(ws, b) := cstW c ws in
-    emit_line (TKw KConstant :: enc (c_cst_line empty_table) (fst kd, b) [TNl]) ws
+    emit_line (TKw KConstant :: enc_cst_line (fst kd, b) [TNl]) ws
   | InductiveDecl m =>
     let '(ws, b) := mibW m ws in
-    emit_line (TKw KInductive :: enc (c_mib_line empty_table) (fst kd, b) [TNl]) ws
+    emit_line (TKw KInductive :: enc_mib_line (fst kd, b) [TNl]) ws
   end.
 
 Definition print_header (Σ : global_env) : list token :=
@@ -224,6 +237,10 @@ Definition print_env_tokens (Σ : global_env) : list token :=
   List.rev' (w_out (print_decls (declarations Σ) (mk_wstate 0 (List.rev' (print_header Σ))))).
 
 Definition print_env (Σ : global_env) : string := serialize (print_env_tokens Σ).
+
+(** Printing refuses environments outside the format. *)
+Definition print_env_checked (Σ : global_env) : option string :=
+  if exportable_env Σ then Some (print_env Σ) else None.
 
 (** ** The parser *)
 
@@ -264,7 +281,7 @@ Definition parse_env_tokens (toks : list token) : option global_env :=
     | Some (univs, TNl :: TKw KRetro :: toks) =>
       match dec c_retro toks with
       | Some (retro, TNl :: toks) =>
-        match run env_step (length toks) (mk_rstate empty_table []) toks with
+        match run env_step toks (mk_rstate empty_table []) toks with
         | Some st => Some {| universes := univs; declarations := rs_decls st; retroknowledge := retro |}
         | None => None
         end
@@ -420,21 +437,19 @@ Lemma print_decl_spec kn d ws st :
 Proof.
   intros hn hwf hex. destruct d as [c|m]; cbn [print_decl snd fst canon_decl].
   - destruct (prints_cst c hex ws st hn hwf) as (L & ws1 & b & tb1 & e & o & r & n & wf & x & hb).
-    rewrite e. exists (L ++ TKw KConstant :: enc (c_cst_line empty_table) (kn, b) [TNl]), tb1.
+    rewrite e. exists (L ++ TKw KConstant :: enc_cst_line (kn, b) [TNl]), tb1.
     split; [cbn; now rewrite o, rev_append_app|]. split; [exact n|]. split; [exact wf|].
     apply Runs_app with (mk_rstate tb1 (rs_decls st)); [exact r|].
     apply Runs_step; [discriminate|]. intros rest. cbn [List.app env_step rs_table rs_decls].
-    change (enc (c_cst_line empty_table) (kn, b) [TNl]) with (enc (c_cst_line tb1) (kn, b) [TNl]).
-    rewrite <- enc_app. cbn [List.app].
+    rewrite <- (enc_cst_line_table tb1), <- enc_app. cbn [List.app].
     rewrite (enc_dec (c_cst_line tb1) (kn, b) (kn, canon_cst c)); [reflexivity|].
     split; [reflexivity|]. apply hb, table_ext_refl.
   - destruct (prints_mib m hex ws st hn hwf) as (L & ws1 & b & tb1 & e & o & r & n & wf & x & hb).
-    rewrite e. exists (L ++ TKw KInductive :: enc (c_mib_line empty_table) (kn, b) [TNl]), tb1.
+    rewrite e. exists (L ++ TKw KInductive :: enc_mib_line (kn, b) [TNl]), tb1.
     split; [cbn; now rewrite o, rev_append_app|]. split; [exact n|]. split; [exact wf|].
     apply Runs_app with (mk_rstate tb1 (rs_decls st)); [exact r|].
     apply Runs_step; [discriminate|]. intros rest. cbn [List.app env_step rs_table rs_decls].
-    change (enc (c_mib_line empty_table) (kn, b) [TNl]) with (enc (c_mib_line tb1) (kn, b) [TNl]).
-    rewrite <- enc_app. cbn [List.app].
+    rewrite <- (enc_mib_line_table tb1), <- enc_app. cbn [List.app].
     rewrite (enc_dec (c_mib_line tb1) (kn, b) (kn, canon_mib m)); [reflexivity|].
     split; [reflexivity|]. apply hb, table_ext_refl.
 Qed.
@@ -532,68 +547,38 @@ Definition env_equiv (Σ Σ' : global_env) : Prop :=
   Forall2 kdecl_equiv (declarations Σ) (declarations Σ') /\
   retroknowledge Σ = retroknowledge Σ'.
 
-Section EquivalenceProofs.
-  Lemma cstrs_equal_refl cs : UnivConstraintSet.Equal cs cs.
-  Proof. now intros x. Qed.
-  Lemma cstrs_equal_sym cs cs' : UnivConstraintSet.Equal cs cs' -> UnivConstraintSet.Equal cs' cs.
-  Proof. intros h x. now rewrite h. Qed.
-  Lemma cstrs_equal_trans cs1 cs2 cs3 :
-    UnivConstraintSet.Equal cs1 cs2 -> UnivConstraintSet.Equal cs2 cs3 -> UnivConstraintSet.Equal cs1 cs3.
-  Proof. intros h1 h2 x. now rewrite h1, h2. Qed.
-  Lemma levels_equal_refl ls : LevelSet.Equal ls ls.
-  Proof. now intros x. Qed.
-  Lemma levels_equal_sym ls ls' : LevelSet.Equal ls ls' -> LevelSet.Equal ls' ls.
-  Proof. intros h x. now rewrite h. Qed.
-  Lemma levels_equal_trans ls1 ls2 ls3 :
-    LevelSet.Equal ls1 ls2 -> LevelSet.Equal ls2 ls3 -> LevelSet.Equal ls1 ls3.
-  Proof. intros h1 h2 x. now rewrite h1, h2. Qed.
+Lemma univdecl_equiv_refl u : univdecl_equiv u u.
+Proof. destruct u as [|[]]; cbn; split; reflexivity. Qed.
+Lemma univdecl_equiv_sym u v : univdecl_equiv u v -> univdecl_equiv v u.
+Proof. destruct u as [|[]], v as [|[]]; cbn; intuition (subst; auto; now symmetry). Qed.
+Lemma univdecl_equiv_trans u v w : univdecl_equiv u v -> univdecl_equiv v w -> univdecl_equiv u w.
+Proof.
+  destruct u as [|[]], v as [|[]], w as [|[]]; cbn; intuition (subst; auto; etransitivity; eassumption).
+Qed.
 
-  Lemma univdecl_equiv_refl u : univdecl_equiv u u.
-  Proof. destruct u as [|[]]; cbn; auto using cstrs_equal_refl. Qed.
-  Lemma univdecl_equiv_sym u v : univdecl_equiv u v -> univdecl_equiv v u.
-  Proof. destruct u as [|[]], v as [|[]]; cbn; intuition auto using cstrs_equal_sym. Qed.
-  Lemma univdecl_equiv_trans u v w : univdecl_equiv u v -> univdecl_equiv v w -> univdecl_equiv u w.
-  Proof.
-    destruct u as [|[]], v as [|[]], w as [|[]]; cbn; intuition (subst; eauto using cstrs_equal_trans).
-  Qed.
-
-  Lemma decl_equiv_refl d : decl_equiv d d.
-  Proof. destruct d; repeat split; auto using univdecl_equiv_refl. Qed.
-  Lemma decl_equiv_sym d d' : decl_equiv d d' -> decl_equiv d' d.
-  Proof.
-    destruct d, d'; cbn; try contradiction; unfold constant_equiv, mib_equiv;
-      intuition auto using univdecl_equiv_sym.
-  Qed.
-  Lemma decl_equiv_trans d1 d2 d3 : decl_equiv d1 d2 -> decl_equiv d2 d3 -> decl_equiv d1 d3.
-  Proof.
-    destruct d1, d2, d3; cbn; try contradiction; unfold constant_equiv, mib_equiv;
-      intuition (try congruence; eauto using univdecl_equiv_trans).
-  Qed.
-
-  Lemma Forall2_refl' {A} (P : A -> A -> Prop) l : (forall x, P x x) -> Forall2 P l l.
-  Proof. intros h. induction l; constructor; auto. Qed.
-  Lemma Forall2_sym' {A} (P : A -> A -> Prop) l l' :
-    (forall x y, P x y -> P y x) -> Forall2 P l l' -> Forall2 P l' l.
-  Proof. intros h. induction 1; constructor; auto. Qed.
-  Lemma Forall2_trans' {A} (P : A -> A -> Prop) l1 l2 l3 :
-    (forall x y z, P x y -> P y z -> P x z) -> Forall2 P l1 l2 -> Forall2 P l2 l3 -> Forall2 P l1 l3.
-  Proof.
-    intros h hl. induction hl in l3 |- *; intros hl'; inversion hl'; subst; constructor; eauto.
-  Qed.
-End EquivalenceProofs.
+Lemma decl_equiv_refl d : decl_equiv d d.
+Proof. destruct d; repeat split; auto using univdecl_equiv_refl. Qed.
+Lemma decl_equiv_sym d d' : decl_equiv d d' -> decl_equiv d' d.
+Proof.
+  destruct d, d'; cbn; try contradiction; unfold constant_equiv, mib_equiv;
+    intuition auto using univdecl_equiv_sym.
+Qed.
+Lemma decl_equiv_trans d1 d2 d3 : decl_equiv d1 d2 -> decl_equiv d2 d3 -> decl_equiv d1 d3.
+Proof.
+  destruct d1, d2, d3; cbn; try contradiction; unfold constant_equiv, mib_equiv;
+    intuition (try congruence; eauto using univdecl_equiv_trans).
+Qed.
 
 #[export] Instance env_equiv_equivalence : Equivalence env_equiv.
 Proof.
   split.
-  - intros Σ. split; [apply levels_equal_refl|]. split; [apply cstrs_equal_refl|].
-    split; [|reflexivity]. apply Forall2_refl'. intros kd. split; [reflexivity|apply decl_equiv_refl].
-  - intros Σ Σ' (h1 & h2 & h3 & h4). split; [now apply levels_equal_sym|].
-    split; [now apply cstrs_equal_sym|]. split; [|now symmetry].
-    eapply Forall2_sym'; [|exact h3]. intros kd kd' [e d]. split; [now symmetry|now apply decl_equiv_sym].
+  - intros Σ. split; [reflexivity|]. split; [reflexivity|]. split; [|reflexivity].
+    apply Forall2_same. intros kd. split; [reflexivity|apply decl_equiv_refl].
+  - intros Σ Σ' (h1 & h2 & h3 & h4). split; [now symmetry|]. split; [now symmetry|]. split; [|now symmetry].
+    eapply Forall2_symP; [|exact h3]. intros kd kd' [e d]. split; [now symmetry|now apply decl_equiv_sym].
   - intros Σ1 Σ2 Σ3 (h1 & h2 & h3 & h4) (h1' & h2' & h3' & h4').
-    split; [eapply levels_equal_trans; eassumption|].
-    split; [eapply cstrs_equal_trans; eassumption|]. split; [|congruence].
-    eapply Forall2_trans'; [|exact h3|exact h3'].
+    split; [etransitivity; eassumption|]. split; [etransitivity; eassumption|]. split; [|congruence].
+    eapply Forall2_trans; [|exact h3|exact h3'].
     intros kd1 kd2 kd3 [e d] [e' d']. split; [congruence|eapply decl_equiv_trans; eassumption].
 Qed.
 
@@ -697,17 +682,14 @@ Proof.
     unfold cstW, pairW, retW; cbn [cst_type cst_body cst_universes cst_relevance].
     match goal with |- context [print_term ?t ws] => destruct (print_term t ws) as [ws1 i] end.
     match goal with |- context [optW print_term ?o ws1] => destruct (optW print_term o ws1) as [ws2 ob] end.
-    unfold emit_line. now rewrite (enc_cst_line_ext empty_table kn i ob u u' _ [TNl] h).
+    unfold emit_line, enc_cst_line. now rewrite (enc_cst_line_ext empty_table kn i ob u u' _ [TNl] h).
   - destruct m as [fin np ps bs u var], m' as [fin' np' ps' bs' u' var'].
     destruct h as (e1 & e2 & e3 & e4 & h & e6); cbn in e1, e2, e3, e4, h, e6; subst.
     unfold mibW, pairW, retW; cbn [ind_finite ind_npars ind_params ind_bodies ind_universes ind_variance].
     match goal with |- context [ctxW ?g ws] => destruct (ctxW g ws) as [ws1 ctx] end.
     match goal with |- context [listW ibodyW ?l ws1] => destruct (listW ibodyW l ws1) as [ws2 bods] end.
-    unfold emit_line. now rewrite (enc_mib_line_ext empty_table kn _ _ ctx bods u u' _ [TNl] h).
+    unfold emit_line, enc_mib_line. now rewrite (enc_mib_line_ext empty_table kn _ _ ctx bods u u' _ [TNl] h).
 Qed.
-
-Lemma Forall2_rev {A B} (P : A -> B -> Prop) l l' : Forall2 P l l' -> Forall2 P (List.rev l) (List.rev l').
-Proof. induction 1; cbn; [constructor|]. apply Forall2_app; auto. Qed.
 
 Lemma print_decls_ext decls decls' ws :
   Forall2 kdecl_equiv decls decls' -> print_decls decls ws = print_decls decls' ws.
@@ -784,3 +766,109 @@ Proof.
   - intros _. now apply print_env_tokens_injective.
   - intros he. exfalso. now apply ne, print_env_tokens_ext.
 Qed.
+
+Theorem parse_print_env_checked Σ s :
+  print_env_checked Σ = Some s -> parse_env s = Some (canon_env Σ).
+Proof.
+  unfold print_env_checked. destruct (exportable_env Σ) eqn:hex; [|discriminate].
+  intros [= <-]. now apply parse_print_env_canon.
+Qed.
+
+(** ** The converse: every parsed environment is exportable *)
+
+Lemma exportable_oterm_inv o :
+  match o with None => True | Some t => exportable t = true end -> exportable_oterm o = true.
+Proof. now destruct o. Qed.
+
+Ltac exportable_finish :=
+  repeat (apply andb_true_intro; split);
+  first [ assumption | now apply forallb_Forall | now apply exportable_oterm_inv ].
+
+Section DeclInv.
+  Context {B : Type} {R : B -> term -> Prop} (cT : codec R)
+    (hT : dec_inv (fun t => exportable t = true) (dec cT)).
+
+  Lemma dec_inv_cdecl : dec_inv (fun d => exportable_cdecl d = true) (dec (c_cdecl cT)).
+  Proof.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros d hd. dec_inv_clean.
+    unfold exportable_cdecl. exportable_finish.
+  Qed.
+
+  Lemma dec_inv_ctx : dec_inv (fun Γ => exportable_ctx Γ = true) (dec (c_ctx cT)).
+  Proof.
+    pose proof dec_inv_cdecl.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros Γ h. now apply forallb_Forall.
+  Qed.
+
+  Lemma dec_inv_cbody : dec_inv (fun c => exportable_cbody c = true) (dec (c_cbody cT)).
+  Proof.
+    pose proof dec_inv_ctx.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros c hc. dec_inv_clean.
+    unfold exportable_cbody. exportable_finish.
+  Qed.
+
+  Lemma dec_inv_pbody : dec_inv (fun p => exportable_pbody p = true) (dec (c_pbody cT)).
+  Proof.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros p hp. dec_inv_clean.
+    unfold exportable_pbody. exportable_finish.
+  Qed.
+
+  Lemma dec_inv_ibody : dec_inv (fun b => exportable_ibody b = true) (dec (c_ibody cT)).
+  Proof.
+    pose proof dec_inv_ctx. pose proof dec_inv_cbody. pose proof dec_inv_pbody.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros b hb. dec_inv_clean.
+    unfold exportable_ibody. exportable_finish.
+  Qed.
+
+  Lemma dec_inv_mib : dec_inv (fun m => exportable_decl (InductiveDecl m) = true) (dec (c_mib cT)).
+  Proof.
+    pose proof dec_inv_ctx. pose proof dec_inv_ibody.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros m hm. dec_inv_clean.
+    cbn [exportable_decl]. exportable_finish.
+  Qed.
+
+  Lemma dec_inv_cst : dec_inv (fun c => exportable_decl (ConstantDecl c) = true) (dec (c_cst cT)).
+  Proof.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros c hc. dec_inv_clean.
+    cbn [exportable_decl]. exportable_finish.
+  Qed.
+End DeclInv.
+
+Definition rstate_exportable (st : rstate) : Prop :=
+  table_exportable (rs_table st) /\ forallb (fun kd => exportable_decl (snd kd)) (rs_decls st) = true.
+
+Lemma env_step_exportable st toks st' toks' :
+  rstate_exportable st -> env_step st toks = Some (st', toks') -> rstate_exportable st'.
+Proof.
+  intros [htb hds] e. unfold env_step in e.
+  destruct toks as [|[| |[]|] toks]; try discriminate.
+  - destruct (parse_term_line (rs_table st) toks) as [[tb toks1]|] eqn:el; [|discriminate].
+    injection e as <- <-. split; [|exact hds]. eapply parse_term_line_exportable; eassumption.
+  - destruct (dec (c_cst_line (rs_table st)) toks) as [[[kn c] [|[] toks1]]|] eqn:ed; try discriminate.
+    injection e as <- <-. split; [exact htb|]. cbn [rs_decls forallb snd]. rewrite hds, andb_true_r.
+    refine (dec_inv_use _ _ _ _ _ _ _ ed _); [apply dec_inv_pair; [apply dec_inv_top|]|].
+    + apply dec_inv_cst. now apply dec_inv_ref.
+    + now intros [_ h].
+  - destruct (dec (c_mib_line (rs_table st)) toks) as [[[kn m] [|[] toks1]]|] eqn:ed; try discriminate.
+    injection e as <- <-. split; [exact htb|]. cbn [rs_decls forallb snd]. rewrite hds, andb_true_r.
+    refine (dec_inv_use _ _ _ _ _ _ _ ed _); [apply dec_inv_pair; [apply dec_inv_top|]|].
+    + apply dec_inv_mib. now apply dec_inv_ref.
+    + now intros [_ h].
+Qed.
+
+Theorem parse_env_exportable s Σ : parse_env s = Some Σ -> exportable_env Σ = true.
+Proof.
+  unfold parse_env, parse_env_tokens. destruct (lex s) as [toks|]; [|discriminate].
+  intros e. repeat match type of e with
+  | context [match ?x with _ => _ end] => destruct x eqn:?; try discriminate
+  end.
+  injection e as <-. unfold exportable_env. cbn [declarations].
+  match goal with h : run env_step _ _ _ = Some _ |- _ =>
+    refine (proj2 (run_inv env_step rstate_exportable env_step_exportable _ _ _ _ _ h)) end.
+  split; [apply empty_table_exportable|reflexivity].
+Qed.
+
+(** Every parsed environment prints and parses back to itself, up to the
+    canonical form of its universe sets. *)
+Corollary parse_print_parse s Σ : parse_env s = Some Σ -> parse_env (print_env Σ) = Some (canon_env Σ).
+Proof. intros e. apply parse_print_env_canon, (parse_env_exportable s), e. Qed.

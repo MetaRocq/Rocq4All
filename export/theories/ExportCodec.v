@@ -130,6 +130,11 @@ Definition c_num : lcodec N :=
     (fun b l rest => eq_refl)
     (fun b a rest (e : b = a) => f_equal (fun x => Some (x, rest)) e).
 
+(** [N.to_nat] on a parsed number allocates a unary nat, also for a bogus
+    number in a malformed file.  The format uses [nat] only for de Bruijn
+    indices, constructor and parameter counts, recursive argument
+    positions and module-functor indices of the Ast, all small in
+    legitimate files; the Ast itself stores these as [nat]. *)
 Definition c_nat : lcodec nat :=
   c_lview c_num N.of_nat (fun n => Some (N.to_nat n)) (fun n => f_equal Some (Nat2N.id n)).
 
@@ -149,22 +154,6 @@ Definition c_kw : lcodec keyword :=
 Definition c_enum {A} (to : A -> keyword) (from : keyword -> option A)
   (h : forall a, from (to a) = Some a) : lcodec A :=
   c_lview c_kw to from h.
-
-(** [expect k] consumes the keyword [k]. *)
-Definition expect (k : keyword) (toks : list token) : option (list token) :=
-  match toks with
-  | TKw k' :: toks => if keyword_eqb k k' then Some toks else None
-  | _ => None
-  end.
-
-Lemma expect_kw k rest : expect k (TKw k :: rest) = Some rest.
-Proof. cbn. now destruct (keyword_eqb_spec k k). Qed.
-
-Definition expect_nl (toks : list token) : option (list token) :=
-  match toks with
-  | TNl :: toks => Some toks
-  | _ => None
-  end.
 
 (** ** Pairs and options *)
 
@@ -373,3 +362,77 @@ Definition c_llist {A} (c : lcodec A) : lcodec (list A) := c_weaken (c_list c) F
 Definition c_loption {A} (c : lcodec A) : lcodec (option A) := c_weaken (c_option c) option_rel_eq.
 Definition c_lpair {A1 A2} (c1 : lcodec A1) (c2 : lcodec A2) : lcodec (A1 * A2) :=
   c_weaken (c_pair c1 c2) prod_rel_eq.
+
+(** ** Invariants of parsers
+
+    [dec_inv P d]: everything that [d] parses satisfies [P].  This is the
+    converse direction of the round trips: e.g. parsed terms are always
+    exportable. *)
+Definition dec_inv {A} (P : A -> Prop) (d : list token -> option (A * list token)) : Prop :=
+  forall toks a toks', d toks = Some (a, toks') -> P a.
+
+Lemma dec_inv_top {A} (d : list token -> option (A * list token)) : dec_inv (fun _ => True) d.
+Proof. now intros. Qed.
+
+Lemma dec_inv_impl {A} (P Q : A -> Prop) d : dec_inv P d -> (forall a, P a -> Q a) -> dec_inv Q d.
+Proof. intros h hq toks a toks' e. eapply hq, h, e. Qed.
+
+Lemma dec_inv_use {A} (P : A -> Prop) d toks a toks' (Q : Prop) :
+  dec_inv P d -> d toks = Some (a, toks') -> (P a -> Q) -> Q.
+Proof. intros h e hq. eapply hq, h, e. Qed.
+
+Lemma dec_inv_view {A0 A} (P0 : A0 -> Prop) d (gA : A0 -> option A) :
+  dec_inv P0 d -> dec_inv (fun a => exists a0, P0 a0 /\ gA a0 = Some a) (dec_view d gA).
+Proof.
+  intros h toks a toks' e. unfold dec_view in e.
+  destruct (d toks) as [[a0 t]|] eqn:e0; [|discriminate].
+  destruct (gA a0) eqn:eg; [|discriminate]. injection e as <- <-.
+  exists a0. split; [eapply h; eassumption|exact eg].
+Qed.
+
+Lemma dec_inv_pair {A1 A2} (P1 : A1 -> Prop) (P2 : A2 -> Prop) d1 d2 :
+  dec_inv P1 d1 -> dec_inv P2 d2 -> dec_inv (fun a => P1 (fst a) /\ P2 (snd a)) (dec_pair d1 d2).
+Proof.
+  intros h1 h2 toks a toks' e. unfold dec_pair in e.
+  destruct (d1 toks) as [[a1 t1]|] eqn:e1; [|discriminate].
+  destruct (d2 t1) as [[a2 t2]|] eqn:e2; [|discriminate]. injection e as <- <-.
+  split; [eapply h1; eassumption|eapply h2; eassumption].
+Qed.
+
+Lemma dec_inv_option {A} (P : A -> Prop) d :
+  dec_inv P d -> dec_inv (fun o => match o with None => True | Some a => P a end) (dec_option d).
+Proof.
+  intros h toks o toks' e. unfold dec_option in e.
+  destruct toks as [|[| |[]|] toks]; try discriminate.
+  - injection e as <- <-. exact I.
+  - destruct (d toks) as [[a t]|] eqn:e1; [|discriminate]. injection e as <- <-. eapply h; eassumption.
+Qed.
+
+Lemma dec_inv_list {A} (P : A -> Prop) d : dec_inv P d -> dec_inv (Forall P) (dec_list d).
+Proof.
+  intros h toks l toks' e. unfold dec_list in e.
+  assert (forall n s s', Forall P (fst s) -> iter n (dec_list_step d) s = Some s' -> Forall P (fst s'))
+    as hiter.
+  { induction n as [|n ih]; cbn; intros s s' hs e'; [now injection e' as <-|].
+    unfold dec_list_step in e'. destruct (d (snd s)) as [[a t]|] eqn:ea; [|discriminate].
+    eapply ih; [|exact e']. constructor; [eapply h; eassumption|exact hs]. }
+  destruct toks as [|[[|p]| | |] toks]; try discriminate.
+  - injection e as <- <-. constructor.
+  - rewrite rep_iter in e. destruct (iter _ _ _) as [[acc t]|] eqn:ei; [|discriminate].
+    injection e as <- <-. unfold List.rev'. rewrite <- List.rev_alt. apply Forall_rev.
+    exact (hiter _ ([], toks) _ (Forall_nil _) ei).
+Qed.
+
+(** Proves [dec_inv ?P (dec c)] by the structure of [c], computing [?P];
+    the parsers of children are handled by hypotheses. *)
+Ltac dec_inv_auto :=
+  repeat first [ eassumption | apply dec_inv_pair | apply dec_inv_list | apply dec_inv_option
+               | apply dec_inv_view | apply dec_inv_top ].
+
+(** Destructs an invariant computed by [dec_inv_auto]. *)
+Ltac dec_inv_clean :=
+  repeat (cbv beta in *; match goal with
+  | h : _ /\ _ |- _ => destruct h
+  | h : exists _, _ |- _ => let x := fresh "x" in destruct h as [x h]
+  | h : Some _ = Some _ |- _ => injection h as <-
+  end); cbn [fst snd] in *.

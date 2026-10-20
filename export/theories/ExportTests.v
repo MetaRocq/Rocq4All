@@ -72,8 +72,16 @@ Example odd_names_roundtrip :
 3 ") (tConst (MPfile [""; "12"], " ") []) (tRel 0)) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Unsupported constructors are printed but not parsed. *)
+(** Unsupported constructors are printed by the total printer but not
+    parsed, and refused by the checked printer. *)
 Example var_not_parsed : parse_term_file (print_term_file (tApp (tVar "x") [tRel 0])) = None.
+Proof. vm_compute. reflexivity. Qed.
+Example var_not_printed : print_term_file_checked (tApp (tVar "x") [tRel 0]) = None.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A bogus netstring length is rejected without allocating it. *)
+Example bogus_length_not_parsed :
+  parse_term_file "t 0 const MF 1 99999999999999999999:x" = None.
 Proof. vm_compute. reflexivity. Qed.
 
 Example truncated_not_parsed :
@@ -86,6 +94,27 @@ Definition file_of_lines (ls : list string) : string :=
   String.concat "" (map (fun l => l ++ " " ++ String.String Byte.x0a String.EmptyString) ls).
 
 Example hand_written_parsed : parse_term_file (file_of_lines ["t 0 rel 7"]) = Some (tRel 7).
+Proof. vm_compute. reflexivity. Qed.
+
+(** The lexer also accepts a newline or the end of the input right after
+    a number, netstring or keyword. *)
+Definition nl : string := String.String Byte.x0a String.EmptyString.
+
+Example hand_written_no_spaces :
+  parse_term_file ("t 0 rel 7" ++ nl ++ "t 1 sort SP" ++ nl ++ "t 2 const MF 1 1:M 0 1:x 0" ++ nl ++
+                   "t 3 app 0 2 1 2" ++ nl) =
+  Some (tApp (tRel 7) [tSort Sort.sProp; tConst (MPfile ["M"], "x") []]).
+Proof. vm_compute. reflexivity. Qed.
+
+Definition hand_written_env : string :=
+  "R4A 1" ++ nl ++ "U 0 0" ++ nl ++ "K - - - -" ++ nl ++
+  "t 0 sort SP" ++ nl ++ "c MF 1 1:M 0 1:x 0 - M R" ++ nl.
+
+Example hand_written_env_parsed :
+  match parse_env hand_written_env with
+  | Some Σ => (List.length (declarations Σ) =? 1) && env_roundtrip Σ
+  | None => false
+  end = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** A forward reference is rejected, and so is a wrong id. *)

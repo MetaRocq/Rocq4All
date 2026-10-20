@@ -3,7 +3,8 @@
 
     The fixed keywords of the export format.  A keyword is printed as its
     string followed by a space; the lexer reads the string up to the next
-    space and maps it back with [keyword_of_string].  A keyword may be used
+    space, newline or end of input and maps it back with
+    [keyword_of_string].  A keyword may be used
     in several grammatical positions (the parser always knows which
     production it is in), but distinct keywords have distinct strings.
 
@@ -11,7 +12,7 @@
     contains neither spaces nor newlines ([keyword_ok]), so keywords,
     numbers and netstrings cannot be confused by the lexer. *)
 From Stdlib Require Import List Bool.
-From MetaRocq.Utils Require Import bytestring ByteCompare ReflectEq.
+From MetaRocq.Utils Require Import bytestring ByteCompare.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -72,7 +73,8 @@ Inductive keyword : Set :=
 | KtProj      (* "proj" *)
 | KtFix       (* "fix" *)
 | KtCoFix     (* "cofix" *)
-| KtUnsupported (* "?": printed for terms outside the format, never parsed *).
+| KtUnsupported (* "?": printed by the total printer for terms outside the
+                   format; no production of the parser accepts it *).
 
 Definition keyword_string (k : keyword) : string :=
   match k with
@@ -96,23 +98,79 @@ Definition keyword_string (k : keyword) : string :=
   | KtFix => "fix" | KtCoFix => "cofix" | KtUnsupported => "?"
   end.
 
-Definition all_keywords : list keyword :=
-  [KHeader; KUnivs; KRetro; KTerm; KConstant; KInductive;
-   KNone; KSome; KAnon; KRelevant; KIrrelevant;
-   KMPfile; KMPbound;
-   KLzero; KLlevel; KLvar; KSProp; KProp; KType; KLe; KEq;
-   KMonomorphic; KPolymorphic; KVIrrelevant; KVCovariant; KVInvariant;
-   KIntoSProp; KIntoProp; KIntoAny; KFinite; KCoFinite; KBiFinite;
-   KVmCast; KNativeCast; KCast;
-   KtRel; KtSort; KtCast; KtProd; KtLambda; KtLetIn; KtApp; KtConst;
-   KtInd; KtConstruct; KtCase; KtProj; KtFix; KtCoFix; KtUnsupported].
-
+(** The lexer maps a keyword string back by a direct match, which
+    extracts to a decision tree on the bytes. *)
 Definition keyword_of_string (s : string) : option keyword :=
-  List.find (fun k => String.eqb (keyword_string k) s) all_keywords.
+  match s with
+  | "R4A" => Some KHeader
+  | "U" => Some KUnivs
+  | "K" => Some KRetro
+  | "t" => Some KTerm
+  | "c" => Some KConstant
+  | "i" => Some KInductive
+  | "-" => Some KNone
+  | "+" => Some KSome
+  | "_" => Some KAnon
+  | "R" => Some KRelevant
+  | "I" => Some KIrrelevant
+  | "MF" => Some KMPfile
+  | "MB" => Some KMPbound
+  | "L0" => Some KLzero
+  | "LS" => Some KLlevel
+  | "LV" => Some KLvar
+  | "SSP" => Some KSProp
+  | "SP" => Some KProp
+  | "ST" => Some KType
+  | "<=" => Some KLe
+  | "=" => Some KEq
+  | "M" => Some KMonomorphic
+  | "P" => Some KPolymorphic
+  | "VI" => Some KVIrrelevant
+  | "VC" => Some KVCovariant
+  | "VV" => Some KVInvariant
+  | "KS" => Some KIntoSProp
+  | "KP" => Some KIntoProp
+  | "KA" => Some KIntoAny
+  | "F" => Some KFinite
+  | "CF" => Some KCoFinite
+  | "BF" => Some KBiFinite
+  | "VM" => Some KVmCast
+  | "NAT" => Some KNativeCast
+  | "DEF" => Some KCast
+  | "rel" => Some KtRel
+  | "sort" => Some KtSort
+  | "cast" => Some KtCast
+  | "prod" => Some KtProd
+  | "lam" => Some KtLambda
+  | "let" => Some KtLetIn
+  | "app" => Some KtApp
+  | "const" => Some KtConst
+  | "ind" => Some KtInd
+  | "cstr" => Some KtConstruct
+  | "case" => Some KtCase
+  | "proj" => Some KtProj
+  | "fix" => Some KtFix
+  | "cofix" => Some KtCoFix
+  | "?" => Some KtUnsupported
+  | _ => None
+  end.
 
-(** Keywords are compared by their position in the enumeration. *)
 Definition keyword_eqb (k k' : keyword) : bool :=
-  ReflectEq.eqb (keyword_string k) (keyword_string k').
+  match k, k' with
+  | KHeader, KHeader | KUnivs, KUnivs | KRetro, KRetro | KTerm, KTerm | KConstant, KConstant
+  | KInductive, KInductive | KNone, KNone | KSome, KSome | KAnon, KAnon | KRelevant, KRelevant
+  | KIrrelevant, KIrrelevant | KMPfile, KMPfile | KMPbound, KMPbound | KLzero, KLzero
+  | KLlevel, KLlevel | KLvar, KLvar | KSProp, KSProp | KProp, KProp | KType, KType | KLe, KLe
+  | KEq, KEq | KMonomorphic, KMonomorphic | KPolymorphic, KPolymorphic
+  | KVIrrelevant, KVIrrelevant | KVCovariant, KVCovariant | KVInvariant, KVInvariant
+  | KIntoSProp, KIntoSProp | KIntoProp, KIntoProp | KIntoAny, KIntoAny | KFinite, KFinite
+  | KCoFinite, KCoFinite | KBiFinite, KBiFinite | KVmCast, KVmCast | KNativeCast, KNativeCast
+  | KCast, KCast | KtRel, KtRel | KtSort, KtSort | KtCast, KtCast | KtProd, KtProd
+  | KtLambda, KtLambda | KtLetIn, KtLetIn | KtApp, KtApp | KtConst, KtConst | KtInd, KtInd
+  | KtConstruct, KtConstruct | KtCase, KtCase | KtProj, KtProj | KtFix, KtFix
+  | KtCoFix, KtCoFix | KtUnsupported, KtUnsupported => true
+  | _, _ => false
+  end.
 
 (** ** Well-formedness of keyword strings *)
 
@@ -137,10 +195,10 @@ Definition keyword_ok (k : string) : bool :=
   | String.String b _ => negb (is_digit_byte b) && keyword_body_ok k
   end.
 
-(** ** Properties, all by computation on the finite enumeration *)
+(** ** Properties, by case analysis on the finite enumeration *)
 
 Lemma keyword_of_string_keyword_string k : keyword_of_string (keyword_string k) = Some k.
-Proof. destruct k; vm_compute; reflexivity. Qed.
+Proof. destruct k; reflexivity. Qed.
 
 Lemma keyword_string_ok k : keyword_ok (keyword_string k) = true.
 Proof. destruct k; vm_compute; reflexivity. Qed.
@@ -153,7 +211,7 @@ Qed.
 
 Lemma keyword_eqb_spec k k' : reflect (k = k') (keyword_eqb k k').
 Proof.
-  unfold keyword_eqb. destruct (ReflectEq.eqb_specT (keyword_string k) (keyword_string k')) as [e|ne].
-  - constructor. now apply keyword_string_inj.
-  - constructor. intros ->. now apply ne.
+  destruct (keyword_eqb k k') eqn:e; constructor.
+  - destruct k, k'; try discriminate e; reflexivity.
+  - intros <-. destruct k; discriminate e.
 Qed.
