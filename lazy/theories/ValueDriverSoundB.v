@@ -185,6 +185,50 @@ Proof.
   - injection split as <-. cbn. now rw app_nil_r.
 Qed.
 
+(** [vnorm] keeps the frames' values. *)
+Lemma frame_values_vnorm (K : list (vframe L.value)) :
+  concat (map frame_values (vnorm K)) = concat (map frame_values K).
+Proof.
+  induction K as [|F K ih]; [reflexivity|].
+  destruct F as [xs| | |].
+  2,3,4: change (vnorm (?F :: K)) with (F :: vnorm K); cbn [map concat]; now rw ih.
+  change (vnorm (FApp xs :: K)) with
+    (match vnorm K with FApp ys :: K' => FApp (xs ++ ys) :: K' | K' => FApp xs :: K' end).
+  cbn [map concat frame_values]. rw -ih.
+  destruct (vnorm K) as [|[ys| | |] K']; cbn [map concat frame_values]; rw ?app_nil_r ?app_assoc; reflexivity.
+Qed.
+
+(** The same through [vnorm], as [vneutral] splits the frames. *)
+Lemma view_split_args_vnorm Γ w t h K a x :
+  L.holds P Γ w t -> L.view P w = (h, K) -> L.decode_head P #|Γ| h = Some x ->
+  vsplit_args (vnorm K) = Some a ->
+  exists as', L.decodes P #|Γ| a = Some as' /\ trans t = Ast.mkApps x as'.
+Proof.
+  intros held vw hx split.
+  destruct (L.view_means P #|Γ| w (trans t) h K (holds_decode P held) vw) as [x' [hx' hK]].
+  rw hx in hx'. injection hx' as <-.
+  rw -decode_frames_vnorm in hK.
+  destruct (vnorm K) as [|[] [|F' K']]; cbn [vsplit_args] in split; try discriminate split.
+  - injection split as <-. cbn in hK. injection hK as <-. exists []. split; reflexivity.
+  - injection split as <-.
+    cbn [L.decode_frames L.decode_frame] in hK.
+    destruct (L.decodes P #|Γ| args) as [as'|] eqn:das; cbn in hK; [|discriminate hK].
+    injection hK as <-. exists as'. split; reflexivity.
+Qed.
+
+Lemma split_args_children_vnorm Γ w t h K a :
+  L.holds P Γ w t -> L.view P w = (h, K) -> head_values h = [] -> vsplit_args (vnorm K) = Some a ->
+  forall v s B, In v a -> L.decode P #|Γ| v = Some (trans s) -> typing Σ Γ s B -> L.holds P Γ v s.
+Proof.
+  intros held vw nohead split v s B inv dv hB.
+  destruct (L.view_holds env P Γ w t h K held vw) as [vals _].
+  apply (vals v s B); [|exact dv|exact hB].
+  rw nohead -frame_values_vnorm. cbn [app].
+  destruct (vnorm K) as [|[] [|F' K']]; cbn [vsplit_args] in split; try discriminate split.
+  - injection split as <-. destruct inv.
+  - injection split as <-. cbn. now rw app_nil_r.
+Qed.
+
 (** The projections of a record value ([vprojs]) hold the record's
     projections ([record_projections]), when these are typed. *)
 Lemma vprojs_holds_rec Γ i npars u0 pars t v (projs : list projection_body) start ps :
@@ -298,14 +342,14 @@ Theorem vneutral_ind_sound n :
   L.view P w1 = (HInd i u1, K1) -> L.view P w2 = (HInd i u2, K2) ->
   template_instance_compare universes u1 u2 = Some true ->
   template_inductive declarations i = Some (md, id) ->
-  vsplit_args K1 = Some a1 -> vsplit_args K2 = Some a2 ->
+  vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
   vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i u1 u2 K1 K2 md id a1 a2 ok left right m1 m2 view1 view2
     compared lookup split1 split2 computed.
-  destruct (view_split_args _ _ _ _ _ _ (Ast.tInd i u1) m1 view1 eq_refl split1) as [as1 [das1 erased1]].
-  destruct (view_split_args _ _ _ _ _ _ (Ast.tInd i u2) m2 view2 eq_refl split2) as [as2 [das2 erased2]].
+  destruct (view_split_args_vnorm _ _ _ _ _ _ (Ast.tInd i u1) m1 view1 eq_refl split1) as [as1 [das1 erased1]].
+  destruct (view_split_args_vnorm _ _ _ _ _ _ (Ast.tInd i u2) m2 view2 eq_refl split2) as [as2 [das2 erased2]].
   assert (decomposed1 : AstUtils.decompose_app (trans t) = (Ast.tInd i u1, as1)).
   { rw erased1. apply AstUtils.decompose_app_mkApps. reflexivity. }
   assert (decomposed2 : AstUtils.decompose_app (trans u) = (Ast.tInd i u2, as2)).
@@ -316,9 +360,9 @@ Proof.
   destruct (inversion_tInd left) as [md' [id' [context [declared [cu left_args]]]]].
   destruct (inversion_tInd right) as [md0 [id0 [context' [declared1 [cv right_args]]]]].
   pose proof (hargs1 := decodes_holds Γ a1 args1 (ctx_inst_typed left_args)
-    (split_args_children _ _ _ _ _ _ m1 view1 eq_refl split1) das1).
+    (split_args_children_vnorm _ _ _ _ _ _ m1 view1 eq_refl split1) das1).
   pose proof (hargs2 := decodes_holds Γ a2 args2 (ctx_inst_typed right_args)
-    (split_args_children _ _ _ _ _ _ m2 view2 eq_refl split2) das2).
+    (split_args_children_vnorm _ _ _ _ _ _ m2 view2 eq_refl split2) das2).
   destruct (declared_inductive_inj
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
     (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared1)) as [-> ->].
@@ -351,14 +395,14 @@ Theorem vneutral_construct_sound n :
   L.view P w1 = (HConstruct i k u1, K1) -> L.view P w2 = (HConstruct i k u2, K2) ->
   template_instance_compare universes u1 u2 = Some true ->
   template_constructor declarations i k = Some (md, cd) ->
-  vsplit_args K1 = Some a1 -> vsplit_args K2 = Some a2 ->
+  vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
   vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i k u1 u2 K1 K2 md cd a1 a2 ok left right m1 m2 view1 view2
     compared lookup split1 split2 computed.
-  destruct (view_split_args _ _ _ _ _ _ (Ast.tConstruct i k u1) m1 view1 eq_refl split1) as [as1 [das1 erased1]].
-  destruct (view_split_args _ _ _ _ _ _ (Ast.tConstruct i k u2) m2 view2 eq_refl split2) as [as2 [das2 erased2]].
+  destruct (view_split_args_vnorm _ _ _ _ _ _ (Ast.tConstruct i k u1) m1 view1 eq_refl split1) as [as1 [das1 erased1]].
+  destruct (view_split_args_vnorm _ _ _ _ _ _ (Ast.tConstruct i k u2) m2 view2 eq_refl split2) as [as2 [das2 erased2]].
   assert (decomposed1 : AstUtils.decompose_app (trans t) = (Ast.tConstruct i k u1, as1)).
   { rw erased1. apply AstUtils.decompose_app_mkApps. reflexivity. }
   assert (decomposed2 : AstUtils.decompose_app (trans u) = (Ast.tConstruct i k u2, as2)).
@@ -369,9 +413,9 @@ Proof.
   destruct (inversion_tConstruct left) as [md' [id' [cd' [context [declared [cu left_args]]]]]].
   destruct (inversion_tConstruct right) as [md0 [id0 [cd0 [context' [declared1 [cv right_args]]]]]].
   pose proof (hargs1 := decodes_holds Γ a1 args1 (ctx_inst_typed left_args)
-    (split_args_children _ _ _ _ _ _ m1 view1 eq_refl split1) das1).
+    (split_args_children_vnorm _ _ _ _ _ _ m1 view1 eq_refl split1) das1).
   pose proof (hargs2 := decodes_holds Γ a2 args2 (ctx_inst_typed right_args)
-    (split_args_children _ _ _ _ _ _ m2 view2 eq_refl split2) das2).
+    (split_args_children_vnorm _ _ _ _ _ _ m2 view2 eq_refl split2) das2).
   destruct (declared_constructor_inj
     (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
     (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared1)) as [-> [-> <-]].
