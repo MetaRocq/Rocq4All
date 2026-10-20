@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -111,11 +111,6 @@ Definition template_split_joint_core (request : template_partial_obligation (Σ 
  | partial_neutral_between Γ Δ t u => template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u
  end.
 
-Definition template_split_simple_neutrals (t u : term) : bool :=
- match template_split_atomic_neutral_tag t, template_split_atomic_neutral_tag u with
- | Some _, Some _ => true | _, _ => false
- end.
-
 Definition template_split_sorted_value (p : origin_view_problem (Σ := Σ)) : bool :=
  match p.(origin_request).(problem_kind), p.(origin_request).(problem_type), p.(request_origin).(origin_type) with
  | CompareValue, tSort _, tSort _ => true
@@ -164,13 +159,7 @@ Definition template_split_comparison_branch (request : template_partial_obligati
      | CompareNeutral => False
      end
  | partial_comparison (simulation_types _) => fun _ => False
- | partial_neutral _ t u | partial_neutral_between _ _ t u => fun _ =>
-     template_split_neutral_metadata_mismatch t u = false /\
-     template_split_applied_head_mismatch t u = false /\
-     template_split_bare_fixpoints t u = false /\
-     template_split_case_heads t u = false /\
-     template_split_applied_fixpoints t u = false /\
-     template_split_simple_neutrals t u = false /\ template_split_ordinary_applications t u = false
+ | partial_neutral _ _ _ | partial_neutral_between _ _ _ _ => fun _ => False
  end) represented.
 
 Lemma template_split_joint_value p (value : p.(origin_request).(problem_kind) = CompareValue) :
@@ -243,14 +232,7 @@ Lemma template_split_neutral_dispatch Γ Δ t u evidence
  (earlier : forall Ξ Ω x y residual,
    template_partial_represents (Σ := Σ) (partial_neutral_between Ξ Ω x y) residual ->
    template_partial_evidence_lt residual evidence ->
-   template_split_neutral_agreement (Σ := Σ) declarations Ξ Ω x y)
- (remaining : template_split_neutral_metadata_mismatch t u = false /\
-     template_split_applied_head_mismatch t u = false /\
-     template_split_bare_fixpoints t u = false /\
-     template_split_case_heads t u = false /\
-     template_split_applied_fixpoints t u = false /\
-   template_split_simple_neutrals t u = false /\ template_split_ordinary_applications t u = false ->
-   template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u) :
+   template_split_neutral_agreement (Σ := Σ) declarations Ξ Ω x y) :
  template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u.
 Proof.
  pose (sorted_heads := fun Ξ V query lower v typed => earlier_heads Ξ V query lower (tSort v) typed).
@@ -279,7 +261,8 @@ Proof.
  - destruct (template_split_ordinary_applications t u) eqn:applications.
    + exact (template_split_ordinary_spines_agreement wfΣ hInj hNorm translated Γ Δ t u evidence
        applications represented sorted_heads earlier_values earlier).
-   + apply remaining. repeat split; reflexivity.
+   + destruct (template_split_retained_neutrals_covered Γ Δ t u evidence represented)
+       as [covered|[covered|[covered|[covered|[covered|[covered|covered]]]]]]; congruence.
 Qed.
 
 Lemma template_split_neutral_mode_represents p evidence
@@ -311,7 +294,7 @@ Qed.
     Neutral cases compare parameters, scrutinees, returns and branches under
     their two original contexts. Bare and applied fix/cofix heads use their original recursive blocks and
     dependent spines. Incompatible opaque heads reject before inference.
-    Neutral-mode requests use the neutral runtime entry point.
+    Every retained neutral shape is covered; neutral-mode requests use the neutral runtime entry point.
     The remaining comparison branches receive all these recursive results. *)
 Theorem template_split_joint_induction
  (step : forall parent evidence (represented : template_partial_represents parent evidence),
@@ -344,7 +327,7 @@ Proof.
        exact (earlier (principal_core (partial_comparison (simulation_value child))) residual selected' smaller).
      - intros Ξ Ω x y residual selected' smaller.
        exact (earlier (principal_core (partial_neutral_between Ξ Ω x y)) residual selected' smaller).
-     - intro remaining. exact (step _ evidence selected (conj probe remaining) earlier). }
+   }
    destruct (template_split_request_shortcut parent) eqn:probe.
    { exact (template_split_shortcut_core_agreement parent probe). }
    destruct parent as [request|task|Γ t u|Γ Δ t u].
