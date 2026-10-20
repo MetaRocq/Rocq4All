@@ -43,9 +43,10 @@ Example rv_nested_app_fix :
   red (R.tApp (R.tApp (R.tFix (fix2 1) 0) [tru]) [fls]) = Some tru.
 Proof. vm_compute. reflexivity. Qed.
 
-(* 4. rarg beyond the arguments: stays the application (ws_fix_short). *)
+(* 4. rarg beyond the type's telescope (untyped: [wf_fixpoint] fails): the
+   front end declines it since WP-D3 ([ifix_ok] checks the telescope). *)
 Example rv_fix_rarg_far :
-  red (R.mkApps (R.tFix (fix2 2) 0) [tru; fls]) = Some (R.mkApps (R.tFix (fix2 2) 0) [tru; fls]).
+  red (R.mkApps (R.tFix (fix2 2) 0) [tru; fls]) = None.
 Proof. vm_compute. reflexivity. Qed.
 
 (* 5. Projection of a neutral. *)
@@ -154,15 +155,18 @@ Example rv_case_cofix :
   red (case_ (R.tCoFix (stream_block tru) 0) tru) = Some (case_ (R.tCoFix (stream_block tru) 0) tru).
 Proof. vm_compute. reflexivity. Qed.
 (* 15. Fix whose type is a constant unfolding to a product (untypable by
-   [wf_fixpoint]): B1 does not decline; under FixRel (WP-A2) the IL finds no
-   binder and blocks, so the application is read back unchanged. *)
+   [wf_fixpoint]).  Under FixRel (WP-A2) the IL finds no binder and would
+   block; since WP-D3 the front end's [iscoped] check ([ifix_ok]'s
+   telescope test) declines it. *)
 Definition arrow_kn := (MPfile [], "RvArrow").
 Definition env3 : RE.global_declarations :=
   (arrow_kn, RE.ConstantDecl (gconst (R.tSort Sort.type0) (Some (arrow B B)))) :: env.
 Definition fixc : RB.mfixpoint R.term :=
   [{| RB.dname := na; RB.dtype := R.tConst arrow_kn []; RB.dbody := R.tLambda na B (R.tRel 0); RB.rarg := 0 |}].
+(* Since WP-D3 the front end declines a fixpoint whose type has no syntactic
+   telescope ([ifix_ok] checks it; untyped by [wf_fixpoint]). *)
 Example rv_fix_const_type :
-  reduce 100 env3 [] (R.mkApps (R.tFix fixc 0) [tru]) = Some (R.mkApps (R.tFix fixc 0) [tru]).
+  reduce 100 env3 [] (R.mkApps (R.tFix fixc 0) [tru]) = None.
 Proof. vm_compute. reflexivity. Qed.
 (* 16. Let-bound hypothesis under a binder: lift. *)
 Example rv_hyp_body_under_binder :

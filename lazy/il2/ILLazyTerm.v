@@ -1074,7 +1074,7 @@ Lemma enter_ok : forall T k, Below T -> Hgrabrec k T -> Henter k T.
 Proof.
   intros T k HB HGR mfix i FN Rh A skip M0 es as_ HmR HmA HoR HoA HoF HdR HdA ET Hcl Hfx Hac Hskip.
   destruct (nth_error mfix i) as [d|] eqn:Hd.
-  2:{ exfalso. cbn [ifix_ok] in Hfx. apply andb_prop in Hfx as [Hi _]. apply Nat.ltb_lt in Hi.
+  2:{ exfalso. cbn [ifix_ok] in Hfx. apply andb_prop in Hfx as [Hi _]. apply andb_prop in Hi as [Hi _]. apply Nat.ltb_lt in Hi.
       apply nth_error_None in Hd. lia. }
   assert (Hlen : forall n M, M0 <= n -> M0 <= M -> length (A n M) = length as_) by (intros; eapply fam_len; eauto).
   assert (HmR' := lmono_S Rh M0 HmR). assert (HmA' := lmono_S A M0 HmA).
@@ -2558,7 +2558,7 @@ Proof.
       * constructor; [exact Hw| |exact Hfx]. rewrite Hlen by lia. exact Hcl.
       * apply hh_fix; [exact Hac|exact Hh].
     + constructor; [exact HdE'|rewrite (tdecs_length _ _ HdE'); exact Hcl|].
-      cbn in Hfx. apply andb_prop in Hfx as [Hi _]. apply Nat.ltb_lt. exact Hi.
+      cbn in Hfx. apply andb_prop in Hfx as [Hi _]. unfold fix_hdr_ok in Hi. apply andb_prop in Hi as [Hi _]. apply Nat.ltb_lt. exact Hi.
     + exists (S (Nat.max M0 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
       rewrite ueval_fix_S. apply (Hh' m M); lia.
   - (* a suspension *)

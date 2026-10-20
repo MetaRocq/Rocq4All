@@ -678,6 +678,29 @@ Proof.
 Qed.
 
 (** *** Fixpoint indices in range (part of the machine's scoping, M1) *)
+
+(** Lazy port, WP-D3: the recursive argument's binder is found on the
+    type's syntactic telescope ([ILRed.itele_binder] is [Some _]:
+    [ILRed.itele_ok_binder]).  Part of [ifix_ok], so that the code of
+    every fixpoint value has it: a component blocked on its code
+    ([fd_rel_ok d = false]) is then blocked on every decoding
+    ([ILRed.fd_rel_ok_dsubst_eq]).  Typed fixpoints have it
+    ([wf_fixpoint]); the front end checks it with [iscoped]. *)
+Fixpoint itele_ok (k : nat) (t : il) : bool :=
+  match t with
+  | Iprod _ _ B => match k with 0 => true | S k => itele_ok k B end
+  | Ilet _ _ _ b => itele_ok k b
+  | Ithunk p | Iforce p => itele_ok k p
+  | _ => false
+  end.
+
+Definition fd_tele_ok (d : aname * il * nat * il) : bool := itele_ok (fd_rarg d) (fd_type d).
+
+(** The header of a fixpoint: the index in range, every component's
+    telescope. *)
+Definition fix_hdr_ok (mfix : list (aname * il * nat * il)) (i : nat) : bool :=
+  Nat.ltb i (length mfix) && forallb fd_tele_ok mfix.
+
 Fixpoint ifix_ok (t : il) : bool :=
   match t with
   | Irel _ | Iatom _ | Ictor _ => true
@@ -689,7 +712,7 @@ Fixpoint ifix_ok (t : il) : bool :=
       forallb (fun br => forallb (fun d => match snd d with Some b => ifix_ok b | None => true end) (fst br)
                          && ifix_ok (snd br)) brs
   | Iproj _ c => ifix_ok c
-  | Ifix mfix i => Nat.ltb i (length mfix) && forallb (fun d => ifix_ok (fd_type d) && ifix_ok (fd_body d)) mfix
+  | Ifix mfix i => fix_hdr_ok mfix i && forallb (fun d => ifix_ok (fd_type d) && ifix_ok (fd_body d)) mfix
   | Ithunk p | Iforce p => ifix_ok p
   end.
 

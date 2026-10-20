@@ -898,7 +898,7 @@ Qed.
 
 Lemma fix_idx_ok : forall mfix i, ifix_ok (Ifix mfix i) = true -> exists d, nth_error mfix i = Some d.
 Proof.
-  intros mfix i H. cbn [ifix_ok] in H. apply andb_prop in H as [H _]. apply Nat.ltb_lt in H.
+  intros mfix i H. cbn [ifix_ok] in H. apply andb_prop in H as [H _]. apply andb_prop in H as [H _]. apply Nat.ltb_lt in H.
   destruct (nth_error mfix i) as [d|] eqn:E; [eauto|]. apply nth_error_None in E. lia.
 Qed.
 
@@ -1197,7 +1197,7 @@ Proof.
   intros n G mfix i env args (_ & IHap & _) HG Henv Hargs Hc Hf Hne. rewrite eval_fix_S in Hne |- *.
   via; [constructor; auto|].
   intros es Hes. exists (dsubst es 0 (Ifix mfix i)). split; [|apply ired_refl]. constructor; auto.
-  cbn [ifix_ok] in Hf. apply andb_prop in Hf as [Hf _]. apply Nat.ltb_lt. exact Hf.
+  cbn [ifix_ok] in Hf. apply andb_prop in Hf as [Hf _]. apply andb_prop in Hf as [Hf _]. apply Nat.ltb_lt. exact Hf.
 Qed.
 
 Lemma eval_thunk_row : forall n G p env args, all_spec n -> gtab_ok G -> Forall twf env -> Forall twf args ->

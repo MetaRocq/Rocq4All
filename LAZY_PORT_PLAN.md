@@ -1267,3 +1267,36 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
 - **For D3/D4:** `whnf_t` is a derivation, not a negation. `redex_head = false` alone does not give `wt_case`/`wt_fix_stuck`/`wt_proj`: the forced scrutinee, recursive argument or projectee must be `whne_t`. Excluding λ/sort/prod/ind/cofix shapes there needs the origin's typing (from `reds_origin`) and a canonical-forms argument (a whnf of inductive type is a constructor application or neutral).
 - **For E1:** `head_ready_of_whnf_s` needs no typing. The whnf_s → whnf ∨ driver-head split is on `ws_case_irrel`/`ws_proj_cofix` only.
 - Deferred clean-up (tracked): OriginSyntactic.v's 8 `tred_*` copies of TemplateConversionTranslation's lift/subst lemmas.
+
+## WP-D3 notes
+
+(Executor's record; packet: `lazy/gates/WP-D3.md`.)
+
+- **Delivered**: `trbw_mono` (with `trbws_mono`), `trbw_sound` (the B1
+  review's `twf v -> tdec v T -> trbw v = Some u -> ired T u`, plus
+  `iclosed 0 u`), IL head normality `trbw_hnf` (the neutral-spine predicate
+  `ihnf`) with `trbw_head_normal` (`redex_head = false`) and the A2 review's
+  `trbw_not_ctor`, `il_to_tterm_trans` and its stripped form
+  `il_to_tterm_strip_trans` (via `strip_trans`), and the `whnf_t` transfer
+  `ihnf_whnf_t`/`trbw_whnf_t` with explicit hypotheses.  Closed (IL) or
+  primitive types only (Template).
+- **Deviation 1 (core change)**: the fixpoint-telescope invariant lives in
+  `ifix_ok` itself (`fix_hdr_ok`, `fd_tele_ok`, `itele_ok` in `IL.v`), not in
+  `twf`, so the evaluator's existing `ifix_ok` preservation carries it; 7
+  core proof lines adjusted.  Consequence: the front end's `iscoped` check
+  now DECLINES non-telescope fixpoints (B1 review said "block, no
+  decline"; both are untyped, so L1/L3 are unaffected; two edge tests
+  now expect `None`).  D2 must show the check passes on typed input.
+- **Deviation 2 (statements)**: `trbw_sound` adds closedness (needed for
+  the β/fix steps and for D4); head normality is `is_thunk v = false`
+  (not `v <> Tthunk`) and needs β, ζ, fix on; the `whnf_t` lemma is
+  squashed (`ihnf` is a `Prop`, `whnf_t` a `Type`), as is L1.
+- **`il_to_tterm_trans`'s side conditions**: `tfront_clean` (no casts —
+  `trans` emits none; `mkApps`-normal applications; nonempty cofixpoints:
+  an empty `tCoFix` reads back as the marker) and `LIs` on the term's
+  leaves (table inversion; D2's `tbl_ok`).
+- **What remains for D4** (typing, canonical forms): `Hprod`, `ASort`
+  unapplied, `ACofix` applied, `Hneu` (a relevant scrutinee / relevant
+  recursive argument / projection argument in `whnf_t` is neutral, or for a
+  projection an applied cofixpoint); including the case of a constructor
+  of another inductive or of wrong arity under a relevant match.

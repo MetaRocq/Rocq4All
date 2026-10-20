@@ -430,9 +430,9 @@ Proof.
   intros n t. unfold cwf, iscoped. rewrite !Bool.andb_true_iff. tauto.
 Qed.
 
-Ltac cwf_parts H := apply cwf_split in H; cbn [iclosed ifix_ok atoms_of] in H;
+Ltac cwf_parts H := apply cwf_split in H; cbn [iclosed ifix_ok atoms_of] in H; unfold fix_hdr_ok in H;
   rewrite ?forallb_app, ?Bool.andb_true_iff in H.
-Ltac cwf_goal := apply cwf_split; cbn [iclosed ifix_ok atoms_of]; rewrite ?forallb_app, ?Bool.andb_true_iff.
+Ltac cwf_goal := apply cwf_split; cbn [iclosed ifix_ok atoms_of]; unfold fix_hdr_ok; rewrite ?forallb_app, ?Bool.andb_true_iff.
 
 Lemma cwf_prod : forall n na A B, cwf c n (Iprod na A B) -> cwf c n (Ilam na A B) /\ cwf c n A.
 Proof. intros n na A B H. cwf_parts H. split; cwf_goal; tauto. Qed.
