@@ -660,3 +660,42 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
   `load` should preload all of Σ's declaration types (eager translation of
   every declaration: simpler proofs, more load time on big Σ).  V1
   measures the `mr_*` rows both ways if cheap; otherwise decline.
+
+---
+
+## WP-V2 notes
+
+Run 1 (branch `lv-V2`; packet `lazy/gates/WP-V2.md`; files
+`lazy/theories/ValueDepth.v`, `lazy/theories/ValueOrigin.v`; no other file
+touched except `_RocqProject.in`).
+
+- **Done** (verified, `make lazy`, Print Assumptions = the driver set):
+  `ired_mono_flags`.  The L1 chain on ANY well-formed value whose decoding
+  is the code of a typed term (`force_step`, `force_origin`, over any
+  tables/context with `front_ok`).  The device `tb_at` with `front_ok_at`
+  (front_ok at every assumption extension of the loaded context; the core
+  is `tr_lift2`, D1's `tr_lift` with two tables, and `tr_closed_agree` for
+  the declarations' branch contexts).  VL1 at depth for plan §2.2's
+  `whnf` = `force_val`: δ on in full (`whnf_origin_at`), δ off origin half
+  (`whnf_origin_at_off`), both re-establishing the invariant.  The
+  invariant under more binders (`vrep_weaken`).  VL0a for one goal with
+  WP-B1's front end: the loaded value is the THUNK of the code (`vgoal`;
+  `load_means1`, `load_rep1`).
+- **Spec gap (blocks "VL1 verbatim")**: `ValueSpec.whnf_origin` quantifies
+  over every value (G4: dishonest thunks; readback ≠ decoding) and every
+  context of the right length (G5: with `fresh_means` + `whnf_total` the
+  module type is unsatisfiable, via `Γ := [x := O]` vs `[x := S O]`).  The
+  v6 fix is a representation predicate `holds P Γ v t` (instance: the
+  loaded context extended by assumptions + `vrep_at` + decode), consumed
+  and produced by every clause, with `holds_means`, `holds_lift`,
+  `fresh_holds`.  Packet §4.  This is a spec change and must be reviewed as
+  one.  It subsumes WP-V4's G1 (`decode_lift`).
+- **Remainder (run 2)**: δ-off normality (`whnf_d false`'s `whnf_s +
+  flex_head`: the IL split `ihnf (nodelta F) → ihnf F ∨ iflex` and the
+  `iflex → flex_head` transfer through D4's `tpos`/`typed_*`); `whnf
+  true` on a δ-off value (needs VL1c); re-target to V1's `ValueEngine.v`.
+- **For V1/V3**: a thunk forces at the flags of its CREATION, so `whnf
+  delta` cannot choose the flags of an existing value.  `decode` must
+  refuse levels at or above the depth (for G1).  The loaded and injected
+  values are thunks of codes.  Hypotheses stay B1's `AHyp`, and the depth
+  lives in `tb_at` only (no renumbering in the front end).  Packet §6.

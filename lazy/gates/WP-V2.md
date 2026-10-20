@@ -1,0 +1,342 @@
+# WP-V2 packet (run 1): VL1 `whnf_origin` at depth, on level atoms
+
+Branch `lv-V2` (from `lazy-value` `e26151911`).  New files only:
+`lazy/theories/ValueDepth.v` (the device, 404 lines) and
+`lazy/theories/ValueOrigin.v` (the chain, VL1, VL0a for one goal, 666 lines),
+wired after `LazyEngineImpl.v` in `lazy/_RocqProject.in`.
+`git diff lazy-value --stat`: those three files.  `lazy/il2`, `EngineSpec.v`,
+`ValueSpec.v` and every D1/D2/D3/C3/D4 file are unchanged.  `make lazy`
+is green under `plazy-dev`.
+
+WP-V1 (`lv-V1`) had no commit while this ran, so V2 is stated over its own
+copies of the plan §2.2 definitions, kept apart in `ValueOrigin.v` Part 4
+(`vdecode`, `vwhnf`) and Part 6 (`vgoal`, `vload1`), so that a re-target is
+a `reflexivity`, or one lemma if V1's shapes differ (see §6).
+
+## 1. Result in one paragraph
+
+VL1 holds for the value engine's `whnf` at every depth the driver reaches
+(the loaded context extended by the assumption binders `fresh` enters):
+δ on in full (`whnf_s`), δ off for the origin half (a typed convertible
+term).  It holds for the values the engine builds, which keep a
+**representation invariant** `vrep`: `load` establishes it (`load_rep1`),
+`whnf` keeps it (both conclusions return it), and it survives more binders
+(`vrep_weaken`).  The verified chain is reused verbatim, through the
+tables-at-depth device `tb_at` and its `front_ok_at`.  **VL1 as written in
+`ValueSpec.v` cannot be proved** for this instance, or for any instance
+that also satisfies `fresh_means` and `whnf_total`: it quantifies over
+every value and every context of the right length.  §4 gives the two
+counterexamples and the spec v6 fix this work supports.
+
+## 2. Statements (verbatim)
+
+### Part 1: flags (`ValueOrigin.v`)
+
+```coq
+Definition flags_le (F F' : flags) : Prop := (* β ζ ι fix: implication; δ, proj: pointwise *)
+Theorem ired_mono_flags F F' : flags_le F F' -> forall t u, ired rd glob F t u -> ired rd glob F' t u.
+Definition nodelta (F : flags) : flags := mkflags (f_beta F) (f_zeta F) (f_iota F) (f_fix F) (fun _ => false) (f_proj F).
+Lemma nodelta_le F : flags_le (nodelta F) F.
+```
+Proved by induction on `ihead` and `cred`.
+
+### Part 2: the L1 chain on an arbitrary value (`Section Core`, any tables/context with `front_ok`)
+
+```coq
+Definition canon (t : Ast.term) : IL.il := LazyFront.trans_at decls tb lvl LazyFront.strict_policy 0 t.
+
+Lemma force_step F' (Hle : flags_le F' F) s B v x :
+  typing Σ Γ s B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans s)) ->
+  ILLazyInv.twf F' mr glob v -> ILLazyDecode.tdec v (canon (trans s)) ->
+  ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
+  LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
+  (ILLazyInv.twf F' mr glob (ILLazyMachine.force_val v) /\ ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false) /\
+  ∥ ∑ r u, (ILLazyDecode.tdec (ILLazyMachine.force_val v) (canon (trans r)) /\ x = canon (trans u) /\
+        Forall L (LazyFront.leaves_at lvl decls 0 (trans r)) /\ Forall L (LazyFront.leaves_at lvl decls 0 (trans u))) ×
+      cumulSpec0 typing Σ Γ Conv s r B × cumulSpec0 typing Σ Γ Conv r u B × typing Σ Γ r B × typing Σ Γ u B ∥.
+
+Definition vrep_t (v : ILLazyMachine.tvalue) (t : term) : Type :=
+  ∑ s B, (ILLazyDecode.tdec v (canon (trans s)) /\ Forall L (LazyFront.leaves_at lvl decls 0 (trans s))) ×
+    cumulSpec0 typing Σ Γ Conv s t B.
+Definition vrep (F' : ILRed.flags) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
+  ILLazyInv.twf F' mr glob v /\ ∥ vrep_t v t ∥.
+
+Theorem force_origin t A v x :
+  typing Σ Γ t A -> vrep F v t ->
+  ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
+  LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
+  ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A ×
+      EngineSpec.whnf_s Σ Γ u × typing Σ Γ u A × vrep_t (ILLazyMachine.force_val v) u ∥ /\
+  ILLazyInv.twf F mr glob (ILLazyMachine.force_val v).
+(* force_origin_off: the same at vrep (nodelta F), without whnf_s *)
+```
+
+The links, in order: `ILLazySound.force_val_sound` (A2),
+`LazyReadbackFacts.trbw_sound` (D3), `ired_mono_flags` (here, δ off only),
+`LazyReflect.ired_trans` (D1, via `front_ok_hyps`),
+`LazyEngineTyped.reds_origin` (C3 glue), `il_to_tterm_strip_trans` (D3),
+`trbw_whnf_t` with `LazyEngineFrag.obl_*` / `LazyEngineTyped.typed_*` (D4),
+`whnf_s_origin` (C3): the list of `reduce_origin_proof`, with `run_sound`
+replaced by `force_val_sound`.  Two steps are new.  (i) The witness `s`
+of the invariant has some type `B`, not `t`'s `A`; `conv_at` moves the
+conversion to `A` with the annotated syntax's uniqueness of typing
+(`typing_unique_path`, `conversion_along_cumul_path`).  (ii) `force_step`
+returns two reducts, because the forced value's DECODING (`tdec`) and its
+READBACK (`trbw`) differ: `trbw` β-reduces a partial application
+(`trbw_pap`), `tdec` does not (`td_pap`).
+
+### Part 3: the device (`ValueDepth.v`)
+
+```coq
+Definition tb_at (T : tables) (ng k : nat) : tables :=
+  mktables
+    (fun a => match a with
+              | AHyp j => if Nat.ltb j k then ng + (k - 1 - j) else tb_atom T (AHyp (j - k))
+              | a => tb_atom T a
+              end)
+    (tb_ctor T) (tb_ind T) (tb_inst T) (tb_proj T)
+    (fun g => if Nat.ltb g ng then match tb_atom_of T g with AHyp j => AHyp (j + k) | a => a end
+              else AHyp (k - 1 - (g - ng)))
+    (tb_ctor_of T) (tb_ind_of T) (tb_inst_of T) (tb_proj_of T).
+
+Definition L_at (L : leaf -> Prop) (k : nat) (l : leaf) : Prop :=
+  match l with
+  | Latom (AHyp j) => j < k \/ (k <= j /\ L (Latom (AHyp (j - k))))
+  | l => L l
+  end.
+
+(* Section FrontAt: HE : env_ok Σ, FO : front_ok Σ Γ lvl T rd glob F body L,
+   Hng : forall a, L (Latom a) -> tb_atom T a < ng, Hbody : forall g, ng <= g -> body g = None *)
+Theorem front_ok_at Δ k : #|Δ| = k -> Forall (fun d => B.decl_body d = None) Δ ->
+  LazyFrontOk.front_ok Σ (Δ ++ Γ) lvl (tb_at T ng k) rd glob F body (L_at L k).
+
+(* Section Agree: HE : env_ok Σ, HA : tb_agree tb1 tb2 (equal off AHyp) *)
+Theorem tr_closed_agree : forall lvl π t X, T.closedn X t = true ->
+  trans_at Σ tb1 lvl π X t = trans_at Σ tb2 lvl π X t.
+Theorem tr_lift2 : forall lvl t n k d1 d2, lift_all n k d1 d2 ->
+  trans_at Σ tb1 lvl strict_policy d1 (T.lift n k t) = trans_at Σ tb2 lvl strict_policy d2 t.
+Theorem lv_lift_sh : forall lvl t d n, leaves_at lvl Σ d (T.lift n d t) = map (lsh n) (leaves_at lvl Σ d t).
+Lemma tb_at_level T ng k i : i < k -> tb_atom_of (tb_at T ng k) (ng + i) = AHyp (k - 1 - i).
+Lemma tb_at_shift T ng k m : lift_all (tb_at T ng (m + k)) (tb_at T ng k) m 0 0 0.
+```
+
+### Parts 4–6: the engine's `whnf`, VL1 at depth, `load` for one goal (`ValueOrigin.v`)
+
+```coq
+Definition vdecode (d : nat) (v : ILLazyMachine.tvalue) : option Ast.term :=
+  match LazyReadback.trbw v with
+  | Some x => Some (LazyReadback.il_to_tterm (tbd d) 0 x)
+  | None => None
+  end.
+Definition vwhnf (delta : bool) (n : nat) (v : ILLazyMachine.tvalue) : option ILLazyMachine.tvalue :=
+  let w := ILLazyMachine.force_val v in
+  if ILLazyMachine.is_bot w then None else Some w.
+Definition tbd (d : nat) : LazyFront.tables := ValueDepth.tb_at (LazyFront.lp_tb P) (LazyFront.lp_ng P) (d - #|Γ0|).
+Definition Ld (d : nat) : LazyFront.leaf -> Prop := ValueDepth.L_at L0 (d - #|Γ0|).
+
+(* Section Loaded: P, Γ0, L0 with HE, FO0 (front_ok at Γ0 for lp_tb P), Emr, Hng, Hbody *)
+Theorem prog_at_ext Δ : assumptions Δ -> prog_at (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|).
+
+Theorem whnf_origin_at Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) true v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf true n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
+      EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u ∥ /\
+  (exists u, vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u) /\ vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) true v' u).
+
+Theorem whnf_origin_at_off Δ n t A v v' :     (* the same at delta = false, without whnf_s *)
+  ... ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ∥ /\ ...
+
+Theorem vrep_weaken Δ Δ' delta v t :
+  wf_local Σ (Γ0 ,,, Δ ,,, Δ') ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) delta v t ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ ,,, Δ') (Ld #|Γ0 ,,, Δ ,,, Δ'|) delta v (lift0 #|Δ'| t).
+
+Definition vgoal (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, LazyFront.lp_code P, []) (Thunk.Thunk.delay (fun _ => LazyEngine.reduce_run n P)).
+Definition vload1 (n : nat) (Σ : Ast.Env.global_declarations) (Γ : Ast.Env.context) (t : Ast.term) :=
+  match LazyEngine.reduce_front n Σ Γ t with Some P => Some (P, vgoal n P) | None => None end.
+
+(* Section Load1: wfΣ hInj translated, Henv : env_raw decls, ht : typing Σ Γ t A,
+   Hl : vload1 n decls (trans_local Γ) (trans t) = Some (P, v) *)
+Theorem load_means1 : vdecode tbd #|Γ| v = Some (trans t).
+Theorem load_rep1 : vrep_at (Σ := Σ) (decls := decls) P tbd Γ (Ld #|Γ|) true v t.
+(* and l1_FO, l1_HE, l1_mr, l1_ng, l1_body: Section Loaded's hypotheses for this P, L0 := tbl_mem (lp_lists P) *)
+```
+
+`Henv : env_raw decls` is D4's standing hypothesis, which `EnvRawWf.env_raw_of`
+discharges from `wf Σ`.
+
+### Print Assumptions
+
+`whnf_origin_at`, `whnf_origin_at_off`, `load_means1`, `load_rep1`,
+`front_ok_at`: the primitive-type axioms (`PrimInt63`, `PrimFloat`,
+`PrimString`, `Uint63Axioms`, `FloatAxioms`, `PrimStringAxioms`),
+`ProofIrrelevance.proof_irrelevance`, `PCUICCumulativitySpec.guard_checking`,
+`PCUICGuardCondition.guard_checking_correct`.  This is the driver set.
+`ired_mono_flags`: closed under the global context.  There is no `Admitted`
+or `admit`, and no new `Axiom`/`Parameter` (grep is empty outside
+`EngineSpec.v`/`ValueSpec.v` and the pre-existing `ENV_RAW` module type).
+
+## 3. How `tb_at` works
+
+The front end names a free variable by its de Bruijn INDEX: a free `tRel k`
+at depth `d'` is `AHyp (k - d')`.  So a hypothesis of the loaded context is
+`AHyp j` at the loaded depth and `AHyp (j + k)` after `k` more binders.
+Its atom does not change: the value carries the atom, not the name.
+`tb_at T ng k` is the tables record at `k` binders below the loaded
+context.  The binder at index `j < k` has level `d0 + (k - 1 - j)` and
+is the atom `ng + (k - 1 - j)` (no δ body: `lazy_flags`, `Hbody`).  An
+index `j >= k` is `T`'s `AHyp (j - k)`.  Every other field is `T`'s.  The
+readback runs the inverse (`tb_at_level`: the atom `ng + i` reads back as
+`AHyp (k - 1 - i)`, i.e. `tRel (d - 1 - (d0 + i))`, exactly
+`fresh_means`'s `tRel (d' - 1 - d)`).  So the plan's level clause of
+`il_to_tterm'` is D3's own `AHyp` clause, read through `tb_at`, and
+`il_to_tterm` is unchanged.  `front_ok_at` is WP-D2's `front_ok` at
+`Δ ++ Γ` for `tb_at`, with the leaf predicate `L_at`.  After it, D1, D3,
+C3 and D4's obligations apply verbatim at every depth.
+
+The one non-trivial obligation is `fh_glob` for a let-bound hypothesis: its
+δ code `lp_glob P g` is fixed once by `load` as
+`ts_T 0 (lift (S j) 0 b)`, and at depth `k` it must be
+`ts_{tb_at k} 0 (lift (S (j + k)) 0 b)`.  That is `tr_lift2`, D1's
+`tr_lift` with two tables.  The cases' branch contexts inside the body
+come from the declarations and are translated with the table, so they
+need `tr_closed_agree`: closed terms read the same with tables that agree
+off `AHyp` (closedness from D2's `env_ok`, `eo_view`).  `lv_lift_sh` moves
+the leaves.  The same lemmas give `vrep_weaken` (`tb_at_shift`).
+
+## 4. Spec gaps (VL1 as stated is not provable)
+
+**G4: VL1 quantifies over every value.**  `whnf_origin` takes any `v` with
+`means P #|Γ| v t`, that is `decode P #|Γ| v = Some (trans t)`.  The
+evaluator's soundness (`force_val_sound`) holds only for well-formed values
+(`twf`, whose thunk clause says the suspension forces to a reduct of the
+thunk's ghost), and for forcing it is UNIVERSAL in the value's decoding
+(`tdec`), which is not the readback (`trbw`) that `decode` uses.
+Counterexamples for `value := tvalue` and plan §2.1's `decode`:
+- **a dishonest thunk**: `Tthunk (None, code_of_t, []) (Thunk.delay (fun _ => w))`
+  for any `w`.  Its decode is `t` (`trbw` reads the ghost), and `whnf`
+  answers `w`, which need not be convertible to `t`;
+- **a readback that is not the decoding**: a value whose `trbw` is a
+  β-reduct of its `tdec` (a partial application inside a thunk's
+  environment).  Then `means v t` holds for the reduct `t`, but the
+  forcing's soundness starts from the `tdec`.  Without confluence of the IL
+  calculus, which il2 does not have, the result relates to `t` only
+  through a common typed ancestor.
+
+Neither `twf` nor "the decoding is the code of a typed term" can be
+decided from the value (thunks are functions), so `decode` cannot filter
+them out.  `value` cannot carry them as a proof either: both depend on
+the program (`glob`, readings, flags), and `value` does not.
+
+**G5: VL1 does not tie `Γ` to the program.**  `whnf` sees `P` and `v`, not
+`Γ`.  So VL1 must hold at every `Γ` of length `d`, whether its
+declarations are let-bound or assumptions.  With `fresh_means` and
+`whnf_total` the module type is unsatisfiable (when conversion is
+consistent, i.e. `O ≢ S O` at `nat`).  Take `v := fresh P 0`, which
+decodes to `tRel 0` at depth 1.  Take `Γ1 := [x := O : nat]` and
+`Γ2 := [x := S O : nat]`, both of length 1.  `whnf_total` at `Γ1` gives an answer `v'`, and the same `v'` serves at
+`Γ2` (`whnf` does not take `Γ`).  VL1 at `Γ1` gives `u1` with `means v' u1`,
+`whnf_s Γ1 u1` and `u1 ≅ tRel 0 ≅ O`.  So `u1` is not `tRel 0`
+(`ws_rel` requires `decl_body = None`), and by canonical forms (Property1)
+`u1`'s head is `O`.  VL1 at `Γ2` gives `u2` with `means v' u2`,
+`whnf_s Γ2 u2` and `u2 ≅ S O`, so `u2`'s head is `S`.  But
+`trans u1 = trans u2 = decode v'`, and heads survive the erasure: a
+contradiction.  The same argument works with a let-bound hypothesis of the
+LOADED context read at an assumption context of the same length.
+
+**What v6 needs (proposal, supported by this WP's theorems).**  Replace
+`means` in the hypotheses of the operational clauses by a representation
+predicate of the instance, keep `means` as its consequence, and give every
+clause both directions:
+
+```coq
+Parameter holds : prog -> context -> value -> term -> Prop.   (* "v represents t at Γ" *)
+Axiom holds_means : forall P Γ v t, holds P Γ v t -> means P #|Γ| v t.
+Axiom load_holds  : spec_env -> ... load ... = Some (P, vs) -> All2 typing ts As -> Forall2 (holds P Γ) vs ts.
+Axiom whnf_origin : spec_env -> forall delta n P Γ t A v v',
+  typing Σ Γ t A -> holds P Γ v t -> whnf delta n P v = Some v' ->
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × whnf_d delta Γ u ∥.
+Axiom holds_lift : (* G1 of WP-V4, on holds *) forall P Γ Δ v t, assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  holds P Γ v t -> holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
+Axiom fresh_holds : forall P Γ na A, (* Γ ,, vass na A well formed *) holds P (Γ ,, vass na A) (fresh P #|Γ|) (tRel 0).
+```
+
+The instance: `holds P Γ v t := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ ∧
+∃ δ, vrep_at P tbd Γ (Ld #|Γ|) δ v t ∧ vdecode tbd #|Γ| v = Some (trans t)`.
+`Γ0(P)` is the loaded context; `load` records it, or records the list of
+its let bodies, which is all `whnf` depends on.  This WP proves the
+`whnf_origin` clause at δ on (`whnf_origin_at`), the origin half at δ off,
+`load_holds` for one goal (`load_rep1` + `load_means1`) and `holds_lift`
+(`vrep_weaken`).  The δ of the existential is the flag set the value was
+BUILT at, because a thunk forces at the flags of its creation (§6).
+
+WP-V4's G1 (`decode_lift`, `lv-V4` `55224953b`) is `holds_lift` without
+the invariant.  It needs `decode` to refuse levels at or above the depth.
+`vdecode` does not yet: `tb_at`'s `tb_atom_of` sends an atom `≥ ng + k` to
+`AHyp (k - 1 - (g - ng))`, which underflows to `AHyp 0` (§6, V3).
+
+Also: VL0a (`load_means`) has no typing premise, but the decode of an
+untyped goal can differ from it (e.g. an empty `tCoFix`, which `pfrag`
+excludes and the readback does not restore).  `load_means1` takes
+`typing Σ Γ t A`; v6 should add the premise, as `load_total` already has.
+
+## 5. Remainder (WP-V2 run 2)
+
+1. **δ off, the normality half** of `whnf_d false`: `whnf_s Γ u +
+   flex_head Γ u`.  Plan: (a) an IL lemma `ihnf rd (nodelta F) x ->
+   ihnf rd F x \/ iflex F x`.  `ihnf` depends on δ only in `ihn_atom`, and
+   `iflex` is the δ-atom at the bottom of a spine, of `ihn_proj`/`ihn_case`
+   scrutinees, or of `ihn_fix_stuck`'s recursive argument; it is
+   `flex_head`'s shape.  (b) The `ihnf F` branch: `ihnf_whnf_t` (D3)
+   with D4's obligations, as in `canon_whnf`.  `trbw_hnf` at `nodelta F`
+   gives `ihnf rd (nodelta F)`; `trbw_whnf_t` itself needs `twf F`, which a
+   δ-off value does not have (`twa_id`).  (c) The `iflex` branch: transfer
+   to `flex_head` on the source.  Via `ts_atom_spine`/`inpos_tpos`
+   (D4 Frag), a δ-atom with a body is `AConst c` with `cst_body = Some` or
+   a let-bound `AHyp j` (`fh_delta`).  The spine and case/proj/fix shapes
+   go through `tpos_origin`/`typed_*` (D4 Typed), as `whne_s_origin` (C3)
+   does for `whne_t`.  Estimate: one run.
+2. `whnf true` on a value BUILT at δ off (plan §2.4's `delta_loop`) needs
+   VL1c (`unfold1`, WP-V3) and item 1.
+3. Re-target to V1's `ValueEngine.v` (§6).
+
+## 6. What V3 (and V1) must know
+
+- **Value flags.**  A thunk forces at the flags of its creation, so
+  `whnf delta` cannot choose the flags of an existing value.  `vwhnf` is
+  `force_val`.  VL1 is proved for a value built at the flag set `delta`
+  names (`vrep_at … delta`).  `whnf true` on a δ-off value is
+  `force_val` then `delta_loop`, whose origin is VL1c (V3) and whose
+  `whnf_s` exit needs item 1 above.  `twf (nodelta F)` and `twf F` are
+  incomparable.
+- **`decode` is `trbw` + `il_to_tterm (tb_at (lp_tb P) (lp_ng P) (d - d0)) 0`.**
+  V1's `ValueEngine.decode` should be this, or equal to it by
+  `reflexivity`.  `fresh P d := Taccu (TAid (lp_ng P + (d - d0))) []`
+  (the probe's `level`) matches `tb_at_level`.  For WP-V4's G1, `decode`
+  must answer `None` on an atom `≥ lp_ng P + (d - d0)`.  A check on
+  `atoms_of` of the readback, or `tb_atom_of` sending such atoms to an
+  atom that reads back as `None`, does it; with that, `decode_lift` is
+  `tb_at_shift` + `tr_lift2` on the readback.
+- **The loaded value is the THUNK of the code** (`vgoal`), not its run.
+  Otherwise `decode` is a reduct of the goal and `load_means` fails.  This
+  is plan §2.2's `inject` shape.  `load_rep1`'s proof of the thunk
+  invariant (inverting `tdec` on `Tthunk`, then `whnf_sound`) is the
+  template for `inject`.
+- **Hypotheses stay B1's `AHyp`** in the tables: no renumbering in
+  `leaves_at`/`atom_body`/`il_to_tterm` is needed.  The depth is entirely
+  in `tb_at`.  `load` over a goal list only has to give `front_ok` at the
+  loaded context, plus `fo_atom_lt` (`Hng`) and `fo_body` (`Hbody`), as
+  `l1_*` do for one goal.
+- **Never destruct `reduce_front`** in a hypothesis: `vload1_inv` is the
+  interface (D4 rule).
+- For `apply_means` / `unfold1_means`: `force_step` is the reusable core.
+  `ILLazySound.apply_sound` / `eval_sound` give `tdec` + `ired` of the
+  result from the `tdec`s of the inputs, then `canon_ired`, `conv_at`,
+  `vrep_t` for the result.  The inputs' `vrep` provide the `tdec`s, which
+  are the CODES of typed terms convertible to their meanings.  So
+  `apply_means` needs `mkApps s_f s_args` typed, a congruence through the
+  witnesses (`cumul_App`-style along the spine).
