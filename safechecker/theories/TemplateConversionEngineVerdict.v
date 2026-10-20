@@ -33,7 +33,9 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionSi
   TemplateConversionPositive TemplateConversionTermPositive TemplateConversionTermAgreement
   TemplateConversionAgreement TemplateConversionHeadAgreement TemplateConversionWhnfSimulation
   TemplateConversionSyntactic TemplateElaborationCompleteness PCUICSafeConversionComplete
-  TemplateConversionLevel TemplateConversionLevelSpec TemplateConversionEngine.
+  TemplateConversionLevel TemplateConversionLevelSpec TemplateConversionEngine
+  TemplateConversionLevelReaders TemplateConversionLevelNeutral TemplateConversionLevelAgreement
+  TemplateConversionLevelWorker.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -92,34 +94,6 @@ Local Abbreviation esort := (engine_sort reduce declarations universes).
 Local Abbreviation eworker := (engine_compare_worker reduce declarations universes).
 Local Abbreviation eneutral := (engine_compare_neutral reduce declarations universes).
 Local Abbreviation ecompare n := (template_compare_with n (eworker n)).
-
-(** *** The level facts of the block's own steps ([TemplateConversionLevel*.v]). *)
-Hypothesis reader_level : forall head infer sort_of,
- level_heads Σ head -> level_readers Σ infer -> level_sorts Σ sort_of ->
- level_readers Σ (template_infer_step declarations head sort_of infer).
-Hypothesis sort_level : forall head infer,
- level_heads Σ head -> level_readers Σ infer -> level_sorts Σ (template_sort_step head infer).
-Hypothesis neutral_level : forall n head infer sort_of worker neutral,
- level_compare_regular (template_compare_with n worker) -> level_head_ready head ->
- level_heads Σ head -> level_readers Σ infer -> level_sorts Σ sort_of ->
- level_terms Σ (template_compare_with n worker) -> level_types Σ (template_compare_with n worker) ->
- level_neutrals Σ neutral -> level_shortcuts Σ (S n) ->
- level_neutrals Σ (template_compare_neutral_level declarations universes n head infer sort_of worker neutral).
-Hypothesis agreement_level : forall n head infer sort_of worker neutral,
- level_compare_regular (template_compare_with n worker) -> level_head_ready head ->
- level_heads Σ head -> level_readers Σ infer -> level_sorts Σ sort_of ->
- level_complete Σ (template_compare_with n worker) ->
- level_terms Σ (template_compare_with n worker) -> level_types Σ (template_compare_with n worker) ->
- level_neutrals Σ neutral -> level_head_complete Σ neutral ->
- level_head_complete Σ (template_compare_neutral_level declarations universes n head infer sort_of worker neutral).
-Hypothesis worker_types_level : forall n head worker neutral,
- (forall Γ s, head Γ (Ast.tSort s) = Some (Ast.tSort s)) ->
- level_compare_regular (template_compare_with n worker) -> level_head_ready head ->
- level_heads Σ head -> level_types Σ (template_compare_with n worker) -> level_neutrals Σ neutral ->
- forall Γ t u sa sb, typing Σ Γ t (tSort sa) -> typing Σ Γ u (tSort sb) ->
- template_compare_step declarations universes head (template_compare_with n worker) neutral
-   (trans_local Γ) (Ast.tSort sa) (Sort.super sa) (trans t) (trans u) = Some true ->
- ∥ cumulSpec0 typing Σ Γ Conv t u (tSort sa) ∥.
 
 (** *** The level facts of the engine wrapper ([lazy/theories/EngineDriver.v]). *)
 Hypothesis engine_heads_step : forall n,
@@ -193,17 +167,22 @@ Proof.
      intro read. rw engine_compare_worker_step in read.
      destruct n as [|m].
      - unfold template_compare_step in read. discriminate read.
-     - exact (worker_types_level (S m) _ _ _ (engine_whnf_sort reduce declarations universes m)
+     - exact (template_worker_types_level wfΣ hInj hNorm declarations (S m) _ _ _
+         (engine_whnf_sort reduce declarations universes m)
          (regular (S m)) (engine_whnf_head_ready reduce declarations universes (S m))
-         heads types neutrals _ _ _ _ _ left right read). }
+         heads types neutrals left right read). }
    assert (new_heads : level_heads Σ (ewhnf (S n))) by exact (engine_heads_step n heads terms).
-   assert (new_readers : level_readers Σ (einfer (S n))) by exact (reader_level _ _ _ heads readers sorts).
-   assert (new_sorts : level_sorts Σ (esort (S n))) by exact (sort_level _ _ heads readers).
+   assert (new_readers : level_readers Σ (einfer (S n))) by exact (template_reader_level_sound wfΣ hInj hNorm translated _ _ _ heads readers sorts
+     (engine_infer_bare_readers reduce declarations universes n)).
+   assert (new_sorts : level_sorts Σ (esort (S n))) by exact (template_sort_level_sound wfΣ _ _ heads readers).
    constructor; try assumption.
    + intros Γ t u A B left right ready_t ready_u computed.
      rw engine_compare_neutral_next in computed.
-     exact (neutral_level n _ _ _ _ _ (regular n) (engine_whnf_head_ready reduce declarations universes n)
-       heads readers sorts terms types neutrals (shortcuts (S n)) _ _ _ _ _ left right ready_t ready_u computed).
+     exact (template_neutral_level_sound wfΣ hInj hNorm translated n _ _ _ _ _ (regular n)
+       (engine_whnf_head_ready reduce declarations universes n)
+       heads readers sorts terms types neutrals (engine_compare_neutral_shape (Σ := Σ) reduce declarations n)
+       (engine_infer_bare_heads reduce declarations universes n) (shortcuts (S n))
+       _ _ _ _ _ left right ready_t ready_u computed).
    + intros Γ t u A B left right computed.
      exact (template_compare_typed_accepts wfΣ (S n) _ _ _ (shortcuts (S n)) new_readers new_sorts new_types new_terms left right computed).
 Qed.
@@ -243,9 +222,12 @@ Proof.
    assert (new_neutrals : level_head_complete Σ (eneutral (S n))).
    { intros Γ t u A B answer left right ready_t ready_u agreement read.
      rw engine_compare_neutral_next in read.
-     exact (agreement_level n _ _ _ _ _ (regular n) (engine_whnf_head_ready reduce declarations universes n)
-       heads readers sorts complete terms types neutrals head_complete _ _ _ _ _ _
-       left right ready_t ready_u agreement read). }
+     exact (template_head_agreement_level wfΣ hInj hNorm translated n _ _ _ _ _ (regular n)
+       (engine_whnf_head_ready reduce declarations universes n)
+       heads readers sorts complete terms types neutrals head_complete
+       (engine_compare_neutral_shape (Σ := Σ) reduce declarations n)
+       (engine_infer_bare_heads reduce declarations universes n)
+       _ _ _ _ _ _ left right ready_t ready_u agreement read). }
    assert (new_terms : level_complete Σ (ecompare (S n))).
    { intros Γ A s t u answer sorted left right converted computed.
      unfold template_compare_with in computed.

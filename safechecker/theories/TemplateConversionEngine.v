@@ -115,13 +115,10 @@ Fixpoint engine_focus (t : T.term) : option (T.term * list engine_frame) :=
    | T.tFix ds idx =>
      match template_unfold false ds idx, template_fix_relevance ds idx with
      | Some (rarg, _), Some Relevant =>
-       (fix walk (before : list T.term) (rest : list T.term) (k : nat) :=
-          match rest, k with
-          | a :: after, 0 =>
-            option_map (fun '(h, K) => (h, ef_fix f (List.rev before) after :: K)) (engine_focus a)
-          | a :: after, S k => walk (a :: before) after k
-          | [], _ => None
-          end) [] args rarg
+       match nth_error (List.map engine_focus args) rarg with
+       | Some (Some (h, K)) => Some (h, ef_fix f (firstn rarg args) (skipn (S rarg) args) :: K)
+       | _ => None
+       end
      | _, _ => None
      end
    | _ => option_map (fun '(h, K) => (h, ef_app args :: K)) (engine_focus f)
