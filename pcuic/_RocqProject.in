@@ -55,6 +55,7 @@ theories/Typing/PCUICCompletion.v
 
 theories/Conversion/PCUICRenameConv.v
 theories/Conversion/PCUICInstConv.v
+theories/PCUICFixShapeInst.v
 theories/Conversion/PCUICWeakeningConv.v
 theories/Typing/PCUICRenameTyp.v
 theories/Typing/PCUICWeakeningTyp.v
@@ -65,6 +66,7 @@ theories/Typing/PCUICContextConversionTyp.v
 theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
+theories/PCUICFixShapeUnivSubst.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v

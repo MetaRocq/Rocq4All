@@ -18,7 +18,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCases
   PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICEquality
   PCUICTyping PCUICGlobalEnv PCUICClosed
-  PCUICOnFreeVars PCUICGuardCondition PCUICSigmaCalculus
+  PCUICOnFreeVars PCUICGuardCondition PCUICFixShapeInst PCUICSigmaCalculus
   PCUICCumulativitySpec PCUICCumulSize PCUICWfUniverses
   PCUICWeakeningEnv PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
@@ -804,10 +804,10 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact (cs_wf h).
-    + exact (fix_guard_inst _ _ _ _ _ (cs_left h) guard).
+    + exact (@fix_guard_inst _ _ wfΣ _ _ _ _ (cs_left h) guard).
     + eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_cc h))|].
-      eapply fix_guard_inst; [exact (cs_right h)|].
+      eapply (@fix_guard_inst _ _ wfΣ); [exact (cs_right h)|].
       eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_src h))|exact guard].
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt

@@ -55,7 +55,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
   PCUICContextConversionTyp PCUICRenameTyp PCUICSubslet PCUICSubstitution
-  PCUICSubstCongr PCUICWeakeningTyp.
+  PCUICSubstCongr PCUICWeakeningTyp PCUICFixShapeUnivSubst.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -868,9 +868,9 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact w.
-    + eapply fix_guard_subst_instance; tea.
+    + eapply (@fix_guard_subst_instance _ _ wfΣ1); tea.
     + eapply guard_context_cumulativity; [exact (cumul_ctx_pb_undec hctx)|].
-      eapply fix_guard_subst_instance; tea.
+      eapply (@fix_guard_subst_instance _ _ wfΣ1); tea.
     + apply All_map. eapply All_impl; [exact hmfixt|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_ui (j := TypUnivRel d.(dtype) d.(dsort)

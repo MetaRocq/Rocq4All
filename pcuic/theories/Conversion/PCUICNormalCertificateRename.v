@@ -43,7 +43,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
   PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality
-  PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICCtxInst PCUICGuardCondition
+  PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICCtxInst PCUICGuardCondition PCUICFixShapeInst
   PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
   PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
@@ -1713,7 +1713,7 @@ Proof.
   - rw nth_error_map hnth //.
   - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
   - pose proof (h := nren_typing hr hA). cbn in h. exact h.
-  - exact (fix_guard_rename _ _ _ _ _ _ (snd (fst hr)) hguard).
+  - exact (@fix_guard_rename _ _ _ wfΣ _ _ _ _ (snd (fst hr)) hguard).
   - exact (nren_on_def_type hw hdty).
   - exact (nren_on_def_body hw hdbo).
   - now eapply rename_wf_fixpoint.
