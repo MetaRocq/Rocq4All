@@ -1041,3 +1041,13 @@ rule; plan in `lazy/gates/WP-C2.md` ("Why `ra_case_par` is still open").
 driver set.  After the merge of `lazy-port` (lazy after safechecker) the
 copied safechecker helpers are imported instead.  Packet:
 `lazy/gates/WP-C2.md`.
+
+## WP-C2 fix-up
+
+After review: `red1_guard` moved to its own file
+`pcuic/theories/PCUICRed1Guard.v` (registered in `pcuic/_RocqProject.in`);
+`PCUICGuardCondition.v` only imports it and adds the `guard_red1` field
+(+ `fix_guard_red1`/`cofix_guard_red1`), so the `consistency` branch can take
+the same one-field change (in `PCUICGuardCorrectSpec.v`).  Packet section
+"For the guard-condition agent" rewritten: the field is a new proof
+obligation for `structural_guard` on `consistency` (Fix/body case only).
