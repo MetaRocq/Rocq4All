@@ -23,7 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
   PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine
   PCUICAnnotatedProjection PCUICAlphaAdmissible PCUICBranchInstantiation
   PCUICTelescopeWf PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICEquality
-  PCUICGuardCondition.
+  PCUICGuardCondition PCUICRed1Guard.
 From MetaRocq.PCUIC Require Import PCUICConversionBoundary PCUICIrrelevantIota PCUICCaseInstantiation
   PCUICSubstitution PCUICAnnotatedBeta PCUICClosed.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICWeakeningTyp PCUICClosedTyp
