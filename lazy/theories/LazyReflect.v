@@ -534,3 +534,81 @@ Proof.
     eapply Hbo; [eassumption|]. apply lift_ok_plus. exact Hok.
 Qed.
 End Lift.
+
+(** ** 6. The translation under substitution of closed images *)
+
+Lemma isubst_hole_lams s m k na h b : isubst s m (hole_lams k na (Iatom h) b) = hole_lams k na (Iatom h) (isubst s (k + m) b).
+Proof. revert m; induction k; intros m; cbn; [reflexivity|]. rewrite IHk. do 3 f_equal. lia. Qed.
+
+Lemma map_combine_brs (C : list (list (aname * option il))) (brs : list (T.branch T.term)) (g h : T.branch T.term -> il) f :
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) C brs ->
+  Forall (fun br => f #|T.bcontext br| (g br) = h br) brs ->
+  map (fun br => (fst br, f (length (fst br)) (snd br))) (combine C (map g brs)) = combine C (map h brs).
+Proof. induction 1; intros Hb; cbn; [reflexivity|]. inversion Hb; subst. rewrite H, H3. f_equal. auto. Qed.
+
+Section Subst.
+Variables (Σ : E.global_declarations) (tb : tables) (lvl : nat).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+Lemma tr_app_strict d f args : ts d (tApp f args) = mkIApps (ts d f) (map (ts d) args).
+Proof. rewrite tr_app. reflexivity. Qed.
+
+Lemma tr_mkApps d f args : ts d (mkApps f args) = mkIApps (ts d f) (map (ts d) args).
+Proof.
+  destruct args as [|a args]; [reflexivity|]. destruct f; try (apply tr_app_strict).
+  cbn [mkApps]. rewrite !tr_app_strict, map_app, mkIApps_app. reflexivity.
+Qed.
+
+Lemma tr_lift0 m d a : iclosed 0 (ts d a) = true -> ts (m + d) (lift m 0 a) = ts d a.
+Proof.
+  intros H. eapply tr_lift; [exact H|]. intros j [Hj|Hj]; [lia|]. unfold trv, lvar. cbn [Nat.leb].
+  destruct (Nat.ltb_spec (m + j) (m + d)), (Nat.ltb_spec j d); try lia. do 3 f_equal. lia.
+Qed.
+
+Lemma tr_subst : forall t s m d, forallb (fun a => iclosed 0 (ts d a)) s = true ->
+  ts (m + d) (subst s m t) = isubst (map (ts d) s) m (ts (m + #|s| + d) t).
+Proof.
+  induction t using ast_ind; intros s0 m d Hs; cbn [subst]; autorewrite with tr;
+    cbn [isubst delay strict_policy]; rewrite ?isubst_mkIApps; try reflexivity.
+  - destruct (Nat.leb_spec m n).
+    + destruct (nth_error s0 (n - m)) eqn:E.
+      * rewrite tr_lift0.
+        -- destruct (Nat.ltb_spec n (m + #|s0| + d)); [|apply nth_error_Some_length in E; lia]. cbn.
+           destruct (Nat.leb_spec m n); [|lia]. rewrite nth_error_map, E. reflexivity.
+        -- apply forallb_Forall_iff in Hs. eapply Forall_forall in Hs; [exact Hs|]. eapply nth_error_In; eauto.
+      * apply nth_error_None in E. autorewrite with tr.
+        destruct (Nat.ltb_spec (n - #|s0|) (m + d)), (Nat.ltb_spec n (m + #|s0| + d)); try lia; cbn.
+        -- destruct (Nat.leb_spec m n); [|lia]. rewrite nth_error_map, (proj2 (nth_error_None _ _) E); cbn; rewrite ?length_map; reflexivity.
+        -- assert (Ea : n - #|s0| - (m + d) = n - (m + #|s0| + d)) by lia. now rewrite Ea.
+    + autorewrite with tr. destruct (Nat.ltb_spec n (m + d)), (Nat.ltb_spec n (m + #|s0| + d)); try lia. cbn.
+      destruct (Nat.leb_spec m n); [lia|reflexivity].
+  - f_equal; auto.
+  - f_equal; [auto|exact (IHt2 s0 (S m) d Hs)].
+  - f_equal; [auto|exact (IHt2 s0 (S m) d Hs)].
+  - f_equal; [auto|auto|exact (IHt3 s0 (S m) d Hs)].
+  - rewrite tr_mkApps. f_equal; auto. rewrite !map_map. apply map_ext_Forall. fmp. auto.
+  - rewrite case_view_map, cinfo_of_map, case_ctxs_map. cbn [T.pcontext map_predicate]. f_equal.
+    + unfold case_pars. cbn. rewrite !map_app, !map_map. f_equal; [apply map_ext_Forall; fmp; auto|].
+      destruct (T.pinvert p) eqn:E; cbn; [|reflexivity]. rewrite !map_map. specialize (H0 _ eq_refl).
+      apply map_ext_Forall. fmp. auto.
+    + cbn [ci_pnames cinfo_of T.preturn map_predicate].
+      replace (#|T.pcontext p| + (m + d)) with ((#|T.pcontext p| + m) + d) by lia. rewrite IHt by auto.
+      replace (#|T.pcontext p| + (m + #|s0| + d)) with (#|T.pcontext p| + m + #|s0| + d) by lia. reflexivity.
+    + auto.
+    + symmetry.
+      rewrite (map_combine_brs _ _ _ (fun br => ts (#|T.bcontext br| + (m + d)) (subst s0 (#|T.bcontext br| + m) (T.bbody br)))
+                 (fun n x => isubst (map (ts d) s0) (n + m) x)).
+      * f_equal. rewrite map_map. apply map_ext. intros []. reflexivity.
+      * apply case_ctxs_lengths.
+      * fmp. destruct x; cbn in *. replace (#|bcontext| + (m + d)) with ((#|bcontext| + m) + d) by lia.
+        rewrite Hx by auto. f_equal. f_equal. lia.
+  - f_equal. auto.
+  - f_equal. rewrite !map_map, !length_map. apply map_ext_Forall. fmp. destruct Hx as [H1 H2]. cbn.
+    rewrite H1 by auto. replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. rewrite H2 by auto.
+    replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. reflexivity.
+  - rewrite cofix_meta_map, length_map. f_equal. rewrite concat_map, !map_map. f_equal. apply map_ext_Forall. fmp.
+    destruct Hx as [H1 H2]. cbn. rewrite isubst_hole_lams, H1 by auto.
+    replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. rewrite H2 by auto.
+    replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. reflexivity.
+Qed.
+End Subst.
