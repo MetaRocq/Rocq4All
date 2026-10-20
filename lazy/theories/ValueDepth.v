@@ -370,3 +370,35 @@ Proof.
         intros j E. subst l'. exact (LazyFrontEnv.leaves_closed Σ HE lvl v 0 Hcl j Hl').
 Qed.
 End FrontAt.
+
+(** ** 5. Depth to depth: entering more binders *)
+
+Lemma tb_agree_sym tb1 tb2 : tb_agree tb1 tb2 -> tb_agree tb2 tb1.
+Proof.
+  intros (H1 & H2 & H3 & H4 & H5). repeat split; intros; symmetry; auto.
+Qed.
+
+Lemma tb_agree_trans tb1 tb2 tb3 : tb_agree tb1 tb2 -> tb_agree tb2 tb3 -> tb_agree tb1 tb3.
+Proof.
+  intros (H1 & H2 & H3 & H4 & H5) (G1 & G2 & G3 & G4 & G5). repeat split; intros; [rewrite H1, G1|rewrite H2, G2|rewrite H3, G3|rewrite H4, G4|rewrite H5, G5]; auto.
+Qed.
+
+Lemma tb_at_agree2 T ng k k' : tb_agree (tb_at T ng k') (tb_at T ng k).
+Proof. eapply tb_agree_trans; [apply tb_at_agree|apply tb_agree_sym, tb_at_agree]. Qed.
+
+(** [m] more binders: an atom named [AHyp j] at depth [k] is [AHyp (m + j)]
+    at depth [m + k]. *)
+Lemma tb_at_shift T ng k m : lift_all (tb_at T ng (m + k)) (tb_at T ng k) m 0 0 0.
+Proof.
+  intros j. unfold trv, lvar. cbn [Nat.leb]. rewrite !Nat.sub_0_r.
+  destruct (Nat.ltb_spec (m + j) 0); [lia|]. destruct (Nat.ltb_spec j 0); [lia|].
+  cbn [tb_atom tb_at]. destruct (Nat.ltb_spec (m + j) (m + k)), (Nat.ltb_spec j k); try lia.
+  - do 2 f_equal. lia.
+  - do 3 f_equal. lia.
+Qed.
+
+Lemma L_at_shift L k m l : L_at L k l -> L_at L (m + k) (lsh m l).
+Proof.
+  destruct l as [[j| | | | |]| | | | |]; cbn; auto. intros [H|[H1 H2]]; [left; lia|right; split; [lia|]].
+  replace (j + m - (m + k)) with (j - k) by lia. exact H2.
+Qed.

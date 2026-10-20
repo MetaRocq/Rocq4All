@@ -41,7 +41,7 @@ From Stdlib Require Import List Arith Lia Relations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
-  PCUICConversionChain PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping PCUICClosedTyp.
+  PCUICConversionChain PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -491,6 +491,30 @@ Theorem whnf_origin_at_off Δ n t A v v' :
   (exists u, vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u) /\ vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v' u).
 Proof.
   intros HΔ. apply (vwhnf_origin_off wfΣ hInj translated P tbd). exact (prog_at_ext Δ HΔ).
+Qed.
+
+(** **Weakening**: a value keeps its invariant under more binders, for
+    the lifted term (the driver uses values of an outer context under the
+    binders it enters: η, products, branches).  The value is unchanged;
+    only its reading moves ([tb_at_shift]). *)
+Theorem vrep_weaken Δ Δ' delta v t :
+  wf_local Σ (Γ0 ,,, Δ ,,, Δ') ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) delta v t ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ ,,, Δ') (Ld #|Γ0 ,,, Δ ,,, Δ'|) delta v (lift0 #|Δ'| t).
+Proof.
+  intros wfx [Hw [(s & B & [Hd HL] & cst)]]. split; [exact Hw|]. constructor.
+  pose proof (fst (cumul_typing wfΣ _ Conv s t B cst)) as hs.
+  assert (Ek : #|Γ0 ,,, Δ ,,, Δ'| - #|Γ0| = (#|Δ'| + (#|Γ0 ,,, Δ| - #|Γ0|))%nat) by (rewrite !app_context_length; lia).
+  exists (lift0 #|Δ'| s), (lift0 #|Δ'| B). split; [split|].
+  - unfold canon, tbd. rewrite Ek, OriginSyntactic.tred_trans_lift.
+    rewrite (ValueDepth.tr_lift2 decls HE _ _ (ValueDepth.tb_at_agree2 _ _ _ _) _ _ _ _ _ _
+      (ValueDepth.tb_at_shift (LazyFront.lp_tb P) (LazyFront.lp_ng P) _ #|Δ'|)).
+    exact Hd.
+  - unfold Ld. rewrite Ek, OriginSyntactic.tred_trans_lift, (ValueDepth.lv_lift_sh decls HE _ _ 0).
+    apply LazyReflect.Forall_map_intro. apply Forall_forall. intros l Hl. apply ValueDepth.L_at_shift.
+    exact (proj1 (Forall_forall _ _) HL l Hl).
+  - exact (@PCUICWeakeningTyp.weakening_cumulSpec0 cf Σ wfΣ (Γ0 ,,, Δ) [] Δ' Conv s t B wfx
+      (wf_local_closed_context (typing_wf_local hs)) cst).
 Qed.
 
 End Loaded.
