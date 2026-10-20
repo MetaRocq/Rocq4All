@@ -27,7 +27,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
 From MetaRocq.PCUIC Require Import PCUICConversionBoundary PCUICIrrelevantIota PCUICCaseInstantiation
   PCUICSubstitution PCUICAnnotatedBeta PCUICClosed.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICWeakeningTyp PCUICClosedTyp
-  PCUICContextConversionTyp.
+  PCUICContextConversionTyp PCUICWeakeningEnvTyp.
 From Stdlib Require Import Lia.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalSound PCUICComputationalNormalSound.
@@ -1715,8 +1715,132 @@ Qed.
 
 End BranchTypes.
 
+Section CasePar.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+
+(** The parameter walk, split off the argument walk of the scrutinee's type
+    (the argument of [TemplateConversionCase.template_case_parameters],
+    without the side conditions). *)
+Lemma params_walk_of_args {Γ ci md id u pars indices} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  #|pars| = md.(ind_npars) ->
+  ctx_inst (typing Σ) Γ (pars ++ indices) (List.rev (ind_telescope md id u)) ->
+  ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u md.(ind_params))).
+Proof.
+  intros declared count walk.
+  assert (size : context_assumptions (List.rev (subst_instance u md.(ind_params))) = #|pars|).
+  { rw context_assumptions_rev context_assumptions_subst_instance.
+    rw (onNpars (on_declared_inductive (wfΣ := wfΣ) declared).1). exact (eq_sym count). }
+  unfold ind_telescope in walk.
+  rw subst_instance_app_ctx /app_context rev_app_distr in walk.
+  destruct (ctx_inst_app_inv walk) as [parameters rest]. clear rest.
+  rw size firstn_app firstn_all Nat.sub_diag /= app_nil_r in parameters.
+  exact parameters.
+Qed.
+
+Lemma case_par_sound Γ ci p params' c brs :
+  OnOne2 (fun a a' => red1a Σ Γ a a' × red1a_sound (Σ := Σ) Γ a a') p.(pparams) params' ->
+  red1a_sound (Σ := Σ) Γ (tCase ci p c brs) (tCase ci (set_pparams p params') c brs).
+Proof.
+  intros o T ht.
+  set (p' := set_pparams p params').
+  destruct (ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
+  pose proof (hw := typing_wf_local hc).
+  pose proof (hs0 := hs).
+  destruct hs0 as [eq_npars wf_pred cons wf_pctx conv_pctx allowed_elim elim_relevance
+    ind_inst not_cofinite no_eta indices_eq sort_eq].
+  subst ps.
+  (* the argument walks, left and right *)
+  pose proof (pwalk := template_case_parameters wfΣ hd hs).
+  pose proof (cpar := ctx_inst_OnOne2_cumul_typed wfΣ pwalk o).
+  pose proof (o' := OnOne2_app_r _ _ _ p.(pindices) o).
+  pose proof (cw := ctx_inst_OnOne2_cumul_typed wfΣ ind_inst o').
+  assert (cind : cumulSpec0 typing Σ Γ Conv
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p.(puinst) (params' ++ p.(pindices)))
+    (tSort id.(ind_sort)@[p.(puinst)])).
+  { eapply cumul_Ind;
+      [exact hw|exact hd|exact cons|exact cons|apply cmp_universe_instance_refl; intro z; reflexivity
+      |exact (ctx_inst_OnOne2_cumul ind_inst o')]. }
+  pose proof (hind' := (cumul_typing wfΣ _ _ _ _ _ cind).2).
+  destruct (inversion_tInd hind') as [md' [id' [_ [hd' [_ ind_inst']]]]].
+  destruct (declared_inductive_unique wfΣ hd hd') as [<- <-].
+  pose proof (hc' := type_Cumul _ _ _ _ _ _ hc hind' cind).
+  assert (count' : #|params'| = md.(ind_npars)).
+  { rw -(OnOne2_length o). rw eq_npars. exact (eq_sym (proj1 wf_pred)) || (destruct wf_pred; lia). }
+  pose proof (pwalk' := params_walk_of_args hd count' ind_inst').
+  (* the right predicate context *)
+  assert (reference : wf_local Σ (Γ ,,, inst_case_context p.(pparams) p.(puinst)
+      (ind_predicate_context ci.(ci_ind) md id))).
+  { pose proof (h := wf_pctx). rw (case_predicate_context_eq conv_pctx) in h.
+    exact (wf_local_alpha_app (wfΣ := wfΣ) (inst_case_context_alpha _ _ _ _ conv_pctx) h). }
+  pose proof (head := reconstructed_predicate_head wfΣ hw hd cons cpar reference).
+  pose proof (hwR0 := recovered_predicate_context_wf wfΣ hw hd cons pwalk' head).
+  pose proof (wf_pctx' := recovered_cached_predicate_context_wf wfΣ hwR0 conv_pctx).
+  change (wf_local Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p')) in wf_pctx'.
+  assert (wf_pred' : wf_predicate md id p').
+  { destruct wf_pred as [n names]. split; [|exact names]. cbn. rw -(OnOne2_length o). exact n. }
+  assert (hs' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p.(psort)
+    md id p'.(pindices) (case_predicate_context ci.(ci_ind) md id p')).
+  { econstructor; first [exact eq_refl|exact ind_inst'|exact wf_pctx'|exact wf_pred'|eassumption]. }
+  assert (einst : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst)).
+  { apply cmp_universe_instance_refl. intro z. reflexivity. }
+  pose proof (contexts := reconstructed_predicate_context_conversion wfΣ hd hs hs' einst cw).
+  pose proof (back := conv_ctx_sym (wfΣ := wfΣ) wf_pctx wf_pctx' contexts).
+  pose proof (hp' := context_cumulativity_typing (wfΣ := wfΣ) (conv_ctx_cumul_ctx back) wf_pctx' hp).
+  change (typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn)
+    (tSort p'.(psort))) in hp'.
+  (* the branches, each carried to its new context and type *)
+  pose proof (hb0 := hb). destruct hb0 as [wfb hbt].
+  assert (hb' : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p.(psort) md id
+    (case_motive (case_predicate_context ci.(ci_ind) md id p') p') brs).
+  { constructor; [exact wfb|].
+    pose proof (hdecl := all2i_declared (n := 0) hd (fun i cd e => e) hbt).
+    eapply All2i_impl; [exact hdecl|].
+    intros k cd br [hcd [he [hwb [hbody hty]]]].
+    pose proof (ctype := branch_type_conversion_same_sort wfΣ hInj
+      (params' := params') (ret' := p.(preturn)) (ps' := p.(psort))
+      hw hcd wf_pred cons conv_pctx he cpar hp (cumul_Refl _ _ _ _ _ _ hp) eq_refl hp' hty).
+    pose proof (hwb' := recovered_constructor_context_wf wfΣ (p := p') hw hcd cons pwalk' he).
+    pose proof (bconv := reconstructed_branch_context_conversion wfΣ (p := p) (p' := p')
+      (br := br) (br' := br) hw hcd cons cons einst pwalk pwalk' cw he he).
+    pose proof (hsort' := (cumul_typing wfΣ _ _ _ _ _ ctype).2).
+    pose proof (moved := context_cumulativity_typing (wfΣ := wfΣ)
+      (conv_ctx_cumul_ctx (conv_ctx_sym (wfΣ := wfΣ) hwb hwb' bconv)) hwb' hbody).
+    split; [exact he|]. split; [exact hwb'|]. split; [|exact hsort'].
+    eapply type_Cumul; [exact moved|exact hsort'|exact ctype]. }
+  assert (cpred : cumul_predicate (fun Γ t u A => cumulSpec0 typing Σ Γ Conv t u A)
+    (compare_universe Σ Conv) Γ p p' (List.rev (ind_telescope md id p.(puinst))) p.(psort)).
+  { unfold cumul_predicate. repeat split.
+    - exact (ctx_inst_OnOne2_cumul ind_inst o').
+    - exact einst.
+    - reflexivity.
+    - rw -(case_predicate_context_eq conv_pctx). now apply cumul_Refl. }
+  destruct (case_predicate_conv_subslet wfΣ hw hd hs hs' hc hc' einst cw (cumul_Refl typing Σ _ Conv _ _ hc))
+    as [sind [sind' [hτ [hτ' hsubp]]]].
+  destruct (ComputationalSoundness.case_branches_comparison_refl hb) as [typs hbrs].
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  refine (case_comparison_step (wfΣ := wfΣ) (p := p) (p' := p') (c' := c) (brs' := brs)
+    (ps' := p.(psort)) (Ξ := case_predicate_context ci.(ci_ind) md id p')
+    hd hp hs hb hc hp' hs' hb' hc' (compare_sort_refl _ _ _) cpred
+    (cumul_Refl typing Σ _ Conv _ _ hc) hbrs hτ hτ' hsubp hp' _ _
+    (cumul_Refl typing Σ _ Conv _ _ hp) (compare_sort_refl _ _ _)).
+  - exact (conv_ctx_cumul_ctx back).
+  - exact (conv_ctx_cumul_ctx contexts).
+Qed.
+
+End CasePar.
+
 (** ** The typed origin lemma, modulo the parameter congruence of a case *)
 Theorem red1a_cumul_but_case_par {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : Property1 Σ) (hopen : red1a_open_cases (Σ := Σ)) Γ t u A :
   typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
 Proof. exact (red1a_cumul_open wfΣ hInj (guard_red1a_stable_holds Σ) hopen Γ t u A). Qed.
+
+(** ** The typed origin lemma (WP-C2) *)
+Theorem red1a_cumul {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) Γ t u A :
+  typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  exact (red1a_cumul_but_case_par wfΣ hInj (case_par_sound wfΣ hInj) Γ t u A).
+Qed.
