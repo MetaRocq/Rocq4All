@@ -99,6 +99,46 @@ Definition iis_ctor_app (a : il) : bool :=
 Definition iis_constructor (n : nat) (args : list il) : bool :=
   match nth_error args n with Some a => iis_ctor_app a | None => false end.
 
+(** ** FixRel: the relevance of a fixpoint's recursive argument (lazy port, WP-A2a)
+
+    Rocq4All's [cumul_fix] unfolds a fixpoint only when its recursive
+    argument's type is relevant ([PCUICCumulativitySpec.v:1167-1184]); the
+    Template driver reads that relevance syntactically off the component's
+    declared type: the [rarg]-th product binder of the type, local
+    definitions skipped ([template_telescope_binder]/[template_fix_relevance],
+    [TemplateConversion.v:72-80]).  [itele_binder] is that reading on IL
+    types: [Iprod] carries the binder's [aname] (with its relevance),
+    [Ilet] is skipped; the laziness markers [Ithunk]/[Iforce] are
+    transparent (the Template side has none; with them [itele_binder] is
+    invariant under [strip], [itele_binder_strip]). *)
+Fixpoint itele_binder (k : nat) (t : il) : option aname :=
+  match t with
+  | Iprod na _ B => match k with 0 => Some na | S k => itele_binder k B end
+  | Ilet _ _ _ b => itele_binder k b
+  | Ithunk p | Iforce p => itele_binder k p
+  | _ => None
+  end.
+
+(** The verdict on the binder the reading found.  **The single point that
+    decides the non-telescope case** ([None]: the type has fewer than
+    [rarg + 1] syntactic product binders, e.g. a constant that unfolds to a
+    product): it is *blocked* (no unfolding), the conservative choice (the
+    driver answers [None] there, [TemplateConversion.v:617]; the front end
+    of WP-B1 declines such fixpoints).  Only [fd_rel_ok_dsubst] (below)
+    and [ILStepCalc.fix_rel_dec] depend on [rel_ok_binder None = false]. *)
+Definition rel_ok_binder (o : option aname) : bool :=
+  match o with
+  | Some na => match binder_relevance na with Relevant => true | Irrelevant => false end
+  | None => false
+  end.
+
+(** A component may unfold: its recursive argument's binder is relevant. *)
+Definition fd_rel_ok (d : aname * il * nat * il) : bool :=
+  rel_ok_binder (itele_binder (fd_rarg d) (fd_type d)).
+
+Definition fix_rel_ok (mfix : list (aname * il * nat * il)) (i : nat) : bool :=
+  match nth_error mfix i with Some d => fd_rel_ok d | None => false end.
+
 Section Calc.
 Variable rd : readings.
 Variable glob : nat -> il.   (** the δ table: an atom's (closed) contractum, [TransRed.glob_coh] *)
@@ -121,6 +161,7 @@ Inductive ihead (F : flags) : il -> il -> Prop :=
     ihead F (Iproj p (mkIApps (Ictor r) args)) a
 | ih_fix mfix i args narg fn :
     f_fix F = true ->
+    fix_rel_ok mfix i = true ->
     iunfold_fix mfix i = Some (narg, fn) ->
     iis_constructor narg args = true ->
     ihead F (mkIApps (Ifix mfix i) args) (mkIApps fn args)
@@ -169,7 +210,7 @@ Definition redex_head (F : flags) (t : il) : bool :=
       (let '(h, args) := spine t in
        match h with
        | Ifix mfix i =>
-           f_fix F && match iunfold_fix mfix i with Some (narg, _) => iis_constructor narg args | None => false end
+           f_fix F && fix_rel_ok mfix i && match iunfold_fix mfix i with Some (narg, _) => iis_constructor narg args | None => false end
        | _ => false
        end)
   | Ilet _ _ _ _ => f_zeta F
@@ -236,11 +277,11 @@ Proof.
   - rewrite H. rewrite spine_mkIApps_head by discriminate. cbn.
     rewrite H0, H1, !Nat.eqb_refl, H2. reflexivity.
   - destruct args as [|a args] using rev_ind.
-    + unfold iis_constructor in H1. destruct narg; discriminate.
+    + unfold iis_constructor in H2. destruct narg; discriminate.
     + rewrite mkIApps_snoc. cbn [redex_head].
       replace (spine (Iapp (mkIApps (Ifix mfix i) args) a)) with (Ifix mfix i, args ++ [a]).
       2:{ rewrite <- mkIApps_snoc, spine_mkIApps_head by discriminate. reflexivity. }
-      rewrite H, H0, H1. apply Bool.orb_true_r.
+      rewrite H, H0, H1, H2. apply Bool.orb_true_r.
   - exact H.
 Qed.
 
@@ -268,6 +309,48 @@ Qed.
 Corollary inormal_no_cred : forall rd glob F t u, inormal rd F t = true -> ~ cred rd glob F t u.
 Proof.
   intros rd glob F t u Hn Hc. apply cred_has_redex in Hc. unfold inormal in Hn. rewrite Hc in Hn. discriminate.
+Qed.
+
+(** ** FixRel: the reading is invariant under [strip] and substitution
+
+    The tree evaluator reads [fd_rel_ok] off the *code* of a component; the
+    calculus off its decoding ([ILStepCalc.fix_dec]: [isubst es 0 (strip
+    ty)]).  A binder found on the code is found, the same, on every
+    decoding; the non-telescope case ([None]) may become [Some] when a free
+    index of the type is substituted by a product, so the converse needs
+    [itele_binder (fd_rarg d) (fd_type d) <> None] ([fd_rel_ok_dsubst_eq],
+    which WP-B1's front end guarantees by declining non-telescope types). *)
+
+Lemma itele_binder_strip : forall t k, itele_binder k (strip t) = itele_binder k t.
+Proof.
+  induction t; intros k; cbn [strip itele_binder]; try reflexivity; auto.
+  destruct k; [reflexivity|apply IHt2].
+Qed.
+
+Lemma itele_binder_isubst : forall t k s j na, itele_binder k t = Some na -> itele_binder k (isubst s j t) = Some na.
+Proof.
+  induction t; intros k s j na H; cbn [isubst itele_binder] in *; try discriminate; eauto.
+  destruct k; [exact H|eauto].
+Qed.
+
+Lemma itele_binder_dsubst : forall t k s j na, itele_binder k t = Some na ->
+  itele_binder k (isubst s j (strip t)) = Some na.
+Proof. intros. apply itele_binder_isubst. rewrite itele_binder_strip. assumption. Qed.
+
+Lemma fd_rel_ok_dsubst : forall na ty ra b s j b', fd_rel_ok (na, ty, ra, b) = true ->
+  fd_rel_ok (na, isubst s j (strip ty), ra, b') = true.
+Proof.
+  unfold fd_rel_ok; cbn [fd_rarg fd_type]. intros na ty ra b s j b' H.
+  destruct (itele_binder ra ty) as [nb|] eqn:E; [|discriminate].
+  rewrite (itele_binder_dsubst _ _ _ _ _ E). exact H.
+Qed.
+
+Lemma fd_rel_ok_dsubst_eq : forall na ty ra b s j b', itele_binder ra ty <> None ->
+  fd_rel_ok (na, isubst s j (strip ty), ra, b') = fd_rel_ok (na, ty, ra, b).
+Proof.
+  unfold fd_rel_ok; cbn [fd_rarg fd_type]. intros na ty ra b s j b' H.
+  destruct (itele_binder ra ty) as [nb|] eqn:E; [|congruence].
+  rewrite (itele_binder_dsubst _ _ _ _ _ E). reflexivity.
 Qed.
 
 (** ** Scoping is preserved (R2, C18) *)
@@ -348,7 +431,7 @@ Proof.
   - cbn in Ht. rewrite iclosed_mkIApps in Ht. apply andb_prop in Ht as [_ Ha].
     rewrite forallb_forall in Ha. apply Ha. eapply nth_error_In; eauto.
   - rewrite iclosed_mkIApps in *. apply andb_prop in Ht as [Hf Ha]. rewrite Ha, Bool.andb_true_r.
-    unfold iunfold_fix in H0. destruct (nth_error mfix i) as [d|] eqn:Ed; [|discriminate]. injection H0 as _ <-.
+    unfold iunfold_fix in H1. destruct (nth_error mfix i) as [d|] eqn:Ed; [|discriminate]. injection H1 as _ <-.
     apply isubst_iclosed; [eapply ifix_subst_closed; eauto|].
     rewrite length_ifix_subst, Nat.add_0_r. cbn in Hf. rewrite forallb_forall in Hf.
     specialize (Hf d (nth_error_In _ _ Ed)). destruct d as [[[na ty] ra] b]. apply andb_prop in Hf as [_ Hb].

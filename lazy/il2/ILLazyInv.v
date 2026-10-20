@@ -39,7 +39,8 @@ Variables (F : flags) (mr : mreadings) (glob : nat -> il).
     is dead code).  A fixpoint pap without the skip bit holds at most
     [fd_rarg d] arguments ([GRABREC]'s "too few" case); with the skip bit
     (built by [bind_nest] after a fixpoint step, [GRABREC]'s entered
-    case) only with fix and β on, the recursive argument present and a
+    case) only with fix and β on, the recursive argument relevant
+    ([fd_rel_ok], FixRel), present and a
     constructor value, and fewer arguments than the body's binders.  The
     skip pap under [TAfix] (exactly [fd_rarg d] arguments) is described
     by the [TAfix] clause, not by this one. *)
@@ -47,7 +48,7 @@ Definition pap_ok (f : tvalue) (args : list tvalue) (skip : bool) : Prop :=
   match f with
   | Tclos t _ => skip = false /\ f_beta F = true /\ length args < tnest_arity t
   | Tfix mfix _ i => exists d, nth_error mfix i = Some d /\
-      if skip then f_fix F = true /\ f_beta F = true /\
+      if skip then f_fix F = true /\ fd_rel_ok d = true /\ f_beta F = true /\
         (exists a, nth_error args (fd_rarg d) = Some a /\ tis_ctor a = true) /\
         length args < tnest_arity (fd_body d)
       else length args <= fd_rarg d
@@ -103,11 +104,13 @@ with twf_atom : tatom -> Prop :=
     twf_atom (TAlet na d A b rho)
 (** a blocked fixpoint: the pap up to the recursive argument (exactly
     [fd_rarg d] arguments), the recursive argument; with fix on, the
-    latter is forced and not a constructor *)
+    latter is forced and not a constructor, provided the recursive
+    argument is relevant (FixRel, [fd_rel_ok]; otherwise it is left as
+    is, as with fix off) *)
 | twa_fix : forall r mfix rho i args d,
     twf r -> twf (Tfix mfix rho i) -> Forall twf args ->
     nth_error mfix i = Some d -> length args = fd_rarg d ->
-    (f_fix F = true -> tis_ctor r = false /\ is_thunk r = false) ->
+    (f_fix F = true -> fd_rel_ok d = true -> tis_ctor r = false /\ is_thunk r = false) ->
     twf_atom (TAfix r (Tpap (Tfix mfix rho i) args true))
 (** a blocked projection: the scrutinee forced; if the rule's test
     passes, the index is out of range *)
