@@ -286,3 +286,171 @@ Proof.
 Qed.
 
 End Clean.
+
+(** ** 3. The atoms of the leaves *)
+
+Lemma in_ctx_leaves (f : nat -> T.term -> list leaf) np l : forall ctx, In l (ctx_leaves f np ctx) ->
+  exists pre na b post, ctx = pre ++ (na, Some b) :: post /\ In l (f (#|post| + np) b).
+Proof.
+  induction ctx as [|[na ob] ctx IH]; intros H; [destruct H|]. rewrite ctx_leaves_cons, in_app_iff in H.
+  destruct H as [H|H].
+  - destruct ob as [b|]; [|destruct H]. exists [], na, b, ctx. auto.
+  - destruct (IH H) as (pre & na' & b & post & E & Hl). exists ((na, ob) :: pre), na', b, post. rewrite E. auto.
+Qed.
+
+Lemma in_concat_map {X Y} (f : X -> list Y) l y : In y (concat (map f l)) -> exists x, In x l /\ In y (f x).
+Proof. intros H. apply in_concat in H as (ys & Hys & Hy). apply in_map_iff in Hys as (x & <- & Hx). eauto. Qed.
+
+Lemma in_case_leaves Σ k d ci p c brs l : In l (leaves_at k Σ d (T.tCase ci p c brs)) ->
+  l = Lind ci.(ci_ind) (is_frozen (case_view Σ ci p brs)) \/ l = Linst p.(T.puinst) (ninv p) \/
+  (exists x, In x p.(T.pparams) /\ In l (leaves_at k Σ d x)) \/
+  (exists inds x, p.(T.pinvert) = Some inds /\ In x inds /\ In l (leaves_at k Σ d x)) \/
+  In l (leaves_at k Σ (#|p.(T.pcontext)| + d) p.(T.preturn)) \/ In l (leaves_at k Σ d c) \/
+  (exists br, In br brs /\ In l (leaves_at k Σ (#|br.(T.bcontext)| + d) br.(T.bbody))) \/
+  (exists ctxs, case_view Σ ci p brs = Some ctxs /\
+     match k with 0 => l = Lbad | S k' => exists ctx, In ctx ctxs /\
+       In l (ctx_leaves (leaves_at k' Σ) (#|p.(T.pparams)| + #|case_indices p|) ctx) end).
+Proof.
+  rewrite lv_case_full. intros [H|[H|H]]; [left; auto|right; left; auto|]. rewrite !in_app_iff in H.
+  destruct H as [H|[H|[H|[H|[H|H]]]]].
+  - do 2 right. left. apply in_concat_map, H.
+  - do 3 right. left. destruct (T.pinvert p) as [inds|]; [|destruct H]. apply in_concat_map in H as (x & Hx & Hl). eauto.
+  - do 4 right. left. exact H.
+  - do 5 right. left. exact H.
+  - do 6 right. left. apply (in_concat_map (fun br => leaves_at k Σ (#|br.(T.bcontext)| + d) br.(T.bbody))), H.
+  - do 7 right. destruct (case_view Σ ci p brs) as [ctxs|]; [|destruct H]. exists ctxs. split; [reflexivity|].
+    destruct k as [|k']; [destruct H as [<-|[]]; reflexivity|]. apply in_concat_map, H.
+Qed.
+
+Section Atoms.
+Variable Σ : E.global_declarations.
+Hypothesis HE : env_ok Σ.
+
+Lemma lv_cast k d t c t2 : leaves_at k Σ d (T.tCast t c t2) = leaves_at k Σ d t.
+Proof. destruct k; reflexivity. Qed.
+
+Local Ltac bs := repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+
+Theorem leaves_const : forall k t d nb, below Σ nb t = true -> forall c u, In (Latom (AConst c u)) (leaves_at k Σ d t) ->
+  has_body Σ c = true -> ilev Σ c < nb.
+Proof.
+  intros k. induction k as [k IHk] using lt_wf_ind. intros t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d nb Hb c0 u0 Hl Hc;
+    unfold below in Hb; cbn [hered below_node andb] in Hb; change (hered (below_node Σ nb)) with (below Σ nb) in Hb.
+  all: try solve [destruct k; cbn in Hl; repeat (destruct Hl as [Hl|Hl]; try discriminate); contradiction].
+  - rewrite lv_rel in Hl. destruct (Nat.ltb n d); [destruct Hl|destruct Hl as [Hl|[]]; discriminate].
+  - rewrite lv_cast in Hl. bs. eapply IHt1; eauto.
+  - rewrite lv_prod, in_app_iff in Hl. bs. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_lambda, in_app_iff in Hl. bs. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_letin, !in_app_iff in Hl. bs. destruct Hl as [Hl|[Hl|Hl]]; [eapply IHt1|eapply IHt2|eapply IHt3]; eauto.
+  - rewrite lv_app, in_app_iff in Hl. bs. destruct Hl as [Hl|Hl]; [eapply IHt; eauto|].
+    apply in_concat_map in Hl as (a & Ha & Hl). rewrite forallb_forall in H0.
+    destruct (All_In _ _ _ Ha X) as [Xa]. eapply Xa; eauto.
+  - rewrite lv_const in Hl. destruct Hl as [[= -> ->]|[]]. rewrite Hc, andb_true_r in Hb. apply Nat.ltb_lt, Hb.
+  - (* case *)
+    bs. destruct X as (Xp & Xr & Xi).
+    apply in_case_leaves in Hl as [Hl|[Hl|[Hl|[Hl|[Hl|[Hl|[Hl|Hl]]]]]]]; try discriminate.
+    + destruct Hl as (x & Hx & Hl). rewrite forallb_forall in H0. destruct (All_In _ _ _ Hx Xp) as [Xa]. eapply Xa; eauto.
+    + destruct Hl as (inds & x & Ei & Hx & Hl). rewrite Ei in H4, Xi. cbn in Xi. rewrite forallb_forall in H4.
+      destruct (All_In _ _ _ Hx Xi) as [Xa]. eapply Xa; eauto.
+    + eapply Xr; eauto.
+    + eapply IHt; eauto.
+    + destruct Hl as (br & Hbr & Hl). rewrite forallb_forall in H1. destruct (All_In _ _ _ Hbr X0) as [Xb]. eapply Xb; eauto.
+    + destruct Hl as (ctxs & Ecv & Hl). pose proof (case_view_declared _ _ _ _ _ Ecv) as Hd. rewrite Hd in H.
+      apply Nat.ltb_lt in H. destruct k as [|k']; [discriminate|]. destruct Hl as (ctx & Hctx & Hl).
+      apply in_ctx_leaves in Hl as (pre & na & b & post & E & Hl).
+      destruct (eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & _ & Bb).
+      enough (ilev Σ c0 < ilev Σ (inductive_mind (ci_ind ci))) by lia.
+      eapply (IHk k' ltac:(lia)); eauto.
+  - rewrite lv_proj in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate. eapply IHt; eauto.
+  - rewrite lv_fix in Hl. apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hb.
+    apply Hb in Hdf as Hb'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+  - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hb.
+    apply Hb in Hdf as Hb'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+Qed.
+
+Theorem leaves_closed : forall k t d, T.closedn d t = true -> forall j, ~ In (Latom (AHyp j)) (leaves_at k Σ d t).
+Proof.
+  intros k. induction k as [k IHk] using lt_wf_ind. intros t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d Hc j0 Hl; cbn [T.closedn] in Hc.
+  all: try solve [destruct k; cbn in Hl; repeat (destruct Hl as [Hl|Hl]; try discriminate); contradiction].
+  - rewrite lv_rel in Hl. apply Nat.ltb_lt in Hc. destruct (Nat.ltb_spec n d); [destruct Hl|lia].
+  - rewrite lv_cast in Hl. bs. eapply IHt1; eauto.
+  - rewrite lv_prod, in_app_iff in Hl. bs. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_lambda, in_app_iff in Hl. bs. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_letin, !in_app_iff in Hl. bs. destruct Hl as [Hl|[Hl|Hl]]; [eapply IHt1|eapply IHt2|eapply IHt3]; eauto.
+  - rewrite lv_app, in_app_iff in Hl. bs. destruct Hl as [Hl|Hl]; [eapply IHt; eauto|].
+    apply in_concat_map in Hl as (a & Ha & Hl). rewrite forallb_forall in H0.
+    destruct (All_In _ _ _ Ha X) as [Xa]. eapply Xa; eauto.
+  - (* case *)
+    unfold test_predicate in Hc. bs. destruct X as (Xp & Xr & Xi).
+    apply in_case_leaves in Hl as [Hl|[Hl|[Hl|[Hl|[Hl|[Hl|[Hl|Hl]]]]]]]; try discriminate.
+    + destruct Hl as (x & Hx & Hl). match goal with h : forallb (T.closedn d) (T.pparams p0) = true |- _ => rewrite forallb_forall in h; specialize (h x Hx) end.
+      destruct (All_In _ _ _ Hx Xp) as [Xa]. eapply Xa; eauto.
+    + destruct Hl as (inds & x & Ei & Hx & Hl). rewrite Ei in Xi. cbn in Xi.
+      match goal with h : option_default _ (T.pinvert p0) true = true |- _ => rewrite Ei in h; cbn in h; rewrite forallb_forall in h; specialize (h x Hx) end.
+      destruct (All_In _ _ _ Hx Xi) as [Xa]. eapply Xa; eauto.
+    + eapply Xr; eauto.
+    + eapply IHt; eauto.
+    + destruct Hl as (br & Hbr & Hl).
+      match goal with h : forallb _ l = true |- _ => rewrite forallb_forall in h; specialize (h br Hbr) end.
+      destruct (All_In _ _ _ Hbr X0) as [Xb]. eapply Xb; eauto.
+    + destruct Hl as (ctxs & Ecv & Hl). destruct k as [|k']; [discriminate|]. destruct Hl as (ctx & Hctx & Hl).
+      apply in_ctx_leaves in Hl as (pre & na & b & post & E & Hl).
+      destruct (eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & Cb & _).
+      eapply (IHk k' ltac:(lia)); eauto.
+  - rewrite lv_proj in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate. eapply IHt; eauto.
+  - rewrite lv_fix in Hl. apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hc.
+    apply Hc in Hdf as Hc'. unfold test_def in Hc'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+  - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hc.
+    apply Hc in Hdf as Hc'. unfold test_def in Hc'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+Qed.
+
+Theorem leaves_lift : forall k t d n j, In (Latom (AHyp j)) (leaves_at k Σ d (T.lift n d t)) -> n <= j.
+Proof.
+  intros k. induction k as [k IHk] using lt_wf_ind. intros t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d nl j0 Hl; cbn [T.lift] in Hl.
+  all: try solve [destruct k; cbn in Hl; repeat (destruct Hl as [Hl|Hl]; try discriminate); contradiction].
+  - rewrite lv_rel in Hl. destruct (Nat.leb_spec d n) as [E|E].
+    + destruct (Nat.ltb_spec (nl + n) d); [destruct Hl|]. destruct Hl as [[= <-]|[]]. lia.
+    + destruct (Nat.ltb_spec n d); [destruct Hl|lia].
+  - rewrite lv_cast in Hl. eapply IHt1; eauto.
+  - rewrite lv_prod, in_app_iff in Hl. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_lambda, in_app_iff in Hl. destruct Hl; [eapply IHt1|eapply IHt2]; eauto.
+  - rewrite lv_letin, !in_app_iff in Hl. destruct Hl as [Hl|[Hl|Hl]]; [eapply IHt1|eapply IHt2|eapply IHt3]; eauto.
+  - rewrite lv_app, in_app_iff in Hl. destruct Hl as [Hl|Hl]; [eapply IHt; eauto|].
+    apply in_concat_map in Hl as (a & Ha & Hl). apply in_map_iff in Ha as (a' & <- & Ha).
+    destruct (All_In _ _ _ Ha X) as [Xa]. eapply Xa; eauto.
+  - (* case *)
+    destruct X as (Xp & Xr & Xi).
+    apply in_case_leaves in Hl as [Hl|[Hl|[Hl|[Hl|[Hl|[Hl|[Hl|Hl]]]]]]]; try discriminate; cbn in Hl.
+    + destruct Hl as (x & Hx & Hl). apply in_map_iff in Hx as (x' & <- & Hx).
+      destruct (All_In _ _ _ Hx Xp) as [Xa]. eapply Xa; eauto.
+    + destruct Hl as (inds & x & Ei & Hx & Hl). destruct (T.pinvert p0) as [inds0|] eqn:E0; cbn in Ei; [|discriminate].
+      injection Ei as <-. apply in_map_iff in Hx as (x' & <- & Hx). cbn in Xi.
+      destruct (All_In _ _ _ Hx Xi) as [Xa]. eapply Xa; eauto.
+    + eapply Xr; eauto.
+    + eapply IHt; eauto.
+    + destruct Hl as (br & Hbr & Hl). apply in_map_iff in Hbr as (br' & <- & Hbr).
+      cbn in Hl. destruct (All_In _ _ _ Hbr X0) as [Xb]. eapply Xb; eauto.
+    + destruct Hl as (ctxs & Ecv & Hl). destruct k as [|k']; [discriminate|]. destruct Hl as (ctx & Hctx & Hl).
+      apply in_ctx_leaves in Hl as (pre & na & b & post & E & Hl).
+      destruct (eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & Cb & _).
+      exfalso. eapply (leaves_closed k'); eauto.
+  - rewrite lv_proj in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate. eapply IHt; eauto.
+  - rewrite lv_fix in Hl. apply in_concat_map in Hl as (df & Hdf & Hl). apply in_map_iff in Hdf as (df' & <- & Hdf).
+    destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. rewrite length_map in Hl. cbn in Hl.
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+  - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_concat_map in Hl as (df & Hdf & Hl). apply in_map_iff in Hdf as (df' & <- & Hdf).
+    destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. rewrite length_map in Hl. cbn in Hl.
+    apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
+Qed.
+
+End Atoms.
