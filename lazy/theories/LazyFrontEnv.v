@@ -454,3 +454,40 @@ Proof.
 Qed.
 
 End Atoms.
+
+(** ** 4. Lifting keeps [tsyn] *)
+
+Lemma tele_lift k n j t : tred_telescope_binder k (T.lift n j t) = tred_telescope_binder k t.
+Proof.
+  revert k j. induction t; intros k j; cbn; try reflexivity.
+  - destruct k; [reflexivity|]. apply IHt2.
+  - apply IHt3.
+Qed.
+
+Lemma tsyn_lift : forall t n j, tsyn t = true -> tsyn (T.lift n j t) = true.
+Proof.
+  intros t. induction t using TemplateSyntaxEquality.term_forall_list_rect; intros nl j Hs;
+    unfold tsyn in Hs |- *; cbn [hered tsyn_node T.lift andb] in Hs |- *; try discriminate; auto.
+  all: change (hered tsyn_node) with tsyn in Hs |- *.
+  all: repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+  all: rewrite ?andb_true_iff; repeat split; auto.
+  - rewrite forallb_forall in *. intros a Ha. apply in_map_iff in Ha as (a' & <- & Ha).
+    destruct (All_In _ _ _ Ha X) as [Xa]. auto.
+  - destruct X as (Xp & Xr & Xi). cbn. rewrite forallb_forall in *. intros a Ha. apply in_map_iff in Ha as (a' & <- & Ha).
+    destruct (All_In _ _ _ Ha Xp) as [Xa]. auto.
+  - destruct X as (Xp & Xr & Xi). cbn. destruct (T.pinvert p0) as [inds|]; cbn in *; [|reflexivity].
+    rewrite forallb_forall in *. intros a Ha. apply in_map_iff in Ha as (a' & <- & Ha).
+    destruct (All_In _ _ _ Ha Xi) as [Xa]. auto.
+  - destruct X as (Xp & Xr & Xi). cbn. auto.
+  - rewrite forallb_forall in *. intros br Hbr. apply in_map_iff in Hbr as (br' & <- & Hbr). cbn.
+    destruct (All_In _ _ _ Hbr X0) as [Xb]. auto.
+  - rewrite length_map. assumption.
+  - rewrite forallb_forall in *. intros df Hdf. apply in_map_iff in Hdf as (df' & <- & Hdf). cbn.
+    unfold tele_okb. rewrite tele_lift. apply H1, Hdf.
+  - rewrite forallb_forall in *. intros df Hdf. apply in_map_iff in Hdf as (df' & <- & Hdf). cbn.
+    destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. specialize (H0 df' Hdf). apply andb_true_iff in H0 as [H2 H3].
+    rewrite Xt, Xb; auto.
+  - rewrite forallb_forall in *. intros df Hdf. apply in_map_iff in Hdf as (df' & <- & Hdf). cbn.
+    destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. specialize (Hs df' Hdf). apply andb_true_iff in Hs as [H1 H2].
+    rewrite Xt, Xb; auto.
+Qed.
