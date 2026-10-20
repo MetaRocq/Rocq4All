@@ -102,6 +102,8 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalSound.
 From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance TemplateConversion TemplateConversionEnvironment.
+From MetaRocq.PCUIC Require Import PCUICCases.
+From MetaRocq.Lazy Require LazyFront LazyFrontOk LazyReflect LazyReadbackWhnf.
 
 Section Canonical.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
@@ -426,6 +428,76 @@ Proof.
   destruct (nth_error (map trans m) (proj_npars pr + proj_arg pr)) as [arg|] eqn:ea;
     [|apply nth_error_None in ea; lia].
   apply hns. cbn [trans]. exact (LazyReflect.hs_proj decls (trans_local Γ) pr v (map trans m) arg ea).
+Qed.
+
+Lemma view_go_nth ind u md id pars : forall brs k ctxs n br,
+  LazyFrontOk.view_go ind u md id pars k brs = Some ctxs -> nth_error brs n = Some br ->
+  exists cd F, nth_error id.(Ast.Env.ind_ctors) (k + n) = Some cd /\
+    LazyFront.lz_fields_context ind u md cd pars br.(Ast.bcontext) = Some F.
+Proof.
+  induction brs as [|b brs IH]; intros k ctxs n br E En; [destruct n; discriminate|].
+  cbn in E. destruct (nth_error _ k) as [cd|] eqn:Ecd; [|discriminate].
+  destruct (LazyFront.lz_fields_context _ _ _ _ _ _) as [F|] eqn:EF; [|discriminate].
+  destruct (LazyFrontOk.view_go _ _ _ _ _ _ brs) as [rest|] eqn:Er; [|discriminate].
+  destruct n as [|n]; cbn in En.
+  - injection En as <-. exists cd, F. rw Nat.add_0_r. auto.
+  - destruct (IH (S k) rest n br Er En) as (cd' & F' & H1 & H2). exists cd', F'. rw -Nat.add_succ_comm. auto.
+Qed.
+
+Lemma nassum_trans_local Δ : LazyReflect.nassum_b (LazyReflect.bodies (trans_local Δ)) = context_assumptions Δ.
+Proof.
+  induction Δ as [|d Δ IH]; [reflexivity|]. destruct d as [na [b|] ty]; cbn; rw ?IH; reflexivity.
+Qed.
+
+Theorem typed_case ci p c brs targs :
+  LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tCase ci p c brs) targs) ->
+  LazyFront.is_frozen (LazyFront.case_view decls ci p brs) = false ->
+  ~ LazyReflect.head_step decls (trans_local Γ) (Ast.tCase ci p c brs) ->
+  LazyEngineFrag.bad_shape LazyReadbackWhnf.NKcase c -> False.
+Proof.
+  intros hp hfz hns bad. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & _ & [[_ [U hU]]]).
+  destruct (tred_case_inv eh) as (p0 & c0 & brs0 & -> & -> & -> & ->).
+  destruct (ComputationalSoundness.annotated_case_parts hU) as [ps [md [id [hdecl [_ [hc [side branches]]]]]]].
+  destruct (origin_bad_shape hc bad) as [H|[H|[H|[H|[(j & n & v & m & E)|(_ & mfix & idx & sp & E)]]]]];
+    [exact (shape_not_ind hc ltac:(tauto))..| |rw E in hU; exact (ComputationalSoundness.cofix_case_scrutinee_absurd wfΣ hInj hU)].
+  subst c0. pose proof (construct_typed_ind wfΣ hInj hc) as ej. subst j.
+  destruct (inversion_tConstruct (wfΣ := wfΣ) hc) as [md' [id' [cd [_ [dc _]]]]].
+  destruct (declared_inductive_same hdecl (proj1 dc)) as [<- <-].
+  rw LazyFrontOk.case_view_go in hfz.
+  destruct (tred_inductive decls (ci_ind ci)) as [[md1 id1]|] eqn:Eind; [|discriminate].
+  destruct (Ast.Env.ind_relevance id1) eqn:Erel; [|discriminate].
+  match type of hfz with LazyFront.is_frozen ?v = false => destruct v as [ctxs|] eqn:Ev; [|discriminate] end.
+  destruct side as [eq_npars _ _ _ _ _ _ _ _ _ _ _]. destruct branches as [_ brs_ty].
+  destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty (proj2 dc)) as [br0 [ebr0 [eqctx _]]].
+  assert (ebr : nth_error (map tred_erased_branch brs0) n = Some (tred_erased_branch br0)) by (rw nth_error_map ebr0; reflexivity).
+  destruct (view_go_nth _ _ _ _ _ _ _ _ _ _ Ev ebr) as (cd1 & F & ecd1 & eF). cbn in ecd1.
+  destruct (tred_inductive_trans translated Eind) as [md2 [id2 [hd2 [eblock ebody]]]].
+  destruct (declared_inductive_same hdecl hd2) as [<- <-].
+  destruct (tred_translated_body _ _ _ _ _ _ ebody) as [ectors _].
+  rw ectors nth_error_map (proj2 dc) in ecd1. cbn in ecd1. injection ecd1 as <-.
+  set (cd1 := trans_constructor_body _ _ _ _ cd) in *.
+  assert (ecd1' : nth_error (Ast.Env.ind_ctors id1) n = Some cd1) by (rw ectors nth_error_map (proj2 dc); reflexivity).
+  pose proof (LazyFrontOk.tred_branch_context_some (ci_ind ci) md1 cd1 (puinst p0)
+    (LazyFront.lz_param_rels #|Ast.pparams (tred_erased_predicate p0)| #|LazyFront.case_indices (tred_erased_predicate p0)|)
+    (Ast.pparams (tred_erased_predicate p0)) (Ast.bcontext (tred_erased_branch br0))
+    ltac:(rw LazyFrontOk.length_lz_param_rels; reflexivity)) as Esome.
+  rw LazyFront.lz_fields_context_eq in eF. rw eF in Esome.
+  destruct (tred_branch_context (ci_ind ci) md1 cd1 (puinst p0) (Ast.pparams (tred_erased_predicate p0))
+    (Ast.bcontext (tred_erased_branch br0))) as [fields|] eqn:Efields; [|discriminate].
+  pose proof (tred_branch_context_trans eblock cd (puinst p0) (pparams p0) _ fields Efields) as Efs.
+  assert (hassum : LazyReflect.nassum_b (LazyReflect.bodies fields) = context_assumptions cd.(cstr_args)).
+  { rw Efs nassum_trans_local.
+    change (case_branch_context_gen (ci_ind ci) md (pparams p0) (puinst p0) (map decl_name (bcontext br0)) cd)
+      with (case_branch_context (ci_ind ci) md p0 (forget_types (bcontext br0)) cd).
+    rw (case_branch_context_assumptions_alpha _ _ _ _ _ eqctx).
+    rw (eq_context_upto_names_context_assumptions _ _ eqctx) cstr_branch_context_assumptions. reflexivity. }
+  pose proof (constructor_args_length dc hc) as hm.
+  assert (hle : (ci_npar ci <= #|map trans m|)%nat) by (rw length_map; lia).
+  pose proof (LazyReflect.tred_context_values_exists fields (skipn (ci_npar ci) (map trans m))
+    ltac:(rw length_skipn length_map hassum; lia)) as Evals.
+  apply hns. cbn [trans].
+  exact (LazyReflect.hs_iota decls (trans_local Γ) ci (tred_erased_predicate p0) n v (map trans m) (map tred_erased_branch brs0)
+    md1 id1 cd1 (tred_erased_branch br0) fields _ Eind Erel ecd1' ebr Efields hle Evals).
 Qed.
 
 End TypedObl.
