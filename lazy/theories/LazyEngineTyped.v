@@ -16,8 +16,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
-  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible PCUICClosedTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity
+  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible PCUICClosedTyp PCUICAnnotatedTypingBoundary PCUICGlobalEnv PCUICAnnotatedTypingUnique.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity PCUICNormalCertificate PCUICComputationalNormalSound PCUICNormalValueInjectivity
   PCUICNormalCaseComplete.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -50,3 +50,156 @@ Proof.
     exact (red1a_cumul wfΣ hInj Γ t t1 A h r1).
 Qed.
 End Reds.
+
+(** ** (3) The typed origins of the visited positions *)
+
+From MetaRocq.Lazy Require LazyEngineFrag.
+
+Section Origins.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+
+Definition not_saturated (h : Ast.term) : Prop :=
+  match h with Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end.
+
+(** The origin of an erased spine whose head is not a saturated node. *)
+Lemma origin_spine {Γ w B h0 targs} : typing Σ Γ w B -> trans w = Ast.mkApps h0 targs ->
+  Ast.isApp h0 = false -> not_saturated h0 ->
+  ∑ h spine U, (w = mkApps h spine) × (trans h = h0) × (map (fun a => trans a.(aa_arg)) spine = targs) ×
+    typing Σ Γ h U.
+Proof.
+  intros hw e na ns. destruct (trans_spine_view na e) as [h [spine [-> [nh [[[eh es]|[i [u [l [_ ef]]]]]|[i [k [u [l [_ ef]]]]]]]]]].
+  - destruct (annotated_mkApps_head hw) as [U hU]. exists h, spine, U. auto.
+  - subst h0. destruct ns.
+  - subst h0. destruct ns.
+Qed.
+
+Theorem tpos_origin {Γ w B s} : typing Σ Γ w B -> LazyEngineFrag.tpos (trans w) s ->
+  ∥ ∑ w' B', (trans w' = s) × typing Σ Γ w' B' ∥.
+Proof.
+  intros hw hp. induction hp as [|ci p x brs args _ IH|pr x args _ IH|mfix i df args x _ IH Ed Hr Ex].
+  - constructor. exists w, B. split; [reflexivity|exact hw].
+  - destruct IH as [[w1 [B1 [e1 h1]]]].
+    destruct (origin_spine h1 e1 eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
+    destruct (tred_case_inv eh) as [p0 [c0 [brs0 [-> [_ [ec _]]]]]].
+    constructor. eexists _, _. split; [exact (eq_sym ec)|exact (typing_case_scrutinee hh)].
+  - destruct IH as [[w1 [B1 [e1 h1]]]].
+    destruct (origin_spine h1 e1 eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
+    destruct (tred_proj_inv eh) as [u [pars [s0 [c0 [-> ec]]]]].
+    destruct (inversion_tProj (wfΣ := wfΣ) hh) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+    constructor. eexists _, _. split; [exact (eq_sym ec)|exact hc].
+  - destruct IH as [[w1 [B1 [e1 h1]]]].
+    destruct (origin_spine h1 e1 eq_refl I) as [h [spine [U [-> [eh [es hh]]]]]].
+    subst args. rw nth_error_map in Ex.
+    destruct (nth_error spine (TemplateBasicAst.rarg df)) as [a|] eqn:Ea; cbn in Ex; [|discriminate].
+    injection Ex as <-. constructor. eexists _, _. split; [reflexivity|exact (spine_argument_typing h1 Ea).1].
+Qed.
+
+End Origins.
+
+(** ** (4) Canonical forms *)
+
+From Equations.Prop Require Import DepElim.
+
+Section Canonical.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+
+Lemma inversion_tSort' {Γ s T} : typing Σ Γ (tSort s) T -> wf_local Σ Γ × wf_sort Σ s.
+Proof. clear hInj. intro h. depind h; eauto. Qed.
+
+Lemma sort_typed_not_ind {Γ t s i u l} : typing Σ Γ t (tSort s) -> typing Σ Γ t (tInd i u l) -> False.
+Proof.
+  intros hs hi.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hi) as [r hr].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hs) as [r' hr'].
+  pose proof (ComputationalSoundness.typing_types_comparison wfΣ hi hs hr) as c.
+  destruct (property1_ind_left hInj Γ Conv i u l (tSort s) r r' r
+    (TypingCertificates.dn_whnf_ind _ _ _ _ _) (TypingCertificates.dn_whnf_sort _ _ _) hr hr' c) as [? [? [? [? [e _]]]]].
+  discriminate e.
+Qed.
+
+Lemma sort_typed_not_prod {Γ t s na sA sB A B} : typing Σ Γ t (tSort s) -> typing Σ Γ t (tProd na sA sB A B) -> False.
+Proof.
+  intros hs hp.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hp) as [r hr].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hs) as [r' hr'].
+  pose proof (ComputationalSoundness.typing_types_comparison wfΣ hp hs hr) as c.
+  destruct (property1_product_left hInj Γ Conv na sA sB A B (tSort _) r r' r
+    (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) (TypingCertificates.dn_whnf_sort _ _ _) hr hr' c) as [? [? [? [? [? [e _]]]]]].
+  discriminate e.
+Qed.
+
+(** The principal shapes. *)
+Lemma sort_sorted {Γ s T} : typing Σ Γ (tSort s) T -> typing Σ Γ (tSort s) (tSort (Sort.super s)).
+Proof. intro h. destruct (inversion_tSort' h) as [w ws]. exact (type_Sort Σ Γ s w ws). Qed.
+
+Lemma prod_sorted {Γ na sA sB A B T} : typing Σ Γ (tProd na sA sB A B) T ->
+  typing Σ Γ (tProd na sA sB A B) (tSort (Sort.sort_of_product sA sB)).
+Proof. intro h. destruct (inversion_tProd (wfΣ := wfΣ) h) as [ha hb]. exact (type_Prod Σ Γ na A B sA sB ha hb). Qed.
+
+Lemma lambda_prod {Γ na sA sB A B b T} : typing Σ Γ (tLambda na sA sB A B b) T ->
+  typing Σ Γ (tLambda na sA sB A B b) (tProd na sA sB A B).
+Proof.
+  intro h. destruct (inversion_tLambda (wfΣ := wfΣ) h) as [ha [hb ht]]. exact (type_Lambda Σ Γ na A b B sA sB ha hb ht).
+Qed.
+
+Lemma ind_sorted {Γ i u l T} : typing Σ Γ (tInd i u l) T -> ∑ s, typing Σ Γ (tInd i u l) (tSort s).
+Proof.
+  intro h. destruct (inversion_tInd (wfΣ := wfΣ) h) as [md [id [w [d [c inst]]]]].
+  eexists. exact (type_Ind Σ Γ i u l md id w d c inst).
+Qed.
+
+Lemma sort_not_ind {Γ s i u l} : typing Σ Γ (tSort s) (tInd i u l) -> False.
+Proof. intro h. exact (sort_typed_not_ind (sort_sorted h) h). Qed.
+
+Lemma prod_not_ind {Γ na sA sB A B i u l} : typing Σ Γ (tProd na sA sB A B) (tInd i u l) -> False.
+Proof. intro h. exact (sort_typed_not_ind (prod_sorted h) h). Qed.
+
+Lemma lambda_not_ind {Γ na sA sB A B b i u l} : typing Σ Γ (tLambda na sA sB A B b) (tInd i u l) -> False.
+Proof. intro h. exact (prod_not_ind_typed wfΣ hInj (lambda_prod h) h). Qed.
+
+Lemma ind_not_ind {Γ j v m i u l} : typing Σ Γ (tInd j v m) (tInd i u l) -> False.
+Proof. intro h. destruct (ind_sorted h) as [s hs]. exact (sort_typed_not_ind hs h). Qed.
+
+Lemma sort_not_prod {Γ s na sA sB A B} : typing Σ Γ (tSort s) (tProd na sA sB A B) -> False.
+Proof. intro h. exact (sort_typed_not_prod (sort_sorted h) h). Qed.
+
+Lemma prod_not_prod {Γ na sA sB A B na' sA' sB' A' B'} :
+  typing Σ Γ (tProd na sA sB A B) (tProd na' sA' sB' A' B') -> False.
+Proof. intro h. exact (sort_typed_not_prod (prod_sorted h) h). Qed.
+
+(** A constructor node is typed at its own inductive only. *)
+Lemma construct_typed_ind {Γ j k v m i u l} : typing Σ Γ (tConstruct j k v m) (tInd i u l) -> j = i.
+Proof.
+  intro hp. destruct (constructor_principal_type hp) as [md [id [cd [_ [hi _]]]]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hi) as [r hr].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hp) as [r' hr'].
+  pose proof (ComputationalSoundness.typing_types_comparison wfΣ hi hp hr) as c.
+  exact (property1_ind_same hInj Γ _ _ _ _ _ _ r r' r hr hr' c).
+Qed.
+
+(** An applied cofixpoint is typed at a CoFinite family only. *)
+Lemma cofix_not_inductive {Γ mfix idx args i u l md id} :
+  typing Σ Γ (mkApps (tCoFix mfix idx) args) (tInd i u l) ->
+  declared_inductive Σ i md id -> isCoFinite md.(ind_finite) = false -> False.
+Proof.
+  intros hc hd enc.
+  destruct (annotated_mkApps_head hc) as [U hU].
+  destruct (ComputationalSoundness.inversion_CoFix_decl hU) as [decl [edecl hwf]].
+  destruct (ComputationalSoundness.typing_principal hU) as [A0 [hhead [hA0 _]]].
+  assert (eA0 : A0 = decl.(dtype))
+    by exact (head_type_unique wfΣ hhead (head_CoFix Σ Γ mfix idx decl edecl)).
+  rw eA0 in hA0.
+  pose proof (annotated_typing_boundary hA0) as [rD hD].
+  destruct (ComputationalSoundness.wf_cofixpoint_arity hwf edecl) as [kn [n [mib [harity [elook efin]]]]].
+  destruct (ComputationalSoundness.mkApps_arity_concl wfΣ hInj args Γ (tCoFix mfix idx) _
+    decl.(dtype) n rD hc hA0 hD harity) as [m [B' [rB [hm [hB' cTB]]]]].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
+  pose proof (ComputationalSoundness.arity_concl_ind_head wfΣ hInj m Γ B' i u l rB rI rB hm hB' hI cTB) as emind.
+  pose proof (proj1 hd) as hmd.
+  unshelve eapply declared_minductive_to_gen in hmd; tea.
+  unfold declared_minductive_gen in hmd.
+  rw emind in hmd. rw elook in hmd. injection hmd as emd. subst mib.
+  rw efin in enc. discriminate enc.
+Qed.
+
+End Canonical.
