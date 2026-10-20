@@ -177,6 +177,155 @@ Proof.
     rewrite Xt, Xd by auto. rewrite !andb_true_r. apply All_closedn_trans; assumption.
 Qed.
 
+(** ** 3. Positions *)
+
+Fixpoint ilevn (ns : list kername) (x : kername) : nat :=
+  match ns with [] => 0 | n :: ns' => if eqb n x then S #|ns'| else ilevn ns' x end.
+
+Lemma ilev_names (Σ0 : Ast.Env.global_declarations) x : ilev Σ0 x = ilevn (map fst Σ0) x.
+Proof. induction Σ0 as [|[n d] Σ0 IH]; cbn; [reflexivity|]. rewrite length_map, IH. reflexivity. Qed.
+
+Lemma ilevn_le ns x : ilevn ns x <= #|ns|.
+Proof. induction ns as [|n ns IH]; cbn; [lia|]. destruct (eqb n x); lia. Qed.
+
+Lemma ilevn_hit l kn ns : ~ In kn l -> ilevn (l ++ kn :: ns) kn = S #|ns|.
+Proof.
+  induction l as [|n l IH]; intros H; cbn; [rewrite eqb_refl; reflexivity|].
+  destruct (eqb_spec n kn) as [->|_]; [exfalso; apply H; left; reflexivity|]. apply IH. intros h; apply H; right; exact h.
+Qed.
+
+Lemma ilevn_miss l kn ns x : ~ In x l -> x <> kn -> ilevn (l ++ kn :: ns) x = ilevn ns x.
+Proof.
+  induction l as [|n l IH]; intros H1 H2; cbn.
+  - destruct (eqb_spec kn x); [congruence|reflexivity].
+  - destruct (eqb_spec n x) as [->|_]; [exfalso; apply H1; left; reflexivity|]. apply IH; [intros h; apply H1; right; exact h|exact H2].
+Qed.
+
+Lemma trans_decls_names ds ds' : trans_global_decls ds = Some ds' -> map fst ds' = map fst ds.
+Proof.
+  unfold trans_global_decls. revert ds'. induction ds as [|[kn d] ds IH]; intros ds' H; cbn in H.
+  - injection H as <-. reflexivity.
+  - destruct (trans_global_decl kn d) as [g|]; cbn in H; [|discriminate].
+    destruct (map_option_out _) as [tl|] eqn:E; [|discriminate]. injection H as <-. cbn. f_equal. apply IH. reflexivity.
+Qed.
+
+(** The declaration of [kn] splits the environment: newer declarations
+    (fresh names), [kn], older declarations (where [kn]'s declaration is
+    checked). *)
+Lemma split_decl {cf : checker_flags} {univs retro} : forall ds kn d,
+  on_global_decls (lift_typing typing) univs retro ds -> In (kn, d) ds ->
+  ∑ l ds'', (ds = l ++ (kn, d) :: ds'') × ~ In kn (map fst l) ×
+    (forall x, In x (map fst ds'') -> ~ In x (map fst l) /\ x <> kn) ×
+    on_global_decls (lift_typing typing) univs retro ds'' × on_global_decls_data (lift_typing typing) univs retro ds'' kn d.
+Proof.
+  intros ds kn d H. induction H as [|ds kn0 d0 H IH data]; intros Hin; [exfalso; destruct Hin|].
+  pose proof (kn_fresh _ _ _ _ _ _ data) as Hf. rewrite fresh_global_iff_not_In in Hf.
+  assert (Hne : forall y, In y (map fst ds) -> y <> kn0) by (intros y Hy ->; contradiction).
+  destruct (eqb_specT kn0 kn) as [<-|Hk].
+  - assert (Ed : d0 = d).
+    { cbn in Hin. destruct Hin as [[= ->]|Hin]; [reflexivity|]. exfalso. apply (Hne kn0); [|reflexivity].
+      apply in_map_iff. exists (kn0, d). auto. }
+    subst d0. exists [], ds. split; [reflexivity|]. split; [intros []|]. split; [|split; assumption].
+    intros x Hx. split; [intros []|]. intros ->. contradiction.
+  - assert (Hin' : In (kn, d) ds) by (cbn in Hin; destruct Hin as [[= -> _]|Hin]; [congruence|exact Hin]).
+    destruct (IH Hin') as (l & ds'' & E & Hkn & Hx & H'' & D). exists ((kn0, d0) :: l), ds''.
+    split; [rewrite E; reflexivity|]. split.
+    + cbn. intros [Heq|Hl]; [congruence|contradiction].
+    + split; [|split; assumption]. intros x Hxx. destruct (Hx x Hxx) as [A B]. split; [|exact B].
+      cbn. intros [Heq|Hl]; [|contradiction]. apply (Hne x); [|symmetry; exact Heq].
+      rewrite E, map_app. apply in_app_iff. right. right. exact Hxx.
+Qed.
+
+(** ** 4. A typed term mentions only declared constants and eliminable inductives *)
+
+Definition is_const_decl (d : global_decl) : bool := match d with ConstantDecl _ => true | _ => false end.
+Definition has_elim (i : nat) (d : global_decl) : bool :=
+  match d with
+  | InductiveDecl md => match nth_error md.(ind_bodies) i with Some id => is_some id.(ind_kelim) | None => false end
+  | _ => false
+  end.
+
+Definition mnode (ds : global_declarations) (t : T.term) : bool :=
+  match t with
+  | T.tConst c _ => existsb (fun x => eqb x.1 c && is_const_decl x.2) ds
+  | T.tCase ci _ _ _ => existsb (fun x => eqb x.1 (inductive_mind ci.(ci_ind)) && has_elim (inductive_ind ci.(ci_ind)) x.2) ds
+  | _ => true
+  end.
+
+Lemma All_mentions (ds : global_declarations) (l : list term) :
+  All (fun t => htest (mnode ds) (trans t) = true) l -> forallb (htest (mnode ds)) (map trans l) = true.
+Proof. induction 1 as [|x l h _ IH]; cbn; [reflexivity|]. rewrite h, IH. reflexivity. Qed.
+
+Lemma ctx_inst_mentions {P : context -> term -> term -> Type} {Q : term -> Type} {Γ args Δ} :
+  ctx_inst (fun Γ t T => P Γ t T × Q t) Γ args Δ -> All Q args.
+Proof.
+  induction 1 as [|na s t i inst Δ h _ IH|na s b t inst Δ _ IH];
+    [constructor|constructor; [exact h.2|exact IH]|exact IH].
+Qed.
+
+Lemma All2i_right_impl {A B} {R : nat -> A -> B -> Type} (Q : B -> Type) {n l l'} :
+  All2i R n l l' -> (forall i a b, R i a b -> Q b) -> All Q l'.
+Proof. induction 1 as [|i a b l l' h _ IH]; intros F; constructor; [exact (F _ _ _ h)|exact (IH F)]. Qed.
+
+Lemma in_existsb_pair {X} (f : kername * X -> bool) l x : In x l -> f x = true -> existsb f l = true.
+Proof. intros H Hf. apply existsb_exists. eauto. Qed.
+
+Theorem typing_mentions {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ.1) Γ t A :
+  typing Σ Γ t A -> htest (mnode Σ.1.(declarations)) (trans t) = true.
+Proof.
+  intro h.
+  set (P := fun (Σ : global_env_ext) (Γ : context) (t T : term) => htest (mnode Σ.1.(declarations)) (trans t) = true).
+  set (Pj := fun (Σ : global_env_ext) (Γ : context) (j : judgment) =>
+    option_default (fun t => htest (mnode Σ.1.(declarations)) (trans t) = true) (j_term j) True ×
+    htest (mnode Σ.1.(declarations)) (trans (j_typ j)) = true).
+  change (P Σ Γ t A). revert Σ wfΣ Γ t A h.
+  apply (typing_ind_env P Pj (fun _ _ => unit)); subst P Pj; cbn beta; intros.
+  1:{ destruct X as [htm [s [[_ hs] _]]]. split; [|exact hs].
+      destruct (j_term j); cbn in *; [exact htm.2|exact I]. }
+  1: exact tt.
+  all: cbn [trans].
+  all: repeat match goal with h : _ × (htest _ _ = true) |- _ =>
+         let a := fresh "pj" in let b := fresh "pj" in destruct h as [a b]; cbn in a, b end.
+  - (* rel *) reflexivity.
+  - (* sort *) reflexivity.
+  - (* prod *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite ?andb_true_iff; repeat split; assumption.
+  - (* lambda *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite ?andb_true_iff; repeat split; assumption.
+  - (* letin *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite ?andb_true_iff; repeat split; assumption.
+  - (* app *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [assumption|]. cbn. rewrite andb_true_r. assumption.
+  - (* const *) rewrite htest_eq. cbn [mnode hkids]. rewrite andb_true_r.
+    apply (in_existsb_pair _ _ (cst, ConstantDecl decl) H0). cbn. rewrite eqb_refl. reflexivity.
+  - (* ind *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [reflexivity|].
+    apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
+  - (* construct *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [reflexivity|].
+    apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
+  - (* case *)
+    match goal with h : ctx_inst _ _ _ _ |- _ => pose proof (ctx_inst_mentions h) as Hargs end.
+    apply All_app in Hargs as [Hpars Hinds]. subst indices.
+    rewrite htest_eq. apply andb_true_iff. split.
+    + cbn [mnode]. destruct isdecl as [Hm Hi]. apply (in_existsb_pair _ _ (inductive_mind (ci_ind ci), InductiveDecl mdecl) Hm).
+      cbn. rewrite eqb_refl, Hi. cbn. destruct (ind_kelim idecl); [reflexivity|discriminate].
+    + cbn [hkids T.pparams T.preturn T.pinvert option_default]. rewrite !andb_true_iff. repeat split.
+      * apply All_mentions, Hpars.
+      * assumption.
+      * apply All_mentions, Hinds.
+      * assumption.
+      * rewrite forallb_map. apply forallb_forall. intros br Hbr. cbn.
+        match goal with h : All2i _ _ _ brs |- _ =>
+          pose proof (All2i_right_impl (fun br => htest (mnode (declarations Σ.1)) (trans (bbody br)) = true) h
+            (fun i cd b x => snd (fst (snd (snd x))))) as Hb end.
+        destruct (All_In _ _ _ Hbr Hb) as [Hbb]. exact Hbb.
+  - (* proj *) rewrite htest_eq. cbn [mnode hkids andb]. assumption.
+  - (* fix *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite forallb_map. apply forallb_forall. intros d Hd. cbn.
+    match goal with h : All (on_def_type (fun _ _ => _ × _) _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[_ Ht]] end.
+    match goal with h : All (on_def_body (fun _ _ => _ × _) _ _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[Hb _]] end.
+    cbn in Ht, Hb. rewrite Ht, Hb. reflexivity.
+  - (* cofix *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite forallb_map. apply forallb_forall. intros d Hd. cbn.
+    match goal with h : All (on_def_type (fun _ _ => _ × _) _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[_ Ht]] end.
+    match goal with h : All (on_def_body (fun _ _ => _ × _) _ _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[Hb _]] end.
+    cbn in Ht, Hb. rewrite Ht, Hb. reflexivity.
+  - assumption.
+Qed.
+
 Section Wf.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   {decls : Ast.Env.global_declarations} (translated : trans_global_decls Σ.1.(declarations) = Some decls).
