@@ -15,6 +15,7 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv.
+From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp PCUICClosedTyp.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic LazyFront LazyAstLemmas LazyReflect LazyFrontEnv LazyFrontOk LazyFrontRaw.
@@ -351,6 +352,41 @@ Proof.
     apply (HE _ y Hin). right. eexists. exact Hc.
 Qed.
 
+(** ** 5. Lists and contexts *)
+
+Lemma map_split {A B} (f : A -> B) : forall l pre x post, map f l = pre ++ x :: post ->
+  exists pre0 x0 post0, l = pre0 ++ x0 :: post0 /\ #|pre0| = #|pre| /\ #|post0| = #|post| /\ f x0 = x.
+Proof.
+  induction l as [|y l IH]; intros pre x post E; [destruct pre; discriminate|].
+  destruct pre as [|z pre]; cbn in E; injection E as E1 E2.
+  - exists [], y, l. subst. rewrite length_map. repeat split.
+  - destruct (IH _ _ _ E2) as (pre0 & x0 & post0 & -> & L1 & L2 & Fx). exists (y :: pre0), x0, post0.
+    repeat split; cbn; try lia; auto.
+Qed.
+
+Lemma mapi_split {A B} (f : nat -> A -> B) l pre x post : mapi f l = pre ++ x :: post ->
+  exists x0, nth_error l #|pre| = Some x0 /\ x = f #|pre| x0 /\ #|l| = (#|pre| + S #|post|)%nat.
+Proof.
+  intros E. pose proof (f_equal (fun l => nth_error l #|pre|) E) as N. cbn in N.
+  rewrite nth_error_mapi, nth_error_app2, Nat.sub_diag in N by lia. cbn in N.
+  destruct (nth_error l #|pre|) as [x0|] eqn:Ex; cbn in N; [|discriminate]. injection N as <-.
+  exists x0. split; [reflexivity|split; [reflexivity|]]. rewrite <- (mapi_length f l), E, length_app. cbn. lia.
+Qed.
+
+Lemma sorts_local_ctx_body {cf : checker_flags} Σ0 Γ0 : forall Δ us pre d post b,
+  sorts_local_ctx (lift_typing typing) Σ0 Γ0 Δ us -> Δ = pre ++ d :: post -> decl_body d = Some b ->
+  typing Σ0 (Γ0 ,,, post) b (decl_type d).
+Proof.
+  intros Δ. induction Δ as [|d0 Δ IH]; intros us pre d post b H E Eb; [destruct pre; discriminate|].
+  destruct d0 as [na [b0|] ty s0].
+  - destruct pre as [|x pre]; cbn in E; injection E as E1 E2.
+    + subst d post. cbn in H. destruct H as [_ H]. destruct H as [Hb _]. cbn in Hb, Eb. injection Eb as <-. exact Hb.
+    + subst. cbn in H. destruct H as [H _]. exact (IH us pre d post b H eq_refl Eb).
+  - destruct us as [|u0 us]; cbn in H; [destruct H|]. destruct pre as [|x pre]; cbn in E; injection E as E1 E2.
+    + subst d. cbn in Eb. discriminate.
+    + subst. destruct H as [H _]. exact (IH us pre d post b H eq_refl Eb).
+Qed.
+
 Section Wf.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   {decls : Ast.Env.global_declarations} (translated : trans_global_decls Σ.1.(declarations) = Some decls).
@@ -367,6 +403,67 @@ Proof.
   cbn in Eb. destruct (decl_body d) as [b|] eqn:Ebd; cbn in Eb; [|discriminate]. injection Eb as <-.
   pose proof (All_local_env_nth_error wfΓ Ed) as H. destruct H as [Hb _]. rewrite Ebd in Hb. cbn in Hb.
   destruct Σ as [Σ1 φ]. exact (HR1 φ _ _ _ Hb).
+Qed.
+
+(** ** The declarations *)
+
+Lemma wf_prefix univs retro ds'' : on_global_univs univs -> on_global_decls (lift_typing typing) univs retro ds'' ->
+  wf (mk_global_env univs ds'' retro).
+Proof. intros H1 H2. split; [exact H1|exact H2]. Qed.
+
+Theorem er_const_trans : forall c cb' b', lz_lookup decls c = Some (Ast.Env.ConstantDecl cb') -> cb'.(Ast.Env.cst_body) = Some b' ->
+  pfrag decls b' = true /\ T.closedn 0 b' = true /\ below decls (ilev decls c) b' = true.
+Proof.
+  intros c cb' b' Hl Hb'.
+  assert (Hc : tred_constant decls c = Some cb') by (unfold tred_constant; unfold lz_lookup in Hl; rewrite Hl; reflexivity).
+  destruct (tred_constant_trans translated Hc) as [cb [Hdecl Ecb]]. subst cb'. cbn in Hb'.
+  destruct (cst_body cb) as [b|] eqn:Ebody; cbn in Hb'; [|discriminate]. injection Hb' as <-.
+  split; [|split].
+  - pose proof (on_declared_constant wfΣ Hdecl) as H. unfold on_constant_decl in H. destruct H as [Ht _].
+    cbn in Ht. rewrite Ebody in Ht. cbn in Ht. exact (HR1 _ _ _ _ Ht).
+  - apply closedn_trans. exact (declared_constant_closed_body Σ.1 c cb b wfΣ Hdecl Ebody).
+  - destruct wfΣ as [Hu Hd].
+    destruct (split_decl _ _ _ Hd Hdecl) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
+    pose proof (on_global_decl_d _ _ _ _ _ _ data) as Hon. cbn in Hon. unfold on_constant_decl in Hon.
+    destruct Hon as [Ht _]. cbn in Ht. rewrite Ebody in Ht. cbn in Ht.
+    pose proof (@typing_mentions cf (mk_global_env _ ds'' _, cst_universes cb) (wf_prefix _ _ _ Hu Hpre) _ _ _ Ht) as Hm. cbn in Hm.
+    eapply (mentions_below decls (declarations Σ.1) l ds'' ds'' c); eauto.
+    + exact (trans_decls_names _ _ translated).
+    + intros x y Hin _. apply in_map_iff. exists (x, y). auto.
+Qed.
+
+Lemma params_body {Σ0 : global_env_ext} (params : context) pre d post b :
+  All_local_env (lift_typing typing Σ0) params -> params = pre ++ d :: post -> decl_body d = Some b ->
+  typing Σ0 post b (decl_type d).
+Proof.
+  intros H E Eb. assert (Hn : nth_error params #|pre| = Some d) by (rewrite E, nth_error_app2, Nat.sub_diag by lia; reflexivity).
+  pose proof (All_local_env_nth_error H Hn) as Hd. destruct Hd as [Hb _]. rewrite Eb in Hb. cbn in Hb.
+  replace (skipn (S #|pre|) params) with post in Hb; [exact Hb|].
+  rewrite E. clear. induction pre as [|x pre IH]; cbn; [reflexivity|exact IH].
+Qed.
+
+Theorem er_params_trans : forall ind md' id', tred_inductive decls ind = Some (md', id') ->
+  forall pre d' post b', md'.(Ast.Env.ind_params) = pre ++ d' :: post -> d'.(TemplateBasicAst.decl_body) = Some b' ->
+  pfrag decls b' = true /\ T.closedn #|post| b' = true /\ below decls (ilev decls (inductive_mind ind)) b' = true.
+Proof.
+  intros ind md' id' Hi pre d' post b' Ep Eb.
+  destruct (tred_inductive_trans translated Hi) as [md [id [[Hdm Hdi] [Hmb Hib]]]].
+  destruct (tred_translated_block _ _ _ Hmb) as [Epar _]. rewrite Epar in Ep. unfold trans_local in Ep.
+  destruct (map_split _ _ _ _ _ Ep) as (pre0 & d & post0 & Ep0 & L1 & L2 & <-). cbn in Eb.
+  destruct (decl_body d) as [b|] eqn:Ebd; cbn in Eb; [|discriminate]. injection Eb as <-.
+  pose proof (onParams (on_declared_minductive wfΣ Hdm)) as HP.
+  pose proof (params_body _ _ _ _ _ HP Ep0 Ebd) as Ht.
+  split; [|split].
+  - exact (HR1 _ _ _ _ Ht).
+  - rewrite <- L2. apply closedn_trans. exact (@subject_closed _ (Σ.1, ind_universes md) wfΣ _ _ _ Ht).
+  - destruct wfΣ as [Hu Hd].
+    destruct (split_decl _ _ _ Hd Hdm) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
+    pose proof (on_global_decl_d _ _ _ _ _ _ data) as Hon. cbn in Hon.
+    pose proof (params_body _ _ _ _ _ (onParams Hon) Ep0 Ebd) as Ht'.
+    pose proof (@typing_mentions cf (mk_global_env _ ds'' _, _) (wf_prefix _ _ _ Hu Hpre) _ _ _ Ht') as Hm. cbn in Hm.
+    eapply (mentions_below decls (declarations Σ.1) l ds'' ds'' (inductive_mind ind)); eauto.
+    + exact (trans_decls_names _ _ translated).
+    + intros x y Hin _. apply in_map_iff. exists (x, y). auto.
 Qed.
 
 End Wf.
