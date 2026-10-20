@@ -15,11 +15,8 @@
     same erasure are convertible ([typed_erasure_heterogeneous_conversion]),
     so the PCUIC partial spine is moved to the inverted subterm.
 
-    What the statement of [lv_frames] in the base lacks (the version
-    proved here is [lv_frames_h], see there): the values of the frames are
-    held, and the partial spines have a rigid erased head.  What the
-    driver's projection frame lacks: a clause for [plug] on a frame list
-    that is not a view's ([plug_proj_clause]). *)
+    [lv_frames]' premises [frames_held] and [rigid_spine] are what the
+    arguments' [holds] and the inversion of application frames need. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
@@ -48,14 +45,6 @@ Module ValueDriverSoundC (L : VALUE_ENGINE).
 Module Import D := ValueDriverSound L.
 
 (** ** Syntactic facts *)
-
-(** A rigid erased head: not an application, and not an inductive or a
-    constructor (the only nodes [trans] turns into an application). *)
-Definition rigid_head (g : Ast.term) : Prop :=
-  match g with Ast.tApp _ _ | Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end.
-
-(** An erased spine on a rigid head. *)
-Definition rigid_spine (y : Ast.term) : Prop := exists g l, rigid_head g /\ y = Ast.mkApps g l.
 
 Lemma rigid_spine_mkApps y as0 : rigid_spine y -> rigid_spine (Ast.mkApps y as0).
 Proof. intros [g [l [r ->]]]. exists g, (l ++ as0). split; [exact r|]. now rw AstUtils.mkApps_app. Qed.
@@ -163,7 +152,7 @@ Proof.
       destruct (template_inductive _ _) as [[md id]|]; [|discriminate].
       destruct (nth_error _ _); [|discriminate].
       destruct (L.inject _ _ _ _); [|discriminate].
-      destruct (L.plug _ _ _ _); [|discriminate].
+      destruct (L.inject _ _ _ _); [|discriminate].
       destruct (ih _ _ _ _ _ computed). split; constructor; trivial; exact I.
 Qed.
 
@@ -221,6 +210,10 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
   (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation holds := (@L.holds cf Σ declarations).
+Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
+Local Abbreviation frames_held := (@frames_held cf Σ declarations P).
+Local Abbreviation lv_frames := (@lv_frames cf Σ declarations oracle P).
 
 (** Two typed terms with the same erasure are convertible. *)
 Lemma erasure_conv {Γ a b A B} (ta : typing Σ Γ a A) (tb : typing Σ Γ b B) (e : trans a = trans b) :
@@ -254,11 +247,11 @@ Qed.
 (** Values decoding to typed terms, among values known to be held so. *)
 Lemma terms_holds {Γ : context} {xs0 : list L.value}
   (good : forall w s B, In w xs0 -> L.decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B ->
-    L.holds P Γ w s) :
+    holds P Γ w s) :
   forall ts xs, incl xs xs0 ->
   Forall2 (fun v t => L.decode P #|Γ| v = Some (trans t)) xs ts ->
   All (fun a => ∑ A, typing Σ Γ a A) ts ->
-  Forall2 (fun v t => L.holds P Γ v t) xs ts.
+  Forall2 (fun v t => holds P Γ v t) xs ts.
 Proof.
   intro ts. induction ts as [|z ts ih]; intros xs sub dec typed.
   - inversion dec. constructor.
@@ -272,7 +265,7 @@ Qed.
 (** ** (C1) the argument spine *)
 Theorem lv_args_step n :
   @lv_reduce cf Σ declarations oracle P n ->
-  @lv_terms cf Σ P (vcompare declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
   @lv_args cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P (S n).
 Proof.
@@ -299,9 +292,9 @@ Proof.
     destruct (L.apply n P cod [x]) as [ty2|] eqn:apcod; [|discriminate].
     destruct (L.apply n P cur [x]) as [cur2|] eqn:apcur; [|discriminate].
     destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [s sortedF].
-    destruct (reduce true Γ Γv F (tSort s) ty ty0 ok sortedF mty red) as [[H [mH converted]]].
+    destruct (reduce true Γ Γv F (tSort s) ty ty0 ok sortedF mty red) as [[[H [mH converted]]] fixed].
     pose proof (sortedH := (cumul_typing wfΣ _ Conv _ _ _ converted).2).
-    destruct (vprod_view wfΣ hInj translated P mH sortedH view0) as [sa [sb [A [B [-> [mA mB]]]]]].
+    destruct (vprod_view wfΣ hInj translated P mH fixed sortedH view0) as [sa [sb [A [B [-> [mA mB]]]]]].
     assert (new_left : typing Σ Γ f (tProd na sa sb A B)).
     { eapply type_Cumul; [exact fF|exact sortedH|exact converted]. }
     pose proof (new_right := (cumul_typing wfΣ _ Conv _ _ _
@@ -357,35 +350,6 @@ Qed.
 
 (** ** (C2) the frames *)
 
-(** The values of the frames decoding to typed terms are held (what a
-    view's frames satisfy, [view_holds]). *)
-Definition frames_held (Γ : context) (K : list (vframe L.value)) : Prop :=
-  forall w s B, In w (concat (map (@frame_values L.value) K)) ->
-    L.decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> L.holds P Γ w s.
-
-(** [lv_frames] with the two missing premises: the frames' values are held
-    (needed by [lv_args]/[lv_terms] for the arguments), and the partial
-    spines have a rigid erased head (needed to invert the application
-    frames: a saturated inductive erases to an application). *)
-Definition lv_frames_h (fuel : nat) : Prop :=
-  forall Γ Γv ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
-  frames_held Γ K1 -> frames_held Γ K2 ->
-  rigid_spine (trans x1) -> rigid_spine (trans x2) ->
-  vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
-  typing Σ Γ x1 F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
-  L.holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
-  L.decode_frames P #|Γ| K1 (trans x1) = Some (trans t) ->
-  L.decode_frames P #|Γ| K2 (trans x2) = Some (trans u) ->
-  typing Σ Γ t T -> typing Σ Γ u U ->
-  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
-
-(** [plug] of ONE projection frame on a held value: [plug_holds] speaks
-    only of the frames of a view, the driver plugs [[FProj p]] on the
-    current value. *)
-Definition plug_proj_clause : Prop :=
-  forall n Γ v c p u pars s A v', L.holds P Γ v c -> typing Σ Γ (tProj p u pars s c) A ->
-  L.plug n P [FProj p] v = Some v' -> ∥ @L.origin cf Σ P Γ (tProj p u pars s c) A v' ∥.
-
 (** The left (or right) prefix of an application frame. *)
 Lemma spine_prefix {Γ K x as0 t T} (shape : Forall apfr K) (r : rigid_spine (trans x))
   (dec : L.decode_frames P #|Γ| K (Ast.mkApps (trans x) as0) = Some (trans t)) (typed : typing Σ Γ t T) :
@@ -398,12 +362,11 @@ Proof.
 Qed.
 
 Theorem lv_frames_step n :
-  plug_proj_clause ->
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P n ->
-  lv_frames_h n -> lv_frames_h (S n).
+  lv_frames n -> lv_frames (S n).
 Proof.
-  intros plugs reduce args frames Γ Γv ty cur K1 K2 x1 x2 F c t u T U ok held1 held2 r1 r2 computed
+  intros reduce args frames Γ Γv ty cur K1 K2 x1 x2 F c t u T U ok held1 held2 r1 r2 computed
     x1F mty agreed heldc x1c dec1 dec2 tT uU.
   pose proof (x2F := (cumul_typing wfΣ _ Conv _ _ _ agreed).2).
   destruct K1 as [|F1 K1], K2 as [|F2 K2].
@@ -433,11 +396,11 @@ Proof.
       pose proof (x1'x1 := cumul_Sym _ _ _ Conv _ _ _ x1x1').
       pose proof (agreed' := value_trans_chain wfΣ x1'x1 (value_trans_chain wfΣ agreed x2x2')).
       pose proof (x1'c := value_trans_chain wfΣ x1'x1 x1c).
-      assert (m1 : Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1)).
+      assert (m1 : Forall2 (fun v t => holds P Γ v t) xs (map aa_arg zs1)).
       { apply (terms_holds (xs0 := xs)); [| intros v iv; exact iv | |exact (All_map targs1)].
         - intros w s B iw. exact (held1 w s B (in_or_app _ _ _ (or_introl iw))).
         - apply decodes_decode. rw da1 -ea1. f_equal. now rw map_map. }
-      assert (m2 : Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2)).
+      assert (m2 : Forall2 (fun v t => holds P Γ v t) ys (map aa_arg zs2)).
       { apply (terms_holds (xs0 := ys)); [| intros v iv; exact iv | |exact (All_map targs2)].
         - intros w s B iw. exact (held2 w s B (in_or_app _ _ _ (or_introl iw))).
         - apply decodes_decode. rw db1 -ea2. f_equal. now rw map_map. }
@@ -462,21 +425,21 @@ Proof.
       destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
       destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
         (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
-      destruct (L.plug n P [FProj p] cur) as [cur'|] eqn:pl; [|discriminate].
+      destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
       destruct (vframes_shape _ _ _ _ _ _ _ _ _ _ computed) as [shape1 shape2].
       (* the type, exposed as an inductive *)
       destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
-      destruct (reduce true Γ Γv F (tSort sF) ty ty0 ok sortedF mty red) as [[H [mH FH]]].
+      destruct (reduce true Γ Γv F (tSort sF) ty ty0 ok sortedF mty red) as [[[H [mH FH]]] [m fixed]].
       pose proof (sortedH := (cumul_typing wfΣ _ Conv _ _ _ FH).2).
-      destruct (L.view_means _ _ _ _ _ _ (holds_decode P mH) view0) as [hx [headx framesx]].
+      destruct (L.view_means m P Γ _ _ _ _ mH fixed view0) as [hx [headx framesx]].
       cbn [L.decode_head] in headx. injection headx as <-.
       rw -(decode_frames_vnorm P #|Γ| K) (vsplit_decode _ _ _ _ _ split0) in framesx.
       destruct (L.decodes P #|Γ| pars0) as [ps|] eqn:dps; [|discriminate]. injection framesx as eH.
       destruct (template_trans_inductive_inv wfΣ hInj sortedH
         (eq_trans (f_equal AstUtils.decompose_app (eq_sym eH)) (AstUtils.decompose_app_mkApps (Ast.tInd ind ui) ps eq_refl)))
         as [argsH [-> eargs]].
-      destruct (L.view_holds env P Γ ty0 _ _ _ mH view0) as [valsH _].
-      assert (m_pars : Forall2 (fun v t => L.holds P Γ v t) pars0 argsH).
+      destruct (L.view_holds env m P Γ ty0 _ _ _ mH fixed view0) as [valsH _].
+      assert (m_pars : Forall2 (fun v t => holds P Γ v t) pars0 argsH).
       { destruct (inversion_tInd (wfΣ := wfΣ) sortedH) as [mdH [idH [_ [_ [_ walk0]]]]].
         apply (terms_holds (xs0 := pars0)); [| intros v iv; exact iv | |exact (template_context_arguments_typed walk0)].
         - intros w s B iw dw tw. apply (valsH w s B); [|exact dw|exact tw].
@@ -516,7 +479,20 @@ Proof.
       pose proof (mpty := L.inject_holds env P Γ _ (c :: List.rev argsH) _ (tSort sp) pty (proj1 ok)
         ltac:(constructor; [exact heldc|exact (Forall2_rev _ _ _ _ _ m_pars)]) Tp_sorted inj).
       (* the current value after the projection *)
-      destruct (plugs n Γ cur c p ui argsH _ _ cur' heldc pj pl) as [[c' [mc' cc']]].
+      assert (cur_term : subst0 [c] (tProj p ui (map (lift0 1) argsH) (subst_instance_sort ui (proj_sort pd1)) (tRel 0))
+        = tProj p ui argsH (subst_instance_sort ui (proj_sort pd1)) c).
+      { cbn. rw Nat.sub_0_r. cbn [nth_error]. rw lift0_id map_map. f_equal. rw -{2}(map_id argsH). apply map_ext. intro a.
+        now apply simpl_subst_k. }
+      rw (proj1 (proj2 ok)) in pl.
+      change (Ast.tProj p (Ast.tRel 0)) with
+        (trans (tProj p ui (map (lift0 1) argsH) (subst_instance_sort ui (proj_sort pd1)) (tRel 0))) in pl.
+      assert (pj' : typing Σ Γ (subst0 [c] (tProj p ui (map (lift0 1) argsH)
+          (subst_instance_sort ui (proj_sort pd1)) (tRel 0))) (subst0 (c :: List.rev argsH) (proj_type pd1)@[ui]))
+        by (rw cur_term; exact pj).
+      pose proof (mc' := L.inject_holds env P Γ [cur] [c] _ _ cur' (proj1 ok)
+        ltac:(constructor; [exact heldc|constructor]) pj' pl).
+      rw cur_term in mc'.
+      pose proof (cc' := cumul_Refl typing Σ Γ Conv _ _ pj).
       (* the new partial spines *)
       assert (x1H : typing Σ Γ x1 (tInd p.(proj_ind) ui argsH)).
       { eapply type_Cumul; [exact x1F|exact sortedH|exact FH]. }
@@ -534,40 +510,48 @@ Proof.
       pose proof (x1c' := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ pjx1) cc').
       exact (frames Γ Γv pty cur' K1 K2 (tProj p ui argsH (subst_instance_sort ui (proj_sort pd1)) x1)
         (tProj p ui argsH (subst_instance_sort ui (proj_sort pd1)) x2)
-        (subst0 (c :: List.rev argsH) (proj_type pd1)@[ui]) c' t u T U ok held1 held2
+        (subst0 (c :: List.rev argsH) (proj_type pd1)@[ui]) (tProj p ui argsH (subst_instance_sort ui (proj_sort pd1)) c) t u T U ok held1 held2
         (rigid_spine_proj p _) (rigid_spine_proj p _) computed x1nT mpty x1x2n mc' x1c' dec1 dec2 tT uU).
 Qed.
 
 (** ** (C3) level and constant heads *)
 
 Theorem vneutral_level_sound n :
-  lv_frames_h n ->
-  forall Γ Γv t u T U w1 w2 l K1 K2 ty,
-  vctx_ok P Γv Γ -> typing Σ Γ t T -> typing Σ Γ u U ->
-  L.holds P Γ w1 t -> L.holds P Γ w2 u ->
+  lv_frames n ->
+  forall Γ Γv t u T U w1 w2 l K1 K2 ty cur,
+  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
-  L.holds P Γ (L.fresh P l) (tRel (#|Γ| - 1 - l)) ->
-  vframes declarations universes oracle P n Γv ty (L.fresh P l) (vnorm K1) (vnorm K2) = Some true ->
+  L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
+  vframes declarations universes oracle P n Γv ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U w1 w2 l K1 K2 ty ok tT uU mt mu view1 view2 lt held_level computed.
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P mt) view1) as [x1 [head1 dec1]].
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P mu) view2) as [x2 [head2 dec2]].
+  intros frames Γ Γv t u T U w1 w2 l K1 K2 ty cur ok [m1 fixed1] [m2 fixed2] tT uU mt mu view1 view2 lt
+    inj computed.
+  destruct (L.view_means m1 P Γ _ _ _ _ mt fixed1 view1) as [x1 [head1 dec1]].
+  destruct (L.view_means m2 P Γ _ _ _ _ mu fixed2 view2) as [x2 [head2 dec2]].
   cbn [L.decode_head] in head1, head2.
   destruct (Nat.ltb l #|Γ|) eqn:bound; [|discriminate].
   apply Nat.ltb_lt in bound.
   injection head1 as <-. injection head2 as <-.
+  rw (proj1 (proj2 ok)) in inj.
   set (i := (#|Γ| - 1 - l)%nat) in *.
   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
   unfold level_type in lt. rw (proj1 (proj2 ok)) in lt. fold i in lt.
   pose proof (mty := proj2 (proj2 ok) _ _ _ lt entry).
   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
-  destruct (L.view_holds env P Γ w1 _ _ _ mt view1) as [vals1 _].
-  destruct (L.view_holds env P Γ w2 _ _ _ mu view2) as [vals2 _].
-  refine (frames Γ Γv ty (L.fresh P l) (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ (tRel i) t u T U ok
+  assert (mcur : holds P Γ cur (tRel i)).
+  { assert (fF' : typing Σ Γ (subst0 [] (tRel i)) (lift0 (S i) decl.(decl_type))) by now rw subst_empty.
+    change (Ast.tRel i) with (trans (tRel i)) in inj.
+    pose proof (m := L.inject_holds env P Γ [] [] _ _ cur (proj1 ok) (Forall2_nil _) fF' inj).
+    now rw subst_empty in m. }
+  destruct (L.view_holds env m1 P Γ w1 _ _ _ mt fixed1 view1) as [vals1 _].
+  destruct (L.view_holds env m2 P Γ w2 _ _ _ mu fixed2 view2) as [vals2 _].
+  refine (frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ (tRel i) t u T U ok
     _ _ (rigid_spine_head (Ast.tRel i) I) (rigid_spine_head (Ast.tRel i) I) computed fF mty
-    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) held_level (cumul_Refl typing Σ Γ Conv (tRel i) _ fF)
+    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur (cumul_Refl typing Σ Γ Conv (tRel i) _ fF)
     _ _ tT uU).
   - intros w s B iw dw tw. apply (vals1 w s B); [|exact dw|exact tw].
     cbn [head_values app]. rw -frame_values_vnorm. exact iw.
@@ -578,10 +562,11 @@ Proof.
 Qed.
 
 Theorem vneutral_const_sound n :
-  lv_frames_h n ->
+  lv_frames n ->
   forall Γ Γv t u T U w1 w2 c u1 u2 K1 K2 cb ty cur,
-  vctx_ok P Γv Γ -> typing Σ Γ t T -> typing Σ Γ u U ->
-  L.holds P Γ w1 t -> L.holds P Γ w2 u ->
+  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HConst c u1, K1) -> L.view P w2 = (HConst c u2, K2) ->
   template_instance_compare universes u1 u2 = Some true ->
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
@@ -590,10 +575,10 @@ Theorem vneutral_const_sound n :
   vframes declarations universes oracle P n Γv ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U w1 w2 c u1 u2 K1 K2 cb ty cur ok tT uU mt mu view1 view2
-    inst lookup inj1 inj2 computed.
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P mt) view1) as [x1 [head1 dec1]].
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P mu) view2) as [x2 [head2 dec2]].
+  intros frames Γ Γv t u T U w1 w2 c u1 u2 K1 K2 cb ty cur ok [m1 fixed1] [m2 fixed2] tT uU mt mu
+    view1 view2 inst lookup inj1 inj2 computed.
+  destruct (L.view_means m1 P Γ _ _ _ _ mt fixed1 view1) as [x1 [head1 dec1]].
+  destruct (L.view_means m2 P Γ _ _ _ _ mu fixed2 view2) as [x2 [head2 dec2]].
   cbn [L.decode_head] in head1, head2. injection head1 as <-. injection head2 as <-.
   rw -decode_frames_vnorm in dec1. rw -decode_frames_vnorm in dec2.
   destruct (vframes_shape _ _ _ _ _ _ _ _ _ _ computed) as [shape1 shape2].
@@ -609,20 +594,20 @@ Proof.
   rw (proj1 (proj2 ok)) in inj2.
   pose proof (fF := type_Const Σ Γ c u1 decl wfΓ declared cu1).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [sc sortedc].
-  assert (mty : L.holds P Γ ty (subst_instance u1 decl.(cst_type))).
+  assert (mty : holds P Γ ty (subst_instance u1 decl.(cst_type))).
   { assert (sortedc' : typing Σ Γ (subst0 [] (subst_instance u1 decl.(cst_type))) (tSort sc))
       by now rw subst_empty.
     pose proof (m := L.inject_holds env P Γ [] [] _ _ ty (proj1 ok) (Forall2_nil _) sortedc' inj1).
     now rw subst_empty in m. }
-  assert (mcur : L.holds P Γ cur (tConst c u1)).
+  assert (mcur : holds P Γ cur (tConst c u1)).
   { assert (fF' : typing Σ Γ (subst0 [] (tConst c u1)) (subst_instance u1 decl.(cst_type)))
       by now rw subst_empty.
     change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
     pose proof (m := L.inject_holds env P Γ [] [] _ _ cur (proj1 ok) (Forall2_nil _) fF' inj2).
     now rw subst_empty in m. }
   pose proof (conv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
-  destruct (L.view_holds env P Γ w1 _ _ _ mt view1) as [vals1 _].
-  destruct (L.view_holds env P Γ w2 _ _ _ mu view2) as [vals2 _].
+  destruct (L.view_holds env m1 P Γ w1 _ _ _ mt fixed1 view1) as [vals1 _].
+  destruct (L.view_holds env m2 P Γ w2 _ _ _ mu fixed2 view2) as [vals2 _].
   refine (frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ (tConst c u1) t u T U ok
     _ _ (rigid_spine_head (Ast.tConst c u1) I) (rigid_spine_head (Ast.tConst c u2) I) computed fF mty conv mcur
     (cumul_Refl typing Σ Γ Conv (tConst c u1) _ fF) dec1 dec2 tT uU).
