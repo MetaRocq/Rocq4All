@@ -20,6 +20,65 @@ Import L.
 
 Set Default Goal Selector "!".
 
+(** ** Fields that are proofs *)
+
+Lemma sorts_ctx_sorts {cf : checker_flags} (Σ : global_env_ext) Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us -> map decl_sort (filter is_ass Δ) = us.
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn.
+  - destruct us; [reflexivity|intros []].
+  - intros [h _]. exact (IH _ h).
+  - destruct us as [|u us]; [intros []|]. intros [h [_ e]]. rw (IH _ h). now rw e.
+Qed.
+
+Section Props.
+Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+Context (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T).
+
+(** The values of the arguments whose sort is a proposition are the one
+    proof. *)
+Lemma sorts_ctx_props Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forall v γ bs, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+  tsat g v (List.rev Δ) γ bs -> #|bs| = context_assumptions Δ ->
+  forall j, j < #|bs| -> Sort.is_propositional (nth j (asorts Δ) Sort.type0) -> nth j bs ∅ ≡ ∅.
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn [List.rev].
+  - intros _ v γ bs _ _ _ hl j hj. cbn in hl. lia.
+  - intros [hΔ _] v γ bs hv hγ hs hl j hj hp.
+    apply tsat_app in hs. destruct hs as [hs _].
+    exact (IH _ hΔ v γ bs hv hγ hs hl j hj hp).
+  - destruct us as [|u us]; [intros []|]. intros [hΔ [hjd e]] v γ bs hv hγ hs hl j hj hp.
+    cbn in hl. apply tsat_app in hs. destruct hs as [hs1 hs2].
+    have hca : context_assumptions (List.rev Δ) = context_assumptions Δ by apply context_assumptions_rev.
+    have has : asorts ({| decl_name := na; decl_body := None; decl_type := ty; decl_sort := s |} :: Δ) =
+               asorts Δ ++ [s] by reflexivity.
+    rw has in hp.
+    destruct (Nat.ltb_spec j (context_assumptions Δ)) as [hjl|hjl].
+    + rw app_nth1 in hp; [rw asorts_length; lia|].
+      assert (hs1' : tsat g v (List.rev Δ) γ (firstn (context_assumptions Δ) bs)).
+      { apply (tsat_args_app _ _ _ _ _ (skipn (context_assumptions Δ) bs)); [rw length_firstn; lia|].
+        now rw firstn_skipn. }
+      have h := IH _ hΔ v γ _ hv hγ hs1' ltac:(rw length_firstn; lia) j ltac:(rw length_firstn; lia) hp.
+      rw nth_firstn in h. destruct (Nat.ltb_spec j (context_assumptions Δ)); [exact h|lia].
+    + replace j with (context_assumptions Δ) in * by lia.
+      rw app_nth2 in hp; [rw asorts_length; lia|]. rw asorts_length Nat.sub_diag in hp. cbn in hp.
+      rw hca in hs2. cbn in hs2. destruct hs2 as [hb _].
+      set (E := tenv g v (List.rev Δ) γ bs) in *.
+      assert (hsh : sat_ctx g v (fun n => E (#|Δ| + n)) Γ).
+      { apply (sat_ctx_ext g v Γ γ); [|exact hγ]. intros i. apply sym. unfold E.
+        have e' := tenv_shift g v (List.rev Δ) γ bs i. rw List.length_rev in e'. exact e'. }
+      have hsat := sorts_ctx_sat Σ g hsnd Γ Δ us hΔ v E hv hsh (tsat_sat_ass g v Δ γ bs hs1).
+      destruct (lift_sort hjd) as [hty _]. destruct (hsnd _ _ _ hty) as [_ [hm]].
+      pose proof (hm v E hv hsat) as hX. rw interp_tSort interp_sort_prop in hX; [exact hp|].
+      have hnth : forall (l : list ZFSet) n, nth n l ∅ = hd ∅ (skipn n l).
+      { clear. intros l. induction l as [|b l IH]; intros [|n]; cbn; try reflexivity.
+        all: rw ?skipn_nil ?skipn_S; try reflexivity. apply IH. }
+      rw hnth. exact (in_prop_empty _ _ hX hb).
+Qed.
+
+End Props.
+
 (** A block whose constructors are checked against its arities. *)
 Lemma block_ok_of {cf : checker_flags} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -196,8 +255,31 @@ Proof.
     pose proof (ind_relevance_compat hb) as h. rw hirr in h.
     exact (irrelevant_propositional _ h).
   - exact hpos.
-  - intros i idecl hn hne. exfalso. exact (hne (supported_noproj _ _ _ _ hsup hn)).
-  - intros i idecl cdecl v pv bs hn hne. exfalso. exact (hne (supported_noproj _ _ _ _ hsup hn)).
+  - intros i idecl hn hne.
+    destruct (block_noocc kn mdecl) eqn:hno.
+    2:{ exfalso. exact (hne (rec_noproj _ _ _ _ (supported_rec _ _ hsup hno) hn)). }
+    have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
+    have hop := onProjections hb. cbn in hop.
+    have hcs := onConstructors hb.
+    destruct (ind_projs idecl) as [|p0 ps] eqn:hps; [now exfalso|].
+    destruct (ind_ctors idecl) as [|o [|o' os]] eqn:hcs'; [destruct hop| |destruct hop].
+    exists o. split; [reflexivity|]. split; [exact hop|].
+    intros hip.
+    destruct (singleton_elim _ _ _ _ _ Sort.type0 (ind_sorts hb) hip eq_refl
+                ltac:(rw (on_projs_elim _ _ _ _ _ _ hop); reflexivity)) as [e|[ss [e hss]]].
+    + exfalso. have hl := All2_length hcs. rw e in hl. cbn in hl. discriminate.
+    + revert hcs. rw e. intros hcs. inversion hcs as [|? ? ? ? oc _]; subst.
+      rw /asorts (sorts_ctx_sorts _ _ _ _ (on_cargs oc)) forallb_rev. exact hss.
+  - intros i idecl cdecl v pv bs hn hne hk hv hpv hf hbl hbs j hj hjs. constructor.
+    destruct (block_noocc kn mdecl) eqn:hno.
+    2:{ exfalso. exact (hne (rec_noproj _ _ _ _ (supported_rec _ _ hsup hno) hn)). }
+    destruct (hctor i idecl 0 cdecl hn hk) as [hb [cunivs [hcu oc]]].
+    have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
+    pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hcself i idecl 0 cdecl v eq_refl hn hk))
+                  (fun i => sym (penv_agree _ _ _ _ _ _ (hpg v) i)) hbs) as hbr.
+    pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hctel i idecl 0 cdecl v eq_refl hn hk))
+                  (fun i => eqS_refl _) hbr) as hba.
+    exact (sorts_ctx_props _ _ snda _ _ _ (on_cargs oc) v _ bs hv (hpsat v pv hv hfr) hba hbl j hj hjs).
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :

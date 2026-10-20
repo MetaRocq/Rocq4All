@@ -24,8 +24,8 @@ Definition no_axioms (Σ : global_env) : Prop :=
 
 (** Inductive blocks that are variants: no constructor argument or index
     mentions the block, so no type is recursive and no two types of a block
-    refer to each other, there are no primitive projections, and no block is
-    [Finite], so that no fixpoint is well formed. *)
+    refer to each other, and no block is [Finite], so that no fixpoint is
+    well formed.  They may be records with primitive projections. *)
 Definition variant_ctor (kn : kername) (cdecl : constructor_body) : Prop :=
   Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true)
     cdecl.(cstr_args) /\
@@ -33,8 +33,7 @@ Definition variant_ctor (kn : kername) (cdecl : constructor_body) : Prop :=
 
 Definition variant_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   mdecl.(ind_finite) <> Finite /\
-  Forall (fun idecl => idecl.(ind_projs) = [] /\ Forall (variant_ctor kn) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
+  Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 (** Inductive blocks whose types are all propositions may be recursive.  The
     [let]s of their constructors' arguments do not mention the block, there
