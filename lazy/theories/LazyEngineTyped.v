@@ -675,6 +675,71 @@ Proof.
   - (* cumul *) assumption.
 Qed.
 
+Definition lifts_inductives (Σ' Σ0 : global_env) : Prop :=
+  forall ind md id, declared_inductive Σ' ind md id -> id.(ind_kelim) <> None -> declared_inductive Σ0 ind md id.
+
+(** The environment the term is typed in need not be [Σ0]: it must only
+    declare its eliminable inductives as [Σ0] does (the constructors' field
+    let-bodies are typed in [arities_env], whose own block has no
+    eliminator). *)
+Theorem pfrag_trans_gen {cf : checker_flags} {Σ0 : global_env_ext} (wfΣ0 : wf Σ0) {decls}
+  (translated : trans_global_decls Σ0.1.(declarations) = Some decls) {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A :
+  typing Σ Γ t A -> lifts_inductives Σ.1 Σ0.1 -> LazyFrontOk.pfrag decls (trans t) = true.
+Proof.
+  intro h.
+  set (P := fun (Σ : global_env_ext) (Γ : context) (t T : term) =>
+    lifts_inductives Σ.1 Σ0.1 -> LazyFrontOk.pfrag decls (trans t) = true).
+  set (Pj := fun (Σ : global_env_ext) (Γ : context) (j : judgment) =>
+    lifts_inductives Σ.1 Σ0.1 ->
+    option_default (fun t => LazyFrontOk.pfrag decls (trans t) = true) (j_term j) True /\
+    LazyFrontOk.pfrag decls (trans (j_typ j)) = true).
+  change (P Σ Γ t A).
+  revert Σ wfΣ Γ t A h.
+  apply (typing_ind_env P Pj (fun _ _ => unit)); subst P Pj; cbn beta; intros.
+  1:{ destruct X as [htm [s [[_ hs] _]]]. split; [|exact (hs H)].
+      destruct (j_term j); cbn in *; [exact (htm.2 H)|exact I]. }
+  1: exact tt.
+  all: try (cbn [trans]; first [apply pf_rel|apply pf_sort|apply pf_const]; fail).
+  all: match goal with Ht : lifts_inductives _ _ |- _ =>
+    repeat match goal with IH : lifts_inductives _ _ -> _ |- _ => specialize (IH Ht) end end.
+  all: cbn [j_term j_typ option_default] in *.
+  - (* prod *) cbn [trans]. rw pf_prod. match goal with H : _ /\ _ |- _ => rw (proj2 H) end. rw H1. reflexivity.
+  - (* lambda *) cbn [trans]. rw pf_lambda. match goal with H : _ /\ _ |- _ => rw (proj2 H) end. rw H2. reflexivity.
+  - (* let *) cbn [trans]. rw pf_letin. match goal with H : _ /\ _ |- _ => rw (proj1 H) (proj2 H) end. rw H2. reflexivity.
+  - (* app *) cbn [trans]. apply pfrag_mkApps_intro; [exact H2|constructor; [exact H3|constructor]].
+  - (* ind *) cbn [trans]. apply pfrag_mkApps_intro; [apply pf_ind|].
+    apply Forall_map. apply All_Forall.
+    exact (All_impl (ctx_inst_ready (Q := fun t => lifts_inductives _ Σ0.1 -> LazyFrontOk.pfrag decls (trans t) = true) X0) (fun a h => h H1)).
+  - (* construct *) cbn [trans]. apply pfrag_mkApps_intro; [apply pf_construct|].
+    apply Forall_map. apply All_Forall.
+    exact (All_impl (ctx_inst_ready (Q := fun t => lifts_inductives _ Σ0.1 -> LazyFrontOk.pfrag decls (trans t) = true) X0) (fun a h => h H1)).
+  - (* case *) rw tred_trans_case pf_case. assert (hk : ind_kelim idecl <> None) by (intros e; rw e in H5; discriminate H5).
+    rw (case_ready_typed wfΣ0 translated ci p brs mdecl idecl (H14 _ _ _ isdecl hk) H1 H9).
+    pose proof (ctx_inst_ready (Q := fun t => lifts_inductives _ Σ0.1 -> LazyFrontOk.pfrag decls (trans t) = true) X2) as hargs.
+    apply All_app in hargs as [hpars hinds].
+    pose proof (All2i_ready _ _ _ (All2i_impl X4 (fun i cd br x => (x, x.2.2.1.2)))) as hbrs.
+    cbn [tred_erased_predicate Ast.pparams Ast.preturn Ast.pinvert option_default]. rw H3 H7 H11.
+    rw !forallb_map. cbn [tred_erased_branch Ast.bbody].
+    rw (All_forallb _ _ (All_impl hpars (fun a h => h H14))) (All_forallb _ _ (All_impl hinds (fun a h => h H14)))
+      (All_forallb _ _ (All_impl hbrs (fun a h => h H14))). reflexivity.
+  - (* proj *) cbn [trans]. rw pf_proj. exact H1.
+  - (* fix *) rw tred_trans_fix pf_fix.
+    assert (hlt : Nat.ltb n #|map tred_erased_def mfix| = true).
+    { apply Nat.ltb_lt. rw length_map. apply nth_error_Some_length in H0. exact H0. }
+    rw hlt /=. apply andb_true_intro. split.
+    + apply forallb_forall. intros d' hd'. apply in_map_iff in hd' as [d [<- hd]]. cbn.
+      apply In_nth_error in hd as [k hk]. destruct (wf_fixpoint_binder H2 hk) as [na e].
+      rw tred_telescope_binder_trans e. reflexivity.
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact (All_mix X0 X2)|]. intros d [ht hb].
+      cbn. specialize (ht H3). specialize (hb H3). cbn in ht, hb. rw (proj2 ht) (proj1 hb). reflexivity.
+  - (* cofix *) rw tred_trans_cofix pf_cofix. destruct mfix as [|d0 mfix']; [destruct n; discriminate|].
+    cbn [map]. change (forallb (fun d => LazyFrontOk.pfrag decls (TemplateBasicAst.dtype d) && LazyFrontOk.pfrag decls (TemplateBasicAst.dbody d))
+      (map tred_erased_def (d0 :: mfix')) = true).
+    rw forallb_map. apply All_forallb. eapply All_impl; [exact (All_mix X0 X2)|]. intros d [ht hb].
+    cbn. specialize (ht H3). specialize (hb H3). cbn in ht, hb. rw (proj2 ht) (proj1 hb). reflexivity.
+  - (* cumul *) assumption.
+Qed.
+
 End PfragTrans.
 
 (** R1 (WP-D2's statement). *)
@@ -682,3 +747,66 @@ Corollary pfrag_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) 
   (translated : trans_global_decls Σ.1.(declarations) = Some decls) :
   forall φ Γ t A, typing (Σ.1, φ) Γ t A -> LazyFrontOk.pfrag decls (trans t) = true.
 Proof. intros φ Γ t A h. exact (pfrag_trans (Σ := (Σ.1, φ)) wfΣ Γ t A h decls translated). Qed.
+
+(** ** (2b) The constructors' field let-bodies (WP-D2's [HR1a])
+
+    They are typed in [arities_env] of the prefix that declares the block
+    (well formed: [wf_arities_env]); that environment declares the
+    eliminable inductives of [Σ] only (the block's own arities have no
+    eliminator), so [pfrag_trans_gen] applies. *)
+
+Section Cargs.
+Context {cf : checker_flags}.
+
+Lemma find_inductive_decl {univs retro Σd kn md} :
+  on_global_decls (lift_typing typing) univs retro Σd -> In (kn, InductiveDecl md) Σd ->
+  ∥ ∑ Σpre, (forall x, In x Σpre -> In x Σd) × on_global_decls (lift_typing typing) univs retro Σpre ×
+    on_global_decls_data (lift_typing typing) univs retro Σpre kn (InductiveDecl md) ∥.
+Proof.
+  induction 1 as [|Σd kn' d ond IH dat]; intros hin; [destruct hin|].
+  destruct hin as [e|hin'].
+  - injection e as -> ->. constructor. exists Σd. split; [intros x hx; right; exact hx|]. split; assumption.
+  - destruct (IH hin') as [[Σpre [hsub [o1 o2]]]]. constructor. exists Σpre.
+    split; [intros x hx; right; exact (hsub x hx)|]. split; assumption.
+Qed.
+
+Lemma sorts_local_ctx_let {Σa : global_env_ext} {Γ0} : forall pre d post us b,
+  sorts_local_ctx (lift_typing typing) Σa Γ0 (pre ++ d :: post) us -> decl_body d = Some b ->
+  ∑ Γ' T, typing Σa Γ' b T.
+Proof.
+  induction pre as [|d0 pre IH]; intros d post us b h e.
+  - destruct d as [na [b'|] ty s]; cbn in e; [|discriminate]. injection e as ->.
+    cbn in h. destruct h as [_ hj]. eexists _, _. exact hj.1.
+  - destruct d0 as [na [b'|] ty s]; cbn in h.
+    + exact (IH _ _ _ _ h.1 e).
+    + destruct us as [|u us]; [destruct h|]. exact (IH _ _ _ _ h.1 e).
+Qed.
+
+Theorem pfrag_cargs {Σ : global_env_ext} (wfΣ : wf Σ) {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls) :
+  forall ind md id cd pre d post b, declared_inductive Σ.1 ind md id -> In cd id.(ind_ctors) ->
+  cstr_args cd = pre ++ d :: post -> decl_body d = Some b -> LazyFrontOk.pfrag decls (trans b) = true.
+Proof.
+  intros ind md id cd pre d post b [hmd hid] hcd eargs eb.
+  destruct wfΣ as [hu hdecls] eqn:EwfΣ.
+  destruct (find_inductive_decl hdecls hmd) as [[Σpre [hsub [opre dat]]]].
+  pose proof (kn_fresh _ _ _ _ _ _ dat) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ dat) as hudecl.
+  pose proof (on_global_decl_d _ _ _ _ _ _ dat) as hon.
+  cbn in hon.
+  set (Σp := (mk_global_env (universes Σ.1) Σpre (retroknowledge Σ.1), ind_universes md)) in *.
+  pose proof (wf_arities_env (kn := inductive_mind ind) hu opre hfresh hudecl hon) as wfar.
+  pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives hon) hid) as hbody.
+  pose proof (onConstructors hbody) as hctors.
+  apply In_nth_error in hcd as [k hk].
+  destruct (All2_nth_error_Some _ _ hctors hk) as [cu [_ honc]].
+  pose proof (on_cargs honc) as hargs. rw eargs in hargs.
+  destruct (sorts_local_ctx_let _ _ _ _ _ hargs eb) as [Γ' [T hb]].
+  refine (pfrag_trans_gen wfΣ translated wfar Γ' b T hb _).
+  intros ind' md' id' [hmd' hid'] hk'. cbn in hmd'. destruct hmd' as [e|hin].
+  - injection e as e1 e2. subst md'. exfalso. apply hk'. cbn in hid'.
+    rw nth_error_map in hid'. destruct (nth_error (ind_bodies md) (inductive_ind ind')) as [o|]; cbn in hid'; [|discriminate].
+    injection hid' as <-. reflexivity.
+  - split; [exact (hsub _ hin)|exact hid'].
+Qed.
+
+End Cargs.

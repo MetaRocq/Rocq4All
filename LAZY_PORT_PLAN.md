@@ -1468,3 +1468,10 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
   under D4's R1 as `HR1` (bodies typed in Σ) and `HR1a` (constructor fields, typed in
   `arities_env`). No `below` change: field let-bodies cannot match on their own block
   (`arities_env` has no eliminations). Edge test `rv_self_case_field`.
+
+### WP-D4 run 3
+
+- `HR1a` proved (`pfrag_cargs`, through `pfrag_trans_gen` over `arities_env`); `EnvRawWf : ENV_RAW`
+  from D2's `env_raw_trans`; `LazyEngineM := LazyEngineImpl EnvRawWf`. Print Assumptions of its three
+  fields = exactly the driver set (mono: primitive types only). `Local Opaque` of the front-end bound not
+  added (the proofs avoid unfolding it through `reduce_inv`/`reduce_intro`).

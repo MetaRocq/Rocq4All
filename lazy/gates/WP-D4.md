@@ -88,3 +88,21 @@ and `spec_env ->` is the first premise of `reduce_origin`, `reduce_total`,
 Do not `destruct (reduce_front n ...)` in a hypothesis: `Qed` then unfolds
 `front_bound n` and overflows the stack. Use `LazyEngineProofs.reduce_inv` /
 `reduce_intro` / `reduce_front_facts` / `reduce_front_ok`.
+
+## Run 3: the hypothesis discharged
+
+- `LazyEngineTyped.pfrag_trans_gen`: `pfrag` holds for terms typed in any well-formed
+  environment that declares its eliminable inductives as `Σ0` does (`lifts_inductives`).
+- `LazyEngineTyped.pfrag_cargs` (D2's `HR1a`): the constructors' field let-bodies.
+  They are typed in `arities_env` of the declaring prefix, which `find_inductive_decl`
+  and `wf_arities_env` show to be well formed. Its own block has `ind_kelim = None`, so
+  only `Σ`'s inductives are eliminable there.
+- `Module EnvRawWf : ENV_RAW` uses `LazyFrontWf.env_raw_trans` with `pfrag_typed` and
+  `pfrag_cargs`. `Module LazyEngineM := LazyEngineImpl EnvRawWf` is the verified engine.
+
+Final Print Assumptions:
+- `LazyEngineM.reduce_origin` and `LazyEngineM.reduce_total`: the primitive-type
+  axioms, `proof_irrelevance`, `guard_checking` and `guard_checking_correct`;
+- `LazyEngineM.reduce_mono`: the primitive-type axioms only.
+
+There is no `env_raw_of` axiom, and none outside the driver set.

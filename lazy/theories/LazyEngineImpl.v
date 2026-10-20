@@ -44,7 +44,8 @@ Local Abbreviation lvl := (LazyFront.front_level decls).
 Lemma front_env Γ : wf_local Σ Γ -> LazyFrontOk.env_front decls (trans_local Γ).
 Proof.
   intros wfΓ. apply LazyFrontRaw.env_raw_front; [exact Henv|].
-  exact (LazyFrontWf.ctx_raw_trans wfΣ translated (LazyEngineTyped.pfrag_typed wfΣ translated) Γ wfΓ).
+  exact (LazyFrontWf.ctx_raw_trans wfΣ translated (LazyEngineTyped.pfrag_typed wfΣ translated)
+    (LazyEngineTyped.pfrag_cargs wfΣ translated) Γ wfΓ).
 Qed.
 
 Lemma pfrag_of {Γ t A} : typing Σ Γ t A -> LazyFrontOk.pfrag decls (trans t) = true.
@@ -169,3 +170,15 @@ Qed.
 
 End Spec.
 End LazyEngineImpl.
+
+(** ** The hypothesis discharged: WP-D2's [env_raw_trans] with R1
+    ([pfrag_typed]) and its constructor-field half ([pfrag_cargs]). *)
+Module EnvRawWf : ENV_RAW.
+Definition env_raw_of {cf : checker_flags} {Σ : global_env_ext} {decls : Ast.Env.global_declarations}
+  (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls) : LazyFrontRaw.env_raw decls :=
+  LazyFrontWf.env_raw_trans wfΣ translated (LazyEngineTyped.pfrag_typed wfΣ translated)
+    (LazyEngineTyped.pfrag_cargs wfΣ translated).
+End EnvRawWf.
+
+(** Milestone M2: the verified lazy engine. *)
+Module LazyEngineM := LazyEngineImpl EnvRawWf.
