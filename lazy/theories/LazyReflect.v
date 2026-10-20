@@ -1208,6 +1208,19 @@ Proof.
   - destruct rf; cbn in *; [discriminate|]. f_equal. auto.
 Qed.
 
+Lemma subst_param_rels P I : map (subst (List.rev (P ++ I)) 0) (List.rev (lz_param_rels #|P| #|I|)) = List.rev P.
+Proof.
+  unfold lz_param_rels. rewrite rev_involutive, map_map. apply List.nth_error_ext. intros i.
+  rewrite nth_error_map, nth_error_seq, List.nth_error_rev.
+  destruct (Nat.ltb_spec i #|P|); [|reflexivity]. cbn [option_map]. rewrite Nat.add_0_l.
+  assert (Hs : forall s n, subst s 0 (tRel n) = match nth_error s n with Some b => lift 0 0 b | None => tRel (n - #|s|) end).
+  { intros. cbn. rewrite Nat.sub_0_r. reflexivity. }
+  rewrite Hs, List.nth_error_rev, length_app.
+  destruct (Nat.ltb_spec (#|I| + i) (#|P| + #|I|)); [|lia].
+  rewrite nth_error_app1 by lia. replace (#|P| + #|I| - S (#|I| + i)) with (#|P| - S i) by lia.
+  destruct (nth_error P (#|P| - S i)) eqn:E; [|apply nth_error_None in E; lia]. cbn. now rewrite lift0.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
