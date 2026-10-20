@@ -1,0 +1,288 @@
+(* Distributed under the terms of the MIT license. *)
+(** * LazyFrontEnv.v — [front_input] from syntactic facts (WP-D2, part 3)
+
+    [LazyFrontTotal.front_input] asks for conditions on the closure of the
+    goal through the δ bodies.  Here they follow from three conditions on
+    the inputs themselves, each true of a typed goal in a well-formed
+    environment:
+
+    - the goal and every hypothesis body of [Γ] are [tsyn]: no [tVar],
+      [tEvar], cast, primitive, array; every fixpoint index in range and
+      every recursive binder on the type's syntactic telescope;
+    - the environment is [env_ok]: a transparent constant's body (at any
+      instance) is [tsyn], closed, and [below] the constant's position
+      (it mentions only OLDER transparent constants and matches only on
+      older inductives), and the let bodies of a branch context the front
+      end builds ([case_view]) are [tsyn], closed in their context, and
+      below the inductive's position;
+    - the search fits the step bound: [front_small].
+
+    Positions: [ilev Σ kn] is the declaration's position counted from the
+    oldest ([1] for the oldest, [#|Σ|] for the newest, [0] if undeclared).
+    The rank of the search ([front_rank]) is [S (ilev c)] for a
+    transparent constant and [S (#|Σ| + (#|Γ| - j))] for a let-bound
+    hypothesis [j], [0] for the other atoms. *)
+
+From Stdlib Require Import List Arith Lia PArith Bool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import BasicAst Universes Kernames EnvMap.
+From MetaRocq.Template Require Import Ast TemplateBasicAst.
+From MetaRocq.SafeChecker Require TemplateSyntaxEquality.
+From IL2 Require Import IL ILRed ILMachine.
+From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans LazyFrontFacts LazyFrontTotal TemplateRed.
+Import ListNotations.
+
+Module T := Ast.
+Module E := Ast.Env.
+Module B := TemplateBasicAst.
+
+Set Default Goal Selector "!".
+Open Scope bool_scope.
+
+(** ** 1. The conditions *)
+
+(** Hereditary node tests (every subterm, cast and evar and array positions
+    included). *)
+Fixpoint hered (P : T.term -> bool) (t : T.term) : bool :=
+  P t &&
+  match t with
+  | T.tEvar _ args => forallb (hered P) args
+  | T.tCast t _ v => hered P t && hered P v
+  | T.tProd _ A B | T.tLambda _ A B => hered P A && hered P B
+  | T.tLetIn _ b A t => hered P b && hered P A && hered P t
+  | T.tApp f args => hered P f && forallb (hered P) args
+  | T.tCase _ p c brs =>
+      forallb (hered P) p.(T.pparams) && match p.(T.pinvert) with Some l => forallb (hered P) l | None => true end &&
+      hered P p.(T.preturn) && hered P c && forallb (fun br => hered P br.(T.bbody)) brs
+  | T.tProj _ c => hered P c
+  | T.tFix mfix _ | T.tCoFix mfix _ => forallb (fun d => hered P d.(B.dtype) && hered P d.(B.dbody)) mfix
+  | T.tArray _ arr d ty => forallb (hered P) arr && hered P d && hered P ty
+  | _ => true
+  end.
+
+Lemma forallb_All_impl {X} (f g : X -> bool) l : All (fun x => f x = true -> g x = true) l -> forallb f l = true -> forallb g l = true.
+Proof. induction 1; cbn; [auto|]. intros [H1 H2]%andb_true_iff. rewrite (p H1). cbn. auto. Qed.
+
+Lemma hered_impl (P Q : T.term -> bool) : (forall t, P t = true -> Q t = true) -> forall t, hered P t = true -> hered Q t = true.
+Proof.
+  intros H. induction t using TemplateSyntaxEquality.term_forall_list_rect; cbn; intros Ht;
+    apply andb_true_iff in Ht as [Hn Ht]; rewrite (H _ Hn); cbn; auto.
+  all: repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+  - eapply forallb_All_impl; eassumption.
+  - rewrite IHt by assumption. cbn. eapply forallb_All_impl; eassumption.
+  - destruct X as (Xp & Xr & Xi). rewrite (forallb_All_impl _ _ _ Xp) by assumption. rewrite Xr, IHt by assumption.
+    rewrite (forallb_All_impl _ _ _ X0) by assumption. cbn.
+    destruct (T.pinvert p0) as [inds|]; cbn in *; [|reflexivity]. rewrite (forallb_All_impl _ _ _ Xi) by assumption. reflexivity.
+  - eapply forallb_All_impl; [|eassumption]. eapply All_impl; [exact X|]. intros d [h1 h2] hd.
+    apply andb_true_iff in hd as [hd1 hd2]. rewrite h1, h2; auto.
+  - eapply forallb_All_impl; [|eassumption]. eapply All_impl; [exact X|]. intros d [h1 h2] hd.
+    apply andb_true_iff in hd as [hd1 hd2]. rewrite h1, h2; auto.
+  - rewrite (forallb_All_impl _ _ _ X) by assumption. rewrite IHt1, IHt2; auto.
+Qed.
+
+Lemma All_forallb {X} (f : X -> bool) l : All (fun x => f x = true) l -> forallb f l = true.
+Proof. induction 1 as [|x l h _ IH]; cbn; [reflexivity|]. rewrite h. exact IH. Qed.
+
+Lemma hered_all (P : T.term -> bool) : (forall t, P t = true) -> forall t, hered P t = true.
+Proof.
+  intros H. induction t using TemplateSyntaxEquality.term_forall_list_rect; cbn; rewrite H; cbn;
+    rewrite ?IHt, ?IHt1, ?IHt2, ?IHt3; auto.
+  - apply All_forallb, X.
+  - apply All_forallb, X.
+  - destruct X as (Xp & Xr & Xi). rewrite (All_forallb _ _ Xp), Xr, (All_forallb _ _ (All_impl X0 (fun x h => h))). cbn.
+    destruct (T.pinvert p0); cbn in *; [rewrite (All_forallb _ _ Xi)|]; reflexivity.
+  - apply All_forallb. eapply All_impl; [exact X|]. intros d [h1 h2]. rewrite h1, h2. reflexivity.
+  - apply All_forallb. eapply All_impl; [exact X|]. intros d [h1 h2]. rewrite h1, h2. reflexivity.
+  - rewrite (All_forallb _ _ X). reflexivity.
+Qed.
+
+Definition tsyn_node (t : T.term) : bool :=
+  match t with
+  | T.tVar _ | T.tEvar _ _ | T.tCast _ _ _ | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => false
+  | T.tFix mfix i => Nat.ltb i #|mfix| && forallb (fun d => tele_okb d.(B.rarg) d.(B.dtype)) mfix
+  | _ => true
+  end.
+
+Definition tsyn : T.term -> bool := hered tsyn_node.
+
+(** The position of a declaration, from the oldest. *)
+Fixpoint ilev (Σ : E.global_declarations) (kn : kername) : nat :=
+  match Σ with
+  | [] => 0
+  | (n, _) :: Σ' => if eqb n kn then S #|Σ'| else ilev Σ' kn
+  end.
+
+Lemma ilev_le Σ kn : ilev Σ kn <= #|Σ|.
+Proof. induction Σ as [|[n d] Σ IH]; cbn; [lia|]. destruct (eqb n kn); lia. Qed.
+
+Definition has_body (Σ : E.global_declarations) (c : kername) : bool :=
+  match lz_lookup Σ c with Some (E.ConstantDecl cb) => is_somet cb.(E.cst_body) | _ => false end.
+
+Definition is_declared_ind (Σ : E.global_declarations) (ind : inductive) : bool := is_somet (tred_inductive Σ ind).
+
+(** Every transparent constant and every match on a declared inductive is
+    below [n]. *)
+Definition below_node (Σ : E.global_declarations) (n : nat) (t : T.term) : bool :=
+  match t with
+  | T.tConst c _ => if has_body Σ c then Nat.ltb (ilev Σ c) n else true
+  | T.tCase ci _ _ _ => if is_declared_ind Σ ci.(ci_ind) then Nat.ltb (ilev Σ (inductive_mind ci.(ci_ind))) n else true
+  | _ => true
+  end.
+
+Definition below (Σ : E.global_declarations) (n : nat) : T.term -> bool := hered (below_node Σ n).
+
+Lemma below_mono Σ n m t : n <= m -> below Σ n t = true -> below Σ m t = true.
+Proof.
+  intros Hnm. apply hered_impl. intros u. destruct u; cbn; auto.
+  all: intros h; repeat match goal with h : context [if ?b then _ else _] |- _ => destruct b end; auto.
+  all: try (apply Nat.ltb_lt; apply Nat.ltb_lt in h; lia).
+Qed.
+
+Lemma below_top Σ0 t : below Σ0 (S #|Σ0|) t = true.
+Proof.
+  assert (H : forall u, hered (fun _ => true) u = true) by (apply hered_all; reflexivity).
+  eapply hered_impl; [|apply H]. intros u _. destruct u; cbn; auto.
+  - destruct (has_body _ _); [|reflexivity]. apply Nat.leb_le. pose proof (ilev_le Σ0 c). lia.
+  - destruct (is_declared_ind _ _); [|reflexivity]. apply Nat.leb_le. pose proof (ilev_le Σ0 (inductive_mind (ci_ind ci))). lia.
+Qed.
+
+Record env_ok (Σ : E.global_declarations) : Prop := {
+  eo_const : forall c cb b u, lz_lookup Σ c = Some (E.ConstantDecl cb) -> cb.(E.cst_body) = Some b ->
+    tsyn (subst_instance u b) = true /\ T.closedn 0 (subst_instance u b) = true /\ below Σ (ilev Σ c) (subst_instance u b) = true;
+  eo_view : forall ci p brs ctxs, case_view Σ ci p brs = Some ctxs -> forall ctx, In ctx ctxs ->
+    forall pre na b post, ctx = pre ++ (na, Some b) :: post ->
+    tsyn b = true /\ T.closedn (#|post| + (#|p.(T.pparams)| + #|case_indices p|)) b = true /\
+    below Σ (ilev Σ (inductive_mind ci.(ci_ind))) b = true
+}.
+
+Definition ctx_ok (Γ : E.context) : Prop :=
+  forall j d b, nth_error Γ j = Some d -> d.(B.decl_body) = Some b -> tsyn b = true.
+
+(** ** 2. Clean leaves and fixpoints *)
+
+Lemma ctx_leaves_forall (f : nat -> T.term -> list leaf) np (Q : leaf -> Prop) : forall ctx,
+  (forall pre na b post, ctx = pre ++ (na, Some b) :: post -> Forall Q (f (#|post| + np) b)) -> Forall Q (ctx_leaves f np ctx).
+Proof.
+  induction ctx as [|[na ob] ctx IH]; intros H; [constructor|].
+  rewrite ctx_leaves_cons. rewrite List.Forall_app. split.
+  - destruct ob as [b|]; [|constructor]. apply (H [] na b ctx eq_refl).
+  - apply IH. intros pre na' b post E. apply (H ((na, ob) :: pre) na' b post). rewrite E. reflexivity.
+Qed.
+
+Lemma ctx_forallb_forall (g : T.term -> bool) : forall ctx : list (aname * option T.term),
+  (forall pre na b post, ctx = pre ++ (na, Some b) :: post -> g b = true) ->
+  forallb (fun x => match snd x with Some b => g b | None => true end) ctx = true.
+Proof.
+  induction ctx as [|[na ob] ctx IH]; intros H; [reflexivity|]. cbn.
+  rewrite IH; [|intros pre na' b post E; apply (H ((na, ob) :: pre) na' b post); rewrite E; reflexivity].
+  destruct ob as [b|]; [rewrite (H [] na b ctx eq_refl)|]; reflexivity.
+Qed.
+
+Lemma case_view_declared Σ ci p brs ctxs : case_view Σ ci p brs = Some ctxs -> is_declared_ind Σ ci.(ci_ind) = true.
+Proof.
+  unfold case_view, is_declared_ind, lz_inductive. destruct (tred_inductive Σ (ci_ind ci)); [reflexivity|discriminate].
+Qed.
+
+Section Clean.
+Variable Σ : E.global_declarations.
+Hypothesis HE : env_ok Σ.
+
+Ltac bsplit := repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+
+Local Ltac atomcase k := split; [repeat constructor; discriminate|destruct k; reflexivity].
+
+Theorem syn_clean : forall k t d, tsyn t = true -> below Σ k t = true ->
+  Forall (fun l => l <> Lbad) (leaves_at k Σ d t) /\ fixok_at k Σ t = true.
+Proof.
+  intros k. induction k as [k IHk] using lt_wf_ind. intros t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d Hs Hb;
+    unfold tsyn, below in Hs, Hb; cbn [hered tsyn_node below_node andb] in Hs, Hb; try discriminate.
+  - rewrite lv_rel. destruct (Nat.ltb n d); [split; [constructor|destruct k; reflexivity]|atomcase k].
+  - rewrite lv_sort. atomcase k.
+  - apply andb_true_iff in Hs as [S1 S2]. apply andb_true_iff in Hb as [B1 B2].
+    destruct (IHt1 d S1 B1) as [L1 F1]. destruct (IHt2 (S d) S2 B2) as [L2 F2].
+    rewrite lv_prod, fo_prod, List.Forall_app, F1, F2. auto.
+  - apply andb_true_iff in Hs as [S1 S2]. apply andb_true_iff in Hb as [B1 B2].
+    destruct (IHt1 d S1 B1) as [L1 F1]. destruct (IHt2 (S d) S2 B2) as [L2 F2].
+    rewrite lv_lambda, fo_lambda, List.Forall_app, F1, F2. auto.
+  - apply andb_true_iff in Hs as [[S1 S2]%andb_true_iff S3]. apply andb_true_iff in Hb as [[B1 B2]%andb_true_iff B3].
+    destruct (IHt1 d S1 B1) as [L1 F1]. destruct (IHt2 d S2 B2) as [L2 F2]. destruct (IHt3 (S d) S3 B3) as [L3 F3].
+    rewrite lv_letin, fo_letin, !List.Forall_app, F1, F2, F3. auto.
+  - apply andb_true_iff in Hs as [S1 S2]. apply andb_true_iff in Hb as [B1 B2].
+    destruct (IHt d S1 B1) as [L1 F1]. rewrite lv_app, fo_app, List.Forall_app, F1. cbn.
+    rewrite forallb_forall in S2, B2. split; [split; [exact L1|]|].
+    + apply Forall_concat_map. intros a Ha. destruct (All_In _ _ _ Ha X) as [Xa]. apply (Xa d (S2 a Ha) (B2 a Ha)).
+    + apply forallb_forall. intros a Ha. destruct (All_In _ _ _ Ha X) as [Xa]. apply (Xa d (S2 a Ha) (B2 a Ha)).
+  - rewrite lv_const. atomcase k.
+  - rewrite lv_ind. atomcase k.
+  - rewrite lv_construct. atomcase k.
+  - (* case *)
+    change (hered tsyn_node) with tsyn in Hs. change (hered (below_node Σ k)) with (below Σ k) in Hb.
+    apply andb_true_iff in Hs as [[[[Sp Si]%andb_true_iff Sr]%andb_true_iff Sc]%andb_true_iff Sb].
+    apply andb_true_iff in Hb as [Bd [[[[Bp Bi]%andb_true_iff Br]%andb_true_iff Bc]%andb_true_iff Bb]%andb_true_iff].
+    destruct X as (Xp & Xr & Xi).
+    rewrite forallb_forall in Sp, Bp, Sb, Bb.
+    destruct (Xr (#|T.pcontext p0| + d) Sr Br) as [Lr Fr]. destruct (IHt d Sc Bc) as [Lc Fc].
+    assert (Hctx : forall ctxs, case_view Σ ci p0 l = Some ctxs ->
+      match k with 0 => False | S k' =>
+        (forall ctx, In ctx ctxs -> Forall (fun l => l <> Lbad) (ctx_leaves (leaves_at k' Σ) (#|T.pparams p0| + #|case_indices p0|) ctx)) /\
+        forallb (fun ctx => forallb (fun x => match snd x with Some b => fixok_at k' Σ b | None => true end) ctx) ctxs = true end).
+    { intros ctxs Ecv. pose proof (case_view_declared _ _ _ _ _ Ecv) as Hd. rewrite Hd in Bd. apply Nat.ltb_lt in Bd.
+      destruct k as [|k']; [lia|].
+      assert (Hb' : forall ctx, In ctx ctxs -> forall pre na b post, ctx = pre ++ (na, Some b) :: post ->
+        Forall (fun l => l <> Lbad) (leaves_at k' Σ (#|post| + (#|T.pparams p0| + #|case_indices p0|)) b) /\ fixok_at k' Σ b = true).
+      { intros ctx Hctx pre na b post E. destruct (eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (T1 & _ & T3).
+        apply IHk; [lia|exact T1|]. apply (below_mono Σ (ilev Σ (inductive_mind (ci_ind ci))) k' b ltac:(lia) T3). }
+      split.
+      - intros ctx Hctx. apply ctx_leaves_forall. intros pre na b post E. apply (Hb' ctx Hctx pre na b post E).
+      - apply forallb_forall. intros ctx Hctx. apply ctx_forallb_forall. intros pre na b post E. apply (Hb' ctx Hctx pre na b post E). }
+    rewrite lv_case_full, fo_case. split.
+    + constructor; [discriminate|]. constructor; [discriminate|]. rewrite !List.Forall_app. repeat split.
+      * apply Forall_concat_map. intros a Ha. destruct (All_In _ _ _ Ha Xp) as [Xa]. apply (Xa d (Sp a Ha) (Bp a Ha)).
+      * destruct (T.pinvert p0) as [inds|]; [|constructor]. cbn in Xi. rewrite forallb_forall in Si, Bi.
+        apply Forall_concat_map. intros a Ha. destruct (All_In _ _ _ Ha Xi) as [Xa]. apply (Xa d (Si a Ha) (Bi a Ha)).
+      * exact Lr.
+      * exact Lc.
+      * apply Forall_concat_map. intros br Hbr. destruct (All_In _ _ _ Hbr X0) as [Xb]. apply (Xb _ (Sb br Hbr) (Bb br Hbr)).
+      * destruct (case_view Σ ci p0 l) as [ctxs|] eqn:Ecv; [|constructor].
+        specialize (Hctx ctxs eq_refl). destruct k as [|k']; [destruct Hctx|]. apply Forall_concat_map, Hctx.
+    + assert (FP : forallb (fixok_at k Σ) (T.pparams p0) = true).
+      { apply forallb_forall. intros a Ha. destruct (All_In _ _ _ Ha Xp) as [Xa]. apply (Xa d (Sp a Ha) (Bp a Ha)). }
+      assert (FI : match T.pinvert p0 with Some l => forallb (fixok_at k Σ) l | None => true end = true).
+      { destruct (T.pinvert p0) as [inds|]; [|reflexivity]. cbn in Xi. rewrite forallb_forall in Si, Bi.
+        apply forallb_forall. intros a Ha. destruct (All_In _ _ _ Ha Xi) as [Xa]. apply (Xa d (Si a Ha) (Bi a Ha)). }
+      assert (FB : forallb (fun br => fixok_at k Σ br.(T.bbody)) l = true).
+      { apply forallb_forall. intros br Hbr. destruct (All_In _ _ _ Hbr X0) as [Xb]. apply (Xb 0 (Sb br Hbr) (Bb br Hbr)). }
+      assert (FX : match case_view Σ ci p0 l with
+                   | Some ctxs => match k with 0 => true | S l0 =>
+                       forallb (fun ctx => forallb (fun x => match snd x with Some b => fixok_at l0 Σ b | None => true end) ctx) ctxs end
+                   | None => true end = true).
+      { destruct (case_view Σ ci p0 l) as [ctxs|] eqn:Ecv; [|reflexivity].
+        specialize (Hctx ctxs eq_refl). destruct k as [|k']; [destruct Hctx|]. apply Hctx. }
+      rewrite FP, FI, Fr, Fc, FB, FX. reflexivity.
+  - destruct (IHt d Hs Hb) as [L1 F1]. rewrite lv_proj, fo_proj, F1. split; [|reflexivity].
+    constructor; [discriminate|]. constructor; [discriminate|exact L1].
+  - (* fix *)
+    apply andb_true_iff in Hs as [[Hi Ht]%andb_true_iff Hm]. rewrite forallb_forall in Ht, Hm, Hb.
+    assert (Hd : forall df, In df m -> forall d', (Forall (fun l => l <> Lbad) (leaves_at k Σ d' df.(B.dtype)) /\ fixok_at k Σ df.(B.dtype) = true) /\
+       (Forall (fun l => l <> Lbad) (leaves_at k Σ d' df.(B.dbody)) /\ fixok_at k Σ df.(B.dbody) = true)).
+    { intros df Hdf d'. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+      apply Hm in Hdf as Hm'. apply andb_true_iff in Hm' as [S1 S2]. apply Hb in Hdf as Hb'. apply andb_true_iff in Hb' as [B1 B2].
+      split; [apply Xt|apply Xb]; assumption. }
+    rewrite lv_fix, fo_fix, Hi. cbn. split.
+    + apply Forall_concat_map. intros df Hdf. rewrite List.Forall_app. split; [apply (Hd df Hdf d)|apply (Hd df Hdf (#|m| + d))].
+    + apply forallb_forall. intros df Hdf. rewrite (Ht df Hdf), (proj2 (proj1 (Hd df Hdf 0))), (proj2 (proj2 (Hd df Hdf 0))). reflexivity.
+  - (* cofix *)
+    rewrite forallb_forall in Hs, Hb.
+    assert (Hd : forall df, In df m -> forall d', (Forall (fun l => l <> Lbad) (leaves_at k Σ d' df.(B.dtype)) /\ fixok_at k Σ df.(B.dtype) = true) /\
+       (Forall (fun l => l <> Lbad) (leaves_at k Σ d' df.(B.dbody)) /\ fixok_at k Σ df.(B.dbody) = true)).
+    { intros df Hdf d'. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+      apply Hs in Hdf as Hm'. apply andb_true_iff in Hm' as [S1 S2]. apply Hb in Hdf as Hb'. apply andb_true_iff in Hb' as [B1 B2].
+      split; [apply Xt|apply Xb]; assumption. }
+    rewrite lv_cofix, fo_cofix. split.
+    + constructor; [discriminate|]. constructor; [discriminate|].
+      apply Forall_concat_map. intros df Hdf. rewrite List.Forall_app. split; [apply (Hd df Hdf d)|apply (Hd df Hdf (#|m| + d))].
+    + apply forallb_forall. intros df Hdf. rewrite (proj2 (proj1 (Hd df Hdf 0))), (proj2 (proj2 (Hd df Hdf 0))). reflexivity.
+Qed.
+
+End Clean.
