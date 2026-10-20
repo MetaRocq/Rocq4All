@@ -1003,6 +1003,67 @@ Proof.
 Qed.
 End FixFacts.
 
+(** ** 9c. The level bound is never reached on terms without [Lbad] *)
+
+Definition nobad (ls : list leaf) : Prop := Forall (fun x => x <> Lbad) ls.
+
+Lemma ctx_leaves_trans_stab (f g : nat -> T.term -> list leaf) (F G : nat -> T.term -> il) np ctx :
+  (forall d t, nobad (f d t) -> F d t = G d t) -> nobad (ctx_leaves f np ctx) ->
+  ctx_trans F np ctx = ctx_trans G np ctx.
+Proof.
+  intros H. unfold ctx_leaves, ctx_trans. induction ctx as [|[na [b|]] ctx IH]; cbn; intros Hn; auto.
+  - unfold nobad in Hn. apply Forall_app in Hn as [H1 H2]. rewrite H by exact H1. f_equal. auto.
+  - f_equal. auto.
+Qed.
+
+Ltac fmpN := match goal with |- Forall _ ?l =>
+  match goal with
+  | H1 : Forall (fun _ => forall _, _) l, H2 : Forall (fun _ => Forall _ _) l |- _ => eapply (Forall_mp2 _ _ _ l H1 H2)
+  | H1 : Forall (fun _ => _ /\ _) l, H2 : Forall (fun _ => Forall _ _) l |- _ => eapply (Forall_mp2 _ _ _ l H1 H2)
+  end end.
+
+Lemma tr_stab : forall l Σ tb π t d, Forall (fun x => x <> Lbad) (leaves_at l Σ d t) ->
+  trans_at Σ tb (S l) π d t = trans_at Σ tb l π d t.
+Proof.
+  induction l as [|l IHl]; intros Σ tb π t; induction t using ast_ind; intros d Hn;
+    autorewrite with lv in Hn; autorewrite with tr; fsplitL; try reflexivity.
+  all: try solve [eauto].
+  all: try (f_equal; try solve [eauto]; unfold delay; f_equal; eauto; fail).
+  all: try (f_equal; [auto|]; apply map_ext_Forall; fmpN; intros x Hx Hx'; cbn beta in *; unfold delay; rewrite Hx; auto; fail).
+  all: try (f_equal; apply map_ext_Forall; fmpN;
+            intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2; auto; fail).
+  all: try (f_equal; f_equal; apply map_ext_Forall; fmpN;
+            intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; unfold delay; rewrite Hx1, Hx2; auto; fail).
+  all: try (match goal with
+  | |- Ilet _ _ _ _ = _ => f_equal; [unfold delay; destruct (π t1); [f_equal|]|..]; eauto
+  | |- mkIApps (Iatom _) _ = _ =>
+      f_equal; f_equal; apply map_ext_Forall; fmpN;
+      intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?];
+      unfold delay; rewrite Hx1, Hx2 by auto; reflexivity
+  | |- mkIApps _ _ = _ =>
+      f_equal; [eauto|]; apply map_ext_Forall; fmpN;
+      intros x Hx Hx'; cbn beta in *; unfold delay; destruct (π x); [f_equal|]; eauto
+  | |- Ifix _ _ = _ =>
+      f_equal; apply map_ext_Forall; fmpN;
+      intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2 by auto; reflexivity
+  end; fail).
+  all: f_equal; try solve [eauto].
+  all: try (match goal with |- case_pars _ ?p = _ => unfold case_pars; f_equal; [apply map_ext_Forall; fmpN; intros; eauto|];
+       let E := fresh "E" in
+       destruct (T.pinvert p) eqn:E; [|reflexivity];
+       match goal with HI : forall l, Some _ = Some l -> _ |- _ => specialize (HI _ eq_refl) end;
+       fsplitL; apply map_ext_Forall; fmpN; intros; eauto end; fail).
+  all: f_equal; try (apply map_ext_Forall; fmpN; intros; eauto; fail).
+  all: unfold case_ctxs, case_leaves in *;
+       match goal with |- context [case_view ?Σ ?ci ?p ?brs] => destruct (case_view Σ ci p brs) end; [|reflexivity].
+  - match goal with H6 : Forall _ [Lbad] |- _ => inversion H6; congruence end.
+  - apply map_ext_Forall. apply Forall_forall. intros ctx Hctx.
+    apply ctx_leaves_trans_stab with (f := leaves_at l Σ) (g := leaves_at l Σ); [intros; apply IHl; auto|].
+    match goal with H6 : Forall _ (concat _) |- _ => apply Forall_concat_map_inv in H6;
+      eapply Forall_forall in H6; [exact H6|exact Hctx] end.
+Qed.
+
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
