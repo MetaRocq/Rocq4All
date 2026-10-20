@@ -1763,6 +1763,41 @@ Proof.
     cbn in Hz |- *. bsplit. fold (rfrag Σ) in *. rewrite Hy1, Hy2 by auto. reflexivity.
 Qed.
 
+Lemma rfrag_subst_instance Σ u : forall t, rfrag Σ (subst_instance u t) = rfrag Σ t.
+Proof.
+  unfold rfrag. induction t using ast_ind; cbn [subst_instance subst_instance_constr htest rnode]; auto.
+  all: try (fold (@subst_instance T.term _) in *; rewrite ?IHt, ?IHt1, ?IHt2, ?IHt3; reflexivity).
+  - fold (@subst_instance T.term _) in *. cbn [napp_node]. rewrite IHt.
+    rewrite (forallb_map_ext_Forall _ _ (htest (rnode Σ)) args) by (fmp; auto).
+    destruct t; cbn; destruct args; reflexivity.
+  - fold (@subst_instance T.term _) in *.
+    rewrite (case_ready_ext Σ ci (map_predicate (subst_instance_instance u) (subst_instance u) (subst_instance u) p) p
+               (map (map_branch (subst_instance u)) brs) brs);
+      [|try (cbn; rewrite ?length_map; reflexivity); try (apply map_bcontext_map_branch)..].
+    cbn [T.pparams T.preturn T.pinvert T.pcontext map_predicate]. f_equal.
+    rewrite IHt, IHt0, (forallb_map_ext_Forall _ _ (htest (rnode Σ)) (T.pparams p)) by (fmp; auto).
+    rewrite (forallb_map_ext_Forall _ _ (fun br => htest (rnode Σ) (T.bbody br)) brs) by (fmp; destruct x; cbn; auto).
+    destruct (T.pinvert p) eqn:E; cbn; [|reflexivity].
+    rewrite (forallb_map_ext_Forall _ _ (htest (rnode Σ)) l) by (specialize (H0 _ eq_refl); fmp; auto). reflexivity.
+  - fold (@subst_instance T.term _) in *. apply forallb_map_ext_Forall. fmp. destruct x, Hx as [Hy1 Hy2]; cbn in *. now rewrite Hy1, Hy2.
+  - fold (@subst_instance T.term _) in *. apply forallb_map_ext_Forall. fmp. destruct x, Hx as [Hy1 Hy2]; cbn in *. now rewrite Hy1, Hy2.
+Qed.
+
+Lemma rfrag_mkApps_inv Σ f args : rfrag Σ (mkApps f args) = true -> forallb (rfrag Σ) args = true.
+Proof.
+  destruct args as [|a args]; [reflexivity|]. destruct f; cbn [mkApps]; unfold rfrag; cbn [htest rnode]; intros H; bsplit;
+    fold (rfrag Σ) in *; auto.
+  rewrite forallb_app in H1. bsplit. auto.
+Qed.
+
+Lemma case_leaves_ext Σ lvl ci p p' brs brs' :
+  T.puinst p = T.puinst p' -> #|T.pparams p| = #|T.pparams p'| -> ninv p = ninv p' ->
+  map T.bcontext brs = map T.bcontext brs' -> case_leaves Σ lvl ci p brs = case_leaves Σ lvl ci p' brs'.
+Proof.
+  intros Hu Hp Hi Hb. unfold case_leaves. rewrite (case_view_ext Σ ci p p' brs brs') by auto.
+  rewrite !length_case_indices, Hp, Hi. reflexivity.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
