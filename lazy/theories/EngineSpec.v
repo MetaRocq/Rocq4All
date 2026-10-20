@@ -237,8 +237,10 @@ Definition SN : Type :=
     and reduces or accepts it as neutral ([dn_whne_case_irrel] when the
     guard fails, [dn_whne_case_empty] for an empty inductive; the other
     shapes are excluded on typed terms by
-    [TemplateConversionWhnfCaseShape.v]).  The rest is a copy, so that the
-    driver's lemma "[whnf_s u] and no irrelevant case at the bottom of the
+    [TemplateConversionWhnfCaseShape.v]).  A second extra neutral is the
+    other driver head, a projection of a cofixpoint ([ws_proj_cofix]): its
+    unfolding is the driver wrapper's step.  The rest is a copy, so that the
+    driver's lemma "[whnf_s u] and neither head at the bottom of the
     spine implies [whnf u]" is by induction with one trivial case per rule. *)
 
 Inductive whne_s (Γ : context) : term -> Type :=
@@ -259,6 +261,12 @@ Inductive whne_s (Γ : context) : term -> Type :=
     whne_s Γ (tCase ci p c brs)
 | ws_proj p u pars s c :
     whne_s Γ c -> whne_s Γ (tProj p u pars s c)
+(** The driver's head: a projection of a cofixpoint.  The engine keeps
+    cofixpoints inert (Q2, plan §10), so [ra_cofix_proj]'s unfolding is
+    the driver wrapper's step, not the engine's, and the engine answers
+    such a term as it is.  No il2 source theorem (il2 has no cofix). *)
+| ws_proj_cofix p u pars s mfix idx args :
+    whne_s Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
 | ws_fix_undef mfix idx :
     unfold_fix mfix idx = None -> whne_s Γ (tFix mfix idx)
 | ws_fix_short mfix idx args narg fn :
