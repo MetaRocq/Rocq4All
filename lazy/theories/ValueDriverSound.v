@@ -40,9 +40,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
-Local Abbreviation origin := (@L.origin cf Σ).
-Local Abbreviation holds := L.holds.
-Local Abbreviation holds_clos := L.holds_clos.
+Local Abbreviation origin := (@L.origin cf Σ declarations).
+Local Abbreviation holds := (@L.holds cf Σ declarations).
+Local Abbreviation holds_clos := (@L.holds_clos cf Σ declarations).
 
 Lemma assumptions_vass na s A : assumptions [vass na s A].
 Proof. constructor; [reflexivity|constructor]. Qed.
@@ -51,10 +51,13 @@ Proof. constructor; [reflexivity|constructor]. Qed.
 Lemma holds_lift1 P {Γ v t na s A}
   (held : holds P Γ v t) (wf : wf_local Σ (Γ ,, vass na s A)) :
   holds P (Γ ,, vass na s A) v (lift0 1 t).
-Proof. exact (L.holds_lift P Γ [vass na s A] v t held (assumptions_vass _ _ _) wf). Qed.
+Proof. exact (L.holds_lift env P Γ [vass na s A] v t held (assumptions_vass _ _ _) wf). Qed.
 
 Lemma holds_decode P {Γ v t} (held : holds P Γ v t) : L.decode P #|Γ| v = Some (trans t).
 Proof. exact (L.holds_means P Γ v t held). Qed.
+
+(** A weak-head value: a fixed point of [whnf] (M2's premise of the view clauses). *)
+Definition whnfd (P : L.prog) (v : L.value) : Prop := exists m, L.whnf m P v = Some v.
 
 (** Transitivity of the conversion certificates the operations return. *)
 Lemma value_trans_chain {Γ t u v A}
@@ -142,7 +145,7 @@ Qed.
 
 (** The driver's context of values: entry [i] is the type of [tRel i]. *)
 Definition vctx_ok (P : L.prog) (Γv : list L.value) (Γ : context) : Prop :=
-  L.ctx_ok P Γ /\ (#|Γv| = #|Γ|) /\
+  L.ctx_ok declarations P Γ /\ (#|Γv| = #|Γ|) /\
   (forall i v decl, nth_error Γv i = Some v -> nth_error Γ i = Some decl ->
     holds P Γ v (lift0 (S i) decl.(decl_type))).
 
@@ -160,11 +163,12 @@ Qed.
 (** The view of a product: its domain is held, its codomain is a held
     closure ([view_means] + [view_holds]). *)
 Lemma vprod_view P {Γ : context} {U T v na dom cod}
-  (held : holds P Γ v U) (typed : typing Σ Γ U T) (viewed : L.view P v = (HProd na dom cod, [])) :
+  (held : holds P Γ v U) (fixed : whnfd P v) (typed : typing Σ Γ U T) (viewed : L.view P v = (HProd na dom cod, [])) :
   exists sa sb A B, U = tProd na sa sb A B /\ holds P Γ dom A /\
     holds_clos P Γ cod [vass na sa A] B.
 Proof.
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P held) viewed) as [x [head frames]].
+  destruct fixed as [m fixed].
+  destruct (L.view_means _ _ _ _ _ _ _ held fixed viewed) as [x [head frames]].
   cbn [L.decode_frames] in frames. injection frames as ->.
   cbn [L.decode_head] in head.
   destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
@@ -173,7 +177,7 @@ Proof.
   destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
   subst A' B'.
   pose proof (inv := inversion_tProd (wfΣ := wfΣ) typed).
-  destruct (L.view_holds env P Γ v _ _ _ held viewed) as [vals clos].
+  destruct (L.view_holds env m P Γ v _ _ _ held fixed viewed) as [vals clos].
   exists sa, sb, A, B. split; [reflexivity|split].
   - eapply vals; [cbn; now left|exact mdom|exact (conv_boundary_vass_typ inv.1)].
   - eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)| |exact mcod|exact inv.2].
@@ -183,19 +187,20 @@ Qed.
 (** The codomain closure of a product view, entered under any binder at
     which its body is typed ([view_holds] at that context). *)
 Lemma vprod_clos_any P {Γ : context} {U v na dom cod sa sb A B na' s' A' T'}
-  (held : holds P Γ v U) (viewed : L.view P v = (HProd na dom cod, []))
+  (held : holds P Γ v U) (fixed : whnfd P v) (viewed : L.view P v = (HProd na dom cod, []))
   (shape : U = tProd na sa sb A B)
   (wf : wf_local Σ (Γ ,, vass na' s' A')) (typed : typing Σ (Γ ,, vass na' s' A') B T') :
   holds_clos P Γ cod [vass na' s' A'] B.
 Proof.
   subst U.
-  destruct (L.view_means _ _ _ _ _ _ (holds_decode P held) viewed) as [x [head frames]].
+  destruct fixed as [m fixed].
+  destruct (L.view_means _ _ _ _ _ _ _ held fixed viewed) as [x [head frames]].
   cbn [L.decode_frames] in frames. injection frames as ->.
   cbn [L.decode_head] in head.
   destruct (L.decode P #|Γ| dom) as [A0|] eqn:mdom; [|discriminate].
   destruct (L.decode_closure P #|Γ| 1 cod) as [B0|] eqn:mcod; [|discriminate].
   injection head as _ eB. cbn [trans] in eB.
-  destruct (L.view_holds env P Γ v _ _ _ held viewed) as [_ clos].
+  destruct (L.view_holds env m P Γ v _ _ _ held fixed viewed) as [_ clos].
   eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)|exact wf| |exact typed].
   now rw mcod eB.
 Qed.
@@ -352,9 +357,7 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
   match fuel with
   | 0 => None
   | S n =>
-    let hk1 := L.view P w1 in
-    let hk2 := L.view P w2 in
-    match vflex (fst hk1), vflex (fst hk2) with
+    match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
     | Some k1, Some k2 =>
       let left _ := match L.unfold1 n P w1 with
         | Some (Some w1') => let* w1'' := vreduce n Γv false w1' in Some (veqwhnf n Γv w1'' w2)
@@ -367,39 +370,39 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
         | Some r => r
         | None => match (if oracle k1 k2 then right tt else left tt) with
           | Some r => r
-          | None => vneutral n Γv hk1 hk2
+          | None => vneutral n Γv w1 w2
           end
         end in
       if vkey_eqb k1 k2 then
-        match vneutral n Γv hk1 hk2 with Some true => Some true | _ => unfold_one tt end
+        match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
-      let* w1' := vreduce n Γv true w1 in vfinal n Γv (L.view P w1') hk2
+      let* w1' := vreduce n Γv true w1 in vfinal n Γv w1' w2
     | None, Some _ =>
-      let* w2' := vreduce n Γv true w2 in vfinal n Γv hk1 (L.view P w2')
-    | None, None => vrigid n Γv hk1 hk2
+      let* w2' := vreduce n Γv true w2 in vfinal n Γv w1 w2'
+    | None, None => vrigid n Γv w1 w2
     end
   end
 
 (** After full δ on one side: heads only, no more unfolding. *)
-with vfinal (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+with vfinal (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
-    match vflex (fst hk1), vflex (fst hk2) with
-    | None, None => vrigid n Γv hk1 hk2
-    | Some _, Some _ => vneutral n Γv hk1 hk2
+    match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
+    | None, None => vrigid n Γv w1 w2
+    | Some _, Some _ => vneutral n Γv w1 w2
     | _, _ => Some false
     end
   end
 
 (** [eqwhnf]'s rigid cases ([compare_heads]): sorts, products, else the
     neutral comparison. *)
-with vrigid (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
-    match hk1, hk2 with
+    match L.view P w1, L.view P w2 with
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
     | (HProd na dom cod, []), (HProd na' dom' cod', []) =>
       if eqb na.(binder_relevance) na'.(binder_relevance) then
@@ -409,7 +412,7 @@ with vrigid (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : 
          let* c2 := L.apply n P cod' [x] in
          vtypes n (dom :: Γv) c1 c2)
       else Some false
-    | _, _ => vneutral n Γv hk1 hk2
+    | _, _ => vneutral n Γv w1 w2
     end
   end
 
@@ -418,14 +421,16 @@ with vrigid (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : 
     constructors are saturated nodes (PCUIC [tInd]/[tConstruct] carry their
     arguments): their arguments walk the declared telescope, as
     [cumul_Ind]/[cumul_Construct] compare them. *)
-with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
-    match hk1, hk2 with
+    match L.view P w1, L.view P w2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
-        let* ty := level_type Γv l in vframes n Γv ty (L.fresh P l) (vnorm K1) (vnorm K2)
+        let* ty := level_type Γv l in
+        let* cur := L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) in
+        vframes n Γv ty cur (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
       if eqb c c' then
@@ -456,8 +461,46 @@ with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} 
          vtelescope n Γv [] (template_constructor_telescope i u md cd) a1 a2)
       else Some false
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
-    | _, _ => None   (* LIMIT: recursive blocks, the driver heads, mismatched heads *)
+    | (HFix m1 i1, K1), (HFix m2 i2, K2) | (HCoFix m1 i1, K1), (HCoFix m2 i2, K2) =>
+      if Nat.eqb i1 i2 then
+        vblock n Γv m1 m2 &&?
+        (let* d := nth_error m1 i1 in
+         let '(_, ty, _, _) := d in
+         vframes n Γv ty (L.head P w1) (vnorm K1) (vnorm K2))
+      else Some false
+    | _, _ => None   (* LIMIT: the singleton case head, mismatched heads *)
     end
+  end
+
+(** Two recursive blocks ([template_compare_recursive_block]): the types
+    as types, then each body entered with [#|mfix|] fresh levels, at its
+    type lifted over the block. *)
+with vblock (fuel : nat) (Γv : list L.value) (m1 m2 : list (aname * L.value * nat * L.value)) {struct fuel}
+  : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    let fix types (ds es : list (aname * L.value * nat * L.value)) : option bool :=
+      match ds, es with
+      | [], [] => Some true
+      | (na, ty, r, _) :: ds, (na', ty', r', _) :: es =>
+        if Nat.eqb r r' && eqb na.(binder_relevance) na'.(binder_relevance) then
+          vtypes n Γv ty ty' &&? types ds es
+        else Some false
+      | _, _ => Some false
+      end in
+    let xs := map (fun i => L.fresh P (#|Γv| + i)) (seq 0 #|m1|) in
+    let Γv' := List.rev (map (fun '(_, ty, _, _) => ty) m1) ++ Γv in
+    let fix bodies (ds es : list (aname * L.value * nat * L.value)) : option bool :=
+      match ds, es with
+      | [], [] => Some true
+      | (na, ty, _, b) :: ds, (_, _, _, b') :: es =>
+        let* v1 := L.apply n P b xs in
+        let* v2 := L.apply n P b' xs in
+        vcompare n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bodies ds es
+      | _, _ => Some false
+      end in
+    types m1 m2 &&? bodies m1 m2
   end
 
 (** The frames of two neutral spines, from the head outwards; [ty] is the
@@ -487,7 +530,7 @@ with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list 
           let* pd := nth_error id.(Ast.Env.ind_projs) p.(proj_arg) in
           let* pty := L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) args))
                         (subst_instance u pd.(Ast.Env.proj_type)) in
-          let* cur' := L.plug n P [FProj p] cur in
+          let* cur' := L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0)) in
           vframes n Γv pty cur' K1 K2
         | _ => None
         end
@@ -577,17 +620,20 @@ Section Levels.
 Context {cf : checker_flags} {Σ : global_env_ext} (declarations : Ast.Env.global_declarations)
   (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
 Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
+Local Abbreviation whnfd := whnfd.
 
 Definition lv_reduce (fuel : nat) : Prop :=
   forall delta Γ Γv t A v v', vctx_ok P Γv Γ ->
-  typing Σ Γ t A -> L.holds P Γ v t ->
-  vreduce declarations universes oracle P fuel Γv delta v = Some v' -> ∥ @L.origin cf Σ P Γ t A v' ∥.
+  typing Σ Γ t A -> @L.holds cf Σ declarations P Γ v t ->
+  vreduce declarations universes oracle P fuel Γv delta v = Some v' ->
+  ∥ @L.origin cf Σ declarations P Γ t A v' ∥ /\ whnfd P v'.
 
 Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->
   typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s ->
   typing Σ Γ t A -> typing Σ Γ u A ->
-  L.holds P Γ vA A -> L.holds P Γ vt t -> L.holds P Γ vu u ->
+  @L.holds cf Σ declarations P Γ vA A -> @L.holds cf Σ declarations P Γ vt t -> @L.holds cf Σ declarations P Γ vu u ->
   compare Γv vA r vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 (** An untyped comparison: accepted values are convertible at every type
@@ -595,15 +641,22 @@ Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.v
 Definition lv_neutrals (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
-  L.holds P Γ vt t -> L.holds P Γ vu u ->
+  @L.holds cf Σ declarations P Γ vt t -> @L.holds cf Σ declarations P Γ vu u ->
+  cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+
+(** On weak-head values (the loop of [veqwhnf]). *)
+Definition lv_wneutrals (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  @L.holds cf Σ declarations P Γ vt t -> @L.holds cf Σ declarations P Γ vu u ->
   cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** The same, read through the views of two values. *)
-Definition lv_views (cmp : list L.value -> vview -> vview -> option bool) : Prop :=
-  forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ ->
+Definition lv_views (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
-  L.holds P Γ w1 t -> L.holds P Γ w2 u ->
-  cmp Γv (L.view P w1) (L.view P w2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+  @L.holds cf Σ declarations P Γ w1 t -> @L.holds cf Σ declarations P Γ w2 u ->
+  cmp Γv w1 w2 = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** [template_compare_prefix_sound] on values. *)
 Definition lv_telescope (fuel : nat) : Prop :=
@@ -612,9 +665,9 @@ Definition lv_telescope (fuel : nat) : Prop :=
   ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
   ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥ ->
   ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥ ->
-  Forall2 (fun v t => L.holds P Γ v t) vals s ->
-  Forall2 (fun v t => L.holds P Γ v t) xs args ->
-  Forall2 (fun v t => L.holds P Γ v t) ys args' ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) vals s ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs args ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys args' ->
   vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 
@@ -622,15 +675,15 @@ Definition lv_telescope (fuel : nat) : Prop :=
     the left function ([template_compare_argument_spine_accepts]). *)
 Definition lv_args (fuel : nat) : Prop :=
   forall Γ Γv f g F zs1 zs2 T U ty cur xs ys ty' cur', vctx_ok P Γv Γ ->
-  typing Σ Γ f F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
+  typing Σ Γ f F -> @L.holds cf Σ declarations P Γ ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
   typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
-  Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1) ->
-  Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2) ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs (map aa_arg zs1) ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys (map aa_arg zs2) ->
   vargs declarations universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
-  forall c, L.holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv f c F ->
+  forall c, @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv f c F ->
   ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥ /\
-  exists T' c', L.holds P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥ /\
-    L.holds P Γ cur' c' /\ ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) c' T' ∥.
+  exists T' c', @L.holds cf Σ declarations P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥ /\
+    @L.holds cf Σ declarations P Γ cur' c' /\ ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) c' T' ∥.
 
 (** The application frames of two neutral spines. *)
 Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
@@ -644,29 +697,33 @@ Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
     spines so far (convertible), [ty] holds a type of [x1] and [cur] a
     term convertible to it; the frames decode, on top of them, to the two
     whole terms. *)
+(** An erased head that is not an application nor a saturated node. *)
+Definition rigid_head (g : Ast.term) : Prop :=
+  match g with Ast.tApp _ _ | Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end.
+
+(** An erased spine on a rigid head. *)
+Definition rigid_spine (y : Ast.term) : Prop := exists g l, rigid_head g /\ y = Ast.mkApps g l.
+
+(** The frames' values are held when their decodes are typed (what
+    [view_holds] gives for a view's frames). *)
+Definition frames_held (Γ : context) (K : list (vframe L.value)) : Prop :=
+  forall w s B, In w (concat (map (@frame_values L.value) K)) ->
+    L.decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> @L.holds cf Σ declarations P Γ w s.
+
 Definition lv_frames (fuel : nat) : Prop :=
   forall Γ Γv ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
+  frames_held Γ K1 -> frames_held Γ K2 ->
+  rigid_spine (trans x1) -> rigid_spine (trans x2) ->
   vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
-  typing Σ Γ x1 F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
-  L.holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  typing Σ Γ x1 F -> @L.holds cf Σ declarations P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
   L.decode_frames P #|Γ| K1 (trans x1) = Some (trans t) ->
   L.decode_frames P #|Γ| K2 (trans x2) = Some (trans u) ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
-Record vsound_at (fuel : nat) : Prop := {
-  vs_reduce : lv_reduce fuel;
-  vs_compare : lv_terms (vcompare declarations universes oracle P fuel);
-  vs_types : lv_neutrals (vtypes declarations universes oracle P fuel);
-  vs_telescope : lv_telescope fuel;
-  vs_eqappr : lv_neutrals (veqappr declarations universes oracle P fuel);
-  vs_eqwhnf : lv_neutrals (veqwhnf declarations universes oracle P fuel);
-  vs_final : lv_views (vfinal declarations universes oracle P fuel);
-  vs_rigid : lv_views (vrigid declarations universes oracle P fuel);
-  vs_neutral : lv_views (vneutral declarations universes oracle P fuel);
-  vs_frames : lv_frames fuel;
-  vs_args : lv_args fuel
-}.
+(** [vsound_at] (all level facts at one budget) is assembled in
+    [ValueDriverVerdict.v], with part B's [lv_block]. *)
 End Levels.
 
 End ValueDriverSound.
