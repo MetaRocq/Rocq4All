@@ -411,11 +411,6 @@ Proof.
     right. exists ss. now split.
 Qed.
 
-Lemma no_inductives_tail univs retro kn d rest :
-  no_inductives (mk_global_env univs ((kn, d) :: rest) retro) ->
-  no_inductives (mk_global_env univs rest retro).
-Proof. intros h. now inversion h. Qed.
-
 Lemma no_axioms_tail univs retro kn d rest :
   no_axioms (mk_global_env univs ((kn, d) :: rest) retro) ->
   no_axioms (mk_global_env univs rest retro).
@@ -764,6 +759,190 @@ Proof.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
     + destruct hdecl as [[hfin _] _]. exact hfin.
     + exact (em_finite _ IH _ _ hdm').
+Qed.
+
+Lemma or_right (kn c : kername) (b : bool) : b -> (kn == c) || b.
+Proof. intros ->. now rw orb_true_r. Qed.
+
+Lemma params_sat {cf : checker_flags} (Σ : global_env_ext) g
+    (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T) Γ v bs :
+  All_local_env (lift_typing typing Σ) Γ -> satisfies v (global_ext_constraints Σ) ->
+  tsat g v (List.rev Γ) junk bs -> sat_ctx g v (tenv g v (List.rev Γ) junk bs) Γ.
+Proof.
+  intros hΓ hv hs.
+  assert (hw : All_local_env (lift_typing1 (fun Δ t T => (Σ ;;; Δ |- t : T) × Pty Σ g Δ t T)) ([] ,,, Γ)).
+  { rw app_context_nil_l. eapply All_local_env_impl; [exact hΓ|]. intros Δ j hj.
+    eapply lift_typing_impl; [exact hj|]. intros t T h. exact (h, hsnd _ _ _ h). }
+  destruct (wfl_sat Σ g [] Γ hw) as [h].
+  pose proof (h v _ hv ttS (tsat_sat_ass g v Γ junk bs hs)) as hc. rw app_nil_r in hc. exact hc.
+Qed.
+
+Lemma variant_arities kn mdecl : variant_decl kn mdecl -> variant_decl kn (arities_decl mdecl).
+Proof.
+  intros [hf _]. split; [exact hf|]. apply Forall_forall. intros x hx. cbn in hx.
+  apply in_map_iff in hx as [y [<- _]]. cbn. split; [reflexivity|constructor].
+Qed.
+
+(** The arities of a block, which its constructors are checked against. *)
+Lemma block_ok_arities {cf : checker_flags} univs retro kn mdecl rest :
+  wf (mk_global_env univs rest retro) ->
+  env_model (mk_global_env univs rest retro) ->
+  on_udecl univs mdecl.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
+  block_ok (mk_global_env univs rest retro) kn (arities_decl mdecl).
+Proof.
+  intros wfr IH hud hoi.
+  destruct (sound_in _ (ind_universes mdecl) _ IH wfr eq_refl) as [snd _].
+  have hp := wfl_tclosed _ _ snd _ (onParams hoi).
+  split.
+  - exact hud.
+  - exact hp.
+  - intros i idecl hn. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i) as [idecl0|]; [|discriminate]. cbn in hn. injection hn as <-.
+    split; [exact (eq_sym (onNpars hoi))|exact (tclosed_impl _ _ _ _ (fun c h => or_right kn c _ h) hp)|].
+    constructor.
+  - intros i idecl k cdecl v pv hn hk. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. destruct k; cbn in hk; discriminate.
+  - intros i idecl s k cdecl hn _ _ _ hk. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. destruct k; cbn in hk; discriminate.
+  - intros i idecl s cdecl v pv bs hn _ _ _ hk. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. cbn in hk; discriminate.
+  - intros i idecl hn hirr. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i) as [idecl0|] eqn:e; [|discriminate]. cbn in hn. injection hn as <-.
+    have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) e.
+    pose proof (ind_relevance_compat hb) as h. cbn in hirr. rw hirr in h.
+    exact (irrelevant_propositional _ h).
+Qed.
+
+(** A block whose constructors are checked against its arities. *)
+Lemma block_ok_of {cf : checker_flags} univs retro kn mdecl rest :
+  wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
+  env_model (mk_global_env univs rest retro) ->
+  on_udecl univs mdecl.(ind_universes) ->
+  on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl ->
+  variant_decl kn mdecl ->
+  block_ok (mk_global_env univs rest retro) kn mdecl.
+Proof.
+  intros wfr hfresh IH hud hoi hvar.
+  destruct (sound_in _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
+  have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
+  have hma := env_model_cons univs retro kn (InductiveDecl (arities_decl mdecl)) rest
+                (mk_global_env univs rest retro) wfr eq_refl hfresh IH
+                (variant_arities _ _ hvar, block_ok_arities univs retro kn mdecl rest wfr IH hud hoi).
+  destruct (sound_in _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
+  pose proof (genv_agree_sym _ _ _ (genv_agree_fresh univs retro kn
+                (InductiveDecl (arities_decl mdecl)) rest hfresh)) as hra.
+  pose proof (genv_agree_other kn (InductiveDecl (arities_decl mdecl)) rest) as har.
+  assert (hctor : forall i idecl k cdecl, nth_error (ind_bodies mdecl) i = Some idecl ->
+    nth_error (ind_ctors idecl) k = Some cdecl ->
+    ∑ (hb : on_ind_body (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes))
+                kn mdecl i idecl) cunivs,
+      (nth_error (ind_cunivs hb) k = Some cunivs) ×
+      on_constructor (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes))
+        kn mdecl i idecl (ind_indices idecl) cdecl cunivs).
+  { intros i idecl k cdecl hn hk.
+    have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
+    destruct (All2_nth_error_Some _ _ (onConstructors hb) hk) as [cunivs [hc oc]].
+    exact (hb; (cunivs; (hc, oc))). }
+  assert (hpsat : forall v pv,
+    satisfies v (global_ext_constraints (mk_global_env univs rest retro, mdecl.(ind_universes))) ->
+    tsat (genv_of rest) v (ptel mdecl) junk pv ->
+    sat_ctx (genv_of ((kn, InductiveDecl (arities_decl mdecl)) :: rest)) v
+      (penv (genv_of rest) v mdecl pv) (ind_params mdecl)).
+  { intros v pv hv hf. apply (sat_ctx_genv _ _ _ _ _ _ hra hp).
+    exact (params_sat _ _ sndr _ v pv (onParams hoi) hv hf). }
+  assert (hctel : forall i idecl k cdecl v, nth_error (ind_bodies mdecl) i = Some idecl ->
+    nth_error (ind_ctors idecl) k = Some cdecl ->
+    tagree (genv_of ((kn, InductiveDecl (arities_decl mdecl)) :: rest)) v (genv_of rest) v (ctel cdecl)).
+  { intros i idecl k cdecl v hn hk.
+    apply (tagree_noocc (genv_of ((kn, InductiveDecl (arities_decl mdecl)) :: rest)) (genv_of rest) _ kn _
+             (fun c u v => eqS_refl _) har). unfold ctel. apply Forall_rev.
+    destruct (proj1 (Forall_forall _ _) (proj2 hvar) idecl (nth_error_In _ _ hn)) as [_ hc].
+    exact (proj1 (proj1 (Forall_forall _ _) hc cdecl (nth_error_In _ _ hk))). }
+  split.
+  - exact hud.
+  - exact hp.
+  - intros i idecl hn.
+    split; [exact (eq_sym (onNpars hoi))|exact (tclosed_impl _ _ _ _ (fun c h => or_right kn c _ h) hp)|].
+    apply Forall_forall. intros cdecl hin. destruct (In_nth_error _ _ hin) as [k hk].
+    destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
+    split; [|split].
+    + exact (tclosed_impl _ _ _ _ (fun c h => h) (sorts_tclosed _ _ snda _ _ _ (on_cargs oc))).
+    + eapply (ctx_inst_forallb _ _ _ _ (on_cindices oc)). intros t U hj.
+      destruct (snda _ _ _ hj.1) as [hw _]. rw app_context_length in hw.
+      exact (wfm_impl _ _ _ _ (fun c h => h) hw).
+    + have hl := ctx_inst_length (on_cindices oc).
+      rw context_assumptions_rev context_assumptions_lift_context in hl. exact hl.
+  - intros i idecl k cdecl v pv hn hk hv hps hpv hf. constructor.
+    destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
+    assert (hq : forall s, In s cunivs -> forall X, X ∈ interp_sort v s ->
+                 X ∈ 𝕍 (lvl v (ind_sort idecl))).
+    { pose proof (ind_sorts hb) as [_ hsm]. revert hsm hps.
+      destruct (ind_sort idecl) as [| |u']; cbn; [discriminate|discriminate|].
+      intros hsm _ s hs X hX.
+      have hall := proj1 (Forall_forall _ _) hsm cunivs (nth_error_In _ _ hcu).
+      have hle := proj1 (Forall_forall _ _) hall s hs.
+      destruct s as [| |u]; cbn in hle; try contradiction. cbn in hX |- *.
+      exact (univ_le_incl (hle v hv) X hX). }
+    pose proof (sorts_ctx_tall _ _ snda _ _ _ _ (on_cargs oc) v hv hq _ (hpsat v pv hv hf)) as ht.
+    exact (tsmall_agree _ _ _ _ _ _ _ _ (hctel i idecl k cdecl v hn hk) (fun i => eqS_refl _)
+             (tall_tsmall _ _ _ _ _ ht)).
+  - intros i idecl s k cdecl hn hip hs hel hk.
+    destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
+    have hl := All2_length (onConstructors hb). apply nth_error_Some_length in hk.
+    destruct (singleton_elim _ _ _ _ _ _ (ind_sorts hb) hip hs hel) as [e|[ss [e _]]];
+      rw e in hl; cbn in hl; lia.
+  - intros i idecl s cdecl v pv bs hn hip hs hel hk hv hpv hf hbl hbs. constructor.
+    destruct (hctor i idecl 0 cdecl hn hk) as [hb [cunivs [hcu oc]]].
+    destruct (singleton_elim _ _ _ _ _ _ (ind_sorts hb) hip hs hel) as [e|[ss [e hss]]];
+      rw e in hcu; cbn in hcu; [discriminate|]. injection hcu as ->.
+    assert (hq : forall s, In s cunivs -> forall X, X ∈ interp_sort v s -> X ∈ 𝒫 oneS).
+    { intros s' hs' X hX. rw interp_sort_prop in hX; [|exact hX].
+      exact (proj1 (forallb_forall _ _) hss s' hs'). }
+    pose proof (sorts_ctx_tall _ _ snda _ _ _ _ (on_cargs oc) v hv hq _ (hpsat v pv hv hf)) as ht.
+    pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hctel i idecl 0 cdecl v hn hk))
+                  (fun i => eqS_refl _) hbs) as hba.
+    have hbl' : #|bs| = context_assumptions (ctel cdecl) by (unfold ctel; now rw context_assumptions_rev).
+    exact (tall_empty _ _ _ _ _ ht hba hbl').
+  - intros i idecl hn hirr.
+    have hb := Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn.
+    pose proof (ind_relevance_compat hb) as h. rw hirr in h.
+    exact (irrelevant_propositional _ h).
+Qed.
+
+Lemma only_variants_tail univs retro kn d rest :
+  only_variants (mk_global_env univs ((kn, d) :: rest) retro) ->
+  only_variants (mk_global_env univs rest retro).
+Proof. intros h. now inversion h. Qed.
+
+(** By induction on a well-formed environment with variant blocks and no
+    axioms, its interpretation is a model. *)
+Theorem env_model_wf {cf : checker_flags} univs retro decls :
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  only_variants (mk_global_env univs decls retro) ->
+  no_axioms (mk_global_env univs decls retro) ->
+  env_model (mk_global_env univs decls retro).
+Proof.
+  intros hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
+  { constructor; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
+  have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
+  specialize (IH (only_variants_tail _ _ _ _ _ hov) (no_axioms_tail _ _ _ _ _ hna)).
+  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
+  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
+  apply (env_model_cons univs retro kn d rest _ wfr eq_refl hfresh IH).
+  destruct d as [cb|mdecl]; cbn.
+  - have hbody : cb.(cst_body) <> None by (unfold no_axioms in hna; now inversion hna).
+    destruct (cst_body cb) as [b|] eqn:hb; [|contradiction].
+    unfold on_constant_decl in hon. destruct hon as [hbody' [s [hty _]]].
+    cbn in hbody', hty. rw hb in hbody'. cbn in hbody'.
+    destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
+    destruct (snd [] _ _ hty) as [hwty _].
+    destruct (snd [] _ _ hbody') as [hwb [hsem]].
+    split; [exact hud|]. exists b. split; [reflexivity|]. split; [exact hwty|]. split; [exact hwb|].
+    constructor. intros v hv. exact (hsem v (fun _ => ∅) hv ttS).
+  - have hvar : variant_decl kn mdecl by (inversion hov; assumption).
+    exact (hvar, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon hvar).
 Qed.
 
 End ModelGlobal.

@@ -142,31 +142,6 @@ Qed.
 
 (** ** The fragment *)
 
-Lemma no_inductives_declared Σ mind mdecl :
-  no_inductives Σ -> declared_minductive Σ mind mdecl -> False.
-Proof.
-  intros h hd. unfold no_inductives in h. rw Forall_forall in h.
-  exact (h _ hd).
-Qed.
-
-Lemma no_inductives_lookup Σ kn mdecl :
-  no_inductives Σ -> lookup_env Σ kn = Some (InductiveDecl mdecl) -> False.
-Proof.
-  intros h e. apply lookup_global_Some_if_In in e.
-  exact (no_inductives_declared Σ kn mdecl h e).
-Qed.
-
-Lemma no_inductives_wf_fixpoint Σ mfix :
-  no_inductives Σ -> wf_fixpoint Σ mfix -> False.
-Proof.
-  intros h. unfold wf_fixpoint, wf_fixpoint_gen.
-  destruct forallb; cbn; [|discriminate].
-  destruct map_option_out as [[|ind inds]|]; try discriminate.
-  unfold check_recursivity_kind.
-  destruct lookup_env as [[|mib]|] eqn:e; rw ?andb_false_r; try discriminate.
-  intros _. exact (no_inductives_lookup Σ ind mib h e).
-Qed.
-
 Lemma cofix_guard_false {cf : checker_flags} Σ Γ mfix : cofix_guard Σ Γ mfix -> False.
 Proof.
   intros h. apply (Guard.guard_spec CoFix Σ Γ mfix) in h. discriminate.
