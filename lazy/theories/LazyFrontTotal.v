@@ -654,23 +654,23 @@ Proof.
 Qed.
 
 (** The search finishes within the bound, and emits children first. *)
-Theorem closure_done : closure_cost <= Pos.to_nat closure_bound -> cs_done (closure Σ Γ lvl t) = true.
+Theorem closure_done p : closure_cost <= Pos.to_nat p -> cs_done (closure p Σ Γ lvl t) = true.
 Proof.
   intros Hc. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
   assert (Hdn : cs_done (Nat.iter closure_cost step (cs0 Σ lvl t)) = true)
     by (apply meas_done; [apply Inv2_cs0|rewrite meas_cs0; lia]).
   apply iter_until_done.
-  replace (Pos.to_nat closure_bound) with ((Pos.to_nat closure_bound - closure_cost) + closure_cost) by lia.
+  replace (Pos.to_nat p) with ((Pos.to_nat p - closure_cost) + closure_cost) by lia.
   rewrite Nat.iter_add, (iter_stable cs_done step step_done _ _ Hdn). exact Hdn.
 Qed.
 
 Lemma Inv2_iter n : Inv2 (Nat.iter n step (cs0 Σ lvl t)).
 Proof. induction n as [|n IH]; [apply Inv2_cs0|rewrite Nat.iter_succ; apply Inv2_step, IH]. Qed.
 
-Lemma Inv2_closure : Inv2 (closure Σ Γ lvl t).
+Lemma Inv2_closure p : Inv2 (closure p Σ Γ lvl t).
 Proof.
   unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
-  destruct (iter_until_iter cs_done step closure_bound (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
+  destruct (iter_until_iter cs_done step p (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
 Qed.
 
 End Search.
@@ -700,7 +700,6 @@ Record front_input (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (R
   fi_root : forall c, In c (rootkids Σ (front_level Σ) t) -> In c R;
   fi_closed : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> In c R;
   fi_rank : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> rank c < rank a;
-  fi_cost : closure_cost Σ Γ (front_level Σ) t R <= Pos.to_nat closure_bound;
   fi_goal_leaves : forall l, In l (leaves_at (front_level Σ) Σ 0 t) -> l <> Lbad;
   fi_goal_fix : fixok_at (front_level Σ) Σ t = true;
   fi_body_leaves : forall a v l, In a R -> atom_body Σ Γ a = Some v -> In l (leaves_at (front_level Σ) Σ 0 v) -> l <> Lbad;
@@ -798,14 +797,15 @@ Qed.
 End Answer.
 
 (** The front end answers [Some] on good input, with its interface. *)
-Theorem lazy_front_some Σ Γ t R rank : front_input Σ Γ t R rank ->
-  exists P, lazy_front Σ Γ t = Some P /\ front_facts Σ Γ t P.
+Theorem lazy_front_some Σ Γ t R rank p : front_input Σ Γ t R rank ->
+  closure_cost Σ Γ (front_level Σ) t R <= Pos.to_nat p ->
+  exists P, lazy_front p Σ Γ t = Some P /\ front_facts Σ Γ t P.
 Proof.
-  intros HF. rewrite lazy_front_eq.
-  pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)) as H2.
+  intros HF Hc. rewrite lazy_front_eq.
+  pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF) p) as H2.
   pose proof (closure_done Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)
-    (fi_cost _ _ _ _ _ HF)) as Hd.
-  revert H2 Hd. generalize (closure Σ Γ (front_level Σ) t). intros C H2 Hd.
+    p Hc) as Hd.
+  revert H2 Hd. generalize (closure p Σ Γ (front_level Σ) t). intros C H2 Hd.
   pose proof (an_ok Σ Γ t R rank HF C H2 Hd) as Hok. rewrite Hok.
   eexists. split; [reflexivity|]. apply prog_of_facts; [exact (j_inv _ _ _ _ _ _ _ H2)|exact Hok].
 Qed.

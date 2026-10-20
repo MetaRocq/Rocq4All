@@ -565,8 +565,8 @@ Definition front_reach (t : T.term) : list latom := reach (S (S (#|Σ| + #|Γ|))
 
 (** The size condition: the search over the reachable atoms fits the
     front end's step bound. *)
-Definition front_small (t : T.term) : Prop :=
-  closure_cost Σ Γ lvl t (front_reach t) <= Pos.to_nat closure_bound.
+Definition front_small (p : positive) (t : T.term) : Prop :=
+  closure_cost Σ Γ lvl t (front_reach t) <= Pos.to_nat p.
 
 Lemma body_tsyn a v : atom_body Σ Γ a = Some v -> tsyn v = true.
 Proof.
@@ -577,13 +577,12 @@ Proof.
     destruct (E.cst_body cb) as [b|] eqn:Eb; cbn; [|discriminate]. intros [= <-]. apply (eo_const _ HE c0 cb b u El Eb).
 Qed.
 
-Theorem front_input_syn t : tsyn t = true -> front_small t -> front_input Σ Γ t (front_reach t) front_rank.
+Theorem front_input_syn t : tsyn t = true -> front_input Σ Γ t (front_reach t) front_rank.
 Proof.
-  intros Ht Hs. split.
+  intros Ht. split.
   - intros c Hc. apply reach_incl, Hc.
   - intros a c Ha Hc. refine (reach_closed _ _ _ a c Ha Hc). intros x _. pose proof (front_rank_le x). lia.
   - intros a c _ Hc. apply front_rank_kids, Hc.
-  - exact Hs.
   - intros l Hl. destruct (syn_clean Σ HE lvl t 0 Ht (below_top Σ t)) as [H _]. rewrite Forall_forall in H. apply H, Hl.
   - apply (syn_clean Σ HE lvl t 0 Ht (below_top Σ t)).
   - intros a v l _ Hv Hl. destruct (syn_clean Σ HE lvl v 0 (body_tsyn a v Hv) (below_top Σ v)) as [H _].
@@ -592,8 +591,8 @@ Proof.
 Qed.
 
 (** The front end answers [Some], with its interface. *)
-Theorem lazy_front_total_syn t : tsyn t = true -> front_small t ->
-  exists P, lazy_front Σ Γ t = Some P /\ front_facts Σ Γ t P.
-Proof. intros Ht Hs. eapply lazy_front_some, front_input_syn; eassumption. Qed.
+Theorem lazy_front_total_syn p t : tsyn t = true -> front_small p t ->
+  exists P, lazy_front p Σ Γ t = Some P /\ front_facts Σ Γ t P.
+Proof. intros Ht Hs. eapply lazy_front_some; [apply front_input_syn, Ht|exact Hs]. Qed.
 
 End Final.

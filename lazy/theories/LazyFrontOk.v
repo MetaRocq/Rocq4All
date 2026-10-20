@@ -30,7 +30,7 @@ From MetaRocq.Template Require Import Ast TemplateBasicAst.
 From MetaRocq.SafeChecker Require TemplateSyntaxEquality.
 From IL2 Require Import IL ILRed ILMachine.
 From MetaRocq.Lazy Require Import LazyIndex LazyFront TemplateRed LazyAstLemmas LazyReflect.
-From MetaRocq.Lazy Require Import LazyReadbackTrans LazyReadbackWhnf LazyFrontFacts LazyFrontTotal LazyFrontEnv.
+From MetaRocq.Lazy Require Import LazyReadbackTrans LazyReadbackWhnf LazyFrontFacts LazyFrontTotal LazyFrontEnv LazyEngine.
 Import ListNotations.
 
 Module T := Ast.
@@ -334,10 +334,10 @@ Hypothesis HE : env_front Σ Γ.
 
 (** The front end's output satisfies [front_ok], the program leaves being
     the table members. *)
-Theorem lazy_front_ok t P : lazy_front Σ Γ t = Some P ->
+Theorem lazy_front_ok bnd t P : lazy_front bnd Σ Γ t = Some P ->
   front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (tbl_mem (lp_lists P)).
 Proof.
-  intros H. pose proof (lazy_front_facts Σ Γ t P H) as FF. split; [|apply (fo_F _ _ _ _ FF)].
+  intros H. pose proof (lazy_front_facts bnd Σ Γ t P H) as FF. split; [|apply (fo_F _ _ _ _ FF)].
   intros l Hl. split; [apply (fo_inv _ _ _ _ FF l Hl)|].
   destruct l as [a|i k u|i [|]|u o|p|]; cbn [tbl_mem] in Hl |- *; auto.
   - split; [exact (fo_delta _ _ _ _ FF a Hl)|]. intros v Hv.
@@ -351,15 +351,103 @@ Qed.
 
 (** The front end answers on a [pfrag] goal (under the size condition),
     with both interfaces. *)
-Theorem lazy_front_total t : pfrag Σ t = true -> front_small Σ Γ t ->
-  exists P, lazy_front Σ Γ t = Some P /\ front_facts Σ Γ t P /\
+Theorem lazy_front_total bnd t : pfrag Σ t = true -> front_small Σ Γ bnd t ->
+  exists P, lazy_front bnd Σ Γ t = Some P /\ front_facts Σ Γ t P /\
     front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (tbl_mem (lp_lists P)).
 Proof.
   intros Ht Hs.
   assert (HG : forall j d b, nth_error Γ j = Some d -> B.decl_body d = Some b -> tsyn (T.lift (S j) 0 b) = true)
     by (intros j d b Ej Eb; apply (pfrag_tsyn Σ), (ef_hyp _ _ HE j d b Ej Eb)).
-  destruct (lazy_front_total_syn Σ Γ (env_front_env_ok Σ Γ HE) HG t (pfrag_tsyn Σ t Ht) Hs) as (P & HP & FF).
-  exists P. split; [exact HP|]. split; [exact FF|]. apply lazy_front_ok with t, HP.
+  destruct (lazy_front_total_syn Σ Γ (env_front_env_ok Σ Γ HE) HG bnd t (pfrag_tsyn Σ t Ht) Hs) as (P & HP & FF).
+  exists P. split; [exact HP|]. split; [exact FF|]. apply lazy_front_ok with bnd t, HP.
 Qed.
 
 End Front.
+
+(** ** 5. The bound from the fuel: monotonicity and totality ([reduce_front]) *)
+
+Lemma iter_until_le {X} (done : X -> bool) (f : X -> X) p : forall s,
+  exists k, k <= Pos.to_nat p /\ iter_until done f p s = Nat.iter k f s.
+Proof.
+  induction p as [q IH|q IH|]; intros s; cbn [iter_until].
+  - rewrite Pos2Nat.inj_xI. destruct (done (f s)); [exists 1; split; [lia|reflexivity]|].
+    destruct (IH (f s)) as (n1 & L1 & E1). rewrite E1.
+    destruct (done (Nat.iter n1 f (f s))).
+    { exists (n1 + 1). split; [lia|]. rewrite Nat.iter_add. reflexivity. }
+    destruct (IH (Nat.iter n1 f (f s))) as (n2 & L2 & E2). rewrite E2. exists (n2 + (n1 + 1)).
+    split; [lia|]. rewrite !Nat.iter_add. reflexivity.
+  - rewrite Pos2Nat.inj_xO. destruct (IH s) as (n1 & L1 & E1). rewrite E1.
+    destruct (done (Nat.iter n1 f s)); [exists n1; split; [lia|reflexivity]|].
+    destruct (IH (Nat.iter n1 f s)) as (n2 & L2 & E2). rewrite E2. exists (n2 + n1). split; [lia|]. rewrite Nat.iter_add. reflexivity.
+  - exists 1. split; [cbn; lia|reflexivity].
+Qed.
+
+Lemma iter_done_eq {X} (done : X -> bool) (f : X -> X) (Hst : forall s, done s = true -> f s = s) a b s :
+  done (Nat.iter a f s) = true -> done (Nat.iter b f s) = true -> Nat.iter a f s = Nat.iter b f s.
+Proof.
+  intros Ha Hb. destruct (Nat.le_ge_cases a b) as [H|H].
+  - replace b with ((b - a) + a) by lia. rewrite Nat.iter_add, (iter_stable done f Hst _ _ Ha). reflexivity.
+  - replace a with ((a - b) + b) by lia. rewrite Nat.iter_add, (iter_stable done f Hst _ _ Hb). reflexivity.
+Qed.
+
+Lemma closure_step_done Σ Γ lvl s : cs_done s = true -> closure_step Σ Γ lvl s = s.
+Proof. unfold cs_done, closure_step. destruct (cs_stack s); [reflexivity|discriminate]. Qed.
+
+(** A finished search gives the same state at every larger bound. *)
+Theorem closure_mono p p' Σ Γ lvl t : Pos.to_nat p <= Pos.to_nat p' ->
+  cs_done (closure p Σ Γ lvl t) = true -> closure p' Σ Γ lvl t = closure p Σ Γ lvl t.
+Proof.
+  intros Hp. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
+  intros Hd. destruct (iter_until_le cs_done (closure_step Σ Γ lvl) p (cs0 Σ lvl t)) as (k & Lk & Ek).
+  rewrite Ek in Hd |- *.
+  assert (Hd' : cs_done (iter_until cs_done (closure_step Σ Γ lvl) p' (cs0 Σ lvl t)) = true).
+  { apply iter_until_done. replace (Pos.to_nat p') with ((Pos.to_nat p' - k) + k) by lia.
+    rewrite Nat.iter_add, (iter_stable cs_done _ (closure_step_done Σ Γ lvl) _ _ Hd). exact Hd. }
+  destruct (iter_until_le cs_done (closure_step Σ Γ lvl) p' (cs0 Σ lvl t)) as (k' & _ & Ek').
+  rewrite Ek' in Hd' |- *. apply (iter_done_eq cs_done _ (closure_step_done Σ Γ lvl)); assumption.
+Qed.
+
+Lemma lp_ok_done Σ Γ π t C : lp_ok (prog_of Σ Γ π t C) = true -> cs_done C = true.
+Proof.
+  cbn [prog_of lp_ok]. rewrite lazy_checks_eq. intros H.
+  apply andb_true_iff in H as [[[_ H]%andb_true_iff _]%andb_true_iff _]. exact H.
+Qed.
+
+(** Bound monotonicity: the same program at every larger bound. *)
+Theorem lazy_front_mono p p' Σ Γ t P : Pos.to_nat p <= Pos.to_nat p' ->
+  lazy_front p Σ Γ t = Some P -> lazy_front p' Σ Γ t = Some P.
+Proof.
+  intros Hp. rewrite !lazy_front_eq.
+  pose proof (closure_mono p p' Σ Γ (front_level Σ) t Hp) as Hm. revert Hm.
+  generalize (closure p' Σ Γ (front_level Σ) t). generalize (closure p Σ Γ (front_level Σ) t). intros C C' Hm.
+  destruct (lp_ok (prog_of Σ Γ lazy_policy t C)) eqn:Hok; [|discriminate].
+  rewrite (Hm (lp_ok_done _ _ _ _ _ Hok)), Hok. exact (fun h => h).
+Qed.
+
+Lemma front_bound_nat n : Pos.to_nat (front_bound n) = (Pos.to_nat closure_bound * S n)%nat.
+Proof. unfold front_bound. rewrite Pos2Nat.inj_mul, SuccNat2Pos.id_succ. reflexivity. Qed.
+
+Lemma front_bound_mono n n' : n <= n' -> Pos.to_nat (front_bound n) <= Pos.to_nat (front_bound n').
+Proof. intros H. rewrite !front_bound_nat. apply Nat.mul_le_mono_l. lia. Qed.
+
+Lemma front_bound_ge n : S n <= Pos.to_nat (front_bound n).
+Proof. rewrite front_bound_nat. assert (Hpos : (0 < Pos.to_nat closure_bound)%nat) by apply Pos2Nat.is_pos. nia. Qed.
+
+(** Fuel monotonicity of the front end (for L2): the same program at
+    every larger fuel. *)
+Theorem reduce_front_mono n n' Σ Γ raw P : n <= n' ->
+  reduce_front n Σ Γ raw = Some P -> reduce_front n' Σ Γ raw = Some P.
+Proof. intros H. unfold reduce_front. apply lazy_front_mono, front_bound_mono, H. Qed.
+
+(** Totality of the front end (for L3): from some fuel on, the same
+    program, with both interfaces. *)
+Theorem reduce_front_total Σ Γ t : env_front Σ Γ -> pfrag Σ t = true ->
+  exists n0 P, forall n, n0 <= n -> reduce_front n Σ Γ t = Some P /\ front_facts Σ Γ t P /\
+    front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (tbl_mem (lp_lists P)).
+Proof.
+  intros HE Ht. set (n0 := closure_cost Σ Γ (front_level Σ) t (front_reach Σ Γ t)).
+  assert (Hs : front_small Σ Γ (front_bound n0) t) by (unfold front_small; pose proof (front_bound_ge n0); fold n0; lia).
+  destruct (lazy_front_total Σ Γ HE (front_bound n0) t Ht Hs) as (P & HP & FF & FO).
+  exists n0, P. intros n Hn. split; [|split; assumption].
+  apply (reduce_front_mono n0 n Σ Γ t P Hn), HP.
+Qed.
