@@ -21,6 +21,24 @@ Definition no_axioms (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
     Σ.(declarations).
 
+(** Inductive blocks that are variants: no constructor argument or index
+    mentions the block, so no type is recursive and no two types of a block
+    refer to each other, there are no primitive projections, and no block is
+    [Finite], so that no fixpoint is well formed. *)
+Definition variant_ctor (kn : kername) (cdecl : constructor_body) : Prop :=
+  Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true)
+    cdecl.(cstr_args) /\
+  forallb (no_ind_occ kn) cdecl.(cstr_indices).
+
+Definition variant_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  mdecl.(ind_finite) <> Finite /\
+  Forall (fun idecl => idecl.(ind_projs) = [] /\ Forall (variant_ctor kn) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Definition only_variants (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with InductiveDecl mdecl => variant_decl d.1 mdecl | ConstantDecl _ => True end)
+    Σ.(declarations).
+
 Module Type ConsistencySig.
 
   Axiom sprop_consistency : forall (Σ : global_env_ext) na t,

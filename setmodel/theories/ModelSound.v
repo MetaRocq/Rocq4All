@@ -590,6 +590,7 @@ Section Sound.
     consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
     #|pv| = context_assumptions mdecl.(ind_params) ->
     tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
     all_in (fun x => x ≡ ∅) bs).
 
@@ -893,7 +894,7 @@ Section Sound.
         have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
         have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
         have hall := hsingle_args _ _ _ ps cdecl (puinst p) v pv bs hd hip hps' allowed_elim hk hcons hv
-                       hpvl hpf hbs.
+                       hpvl hpf hbl' hbs.
         assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
         destruct brs as [|br0 brs]; [discriminate|]. cbn in hbr. injection hbr as <-.
         refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
@@ -934,7 +935,7 @@ Section Sound.
     intros hd hk hbr hbcl hbl hps hel hcons hv hpvl hpf hbs hcv. unfold case_val.
     destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip.
     - have hk0 := hsingle_ctors _ _ _ ps k cdecl hd hip hps hel hk. subst k.
-      have hall := hsingle_args _ _ _ ps cdecl (puinst p) v pv bs hd hip hps hel hk hcons hv hpvl hpf hbs.
+      have hall := hsingle_args _ _ _ ps cdecl (puinst p) v pv bs hd hip hps hel hk hcons hv hpvl hpf hbl hbs.
       assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
       destruct brs as [|br0 brs]; [discriminate|]. cbn in hbr. injection hbr as <-.
       refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
@@ -1236,7 +1237,7 @@ Section Sound.
     have hpf := case_params_fit Γ _ mdecl idecl p indices v γ hd ind_inst hpp hv hγ.
     have hpvl : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_map; lia).
     have hall0 := hsingle_args _ _ _ Sort.type0 cdecl (puinst p) v pv bs hd hip hs0 (hall _) hk0 hcons hv
-                    hpvl hpf hbs.
+                    hpvl hpf hbl' hbs.
     assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
     set (m := context_assumptions cdecl.(cstr_args)).
     have hrep := all_empty_repeat _ _ hbl' hall0.

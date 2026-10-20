@@ -168,6 +168,249 @@ Lemma declared_name_cons univs retro kn d rest c :
   declared_name (mk_global_env univs ((kn, d) :: rest) retro) c.
 Proof. unfold declared_name. cbn. intros ->. now rw orb_true_r. Qed.
 
+(** ** Telescopes all of whose types satisfy a property *)
+
+Section Tall.
+Context (g : genv) (v : valuation).
+
+Fixpoint tall (Q : ZFSet -> SProp) (T : list context_decl) (γ : nat -> ZFSet) : SProp :=
+  match T with
+  | [] => TrueS
+  | d :: T =>
+    match d.(decl_body) with
+    | Some b => tall Q T (scons (interp g v γ b) γ)
+    | None => Q (interp g v γ d.(decl_type)) ∧
+              (∀ a ∈ interp g v γ d.(decl_type), tall Q T (scons a γ))
+    end
+  end.
+
+Lemma tall_app Q T1 T2 γ :
+  tall Q T1 γ -> (forall bs, tsat g v T1 γ bs -> tall Q T2 (tenv g v T1 γ bs)) ->
+  tall Q (T1 ++ T2) γ.
+Proof.
+  induction T1 as [|[na [b|] ty s] T1 IH] in γ |- *; cbn.
+  - intros _ h. exact (h [] ttS).
+  - intros h1 h2. exact (IH _ h1 h2).
+  - intros [hq h1] h2. split; [exact hq|]. intros a ha.
+    apply (IH _ (h1 a ha)). intros bs hbs. apply (h2 (a :: bs)). cbn.
+    split; [exact ha|exact hbs].
+Qed.
+
+Lemma tall_tsmall n T γ : tall (fun X => X ∈ 𝕍 n) T γ -> tsmall g v n T γ.
+Proof.
+  induction T as [|[na [b|] ty s] T IH] in γ |- *; cbn; [intros h; exact h|apply IH|].
+  intros [h1 h2]. split; [exact h1|]. intros a ha. exact (IH _ (h2 a ha)).
+Qed.
+
+Lemma tall_empty T γ bs :
+  tall (fun X => X ∈ 𝒫 oneS) T γ -> tsat g v T γ bs -> #|bs| = context_assumptions T ->
+  all_in (fun x => x ≡ ∅) bs.
+Proof.
+  induction T as [|[na [b|] ty s] T IH] in γ, bs |- *; cbn.
+  - intros _ _ hl. destruct bs; [exact ttS|discriminate].
+  - exact (IH _ _).
+  - intros [hq h] hs hl. destruct bs as [|a bs]; [discriminate|]. cbn in hs, hl.
+    destruct hs as [ha hs]. split.
+    + exact (in_prop_empty _ _ hq ha).
+    + exact (IH _ _ (h a ha) hs ltac:(lia)).
+Qed.
+
+End Tall.
+
+Lemma tclosed_app P k T1 T2 :
+  tclosed P k (T1 ++ T2) = tclosed P k T1 && tclosed P (#|T1| + k) T2.
+Proof.
+  induction T1 as [|d T1 IH] in k |- *; cbn; [reflexivity|].
+  rw IH Nat.add_succ_r. now rw !andb_assoc.
+Qed.
+
+Lemma genv_agree_sym P g1 g2 : genv_agree P g1 g2 -> genv_agree P g2 g1.
+Proof.
+  intros [hc [hi [hk hb]]]. split; [|split; [|split]]; intros; apply sym.
+  - now apply hc. - now apply hi. - now apply hk. - now apply hb.
+Qed.
+
+Lemma sat_ctx_genv P g1 g2 v γ Γ :
+  genv_agree P g1 g2 -> tclosed P 0 (List.rev Γ) -> sat_ctx g1 v γ Γ -> sat_ctx g2 v γ Γ.
+Proof.
+  intros hg. induction Γ as [|[na [b|] ty s] Γ IH] in γ |- *; cbn; [intros _ h; exact h| |];
+    rw tclosed_app List.length_rev Nat.add_0_r; cbn; intros h;
+    apply andb_prop in h as [h1 h2]; apply andb_prop in h2 as [h2 _].
+  - apply andb_prop in h2 as [hty hb].
+    intros [hs [hm hbv]]. split; [exact (IH _ h1 hs)|]. split.
+    + exact (transpS (fun X => _ ∈ X) (interp_genv _ _ _ _ _ _ P hty hg) hm).
+    + exact (trans hbv (interp_genv _ _ _ _ _ _ P hb hg)).
+  - apply andb_prop in h2 as [hty _].
+    intros [hs [hm hbv]]. split; [exact (IH _ h1 hs)|]. split; [|exact hbv].
+    exact (transpS (fun X => _ ∈ X) (interp_genv _ _ _ _ _ _ P hty hg) hm).
+Qed.
+
+Lemma tagree_noocc g1 g2 v kn T :
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 ->
+  Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true) T ->
+  tagree g1 v g2 v T.
+Proof.
+  intros hc hg. induction 1 as [|[na [b|] ty s] T [hty hb] _ IH]; cbn in *; [exact ttS| |].
+  - split; [intros γ; exact (interp_genv_noocc _ _ _ _ γ kn hc hg hty)|].
+    split; [intros γ; exact (interp_genv_noocc _ _ _ _ γ kn hc hg hb)|exact IH].
+  - split; [intros γ; exact (interp_genv_noocc _ _ _ _ γ kn hc hg hty)|exact IH].
+Qed.
+
+Lemma map_interp_noocc g1 g2 v kn γ l :
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 ->
+  forallb (no_ind_occ kn) l -> map (interp g1 v γ) l ≡ map (interp g2 v γ) l.
+Proof.
+  intros hc hg. induction l as [|t l IH]; cbn; [reflexivity|].
+  intros h. apply andb_prop in h as [h1 h2].
+  exact (fequal2 (fun x y => x :: y) (interp_genv_noocc _ _ _ _ γ kn hc hg h1) (IH h2)).
+Qed.
+
+Lemma ind_agree_noocc P g1 g2 v kn mdecl idecl :
+  genv_agree P g1 g2 -> tclosed P 0 (List.rev mdecl.(ind_params)) ->
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 ->
+  Forall (variant_ctor kn) idecl.(ind_ctors) ->
+  ind_agree g1 v g2 v mdecl idecl.
+Proof.
+  intros hP hp hc hg hv. split; [exact (tagree_tclosed _ _ _ _ _ _ hP hp)|].
+  intros k cdecl hk.
+  destruct (proj1 (Forall_forall _ _) hv cdecl (nth_error_In _ _ hk)) as [ha hi].
+  split.
+  - apply (tagree_noocc _ _ _ kn _ hc hg). unfold ctel. now apply Forall_rev.
+  - intros γ. exact (map_interp_noocc _ _ _ _ _ _ hc hg hi).
+Qed.
+
+(** The interpretations of two declarations under the same name agree
+    elsewhere, and so do the extended and the original environment. *)
+Lemma genv_agree_other kn d rest :
+  genv_agree (fun c => negb (kn == c)) (genv_of ((kn, d) :: rest)) (genv_of rest).
+Proof.
+  have fr : forall c, negb (kn == c) -> (c == kn) = false.
+  { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+  destruct d as [cb|mdecl]; (split; [|split; [|split]]); cbn; try (intros; reflexivity).
+  - intros c u v hc. unfold const_of. now rw (fr c hc).
+  - intros ind u v args hc. unfold ind_of. now rw (fr _ hc).
+  - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
+  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+Qed.
+
+Lemma genv_agree_trans P g1 g2 g3 :
+  genv_agree P g1 g2 -> genv_agree P g2 g3 -> genv_agree P g1 g3.
+Proof.
+  intros [hc [hi [hk hb]]] [hc' [hi' [hk' hb']]]. split; [|split; [|split]]; intros.
+  - eapply trans; [now apply hc|now apply hc'].
+  - eapply trans; [now apply hi|now apply hi'].
+  - eapply trans; [now apply hk|now apply hk'].
+  - eapply trans; [now apply hb|now apply hb'].
+Qed.
+
+(** ** Contexts that a declaration's well-formedness types *)
+
+Section SortsCtx.
+Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+Context (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T).
+
+Lemma sorts_ctx_sat Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forall v E, satisfies v (global_ext_constraints Σ) ->
+  sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ass g v E Δ -> sat_ctx g v E (Δ ++ Γ).
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn.
+  - intros _ v E _ h _. exact h.
+  - intros [hΔ hj] v E hv hΓ [hs hb].
+    have hrest := IH _ hΔ v (fun n => E (S n)) hv hΓ hs.
+    split; [exact hrest|].
+    destruct (lift_sort hj) as [_ hbt]. destruct (hsnd _ _ _ hbt) as [_ [hm]].
+    pose proof (hm v _ hv hrest) as hmv.
+    split; [exact (transpS (fun x => x ∈ _) (sym hb) hmv)|exact hb].
+  - destruct us as [|u us]; [intros []|].
+    intros [hΔ _] v E hv hΓ [hs hm].
+    split; [exact (IH _ hΔ v _ hv hΓ hs)|split; [exact hm|exact ttS]].
+Qed.
+
+Lemma sorts_ctx_tall Q Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forall v, satisfies v (global_ext_constraints Σ) ->
+  (forall s, In s us -> forall X, X ∈ interp_sort v s -> Q X) ->
+  forall γ, sat_ctx g v γ Γ -> tall g v Q (List.rev Δ) γ.
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn [List.rev].
+  - intros _ v _ _ γ _. exact ttS.
+  - intros [hΔ _] v hv hq γ hγ. apply tall_app; [exact (IH _ hΔ v hv hq γ hγ)|].
+    intros bs _. cbn. exact ttS.
+  - destruct us as [|u us]; [intros []|].
+    intros [hΔ [hj e]] v hv hq γ hγ.
+    apply tall_app; [exact (IH _ hΔ v hv (fun s hs => hq s (or_intror hs)) γ hγ)|].
+    intros bs hbs. cbn. split; [|intros a _; exact ttS].
+    set (E := tenv g v (List.rev Δ) γ bs).
+    assert (hsh : sat_ctx g v (fun n => E (#|Δ| + n)) Γ).
+    { apply (sat_ctx_ext g v Γ γ); [|exact hγ]. intros i. apply sym. unfold E.
+      have e' := tenv_shift g v (List.rev Δ) γ bs i. rw List.length_rev in e'. exact e'. }
+    have hsat := sorts_ctx_sat Γ Δ us hΔ v E hv hsh (tsat_sat_ass g v Δ γ bs hbs).
+    destruct (lift_sort hj) as [hty _]. destruct (hsnd _ _ _ hty) as [_ [hm]].
+    pose proof (hm v E hv hsat) as hX. rw interp_tSort in hX.
+    exact (hq s (or_introl (eq_sym e)) _ hX).
+Qed.
+
+Lemma wfl_tclosed Γ :
+  All_local_env (lift_typing typing Σ) Γ -> tclosed (declared_name Σ.1) 0 (List.rev Γ).
+Proof.
+  induction 1 as [|Γ na s t hΓ IH hj|Γ na s b t hΓ IH hj]; cbn; [reflexivity| |];
+    rw tclosed_app IH List.length_rev Nat.add_0_r; cbn.
+  - destruct (lift_sort hj) as [hty _]. destruct (hsnd _ _ _ hty) as [hw _]. now rw hw.
+  - destruct (lift_sort hj) as [hty hb].
+    destruct (hsnd _ _ _ hty) as [hw _]. destruct (hsnd _ _ _ hb) as [hw' _]. now rw hw hw'.
+Qed.
+
+Lemma sorts_tclosed Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  tclosed (declared_name Σ.1) #|Γ| (List.rev Δ).
+Proof.
+  induction Δ as [|[na [b|] ty s] Δ IH] in us |- *; cbn [List.rev]; [reflexivity| |].
+  - intros [hΔ hj]. rw tclosed_app (IH _ hΔ) List.length_rev. cbn.
+    destruct (lift_sort hj) as [hty hb].
+    destruct (hsnd _ _ _ hty) as [hw _]. destruct (hsnd _ _ _ hb) as [hw' _].
+    cbn in hw, hw'. rw app_context_length in hw hw'. now rw hw hw'.
+  - destruct us as [|u us]; [intros []|]. intros [hΔ [hj _]].
+    rw tclosed_app (IH _ hΔ) List.length_rev. cbn.
+    destruct (lift_sort hj) as [hty _]. destruct (hsnd _ _ _ hty) as [hw _].
+    cbn in hw. rw app_context_length in hw. now rw hw.
+Qed.
+
+End SortsCtx.
+
+Lemma ctx_inst_forallb {Q : context -> term -> term -> Type} (p : term -> bool) Γ l T :
+  ctx_inst Q Γ l T -> (forall t U, Q Γ t U -> p t) -> forallb p l.
+Proof.
+  induction 1 as [|na s t i inst Δ h _ IH|na s b t inst Δ _ IH]; intros hp; cbn;
+    [reflexivity| |exact (IH hp)].
+  now rw (hp _ _ h) (IH hp).
+Qed.
+
+(** Singleton elimination: a proposition that eliminates into a non
+    propositional sort has at most one constructor, whose arguments are all
+    propositions. *)
+Lemma singleton_elim (Σ : global_env_ext) kelim cunivs fin (sort s : Sort.t) :
+  check_ind_sorts Σ kelim cunivs fin sort ->
+  Sort.is_propositional sort -> Sort.is_propositional s = false ->
+  is_allowed_ind_elimination kelim s ->
+  cunivs = [] \/ exists ss, cunivs = [ss] /\ forallb Sort.is_propositional ss.
+Proof.
+  intros [_ hm] hp hs ha.
+  destruct kelim as [a|]; [|discriminate ha].
+  destruct a; cbn in ha; [destruct s; discriminate|rw hs in ha; discriminate|].
+  destruct sort; try discriminate hp; cbn in hm.
+  - destruct cunivs as [|ss [|? ?]]; cbn in hm; [now left| |discriminate].
+    destruct (forallb Sort.is_sprop ss) eqn:e; [|discriminate].
+    right. exists ss. split; [reflexivity|]. revert e. apply forallb_impl.
+    intros x _. now destruct x.
+  - destruct cunivs as [|ss [|? ?]]; cbn in hm; [now left| |discriminate].
+    destruct (forallb Sort.is_propositional ss) eqn:e; [|discriminate].
+    right. exists ss. now split.
+Qed.
+
 Lemma no_inductives_tail univs retro kn d rest :
   no_inductives (mk_global_env univs ((kn, d) :: rest) retro) ->
   no_inductives (mk_global_env univs rest retro).
