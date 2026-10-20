@@ -1475,3 +1475,7 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
   from D2's `env_raw_trans`; `LazyEngineM := LazyEngineImpl EnvRawWf`. Print Assumptions of its three
   fields = exactly the driver set (mono: primitive types only). `Local Opaque` of the front-end bound not
   added (the proofs avoid unfolding it through `reduce_inv`/`reduce_intro`).
+
+## WP-D2 + WP-D4 run 3 review outcome (Fable reviewer, APPROVE) — M2 closed
+
+`LazyEngineM := LazyEngineImpl EnvRawWf : LAZY_ENGINE`. `reduce_origin`/`reduce_total` assume exactly the driver set (prim axioms, proof_irrelevance, guard_checking, guard_checking_correct); `reduce_mono` assumes the primitive types only. No hypothesis remains. The retraction of the `below` correction is right: `arities_body` sets `ind_kelim := None`, and `type_Case` requires an allowed elimination. Note for E1: `Check (eq_refl : LazyEngineM.reduce = LazyEngine.reduce)` stack-overflows, because the unifier unfolds the 2^30 search. Use `Local Opaque LazyFront.closure LazyFront.front_bound` (or `Strategy opaque`) where converting over `reduce`.
