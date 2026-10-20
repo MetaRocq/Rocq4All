@@ -9,6 +9,7 @@ theories/ModelSets.v
 theories/ModelInterp.v
 theories/ModelTelescope.v
 theories/ModelInductive.v
+theories/ModelCase.v
 theories/ConsistencySpec.v
 theories/ModelSound.v
 theories/ModelGlobal.v
