@@ -250,6 +250,84 @@ Section PosSem.
   Qed.
 End PosSem.
 
+(** ** Two interpretations of a block
+
+    The same reasoning, for two global interpretations that agree on
+    everything but the block, where the first's types of the block, at the
+    block's own instance, are included in the second's.  This covers both a
+    growing family and the comparison of the fixed point with the global
+    interpretation it ends up in. *)
+
+Section Pos2.
+  Context (kn : kername) (mdecl : mutual_inductive_body) (g1 g2 : genv) (v : valuation).
+  Context (hc : forall c u v', g1.(g_const) c u v' ≡ g2.(g_const) c u v').
+  Context (ha : genv_agree (fun c => negb (kn == c)) g1 g2).
+  Context (hk : forall ind args, ind.(inductive_mind) = kn ->
+    g1.(g_ind) ind (abstract_ind_instance mdecl) v args ⊂
+    g2.(g_ind) ind (abstract_ind_instance mdecl) v args).
+
+  Lemma noocc_eq2 γ t : no_ind_occ kn t -> interp g1 v γ t ≡ interp g2 v γ t.
+  Proof. intros h. exact (interp_genv_noocc g1 g2 v t γ kn hc ha h). Qed.
+
+  Lemma map_noocc_eq2 γ l : All (fun t => no_ind_occ kn t) l ->
+    map (interp g1 v γ) l ≡ map (interp g2 v γ) l.
+  Proof.
+    induction 1 as [|t l ht _ IH]; [reflexivity|].
+    exact (fequal2 (fun x y => x :: y) (noocc_eq2 γ t ht) IH).
+  Qed.
+
+  Lemma pos_arg_sub2 Γ t :
+    positive_cstr_arg kn mdecl Γ t -> forall γ, interp g1 v γ t ⊂ interp g2 v γ t.
+  Proof.
+    induction 1 as [Γ ty hty|Γ l ind idecl hl hall hat|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
+      intros γ x hx.
+    - exact (transpS (fun X => x ∈ X) (noocc_eq2 γ ty (no_block_occ_noocc _ _ _ hty)) hx).
+    - destruct hat as [hkn _]. cbn in hx |- *.
+      apply (hk ind _ hkn).
+      refine (transpS (fun a => x ∈ g_ind g1 ind _ v a) (map_noocc_eq2 γ l _) hx).
+      eapply All_impl; [exact hall|]. intros t ht. exact (no_block_occ_noocc _ _ _ ht).
+    - cbn in hx |- *.
+      refine (transpS (fun X => x ∈ X) (interp_subst0 _ _ _ _ _) _).
+      apply (IH γ).
+      exact (transpS (fun X => x ∈ X) (sym (interp_subst0 _ _ _ _ _)) hx).
+    - have hA := noocc_eq2 γ ty (no_block_occ_noocc _ _ _ hty).
+      cbn in hx |- *. destruct (Sort.is_propositional sB).
+      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
+        intros a ha'. apply (IH (scons a γ)).
+        exact (h2 a (transpS (fun X => a ∈ X) (sym hA) ha')).
+      + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split.
+        * exact (transpS (fun X => x ∈ X ⇒ 𝕍 _) hA h1).
+        * intros a ha'. have ha'' := transpS (fun X => a ∈ X) (sym hA) ha'.
+          refine (transpS (fun X => setAppArr X (𝕍 _) x a ∈ _) hA _).
+          exact (IH (scons a γ) _ (h2 a ha'')).
+  Qed.
+
+  Lemma postel_sub2 i T t :
+    postel kn mdecl i T t -> forall ind u l, t = tInd ind u l -> forall γ bs,
+      (tsat g1 v T γ bs -> tsat g2 v T γ bs) ∧
+      map (interp g1 v (tenv g1 v T γ bs)) l ≡ map (interp g2 v (tenv g2 v T γ bs)) l.
+  Proof.
+    induction 1 as [Γ t hp|Γ d T t hb hpa _ IH|d b T t hb _ IH]; intros ind u l -> γ bs.
+    - split; [easy|]. cbn.
+      inversion hp as [l' hl| |]; subst.
+      apply map_noocc_eq2.
+      eapply All_impl; [exact hl|]. intros t ht. exact (no_block_occ_noocc _ _ _ ht).
+    - cbn. rw hb. destruct (IH ind u l eq_refl (scons (hd ∅ bs) γ) (tl bs)) as [h1 h2].
+      split; [|exact h2]. intros [hx hs]. split; [|exact (h1 hs)].
+      exact (pos_arg_sub2 Γ _ hpa γ _ hx).
+    - cbn. rw hb.
+      destruct (IH ind u (map (subst [b] #|T|) l) eq_refl γ bs) as [h1 h2]. split.
+      + intros h. apply (tsat_subst_tel _ v b T γ bs).
+        apply h1. apply (tsat_subst_tel _ v b T γ bs). exact h.
+      + assert (hcc : forall g, map (interp g v (tenv g v (subst_telescope [b] 0 T) γ bs))
+                                 (map (subst [b] #|T|) l) ≡
+                            map (interp g v (tenv g v T (scons (interp g v γ b) γ) bs)) l).
+        { intros g. rw map_map. clear h1 h2 IH. induction l as [|t l IHl]; [reflexivity|].
+          exact (fequal2 (fun x y => x :: y) (interp_subst_tel_concl (fun _ => ∅) _ _ _ _ _ _ _) IHl). }
+        exact (trans (sym (hcc _)) (trans h2 (hcc _))).
+  Qed.
+End Pos2.
+
 (** ** Pointwise equal global interpretations *)
 
 Definition genv_eq (g g' : genv) : SProp :=
