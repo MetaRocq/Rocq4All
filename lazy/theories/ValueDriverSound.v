@@ -1,12 +1,12 @@
 (* Distributed under the terms of the MIT license. *)
 (** * WP-V4: soundness of the value-level conversion driver
 
-    A functor over [ValueSpec.VALUE_ENGINE] (spec v5).  Part 0 lists the
-    clauses the driver's soundness proof needs and v5 does not state (the
-    gaps found by this WP, [VALUE_ENGINE_GAPS]); Part 1 is the invariant
-    ("every value the driver holds means a typed term at the driver's
-    context") and its preservation by each engine operation the driver
-    calls; later parts are the driver steps. *)
+    THE value-level driver: a functor over [ValueSpec.VALUE_ENGINE] (spec
+    v6).  Part 1 is the invariant ("every value the driver holds is
+    [holds] of a typed term at the driver's context") and its preservation
+    by each engine operation the driver calls; Part 2 the block; Part 3
+    the level facts, proved in [ValueDriverSound{A,B,C}.v] and assembled in
+    [ValueDriverVerdict.v]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
@@ -178,6 +178,26 @@ Proof.
   - eapply vals; [cbn; now left|exact mdom|exact (conv_boundary_vass_typ inv.1)].
   - eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)| |exact mcod|exact inv.2].
     exact (typing_wf_local inv.2).
+Qed.
+
+(** The codomain closure of a product view, entered under any binder at
+    which its body is typed ([view_holds] at that context). *)
+Lemma vprod_clos_any P {Γ : context} {U v na dom cod sa sb A B na' s' A' T'}
+  (held : holds P Γ v U) (viewed : L.view P v = (HProd na dom cod, []))
+  (shape : U = tProd na sa sb A B)
+  (wf : wf_local Σ (Γ ,, vass na' s' A')) (typed : typing Σ (Γ ,, vass na' s' A') B T') :
+  holds_clos P Γ cod [vass na' s' A'] B.
+Proof.
+  subst U.
+  destruct (L.view_means _ _ _ _ _ _ (holds_decode P held) viewed) as [x [head frames]].
+  cbn [L.decode_frames] in frames. injection frames as ->.
+  cbn [L.decode_head] in head.
+  destruct (L.decode P #|Γ| dom) as [A0|] eqn:mdom; [|discriminate].
+  destruct (L.decode_closure P #|Γ| 1 cod) as [B0|] eqn:mcod; [|discriminate].
+  injection head as _ eB. cbn [trans] in eB.
+  destruct (L.view_holds env P Γ v _ _ _ held viewed) as [_ clos].
+  eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)|exact wf| |exact typed].
+  now rw mcod eB.
 Qed.
 
 End Invariant.
