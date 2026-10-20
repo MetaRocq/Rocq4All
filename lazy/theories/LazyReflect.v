@@ -1687,6 +1687,82 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma rfrag_mkApps Σ f args : rfrag Σ f = true -> forallb (rfrag Σ) args = true -> rfrag Σ (mkApps f args) = true.
+Proof.
+  intros Hf Ha. destruct args as [|a args]; [exact Hf|]. destruct (isApp f) eqn:Ea.
+  - destruct f; try discriminate. cbn [mkApps]. unfold rfrag in *. cbn [htest rnode napp_node] in Hf |- *. bsplit.
+    destruct args0 as [|b args0]; [discriminate|].
+    rewrite H, H0, forallb_app, H1, Ha. reflexivity.
+  - rewrite mkApps_tApp_normal by (auto; discriminate). unfold rfrag in *. cbn [htest rnode napp_node].
+    rewrite Ea, Hf. cbn. exact Ha.
+Qed.
+
+Lemma rfrag_lift Σ : forall t n k, rfrag Σ (lift n k t) = rfrag Σ t.
+Proof.
+  unfold rfrag. induction t using ast_ind; intros n0 k0; cbn [lift htest rnode]; auto.
+  all: try (rewrite ?IHt, ?IHt1, ?IHt2, ?IHt3; reflexivity).
+  - cbn [napp_node]. rewrite isApp_lift, IHt, (forallb_map_ext_Forall _ _ (htest (rnode Σ)) args) by (fmp; auto).
+    destruct args; reflexivity.
+  - rewrite (case_ready_ext Σ ci (map_predicate id (lift n0 k0) (lift n0 (#|pcontext p| + k0)) p) p
+               (map_branches_k (lift n0) k0 brs) brs);
+      [|try (cbn; rewrite ?length_map; reflexivity); try (apply map_bcontext_map_branches)..].
+    cbn [T.pparams T.preturn T.pinvert T.pcontext map_predicate]. f_equal.
+    rewrite IHt, IHt0, (forallb_map_ext_Forall _ _ (htest (rnode Σ)) (T.pparams p)) by (fmp; auto).
+    rewrite (forallb_map_ext_Forall _ _ (fun br => htest (rnode Σ) (T.bbody br)) brs) by (fmp; destruct x; cbn; auto).
+    destruct (T.pinvert p) eqn:E; cbn; [|reflexivity].
+    rewrite (forallb_map_ext_Forall _ _ (htest (rnode Σ)) l) by (specialize (H0 _ eq_refl); fmp; auto). reflexivity.
+  - apply forallb_map_ext_Forall. fmp. destruct x, Hx as [Hy1 Hy2]; cbn. now rewrite Hy1, Hy2.
+  - apply forallb_map_ext_Forall. fmp. destruct x, Hx as [Hy1 Hy2]; cbn. now rewrite Hy1, Hy2.
+Qed.
+
+Lemma rfrag_subst Σ : forall t s k, forallb (rfrag Σ) s = true -> rfrag Σ t = true -> rfrag Σ (subst s k t) = true.
+Proof.
+  induction t using ast_ind; intros s0 k0 Hs Ht; cbn [subst].
+  all: try (unfold rfrag in Ht; cbn in Ht; discriminate).
+  - destruct (Nat.leb k0 n); [|exact Ht]. destruct (nth_error s0 (n - k0)) eqn:E; [|reflexivity].
+    rewrite rfrag_lift. eapply forallb_forall in Hs; [exact Hs|eapply nth_error_In; eauto].
+  - exact Ht.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *. rewrite IHt1, IHt2 by auto. reflexivity.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *. rewrite IHt1, IHt2 by auto. reflexivity.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *. rewrite IHt1, IHt2, IHt3 by auto. reflexivity.
+  - unfold rfrag in Ht. cbn [htest rnode] in Ht. bsplit. fold (rfrag Σ) in *. apply rfrag_mkApps; [auto|].
+    apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy).
+    match goal with HI : Forall (fun _ => forall _, _) args |- _ => eapply (proj1 (Forall_forall _ _) HI y Hy) end; [exact Hs|].
+    match goal with HF : forallb (rfrag Σ) args = true |- _ => eapply forallb_forall in HF; eauto end.
+  - exact Ht.
+  - exact Ht.
+  - exact Ht.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *.
+    rewrite (case_ready_ext Σ ci (map_predicate id (subst s0 k0) (subst s0 (#|pcontext p| + k0)) p) p
+               (map_branches_k (subst s0) k0 brs) brs);
+      [|try (cbn; rewrite ?length_map; reflexivity); try (apply map_bcontext_map_branches)..].
+    cbn [T.pparams T.preturn T.pinvert T.pcontext map_predicate].
+    match goal with HR : case_ready Σ ci p brs = true |- _ => rewrite HR end. cbn [andb].
+    rewrite IHt, IHt0 by auto. bintro; auto.
+    + apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy).
+      match goal with HI : Forall (fun _ => forall _, _) (T.pparams p) |- _ => eapply (proj1 (Forall_forall _ _) HI y Hy) end; [exact Hs|].
+      match goal with HF : forallb (rfrag Σ) (T.pparams p) = true |- _ => eapply forallb_forall in HF; eauto end.
+    + destruct (T.pinvert p) eqn:E; cbn in *; [|reflexivity].
+      match goal with HI : forall l, Some _ = Some l -> _ |- _ => specialize (HI _ eq_refl) end.
+      apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy).
+      match goal with HI : Forall (fun _ => forall _, _) l |- _ => eapply (proj1 (Forall_forall _ _) HI y Hy) end; [exact Hs|].
+      match goal with HF : forallb (rfrag Σ) l = true |- _ => eapply forallb_forall in HF; eauto end.
+    + apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy). destruct y as [bc bb]; cbn.
+      match goal with HI : Forall (fun _ => forall _, _) brs |- _ => eapply (proj1 (Forall_forall _ _) HI _ Hy) end; [exact Hs|].
+      match goal with HF : forallb _ brs = true |- _ => eapply forallb_forall in HF; [exact HF|exact Hy] end.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. fold (rfrag Σ) in *. rewrite IHt by auto. reflexivity.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *.
+    apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy).
+    match goal with HI : Forall _ mfix |- _ => destruct (proj1 (Forall_forall _ _) HI y Hy) as [Hy1 Hy2] end.
+    match goal with HF : forallb _ mfix = true |- _ => pose proof (proj1 (forallb_forall _ _) HF y Hy) as Hz end.
+    cbn in Hz |- *. bsplit. fold (rfrag Σ) in *. rewrite Hy1, Hy2 by auto. reflexivity.
+  - unfold rfrag in *. cbn [htest rnode] in Ht |- *. bsplit. fold (rfrag Σ) in *.
+    apply forallb_forall. intros x Hx. apply in_map_iff in Hx as (y & <- & Hy).
+    match goal with HI : Forall _ mfix |- _ => destruct (proj1 (Forall_forall _ _) HI y Hy) as [Hy1 Hy2] end.
+    match goal with HF : forallb _ mfix = true |- _ => pose proof (proj1 (forallb_forall _ _) HF y Hy) as Hz end.
+    cbn in Hz |- *. bsplit. fold (rfrag Σ) in *. rewrite Hy1, Hy2 by auto. reflexivity.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
