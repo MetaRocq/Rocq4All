@@ -62,3 +62,8 @@ theories/EngineDriverTests.v
 theories/ValueEngine.v
 theories/ValueDriver.v
 theories/ValueDriverTests.v
+theories/ValueDriverSound.v
+theories/ValueDriverSoundA.v
+theories/ValueDriverSoundB.v
+theories/ValueDriverSoundC.v
+theories/ValueDriverVerdict.v

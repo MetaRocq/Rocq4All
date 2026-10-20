@@ -1,0 +1,155 @@
+# WP-V4 packet: soundness of the value-level driver (functor over `VALUE_ENGINE`)
+
+Branch `lv-V4`, from `lazy-value` @ e26151911. Builds with `make -j8 lazy`
+(plazy-dev). There are no `Admitted`, no `admit` and no new `Axiom`. The only
+`Axiom`/`Parameter` fields outside `ValueSpec.v` are in the module type
+`VALUE_ENGINE_GAPS` (§2). `ValueSpec.v`, `EngineSpec.v` and `lazy/il2` are
+unchanged. Five files were added, and `lazy/_RocqProject.in` was extended
+(append only).
+
+WP-V1's `ValueDriver.v` was **not committed** on `lv-V1` during this run
+(`lv-V1` = e26151911), so nothing was merged. Its uncommitted working copy was
+read, not edited. §4 says why that driver cannot be the subject of a functor
+proof as written, and what the block proved here is.
+
+## 1. Files
+
+| file | content |
+|---|---|
+| `lazy/theories/ValueDriverSound.v` | Part 0: the module type `VALUE_ENGINE_GAPS (L)` (the gaps, §2). Part 1: the invariant toolkit (`means_lift`, `whnf_conv`, `unfold1_conv`, `eta_apply`, `closure_fresh1`, `conv_chain`, `vctx_ok`, `vctx_ok_push`, `vprod_view`). Part 2: **the driver block** over `VALUE_ENGINE` (`vreduce`, `vcompare`, `vtypes`, `vtelescope`, `veqappr`, `veqwhnf`, `vfinal`, `vrigid`, `vneutral`, `vframes`, `vargs`) and the entry point `value_compare`. Part 3: the level facts `lv_*` and `vsound_at`. |
+| `lazy/theories/ValueDriverSoundA.v` | one level, from the level below, for `vreduce`, `vcompare` (SProp, η at a product, record η via B, else `veqappr`), `vtypes`, `veqappr`, `veqwhnf` (the lazy δ loop, any oracle), `vfinal`, and `vrigid` (sorts, products) |
+| `lazy/theories/ValueDriverSoundB.v` | the telescope walk (`lv_telescope_step`), record η (`vcompare_record_eta_sound`), and inductive/constructor heads (`vneutral_ind_sound`, `vneutral_construct_sound`) |
+| `lazy/theories/ValueDriverSoundC.v` | the argument spine (`lv_args_step`), the application frames (`lv_frames_step`), and level/constant heads (`vneutral_level_sound`, `vneutral_const_sound`) |
+| `lazy/theories/ValueDriverVerdict.v` | `lv_neutral_step` (the dispatch), `vsound_all` (induction on the budget), and the two theorems |
+
+Each file is a functor `(L : VALUE_ENGINE) (X : VALUE_ENGINE_GAPS L)`. It never
+unfolds `L`'s parameters. `decode` occurs only in Prop-side statements, not in
+the block. The oracle is universally quantified, so any unfolding order is
+sound.
+
+## 2. The gaps: spec v5 does not suffice (proposals for spec v6, to be reviewed as a spec change)
+
+- **G1 `decode_lift`**: `decode P d v = Some t -> decode P (S d) v = Some (Ast.lift 1 0 t)`.
+  - Every v5 clause is stated at one depth, but the driver carries values under binders: η, codomains, the context's types.
+  - It forces `decode` to fail on levels `>= d`, as the `HLevel` clause of `decode_head` already does.
+- **G2 `apply_closure_means`**: applying a view's closure means its body instantiated, with an origin certificate.
+  - `view_means` exposes closures only through `decode_closure` (the body). The λ-nest's domains are unspecified, so no typed `f` with `means cod f` exists.
+  - So `apply_means` cannot give a meaning to `apply cod [x]` (η, the codomain in `vrigid`, the spine's types), to the bodies of a block, or to a case's predicate and branches.
+- **G3, a spec bug**: v5's `decode_case` builds `pcontext := []` and `preturn := decode pred` (the whole λ-nest).
+  - `trans` of a PCUIC case has `pcontext := map decl_name pcontext`, which is never empty on a typed case, and `preturn := trans preturn`, the body.
+  - So **`view_means` is unprovable for any instance that loads a typed case**. WP-V3 would hit this.
+  - Proposal: `FCase`/`HCase` carry `pnames : list aname`; `decode_case` uses `pcontext := pnames` and `preturn := decode_closure P d #|pnames| pred`.
+  - Modelled here without touching `vframe`: `X.pred_names`, the `decode_*_x` functions and `X.view_means_x`. The proofs use only `view_means_x` (`L.view_means` does not occur in `Print Assumptions`).
+  - `plug_means` has the same `decode_frames` problem; it is unused here.
+- **G6** (not needed by this block): no interface operation unfolds a cofixpoint (the `HProjCoFix` driver head).
+  - The body closure needs the values of all `#|mfix|` components, and the view gives only the applied one.
+  - The block answers `None` there.
+- **Also absent from v5**, and used by V1's prototype: the fast test `vfast_eq`, which would need `fast v w = true -> decode P d v = decode P d w`. This block uses the Template-level `template_syntax_equal` on the input terms only.
+
+## 3. Statements (`ValueDriverVerdict.v`)
+
+The Section context is the one of `TemplateConversionCompleteness`'s verdict
+theorems:
+
+`wfΣ hInj hNorm hComparison guards compatible translated`
+
+```coq
+Theorem template_direct_acceptance_sound_value oracle fuel {Γ A s t u}
+ (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+ (computed : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some true) :
+ ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+
+Theorem template_direct_verdict_value oracle fuel {Γ A s t u answer}
+ (rejections : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some false -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)
+ (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+ (computed : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some answer) : template_verdict Σ Γ A t u answer.
+
+Theorem vsound_all fuel : @vsound_at cf Σ declarations oracle P fuel.
+```
+
+`template_verdict` is an iff, so its `false` direction is completeness (WP-V5).
+`template_direct_verdict_value` therefore takes V5's rejection theorem as the
+hypothesis `rejections`. Discharging it yields `template_direct_verdict`'s
+statement modulo
+`isconv_template_direct → value_compare … oracle`.
+
+**Print Assumptions** (both theorems, inside a functor applied to parameters `L`, `X`):
+
+- exactly the **36** assumptions of `template_direct_verdict` (the set is equal, checked by `diff`);
+- the `L` fields `prog value load load_means inject inject_means fresh fresh_means whnf whnf_origin apply apply_means unfold1 unfold1_means view decode`;
+- the `X` fields `decode_lift apply_closure_means pred_names view_means_x`.
+
+## 4. The block versus WP-V1's prototype
+
+V1's working copy, `ValueDriver.v` (uncommitted), has the same functions with
+the same shapes. It is written on the instance's types (`tvalue`, `vhd`,
+`vfr`) and uses operations that `VALUE_ENGINE` lacks. The table maps each to
+what the functor uses; the right column is how V1's driver becomes an instance
+of this functor.
+
+| V1 (instance) | here (interface) |
+|---|---|
+| `fast` (`vfast_eq`) | none (needs a clause; Template fast test only) |
+| `vthunk P n code env` (motive, branch type, fix type, projection) | `inject` of an Ast term closed by values; `apply` of a view closure (G2) |
+| `vapp cur [x]`, `Taccu (TAproj/TAswitch/TAfix …)` | `apply`; `plug` (G3-corrected) |
+| `head_value h` | `fresh P l` (levels), `inject` of `tConst c u` |
+| `vview : vhd * vfr` | `view : vhead * vframe` |
+| `has_body` in `flex_key` | flex = `HConst`/`HLevel`; `unfold1` decides |
+| `vcofix_step`, atom tables | none (G6): `None` |
+
+Two soundness findings about V1's prototype:
+
+1. **Singleton step** (`vcase_step`): the field projections reuse the case's own predicate `pr` and `ci`.
+   - The rule `cumul_iota_irrel` (`make_projections`, as `template_make_projections`) uses the **field's type** as motive, with relevance `Irrelevant`.
+   - So V1's reduct is not the erasure of the rule's (typed) reduct. Its projections are ill-typed cases.
+   - No origin certificate exists for it, and the step is not provably sound. Fix: build the projections as `make_projections` does.
+2. **Inductive/constructor heads**: V1 compares their `FApp` arguments at the arity's products, building `cur` by `vapp`.
+   - PCUIC `tInd`/`tConstruct` are saturated nodes, so an unsaturated `cur` has no typed meaning.
+   - This block walks the declared telescope (`cumul_Ind`/`cumul_Construct` premises), with `vsplit_args` (frames `[]` or `[FApp a]`).
+
+Smaller differences:
+- V1's `vneutral` answers `None` on mismatched head kinds where it could say `Some false`. That is not a soundness issue.
+
+## 5. Coverage (what answers `Some true` here, all proved)
+
+Covered:
+- the `template_syntax_equal` fast path;
+- SProp irrelevance;
+- η at a product type;
+- record η;
+- types as types;
+- lazy δ (same key ⇒ stacks; oracle unfold, either side; flex/rigid ⇒ full δ then heads);
+- sorts;
+- products;
+- level, constant, inductive and constructor heads;
+- application frames, the arguments at the head type's domains.
+
+**LIMITs** (they answer `None`, which is sound and incomplete; WP-V4 runs ii/iii or WP-V5):
+- `FProj`/`FCase`/`FFix` frames;
+- `HFix`/`HCoFix` blocks;
+- the singleton step (`HCase`), which is kept as a stuck head;
+- `HProjCoFix` (G6);
+- consecutive `FApp` frames split differently on the two sides (`Some false`);
+- `HInd`/`HConstruct` with frames other than `[]`/`[FApp a]`.
+
+## 6. Reuse from `TemplateConversion*`
+
+These were used as facts about decodes, unchanged:
+- `eta_expansion_typing`, `eta_fun_conversion`, `template_products_conversion_iff`, `carry_binder`, `sort_of_type_unique`, `template_compare_ready_sorts`, `template_product_relevance`;
+- the `TemplateConversionCaseTelescope` prefix machinery (`prefix_*`, `ctx_inst_*`, `cumul_ctx_inst_*`);
+- `record_eta_walk/telescope_wf/conversion_walk`, `template_constructor_telescope_trans`, `template_inductive_telescope_trans`, `template_declared_inductive/constructor/constant`;
+- the spine lemmas of `template_compare_argument_spine_accepts`, `template_constraint_instance_accepts`, `template_syntactic_sound`.
+
+These were restated on values:
+- `template_compare_prefix_sound` became `lv_telescope_step`;
+- `template_compare_argument_spine_accepts` became `lv_args_step`;
+- `template_record_walk_sound` became `vcompare_record_eta_sound`;
+- `template_level_inductive/constructor_arguments_accepts` became `vneutral_ind/construct_sound` (directly by telescope);
+- `template_compare_step_eta_accepts` became `eta_branch_sound`;
+- `template_compare_ready_products` is the product case of `lv_rigid_step`.
+
+The term-level step lemmas computing the old block (the E1 note) do not
+transfer.
