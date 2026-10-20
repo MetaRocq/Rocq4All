@@ -1464,6 +1464,67 @@ Proof. apply htest_impl. intros []; cbn; auto. Qed.
 Lemma case_pars_app (f : T.term -> il) p : case_pars f p = map f (T.pparams p ++ case_indices p).
 Proof. unfold case_pars, case_indices. rewrite map_app. destruct (T.pinvert p); reflexivity. Qed.
 
+(** ** 9g. Leaves under lifting, substitution and the level bound *)
+
+Definition lvv (d j : nat) : list leaf := if Nat.ltb j d then [] else [Latom (AHyp (j - d))].
+
+Lemma lvv_S d x : lvv (S d) (S x) = lvv d x.
+Proof. unfold lvv. destruct (Nat.ltb_spec (S x) (S d)), (Nat.ltb_spec x d); try lia; reflexivity. Qed.
+
+Definition lv_ok n k d1 d2 : Prop := forall j, lvv d1 (lvar n k j) = lvv d2 j.
+
+Lemma lv_ok_S n k d1 d2 : lv_ok n k d1 d2 -> lv_ok n (S k) (S d1) (S d2).
+Proof. intros H [|j]; [reflexivity|]. rewrite lvar_S, !lvv_S. apply H. Qed.
+
+Lemma lv_ok_plus m n k d1 d2 : lv_ok n k d1 d2 -> lv_ok n (m + k) (m + d1) (m + d2).
+Proof. induction m; cbn; auto using lv_ok_S. Qed.
+
+Lemma case_leaves_map Σ lvl ci (f g : T.term -> T.term) (h : nat -> T.term -> T.term) k p brs :
+  case_leaves Σ lvl ci (map_predicate id f g p) (map_branches_k h k brs) = case_leaves Σ lvl ci p brs.
+Proof. unfold case_leaves. rewrite case_view_map, case_indices_map. cbn. rewrite length_map. reflexivity. Qed.
+
+Lemma lv_lift lvl Σ : forall t n k d1 d2, lv_ok n k d1 d2 -> leaves_at lvl Σ d1 (lift n k t) = leaves_at lvl Σ d2 t.
+Proof.
+  induction t using ast_ind; intros n0 k0 d1 d2 Hok; cbn [lift]; autorewrite with lv; try reflexivity.
+  - apply Hok.
+  - auto.
+  - f_equal; eauto using lv_ok_S.
+  - f_equal; eauto using lv_ok_S.
+  - f_equal; [eauto|f_equal; eauto using lv_ok_S].
+  - f_equal; [eauto|]. rewrite map_map. f_equal. apply map_ext_Forall. fmp. auto.
+  - rewrite case_view_map, case_leaves_map, ninv_map_predicate. cbn [T.pparams T.pinvert T.preturn T.pcontext map_predicate T.puinst id].
+    rewrite (IHt n0 (#|T.pcontext p| + k0) (#|T.pcontext p| + d1) (#|T.pcontext p| + d2)) by (apply lv_ok_plus; exact Hok).
+    rewrite (IHt0 n0 k0 d1 d2 Hok).
+    assert (E1 : concat (map (leaves_at lvl Σ d1) (map (lift n0 k0) (T.pparams p))) = concat (map (leaves_at lvl Σ d2) (T.pparams p)))
+      by (rewrite map_map; f_equal; apply map_ext_Forall; fmp; auto).
+    assert (E2 : match option_map (map (lift n0 k0)) (T.pinvert p) with Some l => concat (map (leaves_at lvl Σ d1) l) | None => [] end =
+                 match T.pinvert p with Some l => concat (map (leaves_at lvl Σ d2) l) | None => [] end).
+    { destruct (T.pinvert p) eqn:E; cbn; [|reflexivity]. rewrite map_map. f_equal. apply map_ext_Forall.
+      specialize (H0 _ eq_refl). fmp. auto. }
+    assert (E3 : concat (map (fun br => leaves_at lvl Σ (#|T.bcontext br| + d1) (T.bbody br)) (map_branches_k (lift n0) k0 brs)) =
+                 concat (map (fun br => leaves_at lvl Σ (#|T.bcontext br| + d2) (T.bbody br)) brs)).
+    { rewrite map_map. f_equal. apply map_ext_Forall. fmp. destruct x; cbn. apply Hx. apply lv_ok_plus. exact Hok. }
+    rewrite E1, E2, E3. reflexivity.
+  - rewrite (IHt n0 k0 d1 d2 Hok). reflexivity.
+  - rewrite map_map, length_map. f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *. f_equal; auto using lv_ok_plus.
+  - rewrite cofix_meta_map, map_map, length_map. do 3 f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
+    f_equal; auto using lv_ok_plus.
+Qed.
+
+Lemma lv_lift0 lvl Σ m d a : leaves_at lvl Σ (m + d) (lift m 0 a) = leaves_at lvl Σ d a.
+Proof.
+  apply lv_lift. intros j. unfold lvv, lvar. cbn [Nat.leb].
+  destruct (Nat.ltb_spec (m + j) (m + d)), (Nat.ltb_spec j d); try lia; [reflexivity|]. do 3 f_equal. lia.
+Qed.
+
+Lemma lv_closed_depth lvl Σ X d b : closedn X b = true -> leaves_at lvl Σ (X + d) b = leaves_at lvl Σ X b.
+Proof.
+  intros Hc. rewrite <- (lift_closed b d X Hc) at 1. apply lv_lift. intros j. unfold lvv, lvar.
+  destruct (Nat.leb_spec X j).
+  - destruct (Nat.ltb_spec (d + j) (X + d)), (Nat.ltb_spec j X); try lia. do 3 f_equal. lia.
+  - destruct (Nat.ltb_spec j (X + d)), (Nat.ltb_spec j X); try lia. reflexivity.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
