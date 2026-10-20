@@ -12,7 +12,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: printconf all utils common template-rocq template-pcuic pcuic safechecker install uninstall html clean mrproper .merlin checktodos checkclosure
+.PHONY: printconf all utils common template-rocq template-pcuic pcuic safechecker export install uninstall html clean mrproper .merlin checktodos checkclosure
 
 printconf:
 ifeq '$(METAROCQ_CONFIG)' 'local'
@@ -111,6 +111,9 @@ template-rocq: common
 
 template-pcuic: pcuic template-rocq
 	$(MAKE) -C template-pcuic
+
+export: template-rocq
+	$(MAKE) -C export
 
 safechecker: pcuic template-pcuic
 	$(MAKE) -C safechecker
