@@ -1615,6 +1615,78 @@ Proof.
   end.
 Qed.
 
+(** ** 9h. [rfrag] under lifting and substitution *)
+
+Lemma is_some_tred_context_values Δ args : is_some (tred_context_values Δ args) = Nat.eqb #|args| (nassum_b (bodies Δ)).
+Proof.
+  destruct (Nat.eqb_spec #|args| (nassum_b (bodies Δ))) as [E|E].
+  - now rewrite tred_context_values_exists.
+  - destruct (tred_context_values Δ args) eqn:Ev; [|reflexivity]. apply tred_context_values_actx in Ev. tauto.
+Qed.
+
+Lemma is_some_tred_context_names names Γ : is_some (tred_context_names names Γ) = Nat.eqb #|names| #|Γ|.
+Proof.
+  revert Γ; induction names as [|na names IH]; intros [|d Γ]; cbn; try reflexivity.
+  rewrite <- IH. destruct (tred_context_names names Γ); reflexivity.
+Qed.
+
+Lemma is_some_bind {A B} (o : option A) (f : A -> option B) : is_some (match o with Some x => f x | None => None end) =
+  match o with Some x => is_some (f x) | None => false end.
+Proof. destruct o; reflexivity. Qed.
+
+Lemma is_some_bind_some {A B} (o : option A) (f : A -> B) :
+  is_some (match o with Some x => Some (f x) | None => None end) = is_some o.
+Proof. destruct o; reflexivity. Qed.
+
+Lemma nassum_bodies_si u Γ : nassum_b (bodies (B.map_context (subst_instance u) Γ)) = nassum_b (bodies Γ).
+Proof. rewrite bodies_map_si. apply nassum_map_si. Qed.
+
+Lemma length_map_context {A B} (f : A -> B) Γ : #|B.map_context f Γ| = #|Γ|.
+Proof. apply length_map. Qed.
+
+Lemma is_some_branch_context ind md cd u u' P P' names : #|P| = #|P'| ->
+  is_some (tred_branch_context ind md cd u P names) = is_some (tred_branch_context ind md cd u' P' names).
+Proof.
+  intros Hl. unfold tred_branch_context, tred_parameter_values.
+  destruct (tred_context_values (B.map_context (subst_instance u) _) P) eqn:E1;
+  destruct (tred_context_values (B.map_context (subst_instance u') _) P') eqn:E2; try reflexivity.
+  - rewrite !is_some_tred_context_names, !length_tred_subst_context; unfold TemplateRed.B.map_context; rewrite ?length_map. reflexivity.
+  - exfalso. pose proof (f_equal is_some E1) as F1. pose proof (f_equal is_some E2) as F2.
+    rewrite is_some_tred_context_values, nassum_bodies_si in F1, F2. cbn in *. rewrite Hl in F1. congruence.
+  - exfalso. pose proof (f_equal is_some E1) as F1. pose proof (f_equal is_some E2) as F2.
+    rewrite is_some_tred_context_values, nassum_bodies_si in F1, F2. cbn in *. rewrite Hl in F1. congruence.
+Qed.
+
+Lemma is_some_predicate_context ci md id p p' : #|T.pparams p| = #|T.pparams p'| -> T.pcontext p = T.pcontext p' ->
+  is_some (tred_predicate_context ci md id p) = is_some (tred_predicate_context ci md id p').
+Proof.
+  intros Hl Hc. unfold tred_predicate_context, tred_parameter_values. rewrite <- Hc.
+  destruct (tred_context_values (B.map_context (subst_instance (T.puinst p)) _) (T.pparams p)) eqn:E1;
+  destruct (tred_context_values (B.map_context (subst_instance (T.puinst p')) _) (T.pparams p')) eqn:E2;
+  try (exfalso; pose proof (f_equal is_some E1) as F1; pose proof (f_equal is_some E2) as F2;
+       rewrite is_some_tred_context_values, nassum_bodies_si in F1, F2; cbn in *; rewrite Hl in F1; congruence);
+  try reflexivity.
+  destruct (T.pcontext p) as [|self names]; [reflexivity|].
+  rewrite !is_some_bind_some, !is_some_tred_context_names, !length_tred_subst_context.
+  unfold TemplateRed.B.map_context. rewrite !length_map. reflexivity.
+Qed.
+
+Lemma brs_ready_ext ind md id u u' P P' k brs brs' : #|P| = #|P'| -> map T.bcontext brs = map T.bcontext brs' ->
+  brs_ready ind md id u P k brs = brs_ready ind md id u' P' k brs'.
+Proof.
+  intros Hl. revert k brs'; induction brs as [|br brs IH]; intros k [|br' brs'] Hb; cbn in Hb; try discriminate; [reflexivity|].
+  injection Hb as Hb1 Hb2. cbn. destruct (nth_error _ k); [|reflexivity].
+  rewrite (is_some_branch_context ind md _ u u' P P' (T.bcontext br) Hl), Hb1, (IH (S k) brs' Hb2). reflexivity.
+Qed.
+
+Lemma case_ready_ext Σ ci p p' brs brs' : #|T.pparams p| = #|T.pparams p'| -> T.pcontext p = T.pcontext p' ->
+  map T.bcontext brs = map T.bcontext brs' -> case_ready Σ ci p brs = case_ready Σ ci p' brs'.
+Proof.
+  intros Hl Hc Hb. unfold case_ready. destruct (tred_inductive Σ (ci_ind ci)) as [[md id]|]; [|reflexivity].
+  rewrite (is_some_predicate_context ci md id p p' Hl Hc), (brs_ready_ext _ _ _ _ (T.puinst p') _ (T.pparams p') _ _ brs' Hl Hb).
+  reflexivity.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
