@@ -9,6 +9,7 @@
 -R ../safechecker/theories MetaRocq.SafeChecker
 
 theories/EngineSpec.v
+theories/ValueSpec.v
 theories/LazyIndex.v
 theories/LazyFront.v
 theories/LazyReadback.v
