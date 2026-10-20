@@ -46,7 +46,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjecti
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyInv ILLazySound.
-From MetaRocq.Lazy Require EngineSpec LazyEngine LazyFrontRaw LazyFrontWf LazyEngineImpl.
+From MetaRocq.Lazy Require EngineSpec LazyEngine LazyFrontRaw LazyFrontWf LazyEngineImpl OriginSyntactic OriginReady.
+From MetaRocq.SafeChecker Require TemplateConversionEnvironment.
+From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalCaseComplete.
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import TemplateRed Normalization.
@@ -750,7 +753,8 @@ Theorem force_origin_off_split t A v x :
   ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A × typing Σ Γ u A ×
-      (EngineSpec.whnf_s Σ Γ u + (iflex F (canon (decls := decls) tb (trans u)) /\ x = canon (decls := decls) tb (trans u))) ∥.
+      (EngineSpec.whnf_s Σ Γ u + (iflex F (canon (decls := decls) tb (trans u)) /\ x = canon (decls := decls) tb (trans u) /\
+                                   Forall L (LazyFront.leaves_at lvl decls 0 (trans u)))) ∥.
 Proof.
   intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
   pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
@@ -767,10 +771,142 @@ Proof.
   - destruct (canon_whnf_ihnf hu HLu Hi) as [Hnf].
     constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. split; [exact huA|]. left; exact Hnf.
   - constructor. exists u. split; [exact Eu|]. split; [exact ctu|].
-    split; [exact huA|]. right. split; [exact Hfl|reflexivity].
+    split; [exact huA|]. right. split; [exact Hfl|split; [reflexivity|exact HLu]].
 Qed.
 
 End CoreOff.
+
+(** ** Part 8 — the δ-blocked code is [flex_head] on its source
+
+    [vflex_head] is [ValueSpec]'s [flex_head] (Part B, [Section Spec]),
+    constructor for constructor, outside the module type.  The transfer
+    inverts the strict translation at each blocking position (D4's
+    [ts_atom_spine], [ts_spine_inv], [ts_inv_proj]/[ts_inv_case]/
+    [ts_inv_fix]) and the erasure ([origin_spine], [tred_*_inv]), and reads
+    the δ body off the table facts ([fh_delta]): a δ-atom at the bottom is
+    a defined constant or a let-bound variable. *)
+
+Inductive vflex_head {cf : checker_flags} (Σ : global_env_ext) (Γ : context) : term -> Type :=
+| vfh_const c u decl body :
+    declared_constant Σ c decl -> decl.(cst_body) = Some body -> vflex_head Σ Γ (tConst c u)
+| vfh_rel i decl body :
+    nth_error Γ i = Some decl -> decl.(decl_body) = Some body -> vflex_head Σ Γ (tRel i)
+| vfh_app na sA sB A B f a : vflex_head Σ Γ f -> vflex_head Σ Γ (tApp na sA sB A B f a)
+| vfh_case ci p c brs : vflex_head Σ Γ c -> vflex_head Σ Γ (tCase ci p c brs)
+| vfh_proj p u pars s c : vflex_head Σ Γ c -> vflex_head Σ Γ (tProj p u pars s c)
+| vfh_fix mfix idx args narg fn a :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
+    vflex_head Σ Γ a -> vflex_head Σ Γ (mkApps (tFix mfix idx) args).
+
+Lemma vfh_mkApps {cf : checker_flags} Σ Γ f spine : vflex_head Σ Γ f -> vflex_head Σ Γ (mkApps f spine).
+Proof.
+  induction spine as [|a spine IH] in f |- *; intros H; cbn; [exact H|]. apply IH. unfold mkApp. apply vfh_app. exact H.
+Qed.
+
+Section Transfer.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
+  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop).
+Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
+
+Local Abbreviation ts := (LazyFront.trans_at decls tb lvl LazyFront.strict_policy).
+
+Lemma leaf_delta a : L (LazyFront.Latom a) -> ILRed.f_delta F (LazyFront.tb_atom tb a) = true ->
+  LazyReflect.is_some (LazyFront.atom_body decls (trans_local Γ) a) = true.
+Proof.
+  intros HL Hd. rewrite <- (LazyReflect.fh_delta _ _ _ _ _ _ _ _ (LazyFrontOk.front_ok_hyps _ _ _ _ _ _ _ _ _ FO) a HL). exact Hd.
+Qed.
+
+Theorem iflex_flex c : iflex F c -> forall w B, typing Σ Γ w B ->
+  Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) -> c = canon (decls := decls) tb (trans w) ->
+  ∥ vflex_head Σ Γ w ∥.
+Proof.
+  induction 1 as [g args Hg|p c args Hc IH|ci pars pr c brs args Hc IH|mfix i d args a Ed Ea Ha IH];
+    intros w B hw HL Ec; pose proof (pfrag_of' wfΣ translated hw) as pfw;
+    pose proof (LazyFrontOk.pfrag_rfrag _ _ pfw) as rfw; unfold canon in Ec.
+  - (* a δ-atom at the bottom of the spine *)
+    destruct (LazyEngineFrag.ts_atom_spine decls tb lvl 0 (trans w) g args rfw (eq_sym Ec))
+      as (th & targs & Et & Hna & Hfh & [(Eh & _ & Hnc)|(mfix & idx & -> & Eg & _)]).
+    + pose proof HL as HL'. rewrite Et, LazyReflect.lv_mkApps in HL'. apply Forall_app in HL' as [HLh _].
+      destruct (LazyEngineFrag.ts_atom_head decls tb lvl 0 th g Hfh Hna Hnc Eh) as
+        [(k & -> & _ & ->)|[(s & -> & ->)|[(c & u & -> & ->)|(i & u & -> & ->)]]].
+      * rewrite LazyReflect.lv_rel in HLh. cbn in HLh. inversion HLh as [|? ? HLk _]; subst. rewrite Nat.sub_0_r in *.
+        pose proof (leaf_delta _ HLk Hg) as Eb. cbn in Eb. unfold trans_local in Eb. rewrite nth_error_map in Eb.
+        destruct (nth_error Γ k) as [decl|] eqn:Ek; cbn in Eb; [|discriminate].
+        destruct (decl_body decl) as [b|] eqn:Ebd; cbn in Eb; [|discriminate].
+        destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh _]]]]].
+        rewrite (OriginSyntactic.tred_rel_inv eh). constructor. apply vfh_mkApps. exact (vfh_rel _ _ _ _ _ Ek Ebd).
+      * rewrite LazyReflect.lv_sort in HLh. inversion HLh as [|? ? HLk _]; subst.
+        pose proof (leaf_delta _ HLk Hg) as Eb. discriminate.
+      * rewrite LazyReflect.lv_const in HLh. inversion HLh as [|? ? HLk _]; subst.
+        pose proof (leaf_delta _ HLk Hg) as Eb.
+        destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
+        rewrite (OriginSyntactic.tred_const_inv eh) in hh |- *.
+        destruct (PCUICAlphaAdmissible.inversion_tConst (wfΣ := wfΣ) hh) as [decl [_ [hd _]]].
+        pose proof (TemplateConversionEnvironment.template_declared_constant wfΣ translated c decl hd) as Etl.
+        cbn in Eb. unfold LazyFront.lz_lookup in Eb. rewrite LazyEngineTyped.tred_lookup_template, Etl in Eb. cbn in Eb.
+        destruct (cst_body decl) as [b|] eqn:Ebd; cbn in Eb; [|discriminate].
+        constructor. apply vfh_mkApps. exact (vfh_const _ _ _ _ _ _ hd Ebd).
+      * rewrite LazyReflect.lv_ind in HLh. inversion HLh as [|? ? HLk _]; subst.
+        pose proof (leaf_delta _ HLk Hg) as Eb. discriminate.
+    + rewrite Et, LazyReflect.lv_mkApps, LazyReflect.lv_cofix in HL. inversion HL as [|? ? HLk _]; subst.
+      pose proof (leaf_delta _ HLk Hg) as Eb. discriminate.
+  - (* a projection on a δ-blocked scrutinee *)
+    destruct (LazyEngineFrag.ts_spine_inv decls tb lvl 0 (trans w) (IL.Iproj p c) args rfw
+      ltac:(intros ? ? ?; discriminate) ltac:(intros ? ?; discriminate) (eq_sym Ec)) as (th & targs & Et & Hna & Eh & _).
+    rewrite Et in pfw, HL.
+    destruct (LazyEngineFrag.tpos_mkApps_inv decls lvl L th targs Hna pfw HL) as (pfh & HLh & _).
+    destruct (LazyEngineFrag.ts_inv_proj decls tb lvl 0 th p c (LazyFrontOk.pfrag_rfrag _ _ pfh) Eh) as (pr & c0 & -> & -> & _).
+    destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
+    destruct (OriginSyntactic.tred_proj_inv eh) as (u & pars & s & c1 & -> & ->).
+    destruct (PCUICAlphaAdmissible.inversion_tProj (wfΣ := wfΣ) hh) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+    rewrite LazyReflect.lv_proj in HLh. inversion HLh as [|? ? _ HLh']; subst. inversion HLh' as [|? ? _ HLc]; subst.
+    destruct (IH _ _ hc HLc eq_refl) as [Hf]. constructor. apply vfh_mkApps. apply vfh_proj. exact Hf.
+  - (* a match on a δ-blocked scrutinee *)
+    destruct (LazyEngineFrag.ts_spine_inv decls tb lvl 0 (trans w) (IL.Icase ci pars pr c brs) args rfw
+      ltac:(intros ? ? ?; discriminate) ltac:(intros ? ?; discriminate) (eq_sym Ec)) as (th & targs & Et & Hna & Eh & _).
+    rewrite Et in pfw, HL.
+    destruct (LazyEngineFrag.tpos_mkApps_inv decls lvl L th targs Hna pfw HL) as (pfh & HLh & _).
+    destruct (LazyEngineFrag.ts_inv_case decls tb lvl 0 th ci pars pr c brs (LazyFrontOk.pfrag_rfrag _ _ pfh) Eh)
+      as (ci0 & p0 & c0 & brs0 & -> & -> & _).
+    destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
+    destruct (OriginSyntactic.tred_case_inv eh) as (p1 & c1 & brs1 & -> & _ & -> & _).
+    pose proof (PCUICNormalCaseComplete.typing_case_scrutinee hh) as hc.
+    assert (HLc : Forall L (LazyFront.leaves_at lvl decls 0 (trans c1))).
+    { apply Forall_forall. intros l Hl. apply (proj1 (Forall_forall _ _) HLh). rewrite LazyReflect.lv_case.
+      right; right. rewrite !in_app_iff. auto 6. }
+    destruct (IH _ _ hc HLc eq_refl) as [Hf]. constructor. apply vfh_mkApps. apply vfh_case. exact Hf.
+  - (* a fixpoint on a δ-blocked recursive argument *)
+    destruct (LazyEngineFrag.ts_spine_inv decls tb lvl 0 (trans w) (IL.Ifix mfix i) args rfw
+      ltac:(intros ? ? ?; discriminate) ltac:(intros ? ?; discriminate) (eq_sym Ec)) as (th & targs & Et & Hna & Eh & ->).
+    rewrite Et in pfw, HL.
+    destruct (LazyEngineFrag.tpos_mkApps_inv decls lvl L th targs Hna pfw HL) as (pfh & HLh & HLargs).
+    destruct (LazyReflect.ts_inv_fix decls tb lvl 0 th mfix i (LazyFrontOk.pfrag_rfrag _ _ pfh) Eh) as (mfix0 & -> & ->).
+    rewrite nth_error_map in Ed. destruct (nth_error mfix0 i) as [df|] eqn:Edf; cbn in Ed; [|discriminate].
+    injection Ed as <-. cbn [IL.fd_rarg] in Ea.
+    rewrite nth_error_map in Ea. destruct (nth_error targs (TemplateBasicAst.rarg df)) as [x|] eqn:Ex; cbn in Ea; [|discriminate].
+    injection Ea as <-.
+    destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh [es hh]]]]]].
+    destruct (OriginSyntactic.tred_fix_inv eh) as (mfix1 & -> & ->).
+    rewrite nth_error_map in Edf. destruct (nth_error mfix1 i) as [d1|] eqn:Ed1; cbn in Edf; [|discriminate].
+    injection Edf as <-. cbn [TemplateBasicAst.rarg OriginSyntactic.tred_erased_def] in Ex.
+    rewrite <- es, nth_error_map in Ex. destruct (nth_error spine (rarg d1)) as [arg|] eqn:Earg; cbn in Ex; [|discriminate].
+    injection Ex as <-.
+    pose proof (fst (OriginReady.spine_argument_typing hw Earg)) as harg.
+    assert (HLx : Forall L (LazyFront.leaves_at lvl decls 0 (trans (aa_arg arg)))).
+    { rewrite <- es in HLargs. apply Forall_map_inv in HLargs || idtac.
+      exact (proj2 (proj1 (Forall_forall _ _) HLargs arg (nth_error_In _ _ Earg))). }
+    destruct (IH _ _ harg HLx eq_refl) as [Hf]. constructor.
+    apply (vfh_fix Σ Γ mfix1 i spine (rarg d1) (subst0 (fix_subst mfix1) (dbody d1)) (aa_arg arg)); [|rewrite nth_error_map, Earg; reflexivity|exact Hf].
+    unfold unfold_fix. rewrite Ed1. reflexivity.
+Qed.
+
+End Transfer.
 
 (** At depth, on the engine's [whnf]: VL1 at δ off with the normality
     split ([whnf_s] or a δ-blocked code). *)
@@ -800,7 +936,8 @@ Theorem whnf_origin_at_off_split Δ n t A v v' :
   ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
       (EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u +
        (iflex (LazyFront.lp_F P) (canon (decls := decls) (tbd #|Γ0 ,,, Δ|) (trans u)) /\
-        LazyReadback.trbw v' = Some (canon (decls := decls) (tbd #|Γ0 ,,, Δ|) (trans u)))) ∥.
+        LazyReadback.trbw v' = Some (canon (decls := decls) (tbd #|Γ0 ,,, Δ|) (trans u)) /\
+        Forall (Ld #|Γ0 ,,, Δ|) (LazyFront.leaves_at lvl decls 0 (trans u)))) ∥.
 Proof.
   intros HΔ Hr ht _ Hw. destruct (prog_at_ext P Γ0 L0 HE FO0 Emr Hng Hbody Δ HΔ) as [FO Emr'].
   unfold vwhnf in Hw.
@@ -812,7 +949,27 @@ Proof.
     (LazyFront.lp_F P) (LazyFront.lp_body P) (Ld #|Γ0 ,,, Δ|) (LazyFront.lp_mr P) FO Emr' t A v x ht Hr Hne Hx)
     as [(u & Eu & ctu & _ & hnf)].
   constructor. exists u. unfold vdecode. rewrite Hx, Eu. split; [reflexivity|]. split; [exact ctu|].
-  destruct hnf as [hnf|[Hfl Ex]]; [left; exact hnf|right; split; [exact Hfl|rewrite Ex; reflexivity]].
+  destruct hnf as [hnf|[Hfl [Ex HLu]]]; [left; exact hnf|right; split; [exact Hfl|split; [rewrite Ex; reflexivity|exact HLu]]].
+Qed.
+
+(** **VL1 at depth, δ off, in full**: [ValueSpec.whnf_origin]'s
+    conclusion at [delta = false] ([whnf_d false Γ u = whnf_s Γ u +
+    flex_head Γ u]), under the invariant. *)
+Theorem whnf_origin_at_off_full Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf false n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
+      (EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u + vflex_head Σ (Γ0 ,,, Δ) u) ∥.
+Proof.
+  intros HΔ Hr ht Hd Hw. destruct (prog_at_ext P Γ0 L0 HE FO0 Emr Hng Hbody Δ HΔ) as [FO _].
+  destruct (whnf_origin_at_off_split Δ n t A v v' HΔ Hr ht Hd Hw) as [(u & Eu & ctu & hnf)].
+  destruct hnf as [hnf|(Hfl & _ & HLu)].
+  - constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. left; exact hnf.
+  - pose proof (snd (cumul_typing wfΣ _ Conv t u A ctu)) as hu.
+    destruct (iflex_flex wfΣ translated (Γ0 ,,, Δ) (tbd #|Γ0 ,,, Δ|) _ _ _ _ _ FO _ Hfl u A hu HLu eq_refl) as [Hf].
+    constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. right; exact Hf.
 Qed.
 
 End LoadedOff.
