@@ -449,10 +449,10 @@ Qed.
 Lemma Inv_iter n : Inv (Nat.iter n (closure_step Σ Γ lvl) cs0).
 Proof. induction n as [|n IH]; [apply Inv_cs0|cbn; apply Inv_step, IH]. Qed.
 
-Lemma Inv_closure : Inv (closure Σ Γ lvl t).
+Lemma Inv_closure p : Inv (closure p Σ Γ lvl t).
 Proof.
   unfold closure. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
-  destruct (iter_until_iter cs_done (closure_step Σ Γ lvl) closure_bound cs0) as [n ->]. apply Inv_iter.
+  destruct (iter_until_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
 Qed.
 
 (** *** The closure, when complete *)
@@ -523,7 +523,7 @@ Definition prog_of (Σ : E.global_declarations) (Γ : E.context) (π : policy) (
     (fun g => strip (gcode g)) code
     (lazy_checks (st_bad S) (cs_done C) ng code gcl).
 
-Lemma mk_lazy_prog_eq Σ Γ π t : mk_lazy_prog Σ Γ π t = prog_of Σ Γ π t (closure Σ Γ (front_level Σ) t).
+Lemma mk_lazy_prog_eq p Σ Γ π t : mk_lazy_prog p Σ Γ π t = prog_of Σ Γ π t (closure p Σ Γ (front_level Σ) t).
 Proof. reflexivity. Qed.
 
 Fixpoint checks_go (ng g : nat) (l : list (option il)) : bool :=
@@ -799,13 +799,13 @@ Proof.
   apply prog_of_facts; [exact HI|exact Hok].
 Qed.
 
-Lemma lazy_front_eq Σ Γ t : lazy_front Σ Γ t =
-  if lp_ok (prog_of Σ Γ lazy_policy t (closure Σ Γ (front_level Σ) t))
-  then Some (prog_of Σ Γ lazy_policy t (closure Σ Γ (front_level Σ) t)) else None.
+Lemma lazy_front_eq p Σ Γ t : lazy_front p Σ Γ t =
+  if lp_ok (prog_of Σ Γ lazy_policy t (closure p Σ Γ (front_level Σ) t))
+  then Some (prog_of Σ Γ lazy_policy t (closure p Σ Γ (front_level Σ) t)) else None.
 Proof. reflexivity. Qed.
 
 (** The front end satisfies its interface. *)
-Theorem lazy_front_facts : forall Σ Γ t P, lazy_front Σ Γ t = Some P -> front_facts Σ Γ t P.
+Theorem lazy_front_facts : forall p Σ Γ t P, lazy_front p Σ Γ t = Some P -> front_facts Σ Γ t P.
 Proof.
-  intros Σ Γ t P H. rewrite lazy_front_eq in H. exact (prog_of_facts' Σ Γ t _ P (Inv_closure Σ Γ (front_level Σ) t) H).
+  intros p Σ Γ t P H. rewrite lazy_front_eq in H. exact (prog_of_facts' Σ Γ t _ P (Inv_closure Σ Γ (front_level Σ) t p) H).
 Qed.

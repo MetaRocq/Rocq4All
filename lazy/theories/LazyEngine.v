@@ -6,7 +6,8 @@
     [tlink], moved as is), the weak-head readback
     ([LazyReadback.trbw], then [il_to_tterm] at depth [0]).  [n] is the
     depth fuel of both the run and the global slots (both monotone:
-    [ILLazyMono.whnf_mono], [tlink_mono]).  [None]: the front end
+    [ILLazyMono.whnf_mono], [tlink_mono]), and gives the front end's
+    search bound [front_bound n] (monotone: [LazyFrontOk.reduce_front_mono]).  [None]: the front end
     declined (only on untyped shapes, §2.3 of the plan), the fuel ran out
     ([is_bot]), or the decoding met no value.  Its type is
     [EngineSpec.LAZY_ENGINE.reduce]'s ([reduce_has_spec_type] below).
@@ -24,8 +25,9 @@ Import ListNotations.
 Module T := Ast.
 Module E := Ast.Env.
 
-Definition reduce_front (Σ : E.global_declarations) (Γ : E.context) (raw : T.term) : option lazy_prog :=
-  lazy_front Σ Γ raw.
+(** The front end's search runs under [front_bound n] steps (WP-D2 run 2). *)
+Definition reduce_front (n : nat) (Σ : E.global_declarations) (Γ : E.context) (raw : T.term) : option lazy_prog :=
+  lazy_front (front_bound n) Σ Γ raw.
 
 (** The run: the global table linked at fuel [n], the goal's code
     evaluated and forced. *)
@@ -42,7 +44,7 @@ Definition reduce_readback (P : lazy_prog) (v : tvalue) : option T.term :=
   end.
 
 Definition reduce (n : nat) (Σ : E.global_declarations) (Γ : E.context) (raw : T.term) : option T.term :=
-  match reduce_front Σ Γ raw with
+  match reduce_front n Σ Γ raw with
   | Some P => reduce_readback P (reduce_run n P)
   | None => None
   end.
