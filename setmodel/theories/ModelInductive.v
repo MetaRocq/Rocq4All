@@ -232,7 +232,6 @@ Record ind_closed (P : kername -> bool) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) : Prop := {
   ic_npars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params);
   ic_params : tclosed P 0 (List.rev mdecl.(ind_params));
-  ic_indices : tclosed P #|mdecl.(ind_params)| (List.rev idecl.(ind_indices));
   ic_ctors : Forall (fun cdecl =>
     tclosed P #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) /\
     forallb (wfm P (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices) /\
