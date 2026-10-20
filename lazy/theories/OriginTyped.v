@@ -1277,4 +1277,65 @@ Proof.
     |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
 Qed.
 
+(** ** Assembly
+
+    The three congruences not proved yet (see [## WP-C2 notes] in
+    [LAZY_PORT_PLAN.md]), stated exactly as the recursor hands them over. *)
+Abbreviation RPs := (fun Γ x y => red1a Σ Γ x y × red1a_sound Γ x y).
+
+Definition red1a_open_cases : Type :=
+  (forall Γ ci p params' c brs,
+     OnOne2 (RPs Γ) p.(pparams) params' ->
+     red1a_sound Γ (tCase ci p c brs) (tCase ci (set_pparams p params') c brs)) ×
+  (forall Γ mfix mfix' idx,
+     OnOne2 (fixdef_step RPs Γ) mfix mfix' -> red1a_sound Γ (tFix mfix idx) (tFix mfix' idx)) ×
+  (forall Γ mfix mfix' idx,
+     OnOne2 (fixdef_step RPs Γ) mfix mfix' -> red1a_sound Γ (tCoFix mfix idx) (tCoFix mfix' idx)).
+
+Lemma fixbody_step_body_step {Γ mfix mfix'} :
+  OnOne2 (fixbody_step RPs Γ mfix) mfix mfix' -> OnOne2 (body_step Γ mfix) mfix mfix'.
+Proof. intro o. eapply OnOne2_impl; [exact o|]. intros d d' [[r ih] e]. exact (r, (ih, e)). Qed.
+
+(** Every [red1a] step but those of [red1a_open_cases] is a conversion at
+    every type of its source. *)
+Theorem red1a_cumul_open (hguard : guard_red1a_stable) (hopen : red1a_open_cases)
+    Γ t u A :
+  typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht r. revert A ht.
+  destruct hopen as [hpar [hfixty hcofixty]].
+  change (red1a_sound Γ t u).
+  revert Γ t u r.
+  apply (red1a_rect_nested Σ red1a_sound).
+  - exact beta_sound.
+  - exact zeta_sound.
+  - exact rel_sound.
+  - exact delta_sound.
+  - exact iota_sound.
+  - exact fix_sound.
+  - exact cofix_proj_sound.
+  - exact proj_sound.
+  - intros; now apply prod_l_sound.
+  - intros; now apply prod_r_sound.
+  - intros; now apply lam_l_sound.
+  - intros; now apply lam_r_sound.
+  - intros; now apply let_d_sound.
+  - intros; now apply let_ty_sound.
+  - intros; now apply let_b_sound.
+  - intros; now apply app_l_sound.
+  - intros; now apply app_r_sound.
+  - intros; now apply ind_arg_sound.
+  - intros; now apply construct_arg_sound.
+  - exact hpar.
+  - intros; now apply case_ind_sound.
+  - intros; eapply case_ret_sound; eassumption.
+  - intros; now apply case_scr_sound.
+  - intros; eapply case_br_sound; eassumption.
+  - intros; now apply proj_c_sound.
+  - exact hfixty.
+  - intros; apply (fix_body_sound hguard). now apply fixbody_step_body_step.
+  - exact hcofixty.
+  - intros; apply (cofix_body_sound hguard). now apply fixbody_step_body_step.
+Qed.
+
 End OriginTyped.
