@@ -49,13 +49,9 @@ Proof.
   destruct (sound_in _ φ _ hm hwf eq_refl) as [snd _].
   destruct (snd [] _ _ ht) as [_ [hsem]].
   destruct hud as [_ [_ [v hv]]].
-  destruct (em_ind _ hm ind mdecl idecl u v (map (interp (genv_of decls) v (fun _ => ∅)) args) hd)
-    as [hi].
   enough (hF : FalseS) by destruct hF.
   pose proof (hsem v (fun _ => ∅) hv ttS) as h. cbn in h.
-  pose proof (transpS (fun X => _ ∈ X) hi h) as h'.
-  unfold ind_sem in h'. apply ZFincomp in h'. destruct (sndS h') as [k [bs [_ hf]]].
-  unfold ctor_fits in hf. rw hc in hf. destruct k; destruct hf.
+  destruct (em_noctors _ hm ind mdecl idecl u v _ _ hd hc h) as [hF]. exact hF.
 Qed.
 
 Definition sprop_consistency Σ na t hwf hni hna ht :=
