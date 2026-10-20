@@ -215,6 +215,330 @@ Defined.
 
 End Red1aRect.
 
+(** ** The static checks of a (co)fixpoint block under a step in a type
+
+    [wf_fixpoint] reads, for each definition, the inductive of the [rarg]-th
+    assumption of its type ([check_one_fix]: [decompose_prod_assum], then
+    [smash_context]); [wf_cofixpoint] the inductive of the conclusion
+    ([check_one_cofix]).  Both are stable under a [red1a] step of a type.
+
+    For [check_one_fix] the smashing is replaced by [arg_head], which walks
+    the type with an environment recording, for each binder in scope, the
+    inductive head of the let body it stands for (if any): a let-bound
+    variable is replaced by its body in the smashed context, and only the
+    head of the assumption's type is read. *)
+
+Section FixpointChecks.
+Context {cf : checker_flags} (Σ : global_env_ext).
+Local Open Scope nat_scope.
+
+Definition henv := nat -> option kername.
+Definition hcons (x : option kername) (e : henv) : henv :=
+  fun n => match n with 0 => x | S n => e n end.
+Definition hshift (j : nat) (e : henv) : henv := fun n => e (j + n).
+Definition hins (n : nat) (x : option kername) (e : henv) : henv :=
+  fun j => if Nat.ltb j n then e j else if Nat.eqb j n then x else e (j - 1).
+Definition hnone : henv := fun _ => None.
+
+Definition term_head (e : henv) (t : term) : option kername :=
+  match t with
+  | tInd (mkInd m _) _ _ => Some m
+  | tRel n => e n
+  | _ => None
+  end.
+
+Fixpoint arg_head (e : henv) (k : nat) (t : term) : option kername :=
+  match t with
+  | tProd _ _ _ A B => match k with 0 => term_head e A | S k => arg_head (hcons None e) k B end
+  | tLetIn _ _ b _ t _ => arg_head (hcons (term_head e b) e) k t
+  | _ => None
+  end.
+
+Lemma term_head_ext e e' t : (forall n, e n = e' n) -> term_head e t = term_head e' t.
+Proof. intro h. destruct t; cbn; auto. Qed.
+
+Lemma arg_head_ext e e' k t : (forall n, e n = e' n) -> arg_head e k t = arg_head e' k t.
+Proof.
+  induction t in e, e', k |- *; intro h; cbn; auto.
+  - destruct k; [now apply term_head_ext|]. apply IHt2. intros []; cbn; auto.
+  - apply IHt3. intros []; cbn; auto. now apply term_head_ext.
+Qed.
+
+Definition hle (e e' : henv) : Prop := forall n m, e n = Some m -> e' n = Some m.
+
+Lemma term_head_mono e e' t m : hle e e' -> term_head e t = Some m -> term_head e' t = Some m.
+Proof. intro h. destruct t; cbn; auto. Qed.
+
+Lemma arg_head_mono e e' k t m : hle e e' -> arg_head e k t = Some m -> arg_head e' k t = Some m.
+Proof.
+  induction t in e, e', k |- *; intro h; cbn; try discriminate.
+  - destruct k; [now apply term_head_mono|]. apply IHt2. intros [] m'; cbn; auto.
+  - apply IHt3. intros [] m'; cbn; auto. now apply term_head_mono.
+Qed.
+
+Lemma term_head_lift e j t : term_head e (lift j 0 t) = term_head (hshift j e) t.
+Proof.
+  destruct t; cbn; try reflexivity; try (destruct ind; reflexivity).
+Qed.
+
+Lemma term_head_subst e b n t :
+  term_head e (subst [b] n t) = term_head (hins n (term_head (hshift n e) b) e) t.
+Proof.
+  destruct t; cbn; try reflexivity; try (destruct ind; reflexivity).
+  - unfold hins. destruct (Nat.leb_spec n n0).
+    + destruct (n0 - n) eqn:ed.
+      * cbn. rw term_head_lift.
+        assert (n0 = n) as -> by lia. now rw PeanoNat.Nat.ltb_irrefl PeanoNat.Nat.eqb_refl.
+      * cbn. try rw nth_error_nil. cbn.
+        destruct (Nat.ltb_spec n0 n); try lia; destruct (Nat.eqb_spec n0 n); try lia;
+          try (f_equal; lia).
+    + cbn. destruct (Nat.ltb_spec n0 n); [reflexivity|lia].
+Qed.
+
+Lemma hins_hcons_eq n y e b j :
+  hins (S n) (term_head (hshift (S n) (hcons y e)) b) (hcons y e) j =
+  hcons y (hins n (term_head (hshift n e) b) e) j.
+Proof.
+  destruct j as [|j]; [reflexivity|].
+  change (hcons y (hins n (term_head (hshift n e) b) e) (S j))
+    with (hins n (term_head (hshift n e) b) e j).
+  unfold hins. change (Nat.ltb (S j) (S n)) with (Nat.ltb j n).
+  change (Nat.eqb (S j) (S n)) with (Nat.eqb j n).
+  destruct (Nat.ltb_spec j n); [reflexivity|]. destruct (Nat.eqb_spec j n).
+  - apply term_head_ext. intro i. reflexivity.
+  - destruct j as [|j]; [lia|].
+    replace (S (S j) - 1) with (S j) by lia. replace (S j - 1) with j by lia. reflexivity.
+Qed.
+
+(** Only one direction holds: a substituted variable in head position may
+    become a binder spine, which a variable never reads as. *)
+Lemma arg_head_subst e b n k t m :
+  arg_head (hins n (term_head (hshift n e) b) e) k t = Some m ->
+  arg_head e k (subst [b] n t) = Some m.
+Proof.
+  induction t in e, n, k |- *; cbn; try discriminate.
+  - destruct k; [rw term_head_subst; exact (fun h => h)|].
+    intro h. apply IHt2. erewrite arg_head_ext; [exact h|].
+    intro j. apply hins_hcons_eq.
+  - intro h. apply IHt3. erewrite arg_head_ext; [exact h|].
+    intro j. rw term_head_subst. apply hins_hcons_eq.
+Qed.
+
+(** The environment agrees with the context: an inductive head recorded for
+    a variable is the head of the let body it is bound to. *)
+Definition henv_ok (Γ : context) (e : henv) : Prop :=
+  forall n m, e n = Some m ->
+    exists decl body, nth_error Γ n = Some decl /\ decl.(decl_body) = Some body /\
+      term_head (hshift (S n) e) body = Some m.
+
+Lemma henv_ok_vass Γ e na s A : henv_ok Γ e -> henv_ok (Γ ,, vass na s A) (hcons None e).
+Proof.
+  intros h [|n] m; cbn; [discriminate|]. intro en.
+  destruct (h n m en) as [decl [body [e1 [e2 e3]]]]. exists decl, body. repeat split; auto;
+    try (rw -e3; apply term_head_ext; intro i; reflexivity).
+Qed.
+
+Lemma henv_ok_vdef Γ e na s a A : henv_ok Γ e -> henv_ok (Γ ,, vdef na s a A) (hcons (term_head e a) e).
+Proof.
+  intros h [|n] m; cbn.
+  - intro ea. eexists _, a. repeat split; auto;
+      try (rw -ea; apply term_head_ext; intro i; reflexivity).
+  - intro en. destruct (h n m en) as [decl [body [e1 [e2 e3]]]]. exists decl, body. repeat split; auto;
+      try (rw -e3; apply term_head_ext; intro i; reflexivity).
+Qed.
+
+Lemma mkApps_fix_shape mfix idx (args : list app_annot) :
+  (forall na sA sB A B, mkApps (tFix mfix idx) args <> tProd na sA sB A B) /\
+  (forall na sA a A t B, mkApps (tFix mfix idx) args <> tLetIn na sA a A t B) /\
+  (forall i u l, mkApps (tFix mfix idx) args <> tInd i u l) /\
+  (forall n, mkApps (tFix mfix idx) args <> tRel n).
+Proof.
+  destruct args as [|a args] using rev_ind; [repeat split; intros; discriminate|].
+  rw mkApps_app. repeat split; intros; discriminate.
+Qed.
+
+Ltac fix_shape_absurd :=
+  match goal with H : mkApps (tFix ?mf ?ix) ?ar = _ |- _ =>
+    let h1 := fresh in let h2 := fresh in let h3 := fresh in let h4 := fresh in
+    destruct (mkApps_fix_shape mf ix ar) as [h1 [h2 [h3 h4]]];
+    exfalso; first [exact (h1 _ _ _ _ _ H)|exact (h2 _ _ _ _ _ _ H)|exact (h3 _ _ _ H)|exact (h4 _ H)]
+  end.
+
+Lemma term_head_red1a {Γ t u e m} : red1a Σ Γ t u -> henv_ok Γ e ->
+  term_head e t = Some m -> term_head e u = Some m.
+Proof.
+  intros r ok. destruct t; cbn; try discriminate.
+  - intro en. destruct (ok _ _ en) as [decl [body [e1 [e2 e3]]]].
+    inversion r; subst; try fix_shape_absurd.
+    match goal with H : nth_error Γ _ = Some _, H' : decl_body _ = Some _ |- _ =>
+      rw H in e1; noconf e1; rw H' in e2; noconf e2 end.
+    now rw term_head_lift.
+  - intro em. inversion r; subst; try fix_shape_absurd. exact em.
+Qed.
+
+Lemma arg_head_red1a {Γ t u} : red1a Σ Γ t u -> forall e k m, henv_ok Γ e ->
+  arg_head e k t = Some m -> arg_head e k u = Some m.
+Proof.
+  induction 1; intros env kk mm ok; cbn; try discriminate; auto.
+  - intro h. apply arg_head_subst. erewrite arg_head_ext; [exact h|].
+    intros [|j]; unfold hins, hcons; cbn.
+    + apply term_head_ext. intro i. reflexivity.
+    + destruct (Nat.ltb_spec (S j) 0); [lia|]. replace (S j - 1) with j by lia. reflexivity.
+  - destruct (mkApps_fix_shape mfix idx args) as [h1 [h2 _]].
+    destruct (mkApps (tFix mfix idx) args) eqn:ea; cbn; try discriminate.
+    + now destruct (h1 _ _ _ _ _ eq_refl).
+    + now destruct (h2 _ _ _ _ _ _ eq_refl).
+  - destruct kk; [|auto]. intro h. eapply term_head_red1a; eassumption.
+  - destruct kk; [auto|]. apply IHX. now apply henv_ok_vass.
+  - apply arg_head_mono. intros [|n] m'; cbn; [|auto]. intro h. eapply term_head_red1a; eassumption.
+  - apply IHX. now apply henv_ok_vdef.
+Qed.
+
+(** [check_one_fix] is [arg_head] in the empty environment: [ahr] reads a
+    context outermost first as [arg_head] reads a binder spine, and the
+    smashed context's assumptions are read the same way. *)
+Fixpoint ahr (e : henv) (k : nat) (l : context) : option kername :=
+  match l with
+  | [] => None
+  | d :: l =>
+    match d.(decl_body) with
+    | None => match k with 0 => term_head e d.(decl_type) | S k => ahr (hcons None e) k l end
+    | Some b => ahr (hcons (term_head e b) e) k l
+    end
+  end.
+
+Lemma ahr_ext e e' k l : (forall n, e n = e' n) -> ahr e k l = ahr e' k l.
+Proof.
+  induction l as [|[na [b|] ty s] l ih] in e, e', k |- *; intro h; cbn; auto.
+  - apply ih. intros []; cbn; auto. now apply term_head_ext.
+  - destruct k; [now apply term_head_ext|]. apply ih. intros []; cbn; auto.
+Qed.
+
+Lemma arg_head_ahr e k t :
+  arg_head e k t = ahr e k (List.rev (decompose_prod_assum [] t).1).
+Proof.
+  induction t in e, k |- *; cbn; try reflexivity.
+  - rw (decompose_prod_assum_ctx [_] t2).
+    destruct (decompose_prod_assum [] t2) as [c u] eqn:ed. cbn.
+    rw /app_context List.rev_app_distr /=.
+    destruct k; [reflexivity|]. rw IHt2; try rw ed; reflexivity.
+  - rw (decompose_prod_assum_ctx [_] t3).
+    destruct (decompose_prod_assum [] t3) as [c u] eqn:ed. cbn.
+    rw /app_context List.rev_app_distr /=.
+    rw IHt3; try rw ed; reflexivity.
+Qed.
+
+Lemma ahr_subst_context e b n k Γ :
+  ahr e k (List.rev (subst_context [b] n Γ)) =
+  ahr (hins n (term_head (hshift n e) b) e) k (List.rev Γ).
+Proof.
+  revert e n k. induction Γ as [|d Γ ih] using rev_ind; intros e n k; [reflexivity|].
+  change (Γ ++ [d]) with ([d] ,,, Γ).
+  rw subst_context_app /app_context List.rev_app_distr /= List.rev_app_distr /=.
+  destruct d as [na [b0|] ty s]; cbn.
+  - rw ih. apply ahr_ext. intro j. rw term_head_subst. apply hins_hcons_eq.
+  - destruct k; [apply term_head_subst|].
+    rw ih. apply ahr_ext. intro j. apply hins_hcons_eq.
+Qed.
+
+Definition smashed_arg_head (k : nat) (ctx : context) : option kername :=
+  match nth_error (List.rev (smash_context [] ctx)) k with
+  | Some d => term_head hnone d.(decl_type)
+  | None => None
+  end.
+
+Lemma smashed_arg_head_ahr N k ctx : #|ctx| <= N ->
+  smashed_arg_head k ctx = ahr hnone k (List.rev ctx).
+Proof.
+  induction N as [|N ihN] in k, ctx |- *; intro hl.
+  - destruct ctx; [destruct k; reflexivity|cbn in hl; lia].
+  - destruct ctx as [|d ctx] using rev_ind; [destruct k; reflexivity|].
+    clear IHctx. rw length_app /= in hl.
+    rw List.rev_app_distr /=.
+    destruct d as [na [b|] ty s]; cbn.
+    + unfold smashed_arg_head. rw smash_context_app_def.
+      fold (smashed_arg_head k (subst_context [b] 0 ctx)).
+      rw ihN; [rw subst_context_length; lia|].
+      rw ahr_subst_context. apply ahr_ext. intros [|j]; unfold hins, hcons; cbn.
+      * apply term_head_ext. intro i. reflexivity.
+      * destruct (Nat.ltb_spec (S j) 0); [lia|]. replace (S j - 1) with j by lia. reflexivity.
+    + unfold smashed_arg_head. rw smash_context_app_ass List.rev_app_distr /=.
+      destruct k as [|k]; [reflexivity|].
+      change (smashed_arg_head k ctx = ahr (hcons None hnone) k (List.rev ctx)).
+      rw ihN; [lia|].
+      apply ahr_ext. intros []; reflexivity.
+Qed.
+
+Lemma check_one_fix_arg_head d :
+  check_one_fix d = arg_head hnone d.(rarg) d.(dtype).
+Proof.
+  destruct d as [na ty bo k s]. unfold check_one_fix. cbn.
+  rw arg_head_ahr. destruct (decompose_prod_assum [] ty) as [ctx concl]. cbn.
+  rw -(smashed_arg_head_ahr #|ctx| k ctx (le_n _)). unfold smashed_arg_head.
+  destruct nth_error as [argd|]; [|reflexivity].
+  destruct (decl_type argd); cbn; try reflexivity; destruct ind; reflexivity.
+Qed.
+
+Lemma check_one_fix_red1a {Γ d d' m} :
+  red1a Σ Γ d.(dtype) d'.(dtype) -> d.(rarg) = d'.(rarg) ->
+  check_one_fix d = Some m -> check_one_fix d' = Some m.
+Proof.
+  intros r e. rw !check_one_fix_arg_head -e.
+  apply (arg_head_red1a r). intros n m' h. discriminate h.
+Qed.
+
+(** The conclusion's inductive, for [check_one_cofix]. *)
+Definition concl_ind (t : term) : option kername :=
+  match (decompose_prod_assum [] t).2 with
+  | tInd (mkInd m _) _ _ => Some m
+  | _ => None
+  end.
+
+Lemma concl_ind_prod na sA sB A B : concl_ind (tProd na sA sB A B) = concl_ind B.
+Proof.
+  unfold concl_ind. cbn. rw (decompose_prod_assum_ctx [_] B).
+  now destruct (decompose_prod_assum [] B).
+Qed.
+
+Lemma concl_ind_let na sA a A t B : concl_ind (tLetIn na sA a A t B) = concl_ind t.
+Proof.
+  unfold concl_ind. cbn. rw (decompose_prod_assum_ctx [_] t).
+  now destruct (decompose_prod_assum [] t).
+Qed.
+
+Lemma concl_ind_subst s n t m : concl_ind t = Some m -> concl_ind (subst s n t) = Some m.
+Proof.
+  induction t in n |- *; cbn [subst]; try (unfold concl_ind; cbn; discriminate).
+  - rw !concl_ind_prod. apply IHt2.
+  - rw !concl_ind_let. apply IHt3.
+  - unfold concl_ind; cbn. exact (fun h => h).
+Qed.
+
+Lemma concl_ind_red1a {Γ t u m} : red1a Σ Γ t u -> concl_ind t = Some m -> concl_ind u = Some m.
+Proof.
+  induction 1; try rw !concl_ind_prod; try rw !concl_ind_let; auto;
+    try (unfold concl_ind; cbn; discriminate).
+  - apply concl_ind_subst.
+  - destruct (mkApps_fix_shape mfix idx args) as [h1 [h2 [h3 _]]].
+    unfold concl_ind. destruct (mkApps (tFix mfix idx) args) eqn:ea; cbn; try discriminate.
+    + now destruct (h1 _ _ _ _ _ eq_refl).
+    + now destruct (h2 _ _ _ _ _ _ eq_refl).
+    + now destruct (h3 _ _ _ eq_refl).
+Qed.
+
+Lemma check_one_cofix_concl_ind d : check_one_cofix d = concl_ind d.(dtype).
+Proof.
+  destruct d as [na ty bo k s]. unfold check_one_cofix, concl_ind. cbn.
+  destruct (decompose_prod_assum [] ty) as [ctx concl]. cbn.
+  destruct concl; cbn; try reflexivity; destruct ind; reflexivity.
+Qed.
+
+Lemma check_one_cofix_red1a {Γ d d' m} :
+  red1a Σ Γ d.(dtype) d'.(dtype) -> check_one_cofix d = Some m -> check_one_cofix d' = Some m.
+Proof. intro r. rw !check_one_cofix_concl_ind. exact (concl_ind_red1a r). Qed.
+
+End FixpointChecks.
+
 (** ** The typed origin lemma *)
 
 Section OriginTyped.
@@ -1277,20 +1601,175 @@ Proof.
     |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
 Qed.
 
+(** *** (Co)fixpoint types
+
+    A step in a declared type moves the block's context: every body is
+    carried to the new context ([alpha_fix_context_cc] and
+    [context_cumulativity_typing]), and the body whose own type moved is
+    retyped by the weakened induction hypothesis. *)
+
+Lemma wf_local_fix_context_types_gen {Γ} ds : forall Δ,
+  wf_local Σ (Γ ,,, Δ) -> All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+  wf_local Σ (Γ ,,, Δ ,,, fix_context_gen #|Δ| ds).
+Proof.
+  induction ds as [|d ds ih]; intros Δ hw hall; [exact hw|].
+  depelim hall. rw alpha_app_context_fix_context_gen_cons.
+  apply (ih (Δ ,, vass d.(dname) d.(dsort) (lift0 #|Δ| d.(dtype)))); [|exact hall].
+  apply localenv_cons_abs; [exact hw|].
+  destruct o as [hu [s0 [hty [es hr]]]].
+  exact (hu, (s0; (weakening Σ Γ Δ _ _ wfΣ hw hty, conj es hr))).
+Qed.
+
+Lemma wf_local_fix_context_types {Γ mfix} :
+  wf_local Σ Γ -> All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  wf_local Σ (Γ ,,, fix_context mfix).
+Proof.
+  intros hw hall. exact (wf_local_fix_context_types_gen mfix [] hw hall).
+Qed.
+
+Lemma All2_All_right' {A} {Q : A -> A -> Type} {P : A -> Type} l l' :
+  All2 Q l l' -> (forall x y, Q x y -> P y) -> All P l'.
+Proof. induction 1; intro h; constructor; eauto. Qed.
+
+Abbreviation type_step Γ := (fun d d' : def sort term =>
+  red1a Σ Γ d.(dtype) d'.(dtype) × red1a_sound Γ d.(dtype) d'.(dtype) ×
+  ((d.(dname), d.(dsort), d.(dbody), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dbody), d'.(rarg)))).
+
+Lemma type_step_typing {Γ mfix mfix'} :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  OnOne2 (type_step Γ) mfix mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ×
+  cumul_mfixpoint (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix'.
+Proof.
+  intros hw htys hbods o.
+  pose proof (hlen := OnOne2_length o).
+  assert (hn : #|fix_context mfix'| = #|fix_context mfix|) by now rw !fix_context_length.
+  (* the new types *)
+  assert (htys' : All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix').
+  { eapply OnOne2_All_All; [exact htys|exact o|].
+    intros [na ty bo k s] [na' ty' bo' k' s'] h [_ [ih e]]. cbn in e, ih |- *. noconf e.
+    destruct h as [hu [s0 [hty [es hr]]]]. cbn in es. subst s0.
+    exact (hu, (s; ((cumul_typing wfΣ _ _ _ _ _ (ih _ hty)).2, conj eq_refl hr))). }
+  pose proof (hw' := wf_local_fix_context_types hw htys').
+  pose proof (hcl := wf_local_closed_context hw).
+  (* the two block contexts, right to left *)
+  assert (rel : All2 (fun d' d =>
+      (cumulSpec0 typing Σ Γ Conv d'.(dtype) d.(dtype) (tSort d'.(dsort)))
+      × (Σ ;;; Γ |- d.(dtype) : tSort d'.(dsort))
+      × eq_binder_annot d'.(dname) d.(dname)
+      × compare_sort Σ Conv d'.(dsort) d.(dsort)) mfix' mfix).
+  { apply All2_sym.
+    eapply OnOne2_All_All2; [exact htys|exact o| |].
+    - intros [na ty bo k s] h. cbn. pose proof (hty := unlift_TypUniv h). cbn in hty.
+      repeat split; try reflexivity; try exact hty; now apply cumul_Refl.
+    - intros [na ty bo k s] [na' ty' bo' k' s'] h [_ [ih e]]. cbn in e, ih |- *. noconf e.
+      pose proof (hty := unlift_TypUniv h). cbn in hty. pose proof (c := ih _ hty).
+      repeat split; try reflexivity; try exact hty; now apply cumul_Sym. }
+  pose proof (cc := alpha_fix_context_cc (wfΣ := wfΣ) hw' rel).
+  split; [exact htys'|split].
+  - eapply All2_All_right'.
+    + eapply (@OnOne2_All_All2 _ _ _ (fun d d' => on_def_body (lift_typing1 (typing Σ))
+          (fix_context mfix') Γ d')); [exact (All_pair _ htys hbods)|exact o| |].
+      * intros [na ty bo k s] [ht [hb [s1 [hs1 [_ hr1]]]]]. cbn in *.
+        split; [|exists s1; split; [|split; [exact I|exact hr1]]].
+        -- rw hn. exact (context_cumulativity_typing (wfΣ := wfΣ) cc hw' hb).
+        -- rw hn. exact (context_cumulativity_typing (wfΣ := wfΣ) cc hw' hs1).
+      * intros [na ty bo k s] [na' ty' bo' k' s'] [ht [hb _]] [_ [ih e]].
+        cbn in e, ih |- *. noconf e.
+        destruct ht as [hu [s0 [hty [es hr]]]]. cbn in es, hty, hr. subst s0.
+        pose proof (c := ih _ hty).
+        pose proof (hty' := (cumul_typing wfΣ _ _ _ _ _ c).2).
+        pose proof (moved := context_cumulativity_typing (wfΣ := wfΣ) cc hw' hb).
+        pose proof (clift := weakening_cumulSpec0_0 (wfΣ := wfΣ) (Γ' := fix_context mfix') hw' hcl c).
+        pose proof (hsort' := weakening Σ Γ (fix_context mfix') _ _ wfΣ hw' hty').
+        cbn in clift, hsort'.
+        split; [|exists s; split; [exact hsort'|split; [exact I|exact hr]]].
+        rw -hn in moved. eapply type_Cumul; [exact moved|exact hsort'|exact clift].
+    + intros x y h. exact h.
+  - unfold cumul_mfixpoint.
+    eapply OnOne2_All_All2; [exact (All_pair _ htys hbods)|exact o| |].
+    + intros [na ty bo k s] [ht [hb _]]. cbn in *.
+      repeat split; try reflexivity.
+      all: apply cumul_Refl; first [exact (unlift_TypUniv ht)|exact hb].
+    + intros [na ty bo k s] [na' ty' bo' k' s'] [ht [hb _]] [_ [ih e]]. cbn in e, ih |- *. noconf e.
+      repeat split; try reflexivity.
+      all: first [exact (ih _ (unlift_TypUniv ht))|apply cumul_Refl; exact hb].
+Qed.
+
+Lemma OnOne2_map_option_out {A B} (f : A -> option B) (R : A -> A -> Type) l l' r :
+  OnOne2 R l l' -> (forall x y m, R x y -> f x = Some m -> f y = Some m) ->
+  map_option_out (map f l) = Some r -> map_option_out (map f l') = Some r.
+Proof.
+  intro o. induction o as [hd hd' tl h|hd tl tl' o ih] in r |- *; intro hf; cbn.
+  - destruct (f hd) eqn:e; [|discriminate]. rw (hf _ _ _ h e). exact (fun x => x).
+  - destruct (f hd); [|discriminate].
+    destruct (map_option_out (map f tl)) eqn:e; [|discriminate].
+    intro er. rw (ih _ hf eq_refl). exact er.
+Qed.
+
+Lemma fix_ty_sound (hguard : guard_red1a_stable) Γ mfix mfix' idx :
+  OnOne2 (type_step Γ) mfix mfix' ->
+  red1a_sound Γ (tFix mfix idx) (tFix mfix' idx).
+Proof.
+  intros o T ht.
+  pose proof (r := EngineSpec.ra_fix_ty Σ Γ mfix mfix' idx
+    (OnOne2_impl o (fun d d' h => (h.1, h.2.2)))).
+  destruct (inversion_tFix ht) as [decl [hw [hg [hnth [htys [hbods hwf]]]]]].
+  destruct (type_step_typing hw htys hbods o) as [htys' [hbods' hcm]].
+  assert (hwf' : wf_fixpoint Σ mfix').
+  { move: hwf. rw /wf_fixpoint /wf_fixpoint_gen.
+    move/andP => [hl hrest]. apply/andP; split.
+    - eapply OnOne2_forallb; [exact o| |exact hl].
+      intros [na ty bo k s] [na' ty' bo' k' s'] [_ [_ e]]. cbn in e. noconf e. exact (fun h => h).
+    - destruct (map_option_out (map check_one_fix mfix)) as [l|] eqn:em; [|discriminate].
+      erewrite (OnOne2_map_option_out check_one_fix _ mfix mfix' l o); [exact hrest| |exact em].
+      intros [na ty bo k s] [na' ty' bo' k' s'] m [rt [_ e]]. cbn in e, rt. noconf e.
+      apply (check_one_fix_red1a Σ (Γ := Γ)); [exact rt|reflexivity]. }
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_Fix;
+    [exact hnth|exact hw|exact hg|exact ((proj1 (hguard Γ mfix mfix' idx)) r hg)
+    |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
+Qed.
+
+Lemma cofix_ty_sound (hguard : guard_red1a_stable) Γ mfix mfix' idx :
+  OnOne2 (type_step Γ) mfix mfix' ->
+  red1a_sound Γ (tCoFix mfix idx) (tCoFix mfix' idx).
+Proof.
+  intros o T ht.
+  pose proof (r := EngineSpec.ra_cofix_ty Σ Γ mfix mfix' idx
+    (OnOne2_impl o (fun d d' h => (h.1, h.2.2)))).
+  destruct (inversion_tCoFix ht) as [decl [hw [hg [hnth [htys [hbods hwf]]]]]].
+  destruct (type_step_typing hw htys hbods o) as [htys' [hbods' hcm]].
+  assert (hwf' : wf_cofixpoint Σ mfix').
+  { move: hwf. rw /wf_cofixpoint /wf_cofixpoint_gen.
+    destruct (map_option_out (map check_one_cofix mfix)) as [l|] eqn:em; [|discriminate].
+    erewrite (OnOne2_map_option_out check_one_cofix _ mfix mfix' l o); [exact (fun h => h)| |exact em].
+    intros [na ty bo k s] [na' ty' bo' k' s'] m [rt [_ e]]. cbn in e, rt. noconf e.
+    apply (check_one_cofix_red1a Σ (Γ := Γ)); exact rt. }
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_CoFix;
+    [exact hnth|exact hw|exact hg|exact ((proj2 (hguard Γ mfix mfix' idx)) r hg)
+    |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
+Qed.
+
 (** ** Assembly
 
-    The three congruences not proved yet (see [## WP-C2 notes] in
+    The congruence not proved yet ([ra_case_par]) (see [## WP-C2 notes] in
     [LAZY_PORT_PLAN.md]), stated exactly as the recursor hands them over. *)
 Abbreviation RPs := (fun Γ x y => red1a Σ Γ x y × red1a_sound Γ x y).
 
 Definition red1a_open_cases : Type :=
-  (forall Γ ci p params' c brs,
+  forall Γ ci p params' c brs,
      OnOne2 (RPs Γ) p.(pparams) params' ->
-     red1a_sound Γ (tCase ci p c brs) (tCase ci (set_pparams p params') c brs)) ×
-  (forall Γ mfix mfix' idx,
-     OnOne2 (fixdef_step RPs Γ) mfix mfix' -> red1a_sound Γ (tFix mfix idx) (tFix mfix' idx)) ×
-  (forall Γ mfix mfix' idx,
-     OnOne2 (fixdef_step RPs Γ) mfix mfix' -> red1a_sound Γ (tCoFix mfix idx) (tCoFix mfix' idx)).
+     red1a_sound Γ (tCase ci p c brs) (tCase ci (set_pparams p params') c brs).
+
+Lemma fixdef_step_type_step {Γ mfix mfix'} :
+  OnOne2 (fixdef_step RPs Γ) mfix mfix' -> OnOne2 (type_step Γ) mfix mfix'.
+Proof. intro o. eapply OnOne2_impl; [exact o|]. intros d d' [[r ih] e]. exact (r, (ih, e)). Qed.
 
 Lemma fixbody_step_body_step {Γ mfix mfix'} :
   OnOne2 (fixbody_step RPs Γ mfix) mfix mfix' -> OnOne2 (body_step Γ mfix) mfix mfix'.
@@ -1303,7 +1782,6 @@ Theorem red1a_cumul_open (hguard : guard_red1a_stable) (hopen : red1a_open_cases
   typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
   intros ht r. revert A ht.
-  destruct hopen as [hpar [hfixty hcofixty]].
   change (red1a_sound Γ t u).
   revert Γ t u r.
   apply (red1a_rect_nested Σ red1a_sound).
@@ -1326,340 +1804,16 @@ Proof.
   - intros; now apply app_r_sound.
   - intros; now apply ind_arg_sound.
   - intros; now apply construct_arg_sound.
-  - exact hpar.
+  - exact hopen.
   - intros; now apply case_ind_sound.
   - intros; eapply case_ret_sound; eassumption.
   - intros; now apply case_scr_sound.
   - intros; eapply case_br_sound; eassumption.
   - intros; now apply proj_c_sound.
-  - exact hfixty.
+  - intros; apply (fix_ty_sound hguard). now apply fixdef_step_type_step.
   - intros; apply (fix_body_sound hguard). now apply fixbody_step_body_step.
-  - exact hcofixty.
+  - intros; apply (cofix_ty_sound hguard). now apply fixdef_step_type_step.
   - intros; apply (cofix_body_sound hguard). now apply fixbody_step_body_step.
 Qed.
 
 End OriginTyped.
-
-(** ** The static checks of a (co)fixpoint block under a step in a type
-
-    [wf_fixpoint] reads, for each definition, the inductive of the [rarg]-th
-    assumption of its type ([check_one_fix]: [decompose_prod_assum], then
-    [smash_context]); [wf_cofixpoint] the inductive of the conclusion
-    ([check_one_cofix]).  Both are stable under a [red1a] step of a type.
-
-    For [check_one_fix] the smashing is replaced by [arg_head], which walks
-    the type with an environment recording, for each binder in scope, the
-    inductive head of the let body it stands for (if any): a let-bound
-    variable is replaced by its body in the smashed context, and only the
-    head of the assumption's type is read. *)
-
-Section FixpointChecks.
-Context {cf : checker_flags} (Σ : global_env_ext).
-Local Open Scope nat_scope.
-
-Definition henv := nat -> option kername.
-Definition hcons (x : option kername) (e : henv) : henv :=
-  fun n => match n with 0 => x | S n => e n end.
-Definition hshift (j : nat) (e : henv) : henv := fun n => e (j + n).
-Definition hins (n : nat) (x : option kername) (e : henv) : henv :=
-  fun j => if Nat.ltb j n then e j else if Nat.eqb j n then x else e (j - 1).
-Definition hnone : henv := fun _ => None.
-
-Definition term_head (e : henv) (t : term) : option kername :=
-  match t with
-  | tInd (mkInd m _) _ _ => Some m
-  | tRel n => e n
-  | _ => None
-  end.
-
-Fixpoint arg_head (e : henv) (k : nat) (t : term) : option kername :=
-  match t with
-  | tProd _ _ _ A B => match k with 0 => term_head e A | S k => arg_head (hcons None e) k B end
-  | tLetIn _ _ b _ t _ => arg_head (hcons (term_head e b) e) k t
-  | _ => None
-  end.
-
-Lemma term_head_ext e e' t : (forall n, e n = e' n) -> term_head e t = term_head e' t.
-Proof. intro h. destruct t; cbn; auto. Qed.
-
-Lemma arg_head_ext e e' k t : (forall n, e n = e' n) -> arg_head e k t = arg_head e' k t.
-Proof.
-  induction t in e, e', k |- *; intro h; cbn; auto.
-  - destruct k; [now apply term_head_ext|]. apply IHt2. intros []; cbn; auto.
-  - apply IHt3. intros []; cbn; auto. now apply term_head_ext.
-Qed.
-
-Definition hle (e e' : henv) : Prop := forall n m, e n = Some m -> e' n = Some m.
-
-Lemma term_head_mono e e' t m : hle e e' -> term_head e t = Some m -> term_head e' t = Some m.
-Proof. intro h. destruct t; cbn; auto. Qed.
-
-Lemma arg_head_mono e e' k t m : hle e e' -> arg_head e k t = Some m -> arg_head e' k t = Some m.
-Proof.
-  induction t in e, e', k |- *; intro h; cbn; try discriminate.
-  - destruct k; [now apply term_head_mono|]. apply IHt2. intros [] m'; cbn; auto.
-  - apply IHt3. intros [] m'; cbn; auto. now apply term_head_mono.
-Qed.
-
-Lemma term_head_lift e j t : term_head e (lift j 0 t) = term_head (hshift j e) t.
-Proof.
-  destruct t; cbn; try reflexivity; try (destruct ind; reflexivity).
-Qed.
-
-Lemma term_head_subst e b n t :
-  term_head e (subst [b] n t) = term_head (hins n (term_head (hshift n e) b) e) t.
-Proof.
-  destruct t; cbn; try reflexivity; try (destruct ind; reflexivity).
-  - unfold hins. destruct (Nat.leb_spec n n0).
-    + destruct (n0 - n) eqn:ed.
-      * cbn. rw term_head_lift.
-        assert (n0 = n) as -> by lia. now rw PeanoNat.Nat.ltb_irrefl PeanoNat.Nat.eqb_refl.
-      * cbn. try rw nth_error_nil. cbn.
-        destruct (Nat.ltb_spec n0 n); try lia; destruct (Nat.eqb_spec n0 n); try lia;
-          try (f_equal; lia).
-    + cbn. destruct (Nat.ltb_spec n0 n); [reflexivity|lia].
-Qed.
-
-Lemma hins_hcons_eq n y e b j :
-  hins (S n) (term_head (hshift (S n) (hcons y e)) b) (hcons y e) j =
-  hcons y (hins n (term_head (hshift n e) b) e) j.
-Proof.
-  destruct j as [|j]; [reflexivity|].
-  change (hcons y (hins n (term_head (hshift n e) b) e) (S j))
-    with (hins n (term_head (hshift n e) b) e j).
-  unfold hins. change (Nat.ltb (S j) (S n)) with (Nat.ltb j n).
-  change (Nat.eqb (S j) (S n)) with (Nat.eqb j n).
-  destruct (Nat.ltb_spec j n); [reflexivity|]. destruct (Nat.eqb_spec j n).
-  - apply term_head_ext. intro i. reflexivity.
-  - destruct j as [|j]; [lia|].
-    replace (S (S j) - 1) with (S j) by lia. replace (S j - 1) with j by lia. reflexivity.
-Qed.
-
-(** Only one direction holds: a substituted variable in head position may
-    become a binder spine, which a variable never reads as. *)
-Lemma arg_head_subst e b n k t m :
-  arg_head (hins n (term_head (hshift n e) b) e) k t = Some m ->
-  arg_head e k (subst [b] n t) = Some m.
-Proof.
-  induction t in e, n, k |- *; cbn; try discriminate.
-  - destruct k; [rw term_head_subst; exact (fun h => h)|].
-    intro h. apply IHt2. erewrite arg_head_ext; [exact h|].
-    intro j. apply hins_hcons_eq.
-  - intro h. apply IHt3. erewrite arg_head_ext; [exact h|].
-    intro j. rw term_head_subst. apply hins_hcons_eq.
-Qed.
-
-(** The environment agrees with the context: an inductive head recorded for
-    a variable is the head of the let body it is bound to. *)
-Definition henv_ok (Γ : context) (e : henv) : Prop :=
-  forall n m, e n = Some m ->
-    exists decl body, nth_error Γ n = Some decl /\ decl.(decl_body) = Some body /\
-      term_head (hshift (S n) e) body = Some m.
-
-Lemma henv_ok_vass Γ e na s A : henv_ok Γ e -> henv_ok (Γ ,, vass na s A) (hcons None e).
-Proof.
-  intros h [|n] m; cbn; [discriminate|]. intro en.
-  destruct (h n m en) as [decl [body [e1 [e2 e3]]]]. exists decl, body. repeat split; auto;
-    try (rw -e3; apply term_head_ext; intro i; reflexivity).
-Qed.
-
-Lemma henv_ok_vdef Γ e na s a A : henv_ok Γ e -> henv_ok (Γ ,, vdef na s a A) (hcons (term_head e a) e).
-Proof.
-  intros h [|n] m; cbn.
-  - intro ea. eexists _, a. repeat split; auto;
-      try (rw -ea; apply term_head_ext; intro i; reflexivity).
-  - intro en. destruct (h n m en) as [decl [body [e1 [e2 e3]]]]. exists decl, body. repeat split; auto;
-      try (rw -e3; apply term_head_ext; intro i; reflexivity).
-Qed.
-
-Lemma mkApps_fix_shape mfix idx (args : list app_annot) :
-  (forall na sA sB A B, mkApps (tFix mfix idx) args <> tProd na sA sB A B) /\
-  (forall na sA a A t B, mkApps (tFix mfix idx) args <> tLetIn na sA a A t B) /\
-  (forall i u l, mkApps (tFix mfix idx) args <> tInd i u l) /\
-  (forall n, mkApps (tFix mfix idx) args <> tRel n).
-Proof.
-  destruct args as [|a args] using rev_ind; [repeat split; intros; discriminate|].
-  rw mkApps_app. repeat split; intros; discriminate.
-Qed.
-
-Ltac fix_shape_absurd :=
-  match goal with H : mkApps (tFix ?mf ?ix) ?ar = _ |- _ =>
-    let h1 := fresh in let h2 := fresh in let h3 := fresh in let h4 := fresh in
-    destruct (mkApps_fix_shape mf ix ar) as [h1 [h2 [h3 h4]]];
-    exfalso; first [exact (h1 _ _ _ _ _ H)|exact (h2 _ _ _ _ _ _ H)|exact (h3 _ _ _ H)|exact (h4 _ H)]
-  end.
-
-Lemma term_head_red1a {Γ t u e m} : red1a Σ Γ t u -> henv_ok Γ e ->
-  term_head e t = Some m -> term_head e u = Some m.
-Proof.
-  intros r ok. destruct t; cbn; try discriminate.
-  - intro en. destruct (ok _ _ en) as [decl [body [e1 [e2 e3]]]].
-    inversion r; subst; try fix_shape_absurd.
-    match goal with H : nth_error Γ _ = Some _, H' : decl_body _ = Some _ |- _ =>
-      rw H in e1; noconf e1; rw H' in e2; noconf e2 end.
-    now rw term_head_lift.
-  - intro em. inversion r; subst; try fix_shape_absurd. exact em.
-Qed.
-
-Lemma arg_head_red1a {Γ t u} : red1a Σ Γ t u -> forall e k m, henv_ok Γ e ->
-  arg_head e k t = Some m -> arg_head e k u = Some m.
-Proof.
-  induction 1; intros env kk mm ok; cbn; try discriminate; auto.
-  - intro h. apply arg_head_subst. erewrite arg_head_ext; [exact h|].
-    intros [|j]; unfold hins, hcons; cbn.
-    + apply term_head_ext. intro i. reflexivity.
-    + destruct (Nat.ltb_spec (S j) 0); [lia|]. replace (S j - 1) with j by lia. reflexivity.
-  - destruct (mkApps_fix_shape mfix idx args) as [h1 [h2 _]].
-    destruct (mkApps (tFix mfix idx) args) eqn:ea; cbn; try discriminate.
-    + now destruct (h1 _ _ _ _ _ eq_refl).
-    + now destruct (h2 _ _ _ _ _ _ eq_refl).
-  - destruct kk; [|auto]. intro h. eapply term_head_red1a; eassumption.
-  - destruct kk; [auto|]. apply IHX. now apply henv_ok_vass.
-  - apply arg_head_mono. intros [|n] m'; cbn; [|auto]. intro h. eapply term_head_red1a; eassumption.
-  - apply IHX. now apply henv_ok_vdef.
-Qed.
-
-(** [check_one_fix] is [arg_head] in the empty environment: [ahr] reads a
-    context outermost first as [arg_head] reads a binder spine, and the
-    smashed context's assumptions are read the same way. *)
-Fixpoint ahr (e : henv) (k : nat) (l : context) : option kername :=
-  match l with
-  | [] => None
-  | d :: l =>
-    match d.(decl_body) with
-    | None => match k with 0 => term_head e d.(decl_type) | S k => ahr (hcons None e) k l end
-    | Some b => ahr (hcons (term_head e b) e) k l
-    end
-  end.
-
-Lemma ahr_ext e e' k l : (forall n, e n = e' n) -> ahr e k l = ahr e' k l.
-Proof.
-  induction l as [|[na [b|] ty s] l ih] in e, e', k |- *; intro h; cbn; auto.
-  - apply ih. intros []; cbn; auto. now apply term_head_ext.
-  - destruct k; [now apply term_head_ext|]. apply ih. intros []; cbn; auto.
-Qed.
-
-Lemma arg_head_ahr e k t :
-  arg_head e k t = ahr e k (List.rev (decompose_prod_assum [] t).1).
-Proof.
-  induction t in e, k |- *; cbn; try reflexivity.
-  - rw (decompose_prod_assum_ctx [_] t2).
-    destruct (decompose_prod_assum [] t2) as [c u] eqn:ed. cbn.
-    rw /app_context List.rev_app_distr /=.
-    destruct k; [reflexivity|]. rw IHt2; try rw ed; reflexivity.
-  - rw (decompose_prod_assum_ctx [_] t3).
-    destruct (decompose_prod_assum [] t3) as [c u] eqn:ed. cbn.
-    rw /app_context List.rev_app_distr /=.
-    rw IHt3; try rw ed; reflexivity.
-Qed.
-
-Lemma ahr_subst_context e b n k Γ :
-  ahr e k (List.rev (subst_context [b] n Γ)) =
-  ahr (hins n (term_head (hshift n e) b) e) k (List.rev Γ).
-Proof.
-  revert e n k. induction Γ as [|d Γ ih] using rev_ind; intros e n k; [reflexivity|].
-  change (Γ ++ [d]) with ([d] ,,, Γ).
-  rw subst_context_app /app_context List.rev_app_distr /= List.rev_app_distr /=.
-  destruct d as [na [b0|] ty s]; cbn.
-  - rw ih. apply ahr_ext. intro j. rw term_head_subst. apply hins_hcons_eq.
-  - destruct k; [apply term_head_subst|].
-    rw ih. apply ahr_ext. intro j. apply hins_hcons_eq.
-Qed.
-
-Definition smashed_arg_head (k : nat) (ctx : context) : option kername :=
-  match nth_error (List.rev (smash_context [] ctx)) k with
-  | Some d => term_head hnone d.(decl_type)
-  | None => None
-  end.
-
-Lemma smashed_arg_head_ahr N k ctx : #|ctx| <= N ->
-  smashed_arg_head k ctx = ahr hnone k (List.rev ctx).
-Proof.
-  induction N as [|N ihN] in k, ctx |- *; intro hl.
-  - destruct ctx; [destruct k; reflexivity|cbn in hl; lia].
-  - destruct ctx as [|d ctx] using rev_ind; [destruct k; reflexivity|].
-    clear IHctx. rw length_app /= in hl.
-    rw List.rev_app_distr /=.
-    destruct d as [na [b|] ty s]; cbn.
-    + unfold smashed_arg_head. rw smash_context_app_def.
-      fold (smashed_arg_head k (subst_context [b] 0 ctx)).
-      rw ihN; [rw subst_context_length; lia|].
-      rw ahr_subst_context. apply ahr_ext. intros [|j]; unfold hins, hcons; cbn.
-      * apply term_head_ext. intro i. reflexivity.
-      * destruct (Nat.ltb_spec (S j) 0); [lia|]. replace (S j - 1) with j by lia. reflexivity.
-    + unfold smashed_arg_head. rw smash_context_app_ass List.rev_app_distr /=.
-      destruct k as [|k]; [reflexivity|].
-      change (smashed_arg_head k ctx = ahr (hcons None hnone) k (List.rev ctx)).
-      rw ihN; [lia|].
-      apply ahr_ext. intros []; reflexivity.
-Qed.
-
-Lemma check_one_fix_arg_head d :
-  check_one_fix d = arg_head hnone d.(rarg) d.(dtype).
-Proof.
-  destruct d as [na ty bo k s]. unfold check_one_fix. cbn.
-  rw arg_head_ahr. destruct (decompose_prod_assum [] ty) as [ctx concl]. cbn.
-  rw -(smashed_arg_head_ahr #|ctx| k ctx (le_n _)). unfold smashed_arg_head.
-  destruct nth_error as [argd|]; [|reflexivity].
-  destruct (decl_type argd); cbn; try reflexivity; destruct ind; reflexivity.
-Qed.
-
-Lemma check_one_fix_red1a {Γ d d' m} :
-  red1a Σ Γ d.(dtype) d'.(dtype) -> d.(rarg) = d'.(rarg) ->
-  check_one_fix d = Some m -> check_one_fix d' = Some m.
-Proof.
-  intros r e. rw !check_one_fix_arg_head -e.
-  apply (arg_head_red1a r). intros n m' h. discriminate h.
-Qed.
-
-(** The conclusion's inductive, for [check_one_cofix]. *)
-Definition concl_ind (t : term) : option kername :=
-  match (decompose_prod_assum [] t).2 with
-  | tInd (mkInd m _) _ _ => Some m
-  | _ => None
-  end.
-
-Lemma concl_ind_prod na sA sB A B : concl_ind (tProd na sA sB A B) = concl_ind B.
-Proof.
-  unfold concl_ind. cbn. rw (decompose_prod_assum_ctx [_] B).
-  now destruct (decompose_prod_assum [] B).
-Qed.
-
-Lemma concl_ind_let na sA a A t B : concl_ind (tLetIn na sA a A t B) = concl_ind t.
-Proof.
-  unfold concl_ind. cbn. rw (decompose_prod_assum_ctx [_] t).
-  now destruct (decompose_prod_assum [] t).
-Qed.
-
-Lemma concl_ind_subst s n t m : concl_ind t = Some m -> concl_ind (subst s n t) = Some m.
-Proof.
-  induction t in n |- *; cbn [subst]; try (unfold concl_ind; cbn; discriminate).
-  - rw !concl_ind_prod. apply IHt2.
-  - rw !concl_ind_let. apply IHt3.
-  - unfold concl_ind; cbn. exact (fun h => h).
-Qed.
-
-Lemma concl_ind_red1a {Γ t u m} : red1a Σ Γ t u -> concl_ind t = Some m -> concl_ind u = Some m.
-Proof.
-  induction 1; try rw !concl_ind_prod; try rw !concl_ind_let; auto;
-    try (unfold concl_ind; cbn; discriminate).
-  - apply concl_ind_subst.
-  - destruct (mkApps_fix_shape mfix idx args) as [h1 [h2 [h3 _]]].
-    unfold concl_ind. destruct (mkApps (tFix mfix idx) args) eqn:ea; cbn; try discriminate.
-    + now destruct (h1 _ _ _ _ _ eq_refl).
-    + now destruct (h2 _ _ _ _ _ _ eq_refl).
-    + now destruct (h3 _ _ _ eq_refl).
-Qed.
-
-Lemma check_one_cofix_concl_ind d : check_one_cofix d = concl_ind d.(dtype).
-Proof.
-  destruct d as [na ty bo k s]. unfold check_one_cofix, concl_ind. cbn.
-  destruct (decompose_prod_assum [] ty) as [ctx concl]. cbn.
-  destruct concl; cbn; try reflexivity; destruct ind; reflexivity.
-Qed.
-
-Lemma check_one_cofix_red1a {Γ d d' m} :
-  red1a Σ Γ d.(dtype) d'.(dtype) -> check_one_cofix d = Some m -> check_one_cofix d' = Some m.
-Proof. intro r. rw !check_one_cofix_concl_ind. exact (concl_ind_red1a r). Qed.
-
-End FixpointChecks.
