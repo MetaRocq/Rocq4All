@@ -1880,6 +1880,72 @@ Proof.
     rewrite lv_stab; [exact H1|]. eapply Forall_mp; [exact H1|]. intros x Hx E. subst. contradiction.
 Qed.
 
+(** ** 9j. Facts for the head-normality transfer *)
+
+Lemma nassum_branch_context ind md cd u u' P P' names F1 F2 :
+  tred_branch_context ind md cd u P names = Some F1 -> tred_branch_context ind md cd u' P' names = Some F2 ->
+  nassum_b (bodies F1) = nassum_b (bodies F2).
+Proof.
+  unfold tred_branch_context. intros H1 H2.
+  destruct (tred_parameter_values md u P) as [v1|]; [|discriminate].
+  destruct (tred_parameter_values md u' P') as [v2|]; [|discriminate].
+  rewrite (bodies_tred_context_names _ _ _ H1), (bodies_tred_context_names _ _ _ H2), !bodies_tred_subst_context,
+    !nassum_bsub, !bodies_map_si, !nassum_map_si. reflexivity.
+Qed.
+
+Lemma cv_go_ready md id ind u P R k brs : brs_ready ind md id u P k brs = true -> #|R| = #|P| ->
+  exists ctxs, cv_go md id ind u R k brs = Some ctxs.
+Proof.
+  revert k; induction brs as [|br brs IH]; intros k H HR; cbn in *; [eauto|].
+  destruct (nth_error _ k) as [cd|]; [|discriminate]. bsplit.
+  rewrite (is_some_branch_context ind md cd u u P R) in H by auto.
+  unfold lz_fields_context. destruct (tred_branch_context ind md cd u R (T.bcontext br)); [|discriminate].
+  destruct (IH (S k) H0 HR) as (ctxs & ->). eauto.
+Qed.
+
+Lemma fix_rel_ok_ts_conv Σ tb lvl d mfix i : forallb (fun df => rfrag Σ df.(B.dtype)) mfix = true ->
+  tred_fix_relevance mfix i = Some Relevant -> fix_rel_ok (fixmap Σ tb lvl d mfix) i = true.
+Proof.
+  unfold fix_rel_ok, fixmap, tred_fix_relevance. rewrite nth_error_map. intros Hf.
+  destruct (nth_error mfix i) as [df|] eqn:E; cbn; [|discriminate].
+  unfold fd_rel_ok; cbn. apply nth_error_In in E. apply forallb_forall with (x := df) in Hf; [|exact E].
+  rewrite itele_binder_ts by exact Hf. destruct (tred_telescope_binder _ _) as [na|]; cbn; [|discriminate].
+  intros [= E']. unfold rel_ok_binder. now rewrite E'.
+Qed.
+
+(** The IL's head normality as the engine's readback must produce it
+    (WP-D3): no head rule applies, and the head of the spine is not a λ
+    under an argument (a β-redex below the outermost application node,
+    which [redex_head] alone does not see on an n-ary spine). *)
+Definition iwhnf_head (rd : readings) (F : flags) (t : il) : bool :=
+  negb (redex_head rd F t) && match spine t with (Ilam _ _ _, _ :: _) => false | _ => true end.
+
+(** The head rules of [red1t] ([rt_cofix_proj] excepted: a projection of a
+    cofixpoint is the driver wrapper's step, [whnf_s]'s [ws_proj_cofix]). *)
+Inductive head_step (Σ : E.global_declarations) (Γ : E.context) : T.term -> Prop :=
+| hs_beta na A b a args : head_step Σ Γ (tApp (tLambda na A b) (a :: args))
+| hs_zeta na b A t : head_step Σ Γ (tLetIn na b A t)
+| hs_rel i d body : nth_error Γ i = Some d -> d.(B.decl_body) = Some body -> head_step Σ Γ (tRel i)
+| hs_delta c u cb body : tred_constant Σ c = Some cb -> cb.(E.cst_body) = Some body -> head_step Σ Γ (tConst c u)
+| hs_iota ci p c u args brs md id cd br fields values :
+    tred_inductive Σ ci.(ci_ind) = Some (md, id) ->
+    id.(E.ind_relevance) = Relevant ->
+    nth_error id.(E.ind_ctors) c = Some cd ->
+    nth_error brs c = Some br ->
+    tred_branch_context ci.(ci_ind) md cd p.(T.puinst) p.(T.pparams) br.(T.bcontext) = Some fields ->
+    ci.(ci_npar) <= #|args| ->
+    tred_context_values fields (skipn ci.(ci_npar) args) = Some values ->
+    head_step Σ Γ (tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs)
+| hs_fix mfix idx args narg fn arg :
+    tred_unfold false mfix idx = Some (narg, fn) ->
+    nth_error args narg = Some arg ->
+    tred_isConstruct_app arg = true ->
+    tred_fix_relevance mfix idx = Some Relevant ->
+    head_step Σ Γ (tApp (tFix mfix idx) args)
+| hs_proj p u args arg :
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    head_step Σ Γ (tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args)).
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
@@ -2524,5 +2590,93 @@ Qed.
 Corollary sn_cred_code π t : Acc (fun u v => red1t_sq v u) t -> rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) ->
   Acc (fun w v => cred rd glob F v w) (ILDecode.dsubst [] 0 (trans_at Σ tb lvl π 0 t)).
 Proof. intros. unfold ILDecode.dsubst. rewrite isubst_nil. apply sn_cred; auto. Qed.
+
+Lemma nth_error_combine_intro {A B} (C : list A) (D : list B) k x y :
+  nth_error C k = Some x -> nth_error D k = Some y -> nth_error (combine C D) k = Some (x, y).
+Proof.
+  revert D k; induction C as [|c C IH]; intros [|dd D] [|k] H1 H2; cbn in *; try discriminate; auto.
+  congruence.
+Qed.
+
+(** **Head normality transfers** (WP-D1): if the IL reading of the code
+    of [t] is head normal ([iwhnf_head], what the weak-head readback
+    produces, WP-D3), then [t] has no [red1t] head redex. *)
+Theorem head_normal_transfer t :
+  f_beta F = true -> f_zeta F = true -> f_iota F = true -> f_fix F = true -> (forall q, f_proj F q = true) ->
+  rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) -> head_step Σ Γ t -> iwhnf_head rd F (ts 0 t) = false.
+Proof.
+  intros Fb Fz Fi Ff Fp Hf HL Hs. unfold iwhnf_head.
+  destruct Hs as [na A b a args|na b A t0|i decl body En Eb|c u cb body Ec Eb
+                 |ci p c u args brs md id cd br fields values Eind Erel Ecd Ebr Efl Hnp Evl
+                 |mfix idx args narg fn arg Hu Ha Hc Hrel|p u args arg Ha].
+  - rewrite tr_app_strict, tr_lam. cbn [map]. rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
+    apply andb_false_r.
+  - rewrite tr_let. cbn. rewrite Fz. reflexivity.
+  - rewrite tr_rel. cbn [Nat.ltb Nat.leb]. rewrite lv_rel in HL. cbn in HL. inversion HL as [|? ? Ha _]; subst.
+    cbn [redex_head]. rewrite Nat.sub_0_r in *. rewrite (fh_delta FH _ Ha). cbn. rewrite En, Eb. reflexivity.
+  - rewrite tr_const. rewrite lv_const in HL. inversion HL as [|? ? Ha _]; subst.
+    cbn [redex_head]. rewrite (fh_delta FH _ Ha). cbn. unfold tred_constant in Ec. unfold lz_lookup.
+    destruct (tred_lookup Σ c) as [[cb'|]|]; try discriminate. injection Ec as ->. rewrite Eb. reflexivity.
+  - pose proof Hf as Hf0. unfold rfrag in Hf. cbn [htest rnode] in Hf. bsplit. fold (rfrag Σ) in *.
+    pose proof HL as HL0. rewrite lv_case in HL. fsplitL.
+    rewrite lv_mkApps, lv_ctor in *. fsplitL.
+    rewrite tr_case, tr_mkApps, tr_ctor. cbn [redex_head]. rewrite Fi. rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
+    cbn [ctor_redex andb].
+    match goal with Hl : L (Lctor _ _ _) |- _ => destruct (fh_ctor FH _ _ _ Hl) as [Hr Hk] end.
+    rewrite Hr, Hk.
+    (* the case is not frozen *)
+    match goal with H : case_ready Σ ci p brs = true |- _ => unfold case_ready in H; rewrite Eind in H; apply andb_prop in H as [_ Hbr] end.
+    destruct (cv_go_ready md id (ci_ind ci) (T.puinst p) (T.pparams p) (lz_param_rels #|T.pparams p| #|case_indices p|) 0 brs Hbr)
+      as (ctxs & Ecv).
+    { unfold lz_param_rels. rewrite List.length_rev, length_map, length_seq. reflexivity. }
+    assert (Ecv' : case_view Σ ci p brs = Some ctxs) by (rewrite case_view_go; unfold lz_inductive; rewrite Eind, Erel; exact Ecv).
+    cbn [cinfo_of ci_ind_i ci_npar_i]. rewrite Ecv'. cbn [is_frozen]. rewrite Nat.eqb_refl. cbn [andb].
+    pose proof (cv_go_lengths _ _ _ _ _ _ _ _ Ecv) as Hlens.
+    destruct (nth_error ctxs c) as [cvk|] eqn:Ecvk.
+    2:{ apply nth_error_None in Ecvk. apply nth_error_Some_length in Ebr. apply Forall2_length in Hlens. lia. }
+    unfold case_ctxs. rewrite Ecv'.
+    destruct lvl as [|l] eqn:El.
+    { exfalso. apply (fh_nobad FH). match goal with H6 : Forall L (case_leaves _ _ _ _ _) |- _ =>
+        unfold case_leaves in H6; rewrite Ecv' in H6; inversion H6; assumption end. }
+    rewrite (nth_error_combine_intro _ _ c _ (trans_at Σ tb (S l) strict_policy (#|T.bcontext br| + 0) (T.bbody br)))
+      by (rewrite nth_error_map; first [rewrite Ecvk; reflexivity | rewrite Ebr; reflexivity]).
+    destruct (cv_go_nth _ _ _ _ _ _ _ _ _ _ _ Ecv Ecvk Ebr) as (cd' & FR & Ecd' & EFR & ->). cbn in Ecd'.
+    rewrite Ecd in Ecd'. injection Ecd' as <-.
+    cbn [fst]. rewrite iassum_nassum_ctx_trans, map_map. cbn [snd].
+    change (map (fun x => B.decl_body x) FR) with (bodies FR).
+    rewrite (nassum_branch_context _ _ _ _ _ _ _ _ _ _ EFR Efl), length_map.
+    apply tred_context_values_actx in Evl as [Hl _]. rewrite length_skipn in Hl.
+    replace #|args| with (ci_npar ci + nassum_b (bodies fields)) by lia. rewrite Nat.eqb_refl. reflexivity.
+  - assert (Hne : args <> []) by (intros ->; destruct narg; discriminate).
+    pose proof Hf as Hf0. unfold rfrag in Hf. cbn [htest rnode] in Hf. bsplit. fold (rfrag Σ) in *. fall.
+    rewrite tr_app_strict, tr_fix.
+    destruct (mkIApps_nonnil_app (Ifix (fixmap Σ tb lvl 0 mfix) idx) (map (ts 0) args)) as (f0 & a0 & E);
+      [destruct args; [congruence|discriminate]|].
+    unfold fixmap in E. rewrite E. cbn [redex_head]. rewrite <- E.
+    rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
+    assert (Hfx : fix_rel_ok (fixmap Σ tb lvl 0 mfix) idx = true).
+    { apply fix_rel_ok_ts_conv; [|exact Hrel].
+      unfold rfrag in Hf0. cbn [htest rnode napp_node andb] in Hf0. bsplit.
+      match goal with H : forallb (fun d => _ && _) mfix = true |- _ => rename H into Hm end.
+      apply forallb_forall. intros x Hx. eapply forallb_forall in Hm; [|exact Hx]. bsplit. assumption. }
+    unfold fixmap in Hfx. rewrite Ff, Hfx.
+    unfold tred_unfold in Hu. unfold iunfold_fix. rewrite nth_error_map.
+    destruct (nth_error mfix idx) as [df|] eqn:Edf; cbn in Hu |- *; [|discriminate]. injection Hu as <- _.
+    unfold iis_constructor. rewrite nth_error_map, Ha. cbn.
+    rewrite iis_ctor_app_ts, Hc by (match goal with H3 : Forall (fun x => rfrag Σ x = true) args |- _ =>
+      eapply Forall_forall in H3; [exact H3|eapply nth_error_In; eauto] end).
+    rewrite orb_true_r. reflexivity.
+  - rewrite lv_proj in HL. fsplitL. rewrite lv_mkApps, lv_ctor in *. fsplitL.
+    rewrite tr_proj, tr_mkApps, tr_ctor. cbn [redex_head]. rewrite Fp.
+    rewrite spine_mkIApps_head by (intros ? ? ?; discriminate). cbn [ctor_redex andb].
+    match goal with Hl : L (Lctor _ _ _) |- _ => destruct (fh_ctor FH _ _ _ Hl) as [Hr Hk] end.
+    match goal with Hl : L (Lproj _) |- _ => destruct (fh_proj FH _ Hl) as (Hpi & Hpn & Hpa) end.
+    rewrite Hr, Hk, Hpi, Hpn, Hpa, Nat.eqb_refl. cbn. rewrite nth_error_map, Ha; reflexivity.
+Qed.
+
+Corollary head_normal_no_head_step t :
+  f_beta F = true -> f_zeta F = true -> f_iota F = true -> f_fix F = true -> (forall q, f_proj F q = true) ->
+  rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) -> iwhnf_head rd F (ts 0 t) = true -> ~ head_step Σ Γ t.
+Proof. intros Fb Fz Fi Ff Fp Hf HL Hw Hs. rewrite (head_normal_transfer t) in Hw; auto; discriminate. Qed.
 
 End Reflect.
