@@ -23,12 +23,8 @@ il2/ILStepCalc.v
 il2/ILStepLemmas.v
 il2/Thunk.v
 
-# WP-A2a (FixRel, definitions and machine) changes the tree evaluator's fix
-# rows; the five proof files below re-prove its soundness, termination and
-# monotonicity under the new rule and are WP-A2b's.  They are out of the
-# build until WP-A2b restores these lines.
-# il2/ILLazySound.v
-# il2/ILLazyMono.v
-# il2/ILLazyTermBase.v
-# il2/ILLazyTerm.v
-# il2/ILLazyTermInst.v
+il2/ILLazySound.v
+il2/ILLazyMono.v
+il2/ILLazyTermBase.v
+il2/ILLazyTerm.v
+il2/ILLazyTermInst.v

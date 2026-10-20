@@ -386,7 +386,7 @@ Lemma enter_fix_S : forall fn mfix rho i all skip, enter_fix F mr (S n) G fn mfi
   | Some d =>
       if skip then grab F mr n G fn (fd_body d) (tfix_env_from mfix rho (length mfix)) all true
       else
-        if f_fix F && Nat.ltb (fd_rarg d) (length all) then
+        if f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length all) then
           match nth_error all (fd_rarg d) with
           | Some (Tthunk _ th) =>
               if is_bot (Thunk.force th) then Tbot
@@ -399,7 +399,7 @@ Lemma enter_fix_S : forall fn mfix rho i all skip, enter_fix F mr (S n) G fn mfi
 Proof. reflexivity. Qed.
 
 Lemma grabrec_S : forall fn d rho all, grabrec F mr (S n) G fn d rho all =
-  if f_fix F && Nat.ltb (fd_rarg d) (length all) &&
+  if f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length all) &&
      match nth_error all (fd_rarg d) with Some a => tis_ctor a | None => false end then
     if f_beta F || Nat.eqb (tnest_arity (fd_body d)) 0 then grab F mr n G fn (fd_body d) rho all true
     else Taccu (TAclos (Tclos (fd_body d) rho)) all
@@ -607,7 +607,7 @@ Definition bind_nest_spec (n : nat) : Prop := forall G fn t env rest all skip,
 Definition enter_fix_spec (n : nat) : Prop := forall G mfix rho i all skip,
   gtab_ok G -> twf (Tfix mfix rho i) -> Forall twf all ->
   (skip = true -> f_fix F = true /\ f_beta F = true /\
-     exists d, nth_error mfix i = Some d /\
+     exists d, nth_error mfix i = Some d /\ fd_rel_ok d = true /\
        exists a, nth_error all (fd_rarg d) = Some a /\ tis_ctor a = true) ->
   enter_fix F mr n G (Tfix mfix rho i) mfix rho i all skip <> Tbot ->
   twf (enter_fix F mr n G (Tfix mfix rho i) mfix rho i all skip) /\
@@ -616,7 +616,7 @@ Definition enter_fix_spec (n : nat) : Prop := forall G mfix rho i all skip,
 
 Definition grabrec_spec (n : nat) : Prop := forall G mfix rho i d all,
   gtab_ok G -> twf (Tfix mfix rho i) -> Forall twf all -> nth_error mfix i = Some d ->
-  (f_fix F = true -> forall a, nth_error all (fd_rarg d) = Some a -> is_thunk a = false) ->
+  (f_fix F = true -> fd_rel_ok d = true -> forall a, nth_error all (fd_rarg d) = Some a -> is_thunk a = false) ->
   grabrec F mr n G (Tfix mfix rho i) d (tfix_env_from mfix rho (length mfix)) all <> Tbot ->
   twf (grabrec F mr n G (Tfix mfix rho i) d (tfix_env_from mfix rho (length mfix)) all) /\
   forall tf tall, tdec (Tfix mfix rho i) tf -> tdecs all tall ->
@@ -791,8 +791,9 @@ Proof.
         rewrite <- mkIApps_app. inversion Hf' as [? ? es Hes| | | | | | |]; subst.
         apply (Hd es _ _ Hes Hf' (tdecs_app _ _ _ _ Hts Has)). apply ired_refl.
     + destruct (IHef G mfix rho i (pargs ++ a :: args) skip HG Hwf Hall) as [Hw Hd].
-      * intros ->. cbn in Hpo. destruct Hpo as (d & Ed & Hfx & Hb & (a' & Ea & Hct) & _).
-        split; [exact Hfx|]. split; [exact Hb|]. exists d. split; [exact Ed|]. exists a'. split; [|exact Hct].
+      * intros ->. cbn in Hpo. destruct Hpo as (d & Ed & Hfx & Hrl & Hb & (a' & Ea & Hct) & _).
+        split; [exact Hfx|]. split; [exact Hb|]. exists d. split; [exact Ed|]. split; [exact Hrl|].
+        exists a'. split; [|exact Hct].
         rewrite nth_error_app1; [exact Ea|]. apply nth_error_Some. congruence.
       * exact Hne.
       * split; [exact Hw|]. intros T as_ HT Has. inversion HT as [|? ? ? tf ts Hf' Hts| | | | | |]; subst.
@@ -926,12 +927,12 @@ Proof. intros [] H; try discriminate; reflexivity. Qed.
 
 (** The fix step on the decoding of a fixpoint value applied to [tall]. *)
 Lemma fix_step_dec : forall mfix rho i d tf es0 tall a tc,
-  f_fix F = true -> nth_error mfix i = Some d -> iclosed (length rho) (Ifix mfix i) = true ->
+  f_fix F = true -> fd_rel_ok d = true -> nth_error mfix i = Some d -> iclosed (length rho) (Ifix mfix i) = true ->
   tdecs rho es0 -> tf = dsubst es0 0 (Ifix mfix i) -> forallb (iclosed 0) tall = true ->
   nth_error tall (fd_rarg d) = Some tc -> tis_ctor a = true -> tdec a tc ->
   R (mkIApps tf tall) (mkIApps (dsubst (ifix_subst (ILStepCalc.fix_dec es0 mfix) ++ es0) 0 (fd_body d)) tall).
 Proof.
-  intros mfix rho i d tf es0 tall a tc Hfx Ed Hc Hes -> Hcl Et Hct Ha. apply ired_step.
+  intros mfix rho i d tf es0 tall a tc Hfx Hrl Ed Hc Hes -> Hcl Et Hct Ha. apply ired_step.
   eapply ILStepCalc.fix_red; eauto.
   - exact (tdecs_closed _ _ Hes).
   - rewrite <- (tdecs_length _ _ Hes). exact Hc.
@@ -955,8 +956,8 @@ Proof.
     assert (Hlt' : (fd_rarg d <? length all) = true) by (apply Nat.ltb_lt; exact Hlt).
     assert (Hle : (length all <=? fd_rarg d) = false) by (apply Nat.leb_gt; exact Hlt).
     rewrite Hlt', Hle in Hne |- *.
-    destruct (f_fix F && true && tis_ctor a) eqn:EA.
-    + rewrite Bool.andb_true_r in EA. apply andb_prop in EA as [Hfx Hct].
+    destruct (f_fix F && fd_rel_ok d && true && tis_ctor a) eqn:EA.
+    + rewrite Bool.andb_true_r in EA. apply andb_prop in EA as [EA Hct]. apply andb_prop in EA as [Hfx Hrl].
       assert (Hfix : forall tf tall, tdec (Tfix mfix rho i) tf -> tdecs all tall ->
         exists ES, tdecs (tfix_env_from mfix rho (length mfix)) ES /\
           R (mkIApps tf tall) (mkIApps (dsubst ES 0 (fd_body d)) tall)).
@@ -969,7 +970,7 @@ Proof.
                     HG Hfn Henv Hall Hcb Hfb) as [Hw Hd].
         -- intros Hb Hl. rewrite Hb in EB. cbn in EB. apply Nat.eqb_eq in EB.
            apply tnest_arity_lam in Hl. contradiction.
-        -- intros Hb Hlt2. cbn. exists d. split; [exact Ed|]. split; [exact Hfx|]. split; [exact Hb|].
+        -- intros Hb Hlt2. cbn. exists d. split; [exact Ed|]. split; [exact Hfx|]. split; [exact Hrl|]. split; [exact Hb|].
            split; [|exact Hlt2]. exists a. auto.
         -- exact Hne.
         -- split; [exact Hw|]. intros tf tall Htf Hta. destruct (Hfix tf tall Htf Hta) as (ES & HES & Hr).
@@ -984,7 +985,7 @@ Proof.
       * constructor; [|apply Forall_skipn'; exact Hall].
         econstructor; [exact (Forall_nth_error _ _ _ _ Hall En)|exact Hfn|apply Forall_firstn'; exact Hall|exact Ed| |].
         -- rewrite length_firstn. lia.
-        -- intros Hfx. rewrite Hfx in EA. cbn in EA. split; [exact EA|]. apply (Hnt Hfx a eq_refl).
+        -- intros Hfx Hrl. rewrite Hfx, Hrl in EA. cbn in EA. split; [exact EA|]. apply (Hnt Hfx Hrl a eq_refl).
       * intros tf tall Htf Hta. destruct (tdecs_nth _ _ _ _ Hta En) as (tc & Etc & Hac).
         exists (mkIApps (Iapp (mkIApps tf (firstn (fd_rarg d) tall)) tc) (skipn (S (fd_rarg d)) tall)). split.
         -- constructor; [constructor; [exact Hac|constructor; [exact Htf|]]|].
@@ -1029,14 +1030,14 @@ Proof.
   rewrite enter_fix_S, Ed in Hne |- *.
   destruct skip.
   - (* re-entering a skip pap: the recursive argument is a constructor *)
-    destruct (Hskip eq_refl) as (Hfx & Hb & d' & Ed' & a & Ea & Hct). rewrite Ed in Ed'. injection Ed' as <-.
+    destruct (Hskip eq_refl) as (Hfx & Hb & d' & Ed' & Hrl & a & Ea & Hct). rewrite Ed in Ed'. injection Ed' as <-.
     pose proof (twf_tfix_env_from F mr glob mfix rho i (length mfix) Hfn (le_n _)) as Henv.
     destruct (IHg G (Tfix mfix rho i) (fd_body d) (tfix_env_from mfix rho (length mfix)) all true HG Hfn Henv Hall)
       as [Hw Hd].
     + rewrite length_tfix_env_from. eapply fix_body_closed; eauto.
     + eapply fix_body_ok; eauto.
     + intros Hb'. rewrite Hb in Hb'. discriminate.
-    + intros _ Hlt. cbn. exists d. split; [exact Ed|]. split; [exact Hfx|]. split; [exact Hb|].
+    + intros _ Hlt. cbn. exists d. split; [exact Ed|]. split; [exact Hfx|]. split; [exact Hrl|]. split; [exact Hb|].
       split; [|exact Hlt]. exists a. auto.
     + exact Hne.
     + split; [exact Hw|]. intros tf tall Htf Hta.
@@ -1044,8 +1045,8 @@ Proof.
       destruct (tdecs_nth _ _ _ _ Hta Ea) as (tc & Etc & Hac).
       apply (Hd _ _ tall (tdecs_fix_env mfix rho es0 i Hes0 Hc) Htf Hta).
       eapply fix_step_dec; eauto. exact (tdecs_closed _ _ Hta).
-  - destruct (f_fix F && (fd_rarg d <? length all)) eqn:EA.
-    + apply andb_prop in EA as [Hfx Hlt]. apply Nat.ltb_lt in Hlt.
+  - destruct (f_fix F && fd_rel_ok d && (fd_rarg d <? length all)) eqn:EA.
+    + apply andb_prop in EA as [EA Hlt]. apply andb_prop in EA as [Hfx Hrl]. apply Nat.ltb_lt in Hlt.
       destruct (nth_error all (fd_rarg d)) as [a|] eqn:En.
       2:{ apply nth_error_None in En. lia. }
       assert (Hwa : twf a) by exact (Forall_nth_error _ _ _ _ Hall En).
@@ -1056,7 +1057,7 @@ Proof.
         destruct (is_bot (Thunk.force th)) eqn:Eb; [exfalso; apply Hne; reflexivity|].
         destruct (IHgr G mfix rho i d (treplace (fd_rarg d) (Thunk.force th) all) HG Hfn
                     (Forall_replace _ _ _ _ Hall Hw') Ed) as [Hw Hd].
-        - intros _ a' Ea'. rewrite nth_error_replace in Ea' by exact Hlt. apply Some_inj in Ea'. subst a'. exact Hnt.
+        - intros _ _ a' Ea'. rewrite nth_error_replace in Ea' by exact Hlt. apply Some_inj in Ea'. subst a'. exact Hnt.
         - exact Hne.
         - split; [exact Hw|]. intros tf tall Htf Hta.
           destruct (tdecs_nth _ _ _ _ Hta En) as (tr & Etr & Htr).
@@ -1067,10 +1068,10 @@ Proof.
           exists u'. split; [exact Hu'|]. eapply ired_trans; [|exact Hr'].
           rewrite (nth_split tall (fd_rarg d) tr Etr) at 1. apply ired_mkIApps_arg. exact Hr. }
       all: destruct (IHgr G mfix rho i d all HG Hfn Hall Ed) as [Hw Hd];
-        [intros _ a' Ea'; rewrite En in Ea'; injection Ea' as <-; reflexivity|exact Hne|];
+        [intros _ _ a' Ea'; rewrite En in Ea'; injection Ea' as <-; reflexivity|exact Hne|];
         split; [exact Hw|]; intros tf tall Htf Hta; exact (Hd tf tall Htf Hta).
     + destruct (IHgr G mfix rho i d all HG Hfn Hall Ed) as [Hw Hd].
-      * intros Hfx a' Ea'. rewrite Hfx in EA. cbn in EA. apply Nat.ltb_ge in EA.
+      * intros Hfx Hrl a' Ea'. rewrite Hfx, Hrl in EA. cbn in EA. apply Nat.ltb_ge in EA.
         apply nth_error_None in EA. congruence.
       * exact Hne.
       * split; [exact Hw|]. intros tf tall Htf Hta. exact (Hd tf tall Htf Hta).

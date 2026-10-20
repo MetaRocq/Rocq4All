@@ -1,7 +1,8 @@
-# WP-A2a — FixRel, definitions and machine (packet)
+# WP-A2 (A2a + A2b) — FixRel in the IL calculus, the tree evaluator and its proofs (packet)
 
-Branch `lp-A2a` (from `lazy-port` at `a7cac86ba`).  Details and the
-deviation in `LAZY_PORT_PLAN.md`, "WP-A2a notes".
+Branch `lp-A2a` (from `lazy-port` at `a7cac86ba`), reviewed as one with
+WP-A2b.  Details in `LAZY_PORT_PLAN.md`, "WP-A2a notes" and "WP-A2b
+notes".  Items 1-5 are A2a, item 6 is A2b.
 
 ## What was done
 
@@ -58,6 +59,24 @@ deviation in `LAZY_PORT_PLAN.md`, "WP-A2a notes".
    `itele_binder_dsubst`, `fd_rel_ok_dsubst` (code ⇒ decoding),
    `fd_rel_ok_dsubst_eq` (equality when the code's binder is found).
 
+6. **WP-A2b: the five proof files re-proved and back in the build**
+   (`ILLazySound ILLazyMono ILLazyTermBase ILLazyTerm ILLazyTermInst`).
+   - Unfolding equations (definitional restatements, `reflexivity`):
+     `ILLazySound.enter_fix_S`/`grabrec_S`,
+     `ILLazyTermBase.uenter_fix_S`/`ugrabrec_S` test `f_fix F &&
+     fd_rel_ok d && …` as the machine does.
+   - Internal specifications (not headline statements) gain the FixRel
+     premise where a fix step is taken: `ILLazySound.enter_fix_spec`
+     (skip clause: `… nth_error mfix i = Some d /\ fd_rel_ok d = true /\
+     …`), `grabrec_spec` (`f_fix F = true -> fd_rel_ok d = true -> forall
+     a, … -> is_thunk a = false`), `fix_step_dec` (`fd_rel_ok d = true`);
+     `ILLazyTerm.Henter` (skip clause, as `enter_fix_spec`),
+     `fix_step_ok` (`fd_rel_ok d = true`).
+   - Proof scripts: the `destruct (f_fix F && …)` case splits split the
+     extra conjunct; `ILLazyMono` §11's `cex_mfix` gets the type `Iprod
+     cex_na (Irel 0) (Irel 0)` (with `Irel 0` it is no telescope, so it
+     is blocked and `cex_right` would not be `Tbot`).
+
 ## How relevance reaches the IL
 
 Through the fixpoint type already stored in each `Ifix` component; no
@@ -78,33 +97,37 @@ Corollary inormal_no_cred : forall rd glob F t u, inormal rd F t = true -> ~ cre
 `ILLazyInv`: `twf`/`twf_atom`/`pap_ok`/`gtab_ok` unchanged in text
 except the two `fd_rel_ok d = true` premises in item 4.
 
-## Deviation: WP-A2b's five files are out of the build
+## Headline theorems (A2b acceptance): statements unchanged
 
-They cannot compile once the machine changes, unless A2b's proofs are
-done (first error: `ILLazySound.v:399`, `enter_fix_S`, the unfolding
-equation, "Unable to unify … enter_fix F mr (S n) G fn mfix rho i all
-skip").  `ILLazySound ILLazyMono ILLazyTermBase ILLazyTerm
-ILLazyTermInst` are commented out in `lazy/_RocqProject.in` (marker
-`# WP-A2b restores`), text untouched.  So `whnf_sound`, `eval_halts`,
-`eval_mono` have no `Print Assumptions` at this gate.  The list of sites
-left for A2b is in the plan's WP-A2a notes (including `ILLazyMono`'s
-counterexample `cex_mfix`, whose type must become a telescope).
+`whnf_sound` (`ILLazySound.v:1665`), `eval_halts` (`ILLazyTerm.v:2665`),
+`eval_mono` (`ILLazyMono.v:535`), `whnf_mono` (`:587`), `tlink_mono`
+(`:608`), `eval_halts_c` (`ILLazyTermInst.v:80`), `halts_env_c` (`:90`):
+**no statement changed**; `git diff lazy-port -- lazy/il2` touches none
+of their lines (FixRel enters only through `twf`'s two premises, item 4,
+and the machine's definitions).  The A2a-time deviation (the five files
+out of the build) is resolved.
 
 ## Checks
 
 - Build: `opam exec --switch=plazy-dev -- ./configure.sh local; opam exec
-  --switch=plazy-dev -- make -j8 lazy` after `make -C lazy clean`: rc 0, 14 files (13 il2 + `EngineSpec`), 14 s wall; warnings only.
+  --switch=plazy-dev -- make -C lazy clean; opam exec --switch=plazy-dev
+  -- make -j8 lazy`: rc 0, 19 files (the 18 closure files + `EngineSpec`),
+  44 s wall; warnings only.
 - `grep -n "Admitted\|admit\." lazy/il2/*.v lazy/theories/*.v`: empty;
   no new `Axiom`/`Parameter`.
 - `diff -r il2/theories lazy/il2` (excluding build products): differences
-  in `ILRed.v`, `ILLazyMachine.v`, `ILLazyInv.v`, `ILStepCalc.v` (this WP)
-  and `ILLazyMono.v` (WP-A1's split); `Only in il2/theories` for every
+  in `ILRed.v`, `ILLazyMachine.v`, `ILLazyInv.v`, `ILStepCalc.v` (A2a),
+  `ILLazySound.v`, `ILLazyTermBase.v`, `ILLazyTerm.v` (A2b) and
+  `ILLazyMono.v` (WP-A1's split, A2b); `ILLazyTermInst.v` unchanged; `Only in il2/theories` for every
   file not moved or dropped.
 - `Print Assumptions` (scratch file, `rocq c -R il2 IL2 -R
   ../utils/theories MetaRocq.Utils -R ../common/theories MetaRocq.Common`)
   of `ihead_redex_head`, `cred_has_redex`, `inormal_no_cred`,
   `fd_rel_ok_dsubst_eq`, `ILStepCalc.fix_red`, `ILStepCalc.fix_rel_dec`,
-  `ILLazyInv.twf`: `Closed under the global context` (each).
+  `ILLazyInv.twf` (A2a) and `ILLazySound.whnf_sound`,
+  `ILLazyTerm.eval_halts`, `ILLazyMono.eval_mono`, `whnf_mono`,
+  `tlink_mono`, `eval_mono_loose_false`, `ILLazyTermInst.eval_halts_c`,
+  `halts_env_c` (A2b): `Closed under the global context` (each).
 - Probe (same scratch file, `vm_compute`, flags all on): `whnf` of
   `Iapp (Ifix [(_, Iprod (na r) A A, 0, Ilam (na r) A (Ictor 1))] 0)
   (Ictor 0)` is `Tblock 1 …` (unfolded) for `r = Relevant` and `Taccu
@@ -121,3 +144,9 @@ counterexample `cex_mfix`, whose type must become a telescope).
 - `rel_ok_binder` is the only definition that decides the non-telescope
   case; the proofs that read its `None` value are `fd_rel_ok_dsubst` and
   `fd_rel_ok_dsubst_eq`.
+- The plan's A2b reviewer item "the blocked-fix case of the decoding
+  lemma produces a `redex_head = false` term" has no object in the
+  closure: `whnf_sound` claims a well-formed value decoding to an `ired`
+  reduct, not normality (normality is WP-D3's new lemma on `tvalue`
+  shapes).  What D3 needs for it is `fd_rel_ok_dsubst_eq` (A2a) plus
+  `twa_fix`'s premise.

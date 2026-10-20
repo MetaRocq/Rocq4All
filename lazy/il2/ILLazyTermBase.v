@@ -311,7 +311,7 @@ Lemma uenter_fix_S : forall fn mfix rho i all skip, enter_fix F mr (S n) G fn mf
   | Some d =>
       if skip then grab F mr n G fn (fd_body d) (tfix_env_from mfix rho (length mfix)) all true
       else
-        if f_fix F && Nat.ltb (fd_rarg d) (length all) then
+        if f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length all) then
           match nth_error all (fd_rarg d) with
           | Some (Tthunk _ th) =>
               if is_bot (Thunk.force th) then Tbot
@@ -324,7 +324,7 @@ Lemma uenter_fix_S : forall fn mfix rho i all skip, enter_fix F mr (S n) G fn mf
 Proof. reflexivity. Qed.
 
 Lemma ugrabrec_S : forall fn d rho all, grabrec F mr (S n) G fn d rho all =
-  if f_fix F && Nat.ltb (fd_rarg d) (length all) &&
+  if f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length all) &&
      match nth_error all (fd_rarg d) with Some a => tis_ctor a | None => false end then
     if f_beta F || Nat.eqb (tnest_arity (fd_body d)) 0 then grab F mr n G fn (fd_body d) rho all true
     else Taccu (TAclos (Tclos (fd_body d) rho)) all

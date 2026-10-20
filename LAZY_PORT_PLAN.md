@@ -926,3 +926,35 @@ BB5, Equations' `gcd`), name it before B2.
   §11's counterexample `cex_mfix` (`:687`), whose type `Irel 0` is now
   not a telescope, so the fixpoint is blocked and `cex_right` no longer
   reduces to `Tbot` — give it the type `Iprod cex_na (Irel 0) (Irel 0)`.
+
+## WP-A2b notes
+
+- **The A2a deviation is resolved.**  `ILLazySound`, `ILLazyMono`,
+  `ILLazyTermBase`, `ILLazyTerm`, `ILLazyTermInst` are back in
+  `lazy/_RocqProject.in`; `make -C lazy clean && make -j8 lazy` builds the
+  18 closure files and `EngineSpec`.  Packet (A2a and A2b together):
+  `lazy/gates/WP-A2.md` (renamed from `WP-A2a.md`).
+- **Statements.**  `whnf_sound`, `eval_halts`, `eval_mono`, `whnf_mono`,
+  `tlink_mono`, `eval_halts_c`, `halts_env_c` are unchanged in text and
+  closed under the global context.  Changed, all by a FixRel premise or
+  test only: the unfolding equations `enter_fix_S`/`grabrec_S`
+  (`ILLazySound`) and `uenter_fix_S`/`ugrabrec_S` (`ILLazyTermBase`); the
+  internal specifications `enter_fix_spec`, `grabrec_spec`,
+  `fix_step_dec` (`ILLazySound`), `Henter`, `fix_step_ok` (`ILLazyTerm`).
+- **`cex_mfix`** (`ILLazyMono` §11) has the type `Iprod cex_na (Irel 0)
+  (Irel 0)`: the counterexample needs an unblocked fixpoint.
+- **The site count** was smaller than §2.2's estimate (≈ 35 for A2b):
+  4 equations, 5 internal specifications, ~15 proof-script lines.  No
+  proof needed a new argument: every fired fix row already had `f_fix F
+  = true` in hand, and `fd_rel_ok d = true` travels next to it to
+  `ILStepCalc.fix_red`; the blocked rows are the fix-off rows.
+- **Non-telescope case** stays isolated in `ILRed.rel_ok_binder None`;
+  no A2b proof reads its value (only `fd_rel_ok_dsubst` and
+  `fd_rel_ok_dsubst_eq` do, both in `ILRed.v`).
+- **D3** (head normality of the result): the plan's A2b reviewer item
+  ("the blocked-fix case of the decoding lemma produces a `redex_head =
+  false` term") has no object here, since `whnf_sound` claims reduction,
+  not normality.  D3 gets it from `twa_fix`'s premise (with fix on and
+  `fd_rel_ok d`, the recursive argument is forced and not a constructor)
+  and from `fd_rel_ok_dsubst_eq` (a blocked component decodes to a
+  blocked one when its binder is found on the code).
