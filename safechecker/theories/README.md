@@ -99,13 +99,18 @@ Function and record eta also reduce both subjects before comparing their
 bodies or projections. Their recursive forests are strictly smaller than the
 retained endpoint forest, which is bounded by the original one.
 
-The remaining branch premise concerns value comparison: additional mismatches
-and coverage of the exposed value classifiers. There are no remaining type or neutral branches in this
+The remaining branch premise concerns coverage of the exposed value classifiers.
+There are no remaining type or neutral branches in this
 premise. Their argument and branch comparisons still rely on the shared
 induction, so `template_split_joint_induction` is not yet a global termination theorem.
 Both assigned types and both subjects are weak-head normal in this residual
 premise. [`TemplateConversionTwoContextsEtaCoverage.v`](TemplateConversionTwoContextsEtaCoverage.v)
 proves that eta dispatch covers the remaining function and record types.
+[`TemplateConversionTwoContextsConstructorMismatch.v`](TemplateConversionTwoContextsConstructorMismatch.v)
+proves rejection of a constructor against an opaque neutral or cofixpoint in
+either direction, before any argument reader runs. The opaque and cofixpoint
+classifiers use the complete guarded recognizers, including blocked singleton
+cases.
 
 [`TemplateConversionTwoContextsCases.v`](TemplateConversionTwoContextsCases.v)
 composes parameter, scrutinee, predicate-return and branch comparisons under the
