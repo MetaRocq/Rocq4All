@@ -34,6 +34,8 @@ Proof. induction l; cbn; intros H; constructor; apply Forall_app in H; tauto. Qe
 Lemma Forall_map_inv {A B} (P : B -> Prop) (f : A -> B) l : Forall P (map f l) -> Forall (fun x => P (f x)) l.
 Proof. induction l; cbn; intros H; inversion H; constructor; auto. Qed.
 
+Definition is_some {A} (o : option A) : bool := match o with Some _ => true | None => false end.
+
 (** ** 1. Unfolding equations of the front end's recursive functions *)
 
 Definition names_ctxs (brs : list (T.branch T.term)) : list (list (aname * option il)) :=
@@ -612,3 +614,164 @@ Proof.
     replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. reflexivity.
 Qed.
 End Subst.
+
+(** ** 7. IL inversions *)
+
+Definition nonapp (h : il) : Prop := forall f a, h <> Iapp f a.
+
+Lemma mkIApps_inj h h' l l' : nonapp h -> nonapp h' -> mkIApps h l = mkIApps h' l' -> h = h' /\ l = l'.
+Proof.
+  intros H H' E. apply (f_equal spine) in E. rewrite !spine_mkIApps_head in E by auto. now injection E.
+Qed.
+
+Lemma mkIApps_nonapp_eq h l x : nonapp x -> mkIApps h l = x -> l = [] /\ h = x.
+Proof.
+  intros Hx E. destruct l as [|a l] using rev_ind; [auto|]. rewrite mkIApps_snoc in E. subst. exfalso. eapply Hx; eauto.
+Qed.
+
+Lemma mkIApps_nonnil_app h l : l <> [] -> exists f a, mkIApps h l = Iapp f a.
+Proof.
+  intros Hl. destruct l as [|a l] using rev_ind; [congruence|]. rewrite mkIApps_snoc. eauto.
+Qed.
+
+Section Inv.
+Variables (rd : readings) (glob : nat -> il) (F : flags).
+
+Lemma cred_spine : forall l h Y, cred rd glob F (mkIApps h l) Y ->
+  (exists h', cred rd glob F h h' /\ Y = mkIApps h' l) \/
+  (exists l1 a a' l2, l = l1 ++ a :: l2 /\ cred rd glob F a a' /\ Y = mkIApps h (l1 ++ a' :: l2)) \/
+  (exists l1 l2 Z, l = l1 ++ l2 /\ l1 <> [] /\ ihead rd glob F (mkIApps h l1) Z /\
+                   iclosed 0 (mkIApps h l1) = true /\ Y = mkIApps Z l2).
+Proof.
+  induction l as [|a l IH] using rev_ind; intros h Y HY.
+  - left. exists Y. auto.
+  - rewrite mkIApps_snoc in HY. inversion HY; subst.
+    + right; right. exists (l ++ [a]), [], Y. rewrite app_nil_r, mkIApps_snoc. repeat split; auto.
+    + destruct (IH h f' H2) as [(h' & Hh & ->)|[(l1 & b & b' & l2 & -> & Hb & ->)|(l1 & l2 & Z & -> & Hn & Hz & Hc & ->)]].
+      * left. exists h'. rewrite mkIApps_snoc. auto.
+      * right; left. exists l1, b, b', (l2 ++ [a]). split; [rewrite <- app_assoc; reflexivity|]. split; [auto|].
+        replace (l1 ++ b' :: l2 ++ [a]) with ((l1 ++ b' :: l2) ++ [a]) by (rewrite <- app_assoc; reflexivity).
+        now rewrite mkIApps_snoc.
+      * right; right. exists l1, (l2 ++ [a]), Z. rewrite app_assoc, mkIApps_snoc. repeat split; auto.
+    + right; left. exists l, a, a', []. rewrite mkIApps_snoc. auto.
+Qed.
+
+Lemma cred_atom g Y : cred rd glob F (Iatom g) Y -> f_delta F g = true /\ Y = glob g.
+Proof.
+  intros H. inversion H; subst. inversion H0; subst; auto.
+  match goal with E : mkIApps (Ifix _ _) _ = Iatom _ |- _ =>
+    apply mkIApps_nonapp_eq in E; [destruct E; discriminate|intros ? ? ?; discriminate] end.
+Qed.
+
+Lemma ihead_spine h l Z : nonapp h -> l <> [] -> ihead rd glob F (mkIApps h l) Z ->
+  (exists na A b a, h = Ilam na A b /\ l = [a] /\ f_beta F = true /\ Z = isubst [a] 0 b) \/
+  (exists mfix i narg fn, h = Ifix mfix i /\ f_fix F = true /\ fix_rel_ok mfix i = true /\
+     iunfold_fix mfix i = Some (narg, fn) /\ iis_constructor narg l = true /\ Z = mkIApps fn l).
+Proof.
+  intros Hh Hl HZ. destruct (mkIApps_nonnil_app h l Hl) as (f & a & E). inversion HZ; subst; try congruence.
+  - left. clear E. destruct l as [|a' l] using rev_ind; [congruence|]. clear IHl. rewrite mkIApps_snoc in H. injection H as H1 ->.
+    symmetry in H1. apply mkIApps_nonapp_eq in H1 as [-> ->]; [|intros ? ? ?; discriminate].
+    exists na, A, b, a'. auto.
+  - right. apply mkIApps_inj in H as [<- <-]; [|intros ? ? ?; discriminate|exact Hh]. do 4 eexists. eauto 10.
+Qed.
+End Inv.
+
+(** ** 8. The syntactic fragment [rfrag]
+
+    What the reflection needs of a source term, hereditarily: no shape the
+    front end declines or [red1t] does not read ([tVar], [tEvar],
+    primitives, arrays, casts), application spines in [mkApps]-normal form
+    ([PCUICToTemplate.trans]'s output), and every case [ready]: its
+    inductive declared, its predicate context and every branch context
+    buildable, as [red1t]'s congruences under binders require
+    ([rt_case_ret], [rt_case_br]).  Each is true on erasures of typed terms. *)
+
+Fixpoint brs_ready ind md (id : E.one_inductive_body) u (pars : list T.term) k (brs : list (T.branch T.term)) : bool :=
+  match brs with
+  | [] => true
+  | br :: brs =>
+      match nth_error id.(E.ind_ctors) k with
+      | Some cd => is_some (tred_branch_context ind md cd u pars br.(T.bcontext)) && brs_ready ind md id u pars (S k) brs
+      | None => false
+      end
+  end.
+
+Definition case_ready (Σ : E.global_declarations) ci (p : T.predicate T.term) brs : bool :=
+  match tred_inductive Σ ci.(ci_ind) with
+  | Some (md, id) => is_some (tred_predicate_context ci md id p) && brs_ready ci.(ci_ind) md id p.(T.puinst) p.(T.pparams) 0 brs
+  | None => false
+  end.
+
+Definition rnode (Σ : E.global_declarations) (t : T.term) : bool :=
+  match t with
+  | tVar _ | tEvar _ _ | tCast _ _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => false
+  | tApp _ _ => napp_node t
+  | tCase ci p _ brs => case_ready Σ ci p brs
+  | _ => true
+  end.
+
+Definition rfrag (Σ : E.global_declarations) : T.term -> bool := htest (rnode Σ).
+
+Lemma brs_ready_nth ind md id u pars k brs n br : brs_ready ind md id u pars k brs = true -> nth_error brs n = Some br ->
+  exists cd Δ, nth_error id.(E.ind_ctors) (k + n) = Some cd /\ tred_branch_context ind md cd u pars br.(T.bcontext) = Some Δ.
+Proof.
+  revert k n; induction brs as [|b brs IH]; intros k [|n] H E; cbn in *; try discriminate.
+  - injection E as <-. destruct (nth_error _ k) as [cd|] eqn:Ec; [|discriminate]. bsplit.
+    destruct (tred_branch_context _ _ _ _ _ _) eqn:Eb; [|discriminate]. exists cd, c. rewrite Nat.add_0_r. auto.
+  - destruct (nth_error _ k); [|discriminate]. bsplit. rewrite <- Nat.add_succ_comm. eauto.
+Qed.
+
+(** *** Shapes of the strict translation on [rfrag] terms *)
+
+Section Shapes.
+Variables (Σ : E.global_declarations) (tb : tables) (lvl : nat).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+Lemma fst_spine_acc t acc acc' : fst (spine_acc t acc) = fst (spine_acc t acc').
+Proof. revert acc acc'; induction t; intros; cbn; auto. Qed.
+
+Lemma fst_spine_mkIApps h l : fst (spine (mkIApps h l)) = fst (spine h).
+Proof.
+  unfold spine. revert h; induction l as [|a l IH]; intros h; [reflexivity|]. cbn [mkIApps]. rewrite IH. cbn.
+  apply fst_spine_acc.
+Qed.
+
+Lemma ts_nonapp_head d t : rfrag Σ t = true -> isApp t = false ->
+  match t with tCoFix _ _ => exists g, fst (spine (ts d t)) = Iatom g | _ => nonapp (ts d t) end.
+Proof.
+  intros Hf Ha. destruct t; cbn in Ha; try discriminate; autorewrite with tr;
+    try (intros ? ? ?; discriminate); try (cbn in Hf; discriminate).
+  - destruct (Nat.ltb n d); intros ? ? ?; discriminate.
+  - rewrite fst_spine_mkIApps. eexists; reflexivity.
+Qed.
+
+Lemma iis_ctor_app_ts d t : rfrag Σ t = true -> iis_ctor_app (ts d t) = tred_isConstruct_app t.
+Proof.
+  intros Hf. unfold iis_ctor_app, tred_isConstruct_app.
+  assert (Hh : forall h, rfrag Σ h = true -> isApp h = false ->
+             match fst (spine (ts d h)) with Ictor _ => true | _ => false end =
+             match h with tConstruct _ _ _ => true | _ => false end).
+  { intros h Hfh Hah. pose proof (ts_nonapp_head d h Hfh Hah) as Hn.
+    destruct h; cbn in Hah; try discriminate; autorewrite with tr in *; try reflexivity;
+      try (unfold spine; cbn; reflexivity).
+    - destruct (Nat.ltb n d); reflexivity.
+    - destruct Hn as [g ->]. reflexivity. }
+  destruct t; try (apply Hh; auto; fail).
+  cbn [AstUtils.decompose_app fst]. cbn in Hf. bsplit. rewrite tr_app_strict, fst_spine_mkIApps.
+  apply Hh; auto.
+Qed.
+
+Lemma itele_binder_mkIApps_cons k h l : l <> [] -> itele_binder k (mkIApps h l) = None.
+Proof. intros Hl. destruct (mkIApps_nonnil_app h l Hl) as (f & a & ->). reflexivity. Qed.
+
+Lemma itele_binder_ts k d t : rfrag Σ t = true -> itele_binder k (ts d t) = tred_telescope_binder k t.
+Proof.
+  revert k d; induction t using ast_ind; intros k0 d Hf; cbn in Hf; bsplit; autorewrite with tr; cbn [delay strict_policy];
+    try reflexivity; try discriminate.
+  - destruct (Nat.ltb n d); reflexivity.
+  - destruct k0; cbn; auto.
+  - cbn. auto.
+  - rewrite itele_binder_mkIApps_cons; [reflexivity|]. destruct args; [discriminate|]. discriminate.
+  - destruct (concat _) eqn:E; [reflexivity|]. rewrite itele_binder_mkIApps_cons; [reflexivity|discriminate].
+Qed.
+End Shapes.
