@@ -1419,3 +1419,7 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
   R2 partial: `env_raw_front` (Template side) and `ctx_raw_trans` (under R1); `env_raw` of a
   translated wf environment remains, and `below` must admit a same-block case without branches in
   constructor let-bodies (they are typed in `arities_env`). Details: packet, "Run 2".
+- **Run 3**: R2 done: `env_front_trans` (LazyFrontWf.v) from `wf Σ`, `wf_local`, `translated`,
+  under D4's R1 as `HR1` (bodies typed in Σ) and `HR1a` (constructor fields, typed in
+  `arities_env`). No `below` change: field let-bodies cannot match on their own block
+  (`arities_env` has no eliminations). Edge test `rv_self_case_field`.
