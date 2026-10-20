@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateIndCheck
-  TemplateAnnotationSearch TemplateEnvWalk PCUICSafeConversionComplete PCUICUncheckedGuard
+  TemplateAnnotationSearch TemplateEnvWalk PCUICSafeConversionComplete
   TemplateConversion.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
@@ -76,7 +76,7 @@ Proof.
   pose (norm := assumed_normalization Σ wf_env).
   pose (comp := assumed_comparison_injectivity Σ wf_env).
   pose (normalize := principal_head_exposure (Σ := Σ) wf_env inj norm comp).
-  pose (guards := unchecked_guard_checker assumed_guarded Σ).
+  pose (guards := fun kind Γ ds => guard_dec kind Σ Γ ds).
   destruct (infer_template (Σ := Σ) wf_env inj norm comp normalize guards 256 [] (sq localenv_nil) left_raw)
     as [[left [A left_info]]|]; [|exact None].
   destruct (read_type_sort (Σ := Σ) wf_env normalize [] A

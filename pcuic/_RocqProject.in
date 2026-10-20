@@ -31,6 +31,7 @@ theories/Syntax/PCUICViews.v
 theories/PCUICEquality.v
 theories/PCUICContextSubst.v
 theories/PCUICSigmaCalculus.v
+theories/PCUICGuardSpec.v
 theories/PCUICCumulativitySpec.v
 theories/PCUICTyping.v
 theories/PCUICConversionChain.v
@@ -43,6 +44,8 @@ theories/Conversion/PCUICClosedConv.v
 theories/Typing/PCUICClosedTyp.v
 theories/Conversion/PCUICOnFreeVarsConv.v
 theories/Conversion/PCUICOnFreeVarsSpec.v
+theories/PCUICGuardCorrectSpec.v
+theories/PCUICGuardCorrectProofs.v
 theories/PCUICGuardCondition.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v

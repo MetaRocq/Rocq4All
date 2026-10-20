@@ -3,6 +3,7 @@ From Stdlib Require Import CRelationClasses.
 From Equations.Type Require Import Relation Relation_Properties.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Reflect.
+From MetaRocq.PCUIC Require Export PCUICGuardSpec.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars.
 
@@ -480,18 +481,16 @@ Qed.
 (* definitions have to precede it.                                          *)
 (* ---------------------------------------------------------------------- *)
 
-(* AXIOM Postulate existence of a guard condition checker *)
-
-Inductive FixCoFix : Type := Fix | CoFix.
+(* The guard condition is the one of [PCUICGuardSpec.v], seen through the
+   signature [GuardSig]. *)
 
 Class GuardChecker :=
 { (* guard check for both fixpoints (Fix) and cofixpoints (CoFix)  *)
   guard : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop ;
 }.
 
-Axiom guard_checking : GuardChecker.
 #[global]
-Existing Instance guard_checking.
+Instance guard_checking : GuardChecker := {| guard := Guard.guard |}.
 
 Definition fix_guard := guard Fix.
 Definition cofix_guard := guard CoFix.

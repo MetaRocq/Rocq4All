@@ -12,9 +12,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
     searches for fuel computationally; [PartialFixpoint] supplies transparent
     accessibility for reduction inside Rocq. Extraction erases these proofs.
 
-    These examples use [unchecked_guard_checker], which accepts every
-    recursive block under the explicit [assumed_guarded] trust assumption.
-    It is a temporary execution backend, not a guard validation procedure.
+    These examples decide the guard with [guard_dec], the decision procedure
+    of the structural guard of [PCUICGuardSpec].
 
     Other decisions used by the checker must also be transparent for
     [vm_compute] to evaluate them. *)
@@ -24,27 +23,25 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
-  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICUncheckedGuard.
+  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".
 
 #[local] Existing Instance sprop_checker_flags.
 
-(** Metatheoretic hypotheses and the explicit unchecked-guard assumption. *)
+(** Metatheoretic hypotheses. *)
 Axiom assumed_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥.
 Axiom assumed_normalization : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
   ∥ TypingCertificates.DeepNormalizationIn Σ ∥.
 Axiom assumed_comparison_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
   ∥ DeclarativeComparisonInjectivity Σ ∥.
-Axiom assumed_guarded : forall (Σ : global_env_ext) kind Γ ds,
-  guard kind Σ Γ ds.
 
 Definition quoted_resources : elaboration_resources sprop_checker_flags :=
   {| res_inj := assumed_injectivity;
      res_norm := assumed_normalization;
      res_comparison_injectivity := assumed_comparison_injectivity;
-     res_guard := unchecked_guard_checker assumed_guarded;
+     res_guard := fun Σ kind Γ ds => guard_dec kind Σ Γ ds;
      res_fuel := 1000 |}.
 
 Definition accepted {A} (answer : option A) : bool :=
