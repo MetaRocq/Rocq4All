@@ -40,7 +40,8 @@
 From Stdlib Require Import List Arith Lia Relations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
+  PCUICConversionChain PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -95,6 +96,9 @@ Qed.
 (** The two flag sets of one program: δ off is below δ on. *)
 Definition nodelta (F : flags) : flags :=
   mkflags (f_beta F) (f_zeta F) (f_iota F) (f_fix F) (fun _ => false) (f_proj F).
+
+Lemma flags_le_refl F : flags_le F F.
+Proof. unfold flags_le. repeat split; auto. Qed.
 
 Lemma nodelta_le F : flags_le (nodelta F) F.
 Proof. unfold flags_le, nodelta; cbn. repeat split; auto; discriminate. Qed.
@@ -189,27 +193,93 @@ Proof.
   constructor. exact (whnf_s_origin wfΣ hInj translated Γ w B hw Hnf).
 Qed.
 
-(** **The core theorem**: forcing a well-formed value whose decoding is
-    the code of a typed [s] answers the readback of a typed, convertible,
-    [whnf_s] term.  [reduce_origin_proof] is the instance [v := the
-    goal's code's thunk], [s := t]. *)
-Theorem force_origin s A v x :
-  typing Σ Γ s A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans s)) ->
-  ILLazyInv.twf F mr glob v -> ILLazyDecode.tdec v (canon (trans s)) ->
+(** **The step**: forcing, at flags [F'] below [F] (δ on: [F' = F]; δ
+    off: [F' = nodelta F]), a well-formed value whose decoding is the
+    code of a typed [s] gives (i) a forced value whose decoding is the
+    code of a reduct [r] of [s] and (ii) a readback that is the code of a
+    reduct [u] of [r]; both typed at [s]'s type and convertible to it.
+    The two reducts are NOT the same term in general: the readback reads
+    a partial application β-reduced ([trbw_pap]), the decoding does not
+    ([td_pap]) — (i) is what the next forcing starts from. *)
+Lemma force_step F' (Hle : flags_le F' F) s B v x :
+  typing Σ Γ s B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans s)) ->
+  ILLazyInv.twf F' mr glob v -> ILLazyDecode.tdec v (canon (trans s)) ->
   ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
-  ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv s u A ×
-      EngineSpec.whnf_s Σ Γ u × typing Σ Γ u A ∥.
+  (ILLazyInv.twf F' mr glob (ILLazyMachine.force_val v) /\ ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false) /\
+  ∥ ∑ r u, (ILLazyDecode.tdec (ILLazyMachine.force_val v) (canon (trans r)) /\ x = canon (trans u) /\
+        Forall L (LazyFront.leaves_at lvl decls 0 (trans r)) /\ Forall L (LazyFront.leaves_at lvl decls 0 (trans u))) ×
+      cumulSpec0 typing Σ Γ Conv s r B × cumulSpec0 typing Σ Γ Conv r u B × typing Σ Γ r B × typing Σ Γ u B ∥.
 Proof.
   intros hs HL Hw Hd Hne Hx.
-  destruct (ILLazySound.force_val_sound F mr glob v Hw Hne) as (Hw' & Hnt & Hfd).
+  destruct (ILLazySound.force_val_sound F' mr glob v Hw Hne) as (Hw' & Hnt & Hfd).
+  split; [split; [exact Hw'|exact (LazyEngineProofs.not_thunk _ Hnt)]|].
   destruct (Hfd _ Hd) as (U & HU & HR1).
-  destruct (LazyReadbackFacts.trbw_sound F mr glob _ U x Hw' HU Hx) as [HR2 _].
+  destruct (LazyReadbackFacts.trbw_sound F' mr glob _ U x Hw' HU Hx) as [HR2 _].
   rewrite Emr in HR1, HR2.
-  destruct (canon_ired hs HL (ILRed.ired_trans _ _ _ _ _ _ HR1 HR2)) as [[w [-> [cw [hw HLw]]]]].
-  pose proof (canon_back hw HLw) as Eb.
-  destruct (canon_whnf hw HLw Hw' (LazyEngineProofs.not_thunk _ Hnt) Hx) as [Hnf].
-  constructor. exists w. split; [exact Eb|]. split; [exact cw|]. split; [exact Hnf|exact hw].
+  apply (ired_mono_flags rd glob F' F Hle) in HR1, HR2.
+  destruct (canon_ired hs HL HR1) as [[r [-> [cr [hr HLr]]]]].
+  destruct (canon_ired hr HLr HR2) as [[u [-> [cu [hu HLu]]]]].
+  constructor. exists r, u. split; [auto|]. auto.
+Qed.
+
+(** **The representation invariant** a value of the value engine keeps:
+    well formed at the flags it is forced at, and its DECODING (not only
+    its readback) is the code of a typed term convertible to the term it
+    stands for.  [load] establishes it with [s := t]; [force_step]
+    preserves it (with [s := r]). *)
+Definition vrep_t (v : ILLazyMachine.tvalue) (t : term) : Type :=
+  ∑ s B, (ILLazyDecode.tdec v (canon (trans s)) /\ Forall L (LazyFront.leaves_at lvl decls 0 (trans s))) ×
+    cumulSpec0 typing Σ Γ Conv s t B.
+
+Definition vrep (F' : ILRed.flags) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
+  ILLazyInv.twf F' mr glob v /\ ∥ vrep_t v t ∥.
+
+Lemma vrep_canon F' v t A : typing Σ Γ t A -> ILLazyInv.twf F' mr glob v ->
+  ILLazyDecode.tdec v (canon (trans t)) -> Forall L (LazyFront.leaves_at lvl decls 0 (trans t)) -> vrep F' v t.
+Proof.
+  intros ht Hw Hd HL. split; [exact Hw|]. constructor. exists t, A. split; [auto|].
+  exact (cumul_Refl typing Σ Γ Conv t A ht).
+Qed.
+
+(** Conversion from a term of type [A] through the invariant's witness
+    (typed at some [B]) back at [A]: uniqueness of typing (the annotated
+    syntax's [typing_unique_path]) moves the conversion along. *)
+Lemma conv_at {t A s B u} : typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv s t B ->
+  cumulSpec0 typing Σ Γ Conv s u B -> cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht c1 c2. pose proof (fst (cumul_typing wfΣ Γ Conv s t B c1)) as hs.
+  pose proof (snd (cumul_typing wfΣ Γ Conv s t B c1)) as htB.
+  apply (conversion_along_cumul_path Γ Conv t u B A (typing_unique_path wfΣ Γ t B A htB ht)).
+  eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))| |exact c2].
+  exact (cumul_Sym typing Σ Γ Conv s t B c1).
+Qed.
+
+(** **The core theorem at δ on** (VL1's [delta = true] case on a value
+    with the invariant): the readback of the forced value is the image of
+    a [whnf_s] term convertible to [t] at [t]'s type, and the forced value
+    keeps the invariant for it. *)
+Theorem force_origin t A v x :
+  typing Σ Γ t A -> vrep F v t ->
+  ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
+  LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
+  ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A ×
+      EngineSpec.whnf_s Σ Γ u × typing Σ Γ u A × vrep_t (ILLazyMachine.force_val v) u ∥ /\
+  ILLazyInv.twf F mr glob (ILLazyMachine.force_val v).
+Proof.
+  intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
+  pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
+  destruct (force_step F (flags_le_refl F) s B v x hs HL Hw Hd Hne Hx)
+    as [[Hw' Hnt] [(r & u & (Hdr & -> & HLr & HLu) & csr & cru & hr & hu)]].
+  split; [|exact Hw'].
+  destruct (canon_whnf hu HLu Hw' Hnt Hx) as [Hnf].
+  constructor. exists u. split; [exact (canon_back hu HLu)|].
+  split; [exact (conv_at ht cst (cumul_Trans typing Σ Γ Conv s r u B (wf_local_closed_context (typing_wf_local ht)) csr cru))|].
+  split; [exact Hnf|]. split.
+  - pose proof (snd (cumul_typing wfΣ Γ Conv t u A (conv_at ht cst (cumul_Trans typing Σ Γ Conv s r u B (wf_local_closed_context (typing_wf_local ht)) csr cru)))) as huA.
+    exact huA.
+  - exists r, B. split; [split; assumption|exact cru].
 Qed.
 
 End Core.
+
