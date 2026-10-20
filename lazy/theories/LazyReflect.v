@@ -1087,4 +1087,45 @@ Proof.
     split; [constructor; now constructor|]. now rewrite tr_let.
 Qed.
 
+Lemma reflect_proj p c : reflects c -> reflects (tProj p c).
+Proof.
+  intros IHc d Δ Y HΔ Hf HL Hc. rewrite tr_proj in Hc. rewrite lv_proj in HL. fsplitL. cbn in Hf. bsplit.
+  inversion Hc; subst.
+  - match goal with H' : ihead _ _ _ _ _ |- _ => apply ihead_inv in H' as [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & ? & ? & ? & E & ?)|
+      [(q & r & args & a & E & Hi & Hk & Ha & ->)|[(? & ? & ? & ? & ? & E & ?Hne & ?)|(? & E & ?)]]]]] end; try discriminate E.
+    + injection E as <- Ec. destruct (ts_inv_ctor Σ tb lvl _ _ _ _ Hf Ec) as (i & k & u & args0 & -> & -> & ->).
+      match goal with Hl : Forall L (leaves_at _ _ _ (mkApps _ _)) |- _ => rewrite lv_mkApps, lv_ctor in Hl end. fsplitL.
+      match goal with Hl : L (Lctor _ _ _) |- _ => destruct (fh_ctor FH _ _ _ Hl) as [Hr Hc'] end.
+      match goal with Hl : L (Lproj _) |- _ => destruct (fh_proj FH _ Hl) as (Hpi & Hpn & Hpa) end.
+      rewrite Hr, Hpi in Hi.
+      match goal with H1 : L (Lind i false), H2 : L (Lind (proj_ind p) false) |- _ =>
+        destruct (fh_ind_inj FH _ _ _ _ H1 H2 Hi) as [-> _] end.
+      rewrite Hc' in Hk. subst k. rewrite Hpn, Hpa, nth_error_map in Ha.
+      destruct (nth_error args0 _) as [arg|] eqn:En; cbn in Ha; [|discriminate]. injection Ha as <-.
+      exists arg. split; [|reflexivity]. constructor. now apply rt_proj.
+    + symmetry in E. apply mkIApps_nonapp_eq in E as [? _]; [contradiction|intros ? ? ?; discriminate].
+  - use_ih IHc Δ c_1. exists (tProj p c_1). split; [constructor; now constructor|]. now rewrite tr_proj.
+Qed.
+
+Lemma reflect_fix mfix i : Forall (fun df => reflects df.(B.dtype) /\ reflects df.(B.dbody)) mfix -> reflects (tFix mfix i).
+Proof.
+  intros IH d Δ Y HΔ Hf HL Hc. rewrite tr_fix in Hc. rewrite lv_fix in HL. fsplitL. cbn in Hf. bsplit. fall.
+  inversion Hc; subst.
+  - no_head'.
+  - match goal with E : _ = map _ mfix |- _ => symmetry in E; destruct (map_eq_app_cons _ _ _ _ _ E) as (M1 & df & M2 & -> & E1 & Edf & E2) end.
+    injection Edf as Ena Ety Era Ebd. subst. fsplitL. bsplit.
+    match goal with Hr : reflects (B.dtype df) /\ reflects (B.dbody df) |- _ => destruct Hr as [IHt _] end.
+    use_ih IHt Δ ty_1. exists (tFix (M1 ++ tred_set_dtype df ty_1 :: M2) i). split; [constructor; now constructor|].
+    rewrite tr_fix, !map_app, !length_app. reflexivity.
+  - match goal with E : _ = map _ mfix |- _ => symmetry in E; destruct (map_eq_app_cons _ _ _ _ _ E) as (M1 & df & M2 & -> & E1 & Edf & E2) end.
+    injection Edf as Ena Ety Era Ebd. subst. fsplitL. bsplit.
+    match goal with Hr : reflects (B.dtype df) /\ reflects (B.dbody df) |- _ => destruct Hr as [_ IHb] end.
+    match goal with Hc' : cred _ _ _ (trans_at _ _ _ _ _ (B.dbody df)) _ |- _ =>
+      edestruct (IHb _ (tred_fix_context (M1 ++ df :: M2) ++ Δ) _ ltac:(rewrite length_app, tred_fix_context_length; reflexivity)
+                 ltac:(eassumption) ltac:(eassumption) Hc') as (b_1 & [r] & ->) end.
+    exists (tFix (M1 ++ tred_set_dbody df b_1 :: M2) i). split.
+    + constructor. apply rt_fix_body. rewrite <- app_assoc in r. exact r.
+    + rewrite tr_fix, !map_app, !length_app. reflexivity.
+Qed.
+
 End Reflect.
