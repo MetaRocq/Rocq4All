@@ -136,9 +136,22 @@ normalization certificates for well-formed contexts from `DeepNormalizationIn`.
 Declaration lookup selects a strictly smaller retained type certificate at the
 declaration's prefix. Product and function-eta descent retain the left domain in
 the extended context certificate and still strictly decrease the shared forest,
-including when other context evidence is carried along. These lemmas provide
-context evidence for the transport argument; they are not yet integrated into
-the general comparison induction.
+including when other context evidence is carried along.
+
+[`TemplateConversionContextualJoint.v`](TemplateConversionContextualJoint.v)
+adds this evidence to the joint induction's measure. Initial context certificates
+come from well-formedness and `DeepNormalizationIn`; ordinary head, reader and
+guard calls keep them unchanged. The recursive hypothesis also permits changing
+the context when the combined forest decreases. The product step uses this
+hypothesis for both domains and codomains, retaining the left domain in the
+extended context. For literal product certificates it proves definedness,
+including shortcut acceptance, and agreement with declarative conversion in the
+branch that performs recursive comparison. Declaration lookup can spend the
+context evidence on a smaller head query at the declaration's prefix. These
+results introduce no executable normalization or annotation reconstruction.
+The general comparison step remains open. In particular, the retained context
+must be related to each nested call's runtime context, and prefix queries must
+be transported to the lifted inferred types in that context.
 
 [`TemplateConversionContextTransportTests.v`](TemplateConversionContextTransportTests.v)
 checks the inferred-type transport needed by this induction. It constructs
@@ -149,8 +162,9 @@ the inferred type with `n` wrappers has size at least `2n + 2`; the original
 unwrapped query has size two. Thus a transport bound depending only on the
 original source query is impossible. The file also proves that retaining the
 target declaration's own type certificate supplies the strict decrease needed
-for this family in the shared forest order. General context transport still
-needs that additional evidence to be retained across recursive comparisons.
+for this family in the shared forest order. The contextual joint induction now
+retains that evidence across recursive comparisons; its general transport
+argument is still open.
 
 ### Proof status of the direct checker
 

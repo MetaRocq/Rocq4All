@@ -264,5 +264,6 @@ theories/TemplateConversionCertifiedReader.v
 theories/TemplateConversionPrincipalOrder.v
 theories/TemplateConversionPartialJoint.v
 theories/TemplateConversionContextOrder.v
+theories/TemplateConversionContextualJoint.v
 theories/TemplateConversionContextTransportTests.v
 theories/TemplateConversionTwoContextsTests.v
