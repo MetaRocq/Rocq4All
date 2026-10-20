@@ -34,6 +34,7 @@ Definition stream_ind := mkInd (MPfile [], "DirectStream") 0.
 Definition proof_ind := mkInd (MPfile [], "DirectProof") 0.
 Definition letbox_ind := mkInd (MPfile [], "DirectLetBox") 0.
 Definition opt_ind := mkInd (MPfile [], "DirectOpt") 0.
+Definition pbox_ind := mkInd (MPfile [], "DirectPBox") 0.
 Definition B := R.tInd bool_ind [].
 Definition S_ := R.tInd stream_ind [].
 Definition fls := R.tConstruct bool_ind 0 [].
@@ -80,6 +81,15 @@ Definition opt_block : RE.mutual_inductive_body :=
            RE.cstr_type := R.tProd nx (R.tRel 0) (R.tRel 2); RE.cstr_arity := 1 |}] []];
      RE.ind_universes := Monomorphic_ctx; RE.ind_variance := None |}.
 
+(** [PBox (A : Type)] has a field [x : A] and a let-bound field
+    [y := A], whose body mentions the parameter. *)
+Definition pbox_block : RE.mutual_inductive_body :=
+  {| RE.ind_finite := Finite; RE.ind_npars := 1; RE.ind_params := [RE.vass na (R.tSort Sort.type0)];
+     RE.ind_bodies := [ind_body "PBox" Sort.type0 Relevant
+       [{| RE.cstr_name := "pbox"; RE.cstr_args := [RE.vdef na (R.tRel 1) (R.tSort Sort.type0); RE.vass nx (R.tRel 0)];
+           RE.cstr_indices := []; RE.cstr_type := R.tProd nx (R.tRel 0) (R.tRel 2); RE.cstr_arity := 1 |}] []];
+     RE.ind_universes := Monomorphic_ctx; RE.ind_variance := None |}.
+
 Definition env : RE.global_declarations :=
   [(bool_ind.(inductive_mind), RE.InductiveDecl (block Finite
      (ind_body "Bool" Sort.type0 Relevant [ctor "false" (R.tRel 0) 0; ctor "true" (R.tRel 0) 0] [])));
@@ -98,6 +108,7 @@ Definition env : RE.global_declarations :=
    (letbox_ind.(inductive_mind), RE.InductiveDecl (block Finite
      (ind_body "LetBox" Sort.type0 Relevant [letbox_ctor] [])));
    (opt_ind.(inductive_mind), RE.InductiveDecl opt_block);
+   (pbox_ind.(inductive_mind), RE.InductiveDecl pbox_block);
    (axiom_kn, RE.ConstantDecl (gconst B None));
    (alias_kn, RE.ConstantDecl (gconst B (Some tru)));
    (* a constant whose body mentions an older one *)
@@ -165,6 +176,30 @@ Example lz_iota_let_field :
          {| R.puinst := []; R.pparams := []; R.pcontext := [na]; R.preturn := B; R.pinvert := None |}
          (R.mkApps (R.tConstruct letbox_ind 0 []) [tru])
          [{| R.bcontext := [na; nx]; R.bbody := R.tRel 0 |}]) = Some tru.
+Proof. vm_compute. reflexivity. Qed.
+(** The same behind stored indices (the let body's parameters sit behind
+    them in the IL's parameter list). *)
+Example lz_iota_let_field_inv :
+  red (R.tCase {| ci_ind := letbox_ind; ci_npar := 0; ci_relevance := Relevant |}
+         {| R.puinst := []; R.pparams := []; R.pcontext := [na]; R.preturn := B; R.pinvert := Some [fls; fls] |}
+         (R.mkApps (R.tConstruct letbox_ind 0 []) [tru])
+         [{| R.bcontext := [na; nx]; R.bbody := R.tRel 0 |}]) = Some tru.
+Proof. vm_compute. reflexivity. Qed.
+(** A let body reading the parameter, behind one stored index:
+    [match pbox B true with pbox x (y := A) => y] is [B]. *)
+Example lz_iota_let_param_inv :
+  red (R.tCase {| ci_ind := pbox_ind; ci_npar := 1; ci_relevance := Relevant |}
+         {| R.puinst := []; R.pparams := [B]; R.pcontext := [na]; R.preturn := R.tSort Sort.type0;
+            R.pinvert := Some [fls] |}
+         (R.mkApps (R.tConstruct pbox_ind 0 []) [B; tru])
+         [{| R.bcontext := [na; nx]; R.bbody := R.tRel 0 |}]) = Some B.
+Proof. vm_compute. reflexivity. Qed.
+Example lz_iota_let_param :
+  red (R.tCase {| ci_ind := pbox_ind; ci_npar := 1; ci_relevance := Relevant |}
+         {| R.puinst := []; R.pparams := [B]; R.pcontext := [na]; R.preturn := R.tSort Sort.type0;
+            R.pinvert := None |}
+         (R.mkApps (R.tConstruct pbox_ind 0 []) [B; tru])
+         [{| R.bcontext := [na; nx]; R.bbody := R.tRel 0 |}]) = Some B.
 Proof. vm_compute. reflexivity. Qed.
 (** A parameter: [match some B true with none => false | some x => x]. *)
 Example lz_iota_param :
