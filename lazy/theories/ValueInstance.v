@@ -23,7 +23,9 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyInv ILLazySound.
 From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyReadbackFacts LazyReflect
-  LazyFrontOk LazyFrontFacts LazyFrontEnv LazyEngineProofs LazyEngineImpl OriginSyntactic ValueDepth.
+  LazyFrontOk LazyFrontFacts LazyFrontEnv LazyFrontTotal LazyEngineProofs LazyEngineImpl OriginSyntactic ValueDepth.
+From MetaRocq.PCUIC Require PCUICLiftSubst.
+From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import ValueOrigin.
 
 Set Default Goal Selector "!".
@@ -39,18 +41,38 @@ Record vprog : Type := mkvprog {
   vp_goal  : Ast.term
 }.
 
-(** [load] on ONE goal (WP-B1's front end; the goal-list front end is
-    WP-V1's/V3's): any other list is declined. *)
+(** [load] over a goal LIST: WP-B1's front end runs ONCE on the goals
+    packed as the arguments of a sort ([goal_of]: a syntactic carrier,
+    never evaluated, never typed); each goal's value is the THUNK of its
+    own code ([vthunk], plan §2.2's [inject] shape at an empty
+    environment). *)
+Definition goal_of (ts : list Ast.term) : Ast.term :=
+  match ts with [] => Ast.tSort Sort.type0 | _ => Ast.tApp (Ast.tSort Sort.type0) ts end.
+
+Definition vcode (P : LazyFront.lazy_prog) (d : Ast.Env.global_declarations) (t : Ast.term) : IL.il :=
+  LazyFront.trans_at d (LazyFront.lp_tb P) (LazyFront.front_level d) LazyFront.lazy_policy 0 t.
+
+Definition vlink (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.gtab :=
+  ILLazyMachine.tlink (LazyFront.lp_F P) (LazyFront.lp_mr P) (LazyFront.lp_gcode P) (LazyFront.lp_ng P) n.
+
+Definition vthunk (n : nat) (P : LazyFront.lazy_prog) (c : IL.il) : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, c, [])
+    (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf (LazyFront.lp_F P) (LazyFront.lp_mr P) n (vlink n P) c [])).
+
 Definition vload (n : nat) (d : Ast.Env.global_declarations) (Γ : Ast.Env.context) (ts : list Ast.term)
   : option (vprog * list ILLazyMachine.tvalue) :=
-  match ts with
-  | [t] =>
-      match LazyEngine.reduce_front n d Γ t with
-      | Some P => Some (mkvprog P d Γ n t, [vgoal n P])
-      | None => None
-      end
-  | _ => None
+  match LazyEngine.reduce_front n d Γ (goal_of ts) with
+  | Some P => Some (mkvprog P d Γ n (goal_of ts), map (fun t => vthunk n P (vcode P d t)) ts)
+  | None => None
   end.
+
+Lemma vload_inv n d Γ ts P vs : vload n d Γ ts = Some (P, vs) ->
+  exists P0, LazyEngine.reduce_front n d Γ (goal_of ts) = Some P0 /\ P = mkvprog P0 d Γ n (goal_of ts) /\
+    vs = map (fun t => vthunk n P0 (vcode P0 d t)) ts.
+Proof.
+  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|discriminate].
+  intros E. injection E as <- <-. eauto.
+Qed.
 
 Definition vtbd (P : vprog) (d : nat) : LazyFront.tables :=
   ValueDepth.tb_at (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) (d - #|vp_ctx P|).
@@ -164,9 +186,8 @@ Proof. intros P Γ v t [_ (δ & _ & H)]. exact H. Qed.
 Theorem ctx_ok_load : forall n Γ ts P vs,
   vload n declarations (trans_local Γ) (map trans ts) = Some (P, vs) -> ctx_ok P Γ.
 Proof.
-  intros n Γ ts P vs. unfold vload. destruct (map trans ts) as [|t [|t' l]]; try discriminate.
-  destruct (LazyEngine.reduce_front n declarations (trans_local Γ) t) as [P0|] eqn:Er; [|discriminate].
-  intros E. injection E as <- _. split; [reflexivity|]. split; [exact Er|].
+  intros n Γ ts P vs E. destruct (vload_inv _ _ _ _ _ _ E) as (P0 & Er & -> & _).
+  split; [reflexivity|]. split; [exact Er|].
   exists Γ, []. split; [reflexivity|]. split; [reflexivity|constructor].
 Qed.
 
@@ -214,27 +235,116 @@ Proof.
     cbn. do 2 f_equal. lia.
 Qed.
 
-(** [load_holds] per goal: [load_rep1] + [load_means1]. *)
+(** [load_holds]: [load_rep1] + [load_means1]'s argument, per goal of the
+    list (its leaves are leaves of the packed goal; its code is scoped
+    since the packed code is). *)
+Section Goal.
+Hypothesis HS : spec_env.
+Variables (n : nat) (Γ : context) (g : Ast.term) (P0 : LazyFront.lazy_prog).
+Hypothesis Er : LazyEngine.reduce_front n declarations (trans_local Γ) g = Some P0.
+Local Abbreviation P := (mkvprog P0 declarations (trans_local Γ) n g).
+Local Abbreviation L0 := (LazyFrontFacts.tbl_mem (LazyFront.lp_lists P0)).
+
+Lemma goal_holds t A : typing Σ Γ t A ->
+  Forall L0 (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t)) ->
+  IL.iscoped (LazyFront.lp_ng P0) 0 (vcode P0 declarations (trans t)) = true ->
+  holds P Γ (vthunk n P0 (vcode P0 declarations (trans t))) t.
+Proof.
+  destruct HS as (wfΣ & hInj & translated). intros ht HL Hs.
+  pose proof (wf_local_closed_context (typing_wf_local ht)) as _.
+  pose proof (typing_wf_local ht) as wfΓ.
+  assert (Hc : ctx_ok P Γ).
+  { split; [reflexivity|]. split; [exact Er|]. exists Γ, []. split; [reflexivity|]. split; [reflexivity|constructor]. }
+  pose proof (f_FO wfΣ translated P Γ Er eq_refl wfΓ) as FO0. cbn [vp_P] in FO0.
+  destruct (prog_at_ext P0 Γ L0 (f_HE wfΣ translated Γ wfΓ) FO0 (f_mr P Er) (f_ng P Er) (f_body P Er) [] (Forall_nil _))
+    as [FO Emr].
+  cbn [app_context app] in FO.
+  pose proof (vtbd_eq P Γ eq_refl) as Etb. pose proof (vL_eq P Γ eq_refl) as EL. cbn [vp_P vp_decls] in Etb, EL.
+  assert (Hcl : IL.iclosed 0 (vcode P0 declarations (trans t)) = true /\ IL.ifix_ok (vcode P0 declarations (trans t)) = true).
+  { unfold IL.iscoped in Hs. apply andb_prop in Hs as [Hs _]. apply andb_prop in Hs as [H1 H2]. auto. }
+  assert (Ecode : IL.strip (vcode P0 declarations (trans t)) = canon (decls := declarations) (tbd P0 Γ #|Γ|) (trans t)).
+  { unfold vcode. rewrite LazyReflect.strip_tr. unfold canon, tbd. rewrite Nat.sub_diag.
+    rewrite <- (PCUICLiftSubst.lift0_id t 0) at 2. rewrite OriginSyntactic.tred_trans_lift.
+    symmetry. apply (ValueDepth.tr_lift2 declarations (f_HE wfΣ translated Γ wfΓ) _ _ (ValueDepth.tb_at_agree _ _ 0)).
+    apply ValueDepth.tb_at_lift. }
+  assert (HL' : Forall (Ld Γ L0 #|Γ|) (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t))).
+  { apply Forall_forall. intros l Hl'. unfold Ld. rewrite Nat.sub_diag. apply L_at_0.
+    exact (proj1 (Forall_forall _ _) HL l Hl'). }
+  assert (Hd : ILLazyDecode.tdec (vthunk n P0 (vcode P0 declarations (trans t))) (canon (decls := declarations) (tbd P0 Γ #|Γ|) (trans t))).
+  { rewrite <- Ecode. unfold vthunk.
+    replace (IL.strip (vcode P0 declarations (trans t))) with (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t)))
+      by (unfold ILDecode.dsubst; apply IL.isubst_nil).
+    constructor; [constructor|]. exact (proj1 Hcl). }
+  split; [exact Hc|]. exists true. cbn [vp_P vp_decls]. rewrite <- Etb, <- EL. split.
+  - apply (vrep_canon _ _ _ _ _ _ _ _ A ht); [|exact Hd|exact HL'].
+    unfold vthunk, vflags.
+    constructor; [constructor|split; [exact (proj1 Hcl)|exact (proj2 Hcl)]|].
+    rewrite Thunk.Thunk.force_delay.
+    set (w := ILLazyMachine.whnf _ _ _ _ _ _).
+    destruct (ILLazyMachine.is_bot w) eqn:Eb.
+    + left. destruct w; try discriminate. reflexivity.
+    + right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
+      destruct (ILLazySound.whnf_sound _ _ _ n _ _ [] (LazyEngineProofs.link_ok P0 (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) n)
+        (Forall_nil _) (proj1 Hcl) (proj2 Hcl) Hne) as (Hw & Hnt & Hdw).
+      split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
+      intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
+      inversion Hes; subst. exact (Hdw [] ILLazyDecode.tds_nil).
+  - unfold vdec, vdecode. rewrite <- Etb. unfold vthunk.
+    rewrite LazyReadbackFacts.trbw_thunk, LazyReadbackFacts.trbws_nil.
+    replace (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t))) with (canon (decls := declarations) (tbd P0 Γ #|Γ|) (trans t)).
+    + f_equal. exact (canon_back wfΣ translated Γ _ _ _ _ _ _ FO ht HL').
+    + rewrite <- Ecode. unfold ILDecode.dsubst. symmetry. apply IL.isubst_nil.
+Qed.
+
+End Goal.
+
+Lemma iscoped_args ng (h : IL.il) (args : list IL.il) a : IL.iscoped ng 0 (IL.mkIApps h args) = true -> In a args ->
+  IL.iscoped ng 0 a = true.
+Proof.
+  unfold IL.iscoped. rewrite IL.iclosed_mkIApps, LazyFrontTotal.ifix_ok_mkIApps. intros H Ha.
+  apply andb_prop in H as [H Hat]. apply andb_prop in H as [Hc Hf].
+  apply andb_prop in Hc as [_ Hc]. apply andb_prop in Hf as [_ Hf].
+  rewrite forallb_forall in Hc, Hf, Hat. rewrite (Hc a Ha), (Hf a Ha). cbn. apply forallb_forall. intros g Hg.
+  apply Hat. apply LazyFrontTotal.atoms_of_mkIApps. right. eauto.
+Qed.
+
+Lemma iscoped_delay ng π a p : IL.iscoped ng 0 (LazyFront.delay π a p) = true -> IL.iscoped ng 0 p = true.
+Proof. unfold LazyFront.delay. destruct (π a); [|auto]. unfold IL.iscoped. cbn. auto. Qed.
+
+Lemma Forall2_map_typed {X} (R : X -> term -> Prop) (f : term -> X) Γ : forall ts As,
+  All2 (fun t A => typing Σ Γ t A) ts As -> (forall t A, In t ts -> typing Σ Γ t A -> R (f t) t) ->
+  Forall2 R (map f ts) ts.
+Proof.
+  induction 1 as [|t A ts As ht _ IH]; intros H; cbn; constructor.
+  - exact (H t A (or_introl eq_refl) ht).
+  - apply IH. intros t' A' Ht' ht'. exact (H t' A' (or_intror Ht') ht').
+Qed.
+
 Theorem load_holds : spec_env -> forall n Γ ts As P vs,
   All2 (fun t A => typing Σ Γ t A) ts As ->
   vload n declarations (trans_local Γ) (map trans ts) = Some (P, vs) ->
   Forall2 (fun v t => holds P Γ v t) vs ts.
 Proof.
-  intros (wfΣ & hInj & translated) n Γ ts As P vs HT.
-  intros E0. pose proof (ctx_ok_load n Γ ts P vs E0) as Hc. revert E0.
-  unfold vload. destruct ts as [|t [|t' l]]; cbn [map]; try discriminate.
-  inversion HT as [|? A ? ? ht _]; subst.
-  destruct (LazyEngine.reduce_front n declarations (trans_local Γ) (trans t)) as [P0|] eqn:Er; [|discriminate].
-  intros E. injection E as <- <-.
-  assert (Hl : vload1 n declarations (trans_local Γ) (trans t) = Some (P0, vgoal n P0)) by (unfold vload1; rewrite Er; reflexivity).
-  constructor; [|constructor].
-  split; [exact Hc|]. exists true.
-  pose proof (vtbd_eq (mkvprog P0 declarations (trans_local Γ) n (trans t)) Γ eq_refl) as Etb.
-  pose proof (vL_eq (mkvprog P0 declarations (trans_local Γ) n (trans t)) Γ eq_refl) as EL.
-  cbn [vp_P vp_decls] in *. rewrite <- Etb, <- EL. split.
-  - exact (load_rep1 wfΣ translated (LazyEngineImpl.EnvRawWf.env_raw_of wfΣ translated) n Γ t A P0 _ ht Hl).
-  - unfold vdec. rewrite <- Etb.
-    exact (load_means1 wfΣ translated (LazyEngineImpl.EnvRawWf.env_raw_of wfΣ translated) n Γ t A P0 _ ht Hl).
+  intros HS n Γ ts As P vs HT E. destruct (vload_inv _ _ _ _ _ _ E) as (P0 & Er & -> & ->).
+  pose proof (f_FF (mkvprog P0 declarations (trans_local Γ) n (goal_of (map trans ts))) Er) as FF. cbn in FF.
+  assert (Hmem : forall t, In t ts -> forall l, In l (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t)) ->
+            LazyFrontFacts.tbl_mem (LazyFront.lp_lists P0) l).
+  { intros t Ht l Hl. apply (LazyFrontFacts.fo_mem_goal _ _ _ _ FF). destruct ts as [|t0 ts0]; [destruct Ht|].
+    change (goal_of (map trans (t0 :: ts0))) with (Ast.tApp (Ast.tSort Sort.type0) (map trans (t0 :: ts0))).
+    rewrite LazyReflect.lv_app. apply in_or_app. right.
+    apply in_concat. exists (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t)).
+    split; [|exact Hl]. rewrite map_map. apply (in_map (fun x => LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans x))). exact Ht. }
+  assert (Hsc : forall t, In t ts -> IL.iscoped (LazyFront.lp_ng P0) 0 (vcode P0 declarations (trans t)) = true).
+  { intros t Ht. pose proof (LazyFrontFacts.fo_scoped _ _ _ _ FF) as Hs. rewrite (LazyFrontFacts.fo_code _ _ _ _ FF) in Hs.
+    destruct ts as [|t0 ts0]; [destruct Ht|].
+    change (goal_of (map trans (t0 :: ts0))) with (Ast.tApp (Ast.tSort Sort.type0) (map trans (t0 :: ts0))) in Hs.
+    rewrite LazyReflect.tr_app in Hs.
+    apply (iscoped_delay _ LazyFront.lazy_policy (trans t)).
+    apply (iscoped_args _ _ _ _ Hs). rewrite map_map.
+    apply (in_map (fun x => LazyFront.delay LazyFront.lazy_policy (trans x) (LazyFront.trans_at declarations (LazyFront.lp_tb P0) (LazyFront.front_level declarations) LazyFront.lazy_policy 0 (trans x)))). exact Ht. }
+  clear E. rewrite map_map. apply (Forall2_map_typed _ _ Γ ts As HT). intros t A Ht ht.
+  apply (goal_holds HS n Γ _ P0 Er t A ht); [|exact (Hsc t Ht)].
+  apply Forall_forall. exact (Hmem t Ht).
 Qed.
 
 (** [whnf_holds]: [force_origin] (values built at δ on) and
