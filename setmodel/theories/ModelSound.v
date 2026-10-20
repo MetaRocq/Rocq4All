@@ -2,8 +2,9 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition
-  PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition PCUICGlobalEnv
+  PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus
+  PCUICInduction PCUICClosed PCUICCaseInstantiation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
   ModelInductive ModelCase ConsistencySpec.
@@ -195,6 +196,102 @@ Proof.
   - now rw firstn_app_left.
 Qed.
 
+(** A value of a relevant record whose fields that are proofs hold the one
+    proof. *)
+Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : SProp :=
+  if Sort.is_propositional idecl.(ind_sort) then TrueS
+  else forall i pdecl, nth_error idecl.(ind_projs) i = Some pdecl ->
+         Sort.is_propositional pdecl.(proj_sort) -> dnth i (psnd x) ≡ ∅.
+
+Lemma proj_inv {cf : checker_flags} (Σ : global_env_ext) Γ p u pars s c T :
+  Σ ;;; Γ |- tProj p u pars s c : T ->
+  ∑ mdecl idecl cdecl pdecl, declared_projection Σ p mdecl idecl cdecl pdecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s.
+Proof.
+  intros h. remember (tProj p u pars s c) as t eqn:e. induction h; try discriminate.
+  - injection e as e1 e2 e3 e4 e5. subst. exact (mdecl; (idecl; (cdecl; (pdecl; (d, (c1, c3)))))).
+  - exact (IHh1 e).
+Qed.
+
+(** ** Smashed telescopes
+
+    [smash_context] substitutes away the [let]s of a context.  The smashed
+    telescope admits the same values of the assumptions, with the same
+    sorts. *)
+
+Definition is_ass (d : context_decl) : bool :=
+  match d.(decl_body) with None => true | Some _ => false end.
+
+(** The sorts of the assumptions of a context, outermost first. *)
+Definition asorts (Δ : context) : list sort := List.rev (map decl_sort (filter is_ass Δ)).
+
+Lemma filter_subst_context_sorts s k Γ :
+  map decl_sort (filter is_ass (subst_context s k Γ)) = map decl_sort (filter is_ass Γ).
+Proof.
+  induction Γ as [|d Γ IH]; [reflexivity|].
+  rw subst_context_snoc. destruct d as [na [b|] ty sd]; cbn; [exact IH|]. now rw IH.
+Qed.
+
+Lemma smash_sorts Δ : map decl_sort (smash_context [] Δ) = map decl_sort (filter is_ass Δ).
+Proof.
+  induction Δ using ctx_length_rev_ind; [reflexivity|].
+  destruct d as [na [b|] ty sd].
+  - rw smash_context_app_def filter_app. cbn. rw app_nil_r.
+    rw (H (subst_context [b] 0 Γ) ltac:(now rw subst_context_length)).
+    apply filter_subst_context_sorts.
+  - rw smash_context_app_ass filter_app !map_app. cbn. now rw (H Γ (le_n _)).
+Qed.
+
+Lemma smash_assumptions Δ : Forall (fun d => d.(decl_body) = None) (smash_context [] Δ).
+Proof.
+  have h := assumption_context_smash_nil Δ. induction h; constructor; [reflexivity|exact IHh].
+Qed.
+
+Section SmashSem.
+Context (g : genv) (v : valuation).
+
+Lemma subst_env_single0 b E : forall n, subst_env g v [b] 0 E n ≡ scons (interp g v E b) E n.
+Proof.
+  intros n. refine (trans (subst_env_single g v b 0 E n) _). refine (trans (ins_0 _ _ n) _).
+  apply scons_ext; [|intros; reflexivity]. apply interp_ext. intros m. reflexivity.
+Qed.
+
+Lemma smash_tsat Δ : Box (forall γ bs, tsat g v (List.rev (smash_context [] Δ)) γ bs ↔ tsat g v (List.rev Δ) γ bs).
+Proof.
+  induction Δ using ctx_length_rev_ind; constructor; [intros γ bs; split; intros h; exact h|].
+  intros γ bs. destruct d as [na [b|] ty sd].
+  - rw smash_context_app_def List.rev_app_distr. cbn.
+    destruct (H (subst_context [b] 0 Γ) ltac:(now rw subst_context_length)) as [IH].
+    refine (bi_trans (IH γ bs) _). refine (bi_trans (tsat_subst_context g v [b] 0 Γ γ bs) _).
+    split; apply tsat_ext; intros n; [|apply sym]; apply subst_env_single0.
+  - rw smash_context_app_ass !List.rev_app_distr. cbn.
+    destruct (H Γ (le_n _)) as [IH].
+    split; intros [h1 h2]; split; try exact h1; apply IH; exact h2.
+Qed.
+
+(** In a telescope of assumptions, each value is in the type of its
+    declaration, read at the values before it. *)
+Lemma tsat_ass_nth T γ bs :
+  Forall (fun d => d.(decl_body) = None) T -> #|bs| = #|T| -> tsat g v T γ bs ->
+  forall q d, nth_error T q = Some d ->
+  nth q bs ∅ ∈ interp g v (fun i => if i <? q then nth (q - S i) bs ∅ else γ (i - q)) d.(decl_type).
+Proof.
+  induction 1 as [|d0 T hd0 _ IH] in γ, bs |- *; intros hl hs q d hq; [destruct q; discriminate|].
+  destruct bs as [|b bs]; [discriminate|]. cbn in hl, hs. rw hd0 in hs. destruct hs as [h1 h2].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. cbn [nth]. refine (transpS (fun X => b ∈ X) _ h1).
+    apply interp_ext. intros i. cbn. now rw Nat.sub_0_r.
+  - have h := IH (scons b γ) bs ltac:(lia) h2 q d hq. cbn.
+    refine (transpS (fun X => _ ∈ X) _ h). apply interp_ext. intros i.
+    destruct (Nat.ltb_spec i q), (Nat.ltb_spec i (S q)); try lia.
+    + replace (S q - S i) with (S (q - S i)) by lia. reflexivity.
+    + replace i with q by lia. replace (S q - S q) with 0 by lia. rw Nat.sub_diag. reflexivity.
+    + destruct (i - q) as [|j] eqn:e; [lia|]. replace (i - S q) with j by lia. reflexivity.
+Qed.
+
+End SmashSem.
+
 Section Sound.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
@@ -323,7 +420,8 @@ Section Sound.
   Context (hind_sub : forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl ->
     x ∈ g.(g_ind) ind u v args ->
-    pars_fit g mdecl (subst_instance_valuation u v) args ∧ x ∈ ind_sem g mdecl idecl u v args).
+    pars_fit g mdecl (subst_instance_valuation u v) args ∧ x ∈ ind_sem g mdecl idecl u v args ∧
+    projs_ok idecl x).
   Context (hempty : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     ~ ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
     satisfies v (global_ext_constraints Σ) ->
@@ -903,7 +1001,7 @@ Section Sound.
     set (cv := interp g v γ c).
     set (v' := subst_instance_valuation (puinst p) v).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm)) as hcm'.
+    pose proof (fstS (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1260,7 +1358,7 @@ Section Sound.
     set (pv := map (interp g v γ) (pparams p)).
     set (cv := interp g v γ c).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ (hall Sort.type0)) hcm)) as hcm'.
+    pose proof (fstS (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ (hall Sort.type0)) hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl'|] eqn:hk;
@@ -1309,17 +1407,218 @@ Section Sound.
                ltac:(now rw -sort_eq) allowed_elim hcons hv hpvl hpf hbs hcv).
   Qed.
 
-  (** ** The fragment: no projections and no fixpoints *)
+  (** ** Projections, and no fixpoints
 
-  Context (hnoproj : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
-    idecl.(ind_projs) = []).
-  Context (hnofix : forall mfix, wf_fixpoint Σ mfix -> False).
+      A projection reads a field of a record's value.  The declaration of a
+      record says how its projections' types are its fields' types, read
+      with the earlier fields as projections; what [g] has to provide is
+      that a field that is a proof is the one proof. *)
 
-  Lemma no_projection p mdecl idecl cdecl pdecl :
-    declared_projection Σ p mdecl idecl cdecl pdecl -> False.
+  Context (hproj_rec : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    idecl.(ind_projs) <> [] ->
+    ∑ cdecl, (idecl.(ind_ctors) = [cdecl]) ×
+      on_projections mdecl ind.(inductive_mind) ind.(inductive_ind) idecl idecl.(ind_indices) cdecl ×
+      (Sort.is_propositional idecl.(ind_sort) -> forallb Sort.is_propositional (asorts cdecl.(cstr_args)))).
+  Context (hfield_prop : forall ind mdecl idecl cdecl u v pv bs,
+    declared_inductive Σ ind mdecl idecl -> idecl.(ind_projs) <> [] ->
+    nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
+    forall j, j < #|bs| -> Sort.is_propositional (nth j (asorts cdecl.(cstr_args)) Sort.type0) ->
+    nth j bs ∅ ≡ ∅).
+
+  Lemma filter_ass_length Δ : #|filter is_ass Δ| = context_assumptions Δ.
+  Proof. induction Δ as [|[na [b|] ty s] Δ IH]; cbn; [reflexivity|exact IH|now rw IH]. Qed.
+
+  Lemma asorts_length Δ : #|asorts Δ| = context_assumptions Δ.
+  Proof. unfold asorts. now rw List.length_rev length_map filter_ass_length. Qed.
+
+  (** A field's sort, in the smashed context of the record's fields and
+      parameters. *)
+  Lemma smash_field_sort (Δ Γp : context) k decl :
+    k < context_assumptions Δ ->
+    nth_error (smash_context [] (Δ ++ Γp)) (context_assumptions Δ - S k) = Some decl ->
+    decl.(decl_sort) = nth k (asorts Δ) Sort.type0.
   Proof.
-    intros [[hd _] [hp _]]. rw (hnoproj _ _ _ hd) in hp. destruct (proj_arg p); discriminate.
+    intros hk h.
+    have e := f_equal (fun l => nth_error l (context_assumptions Δ - S k)) (smash_sorts (Δ ++ Γp)).
+    cbn in e. rw nth_error_map h filter_app map_app nth_error_app1 in e;
+      [rw length_map filter_ass_length; lia|].
+    unfold asorts. rw (nth_indep _ _ decl.(decl_sort)); [rw List.length_rev length_map filter_ass_length; lia|].
+    rw rev_nth; [rw length_map filter_ass_length; lia|].
+    rw length_map filter_ass_length.
+    replace (context_assumptions Δ - S k) with (context_assumptions Δ - S k) in e by reflexivity.
+    symmetry. apply nth_error_nth. rw nth_error_map in e |- *. cbn in e.
+    destruct (nth_error (filter is_ass Δ) _) as [d|] eqn:hd; cbn in e |- *; [|discriminate].
+    injection e as e. now rw e.
   Qed.
+
+  Lemma proj_sort_eq ind mdecl idecl cdecl j pdecl :
+    on_projections mdecl ind.(inductive_mind) ind.(inductive_ind) idecl idecl.(ind_indices) cdecl ->
+    nth_error idecl.(ind_projs) j = Some pdecl ->
+    j < context_assumptions cdecl.(cstr_args) /\ pdecl.(proj_sort) = nth j (asorts cdecl.(cstr_args)) Sort.type0.
+  Proof.
+    intros hop hj. destruct hop as [_ _ _ hall hprojs].
+    have hjl : j < context_assumptions cdecl.(cstr_args) by (apply nth_error_Some_length in hj; lia).
+    split; [exact hjl|].
+    have hon := Alli_nth_error _ _ _ _ _ _ hprojs hj. cbn in hon. unfold on_projection in hon.
+    destruct (nth_error (smash_context [] (cstr_args cdecl ++ ind_params mdecl)) _) as [decl|] eqn:hd; [|destruct hon].
+    destruct hon as [_ _ hs _]. rw hs. exact (smash_field_sort _ _ _ _ hjl hd).
+  Qed.
+
+  Lemma proj_shape p mdecl idecl cdecl pdecl :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    idecl.(ind_ctors) = [cdecl] /\ p.(proj_arg) < context_assumptions cdecl.(cstr_args) /\
+    (Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional pdecl.(proj_sort)).
+  Proof.
+    intros [[hd hk] [hp _]].
+    have hne : idecl.(ind_projs) <> [] by (intros e; rw e in hp; destruct (proj_arg p); discriminate).
+    destruct (hproj_rec _ _ _ hd hne) as [c [hcs [hop hpi]]].
+    rw hcs in hk. cbn in hk. injection hk as ->.
+    destruct (proj_sort_eq _ _ _ _ _ _ hop hp) as [hl hs].
+    split; [exact hcs|]. split; [exact hl|].
+    intros hip. rw hs. have h := hpi hip. eapply forallb_forall in h; [exact h|].
+    apply nth_In. rw asorts_length. exact hl.
+  Qed.
+
+  Lemma interp_lift1 g' w k t E :
+    interp g' w E (lift 1 k t) ≡ interp g' w (fun i => if i <? k then E i else E (1 + i)) t.
+  Proof.
+    rw lift_rename. refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext. intros i.
+    unfold lift_renaming. destruct (Nat.leb_spec k i), (Nat.ltb_spec i k); try lia; reflexivity.
+  Qed.
+
+  Lemma nth_projs ind npars u params sorts k i :
+    i < k -> nth i (projs ind npars u params sorts k) (tRel 0) =
+      tProj (mkProjection ind npars (k - S i)) u params
+        (match nth_error sorts (k - S i) with Some s => s | None => Sort.type0 end) (tRel 0).
+  Proof.
+    induction k as [|k IH] in i |- *; [lia|]. intros hi. destruct i as [|i].
+    - cbn [projs nth]. now replace (S k - 1) with k by lia.
+    - cbn [projs nth]. rw (IH i ltac:(lia)). now replace (S k - S (S i)) with (k - S i) by lia.
+  Qed.
+
+  (** The value of a relevant record and its fields. *)
+  Lemma proj_dnth idecl k bs :
+    Sort.is_propositional idecl.(ind_sort) = false -> k < #|bs| ->
+    dnth k (psnd (ctor_val idecl 0 bs)) ≡ nth k bs ∅.
+  Proof.
+    intros hrel hk. unfold ctor_val. rw hrel.
+    refine (trans (fequal (dnth k) (psnd_pair _ _)) _). exact (dnth_enc _ _ hk).
+  Qed.
+
+  Lemma proj_field p mdecl idecl cdecl pdecl u v pv bs E :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
+    E 0 ≡ ctor_val idecl 0 bs -> (forall i, i < #|pv| -> E (S i) ≡ nth i (List.rev pv) ∅) ->
+    nth p.(proj_arg) bs ∅ ∈ interp g v E (subst_instance u pdecl.(proj_type)) ∧
+    (Sort.is_propositional pdecl.(proj_sort) -> nth p.(proj_arg) bs ∅ ≡ ∅).
+  Proof.
+    intros hdp hu hv hpv hp hbl hbs hE0 hEp.
+    pose proof hdp as [[hd hk0] [hpi _]].
+    have hne : idecl.(ind_projs) <> [] by (intros e; rw e in hpi; destruct (proj_arg p); discriminate).
+    destruct (hproj_rec _ _ _ hd hne) as [c [hcs [hop hpropind]]].
+    rw hcs in hk0. cbn in hk0. injection hk0 as <-.
+    set (k := proj_arg p) in *.
+    set (w := subst_instance_valuation u v) in *.
+    have hcl := hclosed _ _ _ hd.
+    destruct (ctor_closed hcl (eq_trans (f_equal (fun l => nth_error l 0) hcs) eq_refl)) as [hca _].
+    destruct (proj_sort_eq _ _ _ _ _ _ hop hpi) as [hkl hks].
+    have hfp := hfield_prop _ _ _ c u v pv bs hd hne (f_equal (fun l => nth_error l 0) hcs) hu hv hpv hp hbl hbs.
+    split; [|intros hps; apply hfp; [lia|now rw -hks]].
+    (* the projection's type *)
+    pose proof hop as [_ _ _ hall hprojs].
+    have hon := Alli_nth_error _ _ _ _ _ _ hprojs hpi. cbn in hon. unfold on_projection in hon.
+    destruct (nth_error (smash_context [] (cstr_args c ++ ind_params mdecl)) (context_assumptions (cstr_args c) - S k))
+      as [decl|] eqn:hdecl; [|destruct hon].
+    destruct hon as [_ hty _ _]. rw hty.
+    refine (transpS (fun X => _ ∈ X) (sym (interp_subst_instance _ _ _ _ _ hg)) _). fold w.
+    refine (transpS (fun X => _ ∈ X) (sym (interp_subst _ _ _ _ _ _)) _).
+    refine (transpS (fun X => _ ∈ X) (sym (interp_lift1 _ _ _ _ _)) _).
+    (* the smashed telescope of the parameters and the fields *)
+    set (S0 := smash_context [] (cstr_args c ++ ind_params mdecl)).
+    set (γ0 := fun i => E (S #|pv| + i)).
+    have hS0l : #|S0| = context_assumptions (cstr_args c) + context_assumptions (ind_params mdecl).
+    { unfold S0. rw smash_context_length context_assumptions_app. cbn. lia. }
+    assert (hts : tsat g w (List.rev S0) γ0 (pv ++ bs)).
+    { destruct (smash_tsat g w (cstr_args c ++ ind_params mdecl)) as [hsm]. apply (sndS (hsm _ _)).
+      rw List.rev_app_distr. apply (sndS (tsat_app _ _ _ _ _ _)).
+      have hca' : context_assumptions (List.rev (ind_params mdecl)) = #|pv| by (rw context_assumptions_rev; lia).
+      destruct (tclosed_sem g w _ 0 (List.rev (ind_params mdecl)) junk γ0 pv (ic_params _ _ _ hcl)
+                  (fun i hi => match Nat.nlt_0_r i hi with end)) as [hpp hpe].
+      split.
+      - apply (sndS (tsat_args_app_iff _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca'))). exact (fstS hpp hp).
+      - rw hca' skipn_all_app.
+        refine (fstS (fstS (tclosed_sem g w _ _ _ _ _ bs hca _)) hbs).
+        intros i hi. refine (trans (hpe i ltac:(rw List.length_rev; lia)) _).
+        apply sym. exact (tenv_args_app _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca') i). }
+    have hass : Forall (fun d => d.(decl_body) = None) (List.rev S0) by (apply Forall_rev, smash_assumptions).
+    have hpos : nth_error (List.rev S0) (#|pv| + k) = Some decl.
+    { rw -hdecl. rw (nth_error_rev S0 (context_assumptions (cstr_args c) - S k)); [lia|].
+      f_equal. lia. }
+    have hm := tsat_ass_nth g w (List.rev S0) γ0 (pv ++ bs) hass
+                 ltac:(rw length_app List.length_rev; lia) hts _ _ hpos.
+    rw app_nth2_plus in hm.
+    refine (transpS (fun X => _ ∈ X) _ hm). apply interp_ext. intros i.
+    unfold subst_env. rw projs_length.
+    destruct (Nat.ltb_spec i (#|pv| + k)) as [h1|h1]; destruct (Nat.ltb_spec i k) as [h2|h2].
+    - (* an earlier field, read as its projection *)
+      rw (proj2 (Nat.ltb_ge i 0) (Nat.le_0_l _)) Nat.sub_0_r.
+      rw (proj2 (Nat.ltb_lt _ _) h2). rw (nth_projs _ _ _ _ _ _ _ h2). cbn [interp].
+      rw app_nth2; [lia|]. replace (#|pv| + k - S i - #|pv|) with (k - S i) by lia.
+      rw nth_error_map.
+      destruct (nth_error (ind_projs idecl) (k - S i)) as [pd|] eqn:hpd.
+      2:{ apply nth_error_None in hpd. lia. }
+      cbn. destruct (proj_sort_eq _ _ _ _ _ _ hop hpd) as [_ hsd]. rw hsd.
+      destruct (Sort.is_propositional (nth (k - S i) (asorts (cstr_args c)) Sort.type0)) eqn:es.
+      + apply hfp; [lia|exact es].
+      + destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip.
+        * exfalso.
+          have hin : In (nth (k - S i) (asorts (cstr_args c)) Sort.type0) (asorts (cstr_args c))
+            by (apply nth_In; rw asorts_length; lia).
+          have h' := proj1 (forallb_forall _ _) (hpropind eq_refl) _ hin.
+          rw h' in es. discriminate.
+        * apply sym. refine (trans (fequal (fun y => dnth _ (psnd y)) hE0) _).
+          apply proj_dnth; [exact hip|lia].
+    - (* a parameter *)
+      rw (proj2 (Nat.ltb_ge (1 + i) 0) (Nat.le_0_l _)) Nat.sub_0_r.
+      rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : k <= 1 + i)).
+      rw app_nth1; [lia|]. replace (1 + i - k) with (S (i - k)) by lia.
+      apply sym. refine (trans (hEp (i - k) ltac:(lia)) _).
+      rw rev_nth; [lia|]. replace (#|pv| - S (i - k)) with (#|pv| + k - S i) by lia. reflexivity.
+    - lia.
+    - (* above the telescope *)
+      rw (proj2 (Nat.ltb_ge (1 + i) 0) (Nat.le_0_l _)) Nat.sub_0_r.
+      rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : k <= 1 + i)).
+      unfold γ0. replace (S #|pv| + (i - (#|pv| + k))) with (1 + i - k) by lia. reflexivity.
+  Qed.
+
+  Context (hnofix : forall mfix, wf_fixpoint Σ mfix -> False).
+  Context (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m').
+
+  Lemma declared_projection_uniq p mdecl idecl cdecl pdecl mdecl' idecl' cdecl' pdecl' :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    declared_projection Σ p mdecl' idecl' cdecl' pdecl' ->
+    mdecl = mdecl' /\ idecl = idecl' /\ cdecl = cdecl' /\ pdecl = pdecl'.
+  Proof.
+    intros [[[hm hi] hc] [hp _]] [[[hm' hi'] hc'] [hp' _]].
+    have e := huniq _ _ _ hm hm'. subst mdecl'.
+    rw hi in hi'. injection hi' as <-. rw hc in hc'. injection hc' as <-.
+    rw hp in hp'. injection hp' as <-. now repeat split.
+  Qed.
+
+  Lemma compare_sort_prop u (s s' : sort) :
+    compare_sort Σ Conv (subst_instance_sort u s) s' -> Sort.is_propositional s = Sort.is_propositional s'.
+  Proof. intros h. rw -(is_propositional_subst_instance u s). exact (eq_sort_propositional _ _ _ h). Qed.
+
+
 
   (** ** Conversion and the membership of its left side
 
@@ -1352,6 +1651,48 @@ Section Sound.
   Proof.
     intros [h1] [h2]. constructor. intros v γ hv hγ. split; [|exact (h2 v γ hv hγ)].
     exact (transpS (fun x => x ∈ _) (sym (h2 v γ hv hγ)) (h1 v γ hv hγ)).
+  Qed.
+
+  Lemma proj_mem Γ p c u mdecl idecl cdecl pdecl args s :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
+    #|args| = mdecl.(ind_npars) ->
+    Mem Γ c (tInd p.(proj_ind) u args) ->
+    Mem Γ (tProj p u args s c) (subst0 (c :: List.rev args) (subst_instance u pdecl.(proj_type))).
+  Proof.
+    intros hdp hu hs hl [hc]. destruct (proj_shape _ _ _ _ _ hdp) as [hcs [hk hps]].
+    pose proof hdp as [[hd _] _].
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+    constructor. intros v γ hv hγ.
+    set (x := interp g v γ c). set (vals := map (interp g v γ) args).
+    have hinf : ind_informative idecl by (left; rw hcs; discriminate).
+    destruct (hind_sub _ _ _ _ v _ x hd hinf (hc v γ hv hγ)) as [[_ hp] [hx _]].
+    have hvl : #|vals| = mdecl.(ind_npars) by (unfold vals; rw length_map; exact hl).
+    assert (hx' : x ∈ ind_sem g mdecl idecl u v (vals ++ [])) by (rw app_nil_r; exact hx).
+    destruct (ind_sem_elim g mdecl idecl u v vals [] x hvl hx') as [k [bs [ex hfit]]].
+    unfold ctor_fits in hfit. rw hcs in hfit.
+    destruct k as [|k]; [|destruct k; destruct hfit]. cbn in hfit. destruct hfit as [hbl [hbs _]].
+    apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
+    rw firstn_all2 in hp; [rw ?length_map; lia|].
+    set (E := ctx_env #|c :: List.rev args| (map (interp g v γ) (c :: List.rev args)) γ).
+    assert (hE0 : E 0 ≡ ctor_val idecl 0 bs) by exact ex.
+    assert (hEp : forall i, i < #|vals| -> E (S i) ≡ nth i (List.rev vals) ∅).
+    { intros i hi. unfold E, ctx_env. cbn [length]. rw List.length_rev.
+      rw (proj2 (Nat.ltb_lt _ _) (ltac:(unfold vals in hi; rw length_map in hi; lia) : S i < S #|args|)).
+      cbn. unfold vals. rw -map_rev. rw (nth_indep _ _ (interp g v γ (tRel 0))); [rw length_map List.length_rev; unfold vals in hi; rw length_map in hi; lia|].
+      rw map_nth. reflexivity. }
+    destruct (proj_field p mdecl idecl cdecl pdecl u v vals bs E hdp hu hv ltac:(lia) hp hbl' hbs hE0 hEp) as [hmem hprop].
+    refine (transpS (fun X => _ ∈ X) (sym (interp_subst_list g v _ _ γ)) _). fold E.
+    cbn [interp]. destruct (Sort.is_propositional s) eqn:es.
+    - rw -(compare_sort_prop _ _ _ hs) in es.
+      exact (transpS (fun y => y ∈ _) (hprop es) hmem).
+    - rw -(compare_sort_prop _ _ _ hs) in es.
+      have hrel : Sort.is_propositional idecl.(ind_sort) = false.
+      { destruct (Sort.is_propositional idecl.(ind_sort)) eqn:hip; [|reflexivity]. now rw (hps eq_refl) in es. }
+      refine (transpS (fun y => y ∈ _) (sym _) hmem).
+      refine (trans (fequal (fun y => dnth (proj_arg p) (psnd y)) ex) _).
+      apply proj_dnth; [exact hrel|lia].
   Qed.
 
   Abbreviation CPΓ := (fun Δ t u A => (cumulSpec0 typing Σ Δ Conv t u A × Pcm Δ Conv t u A)%type).
@@ -1498,7 +1839,7 @@ Section Sound.
     refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
                        (inst_agree_cmp v _ _ hv hu) hpv hce)).
     cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm)) as hcm'.
+    pose proof (fstS (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1522,39 +1863,89 @@ Section Sound.
     exact (sndS (hb v E hv hsat)).
   Qed.
 
-  (** ** Record η, for records without fields *)
+  (** ** Record η *)
 
-  Lemma unit_val mdecl idecl cdecl u v args x :
-    idecl.(ind_ctors) = [cdecl] -> context_assumptions cdecl.(cstr_args) = 0 ->
-    x ∈ ind_sem g mdecl idecl u v args -> x ≡ ctor_val idecl 0 [].
+  Lemma list_eqS_nth (l l' : list ZFSet) :
+    #|l| = #|l'| -> (forall i, i < #|l| -> nth i l ∅ ≡ nth i l' ∅) -> l ≡ l'.
   Proof.
-    intros hc ha hx. unfold ind_sem in hx. apply ZFincomp in hx.
-    destruct (sndS hx) as [k [bs [hxv hfit]]].
+    induction l as [|a l IH] in l' |- *; destruct l' as [|a' l']; cbn; intros hl h; try lia; [reflexivity|].
+    refine (fequal2 (fun x y => x :: y) (h 0 ltac:(lia)) (IH l' ltac:(lia) _)).
+    intros i hi. exact (h (S i) ltac:(lia)).
+  Qed.
+
+  Lemma nth_mapi_rec_eq {A} (f : nat -> A -> ZFSet) (l : list A) n i a :
+    nth_error l i = Some a -> nth i (mapi_rec f l n) ∅ = f (n + i) a.
+  Proof.
+    induction l as [|b l IH] in n, i |- *; [destruct i; discriminate|].
+    destruct i as [|i]; cbn; intros h.
+    - injection h as ->. now rw Nat.add_0_r.
+    - rw (IH (S n) i h). f_equal. lia.
+  Qed.
+
+  (** The η-expansion of a value of a record is that value. *)
+  Lemma eta_val ind mdecl idecl cdecl univ args t v γ :
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    interp g v γ t ∈ interp g v γ (tInd ind univ args) ->
+    interp g v γ (record_eta ind mdecl idecl cdecl univ args t) ≡ interp g v γ t.
+  Proof.
+    intros [hd hk] he ht.
+    assert (hc : ind_ctors idecl = [cdecl] /\ ind_indices idecl = [] /\
+                 #|ind_projs idecl| = context_assumptions cdecl.(cstr_args)).
+    { revert he hk. unfold eta_record.
+      destruct (ind_ctors idecl) as [|c0 [|c1 cs]]; cbn; try (intros he; discriminate he).
+      destruct (ind_indices idecl); [|intros he; discriminate he].
+      intros he hk. injection hk as <-. split; [reflexivity|]. split; [reflexivity|]. now apply Nat.eqb_eq. }
+    destruct hc as [hc [hidx hpl]].
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+    destruct (ctor_closed hcl hk) as [_ [_ hil]]. rw hidx in hil. cbn in hil.
+    set (x := interp g v γ t). set (vals := map (interp g v γ) args).
+    have hinf : ind_informative idecl by (left; rw hc; discriminate).
+    assert (ht' : x ∈ g.(g_ind) ind univ v vals) by exact ht.
+    destruct (hind_sub _ _ _ _ v _ x hd hinf ht') as [[hle _] [hx hpo]].
+    destruct (Nat.leb_spec mdecl.(ind_npars) #|vals|) as [hle'|]; [|destruct hle].
+    have hfl : #|firstn mdecl.(ind_npars) vals| = mdecl.(ind_npars) by (rw length_firstn; lia).
+    assert (hx' : x ∈ ind_sem g mdecl idecl univ v (firstn mdecl.(ind_npars) vals ++ skipn mdecl.(ind_npars) vals))
+      by (rw firstn_skipn; exact hx).
+    destruct (ind_sem_elim g mdecl idecl univ v _ _ x hfl hx') as [k [bs [ex hfit]]].
     unfold ctor_fits in hfit. rw hc in hfit.
-    destruct k as [|k]; [|destruct k; destruct hfit].
-    cbn in hfit. destruct hfit as [hbl _]. rw ha in hbl.
-    destruct bs as [|b bs]; [exact hxv|].
-    apply (eqS_nat_elim _ _ _ hbl). intros e. discriminate.
+    destruct k as [|k]; [|destruct k; destruct hfit]. cbn in hfit. destruct hfit as [hbl [_ hiv]].
+    apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
+    destruct (cstr_indices cdecl) eqn:hci; [|discriminate hil].
+    unfold cindices in hiv. rw hci in hiv. cbn in hiv.
+    have hvl := fequal (@length ZFSet) hiv. cbn in hvl. rw length_skipn in hvl.
+    apply (eqS_nat_elim _ _ _ hvl). intros hvl'.
+    have hnv : #|vals| = mdecl.(ind_npars) by lia.
+    unfold record_eta. cbn [interp]. rw map_app.
+    refine (trans (hctor _ 0 _ _ univ v _ hd) _). unfold ctor_sem.
+    rw skipn_all_app_eq; [unfold vals in hnv; rw length_map in hnv; rw length_map; exact (eq_sym hnv)|].
+    refine (trans _ (sym ex)).
+    unfold ctor_val. destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip; [reflexivity|].
+    apply fequal, fequal. unfold record_projections. rw map_mapi.
+    apply list_eqS_nth.
+    { rw mapi_length. lia. }
+    intros i hi. rw mapi_length in hi.
+    destruct (nth_error (ind_projs idecl) i) as [pdecl|] eqn:hpi; [|apply nth_error_None in hpi; lia].
+    unfold mapi. rw (nth_mapi_rec_eq _ _ 0 i pdecl hpi). cbn [interp].
+    rw is_propositional_subst_instance.
+    assert (hdx : dnth i (psnd x) ≡ nth i bs ∅).
+    { refine (trans (fequal (fun y => dnth i (psnd y)) ex) _). apply proj_dnth; [exact hip|lia]. }
+    destruct (Sort.is_propositional (proj_sort pdecl)) eqn:hps.
+    - unfold projs_ok in hpo. rw hip in hpo. exact (trans (sym (hpo i pdecl hpi hps)) hdx).
+    - exact hdx.
   Qed.
 
   Lemma eta_record_eq Γ pb ind mdecl idecl cdecl univ args t u :
     declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
     Mem Γ t (tInd ind univ args) -> Mem Γ u (tInd ind univ args) ->
+    Pcm Γ Conv (record_eta ind mdecl idecl cdecl univ args t) (record_eta ind mdecl idecl cdecl univ args u)
+      (tInd ind univ args) ->
     Pcu Γ pb t u (tInd ind univ args).
   Proof.
-    intros [hd hk] he [ht] [hu].
-    assert (hc : ind_ctors idecl = [cdecl] /\ context_assumptions cdecl.(cstr_args) = 0).
-    { revert he hk. unfold eta_record. rw (hnoproj _ _ _ hd).
-      destruct (ind_ctors idecl) as [|c0 [|c1 cs]]; cbn; try (intros he; discriminate he).
-      destruct (ind_indices idecl); [|intros he; discriminate he].
-      intros he hk. injection hk as <-. split; [reflexivity|]. destruct (context_assumptions (cstr_args c0)); [reflexivity|discriminate he]. }
-    destruct hc as [hc ha].
+    intros hdc he [ht] [hu] [he'].
     constructor. intros v γ hv hγ.
-    have hinf : ind_informative idecl by (left; rw hc; discriminate).
-    refine (trans (unit_val mdecl idecl cdecl univ v _ _ hc ha
-                     (sndS (hind_sub _ _ _ _ _ _ _ hd hinf (ht v γ hv hγ)))) _).
-    exact (sym (unit_val mdecl idecl cdecl univ v _ _ hc ha
-                  (sndS (hind_sub _ _ _ _ _ _ _ hd hinf (hu v γ hv hγ))))).
+    refine (trans (sym (eta_val _ _ _ _ _ _ _ v γ hdc he (ht v γ hv hγ))) _).
+    refine (trans (sndS (he' v γ hv hγ)) _).
+    exact (eta_val _ _ _ _ _ _ _ v γ hdc he (hu v γ hv hγ)).
   Qed.
 
   (** ** Soundness *)
@@ -1630,7 +2021,10 @@ Section Sound.
         rw forallb_app in hwi. apply andb_prop in hwi. destruct hwi as [-> _]. now rw hwb.
       + exact (case_mem Γ ci p c brs indices ps mdecl idecl hd hc hsc hbt hct).
     - (* type_Proj *)
-      intros Γ p c u mdecl idecl cdecl pdecl args s hdp. exfalso. exact (no_projection _ _ _ _ _ hdp).
+      intros Γ p c u mdecl idecl cdecl pdecl args s hdp hu _ [hwc hc] hl _ _ _ hs.
+      split.
+      + cbn. rw (declared_name_In _ _ _ (proj1 (proj1 (proj1 hdp)))) hwc. reflexivity.
+      + exact (proj_mem Γ p c u mdecl idecl cdecl pdecl args s hdp hu hs hl hc).
     - (* type_Fix *)
       intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
     - (* type_CoFix *)
@@ -1749,8 +2143,12 @@ Section Sound.
       exact (case_cong Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
                hd eps hsc hbt hsc' hpred hc hbrs).
     - (* cumul_Proj *)
-      intros Γ pb p c c' u u' mdecl idecl cdecl pdecl args args' s s' hdp.
-      exfalso. exact (no_projection _ _ _ _ _ hdp).
+      intros Γ pb p c c' u u' mdecl idecl cdecl pdecl args args' s s' hdp hss' _ _ hu _ hl _ _ _ _ hc hs.
+      apply pcm_intro; [exact (proj_mem Γ p c u mdecl idecl cdecl pdecl args s hdp hu hs hl (pcm_mem hc))|].
+      destruct (pcm_eq hc) as [he]. constructor. intros v γ hv hγ. cbn [interp].
+      rw (eq_sort_propositional _ _ _ hss').
+      destruct (Sort.is_propositional s'); [reflexivity|].
+      exact (fequal (fun y => dnth (proj_arg p) (psnd y)) (he v γ hv hγ)).
     - (* cumul_Fix *)
       intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
     - (* cumul_CoFix *)
@@ -1813,8 +2211,46 @@ Section Sound.
       constructor. intros v γ hv _. cbn.
       exact (hdelta c decl body u v γ hd hb).
     - (* cumul_proj *)
-      intros Γ pb p u pars sp mdecl idecl cdecl pdecl args u' arg T _ _ _ _ _ hdp.
-      exfalso. exact (no_projection _ _ _ _ _ hdp).
+      intros Γ pb p u pars sp mdecl idecl cdecl pdecl args u' arg T htp [_ hmp] _ _ hn hdp hinst heq.
+      apply pcm_intro; [exact hmp|].
+      destruct (proj_inv _ _ _ _ _ _ _ _ htp) as [md [id [cd [pd [hdp' [hu hs]]]]]].
+      destruct (declared_projection_uniq _ _ _ _ _ _ _ _ _ hdp hdp') as [<- [<- [<- <-]]].
+      destruct (proj_shape _ _ _ _ _ hdp) as [hcs [hk hps]].
+      pose proof hdp as [[hd hk0] [_ hnpe]].
+      have hcl := hclosed _ _ _ hd. have hnp := ic_npars _ _ _ hcl.
+      destruct (ctor_closed hcl hk0) as [hca _].
+      destruct (ctx_inst_sem _ _ _ hinst) as [_ [hsi]].
+      have hlen := ctx_inst_length hinst.
+      constructor. intros v γ hv hγ.
+      set (vals := map (interp g v γ) args).
+      set (n := mdecl.(ind_npars)).
+      have hvl : #|vals| = n + context_assumptions cdecl.(cstr_args).
+      { unfold vals, n. rw length_map hlen cstr_telescope_eq context_assumptions_rev
+          context_assumptions_subst_instance /app_context context_assumptions_app. lia. }
+      pose proof (hsi v γ hv hγ) as hsat0. rw cstr_telescope_eq in hsat0.
+      destruct (tele_split v u mdecl _ γ vals hnp hsat0) as [hpars0 hargs].
+      have hpf := params_fit _ mdecl γ _ (ic_params _ _ _ hcl) hpars0.
+      destruct (cstr_env_agree v u mdecl cdecl γ vals hnp ltac:(lia) (ic_params _ _ _ hcl) hca) as [_ hiff].
+      have hbs := fstS hiff hargs.
+      have hbl : #|skipn n vals| = context_assumptions cdecl.(cstr_args) by (rw length_skipn; lia).
+      have hpvl : #|firstn n vals| = context_assumptions mdecl.(ind_params) by (rw length_firstn; lia).
+      assert (harg : nth (n + proj_arg p) vals ∅ ≡ interp g v γ arg).
+      { unfold vals, n. rw hnpe. rw (nth_indep _ _ (interp g v γ arg)).
+        { rw length_map. apply nth_error_Some_length in hn. exact hn. }
+        rw map_nth (nth_error_nth _ _ _ hn). reflexivity. }
+      have hnk : nth (proj_arg p) (skipn n vals) ∅ = nth (n + proj_arg p) vals ∅ by apply nth_skipn.
+      cbn [interp]. destruct (Sort.is_propositional sp) eqn:es.
+      + rw -(compare_sort_prop _ _ _ hs) in es.
+        destruct (proj_field p mdecl idecl cdecl pdecl u v (firstn n vals) (skipn n vals)
+                    (scons (ctor_val idecl 0 (skipn n vals)) (fun i => nth i (List.rev (firstn n vals)) ∅))
+                    hdp hu hv hpvl hpf hbl hbs (eqS_refl _) (fun i _ => eqS_refl _)) as [_ hprop].
+        refine (trans (sym (hprop es)) _). rw hnk. exact harg.
+      + rw -(compare_sort_prop _ _ _ hs) in es.
+        have hrel : Sort.is_propositional idecl.(ind_sort) = false.
+        { destruct (Sort.is_propositional idecl.(ind_sort)) eqn:hip; [|reflexivity]. now rw (hps eq_refl) in es. }
+        refine (trans (fequal (fun y => dnth (proj_arg p) (psnd y)) (hctor _ 0 _ _ u' v _ hd)) _).
+        unfold ctor_sem. fold n.
+        refine (trans (proj_dnth idecl (proj_arg p) (skipn n vals) hrel ltac:(lia)) _). rw hnk. exact harg.
     - (* cumul_PI *)
       intros Γ pb t u A _ [_ [ht]] _ [_ [hu]] [s [[_ [_ [hA]]] hrel]].
       apply pcm_intro; [exact (box ht)|].
@@ -1838,9 +2274,9 @@ Section Sound.
         * exact (fequal (fun X => app X a) (sym (interp_lift0 _ _ _ _ _))).
         * exact (fequal (fun X => app X a) (interp_lift0 _ _ _ _ _)).
     - (* cumul_η_record *)
-      intros Γ pb t u ind mdecl idecl cdecl univ args hdc he _ [_ ht] _ [_ hu] _ _.
+      intros Γ pb t u ind mdecl idecl cdecl univ args hdc he _ [_ ht] _ [_ hu] _ heta.
       apply pcm_intro; [exact ht|].
-      exact (eta_record_eq Γ pb ind mdecl idecl cdecl univ args t u hdc he ht hu).
+      exact (eta_record_eq Γ pb ind mdecl idecl cdecl univ args t u hdc he ht hu heta).
   Qed.
 
 End Sound.
