@@ -242,5 +242,156 @@ Proof.
   cbn [List.rev app] in res. now rw inst in res.
 Qed.
 
+(** The conversion certificates compose: a step on each side and a
+    conversion of the results (at any type of the left result). *)
+Lemma conv_chain {Γ t t' u u' T U T'}
+  (lt : cumulSpec0 typing Σ Γ Conv t t' T) (ru : cumulSpec0 typing Σ Γ Conv u u' U)
+  (mid : cumulSpec0 typing Σ Γ Conv t' u' T') : cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  pose proof (t'T := (cumul_typing wfΣ _ Conv _ _ _ lt).2).
+  pose proof (midT := conv_retarget (wfΣ := wfΣ) mid t'T).
+  pose proof (u'T := (cumul_typing wfΣ _ Conv _ _ _ midT).2).
+  pose proof (back := conv_retarget (wfΣ := wfΣ) (cumul_Sym _ _ _ Conv _ _ _ ru) u'T).
+  exact (value_trans_chain lt (value_trans_chain midT back)).
+Qed.
+
+(** The driver's context of values: entry [i] is the type of [tRel i],
+    meant at the current depth (the PCUIC typing of [tRel i]). *)
+Definition vctx_ok (P : L.prog) (Γv : list L.value) (Γ : context) : Prop :=
+  (#|Γv| = #|Γ|) /\
+  (forall i v decl, nth_error Γv i = Some v -> nth_error Γ i = Some decl ->
+    L.means P #|Γ| v (lift0 (S i) decl.(decl_type))).
+
+Lemma vctx_ok_push P {Γv Γ dom na sa A}
+  (ok : vctx_ok P Γv Γ) (meant : L.means P #|Γ| dom A) :
+  vctx_ok P (dom :: Γv) (Γ ,, vass na sa A).
+Proof.
+  destruct ok as [same entries]. split; [cbn; lia|].
+  intros [|i] v decl; cbn [nth_error].
+  - intros [= <-] [= <-]. exact (means_lift _ _ _ _ meant).
+  - intros fv fd. rw simpl_lift0. exact (means_lift _ _ _ _ (entries _ _ _ fv fd)).
+Qed.
+
 End Invariant.
+
+(** ** Part 2 — [vcompare] (kernel [ccnv]; Rocq4All [template_compare_with]
+    + [template_compare_step]): proof irrelevance by the type's sort, then
+    the type's head: a product ⇒ η, else the untyped comparison
+    [veqappr].  The step at budget [S n] over the operations at [n], as
+    [TemplateConversion.template_compare_step].  (Record η: Part 3.) *)
+Section Compare.
+Context (P : L.prog).
+Local Notation "'let*' x ':=' a 'in' b" :=
+ (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
+
+Definition vcompare_step
+  (whnf : L.value -> option L.value) (apply : L.value -> list L.value -> option L.value)
+  (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
+  (eqappr : list L.value -> L.value -> L.value -> option bool)
+  (Γv : list L.value) (vA : L.value) (s : sort) (v1 v2 : L.value) : option bool :=
+  if Sort.is_sprop s then Some true else
+  let* vA' := whnf vA in
+  match L.view P vA' with
+  | (HProd na dom cod, []) =>
+    let x := L.fresh P #|Γv| in
+    let* w1 := apply v1 [x] in
+    let* w2 := apply v2 [x] in
+    let* c := apply cod [x] in
+    compare (dom :: Γv) c s w1 w2
+  | _ => eqappr Γv v1 v2
+  end.
+End Compare.
+
+Section CompareSound.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
+Context (P : L.prog).
+
+(** The value-level analogues of [TemplateConversionLevelSpec]'s facts:
+    the operations at one budget, on values meaning typed terms. *)
+Definition vlevel_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->
+  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s ->
+  typing Σ Γ t A -> typing Σ Γ u A ->
+  L.means P #|Γ| vA A -> L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  compare Γv vA r vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+
+Definition vlevel_neutrals (eqappr : list L.value -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  eqappr Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+
+Variable n : nat.
+Variable compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool.
+Variable eqappr : list L.value -> L.value -> L.value -> option bool.
+Hypothesis terms : vlevel_terms compare.
+Hypothesis neutrals : vlevel_neutrals eqappr.
+
+Lemma vprod_view {Γ : context} {U v na dom cod}
+  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HProd na dom cod, [])) :
+  exists sa sb A B, U = tProd na sa sb A B /\ L.means P #|Γ| dom A /\
+    L.decode_closure P #|Γ| 1 cod = Some (trans B).
+Proof.
+  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
+  cbn [X.decode_frames_x] in frames. injection frames as ->.
+  cbn [X.decode_head_x L.decode_head] in head.
+  destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
+  destruct (L.decode_closure P #|Γ| 1 cod) as [B'|] eqn:mcod; [|discriminate].
+  injection head as shape.
+  destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
+  exists sa, sb, A, B. split; [reflexivity|split].
+  - unfold L.means. now rw mdom eA.
+  - now rw eB.
+Qed.
+
+Theorem vcompare_step_sound {Γ Γv A s r t u vA vt vu}
+  (ok : vctx_ok P Γv Γ) (sorted : typing Σ Γ A (tSort s))
+  (relevance : Sort.is_sprop r = Sort.is_sprop s)
+  (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+  (mA : L.means P #|Γ| vA A) (mt : L.means P #|Γ| vt t) (mu : L.means P #|Γ| vu u)
+  (computed : vcompare_step P (L.whnf true n P) (L.apply n P) compare eqappr Γv vA r vt vu = Some true) :
+  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+  unfold vcompare_step in computed.
+  destruct (Sort.is_sprop r) eqn:irrelevant.
+  { sq. apply cumul_PI; [exact left|exact right|].
+    exists s. split; [exact sorted|]. 
+    destruct s; try discriminate relevance; reflexivity. }
+  destruct (L.whnf true n P vA) as [vA'|] eqn:whnfA; [|discriminate].
+  destruct (L.view P vA') as [h K] eqn:viewA.
+  assert (fallback : eqappr Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+  { intro c. exact (neutrals _ _ _ _ _ _ _ _ ok left right mt mu c). }
+  destruct h; try exact (fallback computed).
+  destruct K; [|exact (fallback computed)].
+  destruct (L.apply n P vt [L.fresh P #|Γv|]) as [w1|] eqn:ap1; [|discriminate].
+  destruct (L.apply n P vu [L.fresh P #|Γv|]) as [w2|] eqn:ap2; [|discriminate].
+  destruct (L.apply n P cod [L.fresh P #|Γv|]) as [c|] eqn:apc; [|discriminate].
+  pose proof (depth := proj1 ok). rw depth in ap1, ap2, apc.
+  destruct (whnf_conv wfΣ hInj translated true n P sorted mA whnfA) as [[U [mU convA]]].
+  destruct (vprod_view mU viewA) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
+  pose proof (sortedU := (cumul_typing wfΣ _ Conv _ _ _ convA).2).
+  assert (leftU : typing Σ Γ t (tProd na sa sb A0 B0)) by (eapply type_Cumul; eassumption).
+  assert (rightU : typing Σ Γ u (tProd na sa sb A0 B0)) by (eapply type_Cumul; eassumption).
+  destruct (eta_apply wfΣ hInj translated n P sortedU leftU mt ap1) as [[e1 [me1 conv1]]].
+  destruct (eta_apply wfΣ hInj translated n P sortedU rightU mu ap2) as [[e2 [me2 conv2]]].
+  pose proof (codom := (inversion_tProd (wfΣ := wfΣ) sortedU).2).
+  destruct (closure_fresh1 wfΣ hInj translated n P mcod codom apc) as [[B1 [mB1 convB]]].
+  pose proof (sortedB1 := (cumul_typing wfΣ _ Conv _ _ _ convB).2).
+  pose proof (e1B0 := (cumul_typing wfΣ _ Conv _ _ _ conv1).2).
+  pose proof (e2B0 := (cumul_typing wfΣ _ Conv _ _ _ conv2).2).
+  assert (e1B1 : typing Σ (Γ ,, vass na sa A0) e1 B1) by (eapply type_Cumul; eassumption).
+  assert (e2B1 : typing Σ (Γ ,, vass na sa A0) e2 B1) by (eapply type_Cumul; eassumption).
+
+  destruct (terms _ _ _ _ _ _ _ _ _ _ (vctx_ok_push P ok mdom) sortedB1
+    (eq_trans irrelevant (eq_trans relevance (template_product_relevance wfΣ hInj sortedU))) e1B1 e2B1 mB1 me1 me2 computed)
+    as [bodies].
+  pose proof (eta := conv_chain wfΣ conv1 conv2 bodies).
+  destruct (eta_fun_conversion (sq wfΣ) (sq sortedU) (sq leftU) (sq rightU) (sq eta)) as [converted].
+  exact (sq (conv_retarget (wfΣ := wfΣ) converted left)).
+Qed.
+End CompareSound.
+
 End ValueDriverSound.
