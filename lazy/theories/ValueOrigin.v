@@ -46,7 +46,9 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjecti
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyInv ILLazySound.
-From MetaRocq.Lazy Require EngineSpec.
+From MetaRocq.Lazy Require EngineSpec LazyEngine LazyFrontRaw LazyFrontWf LazyEngineImpl.
+From MetaRocq.PCUIC Require PCUICLiftSubst.
+From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import TemplateRed Normalization.
 From MetaRocq.Lazy Require LazyFront LazyReflect LazyReadback LazyReadbackFacts LazyReadbackTrans LazyReadbackWhnf
   LazyFrontOk LazyEngineFrag LazyEngineTyped LazyEngineProofs LazyFrontEnv LazyFrontFacts ValueDepth.
@@ -492,3 +494,149 @@ Proof.
 Qed.
 
 End Loaded.
+
+(** ** Part 6 — [load] for one goal (VL0a's single-goal case) and the
+    invariant established
+
+    The value of a loaded goal is the THUNK of its code (plan §2.2's
+    [inject] shape: [Tthunk (None, code, env)] with the run as its
+    suspension), so that its decoding is the goal itself, not a reduct:
+    [load_means] asks [decode = trans t] exactly.  The program is WP-B1's
+    front end ([reduce_front]); WP-V1's [load] over a goal list is the
+    same per goal (the closure started from all their leaves). *)
+
+Definition vgoal (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, LazyFront.lp_code P, []) (Thunk.Thunk.delay (fun _ => LazyEngine.reduce_run n P)).
+
+Definition vload1 (n : nat) (Σ : Ast.Env.global_declarations) (Γ : Ast.Env.context) (t : Ast.term)
+  : option (LazyFront.lazy_prog * ILLazyMachine.tvalue) :=
+  match LazyEngine.reduce_front n Σ Γ t with
+  | Some P => Some (P, vgoal n P)
+  | None => None
+  end.
+
+Lemma vload1_inv n Σ Γ t P v : vload1 n Σ Γ t = Some (P, v) ->
+  LazyEngine.reduce_front n Σ Γ t = Some P /\ v = vgoal n P.
+Proof.
+  unfold vload1. destruct (LazyEngine.reduce_front n Σ Γ t) as [P'|]; [|discriminate].
+  intros E. injection E as <- <-. auto.
+Qed.
+
+Lemma L_at_0 (L : LazyFront.leaf -> Prop) l : L l -> ValueDepth.L_at L 0 l.
+Proof.
+  intros H. pose proof (ValueDepth.L_at_lsh L 0 l H) as H'.
+  destruct l as [[j| | | | |]| | | | |]; try exact H'. cbn in H' |- *. rewrite Nat.add_0_r in H'. exact H'.
+Qed.
+
+Section Load1.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+Hypothesis Henv : LazyFrontRaw.env_raw decls.
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (n : nat) (Γ : context) (t A : term) (P : LazyFront.lazy_prog) (v : ILLazyMachine.tvalue).
+Hypothesis ht : typing Σ Γ t A.
+Hypothesis Hl : vload1 n decls (trans_local Γ) (trans t) = Some (P, v).
+
+Local Abbreviation L0 := (LazyFrontFacts.tbl_mem (LazyFront.lp_lists P)).
+
+Lemma l1_front : LazyEngine.reduce_front n decls (trans_local Γ) (trans t) = Some P.
+Proof. exact (proj1 (vload1_inv _ _ _ _ _ _ Hl)). Qed.
+
+Lemma l1_v : v = vgoal n P.
+Proof. exact (proj2 (vload1_inv _ _ _ _ _ _ Hl)). Qed.
+
+Lemma l1_FF : LazyFrontFacts.front_facts decls (trans_local Γ) (trans t) P.
+Proof. exact (LazyEngineProofs.reduce_front_facts _ _ _ _ _ l1_front). Qed.
+
+Lemma l1_EF : LazyFrontOk.env_front decls (trans_local Γ).
+Proof. exact (LazyEngineImpl.front_env wfΣ translated Henv Γ (typing_wf_local ht)). Qed.
+
+(** The facts [Section Loaded] assumes, for this program. *)
+Lemma l1_FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl (LazyFront.lp_tb P) (LazyFront.lp_rd P)
+  (LazyFront.lp_glob P) (LazyFront.lp_F P) (LazyFront.lp_body P) L0.
+Proof. exact (LazyEngineProofs.reduce_front_ok _ _ _ _ _ l1_EF l1_front). Qed.
+
+Lemma l1_HE : LazyFrontEnv.env_ok decls.
+Proof. exact (LazyFrontOk.env_front_env_ok _ _ l1_EF). Qed.
+
+Lemma l1_mr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
+Proof. exact (LazyFrontFacts.fo_mr _ _ _ _ l1_FF). Qed.
+
+Lemma l1_ng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
+Proof. exact (LazyFrontFacts.fo_atom_lt _ _ _ _ l1_FF). Qed.
+
+Lemma l1_body : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+Proof.
+  intros g Hg. rewrite (LazyFrontFacts.fo_body _ _ _ _ l1_FF). destruct (Nat.ltb_spec g (LazyFront.lp_ng P)); [lia|reflexivity].
+Qed.
+
+Local Abbreviation tbd := (tbd P Γ).
+Local Abbreviation Ld := (Ld Γ L0).
+
+Lemma l1_prog : prog_at (decls := decls) P tbd Γ (Ld #|Γ|).
+Proof.
+  exact (prog_at_ext P Γ L0 l1_HE l1_FO l1_mr l1_ng l1_body [] (Forall_nil _)).
+Qed.
+
+Lemma l1_scoped : IL.iscoped (LazyFront.lp_ng P) 0 (LazyFront.lp_code P) = true.
+Proof. exact (LazyFrontFacts.fo_scoped _ _ _ _ l1_FF). Qed.
+
+(** The goal's code is the canonical code of [t] at the tables of the
+    loaded depth. *)
+Lemma l1_code : IL.strip (LazyFront.lp_code P) = canon (decls := decls) (tbd #|Γ|) (trans t).
+Proof.
+  rewrite (LazyFrontFacts.fo_code _ _ _ _ l1_FF), LazyReflect.strip_tr. unfold canon, tbd, ValueOrigin.tbd.
+  rewrite Nat.sub_diag.
+  rewrite <- (PCUICLiftSubst.lift0_id t 0) at 2. rewrite OriginSyntactic.tred_trans_lift.
+  symmetry. apply (ValueDepth.tr_lift2 decls l1_HE _ _ (ValueDepth.tb_at_agree _ _ 0)).
+  apply ValueDepth.tb_at_lift.
+Qed.
+
+Lemma l1_leaves : Forall (Ld #|Γ|) (LazyFront.leaves_at lvl decls 0 (trans t)).
+Proof.
+  apply Forall_forall. intros l Hl'. unfold Ld, ValueOrigin.Ld. rewrite Nat.sub_diag. apply L_at_0.
+  exact (LazyFrontFacts.fo_mem_goal _ _ _ _ l1_FF l Hl').
+Qed.
+
+Lemma l1_tdec : ILLazyDecode.tdec v (canon (decls := decls) (tbd #|Γ|) (trans t)).
+Proof.
+  rewrite l1_v, <- l1_code. unfold vgoal.
+  replace (IL.strip (LazyFront.lp_code P)) with (ILDecode.dsubst [] 0 (LazyFront.lp_code P))
+    by (unfold ILDecode.dsubst; apply IL.isubst_nil).
+  constructor; [constructor|]. exact (LazyEngineProofs.code_closed P l1_scoped).
+Qed.
+
+(** **VL0a, one goal**: the loaded value means the goal. *)
+Theorem load_means1 : vdecode tbd #|Γ| v = Some (trans t).
+Proof.
+  unfold vdecode. rewrite l1_v. unfold vgoal. rewrite LazyReadbackFacts.trbw_thunk, LazyReadbackFacts.trbws_nil.
+  replace (ILDecode.dsubst [] 0 (LazyFront.lp_code P)) with (canon (decls := decls) (tbd #|Γ|) (trans t)).
+  - f_equal. destruct l1_prog as [FO _].
+    exact (canon_back wfΣ translated Γ (tbd #|Γ|) _ _ _ _ _ FO ht l1_leaves).
+  - rewrite <- l1_code. unfold ILDecode.dsubst. symmetry. apply IL.isubst_nil.
+Qed.
+
+(** **The invariant established**: the loaded value is well formed at δ
+    on and decodes (as [tdec]) to the canonical code of the goal. *)
+Theorem load_rep1 : vrep_at (Σ := Σ) (decls := decls) P tbd Γ (Ld #|Γ|) true v t.
+Proof.
+  apply (vrep_canon _ _ _ _ _ _ _ _ A ht); [|exact l1_tdec|exact l1_leaves].
+  rewrite l1_v. unfold vgoal, vflags.
+  pose proof l1_scoped as Hs.
+  constructor; [constructor|split; [exact (LazyEngineProofs.code_closed P Hs)|exact (LazyEngineProofs.code_fix P Hs)]|].
+  rewrite Thunk.Thunk.force_delay. unfold LazyEngine.reduce_run.
+  set (w := ILLazyMachine.whnf _ _ _ _ _ _).
+  destruct (ILLazyMachine.is_bot w) eqn:Eb.
+  - left. destruct w; try discriminate. reflexivity.
+  - right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
+    destruct (ILLazySound.whnf_sound _ _ _ n _ _ [] (LazyEngineProofs.link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ l1_FF) n)
+      (Forall_nil _) (LazyEngineProofs.code_closed P Hs) (LazyEngineProofs.code_fix P Hs) Hne) as (Hw & Hnt & Hd).
+    split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
+    intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
+    inversion Hes; subst. exact (Hd [] ILLazyDecode.tds_nil).
+Qed.
+
+End Load1.
