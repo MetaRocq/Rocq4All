@@ -5,9 +5,12 @@
 #   make            extract Driver.v and build checker.exe and export_tests.exe
 #                   (needs safechecker and export built: `make safechecker` above)
 #   make test       write the quoted test environments to tests/*.r4a with the
-#                   extracted printer, run the checker on them, check that the
+#                   extracted printer, run the checker on them with the flags
+#                   and against the verdicts of tests/manifest, check that the
 #                   output is a fixpoint, and run the negative tests
-#   ./checker.exe INPUT OUTPUT
+#   ./checker.exe [--sprop | --prop] INPUT OUTPUT
+#                   check with sprop_checker_flags (the default) or
+#                   prop_checker_flags:
 #                   ACCEPT (exit 0, OUTPUT written), REJECT (1), PARSE ERROR (2)
 
 -include ../Makefile.conf
