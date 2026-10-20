@@ -15,5 +15,6 @@ theories/ConsistencySpec.v
 theories/ModelSound.v
 theories/ModelRecursive.v
 theories/ModelW.v
+theories/ModelRel.v
 theories/ModelGlobal.v
 theories/Consistency.v
