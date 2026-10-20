@@ -8,10 +8,13 @@ From MetaRocq.SetModel Require Import SetLogic.
     of Felicissimo, Leray, Pujet, Tabareau, Tanter and Winterhalter,
     "Definitional Proof Irrelevance Made Accessible" (LICS 2026), whose
     statements are kept verbatim, plus one closure property of the
-    universes under W-types ([ZFuniv_W]).  Every axiom holds in ZFC with an
-    ω-sequence of inaccessible cardinals.  It is a module type and not a
-    list of global axioms, so the consistency theorem is relative to it and
-    nothing is postulated.
+    universes under W-types ([ZFuniv_W]).  Every axiom holds in [V_θ] for
+    ZFC with an ω-sequence of inaccessible cardinals below [θ]; since
+    [ZFSet : Set] lives inside Rocq, a model of the whole development needs
+    ZFC with ω+n inaccessibles: Rocq's own universes on top of the ω
+    universes of the model.  It is a module type and not a list of global
+    axioms, so the consistency theorem is relative to it and nothing is
+    postulated.
 
     The axioms are skolemised statements of higher-order logic embedded in
     Rocq's [SProp], see [SetLogic.v]. *)
