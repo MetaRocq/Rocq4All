@@ -2,7 +2,7 @@
 
 Branch `lv-V2` (from `lazy-value` `e26151911`).  New files only:
 `lazy/theories/ValueDepth.v` (the device, 404 lines) and
-`lazy/theories/ValueOrigin.v` (the chain, VL1, VL0a for one goal, 666 lines),
+`lazy/theories/ValueOrigin.v` (the chain, VL1, VL0a for one goal, 975 lines),
 wired after `LazyEngineImpl.v` in `lazy/_RocqProject.in`.
 `git diff lazy-value --stat`: those three files.  `lazy/il2`, `EngineSpec.v`,
 `ValueSpec.v` and every D1/D2/D3/C3/D4 file are unchanged.  `make lazy`
@@ -16,9 +16,10 @@ a `reflexivity`, or one lemma if V1's shapes differ (see §6).
 ## 1. Result in one paragraph
 
 VL1 holds for the value engine's `whnf` at every depth the driver reaches
-(the loaded context extended by the assumption binders `fresh` enters):
-δ on in full (`whnf_s`), δ off for the origin half (a typed convertible
-term).  It holds for the values the engine builds, which keep a
+(the loaded context extended by the assumption binders `fresh` enters),
+for both values of `delta`, with `ValueSpec`'s conclusion: δ on with
+`whnf_s` (`whnf_origin_at`), δ off with `whnf_s + flex_head`
+(`whnf_origin_at_off_full`).  It holds for the values the engine builds, which keep a
 **representation invariant** `vrep`: `load` establishes it (`load_rep1`),
 `whnf` keeps it (both conclusions return it), and it survives more binders
 (`vrep_weaken`).  The verified chain is reused verbatim, through the
@@ -146,8 +147,17 @@ Theorem whnf_origin_at Δ n t A v v' :
       EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u ∥ /\
   (exists u, vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u) /\ vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) true v' u).
 
-Theorem whnf_origin_at_off Δ n t A v v' :     (* the same at delta = false, without whnf_s *)
+Theorem whnf_origin_at_off Δ n t A v v' :     (* the same at delta = false, origin half, with the invariant kept *)
   ... ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ∥ /\ ...
+
+(* Section LoadedOff, same hypotheses *)
+Theorem whnf_origin_at_off_full Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf false n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
+      (EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u + vflex_head Σ (Γ0 ,,, Δ) u) ∥.
 
 Theorem vrep_weaken Δ Δ' delta v t :
   wf_local Σ (Γ0 ,,, Δ ,,, Δ') ->
@@ -169,10 +179,39 @@ Theorem load_rep1 : vrep_at (Σ := Σ) (decls := decls) P tbd Γ (Ld #|Γ|) true
 `Henv : env_raw decls` is D4's standing hypothesis, which `EnvRawWf.env_raw_of`
 discharges from `wf Σ`.
 
+### Parts 7–8: the δ-off normality (`ValueOrigin.v`)
+
+```coq
+Inductive iflex : il -> Prop :=          (* Section Flex, Variables rd F *)
+| ifl_atom g args : f_delta F g = true -> iflex (mkIApps (Iatom g) args)
+| ifl_proj p c args : iflex c -> iflex (mkIApps (Iproj p c) args)
+| ifl_case ci pars pr c brs args : iflex c -> iflex (mkIApps (Icase ci pars pr c brs) args)
+| ifl_fix mfix i d args a :
+    nth_error mfix i = Some d -> nth_error args (fd_rarg d) = Some a -> iflex a ->
+    iflex (mkIApps (Ifix mfix i) args).
+Theorem ihnf_nodelta_split x :
+  LazyReadbackFacts.ihnf rd (nodelta F) x -> LazyReadbackFacts.ihnf rd F x \/ iflex x.
+Lemma canon_whnf_ihnf {w B} : typing Σ Γ w B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) ->
+  LazyReadbackFacts.ihnf rd F (canon (decls := decls) tb (trans w)) -> ∥ EngineSpec.whnf_s Σ Γ w ∥.
+(* vflex_head = ValueSpec's flex_head, constructor for constructor *)
+Theorem iflex_flex c : iflex F c -> forall w B, typing Σ Γ w B ->
+  Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) -> c = canon (decls := decls) tb (trans w) ->
+  ∥ vflex_head Σ Γ w ∥.
+```
+
+`ihnf` depends on δ in `ihn_atom` only.  The δ-off readback (`trbw_hnf` at
+`nodelta F`) is either `ihnf` at `F`, and then `whnf_s` (D3's
+`ihnf_whnf_t` with D4's obligations: a δ-off value is not `twf` at `F`, so
+`trbw_whnf_t` itself does not apply), or `iflex`, which `iflex_flex`
+carries to `flex_head` on the source.  The transfer inverts the strict
+translation (`ts_atom_spine`, `ts_spine_inv`, `ts_inv_proj`/`ts_inv_case`/
+`ts_inv_fix`) and the erasure (`origin_spine`, `tred_*_inv`), and reads
+the body off `fh_delta`.
+
 ### Print Assumptions
 
-`whnf_origin_at`, `whnf_origin_at_off`, `load_means1`, `load_rep1`,
-`front_ok_at`: the primitive-type axioms (`PrimInt63`, `PrimFloat`,
+`whnf_origin_at`, `whnf_origin_at_off`, `whnf_origin_at_off_full`,
+`load_means1`, `load_rep1`, `vrep_weaken`, `front_ok_at`, `iflex_flex`: the primitive-type axioms (`PrimInt63`, `PrimFloat`,
 `PrimString`, `Uint63Axioms`, `FloatAxioms`, `PrimStringAxioms`),
 `ProofIrrelevance.proof_irrelevance`, `PCUICCumulativitySpec.guard_checking`,
 `PCUICGuardCondition.guard_checking_correct`.  This is the driver set.
@@ -269,7 +308,8 @@ The instance: `holds P Γ v t := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ �
 ∃ δ, vrep_at P tbd Γ (Ld #|Γ|) δ v t ∧ vdecode tbd #|Γ| v = Some (trans t)`.
 `Γ0(P)` is the loaded context; `load` records it, or records the list of
 its let bodies, which is all `whnf` depends on.  This WP proves the
-`whnf_origin` clause at δ on (`whnf_origin_at`), the origin half at δ off,
+`whnf_origin` clause at δ on (`whnf_origin_at`) and at δ off
+(`whnf_origin_at_off_full`),
 `load_holds` for one goal (`load_rep1` + `load_means1`) and `holds_lift`
 (`vrep_weaken`).  The δ of the existential is the flag set the value was
 BUILT at, because a thunk forces at the flags of its creation (§6).
@@ -284,25 +324,21 @@ untyped goal can differ from it (e.g. an empty `tCoFix`, which `pfrag`
 excludes and the readback does not restore).  `load_means1` takes
 `typing Σ Γ t A`; v6 should add the premise, as `load_total` already has.
 
-## 5. Remainder (WP-V2 run 2)
+## 5. Remainder
 
-1. **δ off, the normality half** of `whnf_d false`: `whnf_s Γ u +
-   flex_head Γ u`.  Plan: (a) an IL lemma `ihnf rd (nodelta F) x ->
-   ihnf rd F x \/ iflex F x`.  `ihnf` depends on δ only in `ihn_atom`, and
-   `iflex` is the δ-atom at the bottom of a spine, of `ihn_proj`/`ihn_case`
-   scrutinees, or of `ihn_fix_stuck`'s recursive argument; it is
-   `flex_head`'s shape.  (b) The `ihnf F` branch: `ihnf_whnf_t` (D3)
-   with D4's obligations, as in `canon_whnf`.  `trbw_hnf` at `nodelta F`
-   gives `ihnf rd (nodelta F)`; `trbw_whnf_t` itself needs `twf F`, which a
-   δ-off value does not have (`twa_id`).  (c) The `iflex` branch: transfer
-   to `flex_head` on the source.  Via `ts_atom_spine`/`inpos_tpos`
-   (D4 Frag), a δ-atom with a body is `AConst c` with `cst_body = Some` or
-   a let-bound `AHyp j` (`fh_delta`).  The spine and case/proj/fix shapes
-   go through `tpos_origin`/`typed_*` (D4 Typed), as `whne_s_origin` (C3)
-   does for `whne_t`.  Estimate: one run.
-2. `whnf true` on a value BUILT at δ off (plan §2.4's `delta_loop`) needs
-   VL1c (`unfold1`, WP-V3) and item 1.
-3. Re-target to V1's `ValueEngine.v` (§6).
+1. **Spec v6** (§4): the `holds` refactoring.  This is a spec change and
+   must be reviewed as one.  Once it lands, `whnf_origin` for the module is
+   `whnf_origin_at` / `whnf_origin_at_off_full`, unpacking `holds`.
+2. **`whnf true` on a value BUILT at δ off** (plan §2.4's `delta_loop`,
+   V1's `vunfold_all`): the origin of each `unfold1` step is VL1c (WP-V3),
+   and the δ-off steps are `whnf_origin_at_off_full`.  The exit (no further
+   unfold) is `whnf_s` once `unfold1` declining on a `flex_head` term is
+   excluded (VL1d, V3).
+3. **Re-target to V1's `ValueEngine.v`** (uncommitted on `lv-V1` when this
+   ran): see §6.
+4. `load` over a goal LIST: `load_means1`/`load_rep1` are one goal over
+   WP-B1's `reduce_front`.  The list version is the same per goal, given
+   the list front end's `front_ok`/`front_facts` (D2 over a list: V3).
 
 ## 6. What V3 (and V1) must know
 
@@ -331,6 +367,17 @@ excludes and the readback does not restore).  `load_means1` takes
   in `tb_at`.  `load` over a goal list only has to give `front_ok` at the
   loaded context, plus `fo_atom_lt` (`Hng`) and `fo_body` (`Hbody`), as
   `l1_*` do for one goal.
+- **V1's draft `ValueEngine.v`** (read in `../Rocq4All-v1`, uncommitted,
+  2026-10-21 00:22) differs in two places.  (a) `vdecode` rewrites atoms
+  to `Irel` first (`il_levels`), then `il_to_tterm (vp_tb P) 0`.  The
+  re-target lemma is `il_to_tterm tb 0 (il_levels ng nhyp D hyp 0 u) =
+  il_to_tterm (tb_at tb ng (D - nhyp)) 0 u` on readbacks whose atoms are
+  table atoms or binder atoms `< ng + (D - nhyp)`, by induction on `u`.
+  Alternatively V1 adopts `tb_at`, and the lemma is `reflexivity`.  (b) In
+  lazy mode the goal values are `mkthunk (nodelta Fd) …`, i.e. built at δ
+  OFF.  `load_rep1` carries over with `vrep (nodelta F)` (`whnf_sound` at
+  `nodelta F`; `link_ok`'s δ obligation is vacuous there).  `whnf true`
+  is then item 2 of §5.
 - **Never destruct `reduce_front`** in a hypothesis: `vload1_inv` is the
   interface (D4 rule).
 - For `apply_means` / `unfold1_means`: `force_step` is the reusable core.

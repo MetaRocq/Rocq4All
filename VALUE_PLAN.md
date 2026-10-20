@@ -676,8 +676,9 @@ touched except `_RocqProject.in`).
   (front_ok at every assumption extension of the loaded context; the core
   is `tr_lift2`, D1's `tr_lift` with two tables, and `tr_closed_agree` for
   the declarations' branch contexts).  VL1 at depth for plan §2.2's
-  `whnf` = `force_val`: δ on in full (`whnf_origin_at`), δ off origin half
-  (`whnf_origin_at_off`), both re-establishing the invariant.  The
+  `whnf` = `force_val`: δ on in full (`whnf_origin_at`), δ off in full
+  with `whnf_s + flex_head` (`whnf_origin_at_off_full`, via
+  `ihnf_nodelta_split` and `iflex_flex`), the invariant re-established.  The
   invariant under more binders (`vrep_weaken`).  VL0a for one goal with
   WP-B1's front end: the loaded value is the THUNK of the code (`vgoal`;
   `load_means1`, `load_rep1`).
@@ -690,10 +691,10 @@ touched except `_RocqProject.in`).
   and produced by every clause, with `holds_means`, `holds_lift`,
   `fresh_holds`.  Packet §4.  This is a spec change and must be reviewed as
   one.  It subsumes WP-V4's G1 (`decode_lift`).
-- **Remainder (run 2)**: δ-off normality (`whnf_d false`'s `whnf_s +
-  flex_head`: the IL split `ihnf (nodelta F) → ihnf F ∨ iflex` and the
-  `iflex → flex_head` transfer through D4's `tpos`/`typed_*`); `whnf
-  true` on a δ-off value (needs VL1c); re-target to V1's `ValueEngine.v`.
+- **Remainder**: spec v6 (`holds`); `whnf true` on a value BUILT at δ off
+  (V1's `vunfold_all`: needs VL1c/VL1d, V3); re-target to V1's
+  `ValueEngine.v` (its draft decodes by `il_levels`; one bridging lemma, or
+  adopt `tb_at`); `load` over a goal list.  Packet §5–6.
 - **For V1/V3**: a thunk forces at the flags of its CREATION, so `whnf
   delta` cannot choose the flags of an existing value.  `decode` must
   refuse levels at or above the depth (for G1).  The loaded and injected
