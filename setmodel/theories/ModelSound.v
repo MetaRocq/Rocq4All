@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInterp ConsistencySpec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ConsistencySpec.
 
 (** * Soundness of typing and conversion in the model
 
@@ -18,8 +18,6 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInterp Consistency
 
 #[local] Transparent relevance_of_family.
 
-Inductive Box (P : SProp) : Prop := box : P -> Box P.
-Arguments box {P}.
 
 Module ModelSound (Import Z : IZFU).
 Include ModelInterp.ModelInterp Z.
@@ -174,7 +172,18 @@ Qed.
 Lemma wfm_mkApps P k f args : wfm P k (mkApps f args) -> wfm P k f.
 Proof.
   induction args in f |- *; cbn; auto.
-  intros h. apply IHargs in h. now destruct h as [_ [_ [h _]]].
+  intros h. apply IHargs in h. cbn in h. now rtoProp.
+Qed.
+
+(** The global names of an environment. *)
+Definition declared_name (Σ : global_env) (c : kername) : bool :=
+  existsb (fun d => eqb d.1 c) Σ.(declarations).
+
+Lemma declared_name_In (Σ : global_env) c d :
+  In (c, d) Σ.(declarations) -> declared_name Σ c.
+Proof.
+  intros h. unfold declared_name. apply existsb_exists. exists (c, d). split; [exact h|].
+  cbn. apply eqb_refl.
 Qed.
 
 (** ** Soundness *)
@@ -183,18 +192,16 @@ Section Sound.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g) (hnoind : no_inductives Σ.1).
 
-  Definition declared_const (c : kername) : Prop := exists cb, declared_constant Σ c cb.
-
   Context (hconst : forall c cb u v γ,
     declared_constant Σ c cb -> consistent_instance_ext Σ cb.(cst_universes) u ->
     satisfies v (global_ext_constraints Σ) ->
-    g c u v ∈ interp g v γ (subst_instance u cb.(cst_type))).
+    g.(g_const) c u v ∈ interp g v γ (subst_instance u cb.(cst_type))).
   Context (hdelta : forall c cb b u v γ,
     declared_constant Σ c cb -> cb.(cst_body) = Some b ->
-    g c u v ≡ interp g v γ (subst_instance u b)).
+    g.(g_const) c u v ≡ interp g v γ (subst_instance u b)).
 
   Definition Pty (Γ : context) (t T : term) : Type :=
-    wfm declared_const #|Γ| t ×
+    wfm (declared_name Σ) #|Γ| t ×
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
            interp g v γ t ∈ interp g v γ T).
 
@@ -231,26 +238,26 @@ Section Sound.
     all: try (intros; ind_contra).
     - (* type_Rel *)
       intros Γ n decl _ hn. split.
-      + cbn. now apply nth_error_Some_length in hn.
+      + cbn. apply Nat.ltb_lt. now apply nth_error_Some_length in hn.
       + constructor. intros v γ hv hγ.
         destruct (sat_ctx_nth g v Γ γ n decl hγ hn) as [h _]. cbn.
         exact (transpS (fun X => γ n ∈ X) (sym (interp_lift0 _ _ _ _ _)) h).
     - (* type_Sort *)
-      intros Γ s _ _. split; [exact I|]. constructor. intros v γ _ _. cbn.
+      intros Γ s _ _. split; [reflexivity|]. constructor. intros v γ _ _. cbn.
       unfold interp_sort. rw to_csort_super.
       destruct (Sort.to_csort v s); [apply prop_in_univ|apply prop_in_univ|].
       apply ZFuniv_hierarchy.
     - (* type_Prod *)
       intros Γ na A B s1 s2 hA _ [hwB [hB]].
       destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
-      split; [split; assumption|]. constructor. intros v γ hv hγ.
+      split; [cbn; now rw hwA hwB|]. constructor. intros v γ hv hγ.
       apply product_sorted.
       + exact (hA' v γ hv hγ).
       + intros a ha. apply (hB v (scons a γ) hv). cbn. split; [exact hγ|split; [exact ha|exact ttS]].
     - (* type_Lambda *)
       intros Γ na A t B s1 s2 hA _ [hwB [hB]] _ [hwt [ht]].
       destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
-      split; [repeat split; assumption|]. constructor. intros v γ hv hγ. cbn.
+      split; [cbn; now rw hwA hwB hwt|]. constructor. intros v γ hv hγ. cbn.
       assert (hext : forall a, a ∈ interp g v γ A -> sat_ctx g v (scons a γ) (Γ ,, vass na s1 A)).
       { intros a ha. cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
       destruct (Sort.is_propositional s2) eqn:hs2.
@@ -265,20 +272,20 @@ Section Sound.
     - (* type_LetIn *)
       intros Γ na b B t A s sA hb _ [hwA [hA]] _ [hwt [ht]].
       destruct (lift_sort hb) as [[_ [hwB _]] [_ [hwb [hb']]]].
-      split; [repeat split; assumption|]. constructor. intros v γ hv hγ. cbn.
+      split; [cbn; now rw hwb hwB hwt hwA|]. constructor. intros v γ hv hγ. cbn.
       refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
       apply ht; [exact hv|]. cbn. split; [exact hγ|split; [exact (hb' v γ hv hγ)|reflexivity]].
     - (* type_App *)
       intros Γ t na A B sA sB u hA _ [hwB [hB]] _ [hwt [ht]] _ [hwu [hu]].
       destruct (lift_sort hA) as [[_ [hwA _]] _].
-      split; [repeat split; assumption|]. constructor. intros v γ hv hγ. cbn.
+      split; [cbn; now rw hwA hwB hwt hwu|]. constructor. intros v γ hv hγ. cbn.
       refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
       pose proof (ht v γ hv hγ) as htv. pose proof (hu v γ hv hγ) as huv. cbn in htv.
       destruct (Sort.is_propositional sB).
       + exact (propPi_app _ _ _ _ htv huv).
       + exact (app_in_pi _ _ _ _ _ htv huv).
     - (* type_Const *)
-      intros Γ cst u decl _ hd hu. split; [now exists decl|].
+      intros Γ cst u decl _ hd hu. split; [cbn; exact (declared_name_In _ _ _ hd)|].
       constructor. intros v γ hv _. exact (hconst cst decl u v γ hd hu hv).
     - (* type_Cumul *)
       intros Γ t A B s _ [hwt [ht]] _ _ _ [hAB]. split; [exact hwt|].
@@ -298,7 +305,7 @@ Section Sound.
       unfold interp_sort. now rw (to_csort_eq _ v s s' hv e).
     - (* cumul_Const *)
       intros Γ pb c decl u u' _ _ _ _ e. constructor. intros v γ hv _. cbn.
-      apply hg; [reflexivity|]. exact (instance_val _ v u u' hv e).
+      apply hg. split; [reflexivity|]. exact (instance_val _ v u u' hv e).
     - (* cumul_App *)
       intros Γ pb na na' t t' u u' A A' B B' sA sA' sB sB' _ _ _ esB _ _ _ _ _ _ _ [ht] _ [hu].
       constructor. intros v γ hv hγ. cbn.
@@ -351,9 +358,10 @@ Section Sound.
       exact (trans h (sym (interp_lift0 _ _ _ _ _))).
     - (* cumul_fix *)
       intros Γ pb mfix idx args narg fn arg Targ T _ [hw _]. exfalso.
-      exact (wfm_mkApps _ _ _ _ hw).
+      pose proof (wfm_mkApps _ _ _ _ hw) as h. discriminate h.
     - (* cumul_cofix_proj *)
-      intros Γ pb p u pars sp mfix idx args narg fn T _ [hw _]. exfalso. exact hw.
+      intros Γ pb p u pars sp mfix idx args narg fn T _ [hw _]. exfalso.
+      cbn in hw. rtoProp. pose proof (wfm_mkApps _ _ _ _ H0) as h. discriminate h.
     - (* cumul_delta *)
       intros Γ pb c decl body hd u _ _ hb. constructor. intros v γ hv _. cbn.
       exact (hdelta c decl body u v γ hd hb).

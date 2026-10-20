@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInterp ModelSound ConsistencySpec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ConsistencySpec.
 
 (** * The interpretation of a global environment
 
@@ -20,60 +20,75 @@ Import L.
 
 Set Default Goal Selector "!".
 
+Definition const_of (g : genv) (kn : kername) (d : global_decl) : kername -> Instance.t -> valuation -> ZFSet :=
+  fun c u v =>
+    if c == kn then
+      match d with
+      | ConstantDecl cb =>
+        match cb.(cst_body) with
+        | Some b => interp g (subst_instance_valuation u v) (fun _ => ∅) b
+        | None => ∅
+        end
+      | InductiveDecl _ => ∅
+      end
+    else g.(g_const) c u v.
+
 Fixpoint genv_of (decls : global_declarations) : genv :=
   match decls with
-  | [] => fun _ _ _ => ∅
+  | [] => mk_genv (fun _ _ _ => ∅) (fun _ _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => [])
   | (kn, d) :: rest =>
-    fun c u v =>
-      if c == kn then
-        match d with
-        | ConstantDecl cb =>
-          match cb.(cst_body) with
-          | Some b => interp (genv_of rest) (subst_instance_valuation u v) (fun _ => ∅) b
-          | None => ∅
-          end
-        | InductiveDecl _ => ∅
-        end
-      else genv_of rest c u v
+    let g := genv_of rest in
+    mk_genv (const_of g kn d) g.(g_ind) g.(g_ctor) g.(g_branch)
   end.
 
 Lemma genv_of_ok decls : genv_ok (genv_of decls).
 Proof.
-  induction decls as [|[kn d] rest IH]; intros c u1 u2 v1 v2 hm hp; cbn; [reflexivity|].
-  destruct (c == kn); [|now apply IH].
-  destruct d as [cb|]; [|reflexivity].
-  destruct cst_body; [|reflexivity].
-  apply interp_agree; [exact IH|]. split; [exact hm|exact hp].
+  induction decls as [|[kn d] rest IH]; cbn.
+  - split; [|split; [|split]]; intros; reflexivity.
+  - pose proof IH as IH'. destruct IH' as [hc [hi [hk hb]]].
+    split; [|split; [|split]]; [|exact hi|exact hk|exact hb].
+    intros c u1 u2 v1 v2 [hm hp]. unfold const_of. cbn.
+    destruct (c == kn); [|now apply hc; split].
+    destruct d as [cb|]; [|reflexivity].
+    destruct cst_body; [|reflexivity].
+    apply interp_agree; [exact IH|]. split; [exact hm|exact hp].
 Qed.
 
 Lemma genv_of_fresh kn d rest c u v :
-  c <> kn -> genv_of ((kn, d) :: rest) c u v = genv_of rest c u v.
+  c <> kn -> (genv_of ((kn, d) :: rest)).(g_const) c u v = (genv_of rest).(g_const) c u v.
 Proof.
-  intros hc. cbn. destruct (eqb_spec c kn); [contradiction|reflexivity].
+  intros hc. cbn. unfold const_of. destruct (eqb_spec c kn); [contradiction|reflexivity].
 Qed.
 
 Lemma genv_of_head kn cb rest u v :
-  genv_of ((kn, ConstantDecl cb) :: rest) kn u v =
+  (genv_of ((kn, ConstantDecl cb) :: rest)).(g_const) kn u v =
   match cb.(cst_body) with
   | Some b => interp (genv_of rest) (subst_instance_valuation u v) (fun _ => ∅) b
   | None => ∅
   end.
-Proof. cbn. now rw eqb_refl. Qed.
+Proof. cbn. unfold const_of. now rw eqb_refl. Qed.
 
-Definition declared_in (Σ : global_env) (c : kername) : Prop :=
-  exists cb, declared_constant Σ c cb.
+Lemma declared_name_fresh univs retro kn rest c :
+  fresh_global kn rest -> declared_name (mk_global_env univs rest retro) c -> c <> kn.
+Proof.
+  intros hfresh hc ->. unfold declared_name in hc. cbn in hc.
+  apply existsb_exists in hc. destruct hc as [[c d] [hin e]]. cbn in e.
+  apply eqb_eq in e. subst c.
+  unfold fresh_global in hfresh. rw Forall_forall in hfresh.
+  exact (hfresh _ hin eq_refl).
+Qed.
 
-(** The interpretation of a term over the constants declared before a
-    fresh one does not see it. *)
+(** The interpretation of a term over the declarations before a fresh one
+    does not see it. *)
 Lemma interp_genv_fresh univs retro kn d rest v γ k t :
   fresh_global kn rest ->
-  wfm (declared_in (mk_global_env univs rest retro)) k t ->
+  wfm (declared_name (mk_global_env univs rest retro)) k t ->
   interp (genv_of ((kn, d) :: rest)) v γ t ≡ interp (genv_of rest) v γ t.
 Proof.
   intros hfresh ht. apply (interp_genv _ _ _ k _ _ _ ht).
-  intros c u v' [cb hc]. rw genv_of_fresh; [|reflexivity].
-  intros ->. unfold fresh_global in hfresh. rw Forall_forall in hfresh.
-  exact (hfresh _ hc eq_refl).
+  split; [|split; [|split]]; intros; cbn; try reflexivity.
+  unfold const_of. destruct (eqb_spec c kn) as [e|]; [|reflexivity].
+  exfalso. exact (declared_name_fresh univs retro kn rest c hfresh ltac:(assumption) e).
 Qed.
 
 Lemma declared_cons_inv univs retro kn d rest c cb :
@@ -89,10 +104,10 @@ Proof.
     exact (hfresh _ hin eq_refl).
 Qed.
 
-Lemma declared_in_cons univs retro kn d rest c :
-  declared_in (mk_global_env univs rest retro) c ->
-  declared_in (mk_global_env univs ((kn, d) :: rest) retro) c.
-Proof. intros [cb hc]. exists cb. now right. Qed.
+Lemma declared_name_cons univs retro kn d rest c :
+  declared_name (mk_global_env univs rest retro) c ->
+  declared_name (mk_global_env univs ((kn, d) :: rest) retro) c.
+Proof. unfold declared_name. cbn. intros ->. now rw orb_true_r. Qed.
 
 Lemma no_inductives_tail univs retro kn d rest :
   no_inductives (mk_global_env univs ((kn, d) :: rest) retro) ->
@@ -109,16 +124,16 @@ Proof. intros h. now inversion h. Qed.
     its type, and the equation with its body. *)
 Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
   em_wfm : forall c cb, declared_constant Σ c cb ->
-    wfm (declared_in Σ) 0 cb.(cst_type) /\
-    forall b, cb.(cst_body) = Some b -> wfm (declared_in Σ) 0 b;
+    wfm (declared_name Σ) 0 cb.(cst_type) /\
+    forall b, cb.(cst_body) = Some b -> wfm (declared_name Σ) 0 b;
   em_type : forall φ c cb u v γ,
     declared_constant Σ c cb -> consistent_instance_ext (Σ, φ) cb.(cst_universes) u ->
     satisfies v (global_ext_constraints (Σ, φ)) ->
-    Box (genv_of Σ.(declarations) c u v ∈
+    Box ((genv_of Σ.(declarations)).(g_const) c u v ∈
          interp (genv_of Σ.(declarations)) v γ (subst_instance u cb.(cst_type)));
   em_body : forall c cb b u v γ,
     declared_constant Σ c cb -> cb.(cst_body) = Some b ->
-    Box (genv_of Σ.(declarations) c u v ≡
+    Box ((genv_of Σ.(declarations)).(g_const) c u v ≡
          interp (genv_of Σ.(declarations)) v γ (subst_instance u b))
 }.
 
@@ -172,7 +187,7 @@ Proof.
   (* The new declaration is a definition. *)
   assert (hdef : forall cb, d = ConstantDecl cb ->
     (forall b, cb.(cst_body) = Some b ->
-      wfm (declared_in Σr) 0 cb.(cst_type) /\ wfm (declared_in Σr) 0 b /\
+      wfm (declared_name Σr) 0 cb.(cst_type) /\ wfm (declared_name Σr) 0 b /\
       Box (forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
              interp (genv_of rest) v (fun _ => ∅) b ∈
              interp (genv_of rest) v (fun _ => ∅) cb.(cst_type)))).
@@ -191,11 +206,11 @@ Proof.
       destruct (cst_body cb) as [b|] eqn:hb; [|contradiction].
       destruct (hdef cb eq_refl b hb) as [hwty [hwb _]].
       split.
-      * exact (wfm_impl _ _ _ _ (declared_in_cons _ _ _ _ _) hwty).
-      * intros b' e. injection e as <-. exact (wfm_impl _ _ _ _ (declared_in_cons _ _ _ _ _) hwb).
+      * exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwty).
+      * intros b' e. injection e as <-. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwb).
     + destruct (em_wfm _ IH c cb hc') as [h1 h2]. split.
-      * exact (wfm_impl _ _ _ _ (declared_in_cons _ _ _ _ _) h1).
-      * intros b hb. exact (wfm_impl _ _ _ _ (declared_in_cons _ _ _ _ _) (h2 b hb)).
+      * exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) h1).
+      * intros b hb. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b hb)).
   - intros φ c cb u v γ hc hcu hv. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
     + have hbody : cb.(cst_body) <> None.
