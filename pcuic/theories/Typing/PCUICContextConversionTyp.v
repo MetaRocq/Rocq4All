@@ -1,8 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Simultaneous context conversion for typing and typed conversion. Terms
    remain fixed; the induction transports their typings and conversions
-   through each context extension. Longer notes:
-   [proof-commentary.md#pcuiccontextconversiontyp]. *)
+   through each context extension. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCases
@@ -257,29 +256,6 @@ Proof using Type.
   intros [s [[_ ih] hr]] h w. exists s. exact (ih _ h w, hr).
 Qed.
 
-Lemma prim_hyps_cc {Γ Γ' p} :
-  primitive_typing_hyps (fun (_ : global_env_ext) Δ t T => cc_conj Δ t T) Σ Γ p ->
-  cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
-  primitive_typing_hyps typing Σ Γ' p.
-Proof using Type.
-  intros [i|fl|st|a wfu [hty ihty] [hdef ihdef] hvalue] h w.
-  1-3: constructor.
-  constructor.
-  - exact wfu.
-  - exact (ihty _ h w).
-  - exact (ihdef _ h w).
-  - eapply All_impl; [exact hvalue|]. intros x [_ ih]. exact (ih _ h w).
-Qed.
-
-Lemma all3_cc {Γ Γ' pb l1 l2 l3} :
-  All3 (cc_cconj Γ pb) l1 l2 l3 ->
-  cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
-  All3 (fun t u A => @cumulSpec0 cf typing Σ Γ' pb t u A) l1 l2 l3.
-Proof using Type.
-  intros X h w. induction X as [|x y z l l' l'' r rs ih]; constructor; [|exact ih].
-  exact (r.2 _ h w).
-Qed.
-
 (** ** The two [tCase] side-condition records *)
 
 Lemma csc_cc {Γ Γ' ci p ps mdecl idecl indices predctx} :
@@ -370,7 +346,7 @@ Proof using wfΣ.
   (* a definition records the sort of its type, so the comparison shares that
      sort instead of quantifying one *)
   intros d d' [[cty icty] [[cbod icbod] [hrarg [hname hsort]]]].
-  exact (icty _ h w, (icbod _ h' w', (hrarg, (hname, hsort)))).
+  exact (icty _ h w, (icbod _ h' w', (conj hrarg (conj hname hsort)))).
 Qed.
 
 (** Transport a referenced declaration through context conversion. *)
@@ -412,6 +388,37 @@ Proof using Type.
 Qed.
 
 (** ** The simultaneous induction *)
+
+(** The fixpoint and cofixpoint cases of the induction differ only in the
+    rule and its guard lemma. *)
+Ltac cc_fix_typing rule guard_cc :=
+  intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix Γ' h w;
+  destruct (wfl_cc wffixctx h w) as [wf' h'];
+  eapply rule;
+  [ exact w
+  | eapply guard_cc; [exact (cumul_ctx_pb_undec h)|exact guard]
+  | exact hdecl
+  | exact (all_on_def_type_cc hmfixt h w)
+  | exact (all_on_def_body_cc hmfixb h' wf')
+  | exact wffix ].
+
+Ltac cc_fix_cumul rule guard_cc :=
+  intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
+    wf1 wf2 hmf Γ' h w;
+  destruct (wfl_cc wfc1 h w) as [w1 h1];
+  destruct (wfl_cc wfc2 h w) as [w2 h2];
+  eapply rule;
+  [ exact hnth
+  | exact w
+  | eapply guard_cc; [exact (cumul_ctx_pb_undec h)|exact g1]
+  | eapply guard_cc; [exact (cumul_ctx_pb_undec h)|exact g2]
+  | exact (all_on_def_type_cc hty1 h w)
+  | exact (all_on_def_body_cc hbod1 h1 w1)
+  | exact (all_on_def_type_cc hty2 h w)
+  | exact (all_on_def_body_cc hbod2 h2 w2)
+  | exact wf1
+  | exact wf2
+  | exact (cumul_mfixpoint_cc wfc1 hmf h w) ].
 
 Lemma typing_cumulSpec0_context_cumulativity :
   (forall Γ t A, Σ ;;; Γ |- t : A -> cc_typing_pred Γ t A)
@@ -500,27 +507,9 @@ Proof using wfΣ.
     exact (type_Proj Σ Γ' pr c u mdecl idecl cdecl pdecl args sp isdecl cu
              (ihc _ h w) e (ctx_inst_cc hpars h w) (ihs _ h w) hcompat).
 
-  (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix Γ' h w.
-    destruct (wfl_cc wffixctx h w) as [wf' h'].
-    eapply type_Fix.
-    + exact w.
-    + eapply fix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact guard].
-    + exact hdecl.
-    + exact (all_on_def_type_cc hmfixt h w).
-    + exact (all_on_def_body_cc hmfixb h' wf').
-    + exact wffix.
-
-  (* T13. type_CoFix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix Γ' h w.
-    destruct (wfl_cc wffixctx h w) as [wf' h'].
-    eapply type_CoFix.
-    + exact w.
-    + eapply cofix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact guard].
-    + exact hdecl.
-    + exact (all_on_def_type_cc hmfixt h w).
-    + exact (all_on_def_body_cc hmfixb h' wf').
-    + exact wfcofix.
+  (* T12, T13. type_Fix, type_CoFix *)
+  - cc_fix_typing type_Fix fix_guard_context_cumulativity.
+  - cc_fix_typing type_CoFix cofix_guard_context_cumulativity.
 
   (* T14. type_Cumul *)
   - intros Γ t A B s ht iht hB ihB cum icum Γ' h w.
@@ -684,41 +673,9 @@ Proof using wfΣ.
       |exact (ihps _ h w)|exact (cumul_ctx_inst_cc hargs h w)|exact (icc _ h w)
       |exact hcompat].
 
-  (* C15. cumul_Fix *)
-  - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf Γ' h w.
-    destruct (wfl_cc wfc1 h w) as [w1 h1].
-    destruct (wfl_cc wfc2 h w) as [w2 h2].
-    eapply cumul_Fix.
-    + exact hnth.
-    + exact w.
-    + eapply fix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact g1].
-    + eapply fix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact g2].
-    + exact (all_on_def_type_cc hty1 h w).
-    + exact (all_on_def_body_cc hbod1 h1 w1).
-    + exact (all_on_def_type_cc hty2 h w).
-    + exact (all_on_def_body_cc hbod2 h2 w2).
-    + exact wf1.
-    + exact wf2.
-    + exact (cumul_mfixpoint_cc wfc1 hmf h w).
-
-  (* C16. cumul_CoFix *)
-  - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf Γ' h w.
-    destruct (wfl_cc wfc1 h w) as [w1 h1].
-    destruct (wfl_cc wfc2 h w) as [w2 h2].
-    eapply cumul_CoFix.
-    + exact hnth.
-    + exact w.
-    + eapply cofix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact g1].
-    + eapply cofix_guard_context_cumulativity; [exact (cumul_ctx_pb_undec h)|exact g2].
-    + exact (all_on_def_type_cc hty1 h w).
-    + exact (all_on_def_body_cc hbod1 h1 w1).
-    + exact (all_on_def_type_cc hty2 h w).
-    + exact (all_on_def_body_cc hbod2 h2 w2).
-    + exact wf1.
-    + exact wf2.
-    + exact (cumul_mfixpoint_cc wfc1 hmf h w).
+  (* C15, C16. cumul_Fix, cumul_CoFix *)
+  - cc_fix_cumul cumul_Fix fix_guard_context_cumulativity.
+  - cc_fix_cumul cumul_CoFix cofix_guard_context_cumulativity.
 
   (* C17. cumul_beta *)
   - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha Γ' h w.
@@ -783,7 +740,7 @@ Proof using wfΣ.
 
   (* The projection terms stay fixed under context conversion. Recover the
      unique branch's context at index zero using [All2i_nth_error]. *)
-  - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm isdecl hindrel helim
+  - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm isdecl hindrel helim hfields
       hc ihc hirr hret ihret Hside Hbrty hres ihres hcd hbr cbty hlift ihlift
       ci_br get_proj Γ' h w.
     pose proof Hside as Hside0.
@@ -799,6 +756,7 @@ Proof using wfΣ.
     + exact isdecl.
     + exact hindrel.
     + exact helim.
+    + exact hfields.
     + exact (ihc _ h w).
     + exact (is_irrelevant_cc hirr h w).
     + exact (ihret _ hp' wp').

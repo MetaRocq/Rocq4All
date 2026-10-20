@@ -8,13 +8,12 @@
     and one consistency check, and the last is decided through the universe
     graph by [consistent_dec] of [Common.UniversesDec].
 
-    Nothing here mentions terms, so this file is independent of the syntax
-    being checked: it serves the Template environment checker and would serve
-    any other. *)
+    Inductive elimination metadata also checks whether data fields occur
+    directly among their constructor's result indices. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes UniversesDec.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICIndexedSingleton.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -151,15 +150,35 @@ Proof.
   unfold check_constructors_smaller.
   apply Forall_dec. intro cunivs.
   apply Forall_dec. intro argsort.
-  exact (leq_sort_dec φ argsort ind_sort).
+  unfold constructor_arg_smaller.
+  destruct (Sort.is_propositional argsort); [left; left; reflexivity|].
+  destruct (leq_sort_dec φ argsort ind_sort) as [small|large];
+    [left; right; exact small|right; intros [prop|small]; [discriminate prop|exact (large small)]].
 Defined.
+
+Lemma eq_constructor_arg_smaller φ u u' s :
+  eq_sort φ u u' -> constructor_arg_smaller φ u s -> constructor_arg_smaller φ u' s.
+Proof.
+  intros same [prop|small]; [left|right].
+  - destruct u, u'; cbn in same, prop |- *; easy.
+  - eapply leq_sort_trans; [apply eq_leq_sort; symmetry; exact same|exact small].
+Qed.
 
 (** [check_ind_sorts] is declared in [Type], so the answer is a sum and not a
     [sumbool], although every branch of it is propositional. *)
+Definition check_sprop_elimination_dec kelim ctors :
+  {check_sprop_elimination kelim ctors} + {~ check_sprop_elimination kelim ctors}.
+Proof.
+  destruct kelim as [[| |]|]; cbn; try (left; exact I).
+  all: destruct ctors as [|cd [|cd' ctors]]; cbn;
+    try (left; exact I); try (right; exact (fun h => h));
+    exact (constructor_indices_cover_dec cd).
+Defined.
+
 Definition check_ind_sorts_dec {cf : checker_flags} (Σ : global_env_ext)
-    kelim cdecls ind_finite ind_sort :
-  check_ind_sorts Σ kelim cdecls ind_finite ind_sort +
-  (check_ind_sorts Σ kelim cdecls ind_finite ind_sort -> False).
+    kelim ctors cdecls ind_finite ind_sort :
+  check_ind_sorts Σ kelim ctors cdecls ind_finite ind_sort +
+  (check_ind_sorts Σ kelim ctors cdecls ind_finite ind_sort -> False).
 Proof.
   unfold check_ind_sorts.
   assert (permissions_dec :
@@ -178,15 +197,22 @@ Proof.
           [contradiction|discriminate empty]. }
   destruct permissions_dec as [permissions|forbidden];
     [|right; intros [permissions _]; exact (forbidden permissions)].
-  destruct (Sort.to_family ind_sort).
-  - destruct (ind_eliminations_subset kelim
-      (elim_sort_sprop_ind ind_finite cdecls));
-      [left; split; [exact permissions|reflexivity]|right; intros [_ invalid]; discriminate invalid].
-  - destruct (ind_eliminations_subset kelim
-      (elim_sort_prop_ind ind_finite cdecls));
-      [left; split; [exact permissions|reflexivity]|right; intros [_ invalid]; discriminate invalid].
-  - destruct (check_constructors_smaller_dec
-      (global_ext_constraints Σ) cdecls ind_sort) as [bounds|invalid].
-    + left. split; assumption.
-    + right. intros [_ bounds]. exact (invalid bounds).
+  (* Decide the family-specific condition before pairing it with the
+     permissions, so the pair is formed at the informative [Type] instance of
+     [check_ind_sorts] rather than at a [Prop] instance of [prod]. *)
+  match goal with |- (_ × ?family) + _ =>
+    assert (family_dec : family + (family -> False)) end.
+  { destruct (Sort.to_family ind_sort).
+    - destruct (check_sprop_elimination_dec kelim ctors) as [bound|invalid];
+        [left; exact bound|right; exact invalid].
+    - destruct (ind_eliminations_subset kelim
+        (elim_sort_prop_ind ind_finite cdecls));
+        [left; reflexivity|right; intros invalid; discriminate invalid].
+    - destruct (check_constructors_smaller_dec
+        (global_ext_constraints Σ) cdecls ind_sort) as [bounds|invalid].
+      + left. exact bounds.
+      + right. exact invalid. }
+  destruct family_dec as [family|invalid].
+  - left. exact (permissions, family).
+  - right. intros [_ family]. exact (invalid family).
 Defined.

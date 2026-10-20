@@ -740,10 +740,14 @@ Proof.
  unfold guarded_singleton_neutral_using.
  destruct (singleton_case_dec ci p brs) as [d|] eqn:recognized;
    [|exfalso; exact (singleton_case_dec_total data recognized)].
+ destruct (bool_dec (constructor_fields_are_proofs (sc_cdecl ci p brs d)) true) as [fields|data_fields].
+ 2: { eapply boolean_false_check_progress;
+   [exact (Bool.not_true_is_false _ data_fields)|intro field_check; discriminate]. }
+ eapply boolean_check_progress; [exact fields|intro field_check].
  destruct (singleton_guard_typing wfΣ d typed) as [[left right] sorted].
  destruct (guards _ _ _ _ _ left right sorted) as [[equal|error unequal]|] eqn:compared.
  - exfalso.
-   pose proof (singleton_contraction_certificate wfΣ hInj hNorm hComparison d typed equal).1 as [step].
+   pose proof (proj1 (singleton_contraction_certificate wfΣ hInj hNorm hComparison d typed fields equal)) as [step].
    destruct wfΣ as [w], hInj as [inj], hNorm as [norm].
    exact (PCUICNormalComplete.deep_whnf_nostep w norm inj (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) step).
  - discriminate.
@@ -1172,13 +1176,13 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
  (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
 Lemma guard_position_app Γ na sa sb A B f a q
- (nonfix : TypingCertificates.isFixApp f = false)
+ (nonfix : PCUICNormalSyntax.isFixApp f = false)
  (position : retained_guard_position (Σ := Σ) Γ (tApp na sa sb A B f a) q) :
  retained_guard_position (Σ := Σ) Γ f q.
 Proof.
  depelim position.
  - assumption.
- - exfalso. unfold TypingCertificates.isFixApp in nonfix.
+ - exfalso. unfold PCUICNormalSyntax.isFixApp in nonfix.
    pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
    change (head (tApp na sa sb A B f a) = head f) in heads.
    unfold head at 1 in heads. rewrite H in heads. cbn in heads.
@@ -1283,7 +1287,7 @@ Proof.
  - cbn [find_retained_guard_query_body].
    apply boolean_cases_progress.
    + intro fixHead. assert (spine : exists ds idx args, decompose_app (tApp na sA sB t1 t2 t3 t4) = (tFix ds idx,args)).
-     { unfold TypingCertificates.isFixApp, head in fixHead.
+     { unfold PCUICNormalSyntax.isFixApp, head in fixHead.
        destruct (decompose_app t3) as [h args] eqn:prefix. destruct h; try discriminate.
        exists mfix, idx, (args ++ [mk_app_annot na sA sB t1 t2 t4]).
        change (decompose_app (mkApp (mk_app_annot na sA sB t1 t2 t4) t3) = (tFix mfix idx, args ++ [mk_app_annot na sA sB t1 t2 t4])).
@@ -1762,11 +1766,11 @@ Context (later_total : forall child lower, later child lower <> None).
 Lemma try_origin_case_branches_total n ctors brs brs'
     (lengths : #|brs'| = #|brs|)
     (hleft : ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
-      (C.case_predicate_term ci md id p)) n ctors brs ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p)) n ctors brs ∥)
     (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
-      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p')) n ctors brs' ∥)
     (hown : ∥ All2i (branch_judgement (Σ := Σ) Δ ci md id p' p'.(psort)
-      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p')) n ctors brs' ∥)
     (covered : retained_branches_covered parent.(origin_request) Γ ci md id p n ctors brs)
     (ownCovered : retained_branches_covered (origin_problem parent.(request_origin)) Δ ci md id p' n ctors brs')
  :

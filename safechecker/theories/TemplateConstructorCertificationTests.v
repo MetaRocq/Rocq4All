@@ -30,7 +30,7 @@ Definition rebuilt_type_test (candidate : term) : bool * bool * bool :=
   | None => (false, false, false)
   | Some environment =>
     let Σ : global_env_ext := (environment.π1, Monomorphic_ctx) in
-    let w := environment.π2.1.1.1 in
+    let w := proj1 (proj1 environment.π2.1) in
     let inj := assumed_injectivity Σ w in
     let norm := assumed_normalization Σ w in
     let comparison := assumed_comparison_injectivity Σ w in
@@ -62,7 +62,7 @@ Definition constructor_fields_test : bool * bool :=
   match checked_nat, quoted_nat.2 with
   | Some environment, Ast.tInd ind u =>
     let Σ : global_env_ext := (environment.π1, Monomorphic_ctx) in
-    let w := environment.π2.1.1.1 in
+    let w := proj1 (proj1 environment.π2.1) in
     let inj := assumed_injectivity Σ w in
     let norm := assumed_normalization Σ w in
     let comparison := assumed_comparison_injectivity Σ w in
@@ -95,7 +95,7 @@ Definition constructor_shape_test : bool * bool * bool :=
   match checked_nat, quoted_nat.2 with
   | Some environment, Ast.tInd ind u =>
     let Σ : global_env_ext := (environment.π1, Monomorphic_ctx) in
-    let w := environment.π2.1.1.1 in
+    let w := proj1 (proj1 environment.π2.1) in
     let certify := certify_constructor_shape (Σ := Σ) w
       ind.(inductive_mind) ind.(inductive_ind) u [] [] [] [] Sort.type0
       (sq localenv_nil) (sq (ctx_inst_nil (typing Σ) [])) [] [] []

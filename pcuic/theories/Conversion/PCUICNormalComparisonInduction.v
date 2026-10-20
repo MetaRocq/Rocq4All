@@ -759,7 +759,7 @@ Theorem irrelevant_case_whne_bridge
   type_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
   deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
-  normal_form_eqb Σ nl nr = false -> nf_size nl < bound -> nf_size nr < bound ->
+  normal_case_guard Σ (ic_cdecl d) nl nr = false -> nf_size nl < bound -> nf_size nr < bound ->
   whne Σ Δ (tCase ci p c brs).
 Proof.
   intros types bridge wfΔ left right unequal smallerLeft smallerRight.
@@ -777,6 +777,7 @@ Proof.
     apply cumul_spec_refl. exact (ic_right_typing d). }
   eapply (dn_whne_case_irrel Σ Δ ci p c brs d' ml mr);
     [exact left'|exact right'|].
+  unfold normal_case_guard in *.
   rw -(normal_form_eqb_compat Σ nl ml nr mr leftEqual rightEqual).
   exact unequal.
 Qed.
@@ -2067,14 +2068,6 @@ Proof.
   intros prop relevant finite.
   unfold constructor_observer_ready.
   rw prop relevant finite. now rw orb_true_r.
-Qed.
-
-Lemma comparison_assumption_context Γ :
-  is_assumption_context Γ = true -> assumption_context Γ.
-Proof.
-  induction Γ as [|[na body ty s] Γ ih]; cbn; intro checked.
-  - constructor.
-  - destruct body; [discriminate checked|]. constructor. now apply ih.
 Qed.
 
 Lemma constructor_observer_ready_spec md id :

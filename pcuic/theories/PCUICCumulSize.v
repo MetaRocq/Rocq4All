@@ -1,7 +1,6 @@
 (** Simultaneous induction on typing and typed conversion. Unlike
    [typing_size], [typing_size'] counts the conversion premise of
-   [type_Cumul], allowing the measure to decrease across both relations.
-   Longer notes: [proof-commentary.md#pcuiccumulsize]. *)
+   [type_Cumul], allowing the measure to decrease across both relations. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.
@@ -192,7 +191,7 @@ Section CumulSize.
                     (mx (csc_size tsize Hside)
                     (mx (cbt_size tsize Hbrty) (tsize _ _ _ _ Hres)))))))
     (* 21 *) | cumul_iota_irrel _ _ _ _ _ _ _ _ _ _ _
-                    _ _ _ Ht Hirr Hret Hside Hbrty Hres _ _ Hconv =>
+                    _ _ _ _ Ht Hirr Hret Hside Hbrty Hres _ _ Hconv =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (is_irrelevant_size tsize Hirr)
                     (mx (tsize _ _ _ _ Hret)
@@ -607,18 +606,18 @@ Section ConjHelpers.
            (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (cumulSpec0 typing Σ (Γ ,,, Δ) Conv d.(dbody) d'.(dbody)
               (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix') :
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix') :
     all2_size _ (fun _ _ hd => Nat.max (cumul_size hd.1) (cumul_size (hd.2).1)) h < n ->
     All2 (fun d d' =>
            (CP Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (CP Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix'.
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using Σ Ptyping Pcumul n Xt Xc.
     induction h as [|x y l l' r rs IH]; intro Hle; constructor.
     - destruct r as [Hty [Hbod [Hrarg [Hname Hsort]]]].
-      refine ((Hty , _) , ((Hbod , _) , (Hrarg , (Hname , Hsort)))).
+      refine ((Hty , _) , ((Hbod , _) , (conj Hrarg (conj Hname Hsort)))).
       + apply (Xc _ _ _ _ _ Hty); szle Hle.
       + apply (Xc _ _ _ _ _ Hbod); szle Hle.
     - apply IH. szle Hle.
@@ -662,6 +661,39 @@ Section ConjImplHelpers.
     intros H h. apply lift_typing_impl with (1 := H).
     intros t T [Hty HP]. exact (h _ _ _ Hty HP).
   Qed.
+
+  (** Reading one side of a conjoined judgement. The sort of a sort-pinned
+      judgement is stored existentially, with an equation. *)
+
+  Lemma lt_conj_fst {Γ j} : lift_typing1 TP Γ j -> lift_typing1 (typing Σ) Γ j.
+  Proof using Σ Ptyping.
+    intro X. eapply lift_typing_impl; [exact X|]. intros ?? H. exact H.1.
+  Qed.
+
+  Lemma wfl_conj_fst {Γ} : All_local_env (lift_typing1 TP) Γ -> wf_local Σ Γ.
+  Proof using Σ Ptyping.
+    intro X. eapply All_local_env_impl; [exact X|]. intros ???. now apply lt_conj_fst.
+  Qed.
+
+  Lemma lt_conj_sort_pred {Γ tm ty s r} :
+    lift_typing1 TP Γ (Judge tm ty (Some s) r) -> Ptyping Γ ty (tSort s).
+  Proof using Σ Ptyping.
+    intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.2.
+  Qed.
+
+  Lemma lt_conj_sort_typing {Γ tm ty s r} :
+    lift_typing1 TP Γ (Judge tm ty (Some s) r) -> Σ ;;; Γ |- ty : tSort s.
+  Proof using Σ Ptyping.
+    intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.1.
+  Qed.
+
+  Lemma lt_conj_term_pred {Γ tm ty ju r} :
+    lift_typing1 TP Γ (Judge (Some tm) ty ju r) -> Ptyping Γ tm ty.
+  Proof using Σ Ptyping. intros [h _]. exact h.2. Qed.
+
+  Lemma lt_conj_term_typing {Γ tm ty ju r} :
+    lift_typing1 TP Γ (Judge (Some tm) ty ju r) -> Σ ;;; Γ |- tm : ty.
+  Proof using Σ Ptyping. intros [h _]. exact h.1. Qed.
 
   Lemma wfl_conj_impl {Γ} {Q : context -> term -> term -> Type} :
     All_local_env (lift_typing1 TP) Γ ->
@@ -841,19 +873,19 @@ Section ConjImplHelpers.
     All2 (fun d d' =>
            (CP Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (CP Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix' ->
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix' ->
     (forall Δ' t u A, @cumulSpec0 cf typing Σ Δ' Conv t u A -> Pcumul Δ' Conv t u A -> Q Δ' t u A) ->
     All2 (fun d d' =>
            (Q Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (Q (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix'.
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using Σ Pcumul.
     intros H h. induction H as [|x y l l' r rs IH]; constructor; [|exact IH].
     destruct r as [[Hty HPty] [[Hbod HPbod] [Hrarg [Hname Hsort]]]].
     exact (h _ _ _ _ Hty HPty ,
-            (h _ _ _ _ Hbod HPbod , (Hrarg , (Hname , Hsort)))).
+            (h _ _ _ _ Hbod HPbod , (conj Hrarg (conj Hname Hsort)))).
   Qed.
 
   Lemma cumul_mfixpoint_conj_impl {Γ cmp_sort} {mfix mfix' : mfixpoint}
@@ -866,6 +898,13 @@ Section ConjImplHelpers.
   Qed.
 
 End ConjImplHelpers.
+
+Arguments lt_conj_fst {cf Σ Ptyping Γ j}.
+Arguments wfl_conj_fst {cf Σ Ptyping Γ}.
+Arguments lt_conj_sort_pred {cf Σ Ptyping Γ tm ty s r}.
+Arguments lt_conj_sort_typing {cf Σ Ptyping Γ tm ty s r}.
+Arguments lt_conj_term_pred {cf Σ Ptyping Γ tm ty ju r}.
+Arguments lt_conj_term_typing {cf Σ Ptyping Γ tm ty ju r}.
 
 (* Transport paired derivations and induction hypotheses to a target context
    and mapped terms. The source context is fixed, and the term map must
@@ -1495,6 +1534,7 @@ Section CombinedInd.
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
         idecl.(ind_relevance) = Irrelevant ->
         (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+        constructor_fields_are_proofs cdecl = true ->
         Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
         Ptyping Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_irrelevant TPΣ Σ Γ

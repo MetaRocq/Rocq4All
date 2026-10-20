@@ -24,7 +24,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
-  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICUncheckedGuard.
+  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICUncheckedGuard
+  PCUICUncheckedGuardAnnotations PCUICGuardAnnotationInterface.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".
@@ -44,6 +45,25 @@ Definition quoted_resources : elaboration_resources sprop_checker_flags :=
   {| res_inj := assumed_injectivity;
      res_norm := assumed_normalization;
      res_comparison_injectivity := assumed_comparison_injectivity;
+     res_guard := unchecked_guard_checker assumed_guarded;
+     res_fuel := 1000 |}.
+
+(** The same hypotheses for the other choice of propositional sort:
+    [prop_checker_flags] enables a proof-relevant [Prop] and no [SProp]
+    (see [config]).  They are assumptions of the same standing as the ones
+    above, stated at [prop_checker_flags]; the guard assumption does not
+    depend on the flags and is shared. *)
+Axiom assumed_prop_injectivity : forall Σ : global_env_ext,
+  ∥ @wf prop_checker_flags Σ ∥ -> ∥ @Property1 prop_checker_flags Σ ∥.
+Axiom assumed_prop_normalization : forall Σ : global_env_ext, ∥ @wf prop_checker_flags Σ ∥ ->
+  ∥ @TypingCertificates.DeepNormalizationIn prop_checker_flags Σ ∥.
+Axiom assumed_prop_comparison_injectivity : forall Σ : global_env_ext,
+  ∥ @wf prop_checker_flags Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags Σ ∥.
+
+Definition quoted_prop_resources : elaboration_resources prop_checker_flags :=
+  {| res_inj := assumed_prop_injectivity;
+     res_norm := assumed_prop_normalization;
+     res_comparison_injectivity := assumed_prop_comparison_injectivity;
      res_guard := unchecked_guard_checker assumed_guarded;
      res_fuel := 1000 |}.
 
@@ -88,3 +108,41 @@ Proof. vm_compute. reflexivity. Qed.
 Theorem checked_two_is_well_formed result :
   checked_two = Some result -> ∥ wf result.π1 ∥.
 Proof. exact (check_template_environment_bounded_sound quoted_resources quoted_two.1 result). Qed.
+
+(** ** Universes of quoted inductives
+
+    The quoter collects the global levels of what it emits for an inductive:
+    the levels its template universes default to (here those of [list],
+    [prod] and [Vector.t]) and the level of the conclusion sort of its
+    arity ([nbox]).  Missing levels made these environments ill-formed. *)
+
+MetaRocq Quote Recursively Definition quoted_list := list.
+Example list_is_accepted :
+  accepted (check_template_environment_bounded quoted_resources quoted_list.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_prod := prod.
+Example prod_is_accepted :
+  accepted (check_template_environment_bounded quoted_resources quoted_prod.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_vector := Vector.t.
+Example vector_is_accepted :
+  accepted (check_template_environment_bounded quoted_resources quoted_vector.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Inductive nbox : nat -> Type := nmk : nbox 0.
+MetaRocq Quote Recursively Definition quoted_nbox := nbox.
+Example nbox_is_accepted :
+  accepted (check_template_environment_bounded quoted_resources quoted_nbox.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [eq] lives in [Prop], so it is checked with [prop_checker_flags]; with
+    [sprop_checker_flags] its sort is not well formed. *)
+MetaRocq Quote Recursively Definition quoted_eq := eq.
+Example eq_is_accepted_with_prop :
+  accepted (check_template_environment_bounded quoted_prop_resources quoted_eq.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example eq_is_rejected_with_sprop :
+  accepted (check_template_environment_bounded quoted_resources quoted_eq.1) = false.
+Proof. vm_compute. reflexivity. Qed.

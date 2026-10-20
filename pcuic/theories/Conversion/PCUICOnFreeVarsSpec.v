@@ -37,8 +37,7 @@ Qed.
 
 (** The lift in each projection's motive absorbs the predicate-context
    binders, so the projection accumulator stays open at a fixed predicate.
-   First recover typings for the entries of [ctx_inst]. Longer notes:
-   [proof-commentary.md#pcuiconfreevarsspec]. *)
+   First recover typings for the entries of [ctx_inst]. *)
 Lemma ctx_inst_typed_ofv {typ : global_env_ext -> context -> term -> term -> Type}
   {Σ : global_env_ext} {Γ inst Δ} :
   ctx_inst (typ Σ) Γ inst Δ -> All (fun a => ∑ T, typ Σ Γ a T) inst.
@@ -93,73 +92,7 @@ Qed.
 
 (** ** the projection list of [cumul_η_record] *)
 
-(** A projection node now records the instance, the parameters of the
-    scrutinee's type and the sort of the field's type, so the free variables of
-    the eta expansion's projection list are those of the parameters and of the
-    record value; the instance and the sort carry none. *)
-Lemma on_free_vars_record_projections P ind mdecl idecl u params x :
-  forallb (on_free_vars P) params ->
-  on_free_vars P x ->
-  forallb (on_free_vars P) (record_projections ind mdecl idecl u params x).
-Proof.
-  intros hparams hx. rw /record_projections /mapi.
-  generalize 0 as k.
-  induction idecl.(ind_projs) as [|a projs ih]; intros k => //=.
-  now rw hparams hx /= ih.
-Qed.
-
 (** ** [it_mkLambda_or_LetIn] *)
-
-(** An annotated [tLambda] records its codomain, so [mkLambda_or_LetIn] threads
-    the body's TYPE along with the body, and both sit under the binder.  The
-    sort the node records carries no variable. *)
-Lemma on_free_vars_mkLambda_or_LetIn P (d : context_decl) T s t :
-  on_free_vars P (mkLambda_or_LetIn d T s t) =
-  [&& on_free_vars_decl P d, on_free_vars (shiftnP 1 P) T
-    & on_free_vars (shiftnP 1 P) t].
-Proof.
-  destruct d as [na [b|] ty ds]; rw /mkLambda_or_LetIn /on_free_vars_decl
-    /test_decl /foroptb /=; try bool_congr.
-  (* A let records the body before the body's type, a lambda the other way
-     round. *)
-  now rw [X in _ && X]andbC.
-Qed.
-
-(** The type the fold threads is built from the declaration and the previous
-    type alone, so it is open one binder lower. *)
-Lemma on_free_vars_type_of_lambda_or_LetIn P (d : context_decl) T s :
-  on_free_vars_decl P d ->
-  on_free_vars (shiftnP 1 P) T ->
-  on_free_vars P (type_of_lambda_or_LetIn d (T, s)).1.
-Proof.
-  destruct d as [na [b|] ty ds]; rw /type_of_lambda_or_LetIn /on_free_vars_decl
-    /test_decl /foroptb /=.
-  - move/andP => [] hb hty hT.
-    apply on_free_vars_subst => /=; [now rw hb|exact hT].
-  - move=> hty hT. now rw hty hT.
-Qed.
-
-Lemma on_free_vars_it_mkLambda_or_LetIn P Δ T s t :
-  on_free_vars_ctx P Δ ->
-  on_free_vars (shiftnP #|Δ| P) T ->
-  on_free_vars (shiftnP #|Δ| P) t ->
-  on_free_vars P (it_mkLambda_or_LetIn Δ T s t).
-Proof.
-  revert P T s t. induction Δ as [|d Δ ih]; intros P T s t.
-  - cbn. rw !shiftnP0. now move=> _ _ ht.
-  - rw on_free_vars_ctx_snoc. move/andP => [] hΔ hd hT ht.
-    change (d :: Δ) with ([d] ++ Δ).
-    rw it_mkLambda_or_LetIn_app /=.
-    assert (hshift : forall u, on_free_vars (shiftnP #|d :: Δ| P) u ->
-                               on_free_vars (shiftnP 1 (shiftnP #|Δ| P)) u).
-    { intros u hu. rw (on_free_vars_ext _ _ _ (shiftnP_add 1 #|Δ| P)).
-      exact hu. }
-    apply ih.
-    + exact hΔ.
-    + apply on_free_vars_type_of_lambda_or_LetIn; [exact hd|now apply hshift].
-    + rw on_free_vars_mkLambda_or_LetIn hd /=.
-      now rw (hshift _ hT) (hshift _ ht).
-Qed.
 
 (** ** small [All3] plumbing *)
 
@@ -247,19 +180,6 @@ Proof. induction l => //=. now rw closedn_eq_open IHl. Qed.
 Lemma closedn_ctx_eq_open n ctx :
   closedn_ctx n ctx = on_free_vars_ctx (shiftnP n xpred0) ctx.
 Proof. rw closedn_ctx_on_free_vars. now rw (closedP_shiftnP n). Qed.
-
-(** A walk relating two instantiations of the same telescope consumes one
-    argument per assumption, exactly as [ctx_inst] does.  This belongs beside
-    [cumul_ctx_inst_All2] in PCUICCumulativitySpec.v; it is stated here so that
-    the ported prefix does not have to be rebuilt for it. *)
-Lemma cumul_ctx_inst_length {cumul Γ inst inst' Δ} :
-  cumul_ctx_inst cumul Γ inst inst' Δ -> #|inst| = context_assumptions Δ.
-Proof.
-  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
-    cbn => //.
-  - rw ih /subst_telescope. now len.
-  - rw ih /subst_telescope. now len.
-Qed.
 
 Lemma closedn_of_open_snoc (Γ : context) n t :
   on_free_vars (shiftnP n (shiftnP #|Γ| xpred0)) t -> closedn (#|Γ| + n) t.
@@ -793,7 +713,7 @@ Proof.
      the number of terms [iota_red 0] consumes
      ([make_projections_case_branch_length]), with no let-free restriction. *)
   - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
-      hdecl hindrel helim ht hirr hret hside hbrty hres hnthc hnthbr cbty hconv ihconv ci_br
+      hdecl hindrel helim hfields ht hirr hret hside hbrty hres hnthc hnthbr cbty hconv ihconv ci_br
       get_proj hΓ.
     destruct (Hty _ _ _ hΓ ht) as [hc hind].
     assert (hpi : forallb (on_free_vars (shiftnP #|Γ| xpred0)) (p.(pparams) ++ indices))

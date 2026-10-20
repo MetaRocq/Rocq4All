@@ -37,7 +37,7 @@ Module C := TypingCertificates.
 Definition source_head_tag t : nat :=
  match t with
  | tSort _ => 1 | tProd _ _ _ _ _ => 2 | tInd _ _ _ => 3 | tConstruct _ _ _ _ => 4
- | _ => if PCUICNormalComplete.head_cofix t then 5 else 6 end.
+ | _ => if PCUICNormalSyntax.head_cofix t then 5 else 6 end.
 Definition form_head_tag n : nat :=
  match n with nfSort _ => 1 | nfProd _ _ _ _ _ => 2 | nfInd _ _ _ => 3
  | nfConstruct _ _ _ _ => 4 | nfCoFix _ _ _ => 5 | _ => 6 end.
@@ -503,9 +503,9 @@ Definition shape_view Γ A t u : conversion_view Γ A t u :=
     sort [tSort sA] on its own. *)
 Definition binder_sorts_agree (na : aname) (sA sB : sort)
     (na' : aname) (sA' sB' : sort) :
-    option (eq_binder_annot na na' × compare_sort Σ Conv sA sA'
-      × wf_sort Σ sA × wf_sort Σ sA'
-      × compare_sort Σ Conv sB sB' × wf_sort Σ sB × wf_sort Σ sB').
+    option (eq_binder_annot na na' /\ compare_sort Σ Conv sA sA'
+      /\ wf_sort Σ sA /\ wf_sort Σ sA'
+      /\ compare_sort Σ Conv sB sB' /\ wf_sort Σ sB /\ wf_sort Σ sB').
 Proof.
   destruct (eq_binder_annot_dec na na') as [annots|]; [|exact None].
   destruct (normal_sort_eqb Σ sA sA') eqn:sortsA; [|exact None].
@@ -550,7 +550,7 @@ Definition congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a' 
     conversion_view Γ A
       (tApp na sA sB dom cod f a) (tApp na' sA' sB' dom' cod' f' a') :=
   match binder_sorts_agree na sA sB na' sA' sB' with
-  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+  | Some (conj annots (conj sortsA (conj wsA (conj wsA' (conj sortsB (conj wsB wsB')))))) =>
       ViewApp na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
         eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
   | None => ViewDeep
@@ -559,7 +559,7 @@ Definition congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a' 
 Definition congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod' :
     conversion_view Γ A (tProd na sA sB dom cod) (tProd na' sA' sB' dom' cod') :=
   match binder_sorts_agree na sA sB na' sA' sB' with
-  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+  | Some (conj annots (conj sortsA (conj wsA (conj wsA' (conj sortsB (conj wsB wsB')))))) =>
       ViewProd na sA sB dom cod na' sA' sB' dom' cod'
         eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
   | None => ViewDeep
@@ -1307,9 +1307,9 @@ Definition definition_body_relation Γ mfix (ds ds' : mfixpoint) : Type :=
       cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
       × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
           (lift0 #|fix_context mfix| d.(dtype))
-      × d.(rarg) = d'.(rarg)
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds'.
+      × (d.(rarg) = d'.(rarg)
+      /\ eq_binder_annot d.(dname) d'.(dname)
+      /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) ds ds'.
 
 Record definition_walk_support : Type := {
   definitions_covered : mfixpoint -> Prop;
@@ -1514,7 +1514,7 @@ Definition supported_branch_comparator Γ ci md id p (support : branch_walk_supp
   forall k cd ctors br brs br',
     support.(branch_walk_covered) k (cd :: ctors) (br :: brs) ->
     let cbty := case_branch_type ci.(ci_ind) md id p br
-      (C.case_predicate_term ci md id p) k cd in
+      (PCUICNormalSyntax.case_predicate_term ci md id p) k cd in
     ∥ typing Σ (Γ ,,, cbty.1) br.(bbody) cbty.2 ∥ ->
     ∥ typing Σ (Γ ,,, cbty.1) br'.(bbody) cbty.2 ∥ ->
     ∥ typing Σ (Γ ,,, cbty.1) cbty.2 (tSort p.(psort)) ∥ ->
@@ -2172,7 +2172,7 @@ Definition recursive_computational_head_step Γ : forall t, computational_head_s
 Definition computational_head_certificate {Γ t u A}
     (step : normal_derivation Σ (nj_step Γ t u))
     (typed : ∥ typing Σ Γ t A ∥) :
-    ∥ C.whred1 Σ Γ t u ∥ *
+    ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof.
   split.
@@ -2197,7 +2197,7 @@ Proof.
 Qed.
 
 Definition view_head_step {Γ A} (t : term) (typed : ∥ typing Σ Γ t A ∥) :
-    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
       ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
 Proof.
   destruct (recursive_computational_head_step Γ t) as [[u step]|]; [|exact None].
@@ -2238,7 +2238,7 @@ Definition projection_pair_right_step {Γ A} (t u : term)
     projection pairs priority on the right and keeps the left reduction trace
     for certificate descent. The structural fallback ignores that trace. *)
 Definition typed_head_stepper := forall Γ t A, ∥ typing Σ Γ t A ∥ ->
-  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
 
 Definition ordinary_head_step : typed_head_stepper := fun Γ t A ht => @view_head_step Γ A t ht.
@@ -2432,7 +2432,7 @@ Proof.
       [exact None| |exact None].
     exact (Some (sq (dn_whne_rel Σ Γ n found))).
   - destruct (retained_neutral_head Γ t1) as [head|]; [|exact None].
-    destruct (C.isFixApp t1) eqn:nonfix; [exact None|].
+    destruct (PCUICNormalSyntax.isFixApp t1) eqn:nonfix; [exact None|].
     refine (Some _). sq. exact (dn_whne_app Σ Γ a s s0 t t0 t1 t2 head nonfix).
   - destruct (lookup_env Σ k) as [[decl|decl]|] eqn:found; [|exact None|exact None].
     destruct decl.(cst_body) as [body|] eqn:opaque; [exact None|].
@@ -2649,7 +2649,7 @@ Qed.
     variable headed type meets, which is why the retained inversions below ask
     for weak-head normality rather than for a value former. *)
 Lemma whnf_of_value_former Γ A :
-  PCUICNormalComplete.value_former A = true -> ∥ C.whnf Σ Γ A ∥.
+  PCUICNormalSyntax.value_former A = true -> ∥ C.whnf Σ Γ A ∥.
 Proof.
   destruct A; intro value; try discriminate value; apply sq.
   all: try exact (C.dn_whnf_sort Σ Γ _).
@@ -2873,7 +2873,7 @@ Qed.
 Definition neutral_application_requests j (normal : C.certified_derivation Σ j) : Prop :=
   match j with
   | C.nj_neutral Γ (tApp na sa sb dom cod f arg) _ _ _ =>
-      C.isFixApp f = false -> forall q,
+      PCUICNormalSyntax.isFixApp f = false -> forall q,
       application_request_component Γ na sa sb dom cod f arg q ->
       exists child, view_problem_represents q child /\
         comparison_certificate_lt child (pack_comparison_certificate normal)
@@ -2883,7 +2883,7 @@ Definition neutral_application_requests j (normal : C.certified_derivation Σ j)
 Lemma retained_fix_application_requests Γ mfix idx args certificate :
   match mkApps (tFix mfix idx) args with
   | tApp na sa sb dom cod f arg =>
-      C.isFixApp f = false -> forall q,
+      PCUICNormalSyntax.isFixApp f = false -> forall q,
       application_request_component Γ na sa sb dom cod f arg q ->
       exists child, view_problem_represents q child /\
         comparison_certificate_lt child certificate
@@ -2891,7 +2891,7 @@ Lemma retained_fix_application_requests Γ mfix idx args certificate :
   end.
 Proof.
   destruct (mkApps (tFix mfix idx) args) eqn:shape; try exact I.
-  intro nonfix. exfalso. unfold C.isFixApp in nonfix.
+  intro nonfix. exfalso. unfold PCUICNormalSyntax.isFixApp in nonfix.
   pose proof (f_equal head shape) as heads. rewrite head_mkApps in heads.
   pose proof (head_tapp (mk_app_annot na sA sB t1 t2 t4) t3) as app_head.
   change (head (tApp na sA sB t1 t2 t3 t4) = head t3) in app_head.
@@ -3222,9 +3222,9 @@ Inductive retained_branch_position Γ ci md id pred :
     (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
       (CompareValue,
        Γ ,,, (case_branch_type ci.(ci_ind) md id pred br
-         (C.case_predicate_term ci md id pred) k cd).1,
+         (PCUICNormalSyntax.case_predicate_term ci md id pred) k cd).1,
        br.(bbody), (case_branch_type ci.(ci_ind) md id pred br
-         (C.case_predicate_term ci md id pred) k cd).2) ->
+         (PCUICNormalSyntax.case_predicate_term ci md id pred) k cd).2) ->
     retained_branch_position Γ ci md id pred k (cd :: ctors) (br :: brs) q
 | retained_branch_there k cd ctors br brs q :
     retained_branch_position Γ ci md id pred (S k) ctors brs q ->
@@ -3296,7 +3296,7 @@ Definition retained_value_branch_compare parent Γ ci md id pred
 Proof.
   intros k cd ctors br brs br' covered. cbv zeta. intros hl hr hAs.
   pose (cbty := case_branch_type ci.(ci_ind) md id pred br
-    (C.case_predicate_term ci md id pred) k cd).
+    (PCUICNormalSyntax.case_predicate_term ci md id pred) k cd).
   pose (q := {| problem_context := Γ ,,, cbty.1; problem_left := br.(bbody);
     problem_right := br'.(bbody); problem_type := cbty.2; problem_sort := pred.(psort);
     problem_kind := CompareValue; problem_left_typed := hl;
@@ -3435,7 +3435,7 @@ Definition neutral_fix_requests j (normal : C.certified_derivation Σ j) : Prop 
   end.
 
 Lemma nonfix_application_requests Γ na sa sb D B f a certificate
-    (nonfix : C.isFixApp f = false) :
+    (nonfix : PCUICNormalSyntax.isFixApp f = false) :
   match decompose_app (tApp na sa sb D B f a) with
   | (tFix ds idx, args) => recursive_certificate_requests Γ ds args certificate
   | _ => True
@@ -3446,7 +3446,7 @@ Proof.
   pose proof (head_tapp (mk_app_annot na sa sb D B a) f) as heads.
   change (head (tApp na sa sb D B f a) = head f) in heads.
   unfold head at 1 in heads. rewrite spine in heads. cbn in heads.
-  unfold C.isFixApp in nonfix. rewrite <- heads in nonfix. discriminate nonfix.
+  unfold PCUICNormalSyntax.isFixApp in nonfix. rewrite <- heads in nonfix. discriminate nonfix.
 Qed.
 
 Lemma retained_neutral_fix_requests j (normal : C.certified_derivation Σ j) :
@@ -3632,7 +3632,7 @@ Lemma retained_application_components (p : view_problem) na sa sb dom cod f arg
     (reduction : ∥ C.whred Σ p.(problem_context) p.(problem_left)
       (tApp na sa sb dom cod f arg) ∥)
     (neutral : ∥ C.whne Σ p.(problem_context) (tApp na sa sb dom cod f arg) ∥)
-    (nonfix : C.isFixApp f = false)
+    (nonfix : PCUICNormalSyntax.isFixApp f = false)
     (type_value : p.(problem_kind) = CompareValue ->
       ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
     (nonfunction : p.(problem_kind) = CompareValue ->
@@ -4201,8 +4201,8 @@ Definition type_formers_disagree (A B : term) : bool :=
 
 Lemma type_formers_disagree_value_formers {A B} :
   type_formers_disagree A B = true ->
-  PCUICNormalComplete.value_former A = true
-  × PCUICNormalComplete.value_former B = true.
+  PCUICNormalSyntax.value_former A = true
+  × PCUICNormalSyntax.value_former B = true.
 Proof.
   destruct A, B; intro different; cbn in different; try discriminate different.
   all: split; reflexivity.
@@ -4276,7 +4276,7 @@ Defined.
 (** A neutral type cannot agree with a sort, product or inductive head.
     The decision reads only the two heads; injectivity is used in its proof. *)
 Lemma value_former_neutral_refuted {Γ A B S}
-    (former : PCUICNormalComplete.value_former A = true)
+    (former : PCUICNormalSyntax.value_former A = true)
     (neutral : ∥ C.whne Σ Γ B ∥)
     (hA : ∥ typing Σ Γ A (tSort S) ∥) (hB : ∥ typing Σ Γ B (tSort S) ∥) :
   ∥ cumulSpec0 typing Σ Γ Conv A B (tSort S) ∥ -> False.
@@ -4306,10 +4306,10 @@ Proof.
   all: tryif lazymatch type of hl with
     | ∥ typing _ _ _ (tSort _) ∥ => idtac
     | _ => fail end then idtac else exact None.
-  destruct (PCUICNormalComplete.value_former t) eqn:left_former.
+  destruct (PCUICNormalSyntax.value_former t) eqn:left_former.
   - destruct (retained_neutral_head_typed u hr) as [neutral|]; [|exact None].
     exact (Some (shape_rejection_error t u, value_former_neutral_refuted left_former neutral hl hr)).
-  - destruct (PCUICNormalComplete.value_former u) eqn:right_former; [|exact None].
+  - destruct (PCUICNormalSyntax.value_former u) eqn:right_former; [|exact None].
     destruct (retained_neutral_head_typed t hl) as [neutral|]; [|exact None].
     refine (Some (shape_rejection_error t u, _)). intro converted.
     apply (value_former_neutral_refuted right_former neutral hr hl).
@@ -5690,8 +5690,8 @@ Definition singleton_computational_data (w : wf Σ) {Γ ci p c brs T} (d : singl
 
 Lemma singleton_guard_typing {Γ ci p c brs T} (d : singleton_case_view ci p brs)
     (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
-    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) ∥ *
-    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥ *
+    (∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) ∥ /\
+    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥) /\
     ∥ typing Σ (singleton_guard_context Γ d) (tSort p.(psort)) (tSort (Sort.super p.(psort))) ∥.
 Proof.
   assert (parts : ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) *
@@ -5734,9 +5734,9 @@ Definition singleton_guard_problem {Γ ci p c brs T} (d : singleton_case_view ci
      problem_left := singleton_guard_left d c; problem_right := singleton_guard_right d;
      problem_type := tSort p.(psort); problem_sort := Sort.super p.(psort);
      problem_kind := CompareValue;
-     problem_left_typed := (singleton_guard_typing d typed).1.1;
-     problem_right_typed := (singleton_guard_typing d typed).1.2;
-     problem_type_sorted := (singleton_guard_typing d typed).2 |}.
+     problem_left_typed := proj1 (proj1 (singleton_guard_typing d typed));
+     problem_right_typed := proj2 (proj1 (singleton_guard_typing d typed));
+     problem_type_sorted := proj2 (singleton_guard_typing d typed) |}.
 
 Lemma singleton_guard_certificates {Γ ci p c brs T}
     (d : singleton_case_view ci p brs) (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
@@ -5751,8 +5751,8 @@ Lemma singleton_guard_certificates {Γ ci p c brs T}
       comparison_certificate_size (pack_comparison_certificate right).
 Proof.
   pose proof (singleton_case_metadata_unique d certified) as same.
-  pose proof (singleton_guard_typing d typed).1.1 as [target_left].
-  pose proof (singleton_guard_typing d typed).1.2 as [target_right].
+  pose proof (proj1 (proj1 (singleton_guard_typing d typed))) as [target_left].
+  pose proof (proj2 (proj1 (singleton_guard_typing d typed))) as [target_right].
   pose proof certified.(C.ic_left_typing) as source_left.
   destruct d, certified. cbn in same. noconf same.
   cbn [singleton_guard_context singleton_guard_left singleton_guard_right C.ic_context C.ic_left C.ic_right] in *.
@@ -5898,32 +5898,12 @@ Proof.
   right. exists p.(psort). split; [reflexivity|]. exists nl, left. reflexivity.
 Qed.
 
-Lemma singleton_guard_problem_lower (parent : view_problem) {ci pred c brs}
-    (d : singleton_case_view ci pred brs)
-    (shape : parent.(problem_left) = tCase ci pred c brs)
-    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) parent.(problem_type) ∥)
-    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
-    (supported : view_problem_supported parent) :
-  view_problem_retained_lt (singleton_guard_problem d typed) parent.
-Proof.
-  destruct parent as [Γ t u A s kind ht hu hAs]. cbn in *. subst t.
-  split; [exact supported|]. intros certificate represented.
-  destruct kind; cbn [view_problem_represents] in represented.
-  - destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
-    + apply singleton_guard_bound_request.
-      exact (retained_singleton_guard_requests _ normal (eq_trans relevance nonproof)).
-    + apply singleton_guard_bound_request.
-      exact (retained_singleton_guard_requests _ normal).
-  - destruct represented as [n [B [sB [normal ->]]]].
-    apply singleton_guard_bound_request.
-    exact (retained_singleton_guard_requests _ normal).
-Qed.
-
 Lemma singleton_contraction_certificate {Γ ci p c brs T} (d : singleton_case_view ci p brs)
     (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (fields : constructor_fields_are_proofs d.(sc_cdecl) = true)
     (guard : ∥ cumulSpec0 typing Σ (singleton_guard_context Γ d) Conv
       (singleton_guard_left d c) (singleton_guard_right d) (tSort p.(psort)) ∥) :
-    ∥ C.whred1 Σ Γ (tCase ci p c brs) (singleton_reduct d c) ∥ *
+    ∥ C.whred1 Σ Γ (tCase ci p c brs) (singleton_reduct d c) ∥ /\
     ∥ typing Σ Γ (singleton_reduct d c) T *
       cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (singleton_reduct d c) T ∥.
 Proof.
@@ -5940,11 +5920,12 @@ Proof.
     pose (hl := PCUICNormalComplete.deep_normal_sort_type w normal_left).
     pose (hr := PCUICNormalComplete.deep_normal_sort_type w normal_right).
     exact (C.dn_iota_irrel Σ Γ ci p c brs certified nl nr hl hr
+      (normal_case_guard_intro _ _ _ _ fields
       (PCUICNormalComplete.type_comparison_complete_of_conversion w normalizes inj
-        (joint_steps_certified_neutral_app w normalizes inj comparison) guard _ _ _ _ hl hr)).
+        (joint_steps_certified_neutral_app w normalizes inj comparison) guard _ _ _ _ hl hr))).
   - destruct wfΣ as [w], typed as [typed], guard as [guard]. apply sq.
     pose (raw := singleton_computational_data w d typed).
-    pose proof (ComputationalSoundness.irrelevant_iota_step_comparison_sound w raw guard typed) as converted.
+    pose proof (ComputationalSoundness.irrelevant_iota_step_comparison_sound w raw fields guard typed) as converted.
     exact ((cumul_typing w _ _ _ _ _ converted).2, converted).
 Defined.
 
@@ -5954,17 +5935,18 @@ Definition guarded_case_head_step_using (compare_guard : typed_view_attempt) : t
 Proof.
   intros Γ t T typed.
   refine (match t as t0 return ∥ typing Σ Γ t0 T ∥ ->
-      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ *
+      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ /\
         ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t0 u T ∥ }) with
     | tCase ci p c brs => fun typed => _
     | _ => fun _ => None
     end typed).
   destruct (singleton_case_dec ci p brs) as [data|]; [|exact None].
+  destruct (constructor_fields_are_proofs data.(sc_cdecl)) eqn:fields; [|exact None].
   destruct (singleton_guard_typing data typed) as [[left right] sorted].
   destruct (compare_guard _ _ _ _ _ left right sorted) as [[guard|e no]|];
     [|exact None|exact None].
   exact (Some (existT _ (singleton_reduct data c)
-    (singleton_contraction_certificate data typed guard))).
+    (singleton_contraction_certificate data typed fields guard))).
 Defined.
 
 Definition head_frame_type (frame : shallow_frame) : term :=
@@ -6009,24 +5991,24 @@ Definition lift_guarded_head_step {Γ frame c c' T}
     (typed : ∥ typing Σ Γ (plug_frame frame c) T ∥)
     (step : ∥ C.whred1 Σ Γ c c' ∥)
     (converted : ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type frame) ∥) :
-    option (∥ C.whred1 Σ Γ (plug_frame frame c) (plug_frame frame c') ∥ *
+    option (∥ C.whred1 Σ Γ (plug_frame frame c) (plug_frame frame c') ∥ /\
       ∥ typing Σ Γ (plug_frame frame c') T *
         cumulSpec0 typing Σ Γ Conv (plug_frame frame c) (plug_frame frame c') T ∥).
 Proof.
   refine (match frame as f return ∥ typing Σ Γ (plug_frame f c) T ∥ ->
       ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type f) ∥ ->
-      option (∥ C.whred1 Σ Γ (plug_frame f c) (plug_frame f c') ∥ *
+      option (∥ C.whred1 Σ Γ (plug_frame f c) (plug_frame f c') ∥ /\
         ∥ typing Σ Γ (plug_frame f c') T *
           cumulSpec0 typing Σ Γ Conv (plug_frame f c) (plug_frame f c') T ∥) with
-    | ShallowApp na sa sb A B a => fun typed converted => Some (_, head_frame_judgement typed converted)
-    | ShallowProj pr inst pars s => fun typed converted => Some (_, head_frame_judgement typed converted)
+    | ShallowApp na sa sb A B a => fun typed converted => Some (conj _ (head_frame_judgement typed converted))
+    | ShallowProj pr inst pars s => fun typed converted => Some (conj _ (head_frame_judgement typed converted))
     | ShallowCase ci p brs => fun typed converted => _
     end typed converted).
   - destruct step as [step]. exact (sq (C.dn_step_app Σ Γ na sa sb A B c c' a step)).
   - destruct step as [step]. exact (sq (C.dn_step_proj Σ Γ pr inst pars s c c' step)).
   - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
     destruct id.(ind_relevance) eqn:relevance; [|exact None].
-    refine (Some (_, head_frame_judgement typed converted)).
+    refine (Some (conj _ (head_frame_judgement typed converted))).
     pose proof (head_frame_focus_typing (frame := ShallowCase ci p brs) typed) as focus.
     destruct focus as [focus], step as [step]. apply sq.
     refine (C.dn_step_case Σ Γ ci p c c' brs _ md id _ relevance focus step).
@@ -6034,7 +6016,7 @@ Proof.
 Defined.
 
 Definition guarded_search_result Γ t := forall T, ∥ typing Σ Γ t T ∥ ->
-  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t u T ∥ }).
 
 Definition guarded_fix_argument_step Γ t
@@ -6062,7 +6044,7 @@ Proof.
   pose (pre := firstn narg args). pose (suffix := skipn (S narg) args).
   pose (target := mkApps (tFix mfix idx)
     (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) a' :: suffix)).
-  refine (Some (existT _ target (_, _))).
+  refine (Some (existT _ target (conj _ _))).
   - destruct step as [step], argument as [[ha hA]]. apply sq.
     rewrite shape, (head_argument_split args narg a selected). unfold target.
     refine (C.dn_fix_arg Σ Γ mfix idx pre a suffix a' narg fn a.(aa_dom) unfolding _ ha _ step).
@@ -6131,7 +6113,7 @@ Definition guarded_head_step_using (compare_guard : typed_view_attempt) : typed_
 
 Lemma singleton_stuck_certificate {Γ ci p c brs T} (d : singleton_case_view ci p brs)
     (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
-    (different : ∥ cumulSpec0 typing Σ (singleton_guard_context Γ d) Conv
+    (different : constructor_fields_are_proofs d.(sc_cdecl) = true -> ∥ cumulSpec0 typing Σ (singleton_guard_context Γ d) Conv
       (singleton_guard_left d c) (singleton_guard_right d) (tSort p.(psort)) ∥ -> False) :
     ∥ C.whne Σ Γ (tCase ci p c brs) ∥.
 Proof.
@@ -6144,8 +6126,10 @@ Proof.
   pose (sorted := type_Sort Σ _ _ (typing_wf_local left) (typing_wf_sort w left)).
   destruct (@C.deep_type_normalization_in cf Σ normalizes _ _ _ _ left sorted) as [nS [nl normal_left]].
   destruct (@C.deep_type_normalization_in cf Σ normalizes _ _ _ _ right sorted) as [mS [nr normal_right]].
-  assert (unequal : normal_form_eqb Σ nl nr = false).
-  { destruct (normal_form_eqb Σ nl nr) eqn:equal; [|reflexivity]. exfalso. apply different. apply sq.
+  assert (unequal : normal_case_guard Σ (C.ic_cdecl certified) nl nr = false).
+  { change (constructor_fields_are_proofs d.(sc_cdecl) && normal_form_eqb Σ nl nr = false).
+    destruct (constructor_fields_are_proofs d.(sc_cdecl)) eqn:fields; [|reflexivity].
+    cbn. destruct (normal_form_eqb Σ nl nr) eqn:equal; [|reflexivity]. exfalso. apply (different eq_refl). apply sq.
     exact ((certified_normal_comparison_iff_from_injectivity w normalizes inj comparison
       normal_left normal_right).1 equal). }
   exact (C.dn_whne_case_irrel Σ Γ ci p c brs certified nl nr
@@ -6161,10 +6145,12 @@ Proof.
     | _ => fun _ => None
     end typed).
   destruct (singleton_case_dec ci p brs) as [data|]; [|exact None].
+  destruct (constructor_fields_are_proofs data.(sc_cdecl)) eqn:fields.
+  2: { refine (Some (singleton_stuck_certificate data typed _)). intros impossible _. congruence. }
   destruct (singleton_guard_typing data typed) as [[left right] sorted].
   destruct (compare_guard _ _ _ _ _ left right sorted) as [[guard|e no]|];
     [exact None| |exact None].
-  exact (Some (singleton_stuck_certificate data typed no)).
+  exact (Some (singleton_stuck_certificate data typed (fun _ => no))).
 Defined.
 
 Definition guarded_neutral_result Γ t := forall T, ∥ typing Σ Γ t T ∥ -> option (∥ C.whne Σ Γ t ∥).
@@ -6208,7 +6194,7 @@ Proof.
     | ∥ typing _ _ (tCase _ _ _ _) _ ∥ => idtac
     | _ => fail end then idtac else
       first [exact (retained_neutral_head_typed _ typed)|exact None].
-  - destruct (C.isFixApp t3) eqn:nonfix; [exact None|].
+  - destruct (PCUICNormalSyntax.isFixApp t3) eqn:nonfix; [exact None|].
     destruct (later t3 ltac:(cbn; lia) _ (app_head wfΣ typed)) as [head|]; [|exact None].
     refine (Some _). destruct head as [head]. apply sq.
     exact (C.dn_whne_app Σ Γ na sA sB t1 t2 t3 t4 head nonfix).
@@ -6322,7 +6308,7 @@ Qed.
 
 Inductive retained_guard_position (Γ : context) : term -> term -> Prop :=
 | rgp_here ci p c brs : retained_guard_position Γ (tCase ci p c brs) (tCase ci p c brs)
-| rgp_app na sa sb A B f a q : C.isFixApp f = false -> retained_guard_position Γ f q ->
+| rgp_app na sa sb A B f a q : PCUICNormalSyntax.isFixApp f = false -> retained_guard_position Γ f q ->
     retained_guard_position Γ (tApp na sa sb A B f a) q
 | rgp_proj pr inst pars s c q : retained_guard_position Γ c q ->
     retained_guard_position Γ (tProj pr inst pars s c) q
@@ -6373,8 +6359,8 @@ Lemma retained_guard_position_fix Γ t q (located : retained_guard_position Γ t
       retained_guard_position Γ a.(aa_arg) q.
 Proof.
   induction located; intros ds' idx' args' spine; try discriminate spine.
-  - exfalso. match goal with E : C.isFixApp _ = false |- _ => rename E into nonfix end.
-    unfold C.isFixApp in nonfix.
+  - exfalso. match goal with E : PCUICNormalSyntax.isFixApp _ = false |- _ => rename E into nonfix end.
+    unfold PCUICNormalSyntax.isFixApp in nonfix.
     pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
     change (head (tApp na sa sb A B f a) = head f) in heads.
     unfold head at 1 in heads. rewrite spine in heads. cbn in heads.
@@ -6481,7 +6467,7 @@ Proof.
     { eapply stepping_fix_prefix_argument; [exact H0| |exact H1]. now rewrite <- shape. }
     eapply singleton_guard_bound_weaken; [apply IHnormal|guard_spine_size].
     exact (rgp_fix Γ f ds idx prefix narg fn a0 Targ query spine H0 in_prefix H2 located).
-  - exfalso. pose proof e as nonfix. unfold C.isFixApp in nonfix.
+  - exfalso. pose proof e as nonfix. unfold PCUICNormalSyntax.isFixApp in nonfix.
     pose proof (head_tapp (mk_app_annot na sA sB A B a) f) as heads.
     change (head (tApp na sA sB A B f a) = head f) in heads.
     unfold head at 1 in heads. rewrite H in heads. cbn in heads.
@@ -6581,7 +6567,7 @@ Proof.
     | tCase ci p c brs => fun later typed => _
     | _ => fun _ _ => None
     end later typed).
-  - destruct (C.isFixApp f) eqn:nonfix.
+  - destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix.
     + exact (find_fix_argument_query Γ _ later T typed).
     + refine (option_map (lift_retained_guard_query Γ _ f
         (fun query pos => rgp_app Γ na sa sb A B f a query nonfix pos))
@@ -7102,7 +7088,7 @@ Proof.
     | _ : ?l = tConst _ _, _ : ?r = tConst _ _ |- _ => idtac
     | _ => fail end then idtac else exact None.
   - subst left right.
-    destruct (C.isFixApp v_f) eqn:nonfix; [exact None|].
+    destruct (PCUICNormalSyntax.isFixApp v_f) eqn:nonfix; [exact None|].
     destruct (guarded_neutral_head_typed_using compare_guard
       (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) hl) as [neutral|]; [|exact None].
     pose (parent := {| problem_context := Γ;
@@ -8101,7 +8087,7 @@ Proof.
   destruct (direct_head_step parent.(problem_context) parent.(problem_left))
     as [[u step]|]; [|exact None].
   pose (certified := computational_head_certificate step.(shallow_derivation) parent.(problem_left_typed)).
-  exact (Some (compare_retained_left_step parent later supported nonproof u certified.1 certified.2)).
+  exact (Some (compare_retained_left_step parent later supported nonproof u (proj1 certified) (proj2 certified))).
 Defined.
 
 (** Retain a certified guard verdict for subsequent head tests. The query
@@ -8487,7 +8473,7 @@ Definition inspect_bilateral_right_guard (otherwise : typed_view_attempt) (paren
     (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
     (supported : view_problem_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
-  option (({ u : term & ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥ *
+  option (({ u : term & ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥ /\
     ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
       cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_right) u parent.(problem_type) ∥ }) +
     typed_view_attempt).
@@ -8887,7 +8873,7 @@ Lemma neutral_application_component_lower (parent : view_problem)
     na sa sb dom cod f arg
     (neutral : parent.(problem_kind) = CompareNeutral)
     (shape : parent.(problem_left) = tApp na sa sb dom cod f arg)
-    (nonfix : C.isFixApp f = false)
+    (nonfix : PCUICNormalSyntax.isFixApp f = false)
     (supported : view_problem_supported parent) q
     (component : application_request_component parent.(problem_context) na sa sb dom cod f arg q) :
   view_problem_retained_lt q parent.
@@ -8958,8 +8944,8 @@ Proof.
  destruct (eq_dec (na, sa, sb, dom, cod) (na', sa', sb', dom', cod')) as [same|]; [|exact None].
  assert (aligned : parent.(problem_right) = tApp na sa sb dom cod f' arg').
  { injection same as <- <- <- <- <-. exact right_shape. }
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  assert (select : forall q,
    application_request_component parent.(problem_context) na sa sb dom cod f arg q ->
    application_request_component parent.(problem_context) na sa sb dom cod f' arg' (swap_view_problem q) ->
@@ -8985,8 +8971,8 @@ Definition compare_bilateral_value_application
     (nonproof : Sort.is_sprop parent.(problem_sort) = false)
     (supported : view_problem_forest_supported parent) : option (view_problem_result parent).
 Proof.
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  destruct (decide_positive_type_typed parent.(problem_type_sorted))
    as [positive|]; [|exact None].
  pose proof parent.(problem_left_typed) as ht. rewrite left_shape in ht.
@@ -9543,7 +9529,7 @@ Defined.
 Lemma origin_side_application_lower (parent : view_problem) na sa sb dom cod f arg
     (shape : parent.(problem_left) = tApp na sa sb dom cod f arg)
     (neutral : ∥ C.whne Σ parent.(problem_context) (tApp na sa sb dom cod f arg) ∥)
-    (nonfix : C.isFixApp f = false)
+    (nonfix : PCUICNormalSyntax.isFixApp f = false)
     (nonproof : parent.(problem_kind) = CompareValue -> Sort.is_sprop parent.(problem_sort) = false)
     (positive : parent.(problem_kind) = CompareValue ->
       ∥ declarative_positive_type Σ parent.(problem_context) parent.(problem_type) ∥)
@@ -9564,7 +9550,7 @@ Lemma origin_application_select parent na sa sb dom cod f arg na' sa' sb' dom' c
     (right_shape : parent.(origin_request).(problem_right) = tApp na' sa' sb' dom' cod' f' arg')
     (neutralL : ∥ C.whne Σ parent.(origin_request).(problem_context) (tApp na sa sb dom cod f arg) ∥)
     (neutralR : ∥ C.whne Σ parent.(request_origin).(origin_context) (tApp na' sa' sb' dom' cod' f' arg') ∥)
-    (nonfix : C.isFixApp f = false) (nonfix' : C.isFixApp f' = false)
+    (nonfix : PCUICNormalSyntax.isFixApp f = false) (nonfix' : PCUICNormalSyntax.isFixApp f' = false)
     (nonproof : parent.(origin_request).(problem_kind) = CompareValue ->
       Sort.is_sprop parent.(origin_request).(problem_sort) = false)
     (positive : parent.(origin_request).(problem_kind) = CompareValue ->
@@ -9614,8 +9600,8 @@ Proof.
  | tApp na' sa' sb' dom' cod' f' arg' => fun right_shape => _ | _ => fun _ => None end eq_refl).
  destruct (binder_sorts_agree na sa sb na' sa' sb')
    as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|]; [|exact None].
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  pose proof parent.(origin_request).(problem_left_typed) as ht. rewrite left_shape in ht.
  pose proof parent.(origin_request).(problem_right_typed) as hu. rewrite right_shape in hu.
  pose proof parent.(request_origin).(origin_right_typed) as own. rewrite right_shape in own.
@@ -9652,8 +9638,8 @@ Definition compare_origin_value_application (guards : typed_view_attempt) (paren
     (later : forall child, origin_forest_lt child parent -> retained_view_result child.(origin_request)) :
   option (view_problem_result parent.(origin_request)).
 Proof.
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  destruct (decide_positive_type_typed parent.(origin_request).(problem_type_sorted))
    as [positive|]; [|exact None].
  destruct (decide_positive_type_typed parent.(request_origin).(origin_type_sorted))
@@ -9738,7 +9724,7 @@ Definition inspect_origin_left_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> retained_view_result child.(origin_request))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ /\
    ∥ typing Σ parent.(origin_request).(problem_context) u parent.(origin_request).(problem_type) *
      cumulSpec0 typing Σ parent.(origin_request).(problem_context) Conv parent.(origin_request).(problem_left) u
        parent.(origin_request).(problem_type) ∥ }) + typed_view_attempt).
@@ -9760,7 +9746,7 @@ Definition inspect_origin_right_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> retained_view_result child.(origin_request))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ /\
    ∥ typing Σ parent.(request_origin).(origin_context) u parent.(request_origin).(origin_type) *
      cumulSpec0 typing Σ parent.(request_origin).(origin_context) Conv parent.(origin_request).(problem_right) u
        parent.(request_origin).(origin_type) ∥ }) + typed_view_attempt).
@@ -10045,7 +10031,7 @@ Definition try_supported_branch_comparator Γ ci md id p (support : branch_walk_
   forall k cd ctors br brs br',
     support.(branch_walk_covered) k (cd :: ctors) (br :: brs) ->
     let cbty := case_branch_type ci.(ci_ind) md id p br
-      (C.case_predicate_term ci md id p) k cd in
+      (PCUICNormalSyntax.case_predicate_term ci md id p) k cd in
     ∥ typing Σ (Γ ,,, cbty.1) br.(bbody) cbty.2 ∥ ->
     ∥ typing Σ (Γ ,,, cbty.1) br'.(bbody) cbty.2 ∥ ->
     ∥ typing Σ (Γ ,,, cbty.1) cbty.2 (tSort p.(psort)) ∥ ->
@@ -10283,7 +10269,7 @@ Definition try_retained_value_branch_compare parent Γ ci md id pred
 Proof.
   intros k cd ctors br brs br' covered. cbv zeta. intros hl hr hAs.
   pose (cbty := case_branch_type ci.(ci_ind) md id pred br
-    (C.case_predicate_term ci md id pred) k cd).
+    (PCUICNormalSyntax.case_predicate_term ci md id pred) k cd).
   pose (q := {| problem_context := Γ ,,, cbty.1; problem_left := br.(bbody);
     problem_right := br'.(bbody); problem_type := cbty.2; problem_sort := pred.(psort);
     problem_kind := CompareValue; problem_left_typed := hl;
@@ -10621,7 +10607,7 @@ Proof.
     | _ : ?l = tConst _ _, _ : ?r = tConst _ _ |- _ => idtac
     | _ => fail end then idtac else exact None.
   - subst left right.
-    destruct (C.isFixApp v_f) eqn:nonfix; [exact None|].
+    destruct (PCUICNormalSyntax.isFixApp v_f) eqn:nonfix; [exact None|].
     destruct (guarded_neutral_head_typed_using compare_guard
       (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) hl) as [neutral|]; [|exact None].
     pose (parent := {| problem_context := Γ;
@@ -11573,8 +11559,8 @@ Proof.
  | tApp na' sa' sb' dom' cod' f' arg' => fun right_shape => _ | _ => fun _ => None end eq_refl).
  destruct (binder_sorts_agree na sa sb na' sa' sb')
    as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|]; [|exact None].
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  pose proof parent.(origin_request).(problem_left_typed) as ht. rewrite left_shape in ht.
  pose proof parent.(origin_request).(problem_right_typed) as hu. rewrite right_shape in hu.
  pose proof parent.(request_origin).(origin_right_typed) as own. rewrite right_shape in own.
@@ -11611,8 +11597,8 @@ Definition try_compare_origin_value_application (guards : typed_view_attempt) (p
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))) :
   option (view_problem_result parent.(origin_request)).
 Proof.
- destruct (C.isFixApp f) eqn:nonfix; [exact None|].
- destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (PCUICNormalSyntax.isFixApp f') eqn:nonfix'; [exact None|].
  destruct (decide_positive_type_typed_using guards parent.(origin_request).(problem_type_sorted))
    as [positive|]; [|exact None].
  destruct (decide_positive_type_typed_using guards parent.(request_origin).(origin_type_sorted))
@@ -11707,7 +11693,7 @@ Definition try_inspect_origin_left_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ /\
    ∥ typing Σ parent.(origin_request).(problem_context) u parent.(origin_request).(problem_type) *
      cumulSpec0 typing Σ parent.(origin_request).(problem_context) Conv parent.(origin_request).(problem_left) u
        parent.(origin_request).(problem_type) ∥ }) + typed_view_attempt).
@@ -11732,7 +11718,7 @@ Definition try_inspect_origin_right_guard (otherwise : typed_view_attempt) paren
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ /\
    ∥ typing Σ parent.(request_origin).(origin_context) u parent.(request_origin).(origin_type) *
      cumulSpec0 typing Σ parent.(request_origin).(origin_context) Conv parent.(origin_request).(problem_right) u
        parent.(request_origin).(origin_type) ∥ }) + typed_view_attempt).
@@ -12449,11 +12435,11 @@ Context
 Fixpoint try_origin_case_branches n ctors brs brs'
     (lengths : #|brs'| = #|brs|)
     (hleft : ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
-      (C.case_predicate_term ci md id p)) n ctors brs ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p)) n ctors brs ∥)
     (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
-      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p')) n ctors brs' ∥)
     (hown : ∥ All2i (branch_judgement (Σ := Σ) Δ ci md id p' p'.(psort)
-      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+      (PCUICNormalSyntax.case_predicate_term ci md id p')) n ctors brs' ∥)
     (covered : retained_branches_covered parent.(origin_request) Γ ci md id p n ctors brs)
     (ownCovered : retained_branches_covered (origin_problem parent.(request_origin)) Δ ci md id p' n ctors brs')
     {struct brs} :
@@ -12470,8 +12456,8 @@ Proof.
    pose (judgeL := map_squash snd (all2i_head_squash hleft).1).
    pose (judgeR := (all2i_head_squash hright).1).
    pose (judgeOwn := (all2i_head_squash hown).1).
-   pose (cbty := case_branch_type ci.(ci_ind) md id p br (C.case_predicate_term ci md id p) n cd).
-   pose (ownCbty := case_branch_type ci.(ci_ind) md id p' br' (C.case_predicate_term ci md id p') n cd).
+   pose (cbty := case_branch_type ci.(ci_ind) md id p br (PCUICNormalSyntax.case_predicate_term ci md id p) n cd).
+   pose (ownCbty := case_branch_type ci.(ci_ind) md id p' br' (PCUICNormalSyntax.case_predicate_term ci md id p') n cd).
    pose (q := {| problem_context := Γ ,,, cbty.1; problem_left := br.(bbody);
      problem_right := br'.(bbody); problem_type := cbty.2; problem_sort := p.(psort);
      problem_kind := CompareValue; problem_left_typed := (branch_body_typing judgeL).1;
@@ -13532,13 +13518,13 @@ Defined.
 Lemma neutral_source_head_tag Γ t (neutral : TypingCertificates.whne Σ Γ t) : source_head_tag t = 6.
 Proof.
  pose proof (PCUICNormalComplete.normal_derivation_whne_value _ neutral) as [former cofixHead].
- destruct t; cbn [PCUICNormalComplete.value_former source_head_tag] in *; try discriminate former;
+ destruct t; cbn [PCUICNormalSyntax.value_former source_head_tag] in *; try discriminate former;
    rewrite ?cofixHead; reflexivity.
 Qed.
 Lemma cofix_source_head_tag ds idx args : source_head_tag (mkApps (tCoFix ds idx) args) = 5.
 Proof.
- assert (cofixHead : PCUICNormalComplete.head_cofix (mkApps (tCoFix ds idx) args) = true).
- { unfold PCUICNormalComplete.head_cofix. rewrite head_mkApps. reflexivity. }
+ assert (cofixHead : PCUICNormalSyntax.head_cofix (mkApps (tCoFix ds idx) args) = true).
+ { unfold PCUICNormalSyntax.head_cofix. rewrite head_mkApps. reflexivity. }
  destruct args as [|a args]; [reflexivity|].
  rewrite (mkApps_nonempty (tCoFix ds idx) (a :: args) a ltac:(discriminate)) in cofixHead |- *.
  cbn [source_head_tag mkApp] in *. now rewrite cofixHead.

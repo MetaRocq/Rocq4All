@@ -56,6 +56,12 @@ let hnf_type env ty =
   in
   hnf_type true ty
 
+(* The indices of a scrutinee's type, which MetaLean's direct checker expects
+   on every match while Rocq records them only for [CaseInvert]. *)
+let case_indices env ci discr =
+  let _, args = Constr.decompose_app (Reduction.whd_all env (getType env discr)) in
+  Array.sub args ci.Constr.ci_npar (Array.length args - ci.Constr.ci_npar)
+
 
 
 module type BaseQuoter =
@@ -324,11 +330,12 @@ struct
         let pctx = CaseCompat.case_predicate_context (snd env) ci u pars predctx in
         let qpctx = quote_name_annots predctx in
         let (qpred,acc) = quote_term acc (push_rel_context pctx env) sigma pred in
-        let (qinv,acc) = match iv with
-          | Constr.NoInvert -> (None, acc)
-          | Constr.CaseInvert { indices } ->
-            let acc, qindices = CArray.fold_left_map (fun acc i -> let (qt, acc) = quote_term acc env sigma i in acc, qt) acc indices in
-            (Some qindices, acc) in
+        let (qinv,acc) =
+          let indices = match iv with
+            | Constr.NoInvert -> case_indices (snd env) ci discr
+            | Constr.CaseInvert { indices } -> indices in
+          let acc, qindices = CArray.fold_left_map (fun acc i -> let (qt, acc) = quote_term acc env sigma i in acc, qt) acc indices in
+          (Some qindices, acc) in
         let (qdiscr,acc) = quote_term acc env sigma discr in
         let cbrs = CaseCompat.case_branches_contexts (snd env) ci u pars brs in
         let (branches,acc) =
@@ -438,7 +445,7 @@ struct
                 let envpars = push_rel_context (indbinder :: ctxwolet) env in
                 let ps, acc = CArray.fold_right3 (fun proj ty rel (ls,acc) ->
                   let (ty, acc) = quote_term acc envpars sigma ty in
-                  let na = Q.quote_ident (Names.Label.to_id proj) in
+                  let na = Q.quote_ident proj in
                   let rel = Q.quote_relevance rel in
                   ((na, rel, ty) :: ls, acc)) projections tys relevances ([],acc)
                 in ps, acc
@@ -484,19 +491,34 @@ struct
       (Context.Rel.Declaration.fold_constr (fun c univs -> Univ.Level.Set.union univs (Vars.universes_of_constr c)) d univs))
       ~init:Univ.Level.Set.empty ctx
 
+  (* The levels of what [quote_minductive_type] emits: the parameters,
+     arities (with their conclusion sort), sorts, constructor and
+     projection types, with a template inductive's universes instantiated
+     to its [template_defaults] as there.  The raw contexts would give the
+     bound template variables instead, which are dropped from the kept
+     levels, and miss the conclusion sort. *)
   let universes_of_mib mib =
-    let pars = mib.mind_params_ctxt in
-    let univs = universes_of_ctx pars in
-      Array.fold_left (fun univs oib ->
-        let univsty = universes_of_ctx oib.mind_arity_ctxt in
-        Array.fold_left (fun univs cty ->
-          let univscty = Vars.universes_of_constr cty in
-          Univ.Level.Set.union univs univscty)
-          univsty oib.mind_user_lc)
-        univs mib.mind_packets
+    let tinst = get_template_instance mib in
+    let inst = UVars.UContext.instance (get_abstract_inductive_universes mib.mind_universes) in
+    let subst_ctx ctx = on_template_instance tinst Vars.subst_instance_context ctx in
+    let subst c = on_template_instance tinst Vars.subst_instance_constr c in
+    let of_constr univs c = Vars.universes_of_constr ~init:univs c in
+    let univs = universes_of_ctx (subst_ctx mib.mind_params_ctxt) in
+    Array.fold_left (fun univs oib ->
+      let univs = Univ.Level.Set.union univs (universes_of_ctx (subst_ctx oib.mind_arity_ctxt)) in
+      let univs = of_constr univs (Inductive.type_of_inductive ((mib,oib),inst)) in
+      let sort = on_template_instance tinst UVars.subst_instance_sort (inductive_sort oib) in
+      let univs = of_constr univs (Constr.mkSort sort) in
+      let univs = Array.fold_left (fun univs (ctx, ty) ->
+        of_constr univs (Term.it_mkProd_or_LetIn ty (subst_ctx ctx))) univs oib.mind_nf_lc in
+      let univs = Array.fold_left (fun univs cty -> of_constr univs (subst cty)) univs oib.mind_user_lc in
+      match oib.mind_record with
+      | PrimRecord { tys; _ } -> Array.fold_left (fun univs ty -> of_constr univs (subst ty)) univs tys
+      | NotRecord | FakeRecord -> univs)
+      univs mib.mind_packets
 
   let quote_term_rec ~bypass ~opaque_access ?(with_universes=true) ?(with_restriction=true) env sigma trm =
-    let visited_terms = ref Names.KNset.empty in
+    let visited_terms = ref Names.KerName.Set.empty in
     let visited_types = ref Mindset.empty in
     let universes = ref Univ.Level.Set.empty in
     let constants = ref [] in
@@ -519,10 +541,10 @@ struct
             constants := (kn,d) :: !constants
           end
       | Const kn ->
-        if Names.KNset.mem kn !visited_terms then ()
+        if Names.KerName.Set.mem kn !visited_terms then ()
         else
           begin
-            visited_terms := Names.KNset.add kn !visited_terms ;
+            visited_terms := Names.KerName.Set.add kn !visited_terms ;
             let c = Names.Constant.make kn kn in
             let cd = Environ.lookup_constant c env in
             let body = match cd.const_body with

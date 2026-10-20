@@ -1,18 +1,18 @@
 
-all: printconf pcuic safechecker lazy template-pcuic
+all: printconf pcuic export safechecker lazy template-pcuic
 
 -include Makefile.conf
 
 ifeq '$(METAROCQ_CONFIG)' 'local'
   ifeq ($(shell which cygpath 2>/dev/null),)
-  OCAMLPATH := $(shell pwd)/template-rocq/:$(shell pwd)/safechecker-plugin/src:$(shell pwd)/erasure-plugin/src:$(OCAMLPATH)
+  OCAMLPATH := $(shell pwd)/template-rocq/:$(OCAMLPATH)
   else
   OCAMLPATH := $(shell cygpath -m `pwd`)/template-rocq/;$(OCAMLPATH)
   endif
   export OCAMLPATH
 endif
 
-.PHONY: printconf all utils template-rocq template-pcuic lazy pcuic erasure install uninstall html clean mrproper safechecker-plugin .merlin test-suite translations quotation
+.PHONY: printconf all utils common template-rocq template-pcuic pcuic safechecker export pipeline install uninstall html clean mrproper .merlin checktodos checkclosure lazy
 
 printconf:
 ifeq '$(METAROCQ_CONFIG)' 'local'
@@ -33,6 +33,7 @@ install: all
 	$(MAKE) -C safechecker install
 	$(MAKE) -C template-rocq install
 	$(MAKE) -C template-pcuic install
+	$(MAKE) -C export install
 	$(MAKE) -C lazy install
 
 uninstall:
@@ -42,6 +43,7 @@ uninstall:
 	$(MAKE) -C safechecker uninstall
 	$(MAKE) -C template-rocq uninstall
 	$(MAKE) -C template-pcuic uninstall
+	$(MAKE) -C export uninstall
 	$(MAKE) -C lazy uninstall
 
 html: all
@@ -55,9 +57,10 @@ html: all
 		-R safechecker/theories MetaRocq.SafeChecker \
 		-R template-rocq/theories MetaRocq.Template \
 		-R template-pcuic/theories MetaRocq.TemplatePCUIC \
-		-d html */theories/*.v */theories/*/*.v translations/*.v examples/*.v
+		-R export/theories MetaRocq.Export \
+		-d html */theories/*.v */theories/*/*.v
 	# Overwritten by rocq doc
-	git co html/coqdoc.css
+	git checkout -- html/coqdoc.css
 
 clean:
 	$(MAKE) -C utils clean
@@ -66,6 +69,7 @@ clean:
 	$(MAKE) -C safechecker clean
 	$(MAKE) -C template-rocq clean
 	$(MAKE) -C template-pcuic clean
+	$(MAKE) -C export clean
 	$(MAKE) -C lazy clean
 
 vos:
@@ -75,6 +79,7 @@ vos:
 	$(MAKE) -C safechecker vos
 	$(MAKE) -C template-rocq vos
 	$(MAKE) -C template-pcuic vos
+	$(MAKE) -C export vos
 	$(MAKE) -C lazy vos
 
 quick:
@@ -84,6 +89,7 @@ quick:
 	$(MAKE) -C safechecker quick
 	$(MAKE) -C template-rocq quick
 	$(MAKE) -C template-pcuic quick
+	$(MAKE) -C export quick
 
 mrproper:
 	$(MAKE) -C utils mrproper
@@ -92,6 +98,7 @@ mrproper:
 	$(MAKE) -C safechecker mrproper
 	$(MAKE) -C template-rocq mrproper
 	$(MAKE) -C template-pcuic mrproper
+	$(MAKE) -C export mrproper
 	$(MAKE) -C lazy mrproper
 
 .merlin:
@@ -101,6 +108,7 @@ mrproper:
 	$(MAKE) -C safechecker .merlin
 	$(MAKE) -C template-rocq .merlin
 	$(MAKE) -C template-pcuic .merlin
+	$(MAKE) -C export .merlin
 	$(MAKE) -C lazy .merlin
 
 utils:
@@ -118,30 +126,25 @@ template-rocq: common
 template-pcuic: pcuic template-rocq
 	$(MAKE) -C template-pcuic
 
+export: template-rocq
+	$(MAKE) -C export
+
 lazy: safechecker
 	$(MAKE) -C lazy
 
-safechecker: pcuic template-pcuic
+safechecker: pcuic template-pcuic export
 	$(MAKE) -C safechecker
 
-ci-local-noclean:
+# The extracted export -> check -> print executable; needs OCaml, not in `all`.
+pipeline: safechecker
+	$(MAKE) -C pipeline
+
+ci:
 	./configure.sh local
-	$(MAKE) all test-suite TIMED=pretty-timed
-
-ci-local: ci-local-noclean
-	$(MAKE) clean
-
-ci-quick:
-	./configure.sh --enable-quick
-	time $(MAKE) quick TIMED=pretty-timed
-
-ci-opam:
-# Use -v so that regular output is produced
-	opam install --with-test -v -y .
-	opam remove -y rocq-metarocq rocq-metarocq-template
+	$(MAKE) all TIMED=pretty-timed
 
 checktodos:
-	sh checktodos.sh
+	bash checktodos.sh
 
 # Report statements that this tree PROVES somewhere and still ASSUMES
 # somewhere.  Needs pcuic/.Makefile.rocq.d, so run `make pcuic` first.

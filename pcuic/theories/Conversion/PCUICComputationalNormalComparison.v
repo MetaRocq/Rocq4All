@@ -2548,9 +2548,9 @@ Theorem comp_mfix_comparison Γ Δ Ξ Ξ' :
     cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
     cumulSpec0 typing Σ (Γ ,,, Ξ) Conv d.(dbody) d'.(dbody)
       (lift0 #|Ξ| d.(dtype)) ×
-    d.(rarg) = d'.(rarg) ×
-    eq_binder_annot d.(dname) d'.(dname) ×
-    compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+    (d.(rarg) = d'.(rarg) /\
+    eq_binder_annot d.(dname) d'.(dname) /\
+    compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix'.
 Proof.
   induction mfix as [|d ds ih];
     intros mfix' nds nds' hL hR hm hmΞ hresL hresR e hsound
@@ -2591,7 +2591,7 @@ Proof.
         [|exact (ih ds' nds0 nds0' hrest hrest' hm hmΞ resrest resrest' eTail
             hrestSound htyL htyR hbodL hbodR)].
       refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' hdtyL hdtyR eType
-        resty resty', (_, (eRarg, (eRel, _)))).
+        resty resty', (_, conj eRarg (conj eRel _))).
       * exact (hBody (Γ ,,, Ξ) (Δ ,,, Ξ') _ _ _ _ nb' ntyl ntyl' _ _ _
           hmΞ hbody hbody'
           (comp_sorted_at_here hliftL) (comp_sorted_at_here hliftR)
@@ -2827,14 +2827,6 @@ Proof.
     (typing_unique_path wfΣ Γ (tInd i u args) (tSort S) T htA hT) cInd).
 Qed.
 
-Corollary comp_normal_ind_comparison {i u nargs} :
-  comp_args_comparison_sound nargs ->
-  CompNormalComparisonAt (nfInd i (normal_instance u) nargs).
-Proof.
-  intro hat. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_ind_comparison hat)].
-Qed.
-
 (** ** The cofixpoint node
 
     A cofixpoint applied to a spine is a value at its inductive type, so this
@@ -2907,15 +2899,6 @@ Proof.
     (tCoFix mfix idx) (tCoFix mfix' idx) T B _ hspL hspR
     hm resspL resspR
     eArgs hargsS hT huB cCoFix).
-Qed.
-
-Corollary comp_normal_cofix_comparison {idx nds nargs} :
-  comp_mfix_comparison_sound nds ->
-  comp_spine_comparison_sound nargs ->
-  CompNormalComparisonAt (nfCoFix idx nds nargs).
-Proof.
-  intros hd hs. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_cofix_comparison hd hs)].
 Qed.
 
 (** ** The constructor node
@@ -3022,16 +3005,6 @@ Proof.
     (tConstruct i k u args) (tConstruct i k v args')
     (cstr_node_type i md cdR u args) T
     (typing_unique_path wfΣ Γ _ _ _ hCanonical hT) cNode).
-Qed.
-
-Corollary comp_normal_construct_comparison {i k u nargs md id cd} :
-  declared_constructor Σ (i, k) md id cd ->
-  eta_record id = false ->
-  comp_args_comparison_sound nargs ->
-  CompNormalComparisonAt (nfConstruct i k (normal_instance u) nargs).
-Proof.
-  intros hd0 hp hat. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_construct_comparison hd0 hp hat)].
 Qed.
 
 (** ** Record eta
@@ -3229,16 +3202,6 @@ Proof.
     (typing_unique_path wfΣ Γ t (tInd ind u params) T htA hT) cEta).
 Qed.
 
-Corollary comp_normal_record_comparison {ind u nargs md id cd} :
-  declared_constructor Σ (ind, 0) md id cd ->
-  eta_record id = true ->
-  comp_args_comparison_sound nargs ->
-  CompNormalComparisonAt (nfConstruct ind 0 (normal_instance u) nargs).
-Proof.
-  intros hd heta hat. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_record_comparison hd heta hat)].
-Qed.
-
 (** ** A neutral type
 
     A type whose form is neutral is a neutral judgement at a sort, and the
@@ -3390,7 +3353,8 @@ Proof.
   (* the irrelevant iota guard, from the node's own two type derivations *)
   1:{ refine (_, (IHh1, IHh2)).
       exact (comp_irrelevant_iota_guard d h1 h2
-        (normal_derivation_comp_comparison_sound h1) IHh1 IHh2 e). }
+        (normal_derivation_comp_comparison_sound h1) IHh1 IHh2
+        (normal_case_guard_comparison _ _ _ _ e)). }
   (* a projected field: the constructor's own walk types it *)
   intros T ht. eapply (projected_field_retyping wfΣ hInj); eassumption.
 Qed.
@@ -3431,36 +3395,6 @@ Proof.
 Qed.
 
 (** ** The term level, assembled for the nodes it covers *)
-Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
-Proof.
-  apply comp_normal_of_whnf; [reflexivity|exact comp_whnf_sort_comparison].
-Qed.
-
-Corollary comp_normal_product_comparison {r sa sb nD nC} :
-  CompTypeComparisonAt nD -> CompTypeComparisonAt nC ->
-  CompNormalComparisonAt (nfProd r sa sb nD nC).
-Proof.
-  intros hD hC. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_product_comparison hD hC)].
-Qed.
-
-Corollary comp_normal_lambda_comparison {r sa sb nDom nCod nBody} :
-  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
-  CompNormalComparisonAt nBody ->
-  CompNormalComparisonAt (nfLambda r sa sb nDom nCod nBody).
-Proof.
-  intros hD hC hB. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_lambda_comparison hD hC hB)].
-Qed.
-
-Corollary comp_normal_of_neutral {n} :
-  neutral_nf n = true -> CompNeutralComparisonAt n ->
-  CompNormalComparisonAt n.
-Proof.
-  intros hn hNe. apply comp_normal_of_whnf;
-    [destruct n; cbn [neutral_nf] in hn; try discriminate hn; reflexivity|].
-  exact (comp_whnf_of_neutral hn hNe).
-Qed.
 
 End Comparison.
 End ComputationalComparison.

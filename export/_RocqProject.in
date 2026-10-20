@@ -1,0 +1,16 @@
+-R theories MetaRocq.Export
+
+theories/ExportJson.v
+theories/ExportJsonCodec.v
+theories/ExportMeta.v
+theories/ExportJsonAtoms.v
+theories/ExportJsonTerm.v
+theories/ExportJsonEnv.v
+theories/ExportTests.v
+theories/LeanAst.v
+theories/LeanFormat.v
+theories/LeanTests.v
+theories/LeanQuotient.v
+theories/LeanTranslate.v
+theories/ImportUnified.v
+theories/ImportUnifiedTests.v

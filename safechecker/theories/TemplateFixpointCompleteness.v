@@ -222,7 +222,14 @@ Definition recursive_wellformed kind ds : bool :=
   match kind with Fix => wf_fixpoint Σ ds | CoFix => wf_cofixpoint Σ ds end.
 
 (** These hypotheses concern the kernel's abstract guard and its syntactic
-    recursive-block checks. They supply neither typing nor search success. *)
+    recursive-block checks. They supply neither typing nor search success.
+    This readback-only premise is too strong for general guarded recursion:
+    [TemplateRecursiveCompatibilityTests] proves that it excludes guarded
+    cofix blocks with a saturated, nonempty inductive result. Equal erasures
+    also admit an unsaturated application, rejected by [check_one_cofix].
+    [PCUICRecursiveSkeleton] proves the syntactic transport with matching
+    computational skeletons instead. The completeness results below remain
+    conditional on this premise; they do not establish its realizability. *)
 Definition annotation_recursive_compatibility : Type :=
   forall kind Γ Γ' raw ds out,
     conv_ctx Σ Γ' Γ ->
@@ -319,7 +326,7 @@ Proof.
         pose proof (tps := types); destruct tps as [types0];
         pose proof (bds := bodies); destruct bds as [bodies0]; apply sq;
         assert (binding : eq_binder_annot def.(dname) def'.(dname)) by (now rw names);
-        exact (types0, (bodies0, (arguments, (binding, sorts))))).
+        exact (types0, (bodies0, conj arguments (conj binding sorts)))).
   all: assert (newBodiesAt : ∥ All (on_def_body (lift_typing1 (typing Σ))
     (fix_context out) Γ') out ∥)
     by (pose proof (sig := signature); destruct sig as [signature0];
