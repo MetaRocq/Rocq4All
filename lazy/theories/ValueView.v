@@ -168,7 +168,7 @@ Definition atom_view (g : nat) (args : list tvalue) (acc : list (vframe tvalue))
        | LazyFront.AHyp j => (HLevel (nctx - 1 - j), cons_app args acc)
        | LazyFront.ASort s => (HSort s, cons_app args acc)
        | LazyFront.AConst c u => (HConst c u, cons_app args acc)
-       | LazyFront.AInd i u => (HInd i u, cons_app args acc)
+       | LazyFront.AInd i u => (HInd i u, FApp args :: acc)
        | LazyFront.ACofix meta i =>
            let '(ds, rest) := cofix_split meta args in (HCoFix ds i, cons_app rest acc)
        | LazyFront.AHole => (vdummy, acc)
@@ -189,11 +189,21 @@ Definition split_pars (o : option nat) (vals : list tvalue) : list tvalue * opti
   | None => (vals, None)
   end.
 
+(** The return clause's closure carries the whole case's code in its
+    first binder's domain (never read by the decode, which strips the
+    binders): [vplug] re-runs the case from it. *)
+Definition case_pred (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il)
+  (brs : list (list (aname * option IL.il) * IL.il)) (rho : list tvalue) : tvalue :=
+  match #|IL.ci_pnames ci| with
+  | 0 => vsusp pr rho
+  | S k => Tclos (IL.Ilam vanon (IL.Icase ci pars pr (IL.Ictor 0) brs) (lams k pr)) rho
+  end.
+
 Definition case_frame (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il)
   (brs : list (list (aname * option IL.il) * IL.il)) (rho : list tvalue) : vframe tvalue :=
   let '(u, o) := LazyFront.tb_inst_of T (IL.ci_inst_i ci) in
   let '(pv, pinv) := split_pars o (map (fun p => vsusp p rho) pars) in
-  FCase (case_info_of ci) u pv pinv (IL.ci_pnames ci) (vclos #|IL.ci_pnames ci| pr rho)
+  FCase (case_info_of ci) u pv pinv (IL.ci_pnames ci) (case_pred ci pars pr brs rho)
     (map (fun br => (map fst (fst br), vclos #|fst br| (snd br) rho)) brs).
 
 Definition case_head (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il) (sc : tvalue)
@@ -210,7 +220,7 @@ Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tva
   | Taccu a args =>
       match a with
       | TAid g => atom_view g args acc
-      | TActor r => let '(i, k, u) := LazyFront.tb_ctor_of T r in (HConstruct i k u, cons_app args acc)
+      | TActor r => let '(i, k, u) := LazyFront.tb_ctor_of T r in (HConstruct i k u, FApp args :: acc)
       | TAclos w => vspine w (cons_app args acc)
       | TAapp w => vspine w (cons_app args acc)
       | TAlet _ _ _ _ _ => (vdummy, acc)
@@ -222,7 +232,7 @@ Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tva
       end
   | Tblock r np bt prho fs =>
       let '(i, k, u) := LazyFront.tb_ctor_of T r in
-      (HConstruct i k u, cons_app (map (fun p => vsusp p prho) (tblock_pars np bt) ++ fs) acc)
+      (HConstruct i k u, FApp (map (fun p => vsusp p prho) (tblock_pars np bt) ++ fs) :: acc)
   | Tclos t rho =>
       match t with
       | IL.Ilam na A b => (HLambda na (vsusp A rho) v, acc)
@@ -252,4 +262,63 @@ Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tva
   | Tthunk _ _ | Tbot => (vdummy, acc)
   end.
 
+Definition vview (v : tvalue) : vhead tvalue * list (vframe tvalue) := vspine v [].
+
 End View.
+
+(** ** 3. Decode equations *)
+
+Section DecEqs.
+Variables (P : vprog) (d : nat).
+Local Abbreviation tb := (vtbd P d).
+Local Abbreviation img := (LazyReadback.il_to_tterm tb 0).
+Local Abbreviation dec := (vdec P).
+
+Lemma dec_val w x : LazyReadback.trbw w = Some x -> dec d w = Some (img x).
+Proof. intros H. unfold vdec, vdecode. rewrite H. reflexivity. Qed.
+
+Lemma decs_vals : forall ws xs, LazyReadback.trbws ws = Some xs -> xdecodes dec d ws = Some (map img xs).
+Proof.
+  induction ws as [|w ws IH]; intros xs H.
+  - rewrite LazyReadbackFacts.trbws_nil in H. injection H as <-. reflexivity.
+  - rewrite LazyReadbackFacts.trbws_cons in H. destruct (LazyReadback.trbw w) as [x|] eqn:Ex; [|discriminate].
+    destruct (LazyReadback.trbws ws) as [xs'|] eqn:Exs; [|discriminate]. injection H as <-.
+    unfold xdecodes in *. cbn. rewrite (dec_val w x Ex), (IH xs' eq_refl). reflexivity.
+Qed.
+
+Lemma dec_susp c env es : LazyReadback.trbws env = Some es -> dec d (vsusp P c env) = Some (img (ILDecode.dsubst es 0 c)).
+Proof. intros H. unfold vdec, vdecode, vsusp. rewrite LazyReadbackFacts.trbw_thunk, H. reflexivity. Qed.
+
+Lemma dsubst_lams es : forall m k b, ILDecode.dsubst es k (lams m b) = lams m (ILDecode.dsubst es (m + k) b).
+Proof.
+  induction m as [|m IH]; intros k b; cbn [lams]; [reflexivity|].
+  rewrite ILStepCalc.dsubst_lam, IH. f_equal. do 2 f_equal. lia.
+Qed.
+
+Lemma strip_img_lams : forall m D X,
+  ValueSpec.strip_lams m (LazyReadback.il_to_tterm tb D (lams m X)) = Some (LazyReadback.il_to_tterm tb (m + D) X).
+Proof.
+  induction m as [|m IH]; intros D X; cbn [lams]; [reflexivity|].
+  cbn [LazyReadback.il_to_tterm ValueSpec.strip_lams]. rewrite IH. f_equal. f_equal. lia.
+Qed.
+
+Lemma decclos k c env es : LazyReadback.trbws env = Some es ->
+  xdecode_closure dec d k (vclos P k c env) = Some (LazyReadback.il_to_tterm tb k (ILDecode.dsubst es k c)).
+Proof.
+  intros H. unfold xdecode_closure. destruct k as [|k].
+  - cbn [vclos]. rewrite (dec_susp c env es H). reflexivity.
+  - unfold vclos. unfold vdec, vdecode. rewrite LazyReadbackFacts.trbw_clos, H, dsubst_lams.
+    rewrite strip_img_lams, !Nat.add_0_r. reflexivity.
+Qed.
+
+(** A closure whose first binder's domain is arbitrary decodes the same. *)
+Lemma decclos_dom k D c env es : LazyReadback.trbws env = Some es ->
+  xdecode_closure dec d (S k) (Tclos (IL.Ilam vanon D (lams k c)) env) =
+    Some (LazyReadback.il_to_tterm tb (S k) (ILDecode.dsubst es (S k) c)).
+Proof.
+  intros H. unfold xdecode_closure, vdec, vdecode. rewrite LazyReadbackFacts.trbw_clos, H, ILStepCalc.dsubst_lam, dsubst_lams.
+  cbn [LazyReadback.il_to_tterm ValueSpec.strip_lams]. rewrite strip_img_lams.
+  f_equal; f_equal; try f_equal; lia.
+Qed.
+
+End DecEqs.
