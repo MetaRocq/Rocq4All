@@ -858,7 +858,7 @@ Proof using All.
      for the right-hand block from [guard_context_cumulativity] over the same
      context relation.  Neither the guard nor [wf_fixpoint] travels along
      conversion, which is why the rule asks for them twice. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
       u u' univs cu cu' hcmp.
     destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].
     cbn.
@@ -887,6 +887,12 @@ Proof using All.
     + exact (wf_fixpoint_ui wffix).
     + exact (wf_fixpoint_ui wffix).
     + exact (mfix_uic cu cu' hcmp wfΓ hmfixt hmfixb).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs).
+      intros ob [ht _]. cbv beta. rw ob_lambda_si ob_pi_si.
+      exact (typing_subst_instance (wfΣ := wfΣ) cu ht).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u' univs guard hobs).
+      intros ob [ht _]. cbv beta. rw ob_lambda_si ob_pi_si.
+      exact (context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' ht)).
 
   (* T13. type_CoFix, the same. *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix

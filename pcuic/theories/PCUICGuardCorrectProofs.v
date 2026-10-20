@@ -108,3 +108,39 @@ Module GuardCorrect : GuardCorrectSig.
     - assumption.
   Qed.
 End GuardCorrect.
+
+(** ** The obligations along lookup agreement
+
+    A guarded block has the same obligations in an environment that answers
+    the lookups the same way, so the typing premise [type_Fix] asks for them
+    is about the same terms there. *)
+Lemma fix_obligation_list_agree {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
+  fix_obligation_list Σ' mfix = fix_obligation_list Σ mfix.
+Proof.
+  intros [_ hlook _ _] h. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
+  have e' := e.
+  apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall]]]]]].
+  have e2 : fix_obligations Σ'.1 mfix = Some l.
+  { apply hall. rw hl. now apply hlook. }
+  rw /fix_obligation_list.
+  exact (f_equal (fun o => match o with Some l => l | None => [] end) (eq_trans e2 (eq_sym e))).
+Qed.
+
+(** A block guarded in the arities environment has the same obligations once
+    the block is completed. *)
+Lemma fix_obligations_All_arities {P : fix_obligation -> Type} (Σ : global_env_ext) kn md Γ mfix :
+  guard Fix (arities_env Σ kn md) Γ mfix ->
+  All P (fix_obligation_list (arities_env Σ kn md) mfix) ->
+  All P (fix_obligation_list Σ mfix).
+Proof.
+  intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
+  have e2 := fix_obligations_arities _ _ _ _ _ e.
+  have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  have e3 : fix_obligation_list Σ mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
+  rw e3. rw e1 in hall. exact hall.
+Qed.

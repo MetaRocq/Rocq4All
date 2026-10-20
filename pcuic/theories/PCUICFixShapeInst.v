@@ -699,3 +699,55 @@ Qed.
 Lemma cofix_guard_rename {cf : checker_flags} P (Σ : global_env_ext) Γ Δ mfix f :
   urenaming P Γ Δ f -> cofix_guard Σ Γ mfix -> cofix_guard Σ Δ (rename_mfix mfix f).
 Proof. intros _ h. apply guard_structural in h. discriminate h. Qed.
+
+(** ** The obligations premise under instantiation and renaming
+
+    The closed forms the typing rule asks for commute with instantiation,
+    so a typing of the obligations of a block transports to the obligations
+    of the instantiated block. *)
+
+Lemma ob_lambda_inst σ ob : ob_lambda (inst_ob σ ob) = inst σ (ob_lambda ob).
+Proof.
+  rw /ob_lambda /inst_ob /= inst_it_mkLambda_or_LetIn.
+  f_equal; apply inst_ext, up_Upn.
+Qed.
+
+Lemma ob_pi_inst σ ob : ob_pi (inst_ob σ ob) = inst σ (ob_pi ob).
+Proof.
+  rw /ob_pi /inst_ob /= inst_it_mkProd_or_LetIn.
+  f_equal; apply inst_ext, up_Upn.
+Qed.
+
+Lemma ob_lambda_rename f ob : ob_lambda (inst_ob (ren f) ob) = rename f (ob_lambda ob).
+Proof. rw ob_lambda_inst rename_inst //. Qed.
+
+Lemma ob_pi_rename f ob : ob_pi (inst_ob (ren f) ob) = rename f (ob_pi ob).
+Proof. rw ob_pi_inst rename_inst //. Qed.
+
+Lemma fix_obligations_All_inst {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ
+  {P Q : fix_obligation -> Type} :
+  fix_guard Σ Γ mfix ->
+  All P (fix_obligation_list Σ mfix) ->
+  (forall ob, P ob -> Q (inst_ob σ ob)) ->
+  All Q (fix_obligation_list Σ (inst_mfix mfix σ)).
+Proof.
+  intros h hP hPQ. apply guard_structural in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
+  have e' := fix_obligations_inst (wfΣ := wfΣ) mfix σ _ e.
+  have e1 : fix_obligation_list Σ mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  have e2 : fix_obligation_list Σ (inst_mfix mfix σ) = map (inst_ob σ) l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e'). }
+  rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
+Qed.
+
+Lemma fix_obligations_All_rename {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix f
+  {P Q : fix_obligation -> Type} :
+  fix_guard Σ Γ mfix ->
+  All P (fix_obligation_list Σ mfix) ->
+  (forall ob, P ob -> Q (inst_ob (ren f) ob)) ->
+  All Q (fix_obligation_list Σ (rename_mfix mfix f)).
+Proof.
+  intros h hP hPQ. rw rename_mfix_inst.
+  exact (fix_obligations_All_inst Σ wfΣ Γ mfix (ren f) h hP hPQ).
+Qed.
