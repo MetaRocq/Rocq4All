@@ -131,6 +131,27 @@ certificate hypothesis. General comparison progress, including execution in the
 common context after descending through different convertible binder domains,
 remains to be proved before this version has a global termination theorem.
 
+[`TemplateConversionContextOrder.v`](TemplateConversionContextOrder.v) constructs
+normalization certificates for well-formed contexts from `DeepNormalizationIn`.
+Declaration lookup selects a strictly smaller retained type certificate at the
+declaration's prefix. Product and function-eta descent retain the left domain in
+the extended context certificate and still strictly decrease the shared forest,
+including when other context evidence is carried along. These lemmas provide
+context evidence for the transport argument; they are not yet integrated into
+the general comparison induction.
+
+[`TemplateConversionContextTransportTests.v`](TemplateConversionContextTransportTests.v)
+checks the inferred-type transport needed by this induction. It constructs
+well-typed, assumption-only contexts in which the same function variable has
+an arrow type wrapped in arbitrarily many convertible lets. Both application
+comparisons compute the same verdict. Nevertheless, every head certificate for
+the inferred type with `n` wrappers has size at least `2n + 2`; the original
+unwrapped query has size two. Thus a transport bound depending only on the
+original source query is impossible. The file also proves that retaining the
+target declaration's own type certificate supplies the strict decrease needed
+for this family in the shared forest order. General context transport still
+needs that additional evidence to be retained across recursive comparisons.
+
 ### Proof status of the direct checker
 
 The direct comparator is still an executable prototype. The following bridge
