@@ -2,9 +2,9 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICSigmaCalculus.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary ModelSets.
 
 (** * Interpretation of raw terms in a model of [IZFU]
 
@@ -22,216 +22,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary.
     they are the subset of [oneS] that holds when every instance holds. *)
 
 Module ModelInterp (Import Z : IZFU).
-Module Import L := ZFLibrary.ZFLibrary Z.
+Include ModelSets.ModelSets Z.
+Import L.
 
 Set Default Goal Selector "!".
 
-(** ** Sets *)
-
-Definition oneS : ZFSet := setSingl ∅.
-
-Lemma in_oneS x : x ∈ oneS ↔ x ≡ ∅.
-Proof. apply inSetSingl. Qed.
-
-Lemma empty_in_oneS : ∅ ∈ oneS.
-Proof. apply in_oneS. reflexivity. Qed.
-
-Lemma oneS_unique A x y : A ⊂ oneS -> x ∈ A -> y ∈ A -> x ≡ y.
-Proof.
-  intros hA hx hy.
-  apply hA, in_oneS in hx. apply hA, in_oneS in hy.
-  exact (trans hx (sym hy)).
-Qed.
-
-Lemma oneS_in_univ n : oneS ∈ 𝕍 n.
-Proof. apply setSingl_sorting, empty_in_univ. Qed.
-
-Lemma prop_in_univ n : 𝒫 oneS ∈ 𝕍 n.
-Proof. apply ZFuniv_power, oneS_in_univ. Qed.
-
-Lemma sub_oneS_in_univ n A : A ⊂ oneS -> A ∈ 𝕍 n.
-Proof.
-  intros h. apply (ZFuniv_trans _ _ (𝒫 oneS)); [|apply prop_in_univ].
-  now apply ZFinpower.
-Qed.
-
-Lemma empty_sub A : ∅ ⊂ A.
-Proof. intros x hx. destruct (ZFinempty x hx). Qed.
-
-Lemma empty_in_power A : ∅ ∈ 𝒫 A.
-Proof. apply ZFinpower, empty_sub. Qed.
-
-(** Kuratowski pairs are injective. *)
-Lemma pair_inj a b c d : ⟨ a ; b ⟩ ≡ ⟨ c ; d ⟩ -> a ≡ c ∧ b ≡ d.
-Proof.
-  intros e.
-  assert (ha : a ∈ (ZFpairing a c)) by (apply ZFinpairing; now left).
-  assert (hc : c ∈ (ZFpairing a c)) by (apply ZFinpairing; now right).
-  assert (hb : b ∈ (ZFpairing b d)) by (apply ZFinpairing; now left).
-  assert (hd : d ∈ (ZFpairing b d)) by (apply ZFinpairing; now right).
-  split.
-  - refine (trans (sym (setPairβ1 ha hb)) _).
-    refine (trans _ (setPairβ1 hc hd)).
-    exact (fequal (setFstPair (ZFpairing a c) (ZFpairing b d)) e).
-  - refine (trans (sym (setPairβ2 ha hb)) _).
-    refine (trans _ (setPairβ2 hc hd)).
-    exact (fequal (setSndPair (ZFpairing a c) (ZFpairing b d)) e).
-Qed.
-
-Lemma snd_in_union_union a b F : ⟨ a ; b ⟩ ∈ F -> b ∈ ⋃ (⋃ F).
-Proof.
-  intros h. apply ZFinunion. exists (ZFpairing a b). split.
-  - apply ZFinunion. exists ⟨ a ; b ⟩. split; [exact h|].
-    apply ZFinpairing. now right.
-  - apply ZFinpairing. now right.
-Qed.
-
-(** *** Graphs of functions, given by a meta-level function *)
-
-Definition lam (A : ZFSet) (f : ZFSet -> ZFSet) : ZFSet :=
-  ZFreplacement A (fun x y => y ≡ ⟨ x ; f x ⟩).
-
-Lemma in_lam A f p : p ∈ lam A f ↔ ∃ x ∈ A, p ≡ ⟨ x ; f x ⟩.
-Proof.
-  apply ZFinreplacement. intros x _. exists ⟨ x ; f x ⟩. split; [reflexivity|].
-  intros y e. exact (sym e).
-Qed.
-
-Lemma pair_in_lam A f a : a ∈ A -> ⟨ a ; f a ⟩ ∈ lam A f.
-Proof. intros ha. apply in_lam. exists a. now split. Qed.
-
-(** Application of a graph, which does not need to know its codomain. *)
-Definition app (F a : ZFSet) : ZFSet := ι (ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
-
-Lemma app_unique F a b :
-  ⟨ a ; b ⟩ ∈ F -> (forall b', ⟨ a ; b' ⟩ ∈ F -> b' ≡ b) -> app F a ≡ b.
-Proof.
-  intros hb huniq.
-  assert (h : app F a ∈ ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
-  { apply ZFindescr. exists b. split.
-    - apply ZFincomp. split; [exact (snd_in_union_union _ _ _ hb)|exact hb].
-    - intros b' hb'. apply ZFincomp in hb'. exact (sym (huniq b' (sndS hb'))). }
-  apply ZFincomp in h. exact (huniq _ (sndS h)).
-Qed.
-
-Lemma app_lam A f a : a ∈ A -> app (lam A f) a ≡ f a.
-Proof.
-  intros ha. apply app_unique; [now apply pair_in_lam|].
-  intros b' hb'. apply in_lam in hb'. destruct hb' as [x [hx e]].
-  destruct (pair_inj _ _ _ _ e) as [e1 e2].
-  refine (trans e2 _). exact (fequal f (sym e1)).
-Qed.
-
-Lemma lam_ext A A' f f' :
-  A ≡ A' -> (∀ a ∈ A, f a ≡ f' a) -> lam A f ≡ lam A' f'.
-Proof.
-  intros eA ef. destruct eA. apply ZFext.
-  - intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
-    apply in_lam. exists x. split; [exact hx|].
-    refine (trans e _). exact (fequal (setMkPair x) (ef x hx)).
-  - intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
-    apply in_lam. exists x. split; [exact hx|].
-    refine (trans e _). exact (fequal (setMkPair x) (sym (ef x hx))).
-Qed.
-
-(** On a graph of a function, [app] is the library's application. *)
-Lemma app_graph A B F a : F ∈ setArr A B -> a ∈ A -> app F a ≡ setAppArr A B F a.
-Proof.
-  intros hF ha. unfold setAppArr, funRelApp. refine (fequal ι _).
-  pose proof hF as hF'. apply ZFincomp in hF'. destruct hF' as [hsub _].
-  apply ZFinpower in hsub.
-  apply ZFext.
-  - intros b hb. apply ZFincomp in hb. destruct hb as [_ hb].
-    apply ZFincomp. split; [|exact hb].
-    exact (sndS (setMkPair_detyping (hsub _ hb))).
-  - intros b hb. apply ZFincomp in hb. destruct hb as [_ hb].
-    apply ZFincomp. split; [exact (snd_in_union_union _ _ _ hb)|exact hb].
-Qed.
-
-Lemma lam_in_arr n A f : (∀ a ∈ A, f a ∈ 𝕍 n) -> lam A f ∈ setArr A (𝕍 n).
-Proof.
-  intros hf. apply ZFincomp. split.
-  - apply ZFinpower. intros p hp. apply in_lam in hp. destruct hp as [x [hx e]].
-    refine (transpS (fun p => p ∈ setProd A (𝕍 n)) (sym e) _).
-    apply setMkPair_typing; [exact hx|exact (hf x hx)].
-  - intros a ha. exists (f a). split.
-    + split; [exact (hf a ha)|]. exact (pair_in_lam A f a ha).
-    + intros b' [_ hb']. unfold graphToRel in hb'.
-      apply in_lam in hb'. destruct hb' as [x [hx e]].
-      destruct (pair_inj _ _ _ _ e) as [e1 e2].
-      refine (trans (fequal f e1) (sym e2)).
-Qed.
-
-(** *** Dependent products *)
-
-Lemma lam_in_pi n A B f :
-  (∀ a ∈ A, B a ∈ 𝕍 n) -> (∀ a ∈ A, f a ∈ B a) -> lam A f ∈ setPi n A B.
-Proof.
-  intros hB hf.
-  assert (hV : ∀ a ∈ A, f a ∈ 𝕍 n).
-  { intros a ha. exact (ZFuniv_trans _ _ _ (hf a ha) (hB a ha)). }
-  pose proof (lam_in_arr n A f hV) as harr.
-  apply ZFincomp. split; [exact harr|].
-  intros a ha.
-  refine (transpS (fun x => x ∈ B a) _ (hf a ha)).
-  refine (trans (sym (app_lam A f a ha)) _).
-  exact (app_graph _ _ _ _ harr ha).
-Qed.
-
-Lemma app_in_pi n A B F a : F ∈ setPi n A B -> a ∈ A -> app F a ∈ B a.
-Proof.
-  intros hF ha. apply ZFincomp in hF. destruct hF as [harr happ].
-  refine (transpS (fun x => x ∈ B a) (sym (app_graph _ _ _ _ harr ha)) _).
-  exact (happ a ha).
-Qed.
-
-Lemma pi_funext n A B F G :
-  F ∈ setPi n A B -> G ∈ setPi n A B -> (∀ a ∈ A, app F a ≡ app G a) -> F ≡ G.
-Proof.
-  intros hF hG e. apply ZFincomp in hF, hG.
-  destruct hF as [hF _], hG as [hG _].
-  apply (setArr_funext hF hG). intros a ha.
-  refine (trans (sym (app_graph _ _ _ _ hF ha)) _).
-  refine (trans (e a ha) _).
-  exact (app_graph _ _ _ _ hG ha).
-Qed.
-
-Lemma setPi_ext n A A' B B' :
-  A ≡ A' -> (∀ a ∈ A, B a ≡ B' a) -> setPi n A B ≡ setPi n A' B'.
-Proof. intros eA eB. destruct eA. now apply setPi_cong. Qed.
-
-(** *** Impredicative products *)
-
-Definition propPi (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
-  ZFcomp oneS (fun x => ∀ a ∈ A, ∅ ∈ B a).
-
-Lemma propPi_sub A B : propPi A B ⊂ oneS.
-Proof. intros x hx. apply ZFincomp in hx. exact (fstS hx). Qed.
-
-Lemma propPi_in_prop A B : propPi A B ∈ 𝒫 oneS.
-Proof. apply ZFinpower, propPi_sub. Qed.
-
-Lemma empty_in_propPi A B : (∀ a ∈ A, ∅ ∈ B a) -> ∅ ∈ propPi A B.
-Proof. intros h. apply ZFincomp. split; [exact empty_in_oneS|exact h]. Qed.
-
-Lemma propPi_app A B x a : x ∈ propPi A B -> a ∈ A -> ∅ ∈ B a.
-Proof. intros hx ha. apply ZFincomp in hx. exact (sndS hx a ha). Qed.
-
-Lemma propPi_ext A A' B B' :
-  A ≡ A' -> (∀ a ∈ A, B a ≡ B' a) -> propPi A B ≡ propPi A' B'.
-Proof.
-  intros eA eB. destruct eA. apply ZFext.
-  - intros x hx. apply ZFincomp in hx. destruct hx as [hx h].
-    apply ZFincomp. split; [exact hx|].
-    intros a ha. exact (transpS (fun X => ∅ ∈ X) (eB a ha) (h a ha)).
-  - intros x hx. apply ZFincomp in hx. destruct hx as [hx h].
-    apply ZFincomp. split; [exact hx|].
-    intros a ha. exact (transpS (fun X => ∅ ∈ X) (sym (eB a ha)) (h a ha)).
-Qed.
-
-(** A proposition has at most one element, [∅]. *)
-Lemma in_prop_empty P x : P ∈ 𝒫 oneS -> x ∈ P -> x ≡ ∅.
-Proof. intros hP hx. apply ZFinpower in hP. apply in_oneS. exact (hP x hx). Qed.
 
 (** ** Universe levels *)
 
@@ -279,10 +74,24 @@ Definition lvl (v : valuation) (s : sort) : nat :=
 
 (** ** The interpretation *)
 
-Definition genv := kername -> Instance.t -> valuation -> ZFSet.
+(** What the interpretation needs from the global environment: a set for
+    each constant, each inductive type and each constructor, given the
+    arguments of the node, and for a match, the values of the variables a
+    branch binds, given the parameters and the scrutinee. *)
+Record genv := mk_genv {
+  g_const : kername -> Instance.t -> valuation -> ZFSet;
+  g_ind : inductive -> Instance.t -> valuation -> list ZFSet -> ZFSet;
+  g_ctor : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet;
+  g_branch : inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet -> list ZFSet
+}.
 
 Definition scons (a : ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
   fun n => match n with 0 => a | S n => γ n end.
+
+(** [n] variables bound in front of [γ], with values [vals], innermost
+    first. *)
+Definition ctx_env (n : nat) (vals : list ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
+  fun i => if i <? n then nth i vals ∅ else γ (i - n).
 
 Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struct t} : ZFSet :=
   match t with
@@ -300,30 +109,112 @@ Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struc
   | tApp _ _ sB _ _ u w =>
     if Sort.is_propositional sB then ∅
     else app (interp g v γ u) (interp g v γ w)
-  | tConst c u => g c u v
+  | tConst c u => g.(g_const) c u v
+  | tInd ind u args => g.(g_ind) ind u v (map (interp g v γ) args)
+  | tConstruct ind k u args => g.(g_ctor) ind k u v (map (interp g v γ) args)
+  | tCase ci p c brs =>
+    if Sort.is_propositional p.(psort) then ∅
+    else
+      case_sel (interp g v γ c)
+        (mapi (fun k br =>
+           interp g v
+             (ctx_env #|br.(bcontext)|
+                (g.(g_branch) ci.(ci_ind) k p.(puinst) v
+                   (map (interp g v γ) p.(pparams)) (interp g v γ c)) γ)
+             br.(bbody)) brs)
+  | tProj p _ _ s c =>
+    if Sort.is_propositional s then ∅
+    else dnth p.(proj_arg) (psnd (interp g v γ c))
   | _ => ∅
   end.
 
+(** The value of a match in [Type], given the values of its parameters and of
+    its scrutinee. *)
+Definition case_val g v γ (ci : case_info) (p : predicate term) (brs : list (branch term))
+    (pv : list ZFSet) (cv : ZFSet) : ZFSet :=
+  case_sel cv
+    (mapi (fun k br =>
+       interp g v (ctx_env #|br.(bcontext)| (g.(g_branch) ci.(ci_ind) k p.(puinst) v pv cv) γ)
+         br.(bbody)) brs).
+
+Lemma interp_tCase g v γ ci p c brs :
+  interp g v γ (tCase ci p c brs) =
+  if Sort.is_propositional p.(psort) then ∅
+  else case_val g v γ ci p brs (map (interp g v γ) p.(pparams)) (interp g v γ c).
+Proof. reflexivity. Qed.
+
+(** ** Lists *)
+
+Lemma map_eqS {A} (f f' : A -> ZFSet) l :
+  All (fun a => Box (f a ≡ f' a)) l -> map f l ≡ map f' l.
+Proof.
+  induction 1 as [|a l [h] _ IH]; [reflexivity|]. cbn.
+  exact (fequal2 (fun x y => x :: y) h IH).
+Qed.
+
+Lemma mapi_rec_eqS {A} (f f' : nat -> A -> ZFSet) l n :
+  All (fun a => Box (forall k, f k a ≡ f' k a)) l -> mapi_rec f l n ≡ mapi_rec f' l n.
+Proof.
+  induction 1 as [|a l [h] _ IH] in n |- *; [reflexivity|]. cbn.
+  exact (fequal2 (fun x y => x :: y) (h n) (IH (S n))).
+Qed.
+
+Lemma mapi_eqS {A} (f f' : nat -> A -> ZFSet) l :
+  All (fun a => Box (forall k, f k a ≡ f' k a)) l -> mapi f l ≡ mapi f' l.
+Proof. apply mapi_rec_eqS. Qed.
+
 (** ** Dependence on the environment of variables *)
 
-Lemma interp_ext g v t : forall γ γ',
-  (forall n, γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t.
+Lemma ctx_env_ext n vals γ γ' :
+  (forall i, γ i ≡ γ' i) -> forall i, ctx_env n vals γ i ≡ ctx_env n vals γ' i.
+Proof. intros e i. unfold ctx_env. destruct (i <? n); [reflexivity|apply e]. Qed.
+
+Lemma case_val_args g v γ ci p brs pv pv' cv cv' :
+  pv ≡ pv' -> cv ≡ cv' -> case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p brs pv' cv'.
+Proof. intros e1 e2. exact (fequal2 (case_val g v γ ci p brs) e1 e2). Qed.
+
+Lemma interp_ext_box g v t : Box (forall γ γ',
+  (forall n, γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t).
 Proof.
-  induction t; intros γ γ' e; cbn; try reflexivity.
+  induction t using term_forall_list_ind; constructor; intros γ γ' e; cbn; try reflexivity.
   - apply e.
-  - pose proof (IHt1 γ γ' e) as hA.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    pose proof (IHt1 γ γ' e) as hA.
     assert (hB : forall a, interp g v (scons a γ) t2 ≡ interp g v (scons a γ') t2).
-    { intros a. apply IHt2. intros [|n]; [reflexivity|apply e]. }
+    { intros a. apply IHt2. intros [|j0]; [reflexivity|apply e]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
     + apply setPi_ext; [exact hA|intros a _; apply hB].
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
-    intros a _. apply IHt3. intros [|n]; [reflexivity|apply e].
-  - apply IHt3. intros [|n]; [now apply IHt1|apply e].
-  - destruct Sort.is_propositional; [reflexivity|].
+    intros a _. apply IHt3. intros [|j0]; [reflexivity|apply e].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    apply IHt3. intros [|j0]; [now apply IHt1|apply e].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 γ γ' e) (IHt4 γ γ' e)).
+  - apply fequal. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h γ γ' e).
+  - apply fequal. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h γ γ' e).
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (interp g v γ' t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. eapply All_impl; [exact hpars|]. intros a [h]. constructor. exact (h γ γ' e).
+    + exact (IHt γ γ' e).
+    + unfold case_val. apply fequal. apply mapi_eqS. eapply All_impl; [exact X0|].
+      intros br [_ [h]]. constructor. intros k. apply h. apply ctx_env_ext, e.
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ γ' e)).
 Qed.
+
+Lemma interp_ext g v t γ γ' :
+  (forall n, γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t.
+Proof. destruct (interp_ext_box g v t) as [h]. apply h. Qed.
 
 Lemma shiftn1_0 f : shiftn 1 f 0 = 0.
 Proof. reflexivity. Qed.
@@ -331,27 +222,64 @@ Proof. reflexivity. Qed.
 Lemma shiftn1_S f n : shiftn 1 f (S n) = S (f n).
 Proof. unfold shiftn. destruct (Nat.ltb_spec (S n) 1); [lia|]. now replace (S n - 1) with n by lia. Qed.
 
-Lemma interp_rename g v f t : forall γ,
-  interp g v γ (rename f t) ≡ interp g v (fun n => γ (f n)) t.
+Lemma ctx_env_shiftn n vals γ f i :
+  ctx_env n vals γ (shiftn n f i) ≡ ctx_env n vals (fun j => γ (f j)) i.
 Proof.
-  induction t in f |- *; intros γ; cbn; try reflexivity.
-  - pose proof (IHt1 f γ) as hA.
+  unfold ctx_env, shiftn. destruct (Nat.ltb_spec i n) as [h|h].
+  - rw (proj2 (Nat.ltb_lt _ _) h). reflexivity.
+  - destruct (Nat.ltb_spec (n + f (i - n)) n); [lia|].
+    now replace (n + f (i - n) - n) with (f (i - n)) by lia.
+Qed.
+
+Lemma interp_rename_box g v t : Box (forall f γ,
+  interp g v γ (rename f t) ≡ interp g v (fun n => γ (f n)) t).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros f γ; cbn; try reflexivity.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    pose proof (IHt1 f γ) as hA.
     assert (hB : forall a, interp g v (scons a γ) (rename (shiftn 1 f) t2) ≡
                         interp g v (scons a (fun n => γ (f n))) t2).
     { intros a. refine (trans (IHt2 _ _) _). apply interp_ext.
-      intros [|n]; [now rw shiftn1_0|now rw shiftn1_S]. }
+      intros [|j0]; [now rw shiftn1_0|now rw shiftn1_S]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
     + apply setPi_ext; [exact hA|intros a _; apply hB].
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
     intros a _. refine (trans (IHt3 _ _) _). apply interp_ext.
-    intros [|n]; [now rw shiftn1_0|now rw shiftn1_S].
-  - refine (trans (IHt3 _ _) _). apply interp_ext.
-    intros [|n]; [rw shiftn1_0; now apply IHt1|now rw shiftn1_S].
-  - destruct Sort.is_propositional; [reflexivity|].
+    intros [|j0]; [now rw shiftn1_0|now rw shiftn1_S].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _ _) _). apply interp_ext.
+    intros [|j0]; [rw shiftn1_0; now apply IHt1|now rw shiftn1_S].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 f γ) (IHt4 f γ)).
+  - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h f γ).
+  - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h f γ).
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind (rename_predicate f p) (rename_branches f l)
+              (map (interp g v γ) (map (rename f) (pparams p))) (interp g v γ (rename f t)) ≡
+            case_val g v (fun n => γ (f n)) ind p l
+              (map (interp g v (fun n => γ (f n))) (pparams p)) (interp g v (fun n => γ (f n)) t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. exact (h f γ).
+    + exact (IHt f γ).
+    + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
+      eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k. cbn.
+      refine (trans (h _ _) _). apply interp_ext. intros i. apply ctx_env_shiftn.
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt f γ)).
 Qed.
+
+Lemma interp_rename g v f t γ :
+  interp g v γ (rename f t) ≡ interp g v (fun n => γ (f n)) t.
+Proof. destruct (interp_rename_box g v t) as [h]. apply h. Qed.
 
 Lemma up1_S σ n : up 1 σ (S n) = rename (Nat.add 1) (σ n).
 Proof. unfold up. destruct (Nat.leb_spec 1 (S n)); [|lia]. now replace (S n - 1) with n by lia. Qed.
@@ -359,30 +287,71 @@ Proof. unfold up. destruct (Nat.leb_spec 1 (S n)); [|lia]. now replace (S n - 1)
 Lemma interp_up1 g v σ γ a n :
   interp g v (scons a γ) (up 1 σ n) ≡ scons a (fun n => interp g v γ (σ n)) n.
 Proof.
-  destruct n as [|n]; [reflexivity|]. rw up1_S.
+  destruct n as [|j0]; [reflexivity|]. rw up1_S.
   refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext.
   intros m. reflexivity.
 Qed.
 
-Lemma interp_inst g v σ t : forall γ,
-  interp g v γ (inst σ t) ≡ interp g v (fun n => interp g v γ (σ n)) t.
+Lemma interp_up g v n vals σ γ i :
+  interp g v (ctx_env n vals γ) (up n σ i) ≡ ctx_env n vals (fun j => interp g v γ (σ j)) i.
 Proof.
-  induction t in σ |- *; intros γ; cbn; try reflexivity.
-  - pose proof (IHt1 σ γ) as hA.
+  unfold up. destruct (Nat.leb_spec n i) as [h|h].
+  - refine (trans (interp_rename _ _ _ _ _) _).
+    unfold ctx_env at 2. rw (proj2 (Nat.ltb_ge _ _) h).
+    apply interp_ext. intros j. unfold ctx_env.
+    destruct (Nat.ltb_spec (n + j) n); [lia|]. now replace (n + j - n) with j by lia.
+  - cbn. unfold ctx_env. now rw (proj2 (Nat.ltb_lt _ _) h).
+Qed.
+
+Lemma interp_inst_box g v t : Box (forall σ γ,
+  interp g v γ (inst σ t) ≡ interp g v (fun n => interp g v γ (σ n)) t).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros σ γ; cbn; try reflexivity.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    pose proof (IHt1 σ γ) as hA.
     assert (hB : forall a, interp g v (scons a γ) (inst (up 1 σ) t2) ≡
                         interp g v (scons a (fun n => interp g v γ (σ n))) t2).
     { intros a. refine (trans (IHt2 _ _) _). apply interp_ext. apply interp_up1. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [exact hA|intros a _; apply hB].
     + apply setPi_ext; [exact hA|intros a _; apply hB].
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply IHt1|].
     intros a _. refine (trans (IHt3 _ _) _). apply interp_ext. apply interp_up1.
-  - refine (trans (IHt3 _ _) _). apply interp_ext.
-    intros [|n]; [unfold up; cbn; exact (IHt1 σ γ)|]. exact (interp_up1 g v σ γ (interp g v γ (inst σ t1)) (S n)).
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _ _) _). apply interp_ext.
+    intros [|j0]; [unfold up; cbn; exact (IHt1 σ γ)|].
+    exact (interp_up1 g v σ γ (interp g v γ (inst σ t1)) (S j0)).
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 σ γ) (IHt4 σ γ)).
+  - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h σ γ).
+  - apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. exact (h σ γ).
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind (inst_predicate σ p) (inst_branches σ l)
+              (map (interp g v γ) (map (inst σ) (pparams p))) (interp g v γ (inst σ t)) ≡
+            case_val g v (fun n => interp g v γ (σ n)) ind p l
+              (map (interp g v (fun n => interp g v γ (σ n))) (pparams p))
+              (interp g v (fun n => interp g v γ (σ n)) t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. exact (h σ γ).
+    + exact (IHt σ γ).
+    + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
+      eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k. cbn.
+      refine (trans (h _ _) _). apply interp_ext. intros i. apply interp_up.
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt σ γ)).
 Qed.
+
+Lemma interp_inst g v σ t γ :
+  interp g v γ (inst σ t) ≡ interp g v (fun n => interp g v γ (σ n)) t.
+Proof. destruct (interp_inst_box g v t) as [h]. apply h. Qed.
 
 Lemma interp_lift0 g v k t γ :
   interp g v γ (lift0 k t) ≡ interp g v (fun n => γ (k + n)) t.
@@ -401,39 +370,80 @@ Lemma interp_subst0 g v a t γ :
   interp g v γ (t {0 := a}) ≡ interp g v (scons (interp g v γ a) γ) t.
 Proof.
   rw /subst1 subst_inst_aux. refine (trans (interp_inst _ _ _ _ _) _).
-  apply interp_ext. intros [|n].
+  apply interp_ext. intros [|j0].
   - cbn. refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext.
     intros m. reflexivity.
   - rw up0_subst_fn_S. reflexivity.
 Qed.
 
-(** ** Dependence on the valuation and the constants *)
+(** ** Dependence on the valuation and the global environment *)
 
-(** A global interpretation depends on the instance only through the
-    values of its universes. *)
+(** Two instances at two valuations that give their universes the same
+    values. *)
+Definition inst_agree (u1 u2 : Instance.t) (v1 v2 : valuation) : Prop :=
+  (forall s, valuation_mono v1 s = valuation_mono v2 s) /\
+  (forall i, val v1 (nth i u1 Universe.zero) = val v2 (nth i u2 Universe.zero)).
+
+(** A global interpretation depends on the instance only through the values
+    of its universes. *)
 Definition genv_ok (g : genv) : SProp :=
-  forall c u1 u2 v1 v2,
-    (forall s, valuation_mono v1 s = valuation_mono v2 s) ->
-    (forall i, val v1 (nth i u1 Universe.zero) = val v2 (nth i u2 Universe.zero)) ->
-    g c u1 v1 ≡ g c u2 v2.
+  (forall c u1 u2 v1 v2, inst_agree u1 u2 v1 v2 -> g.(g_const) c u1 v1 ≡ g.(g_const) c u2 v2) ∧
+  (forall ind u1 u2 v1 v2 args, inst_agree u1 u2 v1 v2 ->
+     g.(g_ind) ind u1 v1 args ≡ g.(g_ind) ind u2 v2 args) ∧
+  (forall ind k u1 u2 v1 v2 args, inst_agree u1 u2 v1 v2 ->
+     g.(g_ctor) ind k u1 v1 args ≡ g.(g_ctor) ind k u2 v2 args) ∧
+  (forall ind k u1 u2 v1 v2 pv cv, inst_agree u1 u2 v1 v2 ->
+     g.(g_branch) ind k u1 v1 pv cv ≡ g.(g_branch) ind k u2 v2 pv cv).
 
-Lemma interp_agree g v v' t γ :
-  genv_ok g -> vagree v v' -> interp g v γ t ≡ interp g v' γ t.
+Lemma inst_agree_vagree v v' u : vagree v v' -> inst_agree u u v v'.
+Proof. intros [h1 h2]. split; [exact h1|]. intros i. now apply val_agree. Qed.
+
+Lemma interp_agree_box g v v' t :
+  genv_ok g -> vagree v v' -> Box (forall γ, interp g v γ t ≡ interp g v' γ t).
 Proof.
-  intros hg hv. induction t in γ |- *; cbn; try reflexivity.
+  intros hg hv.
+  induction t using term_forall_list_ind; constructor; intros γ;
+    destruct hg as [hc [hi [hk hb]]]; cbn; try reflexivity.
   - unfold interp_sort. now rw (to_csort_agree v v' _ hv).
-  - unfold lvl. rw (to_csort_agree v v' _ hv).
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    unfold lvl. rw (to_csort_agree v v' _ hv).
     destruct Sort.is_propositional.
     + apply propPi_ext; [apply IHt1|intros a _; apply IHt2].
     + apply setPi_ext; [apply IHt1|intros a _; apply IHt2].
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [apply IHt1|intros a _; apply IHt3].
-  - refine (trans (IHt3 _) _). apply interp_ext.
-    intros [|n]; [apply IHt1|reflexivity].
-  - destruct Sort.is_propositional; [reflexivity|].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _) _). apply interp_ext.
+    intros [|j0]; [apply IHt1|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 γ) (IHt4 γ)).
-  - apply hg; [apply hv|]. intros i. now apply val_agree.
+  - apply hc, inst_agree_vagree, hv.
+  - refine (trans (hi _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv)) _).
+    apply fequal, map_eqS. eapply All_impl; [exact X|]. intros a [h]. constructor. apply h.
+  - refine (trans (hk _ _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv)) _).
+    apply fequal, map_eqS. eapply All_impl; [exact X|]. intros a [h]. constructor. apply h.
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g v' γ ind p l (map (interp g v' γ) (pparams p)) (interp g v' γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. eapply All_impl; [exact hpars|]. intros a [h]. constructor. apply h.
+    + apply IHt.
+    + unfold case_val. apply fequal. apply mapi_eqS.
+      eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k.
+      refine (trans (h _) _). apply interp_ext. intros i. unfold ctx_env.
+      destruct (i <? _); [|reflexivity].
+      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ (inst_agree_vagree _ _ _ hv))).
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
 Qed.
+
+Lemma interp_agree g v v' t γ :
+  genv_ok g -> vagree v v' -> interp g v γ t ≡ interp g v' γ t.
+Proof. intros hg hv. destruct (interp_agree_box g v v' t hg hv) as [h]. apply h. Qed.
 
 Lemma nth_subst_instance_val u u' i v :
   val v (nth i (subst_instance u u') Universe.zero) =
@@ -450,100 +460,215 @@ Lemma is_propositional_subst_instance u s :
   Sort.is_propositional (subst_instance_sort u s) = Sort.is_propositional s.
 Proof. now destruct s. Qed.
 
-Lemma interp_subst_instance g v u t γ :
+Lemma inst_agree_subst_instance u u' v :
+  inst_agree (subst_instance u u') u' v (subst_instance_valuation u v).
+Proof. split; [reflexivity|]. intros i. apply nth_subst_instance_val. Qed.
+
+Lemma interp_subst_instance_box g v u t :
   genv_ok g ->
-  interp g v γ (subst_instance u t) ≡ interp g (subst_instance_valuation u v) γ t.
+  Box (forall γ, interp g v γ (subst_instance u t) ≡ interp g (subst_instance_valuation u v) γ t).
 Proof.
-  intros hg. induction t in γ |- *; cbn; try reflexivity.
+  intros hg.
+  induction t using term_forall_list_ind; constructor; intros γ;
+    destruct hg as [hc [hi [hk hb]]]; cbn; try reflexivity.
   - unfold interp_sort. now rw subst_instance_sort_val'.
-  - rw !is_propositional_subst_instance.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    rw !is_propositional_subst_instance.
     unfold lvl. rw !to_csort_sort_of_product !subst_instance_sort_val'.
     destruct Sort.is_propositional.
     + apply propPi_ext; [apply IHt1|intros a _; apply IHt2].
     + apply setPi_ext; [apply IHt1|intros a _; apply IHt2].
-  - rw is_propositional_subst_instance.
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [apply IHt1|intros a _; apply IHt3].
-  - refine (trans (IHt3 _) _). apply interp_ext.
-    intros [|n]; [apply IHt1|reflexivity].
-  - rw is_propositional_subst_instance.
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _) _). apply interp_ext.
+    intros [|j0]; [apply IHt1|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal2 app (IHt3 γ) (IHt4 γ)).
-  - apply hg; [reflexivity|]. intros i. apply nth_subst_instance_val.
+  - apply hc, inst_agree_subst_instance.
+  - refine (trans (hi _ _ _ _ _ _ (inst_agree_subst_instance _ _ _)) _).
+    apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. apply h.
+  - refine (trans (hk _ _ _ _ _ _ _ (inst_agree_subst_instance _ _ _)) _).
+    apply fequal. rw map_map. apply map_eqS. eapply All_impl; [exact X|].
+    intros a [h]. constructor. apply h.
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    rw is_propositional_subst_instance.
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind (map_predicate (subst_instance_instance u) (subst_instance_sort u)
+              (subst_instance u) (subst_instance u) id p)
+              (map (map_branch (subst_instance u) id) l)
+              (map (interp g v γ) (map (subst_instance u) (pparams p)))
+              (interp g v γ (subst_instance u t)) ≡
+            case_val g (subst_instance_valuation u v) γ ind p l
+              (map (interp g (subst_instance_valuation u v) γ) (pparams p))
+              (interp g (subst_instance_valuation u v) γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + rw map_map. apply map_eqS. eapply All_impl; [exact hpars|].
+      intros a [h]. constructor. apply h.
+    + apply IHt.
+    + unfold case_val. apply fequal. rw mapi_map. apply mapi_eqS.
+      eapply All_impl; [exact X0|]. intros br [_ [h]]. constructor. intros k. cbn.
+      refine (trans (h _) _). apply interp_ext. intros i. unfold ctx_env.
+      destruct (i <? _); [|reflexivity].
+      exact (fequal (fun l => nth i l ∅) (hb _ _ _ _ _ _ _ _ (inst_agree_subst_instance _ _ _))).
+  - destruct IHt as [IHt].
+    rw is_propositional_subst_instance.
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
 Qed.
+
+Lemma interp_subst_instance g v u t γ :
+  genv_ok g ->
+  interp g v γ (subst_instance u t) ≡ interp g (subst_instance_valuation u v) γ t.
+Proof. intros hg. destruct (interp_subst_instance_box g v u t hg) as [h]. apply h. Qed.
 
 (** ** Terms of the fragment
 
     [wfm P k t]: [t] is built from the nodes the interpretation covers, its
-    free variables are below [k], and its constants satisfy [P].  Typing
-    establishes it, see [ModelSound.v]; it is what makes the interpretation
-    of a term independent of the variables above [k] and of the constants
-    outside [P]. *)
-Fixpoint wfm (P : kername -> Prop) (k : nat) (t : term) : Prop :=
+    free variables are below [k], and the global names it uses satisfy [P].
+    Typing establishes it, see [ModelSound.v]; it is what makes the
+    interpretation of a term independent of the variables above [k] and of
+    the declarations outside [P].  Only what the interpretation reads is
+    checked: a match's parameters, scrutinee and branches, a projection's
+    record. *)
+Fixpoint wfm (P : kername -> bool) (k : nat) (t : term) : bool :=
   match t with
-  | tRel n => n < k
-  | tSort _ => True
-  | tProd _ _ _ A B => wfm P k A /\ wfm P (S k) B
-  | tLambda _ _ _ A B t => wfm P k A /\ wfm P (S k) B /\ wfm P (S k) t
-  | tLetIn _ _ b B t T => wfm P k b /\ wfm P k B /\ wfm P (S k) t /\ wfm P (S k) T
-  | tApp _ _ _ A B u w => wfm P k A /\ wfm P (S k) B /\ wfm P k u /\ wfm P k w
+  | tRel n => n <? k
+  | tSort _ => true
+  | tProd _ _ _ A B => wfm P k A && wfm P (S k) B
+  | tLambda _ _ _ A B t => wfm P k A && wfm P (S k) B && wfm P (S k) t
+  | tLetIn _ _ b B t T => wfm P k b && wfm P k B && wfm P (S k) t && wfm P (S k) T
+  | tApp _ _ _ A B u w => wfm P k A && wfm P (S k) B && wfm P k u && wfm P k w
   | tConst c _ => P c
-  | _ => False
+  | tInd ind _ args => P ind.(inductive_mind) && forallb (wfm P k) args
+  | tConstruct ind _ _ args => P ind.(inductive_mind) && forallb (wfm P k) args
+  | tCase ci p c brs =>
+    P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && wfm P k c &&
+    forallb (fun br => wfm P (#|br.(bcontext)| + k) br.(bbody)) brs
+  | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm P k c
+  | _ => false
   end.
 
-Lemma wfm_impl (P Q : kername -> Prop) k t :
+Lemma wfm_impl (P Q : kername -> bool) k t :
   (forall c, P c -> Q c) -> wfm P k t -> wfm Q k t.
 Proof.
-  intros hPQ. induction t in k |- *; cbn; intuition eauto.
+  intros hPQ. induction t using term_forall_list_ind in k |- *; cbn; rtoProp; intuition eauto.
+  all: try solve_all.
 Qed.
 
 Lemma wfm_subst_instance P k u t : wfm P k t -> wfm P k (subst_instance u t).
-Proof. induction t in k |- *; cbn; intuition eauto. Qed.
-
-Lemma interp_closed g v k t γ γ' (P : kername -> Prop) :
-  wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t.
 Proof.
-  induction t in k, γ, γ' |- *; cbn; intros ht e; try reflexivity; try contradiction.
-  - now apply e.
-  - destruct ht as [hA hB].
+  induction t using term_forall_list_ind in k |- *; cbn; rtoProp; intuition eauto.
+  all: try (rw forallb_map; solve_all).
+Qed.
+
+Lemma interp_closed_box g v t (P : kername -> bool) :
+  Box (forall k γ γ', wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) ->
+    interp g v γ t ≡ interp g v γ' t).
+Proof.
+  induction t using term_forall_list_ind; constructor; intros k γ γ' ht e; cbn in *;
+    rtoProp; try reflexivity; try discriminate.
+  - apply e. now apply Nat.ltb_lt.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     assert (hB' : forall a, interp g v (scons a γ) t2 ≡ interp g v (scons a γ') t2).
-    { intros a. apply (IHt2 (S k)); [exact hB|].
-      intros [|n] hn; [reflexivity|apply e; lia]. }
+    { intros a. apply (IHt2 (S k)); [assumption|].
+      intros [|j0] hn; [reflexivity|apply e; lia]. }
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply (IHt1 k)|intros a _; apply hB'].
     + apply setPi_ext; [now apply (IHt1 k)|intros a _; apply hB'].
-  - destruct ht as [hA [_ ht]].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply (IHt1 k)|].
-    intros a _. apply (IHt3 (S k)); [exact ht|].
-    intros [|n] hn; [reflexivity|apply e; lia].
-  - destruct ht as [hb [_ [ht _]]].
-    apply (IHt3 (S k)); [exact ht|].
-    intros [|n] hn; [now apply (IHt1 k)|apply e; lia].
-  - destruct ht as [_ [_ [hu hw]]].
+    intros a _. apply (IHt3 (S k)); [assumption|].
+    intros [|j0] hn; [reflexivity|apply e; lia].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    apply (IHt3 (S k)); [assumption|].
+    intros [|j0] hn; [now apply (IHt1 k)|apply e; lia].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
     destruct Sort.is_propositional; [reflexivity|].
-    exact (fequal2 app (IHt3 k γ γ' hu e) (IHt4 k γ γ' hw e)).
+    exact (fequal2 app (IHt3 k γ γ' ltac:(assumption) e) (IHt4 k γ γ' ltac:(assumption) e)).
+  - apply fequal, map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
+  - apply fequal, map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g v γ' ind p l (map (interp g v γ') (pparams p)) (interp g v γ' t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. exact (h k γ γ' ltac:(assumption) e).
+    + exact (IHt k γ γ' ltac:(assumption) e).
+    + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
+      match goal with hb : Box _ |- _ => destruct hb as [h] end.
+      constructor. intros j. apply (h (#|bcontext x| + k)); [assumption|].
+      intros j0 hn. unfold ctx_env. destruct (Nat.ltb_spec j0 #|bcontext x|); [reflexivity|].
+      apply e. lia.
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ γ' ltac:(assumption) e)).
 Qed.
 
-Lemma interp_genv g g' v k t γ (P : kername -> Prop) :
-  wfm P k t -> (forall c u v, P c -> g c u v ≡ g' c u v) ->
-  interp g v γ t ≡ interp g' v γ t.
+Lemma interp_closed g v k t γ γ' (P : kername -> bool) :
+  wfm P k t -> (forall n, n < k -> γ n ≡ γ' n) -> interp g v γ t ≡ interp g v γ' t.
+Proof. destruct (interp_closed_box g v t P) as [h]. apply h. Qed.
+
+(** Two global interpretations that agree on the names [P] holds of. *)
+Definition genv_agree (P : kername -> bool) (g g' : genv) : SProp :=
+  (forall c u v, P c -> g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
+  (forall ind u v args, P ind.(inductive_mind) -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
+  (forall ind k u v args, P ind.(inductive_mind) -> g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
+  (forall ind k u v pv cv, P ind.(inductive_mind) ->
+     g.(g_branch) ind k u v pv cv ≡ g'.(g_branch) ind k u v pv cv).
+
+Lemma interp_genv_box g g' v t (P : kername -> bool) :
+  genv_agree P g g' ->
+  Box (forall k γ, wfm P k t -> interp g v γ t ≡ interp g' v γ t).
 Proof.
-  intros ht e. induction t in k, γ, ht |- *; cbn in *; try reflexivity; try contradiction.
-  - destruct ht as [hA hB].
+  intros hg.
+  induction t using term_forall_list_ind; constructor; intros k γ ht;
+    destruct hg as [hc [hi [hk hb]]]; cbn in *;
+    rtoProp; try reflexivity; try discriminate.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
     destruct Sort.is_propositional.
     + apply propPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
     + apply setPi_ext; [now apply (IHt1 k)|intros a _; now apply (IHt2 (S k))].
-  - destruct ht as [hA [_ ht]].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
     destruct Sort.is_propositional; [reflexivity|].
     apply lam_ext; [now apply (IHt1 k)|intros a _; now apply (IHt3 (S k))].
-  - destruct ht as [hb [_ [ht _]]].
-    refine (trans (IHt3 (S k) _ ht) _). apply interp_ext.
-    intros [|n]; [now apply (IHt1 k)|reflexivity].
-  - destruct ht as [_ [_ [hu hw]]].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 (S k) _ ltac:(assumption)) _). apply interp_ext.
+    intros [|j0]; [now apply (IHt1 k)|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
     destruct Sort.is_propositional; [reflexivity|].
-    exact (fequal2 app (IHt3 k γ hu) (IHt4 k γ hw)).
-  - now apply e.
+    exact (fequal2 app (IHt3 k γ ltac:(assumption)) (IHt4 k γ ltac:(assumption))).
+  - now apply hc.
+  - refine (trans (fequal (g_ind g i u v) _) (hi i u v _ ltac:(assumption))).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
+  - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _ ltac:(assumption))).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply (h k).
+    + now apply (IHt k).
+    + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
+      match goal with hb : Box _ |- _ => destruct hb as [h] end.
+      constructor. intros j.
+      refine (trans (h (#|bcontext x| + k) _ ltac:(assumption)) _). apply interp_ext.
+      intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ ltac:(assumption))).
 Qed.
+
+Lemma interp_genv g g' v k t γ (P : kername -> bool) :
+  wfm P k t -> genv_agree P g g' -> interp g v γ t ≡ interp g' v γ t.
+Proof. intros ht hg. destruct (interp_genv_box g g' v t P hg) as [h]. exact (h k γ ht). Qed.
 
 End ModelInterp.
