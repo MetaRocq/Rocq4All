@@ -21,7 +21,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Template Require Import Ast AstUtils.
 From IL2 Require Import Thunk ILLazyMachine.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionEngine.
-From MetaRocq.Lazy Require Import LazyEngine.
+From MetaRocq.Lazy Require Import LazyEngine ValueEngine ValueDriver.
 From MetaRocq.LazyBench Require Import BenchProblems BenchAll.
 
 Extract Inductive Equations.Init.sigma => "( * )" ["(,)"].
@@ -155,6 +155,23 @@ Extract Inlined Constant Thunk.Thunk.pure => "Lazy.from_val".
 
 (* ---- end il2 Extract.v thunks ---- *)
 
+(* WP-V1: names compared physically first, as Rocq's kernel does
+   ([Names.KerName.equal]/[compare] test [==] before the structure):
+   [bytestring.String.compare]/[eqb] answer at once on physically equal
+   strings, otherwise walk them exactly as the extracted Rocq code does.
+   Same answers (physical equality implies structural equality); applied
+   to EVERY side (one extraction).  Trusted glue of the benchmark only. *)
+Extract Constant bytestring.String.compare =>
+  "(let rec cmp xs ys = if xs == ys then Eq else match xs, ys with
+     | EmptyString, EmptyString -> Eq | EmptyString, _ -> Lt | _, EmptyString -> Gt
+     | String (x, xs0), String (y, ys0) -> (match ByteCompare.compare x y with Eq -> cmp xs0 ys0 | c -> c)
+   in cmp)".
+Extract Constant bytestring.String.eqb =>
+  "(let rec eq a b = a == b || (match a, b with
+     | EmptyString, EmptyString -> true
+     | String (x, xs), String (y, ys) -> x == y && eq xs ys
+     | _, _ -> false) in eq)".
+
 (* The primitive types of [Ast.term].  No row contains a primitive value
    ([tInt]/[tFloat]/[tString]/[tArray]), so these are never called on real
    data; the operations the extracted code mentions are stubs or OCaml's
@@ -185,4 +202,5 @@ Set Extraction Output Directory "extracted".
 Separate Extraction
   run_old run_engine engine_compare old_engine lazy_engine skip_engine
   reduce_front reduce_run reduce_readback reduce
+  run_value value_pre value_load_p value_run_p value_compare
   all_rows.

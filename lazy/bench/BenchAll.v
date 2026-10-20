@@ -1,11 +1,15 @@
 (* Distributed under the terms of the MIT license. *)
-(** * PROTOTYPE (lazy port, WP-B2): every row, and the drivers to compare
+(** * PROTOTYPE (lazy port, WP-B2; WP-V1): every row, and the drivers to compare
 
-    Not part of any proof.  Three drivers over one problem:
+    Not part of any proof.  The drivers over one problem:
     - [run_old]: the current driver, [TemplateConversion.template_compare];
     - [run_engine_old]: the engine-parameterised block
       ([TemplateConversionEngine.engine_compare]) with the old reducer;
-    - [run_engine_lazy]: the same block with [LazyEngine.reduce].
+    - [run_engine_lazy]: the same block with [LazyEngine.reduce];
+    - [run_value]: the value-level driver ([ValueDriver.value_compare],
+      WP-V1), lazy δ ([eager = false], the kernel's) or eager δ.
+    WP-V1: pointed at E1's [engine_compare reduce Σ universes fuel …]
+    (the E1 review), [old_engine := fun n Σ => template_whnf Σ universes n].
     The harness (harness.ml) calls the extracted [engine_compare] with its
     own instrumented engine closures; these definitions are what it
     extracts and what the in-Rocq checks below run. *)
@@ -14,21 +18,36 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionEngine.
-From MetaRocq.Lazy Require Import LazyEngine.
+From MetaRocq.Lazy Require Import LazyEngine ValueEngine ValueDriver.
 From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows.
 Import ListNotations.
 
-Definition lazy_engine (Σ : E.global_declarations) : nat -> E.context -> T.term -> option T.term :=
-  fun n Γ t => LazyEngine.reduce n Σ Γ t.
-
 Definition universes := template_exact_universes.
+
+Definition lazy_engine : nat -> E.global_declarations -> E.context -> T.term -> option T.term :=
+  fun n Σ Γ t => LazyEngine.reduce n Σ Γ t.
+Definition old_engine : nat -> E.global_declarations -> E.context -> T.term -> option T.term :=
+  fun n Σ => template_whnf Σ universes n.
 
 Definition run_old (p : problem) (fuel : nat) : option bool :=
   template_compare (pb_env p) universes fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
-Definition run_engine (engine : nat -> E.context -> T.term -> option T.term) (p : problem) (fuel : nat) : option bool :=
-  engine_compare (pb_env p) universes engine fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
-Definition run_engine_old (p : problem) := run_engine (old_engine (pb_env p) universes) p.
-Definition run_engine_lazy (p : problem) := run_engine (lazy_engine (pb_env p)) p.
+Definition run_engine (engine : nat -> E.global_declarations -> E.context -> T.term -> option T.term)
+    (p : problem) (fuel : nat) : option bool :=
+  engine_compare engine (pb_env p) universes fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
+Definition run_engine_old (p : problem) := run_engine old_engine p.
+Definition run_engine_lazy (p : problem) := run_engine lazy_engine p.
+
+(** WP-V1: the value-level driver, and its two stages for the split
+    timing ([value_compare] = [value_pre], then [value_load]; [value_run]). *)
+Definition run_value (eager : bool) (p : problem) (fuel : nat) : option bool :=
+  value_compare eager (pb_env p) universes fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
+Definition value_pre (p : problem) (fuel : nat) : option bool :=
+  if TemplateSyntacticComparison.template_syntax_equal fuel (pb_left p) (pb_right p) then Some true else
+  if Sort.is_sprop (pb_sort p) then Some true else None.
+Definition value_load_p (eager : bool) (p : problem) (fuel : nat) : option (vprog * list ILLazyMachine.tvalue) :=
+  value_load eager fuel (pb_env p) (pb_ctx p) (pb_type p) (pb_left p) (pb_right p).
+Definition value_run_p (p : problem) (fuel : nat) (L : vprog * list ILLazyMachine.tvalue) : option bool :=
+  value_run universes fuel (pb_sort p) L.
 
 (** A prototype knob, not part of the plan's design: answer a term whose
     shape is already weak-head normal (a constructor, inductive or sort
@@ -46,8 +65,9 @@ Definition whnf_shape (Γ : E.context) (t : T.term) : bool :=
     | None => false end
   | _ => false
   end.
-Definition skip_engine (engine : nat -> E.context -> T.term -> option T.term) : nat -> E.context -> T.term -> option T.term :=
-  fun n Γ t => if whnf_shape Γ t then Some t else engine n Γ t.
+Definition skip_engine (engine : nat -> E.global_declarations -> E.context -> T.term -> option T.term)
+  : nat -> E.global_declarations -> E.context -> T.term -> option T.term :=
+  fun n Σ Γ t => if whnf_shape Γ t then Some t else engine n Σ Γ t.
 
 (** The undecided pairs: both drivers must answer [None]. *)
 Definition var_pair : problem :=
@@ -66,3 +86,8 @@ Example beta_8_engine_old : run_engine_old (beta_chain 8) 1000 = Some true. Proo
 Example beta_8_lazy : run_engine_lazy (beta_chain 8) 1000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_lazy : run_engine_lazy row_mul30 5000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_neq_lazy : run_engine_lazy row_mul30_neq 5000 = Some false. Proof. vm_compute. reflexivity. Qed.
+Example beta_8_value : run_value false (beta_chain 8) 1000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_value : run_value false row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_value_eager : run_value true row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_neq_value : run_value false row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
+Example mul30_neq_value_eager : run_value true row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
