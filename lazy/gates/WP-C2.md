@@ -1,33 +1,33 @@
-# WP-C2 — the typed origin lemma (gate packet, runs 1–2)
+# WP-C2 — the typed origin lemma (gate packet, runs 1–3)
 
 Branch `lp-C2`.  Files: `lazy/theories/OriginTyped.v` (new),
 `pcuic/theories/PCUICGuardCondition.v` (one relation + one class field, see
-the last section).  `EngineSpec.v` unchanged.
+the last section).  `EngineSpec.v` unchanged.  `lazy/` now builds after
+`safechecker/` (merged from `lazy-port`), and `OriginTyped.v` imports the
+safechecker lemmas it uses instead of copying them.
 
-## Status: 28 of 29 rules; `ra_case_par` open
-
-Proved (no `Admitted`, no `admit`, no new `Axiom`):
+## Status: complete, all 29 rules
 
 ```
-Theorem red1a_cumul_but_case_par {cf : checker_flags} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) (hopen : red1a_open_cases (Σ := Σ)) Γ t u A :
+Theorem red1a_cumul {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) Γ t u A :
   typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
-
-Definition red1a_open_cases : Type :=           (* exactly the ra_case_par case *)
-  forall Γ ci p params' c brs,
-     OnOne2 (fun x y => red1a Σ Γ x y × red1a_sound Γ x y) p.(pparams) params' ->
-     red1a_sound Γ (tCase ci p c brs) (tCase ci (set_pparams p params') c brs).
 ```
-(`red1a_sound Γ t u := forall A, typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t u A`.)
-The plan's `red1a_cumul` is this theorem once `red1a_open_cases` is proved:
-`red1a_cumul := red1a_cumul_but_case_par wfΣ hInj case_par_sound`.
+(`red1a` is `EngineSpec.red1a`.)  This is the plan's statement verbatim.
 
-`Print Assumptions red1a_cumul_but_case_par`: the primitive-type axioms,
+`Print Assumptions red1a_cumul`: the primitive-type axioms,
 `ProofIrrelevance.proof_irrelevance`, `PCUICCumulativitySpec.guard_checking`,
-`PCUICGuardCondition.guard_checking_correct` — the driver set.
+`PCUICGuardCondition.guard_checking_correct` — exactly the driver set.  No
+`DeepNormalizationIn`.  No `Admitted`/`admit`/`Axiom` in `OriginTyped.v`.
 
-Build: `opam exec --switch=plazy-dev -- make -j8 safechecker` (builds
-pcuic, template-pcuic, lazy, safechecker).
+Build: `opam exec --switch=plazy-dev -- make -j8 lazy` from a clean
+`make -C lazy clean` (safechecker first, since the guard field changes
+pcuic: `make -j8 safechecker` then `make -j8 lazy`).
+
+Structure: `red1a_rect_nested` (induction with hypotheses under `OnOne2`),
+one `*_sound` lemma per rule (motive `red1a_sound Γ t u := forall A,
+typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t u A`), assembled in
+`red1a_cumul_open` / `red1a_cumul_but_case_par` / `red1a_cumul`.
 
 ## Rules
 
@@ -42,50 +42,37 @@ pcuic, template-pcuic, lazy, safechecker).
 | ra_prod_l/r, ra_lam_l/r, ra_let_d/ty/b | *_sound | cumul_Prod/Lambda/LetIn + conversion_retype |
 | ra_app_l/r, ra_proj_c, ra_case_scr | *_sound | existing head/argument/scrutinee lemmas |
 | ra_ind_arg, ra_construct_arg | ind/construct_arg_sound | cumul_Ind/Construct, ctx_inst_OnOne2_cumul |
+| ra_case_par | case_par_sound | right node rebuilt: reconstructed_predicate_head, recovered_predicate_context_wf, recovered_constructor_context_wf, reconstructed_*_context_conversion; branch types by branch_type_conversion_same_sort; case_comparison_step |
 | ra_case_ind | case_ind_sound | tInd congruence's boundary for the new walk; case_comparison_step |
-| ra_case_ret | case_ret_sound | case_branch_type_conv (copied) per branch |
+| ra_case_ret | case_ret_sound | case_branch_type_conv per branch |
 | ra_case_br | case_br_sound | cumul_Case, branch typing updated in place |
 | ra_fix_body, ra_cofix_body | fix/cofix_body_sound | cumul_Fix/CoFix; guard: guard_red1 |
-| ra_fix_ty, ra_cofix_ty | fix/cofix_ty_sound | type_step_typing (alpha_fix_context_cc, context_cumulativity_typing); wf_fixpoint/wf_cofixpoint stable: check_one_fix_red1a, check_one_cofix_red1a |
-| **ra_case_par** | **open** | see below |
+| ra_fix_ty, ra_cofix_ty | fix/cofix_ty_sound | type_step_typing (alpha_fix_context_cc, context_cumulativity_typing); check_one_fix_red1a, check_one_cofix_red1a |
 
 New syntactic results: `check_one_fix d = arg_head hnone d.(rarg) d.(dtype)`
 (the smashed-context reading of `check_one_fix` as a walk with an
 environment of let heads) and its stability under `red1a`; `concl_ind` for
 `check_one_cofix`.
 
-## Why `ra_case_par` is still open
+## Normalization-free restatements (for review)
 
-The right node's typing must be rebuilt: the parameters are read by the
-predicate context, every branch context and every branch type.  The
-pcuic pieces exist for the contexts (`alpha_case_params_conv_subslet`,
-`alpha_predicate_ctx_cc_names`, `alpha_branch_ctx_cc_names`), but they take
-the well-formedness of BOTH contexts, and the right branch TYPES need a
-sorting and a conversion `case_branch_type p ≤ case_branch_type p'`.  The
-tree has this only in safechecker, and only under `DeepNormalizationIn`
-(`TemplateCaseCompleteness.reconstructed_branch_type_conversion`, through
-`reconstructed_motive_spine_conversion`).  Plan (WP-C2c, ~1 run):
-(1) copy `recovered_declaration_context_wf`, `recovered_index_context_wf`,
-`recovered_constructor_context_wf` (TemplateCaseTyping) and
-`to_extended_list_typed`: right index and branch contexts well formed;
-(2) the right predicate head by moving the left one into the right index
-context and `cumul_Ind` along lifted parameter comparisons
-(`ctx_inst_cmp_at_typed`, `cmp_at_lift`), as `reconstructed_predicate_head`
-does: right predicate context well formed; (3) branch types: a
-normalization-free proof of the branch-type conversion, by beta of the
-motive along each spine (`annotated_beta_telescope`) and substitution
-congruence (`typing_subst_congr_list2`), as in
-`case_branch_type_params_conv`, with the right sorting from
-`case_branch_substitution`/`case_branch_type_subst`; (4) close with
-`case_comparison_step` as `case_ind_sound` does.
+`motive_spine_conversion_same_sort` and `branch_type_conversion_same_sort`
+are `TemplateCaseCompleteness.reconstructed_motive_spine_conversion` and
+`reconstructed_branch_type_conversion` restated.  The originals take
+`DeepNormalizationIn` (and `Property1`) only in one line,
+`reconstructed_domain_sort`, which compares the two predicates' sorts.  The
+restatements take `esort : psort' = psort` instead and pass
+`compare_sort_refl`; a parameter step never changes the sort.  The rest of
+both proofs is verbatim.  `params_walk_of_args` is the body of
+`TemplateConversionCase.template_case_parameters` without the side
+conditions.
 
 ## Other deviations
 
-- 13 PCUIC-level helpers are copied verbatim from
-  `safechecker/theories/PCUICConversionCongruence.v` (section
-  `CopiedFromConversionCongruence`): `lazy/` builds before `safechecker/`.
 - `EngineSpec` is `Require`d, not imported (its `wf_sort` constructor
-  shadows `PCUICTyping.wf_sort`).
+  shadows `PCUICTyping.wf_sort`); `Abbreviation red1a := EngineSpec.red1a`.
+- The guard (below) is an extension of an existing axiom class, decided by
+  the user.
 
 ## For the guard-condition agent
 

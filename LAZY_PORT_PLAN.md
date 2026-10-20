@@ -1033,3 +1033,11 @@ rule; plan in `lazy/gates/WP-C2.md` ("Why `ra_case_par` is still open").
 - **Non-telescope fix type: block** (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
 - **D3:** `twf v -> tdec v T -> trbw v = Some u -> ired T u` is provable. After A2a, `pap_ok` also carries `fix_rel_ok`. D3 needs il2's IL substitution-composition lemmas.
 - **B2 hot spots:** per call, the closure visits every reachable constant, translates all δ bodies and links all slots, even unforced ones. `case_view` runs twice per case node. `lz_lookup` is linear.
+
+### WP-C2 run 3
+
+`ra_case_par` proved (`case_par_sound`), normalization-free;
+`red1a_cumul` stated as in WP-C2 and proved; `Print Assumptions` = the
+driver set.  After the merge of `lazy-port` (lazy after safechecker) the
+copied safechecker helpers are imported instead.  Packet:
+`lazy/gates/WP-C2.md`.
