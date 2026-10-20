@@ -838,6 +838,50 @@ BB5, Equations' `gcd`), name it before B2.
 - **Drop the eight files outside the lazy closure.** These are ILAcyc, ILAcycBase, ILGlobals, ILRunEnd, ILSim, ILSimRows, ILStepHeap and ILStrong. WP-A2a's first commit removes them from `lazy/il2/` and `_RocqProject.in`. ILStrong is struck from A2a's file list. A2a's surface is the 18-file closure only. Phase V re-copies them from il2 and adapts them to FixRel together with the heap machine.
 - **D3 gains `trbw_mono`:** `trbw v = Some u -> tle v v' -> trbw v' = Some u`, including the thunk/env case. D4's `reduce_mono` needs it, and il2's ILLazyMono §8 (`trb_mono`, `R_*` relations, il2 `ILLazyMono.v:619-820`) is the template.
 - Optional: `-arg -w -arg -register-all` in `lazy/_RocqProject.in` for quiet builds.
+
+## WP-B1 notes
+
+- **Q3 `pinvert`: encoding (a), split by the instance entry.**  The
+  indices are appended to the IL parameter list, but the readback splits
+  by the case's instance table entry `(puinst, option_map length
+  pinvert)`, not at `ci_npar_i`: this tells `None` from `Some []` (the
+  driver's neutral comparison branches on it; quoted ordinary matches
+  carry `None`) and does not trust `ci_npar = #|pparams|` on untyped
+  input.  The branch let-bodies refer to the parameters behind the `m`
+  indices (`LazyFront.lz_param_rels`), since `ictx_subst` substitutes
+  `List.rev (pparams ++ indices)`.  Encoding (b) (indices in the predicate)
+  was rejected: it needs the indices lifted under `#|pcontext|` binders,
+  which is not structural recursion on the input.
+- **Branch let-bodies from `cstr_args`** are the driver's
+  `template_fields_context` at the parameters as de Bruijn indices, the
+  instance substituted at translation time (il2's `mono_br`/`transO`
+  disappear).  They are not subterms of the input, so the leaves and the
+  translation carry a level, run at `S #|Σ|`; level 0 declines.  A case is
+  also frozen when its inductive is undeclared or a context cannot be
+  built (untyped input only).
+- **Weak-head readback and partial applications.**  `trbw` decodes a
+  `Tpap` of a λ-nest (or of a fixpoint unfolded on a constructor) as the
+  remaining binders with the arguments bound, not as `tdec`'s application
+  (a β-redex or fix redex, not `whnf_s`).  WP-D3's soundness statement is
+  therefore `tdec v T -> trbw v = Some u -> ired T u` under `twf v` (via
+  `pap_ok`), not `tdec v u`; `trbw_mono` is unaffected.
+- **δ closure**: depth-first search numbering atoms in post-order (il2
+  sorts by C28's key); `glob_below` is checked as il2 does, on
+  `lp_gcode`, with `lp_glob := strip ∘ lp_gcode`.  The step bound is a
+  positive (`2^30`, halving recursion with early exit).  Constants are
+  looked up linearly per visited atom (no per-call `EnvMap` of Σ); B2
+  measures the front end's share.
+- **For A2a (FixRel)**: `fd_type` is the translated `dtype` with the same
+  `aname`s, casts stripped, no laziness marker on the `Iprod`/`Ilet`
+  spine.  Open point: on a non-syntactic telescope (a `dtype` that is a
+  constant unfolding to a product) the driver answers `None`; the IL rule
+  must do something there (block or look through δ), and L1's `whnf_s`
+  must have the matching case.  Not decided here.
+- **Tests**: 39 examples (the plan said 30 lines); the driver's tests that
+  use `tVar "unknown"` are not mirrored, since `tVar` is declined.
+- **Extraction smoke test** (scratch, not committed): `Separate
+  Extraction reduce` builds and runs with `ocamlfind ocamlopt` once the
+  three primitive types are realised; the `Tthunk` ghost must be kept.
 - **Guard (WP-C2, user, 2026-10-20):** option (b). A guard-preservation field (cf. upstream `guard_red1`) is added to `GuardCheckerCorrect` (pcuic/theories/PCUICGuardCondition.v), stated over a pcuic-level relation. `guard_red1a_stable` is derived from it in lazy/, so the engine theorems carry no extra guard hypothesis. Another agent working on guard conditions in Rocq4All integrates the field on their side; WP-C2's packet carries the exact diff for them.
 
 ---
@@ -1046,3 +1090,15 @@ Run the lazy WPs up to and including E1. **PAUSE before E2 (extraction):** E2 wa
 
 - FixRel is faithful: `itele_binder` = `template_telescope_binder` clause by clause on B1's output, `rarg` is 0-based on both sides, it is per-component in mutual blocks, and "blocked = fix-off" is right for `pap_ok` and `twa_fix`. The only divergence is a `tCast` on the type spine, which `trans` never emits.
 - **For D3:** blocked-fix head normality via `fd_rel_ok_dsubst_eq` holds only under `itele_binder (fd_rarg d) (fd_type d) <> None` on the CODE. `twf` does not carry this. D3 adds it to a code invariant (e.g. `fix_tele_ok` in `ifix_ok`/`acode`), proved on B1's output from `wf_fixpoint` (`check_one_fix`: `decompose_prod_assum` + `smash_context`) and preserved by `itele_binder_isubst`. In the relevant-but-stuck case D3 also needs `twf r -> tis_ctor r = false -> is_thunk r = false -> tdec r tr -> iis_ctor_app tr = false`.
+## WP-B1 fix-up
+
+- `lazy-port` (`000f3022f`) merged into `lp-B1`.
+- `LazyFront` now reads declarations through C1: `lz_lookup =
+  tred_lookup`, `lz_inductive = tred_inductive`, `lz_fields_context`
+  calls `tred_branch_context` (abstract-instance restoration, then
+  `subst_instance`), with `lz_fields_context_eq` by reflexivity; the
+  copied driver helpers are removed.  B1 does not need
+  `tred_predicate_context` or `tred_fix_relevance`.
+- `EngineSpec.whne_s` gains `ws_proj_cofix` (the only spec change).
+- The reviewer's 23 edge cases are `lazy/theories/LazyEngineEdgeTests.v`;
+  `rv_fix_const_type` pins pre-A2a behaviour, and A2a updates it.
