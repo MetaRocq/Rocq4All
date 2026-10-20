@@ -41,7 +41,9 @@ Local Abbreviation csize c := (certified_derivation_size _ c).
 Local Abbreviation universes := (template_constraint_universes Σ).
 Let partial_step := TemplatePartial.step declarations universes.
 
-Definition template_partial_task_progress (task : template_task (Σ := Σ)) : Prop :=
+(** The head evaluator makes head tasks and singleton type comparisons.
+    Value comparison requests belong to the comparison part of the induction. *)
+Definition template_partial_head_call_progress (task : template_task (Σ := Σ)) : Prop :=
  match task with
  | task_head Γ t h => forall A, typing Σ Γ t A ->
    graph partial_step (request_whnf (trans_local Γ) (trans t)) (Some (trans h.(head_task_end)))
@@ -49,10 +51,7 @@ Definition template_partial_task_progress (task : template_task (Σ := Σ)) : Pr
    graph partial_step (request_compare (trans_local Γ) (Ast.tSort Sort.type0) (Sort.super Sort.type0)
      (trans A) (trans B))
      (Some (normal_form_eqb Σ h.(type_task_left_form) h.(type_task_right_form)))
- | task_values Γ t u A s h =>
-   graph partial_step (request_compare (trans_local Γ) (trans A) s (trans t) (trans u))
-     (Some (normal_form_eqb Σ (value_task_left_form Γ t u A s h)
-       (value_task_right_form Γ t u A s h)))
+ | task_values _ _ _ _ _ _ => True
  end.
 
 Lemma template_partial_head_context_progress Γ t T (F : term -> term)
@@ -68,8 +67,8 @@ Lemma template_partial_head_context_progress Γ t T (F : term -> term)
     template_partial_head_equal declarations universes (trans_local Γ)
       (trans (F t)) (trans (F inner.(head_task_end))))
   (earlier : forall child, template_task_lt child (task_head Γ (F t) parent) ->
-    template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ (F t) parent).
+    template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ (F t) parent).
 Proof.
   intros A typed.
   pose proof (child_ready := earlier _ inner_smaller T typed_child).
@@ -97,8 +96,8 @@ Theorem template_partial_reducing_application_head Γ h args
   (inner_smaller : template_task_lt (task_head Γ h inner) (task_head Γ (mkApps h args) parent))
   (reduces : 0 < template_red_length inner.(head_task_red))
   (earlier : forall child, template_task_lt child (task_head Γ (mkApps h args) parent) ->
-    template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ (mkApps h args) parent).
+    template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ (mkApps h args) parent).
 Proof.
   intros A typed.
   destruct (template_mkApps_components_typed typed) as [[F head_typed] arguments_typed].
@@ -165,8 +164,8 @@ Theorem template_partial_reducing_projection Γ p u pars s c T
   (inner : template_head_task (Σ := Σ) Γ c)
   (inner_smaller : template_task_lt (task_head Γ c inner) (task_head Γ _ parent))
   (reduces : 0 < template_red_length inner.(head_task_red))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ _ parent).
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
   destruct (template_map_head_reduction _ inner.(head_task_red)
     (fun c => tProj p u pars s c) (fun x y step => C.dn_step_proj Σ Γ p u pars s x y step))
@@ -187,8 +186,8 @@ Theorem template_partial_reducing_case Γ ci p c brs T md id
   (inner : template_head_task (Σ := Σ) Γ c)
   (inner_smaller : template_task_lt (task_head Γ c inner) (task_head Γ _ parent))
   (reduces : 0 < template_red_length inner.(head_task_red))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ _ parent).
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
   destruct (template_map_invariant_head_reduction _ inner.(head_task_red)
     (fun c => typing Σ Γ c T) (fun c => tCase ci p c brs) typed_child
@@ -240,8 +239,8 @@ Theorem template_partial_reducing_fix_argument Γ ds idx pre a suffix fn Targ
   (inner : template_head_task (Σ := Σ) Γ a.(aa_arg))
   (inner_smaller : template_task_lt (task_head Γ a.(aa_arg) inner) (task_head Γ _ parent))
   (reduces : 0 < template_red_length inner.(head_task_red))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ _ parent).
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
   pose (F := fun x => mkApps (tFix ds idx) (pre ++ template_replace_argument a x :: suffix)).
   destruct a as [na sa sb dom cod arg]. cbn in typed_child, inner, inner_smaller, reduces.
@@ -269,7 +268,7 @@ Qed.
 
 Lemma template_partial_step_continuation Γ t u (step : C.whred1 Σ Γ t u)
   (parent : template_head_task (Σ := Σ) Γ t)
-  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_task_progress child)
+  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_head_call_progress child)
   A (typed : typing Σ Γ t A) :
   graph partial_step (request_whnf (trans_local Γ) (trans u))
     (Some (trans parent.(head_task_end))).
@@ -285,8 +284,8 @@ Qed.
 Lemma template_partial_primitive_step Γ t u (step : C.whred1 Σ Γ t u)
   (contraction : template_head_contraction Σ Γ t u)
   (parent : template_head_task (Σ := Σ) Γ t)
-  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ t parent).
+  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ t parent).
 Proof.
   intros A typed.
   exact (template_partial_contraction_prefix wfΣ translated universes Γ t u contraction _
@@ -296,8 +295,8 @@ Qed.
 Lemma template_partial_atom_step_spine Γ t u (step : C.whred1 Σ Γ t u) args
   (atom : isApp t = false) (nonempty : args <> [])
   (parent : template_head_task (Σ := Σ) Γ (mkApps t args))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ _ parent).
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
   destruct (template_spine_head_smaller Γ t args nonempty parent) as [inner smaller].
   exact (template_partial_reducing_application_head Γ t args atom nonempty parent inner smaller
@@ -306,18 +305,18 @@ Qed.
 
 Lemma template_partial_head_transport Γ t u (same : t = u)
   (parent : template_head_task (Σ := Σ) Γ t)
-  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_task_progress child) :
+  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_head_call_progress child) :
   (forall child, template_task_lt child (task_head Γ u (template_head_task_transport same parent)) ->
-    template_partial_task_progress child) *
-  (template_partial_task_progress (task_head Γ u (template_head_task_transport same parent)) ->
-    template_partial_task_progress (task_head Γ t parent)).
+    template_partial_head_call_progress child) *
+  (template_partial_head_call_progress (task_head Γ u (template_head_task_transport same parent)) ->
+    template_partial_head_call_progress (task_head Γ t parent)).
 Proof. destruct same. split; [exact earlier|exact (fun ready => ready)]. Qed.
 
 Lemma template_partial_atom_primitive_spine Γ t u (step : C.whred1 Σ Γ t u)
   (contraction : template_head_contraction Σ Γ t u) (atom : isApp t = false) outer
   (parent : template_head_task (Σ := Σ) Γ (mkApps t outer))
-  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ _ parent).
+  (earlier : forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ _ parent).
 Proof.
   destruct outer as [|a outer].
   - exact (template_partial_primitive_step Γ t u step contraction parent earlier).
@@ -330,8 +329,8 @@ Definition template_partial_step_statement j (step : C.certified_derivation Σ j
   | C.nj_step Γ t u => fun step => forall outer
       (parent : template_head_task (Σ := Σ) Γ (mkApps t outer)),
       csize step < template_head_task_size parent ->
-      (forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_task_progress child) ->
-      template_partial_task_progress (task_head Γ _ parent)
+      (forall child, template_task_lt child (task_head Γ _ parent) -> template_partial_head_call_progress child) ->
+      template_partial_head_call_progress (task_head Γ _ parent)
   | _ => fun _ => unit
   end step.
 
@@ -483,8 +482,8 @@ Qed.
 Lemma template_partial_whnf_endpoint Γ t (normal : C.whnf Σ Γ t)
  (earlier : forall child, template_task_lt child
    (task_head Γ t {| head_task_end := t; head_task_red := C.dn_red_refl Σ Γ t;
-     head_task_stop := normal |}) -> template_partial_task_progress child) :
- template_partial_task_progress
+     head_task_stop := normal |}) -> template_partial_head_call_progress child) :
+ template_partial_head_call_progress
    (task_head Γ t {| head_task_end := t; head_task_red := C.dn_red_refl Σ Γ t;
      head_task_stop := normal |}).
 Proof.
@@ -498,8 +497,8 @@ Proof.
 Qed.
 
 Theorem template_partial_head_body Γ t (parent : template_head_task (Σ := Σ) Γ t)
-  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_task_progress child) :
-  template_partial_task_progress (task_head Γ t parent).
+  (earlier : forall child, template_task_lt child (task_head Γ t parent) -> template_partial_head_call_progress child) :
+  template_partial_head_call_progress (task_head Γ t parent).
 Proof.
   destruct parent as [w red stop]. unfold C.whred in red. depelim red.
   - exact (template_partial_whnf_endpoint Γ t stop earlier).
@@ -516,11 +515,23 @@ Qed.
 Theorem template_partial_head_body_shared Γ t (parent : template_head_task (Σ := Σ) Γ t)
  (earlier : forall child,
    template_partial_obligation_lt (partial_evaluation child)
-     (partial_evaluation (task_head Γ t parent)) -> template_partial_task_progress child) :
- template_partial_task_progress (task_head Γ t parent).
+     (partial_evaluation (task_head Γ t parent)) -> template_partial_head_call_progress child) :
+ template_partial_head_call_progress (task_head Γ t parent).
 Proof.
  apply template_partial_head_body. intros child lower.
  exact (earlier child (template_partial_evaluation_lower child _ lower)).
+Qed.
+
+
+Corollary template_partial_head_body_terminates Γ t
+ (parent : template_head_task (Σ := Σ) Γ t)
+ (earlier : forall child, template_task_lt child (task_head Γ t parent) ->
+   template_partial_head_call_progress child) A (typed : typing Σ Γ t A) :
+ template_partial_run declarations universes (request_whnf (trans_local Γ) (trans t))
+   ↦ Some (trans parent.(head_task_end)).
+Proof.
+ apply template_partial_graph_value.
+ exact (template_partial_head_body Γ t parent earlier A typed).
 Qed.
 
 End Progress.
