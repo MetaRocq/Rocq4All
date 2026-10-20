@@ -217,3 +217,28 @@ tConstruct/tLambda/tProd`); branch let-bodies strict (il2 C324).  Flags:
   `fix_env_dec`'s component order against `tfix_env_from`).
 - `closure_step`'s post-order and that a cycle (non-wf Σ) is declined by
   the `atoms_of (gcode g) < g` check.
+
+## Fix-up after review (APPROVE WITH CHANGES)
+
+- Merged `lazy-port` at `000f3022f` (C1's `TemplateRed.v`,
+  `OriginSyntactic.v`; the new build order: `lazy` after `safechecker`).
+- **C1 alignment.**  `LazyFront` imports `TemplateRed` (not `Import`ed;
+  qualified names).  `lz_lookup := TemplateRed.tred_lookup`,
+  `lz_inductive := TemplateRed.tred_inductive`, and `lz_fields_context`
+  calls `TemplateRed.tred_branch_context` (argument order of the driver's
+  `template_fields_context`; `lz_fields_context_eq`, by reflexivity).  The
+  branch fields are therefore restored at the declaration's ABSTRACT
+  instance and then instantiated, as `red1t`'s `rt_iota` reads them.  The
+  copied helpers (`lz_context_values*`, `lz_subst_context`,
+  `lz_context_names`, `lz_parameter_values`, `lz_inductive_subst`) are
+  gone.  `tred_predicate_context` and `tred_fix_relevance` are not used by
+  B1: the IL has no predicate context, and the fix relevance is A2a's rule
+  on `fd_type`.
+- **Spec clause** (separate commit, `EngineSpec:`): `whne_s` gains
+  `ws_proj_cofix`, `tProj p u pars s (mkApps (tCoFix mfix idx) args)`,
+  the driver's head (Q2), and the Part B header now names two extra
+  neutrals.
+- **Reviewer's edge cases**: `lazy/theories/LazyEngineEdgeTests.v`, the
+  reviewer's `RvB1Tests.v` with a header (23 examples).  `rv_fix_const_type`
+  expects the pre-A2a answer (unfolded); A2a's FixRel blocks a fixpoint
+  whose type is not a syntactic telescope and must update it.

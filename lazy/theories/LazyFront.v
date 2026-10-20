@@ -73,6 +73,7 @@ From MetaRocq.Common Require Import BasicAst Universes Kernames EnvMap.
 From MetaRocq.Template Require Import Ast TemplateBasicAst.
 From IL2 Require Import IL ILRed ILMachine.
 From MetaRocq.Lazy Require Import LazyIndex.
+From MetaRocq.Lazy Require TemplateRed.
 Import ListNotations.
 
 Module T := Ast.
@@ -85,68 +86,36 @@ Open Scope bool_scope.
 Local Notation "'let*' x ':=' a 'in' b" :=
   (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 
-(** ** 1. The declarations, as the driver reads them
+(** ** 1. The declarations, as [red1t] reads them
 
-    Copies of [TemplateConversion.v:51-56, 87-88, 119-148] (the driver is
-    in [safechecker], which builds after [lazy]); the same text, so that
-    WP-D proves them equal by [reflexivity]. *)
+    The front end reads the declarations through C1's definitions
+    ([TemplateRed.v]: [tred_lookup], [tred_inductive],
+    [tred_branch_context]), so that the IL's ι and δ and [red1t]'s
+    [rt_iota]/[rt_delta] read the same contexts and bodies by definition
+    (WP-D1).  In particular a branch's fields are [tred_branch_context]'s:
+    the block's inductives restored at the declaration's ABSTRACT
+    instance, then [subst_instance] of the match's instance, then the
+    parameters. *)
 
-Fixpoint lz_lookup (Σ : E.global_declarations) (kn : kername) : option E.global_decl :=
-  match Σ with [] => None | (name, d) :: Σ => if eqb name kn then Some d else lz_lookup Σ kn end.
+Definition lz_lookup : E.global_declarations -> kername -> option E.global_decl := TemplateRed.tred_lookup.
 
-Definition lz_inductive (Σ : E.global_declarations) (ind : inductive)
-  : option (E.mutual_inductive_body * E.one_inductive_body) :=
-  let* d := lz_lookup Σ ind.(inductive_mind) in
-  match d with
-  | E.InductiveDecl md => option_map (fun id => (md, id)) (nth_error md.(E.ind_bodies) ind.(inductive_ind))
-  | _ => None
-  end.
+Definition lz_inductive : E.global_declarations -> inductive
+    -> option (E.mutual_inductive_body * E.one_inductive_body) := TemplateRed.tred_inductive.
 
 Definition lz_constructor (Σ : E.global_declarations) (ind : inductive) (k : nat)
   : option (E.mutual_inductive_body * E.constructor_body) :=
   let* (md, id) := lz_inductive Σ ind in
   option_map (fun cd => (md, cd)) (nth_error id.(E.ind_ctors) k).
 
-Definition lz_inductive_subst (ind : inductive) (inst : Instance.t) (md : E.mutual_inductive_body) : list T.term :=
-  List.rev (mapi (fun k _ => T.tInd (mkInd ind.(inductive_mind) k) inst) md.(E.ind_bodies)).
-
-Fixpoint lz_context_values_outer (ctx : E.context) (values args : list T.term) :
-  option (list T.term * list T.term) :=
-  match ctx with
-  | [] => Some (values, args)
-  | d :: ctx => match d.(B.decl_body) with
-    | Some body => lz_context_values_outer ctx (T.subst0 values body :: values) args
-    | None => match args with [] => None | a :: args => lz_context_values_outer ctx (a :: values) args end
-    end
-  end.
-
-Definition lz_context_values (ctx : E.context) (args : list T.term) : option (list T.term) :=
-  let* (values, rest) := lz_context_values_outer (List.rev ctx) [] args in
-  match rest with [] => Some values | _ => None end.
-
-Fixpoint lz_subst_context (subs : list T.term) (k : nat) (ctx : E.context) : E.context :=
-  match ctx with
-  | [] => []
-  | d :: ctx => B.map_decl (T.subst subs (List.length ctx + k)) d :: lz_subst_context subs k ctx
-  end.
-
-Fixpoint lz_context_names (names : list aname) (ctx : E.context) : option E.context :=
-  match names, ctx with
-  | [], [] => Some []
-  | name :: names, d :: ctx =>
-      option_map (fun ctx => B.mkdecl name d.(B.decl_body) d.(B.decl_type) :: ctx) (lz_context_names names ctx)
-  | _, _ => None
-  end.
-
-Definition lz_parameter_values (md : E.mutual_inductive_body) (inst : Instance.t) (args : list T.term) :=
-  lz_context_values (B.map_context (subst_instance inst) md.(E.ind_params)) args.
-
+(** The fields of a branch: [tred_branch_context], argument order of the
+    driver's [template_fields_context]. *)
 Definition lz_fields_context (ind : inductive) (inst : Instance.t) (md : E.mutual_inductive_body)
     (cd : E.constructor_body) (params : list T.term) (names : list aname) : option E.context :=
-  let* values := lz_parameter_values md inst params in
-  let fields := B.map_context (subst_instance inst) cd.(E.cstr_args) in
-  let fields := lz_subst_context (lz_inductive_subst ind inst md) (List.length md.(E.ind_params)) fields in
-  lz_context_names names (lz_subst_context values 0 fields).
+  TemplateRed.tred_branch_context ind md cd inst params names.
+
+Lemma lz_fields_context_eq : forall ind inst md cd params names,
+  lz_fields_context ind inst md cd params names = TemplateRed.tred_branch_context ind md cd inst params names.
+Proof. reflexivity. Qed.
 
 (** ** 2. Atoms and leaves *)
 

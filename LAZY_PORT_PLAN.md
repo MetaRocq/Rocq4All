@@ -964,3 +964,16 @@ BB5, Equations' `gcd`), name it before B2.
 - **Non-telescope fix type: block** (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
 - **D3:** `twf v -> tdec v T -> trbw v = Some u -> ired T u` is provable. After A2a, `pap_ok` also carries `fix_rel_ok`. D3 needs il2's IL substitution-composition lemmas.
 - **B2 hot spots:** per call, the closure visits every reachable constant, translates all δ bodies and links all slots, even unforced ones. `case_view` runs twice per case node. `lz_lookup` is linear.
+
+## WP-B1 fix-up
+
+- `lazy-port` (`000f3022f`) merged into `lp-B1`.
+- `LazyFront` now reads declarations through C1: `lz_lookup =
+  tred_lookup`, `lz_inductive = tred_inductive`, `lz_fields_context`
+  calls `tred_branch_context` (abstract-instance restoration, then
+  `subst_instance`), with `lz_fields_context_eq` by reflexivity; the
+  copied driver helpers are removed.  B1 does not need
+  `tred_predicate_context` or `tred_fix_relevance`.
+- `EngineSpec.whne_s` gains `ws_proj_cofix` (the only spec change).
+- The reviewer's 23 edge cases are `lazy/theories/LazyEngineEdgeTests.v`;
+  `rv_fix_const_type` pins pre-A2a behaviour, and A2a updates it.
