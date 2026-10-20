@@ -11,16 +11,17 @@
     with what the erasure shows on them.  [origin_ready Σ t] collects these
     three conditions, hereditarily over the erased positions of [t]; each is
     a consequence of typing (see the remarks at [origin_ready]):
-    - no saturated constructor node is applied ([ready_app_head]): the
+    - no saturated constructor node is applied ([construct_head f = false]
+      in [ready_app]): the
       erasure merges [tApp (tConstruct i k u args) a] into the spine
       [mkApps (tConstruct i k u) (args ++ [a])], which [red1t]'s ι and
       projection rules match and [red1a]'s do not;
     - the branches of a case on a relevant inductive have the declared
-      context ([ready_case]): the ι contractum substitutes the let-bound
+      context ([case_shape_ready]): the ι contractum substitutes the let-bound
       fields of the branch's OWN context ([iota_red]), which the erasure
       drops, while [red1t] can only read them off the declaration;
     - a fixpoint spine's recursive argument has a relevant domain sort when
-      the declared type says the binder is relevant ([ready_fix]): [ra_fix]
+      the declared type says the binder is relevant ([fix_spine_ready]): [ra_fix]
       reads [aa_sdom], which the erasure drops, while [red1t] reads the
       binder of the fixpoint's declared type.
 
