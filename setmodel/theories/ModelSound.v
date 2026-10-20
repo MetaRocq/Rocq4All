@@ -193,7 +193,7 @@ Qed.
 
 Section Sound.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
-  Context (hg : genv_ok g) (hnoind : no_inductives Σ.1).
+  Context (hg : genv_ok g).
 
   Context (hconst : forall c cb u v γ,
     declared_constant Σ c cb -> consistent_instance_ext Σ cb.(cst_universes) u ->
@@ -522,16 +522,18 @@ Section Sound.
     apply h. now apply nth_error_In in hk.
   Qed.
 
-  Lemma ctor_mem Γ ind i u args s mdecl idecl cdecl :
+  Lemma ctor_mem Γ ind i u args mdecl idecl cdecl :
     declared_constructor Σ (ind, i) mdecl idecl cdecl ->
     #|args| = context_assumptions (List.rev (cstr_telescope ind mdecl cdecl u)) ->
-    context_subst (cstr_telescope ind mdecl cdecl u) args s ->
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       tsat g v (List.rev (cstr_telescope ind mdecl cdecl u)) γ (map (interp g v γ) args)) ->
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
       interp g v γ (tConstruct ind i u args) ∈ interp g v γ (cstr_node_type ind mdecl cdecl u args)).
   Proof.
-    intros [hd hk] hlen hcs [hs].
+    intros [hd hk] hlen [hs].
+    have hcs := @mk_ctx_subst_spec (cstr_telescope ind mdecl cdecl u) args
+                  ltac:(rw hlen context_assumptions_rev; reflexivity).
+    set (s := mk_ctx_subst _ args) in hcs.
     have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
     destruct (ctor_closed hcl hk) as [hca [hidx _]].
     constructor. intros v γ hv hγ.
@@ -570,8 +572,7 @@ Section Sound.
   Proof.
     intros hdc hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw hs].
     split; [cbn; rw (declared_name_In _ _ _ (proj1 (proj1 hdc))) hw; reflexivity|].
-    exact (ctor_mem Γ ind i u args _ mdecl idecl cdecl hdc (ctx_inst_length hinst)
-             (ctx_inst_context_subst (ctx_inst_impl _ _ _ _ _ hinst (fun t T h => h.1))) hs).
+    exact (ctor_mem Γ ind i u args mdecl idecl cdecl hdc (ctx_inst_length hinst) hs).
   Qed.
 
   (** ** Matches *)
@@ -1244,26 +1245,259 @@ Section Sound.
                ltac:(now rw -sort_eq) allowed_elim hcons hv hbs hcv).
   Qed.
 
-  Ltac ind_contra :=
-    exfalso;
-    match goal with
-    | h : declared_inductive _ _ _ _ |- _ =>
-        exact (no_inductives_declared _ _ _ hnoind (proj1 h))
-    | h : declared_constructor _ _ _ _ _ |- _ =>
-        exact (no_inductives_declared _ _ _ hnoind (proj1 (proj1 h)))
-    | h : declared_projection _ _ _ _ _ _ |- _ =>
-        exact (no_inductives_declared _ _ _ hnoind (proj1 (proj1 (proj1 h))))
-    | h : is_true (wf_fixpoint _ _) |- _ =>
-        exact (no_inductives_wf_fixpoint _ _ hnoind h)
-    | h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h)
-    end.
+  (** ** The fragment: no projections and no fixpoints *)
+
+  Context (hnoproj : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    idecl.(ind_projs) = []).
+  Context (hnofix : forall mfix, wf_fixpoint Σ mfix -> False).
+
+  Lemma no_projection p mdecl idecl cdecl pdecl :
+    declared_projection Σ p mdecl idecl cdecl pdecl -> False.
+  Proof.
+    intros [[hd _] [hp _]]. rw (hnoproj _ _ _ hd) in hp. destruct (proj_arg p); discriminate.
+  Qed.
+
+  (** ** Conversion and the membership of its left side
+
+      [cumul_Case] has no typing premise for its scrutinee, and the branch a
+      match selects is only known for a scrutinee in the inductive's carrier.
+      A conversion's induction hypothesis therefore also says that its left
+      side inhabits the type the conversion is at. *)
+
+  Definition Mem (Γ : context) (t T : term) : Type :=
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           interp g v γ t ∈ interp g v γ T).
+
+  Definition Pcm (Γ : context) (pb : conv_pb) (t u A : term) : Type :=
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           interp g v γ t ∈ interp g v γ A ∧ interp g v γ t ≡ interp g v γ u).
+
+  Lemma pcm_mem {Γ pb t u A} : Pcm Γ pb t u A -> Mem Γ t A.
+  Proof. intros [h]. constructor. intros v γ hv hγ. exact (fstS (h v γ hv hγ)). Qed.
+
+  Lemma pcm_eq {Γ pb t u A} : Pcm Γ pb t u A -> Pcu Γ pb t u A.
+  Proof. intros [h]. constructor. intros v γ hv hγ. exact (sndS (h v γ hv hγ)). Qed.
+
+  Lemma pcm_intro {Γ pb t u A} : Mem Γ t A -> Pcu Γ pb t u A -> Pcm Γ pb t u A.
+  Proof.
+    intros [h1] [h2]. constructor. intros v γ hv hγ.
+    split; [exact (h1 v γ hv hγ)|exact (h2 v γ hv hγ)].
+  Qed.
+
+  Lemma pcm_rhs {Γ pb t u A} : Mem Γ u A -> Pcu Γ pb t u A -> Pcm Γ pb t u A.
+  Proof.
+    intros [h1] [h2]. constructor. intros v γ hv hγ. split; [|exact (h2 v γ hv hγ)].
+    exact (transpS (fun x => x ∈ _) (sym (h2 v γ hv hγ)) (h1 v γ hv hγ)).
+  Qed.
+
+  Abbreviation CPΓ := (fun Δ t u A => (cumulSpec0 typing Σ Δ Conv t u A × Pcm Δ Conv t u A)%type).
+
+  Lemma cumul_ctx_inst_left {R : context -> term -> term -> term -> Type}
+      {Q : context -> term -> term -> Type} {Γ args args' T} :
+    cumul_ctx_inst R Γ args args' T -> (forall t u A, R Γ t u A -> Q Γ t A) -> ctx_inst Q Γ args T.
+  Proof.
+    induction 1 as [|na s t i i' inst inst' Δ r _ IH|na s b t inst inst' Δ _ IH]; intros h.
+    - constructor.
+    - constructor; [exact (h _ _ _ r)|exact (IH h)].
+    - constructor. exact (IH h).
+  Qed.
+
+  Lemma mem_tsat Γ args T :
+    ctx_inst (fun Δ t A => Mem Δ t A) Γ args T ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           tsat g v T γ (map (interp g v γ) args)).
+  Proof.
+    intros h. constructor. intros v γ hv hγ.
+    apply (ctx_inst_tsat g v (fun γ => sat_ctx g v γ Γ) Γ args T); [|exact hγ].
+    eapply ctx_inst_impl; [exact h|]. intros t U [hs]. constructor.
+    intros γ' hγ'. exact (hs v γ' hv hγ').
+  Qed.
+
+  Lemma cumul_ctx_inst_sem Γ args args' T :
+    cumul_ctx_inst CPΓ Γ args args' T ->
+    (#|args| = context_assumptions T) ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           tsat g v T γ (map (interp g v γ) args)) ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           map (interp g v γ) args ≡ map (interp g v γ) args').
+  Proof.
+    intros h.
+    have hl := @cumul_ctx_inst_left _ (fun Δ t A => Mem Δ t A) _ _ _ _ h (fun t u A r => pcm_mem r.2).
+    split; [exact (ctx_inst_length hl)|split; [exact (mem_tsat _ _ _ hl)|]].
+    apply (cumul_ctx_inst_eq _ _ _ T). eapply cumul_ctx_inst_impl; [exact h|].
+    intros t u A [r hr]. exact (r, pcm_eq hr).
+  Qed.
+
+  Lemma inst_agree_cmp v u u' :
+    satisfies v (global_ext_constraints Σ) ->
+    cmp_universe_instance (compare_universe Σ Conv) u u' -> inst_agree u u' v v.
+  Proof. intros hv e. split; [reflexivity|]. exact (instance_val _ v u u' hv e). Qed.
+
+  (** ** Congruence of a match *)
+
+  Lemma case_val_cong v γ ci (p p' : predicate term) brs pv pv' cv cv' :
+    inst_agree p.(puinst) p'.(puinst) v v -> pv ≡ pv' -> cv ≡ cv' ->
+    case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs pv' cv'.
+  Proof.
+    intros hu hp hc.
+    refine (transpS (fun x => case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs x cv') hp _).
+    refine (transpS (fun x => case_val g v γ ci p brs pv cv ≡ case_val g v γ ci p' brs pv x) hc _).
+    unfold case_val. apply fequal. apply mapi_eqS.
+    induction brs as [|br brs IH]; constructor; [|exact IH].
+    constructor. intros k. apply interp_ext. intros i. unfold ctx_env.
+    destruct (i <? #|bcontext br|); [|reflexivity].
+    apply (fequal (fun l => nth i l ∅)). destruct hg as [_ [_ [_ hb]]].
+    exact (hb _ _ _ _ v v pv cv hu).
+  Qed.
+
+  Lemma all3_nth {A B C} {P : A -> B -> C -> Type} {l1 l2 l3 n x} :
+    All3 P l1 l2 l3 -> nth_error l1 n = Some x ->
+    ∑ y z, (nth_error l2 n = Some y) × (nth_error l3 n = Some z) × P x y z.
+  Proof.
+    induction 1 as [|a b c l1 l2 l3 h _ IH] in n |- *; destruct n; cbn; intros e; try discriminate.
+    - injection e as <-. exact (b; (c; (eq_refl, (eq_refl, h)))).
+    - exact (IH _ e).
+  Qed.
+
+  Lemma sat_ctx_same_shape v E Δ Δ' Γ :
+    All2 same_shape Δ Δ' -> sat_ctx g v E (Δ ++ Γ) -> sat_ctx g v E (Δ' ++ Γ).
+  Proof.
+    induction 1 as [|d d' Δ Δ' [hb ht] _ IH] in E |- *; cbn; [intros h; exact h|].
+    intros [h1 [h2 h3]]. split; [exact (IH _ h1)|]. rw -hb -ht. split; [exact h2|exact h3].
+  Qed.
+
+  Lemma same_shape_via Δ Δ' X :
+    All2 same_shape Δ X -> All2 same_shape Δ' X -> All2 same_shape Δ Δ'.
+  Proof.
+    induction 1 as [|d x Δ X [hb ht] _ IH] in Δ' |- *; intros h.
+    - inversion h. constructor.
+    - inversion h as [|d' x' Δ'' X' [hb' ht'] h']. subst.
+      constructor; [split; congruence|exact (IH _ h')].
+  Qed.
+
+  Lemma branch_ctx_same_shape ci mdecl idecl p br ptm k cdecl :
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci mdecl cdecl) ->
+    All2 same_shape (case_branch_type ci mdecl idecl p br ptm k cdecl).1
+      (inst_case_branch_context p br).
+  Proof.
+    intros heq. rw case_branch_type_fst.
+    have hbl : #|forget_types br.(bcontext)| =
+               #|inst_case_context p.(pparams) p.(puinst) (cstr_branch_context ci mdecl cdecl)|.
+    { unfold forget_types. rw length_map inst_case_context_length. exact (All2_length heq). }
+    have h1 := map2_set_binder_name_same_shape _ _ hbl.
+    have h2 := same_shape_inst_case_context p.(pparams) p.(puinst) _ _ (eq_upto_names_same_shape _ _ heq).
+    apply All2_rev in h1, h2. rw !List.rev_involutive in h1 h2.
+    exact (same_shape_via _ _ _ h1 h2).
+  Qed.
+
+  Lemma case_cong Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl :
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := case_motive predctx p in
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    compare_sort Σ Conv ps ps' ->
+    case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
+      Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
+      Σ Γ ci p ps mdecl idecl ptm brs ->
+    case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
+      Σ Γ ci p' ps' mdecl idecl indices' (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+    cumul_predicate CPΓ (compare_universe Σ Conv) Γ p p'
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) ps ->
+    Pcm Γ Conv c c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    cumul_branches CPΓ Γ p brs brs' typs ->
+    Pcu Γ pb (tCase ci p c brs) (tCase ci p' c' brs') (case_type predctx p indices c).
+  Proof.
+    intros predctx ptm hd eps hsc hbt hsc' [hpars [hu _]] [hc] hbrs.
+    destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
+                     not_cofinite no_eta indices_eq sort_eq].
+    destruct hsc' as [_ wf_pred' _ _ _ _ _ _ _ _ _ sort_eq'].
+    destruct hbt as [wf_brs brs_ty].
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+    have hpp : #|p.(pparams)| = mdecl.(ind_npars) by apply wf_pred.
+    have hpp' : #|p'.(pparams)| = mdecl.(ind_npars) by apply wf_pred'.
+    destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
+                (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hcs].
+    destruct (cumul_ctx_inst_sem _ _ _ _ hpars) as [_ [_ [hpe]]].
+    constructor. intros v γ hv hγ. rw !interp_tCase sort_eq sort_eq'.
+    rw -(eq_sort_propositional _ _ _ eps).
+    destruct (Sort.is_propositional ps) eqn:hps; [reflexivity|].
+    set (pv := map (interp g v γ) (pparams p)).
+    set (cv := interp g v γ c).
+    assert (hpv : pv ≡ map (interp g v γ) (pparams p')).
+    { have e1 : firstn mdecl.(ind_npars) (map (interp g v γ) (pparams p ++ pindices p)) = pv.
+      { unfold pv. rw map_app firstn_app_left; [len; lia|reflexivity]. }
+      have e2 : firstn mdecl.(ind_npars) (map (interp g v γ) (pparams p' ++ pindices p')) =
+                map (interp g v γ) (pparams p').
+      { rw map_app firstn_app_left; [len; lia|reflexivity]. }
+      rw -e1 -e2. exact (fequal (firstn _) (hpe v γ hv hγ)). }
+    destruct (hc v γ hv hγ) as [hcm hce].
+    refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
+                       (inst_agree_cmp v _ _ hv hu) hpv hce)).
+    cbn [interp] in hcm. rw map_app in hcm.
+    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd) hcm) as hcm'.
+    apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
+    destruct hcm' as [k [bs [hcv hfit]]].
+    unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
+      [|destruct hfit].
+    destruct hfit as [hbl [hbs _]].
+    apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
+    destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk) as [br [hbr [heq [hwfl _]]]].
+    destruct (all3_nth hbrs hbr) as [br' [ty [hbr' [_ [heq' [_ [hb]]]]]]].
+    have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
+      by (rw (All2_length heq); apply cstr_branch_context_length).
+    have hbcl' : #|br'.(bcontext)| = #|cdecl.(cstr_args)| by (rw -(All2_length heq'); exact hbcl).
+    refine (trans (case_select v γ ci p brs mdecl idecl k cdecl br bs pv cv ps hd hk hbr hbcl hbl'
+                     hps allowed_elim hcons hv hbs hcv) _).
+    refine (trans _ (sym (case_select v γ ci p brs' mdecl idecl k cdecl br' bs pv cv ps hd hk hbr'
+                            hbcl' hbl' hps allowed_elim hcons hv hbs hcv))).
+    set (E := branch_env v mdecl cdecl (puinst p) pv bs γ).
+    have hsatE := branch_env_sat v γ Γ ci mdecl idecl p br k cdecl s bs hd hk hcs heq hwfl hv hγ hbs.
+    have hsat := sat_ctx_same_shape v E _ _ Γ (branch_ctx_same_shape _ _ _ p br _ k cdecl heq) hsatE.
+    exact (sndS (hb v E hv hsat)).
+  Qed.
+
+  (** ** Record η, for records without fields *)
+
+  Lemma unit_val mdecl idecl cdecl u v args x :
+    idecl.(ind_ctors) = [cdecl] -> context_assumptions cdecl.(cstr_args) = 0 ->
+    x ∈ ind_sem g mdecl idecl u v args -> x ≡ ctor_val idecl 0 [].
+  Proof.
+    intros hc ha hx. unfold ind_sem in hx. apply ZFincomp in hx.
+    destruct (sndS hx) as [k [bs [hxv hfit]]].
+    unfold ctor_fits in hfit. rw hc in hfit.
+    destruct k as [|k]; [|destruct k; destruct hfit].
+    cbn in hfit. destruct hfit as [hbl _]. rw ha in hbl.
+    destruct bs as [|b bs]; [exact hxv|].
+    apply (eqS_nat_elim _ _ _ hbl). intros e. discriminate.
+  Qed.
+
+  Lemma eta_record_eq Γ pb ind mdecl idecl cdecl univ args t u :
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    Mem Γ t (tInd ind univ args) -> Mem Γ u (tInd ind univ args) ->
+    Pcu Γ pb t u (tInd ind univ args).
+  Proof.
+    intros [hd hk] he [ht] [hu].
+    assert (hc : ind_ctors idecl = [cdecl] /\ context_assumptions cdecl.(cstr_args) = 0).
+    { revert he hk. unfold eta_record. rw (hnoproj _ _ _ hd).
+      destruct (ind_ctors idecl) as [|c0 [|c1 cs]]; cbn; try (intros he; discriminate he).
+      destruct (ind_indices idecl); [|intros he; discriminate he].
+      intros he hk. injection hk as <-. split; [reflexivity|]. destruct (context_assumptions (cstr_args c0)); [reflexivity|discriminate he]. }
+    destruct hc as [hc ha].
+    constructor. intros v γ hv hγ.
+    have hi := hind ind mdecl idecl univ v (map (interp g v γ) args) hd.
+    refine (trans (unit_val mdecl idecl cdecl univ v _ _ hc ha
+                     (transpS (fun X => _ ∈ X) hi (ht v γ hv hγ))) _).
+    exact (sym (unit_val mdecl idecl cdecl univ v _ _ hc ha
+                  (transpS (fun X => _ ∈ X) hi (hu v γ hv hγ)))).
+  Qed.
+
+  (** ** Soundness *)
 
   Theorem model_sound :
     (forall Γ t T, Σ ;;; Γ |- t : T -> Pty Γ t T) ×
-    (forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A -> Pcu Γ pb t u A).
+    (forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A -> Pcm Γ pb t u A).
   Proof.
-    apply (typing_cumulSpec0_ind Σ Pty Pcu).
-    all: try (intros; ind_contra).
+    apply (typing_cumulSpec0_ind Σ Pty Pcm).
     - (* type_Rel *)
       intros Γ n decl _ hn. split.
       + cbn. apply Nat.ltb_lt. now apply nth_error_Some_length in hn.
@@ -1315,75 +1549,193 @@ Section Sound.
     - (* type_Const *)
       intros Γ cst u decl _ hd hu. split; [cbn; exact (declared_name_In _ _ _ hd)|].
       constructor. intros v γ hv _. exact (hconst cst decl u v γ hd hu hv).
+    - (* type_Ind *)
+      intros Γ ind u args mdecl idecl _ hd hu hinst. exact (sound_tInd Γ ind u args mdecl idecl hd hu hinst).
+    - (* type_Construct *)
+      intros Γ ind i u args mdecl idecl cdecl _ hd hu hinst.
+      exact (sound_tConstruct Γ ind i u args mdecl idecl cdecl hd hu hinst).
+    - (* type_Case *)
+      intros Γ ci p c brs indices ps mdecl idecl predctx ptm hd _ _ _ [hwc hc] hsc hbt _ hct.
+      split.
+      + have hwb := case_branches_wfm Γ ci mdecl idecl p ps brs hbt.
+        destruct hsc as [_ _ _ _ _ _ _ ind_inst _ _ _ _].
+        destruct (ctx_inst_sem _ _ _ ind_inst) as [hwi _].
+        cbn. rw (declared_name_In _ _ _ (proj1 hd)) hwc.
+        rw forallb_app in hwi. apply andb_prop in hwi. destruct hwi as [-> _]. now rw hwb.
+      + exact (case_mem Γ ci p c brs indices ps mdecl idecl hd hc hsc hbt hct).
+    - (* type_Proj *)
+      intros Γ p c u mdecl idecl cdecl pdecl args s hdp. exfalso. exact (no_projection _ _ _ _ _ hdp).
+    - (* type_Fix *)
+      intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
+    - (* type_CoFix *)
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* type_Cumul *)
       intros Γ t A B s _ [hwt [ht]] _ _ _ [hAB]. split; [exact hwt|].
       constructor. intros v γ hv hγ.
-      exact (transpS (fun X => _ ∈ X) (hAB v γ hv hγ) (ht v γ hv hγ)).
+      exact (transpS (fun X => _ ∈ X) (sndS (hAB v γ hv hγ)) (ht v γ hv hγ)).
     - (* cumul_Trans *)
       intros Γ pb t u w A _ _ [h1] _ [h2]. constructor. intros v γ hv hγ.
-      exact (trans (h1 v γ hv hγ) (h2 v γ hv hγ)).
+      destruct (h1 v γ hv hγ) as [m1 e1].
+      split; [exact m1|exact (trans e1 (sndS (h2 v γ hv hγ)))].
     - (* cumul_Sym *)
-      intros Γ pb t u A _ [h]. constructor. intros v γ hv hγ. exact (sym (h v γ hv hγ)).
+      intros Γ pb t u A _ [h]. constructor. intros v γ hv hγ.
+      destruct (h v γ hv hγ) as [m e].
+      split; [exact (transpS (fun x => x ∈ _) e m)|exact (sym e)].
     - (* cumul_Refl *)
-      intros. constructor. intros. reflexivity.
+      intros Γ pb t A _ [_ [h]]. constructor. intros v γ hv hγ.
+      split; [exact (h v γ hv hγ)|reflexivity].
     - (* cumul_Cumul *)
-      intros Γ pb t u A B s _ [h] _ _ _ _. exact (box h).
+      intros Γ pb t u A B s _ [h] _ _ _ [hAB]. constructor. intros v γ hv hγ.
+      destruct (h v γ hv hγ) as [m e].
+      split; [exact (transpS (fun X => _ ∈ X) (sndS (hAB v γ hv hγ)) m)|exact e].
+    - (* cumul_Ind *)
+      intros Γ pb i u u' args args' mdecl idecl _ hd hu _ e hargs.
+      destruct (cumul_ctx_inst_sem _ _ _ _ hargs) as [hl [hs [he]]].
+      apply pcm_intro; [exact (ind_mem Γ i u args mdecl idecl hd hu hl hs)|].
+      constructor. intros v γ hv hγ. cbn [interp].
+      destruct hg as [_ [hi _]].
+      refine (trans (hi i u u' v v _ (inst_agree_cmp v u u' hv e)) _).
+      exact (fequal (g.(g_ind) i u' v) (he v γ hv hγ)).
+    - (* cumul_Construct *)
+      intros Γ pb i k u u' args args' mdecl idecl cdecl _ hd hu _ e hargs.
+      destruct (cumul_ctx_inst_sem _ _ _ _ hargs) as [hl [hs [he]]].
+      apply pcm_intro; [exact (ctor_mem Γ i k u args mdecl idecl cdecl hd hl hs)|].
+      constructor. intros v γ hv hγ. cbn [interp].
+      destruct hg as [_ [_ [hk _]]].
+      refine (trans (hk i k u u' v v _ (inst_agree_cmp v u u' hv e)) _).
+      exact (fequal (g.(g_ctor) i k u' v) (he v γ hv hγ)).
     - (* cumul_Sort *)
-      intros Γ pb s s' _ _ _ e. constructor. intros v γ hv _. cbn.
-      unfold interp_sort. now rw (to_csort_eq _ v s s' hv e).
+      intros Γ pb s s' _ _ _ e. apply pcm_rhs.
+      + constructor. intros v γ _ _. cbn.
+        unfold interp_sort. rw to_csort_super.
+        destruct (Sort.to_csort v s'); [apply prop_in_univ|apply prop_in_univ|].
+        apply ZFuniv_hierarchy.
+      + constructor. intros v γ hv _. cbn.
+        unfold interp_sort. now rw (to_csort_eq _ v s s' hv e).
     - (* cumul_Const *)
-      intros Γ pb c decl u u' _ _ _ _ e. constructor. intros v γ hv _. cbn.
-      apply hg. split; [reflexivity|]. exact (instance_val _ v u u' hv e).
+      intros Γ pb c decl u u' _ hd hu _ e. apply pcm_intro.
+      + constructor. intros v γ hv _. exact (hconst c decl u v γ hd hu hv).
+      + constructor. intros v γ hv _. cbn.
+        apply hg. split; [reflexivity|]. exact (instance_val _ v u u' hv e).
     - (* cumul_App *)
       intros Γ pb na na' t t' u u' A A' B B' sA sA' sB sB' _ _ _ esB _ _ _ _ _ _ _ [ht] _ [hu].
-      constructor. intros v γ hv hγ. cbn.
-      rw -(eq_sort_propositional _ _ _ esB).
-      destruct Sort.is_propositional; [reflexivity|].
-      exact (fequal2 app (ht v γ hv hγ) (hu v γ hv hγ)).
+      constructor. intros v γ hv hγ.
+      destruct (ht v γ hv hγ) as [htm hte]. destruct (hu v γ hv hγ) as [hum hue].
+      split.
+      + cbn. refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
+        cbn in htm. destruct (Sort.is_propositional sB).
+        * exact (propPi_app _ _ _ _ htm hum).
+        * exact (app_in_pi _ _ _ _ _ htm hum).
+      + cbn. rw -(eq_sort_propositional _ _ _ esB).
+        destruct Sort.is_propositional; [reflexivity|].
+        exact (fequal2 app hte hue).
     - (* cumul_Lambda *)
-      intros Γ pb na na' ty ty' codom codom' s s' s2 s2' t t' _ _ _ es2 _ hty _ [hty'] _ _ _ [ht].
-      destruct (lift_sort hty) as [[_ [_ [htyv]]] _].
-      constructor. intros v γ hv hγ. cbn.
-      rw -(eq_sort_propositional _ _ _ es2).
-      destruct Sort.is_propositional; [reflexivity|].
-      apply lam_ext; [exact (hty' v γ hv hγ)|].
-      intros a ha. apply (ht v (scons a γ) hv). cbn.
-      split; [exact hγ|split; [exact ha|exact ttS]].
+      intros Γ pb na na' ty ty' codom codom' s s' s2 s2' t t' _ _ _ es2 _ hty _ [hty'] _ [hcod] _ [ht].
+      constructor. intros v γ hv hγ.
+      assert (hext : forall a, a ∈ interp g v γ ty -> sat_ctx g v (scons a γ) (Γ ,, vass na s ty)).
+      { intros a ha. cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
+      split.
+      + cbn. destruct (Sort.is_propositional s2) eqn:hs2.
+        * apply empty_in_propPi. intros a ha.
+          pose proof (fstS (hcod v _ hv (hext a ha))) as hBa.
+          pose proof (fstS (ht v _ hv (hext a ha))) as hta.
+          rw interp_tSort (interp_sort_prop v s2 hs2) in hBa.
+          exact (transpS (fun X => X ∈ _) (in_prop_empty _ _ hBa hta) hta).
+        * apply lam_in_pi.
+          -- intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (hcod v _ hv (hext a ha))).
+          -- intros a ha. exact (fstS (ht v _ hv (hext a ha))).
+      + cbn. rw -(eq_sort_propositional _ _ _ es2).
+        destruct Sort.is_propositional; [reflexivity|].
+        apply lam_ext; [exact (sndS (hty' v γ hv hγ))|].
+        intros a ha. exact (sndS (ht v (scons a γ) hv (hext a ha))).
     - (* cumul_Prod *)
       intros Γ pb na na' a a' b b' s1 s1' s2 s2' _ es1 _ es2 _ ha _ [haa] _ [hbb].
-      constructor. intros v γ hv hγ. cbn.
-      rw -(eq_sort_propositional _ _ _ es2) (lvl_product_eq _ v s1 s2 s1' s2' hv es1 es2).
-      assert (hb : ∀ x ∈ interp g v γ a,
-                 interp g v (scons x γ) b ≡ interp g v (scons x γ) b').
-      { intros x hx. apply (hbb v (scons x γ) hv). cbn.
-        split; [exact hγ|split; [exact hx|exact ttS]]. }
-      destruct Sort.is_propositional.
-      + apply propPi_ext; [exact (haa v γ hv hγ)|exact hb].
-      + apply setPi_ext; [exact (haa v γ hv hγ)|exact hb].
+      destruct (lift_sort ha) as [[_ [_ [ha']]] _].
+      constructor. intros v γ hv hγ.
+      assert (hext : forall x, x ∈ interp g v γ a -> sat_ctx g v (scons x γ) (Γ ,, vass na s1 a)).
+      { intros x hx. cbn. split; [exact hγ|split; [exact hx|exact ttS]]. }
+      split.
+      + apply product_sorted.
+        * exact (ha' v γ hv hγ).
+        * intros x hx. exact (fstS (hbb v (scons x γ) hv (hext x hx))).
+      + cbn. rw -(eq_sort_propositional _ _ _ es2) (lvl_product_eq _ v s1 s2 s1' s2' hv es1 es2).
+        assert (hb : ∀ x ∈ interp g v γ a,
+                   interp g v (scons x γ) b ≡ interp g v (scons x γ) b').
+        { intros x hx. exact (sndS (hbb v (scons x γ) hv (hext x hx))). }
+        destruct Sort.is_propositional.
+        * apply propPi_ext; [exact (sndS (haa v γ hv hγ))|exact hb].
+        * apply setPi_ext; [exact (sndS (haa v γ hv hγ))|exact hb].
     - (* cumul_LetIn *)
       intros Γ pb na na' t t' ty ty' codom codom' s s' s2 u u' _ _ _ ht _ [htt] _ _ _ _ _ [huu].
       destruct (lift_sort ht) as [_ [_ [_ [htv]]]].
-      constructor. intros v γ hv hγ. cbn.
-      refine (trans (huu v (scons (interp g v γ t) γ) hv _) _).
-      + cbn. split; [exact hγ|split; [exact (htv v γ hv hγ)|reflexivity]].
-      + apply interp_ext. intros [|n]; [exact (htt v γ hv hγ)|reflexivity].
+      constructor. intros v γ hv hγ.
+      assert (hsat : sat_ctx g v (scons (interp g v γ t) γ) (Γ ,, vdef na s t ty)).
+      { cbn. split; [exact hγ|split; [exact (htv v γ hv hγ)|reflexivity]]. }
+      destruct (huu v _ hv hsat) as [hum hue].
+      split.
+      + cbn. exact (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) hum).
+      + cbn. refine (trans hue _).
+        apply interp_ext. intros [|n]; [exact (sndS (htt v γ hv hγ))|reflexivity].
+    - (* cumul_Case *)
+      intros Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl predctx ptm
+        predctx' ptm' hd eps _ _ hsc hbt _ hct _ _ hsc' _ hpred _ hc hbrs _ _.
+      apply pcm_intro; [exact (case_mem Γ ci p c brs indices ps mdecl idecl hd (pcm_mem hc) hsc hbt hct)|].
+      exact (case_cong Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
+               hd eps hsc hbt hsc' hpred hc hbrs).
+    - (* cumul_Proj *)
+      intros Γ pb p c c' u u' mdecl idecl cdecl pdecl args args' s s' hdp.
+      exfalso. exact (no_projection _ _ _ _ _ hdp).
+    - (* cumul_Fix *)
+      intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
+    - (* cumul_CoFix *)
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* cumul_beta *)
       intros Γ pb na A t a B sA sB _ _ [_ [hB]] _ [_ [ht]] _ [_ [ha]].
-      constructor. intros v γ hv hγ. cbn.
-      refine (trans _ (sym (interp_subst0 _ _ _ _ _))).
-      pose proof (ha v γ hv hγ) as hav.
-      assert (hext : sat_ctx g v (scons (interp g v γ a) γ) (Γ ,, vass na sA A)).
-      { cbn. split; [exact hγ|split; [exact hav|exact ttS]]. }
-      destruct (Sort.is_propositional sB) eqn:hsB.
-      + pose proof (hB v _ hv hext) as hBa. rw interp_tSort (interp_sort_prop v sB hsB) in hBa.
-        exact (sym (in_prop_empty _ _ hBa (ht v _ hv hext))).
-      + exact (app_lam _ _ _ hav).
+      apply pcm_rhs.
+      + constructor. intros v γ hv hγ.
+        refine (transp2S (fun x X => x ∈ X) (sym (interp_subst0 _ _ _ _ _))
+                  (sym (interp_subst0 _ _ _ _ _)) _).
+        apply ht; [exact hv|]. cbn. split; [exact hγ|split; [exact (ha v γ hv hγ)|exact ttS]].
+      + constructor. intros v γ hv hγ. cbn.
+        refine (trans _ (sym (interp_subst0 _ _ _ _ _))).
+        pose proof (ha v γ hv hγ) as hav.
+        assert (hext : sat_ctx g v (scons (interp g v γ a) γ) (Γ ,, vass na sA A)).
+        { cbn. split; [exact hγ|split; [exact hav|exact ttS]]. }
+        destruct (Sort.is_propositional sB) eqn:hsB.
+        * pose proof (hB v _ hv hext) as hBa. rw interp_tSort (interp_sort_prop v sB hsB) in hBa.
+          exact (sym (in_prop_empty _ _ hBa (ht v _ hv hext))).
+        * exact (app_lam _ _ _ hav).
     - (* cumul_zeta *)
-      intros. constructor. intros v γ hv hγ. cbn. exact (sym (interp_subst0 _ _ _ _ _)).
+      intros Γ pb na A t a B sA sB hab _ [_ [ht]] _ _.
+      destruct (lift_sort hab) as [_ [_ [_ [ha]]]].
+      apply pcm_rhs.
+      + constructor. intros v γ hv hγ.
+        refine (transp2S (fun x X => x ∈ X) (sym (interp_subst0 _ _ _ _ _))
+                  (sym (interp_subst0 _ _ _ _ _)) _).
+        apply ht; [exact hv|]. cbn. split; [exact hγ|split; [exact (ha v γ hv hγ)|reflexivity]].
+      + constructor. intros v γ hv hγ. cbn. exact (sym (interp_subst0 _ _ _ _ _)).
     - (* cumul_rel *)
-      intros Γ pb i body decl _ hn hb. constructor. intros v γ hv hγ. cbn.
-      destruct (sat_ctx_nth g v Γ γ i decl hγ hn) as [_ h]. rw hb in h.
-      exact (trans h (sym (interp_lift0 _ _ _ _ _))).
+      intros Γ pb i body decl _ hn hb. apply pcm_intro.
+      + constructor. intros v γ hv hγ.
+        destruct (sat_ctx_nth g v Γ γ i decl hγ hn) as [h _]. cbn.
+        exact (transpS (fun X => γ i ∈ X) (sym (interp_lift0 _ _ _ _ _)) h).
+      + constructor. intros v γ hv hγ. cbn.
+        destruct (sat_ctx_nth g v Γ γ i decl hγ hn) as [_ h]. rw hb in h.
+        exact (trans h (sym (interp_lift0 _ _ _ _ _))).
+    - (* cumul_iota_rel *)
+      intros Γ pb ci mdecl idecl cdecl c u args p ps brs br indices predctx ptm hd _ _ _ [_ hcm] _
+        hk hinst heqty _ _ hsc hbt _ hct hbr hlen.
+      apply pcm_intro.
+      + exact (case_mem Γ ci p _ brs indices ps mdecl idecl hd hcm hsc hbt hct).
+      + exact (sound_iota_rel Γ pb ci mdecl idecl cdecl c u args p ps brs br indices
+                 hd hk hinst heqty hsc hbt hbr hlen).
+    - (* cumul_iota_irrel *)
+      intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm hd hirr hall _ hc _ _ _
+        hsc hbt _ hct hk0 hbr0 cbty _ _ ci_br get_proj.
+      apply pcm_intro.
+      + exact (case_mem Γ ci p c brs indices ps mdecl idecl hd hc.2 hsc hbt hct).
+      + exact (sound_iota_irrel Γ pb ci mdecl idecl cdecl indices c p ps brs br
+                 hd hirr hall hc hsc hbt hk0 hbr0).
     - (* cumul_fix *)
       intros Γ pb mfix idx args narg fn arg Targ T _ [hw _]. exfalso.
       pose proof (wfm_mkApps _ _ _ _ hw) as h. discriminate h.
@@ -1391,10 +1743,15 @@ Section Sound.
       intros Γ pb p u pars sp mfix idx args narg fn T _ [hw _]. exfalso.
       cbn in hw. rtoProp. pose proof (wfm_mkApps _ _ _ _ H0) as h. discriminate h.
     - (* cumul_delta *)
-      intros Γ pb c decl body hd u _ _ hb. constructor. intros v γ hv _. cbn.
+      intros Γ pb c decl body hd u _ [_ hm] hb. apply pcm_intro; [exact hm|].
+      constructor. intros v γ hv _. cbn.
       exact (hdelta c decl body u v γ hd hb).
+    - (* cumul_proj *)
+      intros Γ pb p u pars sp mdecl idecl cdecl pdecl args u' arg T _ _ _ _ _ hdp.
+      exfalso. exact (no_projection _ _ _ _ _ hdp).
     - (* cumul_PI *)
       intros Γ pb t u A _ [_ [ht]] _ [_ [hu]] [s [[_ [_ [hA]]] hrel]].
+      apply pcm_intro; [exact (box ht)|].
       constructor. intros v γ hv hγ.
       pose proof (hA v γ hv hγ) as hAv. cbn in hAv.
       rw (interp_sort_prop v s (irrelevant_propositional s hrel)) in hAv.
@@ -1402,17 +1759,22 @@ Section Sound.
       exact (oneS_unique _ _ _ hAv (ht v γ hv hγ) (hu v γ hv hγ)).
     - (* cumul_η_fun *)
       intros Γ pb na t u A B sA sB hA _ _ _ [_ [ht]] _ [_ [hu]] _ [happ].
-      destruct (lift_sort hA) as [_ _].
+      apply pcm_intro; [exact (box ht)|].
       constructor. intros v γ hv hγ.
       pose proof (ht v γ hv hγ) as htv. pose proof (hu v γ hv hγ) as huv. cbn in htv, huv.
       destruct (Sort.is_propositional sB) eqn:hsB.
       + exact (oneS_unique _ _ _ (propPi_sub _ _) htv huv).
       + apply (pi_funext _ _ _ _ _ htv huv). intros a ha.
-        pose proof (happ v (scons a γ) hv) as e. cbn in e. rw hsB in e.
-        refine (trans _ (trans (e _) _)).
+        assert (hsat : sat_ctx g v (scons a γ) (Γ ,, vass na sA A)).
+        { cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
+        pose proof (sndS (happ v (scons a γ) hv hsat)) as e. cbn in e. rw hsB in e.
+        refine (trans _ (trans e _)).
         * exact (fequal (fun X => app X a) (sym (interp_lift0 _ _ _ _ _))).
-        * split; [exact hγ|split; [exact ha|exact ttS]].
         * exact (fequal (fun X => app X a) (interp_lift0 _ _ _ _ _)).
+    - (* cumul_η_record *)
+      intros Γ pb t u ind mdecl idecl cdecl univ args hdc he _ [_ ht] _ [_ hu] _ _.
+      apply pcm_intro; [exact ht|].
+      exact (eta_record_eq Γ pb ind mdecl idecl cdecl univ args t u hdc he ht hu).
   Qed.
 
 End Sound.
