@@ -1801,6 +1801,84 @@ Proof.
   rewrite !length_case_indices, Hp, Hi. reflexivity.
 Qed.
 
+(** ** 9i. The invariant along the ι contraction *)
+
+Definition brfrag Σ (bs : list (option T.term)) : bool :=
+  forallb (fun b => match b with Some b => rfrag Σ b | None => true end) bs.
+
+Lemma brfrag_bsub Σ s k bs : brfrag Σ bs = true -> forallb (rfrag Σ) s = true -> brfrag Σ (bsub s k bs) = true.
+Proof.
+  unfold brfrag. induction bs as [|[b|] bs IH]; cbn; intros H Hs; bsplit; auto. rewrite IH by auto.
+  rewrite rfrag_subst by auto. reflexivity.
+Qed.
+
+Lemma brfrag_map_si Σ u bs : brfrag Σ (map (option_map (subst_instance u)) bs) = brfrag Σ bs.
+Proof. unfold brfrag. induction bs as [|[b|] bs IH]; cbn; rewrite ?IH, ?rfrag_subst_instance; reflexivity. Qed.
+
+Lemma actx_rfrag Σ bs rf : brfrag Σ bs = true -> forallb (rfrag Σ) rf = true -> forallb (rfrag Σ) (actx bs rf) = true.
+Proof.
+  unfold brfrag. revert rf; induction bs as [|[b|] bs IH]; intros rf H Hr; cbn in *; bsplit; auto.
+  - rewrite IH by auto. rewrite rfrag_subst by auto. reflexivity.
+  - destruct rf; cbn in *; auto.
+Qed.
+
+Lemma block_values_rfrag Σ kn u bodies' : forallb (rfrag Σ) (tred_block_values kn u bodies') = true.
+Proof.
+  unfold tred_block_values. rewrite forallb_rev. unfold mapi. generalize 0 as k.
+  induction bodies' as [|b bodies' IH]; intros k; cbn; [reflexivity|]. apply IH.
+Qed.
+
+Lemma FR_brfrag Σ ind md cd u n m names FR :
+  tred_branch_context ind md cd u (lz_param_rels n m) names = Some FR ->
+  brfrag Σ (bodies md.(E.ind_params)) = true -> brfrag Σ (bodies cd.(E.cstr_args)) = true ->
+  brfrag Σ (bodies FR) = true.
+Proof.
+  intros HR Hp Ha. unfold tred_branch_context, tred_parameter_values in HR.
+  destruct (tred_context_values _ (lz_param_rels n m)) as [vR|] eqn:EvR; [|discriminate].
+  apply tred_context_values_actx in EvR as [_ ->].
+  rewrite (bodies_tred_context_names _ _ _ HR), bodies_tred_subst_context.
+  apply brfrag_bsub.
+  - rewrite bodies_map_si, brfrag_map_si, bodies_tred_subst_context. apply brfrag_bsub; [exact Ha|].
+    apply block_values_rfrag.
+  - apply actx_rfrag; [rewrite bodies_map_si, brfrag_map_si; exact Hp|].
+    unfold lz_param_rels. rewrite rev_involutive, forallb_map. apply forallb_forall. intros; reflexivity.
+Qed.
+
+Fixpoint bleaves (P : leaf -> Prop) lvl Σ np d (bs : list (option T.term)) : Prop :=
+  match bs with
+  | [] => True
+  | b :: bs' => bleaves P lvl Σ np d bs' /\
+      match b with Some b => Forall P (leaves_at lvl Σ (#|bs'| + np + d) b) | None => True end
+  end.
+
+Lemma actx_s_inv Σ lvl (P : leaf -> Prop) σ bs rf d :
+  forallb (rfrag Σ) σ = true -> forallb (rfrag Σ) rf = true -> brfrag Σ bs = true ->
+  Forall (fun a => Forall P (leaves_at lvl Σ d a)) σ -> Forall (fun a => Forall P (leaves_at lvl Σ d a)) rf ->
+  bleaves P lvl Σ #|σ| d bs -> #|rf| = nassum_b bs ->
+  forallb (rfrag Σ) (actx_s σ bs rf) = true /\ Forall (fun a => Forall P (leaves_at lvl Σ d a)) (actx_s σ bs rf).
+Proof.
+  unfold brfrag. revert rf; induction bs as [|[b|] bs IH]; intros rf Hσ Hr Hb Lσ Lr Hl Hn; cbn in *; bsplit; auto.
+  - destruct Hl as [Hl Hlb]. destruct (IH rf Hσ Hr ltac:(assumption) Lσ Lr Hl Hn) as [R1 R2]. split.
+    + rewrite R1, rfrag_subst; auto. rewrite forallb_app, R1, Hσ. reflexivity.
+    + constructor; [|exact R2]. rewrite <- (Nat.add_0_l d) at 1. apply lv_subst.
+      * apply List.Forall_app. auto.
+      * rewrite length_app, length_actx_s by exact Hn.
+        match goal with |- Forall _ (leaves_at _ _ ?a _) => replace a with (#|bs| + #|σ| + d) by lia end. exact Hlb.
+  - destruct rf as [|a rf]; cbn in *; [auto|]. bsplit. destruct Hl as [Hl _]. inversion Lr; subst.
+    destruct (IH rf Hσ ltac:(assumption) Hb Lσ ltac:(assumption) Hl ltac:(lia)) as [R1 R2].
+    rewrite R1, andb_true_r. auto.
+Qed.
+
+Lemma bleaves_of_ctx Σ l (P : leaf -> Prop) np d ctx : ~ P Lbad ->
+  bclosed np (map snd ctx) = true -> Forall P (ctx_leaves (leaves_at l Σ) np ctx) ->
+  bleaves P (S l) Σ np d (map snd ctx).
+Proof.
+  intros Hb. unfold ctx_leaves. induction ctx as [|[na [b|]] ctx IH]; cbn [bleaves map snd bclosed length]; intros Hc HL; auto.
+  - bsplit. apply Forall_app in HL as [H1 H2]. split; [auto|]. rewrite length_map in *.
+    rewrite lv_closed_depth by assumption.
+    rewrite lv_stab; [exact H1|]. eapply Forall_mp; [exact H1|]. intros x Hx E. subst. contradiction.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
