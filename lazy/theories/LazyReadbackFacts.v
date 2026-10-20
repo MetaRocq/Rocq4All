@@ -610,3 +610,272 @@ Proof.
 Qed.
 
 End Sound.
+
+(** ** 5. Head normality on the IL
+
+    [ihnf]: the shapes the readback produces from a forced value, each a
+    weak-head normal form of the calculus ([ihnf_redex_head]); the
+    neutral spines record their stuck position: a fixpoint short of its
+    recursive argument, blocked on an irrelevant one, or stuck on a
+    head-normal non-constructor; a projection or match on a head-normal
+    scrutinee on which its rule does not fire. *)
+
+Section Hnf.
+Variables (rd : readings) (F : flags).
+
+Inductive ihnf : il -> Prop :=
+| ihn_lam na A b : ihnf (Ilam na A b)
+| ihn_prod na A B args : ihnf (mkIApps (Iprod na A B) args)
+| ihn_ctor r args : ihnf (mkIApps (Ictor r) args)
+| ihn_atom g args : f_delta F g = false -> ihnf (mkIApps (Iatom g) args)
+| ihn_fix_short mfix i d args :
+    nth_error mfix i = Some d -> length args <= fd_rarg d -> ihnf (mkIApps (Ifix mfix i) args)
+| ihn_fix_irrel mfix i d args :
+    nth_error mfix i = Some d -> fd_rel_ok d = false -> fd_rarg d < length args -> ihnf (mkIApps (Ifix mfix i) args)
+| ihn_fix_stuck mfix i d args a :
+    nth_error mfix i = Some d -> nth_error args (fd_rarg d) = Some a -> ihnf a -> iis_ctor_app a = false ->
+    ihnf (mkIApps (Ifix mfix i) args)
+| ihn_proj p c args : ihnf c -> redex_head rd F (Iproj p c) = false -> ihnf (mkIApps (Iproj p c) args)
+| ihn_case ci pars pr c brs args :
+    ihnf c -> redex_head rd F (Icase ci pars pr c brs) = false -> ihnf (mkIApps (Icase ci pars pr c brs) args).
+
+Lemma mkIApps_cons_app : forall h x l, exists f b, mkIApps h (x :: l) = Iapp f b.
+Proof.
+  intros h x l. destruct l as [|y l] using rev_ind; [cbn; eauto|].
+  rewrite app_comm_cons, mkIApps_snoc. eauto.
+Qed.
+
+Lemma redex_head_spine : forall h args, (forall f a, h <> Iapp f a) -> args <> [] ->
+  redex_head rd F (mkIApps h args) =
+  (match h, args with Ilam _ _ _, [_] => f_beta F | _, _ => false end) ||
+  match h with
+  | Ifix mfix i =>
+      f_fix F && fix_rel_ok mfix i && match iunfold_fix mfix i with Some (narg, _) => iis_constructor narg args | None => false end
+  | _ => false
+  end.
+Proof.
+  intros h args Hh Hne. destruct args as [|a0 args0] using rev_ind; [contradiction|clear IHargs0].
+  rewrite mkIApps_snoc. cbn [redex_head]. rewrite <- mkIApps_snoc, spine_mkIApps_head by exact Hh.
+  f_equal. destruct args0 as [|x l].
+  - destruct h; reflexivity.
+  - destruct (mkIApps_cons_app h x l) as (f & b & E). rewrite E.
+    destruct l; cbn [app]; destruct h; reflexivity.
+Qed.
+
+Theorem ihnf_redex_head : forall u, ihnf u -> redex_head rd F u = false.
+Proof.
+  intros u H. destruct H.
+  - reflexivity.
+  - destruct args as [|a args]; [reflexivity|]. rewrite redex_head_spine by (discriminate || congruence). reflexivity.
+  - destruct args as [|a args]; [reflexivity|]. rewrite redex_head_spine by (discriminate || congruence). reflexivity.
+  - destruct args as [|a args]; [exact H|]. rewrite redex_head_spine by (discriminate || congruence). reflexivity.
+  - destruct args as [|a args]; [reflexivity|]. rewrite redex_head_spine by (discriminate || congruence). cbn [orb].
+    unfold iunfold_fix. rewrite H. unfold iis_constructor. rewrite (proj2 (nth_error_None _ _) H0).
+    rewrite !Bool.andb_false_r. reflexivity.
+  - destruct args as [|a args]; [cbn in H1; lia|]. rewrite redex_head_spine by (discriminate || congruence). cbn [orb].
+    unfold fix_rel_ok. rewrite H, H0, Bool.andb_false_r. reflexivity.
+  - destruct args as [|b args]; [destruct (fd_rarg d); discriminate|].
+    rewrite redex_head_spine by (discriminate || congruence). cbn [orb].
+    unfold iunfold_fix. rewrite H. unfold iis_constructor. rewrite H0, H2. rewrite !Bool.andb_false_r. reflexivity.
+  - destruct args as [|a args]; [exact H0|]. rewrite redex_head_spine by (discriminate || congruence). reflexivity.
+  - destruct args as [|a args]; [exact H0|]. rewrite redex_head_spine by (discriminate || congruence). reflexivity.
+Qed.
+
+End Hnf.
+
+(** *** The readback of a forced value is head normal *)
+
+Scheme tvalue_ind2 := Induction for tvalue Sort Prop
+  with tatom_ind2 := Induction for tatom Sort Prop.
+Combined Scheme tvalue_mutind from tvalue_ind2, tatom_ind2.
+
+Lemma itele_ok_binder : forall t k, itele_ok k t = true -> itele_binder k t <> None.
+Proof.
+  induction t; intros k H; cbn [itele_ok itele_binder] in *; try discriminate; auto.
+  destruct k; [discriminate|auto].
+Qed.
+
+Lemma fst_spine_acc : forall t acc acc', fst (spine_acc t acc) = fst (spine_acc t acc').
+Proof. induction t; intros; cbn; auto. Qed.
+
+Lemma iis_ctor_app_mkIApps_gen : forall t xs, iis_ctor_app (mkIApps t xs) = iis_ctor_app t.
+Proof.
+  intros t xs. revert t. induction xs as [|x xs IH]; intros t; [reflexivity|]. cbn [mkIApps]. rewrite IH.
+  unfold iis_ctor_app, spine. cbn [spine_acc]. rewrite (fst_spine_acc t [x] []). reflexivity.
+Qed.
+
+Lemma iis_ctor_app_head : forall h, (forall f a, h <> Iapp f a) -> iis_ctor_app h = match h with Ictor _ => true | _ => false end.
+Proof. intros h Hh. destruct h; try reflexivity. exfalso; eapply Hh; reflexivity. Qed.
+
+Lemma drop_lams_lam : forall n t, n < tnest_arity t -> exists na A b, drop_lams n t = Ilam na A b.
+Proof.
+  induction n as [|n IH]; intros t H; destruct t as [| | |na A b| | | | | | | |]; cbn in H; try lia.
+  - exists na, A, b. reflexivity.
+  - cbn [drop_lams]. apply IH. lia.
+Qed.
+
+Lemma fix_dec_nth : forall es mfix i d, nth_error mfix i = Some d ->
+  exists d', nth_error (ILStepCalc.fix_dec es mfix) i = Some d' /\ fd_rarg d' = fd_rarg d /\
+    (fd_tele_ok d = true -> fd_rel_ok d' = fd_rel_ok d).
+Proof.
+  intros es mfix i d E. unfold ILStepCalc.fix_dec. rewrite nth_error_map, E.
+  destruct d as [[[na ty] ra] b]. eexists; split; [reflexivity|]. split; [reflexivity|].
+  intros Ht. apply fd_rel_ok_dsubst_eq. apply itele_ok_binder. exact Ht.
+Qed.
+
+Lemma fix_tele_nth : forall mfix i d, ifix_ok (Ifix mfix i) = true -> nth_error mfix i = Some d -> fd_tele_ok d = true.
+Proof.
+  intros mfix i d H E. cbn [ifix_ok] in H. unfold fix_hdr_ok in H.
+  apply andb_prop in H as [H _]. apply andb_prop in H as [_ H]. rewrite forallb_forall in H.
+  apply H. eapply nth_error_In; eassumption.
+Qed.
+
+Lemma iassum_dctx : forall ctx, iassum (dctx ctx) = iassum ctx.
+Proof. induction ctx as [|[na [b|]] ctx IH]; cbn; auto. Qed.
+
+Lemma ctor_redex_not_ctor : forall t k, iis_ctor_app t = false ->
+  (let '(h, args) := spine t in ctor_redex h k args) = false.
+Proof.
+  intros t k H. unfold iis_ctor_app in H. destruct (spine t) as [h args]. cbn in H.
+  destruct h; try reflexivity. discriminate.
+Qed.
+
+Section HnfRb.
+Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+Hypotheses (Hbeta : f_beta F = true) (Hzeta : f_zeta F = true) (Hfix : f_fix F = true).
+Local Notation TW := (twf F mr glob).
+Local Notation TWA := (twf_atom F mr glob).
+Local Notation rd := (mr_rd mr).
+
+Definition HV (v : tvalue) : Prop :=
+  TW v -> is_thunk v = false -> forall u, trbw v = Some u ->
+  ihnf rd F u /\ (tis_ctor v = false -> iis_ctor_app u = false) /\
+  (tis_ctor v = true -> exists xs, u = mkIApps (Ictor (tctor_r v)) xs /\ length xs = tctor_n v).
+
+Definition HA (a : tatom) : Prop :=
+  match a with
+  | TActor _ => True
+  | _ => TWA a -> forall args us ua, trbws args = Some us -> trbw_atom a = Some ua ->
+          ihnf rd F (mkIApps ua us) /\ iis_ctor_app (mkIApps ua us) = false
+  end.
+
+Lemma trbw_hnf_mut : (forall v, HV v) /\ (forall a, HA a).
+Proof.
+  apply tvalue_mutind.
+  - (* clos *) intros t rho Hw _ u Hu. inversion Hw as [? ? _ _ _ Hl| | | | | |]; subst.
+    rewrite trbw_clos in Hu. destruct (trbws rho) as [es|]; [|discriminate]. injection Hu as <-.
+    destruct t; try discriminate. split; [apply ihn_lam|]. split; [reflexivity|discriminate].
+  - (* pap *) intros f _ args skip Hw _ u Hu. inversion Hw as [|? ? ? Hwf Hwa Hpap| | | | |]; subst.
+    rewrite trbw_pap in Hu. destruct (trbws args) as [us|] eqn:Ea; [|discriminate].
+    cut (ihnf rd F u /\ iis_ctor_app u = false).
+    { intros [H1 H2]. split; [exact H1|split; [intros _; exact H2|discriminate]]. }
+    destruct f as [t rho| | mfix rho i| | | | |]; cbn [pap_ok] in Hpap; try contradiction.
+    + destruct Hpap as (-> & _ & Hlt). destruct (trbws rho) as [es|]; [|discriminate].
+      rewrite (proj2 (Nat.ltb_lt _ _) Hlt) in Hu. injection Hu as <-.
+      destruct (drop_lams_lam _ _ Hlt) as (na & A & b & ->). split; [apply ihn_lam|reflexivity].
+    + destruct Hpap as (d & Ed & Hpap). inversion Hwf as [| |? ? ? _ _ Hfo| | | |]; subst.
+      destruct skip.
+      * destruct Hpap as (_ & _ & _ & (a & Ena & _) & Hlt).
+        destruct (trbws rho) as [es|]; [|discriminate]. rewrite Ed in Hu.
+        assert (Hra : fd_rarg d < length args) by (apply nth_error_Some; congruence).
+        rewrite (proj2 (Nat.ltb_lt _ _) Hra), (proj2 (Nat.ltb_lt _ _) Hlt) in Hu. cbn in Hu. injection Hu as <-.
+        destruct (drop_lams_lam _ _ Hlt) as (na & A & b & ->). split; [apply ihn_lam|reflexivity].
+      * rewrite trbw_fix in Hu. destruct (trbws rho) as [es|]; [|discriminate]. injection Hu as <-.
+        rewrite ILStepCalc.dsubst_fix. destruct (fix_dec_nth es _ _ _ Ed) as (d' & Ed' & Er & _).
+        split; [|rewrite iis_ctor_app_mkIApps_gen; reflexivity].
+        eapply ihn_fix_short; [exact Ed'|]. rewrite Er, (trbws_length _ _ Ea). exact Hpap.
+  - (* fix *) intros mfix rho i Hw _ u Hu. inversion Hw as [| |? ? ? _ _ Hfo| | | |]; subst.
+    rewrite trbw_fix in Hu. destruct (trbws rho) as [es|]; [|discriminate]. injection Hu as <-.
+    rewrite ILStepCalc.dsubst_fix.
+    assert (Hi : exists d, nth_error mfix i = Some d).
+    { cbn [ifix_ok] in Hfo. unfold fix_hdr_ok in Hfo. apply andb_prop in Hfo as [Hfo _]. apply andb_prop in Hfo as [Hfo _].
+      apply Nat.ltb_lt in Hfo. destruct (nth_error mfix i) eqn:E; [eauto|]. apply nth_error_None in E. lia. }
+    destruct Hi as (d & Ed). destruct (fix_dec_nth es _ _ _ Ed) as (d' & Ed' & _ & _).
+    split; [apply (ihn_fix_short _ _ _ _ d' []); [exact Ed'|cbn; lia]|]. split; [reflexivity|discriminate].
+  - (* thunk *) intros p th _ Ht. discriminate.
+  - (* block *) intros r np bt prho fs Hw _ u Hu. inversion Hw as [| | | |? ? ? ? ? _ _ Hlp _ _ _ _| |]; subst.
+    rewrite trbw_blk in Hu. destruct (trbws prho) as [es|]; [|discriminate].
+    destruct (trbws fs) as [ts|] eqn:Ef; [|discriminate]. injection Hu as <-.
+    split; [apply ihn_ctor|]. split; [discriminate|]. intros _. eexists; split; [reflexivity|].
+    cbn [tctor_n]. rewrite length_app, length_map, Hlp, (trbws_length _ _ Ef). reflexivity.
+  - (* prod *) intros na vA _ vB _ Hw _ u Hu. rewrite trbw_prod in Hu.
+    destruct (trbw vA); [|discriminate]. destruct (trbw vB) as [[]|]; try discriminate. injection Hu as <-.
+    split; [apply (ihn_prod _ _ _ _ _ [])|]. split; [reflexivity|discriminate].
+  - (* accu *) intros a IHa args Hw _ u Hu. inversion Hw as [| | | | | |? ? Hwa Hwargs]; subst.
+    rewrite trbw_accu in Hu. destruct (trbw_atom a) as [ua|] eqn:Eua; [|discriminate].
+    destruct (trbws args) as [us|] eqn:Es; [|discriminate]. injection Hu as <-.
+    destruct a as [g|r|v|na d A b rho|r fp|p v|ci pars pr v brs rho|v];
+      try (destruct (IHa Hwa args us ua Es Eua) as [H1 H2]; split; [exact H1|split; [intros _; exact H2|discriminate]]).
+    cbn in Eua. injection Eua as <-. split; [apply ihn_ctor|]. split; [discriminate|].
+    intros _. eexists; split; [reflexivity|]. cbn. exact (trbws_length _ _ Es).
+  - (* bot *) intros _ _ u Hu. discriminate.
+  - (* id *) intros g Hw args us ua Es Hu. cbn in Hu. injection Hu as <-. inversion Hw; subst.
+    split; [apply ihn_atom; assumption|]. rewrite iis_ctor_app_mkIApps_gen. reflexivity.
+  - (* ctor *) intros; exact I.
+  - (* clos *) intros v _ Hw. inversion Hw. congruence.
+  - (* let *) intros na d A b rho Hw. inversion Hw. congruence.
+  - (* fix *) intros r IHr fp _ Hw args us ua Es Hu.
+    inversion Hw as [| | | |? mfix rho i args' d Hwr Hwf Hwa' Ed Hlen Hrel| | |]; subst.
+    rewrite trbw_afix in Hu. destruct (trbw r) as [ur|] eqn:Er; [|discriminate].
+    rewrite trbw_fix in Hu. destruct (trbws rho) as [es|]; [|discriminate].
+    destruct (trbws args') as [us'|] eqn:Ea'; [|discriminate]. cbn -[dsubst] in Hu. injection Hu as <-.
+    inversion Hwf as [| |? ? ? _ _ Hfo| | | |]; subst.
+    rewrite ILStepCalc.dsubst_fix.
+    replace (mkIApps (Iapp (mkIApps (Ifix (ILStepCalc.fix_dec es mfix) i) us') ur) us)
+      with (mkIApps (Ifix (ILStepCalc.fix_dec es mfix) i) (us' ++ ur :: us))
+      by (rewrite mkIApps_app; reflexivity).
+    split; [|rewrite iis_ctor_app_mkIApps_gen; reflexivity].
+    destruct (fix_dec_nth es _ _ _ Ed) as (d' & Ed' & Era & Erel).
+    pose proof (Erel (fix_tele_nth _ _ _ Hfo Ed)) as Erel'.
+    assert (Hlu : length us' = fd_rarg d) by (rewrite (trbws_length _ _ Ea'); exact Hlen).
+    destruct (fd_rel_ok d) eqn:Hr.
+    + destruct (Hrel Hfix eq_refl) as [Hnc Hnt].
+      destruct (IHr Hwr Hnt ur Er) as (Hh & Hnc' & _).
+      eapply ihn_fix_stuck; [exact Ed'| |exact Hh|exact (Hnc' Hnc)].
+      rewrite Era, <- Hlu, nth_error_app2 by lia. rewrite Nat.sub_diag. reflexivity.
+    + eapply ihn_fix_irrel; [exact Ed'|congruence|]. rewrite Era, length_app. cbn. lia.
+  - (* proj *) intros p v IHv Hw args us ua Es Hu.
+    inversion Hw as [| | | | |? ? Hwv Hnt Hpf| |]; subst. cbn [trbw_atom] in Hu.
+    destruct (trbw v) as [uv|] eqn:Ev; [|discriminate]. injection Hu as <-.
+    split; [|rewrite iis_ctor_app_mkIApps_gen; reflexivity].
+    destruct (IHv Hwv Hnt uv Ev) as (Hh & Hnc & Hc). apply ihn_proj; [exact Hh|].
+    cbn [redex_head]. destruct (tis_ctor v) eqn:Ec.
+    + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
+      unfold proj_fires in Hpf. rewrite Ec in Hpf. cbn in Hpf.
+      destruct (f_proj F p); [|reflexivity]. cbn.
+      destruct (Nat.eqb (cr_ind _ _) _), (Nat.eqb (cr_c _ _) 0); cbn in *; try reflexivity.
+      rewrite (proj2 (nth_error_None _ _)); [reflexivity|]. specialize (Hpf eq_refl). unfold ILLazyMachine.trd in Hpf. lia.
+    + rewrite ctor_redex_not_ctor by exact (Hnc eq_refl). apply Bool.andb_false_r.
+  - (* switch *) intros ci pars pr v IHv brs rho Hw args us ua Es Hu.
+    inversion Hw as [| | | | | |? ? ? ? ? ? Hwv Hnt Hio _ _ _|]; subst. rewrite trbw_aswitch in Hu.
+    destruct (trbw v) as [uv|] eqn:Ev; [|discriminate]. destruct (trbws rho) as [es|]; [|discriminate].
+    injection Hu as <-. split; [|unfold switch_term; rewrite iis_ctor_app_mkIApps_gen; reflexivity].
+    destruct (IHv Hwv Hnt uv Ev) as (Hh & Hnc & Hc). unfold switch_term. apply ihn_case; [exact Hh|].
+    cbn [redex_head]. destruct (tis_ctor v) eqn:Ec.
+    + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
+      unfold iota_br in Hio. rewrite Ec in Hio. unfold ILLazyMachine.trd in Hio.
+      destruct (f_iota F); [|reflexivity]. cbn in Hio |- *.
+      destruct (Nat.eqb (cr_ind _ _) _); [|reflexivity]. cbn.
+      unfold dbrs. rewrite nth_error_map. destruct (nth_error brs _) as [br|]; [|reflexivity]. cbn.
+      rewrite iassum_dctx, Hl. destruct (Nat.eqb _ _); [discriminate|reflexivity].
+    + rewrite ctor_redex_not_ctor by exact (Hnc eq_refl). apply Bool.andb_false_r.
+  - (* app *) intros v _ Hw args us ua Es Hu. inversion Hw as [| | | | | | |? ? ? Hwp]; subst. cbn [trbw_atom] in Hu.
+    rewrite trbw_prod in Hu. destruct (trbw vA); [|discriminate]. destruct (trbw vB) as [[]|]; try discriminate.
+    injection Hu as <-. split; [apply ihn_prod|]. rewrite iis_ctor_app_mkIApps_gen. reflexivity.
+Qed.
+
+(** WP-D3: the readback of a forced well-formed value is a weak-head
+    normal form of the calculus ([ihnf]; hence [redex_head = false]). *)
+Theorem trbw_hnf : forall v u, twf F mr glob v -> is_thunk v = false -> trbw v = Some u -> ihnf (mr_rd mr) F u.
+Proof. intros v u Hw Ht Hu. exact (proj1 (proj1 trbw_hnf_mut v Hw Ht u Hu)). Qed.
+
+Corollary trbw_head_normal : forall v u, twf F mr glob v -> is_thunk v = false -> trbw v = Some u ->
+  redex_head (mr_rd mr) F u = false.
+Proof. intros. apply ihnf_redex_head. eapply trbw_hnf; eassumption. Qed.
+
+(** The relevant-but-stuck case's lemma (WP-A2 review). *)
+Corollary trbw_not_ctor : forall r ur, twf F mr glob r -> tis_ctor r = false -> is_thunk r = false ->
+  trbw r = Some ur -> iis_ctor_app ur = false.
+Proof. intros r ur Hw Hc Ht Hu. exact (proj1 (proj2 (proj1 trbw_hnf_mut r Hw Ht ur Hu)) Hc). Qed.
+
+End HnfRb.
