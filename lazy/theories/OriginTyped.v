@@ -23,6 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
   PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine
   PCUICAnnotatedProjection PCUICAlphaAdmissible PCUICBranchInstantiation
   PCUICTelescopeWf PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICEquality.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalSound PCUICComputationalNormalSound.
 From MetaRocq.Lazy Require Import EngineSpec.
@@ -493,6 +494,112 @@ Proof.
   eapply cumul_Construct;
     [exact hw|exact hd|exact cu|exact cu|apply cmp_universe_instance_refl; intro z; reflexivity
     |exact (ctx_inst_OnOne2_cumul hi o)].
+Qed.
+
+(** *** Case branches *)
+
+Lemma update_nth_length {A} (l : list A) i y y' :
+  nth_error l i = Some y -> #|firstn i l ++ y' :: skipn (S i) l| = #|l|.
+Proof.
+  induction l as [|a l ih] in i |- *; destruct i; cbn; try discriminate; [reflexivity|].
+  intro e. now rw (ih _ e).
+Qed.
+
+Lemma All2i_update {A B} {R : nat -> A -> B -> Type} n l1 l2 i x y y' :
+  All2i R n l1 l2 -> nth_error l1 i = Some x -> nth_error l2 i = Some y ->
+  (R (n + i)%nat x y -> R (n + i)%nat x y') ->
+  All2i R n l1 (firstn i l2 ++ y' :: skipn (S i) l2).
+Proof.
+  intro h. induction h as [|n a b l1 l2 r h ih] in i |- *; destruct i; cbn;
+    intros e1 e2 hr; try discriminate.
+  - inversion e1; inversion e2; subst. constructor; [|exact h].
+    rw -(PeanoNat.Nat.add_0_r n). exact (hr ltac:(rw PeanoNat.Nat.add_0_r; exact r)).
+  - constructor; [exact r|]. apply (ih _ e1 e2).
+    now rw PeanoNat.Nat.add_succ_comm.
+Qed.
+
+Lemma Forall2_update {A B} {R : A -> B -> Prop} l1 l2 i x y y' :
+  Forall2 R l1 l2 -> nth_error l1 i = Some x -> nth_error l2 i = Some y ->
+  (R x y -> R x y') -> Forall2 R l1 (firstn i l2 ++ y' :: skipn (S i) l2).
+Proof.
+  intro h. induction h as [|a b l1 l2 r h ih] in i |- *; destruct i; cbn;
+    intros e1 e2 hr; try discriminate.
+  - inversion e1; inversion e2; subst. constructor; [exact (hr r)|exact h].
+  - constructor; [exact r|exact (ih _ e1 e2 hr)].
+Qed.
+
+Lemma All2i_update_All3 {A B C} {R : nat -> A -> B -> Type} {Q : B -> B -> C -> Type}
+    n l1 l2 i x y y' :
+  All2i R n l1 l2 -> nth_error l1 i = Some x -> nth_error l2 i = Some y ->
+  (forall k a b, R k a b -> ∑ c, Q b b c) ->
+  (R (n + i)%nat x y -> ∑ c, Q y y' c) ->
+  ∑ cs, All3 Q l2 (firstn i l2 ++ y' :: skipn (S i) l2) cs.
+Proof.
+  intro h. induction h as [|n a b l1 l2 r h ih] in i |- *; destruct i; cbn;
+    intros e1 e2 hrefl hr; try discriminate.
+  - inversion e1; inversion e2; subst.
+    destruct (hr ltac:(rw PeanoNat.Nat.add_0_r; exact r)) as [c hc].
+    assert (tl : ∑ cs, All3 Q l2 l2 cs).
+    { clear -h hrefl. induction h as [|n' a' b' l1' l2' r' h' ih'];
+        [exists []; constructor|].
+      destruct ih' as [cs hcs]. destruct (hrefl _ _ _ r') as [c' hc'].
+      exists (c' :: cs). now constructor. }
+    destruct tl as [cs hcs]. exists (c :: cs). now constructor.
+  - destruct (hrefl _ _ _ r) as [c hc].
+    destruct (ih i e1 e2 hrefl) as [cs hcs].
+    { intro r'. apply hr. now rw -PeanoNat.Nat.add_succ_comm. }
+    exists (c :: cs). now constructor.
+Qed.
+
+Lemma declared_inductive_unique {ind md id md' id'} :
+  declared_inductive Σ ind md id -> declared_inductive Σ ind md' id' -> md = md' /\ id = id'.
+Proof.
+  intros h1 h2.
+  unshelve eapply declared_inductive_to_gen in h1; tea.
+  unshelve eapply declared_inductive_to_gen in h2; tea.
+  destruct (declared_inductive_inj h1 h2) as [-> ->]. now split.
+Qed.
+
+Lemma case_br_sound Γ ci mdecl idecl p c brs i br cdecl b' :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  nth_error brs i = Some br ->
+  nth_error idecl.(ind_ctors) i = Some cdecl ->
+  red1a_sound (Γ ,,, case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl)
+    br.(bbody) b' ->
+  red1a_sound Γ (tCase ci p c brs)
+    (tCase ci p c (firstn i brs ++ {| bcontext := br.(bcontext); bbody := b' |} :: skipn (S i) brs)).
+Proof.
+  intros hd0 hbr hcd ih T ht.
+  destruct (ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
+  destruct (declared_inductive_unique hd hd0) as [-> ->].
+  set (br' := {| bcontext := br.(bcontext); bbody := b' |}).
+  set (ptm := case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p).
+  pose proof (hsort := case_type_sorting hd hp hs hc).
+  destruct hb as [wfb hbt].
+  assert (hb' : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl ptm
+    (firstn i brs ++ br' :: skipn (S i) brs)).
+  { constructor.
+    - exact (Forall2_update _ _ _ _ _ br' wfb hcd hbr (fun h => h)).
+    - eapply (All2i_update _ _ _ _ _ _ br' hbt hcd hbr).
+      intros [he [hw [hbody hty]]]. split; [exact he|]. split; [exact hw|]. split; [|exact hty].
+      exact (cumul_typing wfΣ _ _ _ _ _ (ih _ hbody)).2. }
+  assert (hbrs : ∑ typs, cumul_branches (fun Γ t u A => cumulSpec0 typing Σ Γ Conv t u A)
+    Γ p brs (firstn i brs ++ br' :: skipn (S i) brs) typs).
+  { eapply (All2i_update_All3 _ _ _ _ _ _ br' hbt hcd hbr).
+    - intros k cd b [he [hw [hbody hty]]].
+      eexists. split; [reflexivity|].
+      apply cumul_Refl. rw case_branch_type_fst (case_branch_context_eq he) in hbody.
+      exact hbody.
+    - intros [he [hw [hbody hty]]].
+      eexists. split; [reflexivity|].
+      cbn [br' bbody]. rw -(case_branch_context_eq he). exact (ih _ hbody). }
+  destruct hbrs as [typs hbrs].
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_Case with (typs := typs);
+    [exact hd|apply compare_sort_refl|exact hp|exact hs|split; [exact wfb|exact hbt]|exact hsort
+    |exact hp|exact hs|exact hb'|exact (ComputationalSoundness.case_predicate_comparison_refl hs hp)
+    |now apply cumul_Refl|exact hbrs|].
+  eapply type_Case; [exact hd|exact hp|exact hc|exact hs|exact hb'|exact hsort].
 Qed.
 
 End OriginTyped.
