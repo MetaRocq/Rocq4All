@@ -272,6 +272,24 @@ Proof.
   - intros fv fd. rw simpl_lift0. exact (means_lift _ _ _ _ (entries _ _ _ fv fd)).
 Qed.
 
+(** The view of a product (G3's [view_means_x]). *)
+Lemma vprod_view P {Γ : context} {U v na dom cod}
+  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HProd na dom cod, [])) :
+  exists sa sb A B, U = tProd na sa sb A B /\ L.means P #|Γ| dom A /\
+    L.decode_closure P #|Γ| 1 cod = Some (trans B).
+Proof.
+  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
+  cbn [X.decode_frames_x] in frames. injection frames as ->.
+  cbn [X.decode_head_x L.decode_head] in head.
+  destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
+  destruct (L.decode_closure P #|Γ| 1 cod) as [B'|] eqn:mcod; [|discriminate].
+  injection head as shape.
+  destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
+  exists sa, sb, A, B. split; [reflexivity|split].
+  - unfold L.means. now rw mdom eA.
+  - now rw eB.
+Qed.
+
 End Invariant.
 
 (** ** Part 2 — the driver, over [VALUE_ENGINE]
