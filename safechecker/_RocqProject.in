@@ -144,6 +144,7 @@ theories/TemplateArityGuardAnnotations.v
 theories/TemplateArityStageCompleteness.v
 theories/TemplateConstructorCompleteness.v
 theories/TemplateUnboundedChecker.v
+theories/TemplateExportSupport.v
 theories/TemplateConstantStability.v
 theories/PCUICConstantEnvironmentTransport.v
 theories/TemplateConstantEnvironmentAgreement.v
