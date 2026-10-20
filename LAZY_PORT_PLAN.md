@@ -1305,3 +1305,85 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
   syntactic lemma that `inpos (strip (trans t')) c` yields `trans` of a
   scrutinee / projection argument / relevant recursive argument subterm of
   `t'` at depth 0 (for `AHole` and the typing transfer).
+## WP-D1 notes
+
+(Executor's record; packet: `lazy/gates/WP-D1.md`.)
+
+1. **Files.** `LazyReflect.v` as planned, plus `LazyAstLemmas.v`:
+   Rocq4All's `template-rocq` has no lift/subst theory for `Ast.term`
+   (MetaRocq's `LiftSubst.v` is not in the fork), and the reflection needs
+   `simpl_lift`, `commut_lift_subst`, `simpl_subst`, `subst_app_simpl`,
+   `distr_subst` (closed form), `lift/subst` of closed terms and
+   `closedn` under `lift/subst/subst_instance`, with an induction principle
+   through the nested lists.  Where `Ast.subst` re-normalises spines
+   (`mkApps`) the lemmas carry `napp` (spine normality).
+2. **The calculus reads the strict translation.** `strip (trans_at lvl π d t)
+   = trans_at lvl strict_policy d t` (`strip_tr`); all reflection lemmas are
+   on the strict one.  `lp_glob = strip ∘ lp_gcode` matches `fh_glob` by it.
+3. **Head normality: deviation.** "`redex_head F (trans_il t) = false` ⇒
+   no head redex" is false on n-ary spines: `mkIApps (Ilam ..) [a; b]` has
+   `redex_head = false` (the outermost `Iapp`'s function is an `Iapp`) but a
+   β-redex below.  The transfer is stated with `iwhnf_head rd F t :=
+   negb (redex_head rd F t) && (the spine's head is not a λ under an
+   argument)`; fix redexes need no prefix check (`redex_head` reads the whole
+   spine).  **WP-D3 must prove `iwhnf_head` of `trbw v`**, not only
+   `redex_head = false`.  "No head redex" is the inductive `head_step`
+   (β, ζ, δ-rel, δ, ι, fix, proj with `red1t`'s premises; `rt_cofix_proj`
+   is not an engine step, it is `whnf_s`'s `ws_proj_cofix`), since C3's
+   `whnf_t` does not exist yet; C3 should define `whnf_t`'s head clause as
+   `~ head_step` or prove the equivalence.
+4. **The fragment `rfrag` is a premise** (as il2's `frag`): no cast,
+   `tVar`, `tEvar`, primitive, array; spines `mkApps`-normal; every case
+   `case_ready` (inductive declared, `tred_predicate_context` and each
+   branch's `tred_branch_context` defined — `rt_case_ret`/`rt_case_br`
+   need them, Change 2(ii)).  A cast is transparent in the IL but has no
+   `red1t` rule, a non-normal spine breaks `rt_fix` (the recursive argument
+   may sit in an outer `tApp`), so neither is avoidable.  All hold on
+   erasures of typed terms; D2 (decidably, or D4 from typing) must provide
+   `rfrag Σ (trans t)` and, through `fh_delta_inv`/`fh_decl`, the same for
+   the δ bodies and the declarations' let bodies.  `rfrag` is preserved by
+   the reflected steps (they return it for the reduct).
+5. **`front_hyps` (for D2)**, stated against an abstract leaf set `L` (the
+   table's leaves): `fh_nobad` (`Lbad ∉ L`), `fh_delta` (`f_delta` is "has a
+   body"), `fh_ind_inj` (injectivity of `tb_ind` on `L`, which makes frozen
+   cases neutral), `fh_ctor`, `fh_proj` (the readings), `fh_glob` (δ table
+   = strict translation of `atom_body` at depth 0), `fh_const_closed`
+   (constant bodies closed — `rt_delta` does not lift), `fh_delta_inv`
+   (δ bodies in `rfrag`, leaves in `L`), `fh_decl` (for a relevant case's
+   inductive: parameter let bodies closed in their telescope, constructor
+   field let bodies closed under `#params + #bodies`, both in `rfrag`).
+   No atom injectivity is needed.  The flags facts of the head transfer
+   (`f_beta`… `true`, `f_proj` constant `true`) hold for `lazy_flags`.
+6. **ι** is the one non-local proof: the IL contracts with the branch
+   context built at the parameters as relative indices (`lz_param_rels`)
+   and substituted by `ictx_subst`, `red1t` with the context at the
+   actual parameters.  `iota_contract` proves the two agree:
+   parameter values at `P` are the `σ`-images of those at the relative
+   indices (`subst_param_rels`, `map_subst_actx`), field bodies likewise
+   (`bsub_bsub`, needs `fh_decl`'s closedness), context values are one
+   substitution (`actx_bsub`), and the IL side is `ictx_bridge`; branch
+   let bodies are translated at `lvl - 1` and at their own depth, bridged by
+   `tr_stab`/`lv_stab` (no `Lbad` ⇒ the level does not matter) and
+   `tr_closed_depth`/`lv_closed_depth`.
+7. **`sn_cred`'s premise** is `Acc (fun u v => ∥ red1t Σ Γ v u ∥) t`
+   (`red1t_sq`), the squashed form C1's review fixes for C3's
+   `acc_red1t`; `sn_cred_code` gives it in `eval_halts`'s form
+   (`dsubst [] 0 code`).
+8. **Build seeding** (for the next executors): `touch` the seeded products
+   to the *current* time; a fixed past time is older than the switch's
+   `rocqworker` and `make` rebuilds everything from `utils`.
+
+## WP-D1 review outcome (Fable reviewer, APPROVE WITH CHANGES; merged). Supersedes WP-D1 notes items 3-4 where they conflict
+
+- **Change 1:** D1's head transfer (`head_normal_transfer`, `head_normal_no_head_step`, `iwhnf_head`, `fix_rel_ok_ts_conv`) is NOT in D4's chain. It stays as a sanity corollary and is surplus. D3's `ihnf` already implies `iwhnf_head` (`ihnf_redex_head` + `spine_mkIApps_head`). The note "C3 should restate `whnf_t` as `~ head_step`" is WRONG: L1 needs the `whnf_t` derivation.
+- **Change 2:** `rfrag` is correct and necessary (no `red1t` rule for casts; `rt_fix` needs mkApps-normal spines; `rt_case_br` needs `tred_branch_context` for EVERY case, frozen ones included). So C3's Relevant-only `case_shape_ready` is not enough: D4 needs an unconditional variant from `case_branch_typing` (~20 lines in OriginReady.v).
+- **Changes 3–4, for D2:** one fragment predicate `pfrag Σ := htest (pnode Σ)`, with `pnode = rnode && no empty tCoFix && every tFix component has a telescope binder (tred_telescope_binder)`. Lemmas: `pfrag -> rfrag`, `pfrag -> tfront_clean`, `pfrag -> itele_ok` on every fix. And one front-end record `front_ok := { fo_leaf : forall l, L l -> leaf_ok l; fo_flags : F = lazy_flags body }`, where `leaf_ok` = `leaf_inv tb l` plus per-leaf facts (atom: delta flag ↔ body, glob = ts 0 body, pfrag body, body leaves in L, constants closed; Lind false: decl_ok; ctor/proj readings). `fh_ind_inj` follows from `leaf_inv`. Full text in the review: /tmp/claude-1000/-home-yannick-research-computation-proof-lazy-vm-compute/97ce14a0-c849-4433-bb4f-f0461e85dc6a/scratchpad/rv-D1/ and the session log.
+- **D4 chain (L1):**
+  1. `whnf_sound` → `trbw_sound` (`ired (strip code) u`, iclosed);
+  2. → D1 `ired_trans` (`u = strip (trans_at π 0 t')`);
+  3. → C3 `reds_origin` (typed origin u'');
+  4. → D3 `il_to_tterm_strip_trans` (`tfront_clean` from `pfrag`, `LIs` from `fo_leaf`);
+  5. → D3 `trbw_whnf_t` (Hatoms/Hcase from front_ok + pfrag; Hprod/Hneu from typing of u'');
+  6. → C3 `whnf_s_origin`.
+
+  **L3:** `sn_cred_code` + C3 `acc_red1t` + `eval_halts`. **L2:** `trbw_mono`. **Typing-side obligations for D4:** `pfrag Σ (trans t)`, Hprod, Hneu, ASort unapplied, ACofix applied.
