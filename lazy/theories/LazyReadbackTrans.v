@@ -475,3 +475,66 @@ Proof.
 Qed.
 
 End Main.
+
+(** ** 5. The stripped translation
+
+    The calculus runs on [strip]ped terms: stripping the laziness markers
+    of a translation is the translation at the strict policy, and the
+    round trip holds on it too. *)
+
+Lemma strip_hole_lams_eq : forall n na h b, strip (hole_lams n na (Iatom h) b) = hole_lams n na (Iatom h) (strip b).
+Proof. induction n as [|n IH]; intros; cbn; [reflexivity|]. rewrite IH. reflexivity. Qed.
+
+Lemma strip_delay : forall π a p, strip (delay π a p) = strip p.
+Proof. intros. unfold delay. destruct (π a); reflexivity. Qed.
+
+Lemma All_map_ext {A B} (P : A -> Type) (f g : A -> B) : forall l, All P l -> (forall x, P x -> f x = g x) ->
+  map f l = map g l.
+Proof. induction 1 as [|x l Hx _ IH]; intros H; cbn; [reflexivity|]. rewrite (H x Hx), IH by exact H. reflexivity. Qed.
+
+Lemma map_combine_l {A B C} (f : A -> C) (g : B -> B) : forall l1 l2,
+  map (fun x => (f (fst x), g (snd x))) (combine l1 l2) = combine (map f l1) (map g l2).
+Proof. induction l1 as [|x l1 IH]; intros [|y l2]; cbn; auto. rewrite IH. reflexivity. Qed.
+
+Theorem strip_trans : forall Σ tb lvl π t d,
+  strip (trans_at Σ tb lvl π d t) = trans_at Σ tb lvl strict_policy d t.
+Proof.
+  intros Σ tb lvl. induction lvl as [lvl IHl] using lt_wf_ind; intros π t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d.
+  all: try (destruct lvl; reflexivity).
+  - rewrite !tr_rel. destruct (Nat.ltb n d); reflexivity.
+  - assert (E : forall π', trans_at Σ tb lvl π' d (T.tCast t1 c t2) = trans_at Σ tb lvl π' d t1)
+      by (destruct lvl; reflexivity).
+    rewrite !E. apply IHt1.
+  - rewrite !tr_prod. cbn [strip]. rewrite IHt1, IHt2. reflexivity.
+  - rewrite !tr_lambda. cbn [strip]. rewrite IHt1, IHt2. reflexivity.
+  - rewrite !tr_letin. cbn [strip]. rewrite strip_delay, IHt1, IHt2, IHt3. reflexivity.
+  - rewrite !tr_app. rewrite strip_mkIApps, IHt, !map_map. f_equal. apply All_map_id' in X || idtac.
+    induction X; cbn; [reflexivity|]. rewrite strip_delay, p, IHX. reflexivity.
+  - rewrite !tr_case. cbn [strip]. f_equal.
+    + destruct X as (Hp & _ & Hi). rewrite map_app. f_equal.
+      * rewrite map_map. clear -Hp. induction Hp; cbn; [reflexivity|]. rewrite p, IHHp. reflexivity.
+      * destruct (T.pinvert p0) as [inds|]; cbn in Hi |- *; [|reflexivity].
+        rewrite map_map. clear -Hi. induction Hi; cbn; [reflexivity|]. rewrite p, IHHi. reflexivity.
+    + destruct X as (_ & Hr & _). apply Hr.
+    + apply IHt.
+    + rewrite (map_combine_l (fun ctx => map (fun d0 => (fst d0, option_map strip (snd d0))) ctx) strip).
+      f_equal.
+      * unfold case_ctxs. destruct (case_view Σ ci p0 l) as [ctxs|].
+        2:{ unfold names_ctxs. rewrite map_map. apply map_ext. intros br. rewrite map_map. reflexivity. }
+        destruct lvl as [|l']; [unfold names_ctxs; rewrite map_map; apply map_ext; intros br; rewrite map_map; reflexivity|].
+        rewrite map_map. apply map_ext. intros ctx. unfold ctx_trans. induction ctx as [|[na [b|]] ctx IHc]; cbn; [reflexivity| |].
+        -- rewrite IHc. f_equal. f_equal. f_equal. apply (IHl l'). lia.
+        -- rewrite IHc. reflexivity.
+      * rewrite map_map. clear -X0. induction X0; cbn; [reflexivity|]. rewrite p, IHX0. reflexivity.
+  - rewrite !tr_proj. cbn [strip]. rewrite IHt. reflexivity.
+  - rewrite !tr_fix. cbn [strip]. f_equal. rewrite map_map. apply (All_map_ext _ _ _ _ X).
+    intros df [Ht Hb]. rewrite Ht, Hb. reflexivity.
+  - rewrite !tr_cofix. rewrite strip_mkIApps. cbn [strip]. f_equal.
+    rewrite !(concat_map strip). f_equal. rewrite !map_map. apply (All_map_ext _ _ _ _ X).
+    intros df [Ht Hb]. cbn. rewrite strip_delay, Ht, strip_hole_lams_eq, Hb. reflexivity.
+Qed.
+
+Corollary il_to_tterm_strip_trans : forall Σ tb lvl π t d, tfront_clean t = true ->
+  LIs tb (leaves_at lvl Σ d t) -> il_to_tterm tb d (strip (trans_at Σ tb lvl π d t)) = t.
+Proof. intros. rewrite strip_trans. apply il_to_tterm_trans; assumption. Qed.
