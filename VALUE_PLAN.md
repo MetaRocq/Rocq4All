@@ -830,3 +830,11 @@ touched except `_RocqProject.in`).
   are `Σ`/declarations-free in v6, which makes `whnf_holds` false across
   environments.  Index them (and `holds_clos`) by the environment, and give
   `holds_lift` `spec_env`.  Packet §7.
+- **WP-V3 run 1** (lv-V2): `load` over goal lists (`load_holds`,
+  `ctx_ok_load`, `load_mono`, `load_total_ne`), `apply`
+  (`apply_holds`, `apply_mono`), `whnf_mono`, `fast_decode`.  `holds` is at
+  δ on (the eager instance), and `tle_refl` holds on every value.  New spec
+  gaps: G8 (fuel-baked totality), G9 (`load_total` on `[]`), G10
+  (`inject_holds` needs `t` typed under the env telescope), G11
+  (`view_holds` over arbitrary annotations needs erasure coherence, outside
+  the driver set).  Packet §8.

@@ -438,3 +438,72 @@ the G7 fix.  `flex_head` is ValueSpec's inductive and `vflex_head` is its
 copy (identical constructors).  Re-target onto V1's v6 operations once
 they land: `vwhnf'`/`vdec`/`vfresh` are the plan §2.2 definitions.
 `load` over a goal list.
+
+## 8. WP-V3 run 1 (spec v6.1, `lazy-value` `33cc6f040` merged)
+
+lv-V1 (`b3b893ce1`) still has no v6-shaped operations modules (its
+`ValueEngine.v` has `whnf` with a δ flag, decode via `il_levels`, the v5
+view).  So V3 keeps V2's own operations (`ValueInstance.v`, `ValueOps.v`).
+The bridge V1 owes is plan §2.2: `whnf` = `force_val`, `decode` through
+`tb_at`, values thunks of codes.
+
+**Re-indexed to v6.1** (`ValueInstance.v`).  `holds` is now at the EAGER
+flags only: `vholds … := vctx_ok ∧ vrep_at … true v t ∧ vdec …`.  The
+instance builds every value at `lp_F` (δ on), which is plan §2.2's
+`EagerValueOps`; lazy δ is a V6 refinement.  `whnf_holds` is
+`force_origin`'s branch.
+
+**Proved this run** (Print Assumptions: the driver set):
+- `load` over a goal LIST.  The front end runs once on
+  `goal_of ts = tApp (tSort type0) ts`, a syntactic carrier that is never
+  typed; each goal's value is `vthunk n P (vcode P d t)`.
+  `ctx_ok_load` and `load_holds` hold for every list; `load_mono`;
+  `load_total_ne` for nonempty lists.
+- `apply`: `vapply` is the machine's `apply` at `vlink n`.  `apply_holds`
+  goes through `rep_of_ired` (the generic "a machine result holds" lemma:
+  `trbw_sound` + `canon_ired` twice) and a typed congruence along the
+  annotated spine, `cv_mkApps` (`cumul_App` with the spine's own
+  annotations, moved between types by `typing_unique_path`).  `apply_mono`
+  uses `tle_refl`: the machine's order is reflexive on EVERY value, because
+  recursion through `Thunk.force th` is structural.  This makes all the
+  mono clauses routine.
+- `whnf_mono` (forcing reads no fuel); `fast := false` with `fast_decode`.
+
+**Remaining, with blockers (new spec gaps G8–G11):**
+- **G8, totality.** `whnf_total`/`apply_total` are false for any instance
+  whose suspensions keep the fuel of their creation (il2's machine).  A
+  value loaded at a small fuel is held, yet forcing it is `Tbot` at every
+  `whnf` fuel.  Proposal: totality relative to the load fuel,
+  `∃ n0, ∀ n ≥ n0, load n … = Some (P, vs) → …`, as V5 uses it.
+- **G9, `load_total` on `[]`.** No typing premise gives `wf_local Γ`, so the
+  front end's `env_front` is not available.  Proposal: add `wf_local Σ Γ`
+  or `ts <> []` (the driver loads `[A; t; u]`).
+- **G10, `inject_holds`.** The environment's witnesses are convertible to
+  its meanings, not equal to them, so the result's witness is
+  `subst0 ss t` and conversion needs `typing_subst_congr`
+  (PCUICSubstCongr) with `t` typed under the environment's telescope.
+  The clause gives only `typing (subst0 ts t)`.  Proposal: add
+  `typing Σ (Γ ,,, Ξ) t T` and `subslet Σ Γ ts Ξ` (the driver has them:
+  declared types are typed in their declaration contexts).
+- **G11, `view_holds` (and through it `holds_clos`, `closure_*_holds`,
+  `plug_holds`, `head_holds`).** It quantifies over EVERY typed `s` whose
+  erasure is the child's decode.  For an instance whose invariant ties a
+  value to a witness by conversion (every natural one), that needs "equal
+  erasures, both typed ⇒ convertible".  In Rocq4All this is
+  `TemplateConversionCoherence.typed_erasure_heterogeneous_conversion`,
+  under `DeepNormalizationIn` and comparison injectivity, outside the
+  driver set.  Proposal: state `view_holds` for the ANNOTATED subterms of
+  the parent's term at the view's positions (a relation `vparts t h K` that
+  inverts `t` along `view_means`).  The instance then carries an
+  annotated-reduction invariant (witness `r` with `r →*a t`, componentwise
+  on a weak-head spine) instead of a conversion.
+- **Not blocked, next run:** the `view`/`head`/`plug` definitions on
+  `tvalue` and `view_means` (equational on `trbw`/`il_to_tterm`;
+  blocks: params as thunks of `tblock_pars` in `prho`; `Tpap` of a closure
+  normalized to the closure of `drop_lams`; fixpoint and case bodies as
+  λ-nest closures).  `unfold1` at δ on is the cofix-under-projection step
+  only.  `unfold1_rigid` needs `flex_head t → iflex (canon t)` (the
+  converse of `iflex_flex`) against δ-on `ihnf`.  `unfold1_progress` and
+  `unfold1_holds` need the step's origin (`cumul_cofix_proj`, red1t's
+  `rt_cofix_proj`).  Also `unfold1_mono`/`plug_mono`.  The
+  `Module LazyValueM <: VALUE_ENGINE` ascription waits on G8–G11.
