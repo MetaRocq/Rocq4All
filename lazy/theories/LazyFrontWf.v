@@ -326,6 +326,31 @@ Proof.
   - assumption.
 Qed.
 
+Lemma existsb_pair_in {X} (f : kername * X -> bool) l : existsb f l = true -> exists x, In x l /\ f x = true.
+Proof. intros H. apply existsb_exists in H. exact H. Qed.
+
+(** What a prefix-typed term mentions is below the declaration. *)
+Lemma mentions_below (decls : Ast.Env.global_declarations) (ds l ds'' E : global_declarations) kn d :
+  map fst decls = map fst ds -> ds = l ++ (kn, d) :: ds'' -> ~ In kn (map fst l) ->
+  (forall x, In x (map fst ds'') -> ~ In x (map fst l) /\ x <> kn) ->
+  (forall x y, In (x, y) E -> (is_const_decl y = true \/ exists i, has_elim i y = true) -> In x (map fst ds'')) ->
+  forall u, htest (mnode E) u = true -> below decls (ilev decls kn) u = true.
+Proof.
+  intros Hn Hs Hl Hx HE u Hu. rewrite below_htest. revert Hu. apply htest_impl.
+  assert (Hk : ilev decls kn = S #|ds''|).
+  { rewrite ilev_names, Hn, Hs, map_app. cbn. rewrite ilevn_hit by exact Hl. rewrite length_map. reflexivity. }
+  assert (Hy : forall y, In y (map fst ds'') -> ilev decls y < S #|ds''|).
+  { intros y Hy. destruct (Hx y Hy) as [A B]. rewrite ilev_names, Hn, Hs, map_app. cbn. rewrite ilevn_miss by assumption.
+    pose proof (ilevn_le (map fst ds'') y). rewrite length_map in H. lia. }
+  intros t Ht. destruct t as [| | | | | | | | |c0 u0| | | | | | | | | |]; cbn in Ht |- *; auto.
+  - apply existsb_pair_in in Ht as ([x y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc]. cbn in Ex, Hc.
+    apply eqb_eq in Ex. subst x. destruct (has_body decls c0); [|reflexivity]. rewrite Hk. apply Nat.ltb_lt, Hy.
+    apply (HE c0 y Hin). left. exact Hc.
+  - apply existsb_pair_in in Ht as ([x y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc]. cbn in Ex, Hc.
+    apply eqb_eq in Ex. subst x. destruct (is_declared_ind decls _); [|reflexivity]. rewrite Hk. apply Nat.ltb_lt, Hy.
+    apply (HE _ y Hin). right. eexists. exact Hc.
+Qed.
+
 Section Wf.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   {decls : Ast.Env.global_declarations} (translated : trans_global_decls Σ.1.(declarations) = Some decls).
