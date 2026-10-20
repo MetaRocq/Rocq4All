@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction TemplateConversionTwoContextsFunctionReduction TemplateConversionTwoContextsEtaCoverage TemplateConversionTwoContextsConstructorMismatch PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction TemplateConversionTwoContextsFunctionReduction TemplateConversionTwoContextsEtaCoverage TemplateConversionTwoContextsConstructorMismatch TemplateConversionTwoContextsValueCoverage PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -111,12 +111,6 @@ Definition template_split_joint_core (request : template_partial_obligation (Σ 
  | partial_neutral_between Γ Δ t u => template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u
  end.
 
-Definition template_split_sorted_value (p : origin_view_problem (Σ := Σ)) : bool :=
- match p.(origin_request).(problem_kind), p.(origin_request).(problem_type), p.(request_origin).(origin_type) with
- | CompareValue, tSort _, tSort _ => true
- | _, _, _ => false
- end.
-
 Definition template_split_request_shortcut (request : template_partial_obligation (Σ := Σ)) : bool :=
  match request with
  | partial_evaluation _ => false
@@ -139,33 +133,6 @@ Proof.
  - exact (template_split_shortcut_neutral_agreement wfΣ hInj hNorm declarations _ _ _ _ accepted).
  - exact (template_split_shortcut_neutral_agreement wfΣ hInj hNorm declarations _ _ _ _ accepted).
 Qed.
-
-Definition template_split_comparison_branch (request : template_partial_obligation (Σ := Σ)) evidence
- (represented : template_partial_represents request evidence) : Prop :=
- template_split_request_shortcut request = false /\
- (match request as q return template_partial_represents q evidence -> Prop with
- | partial_evaluation _ => fun _ => False
- | partial_comparison (simulation_value p) => fun selected =>
-     Sort.is_sprop p.(origin_request).(problem_sort) = false /\
-     ∥ C.whnf Σ p.(origin_request).(problem_context) p.(origin_request).(problem_type) ∥ /\
-     ∥ C.whnf Σ p.(request_origin).(origin_context) p.(request_origin).(origin_type) ∥ /\
-     ∥ C.whnf Σ p.(origin_request).(problem_context) p.(origin_request).(problem_left) ∥ /\
-     ∥ C.whnf Σ p.(request_origin).(origin_context) p.(origin_request).(problem_right) ∥ /\
-     template_split_sorted_value p = false /\
-     match p.(origin_request).(problem_kind) with
-     | CompareValue => template_split_value_neutral_frame wfΣ hInj hNorm hComparison p evidence selected = None /\
-         template_split_function_view p = None /\
-         template_split_record_view p = None /\
-         template_split_constructor_view p = None /\
-         template_split_constructor_mismatch_view wfΣ hInj hNorm hComparison p = None /\
-         template_split_cofix_view wfΣ hInj hNorm hComparison p = None /\
-         template_split_cofix_spines_view wfΣ hInj hNorm hComparison p = None /\
-         template_split_opaque_mismatch_view wfΣ hInj hNorm hComparison p = None
-     | CompareNeutral => False
-     end
- | partial_comparison (simulation_types _) => fun _ => False
- | partial_neutral _ _ _ | partial_neutral_between _ _ _ _ => fun _ => False
- end) represented.
 
 Lemma template_split_joint_value p (value : p.(origin_request).(problem_kind) = CompareValue) :
  template_split_joint_core (partial_comparison (simulation_value p)) ->
@@ -302,14 +269,8 @@ Qed.
     Every retained neutral shape is covered; neutral-mode requests use the neutral runtime entry point.
     Assigned types reduce through retained traces, and subjects reduce to
     smaller endpoint forests at types without function or record eta.
-    The remaining comparison branches receive all these recursive results. *)
-Theorem template_split_joint_induction
- (step : forall parent evidence (represented : template_partial_represents parent evidence),
-   template_split_comparison_branch parent evidence represented ->
-   (forall child residual, template_principal_represents child residual ->
-     template_partial_evidence_lt residual evidence ->
-     template_split_principal_progress (declarations := declarations) universes template_split_joint_core child) ->
-   template_split_joint_core parent) :
+    Value classifiers cover all residual exposed subjects. *)
+Theorem template_split_joint_induction :
  forall request, ∥ {evidence & template_principal_represents request evidence} ∥ ->
  template_split_principal_progress (declarations := declarations) universes template_split_joint_core request.
 Proof.
@@ -471,12 +432,11 @@ Proof.
                           exact (earlier (principal_core (partial_evaluation (task_head Γ t query)))
                             (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query))
                             eq_refl smaller T typed). }
-                        apply (template_split_joint_value p value).
-                        apply (step (partial_comparison (simulation_value p)) evidence represented); [|exact earlier].
-                        unfold template_split_comparison_branch. split; [exact probe|]. rw value.
-                        exact (conj proof_sort (conj (sq assigned_left_head) (conj (sq assigned_right_head)
-                          (conj subject_left_head (conj subject_right_head (conj heads (conj framed (conj functions (conj records
-                          (conj constructors (conj constructor_mismatch (conj cofixpoints (conj cofix_spines opaque_mismatch))))))))))))).
+                        exfalso.
+                        exact (template_split_value_classifiers_exhaustive wfΣ hInj hNorm hComparison
+                          p evidence represented value proof_sort (sq assigned_left_head) (sq assigned_right_head)
+                          subject_left_head subject_right_head heads framed functions records constructors
+                          constructor_mismatch cofixpoints cofix_spines opaque_mismatch).
        -- pose proof (selected := template_split_neutral_mode_represents p evidence value represented).
           exact (neutral_ready _ _ _ _ selected).
      * apply (template_split_types_dispatch p evidence represented).
