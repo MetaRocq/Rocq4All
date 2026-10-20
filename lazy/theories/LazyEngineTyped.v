@@ -568,3 +568,117 @@ Proof.
 Qed.
 
 End CaseReady.
+
+Lemma pfrag_tApp Σ0 f l : LazyFrontOk.pfrag Σ0 (Ast.tApp f l) =
+  (negb (Ast.isApp f) && match l with [] => false | _ => true end) && LazyFrontOk.pfrag Σ0 f && forallb (LazyFrontOk.pfrag Σ0) l.
+Proof.
+  unfold LazyFrontOk.pfrag, LazyFrontOk.pnode. cbn [LazyAstLemmas.htest LazyReflect.rnode LazyAstLemmas.napp_node].
+  destruct (negb (Ast.isApp f)), l, (LazyAstLemmas.htest _ f); reflexivity.
+Qed.
+
+Lemma pfrag_mkApps_intro Σ0 f args : LazyFrontOk.pfrag Σ0 f = true -> Forall (fun a => LazyFrontOk.pfrag Σ0 a = true) args ->
+  LazyFrontOk.pfrag Σ0 (Ast.mkApps f args) = true.
+Proof.
+  intros hf ha. destruct args as [|a args]; [exact hf|]. apply forallb_Forall in ha.
+  destruct (Ast.isApp f) eqn:Ef.
+  - destruct f; try discriminate. cbn [Ast.mkApps]. rw pfrag_tApp in hf. rw pfrag_tApp.
+    move/andP: hf => [/andP [/andP [hn hne] hf] hl]. rw hn hf forallb_app hl ha. destruct args0; reflexivity.
+  - rw LazyAstLemmas.mkApps_tApp_normal; [exact Ef|discriminate|]. rw pfrag_tApp hf ha Ef. reflexivity.
+Qed.
+
+Section PfragEqs.
+Variable Σ0 : Ast.Env.global_declarations.
+Local Abbreviation pf := (LazyFrontOk.pfrag Σ0).
+
+Ltac peq := unfold LazyFrontOk.pfrag, LazyFrontOk.pnode; cbn [LazyAstLemmas.htest LazyReflect.rnode];
+  rw ?andb_true_r; fold (LazyFrontOk.pfrag Σ0); try reflexivity.
+
+Lemma pf_rel n : pf (Ast.tRel n) = true. Proof. peq. Qed.
+Lemma pf_sort s : pf (Ast.tSort s) = true. Proof. peq. Qed.
+Lemma pf_const c u : pf (Ast.tConst c u) = true. Proof. peq. Qed.
+Lemma pf_ind i u : pf (Ast.tInd i u) = true. Proof. peq. Qed.
+Lemma pf_construct i k u : pf (Ast.tConstruct i k u) = true. Proof. peq. Qed.
+Lemma pf_prod na A B : pf (Ast.tProd na A B) = pf A && pf B. Proof. peq. Qed.
+Lemma pf_lambda na A B : pf (Ast.tLambda na A B) = pf A && pf B. Proof. peq. Qed.
+Lemma pf_letin na b A t : pf (Ast.tLetIn na b A t) = pf b && pf A && pf t. Proof. peq. Qed.
+Lemma pf_proj p c : pf (Ast.tProj p c) = pf c. Proof. peq. Qed.
+Lemma pf_case ci p c brs : pf (Ast.tCase ci p c brs) =
+  LazyReflect.case_ready Σ0 ci p brs && (forallb pf p.(Ast.pparams) && pf p.(Ast.preturn) &&
+    option_default (forallb pf) p.(Ast.pinvert) true && pf c && forallb (fun br => pf br.(Ast.bbody)) brs).
+Proof. peq. Qed.
+Lemma pf_fix mfix i : pf (Ast.tFix mfix i) =
+  (Nat.ltb i #|mfix| && forallb (fun d => LazyReflect.is_some (tred_telescope_binder d.(TemplateBasicAst.rarg) d.(TemplateBasicAst.dtype))) mfix) &&
+  forallb (fun d => pf d.(TemplateBasicAst.dtype) && pf d.(TemplateBasicAst.dbody)) mfix.
+Proof. peq. Qed.
+Lemma pf_cofix mfix i : pf (Ast.tCoFix mfix i) =
+  match mfix with [] => false | _ => true end && forallb (fun d => pf d.(TemplateBasicAst.dtype) && pf d.(TemplateBasicAst.dbody)) mfix.
+Proof. peq. Qed.
+End PfragEqs.
+
+Section PfragTrans.
+
+Theorem pfrag_trans {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A :
+  typing Σ Γ t A -> forall decls, trans_global_decls Σ.1.(declarations) = Some decls ->
+  LazyFrontOk.pfrag decls (trans t) = true.
+Proof.
+  intro h.
+  set (P := fun (Σ : global_env_ext) (Γ : context) (t T : term) => forall decls,
+    trans_global_decls Σ.1.(declarations) = Some decls -> LazyFrontOk.pfrag decls (trans t) = true).
+  set (Pj := fun (Σ : global_env_ext) (Γ : context) (j : judgment) => forall decls,
+    trans_global_decls Σ.1.(declarations) = Some decls ->
+    option_default (fun t => LazyFrontOk.pfrag decls (trans t) = true) (j_term j) True /\
+    LazyFrontOk.pfrag decls (trans (j_typ j)) = true).
+  change (P Σ Γ t A).
+  revert Σ wfΣ Γ t A h.
+  apply (typing_ind_env P Pj (fun _ _ => unit)); subst P Pj; cbn beta; intros.
+  1:{ destruct X as [htm [s [[_ hs] _]]]. split; [|exact (hs _ H)].
+      destruct (j_term j); cbn in *; [exact (htm.2 _ H)|exact I]. }
+  1: exact tt.
+  all: try (cbn [trans]; first [apply pf_rel|apply pf_sort|apply pf_const]; fail).
+  all: match goal with Ht : trans_global_decls _ = Some _ |- _ =>
+    repeat match goal with IH : forall decls : TE.global_declarations, trans_global_decls _ = Some decls -> _ |- _ =>
+      specialize (IH _ Ht) end end.
+  all: cbn [j_term j_typ option_default] in *.
+  - (* prod *) cbn [trans]. rw pf_prod. match goal with H : _ /\ _ |- _ => rw (proj2 H) end. rw H1. reflexivity.
+  - (* lambda *) cbn [trans]. rw pf_lambda. match goal with H : _ /\ _ |- _ => rw (proj2 H) end. rw H2. reflexivity.
+  - (* let *) cbn [trans]. rw pf_letin. match goal with H : _ /\ _ |- _ => rw (proj1 H) (proj2 H) end. rw H2. reflexivity.
+  - (* app *) cbn [trans]. apply pfrag_mkApps_intro; [exact H2|constructor; [exact H3|constructor]].
+  - (* ind *) cbn [trans]. apply pfrag_mkApps_intro; [apply pf_ind|].
+    apply Forall_map. apply All_Forall.
+    exact (All_impl (ctx_inst_ready (Q := fun t => forall decls, trans_global_decls _ = Some decls -> LazyFrontOk.pfrag decls (trans t) = true) X0) (fun a h => h _ H1)).
+  - (* construct *) cbn [trans]. apply pfrag_mkApps_intro; [apply pf_construct|].
+    apply Forall_map. apply All_Forall.
+    exact (All_impl (ctx_inst_ready (Q := fun t => forall decls, trans_global_decls _ = Some decls -> LazyFrontOk.pfrag decls (trans t) = true) X0) (fun a h => h _ H1)).
+  - (* case *) rw tred_trans_case pf_case. rw (case_ready_typed wfΣ H14 ci p brs mdecl idecl isdecl H1 H9).
+    pose proof (ctx_inst_ready (Q := fun t => forall decls, trans_global_decls _ = Some decls -> LazyFrontOk.pfrag decls (trans t) = true) X2) as hargs.
+    apply All_app in hargs as [hpars hinds].
+    pose proof (All2i_ready _ _ _ (All2i_impl X4 (fun i cd br x => (x, x.2.2.1.2)))) as hbrs.
+    cbn [tred_erased_predicate Ast.pparams Ast.preturn Ast.pinvert option_default]. rw H3 H7 H11.
+    rw !forallb_map. cbn [tred_erased_branch Ast.bbody].
+    rw (All_forallb _ _ (All_impl hpars (fun a h => h _ H14))) (All_forallb _ _ (All_impl hinds (fun a h => h _ H14)))
+      (All_forallb _ _ (All_impl hbrs (fun a h => h _ H14))). reflexivity.
+  - (* proj *) cbn [trans]. rw pf_proj. exact H1.
+  - (* fix *) rw tred_trans_fix pf_fix.
+    assert (hlt : Nat.ltb n #|map tred_erased_def mfix| = true).
+    { apply Nat.ltb_lt. rw length_map. apply nth_error_Some_length in H0. exact H0. }
+    rw hlt /=. apply andb_true_intro. split.
+    + apply forallb_forall. intros d' hd'. apply in_map_iff in hd' as [d [<- hd]]. cbn.
+      apply In_nth_error in hd as [k hk]. destruct (wf_fixpoint_binder H2 hk) as [na e].
+      rw tred_telescope_binder_trans e. reflexivity.
+    + rw forallb_map. apply All_forallb. eapply All_impl; [exact (All_mix X0 X2)|]. intros d [ht hb].
+      cbn. specialize (ht _ H3). specialize (hb _ H3). cbn in ht, hb. rw (proj2 ht) (proj1 hb). reflexivity.
+  - (* cofix *) rw tred_trans_cofix pf_cofix. destruct mfix as [|d0 mfix']; [destruct n; discriminate|].
+    cbn [map]. change (forallb (fun d => LazyFrontOk.pfrag decls (TemplateBasicAst.dtype d) && LazyFrontOk.pfrag decls (TemplateBasicAst.dbody d))
+      (map tred_erased_def (d0 :: mfix')) = true).
+    rw forallb_map. apply All_forallb. eapply All_impl; [exact (All_mix X0 X2)|]. intros d [ht hb].
+    cbn. specialize (ht _ H3). specialize (hb _ H3). cbn in ht, hb. rw (proj2 ht) (proj1 hb). reflexivity.
+  - (* cumul *) assumption.
+Qed.
+
+End PfragTrans.
+
+(** R1 (WP-D2's statement). *)
+Corollary pfrag_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls) :
+  forall φ Γ t A, typing (Σ.1, φ) Γ t A -> LazyFrontOk.pfrag decls (trans t) = true.
+Proof. intros φ Γ t A h. exact (pfrag_trans (Σ := (Σ.1, φ)) wfΣ Γ t A h decls translated). Qed.
