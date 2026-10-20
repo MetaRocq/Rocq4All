@@ -11,6 +11,7 @@ theories/LazyIndex.v
 theories/LazyFront.v
 theories/LazyReadback.v
 theories/LazyEngine.v
+theories/LazyEngineTests.v
 
 il2/IL.v
 il2/ILAcyc.v
