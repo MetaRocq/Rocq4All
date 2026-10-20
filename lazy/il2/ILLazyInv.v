@@ -178,7 +178,8 @@ Proof. reflexivity. Qed.
 
 Lemma ifix_ok_fix_any : forall mfix i j, j < length mfix -> ifix_ok (Ifix mfix i) = true -> ifix_ok (Ifix mfix j) = true.
 Proof.
-  intros mfix i j Hj H. cbn [ifix_ok] in H |- *. apply andb_prop in H as [_ H]. rewrite H.
+  intros mfix i j Hj H. cbn [ifix_ok] in H |- *. unfold fix_hdr_ok in H |- *.
+  apply andb_prop in H as [H H']. apply andb_prop in H as [_ H]. rewrite H, H'.
   apply Nat.ltb_lt in Hj. rewrite Hj. reflexivity.
 Qed.
 
