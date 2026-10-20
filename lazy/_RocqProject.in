@@ -37,3 +37,4 @@ il2/ILLazyMono.v
 il2/ILLazyTermBase.v
 il2/ILLazyTerm.v
 il2/ILLazyTermInst.v
+theories/OriginTyped.v

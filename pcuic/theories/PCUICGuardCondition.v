@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
      PCUICEquality PCUICTyping PCUICSigmaCalculus
-     PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv.
+     PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv PCUICRed1Guard.
 
 (* AXIOM postulate correctness of the guard condition checker *)
 
@@ -22,10 +22,11 @@ Definition inst_mfix (mfix : mfixpoint) σ := map (map_def (inst σ) (inst (up (
 
 Definition rename_mfix (mfix : mfixpoint) f := map (map_def (rename f) (rename (shiftn (List.length mfix) f))) mfix.
 
-(* [guard_red1] is DROPPED while the reduction theory is out of this branch:
-   it is stated with [red1], which lives in the legacy [PCUICReduction.v].
-   Nothing in the build uses it, and [PCUICWeakeningEnvConv.v] already drops
-   [weakening_env_red1] for the same reason. *)
+(* [guard_red1] of upstream MetaRocq was stated with [red1], which lives in
+   the legacy [PCUICReduction.v], out of this branch.  It is restored below,
+   stated with [red1_guard] ([PCUICRed1Guard.v]), a self-contained one-step
+   reduction on annotated terms. *)
+
 Class GuardCheckerCorrect `{checker_flags} :=
 {
   guard_eq_term b Σ Γ mfix mfix' idx :
@@ -77,6 +78,15 @@ Class GuardCheckerCorrect `{checker_flags} :=
     guard b Σ Γ mfix ->
     guard b Σ Δ (rename_mfix mfix f) ;
 
+  (* The guard is preserved under one reduction step in a fix/cofix block
+     (cf. upstream MetaRocq [guard_red1]).  Required by [lazy/] OriginTyped:
+     [cumul_Fix]/[cumul_CoFix] carry the guard of the reduced block, so the
+     congruence of a step inside a block needs it. *)
+  guard_red1 b Σ Γ mfix mfix' idx :
+    red1_guard Σ Γ (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
+    guard b Σ Γ mfix ->
+    guard b Σ Γ mfix' ;
+
 }.
 
 Axiom guard_checking_correct : forall `{checker_flags}, GuardCheckerCorrect.
@@ -89,6 +99,7 @@ Definition fix_guard_extends `{checker_flags} := guard_extends Fix.
 Definition fix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity Fix.
 Definition fix_guard_inst `{checker_flags} := guard_inst Fix.
 Definition fix_guard_rename `{checker_flags} := guard_rename Fix.
+Definition fix_guard_red1 `{checker_flags} := guard_red1 Fix.
 
 Definition cofix_guard_eq_term `{checker_flags} := guard_eq_term CoFix.
 Definition cofix_guard_subst_instance `{checker_flags} := guard_subst_instance CoFix.
@@ -97,3 +108,4 @@ Definition cofix_guard_extends `{checker_flags} := guard_extends CoFix.
 Definition cofix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity CoFix.
 Definition cofix_guard_inst `{checker_flags} := guard_inst CoFix.
 Definition cofix_guard_rename `{checker_flags} := guard_rename CoFix.
+Definition cofix_guard_red1 `{checker_flags} := guard_red1 CoFix.
