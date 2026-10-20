@@ -1,7 +1,8 @@
 # WP-C2 — the typed origin lemma (gate packet, runs 1–3)
 
 Branch `lp-C2`.  Files: `lazy/theories/OriginTyped.v` (new),
-`pcuic/theories/PCUICGuardCondition.v` (one relation + one class field, see
+`pcuic/theories/PCUICRed1Guard.v` (new: the relation `red1_guard`),
+`pcuic/theories/PCUICGuardCondition.v` (one class field; see
 the last section).  `EngineSpec.v` unchanged.  `lazy/` now builds after
 `safechecker/` (merged from `lazy-port`), and `OriginTyped.v` imports the
 safechecker lemmas it uses instead of copying them.
@@ -76,21 +77,60 @@ conditions.
 
 ## For the guard-condition agent
 
-`cumul_Fix`/`cumul_CoFix` carry the guard of the RIGHT block, and
-`GuardCheckerCorrect` had no stability under reduction (upstream's
-`guard_red1` had been dropped with `red1`).  The user chose to restore it
-in pcuic.  The addition is self-contained: a one-step relation
-`red1_guard` (rule for rule `EngineSpec.red1a`, which pcuic cannot import)
-and one field `guard_red1` (+ `fix_guard_red1`, `cofix_guard_red1`).  The
-only instance of the class is the axiom `guard_checking_correct`, so no
-instance breaks.  `lazy/` embeds `red1a` into `red1_guard`
-(`red1a_red1_guard`) and derives `guard_red1a_stable_holds`.
+`cumul_Fix`/`cumul_CoFix` carry the guard of the RIGHT block
+(`fix_guard Σ Γ mfix'`), so the (co)fixpoint congruences of `red1a` need the
+guard to survive one step inside the block.  By the user's decision this is
+one new field of `GuardCheckerCorrect`:
+
+```
+guard_red1 b Σ Γ mfix mfix' idx :
+  red1_guard Σ Γ (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
+  guard b Σ Γ mfix -> guard b Σ Γ mfix'
+```
+over `red1_guard`, a self-contained pcuic relation in its own file
+`pcuic/theories/PCUICRed1Guard.v` (rule for rule `EngineSpec.red1a`, which
+pcuic cannot import; it needs only PCUICAst, PCUICAstUtils, PCUICTyping and
+PCUICOnOne).  `PCUICGuardCondition.v` only imports it and adds the field
+plus `fix_guard_red1`/`cofix_guard_red1`.  `lazy/` embeds `red1a` into
+`red1_guard` (`red1a_red1_guard`) and derives `guard_red1a_stable_holds`.
+
+(a) **A new proof obligation on `consistency`.**  There the class lives in
+`PCUICGuardCorrectSpec.v` and `guard_checking_correct` is a Lemma
+(`PCUICGuardCorrectProofs.v:759`), so the field is a NEW proof obligation
+for `structural_guard`.  Only the Fix/body case has content: the
+structural guard never reads `dtype`, so `rg_fix_ty` steps are trivial, and
+for `CoFix` the guard is `false`, so that case is vacuous.  Body steps look
+provable with the existing lemmas (`spec_of_le`, `guarded_stack_app`,
+`inst_ok`/`guarded_inst`, `guarded_norec`); estimate: several hundred lines.
+
+(b) **Placement on `consistency`.**  The field goes into
+`PCUICGuardCorrectSpec.v`; `PCUICRed1Guard.v` comes along unchanged.  On
+both branches the change is then one field (plus the new file).
+
+(c) **Strength.**  Same shape as upstream MetaRocq's `guard_red1`, but over a
+strict subrelation of legacy `red1` (no steps in annotation fields, no
+cofix-case rule, relevance side conditions on iota and fix), hence weaker
+than or equal to upstream's.  Unavoidable: `cumul_Fix` demands
+`fix_guard Σ Γ mfix'`, and no other field of `GuardCheckerCorrect` relates
+the guards of two blocks that differ by a reduction step.
 
 Exact diff against `lazy-port`:
 
 ```diff
+diff --git a/pcuic/_RocqProject.in b/pcuic/_RocqProject.in
+index 16530b91b..a25665cc6 100644
+--- a/pcuic/_RocqProject.in
++++ b/pcuic/_RocqProject.in
+@@ -43,6 +43,7 @@ theories/Conversion/PCUICClosedConv.v
+ theories/Typing/PCUICClosedTyp.v
+ theories/Conversion/PCUICOnFreeVarsConv.v
+ theories/Conversion/PCUICOnFreeVarsSpec.v
++theories/PCUICRed1Guard.v
+ theories/PCUICGuardCondition.v
+ theories/PCUICGlobalEnv.v
+ theories/PCUICUnfinishedInductives.v
 diff --git a/pcuic/theories/PCUICGuardCondition.v b/pcuic/theories/PCUICGuardCondition.v
-index 43403a2a0..a0048006a 100644
+index 43403a2a0..b5209e1ef 100644
 --- a/pcuic/theories/PCUICGuardCondition.v
 +++ b/pcuic/theories/PCUICGuardCondition.v
 @@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
@@ -98,11 +138,11 @@ index 43403a2a0..a0048006a 100644
  From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
       PCUICEquality PCUICTyping PCUICSigmaCalculus
 -     PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv.
-+     PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv PCUICOnOne.
++     PCUICNamelessDef PCUICRenameDef PCUICInstDef PCUICWeakeningEnv PCUICRed1Guard.
  
  (* AXIOM postulate correctness of the guard condition checker *)
  
-@@ -22,10 +22,125 @@ Definition inst_mfix (mfix : mfixpoint) σ := map (map_def (inst σ) (inst (up (
+@@ -22,10 +22,11 @@ Definition inst_mfix (mfix : mfixpoint) σ := map (map_def (inst σ) (inst (up (
  
  Definition rename_mfix (mfix : mfixpoint) f := map (map_def (rename f) (rename (shiftn (List.length mfix) f))) mfix.
  
@@ -112,8 +152,54 @@ index 43403a2a0..a0048006a 100644
 -   [weakening_env_red1] for the same reason. *)
 +(* [guard_red1] of upstream MetaRocq was stated with [red1], which lives in
 +   the legacy [PCUICReduction.v], out of this branch.  It is restored below,
-+   stated with [red1_guard], a self-contained one-step reduction on annotated
-+   terms. *)
++   stated with [red1_guard] ([PCUICRed1Guard.v]), a self-contained one-step
++   reduction on annotated terms. *)
++
+ Class GuardCheckerCorrect `{checker_flags} :=
+ {
+   guard_eq_term b Σ Γ mfix mfix' idx :
+@@ -77,6 +78,15 @@ Class GuardCheckerCorrect `{checker_flags} :=
+     guard b Σ Γ mfix ->
+     guard b Σ Δ (rename_mfix mfix f) ;
+ 
++  (* The guard is preserved under one reduction step in a fix/cofix block
++     (cf. upstream MetaRocq [guard_red1]).  Required by [lazy/] OriginTyped:
++     [cumul_Fix]/[cumul_CoFix] carry the guard of the reduced block, so the
++     congruence of a step inside a block needs it. *)
++  guard_red1 b Σ Γ mfix mfix' idx :
++    red1_guard Σ Γ (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
++    guard b Σ Γ mfix ->
++    guard b Σ Γ mfix' ;
++
+ }.
+ 
+ Axiom guard_checking_correct : forall `{checker_flags}, GuardCheckerCorrect.
+@@ -89,6 +99,7 @@ Definition fix_guard_extends `{checker_flags} := guard_extends Fix.
+ Definition fix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity Fix.
+ Definition fix_guard_inst `{checker_flags} := guard_inst Fix.
+ Definition fix_guard_rename `{checker_flags} := guard_rename Fix.
++Definition fix_guard_red1 `{checker_flags} := guard_red1 Fix.
+ 
+ Definition cofix_guard_eq_term `{checker_flags} := guard_eq_term CoFix.
+ Definition cofix_guard_subst_instance `{checker_flags} := guard_subst_instance CoFix.
+@@ -97,3 +108,4 @@ Definition cofix_guard_extends `{checker_flags} := guard_extends CoFix.
+ Definition cofix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity CoFix.
+ Definition cofix_guard_inst `{checker_flags} := guard_inst CoFix.
+ Definition cofix_guard_rename `{checker_flags} := guard_rename CoFix.
++Definition cofix_guard_red1 `{checker_flags} := guard_red1 CoFix.
+diff --git a/pcuic/theories/PCUICRed1Guard.v b/pcuic/theories/PCUICRed1Guard.v
+new file mode 100644
+index 000000000..c341ad0e9
+--- /dev/null
++++ b/pcuic/theories/PCUICRed1Guard.v
+@@ -0,0 +1,122 @@
++(* Distributed under the terms of the MIT license. *)
++(** One reduction step on annotated terms, the relation along which
++    [GuardCheckerCorrect.guard_red1] ([PCUICGuardCondition.v]) states that
++    the guard is preserved. *)
++From MetaRocq.Utils Require Import utils.
++From MetaRocq.Common Require Import config.
++From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICOnOne.
 +
 +(** ** One reduction step, for the guard's stability
 +
@@ -229,36 +315,4 @@ index 43403a2a0..a0048006a 100644
 +      mfix mfix' ->
 +    red1_guard Σ Γ (tCoFix mfix idx) (tCoFix mfix' idx).
 +
- Class GuardCheckerCorrect `{checker_flags} :=
- {
-   guard_eq_term b Σ Γ mfix mfix' idx :
-@@ -77,6 +192,15 @@ Class GuardCheckerCorrect `{checker_flags} :=
-     guard b Σ Γ mfix ->
-     guard b Σ Δ (rename_mfix mfix f) ;
- 
-+  (* The guard is preserved under one reduction step in a fix/cofix block
-+     (cf. upstream MetaRocq [guard_red1]).  Required by [lazy/] OriginTyped:
-+     [cumul_Fix]/[cumul_CoFix] carry the guard of the reduced block, so the
-+     congruence of a step inside a block needs it. *)
-+  guard_red1 b Σ Γ mfix mfix' idx :
-+    red1_guard Σ Γ (tFixCoFix b mfix idx) (tFixCoFix b mfix' idx) ->
-+    guard b Σ Γ mfix ->
-+    guard b Σ Γ mfix' ;
-+
- }.
- 
- Axiom guard_checking_correct : forall `{checker_flags}, GuardCheckerCorrect.
-@@ -89,6 +213,7 @@ Definition fix_guard_extends `{checker_flags} := guard_extends Fix.
- Definition fix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity Fix.
- Definition fix_guard_inst `{checker_flags} := guard_inst Fix.
- Definition fix_guard_rename `{checker_flags} := guard_rename Fix.
-+Definition fix_guard_red1 `{checker_flags} := guard_red1 Fix.
- 
- Definition cofix_guard_eq_term `{checker_flags} := guard_eq_term CoFix.
- Definition cofix_guard_subst_instance `{checker_flags} := guard_subst_instance CoFix.
-@@ -97,3 +222,4 @@ Definition cofix_guard_extends `{checker_flags} := guard_extends CoFix.
- Definition cofix_guard_context_cumulativity `{checker_flags} := guard_context_cumulativity CoFix.
- Definition cofix_guard_inst `{checker_flags} := guard_inst CoFix.
- Definition cofix_guard_rename `{checker_flags} := guard_rename CoFix.
-+Definition cofix_guard_red1 `{checker_flags} := guard_red1 CoFix.
 ```

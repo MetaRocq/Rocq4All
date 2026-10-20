@@ -89,15 +89,24 @@ Qed.
 Lemma iis_ctor_app_mkIApps : forall r args, iis_ctor_app (mkIApps (Ictor r) args) = true.
 Proof. intros. unfold iis_ctor_app. rewrite spine_mkIApps_head by discriminate. reflexivity. Qed.
 
+(** FixRel: a component that may unfold on its code may unfold on its
+    decoding ([ILRed.fd_rel_ok_dsubst]). *)
+Lemma fix_rel_dec : forall es0 mfix i d, nth_error mfix i = Some d -> fd_rel_ok d = true ->
+  fix_rel_ok (fix_dec es0 mfix) i = true.
+Proof.
+  intros es0 mfix i d E H. unfold fix_rel_ok, fix_dec. rewrite nth_error_map, E.
+  destruct d as [[[na ty] ra] b]. eapply fd_rel_ok_dsubst. exact H.
+Qed.
+
 (** The fixpoint step on the decoded fixpoint: [ES] decodes [fix_comps ++ rho0]. *)
-Lemma fix_red : forall mfix i d es0 ts tc, f_fix F = true ->
+Lemma fix_red : forall mfix i d es0 ts tc, f_fix F = true -> fd_rel_ok d = true ->
   nth_error mfix i = Some d -> forallb (iclosed 0) es0 = true -> iclosed (length es0) (Ifix mfix i) = true ->
   nth_error ts (fd_rarg d) = Some tc -> iis_ctor_app tc = true -> forallb (iclosed 0) ts = true ->
   cred rd glob F (mkIApps (dsubst es0 0 (Ifix mfix i)) ts)
                  (mkIApps (dsubst (ifix_subst (fix_dec es0 mfix) ++ es0) 0 (fd_body d)) ts).
 Proof.
-  intros mfix i d es0 ts tc Hf Ed Hes Hcl Et Hc Hts. apply cr_head.
-  - rewrite dsubst_fix. eapply ih_fix; [exact Hf|apply fix_unfold_dec; assumption|].
+  intros mfix i d es0 ts tc Hf Hr Ed Hes Hcl Et Hc Hts. apply cr_head.
+  - rewrite dsubst_fix. eapply ih_fix; [exact Hf|eapply fix_rel_dec; eassumption|apply fix_unfold_dec; assumption|].
     unfold iis_constructor. rewrite Et. exact Hc.
   - rewrite iclosed_mkIApps, Hts, Bool.andb_true_r. apply dsubst_closed; [exact Hes|]. rewrite Nat.add_0_r. exact Hcl.
 Qed.

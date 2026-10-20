@@ -25,7 +25,9 @@
       prologue, parameter thunks).  Forcing happens at the inspection
       sites only (application of a thunk, the scrutinee of a match or a
       projection, [Iforce], the recursive argument of a fixpoint with fix
-      on), exactly where the heap machine calls [il_force].
+      on and a relevant recursive argument, [ILRed.fd_rel_ok]), exactly
+      where the heap machine calls [il_force] (which, until Phase V of
+      the lazy port adapts it, has no relevance test).
     - **Fuel is depth fuel**: every nested call consumes one unit; a
       suspension captures the fuel of its creation.  Tail calls
       ([eval] → [apply] → [eval] on a body) are OCaml tail calls once
@@ -499,7 +501,11 @@ with bind_nest (fuel : nat) (G : gtab) (fn : tvalue) (t : il) (env : list tvalue
   end
 
 (** entering a fixpoint component ([GRABREC r], the recursive argument
-    forced first with fix on; [skip]: a skip pap's [RESTART]) *)
+    forced first with fix on; [skip]: a skip pap's [RESTART]).  FixRel
+    (lazy port, WP-A2a): a component whose recursive argument is
+    irrelevant ([fd_rel_ok d = false], [ILRed.fd_rel_ok]) is entered as
+    with fix off: the recursive argument is not forced, and [grabrec]
+    returns the pap (too few arguments) or the [TAfix] accumulator. *)
 with enter_fix (fuel : nat) (G : gtab) (fn : tvalue) (mfix : list (aname * il * nat * il)) (rho : list tvalue)
     (i : nat) (all : list tvalue) (skip : bool) {struct fuel} : tvalue :=
   match fuel with
@@ -511,7 +517,7 @@ with enter_fix (fuel : nat) (G : gtab) (fn : tvalue) (mfix : list (aname * il * 
       if skip then grab n G fn (fd_body d) (tfix_env_from mfix rho (length mfix)) all true
       else
         let r := fd_rarg d in
-        if f_fix F && Nat.ltb r (length all) then
+        if f_fix F && fd_rel_ok d && Nat.ltb r (length all) then
           match nth_error all r with
           | Some (Tthunk _ th) =>
               (* the forced value replaces the thunk on the stack *)
@@ -531,7 +537,7 @@ with grabrec (fuel : nat) (G : gtab) (fn : tvalue) (d : aname * il * nat * il) (
   | S n =>
   let r := fd_rarg d in
   let t := fd_body d in
-  if f_fix F && Nat.ltb r (length all) &&
+  if f_fix F && fd_rel_ok d && Nat.ltb r (length all) &&
      match nth_error all r with Some a => tis_ctor a | None => false end then
     if f_beta F || Nat.eqb (tnest_arity t) 0 then grab n G fn t rho all true
     else Taccu (TAclos (Tclos t rho)) all

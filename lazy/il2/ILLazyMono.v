@@ -499,7 +499,7 @@ Proof.
   - intros G G' fn fn' mfix rho rho' i all all' skip HG Hf Hr Ha. rewrite !ILLazySound.enter_fix_S.
     destruct (nth_error mfix i) as [dd|]; [|constructor]. destruct skip.
     + apply IHg; auto. apply tles_tfix_env_from; auto.
-    + rewrite <- (tles_length _ _ Ha). destruct (f_fix F && _).
+    + rewrite <- (tles_length _ _ Ha). destruct (f_fix F && fd_rel_ok _ && _).
       * pose proof (tles_nth (fd_rarg dd) _ _ Ha) as Hn.
         destruct (nth_error all _) as [w|], (nth_error all' _) as [w'|]; try contradiction; [|constructor].
         destruct Hn as [Hw Hb]. revert Hb; destruct Hw as [| | | |og p e e' th th' Hee Hth| | |]; intros Hb;
@@ -511,7 +511,7 @@ Proof.
   (* grabrec *)
   - intros G G' fn fn' d rho rho' all all' HG Hf Hr Ha. rewrite !ILLazySound.grabrec_S.
     rewrite <- (tles_length _ _ Ha), (tis_ctor_tles_nth _ _ _ Ha).
-    destruct (f_fix F && _ && _).
+    destruct (f_fix F && fd_rel_ok _ && _ && _).
     + destruct (f_beta F || _); [apply IHg; auto|]. constructor; [constructor; constructor; auto|auto].
     + destruct (Nat.leb _ _); [constructor; auto|].
       pose proof (tles_nth (fd_rarg d) _ _ Ha) as Hn.
@@ -669,7 +669,7 @@ Proof. intros vs vs' ts H D. exact (proj2 (proj2 tle_tdec_mut) vs ts D vs' H). Q
 (** ** 11. The plain componentwise lift is refuted
 
     With [Forall2 tle] for the environments and stacks, [eval_mono] is
-    false: a fixpoint (fix on) applied to a stack holding [Tbot] at its
+    false: a fixpoint (fix on, a relevant recursive binder: FixRel) applied to a stack holding [Tbot] at its
     recursive argument accumulates (the argument is neither a thunk nor
     a constructor), and applied to a stack holding a thunk that forces to
     [Tbot] there fails. *)
@@ -682,7 +682,7 @@ Definition cex_mr : mreadings :=
                  pr_arg := fun _ => 0 |};
      mr_npars := fun _ => 0; mr_arity := fun _ => 0 |}.
 Definition cex_na : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
-Definition cex_mfix : list (aname * il * nat * il) := [(cex_na, Irel 0, 0, Irel 0)].
+Definition cex_mfix : list (aname * il * nat * il) := [(cex_na, Iprod cex_na (Irel 0) (Irel 0), 0, Irel 0)].
 
 Lemma cex_left : eval cex_flags cex_mr 4 PLeaf (Ifix cex_mfix 0) nil [Tbot] =
   Taccu (TAfix Tbot (Tpap (Tfix cex_mfix nil 0) nil true)) nil.
