@@ -90,6 +90,7 @@ theories/PCUICArityContextTransport.v
 theories/PCUICPositivityCheck.v
 theories/PCUICPositivityCompleteness.v
 theories/PCUICPositivityCheckTests.v
+theories/PCUICStructuralGuardTests.v
 theories/PCUICTelescopeType.v
 theories/PCUICAbstractUniverseIdentity.v
 theories/PCUICConstructorType.v

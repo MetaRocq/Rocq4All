@@ -1,0 +1,158 @@
+(* Distributed under the terms of the MIT license. *)
+(** * The structural guard computes
+
+    Hand-built fixpoints over [nat] and over an [Acc]-like block whose only
+    constructor takes a function into the block.  The guard reads neither the
+    annotations nor the types of the definitions, so those are dummies.  The
+    accepted ones recurse on a pattern variable, through a deep match, through
+    a [let] and through a functional recursive argument; the rejected ones
+    recurse on the argument itself, on something bigger, on a variable that is
+    not a subterm, or leave the recursive function unapplied.  Every
+    cofixpoint is rejected. *)
+
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec.
+Set Default Goal Selector "!".
+
+Definition g_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+Definition g_sort := Sort.type0.
+Definition g_dummy := tSort Sort.type0.
+
+Definition nat_kn : kername := (MPfile ["StructuralGuard"], "nat").
+Definition acc_kn : kername := (MPfile ["StructuralGuard"], "acc").
+
+Definition body_with (name : ident) ctors : one_inductive_body :=
+  {| ind_name := name; ind_indices := []; ind_sort := g_sort; ind_type := g_dummy;
+     ind_type_sort := Sort.type1; ind_kelim := Some IntoAny; ind_ctors := ctors;
+     ind_projs := []; ind_relevance := Relevant |}.
+
+Definition block_with body : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_params := []; ind_bodies := [body];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition ctor (name : ident) (args : context) : constructor_body :=
+  {| cstr_name := name; cstr_args := args; cstr_indices := [];
+     cstr_type := g_dummy; cstr_arity := #|args| |}.
+
+Definition g_inst := abstract_ind_instance (block_with (body_with "nat" [])).
+Definition natT := tInd (mkInd nat_kn 0) g_inst [].
+Definition accT := tInd (mkInd acc_kn 0) g_inst [].
+
+(** [nat], and [acc] with [mk : (nat -> acc) -> acc]. *)
+Definition nat_block :=
+  block_with (body_with "nat" [ctor "O" []; ctor "S" [vass g_name g_sort natT]]).
+Definition acc_block :=
+  block_with (body_with "acc"
+    [ctor "mk" [vass g_name g_sort (tProd g_name g_sort g_sort natT accT)]]).
+
+Definition g_env : global_env :=
+  add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
+    (acc_kn, InductiveDecl acc_block).
+
+Definition zero := tConstruct (mkInd nat_kn 0) 0 g_inst [].
+Definition succ t := tConstruct (mkInd nat_kn 0) 1 g_inst [t].
+Definition lam t := tLambda g_name g_sort g_sort g_dummy g_dummy t.
+Definition app u v := tApp g_name g_sort g_sort g_dummy g_dummy u v.
+Definition letin b t := tLetIn g_name g_sort b g_dummy t g_dummy.
+
+Definition pred_of (ind : kername) :=
+  {| pparams := []; pindices := []; psort := g_sort; puinst := g_inst;
+     pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}.
+
+(** [match c with O => zero | S m => s end]; [m] is [tRel 0] in [s]. *)
+Definition case_nat c s :=
+  tCase (mk_case_info (mkInd nat_kn 0) 0 Relevant) (pred_of nat_kn) c
+    [mk_branch [] zero; mk_branch [vass g_name g_sort natT] s].
+
+(** [match c with mk h => s end]; [h] is [tRel 0] in [s]. *)
+Definition case_acc c s :=
+  tCase (mk_case_info (mkInd acc_kn 0) 0 Relevant) (pred_of acc_kn) c
+    [mk_branch [vass g_name g_sort g_dummy] s].
+
+Definition fix1 rarg body : mfixpoint :=
+  [{| dname := g_name; dtype := g_dummy; dbody := body; rarg := rarg; dsort := g_sort |}].
+
+Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
+
+(** [guard_dec] computes too, through the sealed signature. *)
+Definition decides b mfix :=
+  if guard_dec b (empty_ext g_env) [] mfix then true else false.
+
+(** ** Accepted *)
+
+(** [f n := match n with O => O | S m => f m end].  In the branch [m] is
+    [tRel 0], [n] is [tRel 1] and [f] is [tRel 2]. *)
+Definition structural := fix1 0 (lam (case_nat (tRel 0) (app (tRel 2) (tRel 0)))).
+Example guard_accepts_structural : accepts Fix structural = true.
+Proof. vm_compute. reflexivity. Qed.
+Example guard_decides_structural : decides Fix structural = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := match n with S m => match m with S k => f k end end]. *)
+Definition deep :=
+  fix1 0 (lam (case_nat (tRel 0) (case_nat (tRel 0) (app (tRel 3) (tRel 0))))).
+Example guard_accepts_deep_match : accepts Fix deep = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := match n with S m => let k := m in f k end]. *)
+Definition through_let :=
+  fix1 0 (lam (case_nat (tRel 0) (letin (tRel 0) (app (tRel 3) (tRel 0))))).
+Example guard_accepts_let : accepts Fix through_let = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [g a := match a with mk h => g (h O) end]: a functional recursive
+    argument applied to anything is a subterm. *)
+Definition functional :=
+  fix1 0 (lam (case_acc (tRel 0) (app (tRel 2) (app (tRel 0) zero)))).
+Example guard_accepts_functional_argument : accepts Fix functional = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** Rejected *)
+
+(** [f n := f n]. *)
+Definition on_itself := fix1 0 (lam (app (tRel 1) (tRel 0))).
+Example guard_rejects_call_on_argument : accepts Fix on_itself = false.
+Proof. vm_compute. reflexivity. Qed.
+Example guard_decides_call_on_argument : decides Fix on_itself = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := f (S n)]. *)
+Definition on_bigger := fix1 0 (lam (app (tRel 1) (succ (tRel 0)))).
+Example guard_rejects_call_on_bigger : accepts Fix on_bigger = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := match n with S m => f n end]: [n] is the argument, not a strict
+    subterm of it. *)
+Definition on_scrutinee := fix1 0 (lam (case_nat (tRel 0) (app (tRel 2) (tRel 1)))).
+Example guard_rejects_call_on_scrutinee : accepts Fix on_scrutinee = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := match x with S m => f m end] for a variable [x] bound outside the
+    fixpoint: matching on it gives no subterm of [n]. *)
+Definition on_outer := fix1 0 (lam (case_nat (tRel 2) (app (tRel 2) (tRel 0)))).
+Example guard_rejects_match_on_outer_variable : accepts Fix on_outer = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n := f]: the recursive function unapplied. *)
+Definition unapplied := fix1 0 (lam (tRel 1)).
+Example guard_rejects_unapplied : accepts Fix unapplied = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f a n := match n with S m => f m end] with [rarg = 1]: the call is
+    missing its recursive argument. *)
+Definition under_applied :=
+  fix1 1 (lam (lam (case_nat (tRel 0) (app (tRel 3) (tRel 0))))).
+Example guard_rejects_under_applied : accepts Fix under_applied = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A body without its [rarg + 1] leading lambdas. *)
+Definition no_lambda := fix1 0 zero.
+Example guard_rejects_missing_lambda : accepts Fix no_lambda = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Every cofixpoint, even one the fixpoint guard accepts. *)
+Example guard_rejects_cofix : accepts CoFix structural = false.
+Proof. vm_compute. reflexivity. Qed.
+Example guard_decides_cofix : decides CoFix structural = false.
+Proof. vm_compute. reflexivity. Qed.
