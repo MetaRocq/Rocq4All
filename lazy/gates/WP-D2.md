@@ -326,3 +326,45 @@ Never let the kernel see `closure p …` in a goal it must reduce. State lemmas
 over an abstract state (`generalize (closure p Σ Γ lvl t)`), as
 `lazy_front_mono` and `lazy_front_some` do. Otherwise `Qed` runs the search
 and overflows the stack.
+
+---
+
+# Run 3: R2 complete
+
+`lazy/theories/LazyFrontWf.v`, Section Wf. The context is `{cf} {Σ : global_env_ext}`, `wfΣ : wf Σ` and
+`translated : trans_global_decls Σ.1.(declarations) = Some decls`. There are two hypotheses, both of them WP-D4's R1:
+
+```coq
+Hypothesis HR1 : forall φ Γ t A, typing (Σ.1, φ) Γ t A -> pfrag decls (trans t) = true.
+Hypothesis HR1a : forall ind md id cd pre d post b, declared_inductive Σ.1 ind md id -> In cd id.(ind_ctors) ->
+  cstr_args cd = pre ++ d :: post -> decl_body d = Some b -> pfrag decls (trans b) = true.
+Theorem env_raw_trans : env_raw decls.
+Theorem env_front_trans Γ : wf_local Σ Γ -> env_front decls (trans_local Γ).
+```
+
+`HR1a` is separate from `HR1` because constructor fields are typed in `arities_env`, not in `Σ`.
+
+Ingredients (all proved):
+- `typing_mentions`: a typed term mentions only declared constants, and only
+  inductives with an elimination.
+- `split_decl`: splits the environment into newer declarations (fresh
+  names), the declaration, and its prefix.
+- `mentions_below`: what a prefix-typed term mentions is below the
+  declaration's position.
+- `closedn_trans`; `closedn_abs`, `pfrag_abs` and `below_abs` for
+  `abstract_inductive_block`.
+- The let-body typings: `params_body` for `onParams`,
+  `sorts_local_ctx_body` for `on_cargs`, and `wf_arities_env` for the
+  closedness of the fields.
+
+**No `below` correction is needed** (this retracts run 2's note). A match on
+the block itself cannot occur in a field let-body: in `arities_env` the block
+has `ind_kelim = None`, and `type_Case` requires `is_allowed_ind_elimination`.
+`typing_mentions` records the elimination, so the strict bound holds. The
+front end does not decline that (untypable) shape either: a match without
+branches has no contexts to nest. The edge test
+`LazyEngineEdgeTests.rv_self_case_field` checks this.
+
+Print Assumptions for `env_front_trans` and `env_raw_trans`: the primitive
+types and their axioms, `guard_checking`, and `guard_checking_correct`. This
+is the driver set.

@@ -1464,3 +1464,7 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
 - **EngineSpec fix endorsed:** correct and minimal. Optional follow-up: define `spec_env` once at top level instead of inside both module types.
 - **Robustness:** never `destruct (reduce_front n …)` in a hypothesis (the kernel unfolds `front_bound`). Use the `reduce_inv`/`reduce_intro` interface lemmas. Optional hardening: `Local Opaque LazyFront.closure LazyFront.front_bound` in the proof files.
 - **Remaining for M2:** instantiate `ENV_RAW` from D2's `env_raw_trans` (WP-D2 run 3). This needs D4's `pfrag_typed` (HR1) plus HR1a, pfrag of constructor-field let-bodies, which are typed in `arities_env`.
+- **Run 3**: R2 done: `env_front_trans` (LazyFrontWf.v) from `wf Σ`, `wf_local`, `translated`,
+  under D4's R1 as `HR1` (bodies typed in Σ) and `HR1a` (constructor fields, typed in
+  `arities_env`). No `below` change: field let-bodies cannot match on their own block
+  (`arities_env` has no eliminations). Edge test `rv_self_case_field`.
