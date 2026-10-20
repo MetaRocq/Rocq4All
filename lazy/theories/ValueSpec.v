@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.2)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.3)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -68,6 +68,14 @@
     later fuel; the kernel has no fuel at all), with [wf_local Σ Γ]; the
     other totality clauses go (no driver theorem consumes them: the
     verdicts are "iff on decided answers", as E1's).
+    v6.3 (the review of v6.2): [app_frame] — an unapplied inductive or
+    constructor has an empty argument frame ([view_of … (HInd i u) []]
+    has a derivation); [holds_conv_ctx] — a held value is held in a
+    convertible context (V4's product case; instance:
+    [context_conversion_typing]); [closure_subst_holds] — a closure
+    instantiated by held values along a [subslet] (k-ary; the one-binder
+    [closure_inst_holds] is its k = 1 instance and is dropped); the LIMIT
+    on let-bound case contexts recorded as such (C4).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -105,6 +113,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSubst PCUICTyping PCUICCumulativitySpec PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import EngineSpec.
@@ -469,6 +478,15 @@ Axiom holds_lift : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 
+(** C2 (v6.3).  A held value is held in a convertible context of the
+    program (the driver's product case enters the binder with the LEFT
+    side's domain and compares the right side there).  Instance:
+    [context_conversion_typing] (`PCUICContextConversionTyp.v`) on the
+    witness's typing; the value is unchanged. *)
+Axiom holds_conv_ctx : spec_env -> forall P Γ Γ' v t,
+  holds P Γ v t -> ctx_ok P Γ' -> wf_local Σ Γ' -> conv_ctx Σ Γ' Γ ->
+  holds P Γ' v t.
+
 (** *** Producing held values *)
 
 (** VL0a.  What [load] means: each goal's value holds the goal (typed,
@@ -550,27 +568,36 @@ Axiom apply_holds : spec_env -> forall n P Γ f args A v vs v',
     `convert_under_context` (`conversion.ml:881-898`: `mk_clos` of the
     body under `usubs_liftn n`, relevances pushed).  il2: [apply] of the
     closure = [eval] of the body under the environment extended by the
-    levels ([apply_sound], [td_clos]).  Assumption-only contexts: the
-    kernel substitutes a context's lets away (`esubst_of_context`); a
-    branch context with let-bound fields is the instance's closure's own
-    business (it binds them itself) and is out of this clause's scope
-    until V5 needs it. *)
+    levels ([apply_sound], [td_clos]).  **LIMIT (C4, v6.3): assumption-only
+    contexts.**  A let-bound [Δ] — [case_branch_context] with let-bound
+    constructor fields ([cstr_args]), [case_predicate_context] with
+    let-bound indices ([ind_indices]) — cannot be entered by this clause,
+    and Rocq4All has no [expand_lets] conversion lemma to state another;
+    the value driver answers [None] on such cases (the term driver
+    handles them through [inst_case_branch_context]).  The kernel
+    substitutes a context's lets away (`esubst_of_context`). *)
 Axiom closure_enter_holds : spec_env -> forall n P Γ Δ c b B v',
   holds_clos P Γ c Δ b -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   typing Σ (Γ ,,, Δ) b B ->
   apply n P c (fresh_args P #|Γ| Δ) = Some v' ->
   ∥ origin P (Γ ,,, Δ) b B v' ∥.
 
-(** G2b.  A one-binder closure INSTANTIATED by a held value: the body at
-    that value.  Why the driver needs it: the codomain at an argument
-    ([template_apply_type]'s [subst0 [a] B], the domains along an
-    application spine, the telescope walk) and η's type.  Kernel:
-    `mk_clos (usubs_cons a e) c2`.  il2: [apply_sound] + [dsubst]. *)
-Axiom closure_inst_holds : spec_env -> forall n P Γ na s A c B a va C v',
-  holds_clos P Γ c [vass na s A] B -> holds P Γ va a -> typing Σ Γ a A ->
-  typing Σ Γ (B {0 := a}) C ->
-  apply n P c [va] = Some v' ->
-  ∥ origin P Γ (B {0 := a}) C v' ∥.
+(** G2b (v6.3, C3).  A closure INSTANTIATED by held values: the body
+    under the substitution, the values typed along the closure's context
+    ([subslet], the arguments first argument first as [apply] takes them,
+    the substitution last-bound first).  Why the driver needs it: the
+    codomain at an argument ([template_apply_type]'s [subst0 [a] B], the
+    domains along an application spine, the telescope walk), η's type,
+    a case's return clause at the indices and scrutinee, a branch at the
+    fields (the singleton step).  Kernel: `mk_clos (usubs_consn …) c`.
+    il2: [apply_sound] + [dsubst].  The one-binder form of v6.2
+    ([closure_inst_holds]: [Δ = [vass na s A]], [vs = [va]]) is the
+    [k = 1] instance ([subslet Σ Γ [a] [vass na s A]] is [typing Σ Γ a
+    A], [subst0 (rev [a]) B] is [B {0 := a}]) and is dropped. *)
+Axiom closure_subst_holds : spec_env -> forall n P Γ Δ c b vs ts C v',
+  holds_clos P Γ c Δ b -> Forall2 (fun v t => holds P Γ v t) vs ts ->
+  subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
+  apply n P c vs = Some v' -> ∥ origin P Γ (subst0 (List.rev ts) b) C v' ∥.
 
 (** VL1c.  [unfold1]'s step: one δ or cofix-under-projection step at the
     blocking position, then weak head.  Why the driver needs it: lazy δ,
@@ -689,16 +716,20 @@ Inductive head_of (P : prog) (Γ : context) : term -> vhead value -> Type :=
     case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' -> holds P Γ cv c ->
     head_of P Γ (tCase ci p c brs) (HCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred cv brs').
 
+(** An unapplied inductive or constructor has no argument frame. *)
+Definition app_frame (vs : list value) (K : list (vframe value)) : list (vframe value) :=
+  match vs with [] => K | _ => FApp vs :: K end.
+
 Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vframe value) -> value -> Type :=
 | vo_head x B h K hv :
     head_of P Γ x h -> typing Σ Γ x B -> holds P Γ hv x ->
     frames_of P Γ x K t -> view_of P Γ t h K hv
 | vo_ind i u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
-    frames_of P Γ (tInd i u args) K t -> view_of P Γ t (HInd i u) (FApp vs :: K) hv
+    frames_of P Γ (tInd i u args) K t -> view_of P Γ t (HInd i u) (app_frame vs K) hv
 | vo_construct i k u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
-    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (FApp vs :: K) hv.
+    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv.
 
 (** The view of a held weak-head value is a view of its annotated term,
     with [head P v] the head value (its own weak head).  Instance (V3):
