@@ -1479,3 +1479,111 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
 ## WP-D2 + WP-D4 run 3 review outcome (Fable reviewer, APPROVE) — M2 closed
 
 `LazyEngineM := LazyEngineImpl EnvRawWf : LAZY_ENGINE`. `reduce_origin`/`reduce_total` assume exactly the driver set (prim axioms, proof_irrelevance, guard_checking, guard_checking_correct); `reduce_mono` assumes the primitive types only. No hypothesis remains. The retraction of the `below` correction is right: `arities_body` sets `ind_kelim := None`, and `type_Case` requires an allowed elimination. Note for E1: `Check (eq_refl : LazyEngineM.reduce = LazyEngine.reduce)` stack-overflows, because the unifier unfolds the 2^30 search. Use `Local Opaque LazyFront.closure LazyFront.front_bound` (or `Strategy opaque`) where converting over `reduce`.
+
+## WP-E1 notes
+
+(Executor's record. The packet is `lazy/gates/WP-E1.md`.)
+
+1. **The generic proofs were only partly generic.** The plan (§1.1, §5 E1)
+   expected the driver's positive and complete proofs to use only the
+   reducer's origin, `head_ready` and fuel monotonicity. The step lemmas
+   used by `template_conversion_positive_sound` and
+   `template_conversion_complete_on_return` were stated for the old block's
+   constants at budget n: about 80 lemmas in about 25 files, found with a
+   glob dependency closure. Two of them also computed `template_whnf`:
+   - on products and lets, when reading telescopes
+     (`TemplateConversionTelescope`, used by the inductive and constructor
+     readers);
+   - on `tSort`, in `template_compare_worker_types_accepts`.
+
+   To honour "old block untouched", they were factored as **new** generic
+   copies (`TemplateConversionLevel{,Spec,Readers,Neutral,Agreement,Worker}.v`)
+   and no existing file was edited. Clean-up item: make the old lemmas
+   instances of the generic ones, which removes about 2000 lines of
+   duplicated proof.
+2. **Telescope reading** for an arbitrary head is re-proved from the head
+   origin alone, by product injectivity and ζ
+   (`template_apply_type_telescope_origin`).
+3. **Extra level hypotheses**, which the engine block meets at every budget
+   (lemmas in the same files):
+   - `level_bare_readers` (Readers) and `level_bare_heads` (Neutral):
+     bare `tInd`/`tConstruct` heads are read as the block does. These are
+     two forms of the same fact; merging them is a clean-up item.
+   - `level_neutral_shape`: three syntactic facts about the neutral
+     comparison at the smaller budget, which the old proofs got by
+     computing it.
+4. **The wrapper** (`engine_whnf_step`):
+   - Returns a sort at once. This gives the worker-on-types lemma its
+     `head (tSort s) = Some (tSort s)`.
+   - Returns the engine's answer only if `template_head_readyb` holds. This
+     is a syntactic check that makes `level_head_ready` unconditional, as
+     the generic comparison lemmas require. On typed input it never fires
+     (`Normalization.head_ready_of_whnf_s`). That this fact is not proved
+     for the wrapper does not matter for the verdicts.
+   - After a driver step, plugs the reduct into the spine context and calls
+     the engine on the **whole** term again. There is no driver β/ι/fix
+     after the engine, so the engine replaces all reduction (§10).
+   - The old singleton step returned the case itself when the reduct was
+     syntactically equal to it; that fixed-point check is dropped. On typed
+     input there is no fixed point
+     (`template_singleton_preparation_no_fixed_point`), and an untyped one
+     only uses up fuel.
+5. **`engine_focus`'s fixpoint branch** computes `nth_error (map engine_focus args) rarg`,
+   because the guard checker rejects a recursive call on an `nth_error`
+   result. This costs one focus walk per argument of a relevant fixpoint
+   application with a driver-head candidate; each walk follows only that
+   argument's spine.
+6. **The spine lemmas** (`lazy/theories/EngineDriver.v`, by induction on
+   `whne_s`) confirm C3's note that the split is on
+   `ws_case_irrel`/`ws_proj_cofix` only:
+   - `engine_focus_stuck_whne`: no head, or a head whose step is
+     `Some None`, gives `whne`. This uses typing for the nonproof sorts of
+     the frames, `template_relevant_irrelevant_case_shape`, and
+     `template_fix_relevance_typed` to relate the template relevance test
+     to the annotation.
+   - `engine_focus_step_sound`: a head that steps, plugged back, is a
+     `cumulSpec0` step, by the existing congruences
+     `app_head_/case_scrutinee_/projection_scrutinee_/mkApps_argument_comparison_sound`.
+7. **Only L1 is used.** No SN; `DeepNormalizationIn` stays an argument, as
+   in the old theorems. L2 and L3 are not needed for verdicts.
+8. **The work was split across sub-agents.** Two forks of the executor
+   wrote the Readers file (G1/G2) and the Neutral/Agreement files (G3/G4)
+   in parallel, against Section-hypothesis statements fixed in
+   `TemplateConversionEngineVerdict.v` beforehand. The hypotheses were then
+   replaced by the theorems.
+9. **Tests**: `lazy/theories/EngineDriverTests.v` runs the new block with
+   `LazyEngine.reduce` by `vm_compute`, against the old block: β, cofix
+   under projection, singleton, singleton under a relevant case (a driver
+   step under a frame), and conversions `Some true` / `Some false`. Not
+   done: E2 extraction (scope stop); the clean-up items in 1 and 3.
+10. **Overlap with WP-B2's prototype** (`lp-B2` @ 90d4845cd, not merged
+    into `lazy-port`): it has a file of the same name,
+    `safechecker/theories/TemplateConversionEngine.v`, with definitions only.
+    Its block has the same design as this one: the other four operations
+    reuse the old steps; the wrapper searches the stuck spine for the two
+    driver heads, does one step and sends the whole term back to the
+    engine. **Decision: there is one engine block, this one (lp-E1)**,
+    because it is the verified one. When lp-B2 merges, its file is
+    dropped, and the harness measures `engine_compare reduce Σ u` from
+    lp-E1 with `reduce := LazyEngine.reduce`. B2's `engine Σ` is this
+    block's `reduce n Σ` with the declarations applied. Differences B2's
+    numbers should be re-checked against (expected to be small):
+    - this block returns a sort without calling the engine;
+    - it checks `template_head_readyb` on the engine's answer;
+    - it enters a fixpoint's recursive argument only when
+      `template_fix_relevance` is `Relevant` (as `whne_s` / the old
+      `template_whnf` do; B2 enters it always);
+    - its singleton step is `engine_driver_step`, which is
+      `template_case_step`'s `Irrelevant` branch without the fixed-point
+      check;
+    - its spine search is structural (`engine_focus`), not fuelled.
+
+    **The universe-instance check of the old ι:** the lazy engine does not
+    perform it (B2's note). This is not a gap in the verified statements:
+    the verdict theorems are about typed input. There the check holds by
+    `Property1` (`property1_ind_injective`), which is how L1
+    (`reduce_origin`, proved in M2) discharges `cumul_iota_rel`'s
+    `cmp_universe_instance` premise. The verdicts use only L1, so no
+    verified theorem depends on the check. On ill-typed input the engine
+    may contract an ι step that the old driver refuses; neither block
+    claims anything there.
