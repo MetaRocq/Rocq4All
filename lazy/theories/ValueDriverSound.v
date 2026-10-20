@@ -241,6 +241,19 @@ Definition level_type (Γv : list L.value) (l : nat) : option L.value := nth_err
 Definition vprojs (d : nat) (ind : inductive) (npars count : nat) (v : L.value) : option (list L.value) :=
   monad_map (fun k => L.inject P d [v] (Ast.tProj (mkProjection ind npars k) (Ast.tRel 0))) (seq 0 count).
 
+(** Consecutive application frames merged (the view may split one
+    spine over several accumulators). *)
+Fixpoint vnorm (K : list (vframe L.value)) : list (vframe L.value) :=
+  match K with
+  | [] => []
+  | FApp xs :: K =>
+    match vnorm K with
+    | FApp ys :: K' => FApp (xs ++ ys) :: K'
+    | K' => FApp xs :: K'
+    end
+  | F :: K => F :: vnorm K
+  end.
+
 Definition vsplit_args (K : list (vframe L.value)) : option (list L.value) :=
   match K with [] => Some [] | [FApp a] => Some a | _ => None end.
 
@@ -412,7 +425,7 @@ with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} 
     match hk1, hk2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
-        let* ty := level_type Γv l in vframes n Γv ty (L.fresh P l) K1 K2
+        let* ty := level_type Γv l in vframes n Γv ty (L.fresh P l) (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
       if eqb c c' then
@@ -422,7 +435,7 @@ with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} 
          | Ast.Env.ConstantDecl cb =>
            let* ty := L.inject P #|Γv| [] (subst_instance u cb.(Ast.Env.cst_type)) in
            let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
-           vframes n Γv ty cur K1 K2
+           vframes n Γv ty cur (vnorm K1) (vnorm K2)
          | _ => None
          end)
       else Some false
@@ -430,16 +443,16 @@ with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} 
       if eqb i i' then
         universes.(template_instance_compare) u u' &&?
         (let* (md, id) := template_inductive declarations i in
-         let* a1 := vsplit_args K1 in
-         let* a2 := vsplit_args K2 in
+         let* a1 := vsplit_args (vnorm K1) in
+         let* a2 := vsplit_args (vnorm K2) in
          vtelescope n Γv [] (template_inductive_telescope u md id) a1 a2)
       else Some false
     | (HConstruct i k u, K1), (HConstruct i' k' u', K2) =>
       if eqb i i' && Nat.eqb k k' then
         universes.(template_instance_compare) u u' &&?
         (let* (md, cd) := template_constructor declarations i k in
-         let* a1 := vsplit_args K1 in
-         let* a2 := vsplit_args K2 in
+         let* a1 := vsplit_args (vnorm K1) in
+         let* a2 := vsplit_args (vnorm K2) in
          vtelescope n Γv [] (template_constructor_telescope i u md cd) a1 a2)
       else Some false
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
@@ -464,7 +477,22 @@ with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list 
         | None => None
         end
       else Some false
-    | _, _ => None   (* LIMIT: projection, case and fixpoint frames *)
+    | FProj p :: K1, FProj q :: K2 =>
+      if eqb p q then
+        let* ty' := vreduce n Γv true ty in
+        match L.view P ty' with
+        | (HInd i u, K) =>
+          let* args := vsplit_args (vnorm K) in
+          let* (md, id) := template_inductive declarations i in
+          let* pd := nth_error id.(Ast.Env.ind_projs) p.(proj_arg) in
+          let* pty := L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) args))
+                        (subst_instance u pd.(Ast.Env.proj_type)) in
+          let* cur' := L.plug n P [FProj p] cur in
+          vframes n Γv pty cur' K1 K2
+        | _ => None
+        end
+      else Some false
+    | _, _ => None   (* LIMIT: case and fixpoint frames *)
     end
   end
 
@@ -502,6 +530,34 @@ with vargs (fuel : nat) (Γv : list L.value) (ty cur : L.value) (xs ys : list L.
 Definition value_goals (Γ : Ast.Env.context) (A t u : Ast.term) : list Ast.term :=
   A :: t :: u :: mapi (fun j d => Ast.lift (S j) 0 d.(TemplateBasicAst.decl_type)) Γ.
 End Driver.
+
+Lemma decodes_app P d xs ys :
+  L.decodes P d (xs ++ ys) =
+  match L.decodes P d xs, L.decodes P d ys with Some a, Some b => Some (a ++ b) | _, _ => None end.
+Proof.
+  unfold L.decodes. induction xs as [|x xs ih]; cbn.
+  - destruct (monad_map (L.decode P d) ys); reflexivity.
+  - destruct (L.decode P d x); [|reflexivity]. rw ih.
+    destruct (monad_map (L.decode P d) xs), (monad_map (L.decode P d) ys); reflexivity.
+Qed.
+
+(** [vnorm] does not change the meaning of the frames. *)
+Lemma decode_frames_vnorm P d K x : L.decode_frames P d (vnorm K) x = L.decode_frames P d K x.
+Proof.
+  induction K as [|F K ih] in x |- *; [reflexivity|].
+  destruct F as [xs| | |].
+  2,3,4: change (vnorm (?F :: K)) with (F :: vnorm K); cbn [L.decode_frames];
+    destruct (L.decode_frame _ _ _ x); [apply ih|reflexivity].
+  change (vnorm (FApp xs :: K)) with
+    (match vnorm K with FApp ys :: K' => FApp (xs ++ ys) :: K' | K' => FApp xs :: K' end).
+  transitivity (match L.decodes P d xs with
+    | Some a => L.decode_frames P d (vnorm K) (Ast.mkApps x a) | None => None end).
+  2:{ cbn [L.decode_frames L.decode_frame]. destruct (L.decodes P d xs); cbn; [apply ih|reflexivity]. }
+  destruct (vnorm K) as [|[ys| | |] K'] eqn:nk;
+    cbn [L.decode_frames L.decode_frame]; destruct (L.decodes P d xs) as [a|] eqn:da; cbn [option_map]; try reflexivity.
+  all: rw decodes_app da; destruct (L.decodes P d ys) as [b|]; cbn [option_map]; try reflexivity.
+  now rw AstUtils.mkApps_app.
+Qed.
 
 Definition value_compare (declarations : Ast.Env.global_declarations)
   (universes : template_universe_comparison) (oracle : kername + nat -> kername + nat -> bool)
@@ -571,8 +627,10 @@ Definition lv_args (fuel : nat) : Prop :=
   Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1) ->
   Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2) ->
   vargs declarations universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
+  forall c, L.holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv f c F ->
   ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥ /\
-  exists T', L.holds P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥.
+  exists T' c', L.holds P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥ /\
+    L.holds P Γ cur' c' /\ ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) c' T' ∥.
 
 (** The application frames of two neutral spines. *)
 Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
@@ -582,16 +640,19 @@ Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
   | _ :: _ => None
   end.
 
+(** The frames of two neutral spines: [x1]/[x2] are the PCUIC partial
+    spines so far (convertible), [ty] holds a type of [x1] and [cur] a
+    term convertible to it; the frames decode, on top of them, to the two
+    whole terms. *)
 Definition lv_frames (fuel : nat) : Prop :=
-  forall Γ Γv f g F T U ty cur K1 K2, vctx_ok P Γv Γ ->
+  forall Γ Γv ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
   vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
-  exists xs ys, vfapps K1 = Some xs /\ vfapps K2 = Some ys /\
-  forall zs1 zs2,
-  typing Σ Γ f F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
-  typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
-  Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1) ->
-  Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2) ->
-  ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥.
+  typing Σ Γ x1 F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  L.holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  L.decode_frames P #|Γ| K1 (trans x1) = Some (trans t) ->
+  L.decode_frames P #|Γ| K2 (trans x2) = Some (trans u) ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 Record vsound_at (fuel : nat) : Prop := {
   vs_reduce : lv_reduce fuel;
