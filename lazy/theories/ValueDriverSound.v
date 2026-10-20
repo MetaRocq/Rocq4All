@@ -12,7 +12,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICClosedTyp
   PCUICWfUniverses PCUICGlobalEnv PCUICAnnotatedProjection PCUICWeakeningEnvTyp PCUICAnnotatedTypingUnique
-  PCUICLiftSubst PCUICConversionBoundary.
+  PCUICLiftSubst PCUICConversionBoundary PCUICCtxInst PCUICSubstitution PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.
@@ -274,141 +274,29 @@ Qed.
 
 End Invariant.
 
-(** ** Part 2 — [vcompare] (kernel [ccnv]; Rocq4All [template_compare_with]
-    + [template_compare_step]): proof irrelevance by the type's sort, then
-    the type's head: a product ⇒ η, else the untyped comparison
-    [veqappr].  The step at budget [S n] over the operations at [n], as
-    [TemplateConversion.template_compare_step].  (Record η: Part 3.) *)
-Section Compare.
-Context (P : L.prog).
-Local Notation "'let*' x ':=' a 'in' b" :=
- (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
+(** ** Part 2 — the driver, over [VALUE_ENGINE]
 
-Definition vcompare_step
-  (whnf : L.value -> option L.value) (apply : L.value -> list L.value -> option L.value)
-  (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
-  (eqappr : list L.value -> L.value -> L.value -> option bool)
-  (Γv : list L.value) (vA : L.value) (s : sort) (v1 v2 : L.value) : option bool :=
-  if Sort.is_sprop s then Some true else
-  let* vA' := whnf vA in
-  match L.view P vA' with
-  | (HProd na dom cod, []) =>
-    let x := L.fresh P #|Γv| in
-    let* w1 := apply v1 [x] in
-    let* w2 := apply v2 [x] in
-    let* c := apply cod [x] in
-    compare (dom :: Γv) c s w1 w2
-  | _ => eqappr Γv v1 v2
-  end.
-End Compare.
-
-Section CompareSound.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  {declarations : Ast.Env.global_declarations}
-  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
-Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
-Context (P : L.prog).
-
-(** The value-level analogues of [TemplateConversionLevelSpec]'s facts:
-    the operations at one budget, on values meaning typed terms. *)
-Definition vlevel_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
-  forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->
-  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s ->
-  typing Σ Γ t A -> typing Σ Γ u A ->
-  L.means P #|Γ| vA A -> L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
-  compare Γv vA r vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
-
-Definition vlevel_neutrals (eqappr : list L.value -> L.value -> L.value -> option bool) : Prop :=
-  forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ ->
-  typing Σ Γ t T -> typing Σ Γ u U ->
-  L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
-  eqappr Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
-
-Variable n : nat.
-Variable compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool.
-Variable eqappr : list L.value -> L.value -> L.value -> option bool.
-Hypothesis terms : vlevel_terms compare.
-Hypothesis neutrals : vlevel_neutrals eqappr.
-
-Lemma vprod_view {Γ : context} {U v na dom cod}
-  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HProd na dom cod, [])) :
-  exists sa sb A B, U = tProd na sa sb A B /\ L.means P #|Γ| dom A /\
-    L.decode_closure P #|Γ| 1 cod = Some (trans B).
-Proof.
-  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
-  cbn [X.decode_frames_x] in frames. injection frames as ->.
-  cbn [X.decode_head_x L.decode_head] in head.
-  destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
-  destruct (L.decode_closure P #|Γ| 1 cod) as [B'|] eqn:mcod; [|discriminate].
-  injection head as shape.
-  destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
-  exists sa, sb, A, B. split; [reflexivity|split].
-  - unfold L.means. now rw mdom eA.
-  - now rw eB.
-Qed.
-
-Theorem vcompare_step_sound {Γ Γv A s r t u vA vt vu}
-  (ok : vctx_ok P Γv Γ) (sorted : typing Σ Γ A (tSort s))
-  (relevance : Sort.is_sprop r = Sort.is_sprop s)
-  (left : typing Σ Γ t A) (right : typing Σ Γ u A)
-  (mA : L.means P #|Γ| vA A) (mt : L.means P #|Γ| vt t) (mu : L.means P #|Γ| vu u)
-  (computed : vcompare_step P (L.whnf true n P) (L.apply n P) compare eqappr Γv vA r vt vu = Some true) :
-  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
-Proof.
-  unfold vcompare_step in computed.
-  destruct (Sort.is_sprop r) eqn:irrelevant.
-  { sq. apply cumul_PI; [exact left|exact right|].
-    exists s. split; [exact sorted|]. 
-    destruct s; try discriminate relevance; reflexivity. }
-  destruct (L.whnf true n P vA) as [vA'|] eqn:whnfA; [|discriminate].
-  destruct (L.view P vA') as [h K] eqn:viewA.
-  assert (fallback : eqappr Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
-  { intro c. exact (neutrals _ _ _ _ _ _ _ _ ok left right mt mu c). }
-  destruct h; try exact (fallback computed).
-  destruct K; [|exact (fallback computed)].
-  destruct (L.apply n P vt [L.fresh P #|Γv|]) as [w1|] eqn:ap1; [|discriminate].
-  destruct (L.apply n P vu [L.fresh P #|Γv|]) as [w2|] eqn:ap2; [|discriminate].
-  destruct (L.apply n P cod [L.fresh P #|Γv|]) as [c|] eqn:apc; [|discriminate].
-  pose proof (depth := proj1 ok). rw depth in ap1, ap2, apc.
-  destruct (whnf_conv wfΣ hInj translated true n P sorted mA whnfA) as [[U [mU convA]]].
-  destruct (vprod_view mU viewA) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
-  pose proof (sortedU := (cumul_typing wfΣ _ Conv _ _ _ convA).2).
-  assert (leftU : typing Σ Γ t (tProd na sa sb A0 B0)) by (eapply type_Cumul; eassumption).
-  assert (rightU : typing Σ Γ u (tProd na sa sb A0 B0)) by (eapply type_Cumul; eassumption).
-  destruct (eta_apply wfΣ hInj translated n P sortedU leftU mt ap1) as [[e1 [me1 conv1]]].
-  destruct (eta_apply wfΣ hInj translated n P sortedU rightU mu ap2) as [[e2 [me2 conv2]]].
-  pose proof (codom := (inversion_tProd (wfΣ := wfΣ) sortedU).2).
-  destruct (closure_fresh1 wfΣ hInj translated n P mcod codom apc) as [[B1 [mB1 convB]]].
-  pose proof (sortedB1 := (cumul_typing wfΣ _ Conv _ _ _ convB).2).
-  pose proof (e1B0 := (cumul_typing wfΣ _ Conv _ _ _ conv1).2).
-  pose proof (e2B0 := (cumul_typing wfΣ _ Conv _ _ _ conv2).2).
-  assert (e1B1 : typing Σ (Γ ,, vass na sa A0) e1 B1) by (eapply type_Cumul; eassumption).
-  assert (e2B1 : typing Σ (Γ ,, vass na sa A0) e2 B1) by (eapply type_Cumul; eassumption).
-
-  destruct (terms _ _ _ _ _ _ _ _ _ _ (vctx_ok_push P ok mdom) sortedB1
-    (eq_trans irrelevant (eq_trans relevance (template_product_relevance wfΣ hInj sortedU))) e1B1 e2B1 mB1 me1 me2 computed)
-    as [bodies].
-  pose proof (eta := conv_chain wfΣ conv1 conv2 bodies).
-  destruct (eta_fun_conversion (sq wfΣ) (sq sortedU) (sq leftU) (sq rightU) (sq eta)) as [converted].
-  exact (sq (conv_retarget (wfΣ := wfΣ) converted left)).
-Qed.
-End CompareSound.
-
-(** ** Part 3 — [veqappr] (kernel [eqappr] + [eqwhnf]: weak head at δ off,
-    same flex key ⇒ the stacks, else one δ step by the oracle and again;
-    flex against rigid ⇒ full δ on the flex side) and [vrigid] (the rigid
-    cases of [eqwhnf]: sorts, products; every other head goes to the
-    neutral comparison, as [template_compare_step]'s [compare_heads]). *)
+    The block of plan §2.3, function by function as WP-V1's prototype
+    ([lv-V1]'s [ValueDriver.v], written on the instance's own types), but
+    on [VALUE_ENGINE]'s operations only, so that its soundness is a
+    functor.  Where the prototype uses an instance operation the interface
+    does not have, the functor uses the interface's equivalent ([inject]
+    for a value built from a term, [apply] of a closure for a value built
+    from code and an environment, [fresh] for a level's value, [plug] for
+    an accumulator built on a neutral); see the packet's table.  [None] is
+    undecided; the branches this version leaves undecided are marked
+    LIMIT and listed in the packet. *)
 Abbreviation vview := (vhead L.value * list (vframe L.value))%type.
 
-Section Eqappr.
-Context (P : L.prog) (universes : template_universe_comparison).
+Section Driver.
+Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
+Context (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
 Local Notation "'let*' x ':=' a 'in' b" :=
  (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 Local Notation "x &&? y" := (template_and x (fun _ => y)) (at level 45, right associativity).
 
 (** The kernel's flex heads: a constant (`ConstKey`) or a variable
-    (`RelKey`), either possibly unfolded by [unfold1]. *)
+    (`RelKey`); [unfold1] decides whether it unfolds. *)
 Definition vflex (h : vhead L.value) : option (kername + nat) :=
   match h with HConst c _ => Some (inl c) | HLevel l => Some (inr l) | _ => None end.
 
@@ -417,233 +305,374 @@ Definition vkey_eqb (k k' : kername + nat) : bool :=
   | inl c, inl c' => eqb c c' | inr l, inr l' => Nat.eqb l l' | _, _ => false
   end.
 
-(** After full δ on one side: no more unfolding. *)
-Definition vfinal (neutral rigid : list L.value -> vview -> vview -> option bool)
-  Γv (hk1 hk2 : vview) : option bool :=
-  match vflex (fst hk1), vflex (fst hk2) with
-  | None, None => rigid Γv hk1 hk2
-  | Some _, Some _ => neutral Γv hk1 hk2
-  | _, _ => Some false
-  end.
+(** The value of the type of level [l] (de Bruijn index [#|Γv| - 1 - l]). *)
+Definition level_type (Γv : list L.value) (l : nat) : option L.value := nth_error Γv (#|Γv| - 1 - l).
 
-Definition veqappr_step
-  (whnf0 whnf1 unfold1 : L.value -> option L.value)
-  (oracle : kername + nat -> kername + nat -> bool)
-  (eqappr : list L.value -> L.value -> L.value -> option bool)
-  (neutral rigid : list L.value -> vview -> vview -> option bool)
-  (Γv : list L.value) (v1 v2 : L.value) : option bool :=
-  let* w1 := whnf0 v1 in
-  let* w2 := whnf0 v2 in
-  let hk1 := L.view P w1 in
-  let hk2 := L.view P w2 in
-  match vflex (fst hk1), vflex (fst hk2) with
-  | Some k1, Some k2 =>
-    let unfold_one := fun _ : unit =>
-      if oracle k1 k2 then
-        match unfold1 w1 with
-        | Some w1' => eqappr Γv w1' w2
-        | None => match unfold1 w2 with Some w2' => eqappr Γv w1 w2' | None => neutral Γv hk1 hk2 end
+(** The projections of a record value ([template_record_projections]),
+    built by [inject] of [tProj p (tRel 0)] closed by the value. *)
+Definition vprojs (d : nat) (ind : inductive) (npars count : nat) (v : L.value) : option (list L.value) :=
+  monad_map (fun k => L.inject P d [v] (Ast.tProj (mkProjection ind npars k) (Ast.tRel 0))) (seq 0 count).
+
+Definition vsplit_args (K : list (vframe L.value)) : option (list L.value) :=
+  match K with [] => Some [] | [FApp a] => Some a | _ => None end.
+
+Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) {struct fuel} : option L.value :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    let* w := L.whnf delta n P v in
+    match L.view P w with
+    | (HCase _ _ _ _ _ _ _, _) => Some w   (* LIMIT: the singleton step (plan §2.5) *)
+    | (HProjCoFix _ _, _) => None          (* LIMIT, gap G6: no interface operation unfolds a cofixpoint *)
+    | _ => Some w
+    end
+  end
+
+(** [ccnv] at a type ([template_compare_with] + [template_compare_step]). *)
+with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 : L.value) {struct fuel}
+  : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    if Sort.is_sprop s then Some true else
+    let* A' := vreduce n Γv true A in
+    match L.view P A' with
+    | (HProd na dom cod, []) =>
+      let x := L.fresh P #|Γv| in
+      let* w1 := L.apply n P v1 [x] in
+      let* w2 := L.apply n P v2 [x] in
+      let* c := L.apply n P cod [x] in
+      vcompare n (dom :: Γv) c s w1 w2
+    | (HInd i u, K) =>
+      let* (md, id) := template_inductive declarations i in
+      if template_eta_record id then
+        let* cd := nth_error id.(Ast.Env.ind_ctors) 0 in
+        let* args := vsplit_args K in
+        let* p1 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v1 in
+        let* p2 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v2 in
+        vtelescope n Γv [] (template_constructor_telescope i u md cd) (args ++ p1) (args ++ p2)
+      else veqappr n Γv v1 v2
+    | _ => veqappr n Γv v1 v2
+    end
+  end
+
+(** Types as types ([template_compare_types]): their type is a sort, so
+    neither η nor record η applies. *)
+with vtypes (fuel : nat) (Γv : list L.value) (A B : L.value) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n => veqappr n Γv A B
+  end
+
+(** [template_compare_telescope] on values: each argument at its
+    declaration's type under the left values before it ([inject]). *)
+with vtelescope (fuel : nat) (Γv : list L.value) (values : list L.value) (tel : Ast.Env.context)
+    (xs ys : list L.value) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match tel with
+    | [] => match xs, ys with [], [] => Some true | _, _ => Some false end
+    | d :: tel =>
+      match d.(TemplateBasicAst.decl_body) with
+      | Some b => let* bv := L.inject P #|Γv| values b in vtelescope n Γv (bv :: values) tel xs ys
+      | None =>
+        match xs, ys with
+        | x :: xs, y :: ys =>
+          let* ty := L.inject P #|Γv| values d.(TemplateBasicAst.decl_type) in
+          vcompare n Γv ty (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y &&?
+          vtelescope n Γv (x :: values) tel xs ys
+        | _, _ => Some false
         end
-      else
-        match unfold1 w2 with
-        | Some w2' => eqappr Γv w1 w2'
-        | None => match unfold1 w1 with Some w1' => eqappr Γv w1' w2 | None => neutral Γv hk1 hk2 end
+      end
+    end
+  end
+
+(** [eqappr]: both sides at δ off (driver heads stepped), then [eqwhnf]. *)
+with veqappr (fuel : nat) (Γv : list L.value) (v1 v2 : L.value) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    let* w1 := vreduce n Γv false v1 in
+    let* w2 := vreduce n Γv false v2 in
+    veqwhnf n Γv w1 w2
+  end
+
+(** [eqwhnf]'s lazy δ ([conversion.ml:440-481], [:583-603]): two flex
+    heads with the same key compare their stacks first; on anything but
+    [Some true] the oracle's side is unfolded one step (the other if it
+    declines); a flex head against a rigid one is fully reduced. *)
+with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    let hk1 := L.view P w1 in
+    let hk2 := L.view P w2 in
+    match vflex (fst hk1), vflex (fst hk2) with
+    | Some k1, Some k2 =>
+      let left _ := match L.unfold1 n P w1 with
+        | Some w1' => let* w1'' := vreduce n Γv false w1' in Some (veqwhnf n Γv w1'' w2)
+        | None => None end in
+      let right _ := match L.unfold1 n P w2 with
+        | Some w2' => let* w2'' := vreduce n Γv false w2' in Some (veqwhnf n Γv w1 w2'')
+        | None => None end in
+      let unfold_one _ :=
+        match (if oracle k1 k2 then left tt else right tt) with
+        | Some r => r
+        | None => match (if oracle k1 k2 then right tt else left tt) with
+          | Some r => r
+          | None => vneutral n Γv hk1 hk2
+          end
         end in
-    if vkey_eqb k1 k2 then
-      match neutral Γv hk1 hk2 with Some true => Some true | _ => unfold_one tt end
-    else unfold_one tt
-  | Some _, None =>
-    let* w1' := whnf1 w1 in vfinal neutral rigid Γv (L.view P w1') hk2
-  | None, Some _ =>
-    let* w2' := whnf1 w2 in vfinal neutral rigid Γv hk1 (L.view P w2')
-  | None, None => rigid Γv hk1 hk2
+      if vkey_eqb k1 k2 then
+        match vneutral n Γv hk1 hk2 with Some true => Some true | _ => unfold_one tt end
+      else unfold_one tt
+    | Some _, None =>
+      let* w1' := vreduce n Γv true w1 in vfinal n Γv (L.view P w1') hk2
+    | None, Some _ =>
+      let* w2' := vreduce n Γv true w2 in vfinal n Γv hk1 (L.view P w2')
+    | None, None => vrigid n Γv hk1 hk2
+    end
+  end
+
+(** After full δ on one side: heads only, no more unfolding. *)
+with vfinal (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match vflex (fst hk1), vflex (fst hk2) with
+    | None, None => vrigid n Γv hk1 hk2
+    | Some _, Some _ => vneutral n Γv hk1 hk2
+    | _, _ => Some false
+    end
+  end
+
+(** [eqwhnf]'s rigid cases ([compare_heads]): sorts, products, else the
+    neutral comparison. *)
+with vrigid (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match hk1, hk2 with
+    | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
+    | (HProd na dom cod, []), (HProd na' dom' cod', []) =>
+      if eqb na.(binder_relevance) na'.(binder_relevance) then
+        vtypes n Γv dom dom' &&?
+        (let x := L.fresh P #|Γv| in
+         let* c1 := L.apply n P cod [x] in
+         let* c2 := L.apply n P cod' [x] in
+         vtypes n (dom :: Γv) c1 c2)
+      else Some false
+    | _, _ => vneutral n Γv hk1 hk2
+    end
+  end
+
+(** [convert_stacks]: the heads, then the frames from the head outwards,
+    the arguments at the domains of the head's type.  Inductives and
+    constructors are saturated nodes (PCUIC [tInd]/[tConstruct] carry their
+    arguments): their arguments walk the declared telescope, as
+    [cumul_Ind]/[cumul_Construct] compare them. *)
+with vneutral (fuel : nat) (Γv : list L.value) (hk1 hk2 : vview) {struct fuel} : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match hk1, hk2 with
+    | (HLevel l, K1), (HLevel l', K2) =>
+      if Nat.eqb l l' then
+        let* ty := level_type Γv l in vframes n Γv ty (L.fresh P l) K1 K2
+      else Some false
+    | (HConst c u, K1), (HConst c' u', K2) =>
+      if eqb c c' then
+        universes.(template_instance_compare) u u' &&?
+        (let* d := template_lookup declarations c in
+         match d with
+         | Ast.Env.ConstantDecl cb =>
+           let* ty := L.inject P #|Γv| [] (subst_instance u cb.(Ast.Env.cst_type)) in
+           let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
+           vframes n Γv ty cur K1 K2
+         | _ => None
+         end)
+      else Some false
+    | (HInd i u, K1), (HInd i' u', K2) =>
+      if eqb i i' then
+        universes.(template_instance_compare) u u' &&?
+        (let* (md, id) := template_inductive declarations i in
+         let* a1 := vsplit_args K1 in
+         let* a2 := vsplit_args K2 in
+         vtelescope n Γv [] (template_inductive_telescope u md id) a1 a2)
+      else Some false
+    | (HConstruct i k u, K1), (HConstruct i' k' u', K2) =>
+      if eqb i i' && Nat.eqb k k' then
+        universes.(template_instance_compare) u u' &&?
+        (let* (md, cd) := template_constructor declarations i k in
+         let* a1 := vsplit_args K1 in
+         let* a2 := vsplit_args K2 in
+         vtelescope n Γv [] (template_constructor_telescope i u md cd) a1 a2)
+      else Some false
+    | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
+    | _, _ => None   (* LIMIT: recursive blocks, the driver heads, mismatched heads *)
+    end
+  end
+
+(** The frames of two neutral spines, from the head outwards; [ty] is the
+    type of the spine so far and [cur] its value. *)
+with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list (vframe L.value)) {struct fuel}
+  : option bool :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match K1, K2 with
+    | [], [] => Some true
+    | FApp xs :: K1, FApp ys :: K2 =>
+      if Nat.eqb #|xs| #|ys| then
+        match vargs n Γv ty cur xs ys with
+        | Some (Some (ty', cur')) => vframes n Γv ty' cur' K1 K2
+        | Some None => Some false
+        | None => None
+        end
+      else Some false
+    | _, _ => None   (* LIMIT: projection, case and fixpoint frames *)
+    end
+  end
+
+(** The arguments of an application frame at the products of [ty]:
+    [Some (Some (ty', cur'))] all convertible, with the type and value
+    after them; [Some None] a pair is not. *)
+with vargs (fuel : nat) (Γv : list L.value) (ty cur : L.value) (xs ys : list L.value) {struct fuel}
+  : option (option (L.value * L.value)) :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match xs, ys with
+    | [], [] => Some (Some (ty, cur))
+    | x :: xs, y :: ys =>
+      let* ty' := vreduce n Γv true ty in
+      match L.view P ty' with
+      | (HProd na dom cod, []) =>
+        match vcompare n Γv dom (template_relevance_sort na.(binder_relevance)) x y with
+        | Some true =>
+          let* ty2 := L.apply n P cod [x] in
+          let* cur2 := L.apply n P cur [x] in
+          vargs n Γv ty2 cur2 xs ys
+        | Some false => Some None
+        | None => None
+        end
+      | _ => None
+      end
+    | _, _ => Some None
+    end
   end.
 
-Definition vrigid_step
-  (apply : L.value -> list L.value -> option L.value)
-  (compare_types : list L.value -> L.value -> L.value -> option bool)
-  (neutral : list L.value -> vview -> vview -> option bool)
-  (Γv : list L.value) (hk1 hk2 : vview) : option bool :=
-  match hk1, hk2 with
-  | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
-  | (HProd na dom cod, []), (HProd na' dom' cod', []) =>
-    if eqb na.(binder_relevance) na'.(binder_relevance) then
-      compare_types Γv dom dom' &&?
-      (let x := L.fresh P #|Γv| in
-       let* c1 := apply cod [x] in
-       let* c2 := apply cod' [x] in
-       compare_types (dom :: Γv) c1 c2)
-    else Some false
-  | _, _ => neutral Γv hk1 hk2
+(** The entry point: the term-level fast test, proof irrelevance, ONE
+    load of the problem (the type, both sides and the context's types, at
+    depth [#|Γ|]: [value_goals], as the prototype), then [vcompare]. *)
+Definition value_goals (Γ : Ast.Env.context) (A t u : Ast.term) : list Ast.term :=
+  A :: t :: u :: mapi (fun j d => Ast.lift (S j) 0 d.(TemplateBasicAst.decl_type)) Γ.
+End Driver.
+
+Definition value_compare (declarations : Ast.Env.global_declarations)
+  (universes : template_universe_comparison) (oracle : kername + nat -> kername + nat -> bool)
+  (fuel : nat) (Γ : Ast.Env.context) (A : Ast.term) (s : sort) (t u : Ast.term) : option bool :=
+  if TemplateSyntacticComparison.template_syntax_equal fuel t u then Some true else
+  if Sort.is_sprop s then Some true else
+  match L.load fuel declarations Γ (value_goals Γ A t u) with
+  | Some (P, vA :: vt :: vu :: hyps) => vcompare declarations universes oracle P fuel hyps vA s vt vu
+  | _ => None
   end.
-End Eqappr.
 
-Section EqapprSound.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  {declarations : Ast.Env.global_declarations}
-  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
-Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
-Context (P : L.prog).
+(** ** Part 3 — the level facts: one per function of the block, at one
+    budget, on values meaning typed terms (the value-level analogue of
+    [TemplateConversionLevelSpec]); [vsound_at fuel] collects them, and
+    every fact at [S n] follows from [vsound_at n] (the proof files). *)
+Section Levels.
+Context {cf : checker_flags} {Σ : global_env_ext} (declarations : Ast.Env.global_declarations)
+  (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
+Local Abbreviation universes := (template_constraint_universes Σ).
 
-(** A comparison of two weak-head values, read through their views. *)
-Definition vlevel_views (cmp : list L.value -> vview -> vview -> option bool) : Prop :=
+Definition lv_reduce (fuel : nat) : Prop :=
+  forall delta Γ Γv t A v v', vctx_ok P Γv Γ ->
+  typing Σ Γ t A -> L.means P #|Γ| v t ->
+  vreduce declarations universes oracle P fuel Γv delta v = Some v' -> ∥ @L.origin cf Σ P Γ t A v' ∥.
+
+Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->
+  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s ->
+  typing Σ Γ t A -> typing Σ Γ u A ->
+  L.means P #|Γ| vA A -> L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  compare Γv vA r vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+
+(** An untyped comparison: accepted values are convertible at every type
+    of the left one ([level_neutrals]). *)
+Definition lv_neutrals (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+  forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+
+(** The same, read through the views of two values. *)
+Definition lv_views (cmp : list L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   L.means P #|Γ| w1 t -> L.means P #|Γ| w2 u ->
   cmp Γv (L.view P w1) (L.view P w2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
-Variable n : nat.
-Variable oracle : kername + nat -> kername + nat -> bool.
-Variable eqappr : list L.value -> L.value -> L.value -> option bool.
-Variables neutral rigid : list L.value -> vview -> vview -> option bool.
-Hypothesis eqapprs : @vlevel_neutrals cf Σ P eqappr.
-Hypothesis neutrals : vlevel_views neutral.
-Hypothesis rigids : vlevel_views rigid.
+(** [template_compare_prefix_sound] on values. *)
+Definition lv_telescope (fuel : nat) : Prop :=
+  forall Γ Γv tel Δ s s' args args' vals xs ys, vctx_ok P Γv Γ ->
+  ∥ PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥ ->
+  ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
+  ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥ ->
+  ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥ ->
+  L.decodes P #|Γ| vals = Some (map trans s) ->
+  Forall2 (fun v t => L.means P #|Γ| v t) xs args ->
+  Forall2 (fun v t => L.means P #|Γ| v t) ys args' ->
+  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 
-Lemma vfinal_sound : vlevel_views (vfinal neutral rigid).
-Proof.
-  intros Γ Γv t u T U w1 w2 ok left right m1 m2 computed. unfold vfinal in computed.
-  destruct (vflex _), (vflex _); try discriminate computed.
-  - exact (neutrals _ _ _ _ _ _ _ _ ok left right m1 m2 computed).
-  - exact (rigids _ _ _ _ _ _ _ _ ok left right m1 m2 computed).
-Qed.
+(** The arguments of two application spines, at the products of a type of
+    the left function ([template_compare_argument_spine_accepts]). *)
+Definition lv_args (fuel : nat) : Prop :=
+  forall Γ Γv f g F zs1 zs2 T U ty cur xs ys ty' cur', vctx_ok P Γv Γ ->
+  typing Σ Γ f F -> L.means P #|Γ| ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
+  typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
+  Forall2 (fun v t => L.means P #|Γ| v t) xs (map aa_arg zs1) ->
+  Forall2 (fun v t => L.means P #|Γ| v t) ys (map aa_arg zs2) ->
+  vargs declarations universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
+  ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥ /\
+  exists T', L.means P #|Γ| ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥.
 
-(** One accepted comparison after steps on each side. *)
-Lemma accepted_after {Γ t t' u u' T U T'}
-  (lt : cumulSpec0 typing Σ Γ Conv t t' T) (ru : cumulSpec0 typing Σ Γ Conv u u' U)
-  (mid : ∥ cumulSpec0 typing Σ Γ Conv t' u' T' ∥) : ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
-Proof. destruct mid as [mid]. exact (sq (conv_chain wfΣ lt ru mid)). Qed.
+(** The application frames of two neutral spines. *)
+Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
+  match K with
+  | [] => Some []
+  | FApp xs :: K => option_map (app xs) (vfapps K)
+  | _ :: _ => None
+  end.
 
-Theorem veqappr_step_sound :
-  @vlevel_neutrals cf Σ P (veqappr_step P (L.whnf false n P) (L.whnf true n P) (L.unfold1 n P)
-    oracle eqappr neutral rigid).
-Proof.
-  intros Γ Γv t u T U v1 v2 ok left right m1 m2 computed.
-  unfold veqappr_step in computed.
-  destruct (L.whnf false n P v1) as [w1|] eqn:wh1; [|discriminate].
-  destruct (L.whnf false n P v2) as [w2|] eqn:wh2; [|discriminate].
-  destruct (whnf_conv wfΣ hInj translated false n P left m1 wh1) as [[t1 [mt1 ct1]]].
-  destruct (whnf_conv wfΣ hInj translated false n P right m2 wh2) as [[u1 [mu1 cu1]]].
-  pose proof (lt1 := (cumul_typing wfΣ _ Conv _ _ _ ct1).2).
-  pose proof (ru1 := (cumul_typing wfΣ _ Conv _ _ _ cu1).2).
-  (* every accepting path: steps on each side, then an accepted comparison *)
-  assert (both : forall w1' w2' t' u', cumulSpec0 typing Σ Γ Conv t1 t' T ->
-      cumulSpec0 typing Σ Γ Conv u1 u' U -> L.means P #|Γ| w1' t' -> L.means P #|Γ| w2' u' ->
-      forall cmp, vlevel_views cmp -> cmp Γv (L.view P w1') (L.view P w2') = Some true ->
-      ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros w1' w2' t' u' c1 c2 m1' m2' cmp sound c.
-    pose proof (lt' := (cumul_typing wfΣ _ Conv _ _ _ c1).2).
-    pose proof (ru' := (cumul_typing wfΣ _ Conv _ _ _ c2).2).
-    exact (accepted_after (value_trans_chain wfΣ ct1 c1) (value_trans_chain wfΣ cu1 c2)
-      (sound _ _ _ _ _ _ _ _ ok lt' ru' m1' m2' c)). }
-  assert (refl1 : cumulSpec0 typing Σ Γ Conv t1 t1 T) by exact (cumul_Refl _ _ _ _ _ _ lt1).
-  assert (refl2 : cumulSpec0 typing Σ Γ Conv u1 u1 U) by exact (cumul_Refl _ _ _ _ _ _ ru1).
-  assert (loop_left : forall w1', L.unfold1 n P w1 = Some w1' -> eqappr Γv w1' w2 = Some true ->
-      ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros w1' unf c.
-    destruct (unfold1_conv wfΣ hInj translated n P lt1 mt1 unf) as [[t2 [mt2 ct2]]].
-    pose proof (lt2 := (cumul_typing wfΣ _ Conv _ _ _ ct2).2).
-    exact (accepted_after (value_trans_chain wfΣ ct1 ct2) cu1
-      (eqapprs _ _ _ _ _ _ _ _ ok lt2 ru1 mt2 mu1 c)). }
-  assert (loop_right : forall w2', L.unfold1 n P w2 = Some w2' -> eqappr Γv w1 w2' = Some true ->
-      ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros w2' unf c.
-    destruct (unfold1_conv wfΣ hInj translated n P ru1 mu1 unf) as [[u2 [mu2 cu2]]].
-    pose proof (ru2 := (cumul_typing wfΣ _ Conv _ _ _ cu2).2).
-    exact (accepted_after ct1 (value_trans_chain wfΣ cu1 cu2)
-      (eqapprs _ _ _ _ _ _ _ _ ok lt1 ru2 mt1 mu2 c)). }
-  assert (heads : neutral Γv (L.view P w1) (L.view P w2) = Some true ->
-      ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { exact (both _ _ _ _ refl1 refl2 mt1 mu1 _ neutrals). }
-  assert (unfold_one : forall k1 k2,
-      (if oracle k1 k2 then
-        match L.unfold1 n P w1 with
-        | Some w1' => eqappr Γv w1' w2
-        | None => match L.unfold1 n P w2 with Some w2' => eqappr Γv w1 w2' | None => neutral Γv (L.view P w1) (L.view P w2) end
-        end
-      else
-        match L.unfold1 n P w2 with
-        | Some w2' => eqappr Γv w1 w2'
-        | None => match L.unfold1 n P w1 with Some w1' => eqappr Γv w1' w2 | None => neutral Γv (L.view P w1) (L.view P w2) end
-        end) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros k1 k2 c. destruct (oracle k1 k2).
-    - destruct (L.unfold1 n P w1) as [w1'|] eqn:u1'; [exact (loop_left _ eq_refl c)|].
-      destruct (L.unfold1 n P w2) as [w2'|] eqn:u2'; [exact (loop_right _ eq_refl c)|exact (heads c)].
-    - destruct (L.unfold1 n P w2) as [w2'|] eqn:u2'; [exact (loop_right _ eq_refl c)|].
-      destruct (L.unfold1 n P w1) as [w1'|] eqn:u1'; [exact (loop_left _ eq_refl c)|exact (heads c)]. }
-  destruct (vflex (fst (L.view P w1))) as [k1|] eqn:f1;
-  destruct (vflex (fst (L.view P w2))) as [k2|] eqn:f2.
-  - destruct (vkey_eqb k1 k2).
-    + destruct (neutral Γv (L.view P w1) (L.view P w2)) as [[]|] eqn:nt.
-      * exact (heads eq_refl).
-      * exact (unfold_one _ _ computed).
-      * exact (unfold_one _ _ computed).
-    + exact (unfold_one _ _ computed).
-  - destruct (L.whnf true n P w1) as [w1'|] eqn:full; [|discriminate].
-    destruct (whnf_conv wfΣ hInj translated true n P lt1 mt1 full) as [[t2 [mt2 ct2]]].
-    exact (both _ _ _ _ ct2 refl2 mt2 mu1 _ vfinal_sound computed).
-  - destruct (L.whnf true n P w2) as [w2'|] eqn:full; [|discriminate].
-    destruct (whnf_conv wfΣ hInj translated true n P ru1 mu1 full) as [[u2 [mu2 cu2]]].
-    exact (both _ _ _ _ refl1 cu2 mt1 mu2 _ vfinal_sound computed).
-  - exact (both _ _ _ _ refl1 refl2 mt1 mu1 _ rigids computed).
-Qed.
+Definition lv_frames (fuel : nat) : Prop :=
+  forall Γ Γv f g F T U ty cur K1 K2, vctx_ok P Γv Γ ->
+  vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
+  exists xs ys, vfapps K1 = Some xs /\ vfapps K2 = Some ys /\
+  forall zs1 zs2,
+  typing Σ Γ f F -> L.means P #|Γ| ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
+  typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
+  Forall2 (fun v t => L.means P #|Γ| v t) xs (map aa_arg zs1) ->
+  Forall2 (fun v t => L.means P #|Γ| v t) ys (map aa_arg zs2) ->
+  ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥.
 
-(** The views of sorts and products. *)
-Lemma vsort_view {Γ : context} {U v s}
-  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HSort s, [])) : U = tSort s.
-Proof.
-  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
-  cbn [X.decode_frames_x] in frames. injection frames as ->.
-  cbn [X.decode_head_x L.decode_head] in head. injection head as shape.
-  exact (template_trans_sort_inv _ _ (eq_sym shape)).
-Qed.
-
-Variable compare_types : list L.value -> L.value -> L.value -> option bool.
-Hypothesis types : @vlevel_neutrals cf Σ P compare_types.
-
-Theorem vrigid_step_sound :
-  vlevel_views (vrigid_step P (template_constraint_universes Σ) (L.apply n P) compare_types neutral).
-Proof.
-  intros Γ Γv t u T U w1 w2 ok left right m1 m2 computed.
-  unfold vrigid_step in computed.
-  destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
-  assert (fallback : neutral Γv (h1, K1) (h2, K2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intro c. rw -view1 -view2 in c. exact (neutrals _ _ _ _ _ _ _ _ ok left right m1 m2 c). }
-  destruct h1; try exact (fallback computed); destruct K1; try exact (fallback computed);
-  destruct h2; try exact (fallback computed); destruct K2; try exact (fallback computed).
-  - (* sorts *)
-    rw (vsort_view m1 view1) in left |- *. rw (vsort_view m2 view2) in right |- *.
-    exact (template_compare_ready_sorts wfΣ left right computed).
-  - (* products *)
-    destruct (vprod_view P m1 view1) as [sa [sb [A [B [-> [mA mB]]]]]].
-    destruct (vprod_view P m2 view2) as [sc [sd [C [D [-> [mC mD]]]]]].
-    destruct (eqb na.(binder_relevance) na0.(binder_relevance)) eqn:names; [|discriminate].
-    apply ReflectEq.eqb_eq in names.
-    destruct (compare_types Γv dom dom0) as [[]|] eqn:checked_domain; try discriminate.
-    cbn [template_and] in computed.
-    pose proof (inv_left := inversion_tProd (wfΣ := wfΣ) left).
-    pose proof (inv_right := inversion_tProd (wfΣ := wfΣ) right).
-    pose proof (domain_left := conv_boundary_vass_typ inv_left.1).
-    pose proof (domain_right := conv_boundary_vass_typ inv_right.1).
-    destruct (types _ _ _ _ _ _ _ _ ok domain_left domain_right mA mC checked_domain) as [domains].
-    pose proof (domain_sorts := sort_of_type_unique wfΣ hNorm hInj
-      (cumul_typing wfΣ _ Conv _ _ _ domains).2 domain_right).
-    destruct (carry_binder (sq wfΣ) names domain_sorts (sq inv_left.1) (sq inv_right.1)
-      (sq domains) (sq inv_right.2)) as [right_codom].
-    pose proof (depth := proj1 ok). rw depth in computed.
-    destruct (L.apply n P cod [L.fresh P #|Γ|]) as [c1|] eqn:ap1; [|discriminate].
-    destruct (L.apply n P cod0 [L.fresh P #|Γ|]) as [c2|] eqn:ap2; [|discriminate].
-    destruct (closure_fresh1 wfΣ hInj translated n P mB inv_left.2 ap1) as [[B' [mB' cB]]].
-    destruct (closure_fresh1 wfΣ hInj translated n P mD right_codom ap2) as [[D' [mD' cD]]].
-    pose proof (lB := (cumul_typing wfΣ _ Conv _ _ _ cB).2).
-    pose proof (rD := (cumul_typing wfΣ _ Conv _ _ _ cD).2).
-    destruct (types _ _ _ _ _ _ _ _ (vctx_ok_push P ok mA) lB rD mB' mD' computed) as [codoms].
-    pose proof (converted_codom := conv_chain wfΣ cB cD codoms).
-    apply (proj2 (template_products_conversion_iff wfΣ hInj hNorm left right)).
-    split; [exact names|]. split; [exact (sq domains)|].
-    exact (sq converted_codom).
-Qed.
-End EqapprSound.
+Record vsound_at (fuel : nat) : Prop := {
+  vs_reduce : lv_reduce fuel;
+  vs_compare : lv_terms (vcompare declarations universes oracle P fuel);
+  vs_types : lv_neutrals (vtypes declarations universes oracle P fuel);
+  vs_telescope : lv_telescope fuel;
+  vs_eqappr : lv_neutrals (veqappr declarations universes oracle P fuel);
+  vs_eqwhnf : lv_neutrals (veqwhnf declarations universes oracle P fuel);
+  vs_final : lv_views (vfinal declarations universes oracle P fuel);
+  vs_rigid : lv_views (vrigid declarations universes oracle P fuel);
+  vs_neutral : lv_views (vneutral declarations universes oracle P fuel);
+  vs_frames : lv_frames fuel;
+  vs_args : lv_args fuel
+}.
+End Levels.
 
 End ValueDriverSound.
