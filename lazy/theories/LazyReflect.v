@@ -1883,4 +1883,16 @@ Qed.
 Theorem red1_trans_gen : forall t, reflects t.
 Proof. apply red1_trans_from_iota. apply reflect_case_head. Qed.
 
+(** **The one-step reflection** (WP-D1, [red1_trans]): a [cred F] step of
+    the calculus's reading of the front end's code for [t] is the image of a
+    [red1t] step of [t] in [Γ]. *)
+Theorem red1_trans π t Y : rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) ->
+  cred rd glob F (strip (trans_at Σ tb lvl π 0 t)) Y ->
+  exists u, ∥ red1t Σ Γ t u ∥ /\ Y = strip (trans_at Σ tb lvl π 0 u).
+Proof.
+  intros Hf HL Hc. rewrite strip_tr in Hc.
+  destruct (red1_trans_gen t 0 [] Y eq_refl Hf HL Hc) as (u & Hr & ->). exists u. split; [exact Hr|].
+  now rewrite strip_tr.
+Qed.
+
 End Reflect.
