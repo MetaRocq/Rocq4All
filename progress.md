@@ -369,12 +369,30 @@ The partial graph proofs now include:
   type read off the scrutinee's own type (proved in
   `pcuic/theories/Conversion/PCUICProjectionRetyping.v`). No principal
   source requires a cached annotation to agree with the inferred type.
+- `TemplateConversionCertifiedReader.v` removes the caller's source
+  hypotheses: every retained neutral certificate supplies its inferred type,
+  typing, a bounded trace to the assigned type, and an inference graph using
+  only smaller head queries. Every retained spine supplies its own
+  principal-spine witness and consumption graph. A spine-step selection
+  lemma retains the next argument at the inferred domain and the remaining
+  spine at the inferred codomain; their combined certificate size is
+  strictly smaller than the parent, including for Fix/CoFix heads.
+- `TemplateConversionPartialNeutral.v` proves projection comparison progress
+  using independently typed scrutinee certificates. `partial_neutral` in the
+  shared order permits these calls without requiring a common inferred type;
+  common-type value requests do not suffice for this branch. Projection
+  chains against supported neutral head shapes have a separate, unconditional
+  termination theorem for the actual partial fixed point, with the constraint
+  universe oracle. This family requires no inference or general comparison
+  progress premise.
 - `TemplateConversionPrincipalOrder.v` extends the shared obligations with
   inference and spine-consumption requests. Its order is well-founded, embeds
   every existing comparison and singleton-guard edge, and selects an
   application's head reader from its retained neutral certificate. Its
-  induction theorem discharges the reader and spine cases automatically;
-  comparison and head-evaluation cases remain the caller's obligations.
+  induction theorem now reconstructs the reader and spine evidence from
+  the represented certificates, rather than requiring it in the requests.
+  Those two cases are discharged automatically; comparison and
+  head-evaluation cases remain the caller's obligations.
   Its eta selection lemma embeds the eta reader in that same order.
 
 These results do not yet close the global accessibility induction. Pending
