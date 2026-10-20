@@ -14,6 +14,15 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary.
 Inductive Box (P : SProp) : Prop := box : P -> Box P.
 Arguments box {P}.
 
+Lemma bi_trans {A B C : SProp} : (A ↔ B) -> (B ↔ C) -> (A ↔ C).
+Proof. intros [h1 h2] [h3 h4]. split; intros h; [exact (h3 (h1 h))|exact (h2 (h4 h))]. Qed.
+
+Lemma and_iff {A A' B B' : SProp} : (A ↔ A') -> (B ↔ B') -> (A ∧ B ↔ A' ∧ B').
+Proof.
+  intros [h1 h2] [h3 h4]. split; intros [ha hb]; split;
+    [exact (h1 ha)|exact (h3 hb)|exact (h2 ha)|exact (h4 hb)].
+Qed.
+
 Module ModelSets (Import Z : IZFU).
 Module Import L := ZFLibrary.ZFLibrary Z.
 
