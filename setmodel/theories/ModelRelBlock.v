@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICReflect PCUICCtxInst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICReflect PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive
   ModelW ModelRel ModelGlobal ConsistencySpec.
@@ -48,7 +48,182 @@ Proof.
   intros h. rtoProp. now rw IHt2.
 Qed.
 
-Lemma rec_concl_rtype kn mdecl k t : rec_concl_ok kn mdecl k t -> rtype kn #|mdecl.(ind_bodies)| t.
+(** ** What positivity adds to the shape of a recursive argument
+
+    The review surface only asks a recursive argument's type for the
+    restrictions positivity does not imply.  The model reads it with the
+    rest: domains and indices free of the block, and a conclusion that is
+    one of the block's types at its own instance. *)
+
+Fixpoint pos_shape (kn : kername) (nb : nat) (u0 : Instance.t) (t : term) : bool :=
+  match t with
+  | tProd _ _ _ A B => no_ind_occ kn A && pos_shape kn nb u0 B
+  | tInd ind u l =>
+    (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? nb) && (u == u0) && forallb (no_ind_occ kn) l
+  | _ => false
+  end.
+
+Fixpoint rec_concl_strong (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+  match t with
+  | tProd _ _ s2 A B =>
+    negb (Sort.is_propositional s2) && no_ind_occ kn A && rec_concl_strong kn mdecl (S k) B
+  | tInd ind u l =>
+    (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? #|mdecl.(ind_bodies)|) &&
+    (u == abstract_ind_instance mdecl) && forallb (no_ind_occ kn) l &&
+    (firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k)
+  | _ => false
+  end.
+
+Fixpoint rec_args_strong (kn : kername) (mdecl : mutual_inductive_body) (recs : list nat) (k : nat)
+    (T : list context_decl) : bool :=
+  match T with
+  | [] => true
+  | d :: T =>
+    forallb (fun i => noccur_between i 1 d.(decl_type) &&
+                      option_default (noccur_between i 1) d.(decl_body) true) recs &&
+    let isrec := match d.(decl_body) with
+                 | None => negb (no_ind_occ kn d.(decl_type))
+                 | Some _ => false
+                 end in
+    (negb isrec || rec_concl_strong kn mdecl k d.(decl_type)) &&
+    rec_args_strong kn mdecl (if isrec then 0 :: map S recs else map S recs) (S k) T
+  end.
+
+Lemma rec_concl_strong_of kn mdecl k t :
+  rec_concl_ok kn mdecl k t -> pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t ->
+  rec_concl_strong kn mdecl k t.
+Proof.
+  induction t in k |- *; cbn; try discriminate.
+  - intros h1 h2. apply andb_prop in h1 as [h1 h1']. apply andb_prop in h2 as [h2 h2'].
+    rw h1 h2 /=. now apply IHt2.
+  - intros h1 h2. rw h2 h1. reflexivity.
+Qed.
+
+Lemma rec_args_strong_of kn mdecl recs k T :
+  rec_args_ok kn mdecl recs k T ->
+  (forall q d, nth_error T q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
+     pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) d.(decl_type)) ->
+  rec_args_strong kn mdecl recs k T.
+Proof.
+  induction T as [|d T IH] in recs, k |- *; cbn; [reflexivity|]. intros h hp.
+  apply andb_prop in h as [h1 h]. apply andb_prop in h as [h2 h3].
+  rw h1 /=. apply andb_true_intro. split.
+  - destruct (decl_body d) eqn:hb; [exact h2|]. destruct (no_ind_occ kn (decl_type d)) eqn:hno; [reflexivity|].
+    cbn in h2 |- *. exact (rec_concl_strong_of _ _ _ _ h2 (hp 0 d eq_refl hb hno)).
+  - apply IH; [exact h3|]. intros q d' hq. exact (hp (S q) d' hq).
+Qed.
+
+(** The shape of a product ending in an inductive type. *)
+Fixpoint pshape (t : term) : bool :=
+  match t with
+  | tProd _ _ _ _ B => pshape B
+  | tInd _ _ _ => true
+  | _ => false
+  end.
+
+Lemma rec_concl_pshape kn mdecl k t : rec_concl_ok kn mdecl k t -> pshape t.
+Proof. induction t in k |- *; cbn; try discriminate; [|reflexivity]. intros h. rtoProp. eauto. Qed.
+
+Lemma no_ind_occ_subst_rev kn s k t : no_ind_occ kn (subst s k t) -> no_ind_occ kn t.
+Proof.
+  induction t using term_forall_list_ind in k |- *; cbn; intros h; rtoProp;
+    unfold test_def in *; try now (repeat split; eauto).
+  all: repeat match goal with H : is_true (forallb _ (map _ _)) |- _ => rw forallb_map in H end.
+  all: solve [repeat split; eauto; solve_all].
+Qed.
+
+Inductive substs_of : term -> term -> Type :=
+| so_refl t : substs_of t t
+| so_step s k t t' : substs_of (subst s k t) t' -> substs_of t t'.
+
+Lemma pshape_subst s k t : pshape t -> pshape (subst s k t).
+Proof. induction t in k |- *; cbn; try discriminate; [apply IHt2|reflexivity]. Qed.
+
+Lemma pos_shape_subst kn nb u0 s k t :
+  pshape t -> pos_shape kn nb u0 (subst s k t) -> pos_shape kn nb u0 t.
+Proof.
+  induction t in k |- *; cbn; try discriminate.
+  - intros hs h. apply andb_prop in h as [h1 h2]. apply andb_true_intro.
+    split; [exact (no_ind_occ_subst_rev _ _ _ _ h1)|exact (IHt2 _ hs h2)].
+  - intros _ h. apply andb_prop in h as [h h4]. rw h /=. rw forallb_map in h4.
+    apply forallb_forall. intros x hx. exact (no_ind_occ_subst_rev _ s k _ (proj1 (forallb_forall _ _) h4 x hx)).
+Qed.
+
+Lemma pos_shape_substs kn nb u0 t t' :
+  substs_of t t' -> pshape t -> pos_shape kn nb u0 t' -> pos_shape kn nb u0 t.
+Proof.
+  induction 1 as [t|s k t t' _ IH]; intros hs h; [exact h|].
+  apply (pos_shape_subst _ _ _ s k _ hs). apply IH; [exact (pshape_subst _ _ _ hs)|exact h].
+Qed.
+
+Lemma pos_shape_of_positive kn mdecl Γ t :
+  positive_cstr_arg kn mdecl Γ t -> no_ind_occ kn t = false -> pshape t ->
+  pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t.
+Proof.
+  induction 1 as [Γ ty hty|Γ l ind idecl hl hall [hk hn]|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
+    cbn; intros hno hs; try discriminate.
+  - unfold no_block_occ in hty. rtoProp. congruence.
+  - rw hk eqb_refl (proj2 (Nat.ltb_lt _ _) (nth_error_Some_length hn)) eqb_refl /=.
+    apply forallb_forall. intros x hx. eapply All_In in hall; [|exact hx]. destruct hall as [h].
+    unfold no_block_occ in h. now rtoProp.
+  - unfold no_block_occ in hty. rtoProp. rw H0 /=. rw H0 in hno. cbn in hno. split; [reflexivity|exact (IH hno hs)].
+Qed.
+
+(** The types of a telescope's assumptions are strictly positive, once the
+    [let]s before them are substituted. *)
+Lemma postel_args kn mdecl i T t :
+  postel kn mdecl i T t ->
+  forall q d, nth_error T q = Some d -> d.(decl_body) = None ->
+  ∑ Γ ty', substs_of d.(decl_type) ty' × positive_cstr_arg kn mdecl Γ ty'.
+Proof.
+  induction 1 as [Γ t hp|Γ d T t hb ha _ IH|d b T t hb _ IH]; intros q d' hq hb'.
+  - destruct q; discriminate.
+  - destruct q as [|q]; cbn in hq.
+    + injection hq as <-. exact (Γ; (_; (so_refl _, ha))).
+    + exact (IH q d' hq hb').
+  - destruct q as [|q]; cbn in hq; [injection hq as <-; congruence|].
+    have hq' : nth_error (subst_telescope [b] 0 T) q = Some (map_decl (subst [b] (q + 0)) d').
+    { unfold subst_telescope. rw nth_error_mapi hq. reflexivity. }
+    destruct (IH q _ hq' ltac:(cbn; now rw hb')) as [Γ' [ty' [hs hp]]].
+    exact (Γ'; (ty'; (so_step [b] (q + 0) _ _ hs, hp))).
+Qed.
+
+Lemma noocc_substs kn t t' : substs_of t t' -> no_ind_occ kn t' -> no_ind_occ kn t.
+Proof. induction 1 as [t|s k t t' _ IH]; intros h; [exact h|]. exact (no_ind_occ_subst_rev _ _ _ _ (IH h)). Qed.
+
+Lemma pshape_substs t t' : substs_of t t' -> pshape t -> pshape t'.
+Proof. induction 1 as [t|s k t t' _ IH]; intros h; [exact h|]. exact (IH (pshape_subst _ _ _ h)). Qed.
+
+Lemma rec_args_pshape kn mdecl recs k T q d :
+  rec_args_ok kn mdecl recs k T -> nth_error T q = Some d -> d.(decl_body) = None ->
+  no_ind_occ kn d.(decl_type) = false -> pshape d.(decl_type).
+Proof.
+  induction T as [|d0 T IH] in recs, k, q |- *; [destruct q; discriminate|]. cbn. intros h hq hb hno.
+  apply andb_prop in h as [_ h]. apply andb_prop in h as [h2 h3].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. rw hb hno in h2. cbn in h2. exact (rec_concl_pshape _ _ _ _ h2).
+  - exact (IH _ _ _ h3 hq hb hno).
+Qed.
+
+(** A recursive block's constructor, checked positive, has recursive
+    arguments of the shape the model reads. *)
+Lemma rec_args_of_positive kn mdecl i cdecl :
+  postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl) ->
+  rec_args_ok kn mdecl [] 0 (ctel cdecl) -> rec_args_strong kn mdecl [] 0 (ctel cdecl).
+Proof.
+  intros hpos h. apply (rec_args_strong_of _ _ _ _ _ h). intros q d hq hb hno.
+  have hq' : nth_error (ptel mdecl ++ ctel cdecl) (#|ptel mdecl| + q) = Some d
+    by (rw nth_error_app2; [lia|]; now replace (#|ptel mdecl| + q - #|ptel mdecl|) with q by lia).
+  destruct (postel_args _ _ _ _ _ hpos _ _ hq' hb) as [Γ [ty' [hs hp]]].
+  have hsh := rec_args_pshape _ _ _ _ _ _ _ h hq hb hno.
+  apply (pos_shape_substs _ _ _ _ _ hs hsh).
+  apply (pos_shape_of_positive _ _ _ _ hp); [|exact (pshape_substs _ _ hs hsh)].
+  destruct (no_ind_occ kn ty') eqn:e; [|reflexivity].
+  now rw (noocc_substs _ _ _ hs e) in hno.
+Qed.
+
+
+Lemma rec_concl_rtype kn mdecl k t : rec_concl_strong kn mdecl k t -> rtype kn #|mdecl.(ind_bodies)| t.
 Proof.
   induction t in k |- *; cbn; try discriminate.
   - intros h. apply andb_prop in h as [h h3]. apply andb_prop in h as [h1 h2].
@@ -225,13 +400,13 @@ Proof.
 Qed.
 
 Lemma rec_args_cons kn mdecl recs k d T :
-  rec_args_ok kn mdecl recs k (d :: T) ->
+  rec_args_strong kn mdecl recs k (d :: T) ->
   (forall j, precs recs j -> noccur_between j 1 d.(decl_type)) /\
   (forall j, precs recs j -> option_default (noccur_between j 1) d.(decl_body) true) /\
   (match d.(decl_body) with
-   | None => no_ind_occ kn d.(decl_type) = false -> rec_concl_ok kn mdecl k d.(decl_type)
+   | None => no_ind_occ kn d.(decl_type) = false -> rec_concl_strong kn mdecl k d.(decl_type)
    | Some _ => True end) /\
-  rec_args_ok kn mdecl
+  rec_args_strong kn mdecl
     (match d.(decl_body) with
      | None => if no_ind_occ kn d.(decl_type) then map S recs else 0 :: map S recs
      | Some _ => map S recs end) (S k) T.
@@ -249,7 +424,7 @@ Definition rtypes (kn : kername) (nb : nat) (T : list context_decl) : Prop :=
   Forall (fun d => d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false -> rtype kn nb d.(decl_type)) T.
 
 Lemma rec_args_rtypes kn mdecl recs k T :
-  rec_args_ok kn mdecl recs k T -> rtypes kn #|mdecl.(ind_bodies)| T.
+  rec_args_strong kn mdecl recs k T -> rtypes kn #|mdecl.(ind_bodies)| T.
 Proof.
   induction T as [|d T IH] in recs, k |- *; intros h; constructor.
   - destruct (rec_args_cons _ _ _ _ _ _ h) as [_ [_ [h3 _]]].
@@ -484,12 +659,12 @@ Proof.
 Qed.
 
 Lemma rec_child k ty γ f e :
-  rec_concl_ok kn mdecl k ty -> f ∈ interp (gV g0 kn mdecl R) w γ ty ->
+  rec_concl_strong kn mdecl k ty -> f ∈ interp (gV g0 kn mdecl R) w γ ty ->
   e ∈ dset (gV g0 kn mdecl R) w ty γ ->
   (forall i, γ (k + i) ≡ penv (gV g0 kn mdecl R) w mdecl pv i) ->
   Child (concl_ind ty) (unc ty f e).
 Proof.
-  induction ty in k, γ, f, e |- *; cbn [rec_concl_ok]; try discriminate.
+  induction ty in k, γ, f, e |- *; cbn [rec_concl_strong]; try discriminate.
   - intros hok hf he hγ.
     apply andb_prop in hok as [hok hB]. apply andb_prop in hok as [hs2 _]. apply negb_true_iff in hs2.
     rw interp_prod_rel in hf; [exact hs2|].
@@ -511,7 +686,7 @@ Proof.
 Qed.
 
 Lemma decomp n T : forall recs q γa γs bs,
-  rec_args_ok kn mdecl recs q T ->
+  rec_args_strong kn mdecl recs q T ->
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) T ->
   (forall i, precs recs i = false -> γa i ≡ γs i) ->
   (forall i, γa (q + i) ≡ penv (gV g0 kn mdecl R) w mdecl pv i) ->
@@ -756,7 +931,7 @@ Context (hpv : #|pv| = context_assumptions mdecl.(ind_params)).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
 Context (hpen : forall i, penv (gV g0 kn mdecl R) w mdecl pv i ≡ kE0 mdecl gT w pv i).
 Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
-  rec_args_ok kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
 Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false).
@@ -814,7 +989,7 @@ Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
 Context (hag : forall R, genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
 Context (hparT : forall R w, tagree (gV g0 kn mdecl R) w gT w (ptel mdecl)).
 Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
-  rec_args_ok kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
 Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false).
@@ -960,9 +1135,9 @@ Lemma interp_rec_genv kn mdecl g1 g2 v k t γ :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
   (forall ind u v args, g1.(g_ind) ind u v args ≡ g2.(g_ind) ind u v args) ->
-  rec_concl_ok kn mdecl k t -> interp g1 v γ t ≡ interp g2 v γ t.
+  rec_concl_strong kn mdecl k t -> interp g1 v γ t ≡ interp g2 v γ t.
 Proof.
-  intros hc hg hi. induction t in k, γ |- *; cbn [rec_concl_ok]; try discriminate.
+  intros hc hg hi. induction t in k, γ |- *; cbn [rec_concl_strong]; try discriminate.
   - intros h. apply andb_prop in h as [h hB]. apply andb_prop in h as [_ hA].
     have eA := interp_genv_noocc g1 g2 v t1 γ kn hc hg hA.
     cbn. destruct Sort.is_propositional.
@@ -980,7 +1155,7 @@ Lemma tagreeA_rec kn mdecl g1 g2 v recs k T :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
   (forall ind u v args, g1.(g_ind) ind u v args ≡ g2.(g_ind) ind u v args) ->
-  rec_args_ok kn mdecl recs k T ->
+  rec_args_strong kn mdecl recs k T ->
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) T ->
   tagreeA g1 v g2 v T.
 Proof.
@@ -1163,13 +1338,13 @@ Proof.
 Qed.
 
 Lemma ro_hrel c cdecl : kctor mdecl c = Some cdecl ->
-  rec_args_ok kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl).
 Proof.
   intros hc. destruct (ro_kctor c cdecl hc) as [j [idecl [k [hj hk]]]].
   destruct (rel_block_body _ _ _ _ hrel hj) as [_ h].
   eapply Forall_forall in h; [|exact (nth_error_In _ _ hk)]. destruct h as [h1 h2].
-  split; [exact h2|]. unfold ctel. now apply Forall_rev.
+  split; [exact (rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hj hk) h2)|]. unfold ctel. now apply Forall_rev.
 Qed.
 
 Lemma ro_hrelv j idecl : nth_error mdecl.(ind_bodies) j = Some idecl ->
@@ -1274,12 +1449,13 @@ Proof.
   have hsm := tall_tsmall _ _ _ _ _ ht.
   destruct (rel_block_body _ _ _ _ hrel hn) as [_ hc].
   eapply Forall_forall in hc; [|exact (nth_error_In _ _ hk)]. destruct hc as [hl hok].
+  have hok' := rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hn hk) hok.
   refine (tsmall_agreeA _ _ _ _ _ _ _ _ _ (fun i => sym (penv_agree _ _ _ _ _ _ ha i)) hsm).
   apply (tagreeA_rec kn mdecl _ _ v [] 0).
   - intros c u v'. reflexivity.
   - exact (genv_agree_sym _ _ _ (ro_hag' L)).
   - intros ind u v' args. reflexivity.
-  - exact hok.
+  - exact hok'.
   - unfold ctel. now apply Forall_rev.
 Qed.
 
