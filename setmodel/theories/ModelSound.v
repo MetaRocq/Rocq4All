@@ -2,7 +2,9 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition
+  PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
   ModelInductive ModelCase ConsistencySpec.
 
@@ -215,6 +217,339 @@ Section Sound.
     Q A (tSort s) × option_default (fun t => Q t A) tm unit.
   Proof.
     intros [h1 [s' [h2 [e _]]]]. cbn in e. subst s'. split; [exact h2|exact h1].
+  Qed.
+
+  (** ** Typed telescopes of arguments *)
+
+  Abbreviation TPΓ := (fun Δ t T => ((Σ ;;; Δ |- t : T) × Pty Δ t T)%type).
+
+  Lemma ctx_inst_sem Γ args T :
+    ctx_inst TPΓ Γ args T ->
+    forallb (wfm (declared_name Σ) #|Γ|) args ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           tsat g v T γ (map (interp g v γ) args)).
+  Proof.
+    intros h. split.
+    - induction h as [|na s t i inst Δ [_ [hw _]] _ IH|na s b t inst Δ _ IH]; cbn;
+        [reflexivity|now rw hw IH|exact IH].
+    - constructor. intros v γ hv hγ.
+      apply (ctx_inst_tsat g v (fun γ => sat_ctx g v γ Γ) Γ args T); [|exact hγ].
+      eapply ctx_inst_impl; [exact h|]. intros t U [_ [_ [hs]]]. constructor.
+      intros γ' hγ'. exact (hs v γ' hv hγ').
+  Qed.
+
+  Lemma context_assumptions_subst_telescope s k Δ :
+    context_assumptions (subst_telescope s k Δ) = context_assumptions Δ.
+  Proof.
+    unfold subst_telescope, mapi. generalize 0 as n.
+    induction Δ as [|[na [b|] ty sd] Δ IH]; intros n; cbn; [reflexivity|apply IH|].
+    f_equal. apply IH.
+  Qed.
+
+  Lemma ctx_inst_length {P Γ args T} : ctx_inst P Γ args T -> #|args| = context_assumptions T.
+  Proof.
+    induction 1 as [|na s t i inst Δ _ _ IH|na s b t inst Δ _ IH]; cbn;
+      try rw context_assumptions_subst_telescope in IH; lia.
+  Qed.
+
+  Lemma cumul_ctx_inst_eq Γ args args' T :
+    cumul_ctx_inst (fun Δ t u A => (cumulSpec0 typing Σ Δ Conv t u A × Pcu Δ Conv t u A)%type)
+      Γ args args' T ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           map (interp g v γ) args ≡ map (interp g v γ) args').
+  Proof.
+    induction 1 as [|na s t i i' inst inst' Δ [_ [hi]] _ [IH]|na s b t inst inst' Δ _ [IH]];
+      constructor; intros v γ hv hγ; cbn.
+    - reflexivity.
+    - exact (fequal2 (fun x y => x :: y) (hi v γ hv hγ) (IH v γ hv hγ)).
+    - exact (IH v γ hv hγ).
+  Qed.
+
+  (** ** Well-formed contexts *)
+
+  Lemma All_local_env_cons_inv {Pj : context -> judgment -> Type} {d Γ} :
+    All_local_env Pj (d :: Γ) ->
+    All_local_env Pj Γ ×
+    match d.(decl_body) with
+    | None => Pj Γ (j_vass_s d.(decl_name) d.(decl_type) d.(decl_sort))
+    | Some b => Pj Γ (Judge (Some b) d.(decl_type) (Some d.(decl_sort))
+                       (Some d.(decl_name).(binder_relevance)))
+    end.
+  Proof. intros h. inversion h; subst; cbn; split; assumption. Qed.
+
+  Lemma wfl_sat Γ Δ :
+    All_local_env (lift_typing1 TPΓ) (Γ ,,, Δ) ->
+    Box (forall v E, satisfies v (global_ext_constraints Σ) ->
+           sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ass g v E Δ -> sat_ctx g v E (Δ ++ Γ)).
+  Proof.
+    induction Δ as [|d Δ IH]; intros h; constructor; intros v E hv hΓ hΔ.
+    - exact hΓ.
+    - destruct (All_local_env_cons_inv h) as [h' hd]. destruct (IH h') as [IH'].
+      cbn in hΔ. destruct hΔ as [hΔ hd'].
+      have hrest := IH' v (fun n => E (S n)) hv hΓ hΔ.
+      cbn. split; [exact hrest|].
+      destruct d as [na [b|] ty sd]; cbn in *.
+      + destruct (lift_sort hd) as [_ [_ [_ [hb]]]].
+        split; [|exact hd'].
+        exact (transpS (fun x => x ∈ _) (sym hd') (hb v _ hv hrest)).
+      + split; [exact hd'|exact ttS].
+  Qed.
+
+  Lemma sat_ass_same_shape v E Δ Δ' :
+    All2 same_shape (List.rev Δ) (List.rev Δ') -> sat_ass g v E Δ -> sat_ass g v E Δ'.
+  Proof.
+    intros h. apply All2_rev in h. rw !List.rev_involutive in h.
+    induction h as [|d d' Δ Δ' [hb ht] _ IH] in E |- *; cbn; [easy|].
+    intros [h1 h2]. split; [exact (IH _ h1)|]. rw -hb -ht. exact h2.
+  Qed.
+
+  (** ** What the soundness of inductive types assumes of [g] *)
+
+  Context (hind : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    g.(g_ind) ind u v args ≡ ind_sem g mdecl idecl u v args).
+  Context (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args).
+  Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+    g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+  Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    ind_closed (declared_name Σ) mdecl idecl).
+  Context (hsmall : forall ind mdecl idecl k cdecl u v pv,
+    declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    Sort.is_propositional idecl.(ind_sort) = false ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    tsmall g (subst_instance_valuation u v) (lvl (subst_instance_valuation u v) idecl.(ind_sort))
+      (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv)).
+
+  Lemma interp_sort_relevant v (s : sort) :
+    Sort.is_propositional s = false -> interp_sort v s = 𝕍 (lvl v s).
+  Proof. destruct s; easy. Qed.
+
+  Lemma lvl_subst_instance v u (s : sort) :
+    lvl v (subst_instance_sort u s) = lvl (subst_instance_valuation u v) s.
+  Proof. unfold lvl. now rw subst_instance_sort_val'. Qed.
+
+  Lemma ind_telescope_split v u mdecl idecl γ av :
+    mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) ->
+    tsat g v (List.rev (ind_telescope mdecl idecl u)) γ av ->
+    tsat g (subst_instance_valuation u v) (List.rev mdecl.(ind_params)) γ
+      (firstn mdecl.(ind_npars) av) ∧
+    tsat g (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
+      (tenv g (subst_instance_valuation u v) (List.rev mdecl.(ind_params)) γ av)
+      (skipn mdecl.(ind_npars) av).
+  Proof.
+    intros hn h. unfold ind_telescope in h.
+    apply (fstS (tsat_subst_instance g v u _ γ av hg)) in h.
+    rw /app_context List.rev_app_distr in h. apply tsat_app in h. destruct h as [h1 h2].
+    rw context_assumptions_rev -hn in h2. split; [|exact h2].
+    rw -(firstn_skipn mdecl.(ind_npars) av) in h1.
+    destruct (Nat.leb_spec mdecl.(ind_npars) #|av|) as [hl|hl].
+    - have hle : context_assumptions (List.rev (ind_params mdecl)) <= #|firstn (ind_npars mdecl) av|
+        by (rw context_assumptions_rev length_firstn; lia).
+      exact (tsat_args_app g _ _ γ _ (skipn (ind_npars mdecl) av) hle h1).
+    - rw skipn_all2 in h1; [lia|]. rw app_nil_r in h1. exact h1.
+  Qed.
+
+  Lemma params_fit v mdecl γ av :
+    tclosed (declared_name Σ) 0 (List.rev mdecl.(ind_params)) ->
+    tsat g v (List.rev mdecl.(ind_params)) γ av ->
+    tsat g v (ptel mdecl) junk av.
+  Proof.
+    intros hc h. exact (fstS (fstS (tclosed_sem g v _ 0 _ γ junk av hc
+                                       (fun i hi => match Nat.nlt_0_r i hi with end))) h).
+  Qed.
+
+  Lemma ind_sem_sorted mdecl idecl ind u v pv iv :
+    declared_inductive Σ ind mdecl idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    satisfies v (global_ext_constraints Σ) ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+    ind_sem g mdecl idecl u v (pv ++ iv) ∈ interp_sort v (subst_instance_sort u idecl.(ind_sort)).
+  Proof.
+    intros hd hu hv hpv hfit.
+    have hcl := hclosed _ _ _ hd.
+    have hn : #|pv| = mdecl.(ind_npars) by (rw (ic_npars _ _ _ hcl)).
+    unfold ind_sem. rw !firstn_app_left // !skipn_all_app_eq //.
+    destruct (Sort.is_propositional (ind_sort idecl)) eqn:hprop.
+    - rw interp_sort_prop; [now rw is_propositional_subst_instance|].
+      apply ZFinpower. intros x hx. apply ZFincomp in hx. destruct hx as [hx _].
+      unfold ind_carrier in hx. now rw hprop in hx.
+    - rw interp_sort_relevant; [now rw is_propositional_subst_instance|].
+      rw lvl_subst_instance.
+      set (n := lvl (subst_instance_valuation u v) (ind_sort idecl)).
+      apply setComp_sorting. unfold ind_carrier. rw hprop.
+      apply union_list_in_univ. apply all_in_mapi_rec. intros k cdecl hk. cbn.
+      have hs := hsmall _ _ _ _ _ u v pv hd hk hu hv hprop ltac:(lia) hfit.
+      have ht := tset_in_univ g _ n _ _ hs.
+      apply repl_in_univ; [exact ht|].
+      intros e he. apply setMkPair_sorting; [apply tag_in_univ|].
+      exact (ZFuniv_trans _ _ _ he ht).
+  Qed.
+
+  Lemma sound_tInd Γ ind u args mdecl idecl :
+    declared_inductive Σ ind mdecl idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    ctx_inst TPΓ Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+    Pty Γ (tInd ind u args) (tSort (subst_instance_sort u idecl.(ind_sort))).
+  Proof.
+    intros hd hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw [hs]].
+    have hcl := hclosed _ _ _ hd.
+    have hlen := ctx_inst_length hinst.
+    split.
+    { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hw. reflexivity. }
+    constructor. intros v γ hv hγ. cbn.
+    refine (transpS (fun X => X ∈ _) (sym (hind _ _ _ u v _ hd)) _).
+    set (av := map (interp g v γ) args).
+    destruct (ind_telescope_split v u mdecl idecl γ av (ic_npars _ _ _ hcl) (hs v γ hv hγ)) as [hp _].
+    have hlen' : mdecl.(ind_npars) <= #|av|.
+    { unfold av. rw length_map hlen (ic_npars _ _ _ hcl).
+      unfold ind_telescope. rw context_assumptions_rev context_assumptions_subst_instance.
+      rw context_assumptions_app. lia. }
+    rw -(firstn_skipn mdecl.(ind_npars) av).
+    apply (ind_sem_sorted mdecl idecl ind); [exact hd|exact hu|exact hv| |].
+    - rw length_firstn -(ic_npars _ _ _ hcl). lia.
+    - apply (params_fit _ mdecl γ); [exact (ic_params _ _ _ hcl)|exact hp].
+  Qed.
+
+  Lemma cstr_telescope_eq ind mdecl cdecl u :
+    cstr_telescope ind mdecl cdecl u = subst_instance u (mdecl.(ind_params) ,,, cdecl.(cstr_args)).
+  Proof.
+    unfold cstr_telescope, app_context.
+    now rw /subst_instance /subst_instance_context /map_context_su map_app.
+  Qed.
+
+  (** The environment the constructor's arguments make, over the
+      parameters' values, is the one the declaration's telescope gives. *)
+  Lemma cstr_env_agree v u mdecl cdecl γ av :
+    let v' := subst_instance_valuation u v in
+    let n := mdecl.(ind_npars) in
+    n = context_assumptions mdecl.(ind_params) -> n <= #|av| ->
+    tclosed (declared_name Σ) 0 (List.rev mdecl.(ind_params)) ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) ->
+    (forall i, i < #|cdecl.(cstr_args)| + #|mdecl.(ind_params)| ->
+       tenv g v' (List.rev cdecl.(cstr_args)) (tenv g v' (List.rev mdecl.(ind_params)) γ av)
+         (skipn n av) i ≡
+       tenv g v' (ctel cdecl) (penv g v' mdecl (firstn n av)) (skipn n av) i) ∧
+    (tsat g v' (List.rev cdecl.(cstr_args)) (tenv g v' (List.rev mdecl.(ind_params)) γ av) (skipn n av) ↔
+     tsat g v' (ctel cdecl) (penv g v' mdecl (firstn n av)) (skipn n av)).
+  Proof.
+    intros v' n hn hav hcp hca.
+    assert (hbase : forall i, i < #|mdecl.(ind_params)| ->
+              tenv g v' (List.rev mdecl.(ind_params)) γ av i ≡ penv g v' mdecl (firstn n av) i).
+    { intros i hi. rw -{1}(firstn_skipn n av).
+      have hle : context_assumptions (List.rev mdecl.(ind_params)) <= #|firstn n av|
+        by (rw context_assumptions_rev length_firstn; lia).
+      refine (trans (tenv_args_app g v' _ γ _ (skipn n av) hle i) _).
+      apply (sndS (tclosed_sem g v' _ 0 _ γ junk _ hcp (fun i hi => match Nat.nlt_0_r i hi with end))).
+      rw List.length_rev. lia. }
+    destruct (tclosed_sem g v' _ _ _ _ _ (skipn n av) hca hbase) as [h1 h2].
+    split; [|exact h1]. intros i hi. apply h2. rw List.length_rev. exact hi.
+  Qed.
+
+  Lemma tele_split v u mdecl Δ γ av :
+    mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) ->
+    tsat g v (List.rev (subst_instance u (mdecl.(ind_params) ,,, Δ))) γ av ->
+    tsat g (subst_instance_valuation u v) (List.rev mdecl.(ind_params)) γ
+      (firstn mdecl.(ind_npars) av) ∧
+    tsat g (subst_instance_valuation u v) (List.rev Δ)
+      (tenv g (subst_instance_valuation u v) (List.rev mdecl.(ind_params)) γ av)
+      (skipn mdecl.(ind_npars) av).
+  Proof.
+    intros hn h.
+    apply (fstS (tsat_subst_instance g v u _ γ av hg)) in h.
+    rw /app_context List.rev_app_distr in h. apply tsat_app in h. destruct h as [h1 h2].
+    rw context_assumptions_rev -hn in h2. split; [|exact h2].
+    rw -(firstn_skipn mdecl.(ind_npars) av) in h1.
+    destruct (Nat.leb_spec mdecl.(ind_npars) #|av|) as [hl|hl].
+    - have hle : context_assumptions (List.rev (ind_params mdecl)) <= #|firstn (ind_npars mdecl) av|
+        by (rw context_assumptions_rev length_firstn; lia).
+      exact (tsat_args_app g _ _ γ _ (skipn (ind_npars mdecl) av) hle h1).
+    - rw skipn_all2 in h1; [lia|]. rw app_nil_r in h1. exact h1.
+  Qed.
+
+  Lemma node_index_sem v u γ Γ ind mdecl cdecl args t :
+    ctx_inst TPΓ Γ args (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+    mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) ->
+    tclosed (declared_name Σ) 0 (List.rev mdecl.(ind_params)) ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) ->
+    wfm (declared_name Σ) (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|) t ->
+    let v' := subst_instance_valuation u v in
+    let av := map (interp g v γ) args in
+    interp g v γ (subst0 (List.rev args) (expand_lets (cstr_telescope ind mdecl cdecl u) (subst_instance u t))) ≡
+    interp g v' (tenv g v' (ctel cdecl) (penv g v' mdecl (firstn mdecl.(ind_npars) av))
+                    (skipn mdecl.(ind_npars) av)) t.
+  Proof.
+    intros hinst hn hcp hca ht v' av.
+    have hcs := ctx_inst_context_subst (ctx_inst_impl _ _ _ _ _ hinst (fun t T h => h.1)).
+    have hlen := ctx_inst_length hinst.
+    rw -(context_subst_subst_expand_lets _ _ _ _ 0 hcs).
+    refine (trans (interp_subst_list g v _ _ γ) _).
+    refine (trans (interp_ext _ _ _ _ _ (context_subst_env g v _ _ _ hcs γ)) _).
+    refine (trans (interp_subst_instance _ _ _ _ _ hg) _).
+    rw cstr_telescope_eq.
+    refine (trans (interp_ext _ _ _ _ _ (sndS (tsat_subst_instance g v u _ γ av hg))) _).
+    rw /app_context List.rev_app_distr.
+    refine (trans (interp_ext _ _ _ _ _ (tenv_app _ _ _ _ _ _)) _).
+    rw context_assumptions_rev -hn.
+    have hav : mdecl.(ind_npars) <= #|av|.
+    { unfold av. rw length_map hlen cstr_telescope_eq context_assumptions_rev
+        context_assumptions_subst_instance /app_context context_assumptions_app. lia. }
+    destruct (cstr_env_agree v u mdecl cdecl γ av hn hav hcp hca) as [hag _].
+    apply (interp_closed g v' _ t _ _ (declared_name Σ) ht). exact hag.
+  Qed.
+
+  Lemma eqS_of_eq {A : Set} (x y : A) : x = y -> x ≡ y.
+  Proof. intros ->. reflexivity. Qed.
+
+  Lemma ctor_closed {mdecl idecl k cdecl} :
+    ind_closed (declared_name Σ) mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) /\
+    forallb (wfm (declared_name Σ) (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices).
+  Proof.
+    intros hcl hk. have h := ic_ctors _ _ _ hcl. rw Forall_forall in h.
+    apply h. now apply nth_error_In in hk.
+  Qed.
+
+  Lemma sound_tConstruct Γ ind i u args mdecl idecl cdecl :
+    declared_constructor Σ (ind, i) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    ctx_inst TPΓ Γ args (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+    Pty Γ (tConstruct ind i u args) (cstr_node_type ind mdecl cdecl u args).
+  Proof.
+    intros [hd hk] hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw [hs]].
+    have hcl := hclosed _ _ _ hd. have hlen := ctx_inst_length hinst.
+    have hn := ic_npars _ _ _ hcl.
+    destruct (ctor_closed hcl hk) as [hca hidx].
+    split.
+    { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hw. reflexivity. }
+    constructor. intros v γ hv hγ.
+    set (v' := subst_instance_valuation u v).
+    set (av := map (interp g v γ) args).
+    set (n := mdecl.(ind_npars)).
+    have hav : n <= #|av|.
+    { unfold av, n. rw length_map hlen cstr_telescope_eq context_assumptions_rev
+        context_assumptions_subst_instance /app_context context_assumptions_app. lia. }
+    cbn [interp]. unfold cstr_node_type. cbn [interp].
+    refine (transp2S (fun x X => x ∈ X) (sym (hctor _ i _ _ u v _ hd)) (sym (hind _ _ _ u v _ hd)) _).
+    rw map_app -hn -firstn_map. fold av.
+    have e : ctor_sem mdecl idecl i u v av = ctor_sem mdecl idecl i u v (firstn n av ++ skipn n av)
+      by now rw firstn_skipn.
+    rw e. apply ind_sem_intro; [rw length_firstn; lia|].
+    unfold ctor_fits. rw hk.
+    pose proof (hs v γ hv hγ) as hsat. rw cstr_telescope_eq in hsat.
+    destruct (tele_split v u mdecl _ γ av hn hsat) as [_ hargs].
+    destruct (cstr_env_agree v u mdecl cdecl γ av hn hav (ic_params _ _ _ hcl) hca) as [_ hiff].
+    split; [|split].
+    - apply eqS_of_eq. rw length_skipn. unfold av. rw length_map hlen cstr_telescope_eq
+        context_assumptions_rev context_assumptions_subst_instance /app_context
+        context_assumptions_app. lia.
+    - exact (fstS hiff hargs).
+    - unfold cindices, cstr_node_indices. rw !map_map.
+      apply sym, map_eqS. eapply All_impl; [exact (forallb_All _ _ hidx)|].
+      intros t ht. constructor.
+      exact (node_index_sem v u γ Γ ind mdecl cdecl args t hinst hn (ic_params _ _ _ hcl) hca ht).
   Qed.
 
   Ltac ind_contra :=
