@@ -1,5 +1,14 @@
 all: coq
 
+-include ../Makefile.conf
+
+# ExportTests quotes with the template-rocq plugin; in a local build it is
+# found through OCAMLPATH, as in the top-level Makefile.
+ifeq '$(METAROCQ_CONFIG)' 'local'
+  OCAMLPATH := $(shell pwd)/../template-rocq/:$(OCAMLPATH)
+  export OCAMLPATH
+endif
+
 _RocqProject: _RocqProject.in metarocq-config
 	cat metarocq-config > _RocqProject
 	cat _RocqProject.in >> _RocqProject
