@@ -27,6 +27,13 @@ Module B := TemplateBasicAst.
 Create HintDb tr.
 Create HintDb lv.
 
+Lemma Forall_concat_map_inv {A B} (P : B -> Prop) (g : A -> list B) l :
+  Forall P (concat (map g l)) -> Forall (fun x => Forall P (g x)) l.
+Proof. induction l; cbn; intros H; constructor; apply Forall_app in H; tauto. Qed.
+
+Lemma Forall_map_inv {A B} (P : B -> Prop) (f : A -> B) l : Forall P (map f l) -> Forall (fun x => P (f x)) l.
+Proof. induction l; cbn; intros H; inversion H; constructor; auto. Qed.
+
 (** ** 1. Unfolding equations of the front end's recursive functions *)
 
 Definition names_ctxs (brs : list (T.branch T.term)) : list (list (aname * option il)) :=
@@ -196,20 +203,334 @@ Proof.
   now rewrite H.
 Qed.
 
+Lemma strip_names_ctxs brs : map strip_ctx (names_ctxs brs) = names_ctxs brs.
+Proof. unfold names_ctxs, strip_ctx. rewrite map_map. apply map_ext. intros br. now rewrite map_map. Qed.
+
+Lemma strip_case_pars (f g : T.term -> il) p :
+  (forall l, T.pinvert p = Some l -> Forall (fun x => strip (f x) = g x) l) ->
+  Forall (fun x => strip (f x) = g x) (T.pparams p) ->
+  map strip (case_pars f p) = case_pars g p.
+Proof.
+  intros Hi Hp. unfold case_pars. rewrite map_app, map_map. f_equal; [now apply map_ext_Forall|].
+  destruct (T.pinvert p) as [l|]; [|reflexivity]. rewrite map_map. now apply map_ext_Forall, Hi.
+Qed.
+
+Ltac strip_cbn := cbn [B.dname B.dtype B.dbody B.rarg fst snd strip delay strict_policy] in *.
+
 Lemma strip_tr : forall lvl Σ tb π t d, strip (trans_at Σ tb lvl π d t) = trans_at Σ tb lvl strict_policy d t.
 Proof.
   induction lvl as [|l IHl]; intros Σ tb π t; induction t using ast_ind; intros d;
-    autorewrite with tr; cbn [strip]; rewrite ?strip_delay, ?strip_mkIApps; f_equal; auto.
-  all: try (rewrite !map_map; apply map_ext_Forall; fmp; rewrite strip_delay; auto).
-  all: try (unfold case_pars; rewrite map_app, !map_map; f_equal;
-            [apply map_ext_Forall; fmp; auto|destruct (T.pinvert p) eqn:E; [rewrite map_map; apply map_ext_Forall; fmp; auto|reflexivity]]).
-  all: try (change (fun br : list (aname * option il) * il => (map (fun d => (fst d, option_map strip (snd d))) (fst br), strip (snd br)))
-              with (fun br : list (aname * option il) * il => (strip_ctx (fst br), strip (snd br)));
-            rewrite combine_map; f_equal;
-            [unfold case_ctxs; destruct (case_view Σ ci p brs); [|unfold names_ctxs, strip_ctx; rewrite !map_map; apply map_ext; intros br; rewrite map_map; reflexivity]
-            |rewrite map_map; apply map_ext_Forall; fmp; auto]).
-  all: try (rewrite !map_map; apply map_ext_Forall; fmp; destruct x; cbn in *; destruct Hx; f_equal; [f_equal|]; auto).
-  all: try (rewrite map_map, flat_map_concat_map; f_equal; apply map_ext_Forall; fmp; destruct x; cbn in *; destruct Hx;
-            rewrite strip_delay, strip_hole_lams; f_equal; [|f_equal]; auto).
-Show.
-Abort.
+    autorewrite with tr; cbn [strip]; rewrite ?strip_delay, ?strip_mkIApps.
+  all: try solve [f_equal; auto].
+  all: try solve [destruct (Nat.ltb n d); reflexivity].
+  all: try solve [f_equal; [auto|rewrite !map_map; apply map_ext_Forall; fmp; rewrite strip_delay; auto]].
+  all: match goal with
+  | |- Icase _ _ _ _ _ = _ =>
+       f_equal; [apply strip_case_pars; [intros ? E; eapply Forall_mp; [eauto|]; intros; auto|fmp; auto]|auto|auto|];
+       change (fun br : list (aname * option il) * il => (map (fun d => (fst d, option_map strip (snd d))) (fst br), strip (snd br)))
+         with (fun br : list (aname * option il) * il => (strip_ctx (fst br), strip (snd br)));
+       rewrite combine_map; f_equal;
+       [|rewrite map_map; apply map_ext_Forall; fmp; auto];
+       unfold case_ctxs; destruct (case_view Σ ci p brs); try apply strip_names_ctxs;
+       rewrite map_map; apply map_ext; intros ctx; apply ctx_trans_strip; intros; apply IHl
+  | |- Ifix _ _ = _ =>
+       f_equal; rewrite map_map; apply map_ext_Forall; fmp; destruct Hx as [H1 H2]; cbn -[trans_at]; now rewrite H1, H2
+  | |- mkIApps _ _ = _ =>
+       f_equal; rewrite concat_map, map_map; f_equal; apply map_ext_Forall; fmp; destruct Hx as [H1 H2]; cbn -[trans_at];
+       rewrite strip_delay, strip_hole_lams, H1, H2; reflexivity
+  end.
+Qed.
+
+(** ** 3. A case's view depends on the shape of the case only *)
+
+Local Notation "'let*' x ':=' a 'in' b" :=
+  (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
+
+Fixpoint cv_go (md : E.mutual_inductive_body) (id : E.one_inductive_body) (ind : inductive) (u : Instance.t)
+    (pars : list T.term) (k : nat) (brs : list (T.branch T.term)) : option (list (list (aname * option T.term))) :=
+  match brs with
+  | [] => Some []
+  | br :: brs' =>
+      let* cd := nth_error id.(E.ind_ctors) k in
+      let* fields := lz_fields_context ind u md cd pars br.(T.bcontext) in
+      let* rest := cv_go md id ind u pars (S k) brs' in
+      Some (map (fun d => (d.(B.decl_name), d.(B.decl_body))) fields :: rest)
+  end.
+
+Lemma case_view_go Σ ci p brs : case_view Σ ci p brs =
+  match lz_inductive Σ ci.(ci_ind) with
+  | Some (md, id) =>
+      match id.(E.ind_relevance) with
+      | Relevant => cv_go md id ci.(ci_ind) p.(T.puinst) (lz_param_rels #|p.(T.pparams)| #|case_indices p|) 0 brs
+      | Irrelevant => None
+      end
+  | None => None
+  end.
+Proof.
+  unfold case_view. destruct (lz_inductive Σ (ci_ind ci)) as [[md id]|]; [|reflexivity].
+  destruct (E.ind_relevance id); [|reflexivity]. cbv zeta. generalize 0.
+  induction brs as [|br brs IH]; intros k; [reflexivity|]. cbn - [lz_fields_context].
+  destruct (nth_error _ k); [|reflexivity]. destruct (lz_fields_context _ _ _ _ _ _); [|reflexivity].
+  rewrite IH. reflexivity.
+Qed.
+
+Lemma cv_go_ext md id ind u pars k brs brs' : map T.bcontext brs = map T.bcontext brs' ->
+  cv_go md id ind u pars k brs = cv_go md id ind u pars k brs'.
+Proof.
+  revert k brs'; induction brs as [|br brs IH]; intros k [|br' brs'] E; cbn in E; try discriminate; [reflexivity|].
+  injection E as E1 E2. cbn. rewrite E1, (IH (S k) brs' E2). reflexivity.
+Qed.
+
+Lemma length_case_indices p : #|case_indices p| = match ninv p with Some n => n | None => 0 end.
+Proof. unfold case_indices, ninv. destruct (T.pinvert p); reflexivity. Qed.
+
+Lemma case_view_ext Σ ci p p' brs brs' :
+  T.puinst p = T.puinst p' -> #|T.pparams p| = #|T.pparams p'| -> ninv p = ninv p' ->
+  map T.bcontext brs = map T.bcontext brs' ->
+  case_view Σ ci p brs = case_view Σ ci p' brs'.
+Proof.
+  intros Hu Hp Hi Hb. rewrite !case_view_go, !length_case_indices, Hu, Hp, Hi.
+  destruct (lz_inductive Σ (ci_ind ci)) as [[md id]|]; [|reflexivity].
+  destruct (E.ind_relevance id); [|reflexivity]. now apply cv_go_ext.
+Qed.
+
+Lemma map_bcontext_map_branches (f : nat -> T.term -> T.term) k (brs : list (T.branch T.term)) :
+  map T.bcontext (map_branches_k f k brs) = map T.bcontext brs.
+Proof. rewrite map_map. apply map_ext. intros []; reflexivity. Qed.
+
+Lemma map_bcontext_map_branch (f : T.term -> T.term) (brs : list (T.branch T.term)) :
+  map T.bcontext (map (map_branch f) brs) = map T.bcontext brs.
+Proof. rewrite map_map. apply map_ext. intros []; reflexivity. Qed.
+
+Lemma ninv_map_predicate u (f g : T.term -> T.term) (p : T.predicate T.term) : ninv (map_predicate u f g p) = ninv p.
+Proof. unfold ninv. destruct p as [? ? ? ? []]; cbn; rewrite ?length_map; reflexivity. Qed.
+
+Lemma case_view_map Σ ci (f g : T.term -> T.term) k brs (h : nat -> T.term -> T.term) p :
+  case_view Σ ci (map_predicate id f g p) (map_branches_k h k brs) = case_view Σ ci p brs.
+Proof.
+  apply case_view_ext; cbn; rewrite ?length_map; auto using ninv_map_predicate, map_bcontext_map_branches.
+Qed.
+
+Lemma tred_context_names_len names Γ Δ :
+  tred_context_names names Γ = Some Δ -> #|Δ| = #|names|.
+Proof.
+  revert Γ Δ; induction names as [|na names IH]; intros [|d Γ] Δ; cbn; try discriminate.
+  - now intros [= <-].
+  - destruct (tred_context_names names Γ) eqn:E; cbn; [|discriminate]. intros [= <-]. cbn. f_equal. eauto.
+Qed.
+
+Lemma cv_go_lengths md id ind u pars k brs ctxs : cv_go md id ind u pars k brs = Some ctxs ->
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) ctxs brs.
+Proof.
+  revert k ctxs; induction brs as [|br brs IH]; intros k ctxs; cbn.
+  - intros [= <-]. constructor.
+  - destruct (nth_error _ k); [|discriminate].
+    destruct (lz_fields_context _ _ _ _ _ _) eqn:Ef; [|discriminate].
+    destruct (cv_go _ _ _ _ _ _ brs) eqn:Er; [|discriminate]. intros [= <-]. constructor; [|eauto].
+    rewrite length_map. unfold lz_fields_context, tred_branch_context in Ef.
+    destruct (tred_parameter_values _ _ _); [|discriminate]. now apply tred_context_names_len in Ef.
+Qed.
+
+Lemma case_view_lengths Σ ci p brs ctxs : case_view Σ ci p brs = Some ctxs ->
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) ctxs brs.
+Proof.
+  rewrite case_view_go. destruct (lz_inductive _ _) as [[md id]|]; [|discriminate].
+  destruct (E.ind_relevance id); [|discriminate]. apply cv_go_lengths.
+Qed.
+
+Lemma case_ctxs_lengths Σ tb lvl ci p brs :
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) (case_ctxs Σ tb lvl ci p brs) brs.
+Proof.
+  assert (Hn : Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) (names_ctxs brs) brs).
+  { unfold names_ctxs. induction brs; constructor; auto. now rewrite length_map. }
+  unfold case_ctxs. destruct (case_view Σ ci p brs) eqn:E; [|exact Hn]. destruct lvl; [exact Hn|].
+  apply case_view_lengths in E. clear Hn. induction E; constructor; auto.
+  unfold ctx_trans. rewrite <- H. clear. induction x as [|[? ?] ?]; cbn; congruence.
+Qed.
+
+(** ** 4. The strict translation at depth [d] is IL-closed at [d] *)
+
+Lemma length_case_pars f p : #|case_pars f p| = #|T.pparams p| + #|case_indices p|.
+Proof. unfold case_pars, case_indices. destruct (T.pinvert p); rewrite length_app, !length_map; cbn; lia. Qed.
+
+
+Lemma ctx_trans_length (f : nat -> T.term -> il) np ctx : #|ctx_trans f np ctx| = #|ctx|.
+Proof. unfold ctx_trans. induction ctx as [|[? ?] ?]; cbn; congruence. Qed.
+
+Lemma ctx_trans_closed (f : nat -> T.term -> il) np ctx :
+  (forall d t, iclosed d (f d t) = true) -> ictx_closed np (map snd (ctx_trans f np ctx)) = true.
+Proof.
+  intros H. pose proof (ctx_trans_length f np) as HL. unfold ctx_trans in *.
+  induction ctx as [|[na [b|]] ctx IH]; cbn; auto.
+  rewrite IH, length_map, HL, H. reflexivity.
+Qed.
+
+Lemma forallb_combine_brs (C : list (list (aname * option il))) (brs : list (T.branch T.term)) g np d :
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) C brs ->
+  Forall (fun ctx => ictx_closed np (map snd ctx) = true) C ->
+  Forall (fun br => iclosed (#|T.bcontext br| + d) (g br) = true) brs ->
+  forallb (fun br =>
+    (fix ctxc (ctx : list (aname * option il)) : bool :=
+       match ctx with
+       | [] => true
+       | (_, None) :: ctx' => ctxc ctx'
+       | (_, Some b) :: ctx' => ctxc ctx' && iclosed (length ctx' + np) b
+       end) (fst br) && iclosed (length (fst br) + d) (snd br))
+    (combine C (map g brs)) = true.
+Proof.
+  induction 1; intros HC Hb; cbn; [reflexivity|]. inversion HC; inversion Hb; subst.
+  rewrite ctxc_ictx_closed, H, H3, H7. cbn. auto.
+Qed.
+
+Lemma forallb_concat_map {A B} (f : B -> bool) (g : A -> list B) l :
+  forallb f (concat (map g l)) = forallb (fun x => forallb f (g x)) l.
+Proof. induction l; cbn; [reflexivity|]. now rewrite forallb_app, IHl. Qed.
+
+Lemma iclosed_hole_lams k na h b d : iclosed d h = true -> iclosed d (hole_lams k na h b) = iclosed (k + d) b.
+Proof.
+  revert d; induction k; intros d Hh; cbn; [reflexivity|]. rewrite Hh. cbn.
+  rewrite IHk by (eapply iclosed_up; [|exact Hh]; lia). f_equal. lia.
+Qed.
+
+Lemma ctx_names_closed np (brs : list (T.branch T.term)) :
+  Forall (fun ctx => ictx_closed np (map snd ctx) = true) (names_ctxs brs).
+Proof.
+  unfold names_ctxs. induction brs as [|br brs IH]; constructor; auto.
+  generalize (T.bcontext br). induction l; cbn; auto.
+Qed.
+
+Lemma iclosed_tr : forall lvl Σ tb t d, iclosed d (trans_at Σ tb lvl strict_policy d t) = true.
+Proof.
+  induction lvl as [|l IHl]; intros Σ tb t; induction t using ast_ind; intros d;
+    autorewrite with tr; cbn [iclosed delay strict_policy]; rewrite ?iclosed_mkIApps; auto.
+  all: try solve [destruct (Nat.ltb_spec n d); cbn; auto; apply Nat.ltb_lt; lia].
+  all: try solve [rewrite ?andb_true_iff; auto].
+  all: try solve [rewrite IHt; cbn; rewrite forallb_map, forallb_forall; intros x Hx;
+                  eapply Forall_forall in H; eauto].
+  all: try solve [rewrite forallb_forall; intros x Hx; apply in_map_iff in Hx as (y & <- & Hy);
+                  eapply Forall_forall in H; eauto; destruct H as [H1 H2]; cbn; rewrite H1, length_map, H2; reflexivity].
+  all: match goal with
+  | |- iclosed _ (Iatom _) && _ = true =>
+      cbn; rewrite forallb_concat_map, forallb_forall; intros x Hx; eapply Forall_forall in H; eauto;
+      destruct H as [H1 H2]; cbn; rewrite H1, iclosed_hole_lams, H2; reflexivity
+  | |- _ =>
+      rewrite !andb_true_iff; repeat split; auto;
+      [unfold case_pars; rewrite forallb_app; apply andb_true_intro; split;
+         [rewrite forallb_map, forallb_forall; intros x Hx; eapply Forall_forall in H; eauto
+         |destruct (T.pinvert p) eqn:E; [rewrite forallb_map, forallb_forall; intros x Hx; eapply Forall_forall in H0; eauto|reflexivity]]
+      |apply forallb_combine_brs;
+        [apply case_ctxs_lengths
+        |unfold case_ctxs; destruct (case_view Σ ci p brs); try apply ctx_names_closed;
+         apply Forall_forall; intros ctx Hctx; apply in_map_iff in Hctx as (c0 & <- & _); rewrite length_case_pars; apply ctx_trans_closed; intros; apply IHl
+        |apply Forall_forall; intros br Hbr; eapply Forall_forall in H1; eauto]]
+  end.
+Qed.
+
+
+(** ** 5. The translation under lifting *)
+
+Lemma cinfo_of_map tb ci (f g : T.term -> T.term) p fr : cinfo_of tb ci (map_predicate id f g p) fr = cinfo_of tb ci p fr.
+Proof. unfold cinfo_of. rewrite ninv_map_predicate. reflexivity. Qed.
+
+Lemma case_indices_map (f g : T.term -> T.term) p : #|case_indices (map_predicate id f g p)| = #|case_indices p|.
+Proof. unfold case_indices. destruct p as [? ? ? ? []]; cbn; rewrite ?length_map; reflexivity. Qed.
+
+Lemma names_ctxs_map (h : nat -> T.term -> T.term) k brs : names_ctxs (map_branches_k h k brs) = names_ctxs brs.
+Proof. unfold names_ctxs. rewrite map_map. apply map_ext. intros []; reflexivity. Qed.
+
+Lemma case_ctxs_map Σ tb lvl ci (f g : T.term -> T.term) (h : nat -> T.term -> T.term) k p brs :
+  case_ctxs Σ tb lvl ci (map_predicate id f g p) (map_branches_k h k brs) = case_ctxs Σ tb lvl ci p brs.
+Proof.
+  unfold case_ctxs. rewrite case_view_map, names_ctxs_map, case_indices_map. cbn. rewrite length_map. reflexivity.
+Qed.
+
+Lemma forallb_combine_inv (C : list (list (aname * option il))) (brs : list (T.branch T.term)) g (P : _ -> bool) c :
+  Forall2 (fun ctx br => #|ctx| = #|T.bcontext br|) C brs ->
+  forallb (fun br => P (fst br) && iclosed (length (fst br) + c) (snd br)) (combine C (map g brs)) = true ->
+  Forall (fun br => iclosed (#|T.bcontext br| + c) (g br) = true) brs.
+Proof.
+  induction 1; cbn; [constructor|]. intros Hb. apply andb_prop in Hb as [Hb Hr]. apply andb_prop in Hb as [_ Hb].
+  constructor; [now rewrite <- H|auto].
+Qed.
+
+Definition trv (tb : tables) (d j : nat) : il := if Nat.ltb j d then Irel j else Iatom (tb_atom tb (AHyp (j - d))).
+Definition lvar (n k j : nat) : nat := if Nat.leb k j then n + j else j.
+
+Definition lift_ok tb c n k d1 d2 : Prop :=
+  forall j, j < c \/ d2 <= j -> trv tb d1 (lvar n k j) = trv tb d2 j.
+
+Definition ishift (t : il) : il := match t with Irel y => Irel (S y) | t => t end.
+
+Lemma trv_S tb d x : trv tb (S d) (S x) = ishift (trv tb d x).
+Proof. unfold trv. destruct (Nat.ltb_spec (S x) (S d)), (Nat.ltb_spec x d); cbn; try lia; reflexivity. Qed.
+
+Lemma lvar_S n k j : lvar n (S k) (S j) = S (lvar n k j).
+Proof. unfold lvar. cbn [Nat.leb]. destruct (Nat.leb k j); lia. Qed.
+
+Lemma lift_ok_S tb c n k d1 d2 : lift_ok tb c n k d1 d2 -> lift_ok tb (S c) n (S k) (S d1) (S d2).
+Proof.
+  unfold lift_ok. intros H [|j] Hj.
+  - reflexivity.
+  - rewrite lvar_S, !trv_S. f_equal. apply H. lia.
+Qed.
+
+Lemma lift_ok_plus tb m c n k d1 d2 : lift_ok tb c n k d1 d2 -> lift_ok tb (m + c) n (m + k) (m + d1) (m + d2).
+Proof. induction m; cbn; auto. intros H. apply lift_ok_S. auto. Qed.
+
+Lemma cofix_meta_map (f g : T.term -> T.term) mfix : cofix_meta (map (map_def f g) mfix) = cofix_meta mfix.
+Proof. unfold cofix_meta. rewrite map_map. reflexivity. Qed.
+
+Lemma iclosed_case_inv c ci pars pr sc brs : iclosed c (Icase ci pars pr sc brs) = true ->
+  forallb (iclosed c) pars = true /\ iclosed (#|ci_pnames ci| + c) pr = true /\ iclosed c sc = true /\
+  forallb (fun br =>
+    (fix ctxc (ctx : list (aname * option il)) : bool :=
+       match ctx with
+       | [] => true
+       | (_, None) :: ctx' => ctxc ctx'
+       | (_, Some b) :: ctx' => ctxc ctx' && iclosed (length ctx' + length pars) b
+       end) (fst br) && iclosed (length (fst br) + c) (snd br)) brs = true.
+Proof. cbn. intros H. bsplit. auto. Qed.
+
+Section Lift.
+Variables (Σ : E.global_declarations) (tb : tables) (lvl : nat).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+Lemma tr_lift : forall t c n k d1 d2, iclosed c (ts d2 t) = true -> lift_ok tb c n k d1 d2 ->
+  ts d1 (lift n k t) = ts d2 t.
+Proof.
+  induction t using ast_ind; intros c0 n0 k0 d1 d2 Hc Hok; cbn [lift]; autorewrite with tr in *;
+    cbn [iclosed delay strict_policy] in Hc |- *; rewrite ?iclosed_mkIApps, ?forallb_map in Hc; bsplit; fall.
+  all: try reflexivity.
+  - unfold lift_ok in Hok. specialize (Hok n). unfold trv, lvar in Hok. rewrite Hok; [reflexivity|].
+    destruct (Nat.ltb_spec n d2); [|right; lia]. left. cbn in Hc. apply Nat.ltb_lt in Hc. exact Hc.
+  - eauto.
+  - f_equal; eauto using lift_ok_S.
+  - f_equal; eauto using lift_ok_S.
+  - f_equal; eauto using lift_ok_S.
+  - f_equal; [eauto|]. rewrite !map_map. apply map_ext_Forall. fmp2. eauto.
+  - rewrite case_view_map, cinfo_of_map, case_ctxs_map. cbn [T.pcontext map_predicate]. f_equal.
+    + match goal with H : Forall _ (case_pars _ _) |- _ => rename H into Hp end.
+      unfold case_pars in Hp |- *. apply Forall_app in Hp as [Hp1 Hp2]. apply Forall_map_inv in Hp1.
+      cbn. rewrite !map_map. f_equal; [apply map_ext_Forall; fmp2; eauto|].
+      destruct (T.pinvert p) eqn:E; cbn in *; [|reflexivity]. rewrite map_map. apply Forall_map_inv in Hp2.
+      specialize (H0 _ eq_refl). apply map_ext_Forall. fmp2. eauto.
+    + eapply IHt; [eassumption|]. apply lift_ok_plus. exact Hok.
+    + eauto.
+    + f_equal. rewrite map_map. apply map_ext_Forall.
+      match goal with Hb : Forall _ (combine _ _) |- _ =>
+        apply forallb_Forall_iff in Hb;
+        pose proof (forallb_combine_inv _ _ _ _ _ (case_ctxs_lengths Σ tb lvl ci p brs) Hb) as Hb' end.
+      fmp2. cbn. eapply Hx; [exact Hx'|]. apply lift_ok_plus. exact Hok.
+  - f_equal. eauto.
+  - f_equal. rewrite map_map. apply map_ext_Forall.
+    fmp2.
+    destruct Hx as [H1 H2]. cbn in *. bsplit. rewrite !length_map in *.
+    f_equal; [f_equal; f_equal; eauto|]. eapply H2; [eassumption|]. apply lift_ok_plus. exact Hok.
+  - rewrite cofix_meta_map. f_equal. rewrite map_map, length_map. f_equal. apply map_ext_Forall.
+    match goal with Hm : Forall _ (concat _), HI : Forall (fun _ => _ /\ _) mfix |- _ =>
+      apply Forall_concat_map_inv in Hm; eapply (Forall_mp2 _ _ _ mfix HI Hm) end.
+    intros x [Hty Hbo] Hx'. cbn in Hx'. inversion Hx' as [|? ? Ha Hx'']; subst. inversion Hx'' as [|? ? Hb]; subst.
+    rewrite iclosed_hole_lams in Hb by reflexivity. cbn. f_equal; [eauto|]. f_equal. f_equal.
+    eapply Hbo; [eassumption|]. apply lift_ok_plus. exact Hok.
+Qed.
+End Lift.
