@@ -1360,6 +1360,8 @@ Lemma iota_contract d ind md cd u P I names FR cargs npar :
   #|cargs| = npar + nassum_b (bodies FR) ->
   exists FP values, tred_branch_context ind md cd u P names = Some FP /\ npar <= #|cargs| /\
     tred_context_values FP (skipn npar cargs) = Some values /\ #|values| = #|names| /\
+    values = actx_s (List.rev (P ++ I)) (bodies FR) (List.rev (skipn npar cargs)) /\
+    bclosed (#|P| + #|I|) (bodies FR) = true /\
     forallb (fun x => iclosed 0 (tsS d x)) values = true /\
     map (tsS d) values = ictx_subst (map (tsS d) (P ++ I)) (ibodies tsl (#|P| + #|I|) (bodies FR))
                            (List.rev (skipn npar (map (tsS d) cargs))).
@@ -1407,6 +1409,7 @@ Proof.
     symmetry. apply tred_context_names_len in EFP. lia. }
   assert (Hσn : forallb napp σ = true) by (unfold σ; rewrite forallb_rev; exact Hnapp).
   rewrite HbFP', actx_bsub by (auto; rewrite List.length_rev, <- HnFP; exact Hskip).
+  split; [reflexivity|].
   (* closedness of FR's bodies at the parameters *)
   assert (HbFRc : bclosed #|σ| (bodies FR) = true).
   { rewrite HbFR. rewrite <- (Nat.add_0_l #|σ|). apply bclosed_bsub; [exact HbFi|].
@@ -1418,7 +1421,7 @@ Proof.
   { rewrite forallb_rev. apply forallb_forall. intros x Hx. assert (Hx' : In x cargs) by (rewrite <- (firstn_skipn npar cargs); apply in_or_app; right; exact Hx).
     eapply forallb_forall in Hac; eauto. }
   assert (Hnp : #|σ| = #|P| + #|I|) by (unfold σ; rewrite List.length_rev, length_app; reflexivity).
-  rewrite Hnp in HbFRc. 
+  rewrite Hnp in HbFRc. split; [exact HbFRc|].
   destruct (ictx_bridge Σ tb l (bodies FR) (List.rev (skipn npar cargs)) σ d) as [E Hc]; rewrite ?Hnp; auto.
   - rewrite List.length_rev, <- HnFP. exact Hskip.
   - split; [exact Hc|]. rewrite E, Hnp. unfold σ. rewrite map_rev, rev_involutive, map_rev, skipn_map. reflexivity.
@@ -2184,7 +2187,7 @@ Proof.
   { match goal with H : forallb (iclosed 0) (case_pars _ _) = true |- _ => rewrite case_pars_app, forallb_map in H; exact H end. }
   destruct (iota_contract Σ tb l #|Δ| i md cd (T.puinst p) (T.pparams p) (case_indices p) (T.bcontext br) FR cargs (ci_npar ci)
               Hpar (Hargs cd (nth_error_In _ _ Ecd)) EFR Hnb Hnapp HPc ltac:(assumption) Hlen)
-    as (FP & values & EFP & Hnpar & Evals & Hlv & Hvc & Hmap).
+    as (FP & values & EFP & Hnpar & Evals & Hlv & Evs & HbFRc & Hvc & Hmap).
   exists (subst0 values (T.bbody br)). split.
   - constructor. rewrite Ei. eapply rt_iota; rewrite <- ?Ei; eauto.
   - unfold iiota. cbn [fst snd ci_npar_i cinfo_of]. rewrite map_snd_ctx_trans, HbFR.
