@@ -12,14 +12,14 @@
     The induction consumes one fact per operation and level, stated for
     arbitrary operations at the smaller budget ([TemplateConversionLevelSpec]):
     - the type reader, sort reader, neutral comparison and comparison worker
-      steps are the old block's steps ([TemplateConversionLevel.v]); their
-      level facts are [TemplateConversionLevel*.v]'s theorems, the old
-      proofs with the operations abstracted;
+      are the old block's steps ([TemplateConversionLevel.v]); their level
+      facts are [TemplateConversionLevelReaders/Neutral/Agreement/Worker.v],
+      the old proofs with the operations abstracted;
     - the weak-head reducer is the engine wrapper; its two level facts
-      ([engine_heads_step], [engine_strong_step]) are proved from the
-      engine's specification in [lazy/] (the engine's proofs live there).
-    Here these facts are Section hypotheses; [lazy/theories/EngineDriver.v]
-    discharges them and states the theorems for an engine. *)
+      ([engine_heads_step], [engine_strong_step]) depend on the engine and
+      are the two Section hypotheses here.  [lazy/theories/EngineDriver.v]
+      proves them from the engine's specification ([EngineSpec.LAZY_ENGINE],
+      L1) and restates the three theorems for an engine. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
