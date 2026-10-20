@@ -896,3 +896,16 @@ this WP.  (ii) `EngineSpec` is `Require`d, not `Import`ed: its constructor
    substitution lemmas for branch contexts.  Largest of the three.
 3. `red1a_cumul` as `red1a_cumul_open hguard (hpar, hfixty, hcofixty)`;
    packet `lazy/gates/WP-C2.md`.
+
+### WP-C2 run 2
+
+Proved additionally: `ra_fix_ty`, `ra_cofix_ty` (`type_step_typing`; the
+static checks `check_one_fix`/`check_one_cofix` are stable under a `red1a`
+step of a type: `check_one_fix_red1a`, `check_one_cofix_red1a`).  The guard
+hypothesis is gone: by the user's decision `GuardCheckerCorrect` gains the
+field `guard_red1` over the pcuic relation `red1_guard`
+(`pcuic/theories/PCUICGuardCondition.v`), into which `red1a` embeds
+(`red1a_red1_guard`, `guard_red1a_stable_holds`).  Theorem now:
+`red1a_cumul_but_case_par wfΣ hInj (hopen : red1a_open_cases)`, where
+`red1a_open_cases` is exactly the `ra_case_par` case.  Remaining: that one
+rule; plan in `lazy/gates/WP-C2.md` ("Why `ra_case_par` is still open").
