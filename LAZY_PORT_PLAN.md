@@ -839,3 +839,84 @@ BB5, Equations' `gcd`), name it before B2.
 - **D3 gains `trbw_mono`:** `trbw v = Some u -> tle v v' -> trbw v' = Some u`, including the thunk/env case. D4's `reduce_mono` needs it, and il2's ILLazyMono §8 (`trb_mono`, `R_*` relations, il2 `ILLazyMono.v:619-820`) is the template.
 - Optional: `-arg -w -arg -register-all` in `lazy/_RocqProject.in` for quiet builds.
 - **Guard (WP-C2, user, 2026-10-20):** option (b). A guard-preservation field (cf. upstream `guard_red1`) is added to `GuardCheckerCorrect` (pcuic/theories/PCUICGuardCondition.v), stated over a pcuic-level relation. `guard_red1a_stable` is derived from it in lazy/, so the engine theorems carry no extra guard hypothesis. Another agent working on guard conditions in Rocq4All integrates the field on their side; WP-C2's packet carries the exact diff for them.
+
+---
+
+## WP-C1 notes
+
+(Executor's record of where WP-C1 departs from §5's text; packet:
+`lazy/gates/WP-C1.md`.)
+
+1. **`origin_syntactic` needs a hypothesis; the plan's statement is false
+   without one.**  `trans` drops three pieces of data that `red1a` reads,
+   so a `red1t` step of `trans t` need not lift when `t` is untyped:
+   - ι: `iota_red` substitutes the let-bound fields of the branch's OWN
+     `bcontext`; the erasure keeps only names, so `red1t` (like the driver
+     and the engine) takes the fields from the declaration's `cstr_args`.
+     Counterexample: a branch whose annotated context binds `x := 1` where
+     the constructor declares `x := 0`;
+   - ι and projection: the erasure merges an applied saturated constructor
+     node `tApp (tConstruct i k u args) a` into the spine
+     `mkApps (tConstruct i k u) (args ++ [a])`, which `red1t` contracts and
+     `ra_iota`/`ra_proj` (which want a `tConstruct` node) do not;
+   - fix: `ra_fix` reads `isSortRel aa_sdom Relevant` off the annotation,
+     `red1t` reads `template_fix_relevance` off the declared type (§5 C1's
+     reviewer note anticipated this one).
+   Minimal sound choice: a hereditary syntactic predicate
+   `origin_ready Σ t` (OriginSyntactic.v) collecting exactly these three
+   facts (`construct_head f = false` at application nodes,
+   `case_shape_ready`, `fix_spine_ready`), each a consequence of typing.
+   Not proved here: `typing Σ Γ t A -> origin_ready Σ t` — it belongs with
+   C3, which iterates the origin lemma along typed reductions and must add
+   it (by induction on `typing`; the fix part needs `wf`/`Property1` via
+   `fix_argument_binder`, `safechecker/theories/PCUICFixArgumentRelevance.v`,
+   which `lazy` cannot import, see 3).  `acc_red1t`'s statement is unchanged.
+2. **`red1t` is `Type`-valued**, like `red1a`: the theorem returns a `∑`,
+   which cannot be eliminated from a `Prop` derivation.  C3's `Acc` uses
+   `∥ red1t … ∥`, as `SN` does for `red1a`.
+3. **Build order: `lazy` is built before `safechecker` and cannot import
+   it**, so the translation lemmas (`trans_lift`/`trans_subst`/
+   `trans_subst_instance`, context and fixpoint lemmas) and the driver's
+   context helpers are copied with prefix `tred_` (TemplateRed.v,
+   OriginSyntactic.v; sources cited at each copy).  C2/C3 will hit the same
+   wall for every safechecker lemma they reuse; the alternative is to build
+   `lazy` after `safechecker` and move `TemplateConversionEngine*.v` into
+   `lazy/`, which is the user's call.
+4. **One deliberate difference from the driver's `template_fields_context`**:
+   `tred_branch_context` substitutes the block's inductives back at the
+   declaration's ABSTRACT instance and instantiates afterwards, so the
+   restoration is exact without `consistent_instance_ext`.  The lazy
+   front end (B1) should compute branch fields the same way, or D1 must
+   prove the two agree on consistent instances.
+5. **List positions** are `l1 ++ a :: l2` instead of `OnOne2`, so `red1t`
+   is non-nested and its generated eliminator suffices.  `rt_app_r` images
+   three `red1a` rules (`ra_app_r`, `ra_ind_arg`, `ra_construct_arg`); every
+   other `red1t` rule images exactly one (table at the end of TemplateRed.v).
+6. **Side conditions** of `rt_iota` are those of `ra_iota` plus one:
+   `nth_error ind_ctors c = Some cd` (needed to read the fields; holds on
+   typed terms by `wf_branches`).  The arity premise is
+   `ci_npar <= #|args|` together with the field values being defined, which
+   is `ra_iota`'s `#|args| = ci_npar + context_assumptions bcontext` under
+   the correspondence.  Binder contexts of `red1t` are computed from the
+   declarations; the proof needs them to agree with `red1a`'s only on let
+   bodies (`bodies_agree`), and they agree exactly except for the type of a
+   case predicate's self binder.
+
+## WP-C1 review outcome (Fable reviewer, APPROVE WITH CHANGES; merged)
+
+- **Change 1, WP-C3(0):** `origin_ready_of_typing : wf Σ -> Property1 Σ -> typing Σ Γ t A -> origin_ready Σ t` becomes an explicit C3 deliverable with its own acceptance line, by induction on typing. It needs `case_branch_typing`'s `eq_context_upto_names`, `typing_unique` + `property1_ind_not_prod`, and `fix_argument_binder` (safechecker/PCUICFixArgumentRelevance.v:230). C3 is re-estimated at 2.5–3 days. No new hypothesis leaks: SN and C3 already assume wf and Property1.
+- **Change 2, for B1/D1:**
+  - (i) B1's front end computes branch contexts with `tred_branch_context`, predicate contexts with `tred_predicate_context` and fix relevance with `tred_fix_relevance`, importing TemplateRed.v, so D1 gets red1t's premises definitionally. Otherwise D1 must prove `tred_branch_context` = the driver's `template_fields_context`.
+  - (ii) D1's `red1_trans` takes D2's `front_ok` as a hypothesis, because `rt_case_ret` needs `pcontext ≠ []` and parameter values that materialize.
+  - (iii) `rt_rel` has no IL counterpart except via hypothesis atoms.
+  - (iv) `red1t` is Type-valued, so C3's `Acc` squashes.
+- **Change 3:** `red1t` has 27 rules imaging `red1a`'s 29 (`rt_app_r` images `ra_app_r`/`ra_ind_arg`/`ra_construct_arg`).
+- **Build order changed (reviewer's option b, adopted):** `lazy/` now builds AFTER `safechecker` (Makefile `lazy: safechecker`; `LAZY_DEPS` and `lazy/_RocqProject.in` get `-R ../safechecker/theories MetaRocq.SafeChecker`; `SAFECHECKER_DEPS` no longer mentions Lazy). The engine-parameterised driver block (B2a/E1) takes `reduce` as a Section variable and stays in safechecker, while its instantiation and all engine proofs live in lazy/. Follow-up (with C3): OriginSyntactic and OriginTyped drop their copied safechecker lemmas and import them instead. `tred_*` stay as red1t's own definitions.
+
+## WP-B1 review outcome (Fable reviewer, APPROVE WITH CHANGES)
+
+- **Spec change (adopted):** EngineSpec's `whne_s`/`whnf_s` gains a clause for `tProj p (mkApps (tCoFix …) args)`, the driver's head, parallel to the irrelevant-case clause. This keeps Q2 as decided: the cofix-under-proj step stays in the driver wrapper, and L1 holds for the engine's own answer.
+- **B1 fix-up:** `lz_fields_context` adopts C1's `tred_branch_context` text (restore at the abstract instance, then `subst_instance`), importing TemplateRed.v, so D1 gets `lz_fields_context = tred_branch_context` by reflexivity. A2a's `rel_ok_binder` comment ("B1 declines such fixpoints") is wrong: B1 translates every `tFix`; fix the comment.
+- **Non-telescope fix type: block** (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
+- **D3:** `twf v -> tdec v T -> trbw v = Some u -> ired T u` is provable. After A2a, `pap_ok` also carries `fix_rel_ok`. D3 needs il2's IL substitution-composition lemmas.
+- **B2 hot spots:** per call, the closure visits every reachable constant, translates all δ bodies and links all slots, even unforced ones. `case_view` runs twice per case node. `lz_lookup` is linear.
