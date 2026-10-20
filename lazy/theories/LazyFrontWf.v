@@ -8,8 +8,13 @@
     [HR1] (its statement, for every universe context: the bodies of
     declarations are typed at the declaration's own universes).
 
-    Done: the context half ([ctx_raw_trans]).  Remaining (see the packet):
-    [env_raw decls], i.e. the constant and inductive halves. *)
+    [env_front_trans] (R2) from [env_raw_trans] (the constants, the
+    parameters, the constructor fields) and [ctx_raw_trans] (the
+    hypotheses).  A constructor's fields are typed in [arities_env], so
+    their fragment is the separate hypothesis [HR1a]; a match on the
+    block itself cannot occur there (the arities have no eliminations,
+    [ind_kelim = None], and [type_Case] asks for an allowed one), which
+    [typing_mentions] records. *)
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -394,6 +399,11 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 (** R1, WP-D4's: the translation of a typed term is in the fragment. *)
 Hypothesis HR1 : forall φ Γ t A, typing (Σ.1, φ) Γ t A -> pfrag decls (trans t) = true.
 
+(** R1 for the constructors' field let-bodies (typed in [arities_env],
+    not in [Σ]), also WP-D4's. *)
+Hypothesis HR1a : forall ind md id cd pre d post b, declared_inductive Σ.1 ind md id -> In cd id.(ind_ctors) ->
+  cstr_args cd = pre ++ d :: post -> decl_body d = Some b -> pfrag decls (trans b) = true.
+
 (** ** Hypotheses *)
 
 Theorem ctx_raw_trans Γ : wf_local Σ Γ -> ctx_raw decls (trans_local Γ).
@@ -465,5 +475,61 @@ Proof.
     + exact (trans_decls_names _ _ translated).
     + intros x y Hin _. apply in_map_iff. exists (x, y). auto.
 Qed.
+
+Theorem er_args_trans : forall ind md' id' cd', tred_inductive decls ind = Some (md', id') -> In cd' id'.(Ast.Env.ind_ctors) ->
+  forall pre d' post b', cd'.(Ast.Env.cstr_args) = pre ++ d' :: post -> d'.(TemplateBasicAst.decl_body) = Some b' ->
+  pfrag decls b' = true /\
+  T.closedn (#|post| + #|md'.(Ast.Env.ind_params)| + #|md'.(Ast.Env.ind_bodies)|) b' = true /\
+  below decls (ilev decls (inductive_mind ind)) b' = true.
+Proof.
+  intros ind md' id' cd' Hi Hcd pre d' post b' Ec Eb.
+  destruct (tred_inductive_trans translated Hi) as [md [id [[Hdm Hdi] [Hmb Hib]]]].
+  destruct (tred_translated_block _ _ _ Hmb) as [Epar [_ Elen]].
+  destruct (tred_translated_body _ _ _ _ _ _ Hib) as [Ectors _].
+  rewrite Ectors in Hcd. apply in_map_iff in Hcd as (cd & <- & Hcd0).
+  cbn [trans_constructor_body Ast.Env.cstr_args] in Ec. unfold abstract_block_context in Ec.
+  destruct (mapi_split _ _ _ _ _ Ec) as (x0 & Hx0 & -> & Hlen).
+  unfold trans_local in Hx0, Hlen. rewrite nth_error_map in Hx0. rewrite length_map in Hlen.
+  destruct (nth_error (cstr_args cd) #|pre|) as [d|] eqn:Ed; cbn in Hx0; [|discriminate]. injection Hx0 as <-.
+  destruct (nth_error_split _ _ Ed) as (pre0 & post0 & Eargs & Lpre).
+  assert (Lpost : #|post0| = #|post|) by (rewrite Eargs, length_app in Hlen; cbn in Hlen; lia).
+  cbn in Eb. destruct (decl_body d) as [b|] eqn:Ebd; cbn in Eb; [|discriminate]. injection Eb as <-.
+  assert (Hk : (#|ind_params md| + (Nat.pred #|trans_local (cstr_args cd)| - #|pre|))%nat = (#|ind_params md| + #|post|)%nat)
+    by (unfold trans_local; rewrite length_map; lia).
+  rewrite Hk. set (ninds := #|ind_bodies md|).
+  (* the prefix and the constructor's typing in the arities environment *)
+  pose proof wfΣ as wfΣ'. destruct wfΣ' as [Hu Hd].
+  destruct (split_decl _ _ _ Hd Hdm) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
+  pose proof (on_global_decl_d _ _ _ _ _ _ data) as Hon. cbn in Hon.
+  pose proof (nth_error_alli Hdi (onInductives Hon)) as Hib0. cbn in Hib0.
+  destruct (All2_In _ _ _ _ Hcd0 (onConstructors Hib0)) as [[cs Hcs]].
+  pose proof (sorts_local_ctx_body _ _ _ _ _ _ _ _ (on_cargs Hcs) Eargs Ebd) as Ht.
+  pose proof (wf_arities_env Hu Hpre (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) Hon) as wfA.
+  split; [|split].
+  - apply pfrag_abs. exact (HR1a ind md id cd pre0 d post0 b (conj Hdm Hdi) Hcd0 Eargs Ebd).
+  - pose proof (@subject_closed _ _ wfA _ _ _ Ht) as Hc. rewrite app_context_length in Hc.
+    apply closedn_trans in Hc. rewrite Nat.add_comm in Hc. rewrite Lpost in Hc.
+    pose proof (closedn_abs (inductive_mind ind) ninds (abstract_instance (ind_universes md)) _ _ Hc) as Hc'.
+    rewrite Epar. unfold trans_local. rewrite length_map, Elen. unfold ninds in Hc'.
+    replace (#|post| + #|ind_params md| + #|ind_bodies md|)%nat with (#|ind_params md| + #|post| + #|ind_bodies md|)%nat by lia.
+    exact Hc'.
+  - apply below_abs.
+    pose proof (@typing_mentions cf (arities_env (mk_global_env _ ds'' _, ind_universes md) (inductive_mind ind) md) wfA _ _ _ Ht) as Hm.
+    cbn in Hm.
+    eapply (mentions_below decls (declarations Σ.1) l ds'' _ (inductive_mind ind)); eauto.
+    + exact (trans_decls_names _ _ translated).
+    + intros x y [Exy|Hin] Hy.
+      * injection Exy as <- <-. exfalso. destruct Hy as [Hy|[i Hy]]; [discriminate|]. cbn in Hy.
+        rewrite nth_error_map in Hy. destruct (nth_error (ind_bodies md) i); discriminate.
+      * apply in_map_iff. exists (x, y). auto.
+Qed.
+
+(** ** R2 *)
+
+Theorem env_raw_trans : env_raw decls.
+Proof. split; [exact er_const_trans|exact er_params_trans|exact er_args_trans]. Qed.
+
+Theorem env_front_trans Γ : wf_local Σ Γ -> env_front decls (trans_local Γ).
+Proof. intros wfΓ. exact (env_raw_front _ _ env_raw_trans (ctx_raw_trans Γ wfΓ)). Qed.
 
 End Wf.
