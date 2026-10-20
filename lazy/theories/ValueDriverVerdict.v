@@ -1,0 +1,200 @@
+(* Distributed under the terms of the MIT license. *)
+(** * WP-V4: the verdict of the value-level driver
+
+    [vsound_at fuel] for every budget (by induction, from parts A, B, C),
+    and the acceptance theorem of [value_compare], with the statement of
+    [TemplateConversionPositiveSoundness.template_direct_acceptance_sound]
+    and the Section context of [TemplateConversionCompleteness]'s verdict
+    theorems.  The verdict theorem ([template_verdict], both directions)
+    is stated with the completeness direction as a hypothesis: that
+    direction is WP-V5. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
+  PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICClosedTyp
+  PCUICWfUniverses PCUICGlobalEnv PCUICAnnotatedProjection PCUICWeakeningEnvTyp PCUICAnnotatedTypingUnique
+  PCUICLiftSubst PCUICConversionBoundary.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
+  PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
+  PCUICNormalSound PCUICNormalComplete.
+From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
+  TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
+  TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
+  TemplateConversionSpine TemplateFixpointCompleteness PCUICSafeConversionComplete.
+From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverSoundA
+  ValueDriverSoundB ValueDriverSoundC.
+From Stdlib Require Import ssreflect ssrbool Lia.
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+Module ValueDriverVerdict (L : VALUE_ENGINE) (X : VALUE_ENGINE_GAPS L).
+Module Import D := ValueDriverSound L X.
+Module A := ValueDriverSoundA L X.
+Module B := ValueDriverSoundB L X.
+Module C := ValueDriverSoundC L X.
+
+Section Levels.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
+Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation LTel := (@lv_telescope cf Σ declarations oracle P).
+Local Abbreviation LF := (@lv_frames cf Σ declarations oracle P).
+
+(** [vneutral]: the heads, dispatched to parts B and C. *)
+Theorem lv_neutral_step n :
+  LTel n -> LF n ->
+  @lv_views cf Σ P (vneutral declarations universes oracle P (S n)).
+Proof.
+  intros tels frames Γ Γv t u T U w1 w2 ok left right m1 m2 computed.
+  simpl in computed.
+  destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
+  destruct h1; destruct h2; try discriminate computed.
+  all: try solve [destruct K1; try discriminate computed; destruct K2; discriminate computed].
+  - (* sorts *)
+    destruct K1; [|discriminate]. destruct K2; [|discriminate].
+    rw (A.vsort_view P m1 view1) in left |- *. rw (A.vsort_view P m2 view2) in right |- *.
+    exact (template_compare_ready_sorts wfΣ left right computed).
+  - (* inductives *)
+    destruct (eqb i i0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst i0.
+    destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
+    assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    destruct (vsplit_args K1) as [a1|] eqn:s1; [|discriminate].
+    destruct (vsplit_args K2) as [a2|] eqn:s2; [|discriminate].
+    exact (B.vneutral_ind_sound wfΣ hInj translated oracle P n tels _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok left right m1 m2 view1 view2 inst found s1 s2 computed).
+  - (* constructors *)
+    destruct (eqb i i0 && Nat.eqb k k0) eqn:same; [|discriminate].
+    apply andb_true_iff in same as [same samek]. apply ReflectEq.eqb_eq in same. subst i0.
+    apply Nat.eqb_eq in samek. subst k0.
+    destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
+    assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    destruct (template_constructor declarations i k) as [[md cd]|] eqn:found; [|discriminate].
+    destruct (vsplit_args K1) as [a1|] eqn:s1; [|discriminate].
+    destruct (vsplit_args K2) as [a2|] eqn:s2; [|discriminate].
+    exact (B.vneutral_construct_sound wfΣ hInj translated oracle P n tels _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok left right m1 m2 view1 view2 inst found s1 s2 computed).
+  - (* levels *)
+    destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
+    destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
+    exact (C.vneutral_level_sound oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _
+      ok left right m1 m2 view1 view2 lt computed).
+  - (* constants *)
+    destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
+    destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
+    assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    destruct (template_lookup declarations c) as [[cb|]|] eqn:found; try discriminate.
+    destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
+    destruct (L.inject P #|Γv| [] (Ast.tConst c u0)) as [cur|] eqn:icur; [|discriminate].
+    exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok left right m1 m2 view1 view2 inst found ity icur computed).
+Qed.
+
+Theorem vsound_all fuel : @vsound_at cf Σ declarations oracle P fuel.
+Proof.
+  induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs finals rigids neutrals frames args]].
+  - constructor; hnf; intros; match reverse goal with H : _ = Some _ |- _ => cbn in H; discriminate H end.
+  - constructor.
+    + exact (A.lv_reduce_step wfΣ hInj translated oracle P n).
+    + exact (A.lv_compare_step wfΣ hInj translated oracle P n reduces compares eqapprs
+        (B.vcompare_record_eta_sound wfΣ hInj translated oracle P n tels)).
+    + exact (A.lv_types_step oracle P n eqapprs).
+    + exact (B.lv_telescope_step wfΣ hInj translated oracle P n compares tels).
+    + exact (A.lv_eqappr_step wfΣ oracle P n reduces eqwhnfs).
+    + exact (A.lv_eqwhnf_step wfΣ hInj translated oracle P n reduces eqwhnfs finals rigids neutrals).
+    + exact (A.lv_final_step oracle P n rigids neutrals).
+    + exact (A.lv_rigid_step wfΣ hInj hNorm translated oracle P n types neutrals).
+    + exact (lv_neutral_step n tels frames).
+    + exact (C.lv_frames_step wfΣ oracle P n args frames).
+    + exact (C.lv_args_step wfΣ hInj translated oracle P n reduces compares args).
+Qed.
+End Levels.
+
+(** ** The entry point *)
+Lemma trans_mapi_types (Γ : context) k :
+  mapi_rec (fun j d => Ast.lift (S j) 0 d.(TemplateBasicAst.decl_type)) (trans_local Γ) k =
+  map trans (mapi_rec (fun j d => lift (S j) 0 d.(decl_type)) Γ k).
+Proof.
+  induction Γ as [|d Γ ih] in k |- *; cbn; [reflexivity|].
+  rw ih trans_lift. reflexivity.
+Qed.
+
+Lemma trans_value_goals Γ A t u :
+  value_goals (trans_local Γ) (trans A) (trans t) (trans u) =
+  map trans (A :: t :: u :: mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ).
+Proof. unfold value_goals, mapi. cbn [map]. now rw trans_mapi_types. Qed.
+
+Lemma Forall2_nth {A B} (R : A -> B -> Prop) l l' i a b :
+  Forall2 R l l' -> nth_error l i = Some a -> nth_error l' i = Some b -> R a b.
+Proof.
+  intro all. induction all in i |- *; destruct i; cbn; try discriminate.
+  - now intros [= <-] [= <-].
+  - apply IHall.
+Qed.
+
+Lemma hyps_ctx_ok P (Γ : context) hyps :
+  Forall2 (fun v t => L.means P #|Γ| v t) hyps (mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ) ->
+  vctx_ok P hyps Γ.
+Proof.
+  intro all. split.
+  - rw (Forall2_length all). now rw mapi_length.
+  - intros i v decl hv hd.
+    apply (Forall2_nth _ _ _ _ _ _ all hv). now rw nth_error_mapi hd.
+Qed.
+
+Section Verdict.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+ (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
+ (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+ (compatible : annotation_recursive_compatibility (Σ := Σ))
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Local Abbreviation universes := (template_constraint_universes Σ).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
+
+(** The statement of [template_direct_acceptance_sound], for the value
+    driver with any unfolding oracle. *)
+Theorem template_direct_acceptance_sound_value oracle fuel {Γ A s t u}
+ (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+ (computed : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some true) :
+ ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+ unfold value_compare in computed.
+ destruct (TemplateSyntacticComparison.template_syntax_equal fuel (trans t) (trans u)) eqn:shortcut.
+ { exact (template_syntactic_sound wfΣ hInj hNorm hComparison guards compatible fuel Γ t u shortcut A A left right). }
+ destruct (Sort.is_sprop s) eqn:irrelevant.
+ { sq. apply cumul_PI; [exact left|exact right|].
+   exists s. split; [exact sorted|]. destruct s; try discriminate irrelevant; reflexivity. }
+ rw trans_value_goals in computed.
+ destruct (L.load fuel declarations (trans_local Γ) _) as [[P vs]|] eqn:loaded; [|discriminate].
+ pose proof (all := L.load_means env fuel Γ _ P vs loaded).
+ destruct vs as [|vA [|vt [|vu hyps]]]; try discriminate computed.
+ inversion all as [|? ? ? ? mA all1]; subst. inversion all1 as [|? ? ? ? mt all2]; subst.
+ inversion all2 as [|? ? ? ? mu all3]; subst.
+ exact (vs_compare _ _ _ _ (vsound_all wfΣ hInj hNorm translated oracle P fuel) Γ hyps A s s t u vA vt vu
+   (hyps_ctx_ok P Γ hyps all3) sorted eq_refl left right mA mt mu computed).
+Qed.
+
+(** The statement of [template_direct_verdict]: the acceptance direction
+    is the theorem above; the rejection direction is WP-V5's, taken here
+    as the hypothesis [rejections]. *)
+Theorem template_direct_verdict_value oracle fuel {Γ A s t u answer}
+ (rejections : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some false -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)
+ (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+ (computed : value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some answer) : template_verdict Σ Γ A t u answer.
+Proof.
+ split.
+ - intros ->. exact (template_direct_acceptance_sound_value oracle fuel sorted left right computed).
+ - intro converted. destruct answer; [reflexivity|]. exfalso. exact (rejections computed converted).
+Qed.
+End Verdict.
+End ValueDriverVerdict.
