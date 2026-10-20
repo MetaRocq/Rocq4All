@@ -1064,6 +1064,150 @@ Proof.
 Qed.
 
 
+(** ** 9d. ι on the source side: context values as one substitution *)
+
+Fixpoint nassum_b (bs : list (option T.term)) : nat :=
+  match bs with [] => 0 | None :: bs => S (nassum_b bs) | Some _ :: bs => nassum_b bs end.
+
+(** The values of a context's binders from its fields (innermost first),
+    each let body substituted by the values of the outer binders: the
+    source-side [ictx_subst]. *)
+Fixpoint actx (bs : list (option T.term)) (rf : list T.term) : list T.term :=
+  match bs with
+  | [] => []
+  | Some b :: bs' => let s := actx bs' rf in subst0 s b :: s
+  | None :: bs' => match rf with a :: rf' => a :: actx bs' rf' | [] => [] end
+  end.
+
+Definition bodies (Γ : E.context) : list (option T.term) := map B.decl_body Γ.
+
+Lemma tcvo_app ctx1 ctx2 vals args :
+  tred_context_values_outer (ctx1 ++ ctx2) vals args =
+  match tred_context_values_outer ctx1 vals args with
+  | Some (v', r') => tred_context_values_outer ctx2 v' r'
+  | None => None
+  end.
+Proof.
+  revert vals args; induction ctx1 as [|d ctx1 IH]; intros vals args; cbn; [reflexivity|].
+  destruct (B.decl_body d); [apply IH|]. destruct args; [reflexivity|apply IH].
+Qed.
+
+Lemma tcvo_spec Δ args vals rest : tred_context_values_outer (List.rev Δ) [] args = Some (vals, rest) ->
+  exists A, args = A ++ rest /\ #|A| = nassum_b (bodies Δ) /\ vals = actx (bodies Δ) (List.rev A).
+Proof.
+  revert args vals rest; induction Δ as [|d Δ IH]; intros args vals rest H; cbn in H.
+  - injection H as <- <-. exists []. auto.
+  - rewrite tcvo_app in H. destruct (tred_context_values_outer (List.rev Δ) [] args) as [[v' r']|] eqn:E; [|discriminate].
+    destruct (IH _ _ _ E) as (A & -> & HA & ->). cbn in H. unfold bodies in *; cbn.
+    destruct (B.decl_body d) as [b|].
+    + injection H as <- <-. exists A. auto.
+    + destruct r' as [|a r']; [discriminate|]. injection H as <- <-. exists (A ++ [a]).
+      rewrite <- app_assoc, rev_app_distr. cbn. rewrite length_app. cbn. repeat split; auto; lia.
+Qed.
+
+Lemma tcvo_exists Δ A rest : #|A| = nassum_b (bodies Δ) ->
+  tred_context_values_outer (List.rev Δ) [] (A ++ rest) = Some (actx (bodies Δ) (List.rev A), rest).
+Proof.
+  revert A rest; induction Δ as [|d Δ IH]; intros A rest HA; cbn.
+  - destruct A; [reflexivity|discriminate].
+  - rewrite tcvo_app. unfold bodies in *; cbn in HA |- *. destruct (B.decl_body d) as [b|].
+    + rewrite IH by exact HA. reflexivity.
+    + destruct A as [|a A] using rev_ind; [cbn in HA; discriminate|]. clear IHA.
+      rewrite length_app in HA. cbn in HA. rewrite <- app_assoc. cbn. rewrite IH by lia.
+      rewrite rev_app_distr. reflexivity.
+Qed.
+
+Lemma tred_context_values_actx Δ args vals : tred_context_values Δ args = Some vals ->
+  #|args| = nassum_b (bodies Δ) /\ vals = actx (bodies Δ) (List.rev args).
+Proof.
+  unfold tred_context_values. destruct (tred_context_values_outer (List.rev Δ) [] args) as [[v r]|] eqn:E; [|discriminate].
+  destruct r; [|discriminate]. intros [= <-]. apply tcvo_spec in E as (A & -> & HA & ->). rewrite app_nil_r. auto.
+Qed.
+
+Lemma tred_context_values_exists Δ args : #|args| = nassum_b (bodies Δ) ->
+  tred_context_values Δ args = Some (actx (bodies Δ) (List.rev args)).
+Proof.
+  intros H. unfold tred_context_values. rewrite <- (app_nil_r args), tcvo_exists by exact H. rewrite app_nil_r. reflexivity.
+Qed.
+
+Lemma length_actx bs rf : #|rf| = nassum_b bs -> #|actx bs rf| = #|bs|.
+Proof.
+  revert rf; induction bs as [|[b|] bs IH]; intros rf H; cbn in *; auto.
+  destruct rf; cbn in *; [discriminate|]. f_equal. auto.
+Qed.
+
+(** Bodies of a substituted context, position by position. *)
+Fixpoint bsub (σ : list T.term) (k : nat) (bs : list (option T.term)) : list (option T.term) :=
+  match bs with
+  | [] => []
+  | b :: bs' => option_map (subst σ (#|bs'| + k)) b :: bsub σ k bs'
+  end.
+
+Lemma bodies_tred_subst_context σ k Γ : bodies (tred_subst_context σ k Γ) = bsub σ k (bodies Γ).
+Proof. induction Γ as [|d Γ IH]; cbn; [reflexivity|]. unfold bodies in *. cbn. rewrite IH, length_map. reflexivity. Qed.
+
+Lemma bodies_tred_context_names names Γ Δ : tred_context_names names Γ = Some Δ -> bodies Δ = bodies Γ.
+Proof.
+  revert Γ Δ; induction names as [|na names IH]; intros [|d Γ] Δ; cbn; try discriminate.
+  - intros [= <-]. reflexivity.
+  - destruct (tred_context_names names Γ) eqn:E; cbn; [|discriminate]. intros [= <-]. unfold bodies in *; cbn.
+    f_equal. eauto.
+Qed.
+
+Lemma nassum_bsub σ k bs : nassum_b (bsub σ k bs) = nassum_b bs.
+Proof. induction bs as [|[b|] bs IH]; cbn; auto. Qed.
+
+Lemma length_bsub σ k bs : #|bsub σ k bs| = #|bs|.
+Proof. induction bs; cbn; auto. Qed.
+
+(** Hereditary closedness of a list of bodies: the body at position [j]
+    (counted from the outside) is closed under [j + k] binders. *)
+Fixpoint bclosed (k : nat) (bs : list (option T.term)) : bool :=
+  match bs with
+  | [] => true
+  | b :: bs' => bclosed k bs' && match b with Some b => closedn (#|bs'| + k) b | None => true end
+  end.
+
+Lemma bsub_bsub σ τ bs : bclosed #|τ| bs = true ->
+  bsub σ 0 (bsub τ 0 bs) = bsub (map (subst σ 0) τ) 0 bs.
+Proof.
+  induction bs as [|b bs IH]; intros H; cbn in *; [reflexivity|]. bsplit. rewrite length_bsub, IH by auto.
+  f_equal. destruct b as [b|]; cbn; [|reflexivity]. f_equal. rewrite Nat.add_0_r. apply distr_subst_closed. exact H0.
+Qed.
+
+Lemma map_subst_actx σ bs rf : bclosed 0 bs = true -> #|rf| = nassum_b bs ->
+  map (subst σ 0) (actx bs rf) = actx bs (map (subst σ 0) rf).
+Proof.
+  revert rf; induction bs as [|[b|] bs IH]; intros rf Hc Hl; cbn in *; bsplit; auto.
+  - rewrite IH by auto. f_equal. rewrite distr_subst_closed; [now rewrite IH|]. cbn. rewrite length_actx by auto.
+    rewrite Nat.add_0_r in H0. exact H0.
+  - destruct rf; cbn in *; [discriminate|]. f_equal. auto.
+Qed.
+
+(** [actx] of σ-substituted bodies: one substitution by the values and σ. *)
+Fixpoint actx_s (σ : list T.term) (bs : list (option T.term)) (rf : list T.term) : list T.term :=
+  match bs with
+  | [] => []
+  | Some b :: bs' => let s := actx_s σ bs' rf in subst (s ++ σ) 0 b :: s
+  | None :: bs' => match rf with a :: rf' => a :: actx_s σ bs' rf' | [] => [] end
+  end.
+
+Lemma length_actx_s σ bs rf : #|rf| = nassum_b bs -> #|actx_s σ bs rf| = #|bs|.
+Proof.
+  revert rf; induction bs as [|[b|] bs IH]; intros rf H; cbn in *; auto.
+  destruct rf; cbn in *; [discriminate|]. f_equal. auto.
+Qed.
+
+Lemma actx_bsub σ bs rf : forallb napp σ = true -> #|rf| = nassum_b bs ->
+  actx (bsub σ 0 bs) rf = actx_s σ bs rf.
+Proof.
+  revert rf; induction bs as [|[b|] bs IH]; intros rf Hσ Hl; cbn in *; auto.
+  - rewrite IH by auto. f_equal. rewrite Nat.add_0_r.
+    rewrite <- (length_actx_s σ bs rf Hl). rewrite <- (Nat.add_0_r #|actx_s σ bs rf|) at 1.
+    apply subst_app_simpl. exact Hσ.
+  - destruct rf; cbn in *; [discriminate|]. f_equal. auto.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
