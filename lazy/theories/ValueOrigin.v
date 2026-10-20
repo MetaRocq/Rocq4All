@@ -664,3 +664,155 @@ Proof.
 Qed.
 
 End Load1.
+
+(** ** Part 7 — δ off, the normality half: the IL split
+
+    At [nodelta F] the readback of a forced value is head normal for the
+    δ-less calculus ([trbw_hnf]).  [ihnf] depends on δ in one rule only
+    ([ihn_atom]), so such a head normal form is either head normal at [F]
+    (and then [whnf_s], by D3's [ihnf_whnf_t] with D4's obligations,
+    exactly as at δ on), or it has a δ-atom at its BLOCKING position: the
+    bottom of a spine, of a projection's or a match's scrutinee, or of a
+    fixpoint's recursive argument ([iflex], the IL image of [flex_head]). *)
+
+Section Flex.
+Import IL ILRed.
+Variables (rd : readings) (F : flags).
+
+Inductive iflex : il -> Prop :=
+| ifl_atom g args : f_delta F g = true -> iflex (mkIApps (Iatom g) args)
+| ifl_proj p c args : iflex c -> iflex (mkIApps (Iproj p c) args)
+| ifl_case ci pars pr c brs args : iflex c -> iflex (mkIApps (Icase ci pars pr c brs) args)
+| ifl_fix mfix i d args a :
+    nth_error mfix i = Some d -> nth_error args (fd_rarg d) = Some a -> iflex a ->
+    iflex (mkIApps (Ifix mfix i) args).
+
+Theorem ihnf_nodelta_split x :
+  LazyReadbackFacts.ihnf rd (nodelta F) x -> LazyReadbackFacts.ihnf rd F x \/ iflex x.
+Proof.
+  induction 1 as [na A b|na A B args|r args|g args Hg|mfix i d args Ed Hl|mfix i d args Ed Hr Hl
+    |mfix i d args a Ed Ea Ha IHa Hnc|p c args Hc IHc Hrh|ci pars pr c brs args Hc IHc Hrh].
+  - left. constructor.
+  - left. constructor.
+  - left. constructor.
+  - destruct (f_delta F g) eqn:Eg; [right; constructor; exact Eg|left; constructor; exact Eg].
+  - left. econstructor; eassumption.
+  - left. eapply LazyReadbackFacts.ihn_fix_irrel; eassumption.
+  - destruct IHa as [IHa|IHa]; [left; eapply LazyReadbackFacts.ihn_fix_stuck; eassumption|right; eapply ifl_fix; eassumption].
+  - destruct IHc as [IHc|IHc]; [left; apply LazyReadbackFacts.ihn_proj; [exact IHc|exact Hrh]|right; constructor; exact IHc].
+  - destruct IHc as [IHc|IHc]; [left; apply LazyReadbackFacts.ihn_case; [exact IHc|exact Hrh]|right; constructor; exact IHc].
+Qed.
+
+End Flex.
+
+Section CoreOff.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
+  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
+Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
+Hypothesis Emr : ILMachine.mr_rd mr = rd.
+
+(** [canon_whnf] from head normality at [F] directly (the δ-off value is
+    not [twf] at [F]: [twa_id]). *)
+Lemma canon_whnf_ihnf {w B} : typing Σ Γ w B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) ->
+  LazyReadbackFacts.ihnf rd F (canon (decls := decls) tb (trans w)) -> ∥ EngineSpec.whnf_s Σ Γ w ∥.
+Proof.
+  intros hw HL' Hi.
+  pose proof (pfrag_of' wfΣ translated hw) as pfw.
+  assert (Hnf : ∥ whnf_t decls (trans_local Γ) (LazyReadback.il_to_tterm tb 0 (canon (decls := decls) tb (trans w))) ∥).
+  { apply (LazyReadbackWhnf.ihnf_whnf_t decls (trans_local Γ) tb rd F); [| | | |exact Hi].
+    - apply (LazyEngineFrag.obl_atoms _ _ _ _ _ _ _ _ _ FO _ pfw HL').
+      + eapply LazyEngineTyped.typed_rel; eassumption.
+      + eapply LazyEngineTyped.typed_sort; eassumption.
+      + eapply LazyEngineTyped.typed_const; eassumption.
+    - eapply LazyEngineFrag.obl_prod.
+      all: first [exact pfw | exact HL' | (eapply LazyEngineTyped.typed_prod; eassumption)].
+    - exact (LazyEngineFrag.obl_case _ _ _ _ _ _ _ _ _ FO _ pfw HL').
+    - apply (LazyEngineFrag.obl_neu _ _ _ _ _ _ _ _ _ FO _ pfw HL').
+      + eapply LazyEngineTyped.typed_case; eassumption.
+      + eapply LazyEngineTyped.typed_proj; eassumption.
+      + eapply LazyEngineTyped.typed_fix_arg; eassumption. }
+  rewrite (canon_back wfΣ translated Γ tb rd glob F body L FO hw HL') in Hnf. destruct Hnf as [Hnf].
+  constructor. exact (whnf_s_origin wfΣ hInj translated Γ w B hw Hnf).
+Qed.
+
+(** **δ off, the core with the normality split**: the answer's source is
+    [whnf_s], or its code has a δ-atom at the blocking position.  (The
+    transfer of the second case to [flex_head] on the source is the
+    remainder, packet §5.) *)
+Theorem force_origin_off_split t A v x :
+  typing Σ Γ t A -> @vrep cf Σ decls Γ tb glob L mr (nodelta F) v t ->
+  ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
+  LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
+  ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A × typing Σ Γ u A ×
+      (EngineSpec.whnf_s Σ Γ u + (iflex F (canon (decls := decls) tb (trans u)) /\ x = canon (decls := decls) tb (trans u))) ∥.
+Proof.
+  intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
+  pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
+  destruct (force_step wfΣ hInj translated Γ tb rd glob F body L mr FO Emr (nodelta F) (nodelta_le F) s B v x hs HL Hw Hd Hne Hx)
+    as [[Hw' Hnt] [(r & u & (Hdr & -> & HLr & HLu) & csr & cru & hr & hu)]].
+  pose proof (conv_at wfΣ Γ ht cst (cumul_Trans typing Σ Γ Conv s r u B (wf_local_closed_context (typing_wf_local ht)) csr cru)) as ctu.
+  pose proof (snd (cumul_typing wfΣ Γ Conv t u A ctu)) as huA.
+  pose proof (LazyFrontOk.fo_flags _ _ _ _ _ _ _ _ _ FO) as EF.
+  assert (Hih : LazyReadbackFacts.ihnf (ILMachine.mr_rd mr) (nodelta F) (canon (decls := decls) tb (trans u))).
+  { refine (LazyReadbackFacts.trbw_hnf (nodelta F) mr glob _ _ _ (ILLazyMachine.force_val v) _ Hw' Hnt Hx); rewrite EF; reflexivity. }
+  rewrite Emr in Hih.
+  pose proof (canon_back wfΣ translated Γ tb rd glob F body L FO hu HLu) as Eu.
+  destruct (ihnf_nodelta_split rd F _ Hih) as [Hi|Hfl].
+  - destruct (canon_whnf_ihnf hu HLu Hi) as [Hnf].
+    constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. split; [exact huA|]. left; exact Hnf.
+  - constructor. exists u. split; [exact Eu|]. split; [exact ctu|].
+    split; [exact huA|]. right. split; [exact Hfl|reflexivity].
+Qed.
+
+End CoreOff.
+
+(** At depth, on the engine's [whnf]: VL1 at δ off with the normality
+    split ([whnf_s] or a δ-blocked code). *)
+Section LoadedOff.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (P : LazyFront.lazy_prog) (Γ0 : context) (L0 : LazyFront.leaf -> Prop).
+Hypothesis HE : LazyFrontEnv.env_ok decls.
+Hypothesis FO0 : LazyFrontOk.front_ok decls (trans_local Γ0) lvl (LazyFront.lp_tb P) (LazyFront.lp_rd P)
+  (LazyFront.lp_glob P) (LazyFront.lp_F P) (LazyFront.lp_body P) L0.
+Hypothesis Emr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
+Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
+Hypothesis Hbody : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+
+Local Abbreviation tbd := (tbd P Γ0).
+Local Abbreviation Ld := (Ld Γ0 L0).
+
+Theorem whnf_origin_at_off_split Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf false n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
+      (EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u +
+       (iflex (LazyFront.lp_F P) (canon (decls := decls) (tbd #|Γ0 ,,, Δ|) (trans u)) /\
+        LazyReadback.trbw v' = Some (canon (decls := decls) (tbd #|Γ0 ,,, Δ|) (trans u)))) ∥.
+Proof.
+  intros HΔ Hr ht _ Hw. destruct (prog_at_ext P Γ0 L0 HE FO0 Emr Hng Hbody Δ HΔ) as [FO Emr'].
+  unfold vwhnf in Hw.
+  destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
+  pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
+  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf _ _ Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  destruct (force_origin_off_split wfΣ hInj translated (Γ0 ,,, Δ) (tbd #|Γ0 ,,, Δ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P)
+    (LazyFront.lp_F P) (LazyFront.lp_body P) (Ld #|Γ0 ,,, Δ|) (LazyFront.lp_mr P) FO Emr' t A v x ht Hr Hne Hx)
+    as [(u & Eu & ctu & _ & hnf)].
+  constructor. exists u. unfold vdecode. rewrite Hx, Eu. split; [reflexivity|]. split; [exact ctu|].
+  destruct hnf as [hnf|[Hfl Ex]]; [left; exact hnf|right; split; [exact Hfl|rewrite Ex; reflexivity]].
+Qed.
+
+End LoadedOff.
