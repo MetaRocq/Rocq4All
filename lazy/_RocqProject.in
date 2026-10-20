@@ -51,3 +51,6 @@ theories/LazyFrontEnv.v
 theories/LazyFrontOk.v
 theories/LazyFrontRaw.v
 theories/LazyFrontWf.v
+theories/LazyEngineProofs.v
+theories/LazyEngineFrag.v
+theories/LazyEngineTyped.v

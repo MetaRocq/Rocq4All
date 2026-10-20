@@ -15,7 +15,7 @@ From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From IL2 Require Import IL ILRed ILMachine ILDecode Thunk ILLazyMachine ILLazyDecode ILLazyInv.
 From IL2 Require ILLazyMono ILLazySound ILLazyTerm ILLazyTermInst.
-From MetaRocq.Lazy Require Import LazyFront LazyReadback LazyEngine LazyReadbackFacts.
+From MetaRocq.Lazy Require Import LazyFront LazyReadback LazyEngine LazyReadbackFacts LazyFrontOk.
 Import ListNotations.
 
 Set Default Goal Selector "!".
@@ -29,7 +29,8 @@ Theorem reduce_mono_proof : forall n n' Σ Γ raw raw',
   n <= n' -> reduce n Σ Γ raw = Some raw' -> reduce n' Σ Γ raw = Some raw'.
 Proof.
   intros n n' Σ Γ raw raw' Hn. unfold reduce.
-  destruct (reduce_front Σ Γ raw) as [P|]; [|discriminate].
+  destruct (reduce_front n Σ Γ raw) as [P|] eqn:EP; [|discriminate].
+  rewrite (reduce_front_mono n n' Σ Γ raw P Hn EP).
   unfold reduce_readback, reduce_run.
   pose proof (ILLazyMono.whnf_mono (lp_F P) (lp_mr P) n n'
     (tlink (lp_F P) (lp_mr P) (lp_gcode P) (lp_ng P) n) (tlink (lp_F P) (lp_mr P) (lp_gcode P) (lp_ng P) n')
@@ -189,16 +190,17 @@ Qed.
 (** Halting: under accessibility of the code for the calculus, some fuel
     answers. *)
 Lemma run_halts : Acc (fun u v => cred (mr_rd mr) glob F v u) (dsubst [] 0 code) ->
-  exists n raw', reduce_readback P (reduce_run n P) = Some raw'.
+  exists h, forall n, h <= n -> exists raw', reduce_readback P (reduce_run n P) = Some raw'.
 Proof.
   intros HA.
   destruct (ILLazyTermInst.eval_halts_c F mr (lp_gcode P) glob ng Hgcode Hbelow _ HA ng code eq_refl
     code_closed code_fix code_atoms) as [h Hh].
-  destruct (Hh h h (le_n _) (le_n _)) as [Hnb _].
-  destruct (ILLazySound.whnf_sound F mr glob h _ code [] (link_ok h) (Forall_nil _) code_closed code_fix Hnb)
+  exists h. intros n Hn.
+  destruct (Hh n n Hn Hn) as [Hnb _].
+  destruct (ILLazySound.whnf_sound F mr glob n _ code [] (link_ok n) (Forall_nil _) code_closed code_fix Hnb)
     as (Hw & _ & _).
   destruct (trbw_total F mr glob _ Hw) as [u Hu].
-  exists h, (il_to_tterm (lp_tb P) 0 u). unfold reduce_readback, reduce_run.
+  exists (il_to_tterm (lp_tb P) 0 u). unfold reduce_readback, reduce_run.
   rewrite (ILLazyTerm.is_bot_false _ Hnb), Hu. reflexivity.
 Qed.
 
