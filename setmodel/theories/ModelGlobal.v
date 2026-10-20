@@ -101,14 +101,16 @@ Definition block_base (g : genv) (kn : kername) (mdecl : mutual_inductive_body) 
   mk_genv g.(g_const) g.(g_ind) (ctor_of g kn mdecl) (branch_of g kn mdecl).
 
 (** A block's inductive types: a variant's are the sets of its constructors'
-    values; a recursive block's are the fibres of its least fixed point. *)
+    values, where its parameters fit; a recursive block's are the fibres of
+    its least fixed point. *)
 Definition ind_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
     inductive -> Instance.t -> valuation -> list ZFSet -> ZFSet :=
   fun ind u v args =>
     if ind.(inductive_mind) == kn then
       if block_noocc kn mdecl then
         match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
-        | Some idecl => ind_sem g mdecl idecl u v args
+        | Some idecl =>
+          { x ϵ ind_sem g mdecl idecl u v args ∣ pars_fit g mdecl (subst_instance_valuation u v) args }
         | None => ∅
         end
       else fib (bbnd mdecl (subst_instance_valuation u v))
@@ -133,6 +135,34 @@ Proof. intros [h1 h2]. split; intros; [now rw h1|now rw h2]. Qed.
 Lemma vagree_inst u1 u2 v1 v2 :
   inst_agree u1 u2 v1 v2 -> vagree (subst_instance_valuation u1 v1) (subst_instance_valuation u2 v2).
 Proof. intros [hm hp]. split; [exact hm|intros n; exact (hp n)]. Qed.
+
+Lemma comp_const_ext A A' (P P' : SProp) :
+  A ≡ A' -> (P -> P') -> (P' -> P) -> { x ϵ A ∣ P } ≡ { x ϵ A' ∣ P' }.
+Proof.
+  intros e h1 h2. destruct e. apply ZFext; intros x hx; apply ZFincomp in hx; apply ZFincomp;
+    destruct hx as [hx hp]; split; try exact hx; [exact (h1 hp)|exact (h2 hp)].
+Qed.
+
+Lemma comp_true A (P : SProp) : P -> { x ϵ A ∣ P } ≡ A.
+Proof.
+  intros hp. apply ZFext; intros x hx; [apply ZFincomp in hx; exact (fstS hx)|].
+  apply ZFincomp. split; [exact hx|exact hp].
+Qed.
+
+Lemma comp_sorted v s A (P : SProp) :
+  A ∈ interp_sort v s -> { x ϵ A ∣ P } ∈ interp_sort v s.
+Proof.
+  unfold interp_sort. destruct Sort.to_csort.
+  1-2: intros h; apply ZFinpower; apply ZFinpower in h; intros x hx; apply ZFincomp in hx; exact (h x (fstS hx)).
+  intros h. exact (setComp_sorting _ h).
+Qed.
+
+Lemma pars_fit_vagree g mdecl w w' args :
+  genv_ok g -> vagree w w' -> pars_fit g mdecl w args -> pars_fit g mdecl w' args.
+Proof.
+  intros hg hw [h1 h2]. split; [exact h1|].
+  exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_vagree _ _ _ _ hg hw) (fun _ => eqS_refl _) h2).
+Qed.
 
 Lemma block_base_ok g kn mdecl : genv_ok g -> genv_ok (block_base g kn mdecl).
 Proof.
@@ -164,8 +194,10 @@ Proof.
     intros ind u1 u2 v1 v2 args hu. unfold ind_of. cbn.
     destruct (inductive_mind ind == kn); [|now apply hi].
     destruct block_noocc.
-    + destruct nth_error; [|reflexivity].
-      apply ind_sem_agree, ind_agree_vagree; [exact IH|]. exact (vagree_inst _ _ _ _ hu).
+    + destruct nth_error; [|reflexivity]. apply comp_const_ext.
+      * apply ind_sem_agree, ind_agree_vagree; [exact IH|]. exact (vagree_inst _ _ _ _ hu).
+      * exact (pars_fit_vagree _ _ _ _ _ IH (vagree_inst _ _ _ _ hu)).
+      * exact (pars_fit_vagree _ _ _ _ _ IH (vagree_sym _ _ (vagree_inst _ _ _ _ hu))).
     + exact (fib_vagree mdecl _ _ _ _ args (block_lfp_inv _ kn mdecl) (vagree_inst _ _ _ _ hu)).
 Qed.
 
@@ -628,7 +660,8 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
   em_sub : forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl ->
     x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
-    Box (x ∈ ind_sem (genv_of Σ.(declarations)) mdecl idecl u v args);
+    Box (pars_fit (genv_of Σ.(declarations)) mdecl (subst_instance_valuation u v) args ∧
+         x ∈ ind_sem (genv_of Σ.(declarations)) mdecl idecl u v args);
   em_empty : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     ~ ind_informative idecl ->
     pars_fit (genv_of Σ.(declarations)) mdecl (subst_instance_valuation u v) args ->
@@ -891,14 +924,16 @@ Section Rec.
   Lemma rec_sub ind idecl u v args x :
     inductive_mind ind = kn -> nth_error m.(ind_bodies) (inductive_ind ind) = Some idecl ->
     x ∈ (gself (mk_global_env univs rest retro) kn m).(g_ind) ind u v args ->
+    pars_fit (gself (mk_global_env univs rest retro) kn m) m (subst_instance_valuation u v) args ∧
     x ∈ ind_sem (gself (mk_global_env univs rest retro) kn m) m idecl u v args.
   Proof.
     intros em hn hx. unfold gself in *. cbn [declarations] in *.
     rw (genv_of_rec kn m rest hno) in hx |- *.
     rw ind_sem_v_eq. cbn [g_ind gV] in hx. rw em eqb_refl in hx.
     have hg0 := block_base_ok (genv_of rest) kn m (genv_of_ok rest).
-    exact (sndS (sndS (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ bo)
-                         _ _ idecl args x hn hx))).
+    destruct (fib_lfp_params g0 kn m hg0 (rec_npars _ _ hn) rec_hpar (bo_pos _ _ _ bo)
+                _ _ idecl args x hn hx) as [h1 [h2 h3]].
+    split; [split; [exact h1|exact h2]|exact h3].
   Qed.
 
   Lemma rec_noctors ind idecl u v args x :
@@ -1014,8 +1049,11 @@ Proof.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.
-      * refine (trans _ (ind_sem_agree _ _ _ _ _ _ _ _ _ (hagree ind m idecl _ hd (fun _ => hno)))).
-        cbn. unfold ind_of. rw em eqb_refl hno hn. reflexivity.
+      * have ha := hagree ind m idecl (subst_instance_valuation u v) hd (fun _ => hno).
+        refine (trans _ (ind_sem_agree _ _ _ _ _ _ _ _ _ ha)).
+        cbn. unfold ind_of. rw em eqb_refl hno hn. apply comp_true.
+        destruct hpf as [hle hp]. split; [exact hle|].
+        exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp).
       * refine (rec_ind_eq univs retro kn m rest hfresh bo hno ind idecl u v args _ em hn (orS_introl _ _ hpf)).
         destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
         -- exact (ind_sem_v_prop_sub _ _ _ _ _ _ hn (proj1 (prop_block_body _ _ _ _ hpb hn))).
@@ -1035,20 +1073,27 @@ Proof.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.
-      * refine (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ (hagree ind m idecl _ hd (fun _ => hno))) _).
-        revert hx. cbn. unfold ind_of. rw em eqb_refl hno hn. intros hx. exact hx.
+      * have ha := hagree ind m idecl (subst_instance_valuation u v) hd (fun _ => hno).
+        assert (hx2 : x ∈ { y ϵ ind_sem (genv_of rest) m idecl u v args ∣
+                              pars_fit (genv_of rest) m (subst_instance_valuation u v) args }).
+        { revert hx. cbn. unfold ind_of. rw em eqb_refl hno hn. intros hx. exact hx. }
+        clear hx. apply ZFincomp in hx2. destruct hx2 as [hx [hle hp]]. split.
+        -- split; [exact hle|].
+           exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
+        -- exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) hx).
       * exact (rec_sub univs retro kn m rest hfresh bo hno ind idecl u v args x em hn hx).
     + have ha := hagree ind m idecl (subst_instance_valuation u v) hd (fun e => match hne e with end).
-      refine (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) _).
       destruct (genv_agree_other kn d rest) as [_ [hi _]].
       have hx' := transpS (fun X => x ∈ X) (hi ind u v args (neq_negb _ _ hne)) hx.
-      destruct (em_sub _ IH ind m idecl u v args x (conj hdm' hn) hinf hx') as [h]. exact h.
+      destruct (em_sub _ IH ind m idecl u v args x (conj hdm' hn) hinf hx') as [[[hle hp] h]].
+      split; [split; [exact hle|]|exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) h)].
+      exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
   - intros ind m idecl u v args hd hni hpf. constructor.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.
       * cbn. unfold ind_of. rw em eqb_refl hno hn.
-        apply ind_sem_noctors_sorted. destruct (ind_ctors idecl) eqn:hce; [reflexivity|].
+        apply comp_sorted. apply ind_sem_noctors_sorted. destruct (ind_ctors idecl) eqn:hce; [reflexivity|].
         exfalso. apply hni. left. rw hce. discriminate.
       * have hc : ind_ctors idecl = [].
         { destruct (ind_ctors idecl) eqn:hce; [reflexivity|]. exfalso. apply hni. left. rw hce. discriminate. }
@@ -1069,6 +1114,7 @@ Proof.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.
       * cbn in hx. unfold ind_of in hx. rw em eqb_refl hno hn in hx.
+        apply ZFincomp in hx. destruct hx as [hx _].
         unfold ind_sem in hx. apply ZFincomp in hx. destruct (sndS hx) as [k [bs [_ hf]]].
         unfold ctor_fits in hf. rw hc in hf. destruct k; destruct hf.
       * exact (rec_noctors univs retro kn m rest hfresh bo hno ind idecl u v args x em hn hc hx).
@@ -1317,9 +1363,10 @@ Proof.
       destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
       destruct hinf as [h|h]; apply h; reflexivity.
     + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      refine (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) _).
       rw (hgi ind u v args hne) in hx.
-      destruct (em_sub _ IH ind m idecl u v args x hd' hinf hx) as [h]. exact h.
+      destruct (em_sub _ IH ind m idecl u v args x hd' hinf hx) as [[[hle hp] h]].
+      split; [split; [exact hle|]|exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) h)].
+      exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
   - intros ind m idecl u v args hd hni hu hv hpf.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.

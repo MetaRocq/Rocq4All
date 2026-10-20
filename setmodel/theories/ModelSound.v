@@ -322,7 +322,8 @@ Section Sound.
     g.(g_ind) ind u v args ≡ ind_sem g mdecl idecl u v args).
   Context (hind_sub : forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl ->
-    x ∈ g.(g_ind) ind u v args -> x ∈ ind_sem g mdecl idecl u v args).
+    x ∈ g.(g_ind) ind u v args ->
+    pars_fit g mdecl (subst_instance_valuation u v) args ∧ x ∈ ind_sem g mdecl idecl u v args).
   Context (hempty : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     ~ ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
     satisfies v (global_ext_constraints Σ) ->
@@ -902,7 +903,7 @@ Section Sound.
     set (cv := interp g v γ c).
     set (v' := subst_instance_valuation (puinst p) v).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm) as hcm'.
+    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm)) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1259,7 +1260,7 @@ Section Sound.
     set (pv := map (interp g v γ) (pparams p)).
     set (cv := interp g v γ c).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ (hall Sort.type0)) hcm) as hcm'.
+    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ (hall Sort.type0)) hcm)) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl'|] eqn:hk;
@@ -1497,7 +1498,7 @@ Section Sound.
     refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
                        (inst_agree_cmp v _ _ hv hu) hpv hce)).
     cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm) as hcm'.
+    pose proof (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm)) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1551,9 +1552,9 @@ Section Sound.
     constructor. intros v γ hv hγ.
     have hinf : ind_informative idecl by (left; rw hc; discriminate).
     refine (trans (unit_val mdecl idecl cdecl univ v _ _ hc ha
-                     (hind_sub _ _ _ _ _ _ _ hd hinf (ht v γ hv hγ))) _).
+                     (sndS (hind_sub _ _ _ _ _ _ _ hd hinf (ht v γ hv hγ)))) _).
     exact (sym (unit_val mdecl idecl cdecl univ v _ _ hc ha
-                  (hind_sub _ _ _ _ _ _ _ hd hinf (hu v γ hv hγ)))).
+                  (sndS (hind_sub _ _ _ _ _ _ _ hd hinf (hu v γ hv hγ))))).
   Qed.
 
   (** ** Soundness *)
