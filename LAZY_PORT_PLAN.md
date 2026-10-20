@@ -924,3 +924,125 @@ BB5, Equations' `gcd`), name it before B2.
 ## Scope stop (user, 2026-10-20)
 
 Run the lazy WPs up to and including E1. **PAUSE before E2 (extraction):** E2 was already done by another agent in Rocq4All, so it gets reconciled with the user before any extraction WP starts. The VM phase does not start. After E1, merge the reviewed WPs into `lazy-port` and bring it up to date with `origin/fully-annotated-syntax`. The user pushes.
+## WP-A2a notes
+
+- **First commit** drops the eight files outside the lazy closure
+  (`ILAcyc ILAcycBase ILGlobals ILRunEnd ILSim ILSimRows ILStepHeap
+  ILStrong`) from `lazy/il2/` and `lazy/_RocqProject.in`, as the WP-A1
+  review asked, and passes `-arg -w -arg -register-all`
+  (`COQMF_OTHERFLAGS = '-w' '-register-all'` in the generated
+  `Makefile.rocq.conf`).  The remaining noise is the deprecated
+  `Notation`-for-abbreviation warning (11 sites, untouched il2 text).
+- **The rule** (`ILRed.v`, before `Section Calc`):
+  `itele_binder k t` walks the IL type as `template_telescope_binder`
+  does (`Iprod na _ B`: binder `k` is `na` at `k = 0`, else recurse into
+  `B`; `Ilet`: recurse into the body; anything else `None`), with one
+  addition: `Ithunk`/`Iforce` are transparent (the Template side has no
+  markers; it makes the reading `strip`-invariant).
+  `rel_ok_binder : option aname -> bool` (`Some na` ↦ `binder_relevance na
+  = Relevant`, `None` ↦ `false`) is **the single definition deciding the
+  non-telescope case**; `fd_rel_ok d := rel_ok_binder (itele_binder
+  (fd_rarg d) (fd_type d))`; `fix_rel_ok mfix i` = `fd_rel_ok` of the
+  `i`-th component (`false` out of range).
+  New premise `fix_rel_ok mfix i = true` on `ih_fix` (second premise,
+  after `f_fix F = true`); `redex_head`'s fix clause is `f_fix F &&
+  fix_rel_ok mfix i && …`.  No other rule changed.
+- **The machine** (`ILLazyMachine.v`): `enter_fix`'s test `f_fix F &&
+  Nat.ltb r …` and `grabrec`'s `f_fix F && Nat.ltb r … && …` become `f_fix
+  F && fd_rel_ok d && …`: a component with an irrelevant (or not found)
+  recursive binder is entered exactly as with fix off — its recursive
+  argument is not forced, `grabrec` returns the pap (too few arguments) or
+  `Taccu (TAfix recarg (Tpap fn prefix true)) rest`.  No new value shape.
+  The heap machine (`ILMachine.v`'s `OPgrabrec` rows) is **not** changed:
+  nothing in the 18-file closure relates it to `cred`; Phase V adapts it
+  together with the dropped heap-machine files.
+- **How relevance reaches the IL** (for WP-B1 and the reviewer): through
+  the type already in `Ifix`'s components, no new field and no table.
+  WP-B1's front end translates `dtype` with `tProd na A B ↦ Iprod na …`
+  and `tLetIn ↦ Ilet` keeping the `aname` (binder name and relevance),
+  casts stripped, no laziness marker on that spine; so on B1's output
+  `itele_binder (rarg d) (trans (dtype d))` is
+  `template_telescope_binder (rarg d) (dtype d)` and `fd_rel_ok` is
+  `template_fix_relevance … = Some Relevant` (except where the driver's
+  type contains a `tCast` on the spine, which B1 strips: the IL may then
+  find a binder where the driver returns `None`).  B1 translates every
+  `tFix`; the IL **blocks** the (untypable) non-telescope case.  If the review decides
+  otherwise (e.g. look through δ), only `rel_ok_binder None` moves, plus
+  the two proofs that use its value (`fd_rel_ok_dsubst`,
+  `fd_rel_ok_dsubst_eq`, `ILRed.v`) — and a look-through-δ rule cannot be
+  a value of `rel_ok_binder` alone, since the walk would need the δ table.
+  L1's `whnf_s` (spec `ws_fix_*`) has no "type not a telescope" case; on
+  typed terms that case must then be excluded by the front end (as B1
+  does) or added to the spec.
+- **Code vs decoding.**  The machine reads `fd_rel_ok` off the code, the
+  calculus off the decoding `isubst es 0 (strip ty)`.  `fd_rel_ok_dsubst`
+  (code `true` ⇒ decoding `true`; uses `rel_ok_binder None = false`) is
+  what soundness needs (`ILStepCalc.fix_rel_dec`, used by `fix_red`).
+  The converse, needed by WP-D3's head-normality ("a blocked fix decodes
+  to a `redex_head = false` term"), is `fd_rel_ok_dsubst_eq`, under
+  `itele_binder (fd_rarg d) (fd_type d) <> None` — a free index of the
+  type substituted by a product can turn `None` into `Some`; B1's
+  decline of non-telescope types gives the side condition.
+- **Re-proved in `ILRed.v`:** `ihead_redex_head`, `cred_has_redex`,
+  `inormal_no_cred` (statements unchanged), `ihead_iclosed` (hypothesis
+  renaming).  `ILStepCalc.fix_red` gains the premise `fd_rel_ok d =
+  true`.  `ILLazyInv`: `pap_ok`'s skip clause gains `fd_rel_ok d = true`
+  (a skip pap is built only after an unfolding), `twa_fix`'s
+  `(f_fix F = true -> tis_ctor r = false /\ is_thunk r = false)` becomes
+  `(f_fix F = true -> fd_rel_ok d = true -> …)` (a blocked component's
+  recursive argument is left unforced).  `ILLazyDecode`, `ILDecode`,
+  `ILInv`, `ILStepLemmas` (heap machine) needed no change.
+- **Deviation: the build is green without WP-A2b's five files.**  The
+  plan's split cannot keep them compiling without A2b's proofs (the
+  first break is `ILLazySound.enter_fix_S`, the unfolding equation of
+  `enter_fix`, at `ILLazySound.v:383`).  `ILLazySound`, `ILLazyMono`,
+  `ILLazyTermBase`, `ILLazyTerm`, `ILLazyTermInst` are commented out in
+  `lazy/_RocqProject.in` (marked `# WP-A2b restores`), their text
+  unchanged.  What WP-A2b has left, by site: the unfolding equations
+  `enter_fix_S`/`grabrec_S` (`ILLazySound.v:383-405`) and
+  `uenter_fix_S`/`ugrabrec_S` (`ILLazyTermBase.v:308-335`) restated with
+  `fd_rel_ok d`; `ILLazySound` `:590-620` (the `pap_ok`/`twa_fix`
+  premises of the grab/grabrec invariants), `:929-935` (`fix_red`'s new
+  premise), `:952-958, 1029-1047` (the `destruct (f_fix F && …)` case
+  splits); `ILLazyTerm` `:557, 943-955, 991-1029, 1093-1157`;
+  `ILLazyMono` `:499-514` (the `destruct (f_fix F && _)` patterns) and
+  §11's counterexample `cex_mfix` (`:687`), whose type `Irel 0` is now
+  not a telescope, so the fixpoint is blocked and `cex_right` no longer
+  reduces to `Tbot` — give it the type `Iprod cex_na (Irel 0) (Irel 0)`.
+
+## WP-A2b notes
+
+- **The A2a deviation is resolved.**  `ILLazySound`, `ILLazyMono`,
+  `ILLazyTermBase`, `ILLazyTerm`, `ILLazyTermInst` are back in
+  `lazy/_RocqProject.in`; `make -C lazy clean && make -j8 lazy` builds the
+  18 closure files and `EngineSpec`.  Packet (A2a and A2b together):
+  `lazy/gates/WP-A2.md` (renamed from `WP-A2a.md`).
+- **Statements.**  `whnf_sound`, `eval_halts`, `eval_mono`, `whnf_mono`,
+  `tlink_mono`, `eval_halts_c`, `halts_env_c` are unchanged in text and
+  closed under the global context.  Changed, all by a FixRel premise or
+  test only: the unfolding equations `enter_fix_S`/`grabrec_S`
+  (`ILLazySound`) and `uenter_fix_S`/`ugrabrec_S` (`ILLazyTermBase`); the
+  internal specifications `enter_fix_spec`, `grabrec_spec`,
+  `fix_step_dec` (`ILLazySound`), `Henter`, `fix_step_ok` (`ILLazyTerm`).
+- **`cex_mfix`** (`ILLazyMono` §11) has the type `Iprod cex_na (Irel 0)
+  (Irel 0)`: the counterexample needs an unblocked fixpoint.
+- **The site count** was smaller than §2.2's estimate (≈ 35 for A2b):
+  4 equations, 5 internal specifications, ~15 proof-script lines.  No
+  proof needed a new argument: every fired fix row already had `f_fix F
+  = true` in hand, and `fd_rel_ok d = true` travels next to it to
+  `ILStepCalc.fix_red`; the blocked rows are the fix-off rows.
+- **Non-telescope case** stays isolated in `ILRed.rel_ok_binder None`;
+  no A2b proof reads its value (only `fd_rel_ok_dsubst` and
+  `fd_rel_ok_dsubst_eq` do, both in `ILRed.v`).
+- **D3** (head normality of the result): the plan's A2b reviewer item
+  ("the blocked-fix case of the decoding lemma produces a `redex_head =
+  false` term") has no object here, since `whnf_sound` claims reduction,
+  not normality.  D3 gets it from `twa_fix`'s premise (with fix on and
+  `fd_rel_ok d`, the recursive argument is forced and not a constructor)
+  and from `fd_rel_ok_dsubst_eq` (a blocked component decodes to a
+  blocked one when its binder is found on the code).
+
+## WP-A2 review outcome (Fable reviewer, APPROVE WITH CHANGES; merged with the comment fixes)
+
+- FixRel is faithful: `itele_binder` = `template_telescope_binder` clause by clause on B1's output, `rarg` is 0-based on both sides, it is per-component in mutual blocks, and "blocked = fix-off" is right for `pap_ok` and `twa_fix`. The only divergence is a `tCast` on the type spine, which `trans` never emits.
+- **For D3:** blocked-fix head normality via `fd_rel_ok_dsubst_eq` holds only under `itele_binder (fd_rarg d) (fd_type d) <> None` on the CODE. `twf` does not carry this. D3 adds it to a code invariant (e.g. `fix_tele_ok` in `ifix_ok`/`acode`), proved on B1's output from `wf_fixpoint` (`check_one_fix`: `decompose_prod_assum` + `smash_context`) and preserved by `itele_binder_isubst`. In the relevant-but-stuck case D3 also needs `twf r -> tis_ctor r = false -> is_thunk r = false -> tdec r tr -> iis_ctor_app tr = false`.

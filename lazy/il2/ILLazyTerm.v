@@ -554,7 +554,7 @@ Definition Henter (k : nat) (T : il) : Prop :=
     lmono Rh M0 -> lmono A M0 -> eok k (fvs 0 (Ifix mfix i)) Rh M0 -> lok k A M0 -> gok k FN M0 ->
     tdecs (Rh M0 M0) es -> tdecs (A M0 M0) as_ -> T = mkIApps (dsubst es 0 (Ifix mfix i)) as_ ->
     iclosed (length es) (Ifix mfix i) = true -> ifix_ok (Ifix mfix i) = true -> acode k (Ifix mfix i) ->
-    (skip = true -> f_fix F = true /\ exists d a, nth_error mfix i = Some d /\
+    (skip = true -> f_fix F = true /\ exists d a, nth_error mfix i = Some d /\ fd_rel_ok d = true /\
        nth_error (A M0 M0) (fd_rarg d) = Some a /\ tis_ctor a = true) ->
     halts k (fun n M => enter_fix F mr n (Gk k M) (FN n M) mfix (Rh n M) i (A n M) skip).
 
@@ -940,13 +940,13 @@ Qed.
 
 (** The fixpoint step: the recursive argument is a constructor. *)
 Lemma fix_step_ok : forall T k mfix i d (FN : vfam) (Rh A : lfam) M0 es as_ a0, Below T ->
-    nth_error mfix i = Some d -> f_fix F = true -> nth_error (A M0 M0) (fd_rarg d) = Some a0 -> tis_ctor a0 = true ->
+    nth_error mfix i = Some d -> f_fix F = true -> fd_rel_ok d = true -> nth_error (A M0 M0) (fd_rarg d) = Some a0 -> tis_ctor a0 = true ->
     lmono Rh M0 -> lmono A M0 -> eok k (fvs 0 (Ifix mfix i)) Rh M0 -> lok k A M0 -> gok k FN M0 ->
     tdecs (Rh M0 M0) es -> tdecs (A M0 M0) as_ -> T = mkIApps (dsubst es 0 (Ifix mfix i)) as_ ->
     iclosed (length es) (Ifix mfix i) = true -> ifix_ok (Ifix mfix i) = true -> acode k (Ifix mfix i) ->
     halts k (fun n M => grab F mr n (Gk k M) (FN n M) (fd_body d) (tfix_env_from mfix (Rh n M) (length mfix)) (A n M) true).
 Proof.
-  intros T k mfix i d FN Rh A M0 es as_ a0 HB Hd Hf Ha0 Hc0 HmR HmA HoR HoA HoF HdR HdA ET Hcl Hfx Hac.
+  intros T k mfix i d FN Rh A M0 es as_ a0 HB Hd Hf Hrl Ha0 Hc0 HmR HmA HoR HoA HoF HdR HdA ET Hcl Hfx Hac.
   pose proof (nth_error_In _ _ Hd) as HdI.
   destruct (fix_body_facts _ k mfix i d Hcl Hfx Hac HdI) as (Hcb & Hfb & Hab & _).
   destruct (fixenv_fam k mfix i d Rh M0 es HdI HmR HoR HdR Hcl Hfx Hac) as (HmF & HoF' & HdF).
@@ -988,22 +988,23 @@ Proof.
   destruct (fix_body_facts _ k mfix i d Hcl Hfx Hac HdI) as (Hcb & Hfb & Hab & _).
   assert (Hlen : forall n M, M0 <= n -> M0 <= M -> length (A n M) = length as_) by (intros; eapply fam_len; eauto).
   assert (Htest : forall n M, M0 <= n -> M0 <= M ->
-    (f_fix F && Nat.ltb (fd_rarg d) (length (A n M)) &&
+    (f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length (A n M)) &&
      match nth_error (A n M) (fd_rarg d) with Some a => tis_ctor a | None => false end) =
-    (f_fix F && Nat.ltb (fd_rarg d) (length as_) &&
+    (f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length as_) &&
      match nth_error (A M0 M0) (fd_rarg d) with Some a => tis_ctor a | None => false end)).
   { intros n M H1 H2. rewrite Hlen, (ctor_test_fam k A M0 (fd_rarg d) HmA HoA n M H1 H2) by auto. reflexivity. }
   assert (Hfenv : forall n M, M0 <= n -> M0 <= M -> forall j v, In j (fvs 0 (fd_body d)) ->
             nth_error (tfix_env_from mfix (Rh n M) (length mfix)) j = Some v -> HH k M v).
   { intros n M H1 H2. apply envh_fixenv with i; auto. apply HoR; auto. }
-  destruct (f_fix F && Nat.ltb (fd_rarg d) (length as_) &&
+  destruct (f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length as_) &&
             match nth_error (A M0 M0) (fd_rarg d) with Some a => tis_ctor a | None => false end) eqn:Et.
   - (* the recursive argument is a constructor *)
     assert (HT : forall n M, M0 <= n -> M0 <= M ->
-      (f_fix F && Nat.ltb (fd_rarg d) (length (A n M)) &&
+      (f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length (A n M)) &&
        match nth_error (A n M) (fd_rarg d) with Some a => tis_ctor a | None => false end) = true)
       by exact Htest.
-    pose proof Et as Et'. apply andb_prop in Et' as [Et' Ec]. apply andb_prop in Et' as [Ef _].
+    pose proof Et as Et'. apply andb_prop in Et' as [Et' Ec]. apply andb_prop in Et' as [Et' _].
+    apply andb_prop in Et' as [Ef Erl].
     destruct (nth_error (A M0 M0) (fd_rarg d)) as [a0|] eqn:Ea0; [|discriminate].
     destruct (f_beta F || Nat.eqb (tnest_arity (fd_body d)) 0) eqn:Eb.
     + destruct (nth_fam k A M0 (fd_rarg d) a0 HmA HoA Ea0 (S M0) M0 ltac:(lia) ltac:(lia)) as (a1 & Ea1 & Hle1 & Hnb1).
@@ -1084,15 +1085,15 @@ Proof.
     by (apply (tdecs_fam A M0); [exact HmA|exact (lok_twf _ _ _ HoA)|exact HdA|lia|lia]).
   destruct skip.
   - (* a skip pap: the fixpoint step *)
-    destruct (Hskip eq_refl) as (Hf & d' & a0 & Hd' & Ha0 & Hc0). rewrite ?Hd in Hd'. injection Hd' as <-.
+    destruct (Hskip eq_refl) as (Hf & d' & a0 & Hd' & Hrl & Ha0 & Hc0). rewrite ?Hd in Hd'. injection Hd' as <-.
     destruct (nth_fam k A M0 (fd_rarg d) a0 HmA HoA Ha0 (S M0) M0 ltac:(lia) ltac:(lia)) as (a1 & Ea1 & Hle1 & Hnb1).
     destruct (fix_step_ok T k mfix i d (fun n M => FN (S n) M) (fun n M => Rh (S n) M) (fun n M => A (S n) M) M0 es as_ a1)
       as [h' Hh']; auto.
     { rewrite (proj1 (tctor_view_tle a0 a1 Hle1 Hnb1)). exact Hc0. }
     exists (S (Nat.max M0 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
     rewrite uenter_fix_S, Hd. apply (Hh' m M); lia.
-  - destruct (f_fix F && Nat.ltb (fd_rarg d) (length as_)) eqn:Et.
-    + apply andb_prop in Et as [Ef Er]. apply Nat.ltb_lt in Er.
+  - destruct (f_fix F && fd_rel_ok d && Nat.ltb (fd_rarg d) (length as_)) eqn:Et.
+    + apply andb_prop in Et as [Et Er]. apply andb_prop in Et as [Ef Erl]. apply Nat.ltb_lt in Er.
       destruct (nth_error (A M0 M0) (fd_rarg d)) as [a0|] eqn:Ea0.
       2:{ exfalso. apply nth_error_None in Ea0. rewrite (tdecs_length _ _ HdA) in Ea0. lia. }
       destruct (tdecs_nth _ _ _ _ HdA Ea0) as (ta & Hta & Hdta).
@@ -1132,7 +1133,7 @@ Proof.
         -- exact Hfx.
         -- exact Hac.
         -- exists (S (Nat.max h1 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
-           rewrite uenter_fix_S, Hd. cbv iota. rewrite Hlen by lia. rewrite Ef. apply Nat.ltb_lt in Er. rewrite Er.
+           rewrite uenter_fix_S, Hd. cbv iota. rewrite Hlen by lia. rewrite Ef, Erl. apply Nat.ltb_lt in Er. rewrite Er.
            cbv iota beta.
            destruct (nth_fam k A M0 (fd_rarg d) a0 HmA HoA Ea0 (S m) M ltac:(lia) ltac:(lia)) as (a & Ea & Hle & _).
            assert (EV : V (S m) M = a) by (unfold V; rewrite Ea; reflexivity).
@@ -1145,7 +1146,7 @@ Proof.
         destruct (HGR mfix i d (fun n M => FN (S n) M) (fun n M => Rh (S n) M) (fun n M => A (S n) M) M0 es as_ Hd)
           as [h' Hh']; auto.
         exists (S (Nat.max M0 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
-        rewrite uenter_fix_S, Hd. cbv iota. rewrite Hlen by lia. rewrite Ef. apply Nat.ltb_lt in Er. rewrite Er.
+        rewrite uenter_fix_S, Hd. cbv iota. rewrite Hlen by lia. rewrite Ef, Erl. apply Nat.ltb_lt in Er. rewrite Er.
         cbv iota beta.
         destruct (nth_fam k A M0 (fd_rarg d) a0 HmA HoA Ea0 (S m) M ltac:(lia) ltac:(lia)) as (a & Ea & Hle & _).
         pose proof (Hh' m M ltac:(lia) ltac:(lia)) as HH'. cbv beta in HH'.
@@ -1387,13 +1388,13 @@ Proof.
       * rewrite <- (tdecs_length _ _ Hes). exact Hcl.
       * exact Hfx.
       * exact Hac.
-      * intros ->. destruct Hpok as (Hf & _ & (a & Ha & Hca) & _). split; [exact Hf|]. exists d.
+      * intros ->. destruct Hpok as (Hf & Hrl & _ & (a & Ha & Hca) & _). split; [exact Hf|]. exists d.
         assert (Ha' : nth_error (p_args (V M0 M0)) (fd_rarg d) = Some a) by (rewrite ?E2; exact Ha).
         assert (Hwa : twf a).
         { destruct (HoF M0 M0 (le_n _) (le_n _)) as (_ & _ & Hw & _). eapply Forall_nth_error; eauto. }
         destruct (tles_nth (fd_rarg d) (p_args (V M0 M0)) (p_args (V (S M0) M0)) a) as (a' & Ea' & Hle & _);
           [apply HmP; lia|exact Ha'|].
-        exists a'. split; [exact Hd|]. split; [rewrite nth_error_app1; [exact Ea'|apply nth_error_Some; congruence]|].
+        exists a'. split; [exact Hd|]. split; [exact Hrl|]. split; [rewrite nth_error_app1; [exact Ea'|apply nth_error_Some; congruence]|].
         rewrite (proj1 (tctor_view_tle a a' Hle (twf_neq_bot _ _ _ _ Hwa))). exact Hca.
       * exists (S (Nat.max M0 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
         pose proof (Hh' m M ltac:(lia) ltac:(lia)) as HH'. cbv beta in HH'.
