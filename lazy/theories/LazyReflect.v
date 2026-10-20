@@ -1574,6 +1574,47 @@ Proof.
     replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. assumption.
 Qed.
 
+Lemma ctx_leaves_stab (f g : nat -> T.term -> list leaf) np ctx :
+  (forall d t, Forall (fun x => x <> Lbad) (g d t) -> f d t = g d t) ->
+  Forall (fun x => x <> Lbad) (ctx_leaves g np ctx) -> ctx_leaves f np ctx = ctx_leaves g np ctx.
+Proof.
+  intros H. unfold ctx_leaves. induction ctx as [|[na [b|]] ctx IH]; cbn; intros Hn; auto.
+  apply Forall_app in Hn as [H1 H2]. rewrite H by exact H1. f_equal. auto.
+Qed.
+
+Lemma lv_stab : forall l Σ t d, Forall (fun x => x <> Lbad) (leaves_at l Σ d t) ->
+  leaves_at (S l) Σ d t = leaves_at l Σ d t.
+Proof.
+  induction l as [|l IHl]; intros Σ t; induction t using ast_ind; intros d Hn;
+    autorewrite with lv in Hn |- *; fsplitL; try reflexivity.
+  all: try solve [eauto].
+  all: try (do 2 f_equal; eauto; fail).
+  all: try (f_equal; eauto; fail).
+  all: try (f_equal; [eauto|f_equal; eauto]; fail).
+  all: try (f_equal; [eauto|f_equal; [eauto|eauto]]; fail).
+  all: try (f_equal; [eauto|]; f_equal; apply map_ext_Forall; fmpN; intros; eauto; fail).
+  all: try (match goal with |- context [cofix_meta] => idtac end; do 3 f_equal; apply map_ext_Forall; fmpN;
+            intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2 by auto; reflexivity).
+  all: try (f_equal; apply map_ext_Forall; fmpN;
+            intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2 by auto; reflexivity).
+  all: match goal with |- context [case_leaves ?Σ _ ?ci ?p ?brs] =>
+    do 2 f_equal;
+    refine (f_equal2 (@app leaf) _ _); [f_equal; apply map_ext_Forall; fmpN; intros; eauto|];
+    refine (f_equal2 (@app leaf) _ _);
+    [destruct (T.pinvert p) eqn:E; [|reflexivity]; match goal with HI : forall l, Some _ = Some l -> _ |- _ => specialize (HI _ eq_refl) end;
+     fsplitL; f_equal; apply map_ext_Forall; fmpN; intros; eauto|];
+    refine (f_equal2 (@app leaf) _ _); [eauto|];
+    refine (f_equal2 (@app leaf) _ _); [eauto|];
+    refine (f_equal2 (@app leaf) _ _); [f_equal; apply map_ext_Forall; fmpN; intros; eauto|];
+    unfold case_leaves in *; destruct (case_view Σ ci p brs); [|reflexivity];
+    first [ match goal with H6 : Forall _ [Lbad] |- _ => inversion H6; congruence end
+          | f_equal; apply map_ext_Forall; apply Forall_forall; intros ctx Hctx;
+            apply ctx_leaves_stab; [intros; apply IHl; auto|];
+            match goal with H6 : Forall _ (concat _) |- _ => apply Forall_concat_map_inv in H6;
+              eapply Forall_forall in H6; [exact H6|exact Hctx] end ]
+  end.
+Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
