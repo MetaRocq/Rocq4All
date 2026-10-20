@@ -37,6 +37,9 @@ Arguments enc_dec {B A R} c b a rest.
 
 Abbreviation lcodec A := (@codec A A (@eq A)).
 
+(** The relation of a codec, read off its type. *)
+Definition codec_rel {B A} {R : B -> A -> Prop} (c : codec R) : B -> A -> Prop := R.
+
 (** Pushes [_ ++ rest] out of printers, to prove [enc_app] of composite printers. *)
 Ltac enc_app_tac :=
   repeat (first [rewrite enc_app | rewrite app_comm_cons]); reflexivity.

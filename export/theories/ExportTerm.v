@@ -561,17 +561,30 @@ Proof. rewrite !List.rev_append_rev, List.rev_app_distr, List.app_assoc. reflexi
     else), running the parser over [L] only extends its table, and the
     printer's result [b] is related to [a] by [R] in every extension of
     the final table. *)
+(** The state of a line parser: it contains a term table, and term lines
+    only update that table. *)
+Class LineState (S : Type) := {
+  ls_table : S -> table;
+  ls_update : S -> table -> S;
+  ls_step : S -> list token -> option (S * list token);
+  ls_table_update : forall st tb, ls_table (ls_update st tb) = tb;
+  ls_update_update : forall st tb tb', ls_update (ls_update st tb) tb' = ls_update st tb';
+  ls_update_table : forall st, ls_update st (ls_table st) = st;
+  ls_step_term : forall st toks, ls_step st (TKw KTerm :: toks) =
+    match parse_term_line (ls_table st) toks with
+    | Some (tb, toks) => Some (ls_update st tb, toks)
+    | None => None
+    end }.
+
 Section Prints.
-  Context {S : Type} (tbl : S -> table) (upd : S -> table -> S)
-    (step : S -> list token -> option (S * list token)).
-  Context (tbl_upd : forall st tb, tbl (upd st tb) = tb)
-    (upd_upd : forall st tb tb', upd (upd st tb) tb' = upd st tb')
-    (upd_tbl : forall st, upd st (tbl st) = st)
-    (step_term : forall st toks, step st (TKw KTerm :: toks) =
-       match parse_term_line (tbl st) toks with
-       | Some (tb, toks) => Some (upd st tb, toks)
-       | None => None
-       end).
+  Context {S : Type} {LS : LineState S}.
+  Local Abbreviation tbl := ls_table.
+  Local Abbreviation upd := ls_update.
+  Local Abbreviation step := ls_step.
+  Local Abbreviation tbl_upd := ls_table_update.
+  Local Abbreviation upd_upd := ls_update_update.
+  Local Abbreviation upd_tbl := ls_update_table.
+  Local Abbreviation step_term := ls_step_term.
 
   Definition prints {B A} (R : table -> B -> A -> Prop) (f : wstate -> wstate * B) (a : A) : Prop :=
     forall ws st, tb_next (tbl st) = w_next ws -> table_wf (tbl st) ->
@@ -792,6 +805,11 @@ Definition term_step (tb : table) (toks : list token) : option (table * list tok
   | _ => None
   end.
 
+#[local] Instance table_line_state : LineState table :=
+  {| ls_table tb := tb; ls_update _ tb := tb; ls_step := term_step;
+     ls_table_update _ _ := eq_refl; ls_update_update _ _ _ := eq_refl;
+     ls_update_table _ := eq_refl; ls_step_term _ _ := eq_refl |}.
+
 Definition print_term_tokens (t : term) : list token :=
   List.rev' (w_out (fst (print_term t empty_wstate))).
 
@@ -817,10 +835,9 @@ Theorem parse_print_term_tokens t :
   exportable t = true -> parse_term_tokens (print_term_tokens t) = Some t.
 Proof.
   intros hex.
-  destruct (print_term_prints (fun tb => tb) (fun _ tb => tb) term_step
-              (fun _ _ => eq_refl) (fun _ _ _ => eq_refl) (fun _ => eq_refl)
-              (fun _ _ => eq_refl) t hex empty_wstate empty_table eq_refl empty_table_wf)
+  destruct (print_term_prints (LS := table_line_state) t hex empty_wstate empty_table eq_refl empty_table_wf)
     as (L & ws' & b & tb' & e & o & r & n & wf & x & hb).
+  cbn [ls_table ls_update ls_step table_line_state] in *.
   unfold print_term_tokens, parse_term_tokens. rewrite e. cbn [fst].
   rewrite o. cbn [w_out empty_wstate]. unfold List.rev'.
   rewrite List.rev_append_rev, List.app_nil_r, <- List.rev_alt, List.rev_involutive.
