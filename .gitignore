@@ -146,3 +146,8 @@ export/_RocqProject
 export/Makefile.rocq
 export/Makefile.rocq.conf
 export/metarocq-config
+
+pipeline/extracted/
+pipeline/_build/
+pipeline/tests/
+pipeline/*.exe
