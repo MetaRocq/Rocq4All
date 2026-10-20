@@ -10,12 +10,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
     no closed proof of [forall P : SProp, P] (resp. [forall P : Prop, P] when
     the propositional sort is [Prop]).
 
-    This first milestone restricts the environment to definitions: no
-    inductive types and no axioms (constants without a body). *)
-
-Definition no_inductives (Σ : global_env) : Prop :=
-  Forall (fun d => match d.2 with InductiveDecl _ => False | ConstantDecl _ => True end)
-    Σ.(declarations).
+    The environment may declare inductive types that are variants (see
+    [only_variants]) but no axioms (constants without a body).  As a
+    corollary, no closed term inhabits a declared inductive type without
+    constructors, in any sort. *)
 
 Definition no_axioms (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
@@ -42,15 +40,20 @@ Definition only_variants (Σ : global_env) : Prop :=
 Module Type ConsistencySig.
 
   Axiom sprop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext sprop_checker_flags Σ -> no_inductives Σ.1 -> no_axioms Σ.1 ->
+    @wf_ext sprop_checker_flags Σ -> only_variants Σ.1 -> no_axioms Σ.1 ->
     @typing sprop_checker_flags Σ []
       t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) ->
     False.
 
   Axiom prop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext prop_checker_flags Σ -> no_inductives Σ.1 -> no_axioms Σ.1 ->
+    @wf_ext prop_checker_flags Σ -> only_variants Σ.1 -> no_axioms Σ.1 ->
     @typing prop_checker_flags Σ []
       t (tProd na (Sort.super sProp) sProp (tSort sProp) (tRel 0)) ->
     False.
+
+  Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
+    wf_ext Σ -> only_variants Σ.1 -> no_axioms Σ.1 ->
+    declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
+    Σ ;;; [] |- t : tInd ind u args -> False.
 
 End ConsistencySig.
