@@ -16,9 +16,31 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From IL2 Require Import IL ILRed ILMachine ILDecode Thunk ILLazyMachine ILLazyDecode ILLazyInv.
 From IL2 Require ILLazyMono ILLazySound ILLazyTerm ILLazyTermInst.
 From MetaRocq.Lazy Require Import LazyFront LazyReadback LazyEngine LazyReadbackFacts LazyFrontOk.
+From MetaRocq.Lazy Require LazyFrontFacts.
 Import ListNotations.
 
 Set Default Goal Selector "!".
+
+(** ** The stages of [reduce]
+
+    Case analysis on [reduce_front] is done on goals, never on a hypothesis
+    (a [destruct] of the front end in a hypothesis makes the kernel unfold
+    the search bound [front_bound n] and overflow). *)
+
+Lemma reduce_inv n Σ Γ t raw' : reduce n Σ Γ t = Some raw' ->
+  exists P, reduce_front n Σ Γ t = Some P /\ reduce_readback P (reduce_run n P) = Some raw'.
+Proof. unfold reduce. destruct (reduce_front n Σ Γ t) as [P|] eqn:EP; [|discriminate]. intros H. exists P. split; [reflexivity|exact H]. Qed.
+
+Lemma reduce_intro n Σ Γ t P raw' : reduce_front n Σ Γ t = Some P ->
+  reduce_readback P (reduce_run n P) = Some raw' -> reduce n Σ Γ t = Some raw'.
+Proof. intros E H. unfold reduce. rewrite E. exact H. Qed.
+
+Lemma reduce_front_facts n Σ Γ t P : reduce_front n Σ Γ t = Some P -> LazyFrontFacts.front_facts Σ Γ t P.
+Proof. unfold reduce_front. apply LazyFrontFacts.lazy_front_facts. Qed.
+
+Lemma reduce_front_ok n Σ Γ t P : env_front Σ Γ -> reduce_front n Σ Γ t = Some P ->
+  front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (LazyFrontFacts.tbl_mem (lp_lists P)).
+Proof. unfold reduce_front. intros HE. apply (lazy_front_ok Σ Γ HE). Qed.
 
 (** ** L2: fuel monotonicity *)
 
