@@ -154,7 +154,7 @@ Definition template_split_comparison_branch (request : template_partial_obligati
      match p.(origin_request).(problem_kind) with
      | CompareValue => template_split_value_neutral_frame wfΣ hInj hNorm hComparison p evidence selected = None /\
          template_split_function_view p = None /\
-         template_split_record_view wfΣ hInj hNorm hComparison p = None /\
+         template_split_record_view p = None /\
          template_split_constructor_view p = None /\
          template_split_cofix_view wfΣ hInj hNorm hComparison p = None /\
          template_split_cofix_spines_view wfΣ hInj hNorm hComparison p = None /\
@@ -401,7 +401,7 @@ Proof.
                             apply (template_split_joint_value child kind).
                             exact (earlier (principal_core (partial_comparison (simulation_value child)))
                               residual selected smaller).
-                    +++ destruct (template_split_record_view wfΣ hInj hNorm hComparison p)
+                    +++ destruct (template_split_record_view p)
                           as [record_frame|] eqn:records.
                         { apply (template_split_record_frame_agreement wfΣ hInj hNorm hComparison translated
                             p record_frame value proof_sort probe evidence represented).

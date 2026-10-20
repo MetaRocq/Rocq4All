@@ -95,13 +95,12 @@ Assigned types reduce through their original retained traces. Subject reduction
 at types without function or record eta descends to strictly smaller endpoint
 forests, including when the endpoints take an early shortcut.
 
-Function eta also reduces both subjects before entering their own binders.
-The eta-body forest is strictly smaller than the retained endpoint forest,
-which is bounded by the original one.
+Function and record eta also reduce both subjects before comparing their
+bodies or projections. Their recursive forests are strictly smaller than the
+retained endpoint forest, which is bounded by the original one.
 
-The remaining branch premise concerns value comparison: subject reduction for
-record eta, additional mismatches, and coverage of the exposed
-value classifiers. There are no remaining type or neutral branches in this
+The remaining branch premise concerns value comparison: additional mismatches
+and coverage of the exposed value classifiers. There are no remaining type or neutral branches in this
 premise. Their argument and branch comparisons still rely on the shared
 induction, so `template_split_joint_induction` is not yet a global termination theorem.
 
@@ -120,6 +119,9 @@ uses these endpoints to prove subject reduction at types without eta.
 [`TemplateConversionTwoContextsFunctionReduction.v`](TemplateConversionTwoContextsFunctionReduction.v)
 uses the same endpoint certificates for function eta. Its classifier reads only
 product metadata; the subjects need not already be weak-head normal.
+The record classifier likewise reads only type metadata. The record field walk
+in [`TemplateConversionTwoContextsRecords.v`](TemplateConversionTwoContextsRecords.v)
+is applied to projections of the retained endpoints.
 
 [`TemplateConversionTwoContextsProgress.v`](TemplateConversionTwoContextsProgress.v)
 proves sort-comparison agreement, product agreement from strictly smaller
