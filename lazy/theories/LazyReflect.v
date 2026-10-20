@@ -1221,6 +1221,65 @@ Proof.
   destruct (nth_error P (#|P| - S i)) eqn:E; [|apply nth_error_None in E; lia]. cbn. now rewrite lift0.
 Qed.
 
+(** ** 9e. ι on the IL side *)
+
+Fixpoint ibodies (f : nat -> T.term -> il) (np : nat) (bs : list (option T.term)) : list (option il) :=
+  match bs with
+  | [] => []
+  | b :: bs' => option_map (f (#|bs'| + np)) b :: ibodies f np bs'
+  end.
+
+Lemma map_snd_ctx_trans f np (ctx : list (aname * option T.term)) :
+  map snd (ctx_trans f np ctx) = ibodies f np (map snd ctx).
+Proof. unfold ctx_trans. induction ctx as [|[na b] ctx IH]; cbn; [reflexivity|]. rewrite IH, length_map. reflexivity. Qed.
+
+Lemma iassum_nassum_ctx_trans f np (ctx : list (aname * option T.term)) :
+  iassum (ctx_trans f np ctx) = nassum_b (map snd ctx).
+Proof. unfold ctx_trans. induction ctx as [|[na [b|]] ctx IH]; cbn; congruence. Qed.
+
+Fixpoint bnobad (lvl : nat) (Σ : E.global_declarations) (np : nat) (bs : list (option T.term)) : Prop :=
+  match bs with
+  | [] => True
+  | b :: bs' => bnobad lvl Σ np bs' /\
+      match b with Some b => Forall (fun x => x <> Lbad) (leaves_at lvl Σ (#|bs'| + np) b) | None => True end
+  end.
+
+Section IotaIL.
+Variables (Σ : E.global_declarations) (tb : tables) (l : nat).
+Local Abbreviation tsS := (trans_at Σ tb (S l) strict_policy).
+Local Abbreviation tsl := (trans_at Σ tb l strict_policy).
+
+Lemma tr_closed_depth lvl X d b : closedn X b = true -> trans_at Σ tb lvl strict_policy (X + d) b = trans_at Σ tb lvl strict_policy X b.
+Proof.
+  intros Hc. rewrite <- (lift_closed b d X Hc) at 1. eapply tr_lift; [apply iclosed_tr|].
+  intros j [Hj|Hj]; unfold trv, lvar.
+  - destruct (Nat.leb_spec X j); [lia|]. destruct (Nat.ltb_spec j (X + d)), (Nat.ltb_spec j X); try lia. reflexivity.
+  - destruct (Nat.leb_spec X j); [|lia]. destruct (Nat.ltb_spec (d + j) (X + d)), (Nat.ltb_spec j X); try lia.
+    do 3 f_equal. lia.
+Qed.
+
+Lemma ictx_bridge : forall bs rf σ d, bclosed #|σ| bs = true -> bnobad l Σ #|σ| bs -> #|rf| = nassum_b bs ->
+  forallb (fun x => iclosed 0 (tsS d x)) σ = true -> forallb (fun x => iclosed 0 (tsS d x)) rf = true ->
+  map (tsS d) (actx_s σ bs rf) = ictx_subst (List.rev (map (tsS d) σ)) (ibodies tsl #|σ| bs) (map (tsS d) rf) /\
+  forallb (fun x => iclosed 0 (tsS d x)) (actx_s σ bs rf) = true.
+Proof.
+  induction bs as [|[b|] bs IH]; intros rf σ d Hc Hn Hl Hσ Hrf;
+    cbn [actx_s bclosed bnobad nassum_b ibodies map forallb ictx_subst option_map] in *; bsplit; destruct Hn as [Hn Hb].
+  - auto.
+  - destruct (IH rf σ d H Hn Hl Hσ Hrf) as [E Hs].
+    assert (Hcl : forallb (fun x => iclosed 0 (tsS d x)) (actx_s σ bs rf ++ σ) = true) by (rewrite forallb_app, Hs, Hσ; reflexivity).
+    pose proof (tr_subst Σ tb (S l) b (actx_s σ bs rf ++ σ) 0 d Hcl) as Es. cbn [Nat.add] in Es.
+    rewrite length_app, length_actx_s in Es by exact Hl.
+    rewrite tr_closed_depth in Es by exact H0. rewrite (tr_stab l Σ tb strict_policy b (#|bs| + #|σ|) Hb) in Es.
+    rewrite Es, map_app, E, rev_involutive. split; [reflexivity|].
+    rewrite Hs, andb_true_r. apply isubst_iclosed.
+    + rewrite <- E, <- map_app, forallb_map. exact Hcl.
+    + rewrite length_app, <- E, !length_map, length_actx_s by exact Hl. rewrite Nat.add_0_r. apply iclosed_tr.
+  - destruct rf as [|a rf]; cbn [length map forallb ictx_subst] in *; [discriminate|]. bsplit.
+    destruct (IH rf σ d H Hn ltac:(lia) Hσ H2) as [E Hs]. rewrite E. cbn [forallb]. rewrite H1, Hs. auto.
+Qed.
+End IotaIL.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
