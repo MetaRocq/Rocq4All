@@ -963,6 +963,46 @@ Ltac fsplitL := repeat match goal with
   | H : Forall _ (concat (map _ _)) |- _ => apply Forall_concat_map_inv in H
   end.
 
+(** ** 9b. Fixpoints: unfolding and the relevance of the recursive argument *)
+
+Section FixFacts.
+Variables (Σ : E.global_declarations) (tb : tables) (lvl : nat).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+Definition fixmap d (mfix : B.mfixpoint T.term) :=
+  map (fun df => (df.(B.dname), ts d df.(B.dtype), df.(B.rarg), ts (#|mfix| + d) df.(B.dbody))) mfix.
+
+Lemma fix_rel_ok_ts d mfix i : forallb (fun df => rfrag Σ df.(B.dtype)) mfix = true ->
+  fix_rel_ok (fixmap d mfix) i = true -> tred_fix_relevance mfix i = Some Relevant.
+Proof.
+  unfold fix_rel_ok, fixmap, tred_fix_relevance. rewrite nth_error_map. intros Hf.
+  destruct (nth_error mfix i) as [df|] eqn:E; cbn; [|discriminate].
+  unfold fd_rel_ok; cbn. apply nth_error_In in E. apply forallb_forall with (x := df) in Hf; [|exact E].
+  rewrite itele_binder_ts by exact Hf. destruct (tred_telescope_binder _ _) as [na|]; cbn; [|discriminate].
+  unfold rel_ok_binder. destruct (binder_relevance na); [reflexivity|discriminate].
+Qed.
+
+Lemma ts_recursive_subst d mfix : map (ts d) (tred_recursive_subst false mfix) = ifix_subst (fixmap d mfix).
+Proof.
+  unfold tred_recursive_subst, ifix_subst. cbv beta. unfold fixmap at 2. rewrite length_map.
+  induction #|mfix| as [|n IHn]; cbn; [reflexivity|]. rewrite IHn, tr_fix. reflexivity.
+Qed.
+
+Lemma iunfold_fix_ts d mfix i narg fn' : iclosed 0 (Ifix (fixmap d mfix) i) = true ->
+  iunfold_fix (fixmap d mfix) i = Some (narg, fn') ->
+  exists fn, tred_unfold false mfix i = Some (narg, fn) /\ fn' = ts d fn.
+Proof.
+  intros Hc. unfold iunfold_fix, tred_unfold. unfold fixmap at 1. rewrite nth_error_map.
+  destruct (nth_error mfix i) as [df|] eqn:E; cbn; [|discriminate]. intros [= <- <-].
+  eexists; split; [reflexivity|].
+  pose proof (tr_subst Σ tb lvl (B.dbody df) (tred_recursive_subst false mfix) 0 d) as Es. cbn [Nat.add] in Es.
+  rewrite Es, ts_recursive_subst.
+  - unfold tred_recursive_subst. f_equal. f_equal. clear. induction #|mfix|; cbn; auto.
+  - unfold tred_recursive_subst. generalize #|mfix|. intros n. induction n; cbn; [reflexivity|].
+    rewrite IHn, tr_fix, andb_true_r. exact Hc.
+Qed.
+End FixFacts.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
@@ -1127,5 +1167,52 @@ Proof.
     + constructor. apply rt_fix_body. rewrite <- app_assoc in r. exact r.
     + rewrite tr_fix, !map_app, !length_app. reflexivity.
 Qed.
+
+Lemma reflect_app f args : reflects f -> Forall reflects args -> reflects (tApp f args).
+Proof.
+  intros IHf IHa d Δ Y HΔ Hf HL Hc. subst d. rewrite tr_app_strict in Hc. rewrite lv_app in HL. fsplitL.
+  cbn in Hf. bsplit. fall.
+  match goal with H : isApp f = false |- _ => rename H into Hna end.
+  assert (Hne : args <> []) by (destruct args; [discriminate|congruence]).
+  apply cred_spine in Hc as [(h' & Hh & ->)|[(l1 & a & a' & l2 & El & Ha & ->)|(l1 & l2 & Z & El & Hn & Hz & Hcl & ->)]].
+  - use_ih IHf Δ f_1. exists (mkApps f_1 args). split; [constructor; now constructor|]. now rewrite tr_mkApps.
+  - destruct (map_eq_app_cons _ _ _ _ _ El) as (A1 & x & A2 & -> & <- & <- & <-). fsplitL.
+    match goal with H : reflects x |- _ => use_ih H Δ x_1 end. exists (tApp f (A1 ++ x_1 :: A2)). split; [constructor; now constructor|].
+    rewrite tr_app_strict, map_app. reflexivity.
+  - apply map_eq_app in El as (L1 & L2 & -> & E1 & E2). subst l1 l2.
+    assert (Hcases : (exists m j, f = tCoFix m j) \/ nonapp (ts #|Δ| f)).
+    { pose proof (ts_nonapp_head Σ tb lvl #|Δ| f ltac:(assumption) Hna) as Hh. destruct f; eauto. }
+    destruct Hcases as [(m & j & ->)|Hh].
+    { exfalso. rewrite tr_cofix, <- mkIApps_app in Hz. cbn [delay strict_policy] in Hz.
+      apply ihead_spine in Hz.
+      - destruct Hz as [(? & ? & ? & ? & E & _)|(? & ? & ? & ? & E & _)]; discriminate.
+      - intros ? ? ?; discriminate.
+      - intros E; apply app_eq_nil in E as [_ E]; contradiction. }
+    destruct (ihead_spine rd glob F _ _ _ Hh Hn Hz)
+      as [(na & A' & b' & a' & Eh & El1 & _ & ->)|(mfix' & i' & narg & fn & Eh & _ & Hrel & Hu & Hic & ->)].
+    + (* β *)
+      destruct (ts_inv_lam Σ tb lvl _ _ _ _ _ ltac:(eassumption) Eh) as (A & b & -> & -> & ->).
+      destruct L1 as [|a [|? ?]]; cbn in El1; try discriminate. injection El1 as <-.
+      exists (mkApps (subst0 [a] b) L2). split; [constructor; constructor|].
+      rewrite tr_mkApps. f_equal.
+      pose proof (tr_subst Σ tb lvl b [a] 0 #|Δ|) as Es. cbn [Nat.add length map] in Es. rewrite Es; [reflexivity|].
+      cbn in Hcl |- *. bsplit. now rewrite H5.
+    + (* fix *)
+      destruct (ts_inv_fix Σ tb lvl _ _ _ _ ltac:(eassumption) Eh) as (mfix & -> & ->).
+      rewrite tr_fix in Hcl. rewrite iclosed_mkIApps in Hcl. apply andb_prop in Hcl as [Hcl _].
+      destruct (iunfold_fix_ts Σ tb lvl #|Δ| mfix i' narg fn Hcl Hu) as (fn0 & Hu0 & ->).
+      unfold iis_constructor in Hic. rewrite nth_error_map in Hic.
+      destruct (nth_error L1 narg) as [arg|] eqn:Ea; cbn in Hic; [|discriminate].
+      assert (Harg : In arg (L1 ++ L2)) by (apply in_or_app; left; eapply nth_error_In; eauto).
+      rewrite iis_ctor_app_ts in Hic by (match goal with H3 : Forall (fun x => rfrag Σ x = true) (L1 ++ L2) |- _ => eapply Forall_forall in H3; eauto end).
+      exists (mkApps fn0 (L1 ++ L2)). split.
+      * constructor. eapply rt_fix; eauto.
+        -- rewrite nth_error_app1; [exact Ea|]. apply nth_error_Some. congruence.
+        -- match goal with H2 : rfrag Σ (tFix mfix i') = true |- _ => cbn in H2; bsplit end.
+           eapply fix_rel_ok_ts; [|exact Hrel].
+           match goal with H6 : forallb _ mfix = true |- _ => rewrite forallb_forall in *; intros x Hx; specialize (H6 x Hx); bsplit; auto end.
+      * rewrite tr_mkApps, map_app, mkIApps_app. reflexivity.
+Qed.
+
 
 End Reflect.
