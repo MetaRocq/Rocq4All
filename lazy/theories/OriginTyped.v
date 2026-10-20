@@ -34,7 +34,20 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjecti
 (* Not imported: [EngineSpec.wf_sort] (a constructor of [whnf_s]) would
    shadow [PCUICTyping.wf_sort]. *)
 From MetaRocq.Lazy Require EngineSpec.
-From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCases PCUICEquality
+  PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICAnnotatedBeta PCUICWfUniverses PCUICCtxInst
+  PCUICConversionBoundary PCUICGlobalEnv PCUICContextSubst PCUICAnnotatedTypingBoundary PCUICLiftSubst PCUICAlphaAdmissible.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete
+  PCUICComputationalNormalSound PCUICAlphaCase PCUICNormalSound.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICContextConversionTyp PCUICWeakeningTyp PCUICSubstCongr PCUICClosedTyp.
+From MetaRocq.PCUIC Require Import PCUICCaseInstantiation PCUICSubslet PCUICSubstitution.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.SafeChecker Require Import PCUICCaseParameters PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
+  TemplateCaseTyping TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
+  TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness.
+From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateCaseCompleteness
+  TemplateCaseTyping TemplateConversionCase TemplateMetadataCompleteness TemplateAnnotationSearch.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -1519,6 +1532,188 @@ Proof.
 Qed.
 
 End GuardStability.
+
+
+(** ** The parameters of a case ([ra_case_par])
+
+    The right node's typing is rebuilt from the declaration: its predicate
+    and branch contexts by the safechecker's recovery lemmas
+    ([reconstructed_predicate_head], [recovered_predicate_context_wf],
+    [recovered_constructor_context_wf]), its branch types by
+    [branch_type_conversion_same_sort] below, and the comparison is then
+    [case_comparison_step].
+
+    [motive_spine_conversion_same_sort] and [branch_type_conversion_same_sort]
+    are normalization-free restatements of
+    [TemplateCaseCompleteness.reconstructed_motive_spine_conversion] and
+    [TemplateCaseCompleteness.reconstructed_branch_type_conversion]: the
+    originals take [DeepNormalizationIn] (and [Property1]) only to compare
+    the two predicates' sorts ([reconstructed_domain_sort]); a parameter step
+    leaves the sort unchanged, so the comparison is reflexivity
+    ([esort]).  The proofs are otherwise the originals, verbatim. *)
+
+Lemma motive_spine_conversion_same_sort {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ)
+    {Γ ci md id p p' c c'}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (shape : wf_predicate md id p) (shape' : wf_predicate md id p')
+    (instance : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
+    (instance' : consistent_instance_ext Σ md.(ind_universes) p'.(puinst))
+    (cache : eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) md id))
+    (cache' : eq_context_upto_names p'.(pcontext) (ind_predicate_context ci.(ci_ind) md id))
+    (ht : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) (tSort p.(psort)))
+    (ht' : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn) (tSort p'.(psort)))
+    (hc : typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (hc' : typing Σ Γ c' (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))))
+    (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))))
+    (subjects : cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (contexts : conv_ctx Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id p'))
+    (returns : cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      Conv p.(preturn) p'.(preturn) (tSort p.(psort)))
+    (esort : p'.(psort) = p.(psort)) :
+  cumulSpec0 typing Σ Γ Conv
+    (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c)
+    (case_type (case_predicate_context ci.(ci_ind) md id p') p' p'.(pindices) c') (tSort p.(psort)).
+Proof.
+  pose proof (hwΓ := typing_wf_local hc).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [s head].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [s' head'].
+  pose proof (walk := typed_inductive_arguments wfΣ declared head).
+  pose proof (walk' := typed_inductive_arguments wfΣ declared head').
+  pose proof (hw := typing_wf_local ht).
+  pose proof (hw' := typing_wf_local ht').
+  destruct (reconstructed_predicate_spine_substitutions wfΣ hwΓ declared shape shape'
+    instance instance' hw hw' cache cache' walk walk' hc hc' instances arguments subjects)
+    as [σ [σ' [sub [sub' substitutions]]]].
+  pose proof (rightAtLeft := context_cumulativity_typing (wfΣ := wfΣ)
+    (conv_ctx_cumul_ctx contexts) hw ht').
+  unfold case_type, case_motive.
+  exact (annotated_motive_spine_conversion wfΣ hwΓ ht ht'
+    (predicate_ctx_inst (wfΣ := wfΣ) hwΓ declared shape instance hw cache walk hc)
+    (predicate_ctx_inst (wfΣ := wfΣ) hwΓ declared shape' instance' hw' cache' walk' hc')
+    sub sub' substitutions contexts returns ltac:(rw esort; apply compare_sort_refl)).
+Qed.
+
+
+Section BranchTypes.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+
+Theorem branch_type_conversion_same_sort {Γ ci md id p params' ret' ps' i cd br}
+    (hwΓ : wf_local Σ Γ)
+    (declared : declared_constructor Σ (ci.(ci_ind), i) md id cd)
+    (shape : wf_predicate md id p)
+    (instance : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
+    (cache : eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) md id))
+    (cached : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd))
+    (parameters : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ p.(pparams) params'
+      (List.rev (subst_instance p.(puinst) md.(ind_params))))
+    (hret : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      p.(preturn) (tSort p.(psort)))
+    (returns : cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      Conv p.(preturn) ret' (tSort p.(psort)))
+    (esort : ps' = p.(psort)) :
+  let p' := {| puinst := p.(puinst); pparams := params'; pcontext := p.(pcontext);
+    preturn := ret'; psort := ps'; pindices := p.(pindices) |} in
+  let ptm := case_motive (case_predicate_context ci.(ci_ind) md id p) p in
+  let ptm' := case_motive (case_predicate_context ci.(ci_ind) md id p') p' in
+  typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') ret' (tSort ps') ->
+  typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cd).1)
+    (case_branch_type ci.(ci_ind) md id p br ptm i cd).2 (tSort p.(psort)) ->
+  cumulSpec0 typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p' br ptm' i cd).1) Conv
+    (case_branch_type ci.(ci_ind) md id p br ptm i cd).2
+    (case_branch_type ci.(ci_ind) md id p' br ptm' i cd).2 (tSort p.(psort)).
+Proof.
+  intros p' ptm ptm' hret' sorted.
+  pose proof (oldParameters := cumul_ctx_inst_left parameters).
+  assert (shape' : wf_predicate md id p').
+  { destruct shape as [count names]. split; [|exact names]. cbn.
+    pose proof (length := All2_length (cumul_ctx_inst_All2 parameters)). cbn in count. lia. }
+  pose proof (oldConstructor := canonical_branch_constructor_from_sorted_branch wfΣ
+    hwΓ declared shape instance oldParameters cache cached (typing_wf_local hret) sorted).
+  cbn zeta in oldConstructor. rw (case_branch_context_eq cached) in oldConstructor.
+  destruct (reconstructed_branch_constructor wfΣ hwΓ declared instance cached parameters oldConstructor)
+    as [[newConstructor constructors] [branchContexts heads]].
+  pose (Δ := inst_case_branch_context p' br).
+  pose (n := #|cd.(cstr_args)|).
+  pose (indices := fun pars => map (subst (List.rev pars) n)
+    (map (expand_lets_k (subst_instance p.(puinst) md.(ind_params)) n)
+      (map (subst_instance p.(puinst)) cd.(cstr_indices)))).
+  pose (ctor := fun pars => tConstruct ci.(ci_ind) i p.(puinst)
+    (map (lift0 n) pars ++ to_extended_list cd.(cstr_args))).
+  pose proof (hwΔ := typing_wf_local newConstructor).
+  change (wf_local Σ (Γ ,,, Δ)) in hwΔ.
+  assert (size : #|Δ| = n).
+  { unfold Δ. rw inst_case_branch_context_length.
+    pose proof (length := All2_length cached). now rw cstr_branch_context_length in length. }
+  destruct (cumul_typing wfΣ _ Conv _ _ _ heads) as [oldHead newHead].
+  destruct (property1_ind_injective hInj (Γ ,,, Δ) ci.(ci_ind) p.(puinst) p.(puinst)
+    _ _ _ _ _ oldHead newHead heads)
+    as [md0 [id0 [declared0 [cu0 [cu0' [instances fullArguments]]]]]].
+  assert (same : md0 = md /\ id0 = id).
+  { exact (declared_inductive_inj
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) (proj1 declared))
+      (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared0)). }
+  destruct same as [-> ->].
+  assert (typedArguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) (Γ ,,, Δ)
+    (map (lift0 n) p.(pparams) ++ indices p.(pparams))
+    (map (lift0 n) params' ++ indices params') (List.rev (ind_telescope md id p.(puinst)))).
+  { eapply cumul_ctx_inst_impl; [exact fullArguments|]. intros a a' A compared.
+    exact (compared, cumul_typing wfΣ _ Conv _ _ _ compared). }
+  pose (lp := {| puinst := p.(puinst); pparams := map (lift0 n) p.(pparams);
+    pcontext := p.(pcontext); preturn := lift n #|case_predicate_context ci.(ci_ind) md id p| p.(preturn);
+    psort := p.(psort); pindices := indices p.(pparams) |}).
+  pose (lp' := {| puinst := p.(puinst); pparams := map (lift0 n) params';
+    pcontext := p.(pcontext); preturn := lift n #|case_predicate_context ci.(ci_ind) md id p'| ret';
+    psort := ps'; pindices := indices params' |}).
+  assert (leftShape : wf_predicate md id lp).
+  { destruct shape as [count names]. split; [now cbn; rw length_map|exact names]. }
+  assert (rightShape : wf_predicate md id lp').
+  { destruct shape' as [count names]. split; [now cbn; rw length_map|exact names]. }
+  assert (leftContext : case_predicate_context ci.(ci_ind) md id lp =
+    lift_context n 0 (case_predicate_context ci.(ci_ind) md id p)).
+  { symmetry. exact (lift_recovered_predicate_context wfΣ n (proj1 declared) shape). }
+  assert (rightContext : case_predicate_context ci.(ci_ind) md id lp' =
+    lift_context n 0 (case_predicate_context ci.(ci_ind) md id p')).
+  { symmetry. exact (lift_recovered_predicate_context wfΣ n (proj1 declared) shape'). }
+  assert (leftReturn : typing Σ ((Γ ,,, Δ) ,,, case_predicate_context ci.(ci_ind) md id lp)
+    lp.(preturn) (tSort p.(psort))).
+  { rw leftContext. unfold lp; cbn. rw -size. exact (weakening_typing (wfΣ := wfΣ) hwΔ hret). }
+  assert (rightReturn : typing Σ ((Γ ,,, Δ) ,,, case_predicate_context ci.(ci_ind) md id lp')
+    lp'.(preturn) (tSort ps')).
+  { rw rightContext. unfold lp'; cbn. rw -size. exact (weakening_typing (wfΣ := wfΣ) hwΔ hret'). }
+  assert (sizes : #|case_predicate_context ci.(ci_ind) md id p| =
+    #|case_predicate_context ci.(ci_ind) md id p'|).
+  { rw (case_predicate_context_length shape) (case_predicate_context_length shape'). reflexivity. }
+  assert (liftedReturns : cumulSpec0 typing Σ
+    ((Γ ,,, Δ) ,,, case_predicate_context ci.(ci_ind) md id lp) Conv lp.(preturn) lp'.(preturn)
+    (tSort p.(psort))).
+  { rw leftContext. unfold lp, lp'; cbn. rw -size -sizes.
+    exact (weakening_cumulSpec0 (wfΣ := wfΣ) hwΔ
+      (wf_local_closed_context (typing_wf_local hret)) returns). }
+  pose proof (predicateContexts := predicate_context_conversion_from_spines wfΣ (proj1 declared)
+    leftShape rightShape instance instance (typing_wf_local leftReturn) (typing_wf_local rightReturn)
+    cache cache instances typedArguments).
+  pose proof (comparison := motive_spine_conversion_same_sort wfΣ
+    (proj1 declared) leftShape rightShape instance instance cache cache leftReturn rightReturn
+    (cumul_typing wfΣ _ Conv _ _ _ constructors).1 newConstructor instances typedArguments
+    constructors predicateContexts liftedReturns esort).
+  unfold case_type, case_motive in comparison.
+  rw leftContext rightContext in comparison.
+  unfold lp, lp' in comparison. cbn in comparison.
+  rw case_branch_type_fst (case_branch_context_eq (p := p') cached).
+  change (cumulSpec0 typing Σ (Γ ,,, Δ) Conv
+    (case_branch_type ci.(ci_ind) md id p br ptm i cd).2
+    (case_branch_type ci.(ci_ind) md id p' br ptm' i cd).2 (tSort p.(psort))).
+  unfold case_branch_type, case_branch_type_gen, ptm, ptm', case_motive. cbn.
+  rw !lift_it_mkLambda_or_LetIn !Nat.add_0_r. cbn. exact comparison.
+Qed.
+
+End BranchTypes.
 
 (** ** The typed origin lemma, modulo the parameter congruence of a case *)
 Theorem red1a_cumul_but_case_par {cf : checker_flags} {Σ : global_env_ext}
