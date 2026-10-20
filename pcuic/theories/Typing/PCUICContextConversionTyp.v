@@ -501,7 +501,7 @@ Proof using wfΣ.
              (ihc _ h w) e (ctx_inst_cc hpars h w) (ihs _ h w) hcompat).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix Γ' h w.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs Γ' h w.
     destruct (wfl_cc wffixctx h w) as [wf' h'].
     eapply type_Fix.
     + exact w.
@@ -510,6 +510,7 @@ Proof using wfΣ.
     + exact (all_on_def_type_cc hmfixt h w).
     + exact (all_on_def_body_cc hmfixb h' wf').
     + exact wffix.
+    + eapply All_impl; [exact hobs|]. intros ob [_ ih]. exact (ih _ h w).
 
   (* T13. type_CoFix *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix Γ' h w.
@@ -686,7 +687,7 @@ Proof using wfΣ.
 
   (* C15. cumul_Fix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf Γ' h w.
+      wf1 wf2 hmf hob1 hob2 Γ' h w.
     destruct (wfl_cc wfc1 h w) as [w1 h1].
     destruct (wfl_cc wfc2 h w) as [w2 h2].
     eapply cumul_Fix.
@@ -701,6 +702,8 @@ Proof using wfΣ.
     + exact wf1.
     + exact wf2.
     + exact (cumul_mfixpoint_cc wfc1 hmf h w).
+    + eapply All_impl; [exact hob1|]. intros ob [_ ih]. exact (ih _ h w).
+    + eapply All_impl; [exact hob2|]. intros ob [_ ih]. exact (ih _ h w).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2

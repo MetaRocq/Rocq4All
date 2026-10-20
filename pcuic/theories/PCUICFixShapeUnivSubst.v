@@ -467,3 +467,28 @@ Lemma cofix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) Γ m
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   cofix_guard Σ Γ mfix -> cofix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
 Proof. intros _ h. apply guard_structural in h. discriminate h. Qed.
+
+(** ** The obligations premise under universe instantiation *)
+
+Lemma ob_lambda_si u ob : ob_lambda (si_ob u ob) = subst_instance u (ob_lambda ob).
+Proof. rw /ob_lambda /si_ob /= subst_instance_it_mkLambda_or_LetIn //. Qed.
+
+Lemma ob_pi_si u ob : ob_pi (si_ob u ob) = subst_instance u (ob_pi ob).
+Proof. rw /ob_pi /si_ob /= subst_instance_it_mkProd_or_LetIn //. Qed.
+
+Lemma fix_obligations_All_si {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
+  {P Q : fix_obligation -> Type} :
+  fix_guard Σ Γ mfix ->
+  All P (fix_obligation_list Σ mfix) ->
+  (forall ob, P ob -> Q (si_ob u ob)) ->
+  All Q (fix_obligation_list ((Σ.1, univs) : global_env_ext) (subst_instance_mfix mfix u)).
+Proof.
+  intros h hP hPQ. apply guard_structural in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
+  have e' := fix_obligations_si (Σ := Σ.1) (wfΣ := wfΣ) mfix u _ e.
+  have e1 : fix_obligation_list Σ mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  have e2 : fix_obligation_list ((Σ.1, univs) : global_env_ext) (subst_instance_mfix mfix u) = map (si_ob u) l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e'). }
+  rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
+Qed.

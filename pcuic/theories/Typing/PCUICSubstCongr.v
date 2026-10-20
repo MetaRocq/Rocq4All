@@ -782,7 +782,7 @@ Proof using All.
      premises are established at [Δ'] by ordinary substitution and moved over
      by [context_cumulativity_typing], and the pointwise congruence is the
      induction hypotheses at [conv_subst_app] of the fix context. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
       Γ' Δ Δ' σ σ' h.
     pose proof (hfc := conv_subst_app (Ξ := fix_context mfix) h wffixctx).
     pose proof (wfcL := cs_wf hfc).
@@ -848,6 +848,12 @@ Proof using All.
       (* the recorded sort is untouched by the substitution, and the
          congruence now COMPARES it *)
       * reflexivity.
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
+      intros ob [ht _]. cbv beta. rw ob_lambda_inst ob_pi_inst.
+      exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs).
+      intros ob [ht _]. cbv beta. rw ob_lambda_inst ob_pi_inst.
+      exact (cs_prime h ht).
 
   (* T13. type_CoFix.  As T12. *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix

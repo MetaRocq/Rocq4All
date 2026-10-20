@@ -1195,7 +1195,7 @@ Proof.
     + exact (eq_sym e0).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix P Δ f hf.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs P Δ f hf.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * apply hf.
@@ -1218,6 +1218,9 @@ Proof.
         { reflexivity. }
         apply urenaming_context. apply hf.
       * now eapply rename_wf_fixpoint.
+      * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs).
+        intros ob [_ ih]. cbv beta. rw ob_lambda_rename ob_pi_rename.
+        exact (ih _ _ _ hf).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -1563,7 +1566,7 @@ Proof.
 
   (* C15. cumul_Fix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf P Δ f hf hΓ.
+      wf1 wf2 hmf hob1 hob2 P Δ f hf hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hmf)).
     assert (hdtype : All (fun d => on_free_vars (shiftnP #|Γ| xpred0) d.(dtype)) mfix).
     { eapply All_impl; [exact hty1|]. intros d hd.
@@ -1630,6 +1633,10 @@ Proof.
       * exact hrarg.
       * exact hname.
       * exact hsort.
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1).
+      intros ob [_ ih]. cbv beta. rw ob_lambda_rename ob_pi_rename. exact (ih _ _ _ hf).
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2).
+      intros ob [_ ih]. cbv beta. rw ob_lambda_rename ob_pi_rename. exact (ih _ _ _ hf).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
