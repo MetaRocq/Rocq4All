@@ -1,11 +1,12 @@
 (* Distributed under the terms of the MIT license. *)
 (** * LazyFrontFacts.v — the front end's facts (WP-D2)
 
-    il2's [TransFront.front_facts] (C44 F1, [TransFront.v:24-52]) for the
-    restated front end [LazyFront.lazy_front]: one record of the facts
-    the engine's proofs (WP-D1, WP-D3, WP-D4) read about a program [P]
-    the front end built, proved once ([lazy_front_facts]); the consumers use
-    the fields only, never the builder.
+    il2's [TransFront.front_ok] (C44 F1, [TransFront.v:24-52]) for the
+    restated front end [LazyFront.lazy_front], here [front_facts]: the
+    facts about a program [P] the front end built that follow from the
+    builder alone, proved once ([lazy_front_facts]).  The interface the
+    engine's proofs consume ([front_ok], the WP-D1 review's packaging) is
+    [LazyFrontOk.v], built from these fields.
 
     The leaves the tables cover are the MEMBERS of the table lists
     ([tbl_mem (lp_lists P)]: an atom of [l_atoms], a constructor of
@@ -16,9 +17,9 @@
     ([fo_ctor], [fo_proj]).  This is the predicate [L] of D1's
     [front_hyps] and the [LIs] of D3's [il_to_tterm_trans].
 
-    Part 1 (this file, sections 1-6): the facts that follow from
-    [lazy_front = Some P] alone.  Part 2 ([LazyFrontTotal.v]): the front
-    end answers [Some] on typed input. *)
+    Then: [LazyFrontTotal.v] (the front end answers on good input),
+    [LazyFrontEnv.v] (good input from syntactic conditions on the goal and
+    the environment), [LazyFrontOk.v] (the packaged interface). *)
 
 From Stdlib Require Import List Arith Lia PArith Bool.
 From MetaRocq.Utils Require Import utils.

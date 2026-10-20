@@ -20,7 +20,7 @@
     Section 1: the code of a term is scoped ([iscoped]) when its leaves
     are.  Section 2: the search terminates within [closure_cost R] steps
     and emits children before parents.  Section 3: the theorem.  The
-    discharge of [front_input] on typed input is [LazyFrontTyped.v]. *)
+    discharge of [front_input] from syntactic conditions is [LazyFrontEnv.v]. *)
 
 From Stdlib Require Import List Arith Lia PArith Bool.
 From MetaRocq.Utils Require Import utils.

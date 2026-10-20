@@ -1387,3 +1387,29 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
   6. → C3 `whnf_s_origin`.
 
   **L3:** `sn_cred_code` + C3 `acc_red1t` + `eval_halts`. **L2:** `trbw_mono`. **Typing-side obligations for D4:** `pfrag Σ (trans t)`, Hprod, Hneu, ASort unapplied, ACofix applied.
+
+## WP-D2 notes
+
+(Executor's record; packet: `lazy/gates/WP-D2.md`.)
+
+- **Files**: `LazyFrontFacts.v` (builder facts, `lazy_front_facts`), `LazyFrontTotal.v`
+  (`code_ok`, `closure_done`, `lazy_front_some`), `LazyFrontEnv.v` (`tsyn`, `below`,
+  rank, `lazy_front_total_syn`), `LazyFrontOk.v` (the D1 review's `pfrag`/`leaf_ok`/`front_ok`,
+  `front_ok_hyps`, `front_ok_LIs`, Hatoms/Hcase table halves, `lazy_front_ok`, `lazy_front_total`).
+  Print Assumptions: the three primitive types only.
+- **Program-leaf predicate** = table membership `tbl_mem (lp_lists P)`; it gives D1's `L`
+  and D3's `LIs`.
+- **`pnode` adds the fixpoint index bound** (`i < #|mfix|`) to the review's text: `ifix_ok`
+  (hence `lp_ok`) checks it, so the front end's totality needs it; typed fixpoints have it.
+- **Deviation, size hypothesis**: `front_small` (the search's exact step budget over the
+  reachable atoms ≤ 2^30) is a premise of totality. L3 as stated in EngineSpec has none. Either
+  L3 gains it or the closure's bound is taken from `reduce`'s fuel (B1/D4 change). Planner's call.
+- **Environment hypothesis** `env_front` (constant bodies `pfrag`/closed/below their position,
+  hypothesis bodies `pfrag`, branch-context let-bodies `tsyn`/closed/below their inductive,
+  `decl_ok`): stated, not derived from `wf Σ`. Remaining: R1 `pfrag (trans t)` from typing
+  (needs the unconditional `case_shape_ready`), R2 `env_front` from `wf`; see the packet.
+- **"Never AHole"** is not a table fact (AHole is a member whenever a cofixpoint occurs); it is a
+  shape fact of the translation for D4.
+- **Kernel note**: lemmas about the closure are stated over an abstract state `C` and only
+  instantiated with `closure …` through `generalize`; otherwise `Qed` overflows the kernel stack
+  (it runs the 2^30-step search).
