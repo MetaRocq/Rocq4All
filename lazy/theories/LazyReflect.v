@@ -25,8 +25,8 @@ Module T := Ast.
 Module E := Ast.Env.
 Module B := TemplateBasicAst.
 
-Create HintDb tr.
-Create HintDb lv.
+Create Rewrite HintDb tr.
+Create Rewrite HintDb lv.
 
 Lemma Forall_concat_map_inv {A B} (P : B -> Prop) (g : A -> list B) l :
   Forall P (concat (map g l)) -> Forall (fun x => Forall P (g x)) l.
@@ -1272,8 +1272,8 @@ Lemma ictx_bridge : forall bs rf σ d, bclosed #|σ| bs = true -> bnobad l Σ #|
   forallb (fun x => iclosed 0 (tsS d x)) (actx_s σ bs rf) = true.
 Proof.
   induction bs as [|[b|] bs IH]; intros rf σ d Hc Hn Hl Hσ Hrf;
-    cbn [actx_s bclosed bnobad nassum_b ibodies map forallb ictx_subst option_map] in *; bsplit; destruct Hn as [Hn Hb].
-  - auto.
+    cbn [actx_s bclosed bnobad nassum_b ibodies map forallb ictx_subst option_map] in *; bsplit;
+    [auto|destruct Hn as [Hn Hb]..].
   - destruct (IH rf σ d H Hn Hl Hσ Hrf) as [E Hs].
     assert (Hcl : forallb (fun x => iclosed 0 (tsS d x)) (actx_s σ bs rf ++ σ) = true) by (rewrite forallb_app, Hs, Hσ; reflexivity).
     pose proof (tr_subst Σ tb (S l) b (actx_s σ bs rf ++ σ) 0 d Hcl) as Es. cbn [Nat.add] in Es.
