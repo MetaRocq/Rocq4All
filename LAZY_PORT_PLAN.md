@@ -796,3 +796,10 @@ BB5, Equations' `gcd`), name it before B2.
    runs `make mrproper` and a later `make` may still rebuild `utils`/
    `common` (it did here once, 5 min); `safechecker` stays consistent
    because the rebuild is deterministic.
+
+## 10. User decisions (2026-10-20)
+
+- **Q1 FixRel: yes.** Rocq4All's SProp is modelled after Lean, not Rocq; not unfolding a fixpoint on an irrelevant recursive argument is intended. Add the relevance premise to the IL calculus and the tree evaluator (WP-A2a/A2b).
+- **Q9 corpus: Rocq4All's own benchmark families plus il2's `Bench.v` rows**, so B2's numbers compare against both the current driver and Rocq's `lazy`.
+- **Q6 VM completeness: option (a).** η and proof irrelevance go into the VM's value comparison and are proved, as in Rocq's `vm_conv`; the fragment is not restricted to `vm_core`.
+- **Q2–Q5, Q7, Q8: as recommended.** Cofixpoints are inert, with cofix-under-proj in the driver wrapper. `pinvert` uses a front-end encoding. v1 keeps both `SN` and `DeepNormalizationIn`. `reduce` is pure in v1 (session in E4 if B2 shows the need; value-level interface out of scope). Driver termination stays with Rocq4All's owners. The port owns dev-drift fixes.
