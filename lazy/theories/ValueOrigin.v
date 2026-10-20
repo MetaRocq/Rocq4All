@@ -754,7 +754,8 @@ Theorem force_origin_off_split t A v x :
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A × typing Σ Γ u A ×
       (EngineSpec.whnf_s Σ Γ u + (iflex F (canon (decls := decls) tb (trans u)) /\ x = canon (decls := decls) tb (trans u) /\
-                                   Forall L (LazyFront.leaves_at lvl decls 0 (trans u)))) ∥.
+                                   Forall L (LazyFront.leaves_at lvl decls 0 (trans u)))) ×
+      @vrep_t cf Σ decls Γ tb L (ILLazyMachine.force_val v) u ∥.
 Proof.
   intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
   pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
@@ -769,9 +770,11 @@ Proof.
   pose proof (canon_back wfΣ translated Γ tb rd glob F body L FO hu HLu) as Eu.
   destruct (ihnf_nodelta_split rd F _ Hih) as [Hi|Hfl].
   - destruct (canon_whnf_ihnf hu HLu Hi) as [Hnf].
-    constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. split; [exact huA|]. left; exact Hnf.
+    constructor. exists u. split; [exact Eu|]. split; [exact ctu|]. split; [exact huA|]. split; [left; exact Hnf|].
+    exists r, B. split; [split; assumption|exact cru].
   - constructor. exists u. split; [exact Eu|]. split; [exact ctu|].
-    split; [exact huA|]. right. split; [exact Hfl|split; [reflexivity|exact HLu]].
+    split; [exact huA|]. split; [right; split; [exact Hfl|split; [reflexivity|exact HLu]]|].
+    exists r, B. split; [split; assumption|exact cru].
 Qed.
 
 End CoreOff.
@@ -947,7 +950,7 @@ Proof.
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
   destruct (force_origin_off_split wfΣ hInj translated (Γ0 ,,, Δ) (tbd #|Γ0 ,,, Δ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P)
     (LazyFront.lp_F P) (LazyFront.lp_body P) (Ld #|Γ0 ,,, Δ|) (LazyFront.lp_mr P) FO Emr' t A v x ht Hr Hne Hx)
-    as [(u & Eu & ctu & _ & hnf)].
+    as [(u & Eu & ctu & _ & hnf & _)].
   constructor. exists u. unfold vdecode. rewrite Hx, Eu. split; [reflexivity|]. split; [exact ctu|].
   destruct hnf as [hnf|[Hfl [Ex HLu]]]; [left; exact hnf|right; split; [exact Hfl|split; [rewrite Ex; reflexivity|exact HLu]]].
 Qed.

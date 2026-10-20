@@ -387,3 +387,54 @@ excludes and the readback does not restore).  `load_means1` takes
   are the CODES of typed terms convertible to their meanings.  So
   `apply_means` needs `mkApps s_f s_args` typed, a congruence through the
   witnesses (`cumul_App`-style along the spine).
+
+## 7. WP-V2' (spec v6): the invariant clauses on the instance
+
+File `lazy/theories/ValueInstance.v` (lv-V2, after merging `lazy-value`
+`c5f2c96ec`).  lv-V1 (`b3b893ce1`) is still v5-shaped (`whnf` with a δ
+flag, `decode` via `il_levels`), so the clauses are stated over V2's own
+copies of the operations: `vprog` (the front end's program + its
+declarations, loaded context, fuel, goal), `vload` (one goal: WP-B1's
+`reduce_front`, the goal value `vgoal`; any other list is declined),
+`vfresh`, `vwhnf'` (= `force_val`, no δ flag), `vdec` (= `vdecode` at
+`vtbd P d = tb_at (lp_tb) (lp_ng) (d - #|vp_ctx P|)`).
+
+Definitions: `vctx_ok decls P Γ := vp_decls P = decls ∧ reduce_front … =
+Some (vp_P P) ∧ ∃ Γ0 Δ, Γ = Γ0 ,,, Δ ∧ trans_local Γ0 = vp_ctx P ∧
+assumptions Δ`, and `vholds Σ decls P Γ v t := vctx_ok decls P Γ ∧ ∃ δ,
+vrep_at … Γ (vL P #|Γ|) δ v t ∧ vdec P #|Γ| v = Some (trans t)`.
+
+Proved, with v6's statement modulo G7 below: `holds_ctx`, `holds_means`,
+`ctx_ok_load`, `ctx_ok_push`, `whnf_idem`, `fresh_holds`, `load_holds`
+(per goal; lists of length ≠ 1 are declined by `vload`), `whnf_holds`
+(conclusion `whnf_s + vflex_head`), and `holds_lift` (with `spec_env`).
+Print Assumptions (all): the driver set (prim types, `proof_irrelevance`,
+`guard_checking`, `guard_checking_correct`).
+
+`holds_lift` needs NO change to `tb_at`.  The readback of a held value is
+itself the canonical code of a typed reduct (`trbw_sound` +
+`canon_ired`), so it reads back one level deeper as the lifted term
+(`tb_at_shift` + `tr_lift2` + `canon_back`).  A level at or above the
+depth never occurs in a held value.  The `tb_atom_of` underflow fix is
+needed only for v5's invariant-free `decode_lift`.
+
+**G7 (new spec gap).**  v6 declares `ctx_ok`, `holds` and `holds_clos` as
+`Parameter`s OUTSIDE `Section Spec`, so they cannot depend on `Σ` or on
+`declarations`.  Then `whnf_holds` is false for any instance with
+`load_holds`.  Load `P` from declarations `D1` (with `c := 0`) to get
+`holds P Γ v (tConst c)`.  Then in a `Σ` translating to `D2` (with
+`c := 1`), `whnf_holds` asks `tConst c ≅ 0`.  Fix, as in `ValueInstance.v`:
+- `ctx_ok : global_declarations -> prog -> context -> Prop`, which lets
+  `ctx_ok_load` pin `prog_decls P = declarations`;
+- `holds` and `holds_clos` take `{cf} (Σ : global_env_ext) (declarations)`,
+  since the invariant says "typed in `Σ`";
+- `holds_lift` takes `spec_env`, because weakening and `canon_ired` use
+  `wf Σ`.
+
+The other clauses keep their premises.
+
+Remaining for V3: the module ascription `LazyValueM <: VALUE_ENGINE` after
+the G7 fix.  `flex_head` is ValueSpec's inductive and `vflex_head` is its
+copy (identical constructors).  Re-target onto V1's v6 operations once
+they land: `vwhnf'`/`vdec`/`vfresh` are the plan §2.2 definitions.
+`load` over a goal list.

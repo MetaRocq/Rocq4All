@@ -815,3 +815,12 @@ touched except `_RocqProject.in`).
   refuse levels at or above the depth (for G1).  The loaded and injected
   values are thunks of codes.  Hypotheses stay B1's `AHyp`, and the depth
   lives in `tb_at` only (no renumbering in the front end).  Packet §6.
+- **V2' (spec v6)**: `lazy/theories/ValueInstance.v` defines the
+  instance's `ctx_ok`/`holds` and proves `holds_ctx`, `holds_means`,
+  `ctx_ok_load`, `ctx_ok_push`, `whnf_idem`, `fresh_holds`, `load_holds`
+  (one goal), `whnf_holds`, and `holds_lift` (no `tb_at` change needed: the
+  invariant makes the readback canonical).  This is over V2's copies of the
+  ops (lv-V1 is still v5-shaped).  New spec gap **G7**: `ctx_ok`/`holds`
+  are `Σ`/declarations-free in v6, which makes `whnf_holds` false across
+  environments.  Index them (and `holds_clos`) by the environment, and give
+  `holds_lift` `spec_env`.  Packet §7.
