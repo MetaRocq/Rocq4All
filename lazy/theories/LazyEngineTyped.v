@@ -501,3 +501,70 @@ Proof.
 Qed.
 
 End TypedObl.
+
+(** ** (2) The fragment: erasures of typed terms are [pfrag] *)
+
+Lemma nassum_map_context f (Δ : Ast.Env.context) :
+  LazyReflect.nassum_b (LazyReflect.bodies (TemplateBasicAst.map_context f Δ)) = LazyReflect.nassum_b (LazyReflect.bodies Δ).
+Proof. induction Δ as [|[na [b|] ty] Δ IH]; cbn; rw ?IH; reflexivity. Qed.
+
+Lemma tred_inductive_template ds ind : tred_inductive ds ind = template_inductive ds ind.
+Proof. unfold tred_inductive, template_inductive. rw tred_lookup_template. destruct (template_lookup ds _); reflexivity. Qed.
+
+Lemma length_abstract_block_context kn n b u Δ : #|abstract_block_context kn n b u Δ| = #|Δ|.
+Proof. unfold abstract_block_context. now rw mapi_length. Qed.
+
+Lemma skipn_nth_cons {A} (l : list A) k x : nth_error l k = Some x -> skipn k l = x :: skipn (S k) l.
+Proof. induction l as [|a l IH] in k |- *; destruct k; cbn; intros H; try discriminate; [congruence|auto]. Qed.
+
+Section CaseReady.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+(** The unconditional [case_shape_ready]: every match of a typed term,
+    relevant or not, is [case_ready] (WP-D1 review, Change 2). *)
+Theorem case_ready_typed ci (p : predicate term) (brs : list (branch term)) md id :
+  declared_inductive Σ ci.(ci_ind) md id -> wf_predicate md id p -> wf_branches id brs ->
+  LazyReflect.case_ready decls ci (tred_erased_predicate p) (map tred_erased_branch brs) = true.
+Proof.
+  intros hd [hnpars hpctx] hbrs.
+  destruct (template_declared_inductive wfΣ translated hd) as [rmd [rid [[eblock ebody] einductive]]].
+  destruct (tred_translated_block _ _ _ eblock) as [eparams _].
+  destruct (tred_translated_body _ _ _ _ _ _ ebody) as [ectors [_ eindices]].
+  destruct (on_declared_inductive (wfΣ := wfΣ) hd) as [block _].
+  pose proof (onNpars block) as count.
+  unfold LazyReflect.case_ready. rw tred_inductive_template einductive.
+  assert (hvals : forall u, LazyReflect.is_some (tred_parameter_values rmd u (map trans (pparams p))) = true).
+  { intros u. unfold tred_parameter_values. rw LazyReflect.is_some_tred_context_values nassum_map_context eparams
+      nassum_trans_local length_map hnpars count. apply Nat.eqb_refl. }
+  apply andb_true_intro. split.
+  - unfold tred_predicate_context. cbn [tred_erased_predicate Ast.puinst Ast.pparams Ast.pcontext].
+    specialize (hvals (puinst p)). destruct (tred_parameter_values _ _ _) as [values|]; [|discriminate]. cbn.
+    unfold forget_types in hpctx. destruct (pcontext p) as [|self names]; cbn in hpctx; [inversion hpctx|].
+    inversion hpctx as [|? ? ? ? _ hnames]; subst. cbn [map].
+    destruct (tred_context_names _ _) eqn:En; [reflexivity|exfalso].
+    pose proof (LazyFrontOk.tred_context_names_some (map decl_name names)
+      (tred_subst_context values 0 (TemplateBasicAst.map_context (subst_instance (puinst p)) (Ast.Env.ind_indices rid)))) as E.
+    rw En in E. cbn in E. symmetry in E. apply Nat.eqb_neq in E. apply E.
+    rw LazyFrontOk.length_tred_subst_context. unfold TemplateBasicAst.map_context. rw !length_map eindices.
+    unfold trans_local. rw length_map. pose proof (Forall2_length hnames) as hl. rw ?length_map in hl. exact hl.
+  - unfold wf_branches in hbrs.
+    assert (H : forall k, Forall2 wf_branch (skipn k (ind_ctors id)) brs ->
+      LazyReflect.brs_ready (ci_ind ci) rmd rid (puinst p) (map trans (pparams p)) k (map tred_erased_branch brs) = true).
+    { clear hbrs. induction brs as [|br brs IH]; intros k hk; [reflexivity|].
+      cbn [map LazyReflect.brs_ready]. rw ectors nth_error_map.
+      destruct (nth_error (ind_ctors id) k) as [cd|] eqn:ecd.
+      2:{ apply nth_error_None in ecd. rw skipn_all2 in hk; [exact ecd|]. inversion hk. }
+      rw (skipn_nth_cons _ _ _ ecd) in hk. inversion hk as [|? ? ? ? hbr hrest]; subst. cbn [option_map].
+      apply andb_true_intro. split; [|apply IH; exact hrest].
+      unfold tred_branch_context. specialize (hvals (puinst p)).
+      destruct (tred_parameter_values _ _ _) as [values|]; [|discriminate]. cbn.
+      rw LazyFrontOk.tred_context_names_some LazyFrontOk.length_tred_subst_context.
+      apply Nat.eqb_eq. unfold wf_branch, wf_branch_gen, forget_types in hbr. pose proof (Forall2_length hbr) as hl.
+      rw !length_map LazyFrontOk.length_tred_subst_context length_abstract_block_context. unfold trans_local.
+      rw !length_map in hl |- *. exact hl. }
+    exact (H 0 hbrs).
+Qed.
+
+End CaseReady.
