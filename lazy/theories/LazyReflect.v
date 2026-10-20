@@ -14,6 +14,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes Kernames.
 From MetaRocq.Template Require Import Ast TemplateBasicAst AstUtils.
 From IL2 Require Import IL ILRed.
+From IL2 Require ILDecode.
 From MetaRocq.Lazy Require Import LazyIndex LazyFront TemplateRed LazyAstLemmas.
 Import ListNotations.
 
@@ -2490,5 +2491,38 @@ Proof.
   destruct (red1_trans_gen t 0 [] Y eq_refl Hf HL Hc) as (u & Hr & -> & HI). exists u. split; [exact Hr|].
   split; [now rewrite strip_tr|exact HI].
 Qed.
+
+(** Many [red1t] steps (squashed: [red1t] is [Type]-valued). *)
+Definition red1t_sq (u v : T.term) : Prop := ∥ red1t Σ Γ u v ∥.
+Definition redt : T.term -> T.term -> Prop := clos_refl_trans T.term red1t_sq.
+
+(** **Many steps** (WP-D1, [ired_trans]). *)
+Theorem ired_trans π t v : rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) ->
+  ired rd glob F (strip (trans_at Σ tb lvl π 0 t)) v ->
+  exists u, redt t u /\ v = strip (trans_at Σ tb lvl π 0 u) /\ rfrag Σ u = true /\ Forall L (leaves_at lvl Σ 0 u).
+Proof.
+  intros Hf HL H. remember (strip (trans_at Σ tb lvl π 0 t)) as X eqn:EX.
+  apply clos_rt_rt1n_iff in H. revert t EX Hf HL.
+  induction H as [x|x y z r _ IH]; intros t EX Hf HL.
+  - exists t. split; [apply rt_refl|]. auto.
+  - subst x. destruct (red1_trans π t y Hf HL r) as (u1 & R1 & E1 & Hf1 & HL1).
+    destruct (IH u1 E1 Hf1 HL1) as (u & R & E & Hfu & HLu).
+    exists u. split; [eapply rt_trans; [apply rt_step; exact R1|exact R]|]. auto.
+Qed.
+
+(** **Strong normalisation transfers** (WP-D1, [sn_cred]; il2's
+    [TransSN.sn_cred_open]): accessibility of the source term for [red1t]
+    (WP-C3's [acc_red1t]) gives accessibility of its code for the IL
+    calculus, in the form [ILLazyTerm.eval_halts] consumes. *)
+Theorem sn_cred π t : Acc (fun u v => red1t_sq v u) t -> rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) ->
+  Acc (fun w v => cred rd glob F v w) (strip (trans_at Σ tb lvl π 0 t)).
+Proof.
+  induction 1 as [t _ IH]. intros Hf HL. constructor. intros w Hw.
+  destruct (red1_trans π t w Hf HL Hw) as (u & R & -> & Hfu & HLu). apply IH; auto.
+Qed.
+
+Corollary sn_cred_code π t : Acc (fun u v => red1t_sq v u) t -> rfrag Σ t = true -> Forall L (leaves_at lvl Σ 0 t) ->
+  Acc (fun w v => cred rd glob F v w) (ILDecode.dsubst [] 0 (trans_at Σ tb lvl π 0 t)).
+Proof. intros. unfold ILDecode.dsubst. rewrite isubst_nil. apply sn_cred; auto. Qed.
 
 End Reflect.
