@@ -7,6 +7,8 @@ theories/ZFNat.v
 theories/ZFAcc.v
 theories/ModelSets.v
 theories/ModelInterp.v
+theories/ModelTelescope.v
+theories/ModelInductive.v
 theories/ConsistencySpec.v
 theories/ModelSound.v
 theories/ModelGlobal.v
