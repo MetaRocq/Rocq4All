@@ -103,6 +103,9 @@ The remaining branch premise concerns value comparison: additional mismatches
 and coverage of the exposed value classifiers. There are no remaining type or neutral branches in this
 premise. Their argument and branch comparisons still rely on the shared
 induction, so `template_split_joint_induction` is not yet a global termination theorem.
+Both assigned types and both subjects are weak-head normal in this residual
+premise. [`TemplateConversionTwoContextsEtaCoverage.v`](TemplateConversionTwoContextsEtaCoverage.v)
+proves that eta dispatch covers the remaining function and record types.
 
 [`TemplateConversionTwoContextsCases.v`](TemplateConversionTwoContextsCases.v)
 composes parameter, scrutinee, predicate-return and branch comparisons under the
