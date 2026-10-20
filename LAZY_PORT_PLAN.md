@@ -920,3 +920,7 @@ BB5, Equations' `gcd`), name it before B2.
 - **Non-telescope fix type: block** (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
 - **D3:** `twf v -> tdec v T -> trbw v = Some u -> ired T u` is provable. After A2a, `pap_ok` also carries `fix_rel_ok`. D3 needs il2's IL substitution-composition lemmas.
 - **B2 hot spots:** per call, the closure visits every reachable constant, translates all δ bodies and links all slots, even unforced ones. `case_view` runs twice per case node. `lz_lookup` is linear.
+
+## Scope stop (user, 2026-10-20)
+
+Run the lazy WPs up to and including E1. **PAUSE before E2 (extraction):** E2 was already done by another agent in Rocq4All, so it gets reconciled with the user before any extraction WP starts. The VM phase does not start. After E1, merge the reviewed WPs into `lazy-port` and bring it up to date with `origin/fully-annotated-syntax`. The user pushes.
