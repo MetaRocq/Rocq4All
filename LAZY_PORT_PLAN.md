@@ -1587,3 +1587,13 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
     verified theorem depends on the check. On ill-typed input the engine
     may contract an ι step that the old driver refuses; neither block
     claims anything there.
+
+## WP-E1 review outcome (Fable reviewer, APPROVE; merged)
+
+- The three engine verdict theorems are byte-identical to the old statements modulo `isconv_template_direct → isconv_template_direct_engine L.reduce`. They have the same 36 axioms as `template_direct_verdict`. `DeepNormalizationIn` stays an explicit `hNorm` argument; SN is not needed. The old block is untouched (append-only `_RocqProject.in`).
+- The engine is the only reducer: there are zero `template_whnf` references in the engine block. Dropping the singleton fixed-point check is safe: no typed fixed points at non-proof sorts, and wrapper positions are non-proof.
+- **Tracked clean-up 1:** 67 lemmas (2002 lines) are copied as generic `_level` versions. Make the old block's lemmas instances of them, and fold the fork duplicates (`level_bare_*`/`lv_bare_*`, LevelNeutral.v:455-468 vs LevelAgreement.v:84-97).
+- **Tracked clean-up 2:** EngineDriverTests.v is a smoke test on a toy environment; the comparison on real terms is B2's harness.
+- **When lp-B2's harness is kept:** drop lp-B2's `TemplateConversionEngine.v` and point BenchAll.v/BenchExtract.v/harness.ml at E1's `engine_compare reduce Σ universes fuel …`, with `old_engine := fun n Σ => template_whnf Σ universes n` for the "eold" row. Keep `LazyFront.closure`/`front_bound` opaque.
+
+**Lazy phase up to the E2 pause: complete** (A1, A2, B1, C1, C2, C3, D1, D2, D3, D4 = M2, E1). B2 (M1, benchmarks) is under review.
