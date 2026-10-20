@@ -24,8 +24,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
   PCUICAnnotatedProjection PCUICAlphaAdmissible PCUICBranchInstantiation
   PCUICTelescopeWf PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICEquality.
 From MetaRocq.PCUIC Require Import PCUICConversionBoundary PCUICIrrelevantIota PCUICCaseInstantiation
-  PCUICSubstitution.
-From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICWeakeningTyp PCUICClosedTyp.
+  PCUICSubstitution PCUICAnnotatedBeta.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICWeakeningTyp PCUICClosedTyp
+  PCUICContextConversionTyp.
 From Stdlib Require Import Lia.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalSound PCUICComputationalNormalSound.
@@ -1037,6 +1038,87 @@ Proof.
   eapply cumul_Case with (typs := typs);
     [exact hd|apply compare_sort_refl|exact hp|exact hs|exact hb0|exact hsort
     |exact hp'|exact hs'|exact hb'|exact cpred|now apply cumul_Refl|exact hbrs|exact hendpoint].
+Qed.
+
+(** *** Case indices
+
+    The indices are read by the scrutinee's type and by the result type
+    only: the predicate context, the motive and the branch types do not
+    mention them.  The right-hand node's side conditions are those of the
+    left with the new argument walk, which the [tInd] congruence's typing
+    boundary supplies; the comparison is then [case_comparison_step]. *)
+
+Lemma ctx_inst_OnOne2_cumul_typed {Γ args args' Δ} :
+  ctx_inst (typing Σ) Γ args Δ ->
+  OnOne2 (fun a a' => red1a Σ Γ a a' × red1a_sound Γ a a') args args' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' Δ.
+Proof.
+  intro hi. induction hi as [|na s t i inst Δ hi hinst ih|na s b t inst Δ hinst ih]
+    in args' |- *; intro o.
+  - depelim o.
+  - depelim o.
+    + destruct p as [_ ih0]. pose proof (cc := ih0 _ hi).
+      eapply cumul_ctx_inst_ass; [exact (cc, (hi, (cumul_typing wfΣ _ _ _ _ _ cc).2))|].
+      exact (cumul_ctx_inst_refl_typed hinst).
+    + eapply cumul_ctx_inst_ass; [exact (cumul_Refl typing Σ _ Conv _ _ hi, (hi, hi))|exact (ih _ o)].
+  - eapply cumul_ctx_inst_def. exact (ih _ o).
+Qed.
+
+Lemma case_ind_sound Γ ci p indices' c brs :
+  OnOne2 (fun a a' => red1a Σ Γ a a' × red1a_sound Γ a a') p.(pindices) indices' ->
+  red1a_sound Γ (tCase ci p c brs)
+    (tCase ci {| pparams := p.(pparams); pindices := indices'; psort := p.(psort);
+                 puinst := p.(puinst); pcontext := p.(pcontext); preturn := p.(preturn) |} c brs).
+Proof.
+  intros o T ht.
+  set (p' := {| pparams := p.(pparams); pindices := indices'; psort := p.(psort);
+                puinst := p.(puinst); pcontext := p.(pcontext); preturn := p.(preturn) |}).
+  destruct (ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
+  pose proof (hw := typing_wf_local hc).
+  pose proof (hs0 := hs).
+  destruct hs0 as [eq_npars wf_pred cons wf_pctx conv_pctx allowed_elim elim_relevance
+    ind_inst not_cofinite no_eta indices_eq sort_eq].
+  (* the new argument walk, from the [tInd] congruence *)
+  pose proof (o' := OnOne2_app _ p.(pparams) _ _ o).
+  pose proof (cw := ctx_inst_OnOne2_cumul_typed ind_inst o').
+  assert (cind : cumulSpec0 typing Σ Γ Conv
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices'))
+    (tSort id.(ind_sort)@[p.(puinst)])).
+  { eapply cumul_Ind;
+      [exact hw|exact hd|exact cons|exact cons|apply cmp_universe_instance_refl; intro z; reflexivity
+      |exact (ctx_inst_OnOne2_cumul ind_inst o')]. }
+  pose proof (hind' := (cumul_typing wfΣ _ _ _ _ _ cind).2).
+  destruct (inversion_tInd hind') as [md' [id' [_ [hd' [_ ind_inst']]]]].
+  destruct (declared_inductive_unique hd hd') as [<- <-].
+  pose proof (hc' := type_Cumul _ _ _ _ _ _ hc hind' cind).
+  assert (hs' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps
+    md id p'.(pindices) (case_predicate_context ci.(ci_ind) md id p')).
+  { econstructor; first [exact eq_refl|exact ind_inst'|eassumption]. }
+  assert (hb' : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps md id
+    (case_motive (case_predicate_context ci.(ci_ind) md id p') p') brs).
+  { destruct hb as [wfb hbt]. constructor; [exact wfb|].
+    eapply All2i_impl; [exact hbt|]. intros k cd br x. exact x. }
+  assert (cpred : cumul_predicate (fun Γ t u A => cumulSpec0 typing Σ Γ Conv t u A)
+    (compare_universe Σ Conv) Γ p p' (List.rev (ind_telescope md id p.(puinst))) ps).
+  { unfold cumul_predicate. repeat split.
+    - exact (ctx_inst_OnOne2_cumul ind_inst o').
+    - apply cmp_universe_instance_refl. intro z. reflexivity.
+    - reflexivity.
+    - rw -(case_predicate_context_eq conv_pctx). now apply cumul_Refl. }
+  assert (einst : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst)).
+  { apply cmp_universe_instance_refl. intro z. reflexivity. }
+  destruct (case_predicate_conv_subslet wfΣ hw hd hs hs' hc hc' einst cw (cumul_Refl typing Σ _ Conv _ _ hc))
+    as [sind [sind' [hτ [hτ' hsubp]]]].
+  destruct (ComputationalSoundness.case_branches_comparison_refl hb) as [typs hbrs].
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  refine (case_comparison_step (wfΣ := wfΣ) (p := p) (p' := p') (c' := c) (brs' := brs) (ps' := ps)
+    (Ξ := case_predicate_context ci.(ci_ind) md id p')
+    hd hp hs hb hc hp hs' hb' hc' (compare_sort_refl _ _ ps) cpred
+    (cumul_Refl typing Σ _ Conv _ _ hc) hbrs hτ hτ' hsubp hp _ _
+    (cumul_Refl typing Σ _ Conv _ _ hp) (compare_sort_refl _ _ ps)).
+  - exact (cumul_ctx_pb_refl (typing_wf_local hp)).
+  - exact (cumul_ctx_pb_refl (typing_wf_local hp)).
 Qed.
 
 End OriginTyped.
