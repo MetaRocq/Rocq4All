@@ -17,10 +17,122 @@ From MetaRocq.Common Require Import config BasicAst Universes Kernames.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic LazyFront LazyReflect LazyFrontEnv LazyFrontOk LazyFrontRaw.
+From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic LazyFront LazyAstLemmas LazyReflect LazyFrontEnv LazyFrontOk LazyFrontRaw.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+Module T := Ast.
+
+(** ** 1. The block abstraction keeps the fragment, [below], and closes the block's references *)
+
+Section Abs.
+Variables (kn : kername) (ninds : nat) (u : Instance.t).
+Local Abbreviation abs k := (abstract_inductive_block kn ninds k u).
+
+Lemma htest_abs (P : T.term -> bool) (HPrel : forall n, P (T.tRel n) = true)
+  (HPmk : forall f args, htest P f = true -> forallb (htest P) args = true -> htest P (T.mkApps f args) = true)
+  (HPn : forall t k, (forall f a, t <> T.tApp f a) -> P t = true -> P (abs k t) = true) :
+  forall t k, htest P t = true -> htest P (abs k t) = true.
+Proof.
+  induction t using ast_ind; intros k0 Ht.
+  9:{ cbn [abstract_inductive_block]. apply HPmk.
+      + apply htest_kids in Ht. cbn [hkids] in Ht. apply andb_true_iff in Ht as [H1 _]. apply IHt, H1.
+      + apply htest_kids in Ht. cbn [hkids] in Ht. apply andb_true_iff in Ht as [_ H2].
+        apply forallb_map_implF with (f := htest P); [|exact H2]. eapply Forall_impl; [exact H|]. intros x Hx Hx'. apply Hx, Hx'. }
+  all: rewrite htest_eq; apply andb_true_intro; split;
+    [apply HPn; [intros ? ? [=]|rewrite htest_eq in Ht; apply andb_true_iff in Ht as [Ht _]; exact Ht]|].
+  all: apply htest_kids in Ht; cbn [hkids] in Ht |- *; cbn [abstract_inductive_block hkids].
+  all: repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end; rewrite ?andb_true_iff; repeat split; auto.
+  - apply forallb_map_implF with (f := htest P); [|assumption]. eapply Forall_impl; [exact H|]. intros x Hx Hx'. apply Hx, Hx'.
+  - destruct (_ && _ && _); reflexivity.
+  - cbn. apply forallb_map_implF with (f := htest P); [|assumption]. eapply Forall_impl; [exact H|]. intros x Hx Hx'. apply Hx, Hx'.
+  - cbn. apply IHt; assumption.
+  - cbn. destruct (T.pinvert p) as [l|] eqn:E; cbn in *; [|reflexivity].
+    apply forallb_map_implF with (f := htest P); [|assumption]. eapply Forall_impl; [exact (H0 l eq_refl)|]. intros x Hx Hx'. apply Hx, Hx'.
+  - apply (forallb_map_implF (fun br => htest P br.(T.bbody))); [|assumption].
+    eapply Forall_impl; [exact H1|]. intros x Hx Hx'. cbn. apply Hx, Hx'.
+  - apply (forallb_map_implF (fun d => htest P d.(TemplateBasicAst.dtype) && htest P d.(TemplateBasicAst.dbody))); [|assumption].
+    eapply Forall_impl; [exact H|]. intros [] [Hx1 Hx2] Hx'. cbn in *. apply andb_true_iff in Hx' as [h1 h2]. rewrite Hx1, Hx2; auto.
+  - apply (forallb_map_implF (fun d => htest P d.(TemplateBasicAst.dtype) && htest P d.(TemplateBasicAst.dbody))); [|assumption].
+    eapply Forall_impl; [exact H|]. intros [] [Hx1 Hx2] Hx'. cbn in *. apply andb_true_iff in Hx' as [h1 h2]. rewrite Hx1, Hx2; auto.
+  - apply forallb_map_implF with (f := htest P); [|assumption]. eapply Forall_impl; [exact H|]. intros x Hx Hx'. apply Hx, Hx'.
+Qed.
+
+Lemma tele_abs r k t na : tred_telescope_binder r t = Some na -> tred_telescope_binder r (abs k t) = Some na.
+Proof.
+  revert r k. induction t; intros r k; cbn; try discriminate.
+  all: try (destruct r; [auto|apply IHt2]).
+  all: apply IHt3.
+Qed.
+
+Lemma rnode_abs Σ t k : (forall f a, t <> T.tApp f a) -> rnode Σ t = true -> rnode Σ (abs k t) = true.
+Proof.
+  intros Ha. destruct t; cbn; auto; try discriminate; try (exfalso; eapply Ha; reflexivity).
+  - match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+  - intros H. rewrite <- H. apply case_ready_ext; cbn; rewrite ?length_map; auto.
+    rewrite map_map. cbn. reflexivity.
+Qed.
+
+Lemma xnode_abs t k : (forall f a, t <> T.tApp f a) -> xnode t = true -> xnode (abs k t) = true.
+Proof.
+  intros Ha. destruct t; cbn; auto; try (exfalso; eapply Ha; reflexivity).
+  - match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+  - rewrite length_map. intros [H1 H2]%andb_true_iff. rewrite H1. cbn. rewrite forallb_map. rewrite forallb_forall in *.
+    intros d Hd. specialize (H2 d Hd). cbn. destruct (tred_telescope_binder _ (TemplateBasicAst.dtype d)) eqn:E; [|discriminate].
+    rewrite (tele_abs _ _ _ _ E). reflexivity.
+  - destruct mfix; [discriminate|reflexivity].
+Qed.
+
+Lemma below_node_abs Σ m t k : (forall f a, t <> T.tApp f a) -> below_node Σ m t = true -> below_node Σ m (abs k t) = true.
+Proof.
+  intros Ha. destruct t; cbn; auto; try (exfalso; eapply Ha; reflexivity).
+  match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
+Qed.
+
+Lemma pfrag_abs Σ t k : pfrag Σ t = true -> pfrag Σ (abs k t) = true.
+Proof.
+  intros H. apply pfrag_intro.
+  - unfold rfrag. apply (htest_abs (rnode Σ) (fun _ => eq_refl) (rfrag_mkApps Σ) (rnode_abs Σ)). apply pfrag_rfrag, H.
+  - apply (htest_abs xnode (fun _ => eq_refl) (htest_mkApps xnode (fun _ _ => eq_refl)) xnode_abs). apply (pfrag_xfrag Σ), H.
+Qed.
+
+Lemma below_abs Σ m t k : below Σ m t = true -> below Σ m (abs k t) = true.
+Proof.
+  rewrite !below_htest. apply (htest_abs _ (fun _ => eq_refl) (htest_mkApps _ (fun _ _ => eq_refl)) (below_node_abs Σ m)).
+Qed.
+
+Lemma closedn_abs t : forall k, T.closedn k t = true -> T.closedn (k + ninds) (abs k t) = true.
+Proof.
+  induction t using ast_ind; intros k0 Hc; cbn [abstract_inductive_block T.closedn] in Hc |- *; bsplit'.
+  all: try (rewrite ?IHt, ?IHt1, ?IHt2, ?IHt3; cbn; try reflexivity; fail).
+  - apply Nat.ltb_lt in Hc. destruct (Nat.leb_spec k0 n); [lia|]. cbn. apply Nat.ltb_lt. lia.
+  - fall. apply forallb_Forall_iff. apply Forall_map. fmp2. apply Hx; auto.
+  - rewrite IHt1, IHt2; auto.
+  - rewrite IHt1; auto. replace (S (k0 + ninds))%nat with (S k0 + ninds)%nat by lia. rewrite IHt2; auto.
+  - rewrite IHt1; auto. replace (S (k0 + ninds))%nat with (S k0 + ninds)%nat by lia. rewrite IHt2; auto.
+  - rewrite IHt1, IHt2; auto. replace (S (k0 + ninds))%nat with (S k0 + ninds)%nat by lia. rewrite IHt3; auto.
+  - rewrite closedn_mkApps, IHt by auto. cbn. fall. apply forallb_Forall_iff. apply Forall_map. fmp2. apply Hx; auto.
+  - match goal with |- context [if ?b then _ else _] => destruct b eqn:E end; [|reflexivity].
+    apply andb_true_iff in E as [[_ E]%andb_true_iff _]. apply Nat.ltb_lt in E. cbn. apply Nat.ltb_lt. lia.
+  - unfold T.test_predicate in *. cbn [T.puinst T.pparams T.pcontext T.preturn T.pinvert] in *. bsplit'. fall.
+    rewrite !andb_true_iff. repeat split; auto.
+    + apply forallb_Forall_iff. apply Forall_map. fmp2. apply Hx; auto.
+    + replace (#|T.pcontext p| + (k0 + ninds))%nat with (#|T.pcontext p| + k0 + ninds)%nat by lia. apply IHt; auto.
+    + destruct (T.pinvert p) as [l|] eqn:E; cbn in *; [|reflexivity]. fall.
+      apply forallb_Forall_iff. apply Forall_map. specialize (H0 l eq_refl). fmp2. apply Hx; auto.
+    + apply forallb_Forall_iff. apply Forall_map. fmp2. destruct x; cbn in *. unfold T.test_branch in *. cbn in *.
+      replace (#|bcontext| + (k0 + ninds))%nat with (#|bcontext| + k0 + ninds)%nat by lia.
+      apply Hx; auto.
+  - apply IHt; auto.
+  - fall. apply forallb_Forall_iff. apply Forall_map. fmp2. destruct x, Hx as [Hy1 Hy2]. unfold TemplateBasicAst.test_def in *. cbn in *. bsplit.
+    rewrite length_map. replace (#|mfix| + (k0 + ninds))%nat with (#|mfix| + k0 + ninds)%nat by lia. rewrite Hy1, Hy2; auto.
+  - fall. apply forallb_Forall_iff. apply Forall_map. fmp2. destruct x, Hx as [Hy1 Hy2]. unfold TemplateBasicAst.test_def in *. cbn in *. bsplit.
+    rewrite length_map. replace (#|mfix| + (k0 + ninds))%nat with (#|mfix| + k0 + ninds)%nat by lia. rewrite Hy1, Hy2; auto.
+  - fall. rewrite IHt1, IHt2 by auto. rewrite !andb_true_r. apply forallb_Forall_iff. apply Forall_map. fmp2. apply Hx; auto.
+Qed.
+
+End Abs.
 
 Section Wf.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
