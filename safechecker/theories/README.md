@@ -81,8 +81,8 @@ discharges weak-head evaluation, inference, spine application, type comparison,
 and SProp value comparison in the shared well-founded induction. Type comparison
 handles canonical and neutral heads and reduction to those heads. The same
 dispatch covers value requests whose two assigned types are sorts.
-Neutral variables, constants, projections, ordinary application spines, and
-bare and applied fixpoints have their agreement steps discharged. Value
+Every retained neutral shape is covered: variables, constants, projections,
+case congruence, ordinary application spines, and bare and applied fixpoints. Value
 comparison also handles exposed functions, record eta, nonrecord constructors, and bare and
 applied cofixpoints at positive types. Head and metadata mismatches reject before
 reading arguments; this includes mixed opaque values such as cofixpoints versus
@@ -91,11 +91,28 @@ Recognized neutral values at positive types descend using strictly smaller
 retained certificates. Head evaluation includes reducing and blocked singleton
 guards, iota, projections and recursive arguments.
 
-The remaining branch premise still covers case congruence and the remaining
-value dispatch: reduction to exposed forms, additional mismatches, and coverage
-of the value classifiers. Type requests no longer have a remaining
-branch in this premise. Their neutral or argument subcomparisons still rely on
-the shared induction, so `template_split_joint_induction` is not yet a global termination theorem.
+Assigned types reduce through their original retained traces. Subject reduction
+at types without function or record eta descends to strictly smaller endpoint
+forests, including when the endpoints take an early shortcut.
+
+The remaining branch premise concerns value comparison: subject reduction for
+function and record eta, additional mismatches, and coverage of the exposed
+value classifiers. There are no remaining type or neutral branches in this
+premise. Their argument and branch comparisons still rely on the shared
+induction, so `template_split_joint_induction` is not yet a global termination theorem.
+
+[`TemplateConversionTwoContextsCases.v`](TemplateConversionTwoContextsCases.v)
+composes parameter, scrutinee, predicate-return and branch comparisons under the
+two original contexts.
+[`TemplateConversionTwoContextsNeutralCoverage.v`](TemplateConversionTwoContextsNeutralCoverage.v)
+proves the neutral dispatch exhaustive, including mixed ordinary/fixpoint heads.
+[`TemplateConversionTwoContextsValueTypeReduction.v`](TemplateConversionTwoContextsValueTypeReduction.v)
+proves assigned-type reduction.
+[`TemplateConversionTwoContextsValueEndpoints.v`](TemplateConversionTwoContextsValueEndpoints.v)
+retains each subject's assigned type and residual certificate after weak-head
+normalization; a nontrivial reduction strictly decreases its certificate size.
+[`TemplateConversionTwoContextsValueReduction.v`](TemplateConversionTwoContextsValueReduction.v)
+uses these endpoints to prove subject reduction at types without eta.
 
 [`TemplateConversionTwoContextsProgress.v`](TemplateConversionTwoContextsProgress.v)
 proves sort-comparison agreement, product agreement from strictly smaller
