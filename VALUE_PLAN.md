@@ -591,8 +591,9 @@ question.  fact8's `Some false` from the 30-line comparator is under
 diagnosis (FactProbe, below); the engine's own answer on `fact 8` by
 `LazyEngine.reduce` is checked there.
 
-**fact8's `Some false`** (provisional): the chain walk of the value is
-being run (`chain` in the scratch FactProbe); the working hypothesis is
+**fact8's `Some false`** (open, not blocking): a chain walk of the value
+(scratch, not committed) was stopped by the machine's memory pressure
+before it answered; the working hypothesis is
 the depth fuel along the 40320-layer spine (a suspension inherits the
 fuel of its creation, several units per layer: 100000 is not enough),
 i.e. `Tbot` inside the value, which the 30-line comparator reports as
