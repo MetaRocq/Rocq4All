@@ -579,4 +579,303 @@ Qed.
 
 End Decomp.
 
+(** ** The kinds of nodes of a block's trees *)
+
+Lemma domw_bound kn gT w T γ bs q p e : e ∈ domw kn gT w T γ bs q p -> p < q + #|T|.
+Proof.
+  induction T as [|d T IH] in γ, bs, q |- *; cbn; [intros h; destruct (ZFinempty _ h)|].
+  destruct (decl_body d); destruct (Nat.eqb_spec p q); try lia; intros h; have := IH _ _ _ h; lia.
+Qed.
+
+(** A bound on the number of constructors of each type of a block. *)
+Definition kbound (mdecl : mutual_inductive_body) : nat :=
+  S (fold_right (fun idecl acc => #|idecl.(ind_ctors)| + acc) 0 mdecl.(ind_bodies)).
+
+Lemma kbound_lt mdecl j idecl :
+  nth_error mdecl.(ind_bodies) j = Some idecl -> #|idecl.(ind_ctors)| < kbound mdecl.
+Proof.
+  unfold kbound. generalize (ind_bodies mdecl) as l. intros l.
+  induction l as [|id l IH] in j |- *; [destruct j; discriminate|].
+  destruct j as [|j]; cbn; intros h.
+  - injection h as ->. lia.
+  - specialize (IH j h). cbn in IH. lia.
+Qed.
+
+Lemma kind_div mdecl j k : k < kbound mdecl ->
+  (j * kbound mdecl + k) / kbound mdecl = j /\ (j * kbound mdecl + k) mod kbound mdecl = k.
+Proof.
+  intros hk. have hK : kbound mdecl <> 0 by (unfold kbound; lia).
+  split.
+  - rw Nat.div_add_l; [exact hK|]. rw Nat.div_small; [exact hk|]. lia.
+  - rw Nat.add_comm Nat.Div0.mod_add. now apply Nat.mod_small.
+Qed.
+
+Lemma kind_eq mdecl c c' :
+  c / kbound mdecl = c' / kbound mdecl -> c mod kbound mdecl = c' mod kbound mdecl -> c = c'.
+Proof.
+  intros e1 e2. have hK : kbound mdecl <> 0 by (unfold kbound; lia).
+  rw (Nat.div_mod_eq c (kbound mdecl)) (Nat.div_mod_eq c' (kbound mdecl)) e1 e2. reflexivity.
+Qed.
+
+Definition kctor (mdecl : mutual_inductive_body) (c : nat) : option constructor_body :=
+  match nth_error mdecl.(ind_bodies) (c / kbound mdecl) with
+  | Some idecl => nth_error idecl.(ind_ctors) (c mod kbound mdecl)
+  | None => None
+  end.
+
+Lemma kctor_spec mdecl c cdecl : kctor mdecl c = Some cdecl ->
+  exists idecl, nth_error mdecl.(ind_bodies) (c / kbound mdecl) = Some idecl /\
+                nth_error idecl.(ind_ctors) (c mod kbound mdecl) = Some cdecl.
+Proof.
+  unfold kctor. destruct nth_error as [idecl|]; [|discriminate]. intros h. now exists idecl.
+Qed.
+
+Lemma kctor_of mdecl j idecl k cdecl :
+  nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+  kctor mdecl (j * kbound mdecl + k) = Some cdecl /\ (j * kbound mdecl + k) / kbound mdecl = j /\
+  (j * kbound mdecl + k) mod kbound mdecl = k /\ j * kbound mdecl + k < #|mdecl.(ind_bodies)| * kbound mdecl.
+Proof.
+  intros hj hk.
+  have hkl : k < kbound mdecl.
+  { have := kbound_lt _ _ _ hj. apply nth_error_Some_length in hk. lia. }
+  destruct (kind_div mdecl j k hkl) as [e1 e2].
+  split; [unfold kctor; now rw e1 hj e2|]. split; [exact e1|]. split; [exact e2|].
+  apply nth_error_Some_length in hj. nia.
+Qed.
+
+Section Kinds.
+Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv : list ZFSet).
+
+Definition kE0 : nat -> ZFSet := penv gT w mdecl pv.
+
+Definition kNR (c : nat) : ZFSet :=
+  match kctor mdecl c with Some cdecl => tset gT w (ctel cdecl) kE0 | None => ∅ end.
+
+Definition knpos (c : nat) : nat :=
+  match kctor mdecl c with Some cdecl => #|ctel cdecl| | None => 0 end.
+
+Definition kDom (c p : nat) (nr : ZFSet) : ZFSet :=
+  match kctor mdecl c with
+  | Some cdecl => domw kn gT w (ctel cdecl) kE0 (dec (context_assumptions (ctel cdecl)) nr) 0 p
+  | None => ∅
+  end.
+
+Definition kcb (c p : nat) : nat :=
+  match kctor mdecl c with Some cdecl => cbw (ctel cdecl) 0 p | None => 0 end.
+
+Definition kmkv (c : nat) (nr : ZFSet) (h : nat -> ZFSet -> ZFSet) : ZFSet :=
+  match kctor mdecl c with
+  | Some cdecl =>
+    ⟨ tag (c mod kbound mdecl) ;
+      enc (merge kn gT w (ctel cdecl) kE0 (dec (context_assumptions (ctel cdecl)) nr) h 0) ⟩
+  | None => ∅
+  end.
+
+Definition kbd (c : nat) : nat := c / kbound mdecl.
+
+Definition knsh : nat := #|mdecl.(ind_bodies)| * kbound mdecl.
+
+(** A family of sets closed under the nodes. *)
+Definition kclosed (S : nat -> ZFSet) : SProp :=
+  forall c nr h, c < knsh -> nr ∈ kNR c ->
+    (forall p d, p < knpos c -> d ∈ kDom c p nr -> h p d ∈ S (kcb c p)) -> kmkv c nr h ∈ S (kbd c).
+
+End Kinds.
+
+(** The values of the arguments of a node in [gT]. *)
+Lemma kNR_inv mdecl gT w pv c cdecl nr :
+  kctor mdecl c = Some cdecl -> nr ∈ kNR mdecl gT w pv c ->
+  exS (list ZFSet) (fun bs => nr ≡ enc bs ∧ #|bs| ≡ context_assumptions (ctel cdecl) ∧
+    dec (context_assumptions (ctel cdecl)) nr ≡ bs ∧ tsat gT w (ctel cdecl) (kE0 mdecl gT w pv) bs).
+Proof.
+  intros hc hnr. unfold kNR in hnr. rw hc in hnr. apply in_tset in hnr.
+  destruct hnr as [bs [e [hl hs]]]. apply (eqS_nat_elim _ _ _ hl). intros hl'.
+  exists bs. split; [exact e|]. split; [exact hl|]. split; [|exact hs].
+  refine (trans (fequal _ e) _). rw -hl'. apply dec_enc.
+Qed.
+
+Section KindsBound.
+Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv : list ZFSet) (n : nat).
+Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
+Context (hrt : forall c cdecl, kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies)| (ctel cdecl)).
+Context (htall : forall c cdecl, kctor mdecl c = Some cdecl ->
+  tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
+
+Lemma kbound_exists :
+  exS (nat -> ZFSet) (fun S => (forall j, S j ∈ 𝕍 n) ∧ kclosed kn mdecl gT w pv S).
+Proof.
+  apply (W_bound n (knsh mdecl) (kbd mdecl) (kNR mdecl gT w pv) (knpos mdecl) (kcb mdecl)
+           (kDom kn mdecl gT w pv) (kmkv kn mdecl gT w pv)).
+  - intros c _. unfold kNR. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+    apply tset_in_univ. apply (tallD_tsmall _ _ n (QT kn gT w n #|mdecl.(ind_bodies)|)); [|exact (htall _ _ hc)].
+    intros t E h. exact (fstS h).
+  - intros c p nr _ _ hnr. unfold kDom. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
+    refine (transpS (fun l => domw kn gT w _ _ l 0 p ∈ 𝕍 n) (sym ed) _).
+    exact (domw_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
+  - intros c nr h h' he. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|reflexivity].
+    apply fequal, fequal. apply merge_ext. intros p e hp. apply he; [|unfold kDom; rw hc; exact hp].
+    unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ hp. lia.
+  - intros c nr h _ hnr hh. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
+    apply setMkPair_sorting; [apply tag_in_univ|]. apply enc_in_univ.
+    refine (transpS (fun l => all_in _ (merge kn gT w _ _ l h 0)) (sym ed) _).
+    apply (merge_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
+    intros p e he. apply hh; [|unfold kDom; rw hc; exact (transpS (fun l => e ∈ domw kn gT w _ _ l 0 p) (sym ed) he)].
+    unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ he. lia.
+  - intros c c' nr nr' h h' _ _ hbd hnr hnr' e. unfold kmkv in e.
+    destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|unfold kNR in hnr; rw hc in hnr; destruct (ZFinempty _ hnr)].
+    destruct (kctor mdecl c') as [cdecl'|] eqn:hc'; [|unfold kNR in hnr'; rw hc' in hnr'; destruct (ZFinempty _ hnr')].
+    destruct (pair_inj _ _ _ _ e) as [et eb].
+    apply (eqS_nat_elim _ _ _ (tag_inj _ _ et)). intros hm.
+    have ecc := kind_eq _ _ _ hbd hm. subst c'. rw hc in hc'. injection hc' as <-.
+    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs1 [e1 [hl1 [ed1 hs1]]]].
+    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr') as [bs2 [e2 [hl2 [ed2 hs2]]]].
+    apply (eqS_nat_elim _ _ _ hl1). clear hl1. intros hl1.
+    apply (eqS_nat_elim _ _ _ hl2). clear hl2. intros hl2.
+    have em := enc_inj _ _ (eq_trans (merge_length _ _ _ _ _ _ _ _) (eq_sym (merge_length _ _ _ _ _ _ _ _))) eb.
+    have em' := trans (trans (fequal (fun l => merge kn gT w _ _ l h 0) (sym ed1)) em)
+                      (fequal (fun l => merge kn gT w _ _ l h' 0) ed2).
+    destruct (merge_inj kn gT w hTbot _ _ _ _ _ _ _ _ (hrt _ _ hc) hs1 hs2 hl1 hl2 em') as [eb12 eh].
+    split; [reflexivity|]. split; [exact (trans e1 (trans (fequal enc eb12) (sym e2)))|].
+    intros p d _ hd. unfold kDom in hd. rw hc in hd. apply eh.
+    exact (transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) ed1 hd).
+Qed.
+
+End KindsBound.
+
+(** ** The values of a recursive block are in every family closed under the
+    nodes *)
+
+Section KindIn.
+Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (w : valuation)
+  (pv : list ZFSet) (n : nat) (R : vfam).
+Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
+Context (hag : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
+Context (hpv : #|pv| = context_assumptions mdecl.(ind_params)).
+Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
+Context (hpen : forall i, penv (gV g0 kn mdecl R) w mdecl pv i ≡ kE0 mdecl gT w pv i).
+Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
+  rec_args_ok kn mdecl [] 0 (ctel cdecl) /\
+  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
+Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false).
+Context (htall : forall c cdecl, kctor mdecl c = Some cdecl ->
+  tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
+
+Lemma kind_in S j idecl args x :
+  kclosed kn mdecl gT w pv S ->
+  (forall j' y, Child mdecl w pv R j' y -> y ∈ S j') ->
+  nth_error mdecl.(ind_bodies) j = Some idecl ->
+  firstn mdecl.(ind_npars) args ≡ pv ->
+  x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w args -> x ∈ S j.
+Proof.
+  intros hS hch hj hpv' hx. apply in_ind_sem_v in hx. destruct hx as [k [bs [ex hfit]]].
+  unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
+  destruct hfit as [hl [hs _]].
+  destruct (kctor_of _ _ _ _ _ hj hk) as [hkc [ediv [emod hlt]]].
+  set (c := j * kbound mdecl + k) in *.
+  have hs' := transpS (fun p => tsat (gV g0 kn mdecl R) w (ctel cdecl) (penv (gV g0 kn mdecl R) w mdecl p) bs)
+                hpv' hs.
+  apply (eqS_nat_elim _ _ _ hl). intros hl'.
+  destruct (hrel _ _ hkc) as [hok hlets].
+  have hl'' : #|bs| = context_assumptions (ctel cdecl) by (unfold ctel; rw context_assumptions_rev; exact hl').
+  destruct (decomp kn mdecl g0 gT w pv R hc hag hpv hnp n (ctel cdecl) [] 0
+              (penv (gV g0 kn mdecl R) w mdecl pv) (kE0 mdecl gT w pv) bs hok hlets
+              (fun i _ => hpen i) (fun i => eqS_refl _) hs' hl'' (htall _ _ hkc)) as [h1 [h2 h3]].
+  set (sh := shadow kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs) in *.
+  have hshl := shadow_length kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs. fold sh in hshl.
+  assert (hnr : enc sh ∈ kNR mdecl gT w pv c).
+  { unfold kNR. rw hkc. apply in_tset. exists sh. split; [reflexivity|]. split; [rw hshl; reflexivity|].
+    exact h1. }
+  assert (hdec : dec (context_assumptions (ctel cdecl)) (enc sh) ≡ sh).
+  { rw -hshl. apply dec_enc. }
+  have hcl := hS c (enc sh) (hact (ctel cdecl) bs 0) hlt hnr.
+  unfold kmkv, kbd, knpos, kDom, kcb in hcl. rw hkc ediv emod in hcl.
+  refine (transpS (fun y => y ∈ S j) (sym ex) _).
+  unfold ctor_val. rw (hrelv _ _ hj).
+  refine (transpS (fun l => ⟨ tag k ; enc l ⟩ ∈ S j) h2 _).
+  refine (transpS (fun l => ⟨ tag k ; enc (merge kn gT w (ctel cdecl) (kE0 mdecl gT w pv) l _ 0) ⟩ ∈ S j) hdec _).
+  apply hcl. intros p d _ hd. apply hch. apply h3.
+  exact (transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) hdec hd).
+Qed.
+
+End KindIn.
+
+Section LfpBound.
+Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (nlvl : valuation -> nat).
+Context (hg0 : genv_ok g0).
+Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
+Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
+Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
+Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
+Context (hag : forall R, genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
+Context (hparT : forall R w, tagree (gV g0 kn mdecl R) w gT w (ptel mdecl)).
+Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
+  rec_args_ok kn mdecl [] 0 (ctel cdecl) /\
+  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
+Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) = false).
+(** The valuations where the typing of the constructors' arguments is
+    known: they agree with their normal form, at which the recursive
+    occurrences are read. *)
+Context (Gd : valuation -> Prop).
+Context (hGd_inv : forall w w', vagree w w' -> Gd w -> Gd w').
+Context (hGd_norm : forall w, Gd w -> vagree w (wabs mdecl w)).
+Context (htall : forall w pv c cdecl, Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QT kn gT w (nlvl w) #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
+
+Definition Rgood : vfam :=
+  fun w j args x => block_lfp g0 kn mdecl w j args x ∧
+    (Gd w -> forall w', vagree w w' -> forall S,
+       kclosed kn mdecl gT w' (firstn mdecl.(ind_npars) args) S -> x ∈ S j).
+
+Lemma vagree_trans' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
+Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
+
+Lemma Rgood_inv : vfam_inv Rgood.
+Proof.
+  intros w w2 hw j args x [hL hS]. split; [exact (block_lfp_inv g0 kn mdecl w w2 hw j args x hL)|].
+  intros hG w' hw' S hcl. apply (hS (hGd_inv _ _ (vagree_sym' _ _ hw) hG) w' (vagree_trans' _ _ _ hw hw') S hcl).
+Qed.
+
+Lemma Rgood_closed : vfam_le (blockΨ g0 kn mdecl Rgood) Rgood.
+Proof.
+  intros w j args x hΨ. split.
+  - apply (block_lfp_closed g0 kn mdecl hnp hpar hpos).
+    refine (blockΨ_mono g0 kn mdecl hnp hpar hpos Rgood _ _ w j args x hΨ).
+    intros w0 j0 a0 x0 h. exact (fstS h).
+  - intros hG w' hw S hS.
+    have hΨ' := blockΨ_inv g0 kn mdecl hg0 Rgood Rgood_inv w w' hw j args x hΨ.
+    unfold blockΨ in hΨ'. destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hj; [|destruct hΨ'].
+    destruct hΨ' as [hle [hp hx]].
+    destruct (Nat.leb_spec mdecl.(ind_npars) #|args|) as [hle'|]; [|destruct hle].
+    set (pv := firstn mdecl.(ind_npars) args) in *.
+    have hpv : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_firstn; lia).
+    have hG' := hGd_inv _ _ hw hG.
+    have hpT := tsat_agree _ _ _ _ _ _ _ _ (hparT Rgood w') (fun _ => eqS_refl _) hp.
+    apply (kind_in kn mdecl g0 gT w' pv (nlvl w') Rgood hc (hag Rgood) hpv hnp
+             (penv_agree _ _ _ _ _ _ (hparT Rgood w')) hrel hrelv
+             (fun c cdecl hc' => htall w' pv c cdecl hG' hpv hpT hc') S j idecl args x hS); [|exact hj|reflexivity|exact hx].
+    intros j' y [args' [hR hpars']].
+    apply (sndS hR (hGd_inv _ _ (hGd_norm _ hG') hG') w' (vagree_sym' _ _ (hGd_norm _ hG'))).
+    exact (transpS (fun p => kclosed kn mdecl gT w' p S) (sym hpars') hS).
+Qed.
+
+(** Where the typing is known, a type of the block is within every family
+    closed under the nodes, at its parameters. *)
+Lemma lfp_in_closed w j args x S :
+  Gd w -> kclosed kn mdecl gT w (firstn mdecl.(ind_npars) args) S ->
+  block_lfp g0 kn mdecl w j args x -> x ∈ S j.
+Proof.
+  intros hG hS hx.
+  have h := block_lfp_least g0 kn mdecl Rgood Rgood_inv Rgood_closed w j args x hx.
+  exact (sndS h hG w (vagree_sym' _ _ (vagree_sym' _ _ (conj (fun _ => eq_refl) (fun _ => eq_refl)))) S hS).
+Qed.
+
+End LfpBound.
+
 End ModelRelBlock.
