@@ -3,7 +3,8 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ConsistencySpec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
+  ModelInductive ModelCase ConsistencySpec.
 
 (** * Soundness of typing and conversion in the model
 
@@ -20,7 +21,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp C
 
 
 Module ModelSound (Import Z : IZFU).
-Include ModelInterp.ModelInterp Z.
+Include ModelCase.ModelCase Z.
 Import L.
 
 Set Default Goal Selector "!".
