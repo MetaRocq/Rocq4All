@@ -1331,4 +1331,26 @@ Proof.
       rewrite EC, map_app, combine_app by (rewrite length_map in *; congruence). cbn. reflexivity.
 Qed.
 
+Lemma reflect_nofrag t : rnode Σ t = false -> reflects t.
+Proof. intros Hn d Δ Y _ Hf. unfold rfrag in Hf. destruct t; cbn in Hf, Hn; rewrite ?Hn in Hf; discriminate. Qed.
+
+Theorem red1_trans_from_iota : (forall ci p c brs, head_reflects (tCase ci p c brs)) -> forall t, reflects t.
+Proof.
+  intros Hiota t. induction t using ast_ind.
+  all: try (apply reflect_nofrag; reflexivity).
+  - apply reflect_rel.
+  - apply reflect_sort.
+  - apply reflect_prod; assumption.
+  - apply reflect_lam; assumption.
+  - apply reflect_let; assumption.
+  - apply reflect_app; assumption.
+  - apply reflect_const.
+  - apply reflect_ind.
+  - apply reflect_ctor.
+  - apply reflect_case; auto.
+  - apply reflect_proj; assumption.
+  - apply reflect_fix; assumption.
+  - apply reflect_cofix; assumption.
+Qed.
+
 End Reflect.
