@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction TemplateConversionTwoContextsFunctionReduction TemplateConversionTwoContextsEtaCoverage PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction TemplateConversionTwoContextsFunctionReduction TemplateConversionTwoContextsEtaCoverage TemplateConversionTwoContextsConstructorMismatch PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -157,6 +157,7 @@ Definition template_split_comparison_branch (request : template_partial_obligati
          template_split_function_view p = None /\
          template_split_record_view p = None /\
          template_split_constructor_view p = None /\
+         template_split_constructor_mismatch_view wfΣ hInj hNorm hComparison p = None /\
          template_split_cofix_view wfΣ hInj hNorm hComparison p = None /\
          template_split_cofix_spines_view wfΣ hInj hNorm hComparison p = None /\
          template_split_opaque_mismatch_view wfΣ hInj hNorm hComparison p = None
@@ -424,6 +425,14 @@ Proof.
                           apply (template_split_joint_value child kind).
                           exact (earlier (principal_core (partial_comparison (simulation_value child)))
                             residual selected smaller). }
+                        destruct (template_split_constructor_mismatch_view wfΣ hInj hNorm hComparison p)
+                          as [constructor_mismatch_frame|] eqn:constructor_mismatch.
+                        { apply (template_split_constructor_mismatch_frame_agreement wfΣ hInj hNorm hComparison translated
+                            p evidence represented value proof_sort probe constructor_mismatch_frame).
+                          intros Γ t query smaller T typed.
+                          exact (earlier (principal_core (partial_evaluation (task_head Γ t query)))
+                            (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query))
+                            eq_refl smaller T typed). }
                         destruct (template_split_cofix_view wfΣ hInj hNorm hComparison p)
                           as [cofix_frame|] eqn:cofixpoints.
                         { apply (template_split_cofix_frame_agreement wfΣ hInj hNorm hComparison translated
@@ -467,7 +476,7 @@ Proof.
                         unfold template_split_comparison_branch. split; [exact probe|]. rw value.
                         exact (conj proof_sort (conj (sq assigned_left_head) (conj (sq assigned_right_head)
                           (conj subject_left_head (conj subject_right_head (conj heads (conj framed (conj functions (conj records
-                          (conj constructors (conj cofixpoints (conj cofix_spines opaque_mismatch)))))))))))).
+                          (conj constructors (conj constructor_mismatch (conj cofixpoints (conj cofix_spines opaque_mismatch))))))))))))).
        -- pose proof (selected := template_split_neutral_mode_represents p evidence value represented).
           exact (neutral_ready _ _ _ _ selected).
      * apply (template_split_types_dispatch p evidence represented).
