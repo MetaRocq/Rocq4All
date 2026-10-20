@@ -1249,4 +1249,86 @@ Proof.
     + rewrite app_nil_r. exact Hn.
 Qed.
 
+Lemma combine_app {A B} (l1 l2 : list A) (m1 m2 : list B) : #|l1| = #|m1| ->
+  combine (l1 ++ l2) (m1 ++ m2) = combine l1 m1 ++ combine l2 m2.
+Proof. revert m1; induction l1; intros [|b m1] H; cbn in *; try lia; f_equal; auto. Qed.
+
+Definition head_reflects (t : T.term) : Prop :=
+  forall d Δ Y, #|Δ| = d -> rfrag Σ t = true -> Forall L (leaves_at lvl Σ d t) ->
+    ihead rd glob F (ts d t) Y -> iclosed 0 (ts d t) = true ->
+    exists u, ∥ red1t Σ (Δ ++ Γ) t u ∥ /\ Y = ts d u.
+
+Lemma case_pars_set_pparams f p l : case_pars f (tred_set_pparams p l) = map f l ++ match T.pinvert p with Some l => map f l | None => [] end.
+Proof. reflexivity. Qed.
+
+Lemma reflect_case ci p c brs : head_reflects (tCase ci p c brs) ->
+  Forall reflects p.(T.pparams) -> reflects p.(T.preturn) ->
+  (forall l, p.(T.pinvert) = Some l -> Forall reflects l) -> reflects c ->
+  Forall (fun br => reflects br.(T.bbody)) brs -> reflects (tCase ci p c brs).
+Proof.
+  intros Hiota IHp IHr IHi IHc IHb d Δ Y HΔ Hf HL Hc. pose proof Hf as Hf0. pose proof HL as HL0. subst d.
+  rewrite tr_case in Hc. rewrite lv_case in HL. fsplitL. cbn in Hf. bsplit. fall.
+  match goal with H : case_ready Σ ci p brs = true |- _ => rename H into Hready end.
+  unfold case_ready in Hready. destruct (tred_inductive Σ (ci_ind ci)) as [[md id]|] eqn:Eind; [|discriminate]. bsplit.
+  inversion Hc; subst.
+  - (* head *)
+    apply (Hiota #|Δ| Δ Y eq_refl Hf0 HL0); [rewrite tr_case; assumption|rewrite tr_case; assumption].
+  - (* parameter or index *)
+    match goal with E : _ = case_pars _ _ |- _ => symmetry in E; unfold case_pars in E; apply app_eq_app_cons in E as [(q & Eq & ->)|(q & Eq & ->)] end.
+    + destruct (map_eq_app_cons _ _ _ _ _ Eq) as (P1 & y & P2 & EP & <- & <- & <-).
+      rewrite EP in *. fsplitL.
+      match goal with H : reflects y |- _ => use_ih H Δ y_1 end.
+      exists (tCase ci (tred_set_pparams p (P1 ++ y_1 :: P2)) c brs). split.
+      * constructor. eapply rt_case_par; [exact EP|exact r].
+      * rewrite tr_case. unfold case_pars. cbn [tred_set_pparams T.pparams T.pinvert T.pcontext T.preturn].
+        rewrite (case_view_ext Σ ci (tred_set_pparams p (P1 ++ y_1 :: P2)) p brs brs); try reflexivity.
+        2:{ cbn. rewrite EP, !length_app. reflexivity. }
+        rewrite (case_ctxs_ext Σ tb lvl ci (tred_set_pparams p (P1 ++ y_1 :: P2)) p brs brs); try reflexivity.
+        2:{ cbn. rewrite EP, !length_app. reflexivity. }
+        unfold cinfo_of, ninv. cbn. rewrite map_app, <- app_assoc. reflexivity.
+    + destruct (T.pinvert p) as [l|] eqn:Ei; [|destruct q; discriminate].
+      destruct (map_eq_app_cons _ _ _ _ _ Eq) as (I1 & y & I2 & EI & <- & <- & <-).
+      specialize (IHi _ eq_refl). subst l.
+      match goal with H : option_default _ (Some _) _ = true |- _ => cbn in H end. fall. fsplitL.
+      match goal with H : reflects y |- _ => use_ih H Δ y_1 end.
+      exists (tCase ci (tred_set_pinvert p (I1 ++ y_1 :: I2)) c brs). split.
+      * constructor. eapply rt_case_ind; [exact Ei|exact r].
+      * rewrite tr_case. unfold case_pars. cbn [tred_set_pinvert T.pparams T.pinvert T.pcontext T.preturn].
+        rewrite (case_view_ext Σ ci (tred_set_pinvert p (I1 ++ y_1 :: I2)) p brs brs); try reflexivity.
+        2:{ unfold ninv. cbn. rewrite Ei. cbn. rewrite !length_app. reflexivity. }
+        rewrite (case_ctxs_ext Σ tb lvl ci (tred_set_pinvert p (I1 ++ y_1 :: I2)) p brs brs); try reflexivity.
+        2:{ unfold ninv. cbn. rewrite Ei. cbn. rewrite !length_app. reflexivity. }
+        f_equal; [unfold cinfo_of, ninv; cbn; rewrite Ei; cbn; rewrite !length_app; reflexivity|rewrite map_app, <- app_assoc; reflexivity].
+  - (* return predicate *)
+    destruct (tred_predicate_context ci md id p) as [Δp|] eqn:Ep; [|discriminate].
+    match goal with Hc' : cred _ _ _ (trans_at _ _ _ _ _ (T.preturn p)) _ |- _ =>
+      edestruct (IHr _ (Δp ++ Δ) _ ltac:(rewrite length_app, (tred_predicate_context_length _ _ _ _ _ Ep); reflexivity)
+                   ltac:(eassumption) ltac:(eassumption) Hc') as (r_1 & [r] & ->) end.
+    exists (tCase ci (tred_set_preturn p r_1) c brs). split.
+    + constructor. eapply rt_case_ret; [exact Eind|exact Ep|]. rewrite <- app_assoc in r. exact r.
+    + rewrite tr_case. reflexivity.
+  - (* scrutinee *)
+    use_ih IHc Δ c_1. exists (tCase ci p c_1 brs). split; [constructor; now constructor|]. now rewrite tr_case.
+  - (* branch *)
+    match goal with E : _ = combine _ _ |- _ => rename E into Ecb end. symmetry in Ecb.
+    apply combine_split in Ecb as (C1 & ctx' & C2 & D1 & dd & D2 & EC & ED & HC1 & HD1 & Ex & HC2 & <- & <-).
+    2:{ rewrite length_map; apply (Forall2_length _ _ _ (case_ctxs_lengths Σ tb lvl ci p brs)). }
+    injection Ex as <- <-.
+    destruct (map_eq_app_cons _ _ _ _ _ ED) as (B1 & br & B2 & EB & <- & Ebr & <-). subst brs. cbn beta in Ebr. subst. fsplitL.
+    match goal with H : brs_ready _ _ _ _ _ 0 _ = true |- _ => rename H into Hbr end.
+    destruct (brs_ready_nth _ _ _ _ _ _ _ #|B1| br Hbr) as (cd & Δb & Ecd & Eb).
+    { rewrite nth_error_app2, Nat.sub_diag by lia. reflexivity. }
+    match goal with Hc' : cred _ _ _ (trans_at _ _ _ _ _ (T.bbody br)) _, IHbr : reflects (T.bbody br) |- _ =>
+      edestruct (IHbr _ (Δb ++ Δ) _ ltac:(rewrite length_app, (tred_branch_context_length _ _ _ _ _ _ _ Eb); reflexivity)
+                   ltac:(eassumption) ltac:(eassumption) Hc') as (b_1 & [r] & ->) end.
+    exists (tCase ci p c (B1 ++ {| T.bcontext := br.(T.bcontext); T.bbody := b_1 |} :: B2)). split.
+    + constructor. eapply rt_case_br; [exact Eind|exact Ecd|exact Eb|]. rewrite <- app_assoc in r. exact r.
+    + rewrite tr_case.
+      rewrite (case_view_ext Σ ci p p (B1 ++ {| T.bcontext := br.(T.bcontext); T.bbody := b_1 |} :: B2) (B1 ++ br :: B2)); try reflexivity.
+      2:{ rewrite !map_app. reflexivity. }
+      rewrite (case_ctxs_ext Σ tb lvl ci p p (B1 ++ {| T.bcontext := br.(T.bcontext); T.bbody := b_1 |} :: B2) (B1 ++ br :: B2)); try reflexivity.
+      2:{ rewrite !map_app. reflexivity. }
+      rewrite EC, map_app, combine_app by (rewrite length_map in *; congruence). cbn. reflexivity.
+Qed.
+
 End Reflect.
