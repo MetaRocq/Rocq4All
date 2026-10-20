@@ -1259,3 +1259,11 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
    carries its `tred_*` copies of safechecker translation lemmas; replacing
    them by imports is cosmetic and touches a reviewed file, left for a
    separate clean-up.
+
+## WP-C3 review outcome (Fable reviewer, APPROVE; merged)
+
+- `whnf_t` is faithful to `whnf_s` under `trans`, and `whnf_s_origin` is proved for every rule (typing refutes saturated ind/ctor heads). `acc_red1t` has the orientation of `SN` and il2's `sn_cred`.
+- **For D4 (glue, ~15 lines, in Normalization.v):** `reds_origin : typing t A -> clos_refl_trans (∥red1t∥) (trans t) raw' -> ∥∑ u, trans u = raw' × cumulSpec0 Conv t u A × typing u A∥`, from `red1t_origin` + `red1a_cumul` + `cumul_Trans` (with `is_closed_context Γ` from `wf_local_closed_context (typing_wf_local h)`). L1 follows from it plus `whnf_s_origin`.
+- **For D3/D4:** `whnf_t` is a derivation, not a negation. `redex_head = false` alone does not give `wt_case`/`wt_fix_stuck`/`wt_proj`: the forced scrutinee, recursive argument or projectee must be `whne_t`. Excluding λ/sort/prod/ind/cofix shapes there needs the origin's typing (from `reds_origin`) and a canonical-forms argument (a whnf of inductive type is a constructor application or neutral).
+- **For E1:** `head_ready_of_whnf_s` needs no typing. The whnf_s → whnf ∨ driver-head split is on `ws_case_irrel`/`ws_proj_cofix` only.
+- Deferred clean-up (tracked): OriginSyntactic.v's 8 `tred_*` copies of TemplateConversionTranslation's lift/subst lemmas.
