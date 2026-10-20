@@ -31,7 +31,7 @@ Variable comparison_progress : template_partial_obligation (Σ := Σ) -> Prop.
 
 Definition template_partial_joint_core (request : template_partial_obligation (Σ := Σ)) : Prop :=
  match request with
- | partial_evaluation task => template_partial_task_progress (declarations := declarations) task
+ | partial_evaluation task => template_partial_head_call_progress (declarations := declarations) task
  | partial_comparison (simulation_types p) =>
      template_partial_type_agreement wfΣ hInj hNorm hComparison declarations p
  | _ => comparison_progress request
@@ -39,7 +39,7 @@ Definition template_partial_joint_core (request : template_partial_obligation (�
 
 Definition template_partial_comparison_branch (request : template_partial_obligation (Σ := Σ)) : Prop :=
  match request with
- | partial_evaluation (task_head _ _ _) | partial_evaluation (task_types _ _ _ _ _) => False
+ | partial_evaluation _ => False
  | _ => True
  end.
 
@@ -94,7 +94,7 @@ Proof.
        rw (template_partial_guard_answer wfΣ hInj hNorm hComparison
          Γ A B n m s s left right) in ready.
        exact ready.
-     * exact (step (partial_evaluation (task_values Γ t u A s parent)) evidence I represented earlier).
+     * exact I.
    + exact (step (partial_neutral Γ t u) evidence I represented earlier).
 Qed.
 End Joint.
