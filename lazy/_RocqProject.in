@@ -44,3 +44,4 @@ theories/LazyReadbackFacts.v
 theories/LazyReadbackTrans.v
 theories/LazyReadbackWhnf.v
 theories/LazyFrontFacts.v
+theories/LazyFrontTotal.v
