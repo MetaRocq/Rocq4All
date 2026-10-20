@@ -39,3 +39,4 @@ il2/Thunk.v
 theories/TemplateRed.v
 theories/OriginSyntactic.v
 theories/OriginReady.v
+theories/OriginTyped.v
