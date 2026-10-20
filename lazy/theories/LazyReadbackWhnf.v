@@ -42,28 +42,34 @@ Open Scope bool_scope.
 Inductive nkind : Type := NKcase | NKproj | NKfix.
 
 Section Pos.
-Variables (tb : tables) (F : flags).
+Variables (tb : tables) (rd : readings) (F : flags).
 
 (** [nchild k c x]: [x] is the position of kind [k] of the spine [c]
     that [whnf_t] asks to be neutral: the scrutinee of a non-frozen match,
     the argument of a projection, the recursive argument of a fixpoint
-    whose binder is relevant. *)
+    whose binder is relevant.  Each carries the IL's head-normality fact at
+    that node (the rule did not fire), which D4 needs to exclude a
+    constructor there. *)
 Inductive nchild : nkind -> il -> il -> Prop :=
 | nc_case ci pars pr x brs args :
     snd (tb_ind_of tb (ci_ind_i ci)) = false ->
+    redex_head rd F (Icase ci pars pr x brs) = false ->
     nchild NKcase (mkIApps (Icase ci pars pr x brs) args) x
-| nc_proj p x args : nchild NKproj (mkIApps (Iproj p x) args) x
+| nc_proj p x args : redex_head rd F (Iproj p x) = false -> nchild NKproj (mkIApps (Iproj p x) args) x
 | nc_fix mfix i d args x :
     nth_error mfix i = Some d -> fd_rel_ok d = true -> nth_error args (fd_rarg d) = Some x ->
+    iis_ctor_app x = false ->
     nchild NKfix (mkIApps (Ifix mfix i) args) x.
 
-(** Every scrutinee-like position, frozen or relevant or not. *)
+(** Every scrutinee-like position the head-normal spine visits: frozen or
+    not for a match, but only the recursive argument of a fixpoint whose
+    binder is relevant (an irrelevant one is unevaluated code). *)
 Inductive inpos (u : il) : il -> Prop :=
 | ip_refl : inpos u u
 | ip_case ci pars pr x brs args : inpos u (mkIApps (Icase ci pars pr x brs) args) -> inpos u x
 | ip_proj p x args : inpos u (mkIApps (Iproj p x) args) -> inpos u x
 | ip_fix mfix i d args x : inpos u (mkIApps (Ifix mfix i) args) ->
-    nth_error mfix i = Some d -> nth_error args (fd_rarg d) = Some x -> inpos u x.
+    nth_error mfix i = Some d -> fd_rel_ok d = true -> nth_error args (fd_rarg d) = Some x -> inpos u x.
 
 End Pos.
 
@@ -163,7 +169,7 @@ Hypothesis Hprod : forall c na A B args, inpos u c -> c = mkIApps (Iprod na A B)
 Hypothesis Hcase : forall c ci pars pr x brs args, inpos u c -> c = mkIApps (Icase ci pars pr x brs) args ->
   exists md id, tred_inductive decls (fst (tb_ind_of tb (ci_ind_i ci))) = Some (md, id) /\
     id.(E.ind_relevance) = (if snd (tb_ind_of tb (ci_ind_i ci)) then Irrelevant else Relevant).
-Hypothesis Hneu : forall c k x, inpos u c -> nchild tb k c x -> whnf_t decls Γ (img x) ->
+Hypothesis Hneu : forall c k x, inpos u c -> nchild tb rd F k c x -> whnf_t decls Γ (img x) ->
   whne_t decls Γ (img x) +
   (k = NKproj × ∑ mfix idx args, img x = T.mkApps (T.tCoFix mfix idx) args).
 
@@ -184,7 +190,7 @@ Qed.
 Theorem ihnf_whnf_t_gen : forall c, inpos u c -> ihnf rd F c -> ∥ whnf_t decls Γ (img c) ∥.
 Proof.
   intros c Hp H. induction H as [na A b|na A B args|r args|g args Hg|mfix i d args Ed Hl|mfix i d args Ed Hr Hl
-    |mfix i d args a Ed Ea Ha IHa Hnc|p x args Hx IHx _|ci pars pr x brs args Hx IHx _].
+    |mfix i d args a Ed Ea Ha IHa Hnc|p x args Hx IHx Hrh|ci pars pr x brs args Hx IHx Hrh].
   - constructor. apply wft_lambda.
   - rewrite (Hprod _ _ _ _ _ Hp eq_refl). constructor. apply wft_prod.
   - constructor. rewrite img_spine_nonatom by (discriminate || reflexivity). cbn [il_to_tterm].
@@ -222,16 +228,17 @@ Proof.
     + unfold tred_fix_relevance. rewrite Ed'. cbn. rewrite Et. unfold fd_rel_ok in Hr.
       destruct (itele_binder _ _) as [nb|]; cbn; [|discriminate].
       cbn in Hr. destruct (binder_relevance nb); [discriminate|]. discriminate.
-  - (* fix stuck *) destruct (IHa (ip_fix u _ _ _ _ _ Hp Ed Ea)) as [IH].
-    destruct (img_fix_nth tb 0 mfix i d Ed) as (df' & Ed' & Er & Et). constructor.
-    rewrite img_spine_nonatom by (discriminate || reflexivity). rewrite img_fix_eq.
-    apply wft_ne. destruct (fd_rel_ok d) eqn:Hr.
-    + destruct (Hneu _ _ _ Hp (nc_fix tb _ _ _ _ _ Ed Hr Ea) IH) as [Hn|[Hk _]]; [|discriminate].
+  - (* fix stuck *)
+    destruct (img_fix_nth tb 0 mfix i d Ed) as (df' & Ed' & Er & Et). destruct (fd_rel_ok d) eqn:Hr.
+    + destruct (IHa (ip_fix u _ _ _ _ _ Hp Ed Hr Ea)) as [IH]. constructor.
+      rewrite img_spine_nonatom by (discriminate || reflexivity). rewrite img_fix_eq. apply wft_ne.
+      destruct (Hneu _ _ _ Hp (nc_fix tb rd F _ _ _ _ _ Ed Hr Ea Hnc) IH) as [Hn|[Hk _]]; [|discriminate].
       eapply (wt_fix_stuck _ _ _ _ _ (df'.(B.rarg)) _ (img a)).
       * unfold tred_unfold. rewrite Ed'. reflexivity.
       * rewrite Er, nth_error_map, Ea. reflexivity.
       * exact Hn.
-    + eapply (wt_fix_irrel _ _ _ _ _ (df'.(B.rarg)) _ (img a)).
+    + constructor. rewrite img_spine_nonatom by (discriminate || reflexivity). rewrite img_fix_eq. apply wft_ne.
+      eapply (wt_fix_irrel _ _ _ _ _ (df'.(B.rarg)) _ (img a)).
       * unfold tred_unfold. rewrite Ed'. reflexivity.
       * rewrite Er, nth_error_map, Ea. reflexivity.
       * unfold tred_fix_relevance. rewrite Ed'. cbn. rewrite Et. unfold fd_rel_ok in Hr.
@@ -240,7 +247,7 @@ Proof.
   - (* proj *) destruct (IHx (ip_proj u _ _ _ Hp)) as [IH]. constructor.
     rewrite img_spine_nonatom by (discriminate || reflexivity). apply wft_ne. cbn [il_to_tterm].
     apply whne_app_gen; [|reflexivity|reflexivity].
-    destruct (Hneu _ _ _ Hp (nc_proj tb _ _ _) IH) as [Hn|[_ (mfix' & idx & args' & E)]].
+    destruct (Hneu _ _ _ Hp (nc_proj tb rd F _ _ _ Hrh) IH) as [Hn|[_ (mfix' & idx & args' & E)]].
     + apply wt_proj. exact Hn.
     + rewrite E. apply wt_proj_cofix.
   - (* case *) destruct (IHx (ip_case u _ _ _ _ _ _ Hp)) as [IH].
@@ -250,7 +257,7 @@ Proof.
     apply whne_app_gen; [|reflexivity|reflexivity].
     destruct (snd (tb_ind_of tb (ci_ind_i ci))) eqn:Hfz.
     + eapply wt_case_irrel; eassumption.
-    + destruct (Hneu _ _ _ Hp (nc_case tb _ _ _ _ _ _ Hfz) IH) as [Hn|[Hk _]]; [|discriminate].
+    + destruct (Hneu _ _ _ Hp (nc_case tb rd F _ _ _ _ _ _ Hfz Hrh) IH) as [Hn|[Hk _]]; [|discriminate].
       eapply wt_case; eassumption.
 Qed.
 
@@ -272,7 +279,7 @@ Corollary trbw_whnf_t : forall decls Γ tb F mr glob v u,
   (forall c ci pars pr x brs args, inpos u c -> c = mkIApps (Icase ci pars pr x brs) args ->
      exists md id, tred_inductive decls (fst (tb_ind_of tb (ci_ind_i ci))) = Some (md, id) /\
        id.(E.ind_relevance) = (if snd (tb_ind_of tb (ci_ind_i ci)) then Irrelevant else Relevant)) ->
-  (forall c k x, inpos u c -> nchild tb k c x -> whnf_t decls Γ (il_to_tterm tb 0 x) ->
+  (forall c k x, inpos u c -> nchild tb (mr_rd mr) F k c x -> whnf_t decls Γ (il_to_tterm tb 0 x) ->
      whne_t decls Γ (il_to_tterm tb 0 x) +
      (k = NKproj × ∑ mfix idx args, il_to_tterm tb 0 x = T.mkApps (T.tCoFix mfix idx) args)) ->
   ∥ whnf_t decls Γ (il_to_tterm tb 0 u) ∥.

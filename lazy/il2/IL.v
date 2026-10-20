@@ -681,7 +681,7 @@ Qed.
 
 (** Lazy port, WP-D3: the recursive argument's binder is found on the
     type's syntactic telescope ([ILRed.itele_binder] is [Some _]:
-    [ILRed.itele_ok_binder]).  Part of [ifix_ok], so that the code of
+    [LazyReadbackFacts.itele_ok_binder]).  Part of [ifix_ok], so that the code of
     every fixpoint value has it: a component blocked on its code
     ([fd_rel_ok d = false]) is then blocked on every decoding
     ([ILRed.fd_rel_ok_dsubst_eq]).  Typed fixpoints have it
