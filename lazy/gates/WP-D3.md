@@ -71,7 +71,9 @@ every `tApp f args` with `f` not an application and `args <> []`, every
 
 The `whnf_t` hypotheses (over `inpos u c`: `c` is `u`, or, transitively,
 the scrutinee of a match, the argument of a projection, the recursive
-argument of a fixpoint, on the spine of a visited position):
+argument of a fixpoint whose binder is relevant (`ip_fix` carries
+`fd_rel_ok d = true`; an irrelevant one is unevaluated code), on the spine
+of a visited position):
 
 ```coq
 Hatoms : forall c g args, inpos u c -> c = mkIApps (Iatom g) args -> f_delta F g = false ->
@@ -83,11 +85,14 @@ Hprod : forall c na A B args, inpos u c -> c = mkIApps (Iprod na A B) args -> ar
 Hcase : forall c ci pars pr x brs args, inpos u c -> c = mkIApps (Icase ci pars pr x brs) args ->
   exists md id, tred_inductive decls (fst (tb_ind_of tb (ci_ind_i ci))) = Some (md, id) /\
     id.(ind_relevance) = (if snd (tb_ind_of tb (ci_ind_i ci)) then Irrelevant else Relevant).
-Hneu : forall c k x, inpos u c -> nchild tb k c x -> whnf_t decls Γ (il_to_tterm tb 0 x) ->
+Hneu : forall c k x, inpos u c -> nchild tb rd F k c x -> whnf_t decls Γ (il_to_tterm tb 0 x) ->
   whne_t decls Γ (il_to_tterm tb 0 x) +
   (k = NKproj × ∑ mfix idx args, il_to_tterm tb 0 x = mkApps (tCoFix mfix idx) args).
-  (* nchild: the scrutinee of a NON-FROZEN match, the argument of a projection,
-     the recursive argument of a fixpoint whose (decoded) binder is relevant *)
+  (* nchild tb rd F: the scrutinee of a NON-FROZEN match whose rule did not fire
+     (redex_head rd F (Icase ..) = false), the argument of a projection that did
+     not fire (redex_head rd F (Iproj p x) = false), the recursive argument, not a
+     constructor application (iis_ctor_app x = false), of a fixpoint whose decoded
+     binder is relevant (fd_rel_ok d = true) *)
 ```
 
 ## Print Assumptions
@@ -117,13 +122,20 @@ blocked: `rv_fix_rarg_far` (rarg beyond the telescope) and
 
 ## What D2 must discharge
 
-1. **`lp_ok` on typed input** now also needs the telescope check:
-   every fixpoint in the goal's code and in each δ body's code has
-   `itele_binder (rarg d) (trans dtype) <> None` (from `wf_fixpoint`:
-   `check_one_fix`'s `decompose_prod_assum` + `smash_context` gives
-   `rarg < context_assumptions`, and `trans` keeps the product/let
-   telescope, so `itele_binder (rarg) (trans ty) = template_telescope_binder rarg ty`
-   is `Some`).  Branch-context let bodies (code inside `Icase`) too.
+1. **`lp_ok` on typed input** now also needs the telescope check (part of
+   `iscoped` via `ifix_ok`).  Exactly: for every `tFix mfix` subterm, at any
+   position and under any binders, of
+   - the goal,
+   - each translated δ body: constant bodies (`subst_instance u cst_body`)
+     and let-bound hypothesis bodies (`lift (S j) 0 decl_body`),
+   - the branch-context let bodies read from Σ (`tred_branch_context`'s
+     let bodies, translated at `strict_policy`), and
+   - the components (types and bodies) of every `tCoFix` among these,
+   `forall d ∈ mfix, itele_ok (rarg d) (trans_at Σ tb lvl π d0 (dtype d)) = true`
+   at the depth `d0` of that occurrence.  From `wf_fixpoint`/`check_one_fix`
+   (`decompose_prod_assum` + `smash_context`: `rarg < context_assumptions`);
+   `trans_at` keeps the product/let telescope, so the IL telescope has the
+   binder.
 2. `LIs (lp_tb P) (leaves_at lvl Σ d t)` for the terms D4 reads back
    (`tbl_ok`), and the table halves of `Hatoms` (AHyp/AConst) and `Hcase`
    (frozen ⇔ declared and irrelevant) for the atoms/entries met.
@@ -140,7 +152,14 @@ blocked: `rv_fix_rarg_far` (rarg beyond the telescope) and
   hypotheses: `Hatoms`/`Hcase` are table facts (D2), `Hprod`, `ASort`
   unapplied, `ACofix` applied, and `Hneu` are typing facts (canonical
   forms on the typed origin `u'` of `t'`; `Hneu` must also exclude, for a
-  relevant match, a constructor of another inductive or wrong arity — the
-  IL did not fire ι there, `ihn_case`'s `redex_head = false`).
+  relevant match, a constructor of another inductive or wrong arity; the
+  IL's "rule did not fire" fact is in `nchild`: `redex_head = false` at the
+  match/projection, `iis_ctor_app x = false` at the recursive argument).
+- D4 needs a syntactic lemma: `inpos (strip (trans_at … 0 t')) c` yields
+  `c = strip (trans_at … 0 s)` for `s` a scrutinee, projection argument or
+  (relevant) recursive-argument subterm of `t'` along its head spine, at
+  depth 0 (no binder crossed), so the typing of `s` and the `atom_ok` facts
+  (in particular "never `AHole`", which is only a cofix-encoding binder
+  domain) transfer to `c`.
 - `trbw_mono` for `reduce_mono` (with `whnf_mono`, `tle_is_bot`).
 - `F` must have β, ζ, fix on (`lazy_flags` does).

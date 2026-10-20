@@ -1074,7 +1074,7 @@ rule; plan in `lazy/gates/WP-C2.md` ("Why `ra_case_par` is still open").
 
 - **Spec change (adopted):** EngineSpec's `whne_s`/`whnf_s` gains a clause for `tProj p (mkApps (tCoFix …) args)`, the driver's head, parallel to the irrelevant-case clause. This keeps Q2 as decided: the cofix-under-proj step stays in the driver wrapper, and L1 holds for the engine's own answer.
 - **B1 fix-up:** `lz_fields_context` adopts C1's `tred_branch_context` text (restore at the abstract instance, then `subst_instance`), importing TemplateRed.v, so D1 gets `lz_fields_context = tred_branch_context` by reflexivity. A2a's `rel_ok_binder` comment ("B1 declines such fixpoints") is wrong: B1 translates every `tFix`; fix the comment.
-- **Non-telescope fix type: block** (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
+- **Non-telescope fix type: block** [SUPERSEDED by WP-D3: decline (untypable), see "WP-D3 notes"] (A2a's `rel_ok_binder None = false`). Typed fixpoints always have a syntactic telescope (`wf_fixpoint`, PCUICCumulativitySpec.v:555-586), so L1 and L3 are vacuous there. No front-end normalisation, no decline.
 - **D3:** `twf v -> tdec v T -> trbw v = Some u -> ired T u` is provable. After A2a, `pap_ok` also carries `fix_rel_ok`. D3 needs il2's IL substitution-composition lemmas.
 - **B2 hot spots:** per call, the closure visits every reachable constant, translates all δ bodies and links all slots, even unforced ones. `case_view` runs twice per case node. `lz_lookup` is linear.
 
@@ -1276,9 +1276,12 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
   `ifix_ok` itself (`fix_hdr_ok`, `fd_tele_ok`, `itele_ok` in `IL.v`), not in
   `twf`, so the evaluator's existing `ifix_ok` preservation carries it; 7
   core proof lines adjusted.  Consequence: the front end's `iscoped` check
-  now DECLINES non-telescope fixpoints (B1 review said "block, no
-  decline"; both are untyped, so L1/L3 are unaffected; two edge tests
-  now expect `None`).  D2 must show the check passes on typed input.
+  now DECLINES non-telescope fixpoints.  **Supersedes** the WP-B1 review's
+  "Non-telescope fix type: block" decision: decline (untypable), accepted
+  by the WP-D3 review; L1/L3 unaffected; two edge tests now expect `None`.
+  D2 must show the check passes on typed input (exact statement in the
+  packet: every `tFix` in the goal, in constant and hypothesis δ bodies,
+  in branch-context let bodies, and in cofix components).
 - **Deviation 2 (statements)**: `trbw_sound` adds closedness (needed for
   the β/fix steps and for D4); head normality is `is_thunk v = false`
   (not `v <> Tthunk`) and needs β, ζ, fix on; the `whnf_t` lemma is
@@ -1290,5 +1293,8 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
 - **What remains for D4** (typing, canonical forms): `Hprod`, `ASort`
   unapplied, `ACofix` applied, `Hneu` (a relevant scrutinee / relevant
   recursive argument / projection argument in `whnf_t` is neutral, or for a
-  projection an applied cofixpoint); including the case of a constructor
-  of another inductive or of wrong arity under a relevant match.
+  projection an applied cofixpoint); the IL's "rule did not fire" facts
+  are carried by `nchild` (WP-D3 review fix-up).  D4 also needs the
+  syntactic lemma that `inpos (strip (trans t')) c` yields `trans` of a
+  scrutinee / projection argument / relevant recursive argument subterm of
+  `t'` at depth 0 (for `AHole` and the typing transfer).
