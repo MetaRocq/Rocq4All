@@ -1418,6 +1418,52 @@ Proof.
 Qed.
 End Iota.
 
+Lemma nth_error_combine_inv {A B} (C : list A) (D : list B) k x y :
+  nth_error (combine C D) k = Some (x, y) -> nth_error C k = Some x /\ nth_error D k = Some y.
+Proof.
+  revert D k; induction C as [|c C IH]; intros [|dd D] [|k] H; cbn in *; try discriminate.
+  - now injection H as -> ->.
+  - auto.
+Qed.
+
+Lemma cv_go_nth md id ind u pars k brs ctxs n cvk br : cv_go md id ind u pars k brs = Some ctxs ->
+  nth_error ctxs n = Some cvk -> nth_error brs n = Some br ->
+  exists cd FR, nth_error id.(E.ind_ctors) (k + n) = Some cd /\ lz_fields_context ind u md cd pars br.(T.bcontext) = Some FR /\
+    cvk = map (fun d => (d.(B.decl_name), d.(B.decl_body))) FR.
+Proof.
+  revert k ctxs n; induction brs as [|b brs IH]; intros k ctxs n H Hc Hb; cbn in H; [destruct n; discriminate|].
+  destruct (nth_error _ k) as [cd|] eqn:Ecd; [|discriminate].
+  destruct (lz_fields_context _ _ _ _ _ _) as [FR|] eqn:EF; [|discriminate].
+  destruct (cv_go _ _ _ _ _ _ brs) as [rest|] eqn:Er; [|discriminate]. injection H as <-.
+  destruct n as [|n]; cbn in Hc, Hb.
+  - injection Hc as <-. injection Hb as <-. exists cd, FR. rewrite Nat.add_0_r. auto.
+  - destruct (IH _ _ _ Er Hc Hb) as (cd' & FR' & E1 & E2 & E3). exists cd', FR'. rewrite <- Nat.add_succ_comm. auto.
+Qed.
+
+Lemma ctx_leaves_bnobad lvl Σ np (L : leaf -> Prop) ctx : ~ L Lbad ->
+  Forall L (ctx_leaves (leaves_at lvl Σ) np ctx) -> bnobad lvl Σ np (map snd ctx).
+Proof.
+  intros Hb. unfold ctx_leaves. induction ctx as [|[na [b|]] ctx IH]; cbn; intros H; auto.
+  apply Forall_app in H as [H1 H2]. split; [auto|]. rewrite length_map.
+  eapply Forall_mp; [exact H1|]. intros x Hx E. subst. contradiction.
+Qed.
+
+Lemma htest_impl (P Q : T.term -> bool) : (forall t, P t = true -> Q t = true) -> forall t, htest P t = true -> htest Q t = true.
+Proof.
+  intros HPQ. induction t using ast_ind; intros Ht; cbn in Ht |- *; bsplit; fall; rewrite ?HPQ by assumption; cbn; bintro; auto.
+  all: try (apply forallb_Forall_iff; fmp2; auto; fail).
+  all: try (apply forallb_Forall_iff; fmp2; destruct Hx; bsplit; bintro; auto; fail).
+  destruct (T.pinvert p) eqn:E; cbn in *; auto.
+  match goal with HI : forall l, Some _ = Some l -> _ |- _ => specialize (HI _ eq_refl) end.
+  fall. apply forallb_Forall_iff; fmp2; auto.
+Qed.
+
+Lemma rfrag_napp Σ t : rfrag Σ t = true -> napp t = true.
+Proof. apply htest_impl. intros []; cbn; auto. Qed.
+
+Lemma case_pars_app (f : T.term -> il) p : case_pars f p = map f (T.pparams p ++ case_indices p).
+Proof. unfold case_pars, case_indices. rewrite map_app. destruct (T.pinvert p); reflexivity. Qed.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
@@ -1435,7 +1481,11 @@ Record front_hyps : Prop := {
     pr_ind rd (tb_proj tb p) = tb_ind tb (proj_ind p) false /\ pr_npars rd (tb_proj tb p) = proj_npars p /\
     pr_arg rd (tb_proj tb p) = proj_arg p;
   fh_glob : forall a v, L (Latom a) -> atom_body Σ Γ a = Some v -> glob (tb_atom tb a) = ts 0 v;
-  fh_const_closed : forall c u v, L (Latom (AConst c u)) -> atom_body Σ Γ (AConst c u) = Some v -> closedn 0 v = true
+  fh_const_closed : forall c u v, L (Latom (AConst c u)) -> atom_body Σ Γ (AConst c u) = Some v -> closedn 0 v = true;
+  fh_decl : forall ind md id, L (Lind ind false) -> tred_inductive Σ ind = Some (md, id) ->
+    bclosed 0 (bodies md.(E.ind_params)) = true /\
+    forall cd, In cd id.(E.ind_ctors) ->
+      bclosed (#|md.(E.ind_params)| + #|md.(E.ind_bodies)|) (bodies cd.(E.cstr_args)) = true
 }.
 
 Hypothesis FH : front_hyps.
@@ -1746,6 +1796,68 @@ Proof.
       rewrite EC, map_app, combine_app by (rewrite length_map in *; congruence). cbn. reflexivity.
 Qed.
 
+Lemma reflect_case_head ci p c brs : head_reflects (tCase ci p c brs).
+Proof.
+  intros d Δ Y HΔ Hf HL Hh Hcl. subst d. rewrite tr_case in Hh, Hcl.
+  apply ihead_inv in Hh as [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & E & ?)|[(ci' & pars & pr & r & args & brs' & br' & E & Hcr & Hbr & Hlen & ->)|
+    [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & ? & E & ?Hne & ?)|(? & E & ?)]]]]]; try discriminate E.
+  2:{ symmetry in E. apply mkIApps_nonapp_eq in E as [? _]; [contradiction|intros ? ? ?; discriminate]. }
+  injection E as <- <- Epr Ec <-.
+  pose proof Hf as Hf0. cbn in Hf. bsplit. fall.
+  rewrite lv_case in HL. fsplitL.
+  match goal with H : case_ready Σ ci p brs = true |- _ => rename H into Hready end.
+  destruct (ts_inv_ctor Σ tb lvl _ _ _ _ ltac:(match goal with H : rfrag Σ c = true |- _ => exact H end) Ec) as (i & k & u & cargs & -> & -> & ->).
+  match goal with Hl : Forall L (leaves_at _ _ _ (mkApps _ _)) |- _ => rewrite lv_mkApps, lv_ctor in Hl end. fsplitL.
+  match goal with Hl : L (Lctor _ _ _) |- _ => destruct (fh_ctor FH _ _ _ Hl) as [Hr Hk] end.
+  rewrite Hr in Hcr. cbn [cinfo_of ci_ind_i] in Hcr.
+  match goal with H1 : L (Lind i false), H2 : L (Lind (ci_ind ci) _) |- _ =>
+    destruct (fh_ind_inj FH _ _ _ _ H1 H2 Hcr) as [Ei Efr]; rename H1 into HLind end.
+  rewrite <- Ei in *.
+  destruct (case_view Σ ci p brs) as [ctxs|] eqn:Ecv; [clear Efr|try rewrite Ecv in Efr; cbn in Efr; discriminate].
+  pose proof Ecv as Ecv'. rewrite case_view_go, <- Ei in Ecv'.
+  destruct (lz_inductive Σ i) as [[md id]|] eqn:Eind; [|discriminate].
+  destruct (E.ind_relevance id) eqn:Erel; [|discriminate].
+  rewrite Hk in Hbr. unfold case_ctxs in Hbr. rewrite Ecv in Hbr.
+  destruct lvl as [|l] eqn:El.
+  { exfalso. apply (fh_nobad FH). match goal with H6 : Forall L (case_leaves _ _ _ _ _) |- _ =>
+      unfold case_leaves in H6; rewrite Ecv in H6; inversion H6; assumption end. }
+  destruct br' as [ctx b]. apply nth_error_combine_inv in Hbr as [Hctx Hb].
+  rewrite nth_error_map in Hctx. rewrite nth_error_map in Hb.
+  destruct (nth_error ctxs k) as [cvk|] eqn:Ecvk; cbn [option_map] in Hctx; [|discriminate]. injection Hctx as <-.
+  destruct (nth_error brs k) as [br|] eqn:Ebr; cbn [option_map] in Hb; [|discriminate]. injection Hb as <-.
+  destruct (cv_go_nth _ _ _ _ _ _ _ _ _ _ _ Ecv' Ecvk Ebr) as (cd & FR & Ecd & EFR & ->). cbn in Ecd.
+  assert (HbFR : map snd (map (fun d0 => (B.decl_name d0, B.decl_body d0)) FR) = bodies FR) by (rewrite map_map; reflexivity).
+  cbn [fst] in Hlen. rewrite iassum_nassum_ctx_trans, HbFR in Hlen. cbn [ci_npar_i cinfo_of] in Hlen. rewrite length_map in Hlen.
+  destruct (fh_decl FH _ _ _ HLind Eind) as [Hpar Hargs].
+  (* the bridge *)
+  pose proof Hcl as Hcl0. cbn [iclosed] in Hcl. bsplit.
+  match goal with H : iclosed 0 (trans_at _ _ _ _ _ (mkApps _ _)) = true |- _ =>
+    rewrite tr_mkApps, iclosed_mkIApps, forallb_map in H; rewrite tr_ctor in H; cbn [iclosed andb] in H end.
+  assert (Hnb : bnobad l Σ (#|T.pparams p| + #|case_indices p|) (bodies FR)).
+  { rewrite <- HbFR. apply (ctx_leaves_bnobad l Σ _ L); [apply (fh_nobad FH)|].
+    match goal with H6 : Forall L (case_leaves _ _ _ _ _) |- _ =>
+      unfold case_leaves in H6; rewrite Ecv in H6; apply Forall_concat_map_inv in H6;
+      eapply Forall_forall in H6; [exact H6|eapply nth_error_In; eauto] end. }
+  assert (Hnapp : forallb napp (T.pparams p ++ case_indices p) = true).
+  { rewrite forallb_app. apply andb_true_intro. split.
+    - apply forallb_forall. intros x Hx. apply rfrag_napp with (Σ := Σ).
+      match goal with H : Forall (fun x => rfrag Σ x = true) (T.pparams p) |- _ => eapply Forall_forall in H; eauto end.
+    - unfold case_indices. destruct (T.pinvert p) eqn:Epi; [|reflexivity].
+      match goal with H : option_default _ (Some _) _ = true |- _ => cbn in H end.
+      apply forallb_forall. intros x Hx. apply rfrag_napp with (Σ := Σ).
+      match goal with H : forallb (rfrag Σ) _ = true |- _ => eapply forallb_forall in H; eauto end. }
+  assert (HPc : forallb (fun x => iclosed 0 (trans_at Σ tb (S l) strict_policy #|Δ| x)) (T.pparams p ++ case_indices p) = true).
+  { match goal with H : forallb (iclosed 0) (case_pars _ _) = true |- _ => rewrite case_pars_app, forallb_map in H; exact H end. }
+  destruct (iota_contract Σ tb l #|Δ| i md cd (T.puinst p) (T.pparams p) (case_indices p) (T.bcontext br) FR cargs (ci_npar ci)
+              Hpar (Hargs cd (nth_error_In _ _ Ecd)) EFR Hnb Hnapp HPc ltac:(assumption) Hlen)
+    as (FP & values & EFP & Hnpar & Evals & Hlv & Hvc & Hmap).
+  exists (subst0 values (T.bbody br)). split.
+  - constructor. rewrite Ei. eapply rt_iota; rewrite <- ?Ei; eauto.
+  - unfold iiota. cbn [fst snd ci_npar_i cinfo_of]. rewrite map_snd_ctx_trans, HbFR.
+    pose proof (tr_subst Σ tb (S l) (T.bbody br) values 0 #|Δ| Hvc) as Es. cbn [Nat.add] in Es.
+    rewrite Es, Hmap, Hlv, case_pars_app, skipn_map. reflexivity.
+Qed.
+
 Lemma reflect_nofrag t : rnode Σ t = false -> reflects t.
 Proof. intros Hn d Δ Y _ Hf. unfold rfrag in Hf. destruct t; cbn in Hf, Hn; rewrite ?Hn in Hf; discriminate. Qed.
 
@@ -1767,5 +1879,8 @@ Proof.
   - apply reflect_fix; assumption.
   - apply reflect_cofix; assumption.
 Qed.
+
+Theorem red1_trans_gen : forall t, reflects t.
+Proof. apply red1_trans_from_iota. apply reflect_case_head. Qed.
 
 End Reflect.
