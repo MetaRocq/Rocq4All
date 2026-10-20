@@ -247,6 +247,7 @@ theories/TemplateConversionPartialOrder.v
 theories/TemplateConversionPartialNeutral.v
 theories/TemplateConversionPartialTypes.v
 theories/TemplateConversionPartialSingleton.v
+theories/TemplateConversionPartialEndpoint.v
 theories/TemplateConversionPartialRelevance.v
 theories/TemplateConversionPartialEta.v
 theories/TemplateConversionPartialTests.v
