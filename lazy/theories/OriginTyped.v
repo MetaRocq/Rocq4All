@@ -1121,4 +1121,160 @@ Proof.
   - exact (cumul_ctx_pb_refl (typing_wf_local hp)).
 Qed.
 
+(** *** (Co)fixpoint bodies
+
+    [cumul_Fix] carries the RIGHT block's guard, [fix_guard Σ Γ mfix'].  The
+    guard is an abstract predicate ([PCUICCumulativitySpec.GuardChecker]) and
+    [GuardCheckerCorrect] ([PCUICGuardCondition.v:29-80]) has no axiom saying
+    that it is stable under reduction: [guard_red1] was dropped from this
+    branch together with the legacy [red1].  So no proof of the (co)fixpoint
+    congruences can do without a stability hypothesis; it is stated here for
+    [red1a], and it is the ONLY hypothesis of the theorem besides [wf Σ] and
+    [Property1 Σ]. *)
+Definition guard_red1a_stable : Prop :=
+  forall Γ mfix mfix' idx,
+    (red1a Σ Γ (tFix mfix idx) (tFix mfix' idx) -> fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix') /\
+    (red1a Σ Γ (tCoFix mfix idx) (tCoFix mfix' idx) -> cofix_guard Σ Γ mfix -> cofix_guard Σ Γ mfix').
+
+Lemma OnOne2_mapi_rec_eq {A B} (f : nat -> A -> B) (R : A -> A -> Type) l l' n :
+  OnOne2 R l l' -> (forall x y, R x y -> forall k, f k x = f k y) ->
+  mapi_rec f l n = mapi_rec f l' n.
+Proof.
+  intro o. induction o as [hd hd' tl r|hd tl tl' o ih] in n |- *; intro he; cbn.
+  - now rw (he _ _ r n).
+  - now rw ih.
+Qed.
+
+Lemma OnOne2_map_eq {A B} (f : A -> B) (R : A -> A -> Type) l l' :
+  OnOne2 R l l' -> (forall x y, R x y -> f x = f y) -> map f l = map f l'.
+Proof.
+  intro o. induction o as [hd hd' tl r|hd tl tl' o ih]; intro he; cbn.
+  - now rw (he _ _ r).
+  - now rw ih.
+Qed.
+
+Lemma OnOne2_forallb {A} (f : A -> bool) (R : A -> A -> Type) l l' :
+  OnOne2 R l l' -> (forall x y, R x y -> f x -> f y) -> forallb f l -> forallb f l'.
+Proof.
+  intro o. induction o as [hd hd' tl r|hd tl tl' o ih]; intros he; cbn;
+    move/andP => [h1 h2]; apply/andP; split; auto.
+  exact (he _ _ r h1).
+Qed.
+
+Lemma OnOne2_All_All {A} {P : A -> Type} {R : A -> A -> Type} l l' :
+  All P l -> OnOne2 R l l' -> (forall x y, P x -> R x y -> P y) -> All P l'.
+Proof.
+  intros ha o. induction o as [hd hd' tl r|hd tl tl' o ih] in ha |- *; intro he;
+    depelim ha; constructor; auto.
+  exact (he _ _ p r).
+Qed.
+
+Lemma OnOne2_All_All2 {A} {P : A -> Type} {R Q : A -> A -> Type} l l' :
+  All P l -> OnOne2 R l l' -> (forall x, P x -> Q x x) -> (forall x y, P x -> R x y -> Q x y) ->
+  All2 Q l l'.
+Proof.
+  intros ha o hr he. induction o as [hd hd' tl r|hd tl tl' o ih] in ha |- *; depelim ha.
+  - constructor; [exact (he _ _ p r)|].
+    clear -ha hr. induction ha; constructor; auto.
+  - constructor; [exact (hr _ p)|exact (ih ha)].
+Qed.
+
+Lemma All_pair {A} {P Q : A -> Type} l : All P l -> All Q l -> All (fun x => P x × Q x) l.
+Proof. induction 1; intro h; depelim h; constructor; auto. Qed.
+
+Lemma isLambda_red1a {Γ b b'} : red1a Σ Γ b b' -> isLambda b -> isLambda b'.
+Proof.
+  intros r hl. destruct b; try discriminate.
+  inversion r; subst; try reflexivity.
+  match goal with H : mkApps (tFix _ _) ?args = tLambda _ _ _ _ _ _ |- _ =>
+    destruct args using rev_ind; [discriminate|rw mkApps_app in H; discriminate] end.
+Qed.
+
+Abbreviation body_step Γ mfix := (fun d d' =>
+  red1a Σ (Γ ,,, fix_context mfix) d.(dbody) d'.(dbody) ×
+  red1a_sound (Γ ,,, fix_context mfix) d.(dbody) d'.(dbody) ×
+  ((d.(dname), d.(dsort), d.(dtype), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dtype), d'.(rarg)))).
+
+Lemma body_step_fix_context {Γ mfix mfix'} :
+  OnOne2 (body_step Γ mfix) mfix mfix' -> fix_context mfix' = fix_context mfix.
+Proof.
+  intro o. unfold fix_context, mapi. f_equal. symmetry.
+  eapply OnOne2_mapi_rec_eq; [exact o|].
+  intros [na s ty b k] [na' s' ty' b' k'] [_ [_ e]] i. cbn in e. noconf e. reflexivity.
+Qed.
+
+(** The block's typing, moved along a body step: the types are the same,
+    the fixpoint context is the same, and the reduced body is typed at its
+    declared type by the induction hypothesis. *)
+Lemma body_step_typing {Γ mfix mfix'} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  OnOne2 (body_step Γ mfix) mfix mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ×
+  cumul_mfixpoint (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix'.
+Proof.
+  intros htys hbods o.
+  rw (body_step_fix_context o).
+  split; [|split].
+  - eapply OnOne2_All_All; [exact htys|exact o|].
+    intros [na s ty b k] [na' s' ty' b' k'] h [_ [_ e]]. cbn in e. noconf e. exact h.
+  - eapply OnOne2_All_All; [exact hbods|exact o|].
+    intros [na s ty b k] [na' s' ty' b' k'] h [_ [ih e]]. cbn in e, ih. noconf e.
+    destruct h as [hb hs]. split; [|exact hs].
+    exact (cumul_typing wfΣ _ _ _ _ _ (ih _ hb)).2.
+  - unfold cumul_mfixpoint.
+    eapply OnOne2_All_All2; [exact (All_pair _ htys hbods)|exact o| |].
+    + intros [na s ty b k] [ht [hb _]]. cbn in *.
+      repeat split; try reflexivity.
+      all: apply cumul_Refl; first [exact (unlift_TypUniv ht)|exact hb].
+    + intros [na s ty b k] [na' s' ty' b' k'] [ht [hb _]] [_ [ih e]]. cbn in e, ih |- *. noconf e.
+      repeat split; try reflexivity.
+      all: first [exact (ih _ hb)|apply cumul_Refl; exact (unlift_TypUniv ht)].
+Qed.
+
+Lemma fix_body_sound (hguard : guard_red1a_stable) Γ mfix mfix' idx :
+  OnOne2 (body_step Γ mfix) mfix mfix' ->
+  red1a_sound Γ (tFix mfix idx) (tFix mfix' idx).
+Proof.
+  intros o T ht.
+  pose proof (r := EngineSpec.ra_fix_body Σ Γ mfix mfix' idx
+    (OnOne2_impl o (fun d d' h => (h.1, h.2.2)))).
+  destruct (inversion_tFix ht) as [decl [hw [hg [hnth [htys [hbods hwf]]]]]].
+  destruct (body_step_typing htys hbods o) as [htys' [hbods' hcm]].
+  assert (hwf' : wf_fixpoint Σ mfix').
+  { move: hwf. rw /wf_fixpoint /wf_fixpoint_gen.
+    move/andP => [hl hrest]. apply/andP; split.
+    - eapply OnOne2_forallb; [exact o| |exact hl].
+      intros d d' [rb _]. exact (isLambda_red1a rb).
+    - erewrite <- (OnOne2_map_eq check_one_fix); [exact hrest|exact o|].
+      intros [na s ty b k] [na' s' ty' b' k'] [_ [_ e]]. cbn in e. noconf e. reflexivity. }
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_Fix;
+    [exact hnth|exact hw|exact hg|exact ((proj1 (hguard Γ mfix mfix' idx)) r hg)
+    |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
+Qed.
+
+Lemma cofix_body_sound (hguard : guard_red1a_stable) Γ mfix mfix' idx :
+  OnOne2 (body_step Γ mfix) mfix mfix' ->
+  red1a_sound Γ (tCoFix mfix idx) (tCoFix mfix' idx).
+Proof.
+  intros o T ht.
+  pose proof (r := EngineSpec.ra_cofix_body Σ Γ mfix mfix' idx
+    (OnOne2_impl o (fun d d' h => (h.1, h.2.2)))).
+  destruct (inversion_tCoFix ht) as [decl [hw [hg [hnth [htys [hbods hwf]]]]]].
+  destruct (body_step_typing htys hbods o) as [htys' [hbods' hcm]].
+  assert (hwf' : wf_cofixpoint Σ mfix').
+  { move: hwf. rw /wf_cofixpoint /wf_cofixpoint_gen.
+    assert (em : map check_one_cofix mfix = map check_one_cofix mfix').
+    { eapply OnOne2_map_eq; [exact o|].
+      intros [na s ty b k] [na' s' ty' b' k'] [_ [_ e]]. cbn in e. noconf e. reflexivity. }
+    rw em. exact (fun h => h). }
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_CoFix;
+    [exact hnth|exact hw|exact hg|exact ((proj2 (hguard Γ mfix mfix' idx)) r hg)
+    |exact htys|exact hbods|exact htys'|exact hbods'|exact hwf|exact hwf'|exact hcm].
+Qed.
+
 End OriginTyped.
