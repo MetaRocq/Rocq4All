@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.1)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.2)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -55,6 +55,19 @@
     are stated on WEAK-HEAD values only ([whnf n P v = Some v]: a loaded
     [tLetIn] thunk has no view); [head] added (the kernel's `hd`, for
     fixpoint/cofixpoint heads and the typed frame walk).
+    v6.2 (WP-V3 run 1, `WP-V2.md` §8): G11 — the view's children are
+    stated for the ANNOTATED subterms of the parent's term ([view_of]:
+    the kernel's `(hd, stk)` read against the annotated term, one rule per
+    head and frame), not for every typed term with the right erasure
+    (that needed "equal erasures ⇒ convertible", outside the driver set);
+    [head_holds] is folded into it, [plug_holds] takes [frames_of].  G10 —
+    [inject_holds] takes [t] typed under the environment's telescope and
+    [subslet] of the environment's meanings.  G8/G9 — totality is stated
+    for the LOADED goals, relative to the load fuel (a suspension keeps
+    the fuel of its creation, so a held value may be undefined at every
+    later fuel; the kernel has no fuel at all), with [wf_local Σ Γ]; the
+    other totality clauses go (no driver theorem consumes them: the
+    verdicts are "iff on decided answers", as E1's).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -90,7 +103,7 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSubst PCUICTyping PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSubst PCUICTyping PCUICCumulativitySpec PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -170,36 +183,6 @@ Inductive vframe : Type :=
       recursive one, as one value; the hole is the recursive argument;
       il2: [TAfix recarg (Tpap (Tfix …) before true)] *).
 
-(** The value children (at the same depth) and the closure children
-    (with their arity) of a head and of a frame. *)
-Definition head_values (h : vhead) : list value :=
-  match h with
-  | HProd _ dom _ | HLambda _ dom _ => [dom]
-  | HFix mfix _ | HCoFix mfix _ => map (fun '(_, ty, _, _) => ty) mfix
-  | HCase _ _ pars pinv _ _ c _ => pars ++ (match pinv with Some l => l | None => [] end) ++ [c]
-  | _ => []
-  end.
-Definition head_closures (h : vhead) : list (nat * value) :=
-  match h with
-  | HProd _ _ cod => [(1, cod)]
-  | HLambda _ _ body => [(1, body)]
-  | HFix mfix _ | HCoFix mfix _ => map (fun '(_, _, _, b) => (#|mfix|, b)) mfix
-  | HCase _ _ _ _ pnames pred _ brs => (#|pnames|, pred) :: map (fun '(names, b) => (#|names|, b)) brs
-  | _ => []
-  end.
-Definition frame_values (F : vframe) : list value :=
-  match F with
-  | FApp args => args
-  | FCase _ _ pars pinv _ _ _ => pars ++ (match pinv with Some l => l | None => [] end)
-  | FProj _ => []
-  | FFix fixapp => [fixapp]
-  end.
-Definition frame_closures (F : vframe) : list (nat * value) :=
-  match F with
-  | FCase _ _ _ _ pnames pred brs => (#|pnames|, pred) :: map (fun '(names, b) => (#|names|, b)) brs
-  | _ => []
-  end.
-
 (** The body of a λ-nest of [k] binders. *)
 Fixpoint strip_lams (k : nat) (t : Ast.term) : option Ast.term :=
   match k with
@@ -213,8 +196,6 @@ Arguments HInd {value}. Arguments HConstruct {value}. Arguments HLevel {value}.
 Arguments HConst {value}. Arguments HFix {value}. Arguments HCoFix {value}.
 Arguments HCase {value}.
 Arguments FApp {value}. Arguments FCase {value}. Arguments FProj {value}. Arguments FFix {value}.
-Arguments head_values {value}. Arguments head_closures {value}.
-Arguments frame_values {value}. Arguments frame_closures {value}.
 
 (** An assumption-only context extension (the binders [fresh] enters). *)
 Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
@@ -505,11 +486,15 @@ Axiom load_holds : spec_env -> forall n Γ ts As P vs,
     it: declared types of constants, constructors, projections and
     inductive telescopes are compared and instantiated
     ([template_compare_telescope], [template_projection_type],
-    [template_infer_step]).  Instance: V2's [load_rep1] proof is the
+    [template_infer_step]).  v6.2 (G10): [t] is typed under the telescope
+    [Ξ] that the environment instantiates ([subslet]: the declared types
+    are typed in their declaration contexts, which the driver has), so
+    that the instance's convertible witnesses go through
+    [typing_subst_congr].  Instance: V2's [load_rep1] proof is the
     template (a thunk of the code over a held environment). *)
-Axiom inject_holds : spec_env -> forall P Γ env ts t A v,
+Axiom inject_holds : spec_env -> forall P Γ env ts Ξ t T v,
   ctx_ok P Γ -> Forall2 (fun v t => holds P Γ v t) env ts ->
-  typing Σ Γ (subst0 ts t) A ->
+  subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
   inject P #|Γ| env (trans t) = Some v ->
   holds P Γ v (subst0 ts t).
 
@@ -624,52 +609,120 @@ Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
 (** VL4.  The view decodes the value: the frames applied to the head are
     the term (kernel: `term_of_process`; il2: [tdec]'s clauses [td_accu],
     [tda_switch], [tda_proj], [tda_fix], [td_blk], [td_clos], [td_prod],
-    [td_fix]).  Why the driver needs it: every comparison reads heads and
-    children.  Instance: the flattening ([vspine]) and the closures built
+    [td_fix]).  Instance: the flattening ([vspine]) and the closures built
     for a case frame's predicate and branches (equational lemmas on
     [trbw]). *)
 Axiom view_means : forall n P Γ t v h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   exists x, decode_head P #|Γ| h = Some x /\ decode_frames P #|Γ| K x = Some (trans t).
 
-(** VL4b.  The children of a held value's view are held: a value child
-    whose decode is a typed term holds it; a closure child of arity [k]
-    whose body decodes to a term typed under [k] assumptions is a held
-    closure for that context.  Why the driver needs it: this is how
-    [holds] descends to the heads' and frames' children (with VL4 giving
-    the terms).  Instance: subvalues of a [twf] value are [twf]; their
-    [tdec] is the corresponding subterm of the parent's (the strict code
-    of a subterm of a typed term, typed under its binders), and
-    [trbw_sound] relates decode and [tdec]. *)
+(** VL4b (v6.2, G11).  The view read against the ANNOTATED term: the
+    kernel's `(hd, stk)` with the children holding the parent's own
+    subterms.  [frames_of x K t]: plugging the frames [K] (innermost
+    first) on a hole standing for [x] gives [t]; [head_of x h]: the head
+    [h] is the annotated term [x]; [view_of t h K hv]: the view of [t]
+    with [hv] the head value ([head P v]).  Why the driver needs it: it
+    compares the children at the parent's annotated subterms (the
+    codomain at [vass na sA A], a branch under [case_branch_context], a
+    block's body under [fix_context]) — the typed facts of
+    [TemplateConversionLevel*] are about these subterms, and a child that
+    merely has the same erasure would need "equal erasures ⇒ convertible"
+    (DeepNormalizationIn, outside the driver set).  A saturated inductive
+    or constructor node has no head value of its own (its arguments are
+    the first [FApp] frame; V4 packet §4).  The annotations of the frames'
+    nodes are existential: the instance chooses them (its witness's). *)
+(** A case's children: parameters, indices, the return clause under the
+    predicate context, the branches under their contexts. *)
+Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
+  (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
+  Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
+  Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
+  holds_clos P Γ pred (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ×
+  (#|brs'| = #|brs|) ×
+  (forall i names b br cdecl,
+     nth_error brs' i = Some (names, b) -> nth_error brs i = Some br ->
+     nth_error idecl.(ind_ctors) i = Some cdecl ->
+     names = map decl_name br.(bcontext) /\
+     holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) br.(bbody)).
+
+Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -> term -> Type :=
+| fr_nil : frames_of P Γ x [] x
+| fr_app vs args K t :
+    Forall2 (fun v a => holds P Γ v a) vs (map aa_arg args) ->
+    frames_of P Γ (mkApps x args) K t -> frames_of P Γ x (FApp vs :: K) t
+| fr_proj p u pars s K t :
+    frames_of P Γ (tProj p u pars s x) K t -> frames_of P Γ x (FProj p :: K) t
+| fr_fix fixapp na sA sB A B f K t :
+    holds P Γ fixapp f ->
+    frames_of P Γ (tApp na sA sB A B f x) K t -> frames_of P Γ x (FFix fixapp :: K) t
+| fr_case ci p brs mdecl idecl pars pinvs pred brs' K t :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' ->
+    frames_of P Γ (tCase ci p x brs) K t ->
+    frames_of P Γ x (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs' :: K) t.
+
+(** A recursive block's components: the types held, the bodies closures
+    under the block's context. *)
+Definition block_of (P : prog) (Γ : context) (mfix : list (aname * value * nat * value))
+  (mfix' : mfixpoint) : Type :=
+  #|mfix| = #|mfix'| /\
+  forall i na ty ra b d,
+    nth_error mfix i = Some (na, ty, ra, b) -> nth_error mfix' i = Some d ->
+    na = d.(dname) /\ ra = d.(rarg) /\ holds P Γ ty d.(dtype) /\
+    holds_clos P Γ b (fix_context mfix') d.(dbody).
+
+Inductive head_of (P : prog) (Γ : context) : term -> vhead value -> Type :=
+| ho_sort s : head_of P Γ (tSort s) (HSort s)
+| ho_prod na sA sB A B dom cod :
+    holds P Γ dom A -> holds_clos P Γ cod [vass na sA A] B ->
+    head_of P Γ (tProd na sA sB A B) (HProd na dom cod)
+| ho_lambda na sA sB A B b dom body :
+    holds P Γ dom A -> holds_clos P Γ body [vass na sA A] b ->
+    head_of P Γ (tLambda na sA sB A B b) (HLambda na dom body)
+| ho_level l : l < #|Γ| -> head_of P Γ (tRel (#|Γ| - 1 - l)) (HLevel l)
+| ho_const c u : head_of P Γ (tConst c u) (HConst c u)
+| ho_fix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tFix mfix' idx) (HFix mfix idx)
+| ho_cofix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tCoFix mfix' idx) (HCoFix mfix idx)
+| ho_case ci p c brs mdecl idecl pars pinvs pred cv brs' :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' -> holds P Γ cv c ->
+    head_of P Γ (tCase ci p c brs) (HCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred cv brs').
+
+Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vframe value) -> value -> Type :=
+| vo_head x B h K hv :
+    head_of P Γ x h -> typing Σ Γ x B -> holds P Γ hv x ->
+    frames_of P Γ x K t -> view_of P Γ t h K hv
+| vo_ind i u args vs K hv :
+    Forall2 (fun v a => holds P Γ v a) vs args ->
+    frames_of P Γ (tInd i u args) K t -> view_of P Γ t (HInd i u) (FApp vs :: K) hv
+| vo_construct i k u args vs K hv :
+    Forall2 (fun v a => holds P Γ v a) vs args ->
+    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (FApp vs :: K) hv.
+
+(** The view of a held weak-head value is a view of its annotated term,
+    with [head P v] the head value (its own weak head).  Instance (V3):
+    an annotated-reduction invariant (the witness [r] with [r →*a t],
+    componentwise on the weak-head spine) in place of a conversion;
+    [head]: the bottom of the accumulator nest, a subvalue of a [twf]
+    value. *)
 Axiom view_holds : spec_env -> forall n P Γ v t h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-  (forall w s B, In w (head_values h ++ concat (map frame_values K)) ->
-     decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> holds P Γ w s) /\
-  (forall k c Δ b B, In (k, c) (head_closures h ++ concat (map frame_closures K)) ->
-     #|Δ| = k -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
-     decode_closure P #|Γ| k c = Some (trans b) -> typing Σ (Γ ,,, Δ) b B ->
-     holds_clos P Γ c Δ b).
+  ∥ view_of P Γ t h K (head P v) ∥ /\ whnf n P (head P v) = Some (head P v).
 
-(** VL5.  [plug]: the frames of a held value put back on a held head.
-    Why the driver needs it: its own step (the singleton ι of an
+(** VL5.  [plug]: the frames of a held weak-head value put back on a held
+    head.  Why the driver needs it: its own step (the singleton ι of an
     irrelevant case) is plugged under its frames and sent back to [whnf]
     ([TemplateConversionEngine.engine_whnf_step]).  Kernel: `zip`
     (pure).  il2: a re-run of the frames' rules on the new head ([eval]
     of the frame's code on the new scrutinee; [apply] for [FApp]/[FFix]).
-    The frames' meaning is read through [decode_frames]: [t] is the
-    original term, [t0]/[t0'] the old and the new hole. *)
+    v6.2: the plugged term is read through [frames_of] (the driver
+    derives it with the frames' own annotations, as [view_of] gave them;
+    [cumul_typing] types it). *)
 Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-  holds P Γ x t0' -> decode_frames P #|Γ| K (trans t0') = Some (trans t') ->
-  typing Σ Γ t' A -> plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
-
-(** M3.  The head value holds the head's term (kernel: `hd`; il2: the
-    innermost value of the nest, [twf] as a subvalue, its [tdec] the
-    parent's bottom).  It is its own weak head. *)
-Axiom head_holds : spec_env -> forall n P Γ v t h K t0 B,
-  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-  decode_head P #|Γ| h = Some (trans t0) -> typing Σ Γ t0 B ->
-  holds P Γ (head P v) t0 /\ whnf n P (head P v) = Some (head P v).
+  holds P Γ x t0' -> frames_of P Γ t0' K t' -> typing Σ Γ t' A ->
+  plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
 
 (** The fast test is sound: [true] only on values that read back the
     same (then [template_syntactic_sound] gives the conversion, as for
@@ -706,20 +759,22 @@ Axiom load_mono : forall n n' Γ ts P vs,
   exists P' vs', load n' declarations Γ ts = Some (P', vs') /\
     forall d, map (decode P' d) vs' = map (decode P d) vs.
 
-(** Totality on typed input under [SN]: the driver has no other reducer.
-    il2: [ILLazyTerm.eval_halts] on [sn_cred_code] (D1) from [acc_red1t]
-    (C3), as [reduce_total_proof]; [load] is total on typed input (D2's
-    [lazy_front_total] over the goal list). *)
-Axiom load_total : spec_env -> forall Γ ts As,
-  All2 (fun t A => typing Σ Γ t A) ts As ->
-  exists n P vs, load n declarations (trans_local Γ) (map trans ts) = Some (P, vs).
-Axiom whnf_total : spec_env -> SN Σ -> forall P Γ t A v,
-  typing Σ Γ t A -> holds P Γ v t ->
-  exists n v', whnf n P v = Some v'.
-Axiom apply_total : spec_env -> SN Σ -> forall P Γ f args A v vs,
-  typing Σ Γ (mkApps f args) A -> holds P Γ v f ->
-  Forall2 (fun v a => holds P Γ v a) vs (map aa_arg args) ->
-  exists n v', apply n P v vs = Some v'.
+(** Totality (VL3, v6.2: G8/G9).  Relative to the load fuel, for the
+    LOADED goals: a suspension keeps the depth fuel of its creation (il2's
+    machine; the kernel has no fuel), so a value loaded at a small fuel is
+    held yet forces to no value at any later fuel; what is true is that
+    from some fuel on, loading succeeds and every goal's weak head is
+    defined.  [wf_local Σ Γ] is asked explicitly (G9: an empty goal list
+    has no typing to give it).  No verdict theorem consumes totality
+    (E1's and V4's are "iff on decided answers"); it is the engine's own
+    L3 analogue: il2's [eval_halts] on [sn_cred_code] (D1) from
+    [acc_red1t] (C3), as [reduce_total_proof]; [load] total on typed input
+    (D2's [lazy_front_total] over the goal list). *)
+Axiom load_total : spec_env -> SN Σ -> forall Γ ts As,
+  wf_local Σ Γ -> All2 (fun t A => typing Σ Γ t A) ts As ->
+  exists n0, forall n, n0 <= n ->
+    exists P vs, load n declarations (trans_local Γ) (map trans ts) = Some (P, vs) /\
+      Forall (fun v => exists v', whnf n P v = Some v') vs.
 
 End Spec.
 End VALUE_ENGINE.
