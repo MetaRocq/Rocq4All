@@ -895,3 +895,29 @@ value sides all answer `Some true` on fact8 and `Some false` on fact8_neq
 (RESULTS-value.md); no wrong verdict.
 
 **Answers to §6.**  See RESULTS-value.md §"Answers".
+7. **Porting to spec v6** (`holds P Γ v t`, coordinator heads-up after the
+   run). The proofs touch `means` only through the toolkit of
+   `ValueDriverSound.v` Part 1 and through `vctx_ok`, so the port is
+   mechanical:
+   - Make `vctx_ok`/`lv_*` take `holds` where they now take `L.means`.
+   - `means_lift`/`means_fresh` become `holds_lift`/`fresh_holds`.
+   - The entry point uses `load_holds`.
+   - Every clause use (`whnf_origin`, `apply_means`, `inject_means`,
+     `unfold1_means`, `view_means_x`, `apply_closure_means`) produces and
+     consumes `holds`. `holds_means` gives the `decode` equation where the view
+     inversions need one.
+   - G1 disappears into `holds_lift`. G2 and G3 must still be in v6.
+
+### WP-V4' notes (port to v6, `lv-V4` be71ab191)
+
+1. **Port done.** The packet header in `lazy/gates/WP-V4.md` lists the clauses
+   used. Print Assumptions = the 36 driver assumptions plus the
+   `VALUE_ENGINE` fields only.
+2. **Spec remarks from the port:**
+   - `inject_holds` needs the injected term's typing. It is available at
+     every use: telescope types, record projections, constant types.
+   - `vprod_clos_any` is needed for the right product codomain. It is
+     entered under the LEFT binder, through `view_holds`' freedom in `Δ`.
+   - The fast test needs `template_syntactic_sound`'s context
+     (`hComparison guards compatible`) inside the block's proof.
+3. **V4'' remainder** (not started): see the packet header.

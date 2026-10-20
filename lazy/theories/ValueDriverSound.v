@@ -1,12 +1,12 @@
 (* Distributed under the terms of the MIT license. *)
 (** * WP-V4: soundness of the value-level conversion driver
 
-    A functor over [ValueSpec.VALUE_ENGINE] (spec v5).  Part 0 lists the
-    clauses the driver's soundness proof needs and v5 does not state (the
-    gaps found by this WP, [VALUE_ENGINE_GAPS]); Part 1 is the invariant
-    ("every value the driver holds means a typed term at the driver's
-    context") and its preservation by each engine operation the driver
-    calls; later parts are the driver steps. *)
+    THE value-level driver: a functor over [ValueSpec.VALUE_ENGINE] (spec
+    v6).  Part 1 is the invariant ("every value the driver holds is
+    [holds] of a typed term at the driver's context") and its preservation
+    by each engine operation the driver calls; Part 2 the block; Part 3
+    the level facts, proved in [ValueDriverSound{A,B,C}.v] and assembled in
+    [ValueDriverVerdict.v]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
@@ -26,118 +26,13 @@ From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** ** Part 0 — what spec v5 does not state
+(** ** Part 1 — the invariant and the operations
 
-    Found while stating the driver's steps against [VALUE_ENGINE]; each is
-    needed by a step of plan §2.3 and none follows from v5's clauses.  They
-    are stated here as a second functor parameter so that the proofs below
-    are complete relative to them; they are PROPOSALS for spec v6 (to be
-    reviewed as a spec change), not facts. *)
-Module Type VALUE_ENGINE_GAPS (Import L : VALUE_ENGINE).
-
-(** G1.  Weakening of [decode].  [decode] is stated at a depth, and every
-    clause is stated at ONE depth; but the driver carries values under
-    binders: η applies [v1]/[v2] (values at depth [d]) to the fresh level
-    of depth [d] and needs their meaning at depth [d+1] ([apply_means] is
-    stated at [#|Γ ,, vass …|]); the codomain closure of a product, the
-    domain stored in the driver's value context, the bodies of a recursive
-    block, the predicate and branches of a case: all are values created at
-    [d] and used at [d + k].  A level [l] reads back as [tRel (d - 1 - l)],
-    so one more binder lifts every free index by one; a level [l >= d] must
-    not decode at [d] (as [decode_head]'s [HLevel] clause), otherwise this
-    clause fails at [l = d].  Instance: the level clause of [il_to_tterm']
-    is the only depth-dependent clause (plan §2.1). *)
-Axiom decode_lift : forall P d v t,
-  decode P d v = Some t -> decode P (S d) v = Some (Ast.lift 1 0 t).
-
-Section Gaps.
-Context {cf : checker_flags} {Σ : global_env_ext}
-  {declarations : Ast.Env.global_declarations}.
-
-(** G2.  Applying a CLOSURE of the view.  [view] exposes closures
-    (a product's codomain, a λ's body, a recursive block's bodies, a case's
-    predicate and branches) only through [decode_closure], the body under
-    its [k] binders: the λ-nest's domains are not said to be the ones of
-    the node.  [apply_means] needs a TYPED function [f] with [means v f];
-    a λ-nest whose domains are unknown cannot be typed, so v5 gives no
-    meaning to [apply cod [x]] (the codomain at an argument: η at a
-    product, the domains of an application spine, the product case of
-    [vrigid]) nor to the bodies of a block or the branches of a case under
-    fresh levels.  The clause: a closure applied to the values of [ts]
-    means its body instantiated (the β-reduct), with the origin certificate
-    of [apply_means].  Instance: [apply] of a [Tclos] is [eval] of the body
-    under the extended environment ([apply_sound]); [trbw]'s [td_clos]. *)
-Axiom apply_closure_means : @spec_env cf Σ declarations -> forall n P Γ k c b ts B vs v',
-  decode_closure P #|Γ| k c = Some (trans b) ->
-  #|ts| = k -> Forall2 (fun v t => means P #|Γ| v t) vs ts ->
-  typing Σ Γ (subst0 (List.rev ts) b) B ->
-  apply n P c vs = Some v' ->
-  ∥ @origin cf Σ P Γ (subst0 (List.rev ts) b) B v' ∥.
-End Gaps.
-
-(** G3.  The case frame's predicate.  v5's [decode_case] builds
-    [pcontext := []] and [preturn := decode P d pred] (the whole λ-nest),
-    while [trans] of a PCUIC case has [pcontext := map decl_name
-    p.(pcontext)] (never empty on a typed case: the self binder) and
-    [preturn := trans p.(preturn)] (the body).  So no value meaning a typed
-    case has a view satisfying [view_means] (its decode would contain a
-    [tCase] with [pcontext = []]); [view_means] is unprovable for any
-    instance that loads a typed case.  The frame does not carry the
-    predicate context's names, so [decode_case] cannot be fixed without
-    them.  Proposal for v6: [FCase]/[HCase] carry [pnames : list aname]
-    and [decode_case] uses [pcontext := pnames] and [preturn :=
-    decode_closure P d #|pnames| pred].  Stated here without changing the
-    view types: [pred_names P pred] are the names of the predicate
-    closure's binders (instance: read off the predicate's [Ilam] nest), and
-    [view_means_x] is [view_means] with the corrected case decoding; the
-    driver's proofs use [view_means_x] only. *)
-Parameter pred_names : prog -> value -> list aname.
-
-Definition decode_case_x (P : prog) (d : nat) (ci : case_info) (u : Instance.t)
-  (pars : list value) (pinv : option (list value)) (pred : value)
-  (c : Ast.term) (brs : list (list aname * value)) : option Ast.term :=
-  let names := pred_names P pred in
-  match decodes P d pars, decode_closure P d #|names| pred, decode_branches P d brs with
-  | Some pars', Some pred', Some brs' =>
-    let pinv' := match pinv with Some l => decodes P d l | None => Some [] end in
-    match pinv' with
-    | Some pinv'' =>
-      Some (Ast.tCase ci {| Ast.pparams := pars'; Ast.puinst := u; Ast.pcontext := names;
-                            Ast.preturn := pred'; Ast.pinvert := option_map (fun _ => pinv'') pinv |}
-              c brs')
-    | None => None
-    end
-  | _, _, _ => None
-  end.
-
-Definition decode_head_x (P : prog) (d : nat) (h : vhead value) : option Ast.term :=
-  match h with
-  | HCase ci u pars pinv pred c brs =>
-    match decode P d c with Some c' => decode_case_x P d ci u pars pinv pred c' brs | None => None end
-  | _ => decode_head P d h
-  end.
-
-Definition decode_frame_x (P : prog) (d : nat) (F : vframe value) (x : Ast.term) : option Ast.term :=
-  match F with
-  | FCase ci u pars pinv pred brs => decode_case_x P d ci u pars pinv pred x brs
-  | _ => decode_frame P d F x
-  end.
-
-Fixpoint decode_frames_x (P : prog) (d : nat) (K : list (vframe value)) (x : Ast.term) : option Ast.term :=
-  match K with
-  | [] => Some x
-  | F :: K => match decode_frame_x P d F x with Some y => decode_frames_x P d K y | None => None end
-  end.
-
-Axiom view_means_x : forall P d v u h K,
-  decode P d v = Some u ->
-  view P v = (h, K) ->
-  exists x, decode_head_x P d h = Some x /\ decode_frames_x P d K x = Some u.
-
-End VALUE_ENGINE_GAPS.
-
-(** ** Part 1 — the invariant and the operations *)
-Module ValueDriverSound (L : VALUE_ENGINE) (X : VALUE_ENGINE_GAPS L).
+    Spec v6 states every clause under the instance's representation
+    invariant [holds P Γ v t] (WP-V4's G1–G3 and WP-V2's G4/G5 are in the
+    spec now); the driver's invariant is [holds] for every value it holds,
+    and [vctx_ok] for its context of types. *)
+Module ValueDriverSound (L : VALUE_ENGINE).
 
 Section Invariant.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
@@ -146,20 +41,20 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 Local Abbreviation origin := (@L.origin cf Σ).
+Local Abbreviation holds := L.holds.
+Local Abbreviation holds_clos := L.holds_clos.
 
-(** Weakening of the meaning (G1). *)
-Lemma means_lift P d v t : L.means P d v t -> L.means P (S d) v (lift 1 0 t).
-Proof.
-  unfold L.means. intro decoded. rw trans_lift. exact (X.decode_lift _ _ _ _ decoded).
-Qed.
+Lemma assumptions_vass na s A : assumptions [vass na s A].
+Proof. constructor; [reflexivity|constructor]. Qed.
 
-Lemma means_lift_n P d v t k : L.means P d v t -> L.means P (k + d) v (lift k 0 t).
-Proof.
-  induction k as [|k ih] in |- *; intro meant.
-  - cbn. rw lift0_id. exact meant.
-  - change (S k + d)%nat with (S (k + d)). rw simpl_lift0.
-    exact (means_lift _ _ _ _ (ih meant)).
-Qed.
+(** Weakening by one binder ([holds_lift]). *)
+Lemma holds_lift1 P {Γ v t na s A}
+  (held : holds P Γ v t) (wf : wf_local Σ (Γ ,, vass na s A)) :
+  holds P (Γ ,, vass na s A) v (lift0 1 t).
+Proof. exact (L.holds_lift P Γ [vass na s A] v t held (assumptions_vass _ _ _) wf). Qed.
+
+Lemma holds_decode P {Γ v t} (held : holds P Γ v t) : L.decode P #|Γ| v = Some (trans t).
+Proof. exact (L.holds_means P Γ v t held). Qed.
 
 (** Transitivity of the conversion certificates the operations return. *)
 Lemma value_trans_chain {Γ t u v A}
@@ -174,72 +69,62 @@ Lemma origin_before {P Γ t u A v'}
   (first : cumulSpec0 typing Σ Γ Conv t u A) (rest : origin P Γ u A v') :
   origin P Γ t A v'.
 Proof.
-  destruct rest as [w [meant converted]]. exists w. split; [exact meant|].
+  destruct rest as [w [held converted]]. exists w. split; [exact held|].
   exact (value_trans_chain first converted).
 Qed.
 
-(** [whnf] keeps the invariant (VL1, its head shape dropped: soundness
-    reads only the conversion). *)
-Lemma whnf_conv delta n P {Γ t A v v'}
-  (typed : typing Σ Γ t A) (meant : L.means P #|Γ| v t)
-  (computed : L.whnf delta n P v = Some v') : ∥ origin P Γ t A v' ∥.
+(** [whnf] keeps the invariant (VL1, its head shape dropped). *)
+Lemma whnf_conv n P {Γ t A v v'}
+  (typed : typing Σ Γ t A) (held : holds P Γ v t)
+  (computed : L.whnf n P v = Some v') : ∥ origin P Γ t A v' ∥.
 Proof.
-  destruct (L.whnf_origin env delta n P Γ t A v v' typed meant computed) as [[u [m [c _]]]].
+  destruct (L.whnf_holds env n P Γ t A v v' typed held computed) as [[u [m [c _]]]].
   sq. exists u. exact (m, c).
 Qed.
 
-(** [unfold1] keeps the invariant (VL1c). *)
+(** One [unfold1] step keeps the invariant. *)
 Lemma unfold1_conv n P {Γ t A v v'}
-  (typed : typing Σ Γ t A) (meant : L.means P #|Γ| v t)
-  (computed : L.unfold1 n P v = Some v') : ∥ origin P Γ t A v' ∥.
+  (typed : typing Σ Γ t A) (held : holds P Γ v t)
+  (computed : L.unfold1 n P v = Some (Some v')) : ∥ origin P Γ t A v' ∥.
 Proof.
-  destruct (L.unfold1_means env n P Γ t A v v' typed meant computed) as [[u [m [c _]]]].
+  destruct (L.unfold1_holds env n P Γ t A v v' typed held computed) as [[u [m [c _]]]].
   sq. exists u. exact (m, c).
 Qed.
 
-(** [fresh]: the binder entered at depth [d] is [tRel 0] one level down. *)
-Lemma means_fresh P d : L.means P (S d) (L.fresh P d) (tRel 0).
-Proof.
-  unfold L.means. rw (L.fresh_means P d (S d)); [lia|]. cbn [trans]. do 2 f_equal. lia.
-Qed.
+(** [fresh]: the binder entered at depth [#|Γ|] is [tRel 0]. *)
+Lemma holds_fresh P {Γ na s A v t}
+  (held : holds P Γ v t) (wf : wf_local Σ (Γ ,, vass na s A)) :
+  holds P (Γ ,, vass na s A) (L.fresh P #|Γ|) (tRel 0).
+Proof. exact (L.fresh_holds P Γ na s A (L.holds_ctx P Γ v t held) wf). Qed.
 
-(** η on a value (VL1b + G1): a function value applied to the fresh level
-    of its depth means the η-expansion's body. *)
+(** η on a value: a function value applied to the fresh level of its
+    depth means the η-expansion's body. *)
 Lemma eta_apply n P {Γ na sa sb A B t s v w}
   (sorted : typing Σ Γ (tProd na sa sb A B) (tSort s))
   (typed : typing Σ Γ t (tProd na sa sb A B))
-  (meant : L.means P #|Γ| v t)
+  (held : holds P Γ v t)
   (computed : L.apply n P v [L.fresh P #|Γ|] = Some w) :
   ∥ origin P (Γ ,, vass na sa A)
       (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0)) B w ∥.
 Proof.
   destruct (eta_expansion_typing (sq wfΣ) (sq sorted) (sq typed)) as [body].
-  exact (L.apply_means env n P (Γ ,, vass na sa A) (lift0 1 t)
+  pose proof (wf := typing_wf_local body).
+  exact (L.apply_holds env n P (Γ ,, vass na sa A) (lift0 1 t)
     [mk_app_annot na sa sb (lift0 1 A) (lift 1 1 B) (tRel 0)] B v [L.fresh P #|Γ|] w
-    body (means_lift _ _ _ _ meant) ltac:(constructor; [exact (means_fresh P #|Γ|)|constructor]) computed).
+    body (holds_lift1 P held wf) ltac:(constructor; [exact (holds_fresh P held wf)|constructor]) computed).
 Qed.
 
-(** A closure of one argument at the fresh level (G1 + G2): the codomain of
-    a product, at the product's own binder. *)
-Lemma closure_fresh1 n P {Γ d0 B T c w}
-  (body : L.decode_closure P #|Γ| 1 c = Some (trans B))
-  (typed : typing Σ (Γ ,, d0) B T)
+(** A closure of one binder entered at the fresh level ([closure_enter_holds]). *)
+Lemma closure_fresh1 n P {Γ na s A c B T w}
+  (clos : holds_clos P Γ c [vass na s A] B) (wf : wf_local Σ (Γ ,, vass na s A))
+  (typed : typing Σ (Γ ,, vass na s A) B T)
   (computed : L.apply n P c [L.fresh P #|Γ|] = Some w) :
-  ∥ origin P (Γ ,, d0) B T w ∥.
+  ∥ origin P (Γ ,, vass na s A) B T w ∥.
 Proof.
-  unfold L.decode_closure in body.
-  destruct (L.decode P #|Γ| c) as [T0|] eqn:decoded; [|discriminate].
-  destruct T0; try discriminate body. cbn in body. injection body as erased.
-  pose proof (lifted := X.decode_lift _ _ _ _ decoded). cbn [Ast.lift] in lifted.
-  assert (body' : L.decode_closure P #|Γ ,, d0| 1 c = Some (trans (lift 1 1 B))).
-  { unfold L.decode_closure. cbn [length]. rw lifted. cbn. now rw trans_lift erased. }
-  pose proof (inst := ComputationalComparison.comp_subst_rel0_lift_id B). unfold subst1 in inst.
-  assert (typed' : typing Σ (Γ ,, d0) (subst0 (List.rev [tRel 0]) (lift 1 1 B)) T).
-  { cbn [List.rev app]. now rw inst. }
-  pose proof (X.apply_closure_means env n P (Γ ,, d0) 1 c (lift 1 1 B) [tRel 0] T
-    [L.fresh P #|Γ|] w body' eq_refl
-    ltac:(constructor; [exact (means_fresh P #|Γ|)|constructor]) typed' computed) as res.
-  cbn [List.rev app] in res. now rw inst in res.
+  assert (args : L.fresh_args P #|Γ| [vass na s A] = [L.fresh P #|Γ|]).
+  { unfold L.fresh_args. cbn. now rw Nat.add_0_r. }
+  rw -args in computed.
+  exact (L.closure_enter_holds env n P Γ [vass na s A] c B T w clos (assumptions_vass _ _ _) wf typed computed).
 Qed.
 
 (** The conversion certificates compose: a step on each side and a
@@ -255,39 +140,64 @@ Proof.
   exact (value_trans_chain lt (value_trans_chain midT back)).
 Qed.
 
-(** The driver's context of values: entry [i] is the type of [tRel i],
-    meant at the current depth (the PCUIC typing of [tRel i]). *)
+(** The driver's context of values: entry [i] is the type of [tRel i]. *)
 Definition vctx_ok (P : L.prog) (Γv : list L.value) (Γ : context) : Prop :=
-  (#|Γv| = #|Γ|) /\
+  L.ctx_ok P Γ /\ (#|Γv| = #|Γ|) /\
   (forall i v decl, nth_error Γv i = Some v -> nth_error Γ i = Some decl ->
-    L.means P #|Γ| v (lift0 (S i) decl.(decl_type))).
+    holds P Γ v (lift0 (S i) decl.(decl_type))).
 
 Lemma vctx_ok_push P {Γv Γ dom na sa A}
-  (ok : vctx_ok P Γv Γ) (meant : L.means P #|Γ| dom A) :
+  (ok : vctx_ok P Γv Γ) (held : holds P Γ dom A) (wf : wf_local Σ (Γ ,, vass na sa A)) :
   vctx_ok P (dom :: Γv) (Γ ,, vass na sa A).
 Proof.
-  destruct ok as [same entries]. split; [cbn; lia|].
+  destruct ok as [cok [same entries]]. split; [exact (L.ctx_ok_push P Γ na sa A cok)|].
+  split; [cbn; lia|].
   intros [|i] v decl; cbn [nth_error].
-  - intros [= <-] [= <-]. exact (means_lift _ _ _ _ meant).
-  - intros fv fd. rw simpl_lift0. exact (means_lift _ _ _ _ (entries _ _ _ fv fd)).
+  - intros [= <-] [= <-]. exact (holds_lift1 P held wf).
+  - intros fv fd. rw simpl_lift0. exact (holds_lift1 P (entries _ _ _ fv fd) wf).
 Qed.
 
-(** The view of a product (G3's [view_means_x]). *)
-Lemma vprod_view P {Γ : context} {U v na dom cod}
-  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HProd na dom cod, [])) :
-  exists sa sb A B, U = tProd na sa sb A B /\ L.means P #|Γ| dom A /\
-    L.decode_closure P #|Γ| 1 cod = Some (trans B).
+(** The view of a product: its domain is held, its codomain is a held
+    closure ([view_means] + [view_holds]). *)
+Lemma vprod_view P {Γ : context} {U T v na dom cod}
+  (held : holds P Γ v U) (typed : typing Σ Γ U T) (viewed : L.view P v = (HProd na dom cod, [])) :
+  exists sa sb A B, U = tProd na sa sb A B /\ holds P Γ dom A /\
+    holds_clos P Γ cod [vass na sa A] B.
 Proof.
-  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
-  cbn [X.decode_frames_x] in frames. injection frames as ->.
-  cbn [X.decode_head_x L.decode_head] in head.
+  destruct (L.view_means _ _ _ _ _ _ (holds_decode P held) viewed) as [x [head frames]].
+  cbn [L.decode_frames] in frames. injection frames as ->.
+  cbn [L.decode_head] in head.
   destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
   destruct (L.decode_closure P #|Γ| 1 cod) as [B'|] eqn:mcod; [|discriminate].
   injection head as shape.
   destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
+  subst A' B'.
+  pose proof (inv := inversion_tProd (wfΣ := wfΣ) typed).
+  destruct (L.view_holds env P Γ v _ _ _ held viewed) as [vals clos].
   exists sa, sb, A, B. split; [reflexivity|split].
-  - unfold L.means. now rw mdom eA.
-  - now rw eB.
+  - eapply vals; [cbn; now left|exact mdom|exact (conv_boundary_vass_typ inv.1)].
+  - eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)| |exact mcod|exact inv.2].
+    exact (typing_wf_local inv.2).
+Qed.
+
+(** The codomain closure of a product view, entered under any binder at
+    which its body is typed ([view_holds] at that context). *)
+Lemma vprod_clos_any P {Γ : context} {U v na dom cod sa sb A B na' s' A' T'}
+  (held : holds P Γ v U) (viewed : L.view P v = (HProd na dom cod, []))
+  (shape : U = tProd na sa sb A B)
+  (wf : wf_local Σ (Γ ,, vass na' s' A')) (typed : typing Σ (Γ ,, vass na' s' A') B T') :
+  holds_clos P Γ cod [vass na' s' A'] B.
+Proof.
+  subst U.
+  destruct (L.view_means _ _ _ _ _ _ (holds_decode P held) viewed) as [x [head frames]].
+  cbn [L.decode_frames] in frames. injection frames as ->.
+  cbn [L.decode_head] in head.
+  destruct (L.decode P #|Γ| dom) as [A0|] eqn:mdom; [|discriminate].
+  destruct (L.decode_closure P #|Γ| 1 cod) as [B0|] eqn:mcod; [|discriminate].
+  injection head as _ eB. cbn [trans] in eB.
+  destruct (L.view_holds env P Γ v _ _ _ held viewed) as [_ clos].
+  eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)|exact wf| |exact typed].
+  now rw mcod eB.
 Qed.
 
 End Invariant.
@@ -338,12 +248,16 @@ Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) 
   match fuel with
   | 0 => None
   | S n =>
-    let* w := L.whnf delta n P v in
-    match L.view P w with
-    | (HCase _ _ _ _ _ _ _, _) => Some w   (* LIMIT: the singleton step (plan §2.5) *)
-    | (HProjCoFix _ _, _) => None          (* LIMIT, gap G6: no interface operation unfolds a cofixpoint *)
-    | _ => Some w
-    end
+    let* w := L.whnf n P v in
+    if delta then
+      (* full weak head: one δ (or cofixpoint-under-projection) step at a
+         time, until [unfold1] answers rigid *)
+      match L.unfold1 n P w with
+      | Some (Some w') => vreduce n Γv delta w'
+      | Some None => Some w
+      | None => None
+      end
+    else Some w   (* LIMIT: the singleton step (plan §2.5) *)
   end
 
 (** [ccnv] at a type ([template_compare_with] + [template_compare_step]). *)
@@ -352,6 +266,7 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
   match fuel with
   | 0 => None
   | S n =>
+    if L.fast P v1 v2 then Some true else
     if Sort.is_sprop s then Some true else
     let* A' := vreduce n Γv true A in
     match L.view P A' with
@@ -379,7 +294,7 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
 with vtypes (fuel : nat) (Γv : list L.value) (A B : L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
-  | S n => veqappr n Γv A B
+  | S n => if L.fast P A B then Some true else veqappr n Γv A B
   end
 
 (** [template_compare_telescope] on values: each argument at its
@@ -429,11 +344,11 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
     match vflex (fst hk1), vflex (fst hk2) with
     | Some k1, Some k2 =>
       let left _ := match L.unfold1 n P w1 with
-        | Some w1' => let* w1'' := vreduce n Γv false w1' in Some (veqwhnf n Γv w1'' w2)
-        | None => None end in
+        | Some (Some w1') => let* w1'' := vreduce n Γv false w1' in Some (veqwhnf n Γv w1'' w2)
+        | _ => None end in
       let right _ := match L.unfold1 n P w2 with
-        | Some w2' => let* w2'' := vreduce n Γv false w2' in Some (veqwhnf n Γv w1 w2'')
-        | None => None end in
+        | Some (Some w2') => let* w2'' := vreduce n Γv false w2' in Some (veqwhnf n Γv w1 w2'')
+        | _ => None end in
       let unfold_one _ :=
         match (if oracle k1 k2 then left tt else right tt) with
         | Some r => r
@@ -609,14 +524,14 @@ Local Abbreviation universes := (template_constraint_universes Σ).
 
 Definition lv_reduce (fuel : nat) : Prop :=
   forall delta Γ Γv t A v v', vctx_ok P Γv Γ ->
-  typing Σ Γ t A -> L.means P #|Γ| v t ->
+  typing Σ Γ t A -> L.holds P Γ v t ->
   vreduce declarations universes oracle P fuel Γv delta v = Some v' -> ∥ @L.origin cf Σ P Γ t A v' ∥.
 
 Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->
   typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s ->
   typing Σ Γ t A -> typing Σ Γ u A ->
-  L.means P #|Γ| vA A -> L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  L.holds P Γ vA A -> L.holds P Γ vt t -> L.holds P Γ vu u ->
   compare Γv vA r vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 (** An untyped comparison: accepted values are convertible at every type
@@ -624,14 +539,14 @@ Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.v
 Definition lv_neutrals (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv t u T U vt vu, vctx_ok P Γv Γ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
-  L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  L.holds P Γ vt t -> L.holds P Γ vu u ->
   cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** The same, read through the views of two values. *)
 Definition lv_views (cmp : list L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
-  L.means P #|Γ| w1 t -> L.means P #|Γ| w2 u ->
+  L.holds P Γ w1 t -> L.holds P Γ w2 u ->
   cmp Γv (L.view P w1) (L.view P w2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** [template_compare_prefix_sound] on values. *)
@@ -641,9 +556,9 @@ Definition lv_telescope (fuel : nat) : Prop :=
   ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
   ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥ ->
   ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥ ->
-  L.decodes P #|Γ| vals = Some (map trans s) ->
-  Forall2 (fun v t => L.means P #|Γ| v t) xs args ->
-  Forall2 (fun v t => L.means P #|Γ| v t) ys args' ->
+  Forall2 (fun v t => L.holds P Γ v t) vals s ->
+  Forall2 (fun v t => L.holds P Γ v t) xs args ->
+  Forall2 (fun v t => L.holds P Γ v t) ys args' ->
   vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 
@@ -651,13 +566,13 @@ Definition lv_telescope (fuel : nat) : Prop :=
     the left function ([template_compare_argument_spine_accepts]). *)
 Definition lv_args (fuel : nat) : Prop :=
   forall Γ Γv f g F zs1 zs2 T U ty cur xs ys ty' cur', vctx_ok P Γv Γ ->
-  typing Σ Γ f F -> L.means P #|Γ| ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
+  typing Σ Γ f F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
   typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
-  Forall2 (fun v t => L.means P #|Γ| v t) xs (map aa_arg zs1) ->
-  Forall2 (fun v t => L.means P #|Γ| v t) ys (map aa_arg zs2) ->
+  Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1) ->
+  Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2) ->
   vargs declarations universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
   ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥ /\
-  exists T', L.means P #|Γ| ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥.
+  exists T', L.holds P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥.
 
 (** The application frames of two neutral spines. *)
 Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
@@ -672,10 +587,10 @@ Definition lv_frames (fuel : nat) : Prop :=
   vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
   exists xs ys, vfapps K1 = Some xs /\ vfapps K2 = Some ys /\
   forall zs1 zs2,
-  typing Σ Γ f F -> L.means P #|Γ| ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
+  typing Σ Γ f F -> L.holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv f g F ->
   typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
-  Forall2 (fun v t => L.means P #|Γ| v t) xs (map aa_arg zs1) ->
-  Forall2 (fun v t => L.means P #|Γ| v t) ys (map aa_arg zs2) ->
+  Forall2 (fun v t => L.holds P Γ v t) xs (map aa_arg zs1) ->
+  Forall2 (fun v t => L.holds P Γ v t) ys (map aa_arg zs2) ->
   ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥.
 
 Record vsound_at (fuel : nat) : Prop := {

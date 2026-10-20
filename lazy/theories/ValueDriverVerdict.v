@@ -29,15 +29,18 @@ From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Module ValueDriverVerdict (L : VALUE_ENGINE) (X : VALUE_ENGINE_GAPS L).
-Module Import D := ValueDriverSound L X.
-Module A := ValueDriverSoundA L X.
-Module B := ValueDriverSoundB L X.
-Module C := ValueDriverSoundC L X.
+Module ValueDriverVerdict (L : VALUE_ENGINE).
+Module Import D := ValueDriverSound L.
+Module A := ValueDriverSoundA L.
+Module B := ValueDriverSoundB L.
+Module C := ValueDriverSoundC L.
 
 Section Levels.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+  (compatible : annotation_recursive_compatibility (Σ := Σ))
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
@@ -82,7 +85,7 @@ Proof.
   - (* levels *)
     destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
-    exact (C.vneutral_level_sound oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _
+    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _
       ok left right m1 m2 view1 view2 lt computed).
   - (* constants *)
     destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
@@ -100,10 +103,10 @@ Proof.
   induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs finals rigids neutrals frames args]].
   - constructor; hnf; intros; match reverse goal with H : _ = Some _ |- _ => cbn in H; discriminate H end.
   - constructor.
-    + exact (A.lv_reduce_step wfΣ hInj translated oracle P n).
-    + exact (A.lv_compare_step wfΣ hInj translated oracle P n reduces compares eqapprs
+    + exact (A.lv_reduce_step wfΣ hInj translated oracle P n reduces).
+    + exact (A.lv_compare_step wfΣ hInj hNorm hComparison guards compatible translated oracle P n reduces compares eqapprs
         (B.vcompare_record_eta_sound wfΣ hInj translated oracle P n tels)).
-    + exact (A.lv_types_step oracle P n eqapprs).
+    + exact (A.lv_types_step wfΣ hInj hNorm hComparison guards compatible oracle P n eqapprs).
     + exact (B.lv_telescope_step wfΣ hInj translated oracle P n compares tels).
     + exact (A.lv_eqappr_step wfΣ oracle P n reduces eqwhnfs).
     + exact (A.lv_eqwhnf_step wfΣ hInj translated oracle P n reduces eqwhnfs finals rigids neutrals).
@@ -138,13 +141,35 @@ Proof.
 Qed.
 
 Lemma hyps_ctx_ok P (Γ : context) hyps :
-  Forall2 (fun v t => L.means P #|Γ| v t) hyps (mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ) ->
+  L.ctx_ok P Γ ->
+  Forall2 (fun v t => L.holds P Γ v t) hyps (mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ) ->
   vctx_ok P hyps Γ.
 Proof.
-  intro all. split.
+  intros cok all. split; [exact cok|]. split.
   - rw (Forall2_length all). now rw mapi_length.
   - intros i v decl hv hd.
     apply (Forall2_nth _ _ _ _ _ _ all hv). now rw nth_error_mapi hd.
+Qed.
+
+Lemma hyps_typed_rec {cf : checker_flags} {Σ : global_env_ext} (Γ : context) (l : context) k :
+  (forall i d, nth_error l i = Some d -> ∑ A, typing Σ Γ (lift (S (k + i)) 0 d.(decl_type)) A) ->
+  ∑ As, All2 (fun t A => typing Σ Γ t A) (mapi_rec (fun j d => lift (S j) 0 d.(decl_type)) l k) As.
+Proof.
+  induction l as [|d l ih] in k |- *; intro typed.
+  - exists []. constructor.
+  - destruct (typed 0 d eq_refl) as [A0 t0]. rw Nat.add_0_r in t0.
+    destruct (ih (S k)) as [As all].
+    { intros i e found. destruct (typed (S i) e found) as [A1 t1].
+      exists A1. now rw (Nat.add_succ_r k i) in t1. }
+    exists (A0 :: As). cbn. constructor; [exact t0|exact all].
+Qed.
+
+Lemma hyps_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (Γ : context) (wf : wf_local Σ Γ) :
+  ∑ As, All2 (fun t A => typing Σ Γ t A) (mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ) As.
+Proof.
+  apply hyps_typed_rec. intros i d found.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) (type_Rel Σ Γ i d wf found)) as [s typed].
+  exists (tSort s). exact typed.
 Qed.
 
 Section Verdict.
@@ -174,12 +199,15 @@ Proof.
    exists s. split; [exact sorted|]. destruct s; try discriminate irrelevant; reflexivity. }
  rw trans_value_goals in computed.
  destruct (L.load fuel declarations (trans_local Γ) _) as [[P vs]|] eqn:loaded; [|discriminate].
- pose proof (all := L.load_means env fuel Γ _ P vs loaded).
+ destruct (hyps_typed wfΣ Γ (typing_wf_local left)) as [As typedH].
+ pose proof (all := L.load_holds env fuel Γ _ (tSort s :: A :: A :: As) P vs
+   ltac:(constructor; [exact sorted|constructor; [exact left|constructor; [exact right|exact typedH]]]) loaded).
+ pose proof (cok := L.ctx_ok_load fuel Γ _ P vs loaded).
  destruct vs as [|vA [|vt [|vu hyps]]]; try discriminate computed.
  inversion all as [|? ? ? ? mA all1]; subst. inversion all1 as [|? ? ? ? mt all2]; subst.
  inversion all2 as [|? ? ? ? mu all3]; subst.
- exact (vs_compare _ _ _ _ (vsound_all wfΣ hInj hNorm translated oracle P fuel) Γ hyps A s s t u vA vt vu
-   (hyps_ctx_ok P Γ hyps all3) sorted eq_refl left right mA mt mu computed).
+ exact (vs_compare _ _ _ _ (vsound_all wfΣ hInj hNorm hComparison guards compatible translated oracle P fuel) Γ hyps A s s t u vA vt vu
+   (hyps_ctx_ok P Γ hyps cok all3) sorted eq_refl left right mA mt mu computed).
 Qed.
 
 (** The statement of [template_direct_verdict]: the acceptance direction

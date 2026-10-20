@@ -18,14 +18,15 @@ From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
   TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
-  TemplateConversionPositive TemplateConversionWorkerPositive.
+  TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
+  TemplateFixpointCompleteness PCUICSafeConversionComplete TemplateSyntaxEquality TemplateConversionCorrectness.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Module ValueDriverSoundA (L : VALUE_ENGINE) (X : VALUE_ENGINE_GAPS L).
-Module Import D := ValueDriverSound L X.
+Module ValueDriverSoundA (L : VALUE_ENGINE).
+Module Import D := ValueDriverSound L.
 Arguments vsplit_args : simpl never.
 Arguments vprojs : simpl never.
 Arguments level_type : simpl never.
@@ -35,6 +36,9 @@ Arguments vkey_eqb : simpl never.
 Section A.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+  (compatible : annotation_recursive_compatibility (Σ := Σ))
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
@@ -48,13 +52,34 @@ Local Abbreviation LV := (@lv_views cf Σ P).
 
 (** [vreduce]: the engine's weak head (VL1); the driver heads are not
     stepped in this version. *)
-Theorem lv_reduce_step n : LR (S n).
+Theorem lv_reduce_step n : LR n -> LR (S n).
 Proof.
-  intros delta Γ Γv t A v v' ok typed meant computed.
-  cbn [vreduce] in computed.
-  destruct (L.whnf delta n P v) as [w|] eqn:wh; [|discriminate].
-  destruct (whnf_conv wfΣ hInj translated delta n P typed meant wh) as [o].
-  destruct (L.view P w) as [[] K]; try discriminate computed; injection computed as <-; exact (sq o).
+  intros reduces delta Γ Γv t A v v' ok typed held computed.
+  simpl in computed.
+  destruct (L.whnf n P v) as [w|] eqn:wh; [|discriminate].
+  destruct (whnf_conv wfΣ hInj translated n P typed held wh) as [[u [hu cu]]].
+  pose proof (tu := (cumul_typing wfΣ _ Conv _ _ _ cu).2).
+  destruct delta.
+  - destruct (L.unfold1 n P w) as [[w'|]|] eqn:unf; try discriminate.
+    + destruct (unfold1_conv wfΣ hInj translated n P tu hu unf) as [[u' [hu' cu']]].
+      pose proof (tu' := (cumul_typing wfΣ _ Conv _ _ _ cu').2).
+      destruct (reduces _ _ _ _ _ _ _ ok tu' hu' computed) as [o].
+      exact (sq (origin_before wfΣ (value_trans_chain wfΣ cu cu') o)).
+    + injection computed as <-. sq. exists u. exact (hu, cu).
+  - injection computed as <-. sq. exists u. exact (hu, cu).
+Qed.
+
+(** The value fast test ([fast_decode]): equal decodes are the erasures
+    of two typed terms with the same erasure. *)
+Lemma fast_sound {Γ t u T U vt vu}
+  (left : typing Σ Γ t T) (right : typing Σ Γ u U)
+  (mt : L.holds P Γ vt t) (mu : L.holds P Γ vu u) (fast : L.fast P vt vu = true) :
+  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+Proof.
+  pose proof (e := L.fast_decode P #|Γ| vt vu fast).
+  rw (holds_decode P mt) (holds_decode P mu) in e. injection e as same.
+  refine (template_syntactic_sound wfΣ hInj hNorm hComparison guards compatible 0 Γ t u _ T U left right).
+  rw same. apply template_syntax_equal_refl.
 Qed.
 
 (** η at a product type: the two sides applied to the fresh level, at the
@@ -64,26 +89,27 @@ Lemma eta_branch_sound n {Γ Γv U t u vU vt vu na dom cod w1 w2 c s r}
   (ok : vctx_ok P Γv Γ) (sortedU : typing Σ Γ U (tSort s))
   (relevance : Sort.is_sprop r = Sort.is_sprop s)
   (leftU : typing Σ Γ t U) (rightU : typing Σ Γ u U)
-  (mU : L.means P #|Γ| vU U) (viewU : L.view P vU = (HProd na dom cod, []))
-  (mt : L.means P #|Γ| vt t) (mu : L.means P #|Γ| vu u)
+  (mU : L.holds P Γ vU U) (viewU : L.view P vU = (HProd na dom cod, []))
+  (mt : L.holds P Γ vt t) (mu : L.holds P Γ vu u)
   (ap1 : L.apply n P vt [L.fresh P #|Γv|] = Some w1)
   (ap2 : L.apply n P vu [L.fresh P #|Γv|] = Some w2)
   (apc : L.apply n P cod [L.fresh P #|Γv|] = Some c)
   (computed : vcompare declarations universes oracle P n (dom :: Γv) c r w1 w2 = Some true) :
   ∥ cumulSpec0 typing Σ Γ Conv t u U ∥.
 Proof.
-  pose proof (depth := proj1 ok). rw depth in ap1, ap2, apc.
-  destruct (vprod_view P mU viewU) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
+  pose proof (depth := proj1 (proj2 ok)). rw depth in ap1, ap2, apc.
+  destruct (vprod_view wfΣ hInj translated P mU sortedU viewU) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
   destruct (eta_apply wfΣ hInj translated n P sortedU leftU mt ap1) as [[e1 [me1 conv1]]].
   destruct (eta_apply wfΣ hInj translated n P sortedU rightU mu ap2) as [[e2 [me2 conv2]]].
   pose proof (codom := (inversion_tProd (wfΣ := wfΣ) sortedU).2).
-  destruct (closure_fresh1 wfΣ hInj translated n P mcod codom apc) as [[B1 [mB1 convB]]].
+  pose proof (wfc := typing_wf_local codom).
+  destruct (closure_fresh1 wfΣ hInj translated n P mcod wfc codom apc) as [[B1 [mB1 convB]]].
   pose proof (sortedB1 := (cumul_typing wfΣ _ Conv _ _ _ convB).2).
   pose proof (e1B0 := (cumul_typing wfΣ _ Conv _ _ _ conv1).2).
   pose proof (e2B0 := (cumul_typing wfΣ _ Conv _ _ _ conv2).2).
   assert (e1B1 : typing Σ (Γ ,, vass na sa A0) e1 B1) by (eapply type_Cumul; eassumption).
   assert (e2B1 : typing Σ (Γ ,, vass na sa A0) e2 B1) by (eapply type_Cumul; eassumption).
-  destruct (terms _ _ _ _ _ _ _ _ _ _ (vctx_ok_push P ok mdom) sortedB1
+  destruct (terms _ _ _ _ _ _ _ _ _ _ (vctx_ok_push P ok mdom wfc) sortedB1
     (eq_trans relevance (template_product_relevance wfΣ hInj sortedU)) e1B1 e2B1 mB1 me1 me2 computed)
     as [bodies].
   pose proof (eta := conv_chain wfΣ conv1 conv2 bodies).
@@ -94,8 +120,8 @@ Qed.
 Definition record_eta_fact (n : nat) : Prop :=
   forall Γ Γv U s t u vU vt vu i u0 K md id cd args p1 p2,
   vctx_ok P Γv Γ -> typing Σ Γ U (tSort s) -> typing Σ Γ t U -> typing Σ Γ u U ->
-  L.means P #|Γ| vU U -> L.view P vU = (HInd i u0, K) ->
-  L.means P #|Γ| vt t -> L.means P #|Γ| vu u ->
+  L.holds P Γ vU U -> L.view P vU = (HInd i u0, K) ->
+  L.holds P Γ vt t -> L.holds P Γ vu u ->
   template_inductive declarations i = Some (md, id) -> template_eta_record id = true ->
   nth_error id.(Ast.Env.ind_ctors) 0 = Some cd -> vsplit_args K = Some args ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
@@ -113,6 +139,7 @@ Theorem lv_compare_step n :
 Proof.
   intros reduces terms eqapprs records Γ Γv A s r t u vA vt vu ok sorted relevance left right mA mt mu computed.
   simpl in computed.
+  destruct (L.fast P vt vu) eqn:quick; [exact (fast_sound left right mt mu quick)|].
   destruct (Sort.is_sprop r) eqn:irrelevant.
   { sq. apply cumul_PI; [exact left|exact right|].
     exists s. split; [exact sorted|].
@@ -155,7 +182,9 @@ Theorem lv_types_step n :
   LN (vtypes declarations universes oracle P (S n)).
 Proof.
   intros eqapprs Γ Γv t u T U vt vu ok left right mt mu computed.
-  simpl in computed. exact (eqapprs _ _ _ _ _ _ _ _ ok left right mt mu computed).
+  simpl in computed.
+  destruct (L.fast P vt vu) eqn:quick; [exact (fast_sound left right mt mu quick)|].
+  exact (eqapprs _ _ _ _ _ _ _ _ ok left right mt mu computed).
 Qed.
 
 (** One accepted comparison after steps on each side. *)
@@ -199,12 +228,12 @@ Proof.
   (* one δ step on the left (resp. right), then the loop *)
   assert (left_ok : forall r,
       match L.unfold1 n P w1 with
-      | Some w1' => match vreduce declarations universes oracle P n Γv false w1' with
+      | Some (Some w1') => match vreduce declarations universes oracle P n Γv false w1' with
                     | Some w1'' => Some (veqwhnf declarations universes oracle P n Γv w1'' w2)
                     | None => None end
-      | None => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
+      | _ => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { intros r e ->.
-    destruct (L.unfold1 n P w1) as [w1'|] eqn:unf; [|discriminate].
+    destruct (L.unfold1 n P w1) as [[w1'|]|] eqn:unf; try discriminate.
     destruct (vreduce declarations universes oracle P n Γv false w1') as [w1''|] eqn:red; [|discriminate].
     injection e as c.
     destruct (unfold1_conv wfΣ hInj translated n P left m1 unf) as [[t1 [mt1 ct1]]].
@@ -215,12 +244,12 @@ Proof.
       (eqwhnfs _ _ _ _ _ _ _ _ ok lt2 right mt2 m2 c)). }
   assert (right_ok : forall r,
       match L.unfold1 n P w2 with
-      | Some w2' => match vreduce declarations universes oracle P n Γv false w2' with
+      | Some (Some w2') => match vreduce declarations universes oracle P n Γv false w2' with
                     | Some w2'' => Some (veqwhnf declarations universes oracle P n Γv w1 w2'')
                     | None => None end
-      | None => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
+      | _ => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { intros r e ->.
-    destruct (L.unfold1 n P w2) as [w2'|] eqn:unf; [|discriminate].
+    destruct (L.unfold1 n P w2) as [[w2'|]|] eqn:unf; try discriminate.
     destruct (vreduce declarations universes oracle P n Γv false w2') as [w2''|] eqn:red; [|discriminate].
     injection e as c.
     destruct (unfold1_conv wfΣ hInj translated n P right m2 unf) as [[u1 [mu1 cu1]]].
@@ -233,15 +262,15 @@ Proof.
   destruct (vflex (fst (L.view P w2))) as [k2|] eqn:f2.
   - (* two flex heads *)
     set (lres := match L.unfold1 n P w1 with
-      | Some w1' => match vreduce declarations universes oracle P n Γv false w1' with
+      | Some (Some w1') => match vreduce declarations universes oracle P n Γv false w1' with
                     | Some w1'' => Some (veqwhnf declarations universes oracle P n Γv w1'' w2)
                     | None => None end
-      | None => None end) in *.
+      | _ => None end) in *.
     set (rres := match L.unfold1 n P w2 with
-      | Some w2' => match vreduce declarations universes oracle P n Γv false w2' with
+      | Some (Some w2') => match vreduce declarations universes oracle P n Γv false w2' with
                     | Some w2'' => Some (veqwhnf declarations universes oracle P n Γv w1 w2'')
                     | None => None end
-      | None => None end) in *.
+      | _ => None end) in *.
     assert (unfold_one :
       match (if oracle k1 k2 then lres else rres) with
       | Some r => r
@@ -287,11 +316,11 @@ Qed.
 
 (** The views of sorts. *)
 Lemma vsort_view {Γ : context} {U v s}
-  (meant : L.means P #|Γ| v U) (viewed : L.view P v = (HSort s, [])) : U = tSort s.
+  (meant : L.holds P Γ v U) (viewed : L.view P v = (HSort s, [])) : U = tSort s.
 Proof.
-  destruct (X.view_means_x _ _ _ _ _ _ meant viewed) as [x [head frames]].
-  cbn [X.decode_frames_x] in frames. injection frames as ->.
-  cbn [X.decode_head_x L.decode_head] in head. injection head as shape.
+  destruct (L.view_means _ _ _ _ _ _ (holds_decode P meant) viewed) as [x [head frames]].
+  cbn [L.decode_frames] in frames. injection frames as ->.
+  cbn [L.decode_head] in head. injection head as shape.
   exact (template_trans_sort_inv _ _ (eq_sym shape)).
 Qed.
 
@@ -312,8 +341,8 @@ Proof.
     rw (vsort_view m1 view1) in left |- *. rw (vsort_view m2 view2) in right |- *.
     exact (template_compare_ready_sorts wfΣ left right computed).
   - (* products *)
-    destruct (vprod_view P m1 view1) as [sa [sb [A [B [-> [mA mB]]]]]].
-    destruct (vprod_view P m2 view2) as [sc [sd [C [D [-> [mC mD]]]]]].
+    destruct (vprod_view wfΣ hInj translated P m1 left view1) as [sa [sb [A [B [-> [mA mB]]]]]].
+    destruct (vprod_view wfΣ hInj translated P m2 right view2) as [sc [sd [C [D [-> [mC mD]]]]]].
     destruct (eqb na.(binder_relevance) na0.(binder_relevance)) eqn:names; [|discriminate].
     apply ReflectEq.eqb_eq in names.
     destruct (vtypes declarations universes oracle P n Γv dom dom0) as [[]|] eqn:checked_domain;
@@ -328,14 +357,16 @@ Proof.
       (cumul_typing wfΣ _ Conv _ _ _ domains).2 domain_right).
     destruct (carry_binder (sq wfΣ) names domain_sorts (sq inv_left.1) (sq inv_right.1)
       (sq domains) (sq inv_right.2)) as [right_codom].
-    pose proof (depth := proj1 ok). rw depth in computed.
+    pose proof (depth := proj1 (proj2 ok)). rw depth in computed.
     destruct (L.apply n P cod [L.fresh P #|Γ|]) as [c1|] eqn:ap1; [|discriminate].
     destruct (L.apply n P cod0 [L.fresh P #|Γ|]) as [c2|] eqn:ap2; [|discriminate].
-    destruct (closure_fresh1 wfΣ hInj translated n P mB inv_left.2 ap1) as [[B' [mB' cB]]].
-    destruct (closure_fresh1 wfΣ hInj translated n P mD right_codom ap2) as [[D' [mD' cD]]].
+    pose proof (wfl := typing_wf_local inv_left.2).
+    destruct (closure_fresh1 wfΣ hInj translated n P mB wfl inv_left.2 ap1) as [[B' [mB' cB]]].
+    pose proof (mD2 := vprod_clos_any wfΣ hInj translated P m2 view2 eq_refl wfl right_codom).
+    destruct (closure_fresh1 wfΣ hInj translated n P mD2 wfl right_codom ap2) as [[D' [mD' cD]]].
     pose proof (lB := (cumul_typing wfΣ _ Conv _ _ _ cB).2).
     pose proof (rD := (cumul_typing wfΣ _ Conv _ _ _ cD).2).
-    destruct (types _ _ _ _ _ _ _ _ (vctx_ok_push P ok mA) lB rD mB' mD' computed) as [codoms].
+    destruct (types _ _ _ _ _ _ _ _ (vctx_ok_push P ok mA wfl) lB rD mB' mD' computed) as [codoms].
     pose proof (converted_codom := conv_chain wfΣ cB cD codoms).
     apply (proj2 (template_products_conversion_iff wfΣ hInj hNorm left right)).
     split; [exact names|]. split; [exact (sq domains)|].
