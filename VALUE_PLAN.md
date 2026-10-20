@@ -660,3 +660,40 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
   `load` should preload all of Σ's declaration types (eager translation of
   every declaration: simpler proofs, more load time on big Σ).  V1
   measures the `mr_*` rows both ways if cheap; otherwise decline.
+
+## WP-V4 notes
+
+(Executor's record. The packet is `lazy/gates/WP-V4.md`.)
+
+1. **Spec v5 is not enough for driver soundness.** Three clauses are added as
+   the second functor parameter `VALUE_ENGINE_GAPS (L)` and are proposed for
+   spec v6:
+   - G1: `decode` weakening.
+   - G2: applying a view's closure.
+   - G3: a corrected case decoding. v5's `decode_case` has `pcontext := []` and
+     `preturn :=` the λ-nest, so `view_means` is unprovable on any typed case;
+     **WP-V3 must not try to prove v5's `view_means` as stated**.
+
+   G6 is also needed: no operation unfolds a cofixpoint. `plug_means` has the
+   G3 problem too.
+2. **WP-V1's driver is not over `VALUE_ENGINE`.** Its uncommitted
+   `ValueDriver.v` uses `vfast_eq`, `vthunk`, `Taccu`-building, `vview`/`vhd`
+   and the atom tables. The functor proves a block with V1's shapes, written on
+   the interface (packet §4 table). To verify V1's code, make it an instance of
+   this block, or add the missing operations to the spec, with clauses.
+3. **Soundness finding in V1.** `vcase_step`'s projections reuse the case's
+   motive, where `make_projections` uses the field's type at relevance
+   `Irrelevant`. The reduct is not the rule's reduct.
+4. **Inductive and constructor arguments** walk the declared telescope. PCUIC
+   nodes are saturated, so the arity-spine with `cur` has no typed meaning.
+5. **Result.**
+   - Acceptance soundness for any oracle, with E1's 36 axioms plus the `L`/`X`
+     fields.
+   - The `template_verdict` form takes V5's rejection theorem as a hypothesis.
+6. **Remaining.**
+   - run ii: `FProj`/`FCase`/`FFix` frames, `HFix`/`HCoFix` blocks;
+   - run iii: the singleton step (with `make_projections`' motives) and the
+     cofix step (needs G6).
+
+   Each extension replaces a LIMIT `None` in the block and adds a case to
+   `lv_frames`/`lv_neutral_step`.
