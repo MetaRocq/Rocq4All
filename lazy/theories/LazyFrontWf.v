@@ -134,6 +134,49 @@ Qed.
 
 End Abs.
 
+(** ** 2. Closedness through [trans] *)
+
+Lemma All_closedn_trans (l : list term) k : All (fun t => forall k, closedn k t = true -> T.closedn k (trans t) = true) l ->
+  forallb (closedn k) l = true -> forallb (T.closedn k) (map trans l) = true.
+Proof. induction 1; cbn; [reflexivity|]. intros [H1 H2]%andb_true_iff. rewrite p, IHX; auto. Qed.
+
+Lemma closedn_trans : forall t k, closedn k t = true -> T.closedn k (trans t) = true.
+Proof.
+  induction t using PCUICInduction.term_forall_list_ind; intros k Hc; cbn [closedn] in Hc; cbn [trans T.closedn];
+    repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+  all: try reflexivity; try assumption.
+  - apply All_closedn_trans; assumption.
+  - rewrite IHt1, IHt2; auto.
+  - rewrite IHt1, IHt3; auto.
+  - rewrite IHt1, IHt2, IHt3; auto.
+  - rewrite closedn_mkApps, IHt3 by auto. cbn. rewrite IHt4; auto.
+  - rewrite closedn_mkApps. cbn. apply All_closedn_trans; assumption.
+  - rewrite closedn_mkApps. cbn. apply All_closedn_trans; assumption.
+  - destruct X as (Xp & Xi & _ & Xr). unfold test_predicate_k in *. cbn in *.
+    repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+    unfold T.test_predicate. cbn. rewrite !andb_true_iff. repeat split.
+    + apply All_closedn_trans; assumption.
+    + rewrite length_map. apply Xr; assumption.
+    + apply All_closedn_trans; assumption.
+    + apply IHt; assumption.
+    + rewrite forallb_map. apply forallb_forall. intros br Hbr. cbn. unfold T.test_branch. cbn. rewrite length_map.
+      match goal with h : forallb (test_branch_k _ _ _) _ = true |- _ => rewrite forallb_forall in h; specialize (h br Hbr) end.
+      unfold test_branch_k in *. apply andb_true_iff in H as [_ Hb] || idtac.
+      destruct (All_In _ _ _ Hbr X0) as [[_ Xb]]. apply Xb.
+      match goal with h : _ && closedn _ (bbody br) = true |- _ => apply andb_true_iff in h as [_ h]; exact h end.
+  - apply IHt; assumption.
+  - rewrite forallb_map. apply forallb_forall. intros d Hd. rewrite forallb_forall in Hc. specialize (Hc d Hd).
+    unfold test_def in Hc. apply andb_true_iff in Hc as [H1 H2]. destruct (All_In _ _ _ Hd X) as [[Xt Xb]].
+    unfold TemplateBasicAst.test_def. cbn. rewrite length_map. rewrite Xt, Xb; auto.
+  - rewrite forallb_map. apply forallb_forall. intros d Hd. rewrite forallb_forall in Hc. specialize (Hc d Hd).
+    unfold test_def in Hc. apply andb_true_iff in Hc as [H1 H2]. destruct (All_In _ _ _ Hd X) as [[Xt Xb]].
+    unfold TemplateBasicAst.test_def. cbn. rewrite length_map. rewrite Xt, Xb; auto.
+  - destruct p as [? []]; cbn in *; try reflexivity.
+    destruct X as (Xt & Xd & Xv).
+    repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end.
+    rewrite Xt, Xd by auto. rewrite !andb_true_r. apply All_closedn_trans; assumption.
+Qed.
+
 Section Wf.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   {decls : Ast.Env.global_declarations} (translated : trans_global_decls Σ.1.(declarations) = Some decls).
