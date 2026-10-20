@@ -5,3 +5,8 @@ theories/SetTheory.v
 theories/ZFLibrary.v
 theories/ZFNat.v
 theories/ZFAcc.v
+theories/ModelInterp.v
+theories/ConsistencySpec.v
+theories/ModelSound.v
+theories/ModelGlobal.v
+theories/Consistency.v
