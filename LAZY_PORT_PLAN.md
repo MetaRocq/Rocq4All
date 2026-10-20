@@ -1419,3 +1419,31 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
   R2 partial: `env_raw_front` (Template side) and `ctx_raw_trans` (under R1); `env_raw` of a
   translated wf environment remains, and `below` must admit a same-block case without branches in
   constructor let-bodies (they are typed in `arities_env`). Details: packet, "Run 2".
+
+## WP-D4 notes
+
+(Executor's record, run 1; packet: `lazy/gates/WP-D4.md`.)
+
+1. **Proved:** L2 (`reduce_mono_proof`, exact `LAZY_ENGINE` statement), L1
+   (`reduce_origin_proof`) and L3 (`reduce_total_proof`) with the driver's
+   premises (`wf Σ`, `Property1 Σ`, `translated`) and one D2 hypothesis,
+   `env_raw decls`. R1 (`pfrag_typed`) delivered to D2, with the
+   unconditional `case_ready_typed`. Print Assumptions ⊆ the driver set.
+2. **EngineSpec defect (blocks the module):** section `Axiom`s drop the unused
+   `Context` premises, so `LAZY_ENGINE.reduce_origin`/`reduce_total` (and
+   `VM_ENGINE`'s fields) quantify over arbitrary `Σ`, `declarations` without
+   `wf`, `Property1` or `translated`, and are unprovable. Needs an explicit
+   premise list in EngineSpec (reviewed edit); then `Module LazyEngineImpl :
+   LAZY_ENGINE` is `reduce := LazyEngine.reduce` plus the three `_proof`s.
+3. **Readback totality was missing** for L3 (D3 proves soundness only):
+   `trbw_total` (twf has no `Tbot`; product codomains are λ-closures).
+4. **Hneu's constructor case** goes through D1's `head_normal_transfer`:
+   typing gives the `head_step` premises (ι: right inductive by `Property1`,
+   branch present, arity from the constructor's telescope; projection: one
+   constructor, field index below `#ind_projs`).
+5. **Fixpoint recursive argument** typed at the guard's Finite inductive by
+   replaying the declared telescope (`telescope_replay`, the typing analogue
+   of `comparison_spine_declared_argument`); cofix excluded by
+   `cofix_not_inductive`.
+6. **Kernel pitfall:** never case on `reduce_front n` inside a hypothesis
+   (stack overflow at `Qed`); use `reduce_inv`/`reduce_intro`.
