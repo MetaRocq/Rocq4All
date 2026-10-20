@@ -99,7 +99,7 @@ End Origins.
 (** ** (4) Canonical forms *)
 
 From Equations.Prop Require Import DepElim.
-From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalSound.
 From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance TemplateConversion TemplateConversionEnvironment.
 
@@ -364,6 +364,68 @@ Proof.
   rw (tred_const_inv eh) in hU. destruct (inversion_tConst (wfΣ := wfΣ) hU) as [decl [_ [hd _]]].
   pose proof (template_declared_constant wfΣ translated c decl hd) as E.
   unfold tred_constant. rw tred_lookup_template E. eexists; reflexivity.
+Qed.
+
+Theorem typed_fix_arg mfix i df targs x :
+  LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tFix mfix i) targs) -> nth_error mfix i = Some df ->
+  tred_fix_relevance mfix i = Some Relevant -> nth_error targs df.(TemplateBasicAst.rarg) = Some x ->
+  tred_isConstruct_app x = false -> LazyEngineFrag.bad_shape LazyReadbackWhnf.NKfix x -> False.
+Proof.
+  intros hp ed _ ex hnc bad. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & es & [[[U hU] _]]).
+  destruct (tred_fix_inv eh) as [mfix0 [-> ->]]. subst targs.
+  rw nth_error_map in ed. destruct (nth_error mfix0 i) as [d0|] eqn:ed0; cbn in ed; [|discriminate]. injection ed as <-.
+  cbn in ex. rw nth_error_map in ex. destruct (nth_error spine (rarg d0)) as [a|] eqn:ea; cbn in ex; [|discriminate].
+  injection ex as <-.
+  destruct (fix_argument_inductive wfΣ hInj hU ed0 ea) as (I & u & l & md & id & ha & hd & fin).
+  destruct (origin_bad_shape ha bad) as [H|[H|[H|[H|[(j & n & v & m & E)|(_ & mfix & idx & sp & E)]]]]];
+    try solve [exact (shape_not_ind ha ltac:(tauto))].
+  - rw E in hnc. rw tred_construct_head_trans in hnc. discriminate.
+  - rw E in ha. exact (cofix_not_inductive wfΣ hInj ha hd fin).
+Qed.
+
+Lemma declared_inductive_same {ind md id md' id'} :
+  declared_inductive Σ ind md id -> declared_inductive Σ ind md' id' -> md = md' /\ id = id'.
+Proof.
+  intros d d'. unshelve eapply declared_inductive_to_gen in d, d'; tea.
+  exact (declared_inductive_inj d' d).
+Qed.
+
+Lemma constructor_args_length {Γ0 ind k u args T md id cd} :
+  declared_constructor Σ (ind, k) md id cd -> typing Σ Γ0 (tConstruct ind k u args) T ->
+  #|args| = (md.(ind_npars) + context_assumptions cd.(cstr_args))%nat.
+Proof.
+  intros constructor typed.
+  pose proof (walk := ComputationalSoundness.constructor_telescope_typing wfΣ constructor typed).
+  pose proof (sizes := ctx_inst_length walk).
+  rw context_assumptions_rev /cstr_telescope context_assumptions_app !context_assumptions_subst_instance in sizes.
+  destruct (on_declared_inductive (wfΣ := wfΣ) (proj1 constructor)) as [block body].
+  pose proof (count := onNpars block). lia.
+Qed.
+
+Theorem typed_proj pr c targs :
+  LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tProj pr c) targs) ->
+  ~ LazyReflect.head_step decls (trans_local Γ) (Ast.tProj pr c) ->
+  LazyEngineFrag.bad_shape LazyReadbackWhnf.NKproj c -> False.
+Proof.
+  intros hp hns bad. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & _ & [[_ [U hU]]]).
+  destruct (tred_proj_inv eh) as (u & pars & s & c0 & -> & ->).
+  destruct (inversion_tProj (wfΣ := wfΣ) hU) as [md [id [cd [pd [dp [_ [hc [hlen _]]]]]]]].
+  destruct (origin_bad_shape hc bad) as [H|[H|[H|[H|[(j & n & v & m & E)|(Hk & _)]]]]];
+    [exact (shape_not_ind hc ltac:(tauto))..| |exact (Hk eq_refl)].
+  subst c0. pose proof (construct_typed_ind wfΣ hInj hc) as ej. subst j.
+  destruct (inversion_tConstruct (wfΣ := wfΣ) hc) as [md' [id' [cd' [_ [dc _]]]]].
+  destruct (declared_inductive_same (proj1 (proj1 dp)) (proj1 dc)) as [<- <-].
+  destruct (on_declared_projection dp) as [[_ ectors] [[[_ hps] _] _]].
+  pose proof (proj2 dc) as hn. rw ectors in hn. destruct n as [|n]; [|destruct n; discriminate].
+  cbn in hn. injection hn as <-.
+  pose proof (constructor_args_length dc hc) as hm.
+  pose proof (on_projs_all _ _ _ _ _ _ hps) as hplen.
+  destruct dp as [_ [hpd hnp]].
+  assert (hlt : (proj_npars pr + proj_arg pr < #|map trans m|)%nat).
+  { rw length_map. apply nth_error_Some_length in hpd. lia. }
+  destruct (nth_error (map trans m) (proj_npars pr + proj_arg pr)) as [arg|] eqn:ea;
+    [|apply nth_error_None in ea; lia].
+  apply hns. cbn [trans]. exact (LazyReflect.hs_proj decls (trans_local Γ) pr v (map trans m) arg ea).
 Qed.
 
 End TypedObl.
