@@ -1,0 +1,7 @@
+-R theories MetaRocq.Export
+
+theories/ExportKeywords.v
+theories/ExportTokens.v
+theories/ExportCodec.v
+theories/ExportAtoms.v
+theories/ExportTerm.v
