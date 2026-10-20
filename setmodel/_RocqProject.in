@@ -13,5 +13,6 @@ theories/ModelInductive.v
 theories/ModelCase.v
 theories/ConsistencySpec.v
 theories/ModelSound.v
+theories/ModelRecursive.v
 theories/ModelGlobal.v
 theories/Consistency.v
