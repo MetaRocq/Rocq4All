@@ -196,6 +196,8 @@ Proof.
     pose proof (ind_relevance_compat hb) as h. rw hirr in h.
     exact (irrelevant_propositional _ h).
   - exact hpos.
+  - intros i idecl hn hne. exfalso. exact (hne (supported_noproj _ _ _ _ hsup hn)).
+  - intros i idecl cdecl v pv bs hn hne. exfalso. exact (hne (supported_noproj _ _ _ _ hsup hn)).
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :
