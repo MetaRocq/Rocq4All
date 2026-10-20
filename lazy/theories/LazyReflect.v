@@ -775,3 +775,53 @@ Proof.
   - destruct (concat _) eqn:E; [reflexivity|]. rewrite itele_binder_mkIApps_cons; [reflexivity|discriminate].
 Qed.
 End Shapes.
+
+Section Inversions.
+Variables (Σ : E.global_declarations) (tb : tables) (lvl : nat).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+(** The image of a non-application is a non-application, except for a
+    cofixpoint (an atom spine). *)
+Lemma ts_inv_lam d t na A' b' : rfrag Σ t = true -> ts d t = Ilam na A' b' ->
+  exists A b, t = tLambda na A b /\ A' = ts d A /\ b' = ts (S d) b.
+Proof.
+  intros Hf E. destruct t; autorewrite with tr in E; try discriminate; cbn in Hf; try discriminate.
+  - destruct (Nat.ltb n d); discriminate.
+  - injection E as E1 E2 E3. subst. eauto.
+  - bsplit. destruct args; [discriminate|]. apply mkIApps_nonapp_eq in E as [E _]; [discriminate|intros ? ? ?; discriminate].
+  - apply mkIApps_nonapp_eq in E as [_ E]; [discriminate|intros ? ? ?; discriminate].
+Qed.
+
+Lemma ts_inv_fix d t mfix' i : rfrag Σ t = true -> ts d t = Ifix mfix' i ->
+  exists mfix, t = tFix mfix i /\ mfix' = map (fun df => (df.(B.dname), ts d df.(B.dtype), df.(B.rarg), ts (#|mfix| + d) df.(B.dbody))) mfix.
+Proof.
+  intros Hf E. destruct t; autorewrite with tr in E; try discriminate; cbn in Hf; try discriminate.
+  - destruct (Nat.ltb n d); discriminate.
+  - bsplit. destruct args; [discriminate|]. apply mkIApps_nonapp_eq in E as [E _]; [discriminate|intros ? ? ?; discriminate].
+  - injection E as E1 E2. subst. eauto.
+  - apply mkIApps_nonapp_eq in E as [_ E]; [discriminate|intros ? ? ?; discriminate].
+Qed.
+
+Lemma ts_inv_ctor d t r args' : rfrag Σ t = true -> ts d t = mkIApps (Ictor r) args' ->
+  exists i k u args, t = mkApps (tConstruct i k u) args /\ r = tb_ctor tb i k u /\ args' = map (ts d) args.
+Proof.
+  intros Hf E.
+  assert (Hh : forall h, rfrag Σ h = true -> isApp h = false -> fst (spine (ts d h)) = Ictor r ->
+             exists i k u, h = tConstruct i k u /\ r = tb_ctor tb i k u).
+  { intros h Hfh Hah Hs. pose proof (ts_nonapp_head Σ tb lvl d h Hfh Hah) as Hn.
+    destruct h; cbn in Hah; try discriminate; autorewrite with tr in *; try (cbn in Hs; discriminate);
+      try (cbn in Hfh; discriminate).
+    - destruct (Nat.ltb n d); discriminate.
+    - cbn in Hs. injection Hs as Hs. subst. eauto.
+    - destruct Hn as [g Hg]. rewrite Hg in Hs. discriminate. }
+  assert (Hs : fst (spine (ts d t)) = Ictor r) by (rewrite E, fst_spine_mkIApps; reflexivity).
+  destruct (isApp t) eqn:Ha.
+  2:{ destruct (Hh _ Hf Ha Hs) as (i & k & u & -> & ->).
+      autorewrite with tr in E. symmetry in E. apply mkIApps_nonapp_eq in E as [-> _]; [|intros ? ? ?; discriminate].
+      exists i, k, u, []. auto. }
+  destruct t; try discriminate. cbn in Hf. bsplit. rewrite tr_app_strict in E, Hs. rewrite fst_spine_mkIApps in Hs.
+  destruct (Hh _ H0 H Hs) as (i & k & u & -> & ->). exists i, k, u, args.
+  autorewrite with tr in E. apply mkIApps_inj in E as [_ <-]; [|intros ? ? ?; discriminate|intros ? ? ?; discriminate].
+  split; [|auto]. destruct args; [discriminate|reflexivity].
+Qed.
+End Inversions.
