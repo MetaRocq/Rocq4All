@@ -56,6 +56,7 @@ theories/LazyEngineProofs.v
 theories/LazyEngineFrag.v
 theories/LazyEngineTyped.v
 theories/LazyEngineImpl.v
+theories/ValueOrigin.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
