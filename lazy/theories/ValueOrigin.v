@@ -49,7 +49,7 @@ From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyIn
 From MetaRocq.Lazy Require EngineSpec.
 From MetaRocq.Lazy Require Import TemplateRed Normalization.
 From MetaRocq.Lazy Require LazyFront LazyReflect LazyReadback LazyReadbackFacts LazyReadbackTrans LazyReadbackWhnf
-  LazyFrontOk LazyEngineFrag LazyEngineTyped LazyEngineProofs.
+  LazyFrontOk LazyEngineFrag LazyEngineTyped LazyEngineProofs LazyFrontEnv LazyFrontFacts ValueDepth.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -406,3 +406,89 @@ Proof.
 Qed.
 
 End Engine.
+
+(** ** Part 5 — the device applied: VL1 at every depth of a loaded program
+
+    [load] gives WP-D2's facts at the loaded context [Γ0] (for the
+    front end of WP-B1: [lazy_front_ok] and [front_facts]: the tables
+    invert the members, the members' atoms are below [lp_ng], atoms at
+    or above [lp_ng] have no body).  The value engine reads a value at
+    the depth [#|Γ0 ,,, Δ|] with the tables [tb_at (lp_tb P) (lp_ng P)
+    #|Δ|] ([ValueDepth]); [front_ok_at] gives [prog_at] there for every
+    assumption extension [Δ] (the binders [fresh] enters), so VL1 holds
+    at every such depth. *)
+
+Section Loaded.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (P : LazyFront.lazy_prog) (Γ0 : context) (L0 : LazyFront.leaf -> Prop).
+Hypothesis HE : LazyFrontEnv.env_ok decls.
+Hypothesis FO0 : LazyFrontOk.front_ok decls (trans_local Γ0) lvl (LazyFront.lp_tb P) (LazyFront.lp_rd P)
+  (LazyFront.lp_glob P) (LazyFront.lp_F P) (LazyFront.lp_body P) L0.
+Hypothesis Emr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
+Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
+Hypothesis Hbody : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+
+(** The tables at depth [d] (the loaded context is depth [#|Γ0|]). *)
+Definition tbd (d : nat) : LazyFront.tables := ValueDepth.tb_at (LazyFront.lp_tb P) (LazyFront.lp_ng P) (d - #|Γ0|).
+
+(** The leaves at depth [d]. *)
+Definition Ld (d : nat) : LazyFront.leaf -> Prop := ValueDepth.L_at L0 (d - #|Γ0|).
+
+Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
+
+Lemma trans_local_app Δ : trans_local (Γ0 ,,, Δ) = trans_local Δ ++ trans_local Γ0.
+Proof. unfold trans_local, app_context. apply map_app. Qed.
+
+Lemma trans_assumptions Δ : assumptions Δ -> Forall (fun d => TemplateBasicAst.decl_body d = None) (trans_local Δ).
+Proof.
+  unfold assumptions, trans_local. induction 1 as [|d Δ Hd _ IH]; cbn; constructor; [|exact IH].
+  cbn. rewrite Hd. reflexivity.
+Qed.
+
+Lemma depth_ext Δ : #|Γ0 ,,, Δ| - #|Γ0| = #|Δ|.
+Proof. rewrite app_context_length. lia. Qed.
+
+(** **The device at work**: the program's facts at every assumption
+    extension of the loaded context. *)
+Theorem prog_at_ext Δ : assumptions Δ -> prog_at (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|).
+Proof.
+  intros HΔ. split; [|exact Emr]. unfold tbd, Ld. rewrite depth_ext, trans_local_app.
+  apply (ValueDepth.front_ok_at decls (trans_local Γ0) lvl _ _ _ _ _ L0 (LazyFront.lp_ng P) HE FO0 Hng Hbody).
+  - unfold trans_local. apply length_map.
+  - exact (trans_assumptions Δ HΔ).
+Qed.
+
+(** **VL1 at depth, δ on.**  At every assumption extension [Γ0 ,,, Δ]
+    (the driver's context after entering binders with [fresh]), with the
+    decode at that depth: [whnf_origin]'s conclusion, and the invariant
+    kept. *)
+Theorem whnf_origin_at Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) true v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf true n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ×
+      EngineSpec.whnf_s Σ (Γ0 ,,, Δ) u ∥ /\
+  (exists u, vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u) /\ vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) true v' u).
+Proof.
+  intros HΔ. apply (vwhnf_origin_on wfΣ hInj translated P tbd). exact (prog_at_ext Δ HΔ).
+Qed.
+
+(** **VL1 at depth, δ off, origin half.** *)
+Theorem whnf_origin_at_off Δ n t A v v' :
+  assumptions Δ ->
+  vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v t ->
+  typing Σ (Γ0 ,,, Δ) t A -> vdecode tbd #|Γ0 ,,, Δ| v = Some (trans t) ->
+  vwhnf false n v = Some v' ->
+  ∥ ∑ u, (vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u)) × cumulSpec0 typing Σ (Γ0 ,,, Δ) Conv t u A ∥ /\
+  (exists u, vdecode tbd #|Γ0 ,,, Δ| v' = Some (trans u) /\ vrep_at (Σ := Σ) (decls := decls) P tbd (Γ0 ,,, Δ) (Ld #|Γ0 ,,, Δ|) false v' u).
+Proof.
+  intros HΔ. apply (vwhnf_origin_off wfΣ hInj translated P tbd). exact (prog_at_ext Δ HΔ).
+Qed.
+
+End Loaded.
