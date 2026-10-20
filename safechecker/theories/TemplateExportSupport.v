@@ -5,9 +5,9 @@
     literals [tInt], [tFloat], [tString] and [tArray].  This file shows that
     nothing the checker returns needs one:
 
-    - [template_supported] is the syntactic test, recursing through every
-      subterm a Template term stores, and [template_env_supported] lifts it to
-      every term of an environment's declarations;
+    - the export library's [exportable] is the syntactic test, recursing
+      through every subterm a Template term stores, and [exportable_env]
+      lifts it to every term of an environment's declarations;
     - a typed PCUIC term has none of the excluded nodes, because no typing rule
       concludes on them ([type_Prim] is commented out), and [trans] keeps it
       so ([typing_trans_supported]);
@@ -25,75 +25,15 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateBidirectional TemplateEnvWalk
   TemplateIndCheck.
 From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.Export Require ExportEnv.
+Import ExportTerm(exportable) ExportEnv(exportable_oterm, exportable_cdecl,
+  exportable_ctx, exportable_cbody, exportable_pbody, exportable_ibody,
+  exportable_decl, exportable_env).
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-
-(** ** The test, on Template syntax *)
-
-Fixpoint template_supported (t : Ast.term) : bool :=
-  match t with
-  | Ast.tVar _ | Ast.tEvar _ _
-  | Ast.tInt _ | Ast.tFloat _ | Ast.tString _ | Ast.tArray _ _ _ _ => false
-  | Ast.tRel _ | Ast.tSort _ | Ast.tConst _ _ | Ast.tInd _ _
-  | Ast.tConstruct _ _ _ => true
-  | Ast.tCast t _ A => template_supported t && template_supported A
-  | Ast.tProd _ A B | Ast.tLambda _ A B =>
-      template_supported A && template_supported B
-  | Ast.tLetIn _ b A t =>
-      template_supported b && template_supported A && template_supported t
-  | Ast.tApp f args => template_supported f && forallb template_supported args
-  | Ast.tCase _ p c brs =>
-      forallb template_supported p.(Ast.pparams)
-      && template_supported p.(Ast.preturn)
-      && option_default (forallb template_supported) p.(Ast.pinvert) true
-      && template_supported c
-      && forallb (fun b => template_supported b.(Ast.bbody)) brs
-  | Ast.tProj _ c => template_supported c
-  | Ast.tFix defs _ | Ast.tCoFix defs _ =>
-      forallb (fun d => template_supported d.(TemplateBasicAst.dtype)
-        && template_supported d.(TemplateBasicAst.dbody)) defs
-  end.
-
-Definition template_decl_supported (d : Ast.Env.context_decl) : bool :=
-  option_default template_supported d.(TemplateBasicAst.decl_body) true
-  && template_supported d.(TemplateBasicAst.decl_type).
-
-Definition template_context_supported (Γ : Ast.Env.context) : bool :=
-  forallb template_decl_supported Γ.
-
-Definition template_constructor_supported (c : Ast.Env.constructor_body) : bool :=
-  template_context_supported c.(Ast.Env.cstr_args)
-  && forallb template_supported c.(Ast.Env.cstr_indices)
-  && template_supported c.(Ast.Env.cstr_type).
-
-Definition template_projection_supported (p : Ast.Env.projection_body) : bool :=
-  template_supported p.(Ast.Env.proj_type).
-
-Definition template_one_inductive_supported (b : Ast.Env.one_inductive_body) : bool :=
-  template_context_supported b.(Ast.Env.ind_indices)
-  && template_supported b.(Ast.Env.ind_type)
-  && forallb template_constructor_supported b.(Ast.Env.ind_ctors)
-  && forallb template_projection_supported b.(Ast.Env.ind_projs).
-
-Definition template_mutual_inductive_supported (m : Ast.Env.mutual_inductive_body) : bool :=
-  template_context_supported m.(Ast.Env.ind_params)
-  && forallb template_one_inductive_supported m.(Ast.Env.ind_bodies).
-
-Definition template_constant_supported (c : Ast.Env.constant_body) : bool :=
-  template_supported c.(Ast.Env.cst_type)
-  && option_default template_supported c.(Ast.Env.cst_body) true.
-
-Definition template_global_decl_supported (d : Ast.Env.global_decl) : bool :=
-  match d with
-  | Ast.Env.ConstantDecl c => template_constant_supported c
-  | Ast.Env.InductiveDecl m => template_mutual_inductive_supported m
-  end.
-
-Definition template_env_supported (Σ : Ast.Env.global_env) : bool :=
-  forallb (fun kd => template_global_decl_supported kd.2) Σ.(Ast.Env.declarations).
 
 (** ** The test, on the PCUIC syntax [trans] keeps
 
@@ -124,21 +64,21 @@ Definition pcuic_decl_supported (d : context_decl) : bool :=
 Definition pcuic_context_supported (Γ : context) : bool :=
   forallb pcuic_decl_supported Γ.
 
-Lemma template_supported_mkApps f args :
-  template_supported (Ast.mkApps f args) =
-  template_supported f && forallb template_supported args.
+Lemma exportable_mkApps f args :
+  exportable (Ast.mkApps f args) =
+  exportable f && forallb exportable args.
 Proof.
   destruct args as [|a args]; [cbn; now rw andb_true_r|].
   destruct f; cbn; try reflexivity.
   rw forallb_app. now rw andb_assoc.
 Qed.
 
-Lemma trans_supported t : template_supported (trans t) = pcuic_supported t.
+Lemma trans_supported t : exportable (trans t) = pcuic_supported t.
 Proof.
   induction t using term_forall_list_ind;
-    cbn [trans pcuic_supported template_supported];
-    try rw template_supported_mkApps;
-    cbn [template_supported option_default forallb]; autorewrite with map;
+    cbn [trans pcuic_supported exportable];
+    try rw exportable_mkApps;
+    cbn [exportable option_default forallb]; autorewrite with map;
     unfold test_def in *; cbn in *; solve_all; try easy;
     try (repeat (f_equal; solve_all)).
   - now rw andb_true_r IHt4.
@@ -185,19 +125,22 @@ Proof.
 Defined.
 
 Lemma abstract_inductive_block_supported kn ninds k u t :
-  template_supported (abstract_inductive_block kn ninds k u t) = template_supported t.
+  exportable (abstract_inductive_block kn ninds k u t) = exportable t.
 Proof.
   induction t in k |- * using template_term_ind;
-    cbn [abstract_inductive_block template_supported];
-    try rw template_supported_mkApps; cbn [template_supported]; try reflexivity.
+    cbn [abstract_inductive_block exportable];
+    try rw exportable_mkApps; cbn [exportable]; try reflexivity.
   all: try solve [now rw ?IHt ?IHt1 ?IHt2 ?IHt3].
   - rw IHt forallb_map. f_equal. solve_all.
   - now destruct (_ && _ && _).
   - destruct X as [hpar [hret hinv]]. cbn.
     rw IHt hret !forallb_map.
-    assert (hpar' : forallb (fun x => template_supported (abstract_inductive_block kn ninds k u x)) (T.pparams p) = forallb template_supported (T.pparams p)) by solve_all.
-    assert (hbrs : forallb (fun x => template_supported (abstract_inductive_block kn ninds (#|T.bcontext x| + k) u (T.bbody x))) brs = forallb (fun b => template_supported (T.bbody b)) brs) by solve_all.
-    assert (hinv' : option_default (forallb template_supported) (option_map (map (abstract_inductive_block kn ninds k u)) (T.pinvert p)) true = option_default (forallb template_supported) (T.pinvert p) true).
+    assert (hpar' : forallb (fun x => exportable (abstract_inductive_block kn ninds k u x)) (T.pparams p) = forallb exportable (T.pparams p)) by solve_all.
+    assert (hbrs : forallb (fun x => exportable (abstract_inductive_block kn ninds (#|T.bcontext x| + k) u (T.bbody x))) brs = forallb (fun b => exportable (T.bbody b)) brs) by solve_all.
+    assert (hinv' :
+      match option_map (map (abstract_inductive_block kn ninds k u)) (T.pinvert p) with
+      | None => true | Some l => forallb exportable l end =
+      match T.pinvert p with None => true | Some l => forallb exportable l end).
     { destruct (T.pinvert p) as [l|]; cbn in *; [|reflexivity].
       rw forallb_map. solve_all. }
     cbn. now rw hpar' hbrs hinv'.
@@ -253,7 +196,7 @@ Corollary typed_supported {cf : checker_flags} {Σ : global_env_ext} {Γ t T} :
 Proof. intros wfΣ ty. exact (env_prop_typing typing_supported Σ wfΣ Γ t T ty). Qed.
 
 Corollary typing_trans_supported {cf : checker_flags} {Σ : global_env_ext} {Γ t T} :
-  wf Σ.1 -> Σ ;;; Γ |- t : T -> template_supported (trans t).
+  wf Σ.1 -> Σ ;;; Γ |- t : T -> exportable (trans t).
 Proof. rw trans_supported. apply typed_supported. Qed.
 
 (** ** Substitution, lifting and contexts *)
@@ -329,29 +272,29 @@ Proof.
     try destruct (pcuic_supported b); reflexivity.
 Qed.
 
-Lemma template_context_supported_trans Γ :
-  template_context_supported (trans_local Γ) = pcuic_context_supported Γ.
+Lemma exportable_ctx_trans Γ :
+  exportable_ctx (trans_local Γ) = pcuic_context_supported Γ.
 Proof.
   induction Γ as [|[na [b|] ty s] Γ ih]; cbn; [reflexivity| |];
-    unfold template_decl_supported, pcuic_decl_supported; cbn;
+    unfold exportable_cdecl, pcuic_decl_supported; cbn;
     rw ?trans_supported; f_equal; exact ih.
 Qed.
 
-Lemma template_context_supported_mapi_rec (f : nat -> Ast.term -> Ast.term) Γ n :
-  (forall i t, template_supported (f i t) = template_supported t) ->
-  template_context_supported (mapi_rec (fun i d => TB.map_decl (f i) d) Γ n) =
-  template_context_supported Γ.
+Lemma exportable_ctx_mapi_rec (f : nat -> Ast.term -> Ast.term) Γ n :
+  (forall i t, exportable (f i t) = exportable t) ->
+  exportable_ctx (mapi_rec (fun i d => TB.map_decl (f i) d) Γ n) =
+  exportable_ctx Γ.
 Proof.
   intros hf. induction Γ as [|[na [b|] ty] Γ ih] in n |- *; cbn; [reflexivity| |];
-    unfold template_decl_supported; cbn; rw ?hf; f_equal; apply ih.
+    unfold exportable_cdecl; cbn; rw ?hf; f_equal; apply ih.
 Qed.
 
-Lemma template_context_supported_abstract kn ninds base u Γ :
-  template_context_supported (abstract_block_context kn ninds base u Γ) =
-  template_context_supported Γ.
+Lemma exportable_ctx_abstract kn ninds base u Γ :
+  exportable_ctx (abstract_block_context kn ninds base u Γ) =
+  exportable_ctx Γ.
 Proof.
   unfold abstract_block_context, mapi.
-  apply template_context_supported_mapi_rec. intros i t.
+  apply exportable_ctx_mapi_rec. intros i t.
   apply abstract_inductive_block_supported.
 Qed.
 
@@ -398,22 +341,21 @@ Proof.
 Qed.
 
 Lemma constant_supported Σ (d : constant_body) :
-  on_constant_decl Pj Σ d -> template_constant_supported (trans_constant_body d).
+  on_constant_decl Pj Σ d -> exportable_decl (Ast.Env.ConstantDecl (trans_constant_body d)).
 Proof.
-  unfold on_constant_decl, supported_judgment, lift_wfb_term,
-    template_constant_supported; cbn.
-  rw trans_supported. destruct (cst_body d) as [b|]; cbn;
+  unfold on_constant_decl, supported_judgment, lift_wfb_term; cbn [exportable_decl].
+  rw trans_supported. destruct d as [ty [b|] u r]; cbn;
     rw ?trans_supported; intros h; rtoProp; now repeat split.
 Qed.
 
 Lemma constructor_supported Σ kn mdecl i idecl indices cdecl cunivs ninds u :
   on_constructor Pj Σ kn mdecl i idecl indices cdecl cunivs ->
-  template_constructor_supported
+  exportable_cbody
     (trans_constructor_body kn ninds #|mdecl.(ind_params)| u cdecl).
 Proof.
-  intros oc. unfold template_constructor_supported, trans_constructor_body;
-    cbn -[template_context_supported].
-  rw template_context_supported_abstract template_context_supported_trans
+  intros oc. unfold exportable_cbody, trans_constructor_body;
+    cbn -[exportable_ctx].
+  rw exportable_ctx_abstract exportable_ctx_trans
     abstract_inductive_block_supported trans_supported forallb_map.
   pose proof (sorts_local_ctx_supported _ _ _ _ oc.(on_cargs)) as hargs.
   pose proof (ctx_inst_judgment_supported _ _ _ _ oc.(on_cindices)) as hind.
@@ -427,11 +369,11 @@ Lemma projection_supported mdecl idecl mind i cdecl k p :
   pcuic_context_supported mdecl.(ind_params) ->
   pcuic_context_supported cdecl.(cstr_args) ->
   on_projection mdecl idecl mind i cdecl k p ->
-  template_projection_supported (trans_projection_body p).
+  exportable_pbody (trans_projection_body p).
 Proof.
   intros hpars hargs op. unfold on_projection in op.
   destruct nth_error as [decl|] eqn:e; [|contradiction].
-  unfold template_projection_supported; cbn. rw trans_supported.
+  unfold exportable_pbody; cbn. rw trans_supported.
   rw (on_proj_type _ _ _ _ _ _ _ op).
   apply subst_supported; [apply projs_supported|].
   rw lift_supported.
@@ -447,18 +389,18 @@ Lemma one_inductive_supported Σ kn mdecl i idecl ninds u b :
   pcuic_context_supported mdecl.(ind_params) ->
   on_ind_body Pj Σ kn mdecl i idecl ->
   trans_one_ind_body kn ninds #|mdecl.(ind_params)| u idecl = Some b ->
-  template_one_inductive_supported b.
+  exportable_ibody b.
 Proof.
   intros hpars oib tr. unfold trans_one_ind_body in tr.
   destruct (ind_kelim idecl) as [kelim|]; cbn in tr; [|discriminate].
-  injection tr as <-. unfold template_one_inductive_supported;
-    cbn -[template_context_supported].
+  injection tr as <-. unfold exportable_ibody;
+    cbn -[exportable_ctx].
   pose proof oib.(onArity) as harity.
   unfold on_type_rel, supported_judgment, lift_wfb_term in harity; cbn in harity.
   pose proof harity as hindices.
   rw oib.(ind_arity_eq) !it_mkProd_or_LetIn_supported in hindices.
   rtoProp.
-  rw template_context_supported_trans trans_supported.
+  rw exportable_ctx_trans trans_supported.
   repeat split; try assumption.
   - rw forallb_map. pose proof oib.(onConstructors) as cs.
     unfold on_constructors in cs. apply All_forallb.
@@ -478,14 +420,14 @@ Qed.
 Lemma mutual_inductive_supported Σ kn mdecl m :
   on_inductive Pj Σ kn mdecl ->
   trans_minductive_body kn mdecl = Some m ->
-  template_mutual_inductive_supported m.
+  exportable_decl (Ast.Env.InductiveDecl m).
 Proof.
   intros oi tr. unfold trans_minductive_body in tr.
   destruct map_option_out as [bodies|] eqn:e; cbn in tr; [|discriminate].
-  injection tr as <-. unfold template_mutual_inductive_supported;
-    cbn -[template_context_supported].
+  injection tr as <-. cbn [exportable_decl];
+    cbn -[exportable_ctx].
   pose proof (on_context_supported _ _ oi.(onParams)) as hpars.
-  rw template_context_supported_trans hpars /=.
+  rw exportable_ctx_trans hpars /=.
   apply map_option_Some in e. apply All2_map_left_equiv in e.
   pose proof oi.(onInductives) as ois.
   apply (Alli_All (Q := fun x => ∑ n, on_ind_body Pj Σ kn mdecl n x)) in ois;
@@ -497,7 +439,7 @@ Qed.
 Lemma global_decl_supported Σ kn d d' :
   on_global_decl Pj Σ kn d ->
   trans_global_decl kn d = Some d' ->
-  template_global_decl_supported d'.
+  exportable_decl d'.
 Proof.
   destruct d as [c|m]; cbn; intros h tr.
   - injection tr as <-. exact (constant_supported _ _ h).
@@ -508,7 +450,7 @@ Qed.
 Lemma on_global_decls_supported univs retro decls :
   on_global_decls Pj univs retro decls ->
   forall decls', trans_global_decls decls = Some decls' ->
-  forallb (fun kd => template_global_decl_supported kd.2) decls'.
+  forallb (fun kd => exportable_decl kd.2) decls'.
 Proof.
   intros hdecls decls' tr. unfold trans_global_decls in tr.
   apply map_option_Some, All2_map_left_equiv in tr.
@@ -527,7 +469,7 @@ End Declarations.
     environment is supported by the export format. *)
 Theorem wf_trans_global_env_supported {cf : checker_flags} (Σ : global_env)
     (Σt : Ast.Env.global_env) :
-  wf Σ -> trans_global_env Σ = Some Σt -> template_env_supported Σt.
+  wf Σ -> trans_global_env Σ = Some Σt -> exportable_env Σt.
 Proof.
   intros wfΣ tr. pose proof (env_prop_sigma typing_supported Σ wfΣ) as [_ hdecls].
   unfold trans_global_env in tr.
@@ -592,7 +534,7 @@ Qed.
     checker returns exists, and every term in it is supported. *)
 Theorem checked_trans_supported {cf : checker_flags} {raw : Ast.Env.global_env}
     (result : checked_global_env template_adaptation block_readback raw) :
-  exists Σt, trans_global_env result.π1 = Some Σt /\ template_env_supported Σt.
+  exists Σt, trans_global_env result.π1 = Some Σt /\ exportable_env Σt.
 Proof.
   destruct (checked_trans_global_env result) as [Σt [tr _]].
   exists Σt. split; [exact tr|].

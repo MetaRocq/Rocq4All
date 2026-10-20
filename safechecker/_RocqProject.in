@@ -4,6 +4,7 @@
 -R ../pcuic/theories MetaRocq.PCUIC
 -R ../template-rocq/theories MetaRocq.Template
 -R ../template-pcuic/theories MetaRocq.TemplatePCUIC
+-R ../export/theories MetaRocq.Export
 
 theories/PCUICEqualityDec.v
 theories/TemplateSyntaxEquality.v

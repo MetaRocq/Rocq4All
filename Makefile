@@ -1,5 +1,5 @@
 
-all: printconf pcuic safechecker template-pcuic
+all: printconf pcuic export safechecker template-pcuic
 
 -include Makefile.conf
 
@@ -33,6 +33,7 @@ install: all
 	$(MAKE) -C safechecker install
 	$(MAKE) -C template-rocq install
 	$(MAKE) -C template-pcuic install
+	$(MAKE) -C export install
 
 uninstall:
 	$(MAKE) -C utils uninstall
@@ -41,6 +42,7 @@ uninstall:
 	$(MAKE) -C safechecker uninstall
 	$(MAKE) -C template-rocq uninstall
 	$(MAKE) -C template-pcuic uninstall
+	$(MAKE) -C export uninstall
 
 html: all
 	"rocq doc" --multi-index -toc -utf8 -html \
@@ -53,6 +55,7 @@ html: all
 		-R safechecker/theories MetaRocq.SafeChecker \
 		-R template-rocq/theories MetaRocq.Template \
 		-R template-pcuic/theories MetaRocq.TemplatePCUIC \
+		-R export/theories MetaRocq.Export \
 		-d html */theories/*.v */theories/*/*.v
 	# Overwritten by rocq doc
 	git checkout -- html/coqdoc.css
@@ -64,6 +67,7 @@ clean:
 	$(MAKE) -C safechecker clean
 	$(MAKE) -C template-rocq clean
 	$(MAKE) -C template-pcuic clean
+	$(MAKE) -C export clean
 
 vos:
 	$(MAKE) -C utils
@@ -72,6 +76,7 @@ vos:
 	$(MAKE) -C safechecker vos
 	$(MAKE) -C template-rocq vos
 	$(MAKE) -C template-pcuic vos
+	$(MAKE) -C export vos
 
 quick:
 	$(MAKE) -C utils
@@ -80,6 +85,7 @@ quick:
 	$(MAKE) -C safechecker quick
 	$(MAKE) -C template-rocq quick
 	$(MAKE) -C template-pcuic quick
+	$(MAKE) -C export quick
 
 mrproper:
 	$(MAKE) -C utils mrproper
@@ -88,6 +94,7 @@ mrproper:
 	$(MAKE) -C safechecker mrproper
 	$(MAKE) -C template-rocq mrproper
 	$(MAKE) -C template-pcuic mrproper
+	$(MAKE) -C export mrproper
 
 .merlin:
 	$(MAKE) -C utils .merlin
@@ -96,6 +103,7 @@ mrproper:
 	$(MAKE) -C safechecker .merlin
 	$(MAKE) -C template-rocq .merlin
 	$(MAKE) -C template-pcuic .merlin
+	$(MAKE) -C export .merlin
 
 utils:
 	$(MAKE) -C utils
@@ -115,7 +123,7 @@ template-pcuic: pcuic template-rocq
 export: template-rocq
 	$(MAKE) -C export
 
-safechecker: pcuic template-pcuic
+safechecker: pcuic template-pcuic export
 	$(MAKE) -C safechecker
 
 ci:
