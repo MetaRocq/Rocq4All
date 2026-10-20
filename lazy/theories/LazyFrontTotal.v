@@ -674,3 +674,138 @@ Proof.
 Qed.
 
 End Search.
+
+(** ** 3. The front end answers on good input *)
+
+Lemma checks_go_intro ng l : forall g0, (forall g c, nth_error l g = Some (Some c) ->
+  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> g' < g0 + g) -> checks_go ng g0 l = true.
+Proof.
+  induction l as [|[c0|] l IH]; intros g0 H; cbn; [reflexivity|..].
+  - destruct (H 0 c0 eq_refl) as [H1 H2]. rewrite H1. cbn.
+    rewrite (proj2 (forallb_forall _ _)); [|intros g' Hg'; apply Nat.ltb_lt; specialize (H2 g' Hg'); lia].
+    apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
+  - apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
+Qed.
+
+Lemma index_of_firstn {X} (eqa : X -> X -> bool) (Heq : forall a b, eqa a b = true <-> a = b) x l g :
+  In x (firstn g l) -> index_of eqa x l < g.
+Proof.
+  revert g. induction l as [|y l IH]; intros g H; destruct g as [|g]; cbn in H; try contradiction.
+  destruct H as [<-|H]; cbn.
+  - rewrite (proj2 (Heq y y) eq_refl). lia.
+  - destruct (eqa x y); [lia|]. specialize (IH g H). lia.
+Qed.
+
+Record front_input (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (R : list latom) (rank : latom -> nat) : Prop := {
+  fi_root : forall c, In c (rootkids Σ (front_level Σ) t) -> In c R;
+  fi_closed : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> In c R;
+  fi_rank : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> rank c < rank a;
+  fi_cost : closure_cost Σ Γ (front_level Σ) t R <= Pos.to_nat closure_bound;
+  fi_goal_leaves : forall l, In l (leaves_at (front_level Σ) Σ 0 t) -> l <> Lbad;
+  fi_goal_fix : fixok_at (front_level Σ) Σ t = true;
+  fi_body_leaves : forall a v l, In a R -> atom_body Σ Γ a = Some v -> In l (leaves_at (front_level Σ) Σ 0 v) -> l <> Lbad;
+  fi_body_fix : forall a v, In a R -> atom_body Σ Γ a = Some v -> fixok_at (front_level Σ) Σ v = true
+}.
+
+Section Answer.
+Variables (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (R : list latom) (rank : latom -> nat).
+Hypothesis HF : front_input Σ Γ t R rank.
+Local Abbreviation lvl := (front_level Σ).
+Variable C : cstate.
+Hypothesis H2 : Inv2 Σ Γ lvl t R rank C.
+Hypothesis Hdone : cs_done C = true.
+Local Abbreviation P := (prog_of Σ Γ lazy_policy t C).
+Local Abbreviation ab := (clo_out C).
+Local Abbreviation Ls := (lp_lists P).
+Local Abbreviation tb := (lp_tb P).
+Local Abbreviation HI := (j_inv _ _ _ _ _ _ _ H2).
+
+Lemma an_inR a b : In (a, b) ab -> In a R.
+Proof.
+  intros H. apply (j_inR _ _ _ _ _ _ _ H2 a b). rewrite (pushed_done C Hdone). apply in_rev, H.
+Qed.
+
+Lemma an_nobad : st_bad (cs_st C) = false.
+Proof.
+  destruct (st_bad (cs_st C)) eqn:E; [|reflexivity]. exfalso.
+  apply (so_bad _ _ (clo_st Σ Γ lvl t C HI Hdone)) in E as [H|(a & v & H1 & H2')].
+  - exact (fi_goal_leaves _ _ _ _ _ HF Lbad H eq_refl).
+  - pose proof (clo_body Σ Γ lvl t C HI Hdone a (Some v) H1) as Eb.
+    exact (fi_body_leaves _ _ _ _ _ HF a v Lbad (an_inR a (Some v) H1) (eq_sym Eb) H2' eq_refl).
+Qed.
+
+Lemma an_atom_lt a : In a (map fst ab) -> tb_atom tb a < lp_ng P.
+Proof. intros H. change tb with (lazy_tables Ls). change (lp_ng P) with #|ab|. rewrite <- (length_map fst ab). apply tb_atom_lt, H. Qed.
+
+Lemma an_LOK_ng v (Hm : forall a, In (Latom a) (leaves_at lvl Σ 0 v) -> In a (map fst ab)) :
+  (forall l, In l (leaves_at lvl Σ 0 v) -> l <> Lbad) -> Forall (LOK tb (fun g => g < lp_ng P)) (leaves_at lvl Σ 0 v).
+Proof.
+  intros Hb. apply Forall_forall. intros l Hl. destruct l; cbn; auto; [apply an_atom_lt, Hm, Hl|exact (Hb _ Hl eq_refl)].
+Qed.
+
+Lemma an_code : iscoped (lp_ng P) 0 (lp_code P) = true.
+Proof.
+  assert (H : Forall (LOK tb (fun g => g < lp_ng P)) (leaves_at lvl Σ 0 t)).
+  { apply an_LOK_ng; [|apply (fi_goal_leaves _ _ _ _ _ HF)].
+    intros a Ha. apply (clo_root Σ Γ lvl t C HI Hdone). apply leaf_atoms_in, Ha. }
+  destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy t 0 H (fi_goal_fix _ _ _ _ _ HF)) as (A1 & A2 & A3).
+  change (lp_code P) with (trans_at Σ tb lvl lazy_policy 0 t). unfold iscoped. rewrite A1, A2. cbn.
+  apply forallb_forall. intros g Hg. apply Nat.ltb_lt, A3, Hg.
+Qed.
+
+Lemma an_checks : checks_go (lp_ng P) 0 (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
+Proof.
+  apply checks_go_intro. intros g c E. rewrite nth_error_map in E.
+  destruct (nth_error ab g) as [[a [v|]]|] eqn:Eg; cbn in E; try discriminate. injection E as <-.
+  assert (Hin : In (a, Some v) ab) by (eapply nth_error_In, Eg).
+  pose proof (clo_body Σ Γ lvl t C HI Hdone a (Some v) Hin) as Eb.
+  assert (HaR := an_inR a (Some v) Hin).
+  assert (Hb : forall l, In l (leaves_at lvl Σ 0 v) -> l <> Lbad)
+    by (intros l Hl; apply (fi_body_leaves _ _ _ _ _ HF a v l HaR (eq_sym Eb) Hl)).
+  assert (Hf := fi_body_fix _ _ _ _ _ HF a v HaR (eq_sym Eb)).
+  assert (Hm : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> In c (map fst ab)).
+  { intros c Hc. apply (clo_kids Σ Γ lvl t C HI Hdone a (Some v) c Hin). apply leaf_atoms_in, Hc. }
+  split.
+  - destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy v 0 (an_LOK_ng v Hm Hb) Hf) as (A1 & A2 & A3).
+    unfold iscoped. apply andb_true_iff; split; [apply andb_true_iff; split; [exact A1|exact A2]|].
+    apply forallb_forall. intros g' Hg'. apply Nat.ltb_lt, A3, Hg'.
+  - (* the post-order *)
+    assert (Hdec : ab = firstn g ab ++ (a, Some v) :: skipn (S g) ab).
+    { rewrite <- (firstn_skipn g ab) at 1. f_equal.
+      clear -Eg. revert g Eg. induction ab as [|x l IH]; intros [|g] E; cbn in E |- *; try discriminate.
+      - injection E as ->. reflexivity.
+      - apply IH, E. }
+    assert (Hout : cs_out C = List.rev (skipn (S g) ab) ++ (a, Some v) :: List.rev (firstn g ab)).
+    { unfold clo_out in Hdec. rewrite <- (rev_involutive (cs_out C)), Hdec, rev_app_distr. cbn. rewrite <- app_assoc. reflexivity. }
+    assert (Hkid : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> tb_atom tb c < g).
+    { intros c Hc. pose proof (j_sorted _ _ _ _ _ _ _ H2 _ _ _ _ Hout c (leaf_atoms_in _ _ Hc)) as Hp.
+      rewrite map_rev, <- in_rev in Hp.
+      change tb with (lazy_tables Ls). rewrite tb_atom_mem by (apply Hm, Hc). change (l_atoms Ls) with (map fst ab).
+      apply (index_of_firstn _ eqb_latom_iff). rewrite firstn_map. exact Hp. }
+    assert (HL : Forall (LOK tb (fun g' => g' < g)) (leaves_at lvl Σ 0 v)).
+    { apply Forall_forall. intros l Hl. destruct l; cbn; auto; [apply Hkid, Hl|exact (Hb _ Hl eq_refl)]. }
+    destruct (code_ok Σ tb (fun g' => g' < g) lvl lazy_policy v 0 HL Hf) as (_ & _ & A3).
+    intros g' Hg'. specialize (A3 g' Hg'). cbn beta in A3. lia.
+Qed.
+
+Lemma an_ok : lp_ok P = true.
+Proof.
+  cbn [prog_of lp_ok]. rewrite lazy_checks_eq. rewrite an_nobad, Hdone.
+  change (iscoped _ 0 (trans_at Σ _ _ lazy_policy 0 t)) with (iscoped (lp_ng P) 0 (lp_code P)). rewrite an_code.
+  cbn. exact an_checks.
+Qed.
+
+End Answer.
+
+(** The front end answers [Some] on good input, with its interface. *)
+Theorem lazy_front_some Σ Γ t R rank : front_input Σ Γ t R rank ->
+  exists P, lazy_front Σ Γ t = Some P /\ front_ok Σ Γ t P.
+Proof.
+  intros HF. rewrite lazy_front_eq.
+  pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)) as H2.
+  pose proof (closure_done Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)
+    (fi_cost _ _ _ _ _ HF)) as Hd.
+  revert H2 Hd. generalize (closure Σ Γ (front_level Σ) t). intros C H2 Hd.
+  pose proof (an_ok Σ Γ t R rank HF C H2 Hd) as Hok. rewrite Hok.
+  eexists. split; [reflexivity|]. apply prog_of_ok; [exact (j_inv _ _ _ _ _ _ _ H2)|exact Hok].
+Qed.
