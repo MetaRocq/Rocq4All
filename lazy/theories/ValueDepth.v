@@ -26,8 +26,8 @@
     translated at depth [d] with [tb_at] ([tr_lift2] below, the two-table
     form of D1's [tr_lift]): a δ body's code [lp_glob P g] is fixed once
     by [load] and must serve at every depth.  Its cases' branch contexts
-    come from the declarations and are closed ([LazyFrontRaw.raw_view],
-    under WP-D2's [env_raw]), hence read the same with both tables
+    come from the declarations and are closed ([LazyFrontEnv.eo_view],
+    WP-D2's [env_ok]), hence read the same with both tables
     ([tr_closed_agree]). *)
 
 From Stdlib Require Import List Arith Lia Bool.
@@ -36,7 +36,7 @@ From MetaRocq.Common Require Import BasicAst Universes Kernames.
 From MetaRocq.Template Require Import Ast TemplateBasicAst AstUtils.
 From IL2 Require Import IL ILRed.
 From MetaRocq.Lazy Require Import LazyFront LazyAstLemmas LazyReflect.
-From MetaRocq.Lazy Require LazyFrontRaw.
+From MetaRocq.Lazy Require LazyFrontRaw LazyFrontEnv LazyFrontOk LazyReadbackTrans.
 Import ListNotations.
 
 Module T := Ast.
@@ -68,7 +68,7 @@ Qed.
 
 Section Agree.
 Variable Σ : E.global_declarations.
-Hypothesis HR : LazyFrontRaw.env_raw Σ.
+Hypothesis HE : LazyFrontEnv.env_ok Σ.
 Variables tb1 tb2 : tables.
 Hypothesis HA : tb_agree tb1 tb2.
 
@@ -109,8 +109,7 @@ Proof.
     + f_equal.
       * unfold case_ctxs. destruct (case_view Σ ci p brs) as [ctxs|] eqn:Ecv; [|reflexivity].
         destruct lvl as [|l]; [reflexivity|]. apply map_ext_in. intros ctx Hctx. apply ctx_trans_agree.
-        intros pre na b post E. destruct (LazyFrontRaw.raw_view Σ HR ci p brs ctxs Ecv ctx Hctx pre na b post E)
-          as (_ & Hcl & _).
+        intros pre na b post E. destruct (LazyFrontEnv.eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & Hcl & _).
         apply IHl; [lia|exact Hcl].
       * apply map_ext_Forall. fmp2. unfold test_branch in Hx'. auto.
   - f_equal. auto.
@@ -124,7 +123,7 @@ Lemma case_ctxs_agree lvl ci p brs : case_ctxs Σ tb1 lvl ci p brs = case_ctxs �
 Proof.
   unfold case_ctxs. destruct (case_view Σ ci p brs) as [ctxs|] eqn:Ecv; [|reflexivity].
   destruct lvl as [|l]; [reflexivity|]. apply map_ext_in. intros ctx Hctx. apply ctx_trans_agree.
-  intros pre na b post E. destruct (LazyFrontRaw.raw_view Σ HR ci p brs ctxs Ecv ctx Hctx pre na b post E) as (_ & Hcl & _).
+  intros pre na b post E. destruct (LazyFrontEnv.eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & Hcl & _).
   apply tr_closed_agree, Hcl.
 Qed.
 
@@ -171,3 +170,61 @@ Proof.
 Qed.
 
 End Agree.
+
+(** ** 3. The leaves of a lifted term *)
+
+Definition lsh (n : nat) (l : leaf) : leaf :=
+  match l with Latom (AHyp j) => Latom (AHyp (j + n)) | l => l end.
+
+Lemma map_concat {X Y} (f : X -> Y) (l : list (list X)) : map f (concat l) = concat (map (map f) l).
+Proof. induction l; cbn; [reflexivity|]. rewrite map_app. f_equal. auto. Qed.
+
+Section LeavesLift.
+Variable Σ : E.global_declarations.
+Hypothesis HE : LazyFrontEnv.env_ok Σ.
+
+Lemma case_leaves_sh lvl ci p brs n : map (lsh n) (case_leaves Σ lvl ci p brs) = case_leaves Σ lvl ci p brs.
+Proof.
+  apply map_id_Forall. apply Forall_forall. intros l Hl. unfold case_leaves in Hl.
+  destruct (case_view Σ ci p brs) as [ctxs|] eqn:Ecv; [|destruct Hl].
+  destruct lvl as [|k]; [destruct Hl as [<-|[]]; reflexivity|].
+  apply LazyFrontEnv.in_concat_map in Hl as (ctx & Hctx & Hl).
+  apply LazyFrontEnv.in_ctx_leaves in Hl as (pre & na & b & post & E & Hl).
+  destruct (LazyFrontEnv.eo_view _ HE _ _ _ _ Ecv ctx Hctx pre na b post E) as (_ & Cb & _).
+  destruct l as [[j| | | | |]| | | | |]; try reflexivity.
+  exfalso. exact (LazyFrontEnv.leaves_closed Σ HE k b _ Cb j Hl).
+Qed.
+
+Theorem lv_lift_sh : forall lvl t d n, leaves_at lvl Σ d (T.lift n d t) = map (lsh n) (leaves_at lvl Σ d t).
+Proof.
+  intros lvl t. induction t using ast_ind; intros d n0; cbn [T.lift]; autorewrite with lv; rewrite ?map_app; cbn [map lsh].
+  all: try reflexivity.
+  - destruct (Nat.leb_spec d n) as [E|E].
+    + destruct (Nat.ltb_spec (n0 + n) d), (Nat.ltb_spec n d); try lia. cbn. do 3 f_equal. lia.
+    + destruct (Nat.ltb_spec n d); [reflexivity|lia].
+  - auto.
+  - f_equal; auto.
+  - f_equal; auto.
+  - f_equal; [auto|f_equal; auto].
+  - f_equal; [auto|]. rewrite map_concat, !map_map. f_equal. apply map_ext_Forall. fmp. auto.
+  - rewrite case_view_map, ninv_map_predicate, case_leaves_map. cbn [T.pparams T.pinvert T.preturn T.pcontext map_predicate T.puinst id].
+    rewrite !List.map_app, case_leaves_sh, IHt, IHt0.
+    assert (Ep : concat (map (leaves_at lvl Σ d) (map (T.lift n0 d) (T.pparams p))) =
+                 map (lsh n0) (concat (map (leaves_at lvl Σ d) (T.pparams p)))).
+    { rewrite map_concat, !map_map. f_equal. apply map_ext_Forall. fmp. auto. }
+    assert (Ei : match option_map (map (T.lift n0 d)) (T.pinvert p) with Some l => concat (map (leaves_at lvl Σ d) l) | None => [] end =
+                 map (lsh n0) match T.pinvert p with Some l => concat (map (leaves_at lvl Σ d) l) | None => [] end).
+    { destruct (T.pinvert p) eqn:E; cbn; [|reflexivity]. rewrite map_concat, !map_map. f_equal. apply map_ext_Forall.
+      specialize (H0 _ eq_refl). fmp. auto. }
+    assert (Eb : concat (map (fun br => leaves_at lvl Σ (#|T.bcontext br| + d) (T.bbody br)) (map_branches_k (T.lift n0) d brs)) =
+                 map (lsh n0) (concat (map (fun br => leaves_at lvl Σ (#|T.bcontext br| + d) (T.bbody br)) brs))).
+    { rewrite map_concat, !map_map. f_equal. apply map_ext_Forall. fmp. destruct x; cbn. auto. }
+    rewrite Ep, Ei, Eb. reflexivity.
+  - rewrite IHt. reflexivity.
+  - rewrite map_concat, !map_map, length_map. f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
+    rewrite map_app. f_equal; auto.
+  - rewrite cofix_meta_map, map_concat, !map_map, length_map. do 3 f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
+    rewrite map_app. f_equal; auto.
+Qed.
+
+End LeavesLift.
