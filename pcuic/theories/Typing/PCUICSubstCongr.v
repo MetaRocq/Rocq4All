@@ -849,11 +849,12 @@ Proof using All.
          congruence now COMPARES it *)
       * reflexivity.
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
-      intros ob [ht _]. cbv beta. rw ob_lambda_inst ob_pi_inst.
-      exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+      exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht,
+             type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hs).
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs).
-      intros ob [ht _]. cbv beta. rw ob_lambda_inst ob_pi_inst.
-      exact (cs_prime h ht).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+      exact (cs_prime h ht, cs_prime h hs).
 
   (* T13. type_CoFix.  As T12. *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix

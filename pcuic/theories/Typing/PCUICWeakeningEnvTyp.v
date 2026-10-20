@@ -667,11 +667,11 @@ Section Helpers.
   Proof using cf Σ0 φ Σ' ext. apply cofix_guard_extends; tea. Qed.
 
   Lemma obs_wk Γ mfix : fix_guard Σ Γ mfix ->
-    All (fun ob => TPw Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
-    All (fun ob => Σx ;;; Γ |- ob_lambda ob : ob_pi ob) (FixShape.fix_obligation_list Σx mfix).
+    All (fun ob => TPw Σ Γ (ob_lambda ob) (ob_pi ob) × TPw Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+    All (fun ob => (Σx ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σx ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σx mfix).
   Proof using cf Σ0 φ Σ' ext.
     intros hg H. rw (PCUICGuardCorrectProofs.fix_obligation_list_agree Σ Σx Γ mfix ext hg).
-    eapply All_impl; tea. intros ob [_ IH]. now apply IH.
+    eapply All_impl; tea. intros ob [[_ IH1] [_ IH2]]. split; [now apply IH1|now apply IH2].
   Qed.
 
   Lemma dconst_wk c decl : declared_constant Σ c decl -> declared_constant Σx c decl.

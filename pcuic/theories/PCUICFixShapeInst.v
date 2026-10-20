@@ -718,6 +718,9 @@ Proof.
   f_equal; apply inst_ext, up_Upn.
 Qed.
 
+Lemma ob_pi_sort_inst σ ob : ob_pi_sort (inst_ob σ ob) = ob_pi_sort ob.
+Proof. rw /ob_pi_sort /inst_ob /= it_sort_of_prod_inst //. Qed.
+
 Lemma ob_lambda_rename f ob : ob_lambda (inst_ob (ren f) ob) = rename f (ob_lambda ob).
 Proof. rw ob_lambda_inst rename_inst //. Qed.
 

@@ -510,7 +510,7 @@ Proof using wfΣ.
     + exact (all_on_def_type_cc hmfixt h w).
     + exact (all_on_def_body_cc hmfixb h' wf').
     + exact wffix.
-    + eapply All_impl; [exact hobs|]. intros ob [_ ih]. exact (ih _ h w).
+    + eapply All_impl; [exact hobs|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
 
   (* T13. type_CoFix *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix Γ' h w.
@@ -702,8 +702,8 @@ Proof using wfΣ.
     + exact wf1.
     + exact wf2.
     + exact (cumul_mfixpoint_cc wfc1 hmf h w).
-    + eapply All_impl; [exact hob1|]. intros ob [_ ih]. exact (ih _ h w).
-    + eapply All_impl; [exact hob2|]. intros ob [_ ih]. exact (ih _ h w).
+    + eapply All_impl; [exact hob1|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
+    + eapply All_impl; [exact hob2|]. intros ob [[_ ih] [_ ihs]]. exact (ih _ h w, ihs _ h w).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2

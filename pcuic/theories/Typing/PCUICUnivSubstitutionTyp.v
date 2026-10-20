@@ -511,7 +511,7 @@ Proof using All.
         { rw forallb_map. solve_all. cbn. destruct (dbody x) => //. }
         rw map_map_compose. now rw subst_instance_check_one_fix.
       * eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs).
-        intros ob [_ ih]. cbv beta. rw ob_lambda_si ob_pi_si. exact (ih _ _ cu).
+        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -837,9 +837,9 @@ Proof using All.
         now eapply consistent_instance_valid_constraints
           with (Σ := Σ.1) (φ := Σ.2).
     + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs g1 hob1).
-      intros ob [_ ih]. cbv beta. rw ob_lambda_si ob_pi_si. exact (ih _ _ cu).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
     + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix' u univs g2 hob2).
-      intros ob [_ ih]. cbv beta. rw ob_lambda_si ob_pi_si. exact (ih _ _ cu).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2

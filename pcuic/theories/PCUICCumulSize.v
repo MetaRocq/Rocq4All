@@ -163,8 +163,8 @@ Section CumulSize.
                     (mx (all_size _ (fun x p => on_def_body_size (tsize Σ) _ _ _ p) a2)
                     (mx (all_size _ (fun x p => on_def_type_size (tsize Σ) _ _ p) a3)
                     (mx (all_size _ (fun x p => on_def_body_size (tsize Σ) _ _ _ p) a4)
-                    (mx (all_size _ (fun x p => tsize _ _ _ _ p) ob)
-                    (mx (all_size _ (fun x p => tsize _ _ _ _ p) ob')
+                    (mx (all_size _ (fun x p => mx (tsize _ _ _ _ p.1) (tsize _ _ _ _ p.2)) ob)
+                    (mx (all_size _ (fun x p => mx (tsize _ _ _ _ p.1) (tsize _ _ _ _ p.2)) ob')
                         (all2_size _ (fun _ _ h =>
                            mx (cumulSpec0_size h.1)
                               (cumulSpec0_size (h.2).1)) hm))))))))
@@ -274,7 +274,7 @@ Fixpoint typing_size' {cf : checker_flags}
       S (mx (mx (All_local_env_size (@typing_size' cf Σ) _ w)
                 (all_size _ (fun x p => on_def_type_size (@typing_size' cf Σ) _ _ p) a0))
             (mx (all_size _ (fun x p => on_def_body_size (@typing_size' cf Σ) _ _ _ p) a1)
-                (all_size _ (fun x p => typing_size' _ _ _ _ p) obs)))
+                (all_size _ (fun x p => mx (typing_size' _ _ _ _ p.1) (typing_size' _ _ _ _ p.2)) obs)))
   | type_CoFix Σ Γ _ _ _ w _ _ a0 a1 _ =>
       S (mx (mx (All_local_env_size (@typing_size' cf Σ) _ w)
                 (all_size _ (fun x p => on_def_type_size (@typing_size' cf Σ) _ _ p) a0))
@@ -443,12 +443,14 @@ Section ConjHelpers.
   Defined.
 
   Lemma all_obligations_conj {Γ l}
-    (a : All (fun ob => Σ ;;; Γ |- ob_lambda ob : ob_pi ob) l) :
-    all_size _ (fun x p => @typing_size' cf Σ _ _ _ p) a < n ->
-    All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob)) l.
+    (a : All (fun ob => (Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) l) :
+    all_size _ (fun x p => mx (@typing_size' cf Σ _ _ _ p.1) (@typing_size' cf Σ _ _ _ p.2)) a < n ->
+    All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) l.
   Proof using Σ Ptyping Pcumul n Xt Xc.
     induction a; intro Hle; constructor.
-    - split; [exact p|]. apply (Xt _ _ _ p). szle Hle.
+    - split; split; [exact p.1| |exact p.2|].
+      + apply (Xt _ _ _ p.1). szle Hle.
+      + apply (Xt _ _ _ p.2). szle Hle.
     - apply IHa. szle Hle.
   Defined.
 
@@ -1225,7 +1227,7 @@ Section CombinedInd.
         All (on_def_body (lift_typing1 TP) (fix_context mfix) Γ) mfix ->
         wflP (Γ ,,, fix_context mfix) ->
         wf_fixpoint Σ mfix ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
         Ptyping Γ (tFix mfix n) decl.(dtype)) ->
 
     (* T13. type_CoFix *)
@@ -1429,8 +1431,8 @@ Section CombinedInd.
         wflP (Γ ,,, fix_context mfix') ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint (cumulP Conv) (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix') ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix') ->
         Pcumul Γ pb (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* C16. cumul_CoFix *)

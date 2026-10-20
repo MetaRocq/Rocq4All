@@ -476,6 +476,9 @@ Proof. rw /ob_lambda /si_ob /= subst_instance_it_mkLambda_or_LetIn //. Qed.
 Lemma ob_pi_si u ob : ob_pi (si_ob u ob) = subst_instance u (ob_pi ob).
 Proof. rw /ob_pi /si_ob /= subst_instance_it_mkProd_or_LetIn //. Qed.
 
+Lemma ob_pi_sort_si u ob : ob_pi_sort (si_ob u ob) = subst_instance_sort u (ob_pi_sort ob).
+Proof. rw /ob_pi_sort /si_ob /=. symmetry. exact (subst_instance_it_sort_of_prod u _ _). Qed.
+
 Lemma fix_obligations_All_si {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
   {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->

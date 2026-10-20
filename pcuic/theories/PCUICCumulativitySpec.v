@@ -1007,8 +1007,8 @@ Inductive cumulSpec0 {cf : checker_flags}
     wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
     cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤s[Conv] u : A )
       (compare_sort Σ Conv) Γ mfix mfix' ->
-    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
-    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix') ->
+    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix') ->
     Σ ;;; Γ ⊢ tFix mfix idx ≤s[pb] tFix mfix' idx : decl.(dtype)
 
 | cumul_CoFix : forall mfix mfix' idx decl,
@@ -1483,8 +1483,8 @@ Section CumulSpec0IndAll.
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint (cumulP Conv) (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix') ->
+        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix') ->
         P Γ pb (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* 16. cumul_CoFix *)
@@ -2075,8 +2075,8 @@ Section ConvSpec0IndAll.
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint convP (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix') ->
+        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix') ->
         P Γ (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* 16. cumul_CoFix *)
@@ -2600,8 +2600,8 @@ Section CumulSpec0Rect.
             (Hwff : wf_fixpoint Σ mfix) (Hwff' : wf_fixpoint Σ mfix')
             (Hmfix : cumul_mfixpoint (fun Δ t u A => cumulS Δ Conv t u A)
                        (compare_sort Σ Conv) Γ mfix mfix')
-            (Hob : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix))
-            (Hob' : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix')),
+            (Hob : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix))
+            (Hob' : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix')),
         cumul_mfixpoint_dep Hmfix PConv ->
         P _ _ _ _ _ (@cumul_Fix cf typing Σ Γ pb mfix mfix' idx decl
                        Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff'
