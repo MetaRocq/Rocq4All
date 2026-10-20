@@ -241,9 +241,10 @@ listed in §8 and in `ValueSpec.v` Part C.
 | `plug n P K v` | probe P1's `vzip` followed by the frames' re-run as in `unfold1` (NEW, shares its code) | `zip` + `knr` |
 | `fast P v w` | V1's `vfast_eq`: structural equality of thunk code + environment (the ghost), `==`-free (NEW, 20 lines) | `fast_test`/`compare_under` |
 | `decode P d v` | `trbw` + `il_to_tterm (tb_at (lp_tb P) (lp_ng P) (d - d0)) 0` (V2's device; spec only), answering `None` on an atom `≥ lp_ng P + (d - d0)` (G1) | `term_of_process` |
-| `ctx_ok P Γ` | `∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ` (`Γ0(P)` the loaded context, recorded in `prog`) | — |
-| `holds P Γ v t` | `ctx_ok P Γ ∧ ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)` (V2's `vrep`: `twf` at the value's flags + a `tdec` that is the strict code of a typed term convertible to `t`) | — |
-| `holds_clos P Γ c Δ b` | "`c` is a closure (`Tclos` of `#|Δ|` lams) whose body under the levels of `Δ` holds `b`": the instance may define it by its consuming clauses | — |
+| `head P v` | the bottom of the accumulator nest (`vspine`'s head), M3 | the `hd` of `whd_stack` |
+| `ctx_ok decls P Γ` | `∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ` (`Γ0(P)` the loaded context and its `decls`, recorded in `prog`) | — |
+| `holds Σ decls P Γ v t` | `ctx_ok decls P Γ ∧ ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)` (V2's `vrep`, stated over `Σ`/`decls`: `twf` at the value's flags + a `tdec` that is the strict code of a typed term convertible to `t`) | — |
+| `holds_clos Σ decls P Γ c Δ b` | "`c` is a closure (`Tclos` of `#|Δ|` lams) whose body under the levels of `Δ` holds `b`": the instance may define it by its consuming clauses | — |
 
 ### 2.3 The driver, function by function against `conversion.ml`
 
@@ -320,10 +321,12 @@ machine rows.
 
 - **G5 excluded.** v5's `fresh_means` + `whnf_total` + VL1 at every
   context of the right length forced `O ≅ S O` (V2 §4).  In v6
-  `fresh_holds` requires `ctx_ok P Γ`, and `ctx_ok` is produced only by
-  `ctx_ok_load` (the LOADED context) and `ctx_ok_push` (one more
-  assumption): the instance's `ctx_ok P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧
-  assumptions Δ`.  `[x := O]` and `[x := S O]` cannot both be `Γ0(P) ,,,
+  `fresh_holds` requires `ctx_ok decls P Γ`, and `ctx_ok` is produced only
+  by `ctx_ok_load` (the LOADED context) and `ctx_ok_push` (one more
+  assumption): the instance's `ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧
+  assumptions Δ`; `holds Σ decls P Γ v t := ctx_ok decls P Γ ∧ ∃ δ,
+  vrep_at …` (v6.1: the predicates take `Σ`/`decls`, as V2's `vrep_at`
+  does — G7; `view`/`plug`/`head` are stated on weak-head values only).  `[x := O]` and `[x := S O]` cannot both be `Γ0(P) ,,,
   Δ` with Δ assumptions (equal lengths force Δ = [] and the two contexts
   equal).  V2's theorems already take exactly this premise
   (`assumptions Δ`, `prog_at_ext`).
@@ -543,8 +546,11 @@ parameters; no `decode` in the extracted block; the oracle quantified.
 `ValueDriverComplete.v`: `Some false ⇒ ¬ cumulSpec0` (discharging V4's
 `rejections` hypothesis: E1's `template_direct_certified_agreement_engine`
 shape, under `DeepNormalizationIn` as today) and
-`template_direct_fuel_consistent_value` (the mono clauses on every
-operation; the driver's answers are fuel-independent).  The δ-lazy
+`template_direct_fuel_consistent_value`, a corollary of the verdict and
+agreement theorems (two decided answers to one typed problem are both
+true-iff-convertible), as E1's `template_direct_fuel_consistent_engine`
+is — not a use of the mono clauses (which remain for the engine's own
+account).  The δ-lazy
 loop's completeness: a `Some false` is issued only on two heads on which
 `unfold1` answered `Some None`, i.e. two `whnf_s` heads with no δ-redex
 and no cofix under projection (`unfold1_rigid`), the case the term-level

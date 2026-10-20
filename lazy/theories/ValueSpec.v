@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.1)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -49,6 +49,12 @@
       the irrelevant case.
     - V1's fast test on thunk code + environment gets a clause ([fast],
       the kernel's `fast_test`/`compare_under`, `conversion.ml:307-370`).
+    v6.1 (the review of v6): [ctx_ok]/[holds]/[holds_clos] take the
+    declarations and [Σ] (G7: V2's [vrep_at] is stated over them, so no
+    instance existed for predicates blind to them); [view]/[plug]/[head]
+    are stated on WEAK-HEAD values only ([whnf n P v = Some v]: a loaded
+    [tLetIn] thunk has no view); [head] added (the kernel's `hd`, for
+    fixpoint/cofixpoint heads and the typed frame walk).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -271,6 +277,14 @@ Parameter unfold1 : nat -> prog -> value -> option (option value).
     meaningful on an answer of [whnf]. *)
 Parameter view : prog -> value -> vhead value * list (vframe value).
 
+(** [head P v]: the head of a weak-head value as a value of its own (kernel:
+    the `hd` of `whd_stack`'s `(hd, stk)`, the fconstr `eqappr` matches on;
+    il2: the bottom of the accumulator nest, a block without its frames).
+    Why the driver needs it: the typed frame walk carries the value of the
+    spine so far (the scrutinee of a projection or case frame's type), and a
+    fixpoint or cofixpoint head has no other value. *)
+Parameter head : prog -> value -> value.
+
 (** [plug n P K v]: the frames put back on a new head and re-run (kernel:
     `zip`, then the `knr` rows of the frames; il2: the prototype's
     `refresh`, `il2proto.ml:916-932`).  Used by the driver's own step only
@@ -292,18 +306,24 @@ Parameter fast : prog -> value -> value -> bool.
 Parameter decode : prog -> nat -> value -> option Ast.term.
 
 (** The representation invariant and the context discipline (abstract;
-    the clauses below are the only way to obtain them).  Instance (V2):
-    [ctx_ok P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ] for the loaded
-    context [Γ0(P)]; [holds P Γ v t := ctx_ok P Γ ∧ ∃ δ, vrep_at P Γ δ v t ∧
-    decode P #|Γ| v = Some (trans t)] ([vrep]: [twf] at the flags the value
-    was built with, and a [tdec] that is the strict code of a typed term
-    convertible to [t], `ValueOrigin.v:236-241`); [holds_clos P Γ c Δ b]:
-    [c] is a closure whose body under the [#|Δ|] binders of [Δ] holds [b]
-    at [Γ ,,, Δ] (every clause that consumes it is a statement about
-    [apply], so the instance may define it as such). *)
-Parameter ctx_ok : prog -> context -> Prop.
-Parameter holds : prog -> context -> value -> term -> Prop.
-Parameter holds_clos : prog -> context -> value -> context -> term -> Prop.
+    the clauses below are the only way to obtain them).  They take the
+    declarations (and, for [holds], the annotated environment) explicitly
+    (v6.1, review G7): V2's [vrep_at] is stated over [Σ] and [decls], and
+    the instance's [prog] records its declarations.  Instance (V2):
+    [ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ] for the
+    loaded context [Γ0(P)]; [holds Σ decls P Γ v t := ctx_ok decls P Γ ∧
+    ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)] ([vrep]:
+    [twf] at the flags the value was built with, and a [tdec] that is the
+    strict code of a typed term convertible to [t],
+    `ValueOrigin.v:236-241`); [holds_clos Σ decls P Γ c Δ b]: [c] is a
+    closure whose body under the [#|Δ|] binders of [Δ] holds [b] at
+    [Γ ,,, Δ] (every clause that consumes it is a statement about [apply],
+    so the instance may define it as such). *)
+Parameter ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop.
+Parameter holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> term -> Prop.
+Parameter holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> context -> term -> Prop.
 
 (** The pointwise decode, and the meaning of a view from its children's
     (the kernel's `term_of_process` = `term_of_fconstr ∘ zip`,
@@ -397,6 +417,10 @@ Section Spec.
 Context {cf : checker_flags} {Σ : global_env_ext}
   {declarations : Ast.Env.global_declarations}.
 
+Local Notation ctx_ok := (ctx_ok declarations).
+Local Notation holds := (@holds cf Σ declarations).
+Local Notation holds_clos := (@holds_clos cf Σ declarations).
+
 (** The premises are written into each clause ([EngineSpec]'s lesson:
     an [Axiom] in a Section keeps only the section variables it
     mentions). *)
@@ -460,7 +484,7 @@ Axiom ctx_ok_push : forall P Γ na s A, ctx_ok P Γ -> ctx_ok P (Γ ,, vass na s
     codomain closure, the sides themselves).  Kernel: `el_lift`.
     Instance: V2's [vrep_weaken] + [decode_lift] ([tb_at_shift],
     [tr_lift2]). *)
-Axiom holds_lift : forall P Γ Δ v t,
+Axiom holds_lift : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 
@@ -604,10 +628,9 @@ Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
     children.  Instance: the flattening ([vspine]) and the closures built
     for a case frame's predicate and branches (equational lemmas on
     [trbw]). *)
-Axiom view_means : forall P d v u h K,
-  decode P d v = Some u ->
-  view P v = (h, K) ->
-  exists x, decode_head P d h = Some x /\ decode_frames P d K x = Some u.
+Axiom view_means : forall n P Γ t v h K,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  exists x, decode_head P #|Γ| h = Some x /\ decode_frames P #|Γ| K x = Some (trans t).
 
 (** VL4b.  The children of a held value's view are held: a value child
     whose decode is a typed term holds it; a closure child of arity [k]
@@ -618,8 +641,8 @@ Axiom view_means : forall P d v u h K,
     [tdec] is the corresponding subterm of the parent's (the strict code
     of a subterm of a typed term, typed under its binders), and
     [trbw_sound] relates decode and [tdec]. *)
-Axiom view_holds : spec_env -> forall P Γ v t h K,
-  holds P Γ v t -> view P v = (h, K) ->
+Axiom view_holds : spec_env -> forall n P Γ v t h K,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   (forall w s B, In w (head_values h ++ concat (map frame_values K)) ->
      decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> holds P Γ w s) /\
   (forall k c Δ b B, In (k, c) (head_closures h ++ concat (map frame_closures K)) ->
@@ -635,13 +658,18 @@ Axiom view_holds : spec_env -> forall P Γ v t h K,
     of the frame's code on the new scrutinee; [apply] for [FApp]/[FFix]).
     The frames' meaning is read through [decode_frames]: [t] is the
     original term, [t0]/[t0'] the old and the new hole. *)
-Axiom plug_holds : spec_env -> forall n P Γ v t h K t0 x t0' t' A v',
-  holds P Γ v t -> view P v = (h, K) ->
-  decode_head P #|Γ| h = Some (trans t0) ->
+Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   holds P Γ x t0' -> decode_frames P #|Γ| K (trans t0') = Some (trans t') ->
-  typing Σ Γ t' A ->
-  plug n P K x = Some v' ->
-  ∥ origin P Γ t' A v' ∥.
+  typing Σ Γ t' A -> plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
+
+(** M3.  The head value holds the head's term (kernel: `hd`; il2: the
+    innermost value of the nest, [twf] as a subvalue, its [tdec] the
+    parent's bottom).  It is its own weak head. *)
+Axiom head_holds : spec_env -> forall n P Γ v t h K t0 B,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  decode_head P #|Γ| h = Some (trans t0) -> typing Σ Γ t0 B ->
+  holds P Γ (head P v) t0 /\ whnf n P (head P v) = Some (head P v).
 
 (** The fast test is sound: [true] only on values that read back the
     same (then [template_syntactic_sound] gives the conversion, as for
