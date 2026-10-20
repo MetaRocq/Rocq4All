@@ -825,3 +825,126 @@ Proof.
   split; [|auto]. destruct args; [discriminate|reflexivity].
 Qed.
 End Inversions.
+
+(** ** 9. Helpers for the one-step reflection *)
+
+Lemma map_eq_app_cons {A B} (f : A -> B) : forall l l1 x l2, map f l = l1 ++ x :: l2 ->
+  exists L1 y L2, l = L1 ++ y :: L2 /\ map f L1 = l1 /\ f y = x /\ map f L2 = l2.
+Proof.
+  intros l l1 x l2 E. apply map_eq_app in E as (L1 & L' & -> & E1 & E2).
+  destruct L' as [|y L2]; cbn in E2; [discriminate|]. injection E2 as E2 E3. exists L1, y, L2. auto.
+Qed.
+
+Lemma app_eq_app_cons {A} (a b l1 l2 : list A) x : a ++ b = l1 ++ x :: l2 ->
+  (exists q, a = l1 ++ x :: q /\ l2 = q ++ b) \/ (exists q, b = q ++ x :: l2 /\ l1 = a ++ q).
+Proof.
+  revert l1; induction a as [|y a IH]; intros l1 E; cbn in E.
+  - right. exists l1. auto.
+  - destruct l1 as [|z l1]; cbn in E; injection E as -> E.
+    + left. exists a. auto.
+    + destruct (IH l1 E) as [(q & -> & ->)|(q & -> & ->)]; [left|right]; exists q; auto.
+Qed.
+
+Lemma concat_pairs_split {A B} (f g : A -> B) : forall l l1 x l2,
+  concat (map (fun y => [f y; g y]) l) = l1 ++ x :: l2 ->
+  exists L1 y L2, l = L1 ++ y :: L2 /\
+    ((x = f y /\ l1 = concat (map (fun y => [f y; g y]) L1) /\ l2 = g y :: concat (map (fun y => [f y; g y]) L2)) \/
+     (x = g y /\ l1 = concat (map (fun y => [f y; g y]) L1) ++ [f y] /\ l2 = concat (map (fun y => [f y; g y]) L2))).
+Proof.
+  induction l as [|y l IH]; intros l1 x l2 E; cbn in E; [destruct l1; discriminate|].
+  destruct l1 as [|z [|w l1]]; cbn in E; injection E; intros; subst.
+  - exists [], y, l. split; [reflexivity|]. left. auto.
+  - exists [], y, l. split; [reflexivity|]. right. auto.
+  - destruct (IH _ _ _ H) as (L1 & y' & L2 & -> & H'). clear E H. rename H' into H.
+    exists (y :: L1), y', L2. split; [reflexivity|]. cbn. destruct H as [(-> & -> & ->)|(-> & -> & ->)]; [left|right]; auto.
+Qed.
+
+Lemma combine_split {A B} (C : list A) (D : list B) b1 x b2 : #|C| = #|D| -> combine C D = b1 ++ x :: b2 ->
+  exists C1 c C2 D1 dd D2, C = C1 ++ c :: C2 /\ D = D1 ++ dd :: D2 /\ #|C1| = #|b1| /\ #|D1| = #|b1| /\ x = (c, dd) /\
+    #|C2| = #|D2| /\ combine C1 D1 = b1 /\ combine C2 D2 = b2.
+Proof.
+  revert D b1; induction C as [|c C IH]; intros [|dd D] b1 Hl E; cbn in *; try (destruct b1; discriminate).
+  destruct b1 as [|y b1]; cbn in E; injection E as E1 E2.
+  - subst. exists [], c, C, [], dd, D. repeat split; auto.
+  - subst. destruct (IH D b1 ltac:(lia) E2) as (C1 & c' & C2 & D1 & dd' & D2 & -> & -> & H1 & H2 & -> & H3 & <- & <-).
+    exists (c :: C1), c', C2, (dd :: D1), dd', D2. cbn. repeat split; auto.
+Qed.
+
+Lemma Forall2_length {A B} (R : A -> B -> Prop) l l' : Forall2 R l l' -> #|l| = #|l'|.
+Proof. induction 1; cbn; auto. Qed.
+
+Lemma case_ctxs_ext Σ tb lvl ci p p' brs brs' :
+  T.puinst p = T.puinst p' -> #|T.pparams p| = #|T.pparams p'| -> ninv p = ninv p' ->
+  map T.bcontext brs = map T.bcontext brs' ->
+  case_ctxs Σ tb lvl ci p brs = case_ctxs Σ tb lvl ci p' brs'.
+Proof.
+  intros Hu Hp Hi Hb. unfold case_ctxs. rewrite (case_view_ext Σ ci p p' brs brs') by auto.
+  assert (Hn : names_ctxs brs = names_ctxs brs').
+  { unfold names_ctxs. rewrite <- (map_map T.bcontext (fun c => map (fun na => (na, None)) c)), Hb, map_map. reflexivity. }
+  rewrite Hn, !length_case_indices, Hp, Hi. reflexivity.
+Qed.
+
+Lemma cinfo_of_ext tb ci p p' fr : T.puinst p = T.puinst p' -> ninv p = ninv p' -> T.pcontext p = T.pcontext p' ->
+  cinfo_of tb ci p fr = cinfo_of tb ci p' fr.
+Proof. intros H1 H2 H3. unfold cinfo_of. now rewrite H1, H2, H3. Qed.
+
+Lemma tred_fix_context_length mfix : #|tred_fix_context mfix| = #|mfix|.
+Proof. unfold tred_fix_context. rewrite List.length_rev, mapi_length. reflexivity. Qed.
+
+Lemma tred_predicate_context_length ci md id p Δ : tred_predicate_context ci md id p = Some Δ -> #|Δ| = #|T.pcontext p|.
+Proof.
+  unfold tred_predicate_context. destruct (tred_parameter_values _ _ _); [|discriminate].
+  destruct (T.pcontext p) as [|self names]; [discriminate|].
+  destruct (tred_context_names names _) eqn:E; [|discriminate]. intros [= <-]. cbn.
+  apply tred_context_names_len in E. now rewrite E.
+Qed.
+
+Lemma tred_branch_context_length ind md cd u pars names Δ :
+  tred_branch_context ind md cd u pars names = Some Δ -> #|Δ| = #|names|.
+Proof.
+  unfold tred_branch_context. destruct (tred_parameter_values _ _ _); [|discriminate]. apply tred_context_names_len.
+Qed.
+
+(** The heads of the IL rule table, by shape. *)
+Lemma ihead_inv rd glob F t Z : ihead rd glob F t Z ->
+  (exists na A b a, t = Iapp (Ilam na A b) a /\ Z = isubst [a] 0 b) \/
+  (exists na dd A b, t = Ilet na dd A b /\ Z = isubst [dd] 0 b) \/
+  (exists ci pars pr r args brs br, t = Icase ci pars pr (mkIApps (Ictor r) args) brs /\
+     cr_ind rd r = ci_ind_i ci /\ nth_error brs (cr_c rd r) = Some br /\
+     length args = ci_npar_i ci + iassum (fst br) /\ Z = iiota (ci_npar_i ci) pars args br) \/
+  (exists p r args a, t = Iproj p (mkIApps (Ictor r) args) /\ cr_ind rd r = pr_ind rd p /\ cr_c rd r = 0 /\
+     nth_error args (pr_npars rd p + pr_arg rd p) = Some a /\ Z = a) \/
+  (exists mfix i args narg fn, t = mkIApps (Ifix mfix i) args /\ args <> [] /\ fix_rel_ok mfix i = true /\
+     iunfold_fix mfix i = Some (narg, fn) /\ iis_constructor narg args = true /\ Z = mkIApps fn args) \/
+  (exists g, t = Iatom g /\ f_delta F g = true /\ Z = glob g).
+Proof.
+  destruct 1.
+  - left. eauto 10.
+  - right; left. eauto 10.
+  - right; right; left. eauto 20.
+  - right; right; right; left. eauto 20.
+  - right; right; right; right; left. exists mfix, i, args, narg, fn. repeat split; auto.
+    intros ->. unfold iis_constructor in H2. destruct narg; discriminate.
+  - right; right; right; right; right. eauto.
+Qed.
+
+(** A head step on a term that is not an application of a λ or a fixpoint,
+    nor a [let], [case], [proj] or atom. *)
+Ltac no_head H :=
+  let E := fresh in
+  apply ihead_inv in H as [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & ? & ? & ? & E & ?)|
+    [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & ? & E & ?Hne & ?)|(? & E & ?)]]]]];
+  try discriminate E;
+  try (match type of E with _ = mkIApps (Ifix _ _) _ =>
+         symmetry in E; apply mkIApps_nonapp_eq in E as [? _]; [contradiction|intros ? ? ?; discriminate] end).
+
+Lemma cred_hole_lams rd glob F k na h B Y : f_delta F h = false ->
+  cred rd glob F (hole_lams k na (Iatom h) B) Y -> exists B', cred rd glob F B B' /\ Y = hole_lams k na (Iatom h) B'.
+Proof.
+  revert Y; induction k; intros Y Hh H; cbn in H.
+  - exists Y. auto.
+  - inversion H; subst.
+    + no_head H0.
+    + apply cred_atom in H4 as [H4 _]. congruence.
+    + destruct (IHk _ Hh H4) as (B' & HB & ->). exists B'. auto.
+Qed.
