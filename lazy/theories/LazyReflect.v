@@ -1215,4 +1215,38 @@ Proof.
 Qed.
 
 
+Lemma cofix_meta_set_dtype M1 df ty M2 : cofix_meta (M1 ++ tred_set_dtype df ty :: M2) = cofix_meta (M1 ++ df :: M2).
+Proof. unfold cofix_meta. rewrite !map_app. reflexivity. Qed.
+
+Lemma cofix_meta_set_dbody M1 df b M2 : cofix_meta (M1 ++ tred_set_dbody df b :: M2) = cofix_meta (M1 ++ df :: M2).
+Proof. unfold cofix_meta. rewrite !map_app. reflexivity. Qed.
+
+Lemma reflect_cofix mfix i : Forall (fun df => reflects df.(B.dtype) /\ reflects df.(B.dbody)) mfix -> reflects (tCoFix mfix i).
+Proof.
+  intros IH d Δ Y HΔ Hf HL Hc. subst d. rewrite tr_cofix in Hc. cbn [delay strict_policy] in Hc.
+  rewrite lv_cofix in HL. fsplitL. cbn in Hf. bsplit. fall.
+  apply cred_spine in Hc as [(h' & Hh & ->)|[(l1 & a & a' & l2 & El & Ha & ->)|(l1 & l2 & Z & El & Hn & Hz & Hcl & ->)]].
+  - exfalso. eapply (cred_noatom (ACofix (cofix_meta mfix) i)); [eassumption|reflexivity|exact Hh].
+  - apply (concat_pairs_split (fun df => ts #|Δ| (B.dtype df))
+             (fun df => hole_lams #|mfix| (B.dname df) (Iatom (tb_atom tb AHole)) (ts (#|mfix| + #|Δ|) (B.dbody df)))) in El
+      as (M1 & df & M2 & -> & [(-> & -> & ->)|(-> & -> & ->)]); fsplitL; bsplit.
+    + match goal with Hr : reflects (B.dtype df) /\ reflects (B.dbody df) |- _ => destruct Hr as [IHt _] end.
+      use_ih IHt Δ ty_1. exists (tCoFix (M1 ++ tred_set_dtype df ty_1 :: M2) i). split; [constructor; now constructor|].
+      rewrite tr_cofix, cofix_meta_set_dtype. cbn [delay strict_policy]. rewrite !map_app, concat_app, !length_app.
+      reflexivity.
+    + match goal with Hr : reflects (B.dtype df) /\ reflects (B.dbody df) |- _ => destruct Hr as [_ IHb] end.
+      apply cred_hole_lams in Ha as (B' & HB & ->); [|apply nodelta_atom; [eassumption|reflexivity]].
+      edestruct (IHb _ (tred_fix_context (M1 ++ df :: M2) ++ Δ) _ ltac:(rewrite length_app, tred_fix_context_length; reflexivity)
+                 ltac:(eassumption) ltac:(eassumption) HB) as (b_1 & [r] & ->).
+      exists (tCoFix (M1 ++ tred_set_dbody df b_1 :: M2) i). split.
+      * constructor. apply rt_cofix_body. rewrite <- app_assoc in r. exact r.
+      * rewrite tr_cofix, cofix_meta_set_dbody. cbn [delay strict_policy]. rewrite !map_app, concat_app, !length_app.
+        cbn. rewrite <- app_assoc. reflexivity.
+  - exfalso. rewrite <- (app_nil_r l1) in Hz. 
+    apply ihead_spine in Hz.
+    + destruct Hz as [(? & ? & ? & ? & E & _)|(? & ? & ? & ? & E & _)]; discriminate.
+    + intros ? ? ?; discriminate.
+    + rewrite app_nil_r. exact Hn.
+Qed.
+
 End Reflect.
