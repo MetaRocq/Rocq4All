@@ -491,3 +491,109 @@ Proof.
     destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. specialize (Hs df' Hdf). apply andb_true_iff in Hs as [H1 H2].
     rewrite Xt, Xb; auto.
 Qed.
+
+(** ** 5. The rank and the reachable atoms *)
+
+Lemma leaf_atoms_inv a ls : In a (leaf_atoms ls) -> In (Latom a) ls.
+Proof.
+  unfold leaf_atoms. intros H. apply in_flat_map in H as (l & Hl & Ha). destruct l; cbn in Ha; try contradiction.
+  destruct Ha as [<-|[]]. exact Hl.
+Qed.
+
+Section Final.
+Variables (Σ : E.global_declarations) (Γ : E.context).
+Hypothesis HE : env_ok Σ.
+(** Hypothesis bodies, lifted to the goal's context, are [tsyn]. *)
+Hypothesis HG : forall j d b, nth_error Γ j = Some d -> d.(B.decl_body) = Some b -> tsyn (T.lift (S j) 0 b) = true.
+Local Abbreviation lvl := (front_level Σ).
+Local Abbreviation kids a := (kids_of Σ lvl (atom_body Σ Γ a)).
+
+Definition front_rank (a : latom) : nat :=
+  match a with
+  | AConst c _ => if has_body Σ c then S (ilev Σ c) else 0
+  | AHyp j => match nth_error Γ j with
+              | Some d => match d.(B.decl_body) with Some _ => S (#|Σ| + (#|Γ| - j)) | None => 0 end
+              | None => 0 end
+  | _ => 0
+  end.
+
+Lemma front_rank_le a : front_rank a <= S (#|Σ| + #|Γ|).
+Proof.
+  destruct a as [j|s|c u|i u|m i|]; cbn; try lia.
+  - destruct (nth_error Γ j) as [d|]; [destruct (B.decl_body d)|]; lia.
+  - destruct (has_body Σ c); [pose proof (ilev_le Σ c)|]; lia.
+Qed.
+
+Lemma front_rank_kids a c : In c (kids a) -> front_rank c < front_rank a.
+Proof.
+  unfold kids_of. destruct (atom_body Σ Γ a) as [v|] eqn:Ev; [|intros []]. intros Hc. apply leaf_atoms_inv in Hc.
+  destruct a as [j|s|c0 u|i u|meta idx|]; cbn in Ev; try discriminate.
+  - destruct (nth_error Γ j) as [d|] eqn:Ej; [|discriminate]. destruct (B.decl_body d) as [b|] eqn:Eb; cbn in Ev; [|discriminate].
+    injection Ev as <-. cbn. rewrite Ej, Eb. assert (Hj : j < #|Γ|) by (apply nth_error_Some; congruence).
+    destruct c as [j'|s|c' u'|i u'|meta idx|]; cbn; try lia.
+    + pose proof (leaves_lift Σ HE lvl b 0 (S j) j' Hc) as Hle.
+      destruct (nth_error Γ j') as [d'|]; [destruct (B.decl_body d')|]; try lia.
+    + destruct (has_body Σ c'); [pose proof (ilev_le Σ c')|]; lia.
+  - unfold lz_lookup in Ev. destruct (tred_lookup Σ c0) as [[cb|]|] eqn:El; cbn in Ev; try discriminate.
+    destruct (E.cst_body cb) as [b|] eqn:Eb; cbn in Ev; [|discriminate]. injection Ev as <-.
+    destruct (eo_const _ HE c0 cb b u El Eb) as (_ & Hcl & Hbl).
+    assert (Hhb : has_body Σ c0 = true) by (unfold has_body, lz_lookup; rewrite El, Eb; reflexivity).
+    cbn. rewrite Hhb.
+    destruct c as [j'|s|c' u'|i u'|meta idx|]; cbn; try lia.
+    + exfalso. exact (leaves_closed Σ HE lvl _ 0 Hcl j' Hc).
+    + destruct (has_body Σ c') eqn:Hc'; [|lia]. pose proof (leaves_const Σ HE lvl _ 0 _ Hbl c' u' Hc Hc'). lia.
+Qed.
+
+Fixpoint reach (n : nat) (L : list latom) : list latom :=
+  match n with 0 => L | S n => L ++ reach n (concat (map (fun a => kids a) L)) end.
+
+Lemma reach_incl n L a : In a L -> In a (reach n L).
+Proof. destruct n; cbn; [auto|]. intros H. apply in_app_iff. left. exact H. Qed.
+
+Lemma reach_closed n : forall L, (forall a, In a L -> front_rank a < n) ->
+  forall a c, In a (reach n L) -> In c (kids a) -> In c (reach n L).
+Proof.
+  induction n as [|n IH]; intros L HL a c Ha Hc; cbn in Ha |- *.
+  - specialize (HL a Ha). lia.
+  - apply in_app_iff. right. apply in_app_iff in Ha as [Ha|Ha].
+    + apply reach_incl. apply in_concat. exists (kids a). split; [apply in_map_iff; eauto|exact Hc].
+    + refine (IH _ _ a c Ha Hc). intros x Hx. apply (in_concat_map (fun a => kids a)) in Hx as (y & Hy & Hx).
+      pose proof (front_rank_kids y x Hx). specialize (HL y Hy). lia.
+Qed.
+
+Definition front_reach (t : T.term) : list latom := reach (S (S (#|Σ| + #|Γ|))) (rootkids Σ lvl t).
+
+(** The size condition: the search over the reachable atoms fits the
+    front end's step bound. *)
+Definition front_small (t : T.term) : Prop :=
+  closure_cost Σ Γ lvl t (front_reach t) <= Pos.to_nat closure_bound.
+
+Lemma body_tsyn a v : atom_body Σ Γ a = Some v -> tsyn v = true.
+Proof.
+  destruct a as [j|s|c0 u|i u|meta idx|]; cbn; try discriminate.
+  - destruct (nth_error Γ j) as [d|] eqn:Ej; [|discriminate]. destruct (B.decl_body d) as [b|] eqn:Eb; cbn; [|discriminate].
+    intros [= <-]. apply (HG j d b Ej Eb).
+  - unfold lz_lookup. destruct (tred_lookup Σ c0) as [[cb|]|] eqn:El; cbn; try discriminate.
+    destruct (E.cst_body cb) as [b|] eqn:Eb; cbn; [|discriminate]. intros [= <-]. apply (eo_const _ HE c0 cb b u El Eb).
+Qed.
+
+Theorem front_input_syn t : tsyn t = true -> front_small t -> front_input Σ Γ t (front_reach t) front_rank.
+Proof.
+  intros Ht Hs. split.
+  - intros c Hc. apply reach_incl, Hc.
+  - intros a c Ha Hc. refine (reach_closed _ _ _ a c Ha Hc). intros x _. pose proof (front_rank_le x). lia.
+  - intros a c _ Hc. apply front_rank_kids, Hc.
+  - exact Hs.
+  - intros l Hl. destruct (syn_clean Σ HE lvl t 0 Ht (below_top Σ t)) as [H _]. rewrite Forall_forall in H. apply H, Hl.
+  - apply (syn_clean Σ HE lvl t 0 Ht (below_top Σ t)).
+  - intros a v l _ Hv Hl. destruct (syn_clean Σ HE lvl v 0 (body_tsyn a v Hv) (below_top Σ v)) as [H _].
+    rewrite Forall_forall in H. apply H, Hl.
+  - intros a v _ Hv. apply (syn_clean Σ HE lvl v 0 (body_tsyn a v Hv) (below_top Σ v)).
+Qed.
+
+(** The front end answers [Some], with its interface. *)
+Theorem lazy_front_total_syn t : tsyn t = true -> front_small t ->
+  exists P, lazy_front Σ Γ t = Some P /\ front_ok Σ Γ t P.
+Proof. intros Ht Hs. eapply lazy_front_some, front_input_syn; eassumption. Qed.
+
+End Final.
