@@ -1,0 +1,798 @@
+# Porting il2's verified lazy machine into Rocq4All — the plan
+
+Branch `lazy-port` (worktree `../Rocq4All-lazyport`, from `5e363ba56`).
+Specification: `lazy/theories/EngineSpec.v` (type-checks in the build,
+`make lazy`).  Source of the port: `proof-lazy-vm-compute/il2` at `726cc743`
+(Rocq 9.2, MetaRocq 1.5.1).  Toolchain of the port: switch `plazy-dev`
+(Rocq 9.4+alpha, dev stdlib/Equations/rocq-partial), on which Rocq4All
+builds (reference `../Rocq4All-dev`, branch `dev-build`, same commit).
+
+Conventions: **verified** = read in the tree or run here (file:line given);
+**proposal** = this plan's design choice; **estimate** = agent-days, one
+Opus run per work package (WP), reviewed by Fable against the acceptance
+criteria.  Rocq4All paths are relative to this tree, il2 paths to
+`proof-lazy-vm-compute/il2/theories` unless said otherwise.
+
+Decisions already made by the user and followed throughout: no MetaRocq
+(one Template AST, Rocq4All's `Ast.term`); the product is the Template-level
+driver (`safechecker/theories/TemplateConversion*.v`); exactly two engines
+replace the driver's reduction (lazy; VM for `VMcast`, whose "no" is final
+and complete on its fragment); the only head the driver keeps is the
+irrelevant case decided by type comparison; normalization assumption `SN`
+over an annotated any-position reduction `red1a`; Rocq dev toolchain;
+small review surface first.
+
+---
+
+## 0. One-page summary
+
+- **What the driver consumes from a reducer** (verified): the origin
+  certificate `template_whnf_origin Σ Γ t A raw := ∑ u, trans u = raw *
+  (cumulSpec0 typing Σ Γ Conv t u A * whnf Σ Γ u)`
+  (`safechecker/theories/TemplateConversionWhnfSimulation.v:30-31`).  The
+  generic positive/complete proofs take the reducer as a Section variable
+  `head` with exactly this hypothesis (`TemplateConversionPositive.v:159-164`,
+  record field `template_complete_heads`,
+  `TemplateConversionCompleteness.v:39-43`), plus the syntactic
+  `template_head_ready` of its output (`TemplateConversionReadiness.v:13-20`,
+  used at `TemplateConversionWorkerPositive.v:174-175`).  So the driver
+  re-parameterisation is one new mutual block (the step functions are
+  already abstracted over `reduce`: `template_case_step (reduce …)`,
+  `template_infer_step (template_whnf n) …`, `TemplateConversion.v:530,651,665`)
+  and one connecting lemma per slot.
+- **The engine** (proposal): il2's *tree evaluator* `ILLazyMachine.whnf`
+  (`ILLazyMachine.v:547`) behind a front end restated on `Ast.term`, with a
+  new **weak-head readback** (the decoding of the value; thunks read back as
+  their code; nothing forced, nothing re-run) — not il2's force-mode `trb`,
+  which builds full normal forms.  The driver wants weak heads
+  (`template_whnf` returns `mkApps f' args` with the arguments untouched,
+  `TemplateConversion.v:607-629`).  This drops il2's readback totality
+  machinery (`ILLazyRbTotal`, `ILReadback*`, 17.7k lines) from the port.
+- **The theory chain** (proposal): IL steps (`cred`, `ILRed.v:132-155`) ↔
+  `red1t`, a Template-level any-position reduction (il2's `red1o`,
+  `TransRed.v:111-135`, restated on `Ast.term`); `red1t` on `trans t` lifts
+  to `red1a` on an annotated origin (syntactic, new); `red1a` on a typed term
+  is a `cumulSpec0` step (typed, new; head cases exist,
+  `TemplateConversionHeadReduction.v:167-182`,
+  `pcuic/theories/Conversion/PCUICComputationalNormalSound.v:108-365`); L3
+  by transporting `Acc red1a` through this chain with `cumul_typing`
+  (`pcuic/theories/PCUICAnnotatedCumulTyping.v:13`).  **Critical path:
+  WP-C2 (typed origin, any position).**
+- **Probe results** (verified, §9): il2's whnf core — 26 files, 17.2k lines,
+  the IL, calculus, tree evaluator, its soundness/termination/monotonicity
+  proofs — compiles **unchanged** on `plazy-dev` against Rocq4All's
+  `MetaRocq.Common` in 36 s (`-j16`); the 27th file only lacked a sibling I
+  had not copied.  The Template driver extracts to OCaml on `plazy-dev`
+  (86 modules, 4 s).  Rocq4All's `Ast.term` carries everything il2's front
+  end needs, with five shape differences the restated front end absorbs
+  (§2.3).
+- **Four decisions the user should confirm before WP-A2/B1** (§8): the fix
+  relevance rule in the IL calculus (FixRel), cofixpoints as inert
+  encodings plus a driver-side unfolding step, the `pinvert` carriage, and
+  keeping both normalization assumptions in v1.
+
+---
+
+## 1. Verified facts the plan rests on
+
+### 1.1 Rocq4All's driver
+
+- `template_whnf` is one of five fuelled mutual fixpoints
+  (`TemplateConversion.v:585-690`): cast, ζ, let-bound `tRel`, δ, β through
+  a flattened spine, fix unfolding only when the recursive argument's
+  binder is `Relevant` (`template_fix_relevance`, `:78-80`), relevant ι with
+  an instance check through the universe oracle (`template_case_step`,
+  `:530-575`), projection on a constructor, cofix under a projection
+  (`:640-643`), no cofix-case rule.  Primitives and evars make the comparator
+  answer `None` (`:750-752`).
+- The singleton ι is a conversion call: for an `Irrelevant` inductive with
+  one constructor and `IntoAny` elimination it compares the motive at the
+  stored indices with the branch's declared type by the comparator
+  (`:537-561`); every other shape of irrelevant case is returned as is
+  (`:559-560`, `| _,_,_ => Some t`), justified on typed terms by
+  `TemplateConversionWhnfCaseShape.v:38-67` and
+  `dn_whne_case_empty` (`TemplateConversionWhnfSingleton.v:147`).
+- `template_whnf` takes Template declarations (`Section Algorithm`'s
+  `Σ : E.global_declarations`) and a Template context; the link to the
+  annotated world is `trans_global_decls Σ.1.(declarations) = Some
+  declarations` and `trans_local` (`TemplateConversionWhnfSimulation.v:35-36`;
+  `template-pcuic/theories/PCUICToTemplate.v:179-183`).
+- Verdict theorems: `template_direct_verdict`,
+  `template_direct_certified_agreement`, `template_direct_fuel_consistent`
+  (`TemplateConversionCompleteness.v:137-160, 233-243`).  Their axioms
+  (`Print Assumptions`, run here): the primitive-type axioms,
+  `ProofIrrelevance.proof_irrelevance`, `guard_checking`,
+  `guard_checking_correct`.  No functional extensionality.
+- Termination is open (`progress.md` §6, §8: "discharge `comparisons`").
+  A `rocq-partial` version exists (`TemplateConversionPartial.v`, §7).
+- 40 safechecker files mention `template_whnf`; the ones that unfold its
+  equations are the Whnf*/HeadProgress/HeadReduction/Simulation families
+  (old-reducer specific); Positive/Completeness use only the abstract
+  properties listed in §0.
+- `type_Prim` is **commented out** (`pcuic/theories/PCUICTyping.v:270-312`);
+  there is no `type_Var`/`type_Evar`.  Typed terms contain no primitives,
+  arrays, evars or named variables.  (The v3 analysis said primitives were
+  typed; that was wrong.)
+- `PCUICDeepNormal.whnf` (`pcuic/theories/Conversion/PCUICDeepNormal.v:
+  240-291`): weak-head normal with the neutral spine's scrutinee,
+  projectee and recursive argument themselves neutral
+  (`dn_whne_case`, `dn_whne_proj`, `dn_whne_fix_stuck`), and a fix blocked on
+  an irrelevant argument neutral (`dn_whne_fix_irrel`).
+- `cumulSpec0`'s reduction rules and their side conditions:
+  `pcuic/theories/PCUICCumulativitySpec.v:1041-1218`; congruences carry
+  typing premises (`:862-1010`).  `cumul_fix` requires `is_relevant … Targ`
+  (`:1167-1184`); `cumul_iota_rel` requires `idecl.(ind_relevance) =
+  Relevant` and `cmp_universe_instance … u p.(puinst)` (`:1073-1123`),
+  the latter derivable on typed terms from `Property1`
+  (`property1_ind_injective`,
+  `pcuic/theories/Conversion/PCUICNormalInjectivity.v:546-554`).
+- Translation lemmas available for the origin lemma: `trans_lift`,
+  `trans_subst`, `trans_subst_instance`, `trans_surface_beta/zeta`
+  (`TemplateConversionTranslation.v:28-89`), `trans_mkApps`
+  (`PCUICToTemplate.v:199`), typing inversions `inversion_App_parts`,
+  `annotated_lambda_parts`, `annotated_let_body`, `annotated_mkApps_argument`
+  (used at `PCUICComputationalNormalSound.v:108-365`), uniqueness of typing
+  (`pcuic/theories/PCUICAnnotatedTypingUnique.v:63-121`).
+- Benchmarks (`safechecker/benchmarks/`) measure the **PCUIC** checker
+  `isconv_term_view` inside `vm_compute`, not the Template driver
+  (`README.md`: "Benchmark the direct checker … it has not been measured",
+  `progress.md` §8).  Real terms enter through `MetaRocq Quote Recursively
+  Definition` (`TemplateQuoteCheck.v:56-80`, plugin in `template-rocq/src`).
+  There is no extraction in the tree.
+
+### 1.2 il2
+
+- Headline theorems: `plazy_lazy_sound/_open/_total/_mono`
+  (`TransEnd.v:177-231`) and their session forms (`TransEndSession.v:
+  229-287`); `tree_sound_front` (`TransEndTree.v:41-47`): the output is a
+  `red_F Fp_all` reduct and `pnormal`; `tree_total_proof`
+  (`TransEndTreeTotal.v:36-39`).  Totality assumes MetaRocq's
+  `NormalizationIn` (`TransSN.v:37-45`).
+- The tree evaluator: `ILLazyMachine.eval/whnf/tlink` (`:281,547,557`),
+  values `tvalue` (`:65-90`) with thunks carrying their code and
+  environment as ghost data (`Tthunk : option nat * il * list tvalue ->
+  Thunk.thunk tvalue -> tvalue`, erased at extraction,
+  `il2/extract/Extract.v:255`); `whnf_sound` (`ILLazySound.v:1664-1668`:
+  the value is well formed, not a thunk, and decodes to an `ired` reduct);
+  `eval_halts` (`ILLazyTerm.v:2664`, from `Acc (cred F)`); `eval_mono`
+  (`ILLazyMono.v:533`).
+- Readback: `ILLazyReadback.trb` is **force mode only** ("Quote mode is not
+  defined here", `ILLazyReadback.v:23-28`); quote/strict modes exist for the
+  heap machine (`ILReadback.v:94-102`).
+- The calculus: `ihead`/`cred`/`ired` (`ILRed.v:108-157`); ι checks only
+  `cr_ind rd r = ci_ind_i ci` (no instance); fix unfolding checks
+  `iis_constructor narg args` (`:122-126`), no relevance.
+- The IL imports only `MetaRocq.Common` (`BasicAst`, in some files
+  `Kernames`/`Primitive`), which Rocq4All provides under the same logical
+  names (`common/theories/BasicAst.v`, `Kernames.v`, `Primitive.v`).
+- Front end: `TransTables.lazy_front` (`:510-515`) builds tables, the δ
+  closure, the program and runs checks; `frag` (`TransSyntax.v:392-407`)
+  excludes evars and cofixpoints; `lazy_policy` (`TransTables.v:413-418`)
+  chooses which subterms are thunked.
+- Extraction trusted base for the tree pipeline: `Thunk` as `Lazy.t`,
+  numerals as `int` (`il2/extract/Extract.v:235-260, 103-160`),
+  `il2/extract/TRUSTED.md`.  Functional extensionality is used only by the
+  VM compiler (`CompileExt.v:159-167`).
+- Axioms of il2's main theorems (`Audit.v`, scratch `axioms-36.txt`):
+  MetaRocq's primitive-type axioms, `functional_extensionality_dep`,
+  `guard_checking`, `guard_checking_correct`.
+
+### 1.3 Rocq's kernel (for the VM semantics)
+
+`check_cast … VMcast` calls `Vconv.vm_conv` (`~/research/coq-dev/kernel/
+typeops.ml:336-337`); `NotConvertible` is final (`Result.Error None`), only
+a bytecode-compiler failure falls back to the generic conversion
+(`kernel/vconv.ml:243-258`).
+
+---
+
+## 2. Design of the port (proposal)
+
+### 2.1 The lazy engine, piece by piece
+
+`reduce n declarations Γ raw` =
+
+1. **Front end** (restated, `lazy/theories/LazyFront.v`): tables and
+   readings for the leaves of `raw` and of the δ closure of its constants
+   (il2's `TransTables.closure_in`/`mk_lazy_prog_in`, `:263,440`), the
+   IL translation `trans_il : tables -> nat (depth) -> Ast.term -> il`
+   (il2's `TransSyntax.trans`/`transπ` with `lazy_policy`), linking
+   (`tlink`), all as today but on `Ast.term` and a de Bruijn context.
+2. **Run**: `ILLazyMachine.whnf F mr n G code []` (moved as is).
+3. **Weak-head readback** (new, `lazy/theories/LazyReadback.v`): `trbw :
+   tvalue -> il`, the executable decoding of a value — closure bodies with
+   their environment substituted (`dsubst`), thunks by their ghost code
+   and environment, accumulators as neutral spines with their frames.  No
+   forcing, no re-run, structural.  Then `il_to_tterm` (il2's
+   `TransPcuicFast.il_to_pcuic_fast_in`, `:124`, restated).
+4. **Answer** `Some (il_to_tterm (trbw v))`, or `None` when the depth fuel
+   ran out (`is_bot v`) or the front end declined (only on untyped shapes,
+   §2.3).
+
+Why weak-head: the driver compares heads then recurses into the arguments,
+calling `reduce` on each; a full normal form would normalise arguments that
+are never compared (their deep comparator costs 2.3 s at 32 β-steps against
+0 for the view checker, `safechecker/benchmarks/README.md`).  Soundness of
+`trbw` is `whnf_sound`'s decoding clause directly; its totality is
+structural; head normality is a new lemma on `tvalue` shapes (WP-D3).
+Cost: the ghost data of thunks must survive extraction (il2 measured
+keeping the ghost as noise, `il2/DESIGN.md` §43 C298); the sharing between
+driver calls is lost at the term boundary, as in the current driver.
+
+### 2.2 What changes against il2's calculus and machine
+
+Exactly one semantic change, forced by Rocq4All's theory:
+
+- **FixRel.** `cumul_fix` unfolds a fixpoint only when the recursive
+  argument's type is relevant; `dn_whne_fix_irrel` makes the blocked
+  application neutral.  il2's `ih_fix` has no such premise.  The port adds
+  to `ILRed.ih_fix`, `redex_head` and the tree evaluator's fix step the
+  premise `fix_rel_ok mfix i = true`, read syntactically off the
+  component's IL type (the `rarg`-th `Iprod`/`Ilet` binder's
+  `binder_relevance`, exactly `template_fix_relevance`,
+  `TemplateConversion.v:72-80`; `Iprod` carries the `aname`, `IL.v:40`).
+  Sites to adapt (counted): `ILLazySound` 17, `ILRed` 10, `ILLazyTerm` 10,
+  `ILLazyMachine` 8, `ILLazyInv` 7, `ILStepCalc` 4, `ILLazyTermBase` 4,
+  `ILStrong` 3, `ILLazyReadback` 3, `ILLazyDecode` 2.  The alternative
+  (encode blocked fixpoints as inert terms in the front end) fails for a
+  mutual block mixing blocked and unblocked components, since `ifix_subst`
+  re-creates `Ifix mfix i` inside unfolded bodies (`ILRed.v:85-93`); it
+  would need a syntactic premise on inputs, which the user excluded.
+  **Open question Q1.**
+
+Everything else is absorbed by the restated front end and readback, with
+the IL and the machine untouched:
+
+- **Irrelevant cases are frozen.** A case on an `Irrelevant` inductive gets
+  an inductive index that no constructor's `cr_ind` matches, so `ih_iota`
+  never fires; the readback maps the alias back.  This is the driver's
+  head (`whne_s`'s `ws_case_irrel` in the spec).
+- **ι without instance check.** The engine's ι ignores universe instances
+  (as il2's does); the origin lemma discharges `cmp_universe_instance` by
+  `Property1`, which the driver's theorems already assume (`hInj`).
+- **Cofixpoints as inert encodings.** `tCoFix mfix i` becomes an
+  application of a fresh opaque atom (δ off) to the λ-abstracted types and
+  bodies of the block: neutral in the IL (never a constructor, so no fix
+  unfolds on it, no case or projection matches it), read back as the
+  cofixpoint.  `tCoFix` and `mkApps (tCoFix) args` are `whnf`
+  (`dn_whnf_cofix(_app)`); `tProj p (mkApps (tCoFix) args)` is not: the
+  **driver-side wrapper** performs `cumul_cofix_proj`'s unfolding
+  (`template_unfold true`, as `template_whnf` does today, `:640-643`) and
+  calls `reduce` again.  Alternative: an `Icofix` constructor in the IL —
+  84 files match `Ifix`; rejected for the review surface.  **Q2.**
+- **`pinvert` carriage.** `trans` fills `pinvert := Some (map trans
+  pindices)` (`PCUICToTemplate.v:51`); the driver's neutral comparison reads
+  it (`TemplateConversion.v:695-712`).  The IL's `Icase` has no slot for
+  index terms; the front end carries them without changing the IL (two
+  encodings evaluated in WP-B1: appended to `pars` behind `ci_npar_i`, or
+  folded into the inert predicate position), and the readback restores
+  `pinvert`.  Congruence inside the indices is `red1a`'s `ra_case_ind`.
+  **Q3.**
+- **De Bruijn hypotheses.** The driver's `Γ : Ast.Env.context` replaces
+  il2's named hypotheses (`Γn`, `ids`, `subst (map tVar ids)`): a free
+  `tRel i` at depth `d` is the hypothesis atom `i - d`, with δ body
+  `lift (S i) 0 body` as `template_whnf`'s `tRel` case and `cumul_rel`.
+  il2's `TransOpen` (653 lines, the σ-substitution of `tVar`s) is replaced
+  by stating `red1t` directly on open terms in `Γ`.
+- **Casts** are stripped by the front end (`trans` never produces one;
+  the driver reduces through them).  **Primitives, arrays, evars,
+  `tVar`** are untyped in Rocq4All (§1.1): the front end answers `None`
+  on them, which L1–L3 never see.  Branch contexts are names only in
+  `Ast.term`; let-bound fields come from the declaration's `cstr_args`, as
+  `template_fields_context` does (`TemplateConversion.v:140`, called at `:575`), so il2's
+  `canon`/oracle machinery (`TransSyntax.v:535-560`) disappears.
+- **No session in v1**: `reduce` is pure; the front end's per-call cost
+  (tables + δ closure) is what the prototype milestone measures.  il2's
+  session (`TransSession*.v`, `TransEndSession.v`) is the refinement if it
+  dominates; threading it through the driver's mutual block is WP-E4.
+
+### 2.3 Does `Ast.term` have what il2's front end consumes? (verified)
+
+Yes.  `Ast.term` (`template-rocq/theories/Ast.v:295-316`) against il2's
+input (MetaRocq 1.5.1 PCUIC): n-ary `tApp f args` instead of binary (IL
+`Iapp` is binary: fold, and `mkApps`-flatten on readback; `trans` is
+`mkApps`-normal, `PCUICToTemplate.v:38,41,43`); `tCast` (stripped);
+`tCase` with `pinvert` (carried) and names-only `pcontext`/`bcontext`
+(simpler than il2's E1 let-bodies); primitives as four constructors
+instead of `tPrim` (untyped, declined); `tArray` with a universe
+(declined).  `case_info`, `predicate`, `branch`, `mfixpoint`,
+`kername`, `inductive`, `projection`, `Instance.t`, `aname`,
+`relevance` exist with the same names (`common/theories/BasicAst.v:65`,
+`Kernames.v`, `Universes.v`).  Declarations: `Ast.Env.global_declarations`
+with `lookup_global` (`common/theories/Environment.v:533`), `cst_body`,
+`ind_ctors`, `cstr_args`, `ind_projs`, `ind_relevance`, `ind_kelim`
+(all used by the driver, `TemplateConversion.v:51-120`).
+
+### 2.4 The theory chain
+
+```
+IL:        cred F  (ILRed)          ─ired_trans/red1_trans (WP-D1)─▶  red1t declarations Γ  (Template, open, de Bruijn)
+Template:  red1t (trans t) raw'     ─origin_syntactic (WP-C1)──────▶  ∑ u, trans u = raw' × red1a Σ Γ t u
+Annotated: red1a Σ Γ t u, typing t  ─red1a_cumul (WP-C2)───────────▶  cumulSpec0 typing Σ Γ Conv t u A, typing u A (cumul_typing)
+SN:        Acc red1a t  ────────────(WP-C3)─────────────────────────▶  Acc red1t (trans t)  ─sn_cred (WP-D1)─▶  Acc (cred F) (code)  ─eval_halts─▶ L3
+Heads:     value whnf (whnf_sound)  ─trbw head-normal (WP-D3)──────▶  red1t-head-normal raw'  ─(WP-C3)─▶  whnf_s u   ─(WP-E1)─▶  whnf u ∨ singleton
+```
+
+`red1a`, `SN`, `whnf_s` are defined in `lazy/theories/EngineSpec.v` (Part
+A/B, with the rationale per rule).  `red1t` (WP-C1) is the erased image of
+`red1a`'s rules on `Ast.term`: β through a flattened spine, ζ, δ-rel, δ,
+relevant ι (no instance check), fix unfolding with the syntactic relevance
+check, cofix-under-proj, projection, and congruence in every erased
+position (including `pinvert`).
+
+---
+
+## 3. Classification of il2's theories (265 `.v` files, 125,542 lines)
+
+Computed from the `From IL2 Require` graph (script in the scratchpad,
+`classification.md`); "core" = imports nothing of MetaRocq beyond
+`MetaRocq.Common`.
+
+| class | files | lines | what |
+|---|---|---|---|
+| **A1 move-as-is** — lazy whnf core | 27 | 17,199 | IL, calculus, heap-machine library the tree evaluator's proofs use, tree evaluator, its soundness/termination/monotonicity.  Compiles unchanged (§9). |
+| **B1 restate** — lazy front/pipeline | 10 | 5,917 | `TransSyntax`, `TransTables`, `TransRed`, `TransOpen`, `TransSN`, `TransPcuicFast`, `TransPipe*`, `TransIndex`, `ILLazyMono` (the half that states the pipeline). |
+| **A2 defer** — force-mode readback and heap-machine extras | 23 | 17,673 | `ILLazyRb*`, `ILReadback*`, `ILFrame`, `ILMeasure`, `ILProgress`, `ILProvenance*`, `ILStutter*`, `ILStuckRun`, `ILTerm`, `ILForcePot`, `ILRbStrong`.  Not needed by a weak-head engine; the VM phase reuses some. |
+| **B2 defer** — il2's end-to-end and session files | 13 | 4,499 | `TransEnd*`, `TransFront`, `TransRbPCUIC`, `TransSession*`, `TransTreeFlags`, `TransPipeSession`.  Replaced by the new engine files; sessions are WP-E4. |
+| **A3 move-as-is (VM phase)** — VM core | 136 | 61,572 | `Compile*`, `Layer2*`, `Refine*`, `Machine`, `Emit*`, `Bytecode`, `VMReadback*`, `LinkVM*` (core part), `ILRbStrongQ`, `ILReadbackQNorm*`, `VMErase*`, `Progress`, `WF`, … |
+| **B3 restate (VM phase)** — VM PCUIC-facing | 38 | 14,842 | `Erased*` (ETC), `LinkVM*` (PCUIC part), `VMSession*`, `VMEqE`, `RedEnum`, `RedOEnum`, `TransStrong`, `Layer2Safe*`. |
+| **C drop** | 18 | 3,840 | tests (`*Test.v`, `ThunkProbe`), `*Old.v`, `Audit`, `P4Mono`, plugin glue for the display fill (`DispFill`, `DispSound`), `ErasedCx*`. |
+
+A1 in full: `IL` 700, `ILAcyc` 3070, `ILAcycBase` 258, `ILDecode` 661,
+`ILGlobals` 103, `ILHeap` 131, `ILInv` 225, `ILLazyDecode` 184,
+`ILLazyInv` 209, `ILLazyMachine` 560, `ILLazyOrd` 151, `ILLazyReadback`
+232, `ILLazySound` 1740, `ILLazyTerm` 2714, `ILLazyTermBase` 645,
+`ILLazyTermInst` 107, `ILMachine` 822, `ILReadback` 536, `ILRed` 484,
+`ILRunEnd` 179, `ILSim` 245, `ILSimRows` 1295, `ILStepCalc` 319,
+`ILStepHeap` 529, `ILStepLemmas` 799, `ILStrong` 247, `Thunk` 54.
+(`ILLazyReadback` and `ILReadback` are in A1 only as imports of
+`ILLazyMono`/`ILLazyTermInst`; they can be dropped once `ILLazyMono` is
+split.)  B1 in full: `ILLazyMono` 932, `TransIndex` 246, `TransOpen` 653,
+`TransPcuicFast` 243, `TransPipe` 114, `TransPipeLazy` 50, `TransRed`
+1433, `TransSN` 87, `TransSyntax` 1187, `TransTables` 972.
+
+Dropped from il2's plugin side entirely (not Rocq): `il2/src/plugin`
+(quoter/denoter, `TRUSTED.md` (i)-(i'')), the OCaml value denoter, the
+policy/strict switches, the session cache in OCaml.
+
+---
+
+## 4. Target layout and build wiring
+
+```
+lazy/                          new sub-project, built after template-pcuic, before safechecker
+  Makefile, _RocqProject.in, metarocq-config (generated)     — wired (this commit)
+  il2/*.v          -R il2 IL2            the A1 core, file names and logical names as in il2 (diffable)
+  theories/*.v     -R theories MetaRocq.Lazy
+    EngineSpec.v                 the spec (this commit)
+    TemplateRed.v                red1t                                   (WP-C1)
+    OriginSyntactic.v            red1t lifts to red1a                    (WP-C1)
+    OriginTyped.v                red1a on typed terms is cumulSpec0      (WP-C2)
+    Normalization.v              SN transport; whnf_s bridge             (WP-C3)
+    LazyFront.v                  tables, trans_il, closure, link         (WP-B1)
+    LazyReadback.v               trbw, il_to_tterm                       (WP-B1/D3)
+    LazyEngine.v                 reduce                                  (WP-B1)
+    LazyReflect.v                cred ↔ red1t                            (WP-D1)
+    LazyFrontFacts.v             front_ok on Ast.term                    (WP-D2)
+    LazyEngineProofs.v           Module LazyEngineImpl : LAZY_ENGINE     (WP-D4)
+    VM*.v                        the VM phase                            (WP-V*)
+  bench/                         prototype harness and results           (WP-B2)
+safechecker/theories/
+    TemplateConversionEngine.v   the driver's mutual block over an engine (WP-B2 defs, WP-E1 proofs)
+    TemplateConversionEngineCompleteness.v                                (WP-E1)
+```
+
+Wiring done in this commit (verified: `make lazy` builds `EngineSpec.vo`
+through `configure.sh local`): `configure.sh` writes `lazy/metarocq-config`
+and adds `-R ../lazy/theories MetaRocq.Lazy` to `SAFECHECKER_DEPS`; the
+top-level `Makefile` has target `lazy: template-pcuic`, `safechecker`
+depends on it, and `all/install/clean/mrproper/vos/.merlin` include it.
+WP-A1 adds `-R il2 IL2` to `lazy/_RocqProject.in` (and to
+`SAFECHECKER_DEPS` if the driver files need IL2 names, which they should
+not: the driver sees only `MetaRocq.Lazy.LazyEngine`).
+
+Logical name `IL2` for the moved core is deliberate: `diff -r
+proof-lazy-vm-compute/il2/theories lazy/il2` must show only the deltas
+listed in WP-A1/A2.
+
+---
+
+## 5. Work packages
+
+Each WP: one Opus run, ≤ 1–3k changed lines, no `Admitted`, no new
+`Axiom` (the spec's `Axiom`s are module-type fields, not axioms of the
+development), builds with `opam exec --switch=plazy-dev -- make lazy`
+(and `make safechecker` where safechecker files change).  `Print
+Assumptions` expectation unless stated: a subset of Rocq4All's driver set
+(§1.1: primitive-type axioms, `proof_irrelevance`, `guard_checking`,
+`guard_checking_correct`); the moved core must be axiom-free.  Each WP
+ends with a short packet (`lazy/gates/<WP>.md`: what was done, statements
+proved, deviations, `Print Assumptions` output) for the Fable reviewer.
+
+### Phase A — the core (sequential A1 → A2a → A2b)
+
+**WP-A1 Core move.**  Copy the 27 A1 files to `lazy/il2/`; split
+`ILLazyMono.v` into a core half (`eval_mono`, `evargs_mono`, …,
+`ILLazyMono.v:533-550`, no MetaRocq.PCUIC) kept in `lazy/il2` and the
+pipeline half left for WP-B1; drop `ILReadback`/`ILLazyReadback` if nothing
+else needs them; add `-R il2 IL2`.
+*Acceptance:* `make lazy` builds all; `diff -r` against il2 shows only the
+split and import-line edits; `Print Assumptions` of `ILLazySound.whnf_sound`,
+`ILLazyTerm.eval_halts`, `ILLazyMono.eval_mono` prints `Closed under the
+global context`.  *Reviewer:* the diff is empty modulo the listed edits; no
+`Admitted`; the dune-era `heapseal`/`thunkseal` properties are noted as
+not carried (no dune here) and `Thunk.v`'s sealed interface is unchanged.
+*Estimate:* 0.5 day.  Depends on: nothing.
+
+**WP-A2a FixRel, definitions and machine.**  In `lazy/il2`: `fix_rel_ok`
+(reads the IL type's telescope), the premise on `ih_fix` and in
+`redex_head` (`ILRed.v:122-126, 165-186`); the tree evaluator's fix step
+(`ILLazyMachine.v`, the `TAfix`/`Tpap` rows) returns a stuck value when
+`fix_rel_ok` fails; `ILLazyDecode`, `ILLazyInv`, `ILStrong`, `ILStepCalc`
+adapted.  *Acceptance:* builds; `ihead_redex_head`, `cred_has_redex`,
+`inormal_no_cred` (`ILRed.v:229 ff.`) re-proved with the new rule; the
+statements of `ILLazyInv`'s invariants unchanged in text except the new
+premise where a fix is applied.  *Reviewer:* the rule equals
+`template_fix_relevance`'s reading; no other rule changed.  *Estimate:*
+1 day.  Depends on A1.  **Q1 must be confirmed first.**
+
+**WP-A2b FixRel, soundness and termination.**  `ILLazySound.whnf_sound`
+(`:1664`), `ILLazyTerm.eval_halts` (`:2664`), `ILLazyTermBase`,
+`ILLazyMono.eval_mono` under the new rule (≈ 35 sites).  *Acceptance:*
+the three theorems with unchanged statements; axiom-free.  *Reviewer:*
+statements verbatim; the blocked-fix case of the decoding lemma produces a
+`redex_head = false` term.  *Estimate:* 1–1.5 days.  Depends on A2a.
+
+### Phase B — the engine's code and the early milestone
+
+**WP-B1 Front end and readback on `Ast.term` (definitions).**
+`LazyFront.v`: leaves/tables/readings for `Ast.term` and
+`Ast.Env.global_declarations` (il2 `TransSyntax.v:50-160`,
+`TransTables.v:263-520` as the template), `trans_il` with the policy,
+casts stripped, n-ary application folded, de Bruijn hypothesis atoms with
+δ bodies from `Γ`, frozen irrelevant cases, cofix inert encoding,
+`pinvert` carriage, branch let-bodies from `cstr_args`; the δ closure
+over constants; `tlink`.  `LazyReadback.v`: `trbw` (decoding of `tvalue`,
+thunks by ghost code+env) and `il_to_tterm`.  `LazyEngine.v`: `reduce`.
+Also a 30-line `lazy/theories/LazyEngineTests.v` running `reduce` by
+`vm_compute` on the shapes of `TemplateConversionTests.v` (β, ζ, δ, ι,
+fix, proj, cofix-under-proj via the wrapper, stuck singleton).
+*Acceptance:* builds; tests pass; every constructor of `Ast.term` has a
+documented translation or decline; `reduce`'s type is the spec's.
+*Reviewer:* the translation table against §2.2/§2.3; `Q2`/`Q3` encodings
+as decided; nothing in the IL changed.  *Estimate:* 1.5–2 days.  Depends
+on A1 (the IL), not on A2.
+
+**WP-B2 Prototype and benchmarks (the early milestone).**  (a)
+`safechecker/theories/TemplateConversionEngine.v`: the driver's mutual
+block with `reduce` as a Section variable wrapped by the singleton step
+and the cofix-under-proj step (definitions only, ≈ 120 lines, reusing
+`template_case_step`, `template_infer_step`, `template_compare_step`,
+`template_compare_neutral`'s body), instantiated once with `template_whnf`
+(must be extensionally the old driver on the tests) and once with
+`LazyEngine.reduce`.  (b) `lazy/bench/`: a Rocq file quoting the problems
+(`MetaRocq Quote Recursively Definition`) — the five families of
+`safechecker/benchmarks/ConversionBenchmarks.v` transported to Template by
+`trans`, plus real terms: `Nat.add`/`List.rev`/`fact 8`/a small `Z`
+computation/`Ackermann 2 3`, a sharing row (`let x := big in f x x`), the
+il2 `Bench.v` rows that are plain conversions, and an undecided pair; an
+OCaml harness extracted with il2's directives (`Thunk` as `Lazy.t`,
+`nat`/`positive` as `int`, `il2/extract/Extract.v:103-160,235-260`; the
+ghost of `Tthunk` kept) timing both drivers (medians of 7, `Gc.full_major`
+between runs) and checking verdict agreement; the same rows inside Rocq by
+`vm_compute` for the old driver as a reference to their published numbers.
+*Acceptance:* `lazy/bench/RESULTS.md` with the table; identical verdicts
+on every row; the per-call split (front end / run / readback) reported;
+a go/no-go recommendation on the session (WP-E4) from the front-end
+share.  *Reviewer:* apples to apples (same extracted driver code, same
+inputs), the rows cover β/δ/ι/fix/sharing/undecided, medians not best-of.
+*Estimate:* 2 days.  Depends on B1 (and A1); not on any proof WP.
+**Milestone M1 = B2 reviewed.**
+
+### Phase C — Rocq4All-side theory (start immediately; the critical path)
+
+**WP-C1 `red1t` and the syntactic origin lemma.**  `TemplateRed.v`:
+`red1t (Σ : Ast.Env.global_declarations) (Γ : Ast.Env.context) : Ast.term
+-> Ast.term -> Prop` (the erased image of `red1a`, §2.4).
+`OriginSyntactic.v`: `origin_syntactic : trans_global_decls Σ.1.(declarations)
+= Some decls -> red1t decls (trans_local Γ) (trans t) raw' -> ∑ u, trans u
+= raw' × red1a Σ Γ t u`, by induction on `red1t` inverting `trans` on each
+shape (spine flattening: `trans_mkApps`, `PCUICToTemplate.v:199`; a β or
+fix redex of the erasure is a nested annotated spine; `trans_subst`,
+`trans_lift`, `trans_subst_instance` for the contracta; `trans_global_decls`
+for δ; the ι contractum through `iota_red`'s `expand_lets`, which needs a
+`trans` lemma for `inst_case_branch_context` — write it).  No typing.
+*Acceptance:* the two definitions and the theorem; a `red1t` case list
+cross-checked against `red1a`'s constructor list (one-to-one).
+*Reviewer:* every `red1t` rule has the same side conditions as the
+`red1a` rule it images (relevance of ι's inductive, of fix's argument via
+`template_fix_relevance` on the erased fix type = `isSortRel aa_sdom` on
+the annotated node — the link is `template_fix_relevance_typed`,
+`TemplateConversionContexts.v:202`, so state the erased rule with
+`template_fix_relevance ds idx = Some Relevant` and prove the lifting
+under typing if the syntactic lift fails for this one case; record which).
+*Estimate:* 2 days.  Depends on: the spec only.
+
+**WP-C2 The typed origin lemma (critical path).**  `OriginTyped.v`:
+`red1a_cumul : wf Σ -> Property1 Σ -> typing Σ Γ t A -> red1a Σ Γ t u ->
+cumulSpec0 typing Σ Γ Conv t u A`, by induction on `red1a`.  Head cases
+from `PCUICComputationalNormalSound.v` (`let/rel/constant_step_comparison_sound`
+`:108-150`, `beta_step_comparison_injective` `:229`,
+`fix_step_comparison_sound` `:305`, `iota_step_comparison_sound` `:551`,
+`proj_step_comparison_sound`/`_injective` `:630,825`,
+`cofix_projection_comparison_sound` `:1231`); ι's instance premise from
+`property1_ind_injective`.  Congruence cases: invert the typing of the node
+(`inversion_App_parts`, `annotated_lambda_parts`, `annotated_let_body`,
+case/fix/proj inversions used in the same file), apply the matching
+`cumul_*` congruence with `cumul_Refl` for the untouched parts and the
+induction hypothesis for the reduced one, then `conversion_retype` to the
+given `A`.  Existing argument/scrutinee cases: `app_argument_comparison_sound`
+`:319`, `mkApps_argument_comparison_sound` `:350`,
+`projection_scrutinee_comparison_sound` `:365`,
+`case_scrutinee_comparison_sound` `:431`.  New: under λ/Π/let binders,
+case parameters/indices/return/branches, fix/cofix types and bodies,
+`tInd`/`tConstruct` arguments.  Split into C2a (heads, app, prod, lambda,
+let, proj) and C2b (case, fix, cofix, ind, construct) if the first run
+cannot finish both.  *Acceptance:* the theorem; `Print Assumptions` ⊆ the
+driver set.  *Reviewer:* no new axiom, no `Admitted`; the statement is
+exactly as above (the typed origin of a *single* step; chains are C3's).
+*Estimate:* 3–5 days (two runs).  Depends on: the spec only.
+
+**WP-C3 SN transport and the head bridge.**  `Normalization.v`:
+(i) `acc_red1t : wf Σ -> Property1 Σ -> SN Σ -> typing Σ Γ t A -> Acc (fun
+r r' => red1t decls (trans_local Γ) r' r) (trans t)` (from C1, C2,
+`cumul_typing`); (ii) the head bridge: a syntactic predicate
+`whnf_t decls Γt raw` on erased terms (no `red1t` redex at the head, and
+the neutral spine's scrutinee/projectee/recursive argument themselves
+`whne_t`, with an irrelevant case as a base case) and `whnf_s_origin :
+typing Σ Γ u A -> whnf_t decls (trans_local Γ) (trans u) -> whnf_s Σ Γ u`;
+(iii) `head_ready_of_whnf_s : whnf_s Σ Γ u -> template_head_ready (trans u)`.
+*Acceptance:* the three theorems.  *Estimate:* 1.5 days.  Depends on C1, C2
+(statement only; can start on (ii)/(iii) at once).
+
+### Phase D — the engine's proofs (il2's restated files)
+
+**WP-D1 Reflection: `cred` ↔ `red1t`.**  `LazyReflect.v`: il2's
+`TransRed.v` (`ired_trans`, `red1_trans`, `red1c_frag`, `red1c_leaves`,
+`pnormal_trans`, `:1-1433`) restated on `Ast.term` with the hypothesis
+atoms of §2.2 and the frozen/encoded shapes; plus `TransSN.sn_cred`
+(`TransSN.v:50-72`) from `acc_red1t`.  *Acceptance:* `red1_trans` ("a
+`cred F` step of `trans_il tb t` is the image of a `red1t` step of `t`"),
+`ired_trans` (many steps), `sn_cred` (`Acc (cred F)` of the goal's code
+under `SN`), head-normality transfer (`redex_head F (trans_il t) = false
+-> whnf_t`'s head clause).  *Reviewer:* the inert encodings and frozen
+cases are proved *neutral* (no `ihead` rule applies), the FixRel premise
+is matched by `red1t`'s fix rule.  *Estimate:* 2.5–3 days (il2's file is
+1433 lines; the open-term half of `TransOpen` folds in).  Depends on A2,
+B1, C1 (for `red1t`).
+
+**WP-D2 Front-end facts.**  `LazyFrontFacts.v`: il2's `front_ok` record
+(`TransFront.v:24-52`) for the restated front end: tables invert on the
+program's leaves (`tbl_ok`), δ table coherence (`glob_coh`, `delta_ok`:
+each atom's body is `trans_il` of its `Ast` body; constants' bodies from
+`declarations`, hypotheses' from `Γ`), scoping, `glob_below`'s linker
+order checked.  *Acceptance:* `front_ok` for `reduce`'s front end;
+decidable checks are `true` on every typed shape (no `None` from the
+front end on typed input — needed for L3).  *Estimate:* 2 days.  Depends on
+B1.
+
+**WP-D3 Weak-head readback.**  `trbw_sound : twf v -> tdec v u -> trbw v
+= u` (or `tdec v (trbw v)`), `trbw_head_normal : twf v -> v <> Tthunk ->
+redex_head F (trbw v) = false` and the neutral-spine clause,
+`il_to_tterm_trans : il_to_tterm tb (trans_il tb t) = t` on table leaves.
+*Acceptance:* the three lemmas.  *Estimate:* 1–1.5 days.  Depends on B1,
+A2.
+
+**WP-D4 L1/L2/L3: `Module LazyEngineImpl : LAZY_ENGINE`.**
+`LazyEngineProofs.v`: `reduce_origin` from `whnf_sound` + D3 + D1 + C1 +
+C2 + C3(ii); `reduce_mono` from `eval_mono`; `reduce_total` from
+`eval_halts` + D1's `sn_cred` + D2 (front end total on typed input).
+*Acceptance:* the module type-checks against `EngineSpec.LAZY_ENGINE`
+unchanged; `Print Assumptions` of the three fields ⊆ the driver set.
+*Reviewer:* `EngineSpec.v` not edited (or every edit justified and
+re-reviewed); the instance's `reduce` is the one benchmarked in B2
+(same definition, `Eval compute` on the tests agrees).  *Estimate:* 1.5
+days.  Depends on everything above.  **Milestone M2 = D4 reviewed: the
+lazy engine is verified.**
+
+### Phase E — the driver, extraction, refinements
+
+**WP-E1 Driver on the engine.**  Complete `TemplateConversionEngine.v`:
+the wrapper's origin (`template_complete_heads` for the new block: L1 +
+`whnf_s` case split with the singleton step's existing origin,
+`TemplateConversionWhnfSingleton.v:73-131`, and the cofix step
+`cofix_projection_comparison_sound`), `template_head_ready` of its output
+(C3(iii)), then instantiate the generic positive and complete proofs
+(`TemplateConversionPositive.v`, `TemplateConversionCompleteness.v`) to
+obtain `template_direct_verdict_engine`, `template_direct_certified_agreement_engine`,
+`template_direct_fuel_consistent_engine` with the old statements.  First
+task of the run: list every lemma about `template_whnf` the generic proofs
+need (expected: `heads`, `head_ready`, fuel monotonicity) and confirm
+nothing unfolds its equations; if something does, factor it.  *Acceptance:*
+the three theorems; `TemplateConversion.v`'s old block untouched (their
+termination work continues on it).  *Estimate:* 2–3 days.  Depends on D4
+(statements: on the spec only — start with the spec's module type as a
+parameter and instantiate at the end).
+
+**WP-E2 Extraction of the verified checker.**  One extraction of the
+engine driver (`check_template_environment_bounded`'s path or the direct
+entry points) with the directives of B2; a `lazy/extract/TRUSTED.md` in
+il2's style listing exactly: `Thunk` as `Lazy.t` (il2's argument,
+`Extract.v:235-260`), numerals as `int` with the range argument
+(`Extract.v:103-160`, `TRUSTED.md` (ii)), the primitive-type axioms, and
+nothing else (no `Il2_heap`: the tree evaluator's table is a Rocq
+`PositiveMap`; no quoter/denoter).  Re-run B2's benchmarks on the verified
+build.  *Estimate:* 1–1.5 days.  Depends on E1.
+
+**WP-E3 (optional) `DeepNormalizationIn` from `SN`.**  Well-founded
+induction on `red1a` plus progress of Rocq4All's normalizer
+(`PCUICCertifiedNormalizationFuel.v:78`).  Research-shaped; only if the
+user wants one assumption.  *Estimate:* unknown (≥ 1 week).
+
+**WP-E4 (conditional) The session.**  If B2 shows the per-call front end
+dominating: thread il2's session (`TransSession.v`, `TransEndSession.v`
+theorems `plazy_lazy_s_*`) as a state through the driver's block or as a
+memo table in the extracted driver with a verified refinement.  *Estimate:*
+3–4 days.
+
+### Phase V — the VM (coarse; after M2 and after the user reads B2's numbers)
+
+- **WP-V0** VM core move (A3, 136 files, 61.6k lines, `-R il2 IL2`; expect
+  it to compile as A1 did) and FixRel in the compiler (`Compile*.v`: a
+  blocked component compiles to code that never dispatches on its
+  argument) with `Layer2*`/`Refine*` adapted — 2–3 runs.
+- **WP-V1** VM front end on `Ast.term` (shares B1's tables), strict
+  readback, the fragment predicate `vm_fragment` ⊇ `vm_core` of the spec,
+  and the comparison: decide (user) whether η/irrelevance enter the value
+  comparison or the fragment excludes them (Q6) — 2 runs.
+- **WP-V2** ETC on Rocq4All's typing (`ErasedTyped.erase_typed_conv`,
+  1285 lines + `ErasedEq` 1160 + `ErasedTrans*` 950 in il2, against
+  `cumulSpec0`; unique typing should shorten the inversions) — 2–3 runs.
+- **WP-V3** V4 completeness on the fragment (new): on `vm_core` inputs the
+  strict readbacks of convertible terms are `eqE`-equal — needs confluence-
+  or normal-form-uniqueness on the fragment (Rocq4All has deep-normal-form
+  uniqueness, `PCUICDeepNormalDeterminism.v`; relate strict readbacks to
+  deep normal forms on the fragment) — 2–3 runs; the riskiest VM item.
+- **WP-V4** `Module VMEngineImpl : VM_ENGINE`; the driver's `VMcast` route;
+  extraction with the C byterun and il2's `to_c`/`of_c`/`rerun` trusted
+  items (`TRUSTED.md` (viii)); a differential test against stock `vm_conv`
+  in the checker's test suite — 2 runs.
+
+### Critical path and parallelism
+
+```
+day 0  ──┬─ A1 ─▶ A2a ─▶ A2b ─────────────▶ D3 ─┐
+         ├─ B1 (after A1) ─▶ B2 [M1] ─▶ D2 ─────┤
+         ├─ C1 ─────────────────────▶ D1 ───────┼─▶ D4 [M2] ─▶ E1 ─▶ E2
+         └─ C2a ─▶ C2b ─▶ C3 ───────────────────┘
+```
+
+Critical path: **C2 → C3 → D4 → E1** (the typed origin lemma; estimate
+3–5 days of agent work, review included).  Four worktrees can run from
+day 0: A (core), B (code), C1, C2.  Lazy total: 14 WPs, ≈ 22–28 agent-days
+plus reviews; M1 (measured prototype) at about day 4–5 of wall time.
+
+---
+
+## 6. The early milestone (WP-B2) — what it must answer
+
+1. Speedup of the engine driver over the current driver on the same
+   extracted code, per row, and the split front end / run / readback.
+2. Whether the per-call front end (tables + δ closure of the constants'
+   bodies, rebuilt at every `reduce` call) dominates: decides WP-E4.
+3. Whether keeping the thunks' ghost data (code + environment) for the
+   weak-head readback costs memory (`Gc.allocated_bytes`, max RSS per row).
+4. Verdict agreement between the two drivers on every row, including the
+   undecided pair (both `None`) and a non-convertible pair.
+5. A sanity point against Rocq4All's published PCUIC numbers
+   (`safechecker/benchmarks/README.md`: application congruence 0.027 /
+   0.003 / 0.009 s at 8 / 16 / 32; guarded fixpoint arguments 0.166 /
+   0.100 / 0.748 s), run here inside Rocq.
+
+---
+
+## 7. Review checklist for the Fable reviewer (every WP)
+
+- Build: `opam exec --switch=plazy-dev -- make lazy` (and `make
+  safechecker` for E-phase WPs) from a clean `make -C lazy clean`.
+- `grep -n "Admitted\|admit\." lazy/theories/*.v lazy/il2/*.v
+  safechecker/theories/TemplateConversionEngine*.v` is empty; `grep -n
+  "^Axiom\|^Parameter"` outside `EngineSpec.v` is empty.
+- `Print Assumptions` of the WP's named theorems matches the WP's
+  expectation (moved core: closed; Rocq4All-facing: ⊆ the driver set).
+- Statements of the named theorems are verbatim what the WP lists
+  (copy them into the packet); `EngineSpec.v` unchanged unless the WP says
+  otherwise.
+- For A-phase: `diff -r proof-lazy-vm-compute/il2/theories lazy/il2`
+  shows only the listed deltas.
+- For B2: the harness times the same extracted driver code on both sides.
+
+---
+
+## 8. Risks and open questions for the user
+
+**Q1 (blocks A2).  FixRel.**  Rocq4All's `cumul_fix` (`PCUICCumulativitySpec.v:
+1167-1184`) blocks fix unfolding on an irrelevant recursive argument;
+Rocq's kernel reduction has no such rule (I could not find a kernel check
+that forbids relevant fixpoints on SProp arguments; `kernel/inductive.ml`
+only pins an irrelevant fix's return sort, `:1858`).  The port adds the
+premise to the IL calculus and the tree evaluator (≈ 70 proof sites in
+10 files, WP-A2), so the ported core diverges from il2 in one rule.
+Alternative: encode blocked fixpoints inertly in the front end, which
+fails for mixed mutual blocks and would add a syntactic premise to L1/L3.
+Recommendation: FixRel.  Confirm.
+
+**Q2.  Cofixpoints.**  No `Icofix` in the IL (84 files match `Ifix`);
+cofixpoints are inert encodings and the cofix-under-proj step is the
+driver wrapper's (as it is today).  Confirm the wrapper may keep this one
+step besides the singleton (it is a syntactic substitution, origin
+`cumul_cofix_proj`, not a reducer).
+
+**Q3.  `pinvert`.**  Carried through the IL by an encoding in the front
+end (WP-B1 chooses between two); the IL is not changed.  Confirm.
+
+**Q4.  Two normalization assumptions in v1.**  `SN` (engines) and
+`DeepNormalizationIn` (the driver's completeness proofs).  Deriving the
+second from the first is WP-E3, optional and open-ended.  Confirm v1 keeps
+both.
+
+**Q5.  Sharing across driver calls.**  v1's `reduce` is pure; each call
+rebuilds tables and re-evaluates arguments that the previous call left as
+code.  B2 measures it; E4 (session) is the remedy.  The deeper remedy — a
+value-level interface where the driver compares machine values — is il2's
+goal C (`il2/DESIGN.md` §43, architecture B, measured at 0.48–1.18x of
+Rocq's kernel on whole libraries) and is out of scope here; say if it
+should instead be the target.
+
+**Q6.  VM completeness.**  V4 forces either η and proof irrelevance in the
+VM's value comparison (il2's `eqE` has neither) or a fragment that excludes
+them (`vm_core` in the spec: closed first-order computation, all binders
+relevant, no cofix, no primitives, environment restricted likewise —
+`vm_core_env` is too strong for a real Stdlib environment and should be
+relaxed to the δ closure of the pair).  Decide the fragment before WP-V1.
+
+**Q7.  Driver termination** stays with Rocq4All's owners
+(`progress.md` §6-8); the engine removes weak-head reduction from the
+mutual recursion (L3 is total), which should simplify their measure.  The
+engine driver is a *new* block; their old block is untouched.
+
+**Q8.  Toolchain drift.**  Rocq4All tracks Rocq master (`rw` tactic,
+`CONVERSION_PLAN.md:961`); il2's core compiled on today's dev without
+edits, but every rebase of Rocq4All may break the moved core in ways il2
+(on 9.2) never sees.  The port owns those fixes.
+
+**Q9.  Prototype inputs.**  Quoting real definitions needs the
+`template-rocq` plugin (built here, `make -C template-rocq`); large
+environments extracted as OCaml data are slow to compile but work for
+benchmark sizes.  If the user has a corpus in mind (il2's `Bench.v` rows,
+BB5, Equations' `gcd`), name it before B2.
+
+---
+
+## 9. Probe results (verified, 2026-10-20, switch `plazy-dev`)
+
+1. **il2's whnf core compiles unchanged on Rocq dev against Rocq4All.**
+   The 27 A1 files copied to `lazy/il2/`, `_RocqProject` = `-R il2 IL2 -R
+   ../utils/theories MetaRocq.Utils -R ../common/theories MetaRocq.Common`,
+   `rocq makefile` + `make -j16 -k`: **26/27 `.vo`**, 36 s wall (13:50:07 →
+   13:50:43), 38 warnings, no error in any il2 file; the one failure is
+   `ILLazyTermInst.v:13` requiring `ILLazyMono`, a B1 file I had not copied
+   (its core half moves in A1).  Nothing was edited.  Log:
+   scratchpad `probe-core.log`.  (The files were removed again before this
+   commit; A1 redoes the copy.)
+2. **The driver extracts.**  `Separate Extraction infer_template_conversion
+   isconv_template_direct …` on `plazy-dev`: 86 OCaml modules in 4 s,
+   `TemplateConversion.ml` 2,813 lines (scratchpad `extrprobe/`).  So the
+   prototype's OCaml harness has no toolchain obstacle.
+3. **`Ast.term` coverage**: §2.3 (read, not run).
+4. **The spec type-checks against the real vocabulary** through the
+   build (`make lazy`): `red1a` (29 rules), `SN`, `whne_s`/`whnf_s`,
+   `LAZY_ENGINE`, `VM_ENGINE` with `vm_core_term`/`vm_core_env`.
+5. **Build seeding**: `.vo` files copied from `../Rocq4All-dev` (same
+   commit) are byte-identical to ones rebuilt here (md5 of `PCUICAst.vo`,
+   `PCUICDeepNormal.vo`, `utils.vo`), so executors may seed their
+   worktrees the same way (`rsync` the `.vo/.vos/.vok/.glob/.aux`, then
+   `touch` them, then `configure.sh local`); note that `configure.sh`
+   runs `make mrproper` and a later `make` may still rebuild `utils`/
+   `common` (it did here once, 5 min); `safechecker` stays consistent
+   because the rebuild is deterministic.

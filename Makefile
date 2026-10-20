@@ -1,5 +1,5 @@
 
-all: printconf pcuic safechecker template-pcuic
+all: printconf pcuic lazy safechecker template-pcuic
 
 -include Makefile.conf
 
@@ -12,7 +12,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: printconf all utils template-rocq template-pcuic pcuic erasure install uninstall html clean mrproper safechecker-plugin .merlin test-suite translations quotation
+.PHONY: printconf all utils template-rocq template-pcuic lazy pcuic erasure install uninstall html clean mrproper safechecker-plugin .merlin test-suite translations quotation
 
 printconf:
 ifeq '$(METAROCQ_CONFIG)' 'local'
@@ -33,6 +33,7 @@ install: all
 	$(MAKE) -C safechecker install
 	$(MAKE) -C template-rocq install
 	$(MAKE) -C template-pcuic install
+	$(MAKE) -C lazy install
 
 uninstall:
 	$(MAKE) -C utils uninstall
@@ -41,6 +42,7 @@ uninstall:
 	$(MAKE) -C safechecker uninstall
 	$(MAKE) -C template-rocq uninstall
 	$(MAKE) -C template-pcuic uninstall
+	$(MAKE) -C lazy uninstall
 
 html: all
 	"rocq doc" --multi-index -toc -utf8 -html \
@@ -64,6 +66,7 @@ clean:
 	$(MAKE) -C safechecker clean
 	$(MAKE) -C template-rocq clean
 	$(MAKE) -C template-pcuic clean
+	$(MAKE) -C lazy clean
 
 vos:
 	$(MAKE) -C utils
@@ -72,6 +75,7 @@ vos:
 	$(MAKE) -C safechecker vos
 	$(MAKE) -C template-rocq vos
 	$(MAKE) -C template-pcuic vos
+	$(MAKE) -C lazy vos
 
 quick:
 	$(MAKE) -C utils
@@ -88,6 +92,7 @@ mrproper:
 	$(MAKE) -C safechecker mrproper
 	$(MAKE) -C template-rocq mrproper
 	$(MAKE) -C template-pcuic mrproper
+	$(MAKE) -C lazy mrproper
 
 .merlin:
 	$(MAKE) -C utils .merlin
@@ -96,6 +101,7 @@ mrproper:
 	$(MAKE) -C safechecker .merlin
 	$(MAKE) -C template-rocq .merlin
 	$(MAKE) -C template-pcuic .merlin
+	$(MAKE) -C lazy .merlin
 
 utils:
 	$(MAKE) -C utils
@@ -112,7 +118,10 @@ template-rocq: common
 template-pcuic: pcuic template-rocq
 	$(MAKE) -C template-pcuic
 
-safechecker: pcuic template-pcuic
+lazy: template-pcuic
+	$(MAKE) -C lazy
+
+safechecker: pcuic template-pcuic lazy
 	$(MAKE) -C safechecker
 
 ci-local-noclean:
