@@ -697,3 +697,15 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
 
    Each extension replaces a LIMIT `None` in the block and adds a case to
    `lv_frames`/`lv_neutral_step`.
+7. **Porting to spec v6** (`holds P Γ v t`, coordinator heads-up after the
+   run). The proofs touch `means` only through the toolkit of
+   `ValueDriverSound.v` Part 1 and through `vctx_ok`, so the port is
+   mechanical:
+   - Make `vctx_ok`/`lv_*` take `holds` where they now take `L.means`.
+   - `means_lift`/`means_fresh` become `holds_lift`/`fresh_holds`.
+   - The entry point uses `load_holds`.
+   - Every clause use (`whnf_origin`, `apply_means`, `inject_means`,
+     `unfold1_means`, `view_means_x`, `apply_closure_means`) produces and
+     consumes `holds`. `holds_means` gives the `decode` equation where the view
+     inversions need one.
+   - G1 disappears into `holds_lift`. G2 and G3 must still be in v6.
