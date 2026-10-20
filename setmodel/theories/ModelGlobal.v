@@ -141,13 +141,14 @@ Lemma sound_in {cf : checker_flags} (Σ : global_env) φ :
   env_model Σ -> no_inductives Σ ->
   (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
-     Pcu (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
+     Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof.
   intros hm hni. apply model_sound.
+  all: try (intros *; intros hd; exfalso; exact (no_inductives_declared _ _ _ hni (proj1 hd))).
   - apply genv_of_ok.
-  - exact hni.
   - intros c cb u v γ hc hu hv. destruct (em_type _ hm φ c cb u v γ hc hu hv) as [h]. exact h.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
+  - intros mfix h. exact (no_inductives_wf_fixpoint _ _ hni h).
 Qed.
 
 (** The valuation a constant's body is interpreted at satisfies the
