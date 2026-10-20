@@ -6,3 +6,4 @@ theories/ExportCodec.v
 theories/ExportAtoms.v
 theories/ExportTerm.v
 theories/ExportEnv.v
+theories/ExportTests.v

@@ -628,3 +628,159 @@ Proof.
   rewrite e, p2 in p1. assert (canon_env Σ1 = canon_env Σ2) as e' by congruence.
   transitivity (canon_env Σ2); [rewrite <- e'; apply env_equiv_canon|symmetry; apply env_equiv_canon].
 Qed.
+
+(** ** Deciding [env_equiv] by printing
+
+    Conversely to T2, equivalent environments print to the same tokens:
+    the printer reads the universe sets only through their (sorted)
+    [elements].  So comparing printed token lists decides [env_equiv] on
+    exportable environments. *)
+
+Lemma eqlistA_eq {A} (l l' : list A) : eqlistA eq l l' -> l = l'.
+Proof. induction 1; congruence. Qed.
+
+Lemma levels_elements_equal ls ls' : LevelSet.Equal ls ls' -> LevelSet.elements ls = LevelSet.elements ls'.
+Proof.
+  intros h. apply eqlistA_eq, LevelSetOrdProp.sort_equivlistA_eqlistA; try apply LevelSet.elements_spec2.
+  intros x. rewrite !LevelSet.elements_spec1. apply h.
+Qed.
+
+Lemma cstrs_elements_equal cs cs' :
+  UnivConstraintSet.Equal cs cs' -> UnivConstraintSet.elements cs = UnivConstraintSet.elements cs'.
+Proof.
+  intros h. apply eqlistA_eq, UnivConstraintSetOrdProp.sort_equivlistA_eqlistA;
+    try apply UnivConstraintSet.elements_spec2.
+  intros x. rewrite !UnivConstraintSet.elements_spec1. apply h.
+Qed.
+
+Lemma enc_univdecl_ext u u' rest : univdecl_equiv u u' -> enc_univdecl u rest = enc_univdecl u' rest.
+Proof.
+  destruct u as [|[ns cs]], u' as [|[ns' cs']]; cbn; try contradiction; [reflexivity|].
+  intros [<- h]. change (enc c_cstrs cs rest) with (enc (c_llist c_constraint) (UnivConstraintSet.elements cs) rest).
+  change (enc c_cstrs cs' rest) with (enc (c_llist c_constraint) (UnivConstraintSet.elements cs') rest).
+  now rewrite (cstrs_elements_equal cs cs' h).
+Qed.
+
+Lemma enc_cst_line_ext tb kn i ob u u' r rest :
+  univdecl_equiv u u' ->
+  enc (c_cst_line tb) (kn, (i, (ob, (u, r)))) rest = enc (c_cst_line tb) (kn, (i, (ob, (u', r)))) rest.
+Proof.
+  intros h.
+  change (enc (c_cst_line tb) (kn, (i, (ob, (u, r)))) rest) with
+    (enc c_kername kn (enc (c_ref tb) i (enc (c_option (c_ref tb)) ob (enc_univdecl u (enc c_relevance r rest))))).
+  change (enc (c_cst_line tb) (kn, (i, (ob, (u', r)))) rest) with
+    (enc c_kername kn (enc (c_ref tb) i (enc (c_option (c_ref tb)) ob (enc_univdecl u' (enc c_relevance r rest))))).
+  now rewrite (enc_univdecl_ext u u' _ h).
+Qed.
+
+Lemma enc_mib_line_ext tb kn fin np ctx bodies u u' var rest :
+  univdecl_equiv u u' ->
+  enc (c_mib_line tb) (kn, (fin, (np, (ctx, (bodies, (u, var)))))) rest =
+  enc (c_mib_line tb) (kn, (fin, (np, (ctx, (bodies, (u', var)))))) rest.
+Proof.
+  intros h.
+  change (enc (c_mib_line tb) (kn, (fin, (np, (ctx, (bodies, (u, var)))))) rest) with
+    (enc c_kername kn (enc c_finite fin (enc c_nat np (enc (c_ctx (c_ref tb)) ctx
+       (enc (c_list (c_ibody (c_ref tb))) bodies (enc_univdecl u (enc c_ovariance var rest))))))).
+  change (enc (c_mib_line tb) (kn, (fin, (np, (ctx, (bodies, (u', var)))))) rest) with
+    (enc c_kername kn (enc c_finite fin (enc c_nat np (enc (c_ctx (c_ref tb)) ctx
+       (enc (c_list (c_ibody (c_ref tb))) bodies (enc_univdecl u' (enc c_ovariance var rest))))))).
+  now rewrite (enc_univdecl_ext u u' _ h).
+Qed.
+
+Lemma print_decl_ext kd kd' ws : kdecl_equiv kd kd' -> print_decl kd ws = print_decl kd' ws.
+Proof.
+  destruct kd as [kn d], kd' as [kn' d']. intros [e h]; cbn in e, h; subst kn'.
+  destruct d as [c|m], d' as [c'|m']; cbn in h; try contradiction; cbn [print_decl snd fst].
+  - destruct c as [ty b u r], c' as [ty' b' u' r'].
+    destruct h as (e1 & e2 & h & e4); cbn in e1, e2, h, e4; subst.
+    unfold cstW, pairW, retW; cbn [cst_type cst_body cst_universes cst_relevance].
+    match goal with |- context [print_term ?t ws] => destruct (print_term t ws) as [ws1 i] end.
+    match goal with |- context [optW print_term ?o ws1] => destruct (optW print_term o ws1) as [ws2 ob] end.
+    unfold emit_line. now rewrite (enc_cst_line_ext empty_table kn i ob u u' _ [TNl] h).
+  - destruct m as [fin np ps bs u var], m' as [fin' np' ps' bs' u' var'].
+    destruct h as (e1 & e2 & e3 & e4 & h & e6); cbn in e1, e2, e3, e4, h, e6; subst.
+    unfold mibW, pairW, retW; cbn [ind_finite ind_npars ind_params ind_bodies ind_universes ind_variance].
+    match goal with |- context [ctxW ?g ws] => destruct (ctxW g ws) as [ws1 ctx] end.
+    match goal with |- context [listW ibodyW ?l ws1] => destruct (listW ibodyW l ws1) as [ws2 bods] end.
+    unfold emit_line. now rewrite (enc_mib_line_ext empty_table kn _ _ ctx bods u u' _ [TNl] h).
+Qed.
+
+Lemma Forall2_rev {A B} (P : A -> B -> Prop) l l' : Forall2 P l l' -> Forall2 P (List.rev l) (List.rev l').
+Proof. induction 1; cbn; [constructor|]. apply Forall2_app; auto. Qed.
+
+Lemma print_decls_ext decls decls' ws :
+  Forall2 kdecl_equiv decls decls' -> print_decls decls ws = print_decls decls' ws.
+Proof.
+  intros h. unfold print_decls, List.rev'. rewrite <- !List.rev_alt.
+  apply Forall2_rev in h. induction h in ws |- *; cbn; [reflexivity|].
+  rewrite (print_decl_ext x y ws H). apply IHh.
+Qed.
+
+Lemma print_env_tokens_ext Σ Σ' : env_equiv Σ Σ' -> print_env_tokens Σ = print_env_tokens Σ'.
+Proof.
+  intros (h1 & h2 & h3 & h4). unfold print_env_tokens.
+  rewrite (print_decls_ext _ _ _ h3). do 3 f_equal. unfold print_header. rewrite h4.
+  destruct Σ as [[ls cs] decls retro], Σ' as [[ls' cs'] decls' retro']; cbn in *.
+  change (enc c_contextset (ls, cs)) with (enc (c_llist c_level) (LevelSet.elements ls) ∘
+    enc (c_llist c_constraint) (UnivConstraintSet.elements cs)).
+  change (enc c_contextset (ls', cs')) with (enc (c_llist c_level) (LevelSet.elements ls') ∘
+    enc (c_llist c_constraint) (UnivConstraintSet.elements cs')).
+  now rewrite (levels_elements_equal _ _ h1), (cstrs_elements_equal _ _ h2).
+Qed.
+
+Definition token_eqb (t u : token) : bool :=
+  match t, u with
+  | TNum n, TNum m => N.eqb n m
+  | TStr s, TStr s' => ReflectEq.eqb s s'
+  | TKw k, TKw k' => keyword_eqb k k'
+  | TNl, TNl => true
+  | _, _ => false
+  end.
+
+Lemma token_eqb_spec t u : reflect (t = u) (token_eqb t u).
+Proof.
+  destruct t, u; cbn; try (constructor; discriminate).
+  - destruct (N.eqb_spec n n0); constructor; congruence.
+  - destruct (ReflectEq.eqb_specT s s0); constructor; congruence.
+  - destruct (keyword_eqb_spec k k0); constructor; congruence.
+  - now constructor.
+Qed.
+
+Fixpoint tokens_eqb (l l' : list token) : bool :=
+  match l, l' with
+  | [], [] => true
+  | t :: l, t' :: l' => token_eqb t t' && tokens_eqb l l'
+  | _, _ => false
+  end.
+
+Lemma tokens_eqb_spec l l' : reflect (l = l') (tokens_eqb l l').
+Proof.
+  induction l as [|t l ih] in l' |- *; destruct l' as [|t' l']; cbn; try (constructor; discriminate).
+  - now constructor.
+  - destruct (token_eqb_spec t t'); cbn; [|constructor; congruence].
+    destruct (ih l'); constructor; congruence.
+Qed.
+
+Definition env_equiv_dec (Σ Σ' : global_env) : bool :=
+  tokens_eqb (print_env_tokens Σ) (print_env_tokens Σ').
+
+Lemma print_env_tokens_injective Σ1 Σ2 :
+  exportable_env Σ1 = true -> exportable_env Σ2 = true ->
+  print_env_tokens Σ1 = print_env_tokens Σ2 -> env_equiv Σ1 Σ2.
+Proof.
+  intros h1 h2 e.
+  pose proof (parse_print_env_tokens Σ1 h1) as p1. pose proof (parse_print_env_tokens Σ2 h2) as p2.
+  rewrite e, p2 in p1. assert (canon_env Σ1 = canon_env Σ2) as e' by congruence.
+  transitivity (canon_env Σ2); [rewrite <- e'; apply env_equiv_canon|symmetry; apply env_equiv_canon].
+Qed.
+
+Theorem env_equiv_dec_spec Σ Σ' :
+  exportable_env Σ = true -> exportable_env Σ' = true ->
+  env_equiv_dec Σ Σ' = true <-> env_equiv Σ Σ'.
+Proof.
+  intros h h'. unfold env_equiv_dec.
+  destruct (tokens_eqb_spec (print_env_tokens Σ) (print_env_tokens Σ')) as [e|ne]; split; try easy.
+  - intros _. now apply print_env_tokens_injective.
+  - intros he. exfalso. now apply ne, print_env_tokens_ext.
+Qed.
