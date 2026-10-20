@@ -32,6 +32,8 @@ il2/Thunk.v
 
 theories/TemplateRed.v
 theories/OriginSyntactic.v
+theories/LazyAstLemmas.v
+theories/LazyReflect.v
 il2/ILLazySound.v
 il2/ILLazyMono.v
 il2/ILLazyTermBase.v
