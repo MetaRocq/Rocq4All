@@ -1,3 +1,4 @@
+-arg -w -arg -register-all
 -R theories MetaRocq.Lazy
 -R il2 IL2
 -R ../utils/theories MetaRocq.Utils
@@ -9,10 +10,7 @@
 theories/EngineSpec.v
 
 il2/IL.v
-il2/ILAcyc.v
-il2/ILAcycBase.v
 il2/ILDecode.v
-il2/ILGlobals.v
 il2/ILHeap.v
 il2/ILInv.v
 il2/ILLazyDecode.v
@@ -26,11 +24,6 @@ il2/ILLazyTermBase.v
 il2/ILLazyTermInst.v
 il2/ILMachine.v
 il2/ILRed.v
-il2/ILRunEnd.v
-il2/ILSim.v
-il2/ILSimRows.v
 il2/ILStepCalc.v
-il2/ILStepHeap.v
 il2/ILStepLemmas.v
-il2/ILStrong.v
 il2/Thunk.v
