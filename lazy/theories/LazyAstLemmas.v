@@ -484,3 +484,84 @@ Proof.
     destruct Hx as [Ht Hb]. bsplit'. rewrite Nat.add_assoc in *. f_equal; auto.
   - f_equal; auto. map_ih2. auto.
 Qed.
+
+(** ** Closedness under [subst_instance], [lift], [subst] *)
+
+Lemma forallb_map_ext_Forall {A B} (p : B -> bool) (f : A -> B) (q : A -> bool) l :
+  Forall (fun x => p (f x) = q x) l -> forallb p (map f l) = forallb q l.
+Proof. induction 1; cbn; congruence. Qed.
+
+Lemma closedn_subst_instance : forall t k u, closedn k (subst_instance u t) = closedn k t.
+Proof.
+  induction t using ast_ind; intros k0 u0; cbn; auto.
+  all: try (rewrite ?IHt, ?IHt1, ?IHt2, ?IHt3; reflexivity).
+  - apply forallb_map_ext_Forall. fmp. auto.
+  - rewrite IHt. f_equal. apply forallb_map_ext_Forall. fmp. auto.
+  - destruct p as [pu ps pc pr [pi|]]; cbn in *; unfold test_predicate; cbn.
+    + rewrite IHt0, IHt, (forallb_map_ext_Forall _ _ (closedn k0)) by (fmp; auto).
+      rewrite (forallb_map_ext_Forall _ _ (closedn k0)) by (specialize (H0 _ eq_refl); fmp; auto).
+      f_equal. apply forallb_map_ext_Forall. fmp. destruct x; unfold test_branch, map_branch; cbn in *. auto.
+    + rewrite IHt0, IHt, (forallb_map_ext_Forall _ _ (closedn k0)) by (fmp; auto).
+      f_equal. apply forallb_map_ext_Forall. fmp. destruct x; unfold test_branch, map_branch; cbn in *. auto.
+  - rewrite length_map. apply forallb_map_ext_Forall. fmp. destruct x, Hx; unfold test_def, map_def; cbn in *. congruence.
+  - rewrite length_map. apply forallb_map_ext_Forall. fmp. destruct x, Hx; unfold test_def, map_def; cbn in *. congruence.
+  - rewrite IHt1, IHt2. f_equal. f_equal. apply forallb_map_ext_Forall. fmp. auto.
+Qed.
+
+Lemma closedn_mkApps k f l : closedn k (mkApps f l) = closedn k f && forallb (closedn k) l.
+Proof.
+  destruct l as [|a l]; cbn; [now rewrite andb_true_r|]. destruct f; try reflexivity.
+  cbn. rewrite forallb_app. cbn. rewrite andb_assoc. reflexivity.
+Qed.
+
+Ltac bintro := repeat (apply andb_true_intro; split).
+
+Lemma closedn_lift : forall t n k i, i <= k -> closedn k t = true -> closedn (n + k) (lift n i t) = true.
+Proof.
+  induction t using ast_ind; intros n0 k0 i0 Hle Hc; cbn in Hc |- *; bsplit'; fall; bintro; auto.
+  all: try (rewrite <- Nat.add_succ_r; apply IHt2 || apply IHt3; auto; lia).
+  all: try (rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto; fail).
+  - apply Nat.ltb_lt in Hc. apply Nat.ltb_lt. destruct (Nat.leb_spec i0 n); lia.
+  - cbn. rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto.
+  - cbn. match goal with |- closedn ?a _ = _ => replace a with (n0 + (#|pcontext p| + k0)) by lia end. apply IHt; [lia|auto].
+  - cbn. destruct (pinvert p) eqn:E; cbn in *; [|reflexivity]. specialize (H0 _ eq_refl). fall.
+    rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto.
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x; unfold test_branch, map_branch in *; cbn in *.
+    match goal with |- closedn ?a _ = _ => replace a with (n0 + (#|bcontext| + k0)) by lia end. apply Hx; [lia|auto].
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x, Hx; unfold test_def, map_def in *; cbn in *. bsplit'.
+    rewrite length_map. bintro; auto. match goal with |- closedn ?a _ = _ => replace a with (n0 + (#|mfix| + k0)) by lia end. apply H1; [lia|auto].
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x, Hx; unfold test_def, map_def in *; cbn in *. bsplit'.
+    rewrite length_map. bintro; auto. match goal with |- closedn ?a _ = _ => replace a with (n0 + (#|mfix| + k0)) by lia end. apply H1; [lia|auto].
+Qed.
+
+Lemma closedn_subst_gen : forall t s k k', forallb (closedn k') s = true -> closedn (k + #|s|) t = true -> closedn (k + k') (subst s k t) = true.
+Proof.
+  induction t using ast_ind; intros s0 k0 k' Hs Hc; cbn in Hc |- *; bsplit'; fall;
+    apply (proj2 (forallb_Forall_iff (closedn k') s0)) in Hs; bintro; auto.
+  all: try (rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto; fail).
+  all: try (change (S (k0 + k')) with (S k0 + k'); match goal with H : forall _, _ |- _ => solve [eapply H; eauto] end).
+  - apply Nat.ltb_lt in Hc. destruct (Nat.leb_spec k0 n).
+    + destruct (nth_error s0 (n - k0)) eqn:E; [|apply nth_error_None in E; lia].
+      apply closedn_lift; [lia|].
+      apply forallb_Forall_iff in Hs. eapply Forall_forall in Hs; [exact Hs|eapply nth_error_In; eauto].
+    + cbn. apply Nat.ltb_lt. lia.
+  - rewrite closedn_mkApps. bintro; auto. rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto.
+  - cbn. rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto.
+  - cbn. replace (#|pcontext p| + (k0 + k')) with ((#|pcontext p| + k0) + k') by lia.
+    apply IHt; auto. rewrite <- Nat.add_assoc. auto.
+  - cbn. destruct (pinvert p) eqn:E; cbn in *; [|reflexivity]. specialize (H0 _ eq_refl). fall.
+    apply (proj2 (forallb_Forall_iff (closedn k') s0)) in Hs.
+    rewrite forallb_map; apply forallb_Forall_iff; fmp2; eauto.
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x; unfold test_branch, map_branch in *; cbn in *.
+    replace (#|bcontext| + (k0 + k')) with ((#|bcontext| + k0) + k') by lia.
+    apply Hx; auto. rewrite <- Nat.add_assoc. auto.
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x, Hx; unfold test_def, map_def in *; cbn in *. bsplit'.
+    rewrite length_map. bintro; eauto. replace (#|mfix| + (k0 + k')) with ((#|mfix| + k0) + k') by lia.
+    apply H1; auto. rewrite <- Nat.add_assoc. auto.
+  - rewrite forallb_map; apply forallb_Forall_iff. fmp2. destruct x, Hx; unfold test_def, map_def in *; cbn in *. bsplit'.
+    rewrite length_map. bintro; eauto. replace (#|mfix| + (k0 + k')) with ((#|mfix| + k0) + k') by lia.
+    apply H1; auto. rewrite <- Nat.add_assoc. auto.
+Qed.
+
+Lemma closedn_subst t s k : forallb (closedn 0) s = true -> closedn (k + #|s|) t = true -> closedn k (subst s k t) = true.
+Proof. intros. pose proof (closedn_subst_gen t s k 0) as Hg. rewrite Nat.add_0_r in Hg. auto. Qed.
