@@ -671,4 +671,57 @@ Lemma interp_genv g g' v k t γ (P : kername -> bool) :
   wfm P k t -> genv_agree P g g' -> interp g v γ t ≡ interp g' v γ t.
 Proof. intros ht hg. destruct (interp_genv_box g g' v t P hg) as [h]. exact (h k γ ht). Qed.
 
+(** Two global interpretations that agree everywhere but on the inductives of
+    one block interpret the terms that do not mention that block alike. *)
+Lemma interp_genv_noocc_box g g' v t kn :
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g g' ->
+  Box (forall γ, no_ind_occ kn t -> interp g v γ t ≡ interp g' v γ t).
+Proof.
+  intros hc hg.
+  induction t using term_forall_list_ind; constructor; intros γ ht;
+    destruct hg as [_ [hi [hk hb]]]; cbn in *;
+    rtoProp; try reflexivity; try discriminate.
+  - destruct IHt1 as [IHt1], IHt2 as [IHt2].
+    destruct Sort.is_propositional.
+    + apply propPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+    + apply setPi_ext; [now apply IHt1|intros a _; now apply IHt2].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext; [now apply IHt1|intros a _; now apply IHt3].
+  - destruct IHt1 as [IHt1], IHt3 as [IHt3].
+    refine (trans (IHt3 _ ltac:(assumption)) _). apply interp_ext.
+    intros [|j0]; [now apply IHt1|reflexivity].
+  - destruct IHt3 as [IHt3], IHt4 as [IHt4].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app (IHt3 γ ltac:(assumption)) (IHt4 γ ltac:(assumption))).
+  - apply hc.
+  - refine (trans (fequal (g_ind g i u v) _) (hi i u v _ ltac:(assumption))).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+  - refine (trans (fequal (g_ctor g i n u v) _) (hk i n u v _ ltac:(assumption))).
+    apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+  - destruct X as [hpars _]. destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    change (case_val g v γ ind p l (map (interp g v γ) (pparams p)) (interp g v γ t) ≡
+            case_val g' v γ ind p l (map (interp g' v γ) (pparams p)) (interp g' v γ t)).
+    refine (trans (case_val_args _ _ _ _ _ _ _ _ _ _ _ _) _).
+    + apply map_eqS. solve_all. destruct a as [h]. constructor. now apply h.
+    + now apply IHt.
+    + unfold case_val. apply fequal. apply mapi_eqS. solve_all.
+      match goal with hb : Box _ |- _ => destruct hb as [h] end.
+      constructor. intros j.
+      refine (trans (h _ ltac:(assumption)) _). apply interp_ext.
+      intros j0. unfold ctx_env. destruct (j0 <? _); [|reflexivity].
+      exact (fequal (fun l => nth j0 l ∅) (hb (ci_ind ind) _ _ _ _ _ ltac:(assumption))).
+  - destruct IHt as [IHt].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
+Qed.
+
+Lemma interp_genv_noocc g g' v t γ kn :
+  (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g g' ->
+  no_ind_occ kn t -> interp g v γ t ≡ interp g' v γ t.
+Proof. intros hc hg ht. destruct (interp_genv_noocc_box g g' v t kn hc hg) as [h]. exact (h γ ht). Qed.
+
 End ModelInterp.
