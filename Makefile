@@ -1,5 +1,5 @@
 
-all: printconf pcuic lazy safechecker template-pcuic
+all: printconf pcuic safechecker lazy template-pcuic
 
 -include Makefile.conf
 
@@ -118,10 +118,10 @@ template-rocq: common
 template-pcuic: pcuic template-rocq
 	$(MAKE) -C template-pcuic
 
-lazy: template-pcuic
+lazy: safechecker
 	$(MAKE) -C lazy
 
-safechecker: pcuic template-pcuic lazy
+safechecker: pcuic template-pcuic
 	$(MAKE) -C safechecker
 
 ci-local-noclean:

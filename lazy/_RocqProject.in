@@ -5,6 +5,7 @@
 -R ../pcuic/theories MetaRocq.PCUIC
 -R ../template-rocq/theories MetaRocq.Template
 -R ../template-pcuic/theories MetaRocq.TemplatePCUIC
+-R ../safechecker/theories MetaRocq.SafeChecker
 
 theories/EngineSpec.v
 theories/LazyIndex.v
@@ -39,3 +40,6 @@ il2/ILStepHeap.v
 il2/ILStepLemmas.v
 il2/ILStrong.v
 il2/Thunk.v
+
+theories/TemplateRed.v
+theories/OriginSyntactic.v
