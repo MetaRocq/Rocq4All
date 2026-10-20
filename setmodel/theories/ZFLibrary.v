@@ -219,7 +219,7 @@ Definition setMkPair (a b : ZFSet) := { setSingl a ; {a ; b} }.
 Notation "⟨ a ; b ⟩" := (setMkPair a b) (at level 0).
 
 Definition setProd (A B : ZFSet) : ZFSet := { x ϵ 𝒫 (𝒫 (A ∪ B)) ∣ ∃ a ∈ A, ∃ b ∈ B, x ≡ ⟨ a ; b ⟩ }.
-Notation "A × B" := (setProd A B) (at level 26, right associativity).
+Notation "A ⨯ B" := (setProd A B) (at level 26, right associativity).
 
 Definition isSetFst (a x : ZFSet) : SProp := ∀ y ∈ x, a ∈ y.
 Definition setFstPair (A B : ZFSet) : ZFSet -> ZFSet := fun x => ι { a ϵ A ∣ isSetFst a x }.
@@ -227,7 +227,7 @@ Definition setFstPair (A B : ZFSet) : ZFSet -> ZFSet := fun x => ι { a ϵ A ∣
 Definition isSetSnd (a x : ZFSet) : SProp := exU ZFSet (fun y => y ∈ x ∧ a ∈ y).
 Definition setSndPair (A B : ZFSet) : ZFSet -> ZFSet := fun x => ι { b ϵ B ∣ isSetSnd b x }.
 
-Lemma setProd_typing (n : nat) {A B : ZFSet} (HA : A ∈ 𝕍 n) (HB : B ∈ 𝕍 n) : A × B ∈ 𝕍 n.
+Lemma setProd_typing (n : nat) {A B : ZFSet} (HA : A ∈ 𝕍 n) (HB : B ∈ 𝕍 n) : A ⨯ B ∈ 𝕍 n.
 Proof.
   unfold setProd. apply setComp_sorting. apply ZFuniv_power. apply ZFuniv_power.
   now apply setUnion_typing.
@@ -243,7 +243,7 @@ Proof.
     + right. apply (transpS (fun y => y ∈ B) (sym Hy)). assumption.
 Qed.
 
-Lemma setMkPair_typing {A B a b : ZFSet} : a ∈ A -> b ∈ B -> ⟨ a ; b ⟩ ∈ A × B.
+Lemma setMkPair_typing {A B a b : ZFSet} : a ∈ A -> b ∈ B -> ⟨ a ; b ⟩ ∈ A ⨯ B.
 Proof.
   intros Ha Hb. apply ZFincomp. split.
   - apply setMkPair_pretyping. exact Ha. exact Hb.
@@ -259,7 +259,7 @@ Proof.
   - now apply ZFuniv_pair.
 Qed.
 
-Lemma setFstPair_pretyping {A B x : ZFSet} (Hx : x ∈ A × B) : setFstPair A B x ∈ { a ϵ A ∣ isSetFst a x }.
+Lemma setFstPair_pretyping {A B x : ZFSet} (Hx : x ∈ A ⨯ B) : setFstPair A B x ∈ { a ϵ A ∣ isSetFst a x }.
 Proof.
   apply ZFindescr. apply ZFincomp in Hx.
   destruct Hx as [ Hx1 [ a [ Ha [ b [ Hb H ] ] ] ] ]. exists a. split.
@@ -273,12 +273,12 @@ Proof.
     specialize (Habs (setSingl a) Hsingla). apply inSetSingl in Habs. now symmetry.
 Qed.
 
-Lemma setFstPair_typing {A B x : ZFSet} (Hx : x ∈ A × B) : setFstPair A B x ∈ A.
+Lemma setFstPair_typing {A B x : ZFSet} (Hx : x ∈ A ⨯ B) : setFstPair A B x ∈ A.
 Proof.
   pose proof (setFstPair_pretyping Hx) as H. apply ZFincomp in H. exact (fstS H).
 Qed.
 
-Lemma setPairβ1' {A B a b : ZFSet} (Hab : ⟨ a ; b ⟩ ∈ A × B) : setFstPair A B ⟨ a ; b ⟩ ≡ a.
+Lemma setPairβ1' {A B a b : ZFSet} (Hab : ⟨ a ; b ⟩ ∈ A ⨯ B) : setFstPair A B ⟨ a ; b ⟩ ≡ a.
 Proof.
   set (x := setFstPair A B ⟨ a; b ⟩).
   pose proof (setFstPair_pretyping Hab) as Hx. change (x ∈ {a0 ϵ A ∣ isSetFst a0 ⟨ a ; b ⟩}) in Hx.
@@ -312,7 +312,7 @@ Proof.
     + now symmetry.
 Qed.
 
-Lemma setSndPair_pretyping {A B x : ZFSet} (Hx : x ∈ A × B) : setSndPair A B x ∈ { b ϵ B ∣ isSetSnd b x }.
+Lemma setSndPair_pretyping {A B x : ZFSet} (Hx : x ∈ A ⨯ B) : setSndPair A B x ∈ { b ϵ B ∣ isSetSnd b x }.
 Proof.
   apply ZFindescr. apply ZFincomp in Hx.
   destruct Hx as [ Hx1 [ a [ Ha [ b [ Hb H ] ] ] ] ].
@@ -330,12 +330,12 @@ Proof.
     apply (transpS (isSetSnd b') H) in Habs. now apply isSetSnd_unique in Habs.
 Qed.
 
-Lemma setSndPair_typing {A B x : ZFSet} (Hx : x ∈ A × B) : setSndPair A B x ∈ B.
+Lemma setSndPair_typing {A B x : ZFSet} (Hx : x ∈ A ⨯ B) : setSndPair A B x ∈ B.
 Proof.
   pose proof (setSndPair_pretyping Hx) as H. apply ZFincomp in H. exact (fstS H).
 Qed.
 
-Lemma setPairβ2' {A B a b : ZFSet} (Hab : ⟨ a ; b ⟩ ∈ A × B) : setSndPair A B ⟨ a ; b ⟩ ≡ b.
+Lemma setPairβ2' {A B a b : ZFSet} (Hab : ⟨ a ; b ⟩ ∈ A ⨯ B) : setSndPair A B ⟨ a ; b ⟩ ≡ b.
 Proof.
   set (b' := setSndPair A B ⟨ a ; b ⟩).
   pose proof (setSndPair_pretyping Hab) as Hb'. change (b' ∈ {b0 ϵ B ∣ isSetSnd b0 ⟨ a ; b ⟩}) in Hb'.
@@ -358,7 +358,7 @@ Proof.
   exact (setPairβ2' (setMkPair_typing Ha Hb)).
 Qed.
 
-Lemma setPairη {A B x : ZFSet} (Hx : x ∈ A × B) : x ≡ ⟨ setFstPair A B x ; setSndPair A B x ⟩.
+Lemma setPairη {A B x : ZFSet} (Hx : x ∈ A ⨯ B) : x ≡ ⟨ setFstPair A B x ; setSndPair A B x ⟩.
 Proof.
   apply ZFincomp in Hx. destruct Hx as [ Hx [ a [ Ha [ b [ Hb H ] ] ] ] ].
   apply (transpS (fun y => y ≡ ⟨ setFstPair A B y; setSndPair A B y ⟩) (sym H)). clear x Hx H.
@@ -367,7 +367,7 @@ Proof.
   reflexivity.
 Qed.
 
-Lemma setMkPair_detyping {A B a b : ZFSet} : ⟨ a ; b ⟩ ∈ A × B -> a ∈ A ∧ b ∈ B.
+Lemma setMkPair_detyping {A B a b : ZFSet} : ⟨ a ; b ⟩ ∈ A ⨯ B -> a ∈ A ∧ b ∈ B.
 Proof.
   intro H. split.
   - assert (setFstPair A B ⟨ a ; b ⟩ ≡ a) as Ha.
@@ -378,10 +378,10 @@ Proof.
     refine (transpS (fun X => X ∈ B) Hb _). now apply setSndPair_typing.
 Qed.
 
-Lemma setProd_incl {A B C D : ZFSet} : A ⊂ C -> B ⊂ D -> A × B ⊂ C × D.
+Lemma setProd_incl {A B C D : ZFSet} : A ⊂ C -> B ⊂ D -> A ⨯ B ⊂ C ⨯ D.
 Proof.
   intros H1 H2 x Hx. pose proof (setPairη Hx).
-  refine (transpS (fun X => X ∈ C × D) (sym H) _). clear H.
+  refine (transpS (fun X => X ∈ C ⨯ D) (sym H) _). clear H.
   apply setMkPair_typing.
   - assert (setFstPair A B x ∈ A) as H. { now apply setFstPair_typing. } now apply H1. 
   - assert (setSndPair A B x ∈ B) as H. { now apply setSndPair_typing. } now apply H2. 
@@ -436,7 +436,7 @@ Qed.
 (* Sigma types *)
 
 Definition setSigma (n : nat) (A : ZFSet) (B : ZFSet -> ZFSet) : ZFSet :=
-  { x ϵ (A × setFamUnion n A B) ∣ setSndPair A (setFamUnion n A B) x ∈ B (setFstPair A (setFamUnion n A B) x) }.
+  { x ϵ (A ⨯ setFamUnion n A B) ∣ setSndPair A (setFamUnion n A B) x ∈ B (setFstPair A (setFamUnion n A B) x) }.
 
 Definition setMkSigma (a b : ZFSet) := ⟨ a ; b ⟩.
 Definition setFstSigma (n : nat) (A : ZFSet) (B : ZFSet -> ZFSet) (x : ZFSet) : ZFSet :=
@@ -449,13 +449,13 @@ Lemma setSigma_cong (n : nat) (A : ZFSet) {B1 B2 : ZFSet -> ZFSet} (HB : ∀ a �
 Proof.
   unfold setSigma. apply ZFext.
   - intros f Hf. apply ZFincomp in Hf. destruct Hf as [ Hf1 Hf2 ]. apply ZFincomp. split.
-    + refine (transpS (fun X => f ∈ A × X) _ Hf1). now apply setFamUnion_cong.
+    + refine (transpS (fun X => f ∈ A ⨯ X) _ Hf1). now apply setFamUnion_cong.
     + refine (transp2S (fun X Y => setSndPair A X f ∈ Y) _ _ Hf2). now apply setFamUnion_cong.
-      apply HB. apply setFstPair_typing. refine (transpS (fun X => f ∈ A × X) _ Hf1). now apply setFamUnion_cong.
+      apply HB. apply setFstPair_typing. refine (transpS (fun X => f ∈ A ⨯ X) _ Hf1). now apply setFamUnion_cong.
   - intros f Hf. apply ZFincomp in Hf. destruct Hf as [ Hf1 Hf2 ]. apply ZFincomp. split.
-    + refine (transpS (fun X => f ∈ A × X) (sym _) Hf1). now apply setFamUnion_cong.
+    + refine (transpS (fun X => f ∈ A ⨯ X) (sym _) Hf1). now apply setFamUnion_cong.
     + refine (transp2S (fun X Y => setSndPair A X f ∈ Y) (sym _) (sym _) Hf2). now apply setFamUnion_cong.
-      apply HB. apply setFstPair_typing. refine (transpS (fun X => f ∈ A × X) _ Hf1). now apply setFamUnion_cong.
+      apply HB. apply setFstPair_typing. refine (transpS (fun X => f ∈ A ⨯ X) _ Hf1). now apply setFamUnion_cong.
 Qed.
 
 Lemma setMkSigma_typing {n : nat} {A a b : ZFSet} {B : ZFSet -> ZFSet} (HB : ∀ a ∈ A, B a ∈ 𝕍 n) (Ha : a ∈ A) (Hb : b ∈ B a)
@@ -518,7 +518,7 @@ Proof.
 Qed.
 
 Lemma setSigma_pretyping (n : nat) {A : ZFSet} {B : ZFSet -> ZFSet} (HA : A ∈ 𝕍 n) (HB : ∀ a ∈ A, B a ∈ 𝕍 n) :
-  setSigma n A B ⊂ A × 𝕍 n.
+  setSigma n A B ⊂ A ⨯ 𝕍 n.
 Proof.
   intros x Hx. apply ZFincomp in Hx.
   destruct Hx as [ Hx _ ]. unshelve eapply (setProd_incl _ _ x Hx).
@@ -537,12 +537,12 @@ Qed.
 
 Definition graphToRel (R : ZFSet) : setRel := fun a b => ⟨ a ; b ⟩ ∈ R.
 
-Definition setArr (A B : ZFSet) := { R ϵ 𝒫 (A × B) ∣ isFunRel A B (graphToRel R) }.
+Definition setArr (A B : ZFSet) := { R ϵ 𝒫 (A ⨯ B) ∣ isFunRel A B (graphToRel R) }.
 Notation "A ⇒ B" := (setArr A B) (at level 26, right associativity).
 
 Definition setAppArr (A B f x : ZFSet) := funRelApp A B (graphToRel f) x.
 
-Definition relToGraph (A B : ZFSet) (φ : setRel) : ZFSet := { x ϵ A × B ∣ φ (setFstPair A B x) (setSndPair A B x) }.
+Definition relToGraph (A B : ZFSet) (φ : setRel) : ZFSet := { x ϵ A ⨯ B ∣ φ (setFstPair A B x) (setSndPair A B x) }.
 
 Definition setIdArr (A : ZFSet) := relToGraph A A (fun x y => x ≡ y).
 
@@ -648,7 +648,7 @@ Proof.
   exact (setAppArr_inRel Hf (setFstPair_typing Hx)).
 Qed.
 
-Lemma inSetArr_r {A B f x : ZFSet} (Hf : f ∈ A ⇒ B) (Hx : x ∈ A × B) :
+Lemma inSetArr_r {A B f x : ZFSet} (Hf : f ∈ A ⇒ B) (Hx : x ∈ A ⨯ B) :
   setSndPair A B x ≡ setAppArr A B f (setFstPair A B x) -> x ∈ f.
 Proof.
   intro H. apply (transpS (fun f => x ∈ f) (graphToRelToGraph Hf)).
@@ -681,7 +681,7 @@ Proof.
     - intros x Hx. apply ZFinunion in Hx. destruct Hx as [ y [ Hy Hxy ] ].
       apply ZFincomp in Hy. destruct Hy as [ _ [ a [ Ha Hy ] ] ]. assert (x ≡ ⟨ a ; setAppArr A B f a ⟩).
       { apply inSetSingl. exact (transpS (fun X => x ∈ X) Hy Hxy). } apply (inSetArr_r Hf).
-      + refine (transpS (fun X => X ∈ A × B) (sym H) _).
+      + refine (transpS (fun X => X ∈ A ⨯ B) (sym H) _).
         apply setMkPair_typing. assumption. now apply setAppArr_typing.
       + refine (transpS (fun X => setSndPair A B X ≡ setAppArr A B f (setFstPair A B X)) (sym H) _).
         refine (trans _ _). apply setPairβ2. assumption. now apply setAppArr_typing.
