@@ -9,6 +9,8 @@
 theories/EngineSpec.v
 theories/LazyIndex.v
 theories/LazyFront.v
+theories/LazyReadback.v
+theories/LazyEngine.v
 
 il2/IL.v
 il2/ILAcyc.v
