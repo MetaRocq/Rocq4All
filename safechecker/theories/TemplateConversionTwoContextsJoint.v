@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction TemplateConversionTwoContextsValueReduction TemplateConversionTwoContextsFunctionReduction PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -153,7 +153,7 @@ Definition template_split_comparison_branch (request : template_partial_obligati
      template_split_sorted_value p = false /\
      match p.(origin_request).(problem_kind) with
      | CompareValue => template_split_value_neutral_frame wfΣ hInj hNorm hComparison p evidence selected = None /\
-         template_split_function_view wfΣ hInj hNorm hComparison p = None /\
+         template_split_function_view p = None /\
          template_split_record_view wfΣ hInj hNorm hComparison p = None /\
          template_split_constructor_view p = None /\
          template_split_cofix_view wfΣ hInj hNorm hComparison p = None /\
@@ -389,7 +389,7 @@ Proof.
                           eq_refl smaller T typed).
                     +++ intros Γ Δ t u residual selected smaller.
                         exact (earlier (principal_core (partial_neutral_between Γ Δ t u)) residual selected smaller).
-                --- destruct (template_split_function_view wfΣ hInj hNorm hComparison p)
+                --- destruct (template_split_function_view p)
                       as [function_frame|] eqn:functions.
                     +++ apply (template_split_function_frame_agreement wfΣ hInj hNorm hComparison declarations
                           p evidence represented value proof_sort function_frame).
