@@ -1017,6 +1017,214 @@ Section Sound.
       fold av. rw -hbsav. reflexivity.
   Qed.
 
+  (** ** Irrelevant iota *)
+
+  Context (hirr_prop : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    idecl.(ind_relevance) = Irrelevant -> Sort.is_propositional idecl.(ind_sort)).
+
+  Definition body_shape (Δ : context) : list bool :=
+    map (fun d => match d.(decl_body) with None => true | Some _ => false end) Δ.
+
+  Lemma body_shape_map_tel F T : body_shape (map_tel F T) = body_shape T.
+  Proof.
+    unfold body_shape, map_tel, mapi. generalize 0 as k.
+    induction T as [|d T IH]; intros k; cbn; [reflexivity|].
+    f_equal; [now destruct d as [? [] ? ?]|apply IH].
+  Qed.
+
+  Lemma body_shape_rev Δ : body_shape (List.rev Δ) = List.rev (body_shape Δ).
+  Proof. unfold body_shape. now rw List.map_rev. Qed.
+
+  Lemma body_shape_fold f Δ : body_shape (fold_context_k f Δ) = body_shape Δ.
+  Proof.
+    rw -(List.rev_involutive (fold_context_k f Δ)) body_shape_rev rev_fold_context_k
+       body_shape_map_tel body_shape_rev List.rev_involutive. reflexivity.
+  Qed.
+
+  Lemma body_shape_subst_instance u Δ : body_shape (subst_instance u Δ) = body_shape Δ.
+  Proof.
+    unfold body_shape. rw /subst_instance /subst_instance_context /map_context_su map_map.
+    apply map_ext. intros [? [] ? ?]; reflexivity.
+  Qed.
+
+  Lemma body_shape_map2 (nas : list aname) X :
+    #|nas| = #|X| -> body_shape (map2 set_binder_name nas X) = body_shape X.
+  Proof.
+    induction nas as [|na nas IH] in X |- *; destruct X as [|d X]; cbn; intros h; try lia;
+      [reflexivity|]. f_equal. apply IH. lia.
+  Qed.
+
+  Lemma body_shape_case_branch_context ci mdecl p (bnames : list aname) cdecl :
+    #|bnames| = #|cdecl.(cstr_args)| ->
+    body_shape (case_branch_context ci mdecl p bnames cdecl) = body_shape cdecl.(cstr_args).
+  Proof.
+    intros hl. unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen.
+    rw body_shape_map2; [now len|].
+    unfold inst_case_context, cstr_branch_context, expand_lets_ctx, expand_lets_k_ctx,
+      subst_context, lift_context.
+    rw body_shape_fold. rw body_shape_subst_instance. rw body_shape_fold. rw body_shape_fold. reflexivity.
+  Qed.
+
+  Lemma nth_error_body_shape Δ Δ' j d :
+    body_shape Δ = body_shape Δ' -> nth_error Δ j = Some d -> d.(decl_body) = None ->
+    exists d', nth_error Δ' j = Some d' /\ d'.(decl_body) = None.
+  Proof.
+    intros e hj hb.
+    have h1 : nth_error (body_shape Δ) j = Some true by (unfold body_shape; now rw nth_error_map hj /= hb).
+    rw e in h1. unfold body_shape in h1. rw nth_error_map in h1.
+    destruct (nth_error Δ' j) as [d'|]; cbn in h1; [|discriminate].
+    exists d'. split; [reflexivity|]. destruct (decl_body d'); [discriminate|reflexivity].
+  Qed.
+
+  Lemma skipn_repeat {A} (x : A) n m : skipn n (repeat x m) = repeat x (m - n).
+  Proof.
+    induction n as [|n IH] in m |- *; destruct m; cbn; auto.
+  Qed.
+
+  Lemma tenv_repeat_empty v Δ γ m j d :
+    nth_error Δ j = Some d -> d.(decl_body) = None ->
+    tenv g v (List.rev Δ) γ (repeat ∅ m) j ≡ ∅.
+  Proof.
+    induction Δ as [|d0 Δ IH] in j, m |- *; [destruct j; discriminate|].
+    intros hj hb. cbn [List.rev]. refine (trans (tenv_app _ _ _ _ _ _ j) _).
+    rw skipn_repeat. destruct j as [|j]; cbn in hj.
+    - injection hj as ->. destruct d as [na b ty s]; cbn in hb |- *. subst b.
+      destruct (m - _); reflexivity.
+    - destruct d0 as [na [b|] ty s]; cbn; apply IH; assumption.
+  Qed.
+
+  (** Every projection [make_projections] emits denotes [∅] when the value
+      of its record is [∅] and its branch reads an assumption at [∅]. *)
+  Lemma make_projections_empty v γ ci (c : term) pp pi pu pctx bctx ctx pre ctx_args :
+    ctx = pre ++ ctx_args ->
+    interp g v γ c ≡ ∅ ->
+    (forall j d, nth_error ctx j = Some d -> d.(decl_body) = None ->
+       ctx_env #|bctx| (g.(g_branch) ci.(ci_ind) 0 pu v (map (interp g v γ) pp) ∅) γ j ≡ ∅) ->
+    all_in (fun x => x ≡ ∅)
+      (map (interp g v γ) (make_projections ci c pp pi pu pctx bctx ctx ctx_args)).
+  Proof.
+    intros hctx hc hH. induction ctx_args as [|d rest IH] in pre, hctx |- *; cbn; [exact ttS|].
+    have IH' := IH (pre ++ [d]) ltac:(now rw -app_assoc).
+    destruct d as [na [b|] ty s]; cbn; [exact IH'|].
+    split; [|exact IH'].
+    destruct (Sort.is_propositional s); [reflexivity|].
+    refine (trans (fequal (fun x => case_sel x
+              [ctx_env #|bctx| (g_branch g (ci_ind ci) 0 pu v (map (interp g v γ) pp) x) γ
+                 (#|ctx| - S #|rest|)]) hc) _).
+    refine (trans (case_sel_empty _ _) _).
+    apply (hH _ {| decl_name := na; decl_body := None; decl_type := ty; decl_sort := s |}); [|reflexivity].
+    rw hctx nth_error_app2; [rw length_app; cbn; lia|].
+    replace (#|pre ++ _ :: rest| - S #|rest| - #|pre|) with 0 by (rw length_app; cbn; lia).
+    reflexivity.
+  Qed.
+
+  Lemma all_in_rev (P : ZFSet -> SProp) l : all_in P l -> all_in P (List.rev l).
+  Proof.
+    induction l as [|a l IH]; cbn; [easy|]. intros [h1 h2].
+    have h := IH h2. clear IH h2. induction (List.rev l) as [|b l' IH']; cbn in *.
+    - split; [exact h1|exact ttS].
+    - split; [exact (fstS h)|exact (IH' (sndS h))].
+  Qed.
+
+  Lemma sound_iota_irrel Γ pb ci mdecl idecl cdecl indices c p ps brs br :
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := case_motive predctx p in
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Irrelevant ->
+    (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+    Pty Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
+      Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
+      Σ Γ ci p ps mdecl idecl ptm brs ->
+    nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+    nth_error brs 0 = Some br ->
+    let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
+    let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
+                        p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 cbty.1) in
+    Pcu Γ pb (tCase ci p c brs) (iota_red 0 p (get_proj c) br) (case_type predctx p indices c).
+  Proof.
+    intros predctx ptm hd hirr hall [_ [hc]] hsc hbt hk0 hbr0 cbty ci_br get_proj.
+    destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
+                     not_cofinite no_eta indices_eq sort_eq].
+    destruct hbt as [wf_brs brs_ty].
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+    destruct (ctor_closed hcl hk0) as [hca _].
+    have hpp : #|p.(pparams)| = mdecl.(ind_npars) by apply wf_pred.
+    destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
+                (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hcs].
+    destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk0) as [br' [hbr' [heq [hwfl [[_ hbody] [_ hbrty]]]]]].
+    rw hbr0 in hbr'. injection hbr' as <-.
+    have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
+      by (rw (All2_length heq); apply cstr_branch_context_length).
+    have hass : context_assumptions br.(bcontext) = context_assumptions cdecl.(cstr_args).
+    { rw (eq_context_upto_names_context_assumptions _ _ heq). apply cstr_branch_context_assumptions. }
+    have hip := hirr_prop _ _ _ hd hirr.
+    have hs0 : Sort.is_propositional Sort.type0 = false by reflexivity.
+    have hbnl : #|forget_types br.(bcontext)| = #|cdecl.(cstr_args)| by (unfold forget_types; now len).
+    have hctxeq : cbty.1 = case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl
+      by apply case_branch_type_fst.
+    have hctxl : #|cbty.1| = #|cdecl.(cstr_args)|.
+    { rw hctxeq. unfold case_branch_context, case_branch_context_gen.
+      rw MRList.map2_length. unfold pre_case_branch_context_gen.
+      rw inst_case_context_length cstr_branch_context_length. lia. }
+    have hctxa : context_assumptions cbty.1 = context_assumptions cdecl.(cstr_args).
+    { have e := body_shape_case_branch_context ci.(ci_ind) mdecl p _ cdecl hbnl.
+      rw -hctxeq in e. clear -e. revert e. generalize (cstr_args cdecl) as Δ'. generalize cbty.1 as Δ.
+      induction Δ as [|d Δ IH]; destruct Δ' as [|d' Δ']; cbn; intros e; try discriminate; auto.
+      injection e as e1 e2. rw (IH _ e2).
+      destruct (decl_body d), (decl_body d'); cbn in *; congruence. }
+    constructor. intros v γ hv hγ.
+    set (pv := map (interp g v γ) (pparams p)).
+    set (cv := interp g v γ c).
+    pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
+    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd) hcm) as hcm'.
+    apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
+    destruct hcm' as [k [bs [hcv hfit]]].
+    unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl'|] eqn:hk;
+      [|destruct hfit].
+    have hk' := hsingle_ctors _ _ _ Sort.type0 k cdecl' hd hip hs0 (hall _) hk. subst k.
+    rw hk0 in hk. injection hk as <-.
+    destruct hfit as [hbl [hbs _]].
+    apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
+    have hall0 := hsingle_args _ _ _ Sort.type0 cdecl (puinst p) v pv bs hd hip hs0 (hall _) hk0 hcons hv hbs.
+    assert (hcv0 : cv ≡ ∅) by (unfold ctor_val in hcv; rw hip in hcv; exact hcv).
+    set (m := context_assumptions cdecl.(cstr_args)).
+    have hrep := all_empty_repeat _ _ hbl' hall0.
+    (* the projections *)
+    have hpl : #|skipn 0 (get_proj c)| = context_assumptions br.(bcontext).
+    { unfold get_proj. rw skipn_0 List.length_rev make_projections_length hctxa hass. reflexivity. }
+    assert (hproj : map (interp g v γ) (skipn 0 (get_proj c)) ≡ repeat ∅ m).
+    { rw skipn_0. unfold get_proj. rw List.map_rev.
+      apply sym, all_empty_repeat; [rw List.length_rev length_map make_projections_length hctxa; reflexivity|].
+      apply all_in_rev.
+      apply (make_projections_empty v γ ci_br c _ _ _ _ _ cbty.1 [] cbty.1 eq_refl hcv0).
+      intros j d hj hb. unfold ctx_env.
+      have hjl : j < #|cbty.1| by (now apply nth_error_Some_length in hj).
+      rw cstr_branch_context_length. rw (proj2 (Nat.ltb_lt j #|cstr_args cdecl|) ltac:(lia)).
+      apply (fequal (fun l => nth j l ∅)) in hrep.
+      refine (trans (fequal (fun l => nth j l ∅) (hbranch _ _ _ _ _ _ _ _ hd)) _).
+      unfold branch_sem. rw hk0. unfold branch_bs. rw hip. rw nth_map_seq; [lia|].
+      rw hctxeq in hj.
+      destruct (nth_error_body_shape _ _ _ _ (body_shape_case_branch_context _ _ _ _ _ hbnl) hj hb)
+        as [d' [hj' hb']].
+      exact (tenv_repeat_empty _ _ _ _ _ _ hj' hb'). }
+    set (E := branch_env v mdecl cdecl (puinst p) pv bs γ).
+    have hTE := icbc_branch_env v γ ci.(ci_ind) mdecl idecl p br 0 cdecl s bs hd hk0 hcs heq.
+    refine (trans _ (sym (iota_red_sem v γ 0 p (get_proj c) br hpl))).
+    refine (trans _ (sym (interp_ext _ _ _ _ _ (fun i => trans (fequal (fun l => tenv g v _ γ l i) (trans hproj hrep)) (hTE i))))).
+    rw interp_tCase.
+    destruct (Sort.is_propositional (psort p)) eqn:hps.
+    - have hsatE := branch_env_sat v γ Γ ci mdecl idecl p br 0 cdecl s bs hd hk0 hcs heq hwfl hv hγ hbs.
+      destruct hbody as [_ [hb]]. destruct hbrty as [_ [hty]].
+      have hmem := hb v E hv hsatE. have hT := hty v E hv hsatE.
+      cbn in hT. rw -sort_eq interp_sort_prop // in hT.
+      exact (sym (in_prop_empty _ _ hT hmem)).
+    - apply (case_select v γ ci p brs mdecl idecl 0 cdecl br bs pv cv ps hd hk0 hbr0 hbcl hbl'
+               ltac:(now rw -sort_eq) allowed_elim hcons hv hbs hcv).
+  Qed.
+
   Ltac ind_contra :=
     exfalso;
     match goal with
