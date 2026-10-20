@@ -22,7 +22,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
   PCUICTyping PCUICCumulativitySpec PCUICOnOne PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine
   PCUICAnnotatedProjection PCUICAlphaAdmissible PCUICBranchInstantiation
-  PCUICTelescopeWf PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICEquality.
+  PCUICTelescopeWf PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICEquality
+  PCUICGuardCondition.
 From MetaRocq.PCUIC Require Import PCUICConversionBoundary PCUICIrrelevantIota PCUICCaseInstantiation
   PCUICSubstitution PCUICAnnotatedBeta PCUICClosed.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICWeakeningTyp PCUICClosedTyp
@@ -1817,3 +1818,61 @@ Proof.
 Qed.
 
 End OriginTyped.
+
+(** ** The guard hypothesis, discharged
+
+    [red1a] embeds into [PCUICGuardCondition.red1_guard] (the two relations
+    have the same rules), and [GuardCheckerCorrect.guard_red1] says that the
+    guard is preserved by a [red1_guard] step of a (co)fixpoint block. *)
+Section GuardStability.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+Lemma red1a_red1_guard Γ t u : red1a Σ Γ t u -> red1_guard Σ Γ t u.
+Proof.
+  intro r. revert Γ t u r.
+  apply (red1a_rect_nested Σ (red1_guard Σ)); intros.
+  - apply rg_beta.
+  - apply rg_zeta.
+  - eapply rg_rel; eassumption.
+  - eapply rg_delta; eassumption.
+  - eapply rg_iota; eassumption.
+  - eapply rg_fix; eassumption.
+  - eapply rg_cofix_proj; eassumption.
+  - eapply rg_proj; eassumption.
+  - now apply rg_prod_l.
+  - now apply rg_prod_r.
+  - now apply rg_lam_l.
+  - now apply rg_lam_r.
+  - now apply rg_let_d.
+  - now apply rg_let_ty.
+  - now apply rg_let_b.
+  - now apply rg_app_l.
+  - now apply rg_app_r.
+  - apply rg_ind_arg. eapply OnOne2_impl; [eassumption|]. intros ? ? [_ h]; exact h.
+  - apply rg_construct_arg. eapply OnOne2_impl; [eassumption|]. intros ? ? [_ h]; exact h.
+  - apply rg_case_par. eapply OnOne2_impl; [eassumption|]. intros ? ? [_ h]; exact h.
+  - apply rg_case_ind. eapply OnOne2_impl; [eassumption|]. intros ? ? [_ h]; exact h.
+  - eapply rg_case_ret; eassumption.
+  - now apply rg_case_scr.
+  - eapply rg_case_br; eassumption.
+  - now apply rg_proj_c.
+  - apply rg_fix_ty. eapply OnOne2_impl; [eassumption|]. intros ? ? [[_ h] e]; exact (h, e).
+  - apply rg_fix_body. eapply OnOne2_impl; [eassumption|]. intros ? ? [[_ h] e]; exact (h, e).
+  - apply rg_cofix_ty. eapply OnOne2_impl; [eassumption|]. intros ? ? [[_ h] e]; exact (h, e).
+  - apply rg_cofix_body. eapply OnOne2_impl; [eassumption|]. intros ? ? [[_ h] e]; exact (h, e).
+Qed.
+
+Lemma guard_red1a_stable_holds : guard_red1a_stable (Σ := Σ).
+Proof.
+  intros Γ mfix mfix' idx. split; intros r hg.
+  - exact (guard_red1 Fix Σ Γ mfix mfix' idx (red1a_red1_guard _ _ _ r) hg).
+  - exact (guard_red1 CoFix Σ Γ mfix mfix' idx (red1a_red1_guard _ _ _ r) hg).
+Qed.
+
+End GuardStability.
+
+(** ** The typed origin lemma, modulo the parameter congruence of a case *)
+Theorem red1a_cumul_but_case_par {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hopen : red1a_open_cases (Σ := Σ)) Γ t u A :
+  typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
+Proof. exact (red1a_cumul_open wfΣ hInj (guard_red1a_stable_holds Σ) hopen Γ t u A). Qed.
