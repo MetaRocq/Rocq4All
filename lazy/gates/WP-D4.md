@@ -1,9 +1,9 @@
-# WP-D4 packet (run 1): L1, L2, L3 for `LazyEngine.reduce`
+# WP-D4 packet (runs 1-2): L1, L2, L3 for `LazyEngine.reduce`
 
 Branch `lp-D4` (from `lazy-port` 866e4e632, with lp-D2 merged at d1a7e4a46).
 Files: `lazy/theories/LazyEngineProofs.v`, `LazyEngineFrag.v`,
 `LazyEngineTyped.v`, `LazyEngineImpl.v` (wired at the end of `_RocqProject.in`).
-`EngineSpec.v` is unchanged (`git diff lazy-port -- lazy/theories/EngineSpec.v` is empty).
+`EngineSpec.v` is lazy-port's (`git diff lazy-port -- lazy/theories/EngineSpec.v` is empty); its spec_env fix is described below.
 
 ## Named theorems
 
@@ -42,19 +42,46 @@ Print Assumptions (all three): primitive-type axioms, `proof_irrelevance`,
 `Henv : LazyFrontRaw.env_raw decls` (D2 run 3: `env_raw` of the translated
 environment from `wf Σ`).
 
-## BLOCKER for `Module LazyEngineImpl : LAZY_ENGINE` (EngineSpec defect)
+## The instance (run 2)
 
-The `Axiom`s of `LAZY_ENGINE` are stated in `Section Spec` with
-`Context ... (wfΣ) (hInj) ... (translated)`; Rocq generalizes a section
-`Axiom`/`Parameter` only over the section variables its statement mentions.
-`Print LAZY_ENGINE` shows `reduce_origin : forall cf Σ declarations n Γ t A raw', ...`
-and `reduce_total : forall cf Σ declarations, SN Σ -> ...`: no `wf Σ`, no
-`Property1 Σ`, and no link between `declarations` and `Σ`. As stated they are
-false (take `declarations` unrelated to `Σ`). The same holds for `VM_ENGINE`.
-Fix (needs a reviewed EngineSpec edit): add the premises explicitly, e.g.
-`Axiom reduce_origin : wf Σ -> Property1 Σ -> trans_global_decls Σ.1.(declarations) = Some declarations -> forall n Γ t A raw', ...`
-(or mention the variables in the statements). The `_proof` theorems above have
-exactly those premises.
+`LazyEngineImpl.v`, end of file:
+
+```coq
+Module Type ENV_RAW.
+Axiom env_raw_of : forall {cf} {Σ : global_env_ext} {decls}, wf Σ ->
+  trans_global_decls Σ.1.(declarations) = Some decls -> LazyFrontRaw.env_raw decls.
+End ENV_RAW.
+
+Module LazyEngineImpl (H : ENV_RAW) : EngineSpec.LAZY_ENGINE.
+  Definition reduce := LazyEngine.reduce.
+  (* Section Spec, Context {cf} {Σ} {declarations}, Definition spec_env as in EngineSpec *)
+  Theorem reduce_origin : spec_env -> ...   (* reduce_origin_proof, H.env_raw_of *)
+  Theorem reduce_mono : ...                 (* reduce_mono_proof *)
+  Theorem reduce_total : spec_env -> SN Σ -> ...  (* reduce_total_proof, H.env_raw_of *)
+End LazyEngineImpl.
+```
+
+The functor parameter `ENV_RAW` is the ONE remaining hypothesis (WP-D2 run 3:
+`env_raw` of the translated environment from `wf Σ`). When it lands:
+`Module LazyEngineM := LazyEngineImpl D2Module`.
+
+Print Assumptions, with `ENV_RAW` instantiated by an axiomatic `HAx`
+(`Module I := LazyEngineImpl HAx`):
+- `I.reduce_origin`, `I.reduce_total`: primitive-type axioms,
+  `proof_irrelevance`, `guard_checking`, `guard_checking_correct`, `HAx.env_raw_of`;
+- `I.reduce_mono`: primitive-type axioms only.
+
+## EngineSpec diff (lazy-port d726a9b37, found by run 1; for the reviewer)
+
+The section `Axiom`s were generalized only over the `Context` variables they
+mention, so `wfΣ`, `hInj`, `translated` had silently disappeared and
+`reduce_origin`/`reduce_total` were unsatisfiable. Fix: both `Section Spec`s
+now have `Context {cf} {Σ} {declarations}` and
+`Definition spec_env : Type := wf Σ × Property1 Σ × (trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)`,
+and `spec_env ->` is the first premise of `reduce_origin`, `reduce_total`,
+`decide_sound`, `decide_complete`, `decide_total`. `reduce_mono`,
+`decide_mono`, `decide_outside`, `vm_fragment_core` unchanged.
+`git diff 866e4e632 lazy-port -- lazy/theories/EngineSpec.v` shows exactly this.
 
 ## Kernel pitfall
 

@@ -122,3 +122,50 @@ Proof.
 Qed.
 
 End Impl.
+
+(** ** The instance (milestone M2)
+
+    The one hypothesis left, WP-D2's: the translated environment of a
+    well-formed [Σ] is [env_raw] (D2 run 3).  It is the functor's
+    parameter until D2 lands; then [LazyEngineImpl] is applied to it. *)
+
+Module Type ENV_RAW.
+Axiom env_raw_of : forall {cf : checker_flags} {Σ : global_env_ext} {decls : Ast.Env.global_declarations},
+  wf Σ -> trans_global_decls Σ.1.(declarations) = Some decls -> LazyFrontRaw.env_raw decls.
+End ENV_RAW.
+
+Module LazyEngineImpl (H : ENV_RAW) : EngineSpec.LAZY_ENGINE.
+
+Definition reduce : nat -> Ast.Env.global_declarations -> Ast.Env.context -> Ast.term -> option Ast.term :=
+  LazyEngine.reduce.
+
+Section Spec.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+
+Definition spec_env : Type :=
+  wf Σ × Property1 Σ ×
+  (trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+
+Theorem reduce_origin : spec_env -> forall n Γ t A raw',
+  typing Σ Γ t A ->
+  reduce n declarations (trans_local Γ) (trans t) = Some raw' ->
+  ∥ ∑ u, (trans u = raw') × cumulSpec0 typing Σ Γ Conv t u A × EngineSpec.whnf_s Σ Γ u ∥.
+Proof.
+  intros (wfΣ & hInj & translated).
+  exact (reduce_origin_proof wfΣ hInj translated (H.env_raw_of wfΣ translated)).
+Qed.
+
+Theorem reduce_mono : forall n n' Γ raw raw',
+  n <= n' -> reduce n declarations Γ raw = Some raw' -> reduce n' declarations Γ raw = Some raw'.
+Proof. intros n n' Γ raw raw'. exact (LazyEngineProofs.reduce_mono_proof n n' declarations Γ raw raw'). Qed.
+
+Theorem reduce_total : spec_env -> EngineSpec.SN Σ -> forall Γ t A,
+  typing Σ Γ t A ->
+  exists n raw', reduce n declarations (trans_local Γ) (trans t) = Some raw'.
+Proof.
+  intros (wfΣ & hInj & translated).
+  exact (reduce_total_proof wfΣ hInj translated (H.env_raw_of wfΣ translated)).
+Qed.
+
+End Spec.
+End LazyEngineImpl.
