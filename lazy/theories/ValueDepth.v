@@ -228,3 +228,145 @@ Proof.
 Qed.
 
 End LeavesLift.
+
+(** ** 4. The tables at depth *)
+
+(** [k] binders entered below the loaded context; [ng] the program's
+    atom count (binder [i], counted from the loaded context outwards, is
+    the atom [ng + i]). *)
+Definition tb_at (T : tables) (ng k : nat) : tables :=
+  mktables
+    (fun a => match a with
+              | AHyp j => if Nat.ltb j k then ng + (k - 1 - j) else tb_atom T (AHyp (j - k))
+              | a => tb_atom T a
+              end)
+    (tb_ctor T) (tb_ind T) (tb_inst T) (tb_proj T)
+    (fun g => if Nat.ltb g ng then match tb_atom_of T g with AHyp j => AHyp (j + k) | a => a end
+              else AHyp (k - 1 - (g - ng)))
+    (tb_ctor_of T) (tb_ind_of T) (tb_inst_of T) (tb_proj_of T).
+
+Lemma tb_at_agree T ng k : tb_agree (tb_at T ng k) T.
+Proof.
+  unfold tb_agree. repeat split; try reflexivity.
+  intros a Ha. destruct a; cbn; try reflexivity. exfalso. exact (Ha j eq_refl).
+Qed.
+
+Lemma tb_at_lift T ng k : lift_all (tb_at T ng k) T k 0 0 0.
+Proof.
+  intros j. unfold trv, lvar. cbn [Nat.leb]. rewrite !Nat.sub_0_r.
+  destruct (Nat.ltb_spec (k + j) 0); [lia|]. destruct (Nat.ltb_spec j 0); [lia|].
+  cbn [tb_atom tb_at]. destruct (Nat.ltb_spec (k + j) k); [lia|]. do 3 f_equal. lia.
+Qed.
+
+(** The level clause: the [i]-th binder's atom reads back as [AHyp] of
+    its index at depth [k], i.e. [tRel (k - 1 - i)] at depth [0]
+    ([ValueSpec.fresh_means]: [tRel (d' - 1 - d)]). *)
+Lemma tb_at_level T ng k i : i < k -> tb_atom_of (tb_at T ng k) (ng + i) = AHyp (k - 1 - i).
+Proof.
+  intros Hi. cbn. destruct (Nat.ltb_spec (ng + i) ng); [lia|]. do 2 f_equal. lia.
+Qed.
+
+Lemma tb_at_binder T ng k j : j < k -> tb_atom (tb_at T ng k) (AHyp j) = ng + (k - 1 - j).
+Proof. intros Hj. cbn. destruct (Nat.ltb_spec j k); [reflexivity|lia]. Qed.
+
+Lemma tb_at_hyp T ng k j : k <= j -> tb_atom (tb_at T ng k) (AHyp j) = tb_atom T (AHyp (j - k)).
+Proof. intros Hj. cbn. destruct (Nat.ltb_spec j k); [lia|reflexivity]. Qed.
+
+(** The program-leaf predicate at depth: the binders, and the loaded
+    leaves with the hypotheses renamed. *)
+Definition L_at (L : leaf -> Prop) (k : nat) (l : leaf) : Prop :=
+  match l with
+  | Latom (AHyp j) => j < k \/ (k <= j /\ L (Latom (AHyp (j - k))))
+  | l => L l
+  end.
+
+Lemma L_at_lsh L k l : L l -> L_at L k (lsh k l).
+Proof.
+  intros H. destruct l as [[j| | | | |]| | | | |]; cbn; auto.
+  right. split; [lia|]. replace (j + k - k) with j by lia. exact H.
+Qed.
+
+Lemma L_at_nohyp L k l : L l -> (forall j, l <> Latom (AHyp j)) -> L_at L k l.
+Proof. intros H Hn. destruct l as [[j| | | | |]| | | | |]; cbn; auto. exfalso. exact (Hn j eq_refl). Qed.
+
+Lemma hyp_dec a : {j | a = AHyp j} + (forall j, a <> AHyp j).
+Proof. destruct a; try (right; intros j' E; discriminate E). left. exists j. reflexivity. Qed.
+
+Section FrontAt.
+Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (T : tables) (rd : readings)
+  (glob : nat -> il) (F : flags) (body : nat -> option T.term) (L : leaf -> Prop) (ng : nat).
+Hypothesis HE : LazyFrontEnv.env_ok Σ.
+Hypothesis FO : LazyFrontOk.front_ok Σ Γ lvl T rd glob F body L.
+(** the loaded atoms are below [ng] (the table membership, [iscoped]) *)
+Hypothesis Hng : forall a, L (Latom a) -> tb_atom T a < ng.
+(** atoms at or above [ng] have no δ body *)
+Hypothesis Hbody : forall g, ng <= g -> body g = None.
+
+Lemma atom_body_nohyp Δ a : (forall j, a <> AHyp j) -> atom_body Σ (Δ ++ Γ) a = atom_body Σ Γ a.
+Proof. intros H. destruct a; try reflexivity. exfalso. exact (H j eq_refl). Qed.
+
+(** **The device**: WP-D2's [front_ok] at the loaded context gives it at
+    every assumption extension [Δ ++ Γ], with the tables [tb_at] and the
+    leaves [L_at]: D1/D3/C3 then apply verbatim at depth [#|Δ| + #|Γ|]. *)
+Theorem front_ok_at Δ k : #|Δ| = k -> Forall (fun d => B.decl_body d = None) Δ ->
+  LazyFrontOk.front_ok Σ (Δ ++ Γ) lvl (tb_at T ng k) rd glob F body (L_at L k).
+Proof.
+  intros Ek HΔ.
+  pose proof (LazyFrontOk.fo_flags _ _ _ _ _ _ _ _ _ FO) as EF.
+  constructor; [|exact EF].
+  intros l Hl. pose proof (LazyFrontOk.fo_leaf _ _ _ _ _ _ _ _ _ FO) as FL.
+  destruct l as [a|i k' u|i b|u o|p|].
+  2-6: exact (FL _ Hl).
+  unfold LazyFrontOk.leaf_ok.
+  destruct (hyp_dec a) as [[j ->]|Hn].
+  - cbn in Hl. destruct Hl as [Hj|[Hj HL]].
+    + (* a binder of Δ: no body *)
+      split.
+      * cbn [LazyReadbackTrans.leaf_inv]. rewrite tb_at_binder by exact Hj. rewrite tb_at_level by lia. f_equal. lia.
+      * rewrite tb_at_binder by exact Hj.
+        assert (Eb : atom_body Σ (Δ ++ Γ) (AHyp j) = None).
+        { cbn. rewrite nth_error_app1 by lia. destruct (nth_error Δ j) as [d|] eqn:Ed.
+          - rewrite (proj1 (Forall_forall _ _) HΔ d (nth_error_In _ _ Ed)). reflexivity.
+          - apply nth_error_None in Ed. lia. }
+        rewrite Eb, EF. cbn. rewrite Hbody by lia. split; [reflexivity|]. discriminate.
+    + (* a hypothesis of Γ, renamed *)
+      destruct (FL _ HL) as [Hi [Hd Hb]]. cbn [LazyReadbackTrans.leaf_inv] in Hi.
+      pose proof (Hng _ HL) as Hg.
+      assert (Eab : atom_body Σ (Δ ++ Γ) (AHyp j) =
+                    option_map (T.lift k 0) (atom_body Σ Γ (AHyp (j - k)))).
+      { cbn. rewrite nth_error_app2 by lia. rewrite Ek.
+        change (@nth_error (B.context_decl term) Γ (j - k)) with (@nth_error E.context_decl Γ (j - k)). destruct (nth_error Γ (j - k)) as [d|]; [|reflexivity].
+        destruct (B.decl_body d) as [b|]; [|reflexivity]. cbn. f_equal.
+        rewrite simpl_lift by lia. f_equal. lia. }
+      split; [|split].
+      * cbn [LazyReadbackTrans.leaf_inv]. rewrite tb_at_hyp by exact Hj. cbn. destruct (Nat.ltb_spec (tb_atom T (AHyp (j - k))) ng); [|lia].
+        rewrite Hi. f_equal. lia.
+      * rewrite tb_at_hyp by exact Hj. rewrite Hd, Eab. destruct (atom_body Σ Γ (AHyp (j - k))); reflexivity.
+      * intros v Hv. rewrite Eab in Hv. destruct (atom_body Σ Γ (AHyp (j - k))) as [v0|] eqn:E0; [|discriminate].
+        injection Hv as <-. destruct (Hb v0 eq_refl) as (Hg0 & Hp0 & HL0 & _).
+        rewrite tb_at_hyp by exact Hj. split; [|split; [|split]].
+        -- rewrite Hg0. symmetry. apply (tr_lift2 Σ HE _ _ (tb_at_agree T ng k)). apply tb_at_lift.
+        -- rewrite LazyFrontRaw.pfrag_lift. exact Hp0.
+        -- rewrite (lv_lift_sh Σ HE lvl v0 0 k). apply Forall_map_intro. apply Forall_forall.
+           intros l' Hl'. apply L_at_lsh. exact (proj1 (Forall_forall _ _) HL0 l' Hl').
+        -- intros c u' E. discriminate.
+  - (* any other atom: the tables and the bodies are [T]'s and [Γ]'s *)
+    assert (HL : L (Latom a)) by (destruct a; try exact Hl; exfalso; exact (Hn j eq_refl)).
+    destruct (FL _ HL) as [Hi [Hd Hb]]. cbn [LazyReadbackTrans.leaf_inv] in Hi.
+    pose proof (Hng _ HL) as Hg.
+    assert (Ea : tb_atom (tb_at T ng k) a = tb_atom T a) by (apply (tb_at_agree T ng k), Hn).
+    split; [|split].
+    + cbn [LazyReadbackTrans.leaf_inv]. rewrite Ea. cbn. destruct (Nat.ltb_spec (tb_atom T a) ng); [|lia]. rewrite Hi.
+      destruct a; try reflexivity. exfalso. exact (Hn j eq_refl).
+    + rewrite Ea, atom_body_nohyp by exact Hn. exact Hd.
+    + intros v Hv. rewrite atom_body_nohyp in Hv by exact Hn. destruct (Hb v Hv) as (Hg0 & Hp0 & HL0 & Hc0).
+      assert (Hcl : T.closedn 0 v = true).
+      { destruct a as [j| |c u| | |]; try (cbn in Hv; discriminate).
+        - exfalso. exact (Hn j eq_refl).
+        - exact (Hc0 c u eq_refl). }
+      rewrite Ea. split; [|split; [exact Hp0|split; [|exact Hc0]]].
+      * rewrite Hg0. symmetry. apply (tr_closed_agree Σ HE _ _ (tb_at_agree T ng k)). exact Hcl.
+      * apply Forall_forall. intros l' Hl'. apply L_at_nohyp; [exact (proj1 (Forall_forall _ _) HL0 l' Hl')|].
+        intros j E. subst l'. exact (LazyFrontEnv.leaves_closed Σ HE lvl v 0 Hcl j Hl').
+Qed.
+End FrontAt.
