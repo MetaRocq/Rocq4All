@@ -323,7 +323,11 @@ machine rows.
   own subterms (`holds_clos` at `[vass na sA A]`, `fix_context`,
   `case_predicate_context`/`case_branch_context`) — no "equal erasures ⇒
   convertible" anywhere; `head_holds` folded in; `plug_holds` takes
-  `frames_of t0' K t'`.  `inject_holds` takes `subslet Σ Γ ts Ξ` and
+  `frames_of t0' K t'`.  v6.3 (review): `app_frame` (an unapplied
+  inductive/constructor has no `FApp` frame), `holds_conv_ctx` (held in
+  a convertible program context: V4's product case), `closure_subst_holds`
+  (k-ary instantiation along a `subslet`; `closure_inst_holds` dropped
+  as its k = 1 instance).  `inject_holds` takes `subslet Σ Γ ts Ξ` and
   `typing (Γ,,,Ξ) t T` (G10).  Totality is one clause, `load_total`, for
   the loaded goals relative to the load fuel, with `wf_local Σ Γ`
   (G8/G9); `whnf_total`/`apply_total` are gone (no verdict theorem
@@ -569,10 +573,13 @@ shape, under `DeepNormalizationIn` as today) and
 agreement theorems (two decided answers to one typed problem are both
 true-iff-convertible), as E1's `template_direct_fuel_consistent_engine`
 is — not a use of the mono clauses (which remain for the engine's own
-account).  Case/branch contexts with lets are compared through
-`closure_enter_holds` only when assumption-only; `view_of` states the
-branch closures at the real `case_branch_context`, so V5 (or V4'') adds
-the let-context entry clause if a benchmark row needs it.  The δ-lazy
+account).  **LIMIT (spec v6.3, C4):** case contexts with lets
+(`case_branch_context` with let-bound `cstr_args`, `case_predicate_context`
+with let-bound `ind_indices`) cannot be entered by `closure_enter_holds`
+(assumption-only) and Rocq4All has no `expand_lets` conversion lemma for
+another clause; the value driver answers `None` on such cases (the term
+driver handles them via `inst_case_branch_context`).  Recorded as a
+LIMIT, not a clause; V1 reports the rows it hits.  The δ-lazy
 loop's completeness: a `Some false` is issued only on two heads on which
 `unfold1` answered `Some None`, i.e. two `whnf_s` heads with no δ-redex
 and no cofix under projection (`unfold1_rigid`), the case the term-level
