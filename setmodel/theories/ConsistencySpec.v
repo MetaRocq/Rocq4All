@@ -10,9 +10,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     no closed proof of [forall P : SProp, P] (resp. [forall P : Prop, P] when
     the propositional sort is [Prop]).
 
-    The environment may declare inductive types that are variants, and
-    recursive inductive types that are propositions (see [only_supported]),
-    but no axioms (constants without a body).  As a
+    The environment may declare inductive types that are variants,
+    recursive inductive types that are propositions, and recursive inductive
+    types in [Type] whose recursive arguments are functions into the block
+    at uniform parameters (see [only_supported]), but no fixpoints (no block
+    is [Finite]) and no axioms (constants without a body).  As a
     corollary, no closed term inhabits a declared inductive type without
     constructors, in any sort. *)
 
@@ -103,7 +105,7 @@ Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
     mdecl.(ind_bodies).
 
 Definition supported_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  variant_decl kn mdecl \/ prop_block kn mdecl.
+  variant_decl kn mdecl \/ prop_block kn mdecl \/ rel_block kn mdecl.
 
 Definition only_supported (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with InductiveDecl mdecl => supported_decl d.1 mdecl | ConstantDecl _ => True end)

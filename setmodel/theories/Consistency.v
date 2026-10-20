@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelGlobal ConsistencySpec.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelBlocks ConsistencySpec.
 
 (** * Consistency, in every model of [IZFU]
 
@@ -13,7 +13,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelGlobal Consistency
 
 Module Consistency (Z : IZFU) : ConsistencySig.
 Import Z.
-Module Import M := ModelGlobal.ModelGlobal Z.
+Module Import M := ModelBlocks.ModelBlocks Z.
 Import L.
 
 Lemma consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
