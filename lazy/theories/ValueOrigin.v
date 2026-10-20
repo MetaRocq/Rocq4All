@@ -281,5 +281,128 @@ Proof.
   - exists r, B. split; [split; assumption|exact cru].
 Qed.
 
+(** **At δ off: the origin half.**  A value built by a δ-off run is well
+    formed at [nodelta F] and forces at [nodelta F]; [force_step] with
+    [nodelta_le] gives the convertible typed reduct and keeps the
+    invariant (at [nodelta F]).  The normality half at δ off
+    ([whnf_d false] = [whnf_s] or [flex_head]) is the remainder (packet,
+    §5). *)
+Theorem force_origin_off t A v x :
+  typing Σ Γ t A -> vrep (nodelta F) v t ->
+  ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
+  LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
+  ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × (x = canon (trans u)) ×
+      cumulSpec0 typing Σ Γ Conv t u A × typing Σ Γ u A × vrep_t (ILLazyMachine.force_val v) u ∥ /\
+  ILLazyInv.twf (nodelta F) mr glob (ILLazyMachine.force_val v) /\
+  ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false.
+Proof.
+  intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
+  pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
+  destruct (force_step (nodelta F) (nodelta_le F) s B v x hs HL Hw Hd Hne Hx)
+    as [[Hw' Hnt] [(r & u & (Hdr & -> & HLr & HLu) & csr & cru & hr & hu)]].
+  split; [|split; assumption].
+  pose proof (conv_at ht cst (cumul_Trans typing Σ Γ Conv s r u B (wf_local_closed_context (typing_wf_local ht)) csr cru)) as ctu.
+  constructor. exists u. split; [exact (canon_back hu HLu)|]. split; [reflexivity|].
+  split; [exact ctu|]. split; [exact (snd (cumul_typing wfΣ Γ Conv t u A ctu))|].
+  exists r, B. split; [split; assumption|exact cru].
+Qed.
+
 End Core.
 
+
+(** ** Part 4 — the value engine's [whnf] and VL1 on it
+
+    The plan's §2.2 definitions, isolated so that WP-V1's [ValueEngine.v]
+    re-targets them by [reflexivity]: a program [P] (a [lazy_prog] whose
+    hypothesis atoms are levels, plus the level base) and its tables at
+    each depth [tbd d] (Part 3's [tb_at]).  [whnf] at either flag set is
+    the forcing of the value: a thunk's suspension runs the machine at
+    the flags captured at its creation (plan §2.4), so the flag set is the
+    VALUE's, recorded by the invariant ([vrep F] or [vrep (nodelta F)]).
+    The [delta_loop] of §2.2 (δ on, on a δ-off value: [unfold1] iterated)
+    is VL1c's (WP-V3); on a value built at δ on it is the identity. *)
+
+Section Engine.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Local Abbreviation lvl := (LazyFront.front_level decls).
+
+Variables (P : LazyFront.lazy_prog) (tbd : nat -> LazyFront.tables).
+
+(** [decode P d] (plan §2.1): D3's readback, then [il_to_tterm] at the
+    tables of depth [d]. *)
+Definition vdecode (d : nat) (v : ILLazyMachine.tvalue) : option Ast.term :=
+  match LazyReadback.trbw v with
+  | Some x => Some (LazyReadback.il_to_tterm (tbd d) 0 x)
+  | None => None
+  end.
+
+(** [whnf delta n P v] on a value built at the flag set [delta] selects. *)
+Definition vwhnf (delta : bool) (n : nat) (v : ILLazyMachine.tvalue) : option ILLazyMachine.tvalue :=
+  let w := ILLazyMachine.force_val v in
+  if ILLazyMachine.is_bot w then None else Some w.
+
+Definition vflags (delta : bool) : ILRed.flags :=
+  if delta then LazyFront.lp_F P else nodelta (LazyFront.lp_F P).
+
+(** The program's facts at the context [Γ] (depth [#|Γ|]): WP-D2's
+    [front_ok] for the tables at that depth.  [load] gives them at the
+    loaded context; Part 3 at every assumption extension of it. *)
+Definition prog_at (Γ : context) (L : LazyFront.leaf -> Prop) : Prop :=
+  LazyFrontOk.front_ok decls (trans_local Γ) lvl (tbd #|Γ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P)
+    (LazyFront.lp_F P) (LazyFront.lp_body P) L /\
+  ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
+
+Definition vrep_at (Γ : context) (L : LazyFront.leaf -> Prop) (delta : bool) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
+  @vrep cf Σ decls Γ (tbd #|Γ|) (LazyFront.lp_glob P) L (LazyFront.lp_mr P) (vflags delta) v t.
+
+Lemma vrep_twf {Γ L delta v t} : vrep_at Γ L delta v t -> ILLazyInv.twf (vflags delta) (LazyFront.lp_mr P) (LazyFront.lp_glob P) v.
+Proof. intros [H _]. exact H. Qed.
+
+(** **VL1 at δ on**, [ValueSpec.whnf_origin]'s conclusion verbatim, under
+    the representation invariant (packet §4: the spec gap), and the
+    invariant re-established for the answer. *)
+Theorem vwhnf_origin_on n Γ L t A v v' :
+  prog_at Γ L -> vrep_at Γ L true v t ->
+  typing Σ Γ t A -> vdecode #|Γ| v = Some (trans t) ->
+  vwhnf true n v = Some v' ->
+  ∥ ∑ u, (vdecode #|Γ| v' = Some (trans u)) × cumulSpec0 typing Σ Γ Conv t u A × EngineSpec.whnf_s Σ Γ u ∥ /\
+  (exists u, vdecode #|Γ| v' = Some (trans u) /\ vrep_at Γ L true v' u).
+Proof.
+  intros [FO Emr] Hr ht _ Hw. unfold vwhnf in Hw.
+  destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
+  pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
+  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  destruct (force_origin wfΣ hInj translated Γ (tbd #|Γ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P) (LazyFront.lp_F P)
+    (LazyFront.lp_body P) L (LazyFront.lp_mr P) FO Emr t A v x ht Hr Hne Hx) as [[(u & Eu & ctu & hnf & hu & rep)] Hw''].
+  unfold vdecode. rewrite Hx, Eu. split.
+  - constructor. exists u. split; [reflexivity|]. split; assumption.
+  - exists u. split; [reflexivity|]. split; [exact Hw''|constructor; exact rep].
+Qed.
+
+(** **VL1 at δ off, origin half**: the answer means a typed term
+    convertible to [t]; the invariant is kept.  (The [whnf_d false]
+    normality is the remainder, packet §5.) *)
+Theorem vwhnf_origin_off n Γ L t A v v' :
+  prog_at Γ L -> vrep_at Γ L false v t ->
+  typing Σ Γ t A -> vdecode #|Γ| v = Some (trans t) ->
+  vwhnf false n v = Some v' ->
+  ∥ ∑ u, (vdecode #|Γ| v' = Some (trans u)) × cumulSpec0 typing Σ Γ Conv t u A ∥ /\
+  (exists u, vdecode #|Γ| v' = Some (trans u) /\ vrep_at Γ L false v' u).
+Proof.
+  intros [FO Emr] Hr ht _ Hw. unfold vwhnf in Hw.
+  destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
+  pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
+  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  destruct (force_origin_off wfΣ hInj translated Γ (tbd #|Γ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P) (LazyFront.lp_F P)
+    (LazyFront.lp_body P) L (LazyFront.lp_mr P) FO Emr t A v x ht Hr Hne Hx) as [[(u & Eu & _ & ctu & hu & rep)] [Hw'' _]].
+  unfold vdecode. rewrite Hx, Eu. split.
+  - constructor. exists u. split; [reflexivity|]. exact ctu.
+  - exists u. split; [reflexivity|]. split; [exact Hw''|constructor; exact rep].
+Qed.
+
+End Engine.
