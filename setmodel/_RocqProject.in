@@ -18,4 +18,5 @@ theories/ModelW.v
 theories/ModelRel.v
 theories/ModelGlobal.v
 theories/ModelRelBlock.v
+theories/ModelBlocks.v
 theories/Consistency.v
