@@ -1280,6 +1280,144 @@ Proof.
 Qed.
 End IotaIL.
 
+(** ** 9f. ι: the bridge between the branch contexts at the case's
+    parameters and at the parameters as relative indices *)
+
+Lemma bodies_map_si u (Γ : E.context) : bodies (B.map_context (subst_instance u) Γ) = map (option_map (subst_instance u)) (bodies Γ).
+Proof. unfold bodies, B.map_context. rewrite !map_map. reflexivity. Qed.
+
+Lemma bclosed_map_si k u bs : bclosed k (map (option_map (subst_instance u)) bs) = bclosed k bs.
+Proof. induction bs as [|[b|] bs IH]; cbn; rewrite ?length_map, ?IH, ?closedn_subst_instance; reflexivity. Qed.
+
+Lemma nassum_map_si u bs : nassum_b (map (option_map (subst_instance u)) bs) = nassum_b bs.
+Proof. induction bs as [|[b|] bs IH]; cbn; auto. Qed.
+
+Lemma bclosed_bsub k k' s bs : bclosed (k + #|s|) bs = true -> forallb (closedn k') s = true -> bclosed (k + k') (bsub s k bs) = true.
+Proof.
+  induction bs as [|b bs IH]; intros Hc Hs; cbn in *; auto. bsplit. rewrite IH by auto. cbn.
+  destruct b as [b|]; cbn; auto. rewrite length_bsub. rewrite Nat.add_assoc.
+  apply closedn_subst_gen; auto. rewrite <- Nat.add_assoc. exact H0.
+Qed.
+
+Lemma actx_closed k' bs rf : bclosed 0 bs = true -> #|rf| = nassum_b bs -> forallb (closedn k') rf = true ->
+  forallb (closedn k') (actx bs rf) = true.
+Proof.
+  revert rf; induction bs as [|[b|] bs IH]; intros rf Hc Hl Hr; cbn in *; bsplit; auto.
+  - rewrite IH by auto. rewrite andb_true_r. rewrite <- (Nat.add_0_l k'). apply closedn_subst_gen; [now apply IH|].
+    rewrite length_actx by auto. rewrite Nat.add_0_r in H0. exact H0.
+  - destruct rf; cbn in *; [discriminate|]. bsplit. rewrite H1. auto.
+Qed.
+
+Lemma block_values_closed kn u bodies' : forallb (closedn 0) (tred_block_values kn u bodies') = true.
+Proof.
+  unfold tred_block_values. rewrite forallb_rev. unfold mapi.
+  assert (H : forall n, forallb (closedn 0) (mapi_rec (fun i (_ : E.one_inductive_body) => tInd (mkInd kn i) u) bodies' n) = true).
+  { induction bodies'; intros n; cbn; auto. }
+  apply H.
+Qed.
+
+Lemma length_tred_subst_context σ k Γ : #|tred_subst_context σ k Γ| = #|Γ|.
+Proof. induction Γ; cbn; congruence. Qed.
+
+Lemma length_bodies Γ : #|bodies Γ| = #|Γ|.
+Proof. apply length_map. Qed.
+
+Lemma tred_context_names_ex names Γ Γ' Δ : tred_context_names names Γ = Some Δ -> #|Γ'| = #|Γ| ->
+  exists Δ', tred_context_names names Γ' = Some Δ' /\ bodies Δ' = bodies Γ'.
+Proof.
+  revert Γ Γ' Δ; induction names as [|na names IH]; intros [|d Γ] [|d' Γ'] Δ H Hl; cbn in *; try discriminate; try lia.
+  - exists []. auto.
+  - destruct (tred_context_names names Γ) eqn:E; cbn in H; [|discriminate].
+    destruct (IH _ Γ' _ E ltac:(lia)) as (Δ' & -> & Hb). eexists; split; [reflexivity|]. unfold bodies in *. cbn. f_equal. exact Hb.
+Qed.
+
+Lemma tred_context_values_length Δ args vals : tred_context_values Δ args = Some vals -> #|vals| = #|Δ|.
+Proof.
+  intros H. apply tred_context_values_actx in H as [Hl ->]. rewrite length_actx; [apply length_bodies|].
+  rewrite List.length_rev. exact Hl.
+Qed.
+
+Section Iota.
+Variables (Σ : E.global_declarations) (tb : tables) (l : nat).
+Local Abbreviation tsS := (trans_at Σ tb (S l) strict_policy).
+Local Abbreviation tsl := (trans_at Σ tb l strict_policy).
+
+Lemma iota_contract d ind md cd u P I names FR cargs npar :
+  bclosed 0 (bodies md.(E.ind_params)) = true ->
+  bclosed (#|md.(E.ind_params)| + #|md.(E.ind_bodies)|) (bodies cd.(E.cstr_args)) = true ->
+  tred_branch_context ind md cd u (lz_param_rels #|P| #|I|) names = Some FR ->
+  bnobad l Σ (#|P| + #|I|) (bodies FR) ->
+  forallb napp (P ++ I) = true ->
+  forallb (fun x => iclosed 0 (tsS d x)) (P ++ I) = true ->
+  forallb (fun x => iclosed 0 (tsS d x)) cargs = true ->
+  #|cargs| = npar + nassum_b (bodies FR) ->
+  exists FP values, tred_branch_context ind md cd u P names = Some FP /\ npar <= #|cargs| /\
+    tred_context_values FP (skipn npar cargs) = Some values /\ #|values| = #|names| /\
+    forallb (fun x => iclosed 0 (tsS d x)) values = true /\
+    map (tsS d) values = ictx_subst (map (tsS d) (P ++ I)) (ibodies tsl (#|P| + #|I|) (bodies FR))
+                           (List.rev (skipn npar (map (tsS d) cargs))).
+Proof.
+  intros Hpar Hargs HR Hnb Hnapp HPc Hac Hlen.
+  set (σ := List.rev (P ++ I)).
+  set (R := lz_param_rels #|P| #|I|).
+  set (paramsI := B.map_context (subst_instance u) md.(E.ind_params)).
+  set (Fi := B.map_context (subst_instance u)
+               (tred_subst_context (tred_block_values (inductive_mind ind) (tred_abstract_instance md) md.(E.ind_bodies))
+                  #|md.(E.ind_params)| cd.(E.cstr_args))).
+  unfold tred_branch_context, tred_parameter_values in HR. fold paramsI Fi R in HR.
+  destruct (tred_context_values paramsI R) as [vR|] eqn:EvR; [|discriminate].
+  apply tred_context_values_actx in EvR as [HlR EvR].
+  assert (HlenR : #|R| = #|P|) by (unfold R, lz_param_rels; rewrite List.length_rev, length_map, length_seq; reflexivity).
+  assert (HbP : bclosed 0 (bodies paramsI) = true) by (unfold paramsI; rewrite bodies_map_si, bclosed_map_si; exact Hpar).
+  (* the parameter values at P are the σ-images of those at R *)
+  assert (EvP : tred_context_values paramsI P = Some (map (subst σ 0) vR)).
+  { rewrite tred_context_values_exists by (rewrite <- HlR; lia). f_equal. rewrite EvR, map_subst_actx.
+    - unfold σ, R. rewrite subst_param_rels. reflexivity.
+    - exact HbP.
+    - rewrite List.length_rev. exact HlR. }
+  unfold tred_branch_context, tred_parameter_values. fold paramsI Fi. rewrite EvP. (* the fields *)
+  assert (HbFi : bclosed #|vR| (bodies Fi) = true).
+  { unfold Fi. rewrite bodies_map_si, bclosed_map_si, bodies_tred_subst_context.
+    rewrite EvR, length_actx by (rewrite List.length_rev; exact HlR).
+    unfold paramsI, B.map_context. rewrite length_bodies, length_map.
+    pose proof (bclosed_bsub #|md.(E.ind_params)| 0
+      (tred_block_values (inductive_mind ind) (tred_abstract_instance md) md.(E.ind_bodies)) (bodies cd.(E.cstr_args))) as Hb.
+    rewrite Nat.add_0_r in Hb. apply Hb; [|apply block_values_closed].
+    unfold tred_block_values. rewrite List.length_rev, mapi_length. exact Hargs. }
+  destruct (tred_context_names_ex names (tred_subst_context vR 0 Fi) (tred_subst_context (map (subst σ 0) vR) 0 Fi) FR HR)
+    as (FP & EFP & HbFP); [rewrite !length_tred_subst_context; reflexivity|].
+  exists FP.
+  assert (HbFR : bodies FR = bsub vR 0 (bodies Fi)).
+  { rewrite (bodies_tred_context_names _ _ _ HR), bodies_tred_subst_context. reflexivity. }
+  assert (HbFP' : bodies FP = bsub σ 0 (bodies FR)).
+  { rewrite HbFP, bodies_tred_subst_context, HbFR, bsub_bsub by exact HbFi. reflexivity. }
+  assert (HnFP : nassum_b (bodies FP) = nassum_b (bodies FR)) by (rewrite HbFP', nassum_bsub; reflexivity).
+  assert (Hskip : #|skipn npar cargs| = nassum_b (bodies FP)) by (rewrite length_skipn, HnFP; lia).
+  exists (actx (bodies FP) (List.rev (skipn npar cargs))).
+  split; [exact EFP|]. split; [lia|]. split; [now apply tred_context_values_exists|].
+  split.
+  { rewrite length_actx by (rewrite List.length_rev; exact Hskip). rewrite length_bodies.
+    symmetry. apply tred_context_names_len in EFP. lia. }
+  assert (Hσn : forallb napp σ = true) by (unfold σ; rewrite forallb_rev; exact Hnapp).
+  rewrite HbFP', actx_bsub by (auto; rewrite List.length_rev, <- HnFP; exact Hskip).
+  (* closedness of FR's bodies at the parameters *)
+  assert (HbFRc : bclosed #|σ| (bodies FR) = true).
+  { rewrite HbFR. rewrite <- (Nat.add_0_l #|σ|). apply bclosed_bsub; [exact HbFi|].
+    rewrite EvR. apply actx_closed; [exact HbP|rewrite List.length_rev; exact HlR|].
+    rewrite forallb_rev. unfold R, lz_param_rels. rewrite forallb_rev, forallb_map. apply forallb_forall.
+    intros k Hk. apply in_seq in Hk. cbn. apply Nat.ltb_lt. unfold σ. rewrite List.length_rev, length_app. lia. }
+  assert (Hσc : forallb (fun x => iclosed 0 (tsS d x)) σ = true) by (unfold σ; rewrite forallb_rev; exact HPc).
+  assert (Hrc : forallb (fun x => iclosed 0 (tsS d x)) (List.rev (skipn npar cargs)) = true).
+  { rewrite forallb_rev. apply forallb_forall. intros x Hx. assert (Hx' : In x cargs) by (rewrite <- (firstn_skipn npar cargs); apply in_or_app; right; exact Hx).
+    eapply forallb_forall in Hac; eauto. }
+  assert (Hnp : #|σ| = #|P| + #|I|) by (unfold σ; rewrite List.length_rev, length_app; reflexivity).
+  rewrite Hnp in HbFRc. 
+  destruct (ictx_bridge Σ tb l (bodies FR) (List.rev (skipn npar cargs)) σ d) as [E Hc]; rewrite ?Hnp; auto.
+  - rewrite List.length_rev, <- HnFP. exact Hskip.
+  - split; [exact Hc|]. rewrite E, Hnp. unfold σ. rewrite map_rev, rev_involutive, map_rev, skipn_map. reflexivity.
+Qed.
+End Iota.
+
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
 
 Section Reflect.
