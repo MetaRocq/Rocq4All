@@ -47,23 +47,17 @@ Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
     mdecl.(ind_bodies).
 
 (** The type [forall Δ, I pars idx] of a recursive argument of a constructor
-    of a block [kn] in [Type], [k] arguments of the constructor before it.
-    What each conjunct excludes:
+    of a block in [Type], [k] arguments of the constructor before it, where
+    [I] is one of the block's types (strict positivity says so, and that
+    nothing else in it mentions the block).  What each conjunct excludes:
     - [Δ] has no [let], and its products are into [Type] (as typing asks of
       products into a type of the block anyway);
-    - a domain in [Δ] mentions the block (it is not strictly positive);
-    - the conclusion is one of the block's types, at the block's own
-      universe instance, with indices that do not mention the block (or the
-      argument is not strictly positive);
     - non-uniform parameters: [pars] are the block's own parameters. *)
 Fixpoint rec_concl_ok (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
   match t with
-  | tProd _ _ s2 A B =>
-    negb (Sort.is_propositional s2) && no_ind_occ kn A && rec_concl_ok kn mdecl (S k) B
-  | tInd ind u l =>
-    (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? #|mdecl.(ind_bodies)|) &&
-    (u == abstract_ind_instance mdecl) && forallb (no_ind_occ kn) l &&
-    (firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k)
+  | tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && rec_concl_ok kn mdecl (S k) B
+  | tInd _ _ l =>
+    firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k
   | _ => false
   end.
 
