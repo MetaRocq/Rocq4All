@@ -1,3 +1,30 @@
+# WP-V4' (port to spec v6) — status, supersedes §1–§3 below where they differ
+
+`lv-V4` merged `lazy-value` @ c5f2c96ec (spec v6).
+- **`VALUE_ENGINE_GAPS` is gone:** every functor is `(L : VALUE_ENGINE)`.
+- **The invariant** is `L.holds P Γ v t`. `vctx_ok P Γv Γ` is `ctx_ok P Γ ∧ #|Γv| = #|Γ| ∧` each entry holds its type (`lift0 (S i) decl_type`).
+- **`vreduce`** is `whnf`, then (δ on) the `unfold1` loop, which stops on `Some None` (rigid).
+- **`unfold1`** returns `option (option value)`.
+- **Fast path:** `vcompare` and `vtypes` start with `L.fast` (`fast_sound`: `fast_decode` + `template_syntactic_sound` at fuel 0).
+- **`HProjCoFix`** is gone (the cofix step is inside `unfold1`).
+- **Clauses used:**
+  - `holds_lift` for weakening;
+  - `fresh_holds`;
+  - `closure_enter_holds` (codomains at the fresh level);
+  - `closure_inst_holds` (the codomain at an argument);
+  - `view_means` + `view_holds` (children; `vprod_clos_any` enters the right codomain under the left binder);
+  - `inject_holds` (now with the typing of the injected term);
+  - `load_holds` + `ctx_ok_load`.
+- **Statements:** `template_direct_acceptance_sound_value` and `template_direct_verdict_value` are unchanged, apart from the functor parameter. The block's Section context in parts A and Verdict now also carries `hComparison guards compatible`, which the fast test needs; these are the verdict theorems' own context.
+- **Print Assumptions:** exactly the 36 assumptions of `template_direct_verdict` (equal set, `diff`), plus `L.{prog value load inject fresh whnf apply unfold1 view fast decode ctx_ok holds holds_clos}` and the clauses `L.{holds_ctx holds_means ctx_ok_load ctx_ok_push holds_lift load_holds inject_holds fresh_holds whnf_holds apply_holds closure_enter_holds closure_inst_holds unfold1_holds view_means view_holds fast_decode}`.
+  - `plug_holds` and `unfold1_rigid` are not used yet; the singleton step and completeness need them.
+- **V4'' is not started.** The LIMITs in §5 remain (each answers `None`):
+  - `FProj`/`FCase`/`FFix` frames, which need `lv_frames` generalised from "all `FApp`" to PCUIC partial spines, plus an inversion "a frame's decode inside `trans t` is the erasure of a typed subterm";
+  - `HFix`/`HCoFix` blocks (`closure_enter_holds` with the fix context, a `vctx_ok` push of `#|mfix|` lifted types, and the PCUIC block congruence as in `template_level_recursive_block_accepts`; the head has no value for `cur`, so this needs a head-value operation or `cur`-free frames);
+  - the singleton step (`plug_holds`, projections as `make_projections`);
+  - normalisation of consecutive `FApp` frames;
+  - `HInd`/`HConstruct` with arbitrary frames.
+
 # WP-V4 packet: soundness of the value-level driver (functor over `VALUE_ENGINE`)
 
 Branch `lv-V4`, from `lazy-value` @ e26151911. Builds with `make -j8 lazy`

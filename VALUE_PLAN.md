@@ -824,3 +824,17 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
      consumes `holds`. `holds_means` gives the `decode` equation where the view
      inversions need one.
    - G1 disappears into `holds_lift`. G2 and G3 must still be in v6.
+
+### WP-V4' notes (port to v6, `lv-V4` be71ab191)
+
+1. **Port done.** The packet header in `lazy/gates/WP-V4.md` lists the clauses
+   used. Print Assumptions = the 36 driver assumptions plus the
+   `VALUE_ENGINE` fields only.
+2. **Spec remarks from the port:**
+   - `inject_holds` needs the injected term's typing. It is available at
+     every use: telescope types, record projections, constant types.
+   - `vprod_clos_any` is needed for the right product codomain. It is
+     entered under the LEFT binder, through `view_holds`' freedom in `Δ`.
+   - The fast test needs `template_syntactic_sound`'s context
+     (`hComparison guards compatible`) inside the block's proof.
+3. **V4'' remainder** (not started): see the packet header.
