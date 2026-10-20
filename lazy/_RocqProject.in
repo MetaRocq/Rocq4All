@@ -42,3 +42,4 @@ theories/OriginTyped.v
 theories/Normalization.v
 theories/LazyReadbackFacts.v
 theories/LazyReadbackTrans.v
+theories/LazyReadbackWhnf.v
