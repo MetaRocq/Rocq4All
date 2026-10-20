@@ -134,7 +134,7 @@ Axiom env_raw_of : forall {cf : checker_flags} {Σ : global_env_ext} {decls : As
   wf Σ -> trans_global_decls Σ.1.(declarations) = Some decls -> LazyFrontRaw.env_raw decls.
 End ENV_RAW.
 
-Module LazyEngineImpl (H : ENV_RAW) : EngineSpec.LAZY_ENGINE.
+Module LazyEngineImpl (H : ENV_RAW) <: EngineSpec.LAZY_ENGINE.
 
 Definition reduce : nat -> Ast.Env.global_declarations -> Ast.Env.context -> Ast.term -> option Ast.term :=
   LazyEngine.reduce.

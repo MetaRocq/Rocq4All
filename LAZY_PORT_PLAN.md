@@ -1457,3 +1457,10 @@ The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `w
   type-checks; `ENV_RAW.env_raw_of` (D2 run 3) is the one remaining hypothesis, as a functor parameter.
 - Print Assumptions of the three fields (with `ENV_RAW` axiomatized): the driver set plus `env_raw_of`;
   `reduce_mono`: primitive-type axioms only.
+
+## WP-D4 review outcome (Fable reviewer, APPROVE WITH CHANGES; merged with the change)
+
+- **Required change, applied at merge:** the ascription is now transparent, `Module LazyEngineImpl (H : ENV_RAW) <: EngineSpec.LAZY_ENGINE`, so the instance's `reduce` is definitionally `LazyEngine.reduce` (the one B2 benchmarks).
+- **EngineSpec fix endorsed:** correct and minimal. Optional follow-up: define `spec_env` once at top level instead of inside both module types.
+- **Robustness:** never `destruct (reduce_front n …)` in a hypothesis (the kernel unfolds `front_bound`). Use the `reduce_inv`/`reduce_intro` interface lemmas. Optional hardening: `Local Opaque LazyFront.closure LazyFront.front_bound` in the proof files.
+- **Remaining for M2:** instantiate `ENV_RAW` from D2's `env_raw_trans` (WP-D2 run 3). This needs D4's `pfrag_typed` (HR1) plus HR1a, pfrag of constructor-field let-bodies, which are typed in `arities_env`.
