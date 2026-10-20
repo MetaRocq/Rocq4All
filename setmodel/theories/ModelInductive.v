@@ -240,4 +240,227 @@ Record ind_closed (P : kername -> bool) (mdecl : mutual_inductive_body)
     idecl.(ind_ctors)
 }.
 
+(** ** Changing the interpretation of a declaration's terms
+
+    The constructions above read the declaration's terms only through
+    [interp].  Two pairs of a global interpretation and a valuation that
+    interpret those terms alike therefore give the same sets: at two
+    valuations that agree on the universes, or at two global interpretations
+    that agree on the names the terms mention. *)
+
+Fixpoint tagree g1 v1 g2 v2 (T : list context_decl) : SProp :=
+  match T with
+  | [] => TrueS
+  | d :: T =>
+    (forall γ, interp g1 v1 γ d.(decl_type) ≡ interp g2 v2 γ d.(decl_type)) ∧
+    match d.(decl_body) with
+    | Some b => (forall γ, interp g1 v1 γ b ≡ interp g2 v2 γ b) ∧ tagree g1 v1 g2 v2 T
+    | None => tagree g1 v1 g2 v2 T
+    end
+  end.
+
+Lemma tagree_sym g1 v1 g2 v2 T : tagree g1 v1 g2 v2 T -> tagree g2 v2 g1 v1 T.
+Proof.
+  induction T as [|d T IH]; cbn; [intros h; exact h|].
+  destruct (decl_body d).
+  - intros [h1 [h2 h3]]. split; [intros γ; exact (sym (h1 γ))|].
+    split; [intros γ; exact (sym (h2 γ))|exact (IH h3)].
+  - intros [h1 h2]. split; [intros γ; exact (sym (h1 γ))|exact (IH h2)].
+Qed.
+
+Lemma tenv_agree g1 v1 g2 v2 T γ γ' bs :
+  tagree g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) ->
+  forall i, tenv g1 v1 T γ bs i ≡ tenv g2 v2 T γ' bs i.
+Proof.
+  induction T as [|d T IH] in γ, γ', bs |- *; cbn; [intros _ e; exact e|].
+  destruct (decl_body d) as [b|].
+  - intros [_ [hb ha]] e. apply IH; [exact ha|]. apply scons_ext; [|exact e].
+    exact (trans (hb γ) (interp_ext _ _ _ _ _ e)).
+  - intros [_ ha] e. apply IH; [exact ha|]. apply scons_ext; [reflexivity|exact e].
+Qed.
+
+Lemma tsat_agree g1 v1 g2 v2 T γ γ' bs :
+  tagree g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) ->
+  tsat g1 v1 T γ bs -> tsat g2 v2 T γ' bs.
+Proof.
+  induction T as [|d T IH] in γ, γ', bs |- *; cbn; [intros _ _ h; exact h|].
+  destruct (decl_body d) as [b|].
+  - intros [_ [hb ha]] e. apply IH; [exact ha|]. apply scons_ext; [|exact e].
+    exact (trans (hb γ) (interp_ext _ _ _ _ _ e)).
+  - intros [hty ha] e [h1 h2]. split.
+    + exact (transpS (fun X => _ ∈ X) (trans (hty γ) (interp_ext _ _ _ _ _ e)) h1).
+    + exact (IH _ _ _ ha (scons_ext _ _ _ _ (eqS_refl _) e) h2).
+Qed.
+
+Lemma tset_agree g1 v1 g2 v2 T γ γ' :
+  tagree g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) -> tset g1 v1 T γ ≡ tset g2 v2 T γ'.
+Proof.
+  intros ha e. apply ZFext; intros x hx; apply in_tset in hx; apply in_tset;
+    destruct hx as [bs [h1 [h2 h3]]]; exists bs; split; try exact h1; split; try exact h2.
+  - exact (tsat_agree _ _ _ _ _ _ _ _ ha e h3).
+  - exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ha) (fun i => sym (e i)) h3).
+Qed.
+
+Lemma tsmall_agree g1 v1 g2 v2 n T γ γ' :
+  tagree g1 v1 g2 v2 T -> (forall i, γ i ≡ γ' i) ->
+  tsmall g1 v1 n T γ -> tsmall g2 v2 n T γ'.
+Proof.
+  induction T as [|d T IH] in γ, γ' |- *; cbn; [intros _ _ h; exact h|].
+  destruct (decl_body d) as [b|].
+  - intros [_ [hb ha]] e. apply IH; [exact ha|]. apply scons_ext; [|exact e].
+    exact (trans (hb γ) (interp_ext _ _ _ _ _ e)).
+  - intros [hty ha] e [h1 h2].
+    pose proof (trans (hty γ) (interp_ext g2 v2 (decl_type d) _ _ e)) as et.
+    split.
+    + exact (transpS (fun X => X ∈ 𝕍 n) et h1).
+    + intros a ha'. apply (IH _ _ ha (scons_ext _ _ _ _ (eqS_refl a) e)).
+      apply h2. exact (transpS (fun X => a ∈ X) (sym et) ha').
+Qed.
+
+Definition ind_agree g1 v1 g2 v2 mdecl idecl : SProp :=
+  tagree g1 v1 g2 v2 (ptel mdecl) ∧
+  (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
+     tagree g1 v1 g2 v2 (ctel cdecl) ∧
+     forall γ, map (interp g1 v1 γ) cdecl.(cstr_indices) ≡ map (interp g2 v2 γ) cdecl.(cstr_indices)).
+
+Lemma ind_agree_sym g1 v1 g2 v2 mdecl idecl :
+  ind_agree g1 v1 g2 v2 mdecl idecl -> ind_agree g2 v2 g1 v1 mdecl idecl.
+Proof.
+  intros [hp hc]. split; [exact (tagree_sym _ _ _ _ _ hp)|].
+  intros k cdecl hk. destruct (hc k cdecl hk) as [ht hi].
+  split; [exact (tagree_sym _ _ _ _ _ ht)|intros γ; exact (sym (hi γ))].
+Qed.
+
+Lemma penv_agree g1 v1 g2 v2 mdecl pv :
+  tagree g1 v1 g2 v2 (ptel mdecl) -> forall i, penv g1 v1 mdecl pv i ≡ penv g2 v2 mdecl pv i.
+Proof. intros h. exact (tenv_agree _ _ _ _ _ _ _ _ h (fun i => eqS_refl _)). Qed.
+
+Lemma map_interp_env g v (E E' : nat -> ZFSet) l :
+  (forall i, E i ≡ E' i) -> map (interp g v E) l ≡ map (interp g v E') l.
+Proof.
+  intros e. induction l as [|t l IH]; cbn; [reflexivity|].
+  exact (fequal2 (fun x y => x :: y) (interp_ext _ _ _ _ _ e) IH).
+Qed.
+
+Lemma ctor_fits_agree g1 v1 g2 v2 mdecl idecl pv iv k bs :
+  ind_agree g1 v1 g2 v2 mdecl idecl ->
+  ctor_fits g1 v1 mdecl idecl pv iv k bs -> ctor_fits g2 v2 mdecl idecl pv iv k bs.
+Proof.
+  intros [hp hc]. unfold ctor_fits.
+  destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|intros h; exact h].
+  destruct (hc k cdecl hk) as [ht hi].
+  intros [h1 [h2 h3]]. split; [exact h1|split].
+  - exact (tsat_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp) h2).
+  - refine (trans _ h3). unfold cindices. apply sym. refine (trans (hi _) _).
+    apply map_interp_env.
+    exact (tenv_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp)).
+Qed.
+
+Lemma is_ctor_val_agree g1 v1 g2 v2 mdecl idecl pv iv x :
+  ind_agree g1 v1 g2 v2 mdecl idecl ->
+  is_ctor_val g1 v1 mdecl idecl pv iv x -> is_ctor_val g2 v2 mdecl idecl pv iv x.
+Proof.
+  intros ha [k [bs [h1 h2]]]. exists k. exists bs.
+  split; [exact h1|exact (ctor_fits_agree _ _ _ _ _ _ _ _ _ _ ha h2)].
+Qed.
+
+Lemma mapi_rec_eqS_nth {A} (f f' : nat -> A -> ZFSet) l n :
+  (forall k a, nth_error l k = Some a -> f (n + k) a ≡ f' (n + k) a) ->
+  mapi_rec f l n ≡ mapi_rec f' l n.
+Proof.
+  induction l as [|a l IH] in n |- *; intros h; cbn; [reflexivity|].
+  refine (fequal2 (fun x y => x :: y) _ _).
+  - specialize (h 0 a eq_refl). now rw Nat.add_0_r in h.
+  - apply IH. intros k b hk. specialize (h (S k) b hk). now rw Nat.add_succ_r in h.
+Qed.
+
+Lemma ind_carrier_agree g1 v1 g2 v2 mdecl idecl pv :
+  ind_agree g1 v1 g2 v2 mdecl idecl ->
+  ind_carrier g1 v1 mdecl idecl pv ≡ ind_carrier g2 v2 mdecl idecl pv.
+Proof.
+  intros [hp hc]. unfold ind_carrier. destruct Sort.is_propositional; [reflexivity|].
+  apply fequal. unfold mapi. apply mapi_rec_eqS_nth. intros k cdecl hk.
+  destruct (hc k cdecl hk) as [ht _].
+  exact (fequal (fun X => repl X _) (tset_agree _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp))).
+Qed.
+
+Lemma ind_sem_agree g1 g2 mdecl idecl u1 v1 u2 v2 args :
+  ind_agree g1 (subst_instance_valuation u1 v1) g2 (subst_instance_valuation u2 v2) mdecl idecl ->
+  ind_sem g1 mdecl idecl u1 v1 args ≡ ind_sem g2 mdecl idecl u2 v2 args.
+Proof.
+  intros ha. unfold ind_sem.
+  pose proof (ind_carrier_agree _ _ _ _ mdecl idecl (firstn mdecl.(ind_npars) args) ha) as hc.
+  apply ZFext; intros x hx; apply ZFincomp in hx; apply ZFincomp; destruct hx as [h1 h2]; split.
+  - exact (transpS (fun X => x ∈ X) hc h1).
+  - exact (is_ctor_val_agree _ _ _ _ _ _ _ _ _ ha h2).
+  - exact (transpS (fun X => x ∈ X) (sym hc) h1).
+  - exact (is_ctor_val_agree _ _ _ _ _ _ _ _ _ (ind_agree_sym _ _ _ _ _ _ ha) h2).
+Qed.
+
+Lemma branch_sem_agree g1 g2 mdecl idecl k u1 v1 u2 v2 pv cv :
+  ind_agree g1 (subst_instance_valuation u1 v1) g2 (subst_instance_valuation u2 v2) mdecl idecl ->
+  branch_sem g1 mdecl idecl k u1 v1 pv cv ≡ branch_sem g2 mdecl idecl k u2 v2 pv cv.
+Proof.
+  intros [hp hc]. unfold branch_sem.
+  destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|reflexivity].
+  destruct (hc k cdecl hk) as [ht _].
+  apply map_eqS. induction (seq 0 #|cstr_args cdecl|) as [|i l IH]; constructor; [|exact IH].
+  constructor. exact (tenv_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp) i).
+Qed.
+
+(** *** Where agreement comes from *)
+
+Lemma tagree_vagree g v1 v2 T : genv_ok g -> vagree v1 v2 -> tagree g v1 g v2 T.
+Proof.
+  intros hg hv. induction T as [|d T IH]; cbn; [exact ttS|].
+  split; [intros γ; exact (interp_agree _ _ _ _ _ hg hv)|].
+  destruct (decl_body d); [|exact IH].
+  split; [intros γ; exact (interp_agree _ _ _ _ _ hg hv)|exact IH].
+Qed.
+
+Lemma map_interp_vagree g v1 v2 γ l :
+  genv_ok g -> vagree v1 v2 -> map (interp g v1 γ) l ≡ map (interp g v2 γ) l.
+Proof.
+  intros hg hv. induction l as [|t l IH]; cbn; [reflexivity|].
+  exact (fequal2 (fun x y => x :: y) (interp_agree _ _ _ _ _ hg hv) IH).
+Qed.
+
+Lemma ind_agree_vagree g v1 v2 mdecl idecl :
+  genv_ok g -> vagree v1 v2 -> ind_agree g v1 g v2 mdecl idecl.
+Proof.
+  intros hg hv. split; [exact (tagree_vagree _ _ _ _ hg hv)|].
+  intros k cdecl _. split; [exact (tagree_vagree _ _ _ _ hg hv)|].
+  intros γ. exact (map_interp_vagree _ _ _ _ _ hg hv).
+Qed.
+
+Lemma tagree_tclosed P g1 g2 v k T :
+  genv_agree P g1 g2 -> tclosed P k T -> tagree g1 v g2 v T.
+Proof.
+  intros hg. induction T as [|d T IH] in k |- *; cbn; [intros _; exact ttS|].
+  destruct (decl_body d) as [b|]; cbn; intros h; apply andb_prop in h; destruct h as [h h3];
+    apply andb_prop in h; destruct h as [h1 h2].
+  - split; [intros γ; exact (interp_genv _ _ _ _ _ γ P h1 hg)|].
+    split; [intros γ; exact (interp_genv _ _ _ _ _ γ P h2 hg)|exact (IH _ h3)].
+  - split; [intros γ; exact (interp_genv _ _ _ _ _ γ P h1 hg)|exact (IH _ h3)].
+Qed.
+
+Lemma map_interp_genv P g1 g2 v k γ l :
+  genv_agree P g1 g2 -> forallb (wfm P k) l -> map (interp g1 v γ) l ≡ map (interp g2 v γ) l.
+Proof.
+  intros hg. induction l as [|t l IH]; cbn; [reflexivity|].
+  intros h. apply andb_prop in h. destruct h as [h1 h2].
+  exact (fequal2 (fun x y => x :: y) (interp_genv _ _ _ _ _ γ P h1 hg) (IH h2)).
+Qed.
+
+Lemma ind_agree_closed P g1 g2 v mdecl idecl :
+  genv_agree P g1 g2 -> ind_closed P mdecl idecl -> ind_agree g1 v g2 v mdecl idecl.
+Proof.
+  intros hg hcl. split; [exact (tagree_tclosed _ _ _ _ _ _ hg (ic_params _ _ _ hcl))|].
+  intros k cdecl hk.
+  destruct (proj1 (Forall_forall _ _) (ic_ctors _ _ _ hcl) cdecl (nth_error_In _ _ hk))
+    as [ha [hi _]].
+  split; [exact (tagree_tclosed _ _ _ _ _ _ hg ha)|].
+  intros γ. exact (map_interp_genv _ _ _ _ _ γ _ hg hi).
+Qed.
+
 End ModelInductive.

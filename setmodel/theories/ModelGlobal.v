@@ -20,44 +20,89 @@ Import L.
 
 Set Default Goal Selector "!".
 
-Definition const_of (g : genv) (kn : kername) (d : global_decl) : kername -> Instance.t -> valuation -> ZFSet :=
+Definition const_of (g : genv) (kn : kername) (cb : constant_body) :
+    kername -> Instance.t -> valuation -> ZFSet :=
   fun c u v =>
     if c == kn then
-      match d with
-      | ConstantDecl cb =>
-        match cb.(cst_body) with
-        | Some b => interp g (subst_instance_valuation u v) (fun _ => ∅) b
-        | None => ∅
-        end
-      | InductiveDecl _ => ∅
+      match cb.(cst_body) with
+      | Some b => interp g (subst_instance_valuation u v) (fun _ => ∅) b
+      | None => ∅
       end
     else g.(g_const) c u v.
+
+(** A block's inductives, constructors and branches denote the constructions
+    of [ModelInductive] over the declarations before it. *)
+Definition ind_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
+    inductive -> Instance.t -> valuation -> list ZFSet -> ZFSet :=
+  fun ind u v args =>
+    if ind.(inductive_mind) == kn then
+      match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl => ind_sem g mdecl idecl u v args
+      | None => ∅
+      end
+    else g.(g_ind) ind u v args.
+
+Definition ctor_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
+    inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet :=
+  fun ind k u v args =>
+    if ind.(inductive_mind) == kn then
+      match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl => ctor_sem mdecl idecl k u v args
+      | None => ∅
+      end
+    else g.(g_ctor) ind k u v args.
+
+Definition branch_of (g : genv) (kn : kername) (mdecl : mutual_inductive_body) :
+    inductive -> nat -> Instance.t -> valuation -> list ZFSet -> ZFSet -> list ZFSet :=
+  fun ind k u v pv cv =>
+    if ind.(inductive_mind) == kn then
+      match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
+      | Some idecl => branch_sem g mdecl idecl k u v pv cv
+      | None => []
+      end
+    else g.(g_branch) ind k u v pv cv.
 
 Fixpoint genv_of (decls : global_declarations) : genv :=
   match decls with
   | [] => mk_genv (fun _ _ _ => ∅) (fun _ _ _ _ => ∅) (fun _ _ _ _ _ => ∅) (fun _ _ _ _ _ _ => [])
-  | (kn, d) :: rest =>
+  | (kn, ConstantDecl cb) :: rest =>
     let g := genv_of rest in
-    mk_genv (const_of g kn d) g.(g_ind) g.(g_ctor) g.(g_branch)
+    mk_genv (const_of g kn cb) g.(g_ind) g.(g_ctor) g.(g_branch)
+  | (kn, InductiveDecl mdecl) :: rest =>
+    let g := genv_of rest in
+    mk_genv g.(g_const) (ind_of g kn mdecl) (ctor_of g kn mdecl) (branch_of g kn mdecl)
   end.
 
 Lemma genv_of_ok decls : genv_ok (genv_of decls).
 Proof.
-  induction decls as [|[kn d] rest IH]; cbn.
+  induction decls as [|[kn [cb|mdecl]] rest IH]; cbn.
   - split; [|split; [|split]]; intros; reflexivity.
   - pose proof IH as IH'. destruct IH' as [hc [hi [hk hb]]].
     split; [|split; [|split]]; [|exact hi|exact hk|exact hb].
     intros c u1 u2 v1 v2 [hm hp]. unfold const_of. cbn.
     destruct (c == kn); [|now apply hc; split].
-    destruct d as [cb|]; [|reflexivity].
     destruct cst_body; [|reflexivity].
     apply interp_agree; [exact IH|]. split; [exact hm|exact hp].
+  - pose proof IH as IH'. destruct IH' as [hc [hi [hk hb]]].
+    split; [exact hc|split; [|split]].
+    + intros ind u1 u2 v1 v2 args [hm hp]. unfold ind_of. cbn.
+      destruct (inductive_mind ind == kn); [|now apply hi; split].
+      destruct nth_error; [|reflexivity].
+      apply ind_sem_agree, ind_agree_vagree; [exact IH|]. split; [exact hm|exact hp].
+    + intros ind k u1 u2 v1 v2 args [hm hp]. unfold ctor_of. cbn.
+      destruct (inductive_mind ind == kn); [|now apply hk; split].
+      destruct nth_error; reflexivity.
+    + intros ind k u1 u2 v1 v2 pv cv [hm hp]. unfold branch_of. cbn.
+      destruct (inductive_mind ind == kn); [|now apply hb; split].
+      destruct nth_error; [|reflexivity].
+      apply branch_sem_agree, ind_agree_vagree; [exact IH|]. split; [exact hm|exact hp].
 Qed.
 
 Lemma genv_of_fresh kn d rest c u v :
   c <> kn -> (genv_of ((kn, d) :: rest)).(g_const) c u v = (genv_of rest).(g_const) c u v.
 Proof.
-  intros hc. cbn. unfold const_of. destruct (eqb_spec c kn); [contradiction|reflexivity].
+  intros hc. destruct d; cbn; [|reflexivity].
+  unfold const_of. destruct (eqb_spec c kn); [contradiction|reflexivity].
 Qed.
 
 Lemma genv_of_head kn cb rest u v :
@@ -78,6 +123,23 @@ Proof.
   exact (hfresh _ hin eq_refl).
 Qed.
 
+(** The interpretation of the declarations before a fresh one agrees with
+    the extended one on the names declared before it. *)
+Lemma genv_agree_fresh univs retro kn d rest :
+  fresh_global kn rest ->
+  genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of ((kn, d) :: rest)) (genv_of rest).
+Proof.
+  intros hfresh.
+  have fr : forall c, declared_name (mk_global_env univs rest retro) c -> (c == kn) = false.
+  { intros c hc. destruct (eqb_spec c kn) as [e|]; [|reflexivity].
+    exfalso. exact (declared_name_fresh univs retro kn rest c hfresh hc e). }
+  destruct d as [cb|mdecl]; (split; [|split; [|split]]); cbn; try (intros; reflexivity).
+  - intros c u v hc. unfold const_of. now rw (fr c hc).
+  - intros ind u v args hc. unfold ind_of. now rw (fr _ hc).
+  - intros ind k u v args hc. unfold ctor_of. now rw (fr _ hc).
+  - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
+Qed.
+
 (** The interpretation of a term over the declarations before a fresh one
     does not see it. *)
 Lemma interp_genv_fresh univs retro kn d rest v γ k t :
@@ -85,10 +147,7 @@ Lemma interp_genv_fresh univs retro kn d rest v γ k t :
   wfm (declared_name (mk_global_env univs rest retro)) k t ->
   interp (genv_of ((kn, d) :: rest)) v γ t ≡ interp (genv_of rest) v γ t.
 Proof.
-  intros hfresh ht. apply (interp_genv _ _ _ k _ _ _ ht).
-  split; [|split; [|split]]; intros; cbn; try reflexivity.
-  unfold const_of. destruct (eqb_spec c kn) as [e|]; [|reflexivity].
-  exfalso. exact (declared_name_fresh univs retro kn rest c hfresh ltac:(assumption) e).
+  intros hfresh ht. exact (interp_genv _ _ _ k _ _ _ ht (genv_agree_fresh univs retro kn d rest hfresh)).
 Qed.
 
 Lemma declared_cons_inv univs retro kn d rest c cb :
