@@ -14,6 +14,10 @@
     - sets implemented by AVL trees are parsed back only up to [Equal].
     Codecs whose round trip is exact use [eq] ([lcodec]).
 
+    Printers only prepend ([enc_app]: [enc b (l ++ rest) = enc b l ++ rest]),
+    so a line can be printed once on its own and then appended to the
+    output.
+
     Every combinator below is tail recursive or recursive only in the
     nesting depth of the grammar, except [c_list], whose parser recurses
     logarithmically in the length of the list. *)
