@@ -850,7 +850,7 @@ restore a `guard_red1`-style field in `GuardCheckerCorrect` (an axiom
 change in pcuic, stated with `cumulSpec0` or a pcuic-level one-step
 relation, since pcuic cannot mention `red1a`).
 
-**Other deviations.**  (i) `OriginTyped.v` copies 12 PCUIC-level lemmas
+**Other deviations.**  (i) `OriginTyped.v` copies 13 PCUIC-level definitions and lemmas
 verbatim from `safechecker/theories/PCUICConversionCongruence.v`
 (`it_mkLambda_or_LetIn_conv` … `case_branch_type_conv`, `all2i_declared`;
 section `CopiedFromConversionCongruence`), because `lazy/` is built before
