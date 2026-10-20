@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (** * LazyFrontFacts.v — the front end's facts (WP-D2)
 
-    il2's [TransFront.front_ok] (C44 F1, [TransFront.v:24-52]) for the
+    il2's [TransFront.front_facts] (C44 F1, [TransFront.v:24-52]) for the
     restated front end [LazyFront.lazy_front]: one record of the facts
     the engine's proofs (WP-D1, WP-D3, WP-D4) read about a program [P]
-    the front end built, proved once ([lazy_front_ok]); the consumers use
+    the front end built, proved once ([lazy_front_facts]); the consumers use
     the fields only, never the builder.
 
     The leaves the tables cover are the MEMBERS of the table lists
@@ -553,7 +553,7 @@ Qed.
 Definition is_somet {A} (o : option A) : bool := match o with Some _ => true | None => false end.
 
 (** The interface. *)
-Record front_ok (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P : lazy_prog) : Prop := {
+Record front_facts (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P : lazy_prog) : Prop := {
   fo_goal : lp_goal P = t;
   fo_tb : lp_tb P = lazy_tables (lp_lists P);
   fo_ng : lp_ng P = length (l_atoms (lp_lists P));
@@ -750,7 +750,7 @@ Proof.
   cbn [lazy_readings pr_ind pr_npars pr_arg]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
 Qed.
 
-Theorem prog_of_ok : front_ok Σ Γ t P.
+Theorem prog_of_facts : front_facts Σ Γ t P.
 Proof.
   split.
   - reflexivity.
@@ -791,11 +791,11 @@ Qed.
 
 End ProgOk.
 
-Lemma prog_of_ok' Σ Γ t C P : Inv Σ Γ (front_level Σ) t C ->
-  (if lp_ok (prog_of Σ Γ lazy_policy t C) then Some (prog_of Σ Γ lazy_policy t C) else None) = Some P -> front_ok Σ Γ t P.
+Lemma prog_of_facts' Σ Γ t C P : Inv Σ Γ (front_level Σ) t C ->
+  (if lp_ok (prog_of Σ Γ lazy_policy t C) then Some (prog_of Σ Γ lazy_policy t C) else None) = Some P -> front_facts Σ Γ t P.
 Proof.
   intros HI H. destruct (lp_ok (prog_of Σ Γ lazy_policy t C)) eqn:Hok; [|discriminate]. injection H as <-.
-  apply prog_of_ok; [exact HI|exact Hok].
+  apply prog_of_facts; [exact HI|exact Hok].
 Qed.
 
 Lemma lazy_front_eq Σ Γ t : lazy_front Σ Γ t =
@@ -804,7 +804,7 @@ Lemma lazy_front_eq Σ Γ t : lazy_front Σ Γ t =
 Proof. reflexivity. Qed.
 
 (** The front end satisfies its interface. *)
-Theorem lazy_front_ok : forall Σ Γ t P, lazy_front Σ Γ t = Some P -> front_ok Σ Γ t P.
+Theorem lazy_front_facts : forall Σ Γ t P, lazy_front Σ Γ t = Some P -> front_facts Σ Γ t P.
 Proof.
-  intros Σ Γ t P H. rewrite lazy_front_eq in H. exact (prog_of_ok' Σ Γ t _ P (Inv_closure Σ Γ (front_level Σ) t) H).
+  intros Σ Γ t P H. rewrite lazy_front_eq in H. exact (prog_of_facts' Σ Γ t _ P (Inv_closure Σ Γ (front_level Σ) t) H).
 Qed.

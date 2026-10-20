@@ -593,7 +593,7 @@ Qed.
 
 (** The front end answers [Some], with its interface. *)
 Theorem lazy_front_total_syn t : tsyn t = true -> front_small t ->
-  exists P, lazy_front Σ Γ t = Some P /\ front_ok Σ Γ t P.
+  exists P, lazy_front Σ Γ t = Some P /\ front_facts Σ Γ t P.
 Proof. intros Ht Hs. eapply lazy_front_some, front_input_syn; eassumption. Qed.
 
 End Final.

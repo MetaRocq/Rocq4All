@@ -799,7 +799,7 @@ End Answer.
 
 (** The front end answers [Some] on good input, with its interface. *)
 Theorem lazy_front_some Σ Γ t R rank : front_input Σ Γ t R rank ->
-  exists P, lazy_front Σ Γ t = Some P /\ front_ok Σ Γ t P.
+  exists P, lazy_front Σ Γ t = Some P /\ front_facts Σ Γ t P.
 Proof.
   intros HF. rewrite lazy_front_eq.
   pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)) as H2.
@@ -807,5 +807,5 @@ Proof.
     (fi_cost _ _ _ _ _ HF)) as Hd.
   revert H2 Hd. generalize (closure Σ Γ (front_level Σ) t). intros C H2 Hd.
   pose proof (an_ok Σ Γ t R rank HF C H2 Hd) as Hok. rewrite Hok.
-  eexists. split; [reflexivity|]. apply prog_of_ok; [exact (j_inv _ _ _ _ _ _ _ H2)|exact Hok].
+  eexists. split; [reflexivity|]. apply prog_of_facts; [exact (j_inv _ _ _ _ _ _ _ H2)|exact Hok].
 Qed.
