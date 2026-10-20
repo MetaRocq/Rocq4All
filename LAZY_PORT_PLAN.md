@@ -1388,6 +1388,72 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
 
   **L3:** `sn_cred_code` + C3 `acc_red1t` + `eval_halts`. **L2:** `trbw_mono`. **Typing-side obligations for D4:** `pfrag Σ (trans t)`, Hprod, Hneu, ASort unapplied, ACofix applied.
 
+## WP-D2 notes
+
+(Executor's record; packet: `lazy/gates/WP-D2.md`.)
+
+- **Files**: `LazyFrontFacts.v` (builder facts, `lazy_front_facts`), `LazyFrontTotal.v`
+  (`code_ok`, `closure_done`, `lazy_front_some`), `LazyFrontEnv.v` (`tsyn`, `below`,
+  rank, `lazy_front_total_syn`), `LazyFrontOk.v` (the D1 review's `pfrag`/`leaf_ok`/`front_ok`,
+  `front_ok_hyps`, `front_ok_LIs`, Hatoms/Hcase table halves, `lazy_front_ok`, `lazy_front_total`).
+  Print Assumptions: the three primitive types only.
+- **Program-leaf predicate** = table membership `tbl_mem (lp_lists P)`; it gives D1's `L`
+  and D3's `LIs`.
+- **`pnode` adds the fixpoint index bound** (`i < #|mfix|`) to the review's text: `ifix_ok`
+  (hence `lp_ok`) checks it, so the front end's totality needs it; typed fixpoints have it.
+- **Deviation, size hypothesis**: `front_small` (the search's exact step budget over the
+  reachable atoms ≤ 2^30) is a premise of totality. L3 as stated in EngineSpec has none. Either
+  L3 gains it or the closure's bound is taken from `reduce`'s fuel (B1/D4 change). Planner's call.
+- **Environment hypothesis** `env_front` (constant bodies `pfrag`/closed/below their position,
+  hypothesis bodies `pfrag`, branch-context let-bodies `tsyn`/closed/below their inductive,
+  `decl_ok`): stated, not derived from `wf Σ`. Remaining: R1 `pfrag (trans t)` from typing
+  (needs the unconditional `case_shape_ready`), R2 `env_front` from `wf`; see the packet.
+- **"Never AHole"** is not a table fact (AHole is a member whenever a cofixpoint occurs); it is a
+  shape fact of the translation for D4.
+- **Kernel note**: lemmas about the closure are stated over an abstract state `C` and only
+  instantiated with `closure …` through `generalize`; otherwise `Qed` overflows the kernel stack
+  (it runs the 2^30-step search).
+- **Run 2 (planner: R3 = bound from the fuel)**: `closure`/`mk_lazy_prog`/`lazy_front` take the
+  bound; `reduce_front n := lazy_front (front_bound n)`, `front_bound n = 2^30 * (n+1)`;
+  `reduce_front_mono` (L2) and `reduce_front_total` (L3, no size premise). EngineSpec unchanged.
+  R2 partial: `env_raw_front` (Template side) and `ctx_raw_trans` (under R1); `env_raw` of a
+  translated wf environment remains, and `below` must admit a same-block case without branches in
+  constructor let-bodies (they are typed in `arities_env`). Details: packet, "Run 2".
+
+## WP-D4 notes
+
+(Executor's record, run 1; packet: `lazy/gates/WP-D4.md`.)
+
+1. **Proved:** L2 (`reduce_mono_proof`, exact `LAZY_ENGINE` statement), L1
+   (`reduce_origin_proof`) and L3 (`reduce_total_proof`) with the driver's
+   premises (`wf Σ`, `Property1 Σ`, `translated`) and one D2 hypothesis,
+   `env_raw decls`. R1 (`pfrag_typed`) delivered to D2, with the
+   unconditional `case_ready_typed`. Print Assumptions ⊆ the driver set.
+2. **EngineSpec defect (blocks the module):** section `Axiom`s drop the unused
+   `Context` premises, so `LAZY_ENGINE.reduce_origin`/`reduce_total` (and
+   `VM_ENGINE`'s fields) quantify over arbitrary `Σ`, `declarations` without
+   `wf`, `Property1` or `translated`, and are unprovable. Needs an explicit
+   premise list in EngineSpec (reviewed edit); then `Module LazyEngineImpl :
+   LAZY_ENGINE` is `reduce := LazyEngine.reduce` plus the three `_proof`s.
+3. **Readback totality was missing** for L3 (D3 proves soundness only):
+   `trbw_total` (twf has no `Tbot`; product codomains are λ-closures).
+4. **Hneu's constructor case** goes through D1's `head_normal_transfer`:
+   typing gives the `head_step` premises (ι: right inductive by `Property1`,
+   branch present, arity from the constructor's telescope; projection: one
+   constructor, field index below `#ind_projs`).
+5. **Fixpoint recursive argument** typed at the guard's Finite inductive by
+   replaying the declared telescope (`telescope_replay`, the typing analogue
+   of `comparison_spine_declared_argument`); cofix excluded by
+   `cofix_not_inductive`.
+6. **Kernel pitfall:** never case on `reduce_front n` inside a hypothesis
+   (stack overflow at `Qed`); use `reduce_inv`/`reduce_intro`.
 ## EngineSpec fix (found by WP-D4 run 1)
 
 The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `wfΣ`, `hInj` and `translated`. An `Axiom` in a Section is generalized only over the section variables its statement mentions, so these premises silently disappeared (`Print` showed `reduce_origin`/`reduce_total` without them, and with `declarations` unrelated to `Σ`): the spec was unsatisfiable as stated. Fix: `Definition spec_env : Type := wf Σ × Property1 Σ × (trans_global_decls … = Some declarations)`, with `spec_env ->` written into `reduce_origin`, `reduce_total`, `decide_sound`, `decide_complete` and `decide_total`. The mono clauses hold unconditionally and are unchanged. Checked with `About` on a module of that type. This is a review-surface change: the D4 reviewer re-checks it.
+
+### WP-D4 run 2
+
+- Merged lazy-port (EngineSpec `spec_env`). `Module LazyEngineImpl (H : ENV_RAW) : EngineSpec.LAZY_ENGINE`
+  type-checks; `ENV_RAW.env_raw_of` (D2 run 3) is the one remaining hypothesis, as a functor parameter.
+- Print Assumptions of the three fields (with `ENV_RAW` axiomatized): the driver set plus `env_raw_of`;
+  `reduce_mono`: primitive-type axioms only.
