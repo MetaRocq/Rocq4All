@@ -1232,3 +1232,30 @@ After review: `red1_guard` moved to its own file
 the same one-field change (in `PCUICGuardCorrectSpec.v`).  Packet section
 "For the guard-condition agent" rewritten: the field is a new proof
 obligation for `structural_guard` on `consistency` (Fix/body case only).
+
+## WP-C3 notes
+
+(Executor's record; packet: `lazy/gates/WP-C3.md`.)
+
+1. **C3(0) lives in its own file** `lazy/theories/OriginReady.v`;
+   (i)–(iii) are in `lazy/theories/Normalization.v` as planned.
+2. **(i) statement:** `acc_red1t` takes `translated : trans_global_decls
+   Σ.1.(declarations) = Some decls` (Section variable, as in C1/EngineSpec)
+   and squashes `red1t` (C1 review, Change 2 (iv)).  The ambient `wf Σ`,
+   `Property1 Σ` are Section variables, `SN Σ` is the theorem's argument.
+3. **(ii) `whnf_t` is a rule-by-rule erased copy of `whnf_s`**, not a "no
+   red1t redex at the head" negation: D3 must produce a derivation.
+   Choices that make D3's job easier: `wt_app` does not require a non-app
+   head; `wt_fix_irrel` asks `tred_fix_relevance mfix idx <> Some Relevant`
+   (covers the non-telescope `None` that the IL also blocks); `wt_fix_short`
+   is stated with `Ast.mkApps`, so a bare `tFix` with a defined unfolding is
+   covered.  `whne_t` includes the two driver heads (`wt_case_irrel`,
+   `wt_proj_cofix`).  `whnf_s_origin` needs typing (applied saturated
+   nodes; the irrelevant fix argument's sort).
+4. **(iii) needs no typing.**
+5. **EngineSpec:** the B1 review's `ws_proj_cofix` was cherry-picked from
+   lp-B1 before lazy-port carried it; content identical to lazy-port's.
+6. **Not done (C1 review follow-up "with C3"):** OriginSyntactic.v still
+   carries its `tred_*` copies of safechecker translation lemmas; replacing
+   them by imports is cosmetic and touches a reviewed file, left for a
+   separate clean-up.

@@ -32,9 +32,11 @@ il2/Thunk.v
 
 theories/TemplateRed.v
 theories/OriginSyntactic.v
+theories/OriginReady.v
 il2/ILLazySound.v
 il2/ILLazyMono.v
 il2/ILLazyTermBase.v
 il2/ILLazyTerm.v
 il2/ILLazyTermInst.v
 theories/OriginTyped.v
+theories/Normalization.v
