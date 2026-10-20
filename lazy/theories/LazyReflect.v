@@ -31,6 +31,13 @@ Lemma Forall_concat_map_inv {A B} (P : B -> Prop) (g : A -> list B) l :
   Forall P (concat (map g l)) -> Forall (fun x => Forall P (g x)) l.
 Proof. induction l; cbn; intros H; constructor; apply Forall_app in H; tauto. Qed.
 
+Lemma Forall_concat_map_intro {A B} (P : B -> Prop) (g : A -> list B) l :
+  Forall (fun x => Forall P (g x)) l -> Forall P (concat (map g l)).
+Proof. induction 1; cbn; [constructor|]. apply List.Forall_app. auto. Qed.
+
+Lemma Forall_map_intro {A B} (P : B -> Prop) (f : A -> B) l : Forall (fun x => P (f x)) l -> Forall P (map f l).
+Proof. induction 1; cbn; constructor; auto. Qed.
+
 Lemma Forall_map_inv {A B} (P : B -> Prop) (f : A -> B) l : Forall P (map f l) -> Forall (fun x => P (f x)) l.
 Proof. induction l; cbn; intros H; inversion H; constructor; auto. Qed.
 
@@ -1523,6 +1530,48 @@ Proof.
   destruct (Nat.leb_spec X j).
   - destruct (Nat.ltb_spec (d + j) (X + d)), (Nat.ltb_spec j X); try lia. do 3 f_equal. lia.
   - destruct (Nat.ltb_spec j (X + d)), (Nat.ltb_spec j X); try lia. reflexivity.
+Qed.
+
+Ltac fapp := repeat match goal with
+  | |- Forall _ (_ ++ _) => apply List.Forall_app; split
+  | |- Forall _ (_ :: _) => constructor
+  end.
+
+Lemma lv_subst lvl Σ (Lp : leaf -> Prop) : forall t s m d,
+  Forall (fun a => Forall Lp (leaves_at lvl Σ d a)) s -> Forall Lp (leaves_at lvl Σ (m + #|s| + d) t) ->
+  Forall Lp (leaves_at lvl Σ (m + d) (subst s m t)).
+Proof.
+  induction t using ast_ind; intros s0 m d Hs Ht; cbn [subst]; autorewrite with lv in *; fsplitL; auto.
+  - destruct (Nat.leb_spec m n).
+    + destruct (nth_error s0 (n - m)) eqn:E.
+      * rewrite lv_lift0. eapply Forall_forall in Hs; [exact Hs|eapply nth_error_In; eauto].
+      * apply nth_error_None in E. rewrite lv_rel. destruct (Nat.ltb_spec (n - #|s0|) (m + d)); [constructor|].
+        destruct (Nat.ltb_spec n (m + #|s0| + d)); [lia|]. inversion Ht; subst. constructor; [|constructor].
+        replace (n - #|s0| - (m + d)) with (n - (m + #|s0| + d)) by lia. assumption.
+    + rewrite lv_rel. destruct (Nat.ltb_spec n (m + d)); [constructor|lia].
+  - fapp; auto. exact (IHt2 s0 (S m) d Hs ltac:(assumption)).
+  - fapp; auto. exact (IHt2 s0 (S m) d Hs ltac:(assumption)).
+  - fapp; auto. exact (IHt3 s0 (S m) d Hs ltac:(assumption)).
+  - rewrite lv_mkApps. fapp; [auto|]. apply Forall_concat_map_intro. apply Forall_map_intro.
+    fmpN. intros x Hx Hx'; cbn beta in *. auto.
+  - rewrite case_view_map, case_leaves_map, ninv_map_predicate. cbn [T.pparams T.pinvert T.preturn T.pcontext map_predicate T.puinst id].
+    fapp; auto.
+    + apply Forall_concat_map_intro. apply Forall_map_intro. fmpN. intros x Hx Hx'; cbn beta in *. auto.
+    + destruct (T.pinvert p) eqn:E; cbn in *; [|constructor]. specialize (H0 _ eq_refl). fsplitL.
+      apply Forall_concat_map_intro. apply Forall_map_intro. fmpN. intros x Hx Hx'; cbn beta in *. auto.
+    + replace (#|T.pcontext p| + (m + d)) with ((#|T.pcontext p| + m) + d) by lia. apply IHt; auto.
+      replace (#|T.pcontext p| + m + #|s0| + d) with (#|T.pcontext p| + (m + #|s0| + d)) by lia. assumption.
+    + apply Forall_concat_map_intro. apply Forall_map_intro. fmpN. intros [] Hx Hx'; cbn in *.
+      replace (#|bcontext| + (m + d)) with ((#|bcontext| + m) + d) by lia. apply Hx; auto.
+      replace (#|bcontext| + m + #|s0| + d) with (#|bcontext| + (m + #|s0| + d)) by lia. assumption.
+  - apply Forall_concat_map_intro. apply Forall_map_intro. rewrite length_map. fmpN.
+    intros [] [Hx1 Hx2] Hx'; cbn in *. fsplitL. fapp; auto.
+    replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. apply Hx2; auto.
+    replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. assumption.
+  - rewrite cofix_meta_map. fapp; auto. apply Forall_concat_map_intro. apply Forall_map_intro. rewrite length_map. fmpN.
+    intros [] [Hx1 Hx2] Hx'; cbn in *. fsplitL. fapp; auto.
+    replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. apply Hx2; auto.
+    replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. assumption.
 Qed.
 
 (** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
