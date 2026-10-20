@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
      of this branch, and nothing here needs it. *)
   PCUICTyping PCUICGlobalEnv PCUICClosed PCUICEquality
   PCUICRenameDef PCUICInstDef
-  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition
+  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition PCUICFixShapeInst
   PCUICCumulativitySpec PCUICCumulSize
   PCUICWeakeningEnvConv PCUICWeakeningEnvTyp PCUICClosedConv PCUICClosedTyp
   PCUICRenameConv PCUICInstConv PCUICOnFreeVarsSpec
@@ -916,7 +916,7 @@ Proof.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact hΔ.
-      * now eapply fix_guard_inst.
+      * now eapply (@fix_guard_inst _ _ wfΣ).
       * rw nth_error_map hdecl //.
       * exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
                  (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
@@ -1272,8 +1272,8 @@ Proof.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact hΔ.
-    + now eapply fix_guard_inst.
-    + now eapply fix_guard_inst.
+    + now eapply (@fix_guard_inst _ _ wfΣ).
+    + now eapply (@fix_guard_inst _ _ wfΣ).
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
                (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + apply All_map. eapply All_impl; [exact hbod1|].

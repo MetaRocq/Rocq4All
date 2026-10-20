@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   (* [PCUICReduction] is NOT imported: the untyped reduction theory is not part
      of this branch, and nothing here needs it. *)
   PCUICTyping PCUICGlobalEnv PCUICClosed PCUICEquality PCUICRenameDef
-  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition
+  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition PCUICFixShapeInst
   PCUICCumulativitySpec PCUICCumulSize
   PCUICWeakeningEnvConv PCUICWeakeningEnvTyp PCUICClosedConv PCUICClosedTyp
   (* [PCUICInstConv] for [rename_app_spine]: the renaming of a computed spine
@@ -1591,8 +1591,8 @@ Proof.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + apply hf.
-    + eapply fix_guard_rename; [apply hf|exact g1].
-    + eapply fix_guard_rename; [apply hf|exact g2].
+    + eapply (@fix_guard_rename _ _ _ wfΣ); [apply hf|exact g1].
+    + eapply (@fix_guard_rename _ _ _ wfΣ); [apply hf|exact g2].
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
                (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl)).
     + apply All_map. eapply All_impl; [exact hbod1|].
