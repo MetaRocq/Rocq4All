@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -168,6 +168,7 @@ Definition template_split_comparison_branch (request : template_partial_obligati
      template_split_neutral_metadata_mismatch t u = false /\
      template_split_applied_head_mismatch t u = false /\
      template_split_bare_fixpoints t u = false /\
+     template_split_case_heads t u = false /\
      template_split_applied_fixpoints t u = false /\
      template_split_simple_neutrals t u = false /\ template_split_ordinary_applications t u = false
  end) represented.
@@ -229,7 +230,7 @@ Lemma template_split_neutral_dispatch Γ Δ t u evidence
  (earlier_heads : forall Ξ V (query : template_head_task (Σ := Σ) Ξ V),
    template_partial_evidence_lt
      (template_task_forest (task_head Ξ V query), template_task_syntax (task_head Ξ V query)) evidence ->
-   forall v, typing Σ Ξ V (tSort v) ->
+   forall S, typing Σ Ξ V S ->
    graph (TemplateSplit.step declarations universes)
      (split_local (request_whnf (trans_local Ξ) (trans V))) (Some (trans query.(head_task_end))))
  (earlier_types : forall child residual,
@@ -246,11 +247,13 @@ Lemma template_split_neutral_dispatch Γ Δ t u evidence
  (remaining : template_split_neutral_metadata_mismatch t u = false /\
      template_split_applied_head_mismatch t u = false /\
      template_split_bare_fixpoints t u = false /\
+     template_split_case_heads t u = false /\
      template_split_applied_fixpoints t u = false /\
    template_split_simple_neutrals t u = false /\ template_split_ordinary_applications t u = false ->
    template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u) :
  template_split_neutral_agreement (Σ := Σ) declarations Γ Δ t u.
 Proof.
+ pose (sorted_heads := fun Ξ V query lower v typed => earlier_heads Ξ V query lower (tSort v) typed).
  destruct (template_split_neutral_metadata_mismatch t u) eqn:mismatch.
  { exact (template_split_neutral_metadata_rejection declarations Γ Δ t u shortcut mismatch). }
  destruct (template_split_applied_head_mismatch t u) eqn:applied_mismatch.
@@ -258,9 +261,12 @@ Proof.
  destruct (template_split_bare_fixpoints t u) eqn:recursive.
  { exact (template_split_retained_fix_agreement wfΣ hInj hNorm hComparison declarations
      Γ Δ t u evidence represented shortcut recursive mismatch earlier_types earlier_values). }
+ destruct (template_split_case_heads t u) eqn:cases.
+ { exact (template_split_retained_cases_agreement wfΣ hInj hNorm hComparison declarations translated
+     Γ Δ t u evidence represented shortcut cases mismatch earlier_heads earlier_types earlier_values earlier). }
  destruct (template_split_applied_fixpoints t u) eqn:recursive_spines.
  { exact (template_split_retained_fix_spines_agreement wfΣ hInj hNorm hComparison declarations
-     Γ Δ t u evidence represented recursive_spines earlier_heads earlier_types earlier_values). }
+     Γ Δ t u evidence represented recursive_spines sorted_heads earlier_types earlier_values). }
  destruct (template_split_simple_neutrals t u) eqn:heads.
  - unfold template_split_simple_neutrals in heads.
    destruct t; try discriminate heads; destruct u; try discriminate heads.
@@ -272,7 +278,7 @@ Proof.
        Γ Δ _ _ _ _ _ _ _ _ _ _ evidence represented). exact earlier.
  - destruct (template_split_ordinary_applications t u) eqn:applications.
    + exact (template_split_ordinary_spines_agreement wfΣ hInj hNorm translated Γ Δ t u evidence
-       applications represented earlier_heads earlier_values earlier).
+       applications represented sorted_heads earlier_values earlier).
    + apply remaining. repeat split; reflexivity.
 Qed.
 
@@ -302,7 +308,8 @@ Qed.
     their own eta bodies, including exact-erasure shortcuts. Ordinary application spines and pairs of neutral types descend through
     their retained certificates. Record eta and exposed nonrecord constructors
     compose their dependent argument comparisons; all successful structural shortcuts are sound in every mode.
-    Bare and applied fix/cofix heads use their original recursive blocks and
+    Neutral cases compare parameters, scrutinees, returns and branches under
+    their two original contexts. Bare and applied fix/cofix heads use their original recursive blocks and
     dependent spines. Incompatible opaque heads reject before inference.
     Neutral-mode requests use the neutral runtime entry point.
     The remaining comparison branches receive all these recursive results. *)
@@ -327,10 +334,10 @@ Proof.
      destruct (template_partial_shortcut (trans t) (trans u)) eqn:probe.
      { exact (template_split_shortcut_neutral_agreement wfΣ hInj hNorm declarations Γ Δ t u probe). }
      apply (template_split_neutral_dispatch Γ Δ t u evidence selected probe).
-     - intros Ξ V query smaller v typed.
+     - intros Ξ V query smaller S typed.
        exact (earlier (principal_core (partial_evaluation (task_head Ξ V query)))
          (template_task_forest (task_head Ξ V query), template_task_syntax (task_head Ξ V query))
-         eq_refl smaller (tSort v) typed).
+         eq_refl smaller S typed).
      - intros child residual selected' smaller.
        exact (earlier (principal_core (partial_comparison (simulation_types child))) residual selected' smaller).
      - intros child residual kind selected' smaller. apply (template_split_joint_value child kind).
