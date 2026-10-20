@@ -20,12 +20,14 @@
                 is the tables, the environment's codes and the checks)
      elazyskip  elazy behind BenchAll.skip_engine (a term of weak-head normal
                 shape is answered without calling the engine; a prototype knob)
-     evalue     WP-V1: lv-V4's verified value driver block (BenchV4Block,
-                verbatim) on WP-V1's engine (ValueEngine), lazy delta (the
+     evalue     WP-V1: lv-V4's verified value driver block (the functor
+                ValueDriverSound applied, BenchV4Inst) on WP-V1's engine (ValueEngine), lazy delta (the
                 kernel's), its two stages timed apart: the load (column
                 "front": environment + goals translated once) and the
                 comparison (column "run"); calls = 1 if loaded
      evalue-eager  the same block, engine in eager-delta mode
+     evalue-on  the same block, lazy engine whose unfold1 is the delta-on full
+                weak head (prototype extension LazyOnValueOps)
      evalue0 / evalue-eager0  BenchAll.run_v4 itself, no instrumentation
      evproto / evproto-eager  WP-V1's own prototype driver
                 (ValueDriver.value_compare): V4's block plus the prototype
@@ -123,24 +125,24 @@ let old_engine_timed st =
 
 (* the value driver's two stages, timed apart: exactly value_compare's
    body (value_pre; value_load; value_run), the same extracted functions *)
-let value_timed_with load run eager st p fuel =
+let value_timed_with load run mode st p fuel =
   match BenchAll.value_pre p fuel with
   | Some b -> Some b
   | None ->
       let t0 = now () in
-      let l = load eager p fuel in
+      let l = load mode p fuel in
       let t1 = now () in
       st.front <- st.front +. (t1 -. t0);
       (match l with
        | None -> st.declined <- st.declined + 1; None
        | Some l ->
            st.calls <- st.calls + 1;
-           let r = run p fuel l in
+           let r = run mode p fuel l in
            st.run <- st.run +. (now () -. t1);
            (match r with None -> st.bot <- st.bot + 1 | Some _ -> ());
            r)
 
-let value_timed = value_timed_with BenchAll.value_load_p BenchAll.value_run_p
+let value_timed = value_timed_with BenchAll.value_load_p (fun _ -> BenchAll.value_run_p)
 let v4_timed = value_timed_with BenchAll.v4_load_p BenchAll.v4_run_p
 
 let run_side side (p : BenchProblems.problem) fuel st =
@@ -151,10 +153,11 @@ let run_side side (p : BenchProblems.problem) fuel st =
   | "elazy0" -> BenchAll.run_engine BenchAll.lazy_engine p fuel
   | "elazysplit" -> BenchAll.run_engine (lazy_engine_split st) p fuel
   | "elazyskip" -> BenchAll.run_engine (BenchAll.skip_engine (lazy_engine_timed st)) p fuel
-  | "evalue" -> v4_timed false st p fuel
-  | "evalue-eager" -> v4_timed true st p fuel
-  | "evalue0" -> BenchAll.run_v4 false p fuel
-  | "evalue-eager0" -> BenchAll.run_v4 true p fuel
+  | "evalue" -> v4_timed 0 st p fuel
+  | "evalue-eager" -> v4_timed 1 st p fuel
+  | "evalue-on" -> v4_timed 2 st p fuel
+  | "evalue0" -> BenchAll.run_v4 0 p fuel
+  | "evalue-eager0" -> BenchAll.run_v4 1 p fuel
   | "evproto" -> value_timed false st p fuel
   | "evproto-eager" -> value_timed true st p fuel
   | s -> failwith ("unknown side " ^ s)

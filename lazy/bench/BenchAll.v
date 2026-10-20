@@ -19,7 +19,7 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionEngine.
 From MetaRocq.Lazy Require Import LazyEngine ValueEngine ValueEngineView ValueDriver.
-From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows BenchV4Block.
+From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows BenchV4Inst.
 Import ListNotations.
 
 Definition universes := template_exact_universes.
@@ -41,19 +41,22 @@ Definition run_engine_lazy (p : problem) := run_engine lazy_engine p.
     timing ([value_compare] = [value_pre], then [value_load]; [value_run]). *)
 Definition run_value (eager : bool) (p : problem) (fuel : nat) : option bool :=
   value_compare eager (pb_env p) universes fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
-(** WP-V1 (after the V4 merge): lv-V4's verified block ([BenchV4Block],
-    verbatim) on this engine, lazy δ ([BL]) and eager δ ([BE]), the
-    kernel's default oracle; its two stages for the split timing. *)
-Definition run_v4 (eager : bool) (p : problem) (fuel : nat) : option bool :=
-  (if eager then BE.value_compare else BL.value_compare)
+(** WP-V1 (spec v6.1): lv-V4's verified block, the functor
+    [ValueDriverSound] applied to the engine's operations
+    ([BenchV4Inst]: lazy δ [VL], eager δ [VE], the prototype extension
+    [VO] with δ-on full weak heads), the kernel's default oracle; its two
+    stages for the split timing.  [mode]: 0 lazy, 1 eager, 2 lazy-on. *)
+Definition run_v4 (mode : nat) (p : problem) (fuel : nat) : option bool :=
+  (match mode with 0 => VL.value_compare | 1 => VE.value_compare | _ => VO.value_compare end)
     (pb_env p) universes v4_kernel_oracle fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
-Definition v4_load_p (eager : bool) (p : problem) (fuel : nat) : option (vprog * list ILLazyMachine.tvalue) :=
-  (if eager then ValueEngineView.load_eager else ValueEngine.load)
-    fuel (pb_env p) (pb_ctx p) (BL.value_goals (pb_ctx p) (pb_type p) (pb_left p) (pb_right p)).
-Definition v4_run_p (p : problem) (fuel : nat) (L : vprog * list ILLazyMachine.tvalue) : option bool :=
+Definition v4_load_p (mode : nat) (p : problem) (fuel : nat) : option (vprog * list ILLazyMachine.tvalue) :=
+  (match mode with 1 => EagerValueOps.load | _ => LazyValueOps.load end)
+    fuel (pb_env p) (pb_ctx p) (VL.value_goals (pb_ctx p) (pb_type p) (pb_left p) (pb_right p)).
+Definition v4_run_p (mode : nat) (p : problem) (fuel : nat) (L : vprog * list ILLazyMachine.tvalue) : option bool :=
   match L with
   | (P, vA :: vt :: vu :: hyps) =>
-      BL.vcompare (pb_env p) universes v4_kernel_oracle P fuel hyps vA (pb_sort p) vt vu
+      (match mode with 0 => VL.vcompare | 1 => VE.vcompare | _ => VO.vcompare end)
+        (pb_env p) universes v4_kernel_oracle P fuel hyps vA (pb_sort p) vt vu
   | _ => None
   end.
 Definition value_pre (p : problem) (fuel : nat) : option bool :=
@@ -102,9 +105,10 @@ Example beta_8_lazy : run_engine_lazy (beta_chain 8) 1000 = Some true. Proof. vm
 Example mul30_lazy : run_engine_lazy row_mul30 5000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_neq_lazy : run_engine_lazy row_mul30_neq 5000 = Some false. Proof. vm_compute. reflexivity. Qed.
 Example beta_8_value : run_value false (beta_chain 8) 1000 = Some true. Proof. vm_compute. reflexivity. Qed.
-Example mul30_v4 : run_v4 false row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
-Example mul30_v4_eager : run_v4 true row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
-Example mul30_neq_v4 : run_v4 false row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
+Example mul30_v4 : run_v4 0 row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_v4_eager : run_v4 1 row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_v4_on : run_v4 2 row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_neq_v4 : run_v4 0 row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
 Example mul30_value : run_value false row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_value_eager : run_value true row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_neq_value : run_value false row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
