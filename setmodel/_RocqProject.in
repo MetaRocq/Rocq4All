@@ -5,6 +5,7 @@ theories/SetTheory.v
 theories/ZFLibrary.v
 theories/ZFNat.v
 theories/ZFAcc.v
+theories/ProbeRecFix.v
 theories/ModelSets.v
 theories/ModelInterp.v
 theories/ModelTelescope.v
