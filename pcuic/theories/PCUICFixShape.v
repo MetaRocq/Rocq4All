@@ -94,8 +94,7 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
     let npars := mdecl.(ind_npars) in
     let nidx := #|args| - npars in
     if (npars <=? #|args|) && (nidx <=? d.(rarg)) &&
-       (skipn npars args == List.rev (map tRel (seq 0 nidx))) &&
-       forallb (noccur_between 0 nidx) (firstn npars args) then
+       (skipn npars args == List.rev (map tRel (seq 0 nidx))) then
       obind (strip_lambdas (S d.(rarg)) d.(dbody)) (fun body =>
       match body with
       | tCase ci p (tRel 0) brs =>
