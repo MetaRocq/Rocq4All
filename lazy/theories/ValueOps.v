@@ -300,3 +300,63 @@ Proof.
 Qed.
 
 End Inst.
+
+(** ** Part 5 — fuel, the fast test, and the totality of [load] *)
+
+(** [whnf] is forcing: it does not read its fuel (a suspension runs at the
+    fuel of its creation). *)
+Theorem whnf_mono : forall n n' P d v v' u,
+  n <= n' -> vwhnf' n P v = Some v' -> vdec P d v' = Some u ->
+  exists v'', vwhnf' n' P v = Some v'' /\ vdec P d v'' = Some u.
+Proof. intros n n' P d v v' u _ H1 H2. exists v'. split; [exact H1|exact H2]. Qed.
+
+(** The fast test: the instance's first version answers [false] (sound;
+    the kernel's code+environment comparison reads the thunks' ghosts,
+    which extraction erases, so it needs a run-time tag: V6). *)
+Definition vfast (P : vprog) (v w : ILLazyMachine.tvalue) : bool := false.
+
+Theorem fast_decode : forall P d v w, vfast P v w = true -> vdec P d v = vdec P d w.
+Proof. discriminate. Qed.
+
+Lemma vdec_thunk P d n P0 c : vdec P d (vthunk n P0 c) = Some (LazyReadback.il_to_tterm (vtbd P d) 0 (ILDecode.dsubst [] 0 c)).
+Proof. unfold vdec, vdecode, vthunk. rewrite LazyReadbackFacts.trbw_thunk, LazyReadbackFacts.trbws_nil. reflexivity. Qed.
+
+Theorem load_mono : forall (declarations : Ast.Env.global_declarations) n n' Γ ts P vs,
+  n <= n' -> vload n declarations Γ ts = Some (P, vs) ->
+  exists P' vs', vload n' declarations Γ ts = Some (P', vs') /\
+    forall d, map (vdec P' d) vs' = map (vdec P d) vs.
+Proof.
+  intros decls n n' Γ ts P vs Hn E. destruct (vload_inv _ _ _ _ _ _ E) as (P0 & Er & -> & ->).
+  pose proof (LazyFrontOk.reduce_front_mono n n' decls Γ (goal_of ts) P0 Hn Er) as Er'.
+  exists (mkvprog P0 decls Γ n' (goal_of ts)), (map (fun t => vthunk n' P0 (vcode P0 decls t)) ts).
+  split; [unfold vload; rewrite Er'; reflexivity|].
+  intros d. rewrite !map_map. apply map_ext. intros t. rewrite !vdec_thunk. reflexivity.
+Qed.
+
+Section LoadTotal.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+
+(** On a NONEMPTY typed goal list (typing gives the context's well
+    formedness; for the empty list the spec's premise does not, gap G9). *)
+Theorem load_total_ne : spec_env (Σ := Σ) (declarations := declarations) -> forall Γ ts As,
+  All2 (fun t A => typing Σ Γ t A) ts As -> ts <> [] ->
+  exists n P vs, vload n declarations (trans_local Γ) (map trans ts) = Some (P, vs).
+Proof.
+  intros (wfΣ & hInj & translated) Γ ts As HT Hne.
+  destruct HT as [|t A ts' As' ht HT']; [contradiction|].
+  pose proof (typing_wf_local ht) as wfΓ.
+  pose proof (LazyEngineImpl.front_env wfΣ translated (LazyEngineImpl.EnvRawWf.env_raw_of wfΣ translated) Γ wfΓ) as EF.
+  assert (pf : LazyFrontOk.pfrag declarations (goal_of (map trans (t :: ts'))) = true).
+  { change (goal_of (map trans (t :: ts'))) with (Ast.mkApps (Ast.tSort Sort.type0) (map trans (t :: ts'))).
+    apply LazyEngineTyped.pfrag_mkApps_intro; [reflexivity|].
+    constructor; [exact (LazyEngineTyped.pfrag_trans wfΣ Γ t A ht declarations translated)|].
+    clear -HT' wfΣ translated. induction HT' as [|t' A' ts As ht' _ IH]; constructor; [|exact IH].
+    exact (LazyEngineTyped.pfrag_trans wfΣ Γ t' A' ht' declarations translated). }
+  destruct (LazyFrontOk.reduce_front_total declarations (trans_local Γ) _ EF pf) as (n0 & P0 & HP).
+  destruct (HP n0 (le_n _)) as (Er & _ & _).
+  exists n0, (mkvprog P0 declarations (trans_local Γ) n0 (goal_of (map trans (t :: ts')))),
+    (map (fun x => vthunk n0 P0 (vcode P0 declarations x)) (map trans (t :: ts'))).
+  unfold vload. rewrite Er. reflexivity.
+Qed.
+
+End LoadTotal.
