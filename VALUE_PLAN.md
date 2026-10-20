@@ -1,9 +1,20 @@
-# The value-level driver — plan (spec v5)
+# The value-level driver — plan (spec v6)
 
 Branch `lazy-value` (worktree `../Rocq4All-value`, from `lazy-port` at
-`a00e62a5e`).  Spec: `lazy/theories/ValueSpec.v` (`VALUE_ENGINE`,
-type-checks in `make lazy`), next to `EngineSpec.v`'s `LAZY_ENGINE`, which
-stays as reviewed.  Probe: `lazy/bench/ValueProbe.v` (+ `ProbeRows.v`),
+`a00e62a5e`).  Spec: `lazy/theories/ValueSpec.v` (`VALUE_ENGINE`, **v6**
+since 2026-10-21, type-checks in `make lazy`), next to `EngineSpec.v`'s
+`LAZY_ENGINE`, which stays as reviewed.  v5 → v6 (§2.5–2.6): WP-V2 found
+v5 unsatisfiable (G4: clauses over every value; G5: the context not tied
+to the program) and WP-V4 found four gaps (G1 weakening, G2 closures, G3
+a `decode_case` bug, G6 cofixpoints) plus the fast test; v6 states every
+operational clause under an abstract invariant `holds P Γ v t` with a
+context discipline `ctx_ok P Γ`, drops `whnf`'s δ flag (a thunk forces at
+the flags of its creation), folds the cofixpoint-under-projection step
+into `unfold1`, and gives case frames their predicate names.  **The
+driver is WP-V4's block over `VALUE_ENGINE`** (`ValueDriverSound.v` Part
+2, `value_compare`); WP-V1's own prototype driver is dropped (two
+soundness bugs, V4 packet §4) and V1 becomes the ENGINE instance that
+benchmarks V4's block.  Probe: `lazy/bench/ValueProbe.v` (+ `ProbeRows.v`),
 results in §7.  Conventions as in `LAZY_PORT_PLAN.md`: **verified** = read
 or run here (file:line); **proposal** = this plan; one Opus run per WP,
 Fable review against the acceptance line.
@@ -194,13 +205,16 @@ listed in §8 and in `ValueSpec.v` Part C.
 ### 2.1 Representation
 
 - `prog` = `LazyFront.lazy_prog` for the goal list `[A; t; u]` (type, two
-  sides) plus the level base `lp_ng` (atoms `≥ lp_ng` are binder levels).
-  **Hypotheses are level atoms**: B1's `AHyp j` renumbered from the bottom
-  (`ALevel l`, `l = #|Γ| - 1 - j` at translation depth 0); a let-bound one
-  keeps its δ body in `lp_body` (so `unfold1` and, at δ on, the machine
-  unfold it: kernel `RelKey`).  Binders the driver enters are atoms
-  `lp_ng + k` without bodies (`f_delta` false by `lazy_flags`; `twa_id`
-  holds; `gget G g = None` never matters since no CODE mentions them).
+  sides) plus the loaded context `Γ0` and the level base `lp_ng` (atoms
+  `≥ lp_ng` are binder levels).  **Hypotheses stay B1's `AHyp j` atoms**
+  (de Bruijn index at the loaded depth); V2's tables-at-depth `tb_at T ng
+  k` reads them at `k` more binders (`AHyp (j + k)`) and reads the binder
+  levels `ng + i` back as `AHyp (k - 1 - i)` (`ValueDepth.v`, V2 §3), so
+  `il_to_tterm` is unchanged.  A let-bound hypothesis keeps its δ body in
+  `lp_body` (so `unfold1` and, at δ on, the machine unfold it: kernel
+  `RelKey`).  Binders the driver enters are atoms `lp_ng + k` without
+  bodies (`f_delta` false by `lazy_flags`; `twa_id` holds; `gget G g =
+  None` never matters since no CODE mentions them).
 - `value` = `tvalue`.  Thunks keep the ghost (C298: within noise; it is
   what `decode` and the fast test read).
 - Two flag sets of ONE program: `lp_F P` (δ on at every atom with a body)
@@ -208,43 +222,53 @@ listed in §8 and in `ValueSpec.v` Part C.
   accumulator (`tlink_slot`'s else branch), the δ slots are a second table
   `slot g := whnf F0 … (lp_gcode P g) []` memoised in the program (il2's
   `G_δ`; the kernel's `Table`).
-- `decode P d v := il_to_tterm' (lp_tb P) (lp_ng P) d =<< trbw v` where
-  `il_to_tterm'` is `il_to_tterm` with one new clause: an atom `g ≥ ng`
-  is `tRel (d - 1 - (g - ng) - #|Γ|…)` — precisely, with hypotheses as
-  levels too, atom `ALevel l` and binder level `l` both read back as
-  `tRel (d - 1 - l)`.
+- `decode P d v := il_to_tterm (tb_at (lp_tb P) (lp_ng P) (d - #|Γ0|)) 0 =<< trbw v`
+  (V2's `vdecode`), with `tb_at`'s `tb_atom_of` sending an atom `≥ ng +
+  (d - #|Γ0|)` to a leaf `il_to_tterm` does not read back (G1: `None` on
+  a level at or above the depth; the V3 fix of V2 §4's underflow).
 
 ### 2.2 The operations (= `VALUE_ENGINE`'s parameters), instance side
 
 | spec | instance (all existing code unless marked NEW) | kernel |
 |---|---|---|
-| `load n Σ Γ [A;t;u]` | `lazy_front (front_bound n) Σ Γ` over a goal LIST (NEW: `trans_at` of each goal; the closure started from all their leaves; `leaves_at` with an accumulator, B2 bottleneck 2); hypotheses renumbered bottom-up (NEW, a renaming in `leaves_at`/`atom_body`/`il_to_tterm`) | `inject`, `create_tab` |
+| `load n Σ Γ [A;t;u]` | `lazy_front (front_bound n) Σ Γ` over a goal LIST (NEW: `trans_at` of each goal; the closure started from all their leaves; `leaves_at` with an accumulator, B2 bottleneck 2); each goal value the THUNK of its code (V2's `vgoal`), at the instance's flags (δ off for `LazyValueOps`, on for `EagerValueOps`); the loaded context recorded in `prog` | `inject`, `create_tab` |
 | `inject P d env t` | `Tthunk (None, trans_at … #|env| t, env) (delay …)` after `leaves_at` ⊆ tables (NEW: a membership check, D2's `tbl_mem`) | `mk_clos` |
 | `fresh P d` | `Taccu (TAid (lp_ng P + d - #|Γ|)) []` | `FRel 1` + `el_lift` |
-| `whnf delta n P v` | `force_val (apply F? …)`: `let v' := force_val v in …`; precisely `whnf delta n P v := let F := if delta then lp_F P else nodelta (lp_F P) in let w := force_val v in if is_bot w then None else Some (if delta then delta_loop … w else w)` where forcing a thunk runs the machine at the flags of its creation (see 2.4) | `whd_stack` |
+| `whnf n P v` | V2's `vwhnf`: `let w := force_val v in if is_bot w then None else Some w` — NO δ flag: a thunk forces at the flags it was created with (il2's `mkthunk` closes over `F`), so the value's mode (δ on/off) is the instance's (`load`'s), not the call's; "full δ" is the driver's `unfold1` loop (2.4) | `whd_stack` at `betaiotazeta` |
 | `apply n P v args` | `apply F mr n G v args` (`ILLazyMachine.apply`), `None` on `Tbot` | `get_args`, `mk_clos (usubs_lift e)` |
-| `unfold1 n P v` | probe P2's `unfold1` (NEW, 20 lines): at `Taccu (TAid g) args` with a body, `apply (slot g) args`; through `TAswitch`/`TAproj`/`TAfix` by re-running the frame on the unfolded scrutinee (`eval (Icase ci pars pr (Irel #|env|) brs) (env ++ [sc']) args`, `eval (Iproj p (Irel 0)) [sc']`, `apply fn (pre ++ r' :: args)`) | `unfold_ref_with_args` + `whd_stack` |
-| `view P v` | probe P1's `vspine` (NEW, 15 lines) + the head cases: `Tblock`/`Taccu (TActor r)` ⇒ `HConstruct` + `FApp`; `Tclos` ⇒ `HLambda` (domain thunk, the nest as the body closure); `Tprod` ⇒ `HProd`; `Tfix`/`Tpap (Tfix) false` ⇒ `HFix` + `FApp` (bodies as closures `Tclos (nest of #|mfix| lams over fd_body) rho`); `TAid g` ⇒ `HLevel`/`HConst` by the table; `ASort`/`AInd` atoms ⇒ `HSort`/`HInd`; frozen `TAswitch` ⇒ `HCase`; `TAproj` on the cofix encoding ⇒ `HProjCoFix`; `ACofix` encoding ⇒ `HCoFix` | `fterm_of`, `pure_stack` |
+| `unfold1 n P v : option (option value)` | probe P2's `unfold1` (NEW, 20 lines): at `Taccu (TAid g) args` with a body, `apply (slot g) args`; through `TAswitch`/`TAproj`/`TAfix` by re-running the frame on the unfolded scrutinee (`eval (Icase ci pars pr (Irel #|env|) brs) (env ++ [sc']) args`, `eval (Iproj p (Irel 0)) [sc']`, `apply fn (pre ++ r' :: args)`); PLUS (G6) the cofixpoint under a projection frame (`TAproj p` on the `ACofix` encoding: the body closure applied to the block's components, then the projection re-run); `Some None` when the bottom of the spine is rigid (no bodied atom, no cofix under proj), `None` on fuel | `unfold_ref_with_args` + `whd_stack`; `knr`'s `FCoFix` row under `Zproj` |
+| `view P v` | probe P1's `vspine` (NEW, 15 lines) + the head cases: `Tblock`/`Taccu (TActor r)` ⇒ `HConstruct` + `FApp`; `Tclos` ⇒ `HLambda` (domain thunk, the nest as the body closure); `Tprod` ⇒ `HProd`; `Tfix`/`Tpap (Tfix) false` ⇒ `HFix` + `FApp` (bodies as closures `Tclos (nest of #|mfix| lams over fd_body) rho`); `TAid g` ⇒ `HLevel`/`HConst` by the table; `ASort`/`AInd` atoms ⇒ `HSort`/`HInd`; frozen `TAswitch` ⇒ `HCase` with the predicate names (G3; from the IL's `cinfo`/the branch contexts, or recorded by the front end); `TAswitch` on a relevant inductive ⇒ `FCase` with names; `ACofix` encoding ⇒ `HCoFix` (under `FProj` it is `unfold1`'s redex, no `HProjCoFix`) | `fterm_of`, `pure_stack` |
 | `plug n P K v` | probe P1's `vzip` followed by the frames' re-run as in `unfold1` (NEW, shares its code) | `zip` + `knr` |
-| `decode P d v` | `trbw` + `il_to_tterm'` (spec only) | `term_of_process` |
+| `fast P v w` | V1's `vfast_eq`: structural equality of thunk code + environment (the ghost), `==`-free (NEW, 20 lines) | `fast_test`/`compare_under` |
+| `decode P d v` | `trbw` + `il_to_tterm (tb_at (lp_tb P) (lp_ng P) (d - d0)) 0` (V2's device; spec only), answering `None` on an atom `≥ lp_ng P + (d - d0)` (G1) | `term_of_process` |
+| `head P v` | the bottom of the accumulator nest (`vspine`'s head), M3 | the `hd` of `whd_stack` |
+| `ctx_ok decls P Γ` | `∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ` (`Γ0(P)` the loaded context and its `decls`, recorded in `prog`) | — |
+| `holds Σ decls P Γ v t` | `ctx_ok decls P Γ ∧ ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)` (V2's `vrep`, stated over `Σ`/`decls`: `twf` at the value's flags + a `tdec` that is the strict code of a typed term convertible to `t`) | — |
+| `holds_clos Σ decls P Γ c Δ b` | "`c` is a closure (`Tclos` of `#|Δ|` lams) whose body under the levels of `Δ` holds `b`": the instance may define it by its consuming clauses | — |
 
 ### 2.3 The driver, function by function against `conversion.ml`
 
-File `lazy/theories/ValueDriver.v` (after `safechecker`; the generic
-level lemmas it may reuse live there), a functor over `VALUE_ENGINE` for
-the proofs and an instance for extraction.  Budget-fuelled mutual block
-as the term driver (`template_compare_worker`/`neutral`/`infer`/`sort`/
-`whnf` ↔ `engine_*`), one function per kernel function:
+**The driver is WP-V4's block** (`lazy/theories/ValueDriverSound.v` Part 2:
+`vreduce`, `vcompare`, `vtypes`, `vtelescope`, `veqappr`, `veqwhnf`,
+`vfinal`, `vrigid`, `vneutral`, `vframes`, `vargs`, entry `value_compare`),
+a functor over `VALUE_ENGINE` (proved sound for acceptance with exactly
+the 36 driver assumptions, `lv-V4` 9ec7424f5); V1's `ValueDriver.v`
+prototype is dropped (its singleton step reused the case's predicate as
+the fields' motive, and it walked `tInd`/`tConstruct` arguments
+unsaturated: V4 packet §4).  Extraction instantiates the functor with the
+engine instance.  Budget-fuelled mutual block as the term driver, one
+function per kernel function (names below are the kernel's; V4's are in
+parentheses where they differ):
 
 | value driver | kernel | Rocq4All driver it replaces | notes |
 |---|---|---|---|
-| `vcompare n Γv A s v1 v2` | `ccnv` | `template_compare_with` + `template_compare_step` | fast path: `vfast_eq v1 v2` (thunk code + env, structurally: `fast_test`/`compare_under`; il2 `fast_eq`); `Sort.is_sprop s ⇒ Some true` (irrelevance by the TYPE's sort, deviation 2); then `whnf true` on the type `A`: `HProd` ⇒ η both sides: `apply v1 [x]`, `apply v2 [x]` with `x := fresh P d`, compare at `apply cod [x]` under `Γv ,, (na, dom)`; `HInd` with `template_eta_record` ⇒ record η through the constructor telescope with `vproj p v` (= `eval (Iproj p (Irel 0)) [v]`) as the kernel's `eta_expand_ind_stack`; else `veqappr` |
-| `veqappr n Γv v1 v2` | `eqappr` + `eqwhnf` | the head cases of `template_compare_step` + `template_compare_neutral_level` | `whnf false` both; `view` both; same flex key (`HConst c`/`HLevel l` at the bottom of the frames) ⇒ `vneutral` (heads + frames) and on `Some false` unfold ONE side by the oracle (`unfold1`), loop; one flex, one rigid ⇒ `whnf true` on the flex side (the kernel's `unfold_full`), loop; both rigid ⇒ `vrigid` |
-| `vrigid` | `eqwhnf`'s rigid cases | `compare_heads` | `HSort`/`HSort` by `universes.(template_sort_compare)` (empty frames); `HProd`/`HProd` domains as types, codomains under a fresh level; `HInd`/`HInd`, `HConstruct`/`HConstruct` by equality + instance oracle, then frames (`vframes`); `HFix`/`HFix` by `template_compare_recursive_block` on the views (types, then bodies applied to `#|mfix|` fresh levels at the lifted types); `HCoFix` likewise; `HLambda` never meets a head here (η was done at the type: deviation 1); driver heads `HCase`/`HProjCoFix`: `vdriver_step` (2.5) then `plug` and `whnf` again, exactly E1's `engine_whnf_step`; anything else `Some false` |
-| `vneutral n Γv (h1,K1) (h2,K2)` | `convert_stacks` | `template_compare_neutral_level` | heads: `HLevel l`/`HLevel l'` ⇒ `l = l'`; `HConst`/`HConst` ⇒ kername + instances; frames pairwise from the head outwards, the arguments of `FApp` at the head's inferred type (`vinfer` + `vapply_type`: `whnf true` the type, `HProd` ⇒ compare at `dom`, continue at `apply cod [arg]`), `FCase` as the driver's case comparison (instances, telescope of parameters+indices, scrutinees at the inductive, return clauses under `#|pcontext|` fresh levels as types, branches under their contexts at the motive), `FProj` by equality, `FFix` by comparing `fixapp` values then the hole |
+| `vcompare n Γv A s v1 v2` | `ccnv` | `template_compare_with` + `template_compare_step` | fast path: `fast P v1 v2` (`fast_decode` + `template_syntactic_sound`); `Sort.is_sprop s ⇒ Some true` (irrelevance by the TYPE's sort, deviation 2); then the full-δ head of the type `A` (`vreduce` = `whnf` + the `unfold1` loop): `HProd` ⇒ η both sides: `apply v1 [x]`, `apply v2 [x]` with `x := fresh P d` (`apply_holds` + `fresh_holds`), compare at `apply cod [x]` (`closure_enter_holds`) under `Γv ,, (na, dom)` (`holds_lift` for the sides); `HInd` with `template_eta_record` ⇒ record η through the constructor telescope (`vtelescope`, `closure_inst_holds` along the products) with `vproj p v` as the kernel's `eta_expand_ind_stack`; else `veqappr` |
+| `veqappr n Γv v1 v2` | `eqappr` + `eqwhnf` | the head cases of `template_compare_step` + `template_compare_neutral_level` | `whnf` both (`whnf_holds`: heads modulo δ); `view` both; same flex key (`HConst c`/`HLevel l` at the bottom of the frames) ⇒ `vneutral` (heads + frames) and on `Some false` unfold ONE side by the oracle (`unfold1 = Some (Some _)`, `unfold1_holds`), loop; one side rigid (`unfold1 = Some None`, `unfold1_rigid`) ⇒ the full-δ loop on the other (the kernel's `unfold_full`), then `vrigid`; both rigid ⇒ `vrigid` |
+| `vrigid` | `eqwhnf`'s rigid cases | `compare_heads` | `HSort`/`HSort` by `universes.(template_sort_compare)` (empty frames); `HProd`/`HProd` domains as types, codomains under a fresh level (`closure_enter_holds`); `HInd`/`HInd`, `HConstruct`/`HConstruct` by equality + instance oracle, then the arguments along the DECLARED telescope (V4's `vsplit_args`/`vtelescope`: `cumul_Ind`/`cumul_Construct` premises; never an unsaturated `tInd`); `HFix`/`HFix` by `template_compare_recursive_block` on the views (types, then bodies entered with `#|mfix|` fresh levels at the lifted types); `HCoFix` likewise; `HLambda` never meets a head here (η was done at the type); the driver head `HCase` (irrelevant): `vdriver_step` (2.5) then `plug` (`plug_holds`) and `vreduce` again, exactly E1's `engine_whnf_step`; anything else `Some false` |
+| `vneutral n Γv (h1,K1) (h2,K2)` | `convert_stacks` | `template_compare_neutral_level` | heads: `HLevel l`/`HLevel l'` ⇒ `l = l'`; `HConst`/`HConst` ⇒ kername + instances; frames pairwise from the head outwards, the arguments of `FApp` at the head's inferred type (`vinfer` + `vapply_type`: the type's full-δ head, `HProd` ⇒ compare at `dom`, continue at `apply cod [arg]` by `closure_inst_holds`), `FCase` as the driver's case comparison (instances, telescope of parameters+indices, scrutinees at the inductive, return clauses entered with `#|pnames|` fresh levels as types, branches entered under their (assumption) contexts at the motive — let-bound fields: V5's scope), `FProj` by equality, `FFix` by comparing `fixapp` values then the hole |
 | `vinfer n Γv v` | (none: the kernel is untyped) | `template_infer_step` | on `view (whnf true v)`: `HLevel l` ⇒ `Γv`'s type; `HConst c u` ⇒ `inject` of the declared type at `u`; `HInd`/`HConstruct` ⇒ declared types; `HSort s` ⇒ `tSort (super s)` injected; `HProd` ⇒ sorts; `HLambda` ⇒ a product by inferring the body under a fresh level; `HFix` ⇒ `dtype`; frames: `FApp` by `vapply_type`, `FCase` by the motive applied (`apply pred (pinv ++ [c])`), `FProj` by `inject (proj_type) (c :: params)`, `FFix` by the fixpoint's type applied |
 | `vsort n Γv A` | — | `template_sort_step` | `vinfer`, `whnf true`, `HSort` |
-| `vwhnf n Γv v` | `whd_stack` + the driver's own steps | `engine_whnf_step` | `whnf true`, then `view`; a driver head at the bottom of the frames ⇒ `vdriver_step`, `plug`, again |
+| `vreduce n Γv v` | `whd_stack` with all δ + the driver's own step | `engine_whnf_step` | `whnf`, then `unfold1` until `Some None` (`unfold1_rigid`: the head is `whnf_s`, no δ-redex, no cofix under proj), then `view`; the driver head `HCase` at the bottom of the frames ⇒ `vdriver_step`, `plug`, again |
 
 Budget: as the term driver, budget `S n` runs the engine at fuel `n` and
 the sub-operations at `n`; the engine's fuel is the machine's depth fuel.
@@ -256,26 +280,77 @@ kernel's default `Conv_oracle` without user weights; deviation 3).
 
 A thunk's suspension runs the machine at the flags captured at its
 creation (`mkthunk n G p e` closes over `F` of the enclosing `eval`); a
-thunk created inside a δ-off run forces at δ off.  `whnf true` on a
-δ-off value must therefore re-run δ-blocked accumulators: `delta_loop`
-(prototype `:964`) = `unfold1` iterated to a fixpoint — the kernel's
-"full weak-head reduction" is the same loop (`unfold_full`, `:1647`).
-Everything stays within `apply`/`eval`/`unfold1`; no new machine rows.
+thunk created inside a δ-off run forces at δ off.  So `whnf` has no δ
+flag (v6): it is `force_val`, and the kernel's "full weak-head reduction"
+is the driver's loop `unfold1` until `Some None` (`delta_loop`, prototype
+`:964`; `unfold_full`, `:1647`).  Two instances of `VALUE_ENGINE` differ
+only in `load`'s flags: `LazyValueM` (values built at δ off, lazy δ by
+the loop) and `EagerValueM` (δ on: `whnf` already gives `whnf_s`,
+`unfold1` is `Some None` at once); WP-V1 measures both through the same
+functor.  Everything stays within `apply`/`eval`/`unfold1`; no new
+machine rows.
 
-### 2.5 The driver's two heads on values
+### 2.5 The driver's one head on values, and v6's invariant
 
 - Irrelevant case (`HCase`, singleton ι, `cumul_iota_irrel`): guard = the
   motive at the stored indices against the branch's declared type
   (`template_motive_application`/`template_branch_application` on values:
   `apply pred (pinv ++ [c])` vs `inject (branch type) (params…)`), decided
   by `vcompare` on types; result = the branch closure applied to the
-  field values (the projections of `c`, `vproj`, as
-  `template_make_projections`); then `plug K` and `vwhnf`.  Reuses E1's
+  field values built as `make_projections` does (the FIELD's type as the
+  motive, relevance `Irrelevant` — V4's finding 1 on V1's prototype),
+  then `plug K` (`plug_holds`) and `vreduce`.  Reuses E1's
   `engine_focus_step_sound`/`engine_focus_stuck_whne` (term-level facts
-  about `whne_s`, applied to the decodes).
-- Cofix under projection (`HProjCoFix`): the encoding's body closure
-  applied to the block's components (B1's `ACofix` encoding), then
-  `plug`/`vwhnf`; `cofix_projection_comparison_sound` as E1.
+  about `whne_s`, applied to the decodes).  V4's block answers `None`
+  here today (LIMIT); it is V5's.
+- Cofix under projection: no longer a driver head (G6): `unfold1` does
+  it (`cumul_cofix_proj`, `cofix_projection_comparison_sound` as E1).
+- **The invariant** (`holds`, `ctx_ok`, `holds_clos`, `ValueSpec.v` Part
+  B): every value the driver carries is `holds P Γ v t` for the annotated
+  term it stands for, at the driver's current context Γ (the loaded
+  context plus the assumptions it entered, `ctx_ok`).  Produced by
+  `load_holds`, `inject_holds`, `fresh_holds`; carried under binders by
+  `holds_lift`; transformed by `whnf_holds`, `apply_holds`,
+  `unfold1_holds`, `closure_enter_holds`, `closure_inst_holds`,
+  `plug_holds`; descended into children by `view_holds` (with
+  `view_means` for the terms); its `decode` is the term (`holds_means`).
+  Rigidity of a head after the δ loop: `unfold1_rigid`; progress:
+  `unfold1_progress`.
+
+### 2.6 Why v6 is satisfiable and not vacuous (the sanity check)
+
+- **G5 excluded.** v5's `fresh_means` + `whnf_total` + VL1 at every
+  context of the right length forced `O ≅ S O` (V2 §4).  In v6
+  `fresh_holds` requires `ctx_ok decls P Γ`, and `ctx_ok` is produced only
+  by `ctx_ok_load` (the LOADED context) and `ctx_ok_push` (one more
+  assumption): the instance's `ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧
+  assumptions Δ`; `holds Σ decls P Γ v t := ctx_ok decls P Γ ∧ ∃ δ,
+  vrep_at …` (v6.1: the predicates take `Σ`/`decls`, as V2's `vrep_at`
+  does — G7; `view`/`plug`/`head` are stated on weak-head values only).  `[x := O]` and `[x := S O]` cannot both be `Γ0(P) ,,,
+  Δ` with Δ assumptions (equal lengths force Δ = [] and the two contexts
+  equal).  V2's theorems already take exactly this premise
+  (`assumptions Δ`, `prog_at_ext`).
+- **G4 excluded.** No clause quantifies over "every value whose decode is
+  t": every operational clause takes `holds`, which the instance defines
+  as V2's `vrep` (`twf` + a `tdec` that is the code of a typed term), the
+  precondition of `force_val_sound`.  A dishonest thunk is not `twf`.
+- **Not vacuous.** `load_total` + `load_holds` + `holds_means`: every
+  typed problem loads into held values decoding to its sides;
+  `whnf_total`/`apply_total` + `whnf_holds`/`apply_holds`: the operations
+  answer and keep the invariant.  An instance with `holds := False` (or
+  `ctx_ok := False`) cannot prove `load_holds` (resp. `ctx_ok_load`)
+  unless `load` never answers, against `load_total`.  WP-V4's acceptance
+  theorem needs, per its `Print Assumptions`, only `load_means`,
+  `inject_means`, `fresh_means`, `whnf_origin`, `apply_means`,
+  `unfold1_means` and the four GAPS: each has its v6 counterpart stated on
+  `holds` (the port is `means → holds` in the invariant `vctx_ok` and the
+  `lv_*` lemmas; the GAPS module disappears).
+- **V2's instance satisfies what it proved**: `whnf_holds` ⇐
+  `whnf_origin_at` (δ on) / `whnf_origin_at_off_full` (δ off), both
+  returning the invariant; `load_holds` ⇐ `load_rep1` + `load_means1`
+  (per goal); `holds_lift` ⇐ `vrep_weaken` + G1 on `vdecode` (the
+  `tb_at` underflow fix, V3); `holds_ctx`/`holds_means` by definition;
+  `whnf_idem`: `force_val` of a forced `twf` value is itself.
 
 ### 2.6 Fuel, answers, verdict theorems
 
@@ -304,7 +379,9 @@ unsupported view), never a rejection.
 | E1 block `TemplateConversionEngine.v` and the term-level verdicts | **kept as theorems**, not the product | the term-level driver remains the reference for differential tests and B2's "eold"/"elazy" rows |
 | `LazyEngineM : LAZY_ENGINE` (M2) | **kept** | `LAZY_ENGINE` stays as reviewed; `VALUE_ENGINE` is the second interface |
 | B2 harness (`lazy/bench/*`, copied here) | **reused** | one more side `evalue`; `BenchAll.v`/`BenchExtract.v` must point at E1's `engine_compare` (E1 review) — V1 |
-| **redone**: the driver block, its soundness/completeness, the extraction (E2 was never done) | V1 (defs), V4, V5, V7 | kernel-shaped, §2.3 |
+| WP-V2 `ValueDepth.v`/`ValueOrigin.v` (`tb_at`, `front_ok_at`, `force_step`, `vrep`, `whnf_origin_at`, `whnf_origin_at_off_full`, `vrep_weaken`, `load_rep1`, `ired_mono_flags`, `iflex_flex`) | **reused as the instance of v6** | `whnf_holds`, `load_holds`, `holds_lift` with a thin wrapper (§4 V2') |
+| WP-V4 `ValueDriverSound*.v`, `ValueDriverVerdict.v` (the block + acceptance soundness) | **reused as THE driver** | ported from v5 + GAPS to v6 (§4 V4') |
+| **redone**: the driver's completeness, the extraction (E2 was never done) | V5, V7 | kernel-shaped, §2.3 |
 
 ---
 
@@ -321,26 +398,31 @@ WP-A1/D1 notes).  Never `destruct (reduce_front …)`/`lazy_front` in a
 hypothesis (kernel stack overflow, WP-D4 review): use `reduce_inv`-style
 interface lemmas; keep `LazyFront.closure`/`front_bound` opaque in proofs.
 
-### WP-V1 — the speed milestone: unverified value-level driver, extracted and measured (M1')
+### WP-V1 (re-scoped, v6) — the speed milestone: the engine instance, V4's block extracted and measured (M1')
 
 Deliverables: (a) `lazy/theories/ValueEngine.v`: the instance's
-DEFINITIONS of §2.2 (`load` over a goal list, `inject`, `fresh`, `whnf
-delta`, `apply`, `unfold1`, `view`, `plug`, `decode`; `Module LazyValue <:
-VALUE_ENGINE` with the clauses `Admitted` is NOT allowed — instead a
-`Module Type VALUE_OPS` with the parameters only, or the definitions
-outside any module; the proof WPs add the module).  (b)
-`lazy/theories/ValueDriver.v`: the block of §2.3 over `VALUE_ENGINE`'s
-parameters (definitions only), with the unfolding oracle as a parameter,
-δ-lazy as in the kernel; a flag `eager_delta : bool` that makes
-`veqappr` call `whnf true` at once (the δ-eager variant, to measure the
-lazy δ's worth apart).  (c) `lazy/theories/ValueDriverTests.v`: E1's
-`EngineDriverTests.v` shapes by `vm_compute` (β, cofix under projection,
-singleton, singleton under a relevant case, `Some true`/`Some false`/
-`None`) against the old block.  (d) `lazy/bench/`: `BenchAll.v`/
+DEFINITIONS of §2.2 for v6 (`load` over a goal list, `inject`, `fresh`,
+`whnf` = V2's `vwhnf`, `apply`, `unfold1 : … -> option (option value)`
+with the cofix-under-projection step, `view` with predicate names,
+`plug`, `fast`, `decode` through `tb_at`), as `Module Type VALUE_OPS`
+parameters-only modules `LazyValueOps` (values built at δ off) and
+`EagerValueOps` (δ on); no `Admitted` anywhere — the proof WPs add the
+`<: VALUE_ENGINE` modules.  V1's own `ValueDriver.v` is DROPPED: the
+driver is V4's block (`ValueDriverSound.v` Part 2), instantiated through
+a `Module` functor application over an ops module (the clauses are
+`Prop`/`Type` fields never computed: extraction needs the operations
+only — package the ops as a module satisfying a `VALUE_ENGINE` whose
+proof fields are `Admitted` ONLY in a throwaway `lazy/bench/` file, never
+under `lazy/theories/`).  (b) `lazy/theories/ValueDriverTests.v`: E1's
+`EngineDriverTests.v` shapes by `vm_compute` through V4's `value_compare`
+(β, cofix under projection via `unfold1`, singleton = `None` today,
+`Some true`/`Some false`/`None`) against the old block.  (c)
+`lazy/bench/`: `BenchAll.v`/
 `BenchExtract.v`/`harness.ml` pointed at E1's `engine_compare` (drop
 lp-B2's `old_engine`, use `fun n Σ => template_whnf Σ universes n`) and
-extended with sides `evalue` (lazy δ) and `evalue-eager`, timing `load`
-apart from the comparison; the same rows as B2 (all of `BenchRows.v`,
+extended with sides `evalue` (V4's block over `LazyValueOps`) and
+`evalue-eager` (over `EagerValueOps`), timing `load` apart from the
+comparison; the same rows as B2 (all of `BenchRows.v`,
 including the 2000-declaration `mr_*` rows inside Rocq and, if the
 extraction now fits, extracted); medians of 7, `Gc.full_major`, verdict
 agreement on every row, peak RSS, `Rocq lazy` column kept.  Cheap wins on
@@ -354,14 +436,30 @@ the split load / compare; **≥ 1x the old driver on every value row**
 (mul30, mul100, map200, add200, fact8, share_beta, shared_let, church_*,
 A1–A3, C1, C2, D, mr_*), and the ratio to Rocq's `lazy` per row; an
 explicit list of rows below 1x with the profile's top symbols (perf, as
-B2).  *Reviewer:* same extracted driver code on all sides; the value
-driver's verdicts on the undecided pairs are `None`; the oracle default
-is the kernel's; the δ-eager/lazy difference is reported per row; no
-readback in the measured path (grep the extracted `ValueDriver.ml` for
-`trbw`/`il_to_tterm`: absent).  *Estimate:* 2–3 days (two runs if the
-first stops at the definitions).  Depends on: nothing (the spec file).
+B2).  *Reviewer:* same extracted driver code on all sides and it is V4's
+block (no second driver); the value driver's verdicts on the undecided
+pairs are `None`; the oracle default is the kernel's; the δ-eager/lazy
+difference is reported per row; no readback in the measured path (grep
+the extracted driver for `trbw`/`il_to_tterm`: absent); rows that V4's
+block answers `None` on (LIMITs: case/proj/fix frames, fix blocks, the
+singleton step) are listed, not hidden.  *Estimate:* 2–3 days.  Depends
+on: V4's block (`lv-V4`), the v6 spec.
 
-### WP-V2 — `whnf_origin` at depth: the origin chain on level atoms (critical path)
+### WP-V2 — DONE on `lv-V2` (9277d8869), to be wrapped for v6 (V2', ≤ 0.5 day)
+
+V2 delivered `ValueDepth.v`/`ValueOrigin.v` (packet `lazy/gates/WP-V2.md`):
+`whnf_origin_at` (δ on, `whnf_s`), `whnf_origin_at_off_full` (δ off,
+`whnf_s + vflex_head`), `load_rep1`/`load_means1` (one goal),
+`vrep_weaken`, `tb_at`/`front_ok_at`, `ired_mono_flags`, `iflex_flex`;
+driver-set axioms only.  **V2' (with V3):** define the instance's
+`ctx_ok`/`holds` (§2.2), derive `whnf_holds` from the two theorems
+(unpack `holds`: the `∃ δ` picks the theorem), `load_holds` from
+`load_rep1`+`load_means1` over the goal list (per goal), `holds_lift`
+from `vrep_weaken` + G1 on `vdecode` (make `tb_at`'s `tb_atom_of` send an
+atom `≥ ng + k` to a leaf that `il_to_tterm` does NOT read back, so that
+`decode` is `None` there), `holds_ctx`/`holds_means` by definition,
+`whnf_idem`, `fresh_holds` (`tb_at_level` + `twa_id`), `ctx_ok_load`/
+`ctx_ok_push`.  The original V2 text follows for the record.
 
 `lazy/theories/ValueOrigin.v`: VL0a (`load_means`), VL1 (`whnf_origin`
 for both `delta`), the tables-at-depth device: for a context `Γ ,,, Δ`
@@ -386,66 +484,82 @@ true`.  *Estimate:* 3–4 days (two runs: (i) the device and `delta = true`,
 (ii) `delta = false`).  Depends on: the spec; V1's definitions (copy if
 needed).
 
-### WP-V3 — the remaining clauses: `inject`, `fresh`, `apply`, `unfold1`, `view`, `plug`, mono, total
+### WP-V3 — the remaining v6 clauses, and the instance modules
 
-`lazy/theories/ValueOps.v`: VL0b `inject_means` (D2's `tbl_mem`, D3's
-`il_to_tterm_strip_trans` at depth, `td_thunk`), `fresh_means` (the new
-`il_to_tterm'` clause), `apply_means` (`apply_sound` then V2's chain
-without the normality part), `unfold1_means` (`ih_delta` at the blocking
-position + `apply_sound`/`eval_sound` for the frame re-run; the lemma
-"re-running a frame on an `ired`-reduct of its scrutinee gives an
-`ired`-reduct", by `cred`'s congruences `cr_case_scr`/`cr_proj`/`cr_app`),
-`unfold1_progress`, `view_means` (equational: `vspine`/`vzip` as in the
-probe, `trbw` of each head shape), `plug_means`, `whnf_mono`/`apply_mono`/
-`unfold1_mono`/`load_mono` (`eval_mono` + `trbw_mono`), `load_total`/
-`whnf_total`/`apply_total` (D2's totality over goal lists, `eval_halts`),
-`leaves_at_acc = leaves_at`.  Then `Module LazyValueM <: VALUE_ENGINE`
-(transparent ascription, as D4's review required) with V2's two clauses.
-*Acceptance:* every `VALUE_ENGINE` field proved, the module type-checks;
-`Print Assumptions` ⊆ the driver set; `unfold1`'s statement is the
-spec's (no extra "the value is well formed" premise: `twf` comes from
-`load`/`whnf`'s invariants as in D4).  *Reviewer:* `view_means` is by
-computation on `trbw`'s clauses (no semantic detour); `apply_means` is not
-weakened to `delta`-less `ired`.  *Estimate:* 3 days (two runs).  Depends
-on: V1's definitions; V2 for the module.
+`lazy/theories/ValueOps.v`, on V2's `vrep` as `holds`: `inject_holds`
+(D2's `tbl_mem`, `load_rep1`'s thunk argument), `apply_holds`
+(`apply_sound` through V2's `force_step` core, the witnesses' congruence
+along the spine), `closure_enter_holds`/`closure_inst_holds` (G2: the
+instance's `holds_clos` as "`Tclos` of `k` lams over a body whose `tdec`
+is the strict code of `b` under the levels": `apply_sound` + `td_clos` +
+`dsubst`; for the view's case predicate/branch closures and fix bodies
+the view BUILDS the closure from the frame's IL code and environment —
+V3 fixes the construction so that its `tdec` is right), `unfold1_holds`
+(`ih_delta` at the blocking position + `apply_sound`/`eval_sound` for the
+frame re-run — "re-running a frame on an `ired`-reduct of its scrutinee
+gives an `ired`-reduct", by `cred`'s congruences; the cofix case by
+`rt_cofix_proj`'s origin as E1's `cofix_projection_comparison_sound`),
+`unfold1_rigid` (V2's `ihnf_nodelta_split` + `canon_whnf_ihnf`, and "the
+instance declines only when no bodied atom/cofix-proj is at the bottom"),
+`unfold1_progress`, `view_means` (equational on `trbw`: `vspine`/`vzip` as
+the probe, G3's names), `view_holds` (subvalues of `twf` are `twf`; the
+child's `tdec` is the parent's subterm; `trbw_sound`), `plug_holds`,
+`fast_decode`, the mono clauses (`eval_mono` + `trbw_mono`), the total
+clauses (D2's totality over goal lists, `eval_halts`), `leaves_at_acc =
+leaves_at`.  Then `Module LazyValueM <: VALUE_ENGINE` and `EagerValueM <:
+VALUE_ENGINE` (transparent ascriptions, as D4's review required) over
+V1's ops with V2' wrappers.  *Acceptance:* every `VALUE_ENGINE` field
+proved, both modules type-check; `Print Assumptions` ⊆ the driver set;
+no clause weakened (statements verbatim).  *Reviewer:* `view_means` is by
+computation on `trbw`'s clauses; `holds_clos`'s instance is not
+circular with the driver (it mentions `apply`, never `value_compare`);
+`unfold1_rigid`'s "declines only on rigid" is proved, not assumed.
+*Estimate:* 4–5 days (two or three runs: (i) `inject`/`apply`/closures,
+(ii) `unfold1`'s three clauses, (iii) `view`/`plug`/`fast`/mono/total +
+the modules).  Depends on: V1's definitions; V2'.
 
-### WP-V4 — driver soundness (a functor over `VALUE_ENGINE`)
+### WP-V4 — DONE on `lv-V4` (9ec7424f5) for v5 + GAPS; port to v6 (V4', 1–2 days) then the LIMITs (V4'')
 
-`lazy/theories/ValueDriverSound.v`: `Module ValueDriverSound (L :
-VALUE_ENGINE)`: the invariant "every value the driver holds means a typed
-term at the driver's context" (the typed analogue of E1's level
-hypotheses: `level_terms`/`level_heads` on decodes), then `Some true ⇒
-cumulSpec0` for `vcompare`/`vneutral`/`vinfer` (type reading sound: the
-inferred value means a type of the term) / `vsort`, by induction on the
-budget as E1's `engine_heads_step`/`engine_strong_step`, using VL1 at
-each `whnf`, VL1b at each `apply` (η: `cumul_eta`-free — Rocq4All's
-spec gets η from the typed product step as today, `template_compare_step`'s
-proof in `TemplateConversionLevelAgreement.v`), VL1c for `unfold1`
-(`cumul_Trans` on the unfolded side), VL4 to read heads, VL5 for the
-driver heads with E1's `engine_focus_step_sound`.  Reuse from
-`TemplateConversionLevel*`: list the lemmas used and the ones that had to
-be restated on decodes.  Statement: `template_direct_verdict_value`
-byte-identical to E1's modulo `isconv_template_direct_engine L.reduce →
-isconv_template_direct_value L`.  *Acceptance:* the theorem; axioms = the
-36 of E1 (`Print Assumptions` with `L` a module-type parameter: only
-`L`'s fields and the driver set).  *Reviewer:* the functor never unfolds
-`L`'s parameters; no `decode` call is in the extracted driver (it is a
-`Prop`-side companion); the oracle is quantified (any order sound).
-*Estimate:* 4–5 days (two or three runs: (i) the invariant and the
-non-neutral cases, (ii) `vneutral`/`vinfer`, (iii) driver heads).  Depends
-on: the spec only.
+V4 delivered the block and `template_direct_acceptance_sound_value` /
+`template_direct_verdict_value` (the latter under V5's rejection
+hypothesis) with exactly the 36 driver assumptions plus the functor
+fields (packet `lazy/gates/WP-V4.md`).  **V4' (port):** drop
+`VALUE_ENGINE_GAPS`; the invariant `vctx_ok` and the `lv_*` facts carry
+`holds` instead of `means` (then `holds_means` where a decode is read);
+`decode_lift` → `holds_lift`; `apply_closure_means` →
+`closure_enter_holds`/`closure_inst_holds` (the fresh-entry form derives
+the old statement with `fresh_holds` + `holds_lift`); `view_means_x` →
+`view_means` (G3 is in `decode_case` now) + `view_holds` for the
+children's `holds`; `whnf delta` → `whnf` + the `unfold1` loop with
+`unfold1_rigid` at its exit (`vreduce`); `unfold1 : option (option _)`;
+`fast` + `fast_decode` for the value fast path.  *Acceptance:* the two
+theorems with the same 36 assumptions and no second functor parameter.
+**V4'' (LIMITs, after V4'):** `FProj`/`FCase`/`FFix` frames, `HFix`/
+`HCoFix` blocks (`closure_enter_holds` with `fix_context`), the singleton
+step (`plug_holds`, `make_projections` as the rule), consecutive `FApp`
+frames normalised, `HInd`/`HConstruct` with arbitrary frames.
+*Estimate:* 3–4 days.  *Reviewer (both):* the functor never unfolds `L`'s
+parameters; no `decode` in the extracted block; the oracle quantified.
 
 ### WP-V5 — driver completeness and fuel consistency
 
-`ValueDriverComplete.v`: `Some false ⇒ ¬ cumulSpec0` (E1's
-`template_direct_certified_agreement_engine` shape, under
-`DeepNormalizationIn` as today) and `template_direct_fuel_consistent_value`
-(VL2 on every operation; the driver's answers are fuel-independent).
-The δ-lazy loop's completeness: a `Some false` after both sides declined
-`unfold1` is a mismatch of two `whnf_s` heads (VL1d), the case the
-term-level proof handles; `whnf_d false` with `flex_head` otherwise.
-*Acceptance:* the two theorems, same axioms.  *Estimate:* 3–4 days.
-Depends on: V4 (its invariant), the spec.
+`ValueDriverComplete.v`: `Some false ⇒ ¬ cumulSpec0` (discharging V4's
+`rejections` hypothesis: E1's `template_direct_certified_agreement_engine`
+shape, under `DeepNormalizationIn` as today) and
+`template_direct_fuel_consistent_value`, a corollary of the verdict and
+agreement theorems (two decided answers to one typed problem are both
+true-iff-convertible), as E1's `template_direct_fuel_consistent_engine`
+is — not a use of the mono clauses (which remain for the engine's own
+account).  The δ-lazy
+loop's completeness: a `Some false` is issued only on two heads on which
+`unfold1` answered `Some None`, i.e. two `whnf_s` heads with no δ-redex
+and no cofix under projection (`unfold1_rigid`), the case the term-level
+proof handles; `unfold1_progress` + `whnf_total` show the loop reaches
+them at some fuel.  Branch contexts with let-bound fields (out of
+`closure_enter_holds`'s scope) are handled here: either a clause for
+let-contexts (the closure binds them itself) or the kernel's
+`esubst_of_context` on the term side.  *Acceptance:* the two theorems,
+same axioms.  *Estimate:* 3–4 days.  Depends on: V4', the spec.
 
 ### WP-V6 — refinements by the numbers (conditional)
 
@@ -495,21 +609,21 @@ values.  Not planned here.
 ## 5. Schedule (2–3 executors)
 
 ```
-day 0 ──┬─ V1 prototype + bench [M1']  ─────────────▶ V6 (by the numbers) ─┐
-        ├─ V2 whnf_origin at depth (crit.) ─▶ V3 ops ─▶ LazyValueM ────────┼─▶ V7 extraction
-        └─ V4 driver soundness (functor) ───▶ V5 completeness ─────────────┘
+(v6, 2026-10-21; V2 and V4 done for v5)
+now ──┬─ V1 engine ops + V4's block extracted + bench [M1'] ──▶ V6 (by the numbers) ─┐
+      ├─ V2' wrap + V3 remaining clauses ──▶ LazyValueM/EagerValueM ───────────────┼─▶ V7 extraction
+      └─ V4' port to v6 ──▶ V4'' LIMITs ──▶ V5 completeness ───────────────────────┘
 ```
 
-- **Wave 1 (start now, three worktrees from `lazy-value`):** V1, V2, V4.
-  V4 needs only `ValueSpec.v`; V2 needs V1's definitions of `whnf`/`load`,
-  which are fixed in §2.2 and `ValueProbe.v` (copy them; the merge
-  reconciles by `reflexivity`).
-- **Wave 2:** V3 (after V1 merged), V5 (after V4's invariant is stable;
-  can start on fuel consistency at once).
-- **Wave 3:** V6 (conditional, from V1's table), V7 (after V3 + V4).
-- Critical path: V2 (3–4 days) → V3 (3 days) → V7; in parallel V4 (4–5)
-  → V5 (3–4).  Total ≈ 17–24 agent-days plus reviews; **M1' (the
-  measured prototype) at day 2–3 of wall time**, before any proof lands.
+- **Wave 1 (start now, three worktrees from `lazy-value` at the v6
+  commit):** V1 (needs V4's block: merge `lv-V4`'s files or read them;
+  the ops modules are V1's), V2'+V3 (one executor; V2's files merged
+  from `lv-V2`), V4' (port; `lv-V4`'s files merged).
+- **Wave 2:** V4'' (LIMITs), V5 (after V4'), V6 (from V1's table).
+- **Wave 3:** V7 (after V3 + V4'').
+- Critical path: V3 (4–5 days) → V7; in parallel V4' (1–2) → V4'' (3–4)
+  → V5 (3–4).  Total remaining ≈ 15–20 agent-days plus reviews; **M1'
+  (the measured block) at day 2–3 of wall time.**
 
 ---
 
@@ -623,19 +737,26 @@ From Rocq's kernel:
    argument; the kernel has no such rule.
 5. **No `FCaseInvert`**: Rocq4All's `cumul_iota_irrel` is the driver's
    singleton step on `HCase`.
-6. **Cofixpoints inert**, unfolded by the driver under a projection only
-   (Q2); the kernel unfolds under case too, which Rocq4All's theory
+6. **Cofixpoints inert**, unfolded by `unfold1` under a projection only
+   (Q2, G6); the kernel unfolds under case too, which Rocq4All's theory
    forbids ("Case analysis forbids CoFinite scrutinees").
+6'. **`whnf` has no δ flag** (v6): il2's thunks force at the flags of
+   their creation; the kernel's `whd_stack` with all δ is the driver's
+   `unfold1` loop (`unfold1_rigid` at its exit).
 7. **Typed argument comparison** (`convert_stacks` compares all arguments
    by `ccnv CONV`): Rocq4All compares at the declared/inferred product
    types (needed for SProp arguments and for the spec's typed
    congruences); kept.
 
 From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
-8. **Hypotheses are level atoms** (B1's `AHyp` renumbered), not the
-   prototype's `ALevel`/`ARelDef`/`VIrr` constructors: no new `tvalue`/
-   `tatom` constructor, so `ILLazyMachine`/`ILLazySound` stay untouched
-   (the port's rule since A1).
+8. **Hypotheses are B1's `AHyp` atoms read through V2's tables-at-depth
+   `tb_at`** (no renumbering after all: V2 §3), binder levels are atoms
+   `≥ lp_ng`; not the prototype's `ALevel`/`ARelDef`/`VIrr` constructors:
+   no new `tvalue`/`tatom` constructor, so `ILLazyMachine`/`ILLazySound`
+   stay untouched (the port's rule since A1).
+8'. **The invariant is abstract in the interface** (`holds`, v6): il2's
+   goal-C plan states `conv_sound` on `tdec`/`twf` directly; here the
+   driver's proofs never unfold the instance (V4 is a functor).
 9. **No δ write-back in v1** (C291 made it v1 for il2 on stdlib): B2's
    corpus is not stdlib; measured in V1 (lazy vs eager δ, and re-unfolding
    counts), promoted to V6 (a) only on a loss, il2's own rule (plan §6 (b)).

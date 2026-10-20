@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v5)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.1)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -13,50 +13,80 @@
     run time.  [decode] exists only here, as the semantics the clauses are
     stated against.
 
+    v6 (2026-10-21) replaces v5 after WP-V2 (`lazy/gates/WP-V2.md` §4) and
+    WP-V4 (`lazy/gates/WP-V4.md` §2) found v5 unsatisfiable or unprovable:
+    - G4/G5 (V2): v5's clauses quantified over EVERY value whose readback
+      is the term, and over every context of the right length.  A thunk
+      whose suspension does not match its ghost decodes right and forces
+      to anything; and [fresh] at two contexts of equal length with
+      different let bodies forced [O ≅ S O].  v6 states every operational
+      clause under an abstract REPRESENTATION INVARIANT [holds P Γ v t]
+      ("v is a value of the program P standing for t at Γ"), which only
+      [load], [inject], [fresh] and the operations produce, and under
+      [ctx_ok P Γ] ("Γ is the loaded context extended by assumptions").
+      The instance is V2's [vrep_at] (`ValueOrigin.v`), whose theorems
+      [whnf_origin_at]/[whnf_origin_at_off_full] (VL1), [load_rep1] +
+      [load_means1] (VL0a), [vrep_weaken] (G1) are these clauses.
+    - A thunk forces at the flags of its creation, so [whnf] cannot choose
+      δ for an existing value: v6's [whnf] has no δ flag and exposes a
+      head modulo δ ([whnf_s + flex_head]); the kernel's "full weak-head
+      reduction with all δ" (`conversion.ml:586-589`) is the driver's
+      loop of [unfold1] until it answers [Some None] (VL1c/VL1d).  Whether
+      values are BUILT at δ on or off is the instance's (two instances,
+      measured by WP-V1).
+    - G1 (V4): weakening under binders, [holds_lift] (and [decode] must
+      refuse a level at or above the depth).
+    - G2 (V4): the view's CLOSURES (a codomain, a λ body, a block's bodies,
+      a case's predicate and branches) get their own predicate
+      [holds_clos] and two clauses: entered with fresh levels, or
+      instantiated by a held value.
+    - G3 (V4, a bug): case frames and heads carry the predicate context's
+      names; [decode_case] uses them and the closure's BODY.
+    - G6 (V4): no operation unfolded a cofixpoint.  v6 folds the
+      cofixpoint-under-projection step into [unfold1] (the kernel's `knr`
+      `FCoFix` row restricted to `Zproj`, Rocq4All's [cumul_cofix_proj]),
+      so [HProjCoFix] disappears and the driver keeps ONE head of its own,
+      the irrelevant case.
+    - V1's fast test on thunk code + environment gets a clause ([fast],
+      the kernel's `fast_test`/`compare_under`, `conversion.ml:307-370`).
+    v6.1 (the review of v6): [ctx_ok]/[holds]/[holds_clos] take the
+    declarations and [Σ] (G7: V2's [vrep_at] is stated over them, so no
+    instance existed for predicates blind to them); [view]/[plug]/[head]
+    are stated on WEAK-HEAD values only ([whnf n P v = Some v]: a loaded
+    [tLetIn] thunk has no view); [head] added (the kernel's `hd`, for
+    fixpoint/cofixpoint heads and the typed frame walk).
+
     References the interface follows, clause by clause (both are hard
-    constraints of the design; every departure is listed at the end):
+    constraints; every departure is listed at the end):
     - Rocq's kernel, `kernel/conversion.ml` and `kernel/cClosure.ml`:
-      [whnf] is `whd_stack` (`cClosure.ml:2198`) at `betaiotazeta` with δ
-      OFF ([delta = false], `conversion.ml:387-389`) or at `all` with δ ON
-      ([delta = true], `conversion.ml:586-589`, "conversion to a rigid
-      term implies full weak-head reduction"); [unfold1] is
-      `unfold_ref_with_args` + `whd_stack` (`cClosure.ml:2228`,
-      `conversion.ml:453-481`, one δ step at the head, decided AFTER the
-      heads were compared); [view] is the `(fterm, stack)` pair `eqwhnf`
-      matches on (`conversion.ml:393`; `fterm`, `cClosure.ml:83-106`;
-      `stack_member`, `:199-209`); [fresh] is the `FRel 1` under
-      `el_lift` that `eta_expand_stack` and the λ/Π cases push
-      (`cClosure.ml:818-828`, `conversion.ml:537-580`); [apply] is
-      `get_args`/`usubs_cons` (β, `cClosure.ml:798-816`) and the
-      `mk_clos (usubs_lift e) c2` of the Π case; [inject] is `mk_clos`
-      (`cClosure.ml:327`) on a term of the environment (a declared type,
-      `inductive_subst`, `get_branch`); [plug] is `zip` (`cClosure.ml:686`)
-      when the driver puts a stepped head back under its frames.
-    - il2's tree machine, moved as is in WP-A1/A2 (`lazy/il2/`): the
-      value type is [ILLazyMachine.tvalue] (`:67-103`; closures, paps,
-      fixpoints, thunks with ghost code+environment, blocks, products,
-      accumulators = the kernel's stacks nested inside the value,
-      `Taccu (TAswitch …)`/`TAproj`/`TAfix`); [whnf] is
-      [ILLazyMachine.whnf]/[apply]/[eval] (`:283-563`) at flags
-      [ILRed.flags] with [f_delta] per atom; [decode] is the weak-head
-      readback [LazyReadback.trbw] (`tdec`, `ILLazyDecode.v:30`) followed
-      by [il_to_tterm], exactly what WP-D3/D4 proved sound; [fresh] is
-      il2's fresh-variable accumulator `Taccu (TAid (base+k)) []`
-      (`ILLazyRbSound`, the strong readback; il2's goal-C design, DESIGN.md
-      §43 / PLAN-verify-conversion.md §3.2 "fresh variables/ctx_coh").
-      il2's measured prototype of this very design (architecture B,
-      `rocq-conv/kernel/il2proto.ml`, 0.48–1.18x of Rocq's kernel on whole
-      libraries, RC0 packet) is the executable model of every operation.
+      [whnf] is `whd_stack` at `betaiotazeta` (`cClosure.ml:2198`,
+      `conversion.ml:387-389`); [unfold1] is `unfold_ref_with_args` +
+      `whd_stack` (`cClosure.ml:2228`, `conversion.ml:453-481`: one δ step
+      at the head, AFTER the heads were compared) and `knr`'s cofix row
+      under `Zproj` (`cClosure.ml:1900-1910`); [view] is the `(fterm,
+      stack)` pair `eqwhnf` matches on (`conversion.ml:393`; `fterm`,
+      `cClosure.ml:83-106`; `stack_member`, `:199-209`); [fresh] is the
+      `FRel 1` under `el_lift` of the λ/Π cases (`conversion.ml:537-580`,
+      `cClosure.ml:818-828`); [apply] is `get_args`/`usubs_cons` (β,
+      `cClosure.ml:798-816`) and `mk_clos (usubs_lift e) c2` (the Π
+      codomain), and on a view's closure `convert_under_context`'s
+      `mk_clos e1 c1` under `usubs_liftn` (`conversion.ml:881-898`);
+      [inject] is `mk_clos` (`cClosure.ml:327`) on a term of the
+      environment; [plug] is `zip` (`cClosure.ml:686`); [fast] is
+      `fast_test`.
+    - il2's tree machine, moved as is (`lazy/il2/`): [value] is
+      [ILLazyMachine.tvalue] (`:67-103`), [whnf]/[apply] are
+      [force_val]/[apply]/[eval] (`:104`, `:283-563`), [holds] is V2's
+      [vrep]: [ILLazyInv.twf] at the value's flags and a decoding
+      ([ILLazyDecode.tdec], `:30`) that is the code of a typed term
+      convertible to [t]; [decode] is D3's [trbw] + [il_to_tterm] through
+      V2's tables-at-depth [tb_at]; [fresh] is il2's fresh-variable
+      accumulator (`ILLazyRbSound`; goal C, DESIGN.md §43,
+      PLAN-verify-conversion.md §3.2); il2's measured prototype of this
+      design (`rocq-conv/kernel/il2proto.ml`, 0.48–1.18x of Rocq's kernel)
+      is the executable model.
 
-    What the driver's proofs consume from these clauses: exactly what they
-    consume from [LAZY_ENGINE] today, with the term boundary replaced by
-    [decode]: the ORIGIN certificate of every head exposure (VL1, the
-    analogue of L1 = `template_whnf_origin`), fuel independence (VL2 = L2)
-    and totality under [SN] (VL3 = L3), plus the decode equations of the
-    constructors the driver reads (VL4–VL8), each a [tdec] clause.
-
-    Layout: the view types (A), the module type with its clauses (B), the
-    departures from the two references (C). *)
+    Layout: the view types (A), the module type (B), the departures (C). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
@@ -77,7 +107,8 @@ Local Open Scope type_scope.
     have no counterpart: values carry no lifts, and sharing is the thunk's).
     il2 nests the frames inside accumulators ([Taccu (TAswitch ci pars pr
     sc brs env) args] is `(head of sc, stack of sc ++ [Zcase; Zapp args])`);
-    [view] flattens them, outermost frame LAST as `zip` consumes them. *)
+    [view] flattens them, innermost frame FIRST, as `zip` consumes them
+    (probe `lazy/bench/ValueProbe.v`, [vspine]/[vzip]). *)
 
 Section View.
 Context (value : Type).
@@ -87,10 +118,10 @@ Inductive vhead : Type :=
   (** `FAtom (Sort s)`; il2: an [ASort] atom *)
 | HProd (na : aname) (dom : value) (cod : value)
   (** `FProd (na, dom, cod, e)`; il2: [Tprod na vA (Tclos …)]; [cod] is a
-      closure of one argument: [apply cod [x]] is the codomain at [x] *)
+      closure of one binder *)
 | HLambda (na : aname) (dom : value) (body : value)
   (** `FLambda`; il2: [Tclos (Ilam na A b) rho]; [body] a closure of one
-      argument, as [cod] *)
+      binder *)
 | HInd (i : inductive) (u : Instance.t)
   (** `FInd`; il2: an [AInd] atom *)
 | HConstruct (i : inductive) (k : nat) (u : Instance.t)
@@ -104,30 +135,31 @@ Inductive vhead : Type :=
   (** `FFlex (ConstKey …)`: a constant not unfolded (δ off, or no body);
       il2: [Taccu (TAid g)] with [g] a constant's atom *)
 | HFix (mfix : list (aname * value * nat * value)) (idx : nat)
-  (** `FFix` with the stack (the arguments are an [FApp] frame): each
-      component's name, type (a value), recursive index and body (a
-      closure of [#|mfix|] arguments, the block's binders); il2: [Tfix]
-      and the under-applied [Tpap (Tfix …)] *)
+  (** `FFix` (the arguments are an [FApp] frame): each component's name,
+      type (a value), recursive index and body (a closure of [#|mfix|]
+      binders, the block's); il2: [Tfix] and the under-applied
+      [Tpap (Tfix …)] *)
 | HCoFix (mfix : list (aname * value * nat * value)) (idx : nat)
-  (** `FCoFix`; il2: the inert cofixpoint encoding of WP-B1 (Q2) *)
+  (** `FCoFix`; il2: the inert cofixpoint encoding of WP-B1 (Q2).  Under
+      a projection frame it is [unfold1]'s step, not a head of the
+      driver's. *)
 | HCase (ci : case_info) (u : Instance.t) (pars : list value)
-    (pinv : option (list value)) (pred : value) (c : value)
+    (pinv : option (list value)) (pnames : list aname) (pred : value) (c : value)
     (brs : list (list aname * value))
-  (** the two driver heads of [whne_s] ([ws_case_irrel]: a case on an
-      IRRELEVANT inductive, which the engine never reduces) and nothing
-      else: a case on a relevant inductive is an [FCase] frame on its
-      scrutinee's head.  [pred] is a closure of [#|pcontext|] arguments
-      (the return clause under its context), each branch a closure of its
-      context's length; il2: a frozen [TAswitch] *)
-| HProjCoFix (p : projection) (c : value)
-  (** the other driver head ([ws_proj_cofix]): a projection of an
-      applied cofixpoint, left to the driver's step (plan §10, Q2) *).
+  (** THE driver head ([whne_s]'s [ws_case_irrel]): a case on an
+      IRRELEVANT inductive, which the engine never reduces (Rocq4All's
+      [cumul_iota_irrel] is a conversion question).  A case on a relevant
+      inductive is an [FCase] frame on its scrutinee's head.  [pnames] are
+      the predicate context's names ([pcontext]); [pred] is a closure of
+      [#|pnames|] binders (the return clause under its context), each
+      branch a closure of its context's length; il2: a frozen [TAswitch] *).
 
 Inductive vframe : Type :=
 | FApp (args : list value)
   (** `Zapp` *)
 | FCase (ci : case_info) (u : Instance.t) (pars : list value)
-    (pinv : option (list value)) (pred : value) (brs : list (list aname * value))
+    (pinv : option (list value)) (pnames : list aname) (pred : value)
+    (brs : list (list aname * value))
   (** `ZcaseT (ci, u, pms, p, br, e)` with the closures built, as
       `convert_stacks` builds them (`conversion.ml:838-854`); il2:
       [TAswitch] on a RELEVANT inductive *)
@@ -135,13 +167,40 @@ Inductive vframe : Type :=
   (** `Zproj` *)
 | FFix (fixapp : value)
   (** `Zfix (fx, par)`: the fixpoint applied to the arguments before the
-      recursive one, as one value ([fixapp]); the hole is the recursive
-      argument; il2: [TAfix recarg (Tpap (Tfix …) before true)] *).
+      recursive one, as one value; the hole is the recursive argument;
+      il2: [TAfix recarg (Tpap (Tfix …) before true)] *).
 
-(** The frames' and heads' meaning, given the children's.  [decodes] is
-    the pointwise [decode]; a closure of [k] arguments decodes to the
-    λ-nest of its [k] binders (the [strip_lams] below reads the body:
-    binder names and domains are the frame's own). *)
+(** The value children (at the same depth) and the closure children
+    (with their arity) of a head and of a frame. *)
+Definition head_values (h : vhead) : list value :=
+  match h with
+  | HProd _ dom _ | HLambda _ dom _ => [dom]
+  | HFix mfix _ | HCoFix mfix _ => map (fun '(_, ty, _, _) => ty) mfix
+  | HCase _ _ pars pinv _ _ c _ => pars ++ (match pinv with Some l => l | None => [] end) ++ [c]
+  | _ => []
+  end.
+Definition head_closures (h : vhead) : list (nat * value) :=
+  match h with
+  | HProd _ _ cod => [(1, cod)]
+  | HLambda _ _ body => [(1, body)]
+  | HFix mfix _ | HCoFix mfix _ => map (fun '(_, _, _, b) => (#|mfix|, b)) mfix
+  | HCase _ _ _ _ pnames pred _ brs => (#|pnames|, pred) :: map (fun '(names, b) => (#|names|, b)) brs
+  | _ => []
+  end.
+Definition frame_values (F : vframe) : list value :=
+  match F with
+  | FApp args => args
+  | FCase _ _ pars pinv _ _ _ => pars ++ (match pinv with Some l => l | None => [] end)
+  | FProj _ => []
+  | FFix fixapp => [fixapp]
+  end.
+Definition frame_closures (F : vframe) : list (nat * value) :=
+  match F with
+  | FCase _ _ _ _ pnames pred brs => (#|pnames|, pred) :: map (fun '(names, b) => (#|names|, b)) brs
+  | _ => []
+  end.
+
+(** The body of a λ-nest of [k] binders. *)
 Fixpoint strip_lams (k : nat) (t : Ast.term) : option Ast.term :=
   match k with
   | 0 => Some t
@@ -152,25 +211,30 @@ End View.
 Arguments HSort {value}. Arguments HProd {value}. Arguments HLambda {value}.
 Arguments HInd {value}. Arguments HConstruct {value}. Arguments HLevel {value}.
 Arguments HConst {value}. Arguments HFix {value}. Arguments HCoFix {value}.
-Arguments HCase {value}. Arguments HProjCoFix {value}.
+Arguments HCase {value}.
 Arguments FApp {value}. Arguments FCase {value}. Arguments FProj {value}. Arguments FFix {value}.
+Arguments head_values {value}. Arguments head_closures {value}.
+Arguments frame_values {value}. Arguments frame_closures {value}.
+
+(** An assumption-only context extension (the binders [fresh] enters). *)
+Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
 
 (** ** Part B — the value-level engine *)
 
 Module Type VALUE_ENGINE.
 
 (** The loaded program (tables, the δ closure of the environment, the
-    global slots) and the machine values.  Instance: [LazyFront.lazy_prog]
-    extended by the level base, and [ILLazyMachine.tvalue]. *)
+    global slots, the loaded context) and the machine values.  Instance:
+    [LazyFront.lazy_prog] with the loaded context, and
+    [ILLazyMachine.tvalue]. *)
 Parameter prog : Type.
 Parameter value : Type.
 
 (** VL0a.  [load n Σ Γ goals]: the environment and the goals translated
     ONCE per conversion problem; [None] on untyped shapes or the closure
-    bound (as [LAZY_ENGINE.reduce]'s front end).  Every hypothesis of [Γ]
-    is a level (bottom-up), a let-bound one with its body as the atom's δ
-    body (the kernel's `RelKey`; il2's hypothesis atoms of WP-B1 renumbered
-    bottom-up).  Instance: [LazyFront.lazy_front] over the goal list. *)
+    bound (as [LAZY_ENGINE.reduce]'s front end).  Each goal value is the
+    THUNK of its code (kernel: `inject`), not its run.  Instance:
+    [LazyFront.lazy_front] over the goal list (V2's [vload1] per goal). *)
 Parameter load : nat -> Ast.Env.global_declarations -> Ast.Env.context ->
   list Ast.term -> option (prog * list value).
 
@@ -182,52 +246,93 @@ Parameter load : nat -> Ast.Env.global_declarations -> Ast.Env.context ->
 Parameter inject : prog -> nat -> list value -> Ast.term -> option value.
 
 (** [fresh P d]: the variable of the binder entered at depth [d] (kernel:
-    `FRel 1` under `el_lift`; il2: `Taccu (TAid (base + k)) []`). *)
+    `FRel 1` under `el_lift`; il2: `Taccu (TAid (base + k)) []`, V2's
+    [tb_at_level]). *)
 Parameter fresh : prog -> nat -> value.
 
-(** VL1.  [whnf delta n P v]: weak-head normal form of a value at depth
-    fuel [n] (kernel: `whd_stack` at `betaiotazeta` when [delta = false],
-    at `all` when [delta = true]; il2: [ILLazyMachine.whnf] at flags
-    [lazy_flags] with [f_delta] masked by [delta]).  [None] on fuel only. *)
-Parameter whnf : bool -> nat -> prog -> value -> option value.
+(** VL1.  [whnf n P v]: the weak-head normal form of a value at depth
+    fuel [n], at the flags the value was built with (kernel: `whd_stack`
+    at `betaiotazeta`; il2: [force_val], V2's [vwhnf]).  [None] on fuel
+    only. *)
+Parameter whnf : nat -> prog -> value -> option value.
 
 (** [apply n P v args]: the value applied (kernel: β through `get_args`,
-    the Π codomain through `mk_clos (usubs_lift e)`; il2: [apply]).  The
+    a closure through `mk_clos` on its body; il2: [apply]/[eval]).  The
     result is a value, not necessarily a weak head. *)
 Parameter apply : nat -> prog -> value -> list value -> option value.
 
-(** [unfold1 n P v]: ONE δ step at the blocking position of a neutral
-    value (a constant or a let-bound level at the head of the spine, under
-    the frames), then weak head at δ off (kernel: `unfold_ref_with_args`
-    then `whd_stack` at `betaiotazeta`, `conversion.ml:453-481`; il2: the
-    prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`).  [None]:
-    nothing to unfold (an opaque constant, an assumption, a rigid head),
-    or fuel. *)
-Parameter unfold1 : nat -> prog -> value -> option value.
+(** [unfold1 n P v]: ONE step at the blocking position of a weak-head
+    value, under its frames — the δ of a constant or let-bound level with
+    a body (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2:
+    the prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`), or the
+    unfolding of a cofixpoint under a projection (kernel: `knr`'s `FCoFix`
+    row, `cClosure.ml:1900-1910`; Rocq4All: [cumul_cofix_proj]) — then
+    weak head again.  [None]: fuel.  [Some None]: nothing to unfold (an
+    opaque constant, an assumption, a rigid head): the value is rigid.
+    [Some (Some v')]: stepped. *)
+Parameter unfold1 : nat -> prog -> value -> option (option value).
 
 (** [view P v]: the head and the frames of a weak-head value (kernel:
     the `(fterm, stack)` pair; il2: the accumulator nest flattened).  Only
     meaningful on an answer of [whnf]. *)
 Parameter view : prog -> value -> vhead value * list (vframe value).
 
+(** [head P v]: the head of a weak-head value as a value of its own (kernel:
+    the `hd` of `whd_stack`'s `(hd, stk)`, the fconstr `eqappr` matches on;
+    il2: the bottom of the accumulator nest, a block without its frames).
+    Why the driver needs it: the typed frame walk carries the value of the
+    spine so far (the scrutinee of a projection or case frame's type), and a
+    fixpoint or cofixpoint head has no other value. *)
+Parameter head : prog -> value -> value.
+
 (** [plug n P K v]: the frames put back on a new head and re-run (kernel:
     `zip`, then the `knr` rows of the frames; il2: the prototype's
-    `refresh`, `il2proto.ml:916-932`).  Used by the driver's own steps
-    only (the singleton ι of an irrelevant case, the cofixpoint under a
-    projection), as [TemplateConversionEngine.engine_plug]. *)
+    `refresh`, `il2proto.ml:916-932`).  Used by the driver's own step only
+    (the singleton ι of an irrelevant case, [cumul_iota_irrel]), as
+    [TemplateConversionEngine.engine_plug]. *)
 Parameter plug : nat -> prog -> list (vframe value) -> value -> option value.
 
+(** [fast P v w]: the kernel's `fast_test` (`conversion.ml:364-370`:
+    `compare_under` on code + environment of two `FCLOS`); il2: the
+    prototype's `fast_eq` on thunks' ghost.  [true] only when the two
+    values read back the same. *)
+Parameter fast : prog -> value -> value -> bool.
+
 (** [decode P d v]: the SEMANTICS — the erased term a value stands for, at
-    context depth [d] (a level [l] reads back as [tRel (d - 1 - l)]).
-    Never called at run time.  il2: [LazyReadback.trbw] then
-    [il_to_tterm] with the level clause. *)
+    context depth [d] (a level [l] reads back as [tRel (d - 1 - l)], and
+    a level at or above [d] does NOT read back: G1).  Never called at run
+    time.  il2: [LazyReadback.trbw] then [il_to_tterm] through V2's
+    [tb_at (lp_tb P) (lp_ng P) (d - d0)]. *)
 Parameter decode : prog -> nat -> value -> option Ast.term.
 
+(** The representation invariant and the context discipline (abstract;
+    the clauses below are the only way to obtain them).  They take the
+    declarations (and, for [holds], the annotated environment) explicitly
+    (v6.1, review G7): V2's [vrep_at] is stated over [Σ] and [decls], and
+    the instance's [prog] records its declarations.  Instance (V2):
+    [ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ] for the
+    loaded context [Γ0(P)]; [holds Σ decls P Γ v t := ctx_ok decls P Γ ∧
+    ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)] ([vrep]:
+    [twf] at the flags the value was built with, and a [tdec] that is the
+    strict code of a typed term convertible to [t],
+    `ValueOrigin.v:236-241`); [holds_clos Σ decls P Γ c Δ b]: [c] is a
+    closure whose body under the [#|Δ|] binders of [Δ] holds [b] at
+    [Γ ,,, Δ] (every clause that consumes it is a statement about [apply],
+    so the instance may define it as such). *)
+Parameter ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop.
+Parameter holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> term -> Prop.
+Parameter holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> context -> term -> Prop.
+
+(** The pointwise decode, and the meaning of a view from its children's
+    (the kernel's `term_of_process` = `term_of_fconstr ∘ zip`,
+    `cClosure.ml:713`).  A closure of [k] binders decodes to its λ-nest;
+    [strip_lams] reads the body (G3: [preturn] is the BODY, [pcontext] the
+    frame's names). *)
 Definition decodes (P : prog) (d : nat) (vs : list value) : option (list Ast.term) :=
   monad_map (decode P d) vs.
 
-(** The meaning of a view, from the meaning of its children.  A closure
-    of [k] arguments means its λ-nest; [strip_lams] reads the body. *)
 Definition decode_closure (P : prog) (d k : nat) (v : value) : option Ast.term :=
   match decode P d v with Some t => strip_lams k t | None => None end.
 
@@ -240,16 +345,14 @@ Definition decode_branches (P : prog) (d : nat) (brs : list (list aname * value)
     end) brs.
 
 Definition decode_case (P : prog) (d : nat) (ci : case_info) (u : Instance.t)
-  (pars : list value) (pinv : option (list value)) (pred : value)
+  (pars : list value) (pinv : option (list value)) (pnames : list aname) (pred : value)
   (c : Ast.term) (brs : list (list aname * value)) : option Ast.term :=
-  match decodes P d pars, decode P d pred, decode_branches P d brs with
+  match decodes P d pars, decode_closure P d #|pnames| pred, decode_branches P d brs with
   | Some pars', Some pred', Some brs' =>
-    (* the predicate closure's arity is its own: [strip_lams] on the whole
-       nest; the instance's names are not compared by the driver *)
     let pinv' := match pinv with Some l => decodes P d l | None => Some [] end in
     match pinv' with
     | Some pinv'' =>
-      Some (Ast.tCase ci {| Ast.pparams := pars'; Ast.puinst := u; Ast.pcontext := [];
+      Some (Ast.tCase ci {| Ast.pparams := pars'; Ast.puinst := u; Ast.pcontext := pnames;
                             Ast.preturn := pred'; Ast.pinvert := option_map (fun _ => pinv'') pinv |}
               c brs')
     | None => None
@@ -282,15 +385,17 @@ Definition decode_head (P : prog) (d : nat) (h : vhead value) : option Ast.term 
   | HConst c u => Some (Ast.tConst c u)
   | HFix mfix idx => option_map (fun m => Ast.tFix m idx) (decode_fix P d mfix)
   | HCoFix mfix idx => option_map (fun m => Ast.tCoFix m idx) (decode_fix P d mfix)
-  | HCase ci u pars pinv pred c brs =>
-    match decode P d c with Some c' => decode_case P d ci u pars pinv pred c' brs | None => None end
-  | HProjCoFix p c => option_map (Ast.tProj p) (decode P d c)
+  | HCase ci u pars pinv pnames pred c brs =>
+    match decode P d c with
+    | Some c' => decode_case P d ci u pars pinv pnames pred c' brs
+    | None => None
+    end
   end.
 
 Definition decode_frame (P : prog) (d : nat) (F : vframe value) (x : Ast.term) : option Ast.term :=
   match F with
   | FApp args => option_map (Ast.mkApps x) (decodes P d args)
-  | FCase ci u pars pinv pred brs => decode_case P d ci u pars pinv pred x brs
+  | FCase ci u pars pinv pnames pred brs => decode_case P d ci u pars pinv pnames pred x brs
   | FProj p => Some (Ast.tProj p x)
   | FFix fixapp => option_map (fun f => Ast.mkApps f [x]) (decode P d fixapp)
   end.
@@ -302,9 +407,19 @@ Fixpoint decode_frames (P : prog) (d : nat) (K : list (vframe value)) (x : Ast.t
   | F :: K => match decode_frame P d F x with Some y => decode_frames P d K y | None => None end
   end.
 
+(** The fresh levels for the binders of an (assumption-only) context
+    entered at depth [d], first argument first (the outermost binder
+    first, as [apply] takes them). *)
+Definition fresh_args (P : prog) (d : nat) (Δ : context) : list value :=
+  map (fun i => fresh P (d + i)) (seq 0 #|Δ|).
+
 Section Spec.
 Context {cf : checker_flags} {Σ : global_env_ext}
   {declarations : Ast.Env.global_declarations}.
+
+Local Notation ctx_ok := (ctx_ok declarations).
+Local Notation holds := (@holds cf Σ declarations).
+Local Notation holds_clos := (@holds_clos cf Σ declarations).
 
 (** The premises are written into each clause ([EngineSpec]'s lesson:
     an [Axiom] in a Section keeps only the section variables it
@@ -313,23 +428,16 @@ Definition spec_env : Type :=
   wf Σ × Property1 Σ ×
   (trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 
-(** "[v] is the value of the annotated term [t] at depth [d]": the one
-    relation every clause is stated with.  Depth [d] is the length of the
-    driver's whole context [Γ ,,, Δ] ([Γ] loaded, [Δ] the binders entered
-    with [fresh]). *)
-Definition means (P : prog) (d : nat) (v : value) (t : term) : Prop :=
-  decode P d v = Some (trans t).
-
-(** The ORIGIN certificate on values: the result is the value of an
-    annotated term convertible to [t] (the analogue of
-    [template_whnf_origin] / L1 without the [whnf_s] part). *)
+(** The ORIGIN certificate on values: the result holds an annotated term
+    convertible to [t] (the analogue of [template_whnf_origin] / L1
+    without the normality part). *)
 Definition origin (P : prog) (Γ : context) (t : term) (A : term) (v' : value) : Type :=
-  ∑ u, means P #|Γ| v' u × cumulSpec0 typing Σ Γ Conv t u A.
+  ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A.
 
-(** Weak-head normal modulo δ: [whnf_s], or a defined constant at the
-    bottom of the neutral spine — what `whd_stack` at `betaiotazeta`
-    guarantees (the kernel compares such heads first and unfolds only on
-    mismatch, `conversion.ml:440-481`). *)
+(** A defined constant or let-bound variable at the bottom of the neutral
+    spine: the δ-redex `whd_stack` at `betaiotazeta` leaves in place (the
+    kernel compares such heads first, `conversion.ml:440-481`).  V2's
+    [vflex_head], constructor for constructor. *)
 Inductive flex_head (Γ : context) : term -> Type :=
 | fh_const c u decl body :
     declared_constant Σ c decl -> decl.(cst_body) = Some body -> flex_head Γ (tConst c u)
@@ -342,168 +450,301 @@ Inductive flex_head (Γ : context) : term -> Type :=
     unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
     flex_head Γ a -> flex_head Γ (mkApps (tFix mfix idx) args).
 
-Definition whnf_d (delta : bool) (Γ : context) (u : term) : Type :=
-  if delta then whnf_s Σ Γ u else (whnf_s Σ Γ u + flex_head Γ u).
+(** A projection of an applied cofixpoint at the bottom of the spine
+    ([whne_s]'s [ws_proj_cofix]): [unfold1]'s other redex. *)
+Inductive cofix_head (Γ : context) : term -> Type :=
+| ch_proj_cofix p u pars s mfix idx args :
+    cofix_head Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+| ch_app na sA sB A B f a : cofix_head Γ f -> cofix_head Γ (tApp na sA sB A B f a)
+| ch_case ci p c brs : cofix_head Γ c -> cofix_head Γ (tCase ci p c brs)
+| ch_proj p u pars s c : cofix_head Γ c -> cofix_head Γ (tProj p u pars s c)
+| ch_fix mfix idx args narg fn a :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
+    cofix_head Γ a -> cofix_head Γ (mkApps (tFix mfix idx) args).
 
-(** VL0a.  What [load] means: each goal's value at depth [#|Γ|] is the
-    goal.  Why the driver needs it: it is the only entry point; the
-    verdict theorems start from the quoted problem.  Kernel: `inject`
-    (`cClosure.ml:346`).  il2: [LazyFrontFacts]/[LazyFrontOk] (WP-D2,
-    [front_ok]) and D3's [il_to_tterm_strip_trans]; the goals' closedness
-    by [pfrag_typed] (D4).  Gap: the level numbering of hypotheses (a
-    renaming of WP-B1's [AHyp]). *)
-Axiom load_means : spec_env -> forall n Γ ts P vs,
+(** *** The invariant's own clauses *)
+
+(** [holds] lives in a context the program knows, and its decode is the
+    term: [means] of v5 is now a consequence.  Instance: by definition. *)
+Axiom holds_ctx : forall P Γ v t, holds P Γ v t -> ctx_ok P Γ.
+Axiom holds_means : forall P Γ v t, holds P Γ v t -> decode P #|Γ| v = Some (trans t).
+
+(** The context discipline: the loaded context, and its extensions by
+    assumptions, are the program's; nothing else is.  Why the driver
+    needs it: this is what excludes V2's G5 ([fresh] at two contexts of
+    equal length with different let bodies).  Instance: V2's
+    [prog_at_ext]. *)
+Axiom ctx_ok_load : forall n Γ ts P vs,
+  load n declarations (trans_local Γ) (map trans ts) = Some (P, vs) -> ctx_ok P Γ.
+Axiom ctx_ok_push : forall P Γ na s A, ctx_ok P Γ -> ctx_ok P (Γ ,, vass na s A).
+
+(** G1.  Weakening: a value of depth [d] is a value of depth [d + k]
+    standing for the lifted term.  Why the driver needs it: η and the
+    binder cases carry values under binders (the domains it stores, the
+    codomain closure, the sides themselves).  Kernel: `el_lift`.
+    Instance: V2's [vrep_weaken] + [decode_lift] ([tb_at_shift],
+    [tr_lift2]). *)
+Axiom holds_lift : spec_env -> forall P Γ Δ v t,
+  holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
+
+(** *** Producing held values *)
+
+(** VL0a.  What [load] means: each goal's value holds the goal (typed,
+    as [load_total] already asked: an untyped goal may decode
+    differently, V2 §4).  Kernel: `inject`.  Instance: V2's [load_rep1] +
+    [load_means1] per goal, over D2's [front_ok] for the goal list. *)
+Axiom load_holds : spec_env -> forall n Γ ts As P vs,
+  All2 (fun t A => typing Σ Γ t A) ts As ->
   load n declarations (trans_local Γ) (map trans ts) = Some (P, vs) ->
-  Forall2 (fun v t => means P #|Γ| v t) vs ts.
+  Forall2 (fun v t => holds P Γ v t) vs ts.
 
 (** VL0b.  [inject]'s meaning: the term under the substitution of the
     environment's meanings (kernel: `mk_clos` + `subst_constr`,
-    `cClosure.ml:475`; il2: [tdec]'s [td_thunk] clause, [dsubst]).  Why
-    the driver needs it: declared types of constants, constructors, record
-    projections and inductive telescopes are compared and instantiated
+    `cClosure.ml:475`; il2: [td_thunk], [dsubst]).  Why the driver needs
+    it: declared types of constants, constructors, projections and
+    inductive telescopes are compared and instantiated
     ([template_compare_telescope], [template_projection_type],
-    [template_infer_step]).  Gap: [trans_at] at a positive depth with the
-    leaves checked against the tables (D2's [tbl_mem]); [t] closed except
-    for [env]. *)
-Axiom inject_means : spec_env -> forall P d env ts t v,
-  decodes P d env = Some (map trans ts) ->
-  inject P d env (trans t) = Some v ->
-  means P d v (subst0 ts t).
+    [template_infer_step]).  Instance: V2's [load_rep1] proof is the
+    template (a thunk of the code over a held environment). *)
+Axiom inject_holds : spec_env -> forall P Γ env ts t A v,
+  ctx_ok P Γ -> Forall2 (fun v t => holds P Γ v t) env ts ->
+  typing Σ Γ (subst0 ts t) A ->
+  inject P #|Γ| env (trans t) = Some v ->
+  holds P Γ v (subst0 ts t).
 
-(** [fresh]'s meaning: the binder entered at depth [d] is [tRel 0] at
-    depth [d+1] and [tRel k] at depth [d+1+k].  Kernel: `FRel 1` with
-    `el_lift`/`reloc_rel`.  il2: `Taccu (TAid (base+k)) []` read back as
-    a variable ([ILLazyRbSound]); here: a new clause of [il_to_tterm] for
-    atoms at or above the table's size. *)
-Axiom fresh_means : forall P d d',
-  d < d' -> decode P d' (fresh P d) = Some (Ast.tRel (d' - 1 - d)).
+(** [fresh]: the binder entered at depth [#|Γ|] is [tRel 0] in the
+    extended context.  Kernel: `FRel 1` with `el_lift`.  Instance: the
+    level atom is [twf] (no body, [twa_id]) and decodes through
+    [tb_at_level]. *)
+Axiom fresh_holds : forall P Γ na s A,
+  ctx_ok P Γ -> wf_local Σ (Γ ,, vass na s A) ->
+  holds P (Γ ,, vass na s A) (fresh P #|Γ|) (tRel 0).
 
-(** VL1.  Origin and head exposure, the analogue of L1: on the value of
-    a typed term, [whnf] answers the value of a convertible term that is
-    weak-head normal ([delta = true]: [whnf_s], the driver's two heads
-    excepted as in L1) or weak-head normal modulo δ ([delta = false]).
-    Why the driver needs it: it is the whole interface to the verdict
-    theorems (the heads it compares).  Kernel: `whd_stack`'s contract
-    ("assumes that appr1 and appr2 are in whnf", `conversion.ml:392`).
-    il2: [ILLazySound.whnf_sound] (`:1665`) → [trbw_sound] (D3) →
-    [ired_trans] (D1) → [reds_origin] (C3) → [il_to_tterm_strip_trans]
-    (D3) → [trbw_whnf_t] (D3) → [whnf_s_origin] (C3), the chain of
-    [LazyEngineImpl.reduce_origin_proof] with the front end's facts
-    replaced by [load]'s.  Gaps: (i) the chain at depth [d] with level
-    atoms (a tables record [tb_d] whose hypothesis entries are the
-    levels; [front_ok]'s leaf facts for atoms without a body), (ii)
-    [delta = false]: [ired] is monotone in the flags, and D3's [ihnf]
-    with the δ-off atoms gives [flex_head]. *)
-Axiom whnf_origin : spec_env -> forall delta n P Γ t A v v',
-  typing Σ Γ t A -> means P #|Γ| v t ->
-  whnf delta n P v = Some v' ->
-  ∥ ∑ u, means P #|Γ| v' u × cumulSpec0 typing Σ Γ Conv t u A × whnf_d delta Γ u ∥.
+(** *** The operations *)
 
-(** VL1b.  [apply]: the value of the application.  Why the driver needs
-    it: η ([template_compare_step]'s product case applies both sides to
-    [tRel 0]), the codomain at an argument ([template_apply_type],
-    [template_compare_telescope]'s [subst0]), the recursive block's bodies
-    under their binders, and the predicate and branches of a case under
-    their contexts.  Kernel: `get_args` (β), `mk_clos (usubs_lift e) c2`.
-    il2: [ILLazySound.apply_sound] (`:1651`, [ired] of [mkIApps T as]). *)
-Axiom apply_means : spec_env -> forall n P Γ f args A v vs v',
-  typing Σ Γ (mkApps f args) A -> means P #|Γ| v f ->
-  Forall2 (fun v a => means P #|Γ| v a) vs (map aa_arg args) ->
+(** VL1.  Origin and head exposure, the analogue of L1: on a held value
+    of a typed term, [whnf] answers a held value of a convertible term
+    that is weak-head normal modulo δ ([whnf_s], the driver's head
+    excepted as in L1, or a δ-redex at the bottom of the spine).  Why the
+    driver needs it: it is the whole interface to the verdict theorems
+    (the heads it compares).  Kernel: `whd_stack`'s contract
+    (`conversion.ml:392`).  Instance: V2's [whnf_origin_at] (values built
+    at δ on: [whnf_s]) and [whnf_origin_at_off_full] (built at δ off:
+    [whnf_s + vflex_head]), i.e. [force_val_sound] → [trbw_sound] →
+    [ired_mono_flags] → [ired_trans] → [reds_origin] →
+    [il_to_tterm_strip_trans] → [trbw_whnf_t]/[ihnf_nodelta_split] →
+    [whnf_s_origin]/[iflex_flex]. *)
+Axiom whnf_holds : spec_env -> forall n P Γ t A v v',
+  typing Σ Γ t A -> holds P Γ v t ->
+  whnf n P v = Some v' ->
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+
+(** An answer of [whnf] is its own weak head (il2: [force_val] of a
+    forced, well-formed value is itself). *)
+Axiom whnf_idem : forall P Γ t n v v',
+  holds P Γ v t -> whnf n P v = Some v' -> whnf n P v' = Some v'.
+
+(** VL1b.  [apply] on held values: the value of the application.  Why
+    the driver needs it: η ([template_compare_step]'s product case applies
+    both sides to the fresh variable).  Kernel: `get_args`.  il2:
+    [ILLazySound.apply_sound] (`:1651`, [ired] of [mkIApps T as]) through
+    V2's [force_step] core. *)
+Axiom apply_holds : spec_env -> forall n P Γ f args A v vs v',
+  typing Σ Γ (mkApps f args) A -> holds P Γ v f ->
+  Forall2 (fun v a => holds P Γ v a) vs (map aa_arg args) ->
   apply n P v vs = Some v' ->
   ∥ origin P Γ (mkApps f args) A v' ∥.
 
-(** VL1c.  [unfold1]: one δ step, the result's head exposed at δ off.
-    Why the driver needs it: lazy δ, the kernel's "compare, then unfold
-    by the oracle" (`conversion.ml:451-481`): on typed terms a [Some
-    false] is issued only when no side unfolds ([None] on both).
-    Kernel: `unfold_ref_with_args` + `whd_stack`.  il2: [ih_delta]
-    (`ILRed.v:170`) at the blocking position, then [whnf_sound] /
-    [apply_sound] for the re-run frames; new executable code (the
-    prototype's `unfold`, 40 lines) and its lemma. *)
-Axiom unfold1_means : spec_env -> forall n P Γ t A v v',
-  typing Σ Γ t A -> means P #|Γ| v t ->
-  unfold1 n P v = Some v' ->
-  ∥ ∑ u, means P #|Γ| v' u × cumulSpec0 typing Σ Γ Conv t u A × whnf_d false Γ u ∥.
+(** G2a.  A closure of the view ENTERED: applied to the fresh levels of
+    its binders it holds its body in the extended context.  Why the
+    driver needs it: λ bodies, Π codomains, a block's bodies, a case's
+    return clause and branches are compared under their binders
+    ([template_compare_step]'s products, [template_compare_recursive_block],
+    the case branch of [template_compare_neutral_level]).  Kernel:
+    `convert_under_context` (`conversion.ml:881-898`: `mk_clos` of the
+    body under `usubs_liftn n`, relevances pushed).  il2: [apply] of the
+    closure = [eval] of the body under the environment extended by the
+    levels ([apply_sound], [td_clos]).  Assumption-only contexts: the
+    kernel substitutes a context's lets away (`esubst_of_context`); a
+    branch context with let-bound fields is the instance's closure's own
+    business (it binds them itself) and is out of this clause's scope
+    until V5 needs it. *)
+Axiom closure_enter_holds : spec_env -> forall n P Γ Δ c b B v',
+  holds_clos P Γ c Δ b -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  typing Σ (Γ ,,, Δ) b B ->
+  apply n P c (fresh_args P #|Γ| Δ) = Some v' ->
+  ∥ origin P (Γ ,,, Δ) b B v' ∥.
 
-(** VL1d.  [unfold1] declines only on a rigid or opaque head: on the
-    value of a typed term whose head is a defined constant or let-bound
-    variable, it answers.  Why the driver needs it: completeness of the
-    lazy-δ loop ([Some false] after both sides declined is a rejection
-    of two [whnf_s] terms, the case the term-level completeness proof
-    already handles). *)
-Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v,
-  typing Σ Γ t A -> means P #|Γ| v t -> flex_head Γ t ->
-  exists n v', unfold1 n P v = Some v'.
+(** G2b.  A one-binder closure INSTANTIATED by a held value: the body at
+    that value.  Why the driver needs it: the codomain at an argument
+    ([template_apply_type]'s [subst0 [a] B], the domains along an
+    application spine, the telescope walk) and η's type.  Kernel:
+    `mk_clos (usubs_cons a e) c2`.  il2: [apply_sound] + [dsubst]. *)
+Axiom closure_inst_holds : spec_env -> forall n P Γ na s A c B a va C v',
+  holds_clos P Γ c [vass na s A] B -> holds P Γ va a -> typing Σ Γ a A ->
+  typing Σ Γ (B {0 := a}) C ->
+  apply n P c [va] = Some v' ->
+  ∥ origin P Γ (B {0 := a}) C v' ∥.
+
+(** VL1c.  [unfold1]'s step: one δ or cofix-under-projection step at the
+    blocking position, then weak head.  Why the driver needs it: lazy δ,
+    the kernel's "compare, then unfold by the oracle"
+    (`conversion.ml:451-481`); "full weak-head reduction" is this clause
+    iterated.  Instance: [ih_delta] (`ILRed.v:170`) at the blocking
+    position, or [rt_cofix_proj]'s origin ([cofix_projection_comparison_sound]
+    as E1), then [whnf_origin_at_off_full] for the re-run frames. *)
+Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
+  typing Σ Γ t A -> holds P Γ v t ->
+  unfold1 n P v = Some (Some v') ->
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+
+(** VL1d.  [unfold1] declines ([Some None]) only on a RIGID weak head: its
+    term is [whnf_s] with no δ-redex and no projection of a cofixpoint at
+    the bottom of its spine.  Why the driver needs it: the exit of the δ
+    loop is a [whnf_s] head whose only remaining driver step is the
+    irrelevant case; a [Some false] on two such heads is the case the
+    term-level completeness proof handles (V5).  Instance: V2's
+    [ihnf_nodelta_split] (the readback at δ off is [ihnf] at δ on, hence
+    [whnf_s], or [iflex], which [unfold1] does not decline on). *)
+Axiom unfold1_rigid : spec_env -> forall n P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
+  unfold1 n P v = Some None ->
+  ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) × (cofix_head Γ t -> False) ∥.
+
+(** VL1d'.  Progress: on a held weak head with a δ-redex or a
+    cofixpoint under a projection, [unfold1] steps at some fuel (so a
+    decline is never for lack of a body).  Instance: the blocking atom
+    has a body ([fh_delta]), or the cofix encoding unfolds. *)
+Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
+  typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
+  flex_head Γ t + cofix_head Γ t ->
+  exists n' v', unfold1 n' P v = Some (Some v').
 
 (** VL4.  The view decodes the value: the frames applied to the head are
-    the term (kernel: `term_of_process` = `term_of_fconstr ∘ zip`,
-    `cClosure.ml:713`; il2: [tdec]'s clauses [td_accu], [tda_switch],
-    [tda_proj], [tda_fix], [td_blk], [td_clos], [td_prod], [td_fix]).  Why
-    the driver needs it: every comparison reads heads and children.  Gap:
-    the flattening of the accumulator nest and the closures built for the
-    case frame's predicate and branches (new definitions, equational
-    lemmas on [trbw]). *)
-Axiom view_means : forall P d v u h K,
-  decode P d v = Some u ->
-  view P v = (h, K) ->
-  exists x, decode_head P d h = Some x /\ decode_frames P d K x = Some u.
+    the term (kernel: `term_of_process`; il2: [tdec]'s clauses [td_accu],
+    [tda_switch], [tda_proj], [tda_fix], [td_blk], [td_clos], [td_prod],
+    [td_fix]).  Why the driver needs it: every comparison reads heads and
+    children.  Instance: the flattening ([vspine]) and the closures built
+    for a case frame's predicate and branches (equational lemmas on
+    [trbw]). *)
+Axiom view_means : forall n P Γ t v h K,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  exists x, decode_head P #|Γ| h = Some x /\ decode_frames P #|Γ| K x = Some (trans t).
 
-(** VL4b.  A weak-head value's view is a head that is not a frame's
-    redex: on the value of a [whnf_s] term the head is rigid or one of
-    the two driver heads, and a [FCase] frame sits on a relevant inductive
-    (what the driver reads to pick its own step).  Stated through the
-    decode of VL4: the driver reasons on [u]'s shape ([whnf_s] inversion),
-    so no separate clause is needed; recorded here for the record. *)
+(** VL4b.  The children of a held value's view are held: a value child
+    whose decode is a typed term holds it; a closure child of arity [k]
+    whose body decodes to a term typed under [k] assumptions is a held
+    closure for that context.  Why the driver needs it: this is how
+    [holds] descends to the heads' and frames' children (with VL4 giving
+    the terms).  Instance: subvalues of a [twf] value are [twf]; their
+    [tdec] is the corresponding subterm of the parent's (the strict code
+    of a subterm of a typed term, typed under its binders), and
+    [trbw_sound] relates decode and [tdec]. *)
+Axiom view_holds : spec_env -> forall n P Γ v t h K,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  (forall w s B, In w (head_values h ++ concat (map frame_values K)) ->
+     decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> holds P Γ w s) /\
+  (forall k c Δ b B, In (k, c) (head_closures h ++ concat (map frame_closures K)) ->
+     #|Δ| = k -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+     decode_closure P #|Γ| k c = Some (trans b) -> typing Σ (Γ ,,, Δ) b B ->
+     holds_clos P Γ c Δ b).
 
-(** VL5.  [plug]: the frames put back.  Why the driver needs it: its two
-    heads are stepped by the driver ([engine_driver_step]) and the result
-    is plugged under its frames and sent back to [whnf]
-    ([TemplateConversionEngine.engine_whnf_step]).  Kernel: `zip` (pure).
-    il2: a re-run of the frames' rules on the new head ([eval] of the
-    frame's code on the new scrutinee; [apply] for [FApp]/[FFix]). *)
-Axiom plug_means : spec_env -> forall n P Γ K x t u A v,
-  decode_frames P #|Γ| K (trans t) = Some (trans u) ->
-  typing Σ Γ u A -> means P #|Γ| x t ->
-  plug n P K x = Some v ->
-  ∥ origin P Γ u A v ∥.
+(** VL5.  [plug]: the frames of a held value put back on a held head.
+    Why the driver needs it: its own step (the singleton ι of an
+    irrelevant case) is plugged under its frames and sent back to [whnf]
+    ([TemplateConversionEngine.engine_whnf_step]).  Kernel: `zip`
+    (pure).  il2: a re-run of the frames' rules on the new head ([eval]
+    of the frame's code on the new scrutinee; [apply] for [FApp]/[FFix]).
+    The frames' meaning is read through [decode_frames]: [t] is the
+    original term, [t0]/[t0'] the old and the new hole. *)
+Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  holds P Γ x t0' -> decode_frames P #|Γ| K (trans t0') = Some (trans t') ->
+  typing Σ Γ t' A -> plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
 
-(** VL2.  Fuel monotonicity, the analogue of L2 ([template_direct_fuel_
-    consistent]): a bigger fuel gives a value with the SAME meaning (not
-    the same value: its thunks may be further evaluated; [decode] does
-    not read a suspension's state, [trbw_mono]).  il2: [ILLazyMono.eval_mono]
+(** M3.  The head value holds the head's term (kernel: `hd`; il2: the
+    innermost value of the nest, [twf] as a subvalue, its [tdec] the
+    parent's bottom).  It is its own weak head. *)
+Axiom head_holds : spec_env -> forall n P Γ v t h K t0 B,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  decode_head P #|Γ| h = Some (trans t0) -> typing Σ Γ t0 B ->
+  holds P Γ (head P v) t0 /\ whnf n P (head P v) = Some (head P v).
+
+(** The fast test is sound: [true] only on values that read back the
+    same (then [template_syntactic_sound] gives the conversion, as for
+    the term driver's own fast path).  Kernel: `fast_test`. *)
+Axiom fast_decode : forall P d v w,
+  fast P v w = true -> decode P d v = decode P d w.
+
+(** *** Fuel independence (VL2, the analogue of L2) and totality (VL3,
+    the analogue of L3) *)
+
+(** A bigger fuel gives a value with the SAME meaning (not the same
+    value: its thunks may be further evaluated; [decode] does not read a
+    suspension's state, [trbw_mono]).  il2: [ILLazyMono.eval_mono]
     (`:535`) with the order [tle], and D3's [trbw_mono]. *)
-Axiom whnf_mono : forall delta n n' P d v v' u,
-  n <= n' -> whnf delta n P v = Some v' -> decode P d v' = Some u ->
-  exists v'', whnf delta n' P v = Some v'' /\ decode P d v'' = Some u.
+Axiom whnf_mono : forall n n' P d v v' u,
+  n <= n' -> whnf n P v = Some v' -> decode P d v' = Some u ->
+  exists v'', whnf n' P v = Some v'' /\ decode P d v'' = Some u.
 Axiom apply_mono : forall n n' P d v vs v' u,
   n <= n' -> apply n P v vs = Some v' -> decode P d v' = Some u ->
   exists v'', apply n' P v vs = Some v'' /\ decode P d v'' = Some u.
-Axiom unfold1_mono : forall n n' P d v v' u,
-  n <= n' -> unfold1 n P v = Some v' -> decode P d v' = Some u ->
-  exists v'', unfold1 n' P v = Some v'' /\ decode P d v'' = Some u.
+Axiom unfold1_mono : forall n n' P d v r,
+  n <= n' -> unfold1 n P v = Some r ->
+  exists r', unfold1 n' P v = Some r' /\
+    match r, r' with
+    | None, None => True
+    | Some v', Some v'' => decode P d v'' = decode P d v'
+    | _, _ => False
+    end.
+Axiom plug_mono : forall n n' P d K x v' u,
+  n <= n' -> plug n P K x = Some v' -> decode P d v' = Some u ->
+  exists v'', plug n' P K x = Some v'' /\ decode P d v'' = Some u.
 Axiom load_mono : forall n n' Γ ts P vs,
   n <= n' -> load n declarations Γ ts = Some (P, vs) ->
   exists P' vs', load n' declarations Γ ts = Some (P', vs') /\
     forall d, map (decode P' d) vs' = map (decode P d) vs.
 
-(** VL3.  Totality on typed input under [SN], the analogue of L3: the
-    driver has no other reducer.  il2: [ILLazyTerm.eval_halts] on
-    [sn_cred_code] (D1) from [acc_red1t] (C3), as [reduce_total_proof];
-    [load] is total on typed input (D2's [lazy_front_total] over the goal
-    list). *)
+(** Totality on typed input under [SN]: the driver has no other reducer.
+    il2: [ILLazyTerm.eval_halts] on [sn_cred_code] (D1) from [acc_red1t]
+    (C3), as [reduce_total_proof]; [load] is total on typed input (D2's
+    [lazy_front_total] over the goal list). *)
 Axiom load_total : spec_env -> forall Γ ts As,
   All2 (fun t A => typing Σ Γ t A) ts As ->
   exists n P vs, load n declarations (trans_local Γ) (map trans ts) = Some (P, vs).
-Axiom whnf_total : spec_env -> SN Σ -> forall delta P Γ t A v,
-  typing Σ Γ t A -> means P #|Γ| v t ->
-  exists n v', whnf delta n P v = Some v'.
+Axiom whnf_total : spec_env -> SN Σ -> forall P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t ->
+  exists n v', whnf n P v = Some v'.
 Axiom apply_total : spec_env -> SN Σ -> forall P Γ f args A v vs,
-  typing Σ Γ (mkApps f args) A -> means P #|Γ| v f ->
-  Forall2 (fun v a => means P #|Γ| v a) vs (map aa_arg args) ->
+  typing Σ Γ (mkApps f args) A -> holds P Γ v f ->
+  Forall2 (fun v a => holds P Γ v a) vs (map aa_arg args) ->
   exists n v', apply n P v vs = Some v'.
 
 End Spec.
 End VALUE_ENGINE.
+
+(** ** Satisfiability, in short (the plan's §2.6 has the argument)
+
+    - V2's G5 is excluded: [fresh_holds] needs [ctx_ok P (Γ ,, vass …)],
+      which [ctx_ok_load]/[ctx_ok_push] give only for the LOADED context
+      extended by assumptions; two contexts of equal length with
+      different let bodies are not both the program's.
+    - The clauses are not vacuous for the driver: [load_total] +
+      [load_holds] + [holds_means] force every typed problem to load into
+      held values decoding to its sides; [whnf_total]/[whnf_holds] force
+      answers.  An instance with [holds := False] or [ctx_ok := False]
+      cannot prove [load_holds]/[ctx_ok_load] unless [load] never
+      answers, against [load_total].  WP-V4's acceptance soundness is
+      carried by [holds] alone: its invariant was [means] + the GAPS;
+      every GAP is now a clause ([holds_lift] = G1,
+      [closure_enter_holds]/[closure_inst_holds] = G2, [decode_case] with
+      names = G3, [unfold1] on cofixpoints = G6, [fast_decode]).
+    - V2's instance satisfies the clauses it proved: [whnf_holds] is
+      [whnf_origin_at] (built at δ on) / [whnf_origin_at_off_full] (δ off),
+      [load_holds] is [load_rep1] + [load_means1], [holds_lift] is
+      [vrep_weaken] (+ G1 on [vdecode]), [ctx_ok] is the [assumptions Δ]
+      premise of its theorems, [holds_means] is the definition. *)
 
 (** ** Part C — departures from the two references, and why
 
@@ -511,8 +752,7 @@ End VALUE_ENGINE.
     1. No `Zshift`/`Zupdate`/`FLIFT`: values carry no explicit lifts (de
        Bruijn levels for binders, closures for everything else) and the
        sharing the update marks provide is the thunk's (`Lazy.t` at
-       extraction); the kernel's `fast_test`/`compare_under` on `FCLOS`
-       (code + environment) is available on thunks through their ghost.
+       extraction); the kernel's `fast_test` is [fast].
     2. No relevance marks (`FIrrelevant`, `skip_irrelevant_stack`,
        `irr_flex`): Rocq4All's conversion is TYPED ([cumulSpec0] at a
        type and a sort; [template_compare_with] decides proof irrelevance
@@ -528,20 +768,26 @@ End VALUE_ENGINE.
        argument (WP-A2, user decision Q1; the kernel has no such rule).
     5. `FCaseInvert` (SProp case inversion) has no counterpart: Rocq4All's
        [cumul_iota_irrel] is the driver's singleton step on [HCase].
-    6. Cofixpoints are inert values unfolded by the driver under a
+    6. Cofixpoints are inert values; [unfold1] unfolds one under a
        projection only (plan §10, Q2); the kernel unfolds under case too
        (`knr` `FCoFix`), which Rocq4All's theory forbids.
+    7. [whnf] has no δ flag: a thunk forces at the flags of its creation
+       (il2's machine), so "full weak-head reduction with all δ"
+       (`conversion.ml:586-589`) is the driver's [unfold1] loop; its exit
+       is VL1d.
 
     From il2 (`lazy/il2/`, `il2proto.ml`, DESIGN.md §43):
-    7. Hypotheses are level ATOMS (WP-B1's [AHyp] renumbered from the
-       bottom), not the prototype's `ALevel`/`ARelDef` constructors: no
-       new [tatom] constructor, so [ILLazyMachine]/[ILLazySound] are
-       untouched; binder levels are atoms at or above the table's size.
-    8. No in-place δ write-back (il2's C291, the `CELL`): v1 keeps the
+    8. Hypotheses are B1's [AHyp] atoms read through V2's tables-at-depth
+       [tb_at] (no renumbering, no new [tatom] constructor); binder levels
+       are atoms at or above the table's size.
+    9. No in-place δ write-back (il2's C291, the `CELL`): v1 keeps the
        sealed [Thunk]; [unfold1] returns the new value and the driver
        keeps it (the kernel's `Zupdate` effect is lost across sharers).
        Measured first (plan WP-V1), promoted to a verified refinement
        only if the numbers ask for it, as il2's plan §6 (b) rules.
-    9. No universe/relevance oracles inside the engine: the driver's
-       [template_universe_comparison] stays where it is.
-    10. [decode] is weak-head ([trbw], D3), not il2's strong `trb`. *)
+    10. No universe/relevance oracles inside the engine: the driver's
+        [template_universe_comparison] stays where it is.
+    11. [decode] is weak-head ([trbw], D3), not il2's strong `trb`.
+    12. The invariant [holds] is abstract in the interface (il2's goal-C
+        plan states [conv_sound] directly on [tdec]/[twf]); the driver's
+        proofs then never unfold the instance. *)
