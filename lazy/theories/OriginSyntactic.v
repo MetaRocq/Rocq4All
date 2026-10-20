@@ -851,3 +851,424 @@ Lemma tred_trans_spine_set h s1 x s2 v :
   trans (mkApps h (s1 ++ tred_set_arg x v :: s2)) =
   Ast.mkApps (trans h) (map (fun a => trans a.(aa_arg)) s1 ++ trans v :: map (fun a => trans a.(aa_arg)) s2).
 Proof. rw trans_mkApps map_app. reflexivity. Qed.
+
+(** ** Inverting the erasure *)
+
+Ltac tred_inv H :=
+  match type of H with trans ?t = _ =>
+    destruct t; cbn [trans] in H; try discriminate H;
+    try (match type of H with
+      | Ast.mkApps _ (_ :: _) = _ =>
+          apply (f_equal Ast.isApp) in H; rw tred_mkApps_cons_isApp in H; cbn in H; discriminate H
+      end);
+    try (match type of H with
+      | Ast.mkApps _ (map trans ?l) = _ => destruct l; cbn in H; discriminate H
+      end);
+    try (match type of H with
+      | trans_prim _ ?p = _ => destruct p as [? []]; cbn in H; discriminate H
+      end)
+  end.
+
+Lemma tred_rel_inv {t i} : trans t = Ast.tRel i -> t = tRel i.
+Proof. intro e. tred_inv e. injection e as ->. reflexivity. Qed.
+
+Lemma tred_const_inv {t c u} : trans t = Ast.tConst c u -> t = tConst c u.
+Proof. intro e. tred_inv e. injection e as -> ->. reflexivity. Qed.
+
+Lemma tred_prod_inv {t na A B} : trans t = Ast.tProd na A B ->
+  ∑ sA sB A0 B0, (t = tProd na sA sB A0 B0) × (A = trans A0) × (B = trans B0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _, _, _, _. repeat split; reflexivity. Qed.
+
+Lemma tred_lambda_inv {t na A b} : trans t = Ast.tLambda na A b ->
+  ∑ sA sB A0 B0 b0, (t = tLambda na sA sB A0 B0 b0) × (A = trans A0) × (b = trans b0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _, _, _, _, _. repeat split; reflexivity. Qed.
+
+Lemma tred_letin_inv {t na b A t'} : trans t = Ast.tLetIn na b A t' ->
+  ∑ sA b0 A0 t0 B0, (t = tLetIn na sA b0 A0 t0 B0) × (b = trans b0) × (A = trans A0) × (t' = trans t0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _, _, _, _, _. repeat split; reflexivity. Qed.
+
+Lemma tred_case_inv {t ci p c brs} : trans t = Ast.tCase ci p c brs ->
+  ∑ p0 c0 brs0, (t = tCase ci p0 c0 brs0) × (p = tred_erased_predicate p0) × (c = trans c0) ×
+    (brs = map tred_erased_branch brs0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _, _, _. repeat split; reflexivity. Qed.
+
+Lemma tred_proj_inv {t p c} : trans t = Ast.tProj p c ->
+  ∑ u pars s c0, (t = tProj p u pars s c0) × (c = trans c0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _, _, _, _. repeat split; reflexivity. Qed.
+
+Lemma tred_fix_inv {t mfix idx} : trans t = Ast.tFix mfix idx ->
+  ∑ mfix0, (t = tFix mfix0 idx) × (mfix = map tred_erased_def mfix0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _. repeat split; reflexivity. Qed.
+
+Lemma tred_cofix_inv {t mfix idx} : trans t = Ast.tCoFix mfix idx ->
+  ∑ mfix0, (t = tCoFix mfix0 idx) × (mfix = map tred_erased_def mfix0).
+Proof. intro e. tred_inv e. injection e; intros; subst. eexists _. repeat split; reflexivity. Qed.
+
+Lemma tred_head_contradiction {f l g m} :
+  Ast.mkApps f l = Ast.tApp g m -> tred_head f <> tred_head g -> Ast.isApp g = false -> False.
+Proof.
+  intros e diff ng. apply (f_equal tred_head) in e. rw tred_head_mkApps in e.
+  unfold tred_head at 2 in e. cbn in e. apply diff. rw e. destruct g; try discriminate ng; reflexivity.
+Qed.
+
+(** ** The origin lemma *)
+
+Lemma tred_middle_nonnil {A} (l r : list A) x : l ++ x :: r <> [].
+Proof. destruct l; discriminate. Qed.
+
+Ltac tred_nonnil := let E := fresh in intro E; apply (f_equal (@length _)) in E;
+  rw ?length_app in E; cbn in E; lia.
+
+Lemma tred_mkApps_middle f l x r :
+  Ast.isApp f = false -> Ast.mkApps f (l ++ x :: r) = Ast.tApp f (l ++ x :: r).
+Proof. intro nonapp. apply tred_mkApps_nonapp; [exact nonapp|apply tred_middle_nonnil]. Qed.
+
+Section Origin.
+Context {cf : checker_flags} {Σ : global_env_ext} {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+Lemma tred_agree_cons d d' Γt Γ :
+  d.(TemplateBasicAst.decl_body) = (trans_decl d').(TemplateBasicAst.decl_body) ->
+  bodies_agree Γt (trans_local Γ) -> bodies_agree (d :: Γt) (trans_local (d' :: Γ)).
+Proof. intros same agree. constructor; assumption. Qed.
+
+Lemma tred_agree_app Δ Δ' Γt Γ :
+  bodies_agree Δ (trans_local Δ') -> bodies_agree Γt (trans_local Γ) ->
+  bodies_agree (Δ ++ Γt) (trans_local (Γ ,,, Δ')).
+Proof. intros agreeΔ agree. unfold trans_local. rw map_app. now apply Forall2_app. Qed.
+
+Theorem origin_gen Γt raw raw' : red1t decls Γt raw raw' ->
+  forall Γ t, bodies_agree Γt (trans_local Γ) -> trans t = raw -> origin_ready Σ t ->
+  ∑ u, (trans u = raw') × red1a Σ Γ t u.
+Proof.
+  induction 1 as [Γt na A b a args|Γt na b A t|Γt i d body nth body_eq|Γt c u cb body found body_eq
+    |Γt ci p c u args brs md id cd br fields values found relevant ctor branch fields_eq npars values_eq
+    |Γt mfix idx args narg fn arg unfolded selected constructor relevant
+    |Γt p mfix idx args narg fn unfolded|Γt p u args arg selected
+    |Γt na A A' B r IH|Γt na A B B' r IH|Γt na A A' t r IH|Γt na A t t' r IH
+    |Γt na b b' A t r IH|Γt na b A A' t r IH|Γt na b A t t' r IH
+    |Γt f f' args r IH|Γt f l1 a a' l2 r IH
+    |Γt ci p l1 a a' l2 c brs params r IH|Γt ci p l1 a a' l2 c brs indices r IH
+    |Γt ci p md id Δ ret' c brs found context r IH|Γt ci p c c' brs r IH
+    |Γt ci p c l1 br b' l2 md id cd Δ found ctor context r IH
+    |Γt p c c' r IH|Γt l1 d ty' l2 idx r IH|Γt l1 d body' l2 idx r IH
+    |Γt l1 d ty' l2 idx r IH|Γt l1 d body' l2 idx r IH];
+    intros Γ t0 agree e ready.
+  - (* beta *)
+    destruct (tred_spine t0) as [h [sp [-> nonapp]]]. rw trans_mkApps in e.
+    destruct (tred_trans_nonapp h nonapp) as [[[i [u [l ->]]]|[i [k [u [l ->]]]]]|happ].
+    1,2: exfalso; cbn [trans] in e; rw AstUtils.mkApps_app in e;
+      exact (tred_head_contradiction e ltac:(discriminate) eq_refl).
+    destruct (tred_mkApps_tApp_inv _ _ _ _ happ e) as [eh esp].
+    destruct (tred_lambda_inv eh) as [sA [sB [A0 [B0 [b0 [-> [-> ->]]]]]]].
+    destruct sp as [|x sp]; [discriminate|]. cbn [map] in esp. injection esp as ea eargs.
+    exists (mkApps (b0 {0 := x.(aa_arg)}) sp). split.
+    + rw trans_mkApps tred_trans_subst. cbn [map]. now rw ea eargs.
+    + cbn [mkApps]. apply red1a_mkApps_l. unfold mkApp. apply ra_beta.
+  - (* zeta *)
+    destruct (tred_letin_inv e) as [sA [b0 [A0 [t1 [B0 [-> [-> [-> ->]]]]]]]].
+    exists (t1 {0 := b0}). split; [now rw tred_trans_subst|]. apply ra_zeta.
+  - (* rel *)
+    rw (tred_rel_inv e).
+    destruct (nth_error Γ i) as [decl|] eqn:nthΓ.
+    2:{ exfalso. pose proof (Forall2_length agree) as size. rw trans_local_length in size.
+        apply nth_error_None in nthΓ. pose proof (nth_error_Some_length nth) as bound.
+        unfold Ast.Env.context, Ast.Env.context_decl in *. lia. }
+    assert (same : d.(TemplateBasicAst.decl_body) = (trans_decl decl).(TemplateBasicAst.decl_body)).
+    { destruct (Forall2_nth_error_Some_l _ _ _ _ _ _ _ nth agree) as [d' [nth' same]].
+      unfold trans_local in nth'. rw nth_error_map nthΓ in nth'. injection nth' as <-. exact same. }
+    rw body_eq in same. unfold trans_decl in same. cbn in same.
+    destruct (decl_body decl) as [b0|] eqn:bodyΓ; cbn in same; [|discriminate].
+    injection same as ->.
+    exists (lift0 (S i) b0). split; [now rw tred_trans_lift|]. eapply ra_rel; eassumption.
+  - (* delta *)
+    rw (tred_const_inv e).
+    destruct (tred_constant_trans translated found) as [cb0 [declared <-]].
+    cbn in body_eq. destruct (cst_body cb0) as [b0|] eqn:body0; cbn in body_eq; [|discriminate].
+    injection body_eq as <-.
+    exists (b0@[u]). split; [now rw tred_trans_subst_instance|]. eapply ra_delta; eassumption.
+  - (* iota *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [ec ->]]]]]].
+    inversion ready; subst.
+    destruct (tred_construct_scrutinee (Σ := Σ) (c := c0) ltac:(assumption) (eq_sym ec)) as [nargs [-> <-]].
+    destruct (tred_inductive_trans translated found) as [mdecl [idecl [declared [block body]]]].
+    destruct (tred_translated_body _ _ _ _ _ _ body) as [ectors [erel _]].
+    rw erel in relevant.
+    rw ectors nth_error_map in ctor.
+    destruct (nth_error (ind_ctors idecl) c) as [cdecl|] eqn:ctor0; cbn in ctor; [|discriminate].
+    injection ctor as <-.
+    rw nth_error_map in branch.
+    destruct (nth_error brs0 c) as [br0|] eqn:branch0; cbn in branch; [|discriminate].
+    injection branch as <-.
+    cbn [tred_erased_predicate tred_erased_branch Ast.puinst Ast.pparams Ast.bcontext Ast.bbody] in fields_eq |- *.
+    pose proof (tred_branch_context_trans block _ _ _ _ _ fields_eq) as efields.
+    match goal with H : case_shape_ready _ _ _ |- _ =>
+      pose proof (H mdecl idecl declared relevant c br0 cdecl branch0 ctor0) as shape end.
+    change (case_branch_context_gen (ci_ind ci) mdecl (pparams p0) (puinst p0) (map decl_name (bcontext br0)) cdecl)
+      with (case_branch_context (ci_ind ci) mdecl p0 (forget_types (bcontext br0)) cdecl) in efields.
+    rw (case_branch_context_eq shape) in efields. subst fields.
+    rw -map_skipn tred_context_values_trans in values_eq.
+    destruct (make_context_subst _ _ _) as [s|] eqn:made; cbn in values_eq; [|discriminate].
+    injection values_eq as <-.
+    pose proof (make_context_subst_spec _ _ _ made) as sub. rw List.rev_involutive in sub.
+    exists (iota_red ci.(ci_npar) p0 nargs br0). split.
+    + unfold iota_red. rw -(context_subst_subst_expand_lets _ _ _ _ _ sub). now rw tred_trans_subst.
+    + eapply ra_iota; try eassumption.
+      pose proof (context_subst_length2 sub) as size.
+      rw length_skipn /inst_case_branch_context inst_case_context_assumptions in size.
+      rw length_map in npars. lia.
+  - (* fix *)
+    pose proof ready as ready_t0.
+    destruct (tred_spine t0) as [h [sp [-> nonapp]]]. rw trans_mkApps in e.
+    destruct (tred_trans_nonapp h nonapp) as [[[i [u [l ->]]]|[i [k [u [l ->]]]]]|happ].
+    1,2: exfalso; cbn [trans] in e; rw AstUtils.mkApps_app in e;
+      exact (tred_head_contradiction e ltac:(discriminate) eq_refl).
+    destruct (tred_mkApps_tApp_inv _ _ _ _ happ e) as [eh esp].
+    destruct (tred_fix_inv eh) as [mfix0 [-> ->]].
+    destruct (ready_mkApps_inv ready) as [_ ready_args].
+    rw tred_trans_unfold_fix in unfolded.
+    destruct (unfold_fix mfix0 idx) as [[narg0 fn0]|] eqn:uf; cbn in unfolded; [|discriminate].
+    injection unfolded as <- <-.
+    rw -esp nth_error_map in selected.
+    destruct (nth_error sp narg0) as [x|] eqn:sel; cbn in selected; [|discriminate].
+    injection selected as <-.
+    pose proof (All_nth_error _ _ _ _ _ ready_args sel) as ready_x. cbn in ready_x.
+    rw tred_construct_head_trans (ready_construct_head ready_x) in constructor.
+    destruct sp as [|y sp']; [destruct narg0; discriminate|].
+    pose proof (ready_top_fix ready_t0 (isApp_mkApps_cons _ _ _)) as fixready.
+    pose proof uf as uf'. unfold unfold_fix in uf'.
+    destruct (nth_error mfix0 idx) as [dd|] eqn:nd; [|discriminate]. injection uf' as rarg_eq _.
+    rw -rarg_eq in sel.
+    pose proof (fixready mfix0 idx (y :: sp') dd x eq_refl nd sel relevant) as rel.
+    exists (mkApps fn0 (y :: sp')). split.
+    + rw trans_mkApps. now rw esp.
+    + eapply ra_fix; try eassumption.
+      * unfold is_constructor. rw nth_error_map -rarg_eq sel. exact constructor.
+      * now rw -rarg_eq.
+  - (* cofix_proj *)
+    destruct (tred_proj_inv e) as [u0 [pars [s [c0 [-> ec]]]]].
+    destruct (tred_spine c0) as [h [sp [-> nonapp]]]. rw trans_mkApps in ec.
+    destruct (tred_trans_nonapp h nonapp) as [[[i [u [l ->]]]|[i [k [u [l ->]]]]]|happ].
+    1,2: exfalso; cbn [trans] in ec; rw AstUtils.mkApps_app in ec;
+      apply (f_equal tred_head) in ec; rw !tred_head_mkApps in ec; discriminate ec.
+    apply tred_mkApps_inj in ec; [|reflexivity|exact happ]. destruct ec as [eh esp].
+    destruct (tred_cofix_inv (eq_sym eh)) as [mfix0 [-> ->]].
+    rw tred_trans_unfold_cofix in unfolded.
+    destruct (unfold_cofix mfix0 idx) as [[narg0 fn0]|] eqn:uf; cbn in unfolded; [|discriminate].
+    injection unfolded as <- <-.
+    exists (tProj p u0 pars s (mkApps fn0 sp)). split.
+    + cbn [trans]. rw trans_mkApps. now rw esp.
+    + eapply ra_cofix_proj. exact uf.
+  - (* proj *)
+    destruct (tred_proj_inv e) as [u0 [pars [s [c0 [-> ec]]]]].
+    inversion ready; subst.
+    destruct (tred_construct_scrutinee (Σ := Σ) (c := c0) ltac:(assumption) (eq_sym ec)) as [nargs [-> <-]].
+    rw nth_error_map in selected.
+    destruct (nth_error nargs (proj_npars p + proj_arg p)) as [a0|] eqn:sel; cbn in selected; [|discriminate].
+    injection selected as <-.
+    exists a0. split; [reflexivity|]. eapply ra_proj; eassumption.
+  - (* prod_l *)
+    destruct (tred_prod_inv e) as [sA [sB [A0 [B0 [-> [-> ->]]]]]]. inversion ready; subst.
+    destruct (IH Γ A0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tProd na sA sB v B0). split; [cbn; now rw ev|]. now apply ra_prod_l.
+  - (* prod_r *)
+    destruct (tred_prod_inv e) as [sA [sB [A0 [B0 [-> [-> ->]]]]]]. inversion ready; subst.
+    destruct (IH (Γ ,, vass na sA A0) B0 ltac:(apply tred_agree_cons; [reflexivity|exact agree]) eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tProd na sA sB A0 v). split; [cbn; now rw ev|]. now apply ra_prod_r.
+  - (* lam_l *)
+    destruct (tred_lambda_inv e) as [sA [sB [A0 [B0 [b0 [-> [-> ->]]]]]]]. inversion ready; subst.
+    destruct (IH Γ A0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tLambda na sA sB v B0 b0). split; [cbn; now rw ev|]. now apply ra_lam_l.
+  - (* lam_r *)
+    destruct (tred_lambda_inv e) as [sA [sB [A0 [B0 [b0 [-> [-> ->]]]]]]]. inversion ready; subst.
+    destruct (IH (Γ ,, vass na sA A0) b0 ltac:(apply tred_agree_cons; [reflexivity|exact agree]) eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tLambda na sA sB A0 B0 v). split; [cbn; now rw ev|]. now apply ra_lam_r.
+  - (* let_d *)
+    destruct (tred_letin_inv e) as [sA [b0 [A0 [t1 [B0 [-> [-> [-> ->]]]]]]]]. inversion ready; subst.
+    destruct (IH Γ b0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tLetIn na sA v A0 t1 B0). split; [cbn; now rw ev|]. now apply ra_let_d.
+  - (* let_ty *)
+    destruct (tred_letin_inv e) as [sA [b0 [A0 [t1 [B0 [-> [-> [-> ->]]]]]]]]. inversion ready; subst.
+    destruct (IH Γ A0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tLetIn na sA b0 v t1 B0). split; [cbn; now rw ev|]. now apply ra_let_ty.
+  - (* let_b *)
+    destruct (tred_letin_inv e) as [sA [b0 [A0 [t1 [B0 [-> [-> [-> ->]]]]]]]]. inversion ready; subst.
+    destruct (IH (Γ ,, vdef na sA b0 A0) t1 ltac:(apply tred_agree_cons; [reflexivity|exact agree]) eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tLetIn na sA b0 A0 v B0). split; [cbn; now rw ev|]. now apply ra_let_b.
+  - (* app_l *)
+    destruct (tred_spine t0) as [h [sp [-> nonapp]]]. rw trans_mkApps in e.
+    destruct (tred_trans_nonapp h nonapp) as [[[i [u [l ->]]]|[i [k [u [l ->]]]]]|happ].
+    1,2: exfalso; cbn [trans] in e; rw AstUtils.mkApps_app in e;
+      apply tred_mkApps_tApp_inv in e; [|reflexivity]; destruct e as [<- _]; inversion r.
+    destruct (tred_mkApps_tApp_inv _ _ _ _ happ e) as [eh esp].
+    destruct (ready_mkApps_inv ready) as [ready_h _].
+    destruct (IH Γ h agree eh ready_h) as [v [ev step]].
+    exists (mkApps v sp). split; [rw trans_mkApps; now rw ev esp|].
+    now apply red1a_mkApps_l.
+  - (* app_r *)
+    destruct (tred_spine t0) as [h [sp [-> nonapp]]]. rw trans_mkApps in e.
+    destruct (ready_mkApps_inv ready) as [ready_h ready_sp].
+    destruct (tred_trans_nonapp h nonapp) as [[[i [u [l ->]]]|[i [k [u [l ->]]]]]|happ].
+    + (* an inductive node: the argument is the node's or the spine's *)
+      cbn [trans] in e. rw AstUtils.mkApps_app in e.
+      apply tred_mkApps_tApp_inv in e; [|reflexivity]. destruct e as [<- e].
+      inversion ready_h; subst.
+      destruct (tred_app_split _ _ _ _ _ e) as [[k [el ->]]|[k [esp ->]]].
+      * destruct (tred_map_split _ _ _ _ _ el) as [n1 [y [n2 [-> [<- [ey <-]]]]]].
+        destruct (All_app X) as [_ ready_y]. inversion ready_y; subst.
+        destruct (IH Γ y agree eq_refl ltac:(assumption)) as [v [ev step]].
+        exists (mkApps (tInd i u (n1 ++ v :: n2)) sp). split.
+        -- rw trans_mkApps. cbn [trans]. rw AstUtils.mkApps_app !map_app /= -app_assoc /= ev.
+           apply tred_mkApps_nonapp; [first [reflexivity|assumption]|tred_nonnil].
+        -- apply red1a_mkApps_l. apply ra_ind_arg. now apply tred_OnOne2_middle.
+      * destruct (tred_map_split _ _ _ _ _ esp) as [s1 [x [s2 [-> [<- [ex <-]]]]]].
+        destruct (All_app ready_sp) as [_ ready_x]. inversion ready_x; subst.
+        destruct (IH Γ x.(aa_arg) agree eq_refl ltac:(assumption)) as [v [ev step]].
+        exists (mkApps (tInd i u l) (s1 ++ tred_set_arg x v :: s2)). split.
+        -- rw tred_trans_spine_set. cbn [trans]. rw AstUtils.mkApps_app -app_assoc ev.
+           apply tred_mkApps_nonapp; [first [reflexivity|assumption]|tred_nonnil].
+        -- now apply red1a_mkApps_r.
+    + (* a constructor node *)
+      cbn [trans] in e. rw AstUtils.mkApps_app in e.
+      apply tred_mkApps_tApp_inv in e; [|reflexivity]. destruct e as [<- e].
+      inversion ready_h; subst.
+      destruct (tred_app_split _ _ _ _ _ e) as [[k' [el ->]]|[k' [esp ->]]].
+      * destruct (tred_map_split _ _ _ _ _ el) as [n1 [y [n2 [-> [<- [ey <-]]]]]].
+        destruct (All_app X) as [_ ready_y]. inversion ready_y; subst.
+        destruct (IH Γ y agree eq_refl ltac:(assumption)) as [v [ev step]].
+        exists (mkApps (tConstruct i k u (n1 ++ v :: n2)) sp). split.
+        -- rw trans_mkApps. cbn [trans]. rw AstUtils.mkApps_app !map_app /= -app_assoc /= ev.
+           apply tred_mkApps_nonapp; [first [reflexivity|assumption]|tred_nonnil].
+        -- apply red1a_mkApps_l. apply ra_construct_arg. now apply tred_OnOne2_middle.
+      * destruct (tred_map_split _ _ _ _ _ esp) as [s1 [x [s2 [-> [<- [ex <-]]]]]].
+        destruct (All_app ready_sp) as [_ ready_x]. inversion ready_x; subst.
+        destruct (IH Γ x.(aa_arg) agree eq_refl ltac:(assumption)) as [v [ev step]].
+        exists (mkApps (tConstruct i k u l) (s1 ++ tred_set_arg x v :: s2)). split.
+        -- rw tred_trans_spine_set. cbn [trans]. rw AstUtils.mkApps_app -app_assoc ev.
+           apply tred_mkApps_nonapp; [first [reflexivity|assumption]|tred_nonnil].
+        -- now apply red1a_mkApps_r.
+    + (* any other head: the argument is the spine's *)
+      destruct (tred_mkApps_tApp_inv _ _ _ _ happ e) as [eh esp].
+      destruct (tred_map_split _ _ _ _ _ esp) as [s1 [x [s2 [-> [<- [ex <-]]]]]].
+      destruct (All_app ready_sp) as [_ ready_x]. inversion ready_x; subst.
+      destruct (IH Γ x.(aa_arg) agree eq_refl ltac:(assumption)) as [v [ev step]].
+      exists (mkApps h (s1 ++ tred_set_arg x v :: s2)). split.
+      * rw tred_trans_spine_set ev. apply tred_mkApps_nonapp; [first [reflexivity|assumption]|tred_nonnil].
+      * now apply red1a_mkApps_r.
+  - (* case_par *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [-> ->]]]]]]. inversion ready; subst.
+    cbn in params. destruct (tred_map_split _ _ _ _ _ params) as [n1 [y [n2 [ep [<- [<- <-]]]]]].
+    rw ep in X0. destruct (All_app X0) as [_ ready_y]. inversion ready_y; subst.
+    destruct (IH Γ y agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tCase ci (set_pparams p0 (n1 ++ v :: n2)) c0 brs0). split.
+    + rw !tred_trans_case. unfold tred_erased_predicate, tred_set_pparams, set_pparams. cbn.
+      rw map_app /= ev. reflexivity.
+    + apply ra_case_par. rw ep. now apply tred_OnOne2_middle.
+  - (* case_ind *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [-> ->]]]]]]. inversion ready; subst.
+    cbn in indices. injection indices as indices.
+    destruct (tred_map_split _ _ _ _ _ indices) as [n1 [y [n2 [ep [<- [<- <-]]]]]].
+    rw ep in X1. destruct (All_app X1) as [_ ready_y]. inversion ready_y; subst.
+    destruct (IH Γ y agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tCase ci {| pparams := p0.(pparams); pindices := n1 ++ v :: n2; psort := p0.(psort);
+      puinst := p0.(puinst); pcontext := p0.(pcontext); preturn := p0.(preturn) |} c0 brs0). split.
+    + rw !tred_trans_case. unfold tred_erased_predicate, tred_set_pinvert. cbn.
+      rw map_app /= ev. reflexivity.
+    + apply ra_case_ind. rw ep. now apply tred_OnOne2_middle.
+  - (* case_ret *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [-> ->]]]]]]. inversion ready; subst.
+    destruct (tred_inductive_trans translated found) as [mdecl [idecl [declared [block body]]]].
+    pose proof (tred_predicate_context_agree block ci idecl id p0 Δ eq_refl body context) as agreeΔ.
+    destruct (IH (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p0) p0.(preturn)
+      (tred_agree_app _ _ _ _ agreeΔ agree) eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tCase ci (set_preturn p0 v) c0 brs0). split.
+    + rw !tred_trans_case. unfold tred_erased_predicate, tred_set_preturn, set_preturn. cbn.
+      rw ev. reflexivity.
+    + eapply ra_case_ret; eassumption.
+  - (* case_scr *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [-> ->]]]]]]. inversion ready; subst.
+    destruct (IH Γ c0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tCase ci p0 v brs0). split; [rw tred_trans_case; now rw ev|]. now apply ra_case_scr.
+  - (* case_br *)
+    destruct (tred_case_inv e) as [p0 [c0 [brs0 [-> [-> [-> ebrs]]]]]]. inversion ready; subst.
+    destruct (tred_map_split _ _ _ _ _ (eq_sym ebrs)) as [b1 [bb [b2 [-> [<- [<- <-]]]]]].
+    destruct (tred_inductive_trans translated found) as [mdecl [idecl [declared [block body]]]].
+    destruct (tred_translated_body _ _ _ _ _ _ body) as [ectors _].
+    rw length_map ectors nth_error_map in ctor.
+    destruct (nth_error (ind_ctors idecl) #|b1|) as [cdecl|] eqn:ctor0; cbn in ctor; [|discriminate].
+    injection ctor as <-.
+    cbn [tred_erased_predicate tred_erased_branch Ast.puinst Ast.pparams Ast.bcontext Ast.bbody] in context, IH |- *.
+    pose proof (tred_branch_context_trans block _ _ _ _ _ context) as eΔ. subst Δ.
+    match goal with H : All (fun br => origin_ready _ (bbody br)) _ |- _ =>
+      destruct (All_app H) as [_ ready_b]; inversion ready_b; subst end.
+    destruct (IH (Γ ,,, case_branch_context ci.(ci_ind) mdecl p0 (forget_types bb.(bcontext)) cdecl) bb.(bbody)
+      (tred_agree_app _ _ _ _ (bodies_agree_refl _) agree) eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tCase ci p0 c0 (b1 ++ {| bcontext := bb.(bcontext); bbody := v |} :: b2)). split.
+    + rw !tred_trans_case map_app /=. unfold tred_erased_branch at 2. cbn. now rw ev.
+    + assert (E : tCase ci p0 c0 (b1 ++ {| bcontext := bb.(bcontext); bbody := v |} :: b2) =
+        tCase ci p0 c0 (firstn #|b1| (b1 ++ bb :: b2) ++ {| bcontext := bb.(bcontext); bbody := v |}
+          :: skipn (S #|b1|) (b1 ++ bb :: b2))).
+      { now rw tred_firstn_middle tred_skipn_middle. }
+      rw E. eapply ra_case_br; try eassumption. apply tred_nth_middle.
+  - (* proj_c *)
+    destruct (tred_proj_inv e) as [u0 [pars [s [c0 [-> ->]]]]]. inversion ready; subst.
+    destruct (IH Γ c0 agree eq_refl ltac:(assumption)) as [v [ev step]].
+    exists (tProj p u0 pars s v). split; [cbn; now rw ev|]. now apply ra_proj_c.
+  - (* fix_ty *)
+    destruct (tred_fix_inv e) as [mfix0 [-> emfix]]. inversion ready; subst.
+    destruct (tred_map_split _ _ _ _ _ (eq_sym emfix)) as [m1 [d0 [m2 [-> [<- [<- <-]]]]]].
+    destruct (All_app X) as [_ ready_d]. inversion ready_d; subst.
+    match goal with H : origin_ready _ (dtype d0) × _ |- _ => destruct H as [ready_ty _] end.
+    destruct (IH Γ d0.(dtype) agree eq_refl ready_ty) as [v [ev step]].
+    exists (tFix (m1 ++ {| dname := d0.(dname); dtype := v; dbody := d0.(dbody); rarg := d0.(rarg);
+      dsort := d0.(dsort) |} :: m2) idx). split.
+    + rw !tred_trans_fix map_app /=. unfold tred_set_dtype, tred_erased_def at 2. cbn. now rw ev.
+    + apply ra_fix_ty. apply tred_OnOne2_middle. split; [exact step|reflexivity].
+  - (* fix_body *)
+    destruct (tred_fix_inv e) as [mfix0 [-> emfix]]. inversion ready; subst.
+    rw emfix -tred_trans_fix_context in IH.
+    destruct (tred_map_split _ _ _ _ _ (eq_sym emfix)) as [m1 [d0 [m2 [-> [<- [<- <-]]]]]].
+    destruct (All_app X) as [_ ready_d]. inversion ready_d; subst.
+    match goal with H : _ × origin_ready _ (dbody d0) |- _ => destruct H as [_ ready_body] end.
+    destruct (IH (Γ ,,, fix_context (m1 ++ d0 :: m2)) d0.(dbody)
+      (tred_agree_app _ _ _ _ (bodies_agree_refl _) agree) eq_refl ready_body) as [v [ev step]].
+    exists (tFix (m1 ++ {| dname := d0.(dname); dtype := d0.(dtype); dbody := v; rarg := d0.(rarg);
+      dsort := d0.(dsort) |} :: m2) idx). split.
+    + rw !tred_trans_fix map_app /=. unfold tred_set_dbody, tred_erased_def at 2. cbn. now rw ev.
+    + apply ra_fix_body. apply tred_OnOne2_middle. split; [exact step|reflexivity].
+  - (* cofix_ty *)
+    destruct (tred_cofix_inv e) as [mfix0 [-> emfix]]. inversion ready; subst.
+    destruct (tred_map_split _ _ _ _ _ (eq_sym emfix)) as [m1 [d0 [m2 [-> [<- [<- <-]]]]]].
+    destruct (All_app X) as [_ ready_d]. inversion ready_d; subst.
+    match goal with H : origin_ready _ (dtype d0) × _ |- _ => destruct H as [ready_ty _] end.
+    destruct (IH Γ d0.(dtype) agree eq_refl ready_ty) as [v [ev step]].
+    exists (tCoFix (m1 ++ {| dname := d0.(dname); dtype := v; dbody := d0.(dbody); rarg := d0.(rarg);
+      dsort := d0.(dsort) |} :: m2) idx). split.
+    + rw !tred_trans_cofix map_app /=. unfold tred_set_dtype, tred_erased_def at 2. cbn. now rw ev.
+    + apply ra_cofix_ty. apply tred_OnOne2_middle. split; [exact step|reflexivity].
+  - (* cofix_body *)
+    destruct (tred_cofix_inv e) as [mfix0 [-> emfix]]. inversion ready; subst.
+    rw emfix -tred_trans_fix_context in IH.
+    destruct (tred_map_split _ _ _ _ _ (eq_sym emfix)) as [m1 [d0 [m2 [-> [<- [<- <-]]]]]].
+    destruct (All_app X) as [_ ready_d]. inversion ready_d; subst.
+    match goal with H : _ × origin_ready _ (dbody d0) |- _ => destruct H as [_ ready_body] end.
+    destruct (IH (Γ ,,, fix_context (m1 ++ d0 :: m2)) d0.(dbody)
+      (tred_agree_app _ _ _ _ (bodies_agree_refl _) agree) eq_refl ready_body) as [v [ev step]].
+    exists (tCoFix (m1 ++ {| dname := d0.(dname); dtype := d0.(dtype); dbody := v; rarg := d0.(rarg);
+      dsort := d0.(dsort) |} :: m2) idx). split.
+    + rw !tred_trans_cofix map_app /=. unfold tred_set_dbody, tred_erased_def at 2. cbn. now rw ev.
+    + apply ra_cofix_body. apply tred_OnOne2_middle. split; [exact step|reflexivity].
+Qed.
+
+(** The headline: a [red1t] step of the erasure of an annotated term lifts
+    to a [red1a] step of that term, whose result erases to the [red1t]
+    result.  [origin_ready Σ t] is the hypothesis the plan's statement
+    lacks (LAZY_PORT_PLAN.md, "WP-C1 notes"). *)
+Theorem origin_syntactic Γ t raw' :
+  origin_ready Σ t ->
+  red1t decls (trans_local Γ) (trans t) raw' ->
+  ∑ u, (trans u = raw') × red1a Σ Γ t u.
+Proof.
+  intros ready step. exact (origin_gen _ _ _ step Γ t (bodies_agree_refl _) eq_refl ready).
+Qed.
+End Origin.

@@ -6,3 +6,5 @@
 -R ../template-pcuic/theories MetaRocq.TemplatePCUIC
 
 theories/EngineSpec.v
+theories/TemplateRed.v
+theories/OriginSyntactic.v
