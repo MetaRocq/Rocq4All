@@ -1692,7 +1692,7 @@ Lemma ren_neutral_fix {mfix idx decl args A nds nargs s} :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   wf_fixpoint Σ mfix ->
-  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ->
+  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
   certified_derivation Σ (nj_whne Δ
     (rename g (mkApps (tFix mfix idx) args))) ->
   certified_derivation Σ (nj_mfix Δ (rename_context g (fix_context mfix))
@@ -1720,7 +1720,8 @@ Proof.
   - exact (nren_on_def_body hw hdbo).
   - now eapply rename_wf_fixpoint.
   - eapply (fix_obligations_All_rename Σ wfΣ Γ mfix g hguard hobs).
-    intros ob ht'. cbv beta. rw ob_lambda_rename ob_pi_rename. exact (nren_typing hr ht').
+    intros ob [ht1 ht2]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
+    exact (nren_typing hr ht1, nren_typing hr ht2).
   - exact hne.
   - rw (fix_context_length mfix) in hmfix.
     rw /rename_mfix rename_fix_context. exact hmfix.

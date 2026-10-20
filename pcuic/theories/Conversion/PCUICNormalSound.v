@@ -4349,7 +4349,7 @@ Lemma normal_derivation_neutral_fix_inv {cf : checker_flags}
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
     wf_fixpoint Σ mfix ×
-    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix) ×
+    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
     deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs A'.
 Proof.
@@ -5218,7 +5218,7 @@ Lemma typing_fix_block {cf : checker_flags} {Σ : global_env_ext}
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
   wf_fixpoint Σ mfix ×
-  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob)) (FixShape.fix_obligation_list Σ mfix).
+  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix).
 Proof.
   intro h. depind h.
   - refine (_, (_, (_, (_, _)))); eassumption.

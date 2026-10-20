@@ -928,8 +928,8 @@ Proof.
         len. rw lift0_inst. now sigma.
       * now eapply inst_wf_fixpoint.
       * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
-        intros ob [_ ih]. cbv beta. rw ob_lambda_inst ob_pi_inst.
-        exact (ih _ _ hΔ hσ).
+        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+        exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -1314,9 +1314,9 @@ Proof.
       * exact hname.
       * exact hsort.
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ g1 hob1).
-      intros ob [_ ih]. cbv beta. rw ob_lambda_inst ob_pi_inst. exact (ih _ _ hΔ hσ).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
     + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix' σ g2 hob2).
-      intros ob [_ ih]. cbv beta. rw ob_lambda_inst ob_pi_inst. exact (ih _ _ hΔ hσ).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
