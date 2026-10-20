@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionRa
  TemplateConversionTwoContextsProgress TemplateConversionTwoContextsArgumentAgreement
  TemplateConversionTwoContextsTypeValues TemplateConversionTwoContextsNeutralAgreement TemplateConversionTwoContextsNeutralValues TemplateConversionTwoContextsFunctionAgreement TemplateConversionTwoContextsApplications TemplateConversionTwoContextsOrdinarySpines
  TemplateConversionPartialSoundness TemplateConversionTwoContextsShortcuts TemplateConversionTwoContextsConstructors TemplateConversionTwoContextsRecords TemplateConversionTwoContextsNeutralMismatch TemplateConversionTwoContextsFixAgreement TemplateConversionTwoContextsCofixAgreement TemplateConversionTwoContextsRecursiveSpines TemplateConversionTwoContextsCofixSpines TemplateConversionTwoContextsAppliedMismatch TemplateConversionTwoContextsOpaqueValues TemplateConversionTwoContextsMixedTypes
- TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage PCUICSafeConversionComplete.
+ TemplateConversionTwoContextsMixedTypeValues TemplateConversionTwoContextsTypeReduction TemplateConversionTwoContextsCases TemplateConversionTwoContextsNeutralCoverage TemplateConversionTwoContextsValueTypeReduction PCUICSafeConversionComplete.
 From Partial Require Import Partial PFix.
 From Stdlib Require Import ssreflect Lia.
 Set Default Goal Selector "!".
@@ -147,6 +147,8 @@ Definition template_split_comparison_branch (request : template_partial_obligati
  | partial_evaluation _ => fun _ => False
  | partial_comparison (simulation_value p) => fun selected =>
      Sort.is_sprop p.(origin_request).(problem_sort) = false /\
+     ∥ C.whnf Σ p.(origin_request).(problem_context) p.(origin_request).(problem_type) ∥ /\
+     ∥ C.whnf Σ p.(request_origin).(origin_context) p.(request_origin).(origin_type) ∥ /\
      template_split_sorted_value p = false /\
      match p.(origin_request).(problem_kind) with
      | CompareValue => template_split_value_neutral_frame wfΣ hInj hNorm hComparison p evidence selected = None /\
@@ -284,7 +286,7 @@ Proof.
 Qed.
 
 (** Head evaluation, principal inference, application of inferred types,
-    SProp values, and type comparison including reduction
+    SProp values, assigned-type reduction, and type comparison including reduction
     (also for value requests at sorts), and neutral variables/constants/projections
     are proved by the induction itself. Recognized neutral values at positive
     types descend to the neutral cases. Exposed function requests descend to
@@ -335,7 +337,16 @@ Proof.
      * cbn [template_split_joint_core]. destruct p.(origin_request).(problem_kind) eqn:value.
        -- destruct (Sort.is_sprop p.(origin_request).(problem_sort)) eqn:proof_sort.
           ++ exact (template_split_irrelevant_value_agreement wfΣ hInj hNorm declarations p proof_sort).
-          ++ destruct (template_split_sorted_value p) eqn:heads.
+          ++ apply (template_split_value_assigned_types_agreement wfΣ hInj hNorm hComparison declarations
+               p evidence represented value proof_sort probe).
+             { intros Γ t query smaller T typed.
+               exact (earlier (principal_core (partial_evaluation (task_head Γ t query)))
+                 (template_task_forest (task_head Γ t query), template_task_syntax (task_head Γ t query))
+                 eq_refl smaller T typed). }
+             { intros child residual kind selected smaller. apply (template_split_joint_value child kind).
+               exact (earlier (principal_core (partial_comparison (simulation_value child))) residual selected smaller). }
+             intros assigned_left_head assigned_right_head.
+             destruct (template_split_sorted_value p) eqn:heads.
              ** unfold template_split_sorted_value in heads. rw value in heads.
                 destruct p.(origin_request).(problem_type) eqn:shape; try discriminate heads;
                   destruct p.(request_origin).(origin_type) eqn:own_shape; try discriminate heads.
@@ -438,8 +449,9 @@ Proof.
                         apply (template_split_joint_value p value).
                         apply (step (partial_comparison (simulation_value p)) evidence represented); [|exact earlier].
                         unfold template_split_comparison_branch. split; [exact probe|]. rw value.
-                        exact (conj proof_sort (conj heads (conj framed (conj functions (conj records
-                          (conj constructors (conj cofixpoints (conj cofix_spines opaque_mismatch)))))))).
+                        exact (conj proof_sort (conj (sq assigned_left_head) (conj (sq assigned_right_head)
+                          (conj heads (conj framed (conj functions (conj records
+                          (conj constructors (conj cofixpoints (conj cofix_spines opaque_mismatch)))))))))).
        -- pose proof (selected := template_split_neutral_mode_represents p evidence value represented).
           exact (neutral_ready _ _ _ _ selected).
      * apply (template_split_types_dispatch p evidence represented).
