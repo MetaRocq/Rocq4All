@@ -2,12 +2,34 @@
 (** * LazyReflect.v — reflection of the IL calculus into [red1t] (WP-D1)
 
     il2's [TransRed.v] ([red1_trans], [ired_trans]) and [TransSN.sn_cred]
-    restated on Rocq4All's erased syntax: the IL image of an [Ast.term] is
-    the lazy front end's translation [LazyFront.trans_at], the reduction on
-    the source side is C1's [TemplateRed.red1t], open in a de Bruijn
-    context [Γ] (a free [tRel k] at depth [d] is the hypothesis atom
-    [AHyp (k - d)]).  See [## WP-D1 notes] in LAZY_PORT_PLAN.md for the
-    hypotheses ([front_hyps]) that WP-D2 discharges. *)
+    restated on Rocq4All's erased syntax.  The IL image of an [Ast.term]
+    is the lazy front end's translation [LazyFront.trans_at]; the calculus
+    runs on its [strip], which is the strict translation ([strip_tr]).  The
+    source-side reduction is C1's [TemplateRed.red1t], open in the de Bruijn
+    context [Γ]: a free [tRel k] at depth [d] is the hypothesis atom
+    [AHyp (k - d)], whose δ step is [rt_rel] (il2's [TransOpen] is not
+    needed).
+
+    Results (Section [Reflect], under [front_hyps], WP-D2's obligation):
+    - [red1_trans] / [red1_trans_gen]: every [cred F] step of the code of
+      [t] is the image of a [red1t] step [t → u], and [u] keeps the
+      invariant ([rfrag] and the leaves in the tables);
+    - [ired_trans]: many steps;
+    - [sn_cred] / [sn_cred_code]: [Acc] of [t] for [red1t] (WP-C3's
+      [acc_red1t]) gives [Acc (cred F)] of the code, as
+      [ILLazyTerm.eval_halts] consumes it;
+    - [head_normal_transfer] / [head_normal_no_head_step]: if the code is
+      head normal ([iwhnf_head]) then [t] has no [red1t] head redex
+      ([head_step]: every head rule of [red1t] but [rt_cofix_proj]).
+
+    The source terms are restricted to the syntactic fragment [rfrag]: no
+    cast, [tVar], [tEvar], primitive or array, [mkApps]-normal spines, and
+    every case [case_ready] (inductive declared, predicate and branch
+    contexts buildable), each true on erasures of typed terms.  Frozen
+    cases (irrelevant inductive) are shown neutral by [fh_ind_inj]: the
+    frozen alias [(ind, true)] is never a constructor's [cr_ind]; inert
+    cofixpoints by the atom [ACofix] having no δ body; FixRel is matched
+    by [tred_fix_relevance] through [itele_binder_ts]. *)
 
 From Stdlib Require Import List Arith Lia Bool Relations.
 From MetaRocq.Utils Require Import utils.
