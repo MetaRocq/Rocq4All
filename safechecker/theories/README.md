@@ -124,14 +124,44 @@ translation, `Property1`, logical `DeepNormalizationIn`, and
 or termination hypothesis. Normalization certificates supply proof-only
 accessibility; the algorithm computes directly on Template syntax.
 `template_split_value_total` also covers independently typed operands in
-convertible contexts. These results concern the assigned-type entry point;
-`infer_template_conversion_split` additionally runs the bare type and sort readers.
+convertible contexts.
+
+[`TemplateConversionTwoContextsReaderTotal.v`](TemplateConversionTwoContextsReaderTotal.v)
+proves `template_split_reader_total` and `template_split_sort_total` for all
+well-typed source terms. Inference follows source-size induction, using the
+completed joint theorem to expose inferred types. Each result includes both
+its execution graph and a typing derivation. Saturated inductive and constructor
+heads consume their declared telescopes, including local definitions. The
+`template_split_reader_defined` and `template_split_sort_defined` corollaries
+provide domain witnesses for evaluating the readers.
+
+[`TemplateConversionTwoContextsInferredTotal.v`](TemplateConversionTwoContextsInferredTotal.v)
+proves the inferred entry point correct and complete:
+
+- `infer_template_conversion_split_independent_total` proves termination and
+  equivalence with `cumulSpec0` for independently typed inputs, including rejection
+  of incompatible inferred types.
+- `infer_template_conversion_split_total` specializes this to inputs at a common
+  assigned type.
+- `infer_template_conversion_split_certified_agreement` proves the same verdict
+  as the certified checker for inputs at that common type.
+- `infer_template_conversion_split_defined` and `infer_template_conversion_split_iff`
+  provide definedness and the acceptance equivalence, also for independently
+  typed inputs.
+
+These theorems use the same environment, normalization, and injectivity
+hypotheses as the assigned-type interface. No annotation recovery or additional
+reader-completeness hypothesis is required. The runtime algorithm is unchanged.
 
 [`TemplateConversionTwoContextsTotalTests.v`](TemplateConversionTwoContextsTotalTests.v)
 uses the public domain theorem to evaluate established beta conversions, reject
 distinct variables, and compare dependent applications through an inferred type
 containing a let. Their input typings are constructed. The computed values use
 the termination theorem's opaque witness.
+[`TemplateConversionTwoContextsInferredTests.v`](TemplateConversionTwoContextsInferredTests.v)
+exercises the inferred interface through its public termination witness: beta
+reduction, distinct variables, dependent application, function eta, and rejection
+of incompatible input types. These tests also construct their source typings.
 
 [`TemplateConversionTwoContextsCases.v`](TemplateConversionTwoContextsCases.v)
 composes parameter, scrutinee, predicate-return and branch comparisons under the
