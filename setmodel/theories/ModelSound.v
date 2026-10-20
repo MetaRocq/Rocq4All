@@ -388,17 +388,16 @@ Section Sound.
       exact (ZFuniv_trans _ _ _ he ht).
   Qed.
 
-  Lemma sound_tInd Γ ind u args mdecl idecl :
+  Lemma ind_mem Γ ind u args mdecl idecl :
     declared_inductive Σ ind mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
-    ctx_inst TPΓ Γ args (List.rev (ind_telescope mdecl idecl u)) ->
-    Pty Γ (tInd ind u args) (tSort (subst_instance_sort u idecl.(ind_sort))).
+    #|args| = context_assumptions (List.rev (ind_telescope mdecl idecl u)) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      tsat g v (List.rev (ind_telescope mdecl idecl u)) γ (map (interp g v γ) args)) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      interp g v γ (tInd ind u args) ∈ interp g v γ (tSort (subst_instance_sort u idecl.(ind_sort)))).
   Proof.
-    intros hd hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw [hs]].
-    have hcl := hclosed _ _ _ hd.
-    have hlen := ctx_inst_length hinst.
-    split.
-    { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hw. reflexivity. }
+    intros hd hu hlen [hs]. have hcl := hclosed _ _ _ hd.
     constructor. intros v γ hv hγ. cbn.
     refine (transpS (fun X => X ∈ _) (sym (hind _ _ _ u v _ hd)) _).
     set (av := map (interp g v γ) args).
@@ -411,6 +410,17 @@ Section Sound.
     apply (ind_sem_sorted mdecl idecl ind); [exact hd|exact hu|exact hv| |].
     - rw length_firstn -(ic_npars _ _ _ hcl). lia.
     - apply (params_fit _ mdecl γ); [exact (ic_params _ _ _ hcl)|exact hp].
+  Qed.
+
+  Lemma sound_tInd Γ ind u args mdecl idecl :
+    declared_inductive Σ ind mdecl idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    ctx_inst TPΓ Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+    Pty Γ (tInd ind u args) (tSort (subst_instance_sort u idecl.(ind_sort))).
+  Proof.
+    intros hd hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw hs].
+    split; [cbn; rw (declared_name_In _ _ _ (proj1 hd)) hw; reflexivity|].
+    exact (ind_mem Γ ind u args mdecl idecl hd hu (ctx_inst_length hinst) hs).
   Qed.
 
   Lemma cstr_telescope_eq ind mdecl cdecl u :
@@ -469,8 +479,9 @@ Section Sound.
     - rw skipn_all2 in h1; [lia|]. rw app_nil_r in h1. exact h1.
   Qed.
 
-  Lemma node_index_sem v u γ Γ ind mdecl cdecl args t :
-    ctx_inst TPΓ Γ args (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+  Lemma node_index_sem v u γ ind mdecl cdecl args s t :
+    context_subst (cstr_telescope ind mdecl cdecl u) args s ->
+    #|args| = context_assumptions (List.rev (cstr_telescope ind mdecl cdecl u)) ->
     mdecl.(ind_npars) = context_assumptions mdecl.(ind_params) ->
     tclosed (declared_name Σ) 0 (List.rev mdecl.(ind_params)) ->
     tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) ->
@@ -481,9 +492,7 @@ Section Sound.
     interp g v' (tenv g v' (ctel cdecl) (penv g v' mdecl (firstn mdecl.(ind_npars) av))
                     (skipn mdecl.(ind_npars) av)) t.
   Proof.
-    intros hinst hn hcp hca ht v' av.
-    have hcs := ctx_inst_context_subst (ctx_inst_impl _ _ _ _ _ hinst (fun t T h => h.1)).
-    have hlen := ctx_inst_length hinst.
+    intros hcs hlen hn hcp hca ht v' av.
     rw -(context_subst_subst_expand_lets _ _ _ _ 0 hcs).
     refine (trans (interp_subst_list g v _ _ γ) _).
     refine (trans (interp_ext _ _ _ _ _ (context_subst_env g v _ _ _ hcs γ)) _).
@@ -513,18 +522,18 @@ Section Sound.
     apply h. now apply nth_error_In in hk.
   Qed.
 
-  Lemma sound_tConstruct Γ ind i u args mdecl idecl cdecl :
+  Lemma ctor_mem Γ ind i u args s mdecl idecl cdecl :
     declared_constructor Σ (ind, i) mdecl idecl cdecl ->
-    consistent_instance_ext Σ mdecl.(ind_universes) u ->
-    ctx_inst TPΓ Γ args (List.rev (cstr_telescope ind mdecl cdecl u)) ->
-    Pty Γ (tConstruct ind i u args) (cstr_node_type ind mdecl cdecl u args).
+    #|args| = context_assumptions (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+    context_subst (cstr_telescope ind mdecl cdecl u) args s ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      tsat g v (List.rev (cstr_telescope ind mdecl cdecl u)) γ (map (interp g v γ) args)) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      interp g v γ (tConstruct ind i u args) ∈ interp g v γ (cstr_node_type ind mdecl cdecl u args)).
   Proof.
-    intros [hd hk] hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw [hs]].
-    have hcl := hclosed _ _ _ hd. have hlen := ctx_inst_length hinst.
-    have hn := ic_npars _ _ _ hcl.
+    intros [hd hk] hlen hcs [hs].
+    have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
     destruct (ctor_closed hcl hk) as [hca [hidx _]].
-    split.
-    { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hw. reflexivity. }
     constructor. intros v γ hv hγ.
     set (v' := subst_instance_valuation u v).
     set (av := map (interp g v γ) args).
@@ -550,7 +559,19 @@ Section Sound.
     - unfold cindices, cstr_node_indices. rw !map_map.
       apply sym, map_eqS. eapply All_impl; [exact (forallb_All _ _ hidx)|].
       intros t ht. constructor.
-      exact (node_index_sem v u γ Γ ind mdecl cdecl args t hinst hn (ic_params _ _ _ hcl) hca ht).
+      exact (node_index_sem v u γ ind mdecl cdecl args s t hcs hlen hn (ic_params _ _ _ hcl) hca ht).
+  Qed.
+
+  Lemma sound_tConstruct Γ ind i u args mdecl idecl cdecl :
+    declared_constructor Σ (ind, i) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    ctx_inst TPΓ Γ args (List.rev (cstr_telescope ind mdecl cdecl u)) ->
+    Pty Γ (tConstruct ind i u args) (cstr_node_type ind mdecl cdecl u args).
+  Proof.
+    intros hdc hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw hs].
+    split; [cbn; rw (declared_name_In _ _ _ (proj1 (proj1 hdc))) hw; reflexivity|].
+    exact (ctor_mem Γ ind i u args _ mdecl idecl cdecl hdc (ctx_inst_length hinst)
+             (ctx_inst_context_subst (ctx_inst_impl _ _ _ _ _ hinst (fun t T h => h.1))) hs).
   Qed.
 
   (** ** Matches *)
@@ -791,20 +812,21 @@ Section Sound.
     unfold branch_sem. rw hk. exact (fequal (fun X => map (tenv g _ _ _ X) _) hbs).
   Qed.
 
-  Lemma sound_tCase Γ ci p c brs indices ps mdecl idecl :
+  Lemma case_mem Γ ci p c brs indices ps mdecl idecl :
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := case_motive predctx p in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-    Pty Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      interp g v γ c ∈ interp g v γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices))) ->
     case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
       Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPΓ) Δ) (fun _ => TPΓ)
       Σ Γ ci p ps mdecl idecl ptm brs ->
     Pty Γ (case_type predctx p indices c) (tSort ps) ->
-    Pty Γ (tCase ci p c brs) (case_type predctx p indices c).
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      interp g v γ (tCase ci p c brs) ∈ interp g v γ (case_type predctx p indices c)).
   Proof.
-    intros predctx ptm hd [hwc [hc]] hsc hbt [_ [hct]].
-    pose proof (case_branches_wfm Γ ci mdecl idecl p ps brs hbt) as hwb.
+    intros predctx ptm hd [hc] hsc hbt [_ [hct]].
     destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
                      not_cofinite no_eta indices_eq sort_eq].
     destruct hbt as [wf_brs brs_ty].
@@ -820,9 +842,6 @@ Section Sound.
       rw length_map in hf. exact hf. }
     destruct (ind_inst_params_subst Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
                 (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hcs].
-    split.
-    { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hwc.
-      rw forallb_app in hwi. apply andb_prop in hwi. destruct hwi as [-> _]. now rw hwb. }
     constructor. intros v γ hv hγ. rw interp_tCase.
     set (pv := map (interp g v γ) (pparams p)).
     set (iv := map (interp g v γ) indices).
