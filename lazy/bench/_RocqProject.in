@@ -13,5 +13,6 @@ BenchProblems.v
 BenchDefs.v
 BenchFamilies.v
 BenchRows.v
+BenchV4Block.v
 BenchAll.v
 BenchExtract.v

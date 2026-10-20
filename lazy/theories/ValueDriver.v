@@ -264,6 +264,11 @@ with vcase_step (fuel : nat) (Γ : vctx) (ci : cinfo) (pars : list il) (pr : il)
         let result := vthunk P n pr (List.rev (indices ++ [sc]) ++ env) in
         let btype := vthunk P n pr (List.rev (cidx ++ [ctor]) ++ env) in
         let* guard := vtypes n Γ' result btype in
+        (* soundness fix (V4 review): the fields' projections must be cases
+           at the FIELD's type, relevance Irrelevant
+           ([template_make_projections]); this prototype builds them only
+           when there is no field (the reduct is then the branch itself) *)
+        if negb (Nat.eqb #|flv| 0) then None else
         if guard then
           let m := #|flv| in
           let projs := map (fun j => Taccu (TAswitch ci pars pr sc [(ctx, Irel (m - 1 - j))] env) []) (seq 0 m) in
@@ -407,7 +412,23 @@ with vneutral (fuel : nat) (Γ : vctx) (h1 : vhd) (K1 : list vfr) (h2 : vhd) (K2
   | 0 => None
   | S n =>
     match vheads h1 h2 with
-    | Some true => let* ty := vinfer_head n Γ h1 in vframes n Γ ty (head_value h1) K1 K2
+    | Some true =>
+        (* inductives and constructors are saturated nodes (PCUIC [tInd]/
+           [tConstruct]): their arguments walk the declared telescope
+           ([cumul_Ind]/[cumul_Construct]; V4's block, review fix) *)
+        let args K := match K with [] => Some [] | [VFApp a] => Some a | _ => None end in
+        match h1 with
+        | VInd i u g =>
+            let* (md, id) := vind_decl g in
+            let* a1 := args K1 in let* a2 := args K2 in
+            vtelescope n Γ [] (template_inductive_telescope u md id) a1 a2
+        | VCtor r =>
+            let '(i, k, u) := ctor_of r in
+            let* (md, cd) := match arr_get (vp_cdecl P) r with Some th => Thunk.force th | None => None end in
+            let* a1 := args K1 in let* a2 := args K2 in
+            vtelescope n Γ [] (template_constructor_telescope i u md cd) a1 a2
+        | _ => let* ty := vinfer_head n Γ h1 in vframes n Γ ty (head_value h1) K1 K2
+        end
     | r => r
     end
   end

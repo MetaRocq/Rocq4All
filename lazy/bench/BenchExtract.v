@@ -202,5 +202,5 @@ Set Extraction Output Directory "extracted".
 Separate Extraction
   run_old run_engine engine_compare old_engine lazy_engine skip_engine
   reduce_front reduce_run reduce_readback reduce
-  run_value value_pre value_load_p value_run_p value_compare
+  run_value value_pre value_load_p value_run_p value_compare run_v4 v4_load_p v4_run_p
   all_rows.

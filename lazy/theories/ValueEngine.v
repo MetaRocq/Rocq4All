@@ -260,6 +260,8 @@ Record vprog : Type := mkvprog {
     (** per constructor entry: its type *)
   vp_aind  : arr (Thunk.thunk (option (E.mutual_inductive_body * E.one_inductive_body)));
     (** per inductive atom: its declaration *)
+  vp_cdecl : arr (Thunk.thunk (option (E.mutual_inductive_body * E.constructor_body)));
+    (** per constructor entry: its declaration *)
   vp_Fon   : flags;                   (** δ on: the kernel's [all] flags *)
   vp_Gon   : gtab                     (** lazy mode: the global table at δ on (its slots
                                           are the δ-on values, the kernel's full [whd_stack]) *)
@@ -368,12 +370,13 @@ Definition vload (eager : bool) (n : nat) (Σ : E.global_declarations) (Γ : E.c
     let G := tlink F mr gcode ng n in
     let slots := if eager then PLeaf else mk_slots F mr n G gcode body ng in
     let Gon := if eager then G else tlink Fd mr gcode ng n in
-    let P0 := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots (arr_of []) (arr_of []) (arr_of []) Fd Gon in
+    let P0 := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots (arr_of []) (arr_of []) (arr_of []) (arr_of []) Fd Gon in
     let atype := arr_of (map (fun a => Thunk.delay (fun _ => atom_type P0 n a)) (l_atoms Ls)) in
     let ctype := arr_of (map (fun x => Thunk.delay (fun _ => ctor_type P0 n x)) (l_ctors Ls)) in
     let aind := arr_of (map (fun a => Thunk.delay (fun _ =>
                   match a with AInd i _ => lz_inductive Σ i | _ => None end)) (l_atoms Ls)) in
-    let P := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots atype ctype aind Fd Gon in
+    let cdecl := arr_of (map (fun x => Thunk.delay (fun _ => let '(i, k, _) := x in lz_constructor Σ i k)) (l_ctors Ls)) in
+    let P := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots atype ctype aind cdecl Fd Gon in
     Some (P, map (fun c => mkthunk F mr n G c []) codes)
   else None.
 
