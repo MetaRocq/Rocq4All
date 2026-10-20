@@ -1197,20 +1197,37 @@ Proof.
   - intros ind k u v pv cv hc. unfold branch_of. now rw (fr _ hc).
 Qed.
 
-Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ :
+(** The arities, read off a family [X] of the block's types: sound as soon
+    as the fibres of [X] are in their sorts. *)
+Definition gAr (rest : global_declarations) kn mdecl (X : vfam) : genv :=
+  gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl X.
+
+Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : vfam) :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   env_model (mk_global_env univs rest retro) ->
   env_model (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro) ->
-  (forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl -> Sort.is_propositional idecl.(ind_sort)) ->
-  forall Γ t T,
+  vfam_inv X ->
+  (forall u v j idecl args,
+     consistent_instance_ext (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
+       mdecl.(ind_universes) u ->
+     satisfies v (global_ext_constraints
+       (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)) ->
+     nth_error mdecl.(ind_bodies) j = Some idecl -> Sort.is_propositional idecl.(ind_sort) = false ->
+     pars_fit (gAr rest kn mdecl X) mdecl (subst_instance_valuation u v) args ->
+     fib (bbnd mdecl (subst_instance_valuation u v)) (X (subst_instance_valuation u v)) j args ∈
+       𝕍 (lvl (subst_instance_valuation u v) idecl.(ind_sort))) ->
+  (forall Γ t T,
     (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ) ;;; Γ |- t : T ->
     Pty (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
-      (gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl
-         (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)) Γ t T.
+      (gAr rest kn mdecl X) Γ t T) ×
+  (forall Γ pb t u A,
+    cumulSpec0 typing (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
+      Γ pb t u A ->
+    Pcm (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
+      (gAr rest kn mdecl X) Γ pb t u A).
 Proof.
-  intros wfr hfresh IH hma hprop.
-  set (gA := gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl
-               (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)).
+  intros wfr hfresh IH hma hXi hX.
+  set (gA := gAr rest kn mdecl X).
   assert (hra : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
     by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
   have fr : forall c, c <> kn -> (c == kn) = false.
@@ -1230,7 +1247,7 @@ Proof.
     gA.(g_ind) ind u v args = (genv_of rest).(g_ind) ind u v args).
   { intros ind u v args hne. cbn. now rw (fr _ hne). }
   apply model_sound.
-  - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ (block_lfp_inv _ kn mdecl)).
+  - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi).
   - intros c cb u v γ hc hu hv.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate|].
     destruct (em_type _ IH φ c cb u v γ hc' hu hv) as [h].
@@ -1264,14 +1281,17 @@ Proof.
       refine (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) _).
       rw (hgi ind u v args hne) in hx.
       destruct (em_sub _ IH ind m idecl u v args x hd' hinf hx) as [h]. exact h.
-  - intros ind m idecl u v args hd hni _ _ hpf.
+  - intros ind m idecl u v args hd hni hu hv hpf.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
       destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl0|] eqn:e0; [|discriminate].
-      injection hn as <-. cbn.
-      rw interp_sort_prop; [rw is_propositional_subst_instance; exact (hprop _ _ e0)|].
-      apply ZFinpower. intros x hx. cbn in hx. rw em eqb_refl in hx.
-      apply ZFincomp in hx. destruct hx as [hx _]. unfold bbnd in hx. rw e0 (hprop _ _ e0) in hx. exact hx.
+      injection hn as <-. cbn. rw em eqb_refl.
+      destruct (Sort.is_propositional (ind_sort idecl0)) eqn:hprop.
+      * rw interp_sort_prop; [rw is_propositional_subst_instance; exact hprop|].
+        apply ZFinpower. intros x hx.
+        apply ZFincomp in hx. destruct hx as [hx _]. unfold bbnd in hx. rw e0 hprop in hx. exact hx.
+      * rw interp_sort_relevant; [rw is_propositional_subst_instance; exact hprop|].
+        rw lvl_subst_instance. exact (hX u v _ idecl0 args hu hv e0 hprop hpf).
     + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
       rw (hgi ind u v args hne).
       assert (hpf' : pars_fit (genv_of rest) m (subst_instance_valuation u v) args).
@@ -1472,7 +1492,10 @@ Proof.
         by (intros j id hj; exact (proj1 (prop_block_body _ _ _ _ hpb hj))).
       set (gA := gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl
                    (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)).
-      have snd' := arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl) wfr hfresh IH hma hall.
+      have snd' := fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl)
+                          (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl) wfr hfresh IH hma
+                          (block_lfp_inv _ kn mdecl)
+                          (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end)).
       assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
         by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
       have hpsatA := sat_ctx_genv _ _ _ _ _ _ hgA hp (params_sat _ _ sndr _ v pv (onParams hoi) hv hfr).
