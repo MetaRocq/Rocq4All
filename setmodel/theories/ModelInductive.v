@@ -235,7 +235,8 @@ Record ind_closed (P : kername -> bool) (mdecl : mutual_inductive_body)
   ic_indices : tclosed P #|mdecl.(ind_params)| (List.rev idecl.(ind_indices));
   ic_ctors : Forall (fun cdecl =>
     tclosed P #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) /\
-    forallb (wfm P (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices))
+    forallb (wfm P (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices) /\
+    #|cdecl.(cstr_indices)| = context_assumptions idecl.(ind_indices))
     idecl.(ind_ctors)
 }.
 
