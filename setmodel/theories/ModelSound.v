@@ -166,6 +166,35 @@ Qed.
 
 (** ** Soundness *)
 
+Definition ind_informative (idecl : one_inductive_body) : Prop :=
+  idecl.(ind_ctors) <> [] \/ idecl.(ind_kelim) <> None.
+
+Lemma ind_informative_dec idecl : sumbool (ind_informative idecl) (~ ind_informative idecl).
+Proof.
+  unfold ind_informative.
+  destruct (ind_ctors idecl) as [|c cs]; [|left; left; discriminate].
+  destruct (ind_kelim idecl) as [k|]; [left; right; discriminate|].
+  right. intros [h|h]; apply h; reflexivity.
+Qed.
+
+Lemma allowed_informative idecl s :
+  is_allowed_ind_elimination idecl.(ind_kelim) s -> ind_informative idecl.
+Proof. intros h. right. intros e. rw e in h. discriminate h. Qed.
+
+Definition pars_fit (g : genv) (mdecl : mutual_inductive_body) (w : valuation)
+    (args : list ZFSet) : SProp :=
+  (if mdecl.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
+  tsat g w (ptel mdecl) junk (firstn mdecl.(ind_npars) args).
+
+Lemma pars_fit_intro g mdecl w pv iv :
+  #|pv| = mdecl.(ind_npars) -> tsat g w (ptel mdecl) junk pv -> pars_fit g mdecl w (pv ++ iv).
+Proof.
+  intros hl hp. split.
+  - destruct (Nat.leb_spec mdecl.(ind_npars) #|pv ++ iv|) as [|h]; [exact ttS|].
+    rw length_app in h. lia.
+  - now rw firstn_app_left.
+Qed.
+
 Section Sound.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
@@ -280,8 +309,20 @@ Section Sound.
 
   (** ** What the soundness of inductive types assumes of [g] *)
 
+  (** The equation of an inductive type with constructors or an elimination
+      is only asked where its parameters fit or it is inhabited; a type with
+      neither, such as the arities a block's constructors are checked
+      against, only has to be in its sort. *)
   Context (hind : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    ind_informative idecl ->
+    pars_fit g mdecl (subst_instance_valuation u v) args ∨
+      exS ZFSet (fun x => x ∈ g.(g_ind) ind u v args) ->
     g.(g_ind) ind u v args ≡ ind_sem g mdecl idecl u v args).
+  Context (hempty : forall ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    ~ ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    satisfies v (global_ext_constraints Σ) ->
+    pars_fit g mdecl (subst_instance_valuation u v) args ->
+    g.(g_ind) ind u v args ∈ interp_sort v (subst_instance_sort u idecl.(ind_sort))).
   Context (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args).
   Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
@@ -374,17 +415,21 @@ Section Sound.
   Proof.
     intros hd hu hlen [hs]. have hcl := hclosed _ _ _ hd.
     constructor. intros v γ hv hγ. cbn.
-    refine (transpS (fun X => X ∈ _) (sym (hind _ _ _ u v _ hd)) _).
     set (av := map (interp g v γ) args).
     destruct (ind_telescope_split v u mdecl idecl γ av (ic_npars _ _ _ hcl) (hs v γ hv hγ)) as [hp _].
     have hlen' : mdecl.(ind_npars) <= #|av|.
     { unfold av. rw length_map hlen (ic_npars _ _ _ hcl).
       unfold ind_telescope. rw context_assumptions_rev context_assumptions_subst_instance.
       rw context_assumptions_app. lia. }
+    have hpf := params_fit _ mdecl γ _ (ic_params _ _ _ hcl) hp.
+    assert (hpars : pars_fit g mdecl (subst_instance_valuation u v) av).
+    { split; [|exact hpf]. destruct (Nat.leb_spec mdecl.(ind_npars) #|av|); [exact ttS|lia]. }
+    destruct (ind_informative_dec idecl) as [hinf|hninf].
+    2:{ exact (hempty _ _ _ u v _ hd hninf hu hv hpars). }
+    refine (transpS (fun X => X ∈ _) (sym (hind _ _ _ u v _ hd hinf (orS_introl _ _ hpars))) _).
     rw -(firstn_skipn mdecl.(ind_npars) av).
-    apply (ind_sem_sorted mdecl idecl ind); [exact hd|exact hu|exact hv| |].
-    - rw length_firstn -(ic_npars _ _ _ hcl). lia.
-    - apply (params_fit _ mdecl γ); [exact (ic_params _ _ _ hcl)|exact hp].
+    apply (ind_sem_sorted mdecl idecl ind); [exact hd|exact hu|exact hv| |exact hpf].
+    rw length_firstn -(ic_npars _ _ _ hcl). lia.
   Qed.
 
   Lemma sound_tInd Γ ind u args mdecl idecl :
@@ -518,9 +563,17 @@ Section Sound.
     have hav : n <= #|av|.
     { unfold av, n. rw length_map hlen cstr_telescope_eq context_assumptions_rev
         context_assumptions_subst_instance /app_context context_assumptions_app. lia. }
+    pose proof (hs v γ hv hγ) as hsat0. rw cstr_telescope_eq in hsat0.
+    destruct (tele_split v u mdecl _ γ av hn hsat0) as [hpars0 _].
+    have hpf := params_fit _ mdecl γ _ (ic_params _ _ _ hcl) hpars0.
+    have hinf : ind_informative idecl.
+    { left. intros e. rw e in hk. destruct i; discriminate. }
+    have hfl : #|firstn n av| = mdecl.(ind_npars) by (rw length_firstn; lia).
     cbn [interp]. unfold cstr_node_type. cbn [interp].
-    refine (transp2S (fun x X => x ∈ X) (sym (hctor _ i _ _ u v _ hd)) (sym (hind _ _ _ u v _ hd)) _).
     rw map_app -hn -firstn_map. fold av.
+    refine (transp2S (fun x X => x ∈ X) (sym (hctor _ i _ _ u v _ hd))
+              (sym (hind _ _ _ u v _ hd hinf (orS_introl _ _
+                      (pars_fit_intro _ _ _ _ _ hfl hpf)))) _).
     have e : ctor_sem mdecl idecl i u v av = ctor_sem mdecl idecl i u v (firstn n av ++ skipn n av)
       by now rw firstn_skipn.
     rw e. apply ind_sem_intro; [rw length_firstn; lia|].
@@ -843,7 +896,7 @@ Section Sound.
     set (cv := interp g v γ c).
     set (v' := subst_instance_valuation (puinst p) v).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd) hcm) as hcm'.
+    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd (allowed_informative _ _ allowed_elim) (orS_intror _ _ (exS_intro _ _ cv hcm))) hcm) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1200,7 +1253,7 @@ Section Sound.
     set (pv := map (interp g v γ) (pparams p)).
     set (cv := interp g v γ c).
     pose proof (hc v γ hv hγ) as hcm. cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd) hcm) as hcm'.
+    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd (allowed_informative _ _ (hall Sort.type0)) (orS_intror _ _ (exS_intro _ _ cv hcm))) hcm) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl'|] eqn:hk;
@@ -1438,7 +1491,7 @@ Section Sound.
     refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
                        (inst_agree_cmp v _ _ hv hu) hpv hce)).
     cbn [interp] in hcm. rw map_app in hcm.
-    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd) hcm) as hcm'.
+    pose proof (transpS (fun X => cv ∈ X) (hind _ _ _ _ v _ hd (allowed_informative _ _ allowed_elim) (orS_intror _ _ (exS_intro _ _ cv hcm))) hcm) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].
     destruct hcm' as [k [bs [hcv hfit]]].
     unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk;
@@ -1490,7 +1543,9 @@ Section Sound.
       intros he hk. injection hk as <-. split; [reflexivity|]. destruct (context_assumptions (cstr_args c0)); [reflexivity|discriminate he]. }
     destruct hc as [hc ha].
     constructor. intros v γ hv hγ.
-    have hi := hind ind mdecl idecl univ v (map (interp g v γ) args) hd.
+    have hinf : ind_informative idecl by (left; rw hc; discriminate).
+    have hi := hind ind mdecl idecl univ v (map (interp g v γ) args) hd hinf
+                 (orS_intror _ _ (exS_intro _ _ _ (ht v γ hv hγ))).
     refine (trans (unit_val mdecl idecl cdecl univ v _ _ hc ha
                      (transpS (fun X => _ ∈ X) hi (ht v γ hv hγ))) _).
     exact (sym (unit_val mdecl idecl cdecl univ v _ _ hc ha

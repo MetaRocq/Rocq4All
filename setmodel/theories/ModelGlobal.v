@@ -596,6 +596,27 @@ Proof.
   now apply on_udecl_on_udecl_prop.
 Qed.
 
+(** A type without constructors is empty, so it is in its sort. *)
+Lemma ind_sem_noctors_sorted g mdecl idecl u v args :
+  idecl.(ind_ctors) = [] ->
+  ind_sem g mdecl idecl u v args ∈ interp_sort v (subst_instance_sort u idecl.(ind_sort)).
+Proof.
+  intros hc. unfold ind_sem.
+  destruct (Sort.is_propositional (ind_sort idecl)) eqn:hprop.
+  - rw interp_sort_prop; [now rw is_propositional_subst_instance|].
+    apply ZFinpower. intros x hx. apply ZFincomp in hx. destruct hx as [hx _].
+    unfold ind_carrier in hx. now rw hprop in hx.
+  - rw interp_sort_relevant; [now rw is_propositional_subst_instance|].
+    assert (e : { x ϵ ind_carrier g (subst_instance_valuation u v) mdecl idecl
+                    (firstn (ind_npars mdecl) args) ∣
+                  is_ctor_val g (subst_instance_valuation u v) mdecl idecl
+                    (firstn (ind_npars mdecl) args) (skipn (ind_npars mdecl) args) x } ≡ ∅).
+    { apply ZFext; intros x hx; [|destruct (ZFinempty x hx)].
+      apply ZFincomp in hx. destruct hx as [_ [k [bs [_ hfit]]]].
+      unfold ctor_fits in hfit. rw hc in hfit. destruct k; destruct hfit. }
+    refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
+Qed.
+
 Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
@@ -607,6 +628,11 @@ Proof.
   - intros c cb u v γ hc hu hv. destruct (em_type _ hm φ c cb u v γ hc hu hv) as [h]. exact h.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
   - intros. destruct (em_ind _ hm ind mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
+  - intros ind mdecl idecl u v args hd hni _ _ _.
+    destruct (em_ind _ hm ind mdecl idecl u v args hd) as [h].
+    refine (transpS (fun X => X ∈ _) (sym h) _).
+    apply ind_sem_noctors_sorted. destruct (ind_ctors idecl) eqn:hce; [reflexivity|].
+    exfalso. apply hni. left. rw hce. discriminate.
   - intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
   - intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
   - exact (em_closed _ hm).
