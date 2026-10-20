@@ -29,21 +29,21 @@ Context (g : genv) (hg : genv_ok g) (P : kername -> bool).
 
 (** ** The variables of a context, as arguments *)
 
-Lemma to_extended_list_sem v Δ γ bs B :
+Lemma to_extended_list_sem v w Δ γ bs B :
   #|bs| = context_assumptions Δ ->
-  (forall i, i < #|Δ| -> B i ≡ tenv g v (List.rev Δ) γ bs i) ->
+  (forall i, i < #|Δ| -> B i ≡ tenv g w (List.rev Δ) γ bs i) ->
   map (interp g v B) (to_extended_list Δ) ≡ bs.
 Proof.
   induction Δ as [|d Δ IH] in bs, B |- *; intros hl hB.
   - destruct bs; [reflexivity|discriminate].
   - unfold to_extended_list in *. rw to_extended_list_k_cons.
     assert (hS : forall i, i < #|Δ| ->
-      (fun n => B (1 + n)) i ≡ tenv g v (List.rev Δ) γ (firstn (context_assumptions Δ) bs) i).
+      (fun n => B (1 + n)) i ≡ tenv g w (List.rev Δ) γ (firstn (context_assumptions Δ) bs) i).
     { intros i hi. cbn. refine (trans (hB (S i) ltac:(cbn; lia)) _).
       refine (trans (tenv_app _ _ _ _ _ _ _) _).
       have hlen : context_assumptions (List.rev Δ) <= #|firstn (context_assumptions Δ) bs|.
       { rw context_assumptions_rev length_firstn. cbn in hl. destruct decl_body; lia. }
-      refine (trans _ (tenv_args_app _ _ _ _ _ (skipn (context_assumptions Δ) bs) hlen i)).
+      refine (trans _ (tenv_args_app g w _ _ _ (skipn (context_assumptions Δ) bs) hlen i)).
       rw firstn_skipn. rw context_assumptions_rev.
       destruct d as [na [b|] ty s]; cbn; [reflexivity|].
       destruct (skipn (context_assumptions Δ) bs); reflexivity. }
@@ -427,7 +427,7 @@ Proof.
           rw List.length_rev hICilen in e. exact e. }
         have hsm : #|smash_context [] (ind_params mdecl)| = context_assumptions (ind_params mdecl)
           by (rw smash_context_length; cbn; lia).
-        apply (to_extended_list_sem v _ γ).
+        apply (to_extended_list_sem v v _ γ).
         + unfold pv. rw length_map hpp.
           rw (assumption_context_assumptions _ (assumption_context_smash_nil _)) hsm. reflexivity.
         + intros i hi.
@@ -444,7 +444,7 @@ Proof.
       - change (to_extended_list_k ictx 0) with (to_extended_list ictx).
         rw -(to_extended_list_inst_case_context (pparams p) (puinst p) ictx).
         fold ICi.
-        apply (to_extended_list_sem v ICi γ).
+        apply (to_extended_list_sem v v ICi γ).
         + rw hiv. unfold ICi, ictx. rw inst_case_context_assumptions
             context_assumptions_expand_lets_ctx. reflexivity.
         + intros i hi. unfold W, subst_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < n)).

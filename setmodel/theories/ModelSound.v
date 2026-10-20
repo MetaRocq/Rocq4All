@@ -506,7 +506,8 @@ Section Sound.
   Lemma ctor_closed {mdecl idecl k cdecl} :
     ind_closed (declared_name Σ) mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
     tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) /\
-    forallb (wfm (declared_name Σ) (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices).
+    forallb (wfm (declared_name Σ) (#|cdecl.(cstr_args)| + #|mdecl.(ind_params)|)) cdecl.(cstr_indices) /\
+    #|cdecl.(cstr_indices)| = context_assumptions idecl.(ind_indices).
   Proof.
     intros hcl hk. have h := ic_ctors _ _ _ hcl. rw Forall_forall in h.
     apply h. now apply nth_error_In in hk.
@@ -521,7 +522,7 @@ Section Sound.
     intros [hd hk] hu hinst. destruct (ctx_inst_sem _ _ _ hinst) as [hw [hs]].
     have hcl := hclosed _ _ _ hd. have hlen := ctx_inst_length hinst.
     have hn := ic_npars _ _ _ hcl.
-    destruct (ctor_closed hcl hk) as [hca hidx].
+    destruct (ctor_closed hcl hk) as [hca [hidx _]].
     split.
     { cbn. rw (declared_name_In _ _ _ (proj1 hd)) hw. reflexivity. }
     constructor. intros v γ hv hγ.
@@ -550,6 +551,142 @@ Section Sound.
       apply sym, map_eqS. eapply All_impl; [exact (forallb_All _ _ hidx)|].
       intros t ht. constructor.
       exact (node_index_sem v u γ Γ ind mdecl cdecl args t hinst hn (ic_params _ _ _ hcl) hca ht).
+  Qed.
+
+  (** ** Matches *)
+
+  Context (hsingle_ctors : forall ind mdecl idecl (s : sort) k cdecl,
+    declared_inductive Σ ind mdecl idecl ->
+    Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+    is_allowed_ind_elimination idecl.(ind_kelim) s ->
+    nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0).
+  Context (hsingle_args : forall ind mdecl idecl (s : sort) cdecl u v pv bs,
+    declared_inductive Σ ind mdecl idecl ->
+    Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+    is_allowed_ind_elimination idecl.(ind_kelim) s ->
+    nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+    tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
+    all_in (fun x => x ≡ ∅) bs).
+
+  Lemma all_empty_repeat bs m : #|bs| = m -> all_in (fun x => x ≡ ∅) bs -> repeat ∅ m ≡ bs.
+  Proof.
+    intros <-. induction bs as [|b bs IH]; cbn; intros h; [reflexivity|].
+    exact (fequal2 (fun x y => x :: y) (sym (fstS h)) (IH (sndS h))).
+  Qed.
+
+  Lemma ind_inst_params_subst Γ mdecl idecl pu pp idx :
+    #|pp| = context_assumptions mdecl.(ind_params) ->
+    ctx_inst (typing Σ) Γ (pp ++ idx) (List.rev (ind_telescope mdecl idecl pu)) ->
+    ∑ s, context_subst (subst_instance pu mdecl.(ind_params)) pp s.
+  Proof.
+    intros hl h. unfold ind_telescope, app_context in h.
+    rw /subst_instance /subst_instance_context /map_context_su map_app List.rev_app_distr in h.
+    have ha : context_assumptions (List.rev (map (map_decl_su (subst_instance pu) (subst_instance pu)) (ind_params mdecl))) = #|pp|.
+    { rw context_assumptions_rev hl. apply context_assumptions_map_su. }
+    destruct (ctx_inst_app_split ha h) as [s [hs _]].
+    exists s. apply make_context_subst_spec in hs. now rw List.rev_involutive in hs.
+  Qed.
+
+  Lemma map_lift0_interp v E n l :
+    (forall i, E (n + i) ≡ E (n + i)) ->
+    map (interp g v E) (map (lift0 n) l) ≡ map (interp g v (fun i => E (n + i))) l.
+  Proof.
+    intros _. rw map_map. apply map_eqS. apply All_refl. intros t. constructor.
+    apply interp_lift0.
+  Qed.
+
+  Lemma nth_map_seq {A} (f : nat -> A) n i (d : A) : i < n -> nth i (map f (seq 0 n)) d = f i.
+  Proof.
+    intros h. rw (nth_indep _ _ (f 0)); [rw length_map length_seq; lia|]. rw map_nth seq_nth; [lia|]. reflexivity.
+  Qed.
+
+  (** The environment of a branch, from the values of its constructor's
+      arguments. *)
+  Definition branch_env v (mdecl : mutual_inductive_body) cdecl pu pv bs γ : nat -> ZFSet :=
+    let v' := subst_instance_valuation pu v in
+    ctx_env #|cdecl.(cstr_args)|
+      (map (tenv g v' (ctel cdecl) (penv g v' mdecl pv) bs) (seq 0 #|cdecl.(cstr_args)|)) γ.
+
+  Lemma branch_env_arg v mdecl cdecl pu pv bs γ i :
+    i < #|cdecl.(cstr_args)| ->
+    branch_env v mdecl cdecl pu pv bs γ i ≡
+    tenv g (subst_instance_valuation pu v) (ctel cdecl) (penv g (subst_instance_valuation pu v) mdecl pv) bs i.
+  Proof.
+    intros h. unfold branch_env, ctx_env. rw (proj2 (Nat.ltb_lt _ _) h) nth_map_seq //.
+  Qed.
+
+  Lemma branch_env_shift v mdecl cdecl pu pv bs γ i :
+    branch_env v mdecl cdecl pu pv bs γ (#|cdecl.(cstr_args)| + i) ≡ γ i.
+  Proof.
+    unfold branch_env, ctx_env. destruct (Nat.ltb_spec (#|cstr_args cdecl| + i) #|cstr_args cdecl|); [lia|].
+    now replace (#|cstr_args cdecl| + i - #|cstr_args cdecl|) with i by lia.
+  Qed.
+
+  Lemma context_assumptions_map2_set_binder_name (nas : list aname) Δ :
+    #|nas| = #|Δ| -> context_assumptions (map2 set_binder_name nas Δ) = context_assumptions Δ.
+  Proof.
+    induction nas as [|na nas IH] in Δ |- *; destruct Δ as [|d Δ]; cbn; intros h; try lia.
+    destruct (decl_body d); cbn; rw IH; lia.
+  Qed.
+
+  Lemma case_predicate_context_assumptions ci mdecl idecl p :
+    #|p.(pcontext)| = S #|idecl.(ind_indices)| ->
+    context_assumptions (case_predicate_context ci mdecl idecl p) =
+    S (context_assumptions idecl.(ind_indices)).
+  Proof.
+    intros h. unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
+    rw context_assumptions_map2_set_binder_name.
+    { unfold forget_types. rw length_map inst_case_context_length ind_predicate_context_length. exact h. }
+    rw inst_case_context_assumptions. unfold ind_predicate_context. cbn.
+    now rw context_assumptions_expand_lets_ctx.
+  Qed.
+
+  Lemma branch_type_eq v γ ci mdecl idecl p br k cdecl s bs indices c :
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := case_motive predctx p in
+    let pv := map (interp g v γ) p.(pparams) in
+    let v' := subst_instance_valuation p.(puinst) v in
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    context_subst (subst_instance p.(puinst) mdecl.(ind_params)) p.(pparams) s ->
+    #|p.(pparams)| = mdecl.(ind_npars) ->
+    #|p.(pcontext)| = S #|idecl.(ind_indices)| ->
+    #|indices| = context_assumptions idecl.(ind_indices) ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    cindices g v' mdecl cdecl pv bs ≡ map (interp g v γ) indices ->
+    interp g v γ c ≡ ctor_val idecl k bs ->
+    interp g v (branch_env v mdecl cdecl p.(puinst) pv bs γ)
+      (case_branch_type ci.(ci_ind) mdecl idecl p br ptm k cdecl).2 ≡
+    interp g v γ (case_type predctx p indices c).
+  Proof.
+    intros predctx ptm pv v' hd hk hcs hpp hpc hidx hbl hci hcv.
+    have hcl := hclosed _ _ _ hd. destruct (ctor_closed hcl hk) as [hca [hwi hli]].
+    set (E := branch_env v mdecl cdecl p.(puinst) pv bs γ).
+    have hsup : Sort.is_propositional (Sort.super (psort p)) = false by (now destruct (psort p)).
+    have hpa := case_predicate_context_assumptions ci.(ci_ind) mdecl idecl p hpc.
+    unfold case_branch_type, case_branch_type_gen, case_type. cbn [snd]. unfold app_spine.
+    refine (trans (interp_mkApps_spine g v _ _ _ _ _ _ E hsup _) _).
+    { rw length_app !length_map context_assumptions_rev context_assumptions_lift_context.
+      change (case_predicate_context_gen _ _ _ _ _ _) with predctx. rw hpa. cbn. lia. }
+    refine (trans _ (sym (interp_mkApps_spine g v _ _ _ _ _ _ γ hsup _))).
+    2:{ rw length_app context_assumptions_rev hpa. cbn. lia. }
+    apply fequal2.
+    - refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i.
+      apply branch_env_shift.
+    - rw !map_app. apply fequal2.
+      + rw !map_map. refine (trans _ hci). unfold cindices.
+        apply map_eqS. eapply All_impl; [exact (forallb_All _ _ hwi)|]. intros t ht.
+        constructor.
+        apply (branch_index_sem g hg (declared_name Σ) v mdecl cdecl (pparams p) (puinst p) s γ
+                 _ bs t hcs (ic_params _ _ _ hcl) ht).
+        intros i hi. rw nth_map_seq //.
+      + cbn [map]. apply (fequal (fun x => [x])).
+        cbn [interp]. refine (trans (hctor _ k _ _ _ v _ hd) _).
+        unfold ctor_sem. rw map_app skipn_all_app_eq; [len; lia|].
+        refine (trans _ (sym hcv)). apply fequal.
+        apply (to_extended_list_sem g v v' _ (penv g v' mdecl pv)); [exact hbl|].
+        intros i hi. apply branch_env_arg. exact hi.
   Qed.
 
   Ltac ind_contra :=
