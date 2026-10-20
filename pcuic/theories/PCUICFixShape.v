@@ -63,6 +63,16 @@ Fixpoint strip_lambdas (n : nat) (t : term) : option term :=
 
 (** All the products of a type, innermost first, with the remaining type and
     the sort of the innermost codomain ([s] if there is no product). *)
+Fixpoint strip_prods_s (n : nat) (t : term) (s : sort) : option (context * term * sort) :=
+  match n, t with
+  | 0, _ => Some ([], t, s)
+  | S n, tProd na sA sB A B =>
+    obind (strip_prods_s n B sB) (fun '(Δ, T, s') => Some (Δ ++ [vass na sA A], T, s'))
+  | _, _ => None
+  end.
+
+(** All the products of a type, innermost first, with the remaining type and
+    the sort of the innermost codomain ([s] if there is no product). *)
 Fixpoint decompose_prods (t : term) (s : sort) : context * term * sort :=
   match t with
   | tProd na sA sB A B =>
@@ -220,60 +230,100 @@ Definition ih_decl (na : aname) (e : ih_entry) : context_decl :=
   vass na (it_sort_of_prod e.(ih_tele) e.(ih_sort)) (ih_type e).
 
 Section IH.
-  Context (kn : kername) (npars : nat) (shapes : list fix_def_shape) (nB : nat)
-    (dctx brctx : context).
+  Context (kn : kername) (npars : nat) (shapes : list fix_def_shape)
+    (nidx : nat) (* the number of indices of the definition being checked *)
+    (nB : nat) (dctx brctx : context).
+
+  (** The induction hypothesis for the argument at position [m] of type
+      [forall Δ, tInd i' u' args'] (in the context of the branch before it,
+      [sI] the sort of that inductive type) and the definition [k'] of shape
+      [sh], given the [q] hypotheses before it: [forall Δ, B[Δ_idx := idx,
+      x := y Δ]], [B] the result type of [k']. *)
+  Definition ih_entry_for (m q nargs : nat) (Δ : context) (sI : sort) (iT : term)
+      (args' : list term) (k' : nat) (sh : fix_def_shape) : ih_entry :=
+    let n := #|Δ| + q + m + 1 in
+    let Δ' := lift_context (m + 1 + q) 0 Δ in
+    let idx' := map (lift (m + 1 + q) #|Δ|) (skipn npars args') in
+    let yapp := mkApps (tRel (#|Δ| + q + m))
+      (app_spine (lift_context n 0 Δ) sI (lift n #|Δ| iT) (to_extended_list Δ')) in
+    let B := subst (yapp :: List.rev idx') 0
+      (lift (#|Δ| + q + nB + 1 + nidx) (1 + sh.(fs_nidx)) sh.(fs_B)) in
+    mk_ih_entry m k' nargs Δ' sh.(fs_sB) B.
+
+  (** One entry per definition of the block on the inductive [ind']. *)
+  Fixpoint ih_entries_for (m nargs : nat) (ind' : inductive) (Δ : context) (sI : sort)
+      (iT : term) (args' : list term) (k' : nat) (l : list fix_def_shape) (q : nat) :
+      list ih_entry :=
+    match l with
+    | [] => []
+    | sh :: l =>
+      if sh.(fs_ind) == ind' then
+        ih_entry_for m q nargs Δ sI iT args' k' sh ::
+        ih_entries_for m nargs ind' Δ sI iT args' (S k') l (S q)
+      else ih_entries_for m nargs ind' Δ sI iT args' (S k') l q
+    end.
 
   (** The entries for the argument at position [m], given the [q] induction
       hypotheses before it.  Its declaration [dd] in the constructor says
-      whether it is recursive, and on which inductive of the block; the types
-      are read off its declaration [decl] in the branch context, where they
-      are instantiated with the parameters of the match.  Which entries there
-      are depends on the constructor only. *)
-  Definition ih_entries_at (m q : nat) (dd decl : context_decl) : list ih_entry :=
+      whether it is recursive, on which inductive of the block, and how many
+      arguments it takes; the types are read off its declaration [decl] in
+      the branch context, where they are instantiated with the parameters of
+      the match, and must have the same shape. *)
+  Definition ih_entries_at (m q : nat) (dd decl : context_decl) : option (list ih_entry) :=
     match dd.(decl_body), decompose_prods dd.(decl_type) sProp with
     | None, (Δd, tInd ind' _ _, _) =>
       if kn == ind'.(inductive_mind) then
-        let '(Δ, T, sI) := decompose_prods decl.(decl_type) sProp in
-        let args' := match T with tInd _ _ a => a | _ => [] end in
-        let fix go (k' : nat) (l : list fix_def_shape) (q : nat) : list ih_entry :=
-          match l with
-          | [] => []
-          | sh :: l =>
-            if sh.(fs_ind) == ind' then
-              let n := #|Δ| + q + m + 1 in
-              let Δ' := lift_context (m + 1 + q) 0 Δ in
-              let idx' := map (lift (m + 1 + q) #|Δ|) (skipn npars args') in
-              let yapp := mkApps (tRel (#|Δ| + q + m))
-                (app_spine (lift_context n 0 Δ) sI (lift n #|Δ| T) (to_extended_list Δ')) in
-              let B := subst (yapp :: List.rev idx') 0
-                (lift (#|Δ| + q + nB + 1 + sh.(fs_nidx)) (1 + sh.(fs_nidx)) sh.(fs_B)) in
-              mk_ih_entry m k' #|Δd| Δ' sh.(fs_sB) B :: go (S k') l (S q)
-            else go (S k') l q
-          end in
-        go 0 shapes q
-      else []
-    | _, _ => []
+        match strip_prods_s #|Δd| decl.(decl_type) sProp with
+        | Some (Δ, tInd i' u' args', sI) =>
+          (* the recursive argument has the indices the definitions on its
+             inductive take *)
+          if forallb (fun sh => if sh.(fs_ind) == ind' then
+                                  sh.(fs_nidx) + npars =? #|args'| else true) shapes
+          then Some (ih_entries_for m #|Δd| ind' Δ sI (tInd i' u' args') args' 0 shapes q)
+          else None
+        | _ => None
+        end
+      else Some []
+    | _, _ => Some []
     end.
 
   (** The entries of the arguments at positions [m] and up, outermost first. *)
-  Fixpoint ih_entries_from (m : nat) (dctx : context) (q : nat) : list ih_entry :=
+  Fixpoint ih_entries_from (m : nat) (dctx : context) (q : nat) : option (list ih_entry) :=
     match dctx with
-    | [] => []
+    | [] => Some []
     | dd :: dctx =>
       (* the tail is outer: its entries come first *)
-      let outer := ih_entries_from (S m) dctx q in
+      obind (ih_entries_from (S m) dctx q) (fun outer =>
       let decl := match nth_error brctx m with Some d => d | None => dd end in
-      outer ++ ih_entries_at m (q + #|outer|) dd decl
+      obind (ih_entries_at m (q + #|outer|) dd decl) (fun here => Some (outer ++ here)))
     end.
 
-  Definition ih_entries : list ih_entry := ih_entries_from 0 dctx 0.
+  Definition ih_entries : option (list ih_entry) := ih_entries_from 0 dctx 0.
 
   (** The context of the induction hypotheses, innermost first. *)
-  Definition ih_context : context :=
+  Definition ih_context (ihs : list ih_entry) : context :=
     List.rev (map (fun e => ih_decl (match nth_error brctx e.(ih_pos) with
                                      | Some d => d.(decl_name)
                                      | None => {| binder_name := nAnon; binder_relevance := Relevant |}
-                                     end) e) ih_entries).
+                                     end) e) ihs).
+
+  (** The [q]-th induction hypothesis of [l] for position [m] and
+      definition [k'], applied to [bargs] and [rest]; [nih] hypotheses in all,
+      at depth [k]. *)
+  Fixpoint find_ih (k nih m k' : nat) (bargs : list app_annot) (rest : list app_annot)
+      (l : list ih_entry) (q : nat) : option term :=
+    match l with
+    | [] => None
+    | e :: l =>
+      if (e.(ih_pos) =? m) && (e.(ih_def) =? k') then
+        if #|bargs| =? e.(ih_nargs) then
+          let L := k + nih - q in
+          Some (mkApps (tRel (k + nih - 1 - q))
+            (app_spine (lift_context L 0 e.(ih_tele)) e.(ih_sort)
+               (lift L #|e.(ih_tele)| e.(ih_body)) (map aa_arg bargs) ++ rest))
+        else None
+      else find_ih k nih m k' bargs rest l (S q)
+    end.
 
   (** The call handler of a branch: [f_k' Δ_fixed ī (y b̄) ā] becomes
       [ih b̄ ā]. *)
@@ -292,22 +342,7 @@ Section IH.
       match decompose_app recarg.(aa_arg) with
       | (tRel jj, bargs) =>
         if (k + nih <=? jj) && (jj <? k + nih + nB) then
-          let m := jj - k - nih in
-          let fix find (l : list ih_entry) (q : nat) : option term :=
-            match l with
-            | [] => None
-            | e :: l =>
-              if (e.(ih_pos) =? m) && (e.(ih_def) =? k') then
-                if #|bargs| =? e.(ih_nargs) then
-                  let L := k + nih - q in
-                  Some (mkApps (tRel (k + nih - 1 - q))
-                    (app_spine (lift_context L 0 e.(ih_tele)) e.(ih_sort)
-                       (lift L #|e.(ih_tele)| e.(ih_body)) (map aa_arg bargs)
-                     ++ skipn (nfixed + nidx + 1) stk))
-                else None
-              else find l (S q)
-            end in
-          find ihs 0
+          find_ih k nih (jj - k - nih) k' bargs (skipn (nfixed + nidx + 1) stk) ihs 0
         else None
       | _ => None
       end
@@ -327,14 +362,13 @@ Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_in
   let predctx := case_predicate_context ind mdecl idecl p' in
   let '(brctx, bty) := case_branch_type ind mdecl idecl p' br (motive predctx p') c cdecl in
   let nB := #|cdecl.(cstr_args)| in
-  let ihs := ih_entries kn mdecl.(ind_npars) shapes nB cdecl.(cstr_args) brctx in
-  let nih := #|ihs| in
   if #|br.(bcontext)| =? #|cdecl.(cstr_args)| then
+    obind (ih_entries kn mdecl.(ind_npars) shapes sh.(fs_nidx) nB cdecl.(cstr_args) brctx) (fun ihs =>
+    let nih := #|ihs| in
     obind (abstract (nB + #|sh.(fs_tele)|) nfix nih
              (branch_call nB sh.(fs_nfixed) sh.(fs_nidx) ihs) 0 [] br.(bbody)) (fun t =>
-    Some {| ob_ctx := ih_context kn mdecl.(ind_npars) shapes nB cdecl.(cstr_args) brctx
-                      ++ brctx ++ sh.(fs_tele);
-            ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |})
+    Some {| ob_ctx := ih_context brctx ihs ++ brctx ++ sh.(fs_tele);
+            ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |}))
   else None.
 
 Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
