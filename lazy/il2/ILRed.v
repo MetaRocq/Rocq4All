@@ -1,0 +1,484 @@
+(** * ILRed.v — the IL calculus: flags, the rule table, [cred F], [normal_F]
+
+    M0 (DESIGN.md §3, §10; R0 E1/E2/E5a; R1 C2/C3/C6).  Ported from
+    il2/experiment/Red.v (IL half) and Normal.v; the PCUIC half is
+    [TransRed.v].
+
+    - [readings]: the calculus's (and the machine's) view of the
+      constructor and projection table entries — integers only.
+    - [flags]: β, ζ, ι, fix, δ per atom, and (R1, C2/E14) a projection flag
+      *per projection entry* [f_proj], set by the front end to
+      [ι ∧ (unfolded_p ∨ p ∈ tr_prj)].  There is no [all_flags] with
+      [f_delta = fun _ => true] (R1 §2.8): the front end's flags are
+      [TransRed.flags_of] of PCUIC-level flags (R2, C11), δ on the atoms
+      with a contractum only.
+    - [ihead F]: one rule per PCUIC rule (§3's table), guarded by the flag
+      and by PCUIC's own side condition; δ reads the global table [glob].
+    - [cred F]: closed contraction of [ihead F] in every position PCUIC's
+      [red1] reduces in, and nowhere else (not in branch-context let
+      bodies, not under [Ithunk]/[Iforce]: the calculus is on stripped
+      terms).  [ired F] is its reflexive-transitive closure.
+    - [inormal] (= [normal_F], R1 C6): no subterm in a [cred] position has
+      the shape of an [ihead F] redex, closedness ignored.
+    - [cred_iclosed] (R2, C18): [cred F] preserves IL scoping, given
+      IL-closed δ bodies (what M1's machine needs).
+
+    Imports only IL.v (Stdlib + [BasicAst]). *)
+
+From Stdlib Require Import List Arith Lia Relations.
+From MetaRocq.Common Require Import BasicAst.
+From IL2 Require Import IL.
+Import ListNotations.
+
+Set Default Goal Selector "!".
+Open Scope bool_scope.
+
+(** ** Table readings (the machine's view of the entries) *)
+
+Record readings : Type := mkreadings {
+  cr_ind   : nat -> nat;   (** the inductive (table index) of a constructor entry *)
+  cr_c     : nat -> nat;   (** its constructor number *)
+  pr_ind   : nat -> nat;   (** the inductive (table index) of a projection entry *)
+  pr_npars : nat -> nat;
+  pr_arg   : nat -> nat
+}.
+
+(** ** Flags (R1: [f_proj] per projection entry, [f_delta] per atom) *)
+
+Record flags : Type := mkflags {
+  f_beta  : bool;
+  f_zeta  : bool;
+  f_iota  : bool;
+  f_fix   : bool;
+  f_delta : nat -> bool;   (** per atom index *)
+  f_proj  : nat -> bool    (** per projection entry (E14) *)
+}.
+
+(** ** The ι contractum (E1), fixpoints, [is_constructor] (E5a) *)
+
+Fixpoint iassum (ctx : list (aname * option il)) : nat :=
+  match ctx with
+  | [] => 0
+  | (_, None) :: ctx' => S (iassum ctx')
+  | (_, Some _) :: ctx' => iassum ctx'
+  end.
+
+(** The substitution for a branch body (E1): innermost declaration first;
+    an assumption takes the next field (fields innermost first), a let
+    binder its body with the (closed) parameters and the outer values
+    substituted.  This is PCUIC's [context_subst] on IL terms, and it is
+    where [iota_red]'s [expand_lets] goes: no lifting. *)
+Fixpoint ictx_subst (pars : list il) (ctx : list (option il)) (rfields : list il) : list il :=
+  match ctx with
+  | [] => []
+  | Some b :: ctx' => let s := ictx_subst pars ctx' rfields in isubst (s ++ List.rev pars) 0 b :: s
+  | None :: ctx' =>
+      match rfields with
+      | a :: rf => a :: ictx_subst pars ctx' rf
+      | [] => []
+      end
+  end.
+
+Definition iiota (npar : nat) (pars args : list il) (br : list (aname * option il) * il) : il :=
+  isubst (ictx_subst pars (map snd (fst br)) (List.rev (skipn npar args))) 0 (snd br).
+
+Definition ifix_subst (mfix : list (aname * il * nat * il)) : list il :=
+  let fix aux n := match n with 0 => [] | S n => Ifix mfix n :: aux n end in aux (length mfix).
+
+Definition iunfold_fix (mfix : list (aname * il * nat * il)) (i : nat) : option (nat * il) :=
+  match nth_error mfix i with
+  | Some d => Some (fd_rarg d, isubst (ifix_subst mfix) 0 (fd_body d))
+  | None => None
+  end.
+
+(** PCUIC's [isConstruct_app]: any constructor application, under-applied
+    included (E5a). *)
+Definition iis_ctor_app (a : il) : bool :=
+  match fst (spine a) with Ictor _ => true | _ => false end.
+
+Definition iis_constructor (n : nat) (args : list il) : bool :=
+  match nth_error args n with Some a => iis_ctor_app a | None => false end.
+
+Section Calc.
+Variable rd : readings.
+Variable glob : nat -> il.   (** the δ table: an atom's (closed) contractum, [TransRed.glob_coh] *)
+
+(** ** The rule table (DESIGN.md §3, E2, R1 C2/C3) *)
+
+Inductive ihead (F : flags) : il -> il -> Prop :=
+| ih_beta na A b a : f_beta F = true -> ihead F (Iapp (Ilam na A b) a) (isubst [a] 0 b)
+| ih_zeta na d A b : f_zeta F = true -> ihead F (Ilet na d A b) (isubst [d] 0 b)
+| ih_iota ci pars pr r args brs br :
+    f_iota F = true ->
+    cr_ind rd r = ci_ind_i ci ->
+    nth_error brs (cr_c rd r) = Some br ->
+    length args = ci_npar_i ci + iassum (fst br) ->
+    ihead F (Icase ci pars pr (mkIApps (Ictor r) args) brs) (iiota (ci_npar_i ci) pars args br)
+| ih_proj p r args a :
+    f_proj F p = true ->
+    cr_ind rd r = pr_ind rd p -> cr_c rd r = 0 ->
+    nth_error args (pr_npars rd p + pr_arg rd p) = Some a ->
+    ihead F (Iproj p (mkIApps (Ictor r) args)) a
+| ih_fix mfix i args narg fn :
+    f_fix F = true ->
+    iunfold_fix mfix i = Some (narg, fn) ->
+    iis_constructor narg args = true ->
+    ihead F (mkIApps (Ifix mfix i) args) (mkIApps fn args)
+| ih_delta g : f_delta F g = true -> ihead F (Iatom g) (glob g).
+
+(** ** [cred F]: closed contraction in every PCUIC position
+
+    One-hole list positions are written [l1 ++ x :: l2] (PCUIC's [OnOne2]). *)
+Inductive cred (F : flags) : il -> il -> Prop :=
+| cr_head t u : ihead F t u -> iclosed 0 t = true -> cred F t u
+| cr_prod_l na A A' B : cred F A A' -> cred F (Iprod na A B) (Iprod na A' B)
+| cr_prod_r na A B B' : cred F B B' -> cred F (Iprod na A B) (Iprod na A B')
+| cr_lam_l na A A' b : cred F A A' -> cred F (Ilam na A b) (Ilam na A' b)
+| cr_lam_r na A b b' : cred F b b' -> cred F (Ilam na A b) (Ilam na A b')
+| cr_let_d na d d' A b : cred F d d' -> cred F (Ilet na d A b) (Ilet na d' A b)
+| cr_let_ty na d A A' b : cred F A A' -> cred F (Ilet na d A b) (Ilet na d A' b)
+| cr_let_b na d A b b' : cred F b b' -> cred F (Ilet na d A b) (Ilet na d A b')
+| cr_app_l f f' a : cred F f f' -> cred F (Iapp f a) (Iapp f' a)
+| cr_app_r f a a' : cred F a a' -> cred F (Iapp f a) (Iapp f a')
+| cr_case_par ci p1 x x' p2 pr c brs : cred F x x' ->
+    cred F (Icase ci (p1 ++ x :: p2) pr c brs) (Icase ci (p1 ++ x' :: p2) pr c brs)
+| cr_case_ret ci pars pr pr' c brs : cred F pr pr' ->
+    cred F (Icase ci pars pr c brs) (Icase ci pars pr' c brs)
+| cr_case_scr ci pars pr c c' brs : cred F c c' ->
+    cred F (Icase ci pars pr c brs) (Icase ci pars pr c' brs)
+| cr_case_br ci pars pr c b1 ctx b b' b2 : cred F b b' ->
+    cred F (Icase ci pars pr c (b1 ++ (ctx, b) :: b2)) (Icase ci pars pr c (b1 ++ (ctx, b') :: b2))
+| cr_proj p c c' : cred F c c' -> cred F (Iproj p c) (Iproj p c')
+| cr_fix_ty m1 na ty ty' ra b m2 i : cred F ty ty' ->
+    cred F (Ifix (m1 ++ (na, ty, ra, b) :: m2) i) (Ifix (m1 ++ (na, ty', ra, b) :: m2) i)
+| cr_fix_body m1 na ty ra b b' m2 i : cred F b b' ->
+    cred F (Ifix (m1 ++ (na, ty, ra, b) :: m2) i) (Ifix (m1 ++ (na, ty, ra, b') :: m2) i).
+
+(** Many steps. *)
+Definition ired (F : flags) : il -> il -> Prop := clos_refl_trans il (cred F).
+
+(** ** [normal_F] from the rule table (R1, C6) *)
+
+Definition ctor_redex (h : il) (k : nat -> list il -> bool) (args : list il) : bool :=
+  match h with Ictor r => k r args | _ => false end.
+
+Definition redex_head (F : flags) (t : il) : bool :=
+  match t with
+  | Iapp f _ =>
+      (match f with Ilam _ _ _ => f_beta F | _ => false end) ||
+      (let '(h, args) := spine t in
+       match h with
+       | Ifix mfix i =>
+           f_fix F && match iunfold_fix mfix i with Some (narg, _) => iis_constructor narg args | None => false end
+       | _ => false
+       end)
+  | Ilet _ _ _ _ => f_zeta F
+  | Icase ci _ _ c brs =>
+      f_iota F &&
+      (let '(h, args) := spine c in
+       ctor_redex h (fun r args =>
+         Nat.eqb (cr_ind rd r) (ci_ind_i ci) &&
+         match nth_error brs (cr_c rd r) with
+         | Some br => Nat.eqb (length args) (ci_npar_i ci + iassum (fst br))
+         | None => false
+         end) args)
+  | Iproj p c =>
+      f_proj F p &&
+      (let '(h, args) := spine c in
+       ctor_redex h (fun r args =>
+         Nat.eqb (cr_ind rd r) (pr_ind rd p) && Nat.eqb (cr_c rd r) 0 &&
+         match nth_error args (pr_npars rd p + pr_arg rd p) with Some _ => true | None => false end) args)
+  | Iatom g => f_delta F g
+  | _ => false
+  end.
+
+(** Every position [cred] reduces in (and under the laziness markers, which
+    the calculus never sees: it runs on [strip]ped terms). *)
+Fixpoint has_redex (F : flags) (t : il) : bool :=
+  redex_head F t ||
+  match t with
+  | Iprod _ A B | Ilam _ A B => has_redex F A || has_redex F B
+  | Ilet _ d A b => has_redex F d || has_redex F A || has_redex F b
+  | Iapp f a => has_redex F f || has_redex F a
+  | Icase _ pars pr c brs =>
+      existsb (has_redex F) pars || has_redex F pr || has_redex F c || existsb (fun br => has_redex F (snd br)) brs
+  | Iproj _ c => has_redex F c
+  | Ifix mfix _ => existsb (fun d => has_redex F (fd_type d) || has_redex F (fd_body d)) mfix
+  | Ithunk p | Iforce p => has_redex F p
+  | _ => false
+  end.
+
+Definition inormal (F : flags) (t : il) : bool := negb (has_redex F t).
+
+End Calc.
+
+(** ** Facts about the table and [normal_F] *)
+
+Lemma spine_acc_mkIApps_head : forall h args acc, (forall f a, h <> Iapp f a) ->
+  spine_acc (mkIApps h args) acc = (h, args ++ acc).
+Proof.
+  intros h args; revert h; induction args using rev_ind; intros h acc Hh.
+  - cbn. destruct h; try reflexivity. exfalso; eapply Hh; reflexivity.
+  - rewrite mkIApps_snoc. cbn. rewrite IHargs by exact Hh. rewrite <- app_assoc. reflexivity.
+Qed.
+
+Lemma spine_mkIApps_head : forall h args, (forall f a, h <> Iapp f a) -> spine (mkIApps h args) = (h, args).
+Proof. intros. unfold spine. rewrite spine_acc_mkIApps_head by auto. rewrite app_nil_r. reflexivity. Qed.
+
+(** The check is complete for the rule table. *)
+Theorem ihead_redex_head : forall rd glob F t u, ihead rd glob F t u -> redex_head rd F t = true.
+Proof.
+  intros rd glob F t u H. destruct H; cbn.
+  - rewrite H. reflexivity.
+  - exact H.
+  - rewrite H. rewrite spine_mkIApps_head by discriminate. cbn.
+    rewrite H0, Nat.eqb_refl, H1, H2, Nat.eqb_refl. reflexivity.
+  - rewrite H. rewrite spine_mkIApps_head by discriminate. cbn.
+    rewrite H0, H1, !Nat.eqb_refl, H2. reflexivity.
+  - destruct args as [|a args] using rev_ind.
+    + unfold iis_constructor in H1. destruct narg; discriminate.
+    + rewrite mkIApps_snoc. cbn [redex_head].
+      replace (spine (Iapp (mkIApps (Ifix mfix i) args) a)) with (Ifix mfix i, args ++ [a]).
+      2:{ rewrite <- mkIApps_snoc, spine_mkIApps_head by discriminate. reflexivity. }
+      rewrite H, H0, H1. apply Bool.orb_true_r.
+  - exact H.
+Qed.
+
+Lemma existsb_mid {A} (p : A -> bool) : forall l1 x l2, p x = true -> existsb p (l1 ++ x :: l2) = true.
+Proof. intros l1 x l2 H. rewrite existsb_app. cbn. rewrite H. rewrite !Bool.orb_true_r. reflexivity. Qed.
+
+(** A [normal_F] term has no [cred F] step. *)
+Theorem cred_has_redex : forall rd glob F t u, cred rd glob F t u -> has_redex rd F t = true.
+Proof.
+  intros rd glob F t u H. induction H; cbn [has_redex];
+    repeat match goal with H : has_redex _ _ ?x = true |- context [has_redex _ _ ?x] => rewrite H end;
+    rewrite ?Bool.orb_true_r; try reflexivity.
+  - apply ihead_redex_head in H. destruct t; cbn [has_redex]; rewrite H; reflexivity.
+  - rewrite (existsb_mid _ p1 x p2 IHcred). rewrite !Bool.orb_true_r. reflexivity.
+  - rewrite (existsb_mid (fun br => has_redex rd F (snd br)) b1 (ctx, b) b2 IHcred).
+    rewrite !Bool.orb_true_r. reflexivity.
+  - rewrite (existsb_mid (fun d => has_redex rd F (fd_type d) || has_redex rd F (fd_body d)) m1 (na, ty, ra, b) m2).
+    + rewrite Bool.orb_true_r. reflexivity.
+    + cbn. rewrite IHcred. reflexivity.
+  - rewrite (existsb_mid (fun d => has_redex rd F (fd_type d) || has_redex rd F (fd_body d)) m1 (na, ty, ra, b) m2).
+    + rewrite Bool.orb_true_r. reflexivity.
+    + cbn. rewrite IHcred. apply Bool.orb_true_r.
+Qed.
+
+Corollary inormal_no_cred : forall rd glob F t u, inormal rd F t = true -> ~ cred rd glob F t u.
+Proof.
+  intros rd glob F t u Hn Hc. apply cred_has_redex in Hc. unfold inormal in Hn. rewrite Hc in Hn. discriminate.
+Qed.
+
+(** ** Scoping is preserved (R2, C18) *)
+
+Fixpoint ictx_closed (npars : nat) (ctx : list (option il)) : bool :=
+  match ctx with
+  | [] => true
+  | None :: ctx' => ictx_closed npars ctx'
+  | Some b :: ctx' => ictx_closed npars ctx' && iclosed (length ctx' + npars) b
+  end.
+
+Lemma ctxc_ictx_closed : forall npars (ctx : list (aname * option il)),
+  (fix ctxc (ctx : list (aname * option il)) : bool :=
+     match ctx with
+     | [] => true
+     | (_, None) :: ctx' => ctxc ctx'
+     | (_, Some b) :: ctx' => ctxc ctx' && iclosed (length ctx' + npars) b
+     end) ctx = ictx_closed npars (map snd ctx).
+Proof. intros npars ctx; induction ctx as [|[na [b|]] ctx IH]; cbn; rewrite ?IH, ?length_map; reflexivity. Qed.
+
+
+
+Lemma forallb_rev' {A} (f : A -> bool) l : forallb f (List.rev l) = forallb f l.
+Proof.
+  induction l as [|a l IH]; cbn; [reflexivity|]. rewrite forallb_app, IH. cbn.
+  rewrite Bool.andb_true_r, Bool.andb_comm. reflexivity.
+Qed.
+
+Fixpoint nassum_o (ctx : list (option il)) : nat :=
+  match ctx with [] => 0 | None :: c => S (nassum_o c) | Some _ :: c => nassum_o c end.
+
+Lemma iassum_nassum_o : forall ctx, iassum ctx = nassum_o (map snd ctx).
+Proof. induction ctx as [|[na [b|]] ctx IH]; cbn; auto. Qed.
+
+Lemma ictx_subst_closed : forall pars ctx rf,
+  forallb (iclosed 0) pars = true -> forallb (iclosed 0) rf = true -> ictx_closed (length pars) ctx = true ->
+  length rf = nassum_o ctx ->
+  length (ictx_subst pars ctx rf) = length ctx /\ forallb (iclosed 0) (ictx_subst pars ctx rf) = true.
+Proof.
+  intros pars ctx; induction ctx as [|[b|] ctx IH]; intros rf Hp Hrf Hc Hl; cbn in *.
+  - auto.
+  - apply andb_prop in Hc as [Hc Hb]. destruct (IH rf Hp Hrf Hc Hl) as [E1 E2]. cbn. rewrite E1, E2.
+    split; [reflexivity|]. rewrite Bool.andb_true_r. apply isubst_iclosed.
+    + rewrite forallb_app, E2, forallb_rev', Hp. reflexivity.
+    + rewrite length_app, length_rev, E1, Nat.add_0_r. exact Hb.
+  - destruct rf as [|a rf]; cbn in *; [discriminate|]. apply andb_prop in Hrf as [Ha Hrf].
+    destruct (IH rf Hp Hrf Hc ltac:(lia)) as [E1 E2]. rewrite E1, E2, Ha. auto.
+Qed.
+
+Lemma ifix_subst_closed : forall mfix i, iclosed 0 (Ifix mfix i) = true -> forallb (iclosed 0) (ifix_subst mfix) = true.
+Proof.
+  intros mfix i H. unfold ifix_subst. induction (length mfix); cbn; [reflexivity|].
+  rewrite IHn, Bool.andb_true_r. exact H.
+Qed.
+
+Lemma length_ifix_subst : forall mfix, length (ifix_subst mfix) = length mfix.
+Proof. intros mfix. unfold ifix_subst. induction (length mfix); cbn; auto. Qed.
+
+Lemma ihead_iclosed : forall rd glob F t u, (forall g, f_delta F g = true -> iclosed 0 (glob g) = true) ->
+  ihead rd glob F t u -> iclosed 0 t = true -> iclosed 0 u = true.
+Proof.
+  intros rd glob F t u Hg H Ht. destruct H.
+  - cbn in Ht. apply andb_prop in Ht as [Hl Ha]. apply andb_prop in Hl as [_ Hb].
+    apply isubst_iclosed; cbn; [rewrite Ha; reflexivity|exact Hb].
+  - cbn in Ht. apply andb_prop in Ht as [Ht Hb]. apply andb_prop in Ht as [Hd _].
+    apply isubst_iclosed; cbn; [rewrite Hd; reflexivity|exact Hb].
+  - cbn in Ht. apply andb_prop in Ht as [Ht Hbrs]. apply andb_prop in Ht as [Ht Hc].
+    apply andb_prop in Ht as [Hp _]. rewrite iclosed_mkIApps in Hc. apply andb_prop in Hc as [_ Ha].
+    rewrite forallb_forall in Hbrs. specialize (Hbrs br (nth_error_In _ _ H1)).
+    apply andb_prop in Hbrs as [Hctx Hb]. rewrite ctxc_ictx_closed in Hctx.
+    unfold iiota. destruct (ictx_subst_closed pars (map snd (fst br)) (List.rev (skipn (ci_npar_i ci) args)) Hp)
+      as [E1 E2].
+    + rewrite forallb_rev'. rewrite <- (firstn_skipn (ci_npar_i ci) args) in Ha.
+      rewrite forallb_app in Ha. apply andb_prop in Ha as [_ Ha]. exact Ha.
+    + exact Hctx.
+    + rewrite length_rev, length_skipn, <- iassum_nassum_o. lia.
+    + apply isubst_iclosed; [exact E2|]. rewrite E1, length_map. exact Hb.
+  - cbn in Ht. rewrite iclosed_mkIApps in Ht. apply andb_prop in Ht as [_ Ha].
+    rewrite forallb_forall in Ha. apply Ha. eapply nth_error_In; eauto.
+  - rewrite iclosed_mkIApps in *. apply andb_prop in Ht as [Hf Ha]. rewrite Ha, Bool.andb_true_r.
+    unfold iunfold_fix in H0. destruct (nth_error mfix i) as [d|] eqn:Ed; [|discriminate]. injection H0 as _ <-.
+    apply isubst_iclosed; [eapply ifix_subst_closed; eauto|].
+    rewrite length_ifix_subst, Nat.add_0_r. cbn in Hf. rewrite forallb_forall in Hf.
+    specialize (Hf d (nth_error_In _ _ Ed)). destruct d as [[[na ty] ra] b]. apply andb_prop in Hf as [_ Hb].
+    rewrite Nat.add_0_r in Hb. exact Hb.
+  - apply Hg. exact H.
+Qed.
+
+Theorem cred_iclosed : forall rd glob F t u, (forall g, f_delta F g = true -> iclosed 0 (glob g) = true) ->
+  cred rd glob F t u -> forall k, iclosed k t = true -> iclosed k u = true.
+Proof.
+  intros rd glob F t u Hg H. induction H; intros k Hk; cbn in Hk |- *;
+    repeat match goal with H : (_ && _) = true |- _ => apply andb_prop in H as [? ?] end;
+    try (rewrite ?IHcred by assumption; repeat (apply andb_true_intro; split); first [reflexivity|assumption]; fail).
+  - eapply iclosed_up; [|eapply ihead_iclosed; eauto]. lia.
+  - (* case param *)
+    replace (length (p1 ++ x' :: p2)) with (length (p1 ++ x :: p2)) by (rewrite !length_app; reflexivity).
+    rewrite H1, H2, H3, !Bool.andb_true_r. rewrite forallb_app in *. cbn in *.
+    apply andb_prop in H0 as [Ha Hb]. apply andb_prop in Hb as [Hx Hb]. rewrite Ha, Hb, IHcred by exact Hx. reflexivity.
+  - (* case branch *)
+    rewrite H0, H2, H3. cbn. rewrite forallb_app in *. cbn in *.
+    apply andb_prop in H1 as [Ha Hb]. apply andb_prop in Hb as [Hx Hb]. apply andb_prop in Hx as [Hx1 Hx2].
+    rewrite Ha, Hb, Hx1, IHcred by exact Hx2. reflexivity.
+  - (* fix type *)
+    rewrite forallb_app in *. cbn in *. rewrite !length_app in *. cbn in *.
+    apply andb_prop in Hk as [Ha Hb]. apply andb_prop in Hb as [Hx Hb]. apply andb_prop in Hx as [Hx1 Hx2].
+    rewrite Ha, Hb, Hx2, IHcred by exact Hx1. reflexivity.
+  - (* fix body *)
+    rewrite forallb_app in *. cbn in *. rewrite !length_app in *. cbn in *.
+    apply andb_prop in Hk as [Ha Hb]. apply andb_prop in Hb as [Hx Hb]. apply andb_prop in Hx as [Hx1 Hx2].
+    rewrite Ha, Hb, Hx1, IHcred by exact Hx2. reflexivity.
+Qed.
+
+(** ** The fixpoint's λ-nest is not regrouped by unfolding (§11 step 2(c)) *)
+
+Lemma ifix_subst_not_lam : forall mfix, Forall not_lam (ifix_subst mfix).
+Proof.
+  intros mfix. unfold ifix_subst. induction (length mfix); cbn; constructor; [exact I|exact IHn].
+Qed.
+
+Theorem unfold_fix_nest : forall mfix i narg fn d,
+  nth_error mfix i = Some d -> iunfold_fix mfix i = Some (narg, fn) ->
+  let '(n, _, body) := lam_nest (fd_body d) in
+  let '(n', _, body') := lam_nest fn in
+  n = n' /\ body' = isubst (ifix_subst mfix) n body.
+Proof.
+  intros mfix i narg fn d Ed E. unfold iunfold_fix in E. rewrite Ed in E. injection E as _ <-.
+  pose proof (lam_nest_isubst (fd_body d) (ifix_subst mfix) 0 (ifix_subst_not_lam mfix)) as H.
+  destruct (lam_nest (fd_body d)) as [[n ds] body]. destruct (lam_nest (isubst _ 0 _)) as [[n' ds'] body'].
+  rewrite Nat.add_0_r in H. exact H.
+Qed.
+
+(** ** M1's calculus library (R3, C24) *)
+
+(** The linker half of the age ordering (E7/F4, C24): a δ-atom's body
+    mentions only older atoms.  Guarded by [f_delta F]: [glob] is
+    unconstrained off the δ set ([TransRed.glob_coh] speaks of δ atoms
+    only).  Discharged at M2 by building the δ closure in dependency order
+    (constants in Σ's order under [wf Σ], let-bound hypotheses outermost
+    first under [closed_ctx Γ]).
+    R4 (C28), for M2's table builder: [glob_below] speaks of *every* atom
+    of a δ body, δ or not (sorts, inductives, opaque constants, [tVar]s
+    without bodies), so the atoms are numbered: atoms without a body
+    first, then transparent constants in Σ's declaration order, then
+    let-bound hypotheses outermost first — one order for every flag set
+    (it does not look at the flags), from [wf Σ] and [closed_ctx Γ]
+    (C21). *)
+Definition glob_below (F : flags) (glob : nat -> il) : Prop :=
+  forall g, f_delta F g = true -> Forall (fun g' => g' < g) (atoms_of (glob g)).
+
+(* R5 (C33): [glob_scoped] deleted (unused since R4; [ILGlobals.link_ok]
+   states the scoping of the δ code inline). *)
+
+Section Cong.
+Variables (rd : readings) (glob : nat -> il) (F : flags).
+
+Lemma ired_refl : forall t, ired rd glob F t t.
+Proof. intros. apply rt_refl. Qed.
+
+Lemma ired_step : forall t u, cred rd glob F t u -> ired rd glob F t u.
+Proof. intros. apply rt_step. assumption. Qed.
+
+Lemma ired_trans : forall t u v, ired rd glob F t u -> ired rd glob F u v -> ired rd glob F t v.
+Proof. intros. eapply rt_trans; eauto. Qed.
+
+(** A congruence of [cred] lifts to [ired]. *)
+Lemma ired_cong : forall (C : il -> il), (forall t u, cred rd glob F t u -> cred rd glob F (C t) (C u)) ->
+  forall t u, ired rd glob F t u -> ired rd glob F (C t) (C u).
+Proof.
+  intros C HC t u H. induction H.
+  - apply rt_step. auto.
+  - apply rt_refl.
+  - eapply rt_trans; eauto.
+Qed.
+
+Lemma ired_app_l : forall f f' a, ired rd glob F f f' -> ired rd glob F (Iapp f a) (Iapp f' a).
+Proof. intros f f' a. apply (ired_cong (fun x => Iapp x a)). intros; apply cr_app_l; auto. Qed.
+
+Lemma ired_app_r : forall f a a', ired rd glob F a a' -> ired rd glob F (Iapp f a) (Iapp f a').
+Proof. intros f a a'. apply (ired_cong (Iapp f)). intros; apply cr_app_r; auto. Qed.
+
+Lemma ired_prod_l : forall na A A' B, ired rd glob F A A' -> ired rd glob F (Iprod na A B) (Iprod na A' B).
+Proof. intros na A A' B. apply (ired_cong (fun x => Iprod na x B)). intros; apply cr_prod_l; auto. Qed.
+
+Lemma ired_let_d : forall na d d' A b, ired rd glob F d d' -> ired rd glob F (Ilet na d A b) (Ilet na d' A b).
+Proof. intros na d d' A b. apply (ired_cong (fun x => Ilet na x A b)). intros; apply cr_let_d; auto. Qed.
+
+Lemma ired_case_scr : forall ci pars pr c c' brs, ired rd glob F c c' -> ired rd glob F (Icase ci pars pr c brs) (Icase ci pars pr c' brs).
+Proof. intros ci pars pr c c' brs. apply (ired_cong (fun x => Icase ci pars pr x brs)). intros; apply cr_case_scr; auto. Qed.
+
+Lemma ired_proj : forall p c c', ired rd glob F c c' -> ired rd glob F (Iproj p c) (Iproj p c').
+Proof. intros p c c'. apply (ired_cong (Iproj p)). intros; apply cr_proj; auto. Qed.
+
+(** The positions of an argument spine: the head and any argument. *)
+Lemma cred_mkIApps_head : forall f f' args, cred rd glob F f f' -> cred rd glob F (mkIApps f args) (mkIApps f' args).
+Proof.
+  intros f f' args; revert f f'. induction args as [|a args IH]; intros f f' H; cbn; auto.
+  apply IH. apply cr_app_l. exact H.
+Qed.
+
+Lemma cred_mkIApps_arg : forall f l1 a a' l2, cred rd glob F a a' ->
+  cred rd glob F (mkIApps f (l1 ++ a :: l2)) (mkIApps f (l1 ++ a' :: l2)).
+Proof.
+  intros f l1 a a' l2 H. rewrite !mkIApps_app. cbn. apply cred_mkIApps_head. apply cr_app_r. exact H.
+Qed.
+
+Lemma ired_mkIApps_head : forall f f' args, ired rd glob F f f' -> ired rd glob F (mkIApps f args) (mkIApps f' args).
+Proof. intros f f' args. apply (ired_cong (fun x => mkIApps x args)). intros; apply cred_mkIApps_head; auto. Qed.
+
+Lemma ired_mkIApps_arg : forall f l1 a a' l2, ired rd glob F a a' ->
+  ired rd glob F (mkIApps f (l1 ++ a :: l2)) (mkIApps f (l1 ++ a' :: l2)).
+Proof. intros f l1 a a' l2. apply (ired_cong (fun x => mkIApps f (l1 ++ x :: l2))). intros; apply cred_mkIApps_arg; auto. Qed.
+
+End Cong.
