@@ -792,6 +792,12 @@ the eager `vunfold1c` always declines and `unfold1c_rigid`'s proof
 (`held_whnf_s`) works at any fuel.  `whnf_idem` stays (it is not the
 `n = m` instance of `whnf_fix`: it starts from an arbitrary value).
 
+**v6.11 (tooling, no semantic change):** `case_of`/`block_of` are
+`Type@{value_u}` (a named universe before `VALUE_ENGINE`): with fresh
+levels, `Module _ <: VALUE_ENGINE` exhausted memory (>12 GB) in
+`Subtyping.check_inductive` (lv-V2 `lazy/gates/repro/subtyping_blowup.v`,
+packet §13); with it V3's ascription checks in 11.9 s / 1.2 GB.
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
