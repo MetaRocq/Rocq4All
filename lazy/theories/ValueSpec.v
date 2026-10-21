@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.12)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.13)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -175,6 +175,13 @@
     instance's [HFix] has arguments reaching past the index; with
     [ho_fix] + [fr_app] nothing told the driver that such a neutral is
     [whne_s], and it never rejected it (V5's completeness loss).
+    v6.13 (WP-V2 §14, LazyValueM; user, without Fable): [unfold1_progress]
+    concludes [unfold1 n P v <> Some None] (no [SN] premise): "steps at
+    some fuel" is false for a lazy instance sharing the value's thunks
+    (a thunk keeps its creation fuel, so after a load at the smallest
+    answering fuel the unfolded body forces an argument to [Tbot] at
+    every later fuel); fuel totality comes from reloading at a larger
+    fuel ([load_total] + the mono clauses), as for [whnf].
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -807,12 +814,21 @@ Axiom unfold1_rigid : spec_env -> forall n m P Γ t A v,
   ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) ∥.
 
 (** VL1d'.  Progress: on a held weak head with a δ-redex at the bottom,
-    [unfold1] steps at some fuel (so a decline is never for lack of a
-    body).  Instance: the blocking atom has a body ([fh_delta]). *)
-Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
-  typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
+    [unfold1] does not decline — a decline is never for lack of a body
+    (it may still run out of fuel, [None]).  Instance: the blocking atom
+    has a body ([fh_delta]).  v6.13: no longer "steps at some fuel" (and
+    no [SN] premise): a lazy instance's thunks keep their creation fuel,
+    so at a fixed program an unfolded body may force a shared argument
+    to [Tbot] at every fuel, and repairing that on the instance side costs
+    a traversal per unfold against the kernel's O(1).  Fuel totality
+    comes from reloading at a larger fuel ([load_total] + the mono
+    clauses), as for [whnf].  The clause is the contrapositive of
+    [unfold1_rigid] (same premises, independent fuels); it is kept as the
+    driver-facing statement.  No driver theorem consumes it (V5). *)
+Axiom unfold1_progress : spec_env -> forall n m P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> whnf m P v = Some v ->
   flex_head Γ t ->
-  exists n' v', unfold1 n' P v = Some (Some v').
+  unfold1 n P v <> Some None.
 
 (** VL4.  The view decodes the value: the frames applied to the head are
     the term (kernel: `term_of_process`; il2: [tdec]'s clauses [td_accu],
