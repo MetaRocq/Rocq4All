@@ -227,6 +227,11 @@ theories/TemplateDirectBlockConstructors.v
 theories/TemplateStagedBlockConstructors.v
 theories/TemplateDirectInductiveSorts.v
 theories/TemplateDirectProjectionFields.v
+theories/PCUICPositivityTypedReduction.v
+theories/PCUICPositivityStaged.v
+theories/TemplateDirectPositivity.v
+theories/TemplateDirectPositivityReduction.v
+theories/TemplateDirectPositivityTests.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectArityTests.v
 theories/TemplateDirectCheckTests.v

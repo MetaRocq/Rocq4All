@@ -324,6 +324,19 @@ wrapper reuses constructor erasure evidence; 20 regressions cover dependent
 fields, lets, malformed metadata and rejected unchecked casts.
 
 
+`TemplateDirectPositivity.v` implements a Template-only positivity worker with
+an unbounded partial fixed point. Its structural one-step reducer deliberately
+excludes local delta and irrelevant iota. `TemplateDirectPositivityReduction.v`
+proves that every typed source positivity step is simulated exactly after
+erasure. `PCUICPositivityTypedReduction.v` embeds those steps into certified
+normalization and proves strict rank decreases for reduction and product
+children. `PCUICPositivityStaged.v` reflects typed reductions and positivity
+from a pending-arities environment into its completed prefix, retaining typing
+in the staged environment. Sixteen execution regressions cover transparent
+aliases, negative occurrences, declared fix relevance, arities and local lets.
+The reverse reduction theorem, general positivity domain/correctness theorems,
+and public total positivity API remain unfinished.
+
 Block-wide positivity and final inductive assembly
 still need to connect this constructor checker to the environment walk. The
 existing recovery pipeline remains available. A concrete certified
