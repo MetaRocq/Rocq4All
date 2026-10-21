@@ -314,6 +314,15 @@ fields before testing coverage. Correspondence theorems establish exactly
 PCUIC's `check_ind_sorts`, including Prop elimination restrictions and Type
 universe inequalities. Its 21 regressions also cover malformed metadata.
 
+`TemplateDirectProjectionFields.v` checks projection metadata against checked
+constructor fields. It smashes parameter and argument lets, substitutes earlier
+projections into dependent field types, and validates names, relevance, counts,
+record shape and elimination permission. Soundness supplies PCUIC's projection
+obligation and exact Template erasure, with annotated projections built only in
+proofs. Completeness covers source projection metadata. Its encoded-block
+wrapper reuses constructor erasure evidence; 20 regressions cover dependent
+fields, lets, malformed metadata and rejected unchecked casts.
+
 
 Block-wide positivity and final inductive assembly
 still need to connect this constructor checker to the environment walk. The

@@ -3,6 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Direct projection metadata.**
+`TemplateDirectProjectionFields` checks field names, relevance, counts and
+stored projection types on Template syntax, including substitution of earlier
+projections and smashing of parameter/argument lets. Soundness reconstructs
+annotated projections only under squash and proves the PCUIC projection-field
+obligation plus exact raw erasure; completeness covers typed source metadata.
+The encoded-constructor wrapper consumes the constructor checker's erasure
+relation. Twenty regressions and the full safechecker build pass. Extraction
+passed 129 smoke checks across 293 compiled OCaml files; six theorem audits add
+no assumptions. Positivity and final inductive/environment assembly remain.
+
 **Direct universe and elimination checks.**
 `TemplateDirectInductiveSorts` extracts constructor assumption sorts from
 Template fields and recorded sorts, rejecting inconsistent metadata. Its
