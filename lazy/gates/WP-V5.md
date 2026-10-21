@@ -1,6 +1,6 @@
 # WP-V5 packet: completeness and fuel consistency of the value driver (status 2026-10-21)
 
-Branch `lv-V5` (from `lv-V4` @ 8e9d44352). Spec v6.10 is merged (433b0d2ec: `whnf_fix`, and `unfold1_rigid` with an independent whnf fuel). The design decisions D1–D7 are in VALUE_PLAN.md ("WP-V5 design decisions"); they were taken without Fable and are to be reviewed.
+Branch `lv-V5` (from `lv-V4` @ 8e9d44352). Spec merged up to v6.12 (433b0d2ec v6.10: `whnf_fix`, and `unfold1_rigid` with an independent whnf fuel; 180ef1f16 v6.11: universe `value_u`; f3d667b86 v6.12: `vo_fix`). The port to v6.12 is 6d340b4bd, and 2669bcfcb then makes every `HFix` head plain, which lifts that v6.12 candidate's completeness loss. The design decisions D1–D7 are in VALUE_PLAN.md ("WP-V5 design decisions"); they were taken without Fable and are to be reviewed.
 
 ## 1. Driver changes (soundness re-proved, `make lazy` green)
 
@@ -63,6 +63,13 @@ Deviations from the kernel:
 | view made non-plain | produced by the real instance? | verdict |
 |---|---|---|
 | `FCase` frame on a non-Relevant inductive | No. `TAswitch` gives an `FCase` frame only when the case is not `frozen`, and an Irrelevant inductive is always frozen (`LazyFront.v:27-28,210`), so it becomes the `HCase` head. | dead branch |
-| `HFix` head whose leading `FApp` arguments reach the recursive index | Yes. `TAfix r (Tpap (Tfix …) pre true)` with `fix_rel_ok = false` (the recursive argument is irrelevant, `ws_fix_irrel`) gives `(HFix …, cons_app (pre ++ r :: args) acc)`, as in well-founded recursion on an SProp `Acc`. Such neutrals are never rejected. The relevant case becomes an `FFix` frame, and `Tpap … false` (under-applied) stays below the index. | real completeness loss: **v6.12 candidate**. Proposed spec alternative: a `vo_fix` rule like `vo_ind` (`Forall2 holds vs args`, `frames_of (mkApps (tFix mfix' idx) args) K t`, and the recursive argument absent or `isSortRel … Irrelevant`), with `ho_fix` only unapplied; then `vplain_head` can accept `HFix` when its recursive argument's relevance is Irrelevant. |
+| `HFix` head whose leading `FApp` arguments reach the recursive index | Yes. `TAfix r (Tpap (Tfix …) pre true)` with `fix_rel_ok = false` (the recursive argument is irrelevant, `ws_fix_irrel`) gives `(HFix …, cons_app (pre ++ r :: args) acc)`, as in well-founded recursion on an SProp `Acc`. Such neutrals are never rejected. The relevant case becomes an `FFix` frame, and `Tpap … false` (under-applied) stays below the index. | was a real completeness loss: **lifted by v6.12 + 2669bcfcb**. Proposed spec alternative: a `vo_fix` rule like `vo_ind` (`Forall2 holds vs args`, `frames_of (mkApps (tFix mfix' idx) args) K t`, and the recursive argument absent or `isSortRel … Irrelevant`), with `ho_fix` only unapplied; then `vplain_head` can accept `HFix` when its recursive argument's relevance is Irrelevant. |
 | `FApp []` | No. Every `FApp` is built by `cons_app`, which drops `[]`. `Tblock`'s `cons_app (pars ++ fs)` drops it as well. | dead branch. Spec alternative: `fr_app` with `args <> []`. |
 | non-plain reduced type in `vcompare` | Partly. An `HCase` type head (a frozen irrelevant case as a type) and the `HFix`-on-an-irrelevant-argument type are real but rare. The other two kinds are dead, as above. | `HCase`: design D5, inherent while the singleton step is not run at δ on, so not a spec issue. `HFix`: same v6.12 candidate as above. |
+
+## 6. Reviewer checklist
+- `grep -n "Admitted\|admit\." lazy/theories/ValueDriver*.v` is empty, and there is no `Axiom`/`Parameter` outside the spec files.
+- `ValueSpec.v` changes only through merges of `lazy-value` (v6.10–v6.12, the coordinator's).
+- `EngineSpec.v` and `lazy/il2` are unchanged.
+- The Print Assumptions script is at the scratchpad's `v5_pa.v` (`Declare Module L0 : VALUE_ENGINE`). The sets did not change after the v6.12 port.
+- Soundness is re-proved after every driver change; `template_direct_verdict_value` and `template_direct_acceptance_sound_value` are unchanged as statements.
