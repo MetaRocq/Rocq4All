@@ -584,8 +584,9 @@ Definition gself (Σr : global_env) (kn : kername) (mdecl : mutual_inductive_bod
 (** What an inductive block, checked against the environment [Σr] before
     it, provides: its terms are in scope, its constructors' arguments are
     small when the type is not a proposition, its eliminations are those of
-    a singleton when it is, and its relevance is that of a proposition when
-    it is irrelevant. *)
+    a singleton when it is, its relevance is that of a proposition when it
+    is irrelevant, and the types of its recursive arguments have domains and
+    indices that do not mention it and conclude at its own instance. *)
 Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
     (mdecl : mutual_inductive_body) : Type := {
   bo_udecl : on_udecl Σr.(universes) mdecl.(ind_universes);
@@ -632,7 +633,13 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
     #|bs| = context_assumptions cdecl.(cstr_args) ->
     tsat (gself Σr kn mdecl) v (ctel cdecl) (penv (gself Σr kn mdecl) v mdecl pv) bs ->
     forall j, j < #|bs| -> Sort.is_propositional (nth j (asorts cdecl.(cstr_args)) Sort.type0) ->
-    Box (nth j bs ∅ ≡ ∅)
+    Box (nth j bs ∅ ≡ ∅);
+  bo_recarg : forall i idecl k cdecl q dd Δd ind' u' args' s',
+    nth_error mdecl.(ind_bodies) i = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = kn ->
+    dom_noocc kn dd.(decl_type) /\ u' = abstract_ind_instance mdecl /\ forallb (no_ind_occ kn) args'
 }.
 
 (** What a declaration, checked against the environment before it, provides:
@@ -1357,6 +1364,9 @@ Proof.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. now apply hne.
   - intros i idecl cdecl v pv bs hn hne. exfalso. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. now apply hne.
+  - intros i idecl k cdecl q dd Δd ind' u' args' s' hn hk. exfalso. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-.
+    destruct k; cbn in hk; discriminate.
 Qed.
 
 (** ** The arities read at the block's least fixed point

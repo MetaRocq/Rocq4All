@@ -27,6 +27,63 @@ Proof.
   - intros [_ h]. exact (IH j h).
 Qed.
 
+(** ** The recursive arguments' types, taken apart
+
+    Positivity says that the domains and the indices of a recursive
+    argument's type do not mention the block, and that its conclusion is
+    one of the block's types at the block's own instance. *)
+
+Lemma decompose_prods_pshape t s Δ ind u args s' :
+  FixShape.decompose_prods t s = (Δ, tInd ind u args, s') -> pshape t.
+Proof.
+  induction t in s, Δ, s' |- *; cbn; try (intros h; discriminate h); [|reflexivity].
+  destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
+  injection h as <- -> _. exact (IHt2 _ _ _ e).
+Qed.
+
+Lemma pos_shape_dom kn nb u0 t : pos_shape kn nb u0 t -> dom_noocc kn t.
+Proof.
+  induction t; cbn; try (intros; reflexivity).
+  intros h. apply andb_prop in h as [h1 h2]. now rw h1 (IHt2 h2).
+Qed.
+
+Lemma pos_shape_concl kn nb u0 t s Δ ind u args s' :
+  pos_shape kn nb u0 t -> FixShape.decompose_prods t s = (Δ, tInd ind u args, s') ->
+  u = u0 /\ forallb (no_ind_occ kn) args.
+Proof.
+  induction t in s, Δ, s' |- *; cbn; try (intros h; discriminate h).
+  - intros h. destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros hd.
+    injection hd as <- -> _. apply andb_prop in h as [_ h]. exact (IHt2 _ _ _ h e).
+  - intros h hd. injection hd as _ <- <- <- _.
+    apply andb_prop in h as [h h4]. apply andb_prop in h as [_ h3].
+    split; [exact (eqb_eq _ _ h3)|exact h4].
+Qed.
+
+Lemma recarg_pos_shape kn mdecl i cdecl q dd Δd ind' u' args' s' :
+  postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl) ->
+  nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+  FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+  ind'.(inductive_mind) = kn ->
+  pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) dd.(decl_type).
+Proof.
+  intros hpos hq hb hd hm.
+  have hql := nth_error_Some_length hq.
+  have hq' : nth_error (ptel mdecl ++ ctel cdecl) (#|ptel mdecl| + (#|cstr_args cdecl| - S q)) = Some dd.
+  { rw nth_error_app2; [lia|].
+    replace (#|ptel mdecl| + (#|cstr_args cdecl| - S q) - #|ptel mdecl|) with (#|cstr_args cdecl| - S q)
+      by lia.
+    unfold ctel. rw -nth_error_rev; [exact hql|exact hq]. }
+  have hsh := decompose_prods_pshape _ _ _ _ _ _ _ hd.
+  have hno : no_ind_occ kn dd.(decl_type) = false.
+  { destruct (no_ind_occ kn (decl_type dd)) eqn:e; [|reflexivity].
+    have hc := decompose_prods_noocc _ _ _ _ _ _ e hd. cbn in hc. rw hm eqb_refl in hc. discriminate. }
+  destruct (postel_args _ _ _ _ _ hpos _ _ hq' hb) as [Γ [ty' [hs hp]]].
+  apply (pos_shape_substs _ _ _ _ _ hs hsh).
+  apply (pos_shape_of_positive _ _ _ _ hp); [|exact (pshape_substs _ _ hs hsh)].
+  destruct (no_ind_occ kn ty') eqn:e; [|reflexivity].
+  now rw (noocc_substs _ _ _ hs e) in hno.
+Qed.
+
 (** A block whose constructors are checked against its arities. *)
 Lemma block_ok_of {cf : checker_flags} univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
@@ -254,6 +311,10 @@ Proof.
     pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hctel i idecl 0 cdecl v eq_refl hn hk))
                   (fun i => eqS_refl _) hbr) as hba.
     exact (sorts_ctx_props _ _ snda _ _ _ (on_cargs oc) v _ bs hv (hpsat v pv hv hfr) hba hbl j hj hjs).
+  - intros i idecl k cdecl q dd Δd ind' u' args' s' hn hk hq hb hd hm.
+    have hps := recarg_pos_shape _ _ _ _ _ _ _ _ _ _ _ (hpos i idecl k cdecl hn hk) hq hb hd hm.
+    destruct (pos_shape_concl _ _ _ _ _ _ _ _ _ _ hps hd) as [hu ha].
+    split; [exact (pos_shape_dom _ _ _ _ hps)|split; [exact hu|exact ha]].
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :
