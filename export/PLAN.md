@@ -654,6 +654,48 @@ Python-style whitespace plus `é` escapes (byte-identity not required for this o
 Acceptance: theorems; `checker.exe --reprint` (WP10) on the two lean4export fixtures is
 byte-identical (`cmp`); on `Features.ndjson` reprint∘parse is a fixpoint after one round.
 
+Status: done. Theorems as stated (`parse_print_lean`, `parse_lean_wf`, `lean_parse_print_parse`,
+closed under the global context). Deviations and details (also in the file headers):
+- Fixtures live in `pipeline/fixtures/lean/` (DirectImport, QuotImport, Features), NOT
+  `pipeline/tests/lean/`: `pipeline/tests/` is git-ignored and deleted by `run_tests.sh`
+  (`rm -rf tests`) and `make clean`. WP6/WP10 must use `pipeline/fixtures/lean/*.ndjson`.
+- Extra file `export/theories/LeanTests.v` (after `LeanFormat.v` in `_RocqProject.in`): small
+  positive/negative `vm_compute` examples and the acceptance checks: the two lean4export fixtures
+  reprint byte-identically (`reprint_identical`), `Features.ndjson` reprints to a different
+  string which then reprints identically (`reprint_fixpoint`). The fixtures are copied there as one
+  string literal per line (a single ~30KB literal overflows Rocq's parser stack); keep them in
+  sync if the files change. Also checked by an extraction smoke test (not committed):
+  `cmp` identical on both fixtures, fixpoint on Features.
+- `parse_lean` = `parse_lean_syntax` (meta line, then one line at a time, `parse_items`) followed by
+  the `lean_wf` check, so `parse_lean_wf` holds by construction; `parse_print_lean_syntax` is the
+  unconditional syntactic round trip.
+- `lean_wf` checks exactly the plan's list (meta `format.version = "3.1.0"` and no
+  `format.dialect`; in/il ids >= 1; unique ids per table, sparse allowed; references to earlier
+  ids of the right table, 0 allowed for names/levels; `natVal` decimal). Id sets are
+  `PositiveSet`s (`N.succ_pos`). Duplicate declarations, unsafe/partial, block shapes are WP8's.
+- Top level: a declaration is a one-key object; a name/level/expr record is a two-key object with
+  the id key and the tag in either order. Any other key set (extra key, duplicated key, second
+  meta line) fails, as in lean4export's reader. Inner objects are lenient (unknown keys ignored,
+  first occurrence of a duplicated key wins; Lean's own JSON parser keeps the last one, which only
+  matters for malformed input).
+- Strictness kept from lean4export's reader: `binderInfo` (four values) and `nondep` are required;
+  `mdata.data` must be an object (kept raw as `list (string * json)`, printed as read);
+  `max`/`imax` are exactly two-element arrays; unknown `quot.kind`/`safety`/`hints`/`binderInfo`
+  are parse errors.
+- Leniency: `natVal` as a JSON integer (stored as `print_N n ""`, printed as a string);
+  `opaque` without `isUnsafe` reads as `false` (as lean4export's reader) and is always printed.
+  A `natVal` string must be digits only (Lean's `String.toNat?` also accepts `_` separators).
+- No sum combinator was needed and `ExportJson*.v` are untouched; local helpers in `LeanFormat.v`:
+  `mk_ljcodec`, `c_dfield` (always printed, default when absent), `c_N2`, `c_members`,
+  `c_natval`, `c_hints` (hand-written sum).
+- Notes for WP8/WP10: an unknown quotient kind is now a parse error (DECLINED, 2), where upstream's
+  `lean_export.ml` rejected it (1) — `test_import.py` only checks accepted/not accepted, but a strict
+  exit-code comparison will differ on the "unknown quotient primitive" mutation. Other parse-level
+  failures (unknown/duplicate ids) were already `error` (2) upstream. A 3.0.0 file (e.g.
+  lean4export's `examples/Nat.add_succ.ndjson`) is a parse error. Extracted speed: ~15µs/line to
+  parse (27MB, 600k synthetic lines: 7s syntax, 2s `lean_wf`, 9s print, 2GB peak with OCaml
+  char-list bytestrings).
+
 ### WP8  Translator port — `export/theories/LeanQuotient.v`, `LeanTranslate.v`  (dep: WP7; unverified)
 Port of `lean_export.ml` (the semantic checks of `read`: single meta, unsafe/partial declined,
 duplicate/misnamed declarations, quotient names/arities, unknown ids, duplicate universe
