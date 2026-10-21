@@ -799,7 +799,29 @@ Admitted, no new Axiom.
     held term `t` is frozen (`held_whnf_s` + `vstep = Some None` +
     `credex_ts`), `img (trbw v) = trans t`, so `trans r` is `fne_t`.
 
-### Remaining, with the plan (precise; successor: start at (b))
+### Also done (ValueViewHolds.v, item 1 (b)–(d) started)
+
+- (b) mirror inductives `vcase_of`, `vframes_of`, `vblock_of`,
+  `vhead_of`, `vview_of`, `vapp_frame` (with `Local Unset Elimination
+  Schemes`: Rocq spends minutes generating their recursors; they are only
+  constructed).
+- (c) `cw`, `holds_of_cw`, `args_cw`; `frame_app` (an `FApp` frame from a
+  componentwise argument list).
+- (d) `VHn` (statement) and its projection case `vh_proj`, the template
+  for the other cases.  Red1aSpine §5 added `frozen_app_head`,
+  `frozen_proj_inner`, `frozen_case_inner`, `frozen_fix_arg`, `args_reds`,
+  `reds_mkApps_frozen`, `reds_mkApps_rigid`.
+- Print Assumptions (`reds_case_frozen`, `tdec_fne`, `frozen_origin`,
+  `vh_proj`): the driver set only.
+
+Pitfalls met (for the successor): `inversion` on `tdec`/`tdecs` whose
+index is `cnn r` is slow and loses equations under `subst`; state a Prop
+`exists` package by inversion first (as `vh_proj`'s `Hd2`).  Conclusions
+in `Type` (`fne_t`, `vframes_of`) cannot be reached by inverting Prop
+facts: squash (`tdec_fne` is `∥…∥`) or keep the goal Prop (`VHn` is
+squashed).
+
+### Remaining, with the plan (precise; successor: continue at (d))
 
 1. **`view_holds`** — new file `ValueViewHolds.v` (after `ValueInject`).
    - (b) Mirror inductives over `vholds`/`vholds_clos`: `vcase_of`,
@@ -817,12 +839,19 @@ Admitted, no new Axiom.
      `sc` comes from `Red1aSpine` on `r →* s`, and its readback equation
      from the parent's by Template injectivity of `img` on spines
      (`img_spine_nonatom`, `trans_mkApps`), no leaves needed on `s`.
-   - (d) `VHn w`: for `w` forced, `cw … w r s`, `frozen Γr r`,
+   - (d) [`VHn`, `vh_proj` DONE] `VHn w`: for `w` forced, `cw … w r s`, `frozen Γr r`,
      `vframes_of P Γ s acc t` ⇒ `∥vview_of P Γ t (fst (vspine P w acc))
      (snd (vspine P w acc)) (vhead_val P w)∥`, by the cases of `vspine`:
      `TAid` (level/const atom; the other atoms and the non-accumulator
      shapes contradict `fne_t (trans r)` exactly as the bad heads of
-     `tdec_fne`), `TAproj` (recursion, `reds_app_frozen` +
+     `tdec_fne`; plan for `TAid`: `ts_atom_spine`/`ts_atom_head` on `cnn
+     r`, cofix/sort/ind heads contradict `frozen r` via `whne_hkind`; the
+     rel/const head does not step (invert `red1a` on `tRel`/`tConst` against
+     `ws_rel`/`ws_const`); the head's image `img (Iatom g) = trans h` by
+     `canon_back` at `Γr` shows the atom is not a cofix atom, then
+     `img_atom_spine` + `tmkApps_inj` give the arguments' images; the level
+     arithmetic of `atom_view` as in `vs_id`; head value `Taccu (TAid g)
+     []` held with witness `h` itself), `TAproj` (DONE: recursion, `reds_app_frozen` +
      `reds_proj_frozen`), `TAswitch` (frozen: `HCase` head; else recursion
      with the `FCase` frame; `reds_case_frozen`), `TAfix` (relevant:
      recursion with `FFix`; irrelevant: `HFix` head with `pre ++ r ::
