@@ -144,3 +144,33 @@ Proof.
   { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
   rw e3. rw e1 in hall. exact hall.
 Qed.
+
+(** Two arities environments for the same name agree on every block a
+    guarded fixpoint can recurse on, since the arity view has no eliminator. *)
+Lemma fix_obligations_arities_swap Σ kn md md' mfix obs :
+  fix_obligations (arities_env Σ kn md).1 mfix = Some obs ->
+  fix_obligations (arities_env Σ kn md').1 mfix = Some obs.
+Proof.
+  intros h. apply fix_obligations_block in h as [kn' [mdecl [idecl [hl [hin [hk hall]]]]]].
+  apply hall. destruct (eqb_spec kn' kn) as [->|hne].
+  - exfalso. move: hl. rw /arities_env /lookup_env /= eqb_refl. intros [= <-].
+    move: hin. rw /arities_decl /=. intros hin. apply in_map_iff in hin as [i [<- _]].
+    now apply hk.
+  - rw !lookup_env_arities_env //.
+Qed.
+
+Lemma fix_obligations_All_arities_swap {P : fix_obligation -> Type} (Σ : global_env_ext) kn md md'
+    Γ mfix :
+  guard Fix (arities_env Σ kn md) Γ mfix ->
+  All P (fix_obligation_list (arities_env Σ kn md) mfix) ->
+  All P (fix_obligation_list (arities_env Σ kn md') mfix).
+Proof.
+  intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
+  have e2 := fix_obligations_arities_swap _ _ _ md' _ _ e.
+  have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  have e3 : fix_obligation_list (arities_env Σ kn md') mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
+  rw e3. rw e1 in hall. exact hall.
+Qed.

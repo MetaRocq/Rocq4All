@@ -470,11 +470,11 @@ Proof.
     exact (ih _ _ _ _ rest_types rest_bodies tail).
 Qed.
 
-Lemma recursive_search_absent kn guard Γ hw kind raws n result
+Lemma recursive_search_absent kn validate guard Γ hw kind raws n result
     (preserves : recovery_preserves_absence kn)
     (absent : forallb (TemplateBasicAst.test_def (template_no_ind_occ kn) (template_no_ind_occ kn)) raws)
     (success : infer_recursive (sq w) (sq inj) (sq norm) (sq comparison)
-      normalize infer guard Γ hw kind raws n = Some result) :
+      normalize infer validate guard Γ hw kind raws n = Some result) :
   no_ind_occ kn result.π1.
 Proof.
   assert (types_absent : forallb (fun d => template_no_ind_occ kn d.(TemplateBasicAst.dtype)) raws).
@@ -498,6 +498,10 @@ Proof.
   destruct (from_some_result _ _ result success) as [d [lookup accepted]].
   destruct kind;
     destruct (when_verified_result _ _ _ accepted) as [valid answer];
+    [match type of answer with
+     | context [validate_obligations ?a ?b ?c ?d ?e ?f ?g ?h ?i] =>
+       destruct (validate_obligations a b c d e f g h i); [|discriminate answer]
+     end|];
     injection answer as same; subst result; exact no_defs.
 Qed.
 End SearchOccurrences.
@@ -646,9 +650,9 @@ Proof.
   - exact (projection_search_absent w inj norm comparison normalize (search fuel)
       kn Γ hw p rawc result ih absent success).
   - exact (recursive_search_absent w inj norm comparison normalize (search fuel)
-      kn guard Γ hw Fix ds n result ih absent success).
+      kn _ guard Γ hw Fix ds n result ih absent success).
   - exact (recursive_search_absent w inj norm comparison normalize (search fuel)
-      kn guard Γ hw CoFix ds n result ih absent success).
+      kn _ guard Γ hw CoFix ds n result ih absent success).
 Qed.
 End InferenceOccurrences.
 

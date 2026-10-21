@@ -221,15 +221,37 @@ Qed.
 Definition recursive_wellformed kind ds : bool :=
   match kind with Fix => wf_fixpoint Σ ds | CoFix => wf_cofixpoint Σ ds end.
 
-(** These hypotheses concern the kernel's abstract guard and its syntactic
-    recursive-block checks. They supply neither typing nor search success. *)
+(** These hypotheses concern the premises of the recursive-block rules that
+    travel along no conversion: the kernel's guard, its syntactic
+    recursive-block checks, and the obligations of a recursor-shaped block.
+    The first two are decided, and the hypothesis supplies neither typing
+    nor search success for them.  The obligations are checked by validating
+    them as annotated terms, which takes fuel, and the reconstructed block
+    is a re-annotation of the source block found at a given fuel: the
+    hypothesis asks that the obligations of such re-annotations validate
+    beyond a bound fixed by the source block. *)
 Definition annotation_recursive_compatibility : Type :=
-  forall kind Γ Γ' raw ds out,
+  (forall kind Γ Γ' raw ds out,
     conv_ctx Σ Γ' Γ ->
     All2 definition_readback raw (map translate_definition ds) ->
     All2 definition_readback raw (map translate_definition out) ->
     guard kind Σ Γ ds -> recursive_wellformed kind ds ->
-    guard kind Σ Γ' out * recursive_wellformed kind out.
+    guard kind Σ Γ' out * recursive_wellformed kind out) *
+  (forall (settings : validation_settings Σ) Γ raw ds,
+    All2 definition_readback raw (map translate_definition ds) ->
+    guard Fix Σ Γ ds ->
+    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ ds) ∥ ->
+    eventually (fun fuel => forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
+      ∥ conv_ctx Σ Γ' Γ ∥ ->
+      ∥ All2 definition_readback raw (map translate_definition out) ∥ ->
+      ∥ cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+          (compare_sort Σ Conv) Γ' ds out ∥ ->
+      guard Fix Σ Γ' out ->
+      exists result, validate_obligations (sq settings.(validation_environment))
+        (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
+        (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
+        (configured_validation settings fuel) Γ' hw (FixShape.fix_obligation_list Σ out)
+        = Some result)).
 
 Theorem uniform_reconstruction_Recursive
     (compatible : annotation_recursive_compatibility) kind Γ (hwΓ : ∥ wf_local Σ Γ ∥)
@@ -246,7 +268,7 @@ Proof.
   assert (sourceChecks : guard kind Σ Γ ds * recursive_wellformed kind ds).
   { pose proof (tp := typed). destruct tp as [typed0].
     destruct kind; cbn in typed0 |- *.
-    - destruct (inversion_tFix typed0) as [decl [hw [guarded [found [types [bodies checked]]]]]].
+    - destruct (inversion_tFix typed0) as [decl [hw [guarded [found [types [bodies [checked obs]]]]]]].
       split; assumption.
     - destruct (inversion_tCoFix typed0) as [decl [hw [guarded [found [types [bodies checked]]]]]].
       split; assumption. }
@@ -255,7 +277,29 @@ Proof.
     as [type_bound type_ready].
   destruct (recover_recursive_bodies_complete Γ (fix_context ds) raw ds hwRecursive inputs)
     as [body_bound body_ready].
-  exists (S (Nat.max type_bound body_bound)).
+  (* the reconstructed block's obligations, for a fixpoint *)
+  pose (settings := {| validation_environment := wfΣ; validation_injectivity := hInj;
+    validation_normalization := hNorm; validation_comparison_injectivity := hComparison;
+    validation_normalizer := normalize; validation_guard := guards |}).
+  assert (obligation_ready : eventually (fun fuel => kind = Fix ->
+    forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
+      ∥ conv_ctx Σ Γ' Γ ∥ ->
+      ∥ All2 definition_readback raw (map translate_definition out) ∥ ->
+      ∥ cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+          (compare_sort Σ Conv) Γ' ds out ∥ ->
+      guard Fix Σ Γ' out ->
+      exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+        normalize (validate_annotations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+          normalize guards fuel) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
+  { destruct kind; [|exists 0; intros; discriminate].
+    cbn in typed.
+    destruct (compatible.2 settings Γ raw ds readback sourceGuard
+      (map_squash (fun h => (inversion_tFix h).π2.2.2.2.2.2.2) typed))
+      as [obligation_bound obligation_success].
+    exists obligation_bound. intros fuel enough _.
+    exact (obligation_success fuel enough). }
+  destruct obligation_ready as [obligation_bound obligation_success].
+  exists (S (Nat.max type_bound (Nat.max body_bound obligation_bound))).
   intros fuel enough Γ' contexts hwΓ'. destruct fuel as [|fuel]; [lia|].
   (* the reference derivation is transported along the recovered context
      conversion, so what it yields is propositional *)
@@ -268,7 +312,7 @@ Proof.
   { pose proof (ts := typedSource). destruct ts as [typedSource0].
     destruct kind; cbn in typedSource0 |- *.
     - destruct (inversion_tFix typedSource0)
-        as [decl [hw [guarded [found [types [bodies checked]]]]]].
+        as [decl [hw [guarded [found [types [bodies [checked obs]]]]]]].
       split; [exact guarded|]. split; [exact (sq types)|].
       split; [exact (sq bodies)|exact checked].
     - destruct (inversion_tCoFix typedSource0)
@@ -308,7 +352,7 @@ Proof.
   all: assert (newChecks : guard _ Σ Γ' out * recursive_wellformed _ out)
     by (pose proof (ro := readOut); destruct ro as [readOut0];
         pose proof (ctxs := contexts); destruct ctxs as [contexts0];
-        exact (compatible _ Γ Γ' raw ds out contexts0 readback readOut0
+        exact (compatible.1 _ Γ Γ' raw ds out contexts0 readback readOut0
           sourceGuard sourceWellformed)).
   all: destruct newChecks as [newGuard newChecked].
   all: destruct (All2_nth_error_Some n d bodiesCompared lookup) as [d' [lookup' selected]].
@@ -329,6 +373,9 @@ Proof.
   all: eapply from_some_complete; [exact lookup'|]; intro selected_lookup.
   all: cbn [recursive_wellformed] in newChecked.
   all: eapply when_verified_complete; [exact newChecked|]; intro checked.
+  1: destruct (answers (obligation_success fuel ltac:(lia) eq_refl Γ' out hwΓ' contexts readOut
+       blockComparison newGuard)) as [checkedObs acceptedObs].
+  1: rw acceptedObs.
   all: eexists; split; [reflexivity|].
   all: pose proof (blk := blockComparison); destruct blk as [blockComparison0].
   all: pose proof (nb := newBodiesAt); destruct nb as [newBodies0].
@@ -336,6 +383,9 @@ Proof.
   all: pose proof (ctx := hwΓ'); destruct ctx as [hwΓ'0].
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
+  1: pose proof (co := checkedObs); destruct co as [newObligations].
+  1: pose proof (ts := typedSource); destruct ts as [typedSource1].
+  1: destruct (inversion_tFix typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.
   - eapply cumul_Fix; eassumption.
   - eapply cumul_CoFix; eassumption.
