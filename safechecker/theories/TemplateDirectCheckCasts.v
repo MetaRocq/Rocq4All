@@ -1,12 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Checked outer casts for direct Template inference
+(** * Checked casts throughout direct Template inference
 
-    Each cast type is checked by the structural core, and the recursively
-    checked operand is compared with that type. Annotated witnesses and cast
-    erasure live only in the soundness proof. The type returned at this
-    boundary remains an exact erasure, so existing typed comparison totality
-    applies unchanged. Casts inside core constructors or their types still
-    require the general adaptation bridge. *)
+    Cast targets and operands are checked recursively. Checked Template
+    views enter inferred types and contexts, preserving exact erasures for
+    every conversion and head-exposure call. Annotated terms occur only in
+    proofs. Subject soundness is stated up to [template_adaptation]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.Template Require Ast AstUtils.
@@ -14,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateBidirectional TemplateDirectCheck.
+From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations TemplateBidirectional TemplateDirectCheck.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -28,13 +26,77 @@ Definition direct_cast declarations universes Γ A
     direct_bind (direct_check declarations universes Γ (operand tt) A) (fun _ =>
       p_ret (Some A))).
 
+(** Only checked subterms are inserted into inferred types and local
+    contexts. This view removes casts at those insertion points; the checker
+    still visits the original terms, including every cast target. No PCUIC
+    syntax is constructed. Unsupported syntax is left unchanged. *)
+Fixpoint direct_cast_view (raw : Ast.term) : Ast.term :=
+  match raw with
+  | Ast.tCast t _ _ => direct_cast_view t
+  | Ast.tProd na A B => Ast.tProd na (direct_cast_view A) (direct_cast_view B)
+  | Ast.tLambda na A b => Ast.tLambda na (direct_cast_view A) (direct_cast_view b)
+  | Ast.tLetIn na b A t =>
+      Ast.tLetIn na (direct_cast_view b) (direct_cast_view A) (direct_cast_view t)
+  | Ast.tApp f args =>
+      if Ast.isApp f then raw else
+      match args with
+      | [] => raw
+      | _ :: _ => Ast.mkApps (direct_cast_view f) (map direct_cast_view args)
+      end
+  | _ => raw
+  end.
+
+Lemma direct_cast_view_adaptation raw : template_adaptation raw (direct_cast_view raw).
+Proof.
+  revert raw. fix ih 1. intro raw. destruct raw; cbn [direct_cast_view];
+    try solve [apply adapt_refl].
+  - apply adapt_cast. apply ih.
+  - apply adapt_prod; apply ih.
+  - apply adapt_lambda; apply ih.
+  - apply adapt_let; apply ih.
+  - destruct (Ast.isApp raw) eqn:canonical; [apply adapt_refl|].
+    destruct args as [|a args]; [apply adapt_refl|].
+    assert (adapted : template_adaptation (Ast.mkApps raw (a :: args))
+      (Ast.mkApps (direct_cast_view raw) (map direct_cast_view (a :: args)))).
+    { apply adapt_apps; [apply ih|].
+      induction (a :: args) as [|arg rest restIH]; constructor.
+      - apply ih.
+      - exact restIH. }
+    destruct raw; try exact adapted; discriminate canonical.
+Qed.
+
 Fixpoint template_direct_infer_casts declarations universes valid_sort valid_instance
     (raw : Ast.term) (Γ : Ast.Env.context) : partial (option Ast.term) :=
   match raw with
   | Ast.tCast t _ A =>
-      direct_cast declarations universes Γ A
-        (template_direct_infer declarations universes valid_sort valid_instance A Γ)
+      direct_cast declarations universes Γ (direct_cast_view A)
+        (template_direct_infer_casts declarations universes valid_sort valid_instance A Γ)
         (fun _ => template_direct_infer_casts declarations universes valid_sort valid_instance t Γ)
+  | Ast.tProd na A B =>
+      direct_product declarations universes Γ na (direct_cast_view A)
+        (template_direct_infer_casts declarations universes valid_sort valid_instance A Γ)
+        (fun _ => template_direct_infer_casts declarations universes valid_sort valid_instance B
+          (Ast.Env.vass na (direct_cast_view A) :: Γ))
+  | Ast.tLambda na A b =>
+      direct_lambda declarations universes Γ na (direct_cast_view A)
+        (template_direct_infer_casts declarations universes valid_sort valid_instance A Γ)
+        (fun _ => template_direct_infer_casts declarations universes valid_sort valid_instance b
+          (Ast.Env.vass na (direct_cast_view A) :: Γ))
+  | Ast.tLetIn na b A t =>
+      direct_let declarations universes Γ na (direct_cast_view b) (direct_cast_view A)
+        (template_direct_infer_casts declarations universes valid_sort valid_instance A Γ)
+        (fun _ => template_direct_infer_casts declarations universes valid_sort valid_instance b Γ)
+        (fun _ => template_direct_infer_casts declarations universes valid_sort valid_instance t
+          (Ast.Env.vdef na (direct_cast_view b) (direct_cast_view A) :: Γ))
+  | Ast.tApp f args =>
+      if Ast.isApp f then p_ret None else
+      match args with
+      | [] => p_ret None
+      | _ :: _ => direct_spine declarations universes Γ
+          (map (fun a => (direct_cast_view a, fun _ : unit =>
+            template_direct_infer_casts declarations universes valid_sort valid_instance a Γ)) args)
+          (template_direct_infer_casts declarations universes valid_sort valid_instance f Γ)
+      end
   | _ => template_direct_infer declarations universes valid_sort valid_instance raw Γ
   end.
 
@@ -106,22 +168,90 @@ Proof.
   - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
+(** The stronger internal invariant gives an exact erasure for the
+    checked view as well as for its inferred type. Existing conversion and
+    exposure totality therefore apply without an adaptation hypothesis. *)
+Lemma direct_cast_view_correct Γ rawt rawA declared_type operand
+    (type_correct : direct_inference_correct (Σ := Σ) Γ rawA declared_type)
+    (operand_correct : direct_inference_correct (Σ := Σ) Γ rawt (operand tt)) :
+  direct_inference_correct (Σ := Σ) Γ rawt
+    (direct_cast declarations universes (trans_local Γ) rawA declared_type operand).
+Proof.
+  destruct (direct_sort_correct wfΣ hInj hNorm hComparison translated _ _ _ type_correct)
+    as [[s|] [sorted soundA]].
+  - destruct soundA as [[A [typedA erasedA]]].
+    destruct (direct_check_correct wfΣ hInj hNorm hComparison translated
+      _ _ _ _ _ typedA operand_correct) as [[[]|] [checked soundt]].
+    + exists (Some rawA). split.
+      * unfold direct_cast. eapply direct_bind_some; [exact sorted|].
+        rw -erasedA. eapply direct_bind_some; [exact checked|apply hasdef_ret].
+      * destruct soundt as [[t [typed erased]]]. apply sq. exists t, A.
+        split; [now split|exact erasedA].
+    + exists None. split; [|exact I]. unfold direct_cast.
+      eapply direct_bind_some; [exact sorted|]. rw -erasedA. now apply direct_bind_none.
+  - exists None. split; [now apply direct_bind_none|exact I].
+Qed.
+
 Context (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
     (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
     (valid_instance_spec : forall univs u,
       valid_instance univs u = true <-> consistent_instance_ext Σ univs u).
 
+Theorem template_direct_infer_casts_view_correct raw : forall Γ, wf_local Σ Γ ->
+  direct_inference_correct (Σ := Σ) Γ (direct_cast_view raw)
+    (template_direct_infer_casts declarations universes valid_sort valid_instance raw (trans_local Γ)).
+Proof.
+  revert raw. fix ih 1. intros raw Γ wfΓ. destruct raw;
+    try solve [exact (template_direct_infer_correct wfΣ hInj hNorm hComparison translated
+      valid_sort valid_instance valid_sort_spec valid_instance_spec _ Γ wfΓ)].
+  - cbn [template_direct_infer_casts direct_cast_view].
+    apply direct_cast_view_correct; now apply ih.
+  - cbn [template_direct_infer_casts direct_cast_view].
+    apply (direct_product_correct wfΣ hInj hNorm hComparison translated); [now apply ih|].
+    intros sa A typedA erasedA rel.
+    rw -erasedA -(trans_local_assumption na sa A Γ).
+    apply ih. apply All_local_env_snoc; [exact wfΓ|].
+    split; [exact tt|]. exists sa. split; [exact typedA|].
+    split; [reflexivity|exact rel].
+  - cbn [template_direct_infer_casts direct_cast_view].
+    apply (direct_lambda_correct wfΣ hInj hNorm hComparison translated); [now apply ih|].
+    intros sa A typedA erasedA rel.
+    rw -erasedA -(trans_local_assumption na sa A Γ).
+    apply ih. apply All_local_env_snoc; [exact wfΓ|].
+    split; [exact tt|]. exists sa. split; [exact typedA|].
+    split; [reflexivity|exact rel].
+  - cbn [template_direct_infer_casts direct_cast_view].
+    apply (direct_let_correct wfΣ hInj hNorm hComparison translated); [now apply ih|now apply ih|].
+    intros s b A typedA typedb erasedA erasedb rel.
+    rw -erasedA -erasedb -(trans_local_definition na s b A Γ).
+    apply ih. apply All_local_env_snoc; [exact wfΓ|].
+    split; [exact typedb|]. exists s. split; [exact typedA|].
+    split; [reflexivity|exact rel].
+  - cbn [template_direct_infer_casts direct_cast_view].
+    destruct (Ast.isApp raw) eqn:canonical;
+      [exists None; split; [apply hasdef_ret|exact I]|].
+    destruct args as [|a args]; [exists None; split; [apply hasdef_ret|exact I]|].
+    assert (arguments_correct : All (fun a =>
+      direct_inference_correct (Σ := Σ) Γ a.1 (a.2 tt))
+      (map (fun a => (direct_cast_view a, fun _ : unit =>
+        template_direct_infer_casts declarations universes valid_sort valid_instance a (trans_local Γ)))
+        (a :: args))).
+    { apply All_map. induction (a :: args) as [|arg rest restIH]; constructor.
+      - now apply ih.
+      - exact restIH. }
+    pose proof (complete := direct_spine_correct wfΣ hInj hNorm hComparison translated
+      Γ (direct_cast_view raw) _ _ (ih raw Γ wfΓ) arguments_correct).
+    rw map_map in complete. exact complete.
+Qed.
+
 Theorem template_direct_infer_casts_correct raw Γ (wfΓ : wf_local Σ Γ) :
   direct_adapted_correct Γ raw
     (template_direct_infer_casts declarations universes valid_sort valid_instance raw (trans_local Γ)).
 Proof.
-  revert raw. fix ih 1. intro raw. destruct raw;
-    try solve [apply direct_exact_adapted;
-      exact (template_direct_infer_correct wfΣ hInj hNorm hComparison translated
-        valid_sort valid_instance valid_sort_spec valid_instance_spec _ Γ wfΓ)].
-  cbn [template_direct_infer_casts]. apply direct_cast_correct; [|apply ih].
-  exact (template_direct_infer_correct wfΣ hInj hNorm hComparison translated
-    valid_sort valid_instance valid_sort_spec valid_instance_spec _ Γ wfΓ).
+  destruct (template_direct_infer_casts_view_correct raw Γ wfΓ)
+    as [[A|] [computed sound]]; eexists; split; [exact computed| |exact computed|exact I].
+  destruct sound as [[t [T [[typed erased] erasedT]]]]. apply sq. exists t, T.
+  split; [split; [exact typed|]|exact erasedT]. rw erased. apply direct_cast_view_adaptation.
 Qed.
 
 Corollary template_direct_infer_casts_total raw Γ (wfΓ : wf_local Σ Γ) :

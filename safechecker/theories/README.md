@@ -28,12 +28,20 @@ constraints. It reuses the certified universe-graph decision independently of
 annotation recovery. Its Boolean answer is equivalent to
 `consistent_instance_ext`; there is no undecided universe-instance result.
 
-[`TemplateDirectCheckCasts.v`](TemplateDirectCheckCasts.v) additionally checks
-chains of outer casts. Each target type is checked by the structural core, and
-each operand is checked before its cast is erased in the proof. Its soundness
-specification uses `template_adaptation` for the subject; the returned type
-remains an exact erasure. Casts inside core constructors or target types still
-require the general adaptation bridge.
+[`TemplateDirectCheckCasts.v`](TemplateDirectCheckCasts.v) checks casts
+throughout the supported syntax, including binder types, bodies, application
+arguments, let-values and cast targets. Inference traverses the original
+terms and checks every cast target and operand. When a checked subterm enters
+an inferred type or local context, `direct_cast_view` removes its casts and
+flattens applications exposed by that removal. It constructs only Template
+syntax and does not recover annotations.
+
+`template_direct_infer_casts_view_correct` proves that the checked view and
+its inferred type are exact erasures of typed annotated terms. Thus all calls
+to conversion and head exposure retain the existing certified interface.
+`direct_cast_view_adaptation` then supplies subject soundness up to
+`template_adaptation`. Soundness and definedness hold for arbitrary raw input
+in a certified context, under the same three theory assumptions.
 
 `infer_template_direct` and `infer_template_direct_with_casts` expose plain
 `option Ast.term` interfaces under squashed well-formedness, translation,
@@ -45,13 +53,14 @@ The validator's correctness is a proposition. Annotated witnesses occur only
 in squashed proofs and disappear from the extracted entry points.
 
 This remains a fragment: `None` also covers unsupported constructors and
-noncanonical applications. General completeness, transport of head exposure
-and comparison across adaptations, bare inductive/constructor heads, cases,
+noncanonical applications. General completeness, adaptations for bare
+inductive/constructor heads, cases,
 projections, recursive blocks, primitives, and migration of environment
 checking are pending. The existing recovery-based pipeline remains in use.
 Regressions in [`TemplateDirectCheckTests.v`](TemplateDirectCheckTests.v)
 exercise the public total interfaces, binders, dependent substitution and
-checked casts. [`TemplateDirectCheckUniverseTests.v`](TemplateDirectCheckUniverseTests.v)
+nested checked casts, including invalid casts whose erasure would be typable.
+[`TemplateDirectCheckUniverseTests.v`](TemplateDirectCheckUniverseTests.v)
 covers constant lookup, universe substitution and instance rejection.
 
 ### Conversion
