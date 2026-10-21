@@ -91,6 +91,7 @@ theories/VGClosHolds.v
 theories/VGPlugHolds.v
 theories/VGFrozen.v
 theories/VGHeadFixed.v
+theories/VGIdem.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
