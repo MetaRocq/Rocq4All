@@ -758,3 +758,122 @@ Superseded and kept for history: `ValueSteps.vunfold1` (the v6.3 cofix step in `
   - Steps: the forced value is read back (`trbw`); the projected cofixpoint at the bottom of the code's spine is unfolded on the code; the thunk of the new code is forced.
   - Why: il2's machine keeps cofixpoints inert (WP-B1's encoding) and has no cofixpoint rule. On codes, the step's soundness is a Template-level lemma (`credex_ts` + `tcredex_red1t` + C3's `red1t_origin`). No machine invariant changes.
   - Cost: performance only, and only on a cofixpoint under a projection. The step is O(size of the spine's code). The frames are re-evaluated from their codes, and the frames' arguments lose their forced state: they are re-suspended as their codes. Values without a projected cofixpoint at the bottom pay one readback per `whnf` call. Measure with V1; a refinement (contracting in place on the value) is a V6 candidate.
+
+## 12. WP-V3 run 6 (takeover of run 5, 2026-10-21; spec v6.7)
+
+Branch `lv-V2`, append-only.  `make lazy` green at every commit; no
+Admitted, no new Axiom.
+
+### Done (item 1 (a): the frozen spine)
+
+- **`Red1aSpine.v` (new, term level).**
+  - `red1a_bodies`/`reds_bodies`: a step reads its context's let bodies
+    only (`same_bodies`).  Needed because a body steps under the binder's
+    CURRENT type while the type steps too (λ, Π, fix bodies, case return
+    clause and branches); on let-free binder contexts any two contexts of
+    one length have the same bodies (`same_bodies_assumptions`).
+  - `fix_spine_step`: a step of `mkApps (tFix m i) args` whose recursive
+    argument is not a relevant constructor (`fix_nf`) is in the block or in
+    one argument.
+  - **Lemma A/B (`frozen_step`)**: `whne_s r`, no `vcofix_head r`, `red1a r
+    u` ⇒ `u` is `whne_s`, has no `vcofix_head`, same bottom constructor
+    (`hkind`).  (`flex_head` needs no hypothesis: `whne_s` excludes it.)
+    Proof by induction on `whne_s`; wf Σ only (declaration injectivity).
+  - Componentwise reductions (`reds_*_inv` / `reds_*_frozen` /
+    `reds_app_rigid`): λ, Π, `tInd`, `tConstruct`, `tFix`/`tCoFix`
+    (`fix_comp`), frozen applications, rigid applications (`rigid`: sort,
+    Π, ind, constructor, cofix heads), frozen projections, frozen cases
+    (`case_comp`: params, indices, the return clause under its context
+    when let-free, the branches under theirs when let-free).  The let
+    pattern of a case context does not depend on the parameters
+    (`inst_ctx_assumptions`).
+- **`ValueFrozen.v` (new).**
+  - `fne_t`: the erasure of "frozen" (`whne_t` with the projected cofixpoint
+    excluded at the relevant spine positions).
+  - `frozen_erase` (typed frozen ⇒ `fne_t` erasure), `frozen_origin` (typed
+    + `fne_t` erasure ⇒ frozen; via `whne_s_origin` and `fne_tcredex` +
+    `cofix_head_fires`).
+  - `tdec_fne`: for a forced well-formed value, `fne_t (img (trbw v))` ⇒
+    `∥fne_t (img T)∥` for its decoding `tdec v T`.  This is how the
+    WITNESS (whose code is `tdec`, not the readback) is shown frozen: the
+    held term `t` is frozen (`held_whnf_s` + `vstep = Some None` +
+    `credex_ts`), `img (trbw v) = trans t`, so `trans r` is `fne_t`.
+
+### Remaining, with the plan (precise; successor: start at (b))
+
+1. **`view_holds`** — new file `ValueViewHolds.v` (after `ValueInject`).
+   - (b) Mirror inductives over `vholds`/`vholds_clos`: `vcase_of`,
+     `vframes_of`, `vblock_of`, `vhead_of`, `vview_of`, constructor for
+     constructor as `ValueSpec` (the module re-declares the spec's and
+     converts).
+   - (c) The child-witness package `cw P Γ Γr c rc sc` := `twf c`, `tdec c
+     (canon (trans rc))` + leaves of `rc`, `typing Σ Γr rc _`, `reds_a Γr rc
+     sc`, `∃U, trbw c = Some U ∧ img U = trans sc`; `cw` + the context facts
+     (`vctx_ok P Γ`, `vctx_ok P Γr`, wf, `conv_ctx Γ Γr`) give `vholds P Γ c
+     sc`.  Children's `tdec`/leaves come from the code inversions of the
+     WITNESS `r` (as `vspine_means` does for the readback: `ts_spine_inv`,
+     `ts_inv_proj`, `ts_inv_case`, `ts_atom_spine`, `ts_inv_fix`,
+     `origin_spine`, `tred_*_inv`, `tpos_mkApps_inv`); the target side
+     `sc` comes from `Red1aSpine` on `r →* s`, and its readback equation
+     from the parent's by Template injectivity of `img` on spines
+     (`img_spine_nonatom`, `trans_mkApps`), no leaves needed on `s`.
+   - (d) `VHn w`: for `w` forced, `cw … w r s`, `frozen Γr r`,
+     `vframes_of P Γ s acc t` ⇒ `∥vview_of P Γ t (fst (vspine P w acc))
+     (snd (vspine P w acc)) (vhead_val P w)∥`, by the cases of `vspine`:
+     `TAid` (level/const atom; the other atoms and the non-accumulator
+     shapes contradict `fne_t (trans r)` exactly as the bad heads of
+     `tdec_fne`), `TAproj` (recursion, `reds_app_frozen` +
+     `reds_proj_frozen`), `TAswitch` (frozen: `HCase` head; else recursion
+     with the `FCase` frame; `reds_case_frozen`), `TAfix` (relevant:
+     recursion with `FFix`; irrelevant: `HFix` head with `pre ++ r ::
+     args`), `Tfix`, `Tpap (Tfix) _ false` (`HFix`).
+   - (e) Top level per value shape (as `vs_*`): neutral shapes ⇒ `frozen r`
+     (above) then `VHn`; `Tclos` λ (`reds_lambda_inv`; body closure by
+     `apply_holds` + `holds_lift` + `fresh_holds` + β); `Tprod`
+     (`reds_prod_inv`); `Tblock`/`TActor` (`reds_construct_inv`, `vo_construct`);
+     sort/ind/cofix atoms (`reds_app_rigid`, `reds_ind_inv`,
+     `reds_cofix_inv`); `TAapp` (rigid).
+   - (f) **Under-applied λ (`Tpap` λ-heads): the witness is a β-redex /
+     fix-redex, not frozen.**  Its `HLambda` body closure is `v` itself
+     (`apply_holds` on `holds v t`, fine), but the DOMAIN child
+     `vsusp A (rev args ++ rho)` has `tdec` = the domain under the
+     UNREDUCED arguments; a witness would need "a reduction of a
+     β-redex nest to a λ passes through the β-reduct" (standardization).
+     Planned DEPARTURE instead: `vspine` builds that domain as `vsusp A' []`
+     with `A'` the domain of the readback code (closed; `trbw` already
+     computed it).  Then the witness is `t`'s own domain with `rs_refl`.
+     `vs_pap` (view_means) changes by one equation (same image).  Cost:
+     the domain loses the forced state of the arguments' thunks; only for
+     an under-applied closure's domain.  Not yet applied.
+   - (g) The closure lemma `CL` (Π codomain, fix bodies `vclos #mfix b rho`,
+     case predicate `case_pred` and branches `vclos k b rho`): for a
+     closure whose apply with `k` arguments evaluates code `b` in `rev
+     args ++ rho`, a body witness `b_r` under `Γr ,,, Δ_r` (let-free) with
+     `canon (trans b_r) = dsubst (tdecs rho) k b`, `b_r →* b_t` under it,
+     `Δ_r` reducing to `Δ` componentwise ⇒ `vholds_clos P Γ c Δ b_t`.
+     (1) fresh arguments: witness `b_r` itself at `Γr ,,, Δ_r`; (2)
+     arguments `vs` held at `ts`: witness `subst0 (rev ws) b_r` (`ws` the
+     arguments' witnesses), code by `icode_subst`-style composition, typing
+     and conversion by Red1aSubst §6 (`held_at_typing`), as
+     `inject_holds`.  Machine side: unfold `vapply` on a λ-nest closure to
+     the body's `whnf`, `whnf_sound`.
+   - (h) `vhead_val`'s readback has no `credex` redex (it is a spine
+     suffix of `v`'s), so `vwhnfc` fixes it.
+2. **`plug_holds`.**  Possible spec finding, not yet settled: for an
+   `FCase` frame over a NEUTRAL new head, `plug` re-runs the case code; the
+   result's witness must contain the frame's predicate/branches, but
+   `frames_of`'s annotated predicate is related to the frame's values only
+   by `holds_clos` (apply statements), and "two typed terms with one
+   erasure are convertible" is not available.  Options: (i) make
+   `vholds_clos` carry the body witness of (g) (instance-internal, allowed
+   by the spec), then the case witness is the congruence expansion, whose
+   TYPING still needs a case-congruence typing lemma (params convertible);
+   (ii) a spec change.  To be decided when (g) is in place.
+3. **`load_total` for `vwhnfc`** (plan of §11 unchanged).
+4. **Ascription** (plan of §11 unchanged; mirror inductives of 1 (b)).
+
+V6 candidate (performance, flagged by run 5): guard `vstep`'s readback by
+a value-level test "is there a projected cofixpoint at the bottom of the
+value spine" (`TAproj p w` with `w = Taccu (TAid g) _`, `g` a cofix atom,
+through the frames `credex` walks).  Not done; to be proposed after the
+ascription.
