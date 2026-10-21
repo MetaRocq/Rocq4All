@@ -3,7 +3,7 @@
 
     The value-level copy of [template_compare_neutral]'s [tCase] branch
     with stored indices ([vcase_step]), proved as its term-level soundness
-    [TemplateConversionCasePositive.template_neutral_cases_accepts]: the
+    [TemplateConversionAgreements.TemplateConversionCasePositive.template_neutral_cases_accepts]: the
     instances, the parameters and indices along the telescope, the
     scrutinees at the left node, the return clauses under the predicate
     context, each branch at its type ([template_case_branches_at_accepts]),
@@ -25,12 +25,21 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICNormalCertific
   PCUICContextSelfInstantiation PCUICUnivSubstitutionConv PCUICInstConv PCUICWeakeningConv PCUICClosedConv.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
-  TemplateConversionPositive TemplateConversionEnvironment TemplateConversionContexts
-  TemplateConversionCase TemplateConversionCaseSimulation PCUICConstructorType TemplateCaseTyping
-  PCUICCaseParameters TemplateCaseCompleteness TemplateConversionCaseTelescope
-  TemplateConversionGlobalPositive TemplateConversionCasePositive.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations PCUICConversionCongruence TemplateConversionAgreements
+  PCUICConstructorType TemplateCaseTyping PCUICCaseParameters TemplateCaseCompleteness.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionSimulations.TemplateConversionSimulation PCUICConversionCongruence
+  TemplateConversionAgreements.TemplateConversionPositive
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionFoundations.TemplateConversionContexts
+  TemplateConversionFoundations.TemplateConversionCase
+  TemplateConversionAgreements.TemplateConversionCaseSimulation PCUICConstructorType
+  TemplateCaseTyping PCUICCaseParameters TemplateCaseCompleteness
+  TemplateConversionAgreements.TemplateConversionCaseTelescope
+  TemplateConversionAgreements.TemplateConversionGlobalPositive
+  TemplateConversionAgreements.TemplateConversionCasePositive.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverSoundB
   ValueDriverSoundC ValueDriverSoundD.
 From Stdlib Require Import ssreflect ssrbool Lia.

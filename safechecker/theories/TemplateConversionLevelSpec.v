@@ -14,8 +14,12 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionReadiness
-  TemplateConversionSimulation TemplateConversionWhnfSimulation TemplateConversionHeadAgreement.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionSimulations
+  TemplateConversionVerdicts TemplateConversionAgreements.
+Import TemplateConversion TemplateConversionSimulations.TemplateConversionReadiness
+  TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionVerdicts.TemplateConversionWhnfSimulation
+  TemplateConversionAgreements.TemplateConversionHeadAgreement.
 Local Open Scope type_scope.
 
 Section LevelSpec.

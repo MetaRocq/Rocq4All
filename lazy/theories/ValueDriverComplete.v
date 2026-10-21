@@ -17,8 +17,11 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
 From MetaRocq.SafeChecker Require Import TemplateFixpointCompleteness.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionSimulation
-  TemplateConversionComparison TemplateConversionSyntactic PCUICSafeConversionComplete.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionSimulations
+  TemplateConversionFoundations PCUICSafeConversionComplete.
+Import TemplateConversion TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionSimulations.TemplateConversionSyntactic PCUICSafeConversionComplete.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteB ValueDriverCompleteC3.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".

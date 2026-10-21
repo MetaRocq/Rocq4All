@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The comparison worker on two types, for arbitrary operations
 
-    [TemplateConversionWorkerPositive.template_compare_worker_types_accepts]
+    [TemplateConversionVerdicts.TemplateConversionWorkerPositive.template_compare_worker_types_accepts]
     with the block's operations at the smaller budget abstracted.  The old
     proof reads the head of [tSort] by computation ([template_whnf] returns
     a sort as it is); here that is a hypothesis, which the engine-driven
@@ -13,8 +13,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionSimulation
-  TemplateConversionReadiness TemplateConversionWorkerPositive TemplateConversionLevelSpec.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionSimulations
+  TemplateConversionVerdicts TemplateConversionLevelSpec.
+Import TemplateConversion TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionSimulations.TemplateConversionReadiness
+  TemplateConversionVerdicts.TemplateConversionWorkerPositive TemplateConversionLevelSpec.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.

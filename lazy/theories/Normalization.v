@@ -12,7 +12,7 @@
         (WP-D3); [whnf_s] is what [reduce_origin] (L1) promises.
     (iii) [head_ready_of_whnf_s]: the erasure of a [whnf_s] term is
         [template_head_ready], the syntactic readiness the driver's proofs
-        consume ([TemplateConversionReadiness.v]). *)
+        consume ([TemplateConversionSimulations.TemplateConversionReadiness.v]). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -20,7 +20,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumul
   PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity
   PCUICNormalCaseComplete.
-From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance TemplateConversionReadiness.
+From MetaRocq.SafeChecker Require PCUICFixArgumentRelevance TemplateConversionSimulations.
+Import PCUICFixArgumentRelevance TemplateConversionSimulations.TemplateConversionReadiness.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require EngineSpec.

@@ -4,12 +4,12 @@
     [engine_driver_step] ([TemplateConversionEngine.v]) at a typed head:
     - an irrelevant case that steps is the source of a [cumulSpec0] step to
       the singleton reduct (the proofs of
-      [TemplateConversionCaseSimulation.template_singleton_head_origin_step]
+      [TemplateConversionAgreements.TemplateConversionCaseSimulation.template_singleton_head_origin_step]
       and [template_case_irrelevant_head_origin_step], with the reduct
       returned instead of reduced);
     - an irrelevant case that does not step is weak-head neutral, when its
       type is not a proof (the proof of
-      [TemplateConversionWhnfSingleton.template_singleton_whnf_origin_step]'s
+      [TemplateConversionVerdicts.TemplateConversionWhnfSingleton.template_singleton_whnf_origin_step]'s
       rejection branch and [template_irrelevant_case_whnf_origin_step]);
     - a projection of a cofixpoint steps to the projection of its unfolding
       ([cofix_projection_comparison_sound]).
@@ -27,21 +27,39 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICDeepNormal PCUICComputationalNormalCertification PCUICNormalComparisonInduction.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionContexts TemplateConversionInference TemplateConversionInferenceSoundness
-  TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionEnvironment
-  TemplateConversionCase TemplateConversionProjection
-  TemplateConversionSpine TemplateConversionSyntactic TemplateMetadataCompleteness
-  TemplateConversionVariables TemplateConversionBlock TemplateConversionHeadReduction.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations TemplateMetadataCompleteness.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionContexts
+  TemplateConversionFoundations.TemplateConversionInference
+  TemplateConversionFoundations.TemplateConversionInferenceSoundness
+  TemplateConversionSimulations.TemplateConversionTelescope
+  TemplateConversionSimulations.TemplateConversionGlobalSoundness
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionFoundations.TemplateConversionCase
+  TemplateConversionSimulations.TemplateConversionProjection
+  TemplateConversionSimulations.TemplateConversionSpine
+  TemplateConversionSimulations.TemplateConversionSyntactic TemplateMetadataCompleteness
+  TemplateConversionFoundations.TemplateConversionVariables
+  TemplateConversionFoundations.TemplateConversionBlock
+  TemplateConversionFoundations.TemplateConversionHeadReduction.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionSingleton
-  TemplateConversionComparison TemplateSyntaxEquality TemplateConversionWhnfCaseGuard
-  TemplateConversionCaseSimulation TemplateConversionWhnfSimulation TemplateConversionWhnfCaseShape
-  TemplateConversionSingletonPreparation TemplateConversionWhnfSingleton
+From MetaRocq.SafeChecker Require TemplateConversionSimulations TemplateConversionAgreements
+  TemplateConversionFoundations TemplateSyntaxEquality TemplateConversionVerdicts
   TemplateConversionLevelSpec TemplateConversionEngine.
+Import TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionAgreements.TemplateConversionSingleton
+  TemplateConversionFoundations.TemplateConversionComparison TemplateSyntaxEquality
+  TemplateConversionVerdicts.TemplateConversionWhnfCaseGuard
+  TemplateConversionAgreements.TemplateConversionCaseSimulation
+  TemplateConversionVerdicts.TemplateConversionWhnfSimulation
+  TemplateConversionVerdicts.TemplateConversionWhnfCaseShape
+  TemplateConversionVerdicts.TemplateConversionSingletonPreparation
+  TemplateConversionVerdicts.TemplateConversionWhnfSingleton TemplateConversionLevelSpec
+  TemplateConversionEngine.
 Module D := PCUICDeepNormal.
 
 Section EngineHeads.

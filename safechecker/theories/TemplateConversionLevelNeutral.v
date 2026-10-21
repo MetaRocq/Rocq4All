@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Acceptance soundness of the neutral comparison step, for any level
 
-    [TemplateConversionNeutralPositive.template_neutral_accepts_step] and its
+    [TemplateConversionAgreements.TemplateConversionNeutralPositive.template_neutral_accepts_step] and its
     dependencies (Positive, GlobalPositive, CasePositive, RecursivePositive,
     Readiness, Variables), with the block's operations at the smaller budget
     abstracted: the neutral comparison at budget [S n] is
@@ -31,25 +31,45 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICUnivSubstitutionConv PCUICNormalSound PCUICNormalComplete PCUICComputationalNormalSound PCUICAlphaCase.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionContexts TemplateConversionInference TemplateConversionInferenceSoundness
-  TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionEnvironment
-  TemplateConversionCase TemplateConversionProjection
-  TemplateConversionSpine TemplateConversionSyntactic TemplateMetadataCompleteness
-  TemplateConversionVariables TemplateConversionBlock TemplateConversionHeadReduction.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations TemplateMetadataCompleteness.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionContexts
+  TemplateConversionFoundations.TemplateConversionInference
+  TemplateConversionFoundations.TemplateConversionInferenceSoundness
+  TemplateConversionSimulations.TemplateConversionTelescope
+  TemplateConversionSimulations.TemplateConversionGlobalSoundness
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionFoundations.TemplateConversionCase
+  TemplateConversionSimulations.TemplateConversionProjection
+  TemplateConversionSimulations.TemplateConversionSpine
+  TemplateConversionSimulations.TemplateConversionSyntactic TemplateMetadataCompleteness
+  TemplateConversionFoundations.TemplateConversionVariables
+  TemplateConversionFoundations.TemplateConversionBlock
+  TemplateConversionFoundations.TemplateConversionHeadReduction.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison
-  TemplateConversionCorrectness TemplateElaborationCompleteness PCUICConversionCongruence
-  PCUICSafeConversionComplete TemplateConversionCaseTelescope TemplateConversionArgumentTypes.
+From MetaRocq.SafeChecker Require TemplateConversionSimulations TemplateConversionFoundations
+  TemplateElaborationCompleteness PCUICConversionCongruence PCUICSafeConversionComplete
+  TemplateConversionAgreements.
+Import TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionFoundations.TemplateConversionCorrectness TemplateElaborationCompleteness
+  PCUICConversionCongruence PCUICSafeConversionComplete
+  TemplateConversionAgreements.TemplateConversionCaseTelescope
+  TemplateConversionAgreements.TemplateConversionArgumentTypes.
 From MetaRocq.PCUIC Require Import PCUICCaseInstantiation PCUICRenameTyp PCUICUnivSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.SafeChecker Require Import TemplateConversionPositive TemplateConversionReadiness
- TemplateConversionGlobalPositive TemplateConversionRecursivePositive TemplateConversionCasePositive
- TemplateConversionNeutralPositive.
+From MetaRocq.SafeChecker Require TemplateConversionAgreements TemplateConversionSimulations.
+Import TemplateConversionAgreements.TemplateConversionPositive
+  TemplateConversionSimulations.TemplateConversionReadiness
+  TemplateConversionAgreements.TemplateConversionGlobalPositive
+  TemplateConversionAgreements.TemplateConversionRecursivePositive
+  TemplateConversionAgreements.TemplateConversionCasePositive
+  TemplateConversionAgreements.TemplateConversionNeutralPositive.
 From MetaRocq.SafeChecker Require Import TemplateConversionLevel TemplateConversionLevelSpec
  TemplateConversionEngine.
 

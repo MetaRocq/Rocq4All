@@ -32,7 +32,7 @@
     passes (the engine's origin is [whnf_s], [lazy/theories/Normalization.v]
     [head_ready_of_whnf_s]); it makes the block's readiness invariant
     unconditional, as the comparison proofs use it
-    ([TemplateConversionReadiness.template_whnf_head_ready]).
+    ([TemplateConversionSimulations.TemplateConversionReadiness.template_whnf_head_ready]).
 
     A sort is returned at once, without calling the engine (a sort is its
     own weak head; the comparison of two types reads the sort of [tSort]
@@ -43,8 +43,10 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
-From MetaRocq.SafeChecker Require Import TemplateSyntaxEquality TemplateConversion
-  TemplateConversionReadiness TemplateConversionLevel.
+From MetaRocq.SafeChecker Require TemplateSyntaxEquality TemplateConversion
+  TemplateConversionSimulations TemplateConversionLevel.
+Import TemplateSyntaxEquality TemplateConversion
+  TemplateConversionSimulations.TemplateConversionReadiness TemplateConversionLevel.
 From Stdlib Require Import ssreflect ssrbool.
 Import TemplateSyntacticComparison.
 Local Notation "x &&? y" := (template_and x (fun _ => y)) (at level 45, right associativity).

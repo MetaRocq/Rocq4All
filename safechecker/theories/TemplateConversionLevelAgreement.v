@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Completeness of the neutral comparison step (head agreement), for any level
 
-    [TemplateConversionHeadAgreement.template_head_agreement_step] and its
+    [TemplateConversionAgreements.TemplateConversionHeadAgreement.template_head_agreement_step] and its
     dependencies (Agreement, CaseAgreement, GlobalAgreement,
     RecursiveAgreement, NeutralAgreement, Comparison) with the operations
     at the smaller budget abstracted, as in [TemplateConversionLevelNeutral]
@@ -18,27 +18,51 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICUnivSubstitutionConv PCUICNormalSound PCUICNormalComplete PCUICComputationalNormalSound PCUICAlphaCase.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionContexts TemplateConversionInference TemplateConversionInferenceSoundness
-  TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionEnvironment
-  TemplateConversionCase TemplateConversionProjection
-  TemplateConversionSpine TemplateConversionSyntactic TemplateMetadataCompleteness
-  TemplateConversionVariables TemplateConversionBlock TemplateConversionHeadReduction.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations TemplateMetadataCompleteness.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionContexts
+  TemplateConversionFoundations.TemplateConversionInference
+  TemplateConversionFoundations.TemplateConversionInferenceSoundness
+  TemplateConversionSimulations.TemplateConversionTelescope
+  TemplateConversionSimulations.TemplateConversionGlobalSoundness
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionFoundations.TemplateConversionCase
+  TemplateConversionSimulations.TemplateConversionProjection
+  TemplateConversionSimulations.TemplateConversionSpine
+  TemplateConversionSimulations.TemplateConversionSyntactic TemplateMetadataCompleteness
+  TemplateConversionFoundations.TemplateConversionVariables
+  TemplateConversionFoundations.TemplateConversionBlock
+  TemplateConversionFoundations.TemplateConversionHeadReduction.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison
-  TemplateConversionCorrectness TemplateElaborationCompleteness PCUICConversionCongruence
-  PCUICSafeConversionComplete TemplateConversionCaseTelescope TemplateConversionArgumentTypes.
+From MetaRocq.SafeChecker Require TemplateConversionSimulations TemplateConversionFoundations
+  TemplateElaborationCompleteness PCUICConversionCongruence PCUICSafeConversionComplete
+  TemplateConversionAgreements.
+Import TemplateConversionSimulations.TemplateConversionSimulation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionFoundations.TemplateConversionCorrectness TemplateElaborationCompleteness
+  PCUICConversionCongruence PCUICSafeConversionComplete
+  TemplateConversionAgreements.TemplateConversionCaseTelescope
+  TemplateConversionAgreements.TemplateConversionArgumentTypes.
 From MetaRocq.PCUIC Require Import PCUICCaseInstantiation PCUICRenameTyp PCUICUnivSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.SafeChecker Require Import TemplateConversionPositive TemplateConversionReadiness
- TemplateConversionGlobalPositive TemplateConversionRecursivePositive TemplateConversionCasePositive
- TemplateConversionNeutralPositive TemplateConversionAgreement TemplateConversionCaseAgreement
- TemplateConversionGlobalAgreement TemplateConversionRecursiveAgreement TemplateConversionNeutralAgreement
- TemplateConversionHeadAgreement.
+From MetaRocq.SafeChecker Require TemplateConversionAgreements TemplateConversionSimulations.
+Import TemplateConversionAgreements.TemplateConversionPositive
+  TemplateConversionSimulations.TemplateConversionReadiness
+  TemplateConversionAgreements.TemplateConversionGlobalPositive
+  TemplateConversionAgreements.TemplateConversionRecursivePositive
+  TemplateConversionAgreements.TemplateConversionCasePositive
+  TemplateConversionAgreements.TemplateConversionNeutralPositive
+  TemplateConversionAgreements.TemplateConversionAgreement
+  TemplateConversionAgreements.TemplateConversionCaseAgreement
+  TemplateConversionAgreements.TemplateConversionGlobalAgreement
+  TemplateConversionAgreements.TemplateConversionRecursiveAgreement
+  TemplateConversionAgreements.TemplateConversionNeutralAgreement
+  TemplateConversionAgreements.TemplateConversionHeadAgreement.
 From MetaRocq.PCUIC Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonSteps.
 From MetaRocq.SafeChecker Require Import TemplateConversionLevel TemplateConversionLevelSpec

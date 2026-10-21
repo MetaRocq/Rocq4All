@@ -38,7 +38,7 @@ From MetaRocq.PCUIC Require PCUICWeakeningTyp PCUICAnnotatedTypingBoundary PCUIC
 Import (notations) PCUICLiftSubst.
 Local Notation fix_context_gen := PCUICLiftSubst.fix_context_gen.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound PCUICNormalCertificate PCUICNormalCaseComplete.
-From MetaRocq.SafeChecker Require TemplateCaseCompleteness TemplateConversionCase.
+From MetaRocq.SafeChecker Require TemplateCaseCompleteness TemplateConversionFoundations.
 Import PCUICAnnotatedTypingBoundary.
 
 Set Default Goal Selector "!".
@@ -1633,8 +1633,8 @@ Proof.
     assert (wfΞ : wf_local Σ (Γr ,,, Ξb)) by exact hwb.
     assert (wfΔbr : wf_local Σ (Γr ,,, Δb)) by exact hwb'.
     assert (wfΔbΓ : wf_local Σ (Γ ,,, Δb)) by exact hwbΓ.
-    pose proof (TemplateConversionCase.template_case_parameters wfΣ' hd hsc) as pwalk.
-    pose proof (TemplateConversionCase.template_case_parameters wfΣ' hd hsc') as pwalk'.
+    pose proof (TemplateConversionFoundations.TemplateConversionCase.template_case_parameters wfΣ' hd hsc) as pwalk.
+    pose proof (TemplateConversionFoundations.TemplateConversionCase.template_case_parameters wfΣ' hd hsc') as pwalk'.
     pose proof (TemplateCaseCompleteness.reconstructed_branch_context_conversion wfΣ' (p := p) (p' := p') (br := br) (br' := br')
       wΓr ltac:(split; [exact hd|exact Ecd]) cons cons' einst pwalk pwalk' cw0 he he') as cvb1.
     pose proof (snd (Red1aCtx.conv_ctx_app_same wfΣ' hconv wΓ wΓr wfΔbΓ)) as cvb2.

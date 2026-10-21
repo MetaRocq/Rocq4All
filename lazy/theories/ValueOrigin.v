@@ -47,7 +47,7 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyInv ILLazySound.
 From MetaRocq.Lazy Require EngineSpec LazyEngine LazyFrontRaw LazyFrontWf LazyEngineImpl OriginSyntactic OriginReady.
-From MetaRocq.SafeChecker Require TemplateConversionEnvironment.
+From MetaRocq.SafeChecker Require TemplateConversionFoundations.
 From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCaseComplete.
 From MetaRocq.PCUIC Require PCUICLiftSubst.
@@ -851,7 +851,7 @@ Proof.
         destruct (LazyEngineTyped.origin_spine hw Et eq_refl I) as [h [spine [U [-> [eh [_ hh]]]]]].
         rewrite (OriginSyntactic.tred_const_inv eh) in hh |- *.
         destruct (PCUICAlphaAdmissible.inversion_tConst (wfΣ := wfΣ) hh) as [decl [_ [hd _]]].
-        pose proof (TemplateConversionEnvironment.template_declared_constant wfΣ translated c decl hd) as Etl.
+        pose proof (TemplateConversionFoundations.TemplateConversionEnvironment.template_declared_constant wfΣ translated c decl hd) as Etl.
         cbn in Eb. unfold LazyFront.lz_lookup in Eb. rewrite LazyEngineTyped.tred_lookup_template, Etl in Eb. cbn in Eb.
         destruct (cst_body decl) as [b|] eqn:Ebd; cbn in Eb; [|discriminate].
         constructor. apply vfh_mkApps. exact (vfh_const _ _ _ _ _ _ hd Ebd).

@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The type and sort readers' level facts, for arbitrary operations
 
-    [TemplateConversionSimulation.template_reader_origin_step] and
+    [TemplateConversionSimulations.TemplateConversionSimulation.template_reader_origin_step] and
     [template_sort_origin_step] with the operations at the smaller budget
     abstracted: the reader at budget [S n] is
     [template_infer_step declarations head sort_of infer], the sort reader
@@ -12,7 +12,7 @@
     - the old readers of saturated inductive and constructor nodes compute
       the exact result of reading the declared telescope, which relies on
       [template_whnf]'s own equations on products and lets
-      ([TemplateConversionTelescope.template_source_telescope_result]).  An
+      ([TemplateConversionSimulations.TemplateConversionTelescope.template_source_telescope_result]).  An
       arbitrary [head] gives only an origin, so the telescope is read here by
       origin reasoning: each exposed product is the erasure of a product
       convertible to the declared one, whose codomain is then convertible to
@@ -34,12 +34,23 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICComputationalNormalSound.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionContexts TemplateConversionInference TemplateConversionInferenceSoundness
-  TemplateConversionTelescope TemplateConversionGlobalSoundness TemplateConversionEnvironment
-  TemplateConversionProjection TemplateConversionSpine TemplateConversionSyntactic TemplateMetadataCompleteness
-  TemplateConversionVariables TemplateConversionBlock TemplateConversionSimulation
-  TemplateConversionLevel TemplateConversionLevelSpec TemplateConversionEngine.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations TemplateMetadataCompleteness TemplateConversionLevel
+  TemplateConversionLevelSpec TemplateConversionEngine.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionContexts
+  TemplateConversionFoundations.TemplateConversionInference
+  TemplateConversionFoundations.TemplateConversionInferenceSoundness
+  TemplateConversionSimulations.TemplateConversionTelescope
+  TemplateConversionSimulations.TemplateConversionGlobalSoundness
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionSimulations.TemplateConversionProjection
+  TemplateConversionSimulations.TemplateConversionSpine
+  TemplateConversionSimulations.TemplateConversionSyntactic TemplateMetadataCompleteness
+  TemplateConversionFoundations.TemplateConversionVariables
+  TemplateConversionFoundations.TemplateConversionBlock
+  TemplateConversionSimulations.TemplateConversionSimulation TemplateConversionLevel
+  TemplateConversionLevelSpec TemplateConversionEngine.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations.Prop Require Import DepElim.
 Set Default Goal Selector "!".

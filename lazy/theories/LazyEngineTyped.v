@@ -101,7 +101,10 @@ End Origins.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst PCUICWeakeningEnvTyp PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalSound.
-From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance TemplateConversion TemplateConversionEnvironment.
+From MetaRocq.SafeChecker Require PCUICFixArgumentRelevance TemplateConversion
+  TemplateConversionFoundations.
+Import PCUICFixArgumentRelevance TemplateConversion
+  TemplateConversionFoundations.TemplateConversionEnvironment.
 From MetaRocq.PCUIC Require Import PCUICCases.
 From MetaRocq.Lazy Require LazyFront LazyFrontOk LazyReflect LazyReadbackWhnf.
 

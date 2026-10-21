@@ -6,6 +6,7 @@
 -R ../pcuic/theories MetaRocq.PCUIC
 -R ../template-rocq/theories MetaRocq.Template
 -R ../template-pcuic/theories MetaRocq.TemplatePCUIC
+-R ../export/theories MetaRocq.Export
 -R ../safechecker/theories MetaRocq.SafeChecker
 
 theories/EngineSpec.v

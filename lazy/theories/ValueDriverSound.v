@@ -18,9 +18,14 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
-  TemplateConversionPositive TemplateConversionWorkerPositive.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations PCUICConversionCongruence TemplateConversionAgreements
+  TemplateConversionVerdicts.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionSimulations.TemplateConversionSimulation PCUICConversionCongruence
+  TemplateConversionAgreements.TemplateConversionPositive
+  TemplateConversionVerdicts.TemplateConversionWorkerPositive.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
 From Stdlib Require Import ssreflect ssrbool Lia.

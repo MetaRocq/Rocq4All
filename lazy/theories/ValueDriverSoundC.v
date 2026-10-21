@@ -5,7 +5,7 @@
     The steps [lv_args (S n)] and [lv_frames (S n)] of the level facts of
     [ValueDriverSound] (Part 3), and the soundness of [vneutral]'s level
     and constant cases from [lv_frames n].  [lv_args_step] is the value-level
-    copy of [TemplateConversionPositive.template_compare_argument_spine_accepts]:
+    copy of [TemplateConversionAgreements.TemplateConversionPositive.template_compare_argument_spine_accepts]:
     the head's type is exposed by [vreduce] (its origin from [lv_reduce]),
     read as a product by [vprod_view], and the codomain is instantiated by
     [L.closure_subst_holds].  The frames are the annotated ones of the
@@ -27,12 +27,23 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
-  TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
-  TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSpine
-  TemplateConversionInferenceSoundness TemplateConversionEnvironment TemplateConversionGlobalPositive
-  TemplateConversionSyntactic TemplateConversionCoherence TemplateFixpointCompleteness
-  PCUICSafeConversionComplete TemplateConversionProjection TemplateProjectionCompleteness.
+From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionFoundations
+  TemplateConversionSimulations PCUICConversionCongruence TemplateConversionAgreements
+  TemplateConversionVerdicts TemplateFixpointCompleteness PCUICSafeConversionComplete
+  TemplateProjectionCompleteness.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation
+  TemplateConversionFoundations.TemplateConversionComparison
+  TemplateConversionSimulations.TemplateConversionSimulation PCUICConversionCongruence
+  TemplateConversionAgreements.TemplateConversionPositive
+  TemplateConversionVerdicts.TemplateConversionWorkerPositive
+  TemplateConversionSimulations.TemplateConversionSpine
+  TemplateConversionFoundations.TemplateConversionInferenceSoundness
+  TemplateConversionFoundations.TemplateConversionEnvironment
+  TemplateConversionAgreements.TemplateConversionGlobalPositive
+  TemplateConversionSimulations.TemplateConversionSyntactic
+  TemplateConversionSimulations.TemplateConversionCoherence TemplateFixpointCompleteness
+  PCUICSafeConversionComplete TemplateConversionSimulations.TemplateConversionProjection
+  TemplateProjectionCompleteness.
 From MetaRocq.SafeChecker Require TemplateAnnotationSearch.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound.
 From Stdlib Require Import ssreflect ssrbool Lia.

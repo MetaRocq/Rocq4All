@@ -46,8 +46,12 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require Import PCUICCaseParameters PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateCaseTyping TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
   TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness.
-From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateCaseCompleteness
-  TemplateCaseTyping TemplateConversionCase TemplateMetadataCompleteness TemplateAnnotationSearch.
+From MetaRocq.SafeChecker Require PCUICConversionCongruence TemplateCaseCompleteness
+  TemplateCaseTyping TemplateConversionFoundations TemplateMetadataCompleteness
+  TemplateAnnotationSearch.
+Import PCUICConversionCongruence TemplateCaseCompleteness TemplateCaseTyping
+  TemplateConversionFoundations.TemplateConversionCase TemplateMetadataCompleteness
+  TemplateAnnotationSearch.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -1719,7 +1723,7 @@ Section CasePar.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
 
 (** The parameter walk, split off the argument walk of the scrutinee's type
-    (the argument of [TemplateConversionCase.template_case_parameters],
+    (the argument of [TemplateConversionFoundations.TemplateConversionCase.template_case_parameters],
     without the side conditions). *)
 Lemma params_walk_of_args {Γ ci md id u pars indices} :
   declared_inductive Σ ci.(ci_ind) md id ->

@@ -29,7 +29,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases
 From MetaRocq.PCUIC.Syntax Require Import PCUICRenameDef.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICClosedTyp.
-From MetaRocq.SafeChecker Require Import TemplateConversionCase.
+From MetaRocq.SafeChecker Require TemplateConversionFoundations.
+Import TemplateConversionFoundations.TemplateConversionCase.
 From MetaRocq.Lazy Require EngineSpec.
 From MetaRocq.Lazy Require Import OriginTyped.
 From Stdlib Require Import ssrbool.
