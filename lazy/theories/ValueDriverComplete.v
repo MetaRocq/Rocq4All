@@ -19,13 +19,14 @@ From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionSimulation
   TemplateConversionComparison TemplateConversionSyntactic PCUICSafeConversionComplete.
-From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteB.
+From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteB ValueDriverCompleteC3.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Module ValueDriverComplete (L : VALUE_ENGINE).
-Module B := ValueDriverCompleteB L.
+Module C3 := ValueDriverCompleteC3 L.
+Module B := C3.B.
 Module V := B.V.
 Import V.D.
 
@@ -40,8 +41,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 Local Abbreviation universes := (template_constraint_universes Σ).
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 
-(** The remaining hypothesis of part B (the walks), for every loaded program and oracle. *)
-Hypothesis walks : forall oracle P, exists w, @B.walks_invariant cf Σ declarations oracle P w.
+(** Part B's walks (part C: [ValueDriverCompleteC3.walks_invariant_holds]). *)
+Let walks : forall oracle P, exists w, @B.walks_invariant cf Σ declarations oracle P w :=
+  C3.walks_invariant_holds wfΣ hInj hNorm hComparison translated.
 
 Theorem template_direct_rejection_sound_value oracle fuel {Γ A s t u}
  (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
