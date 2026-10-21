@@ -804,7 +804,8 @@ translator). Deviations and details (also in the file headers):
   agree in exit code and environment; 3600 random well-referenced mutations of the two fixtures (1800 each) agree
   except where the mutation broke the schema (a boolean field set to an integer: parse error here,
   ignored upstream). Timing: both fixtures translate in ~0.04s and check in ~0.04s; natVal 100000
-  translates in 0.5s.
+  translates in 0.5s, but only with a raised stack (`ulimit -s unlimited`); at the default 8 MB
+  stack it overflows (WP10 handles this).
 - Known differences from upstream (all on input lean4export does not produce, or upstream's budget):
   (1) unknown `quot.kind`: 2 vs 1; (2) a parse error anywhere is reported (2) before any semantic
   check, while upstream stops at the first failing line, so a semantic rejection (1) on an earlier line

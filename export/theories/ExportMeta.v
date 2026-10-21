@@ -50,3 +50,15 @@ Definition format_version (fmt : list (string * json)) : option string :=
 
 (** [format.dialect], present in [rocq4all] files only. *)
 Definition format_dialect (fmt : list (string * json)) : option json := assoc "dialect" fmt.
+
+(** Whether the meta members carry [format.dialect]: the [rocq4all]
+    parser requires it, the Lean parser refuses it. *)
+Definition meta_has_dialect (m : list (string * json)) : bool :=
+  match meta_format m with
+  | Some fmt =>
+    match format_dialect fmt with
+    | Some _ => true
+    | None => false
+    end
+  | None => false
+  end.
