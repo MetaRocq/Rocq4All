@@ -226,6 +226,7 @@ theories/TemplateStagedConstructorCheck.v
 theories/TemplateDirectBlockConstructors.v
 theories/TemplateStagedBlockConstructors.v
 theories/TemplateDirectInductiveSorts.v
+theories/TemplateDirectProjectionFields.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectArityTests.v
 theories/TemplateDirectCheckTests.v
@@ -240,6 +241,7 @@ theories/TemplateStagedDirectCheckTests.v
 theories/TemplateDirectConstructorTests.v
 theories/TemplateDirectBlockConstructorTests.v
 theories/TemplateDirectInductiveSortTests.v
+theories/TemplateDirectProjectionFieldTests.v
 theories/TemplateStagedReaderTests.v
 theories/TemplateDirectCheckProjectionTests.v
 theories/TemplateDirectCheckRecursiveTests.v
