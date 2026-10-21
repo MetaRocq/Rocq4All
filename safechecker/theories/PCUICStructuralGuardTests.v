@@ -12,8 +12,10 @@
     itself are rejected, as are a definition whose type is not a product over
     the inductive and every cofixpoint, and a match at another universe
     instance than the type of its scrutinee, or with a propositional return
-    type for a non-propositional definition.  The other annotations are
-    dummies: the guard does not read them. *)
+    type for a non-propositional definition, a call at other indices than
+    those of its recursive argument, and a call whose applications are
+    propositional against the types.  The other annotations are dummies:
+    the guard does not read them. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -26,6 +28,7 @@ Definition g_dummy := tSort Sort.type0.
 
 Definition nat_kn : kername := (MPfile ["StructuralGuard"], "nat").
 Definition acc_kn : kername := (MPfile ["StructuralGuard"], "acc").
+Definition vec_kn : kername := (MPfile ["StructuralGuard"], "vec").
 
 Definition body_with (name : ident) ctors : one_inductive_body :=
   {| ind_name := name; ind_indices := []; ind_sort := g_sort; ind_type := g_dummy;
@@ -51,9 +54,25 @@ Definition acc_block :=
   block_with (body_with "acc"
     [ctor "mk" [vass g_name g_sort (tProd g_name g_sort g_sort natT accT)]]).
 
+(** [vec : nat -> Type] with [vnil : vec O] and [vcons n (v : vec n) : vec (S n)]. *)
+Definition vecT i := tInd (mkInd vec_kn 0) g_inst [i].
+Definition vec_block :=
+  block_with
+    {| ind_name := "vec"; ind_indices := [vass g_name g_sort natT]; ind_sort := g_sort;
+       ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+       ind_ctors :=
+         [{| cstr_name := "vnil"; cstr_args := []; cstr_indices := [tConstruct (mkInd nat_kn 0) 0 g_inst []];
+             cstr_type := g_dummy; cstr_arity := 0 |};
+          {| cstr_name := "vcons"; cstr_args := [vass g_name g_sort (vecT (tRel 0)); vass g_name g_sort natT];
+             cstr_indices := [tConstruct (mkInd nat_kn 0) 1 g_inst [tRel 1]];
+             cstr_type := g_dummy; cstr_arity := 2 |}];
+       ind_projs := []; ind_relevance := Relevant |}.
+
 Definition g_env : global_env :=
-  add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
-    (acc_kn, InductiveDecl acc_block).
+  add_global_decl
+    (add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
+       (acc_kn, InductiveDecl acc_block))
+    (vec_kn, InductiveDecl vec_block).
 
 Definition zero := tConstruct (mkInd nat_kn 0) 0 g_inst [].
 Definition succ t := tConstruct (mkInd nat_kn 0) 1 g_inst [t].
@@ -83,6 +102,19 @@ Definition fix_on ty rarg body : mfixpoint :=
       rarg := rarg; dsort := g_sort |}].
 Definition fix1 := fix_on natT.
 Definition fix_acc := fix_on accT.
+
+(** [match c with vnil => zero | vcons m w => s end]; [w] is [tRel 0] and
+    [m] is [tRel 1] in [s]. *)
+Definition case_vec c s :=
+  tCase (mk_case_info (mkInd vec_kn 0) 0 Relevant)
+    {| pparams := []; pindices := [tRel 1]; psort := g_sort; puinst := g_inst;
+       pcontext := [vass g_name g_sort g_dummy; vass g_name g_sort g_dummy]; preturn := g_dummy |} c
+    [mk_branch [] zero; mk_branch [vass g_name g_sort g_dummy; vass g_name g_sort g_dummy] s].
+
+(** A definition of type [forall (n : nat) (v : vec n), nat], recursive on [v]. *)
+Definition fix_vec body : mfixpoint :=
+  [{| dname := g_name; dtype := tProd g_name g_sort g_sort natT (tProd g_name g_sort g_sort (vecT (tRel 0)) natT);
+      dbody := body; rarg := 1; dsort := g_sort |}].
 
 (** A definition of type [forall x y : nat, nat]. *)
 Definition fix2 rarg body : mfixpoint :=
@@ -131,7 +163,36 @@ Definition accumulator :=
 Example guard_accepts_accumulator : accepts Fix accumulator = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** [vlen n v := match v with vnil => O | vcons m w => vlen m w end]: a call
+    at the index [m] of the type of [w].  In the branch [w] is [tRel 0], [m]
+    is [tRel 1], [v] is [tRel 2], [n] is [tRel 3] and [vlen] is [tRel 4]. *)
+Definition vlen := fix_vec (lam (lam (case_vec (tRel 0) (app (app (tRel 4) (tRel 1)) (tRel 0))))).
+Example guard_accepts_indexed : accepts Fix vlen = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** Rejected *)
+
+(** [vlen] calling itself at the index [n] of [v] instead of the index [m]
+    of [w]. *)
+Definition vlen_wrong_index :=
+  fix_vec (lam (lam (case_vec (tRel 0) (app (app (tRel 4) (tRel 3)) (tRel 0))))).
+Example guard_rejects_wrong_index : accepts Fix vlen_wrong_index = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [structural] with a call whose application is annotated propositional,
+    while the result type [nat] of the definition is not. *)
+Definition propositional_call :=
+  fix1 0 (lam (case_nat (tRel 0) (tApp g_name g_sort sProp g_dummy g_dummy (tRel 2) (tRel 0)))).
+Example guard_rejects_propositional_call : accepts Fix propositional_call = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [functional] with the application [h O] annotated propositional, while
+    the codomain [acc] of [h] is not. *)
+Definition propositional_argument :=
+  fix_acc 0 (lam (case_acc (tRel 0)
+    (app (tRel 2) (tApp g_name g_sort sProp g_dummy g_dummy (tRel 0) zero)))).
+Example guard_rejects_propositional_argument : accepts Fix propositional_argument = false.
+Proof. vm_compute. reflexivity. Qed.
 
 (** [f n m := match m with S p => f p m end] with [rarg = 0]: the match is on
     the binder after the recursive argument. *)

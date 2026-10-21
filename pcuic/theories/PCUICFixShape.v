@@ -22,8 +22,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     - every occurrence of a function [f_k'] of the block in [t_c] is a call
       [f_k' Δ_fixed ī (y b̄) ā] on a recursive argument [y] of the
       constructor (applied to [b̄] when it is a function, as in [Acc]).  The
-      arguments [ā] at the positions of [Δ_rest] are free, as for an
-      accumulator.
+      indices [ī] are those of the type of [y b̄], the arguments [ā] at the
+      positions of [Δ_rest] are free, as for an accumulator, and the
+      applications of [f_k'] up to [y b̄] and of [y] to [b̄] are
+      propositional exactly when the types of [f_k'] and of [y] say so.
 
     For such a block, [fix_obligations] computes, for every definition and
     every constructor [c], a typing obligation: the branch [t_c] with each
@@ -33,9 +35,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     motive is [fun Δ_idx x => B'], whatever the return type of the [match]
     itself.  This is the typing of the minor premise of a recursor whose
     motive is [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks
-    for it: an induction hypothesis quantifies over [Δ_rest].  The indices [ī] of a call
-    are dropped: the induction hypothesis is taken at the indices of the
-    recursive argument's own type. *)
+    for it: an induction hypothesis quantifies over [Δ_rest].  The indices
+    [ī] of a call are dropped, as the induction hypothesis is taken at the
+    indices of the type of [y b̄], which they are. *)
 
 (** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
     has sort [ob_sort].  The typing rule asks for it in its closed form
@@ -254,10 +256,11 @@ Definition no_call (_ _ : nat) (_ : list app_annot) : option term := None.
     [k'] recursing on its inductive. *)
 Record ih_entry := mk_ih_entry
   { ih_pos : nat; ih_def : nat;
-    ih_nargs : nat;      (* the number of arguments of the recursive argument *)
-    ih_tele : context;   (* their telescope *)
+    ih_tele : context;   (* the telescope of the arguments of the recursive argument *)
     ih_sort : sort;      (* the sort of [ih_body] *)
-    ih_body : term }.    (* the result type, under [ih_tele] *)
+    ih_body : term;      (* the result type, under [ih_tele] *)
+    ih_idx : list term;  (* the indices of the type of the applied argument, under [ih_tele] *)
+    ih_ysort : sort }.   (* the sort of that type *)
 
 Definition ih_type (e : ih_entry) : term := it_mkProd_or_LetIn e.(ih_tele) e.(ih_sort) e.(ih_body).
 
@@ -274,7 +277,7 @@ Section IH.
       [sI] the sort of that inductive type) and the definition [k'] of shape
       [sh], given the [q] hypotheses before it: [forall Δ, B[Δ_idx := idx,
       x := y Δ]], [B] the result type of [k']. *)
-  Definition ih_entry_for (m q nargs : nat) (Δ : context) (sI : sort) (iT : term)
+  Definition ih_entry_for (m q : nat) (Δ : context) (sI : sort) (iT : term)
       (args' : list term) (k' : nat) (sh : fix_def_shape) : ih_entry :=
     let n := #|Δ| + q + m + 1 in
     let Δ' := lift_context (m + 1 + q) 0 Δ in
@@ -283,19 +286,19 @@ Section IH.
       (app_spine (lift_context n 0 Δ) sI (lift n #|Δ| iT) (to_extended_list Δ')) in
     let B := subst (yapp :: List.rev idx') 0
       (lift (#|Δ| + q + nB + 1 + nidx) (1 + sh.(fs_nidx)) sh.(fs_B)) in
-    mk_ih_entry m k' nargs Δ' sh.(fs_sB) B.
+    mk_ih_entry m k' Δ' sh.(fs_sB) B idx' sI.
 
   (** One entry per definition of the block on the inductive [ind']. *)
-  Fixpoint ih_entries_for (m nargs : nat) (ind' : inductive) (Δ : context) (sI : sort)
+  Fixpoint ih_entries_for (m : nat) (ind' : inductive) (Δ : context) (sI : sort)
       (iT : term) (args' : list term) (k' : nat) (l : list fix_def_shape) (q : nat) :
       list ih_entry :=
     match l with
     | [] => []
     | sh :: l =>
       if sh.(fs_ind) == ind' then
-        ih_entry_for m q nargs Δ sI iT args' k' sh ::
-        ih_entries_for m nargs ind' Δ sI iT args' (S k') l (S q)
-      else ih_entries_for m nargs ind' Δ sI iT args' (S k') l q
+        ih_entry_for m q Δ sI iT args' k' sh ::
+        ih_entries_for m ind' Δ sI iT args' (S k') l (S q)
+      else ih_entries_for m ind' Δ sI iT args' (S k') l q
     end.
 
   (** The entries for the argument at position [m], given the [q] induction
@@ -314,7 +317,7 @@ Section IH.
              inductive take *)
           if forallb (fun sh => if sh.(fs_ind) == ind' then
                                   sh.(fs_nidx) + npars =? #|args'| else true) shapes
-          then Some (ih_entries_for m #|Δd| ind' Δ sI (tInd i' u' args') args' 0 shapes q)
+          then Some (ih_entries_for m ind' Δ sI (tInd i' u' args') args' 0 shapes q)
           else None
         | _ => None
         end
@@ -344,40 +347,55 @@ Section IH.
 
   (** The [q]-th induction hypothesis of [l] for position [m] and
       definition [k'], applied to [bargs] and [rest]; [nih] hypotheses in all,
-      at depth [k]. *)
-  Fixpoint find_ih (k nih m k' : nat) (bargs : list app_annot) (rest : list app_annot)
-      (l : list ih_entry) (q : nat) : option term :=
+      at depth [k].  The call it replaces is [f_k' Δ_fixed idx (y bargs) rest],
+      [spine] the annotations of its arguments up to [y bargs]. *)
+  Fixpoint find_ih (k nih m k' : nat) (spine : list app_annot) (idx : list term)
+      (bargs : list app_annot) (rest : list app_annot) (l : list ih_entry) (q : nat) :
+      option term :=
     match l with
     | [] => None
     | e :: l =>
       if (e.(ih_pos) =? m) && (e.(ih_def) =? k') then
-        if #|bargs| =? e.(ih_nargs) then
-          let L := k + nih - q in
+        let L := k + nih - q in
+        if (#|bargs| =? #|e.(ih_tele)|) &&
+           (* the call is at the indices of the type of [y bargs] *)
+           (idx == map (fun t => subst (List.rev (map aa_arg bargs)) 0
+                                   (lift L #|e.(ih_tele)| t)) e.(ih_idx)) &&
+           (* its applications are propositional when the types say so *)
+           forallb (fun a => Sort.is_propositional a.(aa_scod) ==
+                             Sort.is_propositional e.(ih_sort)) spine &&
+           forallb (fun a => Sort.is_propositional a.(aa_scod) ==
+                             Sort.is_propositional e.(ih_ysort)) bargs then
           Some (mkApps (tRel (k + nih - 1 - q))
             (app_spine (lift_context L 0 e.(ih_tele)) e.(ih_sort)
                (lift L #|e.(ih_tele)| e.(ih_body)) (map aa_arg bargs) ++ rest))
         else None
-      else find_ih k nih m k' bargs rest l (S q)
+      else find_ih k nih m k' spine idx bargs rest l (S q)
     end.
 
   (** The call handler of a branch: [f_k' Δ_fixed ī (y b̄) ā] becomes
-      [ih b̄ ā].  The branch is under the [nrest] binders of [Δ_rest]. *)
-  Definition branch_call (nfixed nrest nidx : nat) (ihs : list ih_entry)
+      [ih b̄ ā].  The branch is under the [nrest] binders of [Δ_rest];
+      [nidxs] are the numbers of indices of the definitions, [f_k'] takes
+      [ī] at the [nth k' nidxs] positions of its indices. *)
+  Definition branch_call (nfixed nrest nidx : nat) (nidxs : list nat) (ihs : list ih_entry)
       (k k' : nat) (stk : list app_annot) : option term :=
     let nih := #|ihs| in
-    if #|stk| <=? nfixed + nidx then None else
+    let nidx' := nth k' nidxs 0 in
+    if #|stk| <=? nfixed + nidx' then None else
     let fixed_ok :=
       forallb (fun m => match nth_error stk m with
                         | Some a => a.(aa_arg) == tRel (k + nih + nB + nrest + nidx + nfixed - m)
                         | None => false end) (seq 0 nfixed) in
     if negb fixed_ok then None else
-    match nth_error stk (nfixed + nidx) with
+    match nth_error stk (nfixed + nidx') with
     | None => None
     | Some recarg =>
       match decompose_app recarg.(aa_arg) with
       | (tRel jj, bargs) =>
         if (k + nih <=? jj) && (jj <? k + nih + nB) then
-          find_ih k nih (jj - k - nih) k' bargs (skipn (nfixed + nidx + 1) stk) ihs 0
+          find_ih k nih (jj - k - nih) k' (firstn (nfixed + nidx' + 1) stk)
+            (map aa_arg (firstn nidx' (skipn nfixed stk))) bargs
+            (skipn (nfixed + nidx' + 1) stk) ihs 0
         else None
       | _ => None
       end
@@ -412,7 +430,8 @@ Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_in
              cdecl.(cstr_args) brctx) (fun ihs =>
     let nih := #|ihs| in
     obind (abstract (nB + (#|sh.(fs_rest)| + #|sh.(fs_tele)|)) nfix nih
-             (branch_call nB sh.(fs_nfixed) #|sh.(fs_rest)| sh.(fs_nidx) ihs) 0 [] br.(bbody)) (fun t =>
+             (branch_call nB sh.(fs_nfixed) #|sh.(fs_rest)| sh.(fs_nidx) (map fs_nidx shapes) ihs)
+             0 [] br.(bbody)) (fun t =>
     Some {| ob_ctx := ih_context brctx ihs ++ brctx ++ sh.(fs_rest) ++ sh.(fs_tele);
             ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |}))
   else None.
