@@ -589,6 +589,88 @@ Note (from the WP7 review): the Rocq parser must require `meta.format.dialect`, 
 `ExportMeta`'s decoder (`jdec_meta`, `meta_format`, `format_dialect`), so that both dialects and
 `detect_dialect` (WP9) decode the meta line the same way.
 
+Status: done. Deviations (also in the header of `ExportJsonEnv.v`):
+- New file `export/theories/ExportJsonEnv.v` (after `ExportJsonTerm.v` in `_RocqProject.in`); the
+  token-based `ExportEnv.v` stays until WP6. Theorems with the statements of the plan:
+  `parse_print_env_canon`, `parse_print_env`, `print_env_injective`, `env_equiv_dec_spec`,
+  `parse_print_env_checked`, `parse_env_exportable`, `parse_print_parse` (`Print Assumptions`: only
+  the primitive types, as WP4). `canon_env`/`env_equiv` (and `canon_cst`/`canon_mib`/`canon_decl`,
+  the `*_equiv` relations) are copies of `ExportEnv`'s, unchanged; `env_equiv_dec` compares the
+  printed strings (`String.eqb`), via `print_env_ext`.
+- `parse_env_dialect` is not stated here (it needs WP9's `detect_dialect`). Instead
+  `parse_env_meta : parse_env s = Some Σ -> exists m rest, parse_line s = Some (jenc_meta m, rest) /\
+  rocq_meta_wf m = true` and `parse_env_has_dialect` (same with `meta_has_dialect m = true`).
+  `rocq_meta_wf m` = `meta_format m = Some fmt`, `format_dialect fmt = Some d` and `d` decodes
+  (`c_dialect`, a lenient object: unknown keys ignored, any key order) to name `"rocq4all"`, version
+  `"1"`. Nothing else of the meta line is checked (not `format.version`, `exporter`, `rocq`).
+  `ExportMeta.meta_has_dialect` and `LeanAst.meta_wf_no_dialect` were added for WP9.
+- File layout: meta line, then term lines and the `univs` line, term lines and the `retro` line, then
+  per declaration its term lines and its `rconst`/`rinductive` line. Parser state `rstate` (table,
+  `rs_univs`, `rs_retro`, declarations): the first non-term line must be `univs`, the second `retro`,
+  then declarations; both header lines are required at the end (`env_of_state`). Term lines are
+  accepted in every phase (`ls_step_term`); a line with a key `ie`/`il`/`in` that does not resolve is
+  an error (`is_term_line`), otherwise header or declaration (`header_or_decl`).
+- Records: `rconst = {"body","name","relevance","type","univs"}`, `rinductive = {"bodies","finite",
+  "name","npars","params","univs","variance"}` as in section 1; every `relevance` of a declaration,
+  body, projection and context entry is optional (absent = relevant, `f_relevance`), as in terms
+  except `case`. The `sort` of an inductive body is the id of the expression `tSort s` (any sort, also
+  `sProp` via the `prop` record). Context-set levels are level ids read with `level_of_chain` (a leaf
+  without `succ`; `lzero` is id 0); constraint sides are universe level ids; universe-declaration
+  names are name ids of binder names; `name` of a declaration and the retroknowledge are name ids of
+  kernames. Top-level declaration and header lines are one-key objects (`c_tagged`), inner objects
+  lenient.
+- Codecs: references are `c_ref lookup` (a number, resolved through the table of the line), so the
+  WP3 codecs `c_univdecl`/`c_univs_line`/`c_retro_line`/`f_aname` are reused as they are; the printer
+  uses the encoders at `empty_table` (`jenc_*_line` lemmas: the encoders do not depend on the table).
+  Exportability of parsed declarations goes through a small decoder-invariant library (`dinv`,
+  `dinv_ref/option/list/field/fpair/fiso/object/tagged`).
+- Printer: one `wstate` for the whole file (`lineW` pushes a header/declaration line without
+  touching the memo tables or next ids), so names and levels are memoized across declarations.
+  Specification `lineW_spec` (from `prints` plus one line), `print_decl_spec`, `print_header_spec`.
+- Review fixes of WP4 done here (separate commits): `null` renamed `is_nil`; the level memo is
+  bucketed by the first id of the record (`lmemo`, `lbucket`, `lmemo_find_add`); section 1 states
+  the id rules of readers and `proj.typeName`.
+- `TemplateExportSupport.v` is switched to the JSON definitions (`ExportJsonTerm.exportable`,
+  `ExportJsonEnv.exportable_*`): `app_shaped`, `not_app_shaped`, `mkApps_app_shaped`, conditional
+  `exportable_mkApps` (proved directly from `Ast.mkApps`), `trans_app_shaped`,
+  `abstract_inductive_block_not_app`, `abstract_inductive_block_app_shaped`; `trans_supported`,
+  `wf_trans_global_env_supported`, `checked_trans_supported` unchanged in statement.
+  Deviation: `abstract_inductive_block_supported` (and `exportable_ctx_mapi_rec`,
+  `exportable_ctx_abstract`) is now an implication `exportable t -> exportable (abstract .. t)`: the
+  equation is false for the strengthened `exportable` (abstraction flattens `tApp (tApp f [a]) [b]`,
+  which is not exportable, into an exportable term). Only that direction is used.
+  `TemplateExportPipeline.v` still prints the token format; it gets the token `exportable_env` from the
+  JSON one by `exportable_env_json_token` (with `exportable_json_token`, `exportable_ctx_json_token`,
+  `exportable_ibody_json_token`), a bridge to delete in WP6.
+- Examples (`ExportJsonEnv.Examples`, `vm_compute`): a small environment (polymorphic constant,
+  inductive, context set with a constraint, retroknowledge) reprints to itself, the meta line is the
+  one of section 1, accepted minimal files (term lines in the header, lenient dialect object) and
+  refused files (no dialect, dialect version 2, no meta line, header out of order or twice, no
+  `retro`, Lean `def` line, unresolved declaration name, unresolved term line).
+- Extraction smoke test: `print_env`, `parse_env`, `print_env_checked`, `env_step`,
+  `env_equiv_dec` added to `pipeline/Inputs.v` (no `Obj.magic` in `ExportJsonEnv.ml`).
+
+Notes for WP5b: `ExportJsonEnv.Examples` has the negative examples of the meta line and the header;
+the quoted environments of `ExportTests` should compare printed strings (`env_equiv_dec`, or reprint
+fixpoint as in `small_env_roundtrip`; `vm_compute` on Leibniz-equal universe sets gets stuck on their
+proofs). FORMAT.md must state: optional `relevance` in declarations, `sort` as an expression id,
+the header order, term lines anywhere, the lenient dialect object, and that the other meta members are
+not read.
+
+Notes for WP6: switch `TemplateExportPipeline` and `pipeline/` to `ExportJsonEnv` (same names
+`print_env`, `parse_env`, `canon_env`, `env_equiv`, `parse_print_env_canon`, `env_equiv_canon`), then
+delete the bridge `exportable_*_json_token` and the token files. Truncation tests: a file cut at a
+line boundary after the `retro` line is a valid environment with fewer declarations (and a term file
+cut after an `ie` line is a valid term), so negative truncation tests must cut in the middle of a
+line. Measure the printer's time on the largest test (`synthetic_2000`) before and after the level
+memo change (`765b02edc` vs its parent `203f5fd71`) and record it.
+
+Notes for WP9: `dialects_disjoint` from `parse_env_meta` (or `parse_env_has_dialect`),
+`LeanFormat.parse_lean_meta`, `parse_lean_wf` (`lean_wf` contains `meta_wf`) and
+`meta_wf_no_dialect`: both first lines are `jenc_meta` of the same members (`jdec_jenc_meta`), which
+have a dialect and have none. `exported_check` should then state `ExportJsonEnv.exportable_env`
+(which `checked_trans_supported` provides directly).
+
 ### WP5b  Tests and specification  (dep: WP5)
 - `export/theories/ExportTests.v`: adapt `term_roundtrip`/`env_roundtrip` to compare printed
   strings; keep all quoted environments (nat, add, vector, le_trans, point, universes,
