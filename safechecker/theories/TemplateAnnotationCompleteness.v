@@ -494,6 +494,38 @@ Proof.
     eexists. reflexivity.
 Qed.
 
+(** ** The obligations of a recursor-shaped block
+
+    Each closed type is sorted and each closed form checked against it, so
+    both have to be available. *)
+Definition obligation_validation_ready Γ (ob : fix_obligation) : Type :=
+  validation_available Γ (ob_lambda ob) * validation_available Γ (ob_pi ob).
+
+Lemma validate_obligations_complete Γ (hwΓ : ∥ wf_local Σ Γ ∥) obs
+    (typed : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) ×
+                            typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) obs)
+    (ready : All (obligation_validation_ready Γ) obs) :
+    exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize
+      validate Γ hwΓ obs = Some result.
+Proof.
+  induction obs as [|ob obs ih].
+  - eexists. reflexivity.
+  - depelim typed. depelim ready.
+    match goal with
+    | h : (typing _ _ _ _ × typing _ _ _ _)%type,
+      available : obligation_validation_ready _ _ |- _ =>
+      destruct h as [hl hpi]; destruct available as [lambda_ready pi_ready]
+    end.
+    destruct (sort_metadata_at_complete hwΓ (sq hpi) (pi_ready hwΓ))
+      as [sorted sorted_success].
+    cbn [validate_obligations]. rw sorted_success.
+    destruct (lambda_ready hwΓ) as [[I hI] answer]. rw answer.
+    destruct (check_metadata_inferred_complete sorted I hI (sq hl))
+      as [checked checked_success]. rw checked_success.
+    destruct (ih typed ready) as [tail success]. rw success.
+    eexists. reflexivity.
+Qed.
+
 Definition branch_validation_ready Γ ci p md id ptm i cd br : Type :=
   let cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd in
   All_local_rel judgment_validation_ready Γ cbty.1 *

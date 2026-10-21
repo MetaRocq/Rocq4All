@@ -276,7 +276,8 @@ Proof.
       length typed_args hT types sorts. erasure_settings.
     eapply uniform_reconstruction_Proj; try eassumption;
       [exact (sq hw)|exact (sq hc)|exact (sq hT)|exact (scrutinees config rec_compat)].
-  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked.
+  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
+      obligations obligations_ready.
     erasure_settings.
     pose proof (selected_body := All_nth_error _ _ ds n decl bodies lookup).
     pose proof (hwΞ := typing_wf_local (unlift_TermTyp selected_body)).

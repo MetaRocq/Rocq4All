@@ -230,6 +230,17 @@ Proof.
     constructor; [exact available|exact tail].
 Qed.
 
+Lemma obligations_eventual {cf : checker_flags} {Σ Γ obs}
+    (ready : All (fun ob => eventually_validated Σ Γ (ob_lambda ob) *
+                            eventually_validated Σ Γ (ob_pi ob)) obs)
+    (settings : validation_settings Σ) :
+    eventually (fun fuel => All (obligation_validation_ready
+      (configured_validation settings fuel) Γ) obs).
+Proof.
+  apply eventually_all. eapply All_impl; [exact ready|]. intros ob [l p].
+  exact (eventually_pair _ _ (l settings) (p settings)).
+Qed.
+
 Lemma typed_inductive_arguments {cf : checker_flags} {Σ : global_env_ext} {Γ ind u args A md id}
     (wfΣ : wf Σ) (declared : declared_inductive Σ ind md id)
     (typed : typing Σ Γ (tInd ind u args) A) :
@@ -472,12 +483,14 @@ Proof.
     + apply when_verified_prop_success; [now apply normal_sort_eqb_spec|].
       intro verified. eexists. reflexivity.
     + exfalso. exact (invalidSort (typing_wf_sort settings.(validation_environment) hT)).
-  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready wfFix settings.
+  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready wfFix
+      obligations obligations_ready settings.
     destruct (eventually_pair _ _
       (context_eventual (All_local_env_app_inv ready).2 settings)
-      (definitions_eventual type_ready body_ready settings)) as [bound success].
+      (eventually_pair _ _ (definitions_eventual type_ready body_ready settings)
+        (obligations_eventual obligations_ready settings))) as [bound success].
     exists (S bound). intros fuel enough checked_context. destruct fuel as [|fuel]; [lia|].
-    destruct (success fuel ltac:(lia)) as [availableCtx availableDefs].
+    destruct (success fuel ltac:(lia)) as [availableCtx [availableDefs availableObs]].
     pose proof (selected_body := All_nth_error _ _ ds n decl bodies lookup).
     pose proof (hwΞ := typing_wf_local (unlift_TermTyp selected_body)).
     destruct (validate_context_complete settings.(validation_environment) settings.(validation_injectivity)
@@ -493,7 +506,11 @@ Proof.
     destruct (validation_guard settings Fix Γ ds) as [validGuard|invalidGuard]; [|contradiction].
     apply (from_some_prop _ _ decl lookup). intros found.
     apply when_verified_prop_success; [exact wfFix|]. intro verified.
-    eexists. reflexivity.
+    destruct (validate_obligations_complete settings.(validation_environment) settings.(validation_injectivity)
+      settings.(validation_normalization) settings.(validation_comparison_injectivity) settings.(validation_normalizer)
+      (configured_validation settings fuel) Γ checked_context _ obligations availableObs)
+      as [checkedObs acceptedObs].
+    rw acceptedObs. eexists. reflexivity.
   - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready wfFix settings.
     destruct (eventually_pair _ _
       (context_eventual (All_local_env_app_inv ready).2 settings)
