@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
   PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.PCUIC Require PCUICFixShapeInst.
+From MetaRocq.PCUIC Require PCUICAstUtils PCUICFixShapeInst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelFixSol.
 
 (** * The solutions of the blocks into types
@@ -2197,6 +2197,76 @@ Definition block_motive (mfix : mfixpoint) (shapes : list FixShape.fix_def_shape
        FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
        ind'.(inductive_mind) = kn -> False))).
 
+(** The inductive [check_one_fix] reads off a recursor-shaped definition is
+    the one of its shape. *)
+Lemma strip_prods_decompose n t Δ T Γ :
+  FixShape.strip_prods n t = Some (Δ, T) ->
+  PCUICAstUtils.decompose_prod_assum Γ t = PCUICAstUtils.decompose_prod_assum (Δ ++ Γ) T.
+Proof.
+  induction n as [|n IH] in t, Δ, T, Γ |- *; cbn; [intros h; now injection h as <- <-|].
+  destruct t; try discriminate. cbn.
+  destruct (FixShape.strip_prods n t2) as [[Δ0 T0]|] eqn:e; cbn; [|discriminate].
+  intros h. injection h as <- <-. rw (IH _ _ _ _ e) -app_assoc. reflexivity.
+Qed.
+
+Lemma smash_context_assumptions Δ Γ : Forall (fun d => d.(decl_body) = None) Γ ->
+  smash_context Δ Γ = Δ ++ Γ.
+Proof.
+  induction Γ as [|d Γ IH] in Δ |- *; cbn; [now rw app_nil_r|].
+  intros h. inversion h as [|? ? hd hΓ]; subst. destruct d as [na [b|] ty]; cbn in hd; [discriminate|].
+  rw (IH _ hΓ) -app_assoc. reflexivity.
+Qed.
+
+Lemma check_one_fix_shape Σ d sh : FixShape.def_shape Σ d = Some sh ->
+  check_one_fix d = Some sh.(FixShape.fs_ind).(inductive_mind).
+Proof.
+  intros hs. have sf := def_shape_facts _ _ _ hs.
+  have hass := strip_prods_ass _ _ _ _ (sf_stripB _ _ _ sf).
+  have hdec := strip_prods_decompose _ _ _ _ [] (sf_stripB _ _ _ sf).
+  rw (PCUICAstUtils.decompose_prod_assum_ctx (FixShape.fs_tele sh ++ [])) in hdec.
+  destruct d as [na ty b arg]. unfold check_one_fix. cbn in hdec |- *. rw hdec.
+  destruct (PCUICAstUtils.decompose_prod_assum [] (FixShape.fs_B sh)) as [c' t'].
+  rw /app_context smash_context_app app_nil_r (smash_context_assumptions _ _ hass).
+  rw List.rev_app_distr (sf_tele _ _ _ sf). cbn [List.rev].
+  have hl := sf_Δlen _ _ _ sf. cbn in hl.
+  rw -app_assoc nth_error_app2; [rw List.length_rev; lia|].
+  rw List.length_rev hl Nat.sub_diag. cbn. destruct (FixShape.fs_ind sh). reflexivity.
+Qed.
+
+(** The inductive a well-formed recursor-shaped block recurses on is
+    [Finite], and its types eliminate into [SProp]. *)
+Lemma wf_fixpoint_shapes Σ mfix shapes k sh : wf_fixpoint Σ mfix ->
+  map_option_out (map (FixShape.def_shape Σ) mfix) = Some shapes -> nth_error shapes k = Some sh ->
+  check_recursivity_kind (lookup_env Σ) sh.(FixShape.fs_ind).(inductive_mind) Finite.
+Proof.
+  intros hwf hs hsh.
+  destruct (nth_error mfix k) as [d|] eqn:hk.
+  2:{ apply nth_error_None in hk. have := nth_error_Some_length hsh.
+      have hl := map_option_out_length _ _ hs. rw length_map in hl. lia. }
+  have hd := PCUICFixShapeInst.def_shape_nth _ _ _ _ _ _ hs hk hsh.
+  have hc := check_one_fix_shape _ _ _ hd.
+  unfold wf_fixpoint, wf_fixpoint_gen in hwf. apply andb_prop in hwf as [_ hwf].
+  destruct (map_option_out (map check_one_fix mfix)) as [[|ind inds]|] eqn:ho; try discriminate.
+  destruct (map_option_out_nth _ _ _ _ _ ho hk) as [ind' [h1 h2]]. rw hc in h1. injection h1 as <-.
+  apply andb_prop in hwf as [hwf _]. apply andb_prop in hwf as [hall hrk].
+  enough (e : ind = sh.(FixShape.fs_ind).(inductive_mind)) by (rw -e; exact hrk).
+  destruct k as [|k]; cbn in h2; [now injection h2|].
+  have h := proj1 (forallb_forall _ _) hall _ (nth_error_In _ _ h2). exact (eqb_eq _ _ h).
+Qed.
+
+(** A recursor-shaped block recurses on a [Finite] block whose types
+    eliminate into [SProp]. *)
+Lemma block_facts_finite {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs
+  (bf : block_facts Σ mfix obs) :
+  fix_prems Σ g Γ mfix -> check_recursivity_kind (lookup_env Σ) (bf_kn _ _ _ bf) Finite.
+Proof.
+  intros hp. destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
+  have hs := bf_map _ _ _ bf. have hkn := bf_kn_eq _ _ _ bf.
+  destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e.
+  - unfold FixShape.fix_obligations in ho. rw hs in ho. cbn in ho. discriminate.
+  - have h := wf_fixpoint_shapes _ _ _ 0 sh0 hp.2.2.2.2.1 hs eq_refl. rw (hkn 0 sh0 eq_refl) in h. exact h.
+Qed.
+
 (** A recursor-shaped block with the block hypotheses and a motive has a
     unique solution. *)
 Theorem fix_ok_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
@@ -2227,7 +2297,8 @@ Theorem fix_ok_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg :
     all_in (fun x => x ≡ ∅) bs)
   (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m')
   (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
-    declared_minductive Σ kn mdecl -> #|u| = #|abstract_instance mdecl.(ind_universes)| ->
+    declared_minductive Σ kn mdecl -> check_recursivity_kind (lookup_env Σ) kn Finite ->
+    #|u| = #|abstract_instance mdecl.(ind_universes)| ->
     rec_step g kn mdecl u v P ->
     forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
   Γ mfix :
@@ -2245,7 +2316,8 @@ Proof.
   assert (hfixed : forall k sh, nth_error (bf_shapes _ _ _ bf) k = Some sh -> sh.(FixShape.fs_fixed) = Δf).
   { intros k sh hk. unfold Δf. destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e; [destruct k; discriminate|].
     have h := bf_fixed _ _ _ bf k 0 sh sh0. rw e in h. exact (h hk eq_refl). }
-  have hrec' := fun P hs => hrec _ _ _ _ P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf)) (bh_u0len _ _ _ _ _ _ _ bh) hs.
+  have hrec' := fun P hs => hrec _ _ _ _ P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf))
+    (block_facts_finite Σ g Γ mfix obs bf hp) (bh_u0len _ _ _ _ _ _ _ bh) hs.
   have hind_sub' := fun ind mdecl idecl u v args x hd hinf hx => sndS (hind_sub ind mdecl idecl u v args x hd hinf hx).
   have hpfit := fun ind mdecl idecl u v args x hd hinf hx => fstS (hind_sub ind mdecl idecl u v args x hd hinf hx).
   (* the matches, from the typing of the bodies *)

@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.PCUIC Require PCUICAstUtils PCUICFixShapeInst.
+From MetaRocq.PCUIC Require PCUICFixShapeInst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol ModelFixType
   ConsistencySpec.
 
@@ -957,7 +957,7 @@ Proof.
           as [h].
         exact h.
       * exact (em_uniq _ hm).
-      * intros kn mdecl u v P hd hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
+      * intros kn mdecl u v P hd _ hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
         exact h.
     + exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
   - exact (em_uniq _ hm).
@@ -1011,63 +1011,6 @@ Lemma only_supported_relaxed Σ : only_supported Σ -> only_supported' Σ.
 Proof.
   intros h. eapply Forall_impl; [exact h|]. intros [kn [cb|m]]; cbn; [easy|].
   intros [[_ hv]|[hp|[_ hr]]]; [left; exact hv|right; left; exact hp|right; right; exact hr].
-Qed.
-
-(** The inductive [check_one_fix] reads off a recursor-shaped definition is
-    the one of its shape. *)
-Lemma strip_prods_decompose n t Δ T Γ :
-  FixShape.strip_prods n t = Some (Δ, T) ->
-  PCUICAstUtils.decompose_prod_assum Γ t = PCUICAstUtils.decompose_prod_assum (Δ ++ Γ) T.
-Proof.
-  induction n as [|n IH] in t, Δ, T, Γ |- *; cbn; [intros h; now injection h as <- <-|].
-  destruct t; try discriminate. cbn.
-  destruct (FixShape.strip_prods n t2) as [[Δ0 T0]|] eqn:e; cbn; [|discriminate].
-  intros h. injection h as <- <-. rw (IH _ _ _ _ e) -app_assoc. reflexivity.
-Qed.
-
-Lemma smash_context_assumptions Δ Γ : Forall (fun d => d.(decl_body) = None) Γ ->
-  smash_context Δ Γ = Δ ++ Γ.
-Proof.
-  induction Γ as [|d Γ IH] in Δ |- *; cbn; [now rw app_nil_r|].
-  intros h. inversion h as [|? ? hd hΓ]; subst. destruct d as [na [b|] ty]; cbn in hd; [discriminate|].
-  rw (IH _ hΓ) -app_assoc. reflexivity.
-Qed.
-
-Lemma check_one_fix_shape Σ d sh : FixShape.def_shape Σ d = Some sh ->
-  check_one_fix d = Some sh.(FixShape.fs_ind).(inductive_mind).
-Proof.
-  intros hs. have sf := def_shape_facts _ _ _ hs.
-  have hass := strip_prods_ass _ _ _ _ (sf_stripB _ _ _ sf).
-  have hdec := strip_prods_decompose _ _ _ _ [] (sf_stripB _ _ _ sf).
-  rw (PCUICAstUtils.decompose_prod_assum_ctx (FixShape.fs_tele sh ++ [])) in hdec.
-  destruct d as [na ty b arg]. unfold check_one_fix. cbn in hdec |- *. rw hdec.
-  destruct (PCUICAstUtils.decompose_prod_assum [] (FixShape.fs_B sh)) as [c' t'].
-  rw /app_context smash_context_app app_nil_r (smash_context_assumptions _ _ hass).
-  rw List.rev_app_distr (sf_tele _ _ _ sf). cbn [List.rev].
-  have hl := sf_Δlen _ _ _ sf. cbn in hl.
-  rw -app_assoc nth_error_app2; [rw List.length_rev; lia|].
-  rw List.length_rev hl Nat.sub_diag. cbn. destruct (FixShape.fs_ind sh). reflexivity.
-Qed.
-
-(** The inductive a well-formed recursor-shaped block recurses on is
-    [Finite], and its types eliminate into [SProp]. *)
-Lemma wf_fixpoint_shapes Σ mfix shapes k sh : wf_fixpoint Σ mfix ->
-  map_option_out (map (FixShape.def_shape Σ) mfix) = Some shapes -> nth_error shapes k = Some sh ->
-  check_recursivity_kind (lookup_env Σ) sh.(FixShape.fs_ind).(inductive_mind) Finite.
-Proof.
-  intros hwf hs hsh.
-  destruct (nth_error mfix k) as [d|] eqn:hk.
-  2:{ apply nth_error_None in hk. have := nth_error_Some_length hsh.
-      have hl := map_option_out_length _ _ hs. rw length_map in hl. lia. }
-  have hd := PCUICFixShapeInst.def_shape_nth _ _ _ _ _ _ hs hk hsh.
-  have hc := check_one_fix_shape _ _ _ hd.
-  unfold wf_fixpoint, wf_fixpoint_gen in hwf. apply andb_prop in hwf as [_ hwf].
-  destruct (map_option_out (map check_one_fix mfix)) as [[|ind inds]|] eqn:ho; try discriminate.
-  destruct (map_option_out_nth _ _ _ _ _ ho hk) as [ind' [h1 h2]]. rw hc in h1. injection h1 as <-.
-  apply andb_prop in hwf as [hwf _]. apply andb_prop in hwf as [hall hrk].
-  enough (e : ind = sh.(FixShape.fs_ind).(inductive_mind)) by (rw -e; exact hrk).
-  destruct k as [|k]; cbn in h2; [now injection h2|].
-  have h := proj1 (forallb_forall _ _) hall _ (nth_error_In _ _ h2). exact (eqb_eq _ _ h).
 Qed.
 
 (** Every block of fixpoints of an environment of supported blocks, in the
