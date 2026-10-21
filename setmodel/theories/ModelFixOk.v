@@ -1062,6 +1062,69 @@ Section InstTy.
       apply interp_ext. intros n. refine (trans (subst_env_shift _ _ _ _ _ _) _).
       exact (subst_env_ext g v _ _ _ _ h2 n).
   Qed.
+  Lemma inst_rel_ext d Ea Eb Ea' Eb' : (forall i, Ea i ≡ Ea' i) -> (forall i, Eb i ≡ Eb' i) ->
+    inst_rel d Ea Eb -> inst_rel d Ea' Eb'.
+  Proof.
+    intros ea eb [h1 [h2 h3]]. split; [|split].
+    - intros i hi. exact (trans (sym (ea i)) (trans (h1 i hi) (eb i))).
+    - intros i. exact (trans (sym (ea _)) (h2 i)).
+    - intros i hi. exact (trans (sym (eb _)) (h3 i hi)).
+  Qed.
+
+  Lemma inst_ty_prod d na sA sB A B :
+    ∑ sA' sB', inst_ty pp pu params d (tProd na sA sB A B) =
+      tProd na sA' sB' (inst_ty pp pu params d A) (inst_ty pp pu params (S d) B).
+  Proof. eexists _, _. reflexivity. Qed.
+
+  Lemma inst_ty_ind d ind u args :
+    ∑ u', inst_ty pp pu params d (tInd ind u args) = tInd ind u' (map (inst_ty pp pu params d) args).
+  Proof.
+    eexists. unfold inst_ty. cbn. f_equal. rw !map_map. reflexivity.
+  Qed.
+
+  (** The products of a constructor's argument, as a branch context
+      declares them: their values are those of the argument's domains, and
+      the rest of the type is the instantiated rest of the argument's type. *)
+  Lemma inst_ty_prods m : forall d T Δc Tc s Δ T' sI Ea Eb bvals,
+    FixShape.strip_prods m T = Some (Δc, Tc) ->
+    FixShape.strip_prods_s m (inst_ty pp pu params d T) s = Some (Δ, T', sI) ->
+    wfm P (d + #|params|) T -> inst_rel d Ea Eb -> #|bvals| = m ->
+    Box ((tsat g v (List.rev Δ) Ea bvals ↔ tup bvals ∈ dsetp g (subst_instance_valuation pu v) m T Eb) ∧
+         inst_rel (d + m) (tenv g v (List.rev Δ) Ea bvals) (tenvn m Eb (tup bvals))) ×
+    (T' = inst_ty pp pu params (d + m) Tc) × wfm P (d + m + #|params|) Tc.
+  Proof.
+    induction m as [|m IH]; intros d T Δc Tc s Δ T' sI Ea Eb bvals hT hs hw hr hl.
+    - cbn in hT, hs. injection hT as <- <-. injection hs as <- <- _. destruct bvals; [|discriminate].
+      rw !Nat.add_0_r. split; [|split; [reflexivity|exact hw]]. constructor.
+      split; [|exact hr]. split; intros _; [exact empty_in_oneS|exact ttS].
+    - destruct (strip_prods_S _ _ _ _ hT) as (na & sA & sB & A & B & Δc' & -> & hT' & ->).
+      destruct (inst_ty_prod d na sA sB A B) as [sA' [sB' e]]. rw e in hs. cbn in hs.
+      destruct (FixShape.strip_prods_s m (inst_ty pp pu params (S d) B) sB') as [[[Δ0 T0] s0]|] eqn:hs0;
+        cbn in hs; [|discriminate].
+      injection hs as <- <- <-.
+      destruct bvals as [|b bvals]; [discriminate|]. cbn in hl.
+      cbn in hw. apply andb_prop in hw as [hwA hwB].
+      destruct (IH (S d) B Δc' Tc sB' Δ0 T0 s0 (scons b Ea) (scons b Eb) bvals hT' hs0 hwB
+                  (inst_rel_up _ _ _ _ hr) ltac:(lia)) as [[hb12] [h3 h4]].
+      split; [|split].
+      + constructor. destruct hb12 as [h1 h2]. have hA := inst_ty_sem _ _ _ _ hwA hr.
+        rw List.rev_app_distr. cbn [List.rev Datatypes.app tsat tenv decl_body decl_type hd tl].
+        split.
+        * split.
+          -- intros [hb hs']. apply pair_in_dsetp; [exact (transpS (fun X => b ∈ X) hA hb)|exact (fstS h1 hs')].
+          -- intros he. destruct (in_dsetp_prod _ _ _ _ _ _ _ _ _ _ he) as [a [ha [e' [he' ee]]]].
+             destruct (pair_inj _ _ _ _ ee) as [eb ee'].
+             split.
+             ++ refine (transpS (fun X => b ∈ X) (sym hA) _). exact (transpS (fun x => x ∈ _) (sym eb) ha).
+             ++ apply (sndS h1). refine (transpS (fun x => x ∈ _) (sym ee') _).
+                refine (transpS (fun x => e' ∈ dsetp _ _ _ _ (scons x Eb)) (sym eb) he').
+        * replace (d + S m) with (S d + m) by lia.
+          refine (inst_rel_ext _ _ _ _ _ _ _ h2); [intros i; reflexivity|]. intros i. cbn [tenvn tup].
+          refine (trans (tenvn_ext _ _ _ _ (scons_ext _ _ _ _ (sym (pfst_pair _ _)) (fun i => eqS_refl _)) i) _).
+          exact (fequal (fun x => tenvn m _ x i) (sym (psnd_pair _ _))).
+      + rw h3. f_equal. lia.
+      + replace (d + S m) with (S d + m) by lia. exact h4.
+  Qed.
 End InstTy.
 
 End ModelFixOk.
