@@ -523,3 +523,312 @@ Corollary frozen_red1a {Γ t u} : frozen Γ t -> red1a Σ Γ t u -> frozen Γ u.
 Proof. intros [h c] r. exact (fst (frozen_step Γ t h u c r)). Qed.
 
 End Frozen.
+
+(** ** 4. Componentwise reductions of the spine nodes *)
+
+Section Comp.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+(** *** Lists *)
+
+Lemma All2_reds_refl Γ l : All2 (reds_a Σ Γ) l l.
+Proof. induction l; constructor; [exact (rs_refl _)|exact IHl]. Qed.
+
+Lemma All2_reds_trans {Γ l1 l2 l3} : All2 (reds_a Σ Γ) l1 l2 -> All2 (reds_a Σ Γ) l2 l3 -> All2 (reds_a Σ Γ) l1 l3.
+Proof.
+  intros h. induction h as [|x y l l' r h IH] in l3 |- *; intros h'; [exact h'|].
+  inversion h' as [|? z ? l'' r' h'']; subst. constructor; [exact (reds_trans _ r r')|exact (IH _ h'')].
+Qed.
+
+Lemma OnOne2_All2_reds {Γ l l'} : OnOne2 (red1a Σ Γ) l l' -> All2 (reds_a Σ Γ) l l'.
+Proof.
+  induction 1 as [x x' tl r|x tl tl' o IH].
+  - constructor; [exact (rs_step _ _ _ r (rs_refl _))|exact (All2_reds_refl _ _)].
+  - constructor; [exact (rs_refl _)|exact IH].
+Qed.
+
+(** *** λ and Π *)
+
+Lemma reds_lambda_inv Γ na sA sB A B b t : reds_a Σ Γ (tLambda na sA sB A B b) t ->
+  ∑ A' b', (t = tLambda na sA sB A' B b') × reds_a Σ Γ A A' × reds_a Σ (Γ ,, vass na sA A) b b'.
+Proof.
+  intros rs. remember (tLambda na sA sB A B b) as x eqn:Ex. induction rs as [x|x y z r rs IH] in A, b, Ex |- *.
+  - subst. exists A, b. split; [reflexivity|split; exact (rs_refl _)].
+  - subst x. revert IH. remember (tLambda na sA sB A B b) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    + injection Ex0 as -> -> -> -> -> ->. destruct (IH A' b eq_refl) as (A2 & b2 & -> & rA & rb).
+      exists A2, b2. split; [reflexivity|]. split; [exact (rs_step _ _ _ r rA)|].
+      exact (reds_bodies _ (same_bodies_vass _ _ _ _ (same_bodies_refl _)) rb).
+    + injection Ex0 as -> -> -> -> -> ->. destruct (IH A t' eq_refl) as (A2 & b2 & -> & rA & rb).
+      exists A2, b2. split; [reflexivity|]. split; [exact rA|]. exact (rs_step _ _ _ r rb).
+Qed.
+
+Lemma reds_prod_inv Γ na sA sB A B t : reds_a Σ Γ (tProd na sA sB A B) t ->
+  ∑ A' B', (t = tProd na sA sB A' B') × reds_a Σ Γ A A' × reds_a Σ (Γ ,, vass na sA A) B B'.
+Proof.
+  intros rs. remember (tProd na sA sB A B) as x eqn:Ex. induction rs as [x|x y z r rs IH] in A, B, Ex |- *.
+  - subst. exists A, B. split; [reflexivity|split; exact (rs_refl _)].
+  - subst x. revert IH. remember (tProd na sA sB A B) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    + injection Ex0 as -> -> -> -> ->. destruct (IH A' B eq_refl) as (A2 & B2 & -> & rA & rB).
+      exists A2, B2. split; [reflexivity|]. split; [exact (rs_step _ _ _ r rA)|].
+      exact (reds_bodies _ (same_bodies_vass _ _ _ _ (same_bodies_refl _)) rB).
+    + injection Ex0 as -> -> -> -> ->. destruct (IH A B' eq_refl) as (A2 & B2 & -> & rA & rB).
+      exists A2, B2. split; [reflexivity|]. split; [exact rA|]. exact (rs_step _ _ _ r rB).
+Qed.
+
+(** *** Inductives and constructors *)
+
+Lemma reds_ind_inv Γ i u args t : reds_a Σ Γ (tInd i u args) t ->
+  ∑ args', (t = tInd i u args') × All2 (reds_a Σ Γ) args args'.
+Proof.
+  intros rs. remember (tInd i u args) as x eqn:Ex. induction rs as [x|x y z r rs IH] in args, Ex |- *.
+  - subst. exists args. split; [reflexivity|exact (All2_reds_refl _ _)].
+  - subst x. revert IH. remember (tInd i u args) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    injection Ex0 as -> -> ->. destruct (IH args' eq_refl) as (a2 & -> & ra).
+    exists a2. split; [reflexivity|]. exact (All2_reds_trans (OnOne2_All2_reds o) ra).
+Qed.
+
+Lemma reds_construct_inv Γ i k u args t : reds_a Σ Γ (tConstruct i k u args) t ->
+  ∑ args', (t = tConstruct i k u args') × All2 (reds_a Σ Γ) args args'.
+Proof.
+  intros rs. remember (tConstruct i k u args) as x eqn:Ex. induction rs as [x|x y z r rs IH] in args, Ex |- *.
+  - subst. exists args. split; [reflexivity|exact (All2_reds_refl _ _)].
+  - subst x. revert IH. remember (tConstruct i k u args) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    injection Ex0 as -> -> -> ->. destruct (IH args' eq_refl) as (a2 & -> & ra).
+    exists a2. split; [reflexivity|]. exact (All2_reds_trans (OnOne2_All2_reds o) ra).
+Qed.
+
+(** *** Recursive blocks *)
+
+(** The components of a block reduce, the bodies under the block's
+    context (let-free, so any block of the same length gives the same
+    bodies). *)
+Definition fix_comp (Γ : context) (m m' : mfixpoint) : Type :=
+  (#|m| = #|m'|) ×
+  (forall k d d', nth_error m k = Some d -> nth_error m' k = Some d' ->
+     ((d'.(dname), d'.(dsort), d'.(rarg)) = (d.(dname), d.(dsort), d.(rarg))) ×
+     reds_a Σ Γ d.(dtype) d'.(dtype) × reds_a Σ (Γ ,,, fix_context m) d.(dbody) d'.(dbody)).
+
+Lemma fix_context_assumptions m : ValueOrigin.assumptions (fix_context m).
+Proof.
+  unfold fix_context, ValueOrigin.assumptions. apply Forall_rev. unfold mapi.
+  assert (H : forall (f : nat -> def sort term -> context_decl) l k, (forall i d, decl_body (f i d) = None) ->
+    Forall (fun d => decl_body d = None) (mapi_rec f l k)).
+  { intros f l. induction l as [|a l IH]; intros k Hf; cbn; constructor; auto. }
+  apply H. intros; reflexivity.
+Qed.
+
+Lemma fix_context_bodies Γ m m' : #|m| = #|m'| -> same_bodies (Γ ,,, fix_context m) (Γ ,,, fix_context m').
+Proof.
+  intros e. apply same_bodies_app_r; [|rewrite !fix_context_length; exact e].
+  apply same_bodies_assumptions; [apply fix_context_assumptions|apply fix_context_assumptions|].
+  rewrite !fix_context_length; exact e.
+Qed.
+
+Lemma fix_comp_refl Γ m : fix_comp Γ m m.
+Proof.
+  split; [reflexivity|]. intros k d d' E E'. rewrite E in E'. injection E' as <-.
+  split; [reflexivity|]. split; exact (rs_refl _).
+Qed.
+
+Lemma fix_comp_trans {Γ m1 m2 m3} : fix_comp Γ m1 m2 -> fix_comp Γ m2 m3 -> fix_comp Γ m1 m3.
+Proof.
+  intros [e1 h1] [e2 h2]. split; [lia|]. intros k d d'' E E''.
+  assert (Hk : k < #|m2|) by (apply nth_error_Some_length in E; lia).
+  destruct (nth_error m2 k) as [d'|] eqn:E'; [|apply nth_error_None in E'; lia].
+  destruct (h1 k d d' E E') as (n1 & t1 & b1). destruct (h2 k d' d'' E' E'') as (n2 & t2 & b2).
+  split; [congruence|]. split; [exact (reds_trans _ t1 t2)|].
+  exact (reds_trans _ b1 (reds_bodies _ (fix_context_bodies Γ m2 m1 ltac:(lia)) b2)).
+Qed.
+
+Lemma fix_comp_ty {Γ m m'} : OnOne2 (fun d d' => red1a Σ Γ d.(dtype) d'.(dtype) ×
+    (d.(dname), d.(dsort), d.(dbody), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dbody), d'.(rarg))) m m' ->
+  fix_comp Γ m m'.
+Proof.
+  intros o. split; [exact (OnOne2_length o)|]. intros k d d' E E'.
+  destruct (OnOne2_nth o k d E) as (d2 & E2 & [<-|[r e]]); rewrite E2 in E'; injection E' as <-.
+  - split; [reflexivity|]. split; exact (rs_refl _).
+  - injection e as e1 e2 e3 e4. split; [rewrite e1, e2, e4; reflexivity|].
+    split; [exact (rs_step _ _ _ r (rs_refl _))|]. rewrite e3. exact (rs_refl _).
+Qed.
+
+Lemma fix_comp_body {Γ m m'} : OnOne2 (fun d d' => red1a Σ (Γ ,,, fix_context m) d.(dbody) d'.(dbody) ×
+    (d.(dname), d.(dsort), d.(dtype), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dtype), d'.(rarg))) m m' ->
+  fix_comp Γ m m'.
+Proof.
+  intros o. split; [exact (OnOne2_length o)|]. intros k d d' E E'.
+  destruct (OnOne2_nth o k d E) as (d2 & E2 & [<-|[r e]]); rewrite E2 in E'; injection E' as <-.
+  - split; [reflexivity|]. split; exact (rs_refl _).
+  - injection e as e1 e2 e3 e4. split; [rewrite e1, e2, e4; reflexivity|].
+    split; [rewrite e3; exact (rs_refl _)|]. exact (rs_step _ _ _ r (rs_refl _)).
+Qed.
+
+Lemma reds_fix_inv Γ m i t : reds_a Σ Γ (tFix m i) t -> ∑ m', (t = tFix m' i) × fix_comp Γ m m'.
+Proof.
+  intros rs. remember (tFix m i) as x eqn:Ex. induction rs as [x|x y z r rs IH] in m, Ex |- *.
+  - subst. exists m. split; [reflexivity|exact (fix_comp_refl _ _)].
+  - subst x. revert IH. remember (tFix m i) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    + destruct (mkApps_fix_inj (l' := []) Ex0) as (-> & -> & ->). cbn in e0. destruct narg; discriminate.
+    + injection Ex0 as -> ->. destruct (IH mfix' eq_refl) as (m2 & -> & c).
+      exists m2. split; [reflexivity|]. exact (fix_comp_trans (fix_comp_ty o) c).
+    + injection Ex0 as -> ->. destruct (IH mfix' eq_refl) as (m2 & -> & c).
+      exists m2. split; [reflexivity|]. exact (fix_comp_trans (fix_comp_body o) c).
+Qed.
+
+Lemma reds_cofix_inv Γ m i t : reds_a Σ Γ (tCoFix m i) t -> ∑ m', (t = tCoFix m' i) × fix_comp Γ m m'.
+Proof.
+  intros rs. remember (tCoFix m i) as x eqn:Ex. induction rs as [x|x y z r rs IH] in m, Ex |- *.
+  - subst. exists m. split; [reflexivity|exact (fix_comp_refl _ _)].
+  - subst x. revert IH. remember (tCoFix m i) as x0 eqn:Ex0. revert Ex0.
+    destruct r; intros Ex0 IH; try discriminate; try mkneq.
+    + injection Ex0 as -> ->. destruct (IH mfix' eq_refl) as (m2 & -> & c).
+      exists m2. split; [reflexivity|]. exact (fix_comp_trans (fix_comp_ty o) c).
+    + injection Ex0 as -> ->. destruct (IH mfix' eq_refl) as (m2 & -> & c).
+      exists m2. split; [reflexivity|]. exact (fix_comp_trans (fix_comp_body o) c).
+Qed.
+
+End Comp.
+
+(** *** Application spines *)
+
+Section Apps.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+Lemma whne_fix_nf Γ m i args : EngineSpec.whne_s Σ Γ (mkApps (tFix m i) args) -> fix_nf m i args.
+Proof.
+  intros H. remember (mkApps (tFix m i) args) as x eqn:Ex. revert Ex.
+  destruct H; intros Ex; try mkneq.
+  - symmetry in Ex. destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & _ & -> & _).
+    unfold isFixApp in e. rewrite head_mkApps in e. discriminate.
+  - destruct (mkApps_fix_inj (l := []) Ex) as (_ & _ & <-). intros n0 ? ? _ N. destruct n0; discriminate.
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). intros narg' fn' arg U N _. rewrite e in U.
+    injection U as <- _. rewrite nth_error_map, N in e0. discriminate.
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). intros narg' fn' arg U N _. rewrite e in U.
+    injection U as <- _. rewrite nth_error_map, N in e0. injection e0 as <-. exact (isConstruct_whne _ _ _ H).
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). intros narg' fn' arg U N R. rewrite e in U.
+    injection U as <- _. rewrite e0 in N. injection N as <-. exfalso. congruence.
+Qed.
+
+(** A step of a neutral application is a congruence step. *)
+Lemma app_step_whne Γ na sA sB A B f a u : EngineSpec.whne_s Σ Γ (tApp na sA sB A B f a) ->
+  red1a Σ Γ (tApp na sA sB A B f a) u ->
+  (∑ f', (u = tApp na sA sB A B f' a) × red1a Σ Γ f f') + (∑ a', (u = tApp na sA sB A B f a') × red1a Σ Γ a a').
+Proof.
+  intros H r. remember (tApp na sA sB A B f a) as x eqn:Ex. revert Ex H. destruct r; intros Ex H; try discriminate.
+  - injection Ex as -> -> -> -> -> <- ->. exfalso. pose proof (whne_hkind _ _ _ H) as E.
+    rewrite hkind_app in E. unfold hkind in E. cbn in E. lia.
+  - exfalso. subst. pose proof (whne_fix_nf _ _ _ _ H) as Hnf.
+    unfold is_constructor in e0. rewrite nth_error_map, e1 in e0. cbn [option_map] in e0.
+    pose proof (Hnf narg fn arg e e1 e2). congruence.
+  - injection Ex as -> -> -> -> -> -> ->. left. exists f'. split; [reflexivity|exact r].
+  - injection Ex as -> -> -> -> -> -> ->. right. exists a'. split; [reflexivity|exact r].
+Qed.
+
+Lemma reds_app_frozen Γ na sA sB A B f a t : frozen (Σ := Σ) Γ (tApp na sA sB A B f a) ->
+  reds_a Σ Γ (tApp na sA sB A B f a) t ->
+  ∑ f' a', (t = tApp na sA sB A B f' a') × reds_a Σ Γ f f' × reds_a Σ Γ a a'.
+Proof.
+  intros Hz rs. remember (tApp na sA sB A B f a) as x eqn:Ex. induction rs as [x|x y z r rs IH] in f, a, Ex, Hz |- *.
+  - subst. exists f, a. split; [reflexivity|split; exact (rs_refl _)].
+  - subst x. pose proof (frozen_red1a wfΣ Hz r) as Hz'.
+    destruct (app_step_whne _ _ _ _ _ _ _ _ _ (fst Hz) r) as [(f1 & -> & r1)|(a1 & -> & r1)].
+    + destruct (IH f1 a eq_refl Hz') as (f2 & a2 & -> & rf & ra). exists f2, a2.
+      split; [reflexivity|]. split; [exact (rs_step _ _ _ r1 rf)|exact ra].
+    + destruct (IH f a1 eq_refl Hz') as (f2 & a2 & -> & rf & ra). exists f2, a2.
+      split; [reflexivity|]. split; [exact rf|exact (rs_step _ _ _ r1 ra)].
+Qed.
+
+(** Rigid heads (no head rule, whatever their arguments): applications of
+    sorts, products, inductives, constructors and cofixpoints. *)
+Inductive rigid : term -> Type :=
+| rg_sort s : rigid (tSort s)
+| rg_prod na sA sB A B : rigid (tProd na sA sB A B)
+| rg_ind i u args : rigid (tInd i u args)
+| rg_construct i k u args : rigid (tConstruct i k u args)
+| rg_cofix m i : rigid (tCoFix m i)
+| rg_app na sA sB A B f a : rigid f -> rigid (tApp na sA sB A B f a).
+
+Lemma rigid_hkind f : rigid f -> hkind f = 5.
+Proof. induction 1; try reflexivity. rewrite hkind_app. exact IHX. Qed.
+
+Lemma app_step_rigid Γ na sA sB A B f a u : rigid f ->
+  red1a Σ Γ (tApp na sA sB A B f a) u ->
+  (∑ f', (u = tApp na sA sB A B f' a) × red1a Σ Γ f f') + (∑ a', (u = tApp na sA sB A B f a') × red1a Σ Γ a a').
+Proof.
+  intros H r. remember (tApp na sA sB A B f a) as x eqn:Ex. revert Ex H. destruct r; intros Ex H; try discriminate.
+  - injection Ex as -> -> -> -> -> <- ->. exfalso. inversion H.
+  - exfalso. symmetry in Ex. destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ (eq_sym Ex)) as (args' & y & _ & -> & _).
+    pose proof (rigid_hkind _ H) as E. rewrite hkind_fix in E. discriminate.
+  - injection Ex as -> -> -> -> -> -> ->. left. exists f'. split; [reflexivity|exact r].
+  - injection Ex as -> -> -> -> -> -> ->. right. exists a'. split; [reflexivity|exact r].
+Qed.
+
+Lemma rigid_red1a Γ f f' : rigid f -> red1a Σ Γ f f' -> rigid f'.
+Proof.
+  intros H. induction H in f' |- *; intros r.
+  - remember (tSort s) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; mkneq.
+  - remember (tProd na sA sB A B) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq;
+      apply rg_prod.
+  - remember (tInd i u args) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq; apply rg_ind.
+  - remember (tConstruct i k u args) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq;
+      apply rg_construct.
+  - remember (tCoFix m i) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq;
+      apply rg_cofix.
+  - destruct (app_step_rigid _ _ _ _ _ _ _ _ _ H r) as [(f1 & -> & r1)|(a1 & -> & _)].
+    + exact (rg_app _ _ _ _ _ _ _ (IHrigid _ r1)).
+    + exact (rg_app _ _ _ _ _ _ _ H).
+Qed.
+
+Lemma reds_app_rigid Γ na sA sB A B f a t : rigid f -> reds_a Σ Γ (tApp na sA sB A B f a) t ->
+  ∑ f' a', (t = tApp na sA sB A B f' a') × reds_a Σ Γ f f' × reds_a Σ Γ a a'.
+Proof.
+  intros Hz rs. remember (tApp na sA sB A B f a) as x eqn:Ex. induction rs as [x|x y z r rs IH] in f, a, Ex, Hz |- *.
+  - subst. exists f, a. split; [reflexivity|split; exact (rs_refl _)].
+  - subst x. destruct (app_step_rigid _ _ _ _ _ _ _ _ _ Hz r) as [(f1 & -> & r1)|(a1 & -> & r1)].
+    + destruct (IH f1 a (rigid_red1a _ _ _ Hz r1) eq_refl) as (f2 & a2 & -> & rf & ra). exists f2, a2.
+      split; [reflexivity|]. split; [exact (rs_step _ _ _ r1 rf)|exact ra].
+    + destruct (IH f a1 Hz eq_refl) as (f2 & a2 & -> & rf & ra). exists f2, a2.
+      split; [reflexivity|]. split; [exact rf|exact (rs_step _ _ _ r1 ra)].
+Qed.
+
+(** *** Projections *)
+
+Lemma proj_step_frozen Γ p u pars s c y : frozen (Σ := Σ) Γ (tProj p u pars s c) ->
+  red1a Σ Γ (tProj p u pars s c) y -> ∑ c', (y = tProj p u pars s c') × red1a Σ Γ c c'.
+Proof.
+  intros [H Hco] r.
+  assert (Hc : EngineSpec.whne_s Σ Γ c).
+  { remember (tProj p u pars s c) as x eqn:Ex. revert Ex Hco. destruct H; intros Ex Hco; try discriminate; try mkneq.
+    - injection Ex as -> -> -> -> ->. exact H.
+    - injection Ex as -> -> -> -> <-. exfalso. exact (Hco (ValueWhnf.vch_proj_cofix _ _ _ _ _ _ _ _ _)). }
+  remember (tProj p u pars s c) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+  - injection Ex as -> -> -> -> <-. exfalso. exact (whne_not_cofix _ _ _ _ _ Hc).
+  - injection Ex as -> -> -> -> <-. exfalso. exact (whne_not_construct _ _ _ _ _ _ Hc).
+  - injection Ex as -> -> -> -> ->. exists c'. split; [reflexivity|exact r].
+Qed.
+
+Lemma reds_proj_frozen Γ p u pars s c t : frozen (Σ := Σ) Γ (tProj p u pars s c) ->
+  reds_a Σ Γ (tProj p u pars s c) t -> ∑ c', (t = tProj p u pars s c') × reds_a Σ Γ c c'.
+Proof.
+  intros Hz rs. remember (tProj p u pars s c) as x eqn:Ex. induction rs as [x|x y z r rs IH] in c, Ex, Hz |- *.
+  - subst. exists c. split; [reflexivity|exact (rs_refl _)].
+  - subst x. pose proof (frozen_red1a wfΣ Hz r) as Hz'.
+    destruct (proj_step_frozen _ _ _ _ _ _ _ Hz r) as (c1 & -> & r1).
+    destruct (IH c1 eq_refl Hz') as (c2 & -> & rc). exists c2. split; [reflexivity|exact (rs_step _ _ _ r1 rc)].
+Qed.
+
+End Apps.
