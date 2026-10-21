@@ -61,8 +61,9 @@
     of a record through the table ([expr_step]).
 
     The printer ([print_term]) memoizes names (per prefix id and
-    component) and levels (per [llevel] record), so a kername or a
-    universe used twice is printed once; expressions are not shared.  The
+    component) and levels (per [llevel] record, in buckets by the
+    record's first id), so a kername or a universe used twice is printed
+    once; expressions are not shared.  The
     printer state [wstate] holds the memo tables, the next ids and the
     output lines in reverse.
 
@@ -843,19 +844,53 @@ Proof.
   all: apply SMapF.empty_o.
 Qed.
 
-Fixpoint lmemo_find (m : list (llevel * N)) (l : llevel) : option N :=
+(** Level records, in buckets by their first id, so that a lookup only
+    compares the records that share it. *)
+Definition lmemo : Type := PositiveMap.t (list (llevel * N)).
+
+Definition lbucket (l : llevel) : positive :=
+  match l with
+  | LSucc a | LMax a _ | LIMax a _ | LParam a => N.succ_pos a
+  end.
+
+Fixpoint lassoc (m : list (llevel * N)) (l : llevel) : option N :=
   match m with
   | [] => None
-  | (l', i) :: m => if llevel_eqb l l' then Some i else lmemo_find m l
+  | (l', i) :: m => if llevel_eqb l l' then Some i else lassoc m l
   end.
+
+Definition lmemo_find (m : lmemo) (l : llevel) : option N :=
+  match PositiveMap.find (lbucket l) m with
+  | Some b => lassoc b l
+  | None => None
+  end.
+
+Definition lmemo_add (m : lmemo) (l : llevel) (i : N) : lmemo :=
+  let b := match PositiveMap.find (lbucket l) m with Some b => b | None => [] end in
+  PositiveMap.add (lbucket l) ((l, i) :: b) m.
+
+Lemma lmemo_find_add m l i l' :
+  lmemo_find (lmemo_add m l i) l' = if llevel_eqb l' l then Some i else lmemo_find m l'.
+Proof.
+  unfold lmemo_find, lmemo_add.
+  destruct (Pos.eqb_spec (lbucket l') (lbucket l)) as [e|ne].
+  - rewrite e, PositiveMap.gss. cbn [lassoc].
+    destruct (llevel_eqb l' l); [reflexivity|].
+    now destruct (PositiveMap.find (lbucket l) m).
+  - rewrite PositiveMap.gso by exact ne. destruct (llevel_eqb l' l) eqn:el; [|reflexivity].
+    apply llevel_eqb_spec in el as ->. contradiction.
+Qed.
+
+Lemma lmemo_find_empty l : lmemo_find (PositiveMap.empty _) l = None.
+Proof. unfold lmemo_find. now rewrite PositiveMap.gempty. Qed.
 
 Record wstate := mk_wstate {
   w_names : nmemo; w_next_name : N;
-  w_levels : list (llevel * N); w_next_level : N;
+  w_levels : lmemo; w_next_level : N;
   w_next_expr : N;
   w_out : list json }.
 
-Definition empty_wstate : wstate := mk_wstate (PositiveMap.empty _) 1 [] 1 0 [].
+Definition empty_wstate : wstate := mk_wstate (PositiveMap.empty _) 1 (PositiveMap.empty _) 1 0 [].
 
 Abbreviation W B := (wstate -> wstate * B).
 
@@ -874,7 +909,7 @@ Definition emit_llevel (l : llevel) (ws : wstate) : wstate * N :=
   | Some i => (ws, i)
   | None =>
     let i := w_next_level ws in
-    (mk_wstate (w_names ws) (w_next_name ws) ((l, i) :: w_levels ws) (N.succ i)
+    (mk_wstate (w_names ws) (w_next_name ws) (lmemo_add (w_levels ws) l i) (N.succ i)
        (w_next_expr ws) (jenc c_term_line (TLLevel i l) :: w_out ws), i)
   end.
 
@@ -1152,7 +1187,7 @@ Proof.
   split; [reflexivity|]. split; [reflexivity|]. split; [reflexivity|]. split; [exact empty_table_wf|].
   split; cbn.
   - intros p c i e. unfold nmemo_find in e. now rewrite PositiveMap.gempty in e.
-  - discriminate.
+  - intros l i e. now rewrite lmemo_find_empty in e.
 Qed.
 
 Lemma rev_append_app {X} (l1 l2 acc : list X) :
@@ -1359,7 +1394,7 @@ Section Prints.
       + refine (conj n1 (conj _ (conj n3 (conj twf2 _)))); [reflexivity|].
         * pose proof x2 as (xn & xc & xe). split; cbn [fst w_names w_levels].
           -- intros p c j e. destruct (mn _ _ _ e) as (q & e1 & e2). exists q. split; auto.
-          -- intros l' j e. cbn [lmemo_find] in e. destruct (llevel_eqb l' l) eqn:el.
+          -- intros l' j e. rewrite lmemo_find_add in e. destruct (llevel_eqb l' l) eqn:el.
              ++ apply llevel_eqb_spec in el as ->. injection e as <-. split; [exact hi0|].
                 exists ch. split; [rewrite chain_of_add by exact hi0; now rewrite N.eqb_refl|].
                 now apply (chain_step_ext tb1).
