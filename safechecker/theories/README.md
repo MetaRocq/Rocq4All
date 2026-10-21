@@ -332,13 +332,23 @@ erasure. `PCUICPositivityTypedReduction.v` embeds those steps into certified
 normalization and proves strict rank decreases for reduction and product
 children. `PCUICPositivityStaged.v` reflects typed reductions and positivity
 from a pending-arities environment into its completed prefix, retaining typing
-in the staged environment. Sixteen execution regressions cover transparent
-aliases, negative occurrences, declared fix relevance, arities and local lets.
-The reverse reduction theorem, general positivity domain/correctness theorems,
-and public total positivity API remain unfinished.
+in the staged environment. `TemplateDirectPositivityReflection.v` proves the
+reverse reduction theorem for typed inputs. `TemplateDirectPositivityTotal.v`
+uses those ranks to prove termination and exposes a total boolean API whose
+source witnesses and normalization certificates are confined to Prop.
+`TemplateDirectPositivityCorrectness.v` and `TemplateDirectPositivityCompleteness.v`
+prove acceptance soundness and completeness against the kernel positivity rules;
+`TemplateDirectPositivityAPI.v` packages both specifications and staged-prefix
+soundness. `TemplateDirectBlockPositivity.v` checks encoded constructor lists,
+reflects their positivity to the prefix, and combines constructor evidence with
+positivity to discharge the kernel's `on_constructor` obligation.
+Nineteen Rocq regressions cover transparent aliases, negative occurrences,
+declared fix relevance, arities, local lets and the public total API. Extraction
+passes 140 smoke checks across 309 OCaml files, including eleven total-positivity
+checks; the theorem audit introduces no additional assumptions.
 
-Block-wide positivity and final inductive assembly
-still need to connect this constructor checker to the environment walk. The
+Final inductive assembly still needs to connect the checked constructor,
+positivity, sort and projection metadata to the environment walk. The
 existing recovery pipeline remains available. A concrete certified
 Template guard is also pending. Primitive typing is disabled in the current
 PCUIC specification, so the checker rejects primitive literals and arrays.

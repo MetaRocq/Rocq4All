@@ -231,6 +231,12 @@ theories/PCUICPositivityTypedReduction.v
 theories/PCUICPositivityStaged.v
 theories/TemplateDirectPositivity.v
 theories/TemplateDirectPositivityReduction.v
+theories/TemplateDirectPositivityReflection.v
+theories/TemplateDirectPositivityTotal.v
+theories/TemplateDirectPositivityCorrectness.v
+theories/TemplateDirectPositivityCompleteness.v
+theories/TemplateDirectPositivityAPI.v
+theories/TemplateDirectBlockPositivity.v
 theories/TemplateDirectPositivityTests.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectArityTests.v
