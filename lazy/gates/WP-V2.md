@@ -1220,3 +1220,13 @@ Decisions taken without Fable (user's instruction), with their costs.
   diverge at n'.  Cost: one readback of the answer per call — the same
   order as `vwhnfc`'s own last `vstep`, which already reads it back
   (could be shared).  Alternative not taken: a bot-strict ILLazyMono.
+- **Done:** B (VGFrozen 23086b7a3, VGHeadFixed 1be9eea5b, VGIdem
+  5b310a8b1, VGLoadTotal be4f007e2, VGViewHolds b0dc8a68e).  OPEN:
+  `view_holds` at δ off on a BODIED bottom atom (HConst/HLevel): the rep
+  witness is not `whne_s`, so `Red1aSpine.frozen` does not make its
+  reduction componentwise; per child only `r_i →*a u_i`, `trans u_i =
+  trans t_i`.  VGViewHolds has `view_holds_c_on` (δ on) and
+  `view_holds_c_gen` (view or δ-off flex).  Route in flight (helper F):
+  SELF-WITNESS — `tdec` mirrors `trbw` (S1 `trbw_tdec`), so a held `v`'s
+  readback is `canon (trans t)` and `t` is its own witness (`rs_refl`)
+  (S2); children then hold t's own subterms (S3).  No frozen witness.
