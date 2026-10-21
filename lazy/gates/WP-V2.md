@@ -1282,3 +1282,100 @@ If none is accepted, a v6 LIMIT (view_holds at δ off only on rigid
 heads, the driver unfolding a flex pair before comparing) would remove
 the kernel's "same constant, compare args first" step: a real
 performance departure.
+
+## 15. WP-V3 run 9 (LazyValueM view_holds, R1; takeover of run 8, 2026-10-21; spec v6.13)
+
+Decision (user): **R1**, the kernel's discipline: at δ off the witness
+reduction of a held value fires no δ (no constant, no let-variable of the
+context).  If R1 turns out infeasible: report before R2.
+
+### Design R1-nb (decided; costs recorded)
+
+- **δ-free = reduction in the body-stripped environment.**  `nb Σ`: Σ
+  with every constant's `cst_body := None`; `nbc Γ`: Γ with every
+  `decl_body := None`.  A δ-free annotated step is `red1a (nb Σ) (nbc Γ)`
+  (under binders the context grows as usual: a LOCAL let may still
+  unfold, which is not δ of the kernel's `RedFlags.fDELTA` on a global
+  or a section/context variable; the frozen spine never goes under a
+  binder).  Ast side alike: `nb_t decls`, `nbc_t Γt`.
+  Kernel: `conversion.ml` at `RedFlags` without δ reduces in the same
+  environment and never consults a body; reduction in the stripped
+  environment is that reduction by definition (`CClosure`'s
+  `ref_value_cache` answers `None` for every constant).  Why not a
+  δ-flagged copy of `red1a`/`red1t`: the reflection (LazyReflect
+  Section Reflect, 600 lines), the origin (OriginSyntactic, 350 lines)
+  and the frozen-spine theory are generic in the environment, so the
+  stripped one INSTANTIATES them; a flagged copy would duplicate them.
+  Cost: transfer lemmas (lookups, the translation's independence of
+  constant bodies, `front_hyps`, `translated`, `origin_ready`).
+- **The invariant.**  `vholds` keeps its shape; only the witness chain of
+  `rep_c` is read in `renv P Σ Γr := if vp_delta P then (Σ, Γr) else
+  (nb Σ, nbc Γr)`.  Typing stays at `Σ, Γr`; consumers include the chain
+  into `reds_a Σ Γr` (`red1a (nb Σ) (nbc Γ ,,, Δ) ⊆ red1a Σ (Γ ,,, Δ)`).
+  `holds_clos` unchanged (closure chains need not be δ-free: every
+  value produced from a closure is re-witnessed by its own decoding).
+- **Producers at δ off.**  Every holds-producing clause re-chooses the
+  witness as the value's decoding `r`; its chain `r →* t` is the
+  readback reduction (`trbw_sound` at `twf (vF P)`, `vF P = nodelta lp_F`):
+  reflected by `canon_ired_nd` (IL `ired (nodelta F)` ⇒ Template `redt`
+  in `nb_t, nbc_t` by `LazyReflect.ired_trans` INSTANTIATED there (with
+  `front_hyps` transferred: `fh_delta` holds as both sides are false) ⇒
+  `red1a (nb Σ) (nbc Γ)` by `origin_syntactic` at `nb Σ`).
+  load/fresh/goal: `rs_refl`.  unfold1: its head δ is in the conversion
+  `t ≡ t'` of the clause, not in the new witness chain.  lift/conv_ctx:
+  lift at `nb`, Γr kept.
+- **view_holds at δ off.**  The decoding `r` of a held δ-off weak head
+  `v` is `whne_s (nb Σ) (nbc Γr)` (bodied atoms are rigid there):
+  `vflex_head Σ Γ u0 ⇒ whne_s (nb Σ) (nbc Γ) u0` (as is `whne_s Σ Γ`) ⇒
+  `fne_t (nb_t) (nbc_t)` (erasure at nb) ⇒ `tdec_fne` (generic in decls)
+  ⇒ `whne_s (nb Σ)` of `r` (origin at nb).  Then the frozen-spine
+  theory at `(nb Σ, nbc Γr)` makes `r →* t` componentwise and the
+  eager VHn proof applies, its chains read in `renv`.
+
+### Work split (files; helpers own their files)
+
+- **N-A `VGNb.v`** (PCUIC): `nb`, `nbc`, `renv`; declared_* transfer;
+  `red1a_nb_incl`/`reds_nb_incl`; `translated_nb`; `trans_local_nbc`;
+  `origin_ready_nb`; `whne_s_nb` (from `whne_s Σ Γ` and from
+  `vflex_head Σ Γ`), no cofix head; `decl_inj` for `nb Σ`.
+- **N-B `LazyNb.v`** (Ast): `nb_t`, `nbc_t`; `trans_at`/`leaves_at`/
+  `rfrag`/`brfrag`/`case_view` independent of constant bodies; lookups;
+  `front_hyps` transfer; `ired_trans_nb`.
+- **N-C `VGSpine.v`**: `Red1aSpine` with `wf Σ` replaced by the
+  injectivity it uses (`decl_inj`), so it instantiates at `nb Σ`.
+- **N-D `VGNbRed.v`**: `canon_ired_nd`, `rep_of_ired_nd`, `whne_s_origin_nb`,
+  `frozen_erase_nb`, `frozen_origin_nb`.
+- **N-E** the invariant change through VGInstance … VGUnfold1 (one
+  agent, sequential: the files depend on each other).
+- **N-F** VGViewHolds' Spine section over `renv`; `view_holds_c` for both
+  modes; ValueLazy's `view_holds`; ascription.
+
+### Done (run 9; commits f317a84ac … 29413d84e; `make` green incl. ValueEager, no Admitted)
+
+- R1-nb as designed above.  Files: LazyNbDefs/LazyNb (`ired_trans_nb`,
+  `front_hyps_nb`, `trans_at_nb`, `leaves_at_nb`), VGNbDefs/VGNb
+  (`red1a_nb_incl`, `translated_nb`, `origin_ready_nb`, `whne_s_nb`,
+  `vflex_whne_nb` — needs typing: an undeclared inductive under a flex
+  case is `vflex_head` but not `whne_s`), VGDeclInj, VGSpine (Red1aSpine
+  under `decl_inj`; injectivity was all it used), VGRename (renaming
+  with typing in Σ and reduction in Σk), VGNbRed (`canon_ired_nd`,
+  `reds_lift_nb'`, `frozen_erase_nb`, `frozen_origin_nb`,
+  `flex_frozen_nb`, `whne_frozen_nb`).
+- Invariant: `renvb b Σ Γ`, `renv P`, `rep_k`; vholds' chain in `renv P`.
+  VGFrozen's Bridge section moved to VGWhnf (import cycle).
+- VGViewHolds: Child/Spine/Rigid uniform over `(Σk, Γk) := renv P Σ Γr`;
+  `view_holds_c` mode-free (no δ-off escape).  ValueLazy: `view_holds`;
+  `Module LazyValueM_check : VALUE_ENGINE := LazyValueM.`; Print
+  Assumptions: guard_checking, guard_checking_correct, proof_irrelevance,
+  primitive types.  ValueLazy.v: 68.9 s / 1.68 GB (scratch with
+  view_holds admitted: 89 s / 1.77 GB; Eager 12 s; the value_u trick was
+  not extended — not investigated).
+- `Module VDL := ValueDriverVerdict LazyValueM` (scratch, driver files
+  copied read-only from lv-final's worktree, identical spec v6.13):
+  Print Assumptions of `template_direct_acceptance_sound_value` and
+  `template_direct_verdict_value`: 36 each (= term level).  The VDL
+  file alone: 214 s / 4.45 GB (functor application over LazyValueM).  Scratch:
+  scratchpad `v3l-vdl/`, script `v3l-vdl.sh`, log `v3l-vdl.log`.
+- Departures added: δ-off witness chains are read in the body-stripped
+  environment (kernel: no body consulted at δ off — same reduction);
+  cost: transfer lemmas and copies (VGSpine, VGRename, whne_s_origin_nb).

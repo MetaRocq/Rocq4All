@@ -145,7 +145,7 @@ Proof.
     by (unfold ILDecode.dsubst; rewrite IL.isubst_nil; symmetry;
         exact (canon_strip (decls := declarations) (vtbd (Pn a) #|Γ|) LazyFront.strict_policy (trans u))).
   rewrite Emr in HR.
-  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr _ (vF_le (Pn a)) hu HL Hw HdU HR)
+  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr (vp_delta (Pn a)) hu HL Hw HdU HR)
     as (x & Hx & [(u' & -> & _ & r & hu' & HL' & _)]).
   constructor. exists u'. split; [exact Hx|]. split; [exact r|]. split; [exact hu'|exact HL'].
 Qed.

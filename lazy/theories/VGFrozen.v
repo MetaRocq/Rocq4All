@@ -32,7 +32,7 @@ From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyIn
 From MetaRocq.Lazy Require EngineSpec LazyFront LazyReadback LazyReadbackFacts LazyReadbackWhnf LazyReadbackTrans.
 From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic OriginReady OriginTyped Normalization ValueRep
   Red1aMeta ValueCofix.
-From MetaRocq.Lazy Require ValueWhnf VGWhnf Red1aSpine.
+From MetaRocq.Lazy Require ValueWhnf Red1aSpine.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -516,32 +516,5 @@ Qed.
 
 End Tdec.
 
-(** ** 4. Bridge: [VGWhnf]'s cofixpoint head is [ValueWhnf]'s
-
-    [Red1aSpine.frozen] is stated with [ValueWhnf.vcofix_head]; the generic
-    engine's [whnf] excludes [VGWhnf.vcofix_head] (the same inductive,
-    copied).  The two are interderivable. *)
-
-Section Bridge.
-Context {cf : checker_flags} {Σ : global_env_ext} (Γ : context).
-
-Lemma vcofix_head_to_old t : VGWhnf.vcofix_head Σ Γ t -> ValueWhnf.vcofix_head Σ Γ t.
-Proof.
-  induction 1; [eapply ValueWhnf.vch_proj_cofix|eapply ValueWhnf.vch_app|eapply ValueWhnf.vch_case
-    |eapply ValueWhnf.vch_proj|eapply ValueWhnf.vch_fix]; eauto.
-Qed.
-
-Lemma vcofix_head_of_old t : ValueWhnf.vcofix_head Σ Γ t -> VGWhnf.vcofix_head Σ Γ t.
-Proof.
-  induction 1; [eapply VGWhnf.vch_proj_cofix|eapply VGWhnf.vch_app|eapply VGWhnf.vch_case
-    |eapply VGWhnf.vch_proj|eapply VGWhnf.vch_fix]; eauto.
-Qed.
-
-Lemma frozen_of_vg t : EngineSpec.whne_s Σ Γ t -> (VGWhnf.vcofix_head Σ Γ t -> False) ->
-  Red1aSpine.frozen (Σ := Σ) Γ t.
-Proof. intros Hne Hco. split; [exact Hne|]. intros c. exact (Hco (vcofix_head_of_old _ c)). Qed.
-
-Lemma frozen_vg_nco t : Red1aSpine.frozen (Σ := Σ) Γ t -> VGWhnf.vcofix_head Σ Γ t -> False.
-Proof. intros [_ Hco] c. exact (Hco (vcofix_head_to_old _ c)). Qed.
-
-End Bridge.
+(* The bridge to [VGWhnf.vcofix_head] ([frozen_of_vg], [frozen_vg_nco]) lives in [VGWhnf]
+   (R1-nb: [VGInstance] needs [VGNbRed], which needs this file). *)

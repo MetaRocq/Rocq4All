@@ -35,7 +35,8 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
   LazyFrontOk LazyFrontFacts LazyFrontEnv LazyFrontTotal LazyEngineProofs LazyEngineImpl OriginSyntactic ValueDepth.
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
-From MetaRocq.Lazy Require Import ValueOrigin ValueRep.
+From MetaRocq.Lazy Require Import ValueOrigin ValueRep VGNbDefs.
+From MetaRocq.Lazy Require VGNbRed.
 From MetaRocq.Lazy Require Red1aRename Red1aCtx Normalization.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 
@@ -125,6 +126,36 @@ Definition vctx_ok (decls : Ast.Env.global_declarations) (P : vprog) (Γ : conte
   LazyEngine.reduce_front (vp_fuel P) (vp_decls P) (vp_ctx P) (vp_goal P) = Some (vp_P P) /\
   exists Γ0 Δ, Γ = Γ0 ,,, Δ /\ trans_local Γ0 = vp_ctx P /\ assumptions Δ.
 
+(** The environment the witness chain of a held value is read in
+    (WP-V2 §15, R1-nb): δ on, the program's; δ off, the body-stripped one
+    (a δ-free chain, the kernel's conversion at [RedFlags] without δ). *)
+Definition renvb (b : bool) (Σ : global_env_ext) (Γ : context) : global_env_ext * context :=
+  if b then (Σ, Γ) else (nb Σ, nbc Γ).
+
+Definition renv (P : vprog) (Σ : global_env_ext) (Γ : context) : global_env_ext * context :=
+  renvb (vp_delta P) Σ Γ.
+
+(** [ValueRep.rep_t] with the chain read in [renvb b] (typing stays at [Σ, Γ]). *)
+Definition rep_k {cf : checker_flags} (b : bool) (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
+  (Γ : context) (tb : LazyFront.tables) (L : LazyFront.leaf -> Prop) (v : ILLazyMachine.tvalue) (t : term) : Type :=
+  ∑ r B, (ILLazyDecode.tdec v (canon (decls := decls) tb (trans r)) /\
+          Forall L (LazyFront.leaves_at (LazyFront.front_level decls) decls 0 (trans r))) ×
+    typing Σ Γ r B × reds_a (renvb b Σ Γ).1 (renvb b Σ Γ).2 r t.
+
+Lemma reds_renv_incl {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) b {Γ t u} :
+  reds_a (renvb b Σ Γ).1 (renvb b Σ Γ).2 t u -> reds_a Σ Γ t u.
+Proof. destruct b; cbn; [exact id|exact (VGNbRed.reds_nb_incl' wfΣ)]. Qed.
+
+Lemma rep_k_rep {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) b {decls Γ tb L v t} :
+  rep_k b Σ decls Γ tb L v t -> rep_t (Σ := Σ) (decls := decls) Γ tb L v t.
+Proof.
+  intros (r & B & HdL & hr & rt). exists r, B. split; [exact HdL|]. split; [exact hr|exact (reds_renv_incl wfΣ b rt)].
+Qed.
+
+Lemma rep_k_on {cf : checker_flags} {Σ : global_env_ext} {decls Γ tb L v t} :
+  rep_t (Σ := Σ) (decls := decls) Γ tb L v t -> rep_k true Σ decls Γ tb L v t.
+Proof. exact id. Qed.
+
 (** The witness reduction lives in SOME context [Γr] of the program
     convertible to [Γ] (M-c, [Red1aCtx]): [red1a]'s δ step on a let-bound
     variable reads THE context's body, and two [ctx_ok] contexts of one
@@ -135,7 +166,7 @@ Definition vctx_ok (decls : Ast.Env.global_declarations) (P : vprog) (Γ : conte
 Definition rep_c {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
   (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Type :=
   ∑ Γr, (vctx_ok decls P Γr × wf_local Σ Γ × wf_local Σ Γr × conv_ctx Σ Γ Γr) ×
-    rep_t (Σ := Σ) (decls := vp_decls P) Γr (vtbd P #|Γ|) (vL P #|Γ|) v t.
+    rep_k (vp_delta P) Σ (vp_decls P) Γr (vtbd P #|Γ|) (vL P #|Γ|) v t.
 
 (** [holds] (plan §2.2): V2's [vrep] at the value's flags, and the decode. *)
 Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
@@ -147,7 +178,7 @@ Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.gl
 
 Lemma rep_c_refl {cf : checker_flags} {Σ : global_env_ext} {decls P Γ v t} :
   vctx_ok decls P Γ -> wf_local Σ Γ ->
-  rep_t (Σ := Σ) (decls := vp_decls P) Γ (vtbd P #|Γ|) (vL P #|Γ|) v t -> rep_c Σ decls P Γ v t.
+  rep_k (vp_delta P) Σ (vp_decls P) Γ (vtbd P #|Γ|) (vL P #|Γ|) v t -> rep_c Σ decls P Γ v t.
 Proof.
   intros Hc w r. exists Γ. split; [|exact r]. split; [exact Hc|]. split; [exact w|]. split; [exact w|].
   exact (cumul_ctx_pb_refl w).
@@ -160,7 +191,8 @@ Lemma rep_c_conv {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj
           Forall (vL P #|Γ|) (LazyFront.leaves_at (LazyFront.front_level (vp_decls P)) (vp_decls P) 0 (trans r))) ×
     typing Σ Γ r B × cumulSpec0 typing Σ Γ Conv r t B.
 Proof.
-  intros (Γr & (_ & w & wr & h) & (r & B & HdL & hr & rt)).
+  intros (Γr & (_ & w & wr & h) & rk).
+  destruct (rep_k_rep wfΣ _ rk) as (r & B & HdL & hr & rt).
   destruct (reds_cumul wfΣ hInj hr rt) as [c _].
   exists r, B. split; [exact HdL|]. split.
   - exact (context_conversion_typing (wfΣ := wfΣ) h w hr).
@@ -271,22 +303,37 @@ Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : n
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 Hypothesis Emr : ILMachine.mr_rd mr = rd.
 
-Theorem rep_of_ired_a' F' (Hle : flags_le F' F) {w S A U} :
+(** The readback reduction of a value well formed at [F] (δ on) or
+    [nodelta F] (δ off) reflects into a chain read in [renvb b]: δ off by
+    [VGNbRed.canon_ired_nd] (a δ-free chain). *)
+Lemma canon_ired_b (b : bool) {s A U} : typing Σ Γ s A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans s)) ->
+  ILRed.ired rd glob (if b then F else nodelta F) (canon (decls := decls) tb (trans s)) U ->
+  ∥ ∑ w, (U = canon (decls := decls) tb (trans w)) × reds_a (renvb b Σ Γ).1 (renvb b Σ Γ).2 s w × typing Σ Γ w A ×
+      (Forall L (LazyFront.leaves_at lvl decls 0 (trans w))) ∥.
+Proof.
+  destruct b; cbn.
+  - exact (canon_ired_a wfΣ hInj translated Γ tb rd glob F body L FO).
+  - exact (VGNbRed.canon_ired_nd wfΣ hInj translated Γ tb rd glob F body L FO).
+Qed.
+
+Theorem rep_of_ired_a' (b : bool) {w S A U} :
   typing Σ Γ S A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans S)) ->
-  ILLazyInv.twf F' mr glob w -> ILLazyDecode.tdec w U -> ILRed.ired rd glob F' (canon (decls := decls) tb (trans S)) U ->
+  ILLazyInv.twf (if b then F else nodelta F) mr glob w -> ILLazyDecode.tdec w U ->
+  ILRed.ired rd glob (if b then F else nodelta F) (canon (decls := decls) tb (trans S)) U ->
   exists x, LazyReadback.trbw w = Some x /\
   ∥ ∑ u, (x = canon (decls := decls) tb (trans u)) × (LazyReadback.il_to_tterm tb 0 x = trans u) × reds_a Σ Γ S u ×
-      typing Σ Γ u A × Forall L (LazyFront.leaves_at lvl decls 0 (trans u)) × rep_t (Σ := Σ) (decls := decls) Γ tb L w u ∥.
+      typing Σ Γ u A × Forall L (LazyFront.leaves_at lvl decls 0 (trans u)) × rep_k b Σ decls Γ tb L w u ∥.
 Proof.
   intros hS HL Hw Hd HR.
+  assert (Hle : flags_le (if b then F else nodelta F) F) by (destruct b; [apply flags_le_refl|apply nodelta_le]).
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
-  destruct (LazyReadbackFacts.trbw_sound F' mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
-  apply (ired_mono_flags rd glob F' F Hle) in HR, HR2.
+  destruct (LazyReadbackFacts.trbw_sound _ mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
+  apply (ired_mono_flags rd glob _ F Hle) in HR.
   destruct (canon_ired_a wfΣ hInj translated Γ tb rd glob F body L FO hS HL HR) as [[r [-> [rr [hr HLr]]]]].
-  destruct (canon_ired_a wfΣ hInj translated Γ tb rd glob F body L FO hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
+  destruct (canon_ired_b b hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
   constructor. exists u. split; [reflexivity|].
   split; [exact (canon_back wfΣ translated Γ tb rd glob F body L FO hu HLu)|].
-  split; [exact (reds_trans _ rr ru)|]. split; [exact hu|]. split; [exact HLu|].
+  split; [exact (reds_trans _ rr (reds_renv_incl wfΣ b ru))|]. split; [exact hu|]. split; [exact HLu|].
   exists r, A. split; [split; assumption|]. split; [exact hr|exact ru].
 Qed.
 
@@ -528,7 +575,7 @@ Proof.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
   destruct (ILLazySound.force_val_sound _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
   destruct (Hfd _ Hd) as (U & HU & HRU). rewrite Emr in HRU.
-  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr _ (vF_le P) hr HL Hw' HU HRU)
+  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr (vp_delta P) hr HL Hw' HU HRU)
     as (x & Hx & [(u & -> & Eu & ru & hu & HLu & rep')]).
   destruct (reds_cumul wfΣ hInj hr ru) as [cru _].
   destruct (readback_whnf' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr (vp_delta P) hu HLu Hw' (LazyEngineProofs.not_thunk _ Hnt) Hx) as [Hnf].
@@ -546,12 +593,22 @@ Proof.
   exact (rs_step _ _ _ (Red1aRename.red1a_lift0 wfΣ ht r) (IH _ (Normalization.red1a_typing wfΣ hInj ht r))).
 Qed.
 
+Lemma reds_lift_renv (wfΣ : wf Σ) (hInj : Property1 Σ) b {Γ Δ t u T} : typing Σ Γ t T -> assumptions Δ ->
+  reds_a (renvb b Σ Γ).1 (renvb b Σ Γ).2 t u ->
+  reds_a (renvb b Σ (Γ ,,, Δ)).1 (renvb b Σ (Γ ,,, Δ)).2 (lift0 #|Δ| t) (lift0 #|Δ| u).
+Proof.
+  destruct b; cbn; intros ht HΔ rs.
+  - exact (reds_lift wfΣ hInj Γ Δ t u T ht rs).
+  - exact (VGNbRed.reds_lift_nb' wfΣ hInj ht HΔ rs).
+Qed.
+
 Theorem holds_lift : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 Proof.
   intros HS P Γ Δ v t [Hc (Htw & [Hrc] & Hd)] HΔ wfx.
   destruct Hrc as (Γr & (Hcr & wΓ & wr & hconv) & (r & B & [Hds HL] & hrr & rt)).
+  pose proof HΔ as HΔ'.
   pose proof HS as (wfΣ & hInj & translated).
   pose proof (context_conversion_typing (wfΣ := wfΣ) hconv wΓ hrr) as hr.
   destruct (Red1aCtx.conv_ctx_app_same wfΣ hconv wΓ wr wfx) as [wrx hconvx].
@@ -586,7 +643,7 @@ Proof.
     + rewrite <- Ecode. exact Hds.
     + exact (Hleaves r HL).
     + exact (weakening Σ _ Δ r B wfΣ wrx hrr).
-    + exact (reds_lift wfΣ hInj _ Δ r t B hrr rt).
+    + exact (reds_lift_renv wfΣ hInj (vp_delta P) hrr HΔ' rt).
   - (* the decode, one level deeper *)
     unfold vdec, vdecode in Hd |- *.
     destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
