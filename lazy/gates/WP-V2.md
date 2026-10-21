@@ -1373,7 +1373,8 @@ context).  If R1 turns out infeasible: report before R2.
 - `Module VDL := ValueDriverVerdict LazyValueM` (scratch, driver files
   copied read-only from lv-final's worktree, identical spec v6.13):
   Print Assumptions of `template_direct_acceptance_sound_value` and
-  `template_direct_verdict_value`: 36 each (= term level).  Scratch:
+  `template_direct_verdict_value`: 36 each (= term level).  The VDL
+  file alone: 214 s / 4.45 GB (functor application over LazyValueM).  Scratch:
   scratchpad `v3l-vdl/`, script `v3l-vdl.sh`, log `v3l-vdl.log`.
 - Departures added: δ-off witness chains are read in the body-stripped
   environment (kernel: no body consulted at δ off — same reduction);
