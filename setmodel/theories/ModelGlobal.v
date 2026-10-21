@@ -750,7 +750,12 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     rec_step (genv_of Σ.(declarations)) kn mdecl u v P ->
     forall j a x,
       x ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a ->
-      Box (P j a x)
+      Box (P j a x);
+  em_recarg : forall ind mdecl idecl k cdecl q dd Δd ind' u' args' s',
+    declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl
 }.
 
 (** The valuation a declaration is interpreted at satisfies the constraints
@@ -795,14 +800,28 @@ Proof.
     refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
 Qed.
 
-(** The blocks of fixpoints whose block hypotheses and motive are
-    provided: they are solved by [fix_ok_block]; the others are still
-    excluded by [em_finite]. *)
+(** The indices of the values of the inductive types (to become fields of
+    [env_model]). *)
+Definition ind_indices_model {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
+  Box (forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
+    ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    satisfies v (global_ext_constraints Σ) -> x ∈ g.(g_ind) ind u v args ->
+    tsat g (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
+      (penv g (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args)) (skipn mdecl.(ind_npars) args)) ×
+  (forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices))).
+
+(** The blocks of fixpoints that pass the kernel's checks on
+    recursor-shaped blocks and are not large eliminations of recursive
+    families of propositions: they are solved by [fix_ok_block], with the
+    block hypotheses of [block_hyps_of]; the others are still excluded by
+    [em_finite]. *)
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
-    (forall obs (bf : block_facts Σ mfix obs),
-       block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-       block_motive mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
+    (ind_indices_model Σ g ×
+     forall obs (bf : block_facts Σ mfix obs),
+       fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+       fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
@@ -839,8 +858,11 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
-    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|exact hh].
+  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [[[[hidxsem] hidxcl] hh]|_].
+    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
+        intros obs bf; destruct (hh obs bf) as [fc hacc];
+        exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
+                 hidxsem hidxcl Γ mfix obs bf hp fc hacc)].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
       * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
@@ -1523,6 +1545,11 @@ Proof.
       destruct (genv_agree_other kn d rest) as [_ [hi _]].
       have hx' := transpS (fun X => x ∈ X) (hi {| inductive_mind := kn'; inductive_ind := j |} u v a (neq_negb _ _ hne)) hx.
       destruct (em_rec _ IH kn' m u v P hdm' hu H' j a x hx') as [h]. exact h.
+  - intros ind m idecl k cdecl q dd Δd ind' u' args' s' [hdm hn] hk hq hb hd hm.
+    destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[_ hdm']].
+    + destruct hdecl as [_ bo]. rw em in hm.
+      exact (proj1 (proj2 (bo_recarg _ _ _ bo _ _ _ _ _ _ _ _ _ _ _ hn hk hq hb hd hm))).
+    + exact (em_recarg _ IH ind m idecl k cdecl q dd Δd ind' u' args' s' (conj hdm' hn) hk hq hb hd hm).
 Qed.
 
 Lemma or_right (kn c : kername) (b : bool) : b -> (kn == c) || b.
