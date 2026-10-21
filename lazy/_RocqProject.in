@@ -85,6 +85,7 @@ theories/VGOps.v
 theories/VGView.v
 theories/VGSteps.v
 theories/VGWhnf.v
+theories/VGInject.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
