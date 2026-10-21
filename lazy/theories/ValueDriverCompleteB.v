@@ -473,6 +473,117 @@ Proof.
       sorted nonproof positive m1 m2 conv computed).
 Qed.
 
+(** *** [vcompare]: η, record η, else [veqappr] at a positive type *)
+Lemma vreduce_rigid fuel Γv v w :
+  vreduce declarations universes oracle P fuel Γv true v = Some w -> exists m, L.unfold1 m P w = Some None.
+Proof.
+  induction fuel as [|n ih] in v |- *; [discriminate|]. simpl.
+  destruct (L.whnf n P v) as [v'|]; [|discriminate].
+  destruct (L.unfold1 n P v') as [[v''|]|] eqn:unf; [exact (ih v'')| |discriminate].
+  intros [= <-]. now exists n.
+Qed.
+
+(** A plain view of a weak-head normal type that is neither a frameless
+    product nor a record inductive: the type is positive
+    ([template_nonproduct_type_shape]). *)
+Lemma type_positive {Γ U s h K hv}
+  (sorted : typing Σ Γ U (tSort s)) (nonproof : Sort.is_sprop s = false)
+  (normal : PCUICDeepNormal.whnf Σ Γ U) (vo : @L.view_of cf Σ declarations P Γ U h K hv)
+  (plain : forallb (vplain_frame declarations) K = true)
+  (not_prod : forall na dom cod, h = HProd na dom cod -> K <> [])
+  (not_record : forall i u, h = HInd i u -> exists md id,
+     template_inductive declarations i = Some (md, id) /\ template_eta_record id = false) :
+  ∥ declarative_positive_type Σ Γ U ∥.
+Proof.
+  pose proof (cert := ComputationalCertification.computational_derivation_certification wfΣ hInj normal _ sorted).
+  assert (not_product : match trans U with Ast.tProd _ _ _ => False | _ => True end).
+  { destruct (trans U) eqn:shape; try exact I.
+    destruct (template_trans_product_inv _ _ _ _ shape) as [sa [sb [D [E [[-> _] _]]]]].
+    destruct (view_of_not_spine P vo plain (fun x => x)) as [[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [_ [_ [_ e]]]]]]]]|
+      [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]; try discriminate e.
+    subst x. inversion hh; subst. exact (not_prod _ _ _ eq_refl eq_refl). }
+  destruct (template_nonproduct_type_shape wfΣ hInj hNorm hComparison sorted nonproof cert not_product)
+    as [positive|[[ind [inst [params [md [id [cd [-> [declared record]]]]]]]]]]; [exact positive|].
+  exfalso.
+  destruct (view_of_not_spine P vo plain (fun x => x)) as [[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [eh [_ [_ e]]]]]]]]|
+    [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]; try discriminate e.
+  - subst x. inversion hh.
+  - injection e as <- <- <-.
+    destruct (not_record _ _ eh) as [md' [id' [found nonrecord]]].
+    destruct (template_declared_inductive wfΣ translated (proj1 declared)) as [rmd [rid [[_ body] lookup]]].
+    rw lookup in found. injection found as <- <-.
+    rw (template_translated_eta_record _ _ _ _ _ _ body) record in nonrecord. discriminate nonrecord.
+Qed.
+
+Theorem lc_compare_step n :
+  LR n ->
+  lc_terms (vcompare declarations universes oracle P n) ->
+  lc_positive (veqappr declarations universes oracle P n) ->
+  lc_record_walk n ->
+  lc_terms (vcompare declarations universes oracle P (S n)).
+Proof.
+  intros reduces compares eqapprs records Γ Γv A s r t u vA vt vu answer ok sorted relevance mA mt mu conv computed.
+  simpl in computed.
+  destruct (L.fast P vt vu); [injection computed as <-; reflexivity|].
+  destruct (Sort.is_sprop r) eqn:irrelevant; [injection computed as <-; reflexivity|].
+  assert (nonproof : Sort.is_sprop s = false) by congruence.
+  destruct (vreduce declarations universes oracle P n Γv true vA) as [vA'|] eqn:redA; [|discriminate].
+  destruct (vplain declarations (L.view P vA')) eqn:pA; cbn [negb] in computed; [|discriminate].
+  destruct (reduces _ _ _ _ _ _ _ ok sorted mA redA) as [[[U [mU convA]]] [k fA]].
+  pose proof (rig := vreduce_rigid _ _ _ _ redA).
+  destruct (@CA.settle_view cf Σ wfΣ hInj declarations translated k P Γ U (tSort s) vA'
+    (conv_right convA) mU fA pA (or_intror rig)) as [[U' [mU' [cU [nU VU]]]]].
+  pose proof (convAU := value_trans_chain wfΣ convA cU).
+  pose proof (sortedU := conv_right convAU).
+  pose proof (leftU := typing_conv_type wfΣ (conv_left conv) convAU).
+  pose proof (rightU := typing_conv_type wfΣ (conv_right conv) convAU).
+  pose proof (convU := conv_retarget (wfΣ := wfΣ) conv leftU).
+  pose proof (fixA := ex_intro (fun m => L.whnf m P vA' = Some vA') k fA).
+  destruct (L.view P vA') as [h K] eqn:viewA. cbn [fst snd] in VU.
+  assert (plainK : forallb (vplain_frame declarations) K = true).
+  { unfold vplain in pA. cbn [fst snd] in pA. now apply andb_true_iff in pA as [_ pK]. }
+  assert (fallback : (forall na dom cod, h = HProd na dom cod -> K <> []) ->
+    (forall i u, h = HInd i u -> exists md id,
+       template_inductive declarations i = Some (md, id) /\ template_eta_record id = false) ->
+    veqappr declarations universes oracle P n Γv vt vu = Some answer -> answer = true).
+  { intros np nr c. destruct (type_positive sortedU nonproof nU VU plainK np nr) as [positive].
+    exact (eqapprs _ _ _ _ _ _ _ _ answer ok sortedU nonproof positive mt mu convU c). }
+  destruct h.
+  all: try solve [refine (fallback _ _ computed); intros; discriminate].
+  - (* product *)
+    destruct K as [|F K].
+    2:{ refine (fallback _ _ computed); [intros; discriminate|intros; discriminate]. }
+    destruct (vprod_view wfΣ hInj translated P mU' fixA viewA) as [sa [sb [A0 [B0 [eU [mdom mcod]]]]]].
+    subst U'.
+    pose proof (depth := proj1 (proj2 ok)). rw depth in computed.
+    destruct (L.apply n P vt [L.fresh P #|Γ|]) as [w1|] eqn:ap1; [|discriminate].
+    destruct (L.apply n P vu [L.fresh P #|Γ|]) as [w2|] eqn:ap2; [|discriminate].
+    destruct (L.apply n P cod [L.fresh P #|Γ|]) as [c|] eqn:apc; [|discriminate].
+    destruct (eta_apply wfΣ hInj translated n P sortedU leftU mt ap1) as [[e1 [me1 conv1]]].
+    destruct (eta_apply wfΣ hInj translated n P sortedU rightU mu ap2) as [[e2 [me2 conv2]]].
+    pose proof (codom := (inversion_tProd (wfΣ := wfΣ) sortedU).2).
+    pose proof (wfc := typing_wf_local codom).
+    destruct (closure_fresh1 wfΣ hInj translated n P mcod wfc codom apc) as [[B1 [mB1 convB]]].
+    destruct (eta_fun_conversion_inverse (sq wfΣ) (sq sortedU) (sq leftU) (sq rightU) (sq convU)) as [bodies].
+    pose proof (between := conv_between conv1 conv2 bodies).
+    pose proof (e1B1 := typing_conv_type wfΣ (conv_left between) convB).
+    exact (compares _ _ _ _ _ _ _ _ _ _ answer (vctx_ok_push wfΣ hInj translated P ok mdom wfc) (conv_right convB)
+      (eq_trans (eq_trans irrelevant (eq_sym nonproof)) (template_product_relevance wfΣ hInj sortedU))
+      mB1 me1 me2 (conv_retarget (wfΣ := wfΣ) between e1B1) computed).
+  - (* inductive *)
+    destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    destruct (template_eta_record id) eqn:record.
+    2:{ refine (fallback _ _ computed); [intros; discriminate|].
+        intros i' u' e. injection e as <- <-. now exists md, id. }
+    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [discriminate|].
+    assert (ctor : nth_error id.(Ast.Env.ind_ctors) 0 = Some cd) by now rw ctorsE.
+    destruct (vsplit_args K) as [args|] eqn:split; [|discriminate].
+    destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt) as [p1|] eqn:pr1; [|discriminate].
+    destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu) as [p2|] eqn:pr2; [|discriminate].
+    exact (records _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ answer ok sortedU nonproof mU' fixA nU viewA mt mu convU
+      found record ctor split pr1 pr2 computed).
+Qed.
+
 (** *** [vneutral]: the head dispatch *)
 Lemma vreject_false v1 v2 r : vreject declarations P v1 v2 r = Some false ->
   r = Some false /\ vplain declarations (L.view P v1) = true /\ vplain declarations (L.view P v2) = true.
