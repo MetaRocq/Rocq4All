@@ -898,7 +898,7 @@ Qed.
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
-       fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+       fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
        fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
