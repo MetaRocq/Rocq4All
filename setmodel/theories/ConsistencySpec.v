@@ -13,10 +13,18 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     The environment may declare inductive types that are variants,
     recursive inductive types that are propositions, and recursive inductive
     types in [Type] whose recursive arguments are functions into the block
-    at uniform parameters (see [only_supported]), but no fixpoints (no block
-    is [Finite]) and no axioms (constants without a body).  As a
+    at uniform parameters (see [only_supported]), but no axioms (constants
+    without a body).  Variants and blocks in [Type] may be [Finite], so
+    fixpoints over them are allowed; blocks of propositions may not.  As a
     corollary, no closed term inhabits a declared inductive type without
-    constructors, in any sort. *)
+    constructors, in any sort.
+
+    The statement depends on the guard condition of fixpoints: it is about
+    the recursor-shaped guard, that is, the obligations [guard_obligations]
+    that [type_Fix] asks of a block of fixpoints are those of
+    [PCUICFixShape] ([guard_obligations_spec]), where the body of every
+    definition is a minor premise of the recursor of the inductive type it
+    recurses on. *)
 
 Definition no_axioms (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
@@ -24,20 +32,20 @@ Definition no_axioms (Σ : global_env) : Prop :=
 
 (** Inductive blocks that are variants: no constructor argument or index
     mentions the block, so no type is recursive and no two types of a block
-    refer to each other, and no block is [Finite], so that no fixpoint is
-    well formed.  They may be records with primitive projections. *)
+    refer to each other.  They may be records with primitive projections. *)
 Definition variant_ctor (kn : kername) (cdecl : constructor_body) : Prop :=
   Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true)
     cdecl.(cstr_args) /\
   forallb (no_ind_occ kn) cdecl.(cstr_indices).
 
 Definition variant_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 (** Inductive blocks whose types are all propositions may be recursive.  The
-    [let]s of their constructors' arguments do not mention the block, and no
-    block is [Finite].  They may be records with primitive projections. *)
+    [let]s of their constructors' arguments do not mention the block, and the
+    block is not [Finite]: recursion with an informative motive over a
+    recursive proposition (as over [Acc]) is not covered.  They may be
+    records with primitive projections. *)
 Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl =>
@@ -85,10 +93,9 @@ Fixpoint rec_args_ok (kn : kername) (mdecl : mutual_inductive_body) (recs : list
 (** Inductive blocks whose types are all in the same universe of [Type]
     (which excludes blocks of types in different universes) may be
     recursive when their recursive arguments are as above.  The [let]s of
-    their constructors' arguments do not mention the block, and no block is
-    [Finite].  They may be records with primitive projections. *)
+    their constructors' arguments do not mention the block.  They may be
+    records with primitive projections. *)
 Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl =>
     Sort.is_propositional idecl.(ind_sort) = false /\
     Forall
