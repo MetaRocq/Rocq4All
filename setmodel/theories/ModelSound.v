@@ -2104,12 +2104,16 @@ Section Sound.
       destruct (Sort.to_csort v s); [apply prop_in_univ|apply prop_in_univ|].
       apply ZFuniv_hierarchy.
     - (* type_Prod *)
-      intros Γ na A B s1 s2 hA _ [hwB [hB]].
+      intros Γ na A B s1 s2 hA _ [hwB [hB hBk]].
       destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
-      split; [cbn; now rw hwA hwB|]. refine (box2 _ (fun _ _ _ _ => ttS)). intros v γ hv hγ.
-      apply product_sorted.
-      + exact (hA' v γ hv hγ).
-      + intros a ha. apply (hB v (scons a γ) hv). cbn. split; [exact hγ|split; [exact ha|exact ttS]].
+      assert (hext : forall v γ a, sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
+                       sat_ctx g v (scons a γ) (Γ ,, vass na s1 A)).
+      { intros v γ a hγ ha. cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
+      split; [cbn; now rw hwA hwB|]. refine (box2 _ _); intros v γ hv hγ.
+      + apply product_sorted.
+        * exact (hA' v γ hv hγ).
+        * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
+      + intros a ha. split; [exact (hB v _ hv (hext v γ a hγ ha))|exact (hBk v _ hv (hext v γ a hγ ha))].
     - (* type_Lambda *)
       intros Γ na A t B s1 s2 hA _ [hwB [hB]] _ [hwt [ht]].
       destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
