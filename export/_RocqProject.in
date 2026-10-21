@@ -2,6 +2,7 @@
 
 theories/ExportJson.v
 theories/ExportJsonCodec.v
+theories/ExportJsonAtoms.v
 theories/ExportKeywords.v
 theories/ExportTokens.v
 theories/ExportCodec.v
