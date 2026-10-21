@@ -311,6 +311,20 @@ UTF-8 "λ" raw) matching `Lean.Json.compress` output (generate the expected stri
 `lean --run` on toolchain v4.34.1 and paste them); whitespace-tolerant parse of
 Python-formatted `{"a": 1, "b": [2, 3]}`; `é` decodes to the two UTF-8 bytes.
 
+Status: done. Deviations (also in the header of `ExportJson.v`):
+- The parsers' measure is the input string itself (one byte peeled per call), not an extra
+  `nat` equal to `String.length s`: same proof, and no unary number of the size of the file.
+- `escape_string s rest` prints the quotes too (Lean's `renderString`); otherwise
+  `unescape_escape` cannot hold for an arbitrary `rest`.
+- `print_lines` is the tail-recursive version (`fold_left` over `rev'`), proved equal to
+  `fold_right print_line ""` (`print_lines_spec`); likewise the value printer works on a
+  reversed accumulator and is proved equal to the prepend-style `print_json_spec`
+  (`print_json_eq`).
+- `parse_line` also accepts the end of the input instead of the final `\n`, and blanks before
+  the newline are space, TAB and CR (CRLF files). Numbers may have leading zeros.
+- Known limit: `N.of_uint` on a number with ~10^5+ digits overflows the stack (binary
+  arithmetic recurses in the number of bits); ids never come close. Same as `ExportTokens`.
+
 ### WP2  Record codecs — `export/theories/ExportJsonCodec.v`  (dep: WP1)
 ```
 Record jcodec {B A} (R : B -> A -> Prop) := { jenc : B -> json; jdec : json -> option A;
