@@ -776,6 +776,22 @@ drop `case_of`'s `assumptions ->` guards and the plug premise, with case
 closures that bind lets as the kernel's `esubst_of_context` does (then
 `frames_of` ties every case's `preturn`/branches to the frame's values).
 
+**v6.10 (V5; decided without Fable at the user's instruction — review
+when Fable is back):** new `whnf_fix : forall n m P v v', whnf m P v =
+Some v -> whnf n P v = Some v' -> v' = v`; `unfold1_rigid`'s weak-head
+premise at its own fuel `m` (`whnf m P v = Some v -> unfold1 n P v = Some
+None -> …`).  Why: `vneutral`/`vsingleton` re-take the weak head at their
+own fuel (V4's deviation, for the plug clauses) and `whnf_mono` equates
+decodes only, so the re-taken value's VIEW could differ (`HConst c` with
+a body against an axiom's head) and a head mismatch would answer `Some
+false` on convertible inputs; the δ loop knows only ∃ m for its fixed
+point.  Instance (lv-V2 `ValueWhnf.v`): `vwhnfc n P v` forces without
+reading `n` and runs a deterministic `vloop`, so two answering fuels give
+one value (`whnfc_mono_eq` both ways) — `whnf_fix` needs no `holds`;
+the eager `vunfold1c` always declines and `unfold1c_rigid`'s proof
+(`held_whnf_s`) works at any fuel.  `whnf_idem` stays (it is not the
+`n = m` instance of `whnf_fix`: it starts from an arbitrary value).
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
