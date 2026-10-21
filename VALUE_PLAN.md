@@ -851,6 +851,11 @@ D3. **`vreject`: rejections stand only on plain views.**
 - Why the frames: a `FFix` frame's hole is not tied by the spec to the recursive argument, so `flex_head`/irrelevant-case bottoms cannot be read from the view. A `FCase` frame without stored indices is the `pinvert = None` LIMIT.
 - LIMIT: V4's own rejections on two `HCase` heads (`vcase_step`) are now `None`.
 
+D3'. **`vplain` strengthened (e6ced28de) after two counterexamples to the settle lemma.**
+- `FCase` frames on non-Relevant inductives are not plain. The spec's `fr_case` has no relevance premise: `match x : sUnit return nat with stt => 0 end` has the valid plain view `(HLevel x, [FCase])`, yet the singleton step reduces it.
+- `HFix` heads with as many leading arguments as the recursive index, or more, are not plain. `ho_fix` + `fr_app` may put a δ-redex or an irrelevant case at the recursive argument, as in `fix f n := … ` applied to `c := 0`, without an `FFix` frame.
+- Alternative as a spec change, not taken: a relevance premise on `fr_case`, and a `vo_fix` rule like `vo_ind`. These would lift the restriction for frames il2 never builds.
+
 D4. **New rejections (deliverable 3).**
 - `vneutral`'s mismatched heads answer `Some false` (via `vreject`).
 - `vframes`' spines of different lengths and frames of different kinds (neither `FFix` nor `FCase None`) answer `Some false`.
