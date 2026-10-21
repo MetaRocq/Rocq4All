@@ -859,16 +859,35 @@ Admitted, no new Axiom.
      the body's `whnf`, `whnf_sound`.
    - (h) `vhead_val`'s readback has no `credex` redex (it is a spine
      suffix of `v`'s), so `vwhnfc` fixes it.
-2. **`plug_holds`.**  Possible spec finding, not yet settled: for an
-   `FCase` frame over a NEUTRAL new head, `plug` re-runs the case code; the
-   result's witness must contain the frame's predicate/branches, but
-   `frames_of`'s annotated predicate is related to the frame's values only
-   by `holds_clos` (apply statements), and "two typed terms with one
-   erasure are convertible" is not available.  Options: (i) make
-   `vholds_clos` carry the body witness of (g) (instance-internal, allowed
-   by the spec), then the case witness is the congruence expansion, whose
-   TYPING still needs a case-congruence typing lemma (params convertible);
-   (ii) a spec change.  To be decided when (g) is in place.
+2. **`plug_holds`** — no spec change needed, but two INSTANCE changes
+   (settled by analysis, not yet applied):
+   - The obstacle: for an `FCase` frame over a NEUTRAL new head, the
+     result is a stuck match whose `holds` needs a TYPED witness with the
+     result's code.  With the current `vplug` (re-run of the case code
+     carried by `case_pred`, over the case node's environment `rho`), that
+     code is built from `tdec`-codes of `rho`, i.e. from `v`'s witness's
+     case components; typing `tCase ci p_r r_x brs_r` needs `p_r`
+     coherent with the new scrutinee's type, i.e. `p_r ≡ p` for the
+     driver's `frames_of` predicate `p` — two typed terms with one
+     erasure, not available.  The frames' own `p`/`brs` are typed (they
+     are subterms of the typed `t'`), but their codes are READBACK codes,
+     and `frames_of`'s `preturn`/branch bodies are tied to the frame's
+     closures only by `holds_clos`'s apply statements, which give no
+     erasure.
+   - Fix (instance-internal; the spec lets the instance define
+     `holds_clos`): (i) `vholds_clos P Γ c Δ b` additionally states the
+     closure's decode, `xdecode_closure (vdec P) #|Γ| #|Δ| c = Some (trans
+     b)` (view_holds proves it from the same facts as the children's
+     decodes); (ii) `vplug`'s `FCase` re-runs `Icase` built from the
+     READBACK codes of the frame's parameters, predicate and branches
+     (closed codes, empty environment) on the new head.  Then the witness
+     is `tCase ci p r_x brs` with the frame's own `p`/`brs` (typed, since
+     `tCase ci p t0' brs` is a subterm of `t'` and `r_x ≡ t0'`), its code
+     is the re-run code, and `rep_of_ired_a` + `cv`-congruences carry the
+     conversion through the remaining frames.  Departure: the re-run
+     loses the sharing of the case's environment (re-suspended readback
+     codes); `plug` runs only on the driver's irrelevant-case step.
+   - `FApp`/`FFix`: `apply_holds`.  `FProj`: witness `tProj p .. r_x`.
 3. **`load_total` for `vwhnfc`** (plan of §11 unchanged).
 4. **Ascription** (plan of §11 unchanged; mirror inductives of 1 (b)).
 
