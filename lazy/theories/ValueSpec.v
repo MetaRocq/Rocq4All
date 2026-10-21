@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.4)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.5)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -91,6 +91,12 @@
     ([template_direct_verdict_value], the old driver's statement) and its
     [Print Assumptions]; no clause here may carry [DeepNormalizationIn] or
     the comparison hypotheses.
+    v6.5 (WP-V3 run 3, `WP-V2.md` §10): G14 — [fh_fix]/[ch_fix] require the
+    recursive argument to be RELEVANT ([isSortRel aa_sdom Relevant]): on an
+    irrelevant one the application is neutral ([ws_fix_irrel], FixRel) and
+    il2 never forces it ([twa_fix]), so [unfold1] rightly declines; G13 —
+    [unfold1_mono] equates the decodes under the premise that the smaller
+    fuel's decodes ([trbw_mono] has no converse).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -442,7 +448,10 @@ Definition origin (P : prog) (Γ : context) (t : term) (A : term) (v' : value) :
 (** A defined constant or let-bound variable at the bottom of the neutral
     spine: the δ-redex `whd_stack` at `betaiotazeta` leaves in place (the
     kernel compares such heads first, `conversion.ml:440-481`).  V2's
-    [vflex_head], constructor for constructor. *)
+    [vflex_head], constructor for constructor, with v6.5's relevance
+    premise on the fixpoint rule (FixRel, as [ws_fix_stuck]/[ws_fix_irrel]
+    split): a fixpoint blocked on an IRRELEVANT recursive argument is a
+    rigid head, whatever that argument is. *)
 Inductive flex_head (Γ : context) : term -> Type :=
 | fh_const c u decl body :
     declared_constant Σ c decl -> decl.(cst_body) = Some body -> flex_head Γ (tConst c u)
@@ -451,9 +460,10 @@ Inductive flex_head (Γ : context) : term -> Type :=
 | fh_app na sA sB A B f a : flex_head Γ f -> flex_head Γ (tApp na sA sB A B f a)
 | fh_case ci p c brs : flex_head Γ c -> flex_head Γ (tCase ci p c brs)
 | fh_proj p u pars s c : flex_head Γ c -> flex_head Γ (tProj p u pars s c)
-| fh_fix mfix idx args narg fn a :
-    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
-    flex_head Γ a -> flex_head Γ (mkApps (tFix mfix idx) args).
+| fh_fix mfix idx args narg fn arg :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Relevant ->
+    flex_head Γ arg.(aa_arg) -> flex_head Γ (mkApps (tFix mfix idx) args).
 
 (** A projection of an applied cofixpoint at the bottom of the spine
     ([whne_s]'s [ws_proj_cofix]): [unfold1]'s other redex. *)
@@ -463,9 +473,10 @@ Inductive cofix_head (Γ : context) : term -> Type :=
 | ch_app na sA sB A B f a : cofix_head Γ f -> cofix_head Γ (tApp na sA sB A B f a)
 | ch_case ci p c brs : cofix_head Γ c -> cofix_head Γ (tCase ci p c brs)
 | ch_proj p u pars s c : cofix_head Γ c -> cofix_head Γ (tProj p u pars s c)
-| ch_fix mfix idx args narg fn a :
-    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
-    cofix_head Γ a -> cofix_head Γ (mkApps (tFix mfix idx) args).
+| ch_fix mfix idx args narg fn arg :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Relevant ->
+    cofix_head Γ arg.(aa_arg) -> cofix_head Γ (mkApps (tFix mfix idx) args).
 
 (** What a weak head exposes (v6.4): [whnf_s] (the driver's irrelevant
     case excepted, as L1) or a δ-redex at the bottom of the spine, and in
@@ -801,7 +812,7 @@ Axiom unfold1_mono : forall n n' P d v r,
   exists r', unfold1 n' P v = Some r' /\
     match r, r' with
     | None, None => True
-    | Some v', Some v'' => decode P d v'' = decode P d v'
+    | Some v', Some v'' => forall u, decode P d v' = Some u -> decode P d v'' = Some u
     | _, _ => False
     end.
 Axiom plug_mono : forall n n' P d K x v' u,
