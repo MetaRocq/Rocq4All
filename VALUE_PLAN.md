@@ -701,7 +701,37 @@ M-b's third-way lemma (no `msubst` replacement typing needed for it; M-b
 sites take the result as a conversion, as for `apply`, and discharge
 `env_lets` (vacuous on assumption telescopes, by the `inject` equation
 itself in `vtelescope`'s let step); `case_view`'s users get the closures
-under an `assumptions` premise.  **Fable review of v6.6: queued (Oct 26).**
+under an `assumptions` premise.  **v6.6.1 (V4''):** the premise
+`Forall2 holds env ts` becomes `env_holds P Γ Ξ env ts` (equal lengths,
+`holds` at Ξ's ASSUMPTION positions only).  Reason: at a let the value is
+`inject`'s thunk, which by `inject_holds` itself has only an origin
+(`holds bv u`, `u ≡ subst0 ts_rest b`), never `holds bv (subst0 ts_rest
+b)` as `subslet` forces `ts_i` — `vtelescope`'s let step was unprovable.
+Lets are covered by `env_lets` + `subslet`; the instance's `rs` is the
+held witnesses at assumptions and `subst0 rs_rest b` at lets.  Same
+pattern checked elsewhere: `closure_subst_holds` (its `holds_clos` only
+ever comes from `view_of` at `[vass …]`, `fix_context` or — since v6.6 —
+let-free case contexts) and `case_of` (`pparams`/`pindices` are argument
+lists, no let positions) are unaffected.  **Fable review of v6.6/v6.6.1:
+queued (Oct 26).**
+
+**v6.7 (V3, G15, the shape of G14; flagged for the Oct 26 Fable
+review):** `fh_case`/`ch_case` take `declared_inductive Σ ci.(ci_ind)
+mdecl idecl` and `idecl.(ind_relevance) = Relevant` (as `ws_case` vs
+`ws_case_irrel`).  Counterexample to v6.6.1: `tCase ci p (tConst c) brs`
+with `ci_ind` irrelevant and `c` defined is `whnf_s` (`ws_case_irrel`)
+and `flex_head`, but il2 freezes the case without forcing the scrutinee,
+so its weak head is a frozen `HCase` and `unfold1 = Some None`:
+`unfold1_rigid` and `head_exposed` (`whnf_holds`/`unfold1_holds`) were
+false; the same for `ch_case` over a cofixpoint projection.  The
+irrelevant case is the driver's own head (`HCase`: singleton step,
+componentwise comparison), so δ/cofix exposure is needed only through
+relevant cases.  Consumers: V4's block never reads `flex_head`/
+`cofix_head`/`head_exposed` (`ValueDriverSound.v:86` drops it); V3's
+`vflex_head`'s `vfh_case` (`ValueOrigin.v:798`, built at `:886`, the
+δ-blocked match) needs the relevance from the scrutinee's typing and the
+frozen-case split; V5 must reach irrelevant-case heads through the
+driver's `HCase` step, not through `unfold1_progress`.
 
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
