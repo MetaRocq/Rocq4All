@@ -24,6 +24,16 @@
 #      importer, see the manifest);
 #   7. --bisect names the failing declaration, a run out of stack is
 #      DECLINED, and a bad command line is a usage error (3).
+#   8. optional, skipped with a message when Lean or lean4export is not
+#      available: lean4export's own reader (Export/Parse.lean, compiled
+#      here) reads the Lean fixtures, and, for every Rocq output of step 1,
+#      its prefix before the first Rocq-only record and its shared records,
+#      and fails on the full file with "Unknown export object"
+#      (lean_reader.lean; the Lean-reader rule of export/FORMAT.md,
+#      section 5).  R4A_LEAN4EXPORT is the lean4export checkout (default
+#      $HOME/research/repro/lean4export), R4A_LEAN a lean executable
+#      (default: the toolchain of its lean-toolchain under elan, else
+#      `lean` on the PATH).
 # Every run is wrapped in `timeout ${R4A_TIMEOUT:-300}`; a timeout is a
 # failure.  Time and peak memory come from /usr/bin/time when available.
 # The stack is raised: the translation of a Lean export recurses deeply
@@ -186,6 +196,58 @@ for args in "" "--fuel 10 tests/add.ndjson" "--sprop --prop tests/add.ndjson" \
   printf '%-26s usage      exit %d\n' "\"$args\"" "$code"
   [ "$code" -eq 3 ] || fail "usage error expected (3)"
 done
+
+# Lean-reader conformance (optional).
+lean_conformance() {
+  l4e=${R4A_LEAN4EXPORT:-$HOME/research/repro/lean4export}
+  if [ ! -f "$l4e/Export/Parse.lean" ]; then
+    echo "lean reader: skipped (no lean4export at $l4e; set R4A_LEAN4EXPORT)"
+    return
+  fi
+  lean=${R4A_LEAN:-}
+  if [ -z "$lean" ] && [ -f "$l4e/lean-toolchain" ]; then
+    toolchain=$(sed 's|/|--|; s|:|---|' "$l4e/lean-toolchain")
+    candidate=${ELAN_HOME:-$HOME/.elan}/toolchains/$toolchain/bin/lean
+    [ -x "$candidate" ] && lean=$candidate
+  fi
+  [ -z "$lean" ] && lean=$(command -v lean)
+  if [ -z "$lean" ]; then
+    echo "lean reader: skipped (no lean; set R4A_LEAN)"
+    return
+  fi
+  echo "lean reader: $("$lean" --version | head -n 1), $l4e"
+  lib=$(pwd)/tests/out/lean
+  mkdir -p "$lib/Export"
+  if ! (cd "$l4e" && timeout "$LIMIT" "$lean" --root=. -o "$lib/Export/Parse.olean" \
+          Export/Parse.lean) > tests/out/lean.log 2>&1; then
+    cat tests/out/lean.log; fail "lean reader: Export/Parse.lean does not compile"; return
+  fi
+  reader() { LEAN_PATH=$lib timeout "$LIMIT" "$lean" --run lean_reader.lean "$@" < /dev/null; }
+  for f in fixtures/lean/DirectImport.ndjson fixtures/lean/QuotImport.ndjson; do
+    result=$(reader read "$f")
+    printf '%-26s lean read  %s\n' "$(basename "$f" .ndjson)" "$result"
+    case "$result" in PARSED*) ;; *) fail "lean reader: $f" ;; esac
+  done
+  # Extra inner keys of shared records (relevance, proj's ind and npars).
+  { head -n 1 tests/add.ndjson
+    echo '{"in":1,"str":{"pre":0,"str":"x"}}'
+    echo '{"ie":0,"sort":0}'
+    echo '{"bvar":0,"ie":1}'
+    echo '{"forallE":{"binderInfo":"default","body":1,"name":1,"relevance":"irrelevant","type":0},"ie":2}'
+    echo '{"ie":3,"lam":{"binderInfo":"default","body":1,"name":1,"relevance":"irrelevant","type":0}}'
+    echo '{"ie":4,"letE":{"body":1,"name":1,"nondep":false,"relevance":"irrelevant","type":0,"value":1}}'
+    echo '{"ie":5,"proj":{"idx":0,"ind":1,"npars":2,"struct":1,"typeName":1}}'
+  } > tests/out/inner_keys.ndjson
+  result=$(reader read tests/out/inner_keys.ndjson)
+  printf '%-26s lean read  %s\n' inner_keys "$result"
+  case "$result" in PARSED*) ;; *) fail "lean reader: extra inner keys" ;; esac
+  while read -r name _; do
+    result=$(reader conform "tests/$name.ndjson" "tests/out/$name.lean")
+    printf '%-26s lean       %s\n' "$name" "$result"
+    case "$result" in ok:*) ;; *) fail "lean reader: $name" ;; esac
+  done < tests/manifest
+}
+lean_conformance
 
 echo "failures: $failures"
 [ "$failures" -eq 0 ]
