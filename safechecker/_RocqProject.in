@@ -163,4 +163,8 @@ theories/TemplateConversionSplitNeutrals.v
 theories/TemplateConversionSplitTypes.v
 theories/TemplateConversionSplitValues.v
 theories/TemplateConversionSplitTotality.v
+theories/TemplateDirectCheck.v
+theories/TemplateDirectCheckCasts.v
+theories/TemplateDirectCheckTests.v
+theories/TemplateDirectCheckUniverseTests.v
 theories/TemplateConversionSplitTests.v
