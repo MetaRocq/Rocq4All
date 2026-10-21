@@ -1009,4 +1009,59 @@ Section IHSem.
   Qed.
 End IHSem.
 
+(** ** The arguments of a constructor, as a branch sees them
+
+    The [q]-th declaration of a branch context is the [q]-th argument of the
+    constructor, with the lets of the parameters expanded and the parameters
+    and universe instance of the match substituted ([inst_ty], [d] the
+    declarations before it).  At values that agree, it reads as the
+    constructor's argument at the match's parameters. *)
+
+Definition inst_ty (pp : list term) (pu : Instance.t) (params : context) (d : nat) (t : term) : term :=
+  subst (List.rev pp) (d + 0) (subst_instance pu (subst (extended_subst params 0) (d + 0)
+    (lift (context_assumptions params) (d + (0 + #|params|)) t))).
+
+Section InstTy.
+  Context (g : genv) (hg : genv_ok g) (P : kername -> bool) (v : valuation).
+  Context (pp : list term) (pu : Instance.t) (params : context) (cs : list term) (N : nat -> ZFSet).
+  Context (hcs : context_subst (subst_instance pu params) pp cs).
+  Context (hcp : tclosed P 0 (List.rev params)).
+
+  Definition inst_rel (d : nat) (Ea Eb : nat -> ZFSet) : SProp :=
+    (forall i, i < d -> Ea i ≡ Eb i) ∧ (forall i, Ea (d + i) ≡ N i) ∧
+    (forall i, i < #|params| -> Eb (d + i) ≡
+       tenv g (subst_instance_valuation pu v) (List.rev params) junk (map (interp g v N) pp) i).
+
+  Lemma inst_rel_up d Ea Eb a : inst_rel d Ea Eb -> inst_rel (S d) (scons a Ea) (scons a Eb).
+  Proof.
+    intros [h1 [h2 h3]]. split; [|split].
+    - intros [|i] hi; [reflexivity|]. apply h1. lia.
+    - intros i. exact (h2 i).
+    - intros i hi. exact (h3 i hi).
+  Qed.
+
+  Lemma inst_ty_sem d t Ea Eb :
+    wfm P (d + #|params|) t -> inst_rel d Ea Eb ->
+    interp g v Ea (inst_ty pp pu params d t) ≡ interp g (subst_instance_valuation pu v) Eb t.
+  Proof.
+    intros ht [h1 [h2 h3]]. unfold inst_ty. rw !Nat.add_0_r.
+    refine (trans (interp_subst _ _ _ _ _ _) _).
+    refine (trans (interp_subst_instance _ _ _ _ _ hg) _).
+    refine (trans (interp_subst _ _ _ _ _ _) _).
+    refine (trans (interp_lift _ _ _ _ _ _) _).
+    apply (interp_closed _ _ _ _ _ _ P ht). intros i hi.
+    rw (proj2 (Nat.ltb_lt _ _) hi).
+    destruct (Nat.ltb_spec i d) as [hd|hd].
+    - unfold subst_env at 1. rw (proj2 (Nat.ltb_lt _ _) hd).
+      unfold subst_env. rw (proj2 (Nat.ltb_lt _ _) hd). exact (h1 i hd).
+    - replace i with (d + (i - d)) by lia.
+      refine (trans (subst_env_shift _ _ _ _ _ _) _).
+      refine (trans _ (sym (h3 (i - d) ltac:(lia)))).
+      refine (trans _ (ext_params_sem g hg P v pu params pp cs N hcs hcp (i - d) ltac:(lia))).
+      rw subst_env_0 extended_subst_length (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i - d < #|params|)).
+      apply interp_ext. intros n. refine (trans (subst_env_shift _ _ _ _ _ _) _).
+      exact (subst_env_ext g v _ _ _ _ h2 n).
+  Qed.
+End InstTy.
+
 End ModelFixOk.
