@@ -206,12 +206,15 @@ Proof. reflexivity. Qed.
 
 (** The head of an application spine that is a block of fixpoints has a
     unique solution.  The codomain of a product is in the sort it is
-    annotated with, at every value of the domain. *)
+    annotated with, at every value of the domain, and both satisfy [headok]
+    as well; the body of a let does, at the value of the let. *)
 Fixpoint headok (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : SProp :=
   match t with
   | tApp _ _ _ _ _ u _ => headok g v γ u
   | tProd _ _ s2 A B =>
+    headok g v γ A ∧
     ∀ a ∈ interp g v γ A, interp g v (scons a γ) B ∈ interp_sort v s2 ∧ headok g v (scons a γ) B
+  | tLetIn _ _ b _ t _ => headok g v (scons (interp g v γ b) γ) t
   | tFix mfix _ => exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))
   | _ => TrueS
   end.
