@@ -1,3 +1,26 @@
+# WP-V4'' (spec v6.7) — status of 2026-10-21, supersedes the sections below where they differ
+
+`lv-V4` has merged `lazy-value` up to v6.7 (eecc6ea37): v6.4 (view_means under spec_env, cofix-under-projection in whnf), v6.5 (FixRel), v6.6/v6.6.1 (inject_holds in origin form with `env_holds`/`env_lets`; case closures under `assumptions`), and v6.7 (G15, unused here).
+
+**Invariant changes forced by the origin form of `inject_holds`** (to review on Oct 26):
+- **`vctx_ok` is held up to conversion.** Entry `i` is `∥ ∑ U s, holds P Γ v U × cumulSpec0 Γ Conv (lift0 (S i) decl_type) U (tSort s) ∥`, not `holds P Γ v (lift0 (S i) decl_type)`.
+  - Reason: a type the driver pushes is usually injected (field types, telescope types), and an injected value only has an origin.
+  - `vctx_ok_push` (exact) is kept; `vctx_ok_push_origin` is new.
+  - The only consumer, the level head, goes through `frames_at_origin` (part C): `lv_frames` at a type held up to conversion.
+- **`lv_telescope` relates the sides' values to the arguments by `cumul_ctx_inst`.** The values `xs`/`ys` are held by witnesses `ws`/`ws'`, with `cumul_ctx_inst typed_cumul Γ args ws (subst_telescope s 0 tel)` in place of `ctx_inst Γ args …`. The environment `vals` is related to `s` by `env_holds` + `env_lets`.
+  - Reason: record η passes the injected projections, whose held terms are only convertible to `record_projections`.
+  - The step moves the tail from `a :: s` to `wa :: s` (`cumul_ctx_inst_resubst`) and back. The let step injects the body, and `env_lets_vdef` records it.
+  - Spec finding (fixed in v6.6.1 by the coordinator): v6.6's `Forall2 holds env ts` over ALL positions could not be discharged at a let, since the injected let value has only an origin.
+- **`proj_type_typed`** exports `assumptions Ξ` (its Ξ is `smash_context` plus the record binder), so `env_lets` is vacuous there.
+
+**Part D (the singleton step, plan §2.5)**: `ValueDriverSoundD.v`, in progress. See the D section of this header when it lands.
+
+**LIMITs (answer `None`; sound, incomplete):**
+- `FCase` and `FFix` frames.
+- Mismatched heads in `vneutral` (V5's `Some false`).
+- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4).
+- Case views with let-bearing predicate or branch contexts (v6.6's C4 extension).
+
 # WP-V4'' (spec v6.1) — status, supersedes the sections below where they differ
 
 `lv-V4` merged `lazy-value` @ 33cc6f040 (v6.1: M1 indexed `holds`/`ctx_ok`, M2 whnf-fixed views, M3 `head`).
