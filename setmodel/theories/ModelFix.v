@@ -857,4 +857,89 @@ Section FixRec.
   Qed.
 End FixRec.
 
+(** ** A block of proofs
+
+    When the first products of the definitions' types are into
+    propositions, their values are the one proof [∅]: a block has the
+    unique solution of [∅]s when its types are inhabited and its bodies,
+    which are in them, are then [∅] as well. *)
+
+Section PropPrefix.
+  Context (g : genv) (v : valuation).
+
+  (** The tuples of the values of the first [m] domains, through products
+      into propositions. *)
+  Fixpoint dsetp (m : nat) (t : term) (γ : nat -> ZFSet) : ZFSet :=
+    match m, t with
+    | 0, _ => oneS
+    | S m, tProd _ _ _ A B =>
+      ⋃ (repl (interp g v γ A) (fun a => repl (dsetp m B (scons a γ)) (fun e => ⟨ a ; e ⟩)))
+    | S _, _ => ∅
+    end.
+
+  Lemma pair_in_dsetp m na s1 s2 A B γ a e' :
+    a ∈ interp g v γ A -> e' ∈ dsetp m B (scons a γ) -> ⟨ a ; e' ⟩ ∈ dsetp (S m) (tProd na s1 s2 A B) γ.
+  Proof.
+    intros ha he. cbn. apply ZFinunion.
+    exists (repl (dsetp m B (scons a γ)) (fun e => ⟨ a ; e ⟩)). split.
+    - apply in_repl. exists a. split; [exact ha|reflexivity].
+    - apply in_repl. exists e'. split; [exact he|reflexivity].
+  Qed.
+End PropPrefix.
+
+(** The first [m] products of a type, each into a proposition. *)
+Fixpoint proprods (m : nat) (t : term) : bool :=
+  match m, t with
+  | 0, _ => true
+  | S m, tProd _ _ s2 _ B => Sort.is_propositional s2 && proprods m B
+  | S _, _ => false
+  end.
+
+Lemma empty_in_prods g v m t γ : proprods m t ->
+  (∀ e ∈ dsetp g v m t γ, ∅ ∈ interp g v (tenvn m γ e) (dconcln m t)) -> ∅ ∈ interp g v γ t.
+Proof.
+  induction m as [|m IH] in t, γ |- *; [intros _ h; exact (h ∅ empty_in_oneS)|].
+  destruct t; cbn [proprods]; try discriminate. intros hp h. apply andb_prop in hp as [hs hp].
+  cbn [interp]. rw hs. apply empty_in_propPi. intros a ha. apply IH; [exact hp|].
+  intros e he. have h' := h ⟨ a ; e ⟩ (pair_in_dsetp _ _ _ _ _ _ _ _ _ _ _ ha he).
+  cbn [tenvn dconcln] in h'.
+  exact (transp2S (fun x y => ∅ ∈ interp g v (tenvn m (scons x γ) y) (dconcln m t2))
+           (pfst_pair a e) (psnd_pair a e) h').
+Qed.
+
+Lemma proprods_sub g v m t γ : 0 < m -> proprods m t -> interp g v γ t ⊂ oneS.
+Proof.
+  destruct m as [|m]; [lia|]. destruct t; cbn [proprods]; try discriminate. intros _ hp.
+  apply andb_prop in hp as [hs _]. cbn [interp]. rw hs. apply propPi_sub.
+Qed.
+
+Section FixProp.
+  Context (g : genv) (v : valuation) (γ : nat -> ZFSet) (mfix : mfixpoint).
+  Context (hsub : forall k, k < #|mfix| -> interp g v γ (fdty mfix k) ⊂ oneS).
+  Context (hinh : forall k, k < #|mfix| -> ∅ ∈ interp g v γ (fdty mfix k)).
+  Context (hbody : forall l, #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+    forall k, k < #|mfix| ->
+      interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)).
+
+  Theorem fix_sol_prop :
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    pose (l := repeat ∅ #|mfix|).
+    have hl : #|l| = #|mfix| by apply repeat_length.
+    assert (hnth : forall k, k < #|mfix| -> nth k l ∅ = ∅).
+    { intros k hk. unfold l. now rw nth_repeat. }
+    assert (hin : forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)).
+    { intros k hk. rw hnth; [exact hk|]. exact (hinh _ hk). }
+    exists l. split.
+    - split; [rw hl; reflexivity|]. intros k hk. rw nth_tys; [exact hk|].
+      split; [exact (hin _ hk)|]. rw nth_bods; [exact hk|]. rw hnth; [exact hk|].
+      apply sym, in_oneS. exact (hsub _ hk _ (hbody l hl hin _ hk)).
+    - intros l' [hl' hs']. apply (eqS_nat_elim _ _ _ hl'). intros hl''.
+      apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk. rw hnth; [exact hk|].
+      have h := fstS (hs' k hk). rw nth_tys in h; [exact hk|].
+      apply sym, in_oneS. exact (hsub _ hk _ h).
+  Qed.
+End FixProp.
+
 End ModelFix.
