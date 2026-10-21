@@ -30,12 +30,29 @@ Deviations from the kernel:
 - New (D3): no rejection on a view with an `HCase` head (including V4's own `vcase_step` rejections on two stuck irrelevant cases), or with an `FFix` or `FCase None` frame.
 - New (D5, 7c500427b): `vcompare` at a type whose δ-on weak head has a non-plain view.
 
-## 3. Theorems
-(in progress; see §4)
+## 3. Theorems (`lazy/theories/ValueDriverComplete.v`)
+- `template_direct_rejection_sound_value oracle fuel (sorted) (left) (right) (computed : value_compare declarations universes oracle fuel (trans_local Γ) (trans A) s (trans t) (trans u) = Some false) : ∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False`. This discharges `rejections` of `template_direct_verdict_value`.
+- `template_direct_certified_agreement_value` (the statement of E1's `template_direct_certified_agreement_engine`).
+- `template_direct_fuel_consistent_value` (the statement of `template_direct_fuel_consistent_engine`). It is a corollary of the two above, not of the mono clauses.
 
-## 4. Status
-- `ValueDriverCompleteA.v`: the settle lemma (plain view + rigid ⇒ `PCUICDeepNormal.whnf`).
-- `ValueDriverCompleteB.v`: the `lc_*` level facts, their steps, and the theorems.
+**Print Assumptions**, diffed against E1's `template_direct_certified_agreement_engine`:
+- E1's 36 assumptions;
+- plus the `L` fields of `template_direct_verdict_value`;
+- plus `whnf_fix` and `unfold1_rigid` (v6.10).
+
+`DeepNormalizationIn` is the Section argument `hNorm`, as in E1. `unfold1_progress` and `load_total` are not used: a rejection needs no progress, and `None` is never a rejection.
+
+**Remaining hypothesis** (in progress, helper C): `walks : forall oracle P, exists w, B.walks_invariant w` (ValueDriverCompleteB.v l.752). It packs the completeness of the walks `vtelescope`, `vargs`, `vframes` (with `vcase_frame` and `FProj`) and `vblock`, through seven entry facts:
+- `lc_level_walk`, `lc_const_walk`, `lc_ind_walk`, `lc_construct_walk`;
+- `lc_fix_walk`, `lc_cofix_walk`, `lc_record_walk`.
+
+## 4. Files
+- `ValueDriverCompleteA.v`:
+  - `settle`, `settle_view`, `settle_rigid`: on a plain view with a non-flex head, or a rigid one, the held term is `PCUICDeepNormal.whnf`, resp. an opaque `whne`;
+  - the sublemmas `irr_case_head`, `whne_s_whne`, `whnf_s_whnf`, `view_plain`, `view_rigid_whne`.
+- `ValueDriverCompleteA2.v`: `plain_heads_agree`, i.e. convertible whnf terms at a positive type with plain views have agreeing heads (`vheads_agree`). Its parts: `term_heads_agree`, `neutral_bottoms`, `view_bottom`.
+- `ValueDriverCompleteB.v`: the level facts `lc_*` and their steps for `vcompare`, `vtypes`, `veqappr`, `veqwhnf`, `vrigid` and `vneutral`, then `vcomplete_all`.
+- `ValueDriverComplete.v`: the theorems.
 
 ## 5. The four non-plain views against V3's instance (lv-V2 `ValueView.v` `vspine`, read-only)
 
