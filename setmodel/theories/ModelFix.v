@@ -492,4 +492,369 @@ Section ClosedForm.
   Qed.
 End ClosedForm.
 
+(** ** Curried functions along the first products of a type
+
+    A definition of a block denotes a curried function of its arguments up
+    to the recursive one.  [dsetn m t] is the set of the tuples of values of
+    the first [m] domains of [t], [curn] builds a function from its values
+    at the tuples and [uncn] reads them back, as [dset], [cur] and [unc] do
+    along all the products of a type. *)
+
+Section Prefix.
+  Context (g : genv) (v : valuation).
+
+  Fixpoint dsetn (m : nat) (t : term) (γ : nat -> ZFSet) : ZFSet :=
+    match m, t with
+    | 0, _ => oneS
+    | S m, tProd _ _ s2 A B =>
+      if Sort.is_propositional s2 then ∅ else
+      ⋃ (repl (interp g v γ A) (fun a => repl (dsetn m B (scons a γ)) (fun e => ⟨ a ; e ⟩)))
+    | S _, _ => ∅
+    end.
+
+  Fixpoint curn (m : nat) (t : term) (γ : nat -> ZFSet) (F : ZFSet -> ZFSet) : ZFSet :=
+    match m, t with
+    | 0, _ => F ∅
+    | S m, tProd _ _ s2 A B =>
+      if Sort.is_propositional s2 then ∅ else
+      lam (interp g v γ A) (fun a => curn m B (scons a γ) (fun e => F ⟨ a ; e ⟩))
+    | S _, _ => ∅
+    end.
+End Prefix.
+
+(** The first [m] products of a type, each into a type. *)
+Fixpoint relprods (m : nat) (t : term) : bool :=
+  match m, t with
+  | 0, _ => true
+  | S m, tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && relprods m B
+  | S _, _ => false
+  end.
+
+Fixpoint uncn (m : nat) (t : term) (f e : ZFSet) : ZFSet :=
+  match m, t with
+  | S m, tProd _ _ _ _ B => uncn m B (app f (pfst e)) (psnd e)
+  | _, _ => f
+  end.
+
+Fixpoint dconcln (m : nat) (t : term) : term :=
+  match m, t with
+  | S m, tProd _ _ _ _ B => dconcln m B
+  | _, _ => t
+  end.
+
+(** [E] extended by the [m] components of a tuple, the first outermost. *)
+Fixpoint tenvn (m : nat) (E : nat -> ZFSet) (e : ZFSet) : nat -> ZFSet :=
+  match m with
+  | 0 => E
+  | S m => tenvn m (scons (pfst e) E) (psnd e)
+  end.
+
+Lemma relprods_S m t : relprods (S m) t ->
+  ∑ na s1 s2 A B, (t = tProd na s1 s2 A B) × (Sort.is_propositional s2 = false) × relprods m B.
+Proof.
+  destruct t; cbn; try discriminate. intros h. apply andb_prop in h as [h1 h2].
+  eexists _, _, _, _, _. split; [reflexivity|split; [|exact h2]].
+  now destruct Sort.is_propositional.
+Qed.
+
+Lemma strip_lambdas_S m t inner : FixShape.strip_lambdas (S m) t = Some inner ->
+  ∑ na s1 s2 A B b, (t = tLambda na s1 s2 A B b) × FixShape.strip_lambdas m b = Some inner.
+Proof.
+  destruct t; cbn; try discriminate. intros h. eexists _, _, _, _, _, _. split; [reflexivity|exact h].
+Qed.
+
+Lemma in_dsetn_prod g v m na s1 s2 A B γ e :
+  Sort.is_propositional s2 = false ->
+  e ∈ dsetn g v (S m) (tProd na s1 s2 A B) γ ↔
+  ∃ a ∈ interp g v γ A, exS ZFSet (fun e' => e' ∈ dsetn g v m B (scons a γ) ∧ e ≡ ⟨ a ; e' ⟩).
+Proof.
+  intros hs2. cbn. rw hs2. split.
+  - intros h. apply ZFinunion in h. destruct h as [y [hy he]].
+    apply in_repl in hy. destruct hy as [a [ha ey]].
+    pose proof (transpS (fun Y => e ∈ Y) ey he) as he'.
+    apply in_repl in he'. destruct he' as [e' [he' ee]].
+    exists a. split; [exact ha|]. exists e'. split; [exact he'|exact ee].
+  - intros [a [ha [e' [he' ee]]]]. apply ZFinunion.
+    exists (repl (dsetn g v m B (scons a γ)) (fun e => ⟨ a ; e ⟩)). split.
+    + apply in_repl. exists a. split; [exact ha|reflexivity].
+    + apply in_repl. exists e'. split; [exact he'|exact ee].
+Qed.
+
+Lemma pair_in_dsetn g v m na s1 s2 A B γ a e' :
+  Sort.is_propositional s2 = false ->
+  a ∈ interp g v γ A -> e' ∈ dsetn g v m B (scons a γ) -> ⟨ a ; e' ⟩ ∈ dsetn g v (S m) (tProd na s1 s2 A B) γ.
+Proof.
+  intros hs2 ha he. apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2).
+  exists a. split; [exact ha|]. exists e'. split; [exact he|reflexivity].
+Qed.
+
+Section PrefixLemmas.
+  Context (g : genv) (v : valuation).
+
+  Lemma uncn_curn m t γ F e : relprods m t -> e ∈ dsetn g v m t γ -> uncn m t (curn g v m t γ F) e ≡ F e.
+  Proof.
+    induction m as [|m IH] in t, γ, F, e |- *.
+    - cbn. intros _ he. apply in_oneS in he. exact (fequal F (sym he)).
+    - intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+      intros he. apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
+      destruct (sym ee). cbn [curn uncn]. rw hs2.
+      refine (trans (fequal2 (fun x y => uncn m B (app (lam (interp g v γ A) _) x) y)
+                       (pfst_pair a e') (psnd_pair a e')) _).
+      refine (trans (fequal (fun f => uncn m B f e') (app_lam _ _ _ ha)) _).
+      exact (IH _ _ _ _ hr' he').
+  Qed.
+
+  Lemma curn_ext m t γ F F' : (∀ e ∈ dsetn g v m t γ, F e ≡ F' e) -> curn g v m t γ F ≡ curn g v m t γ F'.
+  Proof.
+    induction m as [|m IH] in t, γ, F, F' |- *.
+    - cbn. intros h. exact (h ∅ empty_in_oneS).
+    - intros h. destruct t; try reflexivity. cbn [curn].
+      destruct (Sort.is_propositional sB) eqn:hs2; [reflexivity|].
+      apply lam_ext; [reflexivity|]. intros a ha. apply IH.
+      intros e' he'. apply h. exact (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 ha he').
+  Qed.
+
+  Lemma curn_uncn m t γ f : relprods m t -> f ∈ interp g v γ t -> curn g v m t γ (uncn m t f) ≡ f.
+  Proof.
+    induction m as [|m IH] in t, γ, f |- *; [intros _ _; reflexivity|].
+    intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+    intros hf. rw interp_prod_rel in hf; [exact hs2|].
+    cbn [curn]. rw hs2. refine (trans _ (lam_app_eta _ _ _ _ hf)).
+    apply lam_ext; [reflexivity|]. intros a ha.
+    refine (trans _ (IH _ _ _ hr' (app_in_pi _ _ _ _ _ hf ha))).
+    apply curn_ext. intros e _. cbn [uncn].
+    exact (fequal2 (fun x y => uncn m B (app f x) y) (pfst_pair a e) (psnd_pair a e)).
+  Qed.
+
+  Lemma uncn_in m t γ f e : relprods m t -> f ∈ interp g v γ t -> e ∈ dsetn g v m t γ ->
+    uncn m t f e ∈ interp g v (tenvn m γ e) (dconcln m t).
+  Proof.
+    induction m as [|m IH] in t, γ, f, e |- *; [intros _ hf _; exact hf|].
+    intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+    intros hf he. rw interp_prod_rel in hf; [exact hs2|].
+    apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
+    destruct (sym ee). cbn [uncn tenvn dconcln].
+    have h := IH _ _ _ _ hr' (app_in_pi _ _ _ _ _ hf ha) he'.
+    exact (transp2S (fun x y => uncn m B (app f x) y ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
+             (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).
+  Qed.
+
+  (** A function built from values in the conclusion is in the type, its
+      codomains being in their sorts ([headok]). *)
+  Lemma curn_in m t γ F : relprods m t -> headok g v γ t ->
+    (∀ e ∈ dsetn g v m t γ, F e ∈ interp g v (tenvn m γ e) (dconcln m t)) ->
+    curn g v m t γ F ∈ interp g v γ t.
+  Proof.
+    induction m as [|m IH] in t, γ, F |- *; [intros _ _ h; exact (h ∅ empty_in_oneS)|].
+    intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+    intros hk hF. rw interp_prod_rel; [exact hs2|]. cbn [curn headok] in hk |- *. rw hs2.
+    apply lam_in_pi.
+    - intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (hk a ha)).
+    - intros a ha. apply IH; [exact hr'|exact (sndS (hk a ha))|].
+      intros e he. have h := hF ⟨ a ; e ⟩ (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 ha he).
+      cbn [tenvn dconcln] in h.
+      exact (transp2S (fun x y => F ⟨ a ; e ⟩ ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
+               (pfst_pair a e) (psnd_pair a e) h).
+  Qed.
+
+  Lemma uncn_funext m t γ f f' : relprods m t -> f ∈ interp g v γ t -> f' ∈ interp g v γ t ->
+    (∀ e ∈ dsetn g v m t γ, uncn m t f e ≡ uncn m t f' e) -> f ≡ f'.
+  Proof.
+    intros hr hf hf' h.
+    refine (trans (sym (curn_uncn _ _ _ _ hr hf)) (trans _ (curn_uncn _ _ _ _ hr hf'))).
+    apply curn_ext. exact h.
+  Qed.
+
+  Lemma lam_dom n A f A' B a : lam A f ∈ setPi n A' B -> a ∈ A' -> a ∈ A.
+  Proof.
+    intros h ha. apply ZFincomp in h. destruct h as [harr _].
+    have hr := setAppArr_inRel harr ha. unfold graphToRel in hr.
+    apply in_lam in hr. destruct hr as [x [hx e]]. destruct (pair_inj _ _ _ _ e) as [e1 _].
+    exact (transpS (fun y => y ∈ A) (sym e1) hx).
+  Qed.
+
+  Lemma empty_not_in_pi n A B a : ∅ ∈ setPi n A B -> a ∈ A -> FalseS.
+  Proof.
+    intros h ha. apply ZFincomp in h. destruct h as [harr _].
+    have hr := setAppArr_inRel harr ha. unfold graphToRel in hr. exact (ZFinempty _ hr).
+  Qed.
+
+  (** A function given by [m] abstractions, in a type, read at a tuple, is
+      its body at the tuple. *)
+  Lemma uncn_lambdas m t γ body inner E e :
+    FixShape.strip_lambdas m body = Some inner -> relprods m t ->
+    interp g v E body ∈ interp g v γ t -> e ∈ dsetn g v m t γ ->
+    uncn m t (interp g v E body) e ≡ interp g v (tenvn m E e) inner.
+  Proof.
+    induction m as [|m IH] in t, γ, body, E, e |- *.
+    - cbn. intros h. injection h as ->. reflexivity.
+    - intros hb. destruct (strip_lambdas_S _ _ _ hb) as (naL & s1L & s2L & AL & BL & b & -> & hb').
+      intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+      intros hf he. rw interp_prod_rel in hf; [exact hs2|].
+      apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
+      destruct (sym ee). cbn [uncn tenvn].
+      refine (trans (fequal2 (fun x y => uncn m B (app (interp g v E (tLambda naL s1L s2L AL BL b)) x) y)
+                       (pfst_pair a e') (psnd_pair a e')) _).
+      refine (trans _ (fequal2 (fun x y => interp g v (tenvn m (scons x E) y) inner)
+                         (sym (pfst_pair a e')) (sym (psnd_pair a e')))).
+      have hap := app_in_pi _ _ _ _ _ hf ha.
+      cbn [interp] in hf, hap |- *. destruct (Sort.is_propositional s2L) eqn:hsL.
+      + destruct (empty_not_in_pi _ _ _ _ hf ha).
+      + have haL := lam_dom _ _ _ _ _ _ hf ha.
+        have e1 := app_lam (interp g v E AL) (fun a => interp g v (scons a E) b) a haL.
+        refine (trans (fequal (fun f => uncn m B f e') e1) _).
+        apply (IH B (scons a γ)); [exact hb'|exact hr'| |exact he'].
+        exact (transpS (fun x => x ∈ _) e1 hap).
+  Qed.
+End PrefixLemmas.
+
+(** ** A block's solution from a recursion on its arguments
+
+    Let the [k]-th definition of a block abstract [m k] arguments, all of
+    them in types, under which its body is [inner k].  A node is a
+    definition and a tuple of its arguments; its value is the body there,
+    the block's functions bound to the curried functions of the values of
+    the nodes ([fstep]).  If the nodes are well founded for a relation
+    [child], and the body at a node only reads the values of its children
+    ([hloc]) and is in its type when they are ([hmem]), the block has a
+    unique solution: the curried functions of the values of the nodes. *)
+
+Section FixRec.
+  Context (g : genv) (v : valuation) (γ : nat -> ZFSet) (mfix : mfixpoint).
+  Context (m : nat -> nat) (inner : nat -> term).
+
+  Definition fdty (k : nat) : term :=
+    match nth_error mfix k with Some d => d.(dtype) | None => tRel 0 end.
+  Definition fdbody (k : nat) : term :=
+    match nth_error mfix k with Some d => d.(dbody) | None => tRel 0 end.
+
+  Definition fnode : Set := (nat * ZFSet)%type.
+
+  Definition fnodes (t : fnode) : SProp :=
+    if t.1 <? #|mfix| then t.2 ∈ dsetn g v (m t.1) (fdty t.1) γ else FalseS.
+
+  Definition fvals (rec : fnode -> ZFSet) : list ZFSet :=
+    map (fun k => curn g v (m k) (fdty k) γ (fun e => rec (k, e))) (seq 0 #|mfix|).
+
+  Definition finner (l : list ZFSet) (t : fnode) : ZFSet :=
+    interp g v (tenvn (m t.1) (ctx_env #|mfix| (List.rev l) γ) t.2) (inner t.1).
+
+  Definition fstep (t : fnode) (rec : fnode -> ZFSet) : ZFSet := finner (fvals rec) t.
+
+  Definition fconcl (t : fnode) : ZFSet :=
+    interp g v (tenvn (m t.1) γ t.2) (dconcln (m t.1) (fdty t.1)).
+
+  Context (child : fnode -> fnode -> SProp).
+  Context (hwf : forall P : fnode -> SProp,
+    (forall t, fnodes t -> (forall c, child c t -> P c) -> P t) -> forall t, fnodes t -> P t).
+  Context (hloc : forall t rec rec', fnodes t -> (forall c, child c t -> rec c ≡ rec' c) ->
+    fstep t rec ≡ fstep t rec').
+  Context (hmem : forall t rec, fnodes t -> (forall c, child c t -> rec c ∈ fconcl c) ->
+    fstep t rec ∈ fconcl t).
+  Context (hrel : forall k, k < #|mfix| -> relprods (m k) (fdty k)).
+  Context (hstrip : forall k, k < #|mfix| -> FixShape.strip_lambdas (m k) (fdbody k) = Some (inner k)).
+  Context (hok : forall k, k < #|mfix| -> headok g v γ (fdty k)).
+  Context (hbody : forall l, #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)) ->
+    forall k, k < #|mfix| -> interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody k) ∈ interp g v γ (fdty k)).
+
+  Lemma fnodes_intro k e : k < #|mfix| -> e ∈ dsetn g v (m k) (fdty k) γ -> fnodes (k, e).
+  Proof. intros hk he. unfold fnodes. cbn. now rw (proj2 (Nat.ltb_lt _ _) hk). Qed.
+
+  Lemma fnodes_lt t : fnodes t -> (t.1 < #|mfix| -> t.2 ∈ dsetn g v (m t.1) (fdty t.1) γ -> FalseS) -> FalseS.
+  Proof.
+    unfold fnodes. destruct (Nat.ltb_spec t.1 #|mfix|) as [h|h]; [|intros f _; exact f].
+    intros he k. exact (k h he).
+  Qed.
+
+  Lemma fnodes_inv t : fnodes t -> ∑ (_ : t.1 < #|mfix|), Box (t.2 ∈ dsetn g v (m t.1) (fdty t.1) γ).
+  Proof.
+    unfold fnodes. destruct (Nat.ltb_spec t.1 #|mfix|) as [h|h]; [|intros f; destruct f].
+    intros he. exact (h; box he).
+  Qed.
+
+  Lemma nth_fvals rec k : k < #|mfix| ->
+    nth k (fvals rec) ∅ = curn g v (m k) (fdty k) γ (fun e => rec (k, e)).
+  Proof.
+    intros hk. unfold fvals.
+    rw (nth_indep _ ∅ (curn g v (m 0) (fdty 0) γ (fun e => rec (0, e)))); [now rw length_map length_seq|].
+    rw (map_nth (fun k => curn g v (m k) (fdty k) γ (fun e => rec (k, e)))) seq_nth; [exact hk|].
+    reflexivity.
+  Qed.
+
+  Lemma length_fvals rec : #|fvals rec| = #|mfix|.
+  Proof. unfold fvals. now rw length_map length_seq. Qed.
+
+  Lemma nth_tys k : k < #|mfix| -> nth k (fix_tys g v γ mfix) ∅ = interp g v γ (fdty k).
+  Proof.
+    intros hk. unfold fdty. destruct (nth_error mfix k) as [d|] eqn:h.
+    2:{ apply nth_error_None in h. lia. }
+    unfold fix_tys. rw (nth_indep _ ∅ (interp g v γ d.(dtype))); [rw length_map; exact hk|].
+    rw (map_nth (fun d => interp g v γ d.(dtype))) (nth_error_nth _ _ _ h). reflexivity.
+  Qed.
+
+  Lemma nth_bods k vals : k < #|mfix| ->
+    nth k (fix_bods g v γ mfix) (fun _ => ∅) vals = interp g v (ctx_env #|mfix| vals γ) (fdbody k).
+  Proof.
+    intros hk. unfold fdbody. destruct (nth_error mfix k) as [d|] eqn:h.
+    2:{ apply nth_error_None in h. lia. }
+    unfold fix_bods.
+    rw (nth_indep _ (fun _ => ∅) (fun vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody)));
+      [rw length_map; exact hk|].
+    rw (map_nth (fun d vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody))) (nth_error_nth _ _ _ h).
+    reflexivity.
+  Qed.
+
+  (** The body at a node, read in any block of functions in their types. *)
+  Lemma finner_body l t : #|l| = #|mfix| -> (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)) ->
+    fnodes t ->
+    uncn (m t.1) (fdty t.1) (interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody t.1)) t.2 ≡ finner l t.
+  Proof.
+    intros hl hin ht. destruct (fnodes_inv t ht) as [hk [he]].
+    apply (uncn_lambdas _ _ _ _ γ); [exact (hstrip _ hk)|exact (hrel _ hk)|exact (hbody l hl hin _ hk)|exact he].
+  Qed.
+
+  Theorem fix_sol_rec :
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    pose (V := rval fnodes child fstep).
+    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep hloc.
+    have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
+      rval_in fnodes child hwf fstep hloc (fun t y => y ∈ fconcl t) hmem.
+    pose (l := fvals V).
+    have hl : #|l| = #|mfix| := length_fvals V.
+    assert (hin : forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)).
+    { intros k hk. unfold l. rw nth_fvals; [exact hk|].
+      apply curn_in; [exact (hrel _ hk)|exact (hok _ hk)|].
+      intros e he. exact (hVin (k, e) (fnodes_intro _ _ hk he)). }
+    exists l. split.
+    - split; [rw hl; reflexivity|]. intros k hk. rw nth_tys; [exact hk|]. split; [exact (hin _ hk)|].
+      rw nth_bods; [exact hk|].
+      apply (uncn_funext g v (m k) (fdty k) γ); [exact (hrel _ hk)|exact (hin _ hk)|exact (hbody l hl hin _ hk)|].
+      intros e he. unfold l at 1. rw nth_fvals; [exact hk|].
+      refine (trans (uncn_curn _ _ _ _ _ _ _ (hrel _ hk) he) _).
+      refine (trans (hVeq (k, e) (fnodes_intro _ _ hk he)) _).
+      exact (sym (finner_body l (k, e) hl hin (fnodes_intro _ _ hk he))).
+    - intros l' [hl' hs']. apply (eqS_nat_elim _ _ _ hl'). intros hl''.
+      assert (hin' : forall k, k < #|mfix| -> nth k l' ∅ ∈ interp g v γ (fdty k)).
+      { intros k hk. rw -nth_tys; [exact hk|]. exact (fstS (hs' k hk)). }
+      pose (F := fun t : fnode => uncn (m t.1) (fdty t.1) (nth t.1 l' ∅) t.2).
+      assert (hFl : fvals F ≡ l').
+      { apply list_eqS_nth; [rw length_fvals; lia|]. intros k hk. rw length_fvals in hk.
+        rw nth_fvals; [exact hk|]. exact (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk)). }
+      assert (hF : forall t, fnodes t -> F t ≡ fstep t F).
+      { intros [k e] ht. destruct (fnodes_inv _ ht) as [hk _]. cbn in hk.
+        unfold F, fstep. cbn [fst snd].
+        refine (trans (fequal (fun f => uncn (m k) (fdty k) f e) (sndS (hs' k hk))) _).
+        rw nth_bods; [exact hk|].
+        refine (trans (finner_body l' (k, e) hl'' hin' ht) _).
+        exact (fequal (fun l => finner l (k, e)) (sym hFl)). }
+      have hFV := rval_unique fnodes child hwf fstep hloc F hF.
+      apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk.
+      unfold l. rw nth_fvals; [exact hk|].
+      refine (trans _ (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk))).
+      apply curn_ext. intros e he. exact (sym (hFV (k, e) (fnodes_intro _ _ hk he))).
+  Qed.
+End FixRec.
+
 End ModelFix.
