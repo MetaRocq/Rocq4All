@@ -191,8 +191,9 @@ General
   `dialect.name = "rocq4all"` and `dialect.version = "1"` (otherwise parse error).
 - Tables: `in` (names; id 0 = anonymous implicit, ids from 1), `il` (levels; id 0 = zero
   implicit, ids from 1), `ie` (exprs; ids from 0). A record may reference only earlier ids
-  of the right table (or 0 for in/il). Writers emit dense ids; readers accept sparse ids,
-  reject duplicates and id 0 for in/il.
+  of the right table (or 0 for in/il). Writers emit dense ids; readers require the ids of each
+  table to be strictly increasing (sparse allowed; names and levels from 1, exprs from 0); the
+  root of a term file is the last `ie` line.
 
 Shared records (Lean meaning)
 - `{"in":i,"str":{"pre":p,"str":s}}`, `{"in":i,"num":{"i":n,"pre":p}}`.
@@ -204,7 +205,8 @@ Shared records (Lean meaning)
   (`relevance` key only when `Irrelevant`), same for `lam`,
   `{"ie":i,"letE":{"body":b,"name":n,"nondep":false,"relevance":..,"type":t,"value":v}}`,
   `{"ie":i,"proj":{"idx":k,"ind":j,"npars":p,"struct":c,"typeName":n}}` (extra inner keys
-  `ind` = index in the mutual block, `npars`; `idx` = field index = `proj_arg`).
+  `ind` = index in the mutual block, `npars`; `idx` = field index = `proj_arg`). In a Rocq
+  file `typeName` is the kername of the mutual block, with the inner index `ind` alongside it.
   Rocq parser is lenient: accepts any of the four `binderInfo` values and any boolean
   `nondep` (ignored; printer writes `"default"`/`false`), `natVal` as string or integer
   (Lean path only).
@@ -458,7 +460,7 @@ Record wstate := { w_names : PositiveMap.t (list (lcomp * N));   (* memo: prefix
                    w_levels : list (llevel * N);                   (* memo *)
                    w_next_name w_next_level w_next_expr : N; w_out : list json }.
 ```
-`exportable` strengthened: `tApp f args => negb (isApp f) && negb (null args) && exportable f && forallb exportable args`;
+`exportable` strengthened: `tApp f args => negb (isApp f) && negb (is_nil args) && exportable f && forallb exportable args`;
 `tVar/tEvar/tInt/tFloat/tString/tArray` false; `tSort sProp` stays exportable (Rocq-only record).
 Line step `parse_term_line tb (j : json) : option table` dispatches on the top-level key
 set (record lines are decoded with the exact key set, `c_object_exact`/`c_tagged`): `in` (name record -> table, checks `pre` earlier, id fresh and >= 1), `il` (level
@@ -552,8 +554,8 @@ Notes for WP5:
   `print_term_prints`; `prints_ret/pair/map/list/option/weaken`. A declaration line needs its own
   emit lemma like `prints_emitE` (use `Runs_line`, `lines_app`, `rev_append_app`); the resolved
   relation must hold in every table extension, which holds for lookups through the table.
-- `TemplateExportSupport`: `exportable` now requires `negb (isApp f) && negb (null args)`
-  (`null` is defined in `ExportJsonTerm`); add the `app_shaped` lemmas of the plan.
+- `TemplateExportSupport`: `exportable` now requires `negb (isApp f) && negb (is_nil args)`
+  (`is_nil` is defined in `ExportJsonTerm`); add the `app_shaped` lemmas of the plan.
 - If WP6 timing shows the linear level memo, key it by a map on `llevel`.
 
 ### WP5  Environments — `export/theories/ExportEnv.v`, `safechecker/theories/TemplateExportSupport.v`  (dep: WP4)
@@ -572,7 +574,7 @@ Theorem parse_env_dialect s Σ : parse_env s = Some Σ -> detect_dialect s = Som
 ```
 `TemplateExportSupport.v`: add
 ```
-Definition app_shaped (t : Ast.term) : bool := match t with Ast.tApp g gs => negb (isApp g) && negb (null gs) | _ => true end.
+Definition app_shaped (t : Ast.term) : bool := match t with Ast.tApp g gs => negb (isApp g) && negb (is_nil gs) | _ => true end.
 Lemma mkApps_app_shaped f l : app_shaped f = true -> app_shaped (Ast.mkApps f l) = true.
 Lemma exportable_mkApps f args : app_shaped f = true -> exportable (Ast.mkApps f args) = exportable f && forallb exportable args.
 Lemma trans_app_shaped t : app_shaped (trans t) = true.

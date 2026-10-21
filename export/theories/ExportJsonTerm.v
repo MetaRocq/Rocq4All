@@ -107,7 +107,7 @@ Local Open Scope list_scope.
 
 (** ** Exportable terms *)
 
-Definition null {A} (l : list A) : bool := match l with [] => true | _ => false end.
+Definition is_nil {A} (l : list A) : bool := match l with [] => true | _ => false end.
 
 Fixpoint exportable (t : term) : bool :=
   match t with
@@ -115,7 +115,7 @@ Fixpoint exportable (t : term) : bool :=
   | tRel _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ => true
   | tCast a _ b | tProd _ a b | tLambda _ a b => exportable a && exportable b
   | tLetIn _ a b c => exportable a && exportable b && exportable c
-  | tApp f args => negb (isApp f) && negb (null args) && exportable f && forallb exportable args
+  | tApp f args => negb (isApp f) && negb (is_nil args) && exportable f && forallb exportable args
   | tCase _ p c brs =>
     forallb exportable p.(pparams) && exportable p.(preturn) &&
     match p.(pinvert) with None => true | Some l => forallb exportable l end &&
@@ -218,7 +218,7 @@ Proof. reflexivity. Qed.
 
 (** The chain of [mkApp]s of an exportable application. *)
 Lemma fold_mkApp f args :
-  isApp f = false -> null args = false -> fold_left mkApp args f = tApp f args.
+  isApp f = false -> is_nil args = false -> fold_left mkApp args f = tApp f args.
 Proof.
   intros hf hn. destruct args as [|a args]; [discriminate|]. cbn [fold_left]. rewrite (mkApp_not_app f a hf).
   enough (forall pre, fold_left mkApp args (tApp f pre) = tApp f (pre ++ args)) as h by apply h.
@@ -231,7 +231,7 @@ Lemma forallb_app_true {X} (g : X -> bool) l l' :
 Proof. intros h h'. rewrite forallb_app. now apply andb_true_intro. Qed.
 
 Lemma exportable_tApp f args :
-  exportable (tApp f args) = negb (isApp f) && negb (null args) && exportable f && forallb exportable args.
+  exportable (tApp f args) = negb (isApp f) && negb (is_nil args) && exportable f && forallb exportable args.
 Proof. reflexivity. Qed.
 
 Lemma exportable_mkApp f a : exportable f = true -> exportable a = true -> exportable (mkApp f a) = true.
@@ -241,9 +241,9 @@ Proof.
     rewrite mkApp_app, exportable_tApp. rewrite exportable_tApp in hf.
     apply andb_prop in hf as [hf hargs]. apply andb_prop in hf as [hf hg].
     apply andb_prop in hf as [hg' _]. rewrite hg', hg.
-    replace (null (args ++ [a])) with false by (now destruct args).
+    replace (is_nil (args ++ [a])) with false by (now destruct args).
     cbn [negb andb]. apply forallb_app_true; [exact hargs|]. cbn [forallb]. now rewrite ha.
-  - rewrite (mkApp_not_app f a e), exportable_tApp, e, hf. cbn [forallb negb null andb]. now rewrite ha.
+  - rewrite (mkApp_not_app f a e), exportable_tApp, e, hf. cbn [forallb negb is_nil andb]. now rewrite ha.
 Qed.
 
 (** ** Expression records
@@ -1578,7 +1578,7 @@ Section Prints.
       cbn [fst snd expr_step] in *. now rewrite hn, hi, hj, hk.
     - (* tApp *)
       match goal with h : negb (isApp t) = true |- _ => apply negb_true_iff in h end.
-      match goal with h : negb (null args) = true |- _ => apply negb_true_iff in h end.
+      match goal with h : negb (is_nil args) = true |- _ => apply negb_true_iff in h end.
       cbn [print_term]. rewrite <- fold_mkApp by assumption.
       apply prints_app_chain; [eauto|]. eapply Forall_exportable; eauto.
     - emit_node. eapply (prints_map _ _ _ _ (kn, u)); [apply prints_pair; [apply prints_kn|apply prints_instance]|].
