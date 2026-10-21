@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.7)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.8)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -129,6 +129,14 @@
     the componentwise comparison), so the driver needs δ/cofix exposure
     only through relevant cases.  PROVISIONAL with v6.6 (Fable's review,
     2026-10-26).
+    v6.8 (WP-V4'', `WP-V4.md` LIMITs; decided without Fable at the user's
+    instruction, to review when Fable is back): [plug_prefix_holds] — an
+    innermost PREFIX [K1] of a view's frames plugged on a held head.  The
+    driver's frame walk ([vframes], as `convert_stacks`, from the head
+    outwards) needs the spine's value [cur] after a stuck [FCase]/[FFix]
+    frame (the next projection's or case's type, [vargs]); [inject] takes
+    terms and the frame carries closures, so no other operation builds it.
+    [plug_holds] is its [K2 = []] instance, kept for its call sites.
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -875,6 +883,25 @@ Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   holds P Γ x t0' -> frames_of P Γ t0' K t' -> typing Σ Γ t' A ->
   plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
+
+(** VL5' (v6.8).  [plug] on an innermost PREFIX of the frames: the view's
+    frames are [K1 ++ K2] (innermost first) and [K1] is plugged on a held
+    [x].  Why the driver needs it: its frame walk ([vframes], the
+    kernel's `convert_stacks`, `conversion.ml:800`, which consumes the two
+    stacks from the head outwards) carries the value [cur] of the spine
+    so far, and after an [FCase]/[FFix] frame that value is the head
+    plugged into the frames walked — the kernel's `zip` of the stack's
+    consumed part (`cClosure.ml:686`); [inject] builds it only from terms,
+    and these frames carry closures.  [plug_holds] is the [K2 = []]
+    instance (kept so that its call sites stand).  Instance: V3's
+    frame-by-frame [plug_prefix_holds] (`ValuePlugHolds.v`) over frames
+    satisfying [vframe_ok], which every frame of a held forced value's
+    view, hence of [K1], satisfies; [FCase] re-runs the case from the
+    readback codes. *)
+Axiom plug_prefix_holds : spec_env -> forall n P Γ v t h K1 K2 x t0' t1 A v',
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K1 ++ K2) ->
+  holds P Γ x t0' -> frames_of P Γ t0' K1 t1 -> typing Σ Γ t1 A ->
+  plug n P K1 x = Some v' -> ∥ origin P Γ t1 A v' ∥.
 
 (** The fast test is sound: [true] only on values that read back the
     same (then [template_syntactic_sound] gives the conversion, as for
