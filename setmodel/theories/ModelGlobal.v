@@ -338,6 +338,22 @@ Proof.
   rw IH Nat.add_succ_r. now rw !andb_assoc.
 Qed.
 
+(** The declarations of a product type, and its codomain, are in the
+    fragment when it is. *)
+Lemma wfm_it_mkProd P Γ : forall k s T, wfm P k (it_mkProd_or_LetIn Γ s T) ->
+  tclosed P k (List.rev Γ) /\ wfm P (#|Γ| + k) T.
+Proof.
+  induction Γ as [|d Γ IH]; intros k s T h.
+  - split; [reflexivity|exact h].
+  - change (it_mkProd_or_LetIn (d :: Γ) s T) with
+      (it_mkProd_or_LetIn Γ (sort_of_prod_or_LetIn d s) (mkProd_or_LetIn d s T)) in h.
+    destruct (IH _ _ _ h) as [h1 h2]. cbn [List.rev]. rw tclosed_app h1 List.length_rev. cbn [length].
+    unfold mkProd_or_LetIn in h2. destruct d as [na [b|] ty sd]; cbn in h2 |- *.
+    + apply andb_prop in h2 as [h2 h4]. apply andb_prop in h2 as [h2 h3]. apply andb_prop in h2 as [hb hty].
+      rw hb hty. split; [reflexivity|exact h3].
+    + apply andb_prop in h2 as [hty h3]. rw hty. split; [reflexivity|exact h3].
+Qed.
+
 Lemma genv_agree_sym P g1 g2 : genv_agree P g1 g2 -> genv_agree P g2 g1.
 Proof.
   intros [hc [hi [hk hb]]]. split; [|split; [|split]]; intros; apply sym.
@@ -493,6 +509,36 @@ Proof.
     cbn in hw. rw app_context_length in hw. now rw hw.
 Qed.
 
+(** The indices of a constructor are in the telescope of the indices of its
+    type, at values of its arguments: they are typed against it. *)
+Lemma cindices_tsat mdecl indices cdecl cunivs :
+  sorts_local_ctx (lift_typing typing) Σ mdecl.(ind_params) cdecl.(cstr_args) cunivs ->
+  ctx_inst (fun Γ t T => lift_typing typing Σ Γ (TermTyp t T)) (mdecl.(ind_params) ,,, cdecl.(cstr_args))
+    cdecl.(cstr_indices) (List.rev (lift_context #|cdecl.(cstr_args)| 0 indices)) ->
+  forall v pv bs, satisfies v (global_ext_constraints Σ) ->
+  sat_ctx g v (penv g v mdecl pv) mdecl.(ind_params) ->
+  tsat g v (ctel cdecl) (penv g v mdecl pv) bs ->
+  tsat g v (List.rev indices) (penv g v mdecl pv) (cindices g v mdecl cdecl pv bs).
+Proof.
+  intros hargs hidx v pv bs hv hp hbs.
+  set (E := tenv g v (ctel cdecl) (penv g v mdecl pv) bs).
+  assert (hsh : forall i, E (#|cdecl.(cstr_args)| + i) ≡ penv g v mdecl pv i).
+  { intros i. unfold E. have e' := tenv_shift g v (ctel cdecl) (penv g v mdecl pv) bs i.
+    unfold ctel in e' |- *. rw List.length_rev in e'. exact e'. }
+  assert (hE : sat_ctx g v E (cdecl.(cstr_args) ++ mdecl.(ind_params))).
+  { apply (sorts_ctx_sat _ _ _ hargs v E hv).
+    - apply (sat_ctx_ext g v _ (penv g v mdecl pv)); [|exact hp]. intros i. exact (sym (hsh i)).
+    - exact (tsat_sat_ass g v _ _ _ hbs). }
+  assert (hidx' : ctx_inst (fun _ t T => Box (forall γ, sat_ctx g v γ (cdecl.(cstr_args) ++ mdecl.(ind_params)) ->
+                                  interp g v γ t ∈ interp g v γ T))
+                    (mdecl.(ind_params) ,,, cdecl.(cstr_args)) cdecl.(cstr_indices)
+                    (List.rev (lift_context #|cdecl.(cstr_args)| 0 indices))).
+  { eapply ctx_inst_impl; [exact hidx|]. intros t U hj. destruct (hsnd _ _ _ hj.1) as [_ [hm]].
+    constructor. intros γ hγ. exact (hm v γ hv hγ). }
+  have hci := ctx_inst_tsat g v (fun γ => sat_ctx g v γ (cdecl.(cstr_args) ++ mdecl.(ind_params))) _ _ _ hidx' E hE.
+  apply (fstS (tsat_lift_context g v _ _ _ _ _)) in hci.
+  refine (tsat_ext g v _ _ _ _ _ hci). intros i. cbn. exact (hsh i).
+Qed.
 End SortsCtx.
 
 Lemma ctx_inst_forallb {Q : context -> term -> term -> Type} (p : term -> bool) Γ l T :
@@ -639,7 +685,17 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
     FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
     ind'.(inductive_mind) = kn ->
-    dom_noocc kn dd.(decl_type) /\ u' = abstract_ind_instance mdecl /\ forallb (no_ind_occ kn) args'
+    dom_noocc kn dd.(decl_type) /\ u' = abstract_ind_instance mdecl /\ forallb (no_ind_occ kn) args';
+  bo_idxcl : forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
+    tclosed (declared_name Σr) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices));
+  bo_cidx : forall i idecl k cdecl v pv bs, nth_error mdecl.(ind_bodies) i = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    satisfies v (global_ext_constraints (Σr, mdecl.(ind_universes))) ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat (gself Σr kn mdecl) v (ptel mdecl) junk pv ->
+    tsat (gself Σr kn mdecl) v (ctel cdecl) (penv (gself Σr kn mdecl) v mdecl pv) bs ->
+    Box (tsat (gself Σr kn mdecl) v (List.rev idecl.(ind_indices)) (penv (gself Σr kn mdecl) v mdecl pv)
+           (cindices (gself Σr kn mdecl) v mdecl cdecl pv bs))
 }.
 
 (** What a declaration, checked against the environment before it, provides:
@@ -750,7 +806,22 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     rec_step (genv_of Σ.(declarations)) kn mdecl u v P ->
     forall j a x,
       x ∈ (genv_of Σ.(declarations)).(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a ->
-      Box (P j a x)
+      Box (P j a x);
+  em_recarg : forall ind mdecl idecl k cdecl q dd Δd ind' u' args' s',
+    declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl;
+  em_idxcl : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices));
+  em_cidx : forall ind mdecl idecl k cdecl v pv bs, declared_inductive Σ ind mdecl idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    satisfies v (global_ext_constraints (Σ, mdecl.(ind_universes))) ->
+    #|pv| = context_assumptions mdecl.(ind_params) ->
+    tsat (genv_of Σ.(declarations)) v (ptel mdecl) junk pv ->
+    tsat (genv_of Σ.(declarations)) v (ctel cdecl) (penv (genv_of Σ.(declarations)) v mdecl pv) bs ->
+    Box (tsat (genv_of Σ.(declarations)) v (List.rev idecl.(ind_indices))
+           (penv (genv_of Σ.(declarations)) v mdecl pv) (cindices (genv_of Σ.(declarations)) v mdecl cdecl pv bs))
 }.
 
 (** The valuation a declaration is interpreted at satisfies the constraints
@@ -795,14 +866,40 @@ Proof.
     refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
 Qed.
 
-(** The blocks of fixpoints whose block hypotheses and motive are
-    provided: they are solved by [fix_ok_block]; the others are still
-    excluded by [em_finite]. *)
+(** The indices of a value of an inductive type are in the telescope of
+    its indices: it is a constructor's value, whose indices are. *)
+Lemma em_indices {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
+  ind_informative idecl -> consistent_instance_ext (Σ, φ) mdecl.(ind_universes) u ->
+  satisfies v (global_ext_constraints (Σ, φ)) -> x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
+  Box (tsat (genv_of Σ.(declarations)) (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
+         (penv (genv_of Σ.(declarations)) (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args))
+         (skipn mdecl.(ind_npars) args)).
+Proof.
+  intros hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx. constructor.
+  destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[[hle hp] [hxs _]]].
+  have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
+  unfold ind_sem in hxs. apply ZFincomp in hxs. destruct hxs as [_ [k [bs [_ hfit]]]].
+  unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
+  destruct hfit as [hbl [hbs hci]].
+  have hnp := ic_npars _ _ _ (em_closed _ hm _ _ _ hd).
+  destruct (Nat.leb_spec (ind_npars mdecl) #|args|) as [hle'|]; [|destruct hle].
+  have hpv : #|firstn (ind_npars mdecl) args| = context_assumptions (ind_params mdecl) by (rw length_firstn; lia).
+  destruct (em_cidx _ hm ind mdecl idecl k cdecl _ _ bs hd hk hv' hpv hp hbs) as [h].
+  exact (transpS (fun l => tsat _ _ _ _ l) hci h).
+Qed.
+
+(** The blocks of fixpoints that pass the kernel's checks on
+    recursor-shaped blocks and are not large eliminations of recursive
+    families of propositions: they are solved by [fix_ok_block], with the
+    block hypotheses of [block_hyps_of]; the others are still excluded by
+    [em_finite]. *)
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
-       block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-       block_motive mfix (bf_shapes _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
+       fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+       fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
@@ -840,12 +937,25 @@ Proof.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
   - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
-    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | |exact hp|exact hh].
+    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
+        intros obs bf; destruct (hh obs bf) as [fc hacc];
+        exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
+                 (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
+                    match em_indices Σ φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
+                    | box h => h end)
+                 (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
       * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
       * intros ind mdecl idecl u v args x hd hinf hx.
-        destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[_ [h _]]]. exact h.
+        destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[h1 [h2 _]]]. split; [exact h1|exact h2].
+      * exact (em_single_ctors _ hm).
+      * intros ind mdecl idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+        have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
+        destruct (em_single_args _ hm ind mdecl idecl s cdecl _ pv bs hd hip hs hel hk hv' hpv hf hbl hbs)
+          as [h].
+        exact h.
+      * exact (em_uniq _ hm).
       * intros kn mdecl u v P hd hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
         exact h.
     + exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
@@ -1516,6 +1626,30 @@ Proof.
       destruct (genv_agree_other kn d rest) as [_ [hi _]].
       have hx' := transpS (fun X => x ∈ X) (hi {| inductive_mind := kn'; inductive_ind := j |} u v a (neq_negb _ _ hne)) hx.
       destruct (em_rec _ IH kn' m u v P hdm' hu H' j a x hx') as [h]. exact h.
+  - intros ind m idecl k cdecl q dd Δd ind' u' args' s' [hdm hn] hk hq hb hd hm.
+    destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[_ hdm']].
+    + destruct hdecl as [_ bo]. rw em in hm.
+      exact (proj1 (proj2 (bo_recarg _ _ _ bo _ _ _ _ _ _ _ _ _ _ _ hn hk hq hb hd hm))).
+    + exact (em_recarg _ IH ind m idecl k cdecl q dd Δd ind' u' args' s' (conj hdm' hn) hk hq hb hd hm).
+  - intros ind m idecl [hdm hn].
+    destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
+    + destruct hdecl as [_ bo]. exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (bo_idxcl _ _ _ bo _ _ hn)).
+    + exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (em_idxcl _ IH ind m idecl (conj hdm' hn))).
+  - intros ind m idecl k cdecl v pv bs hd hk hv hpv hf hbs. constructor.
+    have hd' := hd. destruct hd' as [hdm hn].
+    destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[hne hdm']].
+    + destruct hdecl as [_ bo]. destruct (bo_cidx _ _ _ bo _ _ _ _ v pv bs hn hk hv hpv hf hbs) as [h]. exact h.
+    + destruct (hagree ind m idecl v hd (fun e => match hne e with end)) as [hp hc].
+      destruct (hc k cdecl hk) as [ht hci].
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
+                    (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
+      destruct (em_cidx _ IH ind m idecl k cdecl v pv bs (conj hdm' hn) hk hv hpv hfr hbr) as [hr].
+      have hti := tagree_tclosed _ _ _ v _ _ hgf (em_idxcl _ IH ind m idecl (conj hdm' hn)).
+      have hr' := tsat_agree _ _ _ _ _ _ _ _ hti (penv_agree _ _ _ _ _ _ hp) hr.
+      refine (transpS (fun l => tsat _ v _ _ l) _ hr').
+      unfold cindices. refine (trans (hci _) _). apply map_interp_env.
+      exact (tenv_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp)).
 Qed.
 
 Lemma or_right (kn c : kername) (b : bool) : b -> (kn == c) || b.
@@ -1532,6 +1666,18 @@ Proof.
     eapply lift_typing_impl; [exact hj|]. intros t T h. exact (h, hsnd _ _ _ h). }
   destruct (wfl_sat Σ g [] Γ hw) as [h].
   pose proof (h v _ hv ttS (tsat_sat_ass g v Γ junk bs hs)) as hc. rw app_nil_r in hc. exact hc.
+Qed.
+
+(** The indices of a type of a block are in the fragment, under its
+    parameters: its arity is typed. *)
+Lemma ind_indices_closed {cf : checker_flags} (Σ : global_env_ext) g
+    (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T) kn mdecl i idecl :
+  on_ind_body (lift_typing typing) Σ kn mdecl i idecl ->
+  tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)).
+Proof.
+  intros hb. destruct (onArity hb) as [_ [s [hty _]]]. destruct (hsnd _ _ _ hty) as [hw _]. cbn in hw.
+  rw (ind_arity_eq hb) in hw. destruct (wfm_it_mkProd _ _ _ _ _ hw) as [_ hw2].
+  destruct (wfm_it_mkProd _ _ _ _ _ hw2) as [h _]. rw Nat.add_0_r in h. exact h.
 Qed.
 
 (** The arities of a block, which its constructors are checked against. *)
@@ -1571,6 +1717,12 @@ Proof.
   - intros i idecl cdecl v pv bs hn hne. exfalso. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-. now apply hne.
   - intros i idecl k cdecl q dd Δd ind' u' args' s' hn hk. exfalso. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-.
+    destruct k; cbn in hk; discriminate.
+  - intros i idecl hn. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i) as [idecl0|] eqn:e; [|discriminate]. cbn in hn. injection hn as <-.
+    exact (ind_indices_closed _ _ snd _ _ _ _ (Alli_nth_error _ _ _ _ _ _ (onInductives hoi) e)).
+  - intros i idecl k cdecl v pv bs hn hk. exfalso. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-.
     destruct k; cbn in hk; discriminate.
 Qed.

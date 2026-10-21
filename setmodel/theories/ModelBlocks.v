@@ -315,6 +315,106 @@ Proof.
     have hps := recarg_pos_shape _ _ _ _ _ _ _ _ _ _ _ (hpos i idecl k cdecl hn hk) hq hb hd hm.
     destruct (pos_shape_concl _ _ _ _ _ _ _ _ _ _ hps hd) as [hu ha].
     split; [exact (pos_shape_dom _ _ _ _ hps)|split; [exact hu|exact ha]].
+  - intros i idecl hn.
+    exact (ind_indices_closed _ _ sndr _ _ _ _ (Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn)).
+  - intros i idecl k cdecl v pv bs hn hk hv hpv hf hbs. constructor.
+    destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
+    have hic := ind_indices_closed _ _ sndr _ _ _ _ hb.
+    have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
+    have hself : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest)
+                   (gself (mk_global_env univs rest retro) kn mdecl)
+      := genv_agree_sym _ _ _ (genv_agree_fresh univs retro kn (InductiveDecl mdecl) rest hfresh).
+    destruct (block_noocc kn mdecl) eqn:hno.
+    + (* a variant: its constructors' indices are typed in the arities, which agree with it *)
+      set (gA := genv_of ((kn, InductiveDecl (arities_decl mdecl)) :: rest)).
+      have hpRA : forall i, penv (genv_of rest) v mdecl pv i ≡ penv gA v mdecl pv i
+        := penv_agree _ _ _ _ _ _ (tagree_tclosed _ _ _ v 0 _ hra hp).
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hcself i idecl k cdecl v eq_refl hn hk))
+                    (fun i => sym (penv_agree _ _ _ _ _ _ (hpg v) i)) hbs) as hbr.
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hctel i idecl k cdecl v eq_refl hn hk))
+                    hpRA hbr) as hba.
+      have hpsA := sat_ctx_ext _ _ _ _ _ hpRA (hpsat v pv hv hfr).
+      have hres := cindices_tsat _ gA snda mdecl _ cdecl cunivs (on_cargs oc) (on_cindices oc) v pv bs hv hpsA hba.
+      have h1 := tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ v _ _ (genv_agree_sym _ _ _ hra) hic)
+                   (fun i => sym (hpRA i)) hres.
+      have h2 := tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ v _ _ hself hic) (penv_agree _ _ _ _ _ _ (hpg v)) h1.
+      refine (transpS (fun l => tsat _ v _ _ l) _ h2).
+      have hnoi : forallb (no_ind_occ kn) cdecl.(cstr_indices).
+      { have hv' := block_noocc_ctors _ _ _ _ hno hn. eapply Forall_forall in hv'; [|exact (nth_error_In _ _ hk)].
+        exact (proj2 hv'). }
+      unfold cindices.
+      refine (trans (map_interp_noocc gA (genv_of rest) _ kn _ _ (fun c u v => eqS_refl _) har hnoi) _).
+      refine (trans (map_interp_env _ _ _ _ _ (tenv_agree _ _ _ _ _ _ _ _ (hctel i idecl k cdecl v eq_refl hn hk)
+                                                 (fun i => sym (hpRA i)))) _).
+      refine (trans (map_interp_noocc (genv_of rest) (genv_of ((kn, InductiveDecl mdecl) :: rest)) _ kn _ _
+                       (fun c u v => eqS_refl _)
+                       (genv_agree_sym _ _ _ (genv_agree_other kn (InductiveDecl mdecl) rest)) hnoi) _).
+      exact (map_interp_env _ _ _ _ _ (tenv_agree _ _ _ _ _ _ _ _ (hcself i idecl k cdecl v eq_refl hn hk)
+                                         (penv_agree _ _ _ _ _ _ (hpg v)))).
+    + (* a recursive block: they are typed in the arities at the block's fixed point *)
+      set (L := block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl).
+      set (gA := gAr rest kn mdecl L).
+      assert (hsndA : forall Γ t T,
+        (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, mdecl.(ind_universes)) ;;; Γ |- t : T ->
+        Pty (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, mdecl.(ind_universes)) gA Γ t T).
+      { destruct (Sort.is_propositional (ind_sort idecl)) eqn:hip.
+        - assert (hall : forall j id, nth_error (ind_bodies mdecl) j = Some id -> Sort.is_propositional id.(ind_sort)).
+          { destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
+            - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
+            - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
+          exact (fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
+                        (block_lfp_inv _ kn mdecl)
+                        (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
+        - assert (hrb : rel_block kn mdecl).
+          { destruct (supported_rec _ _ hsup hno) as [hpb|hrb]; [|exact hrb].
+            exfalso. rw (proj1 (prop_block_body _ _ _ _ hpb hn)) in hip. discriminate. }
+          exact (fst (ro_sndL univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma)). }
+      assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
+        by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
+      have hca : context_assumptions (ptel mdecl) = #|pv| by (unfold ptel; rw context_assumptions_rev; lia).
+      have hskip : skipn (context_assumptions (ptel mdecl)) (pv ++ bs) = bs
+        by (rw hca; apply skipn_all_app).
+      unfold gself in hf, hbs, hself |- *. cbn [declarations] in hf, hbs, hself |- *.
+      rw (genv_of_rec kn mdecl rest hno) in hf hbs hself |- *.
+      set (gS := gV (block_base (genv_of rest) kn mdecl) kn mdecl L) in *.
+      assert (htot : tsat gS v (ptel mdecl ++ ctel cdecl) junk (pv ++ bs)).
+      { apply tsat_app. split.
+        - exact (sndS (tsat_args_app_iff _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca)) hf).
+        - rw hskip. refine (tsat_ext _ _ _ _ _ _ _ hbs). intros n.
+          unfold penv. apply sym. exact (tenv_args_app _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca) n). }
+      assert (hagS : genv_agree (fun c => negb (kn == c)) gS gA).
+      { have fr : forall c, negb (kn == c) -> (c == kn) = false.
+        { intros c h. destruct (eqb_spec c kn) as [->|]; [now rw eqb_refl in h|reflexivity]. }
+        split; [|split; [|split]]; cbn; try (intros; reflexivity).
+        - intros ind k' u w args h. unfold ctor_of. now rw (fr _ h).
+        - intros ind k' u w pv' cv h. unfold branch_of. now rw (fr _ h). }
+      destruct (postel_sub2 kn mdecl gS gA v (fun _ _ _ => eqS_refl _) hagS
+                  (fun ind args hk' x hx => hx) i _ _ (hpos i idecl k cdecl hn hk) _ _ _ eq_refl junk (pv ++ bs))
+        as [hm hl].
+      pose proof (hm htot) as htotA. apply tsat_app in htotA. destruct htotA as [_ hsA].
+      rw hskip in hsA.
+      assert (hpA : tagree gA v (genv_of rest) v (ptel mdecl))
+        by exact (tagree_tclosed _ _ _ v 0 _ (genv_agree_sym _ _ _ hgA) hp).
+      assert (henv : forall g n, tenv g v (ptel mdecl) junk (pv ++ bs) n ≡ penv g v mdecl pv n).
+      { intros g n. exact (tenv_args_app _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca) n). }
+      have hpsA := sat_ctx_genv _ _ _ _ _ _ hgA hp (params_sat _ _ sndr _ v pv (onParams hoi) hv hfr).
+      have hpsA' := sat_ctx_ext _ _ _ _ _ (fun i => sym (penv_agree _ _ _ _ _ _ hpA i)) hpsA.
+      have hres := cindices_tsat _ gA hsndA mdecl _ cdecl cunivs (on_cargs oc) (on_cindices oc) v pv bs hv hpsA'
+                     (tsat_ext _ _ _ _ _ _ (henv gA) hsA).
+      have hSr := gV_agree_rest univs retro kn mdecl rest L hfresh.
+      have h1 := tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ v _ _ (genv_agree_sym _ _ _ hgA) hic)
+                   (penv_agree _ _ _ _ _ _ hpA) hres.
+      have h2 := tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ v _ _ (genv_agree_sym _ _ _ hSr) hic)
+                   (penv_agree _ _ _ _ _ _ (tagree_tclosed _ _ _ v 0 _ (genv_agree_sym _ _ _ hSr) hp)) h1.
+      refine (transpS (fun l => tsat _ v _ _ l) _ h2).
+      have hl' := fequal (skipn #|to_extended_list_k mdecl.(ind_params) #|cdecl.(cstr_args)| |) hl.
+      rw !map_app !skipn_all_app_eq in hl'; [now rw length_map|now rw length_map|].
+      unfold cindices.
+      assert (hE : forall g, map (interp g v (tenv g v (ptel mdecl ++ ctel cdecl) junk (pv ++ bs))) cdecl.(cstr_indices) ≡
+                             map (interp g v (tenv g v (ctel cdecl) (penv g v mdecl pv) bs)) cdecl.(cstr_indices)).
+      { intros g. apply map_interp_env. intros n. refine (trans (tenv_app _ _ _ _ _ _ n) _).
+        rw hskip. apply tenv_ext. exact (henv g). }
+      exact (trans (sym (hE gA)) (trans (sym hl') (hE gS))).
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :
