@@ -36,7 +36,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumul
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.
-From MetaRocq.PCUIC.Conversion Require PCUICDeepNormal.
+From MetaRocq.PCUIC.Conversion Require PCUICDeepNormal PCUICComputationalNormalCertification.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
@@ -383,5 +383,128 @@ Proof.
     + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
 Qed.
 End Plain.
+
+(** ** A flex view head: the term is neutral *)
+Definition rigid_top (y : term) : bool :=
+  match head y with tRel _ | tConst _ _ | tProj _ _ _ _ _ | tCase _ _ _ _ => true | _ => false end.
+
+Lemma rigid_top_whne {cf : checker_flags} {Σ : global_env_ext} {Γ y} :
+  whnf_s Σ Γ y -> rigid_top y = true -> whne_s Σ Γ y.
+Proof.
+  destruct 1 as [y ne| | | | | | |]; unfold rigid_top; rw ?head_mkApps; cbn; intro top;
+    try discriminate top. exact ne.
+Qed.
+
+Section Rigid.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
+Local Abbreviation view_of := (@L.view_of cf Σ declarations).
+Local Abbreviation plain := (vplain_frame declarations).
+
+Lemma frames_top P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
+  rigid_top x = true -> rigid_top t = true.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain top.
+  - exact top.
+  - apply andb_prop in isplain as [_ isplain]. apply IH; [exact isplain|].
+    unfold rigid_top in *. now rw head_mkApps.
+  - apply andb_prop in isplain as [_ isplain]. now apply IH.
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [_ isplain]. now apply IH.
+Qed.
+
+Lemma view_rigid_whne P Γ u h K hv : view_of P Γ u h K hv -> vplain declarations (h, K) = true ->
+  vflex h <> None -> whnf_s Σ Γ u -> whne_s Σ Γ u.
+Proof.
+  intros V isplain vf ws. unfold vplain in isplain. cbn [fst snd] in isplain.
+  apply andb_prop in isplain as [_ pk].
+  destruct V as [x Bx h K hv hx tx hold fr|i u0 args vs K hv all fr|i k u0 args vs K hv all fr];
+    [destruct hx|..]; unfold vflex in vf; try congruence.
+  all: apply (rigid_top_whne ws); exact (frames_top _ _ _ _ _ fr pk eq_refl).
+Qed.
+End Rigid.
+
+(** ** The settle lemma *)
+Section Settle.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
+Local Abbreviation holds := (@L.holds cf Σ declarations).
+Local Abbreviation view_of := (@L.view_of cf Σ declarations).
+
+(** The common core: the held term of a plain weak head, non-flex or
+    rigid, is [whnf_s] with neither driver head at its bottom, and has the
+    value's view. *)
+Lemma settle_core n P Γ t T v :
+  typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
+  vplain declarations (L.view P v) = true ->
+  (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
+  ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × whnf_s Σ Γ u ×
+     (@L.cofix_head Σ Γ u -> False) × (@irr_case_head Σ u -> False) ×
+     view_of P Γ u (fst (L.view P v)) (snd (L.view P v)) (L.head P v) ∥.
+Proof.
+  intros typed held wh isplain branch.
+  destruct (L.whnf_holds env n P Γ t T v v typed held wh) as [[u [hu [cu [exposed nocofix]]]]].
+  pose proof (tu := (cumul_typing wfΣ _ Conv _ _ _ cu).2).
+  destruct (L.view P v) as [h K] eqn:vw. cbn [fst snd] in *.
+  destruct (L.view_holds env n P Γ v u h K hu wh vw) as [[V] _].
+  destruct (view_plain wfΣ translated _ _ _ _ _ _ V isplain) as [noflex noirr].
+  assert (ws : ∥ whnf_s Σ Γ u ∥).
+  { destruct branch as [vn|[m unf]].
+    - destruct exposed as [ws|fl]; [now sq|exfalso; exact (noflex fl vn)].
+    - destruct (L.unfold1_rigid env m n P Γ u T v tu hu wh unf) as [[ws _]]. now sq. }
+  destruct ws as [ws]. sq. exists u.
+  exact (hu, (cu, (ws, (nocofix, (noirr, V))))).
+Qed.
+
+(** SETTLE with the view of the held term. *)
+Theorem settle_view n P Γ t T v :
+  typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
+  vplain declarations (L.view P v) = true ->
+  (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
+  ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whnf Σ Γ u ×
+     view_of P Γ u (fst (L.view P v)) (snd (L.view P v)) (L.head P v) ∥.
+Proof.
+  intros typed held wh isplain branch.
+  destruct (settle_core n P Γ t T v typed held wh isplain branch)
+    as [[u [hu [cu [ws [nocofix [noirr V]]]]]]].
+  sq. exists u. exact (hu, (cu, (whnf_s_whnf ws nocofix noirr, V))).
+Qed.
+
+Theorem settle n P Γ t T s v :
+  typing Σ Γ t T -> typing Σ Γ T (tSort s) -> Sort.is_sprop s = false ->
+  holds P Γ v t -> L.whnf n P v = Some v -> vplain declarations (L.view P v) = true ->
+  (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
+  ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whnf Σ Γ u ∥.
+Proof.
+  intros typed _ _ held wh isplain branch.
+  destruct (settle_view n P Γ t T v typed held wh isplain branch) as [[u [hu [cu [nf _]]]]].
+  sq. exists u. exact (hu, (cu, nf)).
+Qed.
+
+(** The rigid flex branch: the held term is an opaque neutral; its view
+    head (a constant or a level, [vflex]) is its bottom: [view_of] with
+    [ho_const]/[ho_level] and plain frames. *)
+Theorem settle_rigid n m P Γ t T v k :
+  typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
+  vplain declarations (L.view P v) = true ->
+  vflex (fst (L.view P v)) = Some k -> L.unfold1 m P v = Some None ->
+  ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whne Σ Γ u ×
+     declarative_opaque_head Σ Γ u ×
+     view_of P Γ u (fst (L.view P v)) (snd (L.view P v)) (L.head P v) ∥.
+Proof.
+  intros typed held wh isplain vf unf.
+  destruct (settle_core n P Γ t T v typed held wh isplain (or_intror (ex_intro _ m unf)))
+    as [[u [hu [cu [ws [nocofix [noirr V]]]]]]].
+  pose proof (ne := view_rigid_whne _ _ _ _ _ _ V isplain ltac:(rw vf; discriminate) ws).
+  pose proof (dne := whne_s_whne ne nocofix noirr).
+  pose proof (tu := (cumul_typing wfΣ _ Conv _ _ _ cu).2).
+  pose proof (cne := PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
+    wfΣ hInj dne _ tu).
+  sq. exists u. exact (hu, (cu, (dne, (doh_neutral _ _ _ cne, V)))).
+Qed.
+End Settle.
 
 End ValueDriverCompleteA.
