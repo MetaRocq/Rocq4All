@@ -58,13 +58,37 @@ Section UnivSubst.
     - intros [= <- <- <- <-]. subst. reflexivity.
   Qed.
 
+  Lemma proprods_si m t : proprods m (subst_instance u t) = proprods m t.
+  Proof.
+    induction m in t |- *; [reflexivity|]. destruct t; try reflexivity.
+    cbn [subst_instance subst_instance_constr proprods].
+    rw is_propositional_subst_instance_univ. f_equal. apply IHm.
+  Qed.
+
+  Lemma relprods_si m t : relprods m (subst_instance u t) = relprods m t.
+  Proof.
+    induction m in t |- *; [reflexivity|]. destruct t; try reflexivity.
+    cbn [subst_instance subst_instance_constr relprods].
+    rw is_propositional_subst_instance_univ. f_equal. apply IHm.
+  Qed.
+
+  Lemma sorted_prods_si b m t : sorted_prods b m (subst_instance u t) = sorted_prods b m t.
+  Proof. rw /sorted_prods proprods_si relprods_si //. Qed.
+
+  Lemma lower_list_si n l : lower_list n (map (subst_instance u) l) = map (subst_instance u) (lower_list n l).
+  Proof.
+    rw /lower_list !map_map. apply map_ext => t. rw subst_instance_subst. f_equal.
+    clear. induction n; cbn; [reflexivity|]. f_equal. exact IHn.
+  Qed.
+
   Definition si_shape (sh : fix_def_shape) : fix_def_shape :=
     {| fs_ind := sh.(fs_ind); fs_nfixed := sh.(fs_nfixed); fs_nidx := sh.(fs_nidx);
        fs_fixed := subst_instance u sh.(fs_fixed);
        fs_tele := subst_instance u sh.(fs_tele);
        fs_rest := subst_instance u sh.(fs_rest);
        fs_B := subst_instance u sh.(fs_B); fs_sB := subst_instance_sort u sh.(fs_sB);
-       fs_pars := map (subst_instance u) sh.(fs_pars); fs_u := subst_instance u sh.(fs_u);
+       fs_pars := map (subst_instance u) sh.(fs_pars);
+       fs_fpars := map (subst_instance u) sh.(fs_fpars); fs_u := subst_instance u sh.(fs_u);
        fs_core := subst_instance u sh.(fs_core); fs_score := subst_instance_sort u sh.(fs_score);
        fs_ci := sh.(fs_ci);
        fs_p := subst_instance u sh.(fs_p);
@@ -98,9 +122,17 @@ Section UnivSubst.
     rw (peel_lambdas_si _ _ _ _ _ _ ep). cbn [obind].
     rw (strip_prods_s_si _ _ _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
     rw eci.
+    destruct (_ && sorted_prods _ _ (dtype d)) eqn:ech; [|intros; discriminate].
+    move/andP: (ech) => [hp0 hsp]. have hp := eqb_eq _ _ hp0.
+    rw firstn_map lower_list_si.
+    rw (_ : map (lift0 (#|args| - ind_npars mdecl)) (map (subst_instance u)
+              (lower_list (#|args| - ind_npars mdecl) (firstn (ind_npars mdecl) args))) =
+            map (subst_instance u) (firstn (ind_npars mdecl) args)).
+    { rw -{2}hp !map_map. apply map_ext => x. rw subst_instance_lift //. }
+    rw eqb_refl is_propositional_subst_instance_univ sorted_prods_si hsp /=.
     intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
     - rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
-    - rw firstn_map !map_map. apply map_ext => x. rw subst_instance_lift //.
+    - rw !map_map. apply map_ext => x. rw subst_instance_lift //.
   Qed.
 End UnivSubst.
 
@@ -480,6 +512,15 @@ Proof.
   exact (branch_obligation_si (wfΣ := wfΣ) u _ _ _ _ _ _ _ _ _ _ _ hwb hb).
 Qed.
 
+Lemma uniform_block_si u sh rest :
+  uniform_block sh rest -> uniform_block (si_shape u sh) (map (si_shape u) rest).
+Proof.
+  intros hu. rw /uniform_block forallb_map.
+  eapply All_forallb, All_impl; [eapply forallb_All; exact hu|].
+  cbn. intros x h. move/andP: h => [/andP [h1 h2] h3].
+  rw /si_shape /= !is_propositional_subst_instance_univ h1 (eqb_eq _ _ h2) (eqb_eq _ _ h3) !eqb_refl //.
+Qed.
+
 Theorem fix_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} mfix u obs :
   fix_obligations Σ mfix = Some obs ->
   fix_obligations Σ (subst_instance_mfix mfix u) = Some (map (si_ob u) obs).
@@ -495,6 +536,8 @@ Proof.
   rw (_ : forallb _ rest = true).
   { eapply All_forallb, All_impl; [eapply forallb_All; exact hf|]. cbn. intros sh'.
     intros hx. move/andP: hx => [h1 h2]. rw h1 /=. rw (eqb_eq _ _ h2) eqb_refl //. }
+  destruct uniform_block eqn:hu in h; [|discriminate].
+  rw (uniform_block_si _ _ _ hu).
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
   apply obind_Some in h as [obss [hobss [= <-]]].
   rw length_map -!map_cons map_map (map_option_out_map_All2 _ (map (si_ob u)) _ obss).
