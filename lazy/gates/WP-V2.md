@@ -1092,3 +1092,22 @@ then a corollary; no instance change needed.
 - Next (successor): the cofix case, `view_holds_c`, the ValueEager
   view_holds clause (mirror → module converters), uncomment the
   ascription, Print Assumptions; then LazyValueM.
+
+### Ascription DONE (run 7)
+
+- `ValueEager.EagerValueM_check : VALUE_ENGINE := EagerValueM` (spec
+  v6.11) compiles (11.9 s, 1.2 GB).  `make` green; no Admitted, no new
+  Axiom.  Print Assumptions (view_holds, plug_prefix_holds, load_total,
+  whnf_holds via the checked module): guard_checking,
+  guard_checking_correct, proof_irrelevance, primitive types;
+  whnf_idem: guard_checking only.
+- Cofix-head departure applied (`ValueView.cofix_body`/`cofix_bodies`:
+  `vclos k (drop_lams k U) []`, U the readback of the body argument);
+  `rigid_cofix` proves the case; `view_holds_c` has no HCoFix premise.
+- **Next: `LazyValueM`** (δ-off build with a real unfold1): see
+  ValueEager.v's end comment.  Known issue for it: `ValueSteps.vunfold1`
+  /`cofix_step` re-encode components with `cofix_enc ds`, which now gets
+  the new body values (not the encoding's `hole_lams` closures), so the
+  re-encoded components no longer read back canonically; take the
+  encoding from the accumulator's own arguments (those `vhead_val`
+  keeps) instead.  Does not affect EagerValueM (`vunfold1c` declines).
