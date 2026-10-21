@@ -733,6 +733,23 @@ relevant cases.  Consumers: V4's block never reads `flex_head`/
 frozen-case split; V5 must reach irrelevant-case heads through the
 driver's `HCase` step, not through `unfold1_progress`.
 
+**v6.8 (V4'', `WP-V4.md` LIMITs; decided WITHOUT Fable at the user's
+instruction — review when Fable is back, Oct 26):** new clause
+`plug_prefix_holds`: `holds P Γ v t -> whnf n P v = Some v -> view P v =
+(h, K1 ++ K2) -> holds P Γ x t0' -> frames_of P Γ t0' K1 t1 -> typing Σ Γ
+t1 A -> plug n P K1 x = Some v' -> ∥ origin P Γ t1 A v' ∥`.  Why: V4's
+`vframes` (the kernel's `convert_stacks`, head outwards) needs the
+spine's value `cur` after a stuck `FCase`/`FFix` frame (the next
+projection's or case's type, `vargs`); `inject` builds values from terms
+only and the frames carry closures, and `plug_holds` covered the whole
+frame list only.  Chosen over generalising `plug_holds` in place:
+`plug_holds` stays as the `K2 = []` instance, so V4's call site
+(`ValueDriverSoundD.v:1932`) is unchanged; V3 proves the prefix form
+anyway (`ValuePlugHolds.v`, frame by frame over `vframe_ok` frames,
+`FCase` re-run from the readback codes; packet `WP-V2.md` §13) and gets
+both as corollaries.  V4'' lifts the `FCase`/`FFix` LIMIT of `vframes`
+with `cur := plug K1 head`, walking `K1` as the frames compared so far.
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
