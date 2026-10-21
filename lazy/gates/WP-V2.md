@@ -1026,3 +1026,10 @@ then a corollary; no instance change needed.
   level per shape (§12 (e)); assembly `view_holds_c`.
 - Ascription `ValueEager.v` being drafted (all clauses but view_holds
   available).
+- **Instance change (approved by the coordinator)**: `vspine`'s relevant
+  `TAfix` frame is `FFix (Tpap (Tfix mfix rho i) pre false)` (was the
+  accumulator's own `Tpap .. pre true`, which is not `twf` since
+  `#|pre| = rarg`; counterexample `x : nat ⊢ (fix f (n:nat) : nat := 0)
+  x`, view `(HLevel x, [FFix fp])`, no `frames_of`).  tdec/decode ignore
+  `skip`.  Plug then re-enters through `enter_fix`'s recursive-argument
+  test, the kernel's `zip` semantics.  Cost: one rarg test per FFix plug.
