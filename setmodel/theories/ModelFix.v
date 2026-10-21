@@ -942,4 +942,123 @@ Section FixProp.
   Qed.
 End FixProp.
 
+(** ** Reading a recursive argument at the tuples of its domains
+
+    A value of a type [∀ Δ, I args], read at a tuple of the values of the
+    domains [Δ], is in [I args] there, through products into propositions
+    as well.  The tuples and the conclusion's arguments are read alike in
+    two global interpretations that agree on what the domains and the
+    arguments mention. *)
+
+Lemma in_dsetp_prod g v m na s1 s2 A B γ e :
+  e ∈ dsetp g v (S m) (tProd na s1 s2 A B) γ ->
+  ∃ a ∈ interp g v γ A, exS ZFSet (fun e' => e' ∈ dsetp g v m B (scons a γ) ∧ e ≡ ⟨ a ; e' ⟩).
+Proof.
+  cbn. intros h. apply ZFinunion in h. destruct h as [y [hy he]].
+  apply in_repl in hy. destruct hy as [a [ha ey]].
+  pose proof (transpS (fun Y => e ∈ Y) ey he) as he'.
+  apply in_repl in he'. destruct he' as [e' [he' ee]].
+  exists a. split; [exact ha|]. exists e'. split; [exact he'|exact ee].
+Qed.
+
+Lemma uncn_in_p g v m t γ f e : f ∈ interp g v γ t -> e ∈ dsetp g v m t γ ->
+  uncn m t f e ∈ interp g v (tenvn m γ e) (dconcln m t).
+Proof.
+  induction m as [|m IH] in t, γ, f, e |- *; [intros hf _; exact hf|].
+  destruct t; intros hf he; try (cbn in he; destruct (ZFinempty _ he)).
+  apply in_dsetp_prod in he. destruct he as [a [ha [e' [he' ee]]]].
+  destruct (sym ee). cbn [uncn tenvn dconcln].
+  assert (hap : app f a ∈ interp g v (scons a γ) t2).
+  { cbn [interp] in hf. destruct (Sort.is_propositional sB).
+    - assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
+      refine (transpS (fun y => y ∈ _) (sym (trans (fequal (fun y => app y a) e0) (app_empty a))) _).
+      exact (propPi_app _ _ _ _ hf ha).
+    - exact (app_in_pi _ _ _ _ _ hf ha). }
+  have h := IH _ _ _ _ hap he'.
+  exact (transp2S (fun x y => uncn m t2 (app f x) y ∈ interp g v (tenvn m (scons x γ) y) (dconcln m t2))
+           (sym (pfst_pair a e')) (sym (psnd_pair a e')) h).
+Qed.
+
+Lemma tenvn_ext m γ γ' e : (forall i, γ i ≡ γ' i) -> forall i, tenvn m γ e i ≡ tenvn m γ' e i.
+Proof.
+  induction m as [|m IH] in γ, γ', e |- *; cbn; [intros h; exact h|].
+  intros h. apply IH. apply scons_ext; [reflexivity|exact h].
+Qed.
+
+Lemma dsetp_genv (P : kername -> bool) g1 g2 v k m t γ γ' :
+  genv_agree P g1 g2 -> wfm P k t -> (forall i, γ i ≡ γ' i) ->
+  dsetp g1 v m t γ ≡ dsetp g2 v m t γ'.
+Proof.
+  intros hg. induction m as [|m IH] in k, t, γ, γ' |- *; [intros; reflexivity|].
+  destruct t; try (intros; reflexivity). cbn [wfm dsetp]. intros ht e. apply andb_prop in ht as [hA hB].
+  assert (eA : interp g1 v γ t1 ≡ interp g2 v γ' t1)
+    by exact (trans (interp_genv _ _ _ _ _ γ P hA hg) (interp_ext _ _ _ _ _ e)).
+  apply fequal. apply repl_ext; [exact eA|]. intros a _.
+  apply repl_ext; [|intros; reflexivity]. apply (IH (S k)); [exact hB|].
+  apply scons_ext; [reflexivity|exact e].
+Qed.
+
+Lemma dsetp_noocc g1 g2 v kn m t γ γ' :
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 -> dom_noocc kn t -> (forall i, γ i ≡ γ' i) ->
+  dsetp g1 v m t γ ≡ dsetp g2 v m t γ'.
+Proof.
+  intros hc hg. induction m as [|m IH] in t, γ, γ' |- *; [intros; reflexivity|].
+  destruct t; try (intros; reflexivity). cbn [dom_noocc dsetp]. intros ht e. apply andb_prop in ht as [hA hB].
+  assert (eA : interp g1 v γ t1 ≡ interp g2 v γ' t1)
+    by exact (trans (interp_genv_noocc _ _ _ _ γ kn hc hg hA) (interp_ext _ _ _ _ _ e)).
+  apply fequal. apply repl_ext; [exact eA|]. intros a _.
+  apply repl_ext; [|intros; reflexivity]. apply IH; [exact hB|].
+  apply scons_ext; [reflexivity|exact e].
+Qed.
+
+(** The products [FixShape.decompose_prods] takes apart. *)
+Lemma decompose_prods_concl t s Δ T s' :
+  FixShape.decompose_prods t s = (Δ, T, s') -> dconcln #|Δ| t = T.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; try (intros h; injection h as <- <- _; reflexivity).
+  destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h. injection h as <- <- _.
+  rw length_app Nat.add_comm. cbn. exact (IHt2 _ _ _ _ e).
+Qed.
+
+Lemma decompose_prods_wfm (P : kername -> bool) k t s Δ ind u args s' :
+  wfm P k t -> FixShape.decompose_prods t s = (Δ, tInd ind u args, s') ->
+  forallb (wfm P (#|Δ| + k)) args.
+Proof.
+  induction t in k, s, Δ, s' |- *; cbn; try (intros _ h; discriminate h).
+  - intros ht. destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
+    injection h as <- -> _. apply andb_prop in ht as [_ hB].
+    rw length_app. cbn. replace (#|Δ'| + 1 + k) with (#|Δ'| + S k) by lia. exact (IHt2 _ _ _ _ hB e).
+  - intros ht h. injection h as <- <- <- <- _. apply andb_prop in ht as [_ h]. exact h.
+Qed.
+
+Lemma decompose_prods_noocc kn t s Δ T s' :
+  no_ind_occ kn t -> FixShape.decompose_prods t s = (Δ, T, s') -> no_ind_occ kn T.
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; try (intros ht h; injection h as <- <- _; exact ht).
+  intros ht. destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h.
+  injection h as <- <- _. apply andb_prop in ht as [_ hB]. exact (IHt2 _ _ _ _ hB e).
+Qed.
+
+(** The value of an assumption of a telescope is in its type, read at the
+    values of the declarations before it. *)
+Lemma tsat_nth g v T γ bs q d :
+  tsat g v T γ bs -> nth_error T q = Some d -> d.(decl_body) = None ->
+  tenv g v T γ bs (#|T| - S q) ∈ interp g v (fun i => tenv g v T γ bs (#|T| - q + i)) d.(decl_type).
+Proof.
+  induction T as [|d0 T IH] in γ, bs, q |- *; [destruct q; discriminate|].
+  intros hs hq hb. cbn [length].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. cbn in hs |- *. rw hb in hs |- *. destruct hs as [h _].
+    replace (S #|T| - 1) with (#|T| + 0) by lia.
+    refine (transpS (fun y => y ∈ _) (sym (tenv_shift _ _ _ _ _ 0)) _).
+    refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ _) h).
+    intros i. replace (S #|T| - 0 + i) with (#|T| + S i) by lia. exact (sym (tenv_shift _ _ _ _ _ (S i))).
+  - have hl := nth_error_Some_length hq.
+    replace (S #|T| - S (S q)) with (#|T| - S q) by lia.
+    replace (S #|T| - S q) with (#|T| - q) by lia.
+    cbn [tenv tsat] in hs |- *. destruct (decl_body d0); [exact (IH _ _ _ hs hq hb)|].
+    exact (IH _ _ _ (sndS hs) hq hb).
+Qed.
+
 End ModelFix.
