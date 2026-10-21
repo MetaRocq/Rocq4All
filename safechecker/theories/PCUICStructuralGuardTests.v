@@ -5,7 +5,8 @@
     constructor takes a function into the block.  The guard accepts a block
     exactly when it has the shape of a recursor's minor premises
     ([PCUICFixShape.v]): the type of a definition is a product over the
-    inductive, its body a [match] on the recursive argument, and every
+    inductive, its body a [match] on the recursive argument, possibly under
+    further binders passed on or changed by the calls, and every
     recursive call is on a recursive argument of the constructor, possibly
     applied, as in [Acc].  A deep match, a [let] or a call on the argument
     itself are rejected, as are a definition whose type is not a product over
@@ -79,6 +80,11 @@ Definition fix_on ty rarg body : mfixpoint :=
 Definition fix1 := fix_on natT.
 Definition fix_acc := fix_on accT.
 
+(** A definition of type [forall x y : nat, nat]. *)
+Definition fix2 rarg body : mfixpoint :=
+  [{| dname := g_name; dtype := tProd g_name g_sort g_sort natT (tProd g_name g_sort g_sort natT natT);
+      dbody := body; rarg := rarg; dsort := g_sort |}].
+
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
 (** [guard_dec] computes too, through the sealed signature. *)
@@ -107,7 +113,28 @@ Definition functional :=
 Example guard_accepts_functional_argument : accepts Fix functional = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** [add n m := match n with O => O | S p => S (add p m) end]: a binder after
+    the recursive argument, passed on unchanged.  In the branch [p] is
+    [tRel 0], [m] is [tRel 1], [n] is [tRel 2] and [add] is [tRel 3]. *)
+Definition add_like :=
+  fix2 0 (lam (lam (case_nat (tRel 1) (succ (app (app (tRel 3) (tRel 0)) (tRel 1)))))).
+Example guard_accepts_trailing_binder : accepts Fix add_like = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [f n a := match n with O => O | S p => f p (S a) end]: an accumulator. *)
+Definition accumulator :=
+  fix2 0 (lam (lam (case_nat (tRel 1) (app (app (tRel 3) (tRel 0)) (succ (tRel 1)))))).
+Example guard_accepts_accumulator : accepts Fix accumulator = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** Rejected *)
+
+(** [f n m := match m with S p => f p m end] with [rarg = 0]: the match is on
+    the binder after the recursive argument. *)
+Definition match_on_rest :=
+  fix2 0 (lam (lam (case_nat (tRel 0) (app (app (tRel 3) (tRel 0)) (tRel 1))))).
+Example guard_rejects_match_on_rest : accepts Fix match_on_rest = false.
+Proof. vm_compute. reflexivity. Qed.
 
 (** [f n := match n with S m => match m with S k => f k end end]: [k] is a
     subterm, but not an argument of the constructor matched on. *)

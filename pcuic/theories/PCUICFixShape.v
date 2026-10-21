@@ -11,21 +11,27 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     A block of fixpoints is accepted when every definition has the shape of
     a recursor's minor premises:
 
-    - its type is [forall Δ_fixed Δ_idx (x : tInd ind u (params ++ Δ_idx)), B],
+    - its type is [forall Δ_fixed Δ_idx (x : tInd ind u (params ++ Δ_idx)) Δ_rest, B'],
       the indices of the inductive being exactly the variables [Δ_idx], and
       [Δ_fixed] the same for every definition of the block;
-    - its body is [fun Δ_fixed Δ_idx x => match x with c ȳ => t_c end];
+    - its body is [fun Δ_fixed Δ_idx x Δ_rest => match x with c ȳ => t_c end],
+      with as many binders [Δ_rest] after the recursive argument as there
+      are abstractions in front of the [match];
     - every occurrence of a function [f_k'] of the block in [t_c] is a call
       [f_k' Δ_fixed ī (y b̄) ā] on a recursive argument [y] of the
-      constructor (applied to [b̄] when it is a function, as in [Acc]).
+      constructor (applied to [b̄] when it is a function, as in [Acc]).  The
+      arguments [ā] at the positions of [Δ_rest] are free, as for an
+      accumulator.
 
     For such a block, [fix_obligations] computes, for every definition and
     every constructor, a typing obligation: the branch [t_c] with each such
-    call replaced by an induction hypothesis [ih ā] is well typed in the
-    context [Δ_fixed, Δ_idx, x, ȳ, ihs], at the type of the branch.  This is
-    the typing of the minor premise of a recursor, and the typing rule asks
-    for it.  The indices [ī] of a call are dropped: the induction hypothesis
-    is taken at the indices of the recursive argument's own type. *)
+    call replaced by an induction hypothesis [ih b̄ ā] is well typed in the
+    context [Δ_fixed, Δ_idx, x, Δ_rest, ȳ, ihs], at the type of the branch.
+    This is the typing of the minor premise of a recursor whose motive is
+    [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks for it: an
+    induction hypothesis quantifies over [Δ_rest].  The indices [ī] of a call
+    are dropped: the induction hypothesis is taken at the indices of the
+    recursive argument's own type. *)
 
 (** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
     has sort [ob_sort].  The typing rule asks for it in its closed form
@@ -95,11 +101,19 @@ Record fix_def_shape := mk_fix_def_shape
     fs_nidx : nat;              (* #|Δ_idx| *)
     fs_fixed : context;         (* Δ_fixed *)
     fs_tele : context;          (* Δ_fixed, Δ_idx and x, innermost first *)
+    fs_rest : context;          (* Δ_rest, innermost first, under [fs_tele] *)
     fs_B : term;                (* the type of the body under [fs_tele] *)
     fs_sB : sort;               (* the sort of [fs_B] *)
     fs_ci : case_info;
     fs_p : predicate term;
     fs_brs : list (branch term) }.
+
+(** The abstractions in front of a term, and what is under them. *)
+Fixpoint peel_lambdas (t : term) : nat * term :=
+  match t with
+  | tLambda _ _ _ _ _ b => let '(n, c) := peel_lambdas b in (S n, c)
+  | _ => (0, t)
+  end.
 
 Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shape :=
   obind (strip_prods d.(rarg) d.(dtype)) (fun '(Δ, T) =>
@@ -113,16 +127,19 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
     if (npars <=? #|args|) && (nidx <=? d.(rarg)) &&
        (skipn npars args == List.rev (map tRel (seq 0 nidx))) then
       obind (strip_lambdas (S d.(rarg)) d.(dbody)) (fun body =>
-      match body with
-      | tCase ci p (tRel 0) brs =>
-        if ci.(ci_ind) == ind then
+      let '(nrest, core) := peel_lambdas body in
+      obind (strip_prods nrest B) (fun '(Δr, _) =>
+      match core with
+      | tCase ci p (tRel i) brs =>
+        if (i =? nrest) && (ci.(ci_ind) == ind) then
           Some {| fs_ind := ind; fs_nfixed := d.(rarg) - nidx; fs_nidx := nidx;
                   fs_fixed := skipn nidx Δ;
                   fs_tele := vass na sA (tInd ind u args) :: Δ;
+                  fs_rest := Δr;
                   fs_B := B; fs_sB := sB; fs_ci := ci; fs_p := p; fs_brs := brs |}
         else None
       | _ => None
-      end)
+      end))
     else None)
   | _ => None
   end).
@@ -333,14 +350,14 @@ Section IH.
     end.
 
   (** The call handler of a branch: [f_k' Δ_fixed ī (y b̄) ā] becomes
-      [ih b̄ ā]. *)
-  Definition branch_call (nfixed nidx : nat) (ihs : list ih_entry)
+      [ih b̄ ā].  The branch is under the [nrest] binders of [Δ_rest]. *)
+  Definition branch_call (nfixed nrest nidx : nat) (ihs : list ih_entry)
       (k k' : nat) (stk : list app_annot) : option term :=
     let nih := #|ihs| in
     if #|stk| <=? nfixed + nidx then None else
     let fixed_ok :=
       forallb (fun m => match nth_error stk m with
-                        | Some a => a.(aa_arg) == tRel (k + nih + nB + nidx + nfixed - m)
+                        | Some a => a.(aa_arg) == tRel (k + nih + nB + nrest + nidx + nfixed - m)
                         | None => false end) (seq 0 nfixed) in
     if negb fixed_ok then None else
     match nth_error stk (nfixed + nidx) with
@@ -370,11 +387,14 @@ Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_in
   let '(brctx, bty) := case_branch_type ind mdecl idecl p' br (motive predctx p') c cdecl in
   let nB := #|cdecl.(cstr_args)| in
   if #|br.(bcontext)| =? #|cdecl.(cstr_args)| then
-    obind (ih_entries kn mdecl.(ind_npars) shapes sh.(fs_nidx) nB cdecl.(cstr_args) brctx) (fun ihs =>
+    (* the induction hypotheses are read at the depth of [Δ_rest], whose
+       binders sit between the indices and the branch *)
+    obind (ih_entries kn mdecl.(ind_npars) shapes (sh.(fs_nidx) + #|sh.(fs_rest)|) nB
+             cdecl.(cstr_args) brctx) (fun ihs =>
     let nih := #|ihs| in
-    obind (abstract (nB + #|sh.(fs_tele)|) nfix nih
-             (branch_call nB sh.(fs_nfixed) sh.(fs_nidx) ihs) 0 [] br.(bbody)) (fun t =>
-    Some {| ob_ctx := ih_context brctx ihs ++ brctx ++ sh.(fs_tele);
+    obind (abstract (nB + (#|sh.(fs_rest)| + #|sh.(fs_tele)|)) nfix nih
+             (branch_call nB sh.(fs_nfixed) #|sh.(fs_rest)| sh.(fs_nidx) ihs) 0 [] br.(bbody)) (fun t =>
+    Some {| ob_ctx := ih_context brctx ihs ++ brctx ++ sh.(fs_rest) ++ sh.(fs_tele);
             ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |}))
   else None.
 
@@ -384,9 +404,12 @@ Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_indu
   if match idecl.(ind_kelim) with Some _ => true | None => false end &&
      wf_predicateb mdecl idecl sh.(fs_p) && wf_branchesb idecl sh.(fs_brs) then
     let p := sh.(fs_p) in
-    obind (map_option_out (map (abstract #|sh.(fs_tele)| nfix 0 no_call 0 []) p.(pparams))) (fun pars' =>
-    obind (map_option_out (map (abstract #|sh.(fs_tele)| nfix 0 no_call 0 []) p.(pindices))) (fun inds' =>
-    obind (abstract #|sh.(fs_tele)| nfix 0 no_call #|p.(pcontext)| [] p.(preturn)) (fun ret' =>
+    obind (map_option_out (map (abstract (#|sh.(fs_rest)| + #|sh.(fs_tele)|) nfix 0 no_call 0 [])
+             p.(pparams))) (fun pars' =>
+    obind (map_option_out (map (abstract (#|sh.(fs_rest)| + #|sh.(fs_tele)|) nfix 0 no_call 0 [])
+             p.(pindices))) (fun inds' =>
+    obind (abstract (#|sh.(fs_rest)| + #|sh.(fs_tele)|) nfix 0 no_call #|p.(pcontext)| []
+             p.(preturn)) (fun ret' =>
     let p' := {| pparams := pars'; pindices := inds'; psort := p.(psort);
                  puinst := p.(puinst); pcontext := p.(pcontext); preturn := ret' |} in
     map_option_out (mapi (fun c '(cdecl, br) =>
