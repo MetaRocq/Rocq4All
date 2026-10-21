@@ -224,8 +224,7 @@ being a declared inductive alone does not justify completed lookup.
 termination order and generic application/projection/fixpoint proofs to establish
 head progress from strictly smaller head and comparison tasks. Its concrete
 `staged_split_head_body_terminates` corollary applies to the staged evaluator.
-This discharges the head part of the joint induction, conditional on its smaller
-tasks; it does not establish standalone staged conversion totality.
+This supplies the head component used by the joint induction below.
 [`TemplateStagedReductionTests.v`](TemplateStagedReductionTests.v) adds five
 executions covering completed constructor cases, reducing scrutinees, neutral
 cases and rejection of elimination through a shadowed pending block.
@@ -237,8 +236,7 @@ Cases obtain completed metadata from their typing permission; projections obtain
 it from their declared constructor. Certified neutral and spine readers retain
 the same strictly smaller head tasks. `staged_principal_simulation_induction`
 discharges the reader part of joint progress from its core comparison/evaluation
-cases. These cases remain premises, so this is not an independent conversion
-totality theorem. Six tests in
+cases. The joint induction below discharges these premises. Six tests in
 [`TemplateStagedPrincipalReaderTests.v`](TemplateStagedPrincipalReaderTests.v)
 cover case result types, dependent projections, type exposure and shadowing.
 
@@ -256,11 +254,21 @@ are never built at runtime.
 mutual bodies, dependent indices, parameter/index lets, checked cast adaptation,
 and rejection of malformed metadata, scopes, casts and duplicate names.
 
-The staged conversion worker remains partial: semantic soundness and totality
-for pending environments are not yet proved. Full structural inference still
-uses completed environments, so these modules do not supply the missing direct
-inductive worker. Constructor-body checking and positivity migration remain
-pending; the existing recovery pipeline remains available. A concrete certified
+[`TemplateStagedTotality.v`](TemplateStagedTotality.v) instantiates the shared
+neutral, type and value comparison proofs and their joint termination induction
+with staged source capabilities. It proves typed head exposure, full structural
+reader and sort-reader totality, and conversion with independently inferred types.
+`isconv_template_staged_iff` and `infer_template_conversion_staged_iff` characterize
+accepted answers by source conversion. These results require the existing three
+theory assumptions and a well-formed staged source environment; they have no
+residual smaller-task premise. Annotated witnesses remain in the proofs.
+[`TemplateStagedTotalityTests.v`](TemplateStagedTotalityTests.v) exercises the
+inferred comparison pipeline on pending types, completed cases and projections,
+and forbidden operations through pending declarations.
+
+Structural checking still uses completed environments. Connecting the staged
+operations to that checker and implementing its constructor/positivity worker
+remain pending; the existing recovery pipeline remains available. A concrete certified
 Template guard is also pending. Primitive typing is disabled in the current
 PCUIC specification, so the checker rejects primitive literals and arrays.
 

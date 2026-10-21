@@ -217,6 +217,7 @@ theories/TemplateStagedReaders.v
 theories/TemplateStagedReduction.v
 theories/TemplateStagedHeadProgress.v
 theories/TemplateStagedPrincipalReaders.v
+theories/TemplateStagedTotality.v
 theories/TemplateDirectArityCheck.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectArityTests.v
@@ -227,6 +228,7 @@ theories/TemplateStagedEnvironmentTests.v
 theories/TemplateStagedConversionTests.v
 theories/TemplateStagedReductionTests.v
 theories/TemplateStagedPrincipalReaderTests.v
+theories/TemplateStagedTotalityTests.v
 theories/TemplateStagedReaderTests.v
 theories/TemplateDirectCheckProjectionTests.v
 theories/TemplateDirectCheckRecursiveTests.v
