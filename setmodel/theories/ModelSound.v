@@ -1645,7 +1645,99 @@ Section Sound.
       unfold γ0. replace (S #|pv| + (i - (#|pv| + k))) with (1 + i - k) by lia. reflexivity.
   Qed.
 
-  Context (hnofix : forall mfix, wf_fixpoint Σ mfix -> False).
+  (** ** Blocks of fixpoints
+
+      What the model asks of a block of fixpoints: given the premises of
+      [type_Fix], with their soundness, it has a unique solution. *)
+  Definition fix_prems (Γ : context) (mfix : mfixpoint) : Type :=
+    (All_local_env (lift_typing1 TPΓ) Γ ×
+     fix_guard Σ Γ mfix ×
+     All (on_def_type (lift_typing1 TPΓ) Γ) mfix ×
+     All (on_def_body (lift_typing1 TPΓ) (fix_context mfix) Γ) mfix ×
+     wf_fixpoint Σ mfix ×
+     All (fun ob => TPΓ Γ (ob_lambda ob) (ob_pi ob) × TPΓ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+       (FixShape.fix_obligation_list Σ mfix))%type.
+
+  Context (hfix : forall Γ mfix, fix_prems Γ mfix ->
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))))).
+
+  Lemma nth_fix_tys v γ mfix k d :
+    nth_error mfix k = Some d -> nth k (fix_tys g v γ mfix) ∅ = interp g v γ d.(dtype).
+  Proof.
+    intros h. have hk := nth_error_Some_length h. unfold fix_tys.
+    rw (nth_indep _ ∅ (interp g v γ d.(dtype))); [rw length_map; exact hk|].
+    rw (map_nth (fun d => interp g v γ d.(dtype))) (nth_error_nth _ _ _ h). reflexivity.
+  Qed.
+
+  Lemma nth_fix_bods v γ mfix k d vals :
+    nth_error mfix k = Some d ->
+    nth k (fix_bods g v γ mfix) (fun _ => ∅) vals = interp g v (ctx_env #|mfix| vals γ) d.(dbody).
+  Proof.
+    intros h. have hk := nth_error_Some_length h. unfold fix_bods.
+    rw (nth_indep _ (fun _ => ∅) (fun vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody)));
+      [rw length_map; exact hk|].
+    rw (map_nth (fun d vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody))) (nth_error_nth _ _ _ h).
+    reflexivity.
+  Qed.
+
+  (** The values of a solution satisfy the context of the block. *)
+  Lemma sat_ass_fix_context_box v γ mfix : forall l, #|l| = #|mfix| ->
+    Box ((forall k, k < #|mfix| -> nth k l ∅ ∈ nth k (fix_tys g v γ mfix) ∅) ->
+         sat_ass g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix)).
+  Proof.
+    unfold fix_context, fix_tys.
+    induction mfix as [|d mfix IH] using rev_ind; intros l hl; [constructor; intros _; exact ttS|].
+    destruct l as [|x l _] using rev_ind.
+    { cbn in hl. rw length_app in hl. cbn in hl. lia. }
+    rw !length_app in hl. cbn in hl.
+    destruct (IH l ltac:(lia)) as [IH'].
+    constructor. intros h.
+    rw mapi_app List.rev_app_distr. cbn [mapi_rec List.rev app].
+    rw !List.rev_app_distr. cbn [List.rev app].
+    rw length_app. cbn [length].
+    split.
+    - apply (sat_ass_ext _ _ _ (ctx_env #|mfix| (List.rev l) γ)).
+      { intros i. unfold ctx_env.
+        destruct (Nat.ltb_spec i #|mfix|), (Nat.ltb_spec (S i) (#|mfix| + 1)); try lia.
+        - reflexivity.
+        - now replace (S i - (#|mfix| + 1)) with (i - #|mfix|) by lia. }
+      apply IH'. intros k hk.
+      specialize (h k ltac:(rw length_app; cbn; lia)).
+      rw app_nth1 in h; [lia|]. rw map_app app_nth1 in h; [rw length_map; lia|]. exact h.
+    - cbn. specialize (h #|mfix| ltac:(rw length_app; cbn; lia)).
+      rw app_nth2 in h; [lia|]. rw map_app app_nth2 in h; [rw length_map; lia|].
+      have hl' : #|l| = #|mfix| by lia.
+      rw length_map hl' Nat.sub_diag in h. cbn in h. rw Nat.add_0_r.
+      refine (transpS (fun X => _ ∈ X) (sym (interp_lift0 _ _ _ _ _)) _).
+      assert (e0 : ctx_env (#|mfix| + 1) (x :: List.rev l) γ 0 ≡ x)
+        by (unfold ctx_env; destruct (Nat.ltb_spec 0 (#|mfix| + 1)); [reflexivity|lia]).
+      refine (transpS (fun y => y ∈ _) (sym e0) _).
+      refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ γ _ _) h).
+      intros i. unfold ctx_env.
+      destruct (Nat.ltb_spec (S (#|mfix| + i)) (#|mfix| + 1)); [lia|].
+      now replace (S (#|mfix| + i) - (#|mfix| + 1)) with i by lia.
+  Qed.
+
+  Lemma sat_ass_fix_context v γ mfix l :
+    #|l| = #|mfix| ->
+    (forall k, k < #|mfix| -> nth k l ∅ ∈ nth k (fix_tys g v γ mfix) ∅) ->
+    sat_ass g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix).
+  Proof. intros hl. destruct (sat_ass_fix_context_box v γ mfix l hl) as [h]. exact h. Qed.
+
+  Lemma fix_sol_sat Γ mfix v γ l :
+    All_local_env (lift_typing1 TPΓ) (Γ ,,, fix_context mfix) ->
+    satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix) l ->
+    sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ).
+  Proof.
+    intros hw hv hγ [hl hs]. apply (eqS_nat_elim _ _ _ hl). intros hl'.
+    destruct (wfl_sat Γ (fix_context mfix) hw) as [h]. apply (h v _ hv).
+    - refine (sat_ctx_ext v Γ γ _ _ hγ). intros i. unfold ctx_env. rw fix_context_length.
+      destruct (Nat.ltb_spec (#|mfix| + i) #|mfix|); [lia|].
+      now replace (#|mfix| + i - #|mfix|) with i by lia.
+    - apply sat_ass_fix_context; [exact hl'|]. intros k hk. exact (fstS (hs k hk)).
+  Qed.
   Context (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m').
 
   Lemma declared_projection_uniq p mdecl idecl cdecl pdecl mdecl' idecl' cdecl' pdecl' :
@@ -2071,7 +2163,17 @@ Section Sound.
       + cbn. rw (declared_name_In _ _ _ (proj1 (proj1 (proj1 hdp)))) hwc. reflexivity.
       + exact (box2_of (proj_mem Γ p c u mdecl idecl cdecl pdecl args s hdp hu hs hl (box2_fst hc)) (fun _ _ _ _ => ttS)).
     - (* type_Fix *)
-      intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
+      intros Γ mfix n decl hwf hgd hn hty hbod _ hwff hobs.
+      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (hwff, hobs)))))) as [hfu].
+      split.
+      + cbn. apply All_forallb. eapply All_impl; [exact (All_mix hty hbod)|].
+        intros d [ht hb]. apply andb_true_intro. split; [exact ht.2.π2.1.2.1|].
+        have h := hb.1.2.1. rw app_context_length fix_context_length in h. exact h.
+      + have hi := nth_error_Some_length hn.
+        refine (box2 _ _); intros v γ hv hγ; destruct (hfu v γ hv hγ) as [l hu].
+        * rw interp_tFix. refine (transpS (fun x => x ∈ _) (sym (fix_val_eq _ _ _ n _ hu hi)) _).
+          rw -(nth_fix_tys v γ mfix n decl hn). exact (fstS (sndS (fstS hu) n hi)).
+        * exists l. exact hu.
     - (* type_CoFix *)
       intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* type_Cumul *)
@@ -2195,7 +2297,33 @@ Section Sound.
       destruct (Sort.is_propositional s'); [reflexivity|].
       exact (fequal (fun y => dnth (proj_arg p) (psnd y)) (he v γ hv hγ)).
     - (* cumul_Fix *)
-      intros. exfalso. match goal with h : is_true (wf_fixpoint _ _) |- _ => exact (hnofix _ h) end.
+      intros Γ pb mfix mfix' idx decl hn hwf hgd hgd' hty hbod hty' hbod' hwfl _ hwff hwff' hcm hobs hobs'.
+      destruct (hfix Γ mfix (hwf, (hgd, (hty, (hbod, (hwff, hobs)))))) as [hfu].
+      destruct (hfix Γ mfix' (hwf, (hgd', (hty', (hbod', (hwff', hobs')))))) as [hfu'].
+      have hlen := All2_length hcm.
+      have hi := nth_error_Some_length hn.
+      constructor. intros v γ hv hγ.
+      destruct (hfu v γ hv hγ) as [l hu]. destruct (hfu' v γ hv hγ) as [l' hu'].
+      pose proof hu as [hsl _]. pose proof hsl as [hl hs]. apply (eqS_nat_elim _ _ _ hl). intros hl'.
+      split.
+      + rw interp_tFix. refine (transpS (fun x => x ∈ _) (sym (fix_val_eq _ _ _ idx _ hu hi)) _).
+        rw -(nth_fix_tys v γ mfix idx decl hn). exact (fstS (hs idx hi)).
+      + have hE := fix_sol_sat Γ mfix v γ l hwfl hv hγ hsl.
+        assert (hsol' : fix_sol #|mfix'| (fix_tys g v γ mfix') (fix_bods g v γ mfix') l).
+        { split; [rw -hlen; exact hl|]. intros k hk.
+          destruct (nth_error mfix' k) as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+          destruct (All2_nth_error_Some_r _ _ hcm hd') as [d [hd [[_ [ht]] [[_ [hb]] _]]]].
+          have hk' : k < #|mfix| by lia.
+          split.
+          - rw (nth_fix_tys v γ mfix' k d' hd').
+            refine (transpS (fun X => _ ∈ X) (sndS (ht v γ hv hγ)) _).
+            rw -(nth_fix_tys v γ mfix k d hd). exact (fstS (hs k hk')).
+          - rw (nth_fix_bods v γ mfix' k d' _ hd'). refine (trans (sndS (hs k hk')) _).
+            rw (nth_fix_bods v γ mfix k d _ hd) -hlen. exact (sndS (hb v _ hv hE)). }
+        have e := sndS hu' l hsol'.
+        rw !interp_tFix. refine (trans (fix_val_eq _ _ _ idx _ hu hi) _).
+        refine (trans _ (sym (fix_val_eq _ _ _ idx _ hu' ltac:(lia)))).
+        exact (fequal (fun l => nth idx l ∅) (sym e)).
     - (* cumul_CoFix *)
       intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* cumul_beta *)
