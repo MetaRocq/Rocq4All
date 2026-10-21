@@ -1,6 +1,7 @@
 -R theories MetaRocq.Export
 
 theories/ExportJson.v
+theories/ExportJsonCodec.v
 theories/ExportKeywords.v
 theories/ExportTokens.v
 theories/ExportCodec.v
