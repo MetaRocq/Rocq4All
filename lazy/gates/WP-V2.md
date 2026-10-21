@@ -925,3 +925,59 @@ a value-level test "is there a projected cofixpoint at the bottom of the
 value spine" (`TAproj p w` with `w = Taccu (TAid g) _`, `g` a cofix atom,
 through the frames `credex` walks).  Not done; to be proposed after the
 ascription.
+
+## 13. WP-V3 run 7 (takeover of run 6, 2026-10-21; spec v6.7)
+
+Branch `lv-V2`, append-only.
+
+### Instance changes (commit `0e55f94e8`; `make` green, no Admitted)
+
+- **Tpap domain (`ValueView.pap_dom`)**: the view of an under-applied
+  λ-nest (`Tpap (Tclos ..) args false`, `Tpap (Tfix ..) args true`) is
+  `HLambda na (pap_dom v) v` with `pap_dom v = vsusp A' []`, `A'` the
+  domain of v's READBACK code (closed, stripped).  `vs_pap` adapted
+  (`head_pap`).  The domain's witness is then the held term's own domain
+  (`rs_refl`).
+- **`vholds_clos` third clause (`ValueInject.v` §4)**: `∃U, trbw c = Some
+  U ∧ drop_lams #|Δ| U = trans_at decls (vtbd P #|Γ|) lvl strict #|Δ|
+  (trans b)` (the closure's canonical readback).  Instance-internal (the
+  spec lets the instance define `holds_clos`); `closure_*_holds` are
+  still projections.  view_holds must prove it per closure; plug_holds
+  reads it to type the plugged case.
+- **`vplug` FCase (`ValueSteps.plug_frame`)**: forces `dsubst es 0
+  (Icase ci pars pr (Irel #|rho|) brs)` in `[h]`, `es = trbws rho`, with
+  `(ci,pars,pr,brs,rho) = case_code pred` (was: the code in `rho ++
+  [h]`).  `plug_frame_mono` adapted.
+
+### Departures (added)
+
+- **Under-applied λ domain re-suspended from the readback** (`pap_dom`).
+  Kernel: the domain of a partially applied λ is the closure `FCLOS (A,
+  subs)` sharing the arguments.  Here the domain is a fresh suspension of
+  a readback code: the arguments' forced state is not shared with the
+  domain, and the readback (O(size of v)) is paid when the domain is
+  forced.  Only on under-applied closures' domains (conversion of two
+  such λ's compares domains).  Why: a typed witness for the code-domain
+  over the UNREDUCED arguments needs standardization (a β-redex nest
+  reducing to a λ passes through its β-reduct).
+- **Plugged case re-run on readback codes** (`plug_frame` FCase).
+  Kernel: `zip` rebuilds the `ZcaseT` with its closure environment
+  shared.  Here the case's environment is replaced by its readback codes
+  (closed), so its thunks' forced state is lost (re-suspended codes) and
+  the readback of `rho` is paid per plug.  `plug` runs only on the
+  driver's irrelevant-case step.  Why: the witness of the plugged case
+  must be typed with the driver's `frames_of` predicate/branches; only
+  canonical codes of those (vholds_clos' readback clause, held_canon of
+  the parameters) give a typed witness with the re-run code.
+
+### Work split (run 7, helpers in parallel; files)
+
+- `ValueViewHolds.v`: VHn cases `vh_id`, `vh_aclos`, `vh_aapp`,
+  `vh_actor`, `vh_alet`, the contradictory non-accumulator shapes.
+- `ValueClosHolds.v` (new): the closure lemma CL (vclos, case_pred, Π
+  codomain; the three vholds_clos clauses).
+- `ValuePlugHolds.v` (new): plug_holds frame by frame (`vframe_ok`,
+  one-frame lemma, `plug_prefix_holds` for any list of view frames, so a
+  prefix clause is a corollary).
+- `ValueLoadTotal.v` (new): `load_total_c` for `vwhnfc`.
+- `ValueHeadFixed.v` (new): `vhead_fixed_c` (item 1 (h)).
