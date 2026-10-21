@@ -715,6 +715,24 @@ let-free case contexts) and `case_of` (`pparams`/`pindices` are argument
 lists, no let positions) are unaffected.  **Fable review of v6.6/v6.6.1:
 queued (Oct 26).**
 
+**v6.7 (V3, G15, the shape of G14; flagged for the Oct 26 Fable
+review):** `fh_case`/`ch_case` take `declared_inductive Σ ci.(ci_ind)
+mdecl idecl` and `idecl.(ind_relevance) = Relevant` (as `ws_case` vs
+`ws_case_irrel`).  Counterexample to v6.6.1: `tCase ci p (tConst c) brs`
+with `ci_ind` irrelevant and `c` defined is `whnf_s` (`ws_case_irrel`)
+and `flex_head`, but il2 freezes the case without forcing the scrutinee,
+so its weak head is a frozen `HCase` and `unfold1 = Some None`:
+`unfold1_rigid` and `head_exposed` (`whnf_holds`/`unfold1_holds`) were
+false; the same for `ch_case` over a cofixpoint projection.  The
+irrelevant case is the driver's own head (`HCase`: singleton step,
+componentwise comparison), so δ/cofix exposure is needed only through
+relevant cases.  Consumers: V4's block never reads `flex_head`/
+`cofix_head`/`head_exposed` (`ValueDriverSound.v:86` drops it); V3's
+`vflex_head`'s `vfh_case` (`ValueOrigin.v:798`, built at `:886`, the
+δ-blocked match) needs the relevance from the scrutinee's typing and the
+frozen-case split; V5 must reach irrelevant-case heads through the
+driver's `HCase` step, not through `unfold1_progress`.
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
