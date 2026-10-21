@@ -1174,7 +1174,7 @@ Section FixType.
       at [t], at the indices it has: for every decomposition of that value,
       the [q]-th argument of the constructor is recursive and [c] is at a
       tuple of values of its domains. *)
-  Definition rec_child (cdecl : constructor_body) (E : nat -> ZFSet) (q : nat) (x : ZFSet) (a : list ZFSet)
+  Definition recarg_child (cdecl : constructor_body) (E : nat -> ZFSet) (q : nat) (x : ZFSet) (a : list ZFSet)
       (j : nat) : SProp :=
     match nth_error cdecl.(cstr_args) q with
     | Some dd =>
@@ -1194,7 +1194,7 @@ Section FixType.
     forall idecl k cdecl pv bs, nth_error mdecl.(ind_bodies) (nind t.1) = Some idecl ->
       nth_error idecl.(ind_ctors) k = Some cdecl -> #|bs| = context_assumptions cdecl.(cstr_args) ->
       nxv t ≡ ctor_val idecl k bs -> pv ≡ map (interp g v (Fv (nfixedv t))) Pf ->
-      exS nat (fun q => rec_child cdecl (tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs) q (nxv c)
+      exS nat (fun q => recarg_child cdecl (tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs) q (nxv c)
                           (map (interp g v (Fv (nfixedv t))) Pf ++ nidxv c) (nind c.1)).
 
   Lemma Pf_length k sh : nth_error shapes k = Some sh -> #|Pf| = mdecl.(ind_npars).
@@ -1229,7 +1229,7 @@ Section FixType.
         refine (trans (sym h) _). exact (fequal (fun δs => map (interp g v (Fv δs)) Pf) (sym hδ)). }
       have hj' : nth_error mdecl.(ind_bodies) (nind k) = Some idecl by now rw hjk.
       destruct (hch idecl c cdecl pv bs hj' hc (eqS_nat _ _ hbsl) hx hpv) as [q hq].
-      unfold rec_child in hq.
+      unfold recarg_child in hq.
       destruct (nth_error (cstr_args cdecl) q) as [dd|] eqn:hdd; [|destruct hq].
       destruct (decl_body dd) eqn:hb; [destruct hq|].
       destruct (FixShape.decompose_prods (decl_type dd) sProp) as [[Δd T] s'] eqn:hdec.
@@ -1473,7 +1473,7 @@ Section FixType.
     assert (hEE : forall i, tenv g wv (ctel cdecl0) (penv g wv mdecl pv2) bs2 i ≡
                             tenv g wv (ctel cdecl0) (penv g wv mdecl (map (interp g v N) sh.(FixShape.fs_pars))) bs i).
     { intros i. exact (fequal2 (fun pv bs => tenv g wv (ctel cdecl0) (penv g wv mdecl pv) bs i) hpp (sym hbb)). }
-    exists mq. unfold rec_child. rw hdd hass hdec.
+    exists mq. unfold recarg_child. rw hdd hass hdec.
     have hkk : (inductive_mind ind0 == kn) = true by (rw -hkn'; apply eqb_refl).
     rw hkk. split; [exact ttS|split].
     { cbn [snd]. unfold nind. rw hsh'' hshi. reflexivity. }
