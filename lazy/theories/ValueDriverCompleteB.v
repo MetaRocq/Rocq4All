@@ -25,7 +25,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
   TemplateConversionSpine TemplateFixpointCompleteness PCUICSafeConversionComplete
   TemplateConversionEnvironment TemplateConversionRecordTelescope
-  TemplateConversionPositiveHeadAgreement PCUICSafeConversionView.
+  TemplateConversionPositiveHeadAgreement PCUICSafeConversionView TemplateSyntaxEquality
+  TemplateConversionCorrectness TemplateElaborationCompleteness.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteA.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -179,7 +180,7 @@ Definition lc_wpositive (cmp : list L.value -> L.value -> L.value -> option bool
     non-flex heads that are not both products, or two rigid flex heads). *)
 Definition lc_neutral (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv T s t u vt vu answer, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
-  settleable vt -> settleable vu ->
+  settleable vt -> settleable vu -> vprod_pair (L.view P vt) (L.view P vu) = false ->
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   holds P Γ vt t -> holds P Γ vu u -> cumulSpec0 typing Σ Γ Conv t u T ->
   cmp Γv vt vu = Some answer -> answer = true.
@@ -374,6 +375,9 @@ Proof.
   destruct h1, h2; cbn; try contradiction; intuition discriminate.
 Qed.
 
+Lemma vprod_pair_flex hK1 hK2 k : vflex (fst hK1) = Some k -> vprod_pair hK1 hK2 = false.
+Proof. destruct hK1 as [[] K1]; unfold vflex; cbn; try discriminate; reflexivity. Qed.
+
 (** *** [veqwhnf]: the lazy δ loop *)
 Theorem lc_eqwhnf_step n :
   LR n ->
@@ -447,11 +451,11 @@ Proof.
       - destruct lres as [[r|]|] eqn:el; [exact (left_ok r eq_refl c)| |discriminate].
         destruct rres as [[r'|]|] eqn:er; [exact (right_ok r' eq_refl c)| |discriminate].
         exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 (left_rigid eq_refl) (right_rigid eq_refl)
-          sorted nonproof positive m1 m2 conv c).
+          (vprod_pair_flex _ _ _ fl1) sorted nonproof positive m1 m2 conv c).
       - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl c)| |discriminate].
         destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)| |discriminate].
         exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 (left_rigid eq_refl) (right_rigid eq_refl)
-          sorted nonproof positive m1 m2 conv c). }
+          (vprod_pair_flex _ _ _ fl1) sorted nonproof positive m1 m2 conv c). }
     destruct (vkey_eqb k1 k2).
     + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
       * injection computed as <-. reflexivity.
@@ -467,6 +471,136 @@ Proof.
     intros [h _]. discriminate (h eq_refl).
   - exact (rigids _ _ _ _ _ _ _ _ _ ok f1 f2 (or_introl fl1) (or_introl fl2)
       sorted nonproof positive m1 m2 conv computed).
+Qed.
+
+(** *** [vneutral]: the head dispatch *)
+Lemma vreject_false v1 v2 r : vreject declarations P v1 v2 r = Some false ->
+  r = Some false /\ vplain declarations (L.view P v1) = true /\ vplain declarations (L.view P v2) = true.
+Proof.
+  unfold vreject. destruct r as [[]|]; try discriminate. intro e.
+  destruct (vplain declarations (L.view P v1)), (vplain declarations (L.view P v2)); try discriminate.
+  now repeat split.
+Qed.
+
+(** Universe instances related by conversion compare ([normal_universe_eqb_spec]). *)
+Lemma instance_compare_complete {u u'} :
+  cmp_universe_instance (compare_universe Σ Conv) u u' -> forallb2 (normal_universe_eqb Σ) u u' = true.
+Proof.
+  unfold cmp_universe_instance. induction 1 as [|a b l l' ab rest ih]; [reflexivity|].
+  cbn. rw ih andb_true_r. now apply normal_universe_eqb_spec.
+Qed.
+
+Theorem lc_neutral_step n :
+  lc_walks n -> lc_neutral (vneutral declarations universes oracle P (S n)).
+Proof.
+  intros walks Γ Γv T s t u w0 w2 answer ok f1 f2 sl sr np sorted nonproof positive m1 m2 conv computed.
+  simpl in computed.
+  destruct (L.whnf n P w0) as [w1|] eqn:again; [|discriminate].
+  destruct f1 as [k fixed]. pose proof (L.whnf_fix n k P w0 w1 fixed again) as e. subst w1.
+  destruct answer; [reflexivity|exfalso].
+  apply vreject_false in computed as [inner [p1 p2]].
+  pose proof (f1 := ex_intro (fun m => L.whnf m P w0 = Some w0) k fixed).
+  destruct (settle_pair f1 f2 sl sr sorted nonproof m1 m2 conv p1 p2) as [[t' [u' [mt [mu [nt [nu c]]]]]]].
+  pose proof (agree := plain_agree f1 f2 sl sr sorted nonproof positive m1 m2 conv p1 p2).
+  pose proof (pair := (ok, (existT _ s (sorted, nonproof), (positive, (mt, (mu, (nt, (nu, (again, (f2, (p1, (p2, c)))))))))))
+    : neutral_pair n Γ Γv T t' u' w0 w2).
+  destruct (L.view P w0) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
+  destruct h1, h2; cbn [vheads_agree] in agree; try contradiction agree.
+  - (* sorts *)
+    destruct agree as [-> ->]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    rw (V.A.vsort_view wfΣ hInj translated P mt f1 view1) in c.
+    rw (V.A.vsort_view wfΣ hInj translated P mu f2 view2) in c.
+    rw (sort_conversion_universe_agreement (sq wfΣ) (sq hInj) (sq (conv_left c)) (sq (conv_right c)) (sq c)) in inner.
+    discriminate inner.
+  - (* products: not [vneutral]'s *)
+    destruct agree as [-> ->]. discriminate np.
+  - (* inductives *)
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
+    destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
+    discriminate (lw_ind _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+  - (* constructors *)
+    destruct agree as [<- [<- inst]]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    rw ReflectEq.eqb_refl Nat.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and andb] in inner.
+    destruct (template_constructor declarations i k0) as [[md cd]|] eqn:found; [|discriminate].
+    destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
+    destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
+    discriminate (lw_construct _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+  - (* levels *)
+    subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
+    destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
+    discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt icur inner).
+  - (* constants *)
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct (template_lookup declarations c0) as [[cb|]|] eqn:found; try discriminate.
+    destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
+    destruct (L.inject P #|Γv| [] (Ast.tConst c0 u0)) as [cur|] eqn:icur; [|discriminate].
+    discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity icur inner).
+  - (* fixpoints *)
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
+    discriminate (lw_fix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
+  - (* cofixpoints *)
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
+    discriminate (lw_cofix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
+Qed.
+
+(** *** [vrigid]: sorts and products *)
+Theorem lc_rigid_step n :
+  lc_types (vtypes declarations universes oracle P n) ->
+  lc_neutral (vneutral declarations universes oracle P n) ->
+  lc_rigid (vrigid declarations universes oracle P (S n)).
+Proof.
+  intros types neutrals Γ Γv T s0 t u w1 w2 answer ok f1 f2 sl sr sorted nonproof positive m1 m2 conv computed.
+  simpl in computed.
+  assert (fallback : vprod_pair (L.view P w1) (L.view P w2) = false ->
+    vneutral declarations universes oracle P n Γv w1 w2 = Some answer -> answer = true).
+  { intros np c. exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 sl sr np sorted nonproof positive m1 m2 conv c). }
+  destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
+  destruct h1; try exact (fallback eq_refl computed); destruct K1; try exact (fallback eq_refl computed);
+  destruct h2; try exact (fallback eq_refl computed); destruct K2; try exact (fallback eq_refl computed).
+  - (* sorts *)
+    rw (V.A.vsort_view wfΣ hInj translated P m1 f1 view1) in conv.
+    rw (V.A.vsort_view wfΣ hInj translated P m2 f2 view2) in conv.
+    cbn [template_sort_compare template_constraint_universes] in computed. injection computed as <-.
+    exact (sort_conversion_universe_agreement (sq wfΣ) (sq hInj) (sq (conv_left conv)) (sq (conv_right conv)) (sq conv)).
+  - (* products *)
+    destruct (vprod_view wfΣ hInj translated P m1 f1 view1) as [sa [sb [A [B [-> [mA mB]]]]]].
+    destruct (vprod_view wfΣ hInj translated P m2 f2 view2) as [sc [sd [C [D [-> [mC mD]]]]]].
+    pose proof (left := conv_left conv). pose proof (right := conv_right conv).
+    destruct (proj1 (template_products_conversion_iff wfΣ hInj hNorm left right) (sq conv))
+      as [names [[domains] [codoms]]].
+    pose proof (inv_left := inversion_tProd (wfΣ := wfΣ) left).
+    pose proof (inv_right := inversion_tProd (wfΣ := wfΣ) right).
+    pose proof (domain_left := conv_boundary_vass_typ inv_left.1).
+    pose proof (domain_right := conv_boundary_vass_typ inv_right.1).
+    pose proof (domain_sorts := sort_of_type_unique wfΣ hNorm hInj (conv_right domains) domain_right).
+    change (na.(binder_relevance) = na0.(binder_relevance)) in names.
+    rw names ReflectEq.eqb_refl in computed.
+    destruct (vtypes declarations universes oracle P n Γv dom dom0) as [[]|] eqn:checked_domain;
+      cbn [template_and] in computed; try discriminate.
+    2:{ injection computed as <-. exact (types _ _ _ _ _ _ _ _ ok domain_left mA mC domains checked_domain). }
+    pose proof (depth := proj1 (proj2 ok)). rw depth in computed.
+    destruct (L.apply n P cod [L.fresh P #|Γ|]) as [c1|] eqn:ap1; [|discriminate].
+    destruct (L.apply n P cod0 [L.fresh P #|Γ|]) as [c2|] eqn:ap2; [|discriminate].
+    pose proof (wfl := typing_wf_local inv_left.2).
+    destruct (closure_fresh1 wfΣ hInj translated n P mB wfl inv_left.2 ap1) as [[B' [mB' cB]]].
+    pose proof (wfr := typing_wf_local inv_right.2).
+    destruct (closure_fresh1 wfΣ hInj translated n P mD wfr inv_right.2 ap2) as [[D' [mD0 cD0]]].
+    assert (cc : PCUICContextConversionTyp.conv_ctx Σ (Γ ,, vass na sa A) (Γ ,, vass na0 sc C)).
+    { exact (reconstruction_context_assumption wfΣ
+        (PCUICContextConversionTyp.cumul_ctx_pb_refl (typing_wf_local left)) names domain_sorts domains). }
+    pose proof (cD := PCUICContextConversionTyp.context_conversion_cumulSpec0 (wfΣ := wfΣ) cc wfl cD0).
+    pose proof (mD' := L.holds_conv_ctx env P _ _ c2 D' mD0
+      (L.ctx_ok_push P Γ na sa A (proj1 ok)) wfl cc).
+    pose proof (cD' := conv_retarget (wfΣ := wfΣ) cD (conv_right codoms)).
+    exact (types _ _ _ _ _ _ _ _ (vctx_ok_push wfΣ hInj translated P ok mA wfl) (conv_right cB) mB' mD'
+      (conv_between cB cD' codoms) computed).
 Qed.
 
 (** *** [vtypes] and [veqappr] *)
