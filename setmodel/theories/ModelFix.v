@@ -396,4 +396,100 @@ Section AbsSem.
   Qed.
 End AbsSem.
 
+(** ** Closed forms of typing judgments
+
+    A function [it_mkLambda_or_LetIn Δ T s t] in its product type gives, at
+    every assignment of [Δ], its body in its type: the one proof [∅] when
+    the type is a proposition. *)
+
+Section ClosedForm.
+  Context (g : genv) (v : valuation).
+
+  Lemma sat_ass_app E Δ Δ' :
+    sat_ass g v E (Δ ++ Δ') -> sat_ass g v E Δ ∧ sat_ass g v (fun i => E (#|Δ| + i)) Δ'.
+  Proof.
+    induction Δ as [|d Δ IH] in E |- *; cbn; intros h; [split; [exact ttS|exact h]|].
+    destruct h as [h1 h2]. destruct (IH _ h1) as [h3 h4].
+    split; [split; [exact h3|exact h2]|exact h4].
+  Qed.
+
+  Lemma it_type_sort Δ T s : (it_type_of_lambda_or_LetIn Δ (T, s)).2 = it_sort_of_prod Δ s.
+  Proof.
+    unfold it_type_of_lambda_or_LetIn, it_sort_of_prod.
+    induction Δ as [|d Δ IH] in T, s |- *; cbn; [reflexivity|].
+    destruct (type_of_lambda_or_LetIn d (T, s)) as [T' s'] eqn:e.
+    rw IH. f_equal. unfold type_of_lambda_or_LetIn, sort_of_prod_or_LetIn in *.
+    destruct decl_body; cbn in e; injection e as _ <-; reflexivity.
+  Qed.
+
+  Lemma ctx_env_snoc n vals a a' γ i :
+    #|vals| = n -> a' ≡ a ->
+    ctx_env (n + 1) (vals ++ [a]) γ i ≡ ctx_env n vals (scons a' γ) i.
+  Proof.
+    intros hl ea. unfold ctx_env.
+    destruct (Nat.ltb_spec i (n + 1)), (Nat.ltb_spec i n); try lia.
+    - rw app_nth1; [lia|reflexivity].
+    - replace i with n by lia. rw app_nth2; [lia|]. rw hl Nat.sub_diag. cbn. now replace (n - n) with 0 by lia.
+    - destruct (i - n) as [|j] eqn:hj; [lia|]. cbn. now replace (i - (n + 1)) with j by lia.
+  Qed.
+
+  Definition lam_prod_hyp (Δ : context) (t T : term) (s : sort) (γ : nat -> ZFSet) : SProp :=
+    if Sort.is_propositional s then ∅ ∈ interp g v γ (it_mkProd_or_LetIn Δ s T)
+    else interp g v γ (it_mkLambda_or_LetIn Δ T s t) ∈ interp g v γ (it_mkProd_or_LetIn Δ s T).
+
+  Definition lam_prod_concl (t T : term) (s : sort) (E : nat -> ZFSet) : SProp :=
+    if Sort.is_propositional s then ∅ ∈ interp g v E T else interp g v E t ∈ interp g v E T.
+
+  Lemma lam_prod_concl_ext t T s E E' :
+    (forall i, E i ≡ E' i) -> lam_prod_concl t T s E -> lam_prod_concl t T s E'.
+  Proof.
+    intros e. unfold lam_prod_concl. destruct Sort.is_propositional.
+    - apply transpS. now apply interp_ext.
+    - apply transp2S; now apply interp_ext.
+  Qed.
+
+  Lemma lam_prod_inst_box Δ : forall vals, #|vals| = #|Δ| ->
+    Box (forall t T s γ, lam_prod_hyp Δ t T s γ -> sat_ass g v (ctx_env #|Δ| vals γ) Δ ->
+           lam_prod_concl t T s (ctx_env #|Δ| vals γ)).
+  Proof.
+    induction Δ as [|d Δ IH] using rev_ind; intros vals hl.
+    - destruct vals; [|discriminate]. constructor. intros t T s γ h _.
+      apply (lam_prod_concl_ext _ _ _ γ).
+      { intros i. unfold ctx_env. cbn. now rw Nat.sub_0_r. }
+      exact h.
+    - rw length_app in hl. cbn in hl.
+      destruct vals as [|a vals _] using rev_ind; [cbn in hl; lia|].
+      rw length_app in hl. cbn in hl.
+      destruct (IH vals ltac:(lia)) as [IH'].
+      constructor. intros t T s γ h hs.
+      rw !length_app. cbn [length].
+      rw length_app in hs. cbn [length] in hs.
+      destruct (sat_ass_app _ _ _ hs) as [hs1 hs2]. cbn in hs2. destruct hs2 as [_ hd].
+      unfold lam_prod_hyp in h.
+      rw it_mkLambda_or_LetIn_app it_mkProd_or_LetIn_app it_type_sort in h. cbn in h.
+      assert (eE : forall i, ctx_env (#|Δ| + 1) (vals ++ [a]) γ (#|Δ| + S i) ≡ γ i).
+      { intros i. unfold ctx_env. destruct (Nat.ltb_spec (#|Δ| + S i) (#|Δ| + 1)); [lia|].
+        now replace (#|Δ| + S i - (#|Δ| + 1)) with i by lia. }
+      assert (ea : ctx_env (#|Δ| + 1) (vals ++ [a]) γ (#|Δ| + 0) ≡ a).
+      { unfold ctx_env. destruct (Nat.ltb_spec (#|Δ| + 0) (#|Δ| + 1)); [|lia].
+        rw app_nth2; [lia|]. replace (#|Δ| + 0 - #|vals|) with 0 by lia. reflexivity. }
+      destruct d as [na [b|] ty sd]; cbn in h, hd.
+      + (* a let *)
+        have hb := trans (sym ea) (trans hd (interp_ext _ _ _ _ _ eE)).
+        apply (lam_prod_concl_ext _ _ _ (ctx_env #|Δ| vals (scons (interp g v γ b) γ))).
+        { intros i. apply sym. apply ctx_env_snoc; [lia|exact (sym hb)]. }
+        apply IH'; [exact h|].
+        refine (sat_ass_ext _ _ _ _ _ _ hs1). intros i. apply ctx_env_snoc; [lia|exact (sym hb)].
+      + (* an assumption *)
+        have ha := transp2S (fun x X => x ∈ X) ea (interp_ext _ _ _ _ _ eE) hd.
+        apply (lam_prod_concl_ext _ _ _ (ctx_env #|Δ| vals (scons a γ))).
+        { intros i. apply sym. apply ctx_env_snoc; [lia|reflexivity]. }
+        apply IH'; [|refine (sat_ass_ext _ _ _ _ _ _ hs1); intros i; apply ctx_env_snoc; [lia|reflexivity]].
+        unfold lam_prod_hyp. rw it_sort_of_prod_propositional in h.
+        destruct (Sort.is_propositional s) eqn:hs'.
+        * exact (propPi_app _ _ _ _ h ha).
+        * refine (transpS (fun x => x ∈ _) (app_lam _ _ _ ha) (app_in_pi _ _ _ _ _ h ha)).
+  Qed.
+End ClosedForm.
+
 End ModelFix.
