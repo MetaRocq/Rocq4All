@@ -81,6 +81,27 @@ Section UnivSubst.
     clear. induction n; cbn; [reflexivity|]. f_equal. exact IHn.
   Qed.
 
+  Lemma firstn_si n (Γ : context) : firstn n (subst_instance u Γ) = subst_instance u (firstn n Γ).
+  Proof. rw /subst_instance /= /subst_instance_context /map_context_su firstn_map //. Qed.
+
+  Lemma types_si (Γ : context) : map decl_type (subst_instance u Γ) = map (subst_instance u) (map decl_type Γ).
+  Proof.
+    rw /subst_instance /= /subst_instance_context /map_context_su !map_map.
+    apply map_ext => d. reflexivity.
+  Qed.
+
+  Lemma indices_ok_si mdecl ind ui fp D :
+    indices_ok mdecl ind ui fp D ->
+    indices_ok mdecl ind (subst_instance u ui) (map (subst_instance u) fp) (subst_instance u D).
+  Proof.
+    rw /indices_ok. destruct nth_error as [idecl|]; [|discriminate].
+    move/andP => [/andP [hb hc] he0]. have he := eqb_eq _ _ he0. rw hb length_map hc /=.
+    rw types_si he -types_si /inst_case_context subst_instance_subst_context subst_instance_two_context.
+    rw (_ : subst_instance u (List.rev fp) = List.rev (map (subst_instance u) fp)).
+    { rw /subst_instance /= /subst_instance_list map_rev //. }
+    apply eqb_refl.
+  Qed.
+
   Definition si_shape (sh : fix_def_shape) : fix_def_shape :=
     {| fs_ind := sh.(fs_ind); fs_nfixed := sh.(fs_nfixed); fs_nidx := sh.(fs_nidx);
        fs_fixed := subst_instance u sh.(fs_fixed);
@@ -122,14 +143,16 @@ Section UnivSubst.
     rw (peel_lambdas_si _ _ _ _ _ _ ep). cbn [obind].
     rw (strip_prods_s_si _ _ _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
     rw eci.
-    destruct (_ && sorted_prods _ _ (dtype d)) eqn:ech; [|intros; discriminate].
-    move/andP: (ech) => [hp0 hsp]. have hp := eqb_eq _ _ hp0.
+    destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _) eqn:ech;
+      [|intros; discriminate].
+    move/andP: (ech) => [/andP [hp0 hsp] hix]. have hp := eqb_eq _ _ hp0.
     rw firstn_map lower_list_si.
     rw (_ : map (lift0 (#|args| - ind_npars mdecl)) (map (subst_instance u)
               (lower_list (#|args| - ind_npars mdecl) (firstn (ind_npars mdecl) args))) =
             map (subst_instance u) (firstn (ind_npars mdecl) args)).
     { rw -{2}hp !map_map. apply map_ext => x. rw subst_instance_lift //. }
-    rw eqb_refl is_propositional_subst_instance_univ sorted_prods_si hsp /=.
+    rw eqb_refl is_propositional_subst_instance_univ sorted_prods_si hsp firstn_si
+       (indices_ok_si _ _ _ _ _ hix) /=.
     intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
     - rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
     - rw !map_map. apply map_ext => x. rw subst_instance_lift //.
@@ -539,6 +562,7 @@ Proof.
   destruct uniform_block eqn:hu in h; [|discriminate].
   rw (uniform_block_si _ _ _ hu).
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
+  destruct recargs_uniform eqn:hra in h; [|discriminate]. rw hra.
   apply obind_Some in h as [obss [hobss [= <-]]].
   rw length_map -!map_cons map_map (map_option_out_map_All2 _ (map (si_ob u)) _ obss).
   2:{ cbn [obind]. now rw concat_map. }
