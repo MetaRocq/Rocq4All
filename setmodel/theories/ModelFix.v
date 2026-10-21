@@ -14,6 +14,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     the induction hypotheses bound to the values at the constructor's
     recursive arguments. *)
 
+(** The first [m] products of a type, each into a proposition, resp. into
+    a type: the kernel's, which checks them of a recursor-shaped block. *)
+Abbreviation proprods := FixShape.proprods.
+Abbreviation relprods := FixShape.relprods.
+
 Module ModelFix (Import Z : IZFU).
 Include ModelRel.ModelRel Z.
 Import L.
@@ -522,14 +527,6 @@ Section Prefix.
     end.
 End Prefix.
 
-(** The first [m] products of a type, each into a type. *)
-Fixpoint relprods (m : nat) (t : term) : bool :=
-  match m, t with
-  | 0, _ => true
-  | S m, tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && relprods m B
-  | S _, _ => false
-  end.
-
 Fixpoint uncn (m : nat) (t : term) (f e : ZFSet) : ZFSet :=
   match m, t with
   | S m, tProd _ _ _ _ B => uncn m B (app f (pfst e)) (psnd e)
@@ -886,14 +883,6 @@ Section PropPrefix.
     - apply in_repl. exists e'. split; [exact he|reflexivity].
   Qed.
 End PropPrefix.
-
-(** The first [m] products of a type, each into a proposition. *)
-Fixpoint proprods (m : nat) (t : term) : bool :=
-  match m, t with
-  | 0, _ => true
-  | S m, tProd _ _ s2 _ B => Sort.is_propositional s2 && proprods m B
-  | S _, _ => false
-  end.
 
 Lemma empty_in_prods g v m t γ : proprods m t ->
   (∀ e ∈ dsetp g v m t γ, ∅ ∈ interp g v (tenvn m γ e) (dconcln m t)) -> ∅ ∈ interp g v γ t.

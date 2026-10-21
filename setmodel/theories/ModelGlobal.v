@@ -4,6 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require PCUICFixShapeInst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol ModelFixType
   ConsistencySpec.
 
@@ -701,6 +702,43 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
 (** What a declaration, checked against the environment before it, provides:
     a definition's body inhabits its type, an inductive block is supported
     and satisfies [block_ok]. *)
+(** The supported blocks of the specification without its exclusion of
+    [Finite] variants and blocks in [Type], which the solution of blocks of
+    fixpoints makes unnecessary (see [fix_blocks_relaxed]); [prop_block]
+    keeps it. *)
+Definition variant_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
+
+Definition rel_block' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun idecl =>
+    Sort.is_propositional idecl.(ind_sort) = false /\
+    Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
+    Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
+                           cdecl.(cstr_args) /\
+                         rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Definition supported_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  variant_decl' kn mdecl \/ prop_block kn mdecl \/ rel_block' kn mdecl.
+
+Definition only_supported' (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with InductiveDecl mdecl => supported_decl' d.1 mdecl | ConstantDecl _ => True end)
+    Σ.(declarations).
+
+Lemma variant_decl_relaxed kn m : variant_decl kn m <-> m.(ind_finite) <> Finite /\ variant_decl' kn m.
+Proof. reflexivity. Qed.
+
+Lemma rel_block_relaxed kn m : rel_block kn m <-> m.(ind_finite) <> Finite /\ rel_block' kn m.
+Proof. reflexivity. Qed.
+
+Lemma supported_relaxed kn m : supported_decl kn m -> supported_decl' kn m.
+Proof. intros [[_ hv]|[hp|[_ hr]]]; [left; exact hv|right; left; exact hp|right; right; exact hr]. Qed.
+
+Lemma only_supported_relaxed Σ : only_supported Σ -> only_supported' Σ.
+Proof.
+  intros h. eapply Forall_impl; [exact h|]. intros [kn [cb|m]]; cbn; [easy|]. exact (supported_relaxed kn m).
+Qed.
+
 Definition decl_ok {cf : checker_flags} (Σr : global_env) (kn : kername) (d : global_decl) : Type :=
   match d with
   | ConstantDecl cb =>
@@ -800,6 +838,7 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     Box (nth j bs ∅ ≡ ∅);
   em_uniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m';
   em_finite : forall kn mdecl, declared_minductive Σ kn mdecl -> mdecl.(ind_finite) <> Finite;
+  em_supported : only_supported' Σ;
   em_rec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
     declared_minductive Σ kn mdecl ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->
@@ -898,7 +937,7 @@ Qed.
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
-       fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+       fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
        fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
@@ -956,7 +995,7 @@ Proof.
           as [h].
         exact h.
       * exact (em_uniq _ hm).
-      * intros kn mdecl u v P hd hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
+      * intros kn mdecl u v P hd _ hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
         exact h.
     + exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
   - exact (em_uniq _ hm).
@@ -968,6 +1007,87 @@ Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof. intros hm wf0 e. exact (sound_in_fix Σ φ Σ0 hm wf0 e (fun _ _ _ => inr tt)). Qed.
+
+(** ** Fixpoints over [Finite] blocks
+
+    Preparing the removal of [ind_finite <> Finite] from [variant_decl] and
+    [rel_block] in the specification (not from [prop_block]: a large
+    elimination of a recursive family of propositions is still excluded by
+    it).  [variant_decl'], [rel_block'] and [only_supported'] are the
+    relaxed forms; in an environment of such blocks every block of
+    fixpoints passes [fix_large_elim], since the block it recurses on is
+    [Finite] ([wf_fixpoint]), hence a variant, which has no recursive
+    argument, or a block in [Type].  With the kernel's checks K7 and K8
+    ([kernel_fix_checks]) it is then solved ([fix_blocks_relaxed]). *)
+
+(** Every block of fixpoints of an environment of supported blocks, in the
+    relaxed form, passes [fix_large_elim]. *)
+Lemma fix_large_elim_supported {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs
+  (bf : block_facts Σ mfix obs) :
+  only_supported' Σ.1 -> fix_prems Σ g Γ mfix ->
+  fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
+Proof.
+  intros hsup hp k sh hsh _.
+  have hrk := wf_fixpoint_shapes _ _ _ _ _ hp.2.2.2.2.1 (bf_map _ _ _ bf) hsh.
+  rw (bf_kn_eq _ _ _ bf _ _ hsh) /check_recursivity_kind (bf_lookup _ _ _ bf) in hrk.
+  apply andb_prop in hrk as [hfin _].
+  have hin := PCUICFixShapeInst.lookup_env_In _ _ _ (bf_lookup _ _ _ bf).
+  have hs := proj1 (Forall_forall _ _) hsup _ hin. cbn in hs.
+  destruct (forallb (fun idecl => negb (Sort.is_propositional idecl.(ind_sort)))
+              (bf_mdecl _ _ _ bf).(ind_bodies)) eqn:hrel.
+  - left. intros j idecl hj. have h := proj1 (forallb_forall _ _) hrel _ (nth_error_In _ _ hj).
+    now destruct (Sort.is_propositional (ind_sort idecl)).
+  - right. intros j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hdec hm.
+    destruct hs as [hv|[[hnf _]|hr]].
+    + eapply Forall_forall in hv; [|exact (nth_error_In _ _ hj)].
+      eapply Forall_forall in hv; [|exact (nth_error_In _ _ hc)].
+      destruct hv as [hv _]. eapply Forall_forall in hv; [|exact (nth_error_In _ _ hq)].
+      have h := decompose_prods_noocc _ _ _ _ _ _ (proj1 hv) hdec. cbn in h.
+      rw hm eqb_refl in h. discriminate.
+    + apply hnf. destruct (ind_finite (bf_mdecl _ _ _ bf)); [reflexivity|discriminate..].
+    + enough (e : forallb (fun idecl => negb (Sort.is_propositional idecl.(ind_sort)))
+                    (bf_mdecl _ _ _ bf).(ind_bodies) = true) by congruence.
+      apply forallb_forall. intros idecl0 hi. eapply Forall_forall in hr; [|exact hi]. now rw (proj1 hr).
+Qed.
+
+(** K7 and K8, as the kernel is to check them of a recursor-shaped block. *)
+Definition kernel_fix_checks (Σ : global_env) : Prop :=
+  forall mfix obs shapes kn mdecl,
+    FixShape.fix_obligations Σ mfix = Some obs ->
+    map_option_out (map (FixShape.def_shape Σ) mfix) = Some shapes ->
+    lookup_env Σ kn = Some (InductiveDecl mdecl) ->
+    (forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_ind).(inductive_mind) = kn) ->
+    fix_block_checks shapes kn mdecl.
+
+(** The blocks of fixpoints of an environment of supported blocks, in the
+    relaxed form, pass the checks, given K7 and K8. *)
+Lemma fix_blocks_relaxed {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
+  only_supported' Σ.1 -> kernel_fix_checks Σ.1 ->
+  forall Γ mfix, fix_prems Σ g Γ mfix ->
+  forall obs (bf : block_facts Σ mfix obs),
+    fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+    fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
+Proof.
+  intros hsup hk Γ mfix hp obs bf. split; [|exact (fix_large_elim_supported Σ g Γ mfix obs bf hsup hp)].
+  destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
+  exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
+Qed.
+
+Lemma fix_blocks_of_relaxed {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
+  only_supported' Σ.1 -> kernel_fix_checks Σ.1 -> fix_blocks Σ g.
+Proof. intros hsup hk Γ mfix hp. left. exact (fix_blocks_relaxed Σ g hsup hk Γ mfix hp). Qed.
+
+(** Soundness without [em_finite], given K7 and K8: what [sound_in] is to
+    be once the kernel checks them. *)
+Lemma sound_in_checked {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> kernel_fix_checks Σ ->
+  (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
+  (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
+     Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
+Proof.
+  intros hm wf0 e hk.
+  exact (sound_in_fix Σ φ Σ0 hm wf0 e (fix_blocks_of_relaxed (Σ, φ) _ (em_supported _ hm) hk)).
+Qed.
 
 Lemma neq_negb (x y : kername) : x <> y -> negb (y == x).
 Proof. intros h. destruct (eqb_spec y x); [congruence|reflexivity]. Qed.
@@ -1592,6 +1712,9 @@ Proof.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
     + destruct hdecl as [hsup _]. exact (supported_finite _ _ hsup).
     + exact (em_finite _ IH _ _ hdm').
+  - unfold only_supported'. cbn. constructor; [|exact (em_supported _ IH)].
+    destruct d as [cb|m]; cbn; [exact I|]. destruct hdecl as [hsup _].
+    exact (supported_relaxed _ _ hsup).
   - intros kn' m u v P hdm hu H j a x hx. constructor.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[-> ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.
@@ -1770,6 +1893,7 @@ Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : v
   env_model (mk_global_env univs rest retro) ->
   env_model (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro) ->
   vfam_inv X ->
+  fix_blocks (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ) (gAr rest kn mdecl X) ->
   (forall u v j idecl args,
      consistent_instance_ext (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
        mdecl.(ind_universes) u ->
@@ -1789,7 +1913,7 @@ Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : v
     Pcm (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
       (gAr rest kn mdecl X) Γ pb t u A).
 Proof.
-  intros wfr hfresh IH hma hXi hX.
+  intros wfr hfresh IH hma hXi hfb hX.
   set (gA := gAr rest kn mdecl X).
   assert (hra : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
     by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
@@ -1809,6 +1933,65 @@ Proof.
   assert (hgi : forall ind u v args, inductive_mind ind <> kn ->
     gA.(g_ind) ind u v args = (genv_of rest).(g_ind) ind u v args).
   { intros ind u v args hne. cbn. now rw (fr _ hne). }
+  pose (Σa := mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro).
+  assert (hsubA : forall ind m idecl u v args x, declared_inductive Σa ind m idecl ->
+    ind_informative idecl -> x ∈ gA.(g_ind) ind u v args ->
+    pars_fit gA m (subst_instance_valuation u v) args ∧ x ∈ ind_sem gA m idecl u v args ∧ projs_ok idecl x).
+  { intros ind m idecl u v args x hd hinf hx.
+    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+    + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
+      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
+      destruct hinf as [h|h]; apply h; reflexivity.
+    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+      rw (hgi ind u v args hne) in hx.
+      destruct (em_sub _ IH ind m idecl u v args x hd' hinf hx) as [[[hle hp] [h hpo]]].
+      split; [split; [exact hle|]|split; [exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) h)|exact hpo]].
+      exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp). }
+  assert (hctorA : forall ind k m idecl u v args, declared_inductive Σa ind m idecl ->
+    gA.(g_ctor) ind k u v args ≡ ctor_sem m idecl k u v args).
+  { intros ind k m idecl u v args hd.
+    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+    + destruct hd as [_ hn]. cbn. unfold ctor_of. rw em eqb_refl hn. reflexivity.
+    + cbn. unfold ctor_of. rw (fr _ hne).
+      destruct (em_ctor _ IH ind k m idecl u v args hd') as [h]. exact h. }
+  assert (hbranchA : forall ind k m idecl u v pv cv, declared_inductive Σa ind m idecl ->
+    gA.(g_branch) ind k u v pv cv ≡ branch_sem gA m idecl k u v pv cv).
+  { intros ind k m idecl u v pv cv hd.
+    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+    + destruct hd as [_ hn]. cbn. unfold branch_of. rw em eqb_refl hn.
+      cbn in hn. rw nth_error_map in hn.
+      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
+      unfold branch_sem. cbn. destruct k; reflexivity.
+    + cbn. unfold branch_of. rw (fr _ hne).
+      have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
+      destruct (em_branch _ IH ind k m idecl u v pv cv hd') as [h]. exact h. }
+  assert (hsingle_argsA : forall ind m idecl (s : sort) cdecl u v pv bs,
+    declared_inductive Σa ind m idecl ->
+    Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+    is_allowed_ind_elimination idecl.(ind_kelim) s ->
+    nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+    consistent_instance_ext (Σa, φ) m.(ind_universes) u -> satisfies v (global_ext_constraints (Σa, φ)) ->
+    #|pv| = context_assumptions m.(ind_params) ->
+    tsat gA (subst_instance_valuation u v) (ptel m) junk pv ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    tsat gA (subst_instance_valuation u v) (ctel cdecl) (penv gA (subst_instance_valuation u v) m pv) bs ->
+    all_in (fun x => x ≡ ∅) bs).
+  { intros ind m idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+    + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
+      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
+      discriminate hk.
+    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+      destruct ha as [hp hc]. destruct (hc 0 cdecl hk) as [ht _].
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
+      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
+                    (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
+      have hv' := instance_valuation_satisfies (mk_global_env univs rest retro) (mk_global_env univs rest retro)
+                    φ _ u v wfr eq_refl (em_udecl _ IH _ _ (proj1 hd')) hu hv.
+      destruct (em_single_args _ IH ind m idecl s cdecl _ pv bs hd' hip hs hel hk hv' hpv hfr hbl hbr)
+        as [h].
+      exact h. }
   apply model_sound.
   - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi).
   - intros c cb u v γ hc hu hv.
@@ -1835,16 +2018,7 @@ Proof.
       { destruct hpf as [hle hp]. split; [exact hle|].
         exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
       destruct (em_ind _ IH φ ind m idecl u v args hd' hinf hu hv hpf') as [h]. exact h.
-  - intros ind m idecl u v args x hd hinf hx.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
-      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
-      destruct hinf as [h|h]; apply h; reflexivity.
-    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      rw (hgi ind u v args hne) in hx.
-      destruct (em_sub _ IH ind m idecl u v args x hd' hinf hx) as [[[hle hp] [h hpo]]].
-      split; [split; [exact hle|]|split; [exact (transpS (fun X => x ∈ X) (ind_sem_agree _ _ _ _ _ _ _ _ _ ha) h)|exact hpo]].
-      exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
+  - exact hsubA.
   - intros ind m idecl u v args hd hni hu hv hpf.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
@@ -1862,21 +2036,8 @@ Proof.
       { destruct hpf as [hle hp]. split; [exact hle|].
         exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (fstS ha)) (fun _ => eqS_refl _) hp). }
       destruct (em_empty _ IH ind m idecl u v args hd' hni hpf') as [h]. exact h.
-  - intros ind k m idecl u v args hd.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + destruct hd as [_ hn]. cbn. unfold ctor_of. rw em eqb_refl hn. reflexivity.
-    + cbn. unfold ctor_of. rw (fr _ hne).
-      destruct (em_ctor _ IH ind k m idecl u v args hd') as [h]. exact h.
-  - intros ind k m idecl u v pv cv hd.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + destruct hd as [_ hn]. cbn. unfold branch_of. rw em eqb_refl hn.
-      cbn in hn. rw nth_error_map in hn.
-      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
-      unfold branch_sem. cbn. destruct k; reflexivity.
-    + cbn. unfold branch_of. rw (fr _ hne).
-      have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      refine (trans _ (branch_sem_agree _ _ _ _ _ _ _ _ _ _ _ ha)).
-      destruct (em_branch _ IH ind k m idecl u v pv cv hd') as [h]. exact h.
+  - exact hctorA.
+  - exact hbranchA.
   - exact (em_closed _ hma).
   - intros ind m idecl k cdecl u v pv hd hk hu hv hps hpv hf.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
@@ -1891,21 +2052,7 @@ Proof.
       destruct (em_small _ IH ind m idecl k cdecl _ pv hd' hk hv' hps hpv hfr) as [hr].
       exact (tsmall_agree _ _ _ _ _ _ _ _ ht (penv_agree _ _ _ _ _ _ hp) hr).
   - exact (em_single_ctors _ hma).
-  - intros ind m idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
-    destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
-    + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
-      destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
-      discriminate hk.
-    + have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
-      destruct ha as [hp hc]. destruct (hc 0 cdecl hk) as [ht _].
-      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ hp) (fun i => eqS_refl _) hf) as hfr.
-      pose proof (tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ ht)
-                    (fun i => sym (penv_agree _ _ _ _ _ _ hp i)) hbs) as hbr.
-      have hv' := instance_valuation_satisfies (mk_global_env univs rest retro) (mk_global_env univs rest retro)
-                    φ _ u v wfr eq_refl (em_udecl _ IH _ _ (proj1 hd')) hu hv.
-      destruct (em_single_args _ IH ind m idecl s cdecl _ pv bs hd' hip hs hel hk hv' hpv hfr hbl hbr)
-        as [h].
-      exact h.
+  - exact hsingle_argsA.
   - exact (em_irr _ hma).
   - exact (em_proj_rec _ hma).
   - intros ind m idecl cdecl u v pv bs hd hne hk hu hv hpv hf hbl hbs j hj hjs.
@@ -1921,9 +2068,47 @@ Proof.
                     φ _ u v wfr eq_refl (em_udecl _ IH _ _ (proj1 hd')) hu hv.
       destruct (em_field_prop _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
       exact h.
-  - intros Γ mfix hp. exfalso.
-    exact (finite_wf_fixpoint (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
-             mfix (em_finite _ hma) hp.2.2.2.2.1).
+  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
+    + apply (fix_ok_block (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi));
+        [exact hctorA|exact (em_closed _ hma)|exact hbranchA| |exact (em_single_ctors _ hma)|exact hsingle_argsA
+        |exact (em_uniq _ hma)| |exact hp|].
+      * intros ind m idecl u v args x hd hinf hx.
+        destruct (hsubA ind m idecl u v args x hd hinf hx) as [h1 [h2 _]]. split; [exact h1|exact h2].
+      * (* the induction principle: the block's arities have no eliminations, the others are
+           the environment's *)
+        intros kn' m u v P hdm hck hu hs j a x hx.
+        destruct (declared_minductive_cons_inv univs retro kn _ rest _ _ hfresh hdm) as [[em e]|[hne hdm']].
+        -- subst kn'. injection e as <-.
+           cbn in hx. rw eqb_refl in hx. apply ZFincomp in hx. destruct hx as [hx _]. unfold bbnd in hx.
+           destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hn; [|destruct (ZFinempty _ hx)].
+           have hl : lookup_env Σa kn = Some (InductiveDecl (arities_decl mdecl)) by (cbn; now rw eqb_refl).
+           unfold check_recursivity_kind in hck. rw hl in hck. apply andb_prop in hck as [_ hck].
+           have h := proj1 (forallb_forall _ _) hck _ (in_map arities_body _ _ (nth_error_In _ _ hn)).
+           discriminate h.
+        -- have hcl : forall j idecl, nth_error (ind_bodies m) j = Some idecl ->
+             ind_closed (declared_name (mk_global_env univs rest retro)) m idecl
+             := fun j idecl hn => em_closed _ IH {| inductive_mind := kn'; inductive_ind := j |} m idecl (conj hdm' hn).
+           have hs' := rec_step_agree _ _ _ kn' m u v P hra (declared_name_In _ _ _ hdm') hcl hs.
+           rw (hgi {| inductive_mind := kn'; inductive_ind := j |} u v a hne) in hx.
+           destruct (em_rec _ IH kn' m u v P hdm' hu hs' j a x hx) as [h]. exact h.
+      * intros obs bf. destruct (hh obs bf) as [fc hacc].
+        refine (block_hyps_of (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi)
+                  (em_closed _ hma) (em_uniq _ hma) (em_recarg _ hma) _ (em_idxcl _ hma) Γ mfix obs bf hp fc hacc).
+        (* the indices of the values: the block's arities have no values, the others are the
+           environment's *)
+        intros ind m idecl u v args x hd hinf hu hv hx.
+        destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
+        -- exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.
+           destruct (nth_error (ind_bodies mdecl) _); [|discriminate]. injection hn as <-.
+           destruct hinf as [h|h]; apply h; reflexivity.
+        -- have ha := hagr ind m idecl (subst_instance_valuation u v) hd'.
+           rw (hgi ind u v args hne) in hx.
+           destruct (em_indices (mk_global_env univs rest retro) φ _ IH wfr eq_refl ind m idecl u v args x
+                       hd' hinf hu hv hx) as [h].
+           exact (tsat_agree _ _ _ _ _ _ _ _ (tagree_tclosed _ _ _ _ _ _ hra (em_idxcl _ IH _ _ _ hd'))
+                    (penv_agree _ _ _ _ _ _ (fstS ha)) h).
+    + exfalso.
+      exact (finite_wf_fixpoint (Σa, φ) mfix (em_finite _ hma) hp.2.2.2.2.1).
   - exact (em_uniq _ hma).
 Qed.
 
