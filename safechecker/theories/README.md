@@ -305,6 +305,15 @@ later-constructor rejection and unbound references. The extracted public API
 passes the same checks. Block-wide positivity and final environment assembly
 remain unfinished.
 
+`TemplateDirectInductiveSorts.v` checks universe bounds and elimination
+permissions directly from Template constructor fields and the argument sorts
+recorded by checking. Let declarations do not contribute to those bounds;
+inconsistent metadata lengths are rejected. Indexed SProp elimination uses a
+raw field/index coverage test. The encoded-block wrapper names constructor
+fields before testing coverage. Correspondence theorems establish exactly
+PCUIC's `check_ind_sorts`, including Prop elimination restrictions and Type
+universe inequalities. Its 21 regressions also cover malformed metadata.
+
 
 Block-wide positivity and final inductive assembly
 still need to connect this constructor checker to the environment walk. The

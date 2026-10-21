@@ -3,6 +3,18 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Direct universe and elimination checks.**
+`TemplateDirectInductiveSorts` extracts constructor assumption sorts from
+Template fields and recorded sorts, rejecting inconsistent metadata. Its
+indexed-singleton test reads raw fields and indices, and its permission and
+universe decisions agree with PCUIC `check_ind_sorts`. The encoded-block
+wrapper names checked constructor fields before testing coverage; constructor
+soundness evidence supplies the required erasure and sort identities. Twenty-one
+regressions cover SProp/Prop elimination, Type bounds, lets, and malformed
+metadata. The full safechecker build passed; extraction passed 109 smoke checks
+across 289 compiled OCaml files. Five theorem audits add no assumptions.
+Projection metadata, positivity, and final block/environment assembly remain.
+
 **Direct block constructor lists.**
 `TemplateDirectBlockConstructors` names recursive block references, invokes the
 raw constructor checker, and returns abstracted Template fields. Source typing,
