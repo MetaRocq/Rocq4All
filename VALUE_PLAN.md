@@ -655,9 +655,33 @@ mutual cofixpoint under a projection; V3's `whnf_holds` cofix case.
 *Estimate:* 1.5–2 days.  Depends on: nothing on the proof side; V3
 consumes it.  Parallel with M-a/b/c.
 
+**WP-M-e — annotation coherence of two reducts with one erasure** (for
+`unfold1_rigid`, `view_holds`, `plug_holds`; V3 run 3, `WP-V2.md` §10).
+`red1a` freezes annotations, so two reduction orders from one typed `r`
+can leave `a` versus `a'` in an annotation, and `ws_fix_irrel`/`fh_fix`
+read `aa_sdom`.  Statement (V3's): `forall Γ r A t w, typing Σ Γ r A ->
+reds_a Σ Γ r t -> reds_a Σ Γ r w -> trans t = trans w -> whnf_s Σ Γ w ->
+whnf_s Σ Γ t`.  Route: `whnf_s` is decided by the erased shape plus the
+relevance of the fixpoint argument's domain sort, and that sort is the
+same in `t` and `w` because both are typed (`cumul_typing` along the
+reducts) with one erasure — by `typing_unique` + `Property1`
+(`template_fix_relevance_typed`, `TemplateConversionContexts.v:202`, is
+the term-level form), case by case on `whnf_s`'s constructors.
+`lazy/theories/Red1aCoh.v`.  *Acceptance:* the lemma with V3's statement,
+`Print Assumptions` ⊆ the driver set (no `DeepNormalizationIn`).
+*Estimate:* 1–1.5 days.  Depends on: nothing (EngineSpec, C2's
+`red1a_cumul`); consumed by V3 after G14 (v6.5).  Parallel with M-a/b/c/d.
+
+**v6.5 (V3 run 3, G13/G14):** `fh_fix`/`ch_fix` require a RELEVANT
+recursive argument (FixRel: il2 never forces an irrelevant one, `twa_fix`,
+and `whnf_s` has `ws_fix_irrel`), which makes `unfold1_rigid`/
+`unfold1_progress` true again and keeps `head_exposed` consistent with
+`whnf_s`; `unfold1_mono` equates decodes under the premise that the
+smaller fuel's value decodes (`trbw_mono` has no converse).
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
-executors: (1) M-b (the longest); (2) M-a, then M-c; (3) M-d, then V3's
-remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
+executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
+then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
 `unfold1_*`, `load_total`, the ascription).  V4' (the v6 port of the
 driver) runs in parallel from the start: it consumes `ValueSpec.v` only.
 The ascription `LazyValueM <: VALUE_ENGINE` lands after M-b.
