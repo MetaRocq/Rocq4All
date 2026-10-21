@@ -342,6 +342,19 @@ sorted), `c_object : fcodec R -> jcodec R` (`jenc b = JObj (fenc b)`), `c_tagged
 `c_string`, `c_bool`, `c_view`/`c_canon`/`c_weaken` (same roles as today's `ExportCodec.v`).
 Acceptance: all lemmas; every encoder's key list is a literal checked `Sorted` by `eq_refl`.
 
+Status: done. Deviations (also in the header of `ExportJsonCodec.v`):
+- `fcodec` has one more field, `fkeys_sorted : keys_sorted fkeys = true`, so that sortedness is
+  part of the type (checked by `eq_refl` in `c_field`/`c_ofield`, and `c_fpair` takes
+  `keys_sorted (merge_keys (fkeys c1) (fkeys c2)) = true`, which also gives disjointness).
+  `fenc_sorted` derives that printed fields are strictly sorted.
+- `c_ofield k c is_dflt dflt` relates by `ofield_rel R is_dflt dflt b a := if is_dflt b then
+  a = dflt else R b a`; `c_lofield` is the exact version.
+- `c_option c h` needs `h : forall b, is_null (jenc c b) = false` (usually `fun _ => eq_refl`).
+- `c_tagged tag c` accepts exactly the one-key object `{tag: _}` (Lean readers match the
+  top-level key set exactly); `c_object (c_field tag c)` is the lenient alternative.
+- Extra: `c_unit` (`null`), `c_fview`/`c_fiso`/`c_fweaken`, `c_llist`/`c_loption`/`c_lfpair`.
+  No sum/alternative combinator yet (WP3 needs one for `U = "mono" | {"poly":..}`).
+
 ### WP3  Atoms — `export/theories/ExportAtoms.v` (rewrite)  (dep: WP2)
 ```
 Inductive lcomp := LStr (s : string) | LNum (n : N).   Definition lname := list lcomp.   (* root first *)
