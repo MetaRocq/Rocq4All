@@ -751,3 +751,10 @@ Then:
 - `LazyValueM` (δ-off build with a real `unfold1`), which reuses everything except `unfold1_*`.
 
 Superseded and kept for history: `ValueSteps.vunfold1` (the v6.3 cofix step in `unfold1`) and `ValueInstance.whnf_holds` (force only; it is now the first step of `whnfc_holds`).
+
+### Departures (from Rocq's kernel / il2's engine)
+
+- **The cofixpoint step goes through a readback and a re-evaluation** (`ValueCofix.credex`, `ValueWhnf.vstep`), where the kernel's `knr` [FCoFix] row under [Zproj] (`cClosure.ml:1900-1910`) contracts in place.
+  - Steps: the forced value is read back (`trbw`); the projected cofixpoint at the bottom of the code's spine is unfolded on the code; the thunk of the new code is forced.
+  - Why: il2's machine keeps cofixpoints inert (WP-B1's encoding) and has no cofixpoint rule. On codes, the step's soundness is a Template-level lemma (`credex_ts` + `tcredex_red1t` + C3's `red1t_origin`). No machine invariant changes.
+  - Cost: performance only, and only on a cofixpoint under a projection. The step is O(size of the spine's code). The frames are re-evaluated from their codes, and the frames' arguments lose their forced state: they are re-suspended as their codes. Values without a projected cofixpoint at the bottom pay one readback per `whnf` call. Measure with V1; a refinement (contracting in place on the value) is a V6 candidate.
