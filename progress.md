@@ -56,7 +56,7 @@ applications, rejection of malformed nested casts, and accepted and rejected
 universe instances. The head regressions add dependent constructor
 applications, indexed results, telescope definitions, higher-order head
 substitution, checked head casts and binder domains, and rejected lookup,
-universe and argument checks. All 91 direct-checker regressions, the full
+universe and argument checks. All 96 direct-checker regressions, the full
 safechecker build and separate OCaml extraction pass.
 
 ## 1. The specification: annotated PCUIC
@@ -348,3 +348,9 @@ kernel reduction stops. Extracted code is unaffected.
     restricted guard.
   - Universes, general inductive types and records are the main extensions
     beyond logrel-mltt.
+
+The direct checker now checks saturated global applications against their
+declaration telescopes without fuel. Their checked views preserve saturated
+nodes, fixing the eta-redex obstruction to recursive signature checks. New
+predicate-context and branch-result sorting lemmas supply the proof-only case
+certificates; the case inference branch and general completeness remain open.

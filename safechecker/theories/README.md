@@ -47,7 +47,17 @@ The head completeness lemmas prove acceptance of declared inductives and
 constructors at consistent universe instances, including through
 `template_direct_infer_casts`.
 
-[`TemplateDirectCheckProjection.v`](TemplateDirectCheckProjection.v) adds
+[`TemplateDirectCheckArguments.v` checks argument lists by structural recursion on
+the original declaration telescope, carrying substitutions for earlier arguments
+and local definitions. `TemplateDirectCheckSpines.v` uses it for fully applied
+inductive and constructor heads. These remain saturated nodes in the checked
+view, preserving the syntax needed by recursive-block restrictions; partial heads
+still use the eta view. Both workers have arbitrary-input definedness and
+soundness proofs. `TemplateDirectCheckCaseContext.v` proves predicate-context
+well-formedness and branch-result sorting from checked parameters and motives,
+without recovering generated arguments. Case inference itself is still pending.
+
+`TemplateDirectCheckProjection.v`](TemplateDirectCheckProjection.v) adds
 primitive projections to the structural checker. It first infers the scrutinee,
 then exposes its certified type, checks the record identity, parameter count
 and projection declaration, and substitutes the scrutinee and parameters into
