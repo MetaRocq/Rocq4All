@@ -815,7 +815,7 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros mfix h. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) h).
+  - intros Γ mfix hp. exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
   - exact (em_uniq _ hm).
 Qed.
 
@@ -1553,9 +1553,9 @@ Proof.
                     φ _ u v wfr eq_refl (em_udecl _ IH _ _ (proj1 hd')) hu hv.
       destruct (em_field_prop _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
       exact h.
-  - intros mfix h.
+  - intros Γ mfix hp. exfalso.
     exact (finite_wf_fixpoint (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro, φ)
-             mfix (em_finite _ hma) h).
+             mfix (em_finite _ hma) hp.2.2.2.2.1).
   - exact (em_uniq _ hma).
 Qed.
 
