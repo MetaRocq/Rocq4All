@@ -1201,3 +1201,12 @@ Decisions taken without Fable (user's instruction), with their costs.
   the spec's relevance conditions (`vflex7`); converter needed: typed
   `vflex_head w → whnf_s w + vflex7 w` (irrelevant case/fix ⇒
   `ws_case_irrel`/`ws_fix_irrel`) — file VGFlex.v.
+- Fan-out (run 8, in flight): A = VGInject → VGClosHolds → VGPlugHolds;
+  B = VGFrozen (first) → VGHeadFixed, VGIdem, VGLoadTotal → VGViewHolds
+  (bodied `TAid` bottoms at δ off: HConst/HLevel views); C = VGFlex
+  (`vflex_split`: typed vflex_head ⇒ whnf_s + vflex7); D = VGUnfold1
+  (`vunfold1` = unf, ⊥ ⇒ None, then vwhnfc; clauses holds/rigid/
+  progress (v6.13, contrapositive)/mono).  Then ValueLazy.v: copy of
+  ValueEager.v over VG*, load := vload false, unfold1 := vunfold1,
+  whnf/unfold1 clauses through vflex_split; ascription; then Eager moves
+  onto VG at delta = true and the old Value{Instance..Idem}.v go.
