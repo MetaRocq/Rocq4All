@@ -248,7 +248,7 @@ End Env.
     [closure_subst_holds] are then its two projections.  A third,
     instance-internal clause (run 7, for [plug_holds]): the closure's
     readback, its [#|Δ|] binders dropped, is the canonical code of [b]
-    at depth [#|Δ|] (the plugged case's witness code is built from it,
+    at depth [#|Δ|], and [b]'s leaves are loaded (the plugged case's witness code is built from it,
     packet §13).  The content is
     [view_holds]' obligation to establish it for each closure the view
     builds (λ bodies, Π codomains, block bodies, case predicates and
@@ -268,7 +268,8 @@ Definition vholds_clos {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.E
      ∥ vorigin (Σ := Σ) (declarations := decls) P Γ (subst0 (List.rev ts) b) C v' ∥) /\
   (exists U, LazyReadback.trbw c = Some U /\
      LazyReadback.drop_lams #|Δ| U =
-       LazyFront.trans_at decls (vtbd P #|Γ|) (LazyFront.front_level decls) LazyFront.strict_policy #|Δ| (trans b)).
+       LazyFront.trans_at decls (vtbd P #|Γ|) (LazyFront.front_level decls) LazyFront.strict_policy #|Δ| (trans b) /\
+     Forall (vL P #|Γ|) (LazyFront.leaves_at (LazyFront.front_level decls) decls #|Δ| (trans b))).
 
 Section Clos.
 Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
