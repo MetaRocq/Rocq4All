@@ -829,6 +829,49 @@ binds them itself) or the kernel's `esubst_of_context` on the term side
 (decision provisional, v6.6).  *Acceptance:* the two theorems,
 same axioms.  *Estimate:* 3–4 days.  Depends on: V4', the spec.
 
+#### WP-V5 design decisions (Opus, 2026-10-21, without Fable; to review)
+
+D1. **Driver bug (wrong rejection), fixed (052f7681c).**
+- V4's `veqwhnf` read `unfold1 = None` (fuel exhausted) as "rigid": two different flex heads went to `vneutral` and were rejected.
+- Minimal input: two constants `c := 0`, `d := 0` at a fuel where `unfold1` answers `None` on both. `vneutral` sees `HConst c` against `HConst d` and answers `Some false`.
+- V4's soundness proved acceptances only, so it could not catch this.
+- Now `unfold1` has three outcomes in the loop: stepped, rigid (`Some None`), unknown (`None` → `None`).
+
+D2. **Flex against rigid follows the kernel** (`unfold_ref_with_args`, then `eqappr`).
+- One δ step on the flex side (`unfold1`), then `vreduce` at δ off (whnf + singleton), then the loop re-dispatches.
+- If the flex side is rigid, the answer is `Some false` (kernel: `NotConvertible`; η is type-directed in `vcompare`).
+- V4's `vfinal` (full δ to the end at δ on, WITHOUT the singleton step, then the heads) is removed. Two reasons:
+  - its rejections were wrong on singleton-reducible irrelevant cases;
+  - the kernel does not do it this way.
+
+D3. **`vreject`: rejections stand only on plain views.**
+- A plain view has no `HCase` head, and no `FFix` frame or `FCase` frame without stored indices.
+- `vneutral`'s answer and the flex/rigid rejection pass through `vreject`. A `Some false` on a non-plain view becomes `None`.
+- Why `HCase`: an irrelevant case head may be singleton-reducible after δ, and its stuckness (the singleton guard false) is not tracked. The completeness proof needs `PCUICDeepNormal.whnf` of both sides.
+- Why the frames: a `FFix` frame's hole is not tied by the spec to the recursive argument, so `flex_head`/irrelevant-case bottoms cannot be read from the view. A `FCase` frame without stored indices is the `pinvert = None` LIMIT.
+- LIMIT: V4's own rejections on two `HCase` heads (`vcase_step`) are now `None`.
+
+D4. **New rejections (deliverable 3).**
+- `vneutral`'s mismatched heads answer `Some false` (via `vreject`).
+- `vframes`' spines of different lengths and frames of different kinds (neither `FFix` nor `FCase None`) answer `Some false`.
+
+D5. **`vcompare` at a type whose δ-on head is `HCase` answers `None` (LIMIT).** The type could still reduce (singleton) to a product or a record type, so neither η nor the positive-type argument applies.
+
+D6. **Spec v6.10 (accepted, 433b0d2ec).**
+- `whnf_fix`: a weak head is the answer at every fuel. `vneutral`'s re-whnf returns the same value, so its view is the one the loop classified.
+- `unfold1_rigid` with an independent whnf fuel.
+
+D7. **Completeness proof plan** (`ValueDriverComplete*.v`): level facts `lc_*` mirroring `lv_*`, stated "converted and `Some answer` ⇒ `answer = true`" (E1's `level_complete`), by induction on the fuel together with `vsound_all`.
+- `vcompare`:
+  - η: `eta_fun_conversion_inverse`;
+  - record η: `template_record_walk_complete` restated on values;
+  - else `veqappr` at a positive type: `template_nonproduct_type_shape` on the reduced type, which is `whnf` by D5 and the settle lemma.
+- `veqwhnf`:
+  - steps preserve conversion (`unfold1_holds`, `lv_reduce`);
+  - flex/rigid `Some false`: the rigid flex side is `whne` with a constant or variable bottom, the other is a plain `whnf` with a non-flex head, and `positive_head_tags_agree` + `comparison_neutral_injectivity` refute it.
+- `vrigid`/`vneutral`: from `template_declarative_head_agree` (TemplateConversionPositiveHeadAgreement) read through `view_holds`' `view_of` (heads and frames are the term's own).
+- The settle lemma: plain view + (non-flex head, or `unfold1` rigid) + `whnf_holds`' `head_exposed` ⇒ `PCUICDeepNormal.whnf` of the held term. This is E1's `engine_focus_stuck_whne` with "no irrelevant case at the bottom" read from the view.
+
 ### WP-V6 — refinements by the numbers (conditional)
 
 From V1's table: (a) δ write-back (il2 C291: the kernel's `Zupdate`;
