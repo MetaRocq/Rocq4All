@@ -64,6 +64,8 @@ Section UnivSubst.
        fs_tele := subst_instance u sh.(fs_tele);
        fs_rest := subst_instance u sh.(fs_rest);
        fs_B := subst_instance u sh.(fs_B); fs_sB := subst_instance_sort u sh.(fs_sB);
+       fs_pars := map (subst_instance u) sh.(fs_pars); fs_u := subst_instance u sh.(fs_u);
+       fs_core := subst_instance u sh.(fs_core); fs_score := subst_instance_sort u sh.(fs_score);
        fs_ci := sh.(fs_ci);
        fs_p := subst_instance u sh.(fs_p);
        fs_brs := map (map_branch (subst_instance u) id) sh.(fs_brs) |}.
@@ -89,15 +91,16 @@ Section UnivSubst.
       [|intros; discriminate].
     rw (strip_lambdas_si _ _ _ eb). cbn [obind].
     destruct (peel_lambdas body) as [nrest core] eqn:ep.
-    destruct (strip_prods nrest T2) as [[Δr B']|] eqn:er; cbn [obind]; [|intros; discriminate].
+    destruct (strip_prods_s nrest T2 sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|intros; discriminate].
     destruct core as [| | | | | | | | | | | ci p c brs | | | |]; try (intros; discriminate).
     destruct c as [i| | | | | | | | | | | | | | |]; try (intros; discriminate).
     destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|intros; discriminate].
     rw (peel_lambdas_si _ _ _ _ _ _ ep). cbn [obind].
-    rw (strip_prods_si _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
+    rw (strip_prods_s_si _ _ _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
     rw eci.
     intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
-    rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
+    - rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
+    - rw firstn_map !map_map. apply map_ext => x. rw subst_instance_lift //.
   Qed.
 End UnivSubst.
 
@@ -408,6 +411,13 @@ Proof.
     (fun _ _ _ _ (h : no_call _ _ _ = Some _) => match h with eq_refl => I end) x 0 [] y hx).
 Qed.
 
+Lemma subst_instance_motive_return u nidx nrest t :
+  subst_instance u (motive_return nidx nrest t) = motive_return nidx nrest (subst_instance u t).
+Proof.
+  rw /motive_return subst_instance_subst subst_instance_lift. f_equal.
+  rw /subst_instance /subst_instance_list map_app !map_map //.
+Qed.
+
 Lemma def_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} u kn mdecl nfix
     shapes sh obs :
   def_obligations Σ kn mdecl nfix shapes sh = Some obs ->
@@ -426,13 +436,16 @@ Proof.
   rw hc. rw !subst_instance_context_length.
   intros h. apply obind_Some in h as [pars [hpars h]].
   apply obind_Some in h as [inds [hinds h]].
-  apply obind_Some in h as [ret [hret h]].
   cbn [subst_instance subst_instance_predicate map_predicate pparams pindices preturn pcontext psort puinst id].
   rw (abstract_si_list _ _ _ _ _ hpars) /= (abstract_si_list _ _ _ _ _ hinds) /=.
-  have hr := abstract_si u (#|fs_rest sh| + #|fs_tele sh|) nfix 0 no_call no_call
-    (fun _ _ _ _ (h : no_call _ _ _ = Some _) => match h with eq_refl => I end)
-    (preturn (fs_p sh)) #|pcontext (fs_p sh)| [] ret hret.
-  cbn [map] in hr. rw hr /=.
+  destruct ((pars == fs_pars sh) && _ && _ && _) eqn:hk in h; [|discriminate].
+  move/andP: hk => [/andP [/andP [hp hu] hn] hs].
+  rw (_ : (map (subst_instance u) pars == map (subst_instance u) (fs_pars sh)) = true).
+  { rw (eqb_eq _ _ hp). apply eqb_refl. }
+  rw (_ : (subst_instance u (puinst (fs_p sh)) == subst_instance u (fs_u sh)) = true).
+  { rw (eqb_eq _ _ hu). apply eqb_refl. }
+  rw hn !is_propositional_subst_instance_univ hs /=.
+  rw -subst_instance_motive_return.
   move/andP: hc => [/andP [_ hwfp] hwfb].
   rw (combine_map_r (map_branch (subst_instance u) id)).
   eapply (map_option_out_mapi_rel _ _ (fun '(a, b) => (a, map_branch (subst_instance u) id b)) _ _ 0 obs);

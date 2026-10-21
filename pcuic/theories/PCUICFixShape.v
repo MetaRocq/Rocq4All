@@ -16,7 +16,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
       [Δ_fixed] the same for every definition of the block;
     - its body is [fun Δ_fixed Δ_idx x Δ_rest => match x with c ȳ => t_c end],
       with as many binders [Δ_rest] after the recursive argument as there
-      are abstractions in front of the [match];
+      are abstractions in front of the [match], the [match] being at the
+      parameters [params] and the universe instance [u] of the type of [x],
+      and its return type propositional exactly when [B'] is;
     - every occurrence of a function [f_k'] of the block in [t_c] is a call
       [f_k' Δ_fixed ī (y b̄) ā] on a recursive argument [y] of the
       constructor (applied to [b̄] when it is a function, as in [Acc]).  The
@@ -24,12 +26,14 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
       accumulator.
 
     For such a block, [fix_obligations] computes, for every definition and
-    every constructor, a typing obligation: the branch [t_c] with each such
-    call replaced by an induction hypothesis [ih b̄ ā] is well typed in the
-    context [Δ_fixed, Δ_idx, x, Δ_rest, ȳ, ihs], at the type of the branch.
-    This is the typing of the minor premise of a recursor whose motive is
-    [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks for it: an
-    induction hypothesis quantifies over [Δ_rest].  The indices [ī] of a call
+    every constructor [c], a typing obligation: the branch [t_c] with each
+    such call replaced by an induction hypothesis [ih b̄ ā] is well typed in
+    the context [Δ_fixed, Δ_idx, x, Δ_rest, ȳ, ihs], at the type
+    [B'[Δ_idx := cindices, x := c params ȳ]] of the branch of a match whose
+    motive is [fun Δ_idx x => B'], whatever the return type of the [match]
+    itself.  This is the typing of the minor premise of a recursor whose
+    motive is [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks
+    for it: an induction hypothesis quantifies over [Δ_rest].  The indices [ī] of a call
     are dropped: the induction hypothesis is taken at the indices of the
     recursive argument's own type. *)
 
@@ -104,6 +108,10 @@ Record fix_def_shape := mk_fix_def_shape
     fs_rest : context;          (* Δ_rest, innermost first, under [fs_tele] *)
     fs_B : term;                (* the type of the body under [fs_tele] *)
     fs_sB : sort;               (* the sort of [fs_B] *)
+    fs_pars : list term;        (* the parameters of the type of x, under [fs_tele] and [fs_rest] *)
+    fs_u : Instance.t;          (* its universe instance *)
+    fs_core : term;             (* B', under [fs_tele] and [fs_rest] *)
+    fs_score : sort;            (* the sort of [fs_core] *)
     fs_ci : case_info;
     fs_p : predicate term;
     fs_brs : list (branch term) }.
@@ -128,7 +136,7 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
        (skipn npars args == List.rev (map tRel (seq 0 nidx))) then
       obind (strip_lambdas (S d.(rarg)) d.(dbody)) (fun body =>
       let '(nrest, core) := peel_lambdas body in
-      obind (strip_prods nrest B) (fun '(Δr, _) =>
+      obind (strip_prods_s nrest B sB) (fun '(Δr, B', sB') =>
       match core with
       | tCase ci p (tRel i) brs =>
         if (i =? nrest) && (ci.(ci_ind) == ind) then
@@ -136,7 +144,10 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
                   fs_fixed := skipn nidx Δ;
                   fs_tele := vass na sA (tInd ind u args) :: Δ;
                   fs_rest := Δr;
-                  fs_B := B; fs_sB := sB; fs_ci := ci; fs_p := p; fs_brs := brs |}
+                  fs_B := B; fs_sB := sB;
+                  fs_pars := map (lift0 (S nrest)) (firstn npars args); fs_u := u;
+                  fs_core := B'; fs_score := sB';
+                  fs_ci := ci; fs_p := p; fs_brs := brs |}
         else None
       | _ => None
       end))
@@ -378,6 +389,14 @@ End IH.
 Definition motive (predctx : context) (p : predicate term) : term :=
   it_mkLambda_or_LetIn predctx (tSort p.(psort)) (Sort.super p.(psort)) p.(preturn).
 
+(** The return type [B'] of a definition, which lives under [Δ_fixed Δ_idx
+    x Δ_rest], as the return type of a match on [x] under [Δ_rest]: the
+    [S nidx] variables [Δ_idx x] are read off the predicate context
+    instead. *)
+Definition motive_return (nidx nrest : nat) (B' : term) : term :=
+  let n := S nidx in
+  subst (map tRel (seq n nrest) ++ map tRel (seq 0 n)) 0 (lift (nrest + n + n) (nrest + n) B').
+
 Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) (nfix : nat) (shapes : list fix_def_shape)
     (sh : fix_def_shape) (p' : predicate term) (c : nat) (cdecl : constructor_body)
@@ -408,13 +427,20 @@ Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_indu
              p.(pparams))) (fun pars' =>
     obind (map_option_out (map (abstract (#|sh.(fs_rest)| + #|sh.(fs_tele)|) nfix 0 no_call 0 [])
              p.(pindices))) (fun inds' =>
-    obind (abstract (#|sh.(fs_rest)| + #|sh.(fs_tele)|) nfix 0 no_call #|p.(pcontext)| []
-             p.(preturn)) (fun ret' =>
-    let p' := {| pparams := pars'; pindices := inds'; psort := p.(psort);
-                 puinst := p.(puinst); pcontext := p.(pcontext); preturn := ret' |} in
-    map_option_out (mapi (fun c '(cdecl, br) =>
-      branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br)
-      (combine idecl.(ind_ctors) sh.(fs_brs))))))
+    (* the match is at the parameters and universe instance of the type of
+       x, and its return type is propositional when [B'] is *)
+    if (pars' == sh.(fs_pars)) && (p.(puinst) == sh.(fs_u)) &&
+       (#|p.(pcontext)| =? S sh.(fs_nidx)) &&
+       (Sort.is_propositional p.(psort) == Sort.is_propositional sh.(fs_score)) then
+      (* the obligations are at the motive [fun Δ_idx x => B'] of the
+         definition, not at the return type of the match *)
+      let p' := {| pparams := pars'; pindices := inds'; psort := sh.(fs_score);
+                   puinst := p.(puinst); pcontext := p.(pcontext);
+                   preturn := motive_return sh.(fs_nidx) #|sh.(fs_rest)| sh.(fs_core) |} in
+      map_option_out (mapi (fun c '(cdecl, br) =>
+        branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br)
+        (combine idecl.(ind_ctors) sh.(fs_brs)))
+    else None))
   else None).
 
 (** [None] when the block is not recursor-shaped. *)
