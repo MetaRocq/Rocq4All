@@ -13,7 +13,7 @@
     - [msubst] and its equations: [msubst ss ss = subst ss], and its erasure
       is the erasure of [subst ss] ([trans_msubst]: the annotations are
       exactly what [trans] drops).
-    - [reds_a] (many [red1a] steps) and its congruences.
+    - the congruences of [reds_a] (many [red1a] steps, V3's [ValueRep.v]).
     - [reds_a_msubst_gen]: [msubst ss ts k u →*a subst ts k u], for [u]
       red-ready ([ra_ready]: the case nodes at erased positions are declared
       and well formed, no evar or primitive at an erased position) and
@@ -27,6 +27,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSu
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require EngineSpec OriginSyntactic.
+From MetaRocq.Lazy Require Import ValueRep.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
@@ -110,22 +111,13 @@ Proof. rewrite trans_msubst_subst. apply OriginSyntactic.tred_trans_subst. Qed.
 Section Reds.
 Context {cf : checker_flags} (Σ : global_env_ext).
 
-(** The reflexive-transitive closure of [red1a] (as V3's [ValueRep.v]
-    states it). *)
-Inductive reds_a (Γ : context) : term -> term -> Type :=
-| rs_refl t : reds_a Γ t t
-| rs_step t u w : red1a Σ Γ t u -> reds_a Γ u w -> reds_a Γ t w.
-
-Lemma reds_trans {Γ t u w} : reds_a Γ t u -> reds_a Γ u w -> reds_a Γ t w.
-Proof. induction 1 as [|t u w' r _ IH]; intros H; [exact H|]. exact (rs_step _ _ _ _ r (IH H)). Qed.
-
 (** A one-step congruence is a many-step congruence. *)
 Lemma reds_map {Γ Γ'} (f : term -> term) :
   (forall x y, red1a Σ Γ' x y -> red1a Σ Γ (f x) (f y)) ->
-  forall x y, reds_a Γ' x y -> reds_a Γ (f x) (f y).
+  forall x y, reds_a Σ Γ' x y -> reds_a Σ Γ (f x) (f y).
 Proof.
   intros hf x y r. induction r as [t|t u w r _ IH]; [apply rs_refl|].
-  exact (rs_step _ _ _ _ (hf _ _ r) IH).
+  exact (rs_step _ _ _ (hf _ _ r) IH).
 Qed.
 
 (** Reducing a list position by position, left to right.  [I] is an
@@ -133,8 +125,8 @@ Qed.
     of a fixpoint block, for its bodies). *)
 Lemma reds_list {B} Γ (F : list B -> term) (Q : nat -> B -> B -> Type) (I : list B -> Prop) :
   (forall pre x y post, I (pre ++ x :: post) -> Q #|pre| x y ->
-     reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
-  forall l l' pre, I (pre ++ l) -> All2i Q #|pre| l l' -> reds_a Γ (F (pre ++ l)) (F (pre ++ l')).
+     reds_a Σ Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
+  forall l l' pre, I (pre ++ l) -> All2i Q #|pre| l l' -> reds_a Σ Γ (F (pre ++ l)) (F (pre ++ l')).
 Proof.
   intros hstep l l' pre hI a.
   remember #|pre| as n eqn:en. induction a as [n|n x y l l' q a IH] in pre, en, hI |- *.
@@ -147,14 +139,14 @@ Qed.
 
 Lemma reds_list0 {B} Γ (F : list B -> term) (Q : nat -> B -> B -> Type) (I : list B -> Prop) :
   (forall pre x y post, I (pre ++ x :: post) -> Q #|pre| x y ->
-     reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
-  forall l l', I l -> All2i Q 0 l l' -> reds_a Γ (F l) (F l').
+     reds_a Σ Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
+  forall l l', I l -> All2i Q 0 l l' -> reds_a Σ Γ (F l) (F l').
 Proof. intros h l l' hI a. exact (reds_list Γ F Q I h l l' [] hI a). Qed.
 
 (** One [OnOne2] position. *)
 Lemma reds_onone2 Γ (F : list term -> term) :
   (forall l l', OnOne2 (red1a Σ Γ) l l' -> red1a Σ Γ (F l) (F l')) ->
-  forall pre x y post, reds_a Γ x y -> reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)).
+  forall pre x y post, reds_a Σ Γ x y -> reds_a Σ Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)).
 Proof.
   intros hF pre x y post r.
   apply (reds_map (Γ' := Γ) (fun z => F (pre ++ z :: post))); [|exact r].
@@ -163,17 +155,15 @@ Qed.
 
 Lemma reds_onone2_list Γ (F : list term -> term) :
   (forall l l', OnOne2 (red1a Σ Γ) l l' -> red1a Σ Γ (F l) (F l')) ->
-  forall l l', All2 (reds_a Γ) l l' -> reds_a Γ (F l) (F l').
+  forall l l', All2 (reds_a Σ Γ) l l' -> reds_a Σ Γ (F l) (F l').
 Proof.
   intros hF l l' a.
-  apply (reds_list0 Γ F (fun _ => reds_a Γ) (fun _ => True)); [|exact I|].
+  apply (reds_list0 Γ F (fun _ => reds_a Σ Γ) (fun _ => True)); [|exact I|].
   - intros pre x y post _ r. split; [|exact I]. exact (reds_onone2 Γ F hF pre x y post r).
   - clear -a. generalize 0. induction a; intros n; constructor; auto.
 Qed.
 
 End Reds.
-Arguments rs_refl {Σ Γ} t.
-Arguments rs_step {Σ Γ} t u w.
 
 (** Building an [All2i] position by position. *)
 Lemma All2i_of_nth {A B} (R : nat -> A -> B -> Type) n (l : list A) (l' : list B) :
@@ -475,3 +465,47 @@ Proof.
       rewrite app_context_length, fix_context_length, length_map, app_context_assoc in h2. exact h2.
 Qed.
 End MSubstReds.
+
+(** ** 5. Why a uniform substitution is not a witness
+
+    [red1a] never changes the codomain annotation of a λ (the λ is not a
+    redex, and no congruence reaches the annotation), so a uniform
+    [subst0 ss u] whose λ codomain mentions a substituted variable cannot
+    reduce to [subst0 ts u] unless the two codomains coincide: the
+    witness of an instantiated term must be [msubst]. *)
+
+Lemma mkApps_tLambda_inv f args na sA sB A B b :
+  mkApps f args = tLambda na sA sB A B b -> args = [] × f = tLambda na sA sB A B b.
+Proof.
+  induction args as [|a args IH] in f |- *; cbn; [intros ->; split; reflexivity|].
+  intros e. destruct (IH _ e) as [_ e2]. unfold mkApp in e2. destruct a; discriminate.
+Qed.
+
+Lemma red1a_lambda_codomain {Σ Γ na sA sB A B b u} :
+  red1a Σ Γ (tLambda na sA sB A B b) u -> ∑ A' b', u = tLambda na sA sB A' B b'.
+Proof.
+  intros r. remember (tLambda na sA sB A B b) as x eqn:ex.
+  destruct r; try discriminate; try (injection ex; intros; subst; do 2 eexists; reflexivity).
+  apply mkApps_tLambda_inv in ex as [-> ex]. discriminate.
+Qed.
+
+Lemma reds_a_lambda_codomain {Σ Γ na sA sB A B b u} :
+  reds_a Σ Γ (tLambda na sA sB A B b) u -> ∑ A' b', u = tLambda na sA sB A' B b'.
+Proof.
+  intros r. remember (tLambda na sA sB A B b) as x eqn:ex.
+  induction r as [t|t u w r _ IH] in A, b, ex |- *; subst.
+  - do 2 eexists; reflexivity.
+  - destruct (red1a_lambda_codomain r) as [A' [b' ->]]. exact (IH _ _ eq_refl).
+Qed.
+
+(** The concrete failing case: [Ξ = [x : s]], [u = λ (y : x). y] (codomain
+    annotation [x], i.e. [tRel 1] under the binder).  Then [subst0 [r] u]
+    reduces to [subst0 [t] u] only if [lift0 1 r = lift0 1 t]. *)
+Lemma uniform_subst_not_witness Σ Γ na s s' r t :
+  reds_a Σ Γ (subst0 [r] (tLambda na s s' (tRel 0) (tRel 1) (tRel 0)))
+             (subst0 [t] (tLambda na s s' (tRel 0) (tRel 1) (tRel 0))) ->
+  lift0 1 r = lift0 1 t.
+Proof.
+  cbn. intros h. destruct (reds_a_lambda_codomain h) as [A' [b' e]].
+  injection e. intros _ e1 _. first [exact e1|exact (eq_sym e1)].
+Qed.

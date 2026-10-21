@@ -42,7 +42,6 @@ il2/ILLazyTermBase.v
 il2/ILLazyTerm.v
 il2/ILLazyTermInst.v
 theories/OriginTyped.v
-theories/Red1aSubst.v
 theories/Normalization.v
 theories/LazyReadbackFacts.v
 theories/LazyReadbackTrans.v
@@ -60,6 +59,7 @@ theories/LazyEngineImpl.v
 theories/ValueDepth.v
 theories/ValueOrigin.v
 theories/ValueRep.v
+theories/Red1aSubst.v
 theories/ValueInstance.v
 theories/ValueOps.v
 theories/ValueView.v
