@@ -992,3 +992,37 @@ a one-frame lemma; `plug_prefix_holds`: for ANY list `K1` of
 typing Σ Γ t1 A -> plug n P K1 x = Some v' -> ∥origin P Γ t1 A v'∥`.
 A clause with `K = K1 ++ K2` (view frames) and `plug n P K1 x` is
 then a corollary; no instance change needed.
+
+### State (run 7, later)
+
+- Spec v6.8 (`plug_prefix_holds`) and v6.9 (`frames_letfree` premise on
+  both plug clauses; run 7's spec finding: with a let in the predicate
+  or branch context `case_of` does not tie `preturn` to the frame, and
+  plug_holds is false there) merged.
+- **Done**: `ValueLoadTotal.load_total_c` (VL3 for vwhnfc);
+  `ValuePlugHolds.plug_prefix_holds_c`/`plug_holds_c` (frame by frame:
+  `vframe_ok`, `view_frames_ok`, one-frame lemmas `plug_app/fix/proj/
+  case`, `vplug_frames_origin`; over the mirror `pframes_of` with
+  `frames_letfree`); `ValueHeadFixed.vhead_fixed_c` (item 1 (h));
+  `ValueClosHolds` CL (`CL_vclos(_forced)`, `CL_case_pred`,
+  `CL_prod_cod`, `CL_susp`, hypothesis package `clos_wit`; the leaves
+  of the target body are a hypothesis: reduction does not preserve
+  loaded leaves, take them from the parent's `held_canon`);
+  ValueViewHolds VHn cases `vh_id`, `vh_pap` (modulo its stuck-fix
+  case), and the contradictory shapes (`vh_aclos`, `vh_alet`,
+  `vh_aapp`, `vh_prod`, `vh_actor`, `vh_block`, `vh_clos`, `vh_thunk`,
+  `vh_bot`).
+- **Instance changes (more)**: vholds_clos' readback clause also states
+  the body's loaded leaves; `vclos` (k > 0) wraps its body in `Iforce`
+  (CL finding: a λ body — every fixpoint body, a branch returning a
+  function — would be absorbed by `bind_nest` into an under-applied
+  nest with dummy `Ictor 0` domains, no typed term's code).  Departure
+  cost: one `Iforce` step per closure entry; `strip` erases it, so
+  decodes/readbacks are unchanged.
+- **Remaining for view_holds**: VHn for `TAswitch` (frozen: HCase head
+  with `vcase_of` by CL_case_pred/CL_vclos; else FCase frame + recursion),
+  `TAfix` (relevant: FFix + recursion; irrelevant: HFix), `Tfix` and
+  `Tpap (Tfix ..) _ false` (HFix, `vblock_of` by CL_vclos); the top
+  level per shape (§12 (e)); assembly `view_holds_c`.
+- Ascription `ValueEager.v` being drafted (all clauses but view_holds
+  available).
