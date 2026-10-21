@@ -3,6 +3,15 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Direct positivity reduction and staged prefix.**
+The Template-only positivity worker and sixteen execution regressions compile.
+Every typed source positivity step is simulated exactly on Template syntax;
+certified normalization ranks decrease for reduction and product descent.
+Typed positivity reductions and constructor/argument positivity can be reflected
+from pending arities to the declaration prefix without requiring recursive
+references to be typable in that prefix. Reverse reduction, the worker's
+general domain/correctness theorems and final environment assembly remain.
+
 **Direct projection metadata.**
 `TemplateDirectProjectionFields` checks field names, relevance, counts and
 stored projection types on Template syntax, including substitution of earlier
