@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.3)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.4)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -76,6 +76,21 @@
     instantiated by held values along a [subslet] (k-ary; the one-binder
     [closure_inst_holds] is its k = 1 instance and is dropped); the LIMIT
     on let-bound case contexts recorded as such (C4).
+    v6.4 (WP-V3 run 2, `WP-V2.md` §9; user, 2026-10-21): [view_means]
+    takes [spec_env] (its proof reads typing through [wf Σ]); G12 — the
+    cofixpoint-under-projection step moves from [unfold1] INTO [whnf], as
+    the kernel's `knr` `FCoFix` row under `Zproj` (`cClosure.ml:1900-1910`):
+    a weak head then never has a cofixpoint under a projection at a
+    blocking position ([head_exposed]), which the instance's componentwise
+    inversion of the annotated reduction on a stuck spine needs, and
+    [unfold1] is δ only (simpler for V4's loop and for V3's
+    [unfold1_rigid]).  The instance's front end must allocate the
+    encoding atoms of EVERY component of a mutual cofixpoint block (plan
+    WP-M-d, a WP-B1 change).  This interface is an INTERNAL proof
+    interface: the review surface is the checker's final theorem
+    ([template_direct_verdict_value], the old driver's statement) and its
+    [Print Assumptions]; no clause here may carry [DeepNormalizationIn] or
+    the comparison hypotheses.
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -242,8 +257,10 @@ Parameter fresh : prog -> nat -> value.
 
 (** VL1.  [whnf n P v]: the weak-head normal form of a value at depth
     fuel [n], at the flags the value was built with (kernel: `whd_stack`
-    at `betaiotazeta`; il2: [force_val], V2's [vwhnf]).  [None] on fuel
-    only. *)
+    at `betaiotazeta` with `fCOFIX`: `knr`'s `FCoFix` row fires under a
+    `Zproj` frame, `cClosure.ml:1900-1910`; il2: [force_val], V2's
+    [vwhnf], followed by the cofixpoint-under-projection steps at the
+    blocking position — v6.4, G12).  [None] on fuel only. *)
 Parameter whnf : nat -> prog -> value -> option value.
 
 (** [apply n P v args]: the value applied (kernel: β through `get_args`,
@@ -251,15 +268,13 @@ Parameter whnf : nat -> prog -> value -> option value.
     result is a value, not necessarily a weak head. *)
 Parameter apply : nat -> prog -> value -> list value -> option value.
 
-(** [unfold1 n P v]: ONE step at the blocking position of a weak-head
-    value, under its frames — the δ of a constant or let-bound level with
-    a body (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2:
-    the prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`), or the
-    unfolding of a cofixpoint under a projection (kernel: `knr`'s `FCoFix`
-    row, `cClosure.ml:1900-1910`; Rocq4All: [cumul_cofix_proj]) — then
-    weak head again.  [None]: fuel.  [Some None]: nothing to unfold (an
-    opaque constant, an assumption, a rigid head): the value is rigid.
-    [Some (Some v')]: stepped. *)
+(** [unfold1 n P v]: ONE δ step at the blocking position of a weak-head
+    value, under its frames — a constant or let-bound level with a body
+    (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2: the
+    prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`) — then weak
+    head again ([whnf], cofixpoint steps included).  [None]: fuel.
+    [Some None]: nothing to unfold (an opaque constant, an assumption, a
+    rigid head): the value is rigid.  [Some (Some v')]: stepped. *)
 Parameter unfold1 : nat -> prog -> value -> option (option value).
 
 (** [view P v]: the head and the frames of a weak-head value (kernel:
@@ -452,6 +467,13 @@ Inductive cofix_head (Γ : context) : term -> Type :=
     unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
     cofix_head Γ a -> cofix_head Γ (mkApps (tFix mfix idx) args).
 
+(** What a weak head exposes (v6.4): [whnf_s] (the driver's irrelevant
+    case excepted, as L1) or a δ-redex at the bottom of the spine, and in
+    either case no cofixpoint under a projection at the bottom ([whnf]
+    fired it). *)
+Definition head_exposed (Γ : context) (u : term) : Type :=
+  (whnf_s Σ Γ u + flex_head Γ u) × (cofix_head Γ u -> False).
+
 (** *** The invariant's own clauses *)
 
 (** [holds] lives in a context the program knows, and its decode is the
@@ -537,11 +559,13 @@ Axiom fresh_holds : forall P Γ na s A,
     [whnf_s + vflex_head]), i.e. [force_val_sound] → [trbw_sound] →
     [ired_mono_flags] → [ired_trans] → [reds_origin] →
     [il_to_tterm_strip_trans] → [trbw_whnf_t]/[ihnf_nodelta_split] →
-    [whnf_s_origin]/[iflex_flex]. *)
+    [whnf_s_origin]/[iflex_flex]; the cofixpoint steps by
+    [rt_cofix_proj]'s origin ([cofix_projection_comparison_sound], as E1),
+    iterated. *)
 Axiom whnf_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   whnf n P v = Some v' ->
-  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × head_exposed Γ u ∥.
 
 (** An answer of [whnf] is its own weak head (il2: [force_val] of a
     forced, well-formed value is itself). *)
@@ -599,21 +623,20 @@ Axiom closure_subst_holds : spec_env -> forall n P Γ Δ c b vs ts C v',
   subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
   apply n P c vs = Some v' -> ∥ origin P Γ (subst0 (List.rev ts) b) C v' ∥.
 
-(** VL1c.  [unfold1]'s step: one δ or cofix-under-projection step at the
-    blocking position, then weak head.  Why the driver needs it: lazy δ,
-    the kernel's "compare, then unfold by the oracle"
-    (`conversion.ml:451-481`); "full weak-head reduction" is this clause
-    iterated.  Instance: [ih_delta] (`ILRed.v:170`) at the blocking
-    position, or [rt_cofix_proj]'s origin ([cofix_projection_comparison_sound]
-    as E1), then [whnf_origin_at_off_full] for the re-run frames. *)
+(** VL1c.  [unfold1]'s step: one δ step at the blocking position, then
+    weak head.  Why the driver needs it: lazy δ, the kernel's "compare,
+    then unfold by the oracle" (`conversion.ml:451-481`); "full weak-head
+    reduction" is this clause iterated.  Instance: [ih_delta]
+    (`ILRed.v:170`) at the blocking position, then [whnf_holds]'s chain
+    for the re-run frames. *)
 Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   unfold1 n P v = Some (Some v') ->
-  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × head_exposed Γ u ∥.
 
 (** VL1d.  [unfold1] declines ([Some None]) only on a RIGID weak head: its
-    term is [whnf_s] with no δ-redex and no projection of a cofixpoint at
-    the bottom of its spine.  Why the driver needs it: the exit of the δ
+    term is [whnf_s] with no δ-redex at the bottom of its spine (and, as
+    every weak head, no cofixpoint under a projection there).  Why the driver needs it: the exit of the δ
     loop is a [whnf_s] head whose only remaining driver step is the
     irrelevant case; a [Some false] on two such heads is the case the
     term-level completeness proof handles (V5).  Instance: V2's
@@ -622,15 +645,14 @@ Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
 Axiom unfold1_rigid : spec_env -> forall n P Γ t A v,
   typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
   unfold1 n P v = Some None ->
-  ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) × (cofix_head Γ t -> False) ∥.
+  ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) ∥.
 
-(** VL1d'.  Progress: on a held weak head with a δ-redex or a
-    cofixpoint under a projection, [unfold1] steps at some fuel (so a
-    decline is never for lack of a body).  Instance: the blocking atom
-    has a body ([fh_delta]), or the cofix encoding unfolds. *)
+(** VL1d'.  Progress: on a held weak head with a δ-redex at the bottom,
+    [unfold1] steps at some fuel (so a decline is never for lack of a
+    body).  Instance: the blocking atom has a body ([fh_delta]). *)
 Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
   typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
-  flex_head Γ t + cofix_head Γ t ->
+  flex_head Γ t ->
   exists n' v', unfold1 n' P v = Some (Some v').
 
 (** VL4.  The view decodes the value: the frames applied to the head are
@@ -639,7 +661,7 @@ Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
     [td_fix]).  Instance: the flattening ([vspine]) and the closures built
     for a case frame's predicate and branches (equational lemmas on
     [trbw]). *)
-Axiom view_means : forall n P Γ t v h K,
+Axiom view_means : spec_env -> forall n P Γ t v h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   exists x, decode_head P #|Γ| h = Some x /\ decode_frames P #|Γ| K x = Some (trans t).
 
@@ -854,9 +876,9 @@ End VALUE_ENGINE.
        argument (WP-A2, user decision Q1; the kernel has no such rule).
     5. `FCaseInvert` (SProp case inversion) has no counterpart: Rocq4All's
        [cumul_iota_irrel] is the driver's singleton step on [HCase].
-    6. Cofixpoints are inert values; [unfold1] unfolds one under a
-       projection only (plan §10, Q2); the kernel unfolds under case too
-       (`knr` `FCoFix`), which Rocq4All's theory forbids.
+    6. Cofixpoints are inert values; [whnf] unfolds one under a
+       projection only (plan §10, Q2; v6.4, G12); the kernel unfolds under
+       case too (`knr` `FCoFix`), which Rocq4All's theory forbids.
     7. [whnf] has no δ flag: a thunk forces at the flags of its creation
        (il2's machine), so "full weak-head reduction with all δ"
        (`conversion.ml:586-589`) is the driver's [unfold1] loop; its exit
