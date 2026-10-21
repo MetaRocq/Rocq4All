@@ -102,19 +102,42 @@ Qed.
 Lemma pair_in_lam A f a : a ∈ A -> ⟨ a ; f a ⟩ ∈ lam A f.
 Proof. intros ha. apply in_lam. exists a. now split. Qed.
 
-(** Application of a graph, which does not need to know its codomain. *)
-Definition app (F a : ZFSet) : ZFSet := ι (ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
+Lemma union_singl x : ⋃ (setSingl x) ≡ x.
+Proof.
+  apply ZFext.
+  - intros y hy. apply ZFinunion in hy. destruct hy as [z [hz hy]].
+    apply inSetSingl in hz. exact (transpS (fun X => y ∈ X) hz hy).
+  - intros y hy. apply ZFinunion. exists x. split; [apply inSetSingl; reflexivity|exact hy].
+Qed.
+
+(** Application of a graph, which does not need to know its codomain.  It
+    is the union of the values the graph gives its argument, so that it is
+    [∅] outside of the graph's domain. *)
+Definition app (F a : ZFSet) : ZFSet := ⋃ (ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
 
 Lemma app_unique F a b :
   ⟨ a ; b ⟩ ∈ F -> (forall b', ⟨ a ; b' ⟩ ∈ F -> b' ≡ b) -> app F a ≡ b.
 Proof.
   intros hb huniq.
-  assert (h : app F a ∈ ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F)).
-  { apply ZFindescr. exists b. split.
-    - apply ZFincomp. split; [exact (snd_in_union_union _ _ _ hb)|exact hb].
-    - intros b' hb'. apply ZFincomp in hb'. exact (sym (huniq b' (sndS hb'))). }
-  apply ZFincomp in h. exact (huniq _ (sndS h)).
+  assert (h : ZFcomp (⋃ (⋃ F)) (fun b => ⟨ a ; b ⟩ ∈ F) ≡ setSingl b).
+  { apply ZFext.
+    - intros b' hb'. apply ZFincomp in hb'. apply inSetSingl. exact (huniq b' (sndS hb')).
+    - intros b' hb'. apply inSetSingl in hb'. apply ZFincomp.
+      refine (transpS (fun y => y ∈ _ ∧ _) (sym hb') _).
+      split; [exact (snd_in_union_union _ _ _ hb)|exact hb]. }
+  unfold app. refine (trans (fequal ⋃ h) _). apply union_singl.
 Qed.
+
+(** Outside of the domain, [app] is [∅]. *)
+Lemma app_out F a : (forall b, ⟨ a ; b ⟩ ∈ F -> FalseS) -> app F a ≡ ∅.
+Proof.
+  intros h. apply ZFext; [|apply empty_sub].
+  intros y hy. apply ZFinunion in hy. destruct hy as [b [hb _]].
+  apply ZFincomp in hb. destruct (h b (sndS hb)).
+Qed.
+
+Lemma app_empty a : app ∅ a ≡ ∅.
+Proof. apply app_out. intros b hb. exact (ZFinempty _ hb). Qed.
 
 Lemma app_lam A f a : a ∈ A -> app (lam A f) a ≡ f a.
 Proof.
@@ -139,15 +162,12 @@ Qed.
 (** On a graph of a function, [app] is the library's application. *)
 Lemma app_graph A B F a : F ∈ setArr A B -> a ∈ A -> app F a ≡ setAppArr A B F a.
 Proof.
-  intros hF ha. unfold setAppArr, funRelApp. refine (fequal ι _).
+  intros hF ha. apply app_unique; [exact (setAppArr_inRel hF ha)|].
   pose proof hF as hF'. apply ZFincomp in hF'. destruct hF' as [hsub _].
   apply ZFinpower in hsub.
-  apply ZFext.
-  - intros b hb. apply ZFincomp in hb. destruct hb as [_ hb].
-    apply ZFincomp. split; [|exact hb].
-    exact (sndS (setMkPair_detyping (hsub _ hb))).
-  - intros b hb. apply ZFincomp in hb. destruct hb as [_ hb].
-    apply ZFincomp. split; [exact (snd_in_union_union _ _ _ hb)|exact hb].
+  intros b' hb'.
+  exact (funRel_unique (graphToRel_typing hF) ha (sndS (setMkPair_detyping (hsub _ hb')))
+           (setAppArr_typing hF ha) hb' (setAppArr_inRel hF ha)).
 Qed.
 
 Lemma lam_in_arr n A f : (∀ a ∈ A, f a ∈ 𝕍 n) -> lam A f ∈ setArr A (𝕍 n).
@@ -268,14 +288,6 @@ Proof.
   intros i hi. exists (setSingl (f i)). split.
   - split; [exact (setSingl_sorting (hf i hi))|reflexivity].
   - intros x' [_ e]. exact (sym e).
-Qed.
-
-Lemma union_singl x : ⋃ (setSingl x) ≡ x.
-Proof.
-  apply ZFext.
-  - intros y hy. apply ZFinunion in hy. destruct hy as [z [hz hy]].
-    apply inSetSingl in hz. exact (transpS (fun X => y ∈ X) hz hy).
-  - intros y hy. apply ZFinunion. exists x. split; [apply inSetSingl; reflexivity|exact hy].
 Qed.
 
 Lemma union_in_univ n A : A ∈ 𝕍 n -> (∀ a ∈ A, a ∈ 𝕍 n) -> ⋃ A ∈ 𝕍 n.
