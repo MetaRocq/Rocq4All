@@ -135,6 +135,7 @@ theories/TemplateArityTransport.v
 theories/TemplateArityStageCompleteness.v
 theories/TemplateConstructorCompleteness.v
 theories/TemplateUnboundedChecker.v
+theories/TemplateConstantStability.v
 theories/TemplateConstructorCheckingCompleteness.v
 theories/TemplateConstructorRecoverySkeleton.v
 theories/TemplateProjectionFieldCompleteness.v

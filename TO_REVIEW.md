@@ -71,6 +71,12 @@ projection-field acceptance are derived from source typing and recovered-field
 conversion. These hypotheses have not been added to `environment_resources`;
 whole-environment completeness still needs validity transport through recovered
 global prefixes.
+`TemplateConstantStability` now fixes constant certificates, retaining source
+semantic agreement from typed completeness, and lifts exact certificate stability
+through constant-only prefixes and environments. The bound is the maximum
+syntax-derived type/body depth in the prefix. This removes fuel-dependent
+prefix variation for constants; semantic validity transport and the recursive
+compatibility hypotheses remain open.
 
 
 **2026-10-01: a reduction rule's equations are a normal form, and weak head
