@@ -741,3 +741,196 @@ Module Examples.
      jdec (c_tagged "retro" c_N) (JObj [("retro", JNum 1); ("x", JNull)])) = (Some 1%N, None).
   Proof. reflexivity. Qed.
 End Examples.
+
+(** ** Alternatives and exact objects
+
+    Added with [ExportJsonAtoms] (WP3).
+
+    - [c_alt c1 c2 h] prints [inl b] with [c1] and [inr b] with [c2], and
+      parses with [c1] first, then with [c2]; [h] says that [c1] refuses
+      everything [c2] prints, so the alternatives are told apart by what
+      they print (a string against an object, objects with other keys).
+    - [c_falt c1 c2 hs h] is the same for fields with disjoint keys
+      ([hs], checked by [eq_refl] as for [c_fpair]): [h] says that [c1]
+      refuses objects without any of its keys, e.g. [fdec_field_absent]
+      for [c_field].
+    - [c_object_exact c] is [c_object c] for the top level of a record
+      line: an object with a key outside [fkeys c] or with a repeated key
+      is refused, as lean4export's readers match the top-level key set of
+      a record exactly.  Inside a record [c_object] stays lenient. *)
+
+Definition sum_rel {B1 A1 B2 A2} (R1 : B1 -> A1 -> Prop) (R2 : B2 -> A2 -> Prop)
+  (b : B1 + B2) (a : A1 + A2) : Prop :=
+  match b, a with
+  | inl b, inl a => R1 b a
+  | inr b, inr a => R2 b a
+  | _, _ => False
+  end.
+
+Lemma sum_rel_eq {A1 A2} (s s' : A1 + A2) : s = s' -> sum_rel eq eq s s'.
+Proof. intros <-. destruct s; reflexivity. Qed.
+
+Definition enc_alt {B1 B2 X} (e1 : B1 -> X) (e2 : B2 -> X) (b : B1 + B2) : X :=
+  match b with
+  | inl b => e1 b
+  | inr b => e2 b
+  end.
+
+Definition dec_alt {X A1 A2} (d1 : X -> option A1) (d2 : X -> option A2) (x : X) : option (A1 + A2) :=
+  match d1 x with
+  | Some a => Some (inl a)
+  | None => option_map inr (d2 x)
+  end.
+
+Lemma c_alt_enc_dec {B1 A1 B2 A2} {R1 : B1 -> A1 -> Prop} {R2 : B2 -> A2 -> Prop}
+  (c1 : jcodec R1) (c2 : jcodec R2) (h : forall b, jdec c1 (jenc c2 b) = None) b a :
+  sum_rel R1 R2 b a -> dec_alt (jdec c1) (jdec c2) (enc_alt (jenc c1) (jenc c2) b) = Some a.
+Proof.
+  destruct b as [b|b], a as [a|a]; cbn; try contradiction; intros hr; unfold dec_alt.
+  - now rewrite (jenc_dec c1 _ _ hr).
+  - now rewrite h, (jenc_dec c2 _ _ hr).
+Qed.
+
+Definition c_alt {B1 A1 B2 A2} {R1 : B1 -> A1 -> Prop} {R2 : B2 -> A2 -> Prop}
+  (c1 : jcodec R1) (c2 : jcodec R2) (h : forall b, jdec c1 (jenc c2 b) = None) :
+  jcodec (sum_rel R1 R2) :=
+  mk_jcodec (enc_alt (jenc c1) (jenc c2)) (dec_alt (jdec c1) (jdec c2)) (c_alt_enc_dec c1 c2 h).
+
+Definition c_lalt {A1 A2} (c1 : ljcodec A1) (c2 : ljcodec A2) (h : forall b, jdec c1 (jenc c2 b) = None) :
+  ljcodec (A1 + A2) :=
+  c_weaken (c_alt c1 c2 h) sum_rel_eq.
+
+(** *** Fields *)
+
+Lemma assoc_none k kvs : assoc k kvs = None -> ~ In k (map fst kvs).
+Proof.
+  induction kvs as [|[k' v] kvs ih]; cbn; [tauto|].
+  destruct (String.eqb k k') eqn:e; [discriminate|]. intros hn [<-|hk].
+  - now rewrite string_eqb_refl in e.
+  - exact (ih hn hk).
+Qed.
+
+Lemma fdec_field_absent {A} k (d : json -> option A) kvs : ~ In k (map fst kvs) -> fdec_field k d kvs = None.
+Proof. intros h. unfold fdec_field. now rewrite (assoc_not_in k kvs h). Qed.
+
+Lemma in_merge_keys ks1 ks2 k : In k ks1 \/ In k ks2 -> In k (merge_keys ks1 ks2).
+Proof. intros h. apply (Permutation_in _ (Permutation_sym (merge_by_perm _ _ _))). now apply in_or_app. Qed.
+
+Section Alt.
+  Context {B1 A1 B2 A2} {R1 : B1 -> A1 -> Prop} {R2 : B2 -> A2 -> Prop}
+    (c1 : fcodec R1) (c2 : fcodec R2) (hs : keys_sorted (merge_keys (fkeys c1) (fkeys c2)) = true)
+    (h : forall kvs, (forall k, In k (fkeys c1) -> ~ In k (map fst kvs)) -> fdec c1 kvs = None).
+
+  Let hdisj := merge_keys_disjoint _ _ (keys_sorted_spec _ hs).
+
+  Lemma fenc_alt_keys b : sublist (map fst (enc_alt (fenc c1) (fenc c2) b)) (merge_keys (fkeys c1) (fkeys c2)).
+  Proof.
+    apply sorted_incl_sublist; [|apply keys_sorted_spec, hs|].
+    - destruct b; apply fenc_sorted.
+    - intros k hk. apply in_merge_keys. destruct b as [b|b]; [left|right];
+        exact (sublist_incl _ _ (fenc_keys _ b) k hk).
+  Qed.
+
+  Lemma c_falt_ext b a kvs :
+    sum_rel R1 R2 b a ->
+    (forall k, In k (merge_keys (fkeys c1) (fkeys c2)) -> assoc k kvs = assoc k (enc_alt (fenc c1) (fenc c2) b)) ->
+    dec_alt (fdec c1) (fdec c2) kvs = Some a.
+  Proof.
+    intros hr hk. unfold dec_alt. destruct b as [b|b], a as [a|a]; cbn in hr; try contradiction.
+    - rewrite (fdec_ext c1 b a kvs hr); [reflexivity|].
+      intros k hk1. apply hk, in_merge_keys. now left.
+    - rewrite h.
+      + rewrite (fdec_ext c2 b a kvs hr); [reflexivity|].
+        intros k hk2. apply hk, in_merge_keys. now right.
+      + intros k hk1. apply assoc_none. rewrite hk by (apply in_merge_keys; now left).
+        apply assoc_not_in. intros hk2. exact (hdisj k hk1 (sublist_incl _ _ (fenc_keys c2 b) k hk2)).
+  Qed.
+
+  Definition c_falt : fcodec (sum_rel R1 R2) :=
+    mk_fcodec (merge_keys (fkeys c1) (fkeys c2)) (enc_alt (fenc c1) (fenc c2)) (dec_alt (fdec c1) (fdec c2)) hs
+      fenc_alt_keys c_falt_ext.
+End Alt.
+
+(** *** Exact objects *)
+
+(** Every key of [kvs] is one of [ks]. *)
+Definition keys_within (ks : list string) (kvs : list (string * json)) : bool :=
+  forallb (fun kv => existsb (String.eqb (fst kv)) ks) kvs.
+
+Lemma keys_within_spec ks kvs : keys_within ks kvs = true <-> incl (map fst kvs) ks.
+Proof.
+  unfold keys_within. rewrite forallb_forall. split.
+  - intros hw k hk. apply in_map_iff in hk as ([k' v] & <- & hin).
+    apply hw, existsb_exists in hin as (k'' & hk'' & e). apply string_eqb_spec in e. cbn in e. now subst.
+  - intros hi [k v] hin. apply existsb_exists. exists k. split; [|apply string_eqb_refl].
+    apply hi. now apply in_map_iff; exists (k, v).
+Qed.
+
+Fixpoint keys_nodup (ks : list string) : bool :=
+  match ks with
+  | [] => true
+  | k :: ks => negb (existsb (String.eqb k) ks) && keys_nodup ks
+  end.
+
+Lemma keys_nodup_spec ks : keys_nodup ks = true <-> NoDup ks.
+Proof.
+  induction ks as [|k ks ih]; cbn; [split; constructor|].
+  rewrite andb_true_iff, negb_true_iff, ih. split.
+  - intros [hn hd]. constructor; [|exact hd]. intros hin.
+    assert (existsb (String.eqb k) ks = true) as e by (apply existsb_exists; exists k; split; [exact hin|apply string_eqb_refl]).
+    congruence.
+  - intros hd. inversion hd as [|? ? hn hd']; subst. split; [|exact hd'].
+    destruct (existsb (String.eqb k) ks) eqn:e; [|reflexivity].
+    apply existsb_exists in e as (k' & hk' & e). apply string_eqb_spec in e. subst. contradiction.
+Qed.
+
+Lemma keys_nodup_fenc {B A} {R : B -> A -> Prop} (c : fcodec R) b : keys_nodup (map fst (fenc c b)) = true.
+Proof.
+  apply keys_nodup_spec. pose proof (fenc_sorted c b) as hs.
+  induction hs as [|k l _ ih hf]; constructor; [|exact ih].
+  intros hin. rewrite Forall_forall in hf. exact (key_lt_irrefl _ (hf k hin)).
+Qed.
+
+Lemma keys_within_fenc {B A} {R : B -> A -> Prop} (c : fcodec R) b : keys_within (fkeys c) (fenc c b) = true.
+Proof. apply keys_within_spec, sublist_incl, fenc_keys. Qed.
+
+Definition jdec_object_exact {A} (ks : list string) (d : list (string * json) -> option A) (j : json) :
+  option A :=
+  match j with
+  | JObj kvs => if keys_within ks kvs && keys_nodup (map fst kvs) then d kvs else None
+  | _ => None
+  end.
+
+Lemma c_object_exact_enc_dec {B A} {R : B -> A -> Prop} (c : fcodec R) b a :
+  R b a -> jdec_object_exact (fkeys c) (fdec c) (JObj (fenc c b)) = Some a.
+Proof. intros hr. cbn. rewrite keys_within_fenc, keys_nodup_fenc. exact (fenc_dec c b a hr). Qed.
+
+Definition c_object_exact {B A} {R : B -> A -> Prop} (c : fcodec R) : jcodec R :=
+  mk_jcodec (fun b => JObj (fenc c b)) (jdec_object_exact (fkeys c) (fdec c)) (c_object_exact_enc_dec c).
+
+(** What [c_object_exact] accepts: an object with distinct keys among
+    [fkeys c] that agrees with the printed one on them. *)
+Lemma c_object_exact_ext {B A} {R : B -> A -> Prop} (c : fcodec R) b a kvs :
+  R b a -> incl (map fst kvs) (fkeys c) -> NoDup (map fst kvs) ->
+  (forall k, In k (fkeys c) -> assoc k kvs = assoc k (fenc c b)) ->
+  jdec (c_object_exact c) (JObj kvs) = Some a.
+Proof.
+  intros hr hi hn hk. cbn. apply keys_within_spec in hi. apply keys_nodup_spec in hn.
+  rewrite hi, hn. exact (fdec_ext c b a kvs hr hk).
+Qed.
+
+(** What it refuses: a key outside [fkeys c], or a repeated key. *)
+Lemma c_object_exact_foreign {B A} {R : B -> A -> Prop} (c : fcodec R) kvs k :
+  In k (map fst kvs) -> ~ In k (fkeys c) -> jdec (c_object_exact c) (JObj kvs) = None.
+Proof.
+  intros hin hout. cbn. destruct (keys_within (fkeys c) kvs) eqn:e; [|reflexivity].
+  apply keys_within_spec in e. exfalso. exact (hout (e k hin)).
+Qed.
+
+Lemma c_object_exact_dup {B A} {R : B -> A -> Prop} (c : fcodec R) kvs :
+  ~ NoDup (map fst kvs) -> jdec (c_object_exact c) (JObj kvs) = None.
+Proof.
+  intros hn. cbn. destruct (keys_nodup (map fst kvs)) eqn:e.
+  - exfalso. now apply hn, keys_nodup_spec.
+  - now rewrite andb_false_r.
+Qed.
