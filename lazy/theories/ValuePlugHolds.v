@@ -287,7 +287,7 @@ Proof.
     reflexivity.
   - unfold vclos. rewrite LazyReadbackFacts.trbw_clos, He. intros E. injection E as <-.
     rewrite ILStepCalc.dsubst_lam, dsubst_lams. cbn [LazyReadback.drop_lams]. rewrite drop_lams_lams.
-    f_equal. lia.
+    unfold ILDecode.dsubst. cbn [IL.strip]. f_equal. lia.
 Qed.
 
 Lemma pred_drop k D c rho es U : LazyReadback.trbws rho = Some es ->
