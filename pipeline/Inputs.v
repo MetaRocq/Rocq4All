@@ -20,6 +20,7 @@ From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateEtaSPropTests.
 From MetaRocq.Export Require ExportEnv ExportTests.
+From MetaRocq.Export Require ExportJson ExportJsonCodec ExportJsonAtoms.
 From MetaRocq.Pipeline Require Import Driver.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -159,5 +160,14 @@ Definition export_tests : list (string * string * string * string) :=
 
 Set Extraction Output Directory "extracted".
 (* [Driver.run_checker_sprop] and [Driver.run_checker_prop] are the
-   executable's entry points. *)
-Separate Extraction run_checker_sprop run_checker_prop export_tests.
+   executable's entry points.  The JSON layer (ExportJson, ExportJsonCodec,
+   ExportJsonAtoms) is not used by the pipeline yet; its entry points are
+   extracted and compiled with the rest as a smoke test of the shape of the
+   extracted code, until the pipeline switches to it (WP6). *)
+Separate Extraction run_checker_sprop run_checker_prop export_tests
+  ExportJson.parse_lines ExportJson.print_lines
+  ExportJsonAtoms.c_name_line ExportJsonAtoms.c_level_line
+  ExportJsonAtoms.encode_kn ExportJsonAtoms.decode_kn
+  ExportJsonAtoms.ltree_of_sort ExportJsonAtoms.sort_of_ltree
+  ExportJsonAtoms.chain_step ExportJsonAtoms.sort_step ExportJsonAtoms.c_univdecl
+  ExportJsonAtoms.c_univs_line ExportJsonAtoms.c_retro_line ExportJsonAtoms.f_aname.
