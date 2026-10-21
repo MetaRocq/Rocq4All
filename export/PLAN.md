@@ -1,0 +1,666 @@
+# Implementation plan: unified Rocq/Lean importer over lean4export 3.1 NDJSON
+
+Revision of `unified-import-design.md` after review; incorporates the user's decisions:
+no user-facing fuel (bounded checker extracted at `infinite_fuel`; translator via Partial), fresh branch from
+`origin/fully-annotated-syntax` with cherry-picks preferring upstream, and all review
+corrections (sort swap, shared `proj`, memoized names/levels, `N` numbers, line-at-a-time
+run, exit codes 0/1/2/3, executable `pipeline/checker.exe`, tests, spec document, output
+re-import corollary, lenient `binderInfo`/`nondep`).
+
+Repository: `/home/yannick/research/computation/Rocq4All` (toolchain: opam switch
+`plazy-dev`, Rocq 9.4). Reference sources used below:
+- lean4export 3.1: `/home/yannick/research/repro/lean4export/{Export.lean,Export/Parse.lean,format_ndjson.md}`
+  (NOT `/home/yannick/research/lean4export`, which is the old text format).
+- Lean JSON printer: `~/.elan/toolchains/leanprover--lean4---v4.34.1/src/lean/Lean/Data/Json/Printer.lean`.
+- Upstream translator: `git show origin/fully-annotated-syntax:tools/lean-template-import/<file>`.
+- Current verified export: worktree `.claude/worktrees/export-roundtrip`, `export/theories/*.v`,
+  `safechecker/theories/TemplateExport{Support,Pipeline}.v`, `pipeline/`.
+
+Global rules for every work package: no new `Admitted`/`Axiom` (the only axioms are the
+pre-existing `assumed_*`/`assumed_prop_*` hypotheses in `TemplateQuoteCheck.v`); `make`
+(top level) and `make -C pipeline test` green; theorems are ONLY about parsing/printing,
+the unified entry point, and the pipeline soundness restated for it. The Lean->Template
+translation is unverified; acceptance is decided by the checker alone.
+
+---------------------------------------------------------------------------------------
+## 0. Fuel policy (user's final decision)
+
+- Executable: the bounded checker at `infinite_fuel`, exactly as `pipeline/Driver.v` does
+  today (`Parameter infinite_fuel : nat. Extract Constant infinite_fuel => "let rec f = Datatypes.S f in f".`):
+  one run, no restarts, no `--fuel`/`METALEAN_FUEL`/budget option anywhere. `search_fuel`
+  is NOT extracted (too slow: it re-runs the bounded checker at fuel 0, 1, 2, ...).
+- Theorems: `unified_main_bounded res fuel s` is stated and proved sound for EVERY fuel
+  (`unified_main_bounded_sound`), so the theorem covers exactly the extracted program at
+  `infinite_fuel` (a terminating run peels finitely many `S`, see the comment in
+  `pipeline/Driver.v`). The fuel-free `unified_main res s : partial checker_outcome` (built
+  on upstream's `TemplateUnboundedChecker.check_template_environment`, i.e.
+  `FuelSearch.search_fuel` over the bounded checker) is kept as the proof-level statement
+  with `hasdef` (`↦`), exactly like today's `checker_main`, together with the existing
+  bounded-implies-defined link (`unified_main_run`, via `check_template_environment_defined`)
+  and `unified_main_sound`; it is not extracted.
+- Translator (WP8): written with the Partial library (`orec` call trees run by
+  `PartialFixpoint.computational_pfix`), no fuel, no budget. Verified to extract to plain
+  recursion: `computational_image` is a `Wf.Fix` (the `Acc` argument built by
+  `Acc_intro_generator 1000 (wf_partial f)` is erased, leaving `let rec`), and `orec_inst`
+  (`Partial/PFix.v:189`, an Equations fixpoint structural in the `orec` tree whose other
+  arguments are proofs) becomes a plain recursive interpreter: `o_ret v` returns `v`,
+  `o_rec x k` calls the recursive function on `x` and continues with `k`. No restarts.
+  WP8's first acceptance step is to inspect the extracted `.ml` for `computational_image`
+  and `orec_inst` and confirm they are two `let rec`s with erased proof arguments (`__`);
+  if that fails, fall back to structural `fuel` arguments run at `infinite_fuel` (no
+  user-facing change).
+- Semantics: with `infinite_fuel` a checker rejection is reported as REJECT when the bounded
+  checker returns `None` (as today); a run may also not terminate (e.g. a looping `whnf` in
+  the translator on a pathological input, formerly caught by upstream's 10M-tick budget), which
+  the harnesses treat as REJECT by timeout (`timeout 300` in `pipeline/run_tests.sh`;
+  `TimeoutExpired` in `test_import.py`). `--bisect` is kept (it only needs the bounded checker).
+- Verdict comparison (E3): upstream ran at `--fuel 1000000`. Acceptance for WP8/WP10 is the
+  same exit code as upstream on every fixture and mutation of `test_import.py`; for the arena
+  tutorial (not available on this machine), run both when possible and LIST every
+  difference; differences can only be inputs upstream rejected by fuel exhaustion or budget
+  (we accept, reject at a deeper fuel, or time out). Record the list in the WP10 commit message.
+
+---------------------------------------------------------------------------------------
+## WP0. Fresh branch from upstream and cherry-picks (gate before any format work)
+
+### Facts
+- Merge base `5e363ba56`; upstream `origin/fully-annotated-syntax` is 48 commits ahead
+  (305 files, +65k/-34k; `eee8c9142` regrouped the direct checker into 16 files,
+  deleting `TemplateConversionComparison.v` and `TemplateConversionSyntactic.v`;
+  `safechecker/_RocqProject.in` was rewritten).
+- Our 13 commits (oldest first):
+  1. `d977c50fe` TemplateExportSupport.v (+ `_RocqProject.in` line)
+  2. `267bd13b4` export/: tokens, codecs, atoms, term round trip (new files only)
+  3. `19a15adda` export/: environments (new files only)
+  4. `63fc377ba` export/: env_equiv decision, ExportTests (export/ only)
+  5. `6f8bea1eb` export/: doc (export/ only)
+  6. `0b29f8286` export/: review fixes (export/ only)
+  7. `7e401ca0a` "Make the Template environment checker extractable" (22 shared files)
+  8. `78816df03` safechecker depends on export (Makefile, configure.sh, `_RocqProject.in`, TemplateExportSupport.v)
+  9. `a31ad2d13` TemplateExportPipeline.v (+ `_RocqProject.in` line)
+  10. `c13569af6` pipeline/ (+ top Makefile)
+  11. `891922268` .gitignore
+  12. `6f092394b` TemplateQuoteCheck.v + template-rocq/src/quoter.ml
+  13. `3f78d347e` pipeline/ only
+- Files changed on BOTH sides (conflict candidates): `pcuic/theories/Conversion/PCUICComputationalNormalComparison.v`,
+  `pcuic/theories/PCUICCumulativitySpec.v`, `pcuic/theories/PCUICCumulSize.v`,
+  `pcuic/theories/Typing/PCUICContextConversionTyp.v`, `pcuic/theories/Typing/PCUICWeakeningEnvTyp.v`,
+  `safechecker/_RocqProject.in`, `safechecker/theories/PCUICPositivityCheck.v`,
+  `safechecker/theories/PCUICSafeConversionAttemptProperties.v`, `safechecker/theories/PCUICSafeConversionView.v`,
+  `safechecker/theories/TemplateConversionComparison.v` (deleted upstream),
+  `safechecker/theories/TemplateConversionSyntactic.v` (deleted upstream),
+  `safechecker/theories/TemplateEnvUniverses.v`, `safechecker/theories/TemplateFixpointCompleteness.v`,
+  `safechecker/theories/TemplateQuoteCheck.v`, `safechecker/theories/TemplateRecursiveAliasPositivityTests.v`,
+  `template-rocq/src/quoter.ml`. All but `_RocqProject.in`, `TemplateQuoteCheck.v` and
+  `quoter.ml` are touched only by commit 7 on our side.
+
+### Procedure
+```
+git fetch origin
+git switch -c unified-import origin/fully-annotated-syntax
+# Pass 1: everything except commit 7, in order
+git cherry-pick d977c50fe 267bd13b4 19a15adda 63fc377ba 6f8bea1eb 0b29f8286 \
+                78816df03 a31ad2d13 c13569af6 891922268 6f092394b 3f78d347e
+```
+Expected conflicts and resolutions (in a cherry-pick, `--ours` = upstream HEAD, `--theirs` = our commit):
+- `d977c50fe`, `78816df03`, `a31ad2d13` on `safechecker/_RocqProject.in`: take upstream's
+  file (`git checkout --ours`) and add by hand: `-R ../export/theories MetaRocq.Export`
+  after the other `-R` lines; `theories/TemplateExportSupport.v` and
+  `theories/TemplateExportPipeline.v` right after `theories/TemplateUnboundedChecker.v`
+  (line ~146 upstream; Pipeline imports UnboundedChecker, Support imports IndCheck).
+- `78816df03`/`c13569af6` on top-level `Makefile`, `configure.sh`: upstream did not touch
+  them; expect clean.
+- `6f092394b` on `template-rocq/src/quoter.ml`: upstream renamed `Names.KNset` ->
+  `Names.KerName.Set` (lines ~499-525) and `Q.quote_ident (Names.Label.to_id proj)` ->
+  `Q.quote_ident proj` (line ~441); our hunk replaces `universes_of_mib` (lines ~487-497)
+  whose trailing context touches the renamed lines. Resolve: keep upstream's renames and
+  our new `universes_of_mib` body verbatim. `TemplateQuoteCheck.v`: upstream inserted two
+  `Require` names and `quoted_guard_annotations` above `quoted_resources`; our additions
+  (`assumed_prop_*`, `quoted_prop_resources`, universe tests at EOF) should apply
+  cleanly; if not, keep both.
+- Compile check after pass 1 may fail in `TemplateExportSupport.v`/`TemplateExportPipeline.v`
+  against upstream's new checker (e.g. names in `TemplateIndCheck`, projection/elim
+  changes). Fix forward; the `destruct result as [Σ [[[[wfΣ] huniv] hretro] hdecls]]`
+  pattern matches both the `×` and the `/\` shape of `checked_global_env`.
+
+Pass 2: redo commit 7 by hand against upstream (do NOT cherry-pick it; its 22 hunks are
+mechanical `×`->`/\` rewrites whose targets moved). Use `git show 7e401ca0a` as the
+reference. Method: build, then run `make -C pipeline` (extraction of
+`check_template_environment_bounded`); every "singleton inductive at Prop" extraction
+error names the site to rewrite. Known required sites (all still `×` upstream, verified):
+- `pcuic/theories/PCUICCumulativitySpec.v` `cumul_mfixpoint` tail
+  (`d.(rarg) = d'.(rarg) /\ eq_binder_annot .. /\ cmp_sort ..`), `cumul_mfixpoint_impl`, the two
+  `CumulSpec0IndAll` cases;
+- restatements of that tail (`git grep "d.(rarg) = d'.(rarg) ×"` upstream):
+  `Conversion/PCUICComputationalNormalComparison.v`, `Conversion/PCUICNormalFixCongruenceComplete.v`
+  (new upstream), `Conversion/PCUICNormalSound.v`, `PCUICAlphaAdmissible.v`, `PCUICCumulSize.v`,
+  `PCUICEquality.v` (new), `Typing/PCUICCompletion.v`, `Typing/PCUICWeakeningEnvTyp.v`,
+  `safechecker/theories/PCUICArityTypingTransport.v`, `PCUICConstantEnvironmentTransport.v` (new),
+  `PCUICConversionCongruence.v`, plus the Template conversion group files that absorbed
+  the two deleted files (`TemplateConversionAgreements.v`, `TemplateConversionComparisonRanks.v`,
+  `TemplateConversionSplitTypes.v`; grep `definition_body_relation`/`comp_mfix_comparison`);
+- `safechecker/theories/PCUICPositivityCheck.v` `check_block_occurrence` (and its destructs);
+- `safechecker/theories/PCUICSafeConversionView.v` `binder_sorts_agree`, `congruence_app/prod`,
+  `computational_head_certificate`, `view_head_step`, `typed_head_stepper`,
+  `lift_guarded_head_step`, `guarded_search_result`, `singleton_guard_typing/problem/certificates`,
+  `singleton_contraction_certificate`; `PCUICSafeConversionAttemptProperties.v:750` (`.1` ->
+  `proj1`, note the extra `fields` argument upstream); `TemplateFixpointCompleteness.v` if it
+  still projects that certificate;
+- `safechecker/theories/TemplateEnvWalk.v` `kn_decl_adaptation`, `check_declaration`,
+  `checked_global_env`; `TemplateEnvCheck.v:276`; `TemplateConstructorCertificationTests.v`
+  and `TemplateRecursiveAliasPositivityTests.v` (`environment.π2.1.1.1` -> `proj1 (proj1 environment.π2.1)`);
+- `safechecker/theories/TemplateEnvUniverses.v` `check_ind_sorts_dec`: upstream rewrote
+  the SProp branch (`check_sprop_elimination_dec kelim ctors`, extra `ctors` argument);
+  redo the "decide the family condition first, then pair at the Type instance" restructuring
+  on upstream's new code.
+Obsolete: our hunks in `TemplateConversionComparison.v`/`TemplateConversionSyntactic.v`
+(files gone; their moved content is covered by the grep above).
+
+### Gate (must pass before WP1)
+```
+eval $(opam env --switch=plazy-dev --set-switch); ./configure.sh local && make -j
+make -C pipeline && make -C pipeline test        # 30 tests, same verdicts as the manifest, fixpoint outputs
+```
+Plus: `safechecker/theories/TemplateQuoteCheck.v` examples pass; no new `Admitted`/`Axiom`
+(`grep -rn "Admitted\|^Axiom" export safechecker/theories/TemplateExport*.v pipeline`).
+Commit the redo of commit 7 as one commit "Make the Template environment checker
+extractable to OCaml (against fully-annotated-syntax)".
+
+---------------------------------------------------------------------------------------
+## 1. Format: the `rocq4all` dialect of lean4export 3.1 (normative summary; full text in WP5b's `export/FORMAT.md`)
+
+General
+- NDJSON, one JSON object per line, `\n` terminated, compact (no whitespace), keys sorted
+  at every depth by byte order (= Lean's `String` order), strings escaped exactly like
+  `Lean.Json.compress`: `"`->`\"`, `\`->`\\`, LF->`\n`, CR->`\r`, other bytes < 0x20 ->
+  `\u00xx` (lowercase hex), 0x7f and bytes >= 0x80 raw. Numbers are nonnegative decimal
+  integers (`N`).
+- Lean-reader rule (from lean4export's own `Export/Parse.lean`): a Lean reader matches the
+  exact top-level key set (`{tag, in|il|ie}` or `{decl-tag}`), skips the meta line, ignores
+  unknown keys INSIDE a tag's object. Therefore Rocq-only data appears either as a new
+  top-level tag (Lean readers fail cleanly) or as extra keys inside a shared tag's object
+  (ignored). Never as an extra top-level key.
+- Meta (first line, exactly one): `{"meta":{"exporter":{"name":"rocq4all-export","version":"1.0.0"},"format":{"dialect":{"name":"rocq4all","version":"1"},"version":"3.1.0"},"rocq":{"version":"9.4"}}}`.
+  Dialect detection = presence of `meta.format.dialect`. Lean parser rejects it; Rocq parser requires
+  `dialect.name = "rocq4all"` and `dialect.version = "1"` (otherwise parse error).
+- Tables: `in` (names; id 0 = anonymous implicit, ids from 1), `il` (levels; id 0 = zero
+  implicit, ids from 1), `ie` (exprs; ids from 0). A record may reference only earlier ids
+  of the right table (or 0 for in/il). Writers emit dense ids; readers accept sparse ids,
+  reject duplicates and id 0 for in/il.
+
+Shared records (Lean meaning)
+- `{"in":i,"str":{"pre":p,"str":s}}`, `{"in":i,"num":{"i":n,"pre":p}}`.
+- `{"il":i,"succ":l}`, `{"il":i,"max":[a,b]}`, `{"il":i,"param":n}` (`imax` is read for Lean
+  files, never written by Rocq).
+- `{"bvar":n,"ie":i}`, `{"ie":i,"sort":l}`, `{"const":{"name":n,"us":[l..]},"ie":i}`,
+  `{"app":{"arg":a,"fn":f},"ie":i}`,
+  `{"forallE":{"binderInfo":"default","body":b,"name":n,"relevance":"irrelevant","type":t},"ie":i}`
+  (`relevance` key only when `Irrelevant`), same for `lam`,
+  `{"ie":i,"letE":{"body":b,"name":n,"nondep":false,"relevance":..,"type":t,"value":v}}`,
+  `{"ie":i,"proj":{"idx":k,"ind":j,"npars":p,"struct":c,"typeName":n}}` (extra inner keys
+  `ind` = index in the mutual block, `npars`; `idx` = field index = `proj_arg`).
+  Rocq parser is lenient: accepts any of the four `binderInfo` values and any boolean
+  `nondep` (ignored; printer writes `"default"`/`false`), `natVal` as string or integer
+  (Lean path only).
+- Names: kername `(mp, id)` -> Lean name with exactly one `num` component marking the end
+  of the base module path: `MPfile dp` -> `str` components of `dp` in forward order, then
+  `num 0`; `MPbound dp id k` -> `dp` forward, `str id`, `num (k+1)`; `MPdot mp l` ->
+  name(mp) ++ [`str l`]; kername -> name(mp) ++ [`str id`]. Binder `nNamed s` -> [`str s`],
+  `nAnon` -> id 0.
+- Levels/sorts: `Level.lzero` -> level 0; `Level.level s` -> `param` of name [`str s`];
+  `Level.lvar n` -> `param` of name [`num n`]. A Rocq universe `{(l_i,k_i)}` (nonempty
+  set) -> right-nested `max` chain, in `LevelExprSet.elements` order, of `succ^k_i(l_i)`;
+  used unshifted in `const.us`, `ind.us`, `construct.us`, `case.pred.us`, constraints.
+  Sorts (shifted by one succ): `sSProp` -> `sort 0` (Lean `Prop`; consistent with the
+  translator's `Lean Prop ↦ SProp` and the default `sprop_checker_flags`);
+  `sType u` -> `sort` of the chain of `succ^(k_i+1)(l_i)`; `sProp` -> Rocq-only
+  `{"ie":i,"prop":null}`. Reader: `sort 0` -> `sSProp`; otherwise flatten `max`
+  (reject `imax`), every leaf must have >= 1 `succ`, subtract one, rebuild with
+  `universe_of_list` (Leibniz by `universe_of_list_elements`/`universe_eq`).
+  `Set` therefore prints as `sort (succ 0)` = Lean `Type 0`.
+
+Rocq-only records (tag names chosen so that no Lean tag is reused)
+- exprs: `{"ie":i,"prop":null}`, `{"ie":i,"ind":{"idx":j,"name":n,"us":[..]}}`,
+  `{"construct":{"cidx":c,"idx":j,"name":n,"us":[..]},"ie":i}`,
+  `{"cast":{"expr":e,"kind":"cast"|"vmcast"|"nativecast","type":t},"ie":i}`,
+  `{"case":{"branches":[{"body":b,"names":[n..]}],"ind":{"idx":j,"name":n},"npar":p,"pred":{"invert":null|[e..],"names":[n..],"params":[e..],"return":r,"us":[l..]},"relevance":"relevant"|"irrelevant","scrut":c},"ie":i}`,
+  `{"fix":{"defs":[{"body":b,"name":n,"rarg":k,"relevance":..,"type":t}],"idx":k},"ie":i}`, same `cofix`,
+  `{"ie":i,"unsupported":null}` (printed for tVar/tEvar/primitives by the total printer; no parser accepts it).
+  Binder names in `names` arrays are name ids (anonymous = 0) with relevance carried in a
+  parallel structure: each entry is `{"name":n,"relevance":..}` with `relevance` optional.
+- header/decls: `{"univs":{"cstrs":[{"l":a,"r":b,"type":"le"|"eq"}],"levels":[l..]}}`
+  (levels and constraint sides are level ids), `{"retro":{"array":n|null,"float":n|null,"int":n|null,"string":n|null}}`,
+  `{"rconst":{"body":e|null,"name":n,"relevance":..,"type":e,"univs":U}}`,
+  `{"rinductive":{"bodies":[IB],"finite":"finite"|"cofinite"|"bifinite","name":n,"npars":p,"params":CTX,"univs":U,"variance":null|[..]}}`
+  with `U = "mono" | {"poly":{"cstrs":[C],"names":[{"name":n,"relevance":..}]}}`,
+  `IB = {"ctors":[CB],"indices":CTX,"kelim":"sprop"|"prop"|"any","name":s,"projs":[PB],"relevance":..,"sort":e,"type":e}`,
+  `CB = {"args":CTX,"arity":k,"indices":[e..],"name":s,"type":e}`, `PB = {"name":s,"relevance":..,"type":e}`,
+  `CTX = [{"body":e|null,"name":n,"relevance":..,"type":e}]` in stored (newest-first) order.
+  Declarations oldest first; all names/levels/exprs a declaration references are emitted
+  before it (post-order).
+- Lean readers reading a Rocq file: meta skipped, shared records parsed with Lean meaning,
+  first Rocq-only tag fails cleanly.
+
+---------------------------------------------------------------------------------------
+## 2. Files (final layout)
+
+export/theories (library `MetaRocq.Export`; `export/_RocqProject.in` lists them in this order)
+- `ExportJson.v`        WP1  json type, printer, parser, lines, escaping lemmas
+- `ExportJsonCodec.v`   WP2  jcodec/fcodec and combinators
+- `ExportAtoms.v`       WP3  names (kername/binder encoding), levels, universes, sorts, instances,
+                             constraints, univdecl, contextset, retro, enums (rewrite)
+- `ExportTerm.v`        WP4  three tables, nodes, line step, memoized printer, term theorems
+- `ExportEnv.v`         WP5  header, declarations, env theorems, env_equiv decision
+- `ExportTests.v`       WP5b computational tests (adapted)
+- `LeanAst.v`           WP7  Lean 3.1 AST and `lean_wf`
+- `LeanFormat.v`        WP7  `parse_lean`, `print_lean`, theorems
+- `LeanQuotient.v`      WP8  port of quotient_template.ml
+- `LeanTranslate.v`     WP8  port of lean_export.ml checks + direct_template.ml (unverified)
+- `ImportUnified.v`     WP9  dialect detection, `import_env_fuel`, theorems
+Deleted: `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`.
+- `export/FORMAT.md`    WP5b the dialect specification (section 1 expanded, with examples)
+
+safechecker/theories
+- `TemplateExportSupport.v` WP5 (app-invariant lemmas), `TemplateExportPipeline.v` WP9 (unified entry)
+
+pipeline/
+- `Driver.v` (extraction of `run_checker_sprop/prop` at `infinite_fuel`, `reprint`, `bisect`), `Inputs.v` (tests/manifest, `.ndjson`),
+  `main.ml`, `shell.ml`, `export_tests.ml`, `run_tests.sh`, `Makefile`, `tests/lean/*.ndjson` (fixtures)
+tools/lean-template-import/
+- `README.md`, `run.sh`, `build.sh` (repointed to `pipeline/checker.exe`), `tests/test_import.py` (ported);
+  the OCaml sources `lean_export.ml`, `direct_template.ml`, `template_util.ml`, `quotient_template.ml`, `main.ml` are deleted
+  once WP10 passes (keep until then for differential testing). `yojson` is no longer needed.
+
+---------------------------------------------------------------------------------------
+## 3. Work packages
+
+Dependencies: WP0 -> WP1 -> WP2 -> {WP3 -> WP4 -> WP5 -> WP5b -> WP6, WP7 -> WP8} -> WP9 -> WP10 -> WP11 (optional).
+WP7/WP8 run in parallel with WP3-WP6.
+
+### WP1  Verified JSON layer — `export/theories/ExportJson.v`  (dep: WP0)
+Definitions
+```
+Inductive json := JNull | JBool (b : bool) | JNum (n : N) | JStr (s : string)
+                | JArr (l : list json) | JObj (kvs : list (string * json)).   (* order preserved, duplicates allowed *)
+Definition escape_string (s : string) (rest : string) : string.      (* Lean escaping, prepend *)
+Definition print_json (j : json) (rest : string) : string.           (* compact, keys as given, prepend *)
+Definition print_line (j : json) (rest : string) : string := print_json j (String "010" rest).
+Definition print_lines (js : list json) : string := fold_right print_line "" js.
+Definition parse_json (s : string) : option (json * string).         (* lenient: whitespace, all escapes incl. \uXXXX
+                                                                        and surrogate pairs -> UTF-8, lone surrogates rejected;
+                                                                        no fractions/exponents/negatives; stops after the value *)
+Definition parse_line (s : string) : option (json * string).         (* value, optional whitespace, "\n" *)
+Definition parse_lines (s : string) : option (list json).            (* skips blank lines *)
+```
+Implementation notes: recursion on the input length as a structural measure (an extra
+`nat` argument equal to `String.length s`; not user-facing); the printer is a
+prepend-style function so lines are built once and appended (`print_json j (l ++ rest) =
+print_json j l ++ rest` style lemma `print_json_app`). Tree depth is small; direct
+recursion is fine (no stack machine needed).
+Theorems
+```
+Lemma unescape_escape s rest : unescape (escape_string s rest) = Some (s, rest).   (* internal *)
+Theorem parse_print_json j rest : rest = "" \/ starts_with_ws_or_newline rest -> parse_json (print_json j rest) = Some (j, rest).
+Theorem parse_print_line j rest : parse_line (print_line j rest) = Some (j, rest).
+Theorem parse_print_lines js : parse_lines (print_lines js) = Some js.
+Theorem parse_lines_print_lines_parse s js : parse_lines s = Some js -> parse_lines (print_lines js) = Some js.   (* corollary *)
+```
+Acceptance: theorems above; `Example`s by `vm_compute` for the escaping golden cases
+(string containing `"`, `\`, LF, CR, byte 0x01 -> `\u0001`, byte 0x1f -> `\u001f`, 0x7f raw,
+UTF-8 "λ" raw) matching `Lean.Json.compress` output (generate the expected strings once with
+`lean --run` on toolchain v4.34.1 and paste them); whitespace-tolerant parse of
+Python-formatted `{"a": 1, "b": [2, 3]}`; `é` decodes to the two UTF-8 bytes.
+
+### WP2  Record codecs — `export/theories/ExportJsonCodec.v`  (dep: WP1)
+```
+Record jcodec {B A} (R : B -> A -> Prop) := { jenc : B -> json; jdec : json -> option A;
+  jenc_dec : forall b a, R b a -> jdec (jenc b) = Some a }.
+Record fcodec {B A} (R : B -> A -> Prop) := { fkeys : list string;               (* static, strictly sorted: checked by eq_refl *)
+  fenc : B -> list (string * json); fdec : list (string * json) -> option A;
+  fenc_keys : forall b, sublist (map fst (fenc b)) fkeys;                         (* hence sorted, duplicate-free *)
+  fdec_ext : forall b a kvs, R b a -> (forall k, In k fkeys -> assoc k kvs = assoc k (fenc b)) -> fdec kvs = Some a }.
+```
+`assoc` = first occurrence; `fdec_ext` gives order-insensitivity and tolerance of unknown
+keys in one statement. Combinators (all with their `*_dec` lemmas): `c_field k c`,
+`c_ofield k c default` (key absent <-> default), `c_fpair` (disjoint key lists, merged
+sorted), `c_object : fcodec R -> jcodec R` (`jenc b = JObj (fenc b)`), `c_tagged tag c`
+(`{tag: payload}` objects), `c_list`, `c_option` (`null`), `c_enum`, `c_nat`/`c_N`,
+`c_string`, `c_bool`, `c_view`/`c_canon`/`c_weaken` (same roles as today's `ExportCodec.v`).
+Acceptance: all lemmas; every encoder's key list is a literal checked `Sorted` by `eq_refl`.
+
+### WP3  Atoms — `export/theories/ExportAtoms.v` (rewrite)  (dep: WP2)
+```
+Inductive lcomp := LStr (s : string) | LNum (n : N).   Definition lname := list lcomp.   (* root first *)
+Definition encode_kn : kername -> lname.   Definition decode_kn : lname -> option kername.
+Theorem decode_kn_encode_kn kn : decode_kn (encode_kn kn) = Some kn.
+Definition encode_binder : name -> lname.  Definition decode_binder : lname -> option name.
+Theorem decode_binder_encode_binder n : decode_binder (encode_binder n) = Some n.
+Inductive llevel := LZero | LSucc (l : N) | LMax (a b : N) | LIMax (a b : N) | LParam (n : N).   (* syntactic, by id *)
+Definition level_leaf : lname -> option Level.t.       (* [LStr s] -> level s; [LNum n] -> lvar n *)
+Definition chain_of_universe : Universe.t -> list (Level.t * nat)   (* = elements *)
+Definition universe_of_chain : list (Level.t * nat) -> option Universe.t := universe_of_list.
+Theorem universe_chain_roundtrip u : universe_of_chain (chain_of_universe u) = Some u.      (* via universe_of_list_elements *)
+Definition sort_leaves : Sort.t -> option (list (Level.t * nat))   (* sType u -> map (fun (l,k) => (l,k+1)) (elements u); sSProp -> Some [] meaning `sort 0`; sProp -> None (Rocq-only) *)
+Definition sort_of_leaves : list (Level.t * nat) -> option Sort.t  (* [] -> sSProp; all k>=1 -> sType (universe_of_list (map pred)) *)
+Theorem sort_leaves_roundtrip s : s <> Sort.sProp -> exists ls, sort_leaves s = Some ls /\ sort_of_leaves ls = Some s.
+```
+Plus `canon_cstrs/canon_levels/canon_univdecl/canon_contextset` and their `Equal` lemmas
+kept verbatim; enums as `c_enum` (relevance, cast_kind, finite, kelim, constraint type,
+variance, binderInfo with lenient decode). The table-level emission/parsing of names and
+levels (which assigns ids) lives in WP4; WP3 is pure data.
+Acceptance: the theorems above; `Example`s: `encode_kn (MPdot (MPbound ["M"] "X" 3) "N", "c")`
+and `(MPfile ["Datatypes";"Init";"Corelib"], "7")` decode back; a name with zero or two
+`LNum` decodes to `None`.
+
+### WP4  Terms — `export/theories/ExportTerm.v`  (dep: WP3)
+State
+```
+Record table := { tb_names : PositiveMap.t lname; tb_next_name : N;
+                  tb_levels : PositiveMap.t llevel; tb_next_level : N;
+                  tb_exprs : PositiveMap.t term; tb_next_expr : N }.
+Record wstate := { w_names : PositiveMap.t (list (lcomp * N));   (* memo: prefix id -> children (component, id) *)
+                   w_levels : list (llevel * N);                   (* memo *)
+                   w_next_name w_next_level w_next_expr : N; w_out : list json }.
+```
+`exportable` strengthened: `tApp f args => negb (isApp f) && negb (null args) && exportable f && forallb exportable args`;
+`tVar/tEvar/tInt/tFloat/tString/tArray` false; `tSort sProp` stays exportable (Rocq-only record).
+Line step `parse_term_line tb (j : json) : option table` dispatches on the top-level key
+set: `in` (name record -> table, checks `pre` earlier, id fresh and >= 1), `il` (level
+record, checks refs, id >= 1), `ie` (expr record: shared or Rocq-only tag; `app` builds
+`mkApp F a`; `sort` via `sort_of_leaves` after flattening through `tb_levels`; `const`
+resolves `name` via `decode_kn`, `us` via `universe_of_chain` per level id).
+Printer `print_term t ws : wstate * N` emits children first; `emit_name : lname -> wstate -> wstate * N`
+walks the memo (`w_names`) component by component, emitting only missing prefixes;
+`emit_level : llevel -> ...` likewise; `emit_universe`, `emit_sort`.
+Generic line machinery kept: `run step st (s : string) : option S` lexes ONE line at a time
+(`parse_line`) and steps (structural on the string length), `Runs st L st' := forall rest, run st (L ++ rest) = run st' rest`
+for printed line blocks `L` (every printed line ends in `\n`, so `parse_line` is prefix-stable),
+`prints` as today extended with the memo invariant
+`memo_ok ws tb := (forall p c i, child w_names p c = Some i -> lookup_name tb i = Some (lookup_name tb p ++ [c])) /\ (forall l i, In (l,i) w_levels -> lookup_level tb i = Some l)`,
+preserved by `table_ext` exactly like `lookup_rel`.
+Theorems (unchanged names, now over JSON lines)
+```
+Theorem parse_print_term_file t : exportable t = true -> parse_term_file (print_term_file t) = Some t.
+Theorem parse_term_file_exportable s t : parse_term_file s = Some t -> exportable t = true.
+Theorem parse_print_term_file_checked t s : print_term_file_checked t = Some s -> parse_term_file s = Some t.
+```
+Acceptance: theorems; `ExportTests.every_constructor_roundtrip`-style examples including a
+term with the same kername used twice (memo: the second `const` line reuses ids; the file
+has exactly one `in` line per distinct prefix), a sort `max(u+1, Set)` and an instance
+containing an algebraic universe; `tApp (tApp f [a]) [b]` and `tApp f []` are not exportable
+and `print_term_file_checked` refuses them; `{"ie":0,"sort":0}` parses to `tSort sSProp`;
+a file with `{"ie":0,"sort":1}` where level 1 is `param` of a two-component name is rejected;
+`binderInfo:"implicit"` and `nondep:true` are accepted.
+
+### WP5  Environments — `export/theories/ExportEnv.v`, `safechecker/theories/TemplateExportSupport.v`  (dep: WP4)
+`ExportEnv.v`: header lines (`meta`, `univs`, `retro`), `rconst`/`rinductive` as fcodecs,
+`rstate` with a header phase, `print_env`, `parse_env`, `print_env_checked`, `canon_env`,
+`env_equiv`, `env_equiv_dec` (by comparing printed strings). Theorems, same statements as today:
+```
+Theorem parse_print_env_canon Σ : exportable_env Σ = true -> parse_env (print_env Σ) = Some (canon_env Σ).
+Theorem parse_print_env Σ : exportable_env Σ = true -> exists Σ', parse_env (print_env Σ) = Some Σ' /\ env_equiv Σ Σ'.
+Corollary print_env_injective Σ1 Σ2 : exportable_env Σ1 = true -> exportable_env Σ2 = true -> print_env Σ1 = print_env Σ2 -> env_equiv Σ1 Σ2.
+Theorem env_equiv_dec_spec Σ Σ' : exportable_env Σ = true -> exportable_env Σ' = true -> env_equiv_dec Σ Σ' = true <-> env_equiv Σ Σ'.
+Theorem parse_print_env_checked Σ s : print_env_checked Σ = Some s -> parse_env s = Some (canon_env Σ).
+Theorem parse_env_exportable s Σ : parse_env s = Some Σ -> exportable_env Σ = true.
+Corollary parse_print_parse s Σ : parse_env s = Some Σ -> parse_env (print_env Σ) = Some (canon_env Σ).
+Theorem parse_env_dialect s Σ : parse_env s = Some Σ -> detect_dialect s = Some DRocq.   (* needs ImportUnified's detect_dialect; place in WP9 if circular *)
+```
+`TemplateExportSupport.v`: add
+```
+Definition app_shaped (t : Ast.term) : bool := match t with Ast.tApp g gs => negb (isApp g) && negb (null gs) | _ => true end.
+Lemma mkApps_app_shaped f l : app_shaped f = true -> app_shaped (Ast.mkApps f l) = true.
+Lemma exportable_mkApps f args : app_shaped f = true -> exportable (Ast.mkApps f args) = exportable f && forallb exportable args.
+Lemma trans_app_shaped t : app_shaped (trans t) = true.
+Lemma abstract_inductive_block_app_shaped kn ninds k u t : app_shaped t = true -> app_shaped (abstract_inductive_block kn ninds k u t) = true.
+```
+and re-prove `trans_supported`, `abstract_inductive_block_supported`, `checked_trans_supported`
+(statements unchanged). Budget 150-300 lines.
+Acceptance: all theorems; `make` of safechecker green.
+
+### WP5b  Tests and specification  (dep: WP5)
+- `export/theories/ExportTests.v`: adapt `term_roundtrip`/`env_roundtrip` to compare printed
+  strings; keep all quoted environments (nat, add, vector, le_trans, point, universes,
+  mutual, cofix, inverted); add the WP4 examples; negative examples: forward reference,
+  duplicate id, id 0 for `in`, `imax` in a sort, missing dialect, wrong dialect version,
+  Lean-style `{"def":...}` line in a Rocq file (parse error).
+- `export/FORMAT.md`: the normative specification of section 1 with one example per record,
+  the Lean-reader rule, the name encoding, the sort shift, id rules, and the versioning policy
+  (`dialect.version` bumps on any incompatible change; `format.version` tracks lean4export).
+
+### WP6  Pipeline switch  (dep: WP5b)
+- `pipeline/Inputs.v`: tests written as `tests/<name>.ndjson`; manifest unchanged in shape.
+- `pipeline/run_tests.sh`: `.r4a` -> `.ndjson`; keep the fixpoint check (output re-run must be
+  byte-identical); negative tests: truncated file, garbled file, and EVERY file in
+  `pipeline/tests/lean/*.ndjson` (the two lean4export fixtures copied from
+  `tools/lean-template-import/tests/`) must give PARSE ERROR with the Rocq-only entry
+  (`checker.exe --rocq`, see WP10) ; wrap each run in `timeout 300`.
+- `pipeline/Driver.v`, `main.ml`, `shell.ml`: unchanged except names (still `infinite_fuel`);
+  `export_tests.exe` prints `.ndjson`.
+Acceptance: `make -C pipeline test`: the same 30 verdicts as before WP1 (manifest), fixpoint
+property on every ACCEPT, negative tests PARSE ERROR, Lean fixtures PARSE ERROR under the Rocq
+parser; peak memory/time on `synthetic_2000` within 3x of the WP0 gate numbers (memo names/levels).
+
+### WP7  Lean 3.1 AST, parser, printer — `export/theories/LeanAst.v`, `LeanFormat.v`  (dep: WP2; parallel to WP3-6)
+AST (ids kept, resolution is the translator's job):
+```
+Inductive lname_rec := LNStr (pre : N) (s : string) | LNNum (pre : N) (i : N).
+Inductive llevel_rec := LLSucc (l : N) | LLMax (a b : N) | LLIMax (a b : N) | LLParam (n : N).
+Inductive binfo := BDefault | BImplicit | BStrictImplicit | BInstImplicit.
+Inductive lexpr_rec := LEBVar (n : N) | LESort (l : N) | LEConst (n : N) (us : list N) | LEApp (f a : N)
+  | LELam (n ty body : N) (bi : binfo) | LEPi (n ty body : N) (bi : binfo) | LELet (n ty val body : N) (nondep : bool)
+  | LEProj (tn : N) (idx : N) (s : N) | LENat (s : string) | LEStr (s : string) | LEMData (data : list (string * json)) (e : N).
+Inductive hints := HAbbrev | HOpaque | HRegular (n : N).   Inductive safety := SUnsafe | SSafe | SPartial.
+Record laxiom := { ax_name : N; ax_levelParams : list N; ax_type : N; ax_isUnsafe : bool }.
+Record ldef := { def_name; def_levelParams; def_type; def_value : N; def_hints : hints; def_safety : safety; def_all : list N }.
+Record lthm := { thm_name; thm_levelParams; thm_type; thm_value; thm_all }.
+Record lopaque := { op_name; op_levelParams; op_type; op_value; op_isUnsafe : bool; op_all }.
+Inductive quot_kind := QType | QCtor | QLift | QInd.   Record lquot := { q_name; q_levelParams; q_type; q_kind }.
+Record linductive_val := { iv_name; iv_levelParams; iv_type; iv_numParams; iv_numIndices : N; iv_all : list N; iv_ctors : list N;
+  iv_numNested : N; iv_isRec iv_isUnsafe iv_isReflexive : bool }.
+Record lctor_val := { cv_name; cv_levelParams; cv_type; cv_induct; cv_cidx; cv_numParams; cv_numFields : N; cv_isUnsafe : bool }.
+Record lrec_rule := { rr_ctor : N; rr_nfields : N; rr_rhs : N }.
+Record lrec_val := { rv_name; rv_levelParams; rv_type; rv_all; rv_numParams; rv_numIndices; rv_numMotives; rv_numMinors : N;
+  rv_rules : list lrec_rule; rv_k : bool; rv_isUnsafe : bool }.
+Inductive ldecl := LAxiom (a : laxiom) | LDef (d : ldef) | LThm (t : lthm) | LOpaque (o : lopaque) | LQuot (q : lquot)
+  | LInductive (types : list linductive_val) (ctors : list lctor_val) (recs : list lrec_val).
+Inductive lline := LName (id : N) (r : lname_rec) | LLevel (id : N) (r : llevel_rec) | LExpr (id : N) (r : lexpr_rec) | LDecl (d : ldecl).
+Record lfile := { lf_meta : list (string * json); lf_lines : list lline }.
+Definition lean_wf (f : lfile) : bool.   (* meta: format.version = "3.1.0" and no format.dialect key; in/il ids >= 1;
+                                            ids unique per table; every reference points to an earlier id of the right table
+                                            (0 allowed for in/il refs); LENat string is decimal *)
+Definition parse_lean (s : string) : option lfile.   (* first line meta (exactly one), then records; rejects dialect key;
+                                                        natVal integer accepted and stored as its decimal string;
+                                                        unknown keys inside tag objects ignored; unknown top-level key set -> None *)
+Definition print_lean (f : lfile) : string.          (* meta printed raw; records canonical, sorted keys, natVal string *)
+```
+Theorems
+```
+Theorem parse_print_lean f : lean_wf f = true -> parse_lean (print_lean f) = Some f.
+Theorem parse_lean_wf s f : parse_lean s = Some f -> lean_wf f = true.
+Corollary lean_parse_print_parse s f : parse_lean s = Some f -> parse_lean (print_lean f) = Some f.
+```
+Fixtures: `pipeline/tests/lean/DirectImport.ndjson`, `QuotImport.ndjson` (copied from upstream),
+and a hand-written `pipeline/tests/lean/Features.ndjson` covering `mdata` (lean4export only emits
+it with `--export-mdata`), `nondep:true`, `natVal`, `strVal`, `imax`, `num` names, all four
+`binderInfo`s, all `hints`/`safety` variants, `axiom`, `opaque`, `quot`, sparse ids, and
+Python-style whitespace plus `é` escapes (byte-identity not required for this one).
+Acceptance: theorems; `checker.exe --reprint` (WP10) on the two lean4export fixtures is
+byte-identical (`cmp`); on `Features.ndjson` reprint∘parse is a fixpoint after one round.
+
+### WP8  Translator port — `export/theories/LeanQuotient.v`, `LeanTranslate.v`  (dep: WP7; unverified)
+Port of `lean_export.ml` (the semantic checks of `read`: single meta, unsafe/partial declined,
+duplicate/misnamed declarations, quotient names/arities, unknown ids, duplicate universe
+parameters) and `direct_template.ml` (+ `template_util.ml`, `quotient_template.ml`) to Rocq,
+in the Partial library's `orec` monad (`From Partial Require Import Util Monad Partial PFix Effects`,
+`From MetaRocq.SafeChecker Require Import PartialFixpoint`):
+```
+Inductive ires (A : Type) := IOk (a : A) | IReject (msg : string) | IDecline (msg : string).
+Record istate := { st_symbols : SymMap.t symbol;   (* keyed by the JSON rendering of the Lean name, as upstream's kn *)
+  st_globals : KernameMap.t global_decl; st_busy st_done : KernameSet.t; st_decls : global_declarations }.
+(* one call type for the two mutually recursive clusters of direct_template.ml *)
+Inductive call :=
+  | CWhnf (st : istate) (t : term) | CApplyType (st : istate) (ty : term) (args : list term)
+  | CInfer (st : istate) (ctx : context) (t : term) | CSort (st : istate) (ctx : context) (t : term)
+  | CAnnotate (st : istate) (ctx : context) (t : term) | CProject (st : istate) (ctx : context) (k : nat) (c : term)
+  | CTranslate (st : istate) (env : uenv) (e : N) | CReference (st : istate) (n : lname) (us : list Sort.t)
+  | CEnsure (st : istate) (n : lname) (mask : N)
+  | CBuildQuot .. | CBuildInductive .. | CBuildRecursor .. | CImport (st : istate) (decls : list ldecl).
+Definition answer (c : call) : Type := (* term | Sort.t | global_env | unit ... per constructor *).
+Definition ret (c : call) : Type := ires (answer c * istate).
+Definition step (c : call) : orec call ret (ret c) :=  (* body of each upstream function; recursive calls are
+  `r ← call (CWhnf st t) ;;` (MonadNotations); `ires` threading by a local bind; list iterations are
+  structural folds in the orec monad *) ...
+Definition run_call (c : call) : partial (ret c) := computational_pfix step c.
+Definition import_lean (f : lfile) : partial import_result :=
+  match resolve f with                            (* lean_export.ml checks; pure, total *)
+  | IReject m => p_ret (ImportRejected m) | IDecline m => p_ret (ImportDeclined m)
+  | IOk (st, decls) => p_map (fun r => match r with IOk (Σ, _) => ImportOk Σ | IReject m => ImportRejected m | IDecline m => ImportDeclined m end)
+                             (run_call (CImport st decls)) end.
+```
+Everything else is an exact port: the `tVar "projection:<json name>:<k>"` placeholder,
+kername scheme `(MPfile ["LeanDirect"], render(name) ++ "@" ++ mask)`, `LeanDirectQuotSignatures`,
+`Nat` literals <= 100000 expanded to `S` chains, strings/mutual/nested declined, 12-universe
+limit, `mdata` looked through, result `{| universes := empty; declarations := ...; retroknowledge := empty |}`.
+No budget: upstream's `tick`/10M steps are dropped. Extraction: `computational_pfix` erases
+to a `let rec` (`Wf.Fix`); `orec_inst` extracts to a plain recursive interpreter of the call
+tree (one allocation per call; fine at fixture/tutorial scale). First acceptance step: inspect
+`pipeline/extracted/PartialFixpoint.ml` and `PFix.ml` and confirm `computational_image` and
+`orec_inst` are plain `let rec`s whose proof arguments are `__`; if not, rewrite the cluster
+with structural `fuel` run at `infinite_fuel` (section 0).
+Acceptance: on the two fixtures and every mutation of `test_import.py`, the same exit code as
+the upstream OCaml importer (differential run of the old `tools/lean-template-import` build if
+available, else the expected values hard-coded in the ported script), with timeouts counted
+as REJECT; no theorem.
+
+### WP9  Unified entry and pipeline soundness — `export/theories/ImportUnified.v`, `safechecker/theories/TemplateExportPipeline.v`  (dep: WP5, WP7, WP8)
+```
+Inductive dialect := DRocq | DLean.
+Definition detect_dialect (s : string) : option dialect.     (* first line parses as {"meta":...}; DRocq iff meta.format.dialect present *)
+Inductive import_result := ImportOk (Σ : Ast.Env.global_env) | ImportParseError | ImportDeclined (msg : string) | ImportRejected (msg : string).
+Definition import_env (s : string) : partial import_result :=
+  match detect_dialect s with
+  | Some DRocq => p_ret (match parse_env s with Some Σ => ImportOk Σ | None => ImportParseError end)
+  | Some DLean => match parse_lean s with Some f => import_lean f | None => p_ret ImportParseError end
+  | None => p_ret ImportParseError end.
+Theorem dialects_disjoint s Σ f : parse_env s = Some Σ -> parse_lean s = Some f -> False.
+Theorem import_env_rocq s Σ : parse_env s = Some Σ -> import_env s ↦ ImportOk Σ.
+Theorem import_env_lean s f : parse_lean s = Some f -> import_env s ≈ import_lean f.          (* partial_eq *)
+Theorem import_env_parse_error s : parse_env s = None -> parse_lean s = None -> import_env s ↦ ImportParseError.
+Corollary import_env_print Σ : exportable_env Σ = true -> import_env (print_env Σ) ↦ ImportOk (canon_env Σ).
+```
+(`import_env` is `partial` only because of the translator; on the Rocq dialect it is `p_ret`.
+The executable evaluates `value (import_env s) __`, see WP10; `import_lean` recurses directly.)
+
+Pipeline, extracted entry (replaces `checker_main_bounded`):
+```
+Inductive checker_outcome := CheckParseError | CheckDeclined (msg : string) | CheckImportRejected (msg : string)
+  | CheckRejected | CheckAccepted (out : string).
+Definition outcome_of_import {cf} (res : elaboration_resources cf) (r : import_result) : checker_outcome :=
+  match r with
+  | ImportOk raw => match check_template_environment_bounded res raw with Some result => export_checked result | None => CheckRejected end
+  | ImportParseError => CheckParseError | ImportDeclined m => CheckDeclined m | ImportRejected m => CheckImportRejected m end.
+Definition unified_main_bounded {cf} (res : environment_resources cf) (fuel : nat) (s : string)
+    (h : defined (import_env s)) : checker_outcome :=
+  outcome_of_import (resources_at_fuel res fuel) (value (import_env s) h).
+Definition exported_check raw result Σt out : Prop :=   (* today's conjuncts plus *)
+  ... /\ out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ env_equiv Σt (canon_env Σt)
+  /\ detect_dialect out = Some DRocq /\ import_env out ↦ ImportOk (canon_env Σt).
+Theorem unified_main_bounded_sound {cf} res fuel s h out : unified_main_bounded res fuel s h = CheckAccepted out ->
+  exists raw result Σt, import_env s ↦ ImportOk raw
+    /\ check_template_environment_bounded (resources_at_fuel res fuel) raw = Some result /\ exported_check raw result Σt out.
+Lemma unified_main_bounded_parse_error {cf} res fuel s h : unified_main_bounded res fuel s h = CheckParseError <-> import_env s ↦ ImportParseError.
+Lemma unified_main_bounded_rocq {cf} res fuel s Σ h : parse_env s = Some Σ ->
+  unified_main_bounded res fuel s h = outcome_of_import (resources_at_fuel res fuel) (ImportOk Σ).
+```
+Pipeline, proof-level fuel-free entry (replaces `checker_main`; not extracted):
+```
+Definition unified_main {cf} (res : environment_resources cf) (s : string) : partial checker_outcome :=
+  p_bind (import_env s) (fun r => match r with
+    | ImportOk raw => p_bind (check_template_environment res raw) (fun result => p_ret (export_checked result))
+    | ImportParseError => p_ret CheckParseError | ImportDeclined m => p_ret (CheckDeclined m) | ImportRejected m => p_ret (CheckImportRejected m) end).
+Theorem unified_main_sound {cf} res s out : unified_main res s ↦ CheckAccepted out ->
+  exists raw result Σt, import_env s ↦ ImportOk raw /\ check_template_environment res raw ↦ result /\ exported_check raw result Σt out.
+Theorem unified_main_run {cf} res fuel s h out : unified_main_bounded res fuel s h = CheckAccepted out -> defined (unified_main res s) /\ unified_main res s ↦ CheckAccepted out.
+   (* via check_template_environment_defined; note FuelSearch: the partial run may pick an earlier fuel and a different
+      certificate, so only "defined" and the outcome constructor are related, not the printed output, unless
+      export_checked is shown fuel-independent; state the weaker `defined (unified_main res s)` if the second conjunct resists *)
+Theorem unified_main_defined_bounded {cf} res s (h : defined (unified_main res s)) :
+  exists fuel h', unified_main_bounded res fuel s h' = value (unified_main res s) h.   (* via check_template_environment_run *)
+```
+`export_checked` is unchanged (`trans_global_env` of the certificate; `None` unreachable by
+`checked_trans_global_env`).
+Acceptance: all theorems; `Example` by `vm_compute`: `detect_dialect` on the two fixture
+first lines is `Some DLean`, on `print_env quoted_nat.1` is `Some DRocq`;
+`unified_main_bounded unbounded_quoted_resources 1000 (print_env quoted_nat.1) _` computes to
+`CheckAccepted _` (`vm_compute`; the `defined` proof for the Rocq dialect is `I`-like from `p_ret`).
+
+### WP10  Executable, CLI, tests  (dep: WP9)
+`pipeline/Driver.v` (as today, generalized):
+```
+Parameter infinite_fuel : nat.  Extract Constant infinite_fuel => "let rec f = Datatypes.S f in f".
+Definition run_checker_sprop (s : string) : defined (import_env s) -> checker_outcome :=
+  unified_main_bounded executable_sprop_resources infinite_fuel s.      (* same for prop *)
+Definition reprint (s : string) : option string.           (* Rocq: parse_env then print_env; Lean: parse_lean then print_lean *)
+Definition bisect_sprop (s : string) : defined (import_env s) -> option (nat * string).   (* binary search over declaration prefixes
+                                                             with check_template_environment_bounded at infinite_fuel; plain code, no theorem *)
+Separate Extraction run_checker_sprop run_checker_prop reprint bisect_sprop bisect_prop export_tests.
+```
+Extracted types: `string -> __ -> checker_outcome`; the trusted shell passes the erased
+definedness proof `__` (the Partial library's own extraction pattern, `Partial/Examples.v`).
+`pipeline/main.ml` (trusted shell): `checker.exe [--sprop|--prop] [--rocq|--lean] [--bisect] [--reprint] INPUT [OUTPUT]`.
+`--rocq`/`--lean` force a dialect (tests: a Lean file under `--rocq` must be DECLINED); default: detect.
+Verdict words and exit codes: `ACCEPT` 0 (OUTPUT written if given), `REJECT` 1 (`CheckRejected`
+or `CheckImportRejected`, message on stderr), `DECLINED` 2 (`CheckParseError`, printed as
+`PARSE ERROR`, and `CheckDeclined` with its message), usage 3. `--reprint`: writes the reprint
+to OUTPUT, exit 0, or 2. `--bisect` on REJECT prints "First failing declaration #k: name".
+No `--fuel`; `METALEAN_FUEL` and `METALEAN_CONVERSION` are ignored with a warning.
+`pipeline/run_tests.sh`: every run wrapped in `timeout ${R4A_TIMEOUT:-300}`; exit 124 is
+reported as TIMEOUT and counts as a failure (no test is expected to time out).
+`tools/lean-template-import/run.sh`/`build.sh` become thin wrappers around `make -C pipeline`
+and `pipeline/checker.exe` (no arena extraction, no `yojson`); `README.md` updated (no fuel,
+exit codes, dialect, timeouts). `tests/test_import.py` ported: executable =
+`pipeline/checker.exe`, `--bisect` kept, `MetaLean conversion` assertion dropped,
+`TimeoutExpired` reported as a failure, expectations unchanged; add cases: each fixture with
+`--rocq` -> 2; `print_env` output of a Rocq test with `--lean` -> 2; byte-identical `--reprint`
+of the two fixtures; a Rocq-dialect file whose meta lacks `dialect` -> 2.
+Acceptance: `make -C pipeline test` green (WP6 criteria + the new Lean cases: both fixtures
+ACCEPT, their outputs are Rocq dialect and re-check to byte-identical output); `python3 -I
+tools/lean-template-import/tests/test_import.py pipeline/checker.exe` all PASS with the same
+exit codes as upstream (section 0); old OCaml importer sources removed; tutorial differences
+(if the arena is available) listed in the commit message.
+
+### WP11  Optional  (dep: WP10)
+- Term memoization in the verified printer (DAG output), with `prints` extended as for names.
+- `import_env_lines : list string -> ...` with `concat_lines` lemma if memory on large Lean
+  exports becomes an issue (shell splits lines).
+- `rocq_lines_shared`: a test (not a theorem) that every shared record of a Rocq output is
+  accepted by lean4export's `Export/Parse.lean` up to the first Rocq-only tag.
+
+---------------------------------------------------------------------------------------
+## 4. Theorem inventory (what must exist at the end)
+JSON: `parse_print_json`, `parse_print_line`, `parse_print_lines`, `parse_lines_print_lines_parse`.
+Atoms: `decode_kn_encode_kn`, `decode_binder_encode_binder`, `universe_chain_roundtrip`, `sort_leaves_roundtrip`, canon `Equal` lemmas.
+Terms: `parse_print_term_file`, `parse_term_file_exportable`, `parse_print_term_file_checked`.
+Envs: `parse_print_env_canon`, `parse_print_env`, `print_env_injective`, `env_equiv_dec_spec`, `parse_print_env_checked`, `parse_env_exportable`, `parse_print_parse`.
+Support: `exportable_mkApps` (conditional), `trans_app_shaped`, `trans_supported`, `checked_trans_supported`.
+Lean: `parse_print_lean`, `parse_lean_wf`, `lean_parse_print_parse`.
+Unified: `dialects_disjoint`, `import_env_rocq`, `import_env_lean`, `import_env_parse_error`, `import_env_print`.
+Pipeline: `unified_main_bounded_sound` (the extracted program), `unified_main_bounded_parse_error`, `unified_main_bounded_rocq`, `unified_main_sound`, `unified_main_run`, `unified_main_defined_bounded` (proof-level `partial` entry); reused from upstream: `check_template_environment_run/defined/sound`.
+
+## 5. Risks and notes for implementers
+- WP0 is the largest risk (upstream +65k/-34k); do not start WP1 before the gate.
+- Reuse estimate: ~50% of `ExportTerm.v` proofs, ~70% of `ExportEnv.v`; the `enc_app`
+  prepend lemmas disappear (JSON values are trees); `prints` gains the memo invariant.
+- `Instance.t` in this fork is `list Universe.t`; `const.us` entries are max-chains.
+- `tLetIn na def ty body` vs Lean `letE{type,value,body}`: field order differs; map by name.
+- Lean fixtures never contain `mdata`/`nondep:true` (lean4export strips them by default).
+- lean4export's reader requires `natVal` to be a string; ours prints strings always.
+- Names of Lean-imported declarations print as `LeanDirect.0.<json>@<mask>`; acceptable.
+- Rejection by the checker is "no certificate found" (fuel exhaustion and typed rejection are
+  not distinguished by `check_template_environment_bounded`); at `infinite_fuel` a run accepts,
+  rejects, or (translator divergence) runs until the harness timeout.
+- Extraction of `partial`/`orec` code produces `Obj.magic` in places (as in the Partial
+  library's own `Examples.v`); the shell supplies `__` for the erased definedness proof of
+  `import_env`. If WP8's extraction check fails, the translator falls back to structural fuel
+  at `infinite_fuel`, and `import_env` becomes total (then `h` arguments disappear).
