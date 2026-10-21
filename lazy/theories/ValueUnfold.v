@@ -464,3 +464,79 @@ Corollary unf_progress : forall v x, twf v -> LazyReadback.trbw v = Some x -> if
 Proof. intros v x Hw Hx Hfl n G E. exact (unf_decline n G v Hw E x Hx Hfl). Qed.
 
 End Decline.
+
+(** ** 6. Monotonicity in the fuel and the table (U4) *)
+
+Section Mono.
+Variables (F F' : flags) (mr : mreadings) (gcode : nat -> il).
+Local Abbreviation unf := (unf F F' mr gcode).
+
+Lemma tles_snoc_one : forall l h h', ILLazyMono.tle h h' -> (h = Tbot -> h' = Tbot) ->
+  ILLazyMono.tles (l ++ [h]) (l ++ [h']).
+Proof.
+  intros l h h' H Hb. apply ILLazyMono.tles_app; [apply tles_refl|]. constructor; [exact H|exact Hb|constructor].
+Qed.
+
+Theorem unf_mono : forall n n' G G' v w, n <= n' -> ILLazyMono.gtle G G' ->
+  unf n G v = Some w -> exists w', unf n' G' v = Some w' /\ ILLazyMono.tle w w'.
+Proof.
+  intros n n' G G' v w Hn HG. revert v w. fix IH 1. intros v w E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+    cbn [unf] in E |- *; try discriminate.
+  - apply ILLazySound.Some_inj in E. subst w. eexists. split; [reflexivity|apply tle_refl].
+  - destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try discriminate.
+    + destruct (f_delta F g); [|discriminate]. apply ILLazySound.Some_inj in E. subst w.
+      eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.apply_mono;
+        [exact Hn|exact HG|apply ILLazyMono.whnf_mono; [exact Hn|exact HG|constructor]|apply tles_refl].
+    + destruct fp as [| f pre [|] | | | | | |]; try discriminate.
+      destruct (unf n G r) as [r'|] eqn:Er; [|discriminate].
+      destruct (IH r r' Er) as (r'' & Er' & Hle). rewrite Er'. destruct (is_bot r') eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot r''); (eexists; split; [reflexivity|constructor]).
+      * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
+        eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.apply_mono;
+          [exact Hn|exact HG|apply tle_refl|].
+        apply ILLazyMono.tles_app; [apply tles_refl|]. constructor; [exact Hle| |apply tles_refl].
+        intros E0. rewrite E0 in Eb. discriminate.
+    + destruct (unf n G sc) as [sc'|] eqn:Esc; [|discriminate].
+      destruct (IH sc sc' Esc) as (sc'' & Esc' & Hle). rewrite Esc'. destruct (is_bot sc') eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc''); (eexists; split; [reflexivity|constructor]).
+      * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
+        eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono;
+          [exact Hn|exact HG| |apply tles_refl].
+        apply (tles_snoc_one []); [exact Hle|]. intros E0. rewrite E0 in Eb. discriminate.
+    + destruct (unf n G sc) as [sc'|] eqn:Esc; [|discriminate].
+      destruct (IH sc sc' Esc) as (sc'' & Esc' & Hle). rewrite Esc'. destruct (is_bot sc') eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc''); (eexists; split; [reflexivity|constructor]).
+      * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
+        eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono;
+          [exact Hn|exact HG| |apply tles_refl].
+        apply tles_snoc_one; [exact Hle|]. intros E0. rewrite E0 in Eb. discriminate.
+Qed.
+
+(** Declining is a property of the value alone. *)
+Theorem unf_none_indep : forall n n' G G' v, unf n G v = None -> unf n' G' v = None.
+Proof.
+  intros n n' G G'. fix IH 1. intros v E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+    cbn [unf] in E |- *; try reflexivity; try discriminate.
+  destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try reflexivity.
+  - destruct (f_delta F g); [discriminate|reflexivity].
+  - destruct fp as [| f pre [|] | | | | | |]; try reflexivity.
+    destruct (unf n G r) as [r'|] eqn:Er; [destruct (is_bot r'); discriminate|]. rewrite (IH r Er). reflexivity.
+  - destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
+  - destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
+Qed.
+
+Corollary unf_none_iff : forall n n' G G' v, unf n G v = None <-> unf n' G' v = None.
+Proof. intros. split; apply unf_none_indep. Qed.
+
+End Mono.
+
+(** ** 7. The δ-off link table (U5) *)
+
+Theorem link_off_ok : forall F mr glob gcode ng n,
+  gtab_ok (ValueOrigin.nodelta F) mr glob (tlink (ValueOrigin.nodelta F) mr gcode ng n).
+Proof.
+  intros F mr glob gcode ng n. apply ILLazySound.tlink_ok. intros g _ Hd.
+  unfold ValueOrigin.nodelta in Hd. cbn in Hd. discriminate.
+Qed.
