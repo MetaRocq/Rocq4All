@@ -1,6 +1,6 @@
 # Progress report
 
-## Direct Template checker: binders, constants and checked outer casts
+## Direct Template checker: binders, constants and nested checked casts
 
 `safechecker/theories/TemplateDirectCheck.v` implements structural inference
 for variables, sorts, products, lambdas, let-bindings, constants and canonical
@@ -12,16 +12,21 @@ inputs. Inferred body-type sorts are obtained only in the proof.
 Constant instances use a certified Boolean decision for declared levels,
 instance length and constraint entailment through the universe graph.
 `template_direct_constant_complete` proves acceptance at consistent instances.
-`TemplateDirectCheckCasts.v` checks chains of outer casts and proves soundness
-up to `template_adaptation`, retaining exact erasures for returned types.
+`TemplateDirectCheckCasts.v` checks casts throughout the supported syntax,
+including inside cast targets. It checks the original terms, then uses
+`direct_cast_view` when checked subterms enter inferred types or contexts.
+The stronger view invariant proves exact erasures for both the checked view
+and its type; subject soundness follows up to `template_adaptation`.
+Existing conversion and exposure proofs are reused unchanged.
 The two plain `option` entry points erase all annotated certificates.
 
-General completeness and the adaptation bridge for nested casts and bare
-inductive/constructor heads remain open, along with the other constructors
+General completeness and adaptations for bare inductive/constructor heads
+remain open, along with the other constructors
 and environment/positivity/Lean integration. The recovery-based pipeline is
 still active. The execution and universe test files exercise dependent let
-substitution, lambda application, every checked cast in a chain, and accepted
-and rejected universe instances.
+substitution with casted arguments, lambda application through casted function
+applications, rejection of malformed nested casts, and accepted and rejected
+universe instances.
 
 ## 1. The specification: annotated PCUIC
 

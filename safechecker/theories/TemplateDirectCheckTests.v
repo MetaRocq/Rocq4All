@@ -55,8 +55,9 @@ Definition direct_test_run raw Γ (wfΓ : wf_local Σ Γ) :=
     neither checker entry point has a runtime bound. *)
 Ltac direct_test_exec :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort direct_test_name binder_relevance
-    template_direct_infer template_direct_infer_casts direct_spine direct_product
+    template_direct_infer template_direct_infer_casts direct_cast_view direct_spine direct_product
     direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head];
+  try match goal with H : valid_sort _ = true |- _ => rw H end;
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
   | |- template_split_run _ _ _ ↦ _ =>
@@ -275,6 +276,164 @@ Proof.
   cbn [template_direct_infer_casts template_direct_infer]. unfold direct_cast. rw valid.
   eapply direct_bind_some; [direct_test_sort|].
   direct_test_exec.
+Qed.
+
+
+(** Nested casts are checked before their views enter contexts or dependent types. *)
+Example direct_cast_in_lambda_body :
+  direct_test_cast_run
+    (Ast.tLambda direct_test_name (Ast.tRel 1) (Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 2)))
+    direct_test_context wf_context = Some (Ast.tProd direct_test_name (Ast.tRel 1) (Ast.tRel 2)).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_cast_in_lambda_domain :
+  direct_test_cast_run
+    (Ast.tLambda direct_test_name (Ast.tCast (Ast.tRel 1) Cast (Ast.tSort Sort.type0)) (Ast.tRel 0))
+    direct_test_context wf_context = Some (Ast.tProd direct_test_name (Ast.tRel 1) (Ast.tRel 2)).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_casts_in_product :
+  direct_test_cast_run
+    (Ast.tProd direct_test_name (Ast.tCast (Ast.tRel 1) Cast (Ast.tSort Sort.type0)) (Ast.tCast (Ast.tRel 2) Cast (Ast.tSort Sort.type0)))
+    direct_test_context wf_context = Some (Ast.tSort (Sort.sort_of_product Sort.type0 Sort.type0)).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_casts_in_let :
+  direct_test_cast_run
+    (Ast.tLetIn direct_test_name (Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 1)) (Ast.tRel 1) (Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 2)))
+    direct_test_context wf_context = Some (Ast.tRel 1).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_cast_in_dependent_let_value :
+  direct_test_cast_run
+    (Ast.tLetIn direct_test_name (Ast.tCast (Ast.tRel 1) Cast (Ast.tSort Sort.type0)) (Ast.tSort Sort.type0) (Ast.tLambda direct_test_name (Ast.tRel 0) (Ast.tRel 0)))
+    direct_test_context wf_context = Some (Ast.tProd direct_test_name (Ast.tRel 1) (Ast.tRel 2)).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_casts_in_dependent_arguments :
+  direct_test_cast_run
+    (Ast.tApp (Ast.tRel 2) [Ast.tCast (Ast.tRel 1) Cast (Ast.tSort Sort.type0); Ast.tCast (Ast.tRel 0) Cast (Ast.tRel 1)])
+    direct_test_context wf_context = Some (Ast.tRel 1).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_cast_around_function_application :
+  direct_test_cast_run
+    (Ast.tApp (Ast.tCast (Ast.tApp (Ast.tRel 2) [Ast.tRel 1]) Cast (Ast.tProd direct_test_name (Ast.tRel 1) (Ast.tRel 2))) [Ast.tRel 0])
+    direct_test_context wf_context = Some (Ast.tRel 1).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_cast_inside_cast_target :
+  direct_test_cast_run
+    (Ast.tCast (Ast.tRel 0) Cast (Ast.tCast (Ast.tRel 1) Cast (Ast.tSort Sort.type0)))
+    direct_test_context wf_context = Some (Ast.tRel 1).
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_rejects_invalid_cast_in_lambda_body :
+  direct_test_cast_run
+    (Ast.tLambda direct_test_name (Ast.tRel 1) (Ast.tCast (Ast.tRel 2) Cast (Ast.tRel 2)))
+    direct_test_context wf_context = None.
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_rejects_invalid_cast_in_domain :
+  direct_test_cast_run
+    (Ast.tLambda direct_test_name (Ast.tCast (Ast.tRel 1) Cast (Ast.tRel 1)) (Ast.tRel 0))
+    direct_test_context wf_context = None.
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_rejects_invalid_cast_in_argument :
+  direct_test_cast_run
+    (Ast.tApp (Ast.tRel 2) [Ast.tCast (Ast.tRel 1) Cast (Ast.tRel 1); Ast.tRel 0])
+    direct_test_context wf_context = None.
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_rejects_invalid_cast_in_let_value :
+  direct_test_cast_run
+    (Ast.tLetIn direct_test_name (Ast.tCast (Ast.tRel 0) Cast (Ast.tSort Sort.type0)) (Ast.tRel 1) (Ast.tRel 0))
+    direct_test_context wf_context = None.
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
+Qed.
+
+Example direct_rejects_invalid_cast_inside_target :
+  direct_test_cast_run
+    (Ast.tCast (Ast.tRel 0) Cast (Ast.tCast (Ast.tRel 1) Cast (Ast.tRel 1)))
+    direct_test_context wf_context = None.
+Proof.
+  assert (valid : valid_sort Sort.type0 = true).
+  { apply (proj2 (valid_sort_spec _)). apply wf_sort_type0. }
+  unfold direct_test_cast_run. apply (proj1 (hasdef_equiv _ _ _)).
+  cbn [template_direct_infer_casts template_direct_infer direct_cast_view].
+  try rw valid. direct_test_exec.
 Qed.
 
 End Executions.
