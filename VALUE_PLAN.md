@@ -1050,3 +1050,15 @@ Admitted, and Print Assumptions is in the driver set.
     carry `ts`. Details and options are in packet "Run 2". It needs a
     spec or axiom decision before (iii) or `inject_holds`' typed witness
     can be proved.
+- **Run 3 (spec v6.6/v6.6.1, the third way).**
+  - lv-V2 `1d1b9ddef` is merged, and `red1a_weakening` is discharged
+    (`red1a_weakening_holds`, V3's `red1a_lift0`).
+  - (iii) is abandoned. The consumer lemma for `inject_holds`/
+    `closure_subst_holds` is `Red1aSubst.held_at_typing`
+    (resp. `held_subst_typing_at`):
+    - from witnesses `rs` that are typed with `r →*a t` at `Ξ`'s
+      assumptions and are exactly `subst0 rs_rest b` at its lets,
+    - it gives `subslet Σ Γ rs Ξ`, `conv_subslet Γ ts rs Ξ`,
+      `subst0 rs t : subst0 ts T` and
+      `subst0 ts t ≡ subst0 rs t : subst0 ts T`.
+  - The msubst lemmas stay, off the path. Packet: "Run 3".

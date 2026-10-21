@@ -1,4 +1,9 @@
-# WP-M-b packet (run 1): `red1a` under a mixed, reducing substitution
+# WP-M-b packet (runs 1–3): `red1a` under a mixed, reducing substitution; the third way's consumer lemma
+
+**For the Oct 26 Fable review, read "Run 3" first.** It is the current
+path. Runs 1–2 (`msubst`, `reds_a_msubst*`) are proved and stay in the
+file, but they are OFF the current path: (iii) is abandoned (guard
+blocker, "Run 2").
 
 Branch `lv-Mb` (from `lazy-value` `63827c004`, lv-V2 `6d31104ea` merged).
 File `lazy/theories/Red1aSubst.v`, which sits after `ValueRep.v` in
@@ -150,7 +155,7 @@ Options (a spec or axiom decision):
    over let-extended contexts.
 3. Restrict the clauses (too weak).
 
-## Remaining
+## Remaining after run 2 (superseded by Run 3: (iii) abandoned, weakening discharged)
 
 - (iii), once the guard question is decided. For the guard-free part:
   - generalise `typing_subst_congr_all` to the mixed instantiation
@@ -168,7 +173,7 @@ Options (a spec or axiom decision):
   `inst_case_predicate_context` (PCUICInstConv).
 - Discharge `red1a_weakening` by V3's `red1a_weaken` once it lands.
 
-## Remaining (from run 1)
+## Remaining after run 1 (superseded by Run 3)
 
 - **(iii) The replacement typing lemma.** Copy `typing_subst_congr_all`
   (`pcuic/theories/Typing/PCUICSubstCongr.v:453-998`, by
@@ -184,3 +189,96 @@ Options (a spec or axiom decision):
     `typing Σ (Γ ,,, Ξ) t T -> subslet Σ Γ ts Ξ -> conv_subslet Γ ss ts Ξ ->
     typing Σ Γ (msubst ss ts 0 t) (subst0 ts T)`.
 - Discharge `red1a_weakening` once M-a lands.
+
+## Run 3 (current path; spec v6.6/v6.6.1)
+
+Branch `lv-Mb`, which merges lv-V2 `1d1b9ddef` (V3's `Red1aMeta.v`,
+`Red1aRename.v`). The merge had one conflict, in `lazy/_RocqProject.in`,
+resolved as `Red1aMeta.v`, `Red1aRename.v`, `Red1aSubst.v`. `make lazy`
+is green, with no Admitted and no new Axiom.
+
+### What changed
+
+- **`red1a_weakening` is discharged.** `red1a_weakening_holds (wfΣ : wf Σ)
+  : red1a_weakening Σ` is V3's `Red1aRename.red1a_lift0`. The `Ma`
+  hypothesis is gone from Section `Closed`, so `reds_a_weaken` and
+  `reds_a_msubst*` take only `wf Σ` and `Property1 Σ`.
+- **§6, the third way** (spec v6.6.1 `inject_holds`, origin form). The
+  witness is the uniform `subst0 rs t`. The environment gives `rs`:
+  - at an assumption of `Ξ`, the held value's `rep_t` witness `r`, typed
+    at some `B`, with `r →*a t_i`;
+  - at a let with body `b`, exactly `subst0 rs_rest b`, the decode of
+    `env_lets`' thunk.
+
+```coq
+(* Section ThirdWay: wfΣ : wf Σ, hInj : Property1 Σ *)
+Inductive held_subst (Γ : context) : list term -> list term -> context -> Type :=
+| held_nil : held_subst Γ [] [] []
+| held_ass Δ rs ts na s T r t B : held_subst Γ rs ts Δ -> typing Σ Γ r B -> reds_a Σ Γ r t ->
+    held_subst Γ (r :: rs) (t :: ts) (Δ ,, vass na s T)
+| held_def Δ rs ts na s b T : held_subst Γ rs ts Δ ->
+    held_subst Γ (subst0 rs b :: rs) (subst0 ts b :: ts) (Δ ,, vdef na s b T).
+Definition held_at Γ rs ts Ξ : Type :=      (* env_holds / env_lets shape *)
+  forall i r t decl, nth_error rs i = Some r -> nth_error ts i = Some t -> nth_error Ξ i = Some decl ->
+    match decl_body decl return Type with
+    | None => ∑ B, typing Σ Γ r B × reds_a Σ Γ r t
+    | Some b => (r = subst0 (skipn (S i) rs) b : Type) end.
+Lemma held_subst_of_nth : #|rs| = #|ts| -> subslet Σ Γ ts Ξ -> held_at Γ rs ts Ξ -> held_subst Γ rs ts Ξ.
+Lemma held_conv_subslet : wf_local Σ (Γ ,,, Ξ) -> held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ ->
+  conv_subslet Γ ts rs Ξ.
+Corollary held_subslet : wf_local Σ (Γ ,,, Ξ) -> held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ ->
+  subslet Σ Γ rs Ξ × conv_subslet Γ ts rs Ξ.
+Theorem held_subst_typing : held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
+  typing Σ Γ (subst0 rs t) (subst0 ts T) ×
+  cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) (subst0 ts T).
+Corollary held_subst_typing_at : ... -> typing Σ Γ (subst0 ts t) C ->
+  typing Σ Γ (subst0 rs t) C × cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) C.
+Theorem held_at_typing : #|rs| = #|ts| -> held_at Γ rs ts Ξ -> subslet Σ Γ ts Ξ ->
+  typing Σ (Γ ,,, Ξ) t T ->
+  subslet Σ Γ rs Ξ × conv_subslet Γ ts rs Ξ × typing Σ Γ (subst0 rs t) (subst0 ts T) ×
+  cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) (subst0 ts T).
+```
+
+### How the consumers use it
+
+- **`inject_holds`.** `held_at_typing` with `Ξ`, the `ts` of the clause,
+  and `rs` read off the environment from the last binder. `env_holds`
+  gives the `None` clause through `rep_t` (`#|rs| = #|env| = #|ts|`), and
+  `env_lets` gives the `Some b` clause. The origin's `u` is `subst0 rs t`,
+  held by its own witness (`rs_refl`, typed by the third component). The
+  conversion is the fourth component.
+- **`closure_subst_holds`.** `held_subst_typing_at` at `Ξ := Δ`, with the
+  substitution `List.rev ts` and the clause's `C`.
+
+### Proof
+
+The proof is `held_conv_subslet`, by induction on `held_subst`, followed
+by `typing_subst_congr_list`.
+- **Assumption.** `reds_cumul` types `t_i` at `B`. The uniqueness path
+  `B ⇝ subst0 ts' T` (`typing_unique_path` on `t_i`) moves `r`'s typing
+  and `r ≡ t_i` there (`typing_along_cumul_path`,
+  `conversion_along_cumul_path`). Then `type_Cumul` on the congruence of
+  `T` (`typing_subst_congr_list` on the inner `conv_subslet`) gives
+  `r : subst0 rs' T`.
+- **Let.** Both entries are instances of `b`. The congruence of `b`
+  relates them, and `substitution` types the `rs` side.
+
+### Print Assumptions
+
+`held_subst_typing`, `held_subst_typing_at`, `held_at_typing`,
+`red1a_weakening_holds`, `reds_a_msubst`, `reds_a_msubst_typed`,
+`reds_a_msubst1`: `proof_irrelevance`, `guard_checking`,
+`guard_checking_correct`, and the primitive types (int, float, string).
+`held_subst_of_nth`: `guard_checking` and primitives. This is within the
+driver set, and there is no `DeepNormalizationIn`.
+
+### For the reviewer
+
+- §1–4 (`msubst` …) are kept, documented in the file header and in §5 as
+  off the current path.
+- The let clause asks for syntactic `subst0 rs_rest b`, as `conv_subslet_def`
+  does. That is exactly what `env_lets` delivers, through the decode of
+  `inject`'s thunk; a held value's own witness at a let is not used.
+- `red1a` substitutivity (finding 3, `holds_clos` keeping a body witness)
+  is still unneeded as long as `holds_clos` holds the body itself. This
+  is to be rechecked when V3 defines `holds_clos`.

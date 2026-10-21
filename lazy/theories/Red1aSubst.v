@@ -18,7 +18,18 @@
       red-ready ([ra_ready]: the case nodes at erased positions are declared
       and well formed, no evar or primitive at an erased position) and
       [ss →*a ts] stable under weakening.
-    - [typing_ra_ready]: a typed term is red-ready. *)
+    - [typing_ra_ready]: a typed term is red-ready.
+
+    STATUS (run 3, spec v6.6): §1–4 ([msubst], [reds_a_msubst*]) are OFF
+    the current path.  They were the route to a [holds]-witness of
+    [subst0 ts u] itself, which also needs the typing of [msubst] (WP-M-b
+    (iii)); that typing is blocked by the guard axioms (packet
+    [lazy/gates/WP-Mb.md], "Run 2") and is abandoned.  They stay as
+    proved, assumption-clean lemmas.  The current path is §6 (V3's "third
+    way"): [inject_holds] in origin form, witnessed by the uniform
+    [subst0 rs u]; [held_subst_typing] is its metatheory.  WP-M-a is no
+    longer a hypothesis here: [red1a_weakening_holds] (V3's
+    [Red1aRename.red1a_lift0]). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -33,7 +44,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping.
-From MetaRocq.Lazy Require OriginTyped.
+From MetaRocq.Lazy Require OriginTyped Red1aRename.
+From MetaRocq.PCUIC Require Import PCUICSubslet PCUICSubstitution PCUICConversionChain PCUICAnnotatedTypingUnique.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalSound.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
@@ -533,17 +547,21 @@ Proof.
 Qed.
 End MSubstReds.
 
-(** The closed statements.  [red1a_weakening] is V3's form of WP-M-a
-    ([Red1aMeta.red1a_weaken] at [Γ' = []]): weakening at an ARBITRARY [Δ]
-    (the binder contexts the induction goes under contain lets — [tLetIn]
-    bodies, case contexts), for a TYPED source (premise-free weakening is
-    false: [lift] does not touch a branch's [bcontext], V3's counterexample). *)
+(** The closed statements.  [red1a_weakening] is V3's form of WP-M-a:
+    weakening at an ARBITRARY [Δ] (the binder contexts the induction goes
+    under contain lets — [tLetIn] bodies, case contexts), for a TYPED source
+    (premise-free weakening is false: [lift] does not touch a branch's
+    [bcontext], V3's counterexample).  Run 3: it is no longer a hypothesis;
+    [red1a_weakening_holds] discharges it by V3's
+    [Red1aRename.red1a_lift0] ([red1a_weaken] at [Γ' = []]). *)
 Definition red1a_weakening {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ Δ t u T, typing Σ Γ t T -> red1a Σ Γ t u -> red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
 
+Lemma red1a_weakening_holds {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) : red1a_weakening Σ.
+Proof. intros Γ Δ t u T ht r. exact (Red1aRename.red1a_lift0 wfΣ ht r). Qed.
+
 Section Closed.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  (Ma : red1a_weakening Σ).
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
 
 Lemma reds_a_weaken Γ Δ t u T :
   typing Σ Γ t T -> reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
@@ -551,7 +569,7 @@ Proof.
   intros h r. induction r as [t|t u w r _ IH] in T, h |- *; [exact (rs_refl _)|].
   pose proof (hu := (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ _ _ _ _
     (OriginTyped.red1a_cumul wfΣ hInj Γ t u T h r)).2).
-  exact (rs_step _ _ _ (Ma Γ Δ t u T h r) (IH T hu)).
+  exact (rs_step _ _ _ (red1a_weakening_holds wfΣ Γ Δ t u T h r) (IH T hu)).
 Qed.
 
 (** The substituted terms are typed (the witnesses of held values are). *)
@@ -583,13 +601,17 @@ Qed.
 
 End Closed.
 
-(** ** 5. Why a uniform substitution is not a witness
+(** ** 5. Why a uniform substitution does not REDUCE to the held term
 
     [red1a] never changes the codomain annotation of a λ (the λ is not a
     redex, and no congruence reaches the annotation), so a uniform
     [subst0 ss u] whose λ codomain mentions a substituted variable cannot
-    reduce to [subst0 ts u] unless the two codomains coincide: the
-    witness of an instantiated term must be [msubst]. *)
+    reduce to [subst0 ts u] unless the two codomains coincide.  So a
+    [holds]-witness of [subst0 ts u] itself would have to be [msubst]
+    (§1–4), whose typing (WP-M-b (iii)) is blocked by the guard axioms.
+    Spec v6.6 therefore states [inject_holds] in ORIGIN form: the value
+    holds [subst0 rs u] (its own witness, by reflexivity), which is only
+    CONVERTIBLE to [subst0 ts u]; §6 proves that conversion. *)
 
 Lemma mkApps_tLambda_inv f args na sA sB A B b :
   mkApps f args = tLambda na sA sB A B b -> args = [] × f = tLambda na sA sB A B b.
@@ -626,3 +648,143 @@ Proof.
   cbn. intros h. destruct (reds_a_lambda_codomain h) as [A' [b' e]].
   injection e. intros _ e1 _. first [exact e1|exact (eq_sym e1)].
 Qed.
+
+(** ** 6. The third way: the uniform witness [subst0 rs t] (spec v6.6)
+
+    The consumer is the instance of [inject_holds] (and of
+    [closure_subst_holds], at [Ξ := Δ], [ts := List.rev ts]).  The
+    environment's held values give witnesses [rs]: at an assumption of
+    [Ξ] a typed [r] with [r →*a t] ([holds]' [rep_t]); at a let of [Ξ]
+    with body [b] the value is [inject]'s thunk of [b] over the values
+    below it ([ValueSpec.env_lets]; kernel: `esubst_of_context`), so its
+    witness is exactly [subst0 rs' b] with [rs'] the witnesses below.
+    [held_subst] is that relation constructor by constructor (mirroring
+    [subslet]); [held_at] is the same thing position by position, in the
+    [nth_error]/[skipn] form of [env_lets], and [held_subst_of_nth] turns
+    one into the other.
+
+    [held_subst_typing]: [subst0 rs t] is typed at [subst0 ts T] and
+    convertible to [subst0 ts t] there — [typing_subst_congr_list] on the
+    [conv_subslet Γ ts rs Ξ] of [held_conv_subslet].  At an assumption,
+    [r]'s own type [B] is moved to [subst0 ts T] along the uniqueness path
+    of the reduct [t] ([typing_unique_path]; [reds_cumul] types [t] at
+    [B]), then to [subst0 rs T] by [type_Cumul] on the congruence of [T].
+    At a let, both entries are substitution instances of [b] and the
+    congruence of [b] relates them.  [held_subst_typing_at] is the same at
+    any type [C] of [subst0 ts t] ([conversion_retype]), the form
+    [closure_subst_holds] asks for.  [held_subslet]: [rs] is a typed
+    [subslet] of [Ξ] with [conv_subslet Γ ts rs Ξ].  [held_at_typing]
+    packs all of it in [inject_holds]' premise shape (v6.6.1: [env_holds]
+    at assumptions, [env_lets] at lets). *)
+
+Section ThirdWay.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
+
+Inductive held_subst (Γ : context) : list term -> list term -> context -> Type :=
+| held_nil : held_subst Γ [] [] []
+| held_ass Δ rs ts na s T r t B :
+    held_subst Γ rs ts Δ -> typing Σ Γ r B -> reds_a Σ Γ r t ->
+    held_subst Γ (r :: rs) (t :: ts) (Δ ,, vass na s T)
+| held_def Δ rs ts na s b T :
+    held_subst Γ rs ts Δ ->
+    held_subst Γ (subst0 rs b :: rs) (subst0 ts b :: ts) (Δ ,, vdef na s b T).
+
+Definition held_at (Γ : context) (rs ts : list term) (Ξ : context) : Type :=
+  forall i r t decl, nth_error rs i = Some r -> nth_error ts i = Some t -> nth_error Ξ i = Some decl ->
+    match decl_body decl return Type with
+    | None => ∑ B, typing Σ Γ r B × reds_a Σ Γ r t
+    | Some b => (r = subst0 (skipn (S i) rs) b : Type)
+    end.
+
+Lemma held_subst_of_nth {Γ rs ts Ξ} :
+  #|rs| = #|ts| -> subslet Σ Γ ts Ξ -> held_at Γ rs ts Ξ -> held_subst Γ rs ts Ξ.
+Proof.
+  intros hl hs. rewrite (subslet_length hs) in hl. induction hs as [|Δ ts na s t T hs IH ht|Δ ts na s b T hs IH hb] in rs, hl |- *; intros hn.
+  - destruct rs; [constructor|discriminate].
+  - destruct rs as [|r rs]; [discriminate|]. cbn in hl.
+    destruct (hn 0 r t (vass na s T) eq_refl eq_refl eq_refl) as [B [hr rt]].
+    refine (held_ass Γ Δ rs ts na s T r t B (IH rs (eq_add_S _ _ hl) _) hr rt).
+    intros i. exact (hn (S i)).
+  - destruct rs as [|r rs]; [discriminate|]. cbn in hl.
+    pose proof (e := hn 0 r (subst0 ts b) (vdef na s b T) eq_refl eq_refl eq_refl). cbn in e. subst r.
+    refine (held_def Γ Δ rs ts na s b T (IH rs (eq_add_S _ _ hl) _)).
+    intros i. exact (hn (S i)).
+Qed.
+
+Lemma held_conv_subslet {Γ rs ts Ξ} :
+  wf_local Σ (Γ ,,, Ξ) -> held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ -> conv_subslet (Σ := Σ) Γ ts rs Ξ.
+Proof.
+  intros wfx h. induction h as [|Δ rs ts na s T r t B h IH hr rt|Δ rs ts na s b T h IH]; intros hs.
+  - constructor.
+  - depelim hs. depelim wfx.
+    destruct l as [_ [s' [hT [es _]]]]. cbn in hT, es.
+    pose proof (cs := IH wfx hs).
+    pose proof (wfΓ := wf_local_app_l _ _ _ wfx).
+    pose proof (hTrs := substitution (Δ := []) (conv_subslet_right cs) hT). cbn in hTrs.
+    pose proof (cT := typing_subst_congr_list (wfΣ := wfΣ) wfΓ cs hT). cbn in cT.
+    destruct (reds_cumul wfΣ hInj hr rt) as [crt ht].
+    pose proof (path := typing_unique_path wfΣ Γ t B (subst0 ts T) ht t1).
+    pose proof (hr' := typing_along_cumul_path Γ r _ _ path hr).
+    pose proof (crt' := conversion_along_cumul_path Γ Conv r t _ _ path crt).
+    pose proof (hr'' := type_Cumul Σ Γ r (subst0 ts T) (subst0 rs T) s' hr' hTrs cT).
+    exact (conv_subslet_ass Γ Δ ts rs na s T t r cs t1 hr''
+      (cumul_Sym typing Σ Γ Conv r t _ crt')).
+  - depelim hs. depelim wfx.
+    pose proof (hb := l.1). cbn in hb.
+    pose proof (cs := IH wfx hs).
+    pose proof (wfΓ := wf_local_app_l _ _ _ wfx).
+    pose proof (hbrs := substitution (Δ := []) (conv_subslet_right cs) hb). cbn in hbrs.
+    pose proof (cb := typing_subst_congr_list (wfΣ := wfΣ) wfΓ cs hb).
+    exact (conv_subslet_def Γ Δ ts rs na s T b cs t0 hbrs cb).
+Qed.
+
+(** [rs] is itself a typed instance of [Ξ], related to [ts]. *)
+Corollary held_subslet {Γ rs ts Ξ} :
+  wf_local Σ (Γ ,,, Ξ) -> held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ ->
+  subslet Σ Γ rs Ξ × conv_subslet (Σ := Σ) Γ ts rs Ξ.
+Proof.
+  intros wfx h hs. pose proof (cs := held_conv_subslet wfx h hs).
+  split; [exact (conv_subslet_right cs)|exact cs].
+Qed.
+
+(** The consumer lemma, at the telescope's type ([inject_holds]). *)
+Theorem held_subst_typing {Γ Ξ rs ts t T} :
+  held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
+  typing Σ Γ (subst0 rs t) (subst0 ts T) ×
+  cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) (subst0 ts T).
+Proof.
+  intros h hs ht.
+  pose proof (wfx := typing_wf_local ht).
+  pose proof (cs := held_conv_subslet wfx h hs).
+  pose proof (c := typing_subst_congr_list (wfΣ := wfΣ) (wf_local_app_l _ _ _ wfx) cs ht).
+  split; [exact (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
+Qed.
+
+(** The same at any type of [subst0 ts t] ([closure_subst_holds]' [C]). *)
+Corollary held_subst_typing_at {Γ Ξ rs ts t T C} :
+  held_subst Γ rs ts Ξ -> subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
+  typing Σ Γ (subst0 ts t) C ->
+  typing Σ Γ (subst0 rs t) C × cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) C.
+Proof.
+  intros h hs ht hC.
+  destruct (held_subst_typing h hs ht) as [_ c].
+  pose proof (c' := PCUICNormalSound.conversion_retype wfΣ c hC).
+  split; [exact (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ _ _ _ _ c').2|exact c'].
+Qed.
+
+(** The same in [inject_holds]' premise shape (spec v6.6.1: [env_holds]
+    gives [held_at]'s assumption clause through [rep_t], [env_lets] its
+    let clause through the decode of [inject]'s thunk; [#|rs| = #|env| =
+    #|ts|]). *)
+Theorem held_at_typing {Γ Ξ rs ts t T} :
+  #|rs| = #|ts| -> held_at Γ rs ts Ξ -> subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
+  subslet Σ Γ rs Ξ × conv_subslet (Σ := Σ) Γ ts rs Ξ ×
+  typing Σ Γ (subst0 rs t) (subst0 ts T) ×
+  cumulSpec0 typing Σ Γ Conv (subst0 ts t) (subst0 rs t) (subst0 ts T).
+Proof.
+  intros hl hn hs ht. pose proof (h := held_subst_of_nth hl hs hn).
+  destruct (held_subslet (typing_wf_local ht) h hs) as [hrs cs].
+  split; [exact hrs|]. split; [exact cs|]. exact (held_subst_typing h hs ht).
+Qed.
+
+End ThirdWay.
