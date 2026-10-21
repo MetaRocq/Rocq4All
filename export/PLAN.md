@@ -681,6 +681,34 @@ have a dialect and have none. `exported_check` should then state `ExportJsonEnv.
   the Lean-reader rule, the name encoding, the sort shift, id rules, and the versioning policy
   (`dialect.version` bumps on any incompatible change; `format.version` tracks lean4export).
 
+Status: done.
+- `ExportTests.v` imports `ExportJsonEnv` only. `term_roundtrip`/`env_roundtrip` compare printed
+  strings (`String.eqb` of the reprint, `env_equiv_dec`). All quoted environments are kept (nat, add,
+  vector, le_trans, point, universes, mutual, cofix, inverted) and still round trip, as do the quoted
+  terms and `every_constructor`. The token-format examples are rewritten as JSON lines: odd names
+  (now with quote, backslash, a control byte and the empty component), `tVar` printed but not parsed
+  or checked-printed, a huge id (looked up, not allocated), cut mid-line, a hand-written app chain
+  and environment, a decreasing id, and a DAG.
+- New: mutations of the printed `quoted_add` environment, all by `vm_compute`:
+  - the meta line: the full one, without `format.version`, or with unknown members is accepted;
+    no dialect, version 2, another name, or a dialect that is not an object is refused;
+  - truncation: a cut after the first declaration line gives one declaration; cuts 3 bytes before
+    the end and in the middle are refused; a second meta line or an appended Lean `def` line is
+    refused.
+- The WP4/WP5 examples (record kinds, memo, sort shift, forward reference, duplicate id, `in` id 0,
+  `imax` in a sort, no dialect, dialect version 2, Lean `def` line) stay where they are
+  (`ExportJsonTerm.Examples`, `ExportJsonEnv.Examples`). The header of `ExportTests.v` points to them
+  instead of duplicating them.
+- `export/FORMAT.md` is the normative spec. It covers section 1 as corrected, the Lean-reader rule
+  (exact top-level key sets; Rocq-only data as inner keys or new tags only), the Num-marker kername
+  encoding (root first), the sort shift and the translator's different reading of Lean `Type`
+  (`Type@{Set+1}`), the id rules (strictly increasing; the root of a term file is the last `ie`
+  line; eager resolution of every line), the header order with term lines anywhere, optional
+  `relevance` in declarations, `sort` as an expression id, the lenient dialect object (no other
+  meta member is read), `proj.typeName` naming the mutual block, `c_object_exact` rejecting
+  repeated keys, byte strings, the writer's canonical form with a complete example, the list of
+  theorems, and the versioning policy.
+
 ### WP6  Pipeline switch  (dep: WP5b)
 - `pipeline/Inputs.v`: tests written as `tests/<name>.ndjson`; manifest unchanged in shape.
 - `pipeline/run_tests.sh`: `.r4a` -> `.ndjson`; keep the fixpoint check (output re-run must be
