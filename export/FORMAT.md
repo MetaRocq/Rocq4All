@@ -99,6 +99,11 @@ The writer prints exactly this line:
 - **Dialect detection**: a file belongs to the `rocq4all` dialect if and only if
   `meta.format.dialect` is present. lean4export never writes that key, and the Lean
   parser (`LeanFormat.parse_lean`) refuses a meta line that has it.
+  `ImportUnified.detect_dialect` reads the first line alone and decides by this key;
+  `ImportUnified.import_env` then runs the parser of the detected dialect (a Lean export is
+  also translated, `LeanTranslate.import_lean`). No file parses in both dialects
+  (`ImportUnified.dialects_disjoint`). `pipeline/checker.exe` detects by default; `--rocq`
+  or `--lean` declines a file detected as the other dialect.
 - The Rocq reader requires `meta.format` to be an object and `meta.format.dialect` to be an
   object whose `name` is the string `"rocq4all"` and whose `version` is the string `"1"`.
   Otherwise the file is a parse error: no dialect (a Lean file), another name or version,
