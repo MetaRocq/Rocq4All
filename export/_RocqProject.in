@@ -5,6 +5,7 @@ theories/ExportJsonCodec.v
 theories/ExportMeta.v
 theories/ExportJsonAtoms.v
 theories/ExportJsonTerm.v
+theories/ExportJsonEnv.v
 theories/ExportKeywords.v
 theories/ExportTokens.v
 theories/ExportCodec.v
