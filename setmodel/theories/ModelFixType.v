@@ -5,6 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
   PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require PCUICFixShapeInst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelFixSol.
 
 (** * The solutions of the blocks into types
@@ -2303,8 +2304,10 @@ Qed.
       inductive type, instantiated at [Pf] and that instance;
     - K8: the recursive arguments of the block's constructors are at its
       uniform parameters.
-    What is left to the model is the exclusion of large eliminations of
-    recursive families of propositions ([fix_large_elim]). *)
+    The kernel checks R1 and R2 ([PCUICFixShapeInst]); K7 and K8 are the
+    premise [fix_block_checks].  What is left to the model is the exclusion
+    of large eliminations of recursive families of propositions
+    ([fix_large_elim]). *)
 
 (** The [q]-th declaration of a context instantiated at parameters, the lets
     of the parameters expanded. *)
@@ -2387,24 +2390,12 @@ Proof.
       intros j a' b' ha' hb'. replace (S d + j) with (d + S j) by lia. exact (hn (S j) a' b' ha' hb').
 Qed.
 
-Record fix_block_checks (Σ : global_env) (mfix : mfixpoint) (shapes : list FixShape.fix_def_shape)
-    (kn : kername) (mdecl : mutual_inductive_body) : Type := {
-  fc_prop : bool;
-  fc_Pf : list term;
-  fc_u : Instance.t;
-  (* R1 *)
-  fc_sorted : forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
-    (if Sort.is_propositional sh.(FixShape.fs_score) then proprods else relprods)
-      (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype);
-  fc_score : forall k sh, nth_error shapes k = Some sh -> Sort.is_propositional sh.(FixShape.fs_score) = fc_prop;
-  (* R2 *)
-  fc_pars : forall k sh, nth_error shapes k = Some sh ->
-    sh.(FixShape.fs_pars) = map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) fc_Pf /\
-    sh.(FixShape.fs_u) = fc_u;
+(** The checks of a block the kernel does not make yet: K7 and K8. *)
+Record fix_block_checks (shapes : list FixShape.fix_def_shape) (kn : kername) (mdecl : mutual_inductive_body) : Prop := {
   (* K7 *)
   fc_idx : forall k sh idecl, nth_error shapes k = Some sh ->
     nth_error mdecl.(ind_bodies) sh.(FixShape.fs_ind).(inductive_ind) = Some idecl ->
-    idx_check fc_Pf fc_u mdecl.(ind_params) idecl.(ind_indices)
+    idx_check sh.(FixShape.fs_fpars) sh.(FixShape.fs_u) mdecl.(ind_params) idecl.(ind_indices)
       (firstn sh.(FixShape.fs_nidx) (tl sh.(FixShape.fs_tele)));
   (* K8 *)
   fc_recpars : forall j idecl c cdecl q dd Δd ind' u' args' s',
@@ -2474,46 +2465,61 @@ Section Checks.
 
   (** The block hypotheses and the motive of a recursor-shaped block that
       passes the checks, a large elimination of a recursive family of
-      propositions excluded. *)
+      propositions excluded.  R1 and R2 are the kernel's checks
+      ([fix_obligations_sorted_prods], [fix_obligations_propositional],
+      [def_shape_checks], [fix_obligations_shapes]). *)
   Theorem block_hyps_of Γ mfix obs (bf : block_facts Σ mfix obs) :
     fix_prems Σ g Γ mfix ->
-    fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
+    fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
     fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
     block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
     block_motive mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
   Proof.
     intros hp fc hacc.
+    destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
+    have hs := bf_map _ _ _ bf.
     set (shapes := bf_shapes _ _ _ bf) in *. set (kn := bf_kn _ _ _ bf) in *. set (mdecl := bf_mdecl _ _ _ bf) in *.
     have hdm : declared_minductive Σ kn mdecl := lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf).
     (* a shape: the block is not empty *)
     assert (hne : ∑ sh0, nth_error shapes 0 = Some sh0).
-    { destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
-      unfold FixShape.fix_obligations in ho. rw (bf_map _ _ _ bf) in ho. fold shapes in ho.
-      destruct shapes as [|sh0 shs]; [cbn in ho; discriminate|exact (sh0; eq_refl)]. }
+    { have ho' := ho. unfold FixShape.fix_obligations in ho'. rw hs in ho'.
+      destruct shapes as [|sh0 shs]; [cbn in ho'; discriminate|exact (sh0; eq_refl)]. }
+    destruct hne as [sh0 hsh0].
+    (* R2: the parameters and the instance of the first definition *)
+    set (Pf := sh0.(FixShape.fs_fpars)). set (u := sh0.(FixShape.fs_u)).
+    have hfu : forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_fpars) = Pf /\ sh.(FixShape.fs_u) = u.
+    { intros k sh hsh. destruct (PCUICFixShapeInst.fix_obligations_shapes _ _ _ _ ho hs k 0 sh sh0 hsh hsh0)
+        as (_ & hu & hf). split; [exact hf|exact hu]. }
+    have hpars : forall k sh, nth_error shapes k = Some sh ->
+      sh.(FixShape.fs_pars) = map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) Pf /\
+      sh.(FixShape.fs_u) = u.
+    { intros k sh hsh. destruct (bf_shape_facts mfix obs bf k sh hsh) as [d [hk _]].
+      destruct (hfu k sh hsh) as [hf hu]. split; [|exact hu]. rw -hf.
+      exact (proj2 (PCUICFixShapeInst.def_shape_checks _ _ _ (PCUICFixShapeInst.def_shape_nth _ _ _ _ _ _ hs hk hsh))). }
     (* the facts of a shape *)
     assert (hfacts : forall k sh, nth_error shapes k = Some sh ->
       ∑ idecl, (declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl) ×
         (nth_error mdecl.(ind_bodies) sh.(FixShape.fs_ind).(inductive_ind) = Some idecl) ×
-        ind_informative idecl × consistent_instance_ext Σ mdecl.(ind_universes) (fc_u _ _ _ _ _ fc)).
+        ind_informative idecl × consistent_instance_ext Σ mdecl.(ind_universes) u).
     { intros k sh hsh.
       destruct (bf_defs _ _ _ bf k sh hsh) as [obk [hdo _]].
       destruct (def_obligations_facts _ _ _ _ _ _ _ hdo) as [idecl inds hnth hkel _ _ _ hpu _ _ _].
       have hd : declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl.
       { split; [|exact hnth]. rw (bf_kn_eq _ _ _ bf _ _ hsh). exact hdm. }
       destruct (block_case_facts Γ mfix obs bf hp k sh hsh) as [hcons _].
-      rw hpu (proj2 (fc_pars _ _ _ _ _ fc _ _ hsh)) in hcons.
+      rw hpu (proj2 (hpars _ _ hsh)) in hcons.
       exact (idecl; (hd, (hnth, (or_intror hkel, hcons)))). }
     split.
     - unshelve econstructor.
-      + exact (fc_Pf _ _ _ _ _ fc).
-      + exact (fc_u _ _ _ _ _ fc).
-      + exact (fc_pars _ _ _ _ _ fc).
-      + destruct hne as [sh0 hsh0]. destruct (hfacts 0 sh0 hsh0) as [_ [_ [_ [_ hcons]]]].
+      + exact Pf.
+      + exact u.
+      + exact hpars.
+      + destruct (hfacts 0 sh0 hsh0) as [_ [_ [_ [_ hcons]]]].
         exact (consistent_instance_length hcons).
       + intros j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hdec hm. split.
         * exact (hrecinst {| inductive_mind := kn; inductive_ind := j |} mdecl idecl c cdecl q dd Δd ind' u' args' s'
                    (conj hdm hj) hc hq hb hdec hm).
-        * exact (fc_recpars _ _ _ _ _ fc j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hdec hm).
+        * exact (fc_recpars _ _ _ fc j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hdec hm).
       + intros Δf hfixed v γ hv hγ δs hδl hδs k sh ivs x hsh hx hivl.
         destruct (hfacts k sh hsh) as [idecl [hd [hnth [hinf hcons]]]].
         destruct (bf_shape_facts mfix obs bf k sh hsh) as [d [hk sf]].
@@ -2521,15 +2527,15 @@ Section Checks.
         { have h := sf_lookup _ _ _ sf. have hl : lookup_env Σ kn = Some (InductiveDecl mdecl) := bf_lookup _ _ _ bf.
           rw (bf_kn_eq _ _ _ bf _ _ hsh) hl in h. now injection h as ->. }
         have hcl := hclosed _ _ _ hd.
-        set (Pf := fc_Pf _ _ _ _ _ fc) in *. set (u := fc_u _ _ _ _ _ fc) in *.
         set (F := ctx_env #|Δf| (List.rev δs) γ) in *.
         have hPfl : #|Pf| = mdecl.(ind_npars).
-        { unfold Pf. have e := f_equal (@length term) (proj1 (fc_pars _ _ _ _ _ fc _ _ hsh)).
+        { have e := f_equal (@length term) (proj1 (hpars _ _ hsh)).
           rw (sf_pars _ _ _ sf) !length_map length_firstn in e. have := sf_npars _ _ _ sf. rw hmd in e |- *. lia. }
-        have hs := hidxsem _ _ _ _ v _ x hd hinf hcons hv hx.
-        rw firstn_app_left in hs; [rw length_map; exact (eq_sym hPfl)|].
-        rw skipn_all_app_eq in hs; [rw length_map; exact (eq_sym hPfl)|].
-        destruct (idx_check_nth _ _ _ _ _ (fc_idx _ _ _ _ _ fc k sh idecl hsh hnth)) as [hil hidx].
+        have hs' := hidxsem _ _ _ _ v _ x hd hinf hcons hv hx.
+        rw firstn_app_left in hs'; [rw length_map; exact (eq_sym hPfl)|].
+        rw skipn_all_app_eq in hs'; [rw length_map; exact (eq_sym hPfl)|].
+        have hic := fc_idx _ _ _ fc k sh idecl hsh hnth. rw (proj1 (hfu k sh hsh)) (proj2 (hfu k sh hsh)) in hic.
+        destruct (idx_check_nth _ _ _ _ _ hic) as [hil hidx].
         have hΔa : Forall (fun d => d.(decl_body) = None) (firstn sh.(FixShape.fs_nidx) (tl sh.(FixShape.fs_tele))).
         { rw (sf_tele _ _ _ sf). cbn [tl]. have h := strip_prods_ass _ _ _ _ (sf_strip _ _ _ sf).
           rw -(firstn_skipn sh.(FixShape.fs_nidx) (sf_Δ _ _ _ sf)) in h. apply List.Forall_app in h as [h _]. exact h. }
@@ -2547,15 +2553,17 @@ Section Checks.
           -- intros i hi. destruct (Nat.nlt_0_r _ hi).
           -- intros i. reflexivity.
           -- intros i _. reflexivity.
-        * exact hs.
-    - destruct hne as [sh0 hsh0].
-      destruct (fc_prop _ _ _ _ _ fc) eqn:hpr.
-      + left. intros k d sh hk hsh. have h := fc_sorted _ _ _ _ _ fc k d sh hk hsh.
-        rw (fc_score _ _ _ _ _ fc k sh hsh) hpr in h. exact h.
+        * exact hs'.
+    - (* R1 *)
+      have hsorted := PCUICFixShapeInst.fix_obligations_sorted_prods _ _ _ _ ho hs.
+      destruct (PCUICFixShapeInst.fix_obligations_propositional _ _ _ _ ho hs) as [b hb].
+      destruct b eqn:hpr.
+      + left. intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
+        rw (hb k sh hsh) in h. exact h.
       + right. split.
-        * intros k d sh hk hsh. have h := fc_sorted _ _ _ _ _ fc k d sh hk hsh.
-          rw (fc_score _ _ _ _ _ fc k sh hsh) hpr in h. exact h.
-        * exact (hacc 0 sh0 hsh0 (eq_trans (fc_score _ _ _ _ _ fc 0 sh0 hsh0) hpr)).
+        * intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
+          rw (hb k sh hsh) in h. exact h.
+        * exact (hacc 0 sh0 hsh0 (hb 0 sh0 hsh0)).
   Qed.
 End Checks.
 
