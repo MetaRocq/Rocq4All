@@ -42,6 +42,7 @@ From MetaRocq.Template Require Import Ast TemplateBasicAst AstUtils.
 From IL2 Require Import IL ILRed.
 From MetaRocq.SafeChecker Require TemplateSyntaxEquality.
 From MetaRocq.Lazy Require Import LazyIndex LazyFront TemplateRed LazyAstLemmas LazyReflect.
+From MetaRocq.Lazy Require LazyFrontTotal.
 Import ListNotations.
 
 Set Default Goal Selector "!".
@@ -254,3 +255,260 @@ Proof.
 Qed.
 
 End TCredex.
+
+(** ** 3. [credex] along a spine *)
+
+Section Spines.
+Variables (Tc : tables) (ng : nat).
+Local Abbreviation credex := (credex Tc ng).
+
+Fixpoint igo (l : list il) (k : nat) : option (list il) :=
+  match l with
+  | [] => None
+  | a :: l' =>
+      match k with
+      | 0 => option_map (fun a' => a' :: l') (credex a)
+      | S k => option_map (cons a) (igo l' k)
+      end
+  end.
+
+Lemma igo_snoc l a k : igo (l ++ [a]) k =
+  if Nat.eqb #|l| k then option_map (fun a' => l ++ [a']) (credex a)
+  else if Nat.ltb k #|l| then option_map (fun l' => l' ++ [a]) (igo l k) else None.
+Proof.
+  induction l as [|b l IH] in k |- *.
+  - destruct k; cbn; reflexivity.
+  - destruct k as [|k].
+    + cbn [app igo length Nat.eqb]. replace (Nat.ltb 0 (S #|l|)) with true by (symmetry; apply Nat.ltb_lt; lia).
+      destruct (credex b); reflexivity.
+    + cbn [app igo length]. rewrite IH.
+      replace (Nat.eqb (S #|l|) (S k)) with (Nat.eqb #|l| k) by reflexivity.
+      replace (Nat.ltb (S k) (S #|l|)) with (Nat.ltb k #|l|) by reflexivity.
+      destruct (Nat.eqb #|l| k); [destruct (credex a); reflexivity|].
+      destruct (Nat.ltb k #|l|); [|reflexivity]. destruct (igo l k); reflexivity.
+Qed.
+
+Lemma credex_mkIApps_fix mfix i : forall l,
+  credex (mkIApps (Ifix mfix i) l) =
+  if fix_rel_ok mfix i then
+    match nth_error mfix i with
+    | Some d => option_map (mkIApps (Ifix mfix i)) (igo l (fd_rarg d))
+    | None => None
+    end
+  else None.
+Proof.
+  intros l. induction l as [|a l IH] using rev_ind.
+  - cbn. destruct (fix_rel_ok mfix i); [|reflexivity]. destruct (nth_error mfix i); reflexivity.
+  - rewrite mkIApps_snoc. cbn [ValueCofix.credex]. rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
+    destruct (fix_rel_ok mfix i) eqn:Er; [|reflexivity]. destruct (nth_error mfix i) as [d|] eqn:Ed; [|reflexivity].
+    rewrite igo_snoc.
+    destruct (Nat.eqb_spec #|l| (fd_rarg d)) as [E|E].
+    + destruct (credex a); cbn; [rewrite mkIApps_snoc|]; reflexivity.
+    + destruct (Nat.ltb (fd_rarg d) #|l|); [|reflexivity]. rewrite IH.
+      destruct (igo l (fd_rarg d)); cbn; [rewrite mkIApps_snoc|]; reflexivity.
+Qed.
+
+Lemma credex_mkIApps_other h : nonapp h -> (forall m i, h <> Ifix m i) -> forall l,
+  credex (mkIApps h l) = option_map (fun h' => mkIApps h' l) (credex h).
+Proof.
+  intros Hn Hf l. induction l as [|a l IH] using rev_ind.
+  - cbn. destruct (credex h); reflexivity.
+  - rewrite mkIApps_snoc. cbn [ValueCofix.credex]. rewrite spine_mkIApps_head by exact Hn.
+    assert (E : (match h with
+               | Ifix mfix i =>
+                   if fix_rel_ok mfix i then
+                     match nth_error mfix i with
+                     | Some d =>
+                         if Nat.eqb #|l| (fd_rarg d) then option_map (Iapp (mkIApps h l)) (credex a)
+                         else if Nat.ltb (fd_rarg d) #|l| then option_map (fun f' => Iapp f' a) (credex (mkIApps h l))
+                         else None
+                     | None => None
+                     end
+                   else None
+               | _ => option_map (fun f' => Iapp f' a) (credex (mkIApps h l))
+               end) = option_map (fun f' => Iapp f' a) (credex (mkIApps h l))).
+    { destruct h; try reflexivity. exfalso. eapply Hf. reflexivity. }
+    rewrite E, IH. destruct (credex h); cbn; [rewrite mkIApps_snoc|]; reflexivity.
+Qed.
+
+End Spines.
+
+(** ** 4. [credex] commutes with the strict translation
+
+    On the fragment ([rfrag], [fixok_at], leaves in [L]), given what the
+    instance's tables give for the leaves: an encoding atom is loaded
+    ([ng]) and read back as itself by the base tables [Tc], which agree
+    with the translation's [tb] on it; no other loaded atom reads back as
+    an encoding; a case's frozen flag is read back. *)
+
+Section Commute.
+Variables (Σ : E.global_declarations) (tb Tc : tables) (ng lvl : nat) (L : leaf -> Prop).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+Local Abbreviation lv := (leaves_at lvl Σ).
+
+Hypothesis HB : forall l, L l -> l <> Lbad.
+Hypothesis HA1 : forall m i, L (Latom (ACofix m i)) ->
+  tb_atom tb (ACofix m i) < ng /\ tb_atom_of Tc (tb_atom tb (ACofix m i)) = ACofix m i /\
+  tb_atom Tc (ACofix m i) = tb_atom tb (ACofix m i).
+Hypothesis HA2 : forall a, L (Latom a) -> (forall m i, a <> ACofix m i) -> tb_atom tb a < ng ->
+  forall m i, tb_atom_of Tc (tb_atom tb a) <> ACofix m i.
+Hypothesis HI : forall i fr, L (Lind i fr) -> snd (tb_ind_of Tc (tb_ind tb i fr)) = fr.
+
+Definition cenc d (mfix : B.mfixpoint T.term) : list il :=
+  concat (map (fun df => [ts d df.(B.dtype);
+                          hole_lams #|mfix| df.(B.dname) (Iatom (tb_atom tb AHole)) (ts (#|mfix| + d) df.(B.dbody))]) mfix).
+
+Lemma ts_cofix d mfix i : ts d (T.tCoFix mfix i) = mkIApps (Iatom (tb_atom tb (ACofix (cofix_meta mfix) i))) (cenc d mfix).
+Proof. rewrite tr_cofix. reflexivity. Qed.
+
+Lemma cenc_gen d (mfix l : B.mfixpoint T.term) :
+  #|concat (map (fun df => [ts d df.(B.dtype);
+     hole_lams #|mfix| df.(B.dname) (Iatom (tb_atom tb AHole)) (ts (#|mfix| + d) df.(B.dbody))]) l)| = (2 * #|l|)%nat /\
+  forall i, nth_error (concat (map (fun df => [ts d df.(B.dtype);
+     hole_lams #|mfix| df.(B.dname) (Iatom (tb_atom tb AHole)) (ts (#|mfix| + d) df.(B.dbody))]) l)) (S (2 * i)%nat) =
+  option_map (fun df => hole_lams #|mfix| df.(B.dname) (Iatom (tb_atom tb AHole)) (ts (#|mfix| + d) df.(B.dbody))) (nth_error l i).
+Proof.
+  induction l as [|df l [IH1 IH2]]; [split; [reflexivity|intros [|i]; reflexivity]|].
+  split; [cbn [map concat app length]; rewrite IH1; lia|].
+  intros [|i]; [reflexivity|].
+  replace (S (2 * S i)) with (S (S (S (2 * i)))) by lia. cbn [map concat app nth_error]. exact (IH2 i).
+Qed.
+
+Lemma strip_hole_lams k na h b : strip_ilams k (hole_lams k na h b) = Some b.
+Proof. induction k; cbn; auto. Qed.
+
+Definition cwalk (mfix : B.mfixpoint T.term) (n : nat) : list T.term :=
+  (fix walk (n : nat) : list T.term := match n with 0 => [] | S k => T.tCoFix mfix k :: walk k end) n.
+
+Lemma cwalk_seq mfix n : cwalk mfix n = List.rev (map (T.tCoFix mfix) (seq 0 n)).
+Proof.
+  induction n as [|n IH]; [reflexivity|]. cbn [cwalk]. change (T.tCoFix mfix n :: cwalk mfix n = List.rev (map (T.tCoFix mfix) (seq 0 (S n)))).
+  rewrite seq_S, map_app, rev_app_distr. cbn. f_equal. exact IH.
+Qed.
+
+Lemma cofix_leaves mfix i j : Forall L (lv 0 (T.tCoFix mfix i)) -> j < #|mfix| -> Forall L (lv 0 (T.tCoFix mfix j)).
+Proof.
+  rewrite !lv_cofix. intros H Hj. inversion H as [|? ? _ H1]; subst. inversion H1 as [|? ? Hh H2]; subst.
+  constructor; [|constructor; [exact Hh|exact H2]].
+  apply Forall_app in H2 as [H3 _]. rewrite Forall_forall in H3. apply H3.
+  apply in_map_iff. exists j. split; [reflexivity|]. apply in_seq. lia.
+Qed.
+
+Lemma ts_closed t : Forall L (lv 0 t) -> LazyFrontTotal.fixok_at lvl Σ t = true -> iclosed 0 (ts 0 t) = true.
+Proof.
+  intros HL Hf. refine (proj1 (LazyFrontTotal.code_ok Σ tb (fun _ => True) lvl strict_policy t 0 _ Hf)).
+  apply Forall_forall. intros l Hl. pose proof (proj1 (Forall_forall _ _) HL l Hl) as Hl'.
+  destruct l; cbn; auto. exact (HB _ Hl' eq_refl).
+Qed.
+
+Definition is_tApp_cofix (c : T.term) : bool :=
+  match c with T.tCoFix _ _ => true | T.tApp (T.tCoFix _ _) _ => true | _ => false end.
+
+Lemma fixok_cofix_idx mfix i j : LazyFrontTotal.fixok_at lvl Σ (T.tCoFix mfix i) = LazyFrontTotal.fixok_at lvl Σ (T.tCoFix mfix j).
+Proof. destruct lvl; reflexivity. Qed.
+
+(** The unfolding of an applied encoding. *)
+Lemma cofix_unfold_core mfix i l :
+  Forall L (lv 0 (T.tCoFix mfix i)) -> LazyFrontTotal.fixok_at lvl Σ (T.tCoFix mfix i) = true ->
+  cofix_unfold Tc ng (mkIApps (ts 0 (T.tCoFix mfix i)) l) =
+  option_map (fun nf => mkIApps (ts 0 (snd nf)) l) (tred_unfold true mfix i).
+Proof.
+  intros HL Hf. rewrite ts_cofix, <- mkIApps_app. unfold cofix_unfold.
+  rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
+  rewrite lv_cofix in HL. pose proof HL as HL'. inversion HL' as [|? ? Ha _]; subst.
+  destruct (HA1 _ _ Ha) as (Hg & Hof & Hc).
+  destruct (Nat.ltb_spec (tb_atom tb (ACofix (cofix_meta mfix) i)) ng) as [_|]; [|lia]. rewrite Hof.
+  destruct (cenc_gen 0 mfix mfix) as [Elen Enth]. fold (cenc 0 mfix) in Elen, Enth.
+  assert (Ek : #|cofix_meta mfix| = #|mfix|) by (unfold cofix_meta; apply length_map).
+  rewrite Ek. rewrite length_app, Elen.
+  destruct (Nat.leb_spec (2 * #|mfix|) (2 * #|mfix| + #|l|)) as [_|]; [|lia].
+  rewrite <- Elen, firstn_app, Nat.sub_diag, firstn_O, app_nil_r, firstn_all, skipn_app, skipn_all, Nat.sub_diag, skipn_O.
+  rewrite Enth. unfold tred_unfold.
+  destruct (nth_error mfix i) as [df|] eqn:Edf; cbn [option_map]; [|reflexivity].
+  rewrite strip_hole_lams. cbn [snd]. f_equal. f_equal.
+  (* the substitution *)
+  assert (Hcl : forallb (fun a => iclosed 0 (ts 0 a)) (tred_recursive_subst true mfix) = true).
+  { apply forallb_forall. intros a Hain.
+    change (tred_recursive_subst true mfix) with (cwalk mfix #|mfix|) in Hain. rewrite cwalk_seq in Hain.
+    apply in_rev in Hain. apply in_map_iff in Hain as (j & <- & Hj). apply in_seq in Hj.
+    apply ts_closed; [|rewrite (fixok_cofix_idx mfix j i); exact Hf]. apply (cofix_leaves mfix i j); [rewrite lv_cofix; exact HL|lia]. }
+  pose proof (tr_subst Σ tb lvl (B.dbody df) (tred_recursive_subst true mfix) 0 0 Hcl) as Es.
+  cbn [Nat.add] in Es. rewrite Es. f_equal.
+  - change (tred_recursive_subst true mfix) with (cwalk mfix #|mfix|). rewrite cwalk_seq, map_rev, map_map.
+    unfold ccomps. rewrite Ek. f_equal. apply map_ext_in. intros j Hj. apply in_seq in Hj.
+    rewrite ts_cofix. f_equal. f_equal.
+    pose proof (cofix_leaves mfix i j ltac:(rewrite lv_cofix; exact HL) ltac:(lia)) as Hj'.
+    rewrite lv_cofix in Hj'. inversion Hj' as [|? ? Hj'' _]. exact (proj2 (proj2 (HA1 _ _ Hj''))).
+  - f_equal. change (tred_recursive_subst true mfix) with (cwalk mfix #|mfix|).
+    rewrite cwalk_seq, List.length_rev, length_map, length_seq. reflexivity.
+Qed.
+
+Local Abbreviation fo := (LazyFrontTotal.fixok_at lvl Σ).
+
+Lemma fo_app f args : fo (T.tApp f args) = fo f && forallb fo args.
+Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_proj p c : fo (T.tProj p c) = fo c.
+Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_case ci p c brs : fo (T.tCase ci p c brs) = true -> fo c = true.
+Proof.
+  destruct lvl; cbn; intros H; repeat (apply andb_prop in H as [H ?]); assumption.
+Qed.
+
+(** A head that is no encoding never unfolds. *)
+Lemma cofix_unfold_nonco h l : nonapp h ->
+  (forall g, h = Iatom g -> g < ng -> forall m i, tb_atom_of Tc g <> ACofix m i) ->
+  cofix_unfold Tc ng (mkIApps h l) = None.
+Proof.
+  intros Hn Hh. unfold cofix_unfold. rewrite spine_mkIApps_head by exact Hn.
+  destruct h; try reflexivity. destruct (Nat.ltb_spec n ng) as [Hl|]; [|reflexivity].
+  destruct (tb_atom_of Tc n) eqn:E; try reflexivity. exfalso. exact (Hh n eq_refl Hl _ _ E).
+Qed.
+
+Lemma head_noncofix f : rfrag Σ f = true -> isApp f = false -> (forall m i, f <> T.tCoFix m i) ->
+  Forall L (lv 0 f) -> forall g, ts 0 f = Iatom g -> g < ng -> forall m i, tb_atom_of Tc g <> ACofix m i.
+Proof.
+  intros Hf Ha Hc HL g E Hg. destruct f; cbn in Ha; try discriminate; autorewrite with tr lv in E, HL; try discriminate;
+    try (cbn in Hf; discriminate).
+  all: try (exfalso; eapply Hc; reflexivity).
+  all: try (injection E as <-; inversion HL as [|? ? Hl _]; subst; apply HA2; [exact Hl|intros ? ? ?; discriminate|exact Hg]).
+  all: cbn in E, HL; injection E as <-; inversion HL as [|? ? Hl _]; subst; apply HA2; [exact Hl|intros ? ? ?; discriminate|exact Hg].
+Qed.
+
+Lemma ts_nonfix f : (forall m i, f <> T.tFix m i) -> rfrag Σ f = true -> isApp f = false -> forall m i, ts 0 f <> Ifix m i.
+Proof.
+  intros Hf Hr Ha m i E. destruct f; cbn in Ha; try discriminate; autorewrite with tr in E; try discriminate; try (cbn in Hr; discriminate).
+  all: try (exfalso; eapply Hf; reflexivity).
+  all: try (destruct (Nat.ltb _ _); discriminate).
+  all: apply (f_equal (fun x => fst (spine x))) in E; rewrite fst_spine_mkIApps in E; discriminate.
+Qed.
+
+Lemma cofix_unfold_ts c : rfrag Σ c = true -> fo c = true -> Forall L (lv 0 c) ->
+  cofix_unfold Tc ng (ts 0 c) = option_map (ts 0) (tcofix_unf c).
+Proof.
+  intros Hr Hf HL.
+  destruct (is_tApp_cofix c) eqn:Ec.
+  - (* an applied (or bare) encoding *)
+    unfold is_tApp_cofix in Ec. destruct c; try discriminate.
+    + destruct c; try discriminate. cbn in Hr. bsplit.
+      destruct args as [|a l]; [cbn in H; discriminate|].
+      rewrite tr_app_strict. rewrite lv_app in HL. apply Forall_app in HL as [HL _]. rewrite fo_app in Hf. bsplit.
+      rewrite (cofix_unfold_core mfix idx (map (ts 0) (a :: l)) HL H2). cbn [tcofix_unf].
+      destruct (tred_unfold true mfix idx) as [[narg fn]|]; cbn [option_map snd]; [rewrite tr_mkApps; reflexivity|reflexivity].
+    + pose proof (cofix_unfold_core mfix idx [] HL Hf) as E. cbn [mkIApps] in E. rewrite E. cbn [tcofix_unf].
+      destruct (tred_unfold true mfix idx) as [[narg fn]|]; reflexivity.
+  - assert (Et : tcofix_unf c = None).
+    { unfold is_tApp_cofix in Ec. destruct c; try reflexivity; try discriminate. destruct c; try reflexivity. discriminate. }
+    rewrite Et. cbn [option_map].
+    destruct c; try (cbn in Hr; discriminate).
+    all: try (refine (cofix_unfold_nonco _ [] _ _);
+              [autorewrite with tr; try (destruct (Nat.ltb _ _)); intros ? ? ?; discriminate|];
+              apply (head_noncofix _ Hr eq_refl); [intros ? ? ?; discriminate|exact HL]).
+    + (* app *) cbn in Hr. bsplit. rewrite tr_app_strict. rewrite lv_app in HL. apply Forall_app in HL as [HL _].
+      assert (Hnc : forall m i, c <> T.tCoFix m i) by (intros m i ->; cbn in Ec; discriminate).
+      assert (Hrc : rfrag Σ c = true) by assumption. assert (Hac : isApp c = false) by assumption.
+      pose proof (ts_nonapp_head Σ tb lvl 0 c Hrc Hac) as Hn.
+      assert (Hn' : nonapp (ts 0 c)) by (destruct c; try exact Hn; exfalso; eapply Hnc; reflexivity).
+      apply (cofix_unfold_nonco _ _ Hn'). exact (head_noncofix _ Hrc Hac Hnc HL).
+Qed.
+
+End Commute.
