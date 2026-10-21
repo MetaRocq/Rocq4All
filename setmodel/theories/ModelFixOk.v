@@ -795,4 +795,81 @@ Section IHEntries.
   Qed.
 End IHEntries.
 
+(** ** Arguments as lists
+
+    The tuple of the values of a definition's first arguments is built from
+    their list, the outermost first; its values satisfy the products
+    [strip_prods] takes apart exactly when they satisfy them as a
+    telescope. *)
+
+Fixpoint tup (l : list ZFSet) : ZFSet :=
+  match l with
+  | [] => ∅
+  | a :: l => ⟨ a ; tup l ⟩
+  end.
+
+Fixpoint tlist (m : nat) (e : ZFSet) : list ZFSet :=
+  match m with
+  | 0 => []
+  | S m => pfst e :: tlist m (psnd e)
+  end.
+
+Section Tuples.
+  Context (g : genv) (v : valuation).
+
+  Lemma tvals_tup l : tvals #|l| (tup l) ≡ List.rev l.
+  Proof.
+    induction l as [|a l IH]; cbn; [reflexivity|].
+    refine (fequal2 (fun x y => x ++ [y]) _ (pfst_pair _ _)).
+    exact (trans (fequal (tvals #|l|) (psnd_pair _ _)) IH).
+  Qed.
+
+  Lemma tenvn_tup l E i : tenvn #|l| E (tup l) i ≡ ctx_env #|l| (List.rev l) E i.
+  Proof.
+    refine (trans (tenvn_ctx_env _ _ _ _) _). exact (fequal (fun vals => ctx_env #|l| vals E i) (tvals_tup l)).
+  Qed.
+
+  Lemma tup_tlist m t γ e : e ∈ dsetp g v m t γ -> e ≡ tup (tlist m e).
+  Proof.
+    induction m as [|m IH] in t, γ, e |- *.
+    - intros h. cbn in h. apply in_oneS in h. exact h.
+    - destruct t; intros h; try (cbn in h; destruct (ZFinempty _ h)).
+      destruct (in_dsetp_prod _ _ _ _ _ _ _ _ _ _ h) as [a [ha [e' [he' ee]]]].
+      refine (trans ee _). cbn [tup tlist]. destruct (sym ee).
+      refine (fequal2 setMkPair (sym (pfst_pair _ _)) _).
+      refine (trans (IH _ _ _ he') _). exact (fequal (fun x => tup (tlist m x)) (sym (psnd_pair _ _))).
+  Qed.
+
+  Lemma tlist_length m e : #|tlist m e| = m.
+  Proof. induction m as [|m IH] in e |- *; cbn; [reflexivity|now rw IH]. Qed.
+
+  (** A list of values satisfying the products of a type as a telescope is a
+      tuple of values of its domains. *)
+  Lemma strip_prods_tup m t Δ T γ l :
+    FixShape.strip_prods m t = Some (Δ, T) -> #|l| = m -> tsat g v (List.rev Δ) γ l -> tup l ∈ dsetp g v m t γ.
+  Proof.
+    induction m as [|m IH] in t, Δ, γ, l |- *.
+    - intros _ hl _. destruct l; [|discriminate]. exact empty_in_oneS.
+    - intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+      destruct l as [|a l]; [discriminate|]. intros hl hs. cbn in hl.
+      rw List.rev_app_distr in hs. cbn in hs. destruct hs as [ha hs].
+      apply pair_in_dsetp; [exact ha|]. exact (IH _ _ _ l h' ltac:(lia) hs).
+  Qed.
+
+  Lemma strip_prods_tlist m t Δ T γ e :
+    FixShape.strip_prods m t = Some (Δ, T) -> e ∈ dsetp g v m t γ -> tsat g v (List.rev Δ) γ (tlist m e).
+  Proof.
+    induction m as [|m IH] in t, Δ, γ, e |- *.
+    - cbn. intros h. injection h as <- _. intros _. exact ttS.
+    - intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+      intros he. destruct (in_dsetp_prod _ _ _ _ _ _ _ _ _ _ he) as [a [ha [e' [he' ee]]]].
+      rw List.rev_app_distr. cbn. split.
+      + exact (transpS (fun x => x ∈ _) (sym (trans (fequal pfst ee) (pfst_pair _ _))) ha).
+      + refine (tsat_ext _ _ _ _ _ _ (scons_ext _ _ _ _ (sym (trans (fequal pfst ee) (pfst_pair _ _)))
+                  (fun i => eqS_refl _)) _).
+        refine (transpS (fun x => tsat g v _ _ (tlist m x)) (sym (trans (fequal psnd ee) (psnd_pair _ _))) _).
+        exact (IH _ _ _ _ h' he').
+  Qed.
+End Tuples.
+
 End ModelFixOk.
