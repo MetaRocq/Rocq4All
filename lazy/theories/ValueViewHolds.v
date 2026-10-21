@@ -105,7 +105,6 @@ Inductive vhead_of (P : vprog) (Γ : context) : term -> vhead tvalue -> Type :=
     vhead_of P Γ (tLambda na sA sB A B b) (HLambda na dom body)
 | vho_level l : l < #|Γ| -> vhead_of P Γ (tRel (#|Γ| - 1 - l)) (HLevel l)
 | vho_const c u : vhead_of P Γ (tConst c u) (HConst c u)
-| vho_fix mfix mfix' idx : vblock_of P Γ mfix mfix' -> vhead_of P Γ (tFix mfix' idx) (HFix mfix idx)
 | vho_cofix mfix mfix' idx : vblock_of P Γ mfix mfix' -> vhead_of P Γ (tCoFix mfix' idx) (HCoFix mfix idx)
 | vho_case ci p c brs mdecl idecl pars pinvs pred cv brs' :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -114,6 +113,17 @@ Inductive vhead_of (P : vprog) (Γ : context) : term -> vhead tvalue -> Type :=
 
 Definition vapp_frame (vs : list tvalue) (K : list (vframe tvalue)) : list (vframe tvalue) :=
   match vs with [] => K | _ => FApp vs :: K end.
+
+(** As [ValueSpec.frames_lead_args]/[fix_lead_ok] (v6.12). *)
+Fixpoint vframes_lead_args {P Γ x K t} (D : vframes_of P Γ x K t) {struct D} : list app_annot :=
+  match D with
+  | vfr_app _ args _ _ _ D' => args ++ vframes_lead_args D'
+  | _ => []
+  end.
+
+Definition vfix_lead_ok (mfix : mfixpoint) (idx : nat) (args : list app_annot) : Prop :=
+  forall narg fn arg, unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Irrelevant.
 
 Inductive vview_of (P : vprog) (Γ : context) (t : term) : vhead tvalue -> list (vframe tvalue) -> tvalue -> Type :=
 | vvo_head x B h K hv :
@@ -124,7 +134,10 @@ Inductive vview_of (P : vprog) (Γ : context) (t : term) : vhead tvalue -> list 
     vframes_of P Γ (tInd i u args) K t -> vview_of P Γ t (HInd i u) (vapp_frame vs K) hv
 | vvo_construct i k u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
-    vframes_of P Γ (tConstruct i k u args) K t -> vview_of P Γ t (HConstruct i k u) (vapp_frame vs K) hv.
+    vframes_of P Γ (tConstruct i k u args) K t -> vview_of P Γ t (HConstruct i k u) (vapp_frame vs K) hv
+| vvo_fix mfix mfix' idx B K hv (D : vframes_of P Γ (tFix mfix' idx) K t) :
+    vblock_of P Γ mfix mfix' -> typing Σ Γ (tFix mfix' idx) B -> holds P Γ hv (tFix mfix' idx) ->
+    vfix_lead_ok mfix' idx (vframes_lead_args D) -> vview_of P Γ t (HFix mfix idx) K hv.
 
 End Mirror.
 
@@ -428,12 +441,21 @@ Proof.
   apply G. intros k a E. exists a.(aa_dom). exact (fst (OriginReady.spine_argument_typing hr E)).
 Qed.
 
+(** The frames below a spine node never start with an application: the
+    node's own arguments are its first frame ([cons_app]), and the spine
+    descends only through [FProj]/[FFix]/[FCase] frames ([TAclos]/[TAapp]
+    wrap only closures and products, never frozen).  So the leading
+    application run of a fixpoint head is its own arguments
+    ([vframes_lead_args], [fix_lead_ok]). *)
+Definition lead_free (K : list (vframe tvalue)) : Prop :=
+  match K with FApp _ :: _ => False | _ => True end.
+
 Definition VHn (w : tvalue) : Type := forall r s acc t B,
   typing Σ Γr r B -> Forall L (LazyFront.leaves_at lvl declarations 0 (trans r)) -> twf w ->
   ILLazyInv.is_thunk w = false -> ILLazyDecode.tdec w (cnn r) ->
   (exists U, LazyReadback.trbw w = Some U /\ img U = trans s) ->
   LazyReadback.trbw w = Some (cnn s) -> Forall L (LazyFront.leaves_at lvl declarations 0 (trans s)) ->
-  reds_a Σ Γr r s -> frozen (Σ := Σ) Γr r -> vframes_of Σ declarations P Γ s acc t ->
+  reds_a Σ Γr r s -> frozen (Σ := Σ) Γr r -> vframes_of Σ declarations P Γ s acc t -> lead_free acc ->
   ∥ vview_of Σ declarations P Γ t (fst (vspine P w acc)) (snd (vspine P w acc)) (vhead_val P w) ∥.
 
 Lemma reds_mkApps_args : forall l l' h h', reds_a Σ Γr h h' -> Red1aSpine.args_reds (Σ := Σ) Γr l l' ->
@@ -483,6 +505,28 @@ Proof.
     destruct l'; [exact Hf|]. exfalso. inversion Hr.
   - apply vfr_app with (args := l'); [|exact Hf].
     exact (args_cw P Γ Γr Hc Hcr wΓ wΓr hconv _ _ _ _ Hw Hd eq_refl HL Ht Hr Hu).
+Qed.
+
+Lemma lead_free_args {x K t} (D : vframes_of Σ declarations P Γ x K t) : lead_free K -> vframes_lead_args Σ declarations D = [].
+Proof. destruct D; cbn; [reflexivity|intros []|reflexivity..]. Qed.
+
+(** As [frame_app], with the leading application run of the frames: the
+    node's own arguments. *)
+Lemma frame_app_lead vs spine l' x acc t :
+  Forall twf vs -> ILLazyDecode.tdecs vs (map (fun a => cnn a.(aa_arg)) spine) ->
+  Forall (fun a => Forall L (LazyFront.leaves_at lvl declarations 0 (trans a.(aa_arg)))) spine ->
+  All (fun a => ∑ B, typing Σ Γr a.(aa_arg) B) spine ->
+  Red1aSpine.args_reds (Σ := Σ) Γr spine l' ->
+  (exists us, LazyReadback.trbws vs = Some us /\ map img us = map (fun a => trans a.(aa_arg)) l') ->
+  vframes_of Σ declarations P Γ (mkApps x l') acc t -> lead_free acc ->
+  ∑ D : vframes_of Σ declarations P Γ x (cons_app vs acc) t, vframes_lead_args Σ declarations D = l'.
+Proof.
+  intros Hw Hd HL Ht Hr Hu Hf Hlf. destruct vs as [|v vs].
+  - pose proof (ILLazyDecode.tdecs_length _ _ Hd) as El. destruct spine; [|discriminate].
+    destruct l'; [|exfalso; inversion Hr]. exists Hf. exact (lead_free_args Hf Hlf).
+  - exists (vfr_app Σ declarations P Γ x (v :: vs) l' acc t
+      (args_cw P Γ Γr Hc Hcr wΓ wΓr hconv _ _ _ _ Hw Hd eq_refl HL Ht Hr Hu) Hf).
+    cbn [vframes_lead_args]. rewrite (lead_free_args Hf Hlf), app_nil_r. reflexivity.
 Qed.
 
 Lemma FO_Γ : LazyFrontOk.front_ok declarations (trans_local Γ) lvl tb (LazyFront.lp_rd (vp_P P))
@@ -655,7 +699,7 @@ Qed.
 
 Lemma vh_proj p w0 args : VHn w0 -> VHn (Taccu (ILLazyMachine.TAproj p w0) args).
 Proof.
-  intros IH r s acc t B hr HL Hw Ht Hd (U & EU & EI) Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros IH r s acc t B hr HL Hw Ht Hd (U & EU & EI) Ecs HLs rs Hz Hfr Hlf. pose proof HS as (wfΣ' & hInj & translated).
   inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
   inversion Ha as [| | | | |? ? Hw0 Ht0 _| |]; subst.
   assert (Hd2 : exists tw tas, ILLazyDecode.tdec w0 tw /\ ILLazyDecode.tdecs args tas /\
@@ -693,7 +737,7 @@ Proof.
     rewrite E2 in E1. injection E1 as _ E1. exact E1. }
   destruct (leaves_spine HLs) as [HLs1 _]. cbn [trans] in HLs1. rewrite LazyReflect.lv_proj in HLs1.
   apply Forall_cons_iff in HLs1 as [_ HLs1]. apply Forall_cons_iff in HLs1 as [_ HLs1].
-  apply (IH c1 c1' _ t _ hc HLc Hw0 Ht0 Hdw (ex_intro _ uw (conj Euw Ec)) ltac:(rewrite Euw, Ecs'; reflexivity) HLs1 rc Hzc).
+  apply (IH c1 c1' _ t _ hc HLc Hw0 Ht0 Hdw (ex_intro _ uw (conj Euw Ec)) ltac:(rewrite Euw, Ecs'; reflexivity) HLs1 rc Hzc); [|exact I].
   match goal with |- vframes_of _ _ _ _ _ (FProj ?pp :: _) _ => replace pp with q by (rewrite <- Eq; reflexivity) end.
   apply vfr_proj with (u := u) (pars := pars) (s := sr).
   rewrite <- ess in Etas. rewrite map_map in Etas. subst tas.
@@ -859,7 +903,7 @@ Qed.
 
 Lemma vh_id g args : VHn (Taccu (TAid g) args).
 Proof.
-  intros r s acc t B hr HL Hw Ht Hd (U & EU & EI) Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros r s acc t B hr HL Hw Ht Hd (U & EU & EI) Ecs HLs rs Hz Hfr Hlf. pose proof HS as (wfΣ' & hInj & translated).
   inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
   assert (Hd2 : exists tas, ILLazyDecode.tdecs args tas /\ IL.mkIApps (IL.Iatom g) tas = cnn r).
   { inversion Hd as [| | | | | | |? ? ta tas Hda Hds E1 E2]. inversion Hda; subst.
@@ -1049,10 +1093,11 @@ Lemma fix_head_view mfix rho i vs es es' tas us r s acc t B :
   LazyReadback.trbws rho = Some es' -> LazyReadback.trbws vs = Some us ->
   IL.mkIApps (ILDecode.dsubst es' 0 (IL.Ifix mfix i)) us = cnn s ->
   Forall L (LazyFront.leaves_at lvl declarations 0 (trans s)) ->
-  reds_a Σ Γr r s -> frozen (Σ := Σ) Γr r -> vframes_of Σ declarations P Γ s acc t ->
+  reds_a Σ Γr r s -> frozen (Σ := Σ) Γr r -> vframes_of Σ declarations P Γ s acc t -> lead_free acc ->
+  (ILRed.fix_rel_ok mfix i = false \/ forall d, nth_error mfix i = Some d -> #|vs| <= IL.fd_rarg d) ->
   ∥ vview_of Σ declarations P Γ t (HFix (fix_vals P mfix rho) i) (cons_app vs acc) (Tfix mfix rho i) ∥.
 Proof.
-  intros hr HL Hrho Hcl Hfx Hvs Hes Htas ETr Hes' Hus Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros hr HL Hrho Hcl Hfx Hvs Hes Htas ETr Hes' Hus Ecs HLs rs Hz Hfr Hlf Hcase. pose proof HS as (wfΣ' & hInj & translated).
   rewrite ILStepCalc.dsubst_fix in ETr, Ecs. pose proof (pfrag_r hr) as pf.
   destruct (LazyEngineFrag.ts_spine_inv declarations tb lvl 0 (trans r) (IL.Ifix (ILStepCalc.fix_dec es mfix) i) tas
     (LazyFrontOk.pfrag_rfrag _ _ pf)
@@ -1078,8 +1123,11 @@ Proof.
     rewrite ILStepCalc.dsubst_fix, OriginSyntactic.tred_trans_fix, LazyReflect.tr_fix in Eh0. injection Eh0 as Eh0.
     apply (f_equal (@length _)) in Eh0. rewrite ILStepCalc.length_fix_dec, !length_map in Eh0.
     pose proof (nth_error_Some_length Ed). lia. }
-  constructor. apply (vvo_head _ _ _ _ _ (tFix m' i) U'').
-  - apply vho_fix. exact (fix_block mfix rho i es es' m m' U' U'' Hrho Hcl Hfx Hes Hes' hh hh' HLh HLh' fc Eh0 Eh').
+  destruct (frame_app_lead vs spine l' (tFix m' i) acc t Hvs ltac:(rewrite <- Etas0; exact Htas) HLl
+    (spine_args_typed hr eq_refl) rl ltac:(exists us; split; [exact Hus|rewrite Eus;
+      apply args_img; [exact (spine_args_typed hs eq_refl)|exact HLl']]) Hfr Hlf) as [D ED].
+  constructor. apply (vvo_fix _ _ _ _ _ _ m' i U'' _ _ D).
+  - exact (fix_block mfix rho i es es' m m' U' U'' Hrho Hcl Hfx Hes Hes' hh hh' HLh HLh' fc Eh0 Eh').
   - exact (context_conversion_typing (wfΣ := wfΣ') hconv wΓ hh').
   - apply (holds_of_cw P Γ Γr Hc Hcr wΓ wΓr hconv _ (tFix m i) (tFix m' i)).
     split; [constructor; assumption|]. split.
@@ -1087,9 +1135,27 @@ Proof.
     split; [eexists; exact hh|]. split; [exact rh|].
     exists (ILDecode.dsubst es' 0 (IL.Ifix mfix i)). split; [rewrite LazyReadbackFacts.trbw_fix, Hes'; reflexivity|].
     rewrite Eh'. exact (img_canon hh' HLh').
-  - apply (frame_app vs spine l'); [exact Hvs|rewrite <- Etas0; exact Htas|exact HLl
-      |exact (spine_args_typed hr eq_refl)|exact rl| |exact Hfr].
-    exists us. split; [exact Hus|]. rewrite Eus. apply args_img; [exact (spine_args_typed hs eq_refl)|exact HLl'].
+  - (* the leading run: below the recursive index, or its argument irrelevant *)
+    rewrite ED. intros narg fn arg Unf Hn.
+    destruct (nth_error mfix i) as [[[[na ty] ra] b]|] eqn:Ed; [|apply nth_error_None in Ed; lia].
+    destruct Hcase as [Hrel|Hlen].
+    + pose proof (ValueFrozen.fix_arg_relevance wfΣ' hInj hs Unf Hn) as Hra.
+      destruct (relevance_of_sort (aa_sdom arg)) eqn:Er; [exfalso|reflexivity].
+      assert (Ef' : ILStepCalc.fix_dec es' mfix = LazyReflect.fixmap declarations tb lvl 0 (map OriginSyntactic.tred_erased_def m')).
+      { pose proof Eh' as E. rewrite ILStepCalc.dsubst_fix, OriginSyntactic.tred_trans_fix, LazyReflect.tr_fix in E. injection E as E. exact E. }
+      pose proof (pfrag_r hh') as pfm. rewrite OriginSyntactic.tred_trans_fix in pfm.
+      pose proof (LazyReflect.fix_rel_ok_ts_conv declarations tb lvl 0 _ i
+        (rfrag_fix_types _ _ (LazyFrontOk.pfrag_rfrag _ _ pfm)) Hra) as Hok.
+      rewrite <- Ef' in Hok.
+      destruct (LazyReadbackFacts.fix_dec_nth es' mfix i _ Ed) as (d' & Ed' & _ & Hrd).
+      rewrite (LazyReadbackFacts.fix_tele_nth mfix i _ Hfx Ed) in Hrd.
+      unfold ILRed.fix_rel_ok in Hok, Hrel. rewrite Ed' in Hok. rewrite Ed in Hrel. rewrite (Hrd eq_refl) in Hok.
+      congruence.
+    + exfalso. pose proof (Hlen _ eq_refl) as Hl. cbn [IL.fd_rarg] in Hl.
+      destruct (fix_code_nth es' mfix m' i i na ty ra b Eh' Ed) as (_ & dm & Edm & _ & Era & _).
+      unfold unfold_fix in Unf. rewrite Edm in Unf. injection Unf as <- _.
+      apply nth_error_Some_length in Hn.
+      pose proof (LazyReadbackFacts.trbws_length _ _ Hus) as Elu. rewrite Eus, length_map in Elu. lia.
 Qed.
 
 (** A partial application.  A closure applied is a λ (never frozen); a
@@ -1100,7 +1166,7 @@ Qed.
 Lemma vh_pap f args skip : (forall mfix rho i, f = Tfix mfix rho i -> skip = false -> VHn (Tpap f args skip)) ->
   VHn (Tpap f args skip).
 Proof.
-  intros Hfix r s acc t B hr HL Hw Ht Hd EU Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros Hfix r s acc t B hr HL Hw Ht Hd EU Ecs HLs rs Hz Hfr Hlf. pose proof HS as (wfΣ' & hInj & translated).
   inversion Hw as [|? ? ? Hwf Hargs Hpap| | | | |]; subst.
   destruct f as [c rho| |mfix rho i| | | | |]; cbn in Hpap; try contradiction.
   - (* a closure *)
@@ -1110,7 +1176,7 @@ Proof.
     { inversion Hd as [|? ? ? tf tas Hdf Hds E1 E2| | | | | |]; subst.
       inversion Hdf as [? ? es _ _ _ E3 E4| | | | | | |]; subst. exists es, tas. reflexivity. }
     destruct Hd2 as (es & tas & E). rewrite ILStepCalc.dsubst_lam in E. exact (canon_lam_whne hr (fst Hz) (eq_sym E)).
-  - destruct skip; [|exact (Hfix mfix rho i eq_refl eq_refl r s acc t B hr HL Hw Ht Hd EU Ecs HLs rs Hz Hfr)].
+  - destruct skip; [|exact (Hfix mfix rho i eq_refl eq_refl r s acc t B hr HL Hw Ht Hd EU Ecs HLs rs Hz Hfr Hlf)].
     exfalso. destruct Hpap as (d & Ed & _ & Hrel & _ & (a & Ea & Hca) & _).
     assert (Hd2 : exists es tas, ILLazyDecode.tdecs args tas /\ IL.mkIApps (ILDecode.dsubst es 0 (IL.Ifix mfix i)) tas = cnn r).
     { inversion Hd as [|? ? ? tf tas Hdf Hds E1 E2| | | | | |]; subst.
@@ -1150,7 +1216,7 @@ Qed.
 
 Lemma vh_fix mfix rho i : VHn (Tfix mfix rho i).
 Proof.
-  intros r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr.
+  intros r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr Hlf.
   inversion Hw as [| |? ? ? Hrho Hcl Hfx| | | |]; subst.
   assert (Hd2 : exists es, ILLazyDecode.tdecs rho es /\ ILDecode.dsubst es 0 (IL.Ifix mfix i) = cnn r).
   { inversion Hd as [| |? ? ? es Hes _ _ E1 E2| | | | |]. exists es. split; [exact Hes|first [reflexivity|exact E2]]. }
@@ -1159,13 +1225,13 @@ Proof.
   apply some_eq in Ecs.
   cbn [vspine vhead_val].
   exact (fix_head_view mfix rho i [] es es' [] [] r s acc t B hr HL Hrho Hcl Hfx (Forall_nil _) Hes
-    ILLazyDecode.tds_nil ETr Ees eq_refl Ecs HLs rs Hz Hfr).
+    ILLazyDecode.tds_nil ETr Ees eq_refl Ecs HLs rs Hz Hfr Hlf (or_intror (fun d _ => le_0_n _))).
 Qed.
 
 Lemma vh_pap_fix mfix rho i args : VHn (Tpap (Tfix mfix rho i) args false).
 Proof.
-  intros r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr.
-  inversion Hw as [|? ? ? Hwf Hargs _| | | | |]; subst.
+  intros r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr Hlf.
+  inversion Hw as [|? ? ? Hwf Hargs Hpap| | | | |]; subst.
   inversion Hwf as [| |? ? ? Hrho Hcl Hfx| | | |]; subst.
   assert (Hd2 : exists es tas, ILLazyDecode.tdecs rho es /\ ILLazyDecode.tdecs args tas /\
      IL.mkIApps (ILDecode.dsubst es 0 (IL.Ifix mfix i)) tas = cnn r).
@@ -1178,8 +1244,9 @@ Proof.
   rewrite LazyReadbackFacts.trbw_fix in Ecs.
   destruct (LazyReadback.trbws rho) as [es'|] eqn:Ees; [|discriminate]. apply some_eq in Ecs.
   cbn [vspine vhead_val].
-  exact (fix_head_view mfix rho i args es es' tas us r s acc t B hr HL Hrho Hcl Hfx Hargs Hes
-    Hds ETr Ees Eus Ecs HLs rs Hz Hfr).
+  apply (fix_head_view mfix rho i args es es' tas us r s acc t B hr HL Hrho Hcl Hfx Hargs Hes
+    Hds ETr Ees Eus Ecs HLs rs Hz Hfr Hlf).
+  right. intros d Ed. destruct Hpap as (d0 & Ed0 & Hl). rewrite Ed in Ed0. injection Ed0 as <-. exact Hl.
 Qed.
 
 Lemma vh_pap' f args skip : VHn (Tpap f args skip).
@@ -1189,7 +1256,7 @@ Proof. apply vh_pap. intros mfix rho i -> ->. apply vh_pap_fix. Qed.
 
 Lemma vh_afix r0 fp args : VHn r0 -> VHn (Taccu (TAfix r0 fp) args).
 Proof.
-  intros IH r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros IH r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr Hlf. pose proof HS as (wfΣ' & hInj & translated).
   inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
   inversion Ha as [| | | |? mfix rho i pre d0 Hr0 Hfx Hpre Ed Hlpre Hnc| | |]; subst.
   inversion Hfx as [| |? ? ? Hrho Hcl Hfxo| | | |]; subst.
@@ -1266,7 +1333,9 @@ Proof.
     - exact HLs.
     - exact rs.
     - exact Hz.
-    - exact Hfr. }
+    - exact Hfr.
+    - exact Hlf.
+    - left. unfold ILRed.fix_rel_ok. rewrite Ed. exact Erel. }
   (* a relevant recursive argument: descend *)
   destruct (Hnc ltac:(rewrite (ValueView.EF P Γ FO_Γ); reflexivity) eq_refl) as [_ Ht0].
   destruct (dsubst_fix_rel' es mfix i _ Ed Erel) as (mfix'' & d' & Edf & _ & _ & Hrel').
@@ -1318,6 +1387,7 @@ Proof.
       rewrite <- Ecn'. exact (img_canon h1 (leaves_mkApps_of HLh' HLl1')).
     + apply (frame_app args sp2 l2); [exact Hargs|rewrite E3; exact Htas|exact HLl3|exact Hsp3|exact rl2| |exact Hfr].
       exists xs'. split; [exact Exs|]. rewrite Eu3. exact (args_img _ Hlt3 HLl3').
+  - exact I.
 Qed.
 
 (** *** Case nodes *)
@@ -1616,7 +1686,7 @@ Qed.
 
 Lemma vh_switch ci pars pr w brs rho args : VHn w -> VHn (Taccu (TAswitch ci pars pr w brs rho) args).
 Proof.
-  intros IH r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  intros IH r s acc t B hr HL Hw Ht Hd _ Ecs HLs rs Hz Hfr Hlf. pose proof HS as (wfΣ' & hInj & translated).
   inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
   inversion Ha as [| | | | | |? ? ? ? ? ? Hw' Ht' _ Hrho Hsc Hfx|]; subst.
   assert (Hd2 : exists tw es tas, ILLazyDecode.tdec w tw /\ ILLazyDecode.tdecs rho es /\ ILLazyDecode.tdecs args tas /\
@@ -1717,6 +1787,7 @@ Proof.
     + exact rc.
     + exact Hzc.
     + rewrite Efr. apply vfr_case with (brs := brs1') (mdecl := md) (idecl := id); [exact hd|exact Hco|exact (Hframes _ Hfr)].
+    + rewrite Efr. exact I.
 Qed.
 
 (** *** Every forced value *)
@@ -1752,7 +1823,7 @@ Theorem view_of_frozen v r t B :
   ∥ vview_of Σ declarations P Γ t (fst (vview P v)) (snd (vview P v)) (vhead_val P v) ∥.
 Proof.
   intros hr HL Hw Ht Hd Ecs HLs rs Hz. unfold vview.
-  apply (vh_all v r t [] t B hr HL Hw Ht Hd); [|exact Ecs|exact HLs|exact rs|exact Hz|apply vfr_nil].
+  apply (vh_all v r t [] t B hr HL Hw Ht Hd); [|exact Ecs|exact HLs|exact rs|exact Hz|apply vfr_nil|exact I].
   exists (cnn t). split; [exact Ecs|]. exact (img_canon (reds_typing hr rs) HLs).
 Qed.
 
