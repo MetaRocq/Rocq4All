@@ -510,6 +510,8 @@ Status: done. Deviations (also in the header of `ExportJsonTerm.v`):
 - Printer memo: names `PositiveMap.t (SMap.t N * list (N * N))` (prefix id -> `str` children in an
   AVL map on strings, `num` children in a list; spec `nmemo_find_add` stated with `lcomp_eqb`);
   levels `list (llevel * N)` searched with `llevel_eqb` (linear; few distinct levels in practice).
+  Changed in WP5 (review of WP4): `lmemo := PositiveMap.t (list (llevel * N))`, bucketed by the
+  first id of the record (`lbucket`), searched with `llevel_eqb` inside the bucket (`lmemo_find_add`).
   `memo_ok ws tb`: a memoized `(p, c) ↦ i` has `name_of tb p = Some pre` and
   `name_of tb i = Some (pre ++ [c])`; a memoized `l ↦ i` has `i <> 0`, `chain_of tb i = Some ch` and
   `chain_step .. l = Some ch`. `wf ws tb` = next ids agree + `table_wf` + `memo_ok`; `prints`
@@ -556,7 +558,7 @@ Notes for WP5:
   relation must hold in every table extension, which holds for lookups through the table.
 - `TemplateExportSupport`: `exportable` now requires `negb (isApp f) && negb (is_nil args)`
   (`is_nil` is defined in `ExportJsonTerm`); add the `app_shaped` lemmas of the plan.
-- If WP6 timing shows the linear level memo, key it by a map on `llevel`.
+- If WP6 timing shows the linear level memo, key it by a map on `llevel`. (Done in WP5: bucketed.)
 
 ### WP5  Environments — `export/theories/ExportEnv.v`, `safechecker/theories/TemplateExportSupport.v`  (dep: WP4)
 `ExportEnv.v`: header lines (`meta`, `univs`, `retro`), `rconst`/`rinductive` as fcodecs,
