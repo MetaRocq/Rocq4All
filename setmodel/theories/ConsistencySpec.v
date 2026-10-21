@@ -36,12 +36,12 @@ Definition variant_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 (** Inductive blocks whose types are all propositions may be recursive.  The
-    [let]s of their constructors' arguments do not mention the block, there
-    are no primitive projections, and no block is [Finite]. *)
+    [let]s of their constructors' arguments do not mention the block, and no
+    block is [Finite].  They may be records with primitive projections. *)
 Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl =>
-    idecl.(ind_projs) = [] /\ Sort.is_propositional idecl.(ind_sort) /\
+    Sort.is_propositional idecl.(ind_sort) /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args)) idecl.(ind_ctors))
     mdecl.(ind_bodies).
@@ -85,13 +85,14 @@ Fixpoint rec_args_ok (kn : kername) (mdecl : mutual_inductive_body) (recs : list
 (** Inductive blocks whose types are all in the same universe of [Type]
     (which excludes blocks of types in different universes) may be
     recursive when their recursive arguments are as above.  The [let]s of
-    their constructors' arguments do not mention the block, there are no
-    primitive projections, and no block is [Finite]. *)
+    their constructors' arguments do not mention the block, and no block is
+    [Finite].  They may be records with primitive projections. *)
 Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl =>
-    idecl.(ind_projs) = [] /\ Sort.is_propositional idecl.(ind_sort) = false /\
-    Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
+    Sort.is_propositional idecl.(ind_sort) = false /\
+    Forall
+ (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args) /\
                          rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))

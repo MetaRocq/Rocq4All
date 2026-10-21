@@ -511,7 +511,7 @@ Section Block.
       | Some idecl =>
         (if mdecl.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
         tsat (gV R) w (ptel mdecl) junk (firstn mdecl.(ind_npars) args) ∧
-        x ∈ ind_sem_v (gV R) mdecl idecl w args
+        x ∈ ind_sem_v (gV R) mdecl idecl w args ∧ projs_ok idecl x
       | None => FalseS
       end.
 
@@ -561,7 +561,7 @@ Section Block.
     intros hi w w' hw j args x. unfold blockΨ.
     destruct (nth_error (ind_bodies mdecl) j) as [idecl|]; [|intros hf; exact hf].
     have ha := ind_agree_vagree (gV R) w w' mdecl idecl (gV_ok R hi) hw.
-    intros [hle [hp hx]]. split; [exact hle|split].
+    intros [hle [hp [hx hpo]]]. split; [exact hle|split; [|split; [|exact hpo]]].
     - exact (tsat_agree _ _ _ _ _ _ _ _ (fstS ha) (fun _ => eqS_refl _) hp).
     - apply in_ind_sem_v in hx. apply in_ind_sem_v.
       exact (is_ctor_val_agree _ _ _ _ _ _ _ _ _ ha hx).
@@ -631,7 +631,7 @@ Section Block.
   Proof.
     intros hR w j args x. unfold blockΨ.
     destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hj; [|intros h; exact h].
-    intros [hle [hp hx]]. split; [exact hle|split].
+    intros [hle [hp [hx hpo]]]. split; [exact hle|split; [|split; [|exact hpo]]].
     - exact (tsat_agree _ _ _ _ _ _ _ _ (hpar R R' w) (fun _ => eqS_refl _) hp).
     - apply in_ind_sem_v in hx. apply in_ind_sem_v.
       destruct hx as [k [bs [e hfit]]]. exists k. exists bs. split; [exact e|].
@@ -652,22 +652,24 @@ Section Block.
     - apply blockΨ_mono. exact block_lfp_closed.
   Qed.
 
-  (** The fixed point equation: where the parameters fit and the constructor
-      values are within the bound, a type of the block is the set of the
-      constructor values its telescopes admit, read in the block itself. *)
+  (** The fixed point equation: where the parameters fit, the constructor
+      values are within the bound and their fields that are proofs hold the
+      one proof, a type of the block is the set of the constructor values
+      its telescopes admit, read in the block itself. *)
   Lemma fib_lfp w j idecl args :
     nth_error mdecl.(ind_bodies) j = Some idecl -> mdecl.(ind_npars) <= #|args| ->
     tsat (gV block_lfp) w (ptel mdecl) junk (firstn mdecl.(ind_npars) args) ->
     ind_sem_v (gV block_lfp) mdecl idecl w args ⊂ bbnd w j ->
+    (forall x, x ∈ ind_sem_v (gV block_lfp) mdecl idecl w args -> projs_ok idecl x) ->
     fib (bbnd w) (block_lfp w) j args ≡ ind_sem_v (gV block_lfp) mdecl idecl w args.
   Proof.
-    intros hj hle hp hb. apply ZFext.
+    intros hj hle hp hb hpo. apply ZFext.
     - intros x hx. apply ZFincomp in hx. destruct hx as [_ hx].
       pose proof (block_lfp_unfold w j args x hx) as h.
-      unfold blockΨ in h. rw hj in h. exact (sndS (sndS h)).
+      unfold blockΨ in h. rw hj in h. exact (fstS (sndS (sndS h))).
     - intros x hx. apply ZFincomp. split; [exact (hb x hx)|].
       apply block_lfp_closed. unfold blockΨ. rw hj.
-      split; [|split; [exact hp|exact hx]].
+      split; [|split; [exact hp|split; [exact hx|exact (hpo x hx)]]].
       destruct (Nat.leb_spec mdecl.(ind_npars) #|args|); [exact ttS|lia].
   Qed.
 
@@ -677,8 +679,9 @@ Section Block.
     x ∈ fib (bbnd w) (block_lfp w) j args ->
     (if mdecl.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
     tsat (gV block_lfp) w (ptel mdecl) junk (firstn mdecl.(ind_npars) args) ∧
-    x ∈ ind_sem_v (gV block_lfp) mdecl idecl w args.
+    x ∈ ind_sem_v (gV block_lfp) mdecl idecl w args ∧ projs_ok idecl x.
   Proof.
+
     intros hj hx. apply ZFincomp in hx. destruct hx as [_ hx].
     pose proof (block_lfp_unfold w j args x hx) as h.
     unfold blockΨ in h. rw hj in h. exact h.
