@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.5)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.6)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -97,6 +97,22 @@
     il2 never forces it ([twa_fix]), so [unfold1] rightly declines; G13 —
     [unfold1_mono] equates the decodes under the premise that the smaller
     fuel's decodes ([trbw_mono] has no converse).
+    v6.6 (WP-V3 run 4, M-b; user, 2026-10-21): [inject_holds] concludes
+    in the ORIGIN form of [apply_holds]/[closure_subst_holds] (a held
+    witness convertible to [subst0 ts t]), not [holds] of [subst0 ts t]:
+    with [rep_t] witnesses and [red1a] freezing annotations the exact
+    form forces the mixed substitution [msubst rs ts t], whose typing is
+    blocked by the guard axioms; in origin form the witness is the uniform
+    [subst0 rs t] (typed by the ordinary substitution lemma, [guard_inst]
+    applies), related to [subst0 ts t] by [typing_subst_congr_list] on
+    [conv_subslet] (V3's "third way").  For that witness to satisfy
+    [subslet] at a let of [Ξ] the environment's value there must be the
+    let body's thunk over the environment below it ([env_lets]: the
+    kernel's `esubst_of_context` builds those entries itself; [inject]
+    does not see [Ξ]).  The C4 LIMIT extends to [view_of]: [case_of]
+    asks for the predicate's and branches' closures only at let-free
+    contexts (the driver answers [None] on let-bearing ones; PROVISIONAL,
+    to revisit at Fable's review, 2026-10-26).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -253,7 +269,11 @@ Parameter load : nat -> Ast.Env.global_declarations -> Ast.Env.context ->
     a constructor's or projection's type) closed by [env] for its [#|env|]
     free indices, at depth [d] (kernel: `mk_clos (usubs_consv env e) t`);
     [None] when [t] has a leaf the program does not know.  il2: [trans_at]
-    at depth [#|env|] and a thunk [Tthunk (None, code, env)]. *)
+    at depth [#|env|] and a thunk [Tthunk (None, code, env)].  [env] has
+    one value per index, let positions of the telescope included; there
+    the caller passes [inject]'s own thunk of the let body over the
+    environment below it ([env_lets], v6.6; kernel: `esubst_of_context`,
+    which builds the let entries from the context). *)
 Parameter inject : prog -> nat -> list value -> Ast.term -> option value.
 
 (** [fresh P d]: the variable of the binder entered at depth [d] (kernel:
@@ -542,12 +562,30 @@ Axiom load_holds : spec_env -> forall n Γ ts As P vs,
     are typed in their declaration contexts, which the driver has), so
     that the instance's convertible witnesses go through
     [typing_subst_congr].  Instance: V2's [load_rep1] proof is the
-    template (a thunk of the code over a held environment). *)
+    template (a thunk of the code over a held environment).
+    v6.6: ORIGIN form, as [apply_holds]/[closure_subst_holds].  The exact
+    form ([holds P Γ v (subst0 ts t)]) would need, for [rep_t] witnesses
+    [rs] of [env] and [red1a] freezing annotations, the MIXED substitution
+    [msubst rs ts t] as the witness, whose typing is blocked by the guard
+    axioms; here the witness is the uniform [subst0 rs t] (the ordinary
+    substitution lemma types it, [guard_inst] applies), convertible to
+    [subst0 ts t] by [typing_subst_congr_list] on [conv_subslet] (V3's
+    third way, WP-V3 run 4).  [env_lets]: at a let of [Ξ] the value is
+    [inject]'s thunk of the let body's code over the values below it, so
+    its witness is exactly [subst0 rs b] and [rs] is a [subslet] of [Ξ]
+    (the held value's own witness, only convertible to [subst0 ts b], is
+    not used); the driver's telescope walk builds them so
+    ([vtelescope]), and the kernel too (`esubst_of_context`). *)
+Definition env_lets (P : prog) (d : nat) (Ξ : context) (env : list value) : Prop :=
+  forall i decl b, nth_error Ξ i = Some decl -> decl_body decl = Some b ->
+    nth_error env i = inject P d (skipn (S i) env) (trans b).
+
 Axiom inject_holds : spec_env -> forall P Γ env ts Ξ t T v,
   ctx_ok P Γ -> Forall2 (fun v t => holds P Γ v t) env ts ->
+  env_lets P #|Γ| Ξ env ->
   subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
   inject P #|Γ| env (trans t) = Some v ->
-  holds P Γ v (subst0 ts t).
+  ∥ origin P Γ (subst0 ts t) (subst0 ts T) v ∥.
 
 (** [fresh]: the binder entered at depth [#|Γ|] is [tRel 0] in the
     extended context.  Kernel: `FRel 1` with `el_lift`.  Instance: the
@@ -610,7 +648,10 @@ Axiom apply_holds : spec_env -> forall n P Γ f args A v vs v',
     and Rocq4All has no [expand_lets] conversion lemma to state another;
     the value driver answers [None] on such cases (the term driver
     handles them through [inst_case_branch_context]).  The kernel
-    substitutes a context's lets away (`esubst_of_context`). *)
+    substitutes a context's lets away (`esubst_of_context`).  v6.6: the
+    LIMIT extends to [view_of] ([case_of] gives these closures only at
+    let-free contexts; PROVISIONAL, revisit at Fable's review,
+    2026-10-26). *)
 Axiom closure_enter_holds : spec_env -> forall n P Γ Δ c b B v',
   holds_clos P Γ c Δ b -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   typing Σ (Γ ,,, Δ) b B ->
@@ -692,19 +733,28 @@ Axiom view_means : spec_env -> forall n P Γ t v h K,
     the first [FApp] frame; V4 packet §4).  The annotations of the frames'
     nodes are existential: the instance chooses them (its witness's). *)
 (** A case's children: parameters, indices, the return clause under the
-    predicate context, the branches under their contexts. *)
+    predicate context, the branches under their contexts.  **LIMIT (C4
+    extended, v6.6; PROVISIONAL, revisit at Fable's review, 2026-10-26):**
+    the closures are given only at let-free contexts ([assumptions]); a
+    let-bearing predicate context (let-bound [ind_indices]) or branch
+    context (let-bound [cstr_args]) is the C4 case on which the value
+    driver answers [None], so the instance's case closures need not bind
+    lets (the kernel's `esubst_of_context` would); on let-free contexts
+    nothing changes and the driver stays complete there. *)
 Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
   (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
   Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
   Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
-  holds_clos P Γ pred (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ×
+  (assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+   holds_clos P Γ pred (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn)) ×
   (#|brs'| = #|brs|) ×
   (forall i names b br cdecl,
      nth_error brs' i = Some (names, b) -> nth_error brs i = Some br ->
      nth_error idecl.(ind_ctors) i = Some cdecl ->
      names = map decl_name br.(bcontext) /\
-     holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) br.(bbody)).
+     (assumptions (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) ->
+      holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) br.(bbody))).
 
 Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -> term -> Type :=
 | fr_nil : frames_of P Γ x [] x

@@ -679,6 +679,30 @@ and `whnf_s` has `ws_fix_irrel`), which makes `unfold1_rigid`/
 `whnf_s`; `unfold1_mono` equates decodes under the premise that the
 smaller fuel's value decodes (`trbw_mono` has no converse).
 
+**v6.6 (V3 run 4, M-b's third way; user, 2026-10-21, applied by Opus in
+Fable's absence):** `inject_holds` concludes in ORIGIN form, `∥ origin P Γ
+(subst0 ts t) (subst0 ts T) v ∥`, as `apply_holds`/`closure_subst_holds`.
+Why: with `rep_t` witnesses `rs` of the environment and `red1a` freezing
+annotations, the exact form forces the mixed `msubst rs ts t`, whose
+typing is blocked by the guard axioms; in origin form the witness is the
+uniform `subst0 rs t` (ordinary substitution lemma, `guard_inst`
+applies), convertible to `subst0 ts t` by `typing_subst_congr_list` on
+`conv_subslet`.  New premise `env_lets P #|Γ| Ξ env`: at a let of `Ξ` the
+environment's value is `inject`'s thunk of the let body over the values
+below it (kernel: `esubst_of_context`; `inject` does not see `Ξ`), so the
+witness there is exactly `subst0 rs b` and `rs` is a `subslet` of `Ξ`.
+C4 extended (PROVISIONAL, revisit at Fable's review): `case_of` gives
+the predicate's/branches' closures only under `assumptions` of their
+contexts, so `view_holds` asks no let-binding case closure of the
+instance; the value driver answers `None` on let-bearing case contexts
+and stays complete on let-free ones.  Consumers: V3's `inject_holds` is
+M-b's third-way lemma (no `msubst` replacement typing needed for it; M-b
+(iii) remains only if `closure_subst_holds` needs it); V4's `inject` call
+sites take the result as a conversion, as for `apply`, and discharge
+`env_lets` (vacuous on assumption telescopes, by the `inject` equation
+itself in `vtelescope`'s let step); `case_view`'s users get the closures
+under an `assumptions` premise.  **Fable review of v6.6: queued (Oct 26).**
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
@@ -701,15 +725,19 @@ with let-bound `ind_indices`) cannot be entered by `closure_enter_holds`
 (assumption-only) and Rocq4All has no `expand_lets` conversion lemma for
 another clause; the value driver answers `None` on such cases (the term
 driver handles them via `inst_case_branch_context`).  Recorded as a
-LIMIT, not a clause; V1 reports the rows it hits.  The δ-lazy
+LIMIT, not a clause; V1 reports the rows it hits.  **v6.6 (PROVISIONAL,
+revisit at Fable's review, Oct 26):** the LIMIT extends to `view_of` —
+`case_of` gives the case closures only at let-free contexts — rather than
+case closures binding lets themselves.  The δ-lazy
 loop's completeness: a `Some false` is issued only on two heads on which
 `unfold1` answered `Some None`, i.e. two `whnf_s` heads with no δ-redex
 and no cofix under projection (`unfold1_rigid`), the case the term-level
 proof handles; `unfold1_progress` + `whnf_total` show the loop reaches
 them at some fuel.  Branch contexts with let-bound fields (out of
-`closure_enter_holds`'s scope) are handled here: either a clause for
-let-contexts (the closure binds them itself) or the kernel's
-`esubst_of_context` on the term side.  *Acceptance:* the two theorems,
+`closure_enter_holds`'s and, since v6.6, `case_of`'s scope) are a LIMIT
+for now; lifting it means either a clause for let-contexts (the closure
+binds them itself) or the kernel's `esubst_of_context` on the term side
+(decision provisional, v6.6).  *Acceptance:* the two theorems,
 same axioms.  *Estimate:* 3–4 days.  Depends on: V4', the spec.
 
 ### WP-V6 — refinements by the numbers (conditional)
