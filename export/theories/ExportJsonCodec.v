@@ -750,10 +750,12 @@ End Examples.
       parses with [c1] first, then with [c2]; [h] says that [c1] refuses
       everything [c2] prints, so the alternatives are told apart by what
       they print (a string against an object, objects with other keys).
-    - [c_falt c1 c2 hs h] is the same for fields with disjoint keys
-      ([hs], checked by [eq_refl] as for [c_fpair]): [h] says that [c1]
-      refuses objects without any of its keys, e.g. [fdec_field_absent]
-      for [c_field].
+    - An alternative of field sets inside one object is not provided:
+      under [c_object_exact], its key set would be the union of the
+      alternatives, so an object with the keys of both would pass the
+      key check.  Records with alternatives are [c_alt]s of exact objects
+      (or dispatch on their keys, as the expression lines of
+      [ExportJsonTerm]).
     - [c_object_exact c] is [c_object c] for the top level of a record
       line: an object with a key outside [fkeys c] or with a repeated key
       is refused, as lean4export's readers match the top-level key set of
@@ -799,57 +801,6 @@ Definition c_alt {B1 A1 B2 A2} {R1 : B1 -> A1 -> Prop} {R2 : B2 -> A2 -> Prop}
 Definition c_lalt {A1 A2} (c1 : ljcodec A1) (c2 : ljcodec A2) (h : forall b, jdec c1 (jenc c2 b) = None) :
   ljcodec (A1 + A2) :=
   c_weaken (c_alt c1 c2 h) sum_rel_eq.
-
-(** *** Fields *)
-
-Lemma assoc_none k kvs : assoc k kvs = None -> ~ In k (map fst kvs).
-Proof.
-  induction kvs as [|[k' v] kvs ih]; cbn; [tauto|].
-  destruct (String.eqb k k') eqn:e; [discriminate|]. intros hn [<-|hk].
-  - now rewrite string_eqb_refl in e.
-  - exact (ih hn hk).
-Qed.
-
-Lemma fdec_field_absent {A} k (d : json -> option A) kvs : ~ In k (map fst kvs) -> fdec_field k d kvs = None.
-Proof. intros h. unfold fdec_field. now rewrite (assoc_not_in k kvs h). Qed.
-
-Lemma in_merge_keys ks1 ks2 k : In k ks1 \/ In k ks2 -> In k (merge_keys ks1 ks2).
-Proof. intros h. apply (Permutation_in _ (Permutation_sym (merge_by_perm _ _ _))). now apply in_or_app. Qed.
-
-Section Alt.
-  Context {B1 A1 B2 A2} {R1 : B1 -> A1 -> Prop} {R2 : B2 -> A2 -> Prop}
-    (c1 : fcodec R1) (c2 : fcodec R2) (hs : keys_sorted (merge_keys (fkeys c1) (fkeys c2)) = true)
-    (h : forall kvs, (forall k, In k (fkeys c1) -> ~ In k (map fst kvs)) -> fdec c1 kvs = None).
-
-  Let hdisj := merge_keys_disjoint _ _ (keys_sorted_spec _ hs).
-
-  Lemma fenc_alt_keys b : sublist (map fst (enc_alt (fenc c1) (fenc c2) b)) (merge_keys (fkeys c1) (fkeys c2)).
-  Proof.
-    apply sorted_incl_sublist; [|apply keys_sorted_spec, hs|].
-    - destruct b; apply fenc_sorted.
-    - intros k hk. apply in_merge_keys. destruct b as [b|b]; [left|right];
-        exact (sublist_incl _ _ (fenc_keys _ b) k hk).
-  Qed.
-
-  Lemma c_falt_ext b a kvs :
-    sum_rel R1 R2 b a ->
-    (forall k, In k (merge_keys (fkeys c1) (fkeys c2)) -> assoc k kvs = assoc k (enc_alt (fenc c1) (fenc c2) b)) ->
-    dec_alt (fdec c1) (fdec c2) kvs = Some a.
-  Proof.
-    intros hr hk. unfold dec_alt. destruct b as [b|b], a as [a|a]; cbn in hr; try contradiction.
-    - rewrite (fdec_ext c1 b a kvs hr); [reflexivity|].
-      intros k hk1. apply hk, in_merge_keys. now left.
-    - rewrite h.
-      + rewrite (fdec_ext c2 b a kvs hr); [reflexivity|].
-        intros k hk2. apply hk, in_merge_keys. now right.
-      + intros k hk1. apply assoc_none. rewrite hk by (apply in_merge_keys; now left).
-        apply assoc_not_in. intros hk2. exact (hdisj k hk1 (sublist_incl _ _ (fenc_keys c2 b) k hk2)).
-  Qed.
-
-  Definition c_falt : fcodec (sum_rel R1 R2) :=
-    mk_fcodec (merge_keys (fkeys c1) (fkeys c2)) (enc_alt (fenc c1) (fenc c2)) (dec_alt (fdec c1) (fdec c2)) hs
-      fenc_alt_keys c_falt_ext.
-End Alt.
 
 (** *** Exact objects *)
 

@@ -5,7 +5,7 @@
     names, levels, universes, sorts, the binder annotations, universe
     constraints and declarations, context sets, retroknowledge and the
     enumerations.  This file is pure data: the tables that assign ids to
-    names and levels, and the memoizing printer, are [ExportTerm]'s.
+    names and levels, and the memoizing printer, are [ExportJsonTerm]'s.
 
     Names.  A Lean name is a list of components [lname], root first; the
     file stores it as one [in] line per nonempty prefix,
@@ -36,13 +36,16 @@
     Sorts are shifted by one [succ], so that Lean's [Prop] ([sort 0]) is
     [SProp]: [sSProp] is [sort 0], [sType u] is the chain of
     [succ^(k+1) l] for the elements [(l, k)] of [u] (so [Set] is
-    [sort (succ 0)], Lean's [Type]), and [sProp] has no Lean sort (the
+    [sort (succ 0)]), and [sProp] has no Lean sort (the
     term printer writes the Rocq-only record [{"ie":i,"prop":null}]).  The
     reader maps [sort 0] to [sSProp] and otherwise needs at least one
     [succ] on every leaf ([sort_leaves], [sort_of_leaves],
-    [sort_leaves_roundtrip], [sort_ltree_roundtrip]).
+    [sort_leaves_roundtrip], [sort_ltree_roundtrip]).  The shift is the
+    dialect's own: the Lean->Template translator reads Lean's [Type] as
+    [Type@{Set+1}] ([Sort.super] of [SProp]), while the dialect prints
+    [Set] as [sort (succ 0)].  The two never read the same file.
 
-    For the tables of [ExportTerm]: [name_step], [chain_step],
+    For the tables of [ExportJsonTerm]: [name_step], [chain_step],
     [sort_step] and [universe_step] read a record given what the earlier
     ids stand for, and [chain_step_tree] and [sort_step_tree] relate them
     to the tree semantics; [lcomp_eqb] and [llevel_eqb] decide equality
@@ -56,8 +59,8 @@
     ([c_univdecl]: ["mono"] or [{"poly":{"cstrs":[..],"names":[..]}}])
     and retroknowledge ([c_retro]) are parametrized by the codecs of the
     references they contain (name ids, level ids), related to the parsed
-    value by a relation, as the term references of [ExportTerm].  The AVL
-    sets [LevelSet.t] and [UnivConstraintSet.t] are parsed with [of_list],
+    value by a relation (e.g. ids resolved through the table of
+    [ExportJsonTerm]).  The AVL sets [LevelSet.t] and [UnivConstraintSet.t] are parsed with [of_list],
     so they come back as [canon_*] of the printed set, a set [Equal] to
     it ([ctxset_rel_canon], [udecl_rel_canon]).
 
@@ -718,7 +721,7 @@ Definition c_nondep : ljcodec unit :=
 
     The codecs below print references (name ids, level ids) with a codec
     [cN], [cU], [cL] or [cK] whose relation says what the parser resolves
-    the reference to, as the term references of [ExportTerm]. *)
+    the reference to (e.g. through the table of [ExportJsonTerm]). *)
 
 (** *** Binder annotations: the keys ["name"] and ["relevance"] *)
 
