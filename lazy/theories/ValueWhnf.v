@@ -429,6 +429,15 @@ Proof.
   apply vloop_mono. lia.
 Qed.
 
+(** v6.10's [whnf_fix]: a fixed point at one fuel is the answer at every
+    fuel that answers. *)
+Theorem whnfc_fix : forall n m P v v', vwhnfc m P v = Some v -> vwhnfc n P v = Some v' -> v' = v.
+Proof.
+  intros n m P v v' Em En. destruct (Nat.le_ge_cases m n) as [H|H].
+  - rewrite (whnfc_mono_eq m n P v v H Em) in En. congruence.
+  - rewrite (whnfc_mono_eq n m P v v' H En) in Em. congruence.
+Qed.
+
 Theorem whnfc_mono : forall n n' P d v v' u,
   n <= n' -> vwhnfc n P v = Some v' -> vdec P d v' = Some u ->
   exists v'', vwhnfc n' P v = Some v'' /\ vdec P d v'' = Some u.
@@ -625,6 +634,12 @@ Proof.
   destruct (held_whnf_s n P Γ t A v ht Hh E) as [Hnf]. constructor. split; [exact Hnf|].
   intros Hf. exact (flex_whnf wfΣ Γ t Hf Hnf).
 Qed.
+
+(** v6.10: the whnf premise at an independent fuel [m]. *)
+Theorem unfold1c_rigid_m : forall n m P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> vwhnfc m P v = Some v -> vunfold1c n P v = Some None ->
+  ∥ EngineSpec.whnf_s Σ Γ t × (vflex7 Σ Γ t -> False) ∥.
+Proof. intros n m P Γ t A v ht Hh E _. exact (unfold1c_rigid m P Γ t A v ht Hh E eq_refl). Qed.
 
 Theorem unfold1c_progress : forall P Γ t A v n,
   typing Σ Γ t A -> holds P Γ v t -> vwhnfc n P v = Some v -> vflex7 Σ Γ t ->
