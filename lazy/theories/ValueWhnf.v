@@ -579,3 +579,69 @@ Proof.
 Qed.
 
 End Flex.
+
+(** ** E. [unfold1] of the eager instance
+
+    The instance's values are built at δ on (WP-B1's lazy flags: every
+    atom with a body is unfolded by the machine), and [vwhnfc] fires the
+    cofixpoint steps, so a held weak head has nothing left for [unfold1]:
+    it always declines ([EagerValueM]).  Its clauses: [unfold1_holds] and
+    [unfold1_mono] are immediate; [unfold1_rigid] is [whnfc_holds] +
+    M-e ([whnf_s_erasure]: the held term and the answer's term have one
+    erasure) + [flex_whnf]; [unfold1_progress]'s premise is contradictory
+    by the same argument. *)
+
+Definition vunfold1c (n : nat) (P : vprog) (v : ILLazyMachine.tvalue) : option (option ILLazyMachine.tvalue) := Some None.
+
+Section Unfold.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
+Local Abbreviation holds := (vholds Σ declarations).
+
+Theorem unfold1c_holds : forall n P Γ t A v v',
+  typing Σ Γ t A -> holds P Γ v t -> vunfold1c n P v = Some (Some v') ->
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A ×
+      ((EngineSpec.whnf_s Σ Γ u + vflex7 Σ Γ u) × (vcofix_head Σ Γ u -> False)) ∥.
+Proof. intros n P Γ t A v v' _ _ E. discriminate. Qed.
+
+Lemma held_whnf_s n P Γ t A v : typing Σ Γ t A -> holds P Γ v t -> vwhnfc n P v = Some v ->
+  ∥ EngineSpec.whnf_s Σ Γ t ∥.
+Proof.
+  intros ht Hh E. pose proof HS as (wfΣ & hInj & translated).
+  destruct (whnfc_holds HS n P Γ t A v v ht Hh E) as [_ [(u & Hu & c & Hnf & _)]].
+  pose proof (snd (cumul_typing wfΣ _ _ _ _ _ c)) as hu.
+  assert (Et : trans t = trans u).
+  { pose proof (holds_means (Σ := Σ) (declarations := declarations) P Γ v t Hh) as E1.
+    pose proof (holds_means (Σ := Σ) (declarations := declarations) P Γ v u Hu) as E2.
+    rewrite E1 in E2. congruence. }
+  constructor. exact (whnf_s_erasure wfΣ hInj translated ht hu Et Hnf).
+Qed.
+
+Theorem unfold1c_rigid : forall n P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> vwhnfc n P v = Some v -> vunfold1c n P v = Some None ->
+  ∥ EngineSpec.whnf_s Σ Γ t × (vflex7 Σ Γ t -> False) ∥.
+Proof.
+  intros n P Γ t A v ht Hh E _. pose proof HS as (wfΣ & _ & _).
+  destruct (held_whnf_s n P Γ t A v ht Hh E) as [Hnf]. constructor. split; [exact Hnf|].
+  intros Hf. exact (flex_whnf wfΣ Γ t Hf Hnf).
+Qed.
+
+Theorem unfold1c_progress : forall P Γ t A v n,
+  typing Σ Γ t A -> holds P Γ v t -> vwhnfc n P v = Some v -> vflex7 Σ Γ t ->
+  exists n' v', vunfold1c n' P v = Some (Some v').
+Proof.
+  intros P Γ t A v n ht Hh E Hf. pose proof HS as (wfΣ & _ & _).
+  destruct (held_whnf_s n P Γ t A v ht Hh E) as [Hnf]. exfalso. exact (flex_whnf wfΣ Γ t Hf Hnf).
+Qed.
+
+End Unfold.
+
+Theorem unfold1c_mono : forall (dec : nat -> ILLazyMachine.tvalue -> option Ast.term) n n' P (d : nat) v r,
+  n <= n' -> vunfold1c n P v = Some r ->
+  exists r', vunfold1c n' P v = Some r' /\
+    match r, r' with
+    | None, None => True
+    | Some v', Some v'' => forall u, dec d v' = Some u -> dec d v'' = Some u
+    | _, _ => False
+    end.
+Proof. intros dec n n' P d v r _ E. injection E as <-. exists None. split; [reflexivity|exact I]. Qed.
