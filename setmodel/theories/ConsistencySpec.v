@@ -50,12 +50,12 @@ Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
     of a block in [Type], [k] arguments of the constructor before it, where
     [I] is one of the block's types (strict positivity says so, and that
     nothing else in it mentions the block).  What each conjunct excludes:
-    - [Δ] has no [let], and its products are into [Type] (as typing asks of
-      products into a type of the block anyway);
+    - [Δ] has no [let];
     - non-uniform parameters: [pars] are the block's own parameters. *)
 Fixpoint rec_concl_ok (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
   match t with
-  | tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && rec_concl_ok kn mdecl (S k) B
+  | tProd _ _ _ _ B => rec_concl_ok kn mdecl (S k) B
+
   | tInd _ _ l =>
     firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k
   | _ => false
