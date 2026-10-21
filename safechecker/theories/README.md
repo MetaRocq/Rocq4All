@@ -220,6 +220,18 @@ tasks; it does not establish standalone staged conversion totality.
 executions covering completed constructor cases, reducing scrutinees, neutral
 cases and rejection of elimination through a shadowed pending block.
 
+[`TemplateStagedPrincipalReaders.v`](TemplateStagedPrincipalReaders.v) implements
+`template_reader_model` for the staged evaluator. Constants, applications, cases,
+projections and fixpoint heads reuse the existing principal-source induction.
+Cases obtain completed metadata from their typing permission; projections obtain
+it from their declared constructor. Certified neutral and spine readers retain
+the same strictly smaller head tasks. `staged_principal_simulation_induction`
+discharges the reader part of joint progress from its core comparison/evaluation
+cases. These cases remain premises, so this is not an independent conversion
+totality theorem. Six tests in
+[`TemplateStagedPrincipalReaderTests.v`](TemplateStagedPrincipalReaderTests.v)
+cover case result types, dependent projections, type exposure and shadowing.
+
 [`TemplateDirectArityCheck.v`](TemplateDirectArityCheck.v) checks the provisional
 arity phase directly. It validates freshness, universe declarations, the
 parameter count, parameter/index contexts, sorts, relevance and stored arity
