@@ -1243,4 +1243,24 @@ Section Recargs.
   Qed.
 End Recargs.
 
+(** The context of the induction hypotheses is satisfied by values each in
+    its hypothesis's type, read after the ones before it. *)
+Lemma sat_ass_ih_context g v brctx ihs E :
+  (forall q e, nth_error ihs q = Some e ->
+     E (#|ihs| - S q) ∈ interp g v (fun i => E (#|ihs| - q + i)) (FixShape.ih_type e)) ->
+  sat_ass g v E (FixShape.ih_context brctx ihs).
+Proof.
+  unfold FixShape.ih_context.
+  induction ihs as [|e0 l IH] in E |- *; intros h; [exact ttS|].
+  cbn [map List.rev]. apply sat_ass_app_intro.
+  - apply IH. intros q e hq. have h' := h (S q) e hq. cbn [length] in h'.
+    replace (S #|l| - S (S q)) with (#|l| - S q) in h' by lia.
+    replace (S #|l| - S q) with (#|l| - q) in h' by lia. exact h'.
+  - rw List.length_rev length_map. cbn. split; [exact ttS|].
+    have h' := h 0 e0 eq_refl. cbn [length] in h'.
+    replace (S #|l| - 1) with (#|l| + 0) in h' by lia.
+    refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ _) h').
+    intros i. now replace (S #|l| - 0 + i) with (#|l| + S i) by lia.
+Qed.
+
 End ModelFixOk.
