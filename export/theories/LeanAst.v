@@ -242,4 +242,12 @@ Definition meta_wf (m : list (string * json)) : bool :=
   | None => false
   end.
 
+(** A Lean file has no dialect (used for the disjointness of the two
+    dialects). *)
+Lemma meta_wf_no_dialect m : meta_wf m = true -> meta_has_dialect m = false.
+Proof.
+  unfold meta_wf, meta_has_dialect. destruct (meta_format m) as [fmt|]; [|reflexivity].
+  destruct (format_version fmt), (format_dialect fmt); easy.
+Qed.
+
 Definition lean_wf (f : lfile) : bool := meta_wf (lf_meta f) && lines_wf wf_init (lf_lines f).
