@@ -3,14 +3,14 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**Direct positivity reduction and staged prefix.**
-The Template-only positivity worker and sixteen execution regressions compile.
-Every typed source positivity step is simulated exactly on Template syntax;
-certified normalization ranks decrease for reduction and product descent.
-Typed positivity reductions and constructor/argument positivity can be reflected
-from pending arities to the declaration prefix without requiring recursive
-references to be typable in that prefix. Reverse reduction, the worker's
-general domain/correctness theorems and final environment assembly remain.
+**Total direct positivity and checked constructor lists.**
+The Template-only positivity checker now has typed reduction reflection,
+termination, soundness, completeness and a total boolean API. Normalization
+certificates and source witnesses occur only in proofs. Encoded constructor-list
+checking reflects positivity from pending arities to the completed prefix while
+retaining staged typing; accepted constructor evidence yields `on_constructor`.
+Nineteen Rocq regressions and 140 extracted OCaml smoke checks pass; theorem
+assumption audits add no names. Final inductive/environment assembly remains.
 
 **Direct projection metadata.**
 `TemplateDirectProjectionFields` checks field names, relevance, counts and
@@ -21,7 +21,7 @@ obligation plus exact raw erasure; completeness covers typed source metadata.
 The encoded-constructor wrapper consumes the constructor checker's erasure
 relation. Twenty regressions and the full safechecker build pass. Extraction
 passed 129 smoke checks across 293 compiled OCaml files; six theorem audits add
-no assumptions. Positivity and final inductive/environment assembly remain.
+no assumptions. Final inductive/environment assembly remains.
 
 **Direct universe and elimination checks.**
 `TemplateDirectInductiveSorts` extracts constructor assumption sorts from

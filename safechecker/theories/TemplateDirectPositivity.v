@@ -2,8 +2,8 @@
 (** Positivity runs on checked Template types. The structural one-step
     reducer deliberately omits local delta and irrelevant iota. Iteration
     and telescope descent are recorded in a partial fixed point. The typed
-    reduction and product-descent rank lemmas are available separately; a
-    general domain theorem and environment integration remain to be proved. *)
+    reduction and product-descent ranks justify the total API in
+    TemplateDirectPositivityTotal; source witnesses remain in proofs. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.

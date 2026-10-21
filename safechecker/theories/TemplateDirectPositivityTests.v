@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateDirectPositivityTotal
   PCUICPositivityCheckTests TemplateConversionPartialTestSuite.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
@@ -69,3 +69,29 @@ Proof. positive_exec. Qed.
 Example direct_positive_no_local_delta :
   direct_positivity_reduct direct_positive_test_decls (Ast.tRel 0) = None.
 Proof. reflexivity. Qed.
+
+(** The public entry point has no observation/fuel argument. These equalities
+    hold for every proof that the input was checked before positivity runs. *)
+Definition direct_positive_total kind raw (certificate : direct_positivity_certificate direct_positive_test_decls raw) :=
+  check_template_direct_positivity direct_positive_test_decls test_kn [] [0] kind raw certificate.
+
+Lemma direct_positive_total_from_execution kind raw answer certificate
+  (execution : direct_positive_test (direct_positive_request kind raw) ↦ answer) :
+  direct_positive_total kind raw certificate = answer.
+Proof.
+  unfold direct_positive_total, check_template_direct_positivity.
+  exact (proj1 (hasdef_equiv _ answer
+    (direct_positivity_domain direct_positive_test_decls test_kn [] [0] kind raw certificate)) execution).
+Qed.
+
+Example direct_positive_total_recursive certificate :
+  direct_positive_total (Some 0) (direct_positive_field (trans test_self)) certificate = true.
+Proof. apply direct_positive_total_from_execution. exact direct_positive_recursive_field. Qed.
+Example direct_positive_total_negative certificate :
+  direct_positive_total (Some 0)
+    (direct_positive_field (Ast.tProd test_anon (trans test_self) (Ast.tSort Sort.type0))) certificate = false.
+Proof. apply direct_positive_total_from_execution. exact direct_positive_negative_field. Qed.
+Example direct_positive_total_alias certificate :
+  direct_positive_total None
+    (Ast.tLetIn test_anon (trans test_self) (Ast.tSort Sort.type0) (Ast.tRel 0)) certificate = true.
+Proof. apply direct_positive_total_from_execution. exact direct_positive_local_alias. Qed.
