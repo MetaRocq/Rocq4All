@@ -161,8 +161,9 @@ Proof.
   assert (fallback : veqappr declarations universes oracle P n Γv vt vu = Some true ->
     ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
   { intro c. exact (eqapprs _ _ _ _ _ _ _ _ ok left right mt mu c). }
+  destruct (vplain declarations (L.view P vA')) eqn:plainA; [|discriminate]. cbn [negb] in computed.
   destruct (L.view P vA') as [h K] eqn:viewA.
-  destruct h; try discriminate computed; try exact (fallback computed).
+  destruct h; try exact (fallback computed).
   - (* product: η *)
     destruct K; [|exact (fallback computed)].
     destruct (L.apply n P vt [L.fresh P #|Γv|]) as [w1|] eqn:ap1; [|discriminate].

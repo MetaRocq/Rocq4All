@@ -496,6 +496,7 @@ Definition vcase_frame
 Definition vplain_frame (F : vframe L.value) : bool :=
   match F with
   | FFix _ => false
+  | FApp [] => false   (* [fr_app] allows an empty frame: it hides the head's shape *)
   | FCase _ _ _ None _ _ _ => false
   | FCase ci _ _ (Some _) _ _ _ =>
     (* the spec's [fr_case] has no relevance premise: an [FCase] frame on
@@ -631,6 +632,10 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
     if L.fast P v1 v2 then Some true else
     if Sort.is_sprop s then Some true else
     let* A' := vreduce n Γv true A in
+    (* WP-V5 LIMIT: no type-directed decision on a non-plain type (an
+       irrelevant case head, which could still reduce to a product or a
+       record type; a hidden recursive argument; an empty frame) *)
+    if negb (vplain (L.view P A')) then None else
     match L.view P A' with
     | (HProd na dom cod, []) =>
       let x := L.fresh P #|Γv| in
@@ -647,10 +652,6 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
         let* p2 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v2 in
         vtelescope n Γv [] (template_constructor_telescope i u md cd) (args ++ p1) (args ++ p2)
       else veqappr n Γv v1 v2
-    | (HCase _ _ _ _ _ _ _ _, _) => None
-      (* WP-V5 LIMIT: a type whose weak head is an irrelevant case (the
-         singleton step is not run at δ on), which could still reduce to a
-         product or a record type: no type-directed decision *)
     | _ => veqappr n Γv v1 v2
     end
   end
