@@ -73,30 +73,45 @@ Qed.
 
 (** [headok] of the type of a closed form, read under values of its
     binders. *)
-Lemma headok_peel g v Γ : forall s T E E', Forall (fun d => d.(decl_body) = None) Γ ->
+Lemma headok_peel g v Γ : forall s T E E',
   headok g v E (it_mkProd_or_LetIn Γ s T) -> sat_ass g v E' Γ -> (forall i, E' (#|Γ| + i) ≡ E i) ->
   headok g v E' T.
 Proof.
-  induction Γ as [|d Γ IH]; intros s T E E' hΓ h hs he.
+  induction Γ as [|d Γ IH]; intros s T E E' h hs he.
   - exact (headok_ext _ _ _ _ _ (fun i => sym (he i)) h).
-  - inversion hΓ as [|? ? hd hΓ']; subst.
-    change (d :: Γ) with ([d] ++ Γ) in h. rw it_mkProd_or_LetIn_app in h.
-    destruct hs as [hs hx]. rw hd in hx.
-    have h' := IH _ _ _ _ hΓ' h hs (fun i => he i).
-    cbn [it_mkProd_or_LetIn fold_left fst snd] in h'. unfold mkProd_or_LetIn in h'. rw hd in h'.
-    cbn [headok] in h'. destruct h' as [_ h']. destruct (h' _ hx) as [_ h''].
-    refine (headok_ext _ _ _ _ _ _ h''). intros [|i]; reflexivity.
+  - change (d :: Γ) with ([d] ++ Γ) in h. rw it_mkProd_or_LetIn_app in h.
+    destruct hs as [hs hx].
+    have h' := IH _ _ _ _ h hs (fun i => he i).
+    cbn [it_mkProd_or_LetIn fold_left fst snd] in h'. unfold mkProd_or_LetIn in h'.
+    destruct (decl_body d) as [b|].
+    + cbn [headok] in h'. refine (headok_ext _ _ _ _ _ _ h'). intros [|i]; [exact (sym hx)|reflexivity].
+    + cbn [headok] in h'. destruct h' as [_ h']. destruct (h' _ hx) as [_ h''].
+      refine (headok_ext _ _ _ _ _ _ h''). intros [|i]; reflexivity.
 Qed.
 
-Lemma headok_peel_dom g v d Γ s T E E' : Forall (fun d => d.(decl_body) = None) (d :: Γ) ->
+Lemma headok_peel_dom g v d Γ s T E E' : d.(decl_body) = None ->
   headok g v E (it_mkProd_or_LetIn (d :: Γ) s T) -> sat_ass g v E' Γ -> (forall i, E' (#|Γ| + i) ≡ E i) ->
   headok g v E' d.(decl_type).
 Proof.
-  intros hΓ h hs he. inversion hΓ as [|? ? hd hΓ']; subst.
+  intros hd h hs he.
   change (d :: Γ) with ([d] ++ Γ) in h. rw it_mkProd_or_LetIn_app in h.
-  have h' := headok_peel _ _ _ _ _ _ _ hΓ' h hs he.
+  have h' := headok_peel _ _ _ _ _ _ _ h hs he.
   cbn [it_mkProd_or_LetIn fold_left fst snd] in h'. unfold mkProd_or_LetIn in h'. rw hd in h'.
   exact (fstS h').
+Qed.
+
+Lemma dsetp_env_ext g v m t γ γ' : (forall i, γ i ≡ γ' i) -> dsetp g v m t γ ≡ dsetp g v m t γ'.
+Proof.
+  induction m as [|m IH] in t, γ, γ' |- *; [intros; reflexivity|].
+  destruct t; try (intros; reflexivity). cbn [dsetp]. intros e.
+  apply fequal. apply repl_ext; [exact (interp_ext _ _ _ _ _ e)|]. intros a _.
+  apply repl_ext; [|intros; reflexivity]. apply IH. apply scons_ext; [reflexivity|exact e].
+Qed.
+
+Lemma relprods_prefix a b t : relprods (a + b) t -> relprods a t.
+Proof.
+  induction a as [|a IH] in t |- *; [reflexivity|].
+  destruct t; cbn; try discriminate. intros h. apply andb_prop in h as [h1 h2]. now rw h1 (IH _ h2).
 Qed.
 
 Lemma headok_dsetn g v m : forall t γ e, headok g v γ t -> e ∈ dsetn g v m t γ ->
@@ -840,6 +855,222 @@ Section FixType.
           exact (sym (uncn_tup _ _ _ _ _ _ (decompose_prods_strip _ _ _ _ _ hdec) hbvd)). }
     split; [exact he'|split; [exact hx'|split; [exact ha|split; [|exact hti]]]].
     exact (transpS (fun y => y ∈ _) (sym hx') hmem').
+  Qed.
+
+  (** ** The values at a node
+
+      The values of the arguments of a node, outermost first: the fixed
+      ones, the indices, the recursive argument and those after it. *)
+  Definition ndl (t : fnode) : list ZFSet := tlist (tm t.1) t.2.
+  Definition nfixedv (t : fnode) : list ZFSet := firstn #|Δf| (ndl t).
+  Definition nidxv (t : fnode) : list ZFSet :=
+    match nth_error shapes t.1 with
+    | Some sh => firstn sh.(FixShape.fs_nidx) (skipn #|Δf| (ndl t))
+    | None => []
+    end.
+  Definition nxv (t : fnode) : ZFSet :=
+    match nth_error shapes t.1 with
+    | Some sh => hd ∅ (skipn sh.(FixShape.fs_nidx) (skipn #|Δf| (ndl t)))
+    | None => ∅
+    end.
+  Definition nind (k : nat) : nat :=
+    match nth_error shapes k with
+    | Some sh => sh.(FixShape.fs_ind).(inductive_ind)
+    | None => 0
+    end.
+
+  Lemma node_split k d sh e : nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
+    let l := ndl (k, e) in
+    l = nfixedv (k, e) ++ nidxv (k, e) ++ [nxv (k, e)] ++ skipn (S d.(rarg)) l /\
+    #|nfixedv (k, e)| = #|Δf| /\ #|nidxv (k, e)| = sh.(FixShape.fs_nidx) /\
+    #|skipn (S d.(rarg)) l| = #|sh.(FixShape.fs_rest)|.
+  Proof.
+    intros hk hsh l. have sf := ty_shape_facts _ _ _ hk hsh.
+    have hfl := ty_Δf_length _ _ sf _ hsh. have hnl := sf_nidx_le _ _ _ sf.
+    have hll : #|l| = S d.(rarg) + #|sh.(FixShape.fs_rest)|.
+    { unfold l, ndl. cbn [fst snd]. rw tlist_length. exact (tm_eq _ _ _ hk hsh). }
+    unfold nfixedv, nidxv, nxv. cbn [fst]. rw hsh. fold l.
+    destruct (skipn sh.(FixShape.fs_nidx) (skipn #|Δf| l)) as [|x rs] eqn:hx.
+    { have h := f_equal (@length ZFSet) hx. rw !length_skipn in h. cbn in h. lia. }
+    have hrs : skipn (S d.(rarg)) l = rs.
+    { replace (S d.(rarg)) with ((#|Δf| + sh.(FixShape.fs_nidx)) + 1) by lia.
+      rw -(skipn_skipn 1 (#|Δf| + _)) -(skipn_skipn _ #|Δf|) hx. reflexivity. }
+    rw hrs. cbn [hd].
+    split; [|split; [rw length_firstn; lia|split; [rw length_firstn length_skipn; lia|]]].
+    - change ([x] ++ rs) with (x :: rs). rw -hx !firstn_skipn. reflexivity.
+    - rw -hrs length_skipn. lia.
+  Qed.
+
+  (** The value of the recursive argument at a node, in the block, at the
+      parameters [Pf] and the indices of the node. *)
+  Lemma node_xa k d sh (sf : shape_facts Σ d sh) e :
+    nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
+    let m := S d.(rarg) + #|sh.(FixShape.fs_rest)| in
+    e ∈ dsetp g v m d.(dtype) γ ->
+    (tenvn m γ e #|sh.(FixShape.fs_rest)| ≡ nxv (k, e)) ∧
+    (forall i, i < S sh.(FixShape.fs_nidx) ->
+       tenvn m γ e (#|sh.(FixShape.fs_rest)| + i) ≡ nth i (nxv (k, e) :: List.rev (nidxv (k, e))) ∅) ∧
+    nxv (k, e) ∈ g.(g_ind) sh.(FixShape.fs_ind) u0 v (map (interp g v (Fv (nfixedv (k, e)))) Pf ++ nidxv (k, e)).
+  Proof.
+    intros hk hsh m he.
+    have hmd := ty_sf_mdecl _ _ _ sf hsh.
+    destruct (node_split k d sh e hk hsh) as [hl [hδl [hivl hrsl]]].
+    destruct (node_vals k d sh sf e hk hsh he) as [_ [[_ [hNF hpv]]]].
+    have hδe : firstn #|Δf| (tlist m e) = nfixedv (k, e).
+    { unfold nfixedv, ndl. cbn [fst snd]. now rw (tm_eq _ _ _ hk hsh). }
+    rw hδe in hNF hpv.
+    set (δs := nfixedv (k, e)) in *. set (ivs := nidxv (k, e)) in *. set (x := nxv (k, e)) in *.
+    set (rs := skipn (S d.(rarg)) (ndl (k, e))) in *.
+    assert (hN : forall i, tenvn m γ e i ≡ ctx_env m (List.rev (δs ++ ivs ++ [x] ++ rs)) γ i).
+    { intros i. rw -hl. have h1 : ndl (k, e) = tlist m e by (unfold ndl; cbn [fst snd]; now rw (tm_eq _ _ _ hk hsh)).
+      rw h1. refine (trans (fequal (fun e => tenvn m γ e i) (tup_tlist g v _ _ _ _ he)) _).
+      have h2 := tenvn_tup (tlist m e) γ i. rw tlist_length in h2. exact h2. }
+    have hfl := ty_Δf_length _ _ sf _ hsh. have hnl := sf_nidx_le _ _ _ sf.
+    assert (hN2 : forall i, tenvn m γ e (#|sh.(FixShape.fs_rest)| + i) ≡
+                            ctx_env (S sh.(FixShape.fs_nidx)) (x :: List.rev ivs) (Fv δs) i).
+    { intros i. refine (trans (hN _) _).
+      have er : List.rev (δs ++ ivs ++ [x] ++ rs) = List.rev rs ++ (x :: List.rev ivs) ++ List.rev δs.
+      { rw !List.rev_app_distr. cbn [List.rev Datatypes.app]. now rw -!app_assoc. }
+      rw er.
+      have hl1 : #|List.rev rs| = #|sh.(FixShape.fs_rest)| by (rw List.length_rev; exact hrsl).
+      replace m with (#|sh.(FixShape.fs_rest)| + (S sh.(FixShape.fs_nidx) + #|Δf|)) by lia.
+      refine (trans (ctx_env_app _ _ _ _ _ _ hl1) _). rw ctx_env_after.
+      exact (ctx_env_app (S sh.(FixShape.fs_nidx)) (x :: List.rev ivs) #|Δf| (List.rev δs) γ i
+               ltac:(cbn; rw List.length_rev hivl; reflexivity)). }
+    assert (hx0 : tenvn m γ e #|sh.(FixShape.fs_rest)| ≡ x).
+    { have h := hN2 0. rw Nat.add_0_r in h. exact h. }
+    split; [exact hx0|split].
+    - intros i hi. refine (trans (hN2 i) _). unfold ctx_env.
+      rw (proj2 (Nat.ltb_lt _ _) hi). reflexivity.
+    - (* the value of the recursive argument, as the definition's type declares it *)
+      have hsat := strip_prods_sat g v _ _ _ _ γ e (shape_strip _ _ sf) he.
+      have hx := sat_ass_app_r _ _ _ _ _ hsat. rw (sf_tele _ _ _ sf) in hx. destruct hx as [_ hx].
+      cbv beta iota delta [vass decl_body decl_type] in hx. cbn [interp] in hx. rw Nat.add_0_r in hx.
+      have hx' := transpS (fun y => y ∈ _) hx0 hx.
+      destruct (hpars _ _ hsh) as [_ hu]. rw hu in hx'.
+      refine (transpS (fun a => x ∈ g.(g_ind) _ u0 v a) _ hx').
+      rw -(firstn_skipn mdecl.(ind_npars) (sf_args _ _ _ sf)) map_app.
+      refine (fequal2 (fun a b => a ++ b) _ _).
+      + refine (trans _ hpv). rw (sf_pars _ _ _ sf) hmd. refine (sym (trans (map_interp_lift0k _ _ _ _ _) _)).
+        apply map_interp_env. intros n. now rw Nat.add_succ_r.
+      + have hsi := sf_idx _ _ _ sf. rw hmd in hsi. rw hsi.
+        apply (map_interp_idx g v _ ivs _ hivl). intros i hi.
+        refine (trans (hN2 (S i)) _). unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : S i < S (FixShape.fs_nidx sh))).
+        reflexivity.
+  Qed.
+
+  Definition wv : valuation := subst_instance_valuation u0 v.
+
+  (** The value of a recursive argument of a constructor's value, at values
+      of its arguments, is in the block. *)
+  Lemma rec_arg_mem j idecl c cdecl pv bs q dd Δd ind' u' args' s' ed :
+    nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
+    let E := tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs in
+    tsat g wv (ctel cdecl) (penv g wv mdecl pv) bs ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = kn ->
+    ed ∈ dsetp g wv #|Δd| dd.(decl_type) (fun i => E (S q + i)) ->
+    uncn #|Δd| dd.(decl_type) (E q) ed ∈
+      g.(g_ind) ind' u0 v (map (interp g wv (tenvn #|Δd| (fun i => E (S q + i)) ed)) args').
+  Proof.
+    intros hj hc E hts hdd hass hdec hkn' hed.
+    have hm := nth_error_Some_length hdd.
+    have hql' : nth_error (ctel cdecl) (#|cdecl.(cstr_args)| - S q) = Some dd.
+    { unfold ctel. rw -nth_error_rev; [exact hm|exact hdd]. }
+    have hmem := tsat_nth _ _ _ _ _ _ _ hts hql' hass.
+    have hlen : #|ctel cdecl| = #|cdecl.(cstr_args)| by (unfold ctel; now rw List.length_rev).
+    rw hlen in hmem.
+    replace (#|cstr_args cdecl| - S (#|cstr_args cdecl| - S q)) with q in hmem by lia.
+    replace (#|cstr_args cdecl| - (#|cstr_args cdecl| - S q)) with (S q) in hmem by lia.
+    have hres := uncn_in_p _ _ _ _ _ _ _ hmem hed.
+    rw (decompose_prods_concl _ _ _ _ _ hdec) in hres. cbn [interp] in hres.
+    destruct (hrecarg _ _ _ _ _ _ _ _ _ _ _ hj hc hdd hass hdec hkn') as [hu0' _].
+    rw hu0' in hres.
+    exact (transpS (fun X => _ ∈ X) (g_ind_abstract g hg mdecl u0 v ind' _ hu0) hres).
+  Qed.
+
+  (** ** Children
+
+      [c] is a child of [t] when it is a node at the same fixed values whose
+      recursive argument is a recursive argument of the constructor's value
+      at [t], at the indices it has: for every decomposition of that value,
+      the [q]-th argument of the constructor is recursive and [c] is at a
+      tuple of values of its domains. *)
+  Definition rec_child (cdecl : constructor_body) (E : nat -> ZFSet) (q : nat) (x : ZFSet) (a : list ZFSet)
+      (j : nat) : SProp :=
+    match nth_error cdecl.(cstr_args) q with
+    | Some dd =>
+      match dd.(decl_body), FixShape.decompose_prods dd.(decl_type) sProp with
+      | None, (Δd, tInd ind' _ args', _) =>
+        (if inductive_mind ind' == kn then TrueS else FalseS) ∧ (j ≡ inductive_ind ind') ∧
+        ∃ ed ∈ dsetp g wv #|Δd| dd.(decl_type) (fun i => E (S q + i)),
+          (x ≡ uncn #|Δd| dd.(decl_type) (E q) ed) ∧
+          (a ≡ map (interp g wv (tenvn #|Δd| (fun i => E (S q + i)) ed)) args')
+      | _, _ => FalseS
+      end
+    | None => FalseS
+    end.
+
+  Definition child (c t : fnode) : SProp :=
+    fnodes g v γ mfix tm c ∧ (nfixedv c ≡ nfixedv t) ∧
+    forall idecl k cdecl pv bs, nth_error mdecl.(ind_bodies) (nind t.1) = Some idecl ->
+      nth_error idecl.(ind_ctors) k = Some cdecl -> #|bs| = context_assumptions cdecl.(cstr_args) ->
+      nxv t ≡ ctor_val idecl k bs -> pv ≡ map (interp g v (Fv (nfixedv t))) Pf ->
+      exS nat (fun q => rec_child cdecl (tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs) q (nxv c)
+                          (map (interp g v (Fv (nfixedv t))) Pf ++ nidxv c) (nind c.1)).
+
+  Lemma Pf_length k sh : nth_error shapes k = Some sh -> #|Pf| = mdecl.(ind_npars).
+  Proof.
+    intros hsh. destruct (ty_def_of_shape _ _ hsh) as [d hk]. have sf := ty_shape_facts _ _ _ hk hsh.
+    destruct (hpars _ _ hsh) as [hp _].
+    have h := f_equal (@length term) hp. rw (sf_pars _ _ _ sf) !length_map length_firstn in h.
+    have h2 := sf_npars _ _ _ sf. rw (ty_sf_mdecl _ _ _ sf hsh) in h h2. lia.
+  Qed.
+
+  (** The children are well founded, by the induction on the values of the
+      block. *)
+  Lemma child_wf (P : fnode -> SProp) :
+    (forall t, fnodes g v γ mfix tm t -> (forall c, child c t -> P c) -> P t) ->
+    forall t, fnodes g v γ mfix tm t -> P t.
+  Proof.
+    intros hP [k0 e0] ht0. apply (node_cases k0 e0 _ ht0). intros d0 sh0 hk0 hsh0 he0.
+    have sf0 := ty_shape_facts _ _ _ hk0 hsh0.
+    set (δs := nfixedv (k0, e0)).
+    pose (Q := fun (j : nat) (a : list ZFSet) (x : ZFSet) =>
+      forall k e, fnodes g v γ mfix tm (k, e) -> nfixedv (k, e) ≡ δs -> nxv (k, e) ≡ x ->
+        map (interp g v (Fv δs)) Pf ++ nidxv (k, e) ≡ a -> nind k = j -> P (k, e)).
+    assert (hstep : rec_step g kn mdecl u0 v Q).
+    { intros j idecl c cdecl pv iv bs hj hc hpvl _ hfit hIH k e ht hδ hx ha hjk.
+      apply hP; [exact ht|]. intros [k' e'] [hc' [hδ' hch]].
+      unfold ctor_fits in hfit. rw hc in hfit. destruct hfit as [hbsl [hts hci]].
+      apply (node_cases k e _ ht). intros d sh hk hsh _.
+      have hPfl := Pf_length _ _ hsh.
+      assert (hpv : pv ≡ map (interp g v (Fv (nfixedv (k, e)))) Pf).
+      { have h := fequal (firstn mdecl.(ind_npars)) ha.
+        rw !firstn_app_left in h; [rw length_map; exact (eq_sym hPfl)|exact (eq_sym hpvl)|].
+        refine (trans (sym h) _). exact (fequal (fun δs => map (interp g v (Fv δs)) Pf) (sym hδ)). }
+      have hj' : nth_error mdecl.(ind_bodies) (nind k) = Some idecl by now rw hjk.
+      destruct (hch idecl c cdecl pv bs hj' hc (eqS_nat _ _ hbsl) hx hpv) as [q hq].
+      unfold rec_child in hq.
+      destruct (nth_error (cstr_args cdecl) q) as [dd|] eqn:hdd; [|destruct hq].
+      destruct (decl_body dd) eqn:hb; [destruct hq|].
+      destruct (FixShape.decompose_prods (decl_type dd) sProp) as [[Δd T] s'] eqn:hdec.
+      destruct T; try solve [destruct hq].
+      destruct hq as [hkn' [hjq [ed [hed [hxe hae]]]]].
+      destruct (inductive_mind ind == kn) eqn:hkk; [|destruct hkn']. apply eqb_eq in hkk.
+      have hmem := rec_arg_mem j idecl c cdecl pv bs q dd Δd ind ui args s' ed hj hc hts hdd hb hdec hkk hed.
+      assert (hmem' : uncn #|Δd| (decl_type dd) (tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs q) ed ∈
+                   g.(g_ind) {| inductive_mind := kn; inductive_ind := inductive_ind ind |} u0 v
+                     (map (interp g wv (tenvn #|Δd| (fun i => tenv g wv (ctel cdecl) (penv g wv mdecl pv) bs (S q + i)) ed)) args))
+        by (rw -hkk; destruct ind; exact hmem).
+      refine (hIH q dd Δd ind ui args s' hdd hb hdec hkk ed hed hmem k' e' hc' (trans hδ' hδ) hxe _ (eqS_nat _ _ hjq)).
+      refine (trans _ hae). exact (fequal (fun δs => map (interp g v (Fv δs)) Pf ++ nidxv (k', e')) (sym hδ)). }
+    destruct (node_xa k0 d0 sh0 sf0 e0 hk0 hsh0 (dsetn_dsetp g v _ _ _ _ he0)) as [_ [_ hxm]].
+    have hind : sh0.(FixShape.fs_ind) = {| inductive_mind := kn; inductive_ind := nind k0 |}.
+    { unfold nind. rw hsh0 -(hkn _ _ hsh0). now destruct (FixShape.fs_ind sh0). }
+    rw hind in hxm.
+    exact (hrec Q hstep _ _ _ hxm k0 e0 ht0 (eqS_refl _) (eqS_refl _) (eqS_refl _) eq_refl).
   Qed.
 
   End Rec.
