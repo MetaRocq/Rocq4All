@@ -1,0 +1,477 @@
+(* Distributed under the terms of the MIT license. *)
+(** * Red1aSubst.v — [red1a] under a mixed, reducing substitution (WP-M-b)
+
+    [red1a] ([EngineSpec.v]) reduces the ERASED positions of a term only:
+    the annotations ([tLambda]'s codomain, [tApp]'s domain and codomain,
+    [tLetIn]'s body type, [tProj]'s parameters) are never reduced.  Hence a
+    reduction [s →*a t] of a substituted term does not give
+    [subst0 [s] u →*a subst0 [t] u] when the variable occurs in an
+    annotation of [u].  The witness of the substituted term is instead the
+    MIXED substitution [msubst ss ts k u]: [ss] at the erased occurrences,
+    [ts] at the annotation occurrences.
+
+    - [msubst] and its equations: [msubst ss ss = subst ss], and its erasure
+      is the erasure of [subst ss] ([trans_msubst]: the annotations are
+      exactly what [trans] drops).
+    - [reds_a] (many [red1a] steps) and its congruences.
+    - [reds_a_msubst_gen]: [msubst ss ts k u →*a subst ts k u], for [u]
+      red-ready ([ra_ready]: the case nodes at erased positions are declared
+      and well formed, no evar or primitive at an erased position) and
+      [ss →*a ts] stable under weakening.
+    - [typing_ra_ready]: a typed term is red-ready. *)
+
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICLiftSubst
+  PCUICTyping PCUICOnOne PCUICInduction.
+From MetaRocq.Template Require Ast TemplateBasicAst.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.Lazy Require EngineSpec OriginSyntactic.
+From Stdlib Require Import Lia.
+
+Set Default Goal Selector "!".
+
+
+Abbreviation red1a := EngineSpec.red1a.
+
+(** ** 1. The mixed substitution *)
+
+Section MSubst.
+Variables (ss ts : list term).
+
+Fixpoint msubst (k : nat) (u : term) : term :=
+  match u with
+  | tRel n =>
+    if Nat.leb k n then
+      match nth_error ss (n - k) with
+      | Some b => lift0 k b
+      | None => tRel (n - List.length ss)
+      end
+    else tRel n
+  | tEvar ev args => tEvar ev (List.map (msubst k) args)
+  | tLambda na sA sB T C M =>
+      tLambda na sA sB (msubst k T) (subst ts (S k) C) (msubst (S k) M)
+  | tApp na sA sB A B u v =>
+      tApp na sA sB (subst ts k A) (subst ts (S k) B) (msubst k u) (msubst k v)
+  | tProd na sA sB A B => tProd na sA sB (msubst k A) (msubst (S k) B)
+  | tLetIn na sB b ty b' T =>
+      tLetIn na sB (msubst k b) (msubst k ty) (msubst (S k) b') (subst ts (S k) T)
+  | tCase ind p c brs =>
+    let p' := map_predicate_k id msubst k p in
+    let brs' := map_branches_k msubst id k brs in
+    tCase ind p' (msubst k c) brs'
+  | tInd ind ui args => tInd ind ui (List.map (msubst k) args)
+  | tConstruct ind c ui args => tConstruct ind c ui (List.map (msubst k) args)
+  | tProj p ui pars sp c => tProj p ui (List.map (subst ts k) pars) sp (msubst k c)
+  | tFix mfix idx =>
+    let k' := List.length mfix + k in
+    tFix (List.map (map_def (msubst k) (msubst k')) mfix) idx
+  | tCoFix mfix idx =>
+    let k' := List.length mfix + k in
+    tCoFix (List.map (map_def (msubst k) (msubst k')) mfix) idx
+  | tPrim p => tPrim (map_prim (msubst k) p)
+  | x => x
+  end.
+
+End MSubst.
+
+(** With the same substitution at both kinds of occurrences, [msubst] is
+    [subst]. *)
+Lemma msubst_same ss k t : msubst ss ss k t = subst ss k t.
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn; try reflexivity;
+    try solve [f_equal; eauto; solve_all].
+Qed.
+
+(** The erasure does not see the annotation occurrences. *)
+Lemma trans_msubst_subst ss ts k t : trans (msubst ss ts k t) = trans (subst ss k t).
+Proof.
+  induction t in k |- * using term_forall_list_ind; cbn [msubst subst trans]; try reflexivity;
+    try solve [f_equal; eauto; solve_all].
+  all: try solve [repeat (f_equal; eauto)].
+  - destruct X as [hpar [hind [_ hret]]]. cbn. f_equal; [f_equal| |].
+    all: rewrite ?map_map; try (apply All_map_eq).
+    + eapply All_impl; [exact hpar|]. intros; cbn; eauto.
+    + eauto.
+    + f_equal. apply All_map_eq. eapply All_impl; [exact hind|]. intros; cbn; eauto.
+    + eauto.
+    + eapply All_impl; [exact X0|]. intros [] [_ h]; cbn in *. f_equal. eauto.
+  - destruct p as [tag v]; destruct v; cbn in *; try reflexivity.
+    destruct X as [h1 [h2 h3]]. unfold map_array_model; cbn. f_equal; eauto.
+    rewrite !map_map. apply All_map_eq. eapply All_impl; [exact h3|]. intros; cbn; eauto.
+Qed.
+
+Lemma trans_msubst ss ts k t :
+  trans (msubst ss ts k t) = Ast.subst (map trans ss) k (trans t).
+Proof. rewrite trans_msubst_subst. apply OriginSyntactic.tred_trans_subst. Qed.
+
+(** ** 2. Many annotated steps, and their congruences *)
+
+Section Reds.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+(** The reflexive-transitive closure of [red1a] (as V3's [ValueRep.v]
+    states it). *)
+Inductive reds_a (Γ : context) : term -> term -> Type :=
+| rs_refl t : reds_a Γ t t
+| rs_step t u w : red1a Σ Γ t u -> reds_a Γ u w -> reds_a Γ t w.
+
+Lemma reds_trans {Γ t u w} : reds_a Γ t u -> reds_a Γ u w -> reds_a Γ t w.
+Proof. induction 1 as [|t u w' r _ IH]; intros H; [exact H|]. exact (rs_step _ _ _ _ r (IH H)). Qed.
+
+(** A one-step congruence is a many-step congruence. *)
+Lemma reds_map {Γ Γ'} (f : term -> term) :
+  (forall x y, red1a Σ Γ' x y -> red1a Σ Γ (f x) (f y)) ->
+  forall x y, reds_a Γ' x y -> reds_a Γ (f x) (f y).
+Proof.
+  intros hf x y r. induction r as [t|t u w r _ IH]; [apply rs_refl|].
+  exact (rs_step _ _ _ _ (hf _ _ r) IH).
+Qed.
+
+(** Reducing a list position by position, left to right.  [I] is an
+    invariant of the list the positions' contexts may depend on (the types
+    of a fixpoint block, for its bodies). *)
+Lemma reds_list {B} Γ (F : list B -> term) (Q : nat -> B -> B -> Type) (I : list B -> Prop) :
+  (forall pre x y post, I (pre ++ x :: post) -> Q #|pre| x y ->
+     reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
+  forall l l' pre, I (pre ++ l) -> All2i Q #|pre| l l' -> reds_a Γ (F (pre ++ l)) (F (pre ++ l')).
+Proof.
+  intros hstep l l' pre hI a.
+  remember #|pre| as n eqn:en. induction a as [n|n x y l l' q a IH] in pre, en, hI |- *.
+  - apply rs_refl.
+  - subst n. destruct (hstep pre x y l hI q) as [r hI'].
+    eapply reds_trans; [exact r|].
+    specialize (IH (pre ++ [y])). rewrite <- !app_assoc in IH. cbn in IH.
+    apply IH; first [exact hI'|rewrite length_app; cbn; lia].
+Qed.
+
+Lemma reds_list0 {B} Γ (F : list B -> term) (Q : nat -> B -> B -> Type) (I : list B -> Prop) :
+  (forall pre x y post, I (pre ++ x :: post) -> Q #|pre| x y ->
+     reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)) × I (pre ++ y :: post)) ->
+  forall l l', I l -> All2i Q 0 l l' -> reds_a Γ (F l) (F l').
+Proof. intros h l l' hI a. exact (reds_list Γ F Q I h l l' [] hI a). Qed.
+
+(** One [OnOne2] position. *)
+Lemma reds_onone2 Γ (F : list term -> term) :
+  (forall l l', OnOne2 (red1a Σ Γ) l l' -> red1a Σ Γ (F l) (F l')) ->
+  forall pre x y post, reds_a Γ x y -> reds_a Γ (F (pre ++ x :: post)) (F (pre ++ y :: post)).
+Proof.
+  intros hF pre x y post r.
+  apply (reds_map (Γ' := Γ) (fun z => F (pre ++ z :: post))); [|exact r].
+  intros a b s. apply hF. apply OnOne2_app. constructor. exact s.
+Qed.
+
+Lemma reds_onone2_list Γ (F : list term -> term) :
+  (forall l l', OnOne2 (red1a Σ Γ) l l' -> red1a Σ Γ (F l) (F l')) ->
+  forall l l', All2 (reds_a Γ) l l' -> reds_a Γ (F l) (F l').
+Proof.
+  intros hF l l' a.
+  apply (reds_list0 Γ F (fun _ => reds_a Γ) (fun _ => True)); [|exact I|].
+  - intros pre x y post _ r. split; [|exact I]. exact (reds_onone2 Γ F hF pre x y post r).
+  - clear -a. generalize 0. induction a; intros n; constructor; auto.
+Qed.
+
+End Reds.
+Arguments rs_refl {Σ Γ} t.
+Arguments rs_step {Σ Γ} t u w.
+
+(** Building an [All2i] position by position. *)
+Lemma All2i_of_nth {A B} (R : nat -> A -> B -> Type) n (l : list A) (l' : list B) :
+  #|l| = #|l'| ->
+  (forall i x y, nth_error l i = Some x -> nth_error l' i = Some y -> R (n + i) x y) ->
+  All2i R n l l'.
+Proof.
+  induction l as [|x l IH] in n, l' |- *; destruct l' as [|y l']; cbn; intros hl h; try discriminate.
+  - constructor.
+  - constructor.
+    + specialize (h 0 x y eq_refl eq_refl). now rewrite Nat.add_0_r in h.
+    + apply IH; [lia|]. intros i a b ha hb. specialize (h (S i) a b ha hb).
+      now rewrite Nat.add_succ_r in h.
+Qed.
+
+(** ** 3. Red-readiness
+
+    What the reduction of [msubst ss ts k t] to [subst ts k t] needs of
+    [t], at its ERASED positions only (the annotations are substituted by
+    [ts] on both sides): the binder context of a case predicate and of a
+    case branch has the length of the node's own [pcontext]/[bcontext]
+    ([red1a]'s congruences reduce under [case_predicate_context]/
+    [case_branch_context] of a DECLARED inductive, so the node's inductive
+    is declared and the node well formed), and no evar or primitive ([red1a]
+    has no congruence for them).  [typing_ra_ready]: typed terms are
+    red-ready. *)
+
+Definition allP (l : list Type) : Type := fold_right prod unit l.
+
+Lemma allP_map {A} (P : A -> Type) l : allP (map P l) -> All P l.
+Proof. induction l as [|x l IH]; cbn; [constructor|]. intros [h1 h2]. constructor; auto. Qed.
+
+Lemma map_allP {A} (P : A -> Type) l : All P l -> allP (map P l).
+Proof. induction 1; cbn; [exact tt|]. split; auto. Qed.
+
+Section Ready.
+Context (Σ : global_env_ext).
+
+Fixpoint ra_ready (t : term) : Type :=
+  match t with
+  | tEvar _ _ | tPrim _ => False
+  | tProd _ _ _ A B => ra_ready A × ra_ready B
+  | tLambda _ _ _ A _ b => ra_ready A × ra_ready b
+  | tLetIn _ _ b B t _ => ra_ready b × ra_ready B × ra_ready t
+  | tApp _ _ _ _ _ f a => ra_ready f × ra_ready a
+  | tInd _ _ args => allP (map ra_ready args)
+  | tConstruct _ _ _ args => allP (map ra_ready args)
+  | tCase ci p c brs =>
+      (∑ mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+         wf_predicate mdecl idecl p × wf_branches idecl brs) ×
+      allP (map ra_ready p.(pparams)) × allP (map ra_ready p.(pindices)) ×
+      ra_ready p.(preturn) × ra_ready c ×
+      allP (map (fun br => ra_ready br.(bbody)) brs)
+  | tProj _ _ _ _ c => ra_ready c
+  | tFix mfix _ | tCoFix mfix _ =>
+      allP (map (fun d => ra_ready d.(dtype) × ra_ready d.(dbody)) mfix)
+  | _ => unit
+  end.
+
+End Ready.
+
+(** ** 4. The reduction of the mixed substitution *)
+
+Lemma firstn_skipn_mid {A} (pre post : list A) x :
+  (firstn #|pre| (pre ++ x :: post) = pre) * (skipn (S #|pre|) (pre ++ x :: post) = post).
+Proof. induction pre as [|y pre IH]; cbn; [split; reflexivity|]. destruct IH as [-> ->]. split; reflexivity. Qed.
+
+Lemma nth_error_mid {A} (pre post : list A) x : nth_error (pre ++ x :: post) #|pre| = Some x.
+Proof. induction pre; cbn; auto. Qed.
+
+Lemma fix_context_shape (l l' : list (def sort term)) :
+  map (fun d => (d.(dname), d.(dsort), d.(dtype))) l = map (fun d => (d.(dname), d.(dsort), d.(dtype))) l' ->
+  fix_context l = fix_context l'.
+Proof.
+  intros h. unfold fix_context, mapi. f_equal.
+  set (f := fun i (d : def sort term) => vass d.(dname) d.(dsort) (lift i 0 d.(dtype))).
+  enough (H : forall n, mapi_rec f l n = mapi_rec f l' n) by exact (H 0).
+  induction l as [|d l IH] in l', h |- *; destruct l' as [|d' l']; cbn in h |- *; try discriminate; intros n;
+    [reflexivity|].
+  injection h as e1 e2 e3 h. unfold f at 1 3. rewrite e1, e2, e3, (IH l' h). reflexivity.
+Qed.
+
+Lemma All_ready {P : term -> Type} {Q : term -> Type} {l} :
+  All (fun t => P t -> Q t) l -> allP (map P l) -> All Q l.
+Proof. induction 1; cbn; [constructor|]. intros [h1 h2]. constructor; auto. Qed.
+
+Lemma All_ready2 {P : term -> Type} {Q : term -> Type} {l : list (def sort term)} :
+  All (fun d => (P d.(dtype) -> Q d.(dtype)) × (P d.(dbody) -> Q d.(dbody))) l ->
+  allP (map (fun d => P d.(dtype) × P d.(dbody)) l) -> All (fun d => Q d.(dtype) × Q d.(dbody)) l.
+Proof. induction 1 as [|d l [h1 h2] _ IH]; cbn; [constructor|]. intros [[a b] c]. constructor; auto. Qed.
+
+Lemma All2_map_diag {A B} (f g : A -> B) (P : B -> B -> Type) l :
+  All (fun x => P (f x) (g x)) l -> All2 P (map f l) (map g l).
+Proof. induction 1; cbn; constructor; auto. Qed.
+
+Section Mfix.
+Context (Σ : global_env_ext) (Γ0 : context) (C : list (def sort term) -> term).
+Hypothesis hty : forall l l',
+  OnOne2 (fun d d' => red1a Σ Γ0 d.(dtype) d'.(dtype) ×
+    ((d.(dname), d.(dsort), d.(dbody), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dbody), d'.(rarg)))) l l' ->
+  red1a Σ Γ0 (C l) (C l').
+Hypothesis hbody : forall l l',
+  OnOne2 (fun d d' => red1a Σ (Γ0 ,,, fix_context l) d.(dbody) d'.(dbody) ×
+    ((d.(dname), d.(dsort), d.(dtype), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dtype), d'.(rarg)))) l l' ->
+  red1a Σ Γ0 (C l) (C l').
+
+(** A block: the bodies first (under the block's context, which the types
+    determine), then the types. *)
+Lemma reds_mfix (m : list (def sort term)) (ft ft' fb fb' : term -> term) :
+  All (fun d => reds_a Σ Γ0 (ft d.(dtype)) (ft' d.(dtype))) m ->
+  All (fun d => reds_a Σ (Γ0 ,,, fix_context (map (map_def ft fb) m)) (fb d.(dbody)) (fb' d.(dbody))) m ->
+  reds_a Σ Γ0 (C (map (map_def ft fb) m)) (C (map (map_def ft' fb') m)).
+Proof.
+  intros aty abody. set (Mm := map (map_def ft fb) m).
+  eapply reds_trans.
+  - apply (reds_list0 Σ Γ0 C
+      (fun _ d d' => ((d.(dname), d.(dsort), d.(dtype), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dtype), d'.(rarg))) ×
+         reds_a Σ (Γ0 ,,, fix_context Mm) d.(dbody) d'.(dbody))
+      (fun l => map (fun d => (d.(dname), d.(dsort), d.(dtype))) l = map (fun d => (d.(dname), d.(dsort), d.(dtype))) Mm)
+      ) with (l' := map (map_def ft fb') m).
+    + intros pre x y post hI [e r].
+      destruct x as [xn xt xb xr xs], y as [yn yt yb yr ys]; cbn in e, r |- *.
+      injection e as <- <- <- <-.
+      split; [|rewrite <- hI, !map_app; reflexivity].
+      eapply (reds_map Σ (fun z => C (pre ++ {| dname := xn; dtype := xt; dbody := z; rarg := xr; dsort := xs |} :: post)));
+        [|exact r].
+      intros a b s. apply hbody. apply OnOne2_app. constructor. cbn. split; [|reflexivity].
+      rewrite (fix_context_shape _ Mm); [exact s|].
+      rewrite <- hI, !map_app. reflexivity.
+    + reflexivity.
+    + apply All2i_of_nth; [unfold Mm; now rewrite !length_map|].
+      intros i x y hx hy. unfold Mm in hx. rewrite nth_error_map in hx, hy.
+      destruct (nth_error m i) as [d|] eqn:hd; cbn in hx, hy; [|discriminate].
+      injection hx as <-. injection hy as <-. cbn. split; [reflexivity|].
+      exact (All_nth_error _ _ _ _ _ abody hd).
+  - apply (reds_list0 Σ Γ0 C
+      (fun _ d d' => ((d.(dname), d.(dsort), d.(dbody), d.(rarg)) = (d'.(dname), d'.(dsort), d'.(dbody), d'.(rarg))) ×
+         reds_a Σ Γ0 d.(dtype) d'.(dtype)) (fun _ => True)).
+    + intros pre x y post _ [e r]. split; [|exact I].
+      destruct x as [xn xt xb xr xs], y as [yn yt yb yr ys]; cbn in e, r |- *.
+      injection e as <- <- <- <-.
+      eapply (reds_map Σ (fun z => C (pre ++ {| dname := xn; dtype := z; dbody := xb; rarg := xr; dsort := xs |} :: post)));
+        [|exact r].
+      intros a b s. apply hty. apply OnOne2_app. constructor. cbn. split; [exact s|reflexivity].
+    + exact I.
+    + apply All2i_of_nth; [now rewrite !length_map|].
+      intros i x y hx hy. rewrite nth_error_map in hx, hy.
+      destruct (nth_error m i) as [d|] eqn:hd; cbn in hx, hy; [|discriminate].
+      injection hx as <-. injection hy as <-. cbn. split; [reflexivity|].
+      exact (All_nth_error _ _ _ _ _ aty hd).
+Qed.
+End Mfix.
+
+Section MSubstReds.
+Context (Σ : global_env_ext) (Γ : context) (ss ts : list term).
+
+(** [ss →*a ts] pointwise, at every weakening of [Γ] (WP-M-a's
+    [red1a_lift] gives it from the plain [All2 (reds_a Σ Γ) ss ts]). *)
+Hypothesis hred : forall Δ, All2 (fun s t => reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| s) (lift0 #|Δ| t)) ss ts.
+
+Lemma reds_a_msubst_gen t : ra_ready Σ t -> forall Δ,
+  reds_a Σ (Γ ,,, Δ) (msubst ss ts #|Δ| t) (subst ts #|Δ| t).
+Proof.
+  induction t using term_forall_list_ind; intros hr Δ; cbn [ra_ready] in hr; cbn [msubst subst].
+  all: try solve [apply rs_refl|destruct hr].
+  - (* tRel *)
+    destruct (Nat.leb #|Δ| n); [|apply rs_refl].
+    pose proof (hred Δ) as a. destruct (nth_error ss (n - #|Δ|)) as [s|] eqn:e1.
+    + destruct (All2_nth_error_Some _ _ a e1) as [t' [-> r]]. exact r.
+    + rewrite (All2_nth_error_None _ a e1), (All2_length a). apply rs_refl.
+  - (* tProd *)
+    destruct hr as [hA hB]. eapply reds_trans.
+    + eapply (reds_map Σ (Γ' := Γ ,,, Δ ,, vass n sA (msubst ss ts #|Δ| t1)) (fun z => tProd n sA sB _ z)).
+      * intros x y s. now apply EngineSpec.ra_prod_r.
+      * exact (IHt2 hB (Δ ,, vass n sA (msubst ss ts #|Δ| t1))).
+    + eapply (reds_map Σ (fun z => tProd n sA sB z _)); [|exact (IHt1 hA Δ)].
+      intros x y s. now apply EngineSpec.ra_prod_l.
+  - (* tLambda *)
+    destruct hr as [hA ht]. eapply reds_trans.
+    + eapply (reds_map Σ (Γ' := Γ ,,, Δ ,, vass n sA (msubst ss ts #|Δ| t1)) (fun z => tLambda n sA sB _ _ z)).
+      * intros x y s. now apply EngineSpec.ra_lam_r.
+      * exact (IHt3 ht (Δ ,, vass n sA (msubst ss ts #|Δ| t1))).
+    + eapply (reds_map Σ (fun z => tLambda n sA sB z _ _)); [|exact (IHt1 hA Δ)].
+      intros x y s. now apply EngineSpec.ra_lam_l.
+  - (* tLetIn *)
+    destruct hr as [hb [hB ht]]. eapply reds_trans; [|eapply reds_trans].
+    + eapply (reds_map Σ (Γ' := Γ ,,, Δ ,, vdef n sB (msubst ss ts #|Δ| t1) (msubst ss ts #|Δ| t2))
+        (fun z => tLetIn n sB _ _ z _)).
+      * intros x y s. now apply EngineSpec.ra_let_b.
+      * exact (IHt3 ht (Δ ,, vdef n sB (msubst ss ts #|Δ| t1) (msubst ss ts #|Δ| t2))).
+    + eapply (reds_map Σ (fun z => tLetIn n sB z _ _ _)); [|exact (IHt1 hb Δ)].
+      intros x y s. now apply EngineSpec.ra_let_d.
+    + eapply (reds_map Σ (fun z => tLetIn n sB _ z _ _)); [|exact (IHt2 hB Δ)].
+      intros x y s. now apply EngineSpec.ra_let_ty.
+  - (* tApp *)
+    destruct hr as [hf ha]. eapply reds_trans.
+    + eapply (reds_map Σ (fun z => tApp n sA sB _ _ z _)); [|exact (IHt3 hf Δ)].
+      intros x y s. now apply EngineSpec.ra_app_l.
+    + eapply (reds_map Σ (fun z => tApp n sA sB _ _ _ z)); [|exact (IHt4 ha Δ)].
+      intros x y s. now apply EngineSpec.ra_app_r.
+  - (* tInd *)
+    apply (reds_onone2_list Σ (Γ ,,, Δ) (tInd i u)); [intros; now apply EngineSpec.ra_ind_arg|].
+    apply All2_map_diag. eapply All_impl; [exact (All_ready X hr)|]. intros x h. exact (h Δ).
+  - (* tConstruct *)
+    apply (reds_onone2_list Σ (Γ ,,, Δ) (tConstruct i n u)); [intros; now apply EngineSpec.ra_construct_arg|].
+    apply All2_map_diag. eapply All_impl; [exact (All_ready X hr)|]. intros x h. exact (h Δ).
+  - (* tCase *)
+    destruct hr as [[mdecl [idecl [hd [hwp hwb]]]] [hpar [hind [hret [hc hbrs]]]]].
+    destruct X as [Xpar [Xind [_ Xret]]].
+    set (k := #|Δ|).
+    set (pm := map_predicate_k id (msubst ss ts) k p).
+    set (cm := msubst ss ts k t). set (bm := map_branches_k (msubst ss ts) id k l).
+    set (rt := subst ts (#|pcontext p| + k) (preturn p)).
+    set (p1 := set_preturn pm rt).
+    set (bt := map_branches_k (subst ts) id k l).
+    assert (hwp1 : forall q, pparams q = map (msubst ss ts k) (pparams p) -> pcontext q = pcontext p ->
+      wf_predicate mdecl idecl q).
+    { intros q e1 e2. destruct hwp as [h1 h2]. split; [rewrite e1, length_map; exact h1|rewrite e2; exact h2]. }
+    (* 1. the return clause, under the predicate context of the
+       substituted parameters *)
+    assert (r1 : reds_a Σ (Γ ,,, Δ) (tCase ind pm cm bm) (tCase ind p1 cm bm)).
+    { assert (hlen : #|case_predicate_context ind.(ci_ind) mdecl idecl pm| = #|pcontext p|).
+      { exact (case_predicate_context_length (ci := ind) (hwp1 pm eq_refl eq_refl)). }
+      pose proof (Xret hret (Δ ,,, case_predicate_context ind.(ci_ind) mdecl idecl pm)) as ih.
+      rewrite app_context_length, hlen, app_context_assoc in ih.
+      eapply (reds_map Σ (Γ' := Γ ,,, Δ ,,, case_predicate_context ind.(ci_ind) mdecl idecl pm)
+        (fun z => tCase ind (set_preturn pm z) cm bm)) in ih; [exact ih|].
+      intros x y s. exact (EngineSpec.ra_case_ret Σ (Γ ,,, Δ) ind mdecl idecl (set_preturn pm x) y cm bm hd s). }
+    (* 2. the branches, under their contexts *)
+    assert (r2 : reds_a Σ (Γ ,,, Δ) (tCase ind p1 cm bm) (tCase ind p1 cm bt)).
+    { apply (reds_list0 Σ (Γ ,,, Δ) (fun l => tCase ind p1 cm l)
+        (fun i br br' => (bcontext br = bcontext br') × ∑ cdecl,
+           (nth_error idecl.(ind_ctors) i = Some cdecl) ×
+           reds_a Σ (Γ ,,, Δ ,,, case_branch_context ind.(ci_ind) mdecl p1 (forget_types br.(bcontext)) cdecl)
+             br.(bbody) br'.(bbody)) (fun _ => True)).
+      - intros pre x y post _ [ectx [cdecl [hnth r]]]. split; [|exact I].
+        destruct x as [xc xb], y as [yc yb]; cbn in ectx, r |- *; subst yc.
+        eapply (reds_map Σ (fun z => tCase ind p1 cm (pre ++ {| bcontext := xc; bbody := z |} :: post))); [|exact r].
+        intros a b s.
+        pose proof (EngineSpec.ra_case_br Σ (Γ ,,, Δ) ind mdecl idecl p1 cm
+          (pre ++ {| bcontext := xc; bbody := a |} :: post) #|pre| {| bcontext := xc; bbody := a |} cdecl b hd
+          (nth_error_mid _ _ _) hnth s) as h.
+        destruct (firstn_skipn_mid pre post {| bcontext := xc; bbody := a |}) as [e1 e2].
+        rewrite e1, e2 in h. exact h.
+      - exact I.
+      - apply All2i_of_nth; [unfold bm, bt; now rewrite !length_map|].
+        intros i x y hx hy. unfold bm, bt in hx, hy. rewrite nth_error_map in hx, hy.
+        destruct (nth_error l i) as [br|] eqn:hbr; cbn in hx, hy; [|discriminate].
+        injection hx as <-. injection hy as <-. cbn.
+        split; [reflexivity|].
+        destruct (nth_error (ind_ctors idecl) i) as [cdecl|] eqn:hcd.
+        2:{ exfalso. apply nth_error_None in hcd. apply nth_error_Some_length in hbr.
+            pose proof (Forall2_length hwb). lia. }
+        assert (hwbr : wf_branch cdecl br) by exact (Forall2_nth_error _ _ _ hwb hcd hbr).
+        exists cdecl. split; [first [exact hcd|reflexivity]|].
+        pose proof (hlen := case_branch_context_length (ind := ind.(ci_ind)) (mdecl := mdecl) (p := p1) hwbr).
+        pose proof (All_nth_error _ _ _ _ _ X0 hbr) as [_ ih].
+        assert (hb : ra_ready Σ (bbody br)).
+        { apply allP_map in hbrs. exact (All_nth_error _ _ _ _ _ hbrs hbr). }
+        specialize (ih hb (Δ ,,, case_branch_context ind.(ci_ind) mdecl p1 (forget_types br.(bcontext)) cdecl)).
+        rewrite app_context_length, hlen, app_context_assoc in ih. exact ih. }
+    (* 3. the parameters, 4. the indices, 5. the scrutinee *)
+    eapply reds_trans; [exact r1|]. eapply reds_trans; [exact r2|].
+    eapply reds_trans; [|eapply reds_trans].
+    + apply (reds_onone2_list Σ (Γ ,,, Δ) (fun l => tCase ind (set_pparams p1 l) cm bt)) with
+        (l := pparams p1) (l' := map (subst ts k) (pparams p)).
+      * intros l0 l0' o. exact (EngineSpec.ra_case_par Σ (Γ ,,, Δ) ind (set_pparams p1 l0) l0' cm bt o).
+      * apply All2_map_diag. eapply All_impl; [exact (All_ready Xpar hpar)|]. intros x h. exact (h Δ).
+    + apply (reds_onone2_list Σ (Γ ,,, Δ) (fun l0 => tCase ind
+          {| pparams := map (subst ts k) (pparams p); pindices := l0; psort := psort p;
+             puinst := puinst p; pcontext := pcontext p; preturn := rt |} cm bt)) with
+        (l := map (msubst ss ts k) (pindices p)) (l' := map (subst ts k) (pindices p)).
+      * intros l0 l0' o. exact (EngineSpec.ra_case_ind Σ (Γ ,,, Δ) ind
+          {| pparams := map (subst ts k) (pparams p); pindices := l0; psort := psort p;
+             puinst := puinst p; pcontext := pcontext p; preturn := rt |} l0' cm bt o).
+      * apply All2_map_diag. eapply All_impl; [exact (All_ready Xind hind)|]. intros x h. exact (h Δ).
+    + eapply (reds_map Σ (fun z => tCase ind _ z bt)); [|exact (IHt hc Δ)].
+      intros x y s. now apply EngineSpec.ra_case_scr.
+  - (* tProj *)
+    eapply (reds_map Σ (fun z => tProj s u _ sp z)); [|exact (IHt hr Δ)].
+    intros x y r. now apply EngineSpec.ra_proj_c.
+  - (* tFix *)
+    pose proof (hm := @All_ready2 (ra_ready Σ)
+      (fun t => forall Δ, reds_a Σ (Γ ,,, Δ) (msubst ss ts #|Δ| t) (subst ts #|Δ| t)) m X hr).
+    apply (reds_mfix Σ (Γ ,,, Δ) (fun l => tFix l n));
+      [intros; now apply EngineSpec.ra_fix_ty|intros; now apply EngineSpec.ra_fix_body| |].
+    + eapply All_impl; [exact hm|]. intros d [h1 _]. exact (h1 Δ).
+    + eapply All_impl; [exact hm|]. intros d [_ h2].
+      specialize (h2 (Δ ,,, fix_context (map (map_def (msubst ss ts #|Δ|) (msubst ss ts (#|m| + #|Δ|))) m))).
+      rewrite app_context_length, fix_context_length, length_map, app_context_assoc in h2. exact h2.
+  - (* tCoFix *)
+    pose proof (hm := @All_ready2 (ra_ready Σ)
+      (fun t => forall Δ, reds_a Σ (Γ ,,, Δ) (msubst ss ts #|Δ| t) (subst ts #|Δ| t)) m X hr).
+    apply (reds_mfix Σ (Γ ,,, Δ) (fun l => tCoFix l n));
+      [intros; now apply EngineSpec.ra_cofix_ty|intros; now apply EngineSpec.ra_cofix_body| |].
+    + eapply All_impl; [exact hm|]. intros d [h1 _]. exact (h1 Δ).
+    + eapply All_impl; [exact hm|]. intros d [_ h2].
+      specialize (h2 (Δ ,,, fix_context (map (map_def (msubst ss ts #|Δ|) (msubst ss ts (#|m| + #|Δ|))) m))).
+      rewrite app_context_length, fix_context_length, length_map, app_context_assoc in h2. exact h2.
+Qed.
+End MSubstReds.
