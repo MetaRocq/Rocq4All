@@ -166,6 +166,25 @@ Fixpoint cofix_split (meta : list (aname * nat)) (args : list tvalue)
 
 Definition vdummy : vhead tvalue := HSort Sort.type0.
 
+(** A cofixpoint component's body in the view: a closure of [k] binders
+    (the block's size) over the body of the READBACK code of the
+    encoding's body argument, in the empty environment (DEPARTURE,
+    packet §13, the pattern of [pap_dom]).  The encoding's own closure
+    [hole_lams k na (Iatom hole) (ts k body)] has arity [k + 1] when the
+    body is a λ, so applying it to [k] arguments gives an under-applied
+    nest whose decoding has the hole atom as a domain (no typed term's
+    code; counterexample [cofix f (n : nat) : Stream := Cons n (f (S n))]).
+    Kernel: the body is the closure [FCLOS (body, subs)]; here its forced
+    state is not shared and the readback is paid per cofix-head view. *)
+Definition cofix_body (k : nat) (b : tvalue) : tvalue :=
+  match LazyReadback.trbw b with
+  | Some U => vclos k (LazyReadback.drop_lams k U) []
+  | None => Tbot
+  end.
+
+Definition cofix_bodies (k : nat) (ds : list (aname * tvalue * nat * tvalue)) : list (aname * tvalue * nat * tvalue) :=
+  map (fun '(na, ty, ra, b) => (na, ty, ra, cofix_body k b)) ds.
+
 Definition atom_view (g : nat) (args : list tvalue) (acc : list (vframe tvalue))
   : vhead tvalue * list (vframe tvalue) :=
   if Nat.leb ng g then (HLevel (nctx + (g - ng)), cons_app args acc)
@@ -175,7 +194,7 @@ Definition atom_view (g : nat) (args : list tvalue) (acc : list (vframe tvalue))
        | LazyFront.AConst c u => (HConst c u, cons_app args acc)
        | LazyFront.AInd i u => (HInd i u, cons_app args acc)
        | LazyFront.ACofix meta i =>
-           let '(ds, rest) := cofix_split meta args in (HCoFix ds i, cons_app rest acc)
+           let '(ds, rest) := cofix_split meta args in (HCoFix (cofix_bodies #|meta| ds) i, cons_app rest acc)
        | LazyFront.AHole => (vdummy, acc)
        end.
 
@@ -625,9 +644,13 @@ Proof.
   cbn [LazyReadback.il_to_tterm ValueSpec.strip_lams]. rewrite IH. f_equal. f_equal. lia.
 Qed.
 
+Lemma drop_hole_lams : forall m na h b, LazyReadback.drop_lams m (LazyFront.hole_lams m na h b) = b.
+Proof. induction m as [|m IH]; intros na h b; [reflexivity|]. exact (IH na h b). Qed.
+
 (** The cofixpoint encoding's arguments split into the components. *)
 Lemma cofix_split_ok (tr : nat -> Ast.term -> IL.il) (Hb : forall x D, LazyFrontOk.pfrag declarations x = true ->
-    Forall L (LazyFront.leaves_at lvl declarations D x) -> LazyReadback.il_to_tterm tb D (tr D x) = x) m :
+    Forall L (LazyFront.leaves_at lvl declarations D x) -> LazyReadback.il_to_tterm tb D (tr D x) = x)
+  (Hs : forall D x, IL.strip (tr D x) = tr D x) m :
   forall (l : TemplateBasicAst.mfixpoint Ast.term) args R,
   Forall (fun df => LazyFrontOk.pfrag declarations df.(TemplateBasicAst.dtype) = true /\
                     LazyFrontOk.pfrag declarations df.(TemplateBasicAst.dbody) = true /\
@@ -642,7 +665,7 @@ Lemma cofix_split_ok (tr : nat -> Ast.term -> IL.il) (Hb : forall x D, LazyFront
       Some {| TemplateBasicAst.dname := na; TemplateBasicAst.dtype := ty';
               TemplateBasicAst.dbody := body'; TemplateBasicAst.rarg := rarg |}
     | _, _ => None
-    end) (fst (cofix_split (LazyFront.cofix_meta l) args)) = Some l /\
+    end) (cofix_bodies P m (fst (cofix_split (LazyFront.cofix_meta l) args))) = Some l /\
   LazyReadback.trbws (snd (cofix_split (LazyFront.cofix_meta l) args)) = Some R /\
   #|fst (cofix_split (LazyFront.cofix_meta l) args)| = #|l|.
 Proof.
@@ -663,8 +686,9 @@ Proof.
     unfold LazyFront.cofix_meta in *. cbn [map cofix_split].
     destruct (cofix_split (map (fun df0 => (TemplateBasicAst.dname df0, TemplateBasicAst.rarg df0)) l) args) as [ds rest] eqn:Es.
     cbn [fst snd] in *. split; [|split; [exact H2|cbn; lia]].
-    cbn [monad_map]. rewrite H1, (dec_val P d _ _ E1), (Hb _ 0 pt lt).
-    unfold xdecode_closure. rewrite (dec_val P d _ _ E2), strip_img_hole, !Nat.add_0_r, (Hb _ m pb lb).
+    cbn [monad_map cofix_bodies map] in H1 |- *. unfold cofix_bodies in H1. rewrite H1, (dec_val P d _ _ E1), (Hb _ 0 pt lt).
+    unfold cofix_body. rewrite E2, drop_hole_lams, (decclos P d m _ [] [] eq_refl).
+    unfold ILDecode.dsubst. rewrite IL.isubst_nil, !Nat.add_0_r, Hs, (Hb _ m pb lb).
     destruct df; reflexivity.
 Qed.
 
@@ -867,10 +891,13 @@ Proof.
       apply LazyReflect.Forall_concat_map_inv in HLc. pose proof (proj1 (Forall_forall _ _) HLc df Hdf) as Hl.
       apply Forall_app in Hl as [Hl1 Hl2]. rewrite Nat.add_0_r in Hl2. auto. }
     idtac.
-    destruct (cofix_split_ok (fun D x => ts D x) (fun x D => back x D) #|mfix| mfix args _ Hcomp Exs) as (H1 & H2 & H3).
+    destruct (cofix_split_ok (fun D x => ts D x) (fun x D => back x D) (fun D x => LazyReflect.strip_tr _ _ _ _ _ _) #|mfix| mfix args _ Hcomp Exs) as (H1 & H2 & H3).
     destruct (cofix_split (LazyFront.cofix_meta mfix) args) as [ds rest] eqn:Esp. cbn [fst snd] in *.
     exists (Ast.tCoFix mfix i). split.
-    + assert (E : xdecode_fix dec d ds = Some mfix) by (unfold xdecode_fix; rewrite H3; exact H1).
+    + assert (Em : #|LazyFront.cofix_meta mfix| = #|mfix|) by (unfold LazyFront.cofix_meta; apply length_map).
+      rewrite Em.
+      assert (E : xdecode_fix dec d (cofix_bodies P #|mfix| ds) = Some mfix)
+        by (unfold xdecode_fix; unfold cofix_bodies at 1; rewrite length_map, H3; exact H1).
       cbn [xdecode_head]. rewrite E. reflexivity.
     + rewrite (cons_app_dec d rest acc _ _ (decs_vals P d rest _ H2)), (back_args targs Hargs), Es. reflexivity.
 Qed.

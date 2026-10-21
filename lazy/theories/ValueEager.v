@@ -60,13 +60,17 @@
     step's thunk is a well-formed non-thunk ([ILLazySound.whnf_sound]).
     No instance change.
 
-    Ascription (scratch check, 2026-10-21): with [whnf_idem] and
-    [view_holds] as axioms, [Module _ <: VALUE_ENGINE := EagerValueM]
-    passes once the spec gets two universe annotations (see the end of
-    the file).  Unchanged, the check runs out of memory (> 12 GB, 6+ min)
-    even for a verbatim copy of the module type with axioms.  That is a
-    blow-up of Rocq 9.4's kernel subtyping on the fresh universes of
-    [case_of]/[block_of]; the minimal repro is in the WP-V3 packet. *)
+    [view_holds]: [ValueViewHolds.view_holds_c], over its mirrors
+    ([vview_of], [vhead_of], [vframes_of], [vcase_of], [vblock_of], over
+    the unsealed [vholds]/[vholds_clos]), mapped into the module's
+    inductives by [view_of_m]/[head_of_m]/[frames_m]/[case_of_m]/
+    [block_of_m] ([fix]/[match]; the mirrors have no schemes).
+
+    Ascription: [EagerValueM_check] at the end (11.9 s, 1.2 GB for the
+    file).  It needs the spec's [value_u] annotation (v6.11) on
+    [case_of]/[block_of], copied here: without it, Rocq 9.4's kernel
+    subtyping blows up on the fresh universes of [case_of]/[block_of]
+    (> 12 GB; the minimal repro is in the WP-V3 packet). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
@@ -77,7 +81,8 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
 From IL2 Require ILLazyMachine.
-From MetaRocq.Lazy Require ValueInstance ValueOps ValueView ValueSteps ValueInject ValueWhnf ValueIdem ValueLoadTotal ValuePlugHolds.
+From MetaRocq.Lazy Require ValueInstance ValueOps ValueView ValueSteps ValueInject ValueWhnf ValueIdem ValueLoadTotal ValuePlugHolds
+  ValueViewHolds.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -515,14 +520,79 @@ Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vf
 | vo_construct i k u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
     frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv.
-(* PENDING (view_holds): Theorem, from the instance's [ValueViewHolds]
-   (in progress, over its mirror [vview_of]; convert with a [vholds ->
-   holds] map, [holds_def], as [frames_p] does in the other direction).
-   The statement:
-   Theorem view_holds : spec_env -> forall n P Γ v t h K,
-     holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-     ∥ view_of P Γ t h K (head P v) ∥ /\ whnf n P (head P v) = Some (head P v).
-*)
+(** Adapters for [view_holds]: [ValueViewHolds]' mirror inductives
+    (over the unsealed [vholds]/[vholds_clos]) into the module's, built
+    by [fix]/[match] (the mirrors have no elimination schemes). *)
+Lemma holds_m {P Γ v t} : ValueInstance.vholds Σ declarations P Γ v t -> holds P Γ v t.
+Proof. rewrite holds_def. exact (fun h => h). Qed.
+
+Lemma holds_clos_m {P Γ c Δ b} : ValueInject.vholds_clos Σ declarations P Γ c Δ b -> holds_clos P Γ c Δ b.
+Proof. rewrite holds_clos_def. exact (fun h => h). Qed.
+
+Lemma Forall2_holds_m {P Γ vs ts} :
+  Forall2 (fun v a => ValueInstance.vholds Σ declarations P Γ v a) vs ts -> Forall2 (fun v a => holds P Γ v a) vs ts.
+Proof. induction 1; constructor; [apply holds_m|]; assumption. Qed.
+
+Definition case_of_m {P Γ ci p brs mdecl idecl pars pinvs pred brs'}
+  (X : ValueViewHolds.vcase_of Σ declarations P Γ ci p brs mdecl idecl pars pinvs pred brs') :
+  case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' :=
+  let '(H1, (H2, (H3, (H4, H5)))) := X in
+  (Forall2_holds_m H1, (Forall2_holds_m H2, (fun a => holds_clos_m (H3 a), (H4,
+    fun i names b br cdecl E1 E2 E3 =>
+      match H5 i names b br cdecl E1 E2 E3 with
+      | conj Hn Hb => conj Hn (fun a => holds_clos_m (Hb a))
+      end)))).
+
+Definition block_of_m {P Γ mfix mfix'} (X : ValueViewHolds.vblock_of Σ declarations P Γ mfix mfix') :
+  block_of P Γ mfix mfix' :=
+  match X with
+  | conj El H => conj El (fun i na ty ra b d E1 E2 =>
+      match H i na ty ra b d E1 E2 with
+      | conj Hn (conj Hr (conj Ht Hb)) => conj Hn (conj Hr (conj (holds_m Ht) (holds_clos_m Hb)))
+      end)
+  end.
+
+Fixpoint frames_m {P Γ x K t} (D : ValueViewHolds.vframes_of Σ declarations P Γ x K t) {struct D} : frames_of P Γ x K t :=
+  match D with
+  | ValueViewHolds.vfr_nil => fr_nil P Γ x
+  | ValueViewHolds.vfr_app vs args K t H D' => fr_app P Γ x vs args K t (Forall2_holds_m H) (frames_m D')
+  | ValueViewHolds.vfr_proj p u pars s K t D' => fr_proj P Γ x p u pars s K t (frames_m D')
+  | ValueViewHolds.vfr_fix fixapp na sA sB A B f K t H D' =>
+      fr_fix P Γ x fixapp na sA sB A B f K t (holds_m H) (frames_m D')
+  | ValueViewHolds.vfr_case ci p brs mdecl idecl pars pinvs pred brs' K t Hd Hc D' =>
+      fr_case P Γ x ci p brs mdecl idecl pars pinvs pred brs' K t Hd (case_of_m Hc) (frames_m D')
+  end.
+
+Definition head_of_m {P Γ x h} (X : ValueViewHolds.vhead_of Σ declarations P Γ x h) : head_of P Γ x h :=
+  match X with
+  | ValueViewHolds.vho_sort s => ho_sort P Γ s
+  | ValueViewHolds.vho_prod na sA sB A B dom cod H1 H2 => ho_prod P Γ na sA sB A B dom cod (holds_m H1) (holds_clos_m H2)
+  | ValueViewHolds.vho_lambda na sA sB A B b dom body H1 H2 =>
+      ho_lambda P Γ na sA sB A B b dom body (holds_m H1) (holds_clos_m H2)
+  | ValueViewHolds.vho_level l H => ho_level P Γ l H
+  | ValueViewHolds.vho_const c u => ho_const P Γ c u
+  | ValueViewHolds.vho_fix mfix mfix' idx H => ho_fix P Γ mfix mfix' idx (block_of_m H)
+  | ValueViewHolds.vho_cofix mfix mfix' idx H => ho_cofix P Γ mfix mfix' idx (block_of_m H)
+  | ValueViewHolds.vho_case ci p c brs mdecl idecl pars pinvs pred cv brs' Hd Hc Hv =>
+      ho_case P Γ ci p c brs mdecl idecl pars pinvs pred cv brs' Hd (case_of_m Hc) (holds_m Hv)
+  end.
+
+Definition view_of_m {P Γ t h K hv} (X : ValueViewHolds.vview_of Σ declarations P Γ t h K hv) : view_of P Γ t h K hv :=
+  match X with
+  | ValueViewHolds.vvo_head x B h K hv Hh ht Hv D => vo_head P Γ t x B h K hv (head_of_m Hh) ht (holds_m Hv) (frames_m D)
+  | ValueViewHolds.vvo_ind i u args vs K hv H D => vo_ind P Γ t i u args vs K hv (Forall2_holds_m H) (frames_m D)
+  | ValueViewHolds.vvo_construct i k u args vs K hv H D =>
+      vo_construct P Γ t i k u args vs K hv (Forall2_holds_m H) (frames_m D)
+  end.
+
+Theorem view_holds : spec_env -> forall n P Γ v t h K,
+  holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
+  ∥ view_of P Γ t h K (head P v) ∥ /\ whnf n P (head P v) = Some (head P v).
+Proof.
+  intros HS n P Γ v t h K Hh E Hv. rewrite holds_def in Hh.
+  destruct (ValueViewHolds.view_holds_c (Σ := Σ) (declarations := declarations) HS n P Γ v t h K Hh E Hv) as [[D] E'].
+  split; [constructor; exact (view_of_m D)|exact E'].
+Qed.
 Definition case_letfree (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : Prop :=
   assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) /\
@@ -660,22 +730,13 @@ End Spec.
 
 End EagerValueM.
 
+(** The ascription: [EagerValueM] is a [VALUE_ENGINE]. *)
+Module EagerValueM_check : VALUE_ENGINE := EagerValueM.
+
 (** ** What remains
 
-    One clause of [VALUE_ENGINE] is not yet a Theorem of [EagerValueM]
-    (a placeholder above): [view_holds] (VL5's view half), from
-    [ValueViewHolds] (in progress).
-
-    The ascription check also needs a spec change.  The kernel's module
-    subtyping blows up on the fresh universe levels of [case_of] and
-    [block_of] (Rocq 9.4).  The fix, in [ValueSpec.v]: add
-    [Universe value_u.] before [Module Type VALUE_ENGINE], and change the
-    result sorts of [case_of] and [block_of] to [Type@{value_u}]; this
-    module copies the same two annotations.  With that change, the
-    scratch check passes in 63 s in total.  When all of this is in place,
-    uncomment:
-
-    Module EagerValueM_check : VALUE_ENGINE := EagerValueM.
+    Every clause of [VALUE_ENGINE] is a Theorem of [EagerValueM], and the
+    ascription [EagerValueM_check] passes.
 
     [LazyValueM] (the δ-off build with a real [unfold1]) reuses this text
     and every clause except:
