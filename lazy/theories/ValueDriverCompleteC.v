@@ -105,12 +105,24 @@ Lemma vtelescope_cons n Γv vals d tel xs ys :
   end.
 Proof. reflexivity. Qed.
 
-(** ** The telescope *)
+(** ** The telescope
+
+    The comparison walks two lists [as]/[as'] related along the telescope
+    instantiated by [σ]; the values hold witnesses [ws]/[ws'] equal or
+    convertible to them, and the environment [vals] holds [s], related to
+    [σ] (a record's projections only have an origin, [inject_holds]). *)
+Definition pointwise (Γ : context) (l l' : list term) : Type :=
+  All2 (fun a w => (a = w) + ∑ B, cumulSpec0 typing Σ Γ Conv a w B) l l'.
+
+Lemma pointwise_refl Γ l : pointwise Γ l l.
+Proof. induction l; constructor; [left; reflexivity|assumption]. Qed.
+
 Definition lc_telescope (fuel : nat) : Prop :=
-  forall Γ Γv tel Δ s ws ws' vals xs ys answer, vctx_ok P Γv Γ ->
-  ∥ PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ s s Δ Δ ∥ ->
+  forall Γ Γv tel Δ s σ as_ as' ws ws' vals xs ys answer, vctx_ok P Γv Γ ->
+  ∥ PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ s σ Δ Δ ∥ ->
   ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
-  ∥ cumul_ctx_inst conv Γ ws ws' (subst_telescope s 0 tel) ∥ ->
+  ∥ cumul_ctx_inst conv Γ as_ as' (subst_telescope σ 0 tel) ∥ ->
+  ∥ pointwise Γ as_ ws ∥ -> ∥ pointwise Γ as' ws' ∥ ->
   @L.env_holds cf Σ declarations P Γ Δ vals s ->
   L.env_lets P #|Γ| Δ vals ->
   Forall2 (fun v t => holds P Γ v t) xs ws ->
@@ -118,14 +130,22 @@ Definition lc_telescope (fuel : nat) : Prop :=
   vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some answer ->
   answer = true.
 
+(** An equal or convertible witness, at the type of the walked term. *)
+Lemma pointwise_at {Γ a w A} : (a = w) + (∑ B, cumulSpec0 typing Σ Γ Conv a w B) ->
+  typing Σ Γ a A -> cumulSpec0 typing Σ Γ Conv a w A.
+Proof.
+  intros [<-|[B c]] ha; [exact (cumul_Refl typing Σ Γ Conv _ _ ha)|exact (conv_retarget (wfΣ := wfΣ) c ha)].
+Qed.
+
 Theorem lc_telescope_step n :
   @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
   lc_telescope n -> lc_telescope (S n).
 Proof.
-  intros terms tail Γ Γv tel Δ s ws ws' vals xs ys answer ok hsub hwf [related] hvals hlets hxs hys computed.
+  intros terms tail Γ Γv tel Δ s σ as_ as' ws ws' vals xs ys answer ok hsub hwf [related] [pl] [pr]
+    hvals hlets hxs hys computed.
   pose proof (same := proj1 (proj2 ok)). pose proof (cok := proj1 ok).
   destruct tel as [|decl tel].
-  - depelim related. inversion hxs; subst. inversion hys; subst.
+  - depelim related. depelim pl. depelim pr. inversion hxs; subst. inversion hys; subst.
     cbn in computed. now injection computed.
   - rw subst_telescope_cons in related.
     destruct decl as [na [body|] T sd]; cbn in related.
@@ -134,15 +154,17 @@ Proof.
       destruct (L.inject P #|Γv| vals (trans body)) as [bv|] eqn:inj; [|discriminate computed].
       rw same in inj.
       depelim related.
-      pose proof (e := subst_app_telescope [subst s 0 body] s 0 tel). cbn in e.
+      pose proof (e := subst_app_telescope [subst σ 0 body] σ 0 tel). cbn in e.
       rw -e in related.
-      exact (tail Γ Γv tel (Δ ,, vdef na sd body T) (subst0 s body :: s) ws ws' (bv :: vals) xs ys answer ok
-        (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf) (sq related)
+      exact (tail Γ Γv tel (Δ ,, vdef na sd body T) (subst0 s body :: s) (subst0 σ body :: σ) as_ as' ws ws'
+        (bv :: vals) xs ys answer ok
+        (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf) (sq related) (sq pl) (sq pr)
         (env_holds_cons P Γ Δ vals s (vdef na sd body T) bv _ hvals (fun e => ltac:(discriminate e)))
         (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys computed).
     + depelim related.
-      pose proof (e := subst_app_telescope [i] s 0 tel). cbn in e.
+      pose proof (e := subst_app_telescope [i] σ 0 tel). cbn in e.
       rw -e in related.
+      inversion pl as [|? w ? ws0 rw pl']; subst. inversion pr as [|? w' ? ws0' rw' pr']; subst.
       inversion hxs as [|x ? xs0 ? hx hxs']; subst.
       inversion hys as [|y ? ys0 ? hy hys']; subst.
       cbn [trans_local map] in computed. rw vtelescope_cons in computed.
@@ -156,20 +178,26 @@ Proof.
       destruct (L.inject_holds env P Γ vals s Δ T (tSort sd) ty cok hvals hlets
         (conv_subslet2_left hs) hT0 inj) as [[uT [meaning convT]]].
       cbn in convT.
+      destruct (prefix_head_conversion (sq wfΣ) hsub hT) as [hc].
       pose proof (sorted := (cumul_typing wfΣ _ Conv _ _ _ convT).2).
       pose proof (typed := cumul_typing wfΣ _ Conv _ _ _ c).
-      pose proof (ti := typing_conv_type wfΣ typed.1 convT).
-      pose proof (ti' := typing_conv_type wfΣ typed.2 convT).
+      pose proof (aw := pointwise_at rw typed.1).
+      pose proof (aw' := pointwise_at rw' typed.2).
+      pose proof (hw0 := (cumul_typing wfΣ _ Conv _ _ _ aw).2).
+      pose proof (hws := typing_conv_type wfΣ hw0 (cumul_Sym _ _ _ Conv _ _ _ hc)).
+      pose proof (chain := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ aw) (value_trans_chain wfΣ c aw')).
+      pose proof (chain' := conv_retarget (wfΣ := wfΣ) chain (typing_conv_type wfΣ hws convT)).
       unfold template_and in computed.
       destruct (vcompare declarations universes oracle P n Γv ty
         (template_relevance_sort na.(binder_relevance)) x y) as [b|] eqn:head_test; [|discriminate computed].
       pose proof (yes := terms _ _ _ _ _ _ _ _ _ _ _ ok sorted (prefix_head_relevance hw) meaning hx hy
-        (conv_retarget (wfΣ := wfΣ) c ti) head_test).
+        chain' head_test).
       subst b.
-      exact (tail Γ Γv tel (Δ ,, vass na sd T) (i :: s) inst inst' (x :: vals) xs0 ys0 answer ok
-        (prefix_extend hsub (sq typed.1) (sq typed.1) (sq (cumul_Refl typing Σ Γ Conv _ _ typed.1)))
-        (prefix_tail_wf (sq hw)) (sq related)
-        (env_holds_cons P Γ Δ vals s _ x i hvals (fun _ => hx))
+      pose proof (wa := conv_retarget (wfΣ := wfΣ) (cumul_Sym _ _ _ Conv _ _ _ aw) hws).
+      exact (tail Γ Γv tel (Δ ,, vass na sd T) (w :: s) (i :: σ) inst inst' ws0 ws0' (x :: vals) xs0 ys0 answer ok
+        (prefix_extend hsub (sq hws) (sq typed.1) (sq wa))
+        (prefix_tail_wf (sq hw)) (sq related) (sq pl') (sq pr')
+        (env_holds_cons P Γ Δ vals s _ x w hvals (fun _ => hx))
         (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' computed).
 Qed.
 

@@ -273,8 +273,9 @@ Proof.
   assert (wf_tel : ∥ wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (ind_telescope mdecl idecl p.(puinst)))) ∥).
   { rw List.rev_involutive. exact (sq telescope_wf). }
   pose proof (harg0 := harg). rw -(subst_telescope_empty 0 (List.rev (ind_telescope mdecl idecl p.(puinst)))) in harg0.
-  pose proof (tele Γ Γv (List.rev (ind_telescope mdecl idecl p.(puinst))) [] [] _ _ [] _ _ b0 ok conv_subslet2_empty
-    wf_tel (sq harg0) (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
+  pose proof (tele Γ Γv (List.rev (ind_telescope mdecl idecl p.(puinst))) [] [] [] _ _ _ _ [] _ _ b0 ok conv_subslet2_empty
+    wf_tel (sq harg0) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
     (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) tel_test). subst b0.
   assert (typed_arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
     (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
