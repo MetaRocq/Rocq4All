@@ -909,14 +909,24 @@ Section Prems.
     destruct (FixShape.fix_obligations Σ.1 mfix) as [obs|] eqn:e; [intros _; exists obs; exact e|intros h; discriminate].
   Qed.
 
+  (** The premises of [type_Fix] on the obligations of a recursor-shaped
+      block.  The model reads the obligations through this lemma only. *)
+  Lemma fix_prems_obligation_types Γ mfix obs :
+    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    All (fun ob => ((Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
+                   ((Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
+  Proof.
+    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs. exact hobs.
+  Qed.
+
   (** The closed forms of the obligations are in their types. *)
   Lemma fix_prems_obligations Γ mfix obs :
     fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho v γ hv hγ. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
-    eapply All_impl; [exact hobs|]. intros ob [[_ [_ hm]] _].
+    intros hp ho v γ hv hγ.
+    eapply All_impl; [exact (fix_prems_obligation_types Γ mfix obs hp ho)|]. intros ob [[_ [_ hm]] _].
     destruct (box2_fst hm) as [h]. constructor. exact (h v γ hv hγ).
   Qed.
 
