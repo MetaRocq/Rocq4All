@@ -316,6 +316,29 @@ machine rows.
   `view_means` for the terms); its `decode` is the term (`holds_means`).
   Rigidity of a head after the δ loop: `unfold1_rigid`; progress:
   `unfold1_progress`.
+- **v6.2 (WP-V3 run 1's G8–G11, `WP-V2.md` §8):** `view_holds` now yields
+  `view_of P Γ t h K (head P v)`, the kernel's `(hd, stk)` read against
+  the ANNOTATED parent `t` (one rule per head/frame: `head_of`,
+  `frames_of`, `case_of`, `block_of`), so the children hold the parent's
+  own subterms (`holds_clos` at `[vass na sA A]`, `fix_context`,
+  `case_predicate_context`/`case_branch_context`) — no "equal erasures ⇒
+  convertible" anywhere; `head_holds` folded in; `plug_holds` takes
+  `frames_of t0' K t'`.  v6.3 (review): `app_frame` (an unapplied
+  inductive/constructor has no `FApp` frame), `holds_conv_ctx` (held in
+  a convertible program context: V4's product case), `closure_subst_holds`
+  (k-ary instantiation along a `subslet`; `closure_inst_holds` dropped
+  as its k = 1 instance).  `inject_holds` takes `subslet Σ Γ ts Ξ` and
+  `typing (Γ,,,Ξ) t T` (G10).  Totality is one clause, `load_total`, for
+  the loaded goals relative to the load fuel, with `wf_local Σ Γ`
+  (G8/G9); `whnf_total`/`apply_total` are gone (no verdict theorem
+  consumed them).  **δ mode:** V3's instance is eager (every value built
+  at δ on); the spec needs nothing more for a lazy (δ-off) instance —
+  `holds` is abstract with the flags inside, `whnf_holds`'s `whnf_s +
+  flex_head` and the `unfold1` clauses fit both — so `LazyValueM` is a
+  second instance (V6) whose only new proofs are `unfold1`'s δ step and
+  V2's `whnf_origin_at_off_full` as `whnf_holds`.  Whether it is needed
+  is V1's measurement (kernel parity on real libraries came from lazy δ
+  in il2's RC0; B2's rows may not show it).
 
 ### 2.6 Why v6 is satisfiable and not vacuous (the sanity check)
 
@@ -550,7 +573,13 @@ shape, under `DeepNormalizationIn` as today) and
 agreement theorems (two decided answers to one typed problem are both
 true-iff-convertible), as E1's `template_direct_fuel_consistent_engine`
 is — not a use of the mono clauses (which remain for the engine's own
-account).  The δ-lazy
+account).  **LIMIT (spec v6.3, C4):** case contexts with lets
+(`case_branch_context` with let-bound `cstr_args`, `case_predicate_context`
+with let-bound `ind_indices`) cannot be entered by `closure_enter_holds`
+(assumption-only) and Rocq4All has no `expand_lets` conversion lemma for
+another clause; the value driver answers `None` on such cases (the term
+driver handles them via `inst_case_branch_context`).  Recorded as a
+LIMIT, not a clause; V1 reports the rows it hits.  The δ-lazy
 loop's completeness: a `Some false` is issued only on two heads on which
 `unfold1` answered `Some None`, i.e. two `whnf_s` heads with no δ-redex
 and no cofix under projection (`unfold1_rigid`), the case the term-level
