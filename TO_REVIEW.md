@@ -32,6 +32,31 @@ arbitrary-input totality. This adds no axiom and verifies no concrete guard.
 Environment and positivity integration still use the existing recovery pipeline;
 the concurrent constant-prefix and positivity results are preserved.
 
+**Case reannotation: deterministic repair and context coherence.**
+`PCUICCaseCacheRepair.repair_case_caches` replaces declaration-derived case caches
+from the target environment while retaining binder names, cache lengths and
+computational syntax, including inversion indices. Rocq verifies exact Template
+readback preservation, computational-skeleton preservation, commutation with lift,
+term substitution and universe instantiation, and idempotence. The total repair
+also handles malformed input; these syntax results do not assert its typing.
+`TemplateContextErasureCoherence.typed_context_erasure_conversion` proves that
+two well-formed contexts with identical Template readback are convertible. It
+uses context-checker completeness at a common fuel and determinism to obtain a
+common reconstructed context. This includes recorded sort and definition-value
+comparisons and does not assume context conversion as a new obligation.
+`TemplateEnvironmentConversionTransport.equal_erasure_environment_conversion`
+transfers a source conversion to independently typed target endpoints when the
+environments, universe constraints, local contexts and endpoints have identical
+Template views. It uses completeness and soundness of the same inferred
+comparison, without requiring the target endpoints to have their source types.
+`TemplateErasureTelescopeTransport.erased_telescope_arguments` transports argument
+typing induction hypotheses along an erased telescope, including substituted
+assumptions and let definitions. Exact erased-environment agreement is an explicit
+premise: case recovery may replace inversion indices from the inferred scrutinee
+type, and skeleton agreement does not imply that premise. Cross-environment
+typing transport, and consequently general mixed-environment completeness,
+remain unfinished.
+
 **Case reannotation: canonical contexts, motives and branch result types.**
 `PCUICCaseAnnotationSkeleton` proves that canonical predicate and branch contexts
 retain their computational skeletons across matching guard-normalized inductive

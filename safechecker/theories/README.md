@@ -2602,6 +2602,23 @@ contexts. The constant-only environment theorem above discharges prefix validity
 for its stated domain. The guard environment law alone does not transport
 arbitrary typing or conversion derivations through changed inductive annotations.
 
+[`PCUICCaseCacheRepair.v`](PCUICCaseCacheRepair.v) defines a deterministic
+replacement of declaration-derived case caches, preserving names, lengths,
+exact Template readback and computational skeletons. It commutes with lifting,
+term substitution and universe instantiation and is idempotent. Its totality
+includes malformed terms; typing preservation is still to be established.
+[`TemplateContextErasureCoherence.v`](TemplateContextErasureCoherence.v) proves
+conversion of any two well-formed contexts with equal Template readback, using
+a common successful context reconstruction.
+[`TemplateEnvironmentConversionTransport.v`](TemplateEnvironmentConversionTransport.v)
+transfers conversions between independently typed endpoints across identical
+Template views, and derives retyping and assigned-type replacement under equal
+readback. [`TemplateErasureTelescopeTransport.v`](TemplateErasureTelescopeTransport.v)
+transports argument typing hypotheses along erased dependent telescopes, including
+let definitions. These results support the remaining cross-environment typing
+proof. Exact erased-environment agreement is not established for arbitrary
+recovered prefixes: case recovery can change inversion indices.
+
 [`PCUICCaseAnnotationSkeleton.v`](PCUICCaseAnnotationSkeleton.v) supplies the
 syntax transport for canonical predicate and branch contexts across matching
 guard-normalized blocks. It commutes context skeletons with instantiation,
