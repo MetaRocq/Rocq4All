@@ -18,6 +18,7 @@ From Stdlib Require Import List Arith Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICTyping PCUICOnOne PCUICGlobalEnv.
+From MetaRocq.PCUIC Require PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 From MetaRocq.Lazy Require EngineSpec.
 From MetaRocq.Lazy Require Import OriginTyped ValueRep.
@@ -832,3 +833,197 @@ Proof.
 Qed.
 
 End Apps.
+
+(** *** Cases *)
+
+Section Cases.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+Lemma nth_error_map2 {A B C} (f : A -> B -> C) : forall l l' i,
+  nth_error (map2 f l l') i = match nth_error l i, nth_error l' i with Some a, Some b => Some (f a b) | _, _ => None end.
+Proof.
+  induction l as [|a l IH]; intros l2 i; destruct l2 as [|b l2], i as [|i]; cbn; try reflexivity.
+  - destruct (nth_error l i); reflexivity.
+  - apply IH.
+Qed.
+
+Lemma assumptions_nth Δ : ValueOrigin.assumptions Δ <-> forall i d, nth_error Δ i = Some d -> decl_body d = None.
+Proof.
+  unfold ValueOrigin.assumptions. rewrite Forall_forall. split.
+  - intros H i d E. exact (H d (nth_error_In _ _ E)).
+  - intros H d Hd. destruct (In_nth_error _ _ Hd) as [i E]. exact (H i d E).
+Qed.
+
+(** The let pattern of an instantiated case context does not depend on
+    the parameters. *)
+Lemma inst_ctx_assumptions names l l' u X :
+  ValueOrigin.assumptions (map2 set_binder_name names (inst_case_context l u X)) ->
+  ValueOrigin.assumptions (map2 set_binder_name names (inst_case_context l' u X)).
+Proof.
+  rewrite !assumptions_nth. intros H i d E. rewrite nth_error_map2 in E.
+  unfold inst_case_context in E. rewrite PCUICSubslet.nth_error_subst_context in E.
+  unfold subst_instance, subst_instance_context, map_context_su in E. rewrite nth_error_map in E.
+  destruct (nth_error names i) as [n|] eqn:En; [|discriminate].
+  destruct (nth_error X i) as [d0|] eqn:Ed0; [|discriminate]. cbn in E. injection E as <-.
+  specialize (H i). rewrite nth_error_map2 in H. unfold inst_case_context in H. rewrite PCUICSubslet.nth_error_subst_context in H.
+  unfold subst_instance, subst_instance_context, map_context_su in H. rewrite nth_error_map, En, Ed0 in H. cbn in H.
+  specialize (H _ eq_refl). cbn in H |- *. destruct d0 as [na [b|] ty s]; cbn in H |- *; [discriminate|reflexivity].
+Qed.
+
+Lemma inst_ctx_length names l l' u X :
+  #|map2 set_binder_name names (inst_case_context l u X)| = #|map2 set_binder_name names (inst_case_context l' u X)|.
+Proof.
+  assert (H : forall (f : aname -> context_decl -> context_decl) (a : list aname) (b : list context_decl),
+    #|map2 f a b| = Nat.min #|a| #|b|).
+  { intros f a. induction a as [|x a IH]; intros [|y b]; cbn; try reflexivity. rewrite IH. reflexivity. }
+  rewrite !H, !inst_case_context_length. reflexivity.
+Qed.
+
+Lemma pctx_bodies Γ ind mdecl idecl p p' : p'.(puinst) = p.(puinst) -> p'.(pcontext) = p.(pcontext) ->
+  ValueOrigin.assumptions (case_predicate_context ind mdecl idecl p) ->
+  ValueOrigin.assumptions (case_predicate_context ind mdecl idecl p') ×
+  same_bodies (Γ ,,, case_predicate_context ind mdecl idecl p') (Γ ,,, case_predicate_context ind mdecl idecl p).
+Proof.
+  intros eu ec H. unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen in *.
+  rewrite eu, ec. assert (H' := inst_ctx_assumptions _ _ p'.(pparams) _ _ H).
+  split; [exact H'|]. apply same_bodies_app_r; [|apply inst_ctx_length].
+  apply same_bodies_assumptions; [exact H'|exact H|apply inst_ctx_length].
+Qed.
+
+Lemma bctx_bodies Γ ind mdecl p p' bctx cdecl : p'.(puinst) = p.(puinst) ->
+  ValueOrigin.assumptions (case_branch_context ind mdecl p bctx cdecl) ->
+  ValueOrigin.assumptions (case_branch_context ind mdecl p' bctx cdecl) ×
+  same_bodies (Γ ,,, case_branch_context ind mdecl p' bctx cdecl) (Γ ,,, case_branch_context ind mdecl p bctx cdecl).
+Proof.
+  intros eu H. unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen in *.
+  rewrite eu. assert (H' := inst_ctx_assumptions _ _ p'.(pparams) _ _ H).
+  split; [exact H'|]. apply same_bodies_app_r; [|apply inst_ctx_length].
+  apply same_bodies_assumptions; [exact H'|exact H|apply inst_ctx_length].
+Qed.
+
+Definition case_comp (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
+  (p' : predicate term) (brs' : list (branch term)) : Type :=
+  All2 (reds_a Σ Γ) p.(pparams) p'.(pparams) ×
+  All2 (reds_a Σ Γ) p.(pindices) p'.(pindices) ×
+  ((p'.(psort), p'.(puinst), p'.(pcontext)) = (p.(psort), p.(puinst), p.(pcontext))) ×
+  (forall mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+     ValueOrigin.assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+     reds_a Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) p'.(preturn)) ×
+  (#|brs'| = #|brs|) ×
+  (forall i br br', nth_error brs i = Some br -> nth_error brs' i = Some br' ->
+     (br'.(bcontext) = br.(bcontext)) ×
+     (forall mdecl idecl cdecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        nth_error idecl.(ind_ctors) i = Some cdecl ->
+        ValueOrigin.assumptions (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) ->
+        reds_a Σ (Γ ,,, case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl)
+          br.(bbody) br'.(bbody))).
+
+Lemma case_comp_refl Γ ci p brs : case_comp Γ ci p brs p brs.
+Proof.
+  split; [exact (All2_reds_refl _ _)|]. split; [exact (All2_reds_refl _ _)|]. split; [reflexivity|].
+  split; [intros; exact (rs_refl _)|]. split; [reflexivity|].
+  intros i br br' E E'. rewrite E in E'. injection E' as <-. split; [reflexivity|]. intros; exact (rs_refl _).
+Qed.
+
+Lemma case_comp_trans {Γ ci p1 brs1 p2 brs2 p3 brs3} :
+  case_comp Γ ci p1 brs1 p2 brs2 -> case_comp Γ ci p2 brs2 p3 brs3 -> case_comp Γ ci p1 brs1 p3 brs3.
+Proof.
+  intros (a1 & b1 & e1 & r1 & l1 & h1) (a2 & b2 & e2 & r2 & l2 & h2).
+  injection e1 as es1 eu1 ec1. injection e2 as es2 eu2 ec2.
+  split; [exact (All2_reds_trans a1 a2)|]. split; [exact (All2_reds_trans b1 b2)|].
+  split; [rewrite es2, eu2, ec2, es1, eu1, ec1; reflexivity|].
+  split.
+  - intros mdecl idecl D A. destruct (pctx_bodies Γ _ mdecl idecl p1 p2 eu1 ec1 A) as [A2 S2].
+    exact (reds_trans _ (r1 _ _ D A) (reds_bodies _ S2 (r2 _ _ D A2))).
+  - split; [lia|]. intros i br br'' E E''.
+    assert (Hi : i < #|brs2|) by (apply nth_error_Some_length in E; lia).
+    destruct (nth_error brs2 i) as [br'|] eqn:E'; [|apply nth_error_None in E'; lia].
+    destruct (h1 i br br' E E') as [c1 k1]. destruct (h2 i br' br'' E' E'') as [c2 k2].
+    split; [congruence|]. intros mdecl idecl cdecl D C A.
+    destruct (bctx_bodies Γ _ mdecl p1 p2 (forget_types br.(bcontext)) cdecl eu1 A) as [A2 S2].
+    rewrite c1 in k2.
+    exact (reds_trans _ (k1 _ _ _ D C A) (reds_bodies _ S2 (k2 _ _ _ D C A2))).
+Qed.
+
+Lemma nth_error_replace {X} (l : list X) i x j : i < #|l| ->
+  nth_error (firstn i l ++ x :: skipn (S i) l) j = if Nat.eqb j i then Some x else nth_error l j.
+Proof.
+  intros Hi. destruct (Nat.eqb_spec j i) as [->|Hne].
+  - rewrite nth_error_app2 by (rewrite length_firstn; lia). rewrite length_firstn.
+    replace (i - Nat.min i #|l|) with 0 by lia. reflexivity.
+  - destruct (Nat.ltb_spec j i) as [Hj|Hj].
+    + rewrite nth_error_app1 by (rewrite length_firstn; lia).
+      rewrite <- (firstn_skipn i l) at 2. rewrite nth_error_app1 by (rewrite length_firstn; lia). reflexivity.
+    + rewrite nth_error_app2 by (rewrite length_firstn; lia). rewrite length_firstn.
+      replace (j - Nat.min i #|l|) with (S (j - S i)) by lia. cbn.
+      rewrite <- (firstn_skipn (S i) l) at 2. rewrite nth_error_app2 by (rewrite length_firstn; lia).
+      rewrite length_firstn. f_equal. lia.
+Qed.
+
+Lemma decl_ind_eq {ind mdecl idecl mdecl' idecl'} :
+  declared_inductive Σ ind mdecl idecl -> declared_inductive Σ ind mdecl' idecl' -> mdecl = mdecl' /\ idecl = idecl'.
+Proof.
+  intros D1 D2. destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) D1)
+    (declared_inductive_to_gen (wfΣ := wfΣ) D2)) as [-> ->]. split; reflexivity.
+Qed.
+
+Lemma case_step_frozen Γ ci p c brs y : frozen (Σ := Σ) Γ (tCase ci p c brs) ->
+  red1a Σ Γ (tCase ci p c brs) y ->
+  ∑ p' c' brs', (y = tCase ci p' c' brs') × case_comp Γ ci p brs p' brs' × reds_a Σ Γ c c'.
+Proof.
+  intros [H Hco] r.
+  assert (Hc : (∑ mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl × (idecl.(ind_relevance) = Irrelevant)) +
+               EngineSpec.whne_s Σ Γ c).
+  { remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate; try mkneq.
+    - injection Ex as -> -> -> ->. right. exact H.
+    - injection Ex as -> -> -> ->. left. exists mdecl, idecl. split; assumption. }
+  remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq;
+    injection Ex; intros; subst.
+  - exfalso. destruct Hc as [(m' & i' & D & R)|Hc].
+    + destruct (decl_ind_eq d D) as [_ ->]. congruence.
+    + exact (whne_not_construct _ _ _ _ _ _ Hc).
+  - eexists _, c, brs. split; [reflexivity|]. split; [|exact (rs_refl _)].
+    split; [exact (OnOne2_All2_reds o)|]. split; [exact (All2_reds_refl _ _)|]. split; [reflexivity|].
+    split; [intros; exact (rs_refl _)|]. split; [reflexivity|].
+    intros i br br' E E'. rewrite E in E'. injection E' as <-. split; [reflexivity|]. intros; exact (rs_refl _).
+  - eexists _, c, brs. split; [reflexivity|]. split; [|exact (rs_refl _)].
+    split; [exact (All2_reds_refl _ _)|]. split; [exact (OnOne2_All2_reds o)|]. split; [reflexivity|].
+    split; [intros; exact (rs_refl _)|]. split; [reflexivity|].
+    intros i br br' E E'. rewrite E in E'. injection E' as <-. split; [reflexivity|]. intros; exact (rs_refl _).
+  - eexists _, c, brs. split; [reflexivity|]. split; [|exact (rs_refl _)].
+    split; [exact (All2_reds_refl _ _)|]. split; [exact (All2_reds_refl _ _)|]. split; [reflexivity|].
+    split; [|split; [reflexivity|]].
+    + intros mdecl' idecl' D _. destruct (decl_ind_eq d D) as [<- <-]. exact (rs_step _ _ _ r (rs_refl _)).
+    + intros i br br' E E'. rewrite E in E'. injection E' as <-. split; [reflexivity|]. intros; exact (rs_refl _).
+  - exists p, c', brs. split; [reflexivity|]. split; [exact (case_comp_refl _ _ _ _)|exact (rs_step _ _ _ r (rs_refl _))].
+  - assert (Hi : i < #|brs|) by (apply nth_error_Some_length in e; exact e).
+    eexists p, c, _. split; [reflexivity|]. split; [|exact (rs_refl _)].
+    split; [exact (All2_reds_refl _ _)|]. split; [exact (All2_reds_refl _ _)|]. split; [reflexivity|].
+    split; [intros; exact (rs_refl _)|]. split.
+    + rewrite length_app, length_firstn. cbn [List.length]. rewrite length_skipn. lia.
+    + intros j br0 br0' E E'. rewrite (nth_error_replace _ _ _ _ Hi) in E'.
+      destruct (Nat.eqb_spec j i) as [->|Hne].
+      * injection E' as <-. rewrite e in E. injection E as <-. split; [reflexivity|].
+        intros mdecl' idecl' cdecl' D C _. destruct (decl_ind_eq d D) as [<- <-]. rewrite e0 in C. injection C as <-.
+        exact (rs_step _ _ _ r (rs_refl _)).
+      * rewrite E in E'. injection E' as <-. split; [reflexivity|]. intros; exact (rs_refl _).
+Qed.
+
+Lemma reds_case_frozen Γ ci p c brs t : frozen (Σ := Σ) Γ (tCase ci p c brs) ->
+  reds_a Σ Γ (tCase ci p c brs) t ->
+  ∑ p' c' brs', (t = tCase ci p' c' brs') × case_comp Γ ci p brs p' brs' × reds_a Σ Γ c c'.
+Proof.
+  intros Hz rs. remember (tCase ci p c brs) as x eqn:Ex. induction rs as [x|x y z r rs IH] in p, c, brs, Ex, Hz |- *.
+  - subst. exists p, c, brs. split; [reflexivity|]. split; [exact (case_comp_refl _ _ _ _)|exact (rs_refl _)].
+  - subst x. pose proof (frozen_red1a wfΣ Hz r) as Hz'.
+    destruct (case_step_frozen _ _ _ _ _ _ Hz r) as (p1 & c1 & brs1 & -> & cc1 & rc1).
+    destruct (IH p1 c1 brs1 eq_refl Hz') as (p2 & c2 & brs2 & -> & cc2 & rc2).
+    exists p2, c2, brs2. split; [reflexivity|]. split; [exact (case_comp_trans cc1 cc2)|exact (reds_trans _ rc1 rc2)].
+Qed.
+
+End Cases.
