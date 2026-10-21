@@ -273,4 +273,4 @@ Theorem check_template_env_sound {cf : checker_flags}
     (result : checked_global_env template_adaptation ind_read raw) :
   check_template_env res ind_read_universes check_ind raw = Some result ->
   ∥ wf result.π1 ∥.
-Proof. intros _. exact (fst (fst (fst result.π2))). Qed.
+Proof. intros _. exact (proj1 (proj1 (fst result.π2))). Qed.

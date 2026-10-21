@@ -2548,9 +2548,9 @@ Theorem comp_mfix_comparison Γ Δ Ξ Ξ' :
     cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
     cumulSpec0 typing Σ (Γ ,,, Ξ) Conv d.(dbody) d'.(dbody)
       (lift0 #|Ξ| d.(dtype)) ×
-    d.(rarg) = d'.(rarg) ×
-    eq_binder_annot d.(dname) d'.(dname) ×
-    compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+    (d.(rarg) = d'.(rarg) /\
+    eq_binder_annot d.(dname) d'.(dname) /\
+    compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix'.
 Proof.
   induction mfix as [|d ds ih];
     intros mfix' nds nds' hL hR hm hmΞ hresL hresR e hsound
@@ -2591,7 +2591,7 @@ Proof.
         [|exact (ih ds' nds0 nds0' hrest hrest' hm hmΞ resrest resrest' eTail
             hrestSound htyL htyR hbodL hbodR)].
       refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' hdtyL hdtyR eType
-        resty resty', (_, (eRarg, (eRel, _)))).
+        resty resty', (_, conj eRarg (conj eRel _))).
       * exact (hBody (Γ ,,, Ξ) (Δ ,,, Ξ') _ _ _ _ nb' ntyl ntyl' _ _ _
           hmΞ hbody hbody'
           (comp_sorted_at_here hliftL) (comp_sorted_at_here hliftR)

@@ -289,8 +289,8 @@ Proof.
     cumulSpec0 typing Σ Γ Conv (dtype d) (dtype d') (tSort (dsort d)) ×
     cumulSpec0 typing Σ (Γ ,,, fix_context defs) Conv (dbody d) (dbody d')
       (lift0 #|fix_context defs| (dtype d)) ×
-    rarg d = rarg d' × eq_binder_annot (dname d) (dname d') ×
-    compare_sort Σ Conv (dsort d) (dsort d')) defs defs') in agreement.
+    (rarg d = rarg d' /\ eq_binder_annot (dname d) (dname d') /\
+    compare_sort Σ Conv (dsort d) (dsort d'))) defs defs') in agreement.
   generalize (fix_context defs) (fix_context defs') extended agreement.
   clear agreement extended wfLeft wfRight.
   intros Ξ Ξ' extended entries.

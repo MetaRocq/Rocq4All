@@ -199,7 +199,7 @@ Definition prefix_wf {decls}
 
 Definition kn_decl_adaptation (kraw : kername * Ast.Env.global_decl)
     (kd : kername * global_decl) : Type :=
-  (kraw.1 = kd.1) × ∥ checked_decl_adaptation adapt ind_read kd.1 kraw.2 kd.2 ∥.
+  (kraw.1 = kd.1) /\ ∥ checked_decl_adaptation adapt ind_read kd.1 kraw.2 kd.2 ∥.
 
 Definition checked_declarations (raws : Ast.Env.global_declarations) : Type :=
   ∑ decls : global_declarations,
@@ -213,7 +213,7 @@ Definition check_declaration (decls : global_declarations)
     (hdecls : ∥ on_global_decls (lift_typing typing) univs retro decls ∥)
     (kn : kername) (raw : Ast.Env.global_decl) :
   option (∑ d : global_decl,
-    ∥ on_global_decls_data (lift_typing typing) univs retro decls kn d ∥ *
+    ∥ on_global_decls_data (lift_typing typing) univs retro decls kn d ∥ /\
     ∥ checked_decl_adaptation adapt ind_read kn raw d ∥).
 Proof.
   destruct (fresh_global_dec kn decls) as [fresh|_]; [|exact None].
@@ -224,7 +224,7 @@ Proof.
   - destruct (check_const Σ wfΣ rawc) as [[d hpf]|]; [|exact None].
     assert (hread : ∥ checked_decl_adaptation adapt ind_read kn
       (Ast.Env.ConstantDecl rawc) (ConstantDecl d) ∥) by exact (map_squash snd hpf).
-    refine (Some (existT _ (ConstantDecl d) (_, hread))).
+    refine (Some (existT _ (ConstantDecl d) (conj _ hread))).
     destruct hpf as [[hd hread']]. apply sq.
     refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
     + rw (checked_decl_universes (kn := kn) ind_read_universes
@@ -238,7 +238,7 @@ Proof.
   - destruct (check_ind Σ wfΣ kn rawm) as [[m hpf]|]; [|exact None].
     assert (hread : ∥ checked_decl_adaptation adapt ind_read kn
       (Ast.Env.InductiveDecl rawm) (InductiveDecl m) ∥) by exact (map_squash snd hpf).
-    refine (Some (existT _ (InductiveDecl m) (_, hread))).
+    refine (Some (existT _ (InductiveDecl m) (conj _ hread))).
     destruct hpf as [[hm hread']]. apply sq.
     refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
     + rw (checked_decl_universes (kn := kn) ind_read_universes
@@ -277,9 +277,8 @@ Definition checked_global_env {cf : checker_flags}
     (adapt : Ast.term -> Ast.term -> Type) (ind_read : inductive_readback)
     (raw : Ast.Env.global_env) : Type :=
   ∑ Σ : global_env,
-    ∥ wf Σ ∥ *
-    (Σ.(universes) = raw.(Ast.Env.universes)) *
-    (Σ.(retroknowledge) = raw.(Ast.Env.retroknowledge)) *
+    ((∥ wf Σ ∥ /\ Σ.(universes) = raw.(Ast.Env.universes)) /\
+     Σ.(retroknowledge) = raw.(Ast.Env.retroknowledge)) *
     All2 (kn_decl_adaptation adapt ind_read) raw.(Ast.Env.declarations)
       Σ.(declarations).
 

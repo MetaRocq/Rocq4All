@@ -40,7 +40,7 @@ Context (Σ : global_env_ext) (kn : kername) (mdecl : mutual_inductive_body).
 Definition check_block_occurrence (Γ : context) (ind : inductive)
     (u : Instance.t) (l : list term) :
   option (∑ idecl, (#|l| = ind_realargs idecl) × All (no_block_occ kn Γ) l ×
-    mdecl_at_i kn mdecl idecl ind × (u = abstract_ind_instance mdecl)).
+    mdecl_at_i kn mdecl idecl ind /\ u = abstract_ind_instance mdecl).
 Proof.
   destruct (computable_eq_dec u (abstract_ind_instance mdecl)) as [eu|_]; [|exact None].
   destruct (computable_eq_dec ind.(inductive_mind) kn) as [ekn|_]; [|exact None].
@@ -48,7 +48,7 @@ Proof.
     (fun idecl elook => _)).
   destruct (computable_eq_dec #|l| (ind_realargs idecl)) as [elen|_]; [|exact None].
   destruct (computable_eq_dec (forallb (no_block_occ kn Γ) l) true) as [eocc|_]; [|exact None].
-  refine (Some (existT _ idecl (elen, (_, ((conj ekn elook), eu))))).
+  refine (Some (existT _ idecl (elen, (_, conj (conj ekn elook) eu)))).
   apply forallb_All. exact eocc.
 Defined.
 

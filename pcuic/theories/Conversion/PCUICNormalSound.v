@@ -4614,9 +4614,9 @@ Theorem deep_mfix_comparison {cf : checker_flags}
     cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
     cumulSpec0 typing Σ (Γ ,,, Ξ) Conv d.(dbody) d'.(dbody)
       (lift0 #|Ξ| d.(dtype)) ×
-    d.(rarg) = d'.(rarg) ×
-    eq_binder_annot d.(dname) d'.(dname) ×
-    compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+    (d.(rarg) = d'.(rarg) /\
+    eq_binder_annot d.(dname) d'.(dname) /\
+    compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix'.
 Proof.
   induction mfix as [|d ds ih];
     intros mfix' nds nds' hm hmΞ hL hR e hsound.
@@ -4643,7 +4643,7 @@ Proof.
       destruct hsound as [hTy [hBody hrestSound]].
       constructor; [|exact (ih ds' nds0 nds0' hm hmΞ hrest hrest' eTail
         hrestSound)].
-      refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' eType, (_, (eRarg, (eRel, _)))).
+      refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' eType, (_, conj eRarg (conj eRel _))).
       * exact (hBody (Γ ,,, Ξ) (Δ ,,, Ξ') _ _ _ _ nb' ntyl ntyl' _ _ _
           hmΞ hbody hbody' eBody (normal_derivation_typing Σ _ hbody)).
       * now apply normal_sort_eqb_spec.

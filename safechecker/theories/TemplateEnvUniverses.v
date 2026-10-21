@@ -197,14 +197,22 @@ Proof.
           [contradiction|discriminate empty]. }
   destruct permissions_dec as [permissions|forbidden];
     [|right; intros [permissions _]; exact (forbidden permissions)].
-  destruct (Sort.to_family ind_sort).
-  - destruct (check_sprop_elimination_dec kelim ctors) as [bound|invalid];
-      [left; split; assumption|right; intros [_ bound]; exact (invalid bound)].
-  - destruct (ind_eliminations_subset kelim
-      (elim_sort_prop_ind ind_finite cdecls));
-      [left; split; [exact permissions|reflexivity]|right; intros [_ invalid]; discriminate invalid].
-  - destruct (check_constructors_smaller_dec
-      (global_ext_constraints Σ) cdecls ind_sort) as [bounds|invalid].
-    + left. split; assumption.
-    + right. intros [_ bounds]. exact (invalid bounds).
+  (* Decide the family-specific condition before pairing it with the
+     permissions, so the pair is formed at the informative [Type] instance of
+     [check_ind_sorts] rather than at a [Prop] instance of [prod]. *)
+  match goal with |- (_ × ?family) + _ =>
+    assert (family_dec : family + (family -> False)) end.
+  { destruct (Sort.to_family ind_sort).
+    - destruct (check_sprop_elimination_dec kelim ctors) as [bound|invalid];
+        [left; exact bound|right; exact invalid].
+    - destruct (ind_eliminations_subset kelim
+        (elim_sort_prop_ind ind_finite cdecls));
+        [left; reflexivity|right; intros invalid; discriminate invalid].
+    - destruct (check_constructors_smaller_dec
+        (global_ext_constraints Σ) cdecls ind_sort) as [bounds|invalid].
+      + left. exact bounds.
+      + right. exact invalid. }
+  destruct family_dec as [family|invalid].
+  - left. exact (permissions, family).
+  - right. intros [_ family]. exact (invalid family).
 Defined.

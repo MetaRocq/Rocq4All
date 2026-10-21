@@ -747,7 +747,7 @@ Proof.
  destruct (singleton_guard_typing wfΣ d typed) as [[left right] sorted].
  destruct (guards _ _ _ _ _ left right sorted) as [[equal|error unequal]|] eqn:compared.
  - exfalso.
-   pose proof (singleton_contraction_certificate wfΣ hInj hNorm hComparison d typed fields equal).1 as [step].
+   pose proof (proj1 (singleton_contraction_certificate wfΣ hInj hNorm hComparison d typed fields equal)) as [step].
    destruct wfΣ as [w], hInj as [inj], hNorm as [norm].
    exact (PCUICNormalComplete.deep_whnf_nostep w norm inj (TypingCertificates.dn_whnf_ne Σ Γ _ neutral) step).
  - discriminate.

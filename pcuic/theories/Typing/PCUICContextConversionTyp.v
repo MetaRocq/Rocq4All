@@ -346,7 +346,7 @@ Proof using wfΣ.
   (* a definition records the sort of its type, so the comparison shares that
      sort instead of quantifying one *)
   intros d d' [[cty icty] [[cbod icbod] [hrarg [hname hsort]]]].
-  exact (icty _ h w, (icbod _ h' w', (hrarg, (hname, hsort)))).
+  exact (icty _ h w, (icbod _ h' w', (conj hrarg (conj hname hsort)))).
 Qed.
 
 (** Transport a referenced declaration through context conversion. *)
