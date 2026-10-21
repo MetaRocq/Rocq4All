@@ -47,6 +47,17 @@ The head completeness lemmas prove acceptance of declared inductives and
 constructors at consistent universe instances, including through
 `template_direct_infer_casts`.
 
+[`TemplateDirectCheckProjection.v`](TemplateDirectCheckProjection.v) adds
+primitive projections to the structural checker. It first infers the scrutinee,
+then exposes its certified type, checks the record identity, parameter count
+and projection declaration, and substitutes the scrutinee and parameters into
+the field type. The exposed type's typing certificate supplies universe and
+parameter correctness in the proof. No runtime argument recovery is needed.
+`direct_projection_correct` proves soundness and definedness;
+`direct_projection_result_complete` proves acceptance of declared fields at
+the exposed record head. The view traverses the scrutinee, so dependent field
+types use its checked view even when the original scrutinee contains casts.
+
 `template_direct_infer_casts_view_correct` proves that the checked view and
 its inferred type are exact erasures of typed annotated terms. Thus all calls
 to conversion and head exposure retain the existing certified interface.
@@ -64,9 +75,8 @@ The validator's correctness is a proposition. Annotated witnesses occur only
 in squashed proofs and disappear from the extracted entry points.
 
 This remains a fragment: `None` also covers unsupported constructors and
-noncanonical applications. General completeness, cases, projections,
-recursive blocks, primitives, and migration of environment
-checking are pending. The existing recovery-based pipeline remains in use.
+noncanonical applications. General completeness, cases, recursive blocks,
+primitives, and migration of environment checking are pending. The existing recovery-based pipeline remains in use.
 Regressions in [`TemplateDirectCheckTests.v`](TemplateDirectCheckTests.v)
 exercise the public total interfaces, binders, dependent substitution and
 nested checked casts, including invalid casts whose erasure would be typable.
@@ -77,6 +87,10 @@ head telescopes with local definitions, indexed constructor results,
 dependent applications and substitution of higher-order heads, checked
 casts and binder types, as well as rejected lookups, universe
 instances and ill-typed applications.
+[`TemplateDirectCheckProjectionTests.v`](TemplateDirectCheckProjectionTests.v)
+covers parameter substitution, dependent fields, casted scrutinees, reduction
+of inferred record types and projections under binders. It also checks rejection
+of invalid scrutinees, record identities, parameter counts and metadata.
 
 ### Conversion
 
