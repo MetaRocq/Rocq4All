@@ -7,6 +7,55 @@ as the public views. Its proof-producing success/error interface follows
 
 ## Entry points
 
+### Direct Template typing
+
+[`TemplateDirectCheck.v`](TemplateDirectCheck.v) implements structural checking
+on raw Template syntax for variables, sorts, products, lambdas, let-bindings,
+constants and nonempty application spines with a nonapplication head. Each
+head exposure follows successful inference. Each argument or let-value
+comparison follows inference and sorting of the expected type. The existing
+split head exposure and conversion algorithms and their proofs are reused.
+
+`template_direct_infer` returns `partial (option Ast.term)` and constructs only
+Template types. `template_direct_infer_correct` proves definedness on arbitrary
+raw input in a well-formed context and soundness of every successful result.
+The binder proofs use the typing boundary to sort inferred body types inside
+the proof, without an extra runtime query. `template_direct_constant_complete`
+proves acceptance of declared constants at consistent universe instances.
+
+`direct_instanceb` checks declared levels, instance length and the instantiated
+constraints. It reuses the certified universe-graph decision independently of
+annotation recovery. Its Boolean answer is equivalent to
+`consistent_instance_ext`; there is no undecided universe-instance result.
+
+[`TemplateDirectCheckCasts.v`](TemplateDirectCheckCasts.v) additionally checks
+chains of outer casts. Each target type is checked by the structural core, and
+each operand is checked before its cast is erased in the proof. Its soundness
+specification uses `template_adaptation` for the subject; the returned type
+remains an exact erasure. Casts inside core constructors or target types still
+require the general adaptation bridge.
+
+`infer_template_direct` and `infer_template_direct_with_casts` expose plain
+`option Ast.term` interfaces under squashed well-formedness, translation,
+context and theory certificates. The theory assumptions remain
+`DeepNormalizationIn`, `Property1` and `DeclarativeComparisonInjectivity`.
+Their computational parameters are Template declarations/context/term,
+declared universe levels, universe constraints and a Boolean sort validator.
+The validator's correctness is a proposition. Annotated witnesses occur only
+in squashed proofs and disappear from the extracted entry points.
+
+This remains a fragment: `None` also covers unsupported constructors and
+noncanonical applications. General completeness, transport of head exposure
+and comparison across adaptations, bare inductive/constructor heads, cases,
+projections, recursive blocks, primitives, and migration of environment
+checking are pending. The existing recovery-based pipeline remains in use.
+Regressions in [`TemplateDirectCheckTests.v`](TemplateDirectCheckTests.v)
+exercise the public total interfaces, binders, dependent substitution and
+checked casts. [`TemplateDirectCheckUniverseTests.v`](TemplateDirectCheckUniverseTests.v)
+covers constant lookup, universe substitution and instance rejection.
+
+### Conversion
+
 The entry point is `isconv_term_view` from
 [`PCUICSafeConversionComplete.v`](PCUICSafeConversionComplete.v). It uses iterated
 weak-head reduction and congruence, with termination proved from logical deep

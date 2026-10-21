@@ -1,5 +1,28 @@
 # Progress report
 
+## Direct Template checker: binders, constants and checked outer casts
+
+`safechecker/theories/TemplateDirectCheck.v` implements structural inference
+for variables, sorts, products, lambdas, let-bindings, constants and canonical
+application spines without annotation recovery. Soundness and definedness on
+arbitrary raw input are proved together in a well-formed context. The binder
+rules preserve the invariant that head exposure and comparison receive typed
+inputs. Inferred body-type sorts are obtained only in the proof.
+
+Constant instances use a certified Boolean decision for declared levels,
+instance length and constraint entailment through the universe graph.
+`template_direct_constant_complete` proves acceptance at consistent instances.
+`TemplateDirectCheckCasts.v` checks chains of outer casts and proves soundness
+up to `template_adaptation`, retaining exact erasures for returned types.
+The two plain `option` entry points erase all annotated certificates.
+
+General completeness and the adaptation bridge for nested casts and bare
+inductive/constructor heads remain open, along with the other constructors
+and environment/positivity/Lean integration. The recovery-based pipeline is
+still active. The execution and universe test files exercise dependent let
+substitution, lambda application, every checked cast in a chain, and accepted
+and rejected universe instances.
+
 ## 1. The specification: annotated PCUIC
 
 PCUIC is used with a fully annotated syntax: every node stores what its
