@@ -1,9 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Export, check, print
 
-    The end-to-end pipeline: parse an environment file of the export format,
-    check the Template environment it denotes, translate the checked PCUIC
-    environment back to Template syntax and print it.
+    The end-to-end pipeline: parse an environment file of the [rocq4all]
+    dialect ([ExportJsonEnv], specified in [export/FORMAT.md]), check the
+    Template environment it denotes, translate the checked PCUIC
+    environment back to Template syntax and print it in the same dialect.
 
     - [checker_main_bounded] runs the bounded checker at one fuel; this is
       what the extracted executable runs, at an unbounded fuel;
@@ -26,8 +27,8 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateBidirectional TemplateEnvWalk
   TemplateIndCheck TemplateUnboundedChecker TemplateExportSupport.
 From MetaRocq.Template Require Ast.
-From MetaRocq.Export Require ExportEnv ExportJsonEnv.
-Import ExportTerm(exportable) ExportEnv(exportable_env, print_env, parse_env,
+From MetaRocq.Export Require ExportJsonEnv.
+Import ExportJsonEnv(exportable_env, print_env, parse_env,
   canon_env, env_equiv, parse_print_env_canon, env_equiv_canon).
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -100,49 +101,6 @@ Definition exported_check {cf : checker_flags} (raw : Ast.Env.global_env)
   parse_env out = Some (canon_env Σt) /\
   env_equiv Σt (canon_env Σt).
 
-(** The pipeline still prints the token format, whose [exportable] is
-    weaker than that of the JSON format, which [checked_trans_supported]
-    provides.  Until the pipeline switches to the JSON format (WP6). *)
-Lemma exportable_json_token t : ExportJsonTerm.exportable t -> exportable t.
-Proof.
-  induction t using template_term_ind; cbn; intros h; rtoProp; try easy.
-  all: try solve [repeat split; eauto].
-  - split; [eauto|]. PCUICAstUtils.solve_all.
-  - destruct X as [hpar [hret hinv]]. repeat split; eauto.
-    + PCUICAstUtils.solve_all.
-    + destruct (Ast.pinvert p); cbn in *; [PCUICAstUtils.solve_all|reflexivity].
-    + PCUICAstUtils.solve_all.
-  - PCUICAstUtils.solve_all.
-  - PCUICAstUtils.solve_all.
-Qed.
-
-Lemma exportable_ctx_json_token Γ : ExportJsonEnv.exportable_ctx Γ -> ExportEnv.exportable_ctx Γ.
-Proof.
-  apply forallb_impl. intros [na [b|] ty] _; unfold ExportJsonEnv.exportable_cdecl, ExportEnv.exportable_cdecl;
-    cbn; intros h; rtoProp; repeat split; now apply exportable_json_token.
-Qed.
-
-Lemma exportable_ibody_json_token b : ExportJsonEnv.exportable_ibody b -> ExportEnv.exportable_ibody b.
-Proof.
-  unfold ExportJsonEnv.exportable_ibody, ExportEnv.exportable_ibody. intros h; rtoProp. repeat split.
-  - now apply exportable_ctx_json_token.
-  - now apply exportable_json_token.
-  - eapply forallb_impl; [|eassumption]. intros c _.
-    unfold ExportJsonEnv.exportable_cbody, ExportEnv.exportable_cbody. intros h'; rtoProp. repeat split.
-    + now apply exportable_ctx_json_token.
-    + eapply forallb_impl; [|eassumption]. intros t _. apply exportable_json_token.
-    + now apply exportable_json_token.
-  - eapply forallb_impl; [|eassumption]. intros p _. apply exportable_json_token.
-Qed.
-
-Lemma exportable_env_json_token Σ : ExportJsonEnv.exportable_env Σ -> exportable_env Σ.
-Proof.
-  apply forallb_impl. intros [kn [c|m]] _; cbn; intros h; rtoProp.
-  - destruct (Ast.Env.cst_body c); cbn in *; repeat split; now apply exportable_json_token.
-  - split; [now apply exportable_ctx_json_token|].
-    eapply forallb_impl; [|eassumption]. intros b _. apply exportable_ibody_json_token.
-Qed.
-
 Lemma export_checked_accepted {cf : checker_flags} {raw}
     (result : checked_global_env template_adaptation block_readback raw) :
   exists Σt, export_checked result = CheckAccepted (print_env Σt) /\
@@ -150,7 +108,7 @@ Lemma export_checked_accepted {cf : checker_flags} {raw}
 Proof.
   destruct (checked_trans_global_env result) as [Σt [tr [huniv [hretro hdecls]]]].
   destruct (checked_trans_supported result) as [Σt' [tr' hex]].
-  rw tr in tr'. injection tr' as <-. apply exportable_env_json_token in hex.
+  rw tr in tr'. injection tr' as <-.
   exists Σt. unfold export_checked. rw tr. split; [reflexivity|].
   destruct result as [Σ [[[hwf hu] hr] hall]]; cbn in *.
   refine (conj hwf (conj hu (conj hr (conj (sq hall) (conj tr (conj huniv

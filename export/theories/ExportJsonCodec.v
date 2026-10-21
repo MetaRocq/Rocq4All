@@ -20,7 +20,7 @@
       data to shared records) and whatever repeated keys follow the first.
 
     The printed value [b] and the parsed value [a] are related by a
-    relation [R b a] rather than equal, as in [ExportCodec]: references are
+    relation [R b a] rather than equal (as in the former token codecs): references are
     printed as ids and parsed as what the parser's table holds for them,
     and AVL sets are read back up to [Equal].  Exact codecs use [eq]
     ([ljcodec], [lfcodec]).

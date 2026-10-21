@@ -6,12 +6,6 @@ theories/ExportMeta.v
 theories/ExportJsonAtoms.v
 theories/ExportJsonTerm.v
 theories/ExportJsonEnv.v
-theories/ExportKeywords.v
-theories/ExportTokens.v
-theories/ExportCodec.v
-theories/ExportAtoms.v
-theories/ExportTerm.v
-theories/ExportEnv.v
 theories/ExportTests.v
 theories/LeanAst.v
 theories/LeanFormat.v

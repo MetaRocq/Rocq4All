@@ -60,8 +60,8 @@
     two dialects.
 
     Differences to the statement of WP5 in [export/PLAN.md]: the file is
-    [ExportJsonEnv] (the token-based [ExportEnv] stays until the pipeline
-    switches); [env_equiv_dec] compares the printed strings. *)
+    [ExportJsonEnv] (it replaced the token-based [ExportEnv], deleted in
+    WP6; the specification of the format is [export/FORMAT.md]); [env_equiv_dec] compares the printed strings. *)
 From Stdlib Require Import List NArith Lia MSetProperties SetoidList.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames UnivConstraintType Universes Environment.

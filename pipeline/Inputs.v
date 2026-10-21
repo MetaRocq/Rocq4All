@@ -1,7 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Test inputs of the extracted pipeline
 
-    [export_tests] prints, with the extracted [print_env], the environments
+    [export_tests] prints, with the extracted [print_env] of the
+    [rocq4all] dialect ([ExportJsonEnv]), the environments
     the test suites quote, environments quoted here, two ill-typed
     environments, and a synthetic environment whose size is a parameter.
     The test inputs thus come from the verified printer.  Each test states
@@ -19,8 +20,7 @@ From MetaRocq.Common Require Import config Kernames Universes BasicAst.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateEtaSPropTests.
-From MetaRocq.Export Require ExportEnv ExportTests.
-From MetaRocq.Export Require ExportJson ExportJsonCodec ExportJsonAtoms ExportJsonTerm ExportJsonEnv.
+From MetaRocq.Export Require ExportJsonEnv ExportTests.
 From MetaRocq.Pipeline Require Import Driver.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -155,24 +155,10 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("bad_unbound", sprop, REJECT, env_unbound)].
 
 Definition export_tests : list (string * string * string * string) :=
-  map (fun '(name, flags, verdict, Σ) => (name, flags, verdict, ExportEnv.print_env Σ))
+  map (fun '(name, flags, verdict, Σ) => (name, flags, verdict, ExportJsonEnv.print_env Σ))
     test_environments.
 
 Set Extraction Output Directory "extracted".
 (* [Driver.run_checker_sprop] and [Driver.run_checker_prop] are the
-   executable's entry points.  The JSON layer (ExportJson, ExportJsonCodec,
-   ExportJsonAtoms, ExportJsonTerm, ExportJsonEnv) is not used by the pipeline yet; its
-   entry points are extracted and compiled (not linked into an executable,
-   not run) with the rest as a smoke test of the shape of the extracted
-   code, until the pipeline switches to it (WP6). *)
-Separate Extraction run_checker_sprop run_checker_prop export_tests
-  ExportJson.parse_lines ExportJson.print_lines
-  ExportJsonAtoms.c_name_line ExportJsonAtoms.c_level_line
-  ExportJsonAtoms.encode_kn ExportJsonAtoms.decode_kn
-  ExportJsonAtoms.ltree_of_sort ExportJsonAtoms.sort_of_ltree
-  ExportJsonAtoms.chain_step ExportJsonAtoms.sort_step ExportJsonAtoms.c_univdecl
-  ExportJsonAtoms.c_univs_line ExportJsonAtoms.c_retro_line ExportJsonAtoms.f_aname
-  ExportJsonTerm.print_term_file ExportJsonTerm.parse_term_file ExportJsonTerm.print_term_file_checked
-  ExportJsonTerm.parse_term_line ExportJsonTerm.print_term ExportJsonTerm.c_term_line
-  ExportJsonEnv.print_env ExportJsonEnv.parse_env ExportJsonEnv.print_env_checked
-  ExportJsonEnv.env_step ExportJsonEnv.env_equiv_dec.
+   executable's entry points, [export_tests] the test generator's. *)
+Separate Extraction run_checker_sprop run_checker_prop export_tests.
