@@ -17,7 +17,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
       [params] do not mention [Δ_idx], and they, the universe instance [u]
       and the propositionality of [B'] are the same for every definition of
       the block; the codomains of the products over [Δ_fixed Δ_idx x Δ_rest]
-      are all propositional when [B'] is, and none otherwise;
+      are all propositional when [B'] is, and none otherwise; the binders
+      [Δ_idx] have the types of the indices of the inductive at [params]
+      and [u];
+    - the recursive arguments of the constructors of the inductive block
+      are at its parameters;
     - its body is [fun Δ_fixed Δ_idx x Δ_rest => match x with c ȳ => t_c end],
       with as many binders [Δ_rest] after the recursive argument as there
       are abstractions in front of the [match], the [match] being at the
@@ -151,6 +155,30 @@ Fixpoint relprods (m : nat) (t : term) : bool :=
 Definition sorted_prods (b : bool) (m : nat) (t : term) : bool :=
   if b then proprods m t else relprods m t.
 
+(** The binders [Δ] of the indices of a definition have the types of the
+    indices [indices] of its inductive, which have no let-in, at the
+    parameters [Pf] and the universe instance [u], as in the context of the
+    predicate of a match. *)
+Definition idx_check (Pf : list term) (u : Instance.t) (params indices Δ : context) : Prop :=
+  Forall (fun d => d.(decl_body) = None) indices /\
+  map decl_type Δ = map decl_type (inst_case_context Pf u (expand_lets_ctx params indices)).
+
+(** [idx_check] for a definition on [ind], with the parameters [fpars],
+    which live in [Δ_fixed], and the binders [Δidx].  The instantiated
+    indices are closed under the parameters, as those of a well-formed
+    inductive are, so that the check is stable under instantiation. *)
+Definition indices_ok (mdecl : mutual_inductive_body) (ind : inductive) (u : Instance.t)
+    (fpars : list term) (Δidx : context) : bool :=
+  match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
+  | Some idecl =>
+    forallb (fun d => match d.(decl_body) with None => true | Some _ => false end)
+      idecl.(ind_indices) &&
+    closedn_ctx #|fpars| (expand_lets_ctx mdecl.(ind_params) idecl.(ind_indices)) &&
+    (map decl_type Δidx ==
+     map decl_type (inst_case_context fpars u (expand_lets_ctx mdecl.(ind_params) idecl.(ind_indices))))
+  | None => false
+  end.
+
 (** The terms [l] with the [n] innermost variables removed; meaningful when
     they do not occur, which [def_shape] checks by lifting the result back. *)
 Definition lower_list (n : nat) (l : list term) : list term :=
@@ -174,10 +202,12 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
       | tCase ci p (tRel i) brs =>
         if (i =? nrest) && (ci.(ci_ind) == ind) then
           let fpars := lower_list nidx (firstn npars args) in
-          (* the parameters do not mention the indices, and the codomains
-             of the products up to [B'] are propositional when [B'] is *)
+          (* the parameters do not mention the indices, the codomains of
+             the products up to [B'] are propositional when [B'] is, and
+             the binders of the indices have the types of the indices *)
           if (map (lift0 nidx) fpars == firstn npars args) &&
-             sorted_prods (Sort.is_propositional sB') (S d.(rarg) + nrest) d.(dtype) then
+             sorted_prods (Sort.is_propositional sB') (S d.(rarg) + nrest) d.(dtype) &&
+             indices_ok mdecl ind u fpars (firstn nidx Δ) then
           Some {| fs_ind := ind; fs_nfixed := d.(rarg) - nidx; fs_nidx := nidx;
                   fs_fixed := skipn nidx Δ;
                   fs_tele := vass na sA (tInd ind u args) :: Δ;
@@ -509,6 +539,29 @@ Definition uniform_block (sh : fix_def_shape) (rest : list fix_def_shape) : bool
   forallb (fun sh' => (Sort.is_propositional sh'.(fs_score) == Sort.is_propositional sh.(fs_score)) &&
                       (sh'.(fs_u) == sh.(fs_u)) && (sh'.(fs_fpars) == sh.(fs_fpars))) rest.
 
+(** The recursive arguments of the constructors of the inductive block
+    [kn] are at the parameters of the block: an induction hypothesis is
+    taken at the parameters of the match. *)
+Definition recarg_ok (kn : kername) (mdecl : mutual_inductive_body) (cdecl : constructor_body)
+    (q : nat) : bool :=
+  match nth_error cdecl.(cstr_args) q with
+  | Some dd =>
+    match dd.(decl_body), decompose_prods dd.(decl_type) sProp with
+    | None, (Δd, tInd ind' _ args', _) =>
+      if kn == ind'.(inductive_mind) then
+        firstn mdecl.(ind_npars) args' ==
+          to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q))
+      else true
+    | _, _ => true
+    end
+  | None => true
+  end.
+
+Definition recargs_uniform (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl => forallb (fun cdecl =>
+    forallb (recarg_ok kn mdecl cdecl) (seq 0 #|cdecl.(cstr_args)|)) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
 (** [None] when the block is not recursor-shaped. *)
 Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list fix_obligation) :=
   obind (map_option_out (map (def_shape Σ) mfix)) (fun shapes =>
@@ -521,8 +574,10 @@ Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list f
       if uniform_block sh rest then
         match lookup_env Σ kn with
         | Some (InductiveDecl mdecl) =>
-          obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
-            (fun obs => Some (concat obs))
+          if recargs_uniform kn mdecl then
+            obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
+              (fun obs => Some (concat obs))
+          else None
         | _ => None
         end
       else None

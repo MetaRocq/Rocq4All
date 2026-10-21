@@ -51,6 +51,7 @@ Proof.
   destruct forallb eqn:hf; [|discriminate].
   destruct uniform_block eqn:hu; [|discriminate].
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:e; try discriminate.
+  destruct recargs_uniform eqn:hra; [|discriminate].
   exists (inductive_mind (fs_ind sh)), mdecl.
   have h' := h. apply obind_Some in h' as [obss [hobs _]].
   have hobs' := map_option_out_map_Some _ _ _ hobs. depelim hobs'.
@@ -65,7 +66,7 @@ Proof.
   { rw -(map_id (sh :: rest)). apply map_option_out_map_All2.
     eapply All2_impl; [eapply All2_All_mix_right; [exact hmind|exact hall]|].
     cbn. intros d sh' [hd hm]. eapply def_shape_lookup; [exact hd|]. rw hm. exact hl. }
-  rw hs' /= hf hu hl e //.
+  rw hs' /= hf hu hl e hra //.
 Qed.
 
 Lemma lookup_env_arities_env Σ kn md c :
