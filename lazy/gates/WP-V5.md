@@ -36,3 +36,12 @@ Deviations from the kernel:
 ## 4. Status
 - `ValueDriverCompleteA.v`: the settle lemma (plain view + rigid ⇒ `PCUICDeepNormal.whnf`).
 - `ValueDriverCompleteB.v`: the `lc_*` level facts, their steps, and the theorems.
+
+## 5. The four non-plain views against V3's instance (lv-V2 `ValueView.v` `vspine`, read-only)
+
+| view made non-plain | produced by the real instance? | verdict |
+|---|---|---|
+| `FCase` frame on a non-Relevant inductive | No. `TAswitch` gives an `FCase` frame only when the case is not `frozen`, and an Irrelevant inductive is always frozen (`LazyFront.v:27-28,210`), so it becomes the `HCase` head. | dead branch |
+| `HFix` head whose leading `FApp` arguments reach the recursive index | Yes. `TAfix r (Tpap (Tfix …) pre true)` with `fix_rel_ok = false` (the recursive argument is irrelevant, `ws_fix_irrel`) gives `(HFix …, cons_app (pre ++ r :: args) acc)`, as in well-founded recursion on an SProp `Acc`. Such neutrals are never rejected. The relevant case becomes an `FFix` frame, and `Tpap … false` (under-applied) stays below the index. | real completeness loss: **v6.12 candidate**. Proposed spec alternative: a `vo_fix` rule like `vo_ind` (`Forall2 holds vs args`, `frames_of (mkApps (tFix mfix' idx) args) K t`, and the recursive argument absent or `isSortRel … Irrelevant`), with `ho_fix` only unapplied; then `vplain_head` can accept `HFix` when its recursive argument's relevance is Irrelevant. |
+| `FApp []` | No. Every `FApp` is built by `cons_app`, which drops `[]`. `Tblock`'s `cons_app (pars ++ fs)` drops it as well. | dead branch. Spec alternative: `fr_app` with `args <> []`. |
+| non-plain reduced type in `vcompare` | Partly. An `HCase` type head (a frozen irrelevant case as a type) and the `HFix`-on-an-irrelevant-argument type are real but rare. The other two kinds are dead, as above. | `HCase`: design D5, inherent while the singleton step is not run at δ on, so not a spec issue. `HFix`: same v6.12 candidate as above. |
