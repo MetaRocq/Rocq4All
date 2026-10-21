@@ -77,6 +77,7 @@ theories/ValueViewHolds.v
 theories/ValueLoadTotal.v
 theories/ValuePlugHolds.v
 theories/ValueHeadFixed.v
+theories/ValueIdem.v
 theories/ValueEager.v
 theories/EngineDriver.v
 theories/EngineDriverM.v

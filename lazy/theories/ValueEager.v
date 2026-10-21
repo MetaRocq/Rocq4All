@@ -52,18 +52,13 @@
       [load_mono] is [ValueOps.load_mono] at [declarations].  [unfold1_rigid]
       is [unfold1c_rigid_m], and [whnf_fix] is [whnfc_fix].
 
-    MISMATCH, [whnf_idem]: the spec's clause has no [spec_env] premise.
-    [ValueWhnf.whnfc_idem] takes it, because its proof uses
-    [whnfc_holds].  Without [spec_env], the value after a cofixpoint step,
-    [force_val (vthunkc P x')], is not known to be a non-thunk.  That is
-    [ILLazySound.whnf_sound]'s conclusion, under [IL.iclosed 0 x'] and
-    [IL.ifix_ok x'] for the code [x' = credex (trbw w)], and those code
-    facts come only from typing ([ValueWhnf.canon_scoped]).  Two ways
-    out:
-    - code-level lemmas: a well-formed forced value reads back to a
-      closed, [ifix_ok] code, and [credex] keeps both;
-    - an O(1) instance change: [vwhnfc] answers [None] on a thunk result.
-      [whnfc_holds] shows that case never happens under [spec_env].
+    [whnf_idem]: the spec's clause has no [spec_env] premise, and
+    [ValueWhnf.whnfc_idem] takes it (through [whnfc_holds]).  The clause
+    is [ValueIdem.whnfc_idem_nohs], from [twf] alone: a well-formed
+    value reads back to a closed, [ifix_ok] code ([ValueIdem.trbw_ok]),
+    [credex] keeps both ([ValueIdem.credex_ok]), so the forcing of the
+    step's thunk is a well-formed non-thunk ([ILLazySound.whnf_sound]).
+    No instance change.
 
     Ascription (scratch check, 2026-10-21): with [whnf_idem] and
     [view_holds] as axioms, [Module _ <: VALUE_ENGINE := EagerValueM]
@@ -82,7 +77,7 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
 From IL2 Require ILLazyMachine.
-From MetaRocq.Lazy Require ValueInstance ValueOps ValueView ValueSteps ValueInject ValueWhnf ValueLoadTotal ValuePlugHolds.
+From MetaRocq.Lazy Require ValueInstance ValueOps ValueView ValueSteps ValueInject ValueWhnf ValueIdem ValueLoadTotal ValuePlugHolds.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -376,12 +371,12 @@ Proof.
   constructor. exists u. split; [exact Hu|]. split; [exact c|].
   split; [left; exact Hnf|]. intros X. exact (Hch (cofix_head_v X)).
 Qed.
-(* PENDING (whnf_idem): needs a proof WITHOUT [spec_env] (the spec's
-   clause has none; [ValueWhnf.whnfc_idem] takes it, see the header).
-   The statement:
-   Theorem whnf_idem : forall P Γ t n v v',
-     holds P Γ v t -> whnf n P v = Some v' -> whnf n P v' = Some v'.
-*)
+Theorem whnf_idem : forall P Γ t n v v',
+  holds P Γ v t -> whnf n P v = Some v' -> whnf n P v' = Some v'.
+Proof.
+  unseal.
+  exact ValueIdem.whnfc_idem_nohs.
+Qed.
 Theorem whnf_fix : forall n m P v v',
   whnf m P v = Some v -> whnf n P v = Some v' -> v' = v.
 Proof.
@@ -458,7 +453,7 @@ Proof.
 Qed.
 Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
-  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
+  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type@{value_u} :=
   Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
   Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
   (assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
@@ -486,7 +481,7 @@ Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -
     frames_of P Γ (tCase ci p x brs) K t ->
     frames_of P Γ x (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs' :: K) t.
 Definition block_of (P : prog) (Γ : context) (mfix : list (aname * value * nat * value))
-  (mfix' : mfixpoint) : Type :=
+  (mfix' : mfixpoint) : Type@{value_u} :=
   #|mfix| = #|mfix'| /\
   forall i na ty ra b d,
     nth_error mfix i = Some (na, ty, ra, b) -> nth_error mfix' i = Some d ->
@@ -667,12 +662,9 @@ End EagerValueM.
 
 (** ** What remains
 
-    Two clauses of [VALUE_ENGINE] are not yet Theorems of [EagerValueM]
-    (both are placeholders above):
-    - [view_holds] (VL5's view half), from [ValueViewHolds] (in
-      progress);
-    - [whnf_idem], which needs a proof without [spec_env] (see the
-      header) or a spec/instance change.
+    One clause of [VALUE_ENGINE] is not yet a Theorem of [EagerValueM]
+    (a placeholder above): [view_holds] (VL5's view half), from
+    [ValueViewHolds] (in progress).
 
     The ascription check also needs a spec change.  The kernel's module
     subtyping blows up on the fresh universe levels of [case_of] and
