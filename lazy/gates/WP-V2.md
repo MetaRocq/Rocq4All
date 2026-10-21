@@ -1033,3 +1033,16 @@ then a corollary; no instance change needed.
   x`, view `(HLevel x, [FFix fp])`, no `frames_of`).  tdec/decode ignore
   `skip`.  Plug then re-enters through `enter_fix`'s recursive-argument
   test, the kernel's `zip` semantics.  Cost: one rarg test per FFix plug.
+- **Ascription finding (tooling)**: `Module _ <: VALUE_ENGINE` ran out of
+  memory (>12 GB) even for a verbatim Axiom copy of the module type.
+  Minimal repro (imports PCUICAst only): `gates/repro/subtyping_blowup.v`
+  (>40 s; possible upstream Rocq bug in Subtyping.check_inductive's
+  universe-inferring conversion: fresh levels of Type-valued definitions
+  used by constructors at a NON-uniform term argument, `b x : A x -> B
+  n`).  Not fixed by template=no, Auto Template Polymorphism off,
+  Minimization ToSet off, or opaque ascription; fixed by a named global
+  universe: spec diff proposed (`Universe value_u.`, `case_of`/
+  `block_of : Type@{value_u}`; full check then 11.9 s, 1.2 GB).
+- **Instance-internal**: holds/holds_clos sealed in the module behind an
+  opaque signature with an equation (transparent vholds made scheme
+  generation for frames_of/head_of/view_of OOM).
