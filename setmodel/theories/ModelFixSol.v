@@ -915,7 +915,7 @@ Section Prems.
     forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
     All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho v γ hv hγ. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho v γ hv hγ. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [[_ [_ hm]] _].
     destruct (box2_fst hm) as [h]. constructor. exact (h v γ hv hγ).
   Qed.

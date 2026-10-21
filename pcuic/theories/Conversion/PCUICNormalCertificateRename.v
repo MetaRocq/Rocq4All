@@ -1692,7 +1692,7 @@ Lemma ren_neutral_fix {mfix idx decl args A nds nargs s} :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   wf_fixpoint Σ mfix ->
-  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+  All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
   certified_derivation Σ (nj_whne Δ
     (rename g (mkApps (tFix mfix idx) args))) ->
   certified_derivation Σ (nj_mfix Δ (rename_context g (fix_context mfix))

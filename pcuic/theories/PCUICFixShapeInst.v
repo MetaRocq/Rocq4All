@@ -811,11 +811,11 @@ Proof. rw ob_pi_inst rename_inst //. Qed.
 Lemma fix_obligations_All_inst {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ
   {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->
-  All P (fix_obligation_list Σ mfix) ->
+  All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob σ ob)) ->
-  All Q (fix_obligation_list Σ (inst_mfix mfix σ)).
+  All Q (guard_obligations Σ (inst_mfix mfix σ)).
 Proof.
-  intros h hP hPQ. apply guard_structural in h. cbn [GuardDef.structural_guard] in h.
+  rw !guard_obligations_spec. intros h hP hPQ. apply guard_structural in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
   have e' := fix_obligations_inst (wfΣ := wfΣ) mfix σ _ e.
   have e1 : fix_obligation_list Σ mfix = l.
@@ -828,9 +828,9 @@ Qed.
 Lemma fix_obligations_All_rename {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix f
   {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->
-  All P (fix_obligation_list Σ mfix) ->
+  All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob (ren f) ob)) ->
-  All Q (fix_obligation_list Σ (rename_mfix mfix f)).
+  All Q (guard_obligations Σ (rename_mfix mfix f)).
 Proof.
   intros h hP hPQ. rw rename_mfix_inst.
   exact (fix_obligations_All_inst Σ wfΣ Γ mfix (ren f) h hP hPQ).

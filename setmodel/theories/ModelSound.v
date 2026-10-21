@@ -1656,7 +1656,7 @@ Section Sound.
      All (on_def_body (lift_typing1 TPΓ) (fix_context mfix) Γ) mfix ×
      wf_fixpoint Σ mfix ×
      All (fun ob => TPΓ Γ (ob_lambda ob) (ob_pi ob) × TPΓ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-       (FixShape.fix_obligation_list Σ mfix))%type.
+       (guard_obligations Σ mfix))%type.
 
   Context (hfix : forall Γ mfix, fix_prems Γ mfix ->
     Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->

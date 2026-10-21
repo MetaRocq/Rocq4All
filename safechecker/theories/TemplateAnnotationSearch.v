@@ -2037,6 +2037,7 @@ Proof.
     destruct (validate_obligations wfΣ hInj hNorm hComparison normalize V
       Γ hwΓ (FixShape.fix_obligation_list Σ ds)) as [hobs|]; [|exact None].
     refine (Some (existT _ d.(dtype) _)). sq. destruct hdefs as [types bodies].
+    rw -(guard_obligations_spec Σ ds) in hobs.
     now eapply type_Fix.
   - destruct (W Γ hwΓ (fix_context ds)) as [hwΞ|]; [|exact None].
     destruct (validate_definitions wfΣ hInj hNorm hComparison normalize V
@@ -2387,6 +2388,7 @@ Proof.
     refine (Some (existT _ (tFix out n) (existT _ d.(dtype) _))).
     destruct hout as [[readback [same [outTypes outBodies]]]].
     destruct hwΓ as [hwΓ0]. destruct hobs as [hobs0].
+    rw -(guard_obligations_spec Σ out) in hobs0.
     assert (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out).
     { now rw -(recursive_signature_context ds out same). }
     apply sq. split.
