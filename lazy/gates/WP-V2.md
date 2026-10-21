@@ -1193,3 +1193,11 @@ Decisions taken without Fable (user's instruction), with their costs.
   declining there would break U2; `Tbot` propagates; every result goes
   through `force_val`.  Consequence: one `unfold1` call may only force
   (the decode is unchanged); the driver's δ loop then steps next call.
+- **VG base done** (4a1790918, f946c6859 VGInstance, 2ed611559 VGOps,
+  526828cf9 VGView, 45b3ffd2b VGSteps, ae03f9506 VGWhnf): `vF`, `vholds`
+  at `vF P`, `vload delta …` (load clauses take `delta` first),
+  `holds_of_ired` takes the run at `vF P`; generic `whnfc_holds` answers
+  `(whnf_s + vflex_head) × ¬vcofix_head`.  GAP: V2's `vflex_head` lacks
+  the spec's relevance conditions (`vflex7`); converter needed: typed
+  `vflex_head w → whnf_s w + vflex7 w` (irrelevant case/fix ⇒
+  `ws_case_irrel`/`ws_fix_irrel`) — file VGFlex.v.
