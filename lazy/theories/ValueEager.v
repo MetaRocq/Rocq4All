@@ -438,14 +438,12 @@ Proof.
     as [[Hnf Hf]].
   constructor. split; [exact Hnf|]. intros X. exact (Hf (flex_head_v X)).
 Qed.
-Theorem unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
-  typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
-  flex_head Γ t ->
-  exists n' v', unfold1 n' P v = Some (Some v').
+Theorem unfold1_progress : spec_env -> forall n m P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> whnf m P v = Some v ->
+  flex_head Γ t -> unfold1 n P v <> Some None.
 Proof.
-  unseal.
-  intros HS _ P Γ t A v n ht Hh E Hf.
-  exact (ValueWhnf.unfold1c_progress (Σ := Σ) (declarations := declarations) HS P Γ t A v n ht Hh E (flex_head_v Hf)).
+  intros HS n m P Γ t A v ht Hh E Hf E'.
+  destruct (unfold1_rigid HS n m P Γ t A v ht Hh E E') as [[_ Hr]]. exact (Hr Hf).
 Qed.
 Theorem view_means : spec_env -> forall n P Γ t v h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
