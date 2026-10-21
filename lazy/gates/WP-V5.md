@@ -1,4 +1,4 @@
-# WP-V5 packet: completeness and fuel consistency of the value driver (status 2026-10-21, in progress)
+# WP-V5 packet: completeness and fuel consistency of the value driver (status 2026-10-21)
 
 Branch `lv-V5` (from `lv-V4` @ 8e9d44352). Spec v6.10 is merged (433b0d2ec: `whnf_fix`, and `unfold1_rigid` with an independent whnf fuel). The design decisions D1–D7 are in VALUE_PLAN.md ("WP-V5 design decisions"); they were taken without Fable and are to be reviewed.
 
@@ -42,9 +42,10 @@ Deviations from the kernel:
 
 `DeepNormalizationIn` is the Section argument `hNorm`, as in E1. `unfold1_progress` and `load_total` are not used: a rejection needs no progress, and `None` is never a rejection.
 
-**Remaining hypothesis** (in progress, helper C): `walks : forall oracle P, exists w, B.walks_invariant w` (ValueDriverCompleteB.v l.752). It packs the completeness of the walks `vtelescope`, `vargs`, `vframes` (with `vcase_frame` and `FProj`) and `vblock`, through seven entry facts:
-- `lc_level_walk`, `lc_const_walk`, `lc_ind_walk`, `lc_construct_walk`;
-- `lc_fix_walk`, `lc_cofix_walk`, `lc_record_walk`.
+**No hypotheses remain** (f0ab78b8c).
+- Part B's walks invariant is discharged by `ValueDriverCompleteC3.walks_invariant_holds`.
+- The diff was checked with `Print Assumptions` on `Declare Module L0 : VALUE_ENGINE`: E1's set minus ours is empty. Ours minus E1's is exactly the 38 `L0` fields `apply apply_holds closure_enter_holds closure_subst_holds ctx_ok ctx_ok_load ctx_ok_push decode fast fast_decode fresh fresh_holds head holds holds_clos holds_conv_ctx holds_ctx holds_lift holds_means inject inject_holds load load_holds plug plug_holds plug_prefix_holds prog unfold1 unfold1_holds unfold1_rigid value view view_holds view_means whnf whnf_fix whnf_holds whnf_idem`.
+- The three theorems have equal sets.
 
 ## 4. Files
 - `ValueDriverCompleteA.v`:
@@ -52,6 +53,9 @@ Deviations from the kernel:
   - the sublemmas `irr_case_head`, `whne_s_whne`, `whnf_s_whnf`, `view_plain`, `view_rigid_whne`.
 - `ValueDriverCompleteA2.v`: `plain_heads_agree`, i.e. convertible whnf terms at a positive type with plain views have agreeing heads (`vheads_agree`). Its parts: `term_heads_agree`, `neutral_bottoms`, `view_bottom`.
 - `ValueDriverCompleteB.v`: the level facts `lc_*` and their steps for `vcompare`, `vtypes`, `veqappr`, `veqwhnf`, `vrigid` and `vneutral`, then `vcomplete_all`.
+- `ValueDriverCompleteC.v`, `C2.v`, `C3.v`: the walks `vtelescope`, `vargs`, `vframes` (application, projection and case frames, `vcase_frame`/`vbranches`) and `vblock`, i.e. `walks n := lc_telescope n /\ lc_args n /\ lc_frames n /\ lc_block n`, with `walks_step`.
+  - `fagree_match` pairs the two spines frame by frame from `declarative_neutral_agree`, re-applying `comparison_neutral_injectivity` at case scrutinees.
+  - The seven entry lemmas, and `walks_invariant_holds`.
 - `ValueDriverComplete.v`: the theorems.
 
 ## 5. The four non-plain views against V3's instance (lv-V2 `ValueView.v` `vspine`, read-only)
