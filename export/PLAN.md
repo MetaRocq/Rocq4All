@@ -276,7 +276,7 @@ export/theories (library `MetaRocq.Export`; `export/_RocqProject.in` lists them 
 - `LeanFormat.v`        WP7  `parse_lean`, `print_lean`, theorems
 - `LeanQuotient.v`      WP8  port of quotient_template.ml
 - `LeanTranslate.v`     WP8  port of lean_export.ml checks + direct_template.ml (unverified)
-- `ImportUnified.v`     WP9  dialect detection, `import_env_fuel`, theorems
+- `ImportUnified.v`     WP9  dialect detection, `import_env`, `reprint`, theorems (`ImportUnifiedTests.v`: examples)
 Deleted (WP6): `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`, and the token-based `ExportAtoms.v`, `ExportTerm.v`, `ExportEnv.v` (their JSON successors are `ExportJsonAtoms.v`, `ExportJsonTerm.v`, `ExportJsonEnv.v`, plus `ExportMeta.v`).
 - `export/FORMAT.md`    WP5b the dialect specification (section 1 expanded, with examples)
 
@@ -1085,6 +1085,33 @@ first lines is `Some DLean`, on `print_env quoted_nat.1` is `Some DRocq`;
 `unified_main_bounded unbounded_quoted_resources 1000 (print_env quoted_nat.1) _` computes to
 `CheckAccepted _` (`vm_compute`; the `defined` proof for the Rocq dialect is `I`-like from `p_ret`).
 
+Status: done (`9269d55a1`).
+- `export/theories/ImportUnified.v` (after `LeanTranslate.v`): `dialect`, `detect_dialect` exactly as in the
+  WP5 sketch (`parse_line`, `jdec_meta`, `meta_has_dialect`), `import_env` via `import_in d s` (Rocq: `p_ret
+  (import_rocq s)`; Lean: `parse_lean` then `LeanTranslate.import_lean`), reusing `LeanTranslate.import_result`.
+  Proved: `detect_rocq`, `detect_lean`, `dialects_disjoint`, `import_env_rocq`, `import_env_lean` (`≈`, from the
+  Leibniz `import_env_lean_eq`), `import_env_parse_error`, `import_env_print`, and `import_env_ok_inv` (an
+  `ImportOk` comes from `parse_env` or from `parse_lean` + `import_lean`). `parse_env_dialect` of WP5 is
+  `detect_rocq`. `reprint` (printer of the detected dialect) lives here, not in `Driver.v`.
+  `ImportUnifiedTests.v`: `detect_dialect` is `Some DLean` on the three Lean fixtures, `Some DRocq` on
+  `print_env quoted_nat.1`, `None` on a non-meta line and on `""`; `reprint` gives `DirectImport` and the
+  printed `nat` back.
+- `TemplateExportPipeline.v`: `checker_outcome`, `outcome_of_import`, `unified_main_bounded`, `unified_main`,
+  `exported_check` (two new conjuncts) as planned; `checker_main*` are deleted. Theorems: `unified_main_bounded_sound`,
+  `unified_main_bounded_parse_error`, `unified_main_bounded_rocq`, `unified_main_sound`, `unified_main_run`,
+  `unified_main_defined_bounded`. Deviation: `unified_main_run` states
+  `defined (unified_main res s) /\ exists out', unified_main res s ↦ CheckAccepted out'` (the weaker form the plan
+  allows: the fuel search may find another certificate), mirroring the old `checker_main_bounded_defined`; the old
+  `checker_main_run` direction (unbounded output = bounded output at some fuel) is `unified_main_defined_bounded`,
+  which covers every outcome, not only acceptance.
+- `TemplateExportPipelineTests.v` (safechecker, after `TemplateUnboundedCheckerTests.v`): `unified_main_bounded
+  unbounded_quoted_resources 1000 (print_env quoted_nat.1) _` is `CheckAccepted _` by `vm_compute` (~60s); the
+  definedness proof is `proj1 (import_env_print _ _)`. `Print Assumptions` of the pipeline theorems: only the
+  pre-existing `guard_checking`, `guard_checking_correct`, `proof_irrelevance` and the primitive-type axioms.
+- Extraction: the definedness argument is a `Prop` at the end of the entry points, so extraction drops it
+  entirely: `run_checker_sprop : String.t -> checker_outcome`, and `unified_main_bounded` evaluates
+  `(import_env s).value __` itself. The shell passes nothing.
+
 ### WP10  Executable, CLI, tests  (dep: WP9)
 `pipeline/Driver.v` (as today, generalized):
 ```
@@ -1122,6 +1149,45 @@ ACCEPT, their outputs are Rocq dialect and re-check to byte-identical output); `
 tools/lean-template-import/tests/test_import.py pipeline/checker.exe` all PASS with the same
 exit codes as upstream (section 0); old OCaml importer sources removed; tutorial differences
 (if the arena is available) listed in the commit message.
+
+Status: done (`fa74dfba8`, `59bde2836`; CLI in `9269d55a1`).
+- `pipeline/Driver.v`: `run_checker_sprop/prop` (= `unified_main_bounded ... infinite_fuel`), `bisect_sprop/prop`
+  (binary search over declaration prefixes with the bounded checker at `infinite_fuel`; returns the prefix length
+  and `string_of_kername` of its newest declaration; no theorem). `Inputs.v` extracts `run_checker_sprop
+  run_checker_prop ImportUnified.reprint ImportUnified.detect_dialect bisect_sprop bisect_prop export_tests`.
+- `pipeline/main.ml`: `checker.exe [--sprop|--prop] [--rocq|--lean] [--bisect] [--reprint] INPUT [OUTPUT]`,
+  flags in any order, OUTPUT optional. Exit codes 0 `ACCEPT`, 1 `REJECT` (checker, or `CheckImportRejected` with
+  `rejected: msg` on stderr), 2 `DECLINED` (`declined: msg` on stderr) or `PARSE ERROR`, 3 usage (unknown flag
+  such as `--fuel`, two sort or dialect flags, wrong arity). `--rocq`/`--lean` are implemented in the shell with
+  the extracted `detect_dialect`: a file detected as the other dialect is DECLINED before anything runs (a
+  refusal, so it cannot weaken `unified_main_bounded_sound`); a file without a meta line goes on to PARSE ERROR.
+  `Stack_overflow`, `Out_of_memory` and `Sys_error` are DECLINED (2). `METALEAN_FUEL`/`METALEAN_CONVERSION` give a
+  warning. No `--fuel`.
+- `run_tests.sh` (`ulimit -s unlimited`, `R4A_TIMEOUT` kept): the 28 manifest tests, the WP6 negative tests (all
+  still PARSE ERROR in detect mode; `no_dialect` under `--rocq` is DECLINED, and `no_meta` is new), the Lean
+  fixtures (DirectImport/QuotImport ACCEPT with byte-identical re-check of the output under `--rocq`, Features
+  REJECT by the translator, all three DECLINED under `--rocq`, a Rocq file DECLINED under `--lean`), `--reprint`
+  byte-identical on DirectImport/QuotImport/add and a fixpoint on Features, the 32 crafted files against
+  `fixtures/lean/crafted/manifest` (verdict and exit code), `--bisect` on `bad_ill_typed`
+  (`First failing declaration #2: Driver.ill_typed`), natVal 100000 at a 1 MB stack (DECLINED, 2), five usage
+  errors. Result: `failures: 0` in 14s; verdict lines: 38 ACCEPT (each with an identical fixpoint), 19 REJECT,
+  12 DECLINED, 14 PARSE ERROR. natVal 100000: 1.7s, 370 MB (its output re-checks in 2.6s, 715 MB).
+- `tools/lean-template-import`: `build.sh` = `make -C pipeline checker.exe`, `run.sh` = stack raised +
+  `exec pipeline/checker.exe` (`METALEAN_BISECT` -> `--bisect`). `tests/test_import.py`: 29 checks pass (the 18
+  upstream ones, natVal 100000/100001, both fixtures under `--rocq`, output is rocq4all and re-checks with and
+  without `--rocq`, output under `--lean`, output without `format.dialect`, byte-identical `--reprint` of both
+  fixtures); RLIMIT_STACK raised to the hard limit, timeouts and crashes are failures, exit 1 on any failure.
+  `tests/fuzz.py`: checker alone, seed 2026, 300 mutations per fixture, 0 failures (DirectImport: 29 ACCEPT,
+  231 REJECT, 22 DECLINED, 18 PARSE ERROR; QuotImport: 26/241/12/21). The OCaml sources and yojson are deleted.
+- Differential evidence: the crafted cases and the two `diff_2_*` files are in `pipeline/fixtures/lean/crafted`
+  with the manifest; the README documents the five differences and a verified recipe to rebuild the old importer
+  from `72a514d9e` (extraction without `ExtrOcamlChar`, packed as `Metalean_checker`, stub `Conversion_hook`,
+  yojson from source). With that rebuild: the 35 fixture/crafted files agree in exit code except the two
+  `diff_2_*` (2 vs 0, expected); 3600 fuzzed mutations (seed 2026 x 300 and seed 7 x 1500 per fixture) agree in
+  exit code; the old importer passes the 18 pre-port checks of the new `test_import.py`. The arena tutorial is not
+  on this machine: no tutorial differences measured.
+- Docs: tools README (CLI, verdicts, dialects, stack/timeouts, five differences, tests, differential evidence,
+  rebuild recipe), top-level README section, FORMAT.md (detection and the CLI dialect options).
 
 ### WP11  Optional  (dep: WP10)
 - Term memoization in the verified printer (DAG output), with `prints` extended as for names.
