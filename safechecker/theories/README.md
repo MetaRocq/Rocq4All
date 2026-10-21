@@ -2371,9 +2371,22 @@ combines constructor recovery and positivity checking at one fuel bound for the
 whole constructor list, in a fixed recovered arities environment. It obtains
 source positivity from `on_constructor` and the completed block's arity counts
 from the recovery readbacks. No additional positivity assumption is required.
-Composing this with `check_arities` at the same fuel still needs a bound uniform
-in the changing recovered arities environment, or a proof that the arity result
-stabilizes. The new theorem does not claim completeness of `check_inductive_at`.
+`TemplateRecoveryStability.infer_template_stable` proves that the complete
+recovery certificate is unchanged above a syntax-derived fuel bound, for any
+raw term and local context. It covers cases, fixpoints and cofixpoints, and does
+not require the raw term to be typable. `TemplateArityStability.check_arities_stable`
+lifts this equality through parameter and index recovery to the entire arity
+certificate, including its environment and well-formedness proof.
+
+`check_arities_typed_skeleton_fixed` chooses one successful certificate for all
+fuel above that bound, retaining conversion and computational-structure evidence.
+`check_rebuilt_block_positivity_complete_with_arities` then combines arity
+recovery, constructor recovery and positivity checking at one shared fuel bound,
+under the existing typing and guard-compatibility hypotheses. It takes the arity
+certificate's success at the syntax bound, supplied by the fixed-certificate
+result. Certificate equality is proved directly, with no new axiom introduced.
+This does not yet claim
+completeness of `check_inductive_at`.
 
 [`PCUICPositivitySimulation.v`](PCUICPositivitySimulation.v) proves that every
 positivity step, and every finite positivity reduction, is preserved by
@@ -2390,9 +2403,9 @@ substitution relation therefore requires an explicit replacement witness in
 addition to this pointwise condition. The actual recovery theorem instead uses
 the proved uniform computational structure invariant.
 
-Whole-block integration still requires composition of the arity and constructor
-fuel bounds. The constructor-list
-bound above is for a fixed arity certificate.
+Whole-block integration still requires assembling these results with projection
+recovery and the elimination-sort and projection-field checks in
+`check_block_second`. The arity/constructor fuel-bound mismatch is resolved.
 
 Validity transport through recovered global prefixes remains necessary. The generic
 callback conditions have not been added to `environment_resources` or

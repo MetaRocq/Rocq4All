@@ -54,9 +54,16 @@ The fieldwise checker now preserves computational structure through parameter,
 index and constructor recovery. For a fixed recovered arity certificate,
 `check_rebuilt_block_positivity_complete` combines recovery and positivity of
 all assembled constructors at one fuel bound. Positivity's bound is uniform in
-the rebuilt annotations and block metadata with matching arity counts. A shared
-bound with the preceding arity stage remains to be proved; its output changes
-the environment in which constructor recovery runs.
+the rebuilt annotations and block metadata with matching arity counts.
+`TemplateRecoveryStability` and `TemplateArityStability` now prove that the
+complete recovery and arity certificates stabilize above syntax-derived bounds.
+`check_arities_typed_skeleton_fixed` fixes the recovered environment while
+retaining the source conversion and structure evidence;
+`check_rebuilt_block_positivity_complete_with_arities` combines all three stages
+at one fuel bound. Certificate equality is proved directly; no new axiom is
+introduced. Full
+`check_inductive_at` completeness still requires assembling the remaining
+second-stage checks.
 
 
 **2026-10-01: a reduction rule's equations are a normal form, and weak head
