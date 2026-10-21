@@ -2,14 +2,29 @@
 (** * Export format: tests
 
     Round trips by computation, on hand-written terms covering every
-    supported constructor and on environments quoted by the plugin.  Terms
-    are compared through their printed tokens: by T1 this is Leibniz
-    equality on exportable terms, and unlike [reflexivity] after
-    [vm_compute] it does not depend on how the nonemptiness proofs inside
-    universes were computed. *)
+    supported constructor and on environments quoted by the plugin, in the
+    [rocq4all] dialect ([ExportJsonEnv]; the format is specified in
+    [export/FORMAT.md]).  Terms and environments are compared through
+    their printed files: on exportable terms this is Leibniz equality
+    ([parse_print_term_file]), resp. [env_equiv] ([env_equiv_dec_spec]),
+    and unlike [reflexivity] after [vm_compute] it does not depend on how
+    the well-formedness proofs inside universes were computed ([vm_compute]
+    gets stuck comparing two Leibniz-equal universe sets built in
+    different orders).
+
+    The small examples of each layer, positive and negative, are next to
+    the definitions: [ExportJsonTerm.Examples] (every record kind, the
+    memoized names and levels, the sort shift, the application invariant,
+    leniency, sparse ids; refused: forward reference, duplicate id, id 0
+    for a name, [imax] in a sort, two tags, an unknown top-level key, a
+    Lean declaration) and [ExportJsonEnv.Examples] (the meta line, the
+    header; refused: no dialect, dialect version 2, no meta line, header
+    out of order or twice, no [retro], a Lean declaration, unresolved
+    references).  This file adds the quoted environments and mutations of
+    their printed files. *)
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Template Require Import Loader Ast.
-From MetaRocq.Export Require Import ExportEnv.
+From MetaRocq.Export Require Import ExportJsonEnv.
 Import ListNotations.
 Local Open Scope bs_scope.
 Set Default Goal Selector "!".
@@ -17,7 +32,7 @@ Set Default Goal Selector "!".
 Definition term_roundtrip (t : term) : bool :=
   exportable t &&
   match parse_term_file (print_term_file t) with
-  | Some t' => tokens_eqb (print_term_tokens t') (print_term_tokens t)
+  | Some t' => String.eqb (print_term_file t') (print_term_file t)
   | None => false
   end.
 
@@ -27,6 +42,10 @@ Definition env_roundtrip (Σ : global_env) : bool :=
   | Some Σ' => env_equiv_dec Σ Σ'
   | None => false
   end.
+
+(** A file from its lines. *)
+Definition file (ls : list string) : string :=
+  fold_right (fun l acc => String.append l (String.String Byte.x0a acc)) String.EmptyString ls.
 
 (** ** Terms *)
 
@@ -66,10 +85,12 @@ Definition every_constructor : term :=
 Example every_constructor_roundtrip : term_roundtrip every_constructor = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Identifiers are netstrings: spaces, newlines, colons and digits are fine. *)
+(** Identifiers are JSON strings: spaces, newlines, quotes, backslashes,
+    control bytes, digits and the empty string are fine. *)
 Example odd_names_roundtrip :
-  term_roundtrip (tLambda (na "a b:
-3 ") (tConst (MPfile [""; "12"], " ") []) (tRel 0)) = true.
+  term_roundtrip (tLambda (na ("a b:
+3 ""\" ++ String.String Byte.x01 String.EmptyString))
+                   (tConst (MPfile [""; "12"], " ") []) (tRel 0)) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** Unsupported constructors are printed by the total printer but not
@@ -79,55 +100,64 @@ Proof. vm_compute. reflexivity. Qed.
 Example var_not_printed : print_term_file_checked (tApp (tVar "x") [tRel 0]) = None.
 Proof. vm_compute. reflexivity. Qed.
 
-(** A bogus netstring length is rejected without allocating it. *)
-Example bogus_length_not_parsed :
-  parse_term_file "t 0 const MF 1 99999999999999999999:x" = None.
+(** A huge id is looked up, not allocated. *)
+Example huge_id_not_parsed :
+  parse_term_file (file ["{""app"":{""arg"":99999999999999999999,""fn"":99999999999999999999},""ie"":0}"]) = None.
 Proof. vm_compute. reflexivity. Qed.
 
+(** A file cut in the middle of a line is refused; a file cut at a line
+    boundary is a smaller term (the root is the last [ie] line). *)
 Example truncated_not_parsed :
   parse_term_file (String.substring 0 20 (print_term_file every_constructor)) = None.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Hand-written files: every token is followed by a space, lines end in
-    a newline. *)
-Definition file_of_lines (ls : list string) : string :=
-  String.concat "" (map (fun l => l ++ " " ++ String.String Byte.x0a String.EmptyString) ls).
-
-Example hand_written_parsed : parse_term_file (file_of_lines ["t 0 rel 7"]) = Some (tRel 7).
+Example hand_written_parsed : parse_term_file (file ["{""bvar"":7,""ie"":0}"]) = Some (tRel 7).
 Proof. vm_compute. reflexivity. Qed.
 
-(** The lexer also accepts a newline or the end of the input right after
-    a number, netstring or keyword. *)
-Definition nl : string := String.String Byte.x0a String.EmptyString.
-
-Example hand_written_no_spaces :
-  parse_term_file ("t 0 rel 7" ++ nl ++ "t 1 sort SP" ++ nl ++ "t 2 const MF 1 1:M 0 1:x 0" ++ nl ++
-                   "t 3 app 0 2 1 2" ++ nl) =
+Example hand_written_app :
+  parse_term_file (file ["{""bvar"":7,""ie"":0}"; "{""ie"":1,""prop"":null}";
+                         "{""in"":1,""str"":{""pre"":0,""str"":""M""}}";
+                         "{""in"":2,""num"":{""i"":0,""pre"":1}}";
+                         "{""in"":3,""str"":{""pre"":2,""str"":""x""}}";
+                         "{""const"":{""name"":3,""us"":[]},""ie"":2}";
+                         "{""app"":{""arg"":1,""fn"":0},""ie"":3}";
+                         "{""app"":{""arg"":2,""fn"":3},""ie"":4}"]) =
   Some (tApp (tRel 7) [tSort Sort.sProp; tConst (MPfile ["M"], "x") []]).
 Proof. vm_compute. reflexivity. Qed.
 
+(** Ids must increase. *)
+Example decreasing_id_not_parsed :
+  parse_term_file (file ["{""bvar"":0,""ie"":1}"; "{""bvar"":0,""ie"":0}"]) = None.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A DAG: line 0 is shared three times; the verified printer never
+    shares expressions, but the parser accepts it. *)
+Example dag_parsed :
+  parse_term_file (file ["{""bvar"":7,""ie"":0}"; "{""ie"":1,""prop"":null}";
+                         "{""forallE"":{""binderInfo"":""default"",""body"":0,""name"":0,""type"":0},""ie"":2}";
+                         "{""app"":{""arg"":0,""fn"":2},""ie"":3}";
+                         "{""app"":{""arg"":1,""fn"":3},""ie"":4}"]) =
+  Some (tApp (tProd {| binder_name := nAnon; binder_relevance := Relevant |} (tRel 7) (tRel 7))
+          [tRel 7; tSort Sort.sProp]).
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** Hand-written environments *)
+
+Definition meta_line := "{""meta"":{""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""}}}".
+
 Definition hand_written_env : string :=
-  "R4A 1" ++ nl ++ "U 0 0" ++ nl ++ "K - - - -" ++ nl ++
-  "t 0 sort SP" ++ nl ++ "c MF 1 1:M 0 1:x 0 - M R" ++ nl.
+  file [meta_line; "{""univs"":{""cstrs"":[],""levels"":[]}}";
+        "{""retro"":{""array"":null,""float"":null,""int"":null,""string"":null}}";
+        "{""ie"":0,""prop"":null}";
+        "{""in"":1,""str"":{""pre"":0,""str"":""M""}}"; "{""in"":2,""num"":{""i"":0,""pre"":1}}";
+        "{""in"":3,""str"":{""pre"":2,""str"":""x""}}";
+        "{""rconst"":{""body"":null,""name"":3,""type"":0,""univs"":""mono""}}"].
 
 Example hand_written_env_parsed :
   match parse_env hand_written_env with
   | Some Σ => (List.length (declarations Σ) =? 1) && env_roundtrip Σ
   | None => false
   end = true.
-Proof. vm_compute. reflexivity. Qed.
-
-(** A forward reference is rejected, and so is a wrong id. *)
-Example forward_ref_not_parsed : parse_term_file (file_of_lines ["t 0 app 1 0"; "t 1 rel 0"]) = None.
-Proof. vm_compute. reflexivity. Qed.
-Example wrong_id_not_parsed : parse_term_file (file_of_lines ["t 0 rel 0"; "t 2 rel 0"]) = None.
-Proof. vm_compute. reflexivity. Qed.
-
-(** A DAG: line 2 shares line 0 twice; the verified printer never shares,
-    but the parser accepts it. *)
-Example dag_parsed :
-  parse_term_file (file_of_lines ["t 0 rel 7"; "t 1 sort SP"; "t 2 prod _ R 0 0"; "t 3 app 2 2 0 1"]) = Some (tApp (tProd {| binder_name := nAnon; binder_relevance := Relevant |} (tRel 7) (tRel 7))
-                [tRel 7; tSort Sort.sProp]).
 Proof. vm_compute. reflexivity. Qed.
 
 (** ** Quoted environments *)
@@ -189,6 +219,66 @@ Proof. vm_compute. reflexivity. Qed.
 Example quoted_terms_roundtrip :
   forallb term_roundtrip [snd quoted_nat; snd quoted_add; snd quoted_point; snd quoted_universes;
                           snd quoted_cofix; snd quoted_inverted] = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** Mutations of a printed environment *)
+
+(** The lines of [print_env (fst quoted_add)] (two declarations, [nat]
+    and [Nat.add]) after the meta line. *)
+Definition add_lines : list json := print_env_lines (fst quoted_add).
+
+Definition with_meta (m : list (string * json)) (ls : list json) : string :=
+  print_lines (jenc_meta m :: ls).
+
+Definition ndecls (s : string) : option nat :=
+  option_map (fun Σ => List.length (declarations Σ)) (parse_env s).
+
+Definition is_decl_line (j : json) : bool :=
+  match j with JObj [("rconst", _)] | JObj [("rinductive", _)] => true | _ => false end.
+
+(** The lines up to and including the [k]-th declaration line. *)
+Fixpoint upto_decl (k : nat) (ls : list json) : list json :=
+  match ls with
+  | [] => []
+  | j :: ls => j :: (if is_decl_line j then match k with 0 => [] | S k => upto_decl k ls end
+                     else upto_decl k ls)
+  end.
+
+(** The meta line without [format.dialect] (a Lean meta line), with
+    another dialect name or version, or with the dialect not an object. *)
+Definition meta_with_format (fmt : list (string * json)) : list (string * json) :=
+  [("exporter", JObj [("name", JStr "rocq4all-export"); ("version", JStr "1.0.0")]);
+   ("format", JObj fmt)].
+
+Definition dialect (n v : string) : json := JObj [("name", JStr n); ("version", JStr v)].
+
+Example mutated_meta :
+  map (fun m => ndecls (with_meta m add_lines))
+    [rocq_meta;
+     meta_with_format [("dialect", dialect "rocq4all" "1"); ("version", JStr "3.1.0")];
+     (* other members are not read: no [format.version], unknown members *)
+     [("format", JObj [("dialect", dialect "rocq4all" "1")]); ("x", JNull)];
+     meta_with_format [("version", JStr "3.1.0")];
+     meta_with_format [("dialect", dialect "rocq4all" "2"); ("version", JStr "3.1.0")];
+     meta_with_format [("dialect", dialect "lean" "1"); ("version", JStr "3.1.0")];
+     meta_with_format [("dialect", JStr "rocq4all"); ("version", JStr "3.1.0")];
+     [("exporter", JNull)]] =
+  [Some 2; Some 2; Some 2; None; None; None; None; None].
+Proof. vm_compute. reflexivity. Qed.
+
+(** Cut at a line boundary after the header, the file is a valid
+    environment with fewer declarations; cut in the middle of a line, or
+    with a second meta line or a Lean declaration appended, it is not. *)
+Definition add_file : string := print_env (fst quoted_add).
+
+Example truncations :
+  (ndecls add_file,
+   ndecls (with_meta rocq_meta (upto_decl 0 add_lines)),
+   ndecls (String.substring 0 (String.length add_file - 3) add_file),
+   ndecls (String.substring 0 (String.length add_file / 2) add_file),
+   ndecls (print_lines (jenc_meta rocq_meta :: jenc_meta rocq_meta :: add_lines)),
+   ndecls (String.append add_file (file ["{""def"":{""name"":1}}"]))) =
+  (Some 2, Some 1, None, None, None, None).
 Proof. vm_compute. reflexivity. Qed.
 
 (** What a file looks like. *)
