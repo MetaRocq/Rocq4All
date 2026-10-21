@@ -430,11 +430,33 @@ Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 Definition bottom_head (h : vhead L.value) : Prop :=
   match h with HLevel _ | HConst _ _ | HFix _ _ | HCoFix _ _ => True | _ => False end.
 
-Lemma head_atomic {Γ x h} : head_of Γ x h -> bottom_head h -> A2.atomic x = true.
-Proof. destruct 1; cbn; easy. Qed.
+(** The hole term of a bottom head: its [head_of], or for a fixpoint
+    (v6.12's [vo_fix], no [head_of]) the fixpoint node of its block. *)
+Definition head_term (Γ : context) (x : term) (h : vhead L.value) : Type :=
+  match h with
+  | HFix m i => ∑ ds, (x = tFix ds i) × @L.block_of cf Σ declarations P Γ m ds
+  | _ => head_of Γ x h
+  end.
 
-Lemma bottom_spine {Γ x h} : head_of Γ x h -> bottom_head h -> A2.spine_bottom x = x.
-Proof. destruct 1; cbn; easy. Qed.
+Lemma head_term_shape {Γ x h} : head_term Γ x h -> bottom_head h ->
+  (A2.atomic x = true) × (A2.spine_bottom x = x) ×
+  (match x with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end : Prop).
+Proof.
+  destruct h; cbn; intros H b; try contradiction.
+  3: { destruct H as [ds [-> _]]. cbn. easy. }
+  all: inversion H; subst; cbn; easy.
+Qed.
+
+(** The view of a bottom head: its hole term, typed, and the frames. *)
+Lemma view_of_bottom {Γ t h K hv} : bottom_head h -> @L.view_of cf Σ declarations P Γ t h K hv ->
+  ∑ x B, head_term Γ x h × typing Σ Γ x B × frames_of Γ x K t.
+Proof.
+  intros b vo. destruct vo as [x B h K hv ho tx hx fr|i u args vs K hv hvs fr|i k u args vs K hv hvs fr
+    |mfix mfix' idx B K hv fr bl tx hx fl]; cbn in b; try contradiction.
+  - exists x, B. split; [|split; assumption].
+    destruct h; try exact ho; inversion ho.
+  - exists (tFix mfix' idx), B. exact ((mfix'; (eq_refl, bl)), (tx, fr)).
+Qed.
 
 (** A [whnf] term whose spine bottom is a variable, a constant or a
     (co)fixpoint: a neutral or a cofixpoint spine. *)
@@ -464,7 +486,7 @@ Qed.
 Lemma pair_setup n Γ Γv T t u w1 w2 h1 K1 h2 K2 :
   neutral_pair n Γ Γv T t u w1 w2 -> L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
   bottom_head h1 -> bottom_head h2 ->
-  ∥ ∑ x1 x2 B1, head_of Γ x1 h1 × head_of Γ x2 h2 × typing Σ Γ x1 B1 × holds P Γ (L.head P w1) x1 ×
+  ∥ ∑ x1 x2 B1, head_term Γ x1 h1 × head_term Γ x2 h2 × typing Σ Γ x1 B1 × holds P Γ (L.head P w1) x1 ×
     fagree Γ x1 (vnorm K1) t x2 (vnorm K2) u × declarative_neutral_agree Σ Γ x1 x2 ∥.
 Proof.
   intros [ok [[s [sorted nonproof]] [positive [mt [mu [nt [nu [fixed1 [[m2 fixed2] [p1 [p2 conv]]]]]]]]]]]
@@ -477,21 +499,17 @@ Proof.
   assert (r1 : match h1 with HInd _ _ | HConstruct _ _ _ => False | _ => True end) by (destruct h1; easy).
   assert (r2 : match h2 with HInd _ _ | HConstruct _ _ _ => False | _ => True end) by (destruct h2; easy).
   destruct (SF.view_of_rigid_held P r1 vo1) as [x1' [hx1' _]].
-  destruct (SC.view_of_rigid P r1 vo1) as [x1 [B1 [ho1 [tx1 fo1]]]].
-  destruct (SC.view_of_rigid P r2 vo2) as [x2 [B2 [ho2 [tx2 fo2]]]].
+  destruct (view_of_bottom b1 vo1) as [x1 [B1 [ho1 [tx1 fo1]]]].
+  destruct (view_of_bottom b2 vo2) as [x2 [B2 [ho2 [tx2 fo2]]]].
   destruct (SF.view_of_rigid_held P r1 vo1) as [x1'' [hx1 fo1']].
   pose proof (SF.frames_unique P fo1 fo1') as ex. subst x1''.
   unfold vplain in p1, p2. cbn [fst snd] in p1, p2.
   apply andb_true_iff in p1 as [_ pk1]. apply andb_true_iff in p2 as [_ pk2].
-  pose proof (a1 := head_atomic ho1 b1). pose proof (a2 := head_atomic ho2 b2).
+  destruct (head_term_shape ho1 b1) as [a1 [sb1 s1]]. destruct (head_term_shape ho2 b2) as [a2 [sb2 s2]].
   assert (bt : A2.spine_bottom t = x1).
-  { rw (A2.frames_bottom P Γ x1 K1 t fo1 pk1). exact (bottom_spine ho1 b1). }
+  { rw (A2.frames_bottom P Γ x1 K1 t fo1 pk1). exact sb1. }
   assert (bu : A2.spine_bottom u = x2).
-  { rw (A2.frames_bottom P Γ x2 K2 u fo2 pk2). exact (bottom_spine ho2 b2). }
-  assert (s1 : match x1 with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end)
-    by (destruct ho1; cbn in b1 |- *; easy).
-  assert (s2 : match x2 with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end)
-    by (destruct ho2; cbn in b2 |- *; easy).
+  { rw (A2.frames_bottom P Γ x2 K2 u fo2 pk2). exact sb2. }
   pose proof (o1 := whnf_opq Γ t x1 nt bt s1). pose proof (o2 := whnf_opq Γ u x2 nu bu s2).
   pose proof (tt := B.conv_left wfΣ conv). pose proof (tu := B.conv_right wfΣ conv).
   pose proof (agree := comparison_neutral_injectivity hComparison Γ t u T positive
@@ -556,9 +574,6 @@ Proof.
     (sq fa) tT uU computed).
 Qed.
 
-Lemma head_fix_inv {Γ x m i} : head_of Γ x (HFix m i) -> ∑ ds, (x = tFix ds i) × @L.block_of cf Σ declarations P Γ m ds.
-Proof. intro h. inversion h; subst. eexists. split; [reflexivity|eassumption]. Qed.
-
 Lemma head_cofix_inv {Γ x m i} : head_of Γ x (HCoFix m i) -> ∑ ds, (x = tCoFix ds i) × @L.block_of cf Σ declarations P Γ m ds.
 Proof. intro h. inversion h; subst. eexists. split; [reflexivity|eassumption]. Qed.
 
@@ -569,7 +584,7 @@ Proof.
   destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
   destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
-  destruct (head_fix_inv ho1) as [ds [-> bo1]]. destruct (head_fix_inv ho2) as [es [-> bo2]].
+  destruct ho1 as [ds [-> bo1]]. destruct ho2 as [es [-> bo2]].
   destruct (C.fagree_frames P fa) as [_ fo2].
   destruct (SC.frames_typed wfΣ P fo2 uU) as [X2 [tx2]].
   assert (mfix : cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) (compare_sort Σ Conv) Γ ds es)
@@ -694,7 +709,7 @@ Proof.
   destruct (L.view_holds env m P Γ vU U _ _ mU fixed viewU) as [[vo] _].
   depelim vo.
   { match goal with h : L.head_of _ _ _ (HInd _ _) |- _ => inversion h end. }
-  2: { match goal with H : HInd _ _ = HConstruct _ _ _ |- _ => discriminate H end. }
+  all: try (match goal with H : HInd _ _ = _ |- _ => discriminate H end).
   match goal with H : HInd _ _ = HInd _ _ |- _ => injection H as e1 e2; subst i0 u1 end.
   rename args0 into args_t, f into hvs, f0 into fr.
   destruct (SB.node_view P Γ _ U _ vs K0 args

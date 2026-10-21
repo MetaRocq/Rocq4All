@@ -355,15 +355,22 @@ Theorem view_plain P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations 
 Proof.
   intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
   apply andb_prop in isplain as [ph pk].
-  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr
+    |mfix mfix' idx Bx K hv fr blk tx hold flo].
   - destruct hx as [s|na sA sB A B dom cod hd hc|na sA sB A B b dom body hd hb|l lt|c u
-      |mfix mfix' idx blk|mfix mfix' idx blk|ci p c brs mdecl idecl pars pinvs pred cv brs' d co hc].
+      |mfix mfix' idx blk|ci p c brs mdecl idecl pars pinvs pred cv brs' d co hc].
     all: try solve [cbn in ph; discriminate ph].
-    all: try solve [split;
+    all: solve [split;
       [intros fl vn; try (unfold vflex in vn; discriminate vn);
        pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl); no_shape fx
       |intros ir; pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir); no_shape fx]].
-    (* the fixpoint head *)
+  - apply plain_app_frame in pk. split.
+    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
+    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
+  - apply plain_app_frame in pk. split.
+    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
+    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
+  - (* the fixpoint head *)
     destruct blk as [len comp]. cbn in ph.
     destruct (nth_error mfix idx) as [[[[na ty] ra] b]|] eqn:Em; [|discriminate ph].
     destruct (nth_error mfix' idx) as [dd|] eqn:Em'.
@@ -375,12 +382,6 @@ Proof.
     split; [intros fl _|intros ir].
     + exact (frames_fix_flex _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk fl).
     + exact (frames_fix_irr _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk ir).
-  - apply plain_app_frame in pk. split.
-    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
-    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
-  - apply plain_app_frame in pk. split.
-    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
-    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
 Qed.
 End Plain.
 
@@ -419,7 +420,8 @@ Lemma view_rigid_whne P Γ u h K hv : view_of P Γ u h K hv -> vplain declaratio
 Proof.
   intros V isplain vf ws. unfold vplain in isplain. cbn [fst snd] in isplain.
   apply andb_prop in isplain as [_ pk].
-  destruct V as [x Bx h K hv hx tx hold fr|i u0 args vs K hv all fr|i k u0 args vs K hv all fr];
+  destruct V as [x Bx h K hv hx tx hold fr|i u0 args vs K hv all fr|i k u0 args vs K hv all fr
+    |mfix mfix' idx Bx K hv fr blk tx hold flo];
     [destruct hx|..]; unfold vflex in vf; try congruence.
   all: apply (rigid_top_whne ws); exact (frames_top _ _ _ _ _ fr pk eq_refl).
 Qed.

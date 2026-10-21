@@ -92,15 +92,19 @@ Lemma view_of_not_spine {Γ t h K hv} : view_of Γ t h K hv ->
   (∑ x B, head_of Γ x h × typing Σ Γ x B × (K = []) × (t = x)) +
   (∑ i u args vs, (h = HInd i u) × Forall2 (fun v a => holds P Γ v a) vs args × (K = L.app_frame vs []) × (t = tInd i u args)) +
   (∑ i k u args vs, (h = HConstruct i k u) × Forall2 (fun v a => holds P Γ v a) vs args ×
-     (K = L.app_frame vs []) × (t = tConstruct i k u args)).
+     (K = L.app_frame vs []) × (t = tConstruct i k u args)) +
+  (∑ mfix' i, t = tFix mfix' i).
 Proof.
-  intros vo plain ns. destruct vo as [x B h K hv hh hx _ D|i u args vs K hv hs D|i k u args vs K hv hs D].
+  intros vo plain ns. destruct vo as [x B h K hv hh hx _ D|i u args vs K hv hs D|i k u args vs K hv hs D
+    |mfix mfix' idx B K hv D bl tx hx fl].
   - destruct (frames_shape D plain) as [[-> ->]|sn]; [|contradiction].
-    left. left. exists x, B. now repeat split.
+    left. left. left. exists x, B. now repeat split.
   - destruct (frames_shape D (forallb_app_frame _ _ plain)) as [[-> ->]|sn]; [|contradiction].
-    left. right. exists i, u, args, vs. now repeat split.
+    left. left. right. exists i, u, args, vs. now repeat split.
   - destruct (frames_shape D (forallb_app_frame _ _ plain)) as [[-> ->]|sn]; [|contradiction].
-    right. exists i, k, u, args, vs. now repeat split.
+    left. right. exists i, k, u, args, vs. now repeat split.
+  - destruct (frames_shape D plain) as [[-> ->]|sn]; [|contradiction].
+    right. exists mfix', idx. reflexivity.
 Qed.
 End Views.
 
@@ -507,14 +511,14 @@ Proof.
   assert (not_product : match trans U with Ast.tProd _ _ _ => False | _ => True end).
   { destruct (trans U) eqn:shape; try exact I.
     destruct (template_trans_product_inv _ _ _ _ shape) as [sa [sb [D [E [[-> _] _]]]]].
-    destruct (view_of_not_spine P vo plain (fun x => x)) as [[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [_ [_ [_ e]]]]]]]]|
-      [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]; try discriminate e.
+    destruct (view_of_not_spine P vo plain (fun x => x)) as [[[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [_ [_ [_ e]]]]]]]]|
+      [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]|[? [? e]]]; try discriminate e.
     subst x. inversion hh; subst. exact (not_prod _ _ _ eq_refl eq_refl). }
   destruct (template_nonproduct_type_shape wfΣ hInj hNorm hComparison sorted nonproof cert not_product)
     as [positive|[[ind [inst [params [md [id [cd [-> [declared record]]]]]]]]]]; [exact positive|].
   exfalso.
-  destruct (view_of_not_spine P vo plain (fun x => x)) as [[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [eh [_ [_ e]]]]]]]]|
-    [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]; try discriminate e.
+  destruct (view_of_not_spine P vo plain (fun x => x)) as [[[[x [B [hh [_ [eK ex]]]]]|[i [u [args [vs [eh [_ [_ e]]]]]]]]|
+    [i [k [u [args [vs [_ [_ [_ e]]]]]]]]]|[? [? e]]]; try discriminate e.
   - subst x. inversion hh.
   - injection e as <- <- <-.
     destruct (not_record _ _ eh) as [md' [id' [found nonrecord]]].

@@ -83,7 +83,7 @@ Lemma case_view {Γ w t n0 ci u pars inv pn pred c brs K} :
 Proof.
   intros held fixed vw.
   destruct (L.view_holds env n0 P Γ w t _ _ held fixed vw) as [[vo] _].
-  inversion vo as [x B h K' hv hh tx hx fr| |]; subst.
+  inversion vo as [x B h K' hv hh tx hx fr| | |]; subst.
   inversion hh; subst.
   match goal with hd : declared_inductive _ _ _ _, X : L.case_of _ _ _ _ _ _ _ _ _ _ _, hc : L.holds _ _ _ _ c _ |- _ =>
     exact (sq (p; (c0; (brs0; (_; (_; (B; (eq_refl, (eq_refl, (tx, (hd, (X, (hc, (hx, fr)))))))))))))) end.

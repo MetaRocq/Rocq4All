@@ -245,7 +245,7 @@ Proof.
   destruct (L.view_holds env m P Γ v U _ _ held fixed viewed) as [[vo] _].
   depelim vo.
   1: { inversion h0; subst. inversion f; subst. now exists sA, sB, A, B0. }
-  all: destruct vs; discriminate.
+  all: try (destruct vs; discriminate); discriminate.
 Qed.
 
 End Invariant.

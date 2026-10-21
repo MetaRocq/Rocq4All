@@ -189,13 +189,27 @@ Proof.
 Qed.
 
 Lemma view_of_rigid {Γ t h K hv} :
-  match h with HInd _ _ | HConstruct _ _ _ => False | _ => True end ->
+  match h with HInd _ _ | HConstruct _ _ _ | HFix _ _ => False | _ => True end ->
   view_of Γ t h K hv -> ∑ x B, head_of Γ x h × typing Σ Γ x B × frames_of Γ x K t.
 Proof.
-  intros r vo. destruct vo as [x B h K hv ho tx hx fo|i u args vs K hv hvs fo|i k u args vs K hv hvs fo].
+  intros r vo. destruct vo as [x B h K hv ho tx hx fo|i u args vs K hv hvs fo|i k u args vs K hv hvs fo|mfix mfix' idx B K hv D bl tx hx fl].
   - exists x, B. split; [exact ho|split; [exact tx|exact fo]].
   - cbn in r. contradiction.
   - cbn in r. contradiction.
+  - cbn in r. contradiction.
+Qed.
+
+(** v6.12: the view of a fixpoint head ([vo_fix]). *)
+Lemma view_of_fix {Γ t m i K hv} : view_of Γ t (HFix m i) K hv ->
+  ∑ mfix' B (D : frames_of Γ (tFix mfix' i) K t), @L.block_of cf Σ declarations P Γ m mfix' ×
+    typing Σ Γ (tFix mfix' i) B × holds P Γ hv (tFix mfix' i) × L.fix_lead_ok mfix' i (L.frames_lead_args D).
+Proof.
+  intro vo. remember (HFix m i) as h eqn:eh.
+  destruct vo as [x B h' K hv ho tx hx fo|i' u' args vs K' hv hvs fo|i' k u' args vs K' hv hvs fo|mfix mfix' idx B K hv D bl tx hx fl].
+  - subst h'. inversion ho.
+  - discriminate eh.
+  - discriminate eh.
+  - injection eh as -> ->. exists mfix', B, D. exact (bl, (tx, (hx, fl))).
 Qed.
 
 Lemma view_of_ind {Γ t i u K hv} : view_of Γ t (HInd i u) K hv ->
@@ -203,9 +217,10 @@ Lemma view_of_ind {Γ t i u K hv} : view_of Γ t (HInd i u) K hv ->
     frames_of Γ (tInd i u args) K' t.
 Proof.
   intro vo. remember (HInd i u) as h eqn:eh.
-  destruct vo as [x B h' K hv ho tx hx fo|i' u' args vs K' hv hvs fo|i' k u' args vs K' hv hvs fo].
+  destruct vo as [x B h' K hv ho tx hx fo|i' u' args vs K' hv hvs fo|i' k u' args vs K' hv hvs fo|mfix mfix' idx B K hv D bl tx hx fl].
   - subst h'. inversion ho.
   - injection eh as -> ->. exists args, vs, K'. split; [reflexivity|split; [exact hvs|exact fo]].
+  - discriminate eh.
   - discriminate eh.
 Qed.
 

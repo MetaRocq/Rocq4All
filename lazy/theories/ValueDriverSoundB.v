@@ -479,7 +479,7 @@ Proof.
   destruct (L.view_holds env m P Γ vU U _ _ mU fixed viewU) as [[vo] _].
   depelim vo.
   { match goal with h : L.head_of _ _ _ (HInd _ _) |- _ => inversion h end. }
-  2: { match goal with H : HInd _ _ = HConstruct _ _ _ |- _ => discriminate H end. }
+  all: try (match goal with H : HInd _ _ = _ |- _ => discriminate H end).
   match goal with H : HInd _ _ = HInd _ _ |- _ => injection H as e1 e2; subst i0 u1 end.
   rename args0 into args_t, f into hvs, f0 into fr.
   destruct (node_view Γ _ U _ vs K0 args (fun zs T => ind_spine_nil Γ i u0 args_t zs T) sorted fr
@@ -529,7 +529,7 @@ Proof.
   destruct (L.view_holds env m P Γ w t _ _ held fixed vw) as [[vo] _].
   depelim vo.
   { match goal with h : L.head_of _ _ _ (HInd _ _) |- _ => inversion h end. }
-  2: { match goal with H : HInd _ _ = HConstruct _ _ _ |- _ => discriminate H end. }
+  all: try (match goal with H : HInd _ _ = _ |- _ => discriminate H end).
   match goal with H : HInd _ _ = HInd _ _ |- _ => injection H as e1 e2; subst end.
   match goal with hvs : Forall2 _ ?vs ?args, fr : L.frames_of _ _ (tInd _ _ ?args) ?K0 _ |- _ =>
     destruct (node_view Γ _ t T vs K0 a (fun zs T => ind_spine_nil Γ _ _ args zs T) typed fr split) as [-> ->];
@@ -545,7 +545,7 @@ Proof.
   destruct (L.view_holds env m P Γ w t _ _ held fixed vw) as [[vo] _].
   depelim vo.
   { match goal with h : L.head_of _ _ _ (HConstruct _ _ _) |- _ => inversion h end. }
-  1: { match goal with H : HConstruct _ _ _ = HInd _ _ |- _ => discriminate H end. }
+  all: try (match goal with H : HConstruct _ _ _ = _ |- _ => discriminate H end).
   match goal with H : HConstruct _ _ _ = HConstruct _ _ _ |- _ => injection H as e1 e2 e3; subst end.
   match goal with hvs : Forall2 _ ?vs ?args, fr : L.frames_of _ _ (tConstruct _ _ _ ?args) ?K0 _ |- _ =>
     destruct (node_view Γ _ t T vs K0 a (fun zs T => construct_spine_nil Γ _ _ _ args zs T) typed fr split) as [-> ->];
@@ -944,8 +944,9 @@ Proof.
   intros held [m fixed] vw.
   destruct (L.view_holds env m P Γ w t _ _ held fixed vw) as [[vo] _].
   depelim vo.
-  2,3: match goal with H : _ |- _ => discriminate H end.
-  match goal with h : L.head_of _ _ ?x (HFix _ _) |- _ => inversion h; subst end.
+  { match goal with h : L.head_of _ _ _ (HFix _ _) |- _ => inversion h end. }
+  1,2: match goal with H : _ |- _ => discriminate H end.
+  try match goal with H : HFix _ _ = HFix _ _ |- _ => injection H as e1 e2; subst end.
   match goal with bo : block_of Γ _ ?ds, tx : typing _ _ (tFix ?ds _) ?B, hx : holds P Γ _ (tFix ?ds _),
     fr : frames_of Γ (tFix ?ds _) _ _ |- _ => exact (sq (ds; (B; (tx, (bo, (hx, fr)))))) end.
 Qed.
@@ -958,7 +959,7 @@ Proof.
   intros held [m fixed] vw.
   destruct (L.view_holds env m P Γ w t _ _ held fixed vw) as [[vo] _].
   depelim vo.
-  2,3: match goal with H : _ |- _ => discriminate H end.
+  2,3,4: match goal with H : _ |- _ => discriminate H end.
   match goal with h : L.head_of _ _ ?x (HCoFix _ _) |- _ => inversion h; subst end.
   match goal with bo : block_of Γ _ ?ds, tx : typing _ _ (tCoFix ?ds _) ?B, hx : holds P Γ _ (tCoFix ?ds _),
     fr : frames_of Γ (tCoFix ?ds _) _ _ |- _ => exact (sq (ds; (B; (tx, (bo, (hx, fr)))))) end.

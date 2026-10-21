@@ -379,11 +379,13 @@ Lemma view_bottom P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (
 Proof.
   intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
   apply andb_prop in isplain as [_ pk].
-  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr
+    |mfix mfix' idx Bx K hv fr blk tx hold flo].
   - rw (frames_bottom _ _ _ _ _ fr pk).
     destruct hx; cbn; try exact I; try (split; [assumption|reflexivity]); try reflexivity; eauto 7.
   - apply plain_app_frame in pk. rw (frames_bottom _ _ _ _ _ fr pk). cbn. eauto.
   - apply plain_app_frame in pk. rw (frames_bottom _ _ _ _ _ fr pk). cbn. eauto.
+  - rw (frames_bottom _ _ _ _ _ fr pk). cbn. eauto.
 Qed.
 
 (** On an atomic held term, the view is the term's own head with no frames
@@ -398,11 +400,13 @@ Lemma view_atomic P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (
 Proof.
   intros V isplain at0. unfold vplain in isplain. cbn [fst snd] in isplain.
   apply andb_prop in isplain as [_ pk].
-  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr
+    |mfix mfix' idx Bx K hv fr blk tx hold flo].
   - destruct (frames_atomic _ _ _ _ _ fr pk at0) as [-> <-].
     destruct hx; cbn; eauto; try (split; [eauto|reflexivity]); exact I.
   - apply plain_app_frame in pk. destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. reflexivity.
   - apply plain_app_frame in pk. destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. reflexivity.
+  - destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. exact I.
 Qed.
 
 Lemma plain_not_case h K : vplain declarations (h, K) = true -> not_case h.

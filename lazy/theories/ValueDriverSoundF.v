@@ -83,8 +83,10 @@ Qed.
 Lemma view_of_rigid_held {Γ t h K hv} : rigid_head h -> @L.view_of cf Σ declarations P Γ t h K hv ->
   ∑ x, holds P Γ hv x × frames_of Γ x K t.
 Proof.
-  intros r vo. destruct vo as [x B h K hv ho tx hx fr| | ]; [|cbn in r; contradiction|cbn in r; contradiction].
-  exact (x; (hx, fr)).
+  intros r vo. destruct vo as [x B h K hv ho tx hx fr| | |mfix mfix' idx B K hv fr bl tx hx fl];
+    [|cbn in r; contradiction|cbn in r; contradiction|].
+  - exact (x; (hx, fr)).
+  - exact (tFix mfix' idx; (hx, fr)).
 Qed.
 
 (** The walked frames on the head: the view's own derivation, split after
@@ -115,7 +117,7 @@ Proof.
   pose proof (held' := L.holds_lift env P Γ Δ w t held a wf).
   destruct (L.view P w) as [h K] eqn:view. cbn [fst snd] in vw, rigid. subst K.
   destruct (L.view_holds env m P (Γ ,,, Δ) w _ h _ held' fixed view) as [[vo] _].
-  destruct (SC.view_of_rigid P rigid vo) as [x0 [B [_ [_ fr]]]].
+  destruct (view_of_rigid_held rigid vo) as [x0 [_ fr]].
   replace (Kw ++ FCase ci u pars (Some inv) pn pred brs :: Kr')
     with (Kw ++ [FCase ci u pars (Some inv) pn pred brs] ++ Kr') in fr by reflexivity.
   destruct (SC.frames_split P fr) as [y [_ E]].
