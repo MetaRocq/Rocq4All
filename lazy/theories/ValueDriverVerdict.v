@@ -66,6 +66,7 @@ Proof.
   intros tels frames blocks compares types Γ Γv t0 u T U w0 w2 ok _ f2 left0 right m0 m2 computed.
   simpl in computed.
   destruct (L.whnf n P w0) as [w1|] eqn:again; [|discriminate].
+  apply vreject_true in computed.
   destruct (L.whnf_holds env n P Γ t0 T w0 w1 left0 m0 again) as [[t [m1 [conv0 _]]]].
   pose proof (fixed1 := L.whnf_idem P Γ t0 n w0 w1 m0 again).
   pose proof (f1 := ex_intro (fun k => L.whnf k P w1 = Some w1) n fixed1 : whnfd P w1).

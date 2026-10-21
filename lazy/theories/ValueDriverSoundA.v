@@ -291,8 +291,10 @@ Proof.
       * exact (unfold_one computed).
     + exact (unfold_one computed).
   - (* flex against rigid: one δ step on the flex side, then the loop *)
-    destruct lres as [[r|]|] eqn:el; [exact (left_ok r eq_refl computed)|discriminate|discriminate].
-  - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl computed)|discriminate|discriminate].
+    destruct lres as [[r|]|] eqn:el; [exact (left_ok r eq_refl computed)| |discriminate].
+    destruct (vplain _ && vplain _); discriminate.
+  - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl computed)| |discriminate].
+    destruct (vplain _ && vplain _); discriminate.
   - exact (rigids _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2 computed).
 Qed.
 
