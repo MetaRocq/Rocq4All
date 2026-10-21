@@ -1165,3 +1165,14 @@ Decisions taken without Fable (user's instruction), with their costs.
   in parallel: VGInject, VGFrozen, VGLoadTotal, VGHeadFixed, VGIdem →
   VGClosHolds → VGPlugHolds, VGViewHolds (after the v6.12 change) →
   `ValueLazy.v` (module + ascription).
+- **Spec finding F-prog (sent to main, 2026-10-21):** `unfold1_progress`
+  is false for an instance that shares the value's thunks: il2's thunks
+  capture their creation fuel (`mkthunk n`), the clause fixes `P` (hence
+  `vp_fuel`).  Counterexample: SN; `c a`, `c` bodied, forcing `a` needs
+  depth D; load at the least fuel whose δ-off whnf answers: `Taccu (TAid
+  c) [th_a]`, `th_a` captured below D; every `unfold1 n'` forces `th_a`
+  at its own fuel: `Tbot`.  Instance fixes cost a full traversal per
+  unfold (re-evaluate the readback, or re-fuel every thunk).  Proposed:
+  conclusion `unfold1 n P v <> Some None` (no SN), totality from the
+  driver's reload at a larger fuel.  Meanwhile: sharing `unfold1`, the
+  decline-free form proved.
