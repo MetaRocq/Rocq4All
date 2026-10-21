@@ -10,8 +10,10 @@
     recursive call is on a recursive argument of the constructor, possibly
     applied, as in [Acc].  A deep match, a [let] or a call on the argument
     itself are rejected, as are a definition whose type is not a product over
-    the inductive and every cofixpoint.  The annotations other than the types
-    of the definitions are dummies: the guard does not read them. *)
+    the inductive and every cofixpoint, and a match at another universe
+    instance than the type of its scrutinee, or with a propositional return
+    type for a non-propositional definition.  The other annotations are
+    dummies: the guard does not read them. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -63,10 +65,12 @@ Definition pred_of (ind : kername) :=
   {| pparams := []; pindices := []; psort := g_sort; puinst := g_inst;
      pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}.
 
-(** [match c with O => zero | S m => s end]; [m] is [tRel 0] in [s]. *)
-Definition case_nat c s :=
-  tCase (mk_case_info (mkInd nat_kn 0) 0 Relevant) (pred_of nat_kn) c
+(** [match c with O => zero | S m => s end] at the predicate [p]; [m] is
+    [tRel 0] in [s]. *)
+Definition case_nat_at p c s :=
+  tCase (mk_case_info (mkInd nat_kn 0) 0 Relevant) p c
     [mk_branch [] zero; mk_branch [vass g_name g_sort natT] s].
+Definition case_nat := case_nat_at (pred_of nat_kn).
 
 (** [match c with mk h => s end]; [h] is [tRel 0] in [s]. *)
 Definition case_acc c s :=
@@ -147,6 +151,25 @@ Proof. vm_compute. reflexivity. Qed.
 Definition through_let :=
   fix1 0 (lam (case_nat (tRel 0) (letin (tRel 0) (app (tRel 3) (tRel 0))))).
 Example guard_rejects_let : accepts Fix through_let = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [structural] with a match at a universe instance the type of [n] does
+    not have. *)
+Definition other_instance :=
+  fix1 0 (lam (case_nat_at {| pparams := []; pindices := []; psort := g_sort;
+                              puinst := Instance.of_level_instance [Level.lzero];
+                              pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}
+                 (tRel 0) (app (tRel 2) (tRel 0)))).
+Example guard_rejects_other_instance : accepts Fix other_instance = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [structural] with a match whose return type is a proposition, while the
+    result type [nat] of the definition is not. *)
+Definition propositional_match :=
+  fix1 0 (lam (case_nat_at {| pparams := []; pindices := []; psort := sProp; puinst := g_inst;
+                              pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}
+                 (tRel 0) (app (tRel 2) (tRel 0)))).
+Example guard_rejects_propositional_match : accepts Fix propositional_match = false.
 Proof. vm_compute. reflexivity. Qed.
 
 (** The type of the definition is not a product over the inductive. *)

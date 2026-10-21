@@ -126,6 +126,11 @@ Lemma to_extended_list_inst_context s Γ :
   to_extended_list (inst_context s Γ) = to_extended_list Γ.
 Proof. rw /to_extended_list /to_extended_list_k /inst_context reln_fold //. Qed.
 
+Lemma inst_lift_up a k g t : inst (up (a + k) g) (lift a k t) = lift a k (inst (up k g) t).
+Proof.
+  rw (inst_ext _ _ (@up_Upn (a + k) g)) (inst_ext _ _ (@up_Upn k g)). apply inst_lift.
+Qed.
+
 (** ** The shape of an instantiated definition *)
 
 Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
@@ -135,6 +140,8 @@ Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
      fs_tele := inst_context σ sh.(fs_tele);
      fs_rest := inst_context (up k σ) sh.(fs_rest);
      fs_B := inst (up k σ) sh.(fs_B); fs_sB := sh.(fs_sB);
+     fs_pars := map (inst (up (#|sh.(fs_rest)| + k) σ)) sh.(fs_pars); fs_u := sh.(fs_u);
+     fs_core := inst (up (#|sh.(fs_rest)| + k) σ) sh.(fs_core); fs_score := sh.(fs_score);
      fs_ci := sh.(fs_ci);
      fs_p := inst_predicate (up (#|sh.(fs_rest)| + k + n) σ) sh.(fs_p);
      fs_brs := map (inst_branch (up (#|sh.(fs_rest)| + k + n) σ)) sh.(fs_brs) |}.
@@ -177,13 +184,13 @@ Proof.
   destruct (strip_lambdas (S (rarg d)) (dbody d)) as [body|] eqn:eb; cbn [obind]; [|intros; discriminate].
   rw (strip_lambdas_inst _ (up n σ) _ _ eb). cbn [obind].
   destruct (peel_lambdas body) as [nrest core] eqn:ep.
-  destruct (strip_prods nrest T2) as [[Δr B']|] eqn:er; cbn [obind]; [|intros; discriminate].
-  have hr := strip_prods_length _ _ _ _ er.
+  destruct (strip_prods_s nrest T2 sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|intros; discriminate].
+  have hr := strip_prods_s_length _ _ _ _ _ _ er.
   destruct core as [| | | | | | | | | | | ci p c brs | | | |]; try (intros; discriminate).
   destruct c as [i| | | | | | | | | | | | | | |]; try (intros; discriminate).
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|intros; discriminate].
   rw (peel_lambdas_inst _ _ _ _ _ _ _ ep). cbn [obind].
-  rw (strip_prods_inst _ _ _ _ _ er). cbn [obind inst].
+  rw (strip_prods_s_inst _ _ _ _ _ _ _ er). cbn [obind inst].
   move/andP: (eci) => [/Nat.eqb_eq ei _]. rw up_up_lt; [lia|].
   rw eci.
   intros [= <-] _. f_equal. rw /inst_shape /=. len. rw hlen hr.
@@ -192,6 +199,11 @@ Proof.
   - rw inst_context_snoc hlen /snoc /map_decl /vass /=. do 3 f_equal. apply map_ext => x. apply inst_ext, up_Upn.
   - apply inst_context_ext_pw. intros j. rw (up_up _ _ _ j) //.
   - rw inst_up_up //.
+  - rw firstn_map !map_map. apply map_ext => x.
+    rw (inst_ext (up (nrest + S (rarg d)) σ) (up (S nrest + 0) (up (rarg d) σ))).
+    { intros j. rw (up_up _ _ _ j). f_equal. lia. }
+    rw inst_lift_up (inst_ext _ _ (up_0 _)) //.
+  - rw inst_up_up. apply inst_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
   - apply inst_predicate_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
   - apply map_ext => br. apply inst_branch_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
 Qed.
@@ -200,11 +212,6 @@ Qed.
 
 Lemma up_up_eq a b c s : b + c = a -> up a s ≐1 up b (up c s).
 Proof. intros h i. rw (up_up b c s i) h //. Qed.
-
-Lemma inst_lift_up a k g t : inst (up (a + k) g) (lift a k t) = lift a k (inst (up k g) t).
-Proof.
-  rw (inst_ext _ _ (@up_Upn (a + k) g)) (inst_ext _ _ (@up_Upn k g)). apply inst_lift.
-Qed.
 
 Lemma inst_subst0_up f S t : inst f (subst S 0 t) = subst (map (inst f) S) 0 (inst (up #|S| f) t).
 Proof.
@@ -591,6 +598,19 @@ Proof.
   cbn [map]. rw Nat.add_0_r //.
 Qed.
 
+Lemma inst_motive_return nidx nrest j σ t : S nidx <= j ->
+  inst (up (S nidx + (nrest + j)) σ) (motive_return nidx nrest t) =
+  motive_return nidx nrest (inst (up (nrest + j) σ) t).
+Proof.
+  intros hj. rw /motive_return inst_subst0_up. f_equal.
+  - rw map_app !map_map. f_equal; apply map_ext_in => i hi; apply in_seq in hi; cbn;
+      rw up_lt //; lia.
+  - rw length_app !length_map !length_seq.
+    rw (inst_ext _ (up ((nrest + S nidx + S nidx) + (nrest + S nidx)) (up (j - S nidx) σ))).
+    { intros i. rw !(up_up _ _ _ i). f_equal. lia. }
+    rw inst_lift_up. f_equal. apply inst_ext. intros i. rw (up_up _ _ _ i). f_equal. lia.
+Qed.
+
 Lemma def_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} kn mdecl
     nfix shapes sh obs σ nF :
   lookup_env Σ kn = Some (InductiveDecl mdecl) -> sh.(fs_ind).(inductive_mind) = kn ->
@@ -613,28 +633,30 @@ Proof.
   rw hc. len.
   intros h. apply obind_Some in h as [pars [hpars h]].
   apply obind_Some in h as [inds [hinds h]].
-  apply obind_Some in h as [ret [hret h]].
   cbn [map_predicate_shift pparams pindices preturn pcontext psort puinst].
   rw (abstract_inst_list _ _ _ _ _ hpars) /= (abstract_inst_list _ _ _ _ _ hinds) /=.
-  have hr := abstract_inst (#|fs_rest sh| + #|fs_tele sh|) nfix 0 no_call no_call σ (fun _ _ _ _ (h : no_call _ _ _ = Some _) => match h with eq_refl => I end)
-    (preturn (fs_p sh)) #|pcontext (fs_p sh)| [] ret hret.
-  cbn [map] in hr.
-  rw (inst_ext (up #|pcontext (fs_p sh)| (up ((#|fs_rest sh| + #|fs_tele sh|) + nfix) σ))
-               (up (#|pcontext (fs_p sh)| + (#|fs_rest sh| + #|fs_tele sh|) + nfix) σ)).
-  { intros j. rw (up_up _ _ _ j) Nat.add_assoc //. }
-  rw hr /=.
+  set (T := #|fs_rest sh| + #|fs_tele sh|).
+  destruct ((pars == fs_pars sh) && _ && _ && _) eqn:hk in h; [|discriminate].
+  move/andP: hk => [/andP [/andP [hp hu] hn] hs].
+  rw (_ : (map (inst (up T σ)) pars == map (inst (up T σ)) (fs_pars sh)) = true).
+  { rw (eqb_eq _ _ hp). apply eqb_refl. }
+  rw hu hn hs /=.
   move/andP: hc => [/andP [_ hwfp] hwfb].
-  rw (combine_map_r (inst_branch (up ((#|fs_rest sh| + #|fs_tele sh|) + nfix) σ))).
-  set (p' := {| pparams := pars; pindices := inds; psort := psort (fs_p sh);
-                puinst := puinst (fs_p sh); pcontext := pcontext (fs_p sh); preturn := ret |}).
-  rw (_ : {| pparams := map (inst (up (#|fs_rest sh| + #|fs_tele sh|) σ)) pars;
-             pindices := map (inst (up (#|fs_rest sh| + #|fs_tele sh|) σ)) inds;
-             psort := psort (fs_p sh); puinst := puinst (fs_p sh);
+  rw (combine_map_r (inst_branch (up (T + nfix) σ))).
+  set (p' := {| pparams := pars; pindices := inds; psort := fs_score sh;
+                puinst := puinst (fs_p sh); pcontext := pcontext (fs_p sh);
+                preturn := motive_return (fs_nidx sh) #|fs_rest sh| (fs_core sh) |}).
+  rw (_ : {| pparams := map (inst (up T σ)) pars;
+             pindices := map (inst (up T σ)) inds;
+             psort := fs_score sh; puinst := puinst (fs_p sh);
              pcontext := pcontext (fs_p sh);
-             preturn := ret.[up (#|pcontext (fs_p sh)| + (#|fs_rest sh| + #|fs_tele sh|) + 0) σ] |} =
-          inst_predicate (up (#|fs_rest sh| + #|fs_tele sh|) σ) p').
-  { rw /p' /map_predicate_shift /=. f_equal. apply inst_ext. intros j.
-    rw (up_up _ _ _ j) Nat.add_0_r //. }
+             preturn := motive_return (fs_nidx sh) #|fs_rest sh| (inst (up T σ) (fs_core sh)) |} =
+          inst_predicate (up T σ) p').
+  { rw /p' /map_predicate_shift /=. f_equal.
+    rw (inst_ext (up #|pcontext (fs_p sh)| (up T σ))
+                 (up (S (fs_nidx sh) + (#|fs_rest sh| + #|fs_tele sh|)) σ)).
+    { intros j. rw (up_up _ _ _ j) (proj1 (Nat.eqb_eq _ _) hn) //. }
+    rw inst_motive_return //. lia. }
   eapply (map_option_out_mapi_rel _ _ (fun '(a, b) => (a, inst_branch (up ((#|fs_rest sh| + #|fs_tele sh|) + nfix) σ) b)) _ _ 0 obs); [|exact h].
   intros i [cdecl br] ob hx. cbn [Nat.add].
   apply nth_error_combine_Some in hx as [hcd hbr].
