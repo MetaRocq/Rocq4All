@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol ModelFixType
   ConsistencySpec.
 
 (** * The interpretation of a global environment
@@ -19,7 +19,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     it. *)
 
 Module ModelGlobal (Import Z : IZFU).
-Include ModelFixSol.ModelFixSol Z.
+Include ModelFixType.ModelFixType Z.
 Import L.
 
 Set Default Goal Selector "!".
@@ -795,15 +795,14 @@ Proof.
     refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
 Qed.
 
-(** The blocks of fixpoints whose block hypotheses are provided: those
-    into propositions are solved by [fix_ok_prop_block]; the others are
-    still excluded by [em_finite]. *)
+(** The blocks of fixpoints whose block hypotheses and motive are
+    provided: they are solved by [fix_ok_block]; the others are still
+    excluded by [em_finite]. *)
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
        block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-       (forall k d sh, nth_error mfix k = Some d -> nth_error (bf_shapes _ _ _ bf) k = Some sh ->
-          proprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype))) + unit.
+       block_motive mfix (bf_shapes _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
@@ -841,9 +840,12 @@ Proof.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
   - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
-    + apply (fix_ok_prop_block (Σ, φ) _ (genv_of_ok _)); [| | |exact hp|exact hh].
+    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | |exact hp|exact hh].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
+      * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
+      * intros ind mdecl idecl u v args x hd hinf hx.
+        destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[_ [h _]]]. exact h.
       * intros kn mdecl u v P hd hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
         exact h.
     + exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
