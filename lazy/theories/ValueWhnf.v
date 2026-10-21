@@ -362,4 +362,74 @@ Proof.
   exact (cumul_Trans typing Σ Γ Conv _ _ _ A cl c (cumul_Trans typing Σ Γ Conv _ _ _ A cl c1 c2)).
 Qed.
 
+Lemma held_typed P Γ v t : holds P Γ v t -> ∥ ∑ B, typing Σ Γ t B ∥.
+Proof.
+  intros Hh. pose proof HS as (wfΣ & hInj & _).
+  destruct Hh as [_ [_ [[Hr] _]]]. destruct (rep_c_conv wfΣ hInj Hr) as (r & B & _ & _ & c).
+  constructor. exists B. exact (snd (cumul_typing wfΣ _ _ _ _ _ c)).
+Qed.
+
+Lemma held_twf P Γ v t : holds P Γ v t ->
+  ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v.
+Proof. intros [_ [Hw _]]. exact Hw. Qed.
+
+Lemma vloop_holds P Γ t A : forall k w u v',
+  typing Σ Γ t A -> holds P Γ w u -> ILLazyInv.is_thunk w = false -> cumulSpec0 typing Σ Γ Conv t u A ->
+  vloop k P w = Some v' ->
+  ILLazyInv.is_thunk v' = false /\
+  ∥ ∑ u', holds P Γ v' u' × cumulSpec0 typing Σ Γ Conv t u' A ×
+      (EngineSpec.whnf_s Σ Γ u' × (vcofix_head Σ Γ u' -> False)) ∥.
+Proof.
+  pose proof HS as (wfΣ & hInj & _).
+  induction k as [|k IH]; intros w u v' ht Hh Hnt c E; [discriminate|].
+  pose proof (snd (cumul_typing wfΣ _ _ _ _ _ c)) as hu.
+  pose proof (wf_local_closed_context (typing_wf_local ht)) as cl.
+  cbn [vloop] in E. destruct (vstep P w) as [[w'|]|] eqn:Es; [|injection E as <-|discriminate].
+  - destruct (vstep_next P Γ w u A w' hu Hh Es) as [Hnt' [(u2 & Hh2 & c2)]].
+    exact (IH w' u2 v' ht Hh2 Hnt' (cumul_Trans typing Σ Γ Conv _ _ _ A cl c c2) E).
+  - split; [exact Hnt|].
+    destruct (vstep_exit P Γ w u A hu Hh Hnt Es) as [(u0 & Hh0 & c0 & hx)].
+    constructor. exists u0. split; [exact Hh0|]. split; [exact (cumul_Trans typing Σ Γ Conv _ _ _ A cl c c0)|exact hx].
+Qed.
+
+(** **VL1 for the instance's [whnf].** *)
+Theorem whnfc_holds : forall n P Γ t A v v',
+  typing Σ Γ t A -> holds P Γ v t -> vwhnfc n P v = Some v' ->
+  ILLazyInv.is_thunk v' = false /\
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A ×
+      (EngineSpec.whnf_s Σ Γ u × (vcofix_head Σ Γ u -> False)) ∥.
+Proof.
+  intros n P Γ t A v v' ht Hh E. unfold vwhnfc in E.
+  destruct (vwhnf' n P v) as [w|] eqn:Ew; [|discriminate].
+  destruct (whnf_holds HS n P Γ t A v w ht Hh Ew) as [(u & Hh1 & c & _)].
+  pose proof (ValueView.whnf_fixed_not_thunk (whnf_idem P Γ t n v w Hh Ew)) as Hnt.
+  exact (vloop_holds P Γ t A (S n) w u v' ht Hh1 Hnt c E).
+Qed.
+
+Theorem whnfc_idem : forall P Γ t n v v', holds P Γ v t -> vwhnfc n P v = Some v' -> vwhnfc n P v' = Some v'.
+Proof.
+  intros P Γ t n v v' Hh E. destruct (held_typed P Γ v t Hh) as [[B ht]].
+  destruct (whnfc_holds n P Γ t B v v' ht Hh E) as [Hnt [(u & Hh' & _)]].
+  unfold vwhnfc in E |- *. destruct (vwhnf' n P v) as [w|]; [|discriminate].
+  pose proof (vloop_exit _ _ _ _ E) as Ex.
+  assert (Ef : vwhnf' n P v' = Some v').
+  { unfold vwhnf', vwhnf. pose proof (held_twf P Γ v' u Hh') as Hw.
+    destruct v'; cbn in Hnt |- *; try discriminate; try reflexivity. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw). }
+  rewrite Ef. cbn [vloop]. rewrite Ex. reflexivity.
+Qed.
+
 End Holds.
+
+(** Fuel: the forcing does not read [n] and the loop's values do not
+    depend on it (every suspension runs at the program's fuel), so a
+    bigger [n] gives the same value. *)
+Theorem whnfc_mono_eq n n' P v v' : n <= n' -> vwhnfc n P v = Some v' -> vwhnfc n' P v = Some v'.
+Proof.
+  intros Hn. unfold vwhnfc, vwhnf', vwhnf. cbv zeta. destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)); [intros E; discriminate|].
+  apply vloop_mono. lia.
+Qed.
+
+Theorem whnfc_mono : forall n n' P d v v' u,
+  n <= n' -> vwhnfc n P v = Some v' -> vdec P d v' = Some u ->
+  exists v'', vwhnfc n' P v = Some v'' /\ vdec P d v'' = Some u.
+Proof. intros n n' P d v v' u Hn E Ed. exists v'. split; [exact (whnfc_mono_eq n n' P v v' Hn E)|exact Ed]. Qed.
