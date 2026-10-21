@@ -2076,8 +2076,8 @@ Lemma fix_prems_obligations_headok {cf : checker_flags} (Σ : global_env_ext) (g
   forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
   All (fun ob => Box (headok g v γ (ob_pi ob))) obs.
 Proof.
-  intros (_ & _ & _ & _ & _ & hobs) ho v γ hv hγ. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
-  eapply All_impl; [exact hobs|]. intros ob [_ [_ [_ hm]]].
+  intros hp ho v γ hv hγ.
+  eapply All_impl; [exact (fix_prems_obligation_types Σ g Γ mfix obs hp ho)|]. intros ob [_ [_ [_ hm]]].
   destruct hm as [_ h]. constructor. exact (h v γ hv hγ).
 Qed.
 
