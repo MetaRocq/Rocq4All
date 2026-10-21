@@ -3,6 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-21: staged principal inference and joint reader progress.**
+`TemplateStagedPrincipalReaders` implements the existing principal-reader model
+against staged declarations, including completed case and projection metadata.
+The certified neutral/spine readers and principal simulation induction retain
+the existing certificate order and reuse its generic proofs. Six executions
+cover case inference, dependent projections, inferred-type exposure and pending
+shadowing. Together with staged head progress this closes the reader and head
+components; comparison progress remains a premise. Full staged comparison,
+structural checker integration and the constructor/positivity worker are still
+unfinished.
+
 **2026-10-21: staged reduction and retained head progress.**
 `TemplateStagedReduction` proves primitive contractions, typed case congruence,
 constructor iota, singleton elimination and certified weak-head endpoints over
