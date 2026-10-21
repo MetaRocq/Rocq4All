@@ -227,18 +227,19 @@ Proof.
 Qed.
 
 Definition inst_ih s (e : ih_entry) : ih_entry :=
-  {| ih_pos := e.(ih_pos); ih_def := e.(ih_def); ih_nargs := e.(ih_nargs);
+  {| ih_pos := e.(ih_pos); ih_def := e.(ih_def);
      ih_tele := inst_context s e.(ih_tele); ih_sort := e.(ih_sort);
-     ih_body := inst (up #|e.(ih_tele)| s) e.(ih_body) |}.
+     ih_body := inst (up #|e.(ih_tele)| s) e.(ih_body);
+     ih_idx := map (inst (up #|e.(ih_tele)| s)) e.(ih_idx); ih_ysort := e.(ih_ysort) |}.
 
-Lemma ih_entry_for_inst npars nidx nB m q nargs Δ sI i u args' k' sh σ T nF n :
+Lemma ih_entry_for_inst npars nidx nB m q Δ sI i u args' k' sh σ T nF n :
   m < nB -> #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF -> T = 1 + nidx + nF ->
   sh.(fs_nidx) + npars = #|args'| ->
   let sm := up (nB - S m + T) σ in
-  ih_entry_for npars nidx nB m q nargs (inst_context sm Δ) sI
+  ih_entry_for npars nidx nB m q (inst_context sm Δ) sI
     (tInd i u (map (inst (up #|Δ| sm)) args')) (map (inst (up #|Δ| sm)) args') k'
     (inst_shape σ n sh) =
-  inst_ih (up (T + nB + q) σ) (ih_entry_for npars nidx nB m q nargs Δ sI (tInd i u args') args' k' sh).
+  inst_ih (up (T + nB + q) σ) (ih_entry_for npars nidx nB m q Δ sI (tInd i u args') args' k' sh).
 Proof.
   intros hm htele hT hidx sm.
   rw /ih_entry_for /inst_ih /inst_shape /=. len. f_equal.
@@ -278,20 +279,25 @@ Proof.
                    (up ((#|Δ| + q + nB + 1 + nidx) + S (fs_nidx sh)) (up nF σ))).
       { intros j. rw /f !(up_up _ _ _ j). f_equal. cbn [length]. rw List.length_rev length_map length_skipn. lia. }
       rw inst_lift_up. f_equal. apply inst_ext. intros j. rw (up_up _ _ _ j) htele. f_equal; lia.
+  - (* the indices *)
+    rw !map_map skipn_map map_map. apply map_ext => x.
+    rw (inst_ext (up #|Δ| (up (T + nB + q) σ)) (up ((m + 1 + q) + #|Δ|) sm)).
+    { intros j. rw /sm !(up_up _ _ _ j). f_equal. lia. }
+    now rw inst_lift_up.
 Qed.
 
 Definition inst_ihs σ (base : nat) (ihs : list ih_entry) (q : nat) : list ih_entry :=
   mapi_rec (fun q' e => inst_ih (up (base + q') σ) e) ihs q.
 
-Lemma ih_entries_for_inst npars nidx nB m nargs ind' Δ sI i u args' σ T nF n l k' q :
+Lemma ih_entries_for_inst npars nidx nB m ind' Δ sI i u args' σ T nF n l k' q :
   m < nB -> T = 1 + nidx + nF ->
   All (fun sh => #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF /\
                  (sh.(fs_ind) = ind' -> sh.(fs_nidx) + npars = #|args'|)) l ->
   let sm := up (nB - S m + T) σ in
-  ih_entries_for npars nidx nB m nargs ind' (inst_context sm Δ) sI
+  ih_entries_for npars nidx nB m ind' (inst_context sm Δ) sI
     (tInd i u (map (inst (up #|Δ| sm)) args')) (map (inst (up #|Δ| sm)) args') k'
     (map (inst_shape σ n) l) q =
-  inst_ihs σ (T + nB) (ih_entries_for npars nidx nB m nargs ind' Δ sI (tInd i u args') args' k' l q) q.
+  inst_ihs σ (T + nB) (ih_entries_for npars nidx nB m ind' Δ sI (tInd i u args') args' k' l q) q.
 Proof.
   intros hm hT hall sm.
   induction hall in k', q |- *; [reflexivity|].
@@ -299,7 +305,7 @@ Proof.
   cbn [fs_ind inst_shape].
   destruct (fs_ind x == ind') eqn:e.
   - cbn [mapi_rec inst_ihs]. rw /inst_ihs /= in IHhall. rw IHhall. f_equal.
-    rw (ih_entry_for_inst _ _ _ _ _ _ _ _ _ _ _ _ _ σ T nF n) //.
+    rw (ih_entry_for_inst _ _ _ _ _ _ _ _ _ _ _ _ σ T nF n) //.
     apply hidx. now apply/eqb_spec.
   - rw IHhall //.
 Qed.
@@ -330,7 +336,7 @@ Proof.
   destruct forallb eqn:hf; [|discriminate]. intros [= <-].
   rw forallb_map length_map.
   cbn [inst_shape fs_ind fs_nidx]. rw hf.
-  f_equal. rw -hlen. apply (ih_entries_for_inst _ _ _ _ _ _ _ _ _ _ _ _ _ nF); auto.
+  f_equal. rw -hlen. apply (ih_entries_for_inst _ _ _ _ _ _ _ _ _ _ _ _ nF); auto.
   eapply forallb_All in hf. eapply All_impl; [eapply All_mix; [exact htele|exact hf]|].
   cbn. intros sh [ht hi]. split; auto. intros he. move: hi. rw he eqb_refl.
   now move/Nat.eqb_eq.
@@ -366,17 +372,29 @@ Qed.
 
 Definition inst_annots σ (l : list app_annot) := map (map_annot_shift inst up σ) l.
 
-Lemma find_ih_inst σ base k nih m k' bargs rest l q t :
+Lemma find_ih_inst σ base k nih m k' spine idx bargs rest l q t :
   q + #|l| <= nih ->
-  find_ih k nih m k' bargs rest l q = Some t ->
-  find_ih k nih m k' (inst_annots (up (k + base + nih) σ) bargs)
+  find_ih k nih m k' spine idx bargs rest l q = Some t ->
+  find_ih k nih m k' (inst_annots (up (k + base + nih) σ) spine)
+    (map (inst (up (k + base + nih) σ)) idx) (inst_annots (up (k + base + nih) σ) bargs)
     (inst_annots (up (k + base + nih) σ) rest) (inst_ihs σ base l q) q =
   Some (inst (up (k + base + nih) σ) t).
 Proof.
   induction l in q |- *; cbn [find_ih]; [discriminate|].
-  intros hq. rw /inst_ihs. cbn [mapi_rec find_ih inst_ih ih_pos ih_def ih_nargs].
+  intros hq. rw /inst_ihs. cbn [mapi_rec find_ih inst_ih ih_pos ih_def ih_tele ih_idx ih_sort ih_ysort].
   destruct ((ih_pos a =? m) && (ih_def a =? k')) eqn:e.
-  - rw /inst_annots length_map. destruct (#|bargs| =? ih_nargs a); [|discriminate].
+  - destruct ((#|bargs| =? #|ih_tele a|) && _ && _ && _) eqn:hc; [|discriminate].
+    move/andP: hc => [/andP [/andP [hn hidx] hsp] hba].
+    rw /inst_annots length_map inst_context_length hn !forallb_map.
+    cbn [map_annot_shift aa_scod]. rw hsp hba.
+    rw (_ : (map (inst (up (k + base + nih) σ)) idx == _) = true); [|cbn [andb]].
+    { rw (eqb_eq _ _ hidx) !map_map. apply/eqb_spec. apply map_ext => x.
+      rw inst_subst0_up map_rev !map_map. cbn [map_annot_shift aa_arg]. f_equal.
+      rw List.length_rev length_map (proj1 (Nat.eqb_eq _ _) hn).
+      rw (inst_ext (up #|ih_tele a| (up (k + base + nih) σ))
+                   (up ((k + nih - q) + #|ih_tele a|) (up (base + q) σ))).
+      { intros j. rw !(up_up _ _ _ j). f_equal. cbn in hq. lia. }
+      rw inst_lift_up //. }
     intros [= <-]. f_equal. rw inst_mkApps. cbn [inst ih_tele ih_sort ih_body].
     rw up_lt; [cbn in hq; lia|]. f_equal.
     rw map_app inst_app_spine. f_equal. len. f_equal.
@@ -393,16 +411,17 @@ Proof.
   - intros h. cbn in hq. apply (IHl (S q)); [lia|exact h].
 Qed.
 
-Lemma branch_call_inst σ nB nF nR nI T ihs k k' stk t :
+Lemma branch_call_inst σ nB nF nR nI nIs T ihs k k' stk t :
   T = 1 + nI + nF + nR ->
-  branch_call nB nF nR nI ihs k k' stk = Some t ->
-  branch_call nB nF nR nI (inst_ihs σ (nB + T) ihs 0) k k'
+  branch_call nB nF nR nI nIs ihs k k' stk = Some t ->
+  branch_call nB nF nR nI nIs (inst_ihs σ (nB + T) ihs 0) k k'
     (inst_annots (up (k + (nB + T) + #|ihs|) σ) stk) =
   Some (inst (up (k + (nB + T) + #|ihs|) σ) t).
 Proof.
   intros hT. set (τ := up (k + (nB + T) + #|ihs|) σ).
   rw /branch_call inst_ihs_length /inst_annots length_map.
-  destruct (#|stk| <=? nF + nI) eqn:hs; [discriminate|].
+  set (nI' := nth k' nIs 0).
+  destruct (#|stk| <=? nF + nI') eqn:hs; [discriminate|].
   set (fo := forallb _ (seq 0 nF)). destruct fo eqn:hfo; cbn [negb]; [|discriminate].
   rw (_ : forallb _ (seq 0 nF) = true).
   { apply forallb_forall. intros m hm. apply in_seq in hm.
@@ -410,7 +429,7 @@ Proof.
     rw nth_error_map. destruct (nth_error stk m) as [a|]; cbn; [|discriminate].
     intros ea. have ea2 := eqb_eq _ _ ea. rw ea2 /τ /=. rw up_lt; [lia|]. apply eqb_refl. }
   cbn [negb]. rw nth_error_map.
-  destruct (nth_error stk (nF + nI)) as [r|] eqn:hr; cbn [option_map]; [|discriminate].
+  destruct (nth_error stk (nF + nI')) as [r|] eqn:hr; cbn [option_map]; [|discriminate].
   destruct (decompose_app (aa_arg r)) as [hd bargs] eqn:hdec.
   destruct hd; try discriminate.
   have hra := decompose_app_inv hdec.
@@ -419,8 +438,9 @@ Proof.
   rw /τ up_lt.
   { move/andP: hrange => [_ /Nat.ltb_lt]. lia. }
   rw decompose_app_mkApps // hrange.
-  rw -map_skipn.
-  apply (find_ih_inst σ (nB + T) k #|ihs| _ _ _ _ ihs 0 t); [lia|exact h].
+  rw -map_skipn !firstn_map !map_map.
+  have h' := find_ih_inst σ (nB + T) k #|ihs| _ _ _ _ _ _ ihs 0 t ltac:(lia) h.
+  rw /inst_annots map_skipn map_map in h'. exact h'.
 Qed.
 
 (** ** The context of the induction hypotheses *)
@@ -520,11 +540,13 @@ Proof.
   rw /ih_entries. rw (ih_entries_from_inst _ _ _ _ _ σ T nF nfix _ _ _ hbr hall 0 0 ihs);
     [rw /T htele; lia|lia|exact hihs|]. cbn [obind].
   rw inst_ihs_length.
-  have hcall := branch_call_inst σ #|cstr_args cdecl| nF #|fs_rest sh| (fs_nidx sh) T ihs.
+  have hcall := branch_call_inst σ #|cstr_args cdecl| nF #|fs_rest sh| (fs_nidx sh)
+    (map fs_nidx shapes) T ihs.
   have ht' := abstract_inst (#|cstr_args cdecl| + T) nfix #|ihs|
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) ihs)
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh)
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map fs_nidx shapes) ihs)
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map fs_nidx shapes)
        (inst_ihs σ (#|cstr_args cdecl| + T) ihs 0)) σ _ (bbody br) 0 [] t ht.
+  rw (_ : map fs_nidx (map (inst_shape σ nfix) shapes) = map fs_nidx shapes); [rw map_map //|].
   forward ht'.
   { intros k k' stk t0 hc. rw hnf in hc |- *. apply hcall; [rw /T htele; lia|exact hc]. }
   rw (Nat.add_comm T #|cstr_args cdecl|).

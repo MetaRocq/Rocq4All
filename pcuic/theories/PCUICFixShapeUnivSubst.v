@@ -203,6 +203,9 @@ End AbstractSI.
 
 (** ** Induction hypotheses under universe instantiation *)
 
+Lemma subst_instance_context_length u (Γ : context) : #|subst_instance u Γ| = #|Γ|.
+Proof. rw /subst_instance /= /subst_instance_context /map_context_su length_map //. Qed.
+
 Section IHSI.
   Context (u : Instance.t).
 
@@ -218,15 +221,16 @@ Section IHSI.
   Qed.
 
   Definition si_ih (e : ih_entry) : ih_entry :=
-    {| ih_pos := e.(ih_pos); ih_def := e.(ih_def); ih_nargs := e.(ih_nargs);
+    {| ih_pos := e.(ih_pos); ih_def := e.(ih_def);
        ih_tele := subst_instance u e.(ih_tele); ih_sort := subst_instance_sort u e.(ih_sort);
-       ih_body := subst_instance u e.(ih_body) |}.
+       ih_body := subst_instance u e.(ih_body);
+       ih_idx := map (subst_instance u) e.(ih_idx); ih_ysort := subst_instance_sort u e.(ih_ysort) |}.
 
-  Lemma ih_entry_for_si npars nidx nB m q nargs Δ sI i u' args' k' sh :
-    ih_entry_for npars nidx nB m q nargs (subst_instance u Δ) (subst_instance_sort u sI)
+  Lemma ih_entry_for_si npars nidx nB m q Δ sI i u' args' k' sh :
+    ih_entry_for npars nidx nB m q (subst_instance u Δ) (subst_instance_sort u sI)
       (tInd i (subst_instance u u') (map (subst_instance u) args')) (map (subst_instance u) args')
       k' (si_shape u sh) =
-    si_ih (ih_entry_for npars nidx nB m q nargs Δ sI (tInd i u' args') args' k' sh).
+    si_ih (ih_entry_for npars nidx nB m q Δ sI (tInd i u' args') args' k' sh).
   Proof.
     rw /ih_entry_for /si_ih /si_shape /=. len. f_equal.
     - rw subst_instance_lift_context //.
@@ -242,17 +246,18 @@ Section IHSI.
       + change (subst_instance u (List.rev ?l)) with (map (subst_instance u) (List.rev l)).
         rw map_rev map_map -map_skipn map_map. f_equal. apply map_ext => x.
         rw subst_instance_lift //.
+    - rw -map_skipn !map_map. apply map_ext => x. rw subst_instance_lift //.
   Qed.
 End IHSI.
 
 Section IHSI2.
   Context (u : Instance.t).
 
-  Lemma ih_entries_for_si npars nidx nB m nargs ind' Δ sI i u' args' l k' q :
-    ih_entries_for npars nidx nB m nargs ind' (subst_instance u Δ) (subst_instance_sort u sI)
+  Lemma ih_entries_for_si npars nidx nB m ind' Δ sI i u' args' l k' q :
+    ih_entries_for npars nidx nB m ind' (subst_instance u Δ) (subst_instance_sort u sI)
       (tInd i (subst_instance u u') (map (subst_instance u) args')) (map (subst_instance u) args')
       k' (map (si_shape u) l) q =
-    map (si_ih u) (ih_entries_for npars nidx nB m nargs ind' Δ sI (tInd i u' args') args' k' l q).
+    map (si_ih u) (ih_entries_for npars nidx nB m ind' Δ sI (tInd i u' args') args' k' l q).
   Proof.
     induction l in k', q |- *; [reflexivity|]. cbn [map ih_entries_for].
     cbn [si_shape fs_ind]. destruct (fs_ind a == ind'); [|apply IHl].
@@ -298,28 +303,46 @@ Section IHSI2.
       rw (ih_entries_at_si _ _ _ _ _ _ _ d _ _ hh) /=. rw map_app //.
   Qed.
 
-  Lemma find_ih_si k nih m k' bargs rest l q t :
-    find_ih k nih m k' bargs rest l q = Some t ->
-    find_ih k nih m k' (map (subst_instance u) bargs) (map (subst_instance u) rest)
+  Lemma forallb_scod_si (l : list app_annot) s :
+    forallb (fun a => Sort.is_propositional (aa_scod a) ==
+                      Sort.is_propositional (subst_instance_sort u s)) (map (subst_instance u) l) =
+    forallb (fun a => Sort.is_propositional (aa_scod a) == Sort.is_propositional s) l.
+  Proof.
+    induction l as [|a l IH]; cbn; [reflexivity|]. rw IH.
+    change (aa_scod (subst_instance u a)) with (subst_instance_sort u (aa_scod a)).
+    rw !is_propositional_subst_instance_univ //.
+  Qed.
+
+  Lemma find_ih_si k nih m k' spine idx bargs rest l q t :
+    find_ih k nih m k' spine idx bargs rest l q = Some t ->
+    find_ih k nih m k' (map (subst_instance u) spine) (map (subst_instance u) idx)
+      (map (subst_instance u) bargs) (map (subst_instance u) rest)
       (map (si_ih u) l) q = Some (subst_instance u t).
   Proof.
     induction l in q |- *; cbn [find_ih map]; [discriminate|].
-    cbn [si_ih ih_pos ih_def ih_nargs].
+    cbn [si_ih ih_pos ih_def ih_tele ih_idx ih_sort ih_ysort].
     destruct ((ih_pos a =? m) && (ih_def a =? k')); [|apply IHl].
-    rw length_map. destruct (#|bargs| =? ih_nargs a); [|discriminate].
+    destruct ((#|bargs| =? #|ih_tele a|) && _ && _ && _) eqn:hc; [|discriminate].
+    move/andP: hc => [/andP [/andP [hn hidx] hsp] hba].
+    rw length_map subst_instance_context_length hn !forallb_scod_si hsp hba.
+    rw (_ : (map (subst_instance u) idx == _) = true); [|cbn [andb]].
+    { rw (eqb_eq _ _ hidx) !map_map. apply/eqb_spec. apply map_ext => x.
+      rw subst_instance_subst subst_instance_lift. f_equal.
+      rw /subst_instance /subst_instance_list map_rev !map_map //. }
     intros [= <-]. f_equal. rw subst_instance_mkApps. f_equal.
     change (subst_instance u (?a ++ ?b)) with (map (subst_instance u) (a ++ b)).
     rw map_app subst_instance_app_spine' subst_instance_lift_context subst_instance_lift.
     f_equal. len. f_equal. rw !map_map. apply map_ext => x. reflexivity.
   Qed.
 
-  Lemma branch_call_si nB nF nR nI ihs k k' stk t :
-    branch_call nB nF nR nI ihs k k' stk = Some t ->
-    branch_call nB nF nR nI (map (si_ih u) ihs) k k' (map (subst_instance u) stk) =
+  Lemma branch_call_si nB nF nR nI nIs ihs k k' stk t :
+    branch_call nB nF nR nI nIs ihs k k' stk = Some t ->
+    branch_call nB nF nR nI nIs (map (si_ih u) ihs) k k' (map (subst_instance u) stk) =
     Some (subst_instance u t).
   Proof.
     rw /branch_call !length_map.
-    destruct (#|stk| <=? nF + nI); [discriminate|].
+    set (nI' := nth k' nIs 0).
+    destruct (#|stk| <=? nF + nI'); [discriminate|].
     set (fo := forallb _ (seq 0 nF)). destruct fo eqn:hfo; cbn [negb]; [|discriminate].
     rw (_ : forallb _ (seq 0 nF) = true).
     { apply forallb_forall. intros m hm.
@@ -329,7 +352,7 @@ Section IHSI2.
       change (aa_arg (subst_instance u a)) with (subst_instance u (aa_arg a)).
       rw ea2. apply eqb_refl. }
     cbn [negb]. rw nth_error_map.
-    destruct (nth_error stk (nF + nI)) as [r|]; cbn [option_map]; [|discriminate].
+    destruct (nth_error stk (nF + nI')) as [r|]; cbn [option_map]; [|discriminate].
     destruct (decompose_app (aa_arg r)) as [hd bargs] eqn:hdec.
     destruct hd; try discriminate.
     have hra := decompose_app_inv hdec.
@@ -337,8 +360,8 @@ Section IHSI2.
     intros h.
     change (aa_arg (subst_instance u r)) with (subst_instance u (aa_arg r)).
     rw hra subst_instance_mkApps. cbn [subst_instance subst_instance_constr].
-    rw decompose_app_mkApps // hrange -map_skipn.
-    now apply find_ih_si.
+    rw decompose_app_mkApps // hrange -map_skipn !firstn_map !map_map.
+    have h' := find_ih_si _ _ _ _ _ _ _ _ _ _ _ h. rw !map_map map_skipn in h'. exact h'.
   Qed.
 
   Lemma ih_context_si brctx ihs :
@@ -359,9 +382,6 @@ End IHSI2.
 Definition si_ob u (ob : fix_obligation) : fix_obligation :=
   {| ob_ctx := subst_instance u ob.(ob_ctx); ob_term := subst_instance u ob.(ob_term);
      ob_type := subst_instance u ob.(ob_type); ob_sort := subst_instance_sort u ob.(ob_sort) |}.
-
-Lemma subst_instance_context_length u (Γ : context) : #|subst_instance u Γ| = #|Γ|.
-Proof. rw /subst_instance /= /subst_instance_context /map_context_su length_map //. Qed.
 
 Lemma branch_obligation_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} u kn mdecl idecl nfix
     shapes sh p' c cdecl br ob :
@@ -388,12 +408,14 @@ Proof.
     rw -e case_branch_context_length //. }
   intros h. apply obind_Some in h as [ihs [hihs h]].
   apply obind_Some in h as [t [ht [= <-]]].
+  rw (_ : map fs_nidx (map (si_shape u) shapes) = map fs_nidx shapes); [rw map_map //|].
   rw !subst_instance_context_length /ih_entries (ih_entries_from_si u _ _ _ _ _ _ _ 0 0 ihs) //.
   cbn [obind]. rw length_map ?subst_instance_context_length.
   have ht' := abstract_si u (#|cstr_args cdecl| + (#|fs_rest sh| + #|fs_tele sh|)) nfix #|ihs|
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) ihs)
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map (si_ih u) ihs))
-    (fun k k' stk t h => branch_call_si u _ _ _ _ _ k k' stk t h) _ 0 [] t ht.
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map fs_nidx shapes) ihs)
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map fs_nidx shapes)
+       (map (si_ih u) ihs))
+    (fun k k' stk t h => branch_call_si u _ _ _ _ _ _ k k' stk t h) _ 0 [] t ht.
   cbn [map] in ht'. rw ht'. cbn [obind]. rw /si_ob /=. f_equal. f_equal.
   - rw ih_context_si. rw /subst_instance /= /subst_instance_context /map_context_su !map_app //.
   - rw subst_instance_lift //.
