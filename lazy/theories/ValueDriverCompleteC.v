@@ -424,5 +424,217 @@ Proof.
     _ (SB.vctx_ok_block wfΣ hInj translated P Γ Γv _ m1 ds ok held1 hwf) m1 ds held1 m2 es held2 pairs bodies answer computed).
 Qed.
 
+(** ** The frames of two neutral spines *)
+
+(** Two frame lists on two holes, frame by frame, with the components
+    related as [declarative_neutral_agree] relates them ([dna_app]'s
+    arguments, [dna_proj]'s projection, [dna_case]'s predicate and
+    branches); the holes themselves are related by the walk. *)
+Inductive fagree (Γ : context) : term -> list (vframe L.value) -> term -> term -> list (vframe L.value) -> term -> Type :=
+| fa_nil x1 x2 : fagree Γ x1 [] x1 x2 [] x2
+| fa_app x1 x2 vs ws zs1 zs2 K1 K2 t u :
+    Forall2 (fun v a => holds P Γ v a) vs (map aa_arg zs1) ->
+    Forall2 (fun v a => holds P Γ v a) ws (map aa_arg zs2) ->
+    All2 (fun a b => ∑ A, cumulSpec0 typing Σ Γ Conv a b A) (map aa_arg zs1) (map aa_arg zs2) ->
+    fagree Γ (mkApps x1 zs1) K1 t (mkApps x2 zs2) K2 u ->
+    fagree Γ x1 (FApp vs :: K1) t x2 (FApp ws :: K2) u
+| fa_proj x1 x2 p u1 pars1 s1 u2 pars2 s2 K1 K2 t u :
+    fagree Γ (tProj p u1 pars1 s1 x1) K1 t (tProj p u2 pars2 s2 x2) K2 u ->
+    fagree Γ x1 (FProj p :: K1) t x2 (FProj p :: K2) u
+| fa_case x1 x2 ci p p' brs brs' mdecl idecl pars inv pred bvs pars' inv' pred' bvs' typs K1 K2 t u :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_of Γ ci p brs mdecl idecl pars inv pred bvs ->
+    case_of Γ ci p' brs' mdecl idecl pars' inv' pred' bvs' ->
+    compare_sort Σ Conv p.(psort) p'.(psort) ->
+    cumul_predicate conv (compare_universe Σ Conv) Γ p p'
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) p.(psort) ->
+    cumul_branches conv Γ p brs brs' typs ->
+    fagree Γ (tCase ci p x1 brs) K1 t (tCase ci p' x2 brs') K2 u ->
+    fagree Γ x1 (FCase ci p.(puinst) pars (Some inv) (map decl_name p.(pcontext)) pred bvs :: K1) t
+      x2 (FCase ci p'.(puinst) pars' (Some inv') (map decl_name p'.(pcontext)) pred' bvs' :: K2) u.
+
+Lemma fagree_frames {Γ x1 K1 t x2 K2 u} : fagree Γ x1 K1 t x2 K2 u ->
+  frames_of Γ x1 K1 t × frames_of Γ x2 K2 u.
+Proof.
+  induction 1 as [x1 x2|x1 x2 vs ws zs1 zs2 K1 K2 t u h1 h2 _ _ [f1 f2]
+    |x1 x2 p u1 pars1 s1 u2 pars2 s2 K1 K2 t u _ [f1 f2]
+    |x1 x2 ci p p' brs brs' mdecl idecl pars inv pred bvs pars' inv' pred' bvs' typs K1 K2 t u hd c1 c2 _ _ _ _ [f1 f2]].
+  - split; constructor.
+  - split; econstructor; eassumption.
+  - split; econstructor; eassumption.
+  - split; econstructor; eassumption.
+Qed.
+
+Definition lc_frames (fuel : nat) : Prop :=
+  forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U answer, vctx_ok P Γv Γ ->
+  vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
+  typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
+  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+
+(** [lc_frames] on two case frames ahead (part C2). *)
+Definition lc_case_frames (fuel : nat) : Prop :=
+  forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U answer, SC.case_pair K1 K2 -> vctx_ok P Γv Γ ->
+  vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
+  typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
+  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+
+(** [lc_frames] with the type value held at a term convertible to the
+    hole's type. *)
+Lemma lc_frames_at_origin n (frames : lc_frames n) Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F F' X c t u T U answer :
+  vctx_ok P Γv Γ -> vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
+  typing Σ Γ x1 F -> holds P Γ ty F' -> cumulSpec0 typing Σ Γ Conv F F' X ->
+  cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
+  vframes declarations universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+Proof.
+  intros ok walk nk x1F mty FF' x12 heldc x1c fa tT uU computed.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
+  pose proof (FF := conv_retarget (wfΣ := wfΣ) FF' sortedF).
+  pose proof (x1F' := typing_conv_type wfΣ x1F FF).
+  exact (frames Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F' c t u T U answer ok walk nk x1F' mty
+    (conv_retarget (wfΣ := wfΣ) x12 x1F') heldc (conv_retarget (wfΣ := wfΣ) x1c x1F') fa tT uU computed).
+Qed.
+
+Theorem lc_frames_step n :
+  @lv_reduce cf Σ declarations oracle P n ->
+  @lv_args cf Σ declarations oracle P n ->
+  lc_args n -> lc_frames n -> lc_case_frames (S n) -> lc_frames (S n).
+Proof.
+  intros reduce sargs args frames cases Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U answer
+    ok walk nk x1F mty agreed heldc x1c [fa] tT uU computed.
+  pose proof (ptyped := SC.proj_type_typed_holds wfΣ).
+  destruct fa as [x1 x2|x1 x2 xs ys zs1 zs2 K1 K2 t u m1 m2 pairs fa
+    |x1 x2 p u1 pars1 s1 u2 pars2 s2 K1 K2 t u fa
+    |x1 x2 ci p p' brs brs' mdecl idecl pars inv pred bvs pars' inv' pred' bvs' typs K1 K2 t u hd c1 c2 hs hp hb fa].
+  - cbn in computed. now injection computed.
+  - (* application frames *)
+    pose proof (l1 := Forall2_length m1). pose proof (l2 := Forall2_length m2).
+    pose proof (l12 := All2_length pairs). rw !length_map in l1 l2 l12.
+    simpl in computed.
+    replace (Nat.eqb #|xs| #|ys|) with true in computed by (symmetry; apply Nat.eqb_eq; lia).
+    destruct (fagree_frames fa) as [fo1' fo2'].
+    destruct (SC.frames_typed wfΣ P fo1' tT) as [T1 [ty1]].
+    destruct (SC.frames_typed wfΣ P fo2' uU) as [U1 [ty2]].
+    destruct (vargs declarations universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
+      try discriminate.
+    2:{ destruct (args Γ Γv x1 x2 F zs1 zs2 _ _ ty cur xs ys ok x1F mty agreed ty1 ty2
+          m1 m2 (sq pairs) c heldc x1c va). }
+    destruct (vnorm_app_inv Kr xs K1 nk) as [ekr nk'].
+    destruct (vapp_run Kr) as [Ks Kr'] eqn:run. cbn [fst snd] in ekr, nk'.
+    pose proof (lf := vapp_run_let_free declarations Kr). rw run in lf. cbn [fst] in lf.
+    rw -ekr in walk. pose proof (walk' := vwalk_step _ _ _ _ _ _ _ _ _ lf walk).
+    destruct (sargs Γ Γv x1 x2 F zs1 zs2 T1 U1 ty cur xs ys ty' cur' ok x1F mty agreed ty1 ty2
+      m1 m2 va c heldc x1c) as [[spine] [T' [c' [mT' [[tT'] [heldc' [x1c']]]]]]].
+    exact (frames Γ Γv m w (Kw ++ Ks) Kr' ty' cur' K1 K2 (mkApps x1 zs1) (mkApps x2 zs2) T' c' t u T U answer ok
+      walk' nk' tT' mT' (conv_retarget (wfΣ := wfΣ) spine tT') heldc' x1c' (sq fa) tT uU computed).
+  - (* projection frames *)
+    simpl in computed. rw ReflectEq.eqb_refl in computed.
+    destruct (fagree_frames fa) as [fo1' fo2'].
+    destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+    destruct (L.view P ty0) as [h K] eqn:view0.
+    destruct h as [| | | ind ui | | | | | |]; try discriminate.
+    destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
+    destruct (template_inductive declarations ind) as [[md id]|] eqn:tind; [|discriminate].
+    destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
+    destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
+      (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
+    destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
+    destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
+    rw -(firstn_skipn 1 Kr) in walk.
+    assert (lf : Forall (@vlet_free declarations) (firstn 1 Kr)).
+    { destruct Kr as [|G Kr0]; cbn; constructor; [|constructor].
+      destruct (vnorm_other_inv _ _ _ nk (fun h => h)) as [e _]. injection e as ->. reflexivity. }
+    pose proof (walk' := vwalk_step _ _ _ _ _ _ _ _ _ lf walk).
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
+    destruct (reduce true Γ Γv F (tSort sF) ty ty0 ok sortedF mty red) as [[[H [mH FH]]] [m0 fixed]].
+    pose proof (sortedH := (cumul_typing wfΣ _ Conv _ _ _ FH).2).
+    destruct (L.view_holds env m0 P Γ ty0 H _ _ mH fixed view0) as [[vo] _].
+    destruct (SC.view_of_ind P vo) as [argsH [vs [K' [eK [hvs foH]]]]].
+    destruct (SC.vsplit_shape _ _ split0) as [fapps vals].
+    rw SC.fapp_values_vnorm in vals. apply SC.vnorm_fapps in fapps.
+    assert (shapeK' : Forall SC.isfapp K' /\ concat (map SC.fapp_values K) = vs ++ concat (map SC.fapp_values K')).
+    { subst K. destruct vs as [|v0 vs]; cbn [L.app_frame] in fapps |- *.
+      - now split.
+      - inversion fapps as [|? ? _ rest]; subst. now split. }
+    destruct shapeK' as [fapps' valsK].
+    destruct (SC.fapps_frames P fapps' foH) as [zs [eH hzs]].
+    subst H. pose proof (SC.ind_spine_nil wfΣ hInj sortedH) as ->.
+    inversion hzs as [nilK|]. rw -nilK app_nil_r in valsK. rw valsK in vals. subst pars0.
+    cbn [mkApps] in sortedH, FH, mH.
+    destruct (SC.frames_typed wfΣ P fo1' tT) as [X1 [tt1]].
+    destruct (SC.frames_typed wfΣ P fo2' uU) as [X2 [tt2]].
+    destruct (inversion_tProj (wfΣ := wfΣ) tt1) as [md1 [id1 [cd1 [pd1 [declared [_ [x1I _]]]]]]].
+    assert (x1H : typing Σ Γ x1 (tInd ind ui argsH)).
+    { eapply type_Cumul; [exact x1F|exact sortedH|exact FH]. }
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) x1I) as [sI sortedI].
+    pose proof (same_ind := property1_ind_same hInj Γ _ _ _ _ _ _ _ _ _ sortedI sortedH
+      (ComputationalSoundness.chain_comparison_at_sort wfΣ (typing_unique wfΣ Γ x1 _ _ x1I x1H) sortedI)).
+    subst ind.
+    destruct (template_projection_retyping wfΣ hInj tt1 declared x1H) as [count _].
+    pose proof (walkH := TemplateAnnotationSearch.typed_inductive_arguments wfΣ
+      (proj1 (proj1 declared)) sortedH).
+    rw (projection_parameter_telescope wfΣ declared ui) in walkH.
+    pose proof (cF := (cumul_typing wfΣ _ Conv _ _ _ x1c).2).
+    assert (cH : typing Σ Γ c (tInd p.(proj_ind) ui argsH)).
+    { eapply type_Cumul; [exact cF|exact sortedH|exact FH]. }
+    pose proof (pj := declared_projection_typing (wfΣ := wfΣ) declared cH count walkH).
+    destruct (template_declared_inductive wfΣ translated (proj1 (proj1 declared)))
+      as [rmd [rid [[block body] lookup]]].
+    rw lookup in tind. injection tind as <- <-.
+    rw (template_translated_projections _ _ _ _ _ _ body) nth_error_map
+      (proj1 (proj2 declared)) in tproj.
+    cbn [option_map] in tproj. injection tproj as <-. cbn [trans_projection_body Ast.Env.proj_type] in inj.
+    rw -(proj2 (proj2 declared)) -count -(Forall2_length hvs) firstn_all in inj.
+    rw -trans_subst_instance (proj1 (proj2 ok)) in inj.
+    destruct (ptyped Γ p md1 id1 cd1 pd1 ui argsH c declared cH count walkH) as [Ξ [TΞ [subΞ [tyΞ assΞ]]]].
+    destruct (L.inject_holds env P Γ _ (c :: List.rev argsH) Ξ _ TΞ pty (proj1 ok)
+      (env_holds_of_Forall2 _ _ _ _ _ ltac:(constructor; [exact heldc|exact (Forall2_rev _ _ _ _ _ hvs)]))
+      (SC.env_lets_assumptions _ _ _ _ assΞ) subΞ tyΞ inj) as [[Fp [mpty Fpconv]]].
+    pose (self := {| binder_name := nAnon; binder_relevance := relevance_of_sort sF |}).
+    assert (judge : lift_typing typing Σ Γ (j_vass_s self (tInd p.(proj_ind) ui argsH) sF)).
+    { split; [exact tt|]. exists sF. split; [exact sortedH|]. now split. }
+    pose proof (wfΓ' := localenv_cons_abs (typing_wf_local sortedH) judge).
+    pose proof (lifted := weakening Σ Γ [vass self sF (tInd p.(proj_ind) ui argsH)] _ _ wfΣ wfΓ' pj).
+    cbn [lift] in lifted.
+    destruct (inversion_tProj (wfΣ := wfΣ) lifted) as [md2 [id2 [cd2 [pd2 [declared2 [_ [_ [count2 [walk2 _]]]]]]]]].
+    destruct (annotated_projection_unique (wfΣ := wfΣ) declared declared2) as [<- [<- [<- <-]]].
+    assert (rel0 : typing Σ (Γ ,, vass self sF (tInd p.(proj_ind) ui argsH)) (tRel 0)
+      (tInd p.(proj_ind) ui (map (lift 1 0) argsH))).
+    { exact (type_Rel Σ _ 0 _ wfΓ' eq_refl). }
+    pose proof (pj0 := declared_projection_typing (wfΣ := wfΣ) declared rel0 count2 walk2).
+    assert (cur_term : subst0 [c] (tProj p ui (map (lift 1 0) argsH) (subst_instance_sort ui (proj_sort pd1)) (tRel 0))
+      = tProj p ui argsH (subst_instance_sort ui (proj_sort pd1)) c).
+    { cbn. rw Nat.sub_0_r. cbn [nth_error]. rw lift0_id map_map. f_equal. rw -{2}(map_id argsH). apply map_ext. intro a.
+      now apply simpl_subst_k. }
+    rw (proj1 (proj2 ok)) in pl.
+    change (Ast.tProj p (Ast.tRel 0)) with
+      (trans (tProj p ui (map (lift 1 0) argsH) (subst_instance_sort ui (proj_sort pd1)) (tRel 0))) in pl.
+    destruct (L.inject_holds env P Γ [cur] [c] [vass self sF (tInd p.(proj_ind) ui argsH)] _ _ cur'
+      (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ ltac:(constructor; [exact heldc|constructor]))
+      (env_lets_vass P _ _ _ _ _ _ _ (env_lets_nil P _ _)) (subslet_ass_tip cH) pj0 pl) as [[c' [mc' c'conv]]].
+    rw cur_term in c'conv.
+    destruct (template_projection_heterogeneous_conversion wfΣ hInj
+      (fun X Y atX atY => sq (conv_retarget (wfΣ := wfΣ) (cumul_Sym _ _ _ Conv _ _ _ x1c) atX))
+      _ _ pj tt1) as [pjx1].
+    pose proof (x1nT := (cumul_typing wfΣ _ Conv _ _ _ pjx1).2).
+    destruct (template_projection_heterogeneous_conversion wfΣ hInj
+      (fun X Y atX atY => sq (conv_retarget (wfΣ := wfΣ) agreed atX))
+      _ _ x1nT tt2) as [x1x2n].
+    pose proof (x1c' := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ pjx1)
+      (conv_retarget (wfΣ := wfΣ) c'conv (cumul_typing wfΣ _ Conv _ _ _ pjx1).1)).
+    exact (lc_frames_at_origin n frames Γ Γv m w _ _ pty cur' K1 K2 _ _ _ _ _ _ t u T U answer ok walk' nk' x1nT mpty
+      Fpconv x1x2n mc' x1c' (sq fa) tT uU computed).
+  - (* case frames with stored indices: part C2 *)
+    exact (cases Γ Γv m w Kw Kr ty cur (FCase ci p.(puinst) pars (Some inv) (map decl_name p.(pcontext)) pred bvs :: K1)
+      (FCase ci p'.(puinst) pars' (Some inv') (map decl_name p'.(pcontext)) pred' bvs' :: K2) x1 x2 F c t u T U answer I ok walk nk x1F mty agreed heldc x1c
+      (sq (fa_case Γ x1 x2 ci p p' brs brs' mdecl idecl pars inv pred bvs pars' inv' pred' bvs' typs K1 K2 t u
+        hd c1 c2 hs hp hb fa)) tT uU computed).
+Qed.
+
 End Walks.
 End ValueDriverCompleteC.
