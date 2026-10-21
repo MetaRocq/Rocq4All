@@ -179,4 +179,110 @@ Proof.
 Qed.
 End Terms.
 
+(** ** Two converted [whnf] terms at a positive type *)
+Inductive term_agree {cf : checker_flags} (Σ : global_env_ext) : term -> term -> Type :=
+| ta_sort s s' : term_agree Σ (tSort s) (tSort s')
+| ta_prod na sA sB A B na' sA' sB' A' B' : term_agree Σ (tProd na sA sB A B) (tProd na' sA' sB' A' B')
+| ta_ind i v v' args args' : cmp_universe_instance (compare_universe Σ Conv) v v' ->
+    term_agree Σ (tInd i v args) (tInd i v' args')
+| ta_construct i k v v' args args' : cmp_universe_instance (compare_universe Σ Conv) v v' ->
+    term_agree Σ (tConstruct i k v args) (tConstruct i k v' args')
+| ta_bottom t u : bottom_agree Σ (spine_bottom t) (spine_bottom u) -> term_agree Σ t u.
+
+Lemma tag_shape_sort u : source_head_tag u = 1 -> ∑ s, u = tSort s.
+Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. eexists; reflexivity. Qed.
+Lemma tag_shape_prod u : source_head_tag u = 2 -> ∑ na sA sB A B, u = tProd na sA sB A B.
+Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. do 5 eexists; reflexivity. Qed.
+Lemma tag_shape_ind u : source_head_tag u = 3 -> ∑ i v args, u = tInd i v args.
+Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. do 3 eexists; reflexivity. Qed.
+
+Section Heads.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ).
+
+Lemma opaque_not_ind Γ i v args : declarative_opaque_head Σ Γ (tInd i v args) -> False.
+Proof.
+  intro h. remember (tInd i v args) as y eqn:E. destruct h.
+  - pose proof (neutral_source_head_tag _ _ w) as tag. subst. discriminate tag.
+  - head_contra E.
+Qed.
+
+Lemma opaque_not_construct Γ i k v args : declarative_opaque_head Σ Γ (tConstruct i k v args) -> False.
+Proof.
+  intro h. remember (tConstruct i k v args) as y eqn:E. destruct h.
+  - pose proof (neutral_source_head_tag _ _ w) as tag. subst. discriminate tag.
+  - head_contra E.
+Qed.
+
+Lemma opaque_neutral_agree Γ t u : declarative_opaque_head Σ Γ t ->
+  template_declarative_head_agree Σ Γ t u -> declarative_neutral_agree Σ Γ t u.
+Proof.
+  intros o a. revert o. destruct a; intro o.
+  - exact d.
+  - exfalso. exact (opaque_not_ind _ _ _ _ o).
+  - exfalso. exact (opaque_not_construct _ _ _ _ _ o).
+Qed.
+
+Lemma whnf_tag_whne Γ u : PCUICDeepNormal.whnf Σ Γ u -> source_head_tag u = 6 -> isLambda u = false ->
+  PCUICDeepNormal.whne Σ Γ u.
+Proof.
+  unfold PCUICDeepNormal.whnf. intros h tag nl.
+  remember (PCUICDeepNormal.nj_whnf Γ u) as j eqn:E.
+  destruct h; try discriminate E; injection E; intros; subst; try discriminate tag; try discriminate nl.
+  all: try (rw cofix_source_head_tag in tag; discriminate tag).
+  assumption.
+Qed.
+
+Theorem term_heads_agree Γ t u T s :
+  typing Σ Γ t T -> typing Σ Γ u T -> typing Σ Γ T (tSort s) -> Sort.is_sprop s = false ->
+  declarative_positive_type Σ Γ T ->
+  PCUICDeepNormal.whnf Σ Γ t -> PCUICDeepNormal.whnf Σ Γ u ->
+  (@irr_case_head Σ t -> False) -> (@irr_case_head Σ u -> False) ->
+  cumulSpec0 typing Σ Γ Conv t u T -> ∥ term_agree Σ t u ∥.
+Proof.
+  intros tt tu sorted nonproof positive nt nu it iu conv.
+  pose proof (ct := ComputationalCertification.computational_derivation_certification wfΣ hInj nt _ tt).
+  pose proof (cu := ComputationalCertification.computational_derivation_certification wfΣ hInj nu _ tu).
+  pose proof (tags := positive_head_tags_agree (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    Γ t u T s (sq tt) (sq tu) (sq sorted) nonproof (sq positive) (sq ct) (sq cu) (sq conv)).
+  pose proof (lt := template_positive_not_lambda wfΣ hInj tt sorted positive).
+  pose proof (lu := template_positive_not_lambda wfΣ hInj tu sorted positive).
+  assert (opaque : declarative_opaque_head Σ Γ t -> ∥ declarative_neutral_agree Σ Γ t u ∥).
+  { intro o. destruct (template_positive_opaque_agreement wfΣ hInj hNorm hComparison tt tu sorted nonproof
+      positive ct cu o conv) as [a]. sq. exact (opaque_neutral_agree _ _ _ o a). }
+  unfold PCUICDeepNormal.whnf in nt.
+  remember (PCUICDeepNormal.nj_whnf Γ t) as j eqn:E.
+  destruct nt; try discriminate E; injection E; intros; subst; try discriminate lt.
+  - (* neutral *)
+    pose proof (cw := ComputationalCertification.computational_derivation_certification wfΣ hInj nt _ tt).
+    pose proof (tag := neutral_source_head_tag _ _ cw). rw tag in tags.
+    pose proof (wu := whnf_tag_whne _ _ nu (eq_sym tags) lu).
+    destruct (opaque (doh_neutral _ _ _ cw)) as [a]. sq. apply ta_bottom.
+    exact (neutral_bottoms wfΣ hInj hComparison _ _ _ _ a tt nt wu it iu).
+  - destruct (tag_shape_sort u (eq_sym tags)) as [s' ->]. sq. apply ta_sort.
+  - destruct (tag_shape_prod u (eq_sym tags)) as [na' [sA' [sB' [A' [B' ->]]]]]. sq. apply ta_prod.
+  - (* inductive *)
+    destruct (tag_shape_ind u (eq_sym tags)) as [i' [v' [args' ->]]].
+    destruct (inversion_tInd (wfΣ := wfΣ) tt) as [md [id [_ [declared _]]]].
+    pose proof (atsort := template_source_head_typing wfΣ tt (head_Ind Σ Γ i u0 args md id declared)).
+    pose proof (conv' := conv_retarget (wfΣ := wfΣ) conv atsort).
+    pose proof (tu' := (cumul_typing wfΣ _ Conv _ _ _ conv').2).
+    destruct (property1_ind_left hInj Γ Conv _ _ _ _ _ _ _ ct cu atsort tu' conv')
+      as [v'' [args'' [md' [id' [Eu [_ [_ [_ [instances _]]]]]]]]].
+    injection Eu as -> -> ->. sq. now apply ta_ind.
+  - (* constructor *)
+    destruct (inversion_tConstruct (wfΣ := wfΣ) tt) as [md [id [cd [_ [declared _]]]]].
+    destruct (template_positive_constructor_agreement wfΣ hInj hNorm hComparison declared tt tu sorted
+      nonproof positive cu conv) as [a].
+    sq. revert a. clear. intro a. depelim a.
+    + depelim d.
+    + now apply ta_construct.
+  - destruct (opaque ltac:(change (declarative_opaque_head Σ Γ (mkApps (tCoFix mfix idx) [])); apply doh_cofix)) as [a].
+    sq. apply ta_bottom. exact (dna_fixy_bottom _ _ _ a eq_refl).
+  - destruct (opaque (doh_cofix _ _ _ _ _)) as [a].
+    sq. apply ta_bottom. apply (dna_fixy_bottom _ _ _ a). unfold fixy. now rw head_mkApps.
+Qed.
+End Heads.
+
 End ValueDriverCompleteA2.
