@@ -118,4 +118,270 @@ Proof.
   - apply PCUICDeepNormal.dn_whnf_cofix_app.
 Qed.
 End Bottom.
+
+(** ** Shapes at the bottom of a frame stack *)
+Ltac head_contra E :=
+  apply (f_equal head) in E; rw ?head_mkApps in E; cbn in E; discriminate E.
+
+Section Shapes.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma tApp_as_mkApps na sA sB A B f a :
+  tApp na sA sB A B f a = mkApps f [mk_app_annot na sA sB A B a].
+Proof. reflexivity. Qed.
+
+Lemma mkApps_fix_tApp mfix idx args na sA sB A B f a :
+  mkApps (tFix mfix idx) args = tApp na sA sB A B f a ->
+  ∑ l b, (args = l ++ [b]) × (f = mkApps (tFix mfix idx) l).
+Proof.
+  induction args as [|x xs _] using rev_ind; [cbn; discriminate|].
+  rw mkApps_app. cbn. intro E. injection E as e1 e2 e3 e4 e5 e6 e7.
+  exists xs, x. split; [|now symmetry]. f_equal; try (destruct x; cbn in *; now subst).
+Qed.
+
+Lemma isFixApp_mkApps x args : PCUICDeepNormal.isFixApp (mkApps x args) = PCUICDeepNormal.isFixApp x.
+Proof. unfold PCUICDeepNormal.isFixApp. now rw head_mkApps. Qed.
+
+(** A fixpoint application with a δ-redex (resp. an irrelevant case) at the
+    bottom has its recursive argument. *)
+Lemma flex_fix_args Γ y : @L.flex_head Σ Γ y ->
+  forall mfix idx args narg fn, y = mkApps (tFix mfix idx) args ->
+  unfold_fix mfix idx = Some (narg, fn) -> narg < #|args|.
+Proof.
+  induction 1 as [c u decl body dc cb|i decl body ni db|na sA sB A B f a fl IH
+    |ci p c brs mdecl idecl d r fl IH|p u pars s c fl IH|mfix idx args narg fn arg un sel rel fl IH];
+    intros mfix0 idx0 args0 narg0 fn0 E U; symmetry in E.
+  all: try solve [head_contra E].
+  - destruct (mkApps_fix_tApp _ _ _ _ _ _ _ _ _ _ E) as [l [b [-> ->]]].
+    specialize (IH _ _ _ _ _ eq_refl U). rw length_app. cbn. lia.
+  - destruct (mkApps_eq_inj E eq_refl eq_refl) as [E1 ->]. injection E1 as -> ->.
+    rw U in un. injection un as -> ->. now apply nth_error_Some_length in sel.
+Qed.
+
+Lemma irr_fix_args y : @irr_case_head Σ y ->
+  forall mfix idx args narg fn, y = mkApps (tFix mfix idx) args ->
+  unfold_fix mfix idx = Some (narg, fn) -> narg < #|args|.
+Proof.
+  induction 1 as [ci p c brs mdecl idecl d r|na sA sB A B f a fl IH
+    |ci p c brs mdecl idecl d r fl IH|p u pars s c fl IH|mfix idx args narg fn arg un sel rel fl IH];
+    intros mfix0 idx0 args0 narg0 fn0 E U; symmetry in E.
+  all: try solve [head_contra E].
+  - destruct (mkApps_fix_tApp _ _ _ _ _ _ _ _ _ _ E) as [l [b [-> ->]]].
+    specialize (IH _ _ _ _ _ eq_refl U). rw length_app. cbn. lia.
+  - destruct (mkApps_eq_inj E eq_refl eq_refl) as [E1 ->]. injection E1 as -> ->.
+    rw U in un. injection un as -> ->. now apply nth_error_Some_length in sel.
+Qed.
+
+Lemma flex_app_inv Γ na sA sB A B f a :
+  @L.flex_head Σ Γ (tApp na sA sB A B f a) -> PCUICDeepNormal.isFixApp f = false -> @L.flex_head Σ Γ f.
+Proof.
+  intros H nf. remember (tApp na sA sB A B f a) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> -> -> -> ->. assumption.
+  - rw tApp_as_mkApps in E. apply (f_equal PCUICDeepNormal.isFixApp) in E.
+    rw !isFixApp_mkApps nf in E. discriminate E.
+Qed.
+
+Lemma irr_app_inv na sA sB A B f a :
+  @irr_case_head Σ (tApp na sA sB A B f a) -> PCUICDeepNormal.isFixApp f = false -> @irr_case_head Σ f.
+Proof.
+  intros H nf. remember (tApp na sA sB A B f a) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> -> -> -> ->. assumption.
+  - rw tApp_as_mkApps in E. apply (f_equal PCUICDeepNormal.isFixApp) in E.
+    rw !isFixApp_mkApps nf in E. discriminate E.
+Qed.
+
+Lemma flex_mkApps_inv Γ x args :
+  @L.flex_head Σ Γ (mkApps x args) -> PCUICDeepNormal.isFixApp x = false -> @L.flex_head Σ Γ x.
+Proof.
+  induction args as [|[] args IH] in x |- *; cbn; intros fl nf; [exact fl|].
+  apply (flex_app_inv Γ aa_name aa_sdom aa_scod aa_dom aa_cod x aa_arg); [|exact nf].
+  apply IH; [exact fl|]. rw tApp_as_mkApps isFixApp_mkApps. exact nf.
+Qed.
+
+Lemma irr_mkApps_inv x args :
+  @irr_case_head Σ (mkApps x args) -> PCUICDeepNormal.isFixApp x = false -> @irr_case_head Σ x.
+Proof.
+  induction args as [|[] args IH] in x |- *; cbn; intros fl nf; [exact fl|].
+  apply (irr_app_inv aa_name aa_sdom aa_scod aa_dom aa_cod x aa_arg); [|exact nf].
+  apply IH; [exact fl|]. rw tApp_as_mkApps isFixApp_mkApps. exact nf.
+Qed.
+
+Lemma flex_proj_inv Γ p u pars s c : @L.flex_head Σ Γ (tProj p u pars s c) -> @L.flex_head Σ Γ c.
+Proof.
+  intro H. remember (tProj p u pars s c) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> -> ->. assumption.
+  - head_contra E.
+Qed.
+
+Lemma irr_proj_inv p u pars s c : @irr_case_head Σ (tProj p u pars s c) -> @irr_case_head Σ c.
+Proof.
+  intro H. remember (tProj p u pars s c) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> -> ->. assumption.
+  - head_contra E.
+Qed.
+
+Lemma flex_case_inv Γ ci p c brs : @L.flex_head Σ Γ (tCase ci p c brs) -> @L.flex_head Σ Γ c.
+Proof.
+  intro H. remember (tCase ci p c brs) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> ->. assumption.
+  - head_contra E.
+Qed.
+
+(** The relevant-case step of [irr_case_head], given the inductive is relevant. *)
+Lemma irr_case_inv ci p c brs :
+  (forall mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant) ->
+  @irr_case_head Σ (tCase ci p c brs) -> @irr_case_head Σ c.
+Proof.
+  intros relevant H. remember (tCase ci p c brs) as y eqn:E. destruct H; try discriminate E.
+  - injection E as -> -> -> ->. rw (relevant _ _ d) in e. discriminate e.
+  - injection E as -> -> -> ->. assumption.
+  - head_contra E.
+Qed.
+End Shapes.
+
+Ltac no_shape H :=
+  let E := fresh "E" in
+  match type of H with ?f ?y => remember y as z eqn:E end;
+  destruct H; try discriminate E; try head_contra E.
+
+(** ** Plain views: (a) and (b) *)
+Section Plain.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
+Local Abbreviation view_of := (@L.view_of cf Σ declarations).
+Local Abbreviation flex_head := (@L.flex_head Σ).
+Local Abbreviation irr_case_head := (@irr_case_head Σ).
+Local Abbreviation plain := (vplain_frame declarations).
+
+Lemma plain_case_relevant ci u pars inv pn pred brs mdecl idecl :
+  plain (FCase ci u pars (Some inv) pn pred brs) = true ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant.
+Proof.
+  intros isplain d.
+  destruct (template_declared_inductive wfΣ translated d) as [rmd [rid [[block body] lookup]]].
+  unfold vplain_frame in isplain. rw lookup in isplain.
+  rw -(template_translated_relevance _ _ _ _ _ _ body).
+  destruct (Ast.Env.ind_relevance rid); [reflexivity|discriminate isplain].
+Qed.
+
+Lemma frames_flex P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
+  PCUICDeepNormal.isFixApp x = false -> flex_head Γ t -> flex_head Γ x.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain nf fl.
+  - exact fl.
+  - apply andb_prop in isplain as [_ isplain].
+    apply (flex_mkApps_inv Γ _ args); [|exact nf].
+    apply IH; [exact isplain|rw isFixApp_mkApps; exact nf|exact fl].
+  - apply andb_prop in isplain as [_ isplain].
+    apply (flex_proj_inv Γ p u pars s). apply IH; [exact isplain|reflexivity|exact fl].
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [_ isplain].
+    apply (flex_case_inv Γ ci p _ brs). apply IH; [exact isplain|reflexivity|exact fl].
+Qed.
+
+Lemma frames_irr P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
+  PCUICDeepNormal.isFixApp x = false -> irr_case_head t -> irr_case_head x.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain nf fl.
+  - exact fl.
+  - apply andb_prop in isplain as [_ isplain].
+    apply (irr_mkApps_inv _ args); [|exact nf].
+    apply IH; [exact isplain|rw isFixApp_mkApps; exact nf|exact fl].
+  - apply andb_prop in isplain as [_ isplain].
+    apply (irr_proj_inv p u pars s). apply IH; [exact isplain|reflexivity|exact fl].
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [here isplain].
+    apply (irr_case_inv ci p _ brs).
+    + intros md id d'. exact (plain_case_relevant _ _ _ _ _ _ _ _ _ here d').
+    + apply IH; [exact isplain|reflexivity|exact fl].
+Qed.
+
+Lemma frames_fix_flex P Γ x K t : frames_of P Γ x K t ->
+  forall mfix idx args0 narg fn, x = mkApps (tFix mfix idx) args0 ->
+  unfold_fix mfix idx = Some (narg, fn) -> #|args0| + vlead_args K <= narg ->
+  forallb plain K -> flex_head Γ t -> False.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH];
+    intros mfix idx args0 narg fn -> U len isplain fl; unfold vlead_args in len; cbn [fold_right] in len;
+    cbn [forallb] in isplain.
+  - pose proof (flex_fix_args _ _ fl _ _ _ _ _ eq_refl U). lia.
+  - apply andb_prop in isplain as [_ isplain].
+    apply (IH mfix idx (args0 ++ args) narg fn); [now rw mkApps_app|exact U| |exact isplain|exact fl].
+    unfold vlead_args. apply Forall2_length in all. rw length_map in all. rw length_app. lia.
+  - apply andb_prop in isplain as [_ isplain].
+    pose proof (fx := flex_proj_inv _ _ _ _ _ _ (frames_flex _ _ _ _ _ fr isplain eq_refl fl)).
+    pose proof (flex_fix_args _ _ fx _ _ _ _ _ eq_refl U). lia.
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [_ isplain].
+    pose proof (fx := flex_case_inv _ _ _ _ _ (frames_flex _ _ _ _ _ fr isplain eq_refl fl)).
+    pose proof (flex_fix_args _ _ fx _ _ _ _ _ eq_refl U). lia.
+Qed.
+
+Lemma frames_fix_irr P Γ x K t : frames_of P Γ x K t ->
+  forall mfix idx args0 narg fn, x = mkApps (tFix mfix idx) args0 ->
+  unfold_fix mfix idx = Some (narg, fn) -> #|args0| + vlead_args K <= narg ->
+  forallb plain K -> irr_case_head t -> False.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH];
+    intros mfix idx args0 narg fn -> U len isplain fl; unfold vlead_args in len; cbn [fold_right] in len;
+    cbn [forallb] in isplain.
+  - pose proof (irr_fix_args _ fl _ _ _ _ _ eq_refl U). lia.
+  - apply andb_prop in isplain as [_ isplain].
+    apply (IH mfix idx (args0 ++ args) narg fn); [now rw mkApps_app|exact U| |exact isplain|exact fl].
+    unfold vlead_args. apply Forall2_length in all. rw length_map in all. rw length_app. lia.
+  - apply andb_prop in isplain as [_ isplain].
+    pose proof (fx := irr_proj_inv _ _ _ _ _ (frames_irr _ _ _ _ _ fr isplain eq_refl fl)).
+    pose proof (irr_fix_args _ fx _ _ _ _ _ eq_refl U). lia.
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [here isplain].
+    pose proof (fx := irr_case_inv _ _ _ _ (fun md id d' => plain_case_relevant _ _ _ _ _ _ _ _ _ here d')
+      (frames_irr _ _ _ _ _ fr isplain eq_refl fl)).
+    pose proof (irr_fix_args _ fx _ _ _ _ _ eq_refl U). lia.
+Qed.
+
+Lemma plain_app_frame vs K : forallb plain (L.app_frame vs K) = true -> forallb plain K = true.
+Proof. destruct vs; cbn; [easy|]. intro h. try apply andb_prop in h as [_ h]. exact h. Qed.
+
+(** (a) and (b): on a plain view, a δ-redex at the bottom means a flex
+    view head, and there is no irrelevant case at the bottom. *)
+Theorem view_plain P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+  (flex_head Γ t -> vflex h = None -> False) * (irr_case_head t -> False).
+Proof.
+  intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
+  apply andb_prop in isplain as [ph pk].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  - destruct hx as [s|na sA sB A B dom cod hd hc|na sA sB A B b dom body hd hb|l lt|c u
+      |mfix mfix' idx blk|mfix mfix' idx blk|ci p c brs mdecl idecl pars pinvs pred cv brs' d co hc].
+    all: try solve [cbn in ph; discriminate ph].
+    all: try solve [split;
+      [intros fl vn; try (unfold vflex in vn; discriminate vn);
+       pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl); no_shape fx
+      |intros ir; pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir); no_shape fx]].
+    (* the fixpoint head *)
+    destruct blk as [len comp]. cbn in ph.
+    destruct (nth_error mfix idx) as [[[[na ty] ra] b]|] eqn:Em; [|discriminate ph].
+    destruct (nth_error mfix' idx) as [dd|] eqn:Em'.
+    2:{ apply nth_error_None in Em'. apply nth_error_Some_length in Em. lia. }
+    destruct (comp _ _ _ _ _ _ Em Em') as [_ [-> _]].
+    assert (U : unfold_fix mfix' idx = Some (rarg dd, subst0 (fix_subst mfix') (dbody dd)))
+      by (unfold unfold_fix; now rw Em').
+    apply Nat.leb_le in ph.
+    split; [intros fl _|intros ir].
+    + exact (frames_fix_flex _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk fl).
+    + exact (frames_fix_irr _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk ir).
+  - apply plain_app_frame in pk. split.
+    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
+    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
+  - apply plain_app_frame in pk. split.
+    + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
+    + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
+Qed.
+End Plain.
+
 End ValueDriverCompleteA.
