@@ -1176,3 +1176,10 @@ Decisions taken without Fable (user's instruction), with their costs.
   conclusion `unfold1 n P v <> Some None` (no SN), totality from the
   driver's reload at a larger fuel.  Meanwhile: sharing `unfold1`, the
   decline-free form proved.
+- **v6.12 + v6.13 done for EagerValueM** (292f76ab1 ValueViewHolds:
+  mirror `vvo_fix`, `VHn` with `lead_free acc`; d6c6c6319 + 247fb7ace
+  ValueEager: copies, `frames_lead_m`, v6.13 `unfold1_progress` as the
+  contrapositive of `unfold1_rigid`).  v6.13 (7671a07cc, merge
+  ebc5f9a6b) is F-prog's fix: `unfold1 n P v <> Some None`, no SN, own
+  whnf fuel m.  For LazyValueM: the contrapositive of its rigid proof
+  (U2: decline ⇒ the readback is not `iflex` ⇒ `whnf_s`).
