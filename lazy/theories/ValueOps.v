@@ -204,21 +204,28 @@ Proof.
   rewrite (vtbd_eq P Γ0 Ec), (vL_eq P Γ0 Ec) in FO. split; assumption.
 Qed.
 
-(** [holds], unpacked and packed. *)
-Lemma holds_unpack {P Γ v t} : holds P Γ v t ->
+(** [holds], unpacked (the witness read at [Γ]: typed there and
+    convertible to the held term, [rep_c_conv]) and packed (a witness at
+    [Γ] itself). *)
+Lemma holds_unpack (HS : spec_env (Σ := Σ) (declarations := declarations)) {P Γ v t} : holds P Γ v t ->
   vctx_ok declarations P Γ /\ ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
-  ∥ @rep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ /\ vdec P #|Γ| v = Some (trans t).
+  ∥ ∑ r B, (ILLazyDecode.tdec v (canon (decls := declarations) (vtbd P #|Γ|) (trans r)) /\
+          Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans r))) ×
+    typing Σ Γ r B × cumulSpec0 typing Σ Γ Conv r t B ∥ /\ vdec P #|Γ| v = Some (trans t).
 Proof.
-  intros [Hc [Hw [Hr Hd]]]. pose proof Hc as [Ed _]. rewrite Ed in Hr. auto.
+  pose proof HS as (wfΣ & hInj & _).
+  intros [Hc [Hw [[Hr] Hd]]]. pose proof Hc as [Ed _].
+  pose proof (rep_c_conv wfΣ hInj Hr) as X. rewrite Ed in X. split; [exact Hc|]. split; [exact Hw|].
+  split; [constructor; exact X|exact Hd].
 Qed.
 
 Lemma holds_pack {P Γ v t} :
-  vctx_ok declarations P Γ -> ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
+  vctx_ok declarations P Γ -> wf_local Σ Γ -> ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
   ∥ @rep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
   holds P Γ v t.
 Proof.
-  intros Hc Hw Hr Hd. pose proof Hc as [Ed _]. split; [exact Hc|]. split; [exact Hw|]. split; [|exact Hd].
-  rewrite Ed. exact Hr.
+  intros Hc wΓ Hw [Hr] Hd. pose proof Hc as [Ed _]. split; [exact Hc|]. split; [exact Hw|]. split; [|exact Hd].
+  constructor. apply rep_c_refl; [exact Hc|exact wΓ|]. rewrite Ed. exact Hr.
 Qed.
 
 (** The result of a machine operation at a known context holds. *)
@@ -235,7 +242,7 @@ Proof.
   destruct (inst_at HS P Γ Hc (typing_wf_local hS)) as [FO Emr].
   destruct (rep_of_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hS HL Hw Hd HR)
     as (x & Hx & [(u & -> & Eu & rSu & _ & _ & rep)]).
-  constructor. exists u. split; [|split; [exact rSu|exact (fst (reds_cumul wfΣ hInj hS rSu))]]. apply holds_pack; [exact Hc|exact Hw|constructor; exact rep|].
+  constructor. exists u. split; [|split; [exact rSu|exact (fst (reds_cumul wfΣ hInj hS rSu))]]. apply holds_pack; [exact Hc|exact (typing_wf_local hS)|exact Hw|constructor; exact rep|].
   unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.
 Qed.
 
@@ -250,11 +257,11 @@ Proof.
   pose proof HS as (wfΣ & hInj & _).
   induction args as [|a args IH]; intros vs H; inversion H as [|v a' vs' as' Hv Hvs E1 E2]; subst.
   - split; [constructor|]. constructor. exists []. split; constructor.
-  - destruct (holds_unpack Hv) as (_ & Hw & [(s & B & [Hd HL] & hs & rst)] & _).
+  - destruct (holds_unpack HS Hv) as (_ & Hw & [(s & B & [Hd HL] & hs & cst)] & _).
     destruct (IH vs' Hvs) as [Hws [(xs & Hx & Hc)]].
     split; [constructor; assumption|]. constructor. exists (s :: xs). split; [constructor; [split; assumption|exact Hx]|].
     constructor; [|exact Hc]. apply (cv_of wfΣ (B := B)).
-    exact (cumul_Sym typing Σ Γ Conv s (aa_arg a) B (fst (reds_cumul wfΣ hInj hs rst))).
+    exact (cumul_Sym typing Σ Γ Conv s (aa_arg a) B cst).
 Qed.
 
 Lemma Forall2_tdecs {vs xs} (f : term -> IL.il) (R : term -> Prop) :
@@ -268,8 +275,7 @@ Theorem apply_holds : spec_env (Σ := Σ) (declarations := declarations) -> fora
   ∥ vorigin P Γ (mkApps f args) A v' ∥.
 Proof.
   intros HS n P Γ f args A v vs v' ht Hv Hvs Ha. pose proof HS as (wfΣ & hInj & translated).
-  destruct (holds_unpack Hv) as (Hc & Hw & [(sf & Bf & [Hdf HLf] & hsf & rsf)] & _).
-  pose proof (fst (reds_cumul wfΣ hInj hsf rsf)) as csf.
+  destruct (holds_unpack HS Hv) as (Hc & Hw & [(sf & Bf & [Hdf HLf] & hsf & csf)] & _).
   destruct (collect HS args vs Hvs) as [Hws [(xs & Hxs & Hcv)]].
   set (S := mkApps sf (map2 with_arg args xs)).
   destruct (annotated_mkApps_head ht) as [Uf hf].

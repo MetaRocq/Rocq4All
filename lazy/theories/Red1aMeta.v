@@ -12,7 +12,7 @@
       The packet's form (two reducts of one witness) is a corollary
       ([M_e]).
     - **M-a** ([red1a_lift], below).
-    - **M-c** ([red1a_conv_ctx], below). *)
+    - **M-c**: [Red1aCtx.v] (the witness context carried existentially). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.

@@ -1032,7 +1032,7 @@ Lemma held_canon (HS : ValueInstance.spec_env (Σ := Σ) (declarations := declar
        LazyReadback.trbw v = Some (canon (decls := declarations) (vtbd P #|Γ|) (trans w)) /\ trans w = trans t) ∥.
 Proof.
   intros Hh. pose proof HS as (wfΣ & hInj & translated).
-  destruct (holds_unpack Hh) as (Hc & Hw & [(s & B & [Hd HL] & hs & _)] & Hdec).
+  destruct (holds_unpack HS Hh) as (Hc & Hw & [(s & B & [Hd HL] & hs & _)] & Hdec).
   destruct (inst_at HS P Γ Hc (typing_wf_local hs)) as [FO Emr].
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
   destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
@@ -1061,7 +1061,7 @@ Theorem view_means_env (HS : ValueInstance.spec_env (Σ := Σ) (declarations := 
 Proof.
   intros n P Γ t v h K Hh Hw Hv. pose proof HS as (wfΣ & hInj & translated).
   destruct (held_canon HS Hh) as [(w & B & hw & HLw & Hx & Et)].
-  destruct (holds_unpack Hh) as (Hc & Htw & _ & _).
+  destruct (holds_unpack HS Hh) as (Hc & Htw & _ & _).
   pose proof Hc as (Ed & Er & _). rewrite Ed in Er.
   destruct (inst_at HS P Γ Hc (typing_wf_local hw)) as [FO Emr].
   pose proof (vspine_means wfΣ translated P Γ FO (f_ng P Er) (vctx_len Hc) v w B [] hw HLw Htw

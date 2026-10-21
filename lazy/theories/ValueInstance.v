@@ -27,7 +27,8 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import ValueOrigin ValueRep.
-From MetaRocq.Lazy Require Red1aRename Normalization.
+From MetaRocq.Lazy Require Red1aRename Red1aCtx Normalization.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -96,13 +97,47 @@ Definition vctx_ok (decls : Ast.Env.global_declarations) (P : vprog) (Γ : conte
   LazyEngine.reduce_front (vp_fuel P) (vp_decls P) (vp_ctx P) (vp_goal P) = Some (vp_P P) /\
   exists Γ0 Δ, Γ = Γ0 ,,, Δ /\ trans_local Γ0 = vp_ctx P /\ assumptions Δ.
 
+(** The witness reduction lives in SOME context [Γr] of the program
+    convertible to [Γ] (M-c, [Red1aCtx]): [red1a]'s δ step on a let-bound
+    variable reads THE context's body, and two [ctx_ok] contexts of one
+    program may differ in their let bodies' annotations ([holds_conv_ctx]).
+    Consumers at [Γ] read the witness's typing and conversion through
+    [context_conversion_typing]/[context_conversion_cumulSpec0]
+    ([rep_c_conv]); the reduction itself is used at [Γr]. *)
+Definition rep_c {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
+  (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Type :=
+  ∑ Γr, (vctx_ok decls P Γr × wf_local Σ Γ × wf_local Σ Γr × conv_ctx Σ Γ Γr) ×
+    rep_t (Σ := Σ) (decls := vp_decls P) Γr (vtbd P #|Γ|) (vL P #|Γ|) v t.
+
 (** [holds] (plan §2.2): V2's [vrep] at the value's flags, and the decode. *)
 Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
   (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
   vctx_ok decls P Γ /\
   ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
-  ∥ rep_t (Σ := Σ) (decls := vp_decls P) Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ /\
+  ∥ rep_c Σ decls P Γ v t ∥ /\
   vdec P #|Γ| v = Some (trans t).
+
+Lemma rep_c_refl {cf : checker_flags} {Σ : global_env_ext} {decls P Γ v t} :
+  vctx_ok decls P Γ -> wf_local Σ Γ ->
+  rep_t (Σ := Σ) (decls := vp_decls P) Γ (vtbd P #|Γ|) (vL P #|Γ|) v t -> rep_c Σ decls P Γ v t.
+Proof.
+  intros Hc w r. exists Γ. split; [|exact r]. split; [exact Hc|]. split; [exact w|]. split; [exact w|].
+  exact (cumul_ctx_pb_refl w).
+Qed.
+
+(** What a consumer at [Γ] reads: a typed witness convertible to [t]. *)
+Lemma rep_c_conv {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {decls P Γ v t} :
+  rep_c Σ decls P Γ v t ->
+  ∑ r B, (ILLazyDecode.tdec v (canon (decls := vp_decls P) (vtbd P #|Γ|) (trans r)) /\
+          Forall (vL P #|Γ|) (LazyFront.leaves_at (LazyFront.front_level (vp_decls P)) (vp_decls P) 0 (trans r))) ×
+    typing Σ Γ r B × cumulSpec0 typing Σ Γ Conv r t B.
+Proof.
+  intros (Γr & (_ & w & wr & h) & (r & B & HdL & hr & rt)).
+  destruct (reds_cumul wfΣ hInj hr rt) as [c _].
+  exists r, B. split; [exact HdL|]. split.
+  - exact (context_conversion_typing (wfΣ := wfΣ) h w hr).
+  - exact (context_conversion_cumulSpec0 (wfΣ := wfΣ) h w c).
+Qed.
 
 (** ** Bridges to [ValueOrigin]'s sections *)
 
@@ -225,7 +260,8 @@ Proof.
   split; [|split].
   - constructor; [|constructor]. constructor. rewrite (f_F P Er). cbn.
     rewrite (f_body P Er) by lia. reflexivity.
-  - constructor. exists (tRel 0), (lift0 1 (decl_type (vass na s A))). split; [split|split].
+  - constructor. apply rep_c_refl; [exact (ctx_ok_push P Γ na s A Hc)|exact wfx|].
+    exists (tRel 0), (lift0 1 (decl_type (vass na s A))). split; [split|split].
     + cbn [trans]. unfold canon. rewrite LazyReflect.tr_rel. cbn [Nat.ltb]. rewrite Nat.sub_0_r, Eg.
       change (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat)
         with (IL.mkIApps (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat) []).
@@ -277,7 +313,7 @@ Proof.
     replace (IL.strip (vcode P0 declarations (trans t))) with (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t)))
       by (unfold ILDecode.dsubst; apply IL.isubst_nil).
     constructor; [constructor|]. exact (proj1 Hcl). }
-  split; [exact Hc|]. cbn [vp_P vp_decls]. rewrite <- Etb, <- EL. split; [|split].
+  split; [exact Hc|]. cbn [vp_P vp_decls]. split; [|split].
   - unfold vthunk.
     constructor; [constructor|split; [exact (proj1 Hcl)|exact (proj2 Hcl)]|].
     rewrite Thunk.Thunk.force_delay.
@@ -290,7 +326,8 @@ Proof.
       split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
       intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
       inversion Hes; subst. exact (Hdw [] ILLazyDecode.tds_nil).
-  - constructor. exists t, A. split; [split; [exact Hd|exact HL']|]. split; [exact ht|exact (rs_refl _)].
+  - constructor. apply rep_c_refl; [exact Hc|exact wfΓ|]. cbn [vp_decls]. rewrite <- Etb, <- EL.
+    exists t, A. split; [split; [exact Hd|exact HL']|]. split; [exact ht|exact (rs_refl _)].
   - unfold vdec, vdecode. rewrite <- Etb. unfold vthunk.
     rewrite LazyReadbackFacts.trbw_thunk, LazyReadbackFacts.trbws_nil.
     replace (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t))) with (canon (decls := declarations) (tbd P0 Γ #|Γ|) (trans t)).
@@ -371,8 +408,9 @@ Theorem whnf_holds : spec_env -> forall n P Γ t A v v',
   vwhnf' n P v = Some v' ->
   ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (EngineSpec.whnf_s Σ Γ u + vflex_head Σ Γ u) ∥.
 Proof.
-  intros HS n P Γ t A v v' ht [Hc (Htw & [(r & B & [Hd HL] & hr & rt)] & Hdec)] Hw.
+  intros HS n P Γ t A v v' ht [Hc (Htw & [Hrc] & Hdec)] Hw.
   pose proof HS as (wfΣ & hInj & translated). pose proof Hc as (Ed & _).
+  destruct (rep_c_conv wfΣ hInj Hrc) as (r & B & [Hd HL] & hr & crt).
   rewrite Ed in Hd, HL.
   destruct (inst_at0 HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
   unfold vwhnf', vwhnf in Hw.
@@ -382,10 +420,10 @@ Proof.
   destruct (Hfd _ Hd) as (U & HU & HRU). rewrite Emr in HRU.
   destruct (rep_of_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hr HL Hw' HU HRU)
     as (x & Hx & [(u & -> & Eu & ru & hu & HLu & rep')]).
-  destruct (reds_cumul wfΣ hInj hr rt) as [crt _]. destruct (reds_cumul wfΣ hInj hr ru) as [cru _].
+  destruct (reds_cumul wfΣ hInj hr ru) as [cru _].
   destruct (canon_whnf wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hu HLu Hw' (LazyEngineProofs.not_thunk _ Hnt) Hx) as [Hnf].
   constructor. exists u. split; [|split; [exact (conv_at wfΣ Γ ht crt cru)|left; exact Hnf]].
-  split; [exact Hc|]. split; [exact Hw'|]. split; [constructor; rewrite Ed; exact rep'|].
+  split; [exact Hc|]. split; [exact Hw'|]. split; [constructor; apply rep_c_refl; [exact Hc|exact (typing_wf_local ht)|]; rewrite Ed; exact rep'|].
   unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.
 Qed.
 
@@ -402,8 +440,15 @@ Theorem holds_lift : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 Proof.
-  intros HS P Γ Δ v t [Hc (Htw & [(r & B & [Hds HL] & hr & rt)] & Hd)] HΔ wfx.
+  intros HS P Γ Δ v t [Hc (Htw & [Hrc] & Hd)] HΔ wfx.
+  destruct Hrc as (Γr & (Hcr & wΓ & wr & hconv) & (r & B & [Hds HL] & hrr & rt)).
   pose proof HS as (wfΣ & hInj & translated).
+  pose proof (context_conversion_typing (wfΣ := wfΣ) hconv wΓ hrr) as hr.
+  destruct (Red1aCtx.conv_ctx_app_same wfΣ hconv wΓ wr wfx) as [wrx hconvx].
+  assert (Hcr' : ctx_ok P (Γr ,,, Δ)).
+  { pose proof Hcr as (Ed' & Er' & Γ0' & Δ0' & EΓr & Ec' & HΔ0'). subst Γr.
+    split; [exact Ed'|]. split; [exact Er'|]. exists Γ0', (Δ0' ,,, Δ).
+    split; [unfold app_context; apply app_assoc|]. split; [exact Ec'|]. unfold app_context; apply List.Forall_app; split; assumption. }
   pose proof Hc as (Ed & Er & Γ0 & Δ0 & EΓ & Ec & HΔ0). rewrite Ed in Er, Hds, HL. subst Γ.
   pose proof (wf_local_app_l _ _ _ (wf_local_app_l _ _ _ wfx)) as wfΓ0.
   set (HE := f_HE wfΣ translated Γ0 wfΓ0).
@@ -426,11 +471,12 @@ Proof.
     apply LazyReflect.Forall_map_intro. apply Forall_forall. intros l Hl. apply ValueDepth.L_at_shift.
     exact (proj1 (Forall_forall _ _) HLw l Hl). }
   split; [exact Hc'|]. split; [exact Htw|]. split.
-  - constructor. rewrite Ed. exists (lift0 #|Δ| r), (lift0 #|Δ| B). split; [split|split].
+  - constructor. exists (Γr ,,, Δ). split; [split; [exact Hcr'|split; [exact wfx|split; [exact wrx|exact hconvx]]]|].
+    rewrite Ed. exists (lift0 #|Δ| r), (lift0 #|Δ| B). split; [split|split].
     + rewrite <- Ecode. exact Hds.
     + exact (Hleaves r HL).
-    + exact (weakening Σ _ Δ r B wfΣ wfx hr).
-    + exact (reds_lift wfΣ hInj _ Δ r t B hr rt).
+    + exact (weakening Σ _ Δ r B wfΣ wrx hrr).
+    + exact (reds_lift wfΣ hInj _ Δ r t B hrr rt).
   - (* the decode, one level deeper *)
     unfold vdec, vdecode in Hd |- *.
     destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
@@ -440,6 +486,22 @@ Proof.
     pose proof (weakening Σ _ Δ w B wfΣ wfx hw) as hw'.
     rewrite Ecode, (canon_back wfΣ translated _ _ _ _ _ _ _ FO' hw' (Hleaves w HLw)).
     f_equal. rewrite !OriginSyntactic.tred_trans_lift, Hd. reflexivity.
+Qed.
+
+(** [holds_conv_ctx] (C2, M-c): the witness reduction stays in its own
+    context [Γr]; only the conversion to it is extended ([conv_ctx_trans]). *)
+Theorem holds_conv_ctx : spec_env -> forall P Γ Γ' v t,
+  holds P Γ v t -> ctx_ok P Γ' -> wf_local Σ Γ' -> conv_ctx Σ Γ' Γ ->
+  holds P Γ' v t.
+Proof.
+  intros HS P Γ Γ' v t [Hc (Htw & [Hrc] & Hd)] Hc' wΓ' h.
+  destruct Hrc as (Γr & (Hcr & wΓ & wr & hconv) & rep).
+  pose proof HS as (wfΣ & _ & _).
+  pose proof (Red1aCtx.conv_ctx_length h) as El.
+  split; [exact Hc'|]. split; [exact Htw|]. split; [|rewrite El; exact Hd].
+  constructor. exists Γr. rewrite El. split; [|exact rep].
+  split; [exact Hcr|]. split; [exact wΓ'|]. split; [exact wr|].
+  exact (conv_ctx_trans (wfΣ := wfΣ) wΓ' wΓ h hconv).
 Qed.
 
 End Spec.
