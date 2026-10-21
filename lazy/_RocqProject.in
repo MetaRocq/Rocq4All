@@ -36,6 +36,8 @@ theories/OriginSyntactic.v
 theories/OriginReady.v
 theories/LazyAstLemmas.v
 theories/LazyReflect.v
+theories/LazyNbDefs.v
+theories/LazyNb.v
 il2/ILLazySound.v
 il2/ILLazyMono.v
 il2/ILLazyTermBase.v
@@ -80,6 +82,9 @@ theories/ValuePlugHolds.v
 theories/ValueHeadFixed.v
 theories/ValueIdem.v
 theories/ValueEager.v
+theories/VGNb.v
+theories/VGSpine.v
+theories/VGNbRed.v
 theories/VGInstance.v
 theories/VGOps.v
 theories/VGView.v
