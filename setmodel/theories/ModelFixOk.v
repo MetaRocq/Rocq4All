@@ -83,6 +83,8 @@ Record shape_facts (Σ : global_env) (d : def sort term) (sh : FixShape.fix_def_
   sf_na : aname; sf_sA : sort; sf_args : list term; sf_Δ : context;
   sf_lookup : lookup_env Σ sh.(FixShape.fs_ind).(inductive_mind) = Some (InductiveDecl sf_mdecl);
   sf_tele : sh.(FixShape.fs_tele) = vass sf_na sf_sA (tInd sh.(FixShape.fs_ind) sh.(FixShape.fs_u) sf_args) :: sf_Δ;
+  sf_strip : FixShape.strip_prods d.(rarg) d.(dtype) = Some (sf_Δ, tProd sf_na sf_sA sh.(FixShape.fs_sB)
+    (tInd sh.(FixShape.fs_ind) sh.(FixShape.fs_u) sf_args) sh.(FixShape.fs_B));
   sf_stripB : FixShape.strip_prods (S d.(rarg)) d.(dtype) = Some (sh.(FixShape.fs_tele), sh.(FixShape.fs_B));
   sf_rest : FixShape.strip_prods_s #|sh.(FixShape.fs_rest)| sh.(FixShape.fs_B) sh.(FixShape.fs_sB) =
     Some (sh.(FixShape.fs_rest), sh.(FixShape.fs_core), sh.(FixShape.fs_score));
