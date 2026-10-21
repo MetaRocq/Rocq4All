@@ -104,4 +104,67 @@ Section WfRec.
   Qed.
 End WfRec.
 
+(** ** Induction on the values of a block
+
+    The children of a value [x] of a block's [j]-th type are the values
+    that every family [R] holds of when [x] is built from [R]'s values: the
+    values of its recursive arguments, at the tuples of their domains.  On
+    the least fixed point, they are well founded. *)
+
+Lemma vagree_refl' w : vagree w w.
+Proof. split; reflexivity. Qed.
+
+Lemma vagree_trans'' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
+Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
+
+Definition bnode : Set := (nat * list ZFSet * ZFSet)%type.
+
+Section BlockWf.
+  Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body).
+  Context (hg0 : genv_ok g0).
+  Context (hnpars : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
+  Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
+  Context (hpos : forall j idecl k cdecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl ->
+    postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
+
+  Definition bchild (w : valuation) (c t : bnode) : SProp :=
+    let '(j', a', x') := c in
+    let '(j, a, x) := t in
+    match nth_error mdecl.(ind_bodies) j with
+    | Some idecl => forall R : vfam, vfam_inv R ->
+        x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w a -> R w j' a' x'
+    | None => TrueS
+    end.
+
+  Definition bL (w : valuation) (t : bnode) : SProp :=
+    let '(j, a, x) := t in block_lfp g0 kn mdecl w j a x.
+
+  Lemma block_wf_ind w (P : bnode -> SProp) :
+    (forall t, bL w t -> (forall c, bchild w c t -> P c) -> P t) -> forall t, bL w t -> P t.
+  Proof.
+    intros hP.
+    pose (R := fun w1 j a x => block_lfp g0 kn mdecl w1 j a x ∧ (vagree w1 w -> P (j, a, x))).
+    assert (hRi : vfam_inv R).
+    { intros w1 w2 h12 j a x [h1 h2]. split; [exact (block_lfp_inv _ _ _ w1 w2 h12 j a x h1)|].
+      intros h2w. apply h2. exact (vagree_trans'' _ _ _ h12 h2w). }
+    assert (hRl : vfam_le R (block_lfp g0 kn mdecl)) by (intros w1 j a x h; exact (fstS h)).
+    assert (hRc : vfam_le (blockΨ g0 kn mdecl R) R).
+    { intros w1 j a x h. split.
+      - apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
+        exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w1 j a x h).
+      - intros hw.
+        have h1 := blockΨ_inv g0 kn mdecl hg0 R hRi w1 w hw j a x h.
+        apply hP.
+        + apply (block_lfp_closed g0 kn mdecl hnpars hpar hpos).
+          exact (blockΨ_mono g0 kn mdecl hnpars hpar hpos R _ hRl w j a x h1).
+        + intros [[j2 a2] x2] hc. cbn in hc. unfold blockΨ in h1.
+          destruct (nth_error (ind_bodies mdecl) j) as [idecl|]; [|destruct h1].
+          destruct h1 as [_ [_ [hx _]]].
+          exact (sndS (hc R hRi hx) (vagree_refl' w)). }
+    intros [[j a] x] hL.
+    exact (sndS (block_lfp_least g0 kn mdecl R hRi hRc w j a x hL) (vagree_refl' w)).
+  Qed.
+End BlockWf.
+
 End ModelFix.
