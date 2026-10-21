@@ -248,8 +248,16 @@ Rocq-only records (tag names chosen so that no Lean tag is reused)
   `IB = {"ctors":[CB],"indices":CTX,"kelim":"sprop"|"prop"|"any","name":s,"projs":[PB],"relevance":..,"sort":e,"type":e}`,
   `CB = {"args":CTX,"arity":k,"indices":[e..],"name":s,"type":e}`, `PB = {"name":s,"relevance":..,"type":e}`,
   `CTX = [{"body":e|null,"name":n,"relevance":..,"type":e}]` in stored (newest-first) order.
+  Every `relevance` of `rconst`, `IB`, `PB`, `CTX` (as of binders in terms) is optional, absent =
+  `Relevant`, omitted by the printer when relevant; only `case.relevance` is always present.
+  `IB.sort` is an EXPRESSION id whose record is `sort` or `prop` (the `tSort` of `ind_sort`), not a
+  level id. Header order: after the meta line, `univs` then `retro`, exactly once each, then the
+  declarations; term lines are allowed anywhere after the meta line (before, between, after header
+  lines and declarations). Header and declaration lines are one-key objects; `in`/`il`/`ie` lines
+  exact two-key objects; inner objects lenient.
   Declarations oldest first; all names/levels/exprs a declaration references are emitted
-  before it (post-order).
+  before it (post-order); names and levels are memoized across the whole file, so a declaration's
+  `in`/`il` lines may come from earlier declarations or the header.
 - Lean readers reading a Rocq file: meta skipped, shared records parsed with Lean meaning,
   first Rocq-only tag fails cleanly.
 
@@ -269,7 +277,7 @@ export/theories (library `MetaRocq.Export`; `export/_RocqProject.in` lists them 
 - `LeanQuotient.v`      WP8  port of quotient_template.ml
 - `LeanTranslate.v`     WP8  port of lean_export.ml checks + direct_template.ml (unverified)
 - `ImportUnified.v`     WP9  dialect detection, `import_env_fuel`, theorems
-Deleted: `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`.
+Deleted (WP6): `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`, and the token-based `ExportAtoms.v`, `ExportTerm.v`, `ExportEnv.v` (their JSON successors are `ExportJsonAtoms.v`, `ExportJsonTerm.v`, `ExportJsonEnv.v`, plus `ExportMeta.v`).
 - `export/FORMAT.md`    WP5b the dialect specification (section 1 expanded, with examples)
 
 safechecker/theories
@@ -722,6 +730,82 @@ Status: done.
 Acceptance: `make -C pipeline test`: the same 30 verdicts as before WP1 (manifest), fixpoint
 property on every ACCEPT, negative tests PARSE ERROR, Lean fixtures PARSE ERROR under the Rocq
 parser; peak memory/time on `synthetic_2000` within 3x of the WP0 gate numbers (memo names/levels).
+
+Status: done.
+- `TemplateExportPipeline.v` imports `ExportJsonEnv(exportable_env, print_env, parse_env, canon_env,
+  env_equiv, parse_print_env_canon, env_equiv_canon)`. The names and statements are unchanged.
+  `exported_check` states `ExportJsonEnv.exportable_env`, which `checked_trans_supported` gives
+  directly. The bridge (`exportable_json_token`, `exportable_ctx_json_token`,
+  `exportable_ibody_json_token`, `exportable_env_json_token`) is deleted. `ExportJsonTerm(exportable)`
+  is not imported, because nothing in the file uses it any more.
+- Deleted: `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`, `ExportAtoms.v`, `ExportTerm.v`,
+  `ExportEnv.v`. `ExportTests.v` was ported in WP5b, not deleted. The `ExportJson*` names are kept,
+  with no rename.
+- `pipeline/Inputs.v` requires `ExportJsonEnv` and `ExportTests`. It still needs `ExportTests` for the
+  quoted environments (`quoted_nat`, `quoted_add`, ...), so that require stays, deviating from the
+  review's suggestion. `export_tests` prints with `ExportJsonEnv.print_env`. The smoke-test entry points
+  are dropped from `Separate Extraction`, since the JSON layer is now the pipeline. `export_tests.ml`
+  writes `tests/<name>.ndjson`. `main.ml` and `Driver.v` are unchanged apart from comments.
+- `pipeline/Makefile`: `extracted/.stamp` depends on `$(wildcard ../export/theories/*.vo
+  ../safechecker/theories/*.vo)`, so rebuilding either library re-extracts. This was checked by
+  touching a `.vo`.
+- `pipeline/run_tests.sh` wraps every run in `timeout ${R4A_TIMEOUT:-300}`. Exit 124 is reported as
+  TIMEOUT, and a run without a verdict as `CRASH(code)`; both are failures. The fixpoint check is kept.
+  New cases built from `tests/add.ndjson`:
+  - `cut_at_line`: up to the first declaration line, so one declaration. This is a valid file:
+    ACCEPT and fixpoint.
+  - `cut_mid_line` (5 lines plus 10 bytes) and `cut_last_line` (the last 3 bytes dropped): PARSE ERROR.
+  - `garbled`, `no_dialect` (`format.dialect` removed), `dialect_version` (`"2"`), `dialect_name`,
+    `two_metas`: PARSE ERROR.
+  - `lean_def_after_header` and `lean_def_at_end` (a Lean `def` line in a Rocq file): PARSE ERROR.
+  - `fixtures/lean/{DirectImport,Features,QuotImport}.ndjson` (fail at the meta line): PARSE ERROR.
+- Results: all 28 manifest verdicts are the same as before the switch (22 ACCEPT with byte-identical
+  fixpoint, 6 REJECT). The 13 new cases behave as expected. `failures: 0`; the whole suite takes 7.4s.
+- Timings (`/usr/bin/time`, this machine):
+
+  | run | before (token format, `97961dee0` binary) | after (`rocq4all` JSON) |
+  |---|---|---|
+  | `checker.exe` on `synthetic_2000` (parse+check+print) | 2.69s, 291MB | 2.40s, 253MB |
+  | `checker.exe` on `stdlib_nat` (REJECT) | 0.46s, 49MB | 0.50s, 41MB |
+  | `print_env` on `synthetic_2000` | 0.40s (token), 0.54s (JSON) | 0.49s |
+  | `print_env` on `stdlib_nat` | 0.05s (token), 0.09s (JSON) | 0.09s |
+  | `parse_env` on `synthetic_2000` | 0.51s (token), 0.42s (JSON) | 0.42s |
+  | file size of `synthetic_2000` / `stdlib_nat` | 3.9MB / 0.67MB | 5.5MB / 0.99MB |
+
+  The printer and parser times are CPU time inside a scratch benchmark linked against
+  `pipeline.cmxa`. Its process peak (about 230MB) is dominated by the test data of `Inputs`, so the
+  printer's own memory is the difference: about +120MB (token) and +176MB (JSON) on
+  `synthetic_2000`. The "before" column of the JSON printer used the smoke-test extraction in the old
+  binary. The earlier figure of 10.7s for `synthetic_2000` is not reproduced: the current binary
+  takes 2.7s. This is well within the 3x bound.
+- Level memo (`765b02edc` bucketed vs its parent's linear list), on the same `ExportJsonEnv` built in
+  a scratch copy: `print_env` on `synthetic_2000` takes 0.46s in both variants, and 0.09s in both on
+  `stdlib_nat`. These files have few distinct levels, so the bucketing makes no difference here. It
+  only matters for files with many distinct levels.
+- Review fixes of WP5 done here:
+  - section 1 states optional relevance (only `case.relevance` is always present), `IB.sort` as an
+    expression id of a `sort`/`prop` record, the header order with term lines anywhere, the line
+    shapes and the memoization across the file;
+  - a comment on `lbucket` mixing name ids (`LParam`) and level ids;
+  - FORMAT.md additions: the writer's meta values, nothing before the meta line (no BOM; the
+    reader skips whitespace), memoized `in`/`il` lines from earlier declarations.
+
+Notes for WP9/WP10:
+- `checker_outcome`, `checker_main_bounded` and friends still have the WP6 shape (`CheckParseError |
+  CheckRejected | CheckAccepted`). WP9 replaces them with `unified_main_bounded`/`checker_outcome`
+  with `CheckDeclined`/`CheckImportRejected`. `exported_check` already states the JSON
+  `exportable_env`/`print_env`/`parse_env`. WP9 only adds `detect_dialect out = Some DRocq` and the
+  `import_env` conjunct.
+- `run_tests.sh` greps the verdict word from stdout and matches `" $VERDICT "`. When WP10 renames
+  PARSE ERROR to DECLINED for Lean input under `--rocq`, update the expectations of the
+  `lean_*`/`no_dialect`/`dialect_*` cases. In the default detect mode, `no_dialect` becomes a Lean
+  file. It then fails in `parse_lean` (no `lean` member is required, but `format.version` 3.1.0
+  is present, and the first Rocq-only tag, `univs`, is not a Lean record), so it is still a parse
+  error.
+- The Lean fixtures are read from `pipeline/fixtures/lean/` (not `tests/`, which is regenerated).
+- `Inputs.v`'s `Separate Extraction` lists only the three entry points. WP10 adds `reprint`,
+  `bisect_*` and the unified runs there or in `Driver.v`.
+- `R4A_TIMEOUT` is the timeout knob. Keep its name, or rename it consistently in `test_import.py`.
 
 ### WP7  Lean 3.1 AST, parser, printer — `export/theories/LeanAst.v`, `LeanFormat.v`  (dep: WP2; parallel to WP3-6)
 AST (ids kept, resolution is the translator's job):

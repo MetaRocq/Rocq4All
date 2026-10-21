@@ -38,7 +38,12 @@ parser. MUST, MUST NOT and MAY are used in the RFC 2119 sense.
   - they accept every JSON escape, including `\uXXXX`, which is decoded to UTF-8 (a
     surrogate pair to one code point; a lone surrogate is an error);
   - they skip blank lines, accept blanks (space, TAB, CR, so CRLF files are fine) before a
-    line's newline, and accept a missing final newline.
+    line's newline, and accept a missing final newline;
+  - they read a line as one JSON value followed by a newline, and JSON whitespace includes
+    newlines, so whitespace before the value and a value spread over several lines are
+    accepted too. This includes blank lines before the meta line.
+
+  A byte order mark (BOM) is not whitespace, so a file that starts with one is refused.
 
   Writers MUST NOT emit blank lines: lean4export's reader fails on a blank line, because it
   tries to parse it as a JSON object.
@@ -50,14 +55,16 @@ There are two kinds of file:
 - **Term file** (`print_term_file`, `parse_term_file`): term lines only (section 4). It
   has no meta line. Its root is the expression of the **last `ie` line**.
 - **Environment file** (`print_env`, `parse_env`): in this order,
-  1. exactly one meta line (section 3), the first line of the file;
+  1. exactly one meta line (section 3), the first line of the file. Writers MUST NOT put
+     anything before it: no blank line and no BOM;
   2. term lines, then the `univs` header line (section 10);
   3. term lines, then the `retro` header line;
   4. zero or more times: term lines, then one declaration line, `rconst` or `rinductive`
      (section 11).
 
-  The header order is fixed. The first line that is not a term line MUST be `univs`, the
-  second MUST be `retro`, and every later one MUST be a declaration. Both header lines are
+  The header order is fixed: `univs`, then `retro`, **exactly once each**. The first line
+  that is not a term line MUST be `univs`, the second MUST be `retro`, and every later one
+  MUST be a declaration. Both header lines are
   required, even for an environment without declarations. A second meta line, `univs` or
   `retro` is an error.
 
@@ -67,7 +74,10 @@ There are two kinds of file:
   refers to names.
 
   Declarations are written oldest first. Every name, level and expression a line refers to
-  appears before that line, in post-order. The parser conses declarations as it reads them,
+  appears before that line, in post-order. Names and levels are memoized across the whole
+  file (sections 6, 7), so the `in`/`il` lines a declaration uses may have been written
+  for an earlier declaration or for the header. Expressions are not shared between
+  declarations by the writer. The parser conses declarations as it reads them,
   so the parsed `global_declarations` are newest first, as in `Ast.Env`.
 
 A prefix of a file cut at a line boundary is often a valid file. Cut after the `retro` line
@@ -95,8 +105,9 @@ The writer prints exactly this line:
   or a dialect that is not an object. The dialect object is **lenient** like every inner
   object: other keys inside it are ignored and key order does not matter.
 - **No other meta member is read.** `exporter`, `format.version`, `rocq` and any unknown
-  member are ignored (`ExportJsonEnv.rocq_meta_wf`). Writers MUST still write
-  `format.version = "3.1.0"`.
+  member are informative and ignored (`ExportJsonEnv.rocq_meta_wf`). The writer emits
+  `format.version = "3.1.0"`, `exporter = rocq4all-export 1.0.0` and `rocq.version = "9.4"`.
+  Other writers MUST write `format.version = "3.1.0"`.
 
 ## 4. Tables, ids and line shapes
 
@@ -365,12 +376,14 @@ CTX = [{"body":e|null,"name":n,"relevance":..,"type":e}..]
 
 - `name` of a declaration is a kername name id. The names of bodies, constructors and
   projections (`s`) are plain JSON strings.
-- **Relevance is optional in declarations.** Every `relevance` in a declaration (constant,
-  inductive body, projection, context entry) defaults to `Relevant` when absent, and writers
-  omit it when relevant.
-- **`sort` is an expression id**, not a level id. It refers to the expression `tSort s` of
-  the body's sort `ind_sort = s`. Any sort is allowed, including `Prop` through the `prop`
-  record. An id whose expression is not a sort is an error.
+- **Relevance is optional in declarations.** Every `relevance` in a declaration (`rconst`,
+  `IB`, `PB`, `CTX` entries) defaults to `Relevant` when absent, and writers omit it when
+  relevant. The same holds for binders in expressions. The only place where `relevance` is
+  always present is `case.relevance` (section 9.2).
+- **`IB.sort` is an expression id**, not a level id. Its record MUST be a `sort` or a
+  `prop` record, the expression `tSort s` of the body's sort `ind_sort = s`. Any sort is
+  allowed, including `SProp` (`sort 0`) and `Prop` (`prop`). An id whose expression is
+  not a sort is an error.
 - `U`: `"mono"` is `Monomorphic_ctx`. `poly` is `Polymorphic_ctx (names, cstrs)`, where
   `names` are binder name ids (universe names carry no relevance) and `cstrs` are as in
   `univs`.
