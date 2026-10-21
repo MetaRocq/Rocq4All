@@ -408,6 +408,155 @@ Qed.
 
 End Match.
 
+(** ** The walks at their entry points *)
+Section Entries.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).
+Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation holds := (@L.holds cf Σ declarations).
+Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
+Local Abbreviation frames_of := (@L.frames_of cf Σ declarations P).
+Local Abbreviation head_of := (@L.head_of cf Σ declarations P).
+Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation fagree := (@C.fagree cf Σ declarations P).
+Local Abbreviation neutral_pair := (@B.neutral_pair cf Σ declarations P).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
+
+Definition bottom_head (h : vhead L.value) : Prop :=
+  match h with HLevel _ | HConst _ _ | HFix _ _ | HCoFix _ _ => True | _ => False end.
+
+Lemma head_atomic {Γ x h} : head_of Γ x h -> bottom_head h -> A2.atomic x = true.
+Proof. destruct 1; cbn; easy. Qed.
+
+Lemma bottom_spine {Γ x h} : head_of Γ x h -> bottom_head h -> A2.spine_bottom x = x.
+Proof. destruct 1; cbn; easy. Qed.
+
+(** A [whnf] term whose spine bottom is a variable, a constant or a
+    (co)fixpoint: a neutral or a cofixpoint spine. *)
+Lemma whnf_opq Γ t x : PCUICDeepNormal.whnf Σ Γ t -> A2.spine_bottom t = x ->
+  match x with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end ->
+  PCUICDeepNormal.whne Σ Γ t + (∑ mfix idx args, t = mkApps (tCoFix mfix idx) args).
+Proof.
+  unfold PCUICDeepNormal.whnf. intros h eb shape.
+  remember (PCUICDeepNormal.nj_whnf Γ t) as j eqn:E.
+  destruct h; try discriminate E; injection E; intros; subst; cbn in shape; try contradiction.
+  - left. assumption.
+  - right. exists mfix, idx, []. reflexivity.
+  - right. exists mfix, idx, args. reflexivity.
+Qed.
+
+Lemma opq_opaque Γ t T : typing Σ Γ t T ->
+  PCUICDeepNormal.whne Σ Γ t + (∑ mfix idx args, t = mkApps (tCoFix mfix idx) args) ->
+  declarative_opaque_head Σ Γ t.
+Proof.
+  intros tt [w|[mfix [idx [args ->]]]].
+  - exact (doh_neutral _ _ _ (ComputationalCertification.computational_derivation_certification wfΣ hInj w _ tt)).
+  - apply doh_cofix.
+Qed.
+
+(** Two plain views of a neutral pair with bottom heads: the hole terms,
+    their frames paired, their agreement. *)
+Lemma pair_setup n Γ Γv T t u w1 w2 h1 K1 h2 K2 :
+  neutral_pair n Γ Γv T t u w1 w2 -> L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  bottom_head h1 -> bottom_head h2 ->
+  ∥ ∑ x1 x2 B1, head_of Γ x1 h1 × head_of Γ x2 h2 × typing Σ Γ x1 B1 × holds P Γ (L.head P w1) x1 ×
+    fagree Γ x1 (vnorm K1) t x2 (vnorm K2) u × declarative_neutral_agree Σ Γ x1 x2 ∥.
+Proof.
+  intros [ok [[s [sorted nonproof]] [positive [mt [mu [nt [nu [fixed1 [[m2 fixed2] [p1 [p2 conv]]]]]]]]]]]
+    view1 view2 b1 b2.
+  destruct (L.view_holds env n P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
+  destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
+  rw view1 in p1. rw view2 in p2.
+  destruct (CA.view_plain wfΣ translated _ _ _ _ _ _ vo1 p1) as [_ i1].
+  destruct (CA.view_plain wfΣ translated _ _ _ _ _ _ vo2 p2) as [_ i2].
+  assert (r1 : match h1 with HInd _ _ | HConstruct _ _ _ => False | _ => True end) by (destruct h1; easy).
+  assert (r2 : match h2 with HInd _ _ | HConstruct _ _ _ => False | _ => True end) by (destruct h2; easy).
+  destruct (SF.view_of_rigid_held P r1 vo1) as [x1' [hx1' _]].
+  destruct (SC.view_of_rigid P r1 vo1) as [x1 [B1 [ho1 [tx1 fo1]]]].
+  destruct (SC.view_of_rigid P r2 vo2) as [x2 [B2 [ho2 [tx2 fo2]]]].
+  destruct (SF.view_of_rigid_held P r1 vo1) as [x1'' [hx1 fo1']].
+  pose proof (SF.frames_unique P fo1 fo1') as ex. subst x1''.
+  unfold vplain in p1, p2. cbn [fst snd] in p1, p2.
+  apply andb_true_iff in p1 as [_ pk1]. apply andb_true_iff in p2 as [_ pk2].
+  pose proof (a1 := head_atomic ho1 b1). pose proof (a2 := head_atomic ho2 b2).
+  assert (bt : A2.spine_bottom t = x1).
+  { rw (A2.frames_bottom P Γ x1 K1 t fo1 pk1). exact (bottom_spine ho1 b1). }
+  assert (bu : A2.spine_bottom u = x2).
+  { rw (A2.frames_bottom P Γ x2 K2 u fo2 pk2). exact (bottom_spine ho2 b2). }
+  assert (s1 : match x1 with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end)
+    by (destruct ho1; cbn in b1 |- *; easy).
+  assert (s2 : match x2 with tRel _ | tConst _ _ | tFix _ _ | tCoFix _ _ => True | _ => False end)
+    by (destruct ho2; cbn in b2 |- *; easy).
+  pose proof (o1 := whnf_opq Γ t x1 nt bt s1). pose proof (o2 := whnf_opq Γ u x2 nu bu s2).
+  pose proof (tt := B.conv_left wfΣ conv). pose proof (tu := B.conv_right wfΣ conv).
+  pose proof (agree := comparison_neutral_injectivity hComparison Γ t u T positive
+    (opq_opaque Γ t T tt o1) (opq_opaque Γ u T tu o2) conv).
+  destruct (fagree_match wfΣ hInj hComparison translated P Γ #|vnorm K1| (vnorm K1) x1 t (vnorm K2) x2 u T
+    (le_n _) (SC.frames_vnorm P fo1) (SC.frames_vnorm P fo2) (vnormal_vnorm K1) (vnormal_vnorm K2)
+    (plain_vnorm K1 pk1) (plain_vnorm K2 pk2) a1 a2 tt (inl o1) (inl o2) i1 i2 agree) as [[fa bottoms]].
+  exact (sq (x1; (x2; (B1; (ho1, (ho2, (tx1, (hx1, (fa, bottoms))))))))).
+Qed.
+
+Theorem level_walk n : @C.lc_frames cf Σ declarations oracle P n ->
+  @B.lc_level_walk cf Σ declarations oracle P n.
+Proof.
+  intros frames Γ Γv T t u w1 w2 l K1 K2 ty cur answer pair view1 view2 lt inj computed.
+  destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
+  destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
+  destruct (SC.head_level_inv P ho1) as [-> bound]. destruct (SC.head_level_inv P ho2) as [-> _].
+  rw (proj1 (proj2 ok)) in inj.
+  set (i := (#|Γ| - 1 - l)%nat) in *.
+  destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
+  unfold level_type in lt. rw (proj1 (proj2 ok)) in lt. fold i in lt.
+  destruct (proj2 (proj2 ok) _ _ _ lt entry) as [[Fl [sl [mty Fconv]]]].
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
+  change (Ast.tRel i) with (trans (tRel i)) in inj.
+  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
+  rw !subst_empty in ccur.
+  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i)
+    _ _ _ c t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
+    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur (sq fa) tT uU computed).
+Qed.
+
+Theorem const_walk n : @C.lc_frames cf Σ declarations oracle P n ->
+  @B.lc_const_walk cf Σ declarations oracle P n.
+Proof.
+  intros frames Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty cur answer pair view1 view2 instances lookup inj1 inj2 computed.
+  destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [th1 [hx1 [fa bottoms]]]]]]]]].
+  destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
+  rw (SC.head_const_inv P ho1) in th1 fa. rw (SC.head_const_inv P ho2) in fa.
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  destruct (inversion_tConst (wfΣ := wfΣ) th1) as [decl [wfΓ [declared cu1]]].
+  destruct (C.fagree_frames P fa) as [_ fo2].
+  destruct (SC.frames_typed wfΣ P fo2 uU) as [X2 [th2]].
+  destruct (const_node_data (sq wfΣ) declared (sq th2)) as [[_ cu2]].
+  rw (template_declared_constant wfΣ translated c decl declared) in lookup.
+  injection lookup as <-. cbn [trans_constant_body Ast.Env.cst_type] in inj1.
+  rw -trans_subst_instance (proj1 (proj2 ok)) in inj1.
+  rw (proj1 (proj2 ok)) in inj2.
+  pose proof (fF := type_Const Σ Γ c u1 decl wfΓ declared cu1).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [sc sortedc].
+  destruct (L.inject_holds env P Γ [] [] [] _ _ ty (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) sortedc inj1) as [[F' [mty cty]]].
+  rw !subst_empty in cty.
+  change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
+  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) fF inj2) as [[c' [mcur ccur]]].
+  rw !subst_empty in ccur.
+  pose proof (cv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
+  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2)
+    _ _ _ c' t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty cv mcur ccur
+    (sq fa) tT uU computed).
+Qed.
+
+End Entries.
+
 Section Invariant.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
