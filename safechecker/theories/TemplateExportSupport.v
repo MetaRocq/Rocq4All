@@ -5,9 +5,14 @@
     literals [tInt], [tFloat], [tString] and [tArray].  This file shows that
     nothing the checker returns needs one:
 
-    - the export library's [exportable] is the syntactic test, recursing
-      through every subterm a Template term stores, and [exportable_env]
-      lifts it to every term of an environment's declarations;
+    - the export library's [exportable] (of the JSON format,
+      [ExportJsonTerm]) is the syntactic test, recursing through every
+      subterm a Template term stores and requiring an application to have
+      a head that is not an application and at least one argument, and
+      [exportable_env] ([ExportJsonEnv]) lifts it to every term of an
+      environment's declarations;
+    - [Ast.mkApps] keeps that shape of applications ([app_shaped]), and
+      so do [trans] ([trans_app_shaped]) and [abstract_inductive_block];
     - a typed PCUIC term has none of the excluded nodes, because no typing rule
       concludes on them ([type_Prim] is commented out), and [trans] keeps it
       so ([typing_trans_supported]);
@@ -25,10 +30,10 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateBidirectional TemplateEnvWalk
   TemplateIndCheck.
 From MetaRocq.Template Require Ast TemplateBasicAst.
-From MetaRocq.Export Require ExportEnv.
-Import ExportTerm(exportable) ExportEnv(exportable_oterm, exportable_cdecl,
-  exportable_ctx, exportable_cbody, exportable_pbody, exportable_ibody,
-  exportable_decl, exportable_env).
+From MetaRocq.Export Require ExportJsonTerm ExportJsonEnv.
+Import ExportJsonTerm(exportable, is_nil) ExportJsonEnv(exportable_oterm,
+  exportable_cdecl, exportable_ctx, exportable_cbody, exportable_pbody,
+  exportable_ibody, exportable_decl, exportable_env).
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -64,13 +69,46 @@ Definition pcuic_decl_supported (d : context_decl) : bool :=
 Definition pcuic_context_supported (Γ : context) : bool :=
   forallb pcuic_decl_supported Γ.
 
-Lemma exportable_mkApps f args :
-  exportable (Ast.mkApps f args) =
-  exportable f && forallb exportable args.
+(** ** Applications
+
+    The format stores an application as a chain of binary applications
+    from a head that is not an application, so [exportable] requires the
+    head of [tApp f args] not to be an application and [args] to be
+    nonempty.  [Ast.mkApps] keeps that shape ([mkApps_app_shaped]), and
+    so do [trans] and [abstract_inductive_block]. *)
+
+Definition app_shaped (t : Ast.term) : bool :=
+  match t with
+  | Ast.tApp g gs => negb (Ast.isApp g) && negb (is_nil gs)
+  | _ => true
+  end.
+
+Lemma not_app_shaped t : Ast.isApp t = false -> app_shaped t.
+Proof. now destruct t. Qed.
+
+Lemma mkApps_app_shaped f l : app_shaped f -> app_shaped (Ast.mkApps f l).
+Proof.
+  destruct l as [|a l]; [easy|]. destruct f; cbn; try reflexivity.
+  intros h. rtoProp. split; [assumption|]. now destruct args.
+Qed.
+
+Lemma exportable_mkApps f args : app_shaped f ->
+  exportable (Ast.mkApps f args) = exportable f && forallb exportable args.
 Proof.
   destruct args as [|a args]; [cbn; now rw andb_true_r|].
   destruct f; cbn; try reflexivity.
-  rw forallb_app. now rw andb_assoc.
+  intros h. rtoProp. rw forallb_app.
+  replace (is_nil (args0 ++ a :: args)) with false by now destruct args0.
+  rw H H0 /=. now rw andb_assoc.
+Qed.
+
+Lemma trans_app_shaped t : app_shaped (trans t).
+Proof.
+  induction t; cbn [trans]; try reflexivity.
+  - now apply mkApps_app_shaped.
+  - now apply mkApps_app_shaped.
+  - now apply mkApps_app_shaped.
+  - destruct prim as [tag value]. now destruct value.
 Qed.
 
 Lemma trans_supported t : exportable (trans t) = pcuic_supported t.
@@ -78,6 +116,7 @@ Proof.
   induction t using term_forall_list_ind;
     cbn [trans pcuic_supported exportable];
     try rw exportable_mkApps;
+    try solve [reflexivity|apply trans_app_shaped];
     cbn [exportable option_default forallb]; autorewrite with map;
     unfold test_def in *; cbn in *; solve_all; try easy;
     try (repeat (f_equal; solve_all)).
@@ -124,28 +163,39 @@ Proof.
     revert l. fix auxl 1. intros []; constructor; [|apply auxl]. apply auxt.
 Defined.
 
+Lemma abstract_inductive_block_not_app kn ninds k u t :
+  Ast.isApp t = false -> Ast.isApp (abstract_inductive_block kn ninds k u t) = false.
+Proof. destruct t; cbn; try easy. now destruct (_ && _ && _). Qed.
+
+Lemma abstract_inductive_block_app_shaped kn ninds k u t :
+  app_shaped t -> app_shaped (abstract_inductive_block kn ninds k u t).
+Proof.
+  destruct t; cbn [abstract_inductive_block]; try reflexivity.
+  - move=> /= /andP [/negbTE h _]. now apply mkApps_app_shaped, not_app_shaped,
+      abstract_inductive_block_not_app.
+  - now destruct (_ && _ && _).
+Qed.
+
+(** Abstraction keeps an exportable term exportable.  (The converse fails:
+    [abstract_inductive_block] flattens an application whose head is an
+    application.) *)
 Lemma abstract_inductive_block_supported kn ninds k u t :
-  exportable (abstract_inductive_block kn ninds k u t) = exportable t.
+  exportable t -> exportable (abstract_inductive_block kn ninds k u t).
 Proof.
   induction t in k |- * using template_term_ind;
-    cbn [abstract_inductive_block exportable];
-    try rw exportable_mkApps; cbn [exportable]; try reflexivity.
-  all: try solve [now rw ?IHt ?IHt1 ?IHt2 ?IHt3].
-  - rw IHt forallb_map. f_equal. solve_all.
+    cbn [abstract_inductive_block exportable]; intros h; rtoProp; try easy.
+  all: try solve [repeat split; eauto].
+  - rw exportable_mkApps.
+    { apply not_app_shaped, abstract_inductive_block_not_app. now apply negbTE. }
+    rw forallb_map. apply/andP; split; [now apply IHt|]. solve_all.
   - now destruct (_ && _ && _).
-  - destruct X as [hpar [hret hinv]]. cbn.
-    rw IHt hret !forallb_map.
-    assert (hpar' : forallb (fun x => exportable (abstract_inductive_block kn ninds k u x)) (T.pparams p) = forallb exportable (T.pparams p)) by solve_all.
-    assert (hbrs : forallb (fun x => exportable (abstract_inductive_block kn ninds (#|T.bcontext x| + k) u (T.bbody x))) brs = forallb (fun b => exportable (T.bbody b)) brs) by solve_all.
-    assert (hinv' :
-      match option_map (map (abstract_inductive_block kn ninds k u)) (T.pinvert p) with
-      | None => true | Some l => forallb exportable l end =
-      match T.pinvert p with None => true | Some l => forallb exportable l end).
-    { destruct (T.pinvert p) as [l|]; cbn in *; [|reflexivity].
-      rw forallb_map. solve_all. }
-    cbn. now rw hpar' hbrs hinv'.
-  - rw forallb_map. solve_all. unfold TB.map_def; cbn. now rw a b.
-  - rw forallb_map. solve_all. unfold TB.map_def; cbn. now rw a b.
+  - destruct X as [hpar [hret hinv]]. cbn. rw !forallb_map.
+    repeat split; eauto.
+    + solve_all.
+    + destruct (T.pinvert p) as [l|]; cbn in *; [|reflexivity]. rw forallb_map. solve_all.
+    + solve_all.
+  - rw forallb_map. solve_all.
+  - rw forallb_map. solve_all.
 Qed.
 
 (** ** Typed terms are supported
@@ -281,17 +331,17 @@ Proof.
 Qed.
 
 Lemma exportable_ctx_mapi_rec (f : nat -> Ast.term -> Ast.term) Γ n :
-  (forall i t, exportable (f i t) = exportable t) ->
-  exportable_ctx (mapi_rec (fun i d => TB.map_decl (f i) d) Γ n) =
-  exportable_ctx Γ.
+  (forall i t, exportable t -> exportable (f i t)) ->
+  exportable_ctx Γ ->
+  exportable_ctx (mapi_rec (fun i d => TB.map_decl (f i) d) Γ n).
 Proof.
-  intros hf. induction Γ as [|[na [b|] ty] Γ ih] in n |- *; cbn; [reflexivity| |];
-    unfold exportable_cdecl; cbn; rw ?hf; f_equal; apply ih.
+  intros hf. induction Γ as [|[na [b|] ty] Γ ih] in n |- *; cbn; [easy| |];
+    unfold exportable_cdecl; cbn; intros h; rtoProp; repeat split; auto.
 Qed.
 
 Lemma exportable_ctx_abstract kn ninds base u Γ :
-  exportable_ctx (abstract_block_context kn ninds base u Γ) =
-  exportable_ctx Γ.
+  exportable_ctx Γ ->
+  exportable_ctx (abstract_block_context kn ninds base u Γ).
 Proof.
   unfold abstract_block_context, mapi.
   apply exportable_ctx_mapi_rec. intros i t.
@@ -355,14 +405,14 @@ Lemma constructor_supported Σ kn mdecl i idecl indices cdecl cunivs ninds u :
 Proof.
   intros oc. unfold exportable_cbody, trans_constructor_body;
     cbn -[exportable_ctx].
-  rw exportable_ctx_abstract exportable_ctx_trans
-    abstract_inductive_block_supported trans_supported forallb_map.
   pose proof (sorts_local_ctx_supported _ _ _ _ oc.(on_cargs)) as hargs.
   pose proof (ctx_inst_judgment_supported _ _ _ _ oc.(on_cindices)) as hind.
   pose proof oc.(on_ctype) as hty.
   unfold on_type_rel, supported_judgment, lift_wfb_term in hty; cbn in hty.
-  rw hargs hty andb_true_r. solve_all.
-  now rw abstract_inductive_block_supported trans_supported.
+  rtoProp. repeat split.
+  - apply exportable_ctx_abstract. now rw exportable_ctx_trans.
+  - rw forallb_map. solve_all. apply abstract_inductive_block_supported. now rw trans_supported.
+  - apply abstract_inductive_block_supported. now rw trans_supported.
 Qed.
 
 Lemma projection_supported mdecl idecl mind i cdecl k p :
