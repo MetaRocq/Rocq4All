@@ -15,7 +15,9 @@
       declarations are objects with exactly one key, the tag.  Like
       lean4export's [Export/Parse.lean], any other top-level key set is
       an error, and unknown keys inside the object of a tag are ignored
-      (the first occurrence of a key wins).  Blank lines are skipped.
+      (the first occurrence of a key wins, as yojson's [List.assoc_opt]
+      in the old OCaml importer does, whereas Lean's [Json] keeps the
+      last).  Blank lines are skipped.
     - Leniency beyond lean4export's reader: whitespace around tokens and
       all JSON escapes ([ExportJson]), [natVal] as a JSON integer (stored
       as its decimal digits; printed as a string, as lean4export does),
@@ -27,14 +29,15 @@
       earlier ids only, no [format.dialect] in the meta object, ...
 
     Main results: [parse_print_lean], [parse_lean_wf] and
-    [lean_parse_print_parse].
+    [lean_parse_print_parse]; [parse_lean_meta] relates the first line
+    to [ExportMeta]'s decoder.
 
     Extraction: the file is read one line at a time ([parse_items] is
     tail recursive, with the input as fuel as in [ExportJson]) and
     printed by the tail-recursive [print_lines]. *)
 From Stdlib Require Import List NArith Bool Lia.
 From MetaRocq.Utils Require Import bytestring.
-From MetaRocq.Export Require Import ExportJson ExportJsonCodec LeanAst.
+From MetaRocq.Export Require Import ExportJson ExportJsonCodec ExportMeta LeanAst.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -442,14 +445,7 @@ Proof.
   - pose proof (dec_decl_enc d) as h. destruct (enc_decl d) as [tag p]. cbn in h |- *. now rewrite h.
 Qed.
 
-(** The meta line. *)
-Definition jenc_meta (m : list (string * json)) : json := JObj [("meta", JObj m)].
-
-Definition jdec_meta (j : json) : option (list (string * json)) :=
-  match j with
-  | JObj [(k, JObj m)] => if String.eqb k "meta" then Some m else None
-  | _ => None
-  end.
+(** The meta line: [jenc_meta] and [jdec_meta] of [ExportMeta]. *)
 
 (** ** Files *)
 
@@ -473,19 +469,27 @@ Fixpoint parse_items (ticks s : string) (acc : list lline) {struct ticks} : opti
     end
   end.
 
-(** The syntax only. *)
-Definition parse_lean_syntax (s : string) : option lfile :=
+(** The syntax, with a check [ok] of the meta members done before the
+    records are read. *)
+Definition parse_lean_with (ok : list (string * json) -> bool) (s : string) : option lfile :=
   match parse_line s with
   | Some (j, rest) =>
     match jdec_meta j with
-    | Some m => option_map (fun ls => {| lf_meta := m; lf_lines := ls |}) (parse_items rest rest [])
+    | Some m =>
+      if ok m then option_map (fun ls => {| lf_meta := m; lf_lines := ls |}) (parse_items rest rest [])
+      else None
     | None => None
     end
   | None => None
   end.
 
+(** The syntax only. *)
+Definition parse_lean_syntax (s : string) : option lfile := parse_lean_with (fun _ => true) s.
+
+(** A file whose meta line is not [meta_wf] (wrong version, a dialect)
+    fails before its records are read. *)
 Definition parse_lean (s : string) : option lfile :=
-  match parse_lean_syntax s with
+  match parse_lean_with meta_wf s with
   | Some f => if lean_wf f then Some f else None
   | None => None
   end.
@@ -510,20 +514,39 @@ Proof.
     rewrite ih by (cbn in hlen; lia). cbn. now rewrite <- List.app_assoc.
 Qed.
 
-Lemma parse_print_lean_syntax f : parse_lean_syntax (print_lean f) = Some f.
+Lemma parse_print_lean_with ok f : ok (lf_meta f) = true -> parse_lean_with ok (print_lean f) = Some f.
 Proof.
-  destruct f as [m ls]. unfold parse_lean_syntax, print_lean. rewrite print_lines_spec.
-  cbn [fold_right lf_meta lf_lines]. rewrite parse_print_line. cbn [jdec_meta jenc_meta].
-  rewrite string_eqb_refl, map_tr_spec, parse_items_print by lia. reflexivity.
+  destruct f as [m ls]. cbn [lf_meta]. intros hok. unfold parse_lean_with, print_lean. rewrite print_lines_spec.
+  cbn [fold_right lf_meta lf_lines]. rewrite parse_print_line, jdec_jenc_meta, hok.
+  rewrite map_tr_spec, parse_items_print by lia. reflexivity.
 Qed.
 
+Lemma parse_print_lean_syntax f : parse_lean_syntax (print_lean f) = Some f.
+Proof. now apply parse_print_lean_with. Qed.
+
 Theorem parse_print_lean f : lean_wf f = true -> parse_lean (print_lean f) = Some f.
-Proof. intros h. unfold parse_lean. now rewrite parse_print_lean_syntax, h. Qed.
+Proof.
+  intros h. unfold parse_lean. rewrite parse_print_lean_with, h; [reflexivity|].
+  unfold lean_wf in h. now apply andb_prop in h as [-> _].
+Qed.
 
 Theorem parse_lean_wf s f : parse_lean s = Some f -> lean_wf f = true.
 Proof.
-  unfold parse_lean. destruct (parse_lean_syntax s) as [f'|]; [|discriminate].
+  unfold parse_lean. destruct (parse_lean_with meta_wf s) as [f'|]; [|discriminate].
   destruct (lean_wf f') eqn:e; [|discriminate]. now intros [= <-].
+Qed.
+
+(** The first line of a Lean file is its meta line, as [ExportMeta]
+    decodes it (so that dialect detection can read it alone). *)
+Lemma parse_lean_meta s f : parse_lean s = Some f -> exists rest, parse_line s = Some (jenc_meta (lf_meta f), rest).
+Proof.
+  unfold parse_lean, parse_lean_with.
+  destruct (parse_line s) as [[j rest]|]; [|discriminate].
+  destruct (jdec_meta j) as [m|] eqn:hm; [|discriminate].
+  destruct (meta_wf m); [|discriminate].
+  destruct (parse_items rest rest []) as [ls|]; cbn; [|discriminate].
+  destruct (lean_wf _); [|discriminate]. intros [= <-]. cbn.
+  apply jdec_meta_inv in hm. subst. now exists rest.
 Qed.
 
 Corollary lean_parse_print_parse s f : parse_lean s = Some f -> parse_lean (print_lean f) = Some f.

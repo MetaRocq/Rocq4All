@@ -29,7 +29,7 @@
     [O(n log n)] for [n] lines. *)
 From Stdlib Require Import List NArith Bool MSetPositive.
 From MetaRocq.Utils Require Import bytestring.
-From MetaRocq.Export Require Import ExportJson ExportJsonCodec.
+From MetaRocq.Export Require Import ExportJson ExportJsonCodec ExportMeta.
 Import ListNotations.
 Local Open Scope bs_scope.
 
@@ -233,13 +233,13 @@ Fixpoint lines_wf (st : wf_state) (ls : list lline) : bool :=
 
 (** [format.version] is ["3.1.0"] and there is no [format.dialect]. *)
 Definition meta_wf (m : list (string * json)) : bool :=
-  match assoc "format" m with
-  | Some (JObj fmt) =>
-    match assoc "version" fmt, assoc "dialect" fmt with
-    | Some (JStr v), None => String.eqb v "3.1.0"
+  match meta_format m with
+  | Some fmt =>
+    match format_version fmt, format_dialect fmt with
+    | Some v, None => String.eqb v "3.1.0"
     | _, _ => false
     end
-  | _ => false
+  | None => false
   end.
 
 Definition lean_wf (f : lfile) : bool := meta_wf (lf_meta f) && lines_wf wf_init (lf_lines f).

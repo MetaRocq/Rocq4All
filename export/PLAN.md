@@ -581,6 +581,9 @@ Lemma abstract_inductive_block_app_shaped kn ninds k u t : app_shaped t = true -
 and re-prove `trans_supported`, `abstract_inductive_block_supported`, `checked_trans_supported`
 (statements unchanged). Budget 150-300 lines.
 Acceptance: all theorems; `make` of safechecker green.
+Note (from the WP7 review): the Rocq parser must require `meta.format.dialect`, read through
+`ExportMeta`'s decoder (`jdec_meta`, `meta_format`, `format_dialect`), so that both dialects and
+`detect_dialect` (WP9) decode the meta line the same way.
 
 ### WP5b  Tests and specification  (dep: WP5)
 - `export/theories/ExportTests.v`: adapt `term_roundtrip`/`env_roundtrip` to compare printed
@@ -695,6 +698,14 @@ closed under the global context). Deviations and details (also in the file heade
   lean4export's `examples/Nat.add_succ.ndjson`) is a parse error. Extracted speed: ~15µs/line to
   parse (27MB, 600k synthetic lines: 7s syntax, 2s `lean_wf`, 9s print, 2GB peak with OCaml
   char-list bytestrings).
+
+- Review follow-ups (separate commit): the meta line codec (`jenc_meta`/`jdec_meta`, `jdec_meta_inv`)
+  and the dialect-neutral lookups `meta_format`/`format_version`/`format_dialect` moved to the new
+  `export/theories/ExportMeta.v` (after `ExportJsonCodec.v` in `_RocqProject.in`, before both dialects;
+  `assoc`, so first occurrence wins); `meta_wf` uses them. `parse_lean` checks `meta_wf` right after
+  the meta line (`parse_lean_with`), before reading records. New `parse_lean_meta : parse_lean s = Some f
+  -> exists rest, parse_line s = Some (jenc_meta (lf_meta f), rest)`. `LeanTests.v` prints the
+  assumptions of the theorems (closed).
 
 ### WP8  Translator port — `export/theories/LeanQuotient.v`, `LeanTranslate.v`  (dep: WP7; unverified)
 Port of `lean_export.ml` (the semantic checks of `read`: single meta, unsafe/partial declined,
@@ -832,6 +843,9 @@ exit codes, dialect, timeouts). `tests/test_import.py` ported: executable =
 `TimeoutExpired` reported as a failure, expectations unchanged; add cases: each fixture with
 `--rocq` -> 2; `print_env` output of a Rocq test with `--lean` -> 2; byte-identical `--reprint`
 of the two fixtures; a Rocq-dialect file whose meta lacks `dialect` -> 2.
+Note (from the WP7 review): `run_tests.sh` must run the byte-identical `--reprint` of
+`pipeline/fixtures/lean/{DirectImport,QuotImport}.ndjson` on the real files with the extracted binary
+and `cmp` them, so that the string copies of the fixtures in `LeanTests.v` cannot drift unnoticed.
 Acceptance: `make -C pipeline test` green (WP6 criteria + the new Lean cases: both fixtures
 ACCEPT, their outputs are Rocq dialect and re-check to byte-identical output); `python3 -I
 tools/lean-template-import/tests/test_import.py pipeline/checker.exe` all PASS with the same
