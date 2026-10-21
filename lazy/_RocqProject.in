@@ -88,6 +88,7 @@ theories/VGWhnf.v
 theories/VGFlex.v
 theories/VGInject.v
 theories/VGClosHolds.v
+theories/VGPlugHolds.v
 theories/VGFrozen.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
