@@ -3,6 +3,20 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Staged conversion and structural reader totality.**
+The neutral, type and value agreement proofs now share the split backend and
+source-capability interface. The joint induction accepts the corresponding
+head-progress rule; `TemplateStagedTotality` instantiates it with staged head
+progress, closing the earlier comparison-progress premise. Typed staged head
+exposure, full structural reading, sort reading, and conversion with inferred
+types are total under the existing theory assumptions. The public conversion
+iff theorems characterize acceptance by source conversion. Ordinary public
+conversion entry points retain their completed-environment implementation.
+The full safechecker build, nine new graph regressions and 46 extracted OCaml
+smoke checks pass. Eight assumption audits retain the baseline 36 assumptions
+without additions. Structural checker integration and the direct
+constructor/positivity worker remain unfinished.
+
 **Shared split backend and source capabilities.**
 The split graph combinators now work over an explicit backend, with their
 ordinary entry points preserved. Completed and staged evaluators share all
