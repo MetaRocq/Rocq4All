@@ -802,7 +802,7 @@ Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Ty
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
        block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-       block_motive mfix (bf_shapes _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
+       block_motive mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
@@ -840,12 +840,19 @@ Proof.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
   - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
-    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | |exact hp|exact hh].
+    + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|exact hh].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
       * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
       * intros ind mdecl idecl u v args x hd hinf hx.
-        destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[_ [h _]]]. exact h.
+        destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[h1 [h2 _]]]. split; [exact h1|exact h2].
+      * exact (em_single_ctors _ hm).
+      * intros ind mdecl idecl s cdecl u v pv bs hd hip hs hel hk hu hv hpv hf hbl hbs.
+        have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
+        destruct (em_single_args _ hm ind mdecl idecl s cdecl _ pv bs hd hip hs hel hk hv' hpv hf hbl hbs)
+          as [h].
+        exact h.
+      * exact (em_uniq _ hm).
       * intros kn mdecl u v P hd hu hs j a x hx. destruct (em_rec _ hm kn mdecl u v P hd hu hs j a x hx) as [h].
         exact h.
     + exfalso. exact (finite_wf_fixpoint (Σ, φ) mfix (em_finite _ hm) hp.2.2.2.2.1).
