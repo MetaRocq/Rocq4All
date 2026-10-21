@@ -333,12 +333,14 @@ Proof. destruct s; reflexivity. Qed.
     scrutinee, which needs the injectivity again at the scrutinee's
     inductive type ([case_scrutinee_positive]; a plain case frame is
     relevant). *)
-Hypothesis plain_heads_agree : forall Γ T s t u w1 w2 m1 m2,
+Definition plain_heads_statement : Prop := forall Γ T s t u w1 w2 m1 m2,
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   PCUICDeepNormal.whnf Σ Γ t -> PCUICDeepNormal.whnf Σ Γ u ->
   holds P Γ w1 t -> holds P Γ w2 u -> L.whnf m1 P w1 = Some w1 -> L.whnf m2 P w2 = Some w2 ->
   vplain declarations (L.view P w1) = true -> vplain declarations (L.view P w2) = true ->
   cumulSpec0 typing Σ Γ Conv t u T -> vheads_agree (L.view P w1) (L.view P w2).
+
+Hypothesis plain_heads_agree : plain_heads_statement.
 
 (** Both sides settled. *)
 Lemma settle_pair {Γ T s t u w1 w2}
@@ -739,5 +741,41 @@ Proof.
   exact (eqwhnfs _ _ _ _ _ _ _ _ _ ok f1 f2 sorted nonproof positive mt1 mu1 (conv_between ct1 cu1 conv) computed).
 Qed.
 
+(** ** The assembly
+
+    SECTION HYPOTHESIS (to be discharged): an invariant [walks] of the
+    frame, argument, telescope, block and case-frame walks (for instance
+    their generic completeness facts at one budget), true at budget 0
+    (every walk answers [None]), preserved by one step of the block from
+    the soundness and completeness facts below, and implying the walks at
+    their entry points ([lc_walks]). *)
+Record walks_invariant (walks : nat -> Prop) : Prop := {
+  wi_zero : walks 0;
+  wi_step : forall n, @V.vsound_at cf Σ declarations oracle P n -> vcomplete_at n -> walks n -> walks (S n);
+  wi_entry : forall n, walks n -> lc_walks n
+}.
+
+Variable walks : nat -> Prop.
+Hypothesis walks_ok : walks_invariant walks.
+
+Theorem vcomplete_all fuel : vcomplete_at fuel /\ walks fuel.
+Proof.
+  induction fuel as [|n [[compares types eqapprs eqwhnfs rigids neutrals] w]].
+  - split; [|exact (wi_zero _ walks_ok)].
+    constructor; hnf; intros; match reverse goal with H : _ = Some _ |- _ => cbn in H; discriminate H end.
+  - pose proof (sound := V.vsound_all wfΣ hInj hNorm hComparison guards compatible translated oracle P n).
+    pose proof (complete := {| vc_compare := compares; vc_types := types; vc_eqappr := eqapprs;
+      vc_eqwhnf := eqwhnfs; vc_rigid := rigids; vc_neutral := neutrals |} : vcomplete_at n).
+    pose proof (entries := wi_entry _ walks_ok n w).
+    pose proof (reduces := V.vs_reduce _ _ _ sound).
+    split; [|exact (wi_step _ walks_ok n sound complete w)].
+    constructor.
+    + exact (lc_compare_step n reduces compares eqapprs (lw_record _ entries)).
+    + exact (lc_types_step n eqapprs).
+    + exact (lc_eqappr_step n reduces eqwhnfs).
+    + exact (lc_eqwhnf_step n reduces eqwhnfs rigids neutrals).
+    + exact (lc_rigid_step n types neutrals).
+    + exact (lc_neutral_step n entries).
+Qed.
 End Complete.
 End ValueDriverCompleteB.
