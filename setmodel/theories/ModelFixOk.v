@@ -1167,4 +1167,80 @@ Proof.
   rw (nth_error_map2 _ _ _ _ _ _ hna h4) in hn. injection hn as <-. reflexivity.
 Qed.
 
+(** ** Reading recursive arguments and induction hypotheses *)
+
+Lemma decompose_prods_strip t s Δ T s' :
+  FixShape.decompose_prods t s = (Δ, T, s') -> FixShape.strip_prods #|Δ| t = Some (Δ, T).
+Proof.
+  induction t in s, Δ, T, s' |- *; cbn; try (intros h; injection h as <- <- _; reflexivity).
+  destruct (FixShape.decompose_prods t2 sB) as [[Δ' T'] s''] eqn:e. intros h. injection h as <- <- _.
+  rw length_app Nat.add_comm. cbn. rw (IHt2 _ _ _ _ e). reflexivity.
+Qed.
+
+Section Recargs.
+  Context (g : genv) (v : valuation).
+
+  Lemma uncn_tup m T Δ T' f l :
+    FixShape.strip_prods m T = Some (Δ, T') -> #|l| = m -> uncn m T f (tup l) ≡ apps f l.
+  Proof.
+    induction m as [|m IH] in T, Δ, f, l |- *.
+    - intros _ hl. destruct l; [reflexivity|discriminate].
+    - intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+      destruct l as [|a l]; [discriminate|]. intros hl. cbn [uncn tup apps].
+      refine (trans (fequal2 (fun x y => uncn m B (app f x) y) (pfst_pair _ _) (psnd_pair _ _)) _).
+      exact (IH _ _ _ l h' ltac:(cbn in hl; lia)).
+  Qed.
+
+  (** Through products whose last one is into a proposition, a recursive
+      argument reads as the one proof. *)
+  Lemma uncn_prop m T s Δ T' sI f E e :
+    FixShape.strip_prods_s m T s = Some (Δ, T', sI) -> Sort.is_propositional sI -> 0 < m ->
+    f ∈ interp g v E T -> e ∈ dsetp g v m T E -> uncn m T f e ≡ ∅.
+  Proof.
+    induction m as [|m IH] in T, s, Δ, f, E, e |- *; [lia|].
+    destruct T; try discriminate. cbn [FixShape.strip_prods_s].
+    destruct (FixShape.strip_prods_s m T2 sB) as [[[Δ0 T0] s0]|] eqn:hs; cbn [FixShape.obind]; [|discriminate].
+    intros h. injection h as _ <- <-. intros hp _ hf he.
+    destruct (in_dsetp_prod _ _ _ _ _ _ _ _ _ _ he) as [a [ha [e' [he' ee]]]].
+    destruct (sym ee). cbn [uncn].
+    refine (trans (fequal2 (fun x y => uncn m T2 (app f x) y) (pfst_pair _ _) (psnd_pair _ _)) _).
+    destruct m as [|m].
+    - cbn in hs. injection hs as _ _ <-. cbn [uncn]. cbn [interp] in hf. rw hp in hf.
+      assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
+      exact (trans (fequal (fun y => app y a) e0) (app_empty a)).
+    - apply (IH _ _ _ _ (scons a E) _ hs hp ltac:(lia)); [|exact he'].
+      cbn [interp] in hf. destruct (Sort.is_propositional sB).
+      + assert (e0 : f ≡ ∅) by (apply in_oneS; exact (propPi_sub _ _ _ hf)).
+        refine (transpS (fun y => y ∈ _) (sym (trans (fequal (fun y => app y a) e0) (app_empty a))) _).
+        exact (propPi_app _ _ _ _ hf ha).
+      + exact (app_in_pi _ _ _ _ _ hf ha).
+  Qed.
+
+  (** The one proof is in a product, along a context of assumptions, into a
+      proposition, when it is in the body at all values of the context. *)
+  Lemma empty_in_it_mkProd Δ s B E :
+    Forall (fun d => d.(decl_body) = None) Δ -> Sort.is_propositional s ->
+    (forall bvals, #|bvals| = #|Δ| -> tsat g v (List.rev Δ) E bvals -> ∅ ∈ interp g v (tenv g v (List.rev Δ) E bvals) B) ->
+    ∅ ∈ interp g v E (it_mkProd_or_LetIn Δ s B).
+  Proof.
+    induction Δ as [|d Δ IH] in s, B |- *; intros hΔ hs h.
+    - exact (h [] eq_refl ttS).
+    - inversion hΔ as [|? ? hd hΔ']; subst. rw it_mkProd_or_LetIn_cons. unfold mkProd_or_LetIn. rw hd.
+      apply IH; [exact hΔ'|unfold sort_of_prod_or_LetIn; rw hd; now rw sort_of_product_propositional|].
+      intros bvals hl hts. cbn [interp]. rw hs. apply empty_in_propPi. intros a ha.
+      have h' := h (bvals ++ [a]) ltac:(rw length_app hl; cbn; lia).
+      have hca : context_assumptions (List.rev Δ) = #|bvals| by (rw context_assumptions_rev hl; apply context_assumptions_ass; exact hΔ').
+      cbn [List.rev] in h'.
+      assert (hE : forall i, tenv g v (List.rev Δ ++ [d]) E (bvals ++ [a]) i ≡ scons a (tenv g v (List.rev Δ) E bvals) i).
+      { intros i. refine (trans (tenv_app _ _ _ _ _ _ i) _). rw hca skipn_all_app. cbn. rw hd. cbn.
+        apply scons_ext; [reflexivity|]. intros j. apply tenv_args_app. lia. }
+      refine (transpS (fun X => ∅ ∈ X) (interp_ext _ _ _ _ _ hE) (h' _)).
+      apply (sndS (tsat_app _ _ _ _ _ _)). split.
+      + apply (sndS (tsat_args_app_iff _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca))). exact hts.
+      + rw hca skipn_all_app. cbn. rw hd. split; [|exact ttS].
+        refine (transpS (fun X => a ∈ X) (interp_ext _ _ _ _ _ _) ha).
+        intros i. apply sym, tenv_args_app. lia.
+  Qed.
+End Recargs.
+
 End ModelFixOk.
