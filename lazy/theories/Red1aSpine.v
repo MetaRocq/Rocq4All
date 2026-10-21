@@ -277,3 +277,249 @@ Proof.
 Qed.
 
 End Shapes.
+
+(** ** 3. Lemma A/B: a step of a frozen term *)
+
+Section Frozen.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+Lemma OnOne2_nth {A} {R : A -> A -> Type} {l l'} : OnOne2 R l l' -> forall k d, nth_error l k = Some d ->
+  ∑ d', (nth_error l' k = Some d') × ((d = d') + R d d').
+Proof.
+  induction 1 as [x x' tl r|x tl tl' o IH]; intros [|k] d E; cbn in E |- *.
+  - injection E as <-. exists x'. split; [reflexivity|right; exact r].
+  - exists d. split; [exact E|left; reflexivity].
+  - injection E as <-. exists x. split; [reflexivity|left; reflexivity].
+  - exact (IH k d E).
+Qed.
+
+Lemma OnOne2_nth_none {A} {R : A -> A -> Type} {l l'} : OnOne2 R l l' -> forall k, nth_error l k = None -> nth_error l' k = None.
+Proof.
+  intros o k E. apply nth_error_None in E. apply nth_error_None. rewrite <- (OnOne2_length o). exact E.
+Qed.
+
+(** A step of a fixpoint block keeps the recursive arguments. *)
+Lemma unfold_fix_step Γ m m' i : red1a Σ Γ (tFix m i) (tFix m' i) ->
+  (forall narg fn, unfold_fix m i = Some (narg, fn) -> ∑ fn', unfold_fix m' i = Some (narg, fn')) ×
+  (unfold_fix m i = None -> unfold_fix m' i = None).
+Proof.
+  intros r. remember (tFix m i) as x eqn:Ex. remember (tFix m' i) as y eqn:Ey. revert Ex Ey.
+  destruct r; intros Ex Ey; try discriminate; try mkneq.
+  - destruct (mkApps_fix_inj (l' := []) Ex) as (-> & -> & ->). cbn in e0. destruct narg; discriminate.
+  - injection Ex as -> ->. injection Ey as ->. unfold unfold_fix. split.
+    + intros narg fn E. destruct (nth_error m i) as [d|] eqn:Ed; [|discriminate]. injection E as <- _.
+      destruct (OnOne2_nth o i d Ed) as (d' & Ed' & [<-|[_ e]]); rewrite Ed'; [eexists; reflexivity|].
+      injection e as _ _ _ <-. eexists; reflexivity.
+    + intros E. destruct (nth_error m i) eqn:Ed; [discriminate|]. rewrite (OnOne2_nth_none o i Ed). reflexivity.
+  - injection Ex as -> ->. injection Ey as ->. unfold unfold_fix. split.
+    + intros narg fn E. destruct (nth_error m i) as [d|] eqn:Ed; [|discriminate]. injection E as <- _.
+      destruct (OnOne2_nth o i d Ed) as (d' & Ed' & [<-|[_ e]]); rewrite Ed'; [eexists; reflexivity|].
+      injection e as _ _ _ <-. eexists; reflexivity.
+    + intros E. destruct (nth_error m i) eqn:Ed; [discriminate|]. rewrite (OnOne2_nth_none o i Ed). reflexivity.
+Qed.
+
+Lemma vcofix_app_inv Γ na sA sB A B f a : ValueWhnf.vcofix_head Σ Γ (tApp na sA sB A B f a) -> isFixApp f = false ->
+  ValueWhnf.vcofix_head Σ Γ f.
+Proof.
+  intros H Hf. remember (tApp na sA sB A B f a) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate.
+  - injection Ex as _ _ _ _ _ <- _. exact H.
+  - destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & _ & -> & _).
+    unfold isFixApp in Hf. rewrite head_mkApps in Hf. discriminate.
+Qed.
+
+Lemma vcofix_case_inv Γ ci p c brs : ValueWhnf.vcofix_head Σ Γ (tCase ci p c brs) ->
+  ∑ mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl × (idecl.(ind_relevance) = Relevant) ×
+    ValueWhnf.vcofix_head Σ Γ c.
+Proof.
+  intros H. remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate; try mkneq.
+  injection Ex as -> -> -> ->. exists mdecl, idecl. auto.
+Qed.
+
+Lemma vcofix_proj_inv Γ p u pars s c : ValueWhnf.vcofix_head Σ Γ (tProj p u pars s c) ->
+  (∑ mfix idx args, c = mkApps (tCoFix mfix idx) args) + ValueWhnf.vcofix_head Σ Γ c.
+Proof.
+  intros H. remember (tProj p u pars s c) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate; try mkneq.
+  - injection Ex as _ _ _ _ <-. left. eauto.
+  - injection Ex as _ _ _ _ <-. right. exact H.
+Qed.
+
+Lemma nth_error_mid_eq {X} (pre post : list X) x : nth_error (pre ++ x :: post) #|pre| = Some x.
+Proof. rewrite nth_error_app2 by lia. rewrite Nat.sub_diag. reflexivity. Qed.
+
+Lemma nth_error_mid_neq {X} (pre post : list X) x x' k : k <> #|pre| ->
+  nth_error (pre ++ x' :: post) k = nth_error (pre ++ x :: post) k.
+Proof.
+  intros Hk. destruct (Nat.ltb_spec k #|pre|) as [H|H].
+  - rewrite !nth_error_app1 by exact H. reflexivity.
+  - rewrite !nth_error_app2 by exact H. destruct (k - #|pre|) eqn:E; [lia|reflexivity].
+Qed.
+
+Lemma decl_ind_rel {ind mdecl idecl mdecl' idecl'} :
+  declared_inductive Σ ind mdecl idecl -> declared_inductive Σ ind mdecl' idecl' ->
+  idecl.(ind_relevance) = idecl'.(ind_relevance).
+Proof.
+  intros D1 D2. destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) D1)
+    (declared_inductive_to_gen (wfΣ := wfΣ) D2)) as [_ ->]. reflexivity.
+Qed.
+
+Definition frozen (Γ : context) (t : term) : Type :=
+  EngineSpec.whne_s Σ Γ t × (ValueWhnf.vcofix_head Σ Γ t -> False).
+
+(** The relevance of a sort is one of two. *)
+Lemma rel_cases (s : sort) : (isSortRel s Relevant) + (isSortRel s Irrelevant).
+Proof. destruct (relevance_of_sort s); [left|right]; reflexivity. Qed.
+
+(** **Lemma A/B.**  A step from a frozen term is a congruence step (its
+    reduct is frozen with the same bottom constructor). *)
+Theorem frozen_step Γ t : EngineSpec.whne_s Σ Γ t -> forall u, (ValueWhnf.vcofix_head Σ Γ t -> False) ->
+  red1a Σ Γ t u -> frozen Γ u × (hkind u = hkind t).
+Proof.
+  induction 1 as [i Hi|c u0 decl Hd Hb|na sA sB A B f a Hf IHf Hnf|ci p c brs mdecl idecl Hd Hr Hc IHc
+    |ci p c brs mdecl idecl Hd Hr|p u0 pars s c Hc IHc|p u0 pars s mfix idx args|mfix idx Hu
+    |mfix idx args narg fn Hu Hn|mfix idx args narg fn a Hu Hn Ha IHa|mfix idx args narg fn a Hu Hn Hr];
+    intros u Hco r.
+  - (* rel *) remember (tRel i) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+    injection Ex as ->. rewrite e in Hi. cbn in Hi. congruence.
+  - (* const *) remember (tConst c u0) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+    injection Ex as -> ->. exfalso.
+    assert (decl0 = decl) as -> by exact (declared_constant_inj _ _ (declared_constant_to_gen (wfΣ := wfΣ) d)
+                                  (declared_constant_to_gen (wfΣ := wfΣ) Hd)). congruence.
+  - (* app *) remember (tApp na sA sB A B f a) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate.
+    + injection Ex as _ _ _ _ _ <- _. exfalso. exact (whne_not_lambda _ _ _ _ _ _ _ _ Hf).
+    + destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & _ & -> & _).
+      unfold isFixApp in Hnf. rewrite head_mkApps in Hnf. discriminate.
+    + injection Ex as -> -> -> -> -> -> ->.
+      destruct (IHf _ (fun h => Hco (ValueWhnf.vch_app _ _ _ _ _ _ _ _ _ h)) r) as [[Hf' Hc'] Ek].
+      assert (Hnf' : isFixApp f' = false) by (rewrite isFixApp_hkind, Ek, <- isFixApp_hkind; exact Hnf).
+      split; [split|rewrite !hkind_app; exact Ek].
+      * exact (EngineSpec.ws_app _ _ _ _ _ _ _ _ _ Hf' Hnf').
+      * intros h. exact (Hc' (vcofix_app_inv _ _ _ _ _ _ _ _ h Hnf')).
+    + injection Ex as -> -> -> -> -> -> ->. split; [split|rewrite !hkind_app; reflexivity].
+      * exact (EngineSpec.ws_app _ _ _ _ _ _ _ _ _ Hf Hnf).
+      * intros h. exact (Hco (ValueWhnf.vch_app _ _ _ _ _ _ _ _ _ (vcofix_app_inv _ _ _ _ _ _ _ _ h Hnf))).
+  - (* relevant case *) remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+    all: injection Ex; intros; subst.
+    + exfalso. exact (whne_not_construct _ _ _ _ _ _ Hc).
+    + split; [split|reflexivity].
+      * exact (EngineSpec.ws_case _ _ _ _ _ _ _ _ Hd Hr Hc).
+      * intros h. destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & _ & _ & h').
+        exact (Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ Hd Hr h')).
+    + split; [split|reflexivity].
+      * exact (EngineSpec.ws_case _ _ _ _ _ _ _ _ Hd Hr Hc).
+      * intros h. destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & _ & _ & h').
+        exact (Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ Hd Hr h')).
+    + split; [split|reflexivity].
+      * exact (EngineSpec.ws_case _ _ _ _ _ _ _ _ Hd Hr Hc).
+      * intros h. destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & _ & _ & h').
+        exact (Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ Hd Hr h')).
+    + destruct (IHc _ (fun h => Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ Hd Hr h)) r) as [[Hc' Hcc'] _].
+      split; [split|reflexivity].
+      * exact (EngineSpec.ws_case _ _ _ _ _ _ _ _ Hd Hr Hc').
+      * intros h. destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & _ & _ & h'). exact (Hcc' h').
+    + split; [split|reflexivity].
+      * exact (EngineSpec.ws_case _ _ _ _ _ _ _ _ Hd Hr Hc).
+      * intros h. destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & _ & _ & h').
+        exact (Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ Hd Hr h')).
+  - (* irrelevant case *) remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+    all: injection Ex; intros; subst.
+    all: try (exfalso; rewrite (decl_ind_rel Hd d) in Hr; congruence).
+    all: split; [split; [exact (EngineSpec.ws_case_irrel _ _ _ _ _ _ _ _ Hd Hr)|]|reflexivity].
+    all: intros h; destruct (vcofix_case_inv _ _ _ _ _ h) as (? & ? & D & R & _);
+      rewrite (decl_ind_rel Hd D) in Hr; congruence.
+  - (* proj *) remember (tProj p u0 pars s c) as x eqn:Ex. revert Ex. destruct r; intros Ex; try discriminate; try mkneq.
+    all: injection Ex; intros; subst.
+    + exfalso. exact (whne_not_cofix _ _ _ _ _ Hc).
+    + exfalso. exact (whne_not_construct _ _ _ _ _ _ Hc).
+    + destruct (IHc _ (fun h => Hco (ValueWhnf.vch_proj _ _ _ _ _ _ _ h)) r) as [[Hc' Hcc'] _].
+      split; [split|reflexivity].
+      * exact (EngineSpec.ws_proj _ _ _ _ _ _ _ Hc').
+      * intros h. destruct (vcofix_proj_inv _ _ _ _ _ _ h) as [(m & k & l & ->)|h'];
+          [exact (whne_not_cofix _ _ _ _ _ Hc')|exact (Hcc' h')].
+  - (* proj of a cofixpoint *) exfalso. exact (Hco (ValueWhnf.vch_proj_cofix _ _ _ _ _ _ _ _ _)).
+  - (* undefined fixpoint *)
+    destruct (fix_spine_step Σ Γ mfix idx [] u ltac:(intros n0 ? ? _ N; destruct n0; discriminate) r)
+      as [(m' & -> & r')|(pre & x & post & y & E & _)]; [|destruct pre; discriminate].
+    split; [split|rewrite !(hkind_fix _ _ []); reflexivity].
+    + exact (EngineSpec.ws_fix_undef _ _ _ _ (snd (unfold_fix_step _ _ _ _ r') Hu)).
+    + intros h. destruct (vcofix_fix_inv _ _ _ _ [] h) as (? & ? & ? & _ & N & _). destruct x; discriminate.
+  - (* short *)
+    assert (Hnf : fix_nf mfix idx args).
+    { intros narg' fn' arg U N _. rewrite Hu in U. injection U as <- _.
+      rewrite nth_error_map, N in Hn. discriminate. }
+    destruct (fix_spine_step Σ Γ mfix idx args u Hnf r) as [(m' & -> & r')|(pre & x & post & y & -> & -> & r')].
+    + destruct (fst (unfold_fix_step _ _ _ _ r') _ _ Hu) as [fn' Hu'].
+      split; [split|rewrite !hkind_fix; reflexivity].
+      * exact (EngineSpec.ws_fix_short _ _ _ _ _ _ _ Hu' Hn).
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & ? & U & N & _).
+        rewrite Hu' in U. injection U as <- _. rewrite nth_error_map, N in Hn. discriminate.
+    + assert (Hn' : nth_error (map aa_arg (pre ++ with_arg x y :: post)) narg = None).
+      { apply nth_error_None. apply nth_error_None in Hn. rewrite !length_map, !length_app in *. cbn in *. lia. }
+      split; [split|rewrite !hkind_fix; reflexivity].
+      * exact (EngineSpec.ws_fix_short _ _ _ _ _ _ _ Hu Hn').
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & ? & U & N & _).
+        rewrite Hu in U. injection U as <- _. rewrite nth_error_map, N in Hn'. discriminate.
+  - (* stuck *)
+    rewrite nth_error_map in Hn. destruct (nth_error args narg) as [x0|] eqn:Ex0; [|discriminate].
+    cbn in Hn. injection Hn as Ha0. subst a.
+    assert (Hnf : fix_nf mfix idx args).
+    { intros narg' fn' arg U N _. rewrite Hu in U. injection U as <- _. rewrite Ex0 in N. injection N as <-.
+      exact (isConstruct_whne _ _ _ Ha). }
+    destruct (fix_spine_step Σ Γ mfix idx args u Hnf r) as [(m' & -> & r')|(pre & x & post & y & -> & -> & r')].
+    + destruct (fst (unfold_fix_step _ _ _ _ r') _ _ Hu) as [fn' Hu'].
+      split; [split|rewrite !hkind_fix; reflexivity].
+      * exact (EngineSpec.ws_fix_stuck _ _ _ _ _ _ _ _ Hu' ltac:(rewrite nth_error_map, Ex0; reflexivity) Ha).
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & arg & U & N & R & C).
+        rewrite Hu' in U. injection U as <- _. rewrite Ex0 in N. injection N as <-.
+        exact (Hco (ValueWhnf.vch_fix _ _ _ _ _ _ _ _ Hu Ex0 R C)).
+    + split; [split|rewrite !hkind_fix; reflexivity].
+      * destruct (Nat.eq_dec narg #|pre|) as [->|Hne].
+        -- rewrite nth_error_mid_eq in Ex0. injection Ex0 as <-.
+           destruct (rel_cases x.(aa_sdom)) as [R|R].
+           ++ destruct (IHa _ (fun h => Hco (ValueWhnf.vch_fix _ _ _ _ _ _ _ _ Hu (nth_error_mid_eq _ _ _) R h)) r')
+                as [[Hy _] _].
+              apply (EngineSpec.ws_fix_stuck _ _ _ _ _ _ _ y Hu); [|exact Hy].
+              rewrite nth_error_map, nth_error_mid_eq. reflexivity.
+           ++ exact (EngineSpec.ws_fix_irrel _ _ _ _ _ _ _ (with_arg x y) Hu (nth_error_mid_eq _ _ _) R).
+        -- apply (EngineSpec.ws_fix_stuck _ _ _ _ _ _ _ (aa_arg x0) Hu); [|exact Ha].
+           rewrite nth_error_map, (nth_error_mid_neq _ _ x _ _ Hne), Ex0. reflexivity.
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & arg & U & N & R & C).
+        rewrite Hu in U. injection U as <- _.
+        destruct (Nat.eq_dec narg #|pre|) as [->|Hne].
+        -- rewrite nth_error_mid_eq in N, Ex0. injection N as <-. injection Ex0 as <-.
+           destruct (IHa _ (fun h => Hco (ValueWhnf.vch_fix _ _ _ _ _ _ _ x Hu (nth_error_mid_eq pre post x)
+             (R : isSortRel (aa_sdom x) Relevant) h)) r')
+             as [[_ Hy] _].
+           exact (Hy C).
+        -- rewrite (nth_error_mid_neq _ _ x _ _ Hne), Ex0 in N. injection N as <-.
+           exact (Hco (ValueWhnf.vch_fix _ _ _ _ _ _ _ _ Hu Ex0 R C)).
+  - (* irrelevant recursive argument *)
+    assert (Hnf : fix_nf mfix idx args).
+    { intros narg' fn' arg U N R. rewrite Hu in U. injection U as <- _. rewrite Hn in N. injection N as <-.
+      exfalso. congruence. }
+    destruct (fix_spine_step Σ Γ mfix idx args u Hnf r) as [(m' & -> & r')|(pre & x & post & y & -> & -> & r')].
+    + destruct (fst (unfold_fix_step _ _ _ _ r') _ _ Hu) as [fn' Hu'].
+      split; [split|rewrite !hkind_fix; reflexivity].
+      * exact (EngineSpec.ws_fix_irrel _ _ _ _ _ _ _ _ Hu' Hn Hr).
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & arg & U & N & R & _).
+        rewrite Hu' in U. injection U as <- _. rewrite Hn in N. injection N as <-. congruence.
+    + assert (Hn' : ∑ a', (nth_error (pre ++ with_arg x y :: post) narg = Some a') × isSortRel a'.(aa_sdom) Irrelevant).
+      { destruct (Nat.eq_dec narg #|pre|) as [->|Hne].
+        - rewrite nth_error_mid_eq in Hn. injection Hn as <-. exists (with_arg x y).
+          split; [exact (nth_error_mid_eq _ _ _)|exact Hr].
+        - exists a. split; [rewrite (nth_error_mid_neq _ _ x _ _ Hne); exact Hn|exact Hr]. }
+      destruct Hn' as (a' & Ha' & Ra').
+      split; [split|rewrite !hkind_fix; reflexivity].
+      * exact (EngineSpec.ws_fix_irrel _ _ _ _ _ _ _ _ Hu Ha' Ra').
+      * intros h. destruct (vcofix_fix_inv _ _ _ _ _ h) as (narg' & ? & arg & U & N & R & _).
+        rewrite Hu in U. injection U as <- _. rewrite Ha' in N. injection N as <-. congruence.
+Qed.
+
+Corollary frozen_red1a {Γ t u} : frozen Γ t -> red1a Σ Γ t u -> frozen Γ u.
+Proof. intros [h c] r. exact (fst (frozen_step Γ t h u c r)). Qed.
+
+End Frozen.
