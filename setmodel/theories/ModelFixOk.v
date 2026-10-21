@@ -3,7 +3,8 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
-  PCUICReflect PCUICGuardSpec.
+  PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix.
 
 (** * The blocks of fixpoints the kernel accepts have unique solutions
@@ -275,5 +276,188 @@ Proof.
   - intros k sh hk. destruct (map_option_out_nth _ _ _ _ _ ho hk) as [obk [hob hn]].
     exists obk. split; [exact hob|]. intros P hP. exact (All_concat_nth _ _ _ _ hP hn).
 Qed.
+
+(** ** The values of the arguments of a definition *)
+
+Section Nodes.
+  Context (g : genv) (v : valuation).
+
+  Lemma sat_ass_app_intro E Δ Δ' :
+    sat_ass g v E Δ -> sat_ass g v (fun i => E (#|Δ| + i)) Δ' -> sat_ass g v E (Δ ++ Δ').
+  Proof.
+    induction Δ as [|d Δ IH] in E |- *; cbn; [intros _ h; exact h|].
+    intros [h1 h2] h3. split; [exact (IH _ h1 h3)|exact h2].
+  Qed.
+
+  (** The components of a tuple, the last one first. *)
+  Fixpoint tvals (m : nat) (e : ZFSet) : list ZFSet :=
+    match m with
+    | 0 => []
+    | S m => tvals m (psnd e) ++ [pfst e]
+    end.
+
+  Lemma tvals_length m e : #|tvals m e| = m.
+  Proof. induction m as [|m IH] in e |- *; cbn; [reflexivity|]. rw length_app IH. cbn. lia. Qed.
+
+  Lemma tenvn_ctx_env m E e i : tenvn m E e i ≡ ctx_env m (tvals m e) E i.
+  Proof.
+    induction m as [|m IH] in E, e, i |- *; cbn.
+    - unfold ctx_env. cbn. now rw Nat.sub_0_r.
+    - refine (trans (IH _ _ _) _). replace (S m) with (m + 1) by lia.
+      apply sym. apply ctx_env_snoc; [apply tvals_length|reflexivity].
+  Qed.
+
+  Lemma tenvn_shift m E e i : tenvn m E e (m + i) ≡ E i.
+  Proof.
+    refine (trans (tenvn_ctx_env _ _ _ _) _). unfold ctx_env.
+    destruct (Nat.ltb_spec (m + i) m); [lia|]. now replace (m + i - m) with i by lia.
+  Qed.
+
+  Lemma strip_prods_concl m t Δ T : FixShape.strip_prods m t = Some (Δ, T) -> dconcln m t = T.
+  Proof.
+    induction m as [|m IH] in t, Δ |- *; [cbn; intros h; now injection h as _ <-|].
+    intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+    cbn. exact (IH _ _ h').
+  Qed.
+
+  (** The values of a tuple of the first domains of a type satisfy the
+      products [strip_prods] takes apart. *)
+  Lemma strip_prods_sat m t Δ T γ e :
+    FixShape.strip_prods m t = Some (Δ, T) -> e ∈ dsetp g v m t γ -> sat_ass g v (tenvn m γ e) Δ.
+  Proof.
+    induction m as [|m IH] in t, Δ, γ, e |- *; [cbn; intros h; injection h as <- _; intros _; exact ttS|].
+    intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+    intros he. apply in_dsetp_prod in he. destruct he as [a [ha [e' [he' ee]]]].
+    destruct (sym ee). cbn [tenvn].
+    refine (transp2S (fun x y => sat_ass g v (tenvn m (scons x γ) y) _) (sym (pfst_pair a e'))
+              (sym (psnd_pair a e')) _).
+    have hl := strip_prods_length _ _ _ _ h'.
+    apply sat_ass_app_intro; [exact (IH _ _ _ _ h' he')|]. rw hl. cbn. split; [exact ttS|].
+    refine (transp2S (fun x X => x ∈ X) (sym (tenvn_shift m (scons a γ) e' 0)) _ ha).
+    apply interp_ext. intros i. apply sym. exact (tenvn_shift _ _ _ (S i)).
+  Qed.
+End Nodes.
+
+(** ** Reading the type of an obligation *)
+
+Section ObType.
+  Context (g : genv) (v : valuation).
+
+  Lemma ctx_env_app n1 l1 n2 l2 E i : #|l1| = n1 ->
+    ctx_env (n1 + n2) (l1 ++ l2) E i ≡ ctx_env n1 l1 (ctx_env n2 l2 E) i.
+  Proof.
+    intros <-. unfold ctx_env.
+    destruct (Nat.ltb_spec i #|l1|) as [h|h].
+    - rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < #|l1| + n2)) app_nth1 //.
+    - destruct (Nat.ltb_spec i (#|l1| + n2)), (Nat.ltb_spec (i - #|l1|) n2); try lia.
+      + rw app_nth2 //.
+      + now replace (i - (#|l1| + n2)) with (i - #|l1| - n2) by lia.
+  Qed.
+
+  Lemma tenv_ass T γ bs i : Forall (fun d => d.(decl_body) = None) T -> #|bs| = #|T| ->
+    tenv g v T γ bs i ≡ ctx_env #|T| (List.rev bs) γ i.
+  Proof.
+    induction T as [|d T IH] in γ, bs, i |- *; intros hT hl.
+    - destruct bs; [|discriminate]. unfold ctx_env. cbn. now rw Nat.sub_0_r.
+    - inversion hT as [|? ? hd hT']; subst. destruct bs as [|b bs]; [discriminate|]. cbn in hl |- *.
+      rw hd. cbn. refine (trans (IH (scons b γ) bs i hT' ltac:(lia)) _).
+      replace (S #|T|) with (#|T| + 1) by lia. apply sym, ctx_env_snoc; [now rw List.length_rev|reflexivity].
+  Qed.
+
+  Lemma context_assumptions_ass Δ : Forall (fun d => d.(decl_body) = None) Δ -> context_assumptions Δ = #|Δ|.
+  Proof. induction 1 as [|d Δ hd _ IH]; cbn; [reflexivity|]. rw hd. cbn. lia. Qed.
+
+  Lemma app_inhabited F a z : z ∈ app F a -> exS ZFSet (fun y => ⟨ a ; y ⟩ ∈ F).
+  Proof.
+    intros h. unfold app in h. apply ZFinunion in h. destruct h as [y [hy _]].
+    apply ZFincomp in hy. exists y. exact (sndS hy).
+  Qed.
+
+  Lemma apps_inhabited F l z : z ∈ apps F l -> exS ZFSet (fun y => y ∈ F).
+  Proof.
+    induction l as [|a l IH] in F, z |- *; cbn; [intros h; exists z; exact h|].
+    intros h. destruct (IH _ _ h) as [y hy]. destruct (app_inhabited _ _ _ hy) as [y' hy'].
+    exists ⟨ a ; y' ⟩. exact hy'.
+  Qed.
+
+  Lemma app_lam_dom A f a z : z ∈ app (lam A f) a -> a ∈ A.
+  Proof.
+    intros h. destruct (app_inhabited _ _ _ h) as [y hy]. apply in_lam in hy.
+    destruct hy as [x [hx e]]. destruct (pair_inj _ _ _ _ e) as [e1 _].
+    exact (transpS (fun x => x ∈ A) (sym e1) hx).
+  Qed.
+
+  (** An inhabited application of an abstraction along a context of
+      assumptions is at values of the context. *)
+  Lemma apps_lam_tsat Δ T s t γ bs z :
+    Forall (fun d => d.(decl_body) = None) Δ -> Sort.is_propositional s = false -> #|bs| = #|Δ| ->
+    z ∈ apps (interp g v γ (it_mkLambda_or_LetIn Δ T s t)) bs -> tsat g v (List.rev Δ) γ bs.
+  Proof.
+    induction Δ as [|d Δ IH] in T, s, t, bs, z |- *; intros hΔ hs hl.
+    - destruct bs; [|discriminate]. intros _. exact ttS.
+    - inversion hΔ as [|? ? hd hΔ']; subst.
+      destruct bs as [|b0 bs0]; [discriminate|].
+      destruct (exists_last (l := b0 :: bs0) ltac:(discriminate)) as [bs [b e0]]. rw e0 in hl |- *. clear e0 b0 bs0.
+      rw length_app in hl. cbn in hl.
+      rw it_mkLambda_or_LetIn_cons apps_app. cbn [apps].
+      unfold type_of_lambda_or_LetIn, mkLambda_or_LetIn. rw hd. cbn [fst snd].
+      intros hz.
+      have hs' : Sort.is_propositional (Sort.sort_of_product (decl_sort d) s) = false
+        by (now rw sort_of_product_propositional).
+      destruct (app_inhabited _ _ _ hz) as [y hy].
+      have hts := IH _ _ _ bs _ hΔ' hs' ltac:(lia) hy.
+      have e := apps_it_mkLambda g v Δ (tProd (decl_name d) (decl_sort d) s (decl_type d) T) _
+                  (tLambda (decl_name d) (decl_sort d) s (decl_type d) T t) γ bs hs'
+                  ltac:(rw (context_assumptions_ass _ hΔ'); lia) hts.
+      have hz' := transpS (fun F => z ∈ app F b) e hz. cbn [interp] in hz'. rw hs in hz'.
+      have hb := app_lam_dom _ _ _ _ hz'.
+      have hca : context_assumptions (List.rev Δ) = #|bs|
+        by (rw context_assumptions_rev (context_assumptions_ass _ hΔ'); lia).
+      cbn. apply (sndS (tsat_app _ _ _ _ _ _)). split.
+      + apply (sndS (tsat_args_app_iff _ _ _ _ _ _ (Nat.eq_le_incl _ _ hca))). exact hts.
+      + rw hca skipn_all_app. cbn. rw hd. split; [|exact ttS].
+        refine (transpS (fun X => b ∈ X) (interp_ext _ _ _ _ _ _) hb).
+        intros i. apply sym, tenv_args_app. lia.
+  Qed.
+  Lemma subst_env_0 s E i :
+    subst_env g v s 0 E i = if i <? #|s| then interp g v E (nth i s (tRel 0)) else E (i - #|s|).
+  Proof.
+    unfold subst_env. rw (proj2 (Nat.ltb_ge i 0) (Nat.le_0_l _)) Nat.sub_0_r. reflexivity.
+  Qed.
+
+  Lemma interp_lift n k t E :
+    interp g v E (lift n k t) ≡ interp g v (fun i => if i <? k then E i else E (n + i)) t.
+  Proof.
+    rw lift_rename. refine (trans (interp_rename _ _ _ _ _) _). apply interp_ext. intros i.
+    unfold lift_renaming. destruct (Nat.leb_spec k i), (Nat.ltb_spec i k); try lia; reflexivity.
+  Qed.
+
+  (** The return type [B'] of a definition, read off the predicate context
+      of a match on its argument [x], at values of [Δ_idx] and [x] that are
+      those of the definition's arguments. *)
+  Lemma motive_return_sem nidx nrest B' N vals :
+    #|vals| = S nidx -> (forall j, j < S nidx -> nth j vals ∅ ≡ N (nrest + j)) ->
+    interp g v (ctx_env (S nidx) vals N) (FixShape.motive_return nidx nrest B') ≡ interp g v N B'.
+  Proof.
+    intros hl hv. unfold FixShape.motive_return.
+    refine (trans (interp_subst _ _ _ _ _ _) _). refine (trans (interp_lift _ _ _ _) _).
+    apply interp_ext. intros i. rw subst_env_0 length_app !length_map !length_seq.
+    destruct (Nat.ltb_spec i (nrest + S nidx)) as [h|h].
+    - destruct (Nat.ltb_spec i nrest) as [h'|h'].
+      + rw app_nth1; [now rw length_map length_seq|].
+        rw (nth_indep _ _ (tRel (S nidx + 0))); [now rw length_map length_seq|].
+        rw (map_nth tRel) seq_nth //. cbn [interp]. unfold ctx_env.
+        rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : S nidx <= S nidx + i)).
+        now replace (S nidx + i - S nidx) with i by lia.
+      + rw app_nth2; [now rw length_map length_seq|]. rw length_map length_seq.
+        rw (map_nth tRel) seq_nth; [lia|]. cbn [interp]. unfold ctx_env.
+        destruct (Nat.ltb_spec (0 + (i - nrest)) (S nidx)); [|lia].
+        refine (trans (hv (i - nrest) ltac:(lia)) _). now replace (nrest + (i - nrest)) with i by lia.
+    - rw subst_env_0 length_app !length_map !length_seq.
+      rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : nrest + S nidx <= nrest + S nidx + S nidx + i)).
+      unfold ctx_env. rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : S nidx <= nrest + S nidx + S nidx + i - (nrest + S nidx))).
+      now replace (nrest + S nidx + S nidx + i - (nrest + S nidx) - S nidx) with i by lia.
+  Qed.
+End ObType.
 
 End ModelFixOk.
