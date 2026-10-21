@@ -142,6 +142,7 @@ theories/TemplateConstructorSortCompleteness.v
 theories/TemplatePositivityPreservation.v
 theories/PCUICPositivityUniformCompleteness.v
 theories/TemplateRecoveredPositivityCompleteness.v
+theories/TemplateInductiveCompleteness.v
 
 # runs the checker on a quoted Rocq term, so it needs the quoting plugin of
 # template-rocq, which the root Makefile builds first

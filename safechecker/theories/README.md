@@ -2385,8 +2385,20 @@ recovery, constructor recovery and positivity checking at one shared fuel bound,
 under the existing typing and guard-compatibility hypotheses. It takes the arity
 certificate's success at the syntax bound, supplied by the fixed-certificate
 result. Certificate equality is proved directly, with no new axiom introduced.
-This does not yet claim
-completeness of `check_inductive_at`.
+
+[`TemplateInductiveCompleteness.v`](TemplateInductiveCompleteness.v) now proves
+`check_inductive_at_typed_complete`: a typed, translated singleton block with
+completed elimination permission succeeds at every sufficiently large fuel.
+It requires recursive-recovery compatibility in the ambient and recovered arity
+environments, and transport of the abstract recursive guard into the recovered
+environment, as in the component proofs. `check_inductive_at_complete_from_fixed_arities`
+provides the corresponding result for an already fixed arity certificate.
+
+The assembly retains the recovered constructors' field conversions as well as
+their positivity. `recovered_block_metadata_complete` derives successful
+projection generation, elimination-sort checking and projection-field checking
+from source typing and those conversions. `check_block_second_finish` follows
+the remaining implementation branches and produces the certified block.
 
 [`PCUICPositivitySimulation.v`](PCUICPositivitySimulation.v) proves that every
 positivity step, and every finite positivity reduction, is preserved by
@@ -2403,13 +2415,11 @@ substitution relation therefore requires an explicit replacement witness in
 addition to this pointwise condition. The actual recovery theorem instead uses
 the proved uniform computational structure invariant.
 
-Whole-block integration still requires assembling these results with projection
-recovery and the elimination-sort and projection-field checks in
-`check_block_second`. The arity/constructor fuel-bound mismatch is resolved.
-
-Validity transport through recovered global prefixes remains necessary. The generic
-callback conditions have not been added to `environment_resources` or
-postulated as axioms.
+The singleton-block assembly and arity/constructor fuel-bound mismatch are
+resolved under the stated compatibility hypotheses. Completeness of the whole
+environment checker still requires validity transport through recovered global
+prefixes. The generic callback conditions have not been added to
+`environment_resources` or postulated as axioms.
 
 `annotation_normalization_function` includes a head evaluator for types whose
 sort is not yet known. It searches for successful head-evaluation fuel using
