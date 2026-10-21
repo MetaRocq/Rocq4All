@@ -68,3 +68,4 @@ theories/ValueDriverSoundE.v
 theories/ValueDriverSoundF.v
 theories/ValueDriverVerdict.v
 theories/ValueDriverCompleteA.v
+theories/ValueDriverCompleteB.v
