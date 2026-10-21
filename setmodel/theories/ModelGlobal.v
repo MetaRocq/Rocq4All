@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk
   ConsistencySpec.
 
 (** * The interpretation of a global environment
@@ -19,7 +19,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     it. *)
 
 Module ModelGlobal (Import Z : IZFU).
-Include ModelFix.ModelFix Z.
+Include ModelFixOk.ModelFixOk Z.
 Import L.
 
 Set Default Goal Selector "!".
@@ -657,41 +657,6 @@ Definition decl_ok {cf : checker_flags} (Σr : global_env) (kn : kername) (d : g
   | InductiveDecl mdecl => supported_decl kn mdecl × block_ok Σr kn mdecl
   end.
 
-(** ** Induction on the values of a block
-
-    [rec_ih g kn u v w P cdecl E]: [P] holds of the value of each recursive
-    argument of the constructor [cdecl] of a block [kn], at every tuple of
-    the values of the argument's domains, at the indices of its conclusion,
-    where the value there is in the block at the instance [u].  The
-    arguments' values are [E]: the [q]-th declaration of [cstr_args] has
-    the value [E q], and its type is read at [fun i => E (S q + i)]. *)
-Definition rec_ih (g : genv) (kn : kername) (u : Instance.t) (v w : valuation)
-    (P : nat -> list ZFSet -> ZFSet -> SProp) (cdecl : constructor_body) (E : nat -> ZFSet) : SProp :=
-  forall q dd Δd ind' u' args' s',
-    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
-    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = kn ->
-    ∀ e ∈ dsetp g w #|Δd| dd.(decl_type) (fun i => E (S q + i)),
-      uncn #|Δd| dd.(decl_type) (E q) e ∈
-        g.(g_ind) ind' u v (map (interp g w (tenvn #|Δd| (fun i => E (S q + i)) e)) args') ->
-      P ind'.(inductive_ind) (map (interp g w (tenvn #|Δd| (fun i => E (S q + i)) e)) args')
-        (uncn #|Δd| dd.(decl_type) (E q) e).
-
-(** The premise of the induction principle on the values of a block [kn]
-    at the instance [u]: [P] holds of a constructor's value whose arguments
-    fit, at the parameters and indices it has, as soon as it holds of the
-    values of the constructor's recursive arguments. *)
-Definition rec_step (g : genv) (kn : kername) (mdecl : mutual_inductive_body) (u : Instance.t)
-    (v : valuation) (P : nat -> list ZFSet -> ZFSet -> SProp) : SProp :=
-  forall j idecl k cdecl pv iv bs,
-    nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
-    #|pv| = mdecl.(ind_npars) ->
-    tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
-    ctor_fits g (subst_instance_valuation u v) mdecl idecl pv iv k bs ->
-    rec_ih g kn u v (subst_instance_valuation u v) P cdecl
-      (tenv g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs) ->
-    P j (pv ++ iv) (ctor_val idecl k bs).
-
 (** What the environment's interpretation provides: for every constant, the
     syntactic invariant of its type and body, the membership of its value in
     its type and the equation with its body; for every inductive, everything
@@ -982,15 +947,6 @@ Proof.
   rw nth_subst_instance_val in h. cbn. exact h.
 Qed.
 
-Lemma tclosed_nth P k T q d :
-  tclosed P k T -> nth_error T q = Some d -> wfm P (q + k) d.(decl_type).
-Proof.
-  induction T as [|d0 T IH] in k, q |- *; [destruct q; discriminate|].
-  cbn. intros h hq. apply andb_prop in h as [h hT]. apply andb_prop in h as [hty _].
-  destruct q as [|q]; cbn in hq.
-  - injection hq as <-. exact hty.
-  - replace (S q + k) with (q + S k) by lia. exact (IH _ _ hT hq).
-Qed.
 
 (** The premise of the induction principle on a block's values, in two
     global interpretations that agree on what the block mentions. *)
