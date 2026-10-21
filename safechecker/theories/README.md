@@ -2250,7 +2250,21 @@ derived from prefix validity and freshness for arity environments.
 
 `rebuilt_constructor_recovery_uniform_positive` transfers the recovered constructor's
 positivity to the completed block's arity metadata, without field-skeleton agreement.
-Recovery positivity is proved, rather than an additional completeness hypothesis.
+This result still takes `RecoveredNonspineArgumentStatement` as a hypothesis.
+
+[`PCUICPositivitySimulation.v`](PCUICPositivitySimulation.v) proves that every
+positivity step, and every finite positivity reduction, is preserved by
+simultaneous substitution. The proof includes the fixpoint relevance check and
+the declaration context used by iota. Annotation skeletons also commute with
+instantiation, so substitutions with matching computational skeletons preserve
+both positivity reduction witnesses and argument/constructor positivity.
+
+[`PCUICPositivitySimulationTests.v`](PCUICPositivitySimulationTests.v) proves why
+the weaker `positive_value_simulation` condition cannot justify substitution
+into arbitrary applications: it relates identity to `fun X => X -> X`, but their
+applications to the recursive inductive have different positivity. This
+pointwise condition needs an additional operational or recovery-provenance
+invariant before it can support general nonspine recovery transport.
 
 Whole-block integration still requires composition of the arity and constructor
 fuel bounds. The constructor-list

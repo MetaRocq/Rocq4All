@@ -353,8 +353,8 @@ Proof.
   - eapply uniform_inductive_positivity. exact typed.
 Qed.
 
-(** No annotation-skeleton or positivity-preservation hypothesis is required.
-    The same bound works for every context converted to the source context. *)
+(** Subject to [nonspine_values], the same bound works for every context
+    converted to the source context. *)
 Theorem constructor_recovery_uniform_positive Γ t T
     (typed : typing Σ Γ t T) (positive : positive_cstr Σ kn md i Γ t) :
   eventually (fun fuel => forall Γ', ∥ conv_ctx Σ Γ' Γ ∥ -> forall hw,
