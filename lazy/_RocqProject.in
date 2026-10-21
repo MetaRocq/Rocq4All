@@ -95,6 +95,7 @@ theories/VGHeadFixed.v
 theories/VGIdem.v
 theories/VGLoadTotal.v
 theories/VGViewHolds.v
+theories/ValueLazy.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
