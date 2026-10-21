@@ -1127,4 +1127,44 @@ Section InstTy.
   Qed.
 End InstTy.
 
+Lemma nth_error_map2 {A B C} (f : A -> B -> C) l1 l2 q a b :
+  nth_error l1 q = Some a -> nth_error l2 q = Some b -> nth_error (map2 f l1 l2) q = Some (f a b).
+Proof.
+  induction l1 as [|x l1 IH] in l2, q |- *; [destruct q; discriminate|].
+  destruct l2 as [|y l2]; [destruct q; discriminate|].
+  destruct q as [|q]; cbn; [intros h1 h2; injection h1 as <-; injection h2 as <-; reflexivity|exact (IH _ _)].
+Qed.
+
+(** The [q]-th declaration of a branch context. *)
+Lemma branch_context_nth ind mdecl p bnames cdecl q decl dd :
+  #|bnames| = #|cdecl.(cstr_args)| ->
+  nth_error (case_branch_context ind mdecl p bnames cdecl) q = Some decl ->
+  nth_error cdecl.(cstr_args) q = Some dd ->
+  decl.(decl_type) = inst_ty p.(pparams) p.(puinst) mdecl.(ind_params) (#|cdecl.(cstr_args)| - S q) dd.(decl_type).
+Proof.
+  intros hl hn hd. have hq := nth_error_Some_length hd.
+  unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen in hn.
+  destruct (nth_error bnames q) as [na|] eqn:hna; [|apply nth_error_None in hna; lia].
+  unfold inst_case_context, cstr_branch_context, expand_lets_ctx, expand_lets_k_ctx in hn.
+  set (Γ1 := lift_context (context_assumptions (ind_params mdecl)) (0 + #|ind_params mdecl|) (cstr_args cdecl)) in hn.
+  set (Γ2 := subst_context (extended_subst (ind_params mdecl) 0) 0 Γ1) in hn.
+  have h1 : nth_error Γ1 q = Some (map_decl (lift (context_assumptions (ind_params mdecl))
+                (#|cstr_args cdecl| - S q + (0 + #|ind_params mdecl|))) dd).
+  { unfold Γ1, lift_context. rw nth_error_fold_context_k_eq hd. reflexivity. }
+  have h2 : nth_error Γ2 q = Some (map_decl (subst (extended_subst (ind_params mdecl) 0) (#|cstr_args cdecl| - S q + 0))
+                (map_decl (lift (context_assumptions (ind_params mdecl))
+                   (#|cstr_args cdecl| - S q + (0 + #|ind_params mdecl|))) dd)).
+  { unfold Γ2, subst_context. rw nth_error_fold_context_k_eq h1. unfold Γ1. rw lift_context_length. reflexivity. }
+  have h3 : nth_error (subst_instance (puinst p) Γ2) q =
+            Some (subst_instance (puinst p) (map_decl (subst (extended_subst (ind_params mdecl) 0) (#|cstr_args cdecl| - S q + 0))
+                (map_decl (lift (context_assumptions (ind_params mdecl))
+                   (#|cstr_args cdecl| - S q + (0 + #|ind_params mdecl|))) dd))).
+  { rw /subst_instance /subst_instance_context /map_context_su nth_error_map h2. reflexivity. }
+  have h4 := nth_error_fold_context_k_eq (@subst_instance context subst_instance_context (puinst p) Γ2) q (fun k' => subst (List.rev (pparams p)) (k' + 0)).
+  rw h3 in h4. cbn in h4. rw subst_instance_length in h4.
+  unfold Γ2, Γ1 in h4. rw /subst_context fold_context_k_length lift_context_length in h4.
+  fold (subst_context (List.rev (pparams p)) 0 (subst_instance (puinst p) Γ2)) in h4.
+  rw (nth_error_map2 _ _ _ _ _ _ hna h4) in hn. injection hn as <-. reflexivity.
+Qed.
+
 End ModelFixOk.
