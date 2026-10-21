@@ -79,6 +79,11 @@ theories/ValuePlugHolds.v
 theories/ValueHeadFixed.v
 theories/ValueIdem.v
 theories/ValueEager.v
+theories/VGInstance.v
+theories/VGOps.v
+theories/VGView.v
+theories/VGSteps.v
+theories/VGWhnf.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
