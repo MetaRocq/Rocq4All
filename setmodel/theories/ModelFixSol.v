@@ -734,7 +734,158 @@ Section Curried.
     intros hr hf hl hz. have e := curn_uncn g v a t γ f hr hf.
     exact (apps_curn_dom a t γ _ l z hr hl (transpS (fun f => z ∈ apps f l) (sym e) hz)).
   Qed.
+  Lemma dsetn_dsetp m t γ e : e ∈ dsetn g v m t γ -> e ∈ dsetp g v m t γ.
+  Proof.
+    induction m as [|m IH] in t, γ, e |- *; [intros h; exact h|].
+    destruct t; intros h; try (cbn in h; destruct (ZFinempty _ h)).
+    destruct (Sort.is_propositional sB) eqn:hs; [cbn in h; rw hs in h; destruct (ZFinempty _ h)|].
+    apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs) in h. destruct h as [a [ha [e' [he' ee]]]].
+    refine (transpS (fun x => x ∈ _) (sym ee) _). exact (pair_in_dsetp _ _ _ _ _ _ _ _ _ _ _ ha (IH _ _ _ he')).
+  Qed.
 End Curried.
+
+(** ** Values of inductive types in a type *)
+
+(** The values of an inductive type in a type determine their
+    constructor and its arguments. *)
+Lemma ctor_val_tag idecl c c' bs bs' :
+  Sort.is_propositional idecl.(ind_sort) = false -> ctor_val idecl c bs ≡ ctor_val idecl c' bs' -> c = c'.
+Proof.
+  intros hrel e. unfold ctor_val in e. rw hrel in e.
+  exact (eqS_nat _ _ (tag_inj _ _ (fstS (pair_inj _ _ _ _ e)))).
+Qed.
+
+Lemma ctor_val_args idecl c c' bs bs' :
+  Sort.is_propositional idecl.(ind_sort) = false -> #|bs| = #|bs'| ->
+  ctor_val idecl c bs ≡ ctor_val idecl c' bs' -> bs ≡ bs'.
+Proof.
+  intros hrel hl e. refine (trans (sym (dec_ctor_val idecl c bs hrel)) _).
+  refine (trans (fequal (branch_bs idecl #|bs|) e) _). rw hl. exact (dec_ctor_val idecl c' bs' hrel).
+Qed.
+
+Lemma ctor_val_nonempty idecl c bs :
+  Sort.is_propositional idecl.(ind_sort) = false -> ctor_val idecl c bs ≡ ∅ -> FalseS.
+Proof. intros hrel e. unfold ctor_val in e. rw hrel in e. exact (pair_not_empty _ _ e). Qed.
+
+Section CaseRel.
+  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+    g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+
+  (** A match on a value of an inductive type in a type is its branch. *)
+  Lemma case_select_rel v γ ci (p : predicate term) brs mdecl idecl k cdecl br bs pv cv :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error brs k = Some br ->
+    #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
+    #|bs| = context_assumptions cdecl.(cstr_args) ->
+    Sort.is_propositional idecl.(ind_sort) = false ->
+    cv ≡ ctor_val idecl k bs ->
+    case_val g v γ ci p brs pv cv ≡ interp g v (branch_env g v mdecl cdecl p.(puinst) pv bs γ) br.(bbody).
+  Proof.
+    intros hd hk hbr hbcl hbl hip hcv. unfold case_val.
+    refine (trans (fequal (fun x => case_sel x (mapi (fun k br =>
+              interp g v (ctx_env #|bcontext br| (g_branch g (ci_ind ci) k (puinst p) v pv x) γ)
+                (bbody br)) brs)) hcv) _).
+    unfold ctor_val at 1. rw hip.
+    assert (hkl : k < #|brs|) by (now apply nth_error_Some_length in hbr).
+    eapply trans; [apply case_sel_ctor; rw mapi_length; exact hkl|].
+    rw (nth_mapi _ _ _ _ _ hbr).
+    apply (branch_val_eq Σ g hbranch v γ (ci_ind ci) p mdecl idecl k cdecl br bs pv _ hd hk hbcl).
+    rw -hbl. exact (dec_ctor_val idecl k bs hip).
+  Qed.
+End CaseRel.
+
+(** ** Blocks into types: tools *)
+
+Lemma relprods_strip a b t Δ T :
+  FixShape.strip_prods a t = Some (Δ, T) -> relprods (a + b) t -> relprods b T.
+Proof.
+  induction a as [|a IH] in t, Δ |- *; [cbn; intros h; now injection h as _ <-|].
+  intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & ->).
+  cbn [Nat.add relprods]. intros hp. apply andb_prop in hp as [_ hp]. exact (IH _ _ h' hp).
+Qed.
+
+Lemma strip_prods_s_rel n t s Δ T s' :
+  FixShape.strip_prods_s n t s = Some (Δ, T, s') -> Sort.is_propositional s = false -> relprods n t ->
+  Sort.is_propositional s' = false.
+Proof.
+  induction n as [|n IH] in t, s, Δ, T, s' |- *; [cbn; intros h; now injection h as _ _ <-|].
+  destruct t; cbn; try discriminate.
+  destruct (FixShape.strip_prods_s n t2 sB) as [[[Δ0 T0] s0]|] eqn:e; cbn; [|discriminate].
+  intros h. injection h as _ _ <-. intros _ hp. apply andb_prop in hp as [hs hp].
+  apply (IH _ _ _ _ _ e); [now destruct (Sort.is_propositional sB)|exact hp].
+Qed.
+
+(** A definition whose first products, up to those of [Δ_rest], are into
+    types has [B'] in a type. *)
+Lemma shape_rel Σ d sh (sf : shape_facts Σ d sh) :
+  relprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype) ->
+  Sort.is_propositional sh.(FixShape.fs_sB) = false × relprods #|sh.(FixShape.fs_rest)| sh.(FixShape.fs_B) ×
+  Sort.is_propositional sh.(FixShape.fs_score) = false.
+Proof.
+  intros hp. replace (S d.(rarg) + #|sh.(FixShape.fs_rest)|) with (d.(rarg) + S #|sh.(FixShape.fs_rest)|) in hp by lia.
+  have h := relprods_strip _ _ _ _ _ (sf_strip _ _ _ sf) hp. cbn in h.
+  apply andb_prop in h as [h1 h2]. have h1' : Sort.is_propositional (FixShape.fs_sB sh) = false by now destruct Sort.is_propositional.
+  split; [exact h1'|split; [exact h2|]].
+  exact (strip_prods_s_rel _ _ _ _ _ _ (sf_rest _ _ _ sf) h1' h2).
+Qed.
+
+Lemma tenvn_lt m E E' e i : i < m -> tenvn m E e i ≡ tenvn m E' e i.
+Proof.
+  intros hi. refine (trans (tenvn_ctx_env _ _ _ _) (trans _ (sym (tenvn_ctx_env _ _ _ _)))).
+  unfold ctx_env. now rw (proj2 (Nat.ltb_lt _ _) hi).
+Qed.
+
+Lemma tenvn_ge m E e i : m <= i -> tenvn m E e i ≡ E (i - m).
+Proof. intros hi. have h := tenvn_shift m E e (i - m). now replace (m + (i - m)) with i in h by lia. Qed.
+
+(** With no induction hypotheses, no call is replaced. *)
+Lemma branch_call_nil nB nfixed nrest nidx nidxs k k' stk :
+  FixShape.branch_call nB nfixed nrest nidx nidxs [] k k' stk = None.
+Proof.
+  unfold FixShape.branch_call. destruct (_ <=? _); [reflexivity|]. destruct (negb _); [reflexivity|].
+  destruct (nth_error stk _) as [a|]; [|reflexivity].
+  destruct (decompose_app (aa_arg a)) as [[] bargs]; try reflexivity.
+  destruct (_ && _); reflexivity.
+Qed.
+
+(** A term from which [abstract] removes the functions of a block, with no
+    induction hypothesis, reads the same in two environments that agree
+    on the local variables and, past the block's functions, on the
+    context's. *)
+Section AbsLoc.
+  Context (g : genv) (v : valuation) (nloc nfix : nat)
+    (call : nat -> nat -> list app_annot -> option term).
+  Context (hcall : forall k k' stk, call k k' stk = None).
+
+  Definition LocRel (Bo Ba : nat -> ZFSet) : SProp :=
+    (forall i, i < nloc -> Ba (0 + i) ≡ Bo i) ∧ (forall i, nloc + nfix <= i -> Ba (i - nfix + 0) ≡ Bo i).
+
+  Lemma LocRel_ext Bo Ba Bo' Ba' : (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
+    LocRel Bo Ba -> LocRel Bo' Ba'.
+  Proof.
+    intros eo ea [h1 h2]. split.
+    - intros i hi. exact (trans (sym (ea _)) (trans (h1 i hi) (eo i))).
+    - intros i hi. exact (trans (sym (ea _)) (trans (h2 i hi) (eo i))).
+  Qed.
+
+  Lemma abstract_loc_sem t r Eo Ea :
+    FixShape.abstract nloc nfix 0 call 0 [] t = Some r -> LocRel Eo Ea -> interp g v Ea r ≡ interp g v Eo t.
+  Proof.
+    intros e hr.
+    assert (hc : forall k k' stk r Eo Ea so, call k k' stk = Some r -> AgreeE LocRel k Eo Ea ->
+               StkRel g v Eo Ea so stk -> interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)).
+    { intros k k' stk r' Eo' Ea' so hk. rw hcall in hk. discriminate. }
+    assert (hl : forall Bo Ba, LocRel Bo Ba -> forall i, i < nloc -> Ba (0 + i) ≡ Bo i).
+    { intros Bo Ba h. exact (fstS h). }
+    assert (ho : forall Bo Ba, LocRel Bo Ba -> forall i, nloc + nfix <= i -> Ba (i - nfix + 0) ≡ Bo i).
+    { intros Bo Ba h. exact (sndS h). }
+    destruct (abstract_sem g v nloc nfix 0 call LocRel LocRel_ext hl ho hc t) as [hA].
+    assert (hag : AgreeE LocRel 0 Eo Ea).
+    { split; [intros i hi; destruct (Nat.nlt_0_r _ hi)|exact hr]. }
+    exact (hA 0 [] r Eo Ea [] e hag All2_nil).
+  Qed.
+End AbsLoc.
 
 (** ** What the premises of [type_Fix] provide *)
 
