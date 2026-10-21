@@ -798,6 +798,33 @@ levels, `Module _ <: VALUE_ENGINE` exhausted memory (>12 GB) in
 `Subtyping.check_inductive` (lv-V2 `lazy/gates/repro/subtyping_blowup.v`,
 packet §13); with it V3's ascription checks in 11.9 s / 1.2 GB.
 
+**v6.12 (V5, `WP-V5.md` §5; decided without Fable at the user's
+instruction — review when Fable is back):** a fixpoint head gets its own
+`view_of` rule, `vo_fix mfix mfix' idx B K hv (D : frames_of P Γ (tFix
+mfix' idx) K t)`: `block_of`, `typing` and `holds hv (tFix mfix' idx)` as
+`vo_head`, plus `fix_lead_ok mfix' idx (frames_lead_args D)` (the
+leading `fr_app` run's arguments are below the recursive index or have it
+`isSortRel … Irrelevant`, G14's form; `ws_fix_short`/`ws_fix_irrel`);
+`ho_fix` is removed from `head_of`, so every `HFix` view carries the
+fact.  Why: under FixRel a fixpoint on an irrelevant recursive argument
+never unfolds (`fix_rel_ok = false`, e.g. wf recursion on an SProp
+`Acc`) and V3's `vspine` gives `HFix` with `pre ++ r :: args`; with
+`ho_fix` + `fr_app` the driver could not know such a neutral is
+`whne_s`, so V5's `vplain_head` refused it and those neutrals were never
+rejected.  Chosen over V5's sketch (`vo_fix` over one argument list with
+`ho_fix` kept for the unapplied case) because a frame list may hold
+several leading `FApp` runs and only the whole run determines `whne_s`.
+Instance cost (EagerValueM stays provable): `fix_head_view` builds
+`vo_fix` instead of `vho_fix`; `fix_lead_ok` from `fix_rel_ok = false`
+on the `TAfix` branch (as the relevant branch's `fix_arg_relevance`),
+from `pap_ok` (`#|args| <= fd_rarg`) on `Tpap … false`, trivially on a
+bare `Tfix`; plus the outer `acc` contributes no leading `FApp` under a
+fixpoint head (`TAapp`/`TAclos` wrap only `Tprod`/`Tclos`,
+`twa_app`/`twa_clos`), a side invariant on `VHn`'s `acc` — about half a
+day; `ValueEager.v:574`'s mirror map follows.  V4/V5: their `view_of`
+inversions get a `vo_fix` case in place of `vo_head`+`ho_fix`, and V5's
+`vplain_head` may accept every `HFix`.
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,

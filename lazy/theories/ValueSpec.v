@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.11)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.12)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -165,6 +165,16 @@
     VALUE_ENGINE] ran out of memory in [Subtyping.check_inductive]
     (constructors using Type-valued definitions at a non-uniform term
     argument; lv-V2 `lazy/gates/repro/subtyping_blowup.v`, packet §13).
+    v6.12 (WP-V5 §5; user, without Fable): a fixpoint head is read by its
+    own rule [vo_fix] ([ho_fix] goes), which records that the leading
+    application run of its frames stops before the recursive argument or
+    has it IRRELEVANT ([fix_lead_ok], G14's FixRel form, as
+    [ws_fix_short]/[ws_fix_irrel]).  Under FixRel a fixpoint on an
+    irrelevant recursive argument never unfolds (il2's [fix_rel_ok =
+    false], e.g. well-founded recursion on an SProp [Acc]), so the
+    instance's [HFix] has arguments reaching past the index; with
+    [ho_fix] + [fr_app] nothing told the driver that such a neutral is
+    [whne_s], and it never rejected it (V5's completeness loss).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -889,12 +899,27 @@ Inductive head_of (P : prog) (Γ : context) : term -> vhead value -> Type :=
     head_of P Γ (tLambda na sA sB A B b) (HLambda na dom body)
 | ho_level l : l < #|Γ| -> head_of P Γ (tRel (#|Γ| - 1 - l)) (HLevel l)
 | ho_const c u : head_of P Γ (tConst c u) (HConst c u)
-| ho_fix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tFix mfix' idx) (HFix mfix idx)
 | ho_cofix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tCoFix mfix' idx) (HCoFix mfix idx)
 | ho_case ci p c brs mdecl idecl pars pinvs pred cv brs' :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' -> holds P Γ cv c ->
     head_of P Γ (tCase ci p c brs) (HCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred cv brs').
+
+(** The arguments of the leading application run of a [frames_of]
+    derivation (every [fr_app] before the first other frame), in order. *)
+Fixpoint frames_lead_args {P Γ x K t} (D : frames_of P Γ x K t) {struct D} : list app_annot :=
+  match D with
+  | fr_app _ args _ _ _ D' => args ++ frames_lead_args D'
+  | _ => []
+  end.
+
+(** v6.12.  A fixpoint's leading arguments are below its recursive index
+    or have it IRRELEVANT: the shapes of a fixpoint that il2 leaves
+    neutral (FixRel; [ws_fix_short]/[ws_fix_irrel], G14's form), the
+    relevant case being an [FFix] frame. *)
+Definition fix_lead_ok (mfix : mfixpoint) (idx : nat) (args : list app_annot) : Prop :=
+  forall narg fn arg, unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Irrelevant.
 
 (** An unapplied inductive or constructor has no argument frame. *)
 Definition app_frame (vs : list value) (K : list (vframe value)) : list (vframe value) :=
@@ -909,7 +934,12 @@ Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vf
     frames_of P Γ (tInd i u args) K t -> view_of P Γ t (HInd i u) (app_frame vs K) hv
 | vo_construct i k u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
-    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv.
+    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv
+(** v6.12: a fixpoint head with its block, and its leading arguments
+    [fix_lead_ok] (replaces [ho_fix] under [vo_head]). *)
+| vo_fix mfix mfix' idx B K hv (D : frames_of P Γ (tFix mfix' idx) K t) :
+    block_of P Γ mfix mfix' -> typing Σ Γ (tFix mfix' idx) B -> holds P Γ hv (tFix mfix' idx) ->
+    fix_lead_ok mfix' idx (frames_lead_args D) -> view_of P Γ t (HFix mfix idx) K hv.
 
 (** The view of a held weak-head value is a view of its annotated term,
     with [head P v] the head value (its own weak head).  Instance (V3):
