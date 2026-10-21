@@ -208,10 +208,15 @@ theories/TemplateDirectCheckCaseAcceptance.v
 theories/TemplateDirectCheckCompleteness.v
 theories/TemplateDirectDeclarationCheck.v
 theories/TemplateDirectEnvCheck.v
+theories/TemplateStagedEnvironment.v
+theories/TemplateStagedHeads.v
+theories/TemplateStagedConversion.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectCheckTests.v
 theories/TemplateDirectCheckUniverseTests.v
 theories/TemplateDirectCheckHeadTests.v
+theories/TemplateStagedEnvironmentTests.v
+theories/TemplateStagedConversionTests.v
 theories/TemplateDirectCheckProjectionTests.v
 theories/TemplateDirectCheckRecursiveTests.v
 theories/TemplateDirectCheckCaseTests.v
