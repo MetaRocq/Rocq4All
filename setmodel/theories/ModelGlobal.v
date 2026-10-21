@@ -1050,7 +1050,7 @@ Proof.
       apply forallb_forall. intros idecl0 hi. eapply Forall_forall in hr; [|exact hi]. now rw (proj1 hr).
 Qed.
 
-(** K7 and K8, as the kernel is to check them of a recursor-shaped block. *)
+(** K7 and K8 of the recursor-shaped blocks of an environment. *)
 Definition kernel_fix_checks (Σ : global_env) : Prop :=
   forall mfix obs shapes kn mdecl,
     FixShape.fix_obligations Σ mfix = Some obs ->
@@ -1058,6 +1058,15 @@ Definition kernel_fix_checks (Σ : global_env) : Prop :=
     lookup_env Σ kn = Some (InductiveDecl mdecl) ->
     (forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_ind).(inductive_mind) = kn) ->
     fix_block_checks shapes kn mdecl.
+
+(** The kernel checks them ([def_shape], [fix_obligations]). *)
+Lemma kernel_fix_checks_ok (Σ : global_env) : kernel_fix_checks Σ.
+Proof.
+  intros mfix obs shapes kn mdecl ho hs hl hkn.
+  destruct (PCUICFixShapeInst.fix_obligations_kernel_checks Σ mfix obs shapes kn mdecl ho hs hl hkn)
+    as [h7 h8].
+  exact {| fc_idx := h7; fc_recpars := h8 |}.
+Qed.
 
 (** The blocks of fixpoints of an environment of supported blocks, in the
     relaxed form, pass the checks, given K7 and K8. *)

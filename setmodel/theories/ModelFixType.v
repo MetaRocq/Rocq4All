@@ -2376,8 +2376,8 @@ Qed.
       inductive type, instantiated at [Pf] and that instance;
     - K8: the recursive arguments of the block's constructors are at its
       uniform parameters.
-    The kernel checks R1 and R2 ([PCUICFixShapeInst]); K7 and K8 are the
-    premise [fix_block_checks].  What is left to the model is the exclusion
+    The kernel checks all four ([PCUICFixShapeInst]); K7 and K8 are read
+    from it as the premise [fix_block_checks].  What is left to the model is the exclusion
     of large eliminations of recursive families of propositions
     ([fix_large_elim]). *)
 
@@ -2409,15 +2409,8 @@ Proof.
   eexists. split; [exact h4|]. reflexivity.
 Qed.
 
-(** K7: the binders [Δ] of a definition's indices are the indices of the
-    inductive type, without [let]s, instantiated at the parameters [Pf] and
-    the instance [u], as in a match's predicate context. *)
-Definition idx_check (Pf : list term) (u : Instance.t) (params indices Δ : context) : Prop :=
-  Forall (fun d => d.(decl_body) = None) indices /\
-  map decl_type Δ = map decl_type (inst_case_context Pf u (expand_lets_ctx params indices)).
-
 Lemma idx_check_nth Pf u params indices Δ :
-  idx_check Pf u params indices Δ ->
+  FixShape.idx_check Pf u params indices Δ ->
   #|Δ| = #|indices| /\
   forall j a b, nth_error (List.rev Δ) j = Some a -> nth_error (List.rev indices) j = Some b ->
     b.(decl_body) = None /\ a.(decl_type) = inst_ty Pf u params j b.(decl_type).
@@ -2462,12 +2455,12 @@ Proof.
       intros j a' b' ha' hb'. replace (S d + j) with (d + S j) by lia. exact (hn (S j) a' b' ha' hb').
 Qed.
 
-(** The checks of a block the kernel does not make yet: K7 and K8. *)
+(** K7 ([FixShape.idx_check]) and K8 of a block. *)
 Record fix_block_checks (shapes : list FixShape.fix_def_shape) (kn : kername) (mdecl : mutual_inductive_body) : Prop := {
   (* K7 *)
   fc_idx : forall k sh idecl, nth_error shapes k = Some sh ->
     nth_error mdecl.(ind_bodies) sh.(FixShape.fs_ind).(inductive_ind) = Some idecl ->
-    idx_check sh.(FixShape.fs_fpars) sh.(FixShape.fs_u) mdecl.(ind_params) idecl.(ind_indices)
+    FixShape.idx_check sh.(FixShape.fs_fpars) sh.(FixShape.fs_u) mdecl.(ind_params) idecl.(ind_indices)
       (firstn sh.(FixShape.fs_nidx) (tl sh.(FixShape.fs_tele)));
   (* K8 *)
   fc_recpars : forall j idecl c cdecl q dd Δd ind' u' args' s',
