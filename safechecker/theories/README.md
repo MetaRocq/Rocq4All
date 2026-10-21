@@ -191,6 +191,20 @@ regressions for pending-head reading, recursive application reading, beta
 conversion, distinct pending values and unavailable constructor/elimination/
 projection operations. The observation bound belongs only to graph test proofs.
 
+The staged worker now implements `template_local_model`. Application reading,
+spine extension and telescope traversal use the same generic proofs as the
+original evaluator; bare inductive reading is the model-specific operation.
+[`TemplateStagedReaders.v`](TemplateStagedReaders.v) proves total reading of
+fully applied inductives (including pending ones) and completed constructors on
+typed erasures. The resulting type has a squashed source typing witness, and
+any successful execution returns that same erased type. These proofs traverse
+parameter/index telescopes, including intervening and trailing lets, without
+an eventual-completeness bound. Constant delta reduction also transfers to the
+staged model through completed lookup.
+[`TemplateStagedReaderTests.v`](TemplateStagedReaderTests.v) checks generic
+application-proof reuse, telescope definitions, partial applications, excess
+arguments and unavailable pending constructors.
+
 The staged conversion worker remains partial: semantic soundness and totality
 for pending environments are not yet proved. Full structural inference still
 uses completed environments, so these modules do not supply the missing direct
