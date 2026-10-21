@@ -180,7 +180,7 @@ Lemma inversion_tFix {Γ mfix n T} :
     × All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
     × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
     × wf_fixpoint Σ mfix
-    × All (fun ob => (Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix).
+    × All (fun ob => (Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σ mfix).
 Proof using All.
   intro h. depind h; [|eauto]. eexists; repeat split; eassumption.
 Qed.

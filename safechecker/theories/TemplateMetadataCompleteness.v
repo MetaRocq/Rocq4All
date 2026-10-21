@@ -506,6 +506,7 @@ Proof.
     destruct (validation_guard settings Fix Γ ds) as [validGuard|invalidGuard]; [|contradiction].
     apply (from_some_prop _ _ decl lookup). intros found.
     apply when_verified_prop_success; [exact wfFix|]. intro verified.
+    rw guard_obligations_spec in obligations. rw guard_obligations_spec in availableObs.
     destruct (validate_obligations_complete settings.(validation_environment) settings.(validation_injectivity)
       settings.(validation_normalization) settings.(validation_comparison_injectivity) settings.(validation_normalizer)
       (configured_validation settings fuel) Γ checked_context _ obligations availableObs)
