@@ -1027,3 +1027,97 @@ Proof.
 Qed.
 
 End Cases.
+
+(** ** 5. Frozen subterms and frozen spines *)
+
+Section Sub.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+Lemma frozen_app_head Γ na sA sB A B f a : frozen (Σ := Σ) Γ (tApp na sA sB A B f a) -> frozen (Σ := Σ) Γ f.
+Proof.
+  intros [H Hco]. split; [|intros h; exact (Hco (ValueWhnf.vch_app _ _ _ _ _ _ _ _ _ h))].
+  remember (tApp na sA sB A B f a) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate.
+  - injection Ex as _ _ _ _ _ <- _. exact H.
+  - destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & -> & -> & _).
+    apply (ValueWhnf.whne_fix_prefix _ _ _ _ y _ _ e). left; left; exact e0.
+  - destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & -> & -> & _).
+    apply (ValueWhnf.whne_fix_prefix _ _ _ _ y _ _ e). left; right; exists a0; split; assumption.
+  - destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & -> & -> & _).
+    apply (ValueWhnf.whne_fix_prefix _ _ _ _ y _ _ e). right; exists a0; split; assumption.
+Qed.
+
+Lemma frozen_proj_inner Γ p u pars s c : frozen (Σ := Σ) Γ (tProj p u pars s c) -> frozen (Σ := Σ) Γ c.
+Proof.
+  intros [H Hco]. split; [|intros h; exact (Hco (ValueWhnf.vch_proj _ _ _ _ _ _ _ h))].
+  remember (tProj p u pars s c) as x eqn:Ex. revert Ex Hco. destruct H; intros Ex Hco; try discriminate; try mkneq.
+  - injection Ex as -> -> -> -> ->. exact H.
+  - injection Ex as -> -> -> -> <-. exfalso. exact (Hco (ValueWhnf.vch_proj_cofix _ _ _ _ _ _ _ _ _)).
+Qed.
+
+Lemma frozen_case_inner Γ ci p c brs mdecl idecl : frozen (Σ := Σ) Γ (tCase ci p c brs) ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant -> frozen (Σ := Σ) Γ c.
+Proof.
+  intros [H Hco] D R. split; [|intros h; exact (Hco (ValueWhnf.vch_case _ _ _ _ _ _ _ _ D R h))].
+  remember (tCase ci p c brs) as x eqn:Ex. revert Ex. destruct H; intros Ex; try discriminate; try mkneq.
+  - injection Ex as -> -> -> ->. exact H.
+  - injection Ex as -> -> -> ->. exfalso. destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) d)
+      (declared_inductive_to_gen (wfΣ := wfΣ) D)) as [_ ->]. congruence.
+Qed.
+
+(** The recursive argument of a frozen fixpoint application, when relevant. *)
+Lemma frozen_fix_arg Γ m i args narg fn arg : frozen (Σ := Σ) Γ (mkApps (tFix m i) args) ->
+  unfold_fix m i = Some (narg, fn) -> nth_error args narg = Some arg -> isSortRel arg.(aa_sdom) Relevant ->
+  frozen (Σ := Σ) Γ arg.(aa_arg).
+Proof.
+  intros [H Hco] U N R. split; [|intros h; exact (Hco (ValueWhnf.vch_fix _ _ _ _ _ _ _ _ U N R h))].
+  remember (mkApps (tFix m i) args) as x eqn:Ex. revert Ex. destruct H; intros Ex; try mkneq.
+  - symmetry in Ex. destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & y & _ & -> & _).
+    unfold isFixApp in e. rewrite head_mkApps in e. discriminate.
+  - destruct (mkApps_fix_inj (l := []) Ex) as (-> & -> & <-). destruct narg; discriminate.
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). rewrite e in U. injection U as <- _.
+    rewrite nth_error_map, N in e0. discriminate.
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). rewrite e in U. injection U as <- _.
+    rewrite nth_error_map, N in e0. injection e0 as <-. assumption.
+  - destruct (mkApps_fix_inj Ex) as (-> & -> & ->). rewrite e in U. injection U as <- _.
+    rewrite e0 in N. injection N as <-. exfalso. congruence.
+Qed.
+
+(** Componentwise arguments: same annotations, the arguments reduced. *)
+Definition args_reds (Γ : context) (l l' : list app_annot) : Type :=
+  All2 (fun a a' => (a' = with_arg a a'.(aa_arg)) × reds_a Σ Γ a.(aa_arg) a'.(aa_arg)) l l'.
+
+(** A frozen application spine reduces componentwise, its head frozen. *)
+Lemma reds_mkApps_frozen Γ h : isApp h = false -> forall l s, frozen (Σ := Σ) Γ (mkApps h l) ->
+  reds_a Σ Γ (mkApps h l) s ->
+  ∑ h' l', (s = mkApps h' l') × reds_a Σ Γ h h' × args_reds Γ l l' × frozen (Σ := Σ) Γ h.
+Proof.
+  intros Hh l. induction l as [|x l IH] using rev_ind; intros s Hz rs.
+  - exists s, []. split; [reflexivity|]. split; [exact rs|]. split; [constructor|exact Hz].
+  - rewrite mkApps_app in Hz, rs. cbn in Hz, rs.
+    destruct (reds_app_frozen wfΣ _ _ _ _ _ _ _ _ _ Hz rs) as (f' & a' & -> & rf & ra).
+    destruct (IH f' (frozen_app_head _ _ _ _ _ _ _ _ Hz) rf) as (h' & l' & -> & rh & rl & Hzh).
+    exists h', (l' ++ [with_arg x a']). split; [rewrite mkApps_app; reflexivity|]. split; [exact rh|].
+    split; [|exact Hzh]. apply All2_app; [exact rl|]. constructor; [|constructor].
+    split; [reflexivity|exact ra].
+Qed.
+
+Lemma reds_mkApps_rigid Γ h : rigid h -> forall l s, reds_a Σ Γ (mkApps h l) s ->
+  ∑ h' l', (s = mkApps h' l') × reds_a Σ Γ h h' × args_reds Γ l l'.
+Proof.
+  intros Hh l. induction l as [|x l IH] using rev_ind; intros s rs.
+  - exists s, []. split; [reflexivity|]. split; [exact rs|constructor].
+  - rewrite mkApps_app in rs. cbn in rs.
+    assert (Hr : rigid (mkApps h l)).
+    { clear -Hh. induction l as [|y l IH] using rev_ind; [exact Hh|]. rewrite mkApps_app. constructor. exact IH. }
+    destruct (reds_app_rigid _ _ _ _ _ _ _ _ _ Hr rs) as (f' & a' & -> & rf & ra).
+    destruct (IH f' rf) as (h' & l' & -> & rh & rl).
+    exists h', (l' ++ [with_arg x a']). split; [rewrite mkApps_app; reflexivity|]. split; [exact rh|].
+    apply All2_app; [exact rl|]. constructor; [|constructor]. split; [reflexivity|exact ra].
+Qed.
+
+End Sub.
