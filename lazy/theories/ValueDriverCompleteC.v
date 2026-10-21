@@ -86,6 +86,7 @@ Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 Local Notation "'let*' x ':=' a 'in' b" :=
  (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 Local Abbreviation conv := (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A).
+Local Notation "x &&? y" := (template_and x (fun _ => y)) (at level 45, right associativity).
 
 Lemma vtelescope_cons n Γv vals d tel xs ys :
   vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) xs ys =
@@ -264,6 +265,163 @@ Proof.
     pose proof (fc2 := value_trans_chain wfΣ fc1 (conv_retarget (wfΣ := wfΣ) convc2 cB')).
     exact (args Γ Γv (mkApp a f) (mkApp b g) B' zs1 zs2 T U ty2 cur2 xs ys ok prefix_B' mB'
       (conv_retarget (wfΣ := wfΣ) prefix_agreement prefix_B') left right m1' m2' (sq pairs') c2 mc2 fc2 computed).
+Qed.
+
+(** ** The recursive blocks *)
+Section Passes.
+Variables (n : nat) (Γv : list L.value).
+
+Fixpoint btypes (ds es : list (aname * L.value * nat * L.value)) : option bool :=
+      match ds, es with
+      | [], [] => Some true
+      | (na, ty, r, _) :: ds, (na', ty', r', _) :: es =>
+        if Nat.eqb r r' && eqb na.(binder_relevance) na'.(binder_relevance) then
+          vtypes declarations universes oracle P n Γv ty ty' &&? btypes ds es
+        else Some false
+      | _, _ => Some false
+      end.
+
+Variables (xs : list L.value) (Γv' : list L.value).
+
+Fixpoint bbodies (ds es : list (aname * L.value * nat * L.value)) : option bool :=
+      match ds, es with
+      | [], [] => Some true
+      | (na, ty, _, b) :: ds, (_, _, _, b') :: es =>
+        let* v1 := L.apply n P b xs in
+        let* v2 := L.apply n P b' xs in
+        vcompare declarations universes oracle P n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bbodies ds es
+      | _, _ => Some false
+      end.
+End Passes.
+
+Lemma vblock_S n (Γv : list L.value) (m1 m2 : list (aname * L.value * nat * L.value)) :
+  vblock declarations universes oracle P (S n) Γv m1 m2 =
+  btypes n Γv m1 m2 &&?
+  bbodies n (map (fun i => L.fresh P (#|Γv| + i)) (seq 0 #|m1|))
+    (List.rev (map (fun '(_, ty, _, _) => ty) m1) ++ Γv) m1 m2.
+Proof. reflexivity. Qed.
+
+Definition lc_block (fuel : nat) : Prop :=
+  forall Γ Γv ds es m1 m2 answer, vctx_ok P Γv Γ ->
+  ∥ wf_local Σ (Γ ,,, fix_context ds) ∥ -> ∥ wf_local Σ (Γ ,,, fix_context es) ∥ ->
+  ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥ ->
+  ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) es ∥ ->
+  ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ∥ ->
+  ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context es) Γ) es ∥ ->
+  block_of Γ m1 ds -> block_of Γ m2 es ->
+  ∥ cumul_mfixpoint conv (compare_sort Σ Conv) Γ ds es ∥ ->
+  vblock declarations universes oracle P fuel Γv m1 m2 = Some answer -> answer = true.
+
+Lemma btypes_complete n Γ Γv Δ1 Δ2
+  (types : @B.lc_types cf Σ declarations P (vtypes declarations universes oracle P n))
+  (ok : vctx_ok P Γv Γ) :
+  forall m1 ds, Forall2 (@SB.comp_held cf Σ declarations P Γ Δ1) m1 ds -> forall m2 es, Forall2 (@SB.comp_held cf Σ declarations P Γ Δ2) m2 es ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
+  All2 (template_recursive_types (Σ := Σ) Γ) ds es ->
+  forall answer, btypes n Γv m1 m2 = Some answer -> answer = true.
+Proof.
+  intros m1 ds h1. induction h1 as [|[[[na ty] r] b] d m1 ds c1 h1 ih]; intros m2 es h2 lt pairs answer computed.
+  - depelim pairs. inversion h2; subst. cbn in computed. now injection computed.
+  - depelim pairs. inversion h2 as [|[[[na' ty'] r'] b'] ? m2' ? c2 h2']; subst.
+    destruct t as [tconv [er [ea sorts]]].
+    destruct c1 as [-> [-> [hty _]]]. destruct c2 as [-> [-> [hty' _]]].
+    cbn [btypes] in computed. rw er in computed. unfold eq_binder_annot in ea. rw ea in computed.
+    rw Nat.eqb_refl ReflectEq.eqb_refl in computed. cbn [andb] in computed.
+    inversion lt as [|? ? ld lt']; subst.
+    destruct (def_type_typing (sq ld)) as [tyd].
+    unfold template_and in computed.
+    destruct (vtypes declarations universes oracle P n Γv ty ty') as [b0|] eqn:test; [|discriminate].
+    pose proof (types _ _ _ _ _ _ _ b0 ok tyd hty hty' tconv test). subst b0.
+    exact (ih _ _ h2' lt' pairs answer computed).
+Qed.
+
+Lemma bbodies_complete n Γ ds es
+  (terms : @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (hwf : wf_local Σ (Γ ,,, fix_context ds)) (hwf' : wf_local Σ (Γ ,,, fix_context es))
+  (cc : conv_ctx Σ (Γ ,,, fix_context ds) (Γ ,,, fix_context es)) (len : #|ds| = #|es|)
+  Γv' (ok' : vctx_ok P Γv' (Γ ,,, fix_context ds)) :
+  forall m1 ds', Forall2 (@SB.comp_held cf Σ declarations P Γ (fix_context ds)) m1 ds' ->
+  forall m2 es', Forall2 (@SB.comp_held cf Σ declarations P Γ (fix_context es)) m2 es' ->
+  All2 (fun d e => typing Σ (Γ ,,, fix_context ds) d.(dbody) (lift0 #|fix_context ds| d.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context es) e.(dbody) (lift0 #|fix_context es| e.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context ds) e.(dbody) (lift0 #|fix_context ds| d.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context ds) (lift0 #|fix_context ds| d.(dtype)) (tSort d.(dsort)) ×
+                  (Sort.is_sprop (template_relevance_sort d.(dname).(binder_relevance)) = Sort.is_sprop d.(dsort)))
+    ds' es' ->
+  All2 (fun d e => cumulSpec0 typing Σ (Γ ,,, fix_context ds) Conv d.(dbody) e.(dbody)
+      (lift0 #|fix_context ds| d.(dtype))) ds' es' ->
+  forall answer, bbodies n (L.fresh_args P #|Γ| (fix_context ds)) Γv' m1 m2 = Some answer -> answer = true.
+Proof.
+  pose proof (assum := SB.assumptions_fix_context ds).
+  pose proof (assum' := SB.assumptions_fix_context es).
+  assert (fresh_eq : L.fresh_args P #|Γ| (fix_context ds) = L.fresh_args P #|Γ| (fix_context es)).
+  { apply SB.fresh_args_length. now rw !fix_context_length. }
+  intros m1 ds' h1. induction h1 as [|[[[na ty] r] b] d m1 ds' c1 h1 ih]; intros m2 es' h2 pairs bodies answer computed.
+  - depelim pairs. inversion h2; subst. cbn in computed. now injection computed.
+  - depelim pairs. depelim bodies. inversion h2 as [|[[[na' ty'] r'] b'] ? m2' ? c2 h2']; subst.
+    match goal with h : _ × _ |- _ => destruct h as [td [te_own [te [sorted rel]]]] end.
+    cbn [bbodies] in computed.
+    destruct (L.apply n P b (L.fresh_args P #|Γ| (fix_context ds))) as [v1|] eqn:a1; [|discriminate].
+    destruct (L.apply n P b' (L.fresh_args P #|Γ| (fix_context ds))) as [v2|] eqn:a2; [|discriminate].
+    unfold template_and in computed.
+    destruct (vcompare declarations universes oracle P n Γv' ty
+      (template_relevance_sort na.(binder_relevance)) v1 v2) as [b0|] eqn:test; [|discriminate].
+    destruct c1 as [-> [_ [hty cl1]]]. destruct c2 as [_ [_ [_ cl2]]].
+    rw fresh_eq in a2.
+    destruct (L.closure_enter_holds env n P Γ (fix_context ds) b _ _ v1 cl1 assum hwf td a1) as [[u1 [hu1 cu1]]].
+    destruct (L.closure_enter_holds env n P Γ (fix_context es) b' _ _ v2 cl2 assum' hwf' te_own a2) as [[u2 [hu2 cu2]]].
+    pose proof (hu2' := L.holds_conv_ctx env P _ _ v2 u2 hu2 (proj1 ok') hwf cc).
+    pose proof (cu2' := conv_retarget (wfΣ := wfΣ)
+      (context_conversion_cumulSpec0 (wfΣ := wfΣ) cc hwf cu2) te).
+    pose proof (hA := L.holds_lift env P Γ (fix_context ds) ty _ hty assum hwf).
+    pose proof (tu1 := (cumul_typing wfΣ _ Conv _ _ _ cu1).2).
+    pose proof (whole := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ cu1)
+      (value_trans_chain wfΣ c cu2')).
+    pose proof (terms _ _ _ _ _ _ _ _ _ _ b0 ok' sorted rel hA hu1 hu2' whole test). subst b0.
+    exact (ih _ _ h2' pairs bodies answer computed).
+Qed.
+
+Theorem lc_block_step n :
+  @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @B.lc_types cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  lc_block (S n).
+Proof.
+  intros terms types Γ Γv ds es m1 m2 answer ok [hwf] [hwf'] [lt] [rt] [lb] [rb] bo1 bo2 [mfix] computed.
+  pose proof (held1 := @SB.block_comps cf Σ declarations P Γ m1 ds bo1). pose proof (held2 := @SB.block_comps cf Σ declarations P Γ m2 es bo2).
+  rw vblock_S in computed. unfold template_and in computed.
+  assert (typesok : All2 (template_recursive_types (Σ := Σ) Γ) ds es).
+  { eapply All2_impl; [exact mfix|]. intros d e [tconv [_ [er [ea sorts]]]]. exact (tconv, (er, (ea, sorts))). }
+  destruct (btypes n Γv m1 m2) as [b0|] eqn:tys; [|discriminate].
+  pose proof (btypes_complete n Γ Γv _ _ types ok m1 ds held1 m2 es held2 lt typesok b0 tys). subst b0.
+  pose proof (len1 := Forall2_length held1).
+  pose proof (lenT := All2_length typesok).
+  assert (pairs : ∥ All2 (fun d e => typing Σ (Γ ,,, fix_context ds) d.(dbody) (lift0 #|fix_context ds| d.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context es) e.(dbody) (lift0 #|fix_context es| e.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context ds) e.(dbody) (lift0 #|fix_context ds| d.(dtype)) ×
+                  typing Σ (Γ ,,, fix_context ds) (lift0 #|fix_context ds| d.(dtype)) (tSort d.(dsort)) ×
+                  (Sort.is_sprop (template_relevance_sort d.(dname).(binder_relevance)) = Sort.is_sprop d.(dsort)))
+    ds es ∥).
+  { apply SB.All2_of_nth; [exact lenT|]. intros k d e at_left at_right.
+    pose proof (declared := All_nth_error _ _ _ _ _ lt at_left).
+    destruct (def_type_typing (sq declared)) as [sortedd].
+    destruct (def_body_typing (sq (All_nth_error _ _ _ _ _ lb at_left))) as [ld].
+    destruct (def_lifted_sorting (sq wfΣ) (sq ld) (sq sortedd)) as [lifted].
+    destruct (template_recursive_body_retyping wfΣ (sq hwf) (sq typesok) (sq lt) (sq lb) (sq rb)
+      at_left at_right) as [rd].
+    destruct (def_body_typing (sq (All_nth_error _ _ _ _ _ rb at_right))) as [rown].
+    exact (sq (ld, (rown, (rd, (lifted, template_binder_relevance_sort declared))))). }
+  destruct pairs as [pairs].
+  assert (exs : map (fun i => L.fresh P (#|Γv| + i)) (seq 0 #|m1|) = L.fresh_args P #|Γ| (fix_context ds)).
+  { unfold L.fresh_args. rw fix_context_length -len1 (proj1 (proj2 ok)). reflexivity. }
+  rw exs in computed.
+  destruct (recursive_contexts_conv (sq wfΣ) (sq hwf) (sq (All2_impl typesok
+    (fun d e '(converted, (_, (annots, sorts))) =>
+      (converted, ((cumul_typing wfΣ _ Conv _ _ _ converted).2, (annots, sorts))))))) as [cc].
+  assert (bodies : All2 (fun d e => cumulSpec0 typing Σ (Γ ,,, fix_context ds) Conv d.(dbody) e.(dbody)
+      (lift0 #|fix_context ds| d.(dtype))) ds es).
+  { eapply All2_impl; [exact mfix|]. intros d e [_ [body _]]. exact body. }
+  exact (bbodies_complete n Γ ds es terms hwf hwf' cc lenT
+    _ (SB.vctx_ok_block wfΣ hInj translated P Γ Γv _ m1 ds ok held1 hwf) m1 ds held1 m2 es held2 pairs bodies answer computed).
 Qed.
 
 End Walks.
