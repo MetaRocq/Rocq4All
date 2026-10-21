@@ -1961,7 +1961,111 @@ Section FixType.
     exact (transpS (fun l => tup l ∈ _) (tlist_tup' _ _ hbl) hdom).
   Qed.
 
+  (** The node equation: the definition's match at the node is the body of
+      the branch's obligation, at the values of the hypotheses. *)
+  Lemma node_eq rec : fstep g v γ mfix tm tinner (k, e) rec ≡ interp g v (Ea0 rec) t.
+  Proof.
+    rw (fstep_node k d sh e rec hk hsh).
+    have hl := length_fvals g v γ mfix tm rec.
+    refine (trans (case_node k d sh sf e nd (fvals g v γ mfix tm rec) hk hsh hl) _). apply sym.
+    have hm : #|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)| = m by (unfold m; rw (shape_tele_length _ _ sf); lia).
+    destruct (branch_loc cdecl sh.(FixShape.fs_p).(puinst) (map (interp g v N) sh.(FixShape.fs_pars)) (nd_bs _ _ _ _ nd)
+                m (fvals g v γ mfix tm rec) e hl) as [hlo hhi].
+    pose (BR := fun Bo Ba : nat -> ZFSet => (forall i, Bo i ≡ Eo0 rec i) ∧ (forall i, Ba i ≡ Ea0 rec i)).
+    assert (hext : forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) -> BR Bo Ba -> BR Bo' Ba').
+    { intros Bo Ba Bo' Ba' eo ea [h1 h2]. split; intros i; [exact (trans (sym (eo i)) (h1 i))|exact (trans (sym (ea i)) (h2 i))]. }
+    assert (hlocr : forall Bo Ba, BR Bo Ba -> forall i, i < nloc -> Ba (#|ihs| + i) ≡ Bo i).
+    { intros Bo Ba [h1 h2] i hi. refine (trans (h2 _) (trans _ (sym (h1 i)))).
+      unfold Ea0. rw ctx_env_after. have h := hlo i ltac:(unfold nloc in hi; lia). rw ctx_env_nil in h. exact h. }
+    assert (hout : forall Bo Ba, BR Bo Ba -> forall i, nloc + #|mfix| <= i -> Ba (i - #|mfix| + #|ihs|) ≡ Bo i).
+    { intros Bo Ba [h1 h2] i hi. refine (trans (h2 _) (trans _ (sym (h1 i)))).
+      unfold Ea0. rw Nat.add_comm ctx_env_after. have h := hhi i ltac:(unfold nloc in hi; lia).
+      rw ctx_env_nil Nat.add_0_r in h. exact h. }
+    assert (hcall : forall k0 k' stk r Eo' Ea' so,
+               FixShape.branch_call #|cdecl.(cstr_args)| sh.(FixShape.fs_nfixed) #|sh.(FixShape.fs_rest)|
+                 sh.(FixShape.fs_nidx) (map FixShape.fs_nidx shapes) ihs k0 k' stk = Some r ->
+               AgreeE BR k0 Eo' Ea' -> StkRel g v Eo' Ea' so stk ->
+               interp g v Ea' r ≡ interp g v Eo' (mkApps (tRel (k0 + nloc + #|mfix| - 1 - k')) so)).
+    { intros k0 k' stk r Eo' Ea' so hc [_ [h1 h2]] hst. exact (call_sem rec k0 k' stk r Eo' Ea' so hc h1 h2 hst). }
+    destruct (abstract_sem g v nloc #|mfix| #|ihs| _ BR hext hlocr hout hcall (nd_br _ _ _ _ nd).(bbody)) as [hA].
+    assert (hag : AgreeE BR 0 (Eo0 rec) (Ea0 rec)).
+    { split; [intros i hi; destruct (Nat.nlt_0_r _ hi)|split; intros i; reflexivity]. }
+    exact (hA 0 [] t (Eo0 rec) (Ea0 rec) [] habs hag All2_nil).
+  Qed.
+
+  (** The values of the hypotheses only read the values at the children. *)
+  Lemma ihF_ext rec rec' q ie A : nth_error ihs q = Some ie -> #|A| = q ->
+    (forall c, child c (k, e) -> rec c ≡ rec' c) ->
+    ihF rec BE δs ie (ctx_env q A BE) ≡ ihF rec' BE δs ie (ctx_env q A BE).
+  Proof.
+    intros hq hAl hch. unfold ihF. apply curn_ext. intros ed hed.
+    destruct (ih_entries_spec _ _ _ _ _ _ _ _ hihs q ie hq)
+      as [mq dd decl Δd ind0 u0' args0 s0 Δ i' u' args' sI k' sh' hdd hdecl hass hdec hkn' hstrip hsh'
+          hshi hnargs hie].
+    have hdef : FixShape.ih_def ie = k' by (rw hie; reflexivity).
+    destruct (ty_def_of_shape _ _ hsh') as [d' hk']. have sf' := ty_shape_facts _ _ _ hk' hsh'.
+    rw -hdef in hk' hsh'.
+    assert (hqE : forall i, ctx_env q A BE (q + i) ≡ BE i) by (intros i; rw -hAl ctx_env_after; reflexivity).
+    destruct (ih_node k d sh sf e nd ihs q ie _ ed d' sh' hk hsh he hihs hq hqE hed hk' hsh') as [hpl [[hpd [_ hchn]]]].
+    have hk'l := nth_error_Some_length hk'.
+    rw !(nth_fvals _ _ _ _ _ _ _ hk'l). unfold fdty. rw hk' (tm_eq _ _ _ hk' hsh').
+    refine (trans (apps_curn g v (S d'.(rarg)) #|sh'.(FixShape.fs_rest)| _ γ _ _
+              (relprods_prefix _ _ _ (hrelm _ _ _ hk' hsh')) hpl hpd) _).
+    refine (sym (trans (apps_curn g v (S d'.(rarg)) #|sh'.(FixShape.fs_rest)| _ γ _ _
+              (relprods_prefix _ _ _ (hrelm _ _ _ hk' hsh')) hpl hpd) _)).
+    apply curn_ext. intros r hr. rw (strip_prods_concl _ _ _ _ (sf_stripB _ _ _ sf')) in hr.
+    exact (sym (hch _ (hchn r hr))).
+  Qed.
+
+  Lemma ihv_ext rec rec' : (forall c, child c (k, e) -> rec c ≡ rec' c) -> ihv rec ≡ ihv rec'.
+  Proof.
+    intros hch.
+    assert (h : forall q, q <= #|ihs| -> ihfold (ihF rec BE δs) BE [] (firstn q ihs) ≡
+                                         ihfold (ihF rec' BE δs) BE [] (firstn q ihs)).
+    { induction q as [|q IH]; intros hq; [reflexivity|].
+      destruct (nth_error ihs q) as [ie|] eqn:hie; [|apply nth_error_None in hie; lia].
+      have hsplit : firstn (S q) ihs = firstn q ihs ++ [ie].
+      { replace (S q) with (q + 1) by lia. rw firstn_add (skipn_nth_error _ _ _ hie). reflexivity. }
+      rw hsplit !ihfold_app. cbn [ihfold].
+      have hAl : #|ihfold (ihF rec BE δs) BE [] (firstn q ihs)| = q by (rw ihfold_length length_firstn; lia).
+      refine (fequal2 (fun x y => x :: y) _ (IH ltac:(lia))). rw hAl.
+      refine (trans (ihF_ext rec rec' q ie _ hie hAl hch) _).
+      have hAl' : #|ihfold (ihF rec' BE δs) BE [] (firstn q ihs)| = q by (rw ihfold_length length_firstn; lia).
+      rw hAl'. exact (fequal (fun A => ihF rec' BE δs ie (ctx_env q A BE)) (IH ltac:(lia))). }
+    have h' := h #|ihs| (Nat.le_refl _). rw firstn_all in h'. exact h'.
+  Qed.
+
   End Node.
+
+  (** A block into types over a family with recursive arguments has a
+      unique solution: the values at the nodes, defined by well-founded
+      recursion on the children, are the bodies of the obligations of the
+      branches the matches take, at the values of the induction
+      hypotheses. *)
+  Theorem fix_ok_type :
+    (forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k, k < #|mfix| ->
+        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) ->
+    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
+  Proof.
+    intros hbody.
+    apply (fix_sol_rec g v γ mfix tm tinner child child_wf); [| |exact tm_rel|exact tm_strip|exact hok|exact hbody].
+    - intros [k e] rec rec' ht hch. apply (node_cases k e _ ht). intros d sh hk hsh he.
+      have sf := ty_shape_facts _ _ _ hk hsh.
+      apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
+      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
+      refine (trans (node_eq k d sh sf e nd hk hsh he ihs t hihs habs rec) _).
+      refine (trans _ (sym (node_eq k d sh sf e nd hk hsh he ihs t hihs habs rec'))).
+      exact (fequal (fun l => interp g v (ctx_env #|ihs| l _) t) (ihv_ext k d sh sf e nd hk hsh he ihs hihs rec rec' hch)).
+    - intros [k e] rec ht hch. apply (node_cases k e _ ht). intros d sh hk hsh he.
+      have sf := ty_shape_facts _ _ _ hk hsh.
+      apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
+      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
+      rw (fconcl_node _ _ _ _ hk hsh).
+      exact (transpS (fun X => X ∈ _) (sym (node_eq k d sh sf e nd hk hsh he ihs t hihs habs rec))
+               (node_mem k d sh sf e nd hk hsh he ihs t hihs hob rec hch)).
+  Qed.
 
   End Rec.
 End FixType.
