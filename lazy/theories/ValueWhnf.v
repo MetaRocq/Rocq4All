@@ -17,7 +17,7 @@ From Stdlib Require Import List Arith Lia Relations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
-  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible PCUICClosedTyp.
+  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible PCUICClosedTyp PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity PCUICNormalCaseComplete.
 From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
@@ -433,3 +433,149 @@ Theorem whnfc_mono : forall n n' P d v v' u,
   n <= n' -> vwhnfc n P v = Some v' -> vdec P d v' = Some u ->
   exists v'', vwhnfc n' P v = Some v'' /\ vdec P d v'' = Some u.
 Proof. intros n n' P d v v' u Hn E Ed. exists v'. split; [exact (whnfc_mono_eq n n' P v v' Hn E)|exact Ed]. Qed.
+
+(** ** D. A [whnf_s] term has no δ-redex at the bottom (v6.7 [flex_head]) *)
+
+(** The spec's [flex_head] (v6.7: relevant cases, relevant recursive
+    arguments), constructor for constructor. *)
+Inductive vflex7 {cf : checker_flags} (Σ : global_env_ext) (Γ : context) : term -> Type :=
+| vf_const c u decl body :
+    declared_constant Σ c decl -> decl.(cst_body) = Some body -> vflex7 Σ Γ (tConst c u)
+| vf_rel i decl body :
+    nth_error Γ i = Some decl -> decl.(decl_body) = Some body -> vflex7 Σ Γ (tRel i)
+| vf_app na sA sB A B f a : vflex7 Σ Γ f -> vflex7 Σ Γ (tApp na sA sB A B f a)
+| vf_case ci p c brs mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
+    vflex7 Σ Γ c -> vflex7 Σ Γ (tCase ci p c brs)
+| vf_proj p u pars s c : vflex7 Σ Γ c -> vflex7 Σ Γ (tProj p u pars s c)
+| vf_fix mfix idx args narg fn arg :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Relevant ->
+    vflex7 Σ Γ arg.(aa_arg) -> vflex7 Σ Γ (mkApps (tFix mfix idx) args).
+
+Section Flex.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma mkApps_head_neq h l x : isApp h = false -> isApp x = false -> h <> x -> mkApps h l <> x.
+Proof.
+  intros Hh Hx Hn E. destruct l as [|a l] using rev_ind; [cbn in E; exact (Hn E)|].
+  rewrite mkApps_app in E. cbn in E. subst x. discriminate.
+Qed.
+
+Ltac mkneq := match goal with
+  | H : mkApps ?h ?l = ?x |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) H)
+  | H : ?x = mkApps ?h ?l |- _ => exfalso; exact (mkApps_head_neq h l x eq_refl eq_refl ltac:(discriminate) (eq_sym H))
+  end.
+
+Lemma mkApps_fix_app m i args na sA sB A B f a :
+  mkApps (tFix m i) args = tApp na sA sB A B f a ->
+  ∑ args' x, (args = args' ++ [x]) × (f = mkApps (tFix m i) args') × (x.(aa_arg) = a).
+Proof.
+  intros E. destruct args as [|x args'] using rev_ind; [discriminate|]. clear IHargs'.
+  rewrite mkApps_app in E. cbn in E. injection E as _ _ _ _ _ <- <-. exists args', x. auto.
+Qed.
+
+Lemma flex_cofix Γ m i : forall l, vflex7 Σ Γ (mkApps (tCoFix m i) l) -> False.
+Proof.
+  intros l H. remember (mkApps (tCoFix m i) l) as t eqn:Et. induction H in l, Et |- *.
+  - mkneq.
+  - mkneq.
+  - destruct l as [|x l] using rev_ind; [discriminate|]. clear IHl. rewrite mkApps_app in Et. cbn in Et.
+    injection Et as _ _ _ _ _ -> _. exact (IHvflex7 l eq_refl).
+  - mkneq.
+  - mkneq.
+  - destruct (mkApps_eq_inj Et eq_refl eq_refl) as [E _]. discriminate.
+Qed.
+
+Lemma nth_error_app_lt {X} (l l' : list X) k : k < #|l| -> nth_error (l ++ l') k = nth_error l k.
+Proof. intros H. apply nth_error_app1. exact H. Qed.
+
+(** The prefix of a blocked fixpoint application is neutral. *)
+Lemma whne_fix_prefix Γ m i args' x narg fn :
+  unfold_fix m i = Some (narg, fn) ->
+  ((nth_error (map aa_arg (args' ++ [x])) narg = None) +
+   (∑ a, (nth_error (map aa_arg (args' ++ [x])) narg = Some a) × EngineSpec.whne_s Σ Γ a) +
+   (∑ a, (nth_error (args' ++ [x]) narg = Some a) × isSortRel a.(aa_sdom) Irrelevant)) ->
+  EngineSpec.whne_s Σ Γ (mkApps (tFix m i) args').
+Proof.
+  intros Eu H. destruct (lt_dec narg #|args'|) as [Hl|Hl].
+  - destruct H as [[H|(a & Ha & Hw)]|(a & Ha & Hr)].
+    + exfalso. rewrite map_app, nth_error_app_lt in H by (rewrite length_map; exact Hl).
+      apply nth_error_None in H. rewrite length_map in H. lia.
+    + rewrite map_app, nth_error_app_lt in Ha by (rewrite length_map; exact Hl).
+      exact (EngineSpec.ws_fix_stuck Σ Γ m i args' narg fn a Eu Ha Hw).
+    + rewrite nth_error_app_lt in Ha by exact Hl. exact (EngineSpec.ws_fix_irrel Σ Γ m i args' narg fn a Eu Ha Hr).
+  - apply (EngineSpec.ws_fix_short Σ Γ m i args' narg fn Eu). apply nth_error_None. rewrite length_map. lia.
+Qed.
+
+Ltac fixeq := match goal with Ex : mkApps (tFix _ _) _ = mkApps (tFix _ _) _ |- _ =>
+  destruct (mkApps_eq_inj Ex eq_refl eq_refl) as [Eh Ea]; injection Eh as Em Ei; subst end;
+  match goal with U1 : unfold_fix ?m ?i = Some _, U2 : unfold_fix ?m ?i = Some _ |- _ =>
+    rewrite U1 in U2; injection U2 as ? ?; subst end.
+
+Theorem flex_whne Γ t : vflex7 Σ Γ t -> EngineSpec.whne_s Σ Γ t -> False.
+Proof.
+  intros H. induction H; intros ne.
+  - (* const *) remember (tConst c u) as x eqn:Ex. destruct ne; try discriminate;
+      try mkneq.
+    injection Ex as -> ->.     match goal with D1 : declared_constant _ ?c ?d1, D2 : declared_constant _ ?c ?d2 |- _ =>
+      assert (d1 = d2) by exact (declared_constant_inj _ _ (declared_constant_to_gen (wfΣ := wfΣ) D1)
+                                  (declared_constant_to_gen (wfΣ := wfΣ) D2)); subst; congruence end.
+  - (* rel *) remember (tRel i) as x eqn:Ex. destruct ne; try discriminate;
+      try mkneq.
+    injection Ex as ->. match goal with H1 : nth_error Γ ?i = Some _, H2 : option_map _ (nth_error Γ ?i) = _ |- _ =>
+      rewrite H1 in H2; cbn in H2; congruence end.
+  - (* app *) remember (tApp na sA sB A B f a) as x eqn:Ex. destruct ne; try discriminate.
+    + injection Ex as _ _ _ _ _ -> _. exact (IHvflex7 ne).
+    + destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & x & -> & -> & _).
+      apply IHvflex7. apply (whne_fix_prefix Γ mfix idx args' x narg fn e). left; left; exact e0.
+    + destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & x & -> & -> & _).
+      apply IHvflex7. apply (whne_fix_prefix Γ mfix idx args' x narg fn e). left; right; exists a0; split; assumption.
+    + destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & x & -> & -> & _).
+      apply IHvflex7. apply (whne_fix_prefix Γ mfix idx args' x narg fn e). right; exists a0; split; assumption.
+  - (* case *) remember (tCase ci p c brs) as x eqn:Ex. destruct ne; try discriminate;
+      try mkneq.
+    + injection Ex as -> -> -> ->. exact (IHvflex7 ne).
+    + injection Ex as -> -> -> ->.
+      match goal with D1 : declared_inductive _ ?i ?m1 ?d1, D2 : declared_inductive _ ?i ?m2 ?d2 |- _ =>
+        destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) D1) (declared_inductive_to_gen (wfΣ := wfΣ) D2))
+          as [_ ->]; congruence end.
+  - (* proj *) remember (tProj p u pars s c) as x eqn:Ex. destruct ne; try discriminate;
+      try mkneq.
+    + injection Ex as -> -> -> -> ->. exact (IHvflex7 ne).
+    + injection Ex; intros; subst. match goal with Hf : vflex7 _ _ _ |- _ => exact (flex_cofix Γ _ _ _ Hf) end.
+  - (* fix *) remember (mkApps (tFix mfix idx) args) as x eqn:Ex. destruct ne.
+    all: try mkneq.
+    + (* app *) symmetry in Ex. destruct (mkApps_fix_app _ _ _ _ _ _ _ _ _ _ Ex) as (args' & x & -> & -> & _).
+      match goal with E : isFixApp _ = false |- _ => unfold isFixApp in E; rewrite head_mkApps in E; discriminate end.
+        + (* undef *) destruct args as [|y args] using rev_ind; [cbn in Ex; injection Ex as -> ->; congruence|].
+      rewrite mkApps_app in Ex. discriminate.
+    + fixeq. match goal with N1 : nth_error ?l ?k = Some _, N2 : nth_error (map aa_arg ?l) ?k = None |- _ =>
+        rewrite nth_error_map, N1 in N2; discriminate end.
+    + fixeq. match goal with N1 : nth_error ?l ?k = Some _, N2 : nth_error (map aa_arg ?l) ?k = Some _ |- _ =>
+        rewrite nth_error_map, N1 in N2; injection N2 as <- end. exact (IHvflex7 ne).
+    + fixeq. match goal with N1 : nth_error ?l ?k = Some ?a1, N2 : nth_error ?l ?k = Some ?a2 |- _ =>
+        rewrite N1 in N2; injection N2 as <- end. congruence.
+Qed.
+
+Lemma flex_shape Γ t : vflex7 Σ Γ t ->
+  match t with tConst _ _ | tRel _ | tApp _ _ _ _ _ _ _ | tCase _ _ _ _ | tProj _ _ _ _ _ => True | _ => False end.
+Proof.
+  intros H. destruct H; try exact I.
+  destruct args as [|y args] using rev_ind; [destruct narg; discriminate|]. rewrite mkApps_app. exact I.
+Qed.
+
+Theorem flex_whnf Γ t : vflex7 Σ Γ t -> EngineSpec.whnf_s Σ Γ t -> False.
+Proof.
+  intros H nf. destruct nf.
+  - exact (flex_whne Γ t H w).
+  - exact (flex_shape Γ _ H).
+  - exact (flex_shape Γ _ H).
+  - exact (flex_shape Γ _ H).
+  - exact (flex_shape Γ _ H).
+  - exact (flex_shape Γ _ H).
+  - exact (flex_cofix Γ _ _ [] H).
+  - exact (flex_cofix Γ _ _ _ H).
+Qed.
+
+End Flex.
