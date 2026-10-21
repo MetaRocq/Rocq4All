@@ -139,11 +139,36 @@ unchanged. No annotation recovery is used by the direct algorithm.
 
 The guarded checker has branches for every active PCUIC term-typing rule.
 `None` also covers noncanonical applications and missing case inversion data.
-A concrete certified Template guard and migration of environment checking are
-pending. Primitive
-typing is disabled in the current PCUIC specification, so the checker rejects
-primitive literals and arrays. The existing recovery-based pipeline remains
-in use.
+[`TemplateDirectDeclarationCheck.v`](TemplateDirectDeclarationCheck.v) checks
+local declarations, dependent contexts and constants directly. Declared types
+are sorted before bodies are compared, and contexts are checked tail first.
+Arbitrary-input definedness, successful-check soundness and typed-erasure
+completeness are proved. The total entry points are
+`check_template_direct_declaration` and `check_template_direct_context`.
+
+[`TemplateDirectEnvCheck.v`](TemplateDirectEnvCheck.v) adds a tail-first Template
+prefix walk and the total `check_template_direct_environment` API. It checks
+name freshness and decides universe metadata constraints before checking each
+declaration. Runtime prefixes and results contain only Template data; annotated
+well-formed prefixes occur only in squashed proof witnesses. Soundness includes
+readback up to the permitted adaptations. On typed erasures, completeness
+returns the original Template environment exactly. Constant-only completeness
+needs no inductive-acceptance assumption and can use `direct_reject_inductive`.
+Mixed-environment correctness and completeness are conditional on the explicit
+inductive worker contracts; no concrete direct inductive worker is supplied yet.
+
+Constructor and positivity migration remains pending. The existing unfinished
+PCUIC arities have `ind_kelim = None` and cannot pass through the ordinary
+Template translation. Giving those bodies elimination permissions would not be
+a valid workaround. The existing recovery pipeline remains available while this
+representation boundary is resolved. A concrete certified Template guard is
+also pending. Primitive typing is disabled in the current PCUIC specification,
+so the checker rejects primitive literals and arrays.
+
+[`TemplateDirectDeclarationTests.v`](TemplateDirectDeclarationTests.v) contains
+19 regressions covering declaration sorting, relevance and body rejection,
+dependent context order, local definitions, undeclared and inconsistent
+universes, prefix references, duplicate names and checked cast adaptation.
 [`TemplateDirectCheckCaseTests.v`](TemplateDirectCheckCaseTests.v) exercises
 boolean and indexed cases, a motive dependent on an index, checked casts, and
 rejection of bad indices, unsorted motives, missing/excess/malformed branches,
