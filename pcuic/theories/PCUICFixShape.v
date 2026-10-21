@@ -13,7 +13,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
 
     - its type is [forall Δ_fixed Δ_idx (x : tInd ind u (params ++ Δ_idx)) Δ_rest, B'],
       the indices of the inductive being exactly the variables [Δ_idx], and
-      [Δ_fixed] the same for every definition of the block;
+      [Δ_fixed] the same for every definition of the block; the parameters
+      [params] do not mention [Δ_idx], and they, the universe instance [u]
+      and the propositionality of [B'] are the same for every definition of
+      the block; the codomains of the products over [Δ_fixed Δ_idx x Δ_rest]
+      are all propositional when [B'] is, and none otherwise;
     - its body is [fun Δ_fixed Δ_idx x Δ_rest => match x with c ȳ => t_c end],
       with as many binders [Δ_rest] after the recursive argument as there
       are abstractions in front of the [match], the [match] being at the
@@ -111,6 +115,7 @@ Record fix_def_shape := mk_fix_def_shape
     fs_B : term;                (* the type of the body under [fs_tele] *)
     fs_sB : sort;               (* the sort of [fs_B] *)
     fs_pars : list term;        (* the parameters of the type of x, under [fs_tele] and [fs_rest] *)
+    fs_fpars : list term;       (* the same, under [Δ_fixed] only *)
     fs_u : Instance.t;          (* its universe instance *)
     fs_core : term;             (* B', under [fs_tele] and [fs_rest] *)
     fs_score : sort;            (* the sort of [fs_core] *)
@@ -124,6 +129,32 @@ Fixpoint peel_lambdas (t : term) : nat * term :=
   | tLambda _ _ _ _ _ b => let '(n, c) := peel_lambdas b in (S n, c)
   | _ => (0, t)
   end.
+
+(** The first [m] products of a type, each into a proposition. *)
+Fixpoint proprods (m : nat) (t : term) : bool :=
+  match m, t with
+  | 0, _ => true
+  | S m, tProd _ _ s2 _ B => Sort.is_propositional s2 && proprods m B
+  | S _, _ => false
+  end.
+
+(** The first [m] products of a type, each into a type. *)
+Fixpoint relprods (m : nat) (t : term) : bool :=
+  match m, t with
+  | 0, _ => true
+  | S m, tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && relprods m B
+  | S _, _ => false
+  end.
+
+(** The first [m] products of a type, each into a proposition if [b], into a
+    type otherwise. *)
+Definition sorted_prods (b : bool) (m : nat) (t : term) : bool :=
+  if b then proprods m t else relprods m t.
+
+(** The terms [l] with the [n] innermost variables removed; meaningful when
+    they do not occur, which [def_shape] checks by lifting the result back. *)
+Definition lower_list (n : nat) (l : list term) : list term :=
+  map (subst (repeat (tRel 0) n) 0) l.
 
 Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shape :=
   obind (strip_prods d.(rarg) d.(dtype)) (fun '(Δ, T) =>
@@ -142,14 +173,21 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
       match core with
       | tCase ci p (tRel i) brs =>
         if (i =? nrest) && (ci.(ci_ind) == ind) then
+          let fpars := lower_list nidx (firstn npars args) in
+          (* the parameters do not mention the indices, and the codomains
+             of the products up to [B'] are propositional when [B'] is *)
+          if (map (lift0 nidx) fpars == firstn npars args) &&
+             sorted_prods (Sort.is_propositional sB') (S d.(rarg) + nrest) d.(dtype) then
           Some {| fs_ind := ind; fs_nfixed := d.(rarg) - nidx; fs_nidx := nidx;
                   fs_fixed := skipn nidx Δ;
                   fs_tele := vass na sA (tInd ind u args) :: Δ;
                   fs_rest := Δr;
                   fs_B := B; fs_sB := sB;
-                  fs_pars := map (lift0 (S nrest)) (firstn npars args); fs_u := u;
+                  fs_pars := map (lift0 (S nrest)) (firstn npars args);
+                  fs_fpars := fpars; fs_u := u;
                   fs_core := B'; fs_score := sB';
                   fs_ci := ci; fs_p := p; fs_brs := brs |}
+          else None
         else None
       | _ => None
       end))
@@ -462,6 +500,15 @@ Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_indu
     else None))
   else None).
 
+(** The definitions of a block recurse on the inductive at the same
+    parameters and universe instance, and their return types are all
+    propositional or all not: an induction hypothesis for one definition is
+    used at the recursive arguments of another, and a solution of the block
+    is built for a propositional motive or for an informative one. *)
+Definition uniform_block (sh : fix_def_shape) (rest : list fix_def_shape) : bool :=
+  forallb (fun sh' => (Sort.is_propositional sh'.(fs_score) == Sort.is_propositional sh.(fs_score)) &&
+                      (sh'.(fs_u) == sh.(fs_u)) && (sh'.(fs_fpars) == sh.(fs_fpars))) rest.
+
 (** [None] when the block is not recursor-shaped. *)
 Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list fix_obligation) :=
   obind (map_option_out (map (def_shape Σ) mfix)) (fun shapes =>
@@ -471,12 +518,14 @@ Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list f
     let kn := sh.(fs_ind).(inductive_mind) in
     if forallb (fun sh' => (sh'.(fs_ind).(inductive_mind) == kn) &&
                            (sh'.(fs_fixed) == sh.(fs_fixed))) rest then
-      match lookup_env Σ kn with
-      | Some (InductiveDecl mdecl) =>
-        obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
-          (fun obs => Some (concat obs))
-      | _ => None
-      end
+      if uniform_block sh rest then
+        match lookup_env Σ kn with
+        | Some (InductiveDecl mdecl) =>
+          obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
+            (fun obs => Some (concat obs))
+        | _ => None
+        end
+      else None
     else None
   end).
 

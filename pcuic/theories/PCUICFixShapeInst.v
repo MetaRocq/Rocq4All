@@ -133,6 +133,48 @@ Qed.
 
 (** ** The shape of an instantiated definition *)
 
+Lemma proprods_inst σ m t : proprods m t -> proprods m (inst σ t).
+Proof.
+  induction m in σ, t |- *; [reflexivity|]. destruct t; try discriminate.
+  cbn [inst proprods]. move/andP => [-> h]. exact (IHm _ _ h).
+Qed.
+
+Lemma relprods_inst σ m t : relprods m t -> relprods m (inst σ t).
+Proof.
+  induction m in σ, t |- *; [reflexivity|]. destruct t; try discriminate.
+  cbn [inst relprods]. move/andP => [-> h]. exact (IHm _ _ h).
+Qed.
+
+Lemma sorted_prods_inst σ b m t : sorted_prods b m t -> sorted_prods b m (inst σ t).
+Proof. rw /sorted_prods. destruct b; [apply proprods_inst|apply relprods_inst]. Qed.
+
+Lemma lower_list_lift n l : lower_list n (map (lift0 n) l) = l.
+Proof.
+  rw /lower_list map_map. rw -{2}(map_id l). apply map_ext => t.
+  apply simpl_subst_k. rw repeat_length //.
+Qed.
+
+Lemma inst_lift0_up n r σ t : inst (up (n + r) σ) (lift0 n t) = lift0 n (inst (up r σ) t).
+Proof.
+  rw (inst_ext (up (n + r) σ) (up n (up r σ)) (fun i => eq_sym (up_up n r σ i)) (lift0 n t)). have h := inst_lift_up n 0 (up r σ) t.
+  rw Nat.add_0_r in h. rw h (inst_ext _ _ (up_0 _)) //.
+Qed.
+
+(** The parameters under [Δ_fixed] of an instantiated definition. *)
+Lemma lower_list_inst n r σ npars args :
+  map (lift0 n) (lower_list n (firstn npars args)) = firstn npars args ->
+  lower_list n (firstn npars (map (inst (up (n + r) σ)) args)) =
+    map (inst (up r σ)) (lower_list n (firstn npars args)) /\
+  map (lift0 n) (lower_list n (firstn npars (map (inst (up (n + r) σ)) args))) =
+    firstn npars (map (inst (up (n + r) σ)) args).
+Proof.
+  intros hp.
+  have e : firstn npars (map (inst (up (n + r) σ)) args) =
+           map (lift0 n) (map (inst (up r σ)) (lower_list n (firstn npars args))).
+  { rw firstn_map -{1}hp !map_map. apply map_ext => t. apply inst_lift0_up. }
+  rw e lower_list_lift //.
+Qed.
+
 Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
   let k := #|sh.(fs_tele)| in
   {| fs_ind := sh.(fs_ind); fs_nfixed := sh.(fs_nfixed); fs_nidx := sh.(fs_nidx);
@@ -140,7 +182,8 @@ Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
      fs_tele := inst_context σ sh.(fs_tele);
      fs_rest := inst_context (up k σ) sh.(fs_rest);
      fs_B := inst (up k σ) sh.(fs_B); fs_sB := sh.(fs_sB);
-     fs_pars := map (inst (up (#|sh.(fs_rest)| + k) σ)) sh.(fs_pars); fs_u := sh.(fs_u);
+     fs_pars := map (inst (up (#|sh.(fs_rest)| + k) σ)) sh.(fs_pars);
+     fs_fpars := map (inst (up sh.(fs_nfixed) σ)) sh.(fs_fpars); fs_u := sh.(fs_u);
      fs_core := inst (up (#|sh.(fs_rest)| + k) σ) sh.(fs_core); fs_score := sh.(fs_score);
      fs_ci := sh.(fs_ci);
      fs_p := inst_predicate (up (#|sh.(fs_rest)| + k + n) σ) sh.(fs_p);
@@ -193,6 +236,12 @@ Proof.
   rw (strip_prods_s_inst _ _ _ _ _ _ _ er). cbn [obind inst].
   move/andP: (eci) => [/Nat.eqb_eq ei _]. rw up_up_lt; [lia|].
   rw eci.
+  destruct (_ && sorted_prods _ _ (dtype d)) eqn:ech; [|intros; discriminate].
+  move/andP: (ech) => [hp0 hsp]. have hpl := eqb_eq _ _ hp0.
+  have [hl1 hl2] := lower_list_inst _ (rarg d - (#|args| - ind_npars mdecl)) σ _ _ hpl.
+  rw (_ : #|args| - ind_npars mdecl + (rarg d - (#|args| - ind_npars mdecl)) = rarg d) in hl1 hl2;
+    [lia|].
+  rw hl2 eqb_refl (sorted_prods_inst _ _ _ _ hsp) /=.
   intros [= <-] _. f_equal. rw /inst_shape /=. len. rw hlen hr.
   f_equal.
   - rw inst_context_skipn; [lia|]. reflexivity.
@@ -203,6 +252,7 @@ Proof.
     rw (inst_ext (up (nrest + S (rarg d)) σ) (up (S nrest + 0) (up (rarg d) σ))).
     { intros j. rw (up_up _ _ _ j). f_equal. lia. }
     rw inst_lift_up (inst_ext _ _ (up_0 _)) //.
+  - exact hl1.
   - rw inst_up_up. apply inst_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
   - apply inst_predicate_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
   - apply map_ext => br. apply inst_branch_ext. intros j. rw !(up_up _ _ _ j); f_equal; lia.
@@ -702,6 +752,16 @@ Proof.
   lia.
 Qed.
 
+Lemma uniform_block_inst σ n sh rest :
+  All (fun sh' => fs_nfixed sh' = fs_nfixed sh) (sh :: rest) ->
+  uniform_block sh rest -> uniform_block (inst_shape σ n sh) (map (inst_shape σ n) rest).
+Proof.
+  intros hn hu. depelim hn. rw /uniform_block forallb_map.
+  eapply All_forallb, All_impl; [eapply All_mix; [exact hn|eapply forallb_All; exact hu]|].
+  cbn. intros x [hx h]. move/andP: h => [/andP [h1 h2] h3].
+  rw /inst_shape /= h1 (eqb_eq _ _ h2) hx (eqb_eq _ _ h3) !eqb_refl //.
+Qed.
+
 Theorem fix_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} mfix σ obs :
   fix_obligations Σ mfix = Some obs ->
   fix_obligations Σ (inst_mfix mfix σ) = Some (map (inst_ob σ) obs).
@@ -717,6 +777,7 @@ Proof.
   rw (_ : forallb _ rest = true).
   { eapply All_forallb, All_impl; [eapply forallb_All; exact hf|]. cbn. intros sh'.
     intros hx. move/andP: hx => [h1 h2]. rw h1 /=. rw (eqb_eq _ _ h2) eqb_refl //. }
+  destruct uniform_block eqn:hu in h; [|discriminate].
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
   apply obind_Some in h as [obss [hobss [= <-]]].
   rw length_map.
@@ -732,6 +793,7 @@ Proof.
     { pose proof hfacts as hf'. depelim hf'. now destruct a. }
     eapply All_impl; [eapply All_mix; [exact hmind|exact hfacts]|]. cbn.
     intros x [[_ hx] [_ hx']]. rw -hx' hx hsh //. }
+  rw (uniform_block_inst _ _ _ _ hnf hu).
   have htele : All (fun sh' => #|fs_tele sh'| = 1 + fs_nidx sh' + fs_nfixed sh) (sh :: rest).
   { eapply All_impl; [eapply All_mix; [exact hnf|exact hfacts]|]. cbn.
     intros x [hx [hx' _]]. rw -hx //. }
@@ -742,6 +804,105 @@ Proof.
     [eapply All_mix; [eapply All_mix; [exact hmind|exact hnf]|exact htele]|exact hobss]|].
   cbn. intros sh' ob' [[[[hm _] hn] ht] ho]. rw -map_cons.
   eapply (def_obligations_inst _ _ _ _ _ _ σ (fs_nfixed sh)); eauto.
+Qed.
+
+(** ** What the guard checks of a block
+
+    The facts the set model needs beyond the obligations, read off a
+    successful check: the codomains of the products of a definition up to
+    its return type [B'] are propositional exactly when [B'] is, all the
+    definitions of the block return propositions or none does, and they
+    recurse on the inductive at the same parameters [Pf], which live in
+    [Δ_fixed], and the same universe instance. *)
+
+Lemma def_shape_checks Σ d sh : def_shape Σ d = Some sh ->
+  sorted_prods (Sort.is_propositional sh.(fs_score)) (S d.(rarg) + #|sh.(fs_rest)|) d.(dtype) /\
+  sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) sh.(fs_fpars).
+Proof.
+  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  intros h. rw /obind in h.
+  repeat (match type of h with context [match ?x with _ => _ end] => destruct x eqn:? end;
+          try discriminate h).
+  injection h as <-. cbn [fs_score fs_rest fs_pars fs_fpars fs_nidx].
+  match goal with H : strip_prods_s _ _ _ = Some _ |- _ => rw (strip_prods_s_length _ _ _ _ _ _ H) end.
+  match goal with H : _ && sorted_prods _ _ _ = true |- _ => move/andP: H => [hp0 hs] end. have hp := eqb_eq _ _ hp0.
+  split; [exact hs|]. rw -{1}hp map_map. apply map_ext => x. rw simpl_lift //; lia.
+Qed.
+
+Lemma fix_obligations_shapes Σ mfix obs shapes :
+  fix_obligations Σ mfix = Some obs ->
+  map_option_out (map (def_shape Σ) mfix) = Some shapes ->
+  forall k k' sh sh', nth_error shapes k = Some sh -> nth_error shapes k' = Some sh' ->
+    Sort.is_propositional sh.(fs_score) = Sort.is_propositional sh'.(fs_score) /\
+    sh.(fs_u) = sh'.(fs_u) /\ sh.(fs_fpars) = sh'.(fs_fpars).
+Proof.
+  rw /fix_obligations. intros h hs. rw hs /= in h.
+  destruct shapes as [|sh0 rest]; [discriminate|].
+  destruct forallb in h; [|discriminate]. destruct uniform_block eqn:hu in h; [|discriminate].
+  have hall : forall k sh, nth_error (sh0 :: rest) k = Some sh ->
+    Sort.is_propositional sh.(fs_score) = Sort.is_propositional sh0.(fs_score) /\
+    sh.(fs_u) = sh0.(fs_u) /\ sh.(fs_fpars) = sh0.(fs_fpars).
+  { intros [|k] sh; cbn; [intros [= <-]; auto|]. intros hk.
+    have := proj1 (forallb_forall _ _) hu _ (nth_error_In _ _ hk).
+    move/andP => [/andP [h1 h2] h3].
+    split; [exact (eqb_eq _ _ h1)|]. split; [exact (eqb_eq _ _ h2)|exact (eqb_eq _ _ h3)]. }
+  intros k k' sh sh' hk hk'.
+  destruct (hall _ _ hk) as (a1 & a2 & a3), (hall _ _ hk') as (b1 & b2 & b3).
+  repeat split; congruence.
+Qed.
+
+Lemma def_shape_nth Σ mfix shapes k d sh :
+  map_option_out (map (def_shape Σ) mfix) = Some shapes ->
+  nth_error mfix k = Some d -> nth_error shapes k = Some sh -> def_shape Σ d = Some sh.
+Proof.
+  intros hs hd hsh. exact (All2_nth_error _ _ _ (map_option_out_map_Some _ _ _ hs) hd hsh).
+Qed.
+
+(** (R1) The products of a definition up to [B'] are propositional
+    exactly when [B'] is. *)
+Lemma fix_obligations_sorted_prods Σ mfix obs shapes :
+  fix_obligations Σ mfix = Some obs ->
+  map_option_out (map (def_shape Σ) mfix) = Some shapes ->
+  forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
+    if Sort.is_propositional sh.(fs_score)
+    then proprods (S d.(rarg) + #|sh.(fs_rest)|) d.(dtype)
+    else relprods (S d.(rarg) + #|sh.(fs_rest)|) d.(dtype).
+Proof.
+  intros _ hs k d sh hd hsh. exact (proj1 (def_shape_checks _ _ _ (def_shape_nth _ _ _ _ _ _ hs hd hsh))).
+Qed.
+
+(** (R1) The definitions of a block all return propositions, or none does. *)
+Lemma fix_obligations_propositional Σ mfix obs shapes :
+  fix_obligations Σ mfix = Some obs ->
+  map_option_out (map (def_shape Σ) mfix) = Some shapes ->
+  ∑ b : bool, forall k sh, nth_error shapes k = Some sh -> Sort.is_propositional sh.(fs_score) = b.
+Proof.
+  intros ho hs. destruct shapes as [|sh0 rest] eqn:e.
+  - exists false. intros [] ?; discriminate.
+  - exists (Sort.is_propositional sh0.(fs_score)). intros k sh hk.
+    rw -e in hk hs. subst shapes.
+    exact (proj1 (fix_obligations_shapes _ _ _ _ ho hs k 0 sh sh0 hk eq_refl)).
+Qed.
+
+(** (R2) The definitions of a block recurse at the same parameters, which
+    do not mention [Δ_idx x Δ_rest], and the same universe instance. *)
+Lemma fix_obligations_pars Σ mfix obs shapes :
+  fix_obligations Σ mfix = Some obs ->
+  map_option_out (map (def_shape Σ) mfix) = Some shapes ->
+  ∑ (Pf : list term) (u0 : Instance.t), forall k sh, nth_error shapes k = Some sh ->
+    sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) Pf /\ sh.(fs_u) = u0.
+Proof.
+  intros ho hs. destruct shapes as [|sh0 rest] eqn:e.
+  - exists [], Instance.empty. intros [] ?; discriminate.
+  - exists sh0.(fs_fpars), sh0.(fs_u). intros k sh hk.
+    rw -e in hk hs. subst shapes.
+    have hall := map_option_out_map_Some _ _ _ hs.
+    destruct (nth_error mfix k) as [d|] eqn:hd.
+    2:{ apply nth_error_None in hd. apply All2_length in hall.
+        apply nth_error_Some_length in hk. lia. }
+    destruct (fix_obligations_shapes _ _ _ _ ho hs k 0 sh sh0 hk eq_refl) as (_ & hu & hf).
+    rw -hf -hu. split; [|reflexivity].
+    exact (proj2 (def_shape_checks _ _ _ (def_shape_nth _ _ _ _ _ _ hs hd hk))).
 Qed.
 
 (** ** The guard under instantiation and renaming *)
