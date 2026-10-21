@@ -1298,4 +1298,66 @@ Proof.
     intros i. now replace (S #|l| - 0 + i) with (#|l| + S i) by lia.
 Qed.
 
+Lemma tclosed_nth P k T q d :
+  tclosed P k T -> nth_error T q = Some d -> wfm P (q + k) d.(decl_type).
+Proof.
+  induction T as [|d0 T IH] in k, q |- *; [destruct q; discriminate|].
+  cbn. intros h hq. apply andb_prop in h as [h hT]. apply andb_prop in h as [hty _].
+  destruct q as [|q]; cbn in hq.
+  - injection hq as <-. exact hty.
+  - replace (S q + k) with (q + S k) by lia. exact (IH _ _ hT hq).
+Qed.
+
+(** A recursive argument of a constructor, as a branch context declares it:
+    its arguments' values are those of the constructor's argument, and so
+    are the arguments of its inductive type. *)
+Lemma recarg_corr g (hg : genv_ok g) (P : kername -> bool) v ind mdecl cdecl p bnames cs N bs q decl dd
+    Δd ind0 u0 args0 s0 Δ i' u' args' sI bvals :
+  let w := subst_instance_valuation p.(puinst) v in
+  let E := tenv g w (ctel cdecl) (penv g w mdecl (map (interp g v N) p.(pparams))) bs in
+  let BE := ctx_env #|cdecl.(cstr_args)| (map E (seq 0 #|cdecl.(cstr_args)|)) N in
+  context_subst (subst_instance p.(puinst) mdecl.(ind_params)) p.(pparams) cs ->
+  tclosed P 0 (List.rev mdecl.(ind_params)) -> tclosed P #|mdecl.(ind_params)| (List.rev cdecl.(cstr_args)) ->
+  #|bnames| = #|cdecl.(cstr_args)| ->
+  nth_error (case_branch_context ind mdecl p bnames cdecl) q = Some decl ->
+  nth_error cdecl.(cstr_args) q = Some dd ->
+  FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind0 u0 args0, s0) ->
+  FixShape.strip_prods_s #|Δd| decl.(decl_type) sProp = Some (Δ, tInd i' u' args', sI) ->
+  #|bvals| = #|Δd| ->
+  Box ((tsat g v (List.rev Δ) (fun i => BE (S q + i)) bvals ↔
+        tup bvals ∈ dsetp g w #|Δd| dd.(decl_type) (fun i => E (S q + i))) ∧
+       map (interp g v (tenv g v (List.rev Δ) (fun i => BE (S q + i)) bvals)) args' ≡
+       map (interp g w (tenvn #|Δd| (fun i => E (S q + i)) (tup bvals))) args0) × (i' = ind0).
+Proof.
+  intros w E BE hcs hcp hca hbn hdecl hdd hdec hs hbl.
+  have hq := nth_error_Some_length hdd.
+  have hty := branch_context_nth _ _ _ _ _ _ _ _ hbn hdecl hdd. rw hty in hs.
+  have hwd : wfm P (#|cstr_args cdecl| - S q + #|ind_params mdecl|) dd.(decl_type).
+  { apply (tclosed_nth P _ (List.rev (cstr_args cdecl)) _ dd hca).
+    rw -nth_error_rev; [lia|exact hdd]. }
+  have hstrip := decompose_prods_strip _ _ _ _ _ hdec.
+  assert (hrel : inst_rel g v p.(pparams) p.(puinst) mdecl.(ind_params) N (#|cstr_args cdecl| - S q)
+                   (fun i => BE (S q + i)) (fun i => E (S q + i))).
+  { split; [|split].
+    - intros i hi. unfold BE, ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : S q + i < #|cstr_args cdecl|)).
+      rw nth_map_seq; [lia|]. reflexivity.
+    - intros i. unfold BE. replace (S q + (#|cstr_args cdecl| - S q + i)) with (#|cstr_args cdecl| + i) by lia.
+      rw ctx_env_after. reflexivity.
+    - intros i hi. replace (S q + (#|cstr_args cdecl| - S q + i)) with (#|ctel cdecl| + i)
+        by (unfold ctel; rw List.length_rev; lia).
+      unfold E. refine (trans (tenv_shift _ _ _ _ _ _) _). reflexivity. }
+  destruct (inst_ty_prods g hg P v _ _ _ cs N hcs hcp #|Δd| _ _ _ _ _ _ _ _ _ _ bvals hstrip hs hwd hrel hbl)
+    as [[h12] [h3 h4]].
+  destruct (inst_ty_ind (pparams p) (puinst p) (ind_params mdecl) (#|cstr_args cdecl| - S q + #|Δd|) ind0 u0 args0)
+    as [u1 e1].
+  rw e1 in h3. injection h3 as -> _ ->.
+  split; [|reflexivity]. constructor. destruct h12 as [h1 h2]. split; [exact h1|].
+  rw map_map. apply map_eqS. cbn in h4. apply andb_prop in h4 as [_ h4].
+  eapply All_impl; [exact (forallb_All _ _ h4)|]. intros t ht. constructor.
+  refine (inst_ty_sem g hg P v _ _ _ cs N hcs hcp _ _ _ _ _ h2).
+  replace (#|Δd| + (#|cstr_args cdecl| - S q + #|ind_params mdecl|)) with
+    (#|cstr_args cdecl| - S q + #|Δd| + #|ind_params mdecl|) by lia.
+  exact ht.
+Qed.
+
 End ModelFixOk.

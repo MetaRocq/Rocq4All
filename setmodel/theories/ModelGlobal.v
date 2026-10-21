@@ -947,15 +947,6 @@ Proof.
   rw nth_subst_instance_val in h. cbn. exact h.
 Qed.
 
-Lemma tclosed_nth P k T q d :
-  tclosed P k T -> nth_error T q = Some d -> wfm P (q + k) d.(decl_type).
-Proof.
-  induction T as [|d0 T IH] in k, q |- *; [destruct q; discriminate|].
-  cbn. intros h hq. apply andb_prop in h as [h hT]. apply andb_prop in h as [hty _].
-  destruct q as [|q]; cbn in hq.
-  - injection hq as <-. exact hty.
-  - replace (S q + k) with (q + S k) by lia. exact (IH _ _ hT hq).
-Qed.
 
 (** The premise of the induction principle on a block's values, in two
     global interpretations that agree on what the block mentions. *)
