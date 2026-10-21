@@ -981,3 +981,14 @@ Branch `lv-V2`, append-only.
   prefix clause is a corollary).
 - `ValueLoadTotal.v` (new): `load_total_c` for `vwhnfc`.
 - `ValueHeadFixed.v` (new): `vhead_fixed_c` (item 1 (h)).
+
+### For the spec agent (v6.8, the prefix plug)
+
+`ValuePlugHolds.v` (in progress) proves plug_holds frame by frame:
+`vframe_ok P F` (instance predicate, true of every frame of `snd (vview
+P v)` for a held forced `v`, hence of every innermost-first prefix);
+a one-frame lemma; `plug_prefix_holds`: for ANY list `K1` of
+`vframe_ok` frames, `holds P Γ x t0' -> frames_of P Γ t0' K1 t1 ->
+typing Σ Γ t1 A -> plug n P K1 x = Some v' -> ∥origin P Γ t1 A v'∥`.
+A clause with `K = K1 ++ K2` (view frames) and `plug n P K1 x` is
+then a corollary; no instance change needed.
