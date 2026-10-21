@@ -96,6 +96,44 @@ for name in (101, 502, 607, 609):
                           "value": 11, "hints": "opaque", "safety": "safe", "all": [name]}})
 check("sparse ids, numeric names, and name component boundaries", names, True)
 
+quotients = [json.loads(line) for line in (HERE / "QuotImport.ndjson").read_text().splitlines()]
+check("quotients: all four lift specializations, induction, computation, and sound axiom", quotients, True)
+quot_prop = next(r["ie"] for r in quotients if r.get("sort") == 0)
+for kind in ("type", "ctor", "lift", "ind"):
+    bad = copy.deepcopy(quotients)
+    primitive = next(r["quot"] for r in bad if r.get("quot", {}).get("kind") == kind)
+    primitive["type"] = quot_prop
+    check(f"forged quotient {kind} signature", bad, False)
+
+bad = copy.deepcopy(quotients)
+primitive = next(r["quot"] for r in bad if "quot" in r)
+primitive["levelParams"] = []
+check("quotient universe arity", bad, False)
+
+bad = copy.deepcopy(quotients)
+primitive = next(r["quot"] for r in bad if "quot" in r)
+primitive["kind"] = "unknown"
+check("unknown quotient primitive", bad, False)
+
+bad = copy.deepcopy(quotients)
+bad.append(next(r for r in bad if "quot" in r))
+check("duplicate quotient primitive", bad, False)
+
+# The target wrapper must not create a new source projection operation.
+bad = copy.deepcopy(quotients)
+lift_name = next(r["in"] for r in bad if r.get("str", {}).get("str") == "liftTypeType")
+quot_name = next(r["quot"]["name"] for r in bad if r.get("quot", {}).get("kind") == "type")
+index = next(i for i, r in enumerate(bad) if r.get("def", {}).get("name") == lift_name)
+definition = bad[index]["def"]
+lam = copy.deepcopy(next(r["lam"] for r in bad if r.get("ie") == definition["value"]))
+bound = next(r["ie"] for r in bad[:index] if r.get("bvar") == 0)
+fresh = max(r["ie"] for r in bad if "ie" in r) + 100
+lam["body"] = fresh
+bad[index:index] = [{"ie": fresh, "proj": {"typeName": quot_name, "idx": 0, "struct": bound}},
+                    {"ie": fresh + 1, "lam": lam}]
+definition["value"] = fresh + 1
+check("source terms cannot project a quotient representative", bad, False)
+
 if args.tutorial:
     results = []
     for path in sorted(args.tutorial.glob("*/*.ndjson")):

@@ -63,6 +63,14 @@ METALEAN_IMPORT=direct METALEAN_CONVERSION=both \
 * Projections from ordinary proof structures become eliminations when primitive
   projections are unavailable. Lean's restriction on proof projections after a
   dependent data field is checked before that translation.
+* Quotients use the existing importer's one-constructor wrapper and its `mk`,
+  `lift`, and proof-valued `ind` interface. All four Type/SProp lift combinations
+  are supported, including the nonuniform SProp translation that first obtains
+  a proof-valued representative. Each primitive's exported type is checked
+  against the canonical interface. Quotient representative projections are
+  rejected in source terms; Template has no host `Private Inductive` marker.
+  `Quot.sound` remains an axiom when the export declares it as an axiom; the
+  wrapper does not prove it or generate an additional axiom for it.
 
 Only the environment checker can produce acceptance. Translation and relevance
 discovery are unverified OCaml code and can refuse inputs; this is not a proved
@@ -73,8 +81,8 @@ assumptions. The kernel's ban on unfolding fixpoints over proofs is unchanged.
 ## Current coverage
 
 This first implementation supports single inductives, ordinary and dependent
-recursors, recursive data, records, unit eta, SProp elimination, and natural
-literals up to 100000. Quotients, mutually defined inductives, nested inductive encodings,
+recursors, recursive data, records, unit eta, SProp elimination, quotients, and natural
+literals up to 100000. Mutually defined inductives, nested inductive encodings,
 and string literals are explicitly declined. Legacy text exports are not read.
 
 Kernel restrictions still apply: constructor positivity requiring unfolding
@@ -89,6 +97,9 @@ covers an opaque unit inhabitant, empty unit eta, record eta, recursive data
 reduction, proof elimination, and indexed SProp elimination with computation.
 The test driver also mutates proof bodies, recursor types/rules, declaration
 names, and universe parameters to check rejection.
+`tests/QuotImport.lean` covers the four quotient lift specializations, their
+computation rules, induction, and the exported soundness axiom. Its mutations
+check primitive signatures, metadata, and the source elimination interface.
 
 ```sh
 python3 tools/lean-template-import/tests/test_import.py \
@@ -99,11 +110,11 @@ Add `--tutorial PATH/TO/_build/tests/tutorial` to report the full arena tutorial
 comparison. The three existing unit eta tests are `075_typeSingletonRecReduction`,
 `108_unitEta1`, and `109_unitEta2`; all run on their original exports.
 
-The initial full run agrees with Lean on **130/141** tutorial verdicts, with
+The full run agrees with Lean on **136/141** tutorial verdicts, with
 zero disagreements between the two Rocq4All conversion backends. The differences
 are the three existing positivity rejections, the intentional `Acc` reduction
-rejection, the existing Rule K policy difference, and six unsupported quotient
-tests. In particular, `094_projProp6` is now rejected by the direct importer.
+rejection, and the existing Rule K policy difference. All six quotient tests
+pass. In particular, `094_projProp6` is now rejected by the direct importer.
 
 To regenerate the fixture with Lean 4.34.1 and lean4export 3.1.0:
 
@@ -112,4 +123,8 @@ cd tools/lean-template-import/tests
 lean -o DirectImport.olean DirectImport.lean
 LEAN_PATH=. lean4export DirectImport -- \
   emptyEta opaqueEta pairEta copyNext projectProof readIndexMk > DirectImport.ndjson
+lean -o QuotImport.olean QuotImport.lean
+LEAN_PATH=. lean4export QuotImport -- \
+  liftTypeType liftTypeProp liftPropType liftPropProp liftTypeTypeMk liftPropTypeMk \
+  indType indProp soundType soundProp > QuotImport.ndjson
 ```
