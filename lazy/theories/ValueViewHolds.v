@@ -179,3 +179,118 @@ Proof.
 Qed.
 
 End Child.
+
+(** ** 3. The frozen spine *)
+
+Lemma tmkApps_inj h l h' l' : Ast.mkApps h l = Ast.mkApps h' l' -> Ast.isApp h = false -> Ast.isApp h' = false ->
+  h = h' /\ l = l'.
+Proof.
+  intros E Hh Hh'. destruct l as [|a l], l' as [|b l'].
+  - split; [exact E|reflexivity].
+  - change (Ast.mkApps h []) with h in E. rewrite ValueFrozen.tmkApps_cons in E by exact Hh'. subst h. discriminate.
+  - change (Ast.mkApps h' []) with h' in E. rewrite ValueFrozen.tmkApps_cons in E by exact Hh. subst h'. discriminate.
+  - rewrite !ValueFrozen.tmkApps_cons in E by assumption. injection E as -> -> ->. split; reflexivity.
+Qed.
+
+Section Spine.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Hypothesis HS : ValueInstance.spec_env (Σ := Σ) (declarations := declarations).
+Local Abbreviation lvl := (LazyFront.front_level declarations).
+Variables (P : vprog) (Γ Γr : context).
+Hypotheses (Hc : vctx_ok declarations P Γ) (Hcr : vctx_ok declarations P Γr)
+  (wΓ : wf_local Σ Γ) (wΓr : wf_local Σ Γr) (hconv : conv_ctx Σ Γ Γr).
+Local Abbreviation tb := (vtbd P #|Γ|).
+Local Abbreviation T := (LazyFront.lp_tb (vp_P P)).
+Local Abbreviation L := (vL P #|Γ|).
+Local Abbreviation img := (LazyReadback.il_to_tterm (vtbd P #|Γ|) 0).
+Local Abbreviation ts := (LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy).
+Local Abbreviation cnn x := (canon (decls := declarations) (vtbd P #|Γ|) (trans x)).
+Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation holds := (vholds Σ declarations P Γ).
+
+Lemma wfΣ : wf Σ. Proof. exact (fst HS). Qed.
+
+Lemma Hlen : #|Γr| = #|Γ|.
+Proof. symmetry. exact (Red1aCtx.conv_ctx_length hconv). Qed.
+
+Lemma spine_args_typed {r B h spine} : typing Σ Γr r B -> r = mkApps h spine ->
+  All (fun a => ∑ B, typing Σ Γr a.(aa_arg) B) spine.
+Proof.
+  intros hr ->.
+  assert (G : forall l, (forall k a, nth_error l k = Some a -> ∑ B, typing Σ Γr a.(aa_arg) B) ->
+    All (fun a => ∑ B, typing Σ Γr a.(aa_arg) B) l).
+  { induction l as [|a l IH]; intros H; constructor; [exact (H 0 a eq_refl)|]. apply IH. intros k b E. exact (H (S k) b E). }
+  apply G. intros k a E. exists a.(aa_dom). exact (fst (OriginReady.spine_argument_typing hr E)).
+Qed.
+
+Definition VHn (w : tvalue) : Type := forall r s acc t B,
+  typing Σ Γr r B -> Forall L (LazyFront.leaves_at lvl declarations 0 (trans r)) -> twf w ->
+  ILLazyInv.is_thunk w = false -> ILLazyDecode.tdec w (cnn r) ->
+  (exists U, LazyReadback.trbw w = Some U /\ img U = trans s) ->
+  reds_a Σ Γr r s -> frozen (Σ := Σ) Γr r -> vframes_of Σ declarations P Γ s acc t ->
+  ∥ vview_of Σ declarations P Γ t (fst (vspine P w acc)) (snd (vspine P w acc)) (vhead_val P w) ∥.
+
+Lemma spine_leaves (targs : list Ast.term) spine :
+  targs = map (fun a => trans a.(aa_arg)) spine ->
+  Forall (fun a => LazyFrontOk.pfrag declarations a = true /\ Forall L (LazyFront.leaves_at lvl declarations 0 a)) targs ->
+  Forall (fun a => Forall L (LazyFront.leaves_at lvl declarations 0 (trans a.(aa_arg)))) spine.
+Proof.
+  intros -> H. apply Forall_map_inv in H. eapply Forall_impl; [exact H|]. cbn. intros a [_ h]. exact h.
+Qed.
+
+(** The arguments of a frozen spine node, held (the frame [FApp]). *)
+Lemma frame_app vs spine l' x acc t :
+  Forall twf vs -> ILLazyDecode.tdecs vs (map (fun a => cnn a.(aa_arg)) spine) ->
+  Forall (fun a => Forall L (LazyFront.leaves_at lvl declarations 0 (trans a.(aa_arg)))) spine ->
+  All (fun a => ∑ B, typing Σ Γr a.(aa_arg) B) spine ->
+  Red1aSpine.args_reds (Σ := Σ) Γr spine l' ->
+  (exists us, LazyReadback.trbws vs = Some us /\ map img us = map (fun a => trans a.(aa_arg)) l') ->
+  vframes_of Σ declarations P Γ (mkApps x l') acc t ->
+  vframes_of Σ declarations P Γ x (cons_app vs acc) t.
+Proof.
+  intros Hw Hd HL Ht Hr Hu Hf. destruct vs as [|v vs].
+  - pose proof (ILLazyDecode.tdecs_length _ _ Hd) as El. destruct spine; [|discriminate].
+    destruct l'; [exact Hf|]. exfalso. inversion Hr.
+  - apply vfr_app with (args := l'); [|exact Hf].
+    exact (args_cw P Γ Γr Hc Hcr wΓ wΓr hconv _ _ _ _ Hw Hd eq_refl HL Ht Hr Hu).
+Qed.
+
+Lemma vh_proj p w0 args : VHn w0 -> VHn (Taccu (ILLazyMachine.TAproj p w0) args).
+Proof.
+  intros IH r s acc t B hr HL Hw Ht Hd (U & EU & EI) rs Hz Hfr. pose proof HS as (wfΣ' & hInj & translated).
+  inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
+  inversion Ha as [| | | | |? ? Hw0 Ht0 _| |]; subst.
+  assert (Hd2 : exists tw tas, ILLazyDecode.tdec w0 tw /\ ILLazyDecode.tdecs args tas /\
+    IL.mkIApps (IL.Iproj p tw) tas = cnn r).
+  { inversion Hd as [| | | | | | |? ? ta tas Hda Hds E1 E2]. inversion Hda as [| | | | |? ? tw Hdw E3 E4| |].
+    exists tw, tas. subst. split; [exact Hdw|split; [exact Hds|reflexivity]]. }
+  clear Hd. destruct Hd2 as (tw & tas & Hdw & Hds & ETr).
+  pose proof (pfrag_of' (decls := declarations) (Σ := Σ) wfΣ' translated hr) as pf.
+  destruct (LazyEngineFrag.ts_spine_inv declarations tb lvl 0 (trans r) (IL.Iproj p tw) tas (LazyFrontOk.pfrag_rfrag _ _ pf)
+    ltac:(intros ? ? ?; discriminate) ltac:(intros ? ?; discriminate) (eq_sym ETr)) as (th & targs & Es & Hna & Eh & Etas).
+  pose proof pf as pf'. pose proof HL as HL'. rewrite Es in pf', HL'.
+  destruct (LazyEngineFrag.tpos_mkApps_inv declarations lvl L th targs Hna pf' HL') as (pfh & HLh & Hargs').
+  destruct (LazyEngineFrag.ts_inv_proj declarations tb lvl 0 th p tw (LazyFrontOk.pfrag_rfrag _ _ pfh) Eh) as (q & c0 & -> & -> & Ep).
+  destruct (LazyEngineTyped.origin_spine hr Es eq_refl I) as [h [spine [U' [-> [eh [ess hh]]]]]].
+  destruct (OriginSyntactic.tred_proj_inv eh) as (u & pars & sr & c1 & -> & ->).
+  destruct (PCUICAlphaAdmissible.inversion_tProj (wfΣ := wfΣ') hh) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+  rewrite LazyReflect.lv_proj in HLh. apply Forall_cons_iff in HLh as [_ HLh']. apply Forall_cons_iff in HLh' as [_ HLc].
+  destruct (reds_mkApps_frozen wfΣ' Γr (tProj q u pars sr c1) eq_refl spine s Hz rs) as (h' & l' & -> & rh & rl & Hzh).
+  destruct (reds_proj_frozen wfΣ' _ _ _ _ _ _ _ Hzh rh) as (c1' & -> & rc).
+  pose proof (frozen_proj_inner _ _ _ _ _ _ Hzh) as Hzc.
+  rewrite LazyReadbackFacts.trbw_accu in EU. cbn [LazyReadback.trbw_atom] in EU.
+  destruct (LazyReadback.trbw w0) as [uw|] eqn:Euw; [|discriminate].
+  destruct (LazyReadback.trbws args) as [us|] eqn:Eus; [|discriminate]. injection EU as <-.
+  rewrite LazyReadbackWhnf.img_spine_nonatom in EI by first [intros ? ? ?; discriminate | reflexivity].
+  rewrite trans_mkApps in EI. cbn [LazyReadback.il_to_tterm trans] in EI.
+  destruct (tmkApps_inj _ _ _ _ EI eq_refl eq_refl) as [Eh' Eargs]. injection Eh' as Eq Ec.
+  cbn [vspine vhead_val].
+  apply (IH c1 c1' _ t _ hc HLc Hw0 Ht0 Hdw (ex_intro _ uw (conj Euw Ec)) rc Hzc).
+  match goal with |- vframes_of _ _ _ _ _ (FProj ?pp :: _) _ => replace pp with q by (rewrite <- Eq; reflexivity) end.
+  apply vfr_proj with (u := u) (pars := pars) (s := sr).
+  rewrite <- ess in Etas. rewrite map_map in Etas. subst tas.
+  apply (frame_app args spine l'); [exact Hargs|exact Hds|exact (spine_leaves _ _ (eq_sym ess) Hargs')
+    |exact (spine_args_typed hr eq_refl)|exact rl|exists us; split; [exact Eus|exact Eargs]|exact Hfr].
+Qed.
+
+End Spine.
