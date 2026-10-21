@@ -49,6 +49,10 @@ Verdicts (stdout) and exit codes:
 | 2 | `PARSE ERROR` | the file parses in neither dialect |
 | 3 | usage | a bad command line (including the old `--fuel`) |
 
+Only the word `ACCEPT` on stdout means that the file was accepted; scripts
+must test for it rather than for exit code 0 alone.  `--reprint` exits 0
+without checking anything.
+
 There is no fuel and no step budget: the checker runs the bounded checker
 at an unbounded fuel (`pipeline/Driver.v`), and the translation runs until
 it finishes.  `--fuel` is gone, `METALEAN_FUEL` and `METALEAN_CONVERSION`
@@ -105,8 +109,12 @@ typing. What is proved (`safechecker/theories/TemplateExportPipeline.v`,
 `unified_main_bounded_sound`) is that an accepted file imports to an
 environment that the checker certifies, and that the printed output is that
 environment's translation, of the `rocq4all` dialect, and imports back to it. The executable retains the pipeline's temporary
-guard checker that always answers guarded. It adds no Rocq axioms or proof
-assumptions. The kernel's ban on unfolding fixpoints over proofs is unchanged.
+guard checker that always answers guarded. What it trusts beyond the Rocq
+theorem is listed in the header of `pipeline/Driver.v`: among others, the
+executable realizes `Parameter infinite_fuel` (by the cyclic natural
+`let rec f = S f in f`), and `unified_main_bounded_sound` depends on the
+pre-existing assumptions `proof_irrelevance`, `guard_checking` and
+`guard_checking_correct` (besides the axioms of Rocq's primitive types). The kernel's ban on unfolding fixpoints over proofs is unchanged.
 
 ## Current coverage
 
