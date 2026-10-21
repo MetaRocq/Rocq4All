@@ -26,7 +26,7 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
   LazyFrontOk LazyFrontFacts LazyFrontEnv LazyFrontTotal LazyEngineProofs LazyEngineImpl OriginSyntactic ValueDepth.
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
-From MetaRocq.Lazy Require Import ValueOrigin.
+From MetaRocq.Lazy Require Import ValueOrigin ValueRep.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -99,8 +99,9 @@ Definition vctx_ok (decls : Ast.Env.global_declarations) (P : vprog) (Γ : conte
 Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
   (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
   vctx_ok decls P Γ /\
-  vrep_at (Σ := Σ) (decls := vp_decls P) (vp_P P) (vtbd P) Γ (vL P #|Γ|) true v t /\
-    vdec P #|Γ| v = Some (trans t).
+  ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
+  ∥ rep_t (Σ := Σ) (decls := vp_decls P) Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ /\
+  vdec P #|Γ| v = Some (trans t).
 
 (** ** Bridges to [ValueOrigin]'s sections *)
 
@@ -181,7 +182,7 @@ Theorem holds_ctx : forall P Γ v t, holds P Γ v t -> ctx_ok P Γ.
 Proof. intros P Γ v t [H _]. exact H. Qed.
 
 Theorem holds_means : forall P Γ v t, holds P Γ v t -> vdec P #|Γ| v = Some (trans t).
-Proof. intros P Γ v t [_ (_ & H)]. exact H. Qed.
+Proof. intros P Γ v t [_ (_ & _ & H)]. exact H. Qed.
 
 Theorem ctx_ok_load : forall n Γ ts P vs,
   vload n declarations (trans_local Γ) (map trans ts) = Some (P, vs) -> ctx_ok P Γ.
@@ -201,9 +202,9 @@ Qed.
 Theorem whnf_idem : forall P Γ t n v v',
   holds P Γ v t -> vwhnf' n P v = Some v' -> vwhnf' n P v' = Some v'.
 Proof.
-  intros P Γ t n v v' [_ (Hr & _)] Hw. unfold vwhnf', vwhnf in *.
+  intros P Γ t n v v' [_ (Htw & _)] Hw. unfold vwhnf', vwhnf in *.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
-  destruct (ILLazySound.force_val_sound _ _ _ v (vrep_twf _ _ Hr) (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
+  destruct (ILLazySound.force_val_sound _ _ _ v Htw (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
   pose proof (LazyEngineProofs.not_thunk _ Hnt) as Ht.
   destruct (ILLazyMachine.force_val v); cbn in Ht, Eb |- *; try discriminate; reflexivity.
 Qed.
@@ -220,17 +221,17 @@ Proof.
   assert (Ek : k = S (#|Γ| - #|vp_ctx P|)) by (unfold k; cbn; lia).
   assert (Eg : LazyFront.tb_atom (vtbd P #|Γ ,, vass na s A|) (LazyFront.AHyp 0) = (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat).
   { unfold vtbd. fold k. rewrite ValueDepth.tb_at_binder by lia. f_equal. lia. }
-  split.
-  - split.
-    + constructor; [|constructor]. constructor. cbn [vflags]. rewrite (f_F P Er). cbn.
-      rewrite (f_body P Er) by lia. reflexivity.
-    + constructor. exists (tRel 0), (lift0 1 (decl_type (vass na s A))). split; [split|].
-      * cbn [trans]. unfold canon. rewrite LazyReflect.tr_rel. cbn [Nat.ltb]. rewrite Nat.sub_0_r, Eg.
-        change (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat)
-          with (IL.mkIApps (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat) []).
-        constructor; constructor.
-      * cbn [trans]. rewrite LazyReflect.lv_rel. cbn. constructor; [|constructor]. unfold vL. fold k. cbn. left. lia.
-      * apply cumul_Refl. apply type_Rel; [exact wfx|reflexivity].
+  split; [|split].
+  - constructor; [|constructor]. constructor. rewrite (f_F P Er). cbn.
+    rewrite (f_body P Er) by lia. reflexivity.
+  - constructor. exists (tRel 0), (lift0 1 (decl_type (vass na s A))). split; [split|split].
+    + cbn [trans]. unfold canon. rewrite LazyReflect.tr_rel. cbn [Nat.ltb]. rewrite Nat.sub_0_r, Eg.
+      change (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat)
+        with (IL.mkIApps (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat) []).
+      constructor; constructor.
+    + cbn [trans]. rewrite LazyReflect.lv_rel. cbn. constructor; [|constructor]. unfold vL. fold k. cbn. left. lia.
+    + apply type_Rel; [exact wfx|reflexivity].
+    + exact (rs_refl _).
   - unfold vdec, vdecode. cbn. destruct (Nat.ltb_spec (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|)) (LazyFront.lp_ng (vp_P P))); [lia|].
     cbn. do 2 f_equal. lia.
 Qed.
@@ -275,9 +276,8 @@ Proof.
     replace (IL.strip (vcode P0 declarations (trans t))) with (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t)))
       by (unfold ILDecode.dsubst; apply IL.isubst_nil).
     constructor; [constructor|]. exact (proj1 Hcl). }
-  split; [exact Hc|]. cbn [vp_P vp_decls]. rewrite <- Etb, <- EL. split.
-  - apply (vrep_canon _ _ _ _ _ _ _ _ A ht); [|exact Hd|exact HL'].
-    unfold vthunk, vflags.
+  split; [exact Hc|]. cbn [vp_P vp_decls]. rewrite <- Etb, <- EL. split; [|split].
+  - unfold vthunk.
     constructor; [constructor|split; [exact (proj1 Hcl)|exact (proj2 Hcl)]|].
     rewrite Thunk.Thunk.force_delay.
     set (w := ILLazyMachine.whnf _ _ _ _ _ _).
@@ -289,6 +289,7 @@ Proof.
       split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
       intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
       inversion Hes; subst. exact (Hdw [] ILLazyDecode.tds_nil).
+  - constructor. exists t, A. split; [split; [exact Hd|exact HL']|]. split; [exact ht|exact (rs_refl _)].
   - unfold vdec, vdecode. rewrite <- Etb. unfold vthunk.
     rewrite LazyReadbackFacts.trbw_thunk, LazyReadbackFacts.trbws_nil.
     replace (ILDecode.dsubst [] 0 (vcode P0 declarations (trans t))) with (canon (decls := declarations) (tbd P0 Γ #|Γ|) (trans t)).
@@ -347,83 +348,95 @@ Proof.
   apply Forall_forall. exact (Hmem t Ht).
 Qed.
 
-(** [whnf_holds]: [force_origin] (values built at δ on) and
-    [force_origin_off_split] + [iflex_flex] (built at δ off). *)
+(** The program's facts at a context it knows. *)
+Lemma inst_at0 : spec_env -> forall P Γ,
+  ctx_ok P Γ -> wf_local Σ Γ ->
+  LazyFrontOk.front_ok declarations (trans_local Γ) (LazyFront.front_level declarations) (vtbd P #|Γ|) (LazyFront.lp_rd (vp_P P))
+    (LazyFront.lp_glob (vp_P P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_body (vp_P P)) (vL P #|Γ|) /\
+  ILMachine.mr_rd (LazyFront.lp_mr (vp_P P)) = LazyFront.lp_rd (vp_P P).
+Proof.
+  intros (wfΣ & hInj & translated) P Γ (Ed & Er & Γ0 & Δ & -> & Ec & HΔ) wfΓ. rewrite Ed in Er.
+  pose proof (wf_local_app_l _ _ _ wfΓ) as wfΓ0.
+  destruct (prog_at_ext (vp_P P) Γ0 _ (f_HE wfΣ translated Γ0 wfΓ0) (f_FO wfΣ translated P Γ0 Er Ec wfΓ0)
+    (f_mr P Er) (f_ng P Er) (f_body P Er) Δ HΔ) as [FO Emr].
+  rewrite (vtbd_eq P Γ0 Ec), (vL_eq P Γ0 Ec) in FO. split; assumption.
+Qed.
+
+(** [whnf_holds]: forcing; the witness reduces to both the held term and
+    the answer's term ([rep_of_ired_a]), so they are convertible, and the
+    answer's readback is [whnf_s] ([canon_whnf]). *)
 Theorem whnf_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   vwhnf' n P v = Some v' ->
   ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (EngineSpec.whnf_s Σ Γ u + vflex_head Σ Γ u) ∥.
 Proof.
-  intros (wfΣ & hInj & translated) n P Γ t A v v' ht [Hc (Hr & Hd)] Hw.
-  pose proof Hc as (Ed & Er & Γ0 & Δ & EΓ & Ec & HΔ). rewrite Ed in Er, Hr. subst Γ.
-  pose proof (wf_local_app_l _ _ _ (typing_wf_local ht)) as wfΓ0.
-  rewrite <- (vtbd_eq P Γ0 Ec), <- (vL_eq P Γ0 Ec) in Hr.
-  destruct (prog_at_ext (vp_P P) Γ0 _ (f_HE wfΣ translated Γ0 wfΓ0) (f_FO wfΣ translated P Γ0 Er Ec wfΓ0)
-    (f_mr P Er) (f_ng P Er) (f_body P Er) Δ HΔ) as [FO Emr].
+  intros HS n P Γ t A v v' ht [Hc (Htw & [(r & B & [Hd HL] & hr & rt)] & Hdec)] Hw.
+  pose proof HS as (wfΣ & hInj & translated). pose proof Hc as (Ed & _).
+  rewrite Ed in Hd, HL.
+  destruct (inst_at0 HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
   unfold vwhnf', vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf _ _ Hr) Hne) as (Hw' & _ & _).
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
-  destruct (force_origin wfΣ hInj translated _ _ _ _ _ _ _ _ FO Emr t A v x ht Hr Hne Hx)
-    as [[(u & Eu & ctu & hnf & hu & rep)] Hw2].
-  constructor. exists u. split; [|split; [exact ctu|left; exact hnf]].
-  split; [exact Hc|]. rewrite <- (vtbd_eq P Γ0 Ec), <- (vL_eq P Γ0 Ec). rewrite Ed.
-  split; [split; [exact Hw2|constructor; exact rep]|].
-  unfold vdec, vdecode. rewrite <- (vtbd_eq P Γ0 Ec), Hx, Eu. reflexivity.
+  destruct (ILLazySound.force_val_sound _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
+  destruct (Hfd _ Hd) as (U & HU & HRU). rewrite Emr in HRU.
+  destruct (rep_of_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hr HL Hw' HU HRU)
+    as (x & Hx & [(u & -> & Eu & ru & hu & HLu & rep')]).
+  destruct (reds_cumul wfΣ hInj hr rt) as [crt _]. destruct (reds_cumul wfΣ hInj hr ru) as [cru _].
+  destruct (canon_whnf wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hu HLu Hw' (LazyEngineProofs.not_thunk _ Hnt) Hx) as [Hnf].
+  constructor. exists u. split; [|split; [exact (conv_at wfΣ Γ ht crt cru)|left; exact Hnf]].
+  split; [exact Hc|]. split; [exact Hw'|]. split; [constructor; rewrite Ed; exact rep'|].
+  unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.
 Qed.
 
-(** [holds_lift] (G1): [vrep_weaken] for the invariant; for the decode,
-    the readback of a held value is itself a canonical code ([trbw_sound]
-    + [canon_ired]), so it reads back one level deeper as the lifted term
-    ([tb_at_shift] + [tr_lift2] + [canon_back]).  No change to [tb_at] is
-    needed: the invariant excludes levels at or above the depth. *)
-Theorem holds_lift : spec_env -> forall P Γ Δ v t,
+(** [holds_lift] (G1), under M-a ([red1a] commutes with weakening at the
+    top of the context; to be proved by the metatheory WP M-a). *)
+Definition M_a : Type := forall Γ Δ t u, EngineSpec.red1a Σ Γ t u -> EngineSpec.red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+
+Lemma reds_lift (Ma : M_a) Γ Δ t u : reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+Proof. induction 1 as [t|t u w r _ IH]; [exact (rs_refl _)|]. exact (rs_step _ _ _ (Ma Γ Δ t u r) IH). Qed.
+
+Theorem holds_lift (Ma : M_a) : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 Proof.
-  intros (wfΣ & hInj & translated) P Γ Δ v t [Hc (Hr & Hd)] HΔ wfx.
-  pose proof Hc as (Ed & Er & Γ0 & Δ0 & EΓ & Ec & HΔ0). rewrite Ed in Er, Hr. subst Γ.
+  intros HS P Γ Δ v t [Hc (Htw & [(r & B & [Hds HL] & hr & rt)] & Hd)] HΔ wfx.
+  pose proof HS as (wfΣ & hInj & translated).
+  pose proof Hc as (Ed & Er & Γ0 & Δ0 & EΓ & Ec & HΔ0). rewrite Ed in Er, Hds, HL. subst Γ.
   pose proof (wf_local_app_l _ _ _ (wf_local_app_l _ _ _ wfx)) as wfΓ0.
   set (HE := f_HE wfΣ translated Γ0 wfΓ0).
-  set (FO0 := f_FO wfΣ translated P Γ0 Er Ec wfΓ0).
   assert (Hc' : ctx_ok P (Γ0 ,,, Δ0 ,,, Δ)).
   { split; [exact Ed|]. split; [rewrite Ed; exact Er|]. exists Γ0, (Δ0 ,,, Δ).
     split; [unfold app_context; apply app_assoc|]. split; [exact Ec|]. unfold app_context; apply List.Forall_app; split; assumption. }
-  rewrite <- (vtbd_eq P Γ0 Ec), <- (vL_eq P Γ0 Ec) in Hr.
-  split; [exact Hc'|]. rewrite <- (vtbd_eq P Γ0 Ec), <- (vL_eq P Γ0 Ec). rewrite Ed.
-  split; [exact (vrep_weaken wfΣ (vp_P P) Γ0 _ HE Δ0 Δ true v t wfx Hr)|].
-  (* the decode, one level deeper *)
-  destruct (prog_at_ext (vp_P P) Γ0 _ HE FO0 (f_mr P Er) (f_ng P Er) (f_body P Er) Δ0 HΔ0) as [FO Emr].
-  destruct (prog_at_ext (vp_P P) Γ0 _ HE FO0 (f_mr P Er) (f_ng P Er) (f_body P Er) (Δ0 ,,, Δ)
-    ltac:(unfold app_context; apply List.Forall_app; split; assumption)) as [FO' _].
-  replace (Γ0 ,,, (Δ0 ,,, Δ)) with (Γ0 ,,, Δ0 ,,, Δ) in FO' by (unfold app_context; now rewrite app_assoc).
-  unfold vdec, vdecode in Hd |- *. rewrite <- (vtbd_eq P Γ0 Ec) in Hd |- *.
-  destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
-  destruct Hr as [Hw [(s & B & [Hds HL] & cst)]].
-  pose proof (fst (cumul_typing wfΣ _ Conv s t B cst)) as hs.
-  destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Hw Hds Ex) as [HR _].
-  rewrite Emr in HR.
-  assert (HR' : ILRed.ired (LazyFront.lp_rd (vp_P P)) (LazyFront.lp_glob (vp_P P)) (LazyFront.lp_F (vp_P P))
-                  (canon (decls := declarations) (tbd (vp_P P) Γ0 #|Γ0 ,,, Δ0|) (trans s)) x).
-  { exact HR. }
-  destruct (canon_ired wfΣ hInj translated _ _ _ _ _ _ _ FO hs HL HR') as [[w [-> [_ [hw HLw]]]]].
-  rewrite (canon_back wfΣ translated _ _ _ _ _ _ _ FO hw HLw) in Hd.
-  (* the code of [w] at depth d is the code of [lift0 #|Δ| w] at depth d + #|Δ| *)
-  assert (Ek : #|Γ0 ,,, Δ0 ,,, Δ| - #|Γ0| = (#|Δ| + (#|Γ0 ,,, Δ0| - #|Γ0|))%nat) by (rewrite !app_context_length; lia).
-  assert (Ecode : canon (decls := declarations) (tbd (vp_P P) Γ0 #|Γ0 ,,, Δ0|) (trans w) =
-                  canon (decls := declarations) (tbd (vp_P P) Γ0 #|Γ0 ,,, Δ0 ,,, Δ|) (trans (lift0 #|Δ| w))).
-  { unfold canon, tbd. rewrite Ek, OriginSyntactic.tred_trans_lift. symmetry.
+  destruct (inst_at0 HS P _ Hc (wf_local_app_l _ _ _ wfx)) as [FO Emr].
+  destruct (inst_at0 HS P _ Hc' wfx) as [FO' _].
+  assert (Ek : #|Γ0 ,,, Δ0 ,,, Δ| - #|vp_ctx P| = (#|Δ| + (#|Γ0 ,,, Δ0| - #|vp_ctx P|))%nat).
+  { rewrite <- Ec, !app_context_length. unfold trans_local. rewrite length_map. lia. }
+  (* the code at depth d is the code of the lifted term at depth d + #|Δ| *)
+  assert (Ecode : forall w, canon (decls := declarations) (vtbd P #|Γ0 ,,, Δ0|) (trans w) =
+                  canon (decls := declarations) (vtbd P #|Γ0 ,,, Δ0 ,,, Δ|) (trans (lift0 #|Δ| w))).
+  { intros w. unfold canon, vtbd. rewrite Ek, OriginSyntactic.tred_trans_lift. symmetry.
     exact (ValueDepth.tr_lift2 declarations HE _ _ (ValueDepth.tb_at_agree2 _ _ _ _) _ _ _ _ _ _
       (ValueDepth.tb_at_shift (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) _ #|Δ|)). }
-  pose proof (weakening Σ _ Δ w B wfΣ wfx hw) as hw'.
-  assert (HLw' : Forall (Ld Γ0 (LazyFrontFacts.tbl_mem (LazyFront.lp_lists (vp_P P))) #|Γ0 ,,, Δ0 ,,, Δ|)
-                   (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans (lift0 #|Δ| w)))).
-  { unfold Ld. rewrite Ek, OriginSyntactic.tred_trans_lift, (ValueDepth.lv_lift_sh declarations HE _ _ 0).
+  assert (Hleaves : forall w, Forall (vL P #|Γ0 ,,, Δ0|) (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans w)) ->
+    Forall (vL P #|Γ0 ,,, Δ0 ,,, Δ|) (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans (lift0 #|Δ| w)))).
+  { intros w HLw. unfold vL. rewrite Ek, OriginSyntactic.tred_trans_lift, (ValueDepth.lv_lift_sh declarations HE _ _ 0).
     apply LazyReflect.Forall_map_intro. apply Forall_forall. intros l Hl. apply ValueDepth.L_at_shift.
     exact (proj1 (Forall_forall _ _) HLw l Hl). }
-  rewrite Ecode, (canon_back wfΣ translated _ _ _ _ _ _ _ FO' hw' HLw').
-  f_equal. rewrite !OriginSyntactic.tred_trans_lift, Hd. reflexivity.
+  split; [exact Hc'|]. split; [exact Htw|]. split.
+  - constructor. rewrite Ed. exists (lift0 #|Δ| r), (lift0 #|Δ| B). split; [split|split].
+    + rewrite <- Ecode. exact Hds.
+    + exact (Hleaves r HL).
+    + exact (weakening Σ _ Δ r B wfΣ wfx hr).
+    + exact (reds_lift Ma _ Δ r t rt).
+  - (* the decode, one level deeper *)
+    unfold vdec, vdecode in Hd |- *.
+    destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
+    destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Htw Hds Ex) as [HR _]. rewrite Emr in HR.
+    destruct (canon_ired_a wfΣ hInj translated _ _ _ _ _ _ _ FO hr HL HR) as [[w [-> [_ [hw HLw]]]]].
+    rewrite (canon_back wfΣ translated _ _ _ _ _ _ _ FO hw HLw) in Hd.
+    pose proof (weakening Σ _ Δ w B wfΣ wfx hw) as hw'.
+    rewrite Ecode, (canon_back wfΣ translated _ _ _ _ _ _ _ FO' hw' (Hleaves w HLw)).
+    f_equal. rewrite !OriginSyntactic.tred_trans_lift, Hd. reflexivity.
 Qed.
 
 End Spec.

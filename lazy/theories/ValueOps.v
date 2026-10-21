@@ -26,7 +26,7 @@ From IL2 Require Thunk.
 From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyReadbackFacts LazyReflect
   LazyFrontOk LazyFrontFacts LazyFrontEnv LazyFrontTotal LazyEngineProofs LazyEngineImpl LazyEngineTyped
   OriginSyntactic ValueDepth.
-From MetaRocq.Lazy Require Import ValueOrigin ValueInstance.
+From MetaRocq.Lazy Require Import OriginTyped ValueOrigin ValueRep ValueInstance.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -207,18 +207,18 @@ Qed.
 (** [holds], unpacked and packed. *)
 Lemma holds_unpack {P Γ v t} : holds P Γ v t ->
   vctx_ok declarations P Γ /\ ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
-  ∥ @vrep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ /\ vdec P #|Γ| v = Some (trans t).
+  ∥ @rep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ /\ vdec P #|Γ| v = Some (trans t).
 Proof.
-  intros [Hc [[Hw Hr] Hd]]. pose proof Hc as [Ed _]. rewrite Ed in Hr. auto.
+  intros [Hc [Hw [Hr Hd]]]. pose proof Hc as [Ed _]. rewrite Ed in Hr. auto.
 Qed.
 
 Lemma holds_pack {P Γ v t} :
   vctx_ok declarations P Γ -> ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
-  ∥ @vrep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
+  ∥ @rep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
   holds P Γ v t.
 Proof.
-  intros Hc Hw Hr Hd. pose proof Hc as [Ed _]. split; [exact Hc|]. split; [|exact Hd].
-  split; [exact Hw|]. rewrite Ed. exact Hr.
+  intros Hc Hw Hr Hd. pose proof Hc as [Ed _]. split; [exact Hc|]. split; [exact Hw|]. split; [|exact Hd].
+  rewrite Ed. exact Hr.
 Qed.
 
 (** The result of a machine operation at a known context holds. *)
@@ -229,12 +229,13 @@ Lemma holds_of_ired (HS : spec_env (Σ := Σ) (declarations := declarations)) {P
   ILLazyDecode.tdec w U ->
   ILRed.ired (LazyFront.lp_rd (vp_P P)) (LazyFront.lp_glob (vp_P P)) (LazyFront.lp_F (vp_P P))
     (canon (decls := declarations) (vtbd P #|Γ|) (trans S)) U ->
-  ∥ ∑ u, holds P Γ w u × cumulSpec0 typing Σ Γ Conv S u A ∥.
+  ∥ ∑ u, holds P Γ w u × reds_a Σ Γ S u × cumulSpec0 typing Σ Γ Conv S u A ∥.
 Proof.
   intros Hc hS HL Hw Hd HR. pose proof HS as (wfΣ & hInj & translated).
   destruct (inst_at HS P Γ Hc (typing_wf_local hS)) as [FO Emr].
-  destruct (rep_of_ired wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hS HL Hw Hd HR) as (x & Hx & [(u & Eu & cSu & rep)]).
-  constructor. exists u. split; [|exact cSu]. apply holds_pack; [exact Hc|exact Hw|constructor; exact rep|].
+  destruct (rep_of_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hS HL Hw Hd HR)
+    as (x & Hx & [(u & -> & Eu & rSu & _ & _ & rep)]).
+  constructor. exists u. split; [|split; [exact rSu|exact (fst (reds_cumul wfΣ hInj hS rSu))]]. apply holds_pack; [exact Hc|exact Hw|constructor; exact rep|].
   unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.
 Qed.
 
@@ -246,13 +247,14 @@ Lemma collect (HS : spec_env (Σ := Σ) (declarations := declarations)) {P Γ} :
                    Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans x))) vs xs) ×
           All2 (fun a x => cv (Σ := Σ) Γ a.(aa_arg) x) args xs ∥.
 Proof.
-  pose proof HS as (wfΣ & _ & _).
+  pose proof HS as (wfΣ & hInj & _).
   induction args as [|a args IH]; intros vs H; inversion H as [|v a' vs' as' Hv Hvs E1 E2]; subst.
   - split; [constructor|]. constructor. exists []. split; constructor.
-  - destruct (holds_unpack Hv) as (_ & Hw & [(s & B & [Hd HL] & cst)] & _).
+  - destruct (holds_unpack Hv) as (_ & Hw & [(s & B & [Hd HL] & hs & rst)] & _).
     destruct (IH vs' Hvs) as [Hws [(xs & Hx & Hc)]].
     split; [constructor; assumption|]. constructor. exists (s :: xs). split; [constructor; [split; assumption|exact Hx]|].
-    constructor; [|exact Hc]. apply (cv_of wfΣ (B := B)). exact (cumul_Sym typing Σ Γ Conv s (aa_arg a) B cst).
+    constructor; [|exact Hc]. apply (cv_of wfΣ (B := B)).
+    exact (cumul_Sym typing Σ Γ Conv s (aa_arg a) B (fst (reds_cumul wfΣ hInj hs rst))).
 Qed.
 
 Lemma Forall2_tdecs {vs xs} (f : term -> IL.il) (R : term -> Prop) :
@@ -266,7 +268,8 @@ Theorem apply_holds : spec_env (Σ := Σ) (declarations := declarations) -> fora
   ∥ vorigin P Γ (mkApps f args) A v' ∥.
 Proof.
   intros HS n P Γ f args A v vs v' ht Hv Hvs Ha. pose proof HS as (wfΣ & hInj & translated).
-  destruct (holds_unpack Hv) as (Hc & Hw & [(sf & Bf & [Hdf HLf] & csf)] & _).
+  destruct (holds_unpack Hv) as (Hc & Hw & [(sf & Bf & [Hdf HLf] & hsf & rsf)] & _).
+  pose proof (fst (reds_cumul wfΣ hInj hsf rsf)) as csf.
   destruct (collect HS args vs Hvs) as [Hws [(xs & Hxs & Hcv)]].
   set (S := mkApps sf (map2 with_arg args xs)).
   destruct (annotated_mkApps_head ht) as [Uf hf].
@@ -294,7 +297,7 @@ Proof.
   { rewrite ES, LazyReflect.lv_mkApps. apply List.Forall_app. split; [exact HLf|].
     apply LazyReflect.Forall_concat_map_intro.
     apply LazyReflect.Forall_map_intro. clear -Hxs. induction Hxs as [|v x vs xs [_ H] _ IH]; constructor; assumption. }
-  destruct (holds_of_ired HS Hc hS HLS Hw' HU HR) as [(u & Hu & cSu)].
+  destruct (holds_of_ired HS Hc hS HLS Hw' HU HR) as [(u & Hu & _ & cSu)].
   constructor. exists u. split; [exact Hu|].
   exact (cumul_Trans typing Σ Γ Conv _ _ _ A (wf_local_closed_context (typing_wf_local ht)) cfS cSu).
 Qed.

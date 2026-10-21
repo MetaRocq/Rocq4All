@@ -58,6 +58,7 @@ theories/LazyEngineTyped.v
 theories/LazyEngineImpl.v
 theories/ValueDepth.v
 theories/ValueOrigin.v
+theories/ValueRep.v
 theories/ValueInstance.v
 theories/ValueOps.v
 theories/ValueView.v

@@ -1032,8 +1032,7 @@ Lemma held_canon (HS : ValueInstance.spec_env (Σ := Σ) (declarations := declar
        LazyReadback.trbw v = Some (canon (decls := declarations) (vtbd P #|Γ|) (trans w)) /\ trans w = trans t) ∥.
 Proof.
   intros Hh. pose proof HS as (wfΣ & hInj & translated).
-  destruct (holds_unpack Hh) as (Hc & Hw & [(s & B & [Hd HL] & cst)] & Hdec).
-  pose proof (fst (cumul_typing wfΣ _ Conv s t B cst)) as hs.
+  destruct (holds_unpack Hh) as (Hc & Hw & [(s & B & [Hd HL] & hs & _)] & Hdec).
   destruct (inst_at HS P Γ Hc (typing_wf_local hs)) as [FO Emr].
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
   destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
