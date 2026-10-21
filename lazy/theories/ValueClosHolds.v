@@ -458,37 +458,21 @@ Definition clos_wit (P : vprog) (Γ Δ : context) (Ξr : context) (b_r b : term)
   Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations #|Δ| (trans b_r)).
 
 (** Fixpoint bodies ([k = #|mfix|]) and branches ([k = #|bcontext|]) with
-    [k <> 0]: the body's code must not be a λ ([tnest_arity bc = 0]; see
-    the report: a λ body is a pap after [k] arguments, whose decoding is
-    a β-redex with the nest's dummy domains, no typed witness). *)
+    [k <> 0]: [vclos] puts the body under an [Iforce] marker (erased by
+    the decoding and the readback), so [k] arguments always reach the
+    body, λ or not (a bare λ body would make a pap whose decoding is a
+    β-redex with the nest's dummy domains, [apply_short]). *)
 Theorem CL_vclos P Γ Δ Ξr b_r b bc rho es es' :
-  clos_wit P Γ Δ Ξr b_r b -> #|Δ| <> 0 -> tnest_arity bc = 0 ->
+  clos_wit P Γ Δ Ξr b_r b -> #|Δ| <> 0 ->
   Forall (twf P) rho -> IL.iclosed (#|Δ| + #|rho|) bc = true -> IL.ifix_ok bc = true ->
   ILLazyDecode.tdecs rho es -> ILDecode.dsubst es #|Δ| bc = ts P #|Γ| #|Δ| (trans b_r) ->
   LazyReadback.trbws rho = Some es' -> ILDecode.dsubst es' #|Δ| bc = ts P #|Γ| #|Δ| (trans b) ->
   Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations #|Δ| (trans b)) ->
   vholds_clos Σ declarations P Γ (vclos P #|Δ| bc rho) Δ b.
 Proof.
-  intros (Hc & HΔ & wΔ & hconv & (B_r & hr) & rs & HL) Hk Ha0 Hrho Hcl Hfx Hes Ec Ees' Erb HLb.
-  destruct #|Δ| as [|k] eqn:Ek; [congruence|]. cbn [vclos].
-  assert (Eb : tnest_body (lams (S k) bc) = bc) by (rewrite tnest_body_lams; exact (tnest_body_0 _ Ha0)).
-  apply (CL HS P Γ Δ _ rho es es' Ξr b_r B_r b Hc HΔ wΔ hconv hr rs); rewrite ?Ek, ?Eb; auto.
-  - constructor; [exact Hrho| |rewrite ifix_ok_lams; exact Hfx|reflexivity]. rewrite iclosed_lams. exact Hcl.
-  - rewrite tnest_arity_lams, Ha0. lia.
-Qed.
-
-(** The same with the instance fix of the report applied: the body under
-    a [Iforce] marker (erased by the decoding and the readback), so that
-    [k] arguments always reach the body, λ or not. *)
-Theorem CL_vclos_forced P Γ Δ Ξr b_r b bc rho es es' :
-  clos_wit P Γ Δ Ξr b_r b -> #|Δ| <> 0 ->
-  Forall (twf P) rho -> IL.iclosed (#|Δ| + #|rho|) bc = true -> IL.ifix_ok bc = true ->
-  ILLazyDecode.tdecs rho es -> ILDecode.dsubst es #|Δ| bc = ts P #|Γ| #|Δ| (trans b_r) ->
-  LazyReadback.trbws rho = Some es' -> ILDecode.dsubst es' #|Δ| bc = ts P #|Γ| #|Δ| (trans b) ->
-  Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations #|Δ| (trans b)) ->
-  vholds_clos Σ declarations P Γ (Tclos (lams #|Δ| (IL.Iforce bc)) rho) Δ b.
-Proof.
   intros (Hc & HΔ & wΔ & hconv & (B_r & hr) & rs & HL) Hk Hrho Hcl Hfx Hes Ec Ees' Erb HLb.
+  assert (Ev : vclos P #|Δ| bc rho = Tclos (lams #|Δ| (IL.Iforce bc)) rho) by (destruct #|Δ|; [congruence|reflexivity]).
+  rewrite Ev.
   apply (CL HS P Γ Δ _ rho es es' Ξr b_r B_r b Hc HΔ wΔ hconv hr rs); rewrite ?tnest_body_lams; auto.
   - constructor; [exact Hrho| |rewrite ifix_ok_lams; exact Hfx|destruct #|Δ|; [congruence|reflexivity]].
     rewrite iclosed_lams. exact Hcl.
