@@ -17,7 +17,32 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
 
     The guard reads neither the local context nor any universe or sort
     annotation, and it reads the global environment only to look up the
-    inductive block a fixpoint recurses on. *)
+    inductive block a fixpoint recurses on.
+
+    ** Replacing the guard
+
+    The kernel sees the guard through [GuardSig] only: a predicate [guard]
+    on blocks, and the list [obligations] of extra typing judgements
+    [type_Fix] and [cumul_Fix] ask for a guarded block of fixpoints (each
+    obligation [ob] asks for [Γ |- ob_lambda ob : ob_pi ob] and
+    [Γ |- ob_pi ob : tSort (ob_pi_sort ob)]).  The recursor-shape guard
+    needs these to justify its recursive calls; a purely syntactic guard can
+    take [obligations _ _ := []].  To use another guard, change [GuardDef]
+    and the module [Guard] (and its two [*_spec] axioms, which say what
+    [Guard] computes), then re-prove what is proved about the current guard
+    from those specs.  The metatheory reaches them through
+    [Guard.guard_spec] and [guard_obligations_spec]
+    ([PCUICCumulativitySpec.v]), and uses them in:
+    - [PCUICGuardCorrectProofs.v]: the properties of [PCUICGuardCorrectSpec.v]
+      (lookup agreement, arities environments, context cumulativity) and the
+      transport of the obligations along lookup agreement and arities
+      environments;
+    - [PCUICFixShapeInst.v], [PCUICFixShapeUnivSubst.v]: the stability of the
+      guard and of the obligations under instantiation, renaming and
+      universe instantiation;
+    - the safechecker's [validate_obligations] call sites, which compute
+      [FixShape.fix_obligation_list] and move to [obligations] with
+      [obligations_spec]. *)
 
 Inductive FixCoFix : Type := Fix | CoFix.
 
@@ -32,18 +57,28 @@ Definition structural_guard (b : FixCoFix) (Σ : global_env) (mfix : mfixpoint) 
 End GuardDef.
 
 (** The kernel sees the guard through this signature only, so that no proof
-    about typing can depend on how it is computed. *)
+    about typing can depend on how it is computed.  [obligations Σ mfix]
+    are the obligations [type_Fix] asks for a guarded block [mfix]; they do
+    not depend on the local context, which only the judgements read. *)
 Module Type GuardSig.
   Parameter guard : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop.
+  Parameter obligations : global_env_ext -> mfixpoint -> list fix_obligation.
   Axiom guard_spec : forall b Σ Γ mfix,
     guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix = true.
+  Axiom obligations_spec : forall (Σ : global_env_ext) mfix,
+    obligations Σ mfix = FixShape.fix_obligation_list Σ mfix.
 End GuardSig.
 
 Module Guard : GuardSig.
   Definition guard b (Σ : global_env_ext) (Γ : context) mfix :=
     GuardDef.structural_guard b Σ.1 mfix = true.
+  Definition obligations (Σ : global_env_ext) mfix :=
+    FixShape.fix_obligation_list Σ mfix.
   Lemma guard_spec b Σ Γ mfix :
     guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix = true.
+  Proof. reflexivity. Qed.
+  Lemma obligations_spec (Σ : global_env_ext) mfix :
+    obligations Σ mfix = FixShape.fix_obligation_list Σ mfix.
   Proof. reflexivity. Qed.
 End Guard.
 

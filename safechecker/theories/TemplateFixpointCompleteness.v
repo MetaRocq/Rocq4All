@@ -240,7 +240,7 @@ Definition annotation_recursive_compatibility : Type :=
   (forall (settings : validation_settings Σ) Γ raw ds,
     All2 definition_readback raw (map translate_definition ds) ->
     guard Fix Σ Γ ds ->
-    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ ds) ∥ ->
+    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ ds) ∥ ->
     eventually (fun fuel => forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
       ∥ conv_ctx Σ Γ' Γ ∥ ->
       ∥ All2 definition_readback raw (map translate_definition out) ∥ ->
@@ -384,6 +384,7 @@ Proof.
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
   1: pose proof (co := checkedObs); destruct co as [newObligations].
+  1: rw -(guard_obligations_spec Σ out) in newObligations.
   1: pose proof (ts := typedSource); destruct ts as [typedSource1].
   1: destruct (inversion_tFix typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.

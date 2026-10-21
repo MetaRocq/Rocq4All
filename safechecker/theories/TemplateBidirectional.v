@@ -231,7 +231,7 @@ Inductive annotation_derivation : elaboration_judgment -> Type :=
        annotated definitions, which is why they are checked as annotated
        terms rather than elaborated. *)
     All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-      (FixShape.fix_obligation_list Σ ds) ->
+      (guard_obligations Σ ds) ->
     annotation_derivation (ej_infer Γ (Ast.tFix raw n) (tFix ds n) d.(dtype))
 | annotate_CoFix Γ raw ds n d :
     annotation_derivation (ej_context Γ (fix_context ds)) ->

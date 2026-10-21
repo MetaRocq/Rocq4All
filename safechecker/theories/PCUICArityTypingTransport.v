@@ -348,9 +348,9 @@ Lemma arity_obligations Γ ds : fix_guard Σs Γ ds ->
   All (fun ob => ((Σs ;;; Γ |- ob_lambda ob : ob_pi ob) × typing Σt Γ (ob_lambda ob) (ob_pi ob)) ×
                  ((Σs ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) ×
                   typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob))))
-    (FixShape.fix_obligation_list Σs ds) ->
+    (guard_obligations Σs ds) ->
   All (fun ob => typing Σt Γ (ob_lambda ob) (ob_pi ob) × typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-    (FixShape.fix_obligation_list Σt ds).
+    (guard_obligations Σt ds).
 Proof.
   intros hg h. eapply (PCUICGuardCorrectProofs.fix_obligations_All_arities_swap Σ kn m m' Γ ds hg).
   eapply All_impl; [exact h|]. intros ob [[_ a] [_ b]]. exact (a, b).

@@ -322,8 +322,8 @@ Section Helpers.
   Proof using cf Σ0 φ Σ' ext. destruct ext; exact (fix_guard_complete (Σ, φ) kn md Γ mfix d). Qed.
 
   Lemma obs_cp Γ mfix : fix_guard Σ Γ mfix ->
-    All (fun ob => TPc Σ Γ (ob_lambda ob) (ob_pi ob) × TPc Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
-    All (fun ob => (Σx ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σx ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σx mfix).
+    All (fun ob => TPc Σ Γ (ob_lambda ob) (ob_pi ob) × TPc Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
+    All (fun ob => (Σx ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σx ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σx mfix).
   Proof using cf Σ0 φ Σ' ext.
     destruct ext. intros hg H.
     eapply (PCUICGuardCorrectProofs.fix_obligations_All_arities (Σ, φ) kn md Γ mfix hg).
