@@ -3,6 +3,19 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Direct named-constructor formation.**
+`TemplateDirectConstructorCheck` checks argument contexts and indices before
+sorting the stored type and comparing its adapted view with the canonical
+constructor shape. Soundness supplies source contexts, index instantiation,
+canonical constructor typing and readback under squash; typed-input
+completeness is proved. `TemplateStagedConstructorCheck` exposes the total
+entry point for a certified pending or completed signature. Its certificate
+and annotated witnesses erase; the extracted function takes Template syntax
+and universe data. Fifteen new Rocq regressions and all 76 extracted OCaml
+checks pass (277 compiled files); the six-theorem audit retains the baseline
+36 assumptions. Block naming, positivity and final inductive/environment
+assembly are still unfinished.
+
 **Staged structural type checking.**
 The full structural checker and its correctness/completeness proofs now share
 signature, completed-lookup and typed-conversion contracts. Pending signatures

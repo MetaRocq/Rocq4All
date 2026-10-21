@@ -280,8 +280,21 @@ covers pending type arguments, products, lambdas, applications and casts, and
 preservation or rejection of constructor/case/projection operations according
 to completed metadata.
 
-The direct constructor/positivity worker remains pending; the existing recovery
-pipeline remains available. A concrete certified
+[`TemplateDirectConstructorCheck.v`](TemplateDirectConstructorCheck.v) checks
+named constructor argument contexts, arity counts, dependent indices and stored
+canonical types directly. It preserves lets and checks casts before adapting
+them. Its soundness proof constructs the annotated canonical constructor only
+under squash, using the checked fields to establish constructor formation.
+[`TemplateStagedConstructorCheck.v`](TemplateStagedConstructorCheck.v) provides
+a total public function against a certified staged signature, with soundness
+and typed-input completeness. Its runtime inputs and result contain only
+Template syntax and universe data. The 15 regressions in
+[`TemplateDirectConstructorTests.v`](TemplateDirectConstructorTests.v) cover
+formation, dependent indices, lets, casts and malformed input rejection.
+
+Block-reference naming, block-wide positivity and final inductive assembly
+still need to connect this constructor checker to the environment walk. The
+existing recovery pipeline remains available. A concrete certified
 Template guard is also pending. Primitive typing is disabled in the current
 PCUIC specification, so the checker rejects primitive literals and arrays.
 

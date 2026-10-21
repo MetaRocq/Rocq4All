@@ -221,6 +221,8 @@ theories/TemplateStagedTotality.v
 theories/TemplateDirectConversionModel.v
 theories/TemplateStagedDirectCheck.v
 theories/TemplateDirectArityCheck.v
+theories/TemplateDirectConstructorCheck.v
+theories/TemplateStagedConstructorCheck.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectArityTests.v
 theories/TemplateDirectCheckTests.v
@@ -232,6 +234,7 @@ theories/TemplateStagedReductionTests.v
 theories/TemplateStagedPrincipalReaderTests.v
 theories/TemplateStagedTotalityTests.v
 theories/TemplateStagedDirectCheckTests.v
+theories/TemplateDirectConstructorTests.v
 theories/TemplateStagedReaderTests.v
 theories/TemplateDirectCheckProjectionTests.v
 theories/TemplateDirectCheckRecursiveTests.v
