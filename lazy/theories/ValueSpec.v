@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.3)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.6)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -76,6 +76,43 @@
     instantiated by held values along a [subslet] (k-ary; the one-binder
     [closure_inst_holds] is its k = 1 instance and is dropped); the LIMIT
     on let-bound case contexts recorded as such (C4).
+    v6.4 (WP-V3 run 2, `WP-V2.md` §9; user, 2026-10-21): [view_means]
+    takes [spec_env] (its proof reads typing through [wf Σ]); G12 — the
+    cofixpoint-under-projection step moves from [unfold1] INTO [whnf], as
+    the kernel's `knr` `FCoFix` row under `Zproj` (`cClosure.ml:1900-1910`):
+    a weak head then never has a cofixpoint under a projection at a
+    blocking position ([head_exposed]), which the instance's componentwise
+    inversion of the annotated reduction on a stuck spine needs, and
+    [unfold1] is δ only (simpler for V4's loop and for V3's
+    [unfold1_rigid]).  The instance's front end must allocate the
+    encoding atoms of EVERY component of a mutual cofixpoint block (plan
+    WP-M-d, a WP-B1 change).  This interface is an INTERNAL proof
+    interface: the review surface is the checker's final theorem
+    ([template_direct_verdict_value], the old driver's statement) and its
+    [Print Assumptions]; no clause here may carry [DeepNormalizationIn] or
+    the comparison hypotheses.
+    v6.5 (WP-V3 run 3, `WP-V2.md` §10): G14 — [fh_fix]/[ch_fix] require the
+    recursive argument to be RELEVANT ([isSortRel aa_sdom Relevant]): on an
+    irrelevant one the application is neutral ([ws_fix_irrel], FixRel) and
+    il2 never forces it ([twa_fix]), so [unfold1] rightly declines; G13 —
+    [unfold1_mono] equates the decodes under the premise that the smaller
+    fuel's decodes ([trbw_mono] has no converse).
+    v6.6 (WP-V3 run 4, M-b; user, 2026-10-21): [inject_holds] concludes
+    in the ORIGIN form of [apply_holds]/[closure_subst_holds] (a held
+    witness convertible to [subst0 ts t]), not [holds] of [subst0 ts t]:
+    with [rep_t] witnesses and [red1a] freezing annotations the exact
+    form forces the mixed substitution [msubst rs ts t], whose typing is
+    blocked by the guard axioms; in origin form the witness is the uniform
+    [subst0 rs t] (typed by the ordinary substitution lemma, [guard_inst]
+    applies), related to [subst0 ts t] by [typing_subst_congr_list] on
+    [conv_subslet] (V3's "third way").  For that witness to satisfy
+    [subslet] at a let of [Ξ] the environment's value there must be the
+    let body's thunk over the environment below it ([env_lets]: the
+    kernel's `esubst_of_context` builds those entries itself; [inject]
+    does not see [Ξ]).  The C4 LIMIT extends to [view_of]: [case_of]
+    asks for the predicate's and branches' closures only at let-free
+    contexts (the driver answers [None] on let-bearing ones; PROVISIONAL,
+    to revisit at Fable's review, 2026-10-26).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -232,7 +269,11 @@ Parameter load : nat -> Ast.Env.global_declarations -> Ast.Env.context ->
     a constructor's or projection's type) closed by [env] for its [#|env|]
     free indices, at depth [d] (kernel: `mk_clos (usubs_consv env e) t`);
     [None] when [t] has a leaf the program does not know.  il2: [trans_at]
-    at depth [#|env|] and a thunk [Tthunk (None, code, env)]. *)
+    at depth [#|env|] and a thunk [Tthunk (None, code, env)].  [env] has
+    one value per index, let positions of the telescope included; there
+    the caller passes [inject]'s own thunk of the let body over the
+    environment below it ([env_lets], v6.6; kernel: `esubst_of_context`,
+    which builds the let entries from the context). *)
 Parameter inject : prog -> nat -> list value -> Ast.term -> option value.
 
 (** [fresh P d]: the variable of the binder entered at depth [d] (kernel:
@@ -242,8 +283,10 @@ Parameter fresh : prog -> nat -> value.
 
 (** VL1.  [whnf n P v]: the weak-head normal form of a value at depth
     fuel [n], at the flags the value was built with (kernel: `whd_stack`
-    at `betaiotazeta`; il2: [force_val], V2's [vwhnf]).  [None] on fuel
-    only. *)
+    at `betaiotazeta` with `fCOFIX`: `knr`'s `FCoFix` row fires under a
+    `Zproj` frame, `cClosure.ml:1900-1910`; il2: [force_val], V2's
+    [vwhnf], followed by the cofixpoint-under-projection steps at the
+    blocking position — v6.4, G12).  [None] on fuel only. *)
 Parameter whnf : nat -> prog -> value -> option value.
 
 (** [apply n P v args]: the value applied (kernel: β through `get_args`,
@@ -251,15 +294,13 @@ Parameter whnf : nat -> prog -> value -> option value.
     result is a value, not necessarily a weak head. *)
 Parameter apply : nat -> prog -> value -> list value -> option value.
 
-(** [unfold1 n P v]: ONE step at the blocking position of a weak-head
-    value, under its frames — the δ of a constant or let-bound level with
-    a body (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2:
-    the prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`), or the
-    unfolding of a cofixpoint under a projection (kernel: `knr`'s `FCoFix`
-    row, `cClosure.ml:1900-1910`; Rocq4All: [cumul_cofix_proj]) — then
-    weak head again.  [None]: fuel.  [Some None]: nothing to unfold (an
-    opaque constant, an assumption, a rigid head): the value is rigid.
-    [Some (Some v')]: stepped. *)
+(** [unfold1 n P v]: ONE δ step at the blocking position of a weak-head
+    value, under its frames — a constant or let-bound level with a body
+    (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2: the
+    prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`) — then weak
+    head again ([whnf], cofixpoint steps included).  [None]: fuel.
+    [Some None]: nothing to unfold (an opaque constant, an assumption, a
+    rigid head): the value is rigid.  [Some (Some v')]: stepped. *)
 Parameter unfold1 : nat -> prog -> value -> option (option value).
 
 (** [view P v]: the head and the frames of a weak-head value (kernel:
@@ -427,7 +468,10 @@ Definition origin (P : prog) (Γ : context) (t : term) (A : term) (v' : value) :
 (** A defined constant or let-bound variable at the bottom of the neutral
     spine: the δ-redex `whd_stack` at `betaiotazeta` leaves in place (the
     kernel compares such heads first, `conversion.ml:440-481`).  V2's
-    [vflex_head], constructor for constructor. *)
+    [vflex_head], constructor for constructor, with v6.5's relevance
+    premise on the fixpoint rule (FixRel, as [ws_fix_stuck]/[ws_fix_irrel]
+    split): a fixpoint blocked on an IRRELEVANT recursive argument is a
+    rigid head, whatever that argument is. *)
 Inductive flex_head (Γ : context) : term -> Type :=
 | fh_const c u decl body :
     declared_constant Σ c decl -> decl.(cst_body) = Some body -> flex_head Γ (tConst c u)
@@ -436,9 +480,10 @@ Inductive flex_head (Γ : context) : term -> Type :=
 | fh_app na sA sB A B f a : flex_head Γ f -> flex_head Γ (tApp na sA sB A B f a)
 | fh_case ci p c brs : flex_head Γ c -> flex_head Γ (tCase ci p c brs)
 | fh_proj p u pars s c : flex_head Γ c -> flex_head Γ (tProj p u pars s c)
-| fh_fix mfix idx args narg fn a :
-    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
-    flex_head Γ a -> flex_head Γ (mkApps (tFix mfix idx) args).
+| fh_fix mfix idx args narg fn arg :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Relevant ->
+    flex_head Γ arg.(aa_arg) -> flex_head Γ (mkApps (tFix mfix idx) args).
 
 (** A projection of an applied cofixpoint at the bottom of the spine
     ([whne_s]'s [ws_proj_cofix]): [unfold1]'s other redex. *)
@@ -448,9 +493,17 @@ Inductive cofix_head (Γ : context) : term -> Type :=
 | ch_app na sA sB A B f a : cofix_head Γ f -> cofix_head Γ (tApp na sA sB A B f a)
 | ch_case ci p c brs : cofix_head Γ c -> cofix_head Γ (tCase ci p c brs)
 | ch_proj p u pars s c : cofix_head Γ c -> cofix_head Γ (tProj p u pars s c)
-| ch_fix mfix idx args narg fn a :
-    unfold_fix mfix idx = Some (narg, fn) -> nth_error (map aa_arg args) narg = Some a ->
-    cofix_head Γ a -> cofix_head Γ (mkApps (tFix mfix idx) args).
+| ch_fix mfix idx args narg fn arg :
+    unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Relevant ->
+    cofix_head Γ arg.(aa_arg) -> cofix_head Γ (mkApps (tFix mfix idx) args).
+
+(** What a weak head exposes (v6.4): [whnf_s] (the driver's irrelevant
+    case excepted, as L1) or a δ-redex at the bottom of the spine, and in
+    either case no cofixpoint under a projection at the bottom ([whnf]
+    fired it). *)
+Definition head_exposed (Γ : context) (u : term) : Type :=
+  (whnf_s Σ Γ u + flex_head Γ u) × (cofix_head Γ u -> False).
 
 (** *** The invariant's own clauses *)
 
@@ -509,12 +562,30 @@ Axiom load_holds : spec_env -> forall n Γ ts As P vs,
     are typed in their declaration contexts, which the driver has), so
     that the instance's convertible witnesses go through
     [typing_subst_congr].  Instance: V2's [load_rep1] proof is the
-    template (a thunk of the code over a held environment). *)
+    template (a thunk of the code over a held environment).
+    v6.6: ORIGIN form, as [apply_holds]/[closure_subst_holds].  The exact
+    form ([holds P Γ v (subst0 ts t)]) would need, for [rep_t] witnesses
+    [rs] of [env] and [red1a] freezing annotations, the MIXED substitution
+    [msubst rs ts t] as the witness, whose typing is blocked by the guard
+    axioms; here the witness is the uniform [subst0 rs t] (the ordinary
+    substitution lemma types it, [guard_inst] applies), convertible to
+    [subst0 ts t] by [typing_subst_congr_list] on [conv_subslet] (V3's
+    third way, WP-V3 run 4).  [env_lets]: at a let of [Ξ] the value is
+    [inject]'s thunk of the let body's code over the values below it, so
+    its witness is exactly [subst0 rs b] and [rs] is a [subslet] of [Ξ]
+    (the held value's own witness, only convertible to [subst0 ts b], is
+    not used); the driver's telescope walk builds them so
+    ([vtelescope]), and the kernel too (`esubst_of_context`). *)
+Definition env_lets (P : prog) (d : nat) (Ξ : context) (env : list value) : Prop :=
+  forall i decl b, nth_error Ξ i = Some decl -> decl_body decl = Some b ->
+    nth_error env i = inject P d (skipn (S i) env) (trans b).
+
 Axiom inject_holds : spec_env -> forall P Γ env ts Ξ t T v,
   ctx_ok P Γ -> Forall2 (fun v t => holds P Γ v t) env ts ->
+  env_lets P #|Γ| Ξ env ->
   subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
   inject P #|Γ| env (trans t) = Some v ->
-  holds P Γ v (subst0 ts t).
+  ∥ origin P Γ (subst0 ts t) (subst0 ts T) v ∥.
 
 (** [fresh]: the binder entered at depth [#|Γ|] is [tRel 0] in the
     extended context.  Kernel: `FRel 1` with `el_lift`.  Instance: the
@@ -537,11 +608,13 @@ Axiom fresh_holds : forall P Γ na s A,
     [whnf_s + vflex_head]), i.e. [force_val_sound] → [trbw_sound] →
     [ired_mono_flags] → [ired_trans] → [reds_origin] →
     [il_to_tterm_strip_trans] → [trbw_whnf_t]/[ihnf_nodelta_split] →
-    [whnf_s_origin]/[iflex_flex]. *)
+    [whnf_s_origin]/[iflex_flex]; the cofixpoint steps by
+    [rt_cofix_proj]'s origin ([cofix_projection_comparison_sound], as E1),
+    iterated. *)
 Axiom whnf_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   whnf n P v = Some v' ->
-  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × head_exposed Γ u ∥.
 
 (** An answer of [whnf] is its own weak head (il2: [force_val] of a
     forced, well-formed value is itself). *)
@@ -575,7 +648,10 @@ Axiom apply_holds : spec_env -> forall n P Γ f args A v vs v',
     and Rocq4All has no [expand_lets] conversion lemma to state another;
     the value driver answers [None] on such cases (the term driver
     handles them through [inst_case_branch_context]).  The kernel
-    substitutes a context's lets away (`esubst_of_context`). *)
+    substitutes a context's lets away (`esubst_of_context`).  v6.6: the
+    LIMIT extends to [view_of] ([case_of] gives these closures only at
+    let-free contexts; PROVISIONAL, revisit at Fable's review,
+    2026-10-26). *)
 Axiom closure_enter_holds : spec_env -> forall n P Γ Δ c b B v',
   holds_clos P Γ c Δ b -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   typing Σ (Γ ,,, Δ) b B ->
@@ -599,21 +675,20 @@ Axiom closure_subst_holds : spec_env -> forall n P Γ Δ c b vs ts C v',
   subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
   apply n P c vs = Some v' -> ∥ origin P Γ (subst0 (List.rev ts) b) C v' ∥.
 
-(** VL1c.  [unfold1]'s step: one δ or cofix-under-projection step at the
-    blocking position, then weak head.  Why the driver needs it: lazy δ,
-    the kernel's "compare, then unfold by the oracle"
-    (`conversion.ml:451-481`); "full weak-head reduction" is this clause
-    iterated.  Instance: [ih_delta] (`ILRed.v:170`) at the blocking
-    position, or [rt_cofix_proj]'s origin ([cofix_projection_comparison_sound]
-    as E1), then [whnf_origin_at_off_full] for the re-run frames. *)
+(** VL1c.  [unfold1]'s step: one δ step at the blocking position, then
+    weak head.  Why the driver needs it: lazy δ, the kernel's "compare,
+    then unfold by the oracle" (`conversion.ml:451-481`); "full weak-head
+    reduction" is this clause iterated.  Instance: [ih_delta]
+    (`ILRed.v:170`) at the blocking position, then [whnf_holds]'s chain
+    for the re-run frames. *)
 Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   unfold1 n P v = Some (Some v') ->
-  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × (whnf_s Σ Γ u + flex_head Γ u) ∥.
+  ∥ ∑ u, holds P Γ v' u × cumulSpec0 typing Σ Γ Conv t u A × head_exposed Γ u ∥.
 
 (** VL1d.  [unfold1] declines ([Some None]) only on a RIGID weak head: its
-    term is [whnf_s] with no δ-redex and no projection of a cofixpoint at
-    the bottom of its spine.  Why the driver needs it: the exit of the δ
+    term is [whnf_s] with no δ-redex at the bottom of its spine (and, as
+    every weak head, no cofixpoint under a projection there).  Why the driver needs it: the exit of the δ
     loop is a [whnf_s] head whose only remaining driver step is the
     irrelevant case; a [Some false] on two such heads is the case the
     term-level completeness proof handles (V5).  Instance: V2's
@@ -622,15 +697,14 @@ Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
 Axiom unfold1_rigid : spec_env -> forall n P Γ t A v,
   typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
   unfold1 n P v = Some None ->
-  ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) × (cofix_head Γ t -> False) ∥.
+  ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) ∥.
 
-(** VL1d'.  Progress: on a held weak head with a δ-redex or a
-    cofixpoint under a projection, [unfold1] steps at some fuel (so a
-    decline is never for lack of a body).  Instance: the blocking atom
-    has a body ([fh_delta]), or the cofix encoding unfolds. *)
+(** VL1d'.  Progress: on a held weak head with a δ-redex at the bottom,
+    [unfold1] steps at some fuel (so a decline is never for lack of a
+    body).  Instance: the blocking atom has a body ([fh_delta]). *)
 Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
   typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
-  flex_head Γ t + cofix_head Γ t ->
+  flex_head Γ t ->
   exists n' v', unfold1 n' P v = Some (Some v').
 
 (** VL4.  The view decodes the value: the frames applied to the head are
@@ -639,7 +713,7 @@ Axiom unfold1_progress : spec_env -> SN Σ -> forall P Γ t A v n,
     [td_fix]).  Instance: the flattening ([vspine]) and the closures built
     for a case frame's predicate and branches (equational lemmas on
     [trbw]). *)
-Axiom view_means : forall n P Γ t v h K,
+Axiom view_means : spec_env -> forall n P Γ t v h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   exists x, decode_head P #|Γ| h = Some x /\ decode_frames P #|Γ| K x = Some (trans t).
 
@@ -659,19 +733,28 @@ Axiom view_means : forall n P Γ t v h K,
     the first [FApp] frame; V4 packet §4).  The annotations of the frames'
     nodes are existential: the instance chooses them (its witness's). *)
 (** A case's children: parameters, indices, the return clause under the
-    predicate context, the branches under their contexts. *)
+    predicate context, the branches under their contexts.  **LIMIT (C4
+    extended, v6.6; PROVISIONAL, revisit at Fable's review, 2026-10-26):**
+    the closures are given only at let-free contexts ([assumptions]); a
+    let-bearing predicate context (let-bound [ind_indices]) or branch
+    context (let-bound [cstr_args]) is the C4 case on which the value
+    driver answers [None], so the instance's case closures need not bind
+    lets (the kernel's `esubst_of_context` would); on let-free contexts
+    nothing changes and the driver stays complete there. *)
 Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
   (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
   Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
   Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
-  holds_clos P Γ pred (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ×
+  (assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+   holds_clos P Γ pred (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn)) ×
   (#|brs'| = #|brs|) ×
   (forall i names b br cdecl,
      nth_error brs' i = Some (names, b) -> nth_error brs i = Some br ->
      nth_error idecl.(ind_ctors) i = Some cdecl ->
      names = map decl_name br.(bcontext) /\
-     holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) br.(bbody)).
+     (assumptions (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) ->
+      holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) br.(bbody))).
 
 Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -> term -> Type :=
 | fr_nil : frames_of P Γ x [] x
@@ -779,7 +862,7 @@ Axiom unfold1_mono : forall n n' P d v r,
   exists r', unfold1 n' P v = Some r' /\
     match r, r' with
     | None, None => True
-    | Some v', Some v'' => decode P d v'' = decode P d v'
+    | Some v', Some v'' => forall u, decode P d v' = Some u -> decode P d v'' = Some u
     | _, _ => False
     end.
 Axiom plug_mono : forall n n' P d K x v' u,
@@ -854,9 +937,9 @@ End VALUE_ENGINE.
        argument (WP-A2, user decision Q1; the kernel has no such rule).
     5. `FCaseInvert` (SProp case inversion) has no counterpart: Rocq4All's
        [cumul_iota_irrel] is the driver's singleton step on [HCase].
-    6. Cofixpoints are inert values; [unfold1] unfolds one under a
-       projection only (plan §10, Q2); the kernel unfolds under case too
-       (`knr` `FCoFix`), which Rocq4All's theory forbids.
+    6. Cofixpoints are inert values; [whnf] unfolds one under a
+       projection only (plan §10, Q2; v6.4, G12); the kernel unfolds under
+       case too (`knr` `FCoFix`), which Rocq4All's theory forbids.
     7. [whnf] has no δ flag: a thunk forces at the flags of its creation
        (il2's machine), so "full weak-head reduction with all δ"
        (`conversion.ml:586-589`) is the driver's [unfold1] loop; its exit
