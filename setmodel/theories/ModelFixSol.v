@@ -658,6 +658,84 @@ Section FixProp.
   Qed.
 End FixProp.
 
+(** ** Curried functions applied to arguments
+
+    Towards blocks into types: the function [curn] builds from the values
+    at the nodes, applied to the values of its first arguments, is the
+    function of the values at the nodes extending them ([apps_curn]); an
+    application of it that is inhabited is at values of its domains
+    ([apps_curn_dom]). *)
+
+(** A tuple [l], continued by the tuple [e]. *)
+Fixpoint tupcat (l : list ZFSet) (e : ZFSet) : ZFSet :=
+  match l with
+  | [] => e
+  | a :: l => ⟨ a ; tupcat l e ⟩
+  end.
+
+Lemma tupcat_nil l : tupcat l ∅ = tup l.
+Proof. induction l as [|a l IH]; cbn; [reflexivity|now rw IH]. Qed.
+
+Lemma apps_empty l : apps ∅ l ≡ ∅.
+Proof.
+  induction l as [|a l IH]; cbn; [reflexivity|].
+  exact (trans (fequal (fun f => apps f l) (app_empty a)) IH).
+Qed.
+
+Section Curried.
+  Context (g : genv) (v : valuation).
+
+  Lemma apps_curn a b t γ F l :
+    relprods a t -> #|l| = a -> tup l ∈ dsetn g v a t γ ->
+    apps (curn g v (a + b) t γ F) l ≡
+    curn g v b (dconcln a t) (tenvn a γ (tup l)) (fun e2 => F (tupcat l e2)).
+  Proof.
+    induction a as [|a IH] in t, γ, F, l |- *.
+    - destruct l; [|discriminate]. intros. reflexivity.
+    - intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+      destruct l as [|x l]; [discriminate|]. intros hl hd. cbn in hl.
+      apply (in_dsetn_prod _ _ _ _ _ _ _ _ _ _ hs2) in hd. destruct hd as [a0 [ha0 [e' [he' ee]]]].
+      destruct (pair_inj _ _ _ _ ee) as [ex el].
+      have hx := transpS (fun y => y ∈ _) (sym ex) ha0.
+      have hl' := transp2S (fun y z => z ∈ dsetn g v a B (scons y γ)) (sym ex) (sym el) he'.
+      cbn [apps curn Nat.add]. rw hs2. refine (trans (fequal (fun f => apps f l) (app_lam _ _ _ hx)) _).
+      refine (trans (IH _ _ _ l hr' ltac:(lia) hl') _).
+      cbn [dconcln tenvn tup tupcat].
+      exact (transp2S (fun y z => curn g v b (dconcln a B) (tenvn a (scons x γ) (tup l)) _ ≡
+                                  curn g v b (dconcln a B) (tenvn a (scons y γ) z) _)
+               (sym (pfst_pair x (tup l))) (sym (psnd_pair x (tup l))) (eqS_refl _)).
+  Qed.
+
+  Lemma apps_curn_full a t γ F l :
+    relprods a t -> #|l| = a -> tup l ∈ dsetn g v a t γ -> apps (curn g v a t γ F) l ≡ F (tup l).
+  Proof.
+    intros hr hl hd. have h := apps_curn a 0 t γ F l hr hl hd. rw Nat.add_0_r in h.
+    cbn [curn] in h. rw tupcat_nil in h. exact h.
+  Qed.
+
+  Lemma apps_curn_dom a t γ F l z :
+    relprods a t -> #|l| = a -> z ∈ apps (curn g v a t γ F) l -> tup l ∈ dsetn g v a t γ.
+  Proof.
+    induction a as [|a IH] in t, γ, F, l, z |- *.
+    - destruct l; [|discriminate]. intros. exact empty_in_oneS.
+    - intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
+      destruct l as [|x l]; [discriminate|]. intros hl hz. cbn in hl.
+      cbn [apps curn] in hz. rw hs2 in hz.
+      destruct (apps_inhabited _ _ _ hz) as [y hy]. have hx := app_lam_dom _ _ _ _ hy.
+      have hz' := transpS (fun f => z ∈ apps f l) (app_lam _ _ _ hx) hz.
+      exact (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 hx (IH _ _ _ l _ hr' ltac:(lia) hz')).
+  Qed.
+
+  (** An inhabited application of a function of a type whose first
+      products are into types is at values of their domains. *)
+  Lemma apps_dom a t γ f l z :
+    relprods a t -> f ∈ interp g v γ t -> #|l| = a -> z ∈ apps f l -> tup l ∈ dsetn g v a t γ.
+  Proof.
+    intros hr hf hl hz. have e := curn_uncn g v a t γ f hr hf.
+    exact (apps_curn_dom a t γ _ l z hr hl (transpS (fun f => z ∈ apps f l) (sym e) hz)).
+  Qed.
+End Curried.
+
 (** ** What the premises of [type_Fix] provide *)
 
 Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
