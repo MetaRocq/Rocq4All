@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelRel.
 
 (** * Blocks of fixpoints in the model
@@ -166,5 +166,234 @@ Section BlockWf.
     exact (sndS (block_lfp_least g0 kn mdecl R hRi hRc w j a x hL) (vagree_refl' w)).
   Qed.
 End BlockWf.
+
+(** ** Replacing recursive calls, semantically
+
+    [FixShape.abstract] maps a term in the context of a block's functions
+    and a branch's [nloc] variables to one in the context of the branch and
+    [nih] induction hypotheses.  It preserves the value of the term when the
+    two contexts agree on the variables they share and every call it
+    replaces denotes what its replacement denotes ([hcall]). *)
+
+Lemma obind_inv {A B} (o : option A) (f : A -> option B) r :
+  FixShape.obind o f = Some r -> ∑ a, (o = Some a) × (f a = Some r).
+Proof. destruct o as [a|]; cbn; [intros h; exact (a; (eq_refl, h))|discriminate]. Qed.
+
+Lemma map_option_out_map_inv {A B} (f : A -> option B) l l' :
+  map_option_out (map f l) = Some l' -> All2 (fun a b => f a = Some b) l l'.
+Proof.
+  induction l as [|a l IH] in l' |- *; cbn.
+  - intros h. injection h as <-. constructor.
+  - destruct (f a) as [b|] eqn:ha; [|discriminate].
+    destruct (map_option_out (map f l)) as [l''|]; [|discriminate].
+    intros h. injection h as <-. constructor; [exact ha|exact (IH _ eq_refl)].
+Qed.
+
+Section AbsSem.
+  Context (g : genv) (v : valuation) (nloc nfix nih : nat)
+    (call : nat -> nat -> list app_annot -> option term)
+    (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp).
+  Context (hbase_ext : forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
+    BaseRel Bo Ba -> BaseRel Bo' Ba').
+  Context (hbase_loc : forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i).
+  Context (hbase_out : forall Bo Ba, BaseRel Bo Ba -> forall i, nloc + nfix <= i ->
+    Ba (i - nfix + nih) ≡ Bo i).
+
+  (** The original environment [Eo] and the abstracted one [Ea], under [k]
+      binders. *)
+  Definition AgreeE (k : nat) (Eo Ea : nat -> ZFSet) : SProp :=
+    (forall i, i < k -> Ea i ≡ Eo i) ∧ BaseRel (fun i => Eo (k + i)) (fun i => Ea (k + i)).
+
+  Definition StkRel (Eo Ea : nat -> ZFSet) (so sa : list app_annot) : Type :=
+    All2 (fun ao aa => (ao.(aa_scod) = aa.(aa_scod)) × Box (interp g v Ea aa.(aa_arg) ≡ interp g v Eo ao.(aa_arg)))
+      so sa.
+
+  Context (hcall : forall k k' stk r Eo Ea so, call k k' stk = Some r -> AgreeE k Eo Ea ->
+    StkRel Eo Ea so stk -> interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)).
+
+  Lemma agree_var k Eo Ea i :
+    AgreeE k Eo Ea -> ((k + nloc <=? i) && (i <? k + nloc + nfix)) = false ->
+    interp g v Ea (FixShape.abstract_var nloc nfix nih k i) ≡ Eo i.
+  Proof.
+    intros [h1 h2] hi. unfold FixShape.abstract_var.
+    destruct (Nat.ltb_spec i k) as [hk|hk]; [exact (h1 i hk)|].
+    destruct (Nat.ltb_spec i (k + nloc)) as [hl|hl]; cbn.
+    - have e := hbase_loc _ _ h2 (i - k) ltac:(lia). cbn in e.
+      replace (k + (nih + (i - k))) with (i + nih) in e by lia.
+      replace (k + (i - k)) with i in e by lia. exact e.
+    - destruct (Nat.leb_spec (k + nloc) i); [|lia].
+      destruct (Nat.ltb_spec i (k + nloc + nfix)); [discriminate|].
+      have e := hbase_out _ _ h2 (i - k) ltac:(lia). cbn in e.
+      replace (k + (i - k - nfix + nih)) with (i - nfix + nih) in e by lia.
+      replace (k + (i - k)) with i in e by lia. exact e.
+  Qed.
+
+  Lemma agree_up k Eo Ea a a' : a' ≡ a -> AgreeE k Eo Ea -> AgreeE (S k) (scons a Eo) (scons a' Ea).
+  Proof.
+    intros ea [h1 h2]. split; [|exact h2].
+    intros [|i] hi; [exact ea|]. apply h1. lia.
+  Qed.
+
+  Lemma agree_ctx k Eo Ea m vals vals' :
+    vals' ≡ vals -> AgreeE k Eo Ea -> AgreeE (m + k) (ctx_env m vals Eo) (ctx_env m vals' Ea).
+  Proof.
+    intros ev [h1 h2]. destruct (sym ev). split.
+    - intros i hi. unfold ctx_env. destruct (Nat.ltb_spec i m); [reflexivity|]. apply h1. lia.
+    - refine (hbase_ext _ _ _ _ _ _ h2); intros i; unfold ctx_env;
+        (destruct (Nat.ltb_spec (m + k + i) m); [lia|]); now replace (m + k + i - m) with (k + i) by lia.
+  Qed.
+
+  Lemma mkApps_rel Eo Ea fo fa so sa :
+    interp g v Ea fa ≡ interp g v Eo fo -> StkRel Eo Ea so sa ->
+    interp g v Ea (mkApps fa sa) ≡ interp g v Eo (mkApps fo so).
+  Proof.
+    intros e h. induction h as [|ao aa so sa [hs [ha]] _ IH] in fo, fa, e |- *; [exact e|].
+    cbn. apply IH. cbn. rw -hs. destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal2 app e ha).
+  Qed.
+
+  Lemma map_interp_All2 Eo Ea l l' :
+    All2 (fun a b => Box (interp g v Ea b ≡ interp g v Eo a)) l l' ->
+    map (interp g v Ea) l' ≡ map (interp g v Eo) l.
+  Proof.
+    induction 1 as [|a b l l' [h] _ IH]; [reflexivity|]. cbn.
+    exact (fequal2 (fun x y => x :: y) h IH).
+  Qed.
+
+  Abbreviation abs := (FixShape.abstract nloc nfix nih call).
+
+  Definition AbsP (t : term) : Prop :=
+    Box (forall k stk r Eo Ea so, abs k stk t = Some r -> AgreeE k Eo Ea -> StkRel Eo Ea so stk ->
+           interp g v Ea r ≡ interp g v Eo (mkApps t so)).
+
+  Lemma abs_nil {t k r Eo Ea} : AbsP t -> abs k [] t = Some r -> AgreeE k Eo Ea ->
+    interp g v Ea r ≡ interp g v Eo t.
+  Proof. intros [h] e ha. exact (h k [] r Eo Ea [] e ha (All2_nil)). Qed.
+
+  Lemma abs_list_sem k Eo Ea l l' :
+    All AbsP l -> map_option_out (map (abs k []) l) = Some l' -> AgreeE k Eo Ea ->
+    map (interp g v Ea) l' ≡ map (interp g v Eo) l.
+  Proof.
+    intros hl e ha. apply map_interp_All2.
+    have h2 := map_option_out_map_inv _ _ _ e. clear e.
+    induction h2 as [|a b l l' hab _ IH]; [constructor|].
+    inversion hl as [|? ? ha' hl']; subst. constructor; [|exact (IH hl')].
+    constructor. exact (abs_nil ha' hab ha).
+  Qed.
+
+  Lemma map_All2S {A B} (F : B -> ZFSet) (F' : A -> ZFSet) l l' :
+    All2 (fun a b => Box (F b ≡ F' a)) l l' -> map F l' ≡ map F' l.
+  Proof.
+    induction 1 as [|a b l l' [h] _ IH]; [reflexivity|]. cbn.
+    exact (fequal2 (fun x y => x :: y) h IH).
+  Qed.
+
+  Lemma mapi_rec_All2 {A B} (f : nat -> B -> ZFSet) (f' : nat -> A -> ZFSet) l l' n :
+    All2 (fun a b => Box (forall k, f k b ≡ f' k a)) l l' -> mapi_rec f l' n ≡ mapi_rec f' l n.
+  Proof.
+    induction 1 as [|a b l l' [h] _ IH] in n |- *; [reflexivity|]. cbn.
+    exact (fequal2 (fun x y => x :: y) (h n) (IH (S n))).
+  Qed.
+
+  Lemma nth_map_All2 {A B} (F : B -> list ZFSet -> ZFSet) (F' : A -> list ZFSet -> ZFSet) l l' :
+    All2 (fun a b => Box (forall vals, F b vals ≡ F' a vals)) l l' ->
+    forall k vals, nth k (map F l') (fun _ => ∅) vals ≡ nth k (map F' l) (fun _ => ∅) vals.
+  Proof.
+    induction 1 as [|a b l l' [h] _ IH]; intros [|k] vals; cbn; [reflexivity|reflexivity|apply h|apply IH].
+  Qed.
+
+  Lemma abstract_sem t : AbsP t.
+  Proof.
+    induction t using term_forall_list_ind; constructor; intros k stk r Eo Ea so e ha hs; cbn in e.
+    - (* tRel *)
+      destruct ((k + nloc <=? n) && (n <? k + nloc + nfix)) eqn:hr.
+      + refine (trans (hcall _ _ _ _ _ _ _ e ha hs) _).
+        apply andb_prop in hr as [h1 h2]. apply Nat.leb_le in h1. apply Nat.ltb_lt in h2.
+        replace (k + nloc + nfix - 1 - (k + nloc + nfix - 1 - n)) with n by lia. reflexivity.
+      + injection e as <-. apply mkApps_rel; [|exact hs]. exact (agree_var _ _ _ _ ha hr).
+    - (* tVar *) injection e as <-. apply mkApps_rel; [reflexivity|exact hs].
+    - (* tEvar *)
+      destruct (obind_inv _ _ _ e) as [l' [_ e1]]. injection e1 as <-.
+      apply mkApps_rel; [reflexivity|exact hs].
+    - (* tSort *) injection e as <-. apply mkApps_rel; [reflexivity|exact hs].
+    - (* tProd *)
+      destruct (obind_inv _ _ _ e) as [A' [eA e1]]. destruct (obind_inv _ _ _ e1) as [B' [eB e2]].
+      injection e2 as <-. apply mkApps_rel; [|exact hs]. cbn.
+      have hA := abs_nil IHt1 eA ha.
+      assert (hB : forall a, interp g v (scons a Ea) B' ≡ interp g v (scons a Eo) t2).
+      { intros a. exact (abs_nil IHt2 eB (agree_up _ _ _ a a (eqS_refl a) ha)). }
+      destruct Sort.is_propositional.
+      + apply propPi_ext; [exact hA|intros a _; exact (hB a)].
+      + apply setPi_ext; [exact hA|intros a _; exact (hB a)].
+    - (* tLambda *)
+      destruct (obind_inv _ _ _ e) as [A' [eA e1]]. destruct (obind_inv _ _ _ e1) as [B' [_ e2]].
+      destruct (obind_inv _ _ _ e2) as [b' [eb e3]].
+      injection e3 as <-. apply mkApps_rel; [|exact hs]. cbn.
+      destruct Sort.is_propositional; [reflexivity|].
+      apply lam_ext; [exact (abs_nil IHt1 eA ha)|].
+      intros a _. exact (abs_nil IHt3 eb (agree_up _ _ _ a a (eqS_refl a) ha)).
+    - (* tLetIn *)
+      destruct (obind_inv _ _ _ e) as [b' [eb e1]]. destruct (obind_inv _ _ _ e1) as [B' [_ e2]].
+      destruct (obind_inv _ _ _ e2) as [t' [et e3]]. destruct (obind_inv _ _ _ e3) as [T' [_ e4]].
+      injection e4 as <-. apply mkApps_rel; [|exact hs]. cbn.
+      exact (abs_nil IHt3 et (agree_up _ _ _ _ _ (abs_nil IHt1 eb ha) ha)).
+    - (* tApp *)
+      destruct (obind_inv _ _ _ e) as [A' [_ e1]]. destruct (obind_inv _ _ _ e1) as [B' [_ e2]].
+      destruct (obind_inv _ _ _ e2) as [v' [ev e3]].
+      destruct IHt3 as [IHu].
+      match goal with |- _ ≡ interp _ _ _ (mkApps (tApp ?na ?sA ?sB _ _ _ _) _) =>
+        refine (IHu k _ r Eo Ea (mk_app_annot na sA sB t1 t2 t4 :: so) e3 ha _) end.
+      constructor; [|exact hs]. split; [reflexivity|]. constructor. exact (abs_nil IHt4 ev ha).
+    - (* tConst *) injection e as <-. apply mkApps_rel; [reflexivity|exact hs].
+    - (* tInd *)
+      destruct (obind_inv _ _ _ e) as [l' [el e1]]. injection e1 as <-.
+      apply mkApps_rel; [|exact hs]. cbn. apply fequal. exact (abs_list_sem _ _ _ _ _ X el ha).
+    - (* tConstruct *)
+      destruct (obind_inv _ _ _ e) as [l' [el e1]]. injection e1 as <-.
+      apply mkApps_rel; [|exact hs]. cbn. apply fequal. exact (abs_list_sem _ _ _ _ _ X el ha).
+    - (* tCase *)
+      destruct (obind_inv _ _ _ e) as [pars' [epars e1]]. destruct (obind_inv _ _ _ e1) as [inds' [_ e2]].
+      destruct (obind_inv _ _ _ e2) as [ret' [_ e3]]. destruct (obind_inv _ _ _ e3) as [c' [ec e4]].
+      destruct (obind_inv _ _ _ e4) as [brs' [ebrs e5]].
+      injection e5 as <-. apply mkApps_rel; [|exact hs].
+      rw !interp_tCase. cbn [psort]. destruct Sort.is_propositional; [reflexivity|].
+      destruct X as [hpars _].
+      have hpv := abs_list_sem _ _ _ _ _ hpars epars ha.
+      have hc := abs_nil IHt ec ha.
+      refine (trans (case_val_args g v Ea _ _ brs' _ _ _ _ hpv hc) _).
+      unfold case_val. apply fequal. apply mapi_rec_All2.
+      have h2 := map_option_out_map_inv _ _ _ ebrs.
+      eapply All2_impl; [exact (All2_All_mix_left X0 h2)|].
+      intros br br'' [[_ hb] hbr]. destruct (obind_inv _ _ _ hbr) as [b' [eb e6]].
+      injection e6 as <-. constructor. intros j. cbn.
+      exact (abs_nil hb eb (agree_ctx _ _ _ _ _ _ (eqS_refl _) ha)).
+    - (* tProj *)
+      destruct (obind_inv _ _ _ e) as [pars' [_ e1]]. destruct (obind_inv _ _ _ e1) as [c' [ec e2]].
+      injection e2 as <-. apply mkApps_rel; [|exact hs]. cbn.
+      destruct Sort.is_propositional; [reflexivity|].
+      exact (fequal (fun x => dnth _ (psnd x)) (abs_nil IHt ec ha)).
+    - (* tFix *)
+      destruct (obind_inv _ _ _ e) as [m' [em e1]]. injection e1 as <-.
+      apply mkApps_rel; [|exact hs]. rw !interp_tFix.
+      have h2 := map_option_out_map_inv _ _ _ em.
+      have hlen := All2_length h2. rw -hlen.
+      have h3 := All2_All_mix_left X h2.
+      apply fix_val_ext.
+      + unfold fix_tys. apply map_All2S. eapply All2_impl; [exact h3|].
+        intros d d' [[hty _] hd]. destruct (obind_inv _ _ _ hd) as [ty [ety e2]].
+        destruct (obind_inv _ _ _ e2) as [bo [_ e3]]. injection e3 as <-. constructor. cbn.
+        exact (abs_nil hty ety ha).
+      + unfold fix_bods. rw -hlen. apply nth_map_All2. eapply All2_impl; [exact h3|].
+        intros d d' [[_ hbo] hd]. destruct (obind_inv _ _ _ hd) as [ty [_ e2]].
+        destruct (obind_inv _ _ _ e2) as [bo [ebo e3]]. injection e3 as <-. constructor.
+        intros vals. cbn. exact (abs_nil hbo ebo (agree_ctx _ _ _ _ _ _ (eqS_refl _) ha)).
+    - (* tCoFix *)
+      destruct (obind_inv _ _ _ e) as [m' [_ e1]]. injection e1 as <-.
+      apply mkApps_rel; [reflexivity|exact hs].
+    - (* tPrim *)
+      destruct (obind_inv _ _ _ e) as [p' [_ e1]]. injection e1 as <-.
+      apply mkApps_rel; [reflexivity|exact hs].
+  Qed.
+End AbsSem.
 
 End ModelFix.
