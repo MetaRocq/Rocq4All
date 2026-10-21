@@ -100,6 +100,8 @@ theories/PCUICPositivitySkeleton.v
 theories/PCUICRecursiveSkeleton.v
 theories/PCUICGuardAnnotationInterface.v
 theories/PCUICCaseAnnotationSkeleton.v
+theories/PCUICCaseCacheRepair.v
+theories/TemplateContextErasureCoherence.v
 theories/PCUICUncheckedGuardAnnotations.v
 theories/TemplateRecursiveCompatibilityTests.v
 theories/PCUICPositivityCheck.v
@@ -188,6 +190,8 @@ theories/TemplateConversionSplitNeutrals.v
 theories/TemplateConversionSplitTypes.v
 theories/TemplateConversionSplitValues.v
 theories/TemplateConversionSplitTotality.v
+theories/TemplateEnvironmentConversionTransport.v
+theories/TemplateErasureTelescopeTransport.v
 theories/TemplateDirectCheck.v
 theories/TemplateDirectCheckHeads.v
 theories/TemplateDirectCheckProjection.v
