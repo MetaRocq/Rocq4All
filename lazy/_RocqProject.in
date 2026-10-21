@@ -90,3 +90,4 @@ theories/ValueDriverSoundD.v
 theories/ValueDriverSoundE.v
 theories/ValueDriverSoundF.v
 theories/ValueDriverVerdict.v
+theories/ValueDriverEager.v
