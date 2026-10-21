@@ -215,6 +215,14 @@ Definition case_head (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il) (sc : tval
 
 Definition frozen (ci : IL.cinfo) : bool := snd (LazyFront.tb_ind_of T (IL.ci_ind_i ci)).
 
+(** The domain of an under-applied λ-nest ([Tpap]): a suspension of the
+    domain of the value's READBACK code (closed), not of the code's
+    domain over the arguments and the environment (DEPARTURE, packet
+    §13: the witness of the domain is then the held term's own domain;
+    the arguments' forced state is not shared with the domain). *)
+Definition pap_dom (v : tvalue) : tvalue :=
+  match LazyReadback.trbw v with Some (IL.Ilam _ A _) => vsusp A [] | _ => Tbot end.
+
 Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tvalue * list (vframe tvalue) :=
   match v with
   | Taccu a args =>
@@ -248,14 +256,14 @@ Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tva
       match f, skip with
       | Tclos t rho, false =>
           match LazyReadback.drop_lams #|args| t with
-          | IL.Ilam na A b => (HLambda na (vsusp A (List.rev args ++ rho)) v, acc)
+          | IL.Ilam na _ _ => (HLambda na (pap_dom v) v, acc)
           | _ => (vdummy, acc)
           end
       | Tfix mfix rho i, true =>
           match nth_error mfix i with
           | Some d =>
               match LazyReadback.drop_lams #|args| (IL.fd_body d) with
-              | IL.Ilam na A b => (HLambda na (vsusp A (List.rev args ++ tfix_env_from mfix rho #|mfix|)) v, acc)
+              | IL.Ilam na _ _ => (HLambda na (pap_dom v) v, acc)
               | _ => (vdummy, acc)
               end
           | None => (vdummy, acc)
@@ -378,6 +386,16 @@ Proof.
   intros H. pose proof H as H'. rewrite LazyReadbackFacts.trbw_clos in H'.
   destruct (LazyReadback.trbws rho) as [es|] eqn:E; [|discriminate]. injection H' as <-.
   apply (head_lam na A b es rho E). exact (dec_val P d _ _ H).
+Qed.
+
+(** The head of an under-applied λ-nest, from its readback (a stripped
+    λ-code). *)
+Lemma head_pap na v A b : LazyReadback.trbw v = Some (IL.Ilam na A b) -> IL.strip A = A ->
+  xdecode_head dec d (HLambda na (pap_dom P v) v) = Some (img (IL.Ilam na A b)).
+Proof.
+  intros H HA. cbn [xdecode_head]. unfold pap_dom. rewrite H.
+  rewrite (dec_susp P d A [] [] eq_refl). unfold ILDecode.dsubst. rewrite IL.isubst_nil, HA.
+  unfold xdecode_closure. rewrite (dec_val P d v _ H). reflexivity.
 Qed.
 
 Lemma dec_fix_vals_gen rho es m : LazyReadback.trbws rho = Some es -> forall l,
@@ -697,7 +715,13 @@ Proof.
     cbn [vspine fst snd]. rewrite Ed. cbn [fst snd]. exists (trans s). split; [|reflexivity].
     rewrite Ed in Hy0.
     pose proof (LazyReadbackFacts.trbws_app _ _ _ _ (trbws_rev args xs Exs) Ees) as Eenv.
-    rewrite (head_lam P d na A b _ _ Eenv _ (dec_val P d _ _ (eq_trans Hy (f_equal Some (eq_sym Hy0))))).
+    rewrite ILStepCalc.dsubst_lam in Hy0.
+    assert (HA : IL.strip (ILDecode.dsubst (List.rev xs ++ es) 0 A) = ILDecode.dsubst (List.rev xs ++ es) 0 A).
+    { assert (Es : IL.strip (ts 0 (trans s)) = ts 0 (trans s)) by apply LazyReflect.strip_tr.
+      pose proof (eq_trans Hy (f_equal Some (eq_sym Hy0))) as E1.
+      assert (E2 : ts 0 (trans s) = IL.Ilam na _ _) by (apply some_eq; rewrite <- Hy; exact E1).
+      rewrite E2 in Es. cbn [IL.strip] in Es. injection Es as Es _. exact Es. }
+    rewrite (head_pap P d na _ _ _ (eq_trans Hy (f_equal Some (eq_sym Hy0))) HA).
     f_equal. rewrite Hy0. exact (back_s hs HL).
   - destruct Hpap as (df & Edf & Hsk). destruct skip.
     + destruct Hsk as (_ & _ & _ & (a & Ea & _) & Har).
@@ -709,7 +733,13 @@ Proof.
       cbn [vspine fst snd]. rewrite Edf, Ed. cbn [fst snd]. exists (trans s). split; [|reflexivity].
       rewrite Ed in Hy0.
       pose proof (LazyReadbackFacts.trbws_app _ _ _ _ (trbws_rev args xs Exs) (trbws_fix_env_dec mfix rho es Ees)) as Eenv.
-      rewrite (head_lam P d na A b _ _ Eenv _ (dec_val P d _ _ (eq_trans Hy (f_equal Some (eq_sym Hy0))))).
+      rewrite ILStepCalc.dsubst_lam in Hy0.
+      assert (HA : IL.strip (ILDecode.dsubst (List.rev xs ++ LazyReadback.fix_env_dec mfix es) 0 A) = ILDecode.dsubst (List.rev xs ++ LazyReadback.fix_env_dec mfix es) 0 A).
+      { assert (Es : IL.strip (ts 0 (trans s)) = ts 0 (trans s)) by apply LazyReflect.strip_tr.
+        pose proof (eq_trans Hy (f_equal Some (eq_sym Hy0))) as E1.
+        assert (E2 : ts 0 (trans s) = IL.Ilam na _ _) by (apply some_eq; rewrite <- Hy; exact E1).
+        rewrite E2 in Es. cbn [IL.strip] in Es. injection Es as Es _. exact Es. }
+      rewrite (head_pap P d na _ _ _ (eq_trans Hy (f_equal Some (eq_sym Hy0))) HA).
       f_equal. rewrite Hy0. exact (back_s hs HL).
     + cbn [vspine fst snd].
       destruct (LazyReadback.trbw (Tfix mfix rho i)) as [yf|] eqn:Ef; [|discriminate]. apply some_eq in Hy0.

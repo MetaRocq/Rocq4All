@@ -58,7 +58,11 @@ Definition case_code (pred : tvalue)
   | _ => None
   end.
 
-(** One frame re-run on a head. *)
+(** One frame re-run on a head.  [FCase] (run 7): the case code carried
+    by the predicate closure, its environment replaced by its READBACK
+    codes (closed), run on the new head alone (DEPARTURE, packet §13: the
+    case's environment is re-suspended, not shared; the witness of the
+    plugged case is then built from the frame's own terms). *)
 Definition plug_frame (Fr : vframe tvalue) (h : tvalue) : tvalue :=
   match Fr with
   | FApp args => apply F mr n G h args
@@ -66,7 +70,11 @@ Definition plug_frame (Fr : vframe tvalue) (h : tvalue) : tvalue :=
   | FFix fp => apply F mr n G fp [h]
   | FCase _ _ _ _ _ pred _ =>
       match case_code pred with
-      | Some (ci, pars, pr, brs, rho) => whnf F mr n G (IL.Icase ci pars pr (IL.Irel #|rho|) brs) (rho ++ [h])
+      | Some (ci, pars, pr, brs, rho) =>
+          match LazyReadback.trbws rho with
+          | Some es => whnf F mr n G (ILDecode.dsubst es 0 (IL.Icase ci pars pr (IL.Irel #|rho|) brs)) [h]
+          | None => Tbot
+          end
       | None => Tbot
       end
   end.
@@ -90,8 +98,8 @@ Proof.
   destruct Fr as [args|ci u pars pinv pn pred brs|p|fp]; cbn [plug_frame].
   - apply ILLazyMono.apply_mono; [exact Hn|exact HG|exact Hh|apply tles_refl].
   - destruct (case_code pred) as [[[[[ci' pars'] pr'] brs'] rho]|]; [|constructor].
-    unfold whnf. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono; [exact Hn|exact HG| |constructor].
-    apply ILLazyMono.tles_app; [apply tles_refl|exact (tles_one _ _ Hh Hb)].
+    destruct (LazyReadback.trbws rho) as [es|]; [|constructor].
+    unfold whnf. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono; [exact Hn|exact HG|exact (tles_one _ _ Hh Hb)|constructor].
   - unfold whnf. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono; [exact Hn|exact HG|exact (tles_one _ _ Hh Hb)|constructor].
   - apply ILLazyMono.apply_mono; [exact Hn|exact HG|apply tle_refl|exact (tles_one _ _ Hh Hb)].
 Qed.

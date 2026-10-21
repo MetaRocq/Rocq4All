@@ -245,7 +245,11 @@ End Env.
     instance may define it as such").  It mentions [apply], [fresh] and
     [holds] only — not the driver's comparison (the reviewer's
     non-circularity check).  [closure_enter_holds] and
-    [closure_subst_holds] are then its two projections; the content is
+    [closure_subst_holds] are then its two projections.  A third,
+    instance-internal clause (run 7, for [plug_holds]): the closure's
+    readback, its [#|Δ|] binders dropped, is the canonical code of [b]
+    at depth [#|Δ|] (the plugged case's witness code is built from it,
+    packet §13).  The content is
     [view_holds]' obligation to establish it for each closure the view
     builds (λ bodies, Π codomains, block bodies, case predicates and
     branches). *)
@@ -261,7 +265,10 @@ Definition vholds_clos {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.E
   (forall n vs ts C v', Forall2 (fun v t => vholds Σ decls P Γ v t) vs ts ->
      subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
      vapply n P c vs = Some v' ->
-     ∥ vorigin (Σ := Σ) (declarations := decls) P Γ (subst0 (List.rev ts) b) C v' ∥).
+     ∥ vorigin (Σ := Σ) (declarations := decls) P Γ (subst0 (List.rev ts) b) C v' ∥) /\
+  (exists U, LazyReadback.trbw c = Some U /\
+     LazyReadback.drop_lams #|Δ| U =
+       LazyFront.trans_at decls (vtbd P #|Γ|) (LazyFront.front_level decls) LazyFront.strict_policy #|Δ| (trans b)).
 
 Section Clos.
 Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
@@ -278,6 +285,6 @@ Theorem closure_subst_holds : spec_env (Σ := Σ) (declarations := declarations)
   subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
   vapply n P c vs = Some v' ->
   ∥ vorigin (Σ := Σ) (declarations := declarations) P Γ (subst0 (List.rev ts) b) C v' ∥.
-Proof. intros _ n P Γ Δ c b vs ts C v' [_ H]. exact (H n vs ts C v'). Qed.
+Proof. intros _ n P Γ Δ c b vs ts C v' [_ [H _]]. exact (H n vs ts C v'). Qed.
 
 End Clos.
