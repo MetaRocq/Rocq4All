@@ -138,3 +138,18 @@ Members used, by group:
   the singleton step also answers "stuck" on a non-proof field, as the base does.
 - unified-import after 203f5fd71 (9269d55a1 and its ancestors).
 - LazyValueM is complete (lv-V3L), so nothing of it is missing.
+
+## Re-rebase onto unified-import b3da157c7 (branch `lv-final-rebased2`)
+
+`unified-import` moved 12 commits after the first rebase (export/JSON
+pipeline, WP5–WP10: export/, pipeline/, tools/lean-template-import,
+safechecker TemplateExport*).  `lv-final-rebased` was rebased again with
+`--rebase-merges --onto b3da157c7 203f5fd71`; rerere replayed every earlier
+resolution, no new conflict, all 63 merges kept.  Check: the diff
+`lv-final-rebased..lv-final-rebased2` touches exactly the files of
+`203f5fd71..b3da157c7` with the same added/removed lines.  Rebuilt from
+scratch (`./configure.sh local`, `make -j8 all`, 29 min, exit 0).
+`Print Assumptions` of `TemplateConversionCompleteness.template_direct_verdict`,
+`template_direct_verdict_eager` and `template_direct_verdict_lazy`: 36 each,
+identical sets (non-primitive: guard_checking, guard_checking_correct,
+proof_irrelevance).
