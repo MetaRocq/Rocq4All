@@ -327,7 +327,19 @@ machine rows.
   inductive/constructor has no `FApp` frame), `holds_conv_ctx` (held in
   a convertible program context: V4's product case), `closure_subst_holds`
   (k-ary instantiation along a `subslet`; `closure_inst_holds` dropped
-  as its k = 1 instance).  `inject_holds` takes `subslet Σ Γ ts Ξ` and
+  as its k = 1 instance).  **v6.4** (WP-V3 run 2, `WP-V2.md` §9; user's
+  brief of 2026-10-21): `view_means` takes `spec_env`; **G12** decided —
+  the cofixpoint-under-projection step moves from `unfold1` into `whnf`
+  (the kernel's `knr` `FCoFix` row under `Zproj`), so every weak head is
+  `head_exposed` (no cofix under proj at the bottom), `unfold1` is δ only
+  and V4's loop and V3's `unfold1_rigid` get simpler; the instance's front
+  end must allocate the encoding atoms of every component of a mutual
+  cofixpoint block (WP-M-d).  **No `DeepNormalizationIn`/comparison
+  hypotheses in any clause** (the `conv_env` idea is dropped): ValueSpec
+  is an internal proof interface; the review surface is the final theorem
+  `template_direct_verdict_value` (the old driver's statement) and its
+  `Print Assumptions`.  The metatheory the `holds` route needs is proved
+  (WP-M-a..d below), not assumed.  `inject_holds` takes `subslet Σ Γ ts Ξ` and
   `typing (Γ,,,Ξ) t T` (G10).  Totality is one clause, `load_total`, for
   the loaded goals relative to the load fuel, with `wf_local Σ Γ`
   (G8/G9); `whnf_total`/`apply_total` are gone (no verdict theorem
@@ -563,6 +575,92 @@ step (`plug_holds`, `make_projections` as the rule), consecutive `FApp`
 frames normalised, `HInd`/`HConstruct` with arbitrary frames.
 *Estimate:* 3–4 days.  *Reviewer (both):* the functor never unfolds `L`'s
 parameters; no `decode` in the extracted block; the oracle quantified.
+
+### WP-M — the metatheory of the `holds` route (unblocks V3's ascription)
+
+V3's instance (lv-V2 `11f4a9742`, packet §9) carries the invariant as a
+componentwise annotated reduction: a witness `r` with `r →*a t`
+(`red1a`'s reflexive-transitive closure, componentwise on a weak-head
+spine), and the verdict theorems must not gain hypotheses.  Four lemma
+packages are missing from Rocq4All; each is one Opus run on `lazy/`
+(or `pcuic/` where the statement is generic), no `Admitted`, no new
+`Axiom`, `Print Assumptions` ⊆ the driver set, a packet
+`lazy/gates/WP-M-x.md`.  Common hypotheses: `wf Σ`, `Property1 Σ`;
+typing of the terms involved is always available (the invariant's
+witnesses are typed).  V3 writes the exact statements it needs into
+each packet before the run starts.
+
+**WP-M-a — `red1a` under `lift`** (for `holds_lift`).
+`lazy/theories/Red1aLift.v`: `red1a_lift : red1a Σ Γ t u -> red1a Σ
+(Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u)` for assumption-only Δ (and the
+general `lift n k` under a context insertion), by induction on `red1a`:
+the head rules through `PCUICLiftSubst`'s commutations (β/ζ via
+`distr_lift_subst`, δ-rel via the shifted context lookup, ι through
+`iota_red`/`expand_lets`, fix/cofix via `unfold_fix`/`unfold_cofix` and
+`fix_subst` under lift), the congruences via the binder contexts
+(`case_predicate_context`/`case_branch_context`/`fix_context` under lift,
+as `PCUICWeakeningConv` does for `cumulSpec0`); then `reds_a_lift` and
+the componentwise spine form.  *Acceptance:* the lemmas with V3's
+statements.  *Estimate:* 1–1.5 days.  Depends on: nothing.  Parallel
+with V3, V4'.
+
+**WP-M-b — `red1a` under a mixed, reducing substitution** (for
+`inject_holds`, `closure_subst_holds`).  `red1a` reduces erased positions
+only, so `subst0 ss t` does not reduce to `subst0 ts t` when a variable
+occurs in an annotation.  `lazy/theories/Red1aSubst.v`: (i) the MIXED
+substitution `msubst ss ts k t` (`ss` at erased occurrences, `ts` at
+annotation occurrences) with `msubst ss ss = subst0 ss` and `trans (msubst
+ss ts 0 t) = Ast.subst (map trans ss) 0 (trans t)`; (ii) `reds_a_msubst :
+Forall2 (reds_a Σ Γ) ss ts -> reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts
+t)`, by induction on `t` with `red1a`'s congruences (binder cases under
+the substituted contexts); (iii) the REPLACEMENT typing lemma: `typing Σ
+Γ (msubst ss ts 0 t) T'` from `typing Σ (Γ ,,, Ξ) t T`, `subslet Σ Γ ts
+Ξ` and `Forall2 (cumulSpec0 … Conv) ss ts` — beyond `typing_subst_congr`
+(`PCUICSubstCongr`, which replaces uniformly), by the typing induction
+with the annotation positions kept at `ts` (`conversion_retype`/
+`typing_unique_path` move the types).  *Acceptance:* (i)–(iii) with V3's
+statements; the `k = 1`, `Ξ = [vass na s A]` instance checked against
+V4's codomain case.  *Estimate:* 3–4 days (two runs: (i)+(ii), then
+(iii)).  Depends on: nothing.  Parallel with M-a, V3, V4'.
+
+**WP-M-c — the reduction's context carried existentially** (for
+`holds_conv_ctx`, and `ra_rel` under let-bodies that differ by
+conversion).  `lazy/theories/Red1aCtx.v`: the invariant's witness
+reduction lives in SOME program context `Γr` with `conv_ctx Σ Γ Γr`
+(both `ctx_ok`); lemmas: a `reds_a` chain at `Γr` between typed terms
+gives, at `Γ`, typing of both ends (`context_conversion_typing`,
+`PCUICContextConversionTyp.v:889`) and `cumulSpec0 … Γ Conv r t A`
+(`cumulSpec0`'s context conversion in the same file) — what the
+consumers of `holds_means`/`whnf_holds` need at `Γ`; `conv_ctx`
+transitive and preserved by `,, vass` and by assumption extensions
+(specialise the `cumul_ctx_pb` lemmas).  Then V3's `holds_conv_ctx` is a
+repack.  *Acceptance:* the lemmas; `holds_conv_ctx` closed.  *Estimate:*
+1–1.5 days.  Depends on: nothing.  Parallel with M-a/M-b.
+
+**WP-M-d — G12's front-end change** (for `whnf`'s cofixpoint step on
+mutual blocks).  `LazyFront.v`'s `leaves_at`/`closure` allocate the
+encoding atom `ACofix meta i` of the OCCURRING index only; the step
+`cumul_cofix_proj` substitutes the whole block (`cofix_subst`), so the
+unfolded body needs the encoding atoms of every component `j < #|mfix|`.
+Change: `leaves_at` emits `Latom (ACofix meta j)` for all `j` (inert
+atoms, no body; `atom_body`/`trans_at` unchanged); D2's `front_ok`/
+`lazy_front_total` and D3's `il_to_tterm` clauses for `ACofix` re-checked
+(a component's atom applied to the block's types and bodies reads back as
+`tCoFix mfix j`); then the instance's `whnf` cofixpoint loop
+(`unfold_cofix` on values: the body closure applied to the `#|mfix|`
+component encodings, re-plugged under `FProj`) with its origin
+(`cofix_projection_comparison_sound`, E1).  *Acceptance:* `make lazy`
+green with D1–D4/E1 unchanged in statement; B1's tests extended with a
+mutual cofixpoint under a projection; V3's `whnf_holds` cofix case.
+*Estimate:* 1.5–2 days.  Depends on: nothing on the proof side; V3
+consumes it.  Parallel with M-a/b/c.
+
+**Schedule of the M wave (with V3's remaining clauses and V4'):** three
+executors: (1) M-b (the longest); (2) M-a, then M-c; (3) M-d, then V3's
+remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
+`unfold1_*`, `load_total`, the ascription).  V4' (the v6 port of the
+driver) runs in parallel from the start: it consumes `ValueSpec.v` only.
+The ascription `LazyValueM <: VALUE_ENGINE` lands after M-b.
 
 ### WP-V5 — driver completeness and fuel consistency
 
