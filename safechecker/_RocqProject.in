@@ -168,6 +168,7 @@ theories/TemplateRecursiveAliasPositivityTests.v
 theories/TemplateEtaSPropTests.v
 theories/TemplateSortReaderTests.v
 theories/TemplateUnboundedCheckerTests.v
+theories/TemplateExportPipelineTests.v
 
 theories/PCUICSafeConversionAttemptTests.v
 

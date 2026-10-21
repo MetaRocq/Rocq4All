@@ -82,9 +82,9 @@ expect lean_def_after_header sprop "PARSE ERROR" tests/out/lean_def_after_header
 { cat $add; echo "$lean_def"; } > tests/out/lean_def_at_end.ndjson
 expect lean_def_at_end sprop "PARSE ERROR" tests/out/lean_def_at_end.ndjson
 
-# The Lean fixtures are another dialect (they fail at the meta line).
+# The Lean fixtures are another dialect: declined under --rocq.
 for f in fixtures/lean/*.ndjson; do
-  expect "lean_$(basename "$f" .ndjson)" sprop "PARSE ERROR" "$f"
+  expect "lean_$(basename "$f" .ndjson)" rocq DECLINED "$f"
 done
 
 echo "failures: $failures"

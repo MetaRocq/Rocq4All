@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Extraction of the export, check, print pipeline
+(** * Extraction of the import, check, print pipeline
 
     The fork selects exactly one propositional sort per [checker_flags]
     ([config]): [sprop_checker_flags] has [SProp] and no [Prop],
@@ -7,13 +7,20 @@
     with either, chosen per run ([main.ml]: [--sprop], the default, or
     [--prop]):
 
-    - [--sprop] runs [run_checker_sprop], that is [checker_main_bounded
+    - [--sprop] runs [run_checker_sprop], that is [unified_main_bounded
       (cf := sprop_checker_flags) executable_sprop_resources infinite_fuel];
-    - [--prop] runs [run_checker_prop], that is [checker_main_bounded
+    - [--prop] runs [run_checker_prop], that is [unified_main_bounded
       (cf := prop_checker_flags) executable_prop_resources infinite_fuel].
 
-    [checker_main_bounded_sound], generic in the flags and the resources, is
-    the specification of both.  What they trust beyond the Rocq theorem:
+    Both read either dialect ([ImportUnified.import_env]: a [rocq4all]
+    file or a Lean export, detected by its meta line).
+    [unified_main_bounded_sound], generic in the flags and the resources,
+    is the specification of both.  Their last argument is the definedness
+    of [import_env s] (partial because the translation of a Lean export may
+    not terminate); it is a proof, and extraction erases it: the extracted
+    [unified_main_bounded] evaluates [(import_env s).value __], and a run
+    that does not terminate gives no verdict.  What
+    they trust beyond the Rocq theorem:
 
     - [executable_sprop_resources] and [executable_prop_resources]: the
       metatheoretic hypotheses of [TemplateQuoteCheck] (injectivity,
@@ -24,16 +31,27 @@
     - [infinite_fuel], a parameter realized by the cyclic natural
       [let rec f = S f in f].  The checker only consumes fuel by matching on
       it, so a terminating run peels finitely many [S] and agrees with
-      [checker_main_bounded] at that finite fuel, where the theorem applies;
+      [unified_main_bounded] at that finite fuel, where the theorem applies;
     - Rocq's extraction, the OCaml realizations of [bool], [list], [option],
       [byte] (as [char]) and of the primitive integers, floats and strings,
       and the shell [main.ml], which converts OCaml strings to bytestrings.
 
+    The other entry points have no theorem and cannot accept: [reprint]
+    prints a file back in its dialect ([ImportUnified.reprint]),
+    [detect_dialect] serves the shell's [--rocq]/[--lean], and
+    [bisect_sprop]/[bisect_prop] locate the first declaration whose prefix
+    the checker rejects.
+
     [Inputs.v] holds the test inputs and the extraction command. *)
+From Partial Require Import Util Partial.
 From MetaRocq.Utils Require Import utils bytestring.
-From MetaRocq.Common Require Import config.
-From MetaRocq.SafeChecker Require Import TemplateQuoteCheck
-  TemplateUnboundedChecker TemplateExportPipeline.
+From MetaRocq.Common Require Import config Kernames.
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateEnvCheck
+  TemplateIndCheck TemplateUnboundedChecker TemplateExportPipeline.
+From MetaRocq.Export Require LeanTranslate ImportUnified.
+Import LeanTranslate(import_result(..)).
+Import ImportUnified(dialect(..), detect_dialect, import_env, reprint).
 From Stdlib Require Extraction ExtrOcamlBasic ExtrOcamlChar ExtrOCamlInt63
   ExtrOCamlFloats ExtrOCamlPString.
 
@@ -48,7 +66,60 @@ Definition executable_prop_resources : environment_resources prop_checker_flags 
 Parameter infinite_fuel : nat.
 Extract Constant infinite_fuel => "let rec f = Datatypes.S f in f".
 
-Definition run_checker_sprop (s : string) : checker_outcome :=
-  checker_main_bounded executable_sprop_resources infinite_fuel s.
-Definition run_checker_prop (s : string) : checker_outcome :=
-  checker_main_bounded executable_prop_resources infinite_fuel s.
+Definition run_checker_sprop (s : string) : defined (import_env s) -> checker_outcome :=
+  unified_main_bounded executable_sprop_resources infinite_fuel s.
+Definition run_checker_prop (s : string) : defined (import_env s) -> checker_outcome :=
+  unified_main_bounded executable_prop_resources infinite_fuel s.
+
+(** ** Bisection (diagnostics only)
+
+    The declarations of [Σ] are newest first; [prefix Σ k] keeps the [k]
+    oldest.  The binary search keeps a [lo] whose prefix is accepted (the
+    empty one, at first) and a [hi] whose prefix is rejected (the whole
+    environment), and returns the first rejected prefix length [k] with
+    the name of its newest declaration. *)
+Definition prefix (Σ : Ast.Env.global_env) (k : nat) : Ast.Env.global_env :=
+  let ds := Σ.(Ast.Env.declarations) in
+  {| Ast.Env.universes := Σ.(Ast.Env.universes);
+     Ast.Env.declarations := skipn (#|ds| - k) ds;
+     Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge) |}.
+
+Definition accepts {cf : checker_flags} (res : elaboration_resources cf)
+    (Σ : Ast.Env.global_env) : bool :=
+  match check_template_environment_bounded res Σ with
+  | Some _ => true
+  | None => false
+  end.
+
+Fixpoint bisect_search {cf : checker_flags} (res : elaboration_resources cf)
+    (Σ : Ast.Env.global_env) (steps lo hi : nat) : nat :=
+  match steps with
+  | 0 => hi
+  | S steps =>
+    if hi - lo <=? 1 then hi
+    else
+      let mid := Nat.div (lo + hi) 2 in
+      if accepts res (prefix Σ mid) then bisect_search res Σ steps mid hi
+      else bisect_search res Σ steps lo mid
+  end.
+
+Definition bisect {cf : checker_flags} (res : environment_resources cf) (s : string)
+    (h : defined (import_env s)) : option (nat * string) :=
+  match value (import_env s) h with
+  | ImportOk Σ =>
+    let res := resources_at_fuel res infinite_fuel in
+    let ds := Σ.(Ast.Env.declarations) in
+    if accepts res Σ then None
+    else
+      let k := bisect_search res Σ #|ds| 0 #|ds| in
+      match nth_error ds (#|ds| - k) with
+      | Some (kn, _) => Some (k, string_of_kername kn)
+      | None => None
+      end
+  | _ => None
+  end.
+
+Definition bisect_sprop (s : string) : defined (import_env s) -> option (nat * string) :=
+  bisect executable_sprop_resources s.
+Definition bisect_prop (s : string) : defined (import_env s) -> option (nat * string) :=
+  bisect executable_prop_resources s.

@@ -12,3 +12,5 @@ theories/LeanFormat.v
 theories/LeanTests.v
 theories/LeanQuotient.v
 theories/LeanTranslate.v
+theories/ImportUnified.v
+theories/ImportUnifiedTests.v

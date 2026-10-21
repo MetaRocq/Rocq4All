@@ -12,3 +12,9 @@ let of_bytestring (s : String.t) : string =
     | String.EmptyString -> Buffer.contents b
     | String.String (c, rest) -> Buffer.add_char b c; go rest in
   go s
+
+(* An extracted natural number as an OCaml integer (no overflow check: the
+   numbers converted are small counts). *)
+let int_of_nat (n : Datatypes.nat) : int =
+  let rec go acc = function Datatypes.O -> acc | Datatypes.S n -> go (acc + 1) n in
+  go 0 n
