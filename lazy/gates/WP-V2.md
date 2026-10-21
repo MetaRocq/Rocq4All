@@ -507,3 +507,67 @@ instance builds every value at `lp_F` (δ on), which is plan §2.2's
   `unfold1_holds` need the step's origin (`cumul_cofix_proj`, red1t's
   `rt_cofix_proj`).  Also `unfold1_mono`/`plug_mono`.  The
   `Module LazyValueM <: VALUE_ENGINE` ascription waits on G8–G11.
+
+## 9. WP-V3 run 2 (spec v6.3, `lazy-value` `8cca364bb` merged)
+
+New file `lazy/theories/ValueView.v`.  It is green, with no `Admitted`;
+Print Assumptions is the driver set.
+
+**Done.**
+- **The view on `tvalue`** (`vspine`/`vview`).  The accumulator nest is
+  flattened, innermost frame first.  Children are the values' own values,
+  suspensions of their codes in their environments (`vsusp`), or closures
+  of a body under its binders (`vclos`).  The return-clause closure
+  (`case_pred`) carries the whole case code in its first binder's domain,
+  so `plug` can re-run a case frame.  The structure follows `app_frame`
+  (C1).  A fixpoint stuck on an irrelevant recursive argument is a head
+  (FixRel), as in V1's draft.
+- **The spec's decode of a view over any decode** (`xdecode_*`, verbatim),
+  with equations for every head and the case frame (`dec_case_frame`,
+  `head_lam`/`head_fix`/`head_prod`, `cofix_split_ok`).
+- **`vspine_means`: the walk decodes, for every value shape.**  The
+  hypothesis is a well-formed forced value whose readback is the code of a
+  typed term.  Typing is used only for variable ranges, the cofix
+  encoding, and the scrutinee or recursive-argument subterms.
+- **`view_means_env`**: VL4 on held weak-head values, under `spec_env`
+  (`held_canon`: a held value's readback is the code of a typed term with
+  the held term's erasure).
+
+**Gap: `view_means` has no `spec_env` premise.**  My proof reads typing
+through `wf Σ` (`canon_ired`, `typed_rel`).  The instance can close it
+without a spec change: `holds` carries `∥ spec facts ∥ ∨ v is a fresh
+level`, since `fresh_holds` is the only producer without `spec_env`.
+Adding the premise to the clause is cleaner.
+
+**Remaining.**
+- **The `holds` refactor** to the reviewer's componentwise annotated
+  reduction (`r →*a t`).  It needs new `red1a` metatheory, none of which
+  exists:
+  1. `red1a` under `lift`, for `holds_lift`.
+  2. `red1a` under substitution with reducing substitutions, for
+     `inject_holds`.  `red1a` reduces erased positions only, so `subst0 ss t`
+     does NOT reduce to `subst0 ts t` when a variable occurs in an
+     annotation (the `A`/`B` of `tApp`, the codomain of `tLambda`, a
+     projection's `pars`).  The witness must instead be a MIXED
+     substitution (`s` at erased occurrences, `t` at annotation ones), and
+     its typing needs a replacement lemma beyond `typing_subst_congr`.
+  3. **`holds_conv_ctx`.**  Two contexts `Γ0`, `Γ0'` with the same erasure
+     (both `ctx_ok`) and different annotated let bodies make a `ra_rel`
+     step at `Γ` unreachable at `Γ'`.  The fix: the invariant
+     existentially carries the context of the reduction (`conv_ctx` to the
+     current one), with conversions moved by `context_conversion_typing`.
+  4. Componentwise inversion of `reds_a` on stuck spines.  A held
+     weak-head value must have no cofix under projection at a blocking
+     position, otherwise `ra_cofix_proj` breaks the inversion.  So `whnf`
+     should run the cofix-under-projection step itself (kernel `knr`).
+     That step needs the front end to allocate the encoding atoms
+     `ACofix meta j` for EVERY component of a mutual block.  WP-B1 only
+     allocates the occurring index (**G12**, a front-end change).
+- **Then the clauses:** `view_holds` (children at the annotated
+  subterms), `closure_enter_holds`/`closure_subst_holds` (`holds_clos` as
+  apply statements, proved for each closure kind), `plug_holds`, `vplug`
+  (definition from `case_pred`'s domain, `FFix`'s pap, `FProj`'s entry)
+  and `plug_mono`, `unfold1` at δ on (`Some None` once `whnf` runs the
+  cofix steps) with `unfold1_rigid` (the converse of `iflex_flex`) and
+  `unfold1_progress`, `load_total` (relative fuel, with `eval_halts`), and
+  the module ascription.
