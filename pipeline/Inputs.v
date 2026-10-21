@@ -20,7 +20,7 @@ From MetaRocq.Common Require Import config Kernames Universes BasicAst.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateEtaSPropTests.
-From MetaRocq.Export Require ExportJsonEnv ExportTests.
+From MetaRocq.Export Require ExportJsonEnv ExportTests ImportUnified.
 From MetaRocq.Pipeline Require Import Driver.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -159,6 +159,9 @@ Definition export_tests : list (string * string * string * string) :=
     test_environments.
 
 Set Extraction Output Directory "extracted".
-(* [Driver.run_checker_sprop] and [Driver.run_checker_prop] are the
+(* [Driver.run_checker_sprop] and [Driver.run_checker_prop] (with [reprint],
+   [detect_dialect], [Driver.bisect_sprop] and [Driver.bisect_prop]) are the
    executable's entry points, [export_tests] the test generator's. *)
-Separate Extraction run_checker_sprop run_checker_prop export_tests.
+Separate Extraction run_checker_sprop run_checker_prop ImportUnified.reprint
+  ImportUnified.detect_dialect
+  bisect_sprop bisect_prop export_tests.
