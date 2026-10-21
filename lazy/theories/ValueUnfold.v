@@ -338,3 +338,129 @@ Theorem unf_sound : forall n G v X w, gtab_ok F' mr glob G -> twf v -> tdec v X 
 Proof. rewrite <- Emr. exact unf_sound_mr. Qed.
 
 End Sound.
+
+(** ** 5. Declining (U2, U3) *)
+
+Section ReadbackFacts.
+Import LazyReadback.
+
+Lemma trbw_aid g : trbw_atom (TAid g) = Some (Iatom g).
+Proof. reflexivity. Qed.
+Lemma trbw_actor r : trbw_atom (TActor r) = Some (Ictor r).
+Proof. reflexivity. Qed.
+Lemma trbw_aclos v : trbw_atom (TAclos v) = trbw v.
+Proof. reflexivity. Qed.
+Lemma trbw_aapp v : trbw_atom (TAapp v) = trbw v.
+Proof. reflexivity. Qed.
+Lemma trbw_aproj p v : trbw_atom (TAproj p v) = match trbw v with Some t => Some (Iproj p t) | None => None end.
+Proof. reflexivity. Qed.
+
+End ReadbackFacts.
+
+Lemma dsubst_is_lam : forall es k t, is_lam t = true -> is_lam (dsubst es k t) = true.
+Proof. intros es k t H. destruct t; try discriminate. reflexivity. Qed.
+
+Section Decline.
+Variables (glob : nat -> il) (F F' : flags) (mr : mreadings) (gcode : nat -> il).
+Local Abbreviation twf := (ILLazyInv.twf F' mr glob).
+Local Abbreviation unf := (unf F F' mr gcode).
+Local Abbreviation iflex := (ValueOrigin.iflex F).
+
+Lemma lam_spine_not_iflex : forall t ts, is_lam t = true -> ~ iflex (mkIApps t ts).
+Proof.
+  intros t ts H. apply not_iflex_head. rewrite app_head_mkIApps. destruct t; try discriminate. reflexivity.
+Qed.
+
+Lemma lam_not_iflex : forall t, is_lam t = true -> ~ iflex t.
+Proof. intros t H. exact (lam_spine_not_iflex t [] H). Qed.
+
+Ltac flex_inv H :=
+  let Hi := fresh "Hi" in
+  pose proof (iflex_inv F _ H _ _ eq_refl ltac:(intros ? ? ?; unfold switch_term; discriminate)) as Hi;
+  unfold switch_term in Hi; cbn iota beta in Hi.
+
+Theorem unf_decline : forall n G v, twf v -> unf n G v = None ->
+  forall x, LazyReadback.trbw v = Some x -> ~ iflex x.
+Proof.
+  intros n G. fix IH 1. intros v Hw E x Hx Hfl.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|].
+  - rewrite LazyReadbackFacts.trbw_clos in Hx. destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
+    injection Hx as <-. inversion Hw as [? ? _ _ _ Hl| | | | | |]; subst.
+    exact (lam_not_iflex _ (dsubst_is_lam _ _ _ Hl) Hfl).
+  - inversion Hw as [|? ? ? Hf Hargs Hp| | | | |]; subst.
+    rewrite LazyReadbackFacts.trbw_pap in Hx. destruct (LazyReadback.trbws args) as [ts|] eqn:Ets; [|discriminate].
+    destruct f as [t rho|f0 a0 s0|mfix rho i|ope th|r np bt prho fs|na vA vB|a0 l0|]; cbn [pap_ok] in Hp; try contradiction.
+    + destruct Hp as (-> & _ & Hlt). destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
+      rewrite (proj2 (Nat.ltb_lt _ _) Hlt) in Hx. injection Hx as <-.
+      exact (lam_not_iflex _ (dsubst_is_lam _ _ _ (drop_lams_lam _ _ Hlt)) Hfl).
+    + destruct Hp as (d & Ed & Hs). destruct skip.
+      * destruct Hs as (_ & _ & _ & (a & Ea & _) & Hlt).
+        destruct (LazyReadback.trbws rho) as [es|]; [|discriminate]. rewrite Ed in Hx.
+        assert (Hr : fd_rarg d < length args) by (apply nth_error_Some; congruence).
+        rewrite (proj2 (Nat.ltb_lt _ _) Hr), (proj2 (Nat.ltb_lt _ _) Hlt) in Hx. cbn [andb] in Hx.
+        injection Hx as <-. exact (lam_not_iflex _ (dsubst_is_lam _ _ _ (drop_lams_lam _ _ Hlt)) Hfl).
+      * cbv beta iota in Hx. rewrite LazyReadbackFacts.trbw_fix in Hx.
+        destruct (LazyReadback.trbws rho) as [es|]; [|discriminate]. injection Hx as <-.
+        rewrite ILStepCalc.dsubst_fix in Hfl. flex_inv Hfl.
+        destruct Hi as (d' & a & Ed' & Ea & _). destruct (fix_dec_nth _ _ _ _ Ed') as (d0 & Ed0 & Hra).
+        rewrite Ed in Ed0. injection Ed0 as <-. rewrite Hra in Ea.
+        assert (Hlt : fd_rarg d < length ts) by (apply nth_error_Some; congruence). rewrite (LazyReadbackFacts.trbws_length _ _ Ets) in Hlt. lia.
+  - rewrite LazyReadbackFacts.trbw_fix in Hx. destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
+    injection Hx as <-. rewrite ILStepCalc.dsubst_fix in Hfl. change (Ifix ?m i) with (mkIApps (Ifix m i) []) in Hfl.
+    flex_inv Hfl. destruct Hi as (d & a & _ & Ea & _). destruct (fd_rarg d); discriminate.
+  - discriminate.
+  - rewrite LazyReadbackFacts.trbw_blk in Hx. destruct (LazyReadback.trbws prho); [|discriminate].
+    destruct (LazyReadback.trbws fs); [|discriminate]. injection Hx as <-.
+    revert Hfl. apply not_iflex_head. rewrite app_head_mkIApps. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_prod in Hx. destruct (LazyReadback.trbw vA); [|discriminate].
+    destruct (LazyReadback.trbw vB) as [[]|]; try discriminate. injection Hx as <-.
+    revert Hfl. apply not_iflex_head. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_accu in Hx. destruct (LazyReadback.trbw_atom a) as [ta|] eqn:Eta; [|discriminate].
+    destruct (LazyReadback.trbws args) as [ts|] eqn:Ets; [|discriminate]. injection Hx as <-.
+    inversion Hw as [| | | | | |? ? Ha Hargs]; subst.
+    destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0].
+    + cbn [unf] in E. destruct (f_delta F g) eqn:Ed; [discriminate|].
+      rewrite trbw_aid in Eta. injection Eta as <-. flex_inv Hfl. congruence.
+    + rewrite trbw_actor in Eta. injection Eta as <-.
+      revert Hfl. apply not_iflex_head. rewrite app_head_mkIApps. reflexivity.
+    + inversion Ha as [| |t rho _ Hc| | | | |]; subst. inversion Hc as [? ? _ _ _ Hl| | | | | |]; subst.
+      rewrite trbw_aclos, LazyReadbackFacts.trbw_clos in Eta.
+      destruct (LazyReadback.trbws rho) as [es|]; [|discriminate]. injection Eta as <-.
+      exact (lam_spine_not_iflex _ _ (dsubst_is_lam _ _ _ Hl) Hfl).
+    + rewrite LazyReadbackFacts.trbw_alet in Eta. destruct (LazyReadback.trbws env) as [es|]; [|discriminate].
+      injection Eta as <-. revert Hfl. apply not_iflex_head. rewrite app_head_mkIApps. reflexivity.
+    + inversion Ha as [| | | |r0 mfix rho i pre d Hr Hfn Hpre Ed Hlen Hst| | |]; subst.
+      cbn [unf] in E. destruct (unf n G r) as [r'|] eqn:Er; [destruct (is_bot r'); discriminate|].
+      rewrite LazyReadbackFacts.trbw_afix in Eta. destruct (LazyReadback.trbw r) as [tr|] eqn:Etr; [|discriminate].
+      cbv beta iota in Eta. rewrite LazyReadbackFacts.trbw_fix in Eta.
+      destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
+      destruct (LazyReadback.trbws pre) as [tpre|] eqn:Etpre; [|discriminate]. injection Eta as <-.
+      rewrite ILStepCalc.dsubst_fix in Hfl.
+      replace (mkIApps (Iapp (mkIApps (Ifix (ILStepCalc.fix_dec es mfix) i) tpre) tr) ts)
+        with (mkIApps (Ifix (ILStepCalc.fix_dec es mfix) i) (tpre ++ tr :: ts)) in Hfl
+        by (rewrite mkIApps_app; reflexivity).
+      flex_inv Hfl. destruct Hi as (d' & a & Ed' & Ea & Hfa).
+      destruct (fix_dec_nth _ _ _ _ Ed') as (d0 & Ed0 & Hra). rewrite Ed in Ed0. injection Ed0 as <-.
+      rewrite Hra, <- Hlen, <- (LazyReadbackFacts.trbws_length _ _ Etpre), nth_error_app2, Nat.sub_diag in Ea by lia.
+      cbn in Ea. injection Ea as <-. exact (IH r Hr Er tr Etr Hfa).
+    + inversion Ha as [| | | | |p0 sc0 Hsc Hnt Hpf| |]; subst.
+      cbn [unf] in E. destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|].
+      rewrite trbw_aproj in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+      injection Eta as <-. flex_inv Hfl. exact (IH sc Hsc Esc tsc Etsc Hi).
+    + inversion Ha as [| | | | | |ci0 pars0 pr0 sc0 brs0 env0 Hsc Hnt Hio Henv Hcl Hfx|]; subst.
+      cbn [unf] in E. destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|].
+      rewrite LazyReadbackFacts.trbw_aswitch in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+      destruct (LazyReadback.trbws env) as [es|]; [|discriminate]. injection Eta as <-.
+      flex_inv Hfl. exact (IH sc Hsc Esc tsc Etsc Hi).
+    + inversion Ha as [| | | | | | |na vA vB Hp]; subst.
+      rewrite trbw_aapp, LazyReadbackFacts.trbw_prod in Eta. destruct (LazyReadback.trbw vA); [|discriminate].
+      destruct (LazyReadback.trbw vB) as [[]|]; try discriminate. injection Eta as <-.
+      revert Hfl. apply not_iflex_head. rewrite app_head_mkIApps. reflexivity.
+  - discriminate.
+Qed.
+
+Corollary unf_progress : forall v x, twf v -> LazyReadback.trbw v = Some x -> iflex x ->
+  forall n G, unf n G v <> None.
+Proof. intros v x Hw Hx Hfl n G E. exact (unf_decline n G v Hw E x Hx Hfl). Qed.
+
+End Decline.
