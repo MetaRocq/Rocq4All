@@ -511,4 +511,81 @@ Proof.
       apply (cofix_unfold_nonco _ _ Hn'). exact (head_noncofix _ Hrc Hac Hnc HL).
 Qed.
 
+Lemma fix_rel_eq mfix i : forallb (fun df => rfrag Σ df.(B.dtype)) mfix = true ->
+  fix_rel_ok (fixmap Σ tb lvl 0 mfix) i = fix_rel_t mfix i.
+Proof.
+  intros Hf. unfold fix_rel_ok, fixmap, fix_rel_t, tred_fix_relevance. rewrite nth_error_map.
+  destruct (nth_error mfix i) as [df|] eqn:E; cbn; [|reflexivity].
+  unfold fd_rel_ok; cbn. apply nth_error_In in E. apply forallb_forall with (x := df) in Hf; [|exact E].
+  rewrite itele_binder_ts by exact Hf. destruct (tred_telescope_binder _ _) as [na|]; cbn; [|reflexivity].
+  unfold rel_ok_binder. destruct (binder_relevance na); reflexivity.
+Qed.
+
+Definition CP (t : T.term) : Prop :=
+  rfrag Σ t = true -> fo t = true -> Forall L (lv 0 t) ->
+  credex Tc ng (ts 0 t) = option_map (ts 0) (tcredex Σ t).
+
+Lemma igo_ts : forall args, Forall CP args -> forallb (rfrag Σ) args = true -> forallb fo args = true ->
+  Forall L (concat (map (lv 0) args)) ->
+  forall k, igo Tc ng (map (ts 0) args) k = option_map (map (ts 0)) (tgo Σ args k).
+Proof.
+  induction args as [|a args IH]; intros HC Hr Hf HL k; [destruct k; reflexivity|].
+  inversion HC as [|? ? Ha HCs]; subst.
+  cbn [forallb] in Hr, Hf. apply andb_prop in Hr as [Hra Hrs]. apply andb_prop in Hf as [Hfa Hfs].
+  cbn [map concat] in HL. apply Forall_app in HL as [HLa HLs].
+  destruct k as [|k]; cbn [igo tgo map].
+  - rewrite (Ha Hra Hfa HLa). destruct (tcredex Σ a); reflexivity.
+  - rewrite (IH HCs Hrs Hfs HLs k). destruct (tgo Σ args k); reflexivity.
+Qed.
+
+(** **The commutation.** *)
+Theorem credex_ts : forall t, CP t.
+Proof.
+  induction t using ast_ind; intros Hr Hf HL; cbn in Hr; bsplit; try discriminate.
+  all: try (autorewrite with tr; cbn; reflexivity).
+  - (* app *) rename t into f.
+    match goal with IH1 : CP f |- _ => rename IH1 into IHf end.
+    match goal with IH2 : Forall _ args |- _ => rename IH2 into IHargs end.
+    assert (Hrf : rfrag Σ f = true) by assumption. assert (Hrargs : forallb (rfrag Σ) args = true) by assumption.
+    unfold napp_node in *. bsplit.
+    rewrite fo_app in Hf. bsplit. rewrite lv_app in HL. apply Forall_app in HL as [HLf HLa].
+    rewrite tr_app_strict.
+    destruct (is_tfix f) eqn:Efx.
+    + destruct f; try discriminate. rewrite tr_fix. change (Ifix _ idx) with (Ifix (fixmap Σ tb lvl 0 mfix) idx).
+      rewrite credex_mkIApps_fix, tcredex_app_fix.
+      cbn in Hrf. bsplit. rewrite fix_rel_eq.
+      2:{ apply forallb_forall. intros df Hdf. eapply forallb_forall in Hrf; [|exact Hdf]. bsplit. assumption. }
+      destruct (fix_rel_t mfix idx); [|reflexivity].
+      unfold fixmap at 1. rewrite nth_error_map. destruct (nth_error mfix idx) as [df|]; cbn [option_map]; [|reflexivity].
+      cbn [fd_rarg]. rewrite (igo_ts args IHargs Hrargs ltac:(assumption) HLa).
+      destruct (tgo Σ args (B.rarg df)); cbn [option_map]; [|reflexivity].
+      rewrite tr_app_strict, tr_fix. reflexivity.
+    + rewrite tcredex_app_nonfix by exact Efx.
+      destruct (is_tApp_cofix f) eqn:Eco.
+      * destruct f; try discriminate. rewrite ts_cofix, <- mkIApps_app.
+        rewrite (credex_mkIApps_other Tc ng (Iatom _)) by (intros ? ? ?; discriminate). reflexivity.
+      * assert (Hnc : forall m i, f <> T.tCoFix m i) by (intros m i ->; discriminate).
+        assert (Hnf : forall m i, f <> T.tFix m i) by (intros m i ->; discriminate).
+        assert (Hac : isApp f = false) by assumption.
+        pose proof (ts_nonapp_head Σ tb lvl 0 f Hrf Hac) as Hn.
+        assert (Hn' : nonapp (ts 0 f)) by (destruct f; try exact Hn; exfalso; eapply Hnc; reflexivity).
+        rewrite (credex_mkIApps_other Tc ng (ts 0 f) Hn' (ts_nonfix f Hnf Hrf Hac)).
+        rewrite (IHf Hrf ltac:(assumption) HLf). destruct (tcredex Σ f); cbn; [|reflexivity].
+        rewrite tr_mkApps. reflexivity.
+  - (* case *) rename t into c. pose proof (fo_case _ _ _ _ Hf) as Hfc.
+    rewrite lv_case in HL. inversion HL as [|? ? HLi HL1]; subst. inversion HL1 as [|? ? _ HL2]; subst.
+    apply Forall_app in HL2 as [_ HL3]. apply Forall_app in HL3 as [_ HL4]. apply Forall_app in HL4 as [_ HL5].
+    apply Forall_app in HL5 as [HLc _].
+    rewrite tr_case. cbn [ValueCofix.credex]. unfold frozen_ci, cinfo_of. cbn [ci_ind_i]. rewrite (HI _ _ HLi).
+    cbn [tcredex]. destruct (case_view Σ ci p brs) as [cv|] eqn:Ecv; cbn [is_frozen]; [|reflexivity].
+    match goal with IH : CP c |- _ => rewrite (IH ltac:(assumption) Hfc HLc) end.
+    destruct (tcredex Σ c) as [c'|]; cbn [option_map]; [|reflexivity]. rewrite tr_case, Ecv. reflexivity.
+  - (* proj *) rename t into c. rewrite fo_proj in Hf. rewrite lv_proj in HL. inversion HL as [|? ? _ HL1]; subst.
+    inversion HL1 as [|? ? _ HL2]; subst.
+    rewrite tr_proj. cbn [ValueCofix.credex tcredex]. rewrite (cofix_unfold_ts c ltac:(assumption) Hf HL2).
+    destruct (tcofix_unf c) as [c'|]; cbn [option_map]; [rewrite tr_proj; reflexivity|].
+    match goal with IH : CP c |- _ => rewrite (IH ltac:(assumption) Hf HL2) end. destruct (tcredex Σ c); cbn; [rewrite tr_proj|]; reflexivity.
+  - (* cofix *) rewrite ts_cofix. rewrite (credex_mkIApps_other Tc ng (Iatom _)) by (intros ? ? ?; discriminate). reflexivity.
+Qed.
+
 End Commute.
