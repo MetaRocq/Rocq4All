@@ -3,6 +3,20 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-21: direct declaration checks and a Template environment walk.**
+`TemplateDirectDeclarationCheck` adds sound, total, complete checks for local
+declarations, contexts and constants. `TemplateDirectEnvCheck` keeps checked
+prefixes in Template syntax and uses annotated well-formedness witnesses only
+under squash. Its public total API checks freshness and universe metadata and
+has soundness with adaptation readback. Typed-erasure completeness returns the
+input environment unchanged, under complete guard and inductive workers.
+The constant-only completeness theorem needs no inductive-acceptance assumption.
+The supplied conservative inductive worker rejects all blocks; mixed-environment
+migration is therefore not finished. Constructor and positivity checks still
+need a direct worker and a safe account of provisional arities whose missing
+elimination permissions prevent ordinary Template translation. No elimination
+permissions are fabricated, and the prior recovery-based pipeline is preserved.
+
 **2026-10-21: direct Template inference is complete on typed erasures.**
 `TemplateDirectCheckCompleteness.template_direct_infer_terms_complete` proves
 checked-view identity and successful inference jointly by induction over all

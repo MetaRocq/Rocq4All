@@ -202,6 +202,9 @@ theories/TemplateDirectCheckCasts.v
 theories/TemplateDirectCheckAcceptanceHelpers.v
 theories/TemplateDirectCheckCaseAcceptance.v
 theories/TemplateDirectCheckCompleteness.v
+theories/TemplateDirectDeclarationCheck.v
+theories/TemplateDirectEnvCheck.v
+theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectCheckTests.v
 theories/TemplateDirectCheckUniverseTests.v
 theories/TemplateDirectCheckHeadTests.v
