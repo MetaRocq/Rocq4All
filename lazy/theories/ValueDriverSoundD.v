@@ -1018,7 +1018,7 @@ Qed.
 Section Inst.
 Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
   {cd : constructor_body} {u : Instance.t}
-  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  {ck : nat} (hd : declared_constructor Σ (ci.(ci_ind), ck) md id cd)
   (hu : consistent_instance_ext Σ md.(ind_universes) u)
   (hpa : assumption_context md.(ind_params)) (haa : assumption_context cd.(cstr_args))
   {Γ0 : context} {pars0 : list term} (wΓ0 : wf_local Σ Γ0)
@@ -1027,7 +1027,7 @@ Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
 Definition icanon := inst_case_context pars0 u (cstr_branch_context ci.(ci_ind) md cd).
 Definition icidx := map (subst (List.rev pars0) #|cd.(cstr_args)|)
   (map (expand_lets_k (ind_params md)@[u] #|cd.(cstr_args)|) (map (subst_instance u) cd.(cstr_indices))).
-Definition icstr := tConstruct ci.(ci_ind) 0 u (map (lift0 #|cd.(cstr_args)|) pars0 ++ to_extended_list cd.(cstr_args)).
+Definition icstr := tConstruct ci.(ci_ind) ck u (map (lift0 #|cd.(cstr_args)|) pars0 ++ to_extended_list cd.(cstr_args)).
 
 Lemma i_pars_length : #|pars0| = #|md.(ind_params)|.
 Proof.
@@ -1061,7 +1061,7 @@ Proof.
   specialize (walk wI).
   rw subst_instance_length /to_extended_list to_extended_list_k_subst
     PCUICLiftSubst.map_subst_instance_to_extended_list_k in walk.
-  pose proof (ty := type_Construct Σ _ ci.(ci_ind) 0 u _ md id cd wI hd hu walk).
+  pose proof (ty := type_Construct Σ _ ci.(ci_ind) ck u _ md id cd wI hd hu walk).
   rw -canon in ty. unfold icstr.
   rw (ComputationalSoundness.cstr_node_type_aligned _ _ _ _ _ _) in ty.
   { rw length_map (context_assumptions_context hpa). exact i_pars_length. }
@@ -1110,18 +1110,18 @@ Proof. exact (assumption_context_lift_context n k Δ). Qed.
 (** The guard's right side: the return clause, read at the weakened
     context, at the constructor's indices and the constructor applied to
     the fields; a term convertible to the branch's declared type. *)
-Lemma guard_right n {Γ ci p c0 brs B mdecl idecl cdecl br pars inv pred brs1 brs' idx cstr vr} :
+Lemma guard_right n {Γ ck ci p c0 brs B mdecl idecl cdecl br pars inv pred brs1 brs' idx cstr vr} :
   typing Σ Γ (tCase ci p c0 brs) B ->
-  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  declared_constructor Σ (ci.(ci_ind), ck) mdecl idecl cdecl ->
   eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
   assumption_context mdecl.(ind_params) -> assumption_context cdecl.(cstr_args) ->
   assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
   let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
-  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br (case_motive predctx p) 0 cdecl in
+  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br (case_motive predctx p) ck cdecl in
   let k := #|cdecl.(cstr_args)| in
   let indices := map (subst (List.rev p.(pparams)) k)
     (map (expand_lets_k (ind_params mdecl)@[p.(puinst)] k) (map (subst_instance p.(puinst)) cdecl.(cstr_indices))) in
-  let cstrapp := tConstruct ci.(ci_ind) 0 p.(puinst) (map (lift0 k) p.(pparams) ++ to_extended_list cdecl.(cstr_args)) in
+  let cstrapp := tConstruct ci.(ci_ind) ck p.(puinst) (map (lift0 k) p.(pparams) ++ to_extended_list cdecl.(cstr_args)) in
   @L.case_of cf Σ declarations P (Γ ,,, cbty.1) ci (rename_predicate (lift_renaming #|cbty.1| 0) p) brs1
     mdecl idecl pars inv pred brs' ->
   Forall2 (fun v a => ∥ ∑ T, origin P (Γ ,,, cbty.1) a T v ∥) idx indices ->
@@ -1530,7 +1530,7 @@ Qed.
 Section Zero.
 Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
   {cd : constructor_body} {u : Instance.t}
-  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  {ck : nat} (hd : declared_constructor Σ (ci.(ci_ind), ck) md id cd)
   (hu : consistent_instance_ext Σ md.(ind_universes) u)
   (hpa : assumption_context md.(ind_params)) (haa : assumption_context cd.(cstr_args))
   (br : branch term)
@@ -1594,7 +1594,7 @@ Proof.
   pose proof (all := ctx_inst_typed walk). apply Forall_app in all. exact (proj2 all).
 Qed.
 
-Lemma z_cstr_typed : ∥ ∑ T, typing Σ (zΔ ,,, zR) (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) T ∥.
+Lemma z_cstr_typed : ∥ ∑ T, typing Σ (zΔ ,,, zR) (icstr (ck := ck) (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) T ∥.
 Proof. exact (sq (_; typing_alpha_context z_alpha z_wfR (i_cstr_typing hd hu hpa haa z_wfΔ z_pinst))). Qed.
 
 Lemma z_fields {rawmd} (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd) :
@@ -1624,8 +1624,8 @@ Proof.
 Qed.
 
 Lemma z_cstr_trans :
-  trans (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
-  Ast.mkApps (Ast.tConstruct ci.(ci_ind) 0 u)
+  trans (icstr (ck := ck) (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
+  Ast.mkApps (Ast.tConstruct ci.(ci_ind) ck u)
     (map (Ast.lift #|cd.(cstr_args)| 0) (vrels #|md.(ind_params)| 0) ++
      template_context_arguments (trans_local zR) 0).
 Proof.
@@ -1640,8 +1640,8 @@ Proof.
 Qed.
 
 Lemma z_cstr_inst (pp : list term) : #|pp| = #|md.(ind_params)| ->
-  subst (List.rev pp) #|cd.(cstr_args)| (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
-  tConstruct ci.(ci_ind) 0 u (map (lift0 #|cd.(cstr_args)|) pp ++ to_extended_list cd.(cstr_args)).
+  subst (List.rev pp) #|cd.(cstr_args)| (icstr (ck := ck) (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
+  tConstruct ci.(ci_ind) ck u (map (lift0 #|cd.(cstr_args)|) pp ++ to_extended_list cd.(cstr_args)).
 Proof.
   intro len. unfold icstr. cbn [subst]. rw map_app. f_equal. f_equal.
   - unfold zvars. apply subst_lifted_vars; [exact z_Δ_assum|now rw z_Δ_length].

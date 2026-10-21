@@ -26,6 +26,18 @@
   - On a forced value this is the identity in the instance (il2 `force_val`, kernel `whd_stack` idempotent).
 - LIMIT: `None` when `ind_params`, `ind_indices` or `cstr_args` contain lets.
 
+**Part E (case heads in `vneutral`), DONE** (`ValueDriverSoundE.v`, `vcase_step_sound`).
+- Two stuck case heads with stored indices are compared as `template_compare_neutral`'s `tCase` branch compares them, in the same order:
+  1. `ci`, then the instances;
+  2. the parameter and index telescope;
+  3. the scrutinees, at the injected `tInd` node;
+  4. the return types, under the predicate context's fresh levels (`vtypes`);
+  5. each branch under its fields, at the branch type (D's guard at constructor `k`).
+- Then the frames, at `apply pred (inv ++ [c])`, with `L.head P w1` as `cur`.
+- The proof mirrors `template_neutral_cases_accepts`, ending in `case_frame_conversion` and then `frames_at_origin`.
+- D's `guard_right` now takes the constructor index.
+- LIMIT: `None` on let-bound params, indices or constructor args, and on `pinvert = None`.
+
 **Print Assumptions** of `template_direct_verdict_value` and `template_direct_acceptance_sound_value` (functor applied to a declared `L`):
 - exactly the 36 assumptions of `template_direct_verdict` (checked by `diff`);
 - plus the `L` fields `prog value load inject fresh whnf apply unfold1 view head plug fast decode ctx_ok holds holds_clos`;
@@ -37,7 +49,7 @@
   - The interface has no operation building it. `inject` takes terms, and the frame carries closures. `plug_holds` covers the whole frame list of a held weak head, not a prefix.
   - A `plug_prefix_holds` clause (plug a prefix of a view's frames on a held head) or a `cur`-free frame walk would lift it.
 - Mismatched heads in `vneutral` (V5's `Some false`).
-- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4); a stuck irrelevant case compared as a neutral head (`HCase` in `vneutral`), like `FCase`.
+- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4), and the same for case heads in `vneutral` (part E).
 - Case views with let-bearing predicate or branch contexts (v6.6's C4 extension).
 
 # WP-V4'' (spec v6.1) — status, supersedes the sections below where they differ
