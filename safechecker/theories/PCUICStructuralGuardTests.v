@@ -2,13 +2,15 @@
 (** * The structural guard computes
 
     Hand-built fixpoints over [nat] and over an [Acc]-like block whose only
-    constructor takes a function into the block.  The guard reads neither the
-    annotations nor the types of the definitions, so those are dummies.  The
-    accepted ones recurse on a pattern variable, through a deep match, through
-    a [let] and through a functional recursive argument; the rejected ones
-    recurse on the argument itself, on something bigger, on a variable that is
-    not a subterm, or leave the recursive function unapplied.  Every
-    cofixpoint is rejected. *)
+    constructor takes a function into the block.  The guard accepts a block
+    exactly when it has the shape of a recursor's minor premises
+    ([PCUICFixShape.v]): the type of a definition is a product over the
+    inductive, its body a [match] on the recursive argument, and every
+    recursive call is on a recursive argument of the constructor, possibly
+    applied, as in [Acc].  A deep match, a [let] or a call on the argument
+    itself are rejected, as are a definition whose type is not a product over
+    the inductive and every cofixpoint.  The annotations other than the types
+    of the definitions are dummies: the guard does not read them. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -70,8 +72,12 @@ Definition case_acc c s :=
   tCase (mk_case_info (mkInd acc_kn 0) 0 Relevant) (pred_of acc_kn) c
     [mk_branch [vass g_name g_sort g_dummy] s].
 
-Definition fix1 rarg body : mfixpoint :=
-  [{| dname := g_name; dtype := g_dummy; dbody := body; rarg := rarg; dsort := g_sort |}].
+(** A definition of type [forall x : I, I]. *)
+Definition fix_on ty rarg body : mfixpoint :=
+  [{| dname := g_name; dtype := tProd g_name g_sort g_sort ty ty; dbody := body;
+      rarg := rarg; dsort := g_sort |}].
+Definition fix1 := fix_on natT.
+Definition fix_acc := fix_on accT.
 
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
@@ -89,26 +95,39 @@ Proof. vm_compute. reflexivity. Qed.
 Example guard_decides_structural : decides Fix structural = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** [f n := match n with S m => match m with S k => f k end end]. *)
+(** One obligation per constructor. *)
+Example obligations_structural :
+  option_map (@List.length _) (FixShape.fix_obligations g_env structural) = Some 2.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [g a := match a with mk h => g (h O) end]: a functional recursive
+    argument applied to its arguments is a recursive call. *)
+Definition functional :=
+  fix_acc 0 (lam (case_acc (tRel 0) (app (tRel 2) (app (tRel 0) zero)))).
+Example guard_accepts_functional_argument : accepts Fix functional = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** Rejected *)
+
+(** [f n := match n with S m => match m with S k => f k end end]: [k] is a
+    subterm, but not an argument of the constructor matched on. *)
 Definition deep :=
   fix1 0 (lam (case_nat (tRel 0) (case_nat (tRel 0) (app (tRel 3) (tRel 0))))).
-Example guard_accepts_deep_match : accepts Fix deep = true.
+Example guard_rejects_deep_match : accepts Fix deep = false.
 Proof. vm_compute. reflexivity. Qed.
 
 (** [f n := match n with S m => let k := m in f k end]. *)
 Definition through_let :=
   fix1 0 (lam (case_nat (tRel 0) (letin (tRel 0) (app (tRel 3) (tRel 0))))).
-Example guard_accepts_let : accepts Fix through_let = true.
+Example guard_rejects_let : accepts Fix through_let = false.
 Proof. vm_compute. reflexivity. Qed.
 
-(** [g a := match a with mk h => g (h O) end]: a functional recursive
-    argument applied to anything is a subterm. *)
-Definition functional :=
-  fix1 0 (lam (case_acc (tRel 0) (app (tRel 2) (app (tRel 0) zero)))).
-Example guard_accepts_functional_argument : accepts Fix functional = true.
+(** The type of the definition is not a product over the inductive. *)
+Definition untyped :=
+  [{| dname := g_name; dtype := g_dummy; rarg := 0; dsort := g_sort;
+      dbody := lam (case_nat (tRel 0) (app (tRel 2) (tRel 0))) |}].
+Example guard_rejects_dummy_type : accepts Fix untyped = false.
 Proof. vm_compute. reflexivity. Qed.
-
-(** ** Rejected *)
 
 (** [f n := f n]. *)
 Definition on_itself := fix1 0 (lam (app (tRel 1) (tRel 0))).

@@ -344,12 +344,24 @@ Proof. apply guards. Qed.
 Lemma arity_cofix_guard Γ ds : cofix_guard Σs Γ ds -> cofix_guard Σt Γ ds.
 Proof. apply guards. Qed.
 
+Lemma arity_obligations Γ ds : fix_guard Σs Γ ds ->
+  All (fun ob => ((Σs ;;; Γ |- ob_lambda ob : ob_pi ob) × typing Σt Γ (ob_lambda ob) (ob_pi ob)) ×
+                 ((Σs ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) ×
+                  typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob))))
+    (FixShape.fix_obligation_list Σs ds) ->
+  All (fun ob => typing Σt Γ (ob_lambda ob) (ob_pi ob) × typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+    (FixShape.fix_obligation_list Σt ds).
+Proof.
+  intros hg h. eapply (PCUICGuardCorrectProofs.fix_obligations_All_arities_swap Σ kn m m' Γ ds hg).
+  eapply All_impl; [exact h|]. intros ob [[_ a] [_ b]]. exact (a, b).
+Qed.
+
 Create HintDb arity_transport.
 #[local] Hint Resolve arity_lt arity_wfl arity_odt arity_odb arity_ctxi
   arity_csc arity_cbt arity_prim arity_isrel arity_isirrel arity_all3
   arity_cumul_ctx_inst arity_cumpred arity_cumbrs arity_cummfix
   arity_wfsort arity_wfuniverse arity_consistent arity_sort arity_instances
-  arity_wffix arity_wfcofix arity_fix_guard arity_cofix_guard
+  arity_wffix arity_wfcofix arity_fix_guard arity_cofix_guard arity_obligations
   arity_constant arity_completed_inductive arity_constructor arity_projection
   arity_primitive case_side_conditions_not_unfinished : arity_transport.
 

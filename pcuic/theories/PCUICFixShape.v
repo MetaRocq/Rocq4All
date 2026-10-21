@@ -1,0 +1,420 @@
+(* Distributed under the terms of the MIT license. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflect.
+
+(** * Recursor-shaped fixpoints
+
+    This file is REVIEW SURFACE: it says which fixpoints the kernel accepts
+    and what the typing rule [type_Fix] asks of their bodies beyond the usual
+    premise.
+
+    A block of fixpoints is accepted when every definition has the shape of
+    a recursor's minor premises:
+
+    - its type is [forall Δ_fixed Δ_idx (x : tInd ind u (params ++ Δ_idx)), B],
+      the indices of the inductive being exactly the variables [Δ_idx], and
+      [Δ_fixed] the same for every definition of the block;
+    - its body is [fun Δ_fixed Δ_idx x => match x with c ȳ => t_c end];
+    - every occurrence of a function [f_k'] of the block in [t_c] is a call
+      [f_k' Δ_fixed ī (y b̄) ā] on a recursive argument [y] of the
+      constructor (applied to [b̄] when it is a function, as in [Acc]).
+
+    For such a block, [fix_obligations] computes, for every definition and
+    every constructor, a typing obligation: the branch [t_c] with each such
+    call replaced by an induction hypothesis [ih ā] is well typed in the
+    context [Δ_fixed, Δ_idx, x, ȳ, ihs], at the type of the branch.  This is
+    the typing of the minor premise of a recursor, and the typing rule asks
+    for it.  The indices [ī] of a call are dropped: the induction hypothesis
+    is taken at the indices of the recursive argument's own type. *)
+
+(** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
+    has sort [ob_sort].  The typing rule asks for it in its closed form
+    [Γ |- ob_lambda : ob_pi], which has the context of [type_Fix] itself, and
+    for the sorting [Γ |- ob_pi : tSort ob_pi_sort] of that closed type.  The
+    sorting follows from the typing; it is asked, as the rules of annotated
+    nodes sort the annotations they carry, so that an induction on typing
+    derivations reaches it. *)
+Record fix_obligation := mk_fix_obligation
+  { ob_ctx : context; ob_term : term; ob_type : term; ob_sort : sort }.
+
+Definition ob_lambda (ob : fix_obligation) : term :=
+  it_mkLambda_or_LetIn ob.(ob_ctx) ob.(ob_type) ob.(ob_sort) ob.(ob_term).
+
+Definition ob_pi (ob : fix_obligation) : term :=
+  it_mkProd_or_LetIn ob.(ob_ctx) ob.(ob_sort) ob.(ob_type).
+
+Definition ob_pi_sort (ob : fix_obligation) : sort :=
+  it_sort_of_prod ob.(ob_ctx) ob.(ob_sort).
+
+Module FixShape.
+
+Definition obind {A B} (o : option A) (f : A -> option B) : option B :=
+  match o with Some a => f a | None => None end.
+
+(** [strip_prods n t]: the [n] outermost products of [t], innermost first. *)
+Fixpoint strip_prods (n : nat) (t : term) : option (context * term) :=
+  match n, t with
+  | 0, _ => Some ([], t)
+  | S n, tProd na sA _ A B =>
+    obind (strip_prods n B) (fun '(Δ, T) => Some (Δ ++ [vass na sA A], T))
+  | _, _ => None
+  end.
+
+(** [strip_lambdas n t]: the body under the [n] outermost abstractions. *)
+Fixpoint strip_lambdas (n : nat) (t : term) : option term :=
+  match n, t with
+  | 0, _ => Some t
+  | S n, tLambda _ _ _ _ _ b => strip_lambdas n b
+  | _, _ => None
+  end.
+
+(** All the products of a type, innermost first, with the remaining type and
+    the sort of the innermost codomain ([s] if there is no product). *)
+Fixpoint strip_prods_s (n : nat) (t : term) (s : sort) : option (context * term * sort) :=
+  match n, t with
+  | 0, _ => Some ([], t, s)
+  | S n, tProd na sA sB A B =>
+    obind (strip_prods_s n B sB) (fun '(Δ, T, s') => Some (Δ ++ [vass na sA A], T, s'))
+  | _, _ => None
+  end.
+
+(** All the products of a type, innermost first, with the remaining type and
+    the sort of the innermost codomain ([s] if there is no product). *)
+Fixpoint decompose_prods (t : term) (s : sort) : context * term * sort :=
+  match t with
+  | tProd na sA sB A B =>
+    let '(Δ, T, s') := decompose_prods B sB in (Δ ++ [vass na sA A], T, s')
+  | _ => ([], t, s)
+  end.
+
+(** ** The shape of a definition *)
+
+Record fix_def_shape := mk_fix_def_shape
+  { fs_ind : inductive;
+    fs_nfixed : nat;            (* #|Δ_fixed| *)
+    fs_nidx : nat;              (* #|Δ_idx| *)
+    fs_fixed : context;         (* Δ_fixed *)
+    fs_tele : context;          (* Δ_fixed, Δ_idx and x, innermost first *)
+    fs_B : term;                (* the type of the body under [fs_tele] *)
+    fs_sB : sort;               (* the sort of [fs_B] *)
+    fs_ci : case_info;
+    fs_p : predicate term;
+    fs_brs : list (branch term) }.
+
+Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shape :=
+  obind (strip_prods d.(rarg) d.(dtype)) (fun '(Δ, T) =>
+  match T with
+  | tProd na sA sB (tInd ind u args) B =>
+    obind (match lookup_env Σ ind.(inductive_mind) with
+           | Some (InductiveDecl mdecl) => Some mdecl
+           | _ => None end) (fun mdecl =>
+    let npars := mdecl.(ind_npars) in
+    let nidx := #|args| - npars in
+    if (npars <=? #|args|) && (nidx <=? d.(rarg)) &&
+       (skipn npars args == List.rev (map tRel (seq 0 nidx))) then
+      obind (strip_lambdas (S d.(rarg)) d.(dbody)) (fun body =>
+      match body with
+      | tCase ci p (tRel 0) brs =>
+        if ci.(ci_ind) == ind then
+          Some {| fs_ind := ind; fs_nfixed := d.(rarg) - nidx; fs_nidx := nidx;
+                  fs_fixed := skipn nidx Δ;
+                  fs_tele := vass na sA (tInd ind u args) :: Δ;
+                  fs_B := B; fs_sB := sB; fs_ci := ci; fs_p := p; fs_brs := brs |}
+        else None
+      | _ => None
+      end)
+    else None)
+  | _ => None
+  end).
+
+(** [map_option_out] on the terms of a primitive value. *)
+Definition prim_mapo (f : term -> option term) (p : prim_val) : option prim_val :=
+  let '(t; m) := p in
+  match m in prim_model _ t return option prim_val with
+  | primIntModel i => Some (primInt; primIntModel i)
+  | primFloatModel x => Some (primFloat; primFloatModel x)
+  | primStringModel x => Some (primString; primStringModel x)
+  | primArrayModel a =>
+    obind (f a.(array_type)) (fun ty => obind (f a.(array_default)) (fun d =>
+    obind (map_option_out (map f a.(array_value))) (fun vs =>
+      Some (primArray; primArrayModel {| array_universe := a.(array_universe);
+        array_type := ty; array_default := d; array_value := vs |}))))
+  end.
+
+(** ** Replacing recursive calls
+
+    [abstract] maps a term living in [Γ ,,, fix_context ,,, local] to one
+    living in [Γ ,,, local ,,, ihs], where [local] has [nloc] binders and
+    [ihs] has [nih]: the functions of the block disappear, and [call]
+    decides what an occurrence of one of them, applied to the (already
+    abstracted) arguments of the stack, becomes. *)
+Section Abstract.
+  Context (nloc nfix nih : nat)
+    (call : nat (* depth *) -> nat (* definition *) -> list app_annot -> option term).
+
+  Definition abstract_var (k i : nat) : term :=
+    if i <? k then tRel i
+    else if i <? k + nloc then tRel (i + nih)
+    else tRel (i - nfix + nih).
+
+  Fixpoint abstract (k : nat) (stk : list app_annot) (t : term) {struct t} : option term :=
+    let ret t' := Some (mkApps t' stk) in
+    let abs k := abstract k [] in
+    let abs_list k l := map_option_out (map (abs k) l) in
+    match t with
+    | tRel i =>
+      if (k + nloc <=? i) && (i <? k + nloc + nfix)
+      then call k (k + nloc + nfix - 1 - i) stk
+      else ret (abstract_var k i)
+    | tVar _ | tSort _ | tConst _ _ => ret t
+    | tEvar ev args => obind (abs_list k args) (fun args' => ret (tEvar ev args'))
+    | tPrim pr => obind (prim_mapo (abs k) pr) (fun pr' => ret (tPrim pr'))
+    | tProd na sA sB A B =>
+      obind (abs k A) (fun A' => obind (abs (S k) B) (fun B' =>
+        ret (tProd na sA sB A' B')))
+    | tLambda na sA sB A B b =>
+      obind (abs k A) (fun A' => obind (abs (S k) B) (fun B' =>
+      obind (abs (S k) b) (fun b' => ret (tLambda na sA sB A' B' b'))))
+    | tLetIn na sB b B t T =>
+      obind (abs k b) (fun b' => obind (abs k B) (fun B' =>
+      obind (abs (S k) t) (fun t' => obind (abs (S k) T) (fun T' =>
+        ret (tLetIn na sB b' B' t' T')))))
+    | tApp na sA sB A B u v =>
+      obind (abs k A) (fun A' => obind (abs (S k) B) (fun B' =>
+      obind (abs k v) (fun v' =>
+        abstract k (mk_app_annot na sA sB A' B' v' :: stk) u)))
+    | tInd ind u args =>
+      obind (abs_list k args) (fun args' => ret (tInd ind u args'))
+    | tConstruct ind c u args =>
+      obind (abs_list k args) (fun args' => ret (tConstruct ind c u args'))
+    | tCase ci p c brs =>
+      obind (abs_list k p.(pparams)) (fun pars' =>
+      obind (abs_list k p.(pindices)) (fun inds' =>
+      obind (abs (#|p.(pcontext)| + k) p.(preturn)) (fun ret' =>
+      obind (abs k c) (fun c' =>
+      obind (map_option_out (map (fun br =>
+               obind (abs (#|br.(bcontext)| + k) br.(bbody)) (fun b' =>
+                 Some {| bcontext := br.(bcontext); bbody := b' |})) brs)) (fun brs' =>
+        ret (tCase ci {| pparams := pars'; pindices := inds'; psort := p.(psort);
+                         puinst := p.(puinst); pcontext := p.(pcontext);
+                         preturn := ret' |} c' brs'))))))
+    | tProj pr u pars s c =>
+      obind (abs_list k pars) (fun pars' => obind (abs k c) (fun c' =>
+        ret (tProj pr u pars' s c')))
+    | tFix mfix idx =>
+      obind (map_option_out (map (fun d =>
+               obind (abs k d.(dtype)) (fun ty => obind (abs (#|mfix| + k) d.(dbody)) (fun bo =>
+                 Some {| dname := d.(dname); dtype := ty; dbody := bo;
+                         rarg := d.(rarg); dsort := d.(dsort) |}))) mfix)) (fun mfix' =>
+        ret (tFix mfix' idx))
+    | tCoFix mfix idx =>
+      obind (map_option_out (map (fun d =>
+               obind (abs k d.(dtype)) (fun ty => obind (abs (#|mfix| + k) d.(dbody)) (fun bo =>
+                 Some {| dname := d.(dname); dtype := ty; dbody := bo;
+                         rarg := d.(rarg); dsort := d.(dsort) |}))) mfix)) (fun mfix' =>
+        ret (tCoFix mfix' idx))
+    end.
+End Abstract.
+
+(** No call is allowed. *)
+Definition no_call (_ _ : nat) (_ : list app_annot) : option term := None.
+
+(** ** Induction hypotheses
+
+    An induction hypothesis for the recursive argument at position [m] of a
+    branch context (counted from the innermost binder) and the definition
+    [k'] recursing on its inductive. *)
+Record ih_entry := mk_ih_entry
+  { ih_pos : nat; ih_def : nat;
+    ih_nargs : nat;      (* the number of arguments of the recursive argument *)
+    ih_tele : context;   (* their telescope *)
+    ih_sort : sort;      (* the sort of [ih_body] *)
+    ih_body : term }.    (* the result type, under [ih_tele] *)
+
+Definition ih_type (e : ih_entry) : term := it_mkProd_or_LetIn e.(ih_tele) e.(ih_sort) e.(ih_body).
+
+Definition ih_decl (na : aname) (e : ih_entry) : context_decl :=
+  vass na (it_sort_of_prod e.(ih_tele) e.(ih_sort)) (ih_type e).
+
+Section IH.
+  Context (kn : kername) (npars : nat) (shapes : list fix_def_shape)
+    (nidx : nat) (* the number of indices of the definition being checked *)
+    (nB : nat) (dctx brctx : context).
+
+  (** The induction hypothesis for the argument at position [m] of type
+      [forall Δ, tInd i' u' args'] (in the context of the branch before it,
+      [sI] the sort of that inductive type) and the definition [k'] of shape
+      [sh], given the [q] hypotheses before it: [forall Δ, B[Δ_idx := idx,
+      x := y Δ]], [B] the result type of [k']. *)
+  Definition ih_entry_for (m q nargs : nat) (Δ : context) (sI : sort) (iT : term)
+      (args' : list term) (k' : nat) (sh : fix_def_shape) : ih_entry :=
+    let n := #|Δ| + q + m + 1 in
+    let Δ' := lift_context (m + 1 + q) 0 Δ in
+    let idx' := map (lift (m + 1 + q) #|Δ|) (skipn npars args') in
+    let yapp := mkApps (tRel (#|Δ| + q + m))
+      (app_spine (lift_context n 0 Δ) sI (lift n #|Δ| iT) (to_extended_list Δ')) in
+    let B := subst (yapp :: List.rev idx') 0
+      (lift (#|Δ| + q + nB + 1 + nidx) (1 + sh.(fs_nidx)) sh.(fs_B)) in
+    mk_ih_entry m k' nargs Δ' sh.(fs_sB) B.
+
+  (** One entry per definition of the block on the inductive [ind']. *)
+  Fixpoint ih_entries_for (m nargs : nat) (ind' : inductive) (Δ : context) (sI : sort)
+      (iT : term) (args' : list term) (k' : nat) (l : list fix_def_shape) (q : nat) :
+      list ih_entry :=
+    match l with
+    | [] => []
+    | sh :: l =>
+      if sh.(fs_ind) == ind' then
+        ih_entry_for m q nargs Δ sI iT args' k' sh ::
+        ih_entries_for m nargs ind' Δ sI iT args' (S k') l (S q)
+      else ih_entries_for m nargs ind' Δ sI iT args' (S k') l q
+    end.
+
+  (** The entries for the argument at position [m], given the [q] induction
+      hypotheses before it.  Its declaration [dd] in the constructor says
+      whether it is recursive, on which inductive of the block, and how many
+      arguments it takes; the types are read off its declaration [decl] in
+      the branch context, where they are instantiated with the parameters of
+      the match, and must have the same shape. *)
+  Definition ih_entries_at (m q : nat) (dd decl : context_decl) : option (list ih_entry) :=
+    match dd.(decl_body), decompose_prods dd.(decl_type) sProp with
+    | None, (Δd, tInd ind' _ _, _) =>
+      if kn == ind'.(inductive_mind) then
+        match strip_prods_s #|Δd| decl.(decl_type) sProp with
+        | Some (Δ, tInd i' u' args', sI) =>
+          (* the recursive argument has the indices the definitions on its
+             inductive take *)
+          if forallb (fun sh => if sh.(fs_ind) == ind' then
+                                  sh.(fs_nidx) + npars =? #|args'| else true) shapes
+          then Some (ih_entries_for m #|Δd| ind' Δ sI (tInd i' u' args') args' 0 shapes q)
+          else None
+        | _ => None
+        end
+      else Some []
+    | _, _ => Some []
+    end.
+
+  (** The entries of the arguments at positions [m] and up, outermost first. *)
+  Fixpoint ih_entries_from (m : nat) (dctx : context) (q : nat) : option (list ih_entry) :=
+    match dctx with
+    | [] => Some []
+    | dd :: dctx =>
+      (* the tail is outer: its entries come first *)
+      obind (ih_entries_from (S m) dctx q) (fun outer =>
+      let decl := match nth_error brctx m with Some d => d | None => dd end in
+      obind (ih_entries_at m (q + #|outer|) dd decl) (fun here => Some (outer ++ here)))
+    end.
+
+  Definition ih_entries : option (list ih_entry) := ih_entries_from 0 dctx 0.
+
+  (** The context of the induction hypotheses, innermost first. *)
+  Definition ih_context (ihs : list ih_entry) : context :=
+    List.rev (map (fun e => ih_decl (match nth_error brctx e.(ih_pos) with
+                                     | Some d => d.(decl_name)
+                                     | None => {| binder_name := nAnon; binder_relevance := Relevant |}
+                                     end) e) ihs).
+
+  (** The [q]-th induction hypothesis of [l] for position [m] and
+      definition [k'], applied to [bargs] and [rest]; [nih] hypotheses in all,
+      at depth [k]. *)
+  Fixpoint find_ih (k nih m k' : nat) (bargs : list app_annot) (rest : list app_annot)
+      (l : list ih_entry) (q : nat) : option term :=
+    match l with
+    | [] => None
+    | e :: l =>
+      if (e.(ih_pos) =? m) && (e.(ih_def) =? k') then
+        if #|bargs| =? e.(ih_nargs) then
+          let L := k + nih - q in
+          Some (mkApps (tRel (k + nih - 1 - q))
+            (app_spine (lift_context L 0 e.(ih_tele)) e.(ih_sort)
+               (lift L #|e.(ih_tele)| e.(ih_body)) (map aa_arg bargs) ++ rest))
+        else None
+      else find_ih k nih m k' bargs rest l (S q)
+    end.
+
+  (** The call handler of a branch: [f_k' Δ_fixed ī (y b̄) ā] becomes
+      [ih b̄ ā]. *)
+  Definition branch_call (nfixed nidx : nat) (ihs : list ih_entry)
+      (k k' : nat) (stk : list app_annot) : option term :=
+    let nih := #|ihs| in
+    if #|stk| <=? nfixed + nidx then None else
+    let fixed_ok :=
+      forallb (fun m => match nth_error stk m with
+                        | Some a => a.(aa_arg) == tRel (k + nih + nB + nidx + nfixed - m)
+                        | None => false end) (seq 0 nfixed) in
+    if negb fixed_ok then None else
+    match nth_error stk (nfixed + nidx) with
+    | None => None
+    | Some recarg =>
+      match decompose_app recarg.(aa_arg) with
+      | (tRel jj, bargs) =>
+        if (k + nih <=? jj) && (jj <? k + nih + nB) then
+          find_ih k nih (jj - k - nih) k' bargs (skipn (nfixed + nidx + 1) stk) ihs 0
+        else None
+      | _ => None
+      end
+    end.
+End IH.
+
+(** ** The obligations of a block *)
+
+Definition motive (predctx : context) (p : predicate term) : term :=
+  it_mkLambda_or_LetIn predctx (tSort p.(psort)) (Sort.super p.(psort)) p.(preturn).
+
+Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (nfix : nat) (shapes : list fix_def_shape)
+    (sh : fix_def_shape) (p' : predicate term) (c : nat) (cdecl : constructor_body)
+    (br : branch term) : option fix_obligation :=
+  let ind := sh.(fs_ind) in
+  let predctx := case_predicate_context ind mdecl idecl p' in
+  let '(brctx, bty) := case_branch_type ind mdecl idecl p' br (motive predctx p') c cdecl in
+  let nB := #|cdecl.(cstr_args)| in
+  if #|br.(bcontext)| =? #|cdecl.(cstr_args)| then
+    obind (ih_entries kn mdecl.(ind_npars) shapes sh.(fs_nidx) nB cdecl.(cstr_args) brctx) (fun ihs =>
+    let nih := #|ihs| in
+    obind (abstract (nB + #|sh.(fs_tele)|) nfix nih
+             (branch_call nB sh.(fs_nfixed) sh.(fs_nidx) ihs) 0 [] br.(bbody)) (fun t =>
+    Some {| ob_ctx := ih_context brctx ihs ++ brctx ++ sh.(fs_tele);
+            ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |}))
+  else None.
+
+Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
+    (nfix : nat) (shapes : list fix_def_shape) (sh : fix_def_shape) : option (list fix_obligation) :=
+  obind (nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind)) (fun idecl =>
+  if match idecl.(ind_kelim) with Some _ => true | None => false end &&
+     wf_predicateb mdecl idecl sh.(fs_p) && wf_branchesb idecl sh.(fs_brs) then
+    let p := sh.(fs_p) in
+    obind (map_option_out (map (abstract #|sh.(fs_tele)| nfix 0 no_call 0 []) p.(pparams))) (fun pars' =>
+    obind (map_option_out (map (abstract #|sh.(fs_tele)| nfix 0 no_call 0 []) p.(pindices))) (fun inds' =>
+    obind (abstract #|sh.(fs_tele)| nfix 0 no_call #|p.(pcontext)| [] p.(preturn)) (fun ret' =>
+    let p' := {| pparams := pars'; pindices := inds'; psort := p.(psort);
+                 puinst := p.(puinst); pcontext := p.(pcontext); preturn := ret' |} in
+    map_option_out (mapi (fun c '(cdecl, br) =>
+      branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br)
+      (combine idecl.(ind_ctors) sh.(fs_brs))))))
+  else None).
+
+(** [None] when the block is not recursor-shaped. *)
+Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list fix_obligation) :=
+  obind (map_option_out (map (def_shape Σ) mfix)) (fun shapes =>
+  match shapes with
+  | [] => None
+  | sh :: rest =>
+    let kn := sh.(fs_ind).(inductive_mind) in
+    if forallb (fun sh' => (sh'.(fs_ind).(inductive_mind) == kn) &&
+                           (sh'.(fs_fixed) == sh.(fs_fixed))) rest then
+      match lookup_env Σ kn with
+      | Some (InductiveDecl mdecl) =>
+        obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
+          (fun obs => Some (concat obs))
+      | _ => None
+      end
+    else None
+  end).
+
+(** The obligations the typing rule asks for; none for a block that is not
+    recursor-shaped, which the guard rejects anyway. *)
+Definition fix_obligation_list (Σ : global_env) (mfix : mfixpoint) : list fix_obligation :=
+  match fix_obligations Σ mfix with Some l => l | None => [] end.
+
+End FixShape.

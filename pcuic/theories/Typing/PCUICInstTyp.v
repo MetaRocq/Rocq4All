@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
      of this branch, and nothing here needs it. *)
   PCUICTyping PCUICGlobalEnv PCUICClosed PCUICEquality
   PCUICRenameDef PCUICInstDef
-  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition
+  PCUICSigmaCalculus PCUICOnFreeVars PCUICOnFreeVarsConv PCUICGuardCondition PCUICFixShapeInst
   PCUICCumulativitySpec PCUICCumulSize
   PCUICWeakeningEnvConv PCUICWeakeningEnvTyp PCUICClosedConv PCUICClosedTyp
   PCUICRenameConv PCUICInstConv PCUICOnFreeVarsSpec
@@ -906,7 +906,7 @@ Proof.
     + exact (eq_sym e0).
 
   (* T12. type_Fix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix Δ σ hΔ hσ.
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs Δ σ hΔ hσ.
     assert (wffc : wf_local Σ (Δ ,,, inst_context σ (fix_context mfix)))
       by exact (wfl_inst wffixctx hΔ hσ).
     assert (hsubf : Σ ;;; Δ ,,, inst_context σ (fix_context mfix)
@@ -916,7 +916,7 @@ Proof.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact hΔ.
-      * now eapply fix_guard_inst.
+      * now eapply (@fix_guard_inst _ _ wfΣ).
       * rw nth_error_map hdecl //.
       * exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
                  (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
@@ -927,6 +927,9 @@ Proof.
         1: exact (lt_inst Hx wffc hsubf).
         len. rw lift0_inst. now sigma.
       * now eapply inst_wf_fixpoint.
+      * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
+        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+        exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -1248,7 +1251,7 @@ Proof.
 
   (* C15. cumul_Fix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf Δ σ hΔ hσ hΓ.
+      wf1 wf2 hmf hob1 hob2 Δ σ hΔ hσ hΓ.
     assert (hlen : #|mfix'| = #|mfix|) by (symmetry; exact (All2_length hmf)).
     assert (hdtype : All (fun d => on_free_vars (shiftnP #|Γ| xpred0) d.(dtype)) mfix).
     { eapply All_impl; [exact hty1|]. intros d hd.
@@ -1272,8 +1275,8 @@ Proof.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact hΔ.
-    + now eapply fix_guard_inst.
-    + now eapply fix_guard_inst.
+    + now eapply (@fix_guard_inst _ _ wfΣ).
+    + now eapply (@fix_guard_inst _ _ wfΣ).
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
                (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + apply All_map. eapply All_impl; [exact hbod1|].
@@ -1310,6 +1313,10 @@ Proof.
       * exact hrarg.
       * exact hname.
       * exact hsort.
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ g1 hob1).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix' σ g2 hob2).
+      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
 
   (* C16. cumul_CoFix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2

@@ -1797,6 +1797,22 @@ Proof.
     + constructor; [exact (recovered_body hA0' rel hb0)|exact bodies].
 Defined.
 
+(** The obligations of a recursor-shaped block, which [type_Fix] asks for:
+    each closed type is sorted at the sort its binders compute, and each
+    closed form is checked against it. *)
+Fixpoint validate_obligations Γ (hwΓ : ∥ wf_local Σ Γ ∥) (obs : list fix_obligation)
+    {struct obs} : option (∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) obs ∥).
+Proof.
+  destruct obs as [|ob obs].
+  - exact (Some (sq All_nil)).
+  - destruct (sorted_at Γ hwΓ (ob_pi ob) (ob_pi_sort ob)) as [hpi|]; [|exact None].
+    destruct (validate Γ hwΓ (ob_lambda ob)) as [inferred|]; [|exact None].
+    destruct (checked hpi inferred) as [hl|]; [|exact None].
+    destruct (validate_obligations Γ hwΓ obs) as [tail|]; [|exact None].
+    refine (Some _). destruct tail as [tail0]. destruct hpi as [hpi0]. destruct hl as [hl0].
+    exact (sq (All_cons (hl0, hpi0) tail0)).
+Defined.
+
 Definition metadata_branch_condition Γ ci p ps md id ptm i cd br :=
   eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) *
   let cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd in
@@ -2018,6 +2034,8 @@ Proof.
     destruct (guard_decision Fix Γ ds) as [guarded|invalid]; [|exact None].
     refine (from_some (nth_error ds n) _). intros d lookup.
     refine (when_verified (wf_fixpoint Σ ds) _). intro wfFix.
+    destruct (validate_obligations wfΣ hInj hNorm hComparison normalize V
+      Γ hwΓ (FixShape.fix_obligation_list Σ ds)) as [hobs|]; [|exact None].
     refine (Some (existT _ d.(dtype) _)). sq. destruct hdefs as [types bodies].
     now eapply type_Fix.
   - destruct (W Γ hwΓ (fix_context ds)) as [hwΞ|]; [|exact None].
@@ -2364,9 +2382,11 @@ Proof.
   refine (from_some (nth_error out n) _). intros d lookup.
   destruct kind.
   - refine (when_verified (wf_fixpoint Σ out) _). intro valid.
+    destruct (validate_obligations wfΣ hInj hNorm hComparison normalize validate
+      Γ hwΓ (FixShape.fix_obligation_list Σ out)) as [hobs|]; [|exact None].
     refine (Some (existT _ (tFix out n) (existT _ d.(dtype) _))).
     destruct hout as [[readback [same [outTypes outBodies]]]].
-    destruct hwΓ as [hwΓ0].
+    destruct hwΓ as [hwΓ0]. destruct hobs as [hobs0].
     assert (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out).
     { now rw -(recursive_signature_context ds out same). }
     apply sq. split.
@@ -2498,8 +2518,12 @@ Proof.
     + exact (infer_constructor_head wfΣ hInj hNorm hComparison normalize I Γ hwΓ ind k u).
   - exact (infer_case wfΣ hInj hNorm hComparison normalize I Γ hwΓ ci p c brs).
   - exact (infer_projection wfΣ hInj hNorm hComparison normalize I Γ hwΓ p rawc).
-  - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I guard_decision Γ hwΓ Fix ds n).
-  - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I guard_decision Γ hwΓ CoFix ds n).
+  - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
+      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
+      guard_decision Γ hwΓ Fix ds n).
+  - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
+      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
+      guard_decision Γ hwΓ CoFix ds n).
 Defined.
 End TemplateSearch.
 
