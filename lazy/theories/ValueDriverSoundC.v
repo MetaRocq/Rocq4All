@@ -10,15 +10,18 @@
     read as a product by [vprod_view], and the codomain is instantiated by
     [L.closure_subst_holds].  The frames are the annotated ones of the
     spec's [frames_of]; the projection frame needs the projection's
-    declared type typed in its declaration context ([proj_type_typed], a
-    PCUIC fact stated as a hypothesis). *)
+    declared type typed in its declaration context ([proj_type_typed],
+    proved here). *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary PCUICAlphaAdmissible PCUICClosedTyp
   PCUICWfUniverses PCUICGlobalEnv PCUICAnnotatedProjection PCUICWeakeningEnvTyp PCUICAnnotatedTypingUnique
   PCUICLiftSubst PCUICConversionBoundary PCUICCtxInst PCUICSubstitution PCUICContextSubst
-  PCUICAnnotatedSpine PCUICSubslet PCUICWeakeningTyp.
+  PCUICAnnotatedSpine PCUICSubslet PCUICWeakeningTyp PCUICAnnotatedSmash PCUICCaseInstantiation
+  PCUICClosed PCUICSigmaCalculus.
+From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation PCUICInstConv.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.
@@ -318,21 +321,111 @@ Qed.
     and the parameters instantiate: what [inject_holds] asks of the
     projection type the driver injects.  A fact of PCUIC's metatheory (the
     projection context of upstream MetaRocq's [declared_projection_type]),
-    not of the engine; stated as a hypothesis of [lv_frames_step]. *)
+    proved below: the declaration context is the smashed parameters and the
+    record binder, where [declared_projection_sorting] at the context's own
+    variables types the projection type (the substitution is the identity
+    on the closed type). *)
 Definition proj_type_typed : Type :=
   forall Γ p md id cd pd u pars c, declared_projection Σ p md id cd pd ->
   typing Σ Γ c (tInd p.(proj_ind) u pars) -> #|pars| = ind_npars md ->
   ctx_inst (typing Σ) Γ pars (List.rev (ind_params md)@[u]) ->
   ∑ Ξ T, subslet Σ Γ (c :: List.rev pars) Ξ × typing Σ (Γ ,,, Ξ) (proj_type pd)@[u] T.
 
+Lemma idsn_succ m : tRel 0 :: map (lift0 1) (idsn m) = idsn (S m).
+Proof.
+  induction m as [|m ih]; [reflexivity|].
+  change (idsn (S m)) with (idsn m ++ [tRel m]).
+  rw map_app app_comm_cons ih. reflexivity.
+Qed.
+
+Lemma subst_idsn_closed k t : closedn k t -> subst0 (idsn k) t = t.
+Proof.
+  intro cl. rw subst0_inst. transitivity (t.[ids]); [|apply subst_ids].
+  apply (inst_ext_closed _ _ k t); [|exact cl].
+  intros x lt. exact (subst_idsn_consn_lt lt).
+Qed.
+
+Lemma unfolded_assumptions Δ : assumption_context Δ -> unfolded_context_entries Δ = idsn #|Δ|.
+Proof.
+  induction Δ as [|d Δ ih]; intro ass; [reflexivity|].
+  pose proof (hb := assumption_context_hd _ _ ass).
+  cbn [unfolded_context_entries length]. rw hb (ih (assumption_context_tl _ _ ass)).
+  exact (idsn_succ _).
+Qed.
+
+Lemma proj_type_typed_holds : proj_type_typed.
+Proof.
+  intros Γ p md id cd pd u pars c declared hc hlen hip.
+  pose proof (hdi := proj1 (proj1 declared)).
+  pose proof (cu := annotated_scrutinee_instance (wfΣ := wfΣ) hdi hc).
+  set (P0 := subst_instance u md.(ind_params)) in *.
+  set (SP := smash_context [] P0).
+  assert (wfP0 : wf_local Σ P0).
+  { destruct (conv_boundary_ind_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil hdi cu) as [w _].
+    rw (projection_parameter_telescope wfΣ declared u) app_context_nil_l in w. exact w. }
+  pose proof (wfΓ := typing_wf_local hc).
+  pose proof (wfP := weaken_wf_local (wfΣ := wfΣ) Γ wfΓ wfP0).
+  pose proof (wfΓ1 := annotated_wf_smash (wfΣ := wfΣ) wfP).
+  pose proof (clP0 := declared_inductive_closed_params_inst (wfΣ := wfΣ) (u := u) hdi).
+  pose proof (clSP := closedn_smash_context P0 0 clP0).
+  assert (assSP : assumption_context SP) by apply assumption_context_smash_nil.
+  pose proof (npars := ctx_inst_length hip). rw context_assumptions_rev in npars.
+  assert (lenSP : #|SP| = context_assumptions P0) by (unfold SP; rw smash_context_length; reflexivity).
+  set (pars0 := to_extended_list SP).
+  assert (len0 : #|pars0| = context_assumptions P0).
+  { unfold pars0, to_extended_list. rw to_extended_list_k_length. unfold SP.
+    rw context_assumptions_smash_context. reflexivity. }
+  assert (E0 : unfolded_context_entries SP = List.rev pars0).
+  { pose proof (h1 := unfolded_context_substitution_self SP).
+    rw (closed_ctx_lift _ _ _ clSP) in h1.
+    exact (context_subst_fun h1 (context_subst_assumption_context SP pars0 assSP ltac:(lia))). }
+  pose proof (Eid := unfolded_assumptions SP assSP).
+  (* the parameters' own variables walk the parameter telescope *)
+  assert (walk1 : ctx_inst (typing Σ) (Γ ,,, SP) pars0 (List.rev P0)).
+  { apply (ctx_inst_of_smash (wfΣ := wfΣ)).
+    - exact (weaken_wf_local (wfΣ := wfΣ) _ wfΓ1 wfP0).
+    - exact len0.
+    - pose proof (self := unfolded_context_subslet_self (wfΣ := wfΣ) wfΓ1).
+      rw (closed_ctx_lift _ _ _ clSP) E0 in self. exact self. }
+  assert (walkT : ctx_inst (typing Σ) (Γ ,,, SP) pars0 (List.rev (ind_telescope md id u))).
+  { rw (projection_parameter_telescope wfΣ declared u). exact walk1. }
+  pose proof (sortedS0 := type_Ind Σ (Γ ,,, SP) p.(proj_ind) u pars0 md id wfΓ1 hdi cu walkT).
+  (* the record binder *)
+  pose (sS := (ind_sort id)@[u]).
+  pose (self := {| binder_name := nAnon; binder_relevance := relevance_of_sort sS |}).
+  assert (judge : lift_typing typing Σ (Γ ,,, SP) (j_vass_s self (tInd p.(proj_ind) u pars0) sS)).
+  { split; [exact tt|]. exists sS. split; [exact sortedS0|]. now split. }
+  pose proof (wfΓ2 := localenv_cons_abs wfΓ1 judge).
+  pose proof (lifted := weakening Σ (Γ ,,, SP) [vass self sS (tInd p.(proj_ind) u pars0)] _ _ wfΣ wfΓ2 sortedS0).
+  cbn [lift] in lifted.
+  pose proof (walk2 := TemplateAnnotationSearch.typed_inductive_arguments wfΣ hdi lifted).
+  rw (projection_parameter_telescope wfΣ declared u) in walk2.
+  assert (rel0 : typing Σ ((Γ ,,, SP) ,, vass self sS (tInd p.(proj_ind) u pars0)) (tRel 0)
+    (tInd p.(proj_ind) u (map (lift 1 0) pars0))).
+  { exact (type_Rel Σ _ 0 _ wfΓ2 eq_refl). }
+  assert (count2 : #|map (lift 1 0) pars0| = ind_npars md) by (rw length_map; lia).
+  pose proof (sorted := declared_projection_sorting (wfΣ := wfΣ) declared rel0 count2 walk2).
+  assert (eqid : subst0 (tRel 0 :: List.rev (map (lift 1 0) pars0)) (proj_type pd)@[u] = (proj_type pd)@[u]).
+  { rw -map_rev -E0 Eid idsn_succ. apply subst_idsn_closed.
+    rw closedn_subst_instance lenSP -npars hlen. exact (declared_projection_closed (wfΣ := wfΣ) declared). }
+  rw eqid in sorted.
+  exists (SP ,, vass self sS (tInd p.(proj_ind) u pars0)), (tSort (subst_instance_sort u (proj_sort pd))).
+  split; [|exact sorted].
+  constructor.
+  - exact (annotated_subslet_smash (ctx_inst_context_subst hip) (ctx_inst_subslet (wfΣ := wfΣ) wfP hip)).
+  - cbn [subst]. unfold pars0, to_extended_list.
+    rw (context_subst_subst_to_extended_list_k (context_subst_assumption_context SP pars assSP ltac:(lia))).
+    exact hc.
+Qed.
+
 Theorem lv_frames_step n :
-  proj_type_typed ->
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P n ->
   lv_frames n -> lv_frames (S n).
 Proof.
-  intros ptyped reduce args frames Γ Γv ty cur K1 K2 x1 x2 F c t u T U ok computed
+  intros reduce args frames Γ Γv ty cur K1 K2 x1 x2 F c t u T U ok computed
     x1F mty agreed heldc x1c [fo1] [fo2] tT uU.
+  pose proof (ptyped := proj_type_typed_holds).
   pose proof (x2F := (cumul_typing wfΣ _ Conv _ _ _ agreed).2).
   destruct K1 as [|F1 K1], K2 as [|F2 K2].
   - rw (frames_nil_inv fo1) in tT |- *. rw (frames_nil_inv fo2).
