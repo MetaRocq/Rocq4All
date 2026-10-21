@@ -287,6 +287,7 @@ Context (hside : case_side_conditions (fun Σ Γ => wf_local Σ Γ)
   typing Σ Γ ci p ps md id indices predctx).
 Context (ha : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
 Context (hwcb : wf_local Σ (Γ ,,, cbctx)).
+Context (hfields : constructor_fields_are_proofs cd = true).
 
 Let bctx := cstr_branch_context ci.(ci_ind) md cd.
 Let canonctx := inst_case_context p.(pparams) p.(puinst) bctx.
@@ -437,7 +438,7 @@ Proof using All.
       exact (substitution (Δ := []) hs (unlift_TermTyp hjd)).
   - destruct (ih (pre ++ [vass na sd A]) ltac:(rw he -app_assoc; reflexivity))
       as [s [hcs hs]].
-    pose proof (hp := irrelevant_branch_fields (p := p) hd hrel helim hcd ha).
+    pose proof (hp := irrelevant_branch_fields (p := p) hd hrel helim hcd hfields ha).
     change (assumptions_prop cbctx) in hp. rw he in hp.
     apply Forall_app in hp as [_ hp].
     pose proof (Forall_inv hp) as hdprop. pose proof (Forall_inv_tail hp) as hp0.
@@ -659,7 +660,8 @@ Qed.
 Context (br : branch term)
   (hbr : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd))
   (hrel : id.(ind_relevance) = Irrelevant)
-  (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s).
+  (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s)
+  (hfields : constructor_fields_are_proofs cd = true).
 
 Definition gcb := (case_branch_type ci.(ci_ind) md id gp br
   (case_motive (case_predicate_context ci.(ci_ind) md id gp) gp) 0 cd).1.
@@ -686,7 +688,7 @@ Qed.
 
 Lemma g_projs_subslet : subslet Σ gΘ gprojs gcb.
 Proof.
-  destruct (w_projections_subslet (p := gp) (proj1 hd) (proj2 hd) hrel helim g_scrutinee g_side hbr g_cb_wf
+  destruct (w_projections_subslet (p := gp) (proj1 hd) (proj2 hd) hrel helim g_scrutinee g_side hbr g_cb_wf hfields
     g_walk gcb [] eq_refl) as [σ [cs sl]].
   assert (len : #|gcb| = #|List.rev gprojs|).
   { unfold gprojs. rw List.length_rev make_projections_length. exact (eq_sym (context_assumptions_context g_cb_assum)). }
@@ -1342,7 +1344,8 @@ Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
   (br : branch term)
   (hbr : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd))
   (hrel : id.(ind_relevance) = Irrelevant)
-  (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s).
+  (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s)
+  (hfields : constructor_fields_are_proofs cd = true).
 Context {apars ainds : list term} {c0 : term}
   (lpars : #|apars| = #|md.(ind_params)|) (linds : #|ainds| = #|id.(ind_indices)|).
 
@@ -1425,7 +1428,7 @@ Proof.
   pose proof (origins := inject_map_origins (L.holds_ctx P Γ c c0 hc0)
     (env_holds_of_Forall2 P _ _ _ _ envh)
     (env_lets_assumptions _ _ _ (assumptions_of_assumption_context _ aΘ)) slΘ wΓ
-    (subslet_typed (g_projs_subslet hd hu hpa hia haa pctx hpctx hnames ps hnpars helimps hrelps hcofin hnoeta br hbr hrel helim))
+    (subslet_typed (g_projs_subslet hd hu hpa hia haa pctx hpctx hnames ps hnpars helimps hrelps hcofin hnoeta br hbr hrel helim hfields))
     inj).
   rw r_projs in origins.
   destruct (squash_origins origins) as [[ws [hws cws]]].
@@ -1448,7 +1451,7 @@ Proof.
   rw lencanon in walk.
   assert (wcb' : wf_local Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br
       (case_motive (case_predicate_context ci.(ci_ind) md id p) p) 0 cd).1)) by now rw cbeq.
-  destruct (w_projections_subslet (p := p) (proj1 hd) (proj2 hd) hrel helim hc hs hbr wcb' walk _ [] eq_refl)
+  destruct (w_projections_subslet (p := p) (proj1 hd) (proj2 hd) hrel helim hc hs hbr wcb' hfields walk _ [] eq_refl)
     as [σ [csσ slσ]].
   rw cbeq in csσ, slσ. rw hpp hpi hpu hpc in csσ.
   change (context_subst cb (List.rev rprojs) σ) in csσ.
@@ -1931,6 +1934,11 @@ Proof.
   fold (vreduce declarations (template_constraint_universes Σ) oracle P) in computed.
   destruct (L.apply n P pred (inv ++ [c])) as [vl|] eqn:evl; [|discriminate].
   destruct (L.apply n P pred (idx ++ [cstr])) as [vr|] eqn:evr; [|discriminate].
+  (* unified-import: the guard also needs every field to be a proof *)
+  rw template_constructor_proof_fields in computed.
+  destruct (constructor_fields_are_proofs cdecl) eqn:hfields; cbn [andb] in computed.
+  2: { destruct (vtypes declarations (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
+         as [g|]; cbn in computed; [injection computed as <-; exact stay|discriminate]. }
   destruct (vtypes declarations (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
     as [[]|] eqn:eg; [|injection computed as <-; exact stay|discriminate].
   (* the guard's two sides *)
@@ -1958,7 +1966,7 @@ Proof.
     ic_declared := declared; ic_relevance := hrel; ic_elimination := helim; ic_one_constructor := pctors;
     ic_one_branch := eq_refl; ic_constraints := ncc; ic_branch_context := hbr |}
     : irrelevant_case_data Σ Γ ci p c0 [br]).
-  pose proof (step := fun T0 => ComputationalSoundness.irrelevant_iota_step_comparison_sound wfΣ (T := T0) d hguard).
+  pose proof (step := fun T0 => ComputationalSoundness.irrelevant_iota_step_comparison_sound wfΣ (T := T0) d hfields hguard).
   (* the reduct: the branch at the projections *)
   rw linds' (g_fields hd cons hpa hia p.(pcontext) p.(psort) br hbr block) in computed.
   rw (g_projs_trans hpa hia p.(pcontext) p.(psort) br) in computed.
@@ -1968,7 +1976,7 @@ Proof.
   destruct (forallb (vframe_lets_ok declarations) K) eqn:klf; [|discriminate].
   destruct (L.plug n P K r) as [r'|] eqn:epl; [|discriminate].
   destruct (r_reduct hd cons hpa hia haa p.(pcontext) cache (proj2 wfpred) p.(psort) hnpars helimps hrelps
-    hcofin hnoeta br hbr hrel helim (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0) lpars linds n
+    hcofin hnoeta br hbr hrel helim hfields (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0) lpars linds n
     tcase eq_refl eq_refl eq_refl eq_refl hcase0 eq_refl hc0 epvs ear) as [[ur' [T' [hur' cur']]]].
   assert (ereduct : ic_reduct d = iota_red 0 p (List.rev (rprojs (ci := ci) (md := mdecl) (cd := cdecl)
       (u := p.(puinst)) p.(pcontext) br (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0))) br).

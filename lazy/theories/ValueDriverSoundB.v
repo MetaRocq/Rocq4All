@@ -937,7 +937,7 @@ Proof.
   apply sq. unfold cumul_mfixpoint.
   eapply All2_impl; [exact (All2_prod _ _ _ _ typesok bodies)|].
   intros d e [[converted [rarg [annots sorts]]] body].
-  exact (converted, (body, (rarg, (annots, sorts)))).
+  exact (converted, (body, conj rarg (conj annots sorts))).
 Qed.
 
 

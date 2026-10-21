@@ -164,7 +164,7 @@ Definition engine_driver_step
        let branchΓ := fields ++ Γ in
        let result := T.lift (List.length fields) 0 result in
        let* guard := template_compare_types compare branchΓ result branchType in
-       if guard then
+       if template_constructor_fields_are_proofs cd && guard then
          let projections := template_make_projections ci p c (List.map B.decl_name cd.(E.cstr_args)) (List.length fields) fields in
          let* values := template_context_values fields (List.rev projections) in
          Some (Some (T.subst0 values br.(T.bbody)))

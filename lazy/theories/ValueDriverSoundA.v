@@ -47,7 +47,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (compatible : annotation_recursive_compatibility (Σ := Σ))
+  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (oracle : kername + nat -> kername + nat -> bool) (P : L.prog).

@@ -88,7 +88,8 @@ Lemma engine_singleton_guard {Γ ci p c brs T}
    (forall answer, engine_driver_step declarations compare (trans_local Γ) (trans (tCase ci p c brs)) = answer ->
      match compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
        (trans (lift0 #|(D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1| R)) (trans B) with
-     | Some true => answer = Some (Some (trans (D.ic_reduct d)))
+     | Some true => answer = if constructor_fields_are_proofs d.(D.ic_cdecl)
+         then Some (Some (trans (D.ic_reduct d))) else Some None
      | Some false => answer = Some None
      | None => answer = None
      end).
@@ -105,6 +106,7 @@ Proof.
    (f_equal (map template_erased_branch) d.(D.ic_one_branch))
    (template_singleton_permission d rawid body) in read.
  cbn [map] in read.
+ rw template_constructor_proof_fields in read.
  try change (Ast.pinvert (template_erased_predicate p)) with (Some (map trans p.(pindices))) in read.
  rw motive in read.
  cbn [template_erased_branch] in read.
@@ -113,8 +115,9 @@ Proof.
  fold trans in read.
  set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
  rw (at_sort _ p.(psort)) in read.
+ destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields;
  destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
-     (trans (lift0 #|Δ| R)) (trans B)) as [[|]|]; cbn in read; [|exact (eq_sym read)|exact (eq_sym read)].
+     (trans (lift0 #|Δ| R)) (trans B)) as [[|]|]; cbn in read; try exact (eq_sym read).
  destruct (template_singleton_reduct_trans d) as [substitution [computed reduct]].
  rw trans_local_length in computed.
  rw computed /= reduct in read. exact (eq_sym read).
@@ -177,6 +180,7 @@ Proof.
  set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
  destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
      (trans (lift0 #|Δ| R)) (trans B)) as [[|]|] eqn:compared; try discriminate decision.
+ destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields; [|discriminate decision].
  injection decision as same. subst h'.
  pose proof (Ltyped := (cumul_typing wfΣ _ Conv _ _ _ left).2).
  pose proof (Btyped := (cumul_typing wfΣ _ Conv _ _ _ right).2).
@@ -186,7 +190,7 @@ Proof.
  pose proof (guard_old := conv_retarget (wfΣ := wfΣ) guard Ltyped).
  assert (verdict : template_verdict Σ (D.ic_context d) (tSort p.(psort)) (lift0 #|Δ| R) B true).
  { split; [intros _; exact (sq guard_old)|intros _; reflexivity]. }
- destruct (template_singleton_accepted_sound wfΣ d typed left right verdict) as [converted].
+ destruct (template_singleton_accepted_sound wfΣ d fields typed left right verdict) as [converted].
  sq. exists (D.ic_reduct d). exact (eq_refl, converted).
 Qed.
 
@@ -208,6 +212,8 @@ Proof.
    set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
    destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
        (trans (lift0 #|Δ| R)) (trans B)) as [[|]|] eqn:compared; try discriminate decision.
+   { destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields; [discriminate decision|].
+     exact (template_singleton_data_fields_whne wfΣ hNorm hInj hComparison d typed fields). }
    pose proof (Ltyped := (cumul_typing wfΣ _ Conv _ _ _ left).2).
    destruct (template_singleton_runtime_rejection_whnf wfΣ hNorm hInj hComparison compare complete
      d typed left right Ltyped compared) as [normal].

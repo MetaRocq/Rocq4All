@@ -594,7 +594,9 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
           let* vl := L.apply n P pred (inv ++ [c]) in
           let* vr := L.apply n P pred (idx ++ [cstr]) in
           let* guard := vtypes n (tys ++ Γv) vl vr in
-          if guard then
+          (* unified-import e75a09764: the singleton rule also needs every
+             field to be a proof (template_case_step's check) *)
+          if template_constructor_fields_are_proofs cd && guard then
             (* the reduct: the branch at the fields' projections *)
             let envP := c :: List.rev inv ++ List.rev pars in
             let parsP := vrels m (S ninv) in
