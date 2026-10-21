@@ -84,6 +84,7 @@ theories/ValueIdem.v
 theories/ValueEager.v
 theories/VGDeclInj.v
 theories/VGNbDefs.v
+theories/VGRename.v
 theories/VGNb.v
 theories/VGSpine.v
 theories/VGNbRed.v
