@@ -11,9 +11,10 @@
 
     Changes against the planned statement (VALUE_PLAN D7):
     - [vplain] takes [declarations] (e6ced28de: an [FCase] frame on an
-      irrelevant inductive, and an [HFix] head applied up to its recursive
-      argument, are not plain; without these the lemma is false from the
-      spec, see the counterexamples in the commit message of e6ced28de);
+      irrelevant inductive is not plain; without this the lemma is false from the
+      spec, see the counterexamples in the commit message of e6ced28de; the
+      [HFix] restriction of e6ced28de went with spec v6.12's [vo_fix], whose
+      [fix_lead_ok] keeps the fixpoint's bottom free of both driver heads);
     - [settle_view]/[settle_rigid] add the view of the held term;
     - the typing premises of the type ([typing Σ Γ T (tSort s)],
       [Sort.is_sprop s = false]) are kept in [settle]'s statement but not
@@ -143,33 +144,40 @@ Lemma isFixApp_mkApps x args : PCUICDeepNormal.isFixApp (mkApps x args) = PCUICD
 Proof. unfold PCUICDeepNormal.isFixApp. now rw head_mkApps. Qed.
 
 (** A fixpoint application with a δ-redex (resp. an irrelevant case) at the
-    bottom has its recursive argument. *)
-Lemma flex_fix_args Γ y : @L.flex_head Σ Γ y ->
-  forall mfix idx args narg fn, y = mkApps (tFix mfix idx) args ->
-  unfold_fix mfix idx = Some (narg, fn) -> narg < #|args|.
+    bottom has its recursive argument, and that argument is relevant. *)
+Lemma nth_error_app_some {A} (l l' : list A) n a : nth_error l n = Some a -> nth_error (l ++ l') n = Some a.
+Proof. intro h. rw nth_error_app1; [exact (nth_error_Some_length h)|exact h]. Qed.
+
+Lemma flex_fix_rel Γ y : @L.flex_head Σ Γ y ->
+  forall mfix idx args, y = mkApps (tFix mfix idx) args ->
+  exists narg fn arg, unfold_fix mfix idx = Some (narg, fn) /\ nth_error args narg = Some arg /\
+    isSortRel arg.(aa_sdom) Relevant.
 Proof.
   induction 1 as [c u decl body dc cb|i decl body ni db|na sA sB A B f a fl IH
     |ci p c brs mdecl idecl d r fl IH|p u pars s c fl IH|mfix idx args narg fn arg un sel rel fl IH];
-    intros mfix0 idx0 args0 narg0 fn0 E U; symmetry in E.
+    intros mfix0 idx0 args0 E; symmetry in E.
   all: try solve [head_contra E].
   - destruct (mkApps_fix_tApp _ _ _ _ _ _ _ _ _ _ E) as [l [b [-> ->]]].
-    specialize (IH _ _ _ _ _ eq_refl U). rw length_app. cbn. lia.
+    destruct (IH _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    exists narg, fn, arg. split; [exact un|split; [exact (nth_error_app_some _ _ _ _ sel)|exact rel]].
   - destruct (mkApps_eq_inj E eq_refl eq_refl) as [E1 ->]. injection E1 as -> ->.
-    rw U in un. injection un as -> ->. now apply nth_error_Some_length in sel.
+    now exists narg, fn, arg.
 Qed.
 
-Lemma irr_fix_args y : @irr_case_head Σ y ->
-  forall mfix idx args narg fn, y = mkApps (tFix mfix idx) args ->
-  unfold_fix mfix idx = Some (narg, fn) -> narg < #|args|.
+Lemma irr_fix_rel y : @irr_case_head Σ y ->
+  forall mfix idx args, y = mkApps (tFix mfix idx) args ->
+  exists narg fn arg, unfold_fix mfix idx = Some (narg, fn) /\ nth_error args narg = Some arg /\
+    isSortRel arg.(aa_sdom) Relevant.
 Proof.
   induction 1 as [ci p c brs mdecl idecl d r|na sA sB A B f a fl IH
     |ci p c brs mdecl idecl d r fl IH|p u pars s c fl IH|mfix idx args narg fn arg un sel rel fl IH];
-    intros mfix0 idx0 args0 narg0 fn0 E U; symmetry in E.
+    intros mfix0 idx0 args0 E; symmetry in E.
   all: try solve [head_contra E].
   - destruct (mkApps_fix_tApp _ _ _ _ _ _ _ _ _ _ E) as [l [b [-> ->]]].
-    specialize (IH _ _ _ _ _ eq_refl U). rw length_app. cbn. lia.
+    destruct (IH _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    exists narg, fn, arg. split; [exact un|split; [exact (nth_error_app_some _ _ _ _ sel)|exact rel]].
   - destruct (mkApps_eq_inj E eq_refl eq_refl) as [E1 ->]. injection E1 as -> ->.
-    rw U in un. injection un as -> ->. now apply nth_error_Some_length in sel.
+    now exists narg, fn, arg.
 Qed.
 
 Lemma flex_app_inv Γ na sA sB A B f a :
@@ -300,49 +308,60 @@ Proof.
     + apply IH; [exact isplain|reflexivity|exact fl].
 Qed.
 
-Lemma frames_fix_flex P Γ x K t : frames_of P Γ x K t ->
-  forall mfix idx args0 narg fn, x = mkApps (tFix mfix idx) args0 ->
-  unfold_fix mfix idx = Some (narg, fn) -> #|args0| + vlead_args K <= narg ->
+(** The leading arguments of a fixpoint ([fix_lead_ok]: the recursive
+    one, if there, is irrelevant) keep a δ-redex and an irrelevant case
+    from its bottom, through plain frames. *)
+Lemma frames_fix_flex P Γ x K t (D : frames_of P Γ x K t) :
+  forall mfix idx args0, x = mkApps (tFix mfix idx) args0 ->
+  (forall narg fn arg, unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error (args0 ++ L.frames_lead_args D) narg = Some arg -> isSortRel arg.(aa_sdom) Irrelevant) ->
   forallb plain K -> flex_head Γ t -> False.
 Proof.
-  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+  induction D as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
     |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH];
-    intros mfix idx args0 narg fn -> U len isplain fl; unfold vlead_args in len; cbn [fold_right] in len;
-    cbn [forallb] in isplain.
-  - pose proof (flex_fix_args _ _ fl _ _ _ _ _ eq_refl U). lia.
+    intros mfix idx args0 -> lead isplain fl; cbn [L.frames_lead_args] in lead;
+    cbn [forallb] in isplain; rw ?app_nil_r in lead.
+  - destruct (flex_fix_rel _ _ fl _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
   - apply andb_prop in isplain as [_ isplain].
-    apply (IH mfix idx (args0 ++ args) narg fn); [now rw mkApps_app|exact U| |exact isplain|exact fl].
-    unfold vlead_args. apply Forall2_length in all. rw length_map in all. rw length_app. lia.
+    apply (IH mfix idx (args0 ++ args)); [now rw mkApps_app| |exact isplain|exact fl].
+    intros narg fn arg un. rw -app_assoc. exact (lead narg fn arg un).
   - apply andb_prop in isplain as [_ isplain].
     pose proof (fx := flex_proj_inv _ _ _ _ _ _ (frames_flex _ _ _ _ _ fr isplain eq_refl fl)).
-    pose proof (flex_fix_args _ _ fx _ _ _ _ _ eq_refl U). lia.
+    destruct (flex_fix_rel _ _ fx _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
   - cbn in isplain. discriminate isplain.
   - apply andb_prop in isplain as [_ isplain].
     pose proof (fx := flex_case_inv _ _ _ _ _ (frames_flex _ _ _ _ _ fr isplain eq_refl fl)).
-    pose proof (flex_fix_args _ _ fx _ _ _ _ _ eq_refl U). lia.
+    destruct (flex_fix_rel _ _ fx _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
 Qed.
 
-Lemma frames_fix_irr P Γ x K t : frames_of P Γ x K t ->
-  forall mfix idx args0 narg fn, x = mkApps (tFix mfix idx) args0 ->
-  unfold_fix mfix idx = Some (narg, fn) -> #|args0| + vlead_args K <= narg ->
+Lemma frames_fix_irr P Γ x K t (D : frames_of P Γ x K t) :
+  forall mfix idx args0, x = mkApps (tFix mfix idx) args0 ->
+  (forall narg fn arg, unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error (args0 ++ L.frames_lead_args D) narg = Some arg -> isSortRel arg.(aa_sdom) Irrelevant) ->
   forallb plain K -> irr_case_head t -> False.
 Proof.
-  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+  induction D as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
     |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH];
-    intros mfix idx args0 narg fn -> U len isplain fl; unfold vlead_args in len; cbn [fold_right] in len;
-    cbn [forallb] in isplain.
-  - pose proof (irr_fix_args _ fl _ _ _ _ _ eq_refl U). lia.
+    intros mfix idx args0 -> lead isplain fl; cbn [L.frames_lead_args] in lead;
+    cbn [forallb] in isplain; rw ?app_nil_r in lead.
+  - destruct (irr_fix_rel _ fl _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
   - apply andb_prop in isplain as [_ isplain].
-    apply (IH mfix idx (args0 ++ args) narg fn); [now rw mkApps_app|exact U| |exact isplain|exact fl].
-    unfold vlead_args. apply Forall2_length in all. rw length_map in all. rw length_app. lia.
+    apply (IH mfix idx (args0 ++ args)); [now rw mkApps_app| |exact isplain|exact fl].
+    intros narg fn arg un. rw -app_assoc. exact (lead narg fn arg un).
   - apply andb_prop in isplain as [_ isplain].
     pose proof (fx := irr_proj_inv _ _ _ _ _ (frames_irr _ _ _ _ _ fr isplain eq_refl fl)).
-    pose proof (irr_fix_args _ fx _ _ _ _ _ eq_refl U). lia.
+    destruct (irr_fix_rel _ fx _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
   - cbn in isplain. discriminate isplain.
   - apply andb_prop in isplain as [here isplain].
     pose proof (fx := irr_case_inv _ _ _ _ (fun md id d' => plain_case_relevant _ _ _ _ _ _ _ _ _ here d')
       (frames_irr _ _ _ _ _ fr isplain eq_refl fl)).
-    pose proof (irr_fix_args _ fx _ _ _ _ _ eq_refl U). lia.
+    destruct (irr_fix_rel _ fx _ _ _ eq_refl) as [narg [fn [arg [un [sel rel]]]]].
+    pose proof (lead _ _ _ un sel). congruence.
 Qed.
 
 Lemma plain_app_frame vs K : forallb plain (L.app_frame vs K) = true -> forallb plain K = true.
@@ -370,18 +389,10 @@ Proof.
   - apply plain_app_frame in pk. split.
     + intros fl _. pose proof (fx := frames_flex _ _ _ _ _ fr pk eq_refl fl). no_shape fx.
     + intros ir. pose proof (fx := frames_irr _ _ _ _ _ fr pk eq_refl ir). no_shape fx.
-  - (* the fixpoint head *)
-    destruct blk as [len comp]. cbn in ph.
-    destruct (nth_error mfix idx) as [[[[na ty] ra] b]|] eqn:Em; [|discriminate ph].
-    destruct (nth_error mfix' idx) as [dd|] eqn:Em'.
-    2:{ apply nth_error_None in Em'. apply nth_error_Some_length in Em. lia. }
-    destruct (comp _ _ _ _ _ _ Em Em') as [_ [-> _]].
-    assert (U : unfold_fix mfix' idx = Some (rarg dd, subst0 (fix_subst mfix') (dbody dd)))
-      by (unfold unfold_fix; now rw Em').
-    apply Nat.leb_le in ph.
+  - (* the fixpoint head: [fix_lead_ok] *)
     split; [intros fl _|intros ir].
-    + exact (frames_fix_flex _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk fl).
-    + exact (frames_fix_irr _ _ _ _ _ fr mfix' idx [] _ _ eq_refl U ltac:(cbn; lia) pk ir).
+    + exact (frames_fix_flex _ _ _ _ _ fr mfix' idx [] eq_refl flo pk fl).
+    + exact (frames_fix_irr _ _ _ _ _ fr mfix' idx [] eq_refl flo pk ir).
 Qed.
 End Plain.
 

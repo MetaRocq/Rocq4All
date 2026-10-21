@@ -508,22 +508,12 @@ Definition vplain_frame (F : vframe L.value) : bool :=
   | _ => true
   end.
 
-(** The arguments of the leading [FApp] run. *)
-Definition vlead_args (K : list (vframe L.value)) : nat :=
-  fold_right (fun (F : vframe L.value) (n : nat) => match F with FApp xs => Nat.add #|xs| n | _ => 0 end) 0 K.
-
-(** A plain head: not an irrelevant case; a fixpoint head only when its
-    leading arguments stop before the recursive one (the spec's [ho_fix]
-    + [fr_app] may otherwise hide a δ-redex or an irrelevant case at the
-    recursive argument, which [view_of] does not expose as an [FFix]
-    frame). *)
+(** A plain head: not an irrelevant case.  (A fixpoint head is plain:
+    v6.12's [vo_fix] records [fix_lead_ok], so neither a δ-redex nor an
+    irrelevant case hides at its recursive argument.) *)
 Definition vplain_head (h : vhead L.value) (K : list (vframe L.value)) : bool :=
   match h with
   | HCase _ _ _ _ _ _ _ _ => false
-  | HFix m i => match nth_error m i with
-    | Some (_, _, r, _) => Nat.leb (vlead_args K) r
-    | None => false
-    end
   | _ => true
   end.
 
