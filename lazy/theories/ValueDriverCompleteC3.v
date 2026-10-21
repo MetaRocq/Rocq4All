@@ -39,7 +39,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionGlobalPositive TemplateConversionCasePositive TemplateConversionProjection
   TemplateConversionPositiveHeadAgreement PCUICSafeConversionView TemplateSyntaxEquality
   TemplateConversionCorrectness TemplateElaborationCompleteness
-  TemplateConversionInferenceSoundness TemplateConversionCoherence TemplateProjectionCompleteness.
+  TemplateConversionInferenceSoundness TemplateConversionCoherence TemplateProjectionCompleteness
+  PCUICConstructorComparison.
 From MetaRocq.SafeChecker Require TemplateAnnotationSearch.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverSoundB ValueDriverSoundC
   ValueDriverSoundD ValueDriverSoundE ValueDriverSoundF ValueDriverVerdict ValueDriverCompleteA
@@ -555,6 +556,193 @@ Proof.
     (sq fa) tT uU computed).
 Qed.
 
+Lemma head_fix_inv {Γ x m i} : head_of Γ x (HFix m i) -> ∑ ds, (x = tFix ds i) × @L.block_of cf Σ declarations P Γ m ds.
+Proof. intro h. inversion h; subst. eexists. split; [reflexivity|eassumption]. Qed.
+
+Lemma head_cofix_inv {Γ x m i} : head_of Γ x (HCoFix m i) -> ∑ ds, (x = tCoFix ds i) × @L.block_of cf Σ declarations P Γ m ds.
+Proof. intro h. inversion h; subst. eexists. split; [reflexivity|eassumption]. Qed.
+
+Theorem fix_walk n : @C.lc_block cf Σ declarations oracle P n -> @C.lc_frames cf Σ declarations oracle P n ->
+  @B.lc_fix_walk cf Σ declarations oracle P n.
+Proof.
+  intros blocks frames Γ Γv T t u w1 w2 m1 m2 i K1 K2 answer pair view1 view2 computed.
+  destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
+  destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  destruct (head_fix_inv ho1) as [ds [-> bo1]]. destruct (head_fix_inv ho2) as [es [-> bo2]].
+  destruct (C.fagree_frames P fa) as [_ fo2].
+  destruct (SC.frames_typed wfΣ P fo2 uU) as [X2 [tx2]].
+  assert (mfix : cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) (compare_sort Σ Conv) Γ ds es)
+    by (depelim bottoms; assumption).
+  destruct (inversion_tFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
+  destruct (inversion_tFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
+  unfold B.vblock_walk, template_and in computed.
+  destruct (vblock declarations universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
+  pose proof (blocks Γ Γv ds es m1 m2 b ok (fix_block_context_wf (sq wfΣ) (sq tx1))
+    (fix_block_context_wf (sq wfΣ) (sq tx2)) (sq ltypes) (sq rtypes)
+    (sq lbodies) (sq rbodies) bo1 bo2 (sq mfix) blk). subst b.
+  destruct (nth_error m1 i) as [[[[na ty] r] bd]|] eqn:comp; [|discriminate].
+  pose proof (fF := type_Fix Σ Γ ds i decl wfΓ guard selected ltypes lbodies wfb).
+  assert (cv : cumulSpec0 typing Σ Γ Conv (tFix ds i) (tFix es i) decl.(dtype)).
+  { eapply cumul_Fix; eassumption. }
+  destruct ((proj2 bo1) i na ty r bd decl comp selected) as [_ [_ [mty _]]].
+  exact (frames Γ Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tFix ds i) (tFix es i) decl.(dtype)
+    (tFix ds i) t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cv hx1
+    (cumul_Refl typing Σ Γ Conv _ _ fF) (sq fa) tT uU computed).
+Qed.
+
+Theorem cofix_walk n : @C.lc_block cf Σ declarations oracle P n -> @C.lc_frames cf Σ declarations oracle P n ->
+  @B.lc_cofix_walk cf Σ declarations oracle P n.
+Proof.
+  intros blocks frames Γ Γv T t u w1 w2 m1 m2 i K1 K2 answer pair view1 view2 computed.
+  destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
+  destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  destruct (head_cofix_inv ho1) as [ds [-> bo1]]. destruct (head_cofix_inv ho2) as [es [-> bo2]].
+  destruct (C.fagree_frames P fa) as [_ fo2].
+  destruct (SC.frames_typed wfΣ P fo2 uU) as [X2 [tx2]].
+  assert (mfix : cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) (compare_sort Σ Conv) Γ ds es)
+    by (depelim bottoms; assumption).
+  destruct (inversion_tCoFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
+  destruct (inversion_tCoFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
+  unfold B.vblock_walk, template_and in computed.
+  destruct (vblock declarations universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
+  pose proof (blocks Γ Γv ds es m1 m2 b ok (cofix_block_context_wf (sq wfΣ) (sq tx1))
+    (cofix_block_context_wf (sq wfΣ) (sq tx2)) (sq ltypes) (sq rtypes)
+    (sq lbodies) (sq rbodies) bo1 bo2 (sq mfix) blk). subst b.
+  destruct (nth_error m1 i) as [[[[na ty] r] bd]|] eqn:comp; [|discriminate].
+  pose proof (fF := type_CoFix Σ Γ ds i decl wfΓ guard selected ltypes lbodies wfb).
+  assert (cv : cumulSpec0 typing Σ Γ Conv (tCoFix ds i) (tCoFix es i) decl.(dtype)).
+  { eapply cumul_CoFix; eassumption. }
+  destruct ((proj2 bo1) i na ty r bd decl comp selected) as [_ [_ [mty _]]].
+  exact (frames Γ Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tCoFix ds i) (tCoFix es i) decl.(dtype)
+    (tCoFix ds i) t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cv hx1
+    (cumul_Refl typing Σ Γ Conv _ _ fF) (sq fa) tT uU computed).
+Qed.
+
+Theorem ind_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
+  @B.lc_ind_walk cf Σ declarations oracle P n.
+Proof.
+  intros tele Γ Γv T t u w1 w2 i u1 u2 K1 K2 md id a1 a2 answer pair view1 view2 instances lookup split1 split2
+    computed.
+  destruct pair as [ok [_ [_ [mt [mu [nt [nu [fixed1 [wh2 [_ [_ conv]]]]]]]]]]].
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  destruct (SB.ind_node wfΣ hInj translated P Γ w1 t T i u1 K1 a1 mt (ex_intro _ n fixed1) tT view1 split1)
+    as [args1 [-> hargs1]].
+  destruct (SB.ind_node wfΣ hInj translated P Γ w2 u T i u2 K2 a2 mu wh2 uU view2 split2) as [args2 [-> hargs2]].
+  destruct (inversion_tInd (wfΣ := wfΣ) tT) as [md' [id' [context [declared [cu left_args]]]]].
+  pose proof (atsort := template_source_head_typing wfΣ tT (head_Ind Σ Γ i u1 args1 md' id' declared)).
+  pose proof (conv' := conv_retarget (wfΣ := wfΣ) conv atsort).
+  pose proof (tu' := (cumul_typing wfΣ _ Conv _ _ _ conv').2).
+  pose proof (ct := ComputationalCertification.computational_derivation_certification wfΣ hInj nt _ tT).
+  pose proof (cu' := ComputationalCertification.computational_derivation_certification wfΣ hInj nu _ uU).
+  destruct (property1_ind_left hInj Γ Conv _ _ _ _ _ _ _ ct cu' atsort tu' conv')
+    as [v'' [args'' [md0 [id0 [Eu [declared0 [_ [_ [_ related]]]]]]]]].
+  injection Eu as <- <-.
+  destruct (declared_same wfΣ declared declared0) as [-> ->].
+  destruct (conv_boundary_ind_telescope (wfΣ := wfΣ) context declared cu) as [telescope_wf sort_wf].
+  assert (wf_tel : ∥ wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (ind_telescope md' id' u1))) ∥).
+  { rw List.rev_involutive. exact (sq telescope_wf). }
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
+  rw lookup' in lookup. injection lookup as <- <-.
+  rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed.
+  rw -(subst_telescope_empty 0 (List.rev (ind_telescope md' id' u1))) in related.
+  exact (tele Γ Γv (List.rev (ind_telescope md' id' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 answer ok
+    conv_subslet2_empty wf_tel (sq related) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 computed).
+Qed.
+
+Theorem construct_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
+  @B.lc_construct_walk cf Σ declarations oracle P n.
+Proof.
+  intros tele Γ Γv T t u w1 w2 i k u1 u2 K1 K2 md cd a1 a2 answer pair view1 view2 instances lookup split1 split2
+    computed.
+  destruct pair as [ok [[s [sorted nonproof]] [positive [mt [mu [nt [nu [fixed1 [wh2 [_ [_ conv]]]]]]]]]]].
+  pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+  destruct (SB.construct_node wfΣ hInj translated P Γ w1 t T i k u1 K1 a1 mt (ex_intro _ n fixed1) tT view1 split1)
+    as [args1 [-> hargs1]].
+  destruct (SB.construct_node wfΣ hInj translated P Γ w2 u T i k u2 K2 a2 mu wh2 uU view2 split2)
+    as [args2 [-> hargs2]].
+  destruct (inversion_tConstruct (wfΣ := wfΣ) tT) as [md' [id' [cd' [context [declared [cu left_args]]]]]].
+  destruct (positive_type_head (sq wfΣ) (sq positive)) as [[normalA] [not_product not_record]].
+  destruct (template_positive_constructor_type wfΣ hInj declared tT sorted normalA) as [[target_inst [params shape]]].
+  subst T.
+  pose proof (nonrecord := not_record _ _ _ _ _ eq_refl (proj1 declared)).
+  destruct (construct_arguments_conversion_inverse (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    eq_refl eq_refl declared nonrecord nonproof (sq tT) (sq uU) (sq sorted) (sq conv)) as [arguments].
+  pose proof (telescope_wf := conv_boundary_cstr_telescope (wfΣ := wfΣ) context declared cu).
+  assert (wf_tel : ∥ wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (cstr_telescope i md' cd' u1))) ∥).
+  { rw List.rev_involutive. exact (sq telescope_wf). }
+  destruct (template_declared_constructor wfΣ translated declared) as [rawmd [block lookup']].
+  rw lookup' in lookup. injection lookup as <- <-.
+  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed.
+  assert (related : cumul_ctx_inst (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) Γ args1 args2
+    (subst_telescope [] 0 (List.rev (cstr_telescope i md' cd' u1)))).
+  { rw subst_telescope_empty. refine (cumul_ctx_inst_impl (Γ' := Γ) arguments _). intros a b A d. exact d.1. }
+  exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 answer ok
+    conv_subslet2_empty wf_tel (sq related) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 computed).
+Qed.
+
+Theorem record_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
+  @B.lc_record_walk cf Σ declarations oracle P n.
+Proof.
+  intros tele Γ Γv U s t u vU vt vu i u0 K md id cd args p1 p2 answer ok sorted nonproof mU [m fixed] nU viewU
+    mt mu conv lookup raw_record ctor split projs1 projs2 computed.
+  pose proof (left := B.conv_left wfΣ conv). pose proof (right := B.conv_right wfΣ conv).
+  pose proof (same := proj1 (proj2 ok)).
+  destruct (L.view_holds env m P Γ vU U _ _ mU fixed viewU) as [[vo] _].
+  depelim vo.
+  { match goal with h : L.head_of _ _ _ (HInd _ _) |- _ => inversion h end. }
+  2: { match goal with H : HInd _ _ = HConstruct _ _ _ |- _ => discriminate H end. }
+  match goal with H : HInd _ _ = HInd _ _ |- _ => injection H as e1 e2; subst i0 u1 end.
+  rename args0 into args_t, f into hvs, f0 into fr.
+  destruct (SB.node_view P Γ _ U _ vs K0 args
+    (fun zs T => SB.ind_spine_nil wfΣ hInj Γ i u0 args_t zs T) sorted fr
+    (SB.vsplit_vnorm _ _ split)) as [-> ->].
+  destruct (inversion_tInd (wfΣ := wfΣ) sorted) as [md' [id' [context [declared [instance walk]]]]].
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
+  rw lookup' in lookup. injection lookup as <- <-.
+  pose proof (record := eq_trans (eq_sym (template_translated_eta_record _ _ _ _ _ _ body)) raw_record).
+  destruct (eta_record_inv record) as [cd' [constructors [indices rest]]].
+  assert (constructor : declared_constructor Σ (i, 0) md' id' cd').
+  { split; [exact declared|now rw constructors]. }
+  rw (template_translated_inductive_constructors _ _ _ _ _ _ body) constructors in ctor.
+  cbn [map nth_error] in ctor. injection ctor as <-.
+  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u0 block
+    (annotated_scrutinee_instance (proj1 constructor) left)) in computed.
+  rw same (template_translated_npars _ _ _ block)
+    (template_translated_projections _ _ _ _ _ _ body) length_map in projs1.
+  rw same (template_translated_npars _ _ _ block)
+    (template_translated_projections _ _ _ _ _ _ body) length_map in projs2.
+  set (Ξ := [vass (mkBindAnn nAnon (relevance_of_sort s)) s (tInd i u0 args_t)]).
+  assert (slet1 : subslet Σ Γ [t] Ξ).
+  { econstructor; [constructor|]. now rw subst_empty. }
+  assert (slet2 : subslet Σ Γ [u] Ξ).
+  { econstructor; [constructor|]. now rw subst_empty. }
+  destruct (SB.vprojs_holds wfΣ hInj translated P Γ _ _ _ i md' id' u0 args_t t vt p1 mt slet1
+    (SB.proj_open_typing wfΣ constructor indices sorted) projs1) as [[ws1 [hp1 cp1]]].
+  destruct (SB.vprojs_holds wfΣ hInj translated P Γ _ _ _ i md' id' u0 args_t u vu p2 mu slet2
+    (SB.proj_open_typing wfΣ constructor indices sorted) projs2) as [[ws2 [hp2 cp2]]].
+  destruct (record_eta_conversion_walk_inverse (sq wfΣ) constructor record (sq left) (sq right) (sq conv))
+    as [related].
+  assert (related' : cumul_ctx_inst (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) Γ
+    (args_t ++ PCUICCumulativitySpec.record_projections i md' id' u0 args_t t)
+    (args_t ++ PCUICCumulativitySpec.record_projections i md' id' u0 args_t u)
+    (subst_telescope [] 0 (List.rev (cstr_telescope i md' cd' u0)))).
+  { rw subst_telescope_empty. refine (cumul_ctx_inst_impl (Γ' := Γ) related _). intros a b A d. exact d.1. }
+  assert (pw1 : @C.pointwise cf Σ Γ (args_t ++ PCUICCumulativitySpec.record_projections i md' id' u0 args_t t)
+    (args_t ++ ws1)).
+  { apply All2_app; [exact (C.pointwise_refl _ _)|]. exact (All2_impl cp1 (fun _ _ x => inr x)). }
+  assert (pw2 : @C.pointwise cf Σ Γ (args_t ++ PCUICCumulativitySpec.record_projections i md' id' u0 args_t u)
+    (args_t ++ ws2)).
+  { apply All2_app; [exact (C.pointwise_refl _ _)|]. exact (All2_impl cp2 (fun _ _ x => inr x)). }
+  exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u0)) [] [] [] _ _ _ _ [] _ _ answer ok conv_subslet2_empty
+    (record_eta_telescope_wf (sq wfΣ) constructor (sq left)) (sq related') (sq pw1) (sq pw2)
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
+    (Forall2_app hvs hp1) (Forall2_app hvs hp2) computed).
+Qed.
+
 End Entries.
 
 Section Invariant.
@@ -594,5 +782,35 @@ Proof.
   - exact (C.lc_block_step wfΣ hInj translated oracle P n compares types).
 Qed.
 
+Lemma walks_entry n : walks n -> @B.lc_walks cf Σ declarations oracle P n.
+Proof.
+  intros [tel [_ [frames block]]]. constructor.
+  - exact (level_walk wfΣ hInj hComparison translated oracle P n frames).
+  - exact (const_walk wfΣ hInj hComparison translated oracle P n frames).
+  - exact (ind_walk wfΣ hInj translated oracle P n tel).
+  - exact (construct_walk wfΣ hInj hNorm hComparison translated oracle P n tel).
+  - exact (fix_walk wfΣ hInj hComparison translated oracle P n block frames).
+  - exact (cofix_walk wfΣ hInj hComparison translated oracle P n block frames).
+  - exact (record_walk wfΣ hInj translated oracle P n tel).
+Qed.
+
 End Invariant.
+
+(** ** Part B's remaining hypothesis, discharged *)
+Section Final.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+
+Theorem walks_invariant_holds :
+  forall oracle P, exists w, @B.walks_invariant cf Σ declarations oracle P w.
+Proof.
+  intros oracle P. exists (@walks cf Σ declarations oracle P). constructor.
+  - exact (walks_zero oracle P).
+  - exact (walks_step wfΣ hInj translated oracle P).
+  - exact (walks_entry wfΣ hInj hNorm hComparison translated oracle P).
+Qed.
+End Final.
 End ValueDriverCompleteC3.
