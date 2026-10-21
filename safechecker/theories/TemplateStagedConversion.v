@@ -27,6 +27,14 @@ Definition staged_split_step ds universes :=
         (staged_signature ds ind))
   | q => TemplateSplit.step completed universes q
   end.
+Definition staged_split_backend ds universes :
+    template_split_backend (staged_completed_view ds) universes.
+Proof.
+  refine {| template_split_body := staged_split_step ds universes |}.
+  intros [q| |] shared; [destruct q| |]; try reflexivity.
+  destruct t; try reflexivity; discriminate shared.
+Defined.
+
 Definition staged_split_run ds universes q := computational_pfix (staged_split_step ds universes) q.
 Definition isconv_template_staged ds universes Γ A s t u :=
   staged_split_run ds universes (split_compare Γ A s Γ A s t u).

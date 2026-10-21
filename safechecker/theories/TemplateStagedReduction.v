@@ -14,7 +14,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
   TemplateConversionPartial TemplateConversionPartialProofs TemplateConversionVerdicts
   TemplateConversionHeadRanks TemplateConversionTwoContexts TemplateMetadataCompleteness
-  TemplateStagedEnvironment TemplateStagedConversion TemplateStagedReaders.
+  TemplateStagedEnvironment TemplateStagedConversion TemplateStagedReaders TemplateConversionEnvironmentModel.
 From MetaRocq.PCUIC Require Import PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate
   PCUICComputationalNormalCertification PCUICNormalInjectivity PCUICNormalComparisonInduction.
@@ -82,6 +82,36 @@ Proof.
   rw (proj2 source) in position. injection position as <-.
   exists rm, ri. split; [exact (conj block' body)|].
   unfold declarations. now rw staged_completed_view_inductive.
+Qed.
+
+(** The source interface exposes only capabilities justified by source
+    evidence. A missing completed lookup is never an eta record. *)
+Definition staged_environment_view : template_environment_view Σ declarations.
+Proof.
+  constructor.
+  - intros. eapply staged_declared_constant; eassumption.
+  - exact staged_declared_eliminable_inductive.
+  - exact staged_declared_constructor_inductive.
+  - intros ind md id declared nonrecord.
+    unfold declarations. rw staged_completed_view_inductive.
+    destruct (staged_completed_inductive ds ind) as [[rmd rid]|] eqn:lookup; [|reflexivity].
+    destruct (staged_completed_inductive_lookup _ _ _ _ _ translated lookup)
+      as [md' [id' [global [position [block one]]]]].
+    pose proof (source := declared_inductive_to_gen (wfΣ := wfΣ) declared).
+    change (lookup_global Σ.1.(PCUICEnvironment.declarations) ind.(inductive_mind) = Some (InductiveDecl md) /\
+      nth_error md.(ind_bodies) ind.(inductive_ind) = Some id) in source.
+    rw (proj1 source) in global. injection global as <-.
+    rw (proj2 source) in position. injection position as <-.
+    rw (TemplateConversionRecordTelescope.template_translated_eta_record _ _ _ _ _ _ one).
+    exact nonrecord.
+Qed.
+
+Definition staged_source_reader :
+    template_split_source_reader Σ declarations universes (staged_split_backend ds universes).
+Proof.
+  constructor. intros Γ ind inst md id declared.
+  exact (staged_split_value_graph ds universes _ _
+    (staged_split_inductive_reader Σ wfΣ ds translated universes Γ ind inst md id declared)).
 Qed.
 
 Lemma staged_typed_case_eliminable Γ ci p c brs T md id

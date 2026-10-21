@@ -191,6 +191,16 @@ regressions for pending-head reading, recursive application reading, beta
 conversion, distinct pending values and unavailable constructor/elimination/
 projection operations. The observation bound belongs only to graph test proofs.
 
+The shared `template_split_backend` interface retains every comparison and
+local step except bare inductive inference. Existing completed-environment
+entry points specialize generic graph combinators. The source interface in
+[`TemplateConversionEnvironmentModel.v`](TemplateConversionEnvironmentModel.v)
+separates constants, constructor evidence, elimination permission, and the
+nonrecord test from the independent inductive reader contract. Both completed
+and staged declarations satisfy it. Missing completed metadata disables record
+eta. [`TemplateConversionBackend.v`](TemplateConversionBackend.v) supplies a
+local evaluator model and constructor reading over these interfaces.
+
 The staged worker now implements `template_local_model`. Application reading,
 spine extension and telescope traversal use the same generic proofs as the
 original evaluator; bare inductive reading is the model-specific operation.
