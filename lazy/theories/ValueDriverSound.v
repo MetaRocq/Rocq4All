@@ -494,10 +494,40 @@ Definition vcase_frame
     stored indices (the LIMIT frames, whose holes the spec does not tie to
     the recursive argument).  Rejections on other views answer [None]. *)
 Definition vplain_frame (F : vframe L.value) : bool :=
-  match F with FFix _ => false | FCase _ _ _ None _ _ _ => false | _ => true end.
+  match F with
+  | FFix _ => false
+  | FCase _ _ _ None _ _ _ => false
+  | FCase ci _ _ (Some _) _ _ _ =>
+    (* the spec's [fr_case] has no relevance premise: an [FCase] frame on
+       an irrelevant inductive may stand for a singleton-reducible case *)
+    match template_inductive declarations ci.(ci_ind) with
+    | Some (_, id) => match id.(Ast.Env.ind_relevance) with Relevant => true | Irrelevant => false end
+    | None => false
+    end
+  | _ => true
+  end.
+
+(** The arguments of the leading [FApp] run. *)
+Definition vlead_args (K : list (vframe L.value)) : nat :=
+  fold_right (fun (F : vframe L.value) (n : nat) => match F with FApp xs => Nat.add #|xs| n | _ => 0 end) 0 K.
+
+(** A plain head: not an irrelevant case; a fixpoint head only when its
+    leading arguments stop before the recursive one (the spec's [ho_fix]
+    + [fr_app] may otherwise hide a δ-redex or an irrelevant case at the
+    recursive argument, which [view_of] does not expose as an [FFix]
+    frame). *)
+Definition vplain_head (h : vhead L.value) (K : list (vframe L.value)) : bool :=
+  match h with
+  | HCase _ _ _ _ _ _ _ _ => false
+  | HFix m i => match nth_error m i with
+    | Some (_, _, r, _) => Nat.leb (vlead_args K) r
+    | None => false
+    end
+  | _ => true
+  end.
 
 Definition vplain (hK : vhead L.value * list (vframe L.value)) : bool :=
-  match fst hK with HCase _ _ _ _ _ _ _ _ => false | _ => true end && forallb vplain_frame (snd hK).
+  vplain_head (fst hK) (snd hK) && forallb vplain_frame (snd hK).
 
 (** WP-V5: a rejection stands only on two plain views. *)
 Definition vreject (v1 v2 : L.value) (r : option bool) : option bool :=
@@ -925,11 +955,11 @@ Definition value_goals (Γ : Ast.Env.context) (A t u : Ast.term) : list Ast.term
   A :: t :: u :: mapi (fun j d => Ast.lift (S j) 0 d.(TemplateBasicAst.decl_type)) Γ.
 End Driver.
 
-Lemma vreject_true P v1 v2 r :
-  vreject P v1 v2 r = Some true -> r = Some true.
+Lemma vreject_true declarations P v1 v2 r :
+  vreject declarations P v1 v2 r = Some true -> r = Some true.
 Proof.
   unfold vreject. destruct r as [[]|]; try easy.
-  destruct (vplain _ && vplain _); discriminate.
+  destruct (vplain _ _ && vplain _ _); discriminate.
 Qed.
 
 Lemma decodes_app P d xs ys :

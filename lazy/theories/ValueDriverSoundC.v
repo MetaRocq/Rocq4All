@@ -466,7 +466,7 @@ Proof.
   - simpl in computed. destruct F2 as [|? ? ? [] ? ? ?| |]; discriminate.
   - simpl in computed. destruct F1 as [|? ? ? [] ? ? ?| |]; discriminate.
   - destruct F1 as [xs|ci1 u1 pars1 [inv1|] pn1 pred1 brs1|p|], F2 as [ys|ci2 u2 pars2 [inv2|] pn2 pred2 brs2|q|];
-      try (simpl in computed; discriminate computed).
+      try (simpl in computed; repeat match type of computed with context [if ?b then _ else _] => destruct b end; discriminate computed).
     + (* application frames *)
       simpl in computed.
       destruct (Nat.eqb #|xs| #|ys|); [|discriminate].
