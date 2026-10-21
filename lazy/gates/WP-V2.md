@@ -1349,3 +1349,32 @@ context).  If R1 turns out infeasible: report before R2.
   agent, sequential: the files depend on each other).
 - **N-F** VGViewHolds' Spine section over `renv`; `view_holds_c` for both
   modes; ValueLazy's `view_holds`; ascription.
+
+### Done (run 9; commits f317a84ac … 29413d84e; `make` green incl. ValueEager, no Admitted)
+
+- R1-nb as designed above.  Files: LazyNbDefs/LazyNb (`ired_trans_nb`,
+  `front_hyps_nb`, `trans_at_nb`, `leaves_at_nb`), VGNbDefs/VGNb
+  (`red1a_nb_incl`, `translated_nb`, `origin_ready_nb`, `whne_s_nb`,
+  `vflex_whne_nb` — needs typing: an undeclared inductive under a flex
+  case is `vflex_head` but not `whne_s`), VGDeclInj, VGSpine (Red1aSpine
+  under `decl_inj`; injectivity was all it used), VGRename (renaming
+  with typing in Σ and reduction in Σk), VGNbRed (`canon_ired_nd`,
+  `reds_lift_nb'`, `frozen_erase_nb`, `frozen_origin_nb`,
+  `flex_frozen_nb`, `whne_frozen_nb`).
+- Invariant: `renvb b Σ Γ`, `renv P`, `rep_k`; vholds' chain in `renv P`.
+  VGFrozen's Bridge section moved to VGWhnf (import cycle).
+- VGViewHolds: Child/Spine/Rigid uniform over `(Σk, Γk) := renv P Σ Γr`;
+  `view_holds_c` mode-free (no δ-off escape).  ValueLazy: `view_holds`;
+  `Module LazyValueM_check : VALUE_ENGINE := LazyValueM.`; Print
+  Assumptions: guard_checking, guard_checking_correct, proof_irrelevance,
+  primitive types.  ValueLazy.v: 68.9 s / 1.68 GB (scratch with
+  view_holds admitted: 89 s / 1.77 GB; Eager 12 s; the value_u trick was
+  not extended — not investigated).
+- `Module VDL := ValueDriverVerdict LazyValueM` (scratch, driver files
+  copied read-only from lv-final's worktree, identical spec v6.13):
+  Print Assumptions of `template_direct_acceptance_sound_value` and
+  `template_direct_verdict_value`: 36 each (= term level).  Scratch:
+  scratchpad `v3l-vdl/`, script `v3l-vdl.sh`, log `v3l-vdl.log`.
+- Departures added: δ-off witness chains are read in the body-stripped
+  environment (kernel: no body consulted at δ off — same reduction);
+  cost: transfer lemmas and copies (VGSpine, VGRename, whne_s_origin_nb).
