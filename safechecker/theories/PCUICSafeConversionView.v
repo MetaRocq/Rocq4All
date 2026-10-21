@@ -503,9 +503,9 @@ Definition shape_view Γ A t u : conversion_view Γ A t u :=
     sort [tSort sA] on its own. *)
 Definition binder_sorts_agree (na : aname) (sA sB : sort)
     (na' : aname) (sA' sB' : sort) :
-    option (eq_binder_annot na na' × compare_sort Σ Conv sA sA'
-      × wf_sort Σ sA × wf_sort Σ sA'
-      × compare_sort Σ Conv sB sB' × wf_sort Σ sB × wf_sort Σ sB').
+    option (eq_binder_annot na na' /\ compare_sort Σ Conv sA sA'
+      /\ wf_sort Σ sA /\ wf_sort Σ sA'
+      /\ compare_sort Σ Conv sB sB' /\ wf_sort Σ sB /\ wf_sort Σ sB').
 Proof.
   destruct (eq_binder_annot_dec na na') as [annots|]; [|exact None].
   destruct (normal_sort_eqb Σ sA sA') eqn:sortsA; [|exact None].
@@ -550,7 +550,7 @@ Definition congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a' 
     conversion_view Γ A
       (tApp na sA sB dom cod f a) (tApp na' sA' sB' dom' cod' f' a') :=
   match binder_sorts_agree na sA sB na' sA' sB' with
-  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+  | Some (conj annots (conj sortsA (conj wsA (conj wsA' (conj sortsB (conj wsB wsB')))))) =>
       ViewApp na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
         eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
   | None => ViewDeep
@@ -559,7 +559,7 @@ Definition congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a' 
 Definition congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod' :
     conversion_view Γ A (tProd na sA sB dom cod) (tProd na' sA' sB' dom' cod') :=
   match binder_sorts_agree na sA sB na' sA' sB' with
-  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+  | Some (conj annots (conj sortsA (conj wsA (conj wsA' (conj sortsB (conj wsB wsB')))))) =>
       ViewProd na sA sB dom cod na' sA' sB' dom' cod'
         eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
   | None => ViewDeep
@@ -1307,9 +1307,9 @@ Definition definition_body_relation Γ mfix (ds ds' : mfixpoint) : Type :=
       cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
       × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
           (lift0 #|fix_context mfix| d.(dtype))
-      × d.(rarg) = d'.(rarg)
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds'.
+      × (d.(rarg) = d'.(rarg)
+      /\ eq_binder_annot d.(dname) d'.(dname)
+      /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) ds ds'.
 
 Record definition_walk_support : Type := {
   definitions_covered : mfixpoint -> Prop;
@@ -2172,7 +2172,7 @@ Definition recursive_computational_head_step Γ : forall t, computational_head_s
 Definition computational_head_certificate {Γ t u A}
     (step : normal_derivation Σ (nj_step Γ t u))
     (typed : ∥ typing Σ Γ t A ∥) :
-    ∥ C.whred1 Σ Γ t u ∥ *
+    ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof.
   split.
@@ -2197,7 +2197,7 @@ Proof.
 Qed.
 
 Definition view_head_step {Γ A} (t : term) (typed : ∥ typing Σ Γ t A ∥) :
-    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
       ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
 Proof.
   destruct (recursive_computational_head_step Γ t) as [[u step]|]; [|exact None].
@@ -2238,7 +2238,7 @@ Definition projection_pair_right_step {Γ A} (t u : term)
     projection pairs priority on the right and keeps the left reduction trace
     for certificate descent. The structural fallback ignores that trace. *)
 Definition typed_head_stepper := forall Γ t A, ∥ typing Σ Γ t A ∥ ->
-  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
 
 Definition ordinary_head_step : typed_head_stepper := fun Γ t A ht => @view_head_step Γ A t ht.
@@ -5690,8 +5690,8 @@ Definition singleton_computational_data (w : wf Σ) {Γ ci p c brs T} (d : singl
 
 Lemma singleton_guard_typing {Γ ci p c brs T} (d : singleton_case_view ci p brs)
     (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
-    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) ∥ *
-    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥ *
+    (∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) ∥ /\
+    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥) /\
     ∥ typing Σ (singleton_guard_context Γ d) (tSort p.(psort)) (tSort (Sort.super p.(psort))) ∥.
 Proof.
   assert (parts : ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) *
@@ -5734,9 +5734,9 @@ Definition singleton_guard_problem {Γ ci p c brs T} (d : singleton_case_view ci
      problem_left := singleton_guard_left d c; problem_right := singleton_guard_right d;
      problem_type := tSort p.(psort); problem_sort := Sort.super p.(psort);
      problem_kind := CompareValue;
-     problem_left_typed := (singleton_guard_typing d typed).1.1;
-     problem_right_typed := (singleton_guard_typing d typed).1.2;
-     problem_type_sorted := (singleton_guard_typing d typed).2 |}.
+     problem_left_typed := proj1 (proj1 (singleton_guard_typing d typed));
+     problem_right_typed := proj2 (proj1 (singleton_guard_typing d typed));
+     problem_type_sorted := proj2 (singleton_guard_typing d typed) |}.
 
 Lemma singleton_guard_certificates {Γ ci p c brs T}
     (d : singleton_case_view ci p brs) (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
@@ -5751,8 +5751,8 @@ Lemma singleton_guard_certificates {Γ ci p c brs T}
       comparison_certificate_size (pack_comparison_certificate right).
 Proof.
   pose proof (singleton_case_metadata_unique d certified) as same.
-  pose proof (singleton_guard_typing d typed).1.1 as [target_left].
-  pose proof (singleton_guard_typing d typed).1.2 as [target_right].
+  pose proof (proj1 (proj1 (singleton_guard_typing d typed))) as [target_left].
+  pose proof (proj2 (proj1 (singleton_guard_typing d typed))) as [target_right].
   pose proof certified.(C.ic_left_typing) as source_left.
   destruct d, certified. cbn in same. noconf same.
   cbn [singleton_guard_context singleton_guard_left singleton_guard_right C.ic_context C.ic_left C.ic_right] in *.
@@ -5903,7 +5903,7 @@ Lemma singleton_contraction_certificate {Γ ci p c brs T} (d : singleton_case_vi
     (fields : constructor_fields_are_proofs d.(sc_cdecl) = true)
     (guard : ∥ cumulSpec0 typing Σ (singleton_guard_context Γ d) Conv
       (singleton_guard_left d c) (singleton_guard_right d) (tSort p.(psort)) ∥) :
-    ∥ C.whred1 Σ Γ (tCase ci p c brs) (singleton_reduct d c) ∥ *
+    ∥ C.whred1 Σ Γ (tCase ci p c brs) (singleton_reduct d c) ∥ /\
     ∥ typing Σ Γ (singleton_reduct d c) T *
       cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (singleton_reduct d c) T ∥.
 Proof.
@@ -5935,7 +5935,7 @@ Definition guarded_case_head_step_using (compare_guard : typed_view_attempt) : t
 Proof.
   intros Γ t T typed.
   refine (match t as t0 return ∥ typing Σ Γ t0 T ∥ ->
-      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ *
+      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ /\
         ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t0 u T ∥ }) with
     | tCase ci p c brs => fun typed => _
     | _ => fun _ => None
@@ -5991,24 +5991,24 @@ Definition lift_guarded_head_step {Γ frame c c' T}
     (typed : ∥ typing Σ Γ (plug_frame frame c) T ∥)
     (step : ∥ C.whred1 Σ Γ c c' ∥)
     (converted : ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type frame) ∥) :
-    option (∥ C.whred1 Σ Γ (plug_frame frame c) (plug_frame frame c') ∥ *
+    option (∥ C.whred1 Σ Γ (plug_frame frame c) (plug_frame frame c') ∥ /\
       ∥ typing Σ Γ (plug_frame frame c') T *
         cumulSpec0 typing Σ Γ Conv (plug_frame frame c) (plug_frame frame c') T ∥).
 Proof.
   refine (match frame as f return ∥ typing Σ Γ (plug_frame f c) T ∥ ->
       ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type f) ∥ ->
-      option (∥ C.whred1 Σ Γ (plug_frame f c) (plug_frame f c') ∥ *
+      option (∥ C.whred1 Σ Γ (plug_frame f c) (plug_frame f c') ∥ /\
         ∥ typing Σ Γ (plug_frame f c') T *
           cumulSpec0 typing Σ Γ Conv (plug_frame f c) (plug_frame f c') T ∥) with
-    | ShallowApp na sa sb A B a => fun typed converted => Some (_, head_frame_judgement typed converted)
-    | ShallowProj pr inst pars s => fun typed converted => Some (_, head_frame_judgement typed converted)
+    | ShallowApp na sa sb A B a => fun typed converted => Some (conj _ (head_frame_judgement typed converted))
+    | ShallowProj pr inst pars s => fun typed converted => Some (conj _ (head_frame_judgement typed converted))
     | ShallowCase ci p brs => fun typed converted => _
     end typed converted).
   - destruct step as [step]. exact (sq (C.dn_step_app Σ Γ na sa sb A B c c' a step)).
   - destruct step as [step]. exact (sq (C.dn_step_proj Σ Γ pr inst pars s c c' step)).
   - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
     destruct id.(ind_relevance) eqn:relevance; [|exact None].
-    refine (Some (_, head_frame_judgement typed converted)).
+    refine (Some (conj _ (head_frame_judgement typed converted))).
     pose proof (head_frame_focus_typing (frame := ShallowCase ci p brs) typed) as focus.
     destruct focus as [focus], step as [step]. apply sq.
     refine (C.dn_step_case Σ Γ ci p c c' brs _ md id _ relevance focus step).
@@ -6016,7 +6016,7 @@ Proof.
 Defined.
 
 Definition guarded_search_result Γ t := forall T, ∥ typing Σ Γ t T ∥ ->
-  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ /\
     ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t u T ∥ }).
 
 Definition guarded_fix_argument_step Γ t
@@ -6044,7 +6044,7 @@ Proof.
   pose (pre := firstn narg args). pose (suffix := skipn (S narg) args).
   pose (target := mkApps (tFix mfix idx)
     (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) a' :: suffix)).
-  refine (Some (existT _ target (_, _))).
+  refine (Some (existT _ target (conj _ _))).
   - destruct step as [step], argument as [[ha hA]]. apply sq.
     rewrite shape, (head_argument_split args narg a selected). unfold target.
     refine (C.dn_fix_arg Σ Γ mfix idx pre a suffix a' narg fn a.(aa_dom) unfolding _ ha _ step).
@@ -8087,7 +8087,7 @@ Proof.
   destruct (direct_head_step parent.(problem_context) parent.(problem_left))
     as [[u step]|]; [|exact None].
   pose (certified := computational_head_certificate step.(shallow_derivation) parent.(problem_left_typed)).
-  exact (Some (compare_retained_left_step parent later supported nonproof u certified.1 certified.2)).
+  exact (Some (compare_retained_left_step parent later supported nonproof u (proj1 certified) (proj2 certified))).
 Defined.
 
 (** Retain a certified guard verdict for subsequent head tests. The query
@@ -8473,7 +8473,7 @@ Definition inspect_bilateral_right_guard (otherwise : typed_view_attempt) (paren
     (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
     (supported : view_problem_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
-  option (({ u : term & ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥ *
+  option (({ u : term & ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥ /\
     ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
       cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_right) u parent.(problem_type) ∥ }) +
     typed_view_attempt).
@@ -9724,7 +9724,7 @@ Definition inspect_origin_left_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> retained_view_result child.(origin_request))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ /\
    ∥ typing Σ parent.(origin_request).(problem_context) u parent.(origin_request).(problem_type) *
      cumulSpec0 typing Σ parent.(origin_request).(problem_context) Conv parent.(origin_request).(problem_left) u
        parent.(origin_request).(problem_type) ∥ }) + typed_view_attempt).
@@ -9746,7 +9746,7 @@ Definition inspect_origin_right_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> retained_view_result child.(origin_request))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ /\
    ∥ typing Σ parent.(request_origin).(origin_context) u parent.(request_origin).(origin_type) *
      cumulSpec0 typing Σ parent.(request_origin).(origin_context) Conv parent.(origin_request).(problem_right) u
        parent.(request_origin).(origin_type) ∥ }) + typed_view_attempt).
@@ -11693,7 +11693,7 @@ Definition try_inspect_origin_left_guard (otherwise : typed_view_attempt) parent
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) u ∥ /\
    ∥ typing Σ parent.(origin_request).(problem_context) u parent.(origin_request).(problem_type) *
      cumulSpec0 typing Σ parent.(origin_request).(problem_context) Conv parent.(origin_request).(problem_left) u
        parent.(origin_request).(problem_type) ∥ }) + typed_view_attempt).
@@ -11718,7 +11718,7 @@ Definition try_inspect_origin_right_guard (otherwise : typed_view_attempt) paren
     (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
     (supported : origin_forest_supported parent)
     (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false) :
- option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ *
+ option (({ u : term & ∥ C.whred1 Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) u ∥ /\
    ∥ typing Σ parent.(request_origin).(origin_context) u parent.(request_origin).(origin_type) *
      cumulSpec0 typing Σ parent.(request_origin).(origin_context) Conv parent.(origin_request).(problem_right) u
        parent.(request_origin).(origin_type) ∥ }) + typed_view_attempt).

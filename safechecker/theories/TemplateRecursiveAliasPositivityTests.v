@@ -16,7 +16,7 @@ Definition recursive_alias_test (cast_value nested negative : bool) : bool * boo
   match checked_nat, quoted_nat.2 with
   | Some environment, Ast.tInd ind u =>
     let Σ : global_env_ext := (environment.π1, Monomorphic_ctx) in
-    let w := environment.π2.1.1.1 in
+    let w := proj1 (proj1 environment.π2.1) in
     let inj := assumed_injectivity Σ w in
     let norm := assumed_normalization Σ w in
     let comparison := assumed_comparison_injectivity Σ w in
@@ -61,7 +61,7 @@ Definition recursive_binder_test (negative unused : bool) : bool * bool :=
   match checked_nat, quoted_nat.2 with
   | Some environment, Ast.tInd ind u =>
     let Σ : global_env_ext := (environment.π1, Monomorphic_ctx) in
-    let w := environment.π2.1.1.1 in
+    let w := proj1 (proj1 environment.π2.1) in
     let inj := assumed_injectivity Σ w in
     let norm := assumed_normalization Σ w in
     let comparison := assumed_comparison_injectivity Σ w in

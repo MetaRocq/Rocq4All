@@ -155,7 +155,7 @@ Proof.
         pose proof (tps := types); destruct tps as [types0];
         pose proof (bds := bodies); destruct bds as [bodies0]; apply sq;
         assert (binding : eq_binder_annot def.(dname) def'.(dname)) by (now rw names);
-        exact (types0, (bodies0, (arguments, (binding, sorts))))).
+        exact (types0, (bodies0, conj arguments (conj binding sorts)))).
   all: assert (newBodiesAt : ∥ All (on_def_body (lift_typing1 (typing Σ))
     (fix_context out) Γ') out ∥)
     by (pose proof (sig := signature); destruct sig as [signature0];

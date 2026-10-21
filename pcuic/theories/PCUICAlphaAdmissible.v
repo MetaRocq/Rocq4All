@@ -564,8 +564,8 @@ Lemma alpha_mfixpoint {Γ mfix mfix'} :
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
   All2 (fun d d' =>
     alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
-    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+    × (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+    /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix' ->
   cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
     (compare_sort Σ Conv) Γ mfix mfix'.
 Proof using wfΣ.
@@ -592,7 +592,7 @@ Proof using wfΣ.
   intros d d' (((jbod & (_ & ihbod & hrarg & ename & esort)) & jbod') & ctypes).
   pose proof (hbody := unlift_TermTyp jbod).
   pose proof (hbody' := unlift_TermTyp jbod').
-  refine (fst ctypes, (_, (hrarg, (ename, esort)))).
+  refine (fst ctypes, (_, (conj hrarg (conj ename esort)))).
   exact (ihbod (Γ ,,, fix_context mfix) Conv _ _ hbody
            (context_cumulativity_typing hcc hwfix hbody')).
 Qed.
@@ -607,8 +607,8 @@ Qed.
 Lemma alpha_Fix {Γ pb mfix mfix' idx T T'} :
   All2 (fun d d' =>
     alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
-    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+    × (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+    /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix' ->
   Σ ;;; Γ |- tFix mfix idx : T -> Σ ;;; Γ |- tFix mfix' idx : T' ->
   cumulSpec0 typing Σ Γ pb (tFix mfix idx) (tFix mfix' idx) T.
 Proof using wfΣ.
@@ -623,8 +623,8 @@ Qed.
 Lemma alpha_CoFix {Γ pb mfix mfix' idx T T'} :
   All2 (fun d d' =>
     alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
-    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+    × (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+    /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix' ->
   Σ ;;; Γ |- tCoFix mfix idx : T -> Σ ;;; Γ |- tCoFix mfix' idx : T' ->
   cumulSpec0 typing Σ Γ pb (tCoFix mfix idx) (tCoFix mfix' idx) T.
 Proof using wfΣ.
@@ -823,12 +823,12 @@ Lemma alpha_All2_mfix {mfix mfix'} :
   eq_mfixpoint (eq_term empty_global_env Σ) (compare_sort Σ Conv) mfix mfix' ->
   All2 (fun d d' =>
     alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
-    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+    × (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+    /\ compare_sort Σ Conv d.(dsort) d'.(dsort))) mfix mfix'.
 Proof using Type.
   intros hp hq. eapply All2_impl; [exact (All2_All_mix_left hp hq)|].
   intros d d' ((ihty & ihbod) & (ety & ebod & erarg & ename & esort)).
-  exact (ihty 0 _ ety, (ihbod 0 _ ebod, (erarg, (ename, esort)))).
+  exact (ihty 0 _ ety, (ihbod 0 _ ebod, (conj erarg (conj ename esort)))).
 Qed.
 
 (** ** The induction *)

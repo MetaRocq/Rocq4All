@@ -314,17 +314,17 @@ Local Abbreviation CPa pb := (fun Γ t u A =>
     All2 (fun d d' =>
       (CPa Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (CPa Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σs Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+      (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+      /\ compare_sort Σs Conv d.(dsort) d'.(dsort))) mfix mfix' ->
     All2 (fun d d' =>
       (@cumulSpec0 cf typing Σt Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
       (@cumulSpec0 cf typing Σt (Γ ,,, Δ) Conv d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-      d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σt Conv d.(dsort) d'.(dsort)) mfix mfix'.
+      (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+      /\ compare_sort Σt Conv d.(dsort) d'.(dsort))) mfix mfix'.
   Proof.
     intro H. induction H as [|x y l l' r rs IH]; constructor.
     - destruct r as [[_ Hty] [[_ Hbod] [Hrarg [Hname Hsort]]]].
-      refine (_ , (_ , (Hrarg , (Hname , arity_sort Conv _ _ Hsort)))).
+      refine (_ , (_ , (conj Hrarg (conj Hname (arity_sort Conv _ _ Hsort))))).
       + exact Hty.
       + exact Hbod.
     - exact IH.

@@ -248,9 +248,9 @@ Definition cumul_mfixpoint (cumul_term : context -> term -> term -> term -> Type
     cumul_term Γ d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
     cumul_term (Γ ,,, fix_context mfix) d.(dbody) d'.(dbody)
       (lift0 #|fix_context mfix| d.(dtype)) ×
-    d.(rarg) = d'.(rarg) ×
-    eq_binder_annot d.(dname) d'.(dname) ×
-    cmp_sort d.(dsort) d'.(dsort)
+    (d.(rarg) = d'.(rarg) /\
+     eq_binder_annot d.(dname) d'.(dname) /\
+     cmp_sort d.(dsort) d'.(dsort))
   ) mfix mfix'.
 
 (* Dependent liftings and non-dependent [impl] lemmas for the combinators
@@ -299,8 +299,8 @@ Lemma cumul_mfixpoint_impl {cumul cumul' cmp_sort Γ mfix mfix'} :
 Proof.
   unfold cumul_mfixpoint.
   intros H h. refine (All2_impl H _).
-  intros x y [hty [hbod [hrarg [hname hsort]]]].
-  exact (h _ _ _ _ hty , (h _ _ _ _ hbod , (hrarg , (hname , hsort)))).
+  intros x y [hty [hbod hrest]].
+  exact (h _ _ _ _ hty , (h _ _ _ _ hbod , hrest)).
 Defined.
 
 Reserved Notation " Σ ;;; Γ ⊢ t ≤s[ pb ] u : A " (at level 50, Γ, t, u at next level,
@@ -1806,7 +1806,7 @@ Section CumulSpec0IndAll.
                  destruct r as [Hty [Hbody [Hrarg [Hname Hsort]]]].
                  exact ((Hty , aux _ _ _ _ _ Hty) ,
                         ((Hbody , aux _ _ _ _ _ Hbody) ,
-                         (Hrarg , (Hname , Hsort)))). }
+                         (conj Hrarg (conj Hname Hsort)))). }
     (* 16 *) - refine (Xcofix Γ pb mfix mfix' idx d Hnth Hwf Hg Hg'
                          Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' _).
                clear -Hmfix aux.
@@ -1820,7 +1820,7 @@ Section CumulSpec0IndAll.
                  destruct r as [Hty [Hbody [Hrarg [Hname Hsort]]]].
                  exact ((Hty , aux _ _ _ _ _ Hty) ,
                         ((Hbody , aux _ _ _ _ _ Hbody) ,
-                         (Hrarg , (Hname , Hsort)))). }
+                         (conj Hrarg (conj Hname Hsort)))). }
     (* 17 *) - exact (Xbeta Γ pb na A t a B sA sB Hj HB Hbod Ha).
     (* 18 *) - exact (Xzeta Γ pb na A t a B sA sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).

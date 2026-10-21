@@ -606,18 +606,18 @@ Section ConjHelpers.
            (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (cumulSpec0 typing Σ (Γ ,,, Δ) Conv d.(dbody) d'.(dbody)
               (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix') :
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix') :
     all2_size _ (fun _ _ hd => Nat.max (cumul_size hd.1) (cumul_size (hd.2).1)) h < n ->
     All2 (fun d d' =>
            (CP Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (CP Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix'.
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using Σ Ptyping Pcumul n Xt Xc.
     induction h as [|x y l l' r rs IH]; intro Hle; constructor.
     - destruct r as [Hty [Hbod [Hrarg [Hname Hsort]]]].
-      refine ((Hty , _) , ((Hbod , _) , (Hrarg , (Hname , Hsort)))).
+      refine ((Hty , _) , ((Hbod , _) , (conj Hrarg (conj Hname Hsort)))).
       + apply (Xc _ _ _ _ _ Hty); szle Hle.
       + apply (Xc _ _ _ _ _ Hbod); szle Hle.
     - apply IH. szle Hle.
@@ -873,19 +873,19 @@ Section ConjImplHelpers.
     All2 (fun d d' =>
            (CP Conv Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (CP Conv (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix' ->
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix' ->
     (forall Δ' t u A, @cumulSpec0 cf typing Σ Δ' Conv t u A -> Pcumul Δ' Conv t u A -> Q Δ' t u A) ->
     All2 (fun d d' =>
            (Q Γ d.(dtype) d'.(dtype) (tSort d.(dsort))) ×
            (Q (Γ ,,, Δ) d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype))) ×
-           d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
-           × cmp_sort d.(dsort) d'.(dsort)) mfix mfix'.
+           (d.(rarg) = d'.(rarg) /\ eq_binder_annot d.(dname) d'.(dname)
+            /\ cmp_sort d.(dsort) d'.(dsort))) mfix mfix'.
   Proof using Σ Pcumul.
     intros H h. induction H as [|x y l l' r rs IH]; constructor; [|exact IH].
     destruct r as [[Hty HPty] [[Hbod HPbod] [Hrarg [Hname Hsort]]]].
     exact (h _ _ _ _ Hty HPty ,
-            (h _ _ _ _ Hbod HPbod , (Hrarg , (Hname , Hsort)))).
+            (h _ _ _ _ Hbod HPbod , (conj Hrarg (conj Hname Hsort)))).
   Qed.
 
   Lemma cumul_mfixpoint_conj_impl {Γ cmp_sort} {mfix mfix' : mfixpoint}
