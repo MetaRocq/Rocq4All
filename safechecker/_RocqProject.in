@@ -126,15 +126,20 @@ theories/TemplateConstructorCertification.v
 theories/TemplateIndCheck.v
 theories/TemplateBlockReadback.v
 theories/TemplateArityCompleteness.v
+theories/TemplateFieldRecoverySkeleton.v
+theories/TemplateArityRecoverySkeleton.v
 theories/PCUICArityTypingTransport.v
 theories/TemplateArityTransport.v
 theories/TemplateArityStageCompleteness.v
 theories/TemplateConstructorCompleteness.v
 theories/TemplateUnboundedChecker.v
 theories/TemplateConstructorCheckingCompleteness.v
+theories/TemplateConstructorRecoverySkeleton.v
 theories/TemplateProjectionFieldCompleteness.v
 theories/TemplateConstructorSortCompleteness.v
 theories/TemplatePositivityPreservation.v
+theories/PCUICPositivityUniformCompleteness.v
+theories/TemplateRecoveredPositivityCompleteness.v
 
 # runs the checker on a quoted Rocq term, so it needs the quoting plugin of
 # template-rocq, which the root Makefile builds first

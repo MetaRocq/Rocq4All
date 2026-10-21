@@ -2278,6 +2278,30 @@ rules are handled by the existing skeleton simulation.
 `rebuilt_constructor_recovery_uniform_positive` then transfers positivity to the
 completed block's recovered arity metadata using the certified argument counts.
 
+`TemplateFieldRecoverySkeleton` proves that context and index-argument recovery
+preserve computational structure. `TemplateArityRecoverySkeleton` applies this
+to the parameters and indices returned by `check_arities`.
+`check_constructor_fields_complete_with_skeleton` and
+`TemplateConstructorRecoverySkeleton` connect the invariant to the fieldwise
+constructor checker, including local definitions, and prove agreement of the
+assembled constructor types.
+
+`PCUICPositivityUniformCompleteness` gives one positivity-checking bound for
+all closed terms with the source constructor's computational structure. The
+bound also allows the completed block's annotations to vary, provided its
+universe declaration and recursive arity counts agree. This uniformity matters:
+recovery and positivity checking use the same fuel, so a separate bound for
+each recovered result would not suffice.
+
+`TemplateRecoveredPositivityCompleteness.check_rebuilt_block_positivity_complete`
+combines constructor recovery and positivity checking at one fuel bound for the
+whole constructor list, in a fixed recovered arities environment. It obtains
+source positivity from `on_constructor` and the completed block's arity counts
+from the recovery readbacks. No additional positivity assumption is required.
+Composing this with `check_arities` at the same fuel still needs a bound uniform
+in the changing recovered arities environment, or a proof that the arity result
+stabilizes. The new theorem does not claim completeness of `check_inductive_at`.
+
 [`PCUICPositivitySimulation.v`](PCUICPositivitySimulation.v) proves that every
 positivity step, and every finite positivity reduction, is preserved by
 simultaneous substitution. The proof includes the fixpoint relevance check and

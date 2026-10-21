@@ -50,6 +50,14 @@ cache children) and `SaturatedValueReplacementStatement` (replacement by a
 saturated inductive with arbitrary nonrecursive arguments). They are in
 `safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`; checker
 soundness does not depend on them.
+The fieldwise checker now preserves computational structure through parameter,
+index and constructor recovery. For a fixed recovered arity certificate,
+`check_rebuilt_block_positivity_complete` combines recovery and positivity of
+all assembled constructors at one fuel bound. Positivity's bound is uniform in
+the rebuilt annotations and block metadata with matching arity counts. A shared
+bound with the preceding arity stage remains to be proved; its output changes
+the environment in which constructor recovery runs.
+
 
 **2026-10-01: a reduction rule's equations are a normal form, and weak head
 reduction soundness now covers every step rule.** Two things, the second
