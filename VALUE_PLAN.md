@@ -750,6 +750,32 @@ anyway (`ValuePlugHolds.v`, frame by frame over `vframe_ok` frames,
 both as corollaries.  V4'' lifts the `FCase`/`FFix` LIMIT of `vframes`
 with `cur := plug K1 head`, walking `K1` as the frames compared so far.
 
+**v6.9 (V3 run 7; option (a), decided without Fable at the user's
+instruction — review when Fable is back):** `plug_holds` and
+`plug_prefix_holds` take `forall (D : frames_of P Γ t0' K t'),
+frames_letfree D -> …`: every plugged `FCase` frame has let-free
+predicate and branch contexts (`case_letfree`: `assumptions` of
+`case_predicate_context` and of each `case_branch_context`; V3's
+`case_extra`/`fr_extra`, `ValuePlugHolds.v`, the same form, so the
+instance needs no change).  Why: both clauses were FALSE at a
+let-bearing case frame — under C4 `case_of` gives such a case's closures
+only under `assumptions`, so `frames_of` does not tie the term's
+`preturn` to the frame's predicate value, and `plug` re-runs the
+VALUE's case (an empty inductive with a let among its indices, a held
+stuck `match x return bool`, a typed `match x return nat` through
+`frames_of`: no origin at the plugged term).  The driver plugs only on
+let-free cases (it answers `None` under C4), so completeness on
+let-free contexts stays.  V4 must supply `frames_letfree`: at the
+singleton step (`ValueDriverSoundD.v:1932`, `fr'` from `frames_congr`,
+which must carry `frames_letfree` over, plus a let-freeness check of the
+OUTER `FCase` frames of `K`, answering `None` otherwise) and at
+`vframes`' prefix plug (`ValueDriverSound.v:471`, the walked `FCase`
+frames, let-free by the C4 check of the case-frame comparison, tied to
+the derivation's `case_letfree`).  **(b), the way to lift C4 later:**
+drop `case_of`'s `assumptions ->` guards and the plug premise, with case
+closures that bind lets as the kernel's `esubst_of_context` does (then
+`frames_of` ties every case's `preturn`/branches to the frame's values).
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
