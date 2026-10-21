@@ -2105,7 +2105,7 @@ Section Sound.
       apply ZFuniv_hierarchy.
     - (* type_Prod *)
       intros Γ na A B s1 s2 hA _ [hwB [hB hBk]].
-      destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
+      destruct (lift_sort hA) as [[_ [hwA [hA' hAk]]] _].
       assert (hext : forall v γ a, sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
                        sat_ctx g v (scons a γ) (Γ ,, vass na s1 A)).
       { intros v γ a hγ ha. cbn. split; [exact hγ|split; [exact ha|exact ttS]]. }
@@ -2113,7 +2113,8 @@ Section Sound.
       + apply product_sorted.
         * exact (hA' v γ hv hγ).
         * intros a ha. exact (hB v (scons a γ) hv (hext v γ a hγ ha)).
-      + intros a ha. split; [exact (hB v _ hv (hext v γ a hγ ha))|exact (hBk v _ hv (hext v γ a hγ ha))].
+      + split; [exact (hAk v γ hv hγ)|]. intros a ha.
+        split; [exact (hB v _ hv (hext v γ a hγ ha))|exact (hBk v _ hv (hext v γ a hγ ha))].
     - (* type_Lambda *)
       intros Γ na A t B s1 s2 hA _ [hwB [hB]] _ [hwt [ht]].
       destruct (lift_sort hA) as [[_ [hwA [hA']]] _].
@@ -2130,11 +2131,15 @@ Section Sound.
         * intros a ha. apply lvl_product_cod; [exact hs2|]. exact (hB v _ hv (hext a ha)).
         * intros a ha. exact (ht v _ hv (hext a ha)).
     - (* type_LetIn *)
-      intros Γ na b B t A s sA hb _ [hwA [hA]] _ [hwt [ht]].
+      intros Γ na b B t A s sA hb _ [hwA [hA]] _ [hwt [ht htk]].
       destruct (lift_sort hb) as [[_ [hwB _]] [_ [hwb [hb']]]].
-      split; [cbn; now rw hwb hwB hwt hwA|]. refine (box2 _ (fun _ _ _ _ => ttS)). intros v γ hv hγ. cbn.
-      refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
-      apply ht; [exact hv|]. cbn. split; [exact hγ|split; [exact (hb' v γ hv hγ)|reflexivity]].
+      assert (hext : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+                       sat_ctx g v (scons (interp g v γ b) γ) (Γ ,, vdef na s b B)).
+      { intros v γ hv hγ. cbn. split; [exact hγ|split; [exact (hb' v γ hv hγ)|reflexivity]]. }
+      split; [cbn; now rw hwb hwB hwt hwA|]. refine (box2 _ _); intros v γ hv hγ; cbn.
+      + refine (transpS (fun X => _ ∈ X) (sym (interp_subst0 _ _ _ _ _)) _).
+        exact (ht v _ hv (hext v γ hv hγ)).
+      + exact (htk v _ hv (hext v γ hv hγ)).
     - (* type_App *)
       intros Γ t na A B sA sB u hA _ [hwB [hB]] _ [hwt [ht htk]] _ [hwu [hu]].
       destruct (lift_sort hA) as [[_ [hwA _]] _].

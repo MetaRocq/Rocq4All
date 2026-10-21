@@ -649,8 +649,8 @@ Section PrefixLemmas.
     intros hr. destruct (relprods_S _ _ hr) as (na & s1 & s2 & A & B & -> & hs2 & hr').
     intros hk hF. rw interp_prod_rel; [exact hs2|]. cbn [curn headok] in hk |- *. rw hs2.
     apply lam_in_pi.
-    - intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (hk a ha)).
-    - intros a ha. apply IH; [exact hr'|exact (sndS (hk a ha))|].
+    - intros a ha. apply lvl_product_cod; [exact hs2|]. exact (fstS (sndS hk a ha)).
+    - intros a ha. apply IH; [exact hr'|exact (sndS (sndS hk a ha))|].
       intros e he. have h := hF ⟨ a ; e ⟩ (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 ha he).
       cbn [tenvn dconcln] in h.
       exact (transp2S (fun x y => F ⟨ a ; e ⟩ ∈ interp g v (tenvn m (scons x γ) y) (dconcln m B))
