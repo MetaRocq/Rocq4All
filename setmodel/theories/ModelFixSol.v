@@ -658,4 +658,145 @@ Section FixProp.
   Qed.
 End FixProp.
 
+(** ** What the premises of [type_Fix] provide *)
+
+Lemma fix_context_ass mfix : Forall (fun d => d.(decl_body) = None) (fix_context mfix).
+Proof.
+  unfold fix_context, mapi. apply Forall_rev.
+  assert (h : forall (f : nat -> def sort term -> context_decl), (forall i d, (f i d).(decl_body) = None) ->
+            forall l n, Forall (fun d => d.(decl_body) = None) (mapi_rec f l n)).
+  { intros f hf l. induction l as [|d l IH]; intros n; cbn; constructor; [apply hf|apply IH]. }
+  apply h. intros. reflexivity.
+Qed.
+
+Section Prems.
+  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+
+  (** A guarded block is recursor-shaped. *)
+  Lemma fix_guard_obligations Γ mfix :
+    fix_guard Σ Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
+  Proof.
+    intros h. apply (Guard.guard_spec Fix Σ Γ mfix) in h. revert h. unfold GuardDef.structural_guard.
+    destruct (FixShape.fix_obligations Σ.1 mfix) as [obs|] eqn:e; [intros _; exists obs; exact e|intros h; discriminate].
+  Qed.
+
+  (** The closed forms of the obligations are in their types. *)
+  Lemma fix_prems_obligations Γ mfix obs :
+    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs.
+  Proof.
+    intros (_ & _ & _ & _ & _ & hobs) ho v γ hv hγ. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    eapply All_impl; [exact hobs|]. intros ob [[_ [_ hm]] _].
+    destruct (box2_fst hm) as [h]. constructor. exact (h v γ hv hγ).
+  Qed.
+
+  (** The bodies are in their types when the functions are. *)
+  Lemma fix_prems_bodies Γ mfix :
+    fix_prems Σ g Γ mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall l, #|l| = #|mfix| ->
+      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
+      forall k, k < #|mfix| ->
+        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k).
+  Proof.
+    intros (_ & _ & _ & hbod & _ & _) v γ hv hγ l hl hin k hk.
+    unfold fdty, fdbody. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hbod hd) as [[_ [_ hm]] _].
+    destruct (box2_fst hm) as [h].
+    assert (hE : sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ)).
+    { apply sat_ctx_ass_app.
+      - exact (fix_context_ass mfix).
+      - apply sat_ass_fix_context; [exact hl|]. intros k' hk'.
+        have h' := hin k' hk'. unfold fdty in h'.
+        destruct (nth_error mfix k') as [d'|] eqn:hd'; [|apply nth_error_None in hd'; lia].
+        rw (nth_fix_tys g v γ mfix k' d' hd'). exact h'.
+      - refine (sat_ctx_ext _ _ _ _ _ _ hγ). intros i. rw fix_context_length ctx_env_after. reflexivity. }
+    have h' := h v _ hv hE. refine (transpS (fun X => _ ∈ X) _ h').
+    cbn. rw fix_context_length. refine (trans (interp_lift0 _ _ _ _ _) _). apply interp_ext. intros i. rw ctx_env_after. reflexivity.
+  Qed.
+
+  (** The types of the definitions satisfy [headok]. *)
+  Lemma fix_prems_headok Γ mfix :
+    fix_prems Σ g Γ mfix ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall k, k < #|mfix| -> headok g v γ (fdty mfix k).
+  Proof.
+    intros (_ & _ & hty & _ & _ & _) v γ hv hγ k hk.
+    unfold fdty. destruct (nth_error mfix k) as [d|] eqn:hd; [|apply nth_error_None in hd; lia].
+    destruct (All_nth_error _ _ _ _ _ hty hd) as [_ [_ [[_ [_ [_ hk']]] _]]].
+    exact (hk' v γ hv hγ).
+  Qed.
+End Prems.
+
+(** ** The block hypotheses
+
+    What [fix_ok] assumes of a recursor-shaped block, beyond what the
+    kernel checks: the type of the recursive argument of every definition
+    has the same parameters [Pf] (under the fixed arguments) and instance
+    [u0], of the right length; the recursive arguments of the constructors
+    of the block are at its own instance and at uniform parameters; and the
+    indices of a value of the block, at the parameters [Pf], are in the
+    binders of the definitions' indices. *)
+Record block_hyps {cf : checker_flags} (Σ : global_env_ext) (g : genv) (Γ : context) (mfix : mfixpoint)
+    (shapes : list FixShape.fix_def_shape) (kn : kername) (mdecl : mutual_inductive_body) : Type := {
+  bh_Pf : list term;
+  bh_u0 : Instance.t;
+  bh_pars : forall k sh, nth_error shapes k = Some sh ->
+    sh.(FixShape.fs_pars) = map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) bh_Pf /\
+    sh.(FixShape.fs_u) = bh_u0;
+  bh_u0len : #|bh_u0| = #|abstract_instance mdecl.(ind_universes)|;
+  bh_recarg : forall j idecl c cdecl q dd Δd ind' u' args' s',
+    nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
+    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
+    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
+    ind'.(inductive_mind) = kn ->
+    u' = abstract_ind_instance mdecl /\
+    firstn mdecl.(ind_npars) args' =
+      to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q));
+  bh_idx : forall Δf, (forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_fixed) = Δf) ->
+    forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    forall δs, #|δs| = #|Δf| -> tsat g v (List.rev Δf) γ δs ->
+    forall k sh ivs x, nth_error shapes k = Some sh ->
+    x ∈ g.(g_ind) sh.(FixShape.fs_ind) bh_u0 v (map (interp g v (ctx_env #|Δf| (List.rev δs) γ)) bh_Pf ++ ivs) ->
+    #|ivs| = sh.(FixShape.fs_nidx) ->
+    tsat g v (List.rev (firstn sh.(FixShape.fs_nidx) (tl sh.(FixShape.fs_tele)))) (ctx_env #|Δf| (List.rev δs) γ) ivs }.
+
+(** ** Blocks into propositions have unique solutions *)
+
+Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+  (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
+    g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
+  (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    ind_closed (declared_name Σ) mdecl idecl)
+  (hrec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
+    declared_minductive Σ kn mdecl -> #|u| = #|abstract_instance mdecl.(ind_universes)| ->
+    rec_step g kn mdecl u v P ->
+    forall j a x, x ∈ g.(g_ind) {| inductive_mind := kn; inductive_ind := j |} u v a -> P j a x)
+  Γ mfix :
+  fix_prems Σ g Γ mfix ->
+  (forall obs (bf : block_facts Σ mfix obs),
+     block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
+     (forall k d sh, nth_error mfix k = Some d -> nth_error (bf_shapes _ _ _ bf) k = Some sh ->
+        proprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype))) ->
+  Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+         exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
+Proof.
+  intros hp hh. destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs ho].
+  have bf := fix_obligations_facts _ _ _ ho.
+  destruct (hh obs bf) as [bh hprop].
+  set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).
+  assert (hfixed : forall k sh, nth_error (bf_shapes _ _ _ bf) k = Some sh -> sh.(FixShape.fs_fixed) = Δf).
+  { intros k sh hk. unfold Δf. destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e; [destruct k; discriminate|].
+    have h := bf_fixed _ _ _ bf k 0 sh sh0. rw e in h. exact (h hk eq_refl). }
+  constructor. intros v γ hv hγ.
+  exact (fix_ok_prop Σ g hg hctor hclosed mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) obs
+           (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf) Δf hfixed
+           (bh_Pf _ _ _ _ _ _ _ bh) (bh_u0 _ _ _ _ _ _ _ bh) (bh_pars _ _ _ _ _ _ _ bh) (bh_u0len _ _ _ _ _ _ _ bh)
+           (bh_recarg _ _ _ _ _ _ _ bh) hprop v γ (fix_prems_obligations Σ g Γ mfix obs hp ho v γ hv hγ)
+           (fun P hs => hrec _ _ _ _ P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf)) (bh_u0len _ _ _ _ _ _ _ bh) hs)
+           (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
+           (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).
+Qed.
+
 End ModelFixSol.
