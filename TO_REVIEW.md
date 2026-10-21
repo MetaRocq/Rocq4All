@@ -3,6 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-21: staged reduction and retained head progress.**
+`TemplateStagedReduction` proves primitive contractions, typed case congruence,
+constructor iota, singleton elimination and certified weak-head endpoints over
+staged declarations. Completed case metadata comes from typed elimination or
+constructor evidence. `TemplateStagedHeadProgress` establishes the head part of
+the existing joint induction and specializes it to the staged split evaluator;
+smaller head and comparison tasks remain explicit induction hypotheses. Five
+regressions exercise completed cases and shadowed pending-block rejection.
+Full staged comparison/reader progress and structural checker integration are
+still required before the constructor/positivity worker can be supplied.
+
 **2026-10-21: direct provisional mutual-arity checking.**
 `TemplateDirectArityCheck` checks parameters and every mutual body directly,
 preserves telescope lets, and returns Template signatures without constructor,

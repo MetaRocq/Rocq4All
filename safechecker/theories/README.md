@@ -205,6 +205,21 @@ staged model through completed lookup.
 application-proof reuse, telescope definitions, partial applications, excess
 arguments and unavailable pending constructors.
 
+[`TemplateStagedReduction.v`](TemplateStagedReduction.v) transfers primitive
+contractions, typed case congruence, constructor iota, singleton elimination
+and certified weak-head endpoints to staged declarations. A typed case supplies
+elimination permission, and a declared constructor supplies completed metadata;
+being a declared inductive alone does not justify completed lookup.
+[`TemplateStagedHeadProgress.v`](TemplateStagedHeadProgress.v) reuses the existing
+termination order and generic application/projection/fixpoint proofs to establish
+head progress from strictly smaller head and comparison tasks. Its concrete
+`staged_split_head_body_terminates` corollary applies to the staged evaluator.
+This discharges the head part of the joint induction, conditional on its smaller
+tasks; it does not establish standalone staged conversion totality.
+[`TemplateStagedReductionTests.v`](TemplateStagedReductionTests.v) adds five
+executions covering completed constructor cases, reducing scrutinees, neutral
+cases and rejection of elimination through a shadowed pending block.
+
 [`TemplateDirectArityCheck.v`](TemplateDirectArityCheck.v) checks the provisional
 arity phase directly. It validates freshness, universe declarations, the
 parameter count, parameter/index contexts, sorts, relevance and stored arity
