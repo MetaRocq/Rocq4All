@@ -1230,3 +1230,11 @@ Decisions taken without Fable (user's instruction), with their costs.
   SELF-WITNESS — `tdec` mirrors `trbw` (S1 `trbw_tdec`), so a held `v`'s
   readback is `canon (trans t)` and `t` is its own witness (`rs_refl`)
   (S2); children then hold t's own subterms (S3).  No frozen witness.
+- **ValueLazy.v** (9f31fcd40): `LazyValueM`, every clause but
+  `view_holds` (placeholder `view_holds_split_m`: the clause or a
+  δ-off `vflex_head` term).  Scratch ascription with view_holds
+  admitted: 89 s, 1.77 GB (Eager 11.9 s; not investigated); whnf_holds,
+  unfold1_{holds,rigid,progress}, load_total: driver set.  To finish:
+  view_holds from F's mode-free `view_holds_c` (as ValueEager's
+  `view_of_m`), then `Module LazyValueM_check : VALUE_ENGINE :=
+  LazyValueM.` + Print Assumptions.
