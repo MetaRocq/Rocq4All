@@ -73,6 +73,7 @@ theories/ValueInject.v
 theories/Red1aSpine.v
 theories/ValueFrozen.v
 theories/ValueViewHolds.v
+theories/ValueLoadTotal.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
