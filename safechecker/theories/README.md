@@ -205,6 +205,20 @@ staged model through completed lookup.
 application-proof reuse, telescope definitions, partial applications, excess
 arguments and unavailable pending constructors.
 
+[`TemplateDirectArityCheck.v`](TemplateDirectArityCheck.v) checks the provisional
+arity phase directly. It validates freshness, universe declarations, the
+parameter count, parameter/index contexts, sorts, relevance and stored arity
+shapes, then returns only a `template_mutual_signature`. It accepts mutual lists
+and preserves telescope lets. Successful checks produce a well-formed PCUIC
+`arities_env` and a staged translation under squash. Arbitrary-input totality and
+typed-erasure completeness are proved; `check_template_direct_arities` is the
+fuel-free total entry point. Its certificate contains only proof obligations
+for the checked prefix and existing theory/guard assumptions. Annotated arities
+are never built at runtime.
+[`TemplateDirectArityTests.v`](TemplateDirectArityTests.v) adds 17 regressions for
+mutual bodies, dependent indices, parameter/index lets, checked cast adaptation,
+and rejection of malformed metadata, scopes, casts and duplicate names.
+
 The staged conversion worker remains partial: semantic soundness and totality
 for pending environments are not yet proved. Full structural inference still
 uses completed environments, so these modules do not supply the missing direct
