@@ -7,6 +7,8 @@ corrections (sort swap, shared `proj`, memoized names/levels, `N` numbers, line-
 run, exit codes 0/1/2/3, executable `pipeline/checker.exe`, tests, spec document, output
 re-import corollary, lenient `binderInfo`/`nondep`).
 
+Overall status: done (WP0-WP10), except the optional WP11 (see its status).
+
 Repository: `/home/yannick/research/computation/Rocq4All` (toolchain: opam switch
 `plazy-dev`, Rocq 9.4). Reference sources used below:
 - lean4export 3.1: `/home/yannick/research/repro/lean4export/{Export.lean,Export/Parse.lean,format_ndjson.md}`
@@ -264,32 +266,41 @@ Rocq-only records (tag names chosen so that no Lean tag is reused)
 ---------------------------------------------------------------------------------------
 ## 2. Files (final layout)
 
-export/theories (library `MetaRocq.Export`; `export/_RocqProject.in` lists them in this order)
-- `ExportJson.v`        WP1  json type, printer, parser, lines, escaping lemmas
-- `ExportJsonCodec.v`   WP2  jcodec/fcodec and combinators
-- `ExportAtoms.v`       WP3  names (kername/binder encoding), levels, universes, sorts, instances,
-                             constraints, univdecl, contextset, retro, enums (rewrite)
-- `ExportTerm.v`        WP4  three tables, nodes, line step, memoized printer, term theorems
-- `ExportEnv.v`         WP5  header, declarations, env theorems, env_equiv decision
-- `ExportTests.v`       WP5b computational tests (adapted)
-- `LeanAst.v`           WP7  Lean 3.1 AST and `lean_wf`
-- `LeanFormat.v`        WP7  `parse_lean`, `print_lean`, theorems
-- `LeanQuotient.v`      WP8  port of quotient_template.ml
-- `LeanTranslate.v`     WP8  port of lean_export.ml checks + direct_template.ml (unverified)
-- `ImportUnified.v`     WP9  dialect detection, `import_env`, `reprint`, theorems (`ImportUnifiedTests.v`: examples)
-Deleted (WP6): `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`, and the token-based `ExportAtoms.v`, `ExportTerm.v`, `ExportEnv.v` (their JSON successors are `ExportJsonAtoms.v`, `ExportJsonTerm.v`, `ExportJsonEnv.v`, plus `ExportMeta.v`).
-- `export/FORMAT.md`    WP5b the dialect specification (section 1 expanded, with examples)
+As built (`export/_RocqProject.in` is authoritative for the library and its order).
+
+export/theories (library `MetaRocq.Export`, in this order)
+- `ExportJson.v`         WP1  json type, printer, parser, lines, escaping lemmas
+- `ExportJsonCodec.v`    WP2  jcodec/fcodec and combinators
+- `ExportMeta.v`         WP7  dialect-neutral meta line (`jenc_meta`/`jdec_meta`, format/dialect lookups)
+- `ExportJsonAtoms.v`    WP3  names, levels, universes, sorts, instances, constraints, univdecl, contextset, retro, enums
+- `ExportJsonTerm.v`     WP4  three tables, nodes, line step, memoized printer, term theorems
+- `ExportJsonEnv.v`      WP5  header, declarations, env theorems, env_equiv decision
+- `ExportTests.v`        WP5b computational tests
+- `LeanAst.v`            WP7  Lean 3.1 AST and `lean_wf`
+- `LeanFormat.v`         WP7  `parse_lean`, `print_lean`, theorems
+- `LeanTests.v`          WP7  reprint tests of the Lean fixtures
+- `LeanQuotient.v`       WP8  port of quotient_template.ml
+- `LeanTranslate.v`      WP8  port of lean_export.ml checks + direct_template.ml (unverified)
+- `ImportUnified.v`      WP9  dialect detection, `import_env`, `reprint`, theorems
+- `ImportUnifiedTests.v` WP9  examples
+Deleted (WP6): the token format `ExportKeywords.v`, `ExportTokens.v`, `ExportCodec.v`, `ExportAtoms.v`,
+`ExportTerm.v`, `ExportEnv.v` (successors: `ExportJsonAtoms.v`, `ExportJsonTerm.v`, `ExportJsonEnv.v`).
+- `export/FORMAT.md`     WP5b the dialect specification
 
 safechecker/theories
-- `TemplateExportSupport.v` WP5 (app-invariant lemmas), `TemplateExportPipeline.v` WP9 (unified entry)
+- `TemplateExportSupport.v` WP5 (app-invariant lemmas), `TemplateExportPipeline.v` WP9 (unified entry and
+  soundness), `TemplateExportPipelineTests.v` WP9 (`vm_compute` run of the bounded entry)
 
 pipeline/
-- `Driver.v` (extraction of `run_checker_sprop/prop` at `infinite_fuel`, `reprint`, `bisect`), `Inputs.v` (tests/manifest, `.ndjson`),
-  `main.ml`, `shell.ml`, `export_tests.ml`, `run_tests.sh`, `Makefile`, `tests/lean/*.ndjson` (fixtures)
+- `Driver.v` (extraction of `run_checker_sprop/prop` at `infinite_fuel`, `reprint`, `detect_dialect`, `bisect`),
+  `Inputs.v` (test inputs and the extraction command), `main.ml`, `shell.ml`, `export_tests.ml`,
+  `run_tests.sh`, `Makefile`
+- `tests/*.ndjson` and `tests/manifest`: Rocq-dialect pipeline tests (`tests/out/`: outputs, ignored)
+- `fixtures/lean/{DirectImport,Features,QuotImport}.ndjson`: Lean fixtures; `fixtures/lean/crafted/`: crafted
+  Lean exports with their expected exit codes
 tools/lean-template-import/
-- `README.md`, `run.sh`, `build.sh` (repointed to `pipeline/checker.exe`), `tests/test_import.py` (ported);
-  the OCaml sources `lean_export.ml`, `direct_template.ml`, `template_util.ml`, `quotient_template.ml`, `main.ml` are deleted
-  once WP10 passes (keep until then for differential testing). `yojson` is no longer needed.
+- `README.md`, `run.sh`, `build.sh` (repointed to `pipeline/checker.exe`), `tests/test_import.py` (ported),
+  `tests/fuzz.py`, `tests/{DirectImport,QuotImport}.{lean,ndjson}`; the OCaml importer is deleted (WP10).
 
 ---------------------------------------------------------------------------------------
 ## 3. Work packages
@@ -1195,6 +1206,23 @@ Status: done (`fa74dfba8`, `59bde2836`; CLI in `9269d55a1`).
   exports becomes an issue (shell splits lines).
 - `rocq_lines_shared`: a test (not a theorem) that every shared record of a Rocq output is
   accepted by lean4export's `Export/Parse.lean` up to the first Rocq-only tag.
+
+Status: item 3 done; items 1 and 2 not done (no memory issue observed). Item 3 is
+`pipeline/lean_reader.lean`, run by step 8 of `pipeline/run_tests.sh`, optional: skipped with a
+message without a lean4export checkout (`R4A_LEAN4EXPORT`, default
+`$HOME/research/repro/lean4export`) or a Lean (`R4A_LEAN`, default the toolchain of the checkout's
+`lean-toolchain` under elan, v4.33.1 here, else `lean` on the PATH). It compiles lean4export's
+`Export/Parse.lean` alone (it imports only Lean core) into `tests/out/lean` with `lean --root=. -o`,
+so the checkout is not modified and lake is not needed, and runs the script with `lean --run`
+(about 0.6s per file, 20s for the whole step). Checks: Lean's `parseStream` reads the two lean4export
+fixtures (43 and 34 constants; the hand-written `Features.ndjson` has a blank line, which Lean's
+reader rejects, so it is not used); a crafted file of shared records with every extra inner key
+(`relevance` on `forallE`/`lam`/`letE`, `ind`/`npars` on `proj`); and for each of the 28 Rocq outputs of
+the manifest (a) the meta line and the lines before the first Rocq-only record (often none: `univs` is
+the second line unless names precede it), (b) the meta line and every shared record not referring to a
+dropped expression (e.g. 9448 of 22923 records of `stdlib_nat`), both read, and (c) the full file
+fails with `Unknown export object with keys [univs]`. Since (a) is often trivial, (b) is the
+substantive check of the Lean-reader rule (FORMAT.md section 5).
 
 ---------------------------------------------------------------------------------------
 ## 4. Theorem inventory (what must exist at the end)
