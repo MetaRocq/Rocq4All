@@ -62,6 +62,7 @@ theories/ValueRep.v
 theories/ValueInstance.v
 theories/ValueOps.v
 theories/ValueView.v
+theories/ValueSteps.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
