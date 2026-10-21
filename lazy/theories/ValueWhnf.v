@@ -22,9 +22,13 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjecti
 From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.Lazy Require EngineSpec LazyFront LazyFrontOk LazyReflect.
+From IL2 Require IL ILRed ILMachine ILDecode ILLazyMachine ILLazyDecode ILLazyInv ILLazySound ILLazyMono.
+From IL2 Require Thunk.
+From MetaRocq.Lazy Require EngineSpec LazyFront LazyFrontOk LazyReflect LazyReadback LazyReadbackFacts LazyReadbackTrans
+  LazyFrontFacts LazyFrontEnv LazyFrontTotal LazyEngineProofs LazyEngine ValueDepth.
 From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic OriginReady OriginTyped Normalization ValueRep ValueOrigin
-  Red1aMeta ValueCofix.
+  Red1aMeta ValueCofix ValueInstance ValueOps.
+From MetaRocq.Lazy Require ValueView.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -133,3 +137,96 @@ Proof.
 Qed.
 
 End FiresTyped.
+
+(** ** B. The loop *)
+
+Section Loop.
+Import ILLazyMachine.
+
+(** The thunk of a code at the program's fuel (the fuel of its creation,
+    as every suspension of the program). *)
+Definition vthunkc (P : vprog) (c : IL.il) : tvalue := vthunk (vp_fuel P) (vp_P P) c.
+
+(** One cofixpoint step on a forced value: [None] the forcing diverged
+    (fuel), [Some None] no projected cofixpoint at the bottom, [Some (Some
+    w')] the next forced value. *)
+Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
+  match LazyReadback.trbw w with
+  | Some x =>
+      match credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) x with
+      | Some x' => let w' := force_val (vthunkc P x') in if is_bot w' then None else Some (Some w')
+      | None => Some None
+      end
+  | None => Some None
+  end.
+
+Fixpoint vloop (k : nat) (P : vprog) (w : tvalue) : option tvalue :=
+  match k with
+  | 0 => None
+  | S k =>
+      match vstep P w with
+      | Some None => Some w
+      | Some (Some w') => vloop k P w'
+      | None => None
+      end
+  end.
+
+(** The instance's [whnf]: force, then at most [n] cofixpoint steps. *)
+Definition vwhnfc (n : nat) (P : vprog) (v : tvalue) : option tvalue :=
+  match vwhnf' n P v with Some w => vloop (S n) P w | None => None end.
+
+Lemma vloop_mono k k' P w r : k <= k' -> vloop k P w = Some r -> vloop k' P w = Some r.
+Proof.
+  induction k as [|k IH] in k', w |- *; intros Hk E; [discriminate|]. destruct k' as [|k']; [lia|].
+  cbn [vloop] in E |- *. destruct (vstep P w) as [[w'|]|]; [|exact E|discriminate]. apply IH; [lia|exact E].
+Qed.
+
+Lemma vloop_exit k P w r : vloop k P w = Some r -> vstep P r = Some None.
+Proof.
+  induction k as [|k IH] in w |- *; intros E; [discriminate|]. cbn [vloop] in E.
+  destruct (vstep P w) as [[w'|]|] eqn:Es; [exact (IH _ E)|injection E as <-; exact Es|discriminate].
+Qed.
+
+End Loop.
+
+(** ** C. The step and the loop hold *)
+
+Section Holds.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
+Local Abbreviation holds := (vholds Σ declarations).
+Local Abbreviation lvl := (LazyFront.front_level declarations).
+
+(** The tables facts [credex_ts] asks for, at a context the program knows. *)
+Lemma tables_facts P Γ : vctx_ok declarations P Γ -> wf_local Σ Γ ->
+  let tb := vtbd P #|Γ| in let Tc := LazyFront.lp_tb (vp_P P) in let ng := LazyFront.lp_ng (vp_P P) in
+  let L := vL P #|Γ| in
+  (forall l, L l -> l <> LazyFront.Lbad) /\
+  (forall m i, L (LazyFront.Latom (LazyFront.ACofix m i)) ->
+     LazyFront.tb_atom tb (LazyFront.ACofix m i) < ng /\
+     LazyFront.tb_atom_of Tc (LazyFront.tb_atom tb (LazyFront.ACofix m i)) = LazyFront.ACofix m i /\
+     LazyFront.tb_atom Tc (LazyFront.ACofix m i) = LazyFront.tb_atom tb (LazyFront.ACofix m i)) /\
+  (forall a, L (LazyFront.Latom a) -> (forall m i, a <> LazyFront.ACofix m i) -> LazyFront.tb_atom tb a < ng ->
+     forall m i, LazyFront.tb_atom_of Tc (LazyFront.tb_atom tb a) <> LazyFront.ACofix m i) /\
+  (forall i fr, L (LazyFront.Lind i fr) -> snd (LazyFront.tb_ind_of Tc (LazyFront.tb_ind tb i fr)) = fr).
+Proof.
+  intros Hc wΓ tb Tc ng L. destruct (inst_at HS P Γ Hc wΓ) as [FO _].
+  pose proof Hc as (Ed & Er & _). rewrite Ed in Er.
+  pose proof (ValueView.L_inv P Γ FO) as Hinv. pose proof (vctx_len Hc) as Hlen.
+  pose proof (ValueView.atom_loaded P Γ FO (f_ng P Er) Hlen) as Hld.
+  split; [|split; [|split]].
+  - intros l Hl ->. exact (Hinv _ Hl).
+  - intros m i Hl. destruct (Hld _ Hl ltac:(intros j; discriminate)) as (E1 & E2 & E3).
+    unfold tb. rewrite E1. auto.
+  - intros a Hl Hn Hg m i E. pose proof (Hinv _ Hl) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
+    set (g := LazyFront.tb_atom (vtbd P #|Γ|) a) in *.
+    assert (Hat : LazyFront.tb_atom_of (vtbd P #|Γ|) g =
+                  match LazyFront.tb_atom_of Tc g with LazyFront.AHyp j => LazyFront.AHyp (j + (#|Γ| - #|vp_ctx P|)) | b => b end).
+    { assert (Hlt : Nat.ltb g (LazyFront.lp_ng (vp_P P)) = true) by (apply Nat.ltb_lt; exact Hg).
+      unfold vtbd, ValueDepth.tb_at. cbn [LazyFront.tb_atom_of]. rewrite Hlt. reflexivity. }
+    change (LazyFront.tb_atom_of Tc g = LazyFront.ACofix m i) in E. rewrite E in Hat. rewrite Hat in Hi. exact (Hn m i (eq_sym Hi)).
+  - intros i fr Hl. pose proof (Hinv _ Hl) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
+    change (LazyFront.tb_ind_of Tc (LazyFront.tb_ind tb i fr) = (i, fr)) in Hi. rewrite Hi. reflexivity.
+Qed.
+
+End Holds.
