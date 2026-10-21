@@ -872,4 +872,141 @@ Section Tuples.
   Qed.
 End Tuples.
 
+(** ** Application spines into propositions *)
+
+(** Applying [F] to [l] along nodes whose codomains are in [s]: the one
+    proof [∅] as soon as there is a node into a proposition. *)
+Definition appsA (s : sort) (F : ZFSet) (l : list ZFSet) : ZFSet :=
+  match l with
+  | [] => F
+  | _ :: _ => if Sort.is_propositional s then ∅ else apps F l
+  end.
+
+Section Spines.
+  Context (g : genv) (v : valuation).
+
+  Lemma mkApps_prop f l γ : l <> [] -> Forall (fun a => Sort.is_propositional a.(aa_scod)) l ->
+    interp g v γ (mkApps f l) ≡ ∅.
+  Proof.
+    induction l as [|a l IH] in f |- *; intros hne hl; [easy|].
+    inversion hl as [|? ? ha hl']; subst. cbn [mkApps].
+    destruct l as [|b l].
+    - cbn. unfold mkApp. cbn [interp]. now rw ha.
+    - apply IH; [discriminate|exact hl'].
+  Qed.
+
+  Lemma app_spine_tel_scod T s U σ args :
+    Forall (fun a => Sort.is_propositional a.(aa_scod) = Sort.is_propositional s) (app_spine_tel T s U σ args).
+  Proof.
+    induction T as [|d T IH] in σ, args |- *; cbn; [constructor|].
+    destruct decl_body; [apply IH|]. destruct args as [|a args]; [constructor|].
+    constructor; [cbn; apply it_sort_of_prod_propositional|apply IH].
+  Qed.
+
+  Lemma app_spine_tel_length T s U σ args :
+    #|args| = context_assumptions T -> #|app_spine_tel T s U σ args| = #|args|.
+  Proof.
+    induction T as [|d T IH] in σ, args |- *; cbn; intros h; [destruct args; [reflexivity|discriminate]|].
+    destruct decl_body; [now apply IH|]. destruct args as [|a args]; [discriminate|].
+    cbn. f_equal. apply IH. cbn in h. lia.
+  Qed.
+
+  Lemma interp_mkApps_spineA f T s U σ args γ :
+    #|args| = context_assumptions T ->
+    interp g v γ (mkApps f (app_spine_tel T s U σ args)) ≡ appsA s (interp g v γ f) (map (interp g v γ) args).
+  Proof.
+    intros hl. destruct (Sort.is_propositional s) eqn:hs.
+    - destruct args as [|a args].
+      + have h0 := app_spine_tel_length T s U σ [] hl. destruct (app_spine_tel T s U σ []); [reflexivity|discriminate].
+      + cbn. rw hs. apply mkApps_prop.
+        * intros e. have h0 := app_spine_tel_length T s U σ (a :: args) hl. rw e in h0. discriminate.
+        * eapply Forall_impl; [exact (app_spine_tel_scod T s U σ (a :: args))|]. intros x hx. now rw hx.
+    - refine (trans (interp_mkApps_spine g v f T s U σ args γ hs hl) _).
+      destruct args; cbn; [reflexivity|now rw hs].
+  Qed.
+End Spines.
+
+(** ** The semantics of an induction hypothesis
+
+    The hypothesis [ih_entry_for ... m q Δ sI (tInd i' u' args') args' k' sh]
+    sits after [q] hypotheses, in front of a branch context whose [m]-th
+    declaration is the recursive argument [y : forall Δ, tInd i' u' args'].
+    At values [bvals] of its arguments, its indices are those of the type of
+    [y], read at [bvals], and its body is the type [fs_B] of the definition
+    [k'] after its recursive argument, at these indices and at [y] applied to
+    [bvals]. *)
+
+Section IHSem.
+  Context (g : genv) (v : valuation).
+
+  Lemma ih_entry_sem npars nidxk nB m q Δ sI i' u' args' k' sh BE Eq bvals :
+    (forall i, Eq (q + i) ≡ BE i) ->
+    #|skipn npars args'| = sh.(FixShape.fs_nidx) ->
+    let e := FixShape.ih_entry_for npars nidxk nB m q Δ sI (tInd i' u' args') args' k' sh in
+    let Eb := tenv g v (List.rev e.(FixShape.ih_tele)) Eq bvals in
+    let Eyb := tenv g v (List.rev Δ) (fun i => BE (S m + i)) bvals in
+    #|bvals| = context_assumptions Δ -> #|Δ| = context_assumptions Δ ->
+    (tsat g v (List.rev e.(FixShape.ih_tele)) Eq bvals ↔ tsat g v (List.rev Δ) (fun i => BE (S m + i)) bvals) ∧
+    (map (interp g v Eb) e.(FixShape.ih_idx) ≡ map (interp g v Eyb) (skipn npars args')) ∧
+    (interp g v Eb e.(FixShape.ih_body) ≡
+     interp g v (ctx_env (S sh.(FixShape.fs_nidx))
+                   (appsA sI (BE m) bvals :: List.rev (map (interp g v Eyb) (skipn npars args')))
+                   (fun j => BE (nB + S nidxk + j))) sh.(FixShape.fs_B)).
+  Proof.
+    intros hq hidx e Eb Eyb hbl hass.
+    assert (hsh : forall i, (fun i => if i <? 0 then Eq i else Eq (m + 1 + q + i)) i ≡ BE (S m + i)).
+    { intros i. cbn. replace (m + 1 + q + i) with (q + (S m + i)) by lia. apply hq. }
+    assert (hlo : forall i, i < #|Δ| -> Eb i ≡ Eyb i).
+    { intros i hi. unfold Eb. cbn [FixShape.ih_tele FixShape.ih_entry_for].
+      refine (trans (tenv_lift_context g v _ _ _ _ _ _ hi) _). exact (tenv_ext g v _ _ _ _ hsh i). }
+    assert (hhi : forall i, Eb (#|Δ| + i) ≡ Eq i).
+    { intros i. unfold Eb. cbn [FixShape.ih_tele FixShape.ih_entry_for].
+      have h := tenv_shift g v (List.rev (lift_context (m + 1 + q) 0 Δ)) Eq bvals i.
+      rw List.length_rev lift_context_length in h. exact h. }
+    assert (hyhi : forall i, Eyb (#|Δ| + i) ≡ BE (S m + i)).
+    { intros i. have h := tenv_shift g v (List.rev Δ) (fun i => BE (S m + i)) bvals i.
+      rw List.length_rev in h. exact h. }
+    assert (hlift : forall t, interp g v Eb (lift (m + 1 + q) #|Δ| t) ≡ interp g v Eyb t).
+    { intros t. refine (trans (interp_lift _ _ _ _ _ _) _). apply interp_ext. intros i.
+      destruct (Nat.ltb_spec i #|Δ|) as [hi|hi]; [exact (hlo i hi)|].
+      replace (m + 1 + q + i) with (#|Δ| + (q + (S m + (i - #|Δ|)))) by lia.
+      refine (trans (hhi _) (trans (hq _) _)).
+      have e5 := sym (hyhi (i - #|Δ|)). now replace (#|Δ| + (i - #|Δ|)) with i in e5 by lia. }
+    assert (hix : map (interp g v Eb) e.(FixShape.ih_idx) ≡ map (interp g v Eyb) (skipn npars args')).
+    { cbn [FixShape.ih_idx FixShape.ih_entry_for]. rw map_map. apply map_eqS. apply All_refl. intros t.
+      constructor. apply hlift. }
+    split; [|split; [exact hix|]].
+    - cbn [FixShape.ih_tele FixShape.ih_entry_for].
+      refine (bi_trans (tsat_lift_context g v _ _ _ _ _) _).
+      split; intros h; refine (tsat_ext _ _ _ _ _ _ _ h); intros i; [exact (hsh i)|exact (sym (hsh i))].
+    - have hil : #|e.(FixShape.ih_idx)| = sh.(FixShape.fs_nidx) by (cbn; rw length_map; exact hidx).
+      unfold e, FixShape.ih_entry_for. cbn [FixShape.ih_body].
+      refine (trans (interp_subst _ _ _ _ _ _) _). refine (trans (interp_lift _ _ _ _ _ _) _).
+      apply interp_ext. intros i. rw subst_env_0. cbn [length]. rw List.length_rev length_map hidx.
+      destruct (Nat.ltb_spec i (1 + sh.(FixShape.fs_nidx))) as [hi|hi].
+      + rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < S (FixShape.fs_nidx sh))).
+        unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < S (FixShape.fs_nidx sh))).
+        destruct i as [|j]; cbn [nth].
+        * unfold app_spine. refine (trans (interp_mkApps_spineA g v _ _ _ _ _ _ _ _) _).
+          { rw context_assumptions_rev context_assumptions_lift_context.
+            unfold to_extended_list. rw to_extended_list_k_length context_assumptions_lift_context. reflexivity. }
+          cbn [interp]. apply fequal2.
+          -- replace (#|Δ| + q + m) with (#|Δ| + (q + m)) by lia. exact (trans (hhi _) (hq _)).
+          -- refine (to_extended_list_sem g v v _ Eq bvals Eb _ _).
+             ++ rw context_assumptions_lift_context. exact hbl.
+             ++ intros i _. reflexivity.
+        * rw (nth_indep _ _ (interp g v Eb (tRel 0))); [rw List.length_rev length_map; lia|].
+          rw -(map_nth (interp g v Eb)) -map_rev map_map map_rev.
+          refine (fequal (fun l => nth j (List.rev l) _) _).
+          apply map_eqS. apply All_refl. intros t. constructor. apply hlift.
+      + rw subst_env_0. cbn [length]. rw List.length_rev length_map hidx.
+        rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : S (FixShape.fs_nidx sh) <=
+             #|Δ| + q + nB + 1 + nidxk + i)).
+        unfold ctx_env. rw (proj2 (Nat.ltb_ge _ _) (ltac:(lia) : S (FixShape.fs_nidx sh) <= i)).
+        replace (#|Δ| + q + nB + 1 + nidxk + i - S (FixShape.fs_nidx sh))
+          with (#|Δ| + (q + (nB + S nidxk + (i - S (FixShape.fs_nidx sh))))) by lia.
+        exact (trans (hhi _) (hq _)).
+  Qed.
+End IHSem.
+
 End ModelFixOk.
