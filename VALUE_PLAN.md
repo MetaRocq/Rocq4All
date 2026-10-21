@@ -825,6 +825,21 @@ day; `ValueEager.v:574`'s mirror map follows.  V4/V5: their `view_of`
 inversions get a `vo_fix` case in place of `vo_head`+`ho_fix`, and V5's
 `vplain_head` may accept every `HFix`.
 
+**v6.13 (V3's LazyValueM, `WP-V2.md` §14; decided without Fable at the
+user's instruction — review when Fable is back):** `unfold1_progress`
+concludes `unfold1 n P v <> Some None` on a held flex weak head (fixed at
+an independent fuel `m`), with no `SN` premise.  Why: "steps at some
+fuel" is false for any lazy instance sharing the value's thunks — il2
+thunks capture their creation fuel, so after loading at the smallest fuel
+where the δ-off weak head of `c a` answers, unfolding `c` forces `a`'s
+thunk at its old fuel, `Tbot` for every `n'`; repairing it costs a
+traversal per unfold against the kernel's O(1).  What the clause is for
+stays: a decline is never for lack of a body.  Fuel totality comes from
+reloading at a larger fuel (`load_total` + the mono clauses), as for
+`whnf`.  The clause is now the contrapositive of `unfold1_rigid`; no
+driver theorem uses it or `load_total` (V5).  EagerValueM: its premise is
+contradictory there (`held_whnf_s` + `flex_whnf`), as before.
+
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,
 then V3's remaining clauses on top of M-a/c/d (`view_holds`, `closure_*`, `plug`,
