@@ -1559,6 +1559,106 @@ Section FixType.
     rw -hpl in hc |- *.
     exact (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ (fun i => tenvn_tupcat _ _ γ r i)) hc).
   Qed.
+  Lemma nth_error_split' {A} (l : list A) q a : nth_error l q = Some a -> l = firstn q l ++ a :: skipn (S q) l.
+  Proof.
+    intros hq. rw -{1}(firstn_skipn q l). f_equal. clear -hq. induction l as [|b l IH] in q, hq |- *; [destruct q; discriminate|].
+    destruct q as [|q]; cbn in hq |- *; [now injection hq as ->|exact (IH _ hq)].
+  Qed.
+
+  (** [headok] of a hypothesis's type, from that of the obligation's
+      closed type, the hypotheses before it in their types. *)
+  Lemma ihF_head q ie rec :
+    nth_error ihs q = Some ie ->
+    let A := ihfold (ihF rec BE δs) BE [] (firstn q ihs) in
+    (forall q' ie', q' < q -> nth_error ihs q' = Some ie' ->
+       let A' := ihfold (ihF rec BE δs) BE [] (firstn q' ihs) in
+       ihF rec BE δs ie' (ctx_env q' A' BE) ∈ interp g v (ctx_env q' A' BE) (FixShape.ih_type ie')) ->
+    headok g v (ctx_env q A BE) (FixShape.ih_type ie).
+  Proof.
+    intros hq A hprev.
+    have hql := nth_error_Some_length hq.
+    have hAl : #|A| = q by (unfold A; rw ihfold_length length_firstn; lia).
+    destruct (nd_obin _ _ _ _ nd (fun ob => Box (headok g v γ (ob_pi ob))) hobh) as [h].
+    rw hob in h. unfold ob_pi in h. cbn [ob_ctx ob_sort ob_type] in h.
+    set (f := fun e0 => FixShape.ih_decl (match nth_error brty.1 e0.(FixShape.ih_pos) with
+                                          | Some d0 => d0.(decl_name)
+                                          | None => {| binder_name := nAnon; binder_relevance := Relevant |}
+                                          end) e0).
+    set (Γq := FixShape.ih_context brty.1 (firstn q ihs) ++ brty.1 ++ sh.(FixShape.fs_rest) ++ sh.(FixShape.fs_tele)).
+    have hctx : FixShape.ih_context brty.1 ihs ++ brty.1 ++ sh.(FixShape.fs_rest) ++ sh.(FixShape.fs_tele) =
+                List.rev (map f (skipn (S q) ihs)) ++ (f ie :: Γq).
+    { unfold Γq, FixShape.ih_context. fold f. rw {1}(nth_error_split' _ _ _ hq) map_app List.rev_app_distr.
+      cbn [map List.rev]. now rw -!app_assoc. }
+    rw hctx it_mkProd_or_LetIn_app in h.
+    have hl1 : #|firstn q ihs| = q by (rw length_firstn; lia).
+    assert (hqBE : forall i, ctx_env q A BE (q + i) ≡ BE i) by (intros i; rw -hAl ctx_env_after; reflexivity).
+    destruct (branch_sat k d sh sf e nd hk hsh (dsetn_dsetp g v _ _ _ _ he)) as [hbrl [hbs]].
+    refine (headok_peel_dom g v (f ie) Γq _ _ _ _ eq_refl h _ _).
+    - apply sat_ass_app_intro.
+      + apply sat_ass_ih_context. intros q' e' hq'.
+        have hq'l := nth_error_Some_length hq'. rw hl1 in hq'l.
+        have hq'' : nth_error ihs q' = Some e' := nth_error_firstn _ _ _ _ _ hq'.
+        destruct (ihfold_env (ihF rec BE δs) BE (firstn q ihs) q' e' hq') as [_ [heq [hsh']]].
+        have hmin : firstn q' (firstn q ihs) = firstn q' ihs by (rw firstn_firstn; f_equal; lia).
+        rw hmin in heq hsh'.
+        rw hl1 in heq hsh' |- *. fold A in heq. fold A in hsh'. rw heq.
+        refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ (fun i => sym (hsh' i))) _).
+        exact (hprev q' e' hq'l hq'').
+      + unfold FixShape.ih_context. rw List.length_rev length_map hl1.
+        refine (sat_ass_ext _ _ _ _ _ (fun i => sym (hqBE i)) hbs).
+    - intros i. unfold Γq. rw !length_app. unfold FixShape.ih_context. rw List.length_rev length_map hl1 hbrl.
+      have hm' : #|FixShape.fs_rest sh| + #|FixShape.fs_tele sh| = m by (unfold m; rw (shape_tele_length _ _ sf); lia).
+      rw hm' -!Nat.add_assoc. refine (trans (hqBE _) _).
+      unfold BE. refine (trans (branch_env_shift _ _ _ _ _ _ _ _ _) _).
+      have hs := tenvn_shift m γ e i. unfold N, m in hs |- *.
+      replace (S (rarg d) + (#|FixShape.fs_rest sh| + i)) with (S (rarg d) + #|FixShape.fs_rest sh| + i) by lia.
+      exact hs.
+  Qed.
+
+  Lemma ih_all rec : (forall c, child c (k, e) -> rec c ∈ fconcl g v γ mfix tm c) ->
+    forall q ie, nth_error ihs q = Some ie ->
+      let A := ihfold (ihF rec BE δs) BE [] (firstn q ihs) in
+      ihF rec BE δs ie (ctx_env q A BE) ∈ interp g v (ctx_env q A BE) (FixShape.ih_type ie).
+  Proof.
+    intros hrc.
+    assert (h : forall n q ie, q < n -> nth_error ihs q = Some ie ->
+      let A := ihfold (ihF rec BE δs) BE [] (firstn q ihs) in
+      ihF rec BE δs ie (ctx_env q A BE) ∈ interp g v (ctx_env q A BE) (FixShape.ih_type ie)).
+    { induction n as [|n IH]; intros q ie hn hq A; [destruct (Nat.nlt_0_r _ hn)|].
+      have hAl : #|A| = q by (unfold A; rw ihfold_length length_firstn; have := nth_error_Some_length hq; lia).
+      apply (ihF_mem q ie _ rec hq); [intros i; rw -hAl ctx_env_after; reflexivity| |exact hrc].
+      apply ihF_head; [exact hq|]. intros q' ie' hq' hq'n. exact (IH q' ie' ltac:(lia) hq'n). }
+    intros q ie hq. exact (h (S q) q ie (Nat.lt_succ_diag_r q) hq).
+  Qed.
+
+  Lemma ih_sat rec : (forall c, child c (k, e) -> rec c ∈ fconcl g v γ mfix tm c) ->
+    sat_ass g v (ctx_env #|ihs| (ihv rec) BE) (FixShape.ih_context brty.1 ihs).
+  Proof.
+    intros hrc. apply sat_ass_ih_context. intros q ie hq.
+    destruct (ihfold_env (ihF rec BE δs) BE ihs q ie hq) as [_ [heq [hsh']]].
+    unfold ihv. rw heq.
+    refine (transpS (fun X => _ ∈ X) (interp_ext _ _ _ _ _ (fun i => sym (hsh' i))) _).
+    exact (ih_all rec hrc q ie hq).
+  Qed.
+
+  (** At a node, the branch with the values of the hypotheses is in the
+      type of the definition after its arguments. *)
+  Lemma node_mem rec : (forall c, child c (k, e) -> rec c ∈ fconcl g v γ mfix tm c) ->
+    interp g v (ctx_env #|ihs| (ihv rec) BE) t ∈ interp g v N sh.(FixShape.fs_core).
+  Proof.
+    intros hrc. have hmd := ty_sf_mdecl _ _ _ sf hsh.
+    have hon := ob_at_node Σ g hg hctor hclosed v γ d sh sf idecl (nd_inds _ _ _ _ nd) (nd_c _ _ _ _ nd) cdecl
+                  (nd_br _ _ _ _ nd) ihs t e (nd_bs _ _ _ _ nd) (ihv rec).
+    cbv zeta in hon. rw hmd in hon.
+    destruct (shape_rel _ _ _ sf (hrelm _ _ _ hk hsh)) as [_ [_ hsc]].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [hbl _].
+    have hobn := nd_obm _ _ _ _ nd. rw hob in hobn.
+    have hres := hon (nd_decl _ _ _ _ nd) (nd_ctor _ _ _ _ nd) (nd_wfp _ _ _ _ nd) (nd_pctx _ _ _ _ nd) hbl hobn
+                   (dsetn_dsetp g v _ _ _ _ he) (nd_bsl _ _ _ _ nd) (nd_bsat _ _ _ _ nd) (nd_x _ _ _ _ nd)
+                   (nd_ci _ _ _ _ nd) (ihfold_length _ _ _) (ih_sat rec hrc).
+    rw hsc in hres. exact hres.
+  Qed.
+
   End Node.
 
   End Rec.
