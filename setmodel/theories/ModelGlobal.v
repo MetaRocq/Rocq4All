@@ -702,6 +702,43 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
 (** What a declaration, checked against the environment before it, provides:
     a definition's body inhabits its type, an inductive block is supported
     and satisfies [block_ok]. *)
+(** The supported blocks of the specification without its exclusion of
+    [Finite] variants and blocks in [Type], which the solution of blocks of
+    fixpoints makes unnecessary (see [fix_blocks_relaxed]); [prop_block]
+    keeps it. *)
+Definition variant_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
+
+Definition rel_block' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun idecl =>
+    Sort.is_propositional idecl.(ind_sort) = false /\
+    Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
+    Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
+                           cdecl.(cstr_args) /\
+                         rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Definition supported_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  variant_decl' kn mdecl \/ prop_block kn mdecl \/ rel_block' kn mdecl.
+
+Definition only_supported' (Σ : global_env) : Prop :=
+  Forall (fun d => match d.2 with InductiveDecl mdecl => supported_decl' d.1 mdecl | ConstantDecl _ => True end)
+    Σ.(declarations).
+
+Lemma variant_decl_relaxed kn m : variant_decl kn m <-> m.(ind_finite) <> Finite /\ variant_decl' kn m.
+Proof. reflexivity. Qed.
+
+Lemma rel_block_relaxed kn m : rel_block kn m <-> m.(ind_finite) <> Finite /\ rel_block' kn m.
+Proof. reflexivity. Qed.
+
+Lemma supported_relaxed kn m : supported_decl kn m -> supported_decl' kn m.
+Proof. intros [[_ hv]|[hp|[_ hr]]]; [left; exact hv|right; left; exact hp|right; right; exact hr]. Qed.
+
+Lemma only_supported_relaxed Σ : only_supported Σ -> only_supported' Σ.
+Proof.
+  intros h. eapply Forall_impl; [exact h|]. intros [kn [cb|m]]; cbn; [easy|]. exact (supported_relaxed kn m).
+Qed.
+
 Definition decl_ok {cf : checker_flags} (Σr : global_env) (kn : kername) (d : global_decl) : Type :=
   match d with
   | ConstantDecl cb =>
@@ -801,6 +838,7 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     Box (nth j bs ∅ ≡ ∅);
   em_uniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m';
   em_finite : forall kn mdecl, declared_minductive Σ kn mdecl -> mdecl.(ind_finite) <> Finite;
+  em_supported : only_supported' Σ;
   em_rec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
     declared_minductive Σ kn mdecl ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->
@@ -982,37 +1020,6 @@ Proof. intros hm wf0 e. exact (sound_in_fix Σ φ Σ0 hm wf0 e (fun _ _ _ => inr
     argument, or a block in [Type].  With the kernel's checks K7 and K8
     ([kernel_fix_checks]) it is then solved ([fix_blocks_relaxed]). *)
 
-Definition variant_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
-
-Definition rel_block' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  Forall (fun idecl =>
-    Sort.is_propositional idecl.(ind_sort) = false /\
-    Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
-    Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
-                           cdecl.(cstr_args) /\
-                         rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
-Definition supported_decl' (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  variant_decl' kn mdecl \/ prop_block kn mdecl \/ rel_block' kn mdecl.
-
-Definition only_supported' (Σ : global_env) : Prop :=
-  Forall (fun d => match d.2 with InductiveDecl mdecl => supported_decl' d.1 mdecl | ConstantDecl _ => True end)
-    Σ.(declarations).
-
-Lemma variant_decl_relaxed kn m : variant_decl kn m <-> m.(ind_finite) <> Finite /\ variant_decl' kn m.
-Proof. reflexivity. Qed.
-
-Lemma rel_block_relaxed kn m : rel_block kn m <-> m.(ind_finite) <> Finite /\ rel_block' kn m.
-Proof. reflexivity. Qed.
-
-Lemma only_supported_relaxed Σ : only_supported Σ -> only_supported' Σ.
-Proof.
-  intros h. eapply Forall_impl; [exact h|]. intros [kn [cb|m]]; cbn; [easy|].
-  intros [[_ hv]|[hp|[_ hr]]]; [left; exact hv|right; left; exact hp|right; right; exact hr].
-Qed.
-
 (** Every block of fixpoints of an environment of supported blocks, in the
     relaxed form, passes [fix_large_elim]. *)
 Lemma fix_large_elim_supported {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs
@@ -1069,6 +1076,18 @@ Qed.
 Lemma fix_blocks_of_relaxed {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
   only_supported' Σ.1 -> kernel_fix_checks Σ.1 -> fix_blocks Σ g.
 Proof. intros hsup hk Γ mfix hp. left. exact (fix_blocks_relaxed Σ g hsup hk Γ mfix hp). Qed.
+
+(** Soundness without [em_finite], given K7 and K8: what [sound_in] is to
+    be once the kernel checks them. *)
+Lemma sound_in_checked {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> kernel_fix_checks Σ ->
+  (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
+  (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
+     Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
+Proof.
+  intros hm wf0 e hk.
+  exact (sound_in_fix Σ φ Σ0 hm wf0 e (fix_blocks_of_relaxed (Σ, φ) _ (em_supported _ hm) hk)).
+Qed.
 
 Lemma neq_negb (x y : kername) : x <> y -> negb (y == x).
 Proof. intros h. destruct (eqb_spec y x); [congruence|reflexivity]. Qed.
@@ -1693,6 +1712,9 @@ Proof.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
     + destruct hdecl as [hsup _]. exact (supported_finite _ _ hsup).
     + exact (em_finite _ IH _ _ hdm').
+  - unfold only_supported'. cbn. constructor; [|exact (em_supported _ IH)].
+    destruct d as [cb|m]; cbn; [exact I|]. destruct hdecl as [hsup _].
+    exact (supported_relaxed _ _ hsup).
   - intros kn' m u v P hdm hu H j a x hx. constructor.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[-> ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.

@@ -432,7 +432,7 @@ Theorem env_model_wf {cf : checker_flags} univs retro decls :
   env_model (mk_global_env univs decls retro).
 Proof.
   intros hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
-  { constructor; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
+  { constructor; first [intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]|exact (Forall_nil _)]. }
   have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
   specialize (IH (only_supported_tail _ _ _ _ _ hov) (no_axioms_tail _ _ _ _ _ hna)).
   pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
