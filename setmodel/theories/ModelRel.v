@@ -76,6 +76,16 @@ Proof.
   exact (fequal2 (fun x y => x :: y) (ht P γ γ' h1 e) (IH h2)).
 Qed.
 
+Lemma noccur_fix_All (P : nat -> bool) n (m : mfixpoint) :
+  (forall k, P k -> forallb (test_def (noccur_between k 1) (noccur_between (n + k) 1)) m) ->
+  All (fun d => ((forall k, P k -> noccur_between k 1 d.(dtype)) ×
+                 (forall k, P k -> noccur_between (n + k) 1 d.(dbody)))%type) m.
+Proof.
+  induction m as [|d m IH]; intros h; constructor.
+  - split; intros k hk; specialize (h k hk); cbn in h; unfold test_def in h; now rtoProp.
+  - apply IH. intros k hk. specialize (h k hk). cbn in h. now rtoProp.
+Qed.
+
 Lemma interp_noccur_box g v t : Box (forall (P : nat -> bool) γ γ',
   (forall k, P k -> noccur_between k 1 t) -> (forall i, P i = false -> γ i ≡ γ' i) ->
   interp g v γ t ≡ interp g v γ' t).
@@ -140,6 +150,11 @@ Proof.
     { intros k hk. specialize (hP k hk). cbn in hP. now rtoProp. }
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt P γ γ' hc e)).
+  - have ha := noccur_fix_All P #|m| m hP. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] [h1 _]]. constructor.
+      exact (h P γ γ' h1 e).
+    + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] [_ h2]]. constructor.
+      intros vals. apply (h (pshift #|m| P)); [exact (pshift_noccur _ _ _ h2)|exact (pshift_ctx_env _ _ _ _ _ e)].
 Qed.
 
 Lemma interp_noccur g v t (P : nat -> bool) γ γ' :

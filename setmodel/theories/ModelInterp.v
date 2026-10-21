@@ -10,8 +10,9 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary ModelSets.
 
     A term denotes a set, given a universe valuation, a set for each de Bruijn
     variable and a set for each global constant.  The interpretation is total:
-    it is defined on every term, and the nodes the fragment of the model does
-    not cover yet (inductives, matches, projections, fixpoints) denote [∅].
+    it is defined on every term; the nodes the model does not cover
+    (cofixpoints, primitive values, evars) denote [∅], and a block of
+    fixpoints denotes its unique solution, junk if there is none.
     The annotations of the syntax are what make it total: a [tLambda] records
     its domain, which is the domain of the graph it denotes, and every binder
     records the sort of its body, so that the terms whose type is a
@@ -93,6 +94,20 @@ Definition scons (a : ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
 Definition ctx_env (n : nat) (vals : list ZFSet) (γ : nat -> ZFSet) : nat -> ZFSet :=
   fun i => if i <? n then nth i vals ∅ else γ (i - n).
 
+(** A block of [n] fixpoints denotes its unique solution: values [l] (the
+    [k]-th for the [k]-th definition) in the types [tys], each of which is the
+    value of its body, [bods] read with the block's functions bound to [l]
+    (innermost last).  Where there is no unique solution, the block denotes
+    junk. *)
+Definition fix_sol (n : nat) (tys : list ZFSet) (bods : list (list ZFSet -> ZFSet))
+    (l : list ZFSet) : SProp :=
+  (#|l| ≡ n) ∧
+  (forall k, k < n -> nth k l ∅ ∈ nth k tys ∅ ∧ nth k l ∅ ≡ nth k bods (fun _ => ∅) (List.rev l)).
+
+Definition fix_val (n : nat) (tys : list ZFSet) (bods : list (list ZFSet -> ZFSet)) (idx : nat) : ZFSet :=
+  ⋃ (ZFcomp (nth idx tys ∅)
+       (fun y => exS (list ZFSet) (fun l => uniqueS (fix_sol n tys bods) l ∧ y ≡ nth idx l ∅))).
+
 Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struct t} : ZFSet :=
   match t with
   | tRel n => γ n
@@ -125,7 +140,77 @@ Fixpoint interp (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) {struc
   | tProj p _ _ s c =>
     if Sort.is_propositional s then ∅
     else dnth p.(proj_arg) (psnd (interp g v γ c))
+  | tFix mfix idx =>
+    fix_val #|mfix| (map (fun d => interp g v γ d.(dtype)) mfix)
+      (map (fun d vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody)) mfix) idx
   | _ => ∅
+  end.
+
+(** ** Blocks of fixpoints *)
+
+Lemma fix_val_eq n tys bods idx l :
+  uniqueS (fix_sol n tys bods) l -> idx < n -> fix_val n tys bods idx ≡ nth idx l ∅.
+Proof.
+  intros [hl hu] hi. unfold fix_val.
+  refine (trans (fequal ⋃ (_ : _ ≡ setSingl (nth idx l ∅))) (union_singl _)).
+  apply ZFext.
+  - intros y hy. apply ZFincomp in hy. destruct hy as [_ [l' [[hl' _] e]]].
+    apply inSetSingl. refine (trans e _). exact (fequal (fun l => nth idx l ∅) (sym (hu l' hl'))).
+  - intros y hy. apply inSetSingl in hy. apply ZFincomp.
+    refine (transpS (fun y => y ∈ _ ∧ _) (sym hy) _).
+    split; [exact (fstS (sndS hl idx hi))|]. exists l. split; [split; [exact hl|exact hu]|reflexivity].
+Qed.
+
+Lemma fix_sol_ext n tys tys' bods bods' l :
+  tys ≡ tys' -> (forall k vals, nth k bods (fun _ => ∅) vals ≡ nth k bods' (fun _ => ∅) vals) ->
+  fix_sol n tys bods l -> fix_sol n tys' bods' l.
+Proof.
+  intros et eb [hl h]. destruct et. split; [exact hl|].
+  intros k hk. destruct (h k hk) as [h1 h2]. split; [exact h1|exact (trans h2 (eb k _))].
+Qed.
+
+Lemma fix_val_ext n tys tys' bods bods' idx :
+  tys ≡ tys' -> (forall k vals, nth k bods (fun _ => ∅) vals ≡ nth k bods' (fun _ => ∅) vals) ->
+  fix_val n tys bods idx ≡ fix_val n tys' bods' idx.
+Proof.
+  intros et eb.
+  assert (hu : forall l, uniqueS (fix_sol n tys bods) l -> uniqueS (fix_sol n tys' bods') l).
+  { intros l [h1 h2]. split; [exact (fix_sol_ext _ _ _ _ _ _ et eb h1)|].
+    intros l' h'. apply h2. exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun k vals => sym (eb k vals)) h'). }
+  assert (hu' : forall l, uniqueS (fix_sol n tys' bods') l -> uniqueS (fix_sol n tys bods) l).
+  { intros l [h1 h2]. split; [exact (fix_sol_ext _ _ _ _ _ _ (sym et) (fun k vals => sym (eb k vals)) h1)|].
+    intros l' h'. apply h2. exact (fix_sol_ext _ _ _ _ _ _ et eb h'). }
+  destruct et. unfold fix_val. apply fequal. apply ZFext.
+  - intros y hy. apply ZFincomp in hy. destruct hy as [hy [l [h e]]].
+    apply ZFincomp. split; [exact hy|]. exists l. split; [exact (hu l h)|exact e].
+  - intros y hy. apply ZFincomp in hy. destruct hy as [hy [l [h e]]].
+    apply ZFincomp. split; [exact hy|]. exists l. split; [exact (hu' l h)|exact e].
+Qed.
+
+Lemma nth_map_fun_ext {A} (F F' : A -> list ZFSet -> ZFSet) (l : list A) :
+  All (fun a => Box (forall vals, F a vals ≡ F' a vals)) l ->
+  forall k vals, nth k (map F l) (fun _ => ∅) vals ≡ nth k (map F' l) (fun _ => ∅) vals.
+Proof.
+  induction 1 as [|a l [h] _ IH]; intros [|k] vals; cbn; [reflexivity|reflexivity|apply h|apply IH].
+Qed.
+
+Definition fix_tys g v γ (mfix : mfixpoint) : list ZFSet :=
+  map (fun d => interp g v γ d.(dtype)) mfix.
+
+Definition fix_bods g v γ (mfix : mfixpoint) : list (list ZFSet -> ZFSet) :=
+  map (fun d vals => interp g v (ctx_env #|mfix| vals γ) d.(dbody)) mfix.
+
+Lemma interp_tFix g v γ mfix idx :
+  interp g v γ (tFix mfix idx) = fix_val #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix) idx.
+Proof. reflexivity. Qed.
+
+(** The head of an application spine that is a block of fixpoints has a
+    unique solution. *)
+Fixpoint headok (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : SProp :=
+  match t with
+  | tApp _ _ _ _ _ u _ => headok g v γ u
+  | tFix mfix _ => exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))
+  | _ => TrueS
   end.
 
 (** The value of a match in [Type], given the values of its parameters and of
@@ -210,6 +295,10 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ γ' e)).
+  - apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. exact (h γ γ' e).
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor.
+      intros vals. apply h. apply ctx_env_ext, e.
 Qed.
 
 Lemma interp_ext g v t γ γ' :
@@ -275,6 +364,10 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt f γ)).
+  - rw !length_map !map_map. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. cbn. exact (h f γ).
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor. intros vals. cbn.
+      refine (trans (h _ _) _). apply interp_ext. intros i. apply ctx_env_shiftn.
 Qed.
 
 Lemma interp_rename g v f t γ :
@@ -347,6 +440,10 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt σ γ)).
+  - rw !length_map !map_map. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. cbn. exact (h σ γ).
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor. intros vals. cbn.
+      refine (trans (h _ _) _). apply interp_ext. intros i. apply interp_up.
 Qed.
 
 Lemma interp_inst g v σ t γ :
@@ -439,6 +536,9 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
+  - apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. apply h.
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor. intros vals. apply h.
 Qed.
 
 Lemma interp_agree g v v' t γ :
@@ -520,6 +620,9 @@ Proof.
     rw is_propositional_subst_instance.
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ)).
+  - rw !length_map !map_map. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact X|]. intros d [[h] _]. constructor. cbn. apply h.
+    + apply nth_map_fun_ext. eapply All_impl; [exact X|]. intros d [_ [h]]. constructor. intros vals. cbn. apply h.
 Qed.
 
 Lemma interp_subst_instance g v u t γ :
@@ -551,6 +654,8 @@ Fixpoint wfm (P : kername -> bool) (k : nat) (t : term) : bool :=
     P ci.(ci_ind).(inductive_mind) && forallb (wfm P k) p.(pparams) && wfm P k c &&
     forallb (fun br => wfm P (#|br.(bcontext)| + k) br.(bbody)) brs
   | tProj p _ _ _ c => P p.(proj_ind).(inductive_mind) && wfm P k c
+  | tFix mfix _ =>
+    forallb (fun d => wfm P k d.(dtype) && wfm P (#|mfix| + k) d.(dbody)) mfix
   | _ => false
   end.
 
@@ -609,6 +714,12 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ γ' ltac:(assumption) e)).
+  - have ha := forallb_All _ _ ht. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] hd]. constructor.
+      rtoProp. exact (h k γ γ' ltac:(assumption) e).
+    + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] hd]. constructor.
+      intros vals. rtoProp. apply (h (#|m| + k)); [assumption|].
+      intros j hj. unfold ctx_env. destruct (Nat.ltb_spec j #|m|); [reflexivity|]. apply e. lia.
 Qed.
 
 Lemma interp_closed g v k t γ γ' (P : kername -> bool) :
@@ -665,6 +776,11 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt k γ ltac:(assumption))).
+  - have ha := forallb_All _ _ ht. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] hd]. constructor.
+      rtoProp. exact (h k γ ltac:(assumption)).
+    + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] hd]. constructor.
+      intros vals. rtoProp. exact (h (#|m| + k) _ ltac:(assumption)).
 Qed.
 
 Lemma interp_genv g g' v k t γ (P : kername -> bool) :
@@ -716,6 +832,11 @@ Proof.
   - destruct IHt as [IHt].
     destruct Sort.is_propositional; [reflexivity|].
     exact (fequal (fun x => dnth (proj_arg s) (psnd x)) (IHt γ ltac:(assumption))).
+  - have ha := forallb_All _ _ ht. apply fix_val_ext.
+    + apply map_eqS. eapply All_impl; [exact (All_mix X ha)|]. intros d [[[h] _] hd]. constructor.
+      unfold test_def in hd. rtoProp. now apply h.
+    + apply nth_map_fun_ext. eapply All_impl; [exact (All_mix X ha)|]. intros d [[_ [h]] hd]. constructor.
+      intros vals. unfold test_def in hd. rtoProp. now apply h.
 Qed.
 
 Lemma interp_genv_noocc g g' v t γ kn :
