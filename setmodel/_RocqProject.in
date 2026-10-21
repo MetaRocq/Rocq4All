@@ -18,6 +18,7 @@ theories/ModelW.v
 theories/ModelRel.v
 theories/ModelFix.v
 theories/ModelFixOk.v
+theories/ModelFixSol.v
 theories/ModelGlobal.v
 theories/ModelRelBlock.v
 theories/ModelBlocks.v
