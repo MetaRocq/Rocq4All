@@ -14,7 +14,11 @@
     instance than the type of its scrutinee, or with a propositional return
     type for a non-propositional definition, a call at other indices than
     those of its recursive argument, and a call whose applications are
-    propositional against the types.  The other annotations are dummies:
+    propositional against the types.  So are a definition whose products
+    are not all propositional or all informative as its result, a block
+    mixing propositional and informative definitions or recursing at
+    different universe instances, and parameters mentioning the indices.
+    The other annotations are dummies:
     the guard does not read them. *)
 
 From MetaRocq.Utils Require Import utils.
@@ -29,6 +33,7 @@ Definition g_dummy := tSort Sort.type0.
 Definition nat_kn : kername := (MPfile ["StructuralGuard"], "nat").
 Definition acc_kn : kername := (MPfile ["StructuralGuard"], "acc").
 Definition vec_kn : kername := (MPfile ["StructuralGuard"], "vec").
+Definition ivec_kn : kername := (MPfile ["StructuralGuard"], "ivec").
 
 Definition body_with (name : ident) ctors : one_inductive_body :=
   {| ind_name := name; ind_indices := []; ind_sort := g_sort; ind_type := g_dummy;
@@ -68,11 +73,28 @@ Definition vec_block :=
              cstr_type := g_dummy; cstr_arity := 2 |}];
        ind_projs := []; ind_relevance := Relevant |}.
 
+(** [ivec : Type -> nat -> Type], with a parameter and an index, and
+    [inil A : ivec A O]. *)
+Definition ivecT A i := tInd (mkInd ivec_kn 0) g_inst [A; i].
+Definition ivec_block :=
+  {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name g_sort g_dummy];
+     ind_bodies :=
+       [{| ind_name := "ivec"; ind_indices := [vass g_name g_sort natT]; ind_sort := g_sort;
+           ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+           ind_ctors :=
+             [{| cstr_name := "inil"; cstr_args := [];
+                 cstr_indices := [tConstruct (mkInd nat_kn 0) 0 g_inst []];
+                 cstr_type := g_dummy; cstr_arity := 0 |}];
+           ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
 Definition g_env : global_env :=
   add_global_decl
-    (add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
-       (acc_kn, InductiveDecl acc_block))
-    (vec_kn, InductiveDecl vec_block).
+    (add_global_decl
+      (add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
+         (acc_kn, InductiveDecl acc_block))
+      (vec_kn, InductiveDecl vec_block))
+    (ivec_kn, InductiveDecl ivec_block).
 
 Definition zero := tConstruct (mkInd nat_kn 0) 0 g_inst [].
 Definition succ t := tConstruct (mkInd nat_kn 0) 1 g_inst [t].
@@ -120,6 +142,32 @@ Definition fix_vec body : mfixpoint :=
 Definition fix2 rarg body : mfixpoint :=
   [{| dname := g_name; dtype := tProd g_name g_sort g_sort natT (tProd g_name g_sort g_sort natT natT);
       dbody := body; rarg := rarg; dsort := g_sort |}].
+
+(** A definition of type [forall n : nat, nat], its codomain annotated [s]. *)
+Definition def_nat s body : def sort term :=
+  {| dname := g_name; dtype := tProd g_name g_sort s natT natT; dbody := body;
+     rarg := 0; dsort := g_sort |}.
+
+(** A definition of type [forall (P : _) (n : nat), P n], its codomains
+    annotated [s1] and [s2], recursive on [n]. *)
+Definition fix_rect s1 s2 body : mfixpoint :=
+  [{| dname := g_name; dtype := tProd g_name g_sort s1 g_dummy (tProd g_name g_sort s2 natT g_dummy);
+      dbody := body; rarg := 1; dsort := g_sort |}].
+
+(** A match on a [nat] whose return type has sort [s]. *)
+Definition case_nat_s s := case_nat_at
+  {| pparams := []; pindices := []; psort := s; puinst := g_inst;
+     pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}.
+
+(** An application whose codomain is annotated [s]. *)
+Definition app_s s u v := tApp g_name g_sort s g_dummy g_dummy u v.
+
+(** [match c with inil => zero end] at the parameter [A]. *)
+Definition case_ivec A c :=
+  tCase (mk_case_info (mkInd ivec_kn 0) 1 Relevant)
+    {| pparams := [A]; pindices := [tRel 1]; psort := g_sort; puinst := g_inst;
+       pcontext := [vass g_name g_sort g_dummy; vass g_name g_sort g_dummy]; preturn := g_dummy |} c
+    [mk_branch [] zero].
 
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
@@ -170,7 +218,85 @@ Definition vlen := fix_vec (lam (lam (case_vec (tRel 0) (app (app (tRel 4) (tRel
 Example guard_accepts_indexed : accepts Fix vlen = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** [rect P n := match n with O => O | S m => rect P m end], a recursor
+    with a fixed argument [P], into a type and, with every codomain and the
+    calls propositional, into a proposition.  In the branch [m] is [tRel 0],
+    [n] is [tRel 1], [P] is [tRel 2] and [rect] is [tRel 3]. *)
+Definition rect := fix_rect g_sort g_sort
+  (lam (lam (case_nat (tRel 0) (app (app (tRel 3) (tRel 2)) (tRel 0))))).
+Example guard_accepts_rect : accepts Fix rect = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Definition rect_prop := fix_rect sProp sProp
+  (lam (lam (case_nat_s sProp (tRel 0) (app_s sProp (app_s sProp (tRel 3) (tRel 2)) (tRel 0))))).
+Example guard_accepts_rect_prop : accepts Fix rect_prop = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [even n := match n with O => O | S m => odd m end] and [odd] alike.
+    In the branches [m] is [tRel 0], [n] is [tRel 1], [odd] is [tRel 2]
+    and [even] is [tRel 3]. *)
+Definition even_odd :=
+  [def_nat g_sort (lam (case_nat (tRel 0) (app (tRel 2) (tRel 0))));
+   def_nat g_sort (lam (case_nat (tRel 0) (app (tRel 3) (tRel 0))))].
+Example guard_accepts_mutual : accepts Fix even_odd = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [ilen A n v := match v with inil => O end] on [ivec A n]. *)
+Definition ilen :=
+  [{| dname := g_name; dsort := g_sort; rarg := 2;
+      dtype := tProd g_name g_sort g_sort g_dummy (tProd g_name g_sort g_sort natT
+                 (tProd g_name g_sort g_sort (ivecT (tRel 1) (tRel 0)) natT));
+      dbody := lam (lam (lam (case_ivec (tRel 2) (tRel 0)))) |}].
+Example guard_accepts_parameter : accepts Fix ilen = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** Rejected *)
+
+(** [rect] with the product over [P] into a proposition, while its result
+    is not: the solution of a block is built for a propositional or for an
+    informative motive. *)
+Definition rect_mixed := fix_rect sProp g_sort
+  (lam (lam (case_nat (tRel 0) (app (app (tRel 3) (tRel 2)) (tRel 0))))).
+Example guard_rejects_mixed_products : accepts Fix rect_mixed = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A block of a definition into a type and one into a proposition, each
+    recursive on itself; each of them alone is accepted. *)
+Definition structural_prop :=
+  def_nat sProp (lam (case_nat_s sProp (tRel 0) (app_s sProp (tRel 2) (tRel 0)))).
+Example guard_accepts_prop_alone : accepts Fix [structural_prop] = true.
+Proof. vm_compute. reflexivity. Qed.
+Definition mixed_block :=
+  [def_nat g_sort (lam (case_nat (tRel 0) (app (tRel 3) (tRel 0))));
+   def_nat sProp (lam (case_nat_s sProp (tRel 0) (app_s sProp (tRel 2) (tRel 0))))].
+Example guard_rejects_mixed_block : accepts Fix mixed_block = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A block whose definitions recurse on [nat] at different universe
+    instances; the second alone is accepted. *)
+Definition other_u := Instance.of_level_instance [Level.lzero].
+Definition at_other_u :=
+  {| dname := g_name; dsort := g_sort; rarg := 0;
+     dtype := tProd g_name g_sort g_sort (tInd (mkInd nat_kn 0) other_u []) natT;
+     dbody := lam (case_nat_at {| pparams := []; pindices := []; psort := g_sort; puinst := other_u;
+                                  pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}
+                    (tRel 0) (app (tRel 2) (tRel 0))) |}.
+Example guard_accepts_other_instance_alone : accepts Fix [at_other_u] = true.
+Proof. vm_compute. reflexivity. Qed.
+Definition two_instances :=
+  [def_nat g_sort (lam (case_nat (tRel 0) (app (tRel 3) (tRel 0))));
+   at_other_u].
+Example guard_rejects_two_instances : accepts Fix two_instances = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [ilen] on [ivec n n]: the parameter mentions the index. *)
+Definition ilen_dependent :=
+  [{| dname := g_name; dsort := g_sort; rarg := 1;
+      dtype := tProd g_name g_sort g_sort natT
+                 (tProd g_name g_sort g_sort (ivecT (tRel 0) (tRel 0)) natT);
+      dbody := lam (lam (case_ivec (tRel 1) (tRel 0))) |}].
+Example guard_rejects_parameter_on_index : accepts Fix ilen_dependent = false.
+Proof. vm_compute. reflexivity. Qed.
 
 (** [vlen] calling itself at the index [n] of [v] instead of the index [m]
     of [w]. *)
