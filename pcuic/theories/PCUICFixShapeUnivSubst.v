@@ -46,10 +46,23 @@ Section UnivSubst.
     destruct t; try discriminate. cbn. apply IHn.
   Qed.
 
+  Lemma peel_lambdas_si t n ci p c brs :
+    peel_lambdas t = (n, tCase ci p c brs) ->
+    peel_lambdas (subst_instance u t) = (n, subst_instance u (tCase ci p c brs)).
+  Proof.
+    induction t in n |- *; cbn [peel_lambdas]; try (intros [= <- ?]; discriminate).
+    - intros h. destruct (peel_lambdas t3) as [n' c'] eqn:e in h. injection h as <- ->.
+      cbn [subst_instance subst_instance_constr peel_lambdas].
+      change (subst_instance_constr u t3) with (subst_instance u t3).
+      rw (IHt3 _ e) //.
+    - intros [= <- <- <- <-]. subst. reflexivity.
+  Qed.
+
   Definition si_shape (sh : fix_def_shape) : fix_def_shape :=
     {| fs_ind := sh.(fs_ind); fs_nfixed := sh.(fs_nfixed); fs_nidx := sh.(fs_nidx);
        fs_fixed := subst_instance u sh.(fs_fixed);
        fs_tele := subst_instance u sh.(fs_tele);
+       fs_rest := subst_instance u sh.(fs_rest);
        fs_B := subst_instance u sh.(fs_B); fs_sB := subst_instance_sort u sh.(fs_sB);
        fs_ci := sh.(fs_ci);
        fs_p := subst_instance u sh.(fs_p);
@@ -75,10 +88,14 @@ Section UnivSubst.
     destruct (strip_lambdas (S (rarg d)) (dbody d)) as [body|] eqn:eb; cbn [obind];
       [|intros; discriminate].
     rw (strip_lambdas_si _ _ _ eb). cbn [obind].
-    destruct body as [| | | | | | | | | | | ci p c brs | | | |]; try (intros; discriminate).
-    destruct c as [[|?]| | | | | | | | | | | | | | |]; try (intros; discriminate).
-    cbn [subst_instance subst_instance_constr].
-    destruct (ci_ind ci == ind) eqn:eci; [|intros; discriminate]. cbn [ci_ind]; rw ?eci.
+    destruct (peel_lambdas body) as [nrest core] eqn:ep.
+    destruct (strip_prods nrest T2) as [[Δr B']|] eqn:er; cbn [obind]; [|intros; discriminate].
+    destruct core as [| | | | | | | | | | | ci p c brs | | | |]; try (intros; discriminate).
+    destruct c as [i| | | | | | | | | | | | | | |]; try (intros; discriminate).
+    destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|intros; discriminate].
+    rw (peel_lambdas_si _ _ _ _ _ _ ep). cbn [obind].
+    rw (strip_prods_si _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
+    rw eci.
     intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
     rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
   Qed.
@@ -293,9 +310,9 @@ Section IHSI2.
     f_equal. len. f_equal. rw !map_map. apply map_ext => x. reflexivity.
   Qed.
 
-  Lemma branch_call_si nB nF nI ihs k k' stk t :
-    branch_call nB nF nI ihs k k' stk = Some t ->
-    branch_call nB nF nI (map (si_ih u) ihs) k k' (map (subst_instance u) stk) =
+  Lemma branch_call_si nB nF nR nI ihs k k' stk t :
+    branch_call nB nF nR nI ihs k k' stk = Some t ->
+    branch_call nB nF nR nI (map (si_ih u) ihs) k k' (map (subst_instance u) stk) =
     Some (subst_instance u t).
   Proof.
     rw /branch_call !length_map.
@@ -355,7 +372,7 @@ Proof.
   have hcbt := subst_instance_case_branch_type (wfΣ := wfΣ) u ci mdecl idecl p'
     (case_predicate_context ci mdecl idecl p') br c cdecl.
   rw subst_instance_case_predicate_context in hcbt.
-  rw /branch_obligation. cbn [si_shape fs_ind fs_tele fs_nidx fs_nfixed].
+  rw /branch_obligation. cbn [si_shape fs_ind fs_tele fs_rest fs_nidx fs_nfixed].
   change (motive ?a ?b) with (case_motive a b). change (sh.(fs_ind)) with (ci_ind ci).
   rw hcbt.
   destruct (case_branch_type ci mdecl idecl p' br _ c cdecl) as [brctx bty] eqn:ecbt.
@@ -368,12 +385,12 @@ Proof.
     rw -e case_branch_context_length //. }
   intros h. apply obind_Some in h as [ihs [hihs h]].
   apply obind_Some in h as [t [ht [= <-]]].
-  rw /ih_entries (ih_entries_from_si u _ _ _ _ _ _ _ 0 0 ihs) //. cbn [obind].
-  rw length_map subst_instance_context_length.
-  have ht' := abstract_si u (#|cstr_args cdecl| + #|fs_tele sh|) nfix #|ihs|
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) (fs_nidx sh) ihs)
-    (branch_call #|cstr_args cdecl| (fs_nfixed sh) (fs_nidx sh) (map (si_ih u) ihs))
-    (fun k k' stk t h => branch_call_si u _ _ _ _ k k' stk t h) _ 0 [] t ht.
+  rw !subst_instance_context_length /ih_entries (ih_entries_from_si u _ _ _ _ _ _ _ 0 0 ihs) //.
+  cbn [obind]. rw length_map ?subst_instance_context_length.
+  have ht' := abstract_si u (#|cstr_args cdecl| + (#|fs_rest sh| + #|fs_tele sh|)) nfix #|ihs|
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) ihs)
+    (branch_call #|cstr_args cdecl| (fs_nfixed sh) #|fs_rest sh| (fs_nidx sh) (map (si_ih u) ihs))
+    (fun k k' stk t h => branch_call_si u _ _ _ _ _ k k' stk t h) _ 0 [] t ht.
   cbn [map] in ht'. rw ht'. cbn [obind]. rw /si_ob /=. f_equal. f_equal.
   - rw ih_context_si. rw /subst_instance /= /subst_instance_context /map_context_su !map_app //.
   - rw subst_instance_lift //.
@@ -397,7 +414,7 @@ Lemma def_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} u
   def_obligations Σ kn mdecl nfix (map (si_shape u) shapes) (si_shape u sh) =
   Some (map (si_ob u) obs).
 Proof.
-  rw /def_obligations. cbn [si_shape fs_ind fs_p fs_brs fs_tele].
+  rw /def_obligations. cbn [si_shape fs_ind fs_p fs_brs fs_tele fs_rest].
   destruct (nth_error (ind_bodies mdecl) _) as [idecl|]; cbn [obind]; [|discriminate].
   destruct (match ind_kelim idecl with Some _ => true | None => false end &&
             wf_predicateb mdecl idecl (fs_p sh) && wf_branchesb idecl (fs_brs sh)) eqn:hc;
@@ -406,13 +423,13 @@ Proof.
   rw (_ : wf_predicateb mdecl idecl (subst_instance u (fs_p sh)) =
           wf_predicateb mdecl idecl (fs_p sh)).
   { rw /wf_predicateb /=. len. }
-  rw hc. rw subst_instance_context_length.
+  rw hc. rw !subst_instance_context_length.
   intros h. apply obind_Some in h as [pars [hpars h]].
   apply obind_Some in h as [inds [hinds h]].
   apply obind_Some in h as [ret [hret h]].
   cbn [subst_instance subst_instance_predicate map_predicate pparams pindices preturn pcontext psort puinst id].
   rw (abstract_si_list _ _ _ _ _ hpars) /= (abstract_si_list _ _ _ _ _ hinds) /=.
-  have hr := abstract_si u #|fs_tele sh| nfix 0 no_call no_call
+  have hr := abstract_si u (#|fs_rest sh| + #|fs_tele sh|) nfix 0 no_call no_call
     (fun _ _ _ _ (h : no_call _ _ _ = Some _) => match h with eq_refl => I end)
     (preturn (fs_p sh)) #|pcontext (fs_p sh)| [] ret hret.
   cbn [map] in hr. rw hr /=.
