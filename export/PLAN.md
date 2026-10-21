@@ -750,7 +750,79 @@ with structural `fuel` run at `infinite_fuel` (section 0).
 Acceptance: on the two fixtures and every mutation of `test_import.py`, the same exit code as
 the upstream OCaml importer (differential run of the old `tools/lean-template-import` build if
 available, else the expected values hard-coded in the ported script), with timeouts counted
-as REJECT; no theorem.
+as REJECT; no theorem. Known exception: the "unknown quotient primitive" mutation is a parse
+error (2) here and a rejection (1) upstream (WP7 makes an unknown `quot.kind` a parse error).
+
+Status: done. Recursion scheme: Partial, as planned (no fuel fallback, no `infinite_fuel` in the
+translator). Deviations and details (also in the file headers):
+- `LeanQuotient.v` holds `template_util.ml` too (outcome type `ires` = `IOk | IReject | IDecline`,
+  resolved names `lean_name := list lean_comp` with `NStr`/`NNum`, `show_name`, `render_name` =
+  `Yojson.Safe.to_string` of the name with yojson's escaping, `kn`, `binder`, `products`, `take`,
+  `drop`, ...) and `quotient_template.ml`. `LeanTranslate.v` holds `lean_export.ml`'s checks
+  (`resolve`) and `direct_template.ml` (`step`, `import_lean`).
+- The export library comes before the safe checker, so `LeanTranslate.v` cannot import
+  `MetaRocq.SafeChecker.PartialFixpoint`; it carries an identical copy, `translator_pfix`
+  (`Acc_intro_generator 1000 (wf_partial f)`, same body).
+- `resolve` first turns the id tables into trees (`xlev`, `xexpr`, shared in memory; `mdata` is
+  replaced by its expression, names by their component lists), in file order, and performs upstream's
+  per-declaration checks in upstream's order, stopping at the first failure. `whnf`/`infer`/`annotate`/
+  `project` take only the translated declarations (`genv`, a `KernameMap`); `translate`/`ensure` take
+  and return `istate` (`st_globals`, `st_busy`/`st_done` as `KernameSet`s of `kn n mask`,
+  `st_decls`). The symbol table (keyed by `(MPfile [], render_name n)`) is a section variable of `step`.
+  The `call` type has one more constructor, `CImport`, for the top-level loop. `level`, `apply_type`,
+  `sort_of` and the `build_*` functions are plain functions in the `orec` monad (`mlet`), not calls.
+- Exactness: OCaml's evaluation order is reproduced where it decides the first failure or the order of
+  declarations (arguments and constructor fields right to left, so `App f x` translates `x` first, `Lam`/
+  `Pi` the body first, `Let` body, type, value; `List.map`/`List.init`/`let ... and ...` left to right).
+  OCaml's structural equality is replaced by the tests it performs (`tRel j`, `eq_inductive`,
+  `Kername.eqb`, `Instance.eqb` for the recursor's own instance, a permutation test for
+  `List.sort compare indices = List.sort compare (vars nf nf)`). `abstract` is split into a check
+  (`bad_self_reference`, same traversal) and the pure substitution.
+- `import_result := ImportOk | ImportParseError | ImportDeclined msg | ImportRejected msg` is defined in
+  `LeanTranslate.v` (WP9 should reuse it, not redefine it); `import_lean` never returns
+  `ImportParseError`. Upstream's 10M-step budget is dropped.
+- Extraction check (scratch extraction of `parse_lean`, `import_lean` and the bounded checker):
+  `translator_image` is `let rec fix_F x = orec_inst f .. (f ..) (fun y _ _ -> fix_F (y,__))`, and
+  `orec_inst` is `let rec orec_inst f a e r = match e with Rocq_o_ret x -> x | Rocq_o_grd (_, k) ->
+  orec_inst f a (k __) r | Rocq_o_rec (x, k) -> orec_inst f a (k (r x __ __)) r`; `import_lean f`
+  is a `partial` record, run as `(import_lean f).value __`.
+- Differential test (scratch harness): the old OCaml importer (`lean_export.ml`, `direct_template.ml`,
+  `quotient_template.ml`, `template_util.ml` unchanged except `string`/`unstring` for `ExtrOcamlChar`
+  bytes) was built against the same extraction (packed as `Metalean_checker`, a stub instead of
+  `Conversion_hook`, yojson 3.0.0 compiled from `~/.opam/rocq.9.2/lib/yojson/*.ml`) and run side by side
+  with the port on every input; when both import, the two Template environments are compared with
+  OCaml's `=`. Results: both fixtures ACCEPT (0) with identical environments; all 18 checks of
+  `test_import.py` give the expected verdict, with the same exit code as upstream except "unknown
+  quotient primitive" (2 vs 1, above); 30 hand-written cases (natVal 5/100000/100001/integer/huge,
+  strVal, mdata, imax/max, unbound universe, names with quotes, backslashes, control bytes and UTF-8,
+  letE, unexported/cyclic references, universe arity, 12/13 universes, axioms, unsafe/partial, opaque,
+  theorem of a type, mutual, nested, unsafe inductive, constructor metadata, reserved `rec` name)
+  agree in exit code and environment; 3600 random well-referenced mutations of the two fixtures (1800 each) agree
+  except where the mutation broke the schema (a boolean field set to an integer: parse error here,
+  ignored upstream). Timing: both fixtures translate in ~0.04s and check in ~0.04s; natVal 100000
+  translates in 0.5s.
+- Known differences from upstream (all on input lean4export does not produce, or upstream's budget):
+  (1) unknown `quot.kind`: 2 vs 1; (2) a parse error anywhere is reported (2) before any semantic
+  check, while upstream stops at the first failing line, so a semantic rejection (1) on an earlier line
+  wins there; (3) WP7's parser requires every field lean4export writes with its type and known enum
+  values (`binderInfo`, `hints`, `safety`, `k`, `isUnsafe` as booleans, ...), upstream reads only the
+  fields it uses; conversely upstream's `safe` also looks for `isUnsafe`/`safety` keys on records that do
+  not have them (`thm`, or `safety` on an `axiom`), which the parser ignores; (4) `natVal` strings: digits
+  only here, OCaml's `int_of_string` also takes `_`, `0x..`, a sign; numbers beyond OCaml's `int` (ids,
+  `num` name components) are errors upstream, plain `N` here; (5) no translation budget: upstream
+  declines after 10^7 steps, the port runs until it finishes (or the harness timeout); a stack overflow
+  is a decline upstream, an OCaml exception here.
+
+
+Notes for WP9/WP10 from WP8:
+- Reuse `LeanTranslate.import_result`. `LeanQuotient` exports short names (`app` = `mkApps`, `rel`,
+  `ind`, `kn`, `binder`, `inst`, `take`, `drop`, `products`, ...); `app` shadows `List.app` by name,
+  so import it last or qualify.
+- The executable evaluates `(import_lean f).value __` (Partial's extraction pattern); `step` is
+  `Obj.magic`ed by extraction, harmless.
+- WP10's differential run can rebuild the old importer as described in WP8's status (pack the pipeline
+  extraction as `Metalean_checker`, yojson from source, two-line `template_util.ml` change) before the
+  OCaml sources are deleted.
 
 ### WP9  Unified entry and pipeline soundness — `export/theories/ImportUnified.v`, `safechecker/theories/TemplateExportPipeline.v`  (dep: WP5, WP7, WP8)
 ```
