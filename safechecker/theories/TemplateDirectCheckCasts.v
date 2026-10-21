@@ -13,7 +13,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
-  TemplateBidirectional TemplateDirectCheck TemplateDirectCheckHeads TemplateDirectCheckProjection TemplateDirectCheckRecursive.
+  TemplateBidirectional TemplateDirectCheck TemplateDirectCheckHeads TemplateDirectCheckSpines TemplateDirectCheckProjection TemplateDirectCheckRecursive.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -46,7 +46,8 @@ Fixpoint direct_cast_view declarations valid_instance (raw : Ast.term) : Ast.ter
       if Ast.isApp f then raw else
       match args with
       | [] => raw
-      | _ :: _ => Ast.mkApps (direct_cast_view declarations valid_instance f)
+      | _ :: _ => Ast.mkApps
+          (if direct_saturated declarations f #|args| then f else direct_cast_view declarations valid_instance f)
           (map (direct_cast_view declarations valid_instance) args)
       end
   | Ast.tFix ds n => Ast.tFix (map (fun d => TemplateBasicAst.map_def
@@ -87,7 +88,11 @@ Fixpoint template_direct_infer_terms declarations universes valid_sort valid_ins
       if Ast.isApp f then p_ret None else
       match args with
       | [] => p_ret None
-      | _ :: _ => direct_spine declarations universes Γ
+      | _ :: _ => if direct_saturated declarations f #|args| then
+          direct_global_application declarations universes valid_instance Γ f
+            (map (fun a => (direct_cast_view declarations valid_instance a, fun _ : unit =>
+              template_direct_infer_terms declarations universes valid_sort valid_instance guard a Γ)) args)
+        else direct_spine declarations universes Γ
           (map (fun a => (direct_cast_view declarations valid_instance a, fun _ : unit =>
             template_direct_infer_terms declarations universes valid_sort valid_instance guard a Γ)) args)
           (template_direct_infer_terms declarations universes valid_sort valid_instance guard f Γ)
@@ -221,8 +226,9 @@ Proof.
   - destruct (Ast.isApp raw) eqn:canonical; [apply adapt_refl|].
     destruct args as [|a args]; [apply adapt_refl|].
     assert (adapted : template_adaptation (Ast.mkApps raw (a :: args))
-      (Ast.mkApps (direct_cast_view declarations valid_instance raw) (map (direct_cast_view declarations valid_instance) (a :: args)))).
-    { apply adapt_apps; [apply ih|].
+      (Ast.mkApps (if direct_saturated declarations raw #|a :: args| then raw else
+        direct_cast_view declarations valid_instance raw) (map (direct_cast_view declarations valid_instance) (a :: args)))).
+    { apply adapt_apps; [destruct (direct_saturated declarations raw #|a :: args|); [apply adapt_refl|apply ih]|].
       induction (a :: args) as [|arg rest restIH]; constructor.
       - apply ih.
       - exact restIH. }
@@ -279,9 +285,13 @@ Proof.
     { apply All_map. induction (a :: args) as [|arg rest restIH]; constructor.
       - now apply ih.
       - exact restIH. }
-    pose proof (complete := direct_spine_correct wfΣ hInj hNorm hComparison translated
+    destruct (direct_saturated declarations raw #|a :: args|) eqn:saturated.
+    + pose proof (complete := direct_global_application_correct wfΣ hInj hNorm hComparison translated
+        valid_instance valid_instance_spec Γ raw _ wfΓ arguments_correct).
+      rw map_map in complete. exact complete.
+    + pose proof (complete := direct_spine_correct wfΣ hInj hNorm hComparison translated
       Γ (direct_cast_view declarations valid_instance raw) _ _ (ih raw Γ wfΓ) arguments_correct).
-    rw map_map in complete. exact complete.
+      rw map_map in complete. exact complete.
   - exact (direct_global_head_correct wfΣ translated valid_instance valid_instance_spec Γ _ wfΓ).
   - exact (direct_global_head_correct wfΣ translated valid_instance valid_instance_spec Γ _ wfΓ).
   - cbn [template_direct_infer_terms direct_cast_view].
