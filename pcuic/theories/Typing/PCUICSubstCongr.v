@@ -18,7 +18,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCases
   PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICEquality
   PCUICTyping PCUICGlobalEnv PCUICClosed
-  PCUICOnFreeVars PCUICGuardCondition PCUICSigmaCalculus
+  PCUICOnFreeVars PCUICGuardCondition PCUICFixShapeInst PCUICSigmaCalculus
   PCUICCumulativitySpec PCUICCumulSize PCUICWfUniverses
   PCUICWeakeningEnv PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
@@ -782,7 +782,7 @@ Proof using All.
      premises are established at [Δ'] by ordinary substitution and moved over
      by [context_cumulativity_typing], and the pointwise congruence is the
      induction hypotheses at [conv_subst_app] of the fix context. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
       Γ' Δ Δ' σ σ' h.
     pose proof (hfc := conv_subst_app (Ξ := fix_context mfix) h wffixctx).
     pose proof (wfcL := cs_wf hfc).
@@ -804,10 +804,10 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact (cs_wf h).
-    + exact (fix_guard_inst _ _ _ _ _ (cs_left h) guard).
+    + exact (@fix_guard_inst _ _ wfΣ _ _ _ _ (cs_left h) guard).
     + eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_cc h))|].
-      eapply fix_guard_inst; [exact (cs_right h)|].
+      eapply (@fix_guard_inst _ _ wfΣ); [exact (cs_right h)|].
       eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_src h))|exact guard].
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
@@ -848,6 +848,13 @@ Proof using All.
       (* the recorded sort is untouched by the substitution, and the
          congruence now COMPARES it *)
       * reflexivity.
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+      exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht,
+             type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hs).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+      exact (cs_prime h ht, cs_prime h hs).
 
   (* T13. type_CoFix.  As T12. *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix

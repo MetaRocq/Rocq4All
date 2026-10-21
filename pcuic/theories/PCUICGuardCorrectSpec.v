@@ -57,21 +57,10 @@ Class GuardCheckerCorrect `{checker_flags} :=
     guard b Σ Γ mfix ->
     guard b Σ Γ' mfix ;
 
-  guard_subst_instance `{checker_flags} b Σ Γ mfix u univs :
-    consistent_instance_ext (Σ.1, univs) Σ.2 u ->
-    guard b Σ Γ mfix ->
-    guard b (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u) ;
-
-  guard_inst `{checker_flags} b Σ Γ Δ mfix σ :
-    Σ ;;; Γ ⊢ σ : Δ ->
-    guard b Σ Δ mfix ->
-    guard b Σ Γ (inst_mfix mfix σ) ;
-
-  guard_rename `{checker_flags} b P Σ Γ Δ mfix f :
-    urenaming P Γ Δ f ->
-    guard b Σ Γ mfix ->
-    guard b Σ Δ (rename_mfix mfix f) ;
-
+  (* Stability under universe instantiation, instantiation and renaming
+     needs the inductive declarations a guarded block recurses on to be
+     closed, so it is stated for well-formed environments, in
+     [PCUICFixShapeInst.v] and [PCUICFixShapeUnivSubst.v]. *)
 }.
 
 Module Type GuardCorrectSig.

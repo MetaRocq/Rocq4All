@@ -55,7 +55,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
   PCUICContextConversionTyp PCUICRenameTyp PCUICSubslet PCUICSubstitution
-  PCUICSubstCongr PCUICWeakeningTyp.
+  PCUICSubstCongr PCUICWeakeningTyp PCUICFixShapeUnivSubst.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -858,7 +858,7 @@ Proof using All.
      for the right-hand block from [guard_context_cumulativity] over the same
      context relation.  Neither the guard nor [wf_fixpoint] travels along
      conversion, which is why the rule asks for them twice. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
+  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix hobs
       u u' univs cu cu' hcmp.
     destruct (ctx_conv_ui cu cu' hcmp wfΓ) as [w hctx].
     cbn.
@@ -868,9 +868,9 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact w.
-    + eapply fix_guard_subst_instance; tea.
+    + eapply (@fix_guard_subst_instance _ _ wfΣ1); tea.
     + eapply guard_context_cumulativity; [exact (cumul_ctx_pb_undec hctx)|].
-      eapply fix_guard_subst_instance; tea.
+      eapply (@fix_guard_subst_instance _ _ wfΣ1); tea.
     + apply All_map. eapply All_impl; [exact hmfixt|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_ui (j := TypUnivRel d.(dtype) d.(dsort)
@@ -887,6 +887,13 @@ Proof using All.
     + exact (wf_fixpoint_ui wffix).
     + exact (wf_fixpoint_ui wffix).
     + exact (mfix_uic cu cu' hcmp wfΓ hmfixt hmfixb).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si.
+      exact (typing_subst_instance (wfΣ := wfΣ) cu ht, typing_subst_instance (wfΣ := wfΣ) cu hs).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u' univs guard hobs).
+      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si.
+      exact (context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' ht),
+             context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' hs)).
 
   (* T13. type_CoFix, the same. *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix
