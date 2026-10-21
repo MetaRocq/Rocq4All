@@ -974,3 +974,47 @@ touched except `_RocqProject.in`).
   G13 (`unfold1_mono` needs a decode premise), G14 (`fh_fix`/`ch_fix`
   lack the relevance condition: `unfold1_rigid`/`progress` are false on
   an SProp recursive argument).  M-lemma statements: packet §10.
+
+## WP-M-b notes
+
+Run 1 (lv-Mb; `lazy/theories/Red1aSubst.v`, packet `lazy/gates/WP-Mb.md`).
+lv-V2 is merged and the file builds on V3's `ValueRep.reds_a`.
+(i) and (ii) are proved, and so is "typed ⇒ red-ready". There is no
+Admitted, and Print Assumptions is in the driver set.
+- **The cheap route does not work** (coordinator's question, V3 §10).
+  `red1a` never changes a λ's codomain annotation
+  (`reds_a_lambda_codomain`). So with `u = λ (y : x). y`,
+  `subst0 [r] u →*a subst0 [t] u` forces `lift0 1 r = lift0 1 t`
+  (`uniform_subst_not_witness`).
+  - A witness of `inject_holds`/`closure_subst_holds` has an erasure fixed
+    by the environment witnesses `rs` (the `tdec`).
+  - Its annotations are fixed by the held term `subst0 ts t`, because
+    `red1a` keeps them.
+  - So the witness is `msubst rs ts 0 t`. `typing_subst_congr` types
+    `subst0 rs t`, which is the wrong term.
+  - Hence (iii), the typing of `msubst`, is still needed.
+- **Weakening.** (ii) needs `red1a_weakening Σ`, which is V3's `M_a`, at
+  an ARBITRARY `Δ`. The induction goes under `vdef` binders and case
+  contexts with lets, so M-a must prove the general form, not the
+  assumption-only one.
+- **Red-readiness.** `ra_ready` is the condition on `t`:
+  - case nodes at erased positions are declared and well formed (so that
+    `case_predicate_context`/`case_branch_context` have the node's
+    lengths);
+  - there are no evars or primitives at erased positions (`red1a` has no
+    congruence for them; both are untypable).
+  - `typing_ra_ready` discharges it for typed terms.
+- **k = 1.** `reds_a_msubst1` is the shape V4's codomain call has
+  (`ValueDriverSoundC.v:287`: `Δ = [vass na sa A]`, `ts = [aa_arg a]`,
+  `B {0 := a}`).
+- **Possibly also needed by `closure_subst_holds`.** If V3's `holds_clos`
+  keeps a body WITNESS `w →*a b` rather than `b` itself, the instance
+  also needs `red1a` substitutivity: `red1a (Γ ,,, Δ) w b →
+  red1a Γ (subst0 ts w) (subst0 ts b)`. That is not in M-a..d.
+- **Run 2: (iii).** Generalise `typing_subst_congr_all`
+  (`PCUICSubstCongr.v:453`, one case per typing rule) to a mixed
+  instantiation: σ at erased positions, σ' at annotations, concluding
+  `cumulSpec0 Δ Conv (minst σ σ' t) t.[σ'] A.[σ']`.
+  - Annotations are then compared by reflexivity, and the left typing
+    comes from `cumul_typing`.
+  - Then: the list form along `conv_subslet`, and `minst ↔ msubst`.

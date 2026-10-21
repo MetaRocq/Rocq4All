@@ -28,6 +28,9 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require EngineSpec OriginSyntactic.
 From MetaRocq.Lazy Require Import ValueRep.
+From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible.
+From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
+From Equations.Prop Require Import DepElim.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
@@ -224,6 +227,67 @@ Fixpoint ra_ready (t : term) : Type :=
   end.
 
 End Ready.
+
+(** Typed terms are red-ready. *)
+
+Lemma All2i_All_r {A B} {R : nat -> A -> B -> Type} {P : B -> Type} {n l l'} :
+  All2i R n l l' -> (forall i x y, R i x y -> P y) -> All P l'.
+Proof. induction 1; intros h; constructor; eauto. Qed.
+
+Section ReadyTyped.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma typing_not_evar {Γ n l T} : typing Σ Γ (tEvar n l) T -> False.
+Proof. intros h. depind h; eauto. Qed.
+
+Lemma typing_not_prim {Γ p T} : typing Σ Γ (tPrim p) T -> False.
+Proof. intros h. depind h; eauto. Qed.
+
+Lemma typing_ra_ready Γ t T : typing Σ Γ t T -> ra_ready Σ t.
+Proof.
+  induction t in Γ, T |- * using term_forall_list_ind; intros h; cbn [ra_ready];
+    try exact tt.
+  - exact (typing_not_evar h).
+  - destruct (inversion_tProd (wfΣ := wfΣ) h) as [hA hB].
+    split; [exact (IHt1 _ _ hA.2.π2.1)|exact (IHt2 _ _ hB)].
+  - destruct (inversion_tLambda (wfΣ := wfΣ) h) as [hA [_ ht]].
+    split; [exact (IHt1 _ _ hA.2.π2.1)|exact (IHt3 _ _ ht)].
+  - destruct (inversion_tLetIn (wfΣ := wfΣ) h) as [sT [hb [_ ht]]].
+    split; [exact (IHt1 _ _ hb.1)|split; [exact (IHt2 _ _ hb.2.π2.1)|exact (IHt3 _ _ ht)]].
+  - destruct (inversion_tApp (wfΣ := wfΣ) h) as [_ [_ [hf ha]]].
+    split; [exact (IHt3 _ _ hf)|exact (IHt4 _ _ ha)].
+  - destruct (inversion_tInd (wfΣ := wfΣ) h) as [mdecl [idecl [_ [_ [_ hi]]]]].
+    apply map_allP. eapply All_impl; [exact (All_mix X (ctx_inst_args_typed (Σ := Σ) hi))|].
+    intros x [f [A hA]]. exact (f _ _ hA).
+  - destruct (inversion_tConstruct (wfΣ := wfΣ) h) as [mdecl [idecl [cdecl [_ [_ [_ hi]]]]]].
+    apply map_allP. eapply All_impl; [exact (All_mix X (ctx_inst_args_typed (Σ := Σ) hi))|].
+    intros x [f [A hA]]. exact (f _ _ hA).
+  - destruct (inversion_tCase (wfΣ := wfΣ) h) as [md [id [indices [ps [hd [hp [hc [hs [hb _]]]]]]]]].
+    destruct hs as [_ wf_pred _ _ _ _ _ ind_inst _ _ indices_eq _].
+    destruct hb as [wf_brs brs_ty].
+    destruct X as [Xpar [Xind [_ Xret]]].
+    pose proof (ctx_inst_args_typed (Σ := Σ) ind_inst) as a. apply All_app in a as [apar aind].
+    rewrite <- indices_eq in aind.
+    split; [exists md, id; split; [exact hd|split; assumption]|].
+    split; [apply map_allP; eapply All_impl; [exact (All_mix Xpar apar)|]; intros x [f [A hA]]; exact (f _ _ hA)|].
+    split; [apply map_allP; eapply All_impl; [exact (All_mix Xind aind)|]; intros x [f [A hA]]; exact (f _ _ hA)|].
+    split; [exact (Xret _ _ hp)|]. split; [exact (IHt _ _ hc)|].
+    apply map_allP.
+    assert (ab : All (fun br => ∑ Γ' T', typing Σ Γ' br.(bbody) T') l).
+    { apply (All2i_All_r brs_ty). intros i cd br [_ [_ [hbody _]]]. do 2 eexists. exact hbody. }
+    eapply All_impl; [exact (All_mix X0 ab)|]. intros br [[_ f] [Γ' [T' hbr]]]. exact (f _ _ hbr).
+  - destruct (inversion_tProj (wfΣ := wfΣ) h) as [md [id [cd [pd [_ [_ [hc _]]]]]]].
+    exact (IHt _ _ hc).
+  - destruct (inversion_tFix (wfΣ := wfΣ) h) as [decl [_ [_ [_ [hty [hbody _]]]]]].
+    apply map_allP. eapply All_impl; [exact (All_mix X (All_mix hty hbody))|].
+    intros d [[f g] [ht hb]]. split; [exact (f _ _ ht.2.π2.1)|exact (g _ _ hb.1)].
+  - destruct (inversion_tCoFix (wfΣ := wfΣ) h) as [decl [_ [_ [_ [hty [hbody _]]]]]].
+    apply map_allP. eapply All_impl; [exact (All_mix X (All_mix hty hbody))|].
+    intros d [[f g] [ht hb]]. split; [exact (f _ _ ht.2.π2.1)|exact (g _ _ hb.1)].
+  - exact (typing_not_prim h).
+Qed.
+
+End ReadyTyped.
 
 (** ** 4. The reduction of the mixed substitution *)
 
@@ -465,6 +529,40 @@ Proof.
       rewrite app_context_length, fix_context_length, length_map, app_context_assoc in h2. exact h2.
 Qed.
 End MSubstReds.
+
+(** The closed statements.  [red1a_weakening] is V3's [ValueInstance.M_a]
+    (WP-M-a's [red1a_lift], at an ARBITRARY [Δ]: the binder contexts the
+    induction goes under contain lets — [tLetIn] bodies, case contexts). *)
+Definition red1a_weakening (Σ : global_env_ext) : Type :=
+  forall Γ Δ t u, red1a Σ Γ t u -> red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+
+Lemma reds_a_weaken {Σ} (Ma : red1a_weakening Σ) Γ Δ t u :
+  reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+Proof. induction 1 as [t|t u w r _ IH]; [exact (rs_refl _)|]. exact (rs_step _ _ _ (Ma Γ Δ t u r) IH). Qed.
+
+Theorem reds_a_msubst {Σ} (Ma : red1a_weakening Σ) Γ ss ts t :
+  All2 (reds_a Σ Γ) ss ts -> ra_ready Σ t ->
+  reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
+Proof.
+  intros a hr. apply (reds_a_msubst_gen Σ Γ ss ts) with (Δ := []); [|exact hr].
+  intros Δ. eapply All2_impl; [exact a|]. intros x y r. exact (reds_a_weaken Ma Γ Δ x y r).
+Qed.
+
+(** The same, for a term typed in any context (the consumer's [t] is typed
+    under the environment's telescope, [typing Σ (Γ ,,, Ξ) t T]). *)
+Theorem reds_a_msubst_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ Γ' ss ts t T :
+  All2 (reds_a Σ Γ) ss ts -> typing Σ Γ' t T ->
+  reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
+Proof. intros a h. exact (reds_a_msubst Ma Γ ss ts t a (typing_ra_ready wfΣ _ _ _ h)). Qed.
+
+(** The [k = 1] instance, as V4's codomain case calls [closure_subst_holds]
+    ([Δ = [vass na sa A]], [ts = [a]], the codomain [B] at [B {0 := a}]). *)
+Corollary reds_a_msubst1 {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ na sa A B sB r a :
+  reds_a Σ Γ r a -> typing Σ (Γ ,, vass na sa A) B (tSort sB) ->
+  reds_a Σ Γ (msubst [r] [a] 0 B) (B {0 := a}).
+Proof.
+  intros ra h. exact (reds_a_msubst_typed wfΣ Ma Γ _ [r] [a] B _ (All2_cons ra All2_nil) h).
+Qed.
 
 (** ** 5. Why a uniform substitution is not a witness
 
