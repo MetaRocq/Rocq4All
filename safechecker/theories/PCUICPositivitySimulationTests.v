@@ -72,4 +72,26 @@ Proof.
   exact (replacement.2.1 simulation_open_application 0 [] []
     eq_refl identity_application_is_positive).
 Qed.
+(** Without a recovered value pair, binder and lift operations cannot
+    introduce the unrelated functions used by the counterexample above. *)
+Lemma recovery_without_value_pairs σ τ
+    (compatible : positive_recovery_substitution test_env (fun _ _ => False)
+      test_kn test_mdecl 0 σ τ) :
+  forall n, σ n = τ n.
+Proof.
+  induction compatible.
+  - reflexivity.
+  - intros n. unfold up. destruct (1 <=? n); [now rw IHcompatible|reflexivity].
+  - intros n. now rw IHcompatible.
+  - contradiction.
+Qed.
+
+Example positivity_observations_cannot_introduce_recovered_values :
+  positive_recovery_substitution test_env (fun _ _ => False) test_kn test_mdecl 0
+    (subst_cons simulation_identity ids) (subst_cons simulation_negative ids) -> False.
+Proof.
+  intro compatible.
+  pose proof (same := recovery_without_value_pairs _ _ compatible 0).
+  discriminate same.
+Qed.
 End Regression.
