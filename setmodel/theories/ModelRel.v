@@ -8,11 +8,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
 (** * Functional recursive arguments in the model
 
     A recursive argument of a constructor of a block in [Type] has a type
-    [forall Δ, I pars idx], products into [Type] ending in one of the
-    block's types.  Its value is a curried function, which is determined
-    by its values at the tuples of [Δ]: [unc] reads them off, [cur] builds
-    the function back from them, and [dset] is the set of the tuples.
-    These are what the values of a recursive block are trees of.
+    [forall Δ, I pars idx], products ending in one of the block's types.
+    Its value is a curried function, which is determined by its values at
+    the tuples of [Δ]: [unc] reads them off, [cur] builds the function back
+    from them, and [dset] is the set of the tuples.  A product into a
+    proposition has the one value [∅] and no tuples.  These are what the
+    values of a recursive block are trees of.
+
 
     Two environments that differ only at variables a term does not mention
     interpret it alike: this is how the arguments of a constructor that do
@@ -158,10 +160,12 @@ Qed.
 Section Shapes.
 Context (g : genv) (v : valuation).
 
-(** The tuples of the domains of a product. *)
+(** The tuples of the domains of a product.  A product into a proposition
+    has one value, [∅], which records nothing: it has no tuples. *)
 Fixpoint dset (t : term) (γ : nat -> ZFSet) : ZFSet :=
   match t with
-  | tProd _ _ _ A B =>
+  | tProd _ _ s2 A B =>
+    if Sort.is_propositional s2 then ∅ else
     ⋃ (repl (interp g v γ A) (fun a => repl (dset B (scons a γ)) (fun e => ⟨ a ; e ⟩)))
   | _ => oneS
   end.
@@ -169,14 +173,18 @@ Fixpoint dset (t : term) (γ : nat -> ZFSet) : ZFSet :=
 (** The curried function of [F] on the tuples. *)
 Fixpoint cur (t : term) (γ : nat -> ZFSet) (F : ZFSet -> ZFSet) : ZFSet :=
   match t with
-  | tProd _ _ _ A B => lam (interp g v γ A) (fun a => cur B (scons a γ) (fun e => F ⟨ a ; e ⟩))
+  | tProd _ _ s2 A B =>
+    if Sort.is_propositional s2 then ∅ else
+    lam (interp g v γ A) (fun a => cur B (scons a γ) (fun e => F ⟨ a ; e ⟩))
   | _ => F ∅
   end.
 
 (** The domains of a product are in a universe. *)
 Fixpoint dsmall (n : nat) (t : term) (γ : nat -> ZFSet) : SProp :=
   match t with
-  | tProd _ _ _ A B => interp g v γ A ∈ 𝕍 n ∧ (∀ a ∈ interp g v γ A, dsmall n B (scons a γ))
+  | tProd _ _ s2 A B =>
+    if Sort.is_propositional s2 then TrueS else
+    interp g v γ A ∈ 𝕍 n ∧ (∀ a ∈ interp g v γ A, dsmall n B (scons a γ))
   | _ => TrueS
   end.
 
@@ -202,19 +210,20 @@ Fixpoint dconcl (t : term) : term :=
   | _ => t
   end.
 
-(** Products into [Type] ending in an inductive type. *)
+(** Products ending in an inductive type. *)
 Fixpoint rshape (t : term) : bool :=
   match t with
-  | tProd _ _ s2 _ B => negb (Sort.is_propositional s2) && rshape B
+  | tProd _ _ _ _ B => rshape B
   | tInd _ _ _ => true
   | _ => false
   end.
 
 Lemma in_dset_prod g v na s1 s2 A B γ e :
+  Sort.is_propositional s2 = false ->
   e ∈ dset g v (tProd na s1 s2 A B) γ ↔
   ∃ a ∈ interp g v γ A, exS ZFSet (fun e' => e' ∈ dset g v B (scons a γ) ∧ e ≡ ⟨ a ; e' ⟩).
 Proof.
-  cbn. split.
+  intros hs2. cbn. rw hs2. split.
   - intros h. apply ZFinunion in h. destruct h as [y [hy he]].
     apply in_repl in hy. destruct hy as [a [ha ey]].
     pose proof (transpS (fun Y => e ∈ Y) ey he) as he'.
@@ -227,17 +236,19 @@ Proof.
 Qed.
 
 Lemma pair_in_dset g v na s1 s2 A B γ a e' :
+  Sort.is_propositional s2 = false ->
   a ∈ interp g v γ A -> e' ∈ dset g v B (scons a γ) -> ⟨ a ; e' ⟩ ∈ dset g v (tProd na s1 s2 A B) γ.
 Proof.
-  intros ha he. apply in_dset_prod. exists a. split; [exact ha|]. exists e'. split; [exact he|reflexivity].
+  intros hs2 ha he. apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2). exists a. split; [exact ha|]. exists e'. split; [exact he|reflexivity].
 Qed.
 
 Lemma unc_cur g v t γ F e : e ∈ dset g v t γ -> unc t (cur g v t γ F) e ≡ F e.
 Proof.
   induction t in γ, F, e |- *;
     try (cbn; intros he; apply in_oneS in he; exact (fequal F (sym he))).
-  intros he. apply in_dset_prod in he. destruct he as [a [ha [e' [he' ee]]]].
-  destruct (sym ee). cbn.
+  intros he. destruct (Sort.is_propositional sB) eqn:hs2; [cbn in he; rw hs2 in he; destruct (ZFinempty _ he)|].
+  apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
+  destruct (sym ee). cbn. rw hs2.
   refine (trans (fequal2 (fun x y => unc t2 (app (lam (interp g v γ t1) _) x) y) (pfst_pair a e') (psnd_pair a e')) _).
   refine (trans (fequal (fun f => unc t2 f e') (app_lam _ _ _ ha)) _).
   exact (IHt2 _ _ _ he').
@@ -246,8 +257,9 @@ Qed.
 Lemma cur_ext g v t γ F F' : (∀ e ∈ dset g v t γ, F e ≡ F' e) -> cur g v t γ F ≡ cur g v t γ F'.
 Proof.
   induction t in γ, F, F' |- *; try (cbn; intros h; exact (h ∅ empty_in_oneS)).
-  intros h. cbn. apply lam_ext; [reflexivity|]. intros a ha. apply IHt2.
-  intros e' he'. apply h. exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ ha he').
+  intros h. cbn. destruct (Sort.is_propositional sB) eqn:hs2; [reflexivity|].
+  apply lam_ext; [reflexivity|]. intros a ha. apply IHt2.
+  intros e' he'. apply h. exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ hs2 ha he').
 Qed.
 
 Lemma cur_ext_all g v t γ F F' : (forall e, F e ≡ F' e) -> cur g v t γ F ≡ cur g v t γ F'.
@@ -275,9 +287,10 @@ Proof. intros h. cbn. now rw h. Qed.
 Lemma cur_unc g v t γ f : rshape t -> f ∈ interp g v γ t -> cur g v t γ (unc t f) ≡ f.
 Proof.
   induction t in γ, f |- *; cbn [rshape]; try discriminate; [|intros _ _; reflexivity].
-  intros hs hf. apply andb_prop in hs as [hs2 hs]. apply negb_true_iff in hs2.
+  intros hs hf. destruct (Sort.is_propositional sB) eqn:hs2.
+  { cbn in hf |- *. rw hs2 in hf |- *. apply sym, in_oneS. exact (propPi_sub _ _ _ hf). }
   rw interp_prod_rel in hf; [exact hs2|].
-  cbn [cur]. refine (trans _ (lam_app_eta _ _ _ _ hf)).
+  cbn [cur]. rw hs2. refine (trans _ (lam_app_eta _ _ _ _ hf)).
   apply lam_ext; [reflexivity|]. intros a ha.
   refine (trans _ (IHt2 _ _ hs (app_in_pi _ _ _ _ _ hf ha))).
   apply cur_ext_all. intros e. cbn [unc].
@@ -289,9 +302,9 @@ Lemma unc_in g v t γ f e :
   unc t f e ∈ interp g v (denv t γ e) (dconcl t).
 Proof.
   induction t in γ, f, e |- *; cbn [rshape]; try discriminate; [|intros _ hf _; exact hf].
-  intros hs hf he. apply andb_prop in hs as [hs2 hs]. apply negb_true_iff in hs2.
+  intros hs hf he. destruct (Sort.is_propositional sB) eqn:hs2; [cbn in he; rw hs2 in he; destruct (ZFinempty _ he)|].
   rw interp_prod_rel in hf; [exact hs2|].
-  apply in_dset_prod in he. destruct he as [a [ha [e' [he' ee]]]].
+  apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]].
   destruct (sym ee). cbn [unc denv dconcl].
   have h := IHt2 _ _ _ hs (app_in_pi _ _ _ _ _ hf ha) he'.
   refine (transp2S (fun x y => unc t2 (app f x) y ∈ interp g v (denv t2 (scons x γ) y) (dconcl t2))
@@ -301,6 +314,7 @@ Qed.
 Lemma dset_in_univ g v n t γ : dsmall g v n t γ -> dset g v t γ ∈ 𝕍 n.
 Proof.
   induction t in γ |- *; cbn [dsmall dset]; try (intros _; apply oneS_in_univ).
+  destruct (Sort.is_propositional sB); [intros _; apply empty_in_univ|].
   intros [hA hB].
   assert (hrepl : ∀ a ∈ interp g v γ t1, repl (dset g v t2 (scons a γ)) (fun e => ⟨ a ; e ⟩) ∈ 𝕍 n).
   { intros a ha. apply repl_in_univ; [exact (IHt2 _ (hB a ha))|].
@@ -317,12 +331,13 @@ Lemma cur_in_univ g v n t γ F :
   dsmall g v n t γ -> (∀ e ∈ dset g v t γ, F e ∈ 𝕍 n) -> cur g v t γ F ∈ 𝕍 n.
 Proof.
   induction t in γ, F |- *; cbn [dsmall cur]; try (intros _ h; exact (h ∅ empty_in_oneS)).
+  destruct (Sort.is_propositional sB) eqn:hs2; [intros _ _; apply empty_in_univ|].
   intros [hA hB] hF.
   change (repl (interp g v γ t1) (fun a => ⟨ a ; cur g v t2 (scons a γ) (fun e => F ⟨ a ; e ⟩) ⟩) ∈ 𝕍 n).
   apply repl_in_univ; [exact hA|]. intros a ha. apply setMkPair_sorting.
   - exact (ZFuniv_trans _ _ _ ha hA).
   - apply IHt2; [exact (hB a ha)|]. intros e he. apply hF.
-    exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ ha he).
+    exact (pair_in_dset _ _ _ _ _ _ _ _ _ _ hs2 ha he).
 Qed.
 
 (** A product whose conclusion has at most one element, [∅], has one
@@ -349,20 +364,21 @@ Fixpoint dagree (g1 g2 : genv) (v : valuation) (t : term) (γ γ' : nat -> ZFSet
 Lemma dagree_cur g1 g2 v t γ γ' F : dagree g1 g2 v t γ γ' -> cur g1 v t γ F ≡ cur g2 v t γ' F.
 Proof.
   induction t in γ, γ', F |- *; cbn [dagree cur]; try (intros _; reflexivity).
-  intros [hA hB]. apply lam_ext; [exact hA|]. intros a _. apply IHt2, hB.
+  intros [hA hB]. destruct Sort.is_propositional; [reflexivity|]. apply lam_ext; [exact hA|]. intros a _. apply IHt2, hB.
 Qed.
 
 Lemma dagree_dset g1 g2 v t γ γ' : dagree g1 g2 v t γ γ' -> dset g1 v t γ ≡ dset g2 v t γ'.
 Proof.
   induction t in γ, γ' |- *; cbn [dagree dset]; try (intros _; reflexivity).
-  intros [hA hB]. apply fequal. apply repl_ext; [exact hA|]. intros a _.
+  intros [hA hB]. destruct Sort.is_propositional; [reflexivity|]. apply fequal. apply repl_ext; [exact hA|]. intros a _.
   apply repl_ext; [exact (IHt2 _ _ (hB a))|]. intros e _. reflexivity.
 Qed.
 
 Lemma dagree_dsmall g1 g2 v n t γ γ' : dagree g1 g2 v t γ γ' -> dsmall g1 v n t γ -> dsmall g2 v n t γ'.
 Proof.
   induction t in γ, γ' |- *; cbn [dagree dsmall]; try (intros _ h; exact h).
-  intros [hA hB] [h1 h2]. split; [exact (transpS (fun X => X ∈ 𝕍 n) hA h1)|].
+  intros [hA hB]. destruct Sort.is_propositional; [intros _; exact ttS|]. intros [h1 h2].
+ split; [exact (transpS (fun X => X ∈ 𝕍 n) hA h1)|].
   intros a ha. apply (IHt2 _ _ (hB a)). apply h2. exact (transpS (fun X => a ∈ X) (sym hA) ha).
 Qed.
 

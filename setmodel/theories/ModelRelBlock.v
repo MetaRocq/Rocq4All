@@ -27,11 +27,11 @@ Set Default Goal Selector "!".
 
 (** ** The shape of a recursive argument's type *)
 
-(** Products into [Type] with domains free of the block, ending in one of
-    the block's [nb] types. *)
+(** Products with domains free of the block, ending in one of the block's
+    [nb] types. *)
 Fixpoint rtype (kn : kername) (nb : nat) (t : term) : bool :=
   match t with
-  | tProd _ _ s2 A B => negb (Sort.is_propositional s2) && no_ind_occ kn A && rtype kn nb B
+  | tProd _ _ _ A B => no_ind_occ kn A && rtype kn nb B
   | tInd ind _ _ => (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? nb)
   | _ => false
   end.
@@ -39,7 +39,7 @@ Fixpoint rtype (kn : kername) (nb : nat) (t : term) : bool :=
 Lemma rtype_rshape kn nb t : rtype kn nb t -> rshape t.
 Proof.
   induction t; cbn; try discriminate; [|reflexivity].
-  intros h. rtoProp. now rw IHt2.
+  intros h. rtoProp. now apply IHt2.
 Qed.
 
 Lemma rtype_dom_noocc kn nb t : rtype kn nb t -> dom_noocc kn t.
@@ -65,8 +65,7 @@ Fixpoint pos_shape (kn : kername) (nb : nat) (u0 : Instance.t) (t : term) : bool
 
 Fixpoint rec_concl_strong (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
   match t with
-  | tProd _ _ s2 A B =>
-    negb (Sort.is_propositional s2) && no_ind_occ kn A && rec_concl_strong kn mdecl (S k) B
+  | tProd _ _ _ A B => no_ind_occ kn A && rec_concl_strong kn mdecl (S k) B
   | tInd ind u l =>
     (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? #|mdecl.(ind_bodies)|) &&
     (u == abstract_ind_instance mdecl) && forallb (no_ind_occ kn) l &&
@@ -94,8 +93,8 @@ Lemma rec_concl_strong_of kn mdecl k t :
   rec_concl_strong kn mdecl k t.
 Proof.
   induction t in k |- *; cbn; try discriminate.
-  - intros h1 h2. apply andb_prop in h1 as [h1 h1']. apply andb_prop in h2 as [h2 h2'].
-    rw h1 h2 /=. now apply IHt2.
+  - intros h1 h2. apply andb_prop in h2 as [h2 h2'].
+    rw h2 /=. now apply IHt2.
   - intros h1 h2. rw h2 h1. reflexivity.
 Qed.
 
@@ -226,8 +225,8 @@ Qed.
 Lemma rec_concl_rtype kn mdecl k t : rec_concl_strong kn mdecl k t -> rtype kn #|mdecl.(ind_bodies)| t.
 Proof.
   induction t in k |- *; cbn; try discriminate.
-  - intros h. apply andb_prop in h as [h h3]. apply andb_prop in h as [h1 h2].
-    rw h1 h2 /=. exact (IHt2 _ h3).
+  - intros h. apply andb_prop in h as [h2 h3].
+    rw h2 /=. exact (IHt2 _ h3).
   - intros h. now rtoProp.
 Qed.
 
@@ -267,11 +266,23 @@ Lemma canon_typed kn nb n
          cur g v t γ (fun _ => ∅) ∈ interp g v γ t ∧ dsmall g v n t γ).
 Proof.
   induction t; intros Γ T; cbn [rtype]; try discriminate.
-  - intros hr ht. apply andb_prop in hr as [hr hr2]. apply andb_prop in hr as [hs2 _].
-    apply negb_true_iff in hs2.
+  - intros hr ht. apply andb_prop in hr as [_ hr2].
     destruct (prod_inv _ _ _ _ _ _ _ ht) as [hA [hB [hT]]].
     destruct (hsnd _ _ _ hA) as [_ [hAs]]. destruct (hsnd _ _ _ hB) as [_ [hBs]].
     destruct (IHt2 _ _ hr2 hB) as [IH].
+    destruct (Sort.is_propositional sB) eqn:hs2.
+    { (* A product into a proposition: its one value is [∅]. *)
+      constructor. intros v γ hv hγ _. cbn [cur dsmall]. rw hs2. split; [|exact ttS].
+      cbn. rw hs2. apply empty_in_propPi. intros a ha.
+      assert (hsat : sat_ctx g v (scons a γ) (Γ ,, vass na sA t1))
+        by (cbn; split; [exact hγ|split; [exact ha|exact ttS]]).
+      pose proof (hBs v _ hv hsat) as hP. rw interp_tSort interp_sort_prop in hP; [exact hs2|].
+      assert (hn : forall X, X ∈ interp g v (scons a γ) (tSort sB) -> X ∈ 𝕍 n).
+      { intros X hX. rw interp_tSort interp_sort_prop in hX; [exact hs2|].
+        apply sub_oneS_in_univ. apply ZFinpower in hX. exact hX. }
+      have hc := fstS (IH v _ hv hsat hn).
+
+      exact (transpS (fun x => x ∈ _) (in_prop_empty _ _ hP hc) hc). }
     constructor. intros v γ hv hγ hTn.
     set (m := lvl v (Sort.sort_of_product sA sB)).
     have hsop : interp_sort v (Sort.sort_of_product sA sB) = 𝕍 m.
@@ -292,9 +303,9 @@ Proof.
       apply hTn. refine (transpS (fun Y => _ ∈ Y) (sym (hT v γ hv hγ)) _). rw hsop.
       exact (lvl_product_cod v sA sB _ hs2 hX). }
     split.
-    + rw interp_prod_rel; [exact hs2|]. cbn [cur].
+    + rw interp_prod_rel; [exact hs2|]. cbn [cur]. rw hs2.
       apply lam_in_pi; [exact hBm|]. intros a ha. exact (fstS (hIH a ha)).
-    + cbn [dsmall]. split; [exact hAn|]. intros a ha. exact (sndS (hIH a ha)).
+    + cbn [dsmall]. rw hs2. split; [exact hAn|]. intros a ha. exact (sndS (hIH a ha)).
   - intros hr _. apply andb_prop in hr as [hk hj]. constructor. intros v γ _ _ _. cbn [cur dsmall].
     split; [|exact ttS]. apply hbot; [now apply eqb_eq|now apply Nat.ltb_lt].
 Qed.
@@ -666,9 +677,10 @@ Lemma rec_child k ty γ f e :
 Proof.
   induction ty in k, γ, f, e |- *; cbn [rec_concl_strong]; try discriminate.
   - intros hok hf he hγ.
-    apply andb_prop in hok as [hok hB]. apply andb_prop in hok as [hs2 _]. apply negb_true_iff in hs2.
+    apply andb_prop in hok as [_ hB].
+    destruct (Sort.is_propositional sB) eqn:hs2; [cbn in he; rw hs2 in he; destruct (ZFinempty _ he)|].
     rw interp_prod_rel in hf; [exact hs2|].
-    apply in_dset_prod in he. destruct he as [a [ha [e' [he' ee]]]]. destruct (sym ee).
+    apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]]. destruct (sym ee).
     cbn [unc].
     refine (transp2S (fun x y => Child _ (unc ty2 (app f x) y)) (sym (pfst_pair a e')) (sym (psnd_pair a e')) _).
     exact (IHty2 (S k) (scons a γ) (app f a) e' hB (app_in_pi _ _ _ _ _ hf ha) he' (fun i => hγ i)).
@@ -1138,8 +1150,9 @@ Lemma interp_rec_genv kn mdecl g1 g2 v k t γ :
   rec_concl_strong kn mdecl k t -> interp g1 v γ t ≡ interp g2 v γ t.
 Proof.
   intros hc hg hi. induction t in k, γ |- *; cbn [rec_concl_strong]; try discriminate.
-  - intros h. apply andb_prop in h as [h hB]. apply andb_prop in h as [_ hA].
+  - intros h. apply andb_prop in h as [hA hB].
     have eA := interp_genv_noocc g1 g2 v t1 γ kn hc hg hA.
+
     cbn. destruct Sort.is_propositional.
     + apply propPi_ext; [exact eA|]. intros a _. exact (IHt2 _ _ hB).
     + apply setPi_ext; [exact eA|]. intros a _. exact (IHt2 _ _ hB).
