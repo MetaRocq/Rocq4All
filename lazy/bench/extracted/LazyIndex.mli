@@ -1,0 +1,36 @@
+open Datatypes
+open FMapPositive
+open Kernames
+open List0
+
+type 'a arr = 'a PositiveMap.t
+
+val arr_fill : 'a1 arr -> int -> 'a1 list -> 'a1 arr
+
+val arr_of : 'a1 list -> 'a1 arr
+
+val arr_get : 'a1 arr -> int -> 'a1 option
+
+type 'a index = ('a * int) list EnvMap.EnvMap.t
+
+val bucket : 'a1 index -> kername -> ('a1 * int) list
+
+val idx_fill : ('a1 -> kername) -> 'a1 index -> int -> 'a1 list -> 'a1 index
+
+val idx_of : ('a1 -> kername) -> 'a1 list -> 'a1 index
+
+val bfind : ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 * int) list -> int option
+
+val idx_find :
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int option
+
+type 'a aset = 'a list EnvMap.EnvMap.t
+
+val aset_mem :
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 aset -> bool
+
+val aset_add : ('a1 -> kername) -> 'a1 -> 'a1 aset -> 'a1 aset
+
+val ladd :
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 list * 'a1 aset) ->
+  'a1 list * 'a1 aset

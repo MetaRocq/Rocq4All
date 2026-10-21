@@ -99,6 +99,9 @@ theories/ValueLazy.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
+theories/ValueEngine.v
+theories/ValueDriver.v
+theories/ValueDriverTests.v
 theories/ValueDriverSound.v
 theories/ValueDriverSoundA.v
 theories/ValueDriverSoundB.v
@@ -115,3 +118,4 @@ theories/ValueDriverCompleteC2.v
 theories/ValueDriverCompleteC3.v
 theories/ValueDriverComplete.v
 theories/ValueDriverEager.v
+theories/ValueEngineView.v
