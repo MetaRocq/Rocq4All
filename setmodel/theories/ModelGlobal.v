@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix
   ConsistencySpec.
 
 (** * The interpretation of a global environment
@@ -19,7 +19,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     it. *)
 
 Module ModelGlobal (Import Z : IZFU).
-Include ModelRel.ModelRel Z.
+Include ModelFix.ModelFix Z.
 Import L.
 
 Set Default Goal Selector "!".
