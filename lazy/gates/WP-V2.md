@@ -715,14 +715,39 @@ DeepNormalizationIn.
   - `unfold1c_progress` (contradictory premise), `unfold1c_holds` and `unfold1c_mono` are proved.
 - **Spec finding G15** (fh_case/ch_case through an irrelevant case). Accepted and applied as v6.7.
 
+- **`inject` (`ValueInject.v`).**
+  - `vinject P d env t` is the thunk (`vsusp`) of `t`'s strict code at depth `#|env|` over `env`. It answers `None` unless every leaf is loaded (`memb_at`, sound for `vL`) and the code is scoped. These are run-time checks, not proof inputs.
+  - **`inject_holds` (v6.6.1) is proved.**
+    - `env_witnesses` builds the third-way witnesses: an assumption's own witness, and `subst0 rs' b` at a let (by `env_lets` and `tr_subst`). Each comes with its `tdec`, leaves and `twf`.
+    - `held_at_typing` (Red1aSubst §6) types `subst0 rs t` and converts it to `subst0 ts t`.
+    - The held term is the thunk's readback (`holds_of_ired` at the identity reduction).
+- **`holds_clos` (`ValueInject.v` §4).**
+  - `vholds_clos` is defined as the two `apply` statements, which the spec allows. It mentions only `apply`, `fresh` and `holds`.
+  - `closure_enter_holds` and `closure_subst_holds` are its projections. Proving these statements for each closure the view builds is therefore `view_holds`' obligation.
+- **`view_means_c`**: VL4 at `vwhnfc`, from `view_means_env`.
+- **Print Assumptions** of `holds_conv_ctx`, `holds_lift`, `whnfc_holds`, `whnfc_idem`, `unfold1c_rigid`, `unfold1c_progress`, `view_means_c`, `inject_holds` and `apply_holds`: `guard_checking`, `guard_checking_correct`, `proof_irrelevance` and the primitive-type axioms only.
+
 ### Remaining (for the ascription `EagerValueM <: VALUE_ENGINE`)
 
-- `inject` + `inject_holds`: Red1aSubst §6 consumer, `env_holds`/`env_lets` (v6.6.1).
-- `holds_clos` and its two clauses.
-- `view_holds`: needs the componentwise inversion of `reds_a` on stuck spines. This is easier now that held weak heads have no cofix-proj at the bottom.
-- `plug_holds`.
-- `view_means` re-targeted to `vwhnfc` (from `view_means_env`).
-- `load_total` for `vwhnfc`: the loop terminates by SN, since every step is ≥ 1 `red1a` step along one chain from the goal.
-- `LazyValueM` (δ-off build, real `unfold1`).
-- The mirror copies of the spec's inductives (`vflex7`, `vcofix_head`) must match `flex_head`/`cofix_head` constructor for constructor at the ascription.
-- The old `ValueSteps.vunfold1` (cofix step in `unfold1`, v6.3) is superseded and kept only for history.
+The instance's operations are fixed:
+- `whnf` = `vwhnfc`, `apply` = `vapply`, `inject` = `vinject`, `unfold1` = `vunfold1c`;
+- `view` = `vview`, `head` = `vhead_val`, `plug` = `vplug`;
+- `fast` = `vfast`, `decode` = `vdec`, `holds_clos` = `vholds_clos`.
+
+Every clause is proved except these three:
+
+1. **`view_holds`** (the largest item).
+   - (a) A spine-inversion lemma for `reds_a`. The witness `r` of a forced value has a frozen spine: no bodied head, relevant cases and recursive arguments neutral, no cofix-proj at the bottom (`vstep` = `Some None`). Every `red1a` step from `r` is then inside a component, and the shape is kept. So `t` has the same spine, and the children are reducts of the witness's children, at `Γr` or its binder extensions (M-c).
+   - (b) The children's `holds`: their `tdec` is the sub-code, their typing is subterm typing, and their decode comes from `view_means`' equations plus injectivity.
+   - (c) `vholds_clos` for each closure kind:
+     - the λ value itself (`apply_holds` + `holds_lift` + `fresh_holds` + β);
+     - the dummy-domain closures `vclos` of block bodies and case branches, and the case predicate. These go by `apply_sound` with environment witnesses, as `env_witnesses`.
+   - (d) `vhead_val`'s readback has no `credex` redex, so `vwhnfc` fixes it.
+2. **`plug_holds`**: frame by frame. Use `apply_holds` for `FApp`/`FFix`; for `FProj`/`FCase`, `eval_sound` on the frame's code over its environment. Carry the conversion along `frames_of` with the congruences (`cv_app` style).
+3. **`load_total` for `vwhnfc`.** Each loop step is ≥ 1 `red1a` step along one chain from the goal, so `SN` (Acc) bounds the loop. The thunks run at the load fuel, so take `n0` ≥ the halting heights along the chain (`eval_halts_c`) and the chain's length. Readbacks are fuel-independent above the heights (`trbw_mono`).
+
+Then:
+- the module `EagerValueM` (transparent), with the mirror inductives `vflex7`/`vcofix_head` placed as the module's `flex_head`/`cofix_head`;
+- `LazyValueM` (δ-off build with a real `unfold1`), which reuses everything except `unfold1_*`.
+
+Superseded and kept for history: `ValueSteps.vunfold1` (the v6.3 cofix step in `unfold1`) and `ValueInstance.whnf_holds` (force only; it is now the first step of `whnfc_holds`).
