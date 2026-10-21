@@ -1111,3 +1111,57 @@ then a corollary; no instance change needed.
   re-encoded components no longer read back canonically; take the
   encoding from the accumulator's own arguments (those `vhead_val`
   keeps) instead.  Does not affect EagerValueM (`vunfold1c` declines).
+
+## 14. WP-V3 run 8 (LazyValueM; takeover of run 7, 2026-10-21; spec v6.12)
+
+Decisions taken without Fable (user's instruction), with their costs.
+
+- **v6.12 merged** (`f3d667b86`, merge `e3bf4a99d`): `vo_fix` with
+  `fix_lead_ok`, `ho_fix` removed.  EagerValueM is re-proved first
+  (ValueViewHolds' mirror + `fix_head_view`, ValueEager's copies),
+  before any lazy work touches shared files.
+- **D1 (flags as program data).**  The generic engine's `vprog` carries
+  `vp_delta : bool`; the machine runs at `vF P := if vp_delta P then
+  lp_F else nodelta lp_F` (`vthunk`/`vlink` take the flags).  `vctx_ok`
+  and the front-end facts are unchanged: they speak of the δ-on SOURCE
+  program (`front_ok` at `lp_F`).  Every machine result is sound at
+  `vF P` and lifted to `lp_F` by `ired_mono_flags` (`vF ≤ lp_F`).  So no
+  clause statement changes and no mode argument is threaded.
+  Kernel: one `infos` with `RedFlags` per conversion; same shape.
+- **D2 (copies, then factor).**  The generic files are NEW copies
+  `VG*.v` of `Value*.v` (lv-V2 stays green: EagerValueM is untouched
+  while they are built).  When `LazyValueM` checks, EagerValueM moves to
+  the generic module at `vp_delta = true` and the old files go (one
+  proof per clause for both instances).  Cost: double compile time
+  meanwhile.
+- **D3 (normality, generic).**  `whnf` answers `(whnf_s + flex_head) ×
+  ¬cofix_head` for both modes: δ off by `ihnf_nodelta_split` then
+  `canon_whnf_ihnf`/`iflex_flex` (V2's Parts 7–8).
+- **D4 (unfold1 = the kernel's `unfold_ref_with_args` + `whd_stack`).**
+  `ValueUnfold.unf`: structural descent on the accumulator nest to the
+  blocking bodied atom (`TAid g`, `f_delta lp_F g`), replaced by the δ-off
+  value of its body code `whnf F' (lp_gcode g) []` applied to the spine;
+  the frames above re-run from the accumulators' OWN code and
+  environments (`TAswitch`: `eval (Icase … (Irel #|env|) brs) (env ++
+  [sc'])`; `TAproj`; `TAfix r (Tpap fn pre true)`: `apply fn (pre ++ r' ::
+  args)`), as V1's probe; then `whnf` (force + cofix loop).  `unfold1 n P
+  v := match unf with None => Some None | Some w => whnf (if not ⊥) end`.
+  Not via `plug` (whose `FCase` re-suspends readbacks and needs
+  `frames_letfree`, C4): `unfold1` has no let-free limit.
+  **Departure (cost):** the body's δ-off weak head is recomputed at each
+  unfold of the same constant (the kernel caches the constant's body
+  fconstr in `infos` and shares its reductions).  Cheap for the common
+  bodies (`fix`/λ: one closure), repeated work for constants whose body
+  has a long δ-off weak-head reduction.  Remedy later: a δ-off slot table
+  of thunks built once per load (gtab_ok shape as `tlink_slot`).
+- **The known issue** (`ValueSteps.vunfold1`/`cofix_step` re-encoding the
+  cofix from the view's new bodies) is MOOT: the cofix-under-projection
+  step stays in `whnf`'s loop (`vstep`, on the readback), `unfold1` never
+  calls `cofix_step`; those definitions are dropped from the copies.
+- Work split (helpers, own files): v6.12 for Eager (ValueViewHolds.v,
+  ValueEager.v); `ValueUnfold.v` (U1 sound, U2 decline ⇒ readback not
+  `iflex`, U3 `iflex` ⇒ steps, U4 mono, U5 δ-off link ok, U6 termination
+  under SN); base copies VGInstance/VGOps/VGView/VGSteps/VGWhnf.  Then
+  in parallel: VGInject, VGFrozen, VGLoadTotal, VGHeadFixed, VGIdem →
+  VGClosHolds → VGPlugHolds, VGViewHolds (after the v6.12 change) →
+  `ValueLazy.v` (module + ascription).
