@@ -85,6 +85,7 @@ theories/VGOps.v
 theories/VGView.v
 theories/VGSteps.v
 theories/VGWhnf.v
+theories/VGUnfold1.v
 theories/VGFlex.v
 theories/VGInject.v
 theories/VGClosHolds.v
