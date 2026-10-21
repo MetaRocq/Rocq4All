@@ -11,7 +11,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateBidirectional TemplateAnnotationSearch
   TemplateMetadataCompleteness TemplateElaborationCompleteness TemplateFixpointCompleteness
   TemplateEnvUniverses TemplateEnvWalk TemplateEnvCheck TemplateContextCompleteness
-  TemplateIndCheck TemplateArityCompleteness TemplateFieldRecoverySkeleton PCUICPositivityAnnotations.
+  TemplateIndCheck TemplateArityCompleteness TemplateFieldRecoverySkeleton PCUICPositivityAnnotations TemplateArityStability.
 From MetaRocq.Template Require Ast.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -157,6 +157,31 @@ Proof.
   intros fuel [result [found [[parameters [same_body contexts]] shapes]]].
   exists result. split; [exact found|]. split; [|exact shapes].
   split; [exact parameters|]. split; [now rw same_body|exact contexts].
+Qed.
+
+(** Choose one successful certificate for all fuel above the syntax bound. *)
+Corollary check_arities_typed_skeleton_fixed kn m body kelim raw
+    (typed : on_inductive (lift_typing typing) Σ kn m)
+    (one_body : m.(ind_bodies) = [body])
+    (completed : body.(ind_kelim) = Some kelim)
+    (translated : trans_minductive_body kn m = Some raw)
+    (same_universes : Σ.2 = m.(ind_universes))
+    (fresh : fresh_global kn Σ.1.(declarations))
+    (valid_universes : on_udecl Σ.1.(universes) m.(ind_universes)) :
+  {result : checked_arities (Σ := Σ) kn raw &
+      (forall fuel, recovery_arity_depth raw <= fuel ->
+       check_arities (sq w) (sq inj) (sq norm) (sq comparison) guards
+        fuel kn raw = Some result) *
+      ((∥ conv_ctx Σ result.(ar_params) m.(ind_params) ∥ *
+       ((body.(ind_sort) = result.(ar_body).(Ast.Env.ind_sort)) *
+        ∥ conv_ctx Σ (result.(ar_params) ,,, result.(ar_shape).(cb_indices))
+          (m.(ind_params) ,,, body.(ind_indices)) ∥)) *
+       (same_annotation_fields m.(ind_params) result.(ar_params) *
+        same_annotation_fields body.(ind_indices) result.(ar_shape).(cb_indices)))}.
+Proof.
+  apply check_arities_eventually_fixed.
+  exact (check_arities_typed_skeleton_complete kn m body kelim raw typed one_body
+    completed translated same_universes fresh valid_universes).
 Qed.
 
 End Completeness.
