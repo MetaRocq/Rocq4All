@@ -595,6 +595,10 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
         let* p2 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v2 in
         vtelescope n Γv [] (template_constructor_telescope i u md cd) (args ++ p1) (args ++ p2)
       else veqappr n Γv v1 v2
+    | (HCase _ _ _ _ _ _ _ _, _) => None
+      (* WP-V5 LIMIT: a type whose weak head is an irrelevant case (the
+         singleton step is not run at δ on), which could still reduce to a
+         product or a record type: no type-directed decision *)
     | _ => veqappr n Γv v1 v2
     end
   end
@@ -641,50 +645,50 @@ with veqappr (fuel : nat) (Γv : list L.value) (v1 v2 : L.value) {struct fuel} :
     veqwhnf n Γv w1 w2
   end
 
-(** [eqwhnf]'s lazy δ ([conversion.ml:440-481], [:583-603]): two flex
-    heads with the same key compare their stacks first; on anything but
-    [Some true] the oracle's side is unfolded one step (the other if it
-    declines); a flex head against a rigid one is fully reduced. *)
+(** [eqwhnf]'s lazy δ ([conversion.ml:440-481], [:583-603]).  One δ step
+    on a side ([unfold1]) answers [Some (Some r)] (stepped; [r] is the loop
+    on the reduct, at δ off), [Some None] (rigid: [unfold1] declined) or
+    [None] (unknown: fuel).  Two flex heads with the same key compare
+    their stacks first; on anything but [Some true] the oracle's side is
+    stepped (the other if it is rigid); two rigid flex heads are compared
+    as neutrals.  A flex head against a rigid one is stepped one δ at a
+    time and the loop re-dispatches, as the kernel's [unfold_ref_with_args]
+    then [eqappr] (WP-V5: V4's full δ to the end, [vfinal], is gone); if
+    the flex side is rigid the answer is [Some false] (the kernel's
+    [raise NotConvertible]; η is type-directed in [vcompare]).  An unknown
+    step is [None], never a rejection (WP-V5). *)
 with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
+    let left _ := match L.unfold1 n P w1 with
+      | Some (Some w1') => Some (Some (let* w1'' := vreduce n Γv false w1' in veqwhnf n Γv w1'' w2))
+      | Some None => Some None
+      | None => None end in
+    let right _ := match L.unfold1 n P w2 with
+      | Some (Some w2') => Some (Some (let* w2'' := vreduce n Γv false w2' in veqwhnf n Γv w1 w2''))
+      | Some None => Some None
+      | None => None end in
     match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
     | Some k1, Some k2 =>
-      let left _ := match L.unfold1 n P w1 with
-        | Some (Some w1') => let* w1'' := vreduce n Γv false w1' in Some (veqwhnf n Γv w1'' w2)
-        | _ => None end in
-      let right _ := match L.unfold1 n P w2 with
-        | Some (Some w2') => let* w2'' := vreduce n Γv false w2' in Some (veqwhnf n Γv w1 w2'')
-        | _ => None end in
       let unfold_one _ :=
         match (if oracle k1 k2 then left tt else right tt) with
-        | Some r => r
-        | None => match (if oracle k1 k2 then right tt else left tt) with
-          | Some r => r
-          | None => vneutral n Γv w1 w2
+        | Some (Some r) => r
+        | Some None => match (if oracle k1 k2 then right tt else left tt) with
+          | Some (Some r) => r
+          | Some None => vneutral n Γv w1 w2
+          | None => None
           end
+        | None => None
         end in
       if vkey_eqb k1 k2 then
         match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
-      let* w1' := vreduce n Γv true w1 in vfinal n Γv w1' w2
+      match left tt with Some (Some r) => r | Some None => Some false | None => None end
     | None, Some _ =>
-      let* w2' := vreduce n Γv true w2 in vfinal n Γv w1 w2'
+      match right tt with Some (Some r) => r | Some None => Some false | None => None end
     | None, None => vrigid n Γv w1 w2
-    end
-  end
-
-(** After full δ on one side: heads only, no more unfolding. *)
-with vfinal (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
-  match fuel with
-  | 0 => None
-  | S n =>
-    match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
-    | None, None => vrigid n Γv w1 w2
-    | Some _, Some _ => vneutral n Γv w1 w2
-    | _, _ => Some false
     end
   end
 

@@ -146,7 +146,6 @@ Record vsound_at (fuel : nat) : Prop := {
   vs_telescope : LTel fuel;
   vs_eqappr : @lv_neutrals cf Σ declarations P (veqappr declarations universes oracle P fuel);
   vs_eqwhnf : @lv_wneutrals cf Σ declarations P (veqwhnf declarations universes oracle P fuel);
-  vs_final : @lv_views cf Σ declarations P (vfinal declarations universes oracle P fuel);
   vs_rigid : @lv_views cf Σ declarations P (vrigid declarations universes oracle P fuel);
   vs_neutral : @lv_views cf Σ declarations P (vneutral declarations universes oracle P fuel);
   vs_frames : LF fuel;
@@ -157,7 +156,7 @@ Record vsound_at (fuel : nat) : Prop := {
 
 Theorem vsound_all fuel : vsound_at fuel.
 Proof.
-  induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs finals rigids neutrals frames args blocks singles]].
+  induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs rigids neutrals frames args blocks singles]].
   - constructor; hnf; intros; match reverse goal with H : _ = Some _ |- _ => cbn in H; discriminate H end.
   - constructor.
     + exact (A.lv_reduce_step wfΣ hInj translated oracle P n reduces singles).
@@ -166,8 +165,7 @@ Proof.
     + exact (A.lv_types_step wfΣ hInj hNorm hComparison guards compatible oracle P n eqapprs).
     + exact (B.lv_telescope_step wfΣ hInj translated oracle P n compares tels).
     + exact (A.lv_eqappr_step wfΣ oracle P n reduces eqwhnfs).
-    + exact (A.lv_eqwhnf_step wfΣ hInj translated oracle P n reduces eqwhnfs finals rigids neutrals).
-    + exact (A.lv_final_step oracle P n rigids neutrals).
+    + exact (A.lv_eqwhnf_step wfΣ hInj translated oracle P n reduces eqwhnfs rigids neutrals).
     + exact (A.lv_rigid_step wfΣ hInj hNorm translated oracle P n types neutrals).
     + exact (lv_neutral_step n tels frames blocks compares types).
     + exact (SF.lv_frames_step_full wfΣ hInj hNorm translated oracle P n reduces args tels compares types frames).

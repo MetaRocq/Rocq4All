@@ -4,7 +4,7 @@
     One level of [ValueDriverSound]'s block from the level below:
     [vreduce], [vcompare] (irrelevance, η at a product type, record η by
     a hypothesis proved in part B, else [veqappr]), [vtypes], [veqappr],
-    [veqwhnf] (the lazy δ loop), [vfinal], [vrigid] (sorts, products). *)
+    [veqwhnf] (the lazy δ loop), [vrigid] (sorts, products). *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
@@ -162,7 +162,7 @@ Proof.
     ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
   { intro c. exact (eqapprs _ _ _ _ _ _ _ _ ok left right mt mu c). }
   destruct (L.view P vA') as [h K] eqn:viewA.
-  destruct h; try exact (fallback computed).
+  destruct h; try discriminate computed; try exact (fallback computed).
   - (* product: η *)
     destruct K; [|exact (fallback computed)].
     destruct (L.apply n P vt [L.fresh P #|Γv|]) as [w1|] eqn:ap1; [|discriminate].
@@ -222,43 +222,44 @@ Qed.
 Theorem lv_eqwhnf_step n :
   LR n ->
   LW (veqwhnf declarations universes oracle P n) ->
-  LV (vfinal declarations universes oracle P n) ->
   LV (vrigid declarations universes oracle P n) ->
   LV (vneutral declarations universes oracle P n) ->
   LW (veqwhnf declarations universes oracle P (S n)).
 Proof.
-  intros reduces eqwhnfs finals rigids neutrals Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
+  intros reduces eqwhnfs rigids neutrals Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
   simpl in computed.
   assert (heads : vneutral declarations universes oracle P n Γv w1 w2 = Some true ->
       ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { exact (neutrals _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2). }
   (* one δ step on the left (resp. right), then the loop *)
-  assert (left_ok : forall r,
-      match L.unfold1 n P w1 with
-      | Some (Some w1') => match vreduce declarations universes oracle P n Γv false w1' with
-                    | Some w1'' => Some (veqwhnf declarations universes oracle P n Γv w1'' w2)
-                    | None => None end
-      | _ => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros r e ->.
+  set (lres := match L.unfold1 n P w1 with
+      | Some (Some w1') => Some (Some (match vreduce declarations universes oracle P n Γv false w1' with
+                    | Some w1'' => veqwhnf declarations universes oracle P n Γv w1'' w2
+                    | None => None end))
+      | Some None => Some None
+      | None => None end) in *.
+  set (rres := match L.unfold1 n P w2 with
+      | Some (Some w2') => Some (Some (match vreduce declarations universes oracle P n Γv false w2' with
+                    | Some w2'' => veqwhnf declarations universes oracle P n Γv w1 w2''
+                    | None => None end))
+      | Some None => Some None
+      | None => None end) in *.
+  assert (left_ok : forall r, lres = Some (Some r) -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
+  { intros r e ->. subst lres.
     destruct (L.unfold1 n P w1) as [[w1'|]|] eqn:unf; try discriminate.
-    destruct (vreduce declarations universes oracle P n Γv false w1') as [w1''|] eqn:red; [|discriminate].
-    injection e as c.
+    destruct (vreduce declarations universes oracle P n Γv false w1') as [w1''|] eqn:red;
+      injection e as c; [|discriminate].
     destruct (unfold1_conv wfΣ hInj translated n P left m1 unf) as [[t1 [mt1 ct1]]].
     pose proof (lt1 := (cumul_typing wfΣ _ Conv _ _ _ ct1).2).
     destruct (reduces _ _ _ _ _ _ _ ok lt1 mt1 red) as [[[t2 [mt2 ct2]]] fx].
     pose proof (lt2 := (cumul_typing wfΣ _ Conv _ _ _ ct2).2).
     exact (accepted_after (value_trans_chain wfΣ ct1 ct2) (refl_at right)
       (eqwhnfs _ _ _ _ _ _ _ _ ok fx f2 lt2 right mt2 m2 c)). }
-  assert (right_ok : forall r,
-      match L.unfold1 n P w2 with
-      | Some (Some w2') => match vreduce declarations universes oracle P n Γv false w2' with
-                    | Some w2'' => Some (veqwhnf declarations universes oracle P n Γv w1 w2'')
-                    | None => None end
-      | _ => None end = Some r -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
-  { intros r e ->.
+  assert (right_ok : forall r, rres = Some (Some r) -> r = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
+  { intros r e ->. subst rres.
     destruct (L.unfold1 n P w2) as [[w2'|]|] eqn:unf; try discriminate.
-    destruct (vreduce declarations universes oracle P n Γv false w2') as [w2''|] eqn:red; [|discriminate].
-    injection e as c.
+    destruct (vreduce declarations universes oracle P n Γv false w2') as [w2''|] eqn:red;
+      injection e as c; [|discriminate].
     destruct (unfold1_conv wfΣ hInj translated n P right m2 unf) as [[u1 [mu1 cu1]]].
     pose proof (ru1 := (cumul_typing wfΣ _ Conv _ _ _ cu1).2).
     destruct (reduces _ _ _ _ _ _ _ ok ru1 mu1 red) as [[[u2 [mu2 cu2]]] fx].
@@ -268,56 +269,30 @@ Proof.
   destruct (vflex (fst (L.view P w1))) as [k1|] eqn:fl1;
   destruct (vflex (fst (L.view P w2))) as [k2|] eqn:fl2.
   - (* two flex heads *)
-    set (lres := match L.unfold1 n P w1 with
-      | Some (Some w1') => match vreduce declarations universes oracle P n Γv false w1' with
-                    | Some w1'' => Some (veqwhnf declarations universes oracle P n Γv w1'' w2)
-                    | None => None end
-      | _ => None end) in *.
-    set (rres := match L.unfold1 n P w2 with
-      | Some (Some w2') => match vreduce declarations universes oracle P n Γv false w2' with
-                    | Some w2'' => Some (veqwhnf declarations universes oracle P n Γv w1 w2'')
-                    | None => None end
-      | _ => None end) in *.
     assert (unfold_one :
       match (if oracle k1 k2 then lres else rres) with
-      | Some r => r
-      | None => match (if oracle k1 k2 then rres else lres) with
-        | Some r => r
-        | None => vneutral declarations universes oracle P n Γv w1 w2
+      | Some (Some r) => r
+      | Some None => match (if oracle k1 k2 then rres else lres) with
+        | Some (Some r) => r
+        | Some None => vneutral declarations universes oracle P n Γv w1 w2
+        | None => None
         end
+      | None => None
       end = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
     { intro c. destruct (oracle k1 k2).
-      - destruct lres as [r|] eqn:el; [exact (left_ok r eq_refl c)|].
-        destruct rres as [r'|] eqn:er; [exact (right_ok r' eq_refl c)|exact (heads c)].
-      - destruct rres as [r|] eqn:er; [exact (right_ok r eq_refl c)|].
-        destruct lres as [r'|] eqn:el; [exact (left_ok r' eq_refl c)|exact (heads c)]. }
+      - destruct lres as [[r|]|] eqn:el; [exact (left_ok r eq_refl c)| |discriminate].
+        destruct rres as [[r'|]|] eqn:er; [exact (right_ok r' eq_refl c)|exact (heads c)|discriminate].
+      - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl c)| |discriminate].
+        destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)|exact (heads c)|discriminate]. }
     destruct (vkey_eqb k1 k2).
     + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
       * exact (heads eq_refl).
       * exact (unfold_one computed).
       * exact (unfold_one computed).
     + exact (unfold_one computed).
-  - (* flex against rigid: full δ on the left *)
-    destruct (vreduce declarations universes oracle P n Γv true w1) as [w1'|] eqn:full; [|discriminate].
-    destruct (reduces _ _ _ _ _ _ _ ok left m1 full) as [[[t1 [mt1 ct1]]] fx].
-    pose proof (lt1 := (cumul_typing wfΣ _ Conv _ _ _ ct1).2).
-    exact (accepted_after ct1 (refl_at right) (finals _ _ _ _ _ _ _ _ ok fx f2 lt1 right mt1 m2 computed)).
-  - destruct (vreduce declarations universes oracle P n Γv true w2) as [w2'|] eqn:full; [|discriminate].
-    destruct (reduces _ _ _ _ _ _ _ ok right m2 full) as [[[u1 [mu1 cu1]]] fx].
-    pose proof (ru1 := (cumul_typing wfΣ _ Conv _ _ _ cu1).2).
-    exact (accepted_after (refl_at left) cu1 (finals _ _ _ _ _ _ _ _ ok f1 fx left ru1 m1 mu1 computed)).
-  - exact (rigids _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2 computed).
-Qed.
-
-Theorem lv_final_step n :
-  LV (vrigid declarations universes oracle P n) ->
-  LV (vneutral declarations universes oracle P n) ->
-  LV (vfinal declarations universes oracle P (S n)).
-Proof.
-  intros rigids neutrals Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
-  simpl in computed.
-  destruct (vflex (fst (L.view P w1))), (vflex (fst (L.view P w2))); try discriminate computed.
-  - exact (neutrals _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2 computed).
+  - (* flex against rigid: one δ step on the flex side, then the loop *)
+    destruct lres as [[r|]|] eqn:el; [exact (left_ok r eq_refl computed)|discriminate|discriminate].
+  - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl computed)|discriminate|discriminate].
   - exact (rigids _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2 computed).
 Qed.
 
