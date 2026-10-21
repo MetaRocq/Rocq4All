@@ -166,6 +166,12 @@ Plus: `safechecker/theories/TemplateQuoteCheck.v` examples pass; no new `Admitte
 Commit the redo of commit 7 as one commit "Make the Template environment checker
 extractable to OCaml (against fully-annotated-syntax)".
 
+Status: done (`f47ef3dc1`). Corrections to the site list of pass 2: not needed were
+`PCUICNormalFixCongruenceComplete.v`, `PCUICEquality.v`, the `definition_metadata` site in
+`PCUICConversionCongruence.v`, and `TemplateConversionAgreements.v`/`TemplateConversionComparisonRanks.v`/
+`TemplateConversionSplitTypes.v`; needed but not listed were `PCUICNormalComparisonSteps.v` and
+`TemplateRecursiveAnnotationCompleteness.v`.
+
 ---------------------------------------------------------------------------------------
 ## 1. Format: the `rocq4all` dialect of lean4export 3.1 (normative summary; full text in WP5b's `export/FORMAT.md`)
 
@@ -232,7 +238,7 @@ Rocq-only records (tag names chosen so that no Lean tag is reused)
   (levels and constraint sides are level ids), `{"retro":{"array":n|null,"float":n|null,"int":n|null,"string":n|null}}`,
   `{"rconst":{"body":e|null,"name":n,"relevance":..,"type":e,"univs":U}}`,
   `{"rinductive":{"bodies":[IB],"finite":"finite"|"cofinite"|"bifinite","name":n,"npars":p,"params":CTX,"univs":U,"variance":null|[..]}}`
-  with `U = "mono" | {"poly":{"cstrs":[C],"names":[{"name":n,"relevance":..}]}}`,
+  with `U = "mono" | {"poly":{"cstrs":[C],"names":[n..]}}` (name ids; universe names carry no relevance),
   `IB = {"ctors":[CB],"indices":CTX,"kelim":"sprop"|"prop"|"any","name":s,"projs":[PB],"relevance":..,"sort":e,"type":e}`,
   `CB = {"args":CTX,"arity":k,"indices":[e..],"name":s,"type":e}`, `PB = {"name":s,"relevance":..,"type":e}`,
   `CTX = [{"body":e|null,"name":n,"relevance":..,"type":e}]` in stored (newest-first) order.
@@ -324,6 +330,8 @@ Status: done. Deviations (also in the header of `ExportJson.v`):
   the newline are space, TAB and CR (CRLF files). Numbers may have leading zeros.
 - Known limit: `N.of_uint` on a number with ~10^5+ digits overflows the stack (binary
   arithmetic recurses in the number of bits); ids never come close. Same as `ExportTokens`.
+- Strings are byte strings: bytes that are not UTF-8 are printed raw (as Lean prints the
+  bytes of its UTF-8 strings); the parser decodes `\uXXXX` to UTF-8.
 
 ### WP2  Record codecs — `export/theories/ExportJsonCodec.v`  (dep: WP1)
 ```
@@ -354,6 +362,8 @@ Status: done. Deviations (also in the header of `ExportJsonCodec.v`):
   top-level key set exactly); `c_object (c_field tag c)` is the lenient alternative.
 - Extra: `c_unit` (`null`), `c_fview`/`c_fiso`/`c_fweaken`, `c_llist`/`c_loption`/`c_lfpair`.
   No sum/alternative combinator yet (WP3 needs one for `U = "mono" | {"poly":..}`).
+- Exactness: `c_tagged` is exact (one-key object); `c_object` is lenient (unknown and
+  repeated keys ignored). WP3 added `c_object_exact` for the top level of record lines.
 
 ### WP3  Atoms — `export/theories/ExportAtoms.v` (rewrite)  (dep: WP2)
 ```
@@ -379,6 +389,64 @@ Acceptance: the theorems above; `Example`s: `encode_kn (MPdot (MPbound ["M"] "X"
 and `(MPfile ["Datatypes";"Init";"Corelib"], "7")` decode back; a name with zero or two
 `LNum` decodes to `None`.
 
+Status: done. Deviations (also in the header of `ExportJsonAtoms.v`):
+- New file `export/theories/ExportJsonAtoms.v` (after `ExportJsonCodec.v` in `_RocqProject.in`);
+  the token-based `ExportAtoms.v` stays until WP6 (then delete it and, if wanted, rename).
+- "dp forward" is read as root first, i.e. `rev` of the stored dirpath:
+  `(MPfile ["Datatypes";"Init";"Corelib"], "nat")` is `Corelib.Init.Datatypes.0.nat`.
+  `MPbound`'s `num (k+1)` is read back with `Nat.pred (Pos.to_nat p)`.
+- `llevel` has no `LZero`: zero is the implicit id 0 and never a line.
+- New, for WP4: a table-free level tree `ltree := TZero | TSucc | TMax | TIMax | TParam (n : lname)`
+  with `chain_of_ltree` (the max-chain `lchain := list (Level.t * nat)`, left to right; `imax`
+  has none), `ltree_of_chain` (right-nested, `[] ↦ TZero`), `ltree_of_universe`,
+  `ltree_of_sort`/`sort_of_ltree` (`TZero ↦ sSProp`), theorems `universe_ltree_roundtrip`,
+  `sort_ltree_roundtrip`. Per-line readers given what earlier ids stand for (total lookups;
+  the caller maps id 0 to `[]` for names and `[(lzero,0)]` for chains): `name_step`,
+  `chain_step`, `universe_step`, `sort_step` (id 0 ↦ `sSProp`), related to the trees by
+  `chain_step_tree` (via `llevel_node_rel`) and `sort_step_tree`. `level_of_chain` reads the
+  levels of a context set (a leaf without `succ`). `lcomp_eqb`/`llevel_eqb` (+ `_spec`) for the
+  memo tables.
+- Line codecs: `c_name_line : ljcodec (N * name_rec)` with `name_rec := N * lcomp` (pre, component),
+  `c_level_line : ljcodec (N * llevel)`; both are `c_alt`s of `c_object_exact`s, so an
+  object with both `str` and `num`, an extra top-level key or a repeated key is refused;
+  the inner `{"pre","str"}`/`{"i","pre"}` objects are lenient.
+- Codecs containing references are parametrized by the reference codec and its relation
+  (as `c_ref` in today's `ExportTerm`): `f_aname cN` (keys `name`, optional `relevance`;
+  `aname_rel`), `c_cstr cU` (`cstr_rel`), `c_ctxset cL cC`/`c_univs_line` (`ctxset_rel`, sets
+  read with `of_list`), `c_univdecl cN cC` (`"mono"` or `{"poly":..}`, `udecl_rel`),
+  `c_retro cK hK`/`c_retro_line` (`retro_rel`). `ctxset_rel_canon` and `udecl_rel_canon`
+  say that printing the `elements` is read back as `canon_contextset`/`canon_univdecl`.
+  The canon definitions and `Equal` lemmas are copied verbatim.
+- The universe-declaration names are `[n..]` (name ids), not `[{"name":n,"relevance":..}]`:
+  Rocq's universe names have no relevance (section 1 updated).
+- Enums: `c_relevance` (`relevant`/`irrelevant`) and `f_relevance` (key absent = `Relevant`),
+  `c_cast_kind` (`cast`/`vmcast`/`nativecast`), `c_finite` (`finite`/`cofinite`/`bifinite`),
+  `c_kelim` (`sprop`/`prop`/`any`; Template's `ind_kelim` is not an option), `c_ctype`
+  (`le`/`eq`), `c_variance` (`irrelevant`/`covariant`/`invariant`), `c_ovariance` (`null` or
+  array); `c_binder_info`, `c_nondep : ljcodec unit` print `"default"`/`false` and accept the
+  four binder infos / any boolean.
+- Added to `ExportJsonCodec.v` (appended, additive): `sum_rel`, `c_alt`/`c_lalt`, `c_falt`
+  (disjoint fields; its hypothesis is "c1 refuses objects without any of its keys",
+  `forall kvs, (forall k, In k (fkeys c1) -> ~ In k (map fst kvs)) -> fdec c1 kvs = None`,
+  e.g. `fdec_field_absent`; `fdec c1 (fenc c2 b) = None` alone does not give `fdec_ext`, since
+  the interface does not say that `fdec c1` looks only at its keys), `fdec_field_absent`,
+  `assoc_none`, `in_merge_keys`, `keys_within`, `keys_nodup`, `c_object_exact` (+ `_ext`,
+  `_foreign`, `_dup`).
+- Examples compare universes by their `elements`: `vm_compute` on two Leibniz-equal universes
+  built in different orders gets stuck on the (different) well-formedness proofs inside.
+- Extraction smoke test: entry points of `ExportJson`, `ExportJsonAtoms` added to the
+  `Separate Extraction` of `pipeline/Inputs.v`; the extracted modules compile and contain no
+  `Obj.magic`.
+
+Notes for WP4: emit a level by walking `ltree_of_universe`/`ltree_of_sort` children first,
+memoizing `llevel`s (zero is id 0, no line); emit a name by walking `encode_kn`/`encode_binder`/
+`leaf_name` component by component (memo: prefix id -> (lcomp, id)). On the parser side store,
+per level id, the chain `chain_step` computes (not the tree: flattening a DAG of `max` lines
+through the table would be exponential), and per name id the `lname` (`name_step`). The `prints`
+invariant then needs `chain_of i = chain_of_ltree t` for the tree `t` printed as id `i`, and
+`sort_step_tree` needs `i = 0 <-> t = TZero` (true since every `il` line has id >= 1 and no
+line is `TZero`). Record lines (`ie` too) should use `c_object_exact`/`c_tagged`.
+
 ### WP4  Terms — `export/theories/ExportTerm.v`  (dep: WP3)
 State
 ```
@@ -392,7 +460,7 @@ Record wstate := { w_names : PositiveMap.t (list (lcomp * N));   (* memo: prefix
 `exportable` strengthened: `tApp f args => negb (isApp f) && negb (null args) && exportable f && forallb exportable args`;
 `tVar/tEvar/tInt/tFloat/tString/tArray` false; `tSort sProp` stays exportable (Rocq-only record).
 Line step `parse_term_line tb (j : json) : option table` dispatches on the top-level key
-set: `in` (name record -> table, checks `pre` earlier, id fresh and >= 1), `il` (level
+set (record lines are decoded with the exact key set, `c_object_exact`/`c_tagged`): `in` (name record -> table, checks `pre` earlier, id fresh and >= 1), `il` (level
 record, checks refs, id >= 1), `ie` (expr record: shared or Rocq-only tag; `app` builds
 `mkApp F a`; `sort` via `sort_of_leaves` after flattening through `tb_levels`; `const`
 resolves `name` via `decode_kn`, `us` via `universe_of_chain` per level id).
@@ -458,7 +526,8 @@ Acceptance: all theorems; `make` of safechecker green.
 ### WP6  Pipeline switch  (dep: WP5b)
 - `pipeline/Inputs.v`: tests written as `tests/<name>.ndjson`; manifest unchanged in shape.
 - `pipeline/run_tests.sh`: `.r4a` -> `.ndjson`; keep the fixpoint check (output re-run must be
-  byte-identical); negative tests: truncated file, garbled file, and EVERY file in
+  byte-identical); negative tests: truncated file (cut in the middle of a line: a prefix of the
+  file at a line boundary is a valid file), garbled file, and EVERY file in
   `pipeline/tests/lean/*.ndjson` (the two lean4export fixtures copied from
   `tools/lean-template-import/tests/`) must give PARSE ERROR with the Rocq-only entry
   (`checker.exe --rocq`, see WP10) ; wrap each run in `timeout 300`.
@@ -496,7 +565,8 @@ Record lfile := { lf_meta : list (string * json); lf_lines : list lline }.
 Definition lean_wf (f : lfile) : bool.   (* meta: format.version = "3.1.0" and no format.dialect key; in/il ids >= 1;
                                             ids unique per table; every reference points to an earlier id of the right table
                                             (0 allowed for in/il refs); LENat string is decimal *)
-Definition parse_lean (s : string) : option lfile.   (* first line meta (exactly one), then records; rejects dialect key;
+Definition parse_lean (s : string) : option lfile.   (* first line meta (exactly one), then records (exact top-level key
+                                                        set, c_object_exact/c_tagged); rejects dialect key;
                                                         natVal integer accepted and stored as its decimal string;
                                                         unknown keys inside tag objects ignored; unknown top-level key set -> None *)
 Definition print_lean (f : lfile) : string.          (* meta printed raw; records canonical, sorted keys, natVal string *)
@@ -677,6 +747,9 @@ Pipeline: `unified_main_bounded_sound` (the extracted program), `unified_main_bo
 
 ## 5. Risks and notes for implementers
 - WP0 is the largest risk (upstream +65k/-34k); do not start WP1 before the gate.
+- The WP7 branch (`unified-import-lean`) runs in parallel: `export/_RocqProject.in` will
+  conflict on merge (both add files after `ExportJsonCodec.v`; keep both, atoms first), and
+  `ExportJsonCodec.v` gained an appended section in WP3 that WP7 copies locally (take WP3's).
 - Reuse estimate: ~50% of `ExportTerm.v` proofs, ~70% of `ExportEnv.v`; the `enc_app`
   prepend lemmas disappear (JSON values are trees); `prints` gains the memo invariant.
 - `Instance.t` in this fork is `list Universe.t`; `const.us` entries are max-chains.
