@@ -677,3 +677,52 @@ DeepNormalizationIn.
 - `holds_conv_ctx`, after M-c.
 - `inject`.
 - The ascription `LazyValueM <: VALUE_ENGINE`.
+
+## 11. WP-V3 run 5 (takeover, 2026-10-21; spec v6.7 merged)
+
+`make lazy` is green. There is no Admitted and no new Axiom. `Print Assumptions whnfc_holds` and `holds_conv_ctx` give the driver set: guard_checking(_correct), proof_irrelevance and the primitives. `DeepNormalizationIn` does not appear.
+
+### Done
+
+- **M-c (`Red1aCtx.v`).**
+  - `holds` now carries the context of its witness reduction existentially: `ValueInstance.rep_c := ∑ Γr, ctx_ok P Γr × wf Γ × wf Γr × conv_ctx Σ Γ Γr × rep_t Γr …`.
+  - Why: `red1a`'s δ step on a let reads THE context's body, and two `ctx_ok` contexts may differ there.
+  - Consumers read the witness at Γ by context conversion (`rep_c_conv`).
+  - `holds_lift` extends both contexts (`conv_ctx_app_same`).
+  - **`holds_conv_ctx` is proved** (`conv_ctx_trans`).
+  - Also proved: `whnf_s_conv_ctx`.
+- **M-b consumer (`Red1aSubst.v` §6, merged from lv-Mb).** `held_subst`/`held_at` now take, at assumption positions, the CONVERSION form `typing r B × cumulSpec0 Γ Conv r t B` instead of `reds_a` (M-c's existential context). The proofs only ever used `reds_cumul`. Approved by the coordinator; note for the review: the lemma's shape moved.
+- **M-d (front end).**
+  - `leaves_at` emits `Latom (ACofix meta j)` for every `j < #|mfix|`.
+  - Proofs adjusted in LazyReflect, LazyReadbackTrans, LazyFrontEnv, LazyFrontTotal, ValueDepth and ValueView. No statement changed.
+- **G12: the cofixpoint step in `whnf` (`ValueCofix.v`, `ValueWhnf.v`).**
+  - `vwhnfc n P v`: force, then at most `n` times (`vloop`/`vstep`):
+    - read the forced value back;
+    - `credex`: find a projected cofixpoint at the bottom of the code's spine (application head, projection argument, scrutinee of a NON-frozen case, relevant recursive argument);
+    - replace it by the unfolded body;
+    - force the thunk of the new code, at the program's fuel.
+  - Departure from the kernel's in-place `knr` contraction: the readback re-evaluates the frames from their codes. Cofixpoint projections are rare on the measured corpus.
+  - The lemmas:
+    - `tcredex_red1t`: a step is `rt_cofix_proj` under congruences.
+    - `credex_ts`: the code-level step commutes with the strict translation, given the leaves' tables facts (`tables_facts`).
+    - `tcredex_leaves`: the leaves stay loaded (M-d).
+    - `cofix_head_fires`: a typed `cofix_head` term makes `tcredex` fire.
+  - **`whnfc_holds`** is v6.4's VL1 in full: the held answer's term is `whnf_s` with no `cofix_head`.
+  - Also proved: `whnfc_idem`, `whnfc_mono` (the values do not depend on `n`).
+- **`unfold1` (eager instance, `ValueWhnf.v` part E).**
+  - Values are built at δ on and `vwhnfc` fires the cofixpoint steps, so `unfold1` always declines.
+  - `unfold1c_rigid` is proved: `whnfc_holds` + M-e (`whnf_s_erasure`) + `flex_whnf`. `flex_whnf` says a `whnf_s` term has no v6.7 `flex_head`; it needs G15.
+  - `unfold1c_progress` (contradictory premise), `unfold1c_holds` and `unfold1c_mono` are proved.
+- **Spec finding G15** (fh_case/ch_case through an irrelevant case). Accepted and applied as v6.7.
+
+### Remaining (for the ascription `EagerValueM <: VALUE_ENGINE`)
+
+- `inject` + `inject_holds`: Red1aSubst §6 consumer, `env_holds`/`env_lets` (v6.6.1).
+- `holds_clos` and its two clauses.
+- `view_holds`: needs the componentwise inversion of `reds_a` on stuck spines. This is easier now that held weak heads have no cofix-proj at the bottom.
+- `plug_holds`.
+- `view_means` re-targeted to `vwhnfc` (from `view_means_env`).
+- `load_total` for `vwhnfc`: the loop terminates by SN, since every step is ≥ 1 `red1a` step along one chain from the goal.
+- `LazyValueM` (δ-off build, real `unfold1`).
+- The mirror copies of the spec's inductives (`vflex7`, `vcofix_head`) must match `flex_head`/`cofix_head` constructor for constructor at the ascription.
+- The old `ValueSteps.vunfold1` (cofix step in `unfold1`, v6.3) is superseded and kept only for history.
