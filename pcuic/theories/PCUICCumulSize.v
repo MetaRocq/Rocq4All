@@ -1071,7 +1071,7 @@ Section CombinedInd.
           apply (fix_wfl_conj _ _ _ _ IHt IHc Hw Hb);
             [ intros ->; reflexivity | sz | sz ]
       end
-    | match goal with H : All _ (FixShape.fix_obligation_list _ _) |- _ =>
+    | match goal with H : All _ (guard_obligations _ _) |- _ =>
         apply (all_obligations_conj _ _ _ _ IHt IHc H); sz end
     | match goal with H : lift_typing0 _ _ |- _ =>
         apply (lt_conj _ _ _ _ IHt IHc H); sz end
@@ -1227,7 +1227,7 @@ Section CombinedInd.
         All (on_def_body (lift_typing1 TP) (fix_context mfix) Γ) mfix ->
         wflP (Γ ,,, fix_context mfix) ->
         wf_fixpoint Σ mfix ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
         Ptyping Γ (tFix mfix n) decl.(dtype)) ->
 
     (* T13. type_CoFix *)
@@ -1431,8 +1431,8 @@ Section CombinedInd.
         wflP (Γ ,,, fix_context mfix') ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint (cumulP Conv) (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix) ->
-        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (FixShape.fix_obligation_list Σ mfix') ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
+        All (fun ob => TP Γ (ob_lambda ob) (ob_pi ob) × TP Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
         Pcumul Γ pb (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* C16. cumul_CoFix *)

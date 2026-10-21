@@ -116,9 +116,9 @@ End GuardCorrect.
     is about the same terms there. *)
 Lemma fix_obligation_list_agree {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
   lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
-  fix_obligation_list Σ' mfix = fix_obligation_list Σ mfix.
+  guard_obligations Σ' mfix = guard_obligations Σ mfix.
 Proof.
-  intros [_ hlook _ _] h. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  rw !guard_obligations_spec. intros [_ hlook _ _] h. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
   have e' := e.
   apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall]]]]]].
@@ -132,10 +132,10 @@ Qed.
     the block is completed. *)
 Lemma fix_obligations_All_arities {P : fix_obligation -> Type} (Σ : global_env_ext) kn md Γ mfix :
   guard Fix (arities_env Σ kn md) Γ mfix ->
-  All P (fix_obligation_list (arities_env Σ kn md) mfix) ->
-  All P (fix_obligation_list Σ mfix).
+  All P (guard_obligations (arities_env Σ kn md) mfix) ->
+  All P (guard_obligations Σ mfix).
 Proof.
-  intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  rw !guard_obligations_spec. intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
   have e2 := fix_obligations_arities _ _ _ _ _ e.
   have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
@@ -162,10 +162,10 @@ Qed.
 Lemma fix_obligations_All_arities_swap {P : fix_obligation -> Type} (Σ : global_env_ext) kn md md'
     Γ mfix :
   guard Fix (arities_env Σ kn md) Γ mfix ->
-  All P (fix_obligation_list (arities_env Σ kn md) mfix) ->
-  All P (fix_obligation_list (arities_env Σ kn md') mfix).
+  All P (guard_obligations (arities_env Σ kn md) mfix) ->
+  All P (guard_obligations (arities_env Σ kn md') mfix).
 Proof.
-  intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  rw !guard_obligations_spec. intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
   have e2 := fix_obligations_arities_swap _ _ _ md' _ _ e.
   have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
