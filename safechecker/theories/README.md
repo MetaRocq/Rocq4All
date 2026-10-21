@@ -2400,6 +2400,23 @@ under the existing typing and guard-compatibility hypotheses. It takes the arity
 certificate's success at the syntax bound, supplied by the fixed-certificate
 result. Certificate equality is proved directly, with no new axiom introduced.
 
+[`TemplateConstantStability.v`](TemplateConstantStability.v) fixes the complete
+constant-checking certificate above `recovery_constant_depth`, the maximum
+recovery depth of its type and optional body. `check_constant_typed_fixed`
+combines this stability with typed completeness and retains the recovered
+constant's semantic agreement with its source. These results use the same
+recursive-recovery compatibility as constant completeness.
+
+`check_constant_prefix_stable` lifts stability through the tail-first declaration
+walk for prefixes containing only constants, including the recovered declarations,
+well-formedness proofs and readbacks. Its bound is the maximum constant depth
+in the prefix. `check_template_constant_environment_stable` gives the corresponding
+equality for the bounded environment checker, without requiring raw typability.
+`check_template_constant_environment_eventually_fixed` retains any additional
+completeness evidence while choosing one successful environment certificate.
+These results fix the recovered prefix across fuel changes; semantic validity
+transport from the source prefix remains necessary for environment completeness.
+
 [`TemplateInductiveCompleteness.v`](TemplateInductiveCompleteness.v) now proves
 `check_inductive_at_typed_complete`: a typed, translated singleton block with
 completed elimination permission succeeds at every sufficiently large fuel.
