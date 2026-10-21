@@ -1097,3 +1097,133 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
   `load` should preload all of Σ's declaration types (eager translation of
   every declaration: simpler proofs, more load time on big Σ).  V1
   measures the `mr_*` rows both ways if cheap; otherwise decline.
+
+---
+
+## WP-V2 notes
+
+Run 1 (branch `lv-V2`; packet `lazy/gates/WP-V2.md`; files
+`lazy/theories/ValueDepth.v`, `lazy/theories/ValueOrigin.v`; no other file
+touched except `_RocqProject.in`).
+
+- **Done** (verified, `make lazy`, Print Assumptions = the driver set):
+  `ired_mono_flags`.  The L1 chain on ANY well-formed value whose decoding
+  is the code of a typed term (`force_step`, `force_origin`, over any
+  tables/context with `front_ok`).  The device `tb_at` with `front_ok_at`
+  (front_ok at every assumption extension of the loaded context; the core
+  is `tr_lift2`, D1's `tr_lift` with two tables, and `tr_closed_agree` for
+  the declarations' branch contexts).  VL1 at depth for plan §2.2's
+  `whnf` = `force_val`: δ on in full (`whnf_origin_at`), δ off in full
+  with `whnf_s + flex_head` (`whnf_origin_at_off_full`, via
+  `ihnf_nodelta_split` and `iflex_flex`), the invariant re-established.  The
+  invariant under more binders (`vrep_weaken`).  VL0a for one goal with
+  WP-B1's front end: the loaded value is the THUNK of the code (`vgoal`;
+  `load_means1`, `load_rep1`).
+- **Spec gap (blocks "VL1 verbatim")**: `ValueSpec.whnf_origin` quantifies
+  over every value (G4: dishonest thunks; readback ≠ decoding) and every
+  context of the right length (G5: with `fresh_means` + `whnf_total` the
+  module type is unsatisfiable, via `Γ := [x := O]` vs `[x := S O]`).  The
+  v6 fix is a representation predicate `holds P Γ v t` (instance: the
+  loaded context extended by assumptions + `vrep_at` + decode), consumed
+  and produced by every clause, with `holds_means`, `holds_lift`,
+  `fresh_holds`.  Packet §4.  This is a spec change and must be reviewed as
+  one.  It subsumes WP-V4's G1 (`decode_lift`).
+- **Remainder**: spec v6 (`holds`); `whnf true` on a value BUILT at δ off
+  (V1's `vunfold_all`: needs VL1c/VL1d, V3); re-target to V1's
+  `ValueEngine.v` (its draft decodes by `il_levels`; one bridging lemma, or
+  adopt `tb_at`); `load` over a goal list.  Packet §5–6.
+- **For V1/V3**: a thunk forces at the flags of its CREATION, so `whnf
+  delta` cannot choose the flags of an existing value.  `decode` must
+  refuse levels at or above the depth (for G1).  The loaded and injected
+  values are thunks of codes.  Hypotheses stay B1's `AHyp`, and the depth
+  lives in `tb_at` only (no renumbering in the front end).  Packet §6.
+- **V2' (spec v6)**: `lazy/theories/ValueInstance.v` defines the
+  instance's `ctx_ok`/`holds` and proves `holds_ctx`, `holds_means`,
+  `ctx_ok_load`, `ctx_ok_push`, `whnf_idem`, `fresh_holds`, `load_holds`
+  (one goal), `whnf_holds`, and `holds_lift` (no `tb_at` change needed: the
+  invariant makes the readback canonical).  This is over V2's copies of the
+  ops (lv-V1 is still v5-shaped).  New spec gap **G7**: `ctx_ok`/`holds`
+  are `Σ`/declarations-free in v6, which makes `whnf_holds` false across
+  environments.  Index them (and `holds_clos`) by the environment, and give
+  `holds_lift` `spec_env`.  Packet §7.
+- **WP-V3 run 1** (lv-V2): `load` over goal lists (`load_holds`,
+  `ctx_ok_load`, `load_mono`, `load_total_ne`), `apply`
+  (`apply_holds`, `apply_mono`), `whnf_mono`, `fast_decode`.  `holds` is at
+  δ on (the eager instance), and `tle_refl` holds on every value.  New spec
+  gaps: G8 (fuel-baked totality), G9 (`load_total` on `[]`), G10
+  (`inject_holds` needs `t` typed under the env telescope), G11
+  (`view_holds` over arbitrary annotations needs erasure coherence, outside
+  the driver set).  Packet §8.
+- **WP-V3 run 3** (lv-V2, metatheory route): `vholds` is now the
+  reduction invariant (`ValueRep.rep_t`: a typed witness whose code is the
+  decoding, `reds_a`-reducing to the held term); all earlier clauses are
+  re-proved on it, `holds_lift` under `M_a`.  `ValueSteps.v`: `vplug` +
+  `plug_mono`, `vhead_val` + its weak-head fact, `vunfold1` (the cofix
+  step) + `unfold1_mono_dec`, the relative `load_total`.  New gaps:
+  G13 (`unfold1_mono` needs a decode premise), G14 (`fh_fix`/`ch_fix`
+  lack the relevance condition: `unfold1_rigid`/`progress` are false on
+  an SProp recursive argument).  M-lemma statements: packet §10.
+
+## WP-M-b notes
+
+Run 1 (lv-Mb; `lazy/theories/Red1aSubst.v`, packet `lazy/gates/WP-Mb.md`).
+lv-V2 is merged and the file builds on V3's `ValueRep.reds_a`.
+(i) and (ii) are proved, and so is "typed ⇒ red-ready". There is no
+Admitted, and Print Assumptions is in the driver set.
+- **The cheap route does not work** (coordinator's question, V3 §10).
+  `red1a` never changes a λ's codomain annotation
+  (`reds_a_lambda_codomain`). So with `u = λ (y : x). y`,
+  `subst0 [r] u →*a subst0 [t] u` forces `lift0 1 r = lift0 1 t`
+  (`uniform_subst_not_witness`).
+  - A witness of `inject_holds`/`closure_subst_holds` has an erasure fixed
+    by the environment witnesses `rs` (the `tdec`).
+  - Its annotations are fixed by the held term `subst0 ts t`, because
+    `red1a` keeps them.
+  - So the witness is `msubst rs ts 0 t`. `typing_subst_congr` types
+    `subst0 rs t`, which is the wrong term.
+  - Hence (iii), the typing of `msubst`, is still needed.
+- **Weakening.** (ii) needs `red1a_weakening Σ`, which is V3's `M_a`, at
+  an ARBITRARY `Δ`. The induction goes under `vdef` binders and case
+  contexts with lets, so M-a must prove the general form, not the
+  assumption-only one.
+- **Red-readiness.** `ra_ready` is the condition on `t`:
+  - case nodes at erased positions are declared and well formed (so that
+    `case_predicate_context`/`case_branch_context` have the node's
+    lengths);
+  - there are no evars or primitives at erased positions (`red1a` has no
+    congruence for them; both are untypable).
+  - `typing_ra_ready` discharges it for typed terms.
+- **k = 1.** `reds_a_msubst1` is the shape V4's codomain call has
+  (`ValueDriverSoundC.v:287`: `Δ = [vass na sa A]`, `ts = [aa_arg a]`,
+  `B {0 := a}`).
+- **Possibly also needed by `closure_subst_holds`.** If V3's `holds_clos`
+  keeps a body WITNESS `w →*a b` rather than `b` itself, the instance
+  also needs `red1a` substitutivity: `red1a (Γ ,,, Δ) w b →
+  red1a Γ (subst0 ts w) (subst0 ts b)`. That is not in M-a..d.
+- **Run 2: (iii).** Generalise `typing_subst_congr_all`
+  (`PCUICSubstCongr.v:453`, one case per typing rule) to a mixed
+  instantiation: σ at erased positions, σ' at annotations, concluding
+  `cumulSpec0 Δ Conv (minst σ σ' t) t.[σ'] A.[σ']`.
+  - Annotations are then compared by reflexivity, and the left typing
+    comes from `cumul_typing`.
+  - Then: the list form along `conv_subslet`, and `minst ↔ msubst`.
+- **Run 2.**
+  - `red1a_weakening` now takes the typing premise (V3: premise-free M-a
+    is false), and `reds_a_msubst*` take typed `ss`.
+  - **BLOCKER for (iii):** no `GuardCheckerCorrect` field gives the guard
+    of a block whose erased positions carry `rs` and whose annotations
+    carry `ts`. Details and options are in packet "Run 2". It needs a
+    spec or axiom decision before (iii) or `inject_holds`' typed witness
+    can be proved.
+- **Run 3 (spec v6.6/v6.6.1, the third way).**
+  - lv-V2 `1d1b9ddef` is merged, and `red1a_weakening` is discharged
+    (`red1a_weakening_holds`, V3's `red1a_lift0`).
+  - (iii) is abandoned. The consumer lemma for `inject_holds`/
+    `closure_subst_holds` is `Red1aSubst.held_at_typing`
+    (resp. `held_subst_typing_at`):
+    - from witnesses `rs` that are typed with `r →*a t` at `Ξ`'s
+      assumptions and are exactly `subst0 rs_rest b` at its lets,
+    - it gives `subslet Σ Γ rs Ξ`, `conv_subslet Γ ts rs Ξ`,
+      `subst0 rs t : subst0 ts T` and
+      `subst0 ts t ≡ subst0 rs t : subst0 ts T`.
+  - The msubst lemmas stay, off the path. Packet: "Run 3".

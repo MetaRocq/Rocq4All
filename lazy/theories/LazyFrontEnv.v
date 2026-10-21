@@ -280,7 +280,8 @@ Proof.
       apply Hs in Hdf as Hm'. apply andb_true_iff in Hm' as [S1 S2]. apply Hb in Hdf as Hb'. apply andb_true_iff in Hb' as [B1 B2].
       split; [apply Xt|apply Xb]; assumption. }
     rewrite lv_cofix, fo_cofix. split.
-    + constructor; [discriminate|]. constructor; [discriminate|].
+    + constructor; [discriminate|]. constructor; [discriminate|]. apply List.Forall_app. split.
+      { apply Forall_forall. intros x Hx. apply in_map_iff in Hx as (j & <- & _). discriminate. }
       apply Forall_concat_map. intros df Hdf. rewrite List.Forall_app. split; [apply (Hd df Hdf d)|apply (Hd df Hdf (#|m| + d))].
     + apply forallb_forall. intros df Hdf. rewrite (proj2 (proj1 (Hd df Hdf 0))), (proj2 (proj2 (Hd df Hdf 0))). reflexivity.
 Qed.
@@ -367,6 +368,7 @@ Proof.
     apply Hb in Hdf as Hb'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
   - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_app_iff in Hl as [Hl|Hl]; [apply in_map_iff in Hl as (? & Hl & _); discriminate|].
     apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hb.
     apply Hb in Hdf as Hb'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
@@ -407,6 +409,7 @@ Proof.
     apply Hc in Hdf as Hc'. unfold test_def in Hc'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
   - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_app_iff in Hl as [Hl|Hl]; [apply in_map_iff in Hl as (? & Hl & _); discriminate|].
     apply in_concat_map in Hl as (df & Hdf & Hl). rewrite forallb_forall in Hc.
     apply Hc in Hdf as Hc'. unfold test_def in Hc'. bs. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
@@ -448,6 +451,7 @@ Proof.
     destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. rewrite length_map in Hl. cbn in Hl.
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.
   - rewrite lv_cofix in Hl. destruct Hl as [Hl|[Hl|Hl]]; try discriminate.
+    apply in_app_iff in Hl as [Hl|Hl]; [apply in_map_iff in Hl as (? & Hl & _); discriminate|].
     apply in_concat_map in Hl as (df & Hdf & Hl). apply in_map_iff in Hdf as (df' & <- & Hdf).
     destruct (All_In _ _ _ Hdf X) as [[Xt Xb]]. rewrite length_map in Hl. cbn in Hl.
     apply in_app_iff in Hl as [Hl|Hl]; [eapply Xt|eapply Xb]; eauto.

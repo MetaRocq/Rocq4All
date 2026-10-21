@@ -190,6 +190,7 @@ Lemma lv_fix d mfix i : lv d (T.tFix mfix i) =
 Proof. destruct lvl; reflexivity. Qed.
 Lemma lv_cofix d mfix i : lv d (T.tCoFix mfix i) =
   Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
+      map (fun j => Latom (ACofix (cofix_meta mfix) j)) (seq 0 #|mfix|) ++
   concat (map (fun df => lv d df.(B.dtype) ++ lv (#|mfix| + d) df.(B.dbody)) mfix).
 Proof. destruct lvl; reflexivity. Qed.
 
@@ -469,6 +470,7 @@ Proof.
     apply (All_impl_In _ _ _ HA). intros [na ty b ra] _ [Ht Hb]. cbn in *. rewrite Ht, Hb. reflexivity.
   - (* cofix *) rename X into Hm. apply andb_prop in Hc as [Cm Cs]. apply Bool.negb_true_iff in Cm.
     rewrite lv_cofix in Hl. apply LIs_cons in Hl as [Hinv Hl]. apply LIs_cons in Hl as [_ Hl].
+    apply LIs_app in Hl as [_ Hl].
     pose proof (fix_All d m Hm Cs Hl) as HA.
     assert (Hne : m <> []) by (destruct m; discriminate).
     pose proof (img_cofix Σ tb lvl π d m n Hne Hinv HA []) as E. cbn [mkIApps map] in E. rewrite E. reflexivity.

@@ -194,6 +194,7 @@ Lemma lv_fix d mfix i : lv d (tFix mfix i) =
 Proof. destruct lvl; reflexivity. Qed.
 Lemma lv_cofix d mfix i : lv d (tCoFix mfix i) =
   Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
+      map (fun j => Latom (ACofix (cofix_meta mfix) j)) (seq 0 #|mfix|) ++
   concat (map (fun df => lv d df.(B.dtype) ++ lv (#|mfix| + d) df.(B.dbody)) mfix).
 Proof. destruct lvl; reflexivity. Qed.
 Lemma lv_var d id : lv d (tVar id) = [Lbad].
@@ -1540,7 +1541,7 @@ Proof.
     rewrite E1, E2, E3. reflexivity.
   - rewrite (IHt n0 k0 d1 d2 Hok). reflexivity.
   - rewrite map_map, length_map. f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *. f_equal; auto using lv_ok_plus.
-  - rewrite cofix_meta_map, map_map, length_map. do 3 f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
+  - rewrite cofix_meta_map, map_map, length_map. do 4 f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
     f_equal; auto using lv_ok_plus.
 Qed.
 
@@ -1594,7 +1595,7 @@ Proof.
     intros [] [Hx1 Hx2] Hx'; cbn in *. fsplitL. fapp; auto.
     replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. apply Hx2; auto.
     replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. assumption.
-  - rewrite cofix_meta_map. fapp; auto. apply Forall_concat_map_intro. apply Forall_map_intro. rewrite length_map. fmpN.
+  - rewrite cofix_meta_map, length_map. fapp; auto. apply Forall_concat_map_intro. apply Forall_map_intro. fmpN.
     intros [] [Hx1 Hx2] Hx'; cbn in *. fsplitL. fapp; auto.
     replace (#|mfix| + (m + d)) with ((#|mfix| + m) + d) by lia. apply Hx2; auto.
     replace (#|mfix| + m + #|s0| + d) with (#|mfix| + (m + #|s0| + d)) by lia. assumption.
@@ -1619,7 +1620,7 @@ Proof.
   all: try (f_equal; [eauto|f_equal; eauto]; fail).
   all: try (f_equal; [eauto|f_equal; [eauto|eauto]]; fail).
   all: try (f_equal; [eauto|]; f_equal; apply map_ext_Forall; fmpN; intros; eauto; fail).
-  all: try (match goal with |- context [cofix_meta] => idtac end; do 3 f_equal; apply map_ext_Forall; fmpN;
+  all: try (match goal with |- context [cofix_meta] => idtac end; do 4 f_equal; apply map_ext_Forall; fmpN;
             intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2 by auto; reflexivity).
   all: try (f_equal; apply map_ext_Forall; fmpN;
             intros [] [Hx1 Hx2] Hx'; cbn in *; apply Forall_app in Hx' as [? ?]; rewrite Hx1, Hx2 by auto; reflexivity).
