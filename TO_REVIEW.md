@@ -61,9 +61,16 @@ complete recovery and arity certificates stabilize above syntax-derived bounds.
 retaining the source conversion and structure evidence;
 `check_rebuilt_block_positivity_complete_with_arities` combines all three stages
 at one fuel bound. Certificate equality is proved directly; no new axiom is
-introduced. Full
-`check_inductive_at` completeness still requires assembling the remaining
-second-stage checks.
+introduced. `TemplateInductiveCompleteness.check_inductive_at_typed_complete`
+now assembles every second-stage check and proves success at all sufficiently
+large fuel for a typed, translated singleton block with completed elimination
+permission. It retains recursive-recovery compatibility in the source and
+recovered arity environments, and guard transport into the recovered environment,
+as explicit hypotheses. Projection generation, elimination-sort acceptance and
+projection-field acceptance are derived from source typing and recovered-field
+conversion. These hypotheses have not been added to `environment_resources`;
+whole-environment completeness still needs validity transport through recovered
+global prefixes.
 
 
 **2026-10-01: a reduction rule's equations are a normal form, and weak head
