@@ -1198,7 +1198,7 @@ Definition bsort (mdecl : mutual_inductive_body) : sort :=
 Lemma rel_block_sort kn mdecl j idecl :
   rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_sort) = bsort mdecl.
 Proof.
-  intros [_ h] hj. unfold bsort. destruct (ind_bodies mdecl) as [|i0 l] eqn:e; [destruct j; discriminate|].
+  intros h hj. unfold rel_block in h. unfold bsort. destruct (ind_bodies mdecl) as [|i0 l] eqn:e; [destruct j; discriminate|].
   inversion h as [|? ? [_ [hs _]] _]; subst.
   eapply Forall_forall in hs; [exact hs|]. rw ?e. exact (nth_error_In _ _ hj).
 Qed.
@@ -1209,7 +1209,7 @@ Lemma rel_block_body kn mdecl j idecl :
   Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) cdecl.(cstr_args) /\
                        rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
 Proof.
-  intros [_ h] hj. eapply Forall_forall in h; [|exact (nth_error_In _ _ hj)].
+  intros h hj. unfold rel_block in h. eapply Forall_forall in h; [|exact (nth_error_In _ _ hj)].
   destruct h as [h1 [_ h2]]. now split.
 
 Qed.
@@ -1374,7 +1374,8 @@ Lemma ro_sndT :
   (forall Γ pb t u A, cumulSpec0 typing (Σa, mdecl.(ind_universes)) Γ pb t u A ->
      Pcm (Σa, mdecl.(ind_universes)) gT Γ pb t u A).
 Proof.
-  apply (arities_rec_sound univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv (fun _ _ _ => inr tt)).
+  apply (arities_rec_sound univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
+    (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _))).
   intros u v j idecl args _ _ _ _ _. apply sub_oneS_in_univ.
   intros x hx. apply ZFincomp in hx. apply in_oneS. exact (sndS hx).
 Qed.
@@ -1492,7 +1493,7 @@ Lemma ro_sndL :
   (forall Γ pb t u A, cumulSpec0 typing (Σa, mdecl.(ind_universes)) Γ pb t u A ->
      Pcm (Σa, mdecl.(ind_universes)) (gAr rest kn mdecl L) Γ pb t u A).
 Proof. exact (arities_rec_sound univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
-  (fun _ _ _ => inr tt) ro_hX). Qed.
+  (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _)) ro_hX). Qed.
 
 Lemma ro_hag' R : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) (gAr rest kn mdecl R).
 Proof.

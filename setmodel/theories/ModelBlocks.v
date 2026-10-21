@@ -98,7 +98,7 @@ Proof.
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
   have hma := env_model_cons univs retro kn (InductiveDecl (arities_decl mdecl)) rest
                 (mk_global_env univs rest retro) wfr eq_refl hfresh IH
-                (or_introl (variant_arities' kn mdecl (supported_finite _ _ hsup)),
+                (or_introl (variant_arities kn mdecl),
                  block_ok_arities univs retro kn mdecl rest wfr IH hud hoi).
   destruct (sound_in _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
   pose proof (genv_agree_sym _ _ _ (genv_agree_fresh univs retro kn
@@ -190,7 +190,8 @@ Proof.
                  (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)).
     have snd' := fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl)
                         (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl) wfr hfresh IH hma
-                        (block_lfp_inv _ kn mdecl) (fun _ _ _ => inr tt)
+                        (block_lfp_inv _ kn mdecl)
+                        (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _))
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end)).
     assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
       by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
@@ -363,7 +364,8 @@ Proof.
             - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
             - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
           exact (fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
-                        (block_lfp_inv _ kn mdecl) (fun _ _ _ => inr tt)
+                        (block_lfp_inv _ kn mdecl)
+                        (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _))
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
         - assert (hrb : rel_block kn mdecl).
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb]; [|exact hrb].
