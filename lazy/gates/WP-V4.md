@@ -1,4 +1,4 @@
-# WP-V4'' (spec v6.7) — status of 2026-10-21, supersedes the sections below where they differ
+# WP-V4'' (spec v6.9) — status of 2026-10-21, supersedes the sections below where they differ
 
 `lv-V4` has merged `lazy-value` up to v6.7 (eecc6ea37): v6.4 (view_means under spec_env, cofix-under-projection in whnf), v6.5 (FixRel), v6.6/v6.6.1 (inject_holds in origin form with `env_holds`/`env_lets`; case closures under `assumptions`), and v6.7 (G15, unused here).
 
@@ -38,19 +38,38 @@
 - D's `guard_right` now takes the constructor index.
 - LIMIT: `None` on let-bound params, indices or constructor args, and on `pinvert = None`.
 
+**Part F (case frames in `vframes`), DONE on v6.8/v6.9** (`ValueDriverSoundF.v`: `lv_case_frames_step`, `lv_frames_step_full`; commit 0b38ea109).
+- **FCase-pair LIMIT lifted.** Two stuck `FCase` frames are compared by `vcase_frame`, which is `vcase_step` without the scrutinees (the scrutinees are the spine already compared, as in `convert_stacks`):
+  - `ci` and the instances;
+  - the parameter/index telescope;
+  - the return types under the predicate context;
+  - the branches at their branch types.
+- The walk then continues at the type `apply pred (inv ++ [cur])`.
+- **The spine's value after the frame** is `cur := plug m P (Kw ++ [F]) (head P w)`, the kernel's `zip` of the consumed stack, discharged by v6.8's `plug_prefix_holds`.
+  - `vframes` walks the RAW view frames (`Kw` walked, `Kr` the rest) next to the `vnorm`ed ones: a merged `FApp` consumes a maximal raw `FApp` run, any other frame consumes one raw frame. This relates prefixes of `vnorm K` to prefixes of the view's frames.
+- **Deviation (as in `vsingleton`):** `vneutral` takes the weak head again at its own fuel (`L.whnf m P w`) before the plug.
+  - Reason: `plug_prefix_holds`/`plug_holds` need `whnf n P v = Some v` at the plug's fuel, and `whnf_mono` equates decodes, not values.
+  - On a forced value the instance returns it unchanged (il2 `force_val`, kernel `whd_stack` idempotent).
+- **v6.9 sites** (`frames_letfree` premise of both plug clauses):
+  - `vsingleton` answers `None` unless `forallb vframe_lets_ok K` (every `FCase` frame of the plugged frames has a let-free predicate and branch contexts, the C4 test);
+  - `frames_letfree_of` (part D) turns that test into `frames_letfree` of any `frames_of` derivation over `K`;
+  - the `vframes` prefix plug uses the same test on `Kw ++ [F]`.
+- **FFix frames remain a LIMIT.** There is no value for the type of `fixapp`, the fixpoint application the frame carries. The next frames need the type of `tApp f x`, so lifting it needs a typed walk over `fixapp`'s own arguments: the fixpoint's declared type along its spine, then the codomain at `cur`. The untyped kernel never does that walk (`convert_stacks` compares the `Zfix` pairs and continues).
+
 **Print Assumptions** of `template_direct_verdict_value` and `template_direct_acceptance_sound_value` (functor applied to a declared `L`):
 - exactly the 36 assumptions of `template_direct_verdict` (checked by `diff`);
 - plus the `L` fields `prog value load inject fresh whnf apply unfold1 view head plug fast decode ctx_ok holds holds_clos`;
-- and the clauses `holds_ctx holds_means ctx_ok_load ctx_ok_push holds_lift holds_conv_ctx load_holds inject_holds fresh_holds whnf_holds whnf_idem apply_holds closure_enter_holds closure_subst_holds unfold1_holds view_means view_holds plug_holds fast_decode`.
+- and the clauses `holds_ctx holds_means ctx_ok_load ctx_ok_push holds_lift holds_conv_ctx load_holds inject_holds fresh_holds whnf_holds whnf_idem apply_holds closure_enter_holds closure_subst_holds unfold1_holds view_means view_holds plug_holds plug_prefix_holds fast_decode` (`plug_prefix_holds` added by part F; nothing else changed).
 
 **LIMITs (answer `None`; sound, incomplete):**
-- `FCase` and `FFix` frames. Spec gap:
-  - After such a frame the spine's value `cur` is needed: projection types, the next case's type, `vargs`.
-  - The interface has no operation building it. `inject` takes terms, and the frame carries closures. `plug_holds` covers the whole frame list of a held weak head, not a prefix.
-  - A `plug_prefix_holds` clause (plug a prefix of a view's frames on a held head) or a `cur`-free frame walk would lift it.
+- `FFix` frames (above).
+- Lets, C4:
+  - let-bound `ind_params`, `ind_indices` or `cstr_args` in the singleton step, the case heads and the case frames;
+  - case views with let-bearing predicate or branch contexts (v6.6);
+  - plugged frames with a let-bearing `FCase` (v6.9).
+- `pinvert = None` on a case (never produced by translation).
 - Mismatched heads in `vneutral` (V5's `Some false`).
-- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4), and the same for case heads in `vneutral` (part E).
-- Case views with let-bearing predicate or branch contexts (v6.6's C4 extension).
+- Earlier header text on the `FCase`/`FFix` spec gap is superseded: v6.8 supplied `plug_prefix_holds`.
 
 # WP-V4'' (spec v6.1) — status, supersedes the sections below where they differ
 
