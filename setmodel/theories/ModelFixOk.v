@@ -127,7 +127,7 @@ Proof.
   destruct c as [i| | | | | | | | | | | | | | |]; try discriminate.
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:hi; [|discriminate].
   apply andb_prop in hi as [hi1 hi2]. apply Nat.eqb_eq in hi1. apply eqb_eq in hi2. subst i.
-  destruct (_ && FixShape.sorted_prods _ _ _); [|discriminate].
+  destruct (_ && FixShape.sorted_prods _ _ _ && FixShape.indices_ok _ _ _ _ _); [|discriminate].
   intros h. injection h as <-.
   have hrl := strip_prods_s_length _ _ _ _ _ _ hr. subst nrest.
   unshelve econstructor; [exact mdecl|exact na|exact sA|exact args|exact Δ|..]; cbn; try reflexivity; try assumption.
@@ -264,6 +264,7 @@ Proof.
   destruct (forallb _ rest) eqn:hall; [|discriminate].
   destruct (FixShape.uniform_block sh0 rest); [|discriminate].
   destruct (lookup_env Σ kn) as [[|mdecl]|] eqn:hl; try discriminate.
+  destruct (FixShape.recargs_uniform kn mdecl); [|discriminate].
   destruct (map_option_out (map (FixShape.def_obligations Σ kn mdecl #|mfix| shapes) shapes)) as [obss|] eqn:ho;
     cbn; [|discriminate].
   intros e. injection e as <-.

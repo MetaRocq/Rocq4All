@@ -17,7 +17,9 @@
     propositional against the types.  So are a definition whose products
     are not all propositional or all informative as its result, a block
     mixing propositional and informative definitions or recursing at
-    different universe instances, and parameters mentioning the indices.
+    different universe instances, parameters mentioning the indices, index
+    binders of other types than the indices, and an inductive whose
+    constructors are recursive at other parameters.
     The other annotations are dummies:
     the guard does not read them. *)
 
@@ -34,6 +36,8 @@ Definition nat_kn : kername := (MPfile ["StructuralGuard"], "nat").
 Definition acc_kn : kername := (MPfile ["StructuralGuard"], "acc").
 Definition vec_kn : kername := (MPfile ["StructuralGuard"], "vec").
 Definition ivec_kn : kername := (MPfile ["StructuralGuard"], "ivec").
+Definition ulst_kn : kername := (MPfile ["StructuralGuard"], "ulst").
+Definition nlst_kn : kername := (MPfile ["StructuralGuard"], "nlst").
 
 Definition body_with (name : ident) ctors : one_inductive_body :=
   {| ind_name := name; ind_indices := []; ind_sort := g_sort; ind_type := g_dummy;
@@ -88,13 +92,29 @@ Definition ivec_block :=
            ind_projs := []; ind_relevance := Relevant |}];
      ind_universes := Monomorphic_ctx; ind_variance := None |}.
 
+(** Lists with a parameter [A]: [ucons : ulst A -> ulst A], recursive at
+    the parameter, and [ncons : nlst nat -> nlst A], recursive at another
+    one. *)
+Definition lst_block (kn : kername) (name : ident) (par : term) :=
+  {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name g_sort g_dummy];
+     ind_bodies :=
+       [{| ind_name := name; ind_indices := []; ind_sort := g_sort;
+           ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+           ind_ctors := [ctor "nil" []; ctor "cons" [vass g_name g_sort (tInd (mkInd kn 0) g_inst [par])]];
+           ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
 Definition g_env : global_env :=
   add_global_decl
     (add_global_decl
-      (add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
-         (acc_kn, InductiveDecl acc_block))
-      (vec_kn, InductiveDecl vec_block))
-    (ivec_kn, InductiveDecl ivec_block).
+      (add_global_decl
+        (add_global_decl
+          (add_global_decl (add_global_decl empty_global_env (nat_kn, InductiveDecl nat_block))
+             (acc_kn, InductiveDecl acc_block))
+          (vec_kn, InductiveDecl vec_block))
+        (ivec_kn, InductiveDecl ivec_block))
+      (ulst_kn, InductiveDecl (lst_block ulst_kn "ulst" (tRel 0))))
+    (nlst_kn, InductiveDecl (lst_block nlst_kn "nlst" natT)).
 
 Definition zero := tConstruct (mkInd nat_kn 0) 0 g_inst [].
 Definition succ t := tConstruct (mkInd nat_kn 0) 1 g_inst [t].
@@ -168,6 +188,19 @@ Definition case_ivec A c :=
     {| pparams := [A]; pindices := [tRel 1]; psort := g_sort; puinst := g_inst;
        pcontext := [vass g_name g_sort g_dummy; vass g_name g_sort g_dummy]; preturn := g_dummy |} c
     [mk_branch [] zero].
+
+(** [len A l := match l with nil => O | cons t => len A t end] on the
+    list [kn]; in the branch [t] is [tRel 0], [l] is [tRel 1], [A] is
+    [tRel 2] and [len] is [tRel 3]. *)
+Definition lst_len (kn : kername) :=
+  [{| dname := g_name; dsort := g_sort; rarg := 1;
+      dtype := tProd g_name g_sort g_sort g_dummy
+                 (tProd g_name g_sort g_sort (tInd (mkInd kn 0) g_inst [tRel 0]) natT);
+      dbody := lam (lam (tCase (mk_case_info (mkInd kn 0) 1 Relevant)
+                 {| pparams := [tRel 1]; pindices := []; psort := g_sort; puinst := g_inst;
+                    pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |} (tRel 0)
+                 [mk_branch [] zero;
+                  mk_branch [vass g_name g_sort g_dummy] (app (app (tRel 3) (tRel 2)) (tRel 0))])) |}].
 
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
@@ -250,7 +283,24 @@ Definition ilen :=
 Example guard_accepts_parameter : accepts Fix ilen = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** [len] on a list recursive at its parameter. *)
+Example guard_accepts_uniform_list : accepts Fix (lst_len ulst_kn) = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** Rejected *)
+
+(** [len] on a list whose constructor is recursive at another parameter:
+    the induction hypothesis would be at the parameter of the match. *)
+Example guard_rejects_nonuniform_list : accepts Fix (lst_len nlst_kn) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** [vlen] with its index binder of type [acc] instead of [nat]. *)
+Definition vlen_wrong_binder :=
+  [{| dname := g_name; dtype := tProd g_name g_sort g_sort accT (tProd g_name g_sort g_sort (vecT (tRel 0)) natT);
+      dbody := lam (lam (case_vec (tRel 0) (app (app (tRel 4) (tRel 1)) (tRel 0))));
+      rarg := 1; dsort := g_sort |}].
+Example guard_rejects_index_binder : accepts Fix vlen_wrong_binder = false.
+Proof. vm_compute. reflexivity. Qed.
 
 (** [rect] with the product over [P] into a proposition, while its result
     is not: the solution of a block is built for a propositional or for an
