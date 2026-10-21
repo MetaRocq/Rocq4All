@@ -589,3 +589,73 @@ Proof.
 Qed.
 
 End Commute.
+
+(** ** 5. The leaves of a [tcredex] step *)
+
+Section Leaves.
+Variables (Σ : E.global_declarations) (lvl : nat) (L : leaf -> Prop).
+Local Abbreviation lv := (leaves_at lvl Σ).
+
+Lemma cofix_leaves_L mfix i j : Forall L (lv 0 (T.tCoFix mfix i)) -> j < #|mfix| -> Forall L (lv 0 (T.tCoFix mfix j)).
+Proof.
+  rewrite !lv_cofix. intros H Hj. inversion H as [|? ? _ H1]; subst. inversion H1 as [|? ? Hh H2]; subst.
+  constructor; [|constructor; [exact Hh|exact H2]].
+  apply Forall_app in H2 as [H3 _]. rewrite Forall_forall in H3. apply H3.
+  apply in_map_iff. exists j. split; [reflexivity|]. apply in_seq. lia.
+Qed.
+
+Lemma unfold_leaves mfix i narg fn : Forall L (lv 0 (T.tCoFix mfix i)) -> tred_unfold true mfix i = Some (narg, fn) ->
+  Forall L (lv 0 fn).
+Proof.
+  intros HL E. unfold tred_unfold in E. destruct (nth_error mfix i) as [df|] eqn:Edf; [|discriminate].
+  injection E as _ <-.
+  assert (Hs : Forall (fun a => Forall L (lv 0 a)) (tred_recursive_subst true mfix)).
+  { apply Forall_forall. intros a Ha. change (tred_recursive_subst true mfix) with (cwalk mfix #|mfix|) in Ha.
+    rewrite cwalk_seq in Ha. apply in_rev in Ha. apply in_map_iff in Ha as (j & <- & Hj). apply in_seq in Hj.
+    apply (cofix_leaves_L mfix i j HL). lia. }
+  assert (Hb : Forall L (lv (0 + #|tred_recursive_subst true mfix| + 0) (B.dbody df))).
+  { change (tred_recursive_subst true mfix) with (cwalk mfix #|mfix|). rewrite cwalk_seq, List.length_rev, length_map, length_seq.
+    rewrite lv_cofix in HL. inversion HL as [|? ? _ H1]; subst. inversion H1 as [|? ? _ H2]; subst.
+    apply Forall_app in H2 as [_ H3]. apply Forall_concat_map_inv in H3. apply nth_error_In in Edf.
+    rewrite Forall_forall in H3. specialize (H3 df Edf). apply Forall_app in H3 as [_ H4].
+    replace (0 + #|mfix| + 0) with (#|mfix| + 0) by lia. exact H4. }
+  exact (lv_subst lvl Σ L (B.dbody df) _ 0 0 Hs Hb).
+Qed.
+
+Theorem tcredex_leaves : forall t t', Forall L (lv 0 t) -> tcredex Σ t = Some t' -> Forall L (lv 0 t').
+Proof.
+  induction t using ast_ind; intros t' HL E; cbn [tcredex] in E; try discriminate.
+  - (* app *) rename t into f. change (tcredex Σ (T.tApp f args) = Some t') in E.
+    rewrite lv_app in HL. apply Forall_app in HL as [HLf HLa].
+    destruct (is_tfix f) eqn:Efx.
+    + destruct f; try discriminate. rewrite tcredex_app_fix in E.
+      destruct (fix_rel_t mfix idx); [|discriminate]. destruct (nth_error mfix idx) as [d|]; [|discriminate].
+      destruct (tgo Σ args (B.rarg d)) as [l'|] eqn:Eg; [|discriminate]. injection E as <-.
+      destruct (tgo_split Σ _ _ _ Eg) as (l1 & a & a' & l2 & [[[-> ->] _] Ea]).
+      rewrite lv_app. apply List.Forall_app; split; [exact HLf|].
+      apply Forall_concat_map_inv in HLa. apply Forall_app in HLa as [HL1 HL2]. inversion HL2 as [|? ? HLa' HL3]; subst.
+      apply Forall_concat_map_intro. apply List.Forall_app; split; [exact HL1|]. constructor; [|exact HL3].
+      apply Forall_app in H as [_ H]. inversion H as [|? ? IHa _]; subst. exact (IHa _ HLa' Ea).
+    + rewrite tcredex_app_nonfix in E by exact Efx.
+      destruct (tcredex Σ f) as [f'|] eqn:Ef; [|discriminate]. injection E as <-.
+      rewrite lv_mkApps. apply List.Forall_app; split; [exact (IHt _ HLf eq_refl)|exact HLa].
+  - (* case *) destruct (case_view Σ ci p brs); [|discriminate].
+    destruct (tcredex Σ t) as [c'|] eqn:Ec; [|discriminate]. injection E as <-.
+    rewrite lv_case in HL |- *. inversion HL as [|? ? K1 HL1]; subst. inversion HL1 as [|? ? K2 HL2]; subst.
+    constructor; [exact K1|]. constructor; [exact K2|].
+    apply Forall_app in HL2 as [P1 HL3]. apply Forall_app in HL3 as [P2 HL4]. apply Forall_app in HL4 as [P3 HL5].
+    apply Forall_app in HL5 as [P4 P5].
+    apply Forall_app in P5 as [P6 P7].
+    assert (P4' : Forall L (lv 0 c')) by eauto.
+    repeat (apply List.Forall_app; split); first [exact P1|exact P2|exact P3|exact P4'|exact P6|exact P7].
+  - (* proj *) rewrite lv_proj in HL. inversion HL as [|? ? K1 HL1]; subst. inversion HL1 as [|? ? K2 HL2]; subst.
+    destruct (tcofix_unf t) as [c'|] eqn:Eu.
+    + injection E as <-. rewrite lv_proj. constructor; [exact K1|]. constructor; [exact K2|].
+      destruct (tcofix_unf_inv _ _ Eu) as (mfix & idx & args & narg & fn & [[-> Ef] ->]).
+      rewrite lv_mkApps in HL2 |- *. apply Forall_app in HL2 as [HLc HLa]. apply List.Forall_app; split; [|exact HLa].
+      exact (unfold_leaves mfix idx narg fn HLc Ef).
+    + destruct (tcredex Σ t) as [c'|] eqn:Ec; [|discriminate]. injection E as <-.
+      rewrite lv_proj. constructor; [exact K1|]. constructor; [exact K2|]. eauto.
+Qed.
+
+End Leaves.
