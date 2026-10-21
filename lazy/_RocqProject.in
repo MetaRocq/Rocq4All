@@ -114,3 +114,4 @@ theories/ValueDriverCompleteC.v
 theories/ValueDriverCompleteC2.v
 theories/ValueDriverCompleteC3.v
 theories/ValueDriverComplete.v
+theories/ValueDriverEager.v
