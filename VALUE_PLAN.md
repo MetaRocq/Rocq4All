@@ -701,7 +701,19 @@ M-b's third-way lemma (no `msubst` replacement typing needed for it; M-b
 sites take the result as a conversion, as for `apply`, and discharge
 `env_lets` (vacuous on assumption telescopes, by the `inject` equation
 itself in `vtelescope`'s let step); `case_view`'s users get the closures
-under an `assumptions` premise.  **Fable review of v6.6: queued (Oct 26).**
+under an `assumptions` premise.  **v6.6.1 (V4''):** the premise
+`Forall2 holds env ts` becomes `env_holds P Γ Ξ env ts` (equal lengths,
+`holds` at Ξ's ASSUMPTION positions only).  Reason: at a let the value is
+`inject`'s thunk, which by `inject_holds` itself has only an origin
+(`holds bv u`, `u ≡ subst0 ts_rest b`), never `holds bv (subst0 ts_rest
+b)` as `subslet` forces `ts_i` — `vtelescope`'s let step was unprovable.
+Lets are covered by `env_lets` + `subslet`; the instance's `rs` is the
+held witnesses at assumptions and `subst0 rs_rest b` at lets.  Same
+pattern checked elsewhere: `closure_subst_holds` (its `holds_clos` only
+ever comes from `view_of` at `[vass …]`, `fix_context` or — since v6.6 —
+let-free case contexts) and `case_of` (`pparams`/`pindices` are argument
+lists, no let positions) are unaffected.  **Fable review of v6.6/v6.6.1:
+queued (Oct 26).**
 
 **Schedule of the M wave (with V3's remaining clauses and V4'):** three
 executors: (1) M-b (the longest); (2) M-a, then M-c, then M-e; (3) M-d,

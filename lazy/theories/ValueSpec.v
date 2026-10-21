@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.6)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.6.1)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -113,6 +113,11 @@
     asks for the predicate's and branches' closures only at let-free
     contexts (the driver answers [None] on let-bearing ones; PROVISIONAL,
     to revisit at Fable's review, 2026-10-26).
+    v6.6.1 (V4''): the environment is held at Ξ's ASSUMPTION positions
+    only ([env_holds]); at a let the value is [inject]'s thunk, which by
+    [inject_holds] itself has only an origin, never [holds] of
+    [subst0 ts_rest b], so v6.6's [Forall2] over all positions could not
+    be discharged by the driver's telescope walk.
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -575,14 +580,28 @@ Axiom load_holds : spec_env -> forall n Γ ts As P vs,
     its witness is exactly [subst0 rs b] and [rs] is a [subslet] of [Ξ]
     (the held value's own witness, only convertible to [subst0 ts b], is
     not used); the driver's telescope walk builds them so
-    ([vtelescope]), and the kernel too (`esubst_of_context`). *)
+    ([vtelescope]), and the kernel too (`esubst_of_context`).
+    v6.6.1 ([env_holds]): the values are held at Ξ's ASSUMPTION
+    positions only; a let's value is [inject]'s thunk, which has only an
+    origin ([holds] of a term convertible to [subst0 ts_rest b]), so
+    holding it at [subst0 ts_rest b] itself could not be discharged.  Let
+    positions are covered by [env_lets] + [subslet].  Satisfiable: the
+    instance builds [rs] from the last binder of [Ξ]: at an assumption
+    the held value's witness ([cumulSpec0]-convertible to [ts_i]), at a
+    let [subst0 rs_rest b] (the decode of [env_lets]' thunk); [rs] is a
+    [subslet] of [Ξ] (assumptions retyped by [typing_subst_congr], lets
+    exact) and [conv_subslet] to [ts]. *)
+Definition env_holds (P : prog) (Γ Ξ : context) (env : list value) (ts : list term) : Prop :=
+  #|env| = #|ts| /\
+  forall i d v t, nth_error Ξ i = Some d -> decl_body d = None ->
+    nth_error env i = Some v -> nth_error ts i = Some t -> holds P Γ v t.
+
 Definition env_lets (P : prog) (d : nat) (Ξ : context) (env : list value) : Prop :=
   forall i decl b, nth_error Ξ i = Some decl -> decl_body decl = Some b ->
     nth_error env i = inject P d (skipn (S i) env) (trans b).
 
 Axiom inject_holds : spec_env -> forall P Γ env ts Ξ t T v,
-  ctx_ok P Γ -> Forall2 (fun v t => holds P Γ v t) env ts ->
-  env_lets P #|Γ| Ξ env ->
+  ctx_ok P Γ -> env_holds P Γ Ξ env ts -> env_lets P #|Γ| Ξ env ->
   subslet Σ Γ ts Ξ -> typing Σ (Γ ,,, Ξ) t T ->
   inject P #|Γ| env (trans t) = Some v ->
   ∥ origin P Γ (subst0 ts t) (subst0 ts T) v ∥.
