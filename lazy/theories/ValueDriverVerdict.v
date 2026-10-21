@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * WP-V4: the verdict of the value-level driver
 
-    [vsound_at fuel] for every budget (by induction, from parts A, B, C),
+    [vsound_at fuel] for every budget (by induction, from parts A, B, C, D),
     and the acceptance theorem of [value_compare], with the statement of
     [TemplateConversionPositiveSoundness.template_direct_acceptance_sound]
     and the Section context of [TemplateConversionCompleteness]'s verdict
@@ -24,7 +24,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
   TemplateConversionSpine TemplateFixpointCompleteness PCUICSafeConversionComplete.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverSoundA
-  ValueDriverSoundB ValueDriverSoundC.
+  ValueDriverSoundB ValueDriverSoundC ValueDriverSoundD.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -34,6 +34,7 @@ Module Import D := ValueDriverSound L.
 Module A := ValueDriverSoundA L.
 Module B := ValueDriverSoundB L.
 Module C := ValueDriverSoundC L.
+Module SD := ValueDriverSoundD L.
 
 Section Levels.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
@@ -128,15 +129,16 @@ Record vsound_at (fuel : nat) : Prop := {
   vs_neutral : @lv_views cf Σ declarations P (vneutral declarations universes oracle P fuel);
   vs_frames : LF fuel;
   vs_args : @lv_args cf Σ declarations oracle P fuel;
-  vs_block : LB fuel
+  vs_block : LB fuel;
+  vs_singleton : @lv_singleton cf Σ declarations oracle P fuel
 }.
 
 Theorem vsound_all fuel : vsound_at fuel.
 Proof.
-  induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs finals rigids neutrals frames args blocks]].
+  induction fuel as [|n [reduces compares types tels eqapprs eqwhnfs finals rigids neutrals frames args blocks singles]].
   - constructor; hnf; intros; match reverse goal with H : _ = Some _ |- _ => cbn in H; discriminate H end.
   - constructor.
-    + exact (A.lv_reduce_step wfΣ hInj translated oracle P n reduces).
+    + exact (A.lv_reduce_step wfΣ hInj translated oracle P n reduces singles).
     + exact (A.lv_compare_step wfΣ hInj hNorm hComparison guards compatible translated oracle P n reduces compares eqapprs
         (B.vcompare_record_eta_sound wfΣ hInj translated oracle P n tels)).
     + exact (A.lv_types_step wfΣ hInj hNorm hComparison guards compatible oracle P n eqapprs).
@@ -149,6 +151,7 @@ Proof.
     + exact (C.lv_frames_step wfΣ hInj translated oracle P n reduces args frames).
     + exact (C.lv_args_step wfΣ hInj translated oracle P n reduces compares args).
     + exact (B.lv_block_step wfΣ hInj hNorm translated oracle P n compares types).
+    + exact (SD.lv_singleton_step wfΣ hInj translated oracle P n reduces types).
 Qed.
 End Levels.
 

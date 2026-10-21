@@ -341,7 +341,7 @@ Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) 
       | Some None => Some w
       | None => None
       end
-    else Some w   (* the singleton step: [vsingleton], not yet wired (plan §2.5) *)
+    else vsingleton n Γv w   (* the singleton step (plan §2.5) *)
   end
 
 (** The singleton step on an irrelevant case with one constructor, one
@@ -355,7 +355,13 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
   match fuel with
   | 0 => None
   | S n =>
-    match L.view P w with
+    (* the weak head again at this step's own fuel: [plug_holds] (VL5)
+       reads the frames of a value that is its own weak head at the plug's
+       fuel, and a weak head at a different fuel has only the same meaning
+       ([whnf_mono]); on a forced value this is il2's [force_val] returning
+       at once (the kernel's [whd_stack] is idempotent too) *)
+    let* w0 := L.whnf n P w in
+    match L.view P w0 with
     | (HCase ci u pars (Some inv) pn pred c [(names, b)], K) =>
       let* (md, id) := template_inductive declarations ci.(ci_ind) in
       match id.(Ast.Env.ind_relevance), id.(Ast.Env.ind_ctors), id.(Ast.Env.ind_kelim) with
@@ -750,6 +756,14 @@ Definition lv_reduce (fuel : nat) : Prop :=
   typing Σ Γ t A -> @L.holds cf Σ declarations P Γ v t ->
   vreduce declarations universes oracle P fuel Γv delta v = Some v' ->
   ∥ @L.origin cf Σ declarations P Γ t A v' ∥ /\ whnfd P v'.
+
+(** The singleton step on a weak head ([vsingleton], plan §2.5): its answer
+    is a weak head meaning a term convertible to the input's. *)
+Definition lv_singleton (fuel : nat) : Prop :=
+  forall Γ Γv t A w w', vctx_ok P Γv Γ ->
+  typing Σ Γ t A -> @L.holds cf Σ declarations P Γ w t -> whnfd P w ->
+  vsingleton declarations universes oracle P fuel Γv w = Some w' ->
+  ∥ @L.origin cf Σ declarations P Γ t A w' ∥ /\ whnfd P w'.
 
 Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
   forall Γ Γv A s r t u vA vt vu, vctx_ok P Γv Γ ->

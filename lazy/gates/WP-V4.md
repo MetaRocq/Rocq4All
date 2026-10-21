@@ -13,12 +13,28 @@
   - Spec finding (fixed in v6.6.1 by the coordinator): v6.6's `Forall2 holds env ts` over ALL positions could not be discharged at a let, since the injected let value has only an origin.
 - **`proj_type_typed`** exports `assumptions Ξ` (its Ξ is `smash_context` plus the record binder), so `env_lets` is vacuous there.
 
-**Part D (the singleton step, plan §2.5)**: `ValueDriverSoundD.v`, in progress. See the D section of this header when it lands.
+**Part D (the singleton step, plan §2.5), DONE** (`ValueDriverSoundD.v`): `lv_singleton_step n : lv_reduce n -> lv_neutrals (vtypes n) -> lv_singleton (S n)`, wired into `vreduce` at δ off and `vsound_all` (`vs_singleton`).
+- The block's `vsingleton` is the value copy of `template_case_step`'s `Irrelevant` branch:
+  - the guard compares `apply pred (pinv ++ [c])` with `apply pred (cindices ++ [cstr])` by `vtypes`, under the branch's fields; the field types are injected and pushed with `vctx_ok_push_origin`;
+  - the reduct is the branch closure at the projections built as `make_projections` builds them (motive = the field's type, relevance `Irrelevant`), injected over the generic telescope `gΘ` (params, indices, scrutinee); then `plug`, then `vreduce` again.
+- Proof route:
+  - The right guard side needs the predicate closure at `Γ ,,, fields`. It is read from `view_holds` on the lifted value (`holds_lift`), with a frames-uniqueness lemma `frames_lift_unique`.
+  - Witnesses are moved to the actual terms by `conv_subslet_pointwise` + `typing_subst_congr_list`.
+  - `irrelevant_iota_step_comparison_sound` on an `irrelevant_case_data` built in the proof; then `frames_congr` + `plug_holds`.
+- **Deviation:** `vsingleton (S n)` takes the weak head again at its own fuel (`L.whnf n P w`) before viewing and plugging.
+  - Reason: `plug_holds` needs `whnf n P v = Some v` at the plug's fuel, while the caller knows only `whnfd` at some fuel, and `whnf_mono` equates decodes, not values.
+  - On a forced value this is the identity in the instance (il2 `force_val`, kernel `whd_stack` idempotent).
+- LIMIT: `None` when `ind_params`, `ind_indices` or `cstr_args` contain lets.
+
+**Print Assumptions** of `template_direct_verdict_value` and `template_direct_acceptance_sound_value` (functor applied to a declared `L`):
+- exactly the 36 assumptions of `template_direct_verdict` (checked by `diff`);
+- plus the `L` fields `prog value load inject fresh whnf apply unfold1 view head plug fast decode ctx_ok holds holds_clos`;
+- and the clauses `holds_ctx holds_means ctx_ok_load ctx_ok_push holds_lift holds_conv_ctx load_holds inject_holds fresh_holds whnf_holds whnf_idem apply_holds closure_enter_holds closure_subst_holds unfold1_holds view_means view_holds plug_holds fast_decode`.
 
 **LIMITs (answer `None`; sound, incomplete):**
 - `FCase` and `FFix` frames.
 - Mismatched heads in `vneutral` (V5's `Some false`).
-- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4).
+- The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4); a stuck irrelevant case compared as a neutral head (`HCase` in `vneutral`), like `FCase`.
 - Case views with let-bearing predicate or branch contexts (v6.6's C4 extension).
 
 # WP-V4'' (spec v6.1) — status, supersedes the sections below where they differ

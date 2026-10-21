@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICProofSubstitution PCUICAnnotatedBeta.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete PCUICDeepNormal
-  PCUICContextSelfInstantiation PCUICConstructorObserver PCUICUnivSubstitutionConv PCUICInstConv.
+  PCUICContextSelfInstantiation PCUICConstructorObserver PCUICUnivSubstitutionConv PCUICInstConv PCUICWeakeningConv PCUICClosedConv.
 From MetaRocq.PCUIC Require Import PCUICInstDef.
 Local Open Scope sigma_scope.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
@@ -27,7 +27,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
   TemplateConversionPositive TemplateConversionEnvironment TemplateConversionContexts
   TemplateConversionCase TemplateConversionCaseSimulation PCUICConstructorType TemplateCaseTyping
-  PCUICCaseParameters TemplateCaseCompleteness.
+  PCUICCaseParameters TemplateCaseCompleteness TemplateConversionSingleton.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
@@ -690,6 +690,1251 @@ Qed.
 End GenericPredicate.
 
 End Generic.
+
+(** ** The step's toolkit *)
+
+Lemma mkApps_inj_len (x y : term) l l' : #|l| = #|l'| -> mkApps x l = mkApps y l' -> x = y.
+Proof.
+  induction l as [|a l ih] in x, y, l' |- *; destruct l' as [|b l']; cbn; try discriminate; [easy|].
+  intros len e. injection len as len. pose proof (ih _ _ _ len e) as h. now injection h.
+Qed.
+
+(** The frames of a held value determine its head: the head of a lifted
+    term under the same frames is the lifted head. *)
+Lemma frames_lift_unique {Γ Γ' x K t} (fr : frames_of Γ x K t) :
+  forall x' t' n k, frames_of Γ' x' K t' -> t' = lift n k t -> x' = lift n k x.
+Proof.
+  induction fr as [x|x vs args K t hvs fr ih|x p u pars s K t fr ih
+    |x fixapp na sA sB A B f K t hf fr ih|x ci p brs mdecl idecl pars pinvs pred brs' K t hd hc fr ih];
+    intros x' t' n k fr' e.
+  - inversion fr'; subst. reflexivity.
+  - inversion fr'; subst.
+    match goal with h : L.frames_of _ _ _ _ _ |- _ => pose proof (ih _ _ _ _ h eq_refl) as e end.
+    rw lift_mkApps in e. refine (mkApps_inj_len _ _ _ _ _ e).
+    match goal with h : Forall2 _ vs (map aa_arg ?a) |- _ =>
+      pose proof (l1 := Forall2_length hvs); pose proof (l2 := Forall2_length h) end.
+    rw !length_map in l1, l2 |- *. lia.
+  - inversion fr'; subst;
+    match goal with h : L.frames_of _ _ _ _ _ |- _ => pose proof (ih _ _ _ _ h eq_refl) as e end;
+    cbn in e; now injection e.
+  - inversion fr'; subst;
+    match goal with h : L.frames_of _ _ _ _ _ |- _ => pose proof (ih _ _ _ _ h eq_refl) as e end;
+    cbn in e; now injection e.
+  - inversion fr'; subst;
+    match goal with h : L.frames_of _ _ _ _ _ |- _ => pose proof (ih _ _ _ _ h eq_refl) as e end;
+    cbn in e; now injection e.
+Qed.
+
+(** Weakening a conversion by a context. *)
+Lemma cumul_lift_ctx {Γ Δ M N T}
+  (wf : wf_local Σ (Γ ,,, Δ)) (c : cumulSpec0 typing Σ Γ Conv M N T) :
+  cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| M) (lift0 #|Δ| N) (lift0 #|Δ| T).
+Proof.
+  pose proof (cl := typing_closed_context (wfΣ := wfΣ) (cumul_typing wfΣ _ Conv _ _ _ c).1).
+  exact (weakening_cumulSpec0 (wfΣ := wfΣ) (Γ := Γ) (Γ' := []) (Γ'' := Δ) wf cl c).
+Qed.
+
+Lemma ctx_ok_app {Γ Δ} :
+  L.ctx_ok declarations P Γ -> assumptions Δ -> L.ctx_ok declarations P (Γ ,,, Δ).
+Proof.
+  induction Δ as [|d Δ ih]; intros c a; [exact c|].
+  inversion a as [|? ? hd a']; subst.
+  destruct d as [na bd A s]. cbn in hd. subst bd.
+  exact (L.ctx_ok_push P (Γ ,,, Δ) na s A (ih c a')).
+Qed.
+
+Lemma assumptions_of_assumption_context Δ : assumption_context Δ -> assumptions Δ.
+Proof. induction 1; constructor; [reflexivity|assumption]. Qed.
+
+Lemma env_lets_assumptions d Ξ e : assumptions Ξ -> L.env_lets P d Ξ e.
+Proof.
+  intros a i decl b hn hb. apply nth_error_In in hn.
+  rw (proj1 (Forall_forall _ _) a decl hn) in hb. discriminate hb.
+Qed.
+
+(** The fresh levels of an assumption context entered at depth [#|Γ|]. *)
+Lemma holds_fresh_ctx {Γ Δ} :
+  L.ctx_ok declarations P Γ -> assumption_context Δ -> wf_local Σ (Γ ,,, Δ) ->
+  forall j, j < #|Δ| -> holds P (Γ ,,, Δ) (L.fresh P (#|Γ| + j)) (tRel (#|Δ| - 1 - j)).
+Proof.
+  intros c a. induction a as [|na s0 A Δ a ih]; intros wf j lt; cbn in lt; [lia|].
+  pose proof (wf0 := fst (All_local_env_tip wf)).
+  destruct (Nat.eq_dec j #|Δ|) as [->|ne].
+  - cbn [length]. replace (S #|Δ| - 1 - #|Δ|) with 0 by lia.
+    replace (#|Γ| + #|Δ|)%nat with #|Γ ,,, Δ| by (rw app_context_length; lia).
+    exact (L.fresh_holds P (Γ ,,, Δ) na s0 A (ctx_ok_app c (assumptions_of_assumption_context _ a)) wf).
+  - pose proof (h := ih wf0 j ltac:(lia)).
+    pose proof (h1 := holds_lift1 wfΣ hInj translated P h wf). cbn [lift] in h1.
+    simpl in h1. cbn [length]. replace (S #|Δ| - 1 - j)%nat with (S (#|Δ| - 1 - j))%nat by lia.
+    exact h1.
+Qed.
+
+(** Pointwise conversions of an instance of an assumption context to
+    witnesses: the two instances are related ([conv_subslet]). *)
+Lemma conv_subslet_pointwise {Γ Δ s ws} :
+  assumption_context Δ -> wf_local Σ (Γ ,,, Δ) -> subslet Σ Γ s Δ ->
+  All2 (fun a w => ∑ B, cumulSpec0 typing Σ Γ Conv a w B) s ws ->
+  conv_subslet (Σ := Σ) Γ s ws Δ.
+Proof.
+  induction Δ as [|d Δ ih] in s, ws |- *; intros a wf sl rel.
+  - depelim sl. depelim rel. constructor.
+  - assert (a' : assumption_context Δ) by now inversion a.
+    assert (hd : decl_body d = None) by now inversion a.
+    destruct d as [na bd A s0]. cbn in hd. subst bd.
+    depelim sl. depelim rel.
+    match goal with h : ∑ B, cumulSpec0 _ _ _ _ t ?y B |- _ => destruct h as [B c] end.
+    specialize (ih s1 l' a').
+    pose proof (wf0 := fst (All_local_env_tip wf)).
+    pose proof (hA := unlift_TypUniv (All_local_env_tip wf).2). cbn in hA.
+    pose proof (rest := ih wf0 sl rel).
+    pose proof (wfΓ := fst (All_local_env_app_inv wf)).
+    pose proof (c' := conv_retarget (wfΣ := wfΣ) c t0).
+    pose proof (hw := (cumul_typing wfΣ _ Conv _ _ _ c').2).
+    pose proof (cT := typing_subst_congr_list (wfΣ := wfΣ) wfΓ rest hA). cbn [subst] in cT.
+    refine (conv_subslet_ass Γ Δ _ _ na s0 A t y rest t0 _ c').
+    exact (typing_conv_type wfΣ hw cT).
+Qed.
+
+Lemma Forall2_of_nth {X Y} (R : X -> Y -> Prop) (l : list X) (l' : list Y) :
+  #|l| = #|l'| -> (forall k a b, nth_error l k = Some a -> nth_error l' k = Some b -> R a b) -> Forall2 R l l'.
+Proof.
+  induction l as [|a l ih] in l' |- *; destruct l' as [|b l']; cbn; try discriminate; intros len h.
+  - constructor.
+  - constructor; [exact (h 0 a b eq_refl eq_refl)|].
+    apply ih; [lia|]. intros k a' b'. exact (h (S k) a' b').
+Qed.
+
+(** Substituting the variables themselves is the identity. *)
+Lemma subst_rels_id m k t : closedn (k + m) t -> subst (map tRel (seq 0 m)) k t = t.
+Proof.
+  intro cl. rw subst_inst_aux. transitivity (inst ids t); [|apply subst_ids].
+  apply (inst_ext_closed _ _ (k + m)); [|exact cl].
+  intros x hx. unfold up, subst_fn. destruct (k <=? x) eqn:le; [|reflexivity].
+  apply Nat.leb_le in le.
+  rw nth_error_map (nth_error_seq_lt 0 m (x - k) ltac:(lia)). cbn. unfold ids. f_equal. lia.
+Qed.
+
+Lemma rev_map_seq {X} (f : nat -> X) m :
+  List.rev (map f (seq 0 m)) = map (fun i => f (m - 1 - i)%nat) (seq 0 m).
+Proof.
+  induction m as [|m ih]; [reflexivity|].
+  transitivity (List.rev (map f (seq 0 m ++ [(0 + m)%nat]))); [now rw -seq_S|].
+  rw map_app rev_app_distr ih. cbn [map List.rev app seq].
+  rw -seq_shift map_map. replace (S m - 1 - 0)%nat with m by lia. f_equal.
+  apply map_ext. intro i. f_equal. lia.
+Qed.
+
+Lemma vrels_rev m off : vrels m off = List.rev (map (fun j => Ast.tRel (off + j)) (seq 0 m)).
+Proof.
+  unfold vrels. rw (rev_map_seq (fun j => Ast.tRel (off + j)) m). apply map_ext_in.
+  intros i hi. apply in_seq in hi. f_equal. lia.
+Qed.
+
+Lemma nth_error_vfresh_env_rev d o i :
+  i < o -> nth_error (vfresh_env P d o) i = Some (L.fresh P (d + (o - 1 - i))).
+Proof.
+  intro lt. unfold vfresh_env.
+  pose proof (e := nth_error_rev (map (fun j => L.fresh P (d + j)) (seq 0 o)) (o - 1 - i)
+    ltac:(rw length_map length_seq; lia)).
+  rw length_map length_seq in e. replace (o - S (o - 1 - i))%nat with i in e by lia.
+  rw -e nth_error_map (nth_error_seq_lt 0 o (o - 1 - i) ltac:(lia)). reflexivity.
+Qed.
+
+Lemma vfresh_env_length d o : #|vfresh_env P d o| = o.
+Proof. unfold vfresh_env. now rw List.length_rev length_map length_seq. Qed.
+
+(** An open term of a parameter-instantiated assumption telescope [Δ0 ,,, R]
+    injected under the fresh levels of [R] and the parameters' values:
+    its value means the term at the actual parameters (origin). *)
+Lemma inject_inst {Γ pars pparams Δ0 R t T v} :
+  L.ctx_ok declarations P Γ ->
+  Forall2 (fun v a => holds P Γ v a) pars pparams ->
+  assumption_context Δ0 -> assumption_context R ->
+  wf_local Σ (Δ0 ,,, R) ->
+  ctx_inst (typing Σ) Γ pparams (List.rev Δ0) ->
+  wf_local Σ (Γ ,,, subst_context (List.rev pparams) 0 R) ->
+  typing Σ (Δ0 ,,, R) t T ->
+  L.inject P (#|Γ| + #|R|) (vfresh_env P #|Γ| #|R| ++ List.rev pars) (trans t) = Some v ->
+  ∥ ∑ T', origin P (Γ ,,, subst_context (List.rev pparams) 0 R) (subst (List.rev pparams) #|R| t) T' v ∥.
+Proof.
+  intros cok held a0 aR wΞ inst wΓ' ty inj.
+  set (R' := subst_context (List.rev pparams) 0 R) in *.
+  pose proof (wΓ := fst (All_local_env_app_inv wΓ')).
+  assert (aR' : assumption_context R') by exact (assumption_context_subst_ctx (List.rev pparams) 0 R aR).
+  assert (lenR : #|R'| = #|R|) by (unfold R'; now rw subst_context_length).
+  pose proof (lenp := ctx_inst_length inst).
+  rw context_assumptions_rev (context_assumptions_context a0) in lenp.
+  pose proof (walk := inst_self_walk a0 aR wΞ wΓ inst wΓ').
+  pose proof (wΓ'Ξ := weaken_wf_local (wfΣ := wfΣ) (Γ ,,, R') wΓ' wΞ).
+  pose proof (sl := ctx_inst_subslet_assum wΓ'Ξ (assumption_context_app_ctx _ _ a0 aR) walk).
+  rw rev_app_distr (rev_to_extended_list_assum _ aR') lenR in sl.
+  assert (cok' : L.ctx_ok declarations P (Γ ,,, R')) by exact (ctx_ok_app cok (assumptions_of_assumption_context _ aR')).
+  assert (envh : Forall2 (fun v a => holds P (Γ ,,, R') v a)
+    (vfresh_env P #|Γ| #|R| ++ List.rev pars) (map tRel (seq 0 #|R|) ++ List.rev (map (lift0 #|R|) pparams))).
+  { apply Forall2_app.
+    - apply Forall2_of_nth; [now rw vfresh_env_length length_map length_seq|].
+      intros k x y hx hy.
+      assert (lt : k < #|R|) by (apply nth_error_Some_length in hy; now rw length_map length_seq in hy).
+      rw nth_error_vfresh_env_rev in hx; [exact lt|]. injection hx as <-.
+      rw nth_error_map (nth_error_seq_lt 0 #|R| k lt) in hy. injection hy as <-.
+      pose proof (h := holds_fresh_ctx cok aR' wΓ' (#|R| - 1 - k) ltac:(lia)).
+      rw lenR in h. replace (#|R| - 1 - (#|R| - 1 - k))%nat with k in h by lia. exact h.
+    - rw -map_rev. apply Forall2_map_right. apply Forall2_rev.
+      eapply Forall2_impl; [exact held|]. intros x y h.
+      rw -lenR. exact (L.holds_lift env P Γ R' x y h (assumptions_of_assumption_context _ aR') wΓ'). }
+  pose proof (ty' := weaken_ctx (wfΣ := wfΣ) (Γ ,,, R') wΓ' ty).
+  replace (#|Γ| + #|R|)%nat with #|Γ ,,, R'| in inj by (rw app_context_length; lia).
+  destruct (L.inject_holds env P (Γ ,,, R') _ _ (Δ0 ,,, R) t T v cok'
+    (env_holds_of_Forall2 P _ _ _ _ envh)
+    (env_lets_assumptions _ _ _ (assumptions_of_assumption_context _ (assumption_context_app_ctx _ _ a0 aR)))
+    sl ty' inj) as [o].
+  rw (subst_params_vars pparams #|R| t) in o.
+  { pose proof (cl := subject_closed (wfΣ := wfΣ) ty). rw app_context_length in cl.
+    rw lenp. exact cl. }
+  constructor. eexists. exact o.
+Qed.
+
+(** The declarations a typed case reads (as [annotated_case_parts]), at a
+    given declaration. *)
+Lemma case_parts_at {Γ ci p c brs B mdecl idecl} :
+  typing Σ Γ (tCase ci p c brs) B -> declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) (tSort p.(psort)) ×
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ×
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl p.(pindices)
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ×
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) mdecl idecl
+    (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) brs.
+Proof.
+  intros ht hd.
+  destruct (ComputationalSoundness.annotated_case_parts ht) as [ps [md [id [hd' [hp [hc [hs hb]]]]]]].
+  assert (md = mdecl /\ id = idecl) as [-> ->].
+  { pose proof hd as hg. pose proof hd' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  assert (eps : p.(psort) = ps) by (destruct hs; assumption). rw eps.
+  exact (hp, (hc, (hs, hb))).
+Qed.
+
+(** The predicate context instantiated at the indices and scrutinee. *)
+Lemma case_pred_subslet {Γ ci p c brs B mdecl idecl} :
+  typing Σ Γ (tCase ci p c brs) B -> declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  subslet Σ Γ (List.rev (p.(pindices) ++ [c])) (case_predicate_context ci.(ci_ind) mdecl idecl p) ×
+  context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p) (p.(pindices) ++ [c])
+    (List.rev (p.(pindices) ++ [c])).
+Proof.
+  intros ht hd a.
+  destruct (case_parts_at ht hd) as [hp [hc [hs hb]]].
+  pose proof (hi := case_predicate_ctx_inst (wfΣ := wfΣ) (typing_wf_local hc) hd hs hc).
+  pose proof (wp := typing_wf_local hp).
+  split; [exact (ctx_inst_subslet_assum wp a hi)|].
+  pose proof (len := ctx_inst_length hi).
+  rw context_assumptions_rev (context_assumptions_context a) in len.
+  exact (context_subst_assumption_context _ _ a (eq_sym len)).
+Qed.
+
+(** The guard's left side: the return clause at the stored indices and
+    the scrutinee ([closure_subst_holds]), a term convertible to the case's
+    result type ([case_type_beta]). *)
+Lemma guard_left n {Γ ci p c0 brs B mdecl idecl pars inv pred brs' c vl} :
+  typing Σ Γ (tCase ci p c0 brs) B -> declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  @L.case_of cf Σ declarations P Γ ci p brs mdecl idecl pars inv pred brs' -> holds P Γ c c0 ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  L.apply n P pred (inv ++ [c]) = Some vl ->
+  ∥ ∑ ul, holds P Γ vl ul ×
+    cumulSpec0 typing Σ Γ Conv (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p p.(pindices) c0)
+      ul (tSort p.(psort)) ∥.
+Proof.
+  intros ht hd [hpars [hinv [hclos _]]] hc0 a ap.
+  destruct (case_parts_at ht hd) as [hp [hc [hs hb]]].
+  destruct (case_pred_subslet ht hd a) as [sl cs].
+  pose proof (beta := case_type_beta (wfΣ := wfΣ) hd hp hs hc cs).
+  pose proof (ty := (cumul_typing wfΣ _ Conv _ _ _ beta).2).
+  destruct (L.closure_subst_holds env n P Γ _ pred p.(preturn) (inv ++ [c]) (p.(pindices) ++ [c0]) _ vl
+    (hclos (assumptions_of_assumption_context _ a))
+    (Forall2_app hinv (Forall2_cons _ _ hc0 (Forall2_nil _))) sl ty ap) as [[ul [hul cul]]].
+  exact (sq (ul; (hul, value_trans_chain wfΣ beta cul))).
+Qed.
+
+(** The let-freeness test, read on PCUIC contexts. *)
+Lemma vno_lets_trans Δ : vno_lets (trans_local Δ) = true -> assumption_context Δ.
+Proof.
+  induction Δ as [|[na [b|] A s0] Δ ih]; cbn; [constructor|discriminate|].
+  intro h. constructor. exact (ih h).
+Qed.
+
+Lemma vno_lets_mapi_rec (f : nat -> Ast.term -> Ast.term) (Δ : Ast.Env.context) k :
+  vno_lets (mapi_rec (fun i d => TemplateBasicAst.map_decl (f i) d) Δ k) = vno_lets Δ.
+Proof.
+  unfold vno_lets. induction Δ as [|d Δ ih] in k |- *; [reflexivity|]. cbn.
+  destruct d as [na [b|] A]; cbn; [reflexivity|]. apply ih.
+Qed.
+
+Lemma vno_lets_abstract kn ninds base u Δ :
+  vno_lets (abstract_block_context kn ninds base u Δ) = vno_lets Δ.
+Proof.
+  unfold abstract_block_context, mapi.
+  exact (vno_lets_mapi_rec (fun i => abstract_inductive_block kn ninds (base + (Nat.pred #|Δ| - i)) u) Δ 0).
+Qed.
+
+(** The field types the guard enters ([vfield_types]): each injected at
+    its own depth, held at a term convertible to the field's type. *)
+Lemma vfield_types_ok {Γ Γv pars pparams Δ0 R tys} :
+  vctx_ok P Γv Γ -> Forall2 (fun v a => holds P Γ v a) pars pparams ->
+  assumption_context Δ0 -> assumption_context R -> wf_local Σ (Δ0 ,,, R) ->
+  ctx_inst (typing Σ) Γ pparams (List.rev Δ0) ->
+  wf_local Σ (Γ ,,, subst_context (List.rev pparams) 0 R) ->
+  vfield_types P #|Γv| pars (trans_local R) = Some tys ->
+  vctx_ok P (tys ++ Γv) (Γ ,,, subst_context (List.rev pparams) 0 R).
+Proof.
+  intros ok held a0. induction R as [|d R ih] in tys |- *; intros aR wΞ inst wΓ' computed.
+  - cbn in computed. injection computed as <-. exact ok.
+  - assert (aR' : assumption_context R) by now inversion aR.
+    assert (hb : decl_body d = None) by now inversion aR.
+    destruct d as [na bd A s0]. cbn in hb. subst bd.
+    cbn [trans_local map vfield_types] in computed.
+    change (map trans_decl R) with (trans_local R) in computed.
+    cbn [TemplateBasicAst.decl_type trans_decl BasicAst.decl_type] in computed.
+    rw trans_local_length (proj1 (proj2 ok)) in computed.
+    destruct (L.inject P _ _ (trans A)) as [ty|] eqn:inj; [|discriminate].
+    destruct (vfield_types P #|Γ| pars (trans_local R)) as [rest|] eqn:more; [|discriminate].
+    injection computed as <-.
+    rw subst_context_snoc0 in wΓ'.
+    pose proof (wΓ0 := fst (All_local_env_tip wΓ')).
+    pose proof (hA := unlift_TypUniv (All_local_env_tip wΞ).2). cbn in hA.
+    pose proof (hA' := unlift_TypUniv (All_local_env_tip wΓ').2). cbn in hA'.
+    rw -(proj1 (proj2 ok)) in more.
+    pose proof (okR := ih rest aR' (fst (All_local_env_tip wΞ)) inst wΓ0 more).
+    destruct (inject_inst (proj1 ok) held a0 aR'
+      (fst (All_local_env_tip wΞ)) inst wΓ0 hA inj) as [[T' [U [hU cU]]]].
+    pose proof (cU' := conv_retarget (wfΣ := wfΣ) cU hA').
+    rw subst_context_snoc0. cbn [subst_decl map_decl vass decl_name decl_body decl_type decl_sort] in wΓ' |- *.
+    exact (vctx_ok_push_origin wfΣ hInj translated P okR hU cU' wΓ').
+Qed.
+
+(** ** The canonical constructor node at given parameters (the Generic
+    section's [g_cstr_typing], at any context and parameters) *)
+Section Inst.
+Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
+  {cd : constructor_body} {u : Instance.t}
+  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  (hu : consistent_instance_ext Σ md.(ind_universes) u)
+  (hpa : assumption_context md.(ind_params)) (haa : assumption_context cd.(cstr_args))
+  {Γ0 : context} {pars0 : list term} (wΓ0 : wf_local Σ Γ0)
+  (pinst : ctx_inst (typing Σ) Γ0 pars0 (List.rev md.(ind_params)@[u])).
+
+Definition icanon := inst_case_context pars0 u (cstr_branch_context ci.(ci_ind) md cd).
+Definition icidx := map (subst (List.rev pars0) #|cd.(cstr_args)|)
+  (map (expand_lets_k (ind_params md)@[u] #|cd.(cstr_args)|) (map (subst_instance u) cd.(cstr_indices))).
+Definition icstr := tConstruct ci.(ci_ind) 0 u (map (lift0 #|cd.(cstr_args)|) pars0 ++ to_extended_list cd.(cstr_args)).
+
+Lemma i_pars_length : #|pars0| = #|md.(ind_params)|.
+Proof.
+  pose proof (len := ctx_inst_length pinst).
+  rw context_assumptions_rev context_assumptions_subst_instance (context_assumptions_context hpa) in len.
+  exact len.
+Qed.
+
+Lemma i_cstr_tel_wf : wf_local Σ (Γ0 ,,, (ind_params md)@[u] ,,, (cstr_args cd)@[u]).
+Proof.
+  pose proof (w := conv_boundary_cstr_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil hd hu).
+  rw app_context_nil_l in w.
+  pose proof (w' := weaken_wf_local (wfΣ := wfΣ) Γ0 wΓ0 w).
+  unfold cstr_telescope in w'. now rw app_context_assoc in w'.
+Qed.
+
+Lemma i_canon_wf : wf_local Σ (Γ0 ,,, icanon).
+Proof. exact (recovered_declaration_context_wf wfΣ pinst i_cstr_tel_wf). Qed.
+
+Lemma i_cstr_typing : typing Σ (Γ0 ,,, icanon) icstr
+  (tInd ci.(ci_ind) u (map (lift0 #|cd.(cstr_args)|) pars0 ++ icidx)).
+Proof.
+  pose proof (wtel := conv_boundary_cstr_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil hd hu).
+  rw app_context_nil_l in wtel. unfold cstr_telescope in wtel.
+  pose proof (walk := inst_self_walk (projection_assumption_context_instance u _ hpa)
+    (projection_assumption_context_instance u _ haa) wtel wΓ0 pinst).
+  assert (canon : icanon = subst_context (List.rev pars0) 0 (cd.(cstr_args))@[u]).
+  { unfold icanon, inst_case_context, cstr_branch_context.
+    now rw (expand_lets_ctx_assumption_context _ _ hpa). }
+  pose proof (wI := i_canon_wf). rw canon in wI.
+  specialize (walk wI).
+  rw subst_instance_length /to_extended_list to_extended_list_k_subst
+    PCUICLiftSubst.map_subst_instance_to_extended_list_k in walk.
+  pose proof (ty := type_Construct Σ _ ci.(ci_ind) 0 u _ md id cd wI hd hu walk).
+  rw -canon in ty. unfold icstr.
+  rw (ComputationalSoundness.cstr_node_type_aligned _ _ _ _ _ _) in ty.
+  { rw length_map (context_assumptions_context hpa). exact i_pars_length. }
+  rw (cstr_node_indices_canonical hd hpa haa i_pars_length) in ty.
+  exact ty.
+Qed.
+
+Lemma i_conclusion : typing Σ (Γ0 ,,, icanon)
+  (tInd ci.(ci_ind) u (map (lift0 #|cd.(cstr_args)|) pars0 ++ icidx)) (tSort id.(ind_sort)@[u]).
+Proof. exact (recovered_branch_conclusion wfΣ wΓ0 hd hu pinst). Qed.
+
+End Inst.
+
+(** The case head read again after weakening by [Δ]: the same view is the
+    view of the lifted term, whose case node is the renamed one. *)
+Lemma lifted_case_view {Γ Δ w t n0 ci u pars inv pn pred c brs K p c0 brs0} :
+  holds P Γ w t -> L.whnf n0 P w = Some w ->
+  L.view P w = (HCase ci u pars (Some inv) pn pred c brs, K) ->
+  frames_of Γ (tCase ci p c0 brs0) K t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  ∥ ∑ brs1 mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+    @L.case_of cf Σ declarations P (Γ ,,, Δ) ci (rename_predicate (lift_renaming #|Δ| 0) p) brs1
+      mdecl idecl pars inv pred brs ∥.
+Proof.
+  intros held fixed vw fr a wf.
+  pose proof (held' := L.holds_lift env P Γ Δ w t held a wf).
+  destruct (case_view held' fixed vw) as [[p' [c0' [brs0' [mdecl [idecl [B' [_ [_ [_ [hd [hc [_ [_ fr']]]]]]]]]]]]]].
+  pose proof (e := frames_lift_unique fr _ _ _ _ fr' eq_refl).
+  rw lift_rename in e. cbn [rename] in e. injection e as ep ec eb.
+  rw -ep. exact (sq (brs0'; (mdecl; (idecl; (hd, hc))))).
+Qed.
+
+(** Pointwise origins, collected under one squash. *)
+Lemma squash_origins {Γ vs ts} :
+  Forall2 (fun v a => ∥ ∑ T, origin P Γ a T v ∥) vs ts ->
+  ∥ ∑ ws, Forall2 (fun v w => holds P Γ v w) vs ws ×
+    All2 (fun a w => ∑ T, cumulSpec0 typing Σ Γ Conv a w T) ts ws ∥.
+Proof.
+  induction 1 as [|v a vs ts [[T [w [hw cw]]]] _ [[ws [hws cws]]]].
+  - exact (sq ([]; (Forall2_nil _, All2_nil))).
+  - exact (sq (w :: ws; (Forall2_cons _ _ hw hws, All2_cons (T; cw) cws))).
+Qed.
+
+Lemma assumption_context_lift_ctx n k Δ : assumption_context Δ -> assumption_context (lift_context n k Δ).
+Proof. exact (assumption_context_lift_context n k Δ). Qed.
+
+(** The guard's right side: the return clause, read at the weakened
+    context, at the constructor's indices and the constructor applied to
+    the fields; a term convertible to the branch's declared type. *)
+Lemma guard_right n {Γ ci p c0 brs B mdecl idecl cdecl br pars inv pred brs1 brs' idx cstr vr} :
+  typing Σ Γ (tCase ci p c0 brs) B ->
+  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  assumption_context mdecl.(ind_params) -> assumption_context cdecl.(cstr_args) ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br (case_motive predctx p) 0 cdecl in
+  let k := #|cdecl.(cstr_args)| in
+  let indices := map (subst (List.rev p.(pparams)) k)
+    (map (expand_lets_k (ind_params mdecl)@[p.(puinst)] k) (map (subst_instance p.(puinst)) cdecl.(cstr_indices))) in
+  let cstrapp := tConstruct ci.(ci_ind) 0 p.(puinst) (map (lift0 k) p.(pparams) ++ to_extended_list cdecl.(cstr_args)) in
+  @L.case_of cf Σ declarations P (Γ ,,, cbty.1) ci (rename_predicate (lift_renaming #|cbty.1| 0) p) brs1
+    mdecl idecl pars inv pred brs' ->
+  Forall2 (fun v a => ∥ ∑ T, origin P (Γ ,,, cbty.1) a T v ∥) idx indices ->
+  ∥ ∑ T, origin P (Γ ,,, cbty.1) cstrapp T cstr ∥ ->
+  L.apply n P pred (idx ++ [cstr]) = Some vr ->
+  ∥ ∑ ur, holds P (Γ ,,, cbty.1) vr ur × cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv cbty.2 ur (tSort p.(psort)) ∥.
+Proof.
+  intros ht hd hbr hpa haa apred predctx cbty k indices cstrapp hcase hidx hcstr ap.
+  destruct (case_parts_at ht (proj1 hd)) as [hp [hc [hs hb]]].
+  pose proof hs as hs0. destruct hs0 as [_ wfpred cons _ cache _ _ _ _ _ _ _].
+  pose proof (pinst := template_case_parameters wfΣ (proj1 hd) hs).
+  pose proof (wΓ := typing_wf_local hc).
+  assert (cbeq : cbty.1 = inst_case_context p.(pparams) p.(puinst) br.(bcontext)).
+  { unfold cbty. rw case_branch_type_fst (case_branch_context_eq hbr). reflexivity. }
+  pose proof (wcb := recovered_constructor_context_wf wfΣ (p := p) wΓ hd cons pinst hbr).
+  change (wf_local Σ (Γ ,,, cbty.1)) in wcb.
+  assert (lencb : #|cbty.1| = k).
+  { rw cbeq inst_case_context_length (All2_length hbr) cstr_branch_context_length. reflexivity. }
+  assert (alpha : eq_context_upto_names (Γ ,,, icanon (ci := ci) (md := mdecl) (cd := cdecl) (u := p.(puinst)) (pars0 := p.(pparams)))
+      (Γ ,,, cbty.1)).
+  { rw cbeq. apply All2_app; [|reflexivity]. apply inst_case_context_alpha. now symmetry. }
+  pose proof (concl := typing_alpha_context alpha wcb (i_conclusion hd cons wΓ pinst)).
+  pose proof (tcstr := typing_alpha_context alpha wcb (i_cstr_typing hd cons hpa haa wΓ pinst)).
+  replace #|cdecl.(cstr_args)| with #|cbty.1| in concl, tcstr by exact lencb.
+  pose proof (walk := reconstructed_branch_spine wfΣ (Γ := Γ) (p := p) (Δ := cbty.1)
+    (proj1 hd) wfpred cons cache (typing_wf_local hp) wcb concl tcstr).
+  rw lencb in walk.
+  (* the beta step to the branch type *)
+  set (Δ := lift_context k 0 predctx) in *.
+  assert (aΔ : assumption_context Δ) by exact (assumption_context_lift_ctx _ _ _ apred).
+  pose proof (wΔ := weakening_wf_local (Γ'' := cbty.1) (typing_wf_local hp) wcb).
+  rw lencb in wΔ. change (wf_local Σ (Γ ,,, cbty.1 ,,, Δ)) in wΔ.
+  pose proof (ht' := weakening_typing (wfΣ := wfΣ) (Γ' := predctx) (Γ'' := cbty.1) wcb hp).
+  rw lencb in ht'. change (lift k #|predctx| (tSort p.(psort))) with (tSort p.(psort)) in ht'.
+  change (typing Σ (Γ ,,, cbty.1 ,,, Δ) (lift k #|predctx| p.(preturn)) (tSort p.(psort))) in ht'.
+  assert (hS : typing Σ (Γ ,,, cbty.1 ,,, Δ) (tSort p.(psort)) (tSort (Sort.super p.(psort)))).
+  { apply type_Sort; [exact wΔ|exact (typing_wf_sort wfΣ hp)]. }
+  destruct (annotated_beta_telescope (wfΣ := wfΣ) walk ht' hS) as [τ [hτ beta]].
+  apply make_context_subst_spec in hτ. rw List.rev_involutive in hτ.
+  pose proof (len := ctx_inst_length walk).
+  rw context_assumptions_rev (context_assumptions_context aΔ) in len.
+  rw (context_subst_fun hτ (context_subst_assumption_context _ _ aΔ (eq_sym len))) in beta.
+  assert (eright : mkApps (it_mkLambda_or_LetIn Δ (tSort p.(psort)) (Sort.super p.(psort)) (lift k #|predctx| p.(preturn)))
+      (app_spine Δ (Sort.super p.(psort)) (tSort p.(psort)) (indices ++ [cstrapp])) = cbty.2).
+  { unfold cbty, case_branch_type, case_branch_type_gen, case_motive. cbn -[lift_context app_spine].
+    rw lift_it_mkLambda_or_LetIn Nat.add_0_r. reflexivity. }
+  rw eright in beta. cbn [subst] in beta.
+  (* the closure, read at the weakened context *)
+  destruct hcase as [_ [_ [hclos _]]].
+  assert (eΔ : case_predicate_context ci.(ci_ind) mdecl idecl (rename_predicate (lift_renaming #|cbty.1| 0) p) = Δ).
+  { rw -(rename_case_predicate_context (wfΣ := wfΣ) (proj1 hd) wfpred) rename_context_lift_context lencb. reflexivity. }
+  assert (eret : (rename_predicate (lift_renaming #|cbty.1| 0) p).(preturn) = lift k #|predctx| p.(preturn)).
+  { cbn. rw lift_rename shiftn_lift_renaming Nat.add_0_r lencb.
+    unfold predctx. now rw (case_predicate_context_length (ci := ci) wfpred). }
+  rw eΔ eret in hclos. specialize (hclos (assumptions_of_assumption_context _ aΔ)).
+  (* the witnesses *)
+  destruct (squash_origins hidx) as [[ws [hws cws]]].
+  destruct hcstr as [[Tc [wc [hwc cwc]]]].
+  pose proof (wΓ' := wcb).
+  assert (slτ : subslet Σ (Γ ,,, cbty.1) (List.rev (indices ++ [cstrapp])) Δ)
+    by exact (ctx_inst_subslet_assum wΔ aΔ walk).
+  assert (rel : All2 (fun a w => ∑ T, cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv a w T)
+      (List.rev (indices ++ [cstrapp])) (List.rev (ws ++ [wc]))).
+  { apply All2_rev. apply All2_app; [exact cws|]. constructor; [exact (Tc; cwc)|constructor]. }
+  pose proof (csl := conv_subslet_pointwise aΔ wΔ slτ rel).
+  pose proof (congr := typing_subst_congr_list (wfΣ := wfΣ) wΓ' csl ht'). cbn [subst] in congr.
+  pose proof (tyr := (cumul_typing wfΣ _ Conv _ _ _ congr).2).
+  destruct (L.closure_subst_holds env n P (Γ ,,, cbty.1) Δ pred _ (idx ++ [cstr]) (ws ++ [wc]) _ vr hclos
+    (Forall2_app hws (Forall2_cons _ _ hwc (Forall2_nil _))) (conv_subslet_right csl) tyr ap) as [[ur [hur cur]]].
+  exact (sq (ur; (hur, value_trans_chain wfΣ beta (value_trans_chain wfΣ congr cur)))).
+Qed.
+
+(** ** The projections of the reduct *)
+
+Lemma make_projections_ctx_len ci c pp pi u pctx bctx ctx ctx' args :
+  #|ctx| = #|ctx'| ->
+  make_projections ci c pp pi u pctx bctx ctx args = make_projections ci c pp pi u pctx bctx ctx' args.
+Proof.
+  intro e. induction args as [|[na [b|] A s0] args ih]; cbn; [reflexivity|exact ih|]. now rw ih e.
+Qed.
+
+(** A substitution commutes with the projections it is applied to. *)
+Lemma subst_make_projections ts k ci c pp pi u pctx bctx ctx args :
+  assumption_context args -> #|args| <= #|ctx| -> #|ctx| <= #|bctx| ->
+  map (subst ts k) (make_projections ci c pp pi u pctx bctx ctx args) =
+  make_projections ci (subst ts k c) (map (subst ts k) pp) (map (subst ts k) pi) u pctx bctx ctx
+    (subst_context ts k args).
+Proof.
+  induction args as [|d args ih]; intros a l1 l2; [reflexivity|].
+  assert (a' : assumption_context args) by now inversion a.
+  assert (hb : decl_body d = None) by now inversion a.
+  destruct d as [na bd A s0]. cbn in hb. subst bd.
+  cbn [length] in l1.
+  assert (eret : subst ts (#|pctx| + k) (lift0 #|pctx| (subst0 (make_projections ci c pp pi u pctx bctx ctx args)
+      (expand_lets args A))) =
+    lift0 #|pctx| (subst0 (make_projections ci (subst ts k c) (map (subst ts k) pp) (map (subst ts k) pi) u pctx
+      bctx ctx (subst_context ts k args)) (expand_lets (subst_context ts k args) (subst ts (#|args| + k) A)))).
+  { rw (expand_lets_assumption_context args A a').
+    rw (expand_lets_assumption_context (subst_context ts k args) _ (assumption_context_subst_ctx _ _ _ a')).
+    rw Nat.add_comm -commut_lift_subst_rec; [lia|].
+    rw distr_subst (ih a' ltac:(lia) l2).
+    rw make_projections_length (context_assumptions_context a').
+    reflexivity. }
+  rw subst_context_snoc. unfold snoc.
+  cbn [make_projections subst_decl map_decl decl_body decl_type decl_sort option_map].
+  rw (List.map_cons (subst ts k)). rw (ih a' ltac:(lia) l2). f_equal.
+  cbn [subst]. unfold map_predicate_k, map_branches_k, map_branch_k.
+  cbn [pparams pindices psort puinst pcontext preturn bcontext bbody id].
+  rw eret subst_rel_lt; [lia|]. now rw subst_context_length.
+Qed.
+
+
+Lemma subst0_cons_lift a l t : subst0 (a :: l) (lift0 1 t) = subst0 l t.
+Proof.
+  change (a :: l) with ([a] ++ l). rw subst_app_simpl. cbn [length].
+  rw -(commut_lift_subst_rec t l 1 0 0 ltac:(lia)).
+  exact (simpl_subst_k [a] _ 0 1 eq_refl).
+Qed.
+
+(** A substitution longer than the context's free variables. *)
+Lemma subst_context_app_closed l l' Δ :
+  closedn_ctx #|l| Δ -> subst_context (l ++ l') 0 Δ = subst_context l 0 Δ.
+Proof.
+  induction Δ as [|d Δ ih]; intro cl; [reflexivity|].
+  rw closedn_ctx_cons in cl. move/andP: cl => [clΔ cld].
+  change (d :: Δ) with (Δ ,, d). rw !subst_context_snoc0 (ih clΔ). f_equal.
+  destruct d as [na [b|] A s0]; cbn in cld |- *; unfold subst_decl, map_decl; cbn.
+  - move/andP: cld => [clb clA]. cbn in clb, clA.
+    assert (eb : subst (l ++ l') #|Δ| b = subst l #|Δ| b).
+    { rw subst_app_simpl (subst_closedn l' _ b); [eapply closed_upwards; [eassumption|lia]|reflexivity]. }
+    assert (eA : subst (l ++ l') #|Δ| A = subst l #|Δ| A).
+    { rw subst_app_simpl (subst_closedn l' _ A); [eapply closed_upwards; [eassumption|lia]|reflexivity]. }
+    now rw eb eA.
+  - assert (eA : subst (l ++ l') #|Δ| A = subst l #|Δ| A).
+    { rw subst_app_simpl (subst_closedn l' _ A); [eapply closed_upwards; [eassumption|lia]|reflexivity]. }
+    now rw eA.
+Qed.
+
+Section Reduct.
+Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
+  {cd : constructor_body} {u : Instance.t}
+  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  (hpa : assumption_context md.(ind_params)) (hia : assumption_context id.(ind_indices)).
+Context {apars ainds : list term} {c0 : term}
+  (lpars : #|apars| = #|md.(ind_params)|) (linds : #|ainds| = #|id.(ind_indices)|).
+
+Definition rts := c0 :: List.rev (apars ++ ainds).
+
+Lemma r_gE : map (subst0 rts) (gE (md := md) (id := id) (u := u)) = apars ++ ainds.
+Proof.
+  unfold gE, rts. rw map_map.
+  rw (map_ext (fun x => subst0 (c0 :: List.rev (apars ++ ainds)) (lift0 1 x)) (subst0 (List.rev (apars ++ ainds))));
+    [intro x; apply subst0_cons_lift|].
+  assert (a : assumption_context (gtel (md := md) (id := id) (u := u))) by exact (g_tel_assum hpa hia).
+  assert (len : #|gtel (md := md) (id := id) (u := u)| = #|apars ++ ainds|).
+  { unfold gtel, ind_telescope. now rw subst_instance_length length_app app_context_length lpars linds Nat.add_comm. }
+  exact (context_subst_subst_to_extended_list_k (context_subst_assumption_context _ _ a len)).
+Qed.
+
+Lemma r_gpp : map (subst0 rts) (gpp (md := md) (id := id) (u := u)) = apars.
+Proof.
+  unfold gpp. rw -firstn_map r_gE (context_assumptions_context hpa) -lpars.
+  rw firstn_app Nat.sub_diag firstn_all app_nil_r. reflexivity.
+Qed.
+
+Lemma r_gpi : map (subst0 rts) (gpi (md := md) (id := id) (u := u)) = ainds.
+Proof.
+  unfold gpi. rw map_skipn r_gE (context_assumptions_context hpa) -lpars.
+  rw skipn_all_app. reflexivity.
+Qed.
+
+End Reduct.
+
+Lemma subslet_typed {Γ s Δ} : subslet Σ Γ s Δ -> Forall (fun t => ∥ ∑ T, typing Σ Γ t T ∥) s.
+Proof. induction 1; constructor; try assumption; exact (sq (_; t0)). Qed.
+
+(** Terms of a closed telescope [Ξ], injected under an environment of
+    values instantiating it: origins of the instantiated terms. *)
+Lemma inject_map_origins {Γ Ξ envv ts terms vs} :
+  L.ctx_ok declarations P Γ -> @L.env_holds cf Σ declarations P Γ Ξ envv ts -> L.env_lets P #|Γ| Ξ envv ->
+  subslet Σ Γ ts Ξ -> wf_local Σ Γ ->
+  Forall (fun t => ∥ ∑ T, typing Σ Ξ t T ∥) terms ->
+  monad_map (L.inject P #|Γ| envv) (map trans terms) = Some vs ->
+  Forall2 (fun v a => ∥ ∑ T, origin P Γ a T v ∥) vs (map (subst0 ts) terms).
+Proof.
+  intros cok eh el sl wΓ typed. induction typed as [|t terms [[T ty]] _ ih] in vs |- *; cbn.
+  - intros [= <-]. constructor.
+  - destruct (L.inject P #|Γ| envv (trans t)) as [v|] eqn:inj; [|discriminate].
+    destruct (monad_map _ (map trans terms)) as [rest|] eqn:more; [|discriminate].
+    intros [= <-]. constructor; [|exact (ih _ eq_refl)].
+    destruct (L.inject_holds env P Γ envv ts Ξ t T v cok eh el sl (weaken_ctx (wfΣ := wfΣ) Γ wΓ ty) inj) as [o].
+    constructor. eexists. exact o.
+Qed.
+
+Section Reduct2.
+Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
+  {cd : constructor_body} {u : Instance.t}
+  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  (hu : consistent_instance_ext Σ md.(ind_universes) u)
+  (hpa : assumption_context md.(ind_params)) (hia : assumption_context id.(ind_indices))
+  (haa : assumption_context cd.(cstr_args))
+  (pctx : list context_decl)
+  (hpctx : eq_context_upto_names pctx (ind_predicate_context ci.(ci_ind) md id))
+  (hnames : Forall2 (fun na decl => eq_binder_annot na decl.(decl_name))
+     (forget_types pctx) (idecl_binder id :: id.(ind_indices)))
+  (ps : sort) (hnpars : md.(ind_npars) = ci.(ci_npar))
+  (helimps : is_allowed_ind_elimination id.(ind_kelim) ps)
+  (hrelps : isSortRel ps ci.(ci_relevance))
+  (hcofin : isCoFinite md.(ind_finite) = false) (hnoeta : eta_record id = false)
+  (br : branch term)
+  (hbr : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd))
+  (hrel : id.(ind_relevance) = Irrelevant)
+  (helim : forall s, is_allowed_ind_elimination id.(ind_kelim) s).
+Context {apars ainds : list term} {c0 : term}
+  (lpars : #|apars| = #|md.(ind_params)|) (linds : #|ainds| = #|id.(ind_indices)|).
+
+Let ts := rts (apars := apars) (ainds := ainds) (c0 := c0).
+Let cb := inst_case_context apars u br.(bcontext).
+
+Lemma r_gcb_eq : gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br =
+  inst_case_context (gpp (md := md) (id := id) (u := u)) u br.(bcontext).
+Proof. unfold gcb. rw case_branch_type_fst (case_branch_context_eq hbr). reflexivity. Qed.
+
+Lemma r_gcb : subst_context ts 0 (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br) = cb.
+Proof.
+  rw r_gcb_eq. unfold inst_case_context, cb. rw subst_context_comm map_rev.
+  rw (r_gpp hpa hia lpars linds).
+  apply subst_context_app_closed.
+  rw closedn_subst_instance_context (closedn_ctx_alpha hbr) List.length_rev lpars -(context_assumptions_context hpa).
+  exact (closedn_ctx_cstr_branch_context (wfΣ := wfΣ) hd).
+Qed.
+
+Definition rprojs := make_projections (mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant) c0 apars ainds u pctx
+  (cstr_branch_context ci.(ci_ind) md cd) cb cb.
+
+Lemma r_projs : map (subst0 ts) (gprojs (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br) = rprojs.
+Proof.
+  assert (lgcb : #|gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br| = #|cb|).
+  { rw r_gcb_eq. unfold cb. now rw !inst_case_context_length. }
+  assert (lbctx : #|cb| = #|cstr_branch_context ci.(ci_ind) md cd|).
+  { unfold cb. rw inst_case_context_length. exact (All2_length hbr). }
+  unfold gprojs. rw (subst_make_projections ts 0); [eapply g_cb_assum; eassumption|lia|lia|].
+  rw (r_gpp hpa hia lpars linds) (r_gpi hpa hia lpars linds) r_gcb.
+  assert (e0 : subst0 ts (tRel 0) = c0) by (unfold ts, rts; simpl; apply lift0_id).
+  rw e0. unfold rprojs. apply make_projections_ctx_len. exact lgcb.
+Qed.
+
+Lemma r_cb_assum : assumption_context cb.
+Proof.
+  unfold cb, inst_case_context.
+  apply assumption_context_subst_ctx. apply projection_assumption_context_instance.
+  apply (assumption_context_alpha hbr). unfold cstr_branch_context.
+  rw (expand_lets_ctx_assumption_context _ _ hpa). exact haa.
+Qed.
+
+(** The reduct: the branch closure at the projections' values means a
+    term convertible to the iota reduct at the projections. *)
+Lemma r_reduct n {Γ p B pars inv pred brs' names b c pvs r} :
+  typing Σ Γ (tCase ci p c0 [br]) B ->
+  p.(puinst) = u -> p.(pcontext) = pctx -> p.(pparams) = apars -> p.(pindices) = ainds ->
+  @L.case_of cf Σ declarations P Γ ci p [br] md id pars inv pred brs' ->
+  nth_error brs' 0 = Some (names, b) ->
+  holds P Γ c c0 ->
+  monad_map (L.inject P #|Γ| (c :: List.rev inv ++ List.rev pars))
+    (map trans (gprojs (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)) = Some pvs ->
+  L.apply n P b (List.rev pvs) = Some r ->
+  ∥ ∑ ur T, holds P Γ r ur × cumulSpec0 typing Σ Γ Conv (iota_red 0 p (List.rev rprojs) br) ur T ∥.
+Proof.
+  intros ht hpu hpc hpp hpi hcase hb0 hc0 inj ap.
+  destruct (case_parts_at ht (proj1 hd)) as [hp [hc [hs hb]]].
+  pose proof hs as hs0. destruct hs0 as [_ wfpred cons _ cache _ _ hind _ _ _ _].
+  pose proof (wΓ := typing_wf_local hc).
+  pose proof (pinst := template_case_parameters wfΣ (proj1 hd) hs).
+  destruct hcase as [hpars [hinv [_ [_ hbrs]]]].
+  rw hpp in hpars, pinst. rw hpi in hinv.
+  rw hpu in pinst, cons.
+  (* the generic telescope, instantiated *)
+  assert (slΘ : subslet Σ Γ ts (gΘ (ci := ci) (md := md) (id := id) (u := u))).
+  { unfold gΘ, ts, rts. constructor.
+    - rw hpp hpi hpu in hind.
+      exact (ctx_inst_subslet_assum (weaken_wf_local (wfΣ := wfΣ) Γ wΓ (g_wf_tel hd hu)) (g_tel_assum hpa hia) hind).
+    - cbn [subst gself decl_type vass]. rw -/(subst0 (List.rev (apars ++ ainds)) _).
+      assert (a : assumption_context (gtel (md := md) (id := id) (u := u))) by exact (g_tel_assum hpa hia).
+      assert (len : #|gtel (md := md) (id := id) (u := u)| = #|apars ++ ainds|).
+      { unfold gtel, ind_telescope. now rw subst_instance_length length_app app_context_length lpars linds Nat.add_comm. }
+      rw (context_subst_subst_to_extended_list_k (context_subst_assumption_context _ _ a len)).
+      rw -hpp -hpi -hpu. exact hc. }
+  assert (envh : Forall2 (fun v a => holds P Γ v a) (c :: List.rev inv ++ List.rev pars) ts).
+  { unfold ts, rts. rw rev_app_distr. constructor; [exact hc0|].
+    apply Forall2_app; apply Forall2_rev; assumption. }
+  assert (aΘ : assumption_context (gΘ (ci := ci) (md := md) (id := id) (u := u))).
+  { constructor. exact (g_tel_assum hpa hia). }
+  pose proof (origins := inject_map_origins (L.holds_ctx P Γ c c0 hc0)
+    (env_holds_of_Forall2 P _ _ _ _ envh)
+    (env_lets_assumptions _ _ _ (assumptions_of_assumption_context _ aΘ)) slΘ wΓ
+    (subslet_typed (g_projs_subslet hd hu hpa hia haa pctx hpctx hnames ps hnpars helimps hrelps hcofin hnoeta br hbr hrel helim))
+    inj).
+  rw r_projs in origins.
+  destruct (squash_origins origins) as [[ws [hws cws]]].
+  (* the projections are a substitution of the branch context *)
+  assert (cbeq : (case_branch_type ci.(ci_ind) md id p br
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) 0 cd).1 = cb).
+  { rw case_branch_type_fst (case_branch_context_eq hbr). unfold inst_case_branch_context, cb. now rw hpp hpu. }
+  pose proof (wcb := recovered_constructor_context_wf wfΣ (p := p) wΓ hd (eq_rect_r _ cons hpu)
+    (eq_rect_r (fun l => ctx_inst _ _ l _) (eq_rect_r (fun x => ctx_inst _ _ _ (List.rev (ind_params md)@[x])) pinst hpu) hpp) hbr).
+  rw (case_branch_context_eq hbr) in wcb. unfold inst_case_branch_context in wcb.
+  rw hpp hpu in wcb. change (wf_local Σ (Γ ,,, cb)) in wcb.
+  pose proof (wcanon := i_canon_wf hd hu wΓ pinst).
+  pose proof (concl := i_conclusion hd hu wΓ pinst).
+  pose proof (tcstr := i_cstr_typing hd hu hpa haa wΓ pinst).
+  assert (lencanon : #|icanon (ci := ci) (md := md) (cd := cd) (u := u) (pars0 := apars)| = #|cd.(cstr_args)|).
+  { unfold icanon. now rw inst_case_context_length cstr_branch_context_length. }
+  rw -lencanon in concl, tcstr.
+  rw -hpp -hpu in concl, tcstr, wcanon, lencanon. rw -hpu in cons.
+  pose proof (walk := reconstructed_branch_spine wfΣ (proj1 hd) wfpred cons cache (typing_wf_local hp) wcanon concl tcstr).
+  rw lencanon in walk.
+  assert (wcb' : wf_local Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) 0 cd).1)) by now rw cbeq.
+  destruct (w_projections_subslet (p := p) (proj1 hd) (proj2 hd) hrel helim hc hs hbr wcb' walk _ [] eq_refl)
+    as [σ [csσ slσ]].
+  rw cbeq in csσ, slσ. rw hpp hpi hpu hpc in csσ.
+  change (context_subst cb (List.rev rprojs) σ) in csσ.
+  assert (lenp : #|cb| = #|List.rev rprojs|).
+  { unfold rprojs. rw List.length_rev make_projections_length. exact (eq_sym (context_assumptions_context r_cb_assum)). }
+  pose proof (cs' := context_subst_assumption_context cb (List.rev rprojs) r_cb_assum lenp).
+  rw List.rev_involutive in cs'. rw (context_subst_fun csσ cs') in slσ.
+  (* the projections against their witnesses *)
+  pose proof (csl := conv_subslet_pointwise r_cb_assum wcb slσ cws).
+  (* the branch closure *)
+  destruct (hbrs 0 names b br cd hb0 eq_refl (proj2 hd)) as [_ hclos].
+  rw (case_branch_context_eq hbr) in hclos. unfold inst_case_branch_context in hclos. rw hpp hpu in hclos.
+  specialize (hclos (assumptions_of_assumption_context _ r_cb_assum)).
+  destruct hb as [_ hall].
+  destruct (All2i_nth_error hall (proj2 hd) (eq_refl : nth_error [br] 0 = Some br)) as [_ [_ [hbody _]]].
+  rw cbeq in hbody.
+  pose proof (congr := typing_subst_congr_list (wfΣ := wfΣ) wΓ csl hbody).
+  pose proof (tyr := (cumul_typing wfΣ _ Conv _ _ _ congr).2).
+  rw -(List.rev_involutive ws) in tyr, csl.
+  destruct (L.closure_subst_holds env n P Γ cb b br.(bbody) (List.rev pvs) (List.rev ws) _ r hclos
+    (Forall2_rev _ _ _ _ _ hws) (conv_subslet_right csl) tyr ap) as [[ur [hur cur]]].
+  rw List.rev_involutive in cur congr.
+  assert (eiota : iota_red 0 p (List.rev rprojs) br = subst0 rprojs br.(bbody)).
+  { unfold iota_red. rw skipn_0 List.rev_involutive.
+    unfold inst_case_branch_context. rw hpp hpu.
+    now rw (expand_lets_assumption_context _ _ r_cb_assum). }
+  rw eiota. exact (sq (ur; (_; (hur, value_trans_chain wfΣ congr cur)))).
+Qed.
+
+
+End Reduct2.
+
+(** ** Small facts for the step's bookkeeping *)
+
+Lemma subst_context_rels_id m Δ : closedn_ctx m Δ -> subst_context (map tRel (seq 0 m)) 0 Δ = Δ.
+Proof.
+  induction Δ as [|d Δ ih]; intro cl; [reflexivity|].
+  rw closedn_ctx_cons in cl. move/andP: cl => [clΔ cld].
+  change (d :: Δ) with (Δ ,, d). rw subst_context_snoc0 (ih clΔ). f_equal.
+  destruct d as [na [b|] A s0]; cbn in cld |- *; unfold subst_decl, map_decl; cbn.
+  - move/andP: cld => [clb clA]. rw Nat.add_comm in clb, clA.
+    now rw (subst_rels_id m #|Δ| b clb) (subst_rels_id m #|Δ| A clA).
+  - rw Nat.add_comm in cld. now rw (subst_rels_id m #|Δ| A cld).
+Qed.
+
+Lemma map_seq_shift {X} (f : nat -> X) s n : map f (seq s n) = map (fun j => f (s + j)%nat) (seq 0 n).
+Proof.
+  induction n as [|n ih] in s |- *; [reflexivity|]. cbn [seq map]. rw Nat.add_0_r. f_equal.
+  rw ih. rw -seq_shift map_map. apply map_ext. intro j. f_equal. lia.
+Qed.
+
+Lemma to_extended_list_rels Δ : assumption_context Δ ->
+  to_extended_list Δ = List.rev (map tRel (seq 0 #|Δ|)).
+Proof. intro a. unfold to_extended_list. exact (to_extended_list_k_assum Δ 0 a). Qed.
+
+Lemma vrels_trans_vars Δ : assumption_context Δ -> vrels #|Δ| 0 = map trans (to_extended_list Δ).
+Proof.
+  intro a. rw (to_extended_list_rels Δ a) vrels_rev map_rev map_map. reflexivity.
+Qed.
+
+Lemma ctx_inst_typed {Γ args tel} : ctx_inst (typing Σ) Γ args tel ->
+  Forall (fun a => ∥ ∑ T, typing Σ Γ a T ∥) args.
+Proof. induction 1; [constructor|constructor; [exact (sq (_; t0))|assumption]|assumption]. Qed.
+
+Lemma monad_map_map {X Y Z} (f : Y -> option Z) (g : X -> Y) l :
+  monad_map f (map g l) = monad_map (fun x => f (g x)) l.
+Proof. induction l as [|x l ih]; cbn; [reflexivity|]. now rw ih. Qed.
+
+Lemma subst_lifted_vars l k Δ : assumption_context Δ -> #|l| = #|Δ| ->
+  map (subst (List.rev l) k) (map (lift0 k) (to_extended_list Δ)) = map (lift0 k) l.
+Proof.
+  intros a len. rw map_map.
+  rw (map_ext (fun x => subst (List.rev l) k (lift0 k x)) (fun x => lift0 k (subst0 (List.rev l) x))).
+  { intro x. rw -(commut_lift_subst_rec x (List.rev l) k 0 0 ltac:(lia)). reflexivity. }
+  rw -map_map. f_equal.
+  exact (context_subst_subst_to_extended_list_k (context_subst_assumption_context Δ l a (eq_sym len))).
+Qed.
+
+Lemma subst_ext_vars s k Δ : assumption_context Δ -> #|Δ| <= k ->
+  map (subst s k) (to_extended_list Δ) = to_extended_list Δ.
+Proof.
+  intros a le. rw (to_extended_list_rels Δ a) map_rev map_map. f_equal.
+  apply map_ext_in. intros i hi. apply in_seq in hi. apply subst_rel_lt. lia.
+Qed.
+
+(** ** The guard's open terms, at the parameters as variables *)
+Section Zero.
+Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
+  {cd : constructor_body} {u : Instance.t}
+  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  (hu : consistent_instance_ext Σ md.(ind_universes) u)
+  (hpa : assumption_context md.(ind_params)) (haa : assumption_context cd.(cstr_args))
+  (br : branch term)
+  (hbr : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
+
+Definition zΔ := (ind_params md)@[u].
+Definition zvars := to_extended_list zΔ.
+Definition zR := subst_instance u br.(bcontext).
+
+Lemma z_Δ_assum : assumption_context zΔ.
+Proof. exact (projection_assumption_context_instance u _ hpa). Qed.
+
+Lemma z_Δ_length : #|zΔ| = #|md.(ind_params)|.
+Proof. unfold zΔ. now rw subst_instance_length. Qed.
+
+Lemma z_wfΔ : wf_local Σ zΔ.
+Proof.
+  pose proof (w := conv_boundary_cstr_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil hd hu).
+  rw app_context_nil_l in w. unfold cstr_telescope in w.
+  exact (All_local_env_app_inv w).1.
+Qed.
+
+Lemma z_pinst : ctx_inst (typing Σ) zΔ zvars (List.rev zΔ).
+Proof.
+  pose proof (h := ctx_inst_closed_self (wfΣ := wfΣ) (Γ := []) z_wfΔ localenv_nil).
+  now rw app_context_nil_l in h.
+Qed.
+
+Lemma z_rev_vars : List.rev zvars = map tRel (seq 0 #|md.(ind_params)|).
+Proof. unfold zvars. rw (to_extended_list_rels _ z_Δ_assum) List.rev_involutive z_Δ_length. reflexivity. Qed.
+
+Lemma z_R_closed : closedn_ctx #|md.(ind_params)| zR.
+Proof.
+  unfold zR. rw closedn_subst_instance_context (closedn_ctx_alpha hbr) -(context_assumptions_context hpa).
+  exact (closedn_ctx_cstr_branch_context (wfΣ := wfΣ) hd).
+Qed.
+
+Lemma z_R_eq : inst_case_context zvars u br.(bcontext) = zR.
+Proof. unfold inst_case_context. rw z_rev_vars. exact (subst_context_rels_id _ _ z_R_closed). Qed.
+
+Lemma z_R_assum : assumption_context zR.
+Proof.
+  unfold zR. apply projection_assumption_context_instance.
+  apply (assumption_context_alpha hbr). unfold cstr_branch_context.
+  rw (expand_lets_ctx_assumption_context _ _ hpa). exact haa.
+Qed.
+
+Lemma z_alpha : eq_context_upto_names (zΔ ,,, icanon (ci := ci) (md := md) (cd := cd) (u := u) (pars0 := zvars)) (zΔ ,,, zR).
+Proof.
+  rw -z_R_eq. apply All2_app; [|reflexivity]. unfold icanon. apply inst_case_context_alpha. now symmetry.
+Qed.
+
+Lemma z_wfR : wf_local Σ (zΔ ,,, zR).
+Proof. exact (wf_local_alpha_context z_alpha (i_canon_wf hd hu z_wfΔ z_pinst)). Qed.
+
+Lemma z_idx_typed : Forall (fun a => ∥ ∑ T, typing Σ (zΔ ,,, zR) a T ∥)
+  (icidx (cd := cd) (md := md) (u := u) (pars0 := zvars)).
+Proof.
+  pose proof (concl := typing_alpha_context z_alpha z_wfR (i_conclusion hd hu z_wfΔ z_pinst)).
+  destruct (inversion_tInd (wfΣ := wfΣ) concl) as [? [? [_ [_ [_ walk]]]]].
+  pose proof (all := ctx_inst_typed walk). apply Forall_app in all. exact (proj2 all).
+Qed.
+
+Lemma z_cstr_typed : ∥ ∑ T, typing Σ (zΔ ,,, zR) (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) T ∥.
+Proof. exact (sq (_; typing_alpha_context z_alpha z_wfR (i_cstr_typing hd hu hpa haa z_wfΔ z_pinst))). Qed.
+
+Lemma z_fields {rawmd} (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd) :
+  template_fields_context ci.(ci_ind) u rawmd
+    (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd)
+    (vrels #|md.(ind_params)| 0) (map decl_name br.(bcontext)) = Some (trans_local zR).
+Proof.
+  pose (p0 := {| pparams := zvars; pindices := []; psort := sProp; puinst := u; pcontext := []; preturn := tRel 0 |}).
+  pose proof (h := template_fields_context_branch (Γ := zΔ) ci.(ci_ind) md cd rawmd p0 br block hu z_pinst hbr).
+  cbn in h. replace (vrels #|md.(ind_params)| 0) with (map trans zvars); [rw h|rw -z_Δ_length; exact (eq_sym (vrels_trans_vars _ z_Δ_assum))].
+  unfold inst_case_branch_context. cbn. now rw z_R_eq.
+Qed.
+
+Lemma z_idx_inst (pp : list term) :
+  map (subst (List.rev pp) #|cd.(cstr_args)|) (icidx (cd := cd) (md := md) (u := u) (pars0 := zvars)) =
+  map (subst (List.rev pp) #|cd.(cstr_args)|)
+    (map (expand_lets_k (ind_params md)@[u] #|cd.(cstr_args)|) (map (subst_instance u) cd.(cstr_indices))).
+Proof.
+  unfold icidx. rw map_map. apply map_ext_in. intros y hy. f_equal.
+  rw z_rev_vars. apply subst_rels_id.
+  apply in_map_iff in hy as [y' [<- hy']]. apply in_map_iff in hy' as [x [<- hx]].
+  rw (expand_lets_k_assumption_context _ _ _ (projection_assumption_context_instance u _ hpa)).
+  rw closedn_subst_instance.
+  pose proof (cl := proj1 (forallb_forall _ _) (declared_constructor_closed_indices (wfΣ := wfΣ) hd) x hx).
+  now rw Nat.add_comm.
+Qed.
+
+Lemma z_cstr_trans :
+  trans (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
+  Ast.mkApps (Ast.tConstruct ci.(ci_ind) 0 u)
+    (map (Ast.lift #|cd.(cstr_args)| 0) (vrels #|md.(ind_params)| 0) ++
+     template_context_arguments (trans_local zR) 0).
+Proof.
+  unfold icstr. cbn [trans]. rw map_app. f_equal. f_equal.
+  - rw map_map. rw (map_ext (fun x => trans (lift0 #|cd.(cstr_args)| x)) (fun x => Ast.lift #|cd.(cstr_args)| 0 (trans x)));
+      [intro x; apply trans_lift|].
+    rw -map_map -z_Δ_length (vrels_trans_vars _ z_Δ_assum). reflexivity.
+  - rw template_context_arguments_trans. f_equal.
+    rw (to_extended_list_k_assum zR 0 z_R_assum).
+    unfold to_extended_list. rw (to_extended_list_k_assum _ 0 haa).
+    unfold zR. rw subst_instance_length (All2_length hbr) cstr_branch_context_length. reflexivity.
+Qed.
+
+Lemma z_cstr_inst (pp : list term) : #|pp| = #|md.(ind_params)| ->
+  subst (List.rev pp) #|cd.(cstr_args)| (icstr (ci := ci) (cd := cd) (u := u) (pars0 := zvars)) =
+  tConstruct ci.(ci_ind) 0 u (map (lift0 #|cd.(cstr_args)|) pp ++ to_extended_list cd.(cstr_args)).
+Proof.
+  intro len. unfold icstr. cbn [subst]. rw map_app. f_equal. f_equal.
+  - unfold zvars. apply subst_lifted_vars; [exact z_Δ_assum|now rw z_Δ_length].
+  - apply subst_ext_vars; [exact haa|lia].
+Qed.
+
+End Zero.
+
+(** ** The projections' Template terms are the generic ones *)
+Section GenTrans.
+Context {ci : case_info} {md : mutual_inductive_body} {id : one_inductive_body}
+  {cd : constructor_body} {u : Instance.t}
+  (hd : declared_constructor Σ (ci.(ci_ind), 0) md id cd)
+  (hu : consistent_instance_ext Σ md.(ind_universes) u)
+  (hpa : assumption_context md.(ind_params)) (hia : assumption_context id.(ind_indices))
+  (haa : assumption_context cd.(cstr_args))
+  (pctx : list context_decl) (ps : sort) (br : branch term)
+  (hbr : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
+
+Lemma g_gE_trans : map trans (gE (md := md) (id := id) (u := u)) =
+  List.rev (map (fun j => Ast.tRel (S j)) (seq 0 (#|id.(ind_indices)| + #|md.(ind_params)|))).
+Proof.
+  unfold gE. rw (to_extended_list_rels _ (g_tel_assum hpa hia)) !map_rev !map_map.
+  unfold gtel, ind_telescope. rw subst_instance_length app_context_length. reflexivity.
+Qed.
+
+Lemma g_gpp_trans : map trans (gpp (md := md) (id := id) (u := u)) =
+  vrels #|md.(ind_params)| (S #|id.(ind_indices)|).
+Proof.
+  unfold gpp. rw -firstn_map g_gE_trans (context_assumptions_context hpa) seq_app map_app rev_app_distr.
+  rw firstn_app List.length_rev length_map length_seq Nat.sub_diag. cbn [firstn]. rw app_nil_r.
+  rw firstn_all2; [rw List.length_rev length_map length_seq; lia|].
+  rw vrels_rev (map_seq_shift (fun j => Ast.tRel (S j))). reflexivity.
+Qed.
+
+Lemma g_gpi_trans : map trans (gpi (md := md) (id := id) (u := u)) = vrels #|id.(ind_indices)| 1.
+Proof.
+  unfold gpi. rw map_skipn g_gE_trans (context_assumptions_context hpa) seq_app map_app rev_app_distr.
+  rw skipn_all_app_eq; [now rw List.length_rev length_map length_seq|].
+  rw vrels_rev. reflexivity.
+Qed.
+
+Lemma g_fields {rawmd} (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd) :
+  template_fields_context ci.(ci_ind) u rawmd
+    (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd)
+    (vrels #|md.(ind_params)| (S #|id.(ind_indices)|)) (map decl_name br.(bcontext)) =
+  Some (trans_local (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)).
+Proof.
+  pose proof (h := template_fields_context_branch (Γ := gΘ (ci := ci) (md := md) (id := id) (u := u))
+    ci.(ci_ind) md cd rawmd (gp (md := md) (id := id) (u := u) pctx ps) br block hu (g_params hd hu hpa hia) hbr).
+  cbn in h. rw g_gpp_trans in h. rw h.
+  unfold gcb. rw case_branch_type_fst (case_branch_context_eq hbr). reflexivity.
+Qed.
+
+Lemma g_projs_trans :
+  template_make_projections ci
+    {| Ast.puinst := u; Ast.pparams := vrels #|md.(ind_params)| (S #|id.(ind_indices)|);
+       Ast.pcontext := map decl_name pctx; Ast.preturn := Ast.tRel 0;
+       Ast.pinvert := Some (vrels #|id.(ind_indices)| 1) |}
+    (Ast.tRel 0)
+    (map TemplateBasicAst.decl_name
+      (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+        (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd).(Ast.Env.cstr_args))
+    #|trans_local (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)|
+    (trans_local (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)) =
+  map trans (gprojs (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br).
+Proof.
+  rw template_constructor_field_names -(template_branch_field_names ci.(ci_ind) md cd).
+  rw trans_local_length.
+  pose proof (h := template_make_projections_trans ci (tRel 0) (gp (md := md) (id := id) (u := u) pctx ps)
+    (cstr_branch_context ci.(ci_ind) md cd) (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)
+    (gcb (ci := ci) (md := md) (id := id) (cd := cd) (u := u) pctx ps br)).
+  unfold template_erased_predicate in h. cbn in h. rw g_gpp_trans g_gpi_trans in h.
+  exact h.
+Qed.
+
+End GenTrans.
+
+Lemma assumption_map2_set_binder_name l Δ :
+  assumption_context Δ -> assumption_context (map2 set_binder_name l Δ).
+Proof.
+  intro a. induction a as [|na s0 A Δ a ih] in l |- *; destruct l; cbn; constructor; apply ih.
+Qed.
+
+Lemma assumption_predicate_context ind mdecl idecl p :
+  assumption_context mdecl.(ind_params) -> assumption_context idecl.(ind_indices) ->
+  assumption_context (case_predicate_context ind mdecl idecl p).
+Proof.
+  intros hpa hia. unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
+  apply assumption_map2_set_binder_name. unfold inst_case_context.
+  apply assumption_context_subst_ctx. apply projection_assumption_context_instance.
+  unfold ind_predicate_context. cbn zeta. constructor.
+  now rw (expand_lets_ctx_assumption_context _ _ hpa).
+Qed.
+
+Lemma monad_map_inject_comp d e (g : Ast.term -> Ast.term) l :
+  monad_map (fun t => L.inject P d e (g t)) l = monad_map (L.inject P d e) (map g l).
+Proof. now rw monad_map_map. Qed.
+
+Lemma inject_inst_map {Γ pars pparams Δ0 R terms vs} :
+  L.ctx_ok declarations P Γ ->
+  Forall2 (fun v a => holds P Γ v a) pars pparams ->
+  assumption_context Δ0 -> assumption_context R ->
+  wf_local Σ (Δ0 ,,, R) ->
+  ctx_inst (typing Σ) Γ pparams (List.rev Δ0) ->
+  wf_local Σ (Γ ,,, subst_context (List.rev pparams) 0 R) ->
+  Forall (fun t => ∥ ∑ T, typing Σ (Δ0 ,,, R) t T ∥) terms ->
+  monad_map (L.inject P (#|Γ| + #|R|) (vfresh_env P #|Γ| #|R| ++ List.rev pars)) (map trans terms) = Some vs ->
+  Forall2 (fun v a => ∥ ∑ T, origin P (Γ ,,, subst_context (List.rev pparams) 0 R) a T v ∥) vs
+    (map (subst (List.rev pparams) #|R|) terms).
+Proof.
+  intros cok held a0 aR wΞ inst wΓ' typed. induction typed as [|t terms [[T ty]] _ ih] in vs |- *; cbn.
+  - intros [= <-]. constructor.
+  - destruct (L.inject P _ _ (trans t)) as [v|] eqn:inj; [|discriminate].
+    destruct (monad_map _ (map trans terms)) as [rest|] eqn:more; [|discriminate].
+    intros [= <-]. constructor; [|exact (ih _ eq_refl)].
+    exact (inject_inst cok held a0 aR wΞ inst wΓ' ty inj).
+Qed.
+
+(** ** The singleton step *)
+
+Lemma lv_singleton_zero : @lv_singleton cf Σ declarations oracle P 0.
+Proof. intros Γ Γv t A w w' _ _ _ _ computed. discriminate computed. Qed.
+
+Theorem lv_singleton_step n :
+  @lv_reduce cf Σ declarations oracle P n ->
+  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_singleton cf Σ declarations oracle P (S n).
+Proof.
+  intros reduces types Γ Γv t A w w' ok typed held [n0 fixed] computed.
+  assert (stay : ∥ origin P Γ t A w ∥ /\ whnfd P w).
+  { split; [|exists n0; exact fixed]. sq. exists t. exact (held, cumul_Refl typing Σ Γ Conv t A typed). }
+  cbn [vsingleton] in computed.
+  destruct (L.whnf n P w) as [w0|] eqn:ew0; [|discriminate].
+  pose proof (fixed0 := L.whnf_idem P Γ t n w w0 held ew0).
+  destruct (whnf_conv wfΣ hInj translated n P typed held ew0) as [[t0 [held0 ct0]]].
+  pose proof (typed0 := (cumul_typing wfΣ _ Conv _ _ _ ct0).2).
+  destruct (L.view P w0) as [h K] eqn:vw.
+  destruct h as [| | | | | | | | |ci u pars [inv|] pn pred c [|[names b] [|]]];
+    try (injection computed as <-; exact stay).
+  destruct (template_inductive declarations ci.(ci_ind)) as [[rmd rid]|] eqn:look; [|discriminate].
+  destruct (Ast.Env.ind_relevance rid) eqn:rrel; [injection computed as <-; exact stay|].
+  destruct (Ast.Env.ind_ctors rid) as [|rcd [|]] eqn:rctors; try (injection computed as <-; exact stay).
+  destruct (Ast.Env.ind_kelim rid) eqn:rkelim; try (injection computed as <-; exact stay).
+  destruct (vno_lets (Ast.Env.ind_params rmd) && vno_lets (Ast.Env.ind_indices rid) &&
+    vno_lets (Ast.Env.cstr_args rcd)) eqn:nolets; [|discriminate].
+  move/andP: nolets => [/andP [nlp nli] nla].
+  (* the typed case under the frames *)
+  destruct (case_view held0 fixed0 vw) as [[p [c0 [brs0 [mdecl [idecl [B [-> [-> [tcase [declared [hcase [hc0 [_ fr]]]]]]]]]]]]]].
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
+  rw lookup' in look. injection look as <- <-.
+  pose proof (hrel := eq_trans (eq_sym (template_translated_relevance _ _ _ _ _ _ body)) rrel).
+  pose proof (ctors := template_translated_inductive_constructors _ _ _ _ _ _ body).
+  rw rctors in ctors.
+  destruct (ind_ctors idecl) as [|cdecl [|]] eqn:pctors; try discriminate ctors.
+  injection ctors as ecd. subst rcd.
+  pose proof (kel := template_translated_elimination _ _ _ _ _ _ body). rw rkelim in kel.
+  assert (helim : forall s, is_allowed_ind_elimination idecl.(ind_kelim) s).
+  { intro s. rw kel. destruct s; reflexivity. }
+  assert (hpa : assumption_context mdecl.(ind_params)).
+  { apply vno_lets_trans. now rw -(template_translated_parameters _ _ _ block). }
+  assert (hia : assumption_context idecl.(ind_indices)).
+  { apply vno_lets_trans. now rw -(template_translated_indices _ _ _ _ _ _ body). }
+  assert (haa : assumption_context cdecl.(cstr_args)).
+  { apply vno_lets_trans. cbn [Ast.Env.cstr_args trans_constructor_body] in nla. now rw vno_lets_abstract in nla. }
+  assert (hd : declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl) by (split; [exact declared|now rw pctors]).
+  pose proof hcase as hcase0.
+  destruct hcase as [hpars [hinv [hpclos [hlen hbrs]]]].
+  destruct brs0 as [|br [|]]; cbn in hlen; try discriminate hlen.
+  destruct (case_parts_at tcase declared) as [hp [hc [hs hb]]].
+  pose proof hs as hs0. destruct hs0 as [hnpars wfpred cons wfpctx cache helimps hrelps hind hcofin hnoeta _ _].
+  pose proof hb as hb0. destruct hb0 as [_ hall].
+  assert (hcd : nth_error idecl.(ind_ctors) 0 = Some cdecl) by now rw pctors.
+  destruct (All2i_nth_error hall hcd (eq_refl : nth_error [br] 0 = Some br)) as [hbr _].
+  destruct (hbrs 0 names b br cdecl eq_refl eq_refl hcd) as [enames hbclos].
+  pose proof (pinst := template_case_parameters wfΣ declared hs).
+  assert (lpars : #|p.(pparams)| = #|mdecl.(ind_params)|).
+  { pose proof (l := ctx_inst_length pinst).
+    rw context_assumptions_rev context_assumptions_subst_instance (context_assumptions_context hpa) in l. exact l. }
+  assert (linds : #|p.(pindices)| = #|idecl.(ind_indices)|).
+  { pose proof (l := ctx_inst_length hind).
+    rw context_assumptions_rev length_app /ind_telescope context_assumptions_subst_instance context_assumptions_app
+      (context_assumptions_context hpa) (context_assumptions_context hia) in l. lia. }
+  assert (lpars' : #|pars| = #|mdecl.(ind_params)|) by (rw (Forall2_length hpars); exact lpars).
+  assert (linds' : #|inv| = #|idecl.(ind_indices)|) by (rw (Forall2_length hinv); exact linds).
+  set (cbty := case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) 0 cdecl) in *.
+  assert (cbeq : cbty.1 = subst_context (List.rev p.(pparams)) 0 (zR (u := p.(puinst)) br)).
+  { unfold cbty. rw case_branch_type_fst (case_branch_context_eq hbr). reflexivity. }
+  pose proof (wcb := recovered_constructor_context_wf wfΣ (p := p) (typing_wf_local hc) hd cons pinst hbr).
+  replace (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl) with cbty.1 in wcb
+    by (unfold cbty; apply case_branch_type_fst).
+  assert (acb : assumption_context cbty.1).
+  { rw cbeq. exact (assumption_context_subst_ctx _ _ _ (z_R_assum hpa haa br hbr)). }
+  assert (lencb : #|cbty.1| = #|cdecl.(cstr_args)|).
+  { rw cbeq subst_context_length /zR subst_instance_length (All2_length hbr) cstr_branch_context_length. reflexivity. }
+  (* the fields' types *)
+  rw lpars' enames (z_fields hd cons hpa br hbr block) in computed.
+  destruct (vfield_types P #|Γv| pars (trans_local (zR (u := p.(puinst)) br))) as [tys|] eqn:etys; [|discriminate].
+  pose proof (okcb := vfield_types_ok ok hpars (z_Δ_assum hpa) (z_R_assum hpa haa br hbr)
+    ltac:(eapply z_wfR; eassumption) pinst ltac:(rw -cbeq; exact wcb) etys).
+  rw -cbeq in okcb.
+  (* the parameters as variables *)
+  pose proof (zpinst := z_pinst hd cons).
+  assert (evals : template_parameter_values rawmd p.(puinst) (vrels #|mdecl.(ind_params)| 0) =
+    Some (map trans (ctx_inst_sub zpinst))).
+  { unfold template_parameter_values. rw (template_translated_parameters _ _ _ block) -trans_local_subst_instance.
+    replace (vrels #|mdecl.(ind_params)| 0) with (map trans (zvars (md := mdecl) (u := p.(puinst))));
+      [exact (template_context_values_typed zpinst)|].
+    rw -(z_Δ_length (md := mdecl) (u := p.(puinst))). exact (eq_sym (vrels_trans_vars _ (z_Δ_assum hpa))). }
+  rw evals in computed.
+  assert (lenR : #|zR (u := p.(puinst)) br| = #|cdecl.(cstr_args)|).
+  { unfold zR. rw subst_instance_length (All2_length hbr). apply cstr_branch_context_length. }
+  rw trans_local_length lenR (proj1 (proj2 ok)) in computed.
+  destruct (monad_map _ (Ast.Env.cstr_indices _)) as [idx|] eqn:eidx; [|discriminate].
+  rw monad_map_inject_comp in eidx.
+  pose proof (ti := template_constructor_indices_trans (Σ := Σ) ci.(ci_ind) p.(puinst) mdecl rawmd cdecl
+    (zvars (md := mdecl) (u := p.(puinst))) block cons zpinst).
+  cbn zeta in ti. rw ti in eidx.
+  assert (wR' : wf_local Σ (Γ ,,, subst_context (List.rev p.(pparams)) 0 (zR (u := p.(puinst)) br))) by (rw -cbeq; exact wcb).
+  pose proof (hidx := inject_inst_map (proj1 ok) hpars (z_Δ_assum hpa) (z_R_assum hpa haa br hbr)
+    ltac:(eapply z_wfR; eassumption) pinst wR' ltac:(eapply z_idx_typed; eassumption) ltac:(rw lenR; exact eidx)).
+  rw -cbeq lenR (z_idx_inst hd hpa p.(pparams)) in hidx.
+  (* the constructor applied to the fields *)
+  match type of computed with context [L.inject P ?d ?e (Ast.mkApps ?f ?l)] =>
+    destruct (L.inject P d e (Ast.mkApps f l)) as [cstr|] eqn:ecstr; [|discriminate] end.
+  rw -(z_cstr_trans hpa haa br hbr) in ecstr.
+  destruct (z_cstr_typed hd cons hpa haa br hbr) as [[Tc tyc]].
+  rw -lenR in ecstr.
+  pose proof (hcstr := inject_inst (proj1 ok) hpars (z_Δ_assum hpa) (z_R_assum hpa haa br hbr)
+    ltac:(eapply z_wfR; eassumption) pinst wR' tyc ecstr).
+  rw -cbeq lenR (z_cstr_inst hpa haa _ lpars) in hcstr.
+  fold (vtypes declarations (template_constraint_universes Σ) oracle P) in computed.
+  fold (vreduce declarations (template_constraint_universes Σ) oracle P) in computed.
+  destruct (L.apply n P pred (inv ++ [c])) as [vl|] eqn:evl; [|discriminate].
+  destruct (L.apply n P pred (idx ++ [cstr])) as [vr|] eqn:evr; [|discriminate].
+  destruct (vtypes declarations (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
+    as [[]|] eqn:eg; [|injection computed as <-; exact stay|discriminate].
+  (* the guard's two sides *)
+  pose proof (apred := assumption_predicate_context ci.(ci_ind) mdecl idecl p hpa hia).
+  destruct (guard_left n tcase declared hcase0 hc0 apred evl) as [[ul [hul cul]]].
+  pose proof (acbs := assumptions_of_assumption_context _ acb).
+  pose proof (hul' := L.holds_lift env P Γ cbty.1 vl ul hul acbs wcb).
+  pose proof (cul' := cumul_lift_ctx wcb cul). cbn [lift] in cul'.
+  destruct (lifted_case_view held0 fixed0 vw fr acbs wcb) as [[brs1 [mdecl' [idecl' [declared' hcase']]]]].
+  assert (mdecl' = mdecl /\ idecl' = idecl) as [-> ->].
+  { pose proof declared as hg. pose proof declared' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  destruct (guard_right n tcase hd hbr hpa haa apred hcase' hidx hcstr evr) as [[ur [hur cur]]].
+  destruct (types (Γ ,,, cbty.1) (tys ++ Γv) _ ur _ _ vl vr okcb
+    (cumul_typing wfΣ _ Conv _ _ _ cul').2 (cumul_typing wfΣ _ Conv _ _ _ cur).2 hul' hur eg) as [conv].
+  pose proof (hguard := value_trans_chain wfΣ cul'
+    (value_trans_chain wfΣ conv (cumul_Sym _ _ _ Conv _ _ _ cur))).
+  (* the rule *)
+  pose (ncc := {| ncc_npars := hnpars; ncc_predicate := wfpred; ncc_instance := cons; ncc_context := cache;
+    ncc_elimination := helimps; ncc_relevance := hrelps; ncc_not_cofinite := hcofin; ncc_no_eta := hnoeta;
+    ncc_sort := eq_refl |} : normal_case_constraints Σ ci p p.(psort) mdecl idecl).
+  pose (d := {| ic_mdecl := mdecl; ic_idecl := idecl; ic_cdecl := cdecl; ic_branch := br;
+    ic_declared := declared; ic_relevance := hrel; ic_elimination := helim; ic_one_constructor := pctors;
+    ic_one_branch := eq_refl; ic_constraints := ncc; ic_branch_context := hbr |}
+    : irrelevant_case_data Σ Γ ci p c0 [br]).
+  pose proof (step := fun T0 => ComputationalSoundness.irrelevant_iota_step_comparison_sound wfΣ (T := T0) d hguard).
+  (* the reduct: the branch at the projections *)
+  rw linds' (g_fields hd cons hpa hia p.(pcontext) p.(psort) br hbr block) in computed.
+  rw (g_projs_trans hpa hia p.(pcontext) p.(psort) br) in computed.
+  match type of computed with context [monad_map ?f (map trans ?l)] =>
+    destruct (monad_map f (map trans l)) as [pvs|] eqn:epvs; [|discriminate] end.
+  destruct (L.apply n P b (List.rev pvs)) as [r|] eqn:ear; [|discriminate].
+  destruct (L.plug n P K r) as [r'|] eqn:epl; [|discriminate].
+  destruct (r_reduct hd cons hpa hia haa p.(pcontext) cache (proj2 wfpred) p.(psort) hnpars helimps hrelps
+    hcofin hnoeta br hbr hrel helim (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0) lpars linds n
+    tcase eq_refl eq_refl eq_refl eq_refl hcase0 eq_refl hc0 epvs ear) as [[ur' [T' [hur' cur']]]].
+  assert (ereduct : ic_reduct d = iota_red 0 p (List.rev (rprojs (ci := ci) (md := mdecl) (cd := cdecl)
+      (u := p.(puinst)) p.(pcontext) br (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0))) br).
+  { unfold ic_reduct, rprojs. cbn [ic_mdecl ic_idecl ic_cdecl ic_branch].
+    change (case_branch_result ci mdecl idecl p br cdecl) with cbty. rw cbeq. reflexivity. }
+  assert (hxy : forall A0, typing Σ Γ (tCase ci p c0 [br]) A0 ->
+      cumulSpec0 typing Σ Γ Conv (tCase ci p c0 [br]) ur' A0).
+  { intros A0 ty0. pose proof (s1 := step A0 ty0). rw ereduct in s1.
+    pose proof (ty1 := (cumul_typing wfΣ _ Conv _ _ _ s1).2).
+    exact (value_trans_chain wfΣ s1 (conv_retarget (wfΣ := wfΣ) cur' ty1)). }
+  destruct (frames_congr fr ur' hxy) as [t' [fr' ct]].
+  pose proof (ctA := ct A typed0).
+  pose proof (tyt' := (cumul_typing wfΣ _ Conv _ _ _ ctA).2).
+  destruct (L.plug_holds env n P Γ w0 t0 _ K r ur' t' A r' held0 fixed0 vw hur' fr' tyt' epl) as [[t'' [ht'' ct'']]].
+  pose proof (tyt'' := (cumul_typing wfΣ _ Conv _ _ _ ct'').2).
+  destruct (reduces false Γ Γv t'' A r' w' ok tyt'' ht'' computed) as [[o] fx].
+  split; [|exact fx].
+  exact (sq (origin_before wfΣ (value_trans_chain wfΣ ct0 (value_trans_chain wfΣ ctA ct'')) o)).
+Qed.
 
 End D.
 End ValueDriverSoundD.

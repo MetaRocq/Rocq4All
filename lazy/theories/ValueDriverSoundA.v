@@ -55,11 +55,11 @@ Local Abbreviation LN := (@lv_neutrals cf Σ declarations P).
 Local Abbreviation LW := (@lv_wneutrals cf Σ declarations P).
 Local Abbreviation LV := (@lv_views cf Σ declarations P).
 
-(** [vreduce]: the engine's weak head (VL1); the driver heads are not
-    stepped in this version. *)
-Theorem lv_reduce_step n : LR n -> LR (S n).
+(** [vreduce]: the engine's weak head (VL1), then at δ off the driver's
+    own step ([vsingleton], part D's [lv_singleton_step]). *)
+Theorem lv_reduce_step n : LR n -> @lv_singleton cf Σ declarations oracle P n -> LR (S n).
 Proof.
-  intros reduces delta Γ Γv t A v v' ok typed held computed.
+  intros reduces singles delta Γ Γv t A v v' ok typed held computed.
   simpl in computed.
   destruct (L.whnf n P v) as [w|] eqn:wh; [|discriminate].
   pose proof (fixed := L.whnf_idem P Γ t n v w held wh).
@@ -72,7 +72,8 @@ Proof.
       destruct (reduces _ _ _ _ _ _ _ ok tu' hu' computed) as [[o] fx].
       split; [|exact fx]. exact (sq (origin_before wfΣ (value_trans_chain wfΣ cu cu') o)).
     + injection computed as <-. split; [|exists n; exact fixed]. sq. exists u. exact (hu, cu).
-  - injection computed as <-. split; [|exists n; exact fixed]. sq. exists u. exact (hu, cu).
+  - destruct (singles Γ Γv u A w v' ok tu hu (ex_intro _ n fixed) computed) as [[o] fx].
+    split; [|exact fx]. exact (sq (origin_before wfΣ cu o)).
 Qed.
 
 (** The value fast test ([fast_decode]): equal decodes are the erasures
