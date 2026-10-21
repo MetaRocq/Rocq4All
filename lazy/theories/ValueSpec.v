@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.6.1)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.7)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -118,6 +118,17 @@
     [inject_holds] itself has only an origin, never [holds] of
     [subst0 ts_rest b], so v6.6's [Forall2] over all positions could not
     be discharged by the driver's telescope walk.
+    v6.7 (WP-V3, G15, the shape of G14): [fh_case]/[ch_case] require the
+    case's inductive to be RELEVANT ([declared_inductive] +
+    [ind_relevance = Relevant], as [ws_case] against [ws_case_irrel]).
+    il2 freezes an irrelevant case without forcing its scrutinee and
+    [whnf_s] accepts it whatever the scrutinee, so [unfold1] rightly
+    declines on [tCase ci p (tConst c) brs] (irrelevant [ci_ind], [c]
+    with a body) and [unfold1_rigid]/[head_exposed] were false; the
+    irrelevant case is the driver's OWN head ([HCase]: the singleton step,
+    the componentwise comparison), so the driver needs δ/cofix exposure
+    only through relevant cases.  PROVISIONAL with v6.6 (Fable's review,
+    2026-10-26).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -476,14 +487,19 @@ Definition origin (P : prog) (Γ : context) (t : term) (A : term) (v' : value) :
     [vflex_head], constructor for constructor, with v6.5's relevance
     premise on the fixpoint rule (FixRel, as [ws_fix_stuck]/[ws_fix_irrel]
     split): a fixpoint blocked on an IRRELEVANT recursive argument is a
-    rigid head, whatever that argument is. *)
+    rigid head, whatever that argument is; and v6.7's on the case rule
+    (G15, as [ws_case]/[ws_case_irrel] split): a case of an IRRELEVANT
+    inductive is frozen by il2 with its scrutinee unforced, the driver's
+    own head ([HCase]), whatever the scrutinee is. *)
 Inductive flex_head (Γ : context) : term -> Type :=
 | fh_const c u decl body :
     declared_constant Σ c decl -> decl.(cst_body) = Some body -> flex_head Γ (tConst c u)
 | fh_rel i decl body :
     nth_error Γ i = Some decl -> decl.(decl_body) = Some body -> flex_head Γ (tRel i)
 | fh_app na sA sB A B f a : flex_head Γ f -> flex_head Γ (tApp na sA sB A B f a)
-| fh_case ci p c brs : flex_head Γ c -> flex_head Γ (tCase ci p c brs)
+| fh_case ci p c brs mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
+    flex_head Γ c -> flex_head Γ (tCase ci p c brs)
 | fh_proj p u pars s c : flex_head Γ c -> flex_head Γ (tProj p u pars s c)
 | fh_fix mfix idx args narg fn arg :
     unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
@@ -491,12 +507,15 @@ Inductive flex_head (Γ : context) : term -> Type :=
     flex_head Γ arg.(aa_arg) -> flex_head Γ (mkApps (tFix mfix idx) args).
 
 (** A projection of an applied cofixpoint at the bottom of the spine
-    ([whne_s]'s [ws_proj_cofix]): [unfold1]'s other redex. *)
+    ([whne_s]'s [ws_proj_cofix]): [unfold1]'s other redex.  Through
+    relevant cases and relevant recursive arguments only (G14, G15). *)
 Inductive cofix_head (Γ : context) : term -> Type :=
 | ch_proj_cofix p u pars s mfix idx args :
     cofix_head Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
 | ch_app na sA sB A B f a : cofix_head Γ f -> cofix_head Γ (tApp na sA sB A B f a)
-| ch_case ci p c brs : cofix_head Γ c -> cofix_head Γ (tCase ci p c brs)
+| ch_case ci p c brs mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_relevance) = Relevant ->
+    cofix_head Γ c -> cofix_head Γ (tCase ci p c brs)
 | ch_proj p u pars s c : cofix_head Γ c -> cofix_head Γ (tProj p u pars s c)
 | ch_fix mfix idx args narg fn arg :
     unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
