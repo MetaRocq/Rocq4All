@@ -17,7 +17,9 @@ type recursor = { rname : name; runivs : name list; rty : int; rules : rule list
 type inductive = { iname : name; iunivs : name list; ity : int; nparams : int;
                    nindices : int; recursive : bool; ctors : constructor list;
                    recs : recursor list }
-type declaration = Constant of constant | Inductive of inductive
+type quotient_kind = QuotType | QuotCtor | QuotLift | QuotInd
+type quotient = { qkind : quotient_kind; qname : name; qunivs : name list; qty : int }
+type declaration = Constant of constant | Inductive of inductive | Quotient of quotient
 type t = { names : (int, name) Hashtbl.t; levels : (int, level) Hashtbl.t;
            exprs : (int, expr) Hashtbl.t; declarations : declaration list }
 exception Error of string
@@ -99,7 +101,17 @@ let read path =
           | _ -> error "bad expression record" in
         add exprs "expression" (int (field "ie" j)) e
       end else match tag ["axiom";"def";"thm";"opaque";"inductive";"quot"] j with
-      | "quot",_ -> error "quotients are not implemented by the direct importer"
+      | "quot",p ->
+        let kind=str(field "kind" p) in
+        let qkind,suffix,arity=match kind with
+          | "type"->QuotType,[],1 | "ctor"->QuotCtor,[Str "mk"],1
+          | "lift"->QuotLift,[Str "lift"],2 | "ind"->QuotInd,[Str "ind"],1
+          | _->reject "unknown quotient primitive %s" kind in
+        let qname=nm(field "name" p) and qunivs=ns p in
+        if qname<>Str "Quot"::suffix then reject "misnamed quotient primitive";
+        if List.length qunivs<>arity then reject "quotient universe arity mismatch";
+        reserve qname;
+        declarations:=Quotient{qkind;qname;qunivs;qty=ex(field "type" p)}::!declarations
       | "inductive",p ->
         let i = match list(field "types" p) with [i] -> i
           | _ -> error "mutual inductives are not implemented by the direct importer" in

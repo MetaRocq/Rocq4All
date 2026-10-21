@@ -9,7 +9,7 @@ module U = MC.Universes
 module S = U.Sort
 
 type symbol = C of E.constant | I of E.inductive | K of E.inductive * int
-            | R of E.inductive * E.recursor
+            | R of E.inductive * E.recursor | Q of E.quotient
 type state = { source : E.t; symbols : (E.name,symbol) Hashtbl.t;
   globals : (MC.Kernames.kername,MC.Ast.Env.global_decl) Hashtbl.t;
   busy : (E.name * int,unit) Hashtbl.t;
@@ -26,7 +26,8 @@ let idecl st i = match lookup st i.MC.Kernames.inductive_mind with
 let push st k d = Hashtbl.replace st.globals k d; st.declarations<-(k,d)::st.declarations
 let symbol st n = match Hashtbl.find_opt st.symbols n with Some s->s
   | None -> E.error "unexported dependency %s" (E.show n)
-let univs = function C c->c.E.univs | I i | K(i,_) -> i.E.iunivs | R(_,r)->r.E.runivs
+let univs = function C c->c.E.univs | I i | K(i,_) -> i.E.iunivs
+  | R(_,r)->r.E.runivs | Q q->q.E.qunivs
 
 let rec level st env l =
   tick st;
@@ -189,6 +190,9 @@ let rec annotate st ctx t =
 and project st ctx k c =
   let h,args=deapp(whnf st(infer st ctx c)) in
   let i,u=match h with Rocq_tInd(i,u)->i,u | _->E.error "cannot expose projection type" in
+  if i.MC.Kernames.inductive_mind=kn Quotient_template.name 0 ||
+     i.MC.Kernames.inductive_mind=kn Quotient_template.name 1 then
+    E.reject "Quot has no source projection interface";
   let m,d=idecl st i in
   if d.Env.ind_indices<>[] then E.reject "projection of an indexed inductive";
   let cd=match d.Env.ind_ctors with [cd]->cd | _->E.reject "projection of a non-structure" in
@@ -256,6 +260,10 @@ and reference st n us =
   | C _ | R _ -> Rocq_tConst(kn n mask,u)
   | I _ -> Rocq_tInd(ind(kn n mask),u)
   | K(i,k) -> Rocq_tConstruct(ind(kn i.E.iname mask),nat k,u)
+  | Q q -> (match q.E.qkind with
+      | E.QuotType->Rocq_tInd(ind(kn n mask),u)
+      | E.QuotCtor->Rocq_tConstruct(ind(kn Quotient_template.name mask),nat 0,u)
+      | E.QuotLift | E.QuotInd->Rocq_tConst(kn n mask,u))
 and ensure st n mask =
   if Hashtbl.mem st.done_ (n,mask) then () else
   let s=symbol st n in
@@ -278,9 +286,53 @@ and ensure st n mask =
            cst_universes=uctx;cst_relevance=relevance(sort st [] ty)})
        | I i -> build_inductive st env uctx mask i
        | R(i,r) -> build_recursor st env uctx mask i r
+       | Q q -> build_quotient st env uctx mask q
        | K _ -> assert false);
       Hashtbl.remove st.busy(n,mask);Hashtbl.replace st.done_(n,mask)()
     end
+and build_quotient st env uctx mask q =
+  let u=List.assoc(List.hd q.E.qunivs)env in
+  let us=instance[u] and qi=ind(kn Quotient_template.name (if S.is_sprop u then 1 else 0)) in
+  let canonical=match q.E.qkind with
+    | E.QuotType ->
+      let ty=annotate st [] (Quotient_template.arity u) in
+      let params,_=products ty in
+      let body={Env.ind_name=string "Quot";ind_indices=[];ind_sort=u;ind_type=ty;
+        ind_kelim=U.IntoAny;ind_ctors=[];ind_projs=[];ind_relevance=relevance u} in
+      let m={Env.ind_finite=B.BiFinite;ind_npars=nat 2;ind_params=List.rev params;
+        ind_bodies=[body];ind_universes=uctx;ind_variance=None} in
+      Hashtbl.add st.globals (kn q.E.qname mask) (Env.InductiveDecl m);
+      let cty=annotate st [] (Quotient_template.constructor_type u qi us) in
+      let ds,_=products cty in
+      let ctor={Env.cstr_name=string "Quot.mk";cstr_args=List.rev(drop 2 ds);
+        cstr_indices=[];cstr_type=cty;cstr_arity=nat 1} in
+      push st (kn q.E.qname mask) (Env.InductiveDecl{m with Env.ind_bodies=[{body with Env.ind_ctors=[ctor]}]});
+      Rocq_tInd(qi,us)
+    | E.QuotCtor ->
+      ignore(reference st Quotient_template.name [u]);
+      Rocq_tConstruct(qi,nat 0,us)
+    | E.QuotLift | E.QuotInd ->
+      ignore(reference st Quotient_template.name [u]);
+      let ty,body=match q.E.qkind with
+        | E.QuotLift ->
+          let v=List.assoc(List.nth q.E.qunivs 1)env in
+          let eq=reference st [E.Str "Eq"] [v] in
+          let ty=annotate st [] (Quotient_template.lift_type u v eq qi us) in
+          ty,Quotient_template.lift_body u qi us ty
+        | _ ->
+          let ty=annotate st [] (Quotient_template.ind_type u qi us) in
+          ty,Quotient_template.ind_body u qi us ty in
+      let body=annotate st [] body in
+      push st (kn q.E.qname mask) (Env.ConstantDecl{Env.cst_type=ty;cst_body=Some body;
+        cst_universes=uctx;cst_relevance=relevance(sort st [] ty)});
+      Rocq_tConst(kn q.E.qname mask,instance(List.map snd env)) in
+  (* The input cannot replace a fixed primitive's signature by an arbitrary
+     well-formed type. The checker checks the canonical primitive at the
+     exported type, in a namespace inaccessible to source constants. *)
+  let claimed=annotate st [] (translate st env q.E.qty) in
+  let certificate=MC.Kernames.MPfile[string "LeanDirectQuotSignatures"],snd(kn q.E.qname mask) in
+  push st certificate (Env.ConstantDecl{Env.cst_type=claimed;cst_body=Some canonical;
+    cst_universes=uctx;cst_relevance=relevance(sort st [] claimed)})
 and build_inductive st env uctx mask i =
   let ty=annotate st [] (translate st env i.E.ity) in
   let ds,result=products ty in
@@ -415,6 +467,7 @@ let import source =
   let st={source;symbols=Hashtbl.create 127;globals=Hashtbl.create 127;
     busy=Hashtbl.create 127;done_=Hashtbl.create 127;declarations=[];steps=10000000} in
   List.iter(function E.Constant c->Hashtbl.add st.symbols c.E.name (C c)
+    | E.Quotient q->Hashtbl.add st.symbols q.E.qname(Q q)
     | E.Inductive i->Hashtbl.add st.symbols i.E.iname(I i);
       List.iteri(fun j c->Hashtbl.add st.symbols c.E.cname(K(i,j)))i.E.ctors;
       List.iter(fun r->Hashtbl.add st.symbols r.E.rname(R(i,r)))i.E.recs)source.E.declarations;
@@ -422,6 +475,7 @@ let import source =
     if List.length ns>12 then E.error "too many sort-polymorphic universes";
     ensure st n 0 in
   List.iter(function E.Constant c->initial c.E.name c.E.univs
+    | E.Quotient q->initial q.E.qname q.E.qunivs
     | E.Inductive i->initial i.E.iname i.E.iunivs;
       List.iter(fun r->initial r.E.rname r.E.runivs)i.E.recs)source.E.declarations;
   {Env.empty_global_env with Env.declarations=st.declarations}
