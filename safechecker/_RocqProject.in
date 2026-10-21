@@ -211,12 +211,14 @@ theories/TemplateDirectEnvCheck.v
 theories/TemplateStagedEnvironment.v
 theories/TemplateStagedHeads.v
 theories/TemplateStagedConversion.v
+theories/TemplateStagedReaders.v
 theories/TemplateDirectDeclarationTests.v
 theories/TemplateDirectCheckTests.v
 theories/TemplateDirectCheckUniverseTests.v
 theories/TemplateDirectCheckHeadTests.v
 theories/TemplateStagedEnvironmentTests.v
 theories/TemplateStagedConversionTests.v
+theories/TemplateStagedReaderTests.v
 theories/TemplateDirectCheckProjectionTests.v
 theories/TemplateDirectCheckRecursiveTests.v
 theories/TemplateDirectCheckCaseTests.v
