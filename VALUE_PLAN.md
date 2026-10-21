@@ -908,3 +908,69 @@ From il2 (`il2proto.ml`, DESIGN §43, PLAN-verify-conversion):
   `load` should preload all of Σ's declaration types (eager translation of
   every declaration: simpler proofs, more load time on big Σ).  V1
   measures the `mr_*` rows both ways if cheap; otherwise decline.
+
+---
+
+## WP-V2 notes
+
+Run 1 (branch `lv-V2`; packet `lazy/gates/WP-V2.md`; files
+`lazy/theories/ValueDepth.v`, `lazy/theories/ValueOrigin.v`; no other file
+touched except `_RocqProject.in`).
+
+- **Done** (verified, `make lazy`, Print Assumptions = the driver set):
+  `ired_mono_flags`.  The L1 chain on ANY well-formed value whose decoding
+  is the code of a typed term (`force_step`, `force_origin`, over any
+  tables/context with `front_ok`).  The device `tb_at` with `front_ok_at`
+  (front_ok at every assumption extension of the loaded context; the core
+  is `tr_lift2`, D1's `tr_lift` with two tables, and `tr_closed_agree` for
+  the declarations' branch contexts).  VL1 at depth for plan §2.2's
+  `whnf` = `force_val`: δ on in full (`whnf_origin_at`), δ off in full
+  with `whnf_s + flex_head` (`whnf_origin_at_off_full`, via
+  `ihnf_nodelta_split` and `iflex_flex`), the invariant re-established.  The
+  invariant under more binders (`vrep_weaken`).  VL0a for one goal with
+  WP-B1's front end: the loaded value is the THUNK of the code (`vgoal`;
+  `load_means1`, `load_rep1`).
+- **Spec gap (blocks "VL1 verbatim")**: `ValueSpec.whnf_origin` quantifies
+  over every value (G4: dishonest thunks; readback ≠ decoding) and every
+  context of the right length (G5: with `fresh_means` + `whnf_total` the
+  module type is unsatisfiable, via `Γ := [x := O]` vs `[x := S O]`).  The
+  v6 fix is a representation predicate `holds P Γ v t` (instance: the
+  loaded context extended by assumptions + `vrep_at` + decode), consumed
+  and produced by every clause, with `holds_means`, `holds_lift`,
+  `fresh_holds`.  Packet §4.  This is a spec change and must be reviewed as
+  one.  It subsumes WP-V4's G1 (`decode_lift`).
+- **Remainder**: spec v6 (`holds`); `whnf true` on a value BUILT at δ off
+  (V1's `vunfold_all`: needs VL1c/VL1d, V3); re-target to V1's
+  `ValueEngine.v` (its draft decodes by `il_levels`; one bridging lemma, or
+  adopt `tb_at`); `load` over a goal list.  Packet §5–6.
+- **For V1/V3**: a thunk forces at the flags of its CREATION, so `whnf
+  delta` cannot choose the flags of an existing value.  `decode` must
+  refuse levels at or above the depth (for G1).  The loaded and injected
+  values are thunks of codes.  Hypotheses stay B1's `AHyp`, and the depth
+  lives in `tb_at` only (no renumbering in the front end).  Packet §6.
+- **V2' (spec v6)**: `lazy/theories/ValueInstance.v` defines the
+  instance's `ctx_ok`/`holds` and proves `holds_ctx`, `holds_means`,
+  `ctx_ok_load`, `ctx_ok_push`, `whnf_idem`, `fresh_holds`, `load_holds`
+  (one goal), `whnf_holds`, and `holds_lift` (no `tb_at` change needed: the
+  invariant makes the readback canonical).  This is over V2's copies of the
+  ops (lv-V1 is still v5-shaped).  New spec gap **G7**: `ctx_ok`/`holds`
+  are `Σ`/declarations-free in v6, which makes `whnf_holds` false across
+  environments.  Index them (and `holds_clos`) by the environment, and give
+  `holds_lift` `spec_env`.  Packet §7.
+- **WP-V3 run 1** (lv-V2): `load` over goal lists (`load_holds`,
+  `ctx_ok_load`, `load_mono`, `load_total_ne`), `apply`
+  (`apply_holds`, `apply_mono`), `whnf_mono`, `fast_decode`.  `holds` is at
+  δ on (the eager instance), and `tle_refl` holds on every value.  New spec
+  gaps: G8 (fuel-baked totality), G9 (`load_total` on `[]`), G10
+  (`inject_holds` needs `t` typed under the env telescope), G11
+  (`view_holds` over arbitrary annotations needs erasure coherence, outside
+  the driver set).  Packet §8.
+- **WP-V3 run 3** (lv-V2, metatheory route): `vholds` is now the
+  reduction invariant (`ValueRep.rep_t`: a typed witness whose code is the
+  decoding, `reds_a`-reducing to the held term); all earlier clauses are
+  re-proved on it, `holds_lift` under `M_a`.  `ValueSteps.v`: `vplug` +
+  `plug_mono`, `vhead_val` + its weak-head fact, `vunfold1` (the cofix
+  step) + `unfold1_mono_dec`, the relative `load_total`.  New gaps:
+  G13 (`unfold1_mono` needs a decode premise), G14 (`fh_fix`/`ch_fix`
+  lack the relevance condition: `unfold1_rigid`/`progress` are false on
+  an SProp recursive argument).  M-lemma statements: packet §10.
