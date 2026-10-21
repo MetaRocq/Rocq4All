@@ -53,7 +53,7 @@ Ltac heads_compute :=
   apply eqb_eq; vm_compute; reflexivity.
 Ltac heads_step :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort heads_name binder_relevance
-    template_direct_infer template_direct_infer_casts direct_cast_view direct_spine direct_product
+    template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
     direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head];
   lazymatch goal with
   | |- p_ret ?computed ↦ ?expected =>
@@ -78,7 +78,7 @@ Ltac heads_step :=
 
 Ltac heads_exec :=
   unfold heads_run;
-  cbv beta iota zeta delta [template_direct_infer_casts direct_cast_view Ast.isApp map];
+  cbv beta iota zeta delta [template_direct_infer_casts template_direct_infer_terms direct_cast_view Ast.isApp map];
   repeat match goal with
   | |- context [direct_global_head ?ds ?vi ?raw] =>
       let result := eval vm_compute in (direct_global_head ds vi raw) in
