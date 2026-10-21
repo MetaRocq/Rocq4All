@@ -3,6 +3,25 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-21: explicit staged signatures and direct global-head checking.**
+`TemplateStagedEnvironment` adds a completed/pending declaration representation.
+Pending signatures omit constructors, projections and elimination permissions;
+lookup cannot expose those capabilities, including through an older declaration
+with the same name. `stage_arities_translation` relates a completed Template
+prefix plus pending signatures to PCUIC's named `arities_env` without assigning
+an elimination permission to unfinished bodies. `TemplateStagedHeads` proves
+soundness and individual completeness for total direct constant, inductive and
+constructor-head workers. Completed inductive/constructor heads agree with the
+existing head checker, while pending inductive heads retain their names and
+universe instances. Runtime data is Template syntax and signature metadata;
+annotated witnesses remain under squash. `TemplateStagedConversion` adapts split
+conversion using signature type reading and a shadow-preserving completed view.
+Its executions agree with the original worker on completed environments; source
+head readers and elimination-permission correspondence are proved. There are
+33 computational regressions across staging and conversion. General staged
+conversion soundness/totality and full structural inference integration remain
+unproved, so direct constructor checking and positivity integration are unfinished.
+
 **2026-10-21: direct declaration checks and a Template environment walk.**
 `TemplateDirectDeclarationCheck` adds sound, total, complete checks for local
 declarations, contexts and constants. `TemplateDirectEnvCheck` keeps checked

@@ -157,13 +157,47 @@ needs no inductive-acceptance assumption and can use `direct_reject_inductive`.
 Mixed-environment correctness and completeness are conditional on the explicit
 inductive worker contracts; no concrete direct inductive worker is supplied yet.
 
-Constructor and positivity migration remains pending. The existing unfinished
-PCUIC arities have `ind_kelim = None` and cannot pass through the ordinary
-Template translation. Giving those bodies elimination permissions would not be
-a valid workaround. The existing recovery pipeline remains available while this
-representation boundary is resolved. A concrete certified Template guard is
-also pending. Primitive typing is disabled in the current PCUIC specification,
-so the checker rejects primitive literals and arrays.
+[`TemplateStagedEnvironment.v`](TemplateStagedEnvironment.v) represents the
+constructor-checking stage explicitly: completed Template declarations coexist
+with pending inductive signatures. Pending signatures contain parameter and
+index telescopes, sorts, declared types, relevance and universe metadata; their
+type has no elimination permission, constructors or projections. Signature
+lookup serves inductive heads, while completed lookup serves elimination and
+constructor/projection access. A pending name shadows any older declaration;
+denied access cannot fall through to that declaration. `stage_arities_translation`
+relates this representation directly to PCUIC's `arities_env`, including its
+`ind_kelim = None` bodies, without requiring ordinary completed translation.
+
+[`TemplateStagedHeads.v`](TemplateStagedHeads.v) implements total, structural
+inference for constant, inductive and constructor heads in that environment.
+`infer_staged_global_head_sound` provides squashed typing/readback witnesses;
+`infer_arities_global_head_sound` specializes it to the provisional arity stage.
+The individual head workers have completeness theorems, and completed inductive
+and constructor heads compute the same results as the original head checker.
+Inductive heads retain their names and universe instances. Annotated terms and
+environments occur only in proofs, and no annotation recovery or fuel is used.
+[`TemplateStagedEnvironmentTests.v`](TemplateStagedEnvironmentTests.v) has 23
+regressions for pending and completed access, shadowing, mutual blocks, dependent
+telescopes, universe substitution and constraint rejection.
+
+[`TemplateStagedConversion.v`](TemplateStagedConversion.v) adapts the split
+conversion worker: inductive type reading uses signatures, and other steps use
+a completed-only view that preserves pending-name shadowing. Executions on
+completed environments are proved equivalent to the original worker. Source
+constant and inductive readers are proved against the staged translation;
+elimination lookup exposes exactly the corresponding source permission.
+[`TemplateStagedConversionTests.v`](TemplateStagedConversionTests.v) adds ten
+regressions for pending-head reading, recursive application reading, beta
+conversion, distinct pending values and unavailable constructor/elimination/
+projection operations. The observation bound belongs only to graph test proofs.
+
+The staged conversion worker remains partial: semantic soundness and totality
+for pending environments are not yet proved. Full structural inference still
+uses completed environments, so these modules do not supply the missing direct
+inductive worker. Constructor-body checking and positivity migration remain
+pending; the existing recovery pipeline remains available. A concrete certified
+Template guard is also pending. Primitive typing is disabled in the current
+PCUIC specification, so the checker rejects primitive literals and arrays.
 
 [`TemplateDirectDeclarationTests.v`](TemplateDirectDeclarationTests.v) contains
 19 regressions covering declaration sorting, relevance and body rejection,
