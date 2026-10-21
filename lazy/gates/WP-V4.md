@@ -32,7 +32,10 @@
 - and the clauses `holds_ctx holds_means ctx_ok_load ctx_ok_push holds_lift holds_conv_ctx load_holds inject_holds fresh_holds whnf_holds whnf_idem apply_holds closure_enter_holds closure_subst_holds unfold1_holds view_means view_holds plug_holds fast_decode`.
 
 **LIMITs (answer `None`; sound, incomplete):**
-- `FCase` and `FFix` frames.
+- `FCase` and `FFix` frames. Spec gap:
+  - After such a frame the spine's value `cur` is needed: projection types, the next case's type, `vargs`.
+  - The interface has no operation building it. `inject` takes terms, and the frame carries closures. `plug_holds` covers the whole frame list of a held weak head, not a prefix.
+  - A `plug_prefix_holds` clause (plug a prefix of a view's frames on a held head) or a `cur`-free frame walk would lift it.
 - Mismatched heads in `vneutral` (V5's `Some false`).
 - The singleton step with let-bound `ind_params`, `ind_indices` or `cstr_args` (C4); a stuck irrelevant case compared as a neutral head (`HCase` in `vneutral`), like `FCase`.
 - Case views with let-bearing predicate or branch contexts (v6.6's C4 extension).
