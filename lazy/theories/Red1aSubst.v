@@ -654,7 +654,10 @@ Qed.
     The consumer is the instance of [inject_holds] (and of
     [closure_subst_holds], at [Ξ := Δ], [ts := List.rev ts]).  The
     environment's held values give witnesses [rs]: at an assumption of
-    [Ξ] a typed [r] with [r →*a t] ([holds]' [rep_t]); at a let of [Ξ]
+    [Ξ] a typed [r] CONVERTIBLE to [t] (V3 run 5: [holds] carries its
+    reduction in an existential context [Γr] (M-c), so at [Γ] the
+    consumer reads [typing r B × cumulSpec0 r t B], [rep_c_conv]; the
+    proofs below only ever used the conversion [reds_cumul] gave); at a let of [Ξ]
     with body [b] the value is [inject]'s thunk of [b] over the values
     below it ([ValueSpec.env_lets]; kernel: `esubst_of_context`), so its
     witness is exactly [subst0 rs' b] with [rs'] the witnesses below.
@@ -683,7 +686,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 Inductive held_subst (Γ : context) : list term -> list term -> context -> Type :=
 | held_nil : held_subst Γ [] [] []
 | held_ass Δ rs ts na s T r t B :
-    held_subst Γ rs ts Δ -> typing Σ Γ r B -> reds_a Σ Γ r t ->
+    held_subst Γ rs ts Δ -> typing Σ Γ r B -> cumulSpec0 typing Σ Γ Conv r t B ->
     held_subst Γ (r :: rs) (t :: ts) (Δ ,, vass na s T)
 | held_def Δ rs ts na s b T :
     held_subst Γ rs ts Δ ->
@@ -692,7 +695,7 @@ Inductive held_subst (Γ : context) : list term -> list term -> context -> Type 
 Definition held_at (Γ : context) (rs ts : list term) (Ξ : context) : Type :=
   forall i r t decl, nth_error rs i = Some r -> nth_error ts i = Some t -> nth_error Ξ i = Some decl ->
     match decl_body decl return Type with
-    | None => ∑ B, typing Σ Γ r B × reds_a Σ Γ r t
+    | None => ∑ B, typing Σ Γ r B × cumulSpec0 typing Σ Γ Conv r t B
     | Some b => (r = subst0 (skipn (S i) rs) b : Type)
     end.
 
@@ -722,7 +725,7 @@ Proof.
     pose proof (wfΓ := wf_local_app_l _ _ _ wfx).
     pose proof (hTrs := substitution (Δ := []) (conv_subslet_right cs) hT). cbn in hTrs.
     pose proof (cT := typing_subst_congr_list (wfΣ := wfΣ) wfΓ cs hT). cbn in cT.
-    destruct (reds_cumul wfΣ hInj hr rt) as [crt ht].
+    pose proof (crt := rt). pose proof (ht := (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ _ _ _ _ crt).2).
     pose proof (path := typing_unique_path wfΣ Γ t B (subst0 ts T) ht t1).
     pose proof (hr' := typing_along_cumul_path Γ r _ _ path hr).
     pose proof (crt' := conversion_along_cumul_path Γ Conv r t _ _ path crt).
