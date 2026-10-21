@@ -264,8 +264,8 @@ eager's numbers everywhere except fold_Nadd, and keeps the kernel's
 flex/flex discipline; it is the side to promote, with V6 (a) (write-back).
 
 **3. Does load dominate on the mr_* rows?**  Extracted mr_string_of_kername:
-load 1.4 ms of 1.77 (old 0.2 ms).  The 2000-declaration rows inside Rocq:
-below.
+load 1.4 ms of 1.77 (old 0.2 ms).  Inside Rocq (`vm_compute`) the load dominates:
+82.5 of 83.1 s on mr_kername_eqb (old 1.4 s); last section.
 
 **4. Memory.**  Allocation per run (TSV column 14): mul30 5.6 MB vs old
 17.3 MB, fact8 249 MB (eager) / 1.4 GB (lazy) vs 14.3 GB; but map200 113
@@ -281,3 +281,20 @@ everywhere and both undecided pairs = None everywhere).
 fact8_neq: the probe's `Some false` was the probe's comparator running out
 of its own fuel (`vconv_nf`'s `| 0 => false`; ~3 units per layer × 40320
 layers > `cmp_fuel = 100000`).  Not a wrong verdict of the value driver.
+
+## The 2000-declaration rows inside Rocq (`vm_compute`)
+
+`BenchValueRocq.v` (run by hand, Rocq's VM, unary fuel 2^16, 3 runs each,
+log `results/mr-rocq.log`).  Seconds, median of 3; `load` is
+`v4_load_p` alone (the block's environment load, no conversion).
+
+| row | old | evalue (load) | evalue / old | verdicts (old / evalue / load) |
+|---|---|---|---|---|
+| mr_kername_eqb | 1.376 | 83.117 (82.537) | 60x slower | Some true / Some true / true |
+| mr_lift | 0.898 | 90.186 | 100x slower | Some true / Some true |
+| mr_subst | 0.544 | 90.177 | 166x slower | Some true / Some true |
+
+Verdicts agree.  On mr_kername_eqb the load alone accounts for essentially
+all of evalue's time (82.5 of 83.1 s), so under `vm_compute` the cost is
+the block's load of the 2000 declarations, not the conversion; `load` was
+measured on mr_kername_eqb only.
