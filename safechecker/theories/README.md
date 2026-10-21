@@ -292,7 +292,21 @@ Template syntax and universe data. The 15 regressions in
 [`TemplateDirectConstructorTests.v`](TemplateDirectConstructorTests.v) cover
 formation, dependent indices, lets, casts and malformed input rejection.
 
-Block-reference naming, block-wide positivity and final inductive assembly
+[`TemplateDirectBlockConstructors.v`](TemplateDirectBlockConstructors.v) names
+recursive block variables before checking and abstracts the checked fields back
+into Template block syntax afterward. Its source readback and typing witnesses
+remain under squash. Structural constructor-list traversal has soundness,
+all-input totality and typed-erasure completeness, including mutual references.
+[`TemplateStagedBlockConstructors.v`](TemplateStagedBlockConstructors.v) exposes
+the total list checker. The 12 tests in
+[`TemplateDirectBlockConstructorTests.v`](TemplateDirectBlockConstructorTests.v)
+cover recursive/mutual references, binder offsets, lets, casts, empty lists,
+later-constructor rejection and unbound references. The extracted public API
+passes the same checks. Block-wide positivity and final environment assembly
+remain unfinished.
+
+
+Block-wide positivity and final inductive assembly
 still need to connect this constructor checker to the environment walk. The
 existing recovery pipeline remains available. A concrete certified
 Template guard is also pending. Primitive typing is disabled in the current
