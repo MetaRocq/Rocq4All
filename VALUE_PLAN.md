@@ -1275,6 +1275,9 @@ Admitted, and Print Assumptions is in the driver set.
       `subst0 rs t : subst0 ts T` and
       `subst0 ts t ≡ subst0 rs t : subst0 ts T`.
   - The msubst lemmas stay, off the path. Packet: "Run 3".
+
+---
+
 ## WP-V4 notes
 
 (Executor's record. The packet is `lazy/gates/WP-V4.md`.)
