@@ -19,7 +19,9 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
   TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
   TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
-  TemplateFixpointCompleteness PCUICSafeConversionComplete TemplateSyntaxEquality TemplateConversionCorrectness.
+  TemplateFixpointCompleteness PCUICSafeConversionComplete TemplateSyntaxEquality TemplateConversionCorrectness
+  TemplateElaborationCompleteness.
+From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
@@ -102,7 +104,7 @@ Lemma eta_branch_sound n {Γ Γv U t u vU vt vu na dom cod w1 w2 c s r}
   ∥ cumulSpec0 typing Σ Γ Conv t u U ∥.
 Proof.
   pose proof (depth := proj1 (proj2 ok)). rw depth in ap1, ap2, apc.
-  destruct (vprod_view wfΣ hInj translated P mU fixU sortedU viewU) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
+  destruct (vprod_view wfΣ hInj translated P mU fixU viewU) as [sa [sb [A0 [B0 [-> [mdom mcod]]]]]].
   destruct (eta_apply wfΣ hInj translated n P sortedU leftU mt ap1) as [[e1 [me1 conv1]]].
   destruct (eta_apply wfΣ hInj translated n P sortedU rightU mu ap2) as [[e2 [me2 conv2]]].
   pose proof (codom := (inversion_tProd (wfΣ := wfΣ) sortedU).2).
@@ -346,8 +348,8 @@ Proof.
     rw (vsort_view m1 f1 view1) in left |- *. rw (vsort_view m2 f2 view2) in right |- *.
     exact (template_compare_ready_sorts wfΣ left right computed).
   - (* products *)
-    destruct (vprod_view wfΣ hInj translated P m1 f1 left view1) as [sa [sb [A [B [-> [mA mB]]]]]].
-    destruct (vprod_view wfΣ hInj translated P m2 f2 right view2) as [sc [sd [C [D [-> [mC mD]]]]]].
+    destruct (vprod_view wfΣ hInj translated P m1 f1 view1) as [sa [sb [A [B [-> [mA mB]]]]]].
+    destruct (vprod_view wfΣ hInj translated P m2 f2 view2) as [sc [sd [C [D [-> [mC mD]]]]]].
     destruct (eqb na.(binder_relevance) na0.(binder_relevance)) eqn:names; [|discriminate].
     apply ReflectEq.eqb_eq in names.
     destruct (vtypes declarations universes oracle P n Γv dom dom0) as [[]|] eqn:checked_domain;
@@ -360,15 +362,21 @@ Proof.
     destruct (types _ _ _ _ _ _ _ _ ok domain_left domain_right mA mC checked_domain) as [domains].
     pose proof (domain_sorts := sort_of_type_unique wfΣ hNorm hInj
       (cumul_typing wfΣ _ Conv _ _ _ domains).2 domain_right).
-    destruct (carry_binder (sq wfΣ) names domain_sorts (sq inv_left.1) (sq inv_right.1)
-      (sq domains) (sq inv_right.2)) as [right_codom].
     pose proof (depth := proj1 (proj2 ok)). rw depth in computed.
     destruct (L.apply n P cod [L.fresh P #|Γ|]) as [c1|] eqn:ap1; [|discriminate].
     destruct (L.apply n P cod0 [L.fresh P #|Γ|]) as [c2|] eqn:ap2; [|discriminate].
     pose proof (wfl := typing_wf_local inv_left.2).
     destruct (closure_fresh1 wfΣ hInj translated n P mB wfl inv_left.2 ap1) as [[B' [mB' cB]]].
-    pose proof (mD2 := vprod_clos_any wfΣ hInj translated P m2 f2 view2 eq_refl wfl right_codom).
-    destruct (closure_fresh1 wfΣ hInj translated n P mD2 wfl right_codom ap2) as [[D' [mD' cD]]].
+    (* the right codomain is entered under its own binder, then moved under
+       the left one ([holds_conv_ctx], context conversion) *)
+    pose proof (wfr := typing_wf_local inv_right.2).
+    destruct (closure_fresh1 wfΣ hInj translated n P mD wfr inv_right.2 ap2) as [[D' [mD0 cD0]]].
+    assert (cc : PCUICContextConversionTyp.conv_ctx Σ (Γ ,, vass na sa A) (Γ ,, vass na0 sc C)).
+    { exact (reconstruction_context_assumption wfΣ
+        (PCUICContextConversionTyp.cumul_ctx_pb_refl (typing_wf_local left)) names domain_sorts domains). }
+    pose proof (cD := PCUICContextConversionTyp.context_conversion_cumulSpec0 (wfΣ := wfΣ) cc wfl cD0).
+    pose proof (mD' := L.holds_conv_ctx env P _ _ c2 D' mD0
+      (L.ctx_ok_push P Γ na sa A (proj1 ok)) wfl cc).
     pose proof (lB := (cumul_typing wfΣ _ Conv _ _ _ cB).2).
     pose proof (rD := (cumul_typing wfΣ _ Conv _ _ _ cD).2).
     destruct (types _ _ _ _ _ _ _ _ (vctx_ok_push wfΣ hInj translated P ok mA wfl) lB rD mB' mD' computed) as [codoms].

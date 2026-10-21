@@ -1,3 +1,31 @@
+# WP-V4'' (spec v6.1) — status, supersedes the sections below where they differ
+
+`lv-V4` merged `lazy-value` @ 33cc6f040 (v6.1: M1 indexed `holds`/`ctx_ok`, M2 whnf-fixed views, M3 `head`).
+
+**Done (all proved; `make lazy` green; Print Assumptions of both theorems = the 36 driver assumptions plus `VALUE_ENGINE` fields, now including `head`, `head_holds` and `whnf_idem`):**
+- **`lv_frames` on PCUIC partial spines** (part C):
+  - premises `frames_held` (the frames' children are held, via `view_holds`) and `rigid_spine` (the erased head is not a saturated node);
+  - the frame-decode inversion lemmas `rigid_inv`/`app_inv`/`proj_inv`/`frames_inv`;
+  - spines moved by `typed_erasure_heterogeneous_conversion`.
+- **Projection frames:**
+  - `cur'` is `inject [cur] (tProj p (tRel 0))`;
+  - the type is `inject (cur :: rev pars) proj_type@u` from the reduced type's `HInd` view.
+- **FApp normalisation:** `vnorm` merges consecutive `FApp` frames (`decode_frames_vnorm`). Inductive and constructor heads walk the telescope on the merged frames.
+- **Fix/cofix blocks:** `vblock`, part B `lv_block_step`, `vneutral_fix_sound`, `vneutral_cofix_sound`.
+  - Types are compared as types; bodies are entered with the fix context's fresh levels at the lifted types; `cumul_Fix`/`cumul_CoFix`.
+  - The spine starts from `L.head P w1` (`head_holds`).
+- **The level head's `cur`** is `inject [] (tRel …)`.
+- **M2:** every view is taken on a `whnfd` value (`lv_reduce` returns `whnfd`, from `whnf_idem`); `lv_views` and `lv_wneutrals` carry it.
+- **`vfinal`/`vrigid`/`vneutral` now take values** (they compute the views).
+
+**Blocked on a spec clause (G8), not started:** case frames and the singleton step.
+- Both need the motive at given arguments: `apply pred (indices ++ [c])`, with `pred` a view closure of `#|pcontext|` binders.
+- v6.1 instantiates a closure only at ONE argument (`closure_inst_holds`) or at fresh levels (`closure_enter_holds`).
+- Proposal **G8**: `closure_inst_holds` for k arguments:
+  - premises: `holds_clos P Γ c Δ b`, `Forall2 holds vs ts`, `ctx_inst`/`subslet` of `ts` for `Δ`, and `typing Γ (subst0 (rev ts) b) C`;
+  - conclusion: `apply n P c vs = Some v' -> ∥origin P Γ (subst0 (rev ts) b) C v'∥`.
+- Branch comparison under branch contexts is covered by `closure_enter_holds`. The singleton's projections can be injected as `make_projections`' terms. `plug_holds` covers the reduct's re-plugging.
+
 # WP-V4' (port to spec v6) — status, supersedes §1–§3 below where they differ
 
 `lv-V4` merged `lazy-value` @ c5f2c96ec (spec v6).

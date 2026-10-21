@@ -950,3 +950,18 @@ value sides all answer `Some true` on fact8 and `Some false` on fact8_neq
    - The fast test needs `template_syntactic_sound`'s context
      (`hComparison guards compatible`) inside the block's proof.
 3. **V4'' remainder** (not started): see the packet header.
+
+### WP-V4'' notes
+
+1. **Done.** Generalised frames (with the frame-decode inversion),
+   projection frames, `vnorm`, inductive/constructor heads on normalised
+   frames, fix/cofix blocks (with `head`), and the M1/M2 port. The packet
+   header has the list.
+2. **G8 (spec).** Case frames and the singleton step need a k-argument
+   closure instantiation clause (the motive at `indices ++ [c]`); see the
+   packet. They answer `None` until then.
+3. **For the block's users** (V1's benchmark, V5):
+   - `vfinal`/`vrigid`/`vneutral` take values.
+   - Heads compare on `vnorm`ed frames.
+   - The level head's `cur` is `inject [] (tRel …)`.
+   - The projection's `cur'` is `inject [cur] (tProj p (tRel 0))`.

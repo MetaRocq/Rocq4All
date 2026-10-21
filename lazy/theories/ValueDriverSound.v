@@ -23,6 +23,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionPositive TemplateConversionWorkerPositive.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
 From Stdlib Require Import ssreflect ssrbool Lia.
+From Equations Require Import Equations.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -161,48 +162,17 @@ Proof.
 Qed.
 
 (** The view of a product: its domain is held, its codomain is a held
-    closure ([view_means] + [view_holds]). *)
-Lemma vprod_view P {Γ : context} {U T v na dom cod}
-  (held : holds P Γ v U) (fixed : whnfd P v) (typed : typing Σ Γ U T) (viewed : L.view P v = (HProd na dom cod, [])) :
+    closure ([view_holds]: the view is the term's own). *)
+Lemma vprod_view P {Γ : context} {U v na dom cod}
+  (held : holds P Γ v U) (fixed : whnfd P v) (viewed : L.view P v = (HProd na dom cod, [])) :
   exists sa sb A B, U = tProd na sa sb A B /\ holds P Γ dom A /\
     holds_clos P Γ cod [vass na sa A] B.
 Proof.
   destruct fixed as [m fixed].
-  destruct (L.view_means _ _ _ _ _ _ _ held fixed viewed) as [x [head frames]].
-  cbn [L.decode_frames] in frames. injection frames as ->.
-  cbn [L.decode_head] in head.
-  destruct (L.decode P #|Γ| dom) as [A'|] eqn:mdom; [|discriminate].
-  destruct (L.decode_closure P #|Γ| 1 cod) as [B'|] eqn:mcod; [|discriminate].
-  injection head as shape.
-  destruct (template_trans_product_inv _ _ _ _ (eq_sym shape)) as [sa [sb [A [B [[-> eA] eB]]]]].
-  subst A' B'.
-  pose proof (inv := inversion_tProd (wfΣ := wfΣ) typed).
-  destruct (L.view_holds env m P Γ v _ _ _ held fixed viewed) as [vals clos].
-  exists sa, sb, A, B. split; [reflexivity|split].
-  - eapply vals; [cbn; now left|exact mdom|exact (conv_boundary_vass_typ inv.1)].
-  - eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)| |exact mcod|exact inv.2].
-    exact (typing_wf_local inv.2).
-Qed.
-
-(** The codomain closure of a product view, entered under any binder at
-    which its body is typed ([view_holds] at that context). *)
-Lemma vprod_clos_any P {Γ : context} {U v na dom cod sa sb A B na' s' A' T'}
-  (held : holds P Γ v U) (fixed : whnfd P v) (viewed : L.view P v = (HProd na dom cod, []))
-  (shape : U = tProd na sa sb A B)
-  (wf : wf_local Σ (Γ ,, vass na' s' A')) (typed : typing Σ (Γ ,, vass na' s' A') B T') :
-  holds_clos P Γ cod [vass na' s' A'] B.
-Proof.
-  subst U.
-  destruct fixed as [m fixed].
-  destruct (L.view_means _ _ _ _ _ _ _ held fixed viewed) as [x [head frames]].
-  cbn [L.decode_frames] in frames. injection frames as ->.
-  cbn [L.decode_head] in head.
-  destruct (L.decode P #|Γ| dom) as [A0|] eqn:mdom; [|discriminate].
-  destruct (L.decode_closure P #|Γ| 1 cod) as [B0|] eqn:mcod; [|discriminate].
-  injection head as _ eB. cbn [trans] in eB.
-  destruct (L.view_holds env m P Γ v _ _ _ held fixed viewed) as [_ clos].
-  eapply clos; [cbn; now left|reflexivity|exact (assumptions_vass _ _ _)|exact wf| |exact typed].
-  now rw mcod eB.
+  destruct (L.view_holds env m P Γ v U _ _ held fixed viewed) as [[vo] _].
+  depelim vo.
+  1: { inversion h0; subst. inversion f; subst. now exists sA, sB, A, B0. }
+  all: destruct vs; discriminate.
 Qed.
 
 End Invariant.
@@ -697,28 +667,15 @@ Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
     spines so far (convertible), [ty] holds a type of [x1] and [cur] a
     term convertible to it; the frames decode, on top of them, to the two
     whole terms. *)
-(** An erased head that is not an application nor a saturated node. *)
-Definition rigid_head (g : Ast.term) : Prop :=
-  match g with Ast.tApp _ _ | Ast.tInd _ _ | Ast.tConstruct _ _ _ => False | _ => True end.
-
-(** An erased spine on a rigid head. *)
-Definition rigid_spine (y : Ast.term) : Prop := exists g l, rigid_head g /\ y = Ast.mkApps g l.
-
-(** The frames' values are held when their decodes are typed (what
-    [view_holds] gives for a view's frames). *)
-Definition frames_held (Γ : context) (K : list (vframe L.value)) : Prop :=
-  forall w s B, In w (concat (map (@frame_values L.value) K)) ->
-    L.decode P #|Γ| w = Some (trans s) -> typing Σ Γ s B -> @L.holds cf Σ declarations P Γ w s.
-
+(** The frames of two neutral spines: [x1]/[x2] are the PCUIC partial
+    spines so far (convertible), [ty] holds a type of [x1] and [cur] a
+    term convertible to it; the frames are the terms' own ([frames_of]). *)
 Definition lv_frames (fuel : nat) : Prop :=
   forall Γ Γv ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
-  frames_held Γ K1 -> frames_held Γ K2 ->
-  rigid_spine (trans x1) -> rigid_spine (trans x2) ->
   vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
   typing Σ Γ x1 F -> @L.holds cf Σ declarations P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
-  L.decode_frames P #|Γ| K1 (trans x1) = Some (trans t) ->
-  L.decode_frames P #|Γ| K2 (trans x2) = Some (trans u) ->
+  ∥ @L.frames_of cf Σ declarations P Γ x1 K1 t ∥ -> ∥ @L.frames_of cf Σ declarations P Γ x2 K2 u ∥ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
