@@ -1238,3 +1238,47 @@ Decisions taken without Fable (user's instruction), with their costs.
   view_holds from F's mode-free `view_holds_c` (as ValueEager's
   `view_of_m`), then `Module LazyValueM_check : VALUE_ENGINE :=
   LazyValueM.` + Print Assumptions.
+- **Self-witness route FAILS** (helper F, no commit): S1 `trbw_tdec` is
+  false on paps: `pap_ok` allows `Tpap (Tclos t rho) args false` with
+  `0 < #|args| < arity` (β on); `trbw` answers the β-reduct (a λ),
+  `td_pap` only the redex.  Checked counterexample:
+  scratchpad `cx/CX.v` (`pv_twf`, `trbw_pv`, `S1_false`).  S2 false: `r =
+  c ((λx y.x) a)`, `t = c (λy.a)` (β-reduct), `v = Taccu (TAid c)
+  [pap]`: holds v t, but no `tdec v (canon (trans t))`.
+
+### State at hand-back (run 8) and the plan for a successor
+
+LazyValueM is complete except `view_holds` (ValueLazy.v 9f31fcd40;
+ascription line absent; scratch ascription with view_holds admitted
+passes, 89 s / 1.77 GB).  EagerValueM_check green (v6.13).  No Admitted
+committed anywhere.
+
+The ONE open case: `view_holds` on a δ-off weak head whose spine bottom
+is a bodied atom (VGViewHolds `view_holds_c_gen`'s third disjunct).
+Children need `holds a_i t_i` at t's OWN annotated subterms; the rep
+witness `r` is flex, so `r →*a t` may fire head δ and is not
+componentwise.  Options, in the order I would try:
+- **R1 (δ-free witness, follows the kernel).**  At `vp_delta = false`
+  the instance's held terms are reached from their witness WITHOUT δ,
+  except at `unfold1`'s head step: rep at δ off = `∃ r, … × reds_a^nd r
+  t` (annotated reduction without δ/let-variable unfolding), the
+  unfold1 witness re-chosen after its head δ (U1 must expose `canon r
+  →δ X1 →nodelta* U`).  Then a δ-blocked flex spine is frozen under
+  δ-free reduction (the analogue of `Red1aSpine.frozen`) and the eager
+  componentwise proof applies.  Needs: reflection of IL `ired (nodelta
+  F)` to a δ-free Template chain (LazyReflect step by step) and
+  `red1t_origin` keeping the step kind (C3); every holds-producing
+  clause at δ off keeps the δ-free form (load/inject/fresh: refl;
+  apply/closures/plug/whnf: machine runs at nodelta).  Multi-day.
+- **R2 (pap-free self-witness).**  S1 for values with no partial pap at
+  the positions `tdec` reads (args, envs, fields, prod domains,
+  scrutinees, recursive argument; not inside forced thunks): a new
+  reachability invariant carried by `holds` (plausible under
+  `lazy_policy`: delayed args/lets unless values or atoms).
+- **R3 (annotation transport)** `r →*a w`, `trans w = trans t` ⇒ `∃ r'`,
+  `trans r' = trans r`, `r' →*a t`: likely FALSE (a β-duplicated
+  argument can carry different annotations at its occurrences in t).
+If none is accepted, a v6 LIMIT (view_holds at δ off only on rigid
+heads, the driver unfolding a flex pair before comparing) would remove
+the kernel's "same constant, compare args first" step: a real
+performance departure.
