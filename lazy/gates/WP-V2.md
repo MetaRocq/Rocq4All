@@ -1046,3 +1046,31 @@ then a corollary; no instance change needed.
 - **Instance-internal**: holds/holds_clos sealed in the module behind an
   opaque signature with an equation (transparent vholds made scheme
   generation for frames_of/head_of/view_of OOM).
+
+### State (run 7, end of the afternoon) and plan for a successor
+
+- Spec v6.10 merged (`whnf_fix` = `ValueWhnf.whnfc_fix`; `unfold1_rigid`
+  at an independent fuel = `unfold1c_rigid_m`).
+- `ValueEager.v`: module `EagerValueM` (transparent; holds/holds_clos
+  sealed with `holds_def`/`holds_clos_def`), every v6.10 clause except
+  `view_holds` and `whnf_idem` (placeholders as comments).  Ascription
+  (`Module EagerValueM_check : VALUE_ENGINE := EagerValueM.`, commented
+  out) needs the spec's `value_u` annotation (proposed to the
+  coordinator) and the same annotation on the module's copies of
+  `case_of`/`block_of`.
+- `whnf_idem`: the spec clause has no spec_env; `whnfc_idem` used it
+  only for "the post-cofix-step value is twf/not a thunk".  In progress
+  (`ValueIdem.v`): code-level proof (readbacks of twf values closed and
+  ifix_ok, credex preserves both, so the re-forced thunk is twf).
+  Fallback (instance change, O(1)): vwhnfc answers None on a thunk
+  result.
+- `view_holds`: `ValueViewHolds.vh_all` (VHn for every value; `VHn` now
+  also takes `trbw w = Some (cnn s)` and the leaves of `trans s`),
+  `view_of_frozen`, `view_holds_split` (neutral ⇒ the view; else v is
+  held at a rigid u0).  In progress: the rigid shapes (sort, Π, λ incl.
+  Tpap λ-heads with `pap_dom`, ind, constructor, cofix atom spine), then
+  `view_holds_c` (with `vhead_fixed_c`), then the ValueEager clause.
+- Then: uncomment the ascription; `LazyValueM` (δ-off build with a real
+  unfold1; see ValueEager.v's end comment: re-prove whnfc_holds,
+  load_holds, inject/apply_holds, view_means/view_holds, the plug clauses
+  and load_total at δ-off flags; the flex_head converters become live).
