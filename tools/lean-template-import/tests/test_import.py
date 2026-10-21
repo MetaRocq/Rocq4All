@@ -46,6 +46,8 @@ def run(path, *flags, output=None):
         raise Failure(f"timeout after {timeout}s on {path}")
     if result.returncode not in (0, 1, 2):
         raise Failure(f"checker crashed ({result.returncode}) on {path}: {result.stderr}")
+    if not result.stdout.strip():
+        raise Failure(f"no verdict on {path}: {result.stderr}")
     return result
 
 
