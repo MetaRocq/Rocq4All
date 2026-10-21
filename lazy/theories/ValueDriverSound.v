@@ -488,6 +488,28 @@ Definition vcase_frame
     else None
   else Some false.
 
+(** WP-V5: a view on which a rejection is issued: no irrelevant case at
+    the head (the singleton step may still apply to it after δ, and its
+    stuckness is not tracked) and no fixpoint frame or case frame without
+    stored indices (the LIMIT frames, whose holes the spec does not tie to
+    the recursive argument).  Rejections on other views answer [None]. *)
+Definition vplain_frame (F : vframe L.value) : bool :=
+  match F with FFix _ => false | FCase _ _ _ None _ _ _ => false | _ => true end.
+
+Definition vplain (hK : vhead L.value * list (vframe L.value)) : bool :=
+  match fst hK with HCase _ _ _ _ _ _ _ _ => false | _ => true end && forallb vplain_frame (snd hK).
+
+(** WP-V5: a rejection stands only on two plain views. *)
+Definition vreject (v1 v2 : L.value) (r : option bool) : option bool :=
+  match r with
+  | Some false => if vplain (L.view P v1) && vplain (L.view P v2) then Some false else None
+  | r => r
+  end.
+
+(** WP-V5: two frames of different kinds (none a LIMIT frame). *)
+Definition vframe_kind (F : vframe L.value) : nat :=
+  match F with FApp _ => 0 | FCase _ _ _ _ _ _ _ => 1 | FProj _ => 2 | FFix _ => 3 end.
+
 Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) {struct fuel} : option L.value :=
   match fuel with
   | 0 => None
@@ -685,9 +707,9 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
         match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
-      match left tt with Some (Some r) => r | Some None => Some false | None => None end
+      match left tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
     | None, Some _ =>
-      match right tt with Some (Some r) => r | Some None => Some false | None => None end
+      match right tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
     | None, None => vrigid n Γv w1 w2
     end
   end
@@ -728,7 +750,7 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
        il2's [force_val] returning at once (the kernel's [whd_stack] is
        idempotent) *)
     let* w1 := L.whnf n P w1 in
-    match L.view P w1, L.view P w2 with
+    vreject w1 w2 match L.view P w1, L.view P w2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
         let* ty := level_type Γv l in
@@ -774,7 +796,10 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
     | (HCase ci u pars (Some inv) pn pred c brs, K1), (HCase ci' u' pars' (Some inv') _ pred' c' brs', K2) =>
       vcase_step (vtelescope n) (vcompare n) (vtypes n) (vframes n) n Γv
         ci u pars inv pn pred c brs ci' u' pars' inv' pred' c' brs' n w1 K1 K2
-    | _, _ => None   (* LIMIT: mismatched heads; a case head without stored indices *)
+    | _, _ => Some false
+      (* WP-V5: mismatched heads (kept by [vreject] only on plain views: a
+         case head, a case head without stored indices, a fixpoint frame
+         answer [None]) *)
     end
   end
 
@@ -849,8 +874,13 @@ with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : 
     | FCase ci u pars (Some inv) pn pred brs :: K1, FCase ci' u' pars' (Some inv') _ pred' brs' :: K2 =>
       vcase_frame (vtelescope n) (vcompare n) (vtypes n) (vframes n) n Γv m w Kw Kr cur
         ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2
-    | _, _ => None
-      (* LIMIT: fixpoint frames ([FFix fixapp]: the type of [tApp f x] needs
+    | [], _ :: _ | _ :: _, [] => Some false
+    | F :: _, G :: _ =>
+      if vplain_frame F && vplain_frame G && negb (Nat.eqb (vframe_kind F) (vframe_kind G))
+      then Some false else None
+      (* WP-V5: spines of different lengths or frames of different kinds
+         are rejected ([vreject] keeps it on plain views only).
+         LIMIT: fixpoint frames ([FFix fixapp]: the type of [tApp f x] needs
          a value of the type of [fixapp], which neither the frame nor
          [frames_of] provides — the application's domain and codomain are
          the derivation's annotations; obtaining it means inferring the type
@@ -894,6 +924,13 @@ with vargs (fuel : nat) (Γv : list L.value) (ty cur : L.value) (xs ys : list L.
 Definition value_goals (Γ : Ast.Env.context) (A t u : Ast.term) : list Ast.term :=
   A :: t :: u :: mapi (fun j d => Ast.lift (S j) 0 d.(TemplateBasicAst.decl_type)) Γ.
 End Driver.
+
+Lemma vreject_true P v1 v2 r :
+  vreject P v1 v2 r = Some true -> r = Some true.
+Proof.
+  unfold vreject. destruct r as [[]|]; try easy.
+  destruct (vplain _ && vplain _); discriminate.
+Qed.
 
 Lemma decodes_app P d xs ys :
   L.decodes P d (xs ++ ys) =
