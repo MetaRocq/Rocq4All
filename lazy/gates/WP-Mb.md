@@ -24,16 +24,19 @@ Lemma reds_a_msubst_gen Σ Γ ss ts
   t : ra_ready Σ t -> forall Δ,
   reds_a Σ (Γ ,,, Δ) (msubst ss ts #|Δ| t) (subst ts #|Δ| t).
 
-Definition red1a_weakening Σ : Type :=   (* = V3's ValueInstance.M_a *)
-  forall Γ Δ t u, red1a Σ Γ t u -> red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
-Theorem reds_a_msubst {Σ} (Ma : red1a_weakening Σ) Γ ss ts t :
-  All2 (reds_a Σ Γ) ss ts -> ra_ready Σ t ->
+(* run 2: V3's typed weakening (Red1aMeta.red1a_weaken at Γ' = []) *)
+Definition red1a_weakening {cf} Σ : Type :=
+  forall Γ Δ t u T, typing Σ Γ t T -> red1a Σ Γ t u ->
+  red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+(* Section Closed: wfΣ : wf Σ, hInj : Property1 Σ, Ma : red1a_weakening Σ *)
+Theorem reds_a_msubst Γ ss ts t :
+  All (fun s => ∑ A, typing Σ Γ s A) ss -> All2 (reds_a Σ Γ) ss ts -> ra_ready Σ t ->
   reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
-Theorem reds_a_msubst_typed {cf Σ} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ Γ' ss ts t T :
-  All2 (reds_a Σ Γ) ss ts -> typing Σ Γ' t T ->
+Theorem reds_a_msubst_typed Γ Γ' ss ts t T :
+  All (fun s => ∑ A, typing Σ Γ s A) ss -> All2 (reds_a Σ Γ) ss ts -> typing Σ Γ' t T ->
   reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
-Corollary reds_a_msubst1 {cf Σ} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ na sa A B sB r a :
-  reds_a Σ Γ r a -> typing Σ (Γ ,, vass na sa A) B (tSort sB) ->
+Corollary reds_a_msubst1 Γ na sa A B sB r R a :
+  typing Σ Γ r R -> reds_a Σ Γ r a -> typing Σ (Γ ,, vass na sa A) B (tSort sB) ->
   reds_a Σ Γ (msubst [r] [a] 0 B) (B {0 := a}).
 
 Lemma reds_a_lambda_codomain {Σ Γ na sA sB A B b u} :
@@ -103,7 +106,69 @@ The induction is on `t`, generalised over the binder context `Δ`, with
    (for assumption-only `Δ`). This is not in the M wave; check it
    when `holds_clos` is defined.
 
-## Remaining (run 2)
+## Run 2
+
+### Adaptation to V3's finding
+
+V3 found that premise-free M-a is false: `lift` leaves `bcontext`
+alone, and `ra_iota` has no closedness premise. So `red1a_weakening`
+now has V3's typed form, `reds_a_weaken` threads typing along the chain
+(`red1a_cumul` + `cumul_typing`), and `reds_a_msubst*` take
+`All (∑ A, typing Σ Γ s A) ss`, plus `wf Σ` and `Property1 Σ`.
+`reds_a_msubst_gen` was unchanged; it only uses the weakening hypothesis
+at the variables.
+
+### BLOCKER for (iii): the guard of a mixed (co)fixpoint block
+
+Typing `msubst rs ts 0 t` needs `fix_guard`/`cofix_guard` for every block
+in it. Erased positions carry `rs` and annotations carry `ts`. None of the
+`GuardCheckerCorrect` fields reaches such a block:
+- `guard_inst` and `guard_rename` substitute uniformly.
+- `guard_red1` uses `red1_guard`, which is `red1a` rule for rule: erased
+  positions only, and forward only (`rs →* ts`; we would need the
+  expansion `ts → rs`).
+- `guard_eq_term` compares annotations syntactically (`eq_App` etc.).
+- `guard_context_cumulativity` changes only the context.
+- δ through let-bound copies can split erased positions from
+  annotations, but the copies stay let-variables, and `usubst` forbids
+  substituting them away.
+
+`wf_fixpoint` is not the problem: it is syntactic, and every substitution
+of a typed block preserves it.
+
+So (iii), and with it `rep_t`'s typed witness for `inject_holds` and
+`closure_subst_holds`, is not derivable when a block's annotations
+mention a substituted variable. That case is routine (e.g. `list A` on
+`tApp` nodes in a local `fix`).
+
+Options (a spec or axiom decision):
+1. A `GuardCheckerCorrect` field saying the guard depends only on the
+   erasure, or is stable under annotation-only changes. This changes
+   `guard_checking_correct`.
+2. Witnesses over the environment as a let-extension of the context
+   (`guard_inst` gives the block). `holds` would then have to be stated
+   over let-extended contexts.
+3. Restrict the clauses (too weak).
+
+## Remaining
+
+- (iii), once the guard question is decided. For the guard-free part:
+  - generalise `typing_subst_congr_all` to the mixed instantiation
+    (conclusion `cumulSpec0 Δ Conv (minst σ σ' t) t.[σ'] A.[σ']`; the
+    target context is extended with the LEFT domains, related to the
+    right ones by `cumul_ctx`);
+  - or use the cheaper route: OriginTyped's congruence lemmas
+    (`*_sound`: a component replaced by a convertible one), which need
+    only conversion, applied position by position from `subst0 ts t`, in
+    the same order as `reds_a_msubst_gen`.
+- `red1a` substitutivity: needed only if `holds_clos` keeps a body
+  witness, and `holds_clos` is not defined on lv-V2 yet. The cleanest
+  form is `red1a_inst` (typed source; `usubst Γ σ Δ`), which also gives
+  M-a. It reuses `inst_iota_red`/`inst_unfold_fix`/
+  `inst_case_predicate_context` (PCUICInstConv).
+- Discharge `red1a_weakening` by V3's `red1a_weaken` once it lands.
+
+## Remaining (from run 1)
 
 - **(iii) The replacement typing lemma.** Copy `typing_subst_congr_all`
   (`pcuic/theories/Typing/PCUICSubstCongr.v:453-998`, by

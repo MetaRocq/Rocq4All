@@ -1018,3 +1018,11 @@ Admitted, and Print Assumptions is in the driver set.
   - Annotations are then compared by reflexivity, and the left typing
     comes from `cumul_typing`.
   - Then: the list form along `conv_subslet`, and `minst ↔ msubst`.
+- **Run 2.**
+  - `red1a_weakening` now takes the typing premise (V3: premise-free M-a
+    is false), and `reds_a_msubst*` take typed `ss`.
+  - **BLOCKER for (iii):** no `GuardCheckerCorrect` field gives the guard
+    of a block whose erased positions carry `rs` and whose annotations
+    carry `ts`. Details and options are in packet "Run 2". It needs a
+    spec or axiom decision before (iii) or `inject_holds`' typed witness
+    can be proved.
