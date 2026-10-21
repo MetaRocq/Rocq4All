@@ -190,7 +190,7 @@ Proof.
                  (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)).
     have snd' := fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl)
                         (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl) wfr hfresh IH hma
-                        (block_lfp_inv _ kn mdecl)
+                        (block_lfp_inv _ kn mdecl) (fun _ _ _ => inr tt)
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end)).
     assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
       by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
@@ -363,7 +363,7 @@ Proof.
             - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
             - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
           exact (fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
-                        (block_lfp_inv _ kn mdecl)
+                        (block_lfp_inv _ kn mdecl) (fun _ _ _ => inr tt)
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
         - assert (hrb : rel_block kn mdecl).
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb]; [|exact hrb].
@@ -432,7 +432,7 @@ Theorem env_model_wf {cf : checker_flags} univs retro decls :
   env_model (mk_global_env univs decls retro).
 Proof.
   intros hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
-  { constructor; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
+  { constructor; first [intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]|exact (Forall_nil _)]. }
   have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
   specialize (IH (only_supported_tail _ _ _ _ _ hov) (no_axioms_tail _ _ _ _ _ hna)).
   pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
