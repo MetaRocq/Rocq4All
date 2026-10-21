@@ -3,6 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-21: direct provisional mutual-arity checking.**
+`TemplateDirectArityCheck` checks parameters and every mutual body directly,
+preserves telescope lets, and returns Template signatures without constructor,
+projection or elimination permissions. Its soundness theorem gives a
+well-formed source `arities_env` and staged translation under squash. The total
+`check_template_direct_arities` API has arbitrary-input definedness and
+completeness on typed arities, including checked casts. Seventeen regressions
+cover acceptance and rejection. This completes the arity phase; the staged
+conversion proof, full staged inference and constructor/positivity worker
+remain unfinished.
+
 **2026-10-21: explicit staged signatures and direct global-head checking.**
 `TemplateStagedEnvironment` adds a completed/pending declaration representation.
 Pending signatures omit constructors, projections and elimination permissions;
@@ -18,7 +29,7 @@ annotated witnesses remain under squash. `TemplateStagedConversion` adapts split
 conversion using signature type reading and a shadow-preserving completed view.
 Its executions agree with the original worker on completed environments; source
 head readers and elimination-permission correspondence are proved. There are
-33 computational regressions across staging and conversion. General staged
+38 computational regressions across staging, conversion and telescope readers. General staged
 conversion soundness/totality and full structural inference integration remain
 unproved, so direct constructor checking and positivity integration are unfinished.
 
