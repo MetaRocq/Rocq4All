@@ -7,6 +7,8 @@ Branch `lv-V5` (from `lv-V4` @ 8e9d44352). Spec v6.10 is merged (433b0d2ec: `whn
 | commit | change |
 |---|---|
 | 052f7681c | `veqwhnf`: three-valued `unfold1` (stepped / rigid / unknown), with unknown answering `None`. Flex against rigid now takes one δ step and then re-dispatches (the kernel's `unfold_ref_with_args` + `eqappr`); a rigid flex side answers `Some false`. `vfinal` is removed. `vcompare` answers `None` at an `HCase` type. |
+| e6ced28de | `vplain` excludes `FCase` frames on non-Relevant inductives and `HFix` heads applied up to their recursive index (helper A: `fr_case` has no relevance premise; `ho_fix`+`fr_app` hide the recursive argument). |
+| 7c500427b | `vplain` excludes `FApp []`; `vcompare` answers `None` at a non-plain reduced type, which subsumes D5 (helper B: wrong rejections through an empty frame, and through η skipped at a non-plain type). |
 | d8ac37304 | `vplain`/`vreject`: a rejection stands only on plain views. `vneutral`'s mismatched heads answer `Some false`. `vframes`' spines of different lengths and frames of different kinds answer `Some false`. |
 
 **Bug fixed (D1): a wrong rejection that V4's acceptance-only soundness could not catch.**
@@ -26,7 +28,7 @@ Deviations from the kernel:
   - let-bearing plugged `FCase` frames.
 - `pinvert = None` cases (V4).
 - New (D3): no rejection on a view with an `HCase` head (including V4's own `vcase_step` rejections on two stuck irrelevant cases), or with an `FFix` or `FCase None` frame.
-- New (D5): `vcompare` at a type whose δ-on weak head is an irrelevant case.
+- New (D5, 7c500427b): `vcompare` at a type whose δ-on weak head has a non-plain view.
 
 ## 3. Theorems
 (in progress; see §4)
