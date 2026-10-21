@@ -315,6 +315,8 @@ Proof.
     have hps := recarg_pos_shape _ _ _ _ _ _ _ _ _ _ _ (hpos i idecl k cdecl hn hk) hq hb hd hm.
     destruct (pos_shape_concl _ _ _ _ _ _ _ _ _ _ hps hd) as [hu ha].
     split; [exact (pos_shape_dom _ _ _ _ hps)|split; [exact hu|exact ha]].
+  - intros i idecl hn.
+    exact (ind_indices_closed _ _ sndr _ _ _ _ (Alli_nth_error _ _ _ _ _ _ (onInductives hoi) hn)).
 Qed.
 
 Lemma only_supported_tail univs retro kn d rest :

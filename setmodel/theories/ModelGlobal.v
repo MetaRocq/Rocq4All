@@ -338,6 +338,22 @@ Proof.
   rw IH Nat.add_succ_r. now rw !andb_assoc.
 Qed.
 
+(** The declarations of a product type, and its codomain, are in the
+    fragment when it is. *)
+Lemma wfm_it_mkProd P Γ : forall k s T, wfm P k (it_mkProd_or_LetIn Γ s T) ->
+  tclosed P k (List.rev Γ) /\ wfm P (#|Γ| + k) T.
+Proof.
+  induction Γ as [|d Γ IH]; intros k s T h.
+  - split; [reflexivity|exact h].
+  - change (it_mkProd_or_LetIn (d :: Γ) s T) with
+      (it_mkProd_or_LetIn Γ (sort_of_prod_or_LetIn d s) (mkProd_or_LetIn d s T)) in h.
+    destruct (IH _ _ _ h) as [h1 h2]. cbn [List.rev]. rw tclosed_app h1 List.length_rev. cbn [length].
+    unfold mkProd_or_LetIn in h2. destruct d as [na [b|] ty sd]; cbn in h2 |- *.
+    + apply andb_prop in h2 as [h2 h4]. apply andb_prop in h2 as [h2 h3]. apply andb_prop in h2 as [hb hty].
+      rw hb hty. split; [reflexivity|exact h3].
+    + apply andb_prop in h2 as [hty h3]. rw hty. split; [reflexivity|exact h3].
+Qed.
+
 Lemma genv_agree_sym P g1 g2 : genv_agree P g1 g2 -> genv_agree P g2 g1.
 Proof.
   intros [hc [hi [hk hb]]]. split; [|split; [|split]]; intros; apply sym.
@@ -639,7 +655,9 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
     FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
     ind'.(inductive_mind) = kn ->
-    dom_noocc kn dd.(decl_type) /\ u' = abstract_ind_instance mdecl /\ forallb (no_ind_occ kn) args'
+    dom_noocc kn dd.(decl_type) /\ u' = abstract_ind_instance mdecl /\ forallb (no_ind_occ kn) args';
+  bo_idxcl : forall i idecl, nth_error mdecl.(ind_bodies) i = Some idecl ->
+    tclosed (declared_name Σr) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices))
 }.
 
 (** What a declaration, checked against the environment before it, provides:
@@ -755,7 +773,9 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     declared_inductive Σ ind mdecl idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
     FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl
+    ind'.(inductive_mind) = ind.(inductive_mind) -> u' = abstract_ind_instance mdecl;
+  em_idxcl : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices))
 }.
 
 (** The valuation a declaration is interpreted at satisfies the constraints
@@ -800,16 +820,14 @@ Proof.
     refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
 Qed.
 
-(** The indices of the values of the inductive types (to become fields of
-    [env_model]). *)
+(** The indices of the values of the inductive types are in their
+    telescope (to become a field of [env_model]). *)
 Definition ind_indices_model {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   Box (forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
     satisfies v (global_ext_constraints Σ) -> x ∈ g.(g_ind) ind u v args ->
     tsat g (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
-      (penv g (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args)) (skipn mdecl.(ind_npars) args)) ×
-  (forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
-    tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices))).
+      (penv g (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args)) (skipn mdecl.(ind_npars) args)).
 
 (** The blocks of fixpoints that pass the kernel's checks on
     recursor-shaped blocks and are not large eliminations of recursive
@@ -858,11 +876,11 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [[[[hidxsem] hidxcl] hh]|_].
+  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [[[hidxsem] hh]|_].
     + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
         intros obs bf; destruct (hh obs bf) as [fc hacc];
         exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
-                 hidxsem hidxcl Γ mfix obs bf hp fc hacc)].
+                 hidxsem (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
       * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
@@ -1550,6 +1568,10 @@ Proof.
     + destruct hdecl as [_ bo]. rw em in hm.
       exact (proj1 (proj2 (bo_recarg _ _ _ bo _ _ _ _ _ _ _ _ _ _ _ hn hk hq hb hd hm))).
     + exact (em_recarg _ IH ind m idecl k cdecl q dd Δd ind' u' args' s' (conj hdm' hn) hk hq hb hd hm).
+  - intros ind m idecl [hdm hn].
+    destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[_ ->]|[_ hdm']].
+    + destruct hdecl as [_ bo]. exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (bo_idxcl _ _ _ bo _ _ hn)).
+    + exact (tclosed_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (em_idxcl _ IH ind m idecl (conj hdm' hn))).
 Qed.
 
 Lemma or_right (kn c : kername) (b : bool) : b -> (kn == c) || b.
@@ -1566,6 +1588,18 @@ Proof.
     eapply lift_typing_impl; [exact hj|]. intros t T h. exact (h, hsnd _ _ _ h). }
   destruct (wfl_sat Σ g [] Γ hw) as [h].
   pose proof (h v _ hv ttS (tsat_sat_ass g v Γ junk bs hs)) as hc. rw app_nil_r in hc. exact hc.
+Qed.
+
+(** The indices of a type of a block are in the fragment, under its
+    parameters: its arity is typed. *)
+Lemma ind_indices_closed {cf : checker_flags} (Σ : global_env_ext) g
+    (hsnd : forall Γ t T, Σ ;;; Γ |- t : T -> Pty Σ g Γ t T) kn mdecl i idecl :
+  on_ind_body (lift_typing typing) Σ kn mdecl i idecl ->
+  tclosed (declared_name Σ) #|mdecl.(ind_params)| (List.rev idecl.(ind_indices)).
+Proof.
+  intros hb. destruct (onArity hb) as [_ [s [hty _]]]. destruct (hsnd _ _ _ hty) as [hw _]. cbn in hw.
+  rw (ind_arity_eq hb) in hw. destruct (wfm_it_mkProd _ _ _ _ _ hw) as [_ hw2].
+  destruct (wfm_it_mkProd _ _ _ _ _ hw2) as [h _]. rw Nat.add_0_r in h. exact h.
 Qed.
 
 (** The arities of a block, which its constructors are checked against. *)
@@ -1607,6 +1641,9 @@ Proof.
   - intros i idecl k cdecl q dd Δd ind' u' args' s' hn hk. exfalso. cbn in hn. rw nth_error_map in hn.
     destruct (nth_error (ind_bodies mdecl) i); [|discriminate]. cbn in hn. injection hn as <-.
     destruct k; cbn in hk; discriminate.
+  - intros i idecl hn. cbn in hn. rw nth_error_map in hn.
+    destruct (nth_error (ind_bodies mdecl) i) as [idecl0|] eqn:e; [|discriminate]. cbn in hn. injection hn as <-.
+    exact (ind_indices_closed _ _ snd _ _ _ _ (Alli_nth_error _ _ _ _ _ _ (onInductives hoi) e)).
 Qed.
 
 (** ** The arities read at the block's least fixed point
