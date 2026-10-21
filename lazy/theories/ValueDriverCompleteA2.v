@@ -285,4 +285,168 @@ Proof.
 Qed.
 End Heads.
 
+(** ** Reading the agreement through plain views *)
+Definition vheads_agree {cf : checker_flags} (Σ : global_env_ext)
+  (V1 V2 : vhead L.value * list (vframe L.value)) : Prop :=
+  match V1, V2 with
+  | (HSort _, K1), (HSort _, K2) => K1 = [] /\ K2 = []
+  | (HProd _ _ _, K1), (HProd _ _ _, K2) => K1 = [] /\ K2 = []
+  | (HLevel l, _), (HLevel l', _) => l = l'
+  | (HConst c u, _), (HConst c' u', _) => c = c' /\ cmp_universe_instance (compare_universe Σ Conv) u u'
+  | (HInd i u, _), (HInd i' u', _) => i = i' /\ cmp_universe_instance (compare_universe Σ Conv) u u'
+  | (HConstruct i k u, _), (HConstruct i' k' u', _) =>
+      i = i' /\ k = k' /\ cmp_universe_instance (compare_universe Σ Conv) u u'
+  | (HFix _ i, _), (HFix _ i', _) => i = i'
+  | (HCoFix _ i, _), (HCoFix _ i', _) => i = i'
+  | _, _ => False
+  end.
+
+Definition atomic (t : term) : bool :=
+  match t with tApp _ _ _ _ _ _ _ | tProj _ _ _ _ _ | tCase _ _ _ _ => false | _ => true end.
+
+Lemma atomic_mkApps y args : atomic y = false -> atomic (mkApps y args) = false.
+Proof. induction args as [|a args IH] in y |- *; intro h; [exact h|]. cbn. apply IH. reflexivity. Qed.
+
+(** The base of a plain view: what its head term is, read at the bottom of the spine. *)
+Definition vhead_bottom (n : nat) (h : vhead L.value) (b : term) : Prop :=
+  match h with
+  | HLevel l => l < n /\ b = tRel (n - 1 - l)
+  | HConst c u => b = tConst c u
+  | HFix _ i => exists m, b = tFix m i
+  | HCoFix _ i => exists m, b = tCoFix m i
+  | HSort s => b = tSort s
+  | HProd _ _ _ => exists na sA sB A B, b = tProd na sA sB A B
+  | HLambda _ _ _ => exists na sA sB A B t, b = tLambda na sA sB A B t
+  | HInd i u => exists args, b = tInd i u args
+  | HConstruct i k u => exists args, b = tConstruct i k u args
+  | HCase _ _ _ _ _ _ _ _ => True
+  end.
+
+Definition not_case (h : vhead L.value) : Prop :=
+  match h with HCase _ _ _ _ _ _ _ _ => False | _ => True end.
+
+Lemma bottoms_vheads {cf : checker_flags} (Σ : global_env_ext) n h1 K1 h2 K2 b1 b2 :
+  not_case h1 -> not_case h2 -> vhead_bottom n h1 b1 -> vhead_bottom n h2 b2 ->
+  bottom_agree Σ b1 b2 -> vheads_agree Σ (h1, K1) (h2, K2).
+Proof.
+  destruct h1, h2; cbn; intros c1 c2 H1 H2 B; try contradiction;
+    repeat match goal with H : exists _, _ |- _ => destruct H | H : _ /\ _ |- _ => destruct H end;
+    subst; cbn in B; try contradiction; try exact B.
+  lia.
+Qed.
+
+Section Views.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
+Local Abbreviation view_of := (@L.view_of cf Σ declarations).
+Local Abbreviation plain := (vplain_frame declarations).
+
+Lemma frames_bottom P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
+  spine_bottom t = spine_bottom x.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain.
+  - reflexivity.
+  - apply andb_prop in isplain as [_ isplain]. rw (IH isplain). apply spine_bottom_mkApps.
+  - apply andb_prop in isplain as [_ isplain]. exact (IH isplain).
+  - cbn in isplain. discriminate isplain.
+  - apply andb_prop in isplain as [_ isplain]. exact (IH isplain).
+Qed.
+
+Lemma frames_nonatomic P Γ x K t : frames_of P Γ x K t -> atomic x = false -> atomic t = false.
+Proof.
+  induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; intro na0; try exact na0;
+    apply IH; try reflexivity. now apply atomic_mkApps.
+Qed.
+
+Lemma frames_atomic P Γ x K0 t0 : frames_of P Γ x K0 t0 -> forallb plain K0 -> atomic t0 = true ->
+  (K0 = []) * (x = t0).
+Proof.
+  destruct 1 as [|vs args K t all fr|p u pars s K t fr|fixapp na sA sB A B f K t hf fr
+    |ci p brs mdecl idecl pars pinvs pred brs' K t d co fr]; cbn [forallb]; intros isplain at0.
+  - split; reflexivity.
+  - apply andb_prop in isplain as [here _]. destruct vs as [|v vs]; [discriminate here|].
+    destruct args as [|a args]; [apply Forall2_length in all; discriminate all|].
+    rw (frames_nonatomic _ _ _ _ _ fr (atomic_mkApps (mkApp a x) args eq_refl)) in at0. discriminate at0.
+  - rw (frames_nonatomic _ _ _ _ _ fr eq_refl) in at0. discriminate at0.
+  - rw (frames_nonatomic _ _ _ _ _ fr eq_refl) in at0. discriminate at0.
+  - rw (frames_nonatomic _ _ _ _ _ fr eq_refl) in at0. discriminate at0.
+Qed.
+
+Lemma view_bottom P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+  vhead_bottom #|Γ| h (spine_bottom t).
+Proof.
+  intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
+  apply andb_prop in isplain as [_ pk].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  - rw (frames_bottom _ _ _ _ _ fr pk).
+    destruct hx; cbn; try exact I; try (split; [assumption|reflexivity]); try reflexivity; eauto 7.
+  - apply plain_app_frame in pk. rw (frames_bottom _ _ _ _ _ fr pk). cbn. eauto.
+  - apply plain_app_frame in pk. rw (frames_bottom _ _ _ _ _ fr pk). cbn. eauto.
+Qed.
+
+(** On an atomic held term, the view is the term's own head with no frames
+    (an inductive or constructor: the [vo_ind]/[vo_construct] head). *)
+Lemma view_atomic P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+  atomic t = true -> match t with
+    | tSort s => h = HSort s /\ K = []
+    | tProd _ _ _ _ _ => (exists na dom cod, h = HProd na dom cod) /\ K = []
+    | tInd i u _ => h = HInd i u
+    | tConstruct i k u _ => h = HConstruct i k u
+    | _ => True end.
+Proof.
+  intros V isplain at0. unfold vplain in isplain. cbn [fst snd] in isplain.
+  apply andb_prop in isplain as [_ pk].
+  destruct V as [x Bx h K hv hx tx hold fr|i u args vs K hv all fr|i k u args vs K hv all fr].
+  - destruct (frames_atomic _ _ _ _ _ fr pk at0) as [-> <-].
+    destruct hx; cbn; eauto; try (split; [eauto|reflexivity]); exact I.
+  - apply plain_app_frame in pk. destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. reflexivity.
+  - apply plain_app_frame in pk. destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. reflexivity.
+Qed.
+
+Lemma plain_not_case h K : vplain declarations (h, K) = true -> not_case h.
+Proof. unfold vplain. cbn [fst snd]. destruct h; cbn; try (intro; exact I). discriminate. Qed.
+End Views.
+
+(** ** The agreement of two plain views *)
+Section Agree.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hComparison : DeclarativeComparisonInjectivity Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
+Local Abbreviation holds := (@L.holds cf Σ declarations).
+
+Theorem plain_heads_agree m1 m2 P Γ t u T s w1 w2 :
+  typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
+  typing Σ Γ t T -> typing Σ Γ u T ->
+  PCUICDeepNormal.whnf Σ Γ t -> PCUICDeepNormal.whnf Σ Γ u ->
+  holds P Γ w1 t -> holds P Γ w2 u -> L.whnf m1 P w1 = Some w1 -> L.whnf m2 P w2 = Some w2 ->
+  vplain declarations (L.view P w1) = true -> vplain declarations (L.view P w2) = true ->
+  cumulSpec0 typing Σ Γ Conv t u T ->
+  vheads_agree Σ (L.view P w1) (L.view P w2).
+Proof.
+  intros sorted nonproof positive tt tu nt nu h1 h2 wh1 wh2 p1 p2 conv.
+  destruct (L.view P w1) as [hd1 K1] eqn:v1. destruct (L.view P w2) as [hd2 K2] eqn:v2.
+  destruct (L.view_holds env m1 P Γ w1 t hd1 K1 h1 wh1 v1) as [[V1] _].
+  destruct (L.view_holds env m2 P Γ w2 u hd2 K2 h2 wh2 v2) as [[V2] _].
+  destruct (view_plain wfΣ translated _ _ _ _ _ _ V1 p1) as [_ i1].
+  destruct (view_plain wfΣ translated _ _ _ _ _ _ V2 p2) as [_ i2].
+  destruct (term_heads_agree wfΣ hInj hNorm hComparison Γ t u T s tt tu sorted nonproof positive
+    nt nu i1 i2 conv) as [agree].
+  pose proof (b1 := view_bottom _ _ _ _ _ _ V1 p1). pose proof (b2 := view_bottom _ _ _ _ _ _ V2 p2).
+  pose proof (c1 := plain_not_case _ _ p1). pose proof (c2 := plain_not_case _ _ p2).
+  revert V1 V2 b1 b2. destruct agree; intros V1 V2 b1 b2.
+  - destruct (view_atomic _ _ _ _ _ _ V1 p1 eq_refl) as [-> ->].
+    destruct (view_atomic _ _ _ _ _ _ V2 p2 eq_refl) as [-> ->]. cbn. now split.
+  - destruct (view_atomic _ _ _ _ _ _ V1 p1 eq_refl) as [[? [? [? ->]]] ->].
+    destruct (view_atomic _ _ _ _ _ _ V2 p2 eq_refl) as [[? [? [? ->]]] ->]. cbn. now split.
+  - rw (view_atomic _ _ _ _ _ _ V1 p1 eq_refl) (view_atomic _ _ _ _ _ _ V2 p2 eq_refl). cbn. now split.
+  - rw (view_atomic _ _ _ _ _ _ V1 p1 eq_refl) (view_atomic _ _ _ _ _ _ V2 p2 eq_refl). cbn. now split.
+  - exact (bottoms_vheads Σ _ _ K1 _ K2 _ _ c1 c2 b1 b2 b).
+Qed.
+End Agree.
+
 End ValueDriverCompleteA2.
