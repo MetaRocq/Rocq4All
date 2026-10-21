@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.10)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.11)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -160,6 +160,11 @@
     inputs.  [unfold1_rigid]'s weak-head premise takes its own fuel [m]
     (the δ loop knows only ∃ m; rigidity is a property of the forced
     value's blocking atom).
+    v6.11 (tooling, no semantic change): [case_of] and [block_of] live in
+    the named universe [value_u]; with fresh levels, [Module _ <:
+    VALUE_ENGINE] ran out of memory in [Subtyping.check_inductive]
+    (constructors using Type-valued definitions at a non-uniform term
+    argument; lv-V2 `lazy/gates/repro/subtyping_blowup.v`, packet §13).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -294,6 +299,9 @@ Arguments FApp {value}. Arguments FCase {value}. Arguments FProj {value}. Argume
 Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
 
 (** ** Part B — the value-level engine *)
+
+(** v6.11: the universe of [case_of]/[block_of] (see the header). *)
+Universe value_u.
 
 Module Type VALUE_ENGINE.
 
@@ -832,7 +840,7 @@ Axiom view_means : spec_env -> forall n P Γ t v h K,
     nothing changes and the driver stays complete there. *)
 Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
-  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
+  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type@{value_u} :=
   Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
   Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
   (assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
@@ -864,7 +872,7 @@ Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -
 (** A recursive block's components: the types held, the bodies closures
     under the block's context. *)
 Definition block_of (P : prog) (Γ : context) (mfix : list (aname * value * nat * value))
-  (mfix' : mfixpoint) : Type :=
+  (mfix' : mfixpoint) : Type@{value_u} :=
   #|mfix| = #|mfix'| /\
   forall i na ty ra b d,
     nth_error mfix i = Some (na, ty, ra, b) -> nth_error mfix' i = Some d ->
