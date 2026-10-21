@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.8)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.9)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -137,6 +137,19 @@
     frame (the next projection's or case's type, [vargs]); [inject] takes
     terms and the frame carries closures, so no other operation builds it.
     [plug_holds] is its [K2 = []] instance, kept for its call sites.
+    v6.9 (WP-V3 run 7; option (a), user, without Fable): both plug
+    clauses take [frames_letfree] of the [frames_of] derivation (every
+    plugged [FCase] frame has let-free predicate and branch contexts).
+    Under C4 [case_of] gives a let-bearing case's closures only under
+    [assumptions], so [frames_of] does not tie the term's [preturn] to
+    the frame's predicate value, and [plug] re-runs the VALUE's case: an
+    empty inductive with a let among its indices, a held stuck [match x
+    return bool], a typed [match x return nat] through [frames_of], and
+    no origin at the plugged term exists.  The driver plugs only on
+    let-free cases (it answers [None] under C4), so completeness on
+    let-free contexts is kept.  Lifting C4 later (b): drop [case_of]'s
+    [assumptions] guards, with closures that bind lets as the kernel's
+    `esubst_of_context` does.
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -870,6 +883,26 @@ Axiom view_holds : spec_env -> forall n P Γ v t h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
   ∥ view_of P Γ t h K (head P v) ∥ /\ whnf n P (head P v) = Some (head P v).
 
+(** The plugged frames' case contexts are let-free (v6.9): at every
+    [fr_case] of a [frames_of] derivation, the predicate context and each
+    branch context are [assumptions] — the C4 LIMIT on the plug side.
+    Instance: V3's [case_extra]/[fr_extra] (`ValuePlugHolds.v`). *)
+Definition case_letfree (ci : case_info) (p : predicate term) (brs : list (branch term))
+  (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : Prop :=
+  assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) /\
+  forall i br cdecl, nth_error brs i = Some br -> nth_error idecl.(ind_ctors) i = Some cdecl ->
+    assumptions (case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl).
+
+Fixpoint frames_letfree {P Γ x K t} (D : frames_of P Γ x K t) {struct D} : Prop :=
+  match D with
+  | fr_nil => True
+  | fr_app _ _ _ _ _ D' => frames_letfree D'
+  | fr_proj _ _ _ _ _ _ D' => frames_letfree D'
+  | fr_fix _ _ _ _ _ _ _ _ _ _ D' => frames_letfree D'
+  | fr_case ci p brs mdecl idecl _ _ _ _ _ _ _ _ D' =>
+      case_letfree ci p brs mdecl idecl /\ frames_letfree D'
+  end.
+
 (** VL5.  [plug]: the frames of a held weak-head value put back on a held
     head.  Why the driver needs it: its own step (the singleton ι of an
     irrelevant case) is plugged under its frames and sent back to [whnf]
@@ -878,10 +911,11 @@ Axiom view_holds : spec_env -> forall n P Γ v t h K,
     of the frame's code on the new scrutinee; [apply] for [FApp]/[FFix]).
     v6.2: the plugged term is read through [frames_of] (the driver
     derives it with the frames' own annotations, as [view_of] gave them;
-    [cumul_typing] types it). *)
+    [cumul_typing] types it).  v6.9: on let-free case frames only
+    ([frames_letfree], C4). *)
 Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-  holds P Γ x t0' -> frames_of P Γ t0' K t' -> typing Σ Γ t' A ->
+  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K t'), frames_letfree D -> typing Σ Γ t' A ->
   plug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
 
 (** VL5' (v6.8).  [plug] on an innermost PREFIX of the frames: the view's
@@ -897,10 +931,11 @@ Axiom plug_holds : spec_env -> forall n P Γ v t h K x t0' t' A v',
     frame-by-frame [plug_prefix_holds] (`ValuePlugHolds.v`) over frames
     satisfying [vframe_ok], which every frame of a held forced value's
     view, hence of [K1], satisfies; [FCase] re-runs the case from the
-    readback codes. *)
+    readback codes.  v6.9: on let-free case frames only
+    ([frames_letfree], C4). *)
 Axiom plug_prefix_holds : spec_env -> forall n P Γ v t h K1 K2 x t0' t1 A v',
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K1 ++ K2) ->
-  holds P Γ x t0' -> frames_of P Γ t0' K1 t1 -> typing Σ Γ t1 A ->
+  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K1 t1), frames_letfree D -> typing Σ Γ t1 A ->
   plug n P K1 x = Some v' -> ∥ origin P Γ t1 A v' ∥.
 
 (** The fast test is sound: [true] only on values that read back the
