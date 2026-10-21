@@ -63,7 +63,7 @@ Proof.
   all: try solve [destruct K1; try discriminate computed; destruct K2; discriminate computed].
   - (* sorts *)
     destruct K1; [|discriminate]. destruct K2; [|discriminate].
-    rw (A.vsort_view P m1 f1 view1) in left |- *. rw (A.vsort_view P m2 f2 view2) in right |- *.
+    rw (A.vsort_view wfΣ hInj translated P m1 f1 view1) in left |- *. rw (A.vsort_view wfΣ hInj translated P m2 f2 view2) in right |- *.
     exact (template_compare_ready_sorts wfΣ left right computed).
   - (* inductives *)
     destruct (eqb i i0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst i0.
@@ -174,15 +174,19 @@ Proof.
   - apply IHall.
 Qed.
 
-Lemma hyps_ctx_ok {cf : checker_flags} {Σ : global_env_ext} declarations P (Γ : context) hyps :
-  L.ctx_ok declarations P Γ ->
+Lemma hyps_ctx_ok {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) declarations P (Γ : context) hyps :
+  wf_local Σ Γ -> L.ctx_ok declarations P Γ ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) hyps (mapi (fun j d => lift (S j) 0 d.(decl_type)) Γ) ->
   @vctx_ok cf Σ declarations P hyps Γ.
 Proof.
-  intros cok all. split; [exact cok|]. split.
+  intros wf cok all. split; [exact cok|]. split.
   - rw (Forall2_length all). now rw mapi_length.
   - intros i v decl hv hd.
-    apply (Forall2_nth _ _ _ _ _ _ all hv). now rw nth_error_mapi hd.
+    assert (h : forall x, x = lift0 (S i) decl.(decl_type) -> @L.holds cf Σ declarations P Γ v x).
+    { intros x ->. apply (Forall2_nth _ _ _ _ _ _ all hv). now rw nth_error_mapi hd. }
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) (type_Rel Σ Γ i decl wf hd)) as [s typed].
+    sq. exists (lift0 (S i) decl.(decl_type)), s. split; [exact (h _ eq_refl)|].
+    exact (cumul_Refl typing Σ Γ Conv _ (tSort s) typed).
 Qed.
 
 Lemma hyps_typed_rec {cf : checker_flags} {Σ : global_env_ext} (Γ : context) (l : context) k :
@@ -242,7 +246,7 @@ Proof.
  inversion all2 as [|? ? ? ? mu all3]; subst.
  destruct (vsound_all wfΣ hInj hNorm hComparison guards compatible translated oracle P fuel) as [_ compares].
  exact (compares Γ hyps A s s t u vA vt vu
-   (hyps_ctx_ok declarations P Γ hyps cok all3) sorted eq_refl left right mA mt mu computed).
+   (hyps_ctx_ok wfΣ declarations P Γ hyps (typing_wf_local left) cok all3) sorted eq_refl left right mA mt mu computed).
 Qed.
 
 (** The statement of [template_direct_verdict]: the acceptance direction

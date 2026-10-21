@@ -325,7 +325,7 @@ Lemma vsort_view {Γ : context} {U v s}
   (meant : holds P Γ v U) (fixed : whnfd P v) (viewed : L.view P v = (HSort s, [])) : U = tSort s.
 Proof.
   destruct fixed as [m fixed].
-  destruct (L.view_means _ _ _ _ _ _ _ meant fixed viewed) as [x [head frames]].
+  destruct (L.view_means env _ _ _ _ _ _ _ meant fixed viewed) as [x [head frames]].
   cbn [L.decode_frames] in frames. injection frames as ->.
   cbn [L.decode_head] in head. injection head as shape.
   exact (template_trans_sort_inv _ _ (eq_sym shape)).

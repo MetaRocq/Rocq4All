@@ -325,11 +325,41 @@ Qed.
     record binder, where [declared_projection_sorting] at the context's own
     variables types the projection type (the substitution is the identity
     on the closed type). *)
+Lemma assumptions_of_assumption_context Δ : assumption_context Δ -> assumptions Δ.
+Proof. induction 1; constructor; [reflexivity|assumption]. Qed.
+
+(** [env_lets] holds vacuously on a let-free telescope. *)
+Lemma env_lets_assumptions P0 d Ξ e : assumptions Ξ -> L.env_lets P0 d Ξ e.
+Proof.
+  intros a i decl b hn hb. apply nth_error_In in hn.
+  rw (proj1 (Forall_forall _ _) a decl hn) in hb. discriminate hb.
+Qed.
+
+(** [lv_frames] with the type value held at a term convertible to the
+    head's type (the origin form of [inject_holds]). *)
+Lemma frames_at_origin n (frames : lv_frames n) Γ Γv ty cur K1 K2 x1 x2 F F' X c t u T U :
+  vctx_ok P Γv Γ ->
+  vframes declarations universes oracle P n Γv ty cur K1 K2 = Some true ->
+  typing Σ Γ x1 F -> holds P Γ ty F' -> cumulSpec0 typing Σ Γ Conv F F' X ->
+  cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  ∥ frames_of Γ x1 K1 t ∥ -> ∥ frames_of Γ x2 K2 u ∥ ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+Proof.
+  intros ok computed x1F mty FF' x12 heldc x1c fo1 fo2 tT uU.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
+  pose proof (FF := conv_retarget (wfΣ := wfΣ) FF' sortedF).
+  pose proof (x1F' := typing_conv_type wfΣ x1F FF).
+  exact (frames Γ Γv ty cur K1 K2 x1 x2 F' c t u T U ok computed x1F' mty
+    (conv_retarget (wfΣ := wfΣ) x12 x1F') heldc (conv_retarget (wfΣ := wfΣ) x1c x1F') fo1 fo2 tT uU).
+Qed.
+
 Definition proj_type_typed : Type :=
   forall Γ p md id cd pd u pars c, declared_projection Σ p md id cd pd ->
   typing Σ Γ c (tInd p.(proj_ind) u pars) -> #|pars| = ind_npars md ->
   ctx_inst (typing Σ) Γ pars (List.rev (ind_params md)@[u]) ->
-  ∑ Ξ T, subslet Σ Γ (c :: List.rev pars) Ξ × typing Σ (Γ ,,, Ξ) (proj_type pd)@[u] T.
+  ∑ Ξ T, subslet Σ Γ (c :: List.rev pars) Ξ × typing Σ (Γ ,,, Ξ) (proj_type pd)@[u] T × assumptions Ξ.
 
 Lemma idsn_succ m : tRel 0 :: map (lift0 1) (idsn m) = idsn (S m).
 Proof.
@@ -410,7 +440,7 @@ Proof.
     rw closedn_subst_instance lenSP -npars hlen. exact (declared_projection_closed (wfΣ := wfΣ) declared). }
   rw eqid in sorted.
   exists (SP ,, vass self sS (tInd p.(proj_ind) u pars0)), (tSort (subst_instance_sort u (proj_sort pd))).
-  split; [|exact sorted].
+  split; [|split; [exact sorted|constructor; [reflexivity|exact (assumptions_of_assumption_context _ assSP)]]].
   constructor.
   - exact (annotated_subslet_smash (ctx_inst_context_subst hip) (ctx_inst_subslet (wfΣ := wfΣ) wfP hip)).
   - cbn [subst]. unfold pars0, to_extended_list.
@@ -506,9 +536,10 @@ Proof.
       cbn [option_map] in tproj. injection tproj as <-. cbn [trans_projection_body Ast.Env.proj_type] in inj.
       rw -(proj2 (proj2 declared)) -count -(Forall2_length hvs) firstn_all in inj.
       rw -trans_subst_instance (proj1 (proj2 ok)) in inj.
-      destruct (ptyped Γ p md1 id1 cd1 pd1 ui argsH c declared cH count walkH) as [Ξ [TΞ [subΞ tyΞ]]].
-      pose proof (mpty := L.inject_holds env P Γ _ (c :: List.rev argsH) Ξ _ TΞ pty (proj1 ok)
-        ltac:(constructor; [exact heldc|exact (Forall2_rev _ _ _ _ _ hvs)]) subΞ tyΞ inj).
+      destruct (ptyped Γ p md1 id1 cd1 pd1 ui argsH c declared cH count walkH) as [Ξ [TΞ [subΞ [tyΞ assΞ]]]].
+      destruct (L.inject_holds env P Γ _ (c :: List.rev argsH) Ξ _ TΞ pty (proj1 ok)
+        (env_holds_of_Forall2 _ _ _ _ _ ltac:(constructor; [exact heldc|exact (Forall2_rev _ _ _ _ _ hvs)]))
+        (env_lets_assumptions _ _ _ _ assΞ) subΞ tyΞ inj) as [[Fp [mpty Fpconv]]].
       (* the current value after the projection: [tProj p (tRel 0)] under the record binder *)
       pose (self := {| binder_name := nAnon; binder_relevance := relevance_of_sort sF |}).
       assert (judge : lift_typing typing Σ Γ (j_vass_s self (tInd p.(proj_ind) ui argsH) sF)).
@@ -529,9 +560,10 @@ Proof.
       rw (proj1 (proj2 ok)) in pl.
       change (Ast.tProj p (Ast.tRel 0)) with
         (trans (tProj p ui (map (lift 1 0) argsH) (subst_instance_sort ui (proj_sort pd1)) (tRel 0))) in pl.
-      pose proof (mc' := L.inject_holds env P Γ [cur] [c] [vass self sF (tInd p.(proj_ind) ui argsH)] _ _ cur'
-        (proj1 ok) ltac:(constructor; [exact heldc|constructor]) (subslet_ass_tip cH) pj0 pl).
-      rw cur_term in mc'.
+      destruct (L.inject_holds env P Γ [cur] [c] [vass self sF (tInd p.(proj_ind) ui argsH)] _ _ cur'
+        (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ ltac:(constructor; [exact heldc|constructor]))
+        (env_lets_vass P _ _ _ _ _ _ _ (env_lets_nil P _ _)) (subslet_ass_tip cH) pj0 pl) as [[c' [mc' c'conv]]].
+      rw cur_term in c'conv.
       (* the new partial spines: the left and right projections *)
       destruct (template_projection_heterogeneous_conversion wfΣ hInj
         (fun X Y atX atY => sq (conv_retarget (wfΣ := wfΣ) (cumul_Sym _ _ _ Conv _ _ _ x1c) atX))
@@ -540,8 +572,10 @@ Proof.
       destruct (template_projection_heterogeneous_conversion wfΣ hInj
         (fun X Y atX atY => sq (conv_retarget (wfΣ := wfΣ) agreed atX))
         _ _ x1nT tt2) as [x1x2n].
-      exact (frames Γ Γv pty cur' K1 K2 _ _ _ _ t u T U ok computed x1nT mpty x1x2n mc'
-        (cumul_Sym _ _ _ Conv _ _ _ pjx1) (sq fo1') (sq fo2') tT uU).
+      pose proof (x1c' := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ pjx1)
+        (conv_retarget (wfΣ := wfΣ) c'conv (cumul_typing wfΣ _ Conv _ _ _ pjx1).1)).
+      exact (frames_at_origin n frames Γ Γv pty cur' K1 K2 _ _ _ _ _ _ t u T U ok computed x1nT mpty
+        Fpconv x1x2n mc' x1c' (sq fo1') (sq fo2') tT uU).
 Qed.
 
 
@@ -570,14 +604,14 @@ Proof.
   set (i := (#|Γ| - 1 - l)%nat) in *.
   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
   unfold level_type in lt. rw (proj1 (proj2 ok)) in lt. fold i in lt.
-  pose proof (mty := proj2 (proj2 ok) _ _ _ lt entry).
+  destruct (proj2 (proj2 ok) _ _ _ lt entry) as [[Fl [sl [mty Fconv]]]].
   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
-  assert (mcur : holds P Γ cur (tRel i)).
-  { change (Ast.tRel i) with (trans (tRel i)) in inj.
-    pose proof (m := L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (Forall2_nil _) (emptyslet _ _) fF inj).
-    now rw subst_empty in m. }
-  exact (frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ (tRel i) t u T U ok
-    computed fF mty (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur (cumul_Refl typing Σ Γ Conv (tRel i) _ fF)
+  change (Ast.tRel i) with (trans (tRel i)) in inj.
+  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
+  rw !subst_empty in ccur.
+  exact (frames_at_origin n frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _ c t u T U ok
+    computed fF mty Fconv (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 
@@ -611,16 +645,16 @@ Proof.
   rw (proj1 (proj2 ok)) in inj2.
   pose proof (fF := type_Const Σ Γ c u1 decl wfΓ declared cu1).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [sc sortedc].
-  assert (mty : holds P Γ ty (subst_instance u1 decl.(cst_type))).
-  { pose proof (m := L.inject_holds env P Γ [] [] [] _ _ ty (proj1 ok) (Forall2_nil _) (emptyslet _ _) sortedc inj1).
-    now rw subst_empty in m. }
-  assert (mcur : holds P Γ cur (tConst c u1)).
-  { change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
-    pose proof (m := L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (Forall2_nil _) (emptyslet _ _) fF inj2).
-    now rw subst_empty in m. }
+  destruct (L.inject_holds env P Γ [] [] [] _ _ ty (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) sortedc inj1) as [[F' [mty cty]]].
+  rw !subst_empty in cty.
+  change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
+  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+    (env_lets_nil P _ _) (emptyslet _ _) fF inj2) as [[c' [mcur ccur]]].
+  rw !subst_empty in ccur.
   pose proof (conv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
-  exact (frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ (tConst c u1) t u T U ok
-    computed fF mty conv mcur (cumul_Refl typing Σ Γ Conv (tConst c u1) _ fF)
+  exact (frames_at_origin n frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ _ _ c' t u T U ok
+    computed fF mty cty conv mcur ccur
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 

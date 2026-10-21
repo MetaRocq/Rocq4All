@@ -21,6 +21,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
   TemplateConversionComparison TemplateConversionSimulation PCUICConversionCongruence
   TemplateConversionPositive TemplateConversionWorkerPositive.
+From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
@@ -144,21 +145,93 @@ Proof.
   exact (value_trans_chain lt (value_trans_chain midT back)).
 Qed.
 
+(** [env_lets] grows by an assumption (its value is not constrained). *)
+Lemma env_lets_vass P d Δ vals x na s A :
+  L.env_lets P d Δ vals -> L.env_lets P d (Δ ,, vass na s A) (x :: vals).
+Proof.
+  intros h i decl b hn hb. destruct i as [|i].
+  - cbn in hn. injection hn as <-. discriminate hb.
+  - exact (h i decl b hn hb).
+Qed.
+
+Lemma env_lets_nil P d vals : L.env_lets P d [] vals.
+Proof. intros [|i] decl b hn; discriminate hn. Qed.
+
+Lemma env_lets_vdef P d Δ vals bv na s b A :
+  L.env_lets P d Δ vals -> L.inject P d vals (trans b) = Some bv ->
+  L.env_lets P d (Δ ,, vdef na s b A) (bv :: vals).
+Proof.
+  intros h inj i decl b' hn hb. destruct i as [|i].
+  - cbn in hn. injection hn as <-. cbn in hb. injection hb as <-. cbn. now rw inj.
+  - exact (h i decl b' hn hb).
+Qed.
+
+Lemma env_holds_of_Forall2 P Γ Δ vals s :
+  Forall2 (fun v t => holds P Γ v t) vals s -> (@L.env_holds cf Σ declarations P Γ Δ vals s).
+Proof.
+  intro h. split; [exact (Forall2_length h)|].
+  intros i d v t _ _ hv ht.
+  induction h as [|v0 t0 vals s h0 h ih] in i, hv, ht |- *; [destruct i; discriminate hv|].
+  destruct i as [|i]; cbn in hv, ht.
+  - injection hv as <-. injection ht as <-. exact h0.
+  - exact (ih i hv ht).
+Qed.
+
+Lemma env_holds_cons P Γ Δ vals s d x a :
+  @L.env_holds cf Σ declarations P Γ Δ vals s -> (decl_body d = None -> holds P Γ x a) ->
+  @L.env_holds cf Σ declarations P Γ (Δ ,, d) (x :: vals) (a :: s).
+Proof.
+  intros [len h] hx. split; [cbn; lia|].
+  intros [|i] d' v t hd hb hv ht; cbn in hd, hv, ht.
+  - injection hd as <-. injection hv as <-. injection ht as <-. exact (hx hb).
+  - exact (h i d' v t hd hb hv ht).
+Qed.
+
+(** Typing moved along a conversion of types ([type_Cumul]). *)
+Lemma typing_conv_type {Γ t A A' s}
+  (typed : typing Σ Γ t A) (conv : cumulSpec0 typing Σ Γ Conv A A' (tSort s)) : typing Σ Γ t A'.
+Proof. exact (type_Cumul _ _ _ _ _ _ typed (cumul_typing wfΣ _ Conv _ _ _ conv).2 conv). Qed.
+
 (** The driver's context of values: entry [i] is the type of [tRel i]. *)
 Definition vctx_ok (P : L.prog) (Γv : list L.value) (Γ : context) : Prop :=
   L.ctx_ok declarations P Γ /\ (#|Γv| = #|Γ|) /\
   (forall i v decl, nth_error Γv i = Some v -> nth_error Γ i = Some decl ->
-    holds P Γ v (lift0 (S i) decl.(decl_type))).
+    ∥ ∑ U s, holds P Γ v U × cumulSpec0 typing Σ Γ Conv (lift0 (S i) decl.(decl_type)) U (tSort s) ∥).
 
-Lemma vctx_ok_push P {Γv Γ dom na sa A}
-  (ok : vctx_ok P Γv Γ) (held : holds P Γ dom A) (wf : wf_local Σ (Γ ,, vass na sa A)) :
+(** Weakening a conversion by one assumption. *)
+Lemma cumul_lift1 {Γ na s A M N T}
+  (wf : wf_local Σ (Γ ,, vass na s A)) (c : cumulSpec0 typing Σ Γ Conv M N T) :
+  cumulSpec0 typing Σ (Γ ,, vass na s A) Conv (lift0 1 M) (lift0 1 N) (lift0 1 T).
+Proof.
+  pose proof (cl := typing_closed_context (wfΣ := wfΣ) (cumul_typing wfΣ _ Conv _ _ _ c).1).
+  exact (weakening_cumulSpec0 (wfΣ := wfΣ) (Γ := Γ) (Γ' := []) (Γ'' := [vass na s A]) wf cl c).
+Qed.
+
+(** An entry held at a term convertible to its type, at a context of
+    assumptions ([vctx_ok], [inject_holds]'s origin form). *)
+Lemma vctx_ok_push_origin P {Γv Γ dom na sa A U s}
+  (ok : vctx_ok P Γv Γ) (held : holds P Γ dom U) (conv : cumulSpec0 typing Σ Γ Conv A U (tSort s))
+  (wf : wf_local Σ (Γ ,, vass na sa A)) :
   vctx_ok P (dom :: Γv) (Γ ,, vass na sa A).
 Proof.
   destruct ok as [cok [same entries]]. split; [exact (L.ctx_ok_push P Γ na sa A cok)|].
   split; [cbn; lia|].
   intros [|i] v decl; cbn [nth_error].
-  - intros [= <-] [= <-]. exact (holds_lift1 P held wf).
-  - intros fv fd. rw simpl_lift0. exact (holds_lift1 P (entries _ _ _ fv fd) wf).
+  - intros [= <-] [= <-]. cbn [decl_type vass]. sq. exists (lift0 1 U), s.
+    split; [exact (holds_lift1 P held wf)|exact (cumul_lift1 wf conv)].
+  - intros fv fd. destruct (entries _ _ _ fv fd) as [[U' [s' [h c]]]].
+    pose proof (c1 := cumul_lift1 wf c). cbn [lift] in c1.
+    rw (simpl_lift (decl_type decl) (S i) 0 1 0 ltac:(lia) ltac:(lia)) in c1.
+    sq. exists (lift0 1 U'), s'.
+    split; [exact (holds_lift1 P h wf)|exact c1].
+Qed.
+
+Lemma vctx_ok_push P {Γv Γ dom na sa A}
+  (ok : vctx_ok P Γv Γ) (held : holds P Γ dom A) (wf : wf_local Σ (Γ ,, vass na sa A)) :
+  vctx_ok P (dom :: Γv) (Γ ,, vass na sa A).
+Proof.
+  pose proof (hA := unlift_TypUniv (All_local_env_tip wf).2).
+  exact (vctx_ok_push_origin P ok held (cumul_Refl typing Σ Γ Conv A _ hA) wf).
 Qed.
 
 (** The view of a product: its domain is held, its codomain is a held
@@ -709,14 +782,15 @@ Definition lv_views (cmp : list L.value -> L.value -> L.value -> option bool) : 
 
 (** [template_compare_prefix_sound] on values. *)
 Definition lv_telescope (fuel : nat) : Prop :=
-  forall Γ Γv tel Δ s s' args args' vals xs ys, vctx_ok P Γv Γ ->
+  forall Γ Γv tel Δ s s' args args' ws ws' vals xs ys, vctx_ok P Γv Γ ->
   ∥ PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥ ->
   ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
-  ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥ ->
-  ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥ ->
-  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) vals s ->
-  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs args ->
-  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys args' ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args ws (subst_telescope s 0 tel) ∥ ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args' ws' (subst_telescope s' 0 tel) ∥ ->
+  @L.env_holds cf Σ declarations P Γ Δ vals s ->
+  L.env_lets P #|Γ| Δ vals ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs ws ->
+  Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys ws' ->
   vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 

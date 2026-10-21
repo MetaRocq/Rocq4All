@@ -68,42 +68,117 @@ Lemma vtelescope_cons n Γv vals d tel xs ys :
   end.
 Proof. reflexivity. Qed.
 
+(** Inversions and builders for the two-sided telescope walk, one
+    declaration at a time (the [cumul_ctx_inst] counterparts of
+    [ctx_inst_ass_head]/[ctx_inst_ass_tail]/[ctx_inst_def_tail] and the
+    [*_move] lemmas). *)
+Lemma cumul_ctx_inst_ass_step {R Γ s na sd T tel args ws} :
+  cumul_ctx_inst R Γ args ws (subst_telescope s 0 (vass na sd T :: tel)) ->
+  ∑ a args0 w ws0, (args = a :: args0) × (ws = w :: ws0) × R Γ a w (subst0 s T) ×
+    cumul_ctx_inst R Γ args0 ws0 (subst_telescope (a :: s) 0 tel).
+Proof.
+  rw subst_telescope_cons. intro h. depelim h.
+  eexists _, _, _, _. split; [reflexivity|]. split; [reflexivity|]. split; [eassumption|].
+  match goal with |- cumul_ctx_inst _ _ _ _ (subst_telescope (?a :: _) _ _) =>
+    pose proof (e' := subst_app_telescope [a] s 0 tel) end.
+  cbn in e'. rw e'. assumption.
+Qed.
+
+Lemma cumul_ctx_inst_def_step {R Γ s na sd b T tel args ws} :
+  cumul_ctx_inst R Γ args ws (subst_telescope s 0 (vdef na sd b T :: tel)) ->
+  cumul_ctx_inst R Γ args ws (subst_telescope (subst0 s b :: s) 0 tel).
+Proof.
+  rw subst_telescope_cons. intro h. depelim h.
+  pose proof (e' := subst_app_telescope [subst0 s b] s 0 tel). cbn in e'. rw e'. exact h.
+Qed.
+
+Lemma cumul_ctx_inst_nil_inv {R Γ args ws} :
+  cumul_ctx_inst R Γ args ws [] -> (args = []) × (ws = []).
+Proof. intro h. depelim h. split; reflexivity. Qed.
+
+Lemma cumul_ctx_inst_ass_build {R Γ s na sd T tel a w args ws} :
+  R Γ a w (subst0 s T) -> cumul_ctx_inst R Γ args ws (subst_telescope (a :: s) 0 tel) ->
+  cumul_ctx_inst R Γ (a :: args) (w :: ws) (subst_telescope s 0 (vass na sd T :: tel)).
+Proof.
+  intros hd h. rw subst_telescope_cons. constructor; [exact hd|].
+  pose proof (e' := subst_app_telescope [a] s 0 tel). cbn in e'. rw -e'. exact h.
+Qed.
+
+Lemma cumul_ctx_inst_def_build {R Γ s na sd b T tel args ws} :
+  cumul_ctx_inst R Γ args ws (subst_telescope (subst0 s b :: s) 0 tel) ->
+  cumul_ctx_inst R Γ args ws (subst_telescope s 0 (vdef na sd b T :: tel)).
+Proof.
+  intro h. rw subst_telescope_cons. constructor.
+  pose proof (e' := subst_app_telescope [subst0 s b] s 0 tel). cbn in e'. rw -e'. exact h.
+Qed.
+
+(** A substitution is related to itself. *)
+Lemma conv_subslet2_refl {Γ s Δ} : subslet Σ Γ s Δ -> PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ s s Δ Δ.
+Proof.
+  induction 1 as [|Δ s na sT t T h ih ht|Δ s na sT t T h ih ht].
+  - constructor.
+  - constructor; [exact ih|exact ht|exact ht|exact (cumul_Refl typing Σ _ Conv _ _ ht)].
+  - constructor; [exact ih|exact ht|exact ht|exact (cumul_Refl typing Σ _ Conv _ _ ht)].
+Qed.
+
+(** The walk of one argument list against witnesses, moved along related
+    substitutions of the telescope (each comparison retargeted to the
+    declared type under the new substitution). *)
+Lemma cumul_ctx_inst_resubst {Γ Δ tel σ σ' args ws} :
+  ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥ ->
+  ∥ PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ σ σ' Δ Δ ∥ ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args ws (subst_telescope σ 0 tel) ∥ ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args ws (subst_telescope σ' 0 tel) ∥.
+Proof.
+  induction tel as [|d tel ih] in Δ, σ, σ', args, ws |- *; intros hwf hsub [h].
+  - pose proof (cumul_ctx_inst_nil_inv h) as [-> ->]. exact (sq (cumul_ctx_inst_nil _ _)).
+  - destruct d as [na [b|] T sd].
+    + destruct (ih (Δ ,, vdef na sd b T) (subst0 σ b :: σ) (subst0 σ' b :: σ') args ws
+        (prefix_tail_wf hwf) (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf))
+        (sq (cumul_ctx_inst_def_step h))) as [r].
+      exact (sq (cumul_ctx_inst_def_build r)).
+    + destruct (cumul_ctx_inst_ass_step h) as [a [args0 [w [ws0 [-> [-> [[c [ha hw]] tl]]]]]]].
+      pose proof (hT := prefix_head_sorted hwf).
+      destruct (prefix_head_conversion (sq wfΣ) hsub hT) as [hc].
+      pose proof (ha' := typing_conv_type wfΣ ha hc).
+      pose proof (hw' := typing_conv_type wfΣ hw hc).
+      pose proof (c' := conv_retarget (wfΣ := wfΣ) c ha').
+      destruct (ih (Δ ,, vass na sd T) (a :: σ) (a :: σ') args0 ws0 (prefix_tail_wf hwf)
+        (prefix_extend hsub (sq ha) (sq ha') (sq (cumul_Refl typing Σ _ Conv _ _ ha))) (sq tl)) as [r].
+      exact (sq (cumul_ctx_inst_ass_build (c', (ha', hw')) r)).
+Qed.
+
 (** B1.  [template_compare_prefix_sound], one budget at a time. *)
 Theorem lv_telescope_step n :
   @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
   @lv_telescope cf Σ declarations oracle P n ->
   @lv_telescope cf Σ declarations oracle P (S n).
 Proof.
-  intros terms tail Γ Γv tel Δ s s' args args' vals xs ys ok hsub hwf hleft hright hvals hxs hys computed.
+  intros terms tail Γ Γv tel Δ s s' args args' ws ws' vals xs ys ok hsub hwf hleft hright hvals hlets hxs hys computed.
   pose proof (same := proj1 (proj2 ok)). pose proof (cok := proj1 ok).
+  destruct hleft as [hl], hright as [hr].
   destruct tel as [|decl tel].
-  - cbn [trans_local map] in computed. rw vtelescope_nil in computed.
-    destruct xs, ys; try discriminate computed.
-    inversion hxs. inversion hys. subst.
-    exact (cumul_ctx_inst_done hleft hright).
-  - pose proof (hleftc := ctx_inst_cons_move hleft).
-    pose proof (hrightc := ctx_inst_cons_move hright).
-    destruct decl as [na [body|] T sd].
+  - pose proof (cumul_ctx_inst_nil_inv hl) as [-> _].
+    pose proof (cumul_ctx_inst_nil_inv hr) as [-> _].
+    exact (sq (cumul_ctx_inst_nil _ _)).
+  - destruct decl as [na [body|] T sd].
     + cbn [trans_local map] in computed. rw vtelescope_cons in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body vdef decl_body] in computed.
       destruct (L.inject P #|Γv| vals (trans body)) as [bv|] eqn:inj; [|discriminate computed].
       rw same in inj.
-      destruct (prefix_head_let hwf) as [hbodyT]. pose proof hsub as [hs].
-      pose proof (meaning := L.inject_holds env P Γ vals s Δ body T bv cok hvals
-        (conv_subslet2_left hs) hbodyT inj).
-      pose proof (rest := tail Γ Γv tel (Δ ,, vdef na sd body T) (subst0 s body :: s) (subst0 s' body :: s')
-        args args' (bv :: vals) xs ys ok
+      destruct (tail Γ Γv tel (Δ ,, vdef na sd body T) (subst0 s body :: s) (subst0 s' body :: s')
+        args args' ws ws' (bv :: vals) xs ys ok
         (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf)
-        (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))
-        (Forall2_cons _ _ meaning hvals) hxs hys computed).
-      apply cumul_ctx_inst_cons_move.
-      destruct (cumul_ctx_inst_prefix_move rest) as [r].
-      exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T) _ _ _ r)).
+        (sq (cumul_ctx_inst_def_step hl)) (sq (cumul_ctx_inst_def_step hr))
+        (env_holds_cons P Γ Δ vals s (vdef na sd body T) bv _ hvals (fun e => ltac:(discriminate e)))
+        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys computed) as [r].
+      exact (sq (cumul_ctx_inst_def_build r)).
     + destruct xs as [|x xs]; [cbn in computed; discriminate computed|].
       destruct ys as [|y ys]; [cbn in computed; discriminate computed|].
-      inversion hxs as [|? a ? args0 hx hxs']; subst.
-      inversion hys as [|? a' ? args0' hy hys']; subst.
+      destruct (cumul_ctx_inst_ass_step hl) as [a [args0 [wa [ws0 [-> [-> [[c [ha0 hwa]] tl]]]]]]].
+      destruct (cumul_ctx_inst_ass_step hr) as [a' [args0' [wa' [ws0' [-> [-> [[c' [ha'1 hwa']] tr]]]]]]].
+      inversion hxs as [|? ? ? ? hx hxs']; subst.
+      inversion hys as [|? ? ? ? hy hys']; subst.
       cbn [trans_local map] in computed. rw vtelescope_cons in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body
         TemplateBasicAst.decl_type TemplateBasicAst.decl_name vass decl_body decl_type decl_name] in computed.
@@ -114,23 +189,33 @@ Proof.
       destruct hwf as [hw].
       pose proof (hT := prefix_head_sorted (sq hw)).
       pose proof hT as [hT0]. pose proof hsub as [hs].
-      pose proof (meaning := L.inject_holds env P Γ vals s Δ T (tSort sd) ty cok hvals
-        (conv_subslet2_left hs) hT0 inj).
-      pose proof (ha := ctx_inst_ass_head hleftc).
-      pose proof (ha' := prefix_right_head (sq wfΣ) hsub hT (ctx_inst_ass_head hrightc)).
-      destruct (prefix_left_sorting (sq wfΣ) hsub hT) as [sorted].
-      destruct ha as [ha0], ha' as [ha'0].
-      destruct (terms _ _ _ _ _ _ _ _ _ _ ok sorted (prefix_head_relevance hw) ha0 ha'0
-        meaning hx hy head_test) as [conv].
-      pose proof (rest := tail Γ Γv tel (Δ ,, vass na sd T) (a :: s) (a' :: s') args0 args0'
+      destruct (L.inject_holds env P Γ vals s Δ T (tSort sd) ty cok hvals hlets
+        (conv_subslet2_left hs) hT0 inj) as [[uT [meaning convT]]].
+      cbn in convT.
+      destruct (prefix_right_head (sq wfΣ) hsub hT (sq hwa')) as [hwa'L].
+      destruct (prefix_right_head (sq wfΣ) hsub hT (sq ha'1)) as [ha'0].
+      pose proof (sorted := (cumul_typing wfΣ _ Conv _ _ _ convT).2).
+      destruct (terms _ _ _ _ _ _ _ _ _ _ ok sorted (prefix_head_relevance hw)
+        (typing_conv_type wfΣ hwa convT) (typing_conv_type wfΣ hwa'L convT)
+        meaning hx hy head_test) as [conv0].
+      (* wa ≡ wa', then wa ≡ a' and a ≡ a', all at the declared type *)
+      pose proof (mid := conv_retarget (wfΣ := wfΣ) conv0 hwa).
+      pose proof (wa_a' := value_trans_chain wfΣ mid
+        (conv_retarget (wfΣ := wfΣ) (cumul_Sym _ _ _ Conv _ _ _ c') hwa'L)).
+      pose proof (conv := value_trans_chain wfΣ c wa_a').
+      pose proof (refl := conv_subslet2_refl (conv_subslet2_left hs)).
+      pose proof (hwf' := prefix_tail_wf (sq hw)).
+      destruct (tail Γ Γv tel (Δ ,, vass na sd T) (wa :: s) (a' :: s') args0 args0' ws0 ws0'
         (x :: vals) xs ys ok
-        (prefix_extend hsub (sq ha0) (ctx_inst_ass_head hrightc) (sq conv)) (prefix_tail_wf (sq hw))
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))
-        (Forall2_cons _ _ hx hvals) hxs' hys' computed).
-      apply cumul_ctx_inst_cons_move.
-      destruct (cumul_ctx_inst_prefix_move rest) as [r].
-      exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ (conv, (ha0, ha'0)) r)).
+        (prefix_extend hsub (sq hwa) (sq ha'1) (sq wa_a')) hwf'
+        (cumul_ctx_inst_resubst hwf'
+          (prefix_extend (sq refl) (sq ha0) (sq hwa) (sq c)) (sq tl))
+        (sq tr)
+        (env_holds_cons P Γ Δ vals s _ x wa hvals (fun _ => hx))
+        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' computed) as [r0].
+      destruct (cumul_ctx_inst_resubst hwf'
+        (prefix_extend (sq refl) (sq hwa) (sq ha0) (sq (cumul_Sym _ _ _ Conv _ _ _ c))) (sq r0)) as [r].
+      exact (sq (cumul_ctx_inst_ass_build (conv, (ha0, ha'0)) r)).
 Qed.
 
 (** ** Frames of saturated nodes *)
@@ -282,24 +367,32 @@ Proof.
   eexists. exact (declared_projection_typing (wfΣ := wfΣ) hdp hc count walk).
 Qed.
 
-Lemma vprojs_holds_rec Γ (Ξ : context) i npars u0 pars t v (projs : list projection_body) start ps :
-  holds P Γ v t -> subslet Σ Γ [t] Ξ ->
-  (forall j pd, nth_error projs j = Some pd -> ∑ T, typing Σ (Γ ,,, Ξ)
+(** The projections' values only have an ORIGIN ([inject_holds]): each
+    value holds a witness convertible to the projection, at some type. *)
+Definition proj_witnesses Γ (ps : list L.value) (projs : list term) : Type :=
+  ∑ ws, Forall2 (fun v t => holds P Γ v t) ps ws ×
+    All2 (fun p w => ∑ B, cumulSpec0 typing Σ Γ Conv p w B) projs ws.
+
+Lemma vprojs_holds_rec Γ na sA A i npars u0 pars t v (projs : list projection_body) start ps :
+  holds P Γ v t -> subslet Σ Γ [t] [vass na sA A] ->
+  (forall j pd, nth_error projs j = Some pd -> ∑ T, typing Σ (Γ ,,, [vass na sA A])
      (tProj (mkProjection i npars (start + j)) u0 (map (lift0 1) pars) (subst_instance u0 pd.(proj_sort)) (tRel 0)) T) ->
   monad_map (fun k => L.inject P #|Γ| [v] (Ast.tProj (mkProjection i npars k) (Ast.tRel 0)))
     (seq start #|projs|) = Some ps ->
-  Forall2 (fun v t => holds P Γ v t) ps
+  ∥ proj_witnesses Γ ps
     (mapi_rec (fun k pd => tProj (mkProjection i npars k) u0 pars (subst_instance u0 pd.(proj_sort)) t)
-      projs start).
+      projs start) ∥.
 Proof.
   intros held slet. induction projs as [|pd projs ih] in start, ps |- *; cbn [length seq monad_map mapi_rec];
     intro typed.
-  - intros [= <-]. constructor.
+  - intros [= <-]. exact (sq ([]; (Forall2_nil _, All2_nil))).
   - destruct (L.inject P #|Γ| [v] _) as [w|] eqn:inj; [|discriminate].
     destruct (monad_map _ (seq (S start) #|projs|)) as [rest|] eqn:more; [|discriminate].
-    intros [= <-]. constructor.
-    2:{ apply (ih _ _); [|exact more]. intros j pd' hj.
-        destruct (typed (S j) pd' hj) as [T hT]. rw Nat.add_succ_r in hT. exact (T; hT). }
+    intros [= <-].
+    destruct (ih (S start) rest) as [[ws [hws cws]]].
+    { intros j pd' hj.
+      destruct (typed (S j) pd' hj) as [T hT]. rw Nat.add_succ_r in hT. exact (T; hT). }
+    { exact more. }
     assert (erased : trans (tProj (mkProjection i npars start) u0 (map (lift0 1) pars)
       (subst_instance u0 pd.(proj_sort)) (tRel 0)) = Ast.tProj (mkProjection i npars start) (Ast.tRel 0))
       by reflexivity.
@@ -312,18 +405,56 @@ Proof.
       { intro x. exact (simpl_subst_k [t] x 0 1 eq_refl). }
       rw map_id. change (0 - 0)%nat with 0%nat. cbn [nth_error]. now rw lift0_id. }
     destruct (typed 0 pd eq_refl) as [B hB]. rw Nat.add_0_r in hB.
-    pose proof (meaning := L.inject_holds env P Γ [v] [t] Ξ _ B w (L.holds_ctx P Γ v t held)
-      (Forall2_cons _ _ held (Forall2_nil _)) slet hB inj).
-    now rw inst in meaning.
+    destruct (L.inject_holds env P Γ [v] [t] [vass na sA A] _ B w (L.holds_ctx P Γ v t held)
+      (env_holds_of_Forall2 P Γ _ [v] [t] (Forall2_cons _ _ held (Forall2_nil _)))
+      (env_lets_vass P _ [] [] v na sA A (env_lets_nil P _ []))
+      slet hB inj) as [[wt [heldw convw]]].
+    rw inst in convw.
+    exact (sq (wt :: ws; (Forall2_cons _ _ heldw hws, All2_cons (_; convw) cws))).
 Qed.
 
-Lemma vprojs_holds Γ Ξ i md id u0 pars t v ps :
-  holds P Γ v t -> subslet Σ Γ [t] Ξ ->
-  (forall k pd, nth_error id.(ind_projs) k = Some pd -> ∑ T, typing Σ (Γ ,,, Ξ)
+Lemma vprojs_holds Γ na sA A i md id u0 pars t v ps :
+  holds P Γ v t -> subslet Σ Γ [t] [vass na sA A] ->
+  (forall k pd, nth_error id.(ind_projs) k = Some pd -> ∑ T, typing Σ (Γ ,,, [vass na sA A])
      (tProj (mkProjection i md.(ind_npars) k) u0 (map (lift0 1) pars) (subst_instance u0 pd.(proj_sort)) (tRel 0)) T) ->
   vprojs P #|Γ| i md.(ind_npars) #|id.(ind_projs)| v = Some ps ->
-  Forall2 (fun v t => holds P Γ v t) ps (PCUICCumulativitySpec.record_projections i md id u0 pars t).
-Proof. intros held slet typed computed. exact (vprojs_holds_rec Γ Ξ i _ u0 pars t v _ 0 ps held slet typed computed). Qed.
+  ∥ proj_witnesses Γ ps (PCUICCumulativitySpec.record_projections i md id u0 pars t) ∥.
+Proof. intros held slet typed computed. exact (vprojs_holds_rec Γ na sA A i _ u0 pars t v _ 0 ps held slet typed computed). Qed.
+
+(** A typed argument list against a pointwise related one (equal, or
+    convertible at some type) walks the telescope two-sided. *)
+Lemma cumul_ctx_inst_of_pointwise {Γ l l' tel} :
+  ctx_inst (typing Σ) Γ l tel ->
+  All2 (fun p w => (p = w) + ∑ B, cumulSpec0 typing Σ Γ Conv p w B) l l' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ l l' tel.
+Proof.
+  intro h. induction h as [|na sd T i inst Ξ hi h ih|na sd b T inst Ξ h ih] in l' |- *; intro rel.
+  - depelim rel. constructor.
+  - depelim rel. constructor; [|exact (ih _ rel)].
+    destruct s as [<-|[B c]].
+    + exact (cumul_Refl typing Σ _ Conv _ _ hi, (hi, hi)).
+    + pose proof (c' := conv_retarget (wfΣ := wfΣ) c hi).
+      exact (c', (hi, (cumul_typing wfΣ _ Conv _ _ _ c').2)).
+  - constructor. exact (ih _ rel).
+Qed.
+
+Lemma cumul_ctx_inst_empty_unmove {R Γ tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' tel ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope [] 0 tel) ∥.
+Proof. rw subst_telescope_empty. exact h. Qed.
+
+(** The parameters against themselves, the projections against their
+    witnesses. *)
+Lemma record_side_walk {Γ args projs ws tel} :
+  ctx_inst (typing Σ) Γ (args ++ projs) tel ->
+  All2 (fun p w => ∑ B, cumulSpec0 typing Σ Γ Conv p w B) projs ws ->
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (args ++ projs) (args ++ ws) (subst_telescope [] 0 tel) ∥.
+Proof.
+  intros h c. apply cumul_ctx_inst_empty_unmove. apply sq.
+  apply (cumul_ctx_inst_of_pointwise h). apply All2_app.
+  - exact (All2_refl args (fun _ => inl eq_refl)).
+  - exact (All2_impl c (fun _ _ x => inr x)).
+Qed.
 
 (** B2.  Record η at a record type: the parameters and the two sides'
     projections walk the constructor's telescope
@@ -373,17 +504,19 @@ Proof.
   { econstructor; [constructor|]. now rw subst_empty. }
   assert (slet2 : subslet Σ Γ [u] Ξ).
   { econstructor; [constructor|]. now rw subst_empty. }
-  pose proof (hp1 := vprojs_holds Γ Ξ i md' id' u0 args_t t vt p1 mt slet1
-    (proj_open_typing constructor indices sorted) projs1).
-  pose proof (hp2 := vprojs_holds Γ Ξ i md' id' u0 args_t u vu p2 mu slet2
-    (proj_open_typing constructor indices sorted) projs2).
+  destruct (vprojs_holds Γ _ _ _ i md' id' u0 args_t t vt p1 mt slet1
+    (proj_open_typing constructor indices sorted) projs1) as [[ws1 [hp1 cp1]]].
+  destruct (vprojs_holds Γ _ _ _ i md' id' u0 args_t u vu p2 mu slet2
+    (proj_open_typing constructor indices sorted) projs2) as [[ws2 [hp2 cp2]]].
+  destruct (record_eta_walk (sq wfΣ) constructor record (sq left)) as [walk1].
+  destruct (record_eta_walk (sq wfΣ) constructor record (sq right)) as [walk2].
   apply (record_eta_conversion_walk (sq wfΣ) constructor record (sq left) (sq right)).
   apply cumul_ctx_inst_empty_move.
-  exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u0)) [] [] [] _ _ [] _ _ ok conv_subslet2_empty
+  exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u0)) [] [] [] _ _ _ _ [] _ _ ok conv_subslet2_empty
     (record_eta_telescope_wf (sq wfΣ) constructor (sq left))
-    (ctx_inst_empty_move (record_eta_walk (sq wfΣ) constructor record (sq left)))
-    (ctx_inst_empty_move (record_eta_walk (sq wfΣ) constructor record (sq right)))
-    (Forall2_nil _) (Forall2_app hvs hp1) (Forall2_app hvs hp2) computed).
+    (record_side_walk walk1 cp1) (record_side_walk walk2 cp2)
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
+    (Forall2_app hvs hp1) (Forall2_app hvs hp2) computed).
 Qed.
 
 (** The view of a held saturated node (inductive or constructor head). *)
@@ -458,9 +591,11 @@ Proof.
   rw lookup' in lookup. injection lookup as <- <-.
   rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed.
   destruct (cumul_ctx_inst_empty_move
-    (tele Γ Γv (List.rev (ind_telescope md' id' u1)) [] [] [] args1 args2 [] a1 a2 ok conv_subslet2_empty
-      wf_tel (ctx_inst_empty_move (sq left_args)) (ctx_inst_empty_move (sq right_at_left))
-      (Forall2_nil _) hargs1 hargs2 computed)) as [walked].
+    (tele Γ Γv (List.rev (ind_telescope md' id' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 ok conv_subslet2_empty
+      wf_tel (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed left_args)))
+      (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_at_left)))
+      (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
+      hargs1 hargs2 computed)) as [walked].
   sq. eapply (conv_retarget (wfΣ := wfΣ)); [|exact left].
   eapply cumul_Ind; try eassumption.
   exact (cumul_ctx_inst_impl walked (fun _ _ _ d => d.1)).
@@ -498,9 +633,11 @@ Proof.
   rw lookup' in lookup. injection lookup as <- <-.
   rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed.
   destruct (cumul_ctx_inst_empty_move
-    (tele Γ Γv (List.rev (cstr_telescope i md' cd' u1)) [] [] [] args1 args2 [] a1 a2 ok conv_subslet2_empty
-      wf_tel (ctx_inst_empty_move (sq left_args)) (ctx_inst_empty_move (sq right_at_left))
-      (Forall2_nil _) hargs1 hargs2 computed)) as [walked].
+    (tele Γ Γv (List.rev (cstr_telescope i md' cd' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 ok conv_subslet2_empty
+      wf_tel (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed left_args)))
+      (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_at_left)))
+      (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
+      hargs1 hargs2 computed)) as [walked].
   sq. eapply (conv_retarget (wfΣ := wfΣ)); [|exact left].
   eapply cumul_Construct; try eassumption.
   exact (cumul_ctx_inst_impl walked (fun _ _ _ d => d.1)).
@@ -576,9 +713,13 @@ Proof.
   split.
   { rw length_app List.length_rev length_map. unfold app_context. rw length_app fix_context_length. lia. }
   intros i v decl iv idecl.
+  pose proof (hT := unlift_TypUniv (All_local_env_nth_error_weaken wfΣ wf idecl)).
+  change (typing Σ (Γ ,,, fix_context ds) (lift0 (S i) (decl_type decl)) (tSort (decl_sort decl))) in hT.
   unfold app_context in idecl.
   destruct (Nat.ltb i #|m|) eqn:lt.
-  - apply Nat.ltb_lt in lt.
+  - apply sq. exists (lift0 (S i) (decl_type decl)), (decl_sort decl).
+    split; [|exact (cumul_Refl typing Σ _ Conv _ _ hT)].
+    apply Nat.ltb_lt in lt.
     rw nth_error_app1 in iv; [rw List.length_rev length_map; lia|].
     rw nth_error_app1 in idecl; [rw fix_context_length; lia|].
     rw (nth_error_rev (List.rev _)) in iv; [rw List.length_rev length_map; lia|].
@@ -600,10 +741,15 @@ Proof.
     rw nth_error_app2 in iv; [rw List.length_rev length_map; lia|].
     rw nth_error_app2 in idecl; [rw fix_context_length; lia|].
     rw List.length_rev length_map in iv. rw fix_context_length -len in idecl.
-    pose proof (h := entries _ _ _ iv idecl).
+    destruct (entries _ _ _ iv idecl) as [[U [s0 [h c]]]].
     pose proof (lifted := L.holds_lift env P Γ (fix_context ds) v _ h assum wf).
-    rw fix_context_length (simpl_lift _ _ 0 _ 0) in lifted; [lia|lia|].
-    replace (#|ds| + S (i - #|m|))%nat with (S i) in lifted by lia. exact lifted.
+    pose proof (cl := typing_closed_context (wfΣ := wfΣ) (cumul_typing wfΣ _ Conv _ _ _ c).1).
+    pose proof (c1 := weakening_cumulSpec0 (wfΣ := wfΣ) (Γ := Γ) (Γ' := []) (Γ'' := fix_context ds) wf cl c).
+    cbn [lift length lift_context fold_context_k List.rev mapi mapi_rec app_context app] in c1.
+    rw fix_context_length in lifted c1.
+    rw (simpl_lift _ _ 0 _ 0) in c1; [lia|lia|].
+    replace (#|ds| + S (i - #|m|))%nat with (S i) in c1 by lia.
+    sq. exists (lift0 #|ds| U), s0. split; [exact lifted|exact c1].
 Qed.
 
 (** *** The two passes of [vblock] *)
