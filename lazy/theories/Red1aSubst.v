@@ -31,6 +31,9 @@ From MetaRocq.Lazy Require Import ValueRep.
 From MetaRocq.PCUIC Require Import PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From Equations.Prop Require Import DepElim.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping.
+From MetaRocq.Lazy Require OriginTyped.
 From Stdlib Require Import Lia.
 
 Set Default Goal Selector "!".
@@ -530,39 +533,55 @@ Proof.
 Qed.
 End MSubstReds.
 
-(** The closed statements.  [red1a_weakening] is V3's [ValueInstance.M_a]
-    (WP-M-a's [red1a_lift], at an ARBITRARY [Δ]: the binder contexts the
-    induction goes under contain lets — [tLetIn] bodies, case contexts). *)
-Definition red1a_weakening (Σ : global_env_ext) : Type :=
-  forall Γ Δ t u, red1a Σ Γ t u -> red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+(** The closed statements.  [red1a_weakening] is V3's form of WP-M-a
+    ([Red1aMeta.red1a_weaken] at [Γ' = []]): weakening at an ARBITRARY [Δ]
+    (the binder contexts the induction goes under contain lets — [tLetIn]
+    bodies, case contexts), for a TYPED source (premise-free weakening is
+    false: [lift] does not touch a branch's [bcontext], V3's counterexample). *)
+Definition red1a_weakening {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ Δ t u T, typing Σ Γ t T -> red1a Σ Γ t u -> red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
 
-Lemma reds_a_weaken {Σ} (Ma : red1a_weakening Σ) Γ Δ t u :
-  reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
-Proof. induction 1 as [t|t u w r _ IH]; [exact (rs_refl _)|]. exact (rs_step _ _ _ (Ma Γ Δ t u r) IH). Qed.
+Section Closed.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  (Ma : red1a_weakening Σ).
 
-Theorem reds_a_msubst {Σ} (Ma : red1a_weakening Σ) Γ ss ts t :
-  All2 (reds_a Σ Γ) ss ts -> ra_ready Σ t ->
+Lemma reds_a_weaken Γ Δ t u T :
+  typing Σ Γ t T -> reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+Proof.
+  intros h r. induction r as [t|t u w r _ IH] in T, h |- *; [exact (rs_refl _)|].
+  pose proof (hu := (PCUICAnnotatedCumulTyping.cumul_typing wfΣ _ _ _ _ _
+    (OriginTyped.red1a_cumul wfΣ hInj Γ t u T h r)).2).
+  exact (rs_step _ _ _ (Ma Γ Δ t u T h r) (IH T hu)).
+Qed.
+
+(** The substituted terms are typed (the witnesses of held values are). *)
+Theorem reds_a_msubst Γ ss ts t :
+  All (fun s => ∑ A, typing Σ Γ s A) ss -> All2 (reds_a Σ Γ) ss ts -> ra_ready Σ t ->
   reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
 Proof.
-  intros a hr. apply (reds_a_msubst_gen Σ Γ ss ts) with (Δ := []); [|exact hr].
-  intros Δ. eapply All2_impl; [exact a|]. intros x y r. exact (reds_a_weaken Ma Γ Δ x y r).
+  intros hs a hr. apply (reds_a_msubst_gen Σ Γ ss ts) with (Δ := []); [|exact hr].
+  intros Δ. clear hr. induction a as [|x y ss ts r a IH]; [constructor|].
+  depelim hs. destruct s as [A hx]. constructor; [exact (reds_a_weaken Γ Δ x y A hx r)|exact (IH hs)].
 Qed.
 
 (** The same, for a term typed in any context (the consumer's [t] is typed
     under the environment's telescope, [typing Σ (Γ ,,, Ξ) t T]). *)
-Theorem reds_a_msubst_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ Γ' ss ts t T :
-  All2 (reds_a Σ Γ) ss ts -> typing Σ Γ' t T ->
+Theorem reds_a_msubst_typed Γ Γ' ss ts t T :
+  All (fun s => ∑ A, typing Σ Γ s A) ss -> All2 (reds_a Σ Γ) ss ts -> typing Σ Γ' t T ->
   reds_a Σ Γ (msubst ss ts 0 t) (subst0 ts t).
-Proof. intros a h. exact (reds_a_msubst Ma Γ ss ts t a (typing_ra_ready wfΣ _ _ _ h)). Qed.
+Proof. intros hs a h. exact (reds_a_msubst Γ ss ts t hs a (typing_ra_ready wfΣ _ _ _ h)). Qed.
 
 (** The [k = 1] instance, as V4's codomain case calls [closure_subst_holds]
     ([Δ = [vass na sa A]], [ts = [a]], the codomain [B] at [B {0 := a}]). *)
-Corollary reds_a_msubst1 {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (Ma : red1a_weakening Σ) Γ na sa A B sB r a :
-  reds_a Σ Γ r a -> typing Σ (Γ ,, vass na sa A) B (tSort sB) ->
+Corollary reds_a_msubst1 Γ na sa A B sB r R a :
+  typing Σ Γ r R -> reds_a Σ Γ r a -> typing Σ (Γ ,, vass na sa A) B (tSort sB) ->
   reds_a Σ Γ (msubst [r] [a] 0 B) (B {0 := a}).
 Proof.
-  intros ra h. exact (reds_a_msubst_typed wfΣ Ma Γ _ [r] [a] B _ (All2_cons ra All2_nil) h).
+  intros hr ra h.
+  exact (reds_a_msubst_typed Γ _ [r] [a] B _ (All_cons (R; hr) All_nil) (All2_cons ra All2_nil) h).
 Qed.
+
+End Closed.
 
 (** ** 5. Why a uniform substitution is not a witness
 
