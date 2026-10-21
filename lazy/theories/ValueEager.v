@@ -502,12 +502,19 @@ Inductive head_of (P : prog) (Γ : context) : term -> vhead value -> Type :=
     head_of P Γ (tLambda na sA sB A B b) (HLambda na dom body)
 | ho_level l : l < #|Γ| -> head_of P Γ (tRel (#|Γ| - 1 - l)) (HLevel l)
 | ho_const c u : head_of P Γ (tConst c u) (HConst c u)
-| ho_fix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tFix mfix' idx) (HFix mfix idx)
 | ho_cofix mfix mfix' idx : block_of P Γ mfix mfix' -> head_of P Γ (tCoFix mfix' idx) (HCoFix mfix idx)
 | ho_case ci p c brs mdecl idecl pars pinvs pred cv brs' :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     case_of P Γ ci p brs mdecl idecl pars pinvs pred brs' -> holds P Γ cv c ->
     head_of P Γ (tCase ci p c brs) (HCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred cv brs').
+Fixpoint frames_lead_args {P Γ x K t} (D : frames_of P Γ x K t) {struct D} : list app_annot :=
+  match D with
+  | fr_app _ args _ _ _ D' => args ++ frames_lead_args D'
+  | _ => []
+  end.
+Definition fix_lead_ok (mfix : mfixpoint) (idx : nat) (args : list app_annot) : Prop :=
+  forall narg fn arg, unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some arg ->
+    isSortRel arg.(aa_sdom) Irrelevant.
 Definition app_frame (vs : list value) (K : list (vframe value)) : list (vframe value) :=
   match vs with [] => K | _ => FApp vs :: K end.
 Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vframe value) -> value -> Type :=
@@ -519,7 +526,10 @@ Inductive view_of (P : prog) (Γ : context) (t : term) : vhead value -> list (vf
     frames_of P Γ (tInd i u args) K t -> view_of P Γ t (HInd i u) (app_frame vs K) hv
 | vo_construct i k u args vs K hv :
     Forall2 (fun v a => holds P Γ v a) vs args ->
-    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv.
+    frames_of P Γ (tConstruct i k u args) K t -> view_of P Γ t (HConstruct i k u) (app_frame vs K) hv
+| vo_fix mfix mfix' idx B K hv (D : frames_of P Γ (tFix mfix' idx) K t) :
+    block_of P Γ mfix mfix' -> typing Σ Γ (tFix mfix' idx) B -> holds P Γ hv (tFix mfix' idx) ->
+    fix_lead_ok mfix' idx (frames_lead_args D) -> view_of P Γ t (HFix mfix idx) K hv.
 (** Adapters for [view_holds]: [ValueViewHolds]' mirror inductives
     (over the unsealed [vholds]/[vholds_clos]) into the module's, built
     by [fix]/[match] (the mirrors have no elimination schemes). *)
@@ -563,6 +573,13 @@ Fixpoint frames_m {P Γ x K t} (D : ValueViewHolds.vframes_of Σ declarations P 
       fr_case P Γ x ci p brs mdecl idecl pars pinvs pred brs' K t Hd (case_of_m Hc) (frames_m D')
   end.
 
+Fixpoint frames_lead_m {P Γ x K t} (D : ValueViewHolds.vframes_of Σ declarations P Γ x K t) {struct D} :
+  frames_lead_args (frames_m D) = ValueViewHolds.vframes_lead_args Σ declarations D :=
+  match D as D0 return frames_lead_args (frames_m D0) = ValueViewHolds.vframes_lead_args Σ declarations D0 with
+  | ValueViewHolds.vfr_app vs args K t H D' => f_equal (app args) (frames_lead_m D')
+  | _ => eq_refl
+  end.
+
 Definition head_of_m {P Γ x h} (X : ValueViewHolds.vhead_of Σ declarations P Γ x h) : head_of P Γ x h :=
   match X with
   | ValueViewHolds.vho_sort s => ho_sort P Γ s
@@ -571,7 +588,6 @@ Definition head_of_m {P Γ x h} (X : ValueViewHolds.vhead_of Σ declarations P �
       ho_lambda P Γ na sA sB A B b dom body (holds_m H1) (holds_clos_m H2)
   | ValueViewHolds.vho_level l H => ho_level P Γ l H
   | ValueViewHolds.vho_const c u => ho_const P Γ c u
-  | ValueViewHolds.vho_fix mfix mfix' idx H => ho_fix P Γ mfix mfix' idx (block_of_m H)
   | ValueViewHolds.vho_cofix mfix mfix' idx H => ho_cofix P Γ mfix mfix' idx (block_of_m H)
   | ValueViewHolds.vho_case ci p c brs mdecl idecl pars pinvs pred cv brs' Hd Hc Hv =>
       ho_case P Γ ci p c brs mdecl idecl pars pinvs pred cv brs' Hd (case_of_m Hc) (holds_m Hv)
@@ -583,6 +599,9 @@ Definition view_of_m {P Γ t h K hv} (X : ValueViewHolds.vview_of Σ declaration
   | ValueViewHolds.vvo_ind i u args vs K hv H D => vo_ind P Γ t i u args vs K hv (Forall2_holds_m H) (frames_m D)
   | ValueViewHolds.vvo_construct i k u args vs K hv H D =>
       vo_construct P Γ t i k u args vs K hv (Forall2_holds_m H) (frames_m D)
+  | ValueViewHolds.vvo_fix mfix mfix' idx B K hv D Hb ht Hv Hl =>
+      vo_fix P Γ t mfix mfix' idx B K hv (frames_m D) (block_of_m Hb) ht (holds_m Hv)
+        (eq_rect_r (fix_lead_ok mfix' idx) Hl (frames_lead_m D))
   end.
 
 Theorem view_holds : spec_env -> forall n P Γ v t h K,
