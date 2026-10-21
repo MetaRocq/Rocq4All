@@ -696,4 +696,103 @@ Section ObNode.
   Qed.
 End ObNode.
 
+(** ** The induction hypotheses of a branch *)
+
+Section IHEntries.
+  Context (kn : kername) (npars : nat) (shapes : list FixShape.fix_def_shape)
+    (nidx nB : nat) (dctx brctx : context).
+
+  Lemma ih_entries_for_spec m ind' Δ sI iT args' l : forall k0 q res,
+    FixShape.ih_entries_for npars nidx nB m ind' Δ sI iT args' k0 l q = res ->
+    forall i e, nth_error res i = Some e ->
+    ∑ k' sh, (k0 <= k') × (nth_error l (k' - k0) = Some sh) × (sh.(FixShape.fs_ind) = ind') ×
+      (e = FixShape.ih_entry_for npars nidx nB m (q + i) Δ sI iT args' k' sh).
+  Proof.
+    induction l as [|sh l IH]; intros k0 q res <- i e; cbn; [destruct i; discriminate|].
+    destruct (FixShape.fs_ind sh == ind') eqn:hs.
+    - apply eqb_eq in hs. destruct i as [|i]; cbn.
+      + intros h. injection h as <-. exists k0, sh. rw Nat.sub_diag Nat.add_0_r.
+        split; [lia|]. split; [reflexivity|]. split; [exact hs|reflexivity].
+      + intros h. destruct (IH _ _ _ eq_refl i e h) as (k' & sh' & h1 & h2 & h3 & h4).
+        exists k', sh'. split; [lia|]. split; [|split; [exact h3|]].
+        * replace (k' - k0) with (S (k' - S k0)) by lia. exact h2.
+        * rw h4. f_equal. lia.
+    - intros h. destruct (IH _ _ _ eq_refl i e h) as (k' & sh' & h1 & h2 & h3 & h4).
+      exists k', sh'. split; [lia|]. split; [|split; [exact h3|exact h4]].
+      replace (k' - k0) with (S (k' - S k0)) by lia. exact h2.
+  Qed.
+
+  (** An induction hypothesis of a branch, at position [q] among them: the
+      recursive argument at position [m] of the constructor, of type
+      [forall Δ, tInd i' u' args'] in the branch context, and the
+      definition [k'] of the block, of shape [sh], recursing on its
+      inductive. *)
+  Record ih_spec (q : nat) (e : FixShape.ih_entry) : Type := {
+    is_m : nat; is_dd : context_decl; is_decl : context_decl;
+    is_Δd : context; is_ind : inductive; is_u0 : Instance.t; is_args0 : list term; is_s0 : sort;
+    is_Δ : context; is_i : inductive; is_u : Instance.t; is_args : list term; is_sI : sort;
+    is_k : nat; is_sh : FixShape.fix_def_shape;
+    is_dd_nth : nth_error dctx is_m = Some is_dd;
+    is_decl_eq : is_decl = match nth_error brctx is_m with Some d => d | None => is_dd end;
+    is_dd_ass : is_dd.(decl_body) = None;
+    is_dd_dec : FixShape.decompose_prods is_dd.(decl_type) sProp = (is_Δd, tInd is_ind is_u0 is_args0, is_s0);
+    is_kn : kn = is_ind.(inductive_mind);
+    is_strip : FixShape.strip_prods_s #|is_Δd| is_decl.(decl_type) sProp =
+      Some (is_Δ, tInd is_i is_u is_args, is_sI);
+    is_sh_nth : nth_error shapes is_k = Some is_sh;
+    is_sh_ind : is_sh.(FixShape.fs_ind) = is_ind;
+    is_nargs : is_sh.(FixShape.fs_nidx) + npars = #|is_args|;
+    is_e : e = FixShape.ih_entry_for npars nidx nB is_m q is_Δ is_sI (tInd is_i is_u is_args) is_args is_k is_sh }.
+
+  Lemma ih_entries_at_spec m q dd decl here :
+    FixShape.ih_entries_at kn npars shapes nidx nB m q dd decl = Some here ->
+    nth_error dctx m = Some dd -> decl = match nth_error brctx m with Some d => d | None => dd end ->
+    forall i e, nth_error here i = Some e -> ih_spec (q + i) e.
+  Proof.
+    unfold FixShape.ih_entries_at. intros h hdd hdecl i e hi.
+    destruct (decl_body dd) eqn:hb; [injection h as <-; destruct i; discriminate|].
+    destruct (FixShape.decompose_prods (decl_type dd) sProp) as [[Δd T] s0] eqn:hdec.
+    destruct T; try (injection h as <-; destruct i; discriminate).
+    destruct (kn == inductive_mind ind) eqn:hkn; [apply eqb_eq in hkn|injection h as <-; destruct i; discriminate].
+    destruct (FixShape.strip_prods_s #|Δd| (decl_type decl) sProp) as [[[Δ T'] sI]|] eqn:hs; [|discriminate].
+    destruct T'; try discriminate.
+    destruct (forallb _ shapes) eqn:hall; [|discriminate].
+    injection h as <-.
+    destruct (ih_entries_for_spec _ _ _ _ _ _ _ _ _ _ eq_refl i e hi) as (k' & sh & _ & h2 & h3 & h4).
+    rw Nat.sub_0_r in h2.
+    have hn := proj1 (forallb_forall _ _) hall _ (nth_error_In _ _ h2).
+    rw h3 eqb_refl in hn. apply Nat.eqb_eq in hn.
+    exact {| is_m := m; is_dd := dd; is_decl := decl; is_Δd := Δd; is_ind := ind; is_u0 := ui; is_args0 := args;
+             is_s0 := s0; is_Δ := Δ; is_i := ind0; is_u := ui0; is_args := args0; is_sI := sI; is_k := k';
+             is_sh := sh; is_dd_nth := hdd; is_decl_eq := hdecl; is_dd_ass := hb; is_dd_dec := hdec;
+             is_kn := hkn; is_strip := hs; is_sh_nth := h2; is_sh_ind := h3; is_nargs := hn; is_e := h4 |}.
+  Qed.
+
+  Lemma ih_entries_from_spec : forall l m q ihs,
+    FixShape.ih_entries_from kn npars shapes nidx nB brctx m l q = Some ihs ->
+    (forall j dd, nth_error l j = Some dd -> nth_error dctx (m + j) = Some dd) ->
+    forall i e, nth_error ihs i = Some e -> ih_spec (q + i) e.
+  Proof.
+    induction l as [|dd l IH]; intros m q ihs h hl i e hi; cbn in h.
+    - injection h as <-. destruct i; discriminate.
+    - destruct (FixShape.ih_entries_from _ _ _ _ _ _ (S m) l q) as [outer|] eqn:ho; cbn in h; [|discriminate].
+      destruct (FixShape.ih_entries_at _ _ _ _ _ _ _ _ _) as [here|] eqn:hh; cbn in h; [|discriminate].
+      injection h as <-.
+      destruct (lt_dec i #|outer|) as [hlt|hge].
+      + rw nth_error_app1 in hi; [exact hlt|].
+        apply (IH (S m) q outer ho); [|exact hi].
+        intros j dd' hj. replace (S m + j) with (m + S j) by lia. exact (hl (S j) dd' hj).
+      + rw nth_error_app2 in hi; [lia|].
+        have hsp := ih_entries_at_spec _ _ _ _ _ hh (ltac:(rw -(Nat.add_0_r m); exact (hl 0 dd eq_refl))) eq_refl _ _ hi.
+        replace (q + i) with (q + #|outer| + (i - #|outer|)) by lia. exact hsp.
+  Qed.
+
+  Lemma ih_entries_spec ihs :
+    FixShape.ih_entries kn npars shapes nidx nB dctx brctx = Some ihs ->
+    forall q e, nth_error ihs q = Some e -> ih_spec q e.
+  Proof.
+    intros h q e hq. exact (ih_entries_from_spec dctx 0 0 ihs h (fun j dd hj => hj) q e hq).
+  Qed.
+End IHEntries.
+
 End ModelFixOk.
