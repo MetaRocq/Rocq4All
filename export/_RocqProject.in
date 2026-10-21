@@ -16,3 +16,4 @@ theories/LeanAst.v
 theories/LeanFormat.v
 theories/LeanTests.v
 theories/LeanQuotient.v
+theories/LeanTranslate.v
