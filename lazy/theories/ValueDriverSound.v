@@ -232,6 +232,29 @@ Fixpoint vnorm (K : list (vframe L.value)) : list (vframe L.value) :=
 Definition vsplit_args (K : list (vframe L.value)) : option (list L.value) :=
   match K with [] => Some [] | [FApp a] => Some a | _ => None end.
 
+(** The singleton step's symbolic data (plan §2.5): the parameters,
+    indices and fields as de Bruijn indices into an environment of values,
+    so that the declared terms are injected closed by that environment. *)
+Definition vrels (m off : nat) : list Ast.term := map (fun i => Ast.tRel (off + m - 1 - i)) (seq 0 m).
+
+(** The fresh levels of [o] binders entered at depth [d], innermost first. *)
+Definition vfresh_env (d o : nat) : list L.value := List.rev (map (fun j => L.fresh P (d + j)) (seq 0 o)).
+
+Definition vno_lets (ctx : Ast.Env.context) : bool :=
+  forallb (fun d => match d.(TemplateBasicAst.decl_body) with None => true | Some _ => false end) ctx.
+
+(** The types of a branch's fields (innermost first), each injected at its
+    own depth, closed by the fresh levels of the fields outside it and the
+    parameters. *)
+Fixpoint vfield_types (d : nat) (pars : list L.value) (fields : Ast.Env.context) : option (list L.value) :=
+  match fields with
+  | [] => Some []
+  | dcl :: rest =>
+    let* ty := L.inject P (d + #|rest|) (vfresh_env d #|rest| ++ List.rev pars) dcl.(TemplateBasicAst.decl_type) in
+    let* tys := vfield_types d pars rest in
+    Some (ty :: tys)
+  end.
+
 Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) {struct fuel} : option L.value :=
   match fuel with
   | 0 => None
@@ -245,7 +268,63 @@ Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) 
       | Some None => Some w
       | None => None
       end
-    else Some w   (* LIMIT: the singleton step (plan §2.5) *)
+    else Some w   (* the singleton step: [vsingleton], not yet wired (plan §2.5) *)
+  end
+
+(** The singleton step on an irrelevant case with one constructor, one
+    branch and elimination into any sort ([template_case_step]'s
+    [Irrelevant] branch): the guard compares the motive at the stored
+    indices and scrutinee with the branch's type under the branch's fields;
+    if accepted, the branch at the field projections ([make_projections]),
+    plugged under the frames, reduced again.  LIMIT: let-bound parameters,
+    indices or fields answer [None]. *)
+with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : option L.value :=
+  match fuel with
+  | 0 => None
+  | S n =>
+    match L.view P w with
+    | (HCase ci u pars (Some inv) pn pred c [(names, b)], K) =>
+      let* (md, id) := template_inductive declarations ci.(ci_ind) in
+      match id.(Ast.Env.ind_relevance), id.(Ast.Env.ind_ctors), id.(Ast.Env.ind_kelim) with
+      | Irrelevant, [cd], IntoAny =>
+        if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
+           && vno_lets cd.(Ast.Env.cstr_args) then
+          let m := #|pars| in
+          let ninv := #|inv| in
+          let d := #|Γv| in
+          (* the guard, under the branch's fields *)
+          let* fields := template_fields_context ci.(ci_ind) u md cd (vrels m 0) names in
+          let k := #|fields| in
+          let* tys := vfield_types d pars fields in
+          let* values := template_parameter_values md u (vrels m 0) in
+          let envR := vfresh_env d k ++ List.rev pars in
+          let* idx := monad_map (fun t => L.inject P (d + k) envR (Ast.subst values k
+            (Ast.subst (template_inductive_subst ci.(ci_ind) u md)
+              (#|md.(Ast.Env.ind_params)| + k) (subst_instance u t)))) cd.(Ast.Env.cstr_indices) in
+          let* cstr := L.inject P (d + k) envR (Ast.mkApps (Ast.tConstruct ci.(ci_ind) 0 u)
+            (map (Ast.lift k 0) (vrels m 0) ++ template_context_arguments fields 0)) in
+          let* vl := L.apply n P pred (inv ++ [c]) in
+          let* vr := L.apply n P pred (idx ++ [cstr]) in
+          let* guard := vtypes n (tys ++ Γv) vl vr in
+          if guard then
+            (* the reduct: the branch at the fields' projections *)
+            let envP := c :: List.rev inv ++ List.rev pars in
+            let parsP := vrels m (S ninv) in
+            let* fieldsP := template_fields_context ci.(ci_ind) u md cd parsP names in
+            let pP := {| Ast.puinst := u; Ast.pparams := parsP; Ast.pcontext := pn;
+                         Ast.preturn := Ast.tRel 0; Ast.pinvert := Some (vrels ninv 1) |} in
+            let projs := template_make_projections ci pP (Ast.tRel 0)
+              (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) #|fieldsP| fieldsP in
+            let* pvs := monad_map (L.inject P d envP) projs in
+            let* r := L.apply n P b (List.rev pvs) in
+            let* r' := L.plug n P K r in
+            vreduce n Γv false r'
+          else Some w
+        else None
+      | _, _, _ => Some w
+      end
+    | _ => Some w
+    end
   end
 
 (** [ccnv] at a type ([template_compare_with] + [template_compare_step]). *)

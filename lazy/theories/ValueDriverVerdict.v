@@ -146,7 +146,7 @@ Proof.
     + exact (A.lv_final_step oracle P n rigids neutrals).
     + exact (A.lv_rigid_step wfΣ hInj hNorm translated oracle P n types neutrals).
     + exact (lv_neutral_step n tels frames blocks).
-    + exact (C.lv_frames_step wfΣ hInj hNorm hComparison guards compatible translated oracle P n reduces args frames).
+    + exact (C.lv_frames_step wfΣ hInj translated oracle P n reduces args frames).
     + exact (C.lv_args_step wfΣ hInj translated oracle P n reduces compares args).
     + exact (B.lv_block_step wfΣ hInj hNorm translated oracle P n compares types).
 Qed.

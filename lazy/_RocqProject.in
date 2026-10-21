@@ -63,4 +63,5 @@ theories/ValueDriverSound.v
 theories/ValueDriverSoundA.v
 theories/ValueDriverSoundB.v
 theories/ValueDriverSoundC.v
+theories/ValueDriverSoundD.v
 theories/ValueDriverVerdict.v
