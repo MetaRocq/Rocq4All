@@ -197,9 +197,19 @@ Qed.
 
 End PredVars.
 
+(** The case's parts at every let-free extension of the context (the
+    branches' guard reads the return clause under the fields): part D's
+    [lifted_case_view] for a case head, part F's for a case frame. *)
+Definition case_lifts (Γ : context) (ci : case_info) (p : predicate term) (pars inv : list L.value)
+  (pred : L.value) (brs' : list (list aname * L.value)) : Prop :=
+  forall Δ, assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  ∥ ∑ brs1 mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+    @L.case_of cf Σ declarations P (Γ ,,, Δ) ci (rename_predicate (lift_renaming #|Δ| 0) p) brs1
+      mdecl idecl pars inv pred brs' ∥.
+
 (** ** A branch's fields and type ([vbranch_type]): part D's guard at
     constructor [ck] *)
-Lemma vbranch_type_ok n {Γ Γv ck ci p c0 brs B mdecl idecl cdecl br pars inv pred brs' rawmd tys vty w t K n0 pn c}
+Lemma vbranch_type_ok n {Γ Γv ck ci p c0 brs B mdecl idecl cdecl br pars inv pred brs' rawmd tys vty}
   (ok : vctx_ok P Γv Γ)
   (tcase : typing Σ Γ (tCase ci p c0 brs) B)
   (hd : declared_constructor Σ (ci.(ci_ind), ck) mdecl idecl cdecl)
@@ -208,9 +218,7 @@ Lemma vbranch_type_ok n {Γ Γv ck ci p c0 brs B mdecl idecl cdecl br pars inv p
   (hpa : assumption_context mdecl.(ind_params)) (hia : assumption_context idecl.(ind_indices))
   (haa : assumption_context cdecl.(cstr_args))
   (hcase : @L.case_of cf Σ declarations P Γ ci p brs mdecl idecl pars inv pred brs')
-  (held : holds P Γ w t) (fixed : L.whnf n0 P w = Some w)
-  (vw : L.view P w = (HCase ci p.(puinst) pars (Some inv) pn pred c brs', K))
-  (fr : frames_of Γ (tCase ci p c0 brs) K t)
+  (lifted : case_lifts Γ ci p pars inv pred brs')
   (computed : vbranch_type P n #|Γv| ci p.(puinst) rawmd
      (trans_constructor_body ci.(ci_ind).(inductive_mind) #|mdecl.(ind_bodies)| #|mdecl.(ind_params)|
         (Instance.of_level_instance (abstract_instance mdecl.(ind_universes))) cdecl)
@@ -280,7 +288,7 @@ Proof.
   (* the return clause at the constructor, read at the weakened context *)
   pose proof (apred := SD.assumption_predicate_context ci.(ci_ind) mdecl idecl p hpa hia).
   pose proof (acbs := SD.assumptions_of_assumption_context _ acb).
-  destruct (SD.lifted_case_view wfΣ hInj translated P held fixed vw fr acbs wcb) as [[brs1 [mdecl' [idecl' [declared' hcase']]]]].
+  destruct (lifted _ acbs wcb) as [[brs1 [mdecl' [idecl' [declared' hcase']]]]].
   assert (mdecl' = mdecl /\ idecl' = idecl) as [-> ->].
   { pose proof (proj1 hd) as hg. pose proof declared' as hg'.
     unshelve eapply declared_inductive_to_gen in hg; tea.
@@ -308,7 +316,7 @@ Qed.
 (** ** The branches ([template_case_branches_at_accepts] on values) *)
 Lemma vbranches_sound n
   (terms : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n))
-  {Γ Γv ci p p' c0 c0' brs brs' T U mdecl idecl rawmd rawid pars inv pred bvs1 pars' inv' pred' bvs2 w t K n0 pn c}
+  {Γ Γv ci p p' c0 c0' brs brs' T U mdecl idecl rawmd rawid pars inv pred bvs1 pars' inv' pred' bvs2}
   (ok : vctx_ok P Γv Γ)
   (left : typing Σ Γ (tCase ci p c0 brs) T) (right : typing Σ Γ (tCase ci p' c0' brs') U)
   (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
@@ -326,9 +334,7 @@ Lemma vbranches_sound n
   (haa : forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) rawid.(Ast.Env.ind_ctors) = true)
   (hcase1 : @L.case_of cf Σ declarations P Γ ci p brs mdecl idecl pars inv pred bvs1)
   (hcase2 : @L.case_of cf Σ declarations P Γ ci p' brs' mdecl idecl pars' inv' pred' bvs2)
-  (held : holds P Γ w t) (fixed : L.whnf n0 P w = Some w)
-  (vw : L.view P w = (HCase ci p.(puinst) pars (Some inv) pn pred c bvs1, K))
-  (fr : frames_of Γ (tCase ci p c0 brs) K t)
+  (lifted : case_lifts Γ ci p pars inv pred bvs1)
   (computed : vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
     rawid.(Ast.Env.ind_ctors) pars pred 0 bvs1 bvs2 = Some true) :
   ∥ ∑ typs, cumul_branches (fun Δ a b A => cumulSpec0 typing Σ Δ Conv a b A) Γ p brs brs' typs ∥.
@@ -380,7 +386,7 @@ Proof.
       { apply (cstr_args_no_lets ci.(ci_ind).(inductive_mind) #|mdecl.(ind_bodies)| #|mdecl.(ind_params)|
           (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))).
         apply (proj1 (forallb_forall _ _) haa). apply in_map. exact (nth_error_In _ _ (proj2 hd)). }
-      pose proof (bok := vbranch_type_ok n ok left hd block jleft.1 hpa hia haak hcase1 held fixed vw fr bty).
+      pose proof (bok := vbranch_type_ok n ok left hd block jleft.1 hpa hia haak hcase1 lifted bty).
       cbn zeta in bok. destruct bok as [okcb [[ur [hur cur]]]].
       set (cbty := case_branch_type ci.(ci_ind) mdecl idecl p br
         (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) k cd) in *.
@@ -435,40 +441,38 @@ Proof.
   exact (walk 0 _ _ _ _ _ judges judges' len1 len2 hbrs1 hbrs2 computed).
 Qed.
 
-(** ** Two case heads ([template_neutral_cases_accepts] on values) *)
-Theorem vcase_step_sound n :
-  @lv_telescope cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
-  @lv_frames cf Σ declarations oracle P n ->
-  forall Γ Γv t u T U w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1 ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2,
-  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
-  holds P Γ w1 t -> holds P Γ w2 u ->
-  L.view P w1 = (HCase ci u1 pars1 (Some inv1) pn1 pred1 c1 brs1, K1) ->
-  L.view P w2 = (HCase ci' u2 pars2 (Some inv2) pn2 pred2 c2 brs2, K2) ->
-  vcase_step declarations universes P (vtelescope declarations universes oracle P n)
-    (vcompare declarations universes oracle P n) (vtypes declarations universes oracle P n)
-    (vframes declarations universes oracle P n) n Γv
-    ci u1 pars1 inv1 pn1 pred1 c1 brs1 ci' u2 pars2 inv2 pred2 c2 brs2 (L.head P w1) K1 K2 = Some true ->
-  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+(** ** The parts of two cases but the scrutinees: instances, parameters
+    and indices, return clauses, branches ([vcase_step] and [vcase_frame]) *)
+Lemma vcase_parts_sound n
+  (tele : @lv_telescope cf Σ declarations oracle P n)
+  (terms : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (types : @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n))
+  {Γ Γv ci p p' c0 c0' brs0 brs0' B B' mdecl idecl md id pars1 inv1 pred1 bvs1 pars2 inv2 pred2 bvs2 ptys r1 r2}
+  (ok : vctx_ok P Γv Γ)
+  (left : typing Σ Γ (tCase ci p c0 brs0) B) (right : typing Σ Γ (tCase ci p' c0' brs0') B')
+  (declared : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+  (hcase1 : @L.case_of cf Σ declarations P Γ ci p brs0 mdecl idecl pars1 inv1 pred1 bvs1)
+  (hcase2 : @L.case_of cf Σ declarations P Γ ci p' brs0' mdecl idecl pars2 inv2 pred2 bvs2)
+  (lifted : case_lifts Γ ci p pars1 inv1 pred1 bvs1)
+  (lookup : template_inductive declarations ci.(ci_ind) = Some (md, id))
+  (nolets : vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
+     && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) = true)
+  (inst : template_instance_compare universes p.(puinst) p'.(puinst) = Some true)
+  (tel_test : vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
+     (pars1 ++ inv1) (pars2 ++ inv2) = Some true)
+  (eptys : vpred_types P #|Γv| ci p.(puinst) md id pars1 (map decl_name p.(pcontext)) = Some ptys)
+  (a1 : L.apply n P pred1 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r1)
+  (a2 : L.apply n P pred2 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r2)
+  (rtest : vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2 = Some true)
+  (btest : vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) md
+     id.(Ast.Env.ind_ctors) pars1 pred1 0 bvs1 bvs2 = Some true) :
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) ∥ /\
+  (cumulSpec0 typing Σ Γ Conv c0 c0' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+   ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c0 brs0) (tCase ci p' c0' brs0') B ∥).
 Proof.
-  intros tele terms types frames Γ Γv t u T U w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1
-    ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2 ok [m1 f1] [m2 f2] tT uU mt mu view1 view2 computed.
-  unfold vcase_step in computed.
-  destruct (eqb ci ci') eqn:info; [|discriminate]. apply ReflectEq.eqb_eq in info. subst ci'.
-  destruct (SD.case_view wfΣ hInj translated P mt f1 view1)
-    as [[p [c0 [brs0 [mdecl [idecl [B [-> [-> [left [declared [hcase1 [hc1 [hhead1 fr1]]]]]]]]]]]]]].
-  destruct (SD.case_view wfΣ hInj translated P mu f2 view2)
-    as [[p' [c0' [brs0' [mdecl' [idecl' [B' [-> [-> [right [declared' [hcase2 [hc2 [hhead2 fr2]]]]]]]]]]]]]].
-  assert (mdecl' = mdecl /\ idecl' = idecl) as [-> ->].
-  { pose proof declared as hg. pose proof declared' as hg'.
-    unshelve eapply declared_inductive_to_gen in hg; tea.
-    unshelve eapply declared_inductive_to_gen in hg'; tea.
-    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
-  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup]]].
-  rw lookup in computed.
-  destruct (vno_lets (Ast.Env.ind_params rawmd) && vno_lets (Ast.Env.ind_indices rawid) &&
-    forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) (Ast.Env.ind_ctors rawid)) eqn:nolets; [|discriminate].
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
+  rw lookup' in lookup. injection lookup as <- <-.
   move/andP: nolets => [/andP [nlp nli] nla].
   assert (hpa : assumption_context mdecl.(ind_params)).
   { apply SD.vno_lets_trans. now rw -(template_translated_parameters _ _ _ block). }
@@ -476,9 +480,6 @@ Proof.
   { apply SD.vno_lets_trans. now rw -(template_translated_indices _ _ _ _ _ _ body). }
   pose proof hcase1 as hc1'. destruct hc1' as [hpars1 [hinv1 [hpclos1 _]]].
   pose proof hcase2 as hc2'. destruct hc2' as [hpars2 [hinv2 [hpclos2 _]]].
-  (* the instances *)
-  destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
-    cbn [template_and] in computed; try discriminate.
   pose proof (same_instances := template_constraint_instance_accepts p.(puinst) p'.(puinst) inst).
   destruct (case_node_data (sq wfΣ) declared (sq left)) as [[hret [hc [side hbr]]]].
   destruct (case_node_data (sq wfΣ) declared (sq right)) as [[hret' [hc' [side' hbr']]]].
@@ -486,9 +487,7 @@ Proof.
   pose proof side' as side1. destruct side1 as [_ wfpred' cu' _ cache' _ _ ind_inst' _ _ _ _].
   pose proof (wfΓ := typing_wf_local left).
   (* the parameters and indices along the telescope *)
-  rw (template_inductive_telescope_trans _ _ _ _ _ _ block body) in computed.
-  destruct (vtelescope declarations universes oracle P n Γv [] _ (pars1 ++ inv1) (pars2 ++ inv2))
-    as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
+  rw (template_inductive_telescope_trans _ _ _ _ _ _ block body) in tel_test.
   assert (node_left : typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
     (tSort (subst_instance p.(puinst) idecl.(ind_sort)))) by (eapply type_Ind; eassumption).
   assert (node_right : typing Σ Γ (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)))
@@ -504,73 +503,24 @@ Proof.
       (SB.cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_arguments)))
       (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
       (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) tel_test)) as [typed_arguments].
-  assert (nodes : cumulSpec0 typing Σ Γ Conv (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
-    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)))
-    (tSort (subst_instance p.(puinst) idecl.(ind_sort)))).
-  { eapply cumul_Ind; [exact wfΓ|exact declared|exact cu|exact cu'|exact same_instances|].
-    exact (cumul_ctx_inst_impl typed_arguments (fun _ _ _ c => c.1)). }
-  (* the scrutinees, at the left node *)
-  set (tel := ind_telescope mdecl idecl p.(puinst)) in *.
-  assert (atel : assumption_context tel).
-  { unfold tel, ind_telescope. apply projection_assumption_context_instance.
-    exact (SD.assumption_context_app_ctx _ _ hpa hia). }
-  pose proof (ltel := ctx_inst_length ind_inst).
-  rw context_assumptions_rev (context_assumptions_context atel) in ltel.
-  assert (lvals : (#|pars1| + #|inv1|)%nat = #|tel|).
-  { rw (Forall2_length hpars1) (Forall2_length hinv1) -length_app. exact ltel. }
-  rw lvals (vrels_vars _ atel) (proj1 (proj2 ok)) in computed.
-  match type of computed with context [L.inject P ?d ?e ?x] =>
-    destruct (L.inject P d e x) as [ity|] eqn:eity; [|discriminate] end.
-  pose proof (wtel0 := (conv_boundary_ind_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil declared cu).1).
-  rw app_context_nil_l in wtel0.
-  assert (open_node : typing Σ (Γ ,,, tel) (tInd ci.(ci_ind) p.(puinst) (to_extended_list tel))
-    (tSort (subst_instance p.(puinst) idecl.(ind_sort)))).
-  { eapply (type_Ind Σ _ _ _ _ mdecl idecl); [exact telescope_wf|exact declared|exact cu|].
-    exact (ctx_inst_closed_self (wfΣ := wfΣ) wtel0 wfΓ). }
-  change (Ast.mkApps (Ast.tInd ci.(ci_ind) p.(puinst)) (map trans (to_extended_list tel)))
-    with (trans (tInd ci.(ci_ind) p.(puinst) (to_extended_list tel))) in eity.
-  pose proof (slargs := SD.ctx_inst_subslet_assum wfΣ telescope_wf atel ind_inst).
-  destruct (L.inject_holds env P Γ _ _ tel _ _ ity (proj1 ok)
-    (env_holds_of_Forall2 P Γ tel _ _ (Forall2_rev _ _ _ _ _ (Forall2_app hpars1 hinv1)))
-    (SD.env_lets_assumptions P _ tel _ (SD.assumptions_of_assumption_context _ atel))
-    slargs open_node eity)
-    as [[A' [hA' cA']]].
-  cbn [subst] in cA'.
-  rw (context_subst_subst_to_extended_list_k (context_subst_assumption_context tel _ atel (eq_sym ltel))) in cA'.
-  rw (template_translated_sort _ _ _ _ _ _ body) in computed.
-  destruct (vcompare declarations universes oracle P n Γv ity (subst_instance p.(puinst) idecl.(ind_sort)) c1 c2)
-    as [[]|] eqn:scrutinees; cbn [template_and] in computed; try discriminate.
-  pose proof (sA' := (cumul_typing wfΣ _ Conv _ _ _ cA').2).
-  assert (right_scrutinee : typing Σ Γ c0' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))).
-  { eapply type_Cumul; [exact hc'|exact node_left|]. now apply cumul_Sym. }
-  destruct (terms Γ Γv A' _ _ c0 c0' ity c1 c2 ok sA' eq_refl
-    (typing_conv_type wfΣ hc cA') (typing_conv_type wfΣ right_scrutinee cA') hA' hc1 hc2 scrutinees)
-    as [scr].
-  pose proof (converted_scrutinees := conv_retarget (wfΣ := wfΣ) scr hc).
   (* the return clauses, under the predicate context *)
   assert (lpars : #|p.(pparams)| = #|mdecl.(ind_params)|).
   { pose proof (l := ctx_inst_length (template_case_parameters wfΣ declared side)).
     rw context_assumptions_rev context_assumptions_subst_instance (context_assumptions_context hpa) in l. exact l. }
   assert (lpars' : #|pars1| = #|mdecl.(ind_params)|) by (rw (Forall2_length hpars1); exact lpars).
-  unfold vpred_types in computed. rw lpars' (p_R_trans declared cu hpa _ cache block body) in computed.
-  rw -(proj1 (proj2 ok)) in computed.
-  destruct (vfield_types P #|Γv| pars1 (trans_local (pR (ci := ci) (md := mdecl) (id := idecl) (u := p.(puinst)) p.(pcontext))))
-    as [ptys|] eqn:eptys; [|discriminate].
+  unfold vpred_types in eptys. rw lpars' (p_R_trans declared cu hpa _ cache block body) in eptys.
+  cbv beta iota in eptys.
   pose proof (predctx_eq := p_R_inst (ci := ci) (md := mdecl) (id := idecl) (u := p.(puinst)) declared hpa p.(pcontext) cache p eq_refl eq_refl lpars).
   pose proof (wfp := typing_wf_local hret).
   pose proof (okp := SD.vfield_types_ok wfΣ hInj translated P ok hpars1 (p_Δ_assum (u := p.(puinst)) hpa)
     (p_R_assum (ci := ci) (u := p.(puinst)) hpa hia _) (p_R_wf declared cu hpa hia _ cache) (template_case_parameters wfΣ declared side)
     ltac:(rw predctx_eq; exact wfp) eptys).
   rw predctx_eq in okp.
-  rw (branch_fresh_args ok okp) in computed.
+  rw (branch_fresh_args ok okp) in a1, a2.
   pose proof (apred := SD.assumption_predicate_context ci.(ci_ind) mdecl idecl p hpa hia).
   pose proof (apred' := SD.assumption_predicate_context ci.(ci_ind) mdecl idecl p' hpa hia).
   pose proof (asp := SD.assumptions_of_assumption_context _ apred).
   pose proof (asp' := SD.assumptions_of_assumption_context _ apred').
-  destruct (L.apply n P pred1 _) as [r1|] eqn:a1; [|discriminate].
-  destruct (L.apply n P pred2 _) as [r2|] eqn:a2; [|discriminate].
-  destruct (vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
-    cbn [template_and] in computed; try discriminate.
   destruct (L.closure_enter_holds env n P Γ _ pred1 _ _ r1 (hpclos1 asp) asp wfp hret a1) as [[ur1 [hur1 cur1]]].
   rw (SB.fresh_args_length P #|Γ| (case_predicate_context ci.(ci_ind) mdecl idecl p)
     (case_predicate_context ci.(ci_ind) mdecl idecl p')) in a2.
@@ -588,20 +538,133 @@ Proof.
   pose proof (sorts := sort_of_type_unique wfΣ hNorm hInj
     (cumul_typing wfΣ _ Conv _ _ _ converted_returns).2 right_return).
   (* the branches *)
+  pose proof (converted_branches := vbranches_sound n terms ok left right same_instances sorts typed_arguments
+    converted_returns declared block body hpa hia nla hcase1 hcase2 lifted btest).
+  split; [exact (sq typed_arguments)|]. intro scr.
+  exact (case_frame_conversion (sq wfΣ) same_instances sorts declared (sq left) (sq right)
+    (sq typed_arguments) (sq scr) (sq converted_returns) converted_branches).
+Qed.
+
+(** ** Two case heads ([template_neutral_cases_accepts] on values) *)
+Theorem vcase_step_sound n :
+  @lv_telescope cf Σ declarations oracle P n ->
+  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_frames cf Σ declarations oracle P n ->
+  forall Γ Γv t u T U m1 w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1 ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2,
+  vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
+  holds P Γ w1 t -> holds P Γ w2 u ->
+  L.view P w1 = (HCase ci u1 pars1 (Some inv1) pn1 pred1 c1 brs1, K1) ->
+  L.view P w2 = (HCase ci' u2 pars2 (Some inv2) pn2 pred2 c2 brs2, K2) ->
+  vcase_step declarations universes P (vtelescope declarations universes oracle P n)
+    (vcompare declarations universes oracle P n) (vtypes declarations universes oracle P n)
+    (vframes declarations universes oracle P n) n Γv
+    ci u1 pars1 inv1 pn1 pred1 c1 brs1 ci' u2 pars2 inv2 pred2 c2 brs2 m1 w1 K1 K2 = Some true ->
+  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+Proof.
+  intros tele terms types frames Γ Γv t u T U m1 w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1
+    ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2 ok f1 [m2 f2] tT uU mt mu view1 view2 computed.
+  unfold vcase_step in computed.
+  destruct (eqb ci ci') eqn:info; [|discriminate]. apply ReflectEq.eqb_eq in info. subst ci'.
+  destruct (SD.case_view wfΣ hInj translated P mt f1 view1)
+    as [[p [c0 [brs0 [mdecl [idecl [B [-> [-> [left [declared [hcase1 [hc1 [hhead1 fr1]]]]]]]]]]]]]].
+  destruct (SD.case_view wfΣ hInj translated P mu f2 view2)
+    as [[p' [c0' [brs0' [mdecl' [idecl' [B' [-> [-> [right [declared' [hcase2 [hc2 [hhead2 fr2]]]]]]]]]]]]]].
+  assert (mdecl' = mdecl /\ idecl' = idecl) as [-> ->].
+  { pose proof declared as hg. pose proof declared' as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup]]].
+  rw lookup in computed.
+  destruct (vno_lets (Ast.Env.ind_params rawmd) && vno_lets (Ast.Env.ind_indices rawid) &&
+    forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) (Ast.Env.ind_ctors rawid)) eqn:nolets; [|discriminate].
+  pose proof nolets as nolets0.
+  move/andP: nolets0 => [/andP [nlp nli] nla].
+  assert (hpa : assumption_context mdecl.(ind_params)).
+  { apply SD.vno_lets_trans. now rw -(template_translated_parameters _ _ _ block). }
+  assert (hia : assumption_context idecl.(ind_indices)).
+  { apply SD.vno_lets_trans. now rw -(template_translated_indices _ _ _ _ _ _ body). }
+  pose proof hcase1 as hc1'. destruct hc1' as [hpars1 [hinv1 [hpclos1 _]]].
+  pose proof hcase2 as hc2'. destruct hc2' as [hpars2 [hinv2 [hpclos2 _]]].
+  (* the computation's parts *)
+  destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
+    cbn [template_and] in computed; try discriminate.
+  destruct (vtelescope declarations universes oracle P n Γv [] _ (pars1 ++ inv1) (pars2 ++ inv2))
+    as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
+  match type of computed with context [L.inject P ?d ?e ?x] =>
+    destruct (L.inject P d e x) as [ity|] eqn:eity; [|discriminate] end.
+  destruct (vcompare declarations universes oracle P n Γv ity (subst_instance p.(puinst) (Ast.Env.ind_sort rawid)) c1 c2)
+    as [[]|] eqn:scrutinees; cbn [template_and] in computed; try discriminate.
+  destruct (vpred_types P #|Γv| ci p.(puinst) rawmd rawid pars1 (map decl_name p.(pcontext))) as [ptys|] eqn:eptys;
+    [|discriminate].
+  destruct (L.apply n P pred1 _) as [r1|] eqn:a1; [|discriminate].
+  destruct (L.apply n P pred2 _) as [r2|] eqn:a2; [|discriminate].
+  destruct (vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
+    cbn [template_and] in computed; try discriminate.
   destruct (vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
     (Ast.Env.ind_ctors rawid) pars1 pred1 0 brs1 brs2) as [[]|] eqn:btest;
     cbn [template_and] in computed; try discriminate.
-  pose proof (converted_branches := vbranches_sound n terms ok left right same_instances sorts typed_arguments
-    converted_returns declared block body hpa hia nla hcase1 hcase2 mt f1 view1 fr1 btest).
-  destruct (case_frame_conversion (sq wfΣ) same_instances sorts declared (sq left) (sq right)
-    (sq typed_arguments) (sq converted_scrutinees) (sq converted_returns) converted_branches) as [heads].
-  (* the frames, at the case's type *)
   destruct (L.apply n P pred1 (inv1 ++ [c1])) as [vl|] eqn:evl; [|discriminate].
+  destruct (vcase_parts_sound n tele terms types ok left right declared hcase1 hcase2
+    (fun Δ a w => SD.lifted_case_view wfΣ hInj translated P mt f1 view1 fr1 a w)
+    lookup nolets inst tel_test eptys a1 a2 rtest btest) as [[typed_arguments] heads_of].
+  (* the scrutinees, at the left node *)
+  destruct (case_node_data (sq wfΣ) declared (sq left)) as [[hret [hc [side hbr]]]].
+  destruct (case_node_data (sq wfΣ) declared (sq right)) as [[hret' [hc' [side' hbr']]]].
+  pose proof side as side0. destruct side0 as [_ wfpred cu _ cache _ _ ind_inst _ _ _ _].
+  pose proof side' as side1. destruct side1 as [_ wfpred' cu' _ cache' _ _ ind_inst' _ _ _ _].
+  pose proof (wfΓ := typing_wf_local left).
+  pose proof (same_instances := template_constraint_instance_accepts p.(puinst) p'.(puinst) inst).
+  assert (node_left : typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tSort (subst_instance p.(puinst) idecl.(ind_sort)))) by (eapply type_Ind; eassumption).
+  destruct (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared cu) as [telescope_wf _].
+  assert (nodes : cumulSpec0 typing Σ Γ Conv (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)))
+    (tSort (subst_instance p.(puinst) idecl.(ind_sort)))).
+  { eapply cumul_Ind; [exact wfΓ|exact declared|exact cu|exact cu'|exact same_instances|].
+    exact (cumul_ctx_inst_impl typed_arguments (fun _ _ _ c => c.1)). }
+  set (tel := ind_telescope mdecl idecl p.(puinst)) in *.
+  assert (atel : assumption_context tel).
+  { unfold tel, ind_telescope. apply projection_assumption_context_instance.
+    exact (SD.assumption_context_app_ctx _ _ hpa hia). }
+  pose proof (ltel := ctx_inst_length ind_inst).
+  rw context_assumptions_rev (context_assumptions_context atel) in ltel.
+  assert (lvals : (#|pars1| + #|inv1|)%nat = #|tel|).
+  { rw (Forall2_length hpars1) (Forall2_length hinv1) -length_app. exact ltel. }
+  rw lvals (vrels_vars _ atel) (proj1 (proj2 ok)) in eity.
+  pose proof (wtel0 := (conv_boundary_ind_telescope (wfΣ := wfΣ) (Γ := []) localenv_nil declared cu).1).
+  rw app_context_nil_l in wtel0.
+  assert (open_node : typing Σ (Γ ,,, tel) (tInd ci.(ci_ind) p.(puinst) (to_extended_list tel))
+    (tSort (subst_instance p.(puinst) idecl.(ind_sort)))).
+  { eapply (type_Ind Σ _ _ _ _ mdecl idecl); [exact telescope_wf|exact declared|exact cu|].
+    exact (ctx_inst_closed_self (wfΣ := wfΣ) wtel0 wfΓ). }
+  change (Ast.mkApps (Ast.tInd ci.(ci_ind) p.(puinst)) (map trans (to_extended_list tel)))
+    with (trans (tInd ci.(ci_ind) p.(puinst) (to_extended_list tel))) in eity.
+  pose proof (slargs := SD.ctx_inst_subslet_assum wfΣ telescope_wf atel ind_inst).
+  destruct (L.inject_holds env P Γ _ _ tel _ _ ity (proj1 ok)
+    (env_holds_of_Forall2 P Γ tel _ _ (Forall2_rev _ _ _ _ _ (Forall2_app hpars1 hinv1)))
+    (SD.env_lets_assumptions P _ tel _ (SD.assumptions_of_assumption_context _ atel))
+    slargs open_node eity)
+    as [[A' [hA' cA']]].
+  cbn [subst] in cA'.
+  rw (context_subst_subst_to_extended_list_k (context_subst_assumption_context tel _ atel (eq_sym ltel))) in cA'.
+  rw (template_translated_sort _ _ _ _ _ _ body) in scrutinees.
+  pose proof (sA' := (cumul_typing wfΣ _ Conv _ _ _ cA').2).
+  assert (right_scrutinee : typing Σ Γ c0' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))).
+  { eapply type_Cumul; [exact hc'|exact node_left|]. now apply cumul_Sym. }
+  destruct (terms Γ Γv A' _ _ c0 c0' ity c1 c2 ok sA' eq_refl
+    (typing_conv_type wfΣ hc cA') (typing_conv_type wfΣ right_scrutinee cA') hA' hc1 hc2 scrutinees)
+    as [scr].
+  destruct (heads_of (conv_retarget (wfΣ := wfΣ) scr hc)) as [heads].
+  (* the frames, at the case's type *)
+  pose proof (apred := SD.assumption_predicate_context ci.(ci_ind) mdecl idecl p hpa hia).
   destruct (SD.guard_left wfΣ hInj translated oracle P n left declared hcase1 hc1 apred evl) as [[ul [hul cul]]].
   pose proof (tyF := type_Case Σ Γ ci p c0 brs0 p.(pindices) p.(psort) mdecl idecl declared hret hc side hbr
     (cumul_typing wfΣ _ Conv _ _ _ cul).1).
-  exact (SC.frames_at_origin wfΣ oracle P n frames Γ Γv vl (L.head P w1) (vnorm K1) (vnorm K2) _ _ _ ul _ _ t u T U ok
-    computed tyF hul cul (conv_retarget (wfΣ := wfΣ) heads tyF) hhead1 (cumul_Refl typing Σ Γ Conv _ _ tyF)
+  exact (SC.frames_at_origin wfΣ oracle P n frames Γ Γv m1 w1 [] K1 vl (L.head P w1) (vnorm K1) (vnorm K2) _ _ _ ul _ _ t u T U ok
+    computed (vwalk_start _ _ _ _ _ _ _ _ f1 mt view1 I) eq_refl tyF hul cul (conv_retarget (wfΣ := wfΣ) heads tyF) hhead1
+    (cumul_Refl typing Σ Γ Conv _ _ tyF)
     (sq (SB.frames_vnorm _ _ _ _ _ fr1)) (sq (SB.frames_vnorm _ _ _ _ _ fr2)) tT uU).
 Qed.
 

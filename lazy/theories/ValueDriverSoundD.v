@@ -1767,6 +1767,50 @@ Qed.
 Lemma lv_singleton_zero : @lv_singleton cf Σ declarations oracle P 0.
 Proof. intros Γ Γv t A w w' _ _ _ _ computed. discriminate computed. Qed.
 
+Lemma assumption_branch_context ind mdecl p bctx cdecl :
+  assumption_context mdecl.(ind_params) -> assumption_context cdecl.(cstr_args) ->
+  assumption_context (case_branch_context ind mdecl p bctx cdecl).
+Proof.
+  intros hpa haa. unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen.
+  apply assumption_map2_set_binder_name. unfold inst_case_context.
+  apply assumption_context_subst_ctx. apply projection_assumption_context_instance.
+  unfold cstr_branch_context. now rw (expand_lets_ctx_assumption_context _ _ hpa).
+Qed.
+
+(** The let-freeness test of the frames ([vframe_lets_ok], C4) gives the
+    let-free case frames [plug_holds]/[plug_prefix_holds] ask (v6.9). *)
+Lemma case_letfree_of {ci p brs mdecl idecl} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  forall u pars pinv pn pred brs',
+  vframe_lets_ok declarations (FCase ci u pars pinv pn pred brs') = true ->
+  L.case_letfree ci p brs mdecl idecl.
+Proof.
+  intros hd u pars pinv pn pred brs' lf.
+  destruct (template_declared_inductive wfΣ translated hd) as [rawmd [rawid [[block body] lookup]]].
+  cbn [vframe_lets_ok] in lf. rw lookup in lf.
+  move/andP: lf => [/andP [nlp nli] nla].
+  assert (hpa : assumption_context mdecl.(ind_params)).
+  { apply vno_lets_trans. now rw -(template_translated_parameters _ _ _ block). }
+  assert (hia : assumption_context idecl.(ind_indices)).
+  { apply vno_lets_trans. now rw -(template_translated_indices _ _ _ _ _ _ body). }
+  rw (template_translated_inductive_constructors _ _ _ _ _ _ body) in nla.
+  split.
+  - exact (assumptions_of_assumption_context _ (assumption_predicate_context _ _ _ p hpa hia)).
+  - intros i br cdecl _ hc. apply assumptions_of_assumption_context.
+    apply (assumption_branch_context _ _ _ _ _ hpa).
+    pose proof (h := proj1 (forallb_forall _ _) nla _ (in_map _ _ _ (nth_error_In _ _ hc))).
+    apply vno_lets_trans. cbn [Ast.Env.cstr_args trans_constructor_body] in h. now rw vno_lets_abstract in h.
+Qed.
+
+Lemma frames_letfree_of {Γ x K t} (D : frames_of Γ x K t) :
+  forallb (vframe_lets_ok declarations) K = true -> L.frames_letfree D.
+Proof.
+  induction D as [x|x vs args K t hvs fr ih|x p u pars s K t fr ih
+    |x fixapp na sA sB A B f K t hf fr ih|x ci p brs mdecl idecl pars pinvs pred brs' K t hd hc fr ih];
+    cbn [L.frames_letfree forallb]; intro lf; try exact I; try exact (ih lf).
+  move/andP: lf => [l1 l2]. split; [exact (case_letfree_of hd _ _ _ _ _ _ l1)|exact (ih l2)].
+Qed.
+
 Theorem lv_singleton_step n :
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
@@ -1913,6 +1957,7 @@ Proof.
   match type of computed with context [monad_map ?f (map trans ?l)] =>
     destruct (monad_map f (map trans l)) as [pvs|] eqn:epvs; [|discriminate] end.
   destruct (L.apply n P b (List.rev pvs)) as [r|] eqn:ear; [|discriminate].
+  destruct (forallb (vframe_lets_ok declarations) K) eqn:klf; [|discriminate].
   destruct (L.plug n P K r) as [r'|] eqn:epl; [|discriminate].
   destruct (r_reduct hd cons hpa hia haa p.(pcontext) cache (proj2 wfpred) p.(psort) hnpars helimps hrelps
     hcofin hnoeta br hbr hrel helim (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0) lpars linds n
@@ -1929,7 +1974,7 @@ Proof.
   destruct (frames_congr fr ur' hxy) as [t' [fr' ct]].
   pose proof (ctA := ct A typed0).
   pose proof (tyt' := (cumul_typing wfΣ _ Conv _ _ _ ctA).2).
-  destruct (L.plug_holds env n P Γ w0 t0 _ K r ur' t' A r' held0 fixed0 vw hur' fr' tyt' epl) as [[t'' [ht'' ct'']]].
+  destruct (L.plug_holds env n P Γ w0 t0 _ K r ur' t' A r' held0 fixed0 vw hur' fr' (frames_letfree_of fr' klf) tyt' epl) as [[t'' [ht'' ct'']]].
   pose proof (tyt'' := (cumul_typing wfΣ _ Conv _ _ _ ct'').2).
   destruct (reduces false Γ Γv t'' A r' w' ok tyt'' ht'' computed) as [[o] fx].
   split; [|exact fx].

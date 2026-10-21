@@ -305,6 +305,19 @@ Fixpoint vnorm (K : list (vframe L.value)) : list (vframe L.value) :=
 Definition vsplit_args (K : list (vframe L.value)) : option (list L.value) :=
   match K with [] => Some [] | [FApp a] => Some a | _ => None end.
 
+(** The raw frames a normalised frame stands for ([vframes] walks [vnorm]
+    of the view's frames, the plug needs the view's own): a maximal run of
+    application frames for a (merged) application frame, one frame
+    otherwise; the consumed frames and the rest. *)
+Fixpoint vapp_run (K : list (vframe L.value)) : list (vframe L.value) * list (vframe L.value) :=
+  match K with
+  | FApp xs :: K => let '(a, b) := vapp_run K in (FApp xs :: a, b)
+  | _ => ([], K)
+  end.
+
+Definition vconsume (F : vframe L.value) (K : list (vframe L.value)) : list (vframe L.value) * list (vframe L.value) :=
+  match F with FApp _ => vapp_run K | _ => (firstn 1 K, skipn 1 K) end.
+
 (** The singleton step's symbolic data (plan §2.5): the parameters,
     indices and fields as de Bruijn indices into an environment of values,
     so that the declared terms are injected closed by that environment. *)
@@ -315,6 +328,21 @@ Definition vfresh_env (d o : nat) : list L.value := List.rev (map (fun j => L.fr
 
 Definition vno_lets (ctx : Ast.Env.context) : bool :=
   forallb (fun d => match d.(TemplateBasicAst.decl_body) with None => true | Some _ => false end) ctx.
+
+(** C4: a case frame the driver plugs is on a let-free inductive (its
+    parameters, indices and every constructor's fields; [plug_holds] and
+    [plug_prefix_holds] ask [frames_letfree], v6.9). *)
+Definition vframe_lets_ok (F : vframe L.value) : bool :=
+  match F with
+  | FCase ci _ _ _ _ _ _ =>
+    match template_inductive declarations ci.(ci_ind) with
+    | Some (md, id) =>
+      vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
+        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors)
+    | None => false
+    end
+  | _ => true
+  end.
 
 (** The types of a branch's fields (innermost first), each injected at its
     own depth, closed by the fresh levels of the fields outside it and the
@@ -393,12 +421,13 @@ Definition vcase_step
   (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
   (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
   (typs : list L.value -> L.value -> L.value -> option bool)
-  (frames : list L.value -> L.value -> L.value -> list (vframe L.value) -> list (vframe L.value) -> option bool)
+  (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
+     L.value -> L.value -> list (vframe L.value) -> list (vframe L.value) -> option bool)
   (n : nat) (Γv : list L.value)
   (ci : case_info) (u : Instance.t) (pars inv : list L.value) (pn : list aname) (pred c : L.value)
   (brs : list (list aname * L.value))
   (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' c' : L.value)
-  (brs' : list (list aname * L.value)) (hd : L.value) (K1 K2 : list (vframe L.value)) : option bool :=
+  (brs' : list (list aname * L.value)) (m : nat) (w : L.value) (K1 K2 : list (vframe L.value)) : option bool :=
   if eqb ci ci' then
     let* (md, id) := template_inductive declarations ci.(ci_ind) in
     if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
@@ -416,7 +445,46 @@ Definition vcase_step
         typs (ptys ++ Γv) r1 r2 &&?
         vbranches cmp n Γv ci u md id.(Ast.Env.ind_ctors) pars pred 0 brs brs' &&?
         (let* ty := L.apply n P pred (inv ++ [c]) in
-         frames Γv ty hd (vnorm K1) (vnorm K2))))
+         frames Γv m w [] K1 ty (L.head P w) (vnorm K1) (vnorm K2))))
+    else None
+  else Some false.
+
+(** Two case frames with stored indices ([convert_stacks]' `Zcase` pair,
+    `conversion.ml:838-854`): [vcase_step] without the scrutinees, which
+    are the two spines already compared; the type after the frame is the
+    return clause at the indices and the spine's value [cur], and the new
+    [cur] is the head of the left value [w] plugged into the raw frames
+    walked so far, this one included (the kernel's `zip` of the consumed
+    stack; [plug_prefix_holds] at the plug's fuel [m], at which [w] is its
+    own weak head).  LIMIT: as [vcase_step]. *)
+Definition vcase_frame
+  (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
+  (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
+  (typs : list L.value -> L.value -> L.value -> option bool)
+  (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
+     L.value -> L.value -> list (vframe L.value) -> list (vframe L.value) -> option bool)
+  (n : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : list (vframe L.value)) (cur : L.value)
+  (ci : case_info) (u : Instance.t) (pars inv : list L.value) (pn : list aname) (pred : L.value)
+  (brs : list (list aname * L.value))
+  (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' : L.value)
+  (brs' : list (list aname * L.value)) (K1 K2 : list (vframe L.value)) : option bool :=
+  if eqb ci ci' then
+    let* (md, id) := template_inductive declarations ci.(ci_ind) in
+    if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
+       && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
+      let d := #|Γv| in
+      universes.(template_instance_compare) u u' &&?
+      tel Γv [] (template_inductive_telescope u md id) (pars ++ inv) (pars' ++ inv') &&?
+      (let* ptys := vpred_types d ci u md id pars pn in
+       let xs := map (fun j => L.fresh P (d + j)) (seq 0 #|ptys|) in
+       let* r1 := L.apply n P pred xs in
+       let* r2 := L.apply n P pred' xs in
+       typs (ptys ++ Γv) r1 r2 &&?
+       vbranches cmp n Γv ci u md id.(Ast.Env.ind_ctors) pars pred 0 brs brs' &&?
+       (let* ty := L.apply n P pred (inv ++ [cur]) in
+        let Kw' := Kw ++ firstn 1 Kr in
+        let* cur' := L.plug m P Kw' (L.head P w) in
+        frames Γv m w Kw' (skipn 1 Kr) ty cur' K1 K2))
     else None
   else Some false.
 
@@ -442,7 +510,8 @@ Fixpoint vreduce (fuel : nat) (Γv : list L.value) (delta : bool) (v : L.value) 
     indices and scrutinee with the branch's type under the branch's fields;
     if accepted, the branch at the field projections ([make_projections]),
     plugged under the frames, reduced again.  LIMIT: let-bound parameters,
-    indices or fields answer [None]. *)
+    indices or fields answer [None], and so does a let-bearing case frame
+    among the frames plugged (C4, [vframe_lets_ok]). *)
 with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : option L.value :=
   match fuel with
   | 0 => None
@@ -488,8 +557,11 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
               (map TemplateBasicAst.decl_name cd.(Ast.Env.cstr_args)) #|fieldsP| fieldsP in
             let* pvs := monad_map (L.inject P d envP) projs in
             let* r := L.apply n P b (List.rev pvs) in
-            let* r' := L.plug n P K r in
-            vreduce n Γv false r'
+            (* C4: the frames plugged are let-free cases (VL5, v6.9) *)
+            if forallb vframe_lets_ok K then
+              let* r' := L.plug n P K r in
+              vreduce n Γv false r'
+            else None
           else Some w
         else None
       | _, _, _ => Some w
@@ -645,12 +717,19 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
   match fuel with
   | 0 => None
   | S n =>
+    (* the left side again at this step's own fuel, as [vsingleton] does:
+       [vframes] plugs the left head into the frames walked
+       ([plug_prefix_holds], VL5'), which reads the frames of a value that
+       is its own weak head at the plug's fuel; on a forced value this is
+       il2's [force_val] returning at once (the kernel's [whd_stack] is
+       idempotent) *)
+    let* w1 := L.whnf n P w1 in
     match L.view P w1, L.view P w2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
         let* ty := level_type Γv l in
         let* cur := L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) in
-        vframes n Γv ty cur (vnorm K1) (vnorm K2)
+        vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
       if eqb c c' then
@@ -660,7 +739,7 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
          | Ast.Env.ConstantDecl cb =>
            let* ty := L.inject P #|Γv| [] (subst_instance u cb.(Ast.Env.cst_type)) in
            let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
-           vframes n Γv ty cur (vnorm K1) (vnorm K2)
+           vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
          | _ => None
          end)
       else Some false
@@ -686,11 +765,11 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
         vblock n Γv m1 m2 &&?
         (let* d := nth_error m1 i1 in
          let '(_, ty, _, _) := d in
-         vframes n Γv ty (L.head P w1) (vnorm K1) (vnorm K2))
+         vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2))
       else Some false
     | (HCase ci u pars (Some inv) pn pred c brs, K1), (HCase ci' u' pars' (Some inv') _ pred' c' brs', K2) =>
       vcase_step (vtelescope n) (vcompare n) (vtypes n) (vframes n) n Γv
-        ci u pars inv pn pred c brs ci' u' pars' inv' pred' c' brs' (L.head P w1) K1 K2
+        ci u pars inv pn pred c brs ci' u' pars' inv' pred' c' brs' n w1 K1 K2
     | _, _ => None   (* LIMIT: mismatched heads; a case head without stored indices *)
     end
   end
@@ -727,8 +806,12 @@ with vblock (fuel : nat) (Γv : list L.value) (m1 m2 : list (aname * L.value * n
   end
 
 (** The frames of two neutral spines, from the head outwards; [ty] is the
-    type of the spine so far and [cur] its value. *)
-with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list (vframe L.value)) {struct fuel}
+    type of the spine so far and [cur] its value.  [w] is the left value
+    whose (normalised) frames [K1] are walked, [Kw] its raw view frames
+    walked so far and [Kr] the rest ([vnorm Kr = K1]); [m] the fuel at
+    which [w] is its own weak head (the plug's, [vcase_frame]). *)
+with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : list (vframe L.value))
+    (ty cur : L.value) (K1 K2 : list (vframe L.value)) {struct fuel}
   : option bool :=
   match fuel with
   | 0 => None
@@ -738,7 +821,8 @@ with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list 
     | FApp xs :: K1, FApp ys :: K2 =>
       if Nat.eqb #|xs| #|ys| then
         match vargs n Γv ty cur xs ys with
-        | Some (Some (ty', cur')) => vframes n Γv ty' cur' K1 K2
+        | Some (Some (ty', cur')) =>
+          let '(Ks, Kr') := vapp_run Kr in vframes n Γv m w (Kw ++ Ks) Kr' ty' cur' K1 K2
         | Some None => Some false
         | None => None
         end
@@ -754,11 +838,21 @@ with vframes (fuel : nat) (Γv : list L.value) (ty cur : L.value) (K1 K2 : list 
           let* pty := L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) args))
                         (subst_instance u pd.(Ast.Env.proj_type)) in
           let* cur' := L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0)) in
-          vframes n Γv pty cur' K1 K2
+          vframes n Γv m w (Kw ++ firstn 1 Kr) (skipn 1 Kr) pty cur' K1 K2
         | _ => None
         end
       else Some false
-    | _, _ => None   (* LIMIT: case and fixpoint frames *)
+    | FCase ci u pars (Some inv) pn pred brs :: K1, FCase ci' u' pars' (Some inv') _ pred' brs' :: K2 =>
+      vcase_frame (vtelescope n) (vcompare n) (vtypes n) (vframes n) n Γv m w Kw Kr cur
+        ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2
+    | _, _ => None
+      (* LIMIT: fixpoint frames ([FFix fixapp]: the type of [tApp f x] needs
+         a value of the type of [fixapp], which neither the frame nor
+         [frames_of] provides — the application's domain and codomain are
+         the derivation's annotations; obtaining it means inferring the type
+         of [fixapp]'s own spine, a typed walk of its arguments the kernel's
+         untyped `convert_stacks` never does); case frames without stored
+         indices; mismatched frames *)
     end
   end
 
@@ -823,6 +917,45 @@ Proof.
     cbn [L.decode_frames L.decode_frame]; destruct (L.decodes P d xs) as [a|] eqn:da; cbn [option_map]; try reflexivity.
   all: rw decodes_app da; destruct (L.decodes P d ys) as [b|]; cbn [option_map]; try reflexivity.
   now rw AstUtils.mkApps_app.
+Qed.
+
+(** The raw frames of a normalised frame ([vconsume]): a merged
+    application frame is a maximal application run, any other frame is
+    itself. *)
+Definition fapp_headed {V} (K : list (vframe V)) : Prop := match K with FApp _ :: _ => True | _ => False end.
+
+Lemma vnorm_fapp_headed (K : list (vframe L.value)) : fapp_headed K -> fapp_headed (vnorm K).
+Proof.
+  destruct K as [|[xs| | |] K]; cbn; try contradiction. intros _.
+  destruct (vnorm K) as [|[ys| | |] K']; exact I.
+Qed.
+
+Lemma vapp_run_not_headed (K : list (vframe L.value)) : ~ fapp_headed K -> vapp_run K = ([], K).
+Proof. destruct K as [|[xs| | |] K]; cbn; try reflexivity. intro n. exfalso. exact (n I). Qed.
+
+Lemma vnorm_app_inv (K : list (vframe L.value)) xs K1 : vnorm K = FApp xs :: K1 ->
+  fst (vapp_run K) ++ snd (vapp_run K) = K /\ vnorm (snd (vapp_run K)) = K1.
+Proof.
+  induction K as [|G K ih] in xs, K1 |- *; [discriminate|].
+  destruct G as [ys| | |]; cbn [vnorm vapp_run]; try discriminate.
+  destruct (vapp_run K) as [a b] eqn:run. cbn [fst snd].
+  destruct (vnorm K) as [|[zs| | |] K'] eqn:nk; intros [= _ <-].
+  all: try solve [rw (vapp_run_not_headed K) in run;
+    [intro h; pose proof (h' := vnorm_fapp_headed K h); rw nk in h'; exact h'|];
+    injection run as <- <-; split; [reflexivity|exact nk]].
+  destruct (ih zs K' eq_refl) as [e1 e2]. cbn [fst snd] in e1, e2.
+  split; [cbn [app]; f_equal; exact e1|exact e2].
+Qed.
+
+Lemma vnorm_other_inv (K : list (vframe L.value)) F K1 : vnorm K = F :: K1 -> ~ fapp_headed [F] ->
+  K = F :: skipn 1 K /\ vnorm (skipn 1 K) = K1.
+Proof.
+  destruct K as [|G K]; [discriminate|]. intros e n.
+  destruct G as [ys| | |].
+  - exfalso. apply n. pose proof (h := vnorm_fapp_headed (FApp ys :: K) I). rw e in h. exact h.
+  - cbn [vnorm] in e. injection e as <- <-. now split.
+  - cbn [vnorm] in e. injection e as <- <-. now split.
+  - cbn [vnorm] in e. injection e as <- <-. now split.
 Qed.
 
 Definition value_compare (declarations : Ast.Env.global_declarations)
@@ -925,21 +1058,59 @@ Fixpoint vfapps (K : list (vframe L.value)) : option (list L.value) :=
   | _ :: _ => None
   end.
 
+(** A head the frame walk plugs into: not a saturated node (an inductive
+    or a constructor carries its arguments, not frames). *)
+Definition rigid_head (h : vhead L.value) : Prop :=
+  match h with HInd _ _ | HConstruct _ _ _ => False | _ => True end.
+
+(** A walked case frame passed [vcase_frame]'s let-freeness test (C4):
+    the plugged case frames are on let-free inductives. *)
+Definition vlet_free (F : vframe L.value) : Prop := vframe_lets_ok declarations F = true.
+
+(** The left value of a frame walk: its own weak head at the plug's fuel
+    [m], holding the whole left term [t], its raw view frames the walked
+    [Kw] (let-free case frames) followed by the rest [Kr]. *)
+Definition vwalk (Γ : context) (m : nat) (w : L.value) (Kw Kr : list (vframe L.value)) (t : term) : Prop :=
+  L.whnf m P w = Some w /\ @L.holds cf Σ declarations P Γ w t /\
+  snd (L.view P w) = Kw ++ Kr /\ rigid_head (fst (L.view P w)) /\ Forall vlet_free Kw.
+
 (** The frames of two neutral spines: [x1]/[x2] are the PCUIC partial
     spines so far (convertible), [ty] holds a type of [x1] and [cur] a
-    term convertible to it; the frames decode, on top of them, to the two
-    whole terms. *)
-(** The frames of two neutral spines: [x1]/[x2] are the PCUIC partial
-    spines so far (convertible), [ty] holds a type of [x1] and [cur] a
-    term convertible to it; the frames are the terms' own ([frames_of]). *)
+    term convertible to it; the frames are the terms' own ([frames_of]);
+    the left frames [K1] are the normalised rest [Kr] of the raw frames of
+    the left value [w], which holds the left term. *)
 Definition lv_frames (fuel : nat) : Prop :=
-  forall Γ Γv ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P fuel Γv ty cur K1 K2 = Some true ->
+  forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
+  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> @L.holds cf Σ declarations P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
   ∥ @L.frames_of cf Σ declarations P Γ x1 K1 t ∥ -> ∥ @L.frames_of cf Σ declarations P Γ x2 K2 u ∥ ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+
+(** A walk starts at the view. *)
+Lemma vwalk_start Γ m w t h K :
+  L.whnf m P w = Some w -> @L.holds cf Σ declarations P Γ w t -> L.view P w = (h, K) -> rigid_head h ->
+  vwalk Γ m w [] K t.
+Proof. intros f hw v r. unfold vwalk. rw v. cbn [fst snd app]. now repeat split. Qed.
+
+(** A step of the walk: frames move from the rest to the walked. *)
+Lemma vwalk_step Γ m w Kw Ks Kr t : Forall vlet_free Ks ->
+  vwalk Γ m w Kw (Ks ++ Kr) t -> vwalk Γ m w (Kw ++ Ks) Kr t.
+Proof.
+  intros lf [f [hw [v [r a]]]]. unfold vwalk. rw -app_assoc.
+  repeat split; try assumption. apply Forall_forall. intros x hx. apply in_app_or in hx as [hx|hx].
+  - exact (proj1 (Forall_forall _ _) a x hx).
+  - exact (proj1 (Forall_forall _ _) lf x hx).
+Qed.
+
+(** Application runs have no case frame. *)
+Lemma vapp_run_let_free K : Forall vlet_free (fst (vapp_run K)).
+Proof.
+  induction K as [|[xs| | |] K ih]; cbn; try constructor.
+  destruct (vapp_run K) as [a b]. cbn in ih |- *. constructor; [reflexivity|exact ih].
+Qed.
 
 (** [vsound_at] (all level facts at one budget) is assembled in
     [ValueDriverVerdict.v], with part B's [lv_block]. *)

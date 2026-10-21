@@ -44,36 +44,6 @@ Module Import D := ValueDriverSound L.
 
 (** ** Facts on frame lists *)
 
-(** The frames [vframes] compares: application and projection frames. *)
-Definition apfr (F : vframe L.value) : Prop :=
-  match F with FApp _ | FProj _ => True | _ => False end.
-
-Lemma vframes_shape declarations universes oracle P m : forall Γv ty cur K1 K2,
-  vframes declarations universes oracle P m Γv ty cur K1 K2 = Some true ->
-  Forall apfr K1 /\ Forall apfr K2.
-Proof.
-  induction m as [|m ih]; intros Γv ty cur K1 K2 computed; [discriminate|].
-  simpl in computed.
-  destruct K1 as [|F1 K1], K2 as [|F2 K2].
-  - split; constructor.
-  - destruct F2; discriminate.
-  - destruct F1; discriminate.
-  - destruct F1 as [xs| |p|], F2 as [ys| |q|]; try discriminate computed.
-    + destruct (Nat.eqb _ _); [|discriminate].
-      destruct (vargs _ _ _ _ m Γv ty cur xs ys) as [[[ty' cur']|]|]; try discriminate.
-      destruct (ih _ _ _ _ _ computed). split; constructor; trivial; exact I.
-    + destruct (eqb p q); [|discriminate].
-      destruct (vreduce _ _ _ _ m Γv true ty) as [ty0|]; [|discriminate].
-      destruct (L.view P ty0) as [[] K]; try discriminate.
-      destruct (vsplit_args (vnorm K)); [|discriminate].
-      destruct (template_inductive _ _) as [[md id]|]; [|discriminate].
-      destruct (nth_error _ _); [|discriminate].
-      destruct (L.inject _ _ _ _); [|discriminate].
-      destruct (L.inject _ _ _ _); [|discriminate].
-      destruct (ih _ _ _ _ _ computed). split; constructor; trivial; exact I.
-Qed.
-
-
 (** The values of the application frames. *)
 Definition fapp_values (F : vframe L.value) : list L.value :=
   match F with FApp a => a | _ => [] end.
@@ -121,6 +91,7 @@ Local Abbreviation universes := (template_constraint_universes Σ).
 Local Abbreviation holds := (@L.holds cf Σ declarations).
 Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
 Local Abbreviation lv_frames := (@lv_frames cf Σ declarations oracle P).
+Local Abbreviation vwalk := (@vwalk cf Σ declarations P).
 Local Abbreviation frames_of := (@L.frames_of cf Σ declarations P).
 Local Abbreviation view_of := (@L.view_of cf Σ declarations P).
 Local Abbreviation head_of := (@L.head_of cf Σ declarations P).
@@ -155,23 +126,39 @@ Proof.
   - cbn [vnorm]. exact (L.fr_case P Γ x ci p brs mdecl idecl pars pinvs pred brs' _ t hd hc ih).
 Qed.
 
-(** The partial spine under application and projection frames is typed. *)
-Lemma frames_typed {Γ x K t T} : Forall apfr K -> frames_of Γ x K t -> typing Σ Γ t T ->
+(** The partial spine under any frames of a typed term is typed. *)
+Lemma frames_typed {Γ x K t T} : frames_of Γ x K t -> typing Σ Γ t T ->
   exists X, ∥ typing Σ Γ x X ∥.
 Proof.
-  intros shape fo. revert shape T.
+  intros fo. revert T.
   induction fo as [|x vs args K t hvs fo ih|x p u pars s K t fo ih|x fixapp na sA sB A B f K t hf fo ih
-    |x ci p brs mdecl idecl pars pinvs pred brs' K t hd hc fo ih]; intros shape T0 tt.
+    |x ci p brs mdecl idecl pars pinvs pred brs' K t hd hc fo ih]; intros T0 tt.
   - exists T0. exact (sq tt).
-  - inversion shape as [|? ? _ shape']; subst.
-    destruct (ih shape' T0 tt) as [X [tX]].
+  - destruct (ih T0 tt) as [X [tX]].
     destruct (template_mkApps_components_typed tX) as [[F tF] _]. exists F. exact (sq tF).
-  - inversion shape as [|? ? _ shape']; subst.
-    destruct (ih shape' T0 tt) as [X [tX]].
+  - destruct (ih T0 tt) as [X [tX]].
     destruct (inversion_tProj (wfΣ := wfΣ) tX) as [md [id [cd [pd [_ [_ [tc _]]]]]]].
     eexists. exact (sq tc).
-  - inversion shape as [|? ? f0 _]; contradiction.
-  - inversion shape as [|? ? f0 _]; contradiction.
+  - destruct (ih T0 tt) as [X [tX]]. eexists. exact (sq (annotated_app_argument tX)).
+  - destruct (ih T0 tt) as [X [tX]].
+    destruct (case_node_data (sq wfΣ) hd (sq tX)) as [[_ [tc _]]]. eexists. exact (sq tc).
+Qed.
+
+(** Frames over an appended list: through the middle spine. *)
+Lemma frames_split {Γ x K1 K2 t} : frames_of Γ x (K1 ++ K2) t ->
+  ∑ y, frames_of Γ x K1 y × frames_of Γ y K2 t.
+Proof.
+  induction K1 as [|F K1 ih] in x |- *; intro fo.
+  - exists x. split; [constructor|exact fo].
+  - cbn [app] in fo. inversion fo; subst.
+    + match goal with h : frames_of _ _ (K1 ++ K2) _ |- _ => destruct (ih _ h) as [y [f1 f2]] end.
+      exists y. split; [econstructor; eassumption|exact f2].
+    + match goal with h : frames_of _ _ (K1 ++ K2) _ |- _ => destruct (ih _ h) as [y [f1 f2]] end.
+      exists y. split; [econstructor; eassumption|exact f2].
+    + match goal with h : frames_of _ _ (K1 ++ K2) _ |- _ => destruct (ih _ h) as [y [f1 f2]] end.
+      exists y. split; [econstructor; eassumption|exact f2].
+    + match goal with h : frames_of _ _ (K1 ++ K2) _ |- _ => destruct (ih _ h) as [y [f1 f2]] end.
+      exists y. split; [econstructor; eassumption|exact f2].
 Qed.
 
 (** Application frames only: the term is a spine of held arguments. *)
@@ -337,9 +324,10 @@ Qed.
 
 (** [lv_frames] with the type value held at a term convertible to the
     head's type (the origin form of [inject_holds]). *)
-Lemma frames_at_origin n (frames : lv_frames n) Γ Γv ty cur K1 K2 x1 x2 F F' X c t u T U :
+Lemma frames_at_origin n (frames : lv_frames n) Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F F' X c t u T U :
   vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P n Γv ty cur K1 K2 = Some true ->
+  vframes declarations universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> holds P Γ ty F' -> cumulSpec0 typing Σ Γ Conv F F' X ->
   cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
@@ -347,13 +335,28 @@ Lemma frames_at_origin n (frames : lv_frames n) Γ Γv ty cur K1 K2 x1 x2 F F' X
   typing Σ Γ t T -> typing Σ Γ u U ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros ok computed x1F mty FF' x12 heldc x1c fo1 fo2 tT uU.
+  intros ok computed walk nk x1F mty FF' x12 heldc x1c fo1 fo2 tT uU.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
   pose proof (FF := conv_retarget (wfΣ := wfΣ) FF' sortedF).
   pose proof (x1F' := typing_conv_type wfΣ x1F FF).
-  exact (frames Γ Γv ty cur K1 K2 x1 x2 F' c t u T U ok computed x1F' mty
+  exact (frames Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F' c t u T U ok computed walk nk x1F' mty
     (conv_retarget (wfΣ := wfΣ) x12 x1F') heldc (conv_retarget (wfΣ := wfΣ) x1c x1F') fo1 fo2 tT uU).
 Qed.
+
+(** Two case frames ahead ([vcase_frame]); proved in part F. *)
+Definition case_pair (K1 K2 : list (vframe L.value)) : Prop :=
+  match K1, K2 with FCase _ _ _ _ _ _ _ :: _, FCase _ _ _ _ _ _ _ :: _ => True | _, _ => False end.
+
+(** [lv_frames] on two case frames ahead. *)
+Definition lv_case_frames (fuel : nat) : Prop :=
+  forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U, case_pair K1 K2 -> vctx_ok P Γv Γ ->
+  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
+  typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
+  holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
+  ∥ frames_of Γ x1 K1 t ∥ -> ∥ frames_of Γ x2 K2 u ∥ ->
+  typing Σ Γ t T -> typing Σ Γ u U ->
+  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 Definition proj_type_typed : Type :=
   forall Γ p md id cd pd u pars c, declared_projection Σ p md id cd pd ->
@@ -451,32 +454,39 @@ Qed.
 Theorem lv_frames_step n :
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P n ->
-  lv_frames n -> lv_frames (S n).
+  lv_frames n -> lv_case_frames (S n) -> lv_frames (S n).
 Proof.
-  intros reduce args frames Γ Γv ty cur K1 K2 x1 x2 F c t u T U ok computed
-    x1F mty agreed heldc x1c [fo1] [fo2] tT uU.
+  intros reduce args frames cases Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U ok computed
+    walk nk x1F mty agreed heldc x1c [fo1] [fo2] tT uU.
   pose proof (ptyped := proj_type_typed_holds).
   pose proof (x2F := (cumul_typing wfΣ _ Conv _ _ _ agreed).2).
   destruct K1 as [|F1 K1], K2 as [|F2 K2].
   - rw (frames_nil_inv fo1) in tT |- *. rw (frames_nil_inv fo2).
     exact (sq (conv_retarget (wfΣ := wfΣ) agreed tT)).
-  - simpl in computed. destruct F2; discriminate.
-  - simpl in computed. destruct F1; discriminate.
-  - destruct F1 as [xs| |p|], F2 as [ys| |q|]; try (simpl in computed; discriminate computed).
+  - simpl in computed. destruct F2 as [|? ? ? [] ? ? ?| |]; discriminate.
+  - simpl in computed. destruct F1 as [|? ? ? [] ? ? ?| |]; discriminate.
+  - destruct F1 as [xs|ci1 u1 pars1 [inv1|] pn1 pred1 brs1|p|], F2 as [ys|ci2 u2 pars2 [inv2|] pn2 pred2 brs2|q|];
+      try (simpl in computed; discriminate computed).
     + (* application frames *)
       simpl in computed.
       destruct (Nat.eqb #|xs| #|ys|); [|discriminate].
       destruct (vargs declarations universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
         try discriminate.
-      destruct (vframes_shape _ _ _ _ _ _ _ _ _ _ computed) as [shape1 shape2].
+      destruct (vnorm_app_inv Kr xs K1 nk) as [ekr nk'].
+      destruct (vapp_run Kr) as [Ks Kr'] eqn:run. cbn [fst snd] in ekr, nk'.
+      pose proof (lf := vapp_run_let_free declarations Kr). rw run in lf. cbn [fst] in lf.
+      rw -ekr in walk. pose proof (walk' := vwalk_step _ _ _ _ _ _ _ _ _ lf walk).
       destruct (frames_app_inv fo1) as [zs1 [m1 fo1']].
       destruct (frames_app_inv fo2) as [zs2 [m2 fo2']].
-      destruct (frames_typed shape1 fo1' tT) as [T1 [ty1]].
-      destruct (frames_typed shape2 fo2' uU) as [U1 [ty2]].
+      destruct (frames_typed fo1' tT) as [T1 [ty1]].
+      destruct (frames_typed fo2' uU) as [U1 [ty2]].
       destruct (args Γ Γv x1 x2 F zs1 zs2 T1 U1 ty cur xs ys ty' cur' ok x1F mty agreed ty1 ty2
         m1 m2 va c heldc x1c) as [[spine] [T' [c' [mT' [[tT'] [heldc' [x1c']]]]]]].
-      exact (frames Γ Γv ty' cur' K1 K2 (mkApps x1 zs1) (mkApps x2 zs2) T' c' t u T U ok
-        computed tT' mT' (conv_retarget (wfΣ := wfΣ) spine tT') heldc' x1c' (sq fo1') (sq fo2') tT uU).
+      exact (frames Γ Γv m w (Kw ++ Ks) Kr' ty' cur' K1 K2 (mkApps x1 zs1) (mkApps x2 zs2) T' c' t u T U ok
+        computed walk' nk' tT' mT' (conv_retarget (wfΣ := wfΣ) spine tT') heldc' x1c' (sq fo1') (sq fo2') tT uU).
+    + (* case frames with stored indices: part F *)
+      exact (cases Γ Γv m w Kw Kr ty cur (FCase ci1 u1 pars1 (Some inv1) pn1 pred1 brs1 :: K1) (FCase ci2 u2 pars2 (Some inv2) pn2 pred2 brs2 :: K2) x1 x2 F c t u T U I ok computed walk nk x1F mty agreed heldc x1c
+        (sq fo1) (sq fo2) tT uU).
     + (* projection frames *)
       simpl in computed.
       destruct (eqb p q) eqn:pq; [|discriminate]. apply ReflectEq.eqb_eq in pq. subst q.
@@ -489,12 +499,17 @@ Proof.
       destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
         (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
       destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
-      destruct (vframes_shape _ _ _ _ _ _ _ _ _ _ computed) as [shape1 shape2].
+      destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
+      rw -(firstn_skipn 1 Kr) in walk.
+      assert (lf : Forall (@vlet_free declarations) (firstn 1 Kr)).
+      { destruct Kr as [|G Kr0]; cbn; constructor; [|constructor].
+        destruct (vnorm_other_inv _ _ _ nk (fun h => h)) as [e _]. injection e as ->. reflexivity. }
+      pose proof (walk' := vwalk_step _ _ _ _ _ _ _ _ _ lf walk).
       (* the type, exposed as a saturated inductive *)
       destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
-      destruct (reduce true Γ Γv F (tSort sF) ty ty0 ok sortedF mty red) as [[[H [mH FH]]] [m fixed]].
+      destruct (reduce true Γ Γv F (tSort sF) ty ty0 ok sortedF mty red) as [[[H [mH FH]]] [m0 fixed]].
       pose proof (sortedH := (cumul_typing wfΣ _ Conv _ _ _ FH).2).
-      destruct (L.view_holds env m P Γ ty0 H _ _ mH fixed view0) as [[vo] _].
+      destruct (L.view_holds env m0 P Γ ty0 H _ _ mH fixed view0) as [[vo] _].
       destruct (view_of_ind vo) as [argsH [vs [K' [eK [hvs foH]]]]].
       destruct (vsplit_shape _ _ split0) as [fapps vals].
       rw fapp_values_vnorm in vals. apply vnorm_fapps in fapps.
@@ -510,8 +525,8 @@ Proof.
       (* the projection on the left *)
       destruct (frames_proj_inv fo1) as [u1 [pars1 [s1 fo1']]].
       destruct (frames_proj_inv fo2) as [u2 [pars2 [s2 fo2']]].
-      destruct (frames_typed shape1 fo1' tT) as [X1 [tt1]].
-      destruct (frames_typed shape2 fo2' uU) as [X2 [tt2]].
+      destruct (frames_typed fo1' tT) as [X1 [tt1]].
+      destruct (frames_typed fo2' uU) as [X2 [tt2]].
       destruct (inversion_tProj (wfΣ := wfΣ) tt1) as [md1 [id1 [cd1 [pd1 [declared [_ [x1I _]]]]]]].
       assert (x1H : typing Σ Γ x1 (tInd ind ui argsH)).
       { eapply type_Cumul; [exact x1F|exact sortedH|exact FH]. }
@@ -574,7 +589,7 @@ Proof.
         _ _ x1nT tt2) as [x1x2n].
       pose proof (x1c' := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ pjx1)
         (conv_retarget (wfΣ := wfΣ) c'conv (cumul_typing wfΣ _ Conv _ _ _ pjx1).1)).
-      exact (frames_at_origin n frames Γ Γv pty cur' K1 K2 _ _ _ _ _ _ t u T U ok computed x1nT mpty
+      exact (frames_at_origin n frames Γ Γv m w _ _ pty cur' K1 K2 _ _ _ _ _ _ t u T U ok computed walk' nk' x1nT mpty
         Fpconv x1x2n mc' x1c' (sq fo1') (sq fo2') tT uU).
 Qed.
 
@@ -583,17 +598,17 @@ Qed.
 
 Theorem vneutral_level_sound n :
   lv_frames n ->
-  forall Γ Γv t u T U w1 w2 l K1 K2 ty cur,
-  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
+  forall Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur,
+  vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
   L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
-  vframes declarations universes oracle P n Γv ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U w1 w2 l K1 K2 ty cur ok [m1 fixed1] [m2 fixed2] tT uU mt mu view1 view2 lt
+  intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
     inj computed.
   destruct (L.view_holds env m1 P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
   destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
@@ -610,15 +625,15 @@ Proof.
   destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
     (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
   rw !subst_empty in ccur.
-  exact (frames_at_origin n frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _ c t u T U ok
-    computed fF mty Fconv (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur
+  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _ c t u T U ok
+    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 
 Theorem vneutral_const_sound n :
   lv_frames n ->
-  forall Γ Γv t u T U w1 w2 c u1 u2 K1 K2 cb ty cur,
-  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
+  forall Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty cur,
+  vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HConst c u1, K1) -> L.view P w2 = (HConst c u2, K2) ->
@@ -626,10 +641,10 @@ Theorem vneutral_const_sound n :
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   L.inject P #|Γv| [] (subst_instance u1 cb.(Ast.Env.cst_type)) = Some ty ->
   L.inject P #|Γv| [] (Ast.tConst c u1) = Some cur ->
-  vframes declarations universes oracle P n Γv ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U w1 w2 c u1 u2 K1 K2 cb ty cur ok [m1 fixed1] [m2 fixed2] tT uU mt mu
+  intros frames Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty cur ok fixed1 [m2 fixed2] tT uU mt mu
     view1 view2 inst lookup inj1 inj2 computed.
   destruct (L.view_holds env m1 P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
   destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
@@ -653,8 +668,8 @@ Proof.
     (env_lets_nil P _ _) (emptyslet _ _) fF inj2) as [[c' [mcur ccur]]].
   rw !subst_empty in ccur.
   pose proof (conv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
-  exact (frames_at_origin n frames Γ Γv ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ _ _ c' t u T U ok
-    computed fF mty cty conv mcur ccur
+  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ _ _ c' t u T U ok
+    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty conv mcur ccur
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 

@@ -966,18 +966,18 @@ Qed.
 
 Theorem vneutral_fix_sound n :
   lv_block n -> @lv_frames cf Σ declarations oracle P n ->
-  forall Γ Γv t u T U w1 w2 m1 m2 i K1 K2 na ty r b,
-  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
+  forall Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b,
+  vctx_ok P Γv Γ -> L.whnf f1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HFix m1 i, K1) -> L.view P w2 = (HFix m2 i, K2) ->
   vblock declarations universes oracle P n Γv m1 m2 = Some true ->
   nth_error m1 i = Some (na, ty, r, b) ->
-  vframes declarations universes oracle P n Γv ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+  vframes declarations universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros block frames Γ Γv t u T U w1 w2 m1 m2 i K1 K2 na ty r b ok wh1 wh2 tT uU mt mu view1 view2
+  intros block frames Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b ok fixed1 wh2 tT uU mt mu view1 view2
     blocked comp computed.
-  destruct (fix_node Γ w1 t m1 i K1 mt wh1 view1) as [[ds [B1 [tx1 [bo1 [hx1 fr1]]]]]].
+  destruct (fix_node Γ w1 t m1 i K1 mt (ex_intro _ f1 fixed1) view1) as [[ds [B1 [tx1 [bo1 [hx1 fr1]]]]]].
   destruct (fix_node Γ w2 u m2 i K2 mu wh2 view2) as [[es [B2 [tx2 [bo2 [hx2 fr2]]]]]].
   destruct (inversion_tFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
   destruct (inversion_tFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
@@ -988,25 +988,25 @@ Proof.
   assert (conv : cumulSpec0 typing Σ Γ Conv (tFix ds i) (tFix es i) decl.(dtype)).
   { eapply cumul_Fix; eassumption. }
   destruct ((proj2 bo1) i na ty r b decl comp selected) as [_ [_ [mty _]]].
-  exact (frames Γ Γv ty (L.head P w1) (vnorm K1) (vnorm K2) (tFix ds i) (tFix es i) decl.(dtype)
-    (tFix ds i) t u T U ok computed fF mty conv hx1 (cumul_Refl typing Σ Γ Conv _ _ fF)
+  exact (frames Γ Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tFix ds i) (tFix es i) decl.(dtype)
+    (tFix ds i) t u T U ok computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty conv hx1 (cumul_Refl typing Σ Γ Conv _ _ fF)
     (sq (frames_vnorm _ _ _ _ fr1)) (sq (frames_vnorm _ _ _ _ fr2)) tT uU).
 Qed.
 
 Theorem vneutral_cofix_sound n :
   lv_block n -> @lv_frames cf Σ declarations oracle P n ->
-  forall Γ Γv t u T U w1 w2 m1 m2 i K1 K2 na ty r b,
-  vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
+  forall Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b,
+  vctx_ok P Γv Γ -> L.whnf f1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HCoFix m1 i, K1) -> L.view P w2 = (HCoFix m2 i, K2) ->
   vblock declarations universes oracle P n Γv m1 m2 = Some true ->
   nth_error m1 i = Some (na, ty, r, b) ->
-  vframes declarations universes oracle P n Γv ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+  vframes declarations universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros block frames Γ Γv t u T U w1 w2 m1 m2 i K1 K2 na ty r b ok wh1 wh2 tT uU mt mu view1 view2
+  intros block frames Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b ok fixed1 wh2 tT uU mt mu view1 view2
     blocked comp computed.
-  destruct (cofix_node Γ w1 t m1 i K1 mt wh1 view1) as [[ds [B1 [tx1 [bo1 [hx1 fr1]]]]]].
+  destruct (cofix_node Γ w1 t m1 i K1 mt (ex_intro _ f1 fixed1) view1) as [[ds [B1 [tx1 [bo1 [hx1 fr1]]]]]].
   destruct (cofix_node Γ w2 u m2 i K2 mu wh2 view2) as [[es [B2 [tx2 [bo2 [hx2 fr2]]]]]].
   destruct (inversion_tCoFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
   destruct (inversion_tCoFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
@@ -1017,8 +1017,8 @@ Proof.
   assert (conv : cumulSpec0 typing Σ Γ Conv (tCoFix ds i) (tCoFix es i) decl.(dtype)).
   { eapply cumul_CoFix; eassumption. }
   destruct ((proj2 bo1) i na ty r b decl comp selected) as [_ [_ [mty _]]].
-  exact (frames Γ Γv ty (L.head P w1) (vnorm K1) (vnorm K2) (tCoFix ds i) (tCoFix es i) decl.(dtype)
-    (tCoFix ds i) t u T U ok computed fF mty conv hx1 (cumul_Refl typing Σ Γ Conv _ _ fF)
+  exact (frames Γ Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tCoFix ds i) (tCoFix es i) decl.(dtype)
+    (tCoFix ds i) t u T U ok computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty conv hx1 (cumul_Refl typing Σ Γ Conv _ _ fF)
     (sq (frames_vnorm _ _ _ _ fr1)) (sq (frames_vnorm _ _ _ _ fr2)) tT uU).
 Qed.
 

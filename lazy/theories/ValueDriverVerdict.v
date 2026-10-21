@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * WP-V4: the verdict of the value-level driver
 
-    [vsound_at fuel] for every budget (by induction, from parts A, B, C, D),
+    [vsound_at fuel] for every budget (by induction, from parts A to F),
     and the acceptance theorem of [value_compare], with the statement of
     [TemplateConversionPositiveSoundness.template_direct_acceptance_sound]
     and the Section context of [TemplateConversionCompleteness]'s verdict
@@ -24,7 +24,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionPositive TemplateConversionWorkerPositive TemplateConversionSyntactic
   TemplateConversionSpine TemplateFixpointCompleteness PCUICSafeConversionComplete.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverSoundA
-  ValueDriverSoundB ValueDriverSoundC ValueDriverSoundD ValueDriverSoundE.
+  ValueDriverSoundB ValueDriverSoundC ValueDriverSoundD ValueDriverSoundE ValueDriverSoundF.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -36,6 +36,7 @@ Module B := ValueDriverSoundB L.
 Module C := ValueDriverSoundC L.
 Module SD := ValueDriverSoundD L.
 Module SE := ValueDriverSoundE L.
+Module SF := ValueDriverSoundF L.
 
 Section Levels.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
@@ -52,16 +53,26 @@ Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
 Local Abbreviation LTel := (@lv_telescope cf Σ declarations oracle P).
 Local Abbreviation LF := (@lv_frames cf Σ declarations oracle P).
 Local Abbreviation LB := (@B.lv_block cf Σ declarations oracle P).
+Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 
-(** [vneutral]: the heads, dispatched to parts B, C and E. *)
+(** [vneutral]: the left side again at the step's fuel, then the heads,
+    dispatched to parts B, C and E. *)
 Theorem lv_neutral_step n :
   LTel n -> LF n -> LB n ->
   @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
   @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
   @lv_views cf Σ declarations P (vneutral declarations universes oracle P (S n)).
 Proof.
-  intros tels frames blocks compares types Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
+  intros tels frames blocks compares types Γ Γv t0 u T U w0 w2 ok _ f2 left0 right m0 m2 computed.
   simpl in computed.
+  destruct (L.whnf n P w0) as [w1|] eqn:again; [|discriminate].
+  destruct (L.whnf_holds env n P Γ t0 T w0 w1 left0 m0 again) as [[t [m1 [conv0 _]]]].
+  pose proof (fixed1 := L.whnf_idem P Γ t0 n w0 w1 m0 again).
+  pose proof (f1 := ex_intro (fun k => L.whnf k P w1 = Some w1) n fixed1 : whnfd P w1).
+  pose proof (left := (cumul_typing wfΣ _ Conv _ _ _ conv0).2).
+  enough (rest : ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
+  { destruct rest as [rest]. exact (sq (value_trans_chain wfΣ conv0 rest)). }
+  clear m0 again left0.
   destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1; destruct h2; try discriminate computed.
   all: try solve [destruct K1; try discriminate computed; destruct K2; discriminate computed].
@@ -95,8 +106,8 @@ Proof.
     destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
     destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
-    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 lt icur computed).
+    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 lt icur computed).
   - (* constants *)
     destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
     destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
@@ -104,28 +115,28 @@ Proof.
     destruct (template_lookup declarations c) as [[cb|]|] eqn:found; try discriminate.
     destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
     destruct (L.inject P #|Γv| [] (Ast.tConst c u0)) as [cur|] eqn:icur; [|discriminate].
-    exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 inst found ity icur computed).
+    exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 inst found ity icur computed).
   - (* fixpoints *)
     destruct (Nat.eqb idx idx0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst idx0.
     destruct (vblock declarations universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
     cbn [template_and] in computed.
     destruct (nth_error mfix idx) as [[[[na ty] r] b]|] eqn:comp; [|discriminate].
-    exact (B.vneutral_fix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 blk comp computed).
+    exact (B.vneutral_fix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 blk comp computed).
   - (* cofixpoints *)
     destruct (Nat.eqb idx idx0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst idx0.
     destruct (vblock declarations universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
     cbn [template_and] in computed.
     destruct (nth_error mfix idx) as [[[[na ty] r] b]|] eqn:comp; [|discriminate].
-    exact (B.vneutral_cofix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 blk comp computed).
+    exact (B.vneutral_cofix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 blk comp computed).
   - (* cases with stored indices *)
     match type of view1 with _ = (HCase _ _ _ ?x _ _ _ _, _) => destruct x as [inv1|]; [|discriminate computed] end.
     match type of view2 with _ = (HCase _ _ _ ?x _ _ _ _, _) => destruct x as [inv2|]; [|discriminate computed] end.
     exact (SE.vcase_step_sound wfΣ hInj hNorm translated oracle P n tels compares types frames
-      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 computed).
+      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 computed).
 Qed.
 
 Record vsound_at (fuel : nat) : Prop := {
@@ -159,7 +170,7 @@ Proof.
     + exact (A.lv_final_step oracle P n rigids neutrals).
     + exact (A.lv_rigid_step wfΣ hInj hNorm translated oracle P n types neutrals).
     + exact (lv_neutral_step n tels frames blocks compares types).
-    + exact (C.lv_frames_step wfΣ hInj translated oracle P n reduces args frames).
+    + exact (SF.lv_frames_step_full wfΣ hInj hNorm translated oracle P n reduces args tels compares types frames).
     + exact (C.lv_args_step wfΣ hInj translated oracle P n reduces compares args).
     + exact (B.lv_block_step wfΣ hInj hNorm translated oracle P n compares types).
     + exact (SD.lv_singleton_step wfΣ hInj translated oracle P n reduces types).
