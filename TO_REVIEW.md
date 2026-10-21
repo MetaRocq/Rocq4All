@@ -3,6 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Shared split backend and source capabilities.**
+The split graph combinators now work over an explicit backend, with their
+ordinary entry points preserved. Completed and staged evaluators share all
+steps except bare inductive inference. `TemplateConversionEnvironmentModel`
+separates signature reading from completed constructor/elimination metadata;
+`TemplateConversionBackend` supplies generic local execution and constructor
+reading. Both environment representations satisfy these interfaces. The full
+safechecker build and six interface assumption audits pass without adding
+assumptions. Comparison agreement and structural checker integration remain
+unfinished.
+
 **2026-10-21: staged principal inference and joint reader progress.**
 `TemplateStagedPrincipalReaders` implements the existing principal-reader model
 against staged declarations, including completed case and projection metadata.
