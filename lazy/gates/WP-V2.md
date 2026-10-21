@@ -1210,3 +1210,13 @@ Decisions taken without Fable (user's instruction), with their costs.
   ValueEager.v over VG*, load := vload false, unfold1 := vunfold1,
   whnf/unfold1 clauses through vflex_split; ascription; then Eager moves
   onto VG at delta = true and the old Value{Instance..Idem}.v go.
+- **Done:** A (VGInject fb7e30054, VGClosHolds 73824c35c, VGPlugHolds
+  809d1e490; only internal `apply_clos_sound` now at `vF P`); C (VGFlex
+  4e01d21d5, `vflex_split`, wf Σ only); D (VGUnfold1 74f5ae80c, four
+  clauses, driver set).  D's DEPARTURE, accepted: `vunfold1` answers
+  `None` unless the answer reads back (`trbw w' = Some _`): `unfold1_mono`
+  has no premise on `v`, and a value with a hidden inner `Tbot` (non-
+  strict `tle` position) has no readback at fuel n but may cofix-step and
+  diverge at n'.  Cost: one readback of the answer per call — the same
+  order as `vwhnfc`'s own last `vstep`, which already reads it back
+  (could be shared).  Alternative not taken: a bot-strict ILLazyMono.
