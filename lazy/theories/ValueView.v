@@ -813,7 +813,7 @@ Proof.
   - rewrite Es in HL, pf.
     destruct (LazyEngineFrag.tpos_mkApps_inv declarations lvl L (Ast.tCoFix mfix i) targs eq_refl pf HL) as (pfc & HLh & Hargs).
     rewrite LazyReflect.lv_cofix in HLh. inversion HLh as [|? ? HLa HLh']; subst.
-    inversion HLh' as [|? ? _ HLc]; subst.
+    inversion HLh' as [|? ? _ HLc]; subst. apply Forall_app in HLc as [HLall HLc].
     destruct (atom_loaded _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
     cbn [vspine]; unfold atom_view. rewrite Ea. destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.ACofix (LazyFront.cofix_meta mfix) i))); [lia|].
     rewrite Hi.

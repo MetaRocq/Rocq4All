@@ -223,7 +223,8 @@ Proof.
   - rewrite IHt. reflexivity.
   - rewrite map_concat, !map_map, length_map. f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
     rewrite map_app. f_equal; auto.
-  - rewrite cofix_meta_map, map_concat, !map_map, length_map. do 3 f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
+  - rewrite cofix_meta_map, map_app, map_concat, !map_map, length_map. do 2 f_equal.
+    f_equal; try (apply map_ext; reflexivity). f_equal. apply map_ext_Forall. fmp. destruct x, Hx; cbn in *.
     rewrite map_app. f_equal; auto.
 Qed.
 
