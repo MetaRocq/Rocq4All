@@ -866,14 +866,29 @@ Proof.
     refine (transpS (fun X => X ∈ _) (sym e) _). apply empty_in_univ.
 Qed.
 
-(** The indices of the values of the inductive types are in their
-    telescope (to become a field of [env_model]). *)
-Definition ind_indices_model {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
-  Box (forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
-    ind_informative idecl -> consistent_instance_ext Σ mdecl.(ind_universes) u ->
-    satisfies v (global_ext_constraints Σ) -> x ∈ g.(g_ind) ind u v args ->
-    tsat g (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
-      (penv g (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args)) (skipn mdecl.(ind_npars) args)).
+(** The indices of a value of an inductive type are in the telescope of
+    its indices: it is a constructor's value, whose indices are. *)
+Lemma em_indices {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+  env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
+  forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
+  ind_informative idecl -> consistent_instance_ext (Σ, φ) mdecl.(ind_universes) u ->
+  satisfies v (global_ext_constraints (Σ, φ)) -> x ∈ (genv_of Σ.(declarations)).(g_ind) ind u v args ->
+  Box (tsat (genv_of Σ.(declarations)) (subst_instance_valuation u v) (List.rev idecl.(ind_indices))
+         (penv (genv_of Σ.(declarations)) (subst_instance_valuation u v) mdecl (firstn mdecl.(ind_npars) args))
+         (skipn mdecl.(ind_npars) args)).
+Proof.
+  intros hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx. constructor.
+  destruct (em_sub _ hm ind mdecl idecl u v args x hd hinf hx) as [[[hle hp] [hxs _]]].
+  have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
+  unfold ind_sem in hxs. apply ZFincomp in hxs. destruct hxs as [_ [k [bs [_ hfit]]]].
+  unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
+  destruct hfit as [hbl [hbs hci]].
+  have hnp := ic_npars _ _ _ (em_closed _ hm _ _ _ hd).
+  destruct (Nat.leb_spec (ind_npars mdecl) #|args|) as [hle'|]; [|destruct hle].
+  have hpv : #|firstn (ind_npars mdecl) args| = context_assumptions (ind_params mdecl) by (rw length_firstn; lia).
+  destruct (em_cidx _ hm ind mdecl idecl k cdecl _ _ bs hd hk hv' hpv hp hbs) as [h].
+  exact (transpS (fun l => tsat _ _ _ _ l) hci h).
+Qed.
 
 (** The blocks of fixpoints that pass the kernel's checks on
     recursor-shaped blocks and are not large eliminations of recursive
@@ -882,8 +897,7 @@ Definition ind_indices_model {cf : checker_flags} (Σ : global_env_ext) (g : gen
     [em_finite]. *)
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
-    (ind_indices_model Σ g ×
-     forall obs (bf : block_facts Σ mfix obs),
+    (forall obs (bf : block_facts Σ mfix obs),
        fix_block_checks Σ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
        fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) + unit.
 
@@ -922,11 +936,14 @@ Proof.
     have hv' := instance_valuation_satisfies Σ Σ0 φ _ u v wf0 e (em_udecl _ hm _ _ (proj1 hd)) hu hv.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
-  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [[[hidxsem] hh]|_].
+  - intros Γ mfix hp. destruct (hfb Γ mfix hp) as [hh|_].
     + apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
         intros obs bf; destruct (hh obs bf) as [fc hacc];
         exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
-                 hidxsem (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
+                 (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
+                    match em_indices Σ φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
+                    | box h => h end)
+                 (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
       * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
       * exact (em_closed _ hm).
       * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
