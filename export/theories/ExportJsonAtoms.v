@@ -69,8 +69,8 @@
     accepted and ignored; the printer writes ["default"] and [false].
 
     Differences to the statement of WP3 in [export/PLAN.md]: the file is
-    [ExportJsonAtoms] (the token-based [ExportAtoms] stays until the
-    pipeline switches); [llevel] has no zero constructor, as zero is the
+    [ExportJsonAtoms] (it replaced the token-based [ExportAtoms], deleted
+    in WP6); [llevel] has no zero constructor, as zero is the
     implicit id [0] and never a line; the table-free trees [ltree] and the
     readers [*_step] are new; the names of a universe declaration are an
     array of name ids [[n..]], since Rocq's universe names carry no

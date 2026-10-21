@@ -88,8 +88,8 @@
     number makes the parser allocate it.
 
     Differences to the statement of WP4 in [export/PLAN.md]: the file is
-    [ExportJsonTerm] (the token-based [ExportTerm] stays until the
-    pipeline switches); ids must be strictly increasing, not only fresh,
+    [ExportJsonTerm] (it replaced the token-based [ExportTerm], deleted
+    in WP6); ids must be strictly increasing, not only fresh,
     so that the root of a term file is the last line and the table needs
     no set of used ids; a record line is first read into [enode], whose
     references are ids, and then resolved through the table
@@ -845,7 +845,11 @@ Proof.
 Qed.
 
 (** Level records, in buckets by their first id, so that a lookup only
-    compares the records that share it. *)
+    compares the records that share it.  The first id is a level id for
+    [succ], [max] and [imax] and a name id for [param]: the two id spaces
+    share the buckets.  This is harmless, since a bucket is searched with
+    [llevel_eqb], which compares the constructor too; it only puts e.g.
+    [LSucc 3] and [LParam 3] in the same bucket. *)
 Definition lmemo : Type := PositiveMap.t (list (llevel * N)).
 
 Definition lbucket (l : llevel) : positive :=

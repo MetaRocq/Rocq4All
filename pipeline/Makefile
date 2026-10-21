@@ -4,12 +4,14 @@
 #
 #   make            extract Driver.v and build checker.exe and export_tests.exe
 #                   (needs safechecker and export built: `make safechecker` above)
-#   make test       write the quoted test environments to tests/*.r4a with the
+#   make test       write the quoted test environments to tests/*.ndjson with the
 #                   extracted printer, run the checker on them with the flags
 #                   and against the verdicts of tests/manifest, check that the
 #                   output is a fixpoint, and run the negative tests
 #   ./checker.exe [--sprop | --prop] INPUT OUTPUT
-#                   check with sprop_checker_flags (the default) or
+#                   check INPUT, a file of the rocq4all dialect of the
+#                   lean4export NDJSON format (../export/FORMAT.md), with
+#                   sprop_checker_flags (the default) or
 #                   prop_checker_flags:
 #                   ACCEPT (exit 0, OUTPUT written), REJECT (1), PARSE ERROR (2)
 
@@ -29,8 +31,12 @@ SHELL_ML := shell.ml main.ml export_tests.ml
 
 all: checker.exe export_tests.exe
 
+# The compiled libraries the extraction reads: when one of them is rebuilt,
+# Driver.v and Inputs.v are recompiled and the programs re-extracted.
+DEPS_VO := $(wildcard ../export/theories/*.vo ../safechecker/theories/*.vo)
+
 # Inputs.v runs the extraction of both programs into extracted/.
-extracted/.stamp: Driver.v Inputs.v
+extracted/.stamp: Driver.v Inputs.v $(DEPS_VO)
 	rm -rf extracted && mkdir -p extracted
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline Driver.v
 	rocq compile $(RFLAGS) -R . MetaRocq.Pipeline Inputs.v

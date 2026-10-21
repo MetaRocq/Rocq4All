@@ -1,9 +1,12 @@
 (* The trusted shell around the extracted pipeline:
      checker.exe [--sprop | --prop] INPUT OUTPUT
-   reads INPUT, runs [Driver.run_checker_sprop] (with --sprop, the default:
-   checker flags [sprop_checker_flags], SProp and no Prop) or
+   reads INPUT, an environment file of the rocq4all dialect of the
+   lean4export NDJSON format (export/FORMAT.md), runs
+   [Driver.run_checker_sprop] (with --sprop, the default: checker flags
+   [sprop_checker_flags], SProp and no Prop) or
    [Driver.run_checker_prop] (with --prop: [prop_checker_flags], Prop and no
-   SProp) and, on acceptance, writes the printed environment to OUTPUT.
+   SProp) and, on acceptance, writes the printed environment to OUTPUT, in
+   the same dialect.
    [checker_main_bounded_sound] specifies both; what is trusted besides is
    this file, [shell.ml] and what [Driver.v] lists.  Exit codes: 0 accept,
    1 reject, 2 parse error, 3 usage. *)
@@ -11,6 +14,7 @@ open TemplateExportPipeline
 
 let usage () =
   prerr_endline "usage: checker.exe [--sprop | --prop] INPUT OUTPUT\n\
+    \  INPUT and OUTPUT are rocq4all NDJSON files (export/FORMAT.md)\n\
     \  --sprop  check with sprop_checker_flags (SProp, no Prop; the default)\n\
     \  --prop   check with prop_checker_flags (Prop, no SProp)";
   exit 3
