@@ -236,3 +236,48 @@ Proof.
 Qed.
 
 End Env.
+
+(** ** 4. [holds_clos] and its two clauses
+
+    The spec lets the instance define [holds_clos] as the statements its
+    consumers make about [apply] (`ValueSpec.v`, [holds_clos]'s comment:
+    "every clause that consumes it is a statement about [apply], so the
+    instance may define it as such").  It mentions [apply], [fresh] and
+    [holds] only — not the driver's comparison (the reviewer's
+    non-circularity check).  [closure_enter_holds] and
+    [closure_subst_holds] are then its two projections; the content is
+    [view_holds]' obligation to establish it for each closure the view
+    builds (λ bodies, Π codomains, block bodies, case predicates and
+    branches). *)
+
+Definition vfresh_args (P : vprog) (d : nat) (Δ : context) : list ILLazyMachine.tvalue :=
+  map (fun i => vfresh P (d + i)) (seq 0 #|Δ|).
+
+Definition vholds_clos {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
+  (P : vprog) (Γ : context) (c : ILLazyMachine.tvalue) (Δ : context) (b : term) : Prop :=
+  (forall n B v', assumptions Δ -> wf_local Σ (Γ ,,, Δ) -> typing Σ (Γ ,,, Δ) b B ->
+     vapply n P c (vfresh_args P #|Γ| Δ) = Some v' ->
+     ∥ vorigin (Σ := Σ) (declarations := decls) P (Γ ,,, Δ) b B v' ∥) /\
+  (forall n vs ts C v', Forall2 (fun v t => vholds Σ decls P Γ v t) vs ts ->
+     subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
+     vapply n P c vs = Some v' ->
+     ∥ vorigin (Σ := Σ) (declarations := decls) P Γ (subst0 (List.rev ts) b) C v' ∥).
+
+Section Clos.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+
+Theorem closure_enter_holds : spec_env (Σ := Σ) (declarations := declarations) -> forall n P Γ Δ c b B v',
+  vholds_clos Σ declarations P Γ c Δ b -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
+  typing Σ (Γ ,,, Δ) b B ->
+  vapply n P c (vfresh_args P #|Γ| Δ) = Some v' ->
+  ∥ vorigin (Σ := Σ) (declarations := declarations) P (Γ ,,, Δ) b B v' ∥.
+Proof. intros _ n P Γ Δ c b B v' [H _]. exact (H n B v'). Qed.
+
+Theorem closure_subst_holds : spec_env (Σ := Σ) (declarations := declarations) -> forall n P Γ Δ c b vs ts C v',
+  vholds_clos Σ declarations P Γ c Δ b -> Forall2 (fun v t => vholds Σ declarations P Γ v t) vs ts ->
+  subslet Σ Γ (List.rev ts) Δ -> typing Σ Γ (subst0 (List.rev ts) b) C ->
+  vapply n P c vs = Some v' ->
+  ∥ vorigin (Σ := Σ) (declarations := declarations) P Γ (subst0 (List.rev ts) b) C v' ∥.
+Proof. intros _ n P Γ Δ c b vs ts C v' [_ H]. exact (H n vs ts C v'). Qed.
+
+End Clos.
