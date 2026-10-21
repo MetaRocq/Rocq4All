@@ -14,6 +14,11 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ZFLibrary.
 Inductive Box (P : SProp) : Prop := box : P -> Box P.
 Arguments box {P}.
 
+(** Two propositions, packed the same way; destructing it with one name
+    gives the first. *)
+Inductive Box2 (P Q : SProp) : Prop := box2 : P -> Q -> Box2 P Q.
+Arguments box2 {P Q}.
+
 Lemma bi_trans {A B C : SProp} : (A ↔ B) -> (B ↔ C) -> (A ↔ C).
 Proof. intros [h1 h2] [h3 h4]. split; intros h; [exact (h3 (h1 h))|exact (h2 (h4 h))]. Qed.
 
