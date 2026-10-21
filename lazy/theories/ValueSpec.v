@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.9)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.11)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -150,6 +150,21 @@
     let-free contexts is kept.  Lifting C4 later (b): drop [case_of]'s
     [assumptions] guards, with closures that bind lets as the kernel's
     `esubst_of_context` does.
+    v6.10 (WP-V5; user, without Fable): fuel independence on weak heads.
+    [whnf_fix] — a value that is its own weak head at some fuel is the
+    answer of [whnf] at every fuel that answers: the driver's
+    [vneutral]/[vsingleton] re-take the weak head at their own fuel (for
+    the plug clauses), and [whnf_mono] equates decodes only, so the
+    re-taken VIEW could differ ([HConst c] with a body against an axiom's
+    head) and a head mismatch would answer [Some false] on convertible
+    inputs.  [unfold1_rigid]'s weak-head premise takes its own fuel [m]
+    (the δ loop knows only ∃ m; rigidity is a property of the forced
+    value's blocking atom).
+    v6.11 (tooling, no semantic change): [case_of] and [block_of] live in
+    the named universe [value_u]; with fresh levels, [Module _ <:
+    VALUE_ENGINE] ran out of memory in [Subtyping.check_inductive]
+    (constructors using Type-valued definitions at a non-uniform term
+    argument; lv-V2 `lazy/gates/repro/subtyping_blowup.v`, packet §13).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -284,6 +299,9 @@ Arguments FApp {value}. Arguments FCase {value}. Arguments FProj {value}. Argume
 Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
 
 (** ** Part B — the value-level engine *)
+
+(** v6.11: the universe of [case_of]/[block_of] (see the header). *)
+Universe value_u.
 
 Module Type VALUE_ENGINE.
 
@@ -680,6 +698,23 @@ Axiom whnf_holds : spec_env -> forall n P Γ t A v v',
 Axiom whnf_idem : forall P Γ t n v v',
   holds P Γ v t -> whnf n P v = Some v' -> whnf n P v' = Some v'.
 
+(** v6.10.  Fuel independence of a weak head: a value that is its own
+    weak head at fuel [m] is [whnf]'s answer at every fuel [n] that
+    answers.  Why the driver needs it: [vneutral]/[vsingleton] take the
+    weak head again at their own fuel (the plug clauses ask for [whnf n P
+    v = Some v] at the plug's fuel) and their verdicts read its VIEW;
+    [whnf_mono] equates decodes only, so without this a re-taken head
+    could view differently (a δ-blocked [HConst] against another head)
+    and answer [Some false] on convertible inputs (V5).  Kernel: no fuel
+    (`whd_stack` on a whnf is the identity).  Instance: forcing a forced
+    value does not read the fuel, and the cofixpoint loop is
+    deterministic, so two answering fuels give one answer (V3's
+    [vloop_mono]/[whnfc_mono_eq] both ways); no [holds] needed.  Not the
+    [n = m] instance of [whnf_idem] (that one starts from an arbitrary
+    value), which stays. *)
+Axiom whnf_fix : forall n m P v v',
+  whnf m P v = Some v -> whnf n P v = Some v' -> v' = v.
+
 (** VL1b.  [apply] on held values: the value of the application.  Why
     the driver needs it: η ([template_compare_step]'s product case applies
     both sides to the fresh variable).  Kernel: `get_args`.  il2:
@@ -752,9 +787,12 @@ Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
     irrelevant case; a [Some false] on two such heads is the case the
     term-level completeness proof handles (V5).  Instance: V2's
     [ihnf_nodelta_split] (the readback at δ off is [ihnf] at δ on, hence
-    [whnf_s], or [iflex], which [unfold1] does not decline on). *)
-Axiom unfold1_rigid : spec_env -> forall n P Γ t A v,
-  typing Σ Γ t A -> holds P Γ v t -> whnf n P v = Some v ->
+    [whnf_s], or [iflex], which [unfold1] does not decline on).  v6.10:
+    the weak-head premise at its own fuel [m] (the driver's δ loop knows
+    only that some fuel fixed the value; rigidity is a property of the
+    forced value's blocking atom, not of the fuel). *)
+Axiom unfold1_rigid : spec_env -> forall n m P Γ t A v,
+  typing Σ Γ t A -> holds P Γ v t -> whnf m P v = Some v ->
   unfold1 n P v = Some None ->
   ∥ whnf_s Σ Γ t × (flex_head Γ t -> False) ∥.
 
@@ -802,7 +840,7 @@ Axiom view_means : spec_env -> forall n P Γ t v h K,
     nothing changes and the driver stays complete there. *)
 Definition case_of (P : prog) (Γ : context) (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
-  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type :=
+  (pars pinvs : list value) (pred : value) (brs' : list (list aname * value)) : Type@{value_u} :=
   Forall2 (fun v a => holds P Γ v a) pars p.(pparams) ×
   Forall2 (fun v a => holds P Γ v a) pinvs p.(pindices) ×
   (assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
@@ -834,7 +872,7 @@ Inductive frames_of (P : prog) (Γ : context) (x : term) : list (vframe value) -
 (** A recursive block's components: the types held, the bodies closures
     under the block's context. *)
 Definition block_of (P : prog) (Γ : context) (mfix : list (aname * value * nat * value))
-  (mfix' : mfixpoint) : Type :=
+  (mfix' : mfixpoint) : Type@{value_u} :=
   #|mfix| = #|mfix'| /\
   forall i na ty ra b d,
     nth_error mfix i = Some (na, ty, ra, b) -> nth_error mfix' i = Some d ->

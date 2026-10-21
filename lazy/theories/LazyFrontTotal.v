@@ -402,7 +402,7 @@ Proof.
       cbn in Hg. apply in_app_iff in Hg as [Hg|Hg]; auto.
   - (* cofix *)
     rewrite tr_cofix. rewrite lv_cofix in HL. rewrite fo_cofix in Hf.
-    inversion HL as [|? ? Hco HL1]. inversion HL1 as [|? ? Hho HL2].
+    inversion HL as [|? ? Hco HL1]. inversion HL1 as [|? ? Hho HL2]. apply List.Forall_app in HL2 as [_ HL2].
     apply CG_mkIApps; [apply CG_atom, Hco|].
     intros c Hc. apply in_concat in Hc as (cs & Hcs & Hc). apply in_map_iff in Hcs as (df & <- & Hdf).
     destruct (All_In _ _ _ Hdf X) as [Hx]. destruct Hx as [Xt Xb].

@@ -267,6 +267,7 @@ Fixpoint leaves_at (lvl : nat) (Σ : E.global_declarations) {struct lvl} : nat -
   | T.tFix mfix _ => concat (map (fun df => lv d df.(B.dtype) ++ lv (#|mfix| + d) df.(B.dbody)) mfix)
   | T.tCoFix mfix i =>
       Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
+      map (fun j => Latom (ACofix (cofix_meta mfix) j)) (seq 0 #|mfix|) ++
       concat (map (fun df => lv d df.(B.dtype) ++ lv (#|mfix| + d) df.(B.dbody)) mfix)
   end.
 
