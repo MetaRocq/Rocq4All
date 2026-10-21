@@ -7,13 +7,16 @@
 #   make test       write the quoted test environments to tests/*.ndjson with the
 #                   extracted printer, run the checker on them with the flags
 #                   and against the verdicts of tests/manifest, check that the
-#                   output is a fixpoint, and run the negative tests
-#   ./checker.exe [--sprop | --prop] INPUT OUTPUT
+#                   output is a fixpoint, run the negative tests, the Lean
+#                   fixtures and crafted exports (fixtures/lean), --reprint,
+#                   --bisect and the usage errors (run_tests.sh)
+#   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--reprint] INPUT [OUTPUT]
 #                   check INPUT, a file of the rocq4all dialect of the
-#                   lean4export NDJSON format (../export/FORMAT.md), with
-#                   sprop_checker_flags (the default) or
-#                   prop_checker_flags:
-#                   ACCEPT (exit 0, OUTPUT written), REJECT (1), PARSE ERROR (2)
+#                   lean4export NDJSON format (../export/FORMAT.md) or a Lean
+#                   export (detected from the meta line), with
+#                   sprop_checker_flags (the default) or prop_checker_flags:
+#                   ACCEPT (exit 0, OUTPUT written if given), REJECT (1),
+#                   DECLINED or PARSE ERROR (2), usage (3); see main.ml
 
 -include ../Makefile.conf
 

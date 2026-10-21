@@ -1,0 +1,40 @@
+# Hand-written Lean exports (crafted) and two fuzzed mutations (diff_2_*),
+# kept from the differential run of the port against upstream's OCaml
+# importer (tools/lean-template-import/README.md).  One line per file:
+#   NAME EXIT VERDICT
+# EXIT is the expected exit code of checker.exe, VERDICT its verdict word.
+# Upstream gave the same exit code on every crafted file.  The diff_2_*
+# files set a boolean field (isUnsafe) to an integer: upstream ignored the
+# field and accepted (0), the port's parser rejects the schema (2).
+12_universes 0 ACCEPT
+13_universes 2 DECLINED
+axiom 0 ACCEPT
+bad_bvar 1 REJECT
+bad_cidx 1 REJECT
+cyclic 1 REJECT
+dup_rec_name_reserved 1 REJECT
+field_count 1 REJECT
+letE 0 ACCEPT
+mdata 0 ACCEPT
+mutual 2 DECLINED
+natVal_100000 0 ACCEPT
+natVal_100001 2 DECLINED
+natVal_5 0 ACCEPT
+natVal_huge 2 DECLINED
+natVal_int_7 0 ACCEPT
+nested 2 DECLINED
+no_recs_nonrec 0 ACCEPT
+opaque 0 ACCEPT
+partial_def 1 REJECT
+sort_imax_max_poly 0 ACCEPT
+strVal 2 DECLINED
+thm_of_type 1 REJECT
+too_many_universes 1 REJECT
+unbound_universe 1 REJECT
+unexported 2 DECLINED
+universe_arity 1 REJECT
+unsafe_axiom 1 REJECT
+unsafe_inductive 1 REJECT
+weird_name 0 ACCEPT
+diff_2_446 2 PARSE ERROR
+diff_2_547 2 PARSE ERROR
