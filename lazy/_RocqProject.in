@@ -60,6 +60,7 @@ theories/ValueDepth.v
 theories/ValueOrigin.v
 theories/ValueRep.v
 theories/Red1aMeta.v
+theories/Red1aRename.v
 theories/ValueInstance.v
 theories/ValueOps.v
 theories/ValueView.v

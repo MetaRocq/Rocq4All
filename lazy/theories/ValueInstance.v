@@ -27,6 +27,7 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import ValueOrigin ValueRep.
+From MetaRocq.Lazy Require Red1aRename Normalization.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -388,14 +389,16 @@ Proof.
   unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.
 Qed.
 
-(** [holds_lift] (G1), under M-a ([red1a] commutes with weakening at the
-    top of the context; to be proved by the metatheory WP M-a). *)
-Definition M_a : Type := forall Γ Δ t u, EngineSpec.red1a Σ Γ t u -> EngineSpec.red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+(** [holds_lift] (G1): the witness weakened ([weakening]), its reduction
+    weakened step by step (M-a, [Red1aRename.red1a_lift0] on typed terms). *)
+Lemma reds_lift (wfΣ : wf Σ) (hInj : Property1 Σ) Γ Δ t u T : typing Σ Γ t T ->
+  reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
+Proof.
+  intros ht rs. induction rs as [t|t u w r _ IH] in T, ht |- *; [exact (rs_refl _)|].
+  exact (rs_step _ _ _ (Red1aRename.red1a_lift0 wfΣ ht r) (IH _ (Normalization.red1a_typing wfΣ hInj ht r))).
+Qed.
 
-Lemma reds_lift (Ma : M_a) Γ Δ t u : reds_a Σ Γ t u -> reds_a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u).
-Proof. induction 1 as [t|t u w r _ IH]; [exact (rs_refl _)|]. exact (rs_step _ _ _ (Ma Γ Δ t u r) IH). Qed.
-
-Theorem holds_lift (Ma : M_a) : spec_env -> forall P Γ Δ v t,
+Theorem holds_lift : spec_env -> forall P Γ Δ v t,
   holds P Γ v t -> assumptions Δ -> wf_local Σ (Γ ,,, Δ) ->
   holds P (Γ ,,, Δ) v (lift0 #|Δ| t).
 Proof.
@@ -427,7 +430,7 @@ Proof.
     + rewrite <- Ecode. exact Hds.
     + exact (Hleaves r HL).
     + exact (weakening Σ _ Δ r B wfΣ wfx hr).
-    + exact (reds_lift Ma _ Δ r t rt).
+    + exact (reds_lift wfΣ hInj _ Δ r t B hr rt).
   - (* the decode, one level deeper *)
     unfold vdec, vdecode in Hd |- *.
     destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
