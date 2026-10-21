@@ -645,3 +645,28 @@ Theorem unfold1c_mono : forall (dec : nat -> ILLazyMachine.tvalue -> option Ast.
     | _, _ => False
     end.
 Proof. intros dec n n' P d v r _ E. injection E as <-. exists None. split; [reflexivity|exact I]. Qed.
+
+(** ** F. [view_means] at the instance's [whnf] *)
+
+Section ViewMeans.
+Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
+
+(** A held fixed point of [vwhnfc] is a fixed point of the forcing. *)
+Lemma vwhnfc_fixed n P Γ t v : vholds Σ declarations P Γ v t -> vwhnfc n P v = Some v -> vwhnf' n P v = Some v.
+Proof.
+  intros Hh E. destruct (held_typed HS P Γ v t Hh) as [[B ht]].
+  destruct (whnfc_holds HS n P Γ t B v v ht Hh E) as [Hnt _].
+  unfold vwhnf', vwhnf. pose proof (held_twf P Γ v t Hh) as Hw.
+  destruct v; cbn in Hnt |- *; try discriminate; try reflexivity.
+  all: exfalso; exact (ILLazyInv.twf_not_bot _ _ _ Hw).
+Qed.
+
+Theorem view_means_c : forall n P Γ t v h K,
+  vholds Σ declarations P Γ v t -> vwhnfc n P v = Some v -> ValueView.vview P v = (h, K) ->
+  exists x, ValueView.xdecode_head (vdec P) #|Γ| h = Some x /\ ValueView.xdecode_frames (vdec P) #|Γ| K x = Some (trans t).
+Proof.
+  intros n P Γ t v h K Hh E Hv. exact (ValueView.view_means_env HS n P Γ t v h K Hh (vwhnfc_fixed n P Γ t v Hh E) Hv).
+Qed.
+
+End ViewMeans.
