@@ -209,21 +209,25 @@ Shared records (Lean meaning)
   `nondep` (ignored; printer writes `"default"`/`false`), `natVal` as string or integer
   (Lean path only).
 - Names: kername `(mp, id)` -> Lean name with exactly one `num` component marking the end
-  of the base module path: `MPfile dp` -> `str` components of `dp` in forward order, then
-  `num 0`; `MPbound dp id k` -> `dp` forward, `str id`, `num (k+1)`; `MPdot mp l` ->
+  of the base module path: `MPfile dp` -> `str` components of `dp` root first (i.e. `rev dp`, the
+  stored dirpath being innermost first), then `num 0`; `MPbound dp id k` -> `dp` root first,
+  `str id`, `num (k+1)`; `MPdot mp l` ->
   name(mp) ++ [`str l`]; kername -> name(mp) ++ [`str id`]. Binder `nNamed s` -> [`str s`],
   `nAnon` -> id 0.
 - Levels/sorts: `Level.lzero` -> level 0; `Level.level s` -> `param` of name [`str s`];
   `Level.lvar n` -> `param` of name [`num n`]. A Rocq universe `{(l_i,k_i)}` (nonempty
   set) -> right-nested `max` chain, in `LevelExprSet.elements` order, of `succ^k_i(l_i)`;
   used unshifted in `const.us`, `ind.us`, `construct.us`, `case.pred.us`, constraints.
-  Sorts (shifted by one succ): `sSProp` -> `sort 0` (Lean `Prop`; consistent with the
-  translator's `Lean Prop ↦ SProp` and the default `sprop_checker_flags`);
+  Sorts (shifted by one succ): `sSProp` -> `sort 0` (Lean `Prop`);
   `sType u` -> `sort` of the chain of `succ^(k_i+1)(l_i)`; `sProp` -> Rocq-only
   `{"ie":i,"prop":null}`. Reader: `sort 0` -> `sSProp`; otherwise flatten `max`
   (reject `imax`), every leaf must have >= 1 `succ`, subtract one, rebuild with
   `universe_of_list` (Leibniz by `universe_of_list_elements`/`universe_eq`).
-  `Set` therefore prints as `sort (succ 0)` = Lean `Type 0`.
+  `Set` therefore prints as `sort (succ 0)` = Lean `Type 0`. This shift is the dialect's own and
+  is not meant to agree with the Lean->Template translator (WP8), which reads Lean `Type` as
+  `Type@{Set+1}` (`Sort.super` of `SProp`), while the dialect prints `Set` as `sort (succ 0)`. The
+  two never read the same file: the dialect is read only by the Rocq parser, Lean files only by
+  the translator.
 
 Rocq-only records (tag names chosen so that no Lean tag is reused)
 - exprs: `{"ie":i,"prop":null}`, `{"ie":i,"ind":{"idx":j,"name":n,"us":[..]}}`,
@@ -425,18 +429,15 @@ Status: done. Deviations (also in the header of `ExportJsonAtoms.v`):
   (`le`/`eq`), `c_variance` (`irrelevant`/`covariant`/`invariant`), `c_ovariance` (`null` or
   array); `c_binder_info`, `c_nondep : ljcodec unit` print `"default"`/`false` and accept the
   four binder infos / any boolean.
-- Added to `ExportJsonCodec.v` (appended, additive): `sum_rel`, `c_alt`/`c_lalt`, `c_falt`
-  (disjoint fields; its hypothesis is "c1 refuses objects without any of its keys",
-  `forall kvs, (forall k, In k (fkeys c1) -> ~ In k (map fst kvs)) -> fdec c1 kvs = None`,
-  e.g. `fdec_field_absent`; `fdec c1 (fenc c2 b) = None` alone does not give `fdec_ext`, since
-  the interface does not say that `fdec c1` looks only at its keys), `fdec_field_absent`,
-  `assoc_none`, `in_merge_keys`, `keys_within`, `keys_nodup`, `c_object_exact` (+ `_ext`,
-  `_foreign`, `_dup`).
+- Added to `ExportJsonCodec.v` (appended, additive): `sum_rel`, `c_alt`/`c_lalt`, `keys_within`,
+  `keys_nodup`, `c_object_exact` (+ `_ext`, `_foreign`, `_dup`). (A field alternative `c_falt` was
+  added in WP3 and dropped in WP4 as unused: under `c_object_exact` its key set is the union of the
+  alternatives, so it is not exact.)
 - Examples compare universes by their `elements`: `vm_compute` on two Leibniz-equal universes
   built in different orders gets stuck on the (different) well-formedness proofs inside.
 - Extraction smoke test: entry points of `ExportJson`, `ExportJsonAtoms` added to the
-  `Separate Extraction` of `pipeline/Inputs.v`; the extracted modules compile and contain no
-  `Obj.magic`.
+  `Separate Extraction` of `pipeline/Inputs.v`; the extracted modules compile (they are compiled
+  into the pipeline library, but not linked into an executable nor run) and contain no `Obj.magic`.
 
 Notes for WP4: emit a level by walking `ltree_of_universe`/`ltree_of_sort` children first,
 memoizing `llevel`s (zero is id 0, no line); emit a name by walking `encode_kn`/`encode_binder`/
@@ -486,6 +487,74 @@ containing an algebraic universe; `tApp (tApp f [a]) [b]` and `tApp f []` are no
 and `print_term_file_checked` refuses them; `{"ie":0,"sort":0}` parses to `tSort sSProp`;
 a file with `{"ie":0,"sort":1}` where level 1 is `param` of a two-component name is rejected;
 `binderInfo:"implicit"` and `nondep:true` are accepted.
+
+Status: done. Deviations (also in the header of `ExportJsonTerm.v`):
+- New file `export/theories/ExportJsonTerm.v` (after `ExportJsonAtoms.v` in `_RocqProject.in`);
+  the token-based `ExportTerm.v` stays until WP6.
+- Ids of every table must be strictly increasing (sparse allowed, so fresh; names and levels
+  >= 1 since `tb_next_name`/`tb_next_level` start at 1). The root of a term file is the last
+  `ie` line, i.e. `tb_next_expr - 1`. Plain "fresh" would need a set of used ids and a separate
+  "last id"; no writer produces decreasing ids.
+- A record line is first decoded into `tline` (`TLName`/`TLLevel`/`TLExpr`) whose references are
+  ids (`enode`, `epred`, `ebranch`, `edef`), by one exact `ljcodec` `c_term_line`: the table is
+  chosen by the key `ie`/`il`/`in`; expression records are `c_object_exact` of `{"ie", tag}`
+  per tag (`ie_line`), chosen by the non-`ie` key (`expr_tag`, `dispatch`), so
+  `{"ie":1,"sort":0,"app":..}` is refused. The line is then resolved through the table by
+  `tline_step`/`expr_step` (`name_step`, `chain_step`, `sort_step`, `universe_step`, `decode_kn`,
+  `decode_binder`, `mkApp`). No codec of references is needed.
+- Table: `tb_names : PositiveMap.t lname`, `tb_levels : PositiveMap.t lchain`,
+  `tb_exprs : PositiveMap.t term` (keyed by `N.succ_pos id`) with `tb_next_*`; `name_of 0 = Some []`,
+  `chain_of 0 = Some [(lzero,0)]`.
+- Printer memo: names `PositiveMap.t (SMap.t N * list (N * N))` (prefix id -> `str` children in an
+  AVL map on strings, `num` children in a list; spec `nmemo_find_add` stated with `lcomp_eqb`);
+  levels `list (llevel * N)` searched with `llevel_eqb` (linear; few distinct levels in practice).
+  `memo_ok ws tb`: a memoized `(p, c) ↦ i` has `name_of tb p = Some pre` and
+  `name_of tb i = Some (pre ++ [c])`; a memoized `l ↦ i` has `i <> 0`, `chain_of tb i = Some ch` and
+  `chain_step .. l = Some ch`. `wf ws tb` = next ids agree + `table_wf` + `memo_ok`; `prints`
+  quantifies over states with `wf` and re-establishes it. Level relation
+  `level_rel tb i t := chain_of tb i = chain_of_ltree t /\ (i = 0 <-> t = TZero)`.
+- Line machinery: `run step ticks st s` with `step : S -> json -> option S`, reading one line with
+  `parse_line` (blank lines skipped; fuel = one byte of the input per line);
+  `Runs st L st'` for a string `L` (`lines Ls = fold_right print_line ""`): for every `rest` and
+  enough fuel, `run ticks st (L ++ rest) = run ticks' st' rest`. `LineState.ls_step_term` is
+  now `parse_term_line (ls_table st) j = Some tb -> ls_step st j = Some (ls_update st tb)`.
+- `case.relevance` is always printed (as in §1); all other relevances are `f_relevance`
+  (absent = relevant). `"us":[]` is printed for empty instances.
+- Unary `nat`s from file numbers (`tRel`, indices, `npars`, `rarg`, `num` components through
+  `decode_kn`/`level_leaf`) are documented next to the `c_nat` caveat, not bounded (bounding
+  would need a matching restriction in `exportable`).
+- Theorems (same names): `parse_print_term_file`, `parse_term_file_exportable`,
+  `parse_print_term_file_checked`; `Print Assumptions` shows only the primitive types
+  `PrimInt63.int`/`PrimFloat.float`/`PrimString.string`.
+- Examples (all by `vm_compute`): every record kind round trip; `two_consts` golden file (one
+  `in` line per distinct prefix, `nat` used twice, `S` sharing the prefix); sort `max(u+1,Set)`
+  golden and reprint; algebraic instance with the same universe twice (3 `il` lines);
+  `tApp (tApp ..) ..` and `tApp f []` refused by `print_term_file_checked`; `unsupported`;
+  `sort 0` = `SProp`; two-component `param` refused; lenient `binderInfo`/`nondep`/key order/
+  whitespace/unknown inner key/no final newline; sparse increasing ids; refused: forward
+  reference, duplicate id, `in` id 0, `imax` in a sort, two tags, unknown top-level key, Lean
+  `def` line.
+- Extraction smoke test extended with `print_term_file`, `parse_term_file`,
+  `print_term_file_checked`, `parse_term_line`, `print_term`, `c_term_line`.
+- Review fixes of WP3 done here: §1 sort-shift and dirpath wording, `ExportJsonAtoms` header,
+  `c_falt` dropped, smoke-test wording.
+
+Notes for WP5:
+- `univs` references level ids, so term lines precede header lines: read the `meta` line before
+  `run`, and let the env state accept term lines in every phase (the `ls_step_term` law is
+  unconditional); dispatch as `match parse_term_line tb j with Some tb' => .. | None => decl/header
+  line end`.
+- Reuse the printer pieces and their `prints` lemmas: `emit_name`/`prints_name`,
+  `emit_ltree`/`prints_ltree` (context-set levels: `emit_ltree (ltree_of_level l)`, read with
+  `level_of_chain (chain_of tb i)`), `universeW`/`prints_universe` (constraint sides),
+  `knW`/`prints_kn`, `binderW`/`prints_binder(s)` (universe-declaration names with
+  `name_of`+`decode_binder`), `instanceW`/`prints_instance`, `prints_exprs`,
+  `print_term_prints`; `prints_ret/pair/map/list/option/weaken`. A declaration line needs its own
+  emit lemma like `prints_emitE` (use `Runs_line`, `lines_app`, `rev_append_app`); the resolved
+  relation must hold in every table extension, which holds for lookups through the table.
+- `TemplateExportSupport`: `exportable` now requires `negb (isApp f) && negb (null args)`
+  (`null` is defined in `ExportJsonTerm`); add the `app_shaped` lemmas of the plan.
+- If WP6 timing shows the linear level memo, key it by a map on `llevel`.
 
 ### WP5  Environments — `export/theories/ExportEnv.v`, `safechecker/theories/TemplateExportSupport.v`  (dep: WP4)
 `ExportEnv.v`: header lines (`meta`, `univs`, `retro`), `rconst`/`rinductive` as fcodecs,
