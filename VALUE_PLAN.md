@@ -867,3 +867,12 @@ touched except `_RocqProject.in`).
   (`inject_holds` needs `t` typed under the env telescope), G11
   (`view_holds` over arbitrary annotations needs erasure coherence, outside
   the driver set).  Packet §8.
+- **WP-V3 run 3** (lv-V2, metatheory route): `vholds` is now the
+  reduction invariant (`ValueRep.rep_t`: a typed witness whose code is the
+  decoding, `reds_a`-reducing to the held term); all earlier clauses are
+  re-proved on it, `holds_lift` under `M_a`.  `ValueSteps.v`: `vplug` +
+  `plug_mono`, `vhead_val` + its weak-head fact, `vunfold1` (the cofix
+  step) + `unfold1_mono_dec`, the relative `load_total`.  New gaps:
+  G13 (`unfold1_mono` needs a decode premise), G14 (`fh_fix`/`ch_fix`
+  lack the relevance condition: `unfold1_rigid`/`progress` are false on
+  an SProp recursive argument).  M-lemma statements: packet §10.

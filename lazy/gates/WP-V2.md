@@ -571,3 +571,109 @@ Adding the premise to the clause is cleaner.
   cofix steps) with `unfold1_rigid` (the converse of `iflex_flex`) and
   `unfold1_progress`, `load_total` (relative fuel, with `eval_halts`), and
   the module ascription.
+
+## 10. WP-V3 run 3 (metatheory route; spec v6.3)
+
+Commits on lv-V2: `a8c55a1bc` (the reduction invariant), `7870b00a9`
+(`vplug`, `load_total`), then this packet's commit (`head`, `unfold1`,
+G13/G14).  `make lazy` is green.  No Admitted, no new Axiom, no
+DeepNormalizationIn.
+
+### Done
+
+- **`ValueRep.v` (new).**  `reds_a` (many `red1a` steps), `reds_trans`,
+  `reds_cumul` (a reduct is convertible and keeps the type: `red1a_cumul`
+  + `cumul_typing`), `reds_origin_a` (C3's `red1t_origin` step by step),
+  `canon_ired_a`.  `rep_t v t := ∑ r B, (tdec v (canon (trans r)) ∧ leaves)
+  × typing r B × reds_a r t`, which is the reviewer's witness.
+  `rep_of_ired_a` gives a machine result's readback as the code of a
+  reduct `u`, together with `rep_t w u`.
+- **`vholds` switched to the reduction invariant**:
+  `ctx_ok ∧ twf v ∧ ∥rep_t v t∥ ∧ vdec v = Some (trans t)`.  Every clause
+  is re-proved on it: holds_ctx/means, whnf_idem, fresh_holds,
+  load_holds, whnf_holds, apply_holds, holds_of_ired, collect,
+  held_canon and view_means_env.  `holds_lift` is proved under `M_a`
+  (below).
+- **`ValueSteps.v` (new).**
+  - `vplug` (frames re-run innermost first: `FApp` apply; `FProj` the
+    projection code on `[h]`; `FFix` apply of the pending fixpoint;
+    `FCase` the case code carried by `case_pred`, on `rho ++ [h]`).
+  - `plug_mono` in the spec's exact form.
+  - `vhead_val` (the spec's `head`), with `vhead_twf`.
+  - `vhead_whnf`: the head of a forced `twf` value is its own weak head,
+    which is the second conjunct of `view_holds`.
+  - `vunfold1`: the cofix-under-projection step.  It applies the
+    component's body to `cofix_comps` (atom `tb_atom (ACofix meta j)` on
+    the encoding, for every `j`) and the rest, then runs `vplug` on the
+    frames and `force_val`.  Otherwise it returns `Some None`, since
+    `whnf` is at δ on.
+  - `unfold1_mono_dec` (see G13).
+  - `load_total` in v6.3's relative form: `reduce_front_total` plus
+    `eval_halts_c` on `sn_cred_code (acc_red1t …)` per goal, then the
+    maximum height.
+
+### The M-lemmas (exact statements, for the metatheory WPs)
+
+- **M-a** (`ValueInstance.M_a`, used by `holds_lift`):
+  `forall Γ Δ t u, EngineSpec.red1a Σ Γ t u -> EngineSpec.red1a Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| u)`.
+  Only assumption-only `Δ` is used; a premise `assumptions Δ` is
+  acceptable.
+- **M-e** (`unfold1_rigid`, `view_holds`): annotation coherence of two
+  reducts with one erasure,
+  `forall Γ r A t w, typing Σ Γ r A -> reds_a Σ Γ r t -> reds_a Σ Γ r w -> trans t = trans w -> whnf_s Σ Γ w -> whnf_s Σ Γ t`.
+  It is needed because `red1a` freezes annotations, so the order of steps
+  can leave `a` vs `a'` in an annotation, and `ws_fix_irrel` reads
+  `aa_sdom`.
+- **M-b** (`inject_holds`, `closure_subst_holds`): if the closure
+  witnesses are retyped by type uniqueness, the existing
+  `typing_subst_congr` may suffice.  Still to confirm when `holds_clos` is
+  written.
+- **M-c** (`holds_conv_ctx`):
+  `forall Γ Γ' t u, conv_context Γ Γ' -> red1a Σ Γ t u -> red1a Σ Γ' t u`,
+  plus `typing` transport (`context_conversion_typing`).
+- **M-d** (G12, `unfold1_holds`): every `ACofix meta j` with
+  `j < #|meta|` is loaded when one is.
+
+### New spec findings
+
+- **G13 (`unfold1_mono`).**  The clause equates the two decodes with no
+  premise.  `trbw_mono` only goes `Some ⇒ Some`, and
+  `trbw v' = None ⇒ trbw v'' = None` along `tle` is not available (D3).
+  The proved form, `unfold1_mono_dec`, has the premise
+  `vdec v' = Some u -> vdec v'' = Some u`, as `whnf_mono`, `apply_mono`
+  and `plug_mono` do.  The driver only uses it on held values, where
+  `holds_means` gives the premise.
+  **Fix:** add the premise to `unfold1_mono`.
+- **G14 (`unfold1_rigid` / `unfold1_progress` are false).**  Neither
+  `fh_fix` nor `ch_fix` requires the recursive argument to be relevant.
+  il2 does not force an irrelevant recursive argument (`twa_fix`), and
+  `whnf_s` treats the application as neutral (`ws_fix_irrel`).
+  **Counterexample:**
+  - `Σ ∋ c := stt : sUnit`, with `sUnit : SProp` and one constructor `stt`.
+  - `t := mkApps (tFix [f : sUnit → nat := λx.0, rarg 0] 0) [tConst c]`,
+    with `aa_sdom` of the argument irrelevant.
+  - `whnf_s t` holds (`ws_fix_irrel`), and so does `flex_head t`
+    (`fh_fix` + `fh_const`).
+  - The instance's weak head is `Taccu (TAfix ⟨thunk of c⟩ (Tpap fix [] true)) []`.
+    Its view is `HFix`, so `unfold1` answers `Some None` at every fuel.
+  - So `unfold1_rigid` (`flex_head t -> False`) fails, and so does
+    `unfold1_progress` (no step).  The same holds for `ch_fix` with a
+    cofix projection in the irrelevant position.
+
+  **Fix (proposed):** `fh_fix`/`ch_fix` take
+  `nth_error args narg = Some a -> isSortRel a.(aa_sdom) Relevant`, as
+  `ws_fix_stuck` vs `ws_fix_irrel` already split.  Alternative: the
+  instance forces the irrelevant argument in `unfold1`, which costs a
+  separate frame kind.
+- The `view_means` `spec_env` gap (run 2) is still open.
+
+### Remainder (unblocked, not done)
+
+- `holds_clos` and `closure_enter_holds` / `closure_subst_holds`, as
+  `apply` statements through `reds_cumul` + `typing_subst_congr`.
+- `unfold1_holds`, after M-d.
+- `unfold1_rigid` / `progress`, after G14 and M-e.
+- `view_holds` / `plug_holds`, after M-e.
+- `holds_conv_ctx`, after M-c.
+- `inject`.
+- The ascription `LazyValueM <: VALUE_ENGINE`.
