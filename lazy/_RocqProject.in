@@ -69,6 +69,7 @@ theories/ValueOps.v
 theories/ValueView.v
 theories/ValueSteps.v
 theories/ValueWhnf.v
+theories/ValueInject.v
 theories/EngineDriver.v
 theories/EngineDriverM.v
 theories/EngineDriverTests.v
