@@ -108,10 +108,9 @@ Proof.
   destruct (inst_at HS P Γ Hc wΓ) as [FO Emr].
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
   destruct (LazyReadbackFacts.trbw_sound _ _ _ w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
-  apply (ired_mono_flags _ _ _ _ (vF_le P)) in HR2.
   destruct (canon_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ FO hS HL HR) as [[r [-> [rr [hr HLr]]]]].
-  destruct (canon_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ FO hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
-  pose proof (reds_trans _ rr ru) as rSu.
+  destruct (canon_ired_b wfΣ hInj translated Γ _ _ _ _ _ _ FO (vp_delta P) hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
+  pose proof (reds_trans _ rr (reds_renv_incl wfΣ _ ru)) as rSu.
   constructor. exists u. split; [|split; [exact rSu|exact (fst (reds_cumul wfΣ hInj hS rSu))]].
   apply holds_pack; [exact Hc|exact wΓ|exact Hw| |].
   - constructor. exists r, A. split; [split; assumption|]. split; [exact hr|exact ru].

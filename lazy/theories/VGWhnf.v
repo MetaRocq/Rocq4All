@@ -37,6 +37,7 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyFrontOk LazyReflect LazyRead
 From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic OriginReady OriginTyped Normalization ValueRep ValueOrigin
   Red1aMeta ValueCofix VGInstance VGOps.
 From MetaRocq.Lazy Require VGView.
+From MetaRocq.Lazy Require ValueWhnf Red1aSpine.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -253,9 +254,8 @@ Proof.
   destruct (inst_at HS P Γ Hc wΓ) as [FO Emr].
   destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
   destruct (LazyReadbackFacts.trbw_sound _ _ _ w _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
-  apply (ired_mono_flags _ _ _ _ (vF_le P)) in HR.
-  destruct (canon_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ FO hr HL HR) as [[u0 [-> [ru0 [hu0 HLu0]]]]].
-  pose proof (fst (reds_cumul wfΣ hInj hr ru0)) as cru0.
+  destruct (canon_ired_b wfΣ hInj translated Γ _ _ _ _ _ _ FO (vp_delta P) hr HL HR) as [[u0 [-> [ru0 [hu0 HLu0]]]]].
+  pose proof (fst (reds_cumul wfΣ hInj hr (reds_renv_incl wfΣ _ ru0))) as cru0.
   pose proof (conv_at wfΣ Γ hu cru cru0) as c.
   constructor. exists u0, (canon P Γ u0). split; [exact Hx|]. split; [reflexivity|]. split.
   - apply holds_pack; [exact Hc|exact wΓ|exact Hw| |].
@@ -621,3 +621,33 @@ Proof.
 Qed.
 
 End ViewMeans.
+
+(** ** Bridge (moved from VGFrozen): [VGWhnf]'s cofixpoint head is [ValueWhnf]'s
+
+    [Red1aSpine.frozen] is stated with [ValueWhnf.vcofix_head]; the generic
+    engine's [whnf] excludes [vcofix_head] (the same inductive,
+    copied).  The two are interderivable. *)
+
+Section Bridge.
+Context {cf : checker_flags} {Σ : global_env_ext} (Γ : context).
+
+Lemma vcofix_head_to_old t : vcofix_head Σ Γ t -> ValueWhnf.vcofix_head Σ Γ t.
+Proof.
+  induction 1; [eapply ValueWhnf.vch_proj_cofix|eapply ValueWhnf.vch_app|eapply ValueWhnf.vch_case
+    |eapply ValueWhnf.vch_proj|eapply ValueWhnf.vch_fix]; eauto.
+Qed.
+
+Lemma vcofix_head_of_old t : ValueWhnf.vcofix_head Σ Γ t -> vcofix_head Σ Γ t.
+Proof.
+  induction 1; [eapply vch_proj_cofix|eapply vch_app|eapply vch_case
+    |eapply vch_proj|eapply vch_fix]; eauto.
+Qed.
+
+Lemma frozen_of_vg t : EngineSpec.whne_s Σ Γ t -> (vcofix_head Σ Γ t -> False) ->
+  Red1aSpine.frozen (Σ := Σ) Γ t.
+Proof. intros Hne Hco. split; [exact Hne|]. intros c. exact (Hco (vcofix_head_of_old _ c)). Qed.
+
+Lemma frozen_vg_nco t : Red1aSpine.frozen (Σ := Σ) Γ t -> vcofix_head Σ Γ t -> False.
+Proof. intros [_ Hco] c. exact (Hco (vcofix_head_to_old _ c)). Qed.
+
+End Bridge.

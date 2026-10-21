@@ -245,7 +245,7 @@ Qed.
 
 Lemma holds_pack {P Γ v t} :
   vctx_ok declarations P Γ -> wf_local Σ Γ -> ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
-  ∥ @rep_t cf Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
+  ∥ rep_k (vp_delta P) Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
   holds P Γ v t.
 Proof.
   intros Hc wΓ Hw [Hr] Hd. pose proof Hc as [Ed _]. split; [exact Hc|]. split; [exact Hw|]. split; [|exact Hd].
@@ -264,7 +264,7 @@ Lemma holds_of_ired (HS : spec_env (Σ := Σ) (declarations := declarations)) {P
 Proof.
   intros Hc hS HL Hw Hd HR. pose proof HS as (wfΣ & hInj & translated).
   destruct (inst_at HS P Γ Hc (typing_wf_local hS)) as [FO Emr].
-  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr _ (vF_le P) hS HL Hw Hd HR)
+  destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr (vp_delta P) hS HL Hw Hd HR)
     as (x & Hx & [(u & -> & Eu & rSu & _ & _ & rep)]).
   constructor. exists u. split; [|split; [exact rSu|exact (fst (reds_cumul wfΣ hInj hS rSu))]]. apply holds_pack; [exact Hc|exact (typing_wf_local hS)|exact Hw|constructor; exact rep|].
   unfold vdec, vdecode. rewrite Hx, Eu. reflexivity.

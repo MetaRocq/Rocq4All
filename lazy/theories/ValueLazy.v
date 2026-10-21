@@ -39,9 +39,11 @@
       contrapositive (v6.13: no [SN]), [unfold1_mono] is
       [VGUnfold1.unfold1c_mono].
 
-    OPEN: [view_holds] at δ off (see [view_holds_split_m]); hence no
-    ascription yet (the spec's [value_u] annotation on [case_of]/
-    [block_of] is kept, as in [ValueEager.v]). *)
+    - [view_holds] is [VGViewHolds.view_holds_c] through the mirror
+      adapters (as in [ValueEager.v]; the spec's [value_u] annotation on
+      [case_of]/[block_of] is kept).
+
+    The ascription [LazyValueM_check] closes the file. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Kernames.
@@ -587,24 +589,15 @@ Definition view_of_m {P Γ t h K hv} (X : VGViewHolds.vview_of Σ declarations P
         (eq_rect_r (fix_lead_ok mfix' idx) Hl (frames_lead_m D))
   end.
 
-(** [view_holds] at δ off is OPEN: [VGViewHolds.view_holds_c_gen]
-    leaves the case where the held term converts to a [vflex_head] term
-    (a bodied constant or let-bound variable at the bottom of the
-    readback's spine: no frozen witness).  [view_holds_split_m] is the
-    clause up to that disjunct, over the module's inductives; the
-    clause [view_holds] (and the ascription) wait for it. *)
-Lemma view_holds_split_m : spec_env -> forall n P Γ v t h K,
+(** [view_holds]: [VGViewHolds.view_holds_c] (both modes; at δ off the
+    witness chain is δ-free, R1-nb), over the module's inductives. *)
+Theorem view_holds : spec_env -> forall n P Γ v t h K,
   holds P Γ v t -> whnf n P v = Some v -> view P v = (h, K) ->
-  (∥ view_of P Γ t h K (head P v) ∥ \/
-   ∥ ∑ u0 A, holds P Γ v u0 × typing Σ Γ u0 A × cumulSpec0 typing Σ Γ Conv t u0 A ×
-       ValueOrigin.vflex_head Σ Γ u0 ∥) /\
-  whnf n P (head P v) = Some (head P v).
+  ∥ view_of P Γ t h K (head P v) ∥ /\ whnf n P (head P v) = Some (head P v).
 Proof.
   intros HS n P Γ v t h K Hh E Hv. rewrite holds_def in Hh.
-  destruct (VGViewHolds.view_holds_c_gen (Σ := Σ) (declarations := declarations) HS n P Γ v t h K Hh E Hv)
-    as [[[D]|[_ [(u0 & A & H0 & h0 & c0 & Hf)]]] E'].
-  - split; [left; constructor; exact (view_of_m D)|exact E'].
-  - split; [right; constructor; exists u0, A; split; [exact (holds_m H0)|]; split; [exact h0|]; split; [exact c0|exact Hf]|exact E'].
+  destruct (VGViewHolds.view_holds_c (Σ := Σ) (declarations := declarations) HS n P Γ v t h K Hh E Hv) as [[D] E'].
+  split; [constructor; exact (view_of_m D)|exact E'].
 Qed.
 Definition case_letfree (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : Prop :=
@@ -743,11 +736,10 @@ End Spec.
 
 End LazyValueM.
 
-(** The ascription [Module LazyValueM_check : VALUE_ENGINE := LazyValueM.]
-    waits for [view_holds] (above, [view_holds_split_m]): every other
-    clause of [VALUE_ENGINE] is a Theorem of [LazyValueM].  Checked in a
-    scratch copy with [view_holds] admitted: the ascription passes
-    (89 s, 1.8 GB for the file) and [whnf_holds], [unfold1_holds],
-    [unfold1_rigid], [unfold1_progress], [load_total] depend only on
-    [guard_checking], [guard_checking_correct], [proof_irrelevance] and
-    the primitive-type axioms. *)
+(** The ascription: [LazyValueM] is a [VALUE_ENGINE]. *)
+Module LazyValueM_check : VALUE_ENGINE := LazyValueM.
+
+Print Assumptions LazyValueM_check.view_holds.
+Print Assumptions LazyValueM_check.whnf_holds.
+Print Assumptions LazyValueM_check.unfold1_holds.
+Print Assumptions LazyValueM_check.load_holds.
