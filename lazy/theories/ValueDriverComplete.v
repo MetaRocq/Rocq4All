@@ -40,8 +40,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 Local Abbreviation universes := (template_constraint_universes Σ).
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
 
-(** The two remaining hypotheses of part B, for every loaded program. *)
-Hypothesis plain_heads : forall P, @B.plain_heads_statement cf Σ declarations P.
+(** The remaining hypothesis of part B (the walks), for every loaded program and oracle. *)
 Hypothesis walks : forall oracle P, exists w, @B.walks_invariant cf Σ declarations oracle P w.
 
 Theorem template_direct_rejection_sound_value oracle fuel {Γ A s t u}
@@ -64,7 +63,7 @@ Proof.
  inversion all as [|? ? ? ? mA all1]; subst. inversion all1 as [|? ? ? ? mt all2]; subst.
  inversion all2 as [|? ? ? ? mu all3]; subst.
  destruct (walks oracle P) as [w wok].
- destruct (B.vcomplete_all wfΣ hInj hNorm hComparison guards compatible translated oracle P (plain_heads P) w wok fuel)
+ destruct (B.vcomplete_all wfΣ hInj hNorm hComparison guards compatible translated oracle P w wok fuel)
    as [[compares] _].
  discriminate (compares Γ hyps A s s t u vA vt vu false
    (V.hyps_ctx_ok wfΣ declarations P Γ hyps (typing_wf_local left) cok all3) sorted eq_refl mA mt mu converted computed).

@@ -28,7 +28,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTr
   TemplateConversionPositiveHeadAgreement PCUICSafeConversionView TemplateSyntaxEquality
   TemplateConversionCorrectness TemplateElaborationCompleteness.
 From MetaRocq.PCUIC.Typing Require PCUICContextConversionTyp.
-From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteA.
+From MetaRocq.Lazy Require Import EngineSpec ValueSpec ValueDriverSound ValueDriverVerdict ValueDriverCompleteA ValueDriverCompleteA2.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -36,6 +36,7 @@ Local Open Scope type_scope.
 Module ValueDriverCompleteB (L : VALUE_ENGINE).
 Module V := ValueDriverVerdict L.
 Module CA := ValueDriverCompleteA L.
+Module A2 := ValueDriverCompleteA2 L.
 Import V.D.
 Arguments vsplit_args : simpl never.
 Arguments vprojs : simpl never.
@@ -323,8 +324,7 @@ Proof. destruct s; reflexivity. Qed.
 
 (** *** The head agreement of two plain views
 
-    SECTION HYPOTHESIS (to be discharged; helper A's [ValueDriverCompleteA2]
-    is to provide it): two plain views of weak-head normal terms
+    Two plain views of weak-head normal terms
     convertible at a positive type of a relevant sort have agreeing heads.
     By [positive_head_tags_agree], [template_positive_constructor_agreement]
     (constructors), the inductive type injectivity (inductives), and on
@@ -340,7 +340,13 @@ Definition plain_heads_statement : Prop := forall Γ T s t u w1 w2 m1 m2,
   vplain declarations (L.view P w1) = true -> vplain declarations (L.view P w2) = true ->
   cumulSpec0 typing Σ Γ Conv t u T -> vheads_agree (L.view P w1) (L.view P w2).
 
-Hypothesis plain_heads_agree : plain_heads_statement.
+(** Helper A's [ValueDriverCompleteA2.plain_heads_agree]. *)
+Lemma plain_heads_agree : plain_heads_statement.
+Proof.
+  intros Γ T s t u w1 w2 m1 m2 sorted nonproof positive nt nu h1 h2 wh1 wh2 p1 p2 c.
+  exact (A2.plain_heads_agree wfΣ hInj hNorm hComparison translated m1 m2 P Γ t u T s w1 w2
+    sorted nonproof positive (conv_left c) (conv_right c) nt nu h1 h2 wh1 wh2 p1 p2 c).
+Qed.
 
 (** Both sides settled. *)
 Lemma settle_pair {Γ T s t u w1 w2}
