@@ -1183,3 +1183,13 @@ Decisions taken without Fable (user's instruction), with their costs.
   ebc5f9a6b) is F-prog's fix: `unfold1 n P v <> Some None`, no SN, own
   whnf fuel m.  For LazyValueM: the contrapositive of its rigid proof
   (U2: decline ⇒ the readback is not `iflex` ⇒ `whnf_s`).
+- **ValueUnfold.v done** (48de8c0ac, bb911d3be, 70a827fd9, 88f9ccbdb;
+  closed under the global context): `unf F F' mr gcode n G v`, U1
+  `unf_sound`, U2 `unf_decline`, U3 `unf_progress` (never declines on an
+  `iflex` readback, every n G), U4 `unf_mono` + `unf_none_iff`, U5
+  `link_off_ok`.  Changes vs the plan: a thunk is FORCED (answer `Some
+  (force th)`): under `TAfix` the recursive argument stays an unforced
+  thunk (fix off / irrelevant), its readback can be `iflex`, and
+  declining there would break U2; `Tbot` propagates; every result goes
+  through `force_val`.  Consequence: one `unfold1` call may only force
+  (the decode is unchanged); the driver's δ loop then steps next call.
