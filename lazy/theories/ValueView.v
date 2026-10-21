@@ -228,6 +228,11 @@ Definition frozen (ci : IL.cinfo) : bool := snd (LazyFront.tb_ind_of T (IL.ci_in
 Definition pap_dom (v : tvalue) : tvalue :=
   match LazyReadback.trbw v with Some (IL.Ilam _ A _) => vsusp A [] | _ => Tbot end.
 
+(* [TAfix]'s relevant frame: the pending fixpoint as an under-applied
+   [Tpap] with [skip = false] (the machine's accumulator stores it with
+   [skip = true] and [#|pre| = rarg], which is not [twf] as a value of its
+   own); plugging re-enters it through [enter_fix]'s recursive-argument
+   test, the kernel's [zip] (run 7, packet §13). *)
 Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tvalue * list (vframe tvalue) :=
   match v with
   | Taccu a args =>
@@ -240,7 +245,7 @@ Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tva
       | TAfix r fp =>
           match fp with
           | Tpap (Tfix mfix rho i) pre true =>
-              if ILRed.fix_rel_ok mfix i then vspine r (FFix fp :: cons_app args acc)
+              if ILRed.fix_rel_ok mfix i then vspine r (FFix (Tpap (Tfix mfix rho i) pre false) :: cons_app args acc)
               else (HFix (fix_vals mfix rho) i, cons_app (pre ++ r :: args) acc)
           | _ => vspine r (FFix fp :: cons_app args acc)
           end
@@ -1009,12 +1014,11 @@ Proof.
     assert (HLx : Forall L (LazyFront.leaves_at lvl declarations 0 (trans (aa_arg arg)))).
     { rewrite <- ess in Hargs. apply LazyReflect.Forall_map_inv in Hargs.
       exact (proj2 (proj1 (Forall_forall _ _) Hargs arg (nth_error_In _ _ Earg))). }
-    destruct (IH (aa_arg arg) _ (FFix (Tpap (Tfix mfix rho i) pre true) :: cons_app args acc) harg HLx Hr Hnt
+    destruct (IH (aa_arg arg) _ (FFix (Tpap (Tfix mfix rho i) pre false) :: cons_app args acc) harg HLx Hr Hnt
       (eq_trans Er (f_equal Some (eq_sym Hn)))) as (x & Hx1 & Hx2).
     exists x. split; [exact Hx1|]. rewrite Hx2. cbn [xdecode_frames xdecode_frame].
-    assert (Efp : vdec P d (Tpap (Tfix mfix rho i) pre true) = Some (img (IL.mkIApps Yf tpre))).
-    { unfold vdec, vdecode. rewrite LazyReadbackFacts.trbw_pap, Epre, Ees, Ed.
-      destruct (Nat.ltb_spec (IL.fd_rarg d0) #|pre|); [lia|]. cbn [andb]. rewrite Ef. reflexivity. }
+    assert (Efp : vdec P d (Tpap (Tfix mfix rho i) pre false) = Some (img (IL.mkIApps Yf tpre))).
+    { unfold vdec, vdecode. rewrite LazyReadbackFacts.trbw_pap, Epre. rewrite Ef. reflexivity. }
     rewrite Efp. cbn [option_map].
     rewrite (cons_app_dec d args acc _ _ (decs_vals P d args xs Exs)).
     rewrite <- (back (trans (aa_arg arg)) 0 (pfrag_of' wfΣ translated harg) HLx), Hn.
