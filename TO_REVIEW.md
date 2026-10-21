@@ -3,6 +3,18 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**Direct block constructor lists.**
+`TemplateDirectBlockConstructors` names recursive block references, invokes the
+raw constructor checker, and returns abstracted Template fields. Source typing,
+index instantiation, canonical shape, arity, inferred sorts and existing block
+readback are supplied under squash. The structural list traversal and public
+`check_template_staged_block_constructors` have soundness, totality and
+typed-erasure completeness. Twelve new regressions cover mutual references,
+binder offsets, lets/casts, empty lists and later failures. Full safechecker
+build passed; extraction passed 88 smoke checks across 285 compiled OCaml
+files. Nine theorem audits retain the same 36 baseline assumptions. Positivity
+and final inductive/environment assembly remain unfinished.
+
 **Direct named-constructor formation.**
 `TemplateDirectConstructorCheck` checks argument contexts and indices before
 sorting the stored type and comparing its adapted view with the canonical
