@@ -17,7 +17,7 @@ From Stdlib Require Import List Arith Lia Relations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment EnvironmentTyping.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
-  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible.
+  PCUICAnnotatedSpine PCUICAnnotatedCumulTyping PCUICAlphaAdmissible PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjectivity PCUICNormalCaseComplete.
 From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
@@ -227,6 +227,139 @@ Proof.
     change (LazyFront.tb_atom_of Tc g = LazyFront.ACofix m i) in E. rewrite E in Hat. rewrite Hat in Hi. exact (Hn m i (eq_sym Hi)).
   - intros i fr Hl. pose proof (Hinv _ Hl) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
     change (LazyFront.tb_ind_of Tc (LazyFront.tb_ind tb i fr) = (i, fr)) in Hi. rewrite Hi. reflexivity.
+Qed.
+
+
+Local Abbreviation canon P Γ t := (canon (decls := declarations) (vtbd P #|Γ|) (trans t)).
+
+(** A held forced value's readback is the code of a typed reduct of its
+    witness, held too and convertible to the held term. *)
+Lemma held_readback P Γ w u A : typing Σ Γ u A -> holds P Γ w u ->
+  ∥ ∑ u0 x, (LazyReadback.trbw w = Some x) × (x = canon P Γ u0) × holds P Γ w u0 ×
+     cumulSpec0 typing Σ Γ Conv u u0 A × typing Σ Γ u0 A ×
+     Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u0)) ∥.
+Proof.
+  intros hu Hh. pose proof HS as (wfΣ & hInj & translated).
+  destruct (holds_unpack HS Hh) as (Hc & Hw & [(r & B & [Hd HL] & hr & cru)] & _).
+  pose proof (typing_wf_local hu) as wΓ.
+  destruct (inst_at HS P Γ Hc wΓ) as [FO Emr].
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
+  destruct (LazyReadbackFacts.trbw_sound _ _ _ w _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
+  destruct (canon_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ FO hr HL HR) as [[u0 [-> [ru0 [hu0 HLu0]]]]].
+  pose proof (fst (reds_cumul wfΣ hInj hr ru0)) as cru0.
+  pose proof (conv_at wfΣ Γ hu cru cru0) as c.
+  constructor. exists u0, (canon P Γ u0). split; [exact Hx|]. split; [reflexivity|]. split.
+  - apply holds_pack; [exact Hc|exact wΓ|exact Hw| |].
+    + constructor. exists r, B. split; [split; assumption|]. split; [exact hr|exact ru0].
+    + unfold vdec, vdecode. rewrite Hx. f_equal. exact (canon_back wfΣ translated Γ _ _ _ _ _ _ FO hu0 HLu0).
+  - split; [exact c|]. split; [exact (snd (cumul_typing wfΣ _ _ _ _ _ c))|exact HLu0].
+Qed.
+
+Lemma env_ok_at P Γ : vctx_ok declarations P Γ -> wf_local Σ Γ -> LazyFrontEnv.env_ok declarations.
+Proof.
+  intros (Ed & Er & Γ0 & Δ & -> & Ec & _) wΓ. pose proof HS as (wfΣ & _ & translated).
+  exact (f_HE wfΣ translated Γ0 (wf_local_app_l _ _ _ wΓ)).
+Qed.
+
+Lemma typed_frag P Γ u A : vctx_ok declarations P Γ -> typing Σ Γ u A ->
+  LazyReflect.rfrag declarations (trans u) = true /\ LazyFrontTotal.fixok_at lvl declarations (trans u) = true.
+Proof.
+  intros Hc hu. pose proof HS as (wfΣ & _ & translated).
+  pose proof (pfrag_of' wfΣ translated hu) as pf. split; [exact (LazyFrontOk.pfrag_rfrag _ _ pf)|].
+  exact (proj2 (LazyFrontEnv.syn_clean _ (env_ok_at P Γ Hc (typing_wf_local hu)) lvl (trans u) 0
+    (LazyFrontOk.pfrag_tsyn _ _ pf) (LazyFrontEnv.below_top declarations (trans u)))).
+Qed.
+
+Lemma credex_canon P Γ u A : vctx_ok declarations P Γ -> typing Σ Γ u A ->
+  Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u)) ->
+  credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) (canon P Γ u) =
+  option_map (LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy 0) (tcredex declarations (trans u)).
+Proof.
+  intros Hc hu HL. destruct (tables_facts P Γ Hc (typing_wf_local hu)) as (HB & HA1 & HA2 & HI).
+  destruct (typed_frag P Γ u A Hc hu) as [Hr Hf].
+  exact (credex_ts declarations (vtbd P #|Γ|) _ _ lvl _ HB HA1 HA2 HI (trans u) Hr Hf HL).
+Qed.
+
+(** At the exit: the held term exposes its head ([whnf_s], no projected
+    cofixpoint at the bottom). *)
+Lemma vstep_exit P Γ w u A : typing Σ Γ u A -> holds P Γ w u -> ILLazyInv.is_thunk w = false ->
+  vstep P w = Some None ->
+  ∥ ∑ u0, holds P Γ w u0 × cumulSpec0 typing Σ Γ Conv u u0 A ×
+     (EngineSpec.whnf_s Σ Γ u0 × (vcofix_head Σ Γ u0 -> False)) ∥.
+Proof.
+  intros hu Hh Hnt Es. pose proof HS as (wfΣ & hInj & translated).
+  destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
+  pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc. destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
+  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  destruct (tcredex declarations (trans u0)) eqn:Et; cbn [option_map] in Es.
+  - destruct (ILLazyMachine.is_bot _); discriminate.
+  - destruct (holds_unpack HS Hh0) as (_ & Hw & _).
+    destruct (canon_whnf wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hu0 HL0 Hw Hnt Hx) as [Hnf].
+    constructor. exists u0. split; [exact Hh0|]. split; [exact c|]. split; [exact Hnf|].
+    intros ch. exact (cofix_head_fires wfΣ hInj translated Γ u0 A hu0 ch Et).
+Qed.
+
+(** The strict code of a typed term is scoped. *)
+Lemma canon_scoped P Γ u A : vctx_ok declarations P Γ -> typing Σ Γ u A ->
+  Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u)) ->
+  IL.iclosed 0 (canon P Γ u) = true /\ IL.ifix_ok (canon P Γ u) = true.
+Proof.
+  intros Hc hu HL. destruct (tables_facts P Γ Hc (typing_wf_local hu)) as (HB & _).
+  destruct (typed_frag P Γ u A Hc hu) as [_ Hf].
+  refine (let H := LazyFrontTotal.code_ok declarations (vtbd P #|Γ|) (fun _ => True) lvl LazyFront.strict_policy (trans u) 0 _ Hf in
+          conj (proj1 H) (proj1 (proj2 H))).
+  apply Forall_forall. intros l Hl. pose proof (proj1 (Forall_forall _ _) HL l Hl) as Hl'.
+  destruct l; cbn; auto.
+Qed.
+
+(** The forcing of the thunk of a typed term's code holds a reduct. *)
+Lemma thunk_holds P Γ u A w' : vctx_ok declarations P Γ -> typing Σ Γ u A ->
+  Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u)) ->
+  ILLazyMachine.force_val (vthunkc P (canon P Γ u)) = w' -> ILLazyMachine.is_bot w' = false ->
+  ILLazyInv.is_thunk w' = false /\ ∥ ∑ u2, holds P Γ w' u2 × cumulSpec0 typing Σ Γ Conv u u2 A ∥.
+Proof.
+  intros Hc hu HL Ew Hb. pose proof HS as (wfΣ & hInj & translated).
+  destruct (canon_scoped P Γ u A Hc hu HL) as [Hcl Hfx].
+  pose proof Hc as (Ed & Er & _). rewrite Ed in Er.
+  destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
+  unfold vthunkc, vthunk in Ew. cbn [ILLazyMachine.force_val] in Ew. rewrite Thunk.Thunk.force_delay in Ew. subst w'.
+  pose proof (ILLazySound.is_bot_false _ Hb) as Hne.
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ _ [] (LazyEngineProofs.link_ok (vp_P P)
+              (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) (vp_fuel P)) (Forall_nil _) Hcl Hfx Hne)
+    as (Hw & Hnt & Hdw).
+  split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
+  destruct (Hdw [] ILLazyDecode.tds_nil) as (U & HdU & HR).
+  replace (ILDecode.dsubst [] 0 (canon P Γ u)) with (canon P Γ u) in HR
+    by (unfold ILDecode.dsubst; rewrite IL.isubst_nil; symmetry; exact (canon_strip (decls := declarations) (vtbd P #|Γ|) LazyFront.strict_policy (trans u))).
+  rewrite Emr in HR.
+  destruct (holds_of_ired HS Hc hu HL Hw HdU HR) as [(u2 & Hh2 & _ & c)].
+  constructor. exists u2. split; [exact Hh2|exact c].
+Qed.
+
+(** A step: the next forced value holds a term convertible to the held one. *)
+Lemma vstep_next P Γ w u A w' : typing Σ Γ u A -> holds P Γ w u ->
+  vstep P w = Some (Some w') ->
+  ILLazyInv.is_thunk w' = false /\ ∥ ∑ u2, holds P Γ w' u2 × cumulSpec0 typing Σ Γ Conv u u2 A ∥.
+Proof.
+  intros hu Hh Es. pose proof HS as (wfΣ & hInj & translated).
+  destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
+  pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc.
+  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  destruct (tcredex declarations (trans u0)) as [T1|] eqn:Et; cbn [option_map] in Es; [|discriminate].
+  pose proof (tcredex_red1t declarations (trans_local Γ) _ _ Et) as step.
+  destruct (red1t_origin wfΣ hInj translated hu0 step) as (u1 & Eu1 & r1 & hu1).
+  assert (HL1 : Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u1))).
+  { rewrite Eu1. exact (tcredex_leaves declarations lvl _ _ _ HL0 Et). }
+  assert (Ecode : LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy 0 T1 = canon P Γ u1)
+    by (rewrite <- Eu1; reflexivity).
+  rewrite Ecode in Es.
+  destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val (vthunkc P (canon P Γ u1)))) eqn:Eb; [discriminate|].
+  injection Es as <-.
+  destruct (thunk_holds P Γ u1 A _ Hc hu1 HL1 eq_refl Eb) as [Hnt [(u2 & Hh2 & c2)]].
+  split; [exact Hnt|]. constructor. exists u2. split; [exact Hh2|].
+  pose proof (red1a_cumul wfΣ hInj Γ u0 u1 A hu0 r1) as c1.
+  pose proof (wf_local_closed_context (typing_wf_local hu)) as cl.
+  exact (cumul_Trans typing Σ Γ Conv _ _ _ A cl c (cumul_Trans typing Σ Γ Conv _ _ _ A cl c1 c2)).
 Qed.
 
 End Holds.
