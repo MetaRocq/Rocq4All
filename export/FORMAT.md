@@ -171,7 +171,8 @@ Therefore this dialect adds Rocq-only information in exactly two ways:
 It **never** adds an extra top-level key to a shared record. When a Lean reader reads a Rocq
 file, it skips the meta line and reads the shared records with their Lean meaning. It fails
 at the first Rocq-only tag, at the latest at the `univs` line. Future versions MUST follow the
-same rule.
+same rule. `pipeline/run_tests.sh` tests it against lean4export's own reader when Lean and
+lean4export are available (`pipeline/lean_reader.lean`).
 
 ## 6. Names
 
