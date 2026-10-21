@@ -1074,3 +1074,21 @@ then a corollary; no instance change needed.
   unfold1; see ValueEager.v's end comment: re-prove whnfc_holds,
   load_holds, inject/apply_holds, view_means/view_holds, the plug clauses
   and load_total at δ-off flags; the flex_head converters become live).
+- `whnf_idem` DONE without spec_env (`ValueIdem.whnfc_idem_nohs`, code
+  level; no instance change).  Spec v6.11 (`value_u`) merged; scratch
+  ascription with view_holds as the only Axiom passes (9.8 s).
+- `view_holds`: `ValueViewHolds.view_holds_c_nc` (every head but
+  HCoFix; rigid shapes `rigid_sort/ind/ctor/prod/clos/lam_rb`,
+  `lam_clos` via `beta_apply`).
+- **Instance change (in progress, approved pattern)**: `atom_view`'s
+  ACofix components' bodies become `vclos #|meta| (drop_lams #|meta| U)
+  []`, U the readback of the encoding's body argument.  Finding: the
+  encoding's closures `hole_lams k na (Iatom hole) (ts k body)` have
+  arity k+1 when the body is a λ, so apply with k args gives a Tpap
+  whose decode has the hole atom as a domain (no typed term's code);
+  counterexample `cofix f (n : nat) : Stream := Cons n (f (S n))`.
+  DEPARTURE cost: one readback per cofix-head view; the bodies' forced
+  state is not shared (kernel: FCLOS of the body).
+- Next (successor): the cofix case, `view_holds_c`, the ValueEager
+  view_holds clause (mirror → module converters), uncomment the
+  ascription, Print Assumptions; then LazyValueM.
