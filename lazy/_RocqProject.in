@@ -72,4 +72,5 @@ theories/ValueDriverCompleteA2.v
 theories/ValueDriverCompleteB.v
 theories/ValueDriverCompleteC.v
 theories/ValueDriverCompleteC2.v
+theories/ValueDriverCompleteC3.v
 theories/ValueDriverComplete.v
