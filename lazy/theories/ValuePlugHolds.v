@@ -311,8 +311,8 @@ Local Abbreviation twf P := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.
 Local Abbreviation origin := (vorigin (Σ := Σ) (declarations := declarations)).
 
 (** [case_of] gives the predicate and branch closures only under let-free
-    contexts (C4); [case_extra]: those contexts are let-free. *)
-Definition case_extra (ci : case_info) (p : predicate term) (brs : list (branch term))
+    contexts (C4); [case_letfree]: those contexts are let-free. *)
+Definition case_letfree (ci : case_info) (p : predicate term) (brs : list (branch term))
   (mdecl : mutual_inductive_body) (idecl : one_inductive_body) : Prop :=
   assumptions (case_predicate_context ci.(ci_ind) mdecl idecl p) /\
   forall i br cdecl, nth_error brs i = Some br -> nth_error idecl.(ind_ctors) i = Some cdecl ->
@@ -325,12 +325,12 @@ Proof.
   rewrite (holds_means P Γ v a Hv), IH. reflexivity.
 Qed.
 
-(** The decode of a case frame, from [case_of] and [case_extra]. *)
+(** The decode of a case frame, from [case_of] and [case_letfree]. *)
 Lemma case_frame_decode P Γ ci p x brs T mdecl idecl pars pinvs pred brs' ci_c pars_c pr_c brs_c rho es k X :
   vctx_ok declarations P Γ -> typing Σ Γ (tCase ci p x brs) T ->
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   pcase_of Σ declarations P Γ ci p brs mdecl idecl pars pinvs pred brs' ->
-  case_extra ci p brs mdecl idecl ->
+  case_letfree ci p brs mdecl idecl ->
   LazyReadback.trbws rho = Some es ->
   pred = Tclos (IL.Ilam vanon (IL.Icase ci_c pars_c pr_c (IL.Ictor 0) brs_c) (lams k pr_c)) rho ->
   #|p.(pcontext)| = S k ->
@@ -403,7 +403,7 @@ Qed.
 Lemma plug_case n P Γ ci p brs mdecl idecl pars pinvs pred brs' x0 B h C :
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   pcase_of Σ declarations P Γ ci p brs mdecl idecl pars pinvs pred brs' ->
-  case_extra ci p brs mdecl idecl ->
+  case_letfree ci p brs mdecl idecl ->
   origin P Γ x0 B h -> typing Σ Γ (tCase ci p x0 brs) C ->
   vframe_ok (declarations := declarations) P Γ (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs') ->
   is_bot (plug_frame n P (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs') h) = false ->
@@ -701,14 +701,14 @@ Local Abbreviation origin := (vorigin (Σ := Σ) (declarations := declarations))
 Local Abbreviation frames_of := (pframes_of Σ declarations).
 
 (** The extra facts at every case frame of a [frames_of] derivation. *)
-Fixpoint fr_extra {P Γ x K t} (D : frames_of P Γ x K t) {struct D} : Prop :=
+Fixpoint frames_letfree {P Γ x K t} (D : frames_of P Γ x K t) {struct D} : Prop :=
   match D with
   | pfr_nil => True
-  | pfr_app _ _ _ _ _ D' => fr_extra D'
-  | pfr_proj _ _ _ _ _ _ D' => fr_extra D'
-  | pfr_fix _ _ _ _ _ _ _ _ _ _ D' => fr_extra D'
+  | pfr_app _ _ _ _ _ D' => frames_letfree D'
+  | pfr_proj _ _ _ _ _ _ D' => frames_letfree D'
+  | pfr_fix _ _ _ _ _ _ _ _ _ _ D' => frames_letfree D'
   | pfr_case ci p brs mdecl idecl _ _ _ _ _ _ _ _ D' =>
-      case_extra ci p brs mdecl idecl /\ fr_extra D'
+      case_letfree ci p brs mdecl idecl /\ frames_letfree D'
   end.
 
 (** The inner terms of a typed [frames_of] are typed. *)
@@ -732,7 +732,7 @@ Qed.
 (** **The frame-by-frame plug.**  Any list of good frames, read through
     [frames_of], plugged on a value with an origin at the innermost term. *)
 Theorem vplug_frames_origin n P Γ : forall x K t (D : frames_of P Γ x K t) A h B v',
-  fr_extra D -> Forall (vframe_ok (declarations := declarations) P Γ) K -> typing Σ Γ t A ->
+  frames_letfree D -> Forall (vframe_ok (declarations := declarations) P Γ) K -> typing Σ Γ t A ->
   origin P Γ x B h -> vplug n P K h = Some v' -> ∥ origin P Γ t A v' ∥.
 Proof.
   pose proof HS as (wfΣ & _ & _).
@@ -740,22 +740,22 @@ Proof.
   destruct D as [|vs args K t Hvs D|p u pars s K t D|fixapp na sA sB A0 B0 f K t Hf D
     |ci p brs mdecl idecl pars pinvs pred brs' K t Hdecl Hco D]; cbn [vplug] in E.
   - injection E as <-. constructor. exact (origin_retype HS ht Ho).
-  - apply Forall_cons_iff in Hok as [_ Hok]. cbn [fr_extra] in Hx.
+  - apply Forall_cons_iff in Hok as [_ Hok]. cbn [frames_letfree] in Hx.
     destruct (is_bot (plug_frame n P (FApp vs) h)) eqn:Eb; [discriminate|].
     destruct (frames_sub_typing _ _ _ D A ht) as [(C & hC)].
     destruct (plug_app HS n P Γ vs args x B h C Hvs Ho hC Eb) as [Ho'].
     exact (IH _ _ _ D A _ C v' Hx Hok ht Ho' E).
-  - apply Forall_cons_iff in Hok as [Hp Hok]. cbn [fr_extra] in Hx.
+  - apply Forall_cons_iff in Hok as [Hp Hok]. cbn [frames_letfree] in Hx.
     destruct (is_bot (plug_frame n P (FProj p) h)) eqn:Eb; [discriminate|].
     destruct (frames_sub_typing _ _ _ D A ht) as [(C & hC)].
     destruct (plug_proj HS n P Γ p u pars s x B h C Ho hC Hp Eb) as [Ho'].
     exact (IH _ _ _ D A _ C v' Hx Hok ht Ho' E).
-  - apply Forall_cons_iff in Hok as [_ Hok]. cbn [fr_extra] in Hx.
+  - apply Forall_cons_iff in Hok as [_ Hok]. cbn [frames_letfree] in Hx.
     destruct (is_bot (plug_frame n P (FFix fixapp) h)) eqn:Eb; [discriminate|].
     destruct (frames_sub_typing _ _ _ D A ht) as [(C & hC)].
     destruct (plug_fix HS n P Γ fixapp na sA sB A0 B0 f x B h C Hf Ho hC Eb) as [Ho'].
     exact (IH _ _ _ D A _ C v' Hx Hok ht Ho' E).
-  - apply Forall_cons_iff in Hok as [Hc Hok]. cbn [fr_extra] in Hx. destruct Hx as [Hx0 Hx].
+  - apply Forall_cons_iff in Hok as [Hc Hok]. cbn [frames_letfree] in Hx. destruct Hx as [Hx0 Hx].
     destruct (is_bot (plug_frame n P (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs') h))
       eqn:Eb; [discriminate|].
     destruct (frames_sub_typing _ _ _ D A ht) as [(C & hC)].
@@ -780,10 +780,10 @@ Proof.
 Qed.
 
 (** **VL5' (v6.8), [plug_prefix_holds]**, for case frames with
-    [case_extra] (see [fr_extra]). *)
+    [case_letfree] (see [frames_letfree]). *)
 Theorem plug_prefix_holds_c : forall n P Γ v t h K1 K2 x t0' t1 A v',
   holds P Γ v t -> ValueWhnf.vwhnfc n P v = Some v -> vview P v = (h, K1 ++ K2) ->
-  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K1 t1), fr_extra D -> typing Σ Γ t1 A ->
+  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K1 t1), frames_letfree D -> typing Σ Γ t1 A ->
   vplug n P K1 x = Some v' -> ∥ origin P Γ t1 A v' ∥.
 Proof.
   intros n P Γ v t h K1 K2 x t0' t1 A v' Hh E Hv Hx D HD ht Ep. pose proof HS as (wfΣ & _ & _).
@@ -796,7 +796,7 @@ Qed.
 (** **VL5, [plug_holds]** ([K2 = []]). *)
 Theorem plug_holds_c : forall n P Γ v t h K x t0' t' A v',
   holds P Γ v t -> ValueWhnf.vwhnfc n P v = Some v -> vview P v = (h, K) ->
-  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K t'), fr_extra D -> typing Σ Γ t' A ->
+  holds P Γ x t0' -> forall (D : frames_of P Γ t0' K t'), frames_letfree D -> typing Σ Γ t' A ->
   vplug n P K x = Some v' -> ∥ origin P Γ t' A v' ∥.
 Proof.
   intros n P Γ v t h K x t0' t' A v' Hh E Hv. apply (plug_prefix_holds_c n P Γ v t h K []); [exact Hh|exact E|].

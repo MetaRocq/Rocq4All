@@ -142,9 +142,14 @@ Definition vsusp (c : IL.il) (env : list tvalue) : tvalue :=
   Tthunk (None, c, env)
     (Thunk.Thunk.delay (fun _ => whnf (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (vp_fuel P) (vlink (vp_fuel P) P0) c env)).
 
-(** A closure of [k] binders over a code in an environment. *)
+(** A closure of [k] binders over a code in an environment.  The body is
+    wrapped in [Iforce] (erased by [strip]) so that the machine's
+    [bind_nest] stops at the [k] binders: a body that is itself a λ (a
+    fixpoint body, a branch returning a function) would otherwise absorb
+    the arguments into one under-applied nest whose dummy domains no
+    typed term's code has (run 7, ValueClosHolds' finding). *)
 Definition vclos (k : nat) (c : IL.il) (env : list tvalue) : tvalue :=
-  match k with 0 => vsusp c env | _ => Tclos (lams k c) env end.
+  match k with 0 => vsusp c env | _ => Tclos (lams k (IL.Iforce c)) env end.
 
 Definition cons_app (args : list tvalue) (K : list (vframe tvalue)) : list (vframe tvalue) :=
   match args with [] => K | _ => FApp args :: K end.
