@@ -33,8 +33,19 @@ throughout the supported syntax, including binder types, bodies, application
 arguments, let-values and cast targets. Inference traverses the original
 terms and checks every cast target and operand. When a checked subterm enters
 an inferred type or local context, `direct_cast_view` removes its casts and
-flattens applications exposed by that removal. It constructs only Template
-syntax and does not recover annotations.
+flattens applications exposed by that removal. It also eta expands bare
+inductive and constructor heads through their declared telescopes. The view
+constructs only Template syntax and does not recover annotations.
+
+[`TemplateDirectCheckHeads.v`](TemplateDirectCheckHeads.v) validates head lookup
+and universe instances, then computes a Template eta view and its type.
+Constructor results restore mutual-block references and instantiate indices;
+local definitions are substituted while abstracting the inferred type.
+Telescope self-instantiation provides the argument certificates in the proof,
+without a runtime argument walk. Soundness uses the existing eta adaptations.
+The head completeness lemmas prove acceptance of declared inductives and
+constructors at consistent universe instances, including through
+`template_direct_infer_casts`.
 
 `template_direct_infer_casts_view_correct` proves that the checked view and
 its inferred type are exact erasures of typed annotated terms. Thus all calls
@@ -53,15 +64,19 @@ The validator's correctness is a proposition. Annotated witnesses occur only
 in squashed proofs and disappear from the extracted entry points.
 
 This remains a fragment: `None` also covers unsupported constructors and
-noncanonical applications. General completeness, adaptations for bare
-inductive/constructor heads, cases,
-projections, recursive blocks, primitives, and migration of environment
+noncanonical applications. General completeness, cases, projections,
+recursive blocks, primitives, and migration of environment
 checking are pending. The existing recovery-based pipeline remains in use.
 Regressions in [`TemplateDirectCheckTests.v`](TemplateDirectCheckTests.v)
 exercise the public total interfaces, binders, dependent substitution and
 nested checked casts, including invalid casts whose erasure would be typable.
 [`TemplateDirectCheckUniverseTests.v`](TemplateDirectCheckUniverseTests.v)
 covers constant lookup, universe substitution and instance rejection.
+[`TemplateDirectCheckHeadTests.v`](TemplateDirectCheckHeadTests.v) exercises
+head telescopes with local definitions, indexed constructor results,
+dependent applications and substitution of higher-order heads, checked
+casts and binder types, as well as rejected lookups, universe
+instances and ill-typed applications.
 
 ### Conversion
 
