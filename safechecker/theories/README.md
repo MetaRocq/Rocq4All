@@ -58,7 +58,19 @@ parameter correctness in the proof. No runtime argument recovery is needed.
 the exposed record head. The view traverses the scrutinee, so dependent field
 types use its checked view even when the original scrutinee contains casts.
 
-`template_direct_infer_casts_view_correct` proves that the checked view and
+[`TemplateDirectCheckRecursive.v`](TemplateDirectCheckRecursive.v) checks
+fix/cofix declarations in two passes: all types are sorted and checked for
+binder relevance before bodies are checked in the mutual recursive context.
+Only then does it call a Template-only guard oracle covering the kernel's
+syntactic block restrictions and termination/productivity conditions.
+`direct_recursive_correct` proves soundness and definedness for arbitrary raw
+blocks under the oracle's soundness specification. No annotated block is
+constructed at runtime. `template_direct_infer_terms` is the structural checker
+parameterized by this oracle; `infer_template_direct_guarded` exposes its total
+option interface through `direct_guarded_certificate`. The older
+`template_direct_infer_casts` interface uses an always-rejecting guard.
+
+`template_direct_infer_terms_view_correct` proves that the checked view and
 its inferred type are exact erasures of typed annotated terms. Thus all calls
 to conversion and head exposure retain the existing certified interface.
 `direct_cast_view_adaptation` then supplies subject soundness up to
@@ -75,8 +87,11 @@ The validator's correctness is a proposition. Annotated witnesses occur only
 in squashed proofs and disappear from the extracted entry points.
 
 This remains a fragment: `None` also covers unsupported constructors and
-noncanonical applications. General completeness, cases, recursive blocks,
-primitives, and migration of environment checking are pending. The existing recovery-based pipeline remains in use.
+noncanonical applications. General completeness, cases, a concrete certified
+Template guard, and migration of environment checking are pending. Primitive
+typing is disabled in the current PCUIC specification, so the checker rejects
+primitive literals and arrays. The existing recovery-based pipeline remains
+in use.
 Regressions in [`TemplateDirectCheckTests.v`](TemplateDirectCheckTests.v)
 exercise the public total interfaces, binders, dependent substitution and
 nested checked casts, including invalid casts whose erasure would be typable.
@@ -91,6 +106,12 @@ instances and ill-typed applications.
 covers parameter substitution, dependent fields, casted scrutinees, reduction
 of inferred record types and projections under binders. It also checks rejection
 of invalid scrutinees, record identities, parameter counts and metadata.
+
+[`TemplateDirectCheckRecursiveTests.v`](TemplateDirectCheckRecursiveTests.v)
+covers mutual-context typing, fix/cofix oracle dispatch, selection bounds,
+empty blocks, and malformed declarations/bodies. Its successful examples use
+an explicitly uncertified test oracle to exercise the pipeline; rejection of
+malformed blocks is tested independently of the oracle.
 
 ### Conversion
 
