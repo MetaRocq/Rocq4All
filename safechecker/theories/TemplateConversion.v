@@ -296,6 +296,32 @@ Fixpoint template_syntax_equal (fuel : nat) (x y : T.term) {struct fuel} : bool 
 End TemplateSyntacticComparison.
 Import TemplateSyntacticComparison.
 
+(** The type of a term that can be read off its head, without a recursive
+    call: a variable, a sort, a cast, a global reference, a recursive block,
+    or a match that stores its indices. *)
+Definition template_immediate_type Σ (Γ : E.context) (t : T.term) : option T.term :=
+ match t with
+ | T.tRel k => option_map (fun d => T.lift (S k) 0 d.(B.decl_type)) (nth_error Γ k)
+ | T.tSort s => Some (T.tSort (Sort.super s))
+ | T.tCast _ _ A => Some A
+ | T.tConst kn inst =>
+   let* d := template_lookup Σ kn in
+   match d with E.ConstantDecl cb => Some (subst_instance inst cb.(E.cst_type)) | _ => None end
+ | T.tInd ind inst =>
+   let* (_,id) := template_inductive Σ ind in Some (subst_instance inst id.(E.ind_type))
+ | T.tConstruct ind k inst =>
+   let* (md,cd) := template_constructor Σ ind k in Some (template_constructor_type ind inst md cd)
+ | T.tCase ci p c _ =>
+   match p.(T.pinvert) with
+   | Some indices =>
+     let* (md,id) := template_inductive Σ ci.(ci_ind) in
+     template_motive_application ci md id p indices c
+   | None => None
+   end
+ | T.tFix ds idx | T.tCoFix ds idx => option_map B.dtype (nth_error ds idx)
+ | _ => None
+ end.
+
 (** A declared projection type already substitutes preceding fields by
     projections and expands parameter lets. Instantiation needs only the
     scrutinee and the parameters exposed by its inferred type. *)

@@ -370,6 +370,17 @@ Proof.
   destruct B; try reflexivity. apply ih.
 Qed.
 
+(** A recursive block's type is the selected declaration's. *)
+Lemma template_immediate_trans_fix declarations Γ ds idx d :
+  nth_error ds idx = Some d ->
+  template_immediate_type declarations (trans_local Γ) (trans (tFix ds idx)) = Some (trans d.(dtype)).
+Proof. intro selected. rw /template_immediate_type /= nth_error_map selected. reflexivity. Qed.
+
+Lemma template_immediate_trans_cofix declarations Γ ds idx d :
+  nth_error ds idx = Some d ->
+  template_immediate_type declarations (trans_local Γ) (trans (tCoFix ds idx)) = Some (trans d.(dtype)).
+Proof. intro selected. rw /template_immediate_type /= nth_error_map selected. reflexivity. Qed.
+
 Section Reader.
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
 Local Abbreviation infer := (template_infer declarations universes).
@@ -1130,6 +1141,12 @@ Definition template_reader_complete {cf : checker_flags} (Σ : global_env_ext)
     eventually (fun fuel => template_infer declarations universes fuel
       (trans_local Γ) (trans t) = Some (trans C))}.
 
+(** A head whose type is read without recursion has it read exactly. *)
+Definition template_immediate_complete {cf : checker_flags} (Σ : global_env_ext)
+  declarations Γ t : Type :=
+  {C : term & (typing Σ Γ t C) *
+    (template_immediate_type declarations (trans_local Γ) (trans t) = Some (trans C))}.
+
 Definition template_sort_complete {cf : checker_flags} (Σ : global_env_ext)
   declarations universes Γ A : Type :=
   {s : sort & (typing Σ Γ A (tSort s)) *
@@ -1174,6 +1191,44 @@ Proof.
     exists (S bound). intros [|fuel] enough; [lia|].
     destruct (complete fuel ltac:(lia)) as [read exposed].
     rw template_sort_next read exposed. reflexivity.
+Qed.
+
+Theorem template_rel_immediate_complete declarations {Γ i A}
+  (typed : typing Σ Γ (tRel i) A) :
+  template_immediate_complete Σ declarations Γ (tRel i).
+Proof.
+  destruct (template_typed_rel_lookup typed) as [d selected].
+  exists (lift (S i) 0 d.(decl_type)). split.
+  - eapply template_source_head_typing; [exact wfΣ|exact typed|]. now constructor.
+  - change (option_map (fun d => Ast.lift (S i) 0 d.(TemplateBasicAst.decl_type))
+      (nth_error (trans_local Γ) i) = Some (trans (lift (S i) 0 d.(decl_type)))).
+    rw /trans_local nth_error_map selected /= /trans_decl /= TemplateConversionTranslation.trans_lift. reflexivity.
+Qed.
+
+Theorem template_sort_immediate_complete declarations {Γ s A}
+  (typed : typing Σ Γ (tSort s) A) :
+  template_immediate_complete Σ declarations Γ (tSort s).
+Proof.
+  exists (tSort (Sort.super s)). split; [|reflexivity].
+  eapply template_source_head_typing; [exact wfΣ|exact typed|constructor].
+Qed.
+
+Theorem template_fix_immediate_complete declarations {Γ ds idx A}
+  (typed : typing Σ Γ (tFix ds idx) A) :
+  template_immediate_complete Σ declarations Γ (tFix ds idx).
+Proof.
+  destruct (inversion_tFix typed) as [d [context [guard [selected rest]]]].
+  exists d.(dtype). split; [|exact (template_immediate_trans_fix declarations Γ ds idx d selected)].
+  eapply template_source_head_typing; [exact wfΣ|exact typed|]. now constructor.
+Qed.
+
+Theorem template_cofix_immediate_complete declarations {Γ ds idx A}
+  (typed : typing Σ Γ (tCoFix ds idx) A) :
+  template_immediate_complete Σ declarations Γ (tCoFix ds idx).
+Proof.
+  destruct (inversion_tCoFix typed) as [d [context [guard [selected rest]]]].
+  exists d.(dtype). split; [|exact (template_immediate_trans_cofix declarations Γ ds idx d selected)].
+  eapply template_source_head_typing; [exact wfΣ|exact typed|]. now constructor.
 Qed.
 
 Theorem template_rel_reader_complete declarations universes {Γ i A}
@@ -1410,6 +1465,19 @@ Proof.
   eapply template_source_head_typing; [exact wfΣ|exact typed|]. now constructor.
 Qed.
 
+Theorem template_constant_immediate_complete {Γ kn inst A}
+  (typed : typing Σ Γ (tConst kn inst) A) :
+  template_immediate_complete Σ declarations Γ (tConst kn inst).
+Proof.
+  destruct (typing_head_chain typed) as [C [head chain]]. depelim head.
+  match goal with declared : declared_constant _ _ ?cb |- _ =>
+    exists (subst_instance inst cb.(cst_type)); split;
+      [eapply template_source_head_typing; [exact wfΣ|exact typed|]; now constructor|];
+    rw /template_immediate_type /= (template_declared_constant _ _ declared); cbn;
+    now rw trans_subst_instance
+  end.
+Qed.
+
 Theorem template_constant_reader_complete universes {Γ kn inst A}
   (typed : typing Σ Γ (tConst kn inst) A) :
   template_reader_complete Σ declarations universes Γ (tConst kn inst).
@@ -1511,6 +1579,16 @@ Lemma template_infer_bare_inductive universes n Γ ind inst md id :
 Proof.
   intro declared. destruct (template_declared_inductive declared) as [rmd [rid [[block body] lookup]]].
   rw template_infer_next /template_infer_step /= lookup /=.
+  rw (template_translated_inductive_type _ _ _ _ _ _ body) trans_subst_instance. reflexivity.
+Qed.
+
+Lemma template_immediate_bare_inductive Γ ind inst md id :
+  declared_inductive Σ ind md id ->
+  template_immediate_type declarations (trans_local Γ) (Ast.tInd ind inst) =
+    Some (trans (subst_instance inst id.(ind_type))).
+Proof.
+  intro declared. destruct (template_declared_inductive declared) as [rmd [rid [[block body] lookup]]].
+  rw /template_immediate_type /= lookup /=.
   rw (template_translated_inductive_type _ _ _ _ _ _ body) trans_subst_instance. reflexivity.
 Qed.
 
@@ -1776,6 +1854,18 @@ Proof.
   destruct (template_infer_constructor_spine wfΣ translated universes n Γ ind k inst args md id cd declared)
     as [raw [block read]].
   rw (template_constructor_type_restored ind inst md raw cd block consistent) in read. exact read.
+Qed.
+
+Theorem template_immediate_constructor_type Γ ind k inst md id cd :
+  declared_constructor Σ (ind,k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) inst ->
+  template_immediate_type declarations (trans_local Γ) (Ast.tConstruct ind k inst) =
+    Some (trans (subst_instance inst cd.(cstr_type))).
+Proof.
+  intros declared consistent.
+  destruct (template_declared_constructor wfΣ translated declared) as [raw [block lookup]].
+  rw /template_immediate_type /= lookup.
+  rw (template_constructor_type_restored ind inst md raw cd block consistent). reflexivity.
 Qed.
 End ConstructorReader.
 End TemplateConversionBlock.
@@ -2457,6 +2547,26 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
 
 (** The reader instantiates the motive at the indices the match stores, so a
     typed match is read in one step with no recursive premise. *)
+Theorem template_case_immediate_complete {Γ ci p c brs T}
+  (typed : typing Σ Γ (tCase ci p c brs) T) :
+  template_immediate_complete Σ declarations Γ (tCase ci p c brs).
+Proof.
+  destruct (ComputationalSoundness.annotated_case_parts typed)
+    as [ps [md [id [declared [returned [scrutinee [side branches]]]]]]].
+  destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup]]].
+  destruct (template_case_motive_sound wfΣ declared returned scrutinee side block body)
+    as [R [computed converted]].
+  pose proof (sorted := case_type_sorting (wfΣ := wfΣ) declared returned side scrutinee).
+  exists R. split.
+  - eapply type_Cumul.
+    + exact (type_Case Σ Γ ci p c brs p.(pindices) ps md id declared returned scrutinee side branches sorted).
+    + exact (cumul_typing wfΣ _ Conv _ _ _ converted).2.
+    + exact converted.
+  - rw /template_immediate_type /=.
+    try change (Ast.pinvert (template_erased_predicate p)) with (Some (map trans p.(pindices))).
+    rw lookup. exact computed.
+Qed.
+
 Theorem template_case_reader_complete {Γ ci p c brs T}
   (typed : typing Σ Γ (tCase ci p c brs) T) :
   template_reader_complete Σ declarations universes Γ (tCase ci p c brs).

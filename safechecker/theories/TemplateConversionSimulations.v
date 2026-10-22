@@ -309,6 +309,24 @@ Proof.
 Qed.
 End TelescopeTyping.
 
+(** A typed telescope instance computes its result type, convertible to the
+    substituted conclusion. *)
+Theorem template_source_telescope_typed {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  Γ tel s T args (arguments : ctx_inst (typing Σ) Γ args (List.rev tel))
+  (sorted : typing Σ Γ (it_mkProd_or_LetIn tel s T) (tSort (it_sort_of_prod tel s))) :
+  {C : term & cumulSpec0 typing Σ Γ Conv C (subst0 (ctx_inst_sub arguments) T) (tSort s) *
+    (template_source_telescope (List.rev tel) s T [] args = Some C)}.
+Proof.
+  pose proof (made := ctx_inst_sub_spec arguments).
+  destruct (template_source_telescope_total (List.rev tel) s T [] args _ made) as [C computed].
+  exists C. split; [|exact computed].
+  apply (template_source_telescope_conversion wfΣ (List.rev tel) s T [] args _ C Γ).
+  - now rw subst_telescope_empty.
+  - exact made.
+  - exact computed.
+  - now rw rev_involutive subst_empty.
+Qed.
+
 Theorem template_apply_type_typed_with_result {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   declarations universes Γ tel s T args (arguments : ctx_inst (typing Σ) Γ args (List.rev tel))
   (sorted : typing Σ Γ (it_mkProd_or_LetIn tel s T) (tSort (it_sort_of_prod tel s))) :
