@@ -658,6 +658,13 @@ val ctx_leaves :
 
 val leaves_at : int -> E.global_declarations -> int -> T.term -> leaf list
 
+val ctx_leaves_acc :
+  (int -> T.term -> leaf list -> leaf list) -> int -> (aname * T.term option)
+  list -> leaf list -> leaf list
+
+val leaves_acc :
+  int -> E.global_declarations -> int -> T.term -> leaf list -> leaf list
+
 val dummy_ind : inductive
 
 val dummy_proj : projection
@@ -751,6 +758,8 @@ type cstate = { cs_seen : latom aset; cs_out : (latom * T.term option) list;
                 cs_st : lstate }
 
 val cs_done : cstate -> bool
+
+val body_leaves : E.global_declarations -> int -> T.term option -> leaf list
 
 val closure_step :
   E.global_declarations -> E.context -> int -> cstate -> cstate

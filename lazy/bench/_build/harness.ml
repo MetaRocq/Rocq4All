@@ -107,7 +107,7 @@ let lazy_engine_split st =
     let r = timed n sigma g t in
     let lvl = LazyFront.front_level sigma in
     let t0 = now () in
-    ignore (Sys.opaque_identity (LazyFront.leaves_at lvl sigma 0 t));
+    ignore (Sys.opaque_identity (LazyFront.leaves_at lvl sigma (Fuel.nat 0) t));
     let t1 = now () in
     ignore (Sys.opaque_identity (LazyFront.closure n sigma g lvl t));
     let t2 = now () in
@@ -116,7 +116,7 @@ let lazy_engine_split st =
     (match LazyEngine.reduce_front n sigma g t with
      | Some p ->
          let t3 = now () in
-         ignore (Sys.opaque_identity (LazyFront.trans_at sigma p.LazyFront.lp_tb lvl LazyFront.lazy_policy 0 t));
+         ignore (Sys.opaque_identity (LazyFront.trans_at sigma p.LazyFront.lp_tb lvl LazyFront.lazy_policy (Fuel.nat 0) t));
          st.goal <- st.goal +. (now () -. t3)
      | None -> ());
     r
@@ -161,17 +161,17 @@ let run_side side (p : BenchProblems.problem) fuel st =
   | "elazy0" -> BenchAll.run_engine BenchAll.lazy_engine p fuel
   | "elazysplit" -> BenchAll.run_engine (lazy_engine_split st) p fuel
   | "elazyskip" -> BenchAll.run_engine (BenchAll.skip_engine (lazy_engine_timed st)) p fuel
-  | "evalue" -> v4_timed 0 st p fuel
-  | "evalue-eager" -> v4_timed 1 st p fuel
-  | "evalue-on" -> v4_timed 2 st p fuel
-  | "evalue0" -> BenchAll.run_v4 0 p fuel
-  | "evalue-eager0" -> BenchAll.run_v4 1 p fuel
+  | "evalue" -> v4_timed (Fuel.nat 0) st p fuel
+  | "evalue-eager" -> v4_timed (Fuel.nat 1) st p fuel
+  | "evalue-on" -> v4_timed (Fuel.nat 2) st p fuel
+  | "evalue0" -> BenchAll.run_v4 (Fuel.nat 0) p fuel
+  | "evalue-eager0" -> BenchAll.run_v4 (Fuel.nat 1) p fuel
   | "evproto" -> value_timed false st p fuel
   | "evproto-eager" -> value_timed true st p fuel
   | "vlazy" -> vb_lazy_timed 0 st p fuel
   | "veager" -> vb_eager_timed 1 st p fuel
-  | "vlazy0" -> BenchAll.run_vb 0 p fuel
-  | "veager0" -> BenchAll.run_vb 1 p fuel
+  | "vlazy0" -> BenchAll.run_vb (Fuel.nat 0) p fuel
+  | "veager0" -> BenchAll.run_vb (Fuel.nat 1) p fuel
   | s -> failwith ("unknown side " ^ s)
 
 let verdict = function

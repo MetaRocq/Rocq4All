@@ -32,109 +32,6 @@ module E = Env
 
 module B = TemplateBasicAst
 
-(** val ctx_leaves_acc :
-    (int -> T.term -> leaf list -> leaf list) -> int -> (aname * T.term
-    option) list -> leaf list -> leaf list **)
-
-let rec ctx_leaves_acc f np ctx acc =
-  match ctx with
-  | [] -> acc
-  | p :: ctx' ->
-    let (_, o) = p in
-    (match o with
-     | Some b -> f ((+) (length ctx') np) b (ctx_leaves_acc f np ctx' acc)
-     | None -> ctx_leaves_acc f np ctx' acc)
-
-(** val leaves_acc :
-    int -> E.global_declarations -> int -> T.term -> leaf list -> leaf list **)
-
-let rec leaves_acc lvl _UU03a3_ =
-  let rec lv d t0 acc =
-    match t0 with
-    | T.Rocq_tRel k ->
-      if (fun (n : int) (m : int) -> n < m) k d
-      then acc
-      else (Latom (AHyp (sub k d))) :: acc
-    | T.Rocq_tSort s -> (Latom (ASort s)) :: acc
-    | T.Rocq_tCast (t1, _, _) -> lv d t1 acc
-    | T.Rocq_tProd (_, a, b) -> lv d a (lv (Stdlib.Int.succ d) b acc)
-    | T.Rocq_tLambda (_, a, b) -> lv d a (lv (Stdlib.Int.succ d) b acc)
-    | T.Rocq_tLetIn (_, b, a, t1) ->
-      lv d b (lv d a (lv (Stdlib.Int.succ d) t1 acc))
-    | T.Rocq_tApp (f, args) ->
-      lv d f
-        (let rec go = function
-         | [] -> acc
-         | a :: l' -> lv d a (go l')
-         in go args)
-    | T.Rocq_tConst (c, u) -> (Latom (AConst (c, u))) :: acc
-    | T.Rocq_tInd (i, u) -> (Latom (AInd (i, u))) :: acc
-    | T.Rocq_tConstruct (i, k, u) ->
-      (Lctor (i, k, u)) :: ((Lind (i, false)) :: acc)
-    | T.Rocq_tCase (ci, p, c, brs) ->
-      let cv = case_view (Obj.magic _UU03a3_) ci (Obj.magic p) (Obj.magic brs)
-      in
-      let tail =
-        match cv with
-        | Some ctxs ->
-          ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
-             (fun _ -> Lbad :: acc)
-             (fun l ->
-             fold_right (fun ctx acc0 ->
-               ctx_leaves_acc (leaves_acc l _UU03a3_)
-                 ((+) (length (T.pparams p))
-                   (length (case_indices (Obj.magic p))))
-                 (Obj.magic ctx) acc0)
-               acc ctxs)
-             lvl)
-        | None -> acc
-      in
-      let tail0 =
-        let rec gob = function
-        | [] -> tail
-        | br :: bs' ->
-          lv ((+) (length (T.bcontext br)) d) (T.bbody br) (gob bs')
-        in gob brs
-      in
-      let tail1 =
-        lv ((+) (length (T.pcontext p)) d) (T.preturn p) (lv d c tail0)
-      in
-      let tail2 =
-        match T.pinvert p with
-        | Some l ->
-          let rec go = function
-          | [] -> tail1
-          | a :: l' -> lv d a (go l')
-          in go l
-        | None -> tail1
-      in
-      (Lind (ci.ci_ind, (is_frozen cv))) :: ((Linst ((T.puinst p),
-      (ninv (Obj.magic p)))) :: (let rec go = function
-                                 | [] -> tail2
-                                 | a :: l' -> lv d a (go l')
-                                 in go (T.pparams p)))
-    | T.Rocq_tProj (p, c) ->
-      (Lproj p) :: ((Lind (p.proj_ind, false)) :: (lv d c acc))
-    | T.Rocq_tFix (mfix, _) ->
-      let n = length mfix in
-      let rec go = function
-      | [] -> acc
-      | df :: l' ->
-        lv d (B.dtype (Obj.magic df))
-          (lv ((+) n d) (B.dbody (Obj.magic df)) (go l'))
-      in go mfix
-    | T.Rocq_tCoFix (mfix, i) ->
-      let n = length mfix in
-      (Latom (ACofix ((cofix_meta (Obj.magic mfix)), i))) :: ((Latom
-      AHole) :: (let rec go = function
-                 | [] -> acc
-                 | df :: l' ->
-                   lv d (B.dtype (Obj.magic df))
-                     (lv ((+) n d) (B.dbody (Obj.magic df)) (go l'))
-                 in go mfix))
-    | _ -> Lbad :: acc
-  in lv
-
 (** val ctx_depth : int **)
 
 let ctx_depth =
@@ -257,12 +154,13 @@ let child_atoms ls =
 let atom_children _UU03a3_ _UU0393_ lvl c =
   let b = atom_body (Obj.magic _UU03a3_) _UU0393_ c in
   let ls0 =
-    fold_right (fun t0 acc -> leaves_acc lvl _UU03a3_ ctx_depth t0 acc) []
+    fold_right (fun t0 acc ->
+      leaves_acc lvl (Obj.magic _UU03a3_) ctx_depth (Obj.magic t0) acc) []
       (atom_type_terms _UU03a3_ c)
   in
   let ls =
     match b with
-    | Some v -> leaves_acc lvl _UU03a3_ 0 (Obj.magic v) ls0
+    | Some v -> leaves_acc lvl (Obj.magic _UU03a3_) 0 v ls0
     | None -> ls0
   in
   ((Obj.magic b), ls)
@@ -297,7 +195,8 @@ let vclosure_step _UU03a3_ _UU0393_ lvl s =
 
 let vclosure p _UU03a3_ _UU0393_ lvl goals =
   let ls =
-    fold_right (fun t0 acc -> leaves_acc lvl _UU03a3_ 0 t0 acc) [] goals
+    fold_right (fun t0 acc ->
+      leaves_acc lvl (Obj.magic _UU03a3_) 0 (Obj.magic t0) acc) [] goals
   in
   let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
     (child_atoms ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
@@ -379,7 +278,8 @@ let leaf_in p l =
 
 let vinject p n env t0 =
   let d = length env in
-  if forallb (leaf_in p) (leaves_acc p.vp_lvl p.vp__UU03a3_ d t0 [])
+  if forallb (leaf_in p)
+       (leaves_acc p.vp_lvl (Obj.magic p.vp__UU03a3_) d (Obj.magic t0) [])
   then Some
          (mkthunk p.vp_F p.vp_mr n p.vp_G
            (trans_at (Obj.magic p.vp__UU03a3_) p.vp_tb p.vp_lvl lazy_policy d

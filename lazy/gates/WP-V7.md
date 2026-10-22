@@ -246,3 +246,45 @@ TemplateUnboundedChecker, TemplateQuoteCheck, two test files, and 20 completenes
 pipeline: Driver.v, Inputs.v, main.ml, run_tests.sh, Makefile; top Makefile.  lazy/bench: BenchAll.v,
 BenchExtract.v, gen_unary.py (new), harness.ml, build_harness.sh, run.sh, Makefile, results/v7-*.tsv.
 lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).
+
+## 10. Fix 1 (§6.1 cause 1): the linear leaves walk (branch `lv-V7-front`)
+
+**Change.**  `LazyFront.closure` and `closure_step` run `leaves_acc` (the prototype's accumulator walk, moved
+from ValueEngine.v into LazyFront.v; ValueEngine uses it from there) through `body_leaves`; `leaves_at` stays the
+specification everywhere else.  The prototype's copy was *not* `leaves_at` with an accumulator: its cofixpoint
+case dropped the `ACofix j` leaves (`j < #|mfix|`) that `leaves_at` emits (the "V3 lemma" cited in ValueEngine's
+header did not hold for it).  `leaves_acc` now emits them (`map … (seq 0 n) ++ …`, linear), so the prototype's
+`vload` also gets those atoms (they were missing from its tables; evalue on cofix rows not re-measured).
+**Proofs** (LazyFrontFacts.v): `leaves_acc_app : leaves_acc lvl Σ d t acc = leaves_at lvl Σ d t ++ acc`
+(induction on the level, then `ast_ind`; per-constructor unfolding lemmas `la_app/la_fix/la_cofix/la_case`),
+`leaves_acc_nil`, `body_leaves_eq`, and `closure_step0` (the old `closure_step`, with `leaves_at`) with
+`closure_step_eq : closure_step Σ Γ lvl s = closure_step0 Σ Γ lvl s`.  The front-end proofs that unfolded
+`closure_step` (LazyFrontFacts/Total: 12 sites) now `rewrite closure_step_eq; unfold closure_step0`; those that
+unfolded `closure` (Facts/Total/Ok: 4 sites) add `rewrite leaves_acc_nil`.  No other file changes; no
+statement change outside these internal lemmas; fuel and search bound untouched.
+
+**Assumptions** (Print Assumptions probe over this branch's lazy build and pipeline/Driver.v, sorted
+names compared with §2's list): `template_direct_verdict_lazy/_eager`, `template_direct_verdict_block_lazy/_eager`,
+`lazy_comparator_answer`/`eager_comparator_answer`: 36 each, exactly §2's 36; `run_checker_sprop_lazy/_eager` =
+`run_checker_sprop`, `run_checker_prop_lazy/_eager`: 41 each (§2's 40 + `infinite_fuel`), unchanged.  No
+`Admitted`/axiom added.  Build: MetaRocq `.vo` read-only from ../Rocq4All-v7 (absolute `-R`, WP-V6a §9 recipe);
+clean `lazy/` build 3:09 before, full rebuild after exit 0.
+
+**Measurements** (single runs, `harness run ROW SIDE 1`, machine shared with another executor's benchmark,
+load average ≈7; ms; load = `reduce_front`, the prototype's for evalue):
+
+| row | side | load before | load after | total before | total after |
+|---|---|---|---|---|---|
+| mul100 | vlazy | 1071.6 | 9.7 | 3607.0 | 2465.2 |
+| kchain20k | vlazy | 8348.1 | 15.7 | 8389.7 | 48.2 |
+| mul100 | veager | (1071, §6) | 10.2 | – | 2469.2 |
+| kchain20k | veager | (7495, §6) | 15.0 | – | 42.7 |
+| mul100 | evalue | – | 10.0 | – | 26.6 |
+| kchain20k | evalue | – | 14.9 | – | 44.8 |
+
+The verified load is now the prototype's (mul100 9.7 vs 10.0, kchain20k 15.7 vs 14.9); kchain20k's total is
+within 10% of evalue; mul100's remaining time is the run phase (§6.1 cause 2, the readbacks).  perf
+(`harness prof kchain20k vlazy 20`, dwarf-less `-g`): `Datatypes.app` no longer appears; the front end's
+remaining symbols (`LazyFront.map`, `st_leaf`, `tr`, `lv`) are ≈1% each, no other quadratic list pattern in the
+load path (the samples are GC and the run's `IL.isubst`/`IL.strip`).  The bench extraction (`extracted/`) and
+`_build/` (harness) were regenerated on this branch.
