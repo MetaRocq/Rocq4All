@@ -232,7 +232,7 @@ Definition quot_case (qi : inductive) (us : Instance.t) (pars : list term) (self
     (preturn c body : term) : term :=
   tCase {| ci_ind := qi; ci_npar := 2; ci_relevance := Relevant |}
     {| puinst := us; pparams := pars; pcontext := [with_relevance (named "q") selfrel];
-       preturn := preturn; pinvert := None |} c
+       preturn := preturn; pinvert := Some [] |} c
     [{| bcontext := [with_relevance (named "a") selfrel]; bbody := body |}].
 
 Definition quot_lift_body (u : Sort.t) (qi : inductive) (us : Instance.t) (ty : term) : term :=

@@ -81,11 +81,15 @@ point it at `run.sh` (same arguments, same exit codes).
   elimination permissions, and record projections are reconstructed. Constructor
   parameters take the shared parameter context's names and types; where Lean's
   types differ (convertibly, e.g. `id Type` for `Type`), a certificate in
-  `LeanDirectCtorParams` makes the checker verify the conversion.
+  `LeanDirectCtorParams` makes the checker verify the conversion. Record
+  projection types follow Rocq's convention: they live under the parameters
+  and the record, with earlier fields as its projections.
 * Recursors become Template eliminations, with a fixpoint for recursive
   families. Their exported computation rules supply branch bodies. The complete
   constructed definition must check at the exported recursor type. Recursors
-  are definitions, never imported as axioms.
+  are definitions, never imported as axioms. Every match the importer builds
+  (for recursors, projection fallbacks and quotients) carries its scrutinee's
+  indices.
 * Eta records use projections when interpreting their recursors; empty records
   need no projection. Indexed singleton propositions whose constructor indices
   permute their data fields can instantiate a branch directly from the indices.
@@ -150,6 +154,19 @@ when both import, the same Template environment, except for:
    the checker at `--fuel 1000000` (fuel exhaustion was a rejection); here the
    translation and the checker run until they finish.  A stack overflow is
    `DECLINED` (2) in both.
+
+The translation follows the old importer's last version (commit `a54f9682a`),
+including its constructor parameters, projection types and match indices; the
+differential runs below were made against the version before it (`72a514d9e`).
+The old importer's last version checked with the direct kernel checker
+(`check_template_kernel_environment`) by default and with the bounded checker
+under `METALEAN_CHECKER=bounded`. Here the bounded checker, at an unbounded
+fuel, is the only one: it is the checker of `unified_main_bounded_sound`,
+whose certificate relates the checked environment to the imported one
+declaration by declaration; the direct checker's soundness theorem
+(`check_template_kernel_environment_sound`) has no such relation. The
+translation's match indices are what the direct checker needs; the bounded
+checker reconstructs them, as it does record projection types.
 
 ## Tests
 
