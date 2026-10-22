@@ -143,3 +143,4 @@ template-rocq/_TemplateRocqProject
 template-rocq/_PluginProject
 template-rocq/_RocqProject
 /setmodel/_RocqProject
+/setmodel/checker/_RocqProject
