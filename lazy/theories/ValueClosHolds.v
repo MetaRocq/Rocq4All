@@ -142,12 +142,12 @@ Proof.
 Qed.
 
 Section Fresh.
-Variables (decls : Ast.Env.global_declarations) (HE : LazyFrontEnv.env_ok decls) (T : LazyFront.tables) (ng D lvl : nat).
+Variables (decls : Ast.Env.global_declarations) (HE : LazyFrontEnv.env_ok decls) (T : LazyFront.tables) (ng : GIdx.gidx) (D lvl : nat).
 Local Abbreviation ts tb := (LazyFront.trans_at decls tb lvl LazyFront.strict_policy).
 
 (** The decodings of [k] fresh arguments, last first (the environment
     [rev args ++ rho] of the body). *)
-Definition fcodes (k : nat) : list IL.il := List.rev (map (fun i => IL.Iatom (ng + (D + i))) (seq 0 k)).
+Definition fcodes (k : nat) : list IL.il := List.rev (map (fun i => IL.Iatom (GIdx.gidx_add_nat ng (D + i))) (seq 0 k)).
 
 Lemma fcodes_closed k : forallb (IL.iclosed 0) (fcodes k) = true.
 Proof. unfold fcodes. rewrite forallb_rev, forallb_map. apply forallb_forall. reflexivity. Qed.
@@ -163,7 +163,7 @@ Proof.
     rewrite (ValueDepth.tr_lift2 decls HE _ _ (ValueDepth.tb_at_agree2 _ _ _ _) lvl _ k k k k Hl).
     f_equal. rewrite idsn_map, !map_map. unfold fcodes. rewrite rev_map_seq.
     apply map_ext_in. intros j Hj. apply in_seq in Hj. cbn [trans]. rewrite LazyReflect.tr_rel.
-    destruct (Nat.ltb_spec j 0); [lia|]. rewrite Nat.sub_0_r, ValueDepth.tb_at_binder by lia. f_equal. lia.
+    destruct (Nat.ltb_spec j 0); [lia|]. rewrite Nat.sub_0_r, ValueDepth.tb_at_binder by lia. do 2 f_equal. lia.
   - rewrite forallb_map, idsn_map, forallb_map. apply forallb_forall. intros j _.
     cbn [trans]. rewrite LazyReflect.tr_rel. reflexivity.
 Qed.
@@ -203,7 +203,7 @@ Proof.
   unfold app_context; apply List.Forall_app; split; assumption.
 Qed.
 
-Local Abbreviation fc P Γ k := (fcodes (LazyFront.lp_ng (vp_P P)) (#|Γ| - #|vp_ctx P|) k).
+Local Abbreviation fc P Γ k := (fcodes (LazyFront.lp_ngi (vp_P P)) (#|Γ| - #|vp_ctx P|) k).
 
 Lemma fresh_tdecs P Γ Δ : vctx_ok declarations P Γ ->
   ILLazyDecode.tdecs (List.rev (vfresh_args P #|Γ| Δ)) (fc P Γ #|Δ|).
@@ -219,7 +219,7 @@ Proof.
   intros Hc. pose proof (vctx_len Hc) as Hle. pose proof Hc as (_ & Er & _).
   unfold vfresh_args. apply Forall_map, Forall_forall. intros i _.
   constructor; [|constructor]. constructor. rewrite (f_F P Er). cbn.
-  rewrite (f_body P Er) by lia. reflexivity.
+  rewrite (f_body_add P Er). reflexivity.
 Qed.
 
 Lemma vfresh_args_length P d Δ : #|vfresh_args P d Δ| = #|Δ|.
@@ -484,7 +484,7 @@ Qed.
 Theorem CL_case_pred P Γ Δ Ξr b_r b ci pars pr brs rho es es' :
   clos_wit P Γ Δ Ξr b_r b -> #|IL.ci_pnames ci| = #|Δ| -> #|Δ| <> 0 -> tnest_arity pr = 0 ->
   Forall (twf P) rho -> ILDecode.switch_closed #|rho| ci pars pr brs = true ->
-  IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor 0) brs) = true ->
+  IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) = true ->
   ILLazyDecode.tdecs rho es -> ILDecode.dsubst es #|Δ| pr = ts P #|Γ| #|Δ| (trans b_r) ->
   LazyReadback.trbws rho = Some es' -> ILDecode.dsubst es' #|Δ| pr = ts P #|Γ| #|Δ| (trans b) ->
   Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations #|Δ| (trans b)) ->
@@ -492,7 +492,7 @@ Theorem CL_case_pred P Γ Δ Ξr b_r b ci pars pr brs rho es es' :
 Proof.
   intros (Hc & HΔ & wΔ & hconv & (B_r & hr) & rs & HL) Ep Hk Ha0 Hrho Hsc Hfx Hes Ec Ees' Erb HLb.
   unfold case_pred. rewrite Ep. destruct #|Δ| as [|k] eqn:Ek; [congruence|].
-  assert (Eb : tnest_body (IL.Ilam vanon (IL.Icase ci pars pr (IL.Ictor 0) brs) (lams k pr)) = pr)
+  assert (Eb : tnest_body (IL.Ilam vanon (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) (lams k pr)) = pr)
     by (cbn [tnest_body]; rewrite tnest_body_lams; exact (tnest_body_0 _ Ha0)).
   pose proof Hsc as Hsc'. unfold ILDecode.switch_closed in Hsc'. cbn [IL.iclosed] in Hsc'.
   apply andb_prop in Hsc' as [Hsc' _]. apply andb_prop in Hsc' as [Hsc' _]. apply andb_prop in Hsc' as [_ Hpr].
@@ -501,10 +501,10 @@ Proof.
   apply andb_prop in Hfx' as [Hfx' _]. apply andb_prop in Hfx' as [Hfx' _]. apply andb_prop in Hfx' as [_ Hfpr].
   apply (CL HS P Γ Δ _ rho es es' Ξr b_r B_r b Hc HΔ wΔ hconv hr rs); rewrite ?Ek, ?Eb; auto.
   - constructor; [exact Hrho| | |reflexivity].
-    + change (IL.iclosed #|rho| (IL.Icase ci pars pr (IL.Ictor 0) brs) && IL.iclosed (S #|rho|) (lams k pr) = true).
+    + change (IL.iclosed #|rho| (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) && IL.iclosed (S #|rho|) (lams k pr) = true).
       unfold ILDecode.switch_closed in Hsc. rewrite Hsc, iclosed_lams. cbn [andb].
       rewrite <- Hpr. f_equal. lia.
-    + change (IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor 0) brs) && IL.ifix_ok (lams k pr) = true).
+    + change (IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) && IL.ifix_ok (lams k pr) = true).
       rewrite Hfx, ifix_ok_lams. exact Hfpr.
   - cbn [tnest_arity]. rewrite tnest_arity_lams, Ha0. lia.
 Qed.

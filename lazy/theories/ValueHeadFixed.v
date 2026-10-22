@@ -28,7 +28,7 @@ Import IL ILLazyMachine.
 (** ** 1. [credex] on a prefix of a spine *)
 
 Section Prefix.
-Variables (Tc : LazyFront.tables) (ng : nat).
+Variables (Tc : LazyFront.tables) (ng : GIdx.gidx).
 Local Abbreviation credex := (ValueCofix.credex Tc ng).
 
 Lemma igo_short : forall l k, #|l| <= k -> igo Tc ng l k = None.
@@ -96,7 +96,7 @@ Section Head.
 Variable P : vprog.
 Local Abbreviation P0 := (vp_P P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
-Local Abbreviation ng := (LazyFront.lp_ng P0).
+Local Abbreviation ng := (LazyFront.lp_ngi P0).
 Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F P0) (ILRed.f_delta (LazyFront.lp_F P0)) (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0)).
 Local Abbreviation credex := (ValueCofix.credex T ng).
 
@@ -125,7 +125,7 @@ Proof.
     destruct (LazyReadback.trbws args) as [ts|] eqn:Ets; [|discriminate]. cbn in Hx. injection Hx as <-.
     pose proof (credex_mkIApps_none T ng ts xa Hc) as Hca.
     destruct a as [g|r|w|na d0 A b rho|r fp|p w|ci pars pr w brs rho|w].
-    + (* atom *) cbn [vhead_val] in Hy. destruct (Nat.leb ng g); [exact (trbw_id_none _ _ _ Hy)|].
+    + (* atom *) cbn [vhead_val] in Hy. destruct (GIdx.gidx_leb ng g); [exact (trbw_id_none _ _ _ Hy)|].
       destruct (LazyFront.tb_atom_of T g); try exact (trbw_id_none _ _ _ Hy).
       destruct (ValueView.cofix_split meta args). exact (trbw_id_none _ _ _ Hy).
     + (* constructor *) cbn [vhead_val] in Hy. rewrite LazyReadbackFacts.trbw_accu in Hy. cbn in Hy.

@@ -159,10 +159,10 @@ End FiresTyped.
 
 Section CofixTest.
 Import IL ILLazyMachine.
-Variables (Tc : LazyFront.tables) (ng : nat).
+Variables (Tc : LazyFront.tables) (ng : gidx).
 
-Definition vatom_cofix (g : nat) : bool :=
-  Nat.ltb g ng && match LazyFront.tb_atom_of Tc g with LazyFront.ACofix _ _ => true | _ => false end.
+Definition vatom_cofix (g : gidx) : bool :=
+  gidx_ltb g ng && match LazyFront.tb_atom_of Tc g with LazyFront.ACofix _ _ => true | _ => false end.
 
 (** May the head of [v]'s readback be a cofixpoint-encoding atom? *)
 Definition vhead_cofix (v : tvalue) : bool :=
@@ -256,9 +256,9 @@ Qed.
 Lemma vcp_cofix_unfold_head x h args : spine x = (h, args) -> (forall g, h = Iatom g -> vatom_cofix g = false) ->
   ValueCofix.cofix_unfold Tc ng x = None.
 Proof.
-  intros E H. unfold ValueCofix.cofix_unfold. rewrite E. destruct h; try reflexivity.
-  specialize (H _ eq_refl). unfold vatom_cofix in H. destruct (Nat.ltb n ng); [|reflexivity].
-  cbn [andb] in H. destruct (LazyFront.tb_atom_of Tc n); try reflexivity; discriminate.
+  intros E H. unfold ValueCofix.cofix_unfold. rewrite E. destruct h as [|g| | | | | | | | | |]; try reflexivity.
+  specialize (H _ eq_refl). unfold vatom_cofix in H. destruct (gidx_ltb g ng); [|reflexivity].
+  cbn [andb] in H. destruct (LazyFront.tb_atom_of Tc g); try reflexivity; discriminate.
 Qed.
 
 Local Ltac red_in H := cbv beta iota in H.
@@ -397,7 +397,7 @@ Proof. apply vsthunk_eq. Qed.
 Definition vstep_rb (P : vprog) (w : tvalue) : option (option tvalue) :=
   match LazyReadback.trbw w with
   | Some x =>
-      match credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) x with
+      match credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) x with
       | Some x' => let w' := force_val (vthunkc P x') in if is_bot w' then None else Some (Some w')
       | None => Some None
       end
@@ -408,7 +408,7 @@ Definition vstep_rb (P : vprog) (w : tvalue) : option (option tvalue) :=
     ([vcofix_possible], section B0) cannot rule a projected cofixpoint out
     (WP-V7 fix 2: the readback was the whole run-phase cost). *)
 Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
-  if vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w then vstep_rb P w else Some None.
+  if vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) w then vstep_rb P w else Some None.
 
 Lemma vstep_eq P w : vstep P w = vstep_rb P w.
 Proof.
@@ -456,14 +456,14 @@ Local Abbreviation lvl := (LazyFront.front_level declarations).
 
 (** The tables facts [credex_ts] asks for, at a context the program knows. *)
 Lemma tables_facts P Γ : vctx_ok declarations P Γ -> wf_local Σ Γ ->
-  let tb := vtbd P #|Γ| in let Tc := LazyFront.lp_tb (vp_P P) in let ng := LazyFront.lp_ng (vp_P P) in
+  let tb := vtbd P #|Γ| in let Tc := LazyFront.lp_tb (vp_P P) in let ng := LazyFront.lp_ngi (vp_P P) in
   let L := vL P #|Γ| in
   (forall l, L l -> l <> LazyFront.Lbad) /\
   (forall m i, L (LazyFront.Latom (LazyFront.ACofix m i)) ->
-     LazyFront.tb_atom tb (LazyFront.ACofix m i) < ng /\
+     GIdx.gidx_to_nat (LazyFront.tb_atom tb (LazyFront.ACofix m i)) < GIdx.gidx_to_nat ng /\
      LazyFront.tb_atom_of Tc (LazyFront.tb_atom tb (LazyFront.ACofix m i)) = LazyFront.ACofix m i /\
      LazyFront.tb_atom Tc (LazyFront.ACofix m i) = LazyFront.tb_atom tb (LazyFront.ACofix m i)) /\
-  (forall a, L (LazyFront.Latom a) -> (forall m i, a <> LazyFront.ACofix m i) -> LazyFront.tb_atom tb a < ng ->
+  (forall a, L (LazyFront.Latom a) -> (forall m i, a <> LazyFront.ACofix m i) -> GIdx.gidx_to_nat (LazyFront.tb_atom tb a) < GIdx.gidx_to_nat ng ->
      forall m i, LazyFront.tb_atom_of Tc (LazyFront.tb_atom tb a) <> LazyFront.ACofix m i) /\
   (forall i fr, L (LazyFront.Lind i fr) -> snd (LazyFront.tb_ind_of Tc (LazyFront.tb_ind tb i fr)) = fr).
 Proof.
@@ -474,12 +474,12 @@ Proof.
   split; [|split; [|split]].
   - intros l Hl ->. exact (Hinv _ Hl).
   - intros m i Hl. destruct (Hld _ Hl ltac:(intros j; discriminate)) as (E1 & E2 & E3).
-    unfold tb. rewrite E1. auto.
+    unfold tb. rewrite E1. unfold ng. rewrite (LazyFront.lp_ngi_eq (vp_P P)), GIdx.gidx_to_of. auto.
   - intros a Hl Hn Hg m i E. pose proof (Hinv _ Hl) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
     set (g := LazyFront.tb_atom (vtbd P #|Γ|) a) in *.
     assert (Hat : LazyFront.tb_atom_of (vtbd P #|Γ|) g =
                   match LazyFront.tb_atom_of Tc g with LazyFront.AHyp j => LazyFront.AHyp (j + (#|Γ| - #|vp_ctx P|)) | b => b end).
-    { assert (Hlt : Nat.ltb g (LazyFront.lp_ng (vp_P P)) = true) by (apply Nat.ltb_lt; exact Hg).
+    { assert (Hlt : GIdx.gidx_ltb g (LazyFront.lp_ngi (vp_P P)) = true) by (rewrite GIdx.gidx_ltb_spec; apply Nat.ltb_lt; exact Hg).
       unfold vtbd, ValueDepth.tb_at. cbn [LazyFront.tb_atom_of]. rewrite Hlt. reflexivity. }
     change (LazyFront.tb_atom_of Tc g = LazyFront.ACofix m i) in E. rewrite E in Hat. rewrite Hat in Hi. exact (Hn m i (eq_sym Hi)).
   - intros i fr Hl. pose proof (Hinv _ Hl) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
@@ -529,7 +529,7 @@ Qed.
 
 Lemma credex_canon P Γ u A : vctx_ok declarations P Γ -> typing Σ Γ u A ->
   Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans u)) ->
-  credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) (canon P Γ u) =
+  credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) (canon P Γ u) =
   option_map (LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy 0) (tcredex declarations (trans u)).
 Proof.
   intros Hc hu HL. destruct (tables_facts P Γ Hc (typing_wf_local hu)) as (HB & HA1 & HA2 & HI).

@@ -332,7 +332,7 @@ Lemma case_frame_decode P Γ ci p x brs T mdecl idecl pars pinvs pred brs' ci_c 
   pcase_of Σ declarations P Γ ci p brs mdecl idecl pars pinvs pred brs' ->
   case_letfree ci p brs mdecl idecl ->
   LazyReadback.trbws rho = Some es ->
-  pred = Tclos (IL.Ilam vanon (IL.Icase ci_c pars_c pr_c (IL.Ictor 0) brs_c) (lams k pr_c)) rho ->
+  pred = Tclos (IL.Ilam vanon (IL.Icase ci_c pars_c pr_c (IL.Ictor GIdx.gidx_first) brs_c) (lams k pr_c)) rho ->
   #|p.(pcontext)| = S k ->
   brs' = map (fun br => (map fst (fst br), vclos P #|fst br| (snd br) rho)) brs_c ->
   xdecode_frame (vdec P) #|Γ| (FCase ci p.(puinst) pars (Some pinvs) (map decl_name p.(pcontext)) pred brs') X =
@@ -354,7 +354,7 @@ Proof.
   rewrite (case_predicate_context_length wf_pred), Ek, Ed in EdU.
   rewrite (case_predicate_context_length wf_pred), Ek in HLp.
   assert (Ep : xdecode_closure (vdec P) #|Γ| #|map decl_name p.(pcontext)|
-                 (Tclos (IL.Ilam vanon (IL.Icase ci_c pars_c pr_c (IL.Ictor 0) brs_c) (lams k pr_c)) rho) =
+                 (Tclos (IL.Ilam vanon (IL.Icase ci_c pars_c pr_c (IL.Ictor GIdx.gidx_first) brs_c) (lams k pr_c)) rho) =
                Some (trans p.(preturn))).
   { rewrite length_map, Ek, (decclos_dom P #|Γ| k _ pr_c rho es Hes), EdU. f_equal.
     apply (back P Γ FO); [exact (pfrag_of' wfΣ translated hp)|]. exact HLp. }
@@ -674,7 +674,7 @@ Proof.
   - apply vf_leaf. intros acc. left. reflexivity.
   - destruct a as [g|r|w|na d0 A b rho|r fp|p w|ci pars pr w brs rho|w].
     + apply vf_leaf. intros acc. cbn [vspine]. unfold atom_view.
-      destruct (Nat.leb _ g); [right; eexists; reflexivity|].
+      destruct (GIdx.gidx_leb _ g); [right; eexists; reflexivity|].
       destruct (LazyFront.tb_atom_of _ g); try (right; eexists; reflexivity); [|left; reflexivity].
       destruct (cofix_split _ _). right. eexists. reflexivity.
     + apply vf_leaf. intros acc. cbn [vspine]. destruct (LazyFront.tb_ctor_of _ _) as [[i k] u]. right. eexists. reflexivity.

@@ -128,13 +128,14 @@ Definition vanon : aname := {| binder_name := nAnon; binder_relevance := Relevan
 (** A λ-nest of [k] binders over a body (the domains are never read: a
     closure child is applied, or decoded under its binders). *)
 Fixpoint lams (k : nat) (b : IL.il) : IL.il :=
-  match k with 0 => b | S k => IL.Ilam vanon (IL.Ictor 0) (lams k b) end.
+  match k with 0 => b | S k => IL.Ilam vanon (IL.Ictor GIdx.gidx_first) (lams k b) end.
 
 Section View.
 Variable P : vprog.
 Local Abbreviation P0 := (vp_P P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
 Local Abbreviation ng := (LazyFront.lp_ng P0).
+Local Abbreviation ngi := (LazyFront.lp_ngi P0).
 Local Abbreviation nctx := #|vp_ctx P|.
 
 (** A suspension of a code in an environment, at the program's fuel. *)
@@ -185,9 +186,9 @@ Definition cofix_body (k : nat) (b : tvalue) : tvalue :=
 Definition cofix_bodies (k : nat) (ds : list (aname * tvalue * nat * tvalue)) : list (aname * tvalue * nat * tvalue) :=
   map (fun '(na, ty, ra, b) => (na, ty, ra, cofix_body k b)) ds.
 
-Definition atom_view (g : nat) (args : list tvalue) (acc : list (vframe tvalue))
+Definition atom_view (g : GIdx.gidx) (args : list tvalue) (acc : list (vframe tvalue))
   : vhead tvalue * list (vframe tvalue) :=
-  if Nat.leb ng g then (HLevel (nctx + (g - ng)), cons_app args acc)
+  if GIdx.gidx_leb ngi g then (HLevel (nctx + GIdx.gidx_diff g ngi), cons_app args acc)
   else match LazyFront.tb_atom_of T g with
        | LazyFront.AHyp j => (HLevel (nctx - 1 - j), cons_app args acc)
        | LazyFront.ASort s => (HSort s, cons_app args acc)
@@ -220,7 +221,7 @@ Definition case_pred (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il)
   (brs : list (list (aname * option IL.il) * IL.il)) (rho : list tvalue) : tvalue :=
   match #|IL.ci_pnames ci| with
   | 0 => vsusp pr rho
-  | S k => Tclos (IL.Ilam vanon (IL.Icase ci pars pr (IL.Ictor 0) brs) (lams k pr)) rho
+  | S k => Tclos (IL.Ilam vanon (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) (lams k pr)) rho
   end.
 
 Definition case_frame (ci : IL.cinfo) (pars : list IL.il) (pr : IL.il)
@@ -598,10 +599,14 @@ Local Abbreviation glob := (LazyFront.lp_glob P0).
 Local Abbreviation dec := (vdec P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
 Local Abbreviation ng := (LazyFront.lp_ng P0).
+Local Abbreviation ngi := (LazyFront.lp_ngi P0).
 
 Hypothesis FO : LazyFrontOk.front_ok declarations (trans_local Γ) lvl tb (LazyFront.lp_rd P0) glob F (LazyFront.lp_body P0) L.
-Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom T a < ng.
+Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> GIdx.gidx_to_nat (LazyFront.tb_atom T a) < ng.
 Hypothesis Hlen : #|vp_ctx P| <= #|Γ|.
+
+Lemma Engi : GIdx.gidx_to_nat ngi = ng.
+Proof. rewrite (LazyFront.lp_ngi_eq P0). apply GIdx.gidx_to_of. Qed.
 
 Lemma EF : F = LazyFront.lazy_flags (LazyFront.lp_body P0).
 Proof. exact (LazyFrontOk.fo_flags _ _ _ _ _ _ _ _ _ FO). Qed.
@@ -623,16 +628,16 @@ Proof. intros H. exact (proj1 (LazyFrontOk.fo_leaf _ _ _ _ _ _ _ _ _ FO l H)). Q
 
 (** A non-hypothesis atom of the leaves is a loaded atom, read back as itself. *)
 Lemma atom_loaded a : L (LazyFront.Latom a) -> (forall j, a <> LazyFront.AHyp j) ->
-  LazyFront.tb_atom tb a = LazyFront.tb_atom T a /\ LazyFront.tb_atom T a < ng /\
+  LazyFront.tb_atom tb a = LazyFront.tb_atom T a /\ GIdx.gidx_to_nat (LazyFront.tb_atom T a) < ng /\
   LazyFront.tb_atom_of T (LazyFront.tb_atom T a) = a.
 Proof.
   intros HL Hn. assert (Ea : LazyFront.tb_atom tb a = LazyFront.tb_atom T a).
-  { unfold vtbd. apply (ValueDepth.tb_at_agree T ng k). exact Hn. }
+  { unfold vtbd. apply (ValueDepth.tb_at_agree T ngi k). exact Hn. }
   assert (HL0 : L0 (LazyFront.Latom a)) by (destruct a; try exact HL; exfalso; exact (Hn j eq_refl)).
   pose proof (Hng _ HL0) as Hg. split; [exact Ea|]. split; [exact Hg|].
   pose proof (L_inv _ HL) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi. rewrite Ea in Hi.
-  unfold vtbd in Hi. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in Hi.
-  destruct (Nat.ltb_spec (LazyFront.tb_atom T a) ng); [|lia].
+  unfold vtbd in Hi. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in Hi. rewrite GIdx.gidx_ltb_spec, Engi in Hi.
+  destruct (Nat.ltb_spec (GIdx.gidx_to_nat (LazyFront.tb_atom T a)) ng); [|lia].
   destruct (LazyFront.tb_atom_of T (LazyFront.tb_atom T a)); try exact Hi. exfalso. exact (Hn _ (eq_sym Hi)).
 Qed.
 
@@ -838,21 +843,23 @@ Proof.
         rewrite Es in H. specialize (H (LazyEngineFrag.tp_refl _)). unfold trans_local in H. rewrite length_map in H. exact H. }
       cbn [vspine]; unfold atom_view.
       destruct (Nat.ltb_spec j k) as [Hjk|Hjk].
-      * assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = (ng + (k - 1 - j))%nat) by exact (ValueDepth.tb_at_binder T ng k j Hjk).
-        rewrite !Eb.
-        destruct (Nat.leb_spec ng (ng + (k - 1 - j))); [|lia]. cbn [fst snd].
+      * assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = GIdx.gidx_add_nat ngi (k - 1 - j)) by exact (ValueDepth.tb_at_binder T ngi k j Hjk).
+        rewrite !Eb. rewrite GIdx.gidx_leb_spec, GIdx.gidx_to_nat_add.
+        destruct (Nat.leb_spec (GIdx.gidx_to_nat ngi) (GIdx.gidx_to_nat ngi + (k - 1 - j))); [|lia]. cbn [fst snd].
+        rewrite GIdx.gidx_diff_spec, GIdx.gidx_to_nat_add.
         exists (Ast.tRel j). split.
-        -- cbn [xdecode_head]. destruct (Nat.ltb_spec (#|vp_ctx P| + (ng + (k - 1 - j) - ng)) d); [|lia].
+        -- cbn [xdecode_head]. destruct (Nat.ltb_spec (#|vp_ctx P| + (GIdx.gidx_to_nat ngi + (k - 1 - j) - GIdx.gidx_to_nat ngi)) d); [|lia].
            f_equal. f_equal. lia.
         -- rewrite (cons_app_dec d args acc _ _ Hdec), Es. reflexivity.
       * assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = LazyFront.tb_atom T (LazyFront.AHyp (j - k)))
-          by exact (ValueDepth.tb_at_hyp T ng k j Hjk).
+          by exact (ValueDepth.tb_at_hyp T ngi k j Hjk).
         pose proof (L_inv _ HLj) as Hi. cbn [LazyReadbackTrans.leaf_inv] in Hi.
         rewrite !Eb. cbn in HLj. destruct HLj as [Hlt|[_ HL0]]; [lia|].
         pose proof (Hng _ HL0) as Hg.
-        destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.AHyp (j - k)))); [lia|].
+        rewrite GIdx.gidx_leb_spec, Engi. destruct (Nat.leb_spec ng (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AHyp (j - k))))); [lia|].
         rewrite Eb in Hi. unfold vtbd in Hi. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in Hi.
-        destruct (Nat.ltb_spec (LazyFront.tb_atom T (LazyFront.AHyp (j - k))) ng); [|lia].
+        rewrite GIdx.gidx_ltb_spec, Engi in Hi.
+        destruct (Nat.ltb_spec (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AHyp (j - k)))) ng); [|lia].
         destruct (LazyFront.tb_atom_of T (LazyFront.tb_atom T (LazyFront.AHyp (j - k)))) eqn:Ea; try discriminate.
         injection Hi as Hi. cbn [fst snd].
         exists (Ast.tRel j). split.
@@ -861,17 +868,17 @@ Proof.
         -- rewrite (cons_app_dec d args acc _ _ Hdec), Es. reflexivity.
     + rewrite LazyReflect.lv_sort in HLh. inversion HLh as [|? ? HLa _]; subst.
       destruct (atom_loaded _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
-      cbn [vspine]; unfold atom_view. rewrite Ea. destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.ASort σ))); [lia|].
+      cbn [vspine]; unfold atom_view. rewrite Ea. rewrite GIdx.gidx_leb_spec, Engi. destruct (Nat.leb_spec ng (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.ASort σ)))); [lia|].
       rewrite Hi. cbn [fst snd]. exists (Ast.tSort σ). split; [reflexivity|].
       rewrite (cons_app_dec d args acc _ _ Hdec), Es. reflexivity.
     + rewrite LazyReflect.lv_const in HLh. inversion HLh as [|? ? HLa _]; subst.
       destruct (atom_loaded _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
-      cbn [vspine]; unfold atom_view. rewrite Ea. destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.AConst c u))); [lia|].
+      cbn [vspine]; unfold atom_view. rewrite Ea. rewrite GIdx.gidx_leb_spec, Engi. destruct (Nat.leb_spec ng (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AConst c u)))); [lia|].
       rewrite Hi. cbn [fst snd]. exists (Ast.tConst c u). split; [reflexivity|].
       rewrite (cons_app_dec d args acc _ _ Hdec), Es. reflexivity.
     + rewrite LazyReflect.lv_ind in HLh. inversion HLh as [|? ? HLa _]; subst.
       destruct (atom_loaded _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
-      cbn [vspine]; unfold atom_view. rewrite Ea. destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.AInd i u))); [lia|].
+      cbn [vspine]; unfold atom_view. rewrite Ea. rewrite GIdx.gidx_leb_spec, Engi. destruct (Nat.leb_spec ng (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AInd i u)))); [lia|].
       rewrite Hi. cbn [fst snd]. exists (Ast.tInd i u). split; [reflexivity|].
       rewrite (cons_app_dec d args acc _ _ Hdec), Es. reflexivity.
   - rewrite Es in HL, pf.
@@ -879,7 +886,7 @@ Proof.
     rewrite LazyReflect.lv_cofix in HLh. inversion HLh as [|? ? HLa HLh']; subst.
     inversion HLh' as [|? ? _ HLc]; subst. apply Forall_app in HLc as [HLall HLc].
     destruct (atom_loaded _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
-    cbn [vspine]; unfold atom_view. rewrite Ea. destruct (Nat.leb_spec ng (LazyFront.tb_atom T (LazyFront.ACofix (LazyFront.cofix_meta mfix) i))); [lia|].
+    cbn [vspine]; unfold atom_view. rewrite Ea. rewrite GIdx.gidx_leb_spec, Engi. destruct (Nat.leb_spec ng (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.ACofix (LazyFront.cofix_meta mfix) i)))); [lia|].
     rewrite Hi.
     assert (Hcomp : Forall (fun df => LazyFrontOk.pfrag declarations df.(TemplateBasicAst.dtype) = true /\
                     LazyFrontOk.pfrag declarations df.(TemplateBasicAst.dbody) = true /\
