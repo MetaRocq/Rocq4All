@@ -2769,7 +2769,11 @@ its check on the annotation skeleton of the block and of the inductive block it
 looks up (`FixShape.skeleton_accepted`); the annotation checks it used to make
 (sorts of a fixpoint's products, annotated parameters and indices) are made by
 the obligations, which are the single unsatisfiable obligation
-`annotation_mismatch` when they fail, so `type_Fix` accepts the same blocks.
+`annotation_mismatch` when they fail, so `type_Fix` accepts the same blocks: a
+block whose annotated check succeeds passes the skeleton check
+([`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton`](../../pcuic/theories/PCUICFixShapeSkeletonCheck.v)),
+and `fix_guard_premises` states that the guard and typed obligations hold
+exactly when the annotated check succeeds with typed obligations.
 Since the obligations read annotations, the completeness of annotation
 recovery for fixpoints needs that the obligations of the reconstructed block
 validate: `obligation_revalidation`
@@ -2791,9 +2795,8 @@ sorts. `guard_annotation_checks` combines the core annotation law with context
 transport and proved syntactic-check transport.
 
 The separate `GuardAnnotationInvariant` class has been removed. Recovery APIs
-take `GuardCheckerCorrect` as a hypothesis; there is no `guard_checking_correct`
-postulate and no standalone axiom for it. Discharging these hypotheses would
-require an annotation-independent guard.
+take `GuardCheckerCorrect` as a hypothesis, discharged by the proved instance
+`guard_checking_correct`; there is no postulate and no standalone axiom for it.
 The temporary unchecked backend still uses `TemplateQuoteCheck.assumed_guarded`
 to justify its always-accepting decision procedure. Annotation transport no
 longer relies on that backend assumption. `PCUICUncheckedGuardAnnotations.v`

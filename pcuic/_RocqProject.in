@@ -59,6 +59,7 @@ theories/Conversion/PCUICRenameConv.v
 theories/Conversion/PCUICInstConv.v
 theories/PCUICFixShapeInst.v
 theories/Conversion/PCUICWeakeningConv.v
+theories/PCUICFixShapeSkeletonCheck.v
 theories/Typing/PCUICRenameTyp.v
 theories/Typing/PCUICWeakeningTyp.v
 theories/PCUICSubslet.v

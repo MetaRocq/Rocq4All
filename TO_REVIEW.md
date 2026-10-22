@@ -137,10 +137,17 @@ computed one refutes it. It is now stated under `sorted_arity T u`
 **Alternative:** make `destArity` check the recorded sorts and fail on a
 mismatch, which turns a syntactic function into one that tests sorts.
 
-### 1.8 Two strengthenings of the guard axiom (`ef2dfeb4e`, `4c7a14c16`)
+### 1.8 Two strengthenings of the guard contract (`ef2dfeb4e`, `4c7a14c16`)
 
-The guard condition is abstract (`PCUICGuardCondition.GuardCheckerCorrect`,
-postulated as `guard_checking_correct`). Two fields make the postulate
+The guard condition is abstract (`PCUICGuardCondition.GuardCheckerCorrect`).
+It is no longer postulated: `guard_checking_correct` is a proved instance
+(`Lemma guard_checking_correct` in `PCUICGuardCondition.v`), because the
+recursor-shaped guard runs its check on the annotation skeleton of the block
+and of the inductive block it looks up (`FixShape.skeleton_accepted`). The
+annotation checks the guard used to make are made by the obligations, which
+are the unsatisfiable `annotation_mismatch` when they fail; `type_Fix` accepts
+the same blocks as before (`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton`
+and its corollary `fix_guard_premises`). Two fields make the contract
 stronger:
 
 - `guard_extends` asks for `lookup_agree Σ Σ'` instead of `extends Σ Σ'`. The
@@ -151,7 +158,12 @@ stronger:
 - `guard_term_reannotation` and `guard_environment_reannotation` (2026-10-21):
   acceptance survives equal computational skeletons of the recursive
   definitions and matching global lookups modulo declaration skeletons. A
-  verified guard must prove both.
+  verified guard must prove both; the current one does.
+
+Since the obligations read annotations, the Fix case of annotation-recovery
+completeness keeps one condition: `obligation_revalidation` (the field
+`validation_obligations` of `validation_settings`), that the obligations of a
+reconstructed block validate.
 
 The axiom `guard_red1` (guard preserved by a one-step reduction) was dropped.
 **Please confirm** that these are acceptable shapes for the guard contract.
@@ -497,8 +509,10 @@ Normalization is assumed, not proved.
 
 ### Other open statements
 
-- `guard_checking_correct`: the guard contract (1.8). `assumed_guarded` is used
-  by the accept-all backend only.
+- `obligation_revalidation`: the obligations of a reconstructed fixpoint block
+  validate (1.8), a field of `validation_settings` for annotation recovery.
+  The guard contract `guard_checking_correct` is proved. `assumed_guarded` is
+  used by the accept-all backend only.
 - `CacheChildrenReducedPositivityStatement` and
   `SaturatedValueReplacementStatement`
   (`safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`). Checker
