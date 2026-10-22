@@ -1075,22 +1075,23 @@ Section KindFacts.
 Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv : list ZFSet) (n : nat).
 Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
 Context (hrt : forall c cdecl, kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies)| (ctel cdecl)).
-Context (htall : forall c cdecl, kctor mdecl c = Some cdecl ->
+Context (adm : nat -> SProp).
+Context (htall : forall c cdecl, adm c -> kctor mdecl c = Some cdecl ->
   tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
 
-Lemma kNR_small c : kNR mdecl gT w pv c ∈ 𝕍 n.
+Lemma kNR_small c : adm c -> kNR mdecl gT w pv c ∈ 𝕍 n.
 Proof.
-  unfold kNR. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
-  apply tset_in_univ. apply (tallD_tsmall _ _ n (QT kn gT w n #|mdecl.(ind_bodies)|)); [|exact (htall _ _ hc)].
+  intros ha. unfold kNR. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  apply tset_in_univ. apply (tallD_tsmall _ _ n (QT kn gT w n #|mdecl.(ind_bodies)|)); [|exact (htall _ _ ha hc)].
   intros t E h. exact (fstS h).
 Qed.
 
-Lemma kDom_small c p nr : nr ∈ kNR mdecl gT w pv c -> kDom kn mdecl gT w pv c p nr ∈ 𝕍 n.
+Lemma kDom_small c p nr : adm c -> nr ∈ kNR mdecl gT w pv c -> kDom kn mdecl gT w pv c p nr ∈ 𝕍 n.
 Proof.
-  intros hnr. unfold kDom. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  intros ha hnr. unfold kDom. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
   destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
   refine (transpS (fun l => domw kn gT w _ _ l 0 p ∈ 𝕍 n) (sym ed) _).
-  exact (domw_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
+  exact (domw_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ ha hc) hs).
 Qed.
 
 Lemma kmkv_ext c nr h h' :
@@ -1102,15 +1103,15 @@ Proof.
   unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ hp. lia.
 Qed.
 
-Lemma kmkv_small c nr h : nr ∈ kNR mdecl gT w pv c ->
+Lemma kmkv_small c nr h : adm c -> nr ∈ kNR mdecl gT w pv c ->
   (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w pv c p nr -> h p d ∈ 𝕍 n) ->
   kmkv kn mdecl gT w pv c nr h ∈ 𝕍 n.
 Proof.
-  intros hnr hh. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  intros ha hnr hh. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
   destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
   apply setMkPair_sorting; [apply tag_in_univ|]. apply enc_in_univ.
   refine (transpS (fun l => all_in _ (merge kn gT w _ _ l h 0)) (sym ed) _).
-  apply (merge_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
+  apply (merge_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ ha hc) hs).
   intros p e he. apply hh; [|unfold kDom; rw hc; exact (transpS (fun l => e ∈ domw kn gT w _ _ l 0 p) (sym ed) he)].
   unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ he. lia.
 Qed.
@@ -1191,6 +1192,14 @@ Proof. induction k in x |- *; cbn; [reflexivity|]. now rw IHk. Qed.
     position and the index at each step.  The parameters themselves need
     not be small, the paths are. *)
 
+Lemma comp_in_univ n A (φ : ZFSet -> SProp) : A ∈ 𝕍 n -> ZFcomp A φ ∈ 𝕍 n.
+Proof. intros hA. refine (sub_in_univ _ _ _ _ hA). intros x hx. apply ZFincomp in hx. exact (fstS hx). Qed.
+
+(** The kinds whose type's universe, given the levels [nl] of the block's
+    types, is included in [𝕍 n]. *)
+Definition kadm (mdecl : mutual_inductive_body) (nl : nat -> nat) (n : nat) (c : nat) : SProp :=
+  𝕍 (nl (kbd mdecl c)) ⊂ 𝕍 n.
+
 Section KindsNU.
 Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv0 : list ZFSet).
 
@@ -1262,39 +1271,43 @@ Proof.
     exact (fequal2 (fun a b => enc (kcpar _ c p a b)) e2 e4).
 Qed.
 
-(** The paths of length [k]. *)
+Context (nl : nat -> nat) (n : nat).
+
+(** The paths of length [k], through kinds whose type is in [𝕍 n]. *)
 Fixpoint kPaths (k : nat) : ZFSet :=
   match k with
   | 0 => setSingl ∅
   | S k => union_list (map (fun cp =>
-             ⋃ (repl (kPaths k) (fun ρ =>
+             ⋃ (repl (ZFcomp (kPaths k) (fun ρ => kadm mdecl nl n cp.1)) (fun ρ =>
                ⋃ (repl (kNR mdecl gT w (kpv k ρ) cp.1) (fun nr =>
                  repl (kDom kn mdecl gT w (kpv k ρ) cp.1 cp.2 nr) (fun d => kstep ρ cp.1 nr cp.2 d))))))
            kgrid)
   end.
 
 Lemma in_kPaths_S k ρ' : ρ' ∈ kPaths (S k) ->
-  exS nat (fun c => ltS c (knsh mdecl) ∧ exS nat (fun p => ltS p kP ∧
+  exS nat (fun c => ltS c (knsh mdecl) ∧ kadm mdecl nl n c ∧ exS nat (fun p => ltS p kP ∧
     exS ZFSet (fun ρ => ρ ∈ kPaths k ∧ exS ZFSet (fun nr => nr ∈ kNR mdecl gT w (kpv k ρ) c ∧
       exS ZFSet (fun d => d ∈ kDom kn mdecl gT w (kpv k ρ) c p nr ∧ kstep ρ c nr p d ≡ ρ'))))).
 Proof.
   cbn [kPaths]. intros h. apply (in_union_list_map _ _ _ _ h). intros [c p] hcp h'. clear h. rename h' into h.
   destruct (in_kgrid_inv _ hcp) as [hc hp]. cbn in hc, hp, h.
-  exists c. split; [exact (lt_ltS _ _ hc)|]. exists p. split; [exact (lt_ltS _ _ hp)|].
   apply ZFinunion in h. destruct h as [X [hX h]]. apply in_repl in hX. destruct hX as [ρ [hρ e]].
+  apply ZFincomp in hρ. destruct hρ as [hρ ha].
+  exists c. split; [exact (lt_ltS _ _ hc)|]. split; [exact ha|]. exists p. split; [exact (lt_ltS _ _ hp)|].
   have h1 := transpS (fun Y => ρ' ∈ Y) e h. apply ZFinunion in h1. destruct h1 as [Y [hY h1]].
   apply in_repl in hY. destruct hY as [nr [hnr e']].
   have h2 := transpS (fun Z => ρ' ∈ Z) e' h1. apply in_repl in h2. destruct h2 as [d [hd e'']].
   exists ρ. split; [exact hρ|]. exists nr. split; [exact hnr|]. exists d. split; [exact hd|exact (sym e'')].
 Qed.
 
-Lemma kstep_in k ρ c nr p d : ρ ∈ kPaths k -> c < knsh mdecl -> p < kP ->
+Lemma kstep_in k ρ c nr p d : ρ ∈ kPaths k -> c < knsh mdecl -> kadm mdecl nl n c -> p < kP ->
   nr ∈ kNR mdecl gT w (kpv k ρ) c -> d ∈ kDom kn mdecl gT w (kpv k ρ) c p nr ->
   kstep ρ c nr p d ∈ kPaths (S k).
 Proof.
-  intros hρ hc hp hnr hd. cbn [kPaths].
+  intros hρ hc ha hp hnr hd. cbn [kPaths].
   apply (union_list_map_in _ _ (c, p)); [exact (in_kgrid c p hc hp)|]. cbn.
-  apply ZFinunion. eexists. split; [exact (repl_in (kPaths k) _ ρ hρ)|].
+  assert (hρ' : ρ ∈ ZFcomp (kPaths k) (fun ρ => kadm mdecl nl n c)) by (apply ZFincomp; split; [exact hρ|exact ha]).
+  apply ZFinunion. eexists. split; [exact (repl_in _ _ ρ hρ')|].
   apply ZFinunion. eexists. split; [exact (repl_in (kNR mdecl gT w (kpv k ρ) c) _ nr hnr)|].
   exact (repl_in _ (fun d => kstep ρ c nr p d) d hd).
 Qed.
@@ -1302,14 +1315,13 @@ Qed.
 (** Where the parameters fit and the constructors' arguments are typed, the
     parameters of the children fit, so do the parameters at the end of
     every path, and the paths of each length form a small set. *)
-Context (n : nat).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
 Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
 Context (hpt : forall c cdecl, kctor mdecl c = Some cdecl ->
   ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (ctel cdecl)).
 Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QTf kn gT w n #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w))
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
     (ctel cdecl) (kE0 mdecl gT w pv)).
 Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
 Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
@@ -1321,24 +1333,25 @@ Lemma khrt c cdecl : kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies
 Proof. intros hc. exact (ptypes_rtypes _ _ _ _ (hpt c cdecl hc)). Qed.
 
 Lemma khtall pv : #|pv| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv ->
-  forall c cdecl, kctor mdecl c = Some cdecl ->
+  forall c cdecl, kadm mdecl nl n c -> kctor mdecl c = Some cdecl ->
   tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv).
 Proof.
-  intros hl hs c cdecl hc.
-  apply (tallD_impl _ _ (QTf kn gT w n #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w)));
+  intros hl hs c cdecl ha hc.
+  apply (tallD_impl _ _ (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c)));
     [|exact (htallf pv c cdecl hl hs hc)].
-  intros t E h. exact (fstS h).
+  intros t E h. exact (QT_incl _ _ _ _ _ _ _ _ ha (fstS h)).
 Qed.
 
 Lemma kcarg_fit pv c p nr d : #|pv| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv ->
-  nr ∈ kNR mdecl gT w pv c -> d ∈ kDom kn mdecl gT w pv c p nr -> pars_fit gT mdecl w (kcarg pv c p nr d).
+  nr ∈ kNR mdecl gT w pv c -> d ∈ kDom kn mdecl gT w pv c p nr ->
+  kFit gT mdecl w nl c (kcb mdecl c p) (kcarg pv c p nr d).
 Proof.
-  intros hl hs hnr hd. unfold kDom in hd. unfold kcarg.
+  intros hl hs hnr hd. unfold kDom in hd. unfold kcarg, kcb.
   destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|destruct (ZFinempty _ hd)].
   destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hbs]]]].
   have hd' := transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) ed hd.
-  refine (transpS (fun l => pars_fit gT mdecl w (cargw kn gT w _ _ l 0 p d)) (sym ed) _).
-  exact (cargw_fit kn gT w n _ _ _ _ _ _ _ _ _ (hpt c cdecl hc) (htallf pv c cdecl hl hs hc) hbs hd').
+  refine (transpS (fun l => kFit gT mdecl w nl c (cbw (ctel cdecl) 0 p) (cargw kn gT w _ _ l 0 p d)) (sym ed) _).
+  exact (cargw_fit kn gT w _ _ _ _ _ _ _ _ _ _ (hpt c cdecl hc) (htallf pv c cdecl hl hs hc) hbs hd').
 Qed.
 
 Lemma kpv_step k ρ c nr p d : c < knsh mdecl -> p < kP ->
@@ -1358,34 +1371,35 @@ Proof.
   - intros _. unfold kpv. cbn [kend].
     refine (transpS (fun l => tsat gT w (ptel mdecl) junk l) (sym _) hfit0).
     rw hnp -hpv0. apply dec_enc.
-  - intros h. destruct (in_kPaths_S k ρ h) as [c [hc [p [hp [ρ0 [hρ0 [nr [hnr [d [hd e]]]]]]]]]].
+  - intros h. destruct (in_kPaths_S k ρ h) as [c [hc [_ [p [hp [ρ0 [hρ0 [nr [hnr [d [hd e]]]]]]]]]]].
     destruct e. have hc' := ltS_lt _ _ hc. have hp' := ltS_lt _ _ hp.
     have hf := kcarg_fit (kpv k ρ0) c p nr d (kpv_length k ρ0) (IH ρ0 hρ0) hnr hd.
-    destruct hf as [hle hs].
+    destruct hf as [[hle hs] _].
     have hle' : mdecl.(ind_npars) <= #|kcarg (kpv k ρ0) c p nr d|.
     { destruct (Nat.leb_spec mdecl.(ind_npars) #|kcarg (kpv k ρ0) c p nr d|); [exact H|destruct hle]. }
     refine (transpS (fun l => tsat gT w (ptel mdecl) junk l) (sym (kpv_step k ρ0 c nr p d hc' hp' hle')) hs).
 Qed.
 
-Lemma kNR_small' k ρ c : ρ ∈ kPaths k -> kNR mdecl gT w (kpv k ρ) c ∈ 𝕍 n.
-Proof. intros hρ. exact (kNR_small kn mdecl gT w _ n (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c). Qed.
+Lemma kNR_small' k ρ c : ρ ∈ kPaths k -> kadm mdecl nl n c -> kNR mdecl gT w (kpv k ρ) c ∈ 𝕍 n.
+Proof. intros hρ. exact (kNR_small kn mdecl gT w _ n _ (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c). Qed.
 
-Lemma kDom_small' k ρ c p nr : ρ ∈ kPaths k -> nr ∈ kNR mdecl gT w (kpv k ρ) c ->
+Lemma kDom_small' k ρ c p nr : ρ ∈ kPaths k -> kadm mdecl nl n c -> nr ∈ kNR mdecl gT w (kpv k ρ) c ->
   kDom kn mdecl gT w (kpv k ρ) c p nr ∈ 𝕍 n.
-Proof. intros hρ. exact (kDom_small kn mdecl gT w _ n khrt (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c p nr). Qed.
+Proof. intros hρ. exact (kDom_small kn mdecl gT w _ n khrt _ (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c p nr). Qed.
 
 Lemma kPaths_small k : kPaths k ∈ 𝕍 n.
 Proof.
   induction k as [|k IH]; cbn [kPaths]; [apply setSingl_sorting, empty_in_univ|].
   apply union_list_map_in_univ. intros [c p] _. cbn.
-  apply union_repl_in_univ; [exact IH|]. intros ρ hρ.
-  apply union_repl_in_univ; [exact (kNR_small' k ρ c hρ)|]. intros nr hnr.
-  apply repl_in_univ; [exact (kDom_small' k ρ c p nr hρ hnr)|]. intros d hd. unfold kstep.
+  apply union_repl_in_univ; [exact (comp_in_univ _ _ _ IH)|]. intros ρ hρ.
+  apply ZFincomp in hρ. destruct hρ as [hρ ha].
+  apply union_repl_in_univ; [exact (kNR_small' k ρ c hρ ha)|]. intros nr hnr.
+  apply repl_in_univ; [exact (kDom_small' k ρ c p nr hρ ha hnr)|]. intros d hd. unfold kstep.
   apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ IH)|].
   apply setMkPair_sorting; [apply tag_in_univ|].
-  apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hnr (kNR_small' k ρ c hρ))|].
+  apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hnr (kNR_small' k ρ c hρ ha))|].
   apply setMkPair_sorting; [apply tag_in_univ|].
-  exact (ZFuniv_trans _ _ _ hd (kDom_small' k ρ c p nr hρ hnr)).
+  exact (ZFuniv_trans _ _ _ hd (kDom_small' k ρ c p nr hρ ha hnr)).
 Qed.
 
 End KindsNU.
@@ -1393,17 +1407,18 @@ End KindsNU.
 (** ** Families indexed by paths, closed under the nodes *)
 
 Section KindsBoundNU.
-Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv0 : list ZFSet) (n : nat).
+Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv0 : list ZFSet).
+Context (nl : nat -> nat) (n : nat).
 
 Abbreviation kpv' := (kpv kn mdecl gT w pv0).
-Abbreviation kPaths' := (kPaths kn mdecl gT w pv0).
+Abbreviation kPaths' := (kPaths kn mdecl gT w pv0 nl n).
 
 (** A family indexed by the length of a path, the path and a type of the
     block, closed under the nodes: a node at the end of a path, whose
     children are in the family at the paths one step further, is in the
-    family at its path. *)
+    family at its path, for the kinds whose type is in [𝕍 n]. *)
 Definition kclosed' (Sb : nat -> ZFSet -> nat -> ZFSet) : SProp :=
-  forall k ρ c nr h, ρ ∈ kPaths' k -> c < knsh mdecl -> nr ∈ kNR mdecl gT w (kpv' k ρ) c ->
+  forall k ρ c nr h, ρ ∈ kPaths' k -> c < knsh mdecl -> kadm mdecl nl n c -> nr ∈ kNR mdecl gT w (kpv' k ρ) c ->
     (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w (kpv' k ρ) c p nr ->
        h p d ∈ Sb (S k) (kstep ρ c nr p d) (kcb mdecl c p)) ->
     kmkv kn mdecl gT w (kpv' k ρ) c nr h ∈ Sb k ρ (kbd mdecl c).
@@ -1414,13 +1429,13 @@ Context (hpt : forall c cdecl, kctor mdecl c = Some cdecl ->
   ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (ctel cdecl)).
 Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QTf kn gT w n #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w))
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
     (ctel cdecl) (kE0 mdecl gT w pv)).
 Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
 Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
 
 Definition kKd (k : nat) : ZFSet :=
-  union_list (map (fun c => repl (kPaths' k) (fun ρ => ⟨ ρ ; tag c ⟩)) (seq 0 (knsh mdecl))).
+  union_list (map (fun c => repl (ZFcomp (kPaths' k) (fun ρ => kadm mdecl nl n c)) (fun ρ => ⟨ ρ ; tag c ⟩)) (seq 0 (knsh mdecl))).
 Definition kbdd (k : nat) (x : ZFSet) : ZFSet := ⟨ pfst x ; tsel (knsh mdecl) (psnd x) (fun c => tag (kbd mdecl c)) ⟩.
 Definition kNRd (k : nat) (x : ZFSet) : ZFSet := tsel (knsh mdecl) (psnd x) (fun c => kNR mdecl gT w (kpv' k (pfst x)) c).
 Definition kDomd (k : nat) (x : ZFSet) (p : nat) (nr : ZFSet) : ZFSet :=
@@ -1430,19 +1445,21 @@ Definition kcbd (k : nat) (x : ZFSet) (p : nat) (nr d : ZFSet) : ZFSet :=
 Definition kmkvd (k : nat) (x nr : ZFSet) (h : nat -> ZFSet -> ZFSet) : ZFSet :=
   tsel (knsh mdecl) (psnd x) (fun c => kmkv kn mdecl gT w (kpv' k (pfst x)) c nr h).
 
-Lemma in_kKd k x : x ∈ kKd k -> exS nat (fun c => ltS c (knsh mdecl) ∧ exS ZFSet (fun ρ => ρ ∈ kPaths' k ∧ ⟨ ρ ; tag c ⟩ ≡ x)).
+Lemma in_kKd k x : x ∈ kKd k -> exS nat (fun c => ltS c (knsh mdecl) ∧ kadm mdecl nl n c ∧
+  exS ZFSet (fun ρ => ρ ∈ kPaths' k ∧ ⟨ ρ ; tag c ⟩ ≡ x)).
 Proof.
   unfold kKd. intros h. apply in_union_seq in h. destruct h as [c [hc h]].
-  apply in_repl in h. destruct h as [ρ [hρ e]]. exists c. split.
+  apply in_repl in h. destruct h as [ρ [hρ e]]. apply ZFincomp in hρ. destruct hρ as [hρ ha]. exists c. split.
   - apply lt_ltS. destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + knsh mdecl)); cbn in hc; try destruct hc; lia.
-  - exists ρ. split; [exact hρ|exact (sym e)].
+  - split; [exact ha|]. exists ρ. split; [exact hρ|exact (sym e)].
 Qed.
 
-Lemma kKd_in k ρ c : c < knsh mdecl -> ρ ∈ kPaths' k -> ⟨ ρ ; tag c ⟩ ∈ kKd k.
+Lemma kKd_in k ρ c : c < knsh mdecl -> kadm mdecl nl n c -> ρ ∈ kPaths' k -> ⟨ ρ ; tag c ⟩ ∈ kKd k.
 Proof.
-  intros hc hρ. unfold kKd. apply in_union_seq. exists c. split.
+  intros hc ha hρ. unfold kKd. apply in_union_seq. exists c. split.
   - destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + knsh mdecl)); try lia. exact ttS.
-  - exact (repl_in _ (fun ρ => ⟨ ρ ; tag c ⟩) ρ hρ).
+  - assert (hρ' : ρ ∈ ZFcomp (kPaths' k) (fun ρ => kadm mdecl nl n c)) by (apply ZFincomp; split; [exact hρ|exact ha]).
+    exact (repl_in _ (fun ρ => ⟨ ρ ; tag c ⟩) ρ hρ').
 Qed.
 
 Lemma tsel_pair {A : Set} (F : A -> nat -> ZFSet) (G : ZFSet -> A) ρ c : c < knsh mdecl ->
@@ -1498,41 +1515,42 @@ Lemma kbound_exists' :
   exS (nat -> ZFSet -> nat -> ZFSet) (fun Sb => (forall k ρ j, Sb k ρ j ∈ 𝕍 n) ∧ kclosed' Sb).
 Proof.
   have hrt := khrt kn mdecl hpt.
-  have hfit := kfit kn mdecl gT w pv0 n hnp hpt htallf hpv0 hfit0.
-  have htl := fun k ρ hρ => khtall kn mdecl gT w n htallf (kpv' k ρ) (kpv_length kn mdecl gT w pv0 hnp k ρ) (hfit k ρ hρ).
-  have hPs := kPaths_small kn mdecl gT w pv0 n hnp hpt htallf hpv0 hfit0.
+  have hfit := kfit kn mdecl gT w pv0 nl n hnp hpt htallf hpv0 hfit0.
+  have htl := fun k ρ hρ => khtall kn mdecl gT w nl n htallf (kpv' k ρ) (kpv_length kn mdecl gT w pv0 hnp k ρ) (hfit k ρ hρ).
+  have hPs := kPaths_small kn mdecl gT w pv0 nl n hnp hpt htallf hpv0 hfit0.
   destruct (W_bound_nat n kKd kbdd kNRd (kP mdecl) kDomd kcbd kmkvd) as [Sb [hS hcl]].
   - intros k. unfold kKd. apply union_seq_in_univ. intros c _ _.
-    apply repl_in_univ; [exact (hPs k)|]. intros ρ hρ.
+    apply repl_in_univ; [exact (comp_in_univ _ _ _ (hPs k))|]. intros ρ hρ.
+    apply ZFincomp in hρ. destruct hρ as [hρ _].
     apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ (hPs k))|apply tag_in_univ].
-  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     refine (transpS (fun X => X ∈ 𝕍 n) (sym (kbdd_eq k ρ c hc')) _).
     apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ (hPs k))|apply tag_in_univ].
-  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     refine (transpS (fun X => X ∈ 𝕍 n) (sym (kNRd_eq k ρ c hc')) _).
-    exact (kNR_small kn mdecl gT w _ n (htl k ρ hρ) c).
-  - intros k x p nr hx _ hnr. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    exact (kNR_small kn mdecl gT w _ n _ (htl k ρ hρ) c ha).
+  - intros k x p nr hx _ hnr. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
     refine (transpS (fun X => X ∈ 𝕍 n) (sym (kDomd_eq k ρ c p nr hc')) _). cbn beta.
-    destruct (p <? knpos mdecl c); [exact (kDom_small kn mdecl gT w _ n hrt (htl k ρ hρ) c p nr hnr')|apply empty_in_univ].
-  - intros k x p nr d hx hp hnr hd. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    destruct (p <? knpos mdecl c); [exact (kDom_small kn mdecl gT w _ n hrt _ (htl k ρ hρ) c p nr ha hnr')|apply empty_in_univ].
+  - intros k x p nr d hx hp hnr hd. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
     destruct (kDomd_inv k ρ c p nr d hc' hd) as [hp' [hd']].
     refine (transpS (fun X => X ∈ 𝕍 n) (sym (kcbd_eq k ρ c p nr d hc')) _).
     apply setMkPair_sorting; [|apply tag_in_univ].
-    exact (ZFuniv_trans _ _ _ (kstep_in kn mdecl gT w pv0 k ρ c nr p d hρ hc' hp hnr' hd') (hPs (S k))).
-  - intros k x nr h h' hx hnr _ he. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    exact (ZFuniv_trans _ _ _ (kstep_in kn mdecl gT w pv0 nl n k ρ c nr p d hρ hc' ha hp hnr' hd') (hPs (S k))).
+  - intros k x nr h h' hx hnr _ he. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
     refine (trans (kmkvd_eq k ρ c nr h hc') (trans _ (sym (kmkvd_eq k ρ c nr h' hc')))).
     apply kmkv_ext. intros p d hp hd. apply he; [have := knpos_le mdecl c hc'; lia|exact (kDomd_in k ρ c p nr d hc' hp hd)].
-  - intros k x nr h hx hnr hh. destruct (in_kKd k x hx) as [c [hc [ρ [hρ e]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+  - intros k x nr h hx hnr hh. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
     have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
     refine (transpS (fun X => X ∈ 𝕍 n) (sym (kmkvd_eq k ρ c nr h hc')) _).
-    apply (kmkv_small kn mdecl gT w _ n hrt (htl k ρ hρ) c nr h hnr'). intros p d hp hd.
+    apply (kmkv_small kn mdecl gT w _ n hrt _ (htl k ρ hρ) c nr h ha hnr'). intros p d hp hd.
     apply hh; [have := knpos_le mdecl c hc'; lia|exact (kDomd_in k ρ c p nr d hc' hp hd)].
   - intros k x x' nr nr' h h' hx hx' hbd hnr hnr' _ _ e.
-    destruct (in_kKd k x hx) as [c [hc [ρ [hρ ex]]]]. destruct ex. have hc' := ltS_lt _ _ hc.
-    destruct (in_kKd k x' hx') as [c' [hc2 [ρ' [hρ' ex']]]]. destruct ex'. have hc2' := ltS_lt _ _ hc2.
+    destruct (in_kKd k x hx) as [c [hc [_ [ρ [hρ ex]]]]]. destruct ex. have hc' := ltS_lt _ _ hc.
+    destruct (in_kKd k x' hx') as [c' [hc2 [_ [ρ' [hρ' ex']]]]]. destruct ex'. have hc2' := ltS_lt _ _ hc2.
     destruct (pair_inj _ _ _ _ (trans (sym (kbdd_eq k ρ c hc')) (trans hbd (kbdd_eq k ρ' c' hc2')))) as [eρ eb].
     destruct eρ.
     have hnr1 := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
@@ -1543,9 +1561,9 @@ Proof.
     split; [exact (fequal (fun c => ⟨ ρ ; tag c ⟩) ec)|]. split; [exact enr|].
     intros p d _ hd. destruct (kDomd_inv k ρ c p nr d hc' hd) as [_ [hd']]. exact (eh p d hd').
   - exists (fun k ρ j => Sb k ⟨ ρ ; tag j ⟩). split; [intros k ρ j; exact (hS _ _)|].
-    intros k ρ c nr h hρ hc hnr hch.
+    intros k ρ c nr h hρ hc ha hnr hch.
     have hnr' := transpS (fun X => nr ∈ X) (sym (kNRd_eq k ρ c hc)) hnr.
-    have hm := hcl k ⟨ ρ ; tag c ⟩ nr h (kKd_in k ρ c hc hρ) hnr'.
+    have hm := hcl k ⟨ ρ ; tag c ⟩ nr h (kKd_in k ρ c hc ha hρ) hnr'.
     refine (transp2S (fun X Y => X ∈ Sb k Y) (kmkvd_eq k ρ c nr h hc) (kbdd_eq k ρ c hc) (hm _)).
     intros p d _ hd. destruct (kDomd_inv k ρ c p nr d hc hd) as [hp [hd']].
     refine (transpS (fun X => h p d ∈ Sb (S k) X) (sym (kcbd_eq k ρ c p nr d hc)) _).
@@ -1559,7 +1577,7 @@ End KindsBoundNU.
 
 Section KindIn.
 Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (w : valuation)
-  (pv0 : list ZFSet) (n : nat) (R : vfam).
+  (pv0 : list ZFSet) (nl : nat -> nat) (n : nat) (R : vfam).
 Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
 Context (hag : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
@@ -1571,7 +1589,7 @@ Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false).
 Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QTf kn gT w n #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w))
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
     (ctel cdecl) (kE0 mdecl gT w pv)).
 Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
 Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
@@ -1582,25 +1600,27 @@ Proof. intros hk. exact (rec_args_ptypes _ _ _ _ (proj1 (hrel c cdecl hk))). Qed
 
 (** A value of the block at the parameters at the end of a path is in a
     family closed under the nodes, if its children, values of the block at
-    the parameters at the end of the paths one step further, are. *)
+    the parameters at the end of the paths one step further, are; for a
+    type of the block in [𝕍 n], whose children's types are then in [𝕍 n]. *)
 Lemma kind_in Sb k ρ j idecl args x :
-  kclosed' kn mdecl gT w pv0 Sb -> ρ ∈ kPaths kn mdecl gT w pv0 k ->
-  (forall ρ' j' args' y, ρ' ∈ kPaths kn mdecl gT w pv0 (S k) ->
+  kclosed' kn mdecl gT w pv0 nl n Sb -> ρ ∈ kPaths kn mdecl gT w pv0 nl n k -> 𝕍 (nl j) ⊂ 𝕍 n ->
+  (forall ρ' j' args' y, ρ' ∈ kPaths kn mdecl gT w pv0 nl n (S k) -> 𝕍 (nl j') ⊂ 𝕍 n ->
      firstn mdecl.(ind_npars) args' ≡ kpv kn mdecl gT w pv0 (S k) ρ' ->
      R (wabs mdecl w) j' args' y -> y ∈ Sb (S k) ρ' j') ->
   nth_error mdecl.(ind_bodies) j = Some idecl ->
   firstn mdecl.(ind_npars) args ≡ kpv kn mdecl gT w pv0 k ρ ->
   x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w args -> x ∈ Sb k ρ j.
 Proof.
-  intros hS hρ hch hj hpv' hx.
+  intros hS hρ hjn hch hj hpv' hx.
   set (pv := kpv kn mdecl gT w pv0 k ρ) in *.
   have hpvl : #|pv| = context_assumptions mdecl.(ind_params) := kpv_length kn mdecl gT w pv0 hnp k ρ.
-  have hfit := kfit kn mdecl gT w pv0 n hnp khpt htallf hpv0 hfit0 k ρ hρ.
+  have hfit := kfit kn mdecl gT w pv0 nl n hnp khpt htallf hpv0 hfit0 k ρ hρ.
   apply in_ind_sem_v in hx. destruct hx as [kc [bs [ex hfitc]]].
   unfold ctor_fits in hfitc. destruct (nth_error (ind_ctors idecl) kc) as [cdecl|] eqn:hk; [|destruct hfitc].
   destruct hfitc as [hl [hs _]].
   destruct (kctor_of _ _ _ _ _ hj hk) as [hkc [ediv [emod hlt]]].
   set (c := j * kbound mdecl + kc) in *.
+  assert (ha : kadm mdecl nl n c) by (unfold kadm, kbd; rw ediv; exact hjn).
   have hs' := transpS (fun p => tsat (gV g0 kn mdecl R) w (ctel cdecl) (penv (gV g0 kn mdecl R) w mdecl p) bs)
                 hpv' hs.
   apply (eqS_nat_elim _ _ _ hl). intros hl'.
@@ -1609,7 +1629,7 @@ Proof.
   have hpen := penv_agree _ _ _ _ mdecl pv hparT.
   destruct (decomp kn mdecl g0 gT w R hc hag n (ctel cdecl) [] 0
               (penv (gV g0 kn mdecl R) w mdecl pv) (kE0 mdecl gT w pv) bs hok hlets
-              (fun i _ => hpen i) hs' hl'' (khtall kn mdecl gT w n htallf pv hpvl hfit c cdecl hkc))
+              (fun i _ => hpen i) hs' hl'' (khtall kn mdecl gT w nl n htallf pv hpvl hfit c cdecl ha hkc))
     as [h1 [h2 h3]].
   set (sh := shadow kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs) in *.
   have hshl := shadow_length kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs. fold sh in hshl.
@@ -1618,7 +1638,7 @@ Proof.
     exact h1. }
   assert (hdec : dec (context_assumptions (ctel cdecl)) (enc sh) ≡ sh).
   { rw -hshl. apply dec_enc. }
-  have hcl := hS k ρ c (enc sh) (hact (ctel cdecl) bs 0) hρ hlt hnr.
+  have hcl := hS k ρ c (enc sh) (hact (ctel cdecl) bs 0) hρ hlt ha hnr.
   unfold kmkv, kbd, knpos, kcb in hcl. rw hkc ediv emod in hcl.
   refine (transpS (fun y => y ∈ Sb k ρ j) (sym ex) _).
   unfold ctor_val. rw (hrelv _ _ hj).
@@ -1631,11 +1651,13 @@ Proof.
   have hd' := transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) hdec hd.
   have hp' : p < kP mdecl.
   { have hle0 := knpos_le mdecl c hlt. unfold knpos in hle0. rw hkc in hle0. lia. }
-  destruct (kcarg_fit kn mdecl gT w n khpt htallf pv c p (enc sh) d hpvl hfit hnr hdk) as [hle _].
+  destruct (kcarg_fit kn mdecl gT w nl khpt htallf pv c p (enc sh) d hpvl hfit hnr hdk) as [[hle _] hlv].
+  unfold kcb, kbd in hlv. rw hkc ediv in hlv.
   have hle' : mdecl.(ind_npars) <= #|kcarg kn mdecl gT w pv c p (enc sh) d|.
   { destruct (Nat.leb_spec mdecl.(ind_npars) #|kcarg kn mdecl gT w pv c p (enc sh) d|); [exact H|destruct hle]. }
-  apply (hch (kstep ρ c (enc sh) p d) _ (cargw kn gT w (ctel cdecl) (kE0 mdecl gT w pv) sh 0 p d)).
-  - exact (kstep_in kn mdecl gT w pv0 k ρ c (enc sh) p d hρ hlt hp' hnr hdk).
+  apply (hch (kstep ρ c (enc sh) p d) (cbw (ctel cdecl) 0 p) (cargw kn gT w (ctel cdecl) (kE0 mdecl gT w pv) sh 0 p d)).
+  - exact (kstep_in kn mdecl gT w pv0 nl n k ρ c (enc sh) p d hρ hlt ha hp' hnr hdk).
+  - intros X hX. exact (hjn _ (hlv _ hX)).
   - refine (sym (trans (kpv_step kn mdecl gT w pv0 k ρ c (enc sh) p d hlt hp' hle') _)).
     unfold kcpar, kcarg. rw hkc. exact (fequal (fun l => firstn mdecl.(ind_npars) (cargw kn gT w _ _ l 0 p d)) hdec).
   - exact (h3 p d hd').
@@ -1644,7 +1666,7 @@ Qed.
 End KindIn.
 
 Section LfpBound.
-Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (nlvl : valuation -> nat).
+Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (nlvl : valuation -> nat -> nat).
 Context (hg0 : genv_ok g0).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
 Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
@@ -1667,18 +1689,20 @@ Context (hGd_inv : forall w w', vagree w w' -> Gd w -> Gd w').
 Context (hGd_norm : forall w, Gd w -> vagree w (wabs mdecl w)).
 Context (htallf : forall w pv c cdecl, Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QTf kn gT w (nlvl w) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w))
+  tallD gT w (QTf kn gT w (nlvl w (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w (nlvl w) c))
     (ctel cdecl) (kE0 mdecl gT w pv)).
 
 (** The values of the least fixed point that are, where the typing is
-    known, in every family closed under the nodes, at the end of every path
-    from parameters that fit to their own parameters. *)
+    known, in every family closed under the nodes whose types are in a
+    universe [𝕍 n] including their type's, at the end of every path from
+    parameters that fit to their own parameters. *)
 Definition Rgood : vfam :=
   fun w j args x => block_lfp g0 kn mdecl w j args x ∧
-    (Gd w -> forall w', vagree w w' -> forall pv0, #|pv0| = context_assumptions mdecl.(ind_params) ->
-       tsat gT w' (ptel mdecl) junk pv0 -> forall k ρ, ρ ∈ kPaths kn mdecl gT w' pv0 k ->
+    (Gd w -> forall w', vagree w w' -> forall n, 𝕍 (nlvl w' j) ⊂ 𝕍 n ->
+       forall pv0, #|pv0| = context_assumptions mdecl.(ind_params) ->
+       tsat gT w' (ptel mdecl) junk pv0 -> forall k ρ, ρ ∈ kPaths kn mdecl gT w' pv0 (nlvl w') n k ->
        kpv kn mdecl gT w' pv0 k ρ ≡ firstn mdecl.(ind_npars) args ->
-       forall Sb, kclosed' kn mdecl gT w' pv0 Sb -> x ∈ Sb k ρ j).
+       forall Sb, kclosed' kn mdecl gT w' pv0 (nlvl w') n Sb -> x ∈ Sb k ρ j).
 
 Lemma vagree_trans' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
 Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
@@ -1695,31 +1719,31 @@ Proof.
   - apply (block_lfp_closed g0 kn mdecl hnp hpar hpos).
     refine (blockΨ_mono g0 kn mdecl hnp hpar hpos Rgood _ _ w j args x hΨ).
     intros w0 j0 a0 x0 h. exact (fstS h).
-  - intros hG w' hw pv0 hpv0 hfit0 k ρ hρ hend Sb hS.
+  - intros hG w' hw n hjn pv0 hpv0 hfit0 k ρ hρ hend Sb hS.
     have hΨ' := blockΨ_inv g0 kn mdecl hg0 Rgood Rgood_inv w w' hw j args x hΨ.
     unfold blockΨ in hΨ'. destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hj; [|destruct hΨ'].
     destruct hΨ' as [hle [hp [hx _]]].
     have hG' := hGd_inv _ _ hw hG.
-    apply (kind_in kn mdecl g0 gT w' pv0 (nlvl w') Rgood hc (hag Rgood) hnp (hparT Rgood w') hrel hrelv
+    apply (kind_in kn mdecl g0 gT w' pv0 (nlvl w') n Rgood hc (hag Rgood) hnp (hparT Rgood w') hrel hrelv
              (fun pv c cdecl hpv hs hc' => htallf w' pv c cdecl hG' hpv hs hc') hpv0 hfit0
-             Sb k ρ j idecl args x hS hρ); [|exact hj|exact (sym hend)|exact hx].
-    intros ρ' j' args' y hρ' hpars' hR.
-    exact (sndS hR (hGd_inv _ _ (hGd_norm _ hG') hG') w' (vagree_sym' _ _ (hGd_norm _ hG')) pv0 hpv0 hfit0
+             Sb k ρ j idecl args x hS hρ hjn); [|exact hj|exact (sym hend)|exact hx].
+    intros ρ' j' args' y hρ' hj' hpars' hR.
+    exact (sndS hR (hGd_inv _ _ (hGd_norm _ hG') hG') w' (vagree_sym' _ _ (hGd_norm _ hG')) n hj' pv0 hpv0 hfit0
              (S k) ρ' hρ' (sym hpars') Sb hS).
 Qed.
 
 (** Where the typing is known, a type of the block is within every family
-    closed under the nodes, at the end of a path from parameters that fit to
-    its parameters. *)
-Lemma lfp_in_closed w j args x pv0 k ρ Sb :
-  Gd w -> #|pv0| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv0 ->
-  ρ ∈ kPaths kn mdecl gT w pv0 k -> kpv kn mdecl gT w pv0 k ρ ≡ firstn mdecl.(ind_npars) args ->
-  kclosed' kn mdecl gT w pv0 Sb -> block_lfp g0 kn mdecl w j args x -> x ∈ Sb k ρ j.
+    closed under the nodes in a universe including its own, at the end of a
+    path from parameters that fit to its parameters. *)
+Lemma lfp_in_closed w j args x pv0 n k ρ Sb :
+  Gd w -> 𝕍 (nlvl w j) ⊂ 𝕍 n -> #|pv0| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv0 ->
+  ρ ∈ kPaths kn mdecl gT w pv0 (nlvl w) n k -> kpv kn mdecl gT w pv0 k ρ ≡ firstn mdecl.(ind_npars) args ->
+  kclosed' kn mdecl gT w pv0 (nlvl w) n Sb -> block_lfp g0 kn mdecl w j args x -> x ∈ Sb k ρ j.
 Proof.
-  intros hG hpv0 hfit0 hρ he hS hx.
+  intros hG hjn hpv0 hfit0 hρ he hS hx.
   have h := block_lfp_least g0 kn mdecl Rgood Rgood_inv Rgood_closed w j args x hx.
   exact (sndS h hG w (vagree_sym' _ _ (vagree_sym' _ _ (conj (fun _ => eq_refl) (fun _ => eq_refl))))
-           pv0 hpv0 hfit0 k ρ hρ he Sb hS).
+           n hjn pv0 hpv0 hfit0 k ρ hρ he Sb hS).
 Qed.
 
 End LfpBound.
@@ -1849,18 +1873,6 @@ Definition Tfam : vfam := fun _ _ _ x => x ≡ ∅.
 Lemma Tfam_inv : vfam_inv Tfam.
 Proof. intros w w' _ j args x h. exact h. Qed.
 
-(** The sort the types of a block share. *)
-Definition bsort (mdecl : mutual_inductive_body) : sort :=
-  match mdecl.(ind_bodies) with [] => Sort.type0 | idecl :: _ => idecl.(ind_sort) end.
-
-Lemma rel_block_sort kn mdecl j idecl :
-  rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_sort) = bsort mdecl.
-Proof.
-  intros h hj. unfold rel_block in h. unfold bsort. destruct (ind_bodies mdecl) as [|i0 l] eqn:e; [destruct j; discriminate|].
-  inversion h as [|? ? [_ [hs _]] _]; subst.
-  eapply Forall_forall in hs; [exact hs|]. rw ?e. exact (nth_error_In _ _ hj).
-Qed.
-
 Lemma rel_block_body kn mdecl j idecl :
   rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false /\
@@ -1868,7 +1880,7 @@ Lemma rel_block_body kn mdecl j idecl :
                        rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
 Proof.
   intros h hj. unfold rel_block in h. eapply Forall_forall in h; [|exact (nth_error_In _ _ hj)].
-  destruct h as [h1 [_ h2]]. now split.
+  destruct h as [h1 h2]. now split.
 
 Qed.
 
@@ -2095,8 +2107,6 @@ Proof.
   exact (vagree_trans' _ _ _ (vagree_sym' _ _ hw) (vagree_trans' _ _ _ h1 (wabs_vagree _ _ _ hw))).
 Qed.
 
-Definition ro_nlvl (w : valuation) : nat := lvl w (bsort mdecl).
-
 (** ** The parameters of the recursive arguments fit *)
 
 Lemma ro_gTok : genv_ok gT.
@@ -2177,32 +2187,18 @@ Proof.
     unfold interp_sort in hX |- *. rw (to_csort_agree _ _ _ hw) in hX. exact hX.
 Qed.
 
-(** The same in the universe the types of the block share. *)
-Lemma ro_htallf w pv c cdecl : ro_Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
-  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QTf kn gT w (ro_nlvl w) nb (abstract_ind_instance mdecl) (fun _ => pars_fit gT mdecl w))
-    (ctel cdecl) (kE0 mdecl gT w pv).
-Proof.
-  intros hG hpv hs hc.
-  have h := ro_htallf_body w pv c cdecl hG hpv hs hc.
-  assert (el : ro_nlv w (kbd mdecl c) = ro_nlvl w).
-  { unfold kctor in hc. destruct (nth_error (ind_bodies mdecl) (c / kbound mdecl)) as [idecl|] eqn:hj; [|discriminate].
-    unfold ro_nlv, ro_nlvl, ksort, kbd. rw hj (rel_block_sort _ _ _ _ hrel hj). reflexivity. }
-  rw el in h. refine (tallD_impl _ _ _ _ _ _ _ h). intros t E [h1 h2]. split; [exact h1|].
-  intros hps e he. exact (fstS (h2 hps e he)).
-Qed.
-
 (** The values of the block are bounded by a family indexed by the paths
-    of reachable parameters, at any parameters that fit. *)
-Lemma ro_kbound' w pv0 : ro_Gd w -> #|pv0| = context_assumptions mdecl.(ind_params) ->
+    of reachable parameters, at any parameters that fit, in any universe
+    [𝕍 n], for the types of the block in [𝕍 n]. *)
+Lemma ro_kbound' w pv0 n : ro_Gd w -> #|pv0| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv0 ->
-  exS (nat -> ZFSet -> nat -> ZFSet) (fun Sb => (forall k ρ j, Sb k ρ j ∈ 𝕍 (ro_nlvl w)) ∧
-    kclosed' kn mdecl gT w pv0 Sb).
+  exS (nat -> ZFSet -> nat -> ZFSet) (fun Sb => (forall k ρ j, Sb k ρ j ∈ 𝕍 n) ∧
+    kclosed' kn mdecl gT w pv0 (ro_nlv w) n Sb).
 Proof.
   intros hG hpv0 hfit0.
-  exact (kbound_exists' kn mdecl gT w pv0 (ro_nlvl w) ro_hnp ro_hTbot
+  exact (kbound_exists' kn mdecl gT w pv0 (ro_nlv w) n ro_hnp ro_hTbot
            (fun c cdecl hc => rec_args_ptypes _ _ _ _ (proj1 (ro_hrel c cdecl hc)))
-           (fun pv c cdecl hpv hs hc => ro_htallf w pv c cdecl hG hpv hs hc) hpv0 hfit0).
+           (fun pv c cdecl hpv hs hc => ro_htallf_body w pv c cdecl hG hpv hs hc) hpv0 hfit0).
 Qed.
 
 (** The fibres of the block's least fixed point are in their universe, where
@@ -2227,18 +2223,20 @@ Proof.
   have hpT := tsat_agree _ _ _ _ _ _ _ _
                 (ro_ptel (gAr rest kn mdecl L) gT w (genv_agree_sym _ _ _ (ro_rest_agree L))
                    (genv_agree_sym _ _ _ (ro_rest_agree Tfam))) (fun _ => eqS_refl _) hp.
-  destruct (ro_kbound' w pv hG hpv hpT) as [Sb [hSs hScl]].
-  assert (hroot : ∅ ∈ kPaths kn mdecl gT w pv 0) by (cbn; apply inSetSingl; reflexivity).
+  set (n := lvl w idecl.(ind_sort)).
+  assert (hjn : 𝕍 (ro_nlv w j) ⊂ 𝕍 n) by (unfold ro_nlv, ksort; rw hj; intros X hX; exact hX).
+  destruct (ro_kbound' w pv n hG hpv hpT) as [Sb [hSs hScl]].
+  assert (hroot : ∅ ∈ kPaths kn mdecl gT w pv (ro_nlv w) n 0) by (cbn; apply inSetSingl; reflexivity).
   assert (hend : kpv kn mdecl gT w pv 0 ∅ ≡ pv) by (unfold kpv; cbn [kend]; rw hnp -hpv; apply dec_enc).
   assert (hsub : fib (bbnd mdecl w) (L w) j args ⊂ Sb 0 ∅ j).
   { intros x hx. apply ZFincomp in hx. destruct hx as [_ hx].
-    refine (lfp_in_closed kn mdecl g0 gT ro_nlvl (block_base_ok _ kn mdecl (genv_of_ok rest)) ro_hnp
+    refine (lfp_in_closed kn mdecl g0 gT ro_nlv (block_base_ok _ kn mdecl (genv_of_ok rest)) ro_hnp
               (fun R R' w => ro_ptel _ _ w (ro_rest_agree' R) (ro_rest_agree' R')) ro_hpos
               (fun c u v => eqS_refl _) ro_hag
               (fun R w => ro_ptel _ _ w (ro_rest_agree' R) (genv_agree_sym _ _ _ (ro_rest_agree Tfam)))
-              ro_hrel ro_hrelv ro_Gd ro_Gd_inv (fun w hw => proj1 hw) ro_htallf w j args x pv 0 ∅ Sb
-              hG hpv hpT hroot hend hScl hx). }
-  rw (rel_block_sort _ _ _ _ hrel hj). exact (sub_in_univ _ _ _ hsub (hSs 0 ∅ j)).
+              ro_hrel ro_hrelv ro_Gd ro_Gd_inv (fun w hw => proj1 hw) ro_htallf_body w j args x pv n 0 ∅ Sb
+              hG hjn hpv hpT hroot hend hScl hx). }
+  exact (sub_in_univ _ _ _ hsub (hSs 0 ∅ j)).
 Qed.
 
 Lemma ro_sndL :
