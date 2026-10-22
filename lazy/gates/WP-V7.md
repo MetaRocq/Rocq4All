@@ -453,3 +453,129 @@ stripped identical.  Bench extraction (`make -C lazy/bench coq`) and harness reg
 the merge's (fix 1's) files, only the harness binary changed.  Smoke run (single, load ≈ 6, ms total
 (load/cmp)): mul100 vlazy 26.9 (9.4/17.5), veager 27.8, evalue-on 26.4; kchain20k vlazy 43.4 (14.8/28.6),
 veager 43.0, evalue-on 44.7.
+
+### 12.2 Fix 2c (option A of §11.3): `vunfold1`'s exit test reads only the spine
+
+Commits **191317c22** (VGUnfold1.v) and **3c777b046** (bench regenerated).  No spec change: ValueSpec.v,
+the clauses' statements (`unfold1c_holds/_rigid/_progress/_mono`) and every file but VGUnfold1.v untouched.
+
+**What the exit test has to establish.**  The test exists only for `vul_mono` (the clause `unfold1c_mono`:
+no hypothesis on `v`): a declined intermediate value `a` and the answer `w'` must carry their behaviour over to
+a `tle`-bigger value.  The readback is used there for exactly three things: (i) `unf_none_tle` (a decline of
+`vunf` survives `tle`) reads only that no `Tbot` sits at the positions `vunf` descends (a stuck
+projection's/match's scrutinee, a stuck fixpoint's recursive argument and the fixpoint itself); (ii)
+`vloop_tle'` (the instance's `whnf` from a `tle`-bigger start) needs the first `vstep` to agree, which
+`vstep_eq` gives from the readback when `vcofix_possible` answers `true`, and which, when it answers `false`,
+follows from the same spine condition (`vcofix_possible` reads only the spine and the heads there);
+(iii) the answer's decoding is preserved, which needs only `trbw_mono` under the hypothesis that the
+decoding exists (`unfold1c_mono`'s conclusion is an implication from `vdec … v' = Some u`).
+
+**Change.**  `vexit_ok P w := vspine_ok w && (if vcofix_possible … w then vdef w else true)` replaces
+`vdef w'`.  `vspine_ok`: `false` at `Tbot`, recursion into `TAproj`/`TAswitch` scrutinees and the `TAfix`
+recursive argument (`false` if the fixpoint is `Tbot`), `true` elsewhere: the spine's length, never an
+environment, argument list or thunk's ghost environment.  `vdef` runs only where `vstep` has just read the
+same value back (its last step answered "stuck" after a readback), so it costs no more than that step.
+Kernel: `cClosure`'s `knr`/`whd_stack` decide from the head and the stack; this is the same information.
+
+**Proofs** (VGUnfold1.v, section Spine): `trbw_spine` (a value with a readback passes `vspine_ok`),
+`vspine_tle`, `vhead_cofix_tle`, `vcp_tle` (`vcofix_possible = false` survives `tle` on a `Tbot`-free spine),
+`vexit_tle`, `vexit_ok_iff`, `trbw_exit` (every value with a readback, hence every held value by
+`trbw_total`, passes: no answer is lost w.r.t. the old test), `unf_none_spine` (`unf_none_tle` with the
+spine for the readback).  `vloop_tle'`/`vwhnfc_tle` take `vexit P a` instead of `trbw a = Some x`;
+`vul_decline_trbw` became `vul_decline_exit`; `vul_mono`'s conclusion is now `forall y, trbw v' = Some y ->
+trbw v'' = Some y`; `unfold1c_mono`'s last line destructs the decoding.  `vul_trbw` (unused) removed.
+
+**Acceptance.**  `lazy/` builds (`-j8`), `pipeline` rebuilt; **Print Assumptions** (the §11.4 probe):
+byte-identical output to §12.1 / §11.4 (36 / 36 / 36; checker 40, same sets; `run_checker_*` 41).
+No `Admitted`/`admit`/axiom/fixed bound; the loop's fuel is the driver's, only peeled.
+**`make -C pipeline test`**: 0 failures for old, lazy, eager; outputs with timings stripped identical to each
+other and to §12.1's.  First single runs (vlazy): D_pfilter 13.4 ms (`none`, bot = 1: the §6.2/§7 LIMIT, as
+veager), church_exp 78.7 ms (`true`), fact8 146 ms (`true`); all three timed out (> 60 s) before.
+
+### 12.3 Bench (single runs, `harness run ROW SIDE 1` = one warm-up + one timed run, timeout 60 s)
+
+At 3c777b046 (fixes 1, 2, 3, 2b, 2c), one run per GC setting, run sequentially (default first, then
+`ROCQGC=1`, Rocq's policy: 32 Mword minor heap, space_overhead 120).  Machine shared: 1-min load 8–11 during
+the default run, 10–20 during the ROCQGC run (logged per row in the TSVs).  ms, total (load/cmp); "old" is
+`template_compare` (the bench's baseline); evalue-on is the prototype (lazy δ, δ-on `unfold1`).
+
+**default GC** (`results/v67-final-default.tsv`)
+
+| row | old | vlazy (load/cmp) | veager (load/cmp) | evalue-on (load/cmp) | verdicts old/vlazy/veager/evalue-on |
+|---|---|---|---|---|---|
+| mul30 | 15.6 | 10.2 (0.696/9.49) | 9.26 (0.667/8.59) | 9.19 (0.784/8.41) | true/true/true/true |
+| mul100 | 311 | 28.2 (9.7/18.5) | 30.7 (9.98/20.7) | 24.9 (9.67/15.2) | true/true/true/true |
+| kchain20k | timeout | 43.4 (14.5/28.8) | 42.9 (14.8/28.1) | 45.5 (15.8/29.6) | timeout/true/true/true |
+| fold10_delta | 0.483 | 0.333 (0.189/0.142) | 0.205 (0.125/0.078) | 0.201 (0.129/0.07) | true/true/true/true |
+| D_pfilter | 668 | 14.2 (0.36/13.9) | 13.1 (0.356/12.7) | 13.3 (0.414/12.9) | true/none/none/true |
+| E2_tauto | 218 | 0.62 (0.213/0.406) | 0.609 (0.206/0.403) | 0.674 (0.259/0.414) | true/true/true/true |
+| fact8 | 5050 | 149 (47/102) | 145 (47.9/97.3) | 120 (44/76.4) | true/true/true/true |
+| church_exp | 3277 | 75.9 (17.4/58.6) | 67.3 (18.6/48.7) | 61.9 (15.7/46.2) | true/true/true/true |
+| shared_let | 1100 | 63.3 (20.2/43.1) | 56.7 (20.4/36.2) | 57.7 (19.9/37.7) | true/true/true/true |
+| B3_search_free | timeout | 0.375 (0.356/0.018) | 0.374 (0.358/0.015) | 8.96 (0.36/8.6) | timeout/none/none/true |
+| fold200 | timeout | 836 (21.9/814) | 894 (19.4/875) | 818 (18.3/799) | timeout/true/true/true |
+| rev1000 | timeout | 369 (0.941/368) | 394 (0.939/393) | 377 (1.16/376) | timeout/true/true/true |
+| A1_fin_proofs | 166 | 16.5 (16.5/0.042) | 18 (18/0.019) | 27.3 (9.43/17.9) | true/none/none/true |
+| A2_fin_proj | 1668 | 1.36 (1.34/0.02) | 1.37 (1.35/0.018) | 13.4 (1.28/12.2) | true/none/none/true |
+| C1_gcd_wf | 458 | 20 (17.3/2.71) | 21.6 (18.8/2.8) | 21.2 (17.5/3.73) | true/true/true/true |
+| C2_vrev | 62.7 | 11.3 (1.4/9.85) | 11.1 (1.36/9.72) | 10.9 (1.07/9.85) | true/none/none/true |
+| mr_string_of_nat | 203 | 2.02 (0.68/1.33) | 2.04 (0.647/1.39) | 10.2 (1.53/8.64) | true/none/none/true |
+| open_add | 392 | 17.1 (7.1/9.95) | 11.4 (11.4/0.019) | 12.8 (4/8.78) | true/true/none/true |
+| share_beta | 90.9 | 12.9 (1.2/11.7) | 11 (1.18/9.85) | 12.2 (0.996/11.2) | true/true/true/true |
+
+**ROCQGC=1** (`results/v67-final-rocqgc.tsv`)
+
+| row | old | vlazy (load/cmp) | veager (load/cmp) | evalue-on (load/cmp) | verdicts old/vlazy/veager/evalue-on |
+|---|---|---|---|---|---|
+| mul30 | 3.63 | 1.45 (0.68/0.763) | 1.42 (0.677/0.741) | 1.39 (0.692/0.694) | true/true/true/true |
+| mul100 | 184 | 16.5 (7.4/9.1) | 16.7 (7.4/9.31) | 14 (6.42/7.62) | true/true/true/true |
+| kchain20k | timeout | 21.3 (10.9/10.4) | 20.5 (10.1/10.3) | 22 (10.8/11.1) | timeout/true/true/true |
+| fold10_delta | 0.412 | 0.23 (0.133/0.095) | 0.346 (0.201/0.143) | 0.389 (0.228/0.158) | true/true/true/true |
+| D_pfilter | 455 | 5.46 (0.418/5.04) | 4.82 (0.368/4.45) | 6.07 (0.417/5.65) | true/none/none/true |
+| E2_tauto | 198 | 0.672 (0.249/0.42) | 0.637 (0.221/0.415) | 0.7 (0.274/0.422) | true/true/true/true |
+| fact8 | 4309 | 77.7 (32.2/45.5) | 77.5 (33.1/44.4) | 60.7 (28.5/32.2) | true/true/true/true |
+| church_exp | 2642 | 41.8 (13.4/28.3) | 38.5 (13.9/24.6) | 31.9 (11.4/20.5) | true/true/true/true |
+| shared_let | 786 | 37 (15.9/21.1) | 35.9 (14.5/21.4) | 31.2 (14.1/17.1) | true/true/true/true |
+| B3_search_free | timeout | 0.481 (0.442/0.035) | 0.418 (0.395/0.019) | 11.4 (0.656/10.7) | timeout/none/none/true |
+| fold200 | timeout | 564 (24.6/539) | 519 (16.4/502) | 505 (13.3/491) | timeout/true/true/true |
+| rev1000 | timeout | 304 (0.94/304) | 305 (0.945/305) | 311 (1.23/309) | timeout/true/true/true |
+| A1_fin_proofs | 109 | 4.99 (4.96/0.022) | 4.97 (4.94/0.032) | 14.3 (5.05/9.28) | true/none/none/true |
+| A2_fin_proj | 733 | 1.27 (1.25/0.023) | 1.26 (1.23/0.026) | 3.66 (1.17/2.49) | true/none/none/true |
+| C1_gcd_wf | 288 | 10.5 (8.47/2.04) | 10.8 (8.82/1.99) | 11.4 (9.6/1.78) | true/true/true/true |
+| C2_vrev | 41.4 | 1.63 (1.09/0.542) | 1.68 (1.13/0.546) | 2.98 (1.08/1.9) | true/none/none/true |
+| mr_string_of_nat | 157 | 0.845 (0.443/0.401) | 0.859 (0.443/0.415) | 1.76 (1.29/0.47) | true/none/none/true |
+| open_add | 400 | 8.27 (3.71/4.55) | 3.86 (3.84/0.012) | 7.34 (3.41/3.93) | true/true/none/true |
+| share_beta | 77.5 | 2.54 (1.11/1.43) | 2.49 (1.06/1.43) | 2.33 (1.03/1.29) | true/true/true/true |
+
+**Reading.**
+- No timeout left on the verified sides (vlazy/veager), with either GC; before fix 1 and fix 2c, D_pfilter,
+  fact8, church_exp (vlazy) and fact8 (veager) timed out (§11.5/§11.6), and fold200, rev1000, C1_gcd_wf
+  timed out on every verified side (§6).
+- Where the verified block answers, it is at the prototype's level: total vlazy/evalue-on, ROCQGC=1:
+  mul100 1.18, kchain20k 0.97, fact8 1.28, church_exp 1.31, shared_let 1.18, fold200 1.12, rev1000 0.98,
+  C1_gcd_wf 0.92, share_beta 1.09, mul30 1.04 (default GC: 0.94–1.24; mul30's 10 ms under the default GC is the
+  minor GC, 1.4 ms under ROCQGC on all three).  Load = the prototype's (fix 1); the remaining cmp gap is
+  ≤ 1.4x (fact8 45 vs 32 ms, church_exp 28 vs 20 ms, ROCQGC).
+- Against old (ROCQGC=1, rows where both answer): 7–300x faster (share_beta 78 → 2.5 ms, mul100 184 → 17,
+  fact8 4309 → 78, church_exp 2642 → 42, E2_tauto 198 → 0.67), and old times out on kchain20k, B3, fold200, rev1000.
+- Verdicts: never contradictory.  The verified block answers `none` (a LIMIT: the checker falls back, §7)
+  on D_pfilter, B3_search_free, A1_fin_proofs, A2_fin_proj, C2_vrev, mr_string_of_nat (both sides), and
+  open_add (veager only), where old and evalue-on answer `true`.  A1/A2 are §6.2's FFix-frame LIMIT;
+  the others are not diagnosed here (same `none` on vlazy and veager: a driver/view LIMIT, not the δ
+  strategy; open_add's veager `none` is presumably the eager instance's always-declining `unfold1` (WP-V6a N4 saw
+  the same `none`); not re-diagnosed).
+
+**Pipeline fixtures** (at 191317c22's pipeline build; single runs, s / max RSS MB, old · lazy · eager):
+synthetic_500 0.37/96 · 0.36/97 · 0.37/98 (ACCEPT); synthetic_2000 2.15/331 · 2.20/332 · 2.26/331 (ACCEPT);
+stdlib_nat 0.76/41 · 0.46/42 · 0.46/42 (REJECT); le_trans, logic 0.00/10–11 each (REJECT, as in §11.4);
+DirectImport 0.02/13 each, QuotImport 0.02/14–15 each (ACCEPT).  Same verdicts across engines and as §11.4.
+
+### 12.4 Open
+
+- The `none` rows above (LIMITs, correct but falling back): §6.2's fix options (verified `unfold1` stepping
+  under `TAfix` as the prototype, or lifting the driver's `FFix` LIMIT) and a diagnosis of D_pfilter, B3,
+  C2, mr_string_of_nat.
+- `vstep_rb` and `decode` still read back the whole value; on shared values like D_pfilter's they would be
+  exponential when `vcofix_possible` answers `true` (not observed on these rows); the same spine idea
+  (decide `credex` on the value) would remove the last readback from the run phase.
+- Step 7 (binary indices, §8): not needed for these rows (load = the prototype's).
