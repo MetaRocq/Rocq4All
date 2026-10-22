@@ -98,4 +98,9 @@ Proof.
  - exists predctx. split; [exact predicate|exact returns].
  - exact (case_branches_facts _ _ _ _ _ _ _ _ branches).
 Qed.
+
+(** What the match case of the neutral step needs. *)
+Definition untyped_case_soundness : Prop :=
+ forall Γ' ci p p' c c' brs brs' md id, case_facts Γ' ci p p' c c' brs brs' md id ->
+ neutral_sound (Σ := Σ) Γ' (Ast.tCase ci p c brs) (Ast.tCase ci p' c' brs') (Some true).
 End Facts.
