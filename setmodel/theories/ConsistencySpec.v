@@ -31,6 +31,166 @@ Definition no_axioms (Σ : global_env) : Prop :=
   Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
     Σ.(declarations).
 
+(** ** Safe axioms
+
+    An axiom, a constant without a body, is admitted when its type is one of
+    the propositions of [safe_axiom_type], all true in the set model: proof
+    irrelevance, uniqueness of identity proofs (as [UIP], [UIP_refl] and
+    Streicher's [K]) and propositional extensionality.  The type is matched
+    against the declarations BEFORE the axiom, and the inductive types and
+    constants it mentions ([eq], [and], [iff], Lean's [Iff]) are recognised
+    by the shape of their declarations, never by name.  Binder names,
+    universe levels and instances, and the annotations the interpretation
+    does not read are not matched; the sorts that decide whether a product,
+    an application or a function is a proposition or a proof are.  De Bruijn
+    indices count from the innermost binder: in [forall (P : Prop) (p q : P),
+    p = q], [P], [p] and [q] are [tRel 2], [tRel 1] and [tRel 0] in the
+    conclusion. *)
+
+Definition prop_sort (s : sort) : bool := Sort.is_propositional s.
+Definition type_sort (s : sort) : bool := negb (Sort.is_propositional s).
+
+(** An inductive type, the only type of its block, whose declaration in
+    [decls] has the shape [shape]. *)
+Definition is_ind (shape : mutual_inductive_body -> bool) (decls : global_declarations)
+    (ind : inductive) : bool :=
+  match lookup_global decls ind.(inductive_mind), ind.(inductive_ind) with
+  | Some (InductiveDecl mdecl), 0 => shape mdecl
+  | _, _ => false
+  end.
+
+(** A constant whose declaration in [decls] has the shape [shape]. *)
+Definition is_const (shape : constant_body -> bool) (decls : global_declarations) (c : kername) : bool :=
+  match lookup_global decls c with
+  | Some (ConstantDecl cb) => shape cb
+  | _ => false
+  end.
+
+(** [Inductive eq (A : Type) (x : A) : A -> Prop := eq_refl : eq A x x], [A]
+    in any sort. *)
+Definition eq_shape (mdecl : mutual_inductive_body) : bool :=
+  match mdecl with
+  | {| ind_npars := 2;
+       ind_params := [{| decl_body := None; decl_type := tRel 0 |};
+                      {| decl_body := None; decl_type := tSort _ |}];
+       ind_bodies := [{| ind_sort := s; ind_indices := [{| decl_body := None; decl_type := tRel 1 |}];
+                        ind_ctors := [{| cstr_args := []; cstr_indices := [tRel 0] |}] |}] |} =>
+    prop_sort s
+  | _ => false
+  end.
+
+(** A proposition [I (A B : Prop)] with one constructor of two arguments,
+    whose types satisfy [ta] and [tb] ([tb] under the first argument). *)
+Definition two_field_shape (ta tb : term -> bool) (mdecl : mutual_inductive_body) : bool :=
+  match mdecl with
+  | {| ind_npars := 2;
+       ind_params := [{| decl_body := None; decl_type := tSort sB |};
+                      {| decl_body := None; decl_type := tSort sA |}];
+       ind_bodies := [{| ind_sort := s; ind_indices := [];
+                        ind_ctors := [{| cstr_args := [{| decl_body := None; decl_type := b |};
+                                                       {| decl_body := None; decl_type := a |}];
+                                         cstr_indices := [] |}] |}] |} =>
+    forallb prop_sort [sA; sB; s] && ta a && tb b
+  | _ => false
+  end.
+
+(** [Inductive and (A B : Prop) : Prop := conj : A -> B -> and A B]. *)
+Definition and_shape : mutual_inductive_body -> bool :=
+  two_field_shape (fun a => match a with tRel 1 => true | _ => false end)
+                  (fun b => match b with tRel 1 => true | _ => false end).
+
+(** Lean's [structure Iff (a b : Prop) : Prop where intro :: mp : a -> b
+    mpr : b -> a]. *)
+Definition Iff_shape : mutual_inductive_body -> bool :=
+  two_field_shape (fun a => match a with tProd _ _ s (tRel 1) (tRel 1) => prop_sort s | _ => false end)
+                  (fun b => match b with tProd _ _ s (tRel 1) (tRel 3) => prop_sort s | _ => false end).
+
+(** [Definition iff (A B : Prop) : Prop := and (A -> B) (B -> A)]. *)
+Definition iff_shape (decls : global_declarations) (cb : constant_body) : bool :=
+  match cb.(cst_body) with
+  | Some (tLambda _ _ l1 (tSort sA) _ (tLambda _ _ l2 (tSort sB) _
+      (tInd a _ [tProd _ _ s1 (tRel 1) (tRel 1); tProd _ _ s2 (tRel 0) (tRel 2)]))) =>
+    forallb prop_sort [sA; sB; s1; s2] && type_sort l1 && type_sort l2 && is_ind and_shape decls a
+  | _ => false
+  end.
+
+(** [P <-> Q], where [P] and [Q] are [tRel 1] and [tRel 0]: Rocq's [iff P Q]
+    or Lean's [Iff P Q]. *)
+Definition is_iff (decls : global_declarations) (t : term) : bool :=
+  match t with
+  | tApp _ _ a1 _ _ (tApp _ _ a2 _ _ (tConst c _) (tRel 1)) (tRel 0) =>
+    type_sort a1 && type_sort a2 && is_const (iff_shape decls) decls c
+  | tInd i _ [tRel 1; tRel 0] => is_ind Iff_shape decls i
+  | _ => false
+  end.
+
+(** [forall (P : Prop) (p q : P), p = q] *)
+Definition proof_irrelevance_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tRel 0) (tProd _ _ s3 (tRel 1)
+      (tInd e _ [tRel 2; tRel 1; tRel 0]))) =>
+    forallb prop_sort [sP; s1; s2; s3] && is_ind eq_shape decls e
+  | _ => false
+  end.
+
+(** [forall (U : Type) (x y : U) (p q : x = y), p = q] *)
+Definition uip_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0) (tProd _ _ s3 (tRel 1)
+      (tProd _ _ s4 (tInd e1 _ [tRel 2; tRel 1; tRel 0])
+      (tProd _ _ s5 (tInd e2 _ [tRel 3; tRel 2; tRel 1])
+        (tInd e3 _ [tInd e4 _ [tRel 4; tRel 3; tRel 2]; tRel 1; tRel 0]))))) =>
+    forallb prop_sort [s1; s2; s3; s4; s5] && forallb (is_ind eq_shape decls) [e1; e2; e3; e4]
+  | _ => false
+  end.
+
+(** [forall (U : Type) (x : U) (p : x = x), p = eq_refl x] *)
+Definition uip_refl_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
+      (tProd _ _ s3 (tInd e1 _ [tRel 1; tRel 0; tRel 0])
+        (tInd e2 _ [tInd e3 _ [tRel 2; tRel 1; tRel 1]; tRel 0; tConstruct e4 0 _ [tRel 2; tRel 1]]))) =>
+    forallb prop_sort [s1; s2; s3] && forallb (is_ind eq_shape decls) [e1; e2; e3; e4]
+  | _ => false
+  end.
+
+(** [forall (U : Type) (x : U) (P : x = x -> Prop), P (eq_refl x) ->
+     forall p : x = x, P p] *)
+Definition streicher_k_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
+      (tProd _ _ s3 (tProd _ _ _ (tInd e1 _ [tRel 1; tRel 0; tRel 0]) (tSort sP))
+      (tProd _ _ s4 (tApp _ _ a1 _ _ (tRel 0) (tConstruct e2 0 _ [tRel 2; tRel 1]))
+      (tProd _ _ s5 (tInd e3 _ [tRel 3; tRel 2; tRel 2]) (tApp _ _ a2 _ _ (tRel 2) (tRel 0)))))) =>
+    forallb prop_sort [s1; s2; s3; s4; s5; sP] && type_sort a1 && type_sort a2 &&
+    forallb (is_ind eq_shape decls) [e1; e2; e3]
+  | _ => false
+  end.
+
+(** [forall P Q : Prop, (P <-> Q) -> P = Q] *)
+Definition propext_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tSort sQ)
+      (tProd _ _ s3 H (tInd e _ [tSort sR; tRel 2; tRel 1]))) =>
+    forallb prop_sort [sP; sQ; sR; s1; s2; s3] && is_iff decls H && is_ind eq_shape decls e
+  | _ => false
+  end.
+
+Definition safe_axiom_type (decls : global_declarations) (T : term) : bool :=
+  proof_irrelevance_type decls T || uip_type decls T || uip_refl_type decls T ||
+  streicher_k_type decls T || propext_type decls T.
+
+(** Every axiom has a safe type, read in the declarations before it. *)
+Fixpoint safe_axioms_decls (decls : global_declarations) : Prop :=
+  match decls with
+  | [] => True
+  | (_, ConstantDecl cb) :: rest =>
+    (cb.(cst_body) = None -> safe_axiom_type rest cb.(cst_type)) /\ safe_axioms_decls rest
+  | (_, InductiveDecl _) :: rest => safe_axioms_decls rest
+  end.
+
+Definition safe_axioms (Σ : global_env) : Prop := safe_axioms_decls Σ.(declarations).
+
 (** Inductive blocks that are variants: no constructor argument or index
     mentions the block, so no type is recursive and no two types of a block
     refer to each other.  They may be records with primitive projections. *)

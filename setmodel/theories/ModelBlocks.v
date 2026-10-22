@@ -5,17 +5,17 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW
-  ModelRel ModelGlobal ModelRelBlock ConsistencySpec.
+  ModelRel ModelGlobal ModelRelBlock ModelAxioms ConsistencySpec.
 
 (** * The interpretation of a well-formed environment is a model
 
     Each supported block, checked against its arities, provides what
     [env_model_cons] asks of it, so by induction on a well-formed
-    environment with supported blocks and no axioms, its interpretation is a
-    model. *)
+    environment with supported blocks whose axioms are true propositions,
+    its interpretation is a model. *)
 
 Module ModelBlocks (Import Z : IZFU).
-Include ModelRelBlock.ModelRelBlock Z.
+Include ModelAxioms.ModelAxioms Z.
 Import L.
 
 Set Default Goal Selector "!".
@@ -424,6 +424,42 @@ Lemma only_supported_tail univs retro kn d rest :
   only_supported (mk_global_env univs rest retro).
 Proof. intros h. now inversion h. Qed.
 
+(** By induction on a well-formed environment with supported blocks whose
+    axioms have types satisfying [P], its interpretation is a model, provided
+    those types are true propositions in it. *)
+Theorem env_model_wf_gen {cf : checker_flags} (P : global_declarations -> term -> Prop) univs retro decls :
+  (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
+     (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T) ->
+  on_global_univs univs ->
+  on_global_decls (lift_typing typing) univs retro decls ->
+  only_supported (mk_global_env univs decls retro) ->
+  axioms_ok P decls ->
+  env_model (mk_global_env univs decls retro).
+Proof.
+  intros hval hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
+  { constructor; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
+  have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
+  specialize (IH (only_supported_tail _ _ _ _ _ hov) (axioms_ok_tail _ _ _ _ hna)).
+  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
+  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
+  apply (env_model_cons univs retro kn d rest _ wfr eq_refl hfresh IH).
+  destruct d as [cb|mdecl]; cbn.
+  - unfold on_constant_decl in hon. destruct hon as [hbody' [s [hty _]]].
+    cbn in hbody', hty.
+    destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
+    destruct (snd [] _ _ hty) as [hwty _].
+    split; [exact hud|]. split; [exact hwty|].
+    cbn in hna. destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
+    + destruct (snd [] _ _ hbody') as [hwb [hsem]].
+      split; [intros b' e; injection e as <-; exact hwb|].
+      constructor. intros v hv. exact (hsem v (fun _ => ∅) hv ttS).
+    + split; [intros b' e; discriminate e|].
+      assert (hP : P rest (cst_type cb)) by (destruct hna as [h _]; exact (h eq_refl)).
+      constructor. intros v hv. exact (hval _ _ _ _ IH wfr hP hty v hv).
+  - have hvar : supported_decl kn mdecl by (inversion hov; assumption).
+    exact (hvar, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon hvar).
+Qed.
+
 (** By induction on a well-formed environment with supported blocks and no
     axioms, its interpretation is a model. *)
 Theorem env_model_wf {cf : checker_flags} univs retro decls :
@@ -433,25 +469,9 @@ Theorem env_model_wf {cf : checker_flags} univs retro decls :
   no_axioms (mk_global_env univs decls retro) ->
   env_model (mk_global_env univs decls retro).
 Proof.
-  intros hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
-  { constructor; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
-  have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
-  specialize (IH (only_supported_tail _ _ _ _ _ hov) (no_axioms_tail _ _ _ _ _ hna)).
-  pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
-  pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
-  apply (env_model_cons univs retro kn d rest _ wfr eq_refl hfresh IH).
-  destruct d as [cb|mdecl]; cbn.
-  - have hbody : cb.(cst_body) <> None by (unfold no_axioms in hna; now inversion hna).
-    destruct (cst_body cb) as [b|] eqn:hb; [|contradiction].
-    unfold on_constant_decl in hon. destruct hon as [hbody' [s [hty _]]].
-    cbn in hbody', hty. rw hb in hbody'. cbn in hbody'.
-    destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
-    destruct (snd [] _ _ hty) as [hwty _].
-    destruct (snd [] _ _ hbody') as [hwb [hsem]].
-    split; [exact hud|]. exists b. split; [reflexivity|]. split; [exact hwty|]. split; [exact hwb|].
-    constructor. intros v hv. exact (hsem v (fun _ => ∅) hv ttS).
-  - have hvar : supported_decl kn mdecl by (inversion hov; assumption).
-    exact (hvar, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon hvar).
+  intros hu hdecls hov hna.
+  refine (env_model_wf_gen (fun _ _ => False) univs retro decls _ hu hdecls hov (no_axioms_ok _ _ _ hna)).
+  intros * _ _ [].
 Qed.
 
 End ModelBlocks.
