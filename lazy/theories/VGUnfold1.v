@@ -18,11 +18,13 @@
     ([None]).  The loop's counter is the driver's fuel, only peeled.
 
     DEPARTURE (kept from v6): the answer's readback is tested at the exit
-    ([LazyReadback.trbw]; total on every held value, [trbw_total]), a
-    value without one answers [None] (fuel).  Reason: [unfold1_mono] has
-    no hypothesis on [v]; see [vul_decline_trbw]/[vul_mono]: a declined
-    intermediate value carries over to a [tle]-bigger one only with a
-    defined readback.  Cost: one readback per call (not per δ step).
+    (defined: [vdef], which decides it without building the term,
+    [vdef_iff]; total on every held value, [trbw_total]), a value without
+    one answers [None] (fuel).  Reason: [unfold1_mono] has no hypothesis on
+    [v]; see [vul_decline_trbw]/[vul_mono]: a declined intermediate value
+    carries over to a [tle]-bigger one only with a defined readback.  Cost:
+    one walk of the value per call (WP-V7: it was one readback, i.e. the
+    read-back term's size, which can be exponential in the value's).
 
     Clauses (under [spec_env], [holds] := [vholds]):
     - [unfold1c_holds]: the answer holds a term convertible to the held
@@ -63,6 +65,118 @@ Definition vunf (n : nat) (P : vprog) (v : ILLazyMachine.tvalue) : option ILLazy
   ValueUnfold.unf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (vp_Gon P)
     n (vp_Gon P) v.
 
+(** WP-V7 (after fix 2): the exit test of [vul] asks whether the answer
+    reads back, without reading it back.  [trbw] builds the term (each
+    environment's decodings substituted at every occurrence of their
+    variable: the term can be exponentially bigger than the value, D_pfilter
+    and church_exp never finished one readback); [vdef] walks the value and
+    answers exactly whether [trbw] is defined ([vdef_iff]).  A product's
+    codomain is a λ-closure on every value the machine builds (il2's
+    [tw_prod]); for any other codomain [vdef] asks [trbw] itself. *)
+Section Vdef.
+Import ILLazyMachine.
+
+Definition odef {A} (o : option A) : bool := match o with Some _ => true | None => false end.
+
+Definition tlam (v : tvalue) : bool :=
+  match LazyReadback.trbw v with Some (IL.Ilam _ _ _) => true | _ => false end.
+
+Fixpoint vdef (v : tvalue) : bool :=
+  match v with
+  | Tclos _ rho => forallb vdef rho
+  | Tpap f args _ => forallb vdef args && vdef f
+  | Tfix _ rho _ => forallb vdef rho
+  | Tthunk (None, _, e) _ => forallb vdef e
+  | Tthunk (Some _, _, _) _ => true
+  | Tblock _ _ _ prho fs => forallb vdef prho && forallb vdef fs
+  | Tprod _ vA vB =>
+      vdef vA && match vB with
+                 | Tclos t rho => if ILMachine.is_lam t then forallb vdef rho else tlam vB
+                 | _ => tlam vB
+                 end
+  | Taccu a args => vdef_atom a && forallb vdef args
+  | Tbot => false
+  end
+with vdef_atom (a : tatom) : bool :=
+  match a with
+  | TAid _ | TActor _ => true
+  | TAclos v | TAproj _ v | TAapp v => vdef v
+  | TAlet _ _ _ _ rho => forallb vdef rho
+  | TAfix r fp => vdef r && vdef fp
+  | TAswitch _ _ _ v _ rho => vdef v && forallb vdef rho
+  end.
+
+Lemma forallb_trbws l : Forall (fun x => vdef x = odef (LazyReadback.trbw x)) l ->
+  forallb vdef l = odef (LazyReadback.trbws l).
+Proof.
+  induction 1 as [|x l Hx _ IH]; [reflexivity|]. cbn [forallb]. rewrite Hx, IH, LazyReadbackFacts.trbws_cons.
+  destruct (LazyReadback.trbw x), (LazyReadback.trbws l); reflexivity.
+Qed.
+
+Lemma trbw_pap_def f args skip :
+  odef (LazyReadback.trbw (Tpap f args skip)) = odef (LazyReadback.trbws args) && odef (LazyReadback.trbw f).
+Proof.
+  rewrite LazyReadbackFacts.trbw_pap. destruct (LazyReadback.trbws args) as [ts|]; cbv beta iota; [|reflexivity].
+  destruct f as [t rho| |mfix rho i| | | | |]; destruct skip; cbv beta iota; try (destruct (LazyReadback.trbw _); reflexivity).
+  - rewrite !LazyReadbackFacts.trbw_clos. destruct (LazyReadback.trbws rho); cbv beta iota; [destruct (Nat.ltb _ _)|]; reflexivity.
+  - rewrite !LazyReadbackFacts.trbw_fix. destruct (LazyReadback.trbws rho); cbv beta iota; [|reflexivity].
+    destruct (nth_error mfix i) as [d|]; [destruct (_ && _)|]; reflexivity.
+Qed.
+
+Local Ltac fl IH l :=
+  exact ((fix go (l0 : list tvalue) : Forall (fun x => vdef x = odef (LazyReadback.trbw x)) l0 :=
+            match l0 with [] => Forall_nil _ | x :: l' => Forall_cons _ (IH x) (go l') end) l).
+
+Fixpoint vdef_iff (v : tvalue) {struct v} : vdef v = odef (LazyReadback.trbw v)
+with vdef_atom_iff (a : tatom) {struct a} : vdef_atom a = odef (LazyReadback.trbw_atom a).
+Proof.
+  - destruct v as [t rho|f args skip|mfix rho i|[[o p] e] th|r np bt prho fs|na vA vB|a args|]; cbn [vdef].
+    + rewrite (forallb_trbws rho ltac:(fl vdef_iff rho)), LazyReadbackFacts.trbw_clos.
+      destruct (LazyReadback.trbws rho); reflexivity.
+    + rewrite (forallb_trbws args ltac:(fl vdef_iff args)), (vdef_iff f), trbw_pap_def. reflexivity.
+    + rewrite (forallb_trbws rho ltac:(fl vdef_iff rho)), LazyReadbackFacts.trbw_fix.
+      destruct (LazyReadback.trbws rho); reflexivity.
+    + destruct o as [g|]; [reflexivity|].
+      rewrite (forallb_trbws e ltac:(fl vdef_iff e)), LazyReadbackFacts.trbw_thunk.
+      destruct (LazyReadback.trbws e); reflexivity.
+    + rewrite (forallb_trbws prho ltac:(fl vdef_iff prho)), (forallb_trbws fs ltac:(fl vdef_iff fs)), LazyReadbackFacts.trbw_blk.
+      destruct (LazyReadback.trbws prho), (LazyReadback.trbws fs); reflexivity.
+    + rewrite (vdef_iff vA), LazyReadbackFacts.trbw_prod.
+      destruct (LazyReadback.trbw vA); cbv beta iota; [|reflexivity].
+      match goal with |- _ = ?r => assert (Ht : tlam vB = r)
+        by (unfold tlam; destruct (LazyReadback.trbw vB) as [[]|]; reflexivity) end.
+      destruct vB as [t rho| | | | | | |]; try exact Ht.
+      destruct (ILMachine.is_lam t) eqn:El; [|exact Ht]. destruct t; try discriminate.
+      rewrite (forallb_trbws rho ltac:(fl vdef_iff rho)), LazyReadbackFacts.trbw_clos.
+      destruct (LazyReadback.trbws rho); reflexivity.
+    + rewrite (vdef_atom_iff a), (forallb_trbws args ltac:(fl vdef_iff args)), LazyReadbackFacts.trbw_accu.
+      destruct (LazyReadback.trbw_atom a), (LazyReadback.trbws args); reflexivity.
+    + reflexivity.
+  - destruct a as [g|r|c|na d A b rho|r fp|q c|ci pars pr c brs rho|c]; cbn [vdef_atom].
+    + reflexivity.
+    + reflexivity.
+    + cbn [LazyReadback.trbw_atom]. exact (vdef_iff c).
+    + rewrite (forallb_trbws rho ltac:(fl vdef_iff rho)), LazyReadbackFacts.trbw_alet.
+      destruct (LazyReadback.trbws rho); reflexivity.
+    + rewrite (vdef_iff r), (vdef_iff fp), LazyReadbackFacts.trbw_afix.
+      destruct (LazyReadback.trbw r); cbv beta iota; [|reflexivity].
+      destruct fp as [|f args sk| | | | | |]; try (destruct (LazyReadback.trbw _); reflexivity).
+      rewrite trbw_pap_def. destruct (LazyReadback.trbws args), (LazyReadback.trbw f); reflexivity.
+    + cbn [LazyReadback.trbw_atom]. rewrite (vdef_iff c). destruct (LazyReadback.trbw c); reflexivity.
+    + rewrite (vdef_iff c), (forallb_trbws rho ltac:(fl vdef_iff rho)), LazyReadbackFacts.trbw_aswitch.
+      destruct (LazyReadback.trbw c), (LazyReadback.trbws rho); reflexivity.
+    + cbn [LazyReadback.trbw_atom]. exact (vdef_iff c).
+Qed.
+
+(** The exit test, as the proofs read it. *)
+Lemma vdef_trbw v : vdef v = true <-> exists y, LazyReadback.trbw v = Some y.
+Proof.
+  rewrite vdef_iff. destruct (LazyReadback.trbw v); split; intros H; try discriminate; eauto.
+  destruct H as [y Hy]; discriminate.
+Qed.
+
+End Vdef.
+
 (** The loop: [vunf] while it steps; on a decline the instance's [whnf]
     (cofixpoint steps, [vwhnfc]) and, if that exposes a new δ redex, on;
     else the answer, its readback tested (today's exit test, one readback
@@ -79,7 +193,7 @@ Fixpoint vul (k n : nat) (P : vprog) (v : ILLazyMachine.tvalue) {struct k} : opt
           | Some w' =>
               match vunf n P w' with
               | Some w2 => if ILLazyMachine.is_bot w2 then None else vul k n P w2
-              | None => match LazyReadback.trbw w' with Some _ => Some w' | None => None end
+              | None => if vdef w' then Some w' else None
               end
           | None => None
           end
@@ -116,7 +230,7 @@ Proof.
   - destruct (vwhnfc n P v) as [w'|]; [|discriminate].
     destruct (vunf n P w') as [w2|].
     + destruct (ILLazyMachine.is_bot w2); [discriminate|]. exact (IH _ E).
-    + destruct (LazyReadback.trbw w') as [y|] eqn:Ey; [|discriminate]. injection E as <-. eauto.
+    + destruct (vdef w') eqn:Ev; [|discriminate]. injection E as <-. exact (proj1 (vdef_trbw _) Ev).
 Qed.
 
 (** The step at the instance's invariant: the value moved to the δ-on
@@ -221,7 +335,7 @@ Proof.
       destruct (IH n P Γ u2 A w2 v' hu2 Hh2 E) as [(u3 & Hh3 & c3 & Hnf)].
       constructor. exists u3. split; [exact Hh3|]. split; [|exact Hnf].
       exact (conv_trans3 ht c1 (conv_trans3 hu1 c2 c3)).
-    + destruct (LazyReadback.trbw w'); [|discriminate]. injection E as <-.
+    + destruct (vdef w'); [|discriminate]. injection E as <-.
       constructor. exists u1. split; [exact Hh1|]. split; [exact c1|exact Hnf1].
 Qed.
 
@@ -332,7 +446,7 @@ Proof.
   { pose proof (unf_not_thunk n P a Eu) as Ht.
     assert (Ef : ILLazyMachine.force_val a = a) by (destruct a; try reflexivity; discriminate).
     unfold vwhnfc, vwhnf', vwhnf. cbv zeta. rewrite Ef, Eb. cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Ex. reflexivity. }
-  rewrite Ew, Eu, Ex in E. discriminate.
+  rewrite Ew, Eu, vdef_iff, Ex in E. discriminate.
 Qed.
 
 Lemma vul_mono : forall k k' n n' P a a2 v', k <= k' -> n <= n' -> ILLazyMachine.is_bot a = false ->
@@ -359,10 +473,10 @@ Proof.
         as (w3 & Eu4 & Hlw2). unfold vunf. rewrite Eu4.
       destruct (ILLazyMachine.is_bot w2) eqn:Ebw; [discriminate|]. rewrite (ILLazyMono.tle_is_bot _ _ Hlw2 Ebw).
       exact (IH k' n n' P w2 w3 v' ltac:(lia) Hn Ebw Hlw2 E).
-    + destruct (LazyReadback.trbw w') as [y|] eqn:Ey; [|discriminate]. injection E as <-.
+    + destruct (vdef w') eqn:Ev; [|discriminate]. injection E as <-. destruct (proj1 (vdef_trbw _) Ev) as [y Ey].
       assert (Eu4 : vunf n' P w'2 = None).
       { unfold vunf in Eu3 |- *. exact (ValueUnfold.unf_none_tle _ _ _ _ _ n n' _ _ w' w'2 y Ey Hlw Eu3). }
-      rewrite Eu4. rewrite (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw).
+      rewrite Eu4, (vdef_iff w'2), (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw). cbn [odef].
       exists w'2. split; [reflexivity|]. rewrite (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw), Ey. reflexivity.
 Qed.
 
