@@ -52,7 +52,7 @@ Definition type_sort (s : sort) : bool := negb (Sort.is_propositional s).
 
 (** An inductive type, the only type of its block, whose declaration in
     [decls] has the shape [shape]. *)
-Definition is_ind (shape : mutual_inductive_body -> bool) (decls : global_declarations)
+Definition ind_shaped (shape : mutual_inductive_body -> bool) (decls : global_declarations)
     (ind : inductive) : bool :=
   match lookup_global decls ind.(inductive_mind), ind.(inductive_ind) with
   | Some (InductiveDecl mdecl), 0 => shape mdecl
@@ -60,7 +60,7 @@ Definition is_ind (shape : mutual_inductive_body -> bool) (decls : global_declar
   end.
 
 (** A constant whose declaration in [decls] has the shape [shape]. *)
-Definition is_const (shape : constant_body -> bool) (decls : global_declarations) (c : kername) : bool :=
+Definition const_shaped (shape : constant_body -> bool) (decls : global_declarations) (c : kername) : bool :=
   match lookup_global decls c with
   | Some (ConstantDecl cb) => shape cb
   | _ => false
@@ -110,7 +110,7 @@ Definition iff_shape (decls : global_declarations) (cb : constant_body) : bool :
   match cb.(cst_body) with
   | Some (tLambda _ _ l1 (tSort sA) _ (tLambda _ _ l2 (tSort sB) _
       (tInd a _ [tProd _ _ s1 (tRel 1) (tRel 1); tProd _ _ s2 (tRel 0) (tRel 2)]))) =>
-    forallb prop_sort [sA; sB; s1; s2] && type_sort l1 && type_sort l2 && is_ind and_shape decls a
+    forallb prop_sort [sA; sB; s1; s2] && type_sort l1 && type_sort l2 && ind_shaped and_shape decls a
   | _ => false
   end.
 
@@ -119,8 +119,8 @@ Definition iff_shape (decls : global_declarations) (cb : constant_body) : bool :
 Definition is_iff (decls : global_declarations) (t : term) : bool :=
   match t with
   | tApp _ _ a1 _ _ (tApp _ _ a2 _ _ (tConst c _) (tRel 1)) (tRel 0) =>
-    type_sort a1 && type_sort a2 && is_const (iff_shape decls) decls c
-  | tInd i _ [tRel 1; tRel 0] => is_ind Iff_shape decls i
+    type_sort a1 && type_sort a2 && const_shaped (iff_shape decls) decls c
+  | tInd i _ [tRel 1; tRel 0] => ind_shaped Iff_shape decls i
   | _ => false
   end.
 
@@ -129,7 +129,7 @@ Definition proof_irrelevance_type (decls : global_declarations) (T : term) : boo
   match T with
   | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tRel 0) (tProd _ _ s3 (tRel 1)
       (tInd e _ [tRel 2; tRel 1; tRel 0]))) =>
-    forallb prop_sort [sP; s1; s2; s3] && is_ind eq_shape decls e
+    forallb prop_sort [sP; s1; s2; s3] && ind_shaped eq_shape decls e
   | _ => false
   end.
 
@@ -140,7 +140,7 @@ Definition uip_type (decls : global_declarations) (T : term) : bool :=
       (tProd _ _ s4 (tInd e1 _ [tRel 2; tRel 1; tRel 0])
       (tProd _ _ s5 (tInd e2 _ [tRel 3; tRel 2; tRel 1])
         (tInd e3 _ [tInd e4 _ [tRel 4; tRel 3; tRel 2]; tRel 1; tRel 0]))))) =>
-    forallb prop_sort [s1; s2; s3; s4; s5] && forallb (is_ind eq_shape decls) [e1; e2; e3; e4]
+    forallb prop_sort [s1; s2; s3; s4; s5] && forallb (ind_shaped eq_shape decls) [e1; e2; e3; e4]
   | _ => false
   end.
 
@@ -150,7 +150,7 @@ Definition uip_refl_type (decls : global_declarations) (T : term) : bool :=
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
       (tProd _ _ s3 (tInd e1 _ [tRel 1; tRel 0; tRel 0])
         (tInd e2 _ [tInd e3 _ [tRel 2; tRel 1; tRel 1]; tRel 0; tConstruct e4 0 _ [tRel 2; tRel 1]]))) =>
-    forallb prop_sort [s1; s2; s3] && forallb (is_ind eq_shape decls) [e1; e2; e3; e4]
+    forallb prop_sort [s1; s2; s3] && forallb (ind_shaped eq_shape decls) [e1; e2; e3; e4]
   | _ => false
   end.
 
@@ -163,7 +163,7 @@ Definition streicher_k_type (decls : global_declarations) (T : term) : bool :=
       (tProd _ _ s4 (tApp _ _ a1 _ _ (tRel 0) (tConstruct e2 0 _ [tRel 2; tRel 1]))
       (tProd _ _ s5 (tInd e3 _ [tRel 3; tRel 2; tRel 2]) (tApp _ _ a2 _ _ (tRel 2) (tRel 0)))))) =>
     forallb prop_sort [s1; s2; s3; s4; s5; sP] && type_sort a1 && type_sort a2 &&
-    forallb (is_ind eq_shape decls) [e1; e2; e3]
+    forallb (ind_shaped eq_shape decls) [e1; e2; e3]
   | _ => false
   end.
 
@@ -172,7 +172,7 @@ Definition propext_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tSort sQ)
       (tProd _ _ s3 H (tInd e _ [tSort sR; tRel 2; tRel 1]))) =>
-    forallb prop_sort [sP; sQ; sR; s1; s2; s3] && is_iff decls H && is_ind eq_shape decls e
+    forallb prop_sort [sP; sQ; sR; s1; s2; s3] && is_iff decls H && ind_shaped eq_shape decls e
   | _ => false
   end.
 
