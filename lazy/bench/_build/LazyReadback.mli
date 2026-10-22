@@ -461,6 +461,8 @@ val trbw : tvalue -> il option
 
 val trbw_atom : tatom -> il option
 
+val trbws : tvalue list -> il list option
+
 val lazy_marker : T.term
 
 val atom_term : int -> latom -> T.term

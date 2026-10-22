@@ -48,25 +48,25 @@ let fix_env_dec mfix es =
 (** val trbw : tvalue -> il option **)
 
 let rec trbw v =
-  let trbws =
-    let rec trbws = function
+  let trbws0 =
+    let rec trbws0 = function
     | [] -> Some []
     | v0 :: vs' ->
       (match trbw v0 with
        | Some t0 ->
-         (match trbws vs' with
+         (match trbws0 vs' with
           | Some ts -> Some (t0 :: ts)
           | None -> None)
        | None -> None)
-    in trbws
+    in trbws0
   in
   (match v with
    | Tclos (t0, rho) ->
-     (match trbws rho with
+     (match trbws0 rho with
       | Some es -> Some (dsubst es 0 t0)
       | None -> None)
    | Tpap (f, args, skip) ->
-     (match trbws args with
+     (match trbws0 args with
       | Some ts ->
         (match f with
          | Tclos (t0, rho) ->
@@ -74,7 +74,7 @@ let rec trbw v =
            then (match trbw f with
                  | Some tf -> Some (mkIApps tf ts)
                  | None -> None)
-           else (match trbws rho with
+           else (match trbws0 rho with
                  | Some es ->
                    if (fun (n : int) (m : int) -> n < m) (length args)
                         (tnest_arity t0)
@@ -87,7 +87,7 @@ let rec trbw v =
                  | None -> None)
          | Tfix (mfix, rho, i) ->
            if skip
-           then (match trbws rho with
+           then (match trbws0 rho with
                  | Some es ->
                    (match nth_error mfix i with
                     | Some d ->
@@ -116,7 +116,7 @@ let rec trbw v =
             | None -> None))
       | None -> None)
    | Tfix (mfix, rho, i) ->
-     (match trbws rho with
+     (match trbws0 rho with
       | Some es -> Some (dsubst es 0 (Ifix (mfix, i)))
       | None -> None)
    | Tthunk (p0, _) ->
@@ -125,13 +125,13 @@ let rec trbw v =
      (match o with
       | Some g -> Some (Iatom g)
       | None ->
-        (match trbws e with
+        (match trbws0 e with
          | Some es -> Some (dsubst es 0 p)
          | None -> None))
    | Tblock (r, np, bt, prho, fs) ->
-     (match trbws prho with
+     (match trbws0 prho with
       | Some es ->
-        (match trbws fs with
+        (match trbws0 fs with
          | Some ts ->
            Some
              (mkIApps (Ictor r)
@@ -151,7 +151,7 @@ let rec trbw v =
    | Taccu (a, args) ->
      (match trbw_atom a with
       | Some ta ->
-        (match trbws args with
+        (match trbws0 args with
          | Some ts -> Some (mkIApps ta ts)
          | None -> None)
       | None -> None)
@@ -160,24 +160,24 @@ let rec trbw v =
 (** val trbw_atom : tatom -> il option **)
 
 and trbw_atom a =
-  let trbws =
-    let rec trbws = function
+  let trbws0 =
+    let rec trbws0 = function
     | [] -> Some []
     | v :: vs' ->
       (match trbw v with
        | Some t0 ->
-         (match trbws vs' with
+         (match trbws0 vs' with
           | Some ts -> Some (t0 :: ts)
           | None -> None)
        | None -> None)
-    in trbws
+    in trbws0
   in
   (match a with
    | TAid g -> Some (Iatom g)
    | TActor r -> Some (Ictor r)
    | TAclos v -> trbw v
    | TAlet (na, d, a0, b, rho) ->
-     (match trbws rho with
+     (match trbws0 rho with
       | Some es -> Some (dsubst es 0 (Ilet (na, d, a0, b)))
       | None -> None)
    | TAfix (r, fp) ->
@@ -187,7 +187,7 @@ and trbw_atom a =
                | Tpap (f, args, _) ->
                  (match trbw f with
                   | Some tf ->
-                    (match trbws args with
+                    (match trbws0 args with
                      | Some ts -> Some (mkIApps tf ts)
                      | None -> None)
                   | None -> None)
@@ -202,11 +202,23 @@ and trbw_atom a =
    | TAswitch (ci, pars, pr, v, brs, rho) ->
      (match trbw v with
       | Some tv ->
-        (match trbws rho with
+        (match trbws0 rho with
          | Some es -> Some (switch_term es ci pars pr tv brs)
          | None -> None)
       | None -> None)
    | TAapp v -> trbw v)
+
+(** val trbws : tvalue list -> il list option **)
+
+let rec trbws = function
+| [] -> Some []
+| v :: vs' ->
+  (match trbw v with
+   | Some t0 ->
+     (match trbws vs' with
+      | Some ts -> Some (t0 :: ts)
+      | None -> None)
+   | None -> None)
 
 (** val lazy_marker : T.term **)
 

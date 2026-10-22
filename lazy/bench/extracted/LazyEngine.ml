@@ -22,7 +22,7 @@ module E = Env
     int -> E.global_declarations -> E.context -> T.term -> lazy_prog option **)
 
 let reduce_front n _UU03a3_ _UU0393_ raw =
-  lazy_front (front_bound n) (Obj.magic _UU03a3_) _UU0393_ (Obj.magic raw)
+  lazy_front n (Obj.magic _UU03a3_) _UU0393_ (Obj.magic raw)
 
 (** val reduce_run : int -> lazy_prog -> tvalue **)
 

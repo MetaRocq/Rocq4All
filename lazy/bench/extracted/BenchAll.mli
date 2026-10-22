@@ -14,8 +14,13 @@ open TemplateConversion
 open TemplateConversionEngine
 open Universes0
 open ValueDriver
+open ValueDriverEager
+open ValueDriverLazy
+open ValueEager
+open ValueElaboration
 open ValueEngine
 open ValueEngineView
+open ValueLazy
 open Bytestring
 
 val universes : template_universe_comparison
@@ -42,6 +47,26 @@ val run_v4 : int -> problem -> int -> bool option
 val v4_load_p : int -> problem -> int -> (vprog * tvalue list) option
 
 val v4_run_p : int -> problem -> int -> (vprog * tvalue list) -> bool option
+
+val run_vb : int -> problem -> int -> bool option
+
+val vb_goals : problem -> BenchProblems.T.term list
+
+val vb_load_lazy :
+  problem -> int -> (LazyValueOperations.prog * LazyValueOperations.value
+  list) option
+
+val vb_run_lazy :
+  problem -> int -> (LazyValueOperations.prog * LazyValueOperations.value
+  list) -> bool option
+
+val vb_load_eager :
+  problem -> int -> (EagerValueOperations.prog * EagerValueOperations.value
+  list) option
+
+val vb_run_eager :
+  problem -> int -> (EagerValueOperations.prog * EagerValueOperations.value
+  list) -> bool option
 
 val value_pre : problem -> int -> bool option
 

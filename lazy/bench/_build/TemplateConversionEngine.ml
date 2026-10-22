@@ -139,7 +139,10 @@ let engine_driver_step _UU03a3_ compare _UU0393_ = function
                                 (match template_compare_types compare
                                          branch_UU0393_ result0 branchType with
                                  | Some guard ->
-                                   if guard
+                                   if (&&)
+                                        (template_constructor_fields_are_proofs
+                                          cd)
+                                        guard
                                    then let projections =
                                           template_make_projections ci p c
                                             (map (Obj.magic B.decl_name)

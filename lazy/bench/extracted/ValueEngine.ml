@@ -304,7 +304,7 @@ let vclosure p _UU03a3_ _UU0393_ lvl goals =
   in
   if cs_done s0
   then s0
-  else iter_until cs_done (vclosure_step _UU03a3_ _UU0393_ lvl) p s0
+  else closure_iter cs_done (vclosure_step _UU03a3_ _UU0393_ lvl) p s0
 
 type vprog = { vp__UU03a3_ : E.global_declarations; vp_lvl : int;
                vp_tb : tables; vp_mr : mreadings; vp_ng : int; vp_nhyp : 
@@ -470,7 +470,7 @@ let ctor_type p n = function
 
 let vload eager n _UU03a3_ _UU0393_ goals =
   let lvl = front_level (Obj.magic _UU03a3_) in
-  let c = vclosure (front_bound n) _UU03a3_ _UU0393_ lvl goals in
+  let c = vclosure n _UU03a3_ _UU0393_ lvl goals in
   let ab = rev c.cs_out in
   let s = c.cs_st in
   let ls = { l_atoms = (map fst ab); l_ctors = (fst s.st_ctors); l_inds =

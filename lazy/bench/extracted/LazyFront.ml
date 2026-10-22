@@ -1,7 +1,6 @@
 open All_Forall
 open Ast0
 open BasicAst
-open BinPos
 open Bool
 open Byte
 open Classes0
@@ -306,11 +305,15 @@ let rec leaves_at lvl _UU03a3_ =
         mfix)
   | T.Rocq_tCoFix (mfix, i) ->
     (Latom (ACofix ((cofix_meta (Obj.magic mfix)), i))) :: ((Latom
-      AHole) :: (concat
-                  (map (fun df ->
-                    app (lv d (B.dtype (Obj.magic df)))
-                      (lv ((+) (length mfix) d) (B.dbody (Obj.magic df))))
-                    mfix)))
+      AHole) :: (app
+                  (map (fun j -> Latom (ACofix
+                    ((cofix_meta (Obj.magic mfix)), j)))
+                    (seq 0 (length mfix)))
+                  (concat
+                    (map (fun df ->
+                      app (lv d (B.dtype (Obj.magic df)))
+                        (lv ((+) (length mfix) d) (B.dbody (Obj.magic df))))
+                      mfix))))
   | _ -> Lbad :: []
   in lv
 
@@ -730,22 +733,28 @@ let closure_bound =
     ((fun p->2*p) ((fun p->2*p) ((fun p->2*p) ((fun p->2*p) ((fun p->2*p)
     1)))))))))))))))))))))))))))))
 
-(** val front_bound : int -> int **)
+(** val closure_iter : ('a1 -> bool) -> ('a1 -> 'a1) -> int -> 'a1 -> 'a1 **)
 
-let front_bound n =
-  Pos.mul closure_bound (Stdlib.Int.succ n)
+let rec closure_iter done0 f n s =
+  let s' = iter_until done0 f closure_bound s in
+  if done0 s'
+  then s'
+  else ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+          (fun _ -> s')
+          (fun n' -> closure_iter done0 f n' s')
+          n)
 
 (** val closure :
     int -> E.global_declarations -> E.context -> int -> T.term -> cstate **)
 
-let closure p _UU03a3_ _UU0393_ lvl t0 =
+let closure n _UU03a3_ _UU0393_ lvl t0 =
   let ls = leaves_at lvl _UU03a3_ 0 t0 in
   let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
     (leaf_atoms ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
   in
   if cs_done s0
   then s0
-  else iter_until cs_done (closure_step _UU03a3_ _UU0393_ lvl) p s0
+  else closure_iter cs_done (closure_step _UU03a3_ _UU0393_ lvl) n s0
 
 type lazy_prog = { lp_goal : T.term; lp_lists : lists; lp_tb : tables;
                    lp_rd : readings; lp_mr : mreadings; lp_ng : int;
@@ -787,9 +796,9 @@ let front_level _UU03a3_ =
 (** val mk_lazy_prog :
     int -> E.global_declarations -> E.context -> policy -> T.term -> lazy_prog **)
 
-let mk_lazy_prog p _UU03a3_ _UU0393_ _UU03c0_ t0 =
+let mk_lazy_prog n _UU03a3_ _UU0393_ _UU03c0_ t0 =
   let lvl = front_level _UU03a3_ in
-  let c = closure p _UU03a3_ _UU0393_ lvl t0 in
+  let c = closure n _UU03a3_ _UU0393_ lvl t0 in
   let ab = rev c.cs_out in
   let s = c.cs_st in
   let ls = { l_atoms = (map fst ab); l_ctors = (fst s.st_ctors); l_inds =
@@ -818,6 +827,6 @@ let mk_lazy_prog p _UU03a3_ _UU0393_ _UU03c0_ t0 =
 (** val lazy_front :
     int -> E.global_declarations -> E.context -> T.term -> lazy_prog option **)
 
-let lazy_front p _UU03a3_ _UU0393_ t0 =
-  let p0 = mk_lazy_prog p _UU03a3_ _UU0393_ lazy_policy t0 in
-  if p0.lp_ok then Some p0 else None
+let lazy_front n _UU03a3_ _UU0393_ t0 =
+  let p = mk_lazy_prog n _UU03a3_ _UU0393_ lazy_policy t0 in
+  if p.lp_ok then Some p else None

@@ -1,7 +1,6 @@
 open All_Forall
 open Ast0
 open BasicAst
-open BinPos
 open Bool
 open Byte
 open Classes0
@@ -760,7 +759,7 @@ val iter_until : ('a1 -> bool) -> ('a1 -> 'a1) -> int -> 'a1 -> 'a1
 
 val closure_bound : int
 
-val front_bound : int -> int
+val closure_iter : ('a1 -> bool) -> ('a1 -> 'a1) -> int -> 'a1 -> 'a1
 
 val closure :
   int -> E.global_declarations -> E.context -> int -> T.term -> cstate

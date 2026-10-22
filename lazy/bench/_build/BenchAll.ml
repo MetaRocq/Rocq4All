@@ -14,8 +14,13 @@ open TemplateConversion
 open TemplateConversionEngine
 open Universes0
 open ValueDriver
+open ValueDriverEager
+open ValueDriverLazy
+open ValueEager
+open ValueElaboration
 open ValueEngine
 open ValueEngineView
+open ValueLazy
 open Bytestring
 
 (** val universes : template_universe_comparison **)
@@ -128,6 +133,75 @@ let v4_run_p mode p fuel = function
                   fuel hyps vA p.pb_sort vt vu)
                 n)
               mode))))
+
+(** val run_vb : int -> problem -> int -> bool option **)
+
+let run_vb mode p fuel =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ ->
+    Obj.magic BL.value_compare p.pb_env universes kernel_oracle fuel p.pb_ctx
+      p.pb_type p.pb_sort p.pb_left p.pb_right)
+    (fun _ ->
+    Obj.magic BE.value_compare p.pb_env universes kernel_oracle fuel p.pb_ctx
+      p.pb_type p.pb_sort p.pb_left p.pb_right)
+    mode
+
+(** val vb_goals : problem -> BenchProblems.T.term list **)
+
+let vb_goals p =
+  Obj.magic BL.value_goals p.pb_ctx p.pb_type p.pb_left p.pb_right
+
+(** val vb_load_lazy :
+    problem -> int -> (LazyValueOperations.prog * LazyValueOperations.value
+    list) option **)
+
+let vb_load_lazy p fuel =
+  LazyValueOperations.load fuel (Obj.magic p.pb_env) p.pb_ctx
+    (Obj.magic vb_goals p)
+
+(** val vb_run_lazy :
+    problem -> int -> (LazyValueOperations.prog * LazyValueOperations.value
+    list) -> bool option **)
+
+let vb_run_lazy p fuel = function
+| (p0, y) ->
+  (match y with
+   | [] -> None
+   | vA :: l0 ->
+     (match l0 with
+      | [] -> None
+      | vt :: l1 ->
+        (match l1 with
+         | [] -> None
+         | vu :: hyps ->
+           BL.vcompare (Obj.magic p.pb_env) universes kernel_oracle p0 fuel
+             hyps vA p.pb_sort vt vu)))
+
+(** val vb_load_eager :
+    problem -> int -> (EagerValueOperations.prog * EagerValueOperations.value
+    list) option **)
+
+let vb_load_eager p fuel =
+  EagerValueOperations.load fuel (Obj.magic p.pb_env) p.pb_ctx
+    (Obj.magic vb_goals p)
+
+(** val vb_run_eager :
+    problem -> int -> (EagerValueOperations.prog * EagerValueOperations.value
+    list) -> bool option **)
+
+let vb_run_eager p fuel = function
+| (p0, y) ->
+  (match y with
+   | [] -> None
+   | vA :: l0 ->
+     (match l0 with
+      | [] -> None
+      | vt :: l1 ->
+        (match l1 with
+         | [] -> None
+         | vu :: hyps ->
+           BE.vcompare (Obj.magic p.pb_env) universes kernel_oracle p0 fuel
+             hyps vA p.pb_sort vt vu)))
 
 (** val value_pre : problem -> int -> bool option **)
 

@@ -16,7 +16,7 @@ open ValueSpec
 open Monad_utils
 
 module Block :
- functor (L:VALUE_OPS) ->
+ functor (L:ValueEngineView.VALUE_OPS) ->
  sig
   val vflex : L.value vhead -> (kername, int) sum option
 

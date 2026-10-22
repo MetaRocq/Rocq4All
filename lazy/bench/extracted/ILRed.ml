@@ -1,5 +1,6 @@
 open BasicAst
 open IL
+open List0
 
 type readings = { cr_ind : (int -> int); cr_c : (int -> int);
                   pr_ind : (int -> int); pr_npars : (int -> int);
@@ -44,3 +45,10 @@ let rel_ok_binder = function
 
 let fd_rel_ok d =
   rel_ok_binder (itele_binder (fd_rarg d) (fd_type d))
+
+(** val fix_rel_ok : (((aname * il) * int) * il) list -> int -> bool **)
+
+let fix_rel_ok mfix i =
+  match nth_error mfix i with
+  | Some d -> fd_rel_ok d
+  | None -> false

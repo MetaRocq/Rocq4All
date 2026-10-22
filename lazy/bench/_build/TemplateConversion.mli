@@ -760,6 +760,10 @@ val template_infer_step :
   (E.context -> T.term -> Sort.t option) -> (E.context -> T.term -> T.term
   option) -> E.context -> T.term -> T.term option
 
+val template_field_is_proof : E.context_decl -> bool
+
+val template_constructor_fields_are_proofs : E.constructor_body -> bool
+
 val template_case_step :
   E.global_declarations -> template_universe_comparison -> (E.context ->
   T.term -> T.term option) -> (E.context -> T.term -> Sort.t option) ->
