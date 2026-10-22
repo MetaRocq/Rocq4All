@@ -6,6 +6,7 @@ open ILMachine
 open ILRed
 open LazyEngine
 open LazyFront
+open List0
 open ListDef
 open Nat0
 open Universes0
@@ -39,18 +40,32 @@ let goal_of ts = match ts with
 | [] -> Rocq_tSort Sort.type0
 | _ :: _ -> Rocq_tApp ((Rocq_tSort Sort.type0), ts)
 
-(** val vcode : lazy_prog -> Env.global_declarations -> term -> il **)
-
-let vcode p d t =
-  trans_at (Obj.magic d) p.lp_tb (front_level (Obj.magic d)) lazy_policy 0
-    (Obj.magic t)
-
 (** val vsthunk : vprog -> il -> tvalue **)
 
 let vsthunk p c =
   Tthunk (((None, c), []),
     ((fun f -> lazy (f ())) (fun _ ->
       whnf (vF p) p.vp_P.lp_mr p.vp_fuel p.vp_G c [])))
+
+(** val il_spine : il -> il list -> il list **)
+
+let rec il_spine c acc =
+  match c with
+  | Iapp (f, a) -> il_spine f (a :: acc)
+  | _ -> acc
+
+(** val undelay : bool -> il -> il **)
+
+let undelay b c =
+  if b then (match c with
+             | Ithunk p -> p
+             | _ -> c) else c
+
+(** val goal_codes : term list -> il -> il list **)
+
+let goal_codes ts code =
+  map (fun tc -> undelay (lazy_policy (fst (Obj.magic tc))) (snd tc))
+    (combine ts (il_spine code []))
 
 (** val vload :
     bool -> int -> Env.global_declarations -> Env.context -> term list ->
@@ -67,7 +82,7 @@ let vload delta n d _UU0393_ ts =
         (vsusp0 (if delta then p0.lp_F else nodelta p0.lp_F) p0.lp_mr n
           (vlink (if delta then p0.lp_F else nodelta p0.lp_F) n p0))) }
     in
-    Some (p, (map (fun t -> vsthunk p (vcode p0 d t)) ts))
+    Some (p, (map (vsthunk p) (goal_codes ts p0.lp_code)))
   | None -> None
 
 (** val vtbd : vprog -> int -> tables **)

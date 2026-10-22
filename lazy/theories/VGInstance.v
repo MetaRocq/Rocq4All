@@ -153,11 +153,50 @@ Definition vsthunk (P : vprog) (c : IL.il) : ILLazyMachine.tvalue :=
 Lemma vsthunk_eq P c : vsthunk P c = vthunk (vF P) (vp_fuel P) (vp_P P) c.
 Proof. unfold vsthunk, vthunk. rewrite vp_G_vF. reflexivity. Qed.
 
+(** The goals' codes read off the packed goal's code (WP-KP integration):
+    [lp_code] already holds every goal's translation, as the arguments of
+    [goal_of]'s application, each under [LazyFront.delay]; [vload] takes
+    them from there instead of translating each goal a second time
+    ([goal_codes_eq]: they are [vcode]'s).  Kernel: one [mk_clos] per
+    goal. *)
+Fixpoint il_spine (c : IL.il) (acc : list IL.il) : list IL.il :=
+  match c with IL.Iapp f a => il_spine f (a :: acc) | _ => acc end.
+
+Definition undelay (b : bool) (c : IL.il) : IL.il :=
+  if b then match c with IL.Ithunk p => p | _ => c end else c.
+
+Definition goal_codes (ts : list Ast.term) (code : IL.il) : list IL.il :=
+  map (fun tc => undelay (LazyFront.lazy_policy (fst tc)) (snd tc)) (combine ts (il_spine code [])).
+
+Lemma il_spine_mkIApps f cs acc : il_spine (IL.mkIApps f cs) acc = il_spine f (cs ++ acc).
+Proof. revert f acc. induction cs as [|a cs IH]; intros f acc; [reflexivity|]. cbn. now rewrite IH. Qed.
+
+Lemma goal_codes_eq n d Γ ts P0 : LazyEngine.reduce_front n d Γ (goal_of ts) = Some P0 ->
+  goal_codes ts (LazyFront.lp_code P0) = map (vcode P0 d) ts.
+Proof.
+  unfold LazyEngine.reduce_front, LazyFront.lazy_front.
+  destruct (LazyFront.lp_ok _); [|discriminate]. intros E. injection E as <-.
+  set (P := LazyFront.mk_lazy_prog _ _ _ _ _).
+  assert (code : LazyFront.lp_code P =
+    LazyFront.trans_at d (LazyFront.lp_tb P) (LazyFront.front_level d) LazyFront.lazy_policy 0 (goal_of ts))
+    by reflexivity.
+  rewrite code. unfold vcode. clearbody P. clear code.
+  destruct ts as [|t ts]; [reflexivity|]. unfold goal_of, LazyFront.front_level.
+  set (tr := LazyFront.trans_at d (LazyFront.lp_tb P) (S #|d|) LazyFront.lazy_policy 0).
+  change (tr (Ast.tApp (Ast.tSort Sort.type0) (t :: ts))) with
+    (IL.mkIApps (tr (Ast.tSort Sort.type0)) (map (fun a => LazyFront.delay LazyFront.lazy_policy a (tr a)) (t :: ts))).
+  unfold goal_codes. rewrite il_spine_mkIApps, app_nil_r.
+  change (il_spine (tr (Ast.tSort Sort.type0)) ?l) with l.
+  generalize (t :: ts) as l. clear t ts.
+  induction l as [|a l IH]; [reflexivity|]. cbn [map combine]. rewrite IH. f_equal.
+  cbn [fst snd]. unfold undelay, LazyFront.delay. destruct (LazyFront.lazy_policy a); reflexivity.
+Qed.
+
 Definition vload (delta : bool) (n : nat) (d : Ast.Env.global_declarations) (Γ : Ast.Env.context) (ts : list Ast.term)
   : option (vprog * list ILLazyMachine.tvalue) :=
   match LazyEngine.reduce_front n d Γ (goal_of ts) with
   | Some P0 => let P := mkvprog P0 d Γ n (goal_of ts) delta in
-               Some (P, map (fun t => vsthunk P (vcode P0 d t)) ts)
+               Some (P, map (vsthunk P) (goal_codes ts (LazyFront.lp_code P0)))
   | None => None
   end.
 
@@ -168,7 +207,8 @@ Lemma vload_eq delta n d Γ ts : vload delta n d Γ ts =
   | None => None
   end.
 Proof.
-  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|reflexivity].
+  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|] eqn:E; [|reflexivity].
+  rewrite (goal_codes_eq _ _ _ _ _ E), map_map.
   reflexivity. (* the stored table of a [mkvprog] is [vlink] by computation *)
 Qed.
 

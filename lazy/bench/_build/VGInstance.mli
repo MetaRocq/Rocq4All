@@ -6,6 +6,7 @@ open ILMachine
 open ILRed
 open LazyEngine
 open LazyFront
+open List0
 open ListDef
 open Nat0
 open Universes0
@@ -25,9 +26,13 @@ val vF : vprog -> flags
 
 val goal_of : term list -> term
 
-val vcode : lazy_prog -> Env.global_declarations -> term -> il
-
 val vsthunk : vprog -> il -> tvalue
+
+val il_spine : il -> il list -> il list
+
+val undelay : bool -> il -> il
+
+val goal_codes : term list -> il -> il list
 
 val vload :
   bool -> int -> Env.global_declarations -> Env.context -> term list ->
