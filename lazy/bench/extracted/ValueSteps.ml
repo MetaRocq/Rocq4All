@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILDecode
 open ILLazyMachine
@@ -69,7 +70,7 @@ let rec vhead_val p v = match v with
 | Taccu (a, args) ->
   (match a with
    | TAid g ->
-     if (fun (n : int) (m : int) -> n <= m) p.vp_P.lp_ng g
+     if gidx_leb p.vp_P.lp_ngi g
      then Taccu ((TAid g), [])
      else (match p.vp_P.lp_tb.tb_atom_of g with
            | ACofix (meta, _) ->

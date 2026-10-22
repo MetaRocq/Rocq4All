@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILRed
 open Kernames
@@ -454,8 +455,8 @@ val strip_ilams : int -> il -> il option
 
 val ccomps : tables -> (aname * int) list -> il list -> il list
 
-val cofix_unfold : tables -> int -> il -> il option
+val cofix_unfold : tables -> gidx -> il -> il option
 
 val frozen_ci : tables -> cinfo -> bool
 
-val credex : tables -> int -> il -> il option
+val credex : tables -> gidx -> il -> il option

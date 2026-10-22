@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILMachine
@@ -607,7 +608,7 @@ val flex_key : vprog -> vhd -> kername option option
 
 val same_flex : vhd -> vhd -> bool
 
-val ctor_of : vprog -> int -> (inductive * int) * Instance.t
+val ctor_of : vprog -> gidx -> (inductive * int) * Instance.t
 
 val vheads :
   template_universe_comparison -> vprog -> vhd -> vhd -> bool option
@@ -615,7 +616,7 @@ val vheads :
 val vinfer_head : vprog -> int -> vctx -> vhd -> tvalue option
 
 val vind_decl :
-  vprog -> int -> (E.mutual_inductive_body * E.one_inductive_body) option
+  vprog -> gidx -> (E.mutual_inductive_body * E.one_inductive_body) option
 
 val vcase_fast :
   cinfo -> il list -> il -> ((aname * il option) list * il) list -> tvalue
@@ -626,7 +627,7 @@ val case_split :
   vprog -> int -> cinfo -> il list -> tvalue list -> (Instance.t * tvalue
   list) * tvalue list option
 
-val vcofix_step : vprog -> int -> int -> tvalue -> tvalue option
+val vcofix_step : vprog -> int -> gidx -> tvalue -> tvalue option
 
 val ind_values :
   vprog -> int -> inductive -> Instance.t -> E.mutual_inductive_body ->

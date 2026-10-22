@@ -5,6 +5,7 @@ open Bool
 open Byte
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILMachine
 open ILRed
@@ -678,15 +679,15 @@ val dummy_ind : inductive
 
 val dummy_proj : projection
 
-type tables = { tb_atom : (latom -> int);
-                tb_ctor : (inductive -> int -> Instance.t -> int);
-                tb_ind : (inductive -> bool -> int);
-                tb_inst : (Instance.t -> int option -> int);
-                tb_proj : (projection -> int); tb_atom_of : (int -> latom);
-                tb_ctor_of : (int -> (inductive * int) * Instance.t);
-                tb_ind_of : (int -> inductive * bool);
-                tb_inst_of : (int -> Instance.t * int option);
-                tb_proj_of : (int -> projection) }
+type tables = { tb_atom : (latom -> gidx);
+                tb_ctor : (inductive -> int -> Instance.t -> gidx);
+                tb_ind : (inductive -> bool -> gidx);
+                tb_inst : (Instance.t -> int option -> gidx);
+                tb_proj : (projection -> gidx); tb_atom_of : (gidx -> latom);
+                tb_ctor_of : (gidx -> (inductive * int) * Instance.t);
+                tb_ind_of : (gidx -> inductive * bool);
+                tb_inst_of : (gidx -> Instance.t * int option);
+                tb_proj_of : (gidx -> projection) }
 
 val ckey : ((inductive * int) * Instance.t) -> kername
 
@@ -747,9 +748,9 @@ val ix_has :
   ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> bool
 
 val find_or :
-  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int -> int
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> gidx -> gidx
 
-val get_or : 'a1 arr -> int -> 'a1 -> 'a1
+val get_or : 'a1 arr -> gidx -> 'a1 -> 'a1
 
 val lazy_tables : lists -> tables
 
@@ -833,13 +834,14 @@ val closure :
 
 type lazy_prog = { lp_goal : T.term; lp_lists : lists; lp_tb : tables;
                    lp_rd : readings; lp_mr : mreadings; lp_ng : int;
-                   lp_F : flags; lp_body : (int -> T.term option);
-                   lp_gcode : (int -> il); lp_glob : (int -> il);
-                   lp_code : il; lp_ok : bool; lp_ix : lindex }
+                   lp_F : flags; lp_body : (gidx -> T.term option);
+                   lp_gcode : (gidx -> il); lp_glob : (gidx -> il);
+                   lp_code : il; lp_ok : bool; lp_ix : lindex; lp_ngi : 
+                   gidx }
 
-val lazy_flags : (int -> T.term option) -> flags
+val lazy_flags : (gidx -> T.term option) -> flags
 
-val lazy_checks : bool -> bool -> int -> il -> il option list -> bool
+val lazy_checks : bool -> bool -> gidx -> il -> il option list -> bool
 
 val front_level : E.global_declarations -> int
 

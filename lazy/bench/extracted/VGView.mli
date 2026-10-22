@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILRed
@@ -35,7 +36,7 @@ val cofix_bodies :
   (((aname * tvalue) * int) * tvalue) list
 
 val atom_view :
-  vprog -> int -> tvalue list -> tvalue vframe list -> tvalue vhead * tvalue
+  vprog -> gidx -> tvalue list -> tvalue vframe list -> tvalue vhead * tvalue
   vframe list
 
 val fix_vals :

@@ -4,6 +4,7 @@ open BasicAst
 open Byte
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILDecode
 open ILLazyMachine
@@ -475,9 +476,9 @@ val cofix_comps :
 
 val cofix_term : (aname * int) list -> int -> T.term list -> T.term
 
-val app_term : tables -> int -> int option -> T.term -> T.term list -> T.term
+val app_term : tables -> int -> gidx option -> T.term -> T.term list -> T.term
 
-val atom_head : il -> int option
+val atom_head : il -> gidx option
 
 val case_term :
   tables -> cinfo -> T.term list -> T.term -> T.term -> T.term T.branch list

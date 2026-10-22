@@ -1,5 +1,6 @@
 open Ast0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILRed

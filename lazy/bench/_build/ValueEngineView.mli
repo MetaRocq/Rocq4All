@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open LazyFront
@@ -29,7 +30,7 @@ val view : vprog -> tvalue -> tvalue vhead * tvalue vframe list
 
 val head : vprog -> tvalue -> tvalue
 
-val vcofix_unfold : int -> vprog -> int -> tvalue -> tvalue option
+val vcofix_unfold : int -> vprog -> gidx -> tvalue -> tvalue option
 
 val cofix_step : int -> vprog -> tvalue -> tvalue option option
 

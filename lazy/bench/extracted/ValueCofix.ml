@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILRed
 open Kernames
@@ -37,13 +38,13 @@ let ccomps tc meta enc =
   map (fun j -> mkIApps (Iatom (tc.tb_atom (ACofix (meta, j)))) enc)
     (seq 0 (length meta))
 
-(** val cofix_unfold : tables -> int -> il -> il option **)
+(** val cofix_unfold : tables -> gidx -> il -> il option **)
 
 let cofix_unfold tc ng c =
   let (h, cargs) = spine c in
   (match h with
    | Iatom g ->
-     if (fun (n : int) (m : int) -> n < m) g ng
+     if gidx_ltb g ng
      then (match tc.tb_atom_of g with
            | ACofix (meta, i) ->
              let k = length meta in
@@ -76,7 +77,7 @@ let cofix_unfold tc ng c =
 let frozen_ci tc ci =
   snd (tc.tb_ind_of ci.ci_ind_i)
 
-(** val credex : tables -> int -> il -> il option **)
+(** val credex : tables -> gidx -> il -> il option **)
 
 let rec credex tc ng = function
 | Iapp (f, a) ->

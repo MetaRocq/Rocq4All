@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILMachine
 open ILRed
@@ -11,18 +12,18 @@ type tvalue =
 | Tclos of il * tvalue list
 | Tpap of tvalue * tvalue list * bool
 | Tfix of (((aname * il) * int) * il) list * tvalue list * int
-| Tthunk of ((int option * il) * tvalue list) * tvalue Thunk.Thunk.thunk
-| Tblock of int * int * il * tvalue list * tvalue list
+| Tthunk of ((gidx option * il) * tvalue list) * tvalue Thunk.Thunk.thunk
+| Tblock of gidx * int * il * tvalue list * tvalue list
 | Tprod of aname * tvalue * tvalue
 | Taccu of tatom * tvalue list
 | Tbot
 and tatom =
-| TAid of int
-| TActor of int
+| TAid of gidx
+| TActor of gidx
 | TAclos of tvalue
 | TAlet of aname * il * il * il * tvalue list
 | TAfix of tvalue * tvalue
-| TAproj of int * tvalue
+| TAproj of gidx * tvalue
 | TAswitch of cinfo * il list * il * tvalue
    * ((aname * il option) list * il) list * tvalue list
 | TAapp of tvalue
@@ -42,14 +43,14 @@ let tis_ctor = function
                    | _ -> false)
 | _ -> false
 
-(** val tctor_r : tvalue -> int **)
+(** val tctor_r : tvalue -> gidx **)
 
 let tctor_r = function
 | Tblock (r, _, _, _, _) -> r
 | Taccu (t, _) -> (match t with
                    | TActor r -> r
-                   | _ -> 0)
-| _ -> 0
+                   | _ -> gidx_first)
+| _ -> gidx_first
 
 (** val tctor_n : tvalue -> int **)
 
@@ -148,15 +149,15 @@ let rec pt_set t p a =
 
 type gtab = tvalue ptrie
 
-(** val gget : gtab -> int -> tvalue option **)
+(** val gget : gtab -> gidx -> tvalue option **)
 
-let gget g g0 =
-  pt_get g (Stdlib.Int.succ g0)
+let gget =
+  pt_get
 
-(** val gset : gtab -> int -> tvalue -> gtab **)
+(** val gset : gtab -> gidx -> tvalue -> gtab **)
 
-let gset g g0 v =
-  pt_set g (Stdlib.Int.succ g0) v
+let gset =
+  pt_set
 
 (** val is_bot : tvalue -> bool **)
 
@@ -164,7 +165,7 @@ let is_bot = function
 | Tbot -> true
 | _ -> false
 
-(** val ctor_head : il -> int option **)
+(** val ctor_head : il -> gidx option **)
 
 let ctor_head t =
   match app_head t with
@@ -227,8 +228,7 @@ let trd mr =
 
 let iota_br f mr ci brs sc =
   if (&&) ((&&) f.f_iota (tis_ctor sc))
-       ((fun (n : int) (m : int) -> n = m) ((trd mr).cr_ind (tctor_r sc))
-         ci.ci_ind_i)
+       (gidx_eqb ((trd mr).cr_ind (tctor_r sc)) ci.ci_ind_i)
   then (match nth_error brs ((trd mr).cr_c (tctor_r sc)) with
         | Some br ->
           if (fun (n : int) (m : int) -> n = m) (tctor_n sc)
@@ -238,13 +238,12 @@ let iota_br f mr ci brs sc =
         | None -> None)
   else None
 
-(** val proj_fires : flags -> mreadings -> int -> tvalue -> bool **)
+(** val proj_fires : flags -> mreadings -> gidx -> tvalue -> bool **)
 
 let proj_fires f mr p sc =
   (&&)
     ((&&) ((&&) (f.f_proj p) (tis_ctor sc))
-      ((fun (n : int) (m : int) -> n = m) ((trd mr).cr_ind (tctor_r sc))
-        ((trd mr).pr_ind p)))
+      (gidx_eqb ((trd mr).cr_ind (tctor_r sc)) ((trd mr).pr_ind p)))
     ((fun (n : int) (m : int) -> n = m) ((trd mr).cr_c (tctor_r sc)) 0)
 
 (** val eval :
@@ -1359,7 +1358,7 @@ let whnf f mr fuel g t env =
   force_val (eval f mr fuel g t env [])
 
 (** val tlink_slot :
-    flags -> mreadings -> (int -> il) -> int -> gtab -> int -> tvalue **)
+    flags -> mreadings -> (gidx -> il) -> int -> gtab -> gidx -> tvalue **)
 
 let tlink_slot f mr gcode fuel g g0 =
   if f.f_delta g0
@@ -1367,8 +1366,8 @@ let tlink_slot f mr gcode fuel g g0 =
          ((fun f -> lazy (f ())) (fun _ -> whnf f mr fuel g (gcode g0) [])))
   else Taccu ((TAid g0), [])
 
-(** val tlink : flags -> mreadings -> (int -> il) -> int -> int -> gtab **)
+(** val tlink : flags -> mreadings -> (gidx -> il) -> int -> int -> gtab **)
 
 let tlink f mr gcode ng fuel =
   fold_left (fun g g0 -> gset g g0 (tlink_slot f mr gcode fuel g g0))
-    (seq 0 ng) PLeaf
+    (gidx_seq ng) PLeaf

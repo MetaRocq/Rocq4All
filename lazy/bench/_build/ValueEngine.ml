@@ -5,6 +5,7 @@ open Bool
 open Classes0
 open Datatypes
 open Decimal
+open GIdx
 open IL
 open ILLazyMachine
 open ILMachine
@@ -206,10 +207,11 @@ let vclosure p _UU03a3_ _UU0393_ lvl goals =
   else closure_iter cs_done (vclosure_step _UU03a3_ _UU0393_ lvl) p s0
 
 type vprog = { vp__UU03a3_ : E.global_declarations; vp_lvl : int;
-               vp_tb : tables; vp_mr : mreadings; vp_ng : int; vp_nhyp : 
-               int; vp_body : (int -> T.term option); vp_gcode : (int -> il);
-               vp_eager : bool; vp_F : flags; vp_G : gtab; vp_slots : 
-               gtab; vp_atype : tvalue option Thunk.Thunk.thunk arr;
+               vp_tb : tables; vp_mr : mreadings; vp_ng : int; vp_ngi : 
+               gidx; vp_nhyp : int; vp_body : (gidx -> T.term option);
+               vp_gcode : (gidx -> il); vp_eager : bool; vp_F : flags;
+               vp_G : gtab; vp_slots : gtab;
+               vp_atype : tvalue option Thunk.Thunk.thunk arr;
                vp_ctype : tvalue option Thunk.Thunk.thunk arr;
                vp_aind : (E.mutual_inductive_body * E.one_inductive_body)
                          option Thunk.Thunk.thunk arr;
@@ -223,7 +225,7 @@ let nodelta f =
   { f_beta = f.f_beta; f_zeta = f.f_zeta; f_iota = f.f_iota; f_fix = f.f_fix;
     f_delta = (fun _ -> false); f_proj = f.f_proj }
 
-(** val has_body : vprog -> int -> bool **)
+(** val has_body : vprog -> gidx -> bool **)
 
 let has_body p g =
   match p.vp_body g with
@@ -231,7 +233,7 @@ let has_body p g =
   | None -> false
 
 (** val mk_slots :
-    flags -> mreadings -> int -> gtab -> (int -> il) -> (int -> T.term
+    flags -> mreadings -> int -> gtab -> (gidx -> il) -> (gidx -> T.term
     option) -> int -> gtab **)
 
 let mk_slots f mr fuel g gcode body ng =
@@ -240,24 +242,24 @@ let mk_slots f mr fuel g gcode body ng =
     | Some _ ->
       gset s g0 (Tthunk ((((Some g0), (gcode g0)), []),
         ((fun f -> lazy (f ())) (fun _ -> whnf f mr fuel g (gcode g0) []))))
-    | None -> s) (seq 0 ng) PLeaf
+    | None -> s) (gidx_seq ng) PLeaf
 
 (** val vchecks : bool -> bool -> int -> il list -> il option list -> bool **)
 
 let vchecks bad done0 ng codes gcodes =
-  (&&) ((&&) ((&&) (negb bad) done0) (forallb (iscoped ng 0) codes))
+  let ngi = gidx_of_nat ng in
+  (&&) ((&&) ((&&) (negb bad) done0) (forallb (iscoped ngi 0) codes))
     (let rec go g = function
      | [] -> true
      | o :: l' ->
        (match o with
         | Some c ->
           (&&)
-            ((&&) (iscoped ng 0 c)
-              (forallb (fun g' -> (fun (n : int) (m : int) -> n < m) g' g)
-                (atoms_of c)))
-            (go (Stdlib.Int.succ g) l')
-        | None -> go (Stdlib.Int.succ g) l')
-     in go 0 gcodes)
+            ((&&) (iscoped ngi 0 c)
+              (forallb (fun g' -> gidx_ltb g' g) (atoms_of c)))
+            (go (gidx_succ g) l')
+        | None -> go (gidx_succ g) l')
+     in go gidx_first gcodes)
 
 (** val leaf_in : vprog -> leaf -> bool **)
 
@@ -267,7 +269,7 @@ let leaf_in p l =
    | Latom a ->
      (match a with
       | AHyp _ -> false
-      | _ -> (fun (n : int) (m : int) -> n < m) (tb.tb_atom a) p.vp_ng)
+      | _ -> gidx_ltb (tb.tb_atom a) p.vp_ngi)
    | Lctor (i, k, u) -> eq_ctor (tb.tb_ctor_of (tb.tb_ctor i k u)) ((i, k), u)
    | Lind (i, b) -> eq_ind (tb.tb_ind_of (tb.tb_ind i b)) (i, b)
    | Linst (u, o) -> eq_inst (tb.tb_inst_of (tb.tb_inst u o)) (u, o)
@@ -294,12 +296,12 @@ let level_value p l =
   then let g =
          p.vp_tb.tb_atom (AHyp (sub (sub p.vp_nhyp (Stdlib.Int.succ 0)) l))
        in
-       if (fun (n : int) (m : int) -> n < m) g p.vp_ng
+       if gidx_ltb g p.vp_ngi
        then (match gget p.vp_G g with
              | Some v -> v
              | None -> Tbot)
        else Tbot
-  else Taccu ((TAid ((+) p.vp_ng (sub l p.vp_nhyp))), [])
+  else Taccu ((TAid (gidx_add_nat p.vp_ngi (sub l p.vp_nhyp))), [])
 
 (** val vinject_at :
     vprog -> int -> int -> tvalue list -> T.term -> tvalue option **)
@@ -380,6 +382,7 @@ let vload eager n _UU03a3_ _UU0393_ goals =
   let rd = lazy_readings ls tb in
   let mr = lazy_mreadings (Obj.magic _UU03a3_) ls rd in
   let ng = length ab in
+  let ngi = gidx_of_nat ng in
   let bodies = arr_of (map snd ab) in
   let body = fun g -> get_or bodies g None in
   let gcl =
@@ -403,7 +406,7 @@ let vload eager n _UU03a3_ _UU0393_ goals =
        in
        let gon = if eager then g else tlink fd mr gcode ng n in
        let p0 = { vp__UU03a3_ = _UU03a3_; vp_lvl = lvl; vp_tb = tb; vp_mr =
-         mr; vp_ng = ng; vp_nhyp = (length _UU0393_); vp_body =
+         mr; vp_ng = ng; vp_ngi = ngi; vp_nhyp = (length _UU0393_); vp_body =
          (Obj.magic body); vp_gcode = gcode; vp_eager = eager; vp_F = f;
          vp_G = g; vp_slots = slots; vp_atype = (arr_of []); vp_ctype =
          (arr_of []); vp_aind = (arr_of []); vp_cdecl = (arr_of []); vp_Fon =
@@ -440,7 +443,7 @@ let vload eager n _UU03a3_ _UU0393_ goals =
              ls.l_ctors)
        in
        let p = { vp__UU03a3_ = _UU03a3_; vp_lvl = lvl; vp_tb = tb; vp_mr =
-         mr; vp_ng = ng; vp_nhyp = (length _UU0393_); vp_body =
+         mr; vp_ng = ng; vp_ngi = ngi; vp_nhyp = (length _UU0393_); vp_body =
          (Obj.magic body); vp_gcode = gcode; vp_eager = eager; vp_F = f;
          vp_G = g; vp_slots = slots; vp_atype = atype; vp_ctype = ctype;
          vp_aind = (Obj.magic aind); vp_cdecl = (Obj.magic cdecl); vp_Fon =
@@ -452,7 +455,7 @@ let vload eager n _UU03a3_ _UU0393_ goals =
 (** val vfresh : vprog -> int -> tvalue **)
 
 let vfresh p d =
-  Taccu ((TAid ((+) p.vp_ng (sub d p.vp_nhyp))), [])
+  Taccu ((TAid (gidx_add_nat p.vp_ngi (sub d p.vp_nhyp))), [])
 
 (** val vapply : vprog -> int -> tvalue -> tvalue list -> tvalue **)
 
@@ -634,7 +637,7 @@ let vunfold_on_loop =
 type zfr =
 | ZSw of cinfo * il list * il * ((aname * il option) list * il) list
    * tvalue list * tvalue list
-| ZProj of int * tvalue list
+| ZProj of gidx * tvalue list
 | ZFix of (((aname * il) * int) * il) list * tvalue list * int * tvalue list
    * tvalue list
 
@@ -728,25 +731,25 @@ let vwhnf delta n p v =
   else if (&&) delta (negb p.vp_eager) then vunfold_all n p w else Some w
 
 type vhd =
-| VSort of Sort.t * int
+| VSort of Sort.t * gidx
 | VProd of aname * tvalue * tvalue
 | VLam of tvalue
-| VInd of inductive * Instance.t * int
-| VCtor of int
-| VLevel of int * int
-| VConst of kername * Instance.t * int
+| VInd of inductive * Instance.t * gidx
+| VCtor of gidx
+| VLevel of int * gidx
+| VConst of kername * Instance.t * gidx
 | VFix of (((aname * il) * int) * il) list * tvalue list * int
-| VCoFix of (aname * int) list * int * int
+| VCoFix of (aname * int) list * int * gidx
 | VCase of cinfo * il list * il * tvalue
    * ((aname * il option) list * il) list * tvalue list
-| VProjCoFix of int * tvalue
+| VProjCoFix of gidx * tvalue
 | VOther
 
 type vfr =
 | VFApp of tvalue list
 | VFCase of cinfo * il list * il * ((aname * il option) list * il) list
    * tvalue list
-| VFProj of int
+| VFProj of gidx
 | VFFix of tvalue
 
 (** val cons_app : tvalue list -> vfr list -> vfr list **)
@@ -756,11 +759,11 @@ let cons_app args k =
   | [] -> k
   | _ :: _ -> (VFApp args) :: k
 
-(** val atom_head : vprog -> int -> vhd **)
+(** val atom_head : vprog -> gidx -> vhd **)
 
 let atom_head p g =
-  if (fun (n : int) (m : int) -> n <= m) p.vp_ng g
-  then VLevel (((+) p.vp_nhyp (sub g p.vp_ng)), g)
+  if gidx_leb p.vp_ngi g
+  then VLevel (((+) p.vp_nhyp (gidx_diff g p.vp_ngi)), g)
   else (match p.vp_tb.tb_atom_of g with
         | AHyp j ->
           if (fun (n : int) (m : int) -> n < m) j p.vp_nhyp
@@ -779,7 +782,7 @@ let is_cofix_value p v =
   | Taccu (t0, _) ->
     (match t0 with
      | TAid g ->
-       (&&) ((fun (n : int) (m : int) -> n < m) g p.vp_ng)
+       (&&) (gidx_ltb g p.vp_ngi)
          (match p.vp_tb.tb_atom_of g with
           | ACofix (_, _) -> true
           | _ -> false)
@@ -923,10 +926,9 @@ let rec il_eqb t0 u =
     (match u with
      | Irel j -> (fun (n : int) (m : int) -> n = m) i j
      | _ -> false)
-  | Iatom g ->
-    (match u with
-     | Iatom h -> (fun (n : int) (m : int) -> n = m) g h
-     | _ -> false)
+  | Iatom g -> (match u with
+                | Iatom h -> gidx_eqb g h
+                | _ -> false)
   | Iprod (na, a, b) ->
     (match u with
      | Iprod (nb, a', b') ->
@@ -947,10 +949,9 @@ let rec il_eqb t0 u =
     (match u with
      | Iapp (g, b) -> (&&) (il_eqb f g) (il_eqb a b)
      | _ -> false)
-  | Ictor r ->
-    (match u with
-     | Ictor s -> (fun (n : int) (m : int) -> n = m) r s
-     | _ -> false)
+  | Ictor r -> (match u with
+                | Ictor s -> gidx_eqb r s
+                | _ -> false)
   | Icase (ci, pars, pr, c, brs) ->
     (match u with
      | Icase (cj, pars', pr', c', brs') ->
@@ -959,13 +960,10 @@ let rec il_eqb t0 u =
            ((&&)
              ((&&)
                ((&&)
-                 ((&&)
-                   ((fun (n : int) (m : int) -> n = m) ci.ci_ind_i
-                     cj.ci_ind_i)
+                 ((&&) (gidx_eqb ci.ci_ind_i cj.ci_ind_i)
                    ((fun (n : int) (m : int) -> n = m) ci.ci_npar_i
                      cj.ci_npar_i))
-                 ((fun (n : int) (m : int) -> n = m) ci.ci_inst_i
-                   cj.ci_inst_i))
+                 (gidx_eqb ci.ci_inst_i cj.ci_inst_i))
                (let rec go l l' =
                   match l with
                   | [] -> (match l' with
@@ -999,8 +997,7 @@ let rec il_eqb t0 u =
      | _ -> false)
   | Iproj (p, c) ->
     (match u with
-     | Iproj (q, c') ->
-       (&&) ((fun (n : int) (m : int) -> n = m) p q) (il_eqb c c')
+     | Iproj (q, c') -> (&&) (gidx_eqb p q) (il_eqb c c')
      | _ -> false)
   | Ifix (mfix, i) ->
     (match u with
@@ -1111,7 +1108,7 @@ let rec vfast_eq k v w =
              let (p2, _) = p1 in
              let (o0, _) = p2 in
              (match o0 with
-              | Some h -> (fun (n : int) (m : int) -> n = m) g h
+              | Some h -> gidx_eqb g h
               | None -> false)
            | _ -> false)
         | None ->
@@ -1129,7 +1126,7 @@ let rec vfast_eq k v w =
           (&&)
             ((&&)
               ((&&)
-                ((&&) ((fun (n : int) (m : int) -> n = m) r r')
+                ((&&) (gidx_eqb r r')
                   ((fun (n : int) (m : int) -> n = m) np np'))
                 (list_il_eqb (tblock_pars np bt) (tblock_pars np' bt')))
               (env_agree (vfast_eq k0) (mkIApps (Irel 0) (tblock_pars np bt))
@@ -1146,13 +1143,12 @@ let rec vfast_eq k v w =
         | Taccu (a', l') ->
           (&&)
             (match a with
-             | TAid g ->
-               (match a' with
-                | TAid h -> (fun (n : int) (m : int) -> n = m) g h
-                | _ -> false)
+             | TAid g -> (match a' with
+                          | TAid h -> gidx_eqb g h
+                          | _ -> false)
              | TActor r ->
                (match a' with
-                | TActor s -> (fun (n : int) (m : int) -> n = m) r s
+                | TActor s -> gidx_eqb r s
                 | _ -> false)
              | TAfix (r, fp) ->
                (match a' with
@@ -1161,9 +1157,7 @@ let rec vfast_eq k v w =
                 | _ -> false)
              | TAproj (p, sc) ->
                (match a' with
-                | TAproj (q, sc') ->
-                  (&&) ((fun (n : int) (m : int) -> n = m) p q)
-                    (vfast_eq k0 sc sc')
+                | TAproj (q, sc') -> (&&) (gidx_eqb p q) (vfast_eq k0 sc sc')
                 | _ -> false)
              | TAswitch (ci, pars, pr, sc, brs, env) ->
                (match a' with
@@ -1186,14 +1180,16 @@ type prog = vprog
 type value = tvalue
 
 (** val il_levels :
-    int -> int -> int -> (int -> int option) -> int -> il -> il **)
+    gidx -> int -> int -> (gidx -> int option) -> int -> il -> il **)
 
 let rec il_levels ng nhyp d hyp k t0 =
   let lv = il_levels ng nhyp d hyp in
   (match t0 with
    | Iatom g ->
-     if (fun (n : int) (m : int) -> n <= m) ng g
-     then Irel (sub (sub ((+) k d) (Stdlib.Int.succ 0)) ((+) nhyp (sub g ng)))
+     if gidx_leb ng g
+     then Irel
+            (sub (sub ((+) k d) (Stdlib.Int.succ 0))
+              ((+) nhyp (gidx_diff g ng)))
      else (match hyp g with
            | Some j -> Irel ((+) ((+) k j) (sub d nhyp))
            | None -> t0)
@@ -1232,5 +1228,5 @@ let vdecode p d v =
        in
        option_map (fun u ->
          Obj.magic il_to_tterm p.vp_tb 0
-           (il_levels p.vp_ng p.vp_nhyp d hyp 0 u))
+           (il_levels p.vp_ngi p.vp_nhyp d hyp 0 u))
          (trbw v)

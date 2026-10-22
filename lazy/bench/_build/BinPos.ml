@@ -1,9 +1,25 @@
+open Datatypes
 
 module Pos =
  struct
   (** val succ : int -> int **)
 
   let rec succ = Stdlib.Int.succ
+
+  (** val compare_cont : comparison -> int -> int -> comparison **)
+
+  let rec compare_cont = (fun c (p : int) (q : int) -> if p = q then c else if p < q then Lt else Gt)
+
+  (** val compare : int -> int -> comparison **)
+
+  let compare = (fun (p : int) (q : int) -> if p = q then Eq else if p < q then Lt else Gt)
+
+  (** val leb : int -> int -> bool **)
+
+  let leb x y =
+    match compare x y with
+    | Gt -> false
+    | _ -> true
 
   (** val iter_op : ('a1 -> 'a1 -> 'a1) -> int -> 'a1 -> 'a1 **)
 
@@ -13,4 +29,11 @@ module Pos =
       (fun p0 -> iter_op op p0 (op a a))
       (fun _ -> a)
       p
+
+  (** val ltb : int -> int -> bool **)
+
+  let ltb x y =
+    match compare x y with
+    | Lt -> true
+    | _ -> false
  end

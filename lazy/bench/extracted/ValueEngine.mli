@@ -5,6 +5,7 @@ open Bool
 open Classes0
 open Datatypes
 open Decimal
+open GIdx
 open IL
 open ILLazyMachine
 open ILMachine
@@ -623,10 +624,11 @@ val vclosure :
   int -> E.global_declarations -> E.context -> int -> T.term list -> cstate
 
 type vprog = { vp__UU03a3_ : E.global_declarations; vp_lvl : int;
-               vp_tb : tables; vp_mr : mreadings; vp_ng : int; vp_nhyp : 
-               int; vp_body : (int -> T.term option); vp_gcode : (int -> il);
-               vp_eager : bool; vp_F : flags; vp_G : gtab; vp_slots : 
-               gtab; vp_atype : tvalue option Thunk.Thunk.thunk arr;
+               vp_tb : tables; vp_mr : mreadings; vp_ng : int; vp_ngi : 
+               gidx; vp_nhyp : int; vp_body : (gidx -> T.term option);
+               vp_gcode : (gidx -> il); vp_eager : bool; vp_F : flags;
+               vp_G : gtab; vp_slots : gtab;
+               vp_atype : tvalue option Thunk.Thunk.thunk arr;
                vp_ctype : tvalue option Thunk.Thunk.thunk arr;
                vp_aind : (E.mutual_inductive_body * E.one_inductive_body)
                          option Thunk.Thunk.thunk arr;
@@ -636,11 +638,11 @@ type vprog = { vp__UU03a3_ : E.global_declarations; vp_lvl : int;
 
 val nodelta : flags -> flags
 
-val has_body : vprog -> int -> bool
+val has_body : vprog -> gidx -> bool
 
 val mk_slots :
-  flags -> mreadings -> int -> gtab -> (int -> il) -> (int -> T.term option)
-  -> int -> gtab
+  flags -> mreadings -> int -> gtab -> (gidx -> il) -> (gidx -> T.term
+  option) -> int -> gtab
 
 val vchecks : bool -> bool -> int -> il list -> il option list -> bool
 
@@ -699,7 +701,7 @@ val vunfold_on_loop : int -> vprog -> tvalue -> tvalue option
 type zfr =
 | ZSw of cinfo * il list * il * ((aname * il option) list * il) list
    * tvalue list * tvalue list
-| ZProj of int * tvalue list
+| ZProj of gidx * tvalue list
 | ZFix of (((aname * il) * int) * il) list * tvalue list * int * tvalue list
    * tvalue list
 
@@ -718,30 +720,30 @@ val vunfold_offz : int -> vprog -> tvalue -> tvalue option
 val vwhnf : bool -> int -> vprog -> tvalue -> tvalue option
 
 type vhd =
-| VSort of Sort.t * int
+| VSort of Sort.t * gidx
 | VProd of aname * tvalue * tvalue
 | VLam of tvalue
-| VInd of inductive * Instance.t * int
-| VCtor of int
-| VLevel of int * int
-| VConst of kername * Instance.t * int
+| VInd of inductive * Instance.t * gidx
+| VCtor of gidx
+| VLevel of int * gidx
+| VConst of kername * Instance.t * gidx
 | VFix of (((aname * il) * int) * il) list * tvalue list * int
-| VCoFix of (aname * int) list * int * int
+| VCoFix of (aname * int) list * int * gidx
 | VCase of cinfo * il list * il * tvalue
    * ((aname * il option) list * il) list * tvalue list
-| VProjCoFix of int * tvalue
+| VProjCoFix of gidx * tvalue
 | VOther
 
 type vfr =
 | VFApp of tvalue list
 | VFCase of cinfo * il list * il * ((aname * il option) list * il) list
    * tvalue list
-| VFProj of int
+| VFProj of gidx
 | VFFix of tvalue
 
 val cons_app : tvalue list -> vfr list -> vfr list
 
-val atom_head : vprog -> int -> vhd
+val atom_head : vprog -> gidx -> vhd
 
 val is_cofix_value : vprog -> tvalue -> bool
 
@@ -777,6 +779,6 @@ type prog = vprog
 
 type value = tvalue
 
-val il_levels : int -> int -> int -> (int -> int option) -> int -> il -> il
+val il_levels : gidx -> int -> int -> (gidx -> int option) -> int -> il -> il
 
 val vdecode : prog -> int -> value -> T.term option

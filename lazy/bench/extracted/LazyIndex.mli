@@ -1,30 +1,31 @@
 open Datatypes
 open FMapPositive
+open GIdx
 open Kernames
 open List0
 
 type 'a arr = 'a PositiveMap.t
 
-val arr_fill : 'a1 arr -> int -> 'a1 list -> 'a1 arr
+val arr_fill : 'a1 arr -> gidx -> 'a1 list -> 'a1 arr
 
 val arr_of : 'a1 list -> 'a1 arr
 
-val arr_get : 'a1 arr -> int -> 'a1 option
+val arr_get : 'a1 arr -> gidx -> 'a1 option
 
-type 'a index = ('a * int) list IdentMap.t
+type 'a index = ('a * gidx) list IdentMap.t
 
 val idx_empty : 'a1 index
 
-val bucket : 'a1 index -> ident -> ('a1 * int) list
+val bucket : 'a1 index -> ident -> ('a1 * gidx) list
 
-val idx_fill : ('a1 -> kername) -> 'a1 index -> int -> 'a1 list -> 'a1 index
+val idx_fill : ('a1 -> kername) -> 'a1 index -> gidx -> 'a1 list -> 'a1 index
 
 val idx_of : ('a1 -> kername) -> 'a1 list -> 'a1 index
 
-val bfind : ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 * int) list -> int option
+val bfind : ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 * gidx) list -> gidx option
 
 val idx_find :
-  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int option
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> gidx option
 
 type 'a aset = 'a list IdentMap.t
 

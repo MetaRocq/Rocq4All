@@ -5,6 +5,7 @@ open Bool
 open Byte
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILMachine
 open ILRed
@@ -473,15 +474,15 @@ let dummy_ind =
 let dummy_proj =
   { proj_ind = dummy_ind; proj_npars = 0; proj_arg = 0 }
 
-type tables = { tb_atom : (latom -> int);
-                tb_ctor : (inductive -> int -> Instance.t -> int);
-                tb_ind : (inductive -> bool -> int);
-                tb_inst : (Instance.t -> int option -> int);
-                tb_proj : (projection -> int); tb_atom_of : (int -> latom);
-                tb_ctor_of : (int -> (inductive * int) * Instance.t);
-                tb_ind_of : (int -> inductive * bool);
-                tb_inst_of : (int -> Instance.t * int option);
-                tb_proj_of : (int -> projection) }
+type tables = { tb_atom : (latom -> gidx);
+                tb_ctor : (inductive -> int -> Instance.t -> gidx);
+                tb_ind : (inductive -> bool -> gidx);
+                tb_inst : (Instance.t -> int option -> gidx);
+                tb_proj : (projection -> gidx); tb_atom_of : (gidx -> latom);
+                tb_ctor_of : (gidx -> (inductive * int) * Instance.t);
+                tb_ind_of : (gidx -> inductive * bool);
+                tb_inst_of : (gidx -> Instance.t * int option);
+                tb_proj_of : (gidx -> projection) }
 
 (** val ckey : ((inductive * int) * Instance.t) -> kername **)
 
@@ -649,14 +650,15 @@ let ix_has key eqa m x =
   | None -> false
 
 (** val find_or :
-    ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int -> int **)
+    ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> gidx ->
+    gidx **)
 
 let find_or key eqa m x d =
   match idx_find key eqa m x with
   | Some i -> i
   | None -> d
 
-(** val get_or : 'a1 arr -> int -> 'a1 -> 'a1 **)
+(** val get_or : 'a1 arr -> gidx -> 'a1 -> 'a1 **)
 
 let get_or a n d =
   match arr_get a n with
@@ -666,7 +668,7 @@ let get_or a n d =
 (** val lazy_tables : lists -> tables **)
 
 let lazy_tables ls =
-  let n = length ls.l_atoms in
+  let n = gidx_of_nat (length ls.l_atoms) in
   let ia = idx_of akey ls.l_atoms in
   let aa = arr_of ls.l_atoms in
   let ic = idx_of ckey ls.l_ctors in
@@ -678,12 +680,13 @@ let lazy_tables ls =
   let ip = idx_of pkey ls.l_projs in
   let ap = arr_of ls.l_projs in
   { tb_atom = (fun a -> find_or akey eqb_latom ia a n); tb_ctor =
-  (fun i k u -> find_or ckey eq_ctor ic ((i, k), u) 0); tb_ind = (fun i b ->
-  find_or ikey eq_ind ii (i, b) 0); tb_inst = (fun u o ->
-  find_or ukey eq_inst iu (u, o) 0); tb_proj = (fun p ->
-  find_or pkey eq_proj ip p 0); tb_atom_of = (fun g -> get_or aa g AHole);
-  tb_ctor_of = (fun r -> get_or ac r ((dummy_ind, 0), [])); tb_ind_of =
-  (fun k -> get_or ai k (dummy_ind, false)); tb_inst_of = (fun k ->
+  (fun i k u -> find_or ckey eq_ctor ic ((i, k), u) gidx_first); tb_ind =
+  (fun i b -> find_or ikey eq_ind ii (i, b) gidx_first); tb_inst =
+  (fun u o -> find_or ukey eq_inst iu (u, o) gidx_first); tb_proj = (fun p ->
+  find_or pkey eq_proj ip p gidx_first); tb_atom_of = (fun g ->
+  get_or aa g AHole); tb_ctor_of = (fun r ->
+  get_or ac r ((dummy_ind, 0), [])); tb_ind_of = (fun k ->
+  get_or ai k (dummy_ind, false)); tb_inst_of = (fun k ->
   get_or au k ([], None)); tb_proj_of = (fun q -> get_or ap q dummy_proj) }
 
 (** val lazy_readings : lists -> tables -> readings **)
@@ -700,11 +703,11 @@ let lazy_readings ls tb =
       (map (fun p -> (((tb.tb_ind p.proj_ind false), p.proj_npars),
         p.proj_arg)) ls.l_projs)
   in
-  { cr_ind = (fun r -> fst (get_or ci r (0, 0))); cr_c = (fun r ->
-  snd (get_or ci r (0, 0))); pr_ind = (fun q ->
-  fst (fst (get_or pi q ((0, 0), 0)))); pr_npars = (fun q ->
-  snd (fst (get_or pi q ((0, 0), 0)))); pr_arg = (fun q ->
-  snd (get_or pi q ((0, 0), 0))) }
+  { cr_ind = (fun r -> fst (get_or ci r (gidx_first, 0))); cr_c = (fun r ->
+  snd (get_or ci r (gidx_first, 0))); pr_ind = (fun q ->
+  fst (fst (get_or pi q ((gidx_first, 0), 0)))); pr_npars = (fun q ->
+  snd (fst (get_or pi q ((gidx_first, 0), 0)))); pr_arg = (fun q ->
+  snd (get_or pi q ((gidx_first, 0), 0))) }
 
 (** val ctor_shape :
     E.global_declarations -> ((inductive * int) * Instance.t) -> int * int **)
@@ -840,7 +843,7 @@ let rec trans_at _UU03a3_ tb lvl _UU03c0_ =
                                                    (tr ((+) (length mfix) d)
                                                      (B.dbody (Obj.magic df)))) :: []))
           mfix))
-  | _ -> Iatom 0
+  | _ -> Iatom gidx_first
   in tr
 
 (** val atom_body :
@@ -1119,11 +1122,12 @@ let closure n _UU03a3_ _UU0393_ lvl t0 =
 
 type lazy_prog = { lp_goal : T.term; lp_lists : lists; lp_tb : tables;
                    lp_rd : readings; lp_mr : mreadings; lp_ng : int;
-                   lp_F : flags; lp_body : (int -> T.term option);
-                   lp_gcode : (int -> il); lp_glob : (int -> il);
-                   lp_code : il; lp_ok : bool; lp_ix : lindex }
+                   lp_F : flags; lp_body : (gidx -> T.term option);
+                   lp_gcode : (gidx -> il); lp_glob : (gidx -> il);
+                   lp_code : il; lp_ok : bool; lp_ix : lindex; lp_ngi : 
+                   gidx }
 
-(** val lazy_flags : (int -> T.term option) -> flags **)
+(** val lazy_flags : (gidx -> T.term option) -> flags **)
 
 let lazy_flags body =
   { f_beta = true; f_zeta = true; f_iota = true; f_fix = true; f_delta =
@@ -1132,7 +1136,7 @@ let lazy_flags body =
               | None -> false);
     f_proj = (fun _ -> true) }
 
-(** val lazy_checks : bool -> bool -> int -> il -> il option list -> bool **)
+(** val lazy_checks : bool -> bool -> gidx -> il -> il option list -> bool **)
 
 let lazy_checks bad done0 ng code gcodes =
   (&&) ((&&) ((&&) (negb bad) done0) (iscoped ng 0 code))
@@ -1143,11 +1147,10 @@ let lazy_checks bad done0 ng code gcodes =
         | Some c ->
           (&&)
             ((&&) (iscoped ng 0 c)
-              (forallb (fun g' -> (fun (n : int) (m : int) -> n < m) g' g)
-                (atoms_of c)))
-            (go (Stdlib.Int.succ g) l')
-        | None -> go (Stdlib.Int.succ g) l')
-     in go 0 gcodes)
+              (forallb (fun g' -> gidx_ltb g' g) (atoms_of c)))
+            (go (gidx_succ g) l')
+        | None -> go (gidx_succ g) l')
+     in go gidx_first gcodes)
 
 (** val front_level : E.global_declarations -> int **)
 
@@ -1180,11 +1183,12 @@ let mk_lazy_prog n _UU03a3_ _UU0393_ _UU03c0_ t0 =
   in
   let gcode = fun g -> get_or gcodes g (Irel 0) in
   let code = trans_at _UU03a3_ tb lvl _UU03c0_ 0 t0 in
+  let ngi = gidx_of_nat ng in
   { lp_goal = t0; lp_lists = ls; lp_tb = tb; lp_rd = rd; lp_mr =
   (lazy_mreadings _UU03a3_ ls rd); lp_ng = ng; lp_F = (lazy_flags body);
   lp_body = body; lp_gcode = gcode; lp_glob = (fun g -> strip (gcode g));
-  lp_code = code; lp_ok = (lazy_checks s.st_bad (cs_done c) ng code gcl);
-  lp_ix = (lindex_of ls) }
+  lp_code = code; lp_ok = (lazy_checks s.st_bad (cs_done c) ngi code gcl);
+  lp_ix = (lindex_of ls); lp_ngi = ngi }
 
 (** val lazy_front :
     int -> E.global_declarations -> E.context -> T.term -> lazy_prog option **)

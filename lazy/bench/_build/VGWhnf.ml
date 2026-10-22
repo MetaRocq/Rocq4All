@@ -16,7 +16,7 @@ let vthunkc =
 let vstep_rb p w =
   match trbw w with
   | Some x ->
-    (match credex p.vp_P.lp_tb p.vp_P.lp_ng x with
+    (match credex p.vp_P.lp_tb p.vp_P.lp_ngi x with
      | Some x' ->
        let w' = force_val (vthunkc p x') in
        if is_bot w' then None else Some (Some w')
@@ -26,7 +26,7 @@ let vstep_rb p w =
 (** val vstep : vprog -> tvalue -> tvalue option option **)
 
 let vstep p w =
-  if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ng w
+  if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ngi w
   then vstep_rb p w
   else Some None
 

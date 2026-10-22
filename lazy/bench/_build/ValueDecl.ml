@@ -1,5 +1,6 @@
 open Ast0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILRed
@@ -15,8 +16,8 @@ open ValueView
 (** val hnum : hdl -> int **)
 
 let hnum = function
-| HdCtor r -> ( * ) (Stdlib.Int.succ (Stdlib.Int.succ 0)) r
-| HdAtom g -> Stdlib.Int.succ (( * ) (Stdlib.Int.succ (Stdlib.Int.succ 0)) g)
+| HdCtor r -> (fun p->2*p) r
+| HdAtom g -> (fun p->1+2*p) g
 
 (** val vhandle : vprog -> tvalue -> hdl option **)
 
@@ -25,7 +26,7 @@ let rec vhandle p = function
 | Taccu (a, _) ->
   (match a with
    | TAid g ->
-     if (fun (n : int) (m : int) -> n <= m) p.vp_P.lp_ng g
+     if gidx_leb p.vp_P.lp_ngi g
      then None
      else (match p.vp_P.lp_tb.tb_atom_of g with
            | AConst (_, _) -> Some (HdAtom g)

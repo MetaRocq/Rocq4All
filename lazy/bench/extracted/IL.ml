@@ -1,22 +1,23 @@
 open BasicAst
 open Datatypes
+open GIdx
 open List0
 open ListDef
 open Nat0
 
-type cinfo = { ci_ind_i : int; ci_npar_i : int; ci_rel_i : relevance;
-               ci_inst_i : int; ci_pnames : aname list }
+type cinfo = { ci_ind_i : gidx; ci_npar_i : int; ci_rel_i : relevance;
+               ci_inst_i : gidx; ci_pnames : aname list }
 
 type il =
 | Irel of int
-| Iatom of int
+| Iatom of gidx
 | Iprod of aname * il * il
 | Ilam of aname * il * il
 | Ilet of aname * il * il * il
 | Iapp of il * il
-| Ictor of int
+| Ictor of gidx
 | Icase of cinfo * il list * il * il * ((aname * il option) list * il) list
-| Iproj of int * il
+| Iproj of gidx * il
 | Ifix of (((aname * il) * int) * il) list * int
 | Ithunk of il
 | Iforce of il
@@ -180,7 +181,7 @@ let rec fvs k = function
 | Iforce p -> fvs k p
 | _ -> []
 
-(** val atoms_of : il -> int list **)
+(** val atoms_of : il -> gidx list **)
 
 let rec atoms_of = function
 | Iatom g -> g :: []
@@ -256,8 +257,8 @@ let rec ifix_ok = function
 | Iforce p -> ifix_ok p
 | _ -> true
 
-(** val iscoped : int -> int -> il -> bool **)
+(** val iscoped : gidx -> int -> il -> bool **)
 
 let iscoped ng n t =
   (&&) ((&&) (iclosed n t) (ifix_ok t))
-    (forallb (fun g -> (fun (n : int) (m : int) -> n < m) g ng) (atoms_of t))
+    (forallb (fun g -> gidx_ltb g ng) (atoms_of t))

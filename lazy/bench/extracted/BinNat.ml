@@ -3,6 +3,10 @@ open PosDef
 
 module N =
  struct
+  (** val sub : int -> int -> int **)
+
+  let sub = (fun (n : int) (m : int) -> if n <= m then 0 else n - m)
+
   (** val compare : int -> int -> comparison **)
 
   let compare = (fun (n : int) (m : int) -> if n = m then Eq else if n < m then Lt else Gt)

@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open Kernames
@@ -27,8 +28,8 @@ module T = Ast0
 module E = Env
 
 type hdl =
-| HdCtor of int
-| HdAtom of int
+| HdCtor of gidx
+| HdAtom of gidx
 
 (** val memb0 : lists -> leaf -> bool **)
 
@@ -54,7 +55,7 @@ let dc_mk decls p0 susp k t0 =
   if forallb (memb0 p0.lp_lists)
        (leaves_at lvl (Obj.magic decls) k (Obj.magic t0))
   then let c =
-         trans_at (Obj.magic decls) (tb_at p0.lp_tb p0.lp_ng 0) lvl
+         trans_at (Obj.magic decls) (tb_at p0.lp_tb p0.lp_ngi 0) lvl
            strict_policy k (Obj.magic t0)
        in
        if (&&) (iclosed k c) (ifix_ok c)
@@ -172,12 +173,12 @@ let dc_build decls p0 susp =
     (arr_of
       (map (fun r ->
         (fun f -> lazy (f ())) (fun _ -> mk_entry decls p0 susp (HdCtor r)))
-        (seq 0 (length p0.lp_lists.l_ctors))));
+        (gidx_seq (length p0.lp_lists.l_ctors))));
     dc_atoms =
     (arr_of
       (map (fun g ->
         (fun f -> lazy (f ())) (fun _ -> mk_entry decls p0 susp (HdAtom g)))
-        (seq 0 p0.lp_ng)));
+        (gidx_seq p0.lp_ng)));
     dc_names = (dc_names_of decls (dc_keys p0.lp_lists)) }
 
 (** val dc_entry : dcache -> (hdl -> dentry) -> hdl -> dentry **)

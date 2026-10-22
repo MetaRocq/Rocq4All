@@ -1,5 +1,6 @@
 open Ast0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILMachine
@@ -79,12 +80,12 @@ let vload n d _UU0393_ ts =
 (** val vtbd : vprog -> int -> tables **)
 
 let vtbd p d =
-  tb_at p.vp_P.lp_tb p.vp_P.lp_ng (sub d (length p.vp_ctx))
+  tb_at p.vp_P.lp_tb p.vp_P.lp_ngi (sub d (length p.vp_ctx))
 
 (** val vfresh : vprog -> int -> tvalue **)
 
 let vfresh p d =
-  Taccu ((TAid ((+) p.vp_P.lp_ng (sub d (length p.vp_ctx)))), [])
+  Taccu ((TAid (gidx_add_nat p.vp_P.lp_ngi (sub d (length p.vp_ctx)))), [])
 
 (** val vwhnf' : int -> vprog -> tvalue -> tvalue option **)
 

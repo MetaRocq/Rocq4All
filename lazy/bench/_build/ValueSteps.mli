@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILDecode
 open ILLazyMachine

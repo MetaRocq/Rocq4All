@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open LazyFront
@@ -116,14 +117,14 @@ let view p v =
 let head p v =
   head_value (fst (vview p v))
 
-(** val vcofix_unfold : int -> vprog -> int -> tvalue -> tvalue option **)
+(** val vcofix_unfold : int -> vprog -> gidx -> tvalue -> tvalue option **)
 
 let vcofix_unfold n p p0 sc =
   match force_val sc with
   | Taccu (t0, cargs) ->
     (match t0 with
      | TAid g ->
-       if (fun (n : int) (m : int) -> n < m) g p.vp_ng
+       if gidx_ltb g p.vp_ngi
        then (match p.vp_tb.tb_atom_of g with
              | ACofix (meta, i) ->
                let m = length meta in
@@ -140,7 +141,7 @@ let vcofix_unfold n p p0 sc =
                   let comps =
                     map (fun k ->
                       let g' = p.vp_tb.tb_atom (ACofix (meta, k)) in
-                      if (fun (n : int) (m : int) -> n < m) g' p.vp_ng
+                      if gidx_ltb g' p.vp_ngi
                       then Some (Taccu ((TAid g'), blk))
                       else None) (seq 0 m)
                   in

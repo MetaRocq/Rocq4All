@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open LazyFront
@@ -8,13 +9,13 @@ open List0
 open ValueCofix
 open ValueInstance
 
-val vatom_cofix : tables -> int -> int -> bool
+val vatom_cofix : tables -> gidx -> gidx -> bool
 
-val vhead_cofix : tables -> int -> tvalue -> bool
+val vhead_cofix : tables -> gidx -> tvalue -> bool
 
 val vrarg_at : (((aname * il) * int) * il) list -> int -> int -> bool
 
-val vcofix_possible : tables -> int -> tvalue -> bool
+val vcofix_possible : tables -> gidx -> tvalue -> bool
 
 val vthunkc : vprog -> il -> tvalue
 

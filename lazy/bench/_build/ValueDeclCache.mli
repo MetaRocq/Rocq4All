@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open Kernames
@@ -540,8 +541,8 @@ module E :
  end
 
 type hdl =
-| HdCtor of int
-| HdAtom of int
+| HdCtor of gidx
+| HdAtom of gidx
 
 val memb0 : lists -> leaf -> bool
 

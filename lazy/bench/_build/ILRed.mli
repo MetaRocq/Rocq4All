@@ -1,13 +1,14 @@
 open BasicAst
+open GIdx
 open IL
 open List0
 
-type readings = { cr_ind : (int -> int); cr_c : (int -> int);
-                  pr_ind : (int -> int); pr_npars : (int -> int);
-                  pr_arg : (int -> int) }
+type readings = { cr_ind : (gidx -> gidx); cr_c : (gidx -> int);
+                  pr_ind : (gidx -> gidx); pr_npars : (gidx -> int);
+                  pr_arg : (gidx -> int) }
 
 type flags = { f_beta : bool; f_zeta : bool; f_iota : bool; f_fix : bool;
-               f_delta : (int -> bool); f_proj : (int -> bool) }
+               f_delta : (gidx -> bool); f_proj : (gidx -> bool) }
 
 val iassum : (aname * il option) list -> int
 

@@ -4,6 +4,7 @@ open BasicAst
 open Byte
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILDecode
 open ILLazyMachine
@@ -279,7 +280,7 @@ let cofix_term meta i args =
   | None -> T.mkApps lazy_marker args
 
 (** val app_term :
-    tables -> int -> int option -> T.term -> T.term list -> T.term **)
+    tables -> int -> gidx option -> T.term -> T.term list -> T.term **)
 
 let app_term tb d h th args =
   match h with
@@ -289,7 +290,7 @@ let app_term tb d h th args =
      | x -> T.mkApps (atom_term d x) args)
   | None -> T.mkApps th args
 
-(** val atom_head : il -> int option **)
+(** val atom_head : il -> gidx option **)
 
 let atom_head = function
 | Iatom g -> Some g

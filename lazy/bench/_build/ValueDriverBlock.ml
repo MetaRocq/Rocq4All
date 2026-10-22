@@ -82,7 +82,7 @@ module ValueDriverBlock =
       let (r, _) = p0 in
       (match L.decl_of p w2 with
        | Some p1 ->
-         let (r', _) = p1 in (fun (n : int) (m : int) -> n = m) r r'
+         let (r', _) = p1 in (fun (p : int) (q : int) -> p = q) r r'
        | None -> false)
     | None -> false
 

@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILRed
@@ -22,7 +23,7 @@ let vanon =
 let rec lams k b =
   (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
     (fun _ -> b)
-    (fun k0 -> Ilam (vanon, (Ictor 0), (lams k0 b)))
+    (fun k0 -> Ilam (vanon, (Ictor gidx_first), (lams k0 b)))
     k
 
 (** val vsusp : vprog -> il -> tvalue list -> tvalue **)
@@ -85,12 +86,12 @@ let cofix_bodies p k ds =
   map (fun pat -> let (y, b) = pat in (y, (cofix_body p k b))) ds
 
 (** val atom_view :
-    vprog -> int -> tvalue list -> tvalue vframe list -> tvalue
+    vprog -> gidx -> tvalue list -> tvalue vframe list -> tvalue
     vhead * tvalue vframe list **)
 
 let atom_view p g args acc =
-  if (fun (n : int) (m : int) -> n <= m) p.vp_P.lp_ng g
-  then ((HLevel ((+) (length p.vp_ctx) (sub g p.vp_P.lp_ng))),
+  if gidx_leb p.vp_P.lp_ngi g
+  then ((HLevel ((+) (length p.vp_ctx) (gidx_diff g p.vp_P.lp_ngi))),
          (cons_app args acc))
   else (match p.vp_P.lp_tb.tb_atom_of g with
         | AHyp j ->
@@ -138,8 +139,8 @@ let split_pars o vals =
 let case_pred p ci pars pr brs rho =
   (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
     (fun _ -> vsusp p pr rho)
-    (fun k -> Tclos ((Ilam (vanon, (Icase (ci, pars, pr, (Ictor 0), brs)),
-    (lams k pr))), rho))
+    (fun k -> Tclos ((Ilam (vanon, (Icase (ci, pars, pr, (Ictor gidx_first),
+    brs)), (lams k pr))), rho))
     (length ci.ci_pnames)
 
 (** val case_frame :

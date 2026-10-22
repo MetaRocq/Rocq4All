@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open LazyFront
@@ -8,15 +9,15 @@ open List0
 open ValueCofix
 open ValueInstance
 
-(** val vatom_cofix : tables -> int -> int -> bool **)
+(** val vatom_cofix : tables -> gidx -> gidx -> bool **)
 
 let vatom_cofix tc ng g =
-  (&&) ((fun (n : int) (m : int) -> n < m) g ng)
+  (&&) (gidx_ltb g ng)
     (match tc.tb_atom_of g with
      | ACofix (_, _) -> true
      | _ -> false)
 
-(** val vhead_cofix : tables -> int -> tvalue -> bool **)
+(** val vhead_cofix : tables -> gidx -> tvalue -> bool **)
 
 let vhead_cofix tc ng = function
 | Tclos (i, _) -> (match i with
@@ -45,7 +46,7 @@ let vrarg_at mfix i n =
   | Some d -> (fun (n : int) (m : int) -> n = m) (fd_rarg d) n
   | None -> true
 
-(** val vcofix_possible : tables -> int -> tvalue -> bool **)
+(** val vcofix_possible : tables -> gidx -> tvalue -> bool **)
 
 let rec vcofix_possible tc ng = function
 | Tclos (i, _) -> (match i with
@@ -93,7 +94,7 @@ let vthunkc =
 let vstep_rb p w =
   match trbw w with
   | Some x ->
-    (match credex p.vp_P.lp_tb p.vp_P.lp_ng x with
+    (match credex p.vp_P.lp_tb p.vp_P.lp_ngi x with
      | Some x' ->
        let w' = force_val (vthunkc p x') in
        if is_bot w' then None else Some (Some w')
@@ -103,7 +104,7 @@ let vstep_rb p w =
 (** val vstep : vprog -> tvalue -> tvalue option option **)
 
 let vstep p w =
-  if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ng w
+  if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ngi w
   then vstep_rb p w
   else Some None
 

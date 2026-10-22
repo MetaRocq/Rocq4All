@@ -3,6 +3,7 @@ open Ast0
 open BasicAst
 open Classes0
 open Datatypes
+open GIdx
 open IL
 open ILLazyMachine
 open ILMachine
@@ -57,8 +58,7 @@ let flex_key p h =
   then None
   else (match h with
         | VLevel (_, g) ->
-          if (&&) ((fun (n : int) (m : int) -> n < m) g p.vp_ng)
-               (has_body p g)
+          if (&&) (gidx_ltb g p.vp_ngi) (has_body p g)
           then Some None
           else None
         | VConst (c, _, g) -> if has_body p g then Some (Some c) else None
@@ -78,7 +78,7 @@ let same_flex h1 h2 =
      | _ -> false)
   | _ -> false
 
-(** val ctor_of : vprog -> int -> (inductive * int) * Instance.t **)
+(** val ctor_of : vprog -> gidx -> (inductive * int) * Instance.t **)
 
 let ctor_of p r =
   p.vp_tb.tb_ctor_of r
@@ -196,7 +196,7 @@ let vinfer_head p n _UU0393_ = function
 | _ -> None
 
 (** val vind_decl :
-    vprog -> int -> (E.mutual_inductive_body * E.one_inductive_body) option **)
+    vprog -> gidx -> (E.mutual_inductive_body * E.one_inductive_body) option **)
 
 let vind_decl p g =
   match arr_get p.vp_aind g with
@@ -227,14 +227,14 @@ let case_split p n ci pars env =
      let k = sub (length vs) m in ((u, (firstn k vs)), (Some (skipn k vs)))
    | None -> ((u, vs), None))
 
-(** val vcofix_step : vprog -> int -> int -> tvalue -> tvalue option **)
+(** val vcofix_step : vprog -> int -> gidx -> tvalue -> tvalue option **)
 
 let vcofix_step p n p0 sc =
   match force_val sc with
   | Taccu (t0, cargs) ->
     (match t0 with
      | TAid g ->
-       if (fun (n : int) (m : int) -> n < m) g p.vp_ng
+       if gidx_ltb g p.vp_ngi
        then (match p.vp_tb.tb_atom_of g with
              | ACofix (meta, i) ->
                let m = length meta in
@@ -251,7 +251,7 @@ let vcofix_step p n p0 sc =
                   let comps =
                     map (fun k ->
                       let g' = p.vp_tb.tb_atom (ACofix (meta, k)) in
-                      if (fun (n : int) (m : int) -> n < m) g' p.vp_ng
+                      if gidx_ltb g' p.vp_ngi
                       then Some (Taccu ((TAid g'), blk))
                       else None) (seq 0 m)
                   in
@@ -848,8 +848,7 @@ let vcompare universes0 oracle p =
             | v0 :: k2' ->
               (match v0 with
                | VFCase (ci', pars', pr', brs', env') ->
-                 if (fun (n : int) (m : int) -> n = m) ci.ci_ind_i
-                      ci'.ci_ind_i
+                 if gidx_eqb ci.ci_ind_i ci'.ci_ind_i
                  then template_and
                         (vcase_fast ci pars pr brs env ci' pars' pr' brs'
                           env')
@@ -867,7 +866,7 @@ let vcompare universes0 oracle p =
             | v0 :: k2' ->
               (match v0 with
                | VFProj q ->
-                 if (fun (n : int) (m : int) -> n = m) p0 q
+                 if gidx_eqb p0 q
                  then (match vproj_type n _UU0393_ ty p0 cur with
                        | Some ty' ->
                          vframes n _UU0393_ ty' (Taccu ((TAproj (p0, cur)),

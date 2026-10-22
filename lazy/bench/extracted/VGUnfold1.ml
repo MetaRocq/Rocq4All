@@ -72,7 +72,7 @@ let rec vspine_ok = function
 
 let vexit_ok p w =
   (&&) (vspine_ok w)
-    (if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ng w then vdef w else true)
+    (if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ngi w then vdef w else true)
 
 (** val vul : int -> int -> vprog -> tvalue -> tvalue option **)
 

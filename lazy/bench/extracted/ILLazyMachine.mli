@@ -1,5 +1,6 @@
 open BasicAst
 open Datatypes
+open GIdx
 open IL
 open ILMachine
 open ILRed
@@ -11,18 +12,18 @@ type tvalue =
 | Tclos of il * tvalue list
 | Tpap of tvalue * tvalue list * bool
 | Tfix of (((aname * il) * int) * il) list * tvalue list * int
-| Tthunk of ((int option * il) * tvalue list) * tvalue Thunk.Thunk.thunk
-| Tblock of int * int * il * tvalue list * tvalue list
+| Tthunk of ((gidx option * il) * tvalue list) * tvalue Thunk.Thunk.thunk
+| Tblock of gidx * int * il * tvalue list * tvalue list
 | Tprod of aname * tvalue * tvalue
 | Taccu of tatom * tvalue list
 | Tbot
 and tatom =
-| TAid of int
-| TActor of int
+| TAid of gidx
+| TActor of gidx
 | TAclos of tvalue
 | TAlet of aname * il * il * il * tvalue list
 | TAfix of tvalue * tvalue
-| TAproj of int * tvalue
+| TAproj of gidx * tvalue
 | TAswitch of cinfo * il list * il * tvalue
    * ((aname * il option) list * il) list * tvalue list
 | TAapp of tvalue
@@ -31,7 +32,7 @@ val force_val : tvalue -> tvalue
 
 val tis_ctor : tvalue -> bool
 
-val tctor_r : tvalue -> int
+val tctor_r : tvalue -> gidx
 
 val tctor_n : tvalue -> int
 
@@ -60,13 +61,13 @@ val pt_set : 'a1 ptrie -> int -> 'a1 -> 'a1 ptrie
 
 type gtab = tvalue ptrie
 
-val gget : gtab -> int -> tvalue option
+val gget : gtab -> gidx -> tvalue option
 
-val gset : gtab -> int -> tvalue -> gtab
+val gset : gtab -> gidx -> tvalue -> gtab
 
 val is_bot : tvalue -> bool
 
-val ctor_head : il -> int option
+val ctor_head : il -> gidx option
 
 val botthunk : il -> tvalue list -> tvalue
 
@@ -85,7 +86,7 @@ val iota_br :
   flags -> mreadings -> cinfo -> ((aname * il option) list * il) list ->
   tvalue -> ((aname * il option) list * il) option
 
-val proj_fires : flags -> mreadings -> int -> tvalue -> bool
+val proj_fires : flags -> mreadings -> gidx -> tvalue -> bool
 
 val eval :
   flags -> mreadings -> int -> gtab -> il -> tvalue list -> tvalue list ->
@@ -102,6 +103,6 @@ val apply :
 val whnf : flags -> mreadings -> int -> gtab -> il -> tvalue list -> tvalue
 
 val tlink_slot :
-  flags -> mreadings -> (int -> il) -> int -> gtab -> int -> tvalue
+  flags -> mreadings -> (gidx -> il) -> int -> gtab -> gidx -> tvalue
 
-val tlink : flags -> mreadings -> (int -> il) -> int -> int -> gtab
+val tlink : flags -> mreadings -> (gidx -> il) -> int -> int -> gtab
