@@ -1049,7 +1049,7 @@ Qed.
 Section BranchCallInj.
   Context (nB nfixed nrest nidx : nat) (nidxs : list nat).
 
-  Lemma find_ih_spec k nih m k' spine idx bargs rest l q0 r :
+  Lemma find_ih_shape k nih m k' spine idx bargs rest l q0 r :
     find_ih k nih m k' spine idx bargs rest l q0 = Some r ->
     exists q e, nth_error l (q - q0) = Some e /\ q0 <= q /\ ih_pos e = m /\ ih_def e = k' /\
       #|bargs| = #|ih_tele e| /\
@@ -1072,7 +1072,7 @@ Section BranchCallInj.
       replace (q - q0) with (S (q - S q0)) by lia. exact he.
   Qed.
 
-  Lemma branch_call_spec ihs k k' stk r :
+  Lemma branch_call_shape ihs k k' stk r :
     branch_call nB nfixed nrest nidx nidxs ihs k k' stk = Some r ->
     nfixed + nth k' nidxs 0 < #|stk| /\
     (forall m, m < nfixed -> exists a, nth_error stk m = Some a /\
@@ -1106,11 +1106,11 @@ Section BranchCallInj.
     erase r1 = erase r2 -> k1 = k2 /\ map erase_annot stk1 = map erase_annot stk2.
   Proof.
     intros hass e1 e2 he.
-    destruct (branch_call_spec _ _ _ _ _ e1) as [hl1 [hfx1 [ra1 [jj1 [bs1 [hr1 [ea1 [hjj1 hf1]]]]]]]].
-    destruct (branch_call_spec _ _ _ _ _ e2) as [hl2 [hfx2 [ra2 [jj2 [bs2 [hr2 [ea2 [hjj2 hf2]]]]]]]].
-    destruct (find_ih_spec _ _ _ _ _ _ _ _ _ _ _ hf1)
+    destruct (branch_call_shape _ _ _ _ _ e1) as [hl1 [hfx1 [ra1 [jj1 [bs1 [hr1 [ea1 [hjj1 hf1]]]]]]]].
+    destruct (branch_call_shape _ _ _ _ _ e2) as [hl2 [hfx2 [ra2 [jj2 [bs2 [hr2 [ea2 [hjj2 hf2]]]]]]]].
+    destruct (find_ih_shape _ _ _ _ _ _ _ _ _ _ _ hf1)
       as [q1 [en1 [hn1 [_ [hpos1 [hdef1 [hb1 [hidx1 [hsp1 [hba1 er1]]]]]]]]]].
-    destruct (find_ih_spec _ _ _ _ _ _ _ _ _ _ _ hf2)
+    destruct (find_ih_shape _ _ _ _ _ _ _ _ _ _ _ hf2)
       as [q2 [en2 [hn2 [_ [hpos2 [hdef2 [hb2 [hidx2 [hsp2 [hba2 er2]]]]]]]]]].
     subst r1 r2. rw !Nat.sub_0_r in hn1 hn2.
     have hq1 := nth_error_Some_length hn1. have hq2 := nth_error_Some_length hn2.
