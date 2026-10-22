@@ -7,7 +7,7 @@ From MetaRocq.SetModel Require Import ConsistencySpec.
 
 (** * Deciding the side conditions of the consistency theorem
 
-    [only_supported] and [no_axioms] are syntactic: boolean versions, with
+    [only_supported] and [safe_axioms] are syntactic: boolean versions, with
     their reflection lemmas, so that they can be evaluated on an environment
     the checker accepts. *)
 
@@ -17,15 +17,30 @@ Proof.
   intros h. symmetry. apply reflect_iff, forallbP. intros x. apply iff_reflect. symmetry. exact (h x).
 Qed.
 
-Definition no_axiomsb (Σ : global_env) : bool :=
-  forallb (fun d => match d.2 with ConstantDecl cb => option_default (fun _ => true) cb.(cst_body) false | InductiveDecl _ => true end)
-    Σ.(declarations).
+Fixpoint safe_axioms_declsb (em : bool) (decls : global_declarations) : bool :=
+  match decls with
+  | [] => true
+  | (_, ConstantDecl cb) :: rest =>
+    option_default (fun _ => true) cb.(cst_body) (safe_axiom_type em rest cb.(cst_type)) &&
+    safe_axioms_declsb em rest
+  | (_, InductiveDecl _) :: rest => safe_axioms_declsb em rest
+  end.
 
-Lemma no_axiomsb_spec Σ : no_axiomsb Σ <-> no_axioms Σ.
+Lemma safe_axioms_declsb_spec em decls : safe_axioms_declsb em decls <-> safe_axioms_decls em decls.
 Proof.
-  apply forallb_Forall_iff. intros [kn [cb|mdecl]]; cbn; [|easy].
-  destruct (cst_body cb); cbn; split; congruence.
+  induction decls as [|[kn [cb|mdecl]] rest IH]; cbn; [easy| |exact IH].
+  rw andb_and IH. destruct (cst_body cb); cbn; [|intuition congruence].
+  split; intros [h1 h2]; split; try exact h2; [discriminate|reflexivity].
 Qed.
+
+Definition safe_axiomsb (Σ : global_env) : bool := safe_axioms_declsb false Σ.(declarations).
+Definition classical_safe_axiomsb (Σ : global_env) : bool := safe_axioms_declsb true Σ.(declarations).
+
+Lemma safe_axiomsb_spec Σ : safe_axiomsb Σ <-> safe_axioms Σ.
+Proof. apply safe_axioms_declsb_spec. Qed.
+
+Lemma classical_safe_axiomsb_spec Σ : classical_safe_axiomsb Σ <-> classical_safe_axioms Σ.
+Proof. apply safe_axioms_declsb_spec. Qed.
 
 Definition variant_ctorb (kn : kername) (cdecl : constructor_body) : bool :=
   forallb (fun d => no_ind_occ kn d.(decl_type) && option_default (no_ind_occ kn) d.(decl_body) true)
@@ -173,8 +188,11 @@ Proof.
   rw andb_and supported_declb_spec plain_declb_spec. reflexivity.
 Qed.
 
-Lemma no_axiomsP Σ : reflect (no_axioms Σ) (no_axiomsb Σ).
-Proof. apply iff_reflect. symmetry. apply no_axiomsb_spec. Qed.
+Lemma safe_axiomsP Σ : reflect (safe_axioms Σ) (safe_axiomsb Σ).
+Proof. apply iff_reflect. symmetry. apply safe_axiomsb_spec. Qed.
+
+Lemma classical_safe_axiomsP Σ : reflect (classical_safe_axioms Σ) (classical_safe_axiomsb Σ).
+Proof. apply iff_reflect. symmetry. apply classical_safe_axiomsb_spec. Qed.
 
 Lemma only_supportedP Σ : reflect (only_supported Σ) (only_supportedb Σ).
 Proof. apply iff_reflect. symmetry. apply only_supportedb_spec. Qed.
