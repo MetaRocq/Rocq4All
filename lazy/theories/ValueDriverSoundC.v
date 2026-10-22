@@ -210,6 +210,18 @@ Proof.
   - cbn in r. contradiction.
 Qed.
 
+(** [view_of_rigid] with the head value held at the hole term. *)
+Lemma view_of_rigid_held {Γ t h K hv} :
+  match h with HInd _ _ | HConstruct _ _ _ | HFix _ _ => False | _ => True end ->
+  view_of Γ t h K hv -> ∑ x B, head_of Γ x h × typing Σ Γ x B × holds P Γ hv x × frames_of Γ x K t.
+Proof.
+  intros r vo. destruct vo as [x B h K hv ho tx hx fo|i u args vs K hv hvs fo|i k u args vs K hv hvs fo|mfix mfix' idx B K hv D bl tx hx fl].
+  - exists x, B. repeat split; assumption.
+  - cbn in r. contradiction.
+  - cbn in r. contradiction.
+  - cbn in r. contradiction.
+Qed.
+
 (** v6.12: the view of a fixpoint head ([vo_fix]). *)
 Lemma view_of_fix {Γ t m i K hv} : view_of Γ t (HFix m i) K hv ->
   ∑ mfix' B (D : frames_of Γ (tFix mfix' i) K t), @L.block_of cf Σ declarations P Γ m mfix' ×
@@ -251,7 +263,7 @@ Qed.
 
 Theorem lv_args_step n :
   @lv_reduce cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
   @lv_args cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P (S n).
 Proof.
@@ -270,10 +282,10 @@ Proof.
     cbn [map] in m1, m2.
     inversion m1 as [|? ? ? ? mx m1']; subst. inversion m2 as [|? ? ? ? my m2']; subst.
     simpl in computed.
-    destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+    destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
     destruct (L.view P ty0) as [h K] eqn:view0.
     destruct h; try discriminate. destruct K; [|discriminate].
-    destruct (vcompare declarations universes oracle P n Γv dom
+    destruct (vcompare universes oracle P n Γv dom
       (template_relevance_sort na.(binder_relevance)) x y) as [[]|] eqn:cmp; try discriminate.
     destruct (L.apply n P cod [x]) as [ty2|] eqn:apcod; [|discriminate].
     destruct (L.apply n P cur [x]) as [cur2|] eqn:apcur; [|discriminate].
@@ -360,7 +372,7 @@ Qed.
     head's type (the origin form of [inject_holds]). *)
 Lemma frames_at_origin n (frames : lv_frames n) Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F F' X c t u T U :
   vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vframes universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some true ->
   vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> holds P Γ ty F' -> cumulSpec0 typing Σ Γ Conv F F' X ->
   cumulSpec0 typing Σ Γ Conv x1 x2 F ->
@@ -384,7 +396,7 @@ Definition case_pair (K1 K2 : list (vframe L.value)) : Prop :=
 (** [lv_frames] on two case frames ahead. *)
 Definition lv_case_frames (fuel : nat) : Prop :=
   forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U, case_pair K1 K2 -> vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vframes universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
   vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
@@ -504,7 +516,7 @@ Proof.
     + (* application frames *)
       simpl in computed.
       destruct (Nat.eqb #|xs| #|ys|); [|discriminate].
-      destruct (vargs declarations universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
+      destruct (vargs universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
         try discriminate.
       destruct (vnorm_app_inv Kr xs K1 nk) as [ekr nk'].
       destruct (vapp_run Kr) as [Ks Kr'] eqn:run. cbn [fst snd] in ekr, nk'.
@@ -524,14 +536,16 @@ Proof.
     + (* projection frames *)
       simpl in computed.
       destruct (eqb p q) eqn:pq; [|discriminate]. apply ReflectEq.eqb_eq in pq. subst q.
-      destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+      destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
       destruct (L.view P ty0) as [h K] eqn:view0.
       destruct h as [| | | ind ui | | | | | |]; try discriminate.
       destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
+      rw (vdecl_ind_eq P Γ ty0 ind ui K (proj1 ok) view0) in computed.
       destruct (template_inductive declarations ind) as [[md id]|] eqn:tind; [|discriminate].
       destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
-      destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
-        (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
+      destruct (L.dinject P (DProjTy ty0 p.(proj_arg)) 0 #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0)))
+        as [pty|] eqn:inj; [|discriminate].
+      rw (L.dinject_proj P Γ ty0 ind ui K md id _ pdT #|Γv| _ (proj1 ok) view0 tind tproj) in inj.
       destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
       destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
       rw -(firstn_skipn 1 Kr) in walk.
@@ -638,7 +652,7 @@ Theorem vneutral_level_sound n :
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
@@ -662,7 +676,7 @@ Qed.
 
 Theorem vneutral_const_sound n :
   lv_frames n ->
-  forall Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty cur,
+  forall Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty,
   vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
@@ -670,36 +684,30 @@ Theorem vneutral_const_sound n :
   template_instance_compare universes u1 u2 = Some true ->
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   L.inject P #|Γv| [] (subst_instance u1 cb.(Ast.Env.cst_type)) = Some ty ->
-  L.inject P #|Γv| [] (Ast.tConst c u1) = Some cur ->
-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty cur ok fixed1 [m2 fixed2] tT uU mt mu
-    view1 view2 inst lookup inj1 inj2 computed.
+  intros frames Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty ok fixed1 [m2 fixed2] tT uU mt mu
+    view1 view2 inst lookup inj1 computed.
   destruct (L.view_holds env m1 P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
   destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
-  destruct (view_of_rigid (h := HConst c u1) I vo1) as [x1 [B1 [ho1 [th1 fo1]]]].
+  destruct (view_of_rigid_held (h := HConst c u1) I vo1) as [x1 [B1 [ho1 [th1 [hx1 fo1]]]]].
   destruct (view_of_rigid (h := HConst c u2) I vo2) as [x2 [B2 [ho2 [th2 fo2]]]].
-  rw (head_const_inv ho1) in th1 fo1. rw (head_const_inv ho2) in th2 fo2.
+  rw (head_const_inv ho1) in th1 hx1 fo1. rw (head_const_inv ho2) in th2 fo2.
   destruct (inversion_tConst (wfΣ := wfΣ) th1) as [decl [wfΓ [declared cu1]]].
   destruct (const_node_data (sq wfΣ) declared (sq th2)) as [[_ cu2]].
   pose proof (instances := template_constraint_instance_accepts _ _ inst).
   rw (template_declared_constant wfΣ translated c decl declared) in lookup.
   injection lookup as <-. cbn [trans_constant_body Ast.Env.cst_type] in inj1.
   rw -trans_subst_instance (proj1 (proj2 ok)) in inj1.
-  rw (proj1 (proj2 ok)) in inj2.
   pose proof (fF := type_Const Σ Γ c u1 decl wfΓ declared cu1).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [sc sortedc].
   destruct (L.inject_holds env P Γ [] [] [] _ _ ty (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
     (env_lets_nil P _ _) (emptyslet _ _) sortedc inj1) as [[F' [mty cty]]].
   rw !subst_empty in cty.
-  change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
-    (env_lets_nil P _ _) (emptyslet _ _) fF inj2) as [[c' [mcur ccur]]].
-  rw !subst_empty in ccur.
   pose proof (conv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
-  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ _ _ c' t u T U ok
-    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty conv mcur ccur
+  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2) _ _ _ (tConst c u1) t u T U ok
+    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty conv hx1 (cumul_Refl typing Σ Γ Conv (tConst c u1) _ fF)
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 

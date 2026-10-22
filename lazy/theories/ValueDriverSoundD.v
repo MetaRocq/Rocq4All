@@ -1793,7 +1793,7 @@ Qed.
 Lemma case_letfree_of {ci p brs mdecl idecl} :
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   forall u pars pinv pn pred brs',
-  vframe_lets_ok declarations (FCase ci u pars pinv pn pred brs') = true ->
+  vframe_lets_ok (template_inductive declarations) (FCase ci u pars pinv pn pred brs') = true ->
   L.case_letfree ci p brs mdecl idecl.
 Proof.
   intros hd u pars pinv pn pred brs' lf.
@@ -1814,7 +1814,7 @@ Proof.
 Qed.
 
 Lemma frames_letfree_of {Γ x K t} (D : frames_of Γ x K t) :
-  forallb (vframe_lets_ok declarations) K = true -> L.frames_letfree D.
+  forallb (vframe_lets_ok (template_inductive declarations)) K = true -> L.frames_letfree D.
 Proof.
   induction D as [x|x vs args K t hvs fr ih|x p u pars s K t fr ih
     |x fixapp na sA sB A B f K t hf fr ih|x ci p brs mdecl idecl pars pinvs pred brs' K t hd hc fr ih];
@@ -1824,7 +1824,7 @@ Qed.
 
 Theorem lv_singleton_step n :
   @lv_reduce cf Σ declarations oracle P n ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
   @lv_singleton cf Σ declarations oracle P (S n).
 Proof.
   intros reduces types Γ Γv t A w w' ok typed held [n0 fixed] computed.
@@ -1838,6 +1838,7 @@ Proof.
   destruct (L.view P w0) as [h K] eqn:vw.
   destruct h as [| | | | | | | | |ci u pars [inv|] pn pred c [|[names b] [|]]];
     try (injection computed as <-; exact stay).
+  rw (vinductive_eq P Γ ci.(ci_ind) (proj1 ok)) in computed.
   destruct (template_inductive declarations ci.(ci_ind)) as [[rmd rid]|] eqn:look; [|discriminate].
   destruct (Ast.Env.ind_relevance rid) eqn:rrel; [injection computed as <-; exact stay|].
   destruct (Ast.Env.ind_ctors rid) as [|rcd [|]] eqn:rctors; try (injection computed as <-; exact stay).
@@ -1930,16 +1931,16 @@ Proof.
   pose proof (hcstr := inject_inst (proj1 ok) hpars (z_Δ_assum hpa) (z_R_assum hpa haa br hbr)
     ltac:(eapply z_wfR; eassumption) pinst wR' tyc ecstr).
   rw -cbeq lenR (z_cstr_inst hpa haa _ lpars) in hcstr.
-  fold (vtypes declarations (template_constraint_universes Σ) oracle P) in computed.
-  fold (vreduce declarations (template_constraint_universes Σ) oracle P) in computed.
+  fold (vtypes (template_constraint_universes Σ) oracle P) in computed.
+  fold (vreduce (template_constraint_universes Σ) oracle P) in computed.
   destruct (L.apply n P pred (inv ++ [c])) as [vl|] eqn:evl; [|discriminate].
   destruct (L.apply n P pred (idx ++ [cstr])) as [vr|] eqn:evr; [|discriminate].
   (* unified-import: the guard also needs every field to be a proof *)
   rw template_constructor_proof_fields in computed.
   destruct (constructor_fields_are_proofs cdecl) eqn:hfields; cbn [andb] in computed.
-  2: { destruct (vtypes declarations (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
+  2: { destruct (vtypes (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
          as [g|]; cbn in computed; [injection computed as <-; exact stay|discriminate]. }
-  destruct (vtypes declarations (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
+  destruct (vtypes (template_constraint_universes Σ) oracle P n (tys ++ Γv) vl vr)
     as [[]|] eqn:eg; [|injection computed as <-; exact stay|discriminate].
   (* the guard's two sides *)
   pose proof (apred := assumption_predicate_context ci.(ci_ind) mdecl idecl p hpa hia).
@@ -1973,7 +1974,8 @@ Proof.
   match type of computed with context [monad_map ?f (map trans ?l)] =>
     destruct (monad_map f (map trans l)) as [pvs|] eqn:epvs; [|discriminate] end.
   destruct (L.apply n P b (List.rev pvs)) as [r|] eqn:ear; [|discriminate].
-  destruct (forallb (vframe_lets_ok declarations) K) eqn:klf; [|discriminate].
+  rw (vframes_lets_ok_ind P Γ K (proj1 ok)) in computed.
+  destruct (forallb (vframe_lets_ok (template_inductive declarations)) K) eqn:klf; [|discriminate].
   destruct (L.plug n P K r) as [r'|] eqn:epl; [|discriminate].
   destruct (r_reduct hd cons hpa hia haa p.(pcontext) cache (proj2 wfpred) p.(psort) hnpars helimps hrelps
     hcofin hnoeta br hbr hrel helim hfields (apars := p.(pparams)) (ainds := p.(pindices)) (c0 := c0) lpars linds n

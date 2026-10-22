@@ -324,7 +324,7 @@ Qed.
 
 (** ** The branches ([template_case_branches_at_accepts] on values) *)
 Lemma vbranches_sound n
-  (terms : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (terms : @lv_terms cf Σ declarations P (vcompare universes oracle P n))
   {Γ Γv ci p p' c0 c0' brs brs' T U mdecl idecl rawmd rawid pars inv pred bvs1 pars' inv' pred' bvs2}
   (ok : vctx_ok P Γv Γ)
   (left : typing Σ Γ (tCase ci p c0 brs) T) (right : typing Σ Γ (tCase ci p' c0' brs') U)
@@ -344,7 +344,7 @@ Lemma vbranches_sound n
   (hcase1 : @L.case_of cf Σ declarations P Γ ci p brs mdecl idecl pars inv pred bvs1)
   (hcase2 : @L.case_of cf Σ declarations P Γ ci p' brs' mdecl idecl pars' inv' pred' bvs2)
   (lifted : case_lifts Γ ci p pars inv pred bvs1)
-  (computed : vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+  (computed : vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
     rawid.(Ast.Env.ind_ctors) pars pred 0 bvs1 bvs2 = Some true) :
   ∥ ∑ typs, cumul_branches (fun Δ a b A => cumulSpec0 typing Σ Δ Conv a b A) Γ p brs brs' typs ∥.
 Proof.
@@ -373,7 +373,7 @@ Proof.
       names = map decl_name br.(bcontext) /\
       (assumptions (case_branch_context ci.(ci_ind) mdecl p' (forget_types br.(bcontext)) cdecl) ->
        holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p' (forget_types br.(bcontext)) cdecl) br.(bbody))) ->
-    vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+    vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
       (map (trans_constructor_body ci.(ci_ind).(inductive_mind) #|mdecl.(ind_bodies)| #|mdecl.(ind_params)|
         (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))) idecl.(ind_ctors))
       pars pred k vs1 vs2 = Some true ->
@@ -405,7 +405,7 @@ Proof.
       destruct (L.apply n P b1 (L.fresh_args P #|Γ| cbty.1)) as [v1|] eqn:a1; [|discriminate].
       destruct (L.apply n P b2 (L.fresh_args P #|Γ| cbty.1)) as [v2|] eqn:a2; [|discriminate].
       unfold template_and in checked.
-      destruct (vcompare declarations universes oracle P n (tys ++ Γv) vty
+      destruct (vcompare universes oracle P n (tys ++ Γv) vty
         (template_relevance_sort ci.(ci_relevance)) v1 v2) as [[]|] eqn:test; try discriminate.
       destruct jleft as [alphaL [wfL [tyL sortL]]].
       destruct b as [alphaR [wfR [tyR sortR]]].
@@ -454,8 +454,8 @@ Qed.
     and indices, return clauses, branches ([vcase_step] and [vcase_frame]) *)
 Lemma vcase_parts_sound n
   (tele : @lv_telescope cf Σ declarations oracle P n)
-  (terms : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n))
-  (types : @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n))
+  (terms : @lv_terms cf Σ declarations P (vcompare universes oracle P n))
+  (types : @lv_neutrals cf Σ declarations P (vtypes universes oracle P n))
   {Γ Γv ci p p' c0 c0' brs0 brs0' B B' mdecl idecl md id pars1 inv1 pred1 bvs1 pars2 inv2 pred2 bvs2 ptys r1 r2}
   (ok : vctx_ok P Γv Γ)
   (left : typing Σ Γ (tCase ci p c0 brs0) B) (right : typing Σ Γ (tCase ci p' c0' brs0') B')
@@ -467,13 +467,13 @@ Lemma vcase_parts_sound n
   (nolets : vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
      && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) = true)
   (inst : template_instance_compare universes p.(puinst) p'.(puinst) = Some true)
-  (tel_test : vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
-     (pars1 ++ inv1) (pars2 ++ inv2) = Some true)
+  (tel_test : vtelescope universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
+     (inj_of P (template_inductive_telescope p.(puinst) md id)) 0 (pars1 ++ inv1) (pars2 ++ inv2) = Some true)
   (eptys : vpred_types P #|Γv| ci p.(puinst) md id pars1 (map decl_name p.(pcontext)) = Some ptys)
   (a1 : L.apply n P pred1 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r1)
   (a2 : L.apply n P pred2 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r2)
-  (rtest : vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2 = Some true)
-  (btest : vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) md
+  (rtest : vtypes universes oracle P n (ptys ++ Γv) r1 r2 = Some true)
+  (btest : vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) md
      id.(Ast.Env.ind_ctors) pars1 pred1 0 bvs1 bvs2 = Some true) :
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
       (List.rev (ind_telescope mdecl idecl p.(puinst))) ∥ /\
@@ -511,7 +511,7 @@ Proof.
       wf_tel (SB.cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed ind_inst)))
       (SB.cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_arguments)))
       (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-      (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) tel_test)) as [typed_arguments].
+      (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) _ _ (inj_of_ok P _) tel_test)) as [typed_arguments].
   (* the return clauses, under the predicate context *)
   assert (lpars : #|p.(pparams)| = #|mdecl.(ind_params)|).
   { pose proof (l := ctx_inst_length (template_case_parameters wfΣ declared side)).
@@ -557,23 +557,24 @@ Qed.
 (** ** Two case heads ([template_neutral_cases_accepts] on values) *)
 Theorem vcase_step_sound n :
   @lv_telescope cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
   @lv_frames cf Σ declarations oracle P n ->
   forall Γ Γv t u T U m1 w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1 ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2,
   vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HCase ci u1 pars1 (Some inv1) pn1 pred1 c1 brs1, K1) ->
   L.view P w2 = (HCase ci' u2 pars2 (Some inv2) pn2 pred2 c2 brs2, K2) ->
-  vcase_step declarations universes P (vtelescope declarations universes oracle P n)
-    (vcompare declarations universes oracle P n) (vtypes declarations universes oracle P n)
-    (vframes declarations universes oracle P n) n Γv
+  vcase_step universes P (vtelescope universes oracle P n)
+    (vcompare universes oracle P n) (vtypes universes oracle P n)
+    (vframes universes oracle P n) n Γv
     ci u1 pars1 inv1 pn1 pred1 c1 brs1 ci' u2 pars2 inv2 pred2 c2 brs2 m1 w1 K1 K2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele terms types frames Γ Γv t u T U m1 w1 w2 ci u1 pars1 inv1 pn1 pred1 c1 brs1 K1
     ci' u2 pars2 inv2 pn2 pred2 c2 brs2 K2 ok f1 [m2 f2] tT uU mt mu view1 view2 computed.
   unfold vcase_step in computed.
+  rw (vinductive_eq P Γ _ (proj1 ok)) in computed.
   destruct (eqb ci ci') eqn:info; [|discriminate]. apply ReflectEq.eqb_eq in info. subst ci'.
   destruct (SD.case_view wfΣ hInj translated P mt f1 view1)
     as [[p [c0 [brs0 [mdecl [idecl [B [-> [-> [left [declared [hcase1 [hc1 [hhead1 fr1]]]]]]]]]]]]]].
@@ -599,19 +600,19 @@ Proof.
   (* the computation's parts *)
   destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
     cbn [template_and] in computed; try discriminate.
-  destruct (vtelescope declarations universes oracle P n Γv [] _ (pars1 ++ inv1) (pars2 ++ inv2))
+  destruct (vtelescope universes oracle P n Γv [] _ _ 0 (pars1 ++ inv1) (pars2 ++ inv2))
     as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
   match type of computed with context [L.inject P ?d ?e ?x] =>
     destruct (L.inject P d e x) as [ity|] eqn:eity; [|discriminate] end.
-  destruct (vcompare declarations universes oracle P n Γv ity (subst_instance p.(puinst) (Ast.Env.ind_sort rawid)) c1 c2)
+  destruct (vcompare universes oracle P n Γv ity (subst_instance p.(puinst) (Ast.Env.ind_sort rawid)) c1 c2)
     as [[]|] eqn:scrutinees; cbn [template_and] in computed; try discriminate.
   destruct (vpred_types P #|Γv| ci p.(puinst) rawmd rawid pars1 (map decl_name p.(pcontext))) as [ptys|] eqn:eptys;
     [|discriminate].
   destruct (L.apply n P pred1 _) as [r1|] eqn:a1; [|discriminate].
   destruct (L.apply n P pred2 _) as [r2|] eqn:a2; [|discriminate].
-  destruct (vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
+  destruct (vtypes universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
     cbn [template_and] in computed; try discriminate.
-  destruct (vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+  destruct (vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
     (Ast.Env.ind_ctors rawid) pars1 pred1 0 brs1 brs2) as [[]|] eqn:btest;
     cbn [template_and] in computed; try discriminate.
   destruct (L.apply n P pred1 (inv1 ++ [c1])) as [vl|] eqn:evl; [|discriminate].

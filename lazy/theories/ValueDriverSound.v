@@ -261,8 +261,104 @@ End Invariant.
     [VALUE_OPS], so that it can be extracted). *)
 Include ValueDriverBlock L.
 
-Lemma vreject_true declarations P v1 v2 r :
-  vreject declarations P v1 v2 r = Some true -> r = Some true.
+(** ** WP-KP item 2 (v6.15): the declaration views the block reads
+
+    An injector agrees with [inject] of the telescope's entries from
+    index [j] on ([inj_of tel] at 0 by definition, [dinject] of a
+    reference at 0 by [dinject_tele]). *)
+Definition inj_ok (P : L.prog) (tel : Ast.Env.context)
+  (inj : nat -> nat -> list L.value -> option L.value) (j : nat) : Prop :=
+  forall k decl d env, nth_error tel k = Some decl -> inj (j + k)%nat d env = L.inject P d env (decl_term decl).
+
+Lemma inj_of_ok P tel : inj_ok P tel (inj_of P tel) 0.
+Proof. intros k decl d env e. unfold inj_of. cbn. rw e. reflexivity. Qed.
+
+Lemma inj_ok_tail P d tel inj j : inj_ok P (d :: tel) inj j -> inj_ok P tel inj (S j).
+Proof. intros h k decl dd env e. rw -(h (S k) decl dd env e). f_equal. lia. Qed.
+
+Lemma inj_ok_head P d tel inj j dd env : inj_ok P (d :: tel) inj j ->
+  inj j dd env = L.inject P dd env (decl_term d).
+Proof. intro h. rw -(h 0 d dd env eq_refl). f_equal. lia. Qed.
+
+Lemma dinject_ok P r tel : L.tele P r = Some tel -> inj_ok P tel (L.dinject P r) 0.
+Proof. intros e k decl d env n. exact (L.dinject_tele P r tel k decl d env e n). Qed.
+
+Lemma vsame_key P w1 w2 h1 K1 h2 K2 k1 k2 :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vhead_key h1 = Some k1 -> vhead_key h2 = Some k2 -> vsame P w1 w2 = true -> k1 = k2.
+Proof.
+  intros v1 v2 e1 e2. unfold vsame.
+  destruct (L.decl_of P w1) as [[r D]|] eqn:d1; [|discriminate].
+  destruct (L.decl_of P w2) as [[r' D']|] eqn:d2; [|discriminate].
+  intro e. apply Nat.eqb_eq in e. subst r'.
+  exact (L.decl_handle P w1 w2 h1 K1 h2 K2 r D D' k1 k2 v1 v2 d1 d2 e1 e2).
+Qed.
+
+(** The handle shortcut does not change a key comparison that is [true]
+    on equal keys. *)
+Lemma vsame_or P w1 w2 h1 K1 h2 K2 k1 k2 (b : bool) :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vhead_key h1 = Some k1 -> vhead_key h2 = Some k2 -> (k1 = k2 -> b = true) ->
+  (if vsame P w1 w2 then true else b) = b.
+Proof.
+  intros v1 v2 e1 e2 hb. destruct (vsame P w1 w2) eqn:e; [|reflexivity].
+  symmetry. exact (hb (vsame_key P w1 w2 h1 K1 h2 K2 k1 k2 v1 v2 e1 e2 e)).
+Qed.
+
+Lemma vkey_same_eq P w1 w2 h1 K1 h2 K2 k1 k2 :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vflex h1 = Some k1 -> vflex h2 = Some k2 ->
+  vkey_same P w1 w2 k1 k2 = vkey_eqb k1 k2.
+Proof.
+  intros v1 v2 f1 f2. unfold vkey_same.
+  destruct k1 as [c|l], k2 as [c'|l']; try reflexivity.
+  destruct h1 as [| | | | | |c1 u1| | |]; try discriminate f1.
+  destruct h2 as [| | | | | |c2 u2| | |]; try discriminate f2.
+  cbn in f1, f2. injection f1 as <-. injection f2 as <-.
+  apply (vsame_or P w1 w2 _ K1 _ K2 (KConst c1) (KConst c2) _ v1 v2 eq_refl eq_refl).
+  intros [= <-]. cbn. apply eqb_refl.
+Qed.
+
+Lemma if_true_true (x : bool) : (if x then true else true) = true.
+Proof. now destruct x. Qed.
+
+Lemma vdecl_ind_eq {declarations} P Γ w i u K : L.ctx_ok declarations P Γ ->
+  L.view P w = (HInd i u, K) -> vdecl_ind P w i = template_inductive declarations i.
+Proof.
+  intros ok v. destruct (L.decl_of_eq P Γ w (HInd i u) K i.(inductive_mind) ok v eq_refl) as [r e].
+  unfold vdecl_ind, template_inductive. rw e.
+  destruct (template_lookup declarations (inductive_mind i)) as [[]|]; reflexivity.
+Qed.
+
+(** The cold callers' lookup ([vinductive], through [L.lookup]) is the
+    term-level one ([lookup_eq]); so are the plain-frame and let checks
+    built on it. *)
+Lemma vinductive_eq {declarations} P Γ i : L.ctx_ok declarations P Γ ->
+  vinductive P i = template_inductive declarations i.
+Proof. intros ok. unfold vinductive, template_inductive. now rw (L.lookup_eq P Γ _ ok). Qed.
+
+Lemma vplain_frame_ind {declarations} P Γ F : L.ctx_ok declarations P Γ ->
+  vplain_frame (vinductive P) F = vplain_frame (template_inductive declarations) F.
+Proof. intros ok. destruct F; try reflexivity. cbn. now rw (vinductive_eq P Γ _ ok). Qed.
+
+Lemma vplain_frames_ind {declarations} P Γ K : L.ctx_ok declarations P Γ ->
+  forallb (vplain_frame (vinductive P)) K = forallb (vplain_frame (template_inductive declarations)) K.
+Proof. intros ok. induction K as [|F K ih]; cbn; [reflexivity|]. now rw (vplain_frame_ind P Γ F ok) ih. Qed.
+
+Lemma vplain_ind {declarations} P Γ hK : L.ctx_ok declarations P Γ ->
+  vplain (vinductive P) hK = vplain (template_inductive declarations) hK.
+Proof. intros ok. unfold vplain. now rw (vplain_frames_ind P Γ _ ok). Qed.
+
+Lemma vframe_lets_ok_ind {declarations} P Γ F : L.ctx_ok declarations P Γ ->
+  vframe_lets_ok (vinductive P) F = vframe_lets_ok (template_inductive declarations) F.
+Proof. intros ok. destruct F; try reflexivity. cbn. now rw (vinductive_eq P Γ _ ok). Qed.
+
+Lemma vframes_lets_ok_ind {declarations} P Γ K : L.ctx_ok declarations P Γ ->
+  forallb (vframe_lets_ok (vinductive P)) K = forallb (vframe_lets_ok (template_inductive declarations)) K.
+Proof. intros ok. induction K as [|F K ih]; cbn; [reflexivity|]. now rw (vframe_lets_ok_ind P Γ F ok) ih. Qed.
+
+Lemma vreject_true P hK1 hK2 r :
+  vreject P hK1 hK2 r = Some true -> r = Some true.
 Proof.
   unfold vreject. destruct r as [[]|]; try easy.
   destruct (vplain _ _ && vplain _ _); discriminate.
@@ -349,7 +445,7 @@ Local Abbreviation whnfd := whnfd.
 Definition lv_reduce (fuel : nat) : Prop :=
   forall delta Γ Γv t A v v', vctx_ok P Γv Γ ->
   typing Σ Γ t A -> @L.holds cf Σ declarations P Γ v t ->
-  vreduce declarations universes oracle P fuel Γv delta v = Some v' ->
+  vreduce universes oracle P fuel Γv delta v = Some v' ->
   ∥ @L.origin cf Σ declarations P Γ t A v' ∥ /\ whnfd P v'.
 
 (** The singleton step on a weak head ([vsingleton], plan §2.5): its answer
@@ -357,7 +453,7 @@ Definition lv_reduce (fuel : nat) : Prop :=
 Definition lv_singleton (fuel : nat) : Prop :=
   forall Γ Γv t A w w', vctx_ok P Γv Γ ->
   typing Σ Γ t A -> @L.holds cf Σ declarations P Γ w t -> whnfd P w ->
-  vsingleton declarations universes oracle P fuel Γv w = Some w' ->
+  vsingleton universes oracle P fuel Γv w = Some w' ->
   ∥ @L.origin cf Σ declarations P Γ t A w' ∥ /\ whnfd P w'.
 
 Definition lv_terms (compare : list L.value -> L.value -> sort -> L.value -> L.value -> option bool) : Prop :=
@@ -382,12 +478,13 @@ Definition lv_wneutrals (cmp : list L.value -> L.value -> L.value -> option bool
   @L.holds cf Σ declarations P Γ vt t -> @L.holds cf Σ declarations P Γ vu u ->
   cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
-(** The same, read through the views of two values. *)
-Definition lv_views (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+(** The same, read through the views of two values (WP-KP 3b: the
+    comparison takes the two views, [L.view] of the two values). *)
+Definition lv_views (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   @L.holds cf Σ declarations P Γ w1 t -> @L.holds cf Σ declarations P Γ w2 u ->
-  cmp Γv w1 w2 = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+  cmp Γv w1 w2 (L.view P w1) (L.view P w2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** [template_compare_prefix_sound] on values. *)
 Definition lv_telescope (fuel : nat) : Prop :=
@@ -400,7 +497,8 @@ Definition lv_telescope (fuel : nat) : Prop :=
   L.env_lets P #|Γ| Δ vals ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs ws ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys ws' ->
-  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
+  forall inj j, inj_ok P (trans_local tel) inj j ->
+  vtelescope universes oracle P fuel Γv vals (trans_local tel) inj j xs ys = Some true ->
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 
 (** The arguments of two application spines, at the products of a type of
@@ -411,7 +509,7 @@ Definition lv_args (fuel : nat) : Prop :=
   typing Σ Γ (mkApps f zs1) T -> typing Σ Γ (mkApps g zs2) U ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs (map aa_arg zs1) ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys (map aa_arg zs2) ->
-  vargs declarations universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
+  vargs universes oracle P fuel Γv ty cur xs ys = Some (Some (ty', cur')) ->
   forall c, @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv f c F ->
   ∥ cumulSpec0 typing Σ Γ Conv (mkApps f zs1) (mkApps g zs2) T ∥ /\
   exists T' c', @L.holds cf Σ declarations P Γ ty' T' /\ ∥ typing Σ Γ (mkApps f zs1) T' ∥ /\
@@ -432,7 +530,7 @@ Definition rigid_head (h : vhead L.value) : Prop :=
 
 (** A walked case frame passed [vcase_frame]'s let-freeness test (C4):
     the plugged case frames are on let-free inductives. *)
-Definition vlet_free (F : vframe L.value) : Prop := vframe_lets_ok declarations F = true.
+Definition vlet_free (F : vframe L.value) : Prop := vframe_lets_ok (template_inductive declarations) F = true.
 
 (** The left value of a frame walk: its own weak head at the plug's fuel
     [m], holding the whole left term [t], its raw view frames the walked
@@ -448,7 +546,7 @@ Definition vwalk (Γ : context) (m : nat) (w : L.value) (Kw Kr : list (vframe L.
     the left value [w], which holds the left term. *)
 Definition lv_frames (fuel : nat) : Prop :=
   forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U, vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vframes universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
   vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> @L.holds cf Σ declarations P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   @L.holds cf Σ declarations P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->

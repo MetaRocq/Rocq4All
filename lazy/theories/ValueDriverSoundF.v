@@ -139,24 +139,24 @@ Qed.
 
 (** ** Two case frames ([vcase_frame]) *)
 Lemma vframes_case_eq n Γv m w Kw Kr ty cur ci u pars inv pn pred brs K1 ci' u' pars' inv' pn' pred' brs' K2 :
-  vframes declarations universes oracle P (S n) Γv m w Kw Kr ty cur
+  vframes universes oracle P (S n) Γv m w Kw Kr ty cur
     (FCase ci u pars (Some inv) pn pred brs :: K1) (FCase ci' u' pars' (Some inv') pn' pred' brs' :: K2) =
-  vcase_frame declarations universes P (vtelescope declarations universes oracle P n)
-    (vcompare declarations universes oracle P n) (vtypes declarations universes oracle P n)
-    (vframes declarations universes oracle P n) n Γv m w Kw Kr cur
+  vcase_frame universes P (vtelescope universes oracle P n)
+    (vcompare universes oracle P n) (vtypes universes oracle P n)
+    (vframes universes oracle P n) n Γv m w Kw Kr cur
     ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2.
 Proof. reflexivity. Qed.
 
 Theorem lv_case_frames_step n :
   @lv_telescope cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
   @lv_frames cf Σ declarations oracle P n ->
   @SC.lv_case_frames cf Σ declarations oracle P (S n).
 Proof.
   intros tele terms types frames Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U pair ok computed
     walk nk x1F mty agreed heldc x1c [fo1] [fo2] tT uU.
-  change (vframes declarations universes oracle P (S n) Γv m w Kw Kr ty cur K1 K2 = Some true) in computed.
+  change (vframes universes oracle P (S n) Γv m w Kw Kr ty cur K1 K2 = Some true) in computed.
   change (vwalk Γ m w Kw Kr t) in walk. change (vnorm Kr = K1) in nk.
   destruct K1 as [|F1 K1]; [contradiction|]. destruct K2 as [|F2 K2]; [destruct F1; contradiction|].
   destruct F1 as [|ci u1 pars1 pinv1 pn1 pred1 brs1| |]; try contradiction.
@@ -164,6 +164,7 @@ Proof.
   destruct (frames_case_inv fo1) as [p [brs0 [mdecl [idecl [inv1 [-> [-> [-> [declared [hcase1 fo1']]]]]]]]]].
   destruct (frames_case_inv fo2) as [p' [brs0' [mdecl' [idecl' [inv2 [-> [-> [-> [declared' [hcase2 fo2']]]]]]]]]].
   rw vframes_case_eq in computed. unfold vcase_frame in computed.
+  rw (vinductive_eq P Γ _ (proj1 ok)) in computed.
   destruct (eqb ci ci') eqn:info; [|discriminate]. apply ReflectEq.eqb_eq in info. subst ci'.
   assert (mdecl' = mdecl /\ idecl' = idecl) as [-> ->].
   { pose proof declared as hg. pose proof declared' as hg'.
@@ -181,15 +182,16 @@ Proof.
     forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) (Ast.Env.ind_ctors id)) eqn:nolets; [|discriminate].
   destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
     cbn [template_and] in computed; try discriminate.
-  destruct (vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id) (pars1 ++ inv1) (pars2 ++ inv2))
+  destruct (vtelescope universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
+    (inj_of P (template_inductive_telescope p.(puinst) md id)) 0 (pars1 ++ inv1) (pars2 ++ inv2))
     as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
   destruct (vpred_types P #|Γv| ci p.(puinst) md id pars1 (map decl_name p.(pcontext))) as [ptys|] eqn:eptys;
     [|discriminate].
   destruct (L.apply n P pred1 _) as [r1|] eqn:a1; [|discriminate].
   destruct (L.apply n P pred2 _) as [r2|] eqn:a2; [|discriminate].
-  destruct (vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
+  destruct (vtypes universes oracle P n (ptys ++ Γv) r1 r2) as [[]|] eqn:rtest;
     cbn [template_and] in computed; try discriminate.
-  destruct (vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) md
+  destruct (vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) md
     (Ast.Env.ind_ctors id) pars1 pred1 0 brs1 brs2) as [[]|] eqn:btest;
     cbn [template_and] in computed; try discriminate.
   destruct (L.apply n P pred1 (inv1 ++ [cur])) as [vl|] eqn:evl; [|discriminate].
@@ -222,7 +224,7 @@ Proof.
   destruct (SD.guard_left wfΣ hInj translated oracle P n tcase_c declared hcase1 heldc apred evl) as [[ul [hul cul]]].
   (* the value after the frame: the head plugged into the walked frames *)
   destruct (walk_split walk nk' fo1') as [[x0 [hx0 D]]].
-  assert (lfC : forallb (vframe_lets_ok declarations) (Kw ++ [FC]) = true).
+  assert (lfC : forallb (vframe_lets_ok (template_inductive declarations)) (Kw ++ [FC]) = true).
   { destruct walk as [_ [_ [_ [_ lfw]]]]. rw forallb_app. apply andb_true_intro. split.
     - apply forallb_forall. intros G hG. exact (proj1 (Forall_forall _ _) lfw G hG).
     - cbn. rw lookup'. now rw nlp nli nla. }
@@ -247,8 +249,8 @@ Theorem lv_frames_step_full n :
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P n ->
   @lv_telescope cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
   @lv_frames cf Σ declarations oracle P n -> @lv_frames cf Σ declarations oracle P (S n).
 Proof.
   intros reduces args tele terms types frames.

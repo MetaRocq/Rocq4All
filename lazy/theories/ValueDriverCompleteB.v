@@ -75,7 +75,7 @@ Proof.
 Qed.
 
 (** Plain frames on a term: none, or the result is a spine node. *)
-Lemma frames_shape {Γ x K t} : frames_of Γ x K t -> forallb (vplain_frame declarations) K = true ->
+Lemma frames_shape {Γ x K t} : frames_of Γ x K t -> forallb (vplain_frame (template_inductive declarations)) K = true ->
   ((K = [] /\ t = x) + spine_node t)%type.
 Proof.
   intro D. induction D as [x|x vs args K t hs D ih|x p u pars s K t D ih|x fixapp na sA sB A B f K t hf D ih
@@ -92,12 +92,12 @@ Proof.
 Qed.
 
 Lemma forallb_app_frame (vs : list L.value) K :
-  forallb (vplain_frame declarations) (L.app_frame vs K) = true -> forallb (vplain_frame declarations) K = true.
+  forallb (vplain_frame (template_inductive declarations)) (L.app_frame vs K) = true -> forallb (vplain_frame (template_inductive declarations)) K = true.
 Proof. destruct vs as [|v vs]; cbn; easy. Qed.
 
 (** The view of a held product, sort or inductive type, when plain. *)
 Lemma view_of_not_spine {Γ t h K hv} : view_of Γ t h K hv ->
-  forallb (vplain_frame declarations) K = true -> ~ spine_node t ->
+  forallb (vplain_frame (template_inductive declarations)) K = true -> ~ spine_node t ->
   (∑ x B, head_of Γ x h × typing Σ Γ x B × (K = []) × (t = x)) +
   (∑ i u args vs, (h = HInd i u) × Forall2 (fun v a => holds P Γ v a) vs args × (K = L.app_frame vs []) × (t = tInd i u args)) +
   (∑ i k u args vs, (h = HConstruct i k u) × Forall2 (fun v a => holds P Γ v a) vs args ×
@@ -192,19 +192,19 @@ Definition lc_wpositive (cmp : list L.value -> L.value -> L.value -> option bool
 (** On weak heads the settle lemma applies to, not two frameless products:
     [vrigid] (called on two non-flex heads) and [vneutral] (called on two
     non-flex heads that are not both products, or two rigid flex heads). *)
-Definition lc_neutral (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+Definition lc_neutral (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv T s t u vt vu answer, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
   settleable vt -> settleable vu -> vprod_pair (L.view P vt) (L.view P vu) = false ->
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   holds P Γ vt t -> holds P Γ vu u -> cumulSpec0 typing Σ Γ Conv t u T ->
-  cmp Γv vt vu = Some answer -> answer = true.
+  cmp Γv vt vu (L.view P vt) (L.view P vu) = Some answer -> answer = true.
 
-Definition lc_rigid (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+Definition lc_rigid (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv T s t u vt vu answer, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
   settleable vt -> settleable vu ->
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   holds P Γ vt t -> holds P Γ vu u -> cumulSpec0 typing Σ Γ Conv t u T ->
-  cmp Γv vt vu = Some answer -> answer = true.
+  cmp Γv vt vu (L.view P vt) (L.view P vu) = Some answer -> answer = true.
 
 (** *** The walks at their entry points
 
@@ -218,24 +218,23 @@ Definition neutral_pair (n : nat) (Γ : context) (Γv : list L.value) (T t u : t
   declarative_positive_type Σ Γ T ×
   holds P Γ w1 t × holds P Γ w2 u × PCUICDeepNormal.whnf Σ Γ t × PCUICDeepNormal.whnf Σ Γ u ×
   (L.whnf n P w1 = Some w1) × whnfd P w2 ×
-  (vplain declarations (L.view P w1) = true) × (vplain declarations (L.view P w2) = true) ×
+  (vplain (template_inductive declarations) (L.view P w1) = true) × (vplain (template_inductive declarations) (L.view P w2) = true) ×
   cumulSpec0 typing Σ Γ Conv t u T.
 
 Definition lc_level_walk (n : nat) : Prop :=
   forall Γ Γv T t u w1 w2 l K1 K2 ty answer, neutral_pair n Γ Γv T t u w1 w2 ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
-  vframes declarations universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
+  vframes universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
   answer = true.
 
 Definition lc_const_walk (n : nat) : Prop :=
-  forall Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty cur answer, neutral_pair n Γ Γv T t u w1 w2 ->
+  forall Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty answer, neutral_pair n Γ Γv T t u w1 w2 ->
   L.view P w1 = (HConst c u1, K1) -> L.view P w2 = (HConst c u2, K2) ->
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   L.inject P #|Γv| [] (subst_instance u1 cb.(Ast.Env.cst_type)) = Some ty ->
-  L.inject P #|Γv| [] (Ast.tConst c u1) = Some cur ->
-  vframes declarations universes oracle P n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some answer ->
+  vframes universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
   answer = true.
 
 Definition lc_ind_walk (n : nat) : Prop :=
@@ -244,7 +243,8 @@ Definition lc_ind_walk (n : nat) : Prop :=
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_inductive declarations i = Some (md, id) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) a1 a2 = Some answer ->
+  forall ij, inj_ok P (template_inductive_telescope u1 md id) ij 0 ->
+  vtelescope universes oracle P n Γv [] (template_inductive_telescope u1 md id) ij 0 a1 a2 = Some answer ->
   answer = true.
 
 Definition lc_construct_walk (n : nat) : Prop :=
@@ -253,15 +253,16 @@ Definition lc_construct_walk (n : nat) : Prop :=
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_constructor declarations i k = Some (md, cd) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) a1 a2 = Some answer ->
+  forall ij, inj_ok P (template_constructor_telescope i u1 md cd) ij 0 ->
+  vtelescope universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) ij 0 a1 a2 = Some answer ->
   answer = true.
 
 (** The recursive blocks, then the frames from the block's head value. *)
 Definition vblock_walk (n : nat) (Γv : list L.value) (w1 : L.value) (m1 m2 : list (aname * L.value * nat * L.value))
   (i : nat) (K1 K2 : list (vframe L.value)) : option bool :=
-  template_and (vblock declarations universes oracle P n Γv m1 m2) (fun _ =>
+  template_and (vblock universes oracle P n Γv m1 m2) (fun _ =>
     match nth_error m1 i with
-    | Some (_, ty, _, _) => vframes declarations universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
+    | Some (_, ty, _, _) => vframes universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
     | None => None
     end).
 
@@ -287,8 +288,9 @@ Definition lc_record_walk (n : nat) : Prop :=
   nth_error id.(Ast.Env.ind_ctors) 0 = Some cd -> vsplit_args K = Some args ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu = Some p2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
-    (args ++ p1) (args ++ p2) = Some answer ->
+  forall ij, inj_ok P (template_constructor_telescope i u0 md cd) ij 0 ->
+  vtelescope universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
+    ij 0 (args ++ p1) (args ++ p2) = Some answer ->
   answer = true.
 
 Record lc_walks (n : nat) : Prop := {
@@ -303,12 +305,12 @@ Record lc_walks (n : nat) : Prop := {
 
 (** The completeness facts at one budget. *)
 Record vcomplete_at (fuel : nat) : Prop := {
-  vc_compare : lc_terms (vcompare declarations universes oracle P fuel);
-  vc_types : lc_types (vtypes declarations universes oracle P fuel);
-  vc_eqappr : lc_positive (veqappr declarations universes oracle P fuel);
-  vc_eqwhnf : lc_wpositive (veqwhnf declarations universes oracle P fuel);
-  vc_rigid : lc_rigid (vrigid declarations universes oracle P fuel);
-  vc_neutral : lc_neutral (vneutral declarations universes oracle P fuel)
+  vc_compare : lc_terms (vcompare universes oracle P fuel);
+  vc_types : lc_types (vtypes universes oracle P fuel);
+  vc_eqappr : lc_positive (veqappr universes oracle P fuel);
+  vc_eqwhnf : lc_wpositive (veqwhnf universes oracle P fuel);
+  vc_rigid : lc_rigid (vrigid universes oracle P fuel);
+  vc_neutral : lc_neutral (vneutral universes oracle P fuel)
 }.
 
 Local Abbreviation LR := (@lv_reduce cf Σ declarations oracle P).
@@ -350,7 +352,7 @@ Definition plain_heads_statement : Prop := forall Γ T s t u w1 w2 m1 m2,
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   PCUICDeepNormal.whnf Σ Γ t -> PCUICDeepNormal.whnf Σ Γ u ->
   holds P Γ w1 t -> holds P Γ w2 u -> L.whnf m1 P w1 = Some w1 -> L.whnf m2 P w2 = Some w2 ->
-  vplain declarations (L.view P w1) = true -> vplain declarations (L.view P w2) = true ->
+  vplain (template_inductive declarations) (L.view P w1) = true -> vplain (template_inductive declarations) (L.view P w2) = true ->
   cumulSpec0 typing Σ Γ Conv t u T -> vheads_agree (L.view P w1) (L.view P w2).
 
 (** Helper A's [ValueDriverCompleteA2.plain_heads_agree]. *)
@@ -366,7 +368,7 @@ Lemma settle_pair {Γ T s t u w1 w2}
   (f1 : whnfd P w1) (f2 : whnfd P w2) (s1 : settleable w1) (s2 : settleable w2)
   (sorted : typing Σ Γ T (tSort s)) (nonproof : Sort.is_sprop s = false)
   (m1 : holds P Γ w1 t) (m2 : holds P Γ w2 u) (conv : cumulSpec0 typing Σ Γ Conv t u T)
-  (p1 : vplain declarations (L.view P w1) = true) (p2 : vplain declarations (L.view P w2) = true) :
+  (p1 : vplain (template_inductive declarations) (L.view P w1) = true) (p2 : vplain (template_inductive declarations) (L.view P w2) = true) :
   ∥ ∑ t' u', holds P Γ w1 t' × holds P Γ w2 u' × PCUICDeepNormal.whnf Σ Γ t' × PCUICDeepNormal.whnf Σ Γ u' ×
      cumulSpec0 typing Σ Γ Conv t' u' T ∥.
 Proof.
@@ -381,7 +383,7 @@ Lemma plain_agree {Γ T s t u w1 w2}
   (sorted : typing Σ Γ T (tSort s)) (nonproof : Sort.is_sprop s = false)
   (positive : declarative_positive_type Σ Γ T)
   (m1 : holds P Γ w1 t) (m2 : holds P Γ w2 u) (conv : cumulSpec0 typing Σ Γ Conv t u T)
-  (p1 : vplain declarations (L.view P w1) = true) (p2 : vplain declarations (L.view P w2) = true) :
+  (p1 : vplain (template_inductive declarations) (L.view P w1) = true) (p2 : vplain (template_inductive declarations) (L.view P w2) = true) :
   vheads_agree (L.view P w1) (L.view P w2).
 Proof.
   destruct (settle_pair f1 f2 s1 s2 sorted nonproof m1 m2 conv p1 p2) as [[t' [u' [mt [mu [nt [nu c]]]]]]].
@@ -402,30 +404,30 @@ Proof. destruct hK1 as [[] K1]; unfold vflex; cbn; try discriminate; reflexivity
 (** *** [veqwhnf]: the lazy δ loop *)
 Theorem lc_eqwhnf_step n :
   LR n ->
-  lc_wpositive (veqwhnf declarations universes oracle P n) ->
-  lc_rigid (vrigid declarations universes oracle P n) ->
-  lc_neutral (vneutral declarations universes oracle P n) ->
-  lc_wpositive (veqwhnf declarations universes oracle P (S n)).
+  lc_wpositive (veqwhnf universes oracle P n) ->
+  lc_rigid (vrigid universes oracle P n) ->
+  lc_neutral (vneutral universes oracle P n) ->
+  lc_wpositive (veqwhnf universes oracle P (S n)).
 Proof.
   intros reduces eqwhnfs rigids neutrals Γ Γv T s t u w1 w2 answer ok f1 f2 sorted nonproof positive
     m1 m2 conv computed.
   simpl in computed.
   set (lres := match L.unfold1 n P w1 with
-      | Some (Some w1') => Some (Some (match vreduce declarations universes oracle P n Γv false w1' with
-                    | Some w1'' => veqwhnf declarations universes oracle P n Γv w1'' w2
+      | Some (Some w1') => Some (Some (match vreduce universes oracle P n Γv false w1' with
+                    | Some w1'' => veqwhnf universes oracle P n Γv w1'' w2
                     | None => None end))
       | Some None => Some None
       | None => None end) in *.
   set (rres := match L.unfold1 n P w2 with
-      | Some (Some w2') => Some (Some (match vreduce declarations universes oracle P n Γv false w2' with
-                    | Some w2'' => veqwhnf declarations universes oracle P n Γv w1 w2''
+      | Some (Some w2') => Some (Some (match vreduce universes oracle P n Γv false w2' with
+                    | Some w2'' => veqwhnf universes oracle P n Γv w1 w2''
                     | None => None end))
       | Some None => Some None
       | None => None end) in *.
   assert (left_ok : forall r, lres = Some (Some r) -> r = Some answer -> answer = true).
   { intros r e ->. subst lres.
     destruct (L.unfold1 n P w1) as [[w1'|]|] eqn:unf; try discriminate.
-    destruct (vreduce declarations universes oracle P n Γv false w1') as [w1''|] eqn:red;
+    destruct (vreduce universes oracle P n Γv false w1') as [w1''|] eqn:red;
       injection e as c; [|discriminate].
     destruct (unfold1_conv wfΣ hInj translated n P (conv_left conv) m1 unf) as [[t1 [mt1 ct1]]].
     destruct (reduces _ _ _ _ _ _ _ ok (conv_right ct1) mt1 red) as [[[t2 [mt2 ct2]]] fx].
@@ -434,7 +436,7 @@ Proof.
   assert (right_ok : forall r, rres = Some (Some r) -> r = Some answer -> answer = true).
   { intros r e ->. subst rres.
     destruct (L.unfold1 n P w2) as [[w2'|]|] eqn:unf; try discriminate.
-    destruct (vreduce declarations universes oracle P n Γv false w2') as [w2''|] eqn:red;
+    destruct (vreduce universes oracle P n Γv false w2') as [w2''|] eqn:red;
       injection e as c; [|discriminate].
     destruct (unfold1_conv wfΣ hInj translated n P (conv_right conv) m2 unf) as [[u1 [mu1 cu1]]].
     destruct (reduces _ _ _ _ _ _ _ ok (conv_right cu1) mu1 red) as [[[u2 [mu2 cu2]]] fx].
@@ -449,10 +451,11 @@ Proof.
   (* a flex side rigid against a non-flex side: the views do not agree *)
   assert (reject : forall r, settleable w1 -> settleable w2 ->
       (vflex (fst (L.view P w1)) = None <-> vflex (fst (L.view P w2)) = None -> False) ->
-      vreject declarations P w1 w2 (Some false) = Some r -> r = true).
+      vreject P (L.view P w1) (L.view P w2) (Some false) = Some r -> r = true).
   { intros r s1 s2 differ rej. unfold vreject in rej.
-    destruct (vplain declarations (L.view P w1)) eqn:p1; [|discriminate].
-    destruct (vplain declarations (L.view P w2)) eqn:p2; [|discriminate].
+    rw (vplain_ind P Γ (L.view P w1) (proj1 ok)) (vplain_ind P Γ (L.view P w2) (proj1 ok)) in rej.
+    destruct (vplain (template_inductive declarations) (L.view P w1)) eqn:p1; [|discriminate].
+    destruct (vplain (template_inductive declarations) (L.view P w2)) eqn:p2; [|discriminate].
     exfalso. apply differ. apply vheads_agree_flex.
     exact (plain_agree f1 f2 s1 s2 sorted nonproof positive m1 m2 conv p1 p2). }
   destruct (vflex (fst (L.view P w1))) as [k1|] eqn:fl1;
@@ -463,7 +466,7 @@ Proof.
       | Some (Some r) => r
       | Some None => match (if oracle k1 k2 then rres else lres) with
         | Some (Some r) => r
-        | Some None => vneutral declarations universes oracle P n Γv w1 w2
+        | Some None => vneutral universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)
         | None => None
         end
       | None => None
@@ -477,8 +480,8 @@ Proof.
         destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)| |discriminate].
         exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 (left_rigid eq_refl) (right_rigid eq_refl)
           (vprod_pair_flex _ _ _ fl1) sorted nonproof positive m1 m2 conv c). }
-    destruct (vkey_eqb k1 k2).
-    + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
+    destruct (vkey_same P w1 w2 k1 k2).
+    + destruct (vneutral universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)) as [[]|] eqn:nt.
       * injection computed as <-. reflexivity.
       * exact (unfold_one computed).
       * exact (unfold_one computed).
@@ -496,7 +499,7 @@ Qed.
 
 (** *** [vcompare]: η, record η, else [veqappr] at a positive type *)
 Lemma vreduce_rigid fuel Γv v w :
-  vreduce declarations universes oracle P fuel Γv true v = Some w -> exists m, L.unfold1 m P w = Some None.
+  vreduce universes oracle P fuel Γv true v = Some w -> exists m, L.unfold1 m P w = Some None.
 Proof.
   induction fuel as [|n ih] in v |- *; [discriminate|]. simpl.
   destruct (L.whnf n P v) as [v'|]; [|discriminate].
@@ -510,7 +513,7 @@ Qed.
 Lemma type_positive {Γ U s h K hv}
   (sorted : typing Σ Γ U (tSort s)) (nonproof : Sort.is_sprop s = false)
   (normal : PCUICDeepNormal.whnf Σ Γ U) (vo : @L.view_of cf Σ declarations P Γ U h K hv)
-  (plain : forallb (vplain_frame declarations) K = true)
+  (plain : forallb (vplain_frame (template_inductive declarations)) K = true)
   (not_prod : forall na dom cod, h = HProd na dom cod -> K <> [])
   (not_record : forall i u, h = HInd i u -> exists md id,
      template_inductive declarations i = Some (md, id) /\ template_eta_record id = false) :
@@ -538,18 +541,19 @@ Qed.
 
 Theorem lc_compare_step n :
   LR n ->
-  lc_terms (vcompare declarations universes oracle P n) ->
-  lc_positive (veqappr declarations universes oracle P n) ->
+  lc_terms (vcompare universes oracle P n) ->
+  lc_positive (veqappr universes oracle P n) ->
   lc_record_walk n ->
-  lc_terms (vcompare declarations universes oracle P (S n)).
+  lc_terms (vcompare universes oracle P (S n)).
 Proof.
   intros reduces compares eqapprs records Γ Γv A s r t u vA vt vu answer ok sorted relevance mA mt mu conv computed.
   simpl in computed.
   destruct (L.fast P vt vu); [injection computed as <-; reflexivity|].
   destruct (Sort.is_sprop r) eqn:irrelevant; [injection computed as <-; reflexivity|].
   assert (nonproof : Sort.is_sprop s = false) by congruence.
-  destruct (vreduce declarations universes oracle P n Γv true vA) as [vA'|] eqn:redA; [|discriminate].
-  destruct (vplain declarations (L.view P vA')) eqn:pA; cbn [negb] in computed; [|discriminate].
+  destruct (vreduce universes oracle P n Γv true vA) as [vA'|] eqn:redA; [|discriminate].
+  rw (vplain_ind P Γ (L.view P vA') (proj1 ok)) in computed.
+  destruct (vplain (template_inductive declarations) (L.view P vA')) eqn:pA; cbn [negb] in computed; [|discriminate].
   destruct (reduces _ _ _ _ _ _ _ ok sorted mA redA) as [[[U [mU convA]]] [k fA]].
   pose proof (rig := vreduce_rigid _ _ _ _ redA).
   destruct (@CA.settle_view cf Σ wfΣ hInj declarations translated k P Γ U (tSort s) vA'
@@ -561,12 +565,12 @@ Proof.
   pose proof (convU := conv_retarget (wfΣ := wfΣ) conv leftU).
   pose proof (fixA := ex_intro (fun m => L.whnf m P vA' = Some vA') k fA).
   destruct (L.view P vA') as [h K] eqn:viewA. cbn [fst snd] in VU.
-  assert (plainK : forallb (vplain_frame declarations) K = true).
+  assert (plainK : forallb (vplain_frame (template_inductive declarations)) K = true).
   { unfold vplain in pA. cbn [fst snd] in pA. now apply andb_true_iff in pA as [_ pK]. }
   assert (fallback : (forall na dom cod, h = HProd na dom cod -> K <> []) ->
     (forall i u, h = HInd i u -> exists md id,
        template_inductive declarations i = Some (md, id) /\ template_eta_record id = false) ->
-    veqappr declarations universes oracle P n Γv vt vu = Some answer -> answer = true).
+    veqappr universes oracle P n Γv vt vu = Some answer -> answer = true).
   { intros np nr c. destruct (type_positive sortedU nonproof nU VU plainK np nr) as [positive].
     exact (eqapprs _ _ _ _ _ _ _ _ answer ok sortedU nonproof positive mt mu convU c). }
   destruct h.
@@ -592,25 +596,30 @@ Proof.
       (eq_trans (eq_trans irrelevant (eq_sym nonproof)) (template_product_relevance wfΣ hInj sortedU))
       mB1 me1 me2 (conv_retarget (wfΣ := wfΣ) between e1B1) computed).
   - (* inductive *)
+    rw (vdecl_ind_eq P Γ vA' _ _ K (proj1 ok) viewA) in computed.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
     destruct (template_eta_record id) eqn:record.
     2:{ refine (fallback _ _ computed); [intros; discriminate|].
         intros i' u' e. injection e as <- <-. now exists md, id. }
-    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [discriminate|].
+    pose proof (tl := L.tele_rec P Γ vA' _ _ K (proj1 ok) viewA). rw found in tl.
+    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [rw tl in computed; discriminate|].
     assert (ctor : nth_error id.(Ast.Env.ind_ctors) 0 = Some cd) by now rw ctorsE.
+    cbn [nth_error option_map] in tl. rw tl in computed.
     destruct (vsplit_args K) as [args|] eqn:split; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt) as [p1|] eqn:pr1; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu) as [p2|] eqn:pr2; [|discriminate].
     exact (records _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ answer ok sortedU nonproof mU' fixA nU viewA mt mu convU
-      found record ctor split pr1 pr2 computed).
+      found record ctor split pr1 pr2 _ (dinject_ok P _ _ tl) computed).
 Qed.
 
 (** *** [vneutral]: the head dispatch *)
-Lemma vreject_false v1 v2 r : vreject declarations P v1 v2 r = Some false ->
-  r = Some false /\ vplain declarations (L.view P v1) = true /\ vplain declarations (L.view P v2) = true.
+Lemma vreject_false Γ v1 v2 r : L.ctx_ok declarations P Γ ->
+  vreject P (L.view P v1) (L.view P v2) r = Some false ->
+  r = Some false /\ vplain (template_inductive declarations) (L.view P v1) = true /\ vplain (template_inductive declarations) (L.view P v2) = true.
 Proof.
-  unfold vreject. destruct r as [[]|]; try discriminate. intro e.
-  destruct (vplain declarations (L.view P v1)), (vplain declarations (L.view P v2)); try discriminate.
+  intro okc. unfold vreject. rw (vplain_ind P Γ (L.view P v1) okc) (vplain_ind P Γ (L.view P v2) okc).
+  destruct r as [[]|]; try discriminate. intro e.
+  destruct (vplain (template_inductive declarations) (L.view P v1)), (vplain (template_inductive declarations) (L.view P v2)); try discriminate.
   now repeat split.
 Qed.
 
@@ -623,14 +632,14 @@ Proof.
 Qed.
 
 Theorem lc_neutral_step n :
-  lc_walks n -> lc_neutral (vneutral declarations universes oracle P (S n)).
+  lc_walks n -> lc_neutral (vneutral universes oracle P (S n)).
 Proof.
   intros walks Γ Γv T s t u w0 w2 answer ok f1 f2 sl sr np sorted nonproof positive m1 m2 conv computed.
   simpl in computed.
   destruct (L.whnf n P w0) as [w1|] eqn:again; [|discriminate].
   destruct f1 as [k fixed]. pose proof (L.whnf_fix n k P w0 w1 fixed again) as e. subst w1.
   destruct answer; [reflexivity|exfalso].
-  apply vreject_false in computed as [inner [p1 p2]].
+  apply (vreject_false Γ _ _ _ (proj1 ok)) in computed as [inner [p1 p2]].
   pose proof (f1 := ex_intro (fun m => L.whnf m P w0 = Some w0) k fixed).
   destruct (settle_pair f1 f2 sl sr sorted nonproof m1 m2 conv p1 p2) as [[t' [u' [mt [mu [nt [nu c]]]]]]].
   pose proof (agree := plain_agree f1 f2 sl sr sorted nonproof positive m1 m2 conv p1 p2).
@@ -639,7 +648,7 @@ Proof.
   destruct (L.view P w0) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1, h2; cbn [vheads_agree] in agree; try contradiction agree.
   - (* sorts *)
-    destruct agree as [-> ->]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    destruct agree as [-> ->]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
     rw (V.A.vsort_view wfΣ hInj translated P mt f1 view1) in c.
     rw (V.A.vsort_view wfΣ hInj translated P mu f2 view2) in c.
     rw (sort_conversion_universe_agreement (sq wfΣ) (sq hInj) (sq (conv_left c)) (sq (conv_right c)) (sq c)) in inner.
@@ -647,50 +656,59 @@ Proof.
   - (* products: not [vneutral]'s *)
     destruct agree as [-> ->]. discriminate np.
   - (* inductives *)
-    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
-    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
+    rw ReflectEq.eqb_refl if_true_true (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    pose proof (tl := L.tele_ind P Γ w0 _ _ K1 (proj1 ok) view1). rw tl in inner.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, inner.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
-    discriminate (lw_ind _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+    discriminate (lw_ind _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 _
+      (dinject_ok P _ _ tl) inner).
   - (* constructors *)
-    destruct agree as [<- [<- inst]]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    destruct agree as [<- [<- inst]]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
     rw ReflectEq.eqb_refl Nat.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and andb] in inner.
+    rw if_true_true in inner. cbn [template_and] in inner.
+    pose proof (tl := L.tele_ctor P Γ w0 _ _ _ K1 (proj1 ok) view1). rw tl in inner.
     destruct (template_constructor declarations i k0) as [[md cd]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, inner.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
-    discriminate (lw_construct _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+    discriminate (lw_construct _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 _
+      (dinject_ok P _ _ tl) inner).
   - (* levels *)
-    subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
     discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt inner).
   - (* constants *)
-    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
-    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
+    rw ReflectEq.eqb_refl if_true_true (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct (L.decl_of_eq P Γ w0 _ K1 c0 (proj1 ok) view1 eq_refl) as [r ed]. rw ed in inner.
     destruct (template_lookup declarations c0) as [[cb|]|] eqn:found; try discriminate.
-    destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
-    destruct (L.inject P #|Γv| [] (Ast.tConst c0 u0)) as [cur|] eqn:icur; [|discriminate].
-    discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity icur inner).
+    cbn [option_map] in inner.
+    destruct (L.dinject P (DConstTy w0) 0 #|Γv| []) as [ty|] eqn:ity; [|discriminate].
+    rw (L.dinject_const P Γ w0 c0 _ K1 cb #|Γv| [] (proj1 ok) view1 found) in ity.
+    discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity inner).
   - (* fixpoints *)
-    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
     discriminate (lw_fix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
   - (* cofixpoints *)
-    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
     discriminate (lw_cofix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
 Qed.
 
 (** *** [vrigid]: sorts and products *)
 Theorem lc_rigid_step n :
-  lc_types (vtypes declarations universes oracle P n) ->
-  lc_neutral (vneutral declarations universes oracle P n) ->
-  lc_rigid (vrigid declarations universes oracle P (S n)).
+  lc_types (vtypes universes oracle P n) ->
+  lc_neutral (vneutral universes oracle P n) ->
+  lc_rigid (vrigid universes oracle P (S n)).
 Proof.
   intros types neutrals Γ Γv T s0 t u w1 w2 answer ok f1 f2 sl sr sorted nonproof positive m1 m2 conv computed.
   simpl in computed.
   assert (fallback : vprod_pair (L.view P w1) (L.view P w2) = false ->
-    vneutral declarations universes oracle P n Γv w1 w2 = Some answer -> answer = true).
+    vneutral universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2) = Some answer -> answer = true).
   { intros np c. exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 sl sr np sorted nonproof positive m1 m2 conv c). }
   destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1; try exact (fallback eq_refl computed); destruct K1; try exact (fallback eq_refl computed);
@@ -713,7 +731,7 @@ Proof.
     pose proof (domain_sorts := sort_of_type_unique wfΣ hNorm hInj (conv_right domains) domain_right).
     change (na.(binder_relevance) = na0.(binder_relevance)) in names.
     rw names ReflectEq.eqb_refl in computed.
-    destruct (vtypes declarations universes oracle P n Γv dom dom0) as [[]|] eqn:checked_domain;
+    destruct (vtypes universes oracle P n Γv dom dom0) as [[]|] eqn:checked_domain;
       cbn [template_and] in computed; try discriminate.
     2:{ injection computed as <-. exact (types _ _ _ _ _ _ _ _ ok domain_left mA mC domains checked_domain). }
     pose proof (depth := proj1 (proj2 ok)). rw depth in computed.
@@ -736,8 +754,8 @@ Qed.
 
 (** *** [vtypes] and [veqappr] *)
 Theorem lc_types_step n :
-  lc_positive (veqappr declarations universes oracle P n) ->
-  lc_types (vtypes declarations universes oracle P (S n)).
+  lc_positive (veqappr universes oracle P n) ->
+  lc_types (vtypes universes oracle P (S n)).
 Proof.
   intros eqapprs Γ Γv A B s vA vB answer ok sorted mA mB conv computed.
   simpl in computed.
@@ -747,13 +765,13 @@ Proof.
 Qed.
 
 Theorem lc_eqappr_step n :
-  LR n -> lc_wpositive (veqwhnf declarations universes oracle P n) ->
-  lc_positive (veqappr declarations universes oracle P (S n)).
+  LR n -> lc_wpositive (veqwhnf universes oracle P n) ->
+  lc_positive (veqappr universes oracle P (S n)).
 Proof.
   intros reduces eqwhnfs Γ Γv T s t u v1 v2 answer ok sorted nonproof positive m1 m2 conv computed.
   simpl in computed.
-  destruct (vreduce declarations universes oracle P n Γv false v1) as [w1|] eqn:r1; [|discriminate].
-  destruct (vreduce declarations universes oracle P n Γv false v2) as [w2|] eqn:r2; [|discriminate].
+  destruct (vreduce universes oracle P n Γv false v1) as [w1|] eqn:r1; [|discriminate].
+  destruct (vreduce universes oracle P n Γv false v2) as [w2|] eqn:r2; [|discriminate].
   destruct (reduces _ _ _ _ _ _ _ ok (conv_left conv) m1 r1) as [[[t1 [mt1 ct1]]] f1].
   destruct (reduces _ _ _ _ _ _ _ ok (conv_right conv) m2 r2) as [[[u1 [mu1 cu1]]] f2].
   exact (eqwhnfs _ _ _ _ _ _ _ _ _ ok f1 f2 sorted nonproof positive mt1 mu1 (conv_between ct1 cu1 conv) computed).

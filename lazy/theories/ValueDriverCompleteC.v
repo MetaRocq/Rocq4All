@@ -104,22 +104,25 @@ Local Notation "'let*' x ':=' a 'in' b" :=
 Local Abbreviation conv := (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A).
 Local Notation "x &&? y" := (template_and x (fun _ => y)) (at level 45, right associativity).
 
-Lemma vtelescope_cons n Γv vals d tel xs ys :
-  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) xs ys =
+Lemma vtelescope_cons n Γv vals d tel ij j xs ys : inj_ok P (d :: tel) ij j ->
+  vtelescope universes oracle P (S n) Γv vals (d :: tel) ij j xs ys =
   match d.(TemplateBasicAst.decl_body) with
   | Some b => let* bv := L.inject P #|Γv| vals b in
-    vtelescope declarations universes oracle P n Γv (bv :: vals) tel xs ys
+    vtelescope universes oracle P n Γv (bv :: vals) tel ij (S j) xs ys
   | None =>
     match xs, ys with
     | x :: xs, y :: ys =>
       let* ty := L.inject P #|Γv| vals d.(TemplateBasicAst.decl_type) in
-      template_and (vcompare declarations universes oracle P n Γv ty
+      template_and (vcompare universes oracle P n Γv ty
         (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y)
-        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel xs ys)
+        (fun _ => vtelescope universes oracle P n Γv (x :: vals) tel ij (S j) xs ys)
     | _, _ => Some false
     end
   end.
-Proof. reflexivity. Qed.
+Proof.
+  intro h. cbn [vtelescope]. rw (inj_ok_head P d tel ij j #|Γv| vals h). unfold decl_term.
+  destruct (TemplateBasicAst.decl_body d); reflexivity.
+Qed.
 
 (** ** The telescope
 
@@ -143,7 +146,8 @@ Definition lc_telescope (fuel : nat) : Prop :=
   L.env_lets P #|Γ| Δ vals ->
   Forall2 (fun v t => holds P Γ v t) xs ws ->
   Forall2 (fun v t => holds P Γ v t) ys ws' ->
-  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some answer ->
+  forall ij j, inj_ok P (trans_local tel) ij j ->
+  vtelescope universes oracle P fuel Γv vals (trans_local tel) ij j xs ys = Some answer ->
   answer = true.
 
 (** An equal or convertible witness, at the type of the walked term. *)
@@ -154,18 +158,18 @@ Proof.
 Qed.
 
 Theorem lc_telescope_step n :
-  @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @B.lc_terms cf Σ declarations P (vcompare universes oracle P n) ->
   lc_telescope n -> lc_telescope (S n).
 Proof.
   intros terms tail Γ Γv tel Δ s σ as_ as' ws ws' vals xs ys answer ok hsub hwf [related] [pl] [pr]
-    hvals hlets hxs hys computed.
+    hvals hlets hxs hys ij j hinj computed.
   pose proof (same := proj1 (proj2 ok)). pose proof (cok := proj1 ok).
   destruct tel as [|decl tel].
   - depelim related. depelim pl. depelim pr. inversion hxs; subst. inversion hys; subst.
     cbn in computed. now injection computed.
   - rw subst_telescope_cons in related.
     destruct decl as [na [body|] T sd]; cbn in related.
-    + cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+    + cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body vdef decl_body] in computed.
       destruct (L.inject P #|Γv| vals (trans body)) as [bv|] eqn:inj; [|discriminate computed].
       rw same in inj.
@@ -176,14 +180,14 @@ Proof.
         (bv :: vals) xs ys answer ok
         (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf) (sq related) (sq pl) (sq pr)
         (env_holds_cons P Γ Δ vals s (vdef na sd body T) bv _ hvals (fun e => ltac:(discriminate e)))
-        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys computed).
+        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys _ _ (inj_ok_tail P _ _ ij _ hinj) computed).
     + depelim related.
       pose proof (e := subst_app_telescope [i] σ 0 tel). cbn in e.
       rw -e in related.
       inversion pl as [|? w ? ws0 rw pl']; subst. inversion pr as [|? w' ? ws0' rw' pr']; subst.
       inversion hxs as [|x ? xs0 ? hx hxs']; subst.
       inversion hys as [|y ? ys0 ? hy hys']; subst.
-      cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+      cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body
         TemplateBasicAst.decl_type TemplateBasicAst.decl_name vass decl_body decl_type decl_name] in computed.
       destruct (L.inject P #|Γv| vals (trans T)) as [ty|] eqn:inj; [|discriminate computed].
@@ -204,7 +208,7 @@ Proof.
       pose proof (chain := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ aw) (value_trans_chain wfΣ c aw')).
       pose proof (chain' := conv_retarget (wfΣ := wfΣ) chain (typing_conv_type wfΣ hws convT)).
       unfold template_and in computed.
-      destruct (vcompare declarations universes oracle P n Γv ty
+      destruct (vcompare universes oracle P n Γv ty
         (template_relevance_sort na.(binder_relevance)) x y) as [b|] eqn:head_test; [|discriminate computed].
       pose proof (yes := terms _ _ _ _ _ _ _ _ _ _ _ ok sorted (prefix_head_relevance hw) meaning hx hy
         chain' head_test).
@@ -214,7 +218,7 @@ Proof.
         (prefix_extend hsub (sq hws) (sq typed.1) (sq wa))
         (prefix_tail_wf (sq hw)) (sq related) (sq pl') (sq pr')
         (env_holds_cons P Γ Δ vals s _ x w hvals (fun _ => hx))
-        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' computed).
+        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' _ _ (inj_ok_tail P _ _ ij _ hinj) computed).
 Qed.
 
 (** ** The arguments of an application frame *)
@@ -226,11 +230,11 @@ Definition lc_args (fuel : nat) : Prop :=
   Forall2 (fun v t => holds P Γ v t) ys (map aa_arg zs2) ->
   ∥ All2 (fun a b => ∑ A, cumulSpec0 typing Σ Γ Conv a b A) (map aa_arg zs1) (map aa_arg zs2) ∥ ->
   forall c, holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv f c F ->
-  vargs declarations universes oracle P fuel Γv ty cur xs ys = Some None -> False.
+  vargs universes oracle P fuel Γv ty cur xs ys = Some None -> False.
 
 Theorem lc_args_step n :
   @lv_reduce cf Σ declarations oracle P n ->
-  @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @B.lc_terms cf Σ declarations P (vcompare universes oracle P n) ->
   lc_args n -> lc_args (S n).
 Proof.
   intros reduce terms args.
@@ -247,7 +251,7 @@ Proof.
     inversion m1 as [|? ? ? ? mx m1']; subst. inversion m2 as [|? ? ? ? my m2']; subst.
     inversion pairs as [|? ? ? ? [A0 ab] pairs']; subst.
     simpl in computed.
-    destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+    destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
     destruct (L.view P ty0) as [h K] eqn:view0.
     destruct h; try discriminate. destruct K; [|discriminate].
     destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [s sortedF].
@@ -269,7 +273,7 @@ Proof.
     pose proof (binder := (inversion_tProd (wfΣ := wfΣ) sortedH).1).
     pose proof (domain := conv_boundary_vass_typ binder).
     pose proof (arguments := conv_retarget (wfΣ := wfΣ) ab a_new).
-    destruct (vcompare declarations universes oracle P n Γv dom
+    destruct (vcompare universes oracle P n Γv dom
       (template_relevance_sort na.(binder_relevance)) x y) as [[]|] eqn:cmp; try discriminate.
     2:{ pose proof (terms Γ Γv A sa (template_relevance_sort na.(binder_relevance)) a.(aa_arg) b.(aa_arg)
           dom x y false ok domain (template_binder_relevance_sort binder) mA mx my arguments cmp). discriminate. }
@@ -320,7 +324,7 @@ Fixpoint btypes (ds es : list (aname * L.value * nat * L.value)) : option bool :
       | [], [] => Some true
       | (na, ty, r, _) :: ds, (na', ty', r', _) :: es =>
         if Nat.eqb r r' && eqb na.(binder_relevance) na'.(binder_relevance) then
-          vtypes declarations universes oracle P n Γv ty ty' &&? btypes ds es
+          vtypes universes oracle P n Γv ty ty' &&? btypes ds es
         else Some false
       | _, _ => Some false
       end.
@@ -333,13 +337,13 @@ Fixpoint bbodies (ds es : list (aname * L.value * nat * L.value)) : option bool 
       | (na, ty, _, b) :: ds, (_, _, _, b') :: es =>
         let* v1 := L.apply n P b xs in
         let* v2 := L.apply n P b' xs in
-        vcompare declarations universes oracle P n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bbodies ds es
+        vcompare universes oracle P n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bbodies ds es
       | _, _ => Some false
       end.
 End Passes.
 
 Lemma vblock_S n (Γv : list L.value) (m1 m2 : list (aname * L.value * nat * L.value)) :
-  vblock declarations universes oracle P (S n) Γv m1 m2 =
+  vblock universes oracle P (S n) Γv m1 m2 =
   btypes n Γv m1 m2 &&?
   bbodies n (map (fun i => L.fresh P (#|Γv| + i)) (seq 0 #|m1|))
     (List.rev (map (fun '(_, ty, _, _) => ty) m1) ++ Γv) m1 m2.
@@ -354,10 +358,10 @@ Definition lc_block (fuel : nat) : Prop :=
   ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context es) Γ) es ∥ ->
   block_of Γ m1 ds -> block_of Γ m2 es ->
   ∥ cumul_mfixpoint conv (compare_sort Σ Conv) Γ ds es ∥ ->
-  vblock declarations universes oracle P fuel Γv m1 m2 = Some answer -> answer = true.
+  vblock universes oracle P fuel Γv m1 m2 = Some answer -> answer = true.
 
 Lemma btypes_complete n Γ Γv Δ1 Δ2
-  (types : @B.lc_types cf Σ declarations P (vtypes declarations universes oracle P n))
+  (types : @B.lc_types cf Σ declarations P (vtypes universes oracle P n))
   (ok : vctx_ok P Γv Γ) :
   forall m1 ds, Forall2 (@SB.comp_held cf Σ declarations P Γ Δ1) m1 ds -> forall m2 es, Forall2 (@SB.comp_held cf Σ declarations P Γ Δ2) m2 es ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ->
@@ -374,13 +378,13 @@ Proof.
     inversion lt as [|? ? ld lt']; subst.
     destruct (def_type_typing (sq ld)) as [tyd].
     unfold template_and in computed.
-    destruct (vtypes declarations universes oracle P n Γv ty ty') as [b0|] eqn:test; [|discriminate].
+    destruct (vtypes universes oracle P n Γv ty ty') as [b0|] eqn:test; [|discriminate].
     pose proof (types _ _ _ _ _ _ _ b0 ok tyd hty hty' tconv test). subst b0.
     exact (ih _ _ h2' lt' pairs answer computed).
 Qed.
 
 Lemma bbodies_complete n Γ ds es
-  (terms : @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (terms : @B.lc_terms cf Σ declarations P (vcompare universes oracle P n))
   (hwf : wf_local Σ (Γ ,,, fix_context ds)) (hwf' : wf_local Σ (Γ ,,, fix_context es))
   (cc : conv_ctx Σ (Γ ,,, fix_context ds) (Γ ,,, fix_context es)) (len : #|ds| = #|es|)
   Γv' (ok' : vctx_ok P Γv' (Γ ,,, fix_context ds)) :
@@ -408,7 +412,7 @@ Proof.
     destruct (L.apply n P b (L.fresh_args P #|Γ| (fix_context ds))) as [v1|] eqn:a1; [|discriminate].
     destruct (L.apply n P b' (L.fresh_args P #|Γ| (fix_context ds))) as [v2|] eqn:a2; [|discriminate].
     unfold template_and in computed.
-    destruct (vcompare declarations universes oracle P n Γv' ty
+    destruct (vcompare universes oracle P n Γv' ty
       (template_relevance_sort na.(binder_relevance)) v1 v2) as [b0|] eqn:test; [|discriminate].
     destruct c1 as [-> [_ [hty cl1]]]. destruct c2 as [_ [_ [_ cl2]]].
     rw fresh_eq in a2.
@@ -426,8 +430,8 @@ Proof.
 Qed.
 
 Theorem lc_block_step n :
-  @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @B.lc_types cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @B.lc_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @B.lc_types cf Σ declarations P (vtypes universes oracle P n) ->
   lc_block (S n).
 Proof.
   intros terms types Γ Γv ds es m1 m2 answer ok [hwf] [hwf'] [lt] [rt] [lb] [rb] bo1 bo2 [mfix] computed.
@@ -515,7 +519,7 @@ Definition lc_frames (fuel : nat) : Prop :=
   typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
   ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
-  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+  vframes universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
 
 (** [lc_frames] on two case frames ahead (part C2). *)
 Definition lc_case_frames (fuel : nat) : Prop :=
@@ -524,7 +528,7 @@ Definition lc_case_frames (fuel : nat) : Prop :=
   typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
   ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
-  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+  vframes universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
 
 (** [lc_frames] with the type value held at a term convertible to the
     hole's type. *)
@@ -534,7 +538,7 @@ Lemma lc_frames_at_origin n (frames : lc_frames n) Γ Γv m w Kw Kr ty cur K1 K2
   cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
   ∥ fagree Γ x1 K1 t x2 K2 u ∥ -> typing Σ Γ t T -> typing Σ Γ u U ->
-  vframes declarations universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
+  vframes universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some answer -> answer = true.
 Proof.
   intros ok walk nk x1F mty FF' x12 heldc x1c fa tT uU computed.
   destruct (annotated_typing_boundary (wfΣ := wfΣ) x1F) as [sF sortedF].
@@ -564,7 +568,7 @@ Proof.
     destruct (fagree_frames fa) as [fo1' fo2'].
     destruct (SC.frames_typed wfΣ P fo1' tT) as [T1 [ty1]].
     destruct (SC.frames_typed wfΣ P fo2' uU) as [U1 [ty2]].
-    destruct (vargs declarations universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
+    destruct (vargs universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
       try discriminate.
     2:{ destruct (args Γ Γv x1 x2 F zs1 zs2 _ _ ty cur xs ys ok x1F mty agreed ty1 ty2
           m1 m2 (sq pairs) c heldc x1c va). }
@@ -579,14 +583,16 @@ Proof.
   - (* projection frames *)
     simpl in computed. rw ReflectEq.eqb_refl in computed.
     destruct (fagree_frames fa) as [fo1' fo2'].
-    destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+    destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
     destruct (L.view P ty0) as [h K] eqn:view0.
     destruct h as [| | | ind ui | | | | | |]; try discriminate.
     destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
+    rw (vdecl_ind_eq P Γ ty0 ind ui K (proj1 ok) view0) in computed.
     destruct (template_inductive declarations ind) as [[md id]|] eqn:tind; [|discriminate].
     destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
-    destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
-      (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
+    destruct (L.dinject P (DProjTy ty0 p.(proj_arg)) 0 #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0)))
+      as [pty|] eqn:inj; [|discriminate].
+    rw (L.dinject_proj P Γ ty0 ind ui K md id _ pdT #|Γv| _ (proj1 ok) view0 tind tproj) in inj.
     destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
     destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
     rw -(firstn_skipn 1 Kr) in walk.

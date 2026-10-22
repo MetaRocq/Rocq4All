@@ -81,7 +81,7 @@ Definition vb_load_lazy (p : problem) (fuel : nat) :=
 Definition vb_run_lazy (p : problem) (fuel : nat) L : option bool :=
   match L with
   | (P, vA :: vt :: vu :: hyps) =>
-      ValueDriverLazy.BL.vcompare (pb_env p) universes ValueElaboration.kernel_oracle P fuel hyps vA
+      ValueDriverLazy.BL.vcompare universes ValueElaboration.kernel_oracle P fuel hyps vA
         (pb_sort p) vt vu
   | _ => None
   end.
@@ -90,7 +90,7 @@ Definition vb_load_eager (p : problem) (fuel : nat) :=
 Definition vb_run_eager (p : problem) (fuel : nat) L : option bool :=
   match L with
   | (P, vA :: vt :: vu :: hyps) =>
-      ValueDriverEager.BE.vcompare (pb_env p) universes ValueElaboration.kernel_oracle P fuel hyps vA
+      ValueDriverEager.BE.vcompare universes ValueElaboration.kernel_oracle P fuel hyps vA
         (pb_sort p) vt vu
   | _ => None
   end.

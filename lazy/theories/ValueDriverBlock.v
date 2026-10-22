@@ -75,6 +75,54 @@ Definition vkey_eqb (k k' : kername + nat) : bool :=
   | inl c, inl c' => eqb c c' | inr l, inr l' => Nat.eqb l l' | _, _ => false
   end.
 
+(** WP-KP item 2 (v6.15): declaration views.  [inj_of tel]: the injector
+    of a telescope's entries computed at use ([inject] of the [j]-th
+    entry's term), the cold callers' injector; the hot callers pass the
+    instance's [dinject] of a declaration reference, equal to it on the
+    telescope's indices ([dinject_tele]). *)
+Definition inj_of (tel : Ast.Env.context) (j d : nat) (env : list L.value) : option L.value :=
+  match nth_error tel j with Some decl => L.inject P d env (decl_term decl) | None => None end.
+
+(** The inductive body at a value's [HInd i _]/[HConstruct i _ _] head,
+    read through the value's own declaration ([decl_of]; equal to
+    [template_inductive declarations i] by [decl_of_eq]). *)
+Definition vdecl_ind (w : L.value) (i : inductive)
+  : option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body) :=
+  match L.decl_of P w with
+  | Some (_, Ast.Env.InductiveDecl md) =>
+    option_map (fun id => (md, id)) (nth_error md.(Ast.Env.ind_bodies) i.(inductive_ind))
+  | _ => None
+  end.
+
+(** The inductive body of [i] read through the program's declarations
+    ([lookup]; equal to [template_inductive declarations i] by
+    [lookup_eq]): the cold callers' lookup (case steps and frames, the
+    singleton step, the plain-frame and let checks), where no value
+    carries the declaration (kernel: `lookup_mind` in the environment). *)
+Definition vinductive (i : inductive)
+  : option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body) :=
+  let* d := L.lookup P i.(inductive_mind) in
+  match d with
+  | Ast.Env.InductiveDecl md => option_map (fun id => (md, id)) (nth_error md.(Ast.Env.ind_bodies) i.(inductive_ind))
+  | _ => None
+  end.
+
+(** Head equality by handle first (the kernel's physical equality of keys
+    before the name comparison): [true] means equal keys ([decl_handle]);
+    [false] leaves the decision to the name comparison. *)
+Definition vsame (w1 w2 : L.value) : bool :=
+  match L.decl_of P w1, L.decl_of P w2 with
+  | Some (r, _), Some (r', _) => Nat.eqb r r'
+  | _, _ => false
+  end.
+
+(** [vkey_eqb] with the handle shortcut on two constants. *)
+Definition vkey_same (w1 w2 : L.value) (k k' : kername + nat) : bool :=
+  match k, k' with
+  | inl c, inl c' => if vsame w1 w2 then true else eqb c c'
+  | _, _ => vkey_eqb k k'
+  end.
+
 (** The value of the type of level [l] (de Bruijn index [#|Γv| - 1 - l]). *)
 Definition level_type (Γv : list L.value) (l : nat) : option L.value := nth_error Γv (#|Γv| - 1 - l).
 
@@ -126,10 +174,12 @@ Definition vno_lets (ctx : Ast.Env.context) : bool :=
 (** C4: a case frame the driver plugs is on a let-free inductive (its
     parameters, indices and every constructor's fields; [plug_holds] and
     [plug_prefix_holds] ask [frames_letfree], v6.9). *)
-Definition vframe_lets_ok (F : vframe L.value) : bool :=
+Definition vframe_lets_ok
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (F : vframe L.value) : bool :=
   match F with
   | FCase ci _ _ _ _ _ _ =>
-    match template_inductive declarations ci.(ci_ind) with
+    match ind ci.(ci_ind) with
     | Some (md, id) =>
       vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
         && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors)
@@ -212,7 +262,8 @@ Definition vbranches (cmp : list L.value -> L.value -> sort -> L.value -> L.valu
     [None] (the closures are entered at assumption contexts only, v6.3
     C4). *)
 Definition vcase_step
-  (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
+  (tel : list L.value -> list L.value -> Ast.Env.context -> (nat -> nat -> list L.value -> option L.value) ->
+     nat -> list L.value -> list L.value -> option bool)
   (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
   (typs : list L.value -> L.value -> L.value -> option bool)
   (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
@@ -223,12 +274,13 @@ Definition vcase_step
   (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' c' : L.value)
   (brs' : list (list aname * L.value)) (m : nat) (w : L.value) (K1 K2 : list (vframe L.value)) : option bool :=
   if eqb ci ci' then
-    let* (md, id) := template_inductive declarations ci.(ci_ind) in
+    let* (md, id) := vinductive ci.(ci_ind) in
     if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
       universes.(template_instance_compare) u u' &&?
-      tel Γv [] (template_inductive_telescope u md id) (pars ++ inv) (pars' ++ inv') &&?
+      tel Γv [] (template_inductive_telescope u md id) (inj_of (template_inductive_telescope u md id)) 0
+        (pars ++ inv) (pars' ++ inv') &&?
       (let* ity := L.inject P d (List.rev (pars ++ inv))
           (Ast.mkApps (Ast.tInd ci.(ci_ind) u) (vrels (#|pars| + #|inv|) 0)) in
        cmp Γv ity (subst_instance u id.(Ast.Env.ind_sort)) c c' &&?
@@ -252,7 +304,8 @@ Definition vcase_step
     stack; [plug_prefix_holds] at the plug's fuel [m], at which [w] is its
     own weak head).  LIMIT: as [vcase_step]. *)
 Definition vcase_frame
-  (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
+  (tel : list L.value -> list L.value -> Ast.Env.context -> (nat -> nat -> list L.value -> option L.value) ->
+     nat -> list L.value -> list L.value -> option bool)
   (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
   (typs : list L.value -> L.value -> L.value -> option bool)
   (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
@@ -263,12 +316,13 @@ Definition vcase_frame
   (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' : L.value)
   (brs' : list (list aname * L.value)) (K1 K2 : list (vframe L.value)) : option bool :=
   if eqb ci ci' then
-    let* (md, id) := template_inductive declarations ci.(ci_ind) in
+    let* (md, id) := vinductive ci.(ci_ind) in
     if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
       universes.(template_instance_compare) u u' &&?
-      tel Γv [] (template_inductive_telescope u md id) (pars ++ inv) (pars' ++ inv') &&?
+      tel Γv [] (template_inductive_telescope u md id) (inj_of (template_inductive_telescope u md id)) 0
+        (pars ++ inv) (pars' ++ inv') &&?
       (let* ptys := vpred_types d ci u md id pars pn in
        let xs := map (fun j => L.fresh P (d + j)) (seq 0 #|ptys|) in
        let* r1 := L.apply n P pred xs in
@@ -287,7 +341,9 @@ Definition vcase_frame
     stuckness is not tracked) and no fixpoint frame or case frame without
     stored indices (the LIMIT frames, whose holes the spec does not tie to
     the recursive argument).  Rejections on other views answer [None]. *)
-Definition vplain_frame (F : vframe L.value) : bool :=
+Definition vplain_frame
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (F : vframe L.value) : bool :=
   match F with
   | FFix _ => false
   | FApp [] => false   (* [fr_app] allows an empty frame: it hides the head's shape *)
@@ -295,7 +351,7 @@ Definition vplain_frame (F : vframe L.value) : bool :=
   | FCase ci _ _ (Some _) _ _ _ =>
     (* the spec's [fr_case] has no relevance premise: an [FCase] frame on
        an irrelevant inductive may stand for a singleton-reducible case *)
-    match template_inductive declarations ci.(ci_ind) with
+    match ind ci.(ci_ind) with
     | Some (_, id) => match id.(Ast.Env.ind_relevance) with Relevant => true | Irrelevant => false end
     | None => false
     end
@@ -311,13 +367,15 @@ Definition vplain_head (h : vhead L.value) (K : list (vframe L.value)) : bool :=
   | _ => true
   end.
 
-Definition vplain (hK : vhead L.value * list (vframe L.value)) : bool :=
-  vplain_head (fst hK) (snd hK) && forallb vplain_frame (snd hK).
+Definition vplain
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (hK : vhead L.value * list (vframe L.value)) : bool :=
+  vplain_head (fst hK) (snd hK) && forallb (vplain_frame ind) (snd hK).
 
 (** WP-V5: a rejection stands only on two plain views. *)
-Definition vreject (v1 v2 : L.value) (r : option bool) : option bool :=
+Definition vreject (hK1 hK2 : vview) (r : option bool) : option bool :=
   match r with
-  | Some false => if vplain (L.view P v1) && vplain (L.view P v2) then Some false else None
+  | Some false => if vplain vinductive hK1 && vplain vinductive hK2 then Some false else None
   | r => r
   end.
 
@@ -361,7 +419,7 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
     let* w0 := L.whnf n P w in
     match L.view P w0 with
     | (HCase ci u pars (Some inv) pn pred c [(names, b)], K) =>
-      let* (md, id) := template_inductive declarations ci.(ci_ind) in
+      let* (md, id) := vinductive ci.(ci_ind) in
       match id.(Ast.Env.ind_relevance), id.(Ast.Env.ind_ctors), id.(Ast.Env.ind_kelim) with
       | Irrelevant, [cd], IntoAny =>
         if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
@@ -397,7 +455,7 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
             let* pvs := monad_map (L.inject P d envP) projs in
             let* r := L.apply n P b (List.rev pvs) in
             (* C4: the frames plugged are let-free cases (VL5, v6.9) *)
-            if forallb vframe_lets_ok K then
+            if forallb (vframe_lets_ok vinductive) K then
               let* r' := L.plug n P K r in
               vreduce n Γv false r'
             else None
@@ -421,8 +479,9 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
     (* WP-V5 LIMIT: no type-directed decision on a non-plain type (an
        irrelevant case head, which could still reduce to a product or a
        record type; a hidden recursive argument; an empty frame) *)
-    if negb (vplain (L.view P A')) then None else
-    match L.view P A' with
+    let hA := L.view P A' in
+    if negb (vplain vinductive hA) then None else
+    match hA with
     | (HProd na dom cod, []) =>
       let x := L.fresh P #|Γv| in
       let* w1 := L.apply n P v1 [x] in
@@ -430,13 +489,13 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
       let* c := L.apply n P cod [x] in
       vcompare n (dom :: Γv) c s w1 w2
     | (HInd i u, K) =>
-      let* (md, id) := template_inductive declarations i in
+      let* (md, id) := vdecl_ind A' i in
       if template_eta_record id then
-        let* cd := nth_error id.(Ast.Env.ind_ctors) 0 in
+        let* tel := L.tele P (DRec A') in
         let* args := vsplit_args K in
         let* p1 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v1 in
         let* p2 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v2 in
-        vtelescope n Γv [] (template_constructor_telescope i u md cd) (args ++ p1) (args ++ p2)
+        vtelescope n Γv [] tel (L.dinject P (DRec A')) 0 (args ++ p1) (args ++ p2)
       else veqappr n Γv v1 v2
     | _ => veqappr n Γv v1 v2
     end
@@ -451,8 +510,13 @@ with vtypes (fuel : nat) (Γv : list L.value) (A B : L.value) {struct fuel} : op
   end
 
 (** [template_compare_telescope] on values: each argument at its
-    declaration's type under the left values before it ([inject]). *)
+    declaration's type under the left values before it.  WP-KP item 2:
+    the entries' values come from the injector [inj] at the entry's index
+    [j] in the telescope walked from the start ([inj_of tel] = the old
+    [inject] of the entry's term; the hot callers pass [dinject] of a
+    declaration reference, the cached translation). *)
 with vtelescope (fuel : nat) (Γv : list L.value) (values : list L.value) (tel : Ast.Env.context)
+    (inj : nat -> nat -> list L.value -> option L.value) (j : nat)
     (xs ys : list L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
@@ -461,13 +525,13 @@ with vtelescope (fuel : nat) (Γv : list L.value) (values : list L.value) (tel :
     | [] => match xs, ys with [], [] => Some true | _, _ => Some false end
     | d :: tel =>
       match d.(TemplateBasicAst.decl_body) with
-      | Some b => let* bv := L.inject P #|Γv| values b in vtelescope n Γv (bv :: values) tel xs ys
+      | Some _ => let* bv := inj j #|Γv| values in vtelescope n Γv (bv :: values) tel inj (S j) xs ys
       | None =>
         match xs, ys with
         | x :: xs, y :: ys =>
-          let* ty := L.inject P #|Γv| values d.(TemplateBasicAst.decl_type) in
+          let* ty := inj j #|Γv| values in
           vcompare n Γv ty (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y &&?
-          vtelescope n Γv (x :: values) tel xs ys
+          vtelescope n Γv (x :: values) tel inj (S j) xs ys
         | _, _ => Some false
         end
       end
@@ -508,36 +572,40 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
       | Some (Some w2') => Some (Some (let* w2'' := vreduce n Γv false w2' in veqwhnf n Γv w1 w2''))
       | Some None => Some None
       | None => None end in
-    match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
+    (* WP-KP item 3b: the two views taken once here and passed down
+       (the kernel's [eqappr] receives [appr1]/[appr2]) *)
+    let hK1 := L.view P w1 in
+    let hK2 := L.view P w2 in
+    match vflex (fst hK1), vflex (fst hK2) with
     | Some k1, Some k2 =>
       let unfold_one _ :=
         match (if oracle k1 k2 then left tt else right tt) with
         | Some (Some r) => r
         | Some None => match (if oracle k1 k2 then right tt else left tt) with
           | Some (Some r) => r
-          | Some None => vneutral n Γv w1 w2
+          | Some None => vneutral n Γv w1 w2 hK1 hK2
           | None => None
           end
         | None => None
         end in
-      if vkey_eqb k1 k2 then
-        match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
+      if vkey_same w1 w2 k1 k2 then
+        match vneutral n Γv w1 w2 hK1 hK2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
-      match left tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
+      match left tt with Some (Some r) => r | Some None => vreject hK1 hK2 (Some false) | None => None end
     | None, Some _ =>
-      match right tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
-    | None, None => vrigid n Γv w1 w2
+      match right tt with Some (Some r) => r | Some None => vreject hK1 hK2 (Some false) | None => None end
+    | None, None => vrigid n Γv w1 w2 hK1 hK2
     end
   end
 
 (** [eqwhnf]'s rigid cases ([compare_heads]): sorts, products, else the
     neutral comparison. *)
-with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
+with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) (hK1 hK2 : vview) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
-    match L.view P w1, L.view P w2 with
+    match hK1, hK2 with
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
     | (HProd na dom cod, []), (HProd na' dom' cod', []) =>
       if eqb na.(binder_relevance) na'.(binder_relevance) then
@@ -547,7 +615,7 @@ with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : 
          let* c2 := L.apply n P cod' [x] in
          vtypes n (dom :: Γv) c1 c2)
       else Some false
-    | _, _ => vneutral n Γv w1 w2
+    | _, _ => vneutral n Γv w1 w2 hK1 hK2
     end
   end
 
@@ -556,7 +624,7 @@ with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : 
     constructors are saturated nodes (PCUIC [tInd]/[tConstruct] carry their
     arguments): their arguments walk the declared telescope, as
     [cumul_Ind]/[cumul_Construct] compare them. *)
-with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
+with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) (hK1 hK2 : vview) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
@@ -567,39 +635,42 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
        il2's [force_val] returning at once (the kernel's [whd_stack] is
        idempotent) *)
     let* w1 := L.whnf n P w1 in
-    vreject w1 w2 match L.view P w1, L.view P w2 with
+    (* [hK1], [hK2]: the views of [w1], [w2]; the re-taken weak head of
+       [w1] is [w1] itself ([whnf_fix]), so its view is [hK1] *)
+    vreject hK1 hK2 match hK1, hK2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
         let* ty := level_type Γv l in
         vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
-      if eqb c c' then
+      if (if vsame w1 w2 then true else eqb c c') then
         universes.(template_instance_compare) u u' &&?
-        (let* d := template_lookup declarations c in
+        (let* (_, d) := L.decl_of P w1 in
          match d with
-         | Ast.Env.ConstantDecl cb =>
-           let* ty := L.inject P #|Γv| [] (subst_instance u cb.(Ast.Env.cst_type)) in
-           let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
-           vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
+         | Ast.Env.ConstantDecl _ =>
+           let* ty := L.dinject P (DConstTy w1) 0 #|Γv| [] in
+           (* the spine's value starts at the head value (kernel: the
+              `FFlex (ConstKey _)` fconstr itself), as for a fixpoint *)
+           vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
          | _ => None
          end)
       else Some false
     | (HInd i u, K1), (HInd i' u', K2) =>
-      if eqb i i' then
+      if (if vsame w1 w2 then true else eqb i i') then
         universes.(template_instance_compare) u u' &&?
-        (let* (md, id) := template_inductive declarations i in
+        (let* tel := L.tele P (DInd w1) in
          let* a1 := vsplit_args (vnorm K1) in
          let* a2 := vsplit_args (vnorm K2) in
-         vtelescope n Γv [] (template_inductive_telescope u md id) a1 a2)
+         vtelescope n Γv [] tel (L.dinject P (DInd w1)) 0 a1 a2)
       else Some false
     | (HConstruct i k u, K1), (HConstruct i' k' u', K2) =>
-      if eqb i i' && Nat.eqb k k' then
+      if (if vsame w1 w2 then true else eqb i i' && Nat.eqb k k') then
         universes.(template_instance_compare) u u' &&?
-        (let* (md, cd) := template_constructor declarations i k in
+        (let* tel := L.tele P (DCtor w1) in
          let* a1 := vsplit_args (vnorm K1) in
          let* a2 := vsplit_args (vnorm K2) in
-         vtelescope n Γv [] (template_constructor_telescope i u md cd) a1 a2)
+         vtelescope n Γv [] tel (L.dinject P (DCtor w1)) 0 a1 a2)
       else Some false
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
     | (HFix m1 i1, K1), (HFix m2 i2, K2) | (HCoFix m1 i1, K1), (HCoFix m2 i2, K2) =>
@@ -678,10 +749,10 @@ with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : 
         match L.view P ty' with
         | (HInd i u, K) =>
           let* args := vsplit_args (vnorm K) in
-          let* (md, id) := template_inductive declarations i in
+          let* (md, id) := vdecl_ind ty' i in
           let* pd := nth_error id.(Ast.Env.ind_projs) p.(proj_arg) in
-          let* pty := L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) args))
-                        (subst_instance u pd.(Ast.Env.proj_type)) in
+          let* pty := L.dinject P (DProjTy ty' p.(proj_arg)) 0 #|Γv|
+                        (cur :: List.rev (firstn p.(proj_npars) args)) in
           let* cur' := L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0)) in
           vframes n Γv m w (Kw ++ firstn 1 Kr) (skipn 1 Kr) pty cur' K1 K2
         | _ => None
@@ -692,7 +763,7 @@ with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : 
         ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2
     | [], _ :: _ | _ :: _, [] => Some false
     | F :: _, G :: _ =>
-      if vplain_frame F && vplain_frame G && negb (Nat.eqb (vframe_kind F) (vframe_kind G))
+      if vplain_frame vinductive F && vplain_frame vinductive G && negb (Nat.eqb (vframe_kind F) (vframe_kind G))
       then Some false else None
       (* WP-V5: spines of different lengths or frames of different kinds
          are rejected ([vreject] keeps it on plain views only).
@@ -747,7 +818,7 @@ Definition value_compare (declarations : Ast.Env.global_declarations)
   if TemplateSyntacticComparison.template_syntax_equal fuel t u then Some true else
   if Sort.is_sprop s then Some true else
   match L.load fuel declarations Γ (value_goals Γ A t u) with
-  | Some (P, vA :: vt :: vu :: hyps) => vcompare declarations universes oracle P fuel hyps vA s vt vu
+  | Some (P, vA :: vt :: vu :: hyps) => vcompare universes oracle P fuel hyps vA s vt vu
   | _ => None
   end.
 
