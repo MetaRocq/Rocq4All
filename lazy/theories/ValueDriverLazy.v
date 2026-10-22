@@ -15,7 +15,9 @@
     - [VDCL.template_direct_rejection_sound_value],
       [VDCL.template_direct_certified_agreement_value],
       [VDCL.template_direct_fuel_consistent_value] (V5: completeness);
-    - [template_direct_verdict_lazy]: the verdict without [rejections]. *)
+    - [template_direct_verdict_lazy]: the verdict without [rejections];
+    - [BL], [value_compare_block_lazy], [template_direct_verdict_block_lazy]:
+      the extraction instance of the block (WP-V7). *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
@@ -29,10 +31,21 @@ From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionSimulatio
 Import TemplateConversion TemplateConversionSimulations.TemplateConversionSimulation
   TemplateConversionFoundations.TemplateConversionComparison
   TemplateConversionSimulations.TemplateConversionSyntactic PCUICSafeConversionComplete.
-From MetaRocq.Lazy Require Import ValueSpec ValueLazy ValueDriverVerdict ValueDriverComplete.
+From MetaRocq.Lazy Require Import ValueSpec ValueLazy ValueDriverVerdict ValueDriverComplete ValueDriverBlock.
 
 Module VDCL := ValueDriverComplete LazyValueM.
 Module VDL := VDCL.V.
+
+(** WP-V7: the extraction instance.  [BL] is the block alone
+    ([ValueDriverBlock] over [VALUE_OPS], into which [LazyValueM] fits by
+    subtyping); [VDL.D] is the same block text included in the proved
+    functor.  Everything extracted names [BL], never [VDL]: an
+    application of a functor over [VALUE_ENGINE] would extract the clauses
+    (see [ValueSpec.v], v6.13-split). *)
+Module BL := ValueDriverBlock LazyValueM.
+
+Lemma value_compare_block_lazy : BL.value_compare = VDL.D.value_compare.
+Proof. reflexivity. Qed.
 
 Section Lazy.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -55,5 +68,15 @@ Proof.
  exact (VDL.template_direct_verdict_value wfΣ hInj hNorm hComparison guards compatible translated oracle fuel
    (VDCL.template_direct_rejection_sound_value wfΣ hInj hNorm hComparison guards compatible translated
       oracle fuel sorted left right) sorted left right computed).
+Qed.
+
+(** The same verdict, about the extraction instance [BL]. *)
+Theorem template_direct_verdict_block_lazy oracle fuel {Γ A s t u answer}
+ (sorted : typing Σ Γ A (tSort s)) (left : typing Σ Γ t A) (right : typing Σ Γ u A)
+ (computed : BL.value_compare declarations universes oracle fuel (trans_local Γ)
+   (trans A) s (trans t) (trans u) = Some answer) : template_verdict Σ Γ A t u answer.
+Proof.
+ rewrite value_compare_block_lazy in computed.
+ exact (template_direct_verdict_lazy oracle fuel sorted left right computed).
 Qed.
 End Lazy.

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.13)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.13-split)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -182,6 +182,15 @@
     answering fuel the unfolded body forces an argument to [Tbot] at
     every later fuel); fuel totality comes from reloading at a larger
     fuel ([load_total] + the mono clauses), as for [whnf].
+    v6.13-split (WP-V7 step 1, tooling, no clause changes): the module
+    type is split in two.  [VALUE_OPS] holds the operations and the
+    decode definitions (everything the driver EXECUTES); [VALUE_ENGINE]
+    includes it and adds [ctx_ok]/[holds]/[holds_clos] and the clauses.
+    Why: the driver block is extracted as a functor application, and an
+    extracted functor's parameter signature is extracted whole; the
+    clauses' [case_of]/[block_of] (a [Type]-annotated product of [Prop]s)
+    and the [typing]-indexed [frames_of] cannot be extracted
+    ([ValueDriverBlock.v] is the block over [VALUE_OPS]).
 
     References the interface follows, clause by clause (both are hard
     constraints; every departure is listed at the end):
@@ -320,7 +329,7 @@ Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = N
 (** v6.11: the universe of [case_of]/[block_of] (see the header). *)
 Universe value_u.
 
-Module Type VALUE_ENGINE.
+Module Type VALUE_OPS.
 
 (** The loaded program (tables, the δ closure of the environment, the
     global slots, the loaded context) and the machine values.  Instance:
@@ -407,26 +416,6 @@ Parameter fast : prog -> value -> value -> bool.
     time.  il2: [LazyReadback.trbw] then [il_to_tterm] through V2's
     [tb_at (lp_tb P) (lp_ng P) (d - d0)]. *)
 Parameter decode : prog -> nat -> value -> option Ast.term.
-
-(** The representation invariant and the context discipline (abstract;
-    the clauses below are the only way to obtain them).  They take the
-    declarations (and, for [holds], the annotated environment) explicitly
-    (v6.1, review G7): V2's [vrep_at] is stated over [Σ] and [decls], and
-    the instance's [prog] records its declarations.  Instance (V2):
-    [ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ] for the
-    loaded context [Γ0(P)]; [holds Σ decls P Γ v t := ctx_ok decls P Γ ∧
-    ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)] ([vrep]:
-    [twf] at the flags the value was built with, and a [tdec] that is the
-    strict code of a typed term convertible to [t],
-    `ValueOrigin.v:236-241`); [holds_clos Σ decls P Γ c Δ b]: [c] is a
-    closure whose body under the [#|Δ|] binders of [Δ] holds [b] at
-    [Γ ,,, Δ] (every clause that consumes it is a statement about [apply],
-    so the instance may define it as such). *)
-Parameter ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop.
-Parameter holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
-  prog -> context -> value -> term -> Prop.
-Parameter holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
-  prog -> context -> value -> context -> term -> Prop.
 
 (** The pointwise decode, and the meaning of a view from its children's
     (the kernel's `term_of_process` = `term_of_fconstr ∘ zip`,
@@ -515,6 +504,31 @@ Fixpoint decode_frames (P : prog) (d : nat) (K : list (vframe value)) (x : Ast.t
     first, as [apply] takes them). *)
 Definition fresh_args (P : prog) (d : nat) (Δ : context) : list value :=
   map (fun i => fresh P (d + i)) (seq 0 #|Δ|).
+
+End VALUE_OPS.
+
+Module Type VALUE_ENGINE.
+Include VALUE_OPS.
+
+(** The representation invariant and the context discipline (abstract;
+    the clauses below are the only way to obtain them).  They take the
+    declarations (and, for [holds], the annotated environment) explicitly
+    (v6.1, review G7): V2's [vrep_at] is stated over [Σ] and [decls], and
+    the instance's [prog] records its declarations.  Instance (V2):
+    [ctx_ok decls P Γ := ∃ Δ, Γ = Γ0(P) ,,, Δ ∧ assumptions Δ] for the
+    loaded context [Γ0(P)]; [holds Σ decls P Γ v t := ctx_ok decls P Γ ∧
+    ∃ δ, vrep_at P Γ δ v t ∧ decode P #|Γ| v = Some (trans t)] ([vrep]:
+    [twf] at the flags the value was built with, and a [tdec] that is the
+    strict code of a typed term convertible to [t],
+    `ValueOrigin.v:236-241`); [holds_clos Σ decls P Γ c Δ b]: [c] is a
+    closure whose body under the [#|Δ|] binders of [Δ] holds [b] at
+    [Γ ,,, Δ] (every clause that consumes it is a statement about [apply],
+    so the instance may define it as such). *)
+Parameter ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop.
+Parameter holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> term -> Prop.
+Parameter holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> context -> term -> Prop.
 
 Section Spec.
 Context {cf : checker_flags} {Σ : global_env_ext}

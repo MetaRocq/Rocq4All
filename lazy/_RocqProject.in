@@ -111,6 +111,7 @@ theories/EngineDriverTests.v
 theories/ValueEngine.v
 theories/ValueDriver.v
 theories/ValueDriverTests.v
+theories/ValueDriverBlock.v
 theories/ValueDriverSound.v
 theories/ValueDriverSoundA.v
 theories/ValueDriverSoundB.v
