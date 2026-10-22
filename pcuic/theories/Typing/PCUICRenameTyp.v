@@ -1261,7 +1261,7 @@ Proof.
         { reflexivity. }
         apply urenaming_context. apply hf.
       * now eapply rename_wf_fixpoint.
-      * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs).
+      * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs); [|mismatch_absurd].
         intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
         exact (ih _ _ _ hf, ihs _ _ _ hf).
     + reflexivity.
@@ -1653,9 +1653,9 @@ Proof.
       * exact hrarg.
       * exact hname.
       * exact hsort.
-    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1).
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1); [|mismatch_absurd].
       intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
-    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2).
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2); [|mismatch_absurd].
       intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
 
   (* C16. cumul_CoFix *)

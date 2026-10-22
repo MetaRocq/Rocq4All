@@ -1,6 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflect.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflect
+     PCUICAnnotationSkeleton.
 
 (** * Recursor-shaped fixpoints
 
@@ -50,7 +51,15 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     induction hypothesis quantifies over [Δ_rest].  The arguments [ī] of a
     call are dropped, as the induction hypothesis is taken at the
     non-uniform parameters and indices of the type of [y b̄], which they
-    are. *)
+    are.
+
+    The guard reads neither sort nor type annotations: it runs this check on
+    the annotation skeleton of the block ([skeleton_def]) and of the
+    inductive block it recurses on ([guard_block_skeleton]).  The checks of
+    annotations above (propositionality, the types of the binders [Δ_idx],
+    the parameters of the [match] and of the calls) are made by
+    [fix_obligation_list]: a block that fails them has the single obligation
+    [annotation_mismatch], which no derivation satisfies. *)
 
 (** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
     has sort [ob_sort].  The typing rule asks for it in its closed form
@@ -670,9 +679,28 @@ Definition fix_obligations_lk (lk : kername -> option mutual_inductive_body) (mf
 Definition fix_obligations (Σ : global_env) : mfixpoint -> option (list fix_obligation) :=
   fix_obligations_lk (lookup_ind Σ).
 
-(** The obligations the typing rule asks for; none for a block that is not
-    recursor-shaped, which the guard rejects anyway. *)
+(** An obligation no derivation satisfies: its closed form is the
+    existential variable [tEvar 0 []], which no typing rule types. *)
+Definition annotation_mismatch : fix_obligation :=
+  {| ob_ctx := []; ob_term := tEvar 0 []; ob_type := tSort Sort.type0; ob_sort := Sort.type1 |}.
+
+(** The obligations the typing rule asks for.  A block whose skeleton the
+    guard accepts but whose annotations fail the check has the obligation
+    [annotation_mismatch], so that [type_Fix] rejects it. *)
 Definition fix_obligation_list (Σ : global_env) (mfix : mfixpoint) : list fix_obligation :=
-  match fix_obligations Σ mfix with Some l => l | None => [] end.
+  match fix_obligations Σ mfix with Some l => l | None => [annotation_mismatch] end.
+
+(** ** Acceptance
+
+    The check on the annotation skeleton of the block, the inductive blocks
+    being looked up through their skeletons too. *)
+Definition skeleton_lookup_ind (Σ : global_env) (kn : kername) : option mutual_inductive_body :=
+  option_map guard_block_skeleton (lookup_ind Σ kn).
+
+Definition skeleton_accepted (Σ : global_env) (mfix : mfixpoint) : bool :=
+  match fix_obligations_lk (skeleton_lookup_ind Σ) (map skeleton_def mfix) with
+  | Some _ => true
+  | None => false
+  end.
 
 End FixShape.

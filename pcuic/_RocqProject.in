@@ -48,6 +48,7 @@ theories/Typing/PCUICClosedTyp.v
 theories/Conversion/PCUICOnFreeVarsConv.v
 theories/Conversion/PCUICOnFreeVarsSpec.v
 theories/PCUICGuardCorrectSpec.v
+theories/PCUICFixShapeSkeleton.v
 theories/PCUICGuardCorrectProofs.v
 theories/PCUICGuardCondition.v
 theories/PCUICGlobalEnv.v
@@ -58,6 +59,7 @@ theories/Conversion/PCUICRenameConv.v
 theories/Conversion/PCUICInstConv.v
 theories/PCUICFixShapeInst.v
 theories/Conversion/PCUICWeakeningConv.v
+theories/PCUICFixShapeSkeletonCheck.v
 theories/Typing/PCUICRenameTyp.v
 theories/Typing/PCUICWeakeningTyp.v
 theories/PCUICSubslet.v

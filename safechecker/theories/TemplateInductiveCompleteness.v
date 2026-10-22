@@ -142,6 +142,7 @@ Qed.
     environment. The compatibility hypotheses are those of field recovery. *)
 Theorem check_inductive_at_complete_from_fixed_arities (res : elaboration_resources cf) source body
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)
@@ -243,7 +244,8 @@ Theorem check_inductive_at_typed_complete {cf : checker_flags}
     (same_universes : Σ.2 = source.(ind_universes))
     (fresh : fresh_global kn Σ.1.(declarations))
     (valid_universes : on_udecl Σ.1.(universes) source.(ind_universes))
-    (guard_annotations : @GuardCheckerCorrect cf) :
+    (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (env_guard res Σ)} :
   exists bound, forall fuel, bound <= fuel -> exists result,
     check_inductive_at (resources_at_fuel res fuel) wfΣ kn raw = Some result.
 Proof.
@@ -291,6 +293,7 @@ Proof.
   eapply (check_inductive_at_complete_from_fixed_arities (sq w) ar
     (resources_at_fuel res 0) source body).
   - exact guard_annotations.
+  - exact revalidation.
   - exact one_body.
   - exact fresh.
   - symmetry. exact same_universes.

@@ -35,6 +35,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (guard_annotations : @GuardCheckerCorrect cf).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 (** Every successful first-stage certificate carries transport of source
     typing and conversion, conditional only on the recursive guard's

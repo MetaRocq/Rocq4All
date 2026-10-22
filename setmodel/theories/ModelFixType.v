@@ -2131,7 +2131,7 @@ Lemma block_facts_finite {cf : checker_flags} (hgs : guard_mode = GuardStructura
   (bf : block_facts Σ mfix obs) :
   fix_prems Σ g Γ mfix -> check_recursivity_kind (lookup_env Σ) (bf_kn _ _ _ bf) Finite.
 Proof.
-  intros hp. destruct (fix_guard_obligations hgs Σ Γ mfix hp.2.1) as [obs' ho].
+  intros hp. destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs' ho].
   have hs := bf_map _ _ _ bf. have hkn := bf_kn_eq _ _ _ bf.
   destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e.
   - unfold FixShape.fix_obligations, FixShape.fix_obligations_lk in ho. rw hs in ho. cbn in ho. discriminate.
@@ -2180,7 +2180,7 @@ Theorem fix_ok_block {cf : checker_flags} (hgs : guard_mode = GuardStructural) (
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh. destruct (fix_guard_obligations hgs Σ Γ mfix hp.2.1) as [obs ho].
+  intros hp hh. destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs ho].
   have bf := fix_obligations_facts _ _ _ ho.
   destruct (hh obs bf) as [bh hmot].
   set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).
@@ -2471,7 +2471,7 @@ Section Checks.
     block_motive mfix (bf_shapes _ _ _ bf).
   Proof.
     intros hp fc.
-    destruct (fix_guard_obligations hgs Σ Γ mfix hp.2.1) as [obs' ho].
+    destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs' ho].
     have hs := bf_map _ _ _ bf.
     set (shapes := bf_shapes _ _ _ bf) in *. set (kn := bf_kn _ _ _ bf) in *. set (mdecl := bf_mdecl _ _ _ bf) in *.
     have hdm : declared_minductive Σ kn mdecl := lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf).

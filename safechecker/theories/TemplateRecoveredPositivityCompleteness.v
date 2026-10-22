@@ -22,6 +22,7 @@ Corollary check_recovered_constructors_positive_complete {cf : checker_flags}
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)
@@ -82,6 +83,7 @@ Corollary check_rebuilt_block_positivity_complete {cf : checker_flags}
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)
@@ -145,6 +147,7 @@ Corollary check_rebuilt_block_positivity_complete_with_arities {cf : checker_fla
       (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
       (recovery_arity_depth raw) kn raw = Some ar)
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)

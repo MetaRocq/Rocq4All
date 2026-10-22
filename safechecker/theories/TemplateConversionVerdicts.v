@@ -638,6 +638,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 Let shortcuts fuel Γ t u A B (left : typing Σ Γ t A) (right : typing Σ Γ u B)
@@ -3197,6 +3199,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 (** Successful comparison of convertible inputs cannot return [false].

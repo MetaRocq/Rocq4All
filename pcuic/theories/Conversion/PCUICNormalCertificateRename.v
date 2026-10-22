@@ -1712,7 +1712,7 @@ Proof.
   - exact (nren_on_def_type hw hdty).
   - exact (nren_on_def_body hw hdbo).
   - now eapply rename_wf_fixpoint.
-  - eapply (fix_obligations_All_rename Σ wfΣ Γ mfix g hguard hobs).
+  - eapply (fix_obligations_All_rename Σ wfΣ Γ mfix g hguard hobs); [|mismatch_absurd].
     intros ob [ht1 ht2]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
     exact (nren_typing hr ht1, nren_typing hr ht2).
   - exact hne.
