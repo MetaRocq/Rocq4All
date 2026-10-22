@@ -25,6 +25,18 @@ does not enter it).
   line overrides the Makefile's prepend of `../../template-rocq`, whose
   META would otherwise shadow the built plugin).
 - Extraction of the verified driver is WP-V7 (not done).
+- Building (2026-10-22, from the PR branch on): `extracted/` is tracked (the
+  extracted OCaml, text, reviewable and reproducible); the build directories
+  `_build/` and `_build-unary/` (the harness binary and copies of the
+  extracted files) are **not** tracked (git-ignored).  After
+  `make safechecker lazy` at the top:
+  `cd lazy/bench && rm -rf extracted _build && make coq && ./build_harness.sh`
+  (`make coq` extracts into `extracted/` and shares its literals,
+  ~5 min; `./build_harness.sh` builds `_build/harness`; `make harness` does
+  both).  The unary build: `make unary` (into `extracted-unary/`,
+  `_build-unary/`).  `share_literals.py` is idempotent (it leaves an
+  already-shared file unchanged), so `make unary` re-running `coq`'s recipe
+  no longer writes self-aliases `let bs_N = bs_N` (WP-GIDX review S1).
 - GC policy (WP-KP item 0, 2026-10-22): the harness now runs under Rocq's
   own GC policy by default (`sysinit/coqinit.ml` `set_gc_policy`: a 32
   Mword minor heap, `space_overhead` 120), the setting of Rocq's kernel
