@@ -78,3 +78,73 @@ default is step 0b, on the merged base (not done here).
 ### Not done (waits for the merged base: fix 1 + decl closure)
 
 Step 0b (baseline + unary ratio) and item 1 (names at load).
+
+## Branch A, step 0: merge of the base
+
+`git merge lv-V67` (b246fed96: V7 + V6a + fixes 1, 2, 2b, 2c, 3 + lv-V7-decl's
+declared-types closure) into `lv-KP-A`: merge commit 914ea8446.  Only
+conflict: the generated `lazy/bench/_build/harness` (taken from lv-V67,
+then regenerated).  `lazy/` rebuilt (incremental, 3:16, 2.77 GB), pipeline
+rebuilt; `make -C pipeline test`: 0 failures for old, lazy, eager, verdicts
+identical (timings stripped).  `Print Assumptions` (probe over lazy/ +
+pipeline/Driver.v): `unified_main_bounded_sound`,
+`template_direct_verdict_lazy`, `_eager`: 36 each, the WP-V7 §2 list by
+name; `run_checker_{sprop,prop}{,_lazy,_eager}`: 41 each (the 40 +
+`Driver.infinite_fuel`).  Bench: `make -C lazy/bench coq` (metarocq-config
+→ ../Rocq4All-v7's MetaRocq, 4:29): `extracted/` byte-identical to
+lv-V67's; harness rebuilt (6bdaeca89: only the binary changed, item 0's
+GC default).
+
+## Branch A, step 0b: baseline on the merged base, and the unary question
+
+Rows: the report's five + mul30, fold10_delta, map200, A2_fin_proj,
+E2_tauto, D_pfilter; sides vlazy, veager; ROCQGC default (Rocq's policy).
+Int = `_build/harness` at 6bdaeca89; unary = `make -C lazy/bench unary`
+(`BenchExtractUnary.v`, the pipeline's representation of nat/positive/N/Z,
+cyclic fuel), the same tree.  Single runs (`./run.sh … 1 300 "vlazy
+veager"`): `lazy/bench/results/kp-0b-int.tsv`, `kp-0b-unary.tsv` (the
+header's "8 dirty" are item 1 sources being edited, not in the binaries,
+which were copied before);
+load average 7.3–9.4 (32 threads, shared).  ms, total / load / run:
+
+| row | side | int | unary | run unary/int |
+|---|---|---|---|---|
+| mul100 | vlazy | 17.4 / 7.9 / 9.5 | 21.3 / 10.9 / 10.5 | 1.10 |
+| mul100 | veager | 17.2 / 8.1 / 9.1 | 17.5 / 8.3 / 9.2 | 1.01 |
+| fact8 | vlazy | 82.7 / 35.7 / 47.0 | 85.4 / 37.3 / 48.1 | 1.02 |
+| fact8 | veager | 78.0 / 34.2 / 43.7 | 95.3 / 45.4 / 49.9 | 1.14 |
+| church_exp | vlazy | 54.7 / 20.1 / 34.6 | 46.8 / 16.1 / 30.6 | 0.89 |
+| church_exp | veager | 35.7 / 13.8 / 21.9 | 42.4 / 16.3 / 26.1 | 1.20 |
+| shared_let | vlazy | 42.9 / 19.8 / 23.1 | 41.7 / 18.8 / 22.9 | 0.99 |
+| shared_let | veager | 38.2 / 16.7 / 21.4 | 41.9 / 18.8 / 23.1 | 1.08 |
+| A1_fin_proofs | vlazy | 22.0 / 7.2 / 14.8 | 27.9 / 7.1 / 20.9 | 1.41 |
+| A1_fin_proofs | veager | 20.7 / 7.0 / 13.7 | 28.0 / 6.8 / 21.1 | 1.54 |
+| mul30 | vlazy | 1.61 / 0.79 / 0.82 | 1.70 / 0.85 / 0.86 | 1.04 |
+| mul30 | veager | 1.61 / 0.79 / 0.82 | 1.74 / 0.87 / 0.86 | 1.06 |
+| fold10_delta | vlazy | 0.25 / 0.15 / 0.09 | 0.43 / 0.24 / 0.18 | 1.92 |
+| fold10_delta | veager | 0.23 / 0.15 / 0.08 | 0.30 / 0.19 / 0.11 | 1.33 |
+| map200 | vlazy | 19.9 / 7.1 / 12.8 | 22.9 / 7.1 / 15.8 | 1.23 |
+| map200 | veager | 19.7 / 7.3 / 12.4 | 22.3 / 7.1 / 15.2 | 1.23 |
+| A2_fin_proj | vlazy | 5.47 / 1.56 / 3.91 | 7.24 / 1.64 / 5.60 | 1.43 |
+| A2_fin_proj | veager | 8.44 / 2.43 / 6.01 | 7.11 / 1.57 / 5.54 | 0.92 (noise, see below) |
+| E2_tauto | vlazy | 0.69 / 0.27 / 0.42 | 1.11 / 0.32 / 0.78 | 1.87 |
+| E2_tauto | veager | 0.66 / 0.25 / 0.41 | 1.15 / 0.34 / 0.80 | 1.97 |
+| D_pfilter | vlazy | 5.73 / 0.46 / 5.27 | 11.6 / 0.71 / 10.9 | 2.07 |
+| D_pfilter | veager | 5.12 / 0.48 / 4.65 | 10.4 / 0.51 / 9.90 | 2.13 |
+
+The rows over 1.3x confirmed by medians of 7 (`results/kp-0b-confirm7.txt`),
+run phase int → unary: D_pfilter 5.20 → 10.95 (2.11x) / 4.80 → 10.31
+(2.15x); E2_tauto 0.435 → 0.790 (1.82x) / 0.425 → 0.785 (1.85x);
+A2_fin_proj 3.88 → 5.80 (1.50x) / 3.76 → 5.64 (1.50x); A1_fin_proofs
+15.2 → 20.8 (1.36x) / 13.9 → 21.6 (1.56x); fold10_delta ≈1.0x / 1.28x
+(sub-ms).  The load is unary-insensitive (within noise).  The numeral rows
+(mul, fact8, church_exp, shared_let) are 1.0–1.2x.
+
+**Verdict on item 6:** the trigger (≥ 1.3x on a row) is met, on the
+type-heavy rows (A1, A2, D_pfilter, E2_tauto): the pipeline's unary `nat`
+(F5: `Nat.leb ng g` in `atom_view`/`vhead_val`, `Pos.of_succ_nat` per
+`gget`/`arr_get`) costs up to 2.1x of the run there.  **Coordinator's
+decision (2026-10-22):** binary indices (WP-V7 step 7, `lv-V7-gidx-wip`)
+will run as its own WP AFTER KP's integration (item 7): it touches
+LazyIndex/LazyFront's tables (item 1) and C's instance/il2 edits, so doing
+it now would conflict three ways.  KP's yardstick stays the int bench.
