@@ -28,6 +28,7 @@ Corollary check_recovered_constructor_complete_with_skeleton {cf : checker_flags
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)
@@ -91,6 +92,7 @@ Corollary check_recovered_constructors_complete_with_skeleton {cf : checker_flag
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
     (guard_annotations : @GuardCheckerCorrect cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
     (source_universes : source.(ind_universes) = Σ.2)

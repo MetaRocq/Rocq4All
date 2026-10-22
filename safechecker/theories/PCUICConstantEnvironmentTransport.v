@@ -321,23 +321,8 @@ Lemma constant_env_fix_obligations Γ mfix :
 Proof.
   intros hg hall.
   assert (e : guard_obligations Σt mfix = guard_obligations Σs mfix).
-  { destruct guard_mode eqn:hm; [|rw !(guard_obligations_none hm) //].
-    rw !(guard_obligations_structural hm). apply (guard_structural hm) in hg.
-    cbn [GuardDef.structural_guard] in hg.
-    destruct (FixShape.fix_obligations Σs.1 mfix) as [l|] eqn:e; [|discriminate].
-    have e' := e.
-    apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall']]]]]].
-    have e2 : FixShape.fix_obligations Σt.1 mfix = Some l.
-    { apply hall'.
-      have hl' : lookup_env (mk_global_env univs source retro) kn = Some (InductiveDecl mdecl) := hl.
-      change (lookup_env (mk_global_env univs target retro) kn =
-              lookup_env (mk_global_env univs source retro) kn).
-      pose proof (same := inductive_views kn).
-      unfold inductive_lookup_view in same. cbn [fst] in same. rw hl' in same |- *.
-      match type of same with context [match ?x with _ => _ end] =>
-        destruct x as [[c|block]|] eqn:et end; try discriminate same.
-      injection same as ->. exact et. }
-    unfold FixShape.fix_obligation_list. now rw e2 e. }
+  { apply (guard_obligations_lookups Σs Σt Γ mfix); [|exact hg].
+    intros kn m _ _. symmetry. exact (inductive_views kn). }
   rw e. eapply All_impl; [exact hall|]. intros ob [[_ h1] [_ h2]]. exact (h1, h2).
 Qed.
 

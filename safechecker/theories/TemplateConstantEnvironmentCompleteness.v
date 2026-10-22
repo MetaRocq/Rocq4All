@@ -33,10 +33,10 @@ Proof.
   - constructor; [exact I|exact IH].
 Qed.
 
-(** With the recursor-shaped guard, [GuardCheckerCorrect] (invariance under
-    annotation reconstruction) is not an axiom, so it is a hypothesis here. *)
-Lemma constant_resource_completion {cf : checker_flags} (laws : GuardCheckerCorrect)
-    (res : environment_resources cf)
+(** The obligations of a reconstructed fixpoint validate
+    ([obligation_revalidation]); the guard laws are [guard_checking_correct]. *)
+Lemma constant_resource_completion {cf : checker_flags} (res : environment_resources cf)
+    {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (env_guard res Σ)}
     (Σ : global_env_ext) (wfΣ : ∥ wf Σ ∥) old
     (typed : on_constant_decl (lift_typing typing) Σ old)
     fuel
@@ -50,7 +50,7 @@ Proof.
   destruct (env_norm res Σ (sq w)) as [normalization] eqn:normalization_resource.
   destruct (env_comparison_injectivity res Σ (sq w)) as [comparison] eqn:comparison_resource.
   destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
-    laws old typed)
+    (@guard_checking_correct cf) old typed)
     as [result [ready agreement]].
   exists result. split; [|exact agreement].
   unfold template_constant_checker. cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel].
@@ -61,11 +61,6 @@ Section Prefix.
 Context {cf : checker_flags} (res : environment_resources cf)
   (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
   (univs : ContextSet.t) (retro : Retroknowledge.t) (huniv : on_global_univs univs).
-
-(** An accept-all guard is invariant under annotation reconstruction. *)
-Local Definition accept_guard_laws : GuardCheckerCorrect :=
-  {| guard_term_reannotation b Σ Γ mfix out _ _ := accept_guard Σ b Γ out;
-     guard_environment_reannotation b Σ Σ' Γ mfix _ _ := accept_guard Σ' b Γ mfix |}.
 
 Theorem check_constant_declarations_typed_complete source
     (typed : on_global_decls (lift_typing typing) univs retro source)
@@ -95,7 +90,8 @@ Proof.
       (prefix_env univs retro target, old.(cst_universes)) old).
     { apply lift_typing_impl with (1 := on_global_decl_d _ _ _ _ _ _ head).
       intros t A proof. exact (transport [] t A proof). }
-    destruct (constant_resource_completion accept_guard_laws res
+    destruct (constant_resource_completion res
+      (revalidation := fun Σ => TemplateMetadataCompleteness.obligation_revalidation_accept accept_guard Σ _)
       (prefix_env univs retro target, old.(cst_universes))
       (prefix_wf univs retro huniv target_wf) old old_typed fuel ltac:(lia))
       as [[new certificate] [head_run agreement]].

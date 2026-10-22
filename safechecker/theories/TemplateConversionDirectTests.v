@@ -1614,6 +1614,7 @@ Theorem projection_parameter_fixture_has_no_typed_pair
   (guards : forall kind Γ ds, {guard kind view_record_env Γ ds} +
     {~ guard kind view_record_env Γ ds})
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect sprop_checker_flags)
+  {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}
   (ht : ∥ typing view_record_env view_app_context
     (view_par_proj [tInd view_record_ind [] []] (tRel 0)) view_boxed_record ∥)
   (hu : ∥ typing view_record_env view_app_context
@@ -2856,6 +2857,7 @@ Proof. split; reflexivity. Qed.
 
 Context (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 Example established_structural_shortcut_sound :
   ∥ cumulSpec0 typing Σ typed_test_context Conv
@@ -3050,6 +3052,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 Lemma typed_test_function_eta_typed : typing Σ typed_test_function_context typed_test_function_eta typed_test_arrow.
 Proof.

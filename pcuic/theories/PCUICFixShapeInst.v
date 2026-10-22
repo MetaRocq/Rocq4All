@@ -7,7 +7,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCa
      PCUICLiftSubst PCUICTyping PCUICSigmaCalculus PCUICInstDef PCUICRenameDef
      PCUICClosed PCUICClosedTyp PCUICInstConv PCUICGuardCorrectSpec PCUICGuardCondition
      PCUICGlobalEnv PCUICClosedConv PCUICOnFreeVars PCUICOnFreeVarsConv PCUICRenameConv
-     PCUICUnivSubst PCUICTactics PCUICFixShape PCUICFixShapeSubst.
+     PCUICUnivSubst PCUICTactics PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst
+     PCUICFixShapeSkeleton PCUICGuardCorrectProofs.
 Import FixShape.
 
 (** * Recursor-shaped fixpoints under instantiation
@@ -624,6 +625,33 @@ Proof.
   intros [= <-]. have d : declared_minductive Σ kn m.
   { unfold declared_minductive. now apply lookup_env_In. }
   split; [exact (declared_minductive_ind_npars d)|exact (declared_minductive_closed d)].
+Qed.
+
+(** The skeleton of a closed block is closed. *)
+Lemma closed_block_skeleton mdecl : closed_block mdecl -> closed_block (guard_block_skeleton mdecl).
+Proof.
+  intros [hn hc]. split.
+  - cbn. rw context_assumptions_recursive_skeleton //.
+  - move: hc. rw /closed_inductive_decl. move/andP => [hp hb]. apply/andP. split.
+    { cbn. now apply closedn_ctx_recursive_skeleton. }
+    cbn. rw forallb_map. eapply forallb_impl; [|exact hb]. intros idecl _ hi.
+    move: hi. rw /closed_inductive_body. cbn. rw length_recursive_skeleton_context.
+    move/andP => [/andP [/andP [ht hi] hcs] hps].
+    rw closedn_annotation_skeleton // closedn_ctx_recursive_skeleton //= !forallb_map.
+    apply/andP; split.
+    + eapply forallb_impl; [|exact hcs]. intros cd _ hcd. move: hcd.
+      rw /closed_constructor_body /=. rw length_recursive_skeleton_context.
+      move/andP => [/andP [ha hix] hty].
+      rw closedn_ctx_recursive_skeleton // closedn_annotation_skeleton // andb_true_r /= forallb_map length_recursive_skeleton_context.
+      eapply forallb_impl; [|exact hix]. intros t _. apply closedn_annotation_skeleton.
+    + eapply forallb_impl; [|exact hps]. intros pd _. apply closedn_annotation_skeleton.
+Qed.
+
+Lemma closed_lookup_skeleton {cf : checker_flags} (Σ : global_env) {wfΣ : wf Σ} :
+  closed_lookup (skeleton_lookup_ind Σ).
+Proof.
+  intros kn m. rw /skeleton_lookup_ind. destruct (lookup_ind Σ kn) as [m0|] eqn:e; cbn; [|discriminate].
+  intros [= <-]. apply closed_block_skeleton. exact (closed_lookup_ind Σ _ _ e).
 Qed.
 
 Section ClosedBlock.
@@ -1333,15 +1361,21 @@ Proof.
   - rw rename_inst. apply inst_ext. intros j. now rw ren_shiftn.
 Qed.
 
+Lemma skeleton_accepted_inst {cf : checker_flags} (Σ : global_env) {wfΣ : wf Σ} mfix σ :
+  skeleton_accepted Σ mfix -> skeleton_accepted Σ (inst_mfix mfix σ).
+Proof.
+  rw /skeleton_accepted skeleton_inst_mfix.
+  destruct fix_obligations_lk eqn:e; [|intros; discriminate].
+  rw (fix_obligations_lk_inst _ (closed_lookup_skeleton Σ) _ _ _ e) //.
+Qed.
+
 Section StructuralLaws.
 Context {cf : checker_flags} (hm : guard_mode = GuardStructural).
 
 Lemma structural_fix_guard_inst (Σ : global_env_ext) {wfΣ : wf Σ} Γ Δ mfix σ :
   fix_guard Σ Δ mfix -> fix_guard Σ Γ (inst_mfix mfix σ).
 Proof.
-  rw /fix_guard !(guard_structural hm) /=.
-  destruct (fix_obligations Σ.1 mfix) eqn:e; [|intros; discriminate].
-  rw (fix_obligations_inst _ _ _ e) //.
+  rw /fix_guard !(guard_structural hm) /=. exact (skeleton_accepted_inst Σ.1 (wfΣ := wfΣ) _ _).
 Qed.
 
 End StructuralLaws.
@@ -1401,21 +1435,32 @@ Proof. rw ob_lambda_inst rename_inst //. Qed.
 Lemma ob_pi_rename f ob : ob_pi (inst_ob (ren f) ob) = rename f (ob_pi ob).
 Proof. rw ob_pi_inst rename_inst //. Qed.
 
+(** A block whose annotations fail the check has the obligation
+    [annotation_mismatch], which is not typed: [mismatch_absurd] closes the
+    premise [P annotation_mismatch -> False] of the lemmas below when [P]
+    asks for the typing of the closed form. *)
+Ltac mismatch_absurd :=
+  let h := fresh "h" in
+  intros h; cbv beta in h;
+  repeat match type of h with prod _ _ => destruct h as [h _] end;
+  exact (typing_annotation_mismatch h).
+
 Lemma structural_obligations_All_inst {cf : checker_flags} (hm : guard_mode = GuardStructural)
   (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->
   All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob σ ob)) ->
+  (P annotation_mismatch -> False) ->
   All Q (guard_obligations Σ (inst_mfix mfix σ)).
 Proof.
-  rw !(guard_obligations_structural hm). intros h hP hPQ.
-  apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
-  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
+  rw !(guard_obligations_structural hm). intros _ hP hPQ hmis.
+  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e;
+    [|rw /fix_obligation_list e in hP; depelim hP; contradiction].
   have e' := fix_obligations_inst (wfΣ := wfΣ) mfix σ _ e.
   have e1 : fix_obligation_list Σ mfix = l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [annotation_mismatch] end) e). }
   have e2 : fix_obligation_list Σ (inst_mfix mfix σ) = map (inst_ob σ) l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e'). }
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [annotation_mismatch] end) e'). }
   rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
 Qed.
 
@@ -1424,6 +1469,7 @@ Lemma fix_obligations_All_inst {cf : checker_flags} (Σ : global_env_ext) (wfΣ 
   fix_guard Σ Γ mfix ->
   All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob σ ob)) ->
+  (P annotation_mismatch -> False) ->
   All Q (guard_obligations Σ (inst_mfix mfix σ)).
 Proof.
   destruct guard_mode eqn:hm;
@@ -1435,8 +1481,9 @@ Lemma fix_obligations_All_rename {cf : checker_flags} (Σ : global_env_ext) (wf�
   fix_guard Σ Γ mfix ->
   All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob (ren f) ob)) ->
+  (P annotation_mismatch -> False) ->
   All Q (guard_obligations Σ (rename_mfix mfix f)).
 Proof.
-  intros h hP hPQ. rw rename_mfix_inst.
-  exact (fix_obligations_All_inst Σ wfΣ Γ mfix (ren f) h hP hPQ).
+  intros h hP hPQ hm. rw rename_mfix_inst.
+  exact (fix_obligations_All_inst Σ wfΣ Γ mfix (ren f) h hP hPQ hm).
 Qed.

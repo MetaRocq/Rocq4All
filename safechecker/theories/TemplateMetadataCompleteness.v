@@ -6,6 +6,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCtxInst
   PCUICAnnotatedTypingBoundary PCUICGlobalEnv PCUICAnnotatedProjection PCUICWfUniverses PCUICEquality PCUICCases PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalForms.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
+From MetaRocq.PCUIC Require PCUICGuardCorrectProofs.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateAnnotationCompleteness.
 From Equations Require Import Equations.
@@ -45,13 +47,65 @@ Proof.
   injection found as equal. subst present. exact (complete eq_refl).
 Qed.
 
+(** The obligations of a recursor-shaped block of fixpoints read its
+    annotations, so the obligations of a block reconstructed from the
+    erasure of a typed one are not those of the source.  This states that
+    they validate: the obligations of a re-annotation [out] of a guarded
+    block [ds] whose obligations are typed, with convertible types and
+    bodies, are accepted by the checker's validator.  No law of the guard
+    gives it; it is a premise of the completeness of annotation recovery,
+    with injectivity and normalization.  It holds trivially for the
+    unguarded guard ([obligation_revalidation_none]); for the structural
+    guard it is open. *)
+Definition obligation_revalidation {cf : checker_flags} (Σ : global_env_ext)
+    (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}) : Type :=
+  forall (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (normalize : annotated_head_exposure Σ),
+  forall Γ raw ds,
+    All2 definition_readback raw (map translate_definition ds) ->
+    guard Fix Σ Γ ds ->
+    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+        (guard_obligations Σ ds) ∥ ->
+    eventually (fun fuel => forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
+      ∥ conv_ctx Σ Γ' Γ ∥ ->
+      ∥ All2 definition_readback raw (map translate_definition out) ∥ ->
+      ∥ cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+          (compare_sort Σ Conv) Γ' ds out ∥ ->
+      guard Fix Σ Γ' out ->
+      exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize
+        (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize guards)
+        Γ' hw (guard_obligations_impl Σ out) = Some result).
+Existing Class obligation_revalidation.
+
+(** Without a guard there are no obligations to revalidate. *)
+Lemma obligation_revalidation_none {cf : checker_flags} (hm : guard_mode = GuardNone)
+    (Σ : global_env_ext) guards : obligation_revalidation Σ guards.
+Proof.
+  intros wfΣ hInj hNorm hComparison normalize Γ raw ds _ _ _.
+  exists 0. intros fuel _ Γ' out hw _ _ _ _.
+  unfold guard_obligations_impl. rewrite hm. now eexists.
+Qed.
+
+(** A guard that accepts every block, cofixpoints included, is not the
+    structural one, so there is nothing to revalidate. *)
+Lemma obligation_revalidation_accept {cf : checker_flags}
+    (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
+    (Σ : global_env_ext) guards : obligation_revalidation Σ guards.
+Proof.
+  destruct guard_mode eqn:hm.
+  - exfalso. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false hm Σ [] []
+      (accept_guard Σ CoFix [] [])).
+  - exact (obligation_revalidation_none hm Σ guards).
+Qed.
+
 Record validation_settings {cf : checker_flags} (Σ : global_env_ext) := {
   validation_environment : wf Σ;
   validation_injectivity : Property1 Σ;
   validation_normalization : TypingCertificates.DeepNormalizationIn Σ;
   validation_comparison_injectivity : DeclarativeComparisonInjectivity Σ;
   validation_normalizer : annotated_head_exposure (Σ);
-  validation_guard : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}
+  validation_guard : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds};
+  validation_obligations : obligation_revalidation Σ validation_guard
 }.
 
 Arguments validation_environment {cf Σ} _.
@@ -60,6 +114,7 @@ Arguments validation_normalization {cf Σ} _.
 Arguments validation_comparison_injectivity {cf Σ} _.
 Arguments validation_normalizer {cf Σ} _.
 Arguments validation_guard {cf Σ} _ _ _ _.
+Arguments validation_obligations {cf Σ} _.
 
 Definition configured_validation {cf : checker_flags} {Σ} (settings : validation_settings Σ) :=
   validate_annotations (sq settings.(validation_environment))

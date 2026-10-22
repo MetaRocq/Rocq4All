@@ -10,15 +10,22 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
     the typing rules [type_Fix] and [type_CoFix] use.  Its correctness
     properties are stated in [PCUICGuardCorrectSpec.v] and proved elsewhere.
 
-    A block of fixpoints is guarded when it has the shape of a recursor's
-    minor premises, which [PCUICFixShape.v] defines: every recursive call
-    can be replaced by an induction hypothesis, and [fix_obligations] says
-    which branches the typing rule must then check.  Cofixpoints are
-    rejected.
+    A block of fixpoints is guarded when its annotation skeleton has the
+    shape of a recursor's minor premises, which [PCUICFixShape.v] defines
+    ([skeleton_accepted]): every recursive call can be replaced by an
+    induction hypothesis.  [fix_obligation_list] says which branches the
+    typing rule must then check; it reads the annotations, and a block whose
+    annotations do not fit its shape has the single obligation
+    [annotation_mismatch], which no derivation satisfies.  A block whose
+    annotations pass the check is guarded
+    ([PCUICFixShapeSkeletonCheck.fix_obligations_skeleton]), so [type_Fix]
+    accepts the blocks whose annotations pass the check and whose obligations
+    are typed, as when the guard was the check on the annotations.
+    Cofixpoints are rejected.
 
-    The guard reads neither the local context nor any universe or sort
+    The guard reads neither the local context nor any universe, sort or type
     annotation, and it reads the global environment only to look up the
-    inductive block a fixpoint recurses on.
+    skeleton of the inductive block a fixpoint recurses on.
 
     ** Selecting the guard
 
@@ -57,7 +64,7 @@ Module GuardDef.
 
 Definition structural_guard (b : FixCoFix) (Σ : global_env) (mfix : mfixpoint) : bool :=
   match b with
-  | Fix => match FixShape.fix_obligations Σ mfix with Some _ => true | None => false end
+  | Fix => FixShape.skeleton_accepted Σ mfix
   | CoFix => false
   end.
 

@@ -29,10 +29,12 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (guard_annotations : @GuardCheckerCorrect cf).
 Local Definition normalize := principal_head_exposure (sq w) (sq inj) (sq norm) (sq comparison).
+Context {revalidation : obligation_revalidation _ guards}.
 Local Definition settings : validation_settings Σ :=
   {| validation_environment := w; validation_injectivity := inj;
      validation_normalization := norm; validation_comparison_injectivity := comparison;
-     validation_normalizer := normalize; validation_guard := guards |}.
+     validation_normalizer := normalize; validation_guard := guards;
+     validation_obligations := revalidation |}.
 Local Abbreviation check := (check_context_rel (sq w) (sq inj) (sq norm)
   (sq comparison) guards).
 

@@ -2204,9 +2204,10 @@ and evaluation with a chosen budget.
 The corresponding term entry points are
 `infer_template_annotations_unbounded` and
 `check_template_annotations_unbounded`. Both are proved defined for erasures
-of well-typed PCUIC terms under the hypothesis `GuardCheckerCorrect` (the two
-annotation laws, see below; it has no instance, and our guard does not satisfy
-it). A definedness proof is propositional and is erased by extraction;
+of well-typed PCUIC terms under the annotation laws `GuardCheckerCorrect` (see
+below; the recursor-shaped guard satisfies them) and an instance of
+`obligation_revalidation` (the obligations of a reconstructed fixpoint
+validate). A definedness proof is propositional and is erased by extraction;
 it does not provide a computational fuel value. Unsupported or invalid input
 may leave the partial search undefined, rather than produce a rejection.
 
@@ -2765,13 +2766,33 @@ metatheory uses; it has a proved instance,
 `GuardCheckerCorrect` as upstream's two annotation-invariance laws only:
 `guard_term_reannotation` and `guard_environment_reannotation`. Acceptance must
 survive equal computational skeletons of recursive definitions and global
-lookup agreement modulo declaration skeletons. `GuardCheckerCorrect` is not an
-axiom and has no instance: the annotation-recovery completeness results take
-it as a hypothesis. The recursor-shaped guard of `PCUICGuardSpec.v` does not
-satisfy it (it reads the sorts of a fixpoint's products and compares annotated
-parameters and indices); [`PCUICStructuralGuardTests.v`](PCUICStructuralGuardTests.v)
-proves `guard_annotation_laws_fail : GuardCheckerCorrect -> False`, so these
-completeness results are vacuous for this guard. The syntax-only views live in
+lookup agreement modulo declaration skeletons. The annotation-recovery
+completeness results take it as a hypothesis, as upstream does; it has a
+proved global instance `guard_checking_correct` (not an axiom) for every
+`checker_flags`, by case on the guard selector `guard_mode`. The unguarded
+guard (`GuardNone`) accepts every block with no obligations. The
+recursor-shaped guard (`GuardStructural`) of `PCUICGuardSpec.v` satisfies the laws because it runs
+its check on the annotation skeleton of the block and of the inductive block it
+looks up (`FixShape.skeleton_accepted`); the annotation checks it used to make
+(sorts of a fixpoint's products, annotated parameters and indices) are made by
+the obligations, which are the single unsatisfiable obligation
+`annotation_mismatch` when they fail, so `type_Fix` accepts the same blocks: a
+block whose annotated check succeeds passes the skeleton check
+([`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton`](../../pcuic/theories/PCUICFixShapeSkeletonCheck.v)),
+and `fix_guard_premises` states that, at `GuardStructural`, the guard and
+typed obligations hold exactly when the annotated check succeeds with typed
+obligations.
+Since the obligations read annotations, the completeness of annotation
+recovery for fixpoints needs that the obligations of the reconstructed block
+validate: `obligation_revalidation`
+([`TemplateMetadataCompleteness.v`](TemplateMetadataCompleteness.v)), a field
+`validation_obligations` of `validation_settings`, next to injectivity and
+normalization; the sections and theorems that build settings take it as an
+instance argument (`{revalidation : obligation_revalidation Σ guards}`, or for
+all environments of a resource record). This is the remaining
+condition of these results. It holds trivially without a guard
+(`obligation_revalidation_none`, and `obligation_revalidation_accept` for a
+guard that accepts every block, which the constant-environment theorems use). The syntax-only views live in
 [`PCUICAnnotationSkeleton.v`](../../pcuic/theories/Syntax/PCUICAnnotationSkeleton.v),
 so the core specification does not depend on SafeChecker.
 
@@ -2784,9 +2805,14 @@ sorts. `guard_annotation_checks` combines the core annotation law with context
 transport and proved syntactic-check transport.
 
 The separate `GuardAnnotationInvariant` class has been removed. Recovery APIs
-take `GuardCheckerCorrect` as a hypothesis; there is no `guard_checking_correct`
-postulate and no standalone axiom for it. Discharging these hypotheses would
-require an annotation-independent guard.
+take `GuardCheckerCorrect` as a hypothesis, discharged by the proved instance
+`guard_checking_correct` (for both guards: the structural guard reads only the
+annotation skeleton, the unguarded guard accepts every block); there is no
+postulate and no standalone axiom for it. What annotation recovery still
+assumes about fixpoints is `obligation_revalidation`, the field
+`validation_obligations` of `validation_settings`: the obligations of a
+reconstructed block validate. It is open for the structural guard and holds
+trivially without a guard (`obligation_revalidation_none`).
 The former unchecked backend (`PCUICUncheckedGuard.v`, whose acceptance
 assumption the structural guard refutes) is replaced by the kernel without a
 guard, `unguarded_sprop_checker_flags`, whose `guard_dec` accepts every block.
