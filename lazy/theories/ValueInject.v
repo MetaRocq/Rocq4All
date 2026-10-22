@@ -36,7 +36,24 @@ Local Open Scope type_scope.
 
 (** ** 1. The operation *)
 
-Definition memb_at (Ls : LazyFront.lists) (k : nat) (l : LazyFront.leaf) : bool :=
+(** WP-KP item 1c: membership through the program's indexes
+    ([LazyFront.lp_ix], pinned to [lindex_of] of its lists by
+    [lp_ix_eq]), where it scanned the lists; [memb_at_lists] is the old
+    test, equal to it ([memb_at_eq]). *)
+Definition memb_at (P0 : LazyFront.lazy_prog) (k : nat) (l : LazyFront.leaf) : bool :=
+  let ix := LazyFront.lp_ix P0 in
+  match l with
+  | LazyFront.Latom (LazyFront.AHyp j) =>
+      Nat.ltb j k || LazyFront.ix_has LazyFront.akey LazyFront.eqb_latom (LazyFront.ix_atoms ix) (LazyFront.AHyp (j - k))
+  | LazyFront.Latom a => LazyFront.ix_has LazyFront.akey LazyFront.eqb_latom (LazyFront.ix_atoms ix) a
+  | LazyFront.Lctor i n u => LazyFront.ix_has LazyFront.ckey LazyFront.eq_ctor (LazyFront.ix_ctors ix) (i, n, u)
+  | LazyFront.Lind i b => LazyFront.ix_has LazyFront.ikey LazyFront.eq_ind (LazyFront.ix_inds ix) (i, b)
+  | LazyFront.Linst u o => LazyFront.ix_has LazyFront.ukey LazyFront.eq_inst (LazyFront.ix_insts ix) (u, o)
+  | LazyFront.Lproj p => LazyFront.ix_has LazyFront.pkey LazyFront.eq_proj (LazyFront.ix_projs ix) p
+  | LazyFront.Lbad => false
+  end.
+
+Definition memb_at_lists (Ls : LazyFront.lists) (k : nat) (l : LazyFront.leaf) : bool :=
   match l with
   | LazyFront.Latom (LazyFront.AHyp j) =>
       Nat.ltb j k || existsb (LazyFront.eqb_latom (LazyFront.AHyp (j - k))) (LazyFront.l_atoms Ls)
@@ -48,11 +65,23 @@ Definition memb_at (Ls : LazyFront.lists) (k : nat) (l : LazyFront.leaf) : bool 
   | LazyFront.Lbad => false
   end.
 
+Lemma memb_at_eq P0 k l : memb_at P0 k l = memb_at_lists (LazyFront.lp_lists P0) k l.
+Proof.
+  unfold memb_at. rewrite (LazyFront.lp_ix_eq P0).
+  destruct l as [[]| | | | |]; cbn [LazyFront.lindex_of LazyFront.ix_atoms LazyFront.ix_ctors LazyFront.ix_inds
+    LazyFront.ix_insts LazyFront.ix_projs memb_at_lists];
+    rewrite ?(LazyFrontFacts.ix_has_of _ LazyFrontFacts.eqb_latom_iff),
+            ?(LazyFrontFacts.ix_has_of _ LazyFrontFacts.eq_ctor_iff),
+            ?(LazyFrontFacts.ix_has_of _ LazyFrontFacts.eq_ind_iff),
+            ?(LazyFrontFacts.ix_has_of _ LazyFrontFacts.eq_inst_iff),
+            ?(LazyFrontFacts.ix_has_of _ LazyFrontFacts.eq_proj_iff); reflexivity.
+Qed.
+
 Lemma existsb_in {X} (f : X -> X -> bool) (Hf : forall x y, f x y = true <-> x = y) x l :
   existsb (f x) l = true -> In x l.
 Proof. intros H. apply existsb_exists in H as (y & Hy & E). apply Hf in E. subst. exact Hy. Qed.
 
-Lemma memb_at_sound Ls k l : memb_at Ls k l = true -> ValueDepth.L_at (LazyFrontFacts.tbl_mem Ls) k l.
+Lemma memb_at_lists_sound Ls k l : memb_at_lists Ls k l = true -> ValueDepth.L_at (LazyFrontFacts.tbl_mem Ls) k l.
 Proof.
   destruct l as [a| | | | |]; cbn; try discriminate.
   - destruct a; cbn; intros H;
@@ -66,12 +95,15 @@ Proof.
   - intros H. exact (existsb_in _ LazyFrontFacts.eq_proj_iff _ _ H).
 Qed.
 
+Lemma memb_at_sound P0 k l : memb_at P0 k l = true -> ValueDepth.L_at (LazyFrontFacts.tbl_mem (LazyFront.lp_lists P0)) k l.
+Proof. rewrite memb_at_eq. apply memb_at_lists_sound. Qed.
+
 Definition icode (P : vprog) (d k : nat) (t : Ast.term) : IL.il :=
   LazyFront.trans_at (vp_decls P) (vtbd P d) (LazyFront.front_level (vp_decls P)) LazyFront.strict_policy k t.
 
 Definition vinject (P : vprog) (d : nat) (env : list ILLazyMachine.tvalue) (t : Ast.term) : option ILLazyMachine.tvalue :=
   let c := icode P d #|env| t in
-  if forallb (memb_at (LazyFront.lp_lists (vp_P P)) (d - #|vp_ctx P|))
+  if forallb (memb_at (vp_P P) (d - #|vp_ctx P|))
        (LazyFront.leaves_at (LazyFront.front_level (vp_decls P)) (vp_decls P) #|env| t)
      && IL.iclosed #|env| c && IL.ifix_ok c
   then Some (ValueView.vsusp P c env) else None.

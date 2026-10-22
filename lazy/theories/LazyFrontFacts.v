@@ -63,25 +63,61 @@ Proof.
   intro e; injection e; auto.
 Qed.
 
+Lemma string_eqb_iff (x y : ident) : String.eqb x y = true <-> x = y.
+Proof.
+  rewrite String.eqb_compare. pose proof (StringOT.compare_eq x y) as H.
+  change (StringOT.compare x y) with (String.compare x y) in H.
+  destruct (String.compare x y); split; intros E; try discriminate; try reflexivity; try (apply H; reflexivity).
+  all: apply H in E; discriminate.
+Qed.
+
+Lemma eqb_dirpath_iff d d' : eqb_dirpath d d' = true <-> d = d'.
+Proof.
+  induction d as [|x d IH] in d' |- *; destruct d' as [|y d']; cbn; try (split; intro; congruence).
+  rewrite andb_true_iff, string_eqb_iff, IH. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eqb_modpath_iff mp mp' : eqb_modpath mp mp' = true <-> mp = mp'.
+Proof.
+  induction mp as [dp|dp id k|mp IH id] in mp' |- *; destruct mp' as [dp'|dp' id' k'|mp' id']; cbn;
+    try (split; intro; congruence).
+  - rewrite eqb_dirpath_iff. split; congruence.
+  - rewrite !andb_true_iff, string_eqb_iff, Nat.eqb_eq, eqb_dirpath_iff.
+    split; [intros [[-> ->] ->]; reflexivity|intro e; injection e; auto].
+  - rewrite andb_true_iff, string_eqb_iff, IH. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eqb_kn_iff kn kn' : eqb_kn kn kn' = true <-> kn = kn'.
+Proof.
+  destruct kn as [mp id], kn' as [mp' id']. unfold eqb_kn; cbn.
+  rewrite andb_true_iff, string_eqb_iff, eqb_modpath_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eqb_ind_iff i i' : eqb_ind i i' = true <-> i = i'.
+Proof.
+  destruct i as [m k], i' as [m' k']. unfold eqb_ind; cbn.
+  rewrite andb_true_iff, Nat.eqb_eq, eqb_kn_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
 Lemma eqb_latom_iff a b : eqb_latom a b = true <-> a = b.
 Proof.
   destruct a, b; cbn; try (split; intro; congruence).
   - rewrite Nat.eqb_eq. split; congruence.
   - rewrite eqb_iff. split; congruence.
-  - rewrite andb_true_iff, !eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
-  - rewrite andb_true_iff, !eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+  - rewrite andb_true_iff, eqb_kn_iff, eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+  - rewrite andb_true_iff, eqb_ind_iff, eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
   - rewrite andb_true_iff, Nat.eqb_eq, eqb_meta_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
 Qed.
 
 Lemma eq_ctor_iff x y : eq_ctor x y = true <-> x = y.
 Proof.
-  destruct x as [[i k] u], y as [[i' k'] u']. cbn. rewrite !andb_true_iff, !eqb_iff, Nat.eqb_eq.
+  destruct x as [[i k] u], y as [[i' k'] u']. cbn. rewrite !andb_true_iff, eqb_ind_iff, eqb_iff, Nat.eqb_eq.
   split; [intros [[-> ->] ->]; reflexivity|intro e; injection e; auto].
 Qed.
 
 Lemma eq_ind_iff x y : eq_ind x y = true <-> x = y.
 Proof.
-  destruct x as [i b], y as [i' b']. unfold eq_ind; cbn. rewrite andb_true_iff, eqb_iff, Bool.eqb_true_iff.
+  destruct x as [i b], y as [i' b']. unfold eq_ind; cbn. rewrite andb_true_iff, eqb_ind_iff, Bool.eqb_true_iff.
   split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
 Qed.
 
@@ -95,7 +131,11 @@ Proof.
 Qed.
 
 Lemma eq_proj_iff p q : eq_proj p q = true <-> p = q.
-Proof. apply eqb_iff. Qed.
+Proof.
+  destruct p as [i n a], q as [i' n' a']. unfold eq_proj; cbn.
+  rewrite !andb_true_iff, !Nat.eqb_eq, eqb_ind_iff.
+  split; [intros [[-> ->] ->]; reflexivity|intro e; injection e; auto].
+Qed.
 
 (** ** 2. Arrays and indices *)
 
@@ -161,6 +201,9 @@ Proof.
   intros H. unfold find_or. rewrite (idx_find_of key eqa Heq).
   destruct (existsb (eqa x) l) eqn:E; [apply existsb_eqa_In in E; contradiction|reflexivity].
 Qed.
+
+Lemma ix_has_of l x : ix_has key eqa (idx_of key l) x = existsb (eqa x) l.
+Proof. unfold ix_has. rewrite (idx_find_of key eqa Heq). destruct (existsb (eqa x) l); reflexivity. Qed.
 
 End IndexOf.
 
@@ -267,6 +310,68 @@ Proof.
   all: try (split; [intros _; right; reflexivity|intros _; apply orb_true_r]).
   all: split; [intros _; right; reflexivity|intros _; reflexivity].
 Qed.
+
+(** [st_fold] (the memoised fold, WP-KP item 1b) is [fold_left st_leaf]. *)
+Lemma st_leaf_ctors_mono S l c :
+  aset_mem ckey eq_ctor c (snd (st_ctors S)) = true -> aset_mem ckey eq_ctor c (snd (st_ctors (st_leaf S l))) = true.
+Proof.
+  intros H. destruct l as [|i k u| | | |]; cbn [st_leaf st_ctors]; try exact H.
+  unfold ladd. destruct (aset_mem ckey eq_ctor (i, k, u) (snd (st_ctors S))); [exact H|]. cbn [snd].
+  rewrite (aset_mem_add _ _ eq_ctor_iff), H. apply orb_true_r.
+Qed.
+
+Lemma st_leaf_inds_mono S l c :
+  aset_mem ikey eq_ind c (snd (st_inds S)) = true -> aset_mem ikey eq_ind c (snd (st_inds (st_leaf S l))) = true.
+Proof.
+  intros H. destruct l as [| |i b| | |]; cbn [st_leaf st_inds]; try exact H.
+  unfold ladd. destruct (aset_mem ikey eq_ind (i, b) (snd (st_inds S))); [exact H|]. cbn [snd].
+  rewrite (aset_mem_add _ _ eq_ind_iff), H. apply orb_true_r.
+Qed.
+
+Lemma ladd_mem_in {A} (key : A -> kername) eqa (Heq : forall a b, eqa a b = true <-> a = b) x p :
+  aset_mem key eqa x (snd (ladd key eqa x p)) = true.
+Proof.
+  unfold ladd. destruct (aset_mem key eqa x (snd p)) eqn:E; [exact E|]. cbn [snd].
+  rewrite (aset_mem_add key eqa Heq), (proj2 (Heq x x) eq_refl). reflexivity.
+Qed.
+
+Lemma ladd_mem_id {A} (key : A -> kername) eqa x p : aset_mem key eqa x (snd p) = true -> ladd key eqa x p = p.
+Proof. intros H. unfold ladd. rewrite H. reflexivity. Qed.
+
+Definition memo_ok (mc : option (inductive * nat * Instance.t)) (mi : option (inductive * bool)) (S : lstate) : Prop :=
+  (forall c, mc = Some c -> aset_mem ckey eq_ctor c (snd (st_ctors S)) = true)
+  /\ (forall c, mi = Some c -> aset_mem ikey eq_ind c (snd (st_inds S)) = true).
+
+Lemma memo_ok_leaf mc mi S l : memo_ok mc mi S -> memo_ok mc mi (st_leaf S l).
+Proof.
+  intros [H1 H2]. split; intros c Ec; [apply st_leaf_ctors_mono, H1, Ec|apply st_leaf_inds_mono, H2, Ec].
+Qed.
+
+Lemma st_leaves_eq ls : forall mc mi S, memo_ok mc mi S -> st_leaves mc mi ls S = fold_left st_leaf ls S.
+Proof.
+  induction ls as [|l ls IH]; intros mc mi S HM; [reflexivity|].
+  destruct l as [a|i k u|i b|u o|p|]; cbn [st_leaves fold_left];
+    try (apply IH, memo_ok_leaf, HM).
+  - destruct (memo_hit eq_ctor mc (i, k, u)) eqn:E.
+    + destruct mc as [c|]; [|discriminate]. cbn in E. apply eq_ctor_iff in E. subst c.
+      replace (st_leaf S (Lctor i k u)) with S.
+      * apply IH, HM.
+      * destruct S as [sc si su sp sb]. cbn [st_leaf st_ctors st_inds st_insts st_projs st_bad].
+        rewrite ladd_mem_id; [reflexivity|]. apply (proj1 HM). reflexivity.
+    + apply IH. split; [|intros c Ec; apply st_leaf_inds_mono, (proj2 HM), Ec].
+      intros c [= <-]. cbn [st_leaf st_ctors]. apply (ladd_mem_in _ _ eq_ctor_iff).
+  - destruct (memo_hit eq_ind mi (i, b)) eqn:E.
+    + destruct mi as [c|]; [|discriminate]. cbn in E. apply eq_ind_iff in E. subst c.
+      replace (st_leaf S (Lind i b)) with S.
+      * apply IH, HM.
+      * destruct S as [sc si su sp sb]. cbn [st_leaf st_ctors st_inds st_insts st_projs st_bad].
+        rewrite ladd_mem_id; [reflexivity|]. apply (proj2 HM). reflexivity.
+    + apply IH. split; [intros c Ec; apply st_leaf_ctors_mono, (proj1 HM), Ec|].
+      intros c [= <-]. cbn [st_leaf st_inds]. apply (ladd_mem_in _ _ eq_ind_iff).
+Qed.
+
+Lemma st_fold_eq ls S : st_fold ls S = fold_left st_leaf ls S.
+Proof. apply st_leaves_eq. split; intros c E; discriminate. Qed.
 
 Lemma S_ok_fold ls : forall S P, S_ok S P -> S_ok (fold_left st_leaf ls S) (fun x => P x \/ In x ls).
 Proof.
@@ -454,7 +559,7 @@ Lemma closure_step_eq Σ Γ lvl s : closure_step Σ Γ lvl s = closure_step0 Σ 
 Proof.
   unfold closure_step, closure_step0.
   destruct (cs_stack s) as [|[fr [|c cs]] rest]; try reflexivity.
-  destruct (aset_mem akey eqb_latom c (cs_seen s)); [reflexivity|]. cbv zeta. rewrite atom_leaves_eq. reflexivity.
+  destruct (aset_mem akey eqb_latom c (cs_seen s)); [reflexivity|]. cbv zeta. rewrite atom_leaves_eq, st_fold_eq. reflexivity.
 Qed.
 
 Section Closure.
@@ -491,7 +596,7 @@ Record Inv (s : cstate) : Prop := {
 }.
 
 Definition cs0 : cstate :=
-  let ls := lv t in mkcstate EnvMap.empty [] [(None, leaf_kids ls)] (fold_left st_leaf ls st_empty).
+  let ls := lv t in mkcstate aset_empty [] [(None, leaf_kids ls)] (fold_left st_leaf ls st_empty).
 
 Lemma Inv_cs0 : Inv cs0.
 Proof.
@@ -613,7 +718,7 @@ Proof. induction n as [|n IH]; [apply Inv_cs0|cbn; apply Inv_step, IH]. Qed.
 
 Lemma Inv_closure p : Inv (closure p Σ Γ lvl t).
 Proof.
-  unfold closure. rewrite leaves_acc_nil. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
+  unfold closure. rewrite leaves_acc_nil, st_fold_eq. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
   destruct (closure_iter_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
 Qed.
 
@@ -683,7 +788,7 @@ Definition prog_of (Σ : E.global_declarations) (Γ : E.context) (π : policy) (
   let code := trans_at Σ tb lvl π 0 t in
   mklazyprog t Ls tb rd (lazy_mreadings Σ Ls rd) ng (lazy_flags body) body gcode
     (fun g => strip (gcode g)) code
-    (lazy_checks (st_bad S) (cs_done C) ng code gcl).
+    (lazy_checks (st_bad S) (cs_done C) ng code gcl) (lindex_of Ls) eq_refl.
 
 Lemma mk_lazy_prog_eq p Σ Γ π t : mk_lazy_prog p Σ Γ π t = prog_of Σ Γ π t (closure p Σ Γ (front_level Σ) t).
 Proof. reflexivity. Qed.

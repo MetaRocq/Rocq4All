@@ -5,6 +5,7 @@ open Int0
 open MRCompare
 open MSetAVL
 open OrderedType0
+open OrdersAlt
 open PeanoNat
 open ReflectEq
 open Bytestring
@@ -26,82 +27,29 @@ module IdentOT :
   val eq_dec : t -> t -> bool
  end
 
-module DirPathOT :
+module IdentOTOrig :
  sig
-  type t = String.t list
+  type t = String.t
 
-  val compare : t -> t -> comparison
+  val eq_dec : String.t -> String.t -> bool
 
-  val lt__sig_pack : t -> t -> (t * t) * __
-
-  val lt__Signature : t -> t -> (t * t) * __
-
-  val eqb : t -> t -> bool
-
-  val eqb_dec : t -> t -> bool
-
-  val eq_dec : t rocq_EqDec
+  val compare : String.t -> String.t -> String.t rocq_Compare
  end
 
-type modpath =
-| MPfile of dirpath
-| MPbound of dirpath * ident * int
-| MPdot of modpath * ident
-
-type kername = modpath * ident
-
-module ModPathComp :
- sig
-  val mpbound_compare :
-    DirPathOT.t -> String.t -> int -> DirPathOT.t -> String.t -> int ->
-    comparison
-
-  val compare : modpath -> modpath -> comparison
- end
-
-module KernameComp :
- sig
-  type t = kername
-
-  val compare : (modpath * String.t) -> (modpath * String.t) -> comparison
- end
-
-module Kername :
- sig
-  type t = kername
-
-  val compare : (modpath * String.t) -> (modpath * String.t) -> comparison
-
-  module OT :
-   sig
-    type t = KernameComp.t
-
-    val compare : KernameComp.t -> KernameComp.t -> KernameComp.t rocq_Compare
-
-    val eq_dec : KernameComp.t -> KernameComp.t -> bool
-   end
-
-  val eqb : (modpath * String.t) -> (modpath * String.t) -> bool
-
-  val reflect_kername : kername rocq_ReflectEq
-
-  val eq_dec : t -> t -> bool
- end
-
-module KernameMap :
+module IdentMap :
  sig
   module E :
    sig
-    type t = KernameComp.t
+    type t = String.t
 
-    val compare : KernameComp.t -> KernameComp.t -> KernameComp.t rocq_Compare
+    val compare : String.t -> String.t -> String.t rocq_Compare
 
-    val eq_dec : KernameComp.t -> KernameComp.t -> bool
+    val eq_dec : String.t -> String.t -> bool
    end
 
   module Raw :
    sig
-    type key = KernameComp.t
+    type key = String.t
 
     type 'elt tree =
     | Leaf
@@ -123,9 +71,9 @@ module KernameMap :
 
     val is_empty : 'a1 tree -> bool
 
-    val mem : KernameComp.t -> 'a1 tree -> bool
+    val mem : String.t -> 'a1 tree -> bool
 
-    val find : KernameComp.t -> 'a1 tree -> 'a1 option
+    val find : String.t -> 'a1 tree -> 'a1 option
 
     val create : 'a1 tree -> key -> 'a1 -> 'a1 tree -> 'a1 tree
 
@@ -140,7 +88,7 @@ module KernameMap :
 
     val merge : 'a1 tree -> 'a1 tree -> 'a1 tree
 
-    val remove : KernameComp.t -> 'a1 tree -> 'a1 tree
+    val remove : String.t -> 'a1 tree -> 'a1 tree
 
     val join : 'a1 tree -> key -> 'a1 -> 'a1 tree -> 'a1 tree
 
@@ -153,7 +101,7 @@ module KernameMap :
 
     val t_right : 'a1 triple -> 'a1 tree
 
-    val split : KernameComp.t -> 'a1 tree -> 'a1 triple
+    val split : String.t -> 'a1 tree -> 'a1 triple
 
     val concat : 'a1 tree -> 'a1 tree -> 'a1 tree
 
@@ -178,8 +126,8 @@ module KernameMap :
     val cons : 'a1 tree -> 'a1 enumeration -> 'a1 enumeration
 
     val equal_more :
-      ('a1 -> 'a1 -> bool) -> KernameComp.t -> 'a1 -> ('a1 enumeration ->
-      bool) -> 'a1 enumeration -> bool
+      ('a1 -> 'a1 -> bool) -> String.t -> 'a1 -> ('a1 enumeration -> bool) ->
+      'a1 enumeration -> bool
 
     val equal_cont :
       ('a1 -> 'a1 -> bool) -> 'a1 tree -> ('a1 enumeration -> bool) -> 'a1
@@ -209,7 +157,7 @@ module KernameMap :
        sig
         module TO :
          sig
-          type t = KernameComp.t
+          type t = String.t
          end
 
         module IsTO :
@@ -220,11 +168,11 @@ module KernameMap :
          sig
          end
 
-        val eq_dec : KernameComp.t -> KernameComp.t -> bool
+        val eq_dec : String.t -> String.t -> bool
 
-        val lt_dec : KernameComp.t -> KernameComp.t -> bool
+        val lt_dec : String.t -> String.t -> bool
 
-        val eqb : KernameComp.t -> KernameComp.t -> bool
+        val eqb : String.t -> String.t -> bool
        end
 
       module PX :
@@ -233,7 +181,7 @@ module KernameMap :
          sig
           module TO :
            sig
-            type t = KernameComp.t
+            type t = String.t
            end
 
           module IsTO :
@@ -244,11 +192,11 @@ module KernameMap :
            sig
            end
 
-          val eq_dec : KernameComp.t -> KernameComp.t -> bool
+          val eq_dec : String.t -> String.t -> bool
 
-          val lt_dec : KernameComp.t -> KernameComp.t -> bool
+          val lt_dec : String.t -> String.t -> bool
 
-          val eqb : KernameComp.t -> KernameComp.t -> bool
+          val eqb : String.t -> String.t -> bool
          end
        end
 
@@ -258,7 +206,7 @@ module KernameMap :
          sig
           module TO :
            sig
-            type t = KernameComp.t
+            type t = String.t
            end
 
           module IsTO :
@@ -269,11 +217,11 @@ module KernameMap :
            sig
            end
 
-          val eq_dec : KernameComp.t -> KernameComp.t -> bool
+          val eq_dec : String.t -> String.t -> bool
 
-          val lt_dec : KernameComp.t -> KernameComp.t -> bool
+          val lt_dec : String.t -> String.t -> bool
 
-          val eqb : KernameComp.t -> KernameComp.t -> bool
+          val eqb : String.t -> String.t -> bool
          end
 
         module PX :
@@ -282,7 +230,7 @@ module KernameMap :
            sig
             module TO :
              sig
-              type t = KernameComp.t
+              type t = String.t
              end
 
             module IsTO :
@@ -293,17 +241,17 @@ module KernameMap :
              sig
              end
 
-            val eq_dec : KernameComp.t -> KernameComp.t -> bool
+            val eq_dec : String.t -> String.t -> bool
 
-            val lt_dec : KernameComp.t -> KernameComp.t -> bool
+            val lt_dec : String.t -> String.t -> bool
 
-            val eqb : KernameComp.t -> KernameComp.t -> bool
+            val eqb : String.t -> String.t -> bool
            end
          end
 
-        type key = KernameComp.t
+        type key = String.t
 
-        type 'elt t = (KernameComp.t * 'elt) list
+        type 'elt t = (String.t * 'elt) list
 
         val empty : 'a1 t
 
@@ -370,7 +318,7 @@ module KernameMap :
 
   type 'elt t = 'elt bst
 
-  type key = KernameComp.t
+  type key = String.t
 
   val empty : 'a1 t
 
@@ -398,6 +346,68 @@ module KernameMap :
   val fold : (key -> 'a1 -> 'a2 -> 'a2) -> 'a1 t -> 'a2 -> 'a2
 
   val equal : ('a1 -> 'a1 -> bool) -> 'a1 t -> 'a1 t -> bool
+ end
+
+module DirPathOT :
+ sig
+  type t = String.t list
+
+  val compare : t -> t -> comparison
+
+  val lt__sig_pack : t -> t -> (t * t) * __
+
+  val lt__Signature : t -> t -> (t * t) * __
+
+  val eqb : t -> t -> bool
+
+  val eqb_dec : t -> t -> bool
+
+  val eq_dec : t rocq_EqDec
+ end
+
+type modpath =
+| MPfile of dirpath
+| MPbound of dirpath * ident * int
+| MPdot of modpath * ident
+
+type kername = modpath * ident
+
+module ModPathComp :
+ sig
+  val mpbound_compare :
+    DirPathOT.t -> String.t -> int -> DirPathOT.t -> String.t -> int ->
+    comparison
+
+  val compare : modpath -> modpath -> comparison
+ end
+
+module KernameComp :
+ sig
+  type t = kername
+
+  val compare : (modpath * String.t) -> (modpath * String.t) -> comparison
+ end
+
+module Kername :
+ sig
+  type t = kername
+
+  val compare : (modpath * String.t) -> (modpath * String.t) -> comparison
+
+  module OT :
+   sig
+    type t = KernameComp.t
+
+    val compare : KernameComp.t -> KernameComp.t -> KernameComp.t rocq_Compare
+
+    val eq_dec : KernameComp.t -> KernameComp.t -> bool
+   end
+
+  val eqb : (modpath * String.t) -> (modpath * String.t) -> bool
+
+  val reflect_kername : kername rocq_ReflectEq
+
+  val eq_dec : t -> t -> bool
  end
 
 module KernameSet :

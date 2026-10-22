@@ -3,7 +3,9 @@
 #   ./run.sh OUT.tsv [REPS] [TIMEOUT_S] [SIDES]      (after ./build_harness.sh)
 # One process per (row, side), under `timeout`; a row that does not finish
 # is logged as "timeout".  `uptime` is logged before every row.  ROWS='a|b'
-# keeps only those rows.
+# keeps only those rows.  GC: the harness runs under Rocq's GC policy by
+# default (WP-KP item 0); ROCQGC=0 gives OCaml's defaults, the setting of
+# every results/*.tsv written before WP-KP.  The header records which.
 set -uo pipefail
 cd "$(dirname "$0")"
 OUT=${1:?output file}
@@ -16,6 +18,7 @@ ulimit -s unlimited
 : > "$OUT"
 echo "# $(date -Is) host=$(hostname) reps=$REPS timeout=${TO}s sides=$SIDES" >> "$OUT"
 echo "# commit $(git rev-parse --short HEAD) $(git status --porcelain | wc -l) dirty" >> "$OUT"
+if [ "${ROCQGC:-}" = 0 ]; then echo "# gc: OCaml defaults (ROCQGC=0)" >> "$OUT"; else echo "# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)" >> "$OUT"; fi
 for row in $($H list); do
   if [ -n "${ROWS:-}" ] && ! [[ "$row" =~ ^(${ROWS})$ ]]; then continue; fi
   echo "# uptime $row: $(uptime)" >> "$OUT"

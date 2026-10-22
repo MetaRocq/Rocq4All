@@ -31,8 +31,21 @@
      usage        3
    --reprint prints INPUT back in its own dialect (to OUTPUT, or stdout),
    exit 0, or PARSE ERROR (2).  --bisect, on REJECT by the checker, reports
-   the first declaration whose prefix the checker rejects. *)
+   the first declaration whose prefix the checker rejects.
+   GC policy (WP-KP item 0): before anything else the shell sets Rocq's
+   own GC policy (rocq's sysinit/coqinit.ml [set_gc_policy]: a 32 Mword
+   minor heap, space_overhead 120), unless OCAMLRUNPARAM is set (then the
+   runtime's values are kept, as in coqinit.ml [init_gc]).  It is the same
+   for all engines and only a runtime setting: it changes no value the
+   extracted code computes, so it adds nothing to what is trusted. *)
 open TemplateExportPipeline
+
+(* Rocq's [Coqinit.set_gc_policy] / [init_gc] (sysinit/coqinit.ml). *)
+let set_gc_policy () =
+  if Sys.getenv_opt "OCAMLRUNPARAM" = None then
+    Gc.set { (Gc.get ()) with
+             Gc.minor_heap_size = 32*1024*1024 (* 32 Mwords = 256 MB *)
+           ; Gc.space_overhead = 120 }
 
 let usage () =
   prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--engine=old|lazy|eager] [--bisect] [--reprint] INPUT [OUTPUT]\n\
@@ -149,6 +162,7 @@ let run o input output =
   | CheckParseError -> verdict "PARSE ERROR" 2
 
 let () =
+  set_gc_policy ();
   let o, input, output = parse_args () in
   Stdlib.List.iter (fun v ->
       if Sys.getenv_opt v <> None then

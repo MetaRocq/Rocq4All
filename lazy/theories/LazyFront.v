@@ -144,12 +144,39 @@ Fixpoint eqb_meta (m m' : list (aname * nat)) : bool :=
   | _, _ => false
   end.
 
+(** Equalities of names (WP-KP item 1a): the front end's lookups end
+    in a successful equality test (the bucket's), which walks the whole
+    name; [Kername.eqb] decides it through [Kername.compare]
+    ([compare_cont], [reflect_prod] on pairs).  These test the same
+    equality directly: the ident, the module path, string by string
+    ([String.eqb]), then for an inductive its index first. *)
+Fixpoint eqb_dirpath (d d' : list ident) : bool :=
+  match d, d' with
+  | [], [] => true
+  | x :: d, y :: d' => String.eqb x y && eqb_dirpath d d'
+  | _, _ => false
+  end.
+
+Fixpoint eqb_modpath (mp mp' : modpath) : bool :=
+  match mp, mp' with
+  | MPfile dp, MPfile dp' => eqb_dirpath dp dp'
+  | MPbound dp id k, MPbound dp' id' k' => String.eqb id id' && Nat.eqb k k' && eqb_dirpath dp dp'
+  | MPdot mp id, MPdot mp' id' => String.eqb id id' && eqb_modpath mp mp'
+  | _, _ => false
+  end.
+
+Definition eqb_kn (kn kn' : kername) : bool :=
+  String.eqb (snd kn) (snd kn') && eqb_modpath (fst kn) (fst kn').
+
+Definition eqb_ind (i i' : inductive) : bool :=
+  Nat.eqb (inductive_ind i) (inductive_ind i') && eqb_kn (inductive_mind i) (inductive_mind i').
+
 Definition eqb_latom (a b : latom) : bool :=
   match a, b with
   | AHyp j, AHyp j' => Nat.eqb j j'
   | ASort s, ASort s' => eqb s s'
-  | AConst c u, AConst c' u' => eqb c c' && eqb u u'
-  | AInd i u, AInd i' u' => eqb i i' && eqb u u'
+  | AConst c u, AConst c' u' => eqb_kn c c' && eqb u u'
+  | AInd i u, AInd i' u' => eqb_ind i i' && eqb u u'
   | ACofix m i, ACofix m' i' => Nat.eqb i i' && eqb_meta m m'
   | AHole, AHole => true
   | _, _ => false
@@ -367,16 +394,20 @@ Record tables : Type := mktables {
 }.
 
 Definition ckey (x : inductive * nat * Instance.t) : kername := let '(i, _, _) := x in inductive_mind i.
+(** The equalities test the cheap discriminating component first (WP-KP
+    item 1a): a bucket holds the entries whose names share an ident, so
+    the name usually agrees and is compared last. *)
 Definition eq_ctor (x y : inductive * nat * Instance.t) : bool :=
-  let '(i, k, u) := x in let '(i', k', u') := y in eqb i i' && Nat.eqb k k' && eqb u u'.
+  let '(i, k, u) := x in let '(i', k', u') := y in Nat.eqb k k' && eqb_ind i i' && eqb u u'.
 Definition ikey (x : inductive * bool) : kername := inductive_mind (fst x).
-Definition eq_ind (x y : inductive * bool) : bool := eqb (fst x) (fst y) && Bool.eqb (snd x) (snd y).
+Definition eq_ind (x y : inductive * bool) : bool := Bool.eqb (snd x) (snd y) && eqb_ind (fst x) (fst y).
 Definition ukey (x : Instance.t * option nat) : kername := (MPfile [], ""%bs).
 Definition eq_onat (o o' : option nat) : bool :=
   match o, o' with Some n, Some n' => Nat.eqb n n' | None, None => true | _, _ => false end.
 Definition eq_inst (x y : Instance.t * option nat) : bool := eqb (fst x) (fst y) && eq_onat (snd x) (snd y).
 Definition pkey (p : projection) : kername := inductive_mind (proj_ind p).
-Definition eq_proj (p q : projection) : bool := eqb p q.
+Definition eq_proj (p q : projection) : bool :=
+  Nat.eqb (proj_arg p) (proj_arg q) && Nat.eqb (proj_npars p) (proj_npars q) && eqb_ind (proj_ind p) (proj_ind q).
 
 (** The non-atom leaves, deduplicated (a list and its set per kind), and
     whether a declined leaf was met. *)
@@ -389,7 +420,7 @@ Record lstate : Type := mklstate {
 }.
 
 Definition st_empty : lstate :=
-  mklstate ([], EnvMap.empty) ([], EnvMap.empty) ([], EnvMap.empty) ([], EnvMap.empty) false.
+  mklstate ([], aset_empty) ([], aset_empty) ([], aset_empty) ([], aset_empty) false.
 
 Definition st_leaf (S : lstate) (l : leaf) : lstate :=
   match l with
@@ -400,6 +431,30 @@ Definition st_leaf (S : lstate) (l : leaf) : lstate :=
   | Lproj p => mklstate (st_ctors S) (st_inds S) (st_insts S) (ladd pkey eq_proj p (st_projs S)) (st_bad S)
   | Lbad => mklstate (st_ctors S) (st_inds S) (st_insts S) (st_projs S) true
   end.
+
+(** [fold_left st_leaf] with a one-entry memo per kind (WP-KP item 1b):
+    a constructor (an inductive) equal to the last one met is skipped,
+    since [st_leaf] of a member is the identity ([ladd]); the memo test
+    replaces the set's lookup.  Equal to [fold_left st_leaf]
+    ([LazyFrontFacts.st_fold_eq]).  The leaves of a term meet the same
+    constructor and inductive in runs (numerals, lists, vectors). *)
+Definition memo_hit {A} (eqa : A -> A -> bool) (m : option A) (x : A) : bool :=
+  match m with Some y => eqa y x | None => false end.
+
+Fixpoint st_leaves (mc : option (inductive * nat * Instance.t)) (mi : option (inductive * bool))
+    (ls : list leaf) (S : lstate) : lstate :=
+  match ls with
+  | [] => S
+  | Lctor i k u :: ls' =>
+      if memo_hit eq_ctor mc (i, k, u) then st_leaves mc mi ls' S
+      else st_leaves (Some (i, k, u)) mi ls' (st_leaf S (Lctor i k u))
+  | Lind i b :: ls' =>
+      if memo_hit eq_ind mi (i, b) then st_leaves mc mi ls' S
+      else st_leaves mc (Some (i, b)) ls' (st_leaf S (Lind i b))
+  | l :: ls' => st_leaves mc mi ls' (st_leaf S l)
+  end.
+
+Definition st_fold (ls : list leaf) (S : lstate) : lstate := st_leaves None None ls S.
 
 Definition leaf_atoms (ls : list leaf) : list latom :=
   flat_map (fun l => match l with Latom a => [a] | _ => [] end) ls.
@@ -413,6 +468,24 @@ Record lists : Type := mklists {
   l_insts : list (Instance.t * option nat);
   l_projs : list projection
 }.
+
+(** The indexes of the lists (WP-KP item 1c): the membership tests of
+    [inject] ([VGInject.memb_at]) read them, where they scanned the lists. *)
+Record lindex : Type := mklindex {
+  ix_atoms : index latom;
+  ix_ctors : index (inductive * nat * Instance.t);
+  ix_inds  : index (inductive * bool);
+  ix_insts : index (Instance.t * option nat);
+  ix_projs : index projection
+}.
+
+Definition lindex_of (Ls : lists) : lindex :=
+  mklindex (idx_of akey (l_atoms Ls)) (idx_of ckey (l_ctors Ls)) (idx_of ikey (l_inds Ls))
+           (idx_of ukey (l_insts Ls)) (idx_of pkey (l_projs Ls)).
+
+(** Membership through an index: [true] iff [idx_find] finds [x]. *)
+Definition ix_has {A} (key : A -> kername) (eqa : A -> A -> bool) (m : index A) (x : A) : bool :=
+  match idx_find key eqa m x with Some _ => true | None => false end.
 
 Definition find_or {A} (key : A -> kername) (eqa : A -> A -> bool) (m : index A) (x : A) (d : nat) : nat :=
   match idx_find key eqa m x with Some i => i | None => d end.
@@ -752,7 +825,7 @@ Definition closure_step (s : cstate) : cstate :=
         let ls := atom_leaves c b in
         mkcstate (aset_add akey c (cs_seen s)) (cs_out s)
                  ((Some (c, b), atom_kids Σ c ls) :: (fr, cs) :: rest)
-                 (fold_left st_leaf ls (cs_st s))
+                 (st_fold ls (cs_st s))
   end.
 
 End Closure.
@@ -788,7 +861,7 @@ Fixpoint closure_iter {A} (done : A -> bool) (f : A -> A) (n : nat) (s : A) : A 
 
 Definition closure (n : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
   let ls := leaves_acc lvl Σ 0 t [] in
-  let s0 := mkcstate EnvMap.empty [] [(None, leaf_kids ls)] (fold_left st_leaf ls st_empty) in
+  let s0 := mkcstate aset_empty [] [(None, leaf_kids ls)] (st_fold ls st_empty) in
   if cs_done s0 then s0 else closure_iter cs_done (closure_step Σ Γ lvl) n s0.
 
 (** ** 8. The program and the front end *)
@@ -805,7 +878,9 @@ Record lazy_prog : Type := mklazyprog {
   lp_gcode : nat -> il;           (** its code (with laziness markers), [Irel 0] if none *)
   lp_glob  : nat -> il;           (** the calculus's δ table: [strip] of the code *)
   lp_code  : il;                  (** the goal's code *)
-  lp_ok    : bool                 (** [lazy_checks]'s answer *)
+  lp_ok    : bool;                (** [lazy_checks]'s answer *)
+  lp_ix    : lindex;              (** the lists' indexes (WP-KP item 1c) *)
+  lp_ix_eq : lp_ix = lindex_of lp_lists  (** erased; pins [lp_ix] *)
 }.
 
 Definition lazy_flags (body : nat -> option T.term) : flags :=
@@ -845,7 +920,7 @@ Definition mk_lazy_prog (n : nat) (Σ : E.global_declarations) (Γ : E.context) 
   let code := trans_at Σ tb lvl π 0 t in
   mklazyprog t Ls tb rd (lazy_mreadings Σ Ls rd) ng (lazy_flags body) body gcode
     (fun g => strip (gcode g)) code
-    (lazy_checks (st_bad S) (cs_done C) ng code gcl).
+    (lazy_checks (st_bad S) (cs_done C) ng code gcl) (lindex_of Ls) eq_refl.
 
 (** The front end: [None] means declined (an untyped shape, an
     ill-formed environment, or the closure bound). *)

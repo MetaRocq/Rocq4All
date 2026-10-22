@@ -1,0 +1,162 @@
+# 2026-10-22T18:28:52+02:00 host=zbook reps=1 timeout=120s sides=vlazy veager
+# commit 159ad7155 44 dirty
+# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)
+# uptime applications_8:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+applications_8	vlazy	true	1	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	47.8	true	0.000	0.000	0.000
+applications_8	veager	true	1	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	49.7	true	0.000	0.000	0.000
+# uptime applications_16:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+applications_16	vlazy	true	1	0.001	0.001	0.001	0	0.000	0.000	0.000	0	0	0.0	49.3	true	0.000	0.000	0.000
+applications_16	veager	true	1	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	48.1	true	0.000	0.000	0.000
+# uptime applications_32:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+applications_32	vlazy	true	1	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	49.1	true	0.000	0.000	0.000
+applications_32	veager	true	1	0.001	0.001	0.001	0	0.000	0.000	0.000	0	0	0.0	47.0	true	0.000	0.000	0.000
+# uptime applications_64:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+applications_64	vlazy	true	1	0.003	0.003	0.003	0	0.000	0.000	0.000	0	0	0.0	49.6	true	0.000	0.000	0.000
+applications_64	veager	true	1	0.001	0.001	0.001	0	0.000	0.000	0.000	0	0	0.0	47.3	true	0.000	0.000	0.000
+# uptime product_refutation_16:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+product_refutation_16	vlazy	false	1	0.038	0.038	0.038	1	0.024	0.011	0.000	0	0	0.1	47.5	false	0.000	0.000	0.000
+product_refutation_16	veager	false	1	0.038	0.038	0.038	1	0.023	0.012	0.000	0	0	0.1	48.8	false	0.000	0.000	0.000
+# uptime product_refutation_32:  18:28:52 up 16 days,  7:03,  1 user,  load average: 4,12, 5,03, 5,64
+product_refutation_32	vlazy	false	1	0.052	0.052	0.052	1	0.027	0.017	0.000	0	0	0.1	47.2	false	0.000	0.000	0.000
+product_refutation_32	veager	false	1	0.065	0.065	0.065	1	0.037	0.019	0.000	0	0	0.1	47.7	false	0.000	0.000	0.000
+# uptime product_refutation_64:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+product_refutation_64	vlazy	false	1	0.094	0.094	0.094	1	0.036	0.030	0.000	0	0	0.2	49.2	false	0.000	0.000	0.000
+product_refutation_64	veager	false	1	0.097	0.097	0.097	1	0.038	0.033	0.000	0	0	0.2	47.3	false	0.000	0.000	0.000
+# uptime guarded_fix_8:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+guarded_fix_8	vlazy	true	1	0.054	0.054	0.054	1	0.037	0.017	0.000	0	0	0.1	47.6	true	0.000	0.000	0.000
+guarded_fix_8	veager	true	1	0.054	0.054	0.054	1	0.037	0.016	0.000	0	0	0.1	49.6	true	0.000	0.000	0.000
+# uptime guarded_fix_16:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+guarded_fix_16	vlazy	true	1	0.060	0.060	0.060	1	0.041	0.018	0.000	0	0	0.1	48.9	true	0.000	0.000	0.000
+guarded_fix_16	veager	true	1	0.062	0.062	0.062	1	0.042	0.019	0.000	0	0	0.1	49.8	true	0.000	0.000	0.000
+# uptime guarded_fix_32:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+guarded_fix_32	vlazy	true	1	0.136	0.136	0.136	1	0.087	0.047	0.000	0	0	0.2	47.5	true	0.000	0.000	0.000
+guarded_fix_32	veager	true	1	0.073	0.073	0.073	1	0.050	0.022	0.000	0	0	0.2	49.4	true	0.000	0.000	0.000
+# uptime cofix_observations_8:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+cofix_observations_8	vlazy	true	1	0.054	0.054	0.054	1	0.036	0.017	0.000	0	0	0.1	47.7	true	0.000	0.000	0.000
+cofix_observations_8	veager	true	1	0.055	0.055	0.055	1	0.038	0.016	0.000	0	0	0.1	48.8	true	0.000	0.000	0.000
+# uptime cofix_observations_16:  18:28:53 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+cofix_observations_16	vlazy	true	1	0.059	0.059	0.059	1	0.036	0.022	0.000	0	0	0.1	47.7	true	0.000	0.000	0.000
+cofix_observations_16	veager	true	1	0.061	0.061	0.061	1	0.039	0.021	0.000	0	0	0.1	49.7	true	0.000	0.000	0.000
+# uptime cofix_observations_32:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+cofix_observations_32	vlazy	true	1	0.076	0.076	0.076	1	0.038	0.037	0.000	0	0	0.2	47.7	true	0.000	0.000	0.000
+cofix_observations_32	veager	true	1	0.076	0.076	0.076	1	0.038	0.037	0.000	0	0	0.2	47.7	true	0.000	0.000	0.000
+# uptime beta_8:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+beta_8	vlazy	true	1	0.003	0.003	0.003	0	0.000	0.000	0.000	0	0	0.0	47.8	true	0.000	0.000	0.000
+beta_8	veager	true	1	0.002	0.002	0.002	0	0.000	0.000	0.000	0	0	0.0	49.5	true	0.000	0.000	0.000
+# uptime beta_16:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+beta_16	vlazy	true	1	0.004	0.004	0.004	0	0.000	0.000	0.000	0	0	0.0	48.0	true	0.000	0.000	0.000
+beta_16	veager	true	1	0.004	0.004	0.004	0	0.000	0.000	0.000	0	0	0.0	49.1	true	0.000	0.000	0.000
+# uptime beta_32:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+beta_32	vlazy	true	1	0.011	0.011	0.011	0	0.000	0.000	0.000	0	0	0.0	49.4	true	0.000	0.000	0.000
+beta_32	veager	true	1	0.013	0.013	0.013	0	0.000	0.000	0.000	0	0	0.0	49.0	true	0.000	0.000	0.000
+# uptime beta_64:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+beta_64	vlazy	true	1	0.043	0.043	0.043	0	0.000	0.000	0.000	0	0	0.2	47.5	true	0.000	0.000	0.000
+beta_64	veager	true	1	0.068	0.068	0.068	0	0.000	0.000	0.000	0	0	0.2	47.4	true	0.000	0.000	0.000
+# uptime mul30:  18:28:54 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+mul30	vlazy	true	1	1.520	1.520	1.520	1	0.752	0.767	0.000	0	0	4.2	52.9	true	0.000	0.000	0.000
+mul30	veager	true	1	1.538	1.538	1.538	1	0.832	0.704	0.000	0	0	4.2	52.8	true	0.000	0.000	0.000
+# uptime mul100:  18:28:55 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+mul100	vlazy	true	1	17.498	17.498	17.498	1	8.611	8.884	0.000	0	0	45.8	91.9	true	0.000	0.000	0.000
+mul100	veager	true	1	16.460	16.460	16.460	1	8.002	8.455	0.000	0	0	45.3	91.7	true	0.000	0.000	0.000
+# uptime fold200:  18:28:55 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+fold200	vlazy	true	1	510.124	510.124	510.124	1	15.510	494.610	0.000	0	0	922.5	667.3	true	0.000	0.000	0.000
+fold200	veager	true	1	501.986	501.986	501.986	1	14.668	487.315	0.000	0	0	909.2	667.2	true	0.000	0.000	0.000
+# uptime rev1000:  18:28:58 up 16 days,  7:03,  1 user,  load average: 4,19, 5,03, 5,64
+rev1000	vlazy	true	1	240.666	240.666	240.666	1	1.311	239.352	0.000	0	0	354.8	470.8	true	0.000	0.000	0.000
+rev1000	veager	true	1	238.419	238.419	238.419	1	1.321	237.094	0.000	0	0	354.7	470.8	true	0.000	0.000	0.000
+# uptime map200:  18:28:59 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+map200	vlazy	true	1	20.323	20.323	20.323	1	6.933	13.389	0.000	0	0	82.2	130.3	true	0.000	0.000	0.000
+map200	veager	true	1	19.113	19.113	19.113	1	6.901	12.211	0.000	0	0	80.9	128.1	true	0.000	0.000	0.000
+# uptime fold10_delta:  18:28:59 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+fold10_delta	vlazy	true	1	0.222	0.222	0.222	1	0.141	0.079	0.000	0	0	0.5	47.5	true	0.000	0.000	0.000
+fold10_delta	veager	true	1	0.208	0.208	0.208	1	0.136	0.071	0.000	0	0	0.5	48.0	true	0.000	0.000	0.000
+# uptime open_mul:  18:28:59 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+open_mul	vlazy	none	1	0.168	0.168	0.168	1	0.148	0.017	0.000	0	1	0.5	49.0	true	0.000	0.000	0.000
+open_mul	veager	none	1	0.165	0.165	0.165	1	0.149	0.014	0.000	0	1	0.5	50.2	true	0.000	0.000	0.000
+# uptime A1_fin_proofs:  18:28:59 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+A1_fin_proofs	vlazy	true	1	20.965	20.965	20.965	1	5.907	15.057	0.000	0	0	78.7	125.5	true	0.000	0.000	0.000
+A1_fin_proofs	veager	true	1	19.747	19.747	19.747	1	5.842	13.903	0.000	0	0	77.7	127.2	true	0.000	0.000	0.000
+# uptime A2_fin_proj:  18:29:00 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+A2_fin_proj	vlazy	true	1	5.250	5.250	5.250	1	1.472	3.777	0.000	0	0	19.6	65.7	true	0.000	0.000	0.000
+A2_fin_proj	veager	true	1	5.156	5.156	5.156	1	1.470	3.683	0.000	0	0	19.4	66.3	true	0.000	0.000	0.000
+# uptime A3_fin_free:  18:29:00 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+A3_fin_free	vlazy	true	1	4.766	4.766	4.766	1	1.282	3.481	0.000	0	0	18.7	65.5	true	0.000	0.000	0.000
+A3_fin_free	veager	true	1	4.311	4.311	4.311	1	1.268	3.042	0.000	0	0	18.5	66.7	true	0.000	0.000	0.000
+# uptime B1_search_proofs:  18:29:00 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+B1_search_proofs	vlazy	true	1	16.502	16.502	16.502	1	4.705	11.795	0.000	0	0	58.3	105.8	true	0.000	0.000	0.000
+B1_search_proofs	veager	true	1	16.457	16.457	16.457	1	4.756	11.697	0.000	0	0	57.5	103.9	true	0.000	0.000	0.000
+# uptime B3_search_free:  18:29:00 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+B3_search_free	vlazy	true	1	6.491	6.491	6.491	1	0.422	6.068	0.000	0	0	22.0	73.1	true	0.000	0.000	0.000
+B3_search_free	veager	true	1	6.326	6.326	6.326	1	0.420	5.905	0.000	0	0	22.0	68.2	true	0.000	0.000	0.000
+# uptime C1_gcd_wf:  18:29:00 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+C1_gcd_wf	vlazy	true	1	10.602	10.602	10.602	1	8.581	2.019	0.000	0	0	20.7	67.5	true	0.000	0.000	0.000
+C1_gcd_wf	veager	true	1	10.682	10.682	10.682	1	8.697	1.983	0.000	0	0	20.6	71.2	true	0.000	0.000	0.000
+# uptime C2_vrev:  18:29:01 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+C2_vrev	vlazy	true	1	4.437	4.437	4.437	1	1.289	3.145	0.000	0	0	17.7	64.1	true	0.000	0.000	0.000
+C2_vrev	veager	true	1	4.257	4.257	4.257	1	1.245	3.010	0.000	0	0	17.5	63.7	true	0.000	0.000	0.000
+# uptime D_pfilter:  18:29:01 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+D_pfilter	vlazy	true	1	5.571	5.571	5.571	1	0.418	5.152	0.000	0	0	20.8	68.4	true	0.000	0.000	0.000
+D_pfilter	veager	true	1	5.105	5.105	5.105	1	0.417	4.687	0.000	0	0	18.6	65.6	true	0.000	0.000	0.000
+# uptime E2_tauto:  18:29:01 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+E2_tauto	vlazy	true	1	0.714	0.714	0.714	1	0.270	0.441	0.000	0	0	1.9	48.0	true	0.000	0.000	0.000
+E2_tauto	veager	true	1	0.652	0.652	0.652	1	0.243	0.408	0.000	0	0	1.9	47.9	true	0.000	0.000	0.000
+# uptime kchain20k:  18:29:01 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+kchain20k	vlazy	true	1	19.529	19.529	19.529	1	10.959	8.569	0.000	0	0	52.3	99.6	true	0.000	0.000	0.000
+kchain20k	veager	true	1	19.337	19.337	19.337	1	10.785	8.551	0.000	0	0	52.3	103.1	true	0.000	0.000	0.000
+# uptime kchain100k:  18:29:01 up 16 days,  7:03,  1 user,  load average: 4,34, 5,05, 5,64
+kchain100k	vlazy	true	1	285.642	285.642	285.642	1	63.939	221.701	0.000	0	0	261.0	391.2	true	0.000	0.000	0.000
+kchain100k	veager	true	1	271.925	271.925	271.925	1	61.591	210.332	0.000	0	0	261.0	391.2	true	0.000	0.000	0.000
+# uptime fold_Nadd:  18:29:03 up 16 days,  7:03,  1 user,  load average: 4,39, 5,05, 5,64
+fold_Nadd	vlazy	timeout
+fold_Nadd	veager	true	1	32.856	32.856	32.856	1	11.865	20.990	0.000	0	0	79.6	128.9	true	0.000	0.000	0.000
+# uptime church_mul:  18:31:04 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+church_mul	vlazy	true	1	18.096	18.096	18.096	1	8.289	9.805	0.000	0	0	43.9	90.3	true	0.000	0.000	0.000
+church_mul	veager	true	1	17.527	17.527	17.527	1	8.443	9.083	0.000	0	0	43.3	91.9	true	0.000	0.000	0.000
+# uptime church_exp:  18:31:04 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+church_exp	vlazy	true	1	38.913	38.913	38.913	1	12.992	25.920	0.000	0	0	106.0	154.8	true	0.000	0.000	0.000
+church_exp	veager	true	1	36.143	36.143	36.143	1	13.273	22.869	0.000	0	0	94.5	145.5	true	0.000	0.000	0.000
+# uptime dead_arg:  18:31:05 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+dead_arg	vlazy	true	1	0.090	0.090	0.090	1	0.068	0.019	0.000	0	0	0.1	49.2	true	0.000	0.000	0.000
+dead_arg	veager	true	1	0.094	0.094	0.094	1	0.071	0.020	0.000	0	0	0.1	48.5	true	0.000	0.000	0.000
+# uptime shared_let:  18:31:05 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+shared_let	vlazy	true	1	38.672	38.672	38.672	1	17.155	21.504	0.000	0	0	97.7	146.4	true	0.000	0.000	0.000
+shared_let	veager	true	1	38.866	38.866	38.866	1	17.778	21.073	0.000	0	0	90.2	138.7	true	0.000	0.000	0.000
+# uptime open_add:  18:31:05 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+open_add	vlazy	true	1	8.745	8.745	8.745	1	4.009	4.730	0.000	0	0	23.6	71.8	true	0.000	0.000	0.000
+open_add	veager	none	1	4.095	4.095	4.095	1	4.082	0.010	0.000	0	1	4.0	50.3	true	0.000	0.000	0.000
+# uptime mr_string_of_kername:  18:31:05 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+mr_string_of_kername	vlazy	true	1	1.578	1.578	1.578	1	1.472	0.105	0.000	0	0	2.0	47.9	true	0.000	0.000	0.000
+mr_string_of_kername	veager	true	1	1.559	1.559	1.559	1	1.467	0.091	0.000	0	0	2.0	50.4	true	0.000	0.000	0.000
+# uptime mr_string_of_nat:  18:31:06 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+mr_string_of_nat	vlazy	true	1	1.803	1.803	1.803	1	1.323	0.479	0.000	0	0	4.0	50.2	true	0.000	0.000	0.000
+mr_string_of_nat	veager	true	1	1.790	1.790	1.790	1	1.335	0.454	0.000	0	0	4.0	50.4	true	0.000	0.000	0.000
+# uptime add200:  18:31:06 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+add200	vlazy	true	1	0.820	0.820	0.820	1	0.487	0.332	0.000	0	0	2.1	49.7	true	0.000	0.000	0.000
+add200	veager	true	1	0.778	0.778	0.778	1	0.483	0.294	0.000	0	0	2.1	49.7	true	0.000	0.000	0.000
+# uptime rev10:  18:31:06 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+rev10	vlazy	true	1	0.201	0.201	0.201	1	0.118	0.080	0.000	0	0	0.5	50.1	true	0.000	0.000	0.000
+rev10	veager	true	1	0.187	0.187	0.187	1	0.112	0.073	0.000	0	0	0.5	48.1	true	0.000	0.000	0.000
+# uptime fact8:  18:31:06 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+fact8	vlazy	true	1	79.320	79.320	79.320	1	35.028	44.289	0.000	0	0	187.2	233.6	true	0.000	0.000	0.000
+fact8	veager	true	1	83.783	83.783	83.783	1	40.229	43.550	0.000	0	0	185.0	232.2	true	0.000	0.000	0.000
+# uptime zmul:  18:31:07 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+zmul	vlazy	true	1	0.166	0.166	0.166	1	0.107	0.058	0.000	0	0	0.4	49.1	true	0.000	0.000	0.000
+zmul	veager	true	1	0.168	0.168	0.168	1	0.112	0.054	0.000	0	0	0.3	49.9	true	0.000	0.000	0.000
+# uptime ack23:  18:31:07 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+ack23	vlazy	true	1	0.080	0.080	0.080	1	0.050	0.029	0.000	0	0	0.1	47.8	true	0.000	0.000	0.000
+ack23	veager	true	1	0.075	0.075	0.075	1	0.049	0.025	0.000	0	0	0.1	49.1	true	0.000	0.000	0.000
+# uptime share_beta:  18:31:07 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+share_beta	vlazy	true	1	2.658	2.658	2.658	1	1.242	1.411	0.000	0	0	7.3	54.4	true	0.000	0.000	0.000
+share_beta	veager	true	1	2.485	2.485	2.485	1	1.229	1.252	0.000	0	0	6.7	54.4	true	0.000	0.000	0.000
+# uptime mul30_neq:  18:31:07 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+mul30_neq	vlazy	false	1	1.686	1.686	1.686	1	0.766	0.917	0.000	0	0	4.5	52.9	false	0.000	0.000	0.000
+mul30_neq	veager	false	1	1.586	1.586	1.586	1	0.823	0.762	0.000	0	0	4.4	51.9	false	0.000	0.000	0.000
+# uptime fact8_neq:  18:31:07 up 16 days,  7:06,  1 user,  load average: 23,05, 9,95, 7,24
+fact8_neq	vlazy	false	1	88.281	88.281	88.281	1	36.396	51.883	0.000	0	0	197.3	244.3	false	0.000	0.000	0.000
+fact8_neq	veager	false	1	87.410	87.410	87.410	1	36.311	51.095	0.000	0	0	195.2	245.4	false	0.000	0.000	0.000
+# uptime undecided_var:  18:31:08 up 16 days,  7:06,  1 user,  load average: 21,85, 9,92, 7,24
+undecided_var	vlazy	none	1	0.033	0.033	0.033	0	0.030	0.000	0.000	1	0	0.0	47.5	none	0.000	0.000	0.000
+undecided_var	veager	none	1	0.033	0.033	0.033	0	0.030	0.000	0.000	1	0	0.0	49.0	none	0.000	0.000	0.000
+# uptime undecided_fuel:  18:31:08 up 16 days,  7:06,  1 user,  load average: 21,85, 9,92, 7,24
+undecided_fuel	vlazy	none	1	8.306	8.306	8.306	1	8.287	0.017	0.000	0	1	8.1	59.3	none	0.000	0.000	0.000
+undecided_fuel	veager	none	1	8.559	8.559	8.559	1	8.532	0.024	0.000	0	1	8.1	54.1	none	0.000	0.000	0.000

@@ -43,7 +43,8 @@
    allocated (Gc.allocated_bytes).  One untimed warm-up run, then REPS
    (default 7) timed runs; the median is reported.  A warm-up longer than
    5 s (30 s) reduces REPS to 3 (to 1, the warm-up itself is then the
-   measurement; n is printed).  The peak RSS (VmHWM) is the process's. *)
+   measurement; n is printed).  The peak RSS (VmHWM) is the process's.
+   GC: Rocq's policy by default, ROCQGC=0 for OCaml's defaults (below). *)
 
 let now () = Unix.gettimeofday ()
 
@@ -209,13 +210,16 @@ let one side p fuel =
   let a1 = Gc.allocated_bytes () in
   (v, t1 -. t0, a1 -. a0, st)
 
-(* WP-V1: ROCQGC=1 runs under Rocq's own GC policy (sysinit/coqinit.ml
-   [set_gc_policy]: a 32 Mword minor heap, space_overhead 120), the
-   setting a kernel-side driver runs in; unset: OCaml's defaults (B2). *)
+(* GC policy.  Default (WP-KP item 0): Rocq's own policy (sysinit/coqinit.ml
+   [set_gc_policy]: a 32 Mword minor heap, space_overhead 120), the setting
+   the kernel's conversion and the pipeline's checker.exe (pipeline/main.ml)
+   run in.  ROCQGC=0: OCaml's defaults (256 KB minor heap), the setting of
+   every bench number before WP-KP (WP-V1's ROCQGC=1 opted in; it is now
+   the default and ROCQGC=1 is accepted as a no-op). *)
 let () =
   match Sys.getenv_opt "ROCQGC" with
-  | Some "1" -> Gc.set { (Gc.get ()) with Gc.minor_heap_size = 32*1024*1024; Gc.space_overhead = 120 }
-  | _ -> ()
+  | Some "0" -> ()
+  | _ -> Gc.set { (Gc.get ()) with Gc.minor_heap_size = 32*1024*1024; Gc.space_overhead = 120 }
 
 let () =
   match Array.to_list Sys.argv with
@@ -256,4 +260,19 @@ let () =
       let v = ref None in
       for _ = 1 to int_of_string n do v := run_side side p fuel st done;
       print_endline (verdict !v)
-  | _ -> prerr_endline "usage: harness list | harness run ROW SIDE [REPS] | harness prof ROW SIDE N"; exit 2
+  | [_; "profload"; row; side; n] ->
+      (* for perf (WP-KP): N loads only (vlazy / veager's load), no run *)
+      let p = try List.assoc row rows with Not_found -> failwith ("unknown row " ^ row) in
+      let fuel = match p.BenchProblems.pb_fuel with Some f -> f | None -> default_fuel in
+      let load () = match side with
+        | "vlazy" -> BenchAll.vb_load_lazy p fuel <> None
+        | "veager" -> BenchAll.vb_load_eager p fuel <> None
+        | _ -> failwith "profload: vlazy or veager" in
+      let ok = ref 0 in
+      for _ = 1 to int_of_string n do
+        match BenchAll.value_pre p fuel with
+        | Some _ -> ()
+        | None -> if load () then incr ok
+      done;
+      Printf.printf "loaded %d\n" !ok
+  | _ -> prerr_endline "usage: harness list | harness run ROW SIDE [REPS] | harness prof ROW SIDE N | harness profload ROW SIDE N"; exit 2

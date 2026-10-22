@@ -170,7 +170,7 @@ End VClosure.
 Definition vclosure (p : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat)
     (goals : list T.term) : cstate :=
   let ls := fold_right (fun t acc => leaves_acc lvl Σ 0 t acc) [] goals in
-  let s0 := mkcstate EnvMap.empty [] [(None, child_atoms ls)] (fold_left st_leaf ls st_empty) in
+  let s0 := mkcstate aset_empty [] [(None, child_atoms ls)] (fold_left st_leaf ls st_empty) in
   if cs_done s0 then s0 else closure_iter cs_done (vclosure_step Σ Γ lvl) p s0.
 
 (** ** 3. The loaded program *)

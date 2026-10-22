@@ -11,9 +11,11 @@ val arr_of : 'a1 list -> 'a1 arr
 
 val arr_get : 'a1 arr -> int -> 'a1 option
 
-type 'a index = ('a * int) list EnvMap.EnvMap.t
+type 'a index = ('a * int) list IdentMap.t
 
-val bucket : 'a1 index -> kername -> ('a1 * int) list
+val idx_empty : 'a1 index
+
+val bucket : 'a1 index -> ident -> ('a1 * int) list
 
 val idx_fill : ('a1 -> kername) -> 'a1 index -> int -> 'a1 list -> 'a1 index
 
@@ -24,7 +26,9 @@ val bfind : ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 * int) list -> int option
 val idx_find :
   ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int option
 
-type 'a aset = 'a list EnvMap.EnvMap.t
+type 'a aset = 'a list IdentMap.t
+
+val aset_empty : 'a1 aset
 
 val aset_mem :
   ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 aset -> bool

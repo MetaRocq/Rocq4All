@@ -5,6 +5,7 @@ open Int0
 open MRCompare
 open MSetAVL
 open OrderedType0
+open OrdersAlt
 open PeanoNat
 open ReflectEq
 open Bytestring
@@ -16,6 +17,10 @@ type ident = String.t
 type dirpath = ident list
 
 module IdentOT = StringOT
+
+module IdentOTOrig = Backport_OT(IdentOT)
+
+module IdentMap = FMapAVL.Make(IdentOTOrig)
 
 module DirPathOT = ListOrderedType(IdentOT)
 
@@ -110,8 +115,6 @@ module Kername =
   let eq_dec =
     eq_dec (rocq_ReflectEq_EqDec reflect_kername)
  end
-
-module KernameMap = FMapAVL.Make(Kername.OT)
 
 module KernameSet = Make(Kername)
 
