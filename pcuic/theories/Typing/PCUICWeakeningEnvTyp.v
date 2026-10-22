@@ -1,7 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 (** Environment weakening for typing and typed conversion, proved
-   simultaneously because [type_Cumul] stores a conversion derivation. Longer
-   notes: [proof-commentary.md#pcuicweakeningenvtyp]. *)
+   simultaneously because [type_Cumul] stores a conversion derivation. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
@@ -113,6 +112,44 @@ Local Hint Resolve lookup_agree_primitive_constant : extends.
    Consequently [weaken_env_prop_typing] and the [on_declared_*] /
    [weaken_wf_local] family built on it are dropped too. *)
 
+(** The reduction positivity checking uses only reads declarations, so it
+    survives an extension of the environment. *)
+Lemma weakening_env_positivity_step `{checker_flags} {P} (Σ Σ' : global_env) φ Γ t u :
+  on_global_env P Σ' -> extends Σ Σ' ->
+  positivity_step (Σ, φ) Γ t u -> positivity_step (Σ', φ) Γ t u.
+Proof.
+  intros wfΣ' ext step.
+  assert (lookup : forall c d, lookup_env Σ c = Some d -> lookup_env Σ' c = Some d).
+  { intros c d found. exact (extends_lookup (P := P) Σ Σ' c d wfΣ' ext found). }
+  assert (inductive : forall ind md id, lookup_inductive Σ ind = Some (md, id) ->
+    lookup_inductive Σ' ind = Some (md, id)).
+  { intros ind md idecl. unfold lookup_inductive, lookup_inductive_gen, lookup_minductive_gen.
+    destruct (lookup_env Σ (inductive_mind ind)) as [d|] eqn:found; [|discriminate].
+    rw (lookup _ _ found). exact (fun h => h). }
+  induction step.
+  - apply pos_beta.
+  - apply pos_zeta.
+  - eapply pos_delta; [|eassumption..]. now apply lookup.
+  - eapply pos_iota; [|eassumption..]. now apply inductive.
+  - eapply pos_cofix_proj; eassumption.
+  - eapply pos_proj; eassumption.
+  - eapply pos_fix; eassumption.
+  - eapply pos_fix_arg; eassumption.
+  - now apply pos_step_app.
+  - eapply pos_step_case; [|eassumption..]. now apply inductive.
+  - now apply pos_step_proj.
+Qed.
+
+Lemma weakening_env_positivity_reduction `{checker_flags} {P} (Σ Σ' : global_env) φ Γ t u :
+  on_global_env P Σ' -> extends Σ Σ' ->
+  positivity_reduction (Σ, φ) Γ t u -> positivity_reduction (Σ', φ) Γ t u.
+Proof.
+  intros wfΣ' ext red. induction red.
+  - apply pos_red_refl.
+  - eapply pos_red_step; [|eassumption].
+    eapply weakening_env_positivity_step; eassumption.
+Qed.
+
 (* The arities premise of [on_global_decl_impl_full] is a HYPOTHESIS of this
    lemma, [weaken_arities_prop_gen], rather than something read off
    [weaken_env_prop_gen].  Its shape is forced by the conclusion, whose
@@ -134,9 +171,10 @@ Proof.
   - intro. eapply (extends_wf_sort (Σ:=(Σ,φ)) Σ'); auto.
   - unfold check_constructors_smaller. intros l s Hs _.
     eapply Forall_impl; tea; cbn. intros.
-    eapply Forall_impl; tea; simpl; intros.
+    eapply Forall_impl; tea; simpl; intros ? [prop|small]; [now left|right].
     eapply leq_sort_subset; tea.
     apply weakening_env_global_ext_constraints; tea. now apply HRext.
+  - intros Γ t u. eapply weakening_env_positivity_reduction; tea. now apply HRext.
 Qed.
 
 Definition weakening_on_global_decl `{checker_flags} P Σ Σ' φ kn decl :
@@ -148,39 +186,6 @@ Definition weakening_on_global_decl `{checker_flags} P Σ Σ' φ kn decl :
 Proof.
   intros HP HPar wfΣ wfΣ' ext hd.
   eapply (weakening_on_global_decl_gen extends);
-    [tc|exact HP|exact HPar|exact wfΣ|exact wfΣ'|exact ext|exact hd].
-Qed.
-Lemma weakening_on_global_decl_ext `{checker_flags} P Σ Σ' φ kn decl :
-  weaken_env_decls_prop (lift_typing typing) P ->
-  weaken_arities_decls_prop (lift_typing typing) P ->
-  wf Σ -> wf Σ' -> extends_decls Σ Σ' ->
-  on_global_decl P (Σ, φ) kn decl ->
-  on_global_decl P (Σ', φ) kn decl.
-Proof.
-  intros HP HPar wfΣ wfΣ' ext hd.
-  eapply (weakening_on_global_decl_gen extends_decls);
-    [tc|exact HP|exact HPar|exact wfΣ|exact wfΣ'|exact ext|exact hd].
-Qed.
-Lemma weakening_on_global_decl_strictly `{checker_flags} P Σ Σ' φ kn decl :
-  weaken_env_strictly_on_decls_prop (lift_typing typing) P ->
-  weaken_arities_strictly_on_decls_prop (lift_typing typing) P ->
-  wf Σ -> wf Σ' -> extends_strictly_on_decls Σ Σ' ->
-  on_global_decl P (Σ, φ) kn decl ->
-  on_global_decl P (Σ', φ) kn decl.
-Proof.
-  intros HP HPar wfΣ wfΣ' ext hd.
-  eapply (weakening_on_global_decl_gen extends_strictly_on_decls);
-    [tc|exact HP|exact HPar|exact wfΣ|exact wfΣ'|exact ext|exact hd].
-Qed.
-Lemma weakening_on_global_decl_strictly_ext `{checker_flags} P Σ Σ' φ kn decl :
-  weaken_env_strictly_decls_prop (lift_typing typing) P ->
-  weaken_arities_strictly_decls_prop (lift_typing typing) P ->
-  wf Σ -> wf Σ' -> strictly_extends_decls Σ Σ' ->
-  on_global_decl P (Σ, φ) kn decl ->
-  on_global_decl P (Σ', φ) kn decl.
-Proof.
-  intros HP HPar wfΣ wfΣ' ext hd.
-  eapply (weakening_on_global_decl_gen strictly_extends_decls);
     [tc|exact HP|exact HPar|exact wfΣ|exact wfΣ'|exact ext|exact hd].
 Qed.
 
@@ -295,18 +300,6 @@ Proof.
   apply Hidecl.
 Qed.
 
-Lemma weaken_decls_lookup_on_global_env `{checker_flags} P Σ c decl :
-  weaken_env_decls_prop (lift_typing typing) P ->
-  weaken_arities_decls_prop (lift_typing typing) P ->
-  wf Σ -> on_global_env P Σ ->
-  lookup_env Σ c = Some decl ->
-  on_global_decl P (Σ, universes_decl_of_decl decl) c decl.
-Proof.
-  intros. eapply weakening_env_decls_lookup_on_global_env; eauto.
-  split => //.
-  - exists []; simpl; destruct Σ; eauto.
-Qed.
-
 Lemma declared_constructor_inv `{checker_flags} {Σ P mdecl idecl ref cdecl}
   (HP : weaken_env_strictly_decls_prop (lift_typing typing) P)
   (HPar : weaken_arities_strictly_decls_prop (lift_typing typing) P)
@@ -324,54 +317,6 @@ Proof.
   intros.
   destruct Hdecl as [Hidecl Hcdecl].
   set (declared_inductive_inv HP HPar wfΣ HΣ Hidecl) as HH.
-  clearbody HH. pose proof HH.(onConstructors) as HH'.
-  eapply All2_nth_error_Some in Hcdecl; tea.
-Defined.
-
-Lemma declared_minductive_inv_decls `{checker_flags} {Σ P ind mdecl} :
-  weaken_env_decls_prop (lift_typing typing) P ->
-  weaken_arities_decls_prop (lift_typing typing) P ->
-  wf Σ -> on_global_env P Σ ->
-  declared_minductive Σ ind mdecl ->
-  on_inductive P (Σ, ind_universes mdecl) ind mdecl.
-Proof.
-  intros HP HPar wfΣ HΣ Hd.
-  unshelve eapply declared_minductive_to_gen in Hd; tea.
-  eapply weaken_decls_lookup_on_global_env in HΣ; eauto. apply HΣ.
-Qed.
-
-Lemma declared_inductive_inv_decls `{checker_flags} {Σ P ind mdecl idecl} :
-  weaken_env_decls_prop (lift_typing typing) P ->
-  weaken_arities_decls_prop (lift_typing typing) P ->
-  wf Σ -> on_global_env P Σ ->
-  declared_inductive Σ ind mdecl idecl ->
-  on_ind_body P (Σ, ind_universes mdecl) (inductive_mind ind) mdecl (inductive_ind ind) idecl.
-Proof.
-  intros.
-  destruct H0 as [Hmdecl Hidecl].
-  eapply declared_minductive_inv_decls in Hmdecl; cbn in X; eauto.
-  apply onInductives in Hmdecl.
-  eapply nth_error_alli in Hidecl; eauto.
-  apply Hidecl.
-Qed.
-
-Lemma declared_constructor_inv_decls `{checker_flags} {Σ P mdecl idecl ref cdecl}
-  (HP : weaken_env_decls_prop (lift_typing typing) P)
-  (HPar : weaken_arities_decls_prop (lift_typing typing) P)
-  (wfΣ : wf Σ)
-  (HΣ : on_global_env P Σ)
-  (Hdecl : declared_constructor Σ ref mdecl idecl cdecl) :
-  ∑ cs,
-  let onib := declared_inductive_inv_decls HP HPar wfΣ HΣ (let (x, _) := Hdecl in x) in
-  nth_error onib.(ind_cunivs) ref.2 = Some cs
-  (* [on_constructor] names the BLOCK now, since a constructor's type refers to
-     its own inductives by name rather than through a context of arities. *)
-  × on_constructor P (Σ, ind_universes mdecl) (inductive_mind ref.1) mdecl
-                   (inductive_ind ref.1) idecl idecl.(ind_indices) cdecl cs.
-Proof.
-  intros.
-  destruct Hdecl as [Hidecl Hcdecl].
-  set (declared_inductive_inv_decls HP HPar wfΣ HΣ Hidecl) as HH.
   clearbody HH. pose proof HH.(onConstructors) as HH'.
   eapply All2_nth_error_Some in Hcdecl; tea.
 Defined.

@@ -14,25 +14,10 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICCumulativitySpec
   PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
+From MetaRocq.PCUIC.Conversion Require Export PCUICNormalSyntax.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-
-(** The motive and branch type are computed from the annotations of the
-    predicate and from the declared inductive telescope. *)
-Definition case_predicate_term ci mdecl idecl (p : predicate term) :=
-  case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p.
-
-Definition case_result_type ci mdecl idecl p indices c :=
-  case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c.
-
-Definition case_branch_result ci mdecl idecl p br cdecl :=
-  case_branch_type ci.(ci_ind) mdecl idecl p br
-    (case_predicate_term ci mdecl idecl p) 0 cdecl.
-
-Definition case_comparison_left ci mdecl idecl p br cdecl indices c :=
-  lift0 #|(case_branch_result ci mdecl idecl p br cdecl).1|
-    (case_result_type ci mdecl idecl p indices c).
 
 (** Structural information for a case. Context and argument well-formedness are
     checked by the recursive context, telescope and branch normalizations. *)
@@ -145,9 +130,6 @@ Inductive normalization_judgment : Type :=
 
 Derive NoConfusion for normalization_judgment.
 
-Definition isFixApp (t : term) : bool :=
-  match head t with tFix _ _ => true | _ => false end.
-
 Section Derivations.
 Context {cf : checker_flags} (Σ : global_env_ext).
 
@@ -190,7 +172,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
     normal_derivation (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
-    normal_form_eqb Σ nl nr = true ->
+    normal_case_guard Σ (ic_cdecl d) nl nr = true ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
 | dn_cofix_proj Γ p u pars s mfix idx args narg fn :
     unfold_cofix mfix idx = Some (narg, fn) ->
@@ -254,7 +236,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
     normal_derivation (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
-    normal_form_eqb Σ nl nr = false ->
+    normal_case_guard Σ (ic_cdecl d) nl nr = false ->
     normal_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_empty Γ ci p c brs mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -535,7 +517,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     nl nr nparams nctx nret nbs nc nI ps :
     normal_derivation (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
-    normal_form_eqb Σ nl nr = false ->
+    normal_case_guard Σ (ic_cdecl d) nl nr = false ->
 
     normal_case_constraints Σ ci p ps d.(ic_mdecl) d.(ic_idecl) ->
     normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
@@ -724,7 +706,7 @@ Definition irrelevant_case_guard_decision {cf : checker_flags}
   whred1 Σ Γ (tCase ci p c brs) (ic_reduct d) +
   whne Σ Γ (tCase ci p c brs).
 Proof.
-  destruct (normal_form_eqb Σ nl nr) eqn:h.
+  destruct (normal_case_guard Σ (ic_cdecl d) nl nr) eqn:h.
   - left. eapply dn_iota_irrel; eassumption.
   - right. eapply dn_whne_case_irrel; eassumption.
 Defined.

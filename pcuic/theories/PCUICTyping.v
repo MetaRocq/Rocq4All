@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Primitive.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICPrimitive
   PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICUtils PCUICPosition.
-From MetaRocq.PCUIC Require Export PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Export PCUICCumulativitySpec PCUICPositivityReduction.
 From MetaRocq.PCUIC Require Export PCUICCases.
 
 Import MRMonadNotation.
@@ -44,21 +44,21 @@ Fixpoint isArity T :=
 Include PCUICEnvTyping.
 
 (** A declaration with constructors admits elimination into its own sort. *)
-Lemma check_ind_elimination Σ kelim cdecls finite s :
-  cdecls <> [] -> check_ind_sorts Σ kelim cdecls finite s ->
+Lemma check_ind_elimination Σ kelim ctors cdecls finite s :
+  cdecls <> [] -> check_ind_sorts Σ kelim ctors cdecls finite s ->
   is_allowed_ind_elimination kelim s = true.
 Proof.
   intros nonempty [permissions bounds].
   destruct permissions as [allowed|[_ empty]]; [exact allowed|contradiction].
 Qed.
 
-Lemma check_prop_elimination Σ kelim cdecls finite :
-  cdecls <> [] -> check_ind_sorts Σ kelim cdecls finite sProp ->
+Lemma check_prop_elimination Σ kelim ctors cdecls finite :
+  cdecls <> [] -> check_ind_sorts Σ kelim ctors cdecls finite sProp ->
   is_allowed_ind_elimination kelim sProp = true.
-Proof. exact (check_ind_elimination Σ kelim cdecls finite sProp). Qed.
+Proof. exact (check_ind_elimination Σ kelim ctors cdecls finite sProp). Qed.
 
-Lemma check_completed_ind_elimination Σ kelim cdecls finite s :
-  check_ind_sorts Σ (Some kelim) cdecls finite s ->
+Lemma check_completed_ind_elimination Σ kelim ctors cdecls finite s :
+  check_ind_sorts Σ (Some kelim) ctors cdecls finite s ->
   is_allowed_elimination kelim s = true.
 Proof.
   intros [[allowed|[unfinished _]] _];
@@ -242,7 +242,7 @@ Inductive typing `{checker_flags} : forall (Σ : global_env_ext) (Γ : context),
       (List.rev (subst_instance u (ind_params mdecl : context))) ->
     (* Require a sort for the instantiated projection type. The other
        premises do not provide one, and the typing boundary needs it for this typing
-       rule. Longer notes: [proof-commentary.md#pcuictyping]. *)
+       rule. *)
     Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s ->
     (* The stored sort is coherent with the declared field annotation. *)
     compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
@@ -337,14 +337,6 @@ Lemma meta_conv {cf} {Σ Γ t A B} :
     Σ ;;; Γ |- t : B.
 Proof.
   intros h []; assumption.
-Qed.
-
-Lemma meta_conv_term {cf} {Σ Γ t t' A} :
-    Σ ;;; Γ |- t : A ->
-    t = t' ->
-    Σ ;;; Γ |- t' : A.
-Proof.
-  intros h []. assumption.
 Qed.
 
 Lemma meta_conv_all {cf} {Σ Γ t A Γ' t' A'} :
@@ -799,26 +791,6 @@ Proof.
   apply type_Type0.
 Defined.
 
-Lemma type_Cumul' {cf:checker_flags} {Σ Γ t} T {T'} s :
-  Σ ;;; Γ |- t : T ->
-  Σ ;;; Γ |- T' : tSort s ->
-  Σ ;;; Γ |- T <=s T' : tSort s ->
-  Σ ;;; Γ |- t : T'.
-Proof.
-  intros Ht Hs cum.
-  eapply type_Cumul; eauto.
-Qed.
-
-Lemma size_wf_local_app `{checker_flags} {Σ} (Γ Γ' : context) (Hwf : wf_local Σ (Γ ,,, Γ')) :
-  All_local_env_size (@typing_size _ Σ) _ (wf_local_app_l _ _ _ Hwf) <=
-  All_local_env_size (@typing_size _ Σ) _ Hwf.
-Proof.
-  induction Γ' in Γ, Hwf |- *; try lia. simpl. lia.
-  depelim Hwf.
-  - specialize (IHΓ' _ Hwf). simpl. unfold eq_rect_r; cbn. lia.
-  - specialize (IHΓ' _ Hwf). simpl. unfold eq_rect_r. cbn. lia.
-Qed.
-
 Lemma typing_wf_local_size `{cf : checker_flags} {Σ} {Γ t T}
       (d :Σ ;;; Γ |- t : T) :
   All_local_env_size (@typing_size _ _) _ (typing_wf_local d) < typing_size d.
@@ -855,37 +827,6 @@ Proof.
   etransitivity; [exact h3|].
   etransitivity; [exact h4|].
   exact h5.
-Qed.
-
-Lemma wf_local_inv `{checker_flags} {Σ Γ'} (w : wf_local Σ Γ') :
-  forall d Γ,
-    Γ' = d :: Γ ->
-    ∑ (w' : wf_local Σ Γ) u,
-      { ty : lift_typing1 (typing Σ) Γ (j_decl_s d (Some u)) |
-            All_local_env_size (@typing_size _ Σ) _ w' <
-            All_local_env_size (@typing_size _ _) _ w /\
-            lift_typing_size (@typing_size _ _ _) _ ty <= All_local_env_size (@typing_size _ _) _ w }.
-Proof.
-  intros d Γ ->.
-  depelim w; cbn.
-  (* [wf_local] now types a declaration AT the sort it records, so the
-     judgement is already the sorted one and nothing has to be extracted. *)
-  all: exists w, _, l.
-  all: pose proof (typing_size_pos l.2.π2.1).
-  2: pose proof (typing_size_pos l.1).
-  all: simpl in *.
-  all: simpl; split.
-  all: try lia.
-Qed.
-
-Lemma All_map_size {A} {P Q : A -> Type} (sizep : forall x, P x -> size) l
-  (a : All P l) :
-  (forall x (p : P x), sizep _ p < S (all_size P sizep a) -> Q x) ->
-  All Q l.
-Proof.
-  induction a; constructor; auto.
-  - apply (X x p); simpl; lia.
-  - apply IHa. intros. eapply (X _ p0); simpl; lia.
 Qed.
 
 (** Lifting an argument walk to the conjoined relation, given the induction

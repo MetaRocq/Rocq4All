@@ -26,7 +26,7 @@ Definition rename_mfix (mfix : mfixpoint) f := map (map_def (rename f) (rename (
    it is stated with [red1], which lives in the legacy [PCUICReduction.v].
    Nothing in the build uses it, and [PCUICWeakeningEnvConv.v] already drops
    [weakening_env_red1] for the same reason. *)
-Class GuardCheckerCorrect `{checker_flags} :=
+Class GuardCoreCorrect `{checker_flags} :=
 {
   (* Stability along LOOKUP AGREEMENT rather than along [extends].  A guard
      condition reads the environment only to look declarations up, so it is
@@ -64,5 +64,5 @@ Class GuardCheckerCorrect `{checker_flags} :=
 }.
 
 Module Type GuardCorrectSig.
-  Axiom guard_checking_correct : forall `{checker_flags}, GuardCheckerCorrect.
+  Axiom guard_core_correct : forall `{checker_flags}, GuardCoreCorrect.
 End GuardCorrectSig.

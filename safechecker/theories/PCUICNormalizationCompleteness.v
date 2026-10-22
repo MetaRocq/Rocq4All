@@ -97,107 +97,6 @@ Proof.
     exact (PCUICNormalComplete.chain_sort_indices wfΣ hNorm hInj chain actualA actualB).
 Qed.
 
-Lemma computed_product_type_shape Γ T n S r sa sb nA nB
-    (normal : deep_type_whnf Σ Γ T n S) :
-  normal_form_eqb Σ n (nfProd r sa sb nA nB) = true ->
-  {na' : aname & {sa' : sort & {sb' : sort & {A' : term & {B' : term &
-    T = tProd na' sa' sb' A' B'}}}}}.
-Proof.
-  intro equal. destruct n; cbn [normal_form_eqb] in equal; try discriminate.
-  destruct (PCUICComputationalNormalComparison.ComputationalComparison.comp_deep_type_whnf_product_inv
-    normal _ _ _ _ _ eq_refl
-    (PCUICComputationalNormalComparison.ComputationalComparison.normal_derivation_comp_residuals
-      wfΣ hInj normal)) as [na' [A' [B' [hA' [hB' [shape rest]]]]]].
-  exists na', domain_sort, codomain_sort, A', B'. exact shape.
-Qed.
-
-(** A computed neutral function must expose a product compatible with the
-    application annotation. This proves all three checks made before the
-    argument is normalized: shape, sort, and cached product form. *)
-Lemma neutral_application_cache_constraints Γ na sa sb A B f nA nB
-    (hA : deep_type Σ Γ A nA sa)
-    (hB : deep_type Σ (Γ ,, vass na sa A) B nB sb)
-    (head : computed_neutral (Σ := Σ) Γ f) :
-  isSortRel sa na.(binder_relevance) ->
-  typing Σ Γ f (tProd na sa sb A B) ->
-  typing Σ Γ (tProd na sa sb A B) (tSort (Sort.sort_of_product sa sb)) ->
-  ({na' : aname & {sa' : sort & {sb' : sort & {A' : term & {B' : term &
-    head.(neutral_type) = tProd na' sa' sb' A' B'}}}}}) ×
-  (normal_sort_eqb Σ head.(neutral_sort) (Sort.sort_of_product sa sb) = true) ×
-  (normal_form_eqb Σ head.(neutral_type_form)
-    (nfProd na.(binder_relevance) sa sb nA nB) = true).
-Proof.
-  intros relevant typed sorted.
-  destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-    wfΣ hInj head.(neutral_derivation) _ typed) as [inferred [inferredSorted certified]].
-  pose (product := dn_type_prod Σ Γ na sa sb A B (Sort.sort_of_product sa sb)
-    nA nB (typing_wf_sort wfΣ sorted) relevant
-    (normal_sort_eqb_refl Σ (Sort.sort_of_product sa sb)) hA hB).
-  destruct (computed_type_cache_agreement Γ f _ _ _ _ _ _ _ _
-    (lift_computed_type Γ _ _ _ head.(neutral_type_derivation))
-    (lift_computed_type Γ _ _ _ product) inferred typed inferredSorted sorted)
-    as [types sorts].
-  split.
-  - exact (computed_product_type_shape Γ _ _ _ _ _ _ _ _ head.(neutral_type_derivation) types).
-  - exact (sorts, types).
-Qed.
-
-Lemma computed_inductive_type_form Γ i u args n s
-    (normal : deep_type Σ Γ (tInd i u args) n s) :
-  {nargs : normal_form & n = nfInd i (normal_instance u) nargs}.
-Proof.
-  destruct (type_head Γ _ n s normal) as [T [reduction normalized]].
-  depelim reduction.
-  assert (same : T = tInd i u args).
-  { exact (PCUICDeepNormalDeterminism.deep_red_whnf_unique wfΣ
-      reduction1 reduction2 (dn_red_refl Σ Γ _) (dn_whnf_ind Σ Γ i u args)). }
-  subst T. depelim normalized.
-  - exists nargs. reflexivity.
-  - exfalso.
-    match goal with neutral : normal_derivation _ (nj_whne _ (tInd _ _ _)) |- _ =>
-      pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ neutral) as invalid;
-      discriminate invalid
-    end.
-Qed.
-
-Lemma computed_inductive_type_shape Γ T n S i nu nargs
-    (normal : deep_type_whnf Σ Γ T n S) :
-  normal_form_eqb Σ n (nfInd i nu nargs) = true ->
-  {i' : inductive & {u' : Instance.t & {args' : list term & T = tInd i' u' args'}}}.
-Proof.
-  intro equal. destruct n; cbn [normal_form_eqb] in equal; try discriminate.
-  destruct (PCUICComputationalNormalComparison.ComputationalComparison.comp_deep_type_whnf_ind_inv
-    normal _ _ _ eq_refl
-    (PCUICComputationalNormalComparison.ComputationalComparison.normal_derivation_comp_residuals
-      wfΣ hInj normal)) as [u' [args' [md [id [hargs [shape rest]]]]]].
-  exists name, u', args'. exact shape.
-Qed.
-
-(** Projection and case inference use the same checks on their scrutinee's
-    inferred inductive type. *)
-Lemma neutral_inductive_cache_constraints Γ c i u args s nI
-    (hI : deep_type Σ Γ (tInd i u args) nI s)
-    (head : computed_neutral (Σ := Σ) Γ c) :
-  typing Σ Γ c (tInd i u args) ->
-  typing Σ Γ (tInd i u args) (tSort s) ->
-  ({i' : inductive & {u' : Instance.t & {args' : list term &
-    head.(neutral_type) = tInd i' u' args'}}}) ×
-  (normal_sort_eqb Σ head.(neutral_sort) s = true) ×
-  (normal_form_eqb Σ nI head.(neutral_type_form) = true).
-Proof.
-  intros typed sorted.
-  destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-    wfΣ hInj head.(neutral_derivation) _ typed) as [inferred [inferredSorted certified]].
-  destruct (computed_type_cache_agreement Γ c _ _ _ _ _ _ _ _
-    (lift_computed_type Γ _ _ _ head.(neutral_type_derivation)) hI
-    inferred typed inferredSorted sorted) as [types sorts].
-  destruct (computed_inductive_type_form Γ i u args nI s hI) as [nargs form].
-  split.
-  - apply (computed_inductive_type_shape Γ _ _ _ i (normal_instance u) nargs
-      head.(neutral_type_derivation)). rw -form. exact types.
-  - split; [exact sorts|]. apply normal_form_eqb_sym. exact types.
-Qed.
-
 Lemma neutral_result_cache_constraints Γ t A nA s
     (hA : deep_type_whnf Σ Γ A nA s)
     (head : computed_neutral (Σ := Σ) Γ t) :
@@ -273,7 +172,19 @@ Proof.
     intro typeWitness. rw argument domain' argument'.
     unfold finish_neutral. rw result. discriminate.
 Qed.
+
 End WorkerSuccess.
+
+(** Apply [observed_not_none] at the first occurrence of [X] in the goal's
+    continuation, which is known to compute to [V].  [V] is elaborated against
+    [observed_not_none], so it may be a bare [None]. *)
+Tactic Notation "observe_not_none" constr(X) uconstr(V) :=
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern X at 1 in F in
+    lazymatch abstracted with ?fn ?input =>
+      eapply observed_not_none with (next := fn) (observed := V)
+    end
+  end.
 
 Section NeutralResultCompleteness.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -292,13 +203,8 @@ Proof.
   - assert (lookup : lookup_inductive Σ ind = Some (mdecl, idecl)).
     { apply declared_inductive_lookup_gen.
       exact (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d). }
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (lookup_inductive Σ ind) at 1 in F in
-      lazymatch abstracted with ?fn ?input =>
-        eapply observed_not_none with (next := fn) (observed := Some (mdecl, idecl));
-        [exact lookup|intro lookupEvidence]
-      end
-    end.
+    observe_not_none (lookup_inductive Σ ind) (Some (mdecl, idecl));
+      [exact lookup|intro lookupEvidence].
     cbn.
     apply verified_not_none.
     + apply negb_true_iff. exact (nonrecord ind ui args mdecl idecl eq_refl d).
@@ -371,13 +277,8 @@ Proof.
   - contradiction.
   - cbn [normalize_term_head normalize_term_head_certificate normalize_term_ind].
     unfold normalize_term_ind.
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (eta_record idecl) at 1 in F in
-      lazymatch abstracted with ?fn ?input =>
-        eapply observed_not_none with (next := fn) (observed := false);
-        [exact (nonrecord i u args mdecl idecl eq_refl d)|intro eta]
-      end
-    end.
+    observe_not_none (eta_record idecl) false;
+      [exact (nonrecord i u args mdecl idecl eq_refl d)|intro eta].
     cbn.
     destruct t; try discriminate notvalue.
     all: cbn beta iota zeta.
@@ -390,14 +291,9 @@ Proof.
       destruct (decompose_app term) as [head arguments] eqn:parts;
       cbn in decomposition;
       unfold normalize_term_ind_other;
-      lazymatch goal with |- ?F ?witness <> None =>
-        let abstracted := eval pattern (decompose_app term) at 1 in F in
-        lazymatch abstracted with ?fn ?input =>
-          eapply observed_not_none with (next := fn) (observed := (head, arguments));
-          [exact parts|intro same]
-        end
-      end
-    end.
+      observe_not_none (decompose_app term) ((head, arguments));
+        [exact parts|intro same]
+        end.
     all: cbn beta iota zeta.
     all: apply (@transport_option_not_none term
       (fun t0 => {n : normal_form & deep_normal_whnf Σ Γ t0 n
@@ -454,55 +350,4 @@ Proof.
   - exact (computational_type_whnf_at_sort _ _ _ _ cert2 requested valid equal).
 Defined.
 
-(** A type's computational certificate also certifies its normal form as
-    a term at its sort. Source typing supplies the inferred sort's validity
-    in the neutral case. No normalization-existence hypothesis is used. *)
-Lemma computational_type_whnf_as_sort_term Γ A n s
-    (cert : deep_type_whnf Σ Γ A n s) r :
-  typing Σ Γ A (tSort r) ->
-  deep_normal_whnf Σ Γ A n (tSort s) (nfSort s) (Sort.super s).
-Proof.
-  intro typed.
-  pose proof (computed_type_sort_wf _ cert) as sorted.
-  pose (target := dn_type_sort Σ Γ s (Sort.super s) sorted
-    (wf_sort_super sorted) (normal_sort_eqb_refl Σ (Sort.super s))).
-  depelim cert.
-  - exact (dn_normal_sort Σ Γ s0 s (Sort.super s) w target e).
-  - eapply dn_normal_prod; eassumption.
-  - eapply dn_normal_ind; eassumption.
-  - destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
-      wfΣ hInj cert2 (tSort r) typed) as [inferred [inferredSort certified]].
-    pose proof (conv_boundary_Sort_wf inferredSort) as valid.
-    pose (inferredType := dn_type_sort Σ Γ s' S valid
-      (typing_wf_sort wfΣ inferredSort) e).
-    assert (sorts : normal_sort_eqb Σ (Sort.super s) S = true).
-    { eapply (normal_sort_eqb_trans Σ (Sort.super s) (Sort.super s') S).
-      - apply normal_sort_eqb_spec, compare_sort_super'.
-        apply normal_sort_eqb_spec. exact e0.
-      - apply normal_sort_eqb_sym. exact e. }
-    eapply dn_normal_neutral;
-      [exact sorts|exact target|exact I| |exact cert2|
-       exact (lift_computed_type Γ _ _ _ inferredType)|].
-    + intros ind u args md id impossible. discriminate impossible.
-    + exact e0.
-Defined.
-
-Lemma computational_type_as_sort_term Γ A n s
-    (cert : deep_type Σ Γ A n s) r :
-  typing Σ Γ A (tSort r) ->
-  deep_normal Σ Γ A n (tSort s) (nfSort s) (Sort.super s).
-Proof.
-  intro typed. depelim cert.
-  pose proof (PCUICComputationalNormalCertification.ComputationalCertification.computation_type_red_sound
-    wfΣ hInj cert1 typed) as [headTyped conversion].
-  pose proof (computational_type_whnf_as_sort_term _ _ _ _ cert2 r headTyped)
-    as headTerm.
-  depelim cert1.
-  eapply dn_normal_red.
-  - exact (dn_red_type Σ Γ (tSort s) (tSort s) (Sort.super s)
-      (dn_red_refl Σ Γ (tSort s)) (dn_whnf_sort Σ Γ s)).
-  - exact (dn_red_term Σ Γ A A' (tSort s) (Sort.super s) cert1_1 cert1_2).
-  - exact headTerm.
-  - destruct s; reflexivity.
-Defined.
 End ComputationalTypeTerms.

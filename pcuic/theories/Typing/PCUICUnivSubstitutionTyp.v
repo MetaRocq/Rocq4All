@@ -1,8 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Simultaneous universe substitution for typing and typed conversion.
    [wf_ext_wk] supplies the environment conditions; unlike term substitution,
-   the transport also maps sort indices. Longer notes:
-   [proof-commentary.md#pcuicunivsubstitutiontyp]. *)
+   the transport also maps sort indices. *)
 From Stdlib Require Import ssreflect ssrbool CRelationClasses.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes uGraph.
@@ -107,22 +106,6 @@ Proof using All.
   intros [s [[_ HP] Hr]] cu. exists (subst_instance_sort u s). split.
   - exact (HP _ _ cu).
   - now apply relevance_subst.
-Qed.
-
-Lemma prim_hyps_su {Γ p u univs} :
-  primitive_typing_hyps (fun (_ : global_env_ext) Δ t T => su_conj Δ t T) Σ Γ p ->
-  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
-  primitive_typing_hyps typing (Σ.1, univs) Γ@[u]
-    (mapu_prim (subst_instance_universe u) (subst_instance u) p).
-Proof using All.
-  intros [i|f|st|a wfl hty hdef hvalue] cu.
-  1-3: constructor.
-  cbn; constructor; cbn.
-  - eapply (wf_universe_subst_instance Σ); tea. exact wfΣ1.
-  - exact (hty.2 _ _ cu).
-  - exact (hdef.2 _ _ cu).
-  - apply All_map. eapply All_impl; [exact hvalue|].
-    intros x Hx. exact (Hx.2 _ _ cu).
 Qed.
 
 (** A walk along a telescope, transported.  [PCUICCumulSize.ctx_inst_conj_map]
@@ -255,6 +238,7 @@ Lemma cumul_iota_irrel_subst_instance :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     idecl.(ind_relevance) = Irrelevant ->
     (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+    constructor_fields_are_proofs cdecl = true ->
     Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
     su_typing_pred Γ c
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
@@ -285,7 +269,7 @@ Lemma cumul_iota_irrel_subst_instance :
     su_cumul_pred Γ pb (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
       (case_type predctx p indices c).
 Proof using All.
-  intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm isdecl hindrel helim
+  intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm isdecl hindrel helim hfields
     ht iht hirr hret ihret Hside Hbrty hres ihres hnthc hnthbr cbty hconv ihconv ci_br
     get_proj u univs cu.
   pose proof Hside as Hside0.
@@ -329,6 +313,7 @@ Proof using All.
   + exact isdecl.
   + exact hindrel.
   + exact helim.
+  + exact hfields.
   (* the scrutinee's type is a saturated [tInd] node, so the instance reaches
      its arguments by computation *)
   + specialize (iht _ _ cu). cbn in iht. rw map_app in iht. exact iht.
@@ -346,6 +331,88 @@ Proof using All.
     rw -egoal3 -subst_instance_lift -subst_instance_app_ctx.
     exact (ihconv _ _ cu).
 Qed.
+
+(** The decidable checks of a fixed point travel with the instance. *)
+Lemma wf_fixpoint_ui {Σ0 : global_env} {mfix u} :
+  wf_fixpoint Σ0 mfix -> wf_fixpoint Σ0 mfix@[u].
+Proof using Type.
+  intro h. red. rw -h. unfold wf_fixpoint, wf_fixpoint_gen.
+  cbn. f_equal.
+  { rw forallb_map. apply forallb_ext.
+    intro d. cbn. destruct (dbody d) => //. }
+  rw map_map_compose. now rw subst_instance_check_one_fix.
+Qed.
+
+Lemma wf_cofixpoint_ui {Σ0 : global_env} {mfix u} :
+  wf_cofixpoint Σ0 mfix -> wf_cofixpoint Σ0 mfix@[u].
+Proof using Type.
+  intro h. red. rw -h. unfold wf_cofixpoint, wf_cofixpoint_gen.
+  cbn. rw map_map_compose. now rw subst_instance_check_one_cofix.
+Qed.
+
+(** The fixpoint and cofixpoint cases of [typing_cumulSpec0_subst_instance]
+    differ only in the rule, the guard lemma and the [wf_*fixpoint_ui] lemma,
+    which are the arguments of these scripts. *)
+Ltac su_fix_types cu hty :=
+  apply All_map; eapply All_impl; [exact hty|];
+  intros d Hd; unfold on_def_type in *;
+  (* a definition records the sort of its type, so the judgement
+     [on_def_type] reads carries it *)
+  exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
+                      d.(dname).(binder_relevance)) Hd cu).
+
+Ltac su_fix_bodies cu hbod :=
+  apply All_map; eapply All_impl; [exact hbod|];
+  intros d Hd; unfold on_def_body in *;
+  pose proof (lt_su Hd cu) as h;
+  cbn [j_term j_typ j_univ j_rel option_map] in h;
+  rw subst_instance_app_ctx fix_context_subst_instance in h;
+  rw subst_instance_lift fix_context_length in h;
+  rw fix_context_length length_map; exact h.
+
+Ltac su_fix_typing rule guard_su wf_su :=
+  intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix u univs cu;
+  cbn; eapply meta_conv; [eapply rule;
+    [ exact (wfl_su wfΓ cu)
+    | eapply guard_su; tea
+    | rw nth_error_map hdecl //
+    | su_fix_types cu hmfixt
+    | su_fix_bodies cu hmfixb
+    | exact (wf_su _ _ _ wffix) ]
+  | reflexivity ].
+
+Ltac su_fix_cumul rule guard_su wf_su :=
+  intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
+    wf1 wf2 hmf u univs cu;
+  cbn; change ((dtype decl)@[u])
+    with (dtype (map_def_su (subst_instance u) (subst_instance u)
+                   (subst_instance u) decl));
+  eapply rule;
+  [ rw nth_error_map hnth //
+  | exact (wfl_su wfΓ cu)
+  | eapply guard_su; tea
+  | eapply guard_su; tea
+  | su_fix_types cu hty1
+  | su_fix_bodies cu hbod1
+  | su_fix_types cu hty2
+  | su_fix_bodies cu hbod2
+  | exact (wf_su _ _ _ wf1)
+  | exact (wf_su _ _ _ wf2)
+  | unfold cumul_mfixpoint; apply All2_map;
+    eapply All2_impl; [exact hmf|];
+    (* a definition RECORDS the sort its type is compared at, so nothing is
+       existentially quantified here any more *)
+    cbn; intros d d' [cty [cbod [hrarg [hname hsort]]]];
+    repeat split;
+    [ exact (cty.2 _ _ cu)
+    | pose proof (cbod.2 _ _ cu) as h;
+      rw subst_instance_app_ctx fix_context_subst_instance in h;
+      rw subst_instance_lift fix_context_length in h;
+      rw fix_context_length length_map; exact h
+    | exact hrarg | exact hname
+    | cbn; refine (compare_sort_subst_instance Conv _ _ u _ _ _ hsort);
+      now eapply consistent_instance_valid_constraints
+        with (Σ := Σ.1) (φ := Σ.2) ] ].
 
 (* ------------------------------------------------------------------------ *)
 (** ** The simultaneous induction                                            *)
@@ -515,28 +582,7 @@ Proof using All.
     + reflexivity.
 
   (* T13. type_CoFix *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wfcofix u univs cu.
-    cbn. eapply meta_conv.
-    + eapply type_CoFix.
-      * exact (wfl_su wfΓ cu).
-      * eapply cofix_guard_subst_instance; tea.
-      * rw nth_error_map hdecl //.
-      * apply All_map. eapply All_impl; [exact hmfixt|].
-        intros d Hd. unfold on_def_type in *.
-        (* a definition records the sort of its type, so the judgement
-           [on_def_type] reads carries it *)
-        exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
-                             d.(dname).(binder_relevance)) Hd cu).
-      * apply All_map. eapply All_impl; [exact hmfixb|].
-        intros d Hd. unfold on_def_body in *.
-        pose proof (lt_su Hd cu) as h.
-        cbn [j_term j_typ j_univ j_rel option_map] in h.
-        rw subst_instance_app_ctx fix_context_subst_instance in h.
-        rw subst_instance_lift fix_context_length in h.
-        rw fix_context_length length_map. exact h.
-      * red. rw -wfcofix. unfold wf_cofixpoint, wf_cofixpoint_gen.
-        rw map_map_compose. now rw subst_instance_check_one_cofix.
-    + reflexivity.
+  - su_fix_typing type_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
 
   (* T14. type_Cumul *)
   - intros Γ t A B s ht iht hB ihB cum icum u univs cu.
@@ -842,58 +888,7 @@ Proof using All.
       intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
 
   (* C16. cumul_CoFix *)
-  - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
-      wf1 wf2 hmf u univs cu.
-    cbn. change ((dtype decl)@[u])
-      with (dtype (map_def_su (subst_instance u) (subst_instance u)
-                     (subst_instance u) decl)).
-    eapply cumul_CoFix.
-    + rw nth_error_map hnth //.
-    + exact (wfl_su wfΓ cu).
-    + eapply cofix_guard_subst_instance; tea.
-    + eapply cofix_guard_subst_instance; tea.
-    + apply All_map. eapply All_impl; [exact hty1|].
-      intros d Hd. unfold on_def_type in *.
-      exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
-                           d.(dname).(binder_relevance)) Hd cu).
-    + apply All_map. eapply All_impl; [exact hbod1|].
-      intros d Hd. unfold on_def_body in *.
-      pose proof (lt_su Hd cu) as h.
-      cbn [j_term j_typ j_univ j_rel option_map] in h.
-      rw subst_instance_app_ctx fix_context_subst_instance in h.
-      rw subst_instance_lift fix_context_length in h.
-      rw fix_context_length length_map. exact h.
-    + apply All_map. eapply All_impl; [exact hty2|].
-      intros d Hd. unfold on_def_type in *.
-      exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
-                           d.(dname).(binder_relevance)) Hd cu).
-    + apply All_map. eapply All_impl; [exact hbod2|].
-      intros d Hd. unfold on_def_body in *.
-      pose proof (lt_su Hd cu) as h.
-      cbn [j_term j_typ j_univ j_rel option_map] in h.
-      rw subst_instance_app_ctx fix_context_subst_instance in h.
-      rw subst_instance_lift fix_context_length in h.
-      rw fix_context_length length_map. exact h.
-    + red. rw -wf1. unfold wf_cofixpoint, wf_cofixpoint_gen.
-      rw map_map_compose. now rw subst_instance_check_one_cofix.
-    + red. rw -wf2. unfold wf_cofixpoint, wf_cofixpoint_gen.
-      rw map_map_compose. now rw subst_instance_check_one_cofix.
-    + unfold cumul_mfixpoint. apply All2_map.
-      eapply All2_impl; [exact hmf|].
-      (* a definition RECORDS the sort its type is compared at, so nothing is
-         existentially quantified here any more *)
-      cbn. intros d d' [cty [cbod [hrarg [hname hsort]]]].
-      repeat split.
-      * exact (cty.2 _ _ cu).
-      * specialize (cbod.2 _ _ cu) as h.
-        rw subst_instance_app_ctx fix_context_subst_instance in h.
-        rw subst_instance_lift fix_context_length in h.
-        rw fix_context_length length_map. exact h.
-      * exact hrarg.
-      * exact hname.
-      * cbn. refine (compare_sort_subst_instance Conv _ _ u _ _ _ hsort).
-        now eapply consistent_instance_valid_constraints
-          with (Σ := Σ.1) (φ := Σ.2).
+  - su_fix_cumul cumul_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
 
   (* C17. cumul_beta *)
   - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha u univs cu.

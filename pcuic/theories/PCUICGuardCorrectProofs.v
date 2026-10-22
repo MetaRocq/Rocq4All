@@ -97,7 +97,7 @@ Lemma guard_iff b Σ Γ mfix :
 Proof. exact (Guard.guard_spec b Σ Γ mfix). Qed.
 
 Module GuardCorrect : GuardCorrectSig.
-  Lemma guard_checking_correct `{checker_flags} : GuardCheckerCorrect.
+  Lemma guard_core_correct `{checker_flags} : GuardCoreCorrect.
   Proof.
     constructor; intros;
       match goal with h : guard _ _ _ _ |- _ => apply guard_iff in h end;
