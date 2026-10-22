@@ -747,3 +747,190 @@ exponential case stays a latent cost for values where a cofixpoint can sit under
 - (b)'s typed `FFix` frame walk: a design item (spec clause for `FFix` frames).
 - WP-FFix review: load above the plan's 15 % on A2/kchain20k (four `lz_inductive` lookups per inductive
   visit, WP-FFix.md §5); `Lproj` junk atoms (WP-FFix.md §7).
+
+## 14. §13.3(c) applied: `vneutral`'s level head (executor, 2026-10-22 evening)
+
+Commit 8419276e2 on bf8396555 (this section on top).
+
+### 14.1 The change
+
+`vneutral`'s `HLevel` case passes the head value `L.head P w1` to `vframes` as the spine so far, as the
+`HFix`/`HCoFix` case does, instead of `L.inject P #|Γv| [] (tRel (#|Γv| - 1 - l))` (§13.3(c): for a level bound
+during the comparison that Rel is an unlinked fresh atom, ⊥).  No spec change; no new hypothesis, axiom or
+`Admitted`; the fuel is untouched.  Proofs:
+- `vneutral_level_sound` (ValueDriverSoundC.v): `holds P Γ (L.head P w1) (tRel i)` from the view
+  (`view_holds`' `view_of … (head P v)`, its `vo_head` with `ho_level`: new lemma `view_of_level_held`), the
+  witness `c := tRel i` with `cumul_Refl` for the hole's conversion; the `inject_holds` step goes.
+- `lc_level_walk` (ValueDriverCompleteB.v): the `cur`/inject hypothesis goes, `vframes … (L.head P w1)`;
+  its use in `vneutral`'s completeness loses the `destruct … eqn:icur`.
+- `level_walk` (ValueDriverCompleteC3.v): `pair_setup`'s `holds P Γ (L.head P w1) x1` (already there) with
+  `cumul_Refl`.
+- ValueDriverVerdict.v: the `destruct … eqn:icur` goes.
+- `lazy/bench/extracted/ValueDriverBlock.ml`, `_build/ValueDriverBlock.ml`, `_build/harness` regenerated.
+
+Exact hunks (for the merge with lv-KP-B, which edits the same files; `git diff bf8396555 8419276e2 -- lazy/theories`):
+
+```diff
+diff --git a/lazy/theories/ValueDriverBlock.v b/lazy/theories/ValueDriverBlock.v
+--- a/lazy/theories/ValueDriverBlock.v
++++ b/lazy/theories/ValueDriverBlock.v
+@@ -572,6 +572,5 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel}
+       if Nat.eqb l l' then
+         let* ty := level_type Γv l in
+-        let* cur := L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) in
+-        vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
++        vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
+       else Some false
+     | (HConst c u, K1), (HConst c' u', K2) =>
+diff --git a/lazy/theories/ValueDriverCompleteB.v b/lazy/theories/ValueDriverCompleteB.v
+--- a/lazy/theories/ValueDriverCompleteB.v
++++ b/lazy/theories/ValueDriverCompleteB.v
+@@ -223,8 +223,8 @@ Definition neutral_pair (n : nat) (Γ : context) (Γv : list L.value) (T t u : t
+ 
+ Definition lc_level_walk (n : nat) : Prop :=
+-  forall Γ Γv T t u w1 w2 l K1 K2 ty cur answer, neutral_pair n Γ Γv T t u w1 w2 ->
++  forall Γ Γv T t u w1 w2 l K1 K2 ty answer, neutral_pair n Γ Γv T t u w1 w2 ->
+   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
+-  level_type Γv l = Some ty -> L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
+-  vframes declarations universes oracle P n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some answer ->
++  level_type Γv l = Some ty ->
++  vframes declarations universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
+   answer = true.
+ 
+@@ -664,6 +664,5 @@ Proof.
+     subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
+-    destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
+-    discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt icur inner).
++    discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt inner).
+   - (* constants *)
+     destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+diff --git a/lazy/theories/ValueDriverCompleteC3.v b/lazy/theories/ValueDriverCompleteC3.v
+--- a/lazy/theories/ValueDriverCompleteC3.v
++++ b/lazy/theories/ValueDriverCompleteC3.v
+@@ -540,9 +540,8 @@ Theorem level_walk n : @C.lc_frames cf Σ declarations oracle P n ->
+   @B.lc_level_walk cf Σ declarations oracle P n.
+ Proof.
+-  intros frames Γ Γv T t u w1 w2 l K1 K2 ty cur answer pair view1 view2 lt inj computed.
++  intros frames Γ Γv T t u w1 w2 l K1 K2 ty answer pair view1 view2 lt computed.
+   destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
+   destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
+   destruct (SC.head_level_inv P ho1) as [-> bound]. destruct (SC.head_level_inv P ho2) as [-> _].
+-  rw (proj1 (proj2 ok)) in inj.
+   set (i := (#|Γ| - 1 - l)%nat) in *.
+   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
+@@ -551,11 +550,7 @@ Proof.
+   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
+   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
+-  change (Ast.tRel i) with (trans (tRel i)) in inj.
+-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+-    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
+-  rw !subst_empty in ccur.
+-  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i)
+-    _ _ _ c t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
+-    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur (sq fa) tT uU computed).
++  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tRel i) (tRel i)
++    _ _ _ (tRel i) t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
++    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) hx1 (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) (sq fa) tT uU computed).
+ Qed.
+ 
+diff --git a/lazy/theories/ValueDriverSoundC.v b/lazy/theories/ValueDriverSoundC.v
+--- a/lazy/theories/ValueDriverSoundC.v
++++ b/lazy/theories/ValueDriverSoundC.v
+@@ -242,4 +242,12 @@ Lemma head_const_inv {Γ x c u} : head_of Γ x (HConst c u) -> x = tConst c u.
+ Proof. intro ho. now inversion ho. Qed.
+ 
++(** The head value of a level view holds the variable. *)
++Lemma view_of_level_held {Γ t l K hv} : view_of Γ t (HLevel l) K hv -> holds P Γ hv (tRel (#|Γ| - 1 - l)).
++Proof.
++  intro vo. remember (HLevel l) as h eqn:eh.
++  destruct vo as [x B h K hv ho tx hx fo| | |]; try discriminate eh. subst h.
++  destruct (head_level_inv ho) as [-> _]. exact hx.
++Qed.
++
+ Theorem lv_args_step n :
+   @lv_reduce cf Σ declarations oracle P n ->
+@@ -625,5 +633,5 @@ Qed.
+ Theorem vneutral_level_sound n :
+   lv_frames n ->
+-  forall Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur,
++  forall Γ Γv t u T U m1 w1 w2 l K1 K2 ty,
+   vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 ->
+   typing Σ Γ t T -> typing Σ Γ u U ->
+@@ -631,16 +639,15 @@ Theorem vneutral_level_sound n :
+   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
+   level_type Γv l = Some ty ->
+-  L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
+-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
++  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+ Proof.
+-  intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
+-    inj computed.
++  intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
++    computed.
+   destruct (L.view_holds env m1 P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
+   destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
+   destruct (view_of_rigid (h := HLevel l) I vo1) as [x1 [B1 [ho1 [tx1 fo1]]]].
+   destruct (view_of_rigid (h := HLevel l) I vo2) as [x2 [B2 [ho2 [tx2 fo2]]]].
++  pose proof (mcur := view_of_level_held vo1).
+   destruct (head_level_inv ho1) as [-> bound]. destruct (head_level_inv ho2) as [-> _].
+-  rw (proj1 (proj2 ok)) in inj.
+   set (i := (#|Γ| - 1 - l)%nat) in *.
+   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
+@@ -648,10 +655,7 @@ Proof.
+   destruct (proj2 (proj2 ok) _ _ _ lt entry) as [[Fl [sl [mty Fconv]]]].
+   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
+-  change (Ast.tRel i) with (trans (tRel i)) in inj.
+-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
+-    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
+-  rw !subst_empty in ccur.
+-  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _ c t u T U ok
+-    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur
++  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _
++    (tRel i) t u T U ok computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
++    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur (cumul_Refl typing Σ Γ Conv (tRel i) _ fF)
+     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
+ Qed.
+diff --git a/lazy/theories/ValueDriverVerdict.v b/lazy/theories/ValueDriverVerdict.v
+--- a/lazy/theories/ValueDriverVerdict.v
++++ b/lazy/theories/ValueDriverVerdict.v
+@@ -114,7 +114,6 @@ Proof.
+     destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
+     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
+-    destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
+-    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _
+-      ok fixed1 f2 left right m1 m2 view1 view2 lt icur computed).
++    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _
++      ok fixed1 f2 left right m1 m2 view1 view2 lt computed).
+   - (* constants *)
+     destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
+```
+
+### 14.2 Acceptance
+
+- `lazy/` (`-j8`) exit 0; `pipeline` (`make clean all`) exit 0.
+- **Print Assumptions** (probe = the §11.4 prints: `probe_checker`, `probe_checker_prop`,
+  `unified_main_bounded_sound`, `check_template_environment_bounded_sound`, `template_direct_verdict_lazy/_eager`,
+  `probe_lazy`, `probe_eager_prop`, `lazy/eager_comparator_answer`, `template_direct_verdict_block_lazy/_eager`,
+  `run_checker_{sprop,prop}{,_lazy,_eager}`): the raw output is **byte-identical** to the same probe on
+  bf8396555 (lazy/ and Driver.v rebuilt at bf8396555 for the baseline, then at 8419276e2): 36 ×8 (the
+  six theorems and the two `*_comparator_answer`), 40 ×4 (the checkers), 41 ×6 (`run_checker_*`, + `Driver.infinite_fuel`).
+- **`make -C pipeline test`**: 0 failures with `R4A_ENGINE=` (old), `lazy`, `eager`; the three outputs with
+  timings stripped identical (run twice, after the final rebuild too).
+- **Fallbacks** (the §13.3 counting probe: `pipeline/extracted/ValueElaboration.ml` with counters on the
+  comparator's answers, outside the tree): **0 fallbacks, 0 `declsT = None`, 0 rejections on every input**
+  (the 28 manifest inputs, fixtures/lean's 3 and crafted/'s 32), lazy and eager identical: 161 accepted in total
+  each; DirectImport 25 + 0 (was 20 + 5), QuotImport 88 + 0 (86 + 2), function_eta 2 + 0 (1 + 1), record_eta
+  1 + 0 (0 + 1); stdlib_nat 22, synthetic_500/2000 2 each, as before.  Exactly §13.3's probe prediction.
+- **Bench** (`results/v67-headlevel-rocqgc.tsv`; `make -C lazy/bench coq` + `build_harness.sh`; single runs,
+  ROCQGC=1, timeout 60 s, vlazy and veager — the change is in the verified drivers only; load ≈ 6.7): verdicts
+  **unchanged** on the 19 rows + the 6 extra rows: all `true` but open_add on veager (`none`, §13.3(b), the
+  `FFix` frame LIMIT).  Totals within noise of §13.2 (ms, vlazy / veager: mul100 18.4 / 18.5, kchain20k 21.7 /
+  22.9, fact8 89.0 / 80.4, church_exp 41.1 / 37.5, fold200 520 / 519, rev1000 316 / 289, A1 20.4 / 20.4,
+  map200 19.8 / 19.4, B1 16.0 / 16.3).  The bench rows do not reach the level case with frames on a fresh level
+  (they decided before), so no speed change is expected.
+
+### 14.3 Open
+
+- §13.3(b)'s typed `FFix` frame walk (design item), §13.5's WP-FFix review points: unchanged.
