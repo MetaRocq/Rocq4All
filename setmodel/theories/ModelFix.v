@@ -28,7 +28,8 @@ Set Default Goal Selector "!".
 (** ** Well-founded recursion
 
     Over the elements [t] of a predicate [L] with a well-founded relation
-    [child], a step [H] that only reads its argument at the children of [t]
+    [child], a step [H] that preserves an invariant [Inv] and only reads its
+    argument at the children of [t], where it satisfies the invariant,
     determines a unique function [rval] with [rval t ≡ H t rval].  Its graph
     is the least relation closed under the step. *)
 
@@ -36,8 +37,10 @@ Section WfRec.
   Context {T : Set} (L : T -> SProp) (child : T -> T -> SProp).
   Context (hwf : forall P : T -> SProp,
     (forall t, L t -> (forall c, child c t -> P c) -> P t) -> forall t, L t -> P t).
-  Context (H : T -> (T -> ZFSet) -> ZFSet).
-  Context (Hext : forall t f f', L t -> (forall c, child c t -> f c ≡ f' c) -> H t f ≡ H t f').
+  Context (H : T -> (T -> ZFSet) -> ZFSet) (Inv : T -> ZFSet -> SProp).
+  Context (Hinv : forall t f, L t -> (forall c, child c t -> Inv c (f c)) -> Inv t (H t f)).
+  Context (Hext : forall t f f', L t -> (forall c, child c t -> Inv c (f c)) ->
+    (forall c, child c t -> f c ≡ f' c) -> H t f ≡ H t f').
 
   Definition rclosed (Q : T -> ZFSet -> SProp) : SProp :=
     forall t (f : T -> ZFSet), L t -> (forall c, child c t -> Q c (f c)) -> Q t (H t f).
@@ -59,6 +62,9 @@ Section WfRec.
       - split; [exact hL|]. exists f. split; [intros c hcc; exact (fstS (hc c hcc))|reflexivity]. }
     exact (sndS (h Q hQ)).
   Qed.
+
+  Lemma rgraph_inv' t y : rgraph t y -> Inv t y.
+  Proof. intros h. exact (h Inv Hinv). Qed.
 
   Definition rval (t : T) : ZFSet := ⋃ (ZFreplacement oneS (fun _ y => rgraph t y)).
 
@@ -83,7 +89,7 @@ Section WfRec.
     { intros c hcc. destruct (IH c hcc) as [h1 h2]. exact (transpS (rgraph c) (sym (rval_of _ _ h1 h2)) h1). }
     split; [exact (rgraph_closed t rval hL hc)|].
     intros y hy. destruct (rgraph_inv t y hy) as [_ [f [hf e]]]. refine (trans e _).
-    apply Hext; [exact hL|]. intros c hcc. destruct (IH c hcc) as [h1 h2].
+    apply Hext; [exact hL|intros c hcc; exact (rgraph_inv' _ _ (hf c hcc))|]. intros c hcc. destruct (IH c hcc) as [h1 h2].
     exact (trans (h2 _ (hf c hcc)) (sym (rval_of _ _ h1 h2))).
   Qed.
 
@@ -103,9 +109,13 @@ Section WfRec.
   Lemma rval_unique (F : T -> ZFSet) :
     (forall t, L t -> F t ≡ H t F) -> forall t, L t -> F t ≡ rval t.
   Proof.
-    intros hF. apply hwf. intros t hL IH.
+    intros hF.
+    enough (h : forall t, L t -> F t ≡ rval t ∧ Inv t (rval t)) by (intros t hL; exact (fstS (h t hL))).
+    apply hwf. intros t hL IH.
+    destruct (rgraph_unique t hL) as [h1 h2].
+    split; [|exact (rgraph_inv' _ _ (transpS (rgraph t) (sym (rval_of _ _ h1 h2)) h1))].
     refine (trans (hF t hL) (trans _ (sym (rval_eq t hL)))).
-    apply Hext; [exact hL|]. exact IH.
+    apply sym, Hext; [exact hL|intros c hcc; exact (sndS (IH c hcc))|intros c hcc; exact (sym (fstS (IH c hcc)))].
   Qed.
 End WfRec.
 
@@ -483,8 +493,9 @@ End PrefixLemmas.
     definition and a tuple of its arguments; its value is the body there,
     the block's functions bound to the curried functions of the values of
     the nodes ([fstep]).  If the nodes are well founded for a relation
-    [child], and the body at a node only reads the values of its children
-    ([hloc]) and is in its type when they are ([hmem]), the block has a
+    [child], and the body at a node only reads the values of its children,
+    when they are in their types ([hloc]), and is in its type when they are
+    ([hmem]), the block has a
     unique solution: the curried functions of the values of the nodes. *)
 
 Section FixRec.
@@ -515,8 +526,8 @@ Section FixRec.
   Context (child : fnode -> fnode -> SProp).
   Context (hwf : forall P : fnode -> SProp,
     (forall t, fnodes t -> (forall c, child c t -> P c) -> P t) -> forall t, fnodes t -> P t).
-  Context (hloc : forall t rec rec', fnodes t -> (forall c, child c t -> rec c ≡ rec' c) ->
-    fstep t rec ≡ fstep t rec').
+  Context (hloc : forall t rec rec', fnodes t -> (forall c, child c t -> rec c ∈ fconcl c) ->
+    (forall c, child c t -> rec c ≡ rec' c) -> fstep t rec ≡ fstep t rec').
   Context (hmem : forall t rec, fnodes t -> (forall c, child c t -> rec c ∈ fconcl c) ->
     fstep t rec ∈ fconcl t).
   Context (hrel : forall k, k < #|mfix| -> relprods (m k) (fdty k)).
@@ -586,9 +597,9 @@ Section FixRec.
     exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
   Proof.
     pose (V := rval fnodes child fstep).
-    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep hloc.
+    have hVeq : forall t, fnodes t -> V t ≡ fstep t V := rval_eq fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc.
     have hVin : forall t, fnodes t -> V t ∈ fconcl t :=
-      rval_in fnodes child hwf fstep hloc (fun t y => y ∈ fconcl t) hmem.
+      rval_in fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc (fun t y => y ∈ fconcl t) hmem.
     pose (l := fvals V).
     have hl : #|l| = #|mfix| := length_fvals V.
     assert (hin : forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty k)).
@@ -617,7 +628,7 @@ Section FixRec.
         rw nth_bods; [exact hk|].
         refine (trans (finner_body l' (k, e) hl'' hin' ht) _).
         exact (fequal (fun l => finner l (k, e)) (sym hFl)). }
-      have hFV := rval_unique fnodes child hwf fstep hloc F hF.
+      have hFV := rval_unique fnodes child hwf fstep (fun t y => y ∈ fconcl t) hmem hloc F hF.
       apply list_eqS_nth; [lia|]. intros k hk. rw hl in hk.
       unfold l. rw nth_fvals; [exact hk|].
       refine (trans _ (curn_uncn _ _ _ _ _ _ (hrel _ hk) (hin' _ hk))).
