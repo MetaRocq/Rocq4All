@@ -61,7 +61,7 @@ let environment_checker () =
   match Sys.getenv_opt "METALEAN_CHECKER" with
   | None | Some "direct" ->
     fun genv -> MC.TemplateDirectKernelEnvironment.check_template_kernel_environment
-        true MC.Extract.unchecked_direct_guard genv <> None
+        true MC.TemplateDirectUnguardedGuard.direct_unguarded_guard genv <> None
   | Some "bounded" ->
     let res = { MC.TemplateEnvCheck.res_guard = MC.Extract.unguarded_res_guard;
                 MC.TemplateEnvCheck.res_fuel = nat_of_int MC.Datatypes.O !fuel } in

@@ -458,7 +458,13 @@ it at `8571bf412`.
   guard; `GuardNone`, no guard condition, `unguarded_sprop_checker_flags`),
   and decided by `guard_dec`. At the unguarded flags the checker's result is
   `wf` for the kernel without the guard condition, i.e. typing modulo
-  termination; consistency is claimed only at `GuardStructural`.
+  termination; consistency is claimed only at `GuardStructural`. The direct
+  checker takes a boolean oracle instead; `direct_unguarded_guard`
+  (`TemplateDirectUnguardedGuard.v`) decides `wf_fixpoint`/`wf_cofixpoint` on
+  Template syntax and meets the oracle's contract at `GuardNone`
+  (`direct_unguarded_guard_spec`, which needs `Property1`: an application
+  whose head is an inductive node is ill typed, and `trans` would confuse it
+  with a longer node). The OCaml drivers run it.
 
 ---
 

@@ -2790,6 +2790,13 @@ require an annotation-independent guard.
 The former unchecked backend (`PCUICUncheckedGuard.v`, whose acceptance
 assumption the structural guard refutes) is replaced by the kernel without a
 guard, `unguarded_sprop_checker_flags`, whose `guard_dec` accepts every block.
+The direct checker's oracle at these flags is `direct_unguarded_guard`
+([`TemplateDirectUnguardedGuard.v`](TemplateDirectUnguardedGuard.v)): it
+decides `wf_fixpoint` and `wf_cofixpoint` on the Template block, reading
+inductives from the staged environment, and `direct_unguarded_guard_spec`
+proves `direct_recursive_guard_spec` for it at `GuardNone` given `Property1`;
+`direct_unguarded_resources` and `direct_unguarded_certificate` build the
+direct checker's resources from the three metatheoretic properties.
 
 [`TemplateAnnotatedTypingCompleteness.v`](TemplateAnnotatedTypingCompleteness.v)
 proves `annotated_erasure_inference_complete`: uniform reconstruction and

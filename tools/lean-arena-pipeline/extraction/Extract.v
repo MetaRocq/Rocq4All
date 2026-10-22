@@ -6,7 +6,7 @@
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec.
 From MetaRocq.SafeChecker Require Import TemplateIndCheck
   TemplateConversion TemplateConversionTwoContexts
-  TemplateDirectInductiveCheck TemplateDirectKernelEnvironment.
+  TemplateDirectInductiveCheck TemplateDirectKernelEnvironment TemplateDirectUnguardedGuard.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From Stdlib Require Import ExtrOcamlBasic.
 From Stdlib Require Import ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString ExtrOCamlPArray.
@@ -17,17 +17,19 @@ From MetaRocq.Common Require Import config Universes.
 (** The bounded checker runs at [unguarded_sprop_checker_flags], whose kernel
     has no guard condition ([guard_mode := GuardNone]): its guard decision is
     the kernel's own, [guard_dec], and its soundness theorem covers the run.
-    The recovery-free direct checker runs with the guard unchecked too. *)
+    The recovery-free direct checker runs at the same flags with the oracle
+    [direct_unguarded_guard] (the syntactic restrictions [wf_fixpoint] and
+    [wf_cofixpoint], no guard), whose specification at [GuardNone] is
+    [direct_unguarded_guard_spec]. *)
 Definition unguarded_res_guard (Σ : global_env_ext) kind Γ ds :
   {@guard (@guard_checking unguarded_sprop_checker_flags) kind Σ Γ ds} +
   {~ @guard (@guard_checking unguarded_sprop_checker_flags) kind Σ Γ ds} :=
   @guard_dec unguarded_sprop_checker_flags kind Σ Γ ds.
-Definition unchecked_direct_guard : direct_staged_guard := fun _ _ _ _ _ _ _ => true.
 
 (** Besides the checkers, the direct partial comparator with the translation
     the conversion hook feeds it, the universe constructors the plugin's quoter
     builds values with, and the checker flags it runs under. *)
-Separate Extraction check_template_kernel_environment unchecked_direct_guard
+Separate Extraction check_template_kernel_environment direct_unguarded_guard
   check_template_environment_bounded unguarded_res_guard
   config.sprop_checker_flags config.unguarded_sprop_checker_flags
   Universes.Universe.of_level Universes.Universe.succ Universes.Universe.from_kernel_repr
