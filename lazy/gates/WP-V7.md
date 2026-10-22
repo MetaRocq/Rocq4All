@@ -585,3 +585,165 @@ DirectImport 0.02/13 each, QuotImport 0.02/14–15 each (ACCEPT).  Same verdicts
   exponential when `vcofix_possible` answers `true` (not observed on these rows); the same spine idea
   (decide `credex` on the value) would remove the last readback from the run phase.
 - Step 7 (binary indices, §8): not needed for these rows (load = the prototype's).
+
+## 13. Merged base: lv-V67 + WP-FFix (executor, 2026-10-22 evening)
+
+Base: b246fed96 = merge of `lv-V7-decl` (WP-FFix: the front-end closure loads the declared types) into
+lv-V67 (V7 + V6a + fixes 1, 2, 2b, 2c, 3).  Commits on top: dfde28ae5 (harness rebuilt), 89c8271f8 +
+a2c959385 (WP-FFix review cherry-picked, its doc changes), 6eaa7acdf + 59f66305b (WP-V7 review cherry-picked,
+S1/S3/N3/N4/N8 and the response in WP-V7-review.md §5), this section.
+
+### 13.1 Build, assumptions, tests
+
+- `lazy/` clean rebuild (WP-V6a §9: `make clean`, `make mrproper`, `_RocqProject`/`Makefile.rocq`
+  regenerated, `-j8`): **exit 0, 3:26 wall, 2.78 GB**, load ≈ 12.  `pipeline` (`make clean all`): exit 0, 1:05.
+- **Print Assumptions** (the §11.4 probe: `unified_main_bounded_sound`, `template_direct_verdict_lazy/_eager`,
+  the old/lazy/eager/prop checkers, `run_checker_*`): output **byte-identical** to bea20823b's (§12.2's run):
+  36 / 36 / 36; 40 ×4 (same sets); 41 ×5.  Re-run after 59f66305b (comment edits in `il2/Thunk.v` and
+  `pipeline/Driver.v`, `lazy/` and `pipeline` rebuilt): byte-identical again.
+- **`make -C pipeline test`**: 0 failures with `R4A_ENGINE=` (old), `lazy`, `eager`; the three outputs with
+  timings stripped are identical; same after 59f66305b.
+- Bench: `make -C lazy/bench coq` + `build_harness.sh`: `extracted/` and `_build/*.ml` unchanged w.r.t. the
+  merge (the merge already carried WP-FFix's re-extraction, and lv-V67's own sources were already extracted);
+  only the harness binary changed (dfde28ae5).
+
+### 13.2 Bench (single runs, `harness run ROW SIDE 1`, timeout 60 s, ROCQGC=1)
+
+`results/v67-decl-rocqgc.tsv` (the 19 rows of §12.3) and `results/v67-decl-extra-rocqgc.tsv` (WP-FFix's rows
+A3, B1, map200, guarded_fix_*).  The harness has no Rocq-GC mode of its own beyond `ROCQGC=1` (32 Mword
+minor heap, space_overhead 120: Rocq's policy), so that is the setting.  Load average 7.5–10.2 (logged per
+row).  ms, total (load/cmp); the last column is §12.3's ROCQGC=1 verdict and total.
+
+| row | old | vlazy (load/cmp) | veager (load/cmp) | evalue-on (load/cmp) | verdicts old/vlazy/veager/evalue-on | §12.3 vlazy / veager |
+|---|---|---|---|---|---|---|
+| mul30 | 5.24 | 1.59 (0.814/0.78) | 1.68 (0.82/0.856) | 1.27 (0.606/0.664) | true/true/true/true | true 1.45 / true 1.42 |
+| mul100 | 180 | 18.2 (8.54/9.62) | 17.7 (8.41/9.29) | 14.3 (6.88/7.38) | true/true/true/true | true 16.5 / true 16.7 |
+| kchain20k | timeout | 22 (11.7/10.3) | 22.2 (12/10.2) | 18.9 (9.43/9.47) | timeout/true/true/true | true 21.3 / true 20.5 |
+| fold10_delta | 0.402 | 0.239 (0.144/0.093) | 0.223 (0.144/0.078) | 0.211 (0.134/0.075) | true/true/true/true | true 0.23 / true 0.346 |
+| D_pfilter | 413 | 5.63 (0.429/5.2) | 5.39 (0.457/4.94) | 5.78 (0.535/5.25) | true/**true/true**/true | none 5.46 / none 4.82 |
+| E2_tauto | 190 | 0.703 (0.276/0.426) | 0.691 (0.27/0.42) | 0.67 (0.24/0.429) | true/true/true/true | true 0.672 / true 0.637 |
+| fact8 | 4220 | 84.5 (32.5/52) | 81.1 (35.8/45.3) | 56 (24.6/31.5) | true/true/true/true | true 77.7 / true 77.5 |
+| church_exp | 2530 | 40.8 (13.2/27.5) | 37.4 (14.3/23.1) | 29.9 (9.86/20) | true/true/true/true | true 41.8 / true 38.5 |
+| shared_let | 765 | 41.8 (17.6/24.3) | 41.6 (18.8/22.8) | 29.7 (12.9/16.7) | true/true/true/true | true 37 / true 35.9 |
+| B3_search_free | timeout | 6.52 (0.43/6.08) | 6.39 (0.454/5.93) | 5.76 (0.333/5.42) | timeout/**true/true**/true | none 0.481 / none 0.418 |
+| fold200 | timeout | 528 (17.3/511) | 535 (17.7/517) | 500 (12.8/487) | timeout/true/true/true | true 564 / true 519 |
+| rev1000 | timeout | 317 (1.34/316) | 332 (1.39/330) | 362 (1.61/361) | timeout/true/true/true | true 304 / true 305 |
+| A1_fin_proofs | 109 | 21.2 (5.91/15.3) | 20.1 (5.87/14.2) | 13.8 (4.7/9.1) | true/**true/true**/true | none 4.99 / none 4.97 |
+| A2_fin_proj | 725 | 5.29 (1.49/3.8) | 5.23 (1.46/3.77) | 3.71 (1.19/2.52) | true/**true/true**/true | none 1.27 / none 1.26 |
+| C1_gcd_wf | 282 | 12 (9.95/2.09) | 12.4 (10.2/2.12) | 12.4 (10.5/1.89) | true/true/true/true | true 10.5 / true 10.8 |
+| C2_vrev | 40.6 | 4.75 (1.31/3.44) | 4.53 (1.27/3.25) | 2.91 (0.989/1.92) | true/**true/true**/true | none 1.63 / none 1.68 |
+| mr_string_of_nat | 162 | 1.87 (1.35/0.512) | 1.83 (1.33/0.505) | 1.78 (1.24/0.535) | true/**true/true**/true | none 0.845 / none 0.859 |
+| open_add | 406 | 9.3 (4.41/4.89) | 4.18 (4.17/0.013) | 7.31 (3.29/4.02) | true/true/**none**/true | true 8.27 / none 3.86 |
+| share_beta | 78.3 | 2.75 (1.24/1.5) | 2.55 (1.22/1.32) | 2.23 (0.991/1.23) | true/true/true/true | true 2.54 / true 2.49 |
+| guarded_fix_8 | 0.021 | 0.06 (0.04/0.018) | 0.057 (0.038/0.018) | 0.048 (0.036/0.011) | true/true/true/none | (none/none at v7) |
+| guarded_fix_16 | 0.012 | 0.071 (0.049/0.021) | 0.067 (0.046/0.02) | 0.054 (0.041/0.011) | true/true/true/none | (none/none) |
+| guarded_fix_32 | 0.023 | 0.079 (0.054/0.024) | 0.078 (0.055/0.023) | 0.058 (0.043/0.014) | true/true/true/none | (none/none) |
+| map200 | 11.9 | 21.1 (7.41/13.7) | 20.2 (7.42/12.8) | 17.7 (5.33/12.4) | true/true/true/true | (none/none) |
+| A3_fin_free | 684 | 4.58 (1.27/3.3) | 4.57 (1.3/3.27) | 3.2 (0.997/2.2) | true/true/true/true | (none/none) |
+| B1_search_proofs | 18 | 16.9 (5.11/11.8) | 16.2 (5.06/11.2) | 6.03 (3.75/2.27) | true/true/true/true | (none/none) |
+
+**Reading.**
+- WP-FFix + fix 2 together: **A1, A2, A3, B1, map200, guarded_fix_8/16/32 answer `true` on vlazy and veager
+  with the committed code (readbacks in place, no diagnostic build)** and fast (map200 21 ms total, was
+  43 s at WP-FFix with readbacks; A1 21 ms, A2 5.3 ms, A3 4.6 ms, B1 17 ms).  This settles the WP-FFix
+  review's point that A1/A2/A3/B1 `true` could not be reproduced with the readback build: on the merged
+  base they need no diagnostic build.  So do D_pfilter, B3_search_free, C2_vrev, mr_string_of_nat (§12.3's
+  undiagnosed `none`s): their cause was the same declared-types LIMIT (§13.3).
+- **fold10_delta**: cmp 0.093 ms (vlazy), 0.078 (veager): the "3.0 → 11.3 ms" seen on lv-V7-decl (which the
+  review re-attributed to the pre-fix-3 base, WP-FFix.md §5) is gone with fix 3 + fixes 2/2b.
+- The only verified `none` left on these rows is **open_add on veager** (§13.3 (b)).  No timeout on the
+  verified sides; no contradictory verdict.
+- Ratio to the prototype (total vlazy / evalue-on): 0.9–1.5 on the rows both decide (mul100 1.27, kchain20k
+  1.16, fact8 1.51, church_exp 1.36, shared_let 1.41, fold200 1.06, rev1000 0.88, A1 1.54, A2 1.43, C2 1.63,
+  map200 1.19, A3 1.43; B1 2.8: cmp 11.8 vs 2.3 ms).  The rows that newly decide pay a little load for the
+  declared types (A1 5.0 → 5.9 ms, A2 1.25 → 1.5 ms; WP-FFix.md §5's corrected load comparison).
+
+### 13.3 Diagnosis of the remaining `None`s
+
+Method: the extracted `ValueDriverBlock.ml` (bench `_build/`, and `pipeline/extracted/`) with the twelve
+mutually recursive driver functions wrapped (entry: the views of their value arguments; exit: `None`), and
+the functor's `L` wrapped to report `whnf`/`apply`/`unfold1`/`inject`/`plug`/`load` answering `None`
+(an `apply` decline also dumps the applied machine value); `ValueElaboration.ml` instrumented to count the
+comparator's answers and fallbacks.  Diagnostic copies in the scratchpad, nothing committed; the code run is
+unchanged.
+
+**(a) The four undiagnosed bench rows of §12.3 (D_pfilter, B3_search_free, C2_vrev, mr_string_of_nat).**
+Traced on bea20823b's extraction (pre-merge): all four end in `vneutral` on two constructor values
+(`Ctor list#0/1 [App3]` resp. `Ctor t#0/1 [App4]`), `vtelescope`'s first declaration, `L.inject` → `None`
+(`ValueDriverBlock.v:468`, the constructor telescope's parameter type `A : Type@{u}`): WP-FFix's
+declared-types LIMIT.  Lifted by the merge; all four answer `true` now (§13.2).
+
+**(b) open_add on veager — the `FFix` frame LIMIT (design item).**
+open_add compares `fun y => y + fact 7` with `fun y => y + 5040` at `nat -> nat`.  After η (`vcompare`'s
+`HProd` case) the eager instance's weak head of `y + fact 7` is `add`'s fixpoint stuck on its recursive
+argument, the fresh `y`: view `Lvl 0 [FIX; App1]` on both sides.  `veqwhnf` → `vneutral` (two levels) →
+`vframes` with `K1 = FFix _ :: …`: the last clause (`ValueDriverBlock.v:693–697`) answers `None` on an
+`FFix` frame (`vplain_frame (FFix _) = false`, FINAL.md §6's `FFix`-frame LIMIT: the type of the spine at
+the hole needs the type of `fixapp`'s own spine).  vlazy decides because lazy δ keeps `add y (fact 7)` and
+`add y 5040` folded (`Const add [App2]` both sides, same key: `vneutral` compares the arguments, `fact 7`
+against `5040` by evaluation) — the kernel's order too.  Eager δ unfolds before comparing heads, so any
+comparison of two open fixpoint applications stuck on a variable reaches this LIMIT on veager.  Fix: a typed
+walk of `FFix` frames in `vframes` — the frame's `fixapp` is `tApp (tFix mfix i) args` with `args` before the
+recursive argument; `vblock` the two blocks, walk `args` with `vargs` from `dtype` of `mfix[i]`, then the
+hole (the spine so far, `cur`) at the domain reached, and continue with the codomain at `cur`.  New
+soundness/completeness cases for `FFix` in `vframes` (`ValueDriverSoundF`/`CompleteC*`), the spec's
+`frames_of` for `FFix` (it does not tie the hole to the recursive argument today, `vplain_frame`'s comment),
+so a **design item** (spec clause + proofs), not local.  It concerns the eager instance only on the bench rows;
+the pipeline's fixtures do not hit it.
+
+**(c) Every pipeline fallback (lazy and eager alike) — one driver site, a local bug.**
+Counts with the instrumented checker on the merged base (`R4A_ENGINE` lazy and eager identical):
+DirectImport 20 accepted + **5** fallbacks, QuotImport 86 + **2**, and two the WP-FFix count did not list:
+`tests/function_eta` 1 + **1**, `tests/record_eta` 0 + **1**; every other manifest input 0 fallbacks
+(stdlib_nat 22 + 0, synthetic_500/2000 2 + 0, le_trans 5 + 0, logic 8 + 0, …); no `declsT = None`, no load
+decline, no rejection.  All nine have the same origin:
+
+```
+> vneutral Lvl 1 [App1] | Lvl 1 [App1]                     a level head (a binder entered by the comparison) with an App frame
+ > vframes Lvl 1 [App1] | ty | cur | K1 | K1
+  > vargs ty | cur | [x] | [y]                             vcompare dom x y = Some true, then
+  !! L.apply None on Thunk(@g | env 0) (whnf: None)        cur2 := L.apply n P cur [x]   (ValueDriverBlock.v:725)
+```
+
+`cur` is built at `ValueDriverBlock.v:574`: `L.inject P #|Γv| [] (tRel (#|Γv| - 1 - l))`.  For a level
+`l >= #|vp_ctx P|` (a binder introduced during the comparison — `vcompare`'s η on a product, `vrigid`'s
+product codomains, `vblock`'s bodies — not a hypothesis of the goal's context), `trans_at` at the shifted
+tables (`vtbd P d`, `ValueDepth.tb_at`) translates the Rel to the fresh atom `Iatom (ng + j)`, but the link
+table `vp_G` has slots `0 .. ng-1` only (`ILLazyMachine.tlink`), so the suspension's `eval (Iatom g)` finds
+no slot (`ILLazyMachine.v:290`) and is `Tbot`: `inject` answers `Some ⊥` (spec-permitted: ⊥ only makes later
+steps decline), and the first operation on `cur` — `vargs`'s `apply`, or an `FProj` frame's projection —
+declines.  Every comparison of two applications headed by such a bound variable thus falls back (DirectImport:
+`fun (f : …) => f True.intro`-style bodies; function_eta: η-expanded functions; record_eta: a projection
+of a bound record).  Hypotheses of the goal's context (`l < #|vp_ctx P|`, `AHyp` atoms `< ng`) and the
+other `inject` sites (closed declared types, or Rels bound in the passed environment, e.g. `vsingleton`'s
+`vfresh_env`) are not affected.  The 47 + 39 other such ⊥-`cur`s in these runs were harmless (empty frames).
+
+Probe (diagnostic OCaml, not committed): `cur` := the fresh level's value (`L.fresh P l`) when the injected
+one is ⊥ → **all nine fallbacks become `ConvAccepted`** (DirectImport 25 + 0, QuotImport 88 + 0,
+function_eta 2 + 0, record_eta 1 + 0; lazy and eager): the pipeline then runs with **zero** fallbacks.
+
+Fix, **local** (driver only, no spec change): in `vneutral`'s `HLevel` case take `cur := L.head P w1`, as the
+`HFix`/`HCoFix` case already does (`ValueDriverBlock.v:604`), instead of the `inject` of a Rel (kernel:
+`convert_stacks` never rebuilds the head from a de Bruijn index; il2 has the head value at hand).  Proof
+impact: the four sites that destruct that `inject` — `ValueDriverSoundC.v:633` (the level case's
+`holds P Γ cur (tRel …)` then comes from `head_of`/`view_holds`, ValueSpec.v:994, as `ValueDriverSoundB.v:950`
+does for fixpoints), `ValueDriverCompleteB.v:227/666`, `ValueDriverVerdict.v:116` (the `destruct … eqn:icur`
+disappears).  Estimate: a few dozen lines; the final statements and assumptions unchanged.  Alternative,
+engine-side: link fresh atoms (`eval (Iatom g)` for `g >= ng` as `Taccu (TAid g) []`, or `vinject` passing
+the fresh values in the environment as `vsingleton` does) — touches il2's machine or VGInject/ValueInject and
+their proofs; the driver fix is smaller and closer to the kernel.  Not applied here (report first).
+
+### 13.4 The whole-value readbacks (`vstep_rb`, `decode`)
+
+Counted on every row of §13.2's main table, vlazy and veager (instrumented copy of the bench extraction):
+`vcofix_possible` answers `true` **0 times** out of 6 – 241 929 `vstep` calls per row (so `vstep_rb` never
+runs), `vexit_ok`'s `vdef` branch 0 times (1 – 8192 exits), `decode` (`VGInstance.vdec`) 0 calls.  None of the
+`none` or slow rows (fold200 0.5 s, rev1000 0.3 s: the run phase, as the prototype) reaches a readback; the
+exponential case stays a latent cost for values where a cofixpoint can sit under a projection/case (WP-V7 §12.4).
+
+### 13.5 Open
+
+- (c)'s local fix (driver, `vneutral`'s level case): recommended next; removes every pipeline fallback.
+- (b)'s typed `FFix` frame walk: a design item (spec clause for `FFix` frames).
+- WP-FFix review: load above the plan's 15 % on A2/kchain20k (four `lz_inductive` lookups per inductive
+  visit, WP-FFix.md §5); `Lproj` junk atoms (WP-FFix.md §7).
