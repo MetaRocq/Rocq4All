@@ -628,8 +628,7 @@ let ctor_shape _UU03a3_ = function
 
 let lazy_mreadings _UU03a3_ ls rd =
   let mi = arr_of (map (ctor_shape _UU03a3_) ls.l_ctors) in
-  { mr_rd = rd; mr_npars = (fun r -> fst (get_or mi r (0, 0))); mr_arity =
-  (fun r -> snd (get_or mi r (0, 0))) }
+  { mr_rd = rd; mr_shape = (fun r -> get_or mi r (0, 0)) }
 
 type policy = T.term -> bool
 

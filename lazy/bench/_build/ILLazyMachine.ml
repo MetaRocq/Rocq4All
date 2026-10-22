@@ -90,7 +90,10 @@ let rec app_head t = match t with
 (** val tblock_pars : int -> il -> il list **)
 
 let tblock_pars np t =
-  firstn np (snd (spine t))
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> [])
+    (fun _ -> firstn np (snd (spine t)))
+    np
 
 (** val spine_len : il -> int **)
 
@@ -277,13 +280,14 @@ let eval f mr =
       | Iapp (f0, a) ->
         (match ctor_head f0 with
          | Some r ->
-           let np = mr.mr_npars r in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t)
-                ((+) np (mr.mr_arity r))
-           then (match evfields n g t (mr.mr_arity r) env [] with
+           let sh = mr.mr_shape r in
+           let np = fst sh in
+           let ar = snd sh in
+           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           then (match evfields n g t ar env [] with
                  | Some fs ->
-                   apply0 n g (Tblock (r, np, t,
-                     (tblock_env t (mr.mr_arity r) env), fs)) args
+                   apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
+                     args
                  | None -> Tbot)
            else (match evargs n g (snd (spine t)) env with
                  | Some vs -> eval0 n g (Ictor r) env (app vs args)
@@ -292,8 +296,8 @@ let eval f mr =
            let va = eval0 n g a env [] in
            if is_bot va then Tbot else eval0 n g f0 env (va :: args))
       | Ictor r ->
-        if (fun (n : int) (m : int) -> n = m)
-             ((+) (mr.mr_npars r) (mr.mr_arity r)) 0
+        if let sh = mr.mr_shape r in
+           (fun (n : int) (m : int) -> n = m) ((+) (fst sh) (snd sh)) 0
         then apply0 n g (Tblock (r, 0, t, [], [])) args
         else apply0 n g (Taccu ((TActor r), [])) args
       | Icase (ci, pars, pr, c, brs) ->
@@ -552,13 +556,14 @@ let mkthunk f mr =
       | Iapp (f0, a) ->
         (match ctor_head f0 with
          | Some r ->
-           let np = mr.mr_npars r in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t)
-                ((+) np (mr.mr_arity r))
-           then (match evfields n g t (mr.mr_arity r) env [] with
+           let sh = mr.mr_shape r in
+           let np = fst sh in
+           let ar = snd sh in
+           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           then (match evfields n g t ar env [] with
                  | Some fs ->
-                   apply0 n g (Tblock (r, np, t,
-                     (tblock_env t (mr.mr_arity r) env), fs)) args
+                   apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
+                     args
                  | None -> Tbot)
            else (match evargs n g (snd (spine t)) env with
                  | Some vs -> eval0 n g (Ictor r) env (app vs args)
@@ -567,8 +572,8 @@ let mkthunk f mr =
            let va = eval0 n g a env [] in
            if is_bot va then Tbot else eval0 n g f0 env (va :: args))
       | Ictor r ->
-        if (fun (n : int) (m : int) -> n = m)
-             ((+) (mr.mr_npars r) (mr.mr_arity r)) 0
+        if let sh = mr.mr_shape r in
+           (fun (n : int) (m : int) -> n = m) ((+) (fst sh) (snd sh)) 0
         then apply0 n g (Tblock (r, 0, t, [], [])) args
         else apply0 n g (Taccu ((TActor r), [])) args
       | Icase (ci, pars, pr, c, brs) ->
@@ -827,13 +832,14 @@ let mkthunks f mr =
       | Iapp (f0, a) ->
         (match ctor_head f0 with
          | Some r ->
-           let np = mr.mr_npars r in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t)
-                ((+) np (mr.mr_arity r))
-           then (match evfields n g t (mr.mr_arity r) env [] with
+           let sh = mr.mr_shape r in
+           let np = fst sh in
+           let ar = snd sh in
+           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           then (match evfields n g t ar env [] with
                  | Some fs ->
-                   apply0 n g (Tblock (r, np, t,
-                     (tblock_env t (mr.mr_arity r) env), fs)) args
+                   apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
+                     args
                  | None -> Tbot)
            else (match evargs n g (snd (spine t)) env with
                  | Some vs -> eval0 n g (Ictor r) env (app vs args)
@@ -842,8 +848,8 @@ let mkthunks f mr =
            let va = eval0 n g a env [] in
            if is_bot va then Tbot else eval0 n g f0 env (va :: args))
       | Ictor r ->
-        if (fun (n : int) (m : int) -> n = m)
-             ((+) (mr.mr_npars r) (mr.mr_arity r)) 0
+        if let sh = mr.mr_shape r in
+           (fun (n : int) (m : int) -> n = m) ((+) (fst sh) (snd sh)) 0
         then apply0 n g (Tblock (r, 0, t, [], [])) args
         else apply0 n g (Taccu ((TActor r), [])) args
       | Icase (ci, pars, pr, c, brs) ->
@@ -1102,13 +1108,14 @@ let apply f mr =
       | Iapp (f0, a) ->
         (match ctor_head f0 with
          | Some r ->
-           let np = mr.mr_npars r in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t)
-                ((+) np (mr.mr_arity r))
-           then (match evfields n g t (mr.mr_arity r) env [] with
+           let sh = mr.mr_shape r in
+           let np = fst sh in
+           let ar = snd sh in
+           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           then (match evfields n g t ar env [] with
                  | Some fs ->
-                   apply0 n g (Tblock (r, np, t,
-                     (tblock_env t (mr.mr_arity r) env), fs)) args
+                   apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
+                     args
                  | None -> Tbot)
            else (match evargs n g (snd (spine t)) env with
                  | Some vs -> eval0 n g (Ictor r) env (app vs args)
@@ -1117,8 +1124,8 @@ let apply f mr =
            let va = eval0 n g a env [] in
            if is_bot va then Tbot else eval0 n g f0 env (va :: args))
       | Ictor r ->
-        if (fun (n : int) (m : int) -> n = m)
-             ((+) (mr.mr_npars r) (mr.mr_arity r)) 0
+        if let sh = mr.mr_shape r in
+           (fun (n : int) (m : int) -> n = m) ((+) (fst sh) (snd sh)) 0
         then apply0 n g (Tblock (r, 0, t, [], [])) args
         else apply0 n g (Taccu ((TActor r), [])) args
       | Icase (ci, pars, pr, c, brs) ->

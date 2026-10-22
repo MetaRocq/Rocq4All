@@ -210,8 +210,7 @@ let vb_run_lazy p fuel = function
         (match l1 with
          | [] -> None
          | vu :: hyps ->
-           BL.vcompare (Obj.magic p.pb_env) universes kernel_oracle p0 fuel
-             hyps vA p.pb_sort vt vu)))
+           BL.vcompare universes kernel_oracle p0 fuel hyps vA p.pb_sort vt vu)))
 
 (** val vb_load_eager :
     problem -> int -> (EagerValueOperations.prog * EagerValueOperations.value
@@ -236,8 +235,7 @@ let vb_run_eager p fuel = function
         (match l1 with
          | [] -> None
          | vu :: hyps ->
-           BE.vcompare (Obj.magic p.pb_env) universes kernel_oracle p0 fuel
-             hyps vA p.pb_sort vt vu)))
+           BE.vcompare universes kernel_oracle p0 fuel hyps vA p.pb_sort vt vu)))
 
 (** val value_pre : problem -> int -> bool option **)
 

@@ -2,12 +2,14 @@ open Ast0
 open BasicAst
 open Datatypes
 open ILLazyMachine
+open Kernames
 open ListDef
 open Nat0
 open PCUICAst
 open TemplateBasicAst
 open Universes0
 open ValueCofix
+open ValueDecl
 open ValueInject
 open ValueInstance
 open ValueOps
@@ -64,6 +66,27 @@ module EagerValueOperations =
 
   let head =
     vhead_val
+
+  (** val lookup : prog -> kername -> Env.global_decl option **)
+
+  let lookup =
+    vlookup
+
+  (** val decl_of : prog -> value -> (int * Env.global_decl) option **)
+
+  let decl_of =
+    vdecl_of
+
+  (** val tele : prog -> value dref -> Env.context option **)
+
+  let tele =
+    vtele
+
+  (** val dinject :
+      prog -> value dref -> int -> int -> value list -> value option **)
+
+  let dinject =
+    vdinject
 
   (** val plug : int -> prog -> value vframe list -> value -> value option **)
 

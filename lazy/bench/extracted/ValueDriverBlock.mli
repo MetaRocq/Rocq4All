@@ -21,6 +21,23 @@ module ValueDriverBlock :
 
   val vkey_eqb : (kername, int) sum -> (kername, int) sum -> bool
 
+  val inj_of :
+    L.prog -> Env.context -> int -> int -> L.value list -> L.value option
+
+  val vdecl_ind :
+    L.prog -> L.value -> inductive ->
+    (Env.mutual_inductive_body * Env.one_inductive_body) option
+
+  val vinductive :
+    L.prog -> inductive ->
+    (Env.mutual_inductive_body * Env.one_inductive_body) option
+
+  val vsame : L.prog -> L.value -> L.value -> bool
+
+  val vkey_same :
+    L.prog -> L.value -> L.value -> (kername, int) sum -> (kername, int) sum
+    -> bool
+
   val level_type : L.value list -> int -> L.value option
 
   val vprojs :
@@ -43,7 +60,9 @@ module ValueDriverBlock :
 
   val vno_lets : Env.context -> bool
 
-  val vframe_lets_ok : Env.global_declarations -> L.value vframe -> bool
+  val vframe_lets_ok :
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> L.value vframe -> bool
 
   val vfield_types :
     L.prog -> int -> L.value list -> Env.context -> L.value list option
@@ -66,110 +85,113 @@ module ValueDriverBlock :
     list -> bool option
 
   val vcase_step :
-    Env.global_declarations -> template_universe_comparison -> L.prog ->
-    (L.value list -> L.value list -> Env.context -> L.value list -> L.value
-    list -> bool option) -> (L.value list -> L.value -> Sort.t -> L.value ->
-    L.value -> bool option) -> (L.value list -> L.value -> L.value -> bool
-    option) -> (L.value list -> int -> L.value -> L.value vframe list ->
-    L.value vframe list -> L.value -> L.value -> L.value vframe list ->
-    L.value vframe list -> bool option) -> int -> L.value list -> case_info
-    -> Instance.t -> L.value list -> L.value list -> aname list -> L.value ->
-    L.value -> (aname list * L.value) list -> case_info -> Instance.t ->
-    L.value list -> L.value list -> L.value -> L.value -> (aname
-    list * L.value) list -> int -> L.value -> L.value vframe list -> L.value
-    vframe list -> bool option
+    template_universe_comparison -> L.prog -> (L.value list -> L.value list
+    -> Env.context -> (int -> int -> L.value list -> L.value option) -> int
+    -> L.value list -> L.value list -> bool option) -> (L.value list ->
+    L.value -> Sort.t -> L.value -> L.value -> bool option) -> (L.value list
+    -> L.value -> L.value -> bool option) -> (L.value list -> int -> L.value
+    -> L.value vframe list -> L.value vframe list -> L.value -> L.value ->
+    L.value vframe list -> L.value vframe list -> bool option) -> int ->
+    L.value list -> case_info -> Instance.t -> L.value list -> L.value list
+    -> aname list -> L.value -> L.value -> (aname list * L.value) list ->
+    case_info -> Instance.t -> L.value list -> L.value list -> L.value ->
+    L.value -> (aname list * L.value) list -> int -> L.value -> L.value
+    vframe list -> L.value vframe list -> bool option
 
   val vcase_frame :
-    Env.global_declarations -> template_universe_comparison -> L.prog ->
-    (L.value list -> L.value list -> Env.context -> L.value list -> L.value
-    list -> bool option) -> (L.value list -> L.value -> Sort.t -> L.value ->
-    L.value -> bool option) -> (L.value list -> L.value -> L.value -> bool
-    option) -> (L.value list -> int -> L.value -> L.value vframe list ->
-    L.value vframe list -> L.value -> L.value -> L.value vframe list ->
-    L.value vframe list -> bool option) -> int -> L.value list -> int ->
-    L.value -> L.value vframe list -> L.value vframe list -> L.value ->
-    case_info -> Instance.t -> L.value list -> L.value list -> aname list ->
-    L.value -> (aname list * L.value) list -> case_info -> Instance.t ->
-    L.value list -> L.value list -> L.value -> (aname list * L.value) list ->
-    L.value vframe list -> L.value vframe list -> bool option
+    template_universe_comparison -> L.prog -> (L.value list -> L.value list
+    -> Env.context -> (int -> int -> L.value list -> L.value option) -> int
+    -> L.value list -> L.value list -> bool option) -> (L.value list ->
+    L.value -> Sort.t -> L.value -> L.value -> bool option) -> (L.value list
+    -> L.value -> L.value -> bool option) -> (L.value list -> int -> L.value
+    -> L.value vframe list -> L.value vframe list -> L.value -> L.value ->
+    L.value vframe list -> L.value vframe list -> bool option) -> int ->
+    L.value list -> int -> L.value -> L.value vframe list -> L.value vframe
+    list -> L.value -> case_info -> Instance.t -> L.value list -> L.value
+    list -> aname list -> L.value -> (aname list * L.value) list -> case_info
+    -> Instance.t -> L.value list -> L.value list -> L.value -> (aname
+    list * L.value) list -> L.value vframe list -> L.value vframe list ->
+    bool option
 
-  val vplain_frame : Env.global_declarations -> L.value vframe -> bool
+  val vplain_frame :
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> L.value vframe -> bool
 
   val vplain_head : L.value vhead -> L.value vframe list -> bool
 
   val vplain :
-    Env.global_declarations -> (L.value vhead * L.value vframe list) -> bool
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> (L.value vhead * L.value vframe list) -> bool
 
   val vreject :
-    Env.global_declarations -> L.prog -> L.value -> L.value -> bool option ->
-    bool option
+    L.prog -> (L.value vhead * L.value vframe list) -> (L.value
+    vhead * L.value vframe list) -> bool option -> bool option
 
   val vframe_kind : L.value vframe -> int
 
   val vreduce :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> bool -> L.value -> L.value option
-
-  val vsingleton :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value option
-
-  val vcompare :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> Sort.t -> L.value -> L.value -> bool option
-
-  val vtypes :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> bool option
-
-  val vtelescope :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value list -> Env.context -> L.value list -> L.value list -> bool
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> bool -> L.value -> L.value
     option
 
+  val vsingleton :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value option
+
+  val vcompare :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> Sort.t -> L.value
+    -> L.value -> bool option
+
+  val vtypes :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value -> bool
+    option
+
+  val vtelescope :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value list -> Env.context
+    -> (int -> int -> L.value list -> L.value option) -> int -> L.value list
+    -> L.value list -> bool option
+
   val veqappr :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value -> bool
+    option
 
   val veqwhnf :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value -> bool
+    option
 
   val vrigid :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+    (L.value vhead * L.value vframe list) -> (L.value vhead * L.value vframe
+    list) -> bool option
 
   val vneutral :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+    (L.value vhead * L.value vframe list) -> (L.value vhead * L.value vframe
+    list) -> bool option
 
   val vblock :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> (((aname * L.value) * int) * L.value) list ->
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list ->
+    (((aname * L.value) * int) * L.value) list ->
     (((aname * L.value) * int) * L.value) list -> bool option
 
   val vframes :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> int -> L.value -> L.value vframe list -> L.value vframe list ->
-    L.value -> L.value -> L.value vframe list -> L.value vframe list -> bool
-    option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> int -> L.value -> L.value
+    vframe list -> L.value vframe list -> L.value -> L.value -> L.value
+    vframe list -> L.value vframe list -> bool option
 
   val vargs :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value list
-    -> L.value -> L.value -> L.value list -> L.value list ->
-    (L.value * L.value) option option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+    L.value list -> L.value list -> (L.value * L.value) option option
 
   val value_goals : Env.context -> term -> term -> term -> term list
 

@@ -2,12 +2,14 @@ open Ast0
 open BasicAst
 open Datatypes
 open ILLazyMachine
+open Kernames
 open ListDef
 open Nat0
 open PCUICAst
 open TemplateBasicAst
 open Universes0
 open ValueCofix
+open ValueDecl
 open ValueInject
 open ValueInstance
 open ValueOps
@@ -40,6 +42,14 @@ module EagerValueOperations :
   val view : prog -> value -> value vhead * value vframe list
 
   val head : prog -> value -> value
+
+  val lookup : prog -> kername -> Env.global_decl option
+
+  val decl_of : prog -> value -> (int * Env.global_decl) option
+
+  val tele : prog -> value dref -> Env.context option
+
+  val dinject : prog -> value dref -> int -> int -> value list -> value option
 
   val plug : int -> prog -> value vframe list -> value -> value option
 

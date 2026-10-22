@@ -27,6 +27,15 @@ type 'value vframe =
 
 val strip_lams : int -> Ast0.term -> Ast0.term option
 
+type 'value dref =
+| DCtor of 'value
+| DInd of 'value
+| DRec of 'value
+| DConstTy of 'value
+| DProjTy of 'value * int
+
+val decl_term : Env.context_decl -> Ast0.term
+
 module type VALUE_OPS =
  sig
   type prog
@@ -50,6 +59,14 @@ module type VALUE_OPS =
   val view : prog -> value -> value vhead * value vframe list
 
   val head : prog -> value -> value
+
+  val lookup : prog -> kername -> Env.global_decl option
+
+  val decl_of : prog -> value -> (int * Env.global_decl) option
+
+  val tele : prog -> value dref -> Env.context option
+
+  val dinject : prog -> value dref -> int -> int -> value list -> value option
 
   val plug : int -> prog -> value vframe list -> value -> value option
 

@@ -4,8 +4,7 @@ open IL
 open ILRed
 open List0
 
-type mreadings = { mr_rd : readings; mr_npars : (int -> int);
-                   mr_arity : (int -> int) }
+type mreadings = { mr_rd : readings; mr_shape : (int -> int * int) }
 
 (** val is_lam : il -> bool **)
 

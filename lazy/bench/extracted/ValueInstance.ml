@@ -2,11 +2,14 @@ open Ast0
 open Datatypes
 open IL
 open ILLazyMachine
+open ILMachine
+open ILRed
 open LazyEngine
 open LazyFront
 open ListDef
 open Nat0
 open Universes0
+open ValueDeclCache
 open ValueDepth
 open ValueOrigin
 
@@ -27,9 +30,15 @@ let vcode p d t =
 let vlink n p =
   tlink p.lp_F p.lp_mr p.lp_gcode p.lp_ng n
 
+(** val vsusp0 : flags -> mreadings -> int -> gtab -> il -> tvalue **)
+
+let vsusp0 f mr n g c =
+  Tthunk (((None, c), []),
+    ((fun f -> lazy (f ())) (fun _ -> whnf f mr n g c [])))
+
 type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
                vp_ctx : Env.context; vp_fuel : int; vp_goal : term;
-               vp_G : gtab }
+               vp_G : gtab; vp_dc : dcache }
 
 (** val vsthunk : vprog -> il -> tvalue **)
 
@@ -46,7 +55,8 @@ let vload n d _UU0393_ ts =
   match reduce_front n (Obj.magic d) _UU0393_ (Obj.magic goal_of ts) with
   | Some p0 ->
     let p = { vp_P = p0; vp_decls = d; vp_ctx = _UU0393_; vp_fuel = n;
-      vp_goal = (goal_of ts); vp_G = (vlink n p0) }
+      vp_goal = (goal_of ts); vp_G = (vlink n p0); vp_dc =
+      (dc_build (Obj.magic d) p0 (vsusp0 p0.lp_F p0.lp_mr n (vlink n p0))) }
     in
     Some (p, (map (fun t -> vsthunk p (vcode p0 d t)) ts))
   | None -> None

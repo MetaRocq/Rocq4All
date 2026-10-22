@@ -37,6 +37,68 @@ module ValueDriverBlock =
        | Rocq_inl _ -> false
        | Rocq_inr l' -> (fun (n : int) (m : int) -> n = m) l l')
 
+  (** val inj_of :
+      L.prog -> Env.context -> int -> int -> L.value list -> L.value option **)
+
+  let inj_of p tel j d env =
+    match nth_error tel j with
+    | Some decl -> L.inject p d env (decl_term decl)
+    | None -> None
+
+  (** val vdecl_ind :
+      L.prog -> L.value -> inductive ->
+      (Env.mutual_inductive_body * Env.one_inductive_body) option **)
+
+  let vdecl_ind p w i =
+    match L.decl_of p w with
+    | Some p0 ->
+      let (_, g) = p0 in
+      (match g with
+       | Env.ConstantDecl _ -> None
+       | Env.InductiveDecl md ->
+         option_map (fun id -> (md, id))
+           (nth_error md.Env.ind_bodies i.inductive_ind))
+    | None -> None
+
+  (** val vinductive :
+      L.prog -> inductive ->
+      (Env.mutual_inductive_body * Env.one_inductive_body) option **)
+
+  let vinductive p i =
+    match L.lookup p i.inductive_mind with
+    | Some d ->
+      (match d with
+       | Env.ConstantDecl _ -> None
+       | Env.InductiveDecl md ->
+         option_map (fun id -> (md, id))
+           (nth_error md.Env.ind_bodies i.inductive_ind))
+    | None -> None
+
+  (** val vsame : L.prog -> L.value -> L.value -> bool **)
+
+  let vsame p w1 w2 =
+    match L.decl_of p w1 with
+    | Some p0 ->
+      let (r, _) = p0 in
+      (match L.decl_of p w2 with
+       | Some p1 ->
+         let (r', _) = p1 in (fun (n : int) (m : int) -> n = m) r r'
+       | None -> false)
+    | None -> false
+
+  (** val vkey_same :
+      L.prog -> L.value -> L.value -> (kername, int) sum -> (kername, int)
+      sum -> bool **)
+
+  let vkey_same p w1 w2 k k' =
+    match k with
+    | Rocq_inl c ->
+      (match k' with
+       | Rocq_inl c' ->
+         if vsame p w1 w2 then true else Kername.reflect_kername c c'
+       | Rocq_inr _ -> vkey_eqb k k')
+    | Rocq_inr _ -> vkey_eqb k k'
+
   (** val level_type : L.value list -> int -> L.value option **)
 
   let level_type _UU0393_v l =
@@ -117,18 +179,16 @@ module ValueDriverBlock =
       ctx
 
   (** val vframe_lets_ok :
-      Env.global_declarations -> L.value vframe -> bool **)
+      (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+      option) -> L.value vframe -> bool **)
 
-  let vframe_lets_ok declarations = function
+  let vframe_lets_ok ind = function
   | FCase (ci, _, _, _, _, _, _) ->
-    (match template_inductive (Obj.magic declarations) ci.ci_ind with
+    (match ind ci.ci_ind with
      | Some p ->
        let (md, id) = p in
-       (&&)
-         ((&&) (vno_lets (Obj.magic md).Env.ind_params)
-           (vno_lets (Obj.magic id).Env.ind_indices))
-         (forallb (fun cd -> vno_lets cd.Env.cstr_args)
-           (Obj.magic id).Env.ind_ctors)
+       (&&) ((&&) (vno_lets md.Env.ind_params) (vno_lets id.Env.ind_indices))
+         (forallb (fun cd -> vno_lets cd.Env.cstr_args) id.Env.ind_ctors)
      | None -> false)
   | _ -> true
 
@@ -244,35 +304,41 @@ module ValueDriverBlock =
           | None -> None))
 
   (** val vcase_step :
-      Env.global_declarations -> template_universe_comparison -> L.prog ->
-      (L.value list -> L.value list -> Env.context -> L.value list -> L.value
-      list -> bool option) -> (L.value list -> L.value -> Sort.t -> L.value
-      -> L.value -> bool option) -> (L.value list -> L.value -> L.value ->
-      bool option) -> (L.value list -> int -> L.value -> L.value vframe list
-      -> L.value vframe list -> L.value -> L.value -> L.value vframe list ->
-      L.value vframe list -> bool option) -> int -> L.value list -> case_info
-      -> Instance.t -> L.value list -> L.value list -> aname list -> L.value
-      -> L.value -> (aname list * L.value) list -> case_info -> Instance.t ->
-      L.value list -> L.value list -> L.value -> L.value -> (aname
-      list * L.value) list -> int -> L.value -> L.value vframe list ->
-      L.value vframe list -> bool option **)
+      template_universe_comparison -> L.prog -> (L.value list -> L.value list
+      -> Env.context -> (int -> int -> L.value list -> L.value option) -> int
+      -> L.value list -> L.value list -> bool option) -> (L.value list ->
+      L.value -> Sort.t -> L.value -> L.value -> bool option) -> (L.value
+      list -> L.value -> L.value -> bool option) -> (L.value list -> int ->
+      L.value -> L.value vframe list -> L.value vframe list -> L.value ->
+      L.value -> L.value vframe list -> L.value vframe list -> bool option)
+      -> int -> L.value list -> case_info -> Instance.t -> L.value list ->
+      L.value list -> aname list -> L.value -> L.value -> (aname
+      list * L.value) list -> case_info -> Instance.t -> L.value list ->
+      L.value list -> L.value -> L.value -> (aname list * L.value) list ->
+      int -> L.value -> L.value vframe list -> L.value vframe list -> bool
+      option **)
 
-  let vcase_step declarations universes p tel cmp typs frames n _UU0393_v ci u pars inv pn pred c brs ci' u' pars' inv' pred' c' brs' m w k1 k2 =
+  let vcase_step universes p tel cmp typs frames n _UU0393_v ci u pars inv pn pred c brs ci' u' pars' inv' pred' c' brs' m w k1 k2 =
     if reflect_case_info ci ci'
-    then (match template_inductive (Obj.magic declarations) ci.ci_ind with
+    then (match vinductive p ci.ci_ind with
           | Some p0 ->
             let (md, id) = p0 in
             if (&&)
-                 ((&&) (vno_lets (Obj.magic md).Env.ind_params)
-                   (vno_lets (Obj.magic id).Env.ind_indices))
+                 ((&&) (vno_lets md.Env.ind_params)
+                   (vno_lets id.Env.ind_indices))
                  (forallb (fun cd -> vno_lets cd.Env.cstr_args)
-                   (Obj.magic id).Env.ind_ctors)
+                   id.Env.ind_ctors)
             then let d = length _UU0393_v in
                  template_and (universes.template_instance_compare u u')
                    (fun _ ->
                    template_and
-                     (tel _UU0393_v [] (template_inductive_telescope u md id)
-                       (app pars inv) (app pars' inv'))
+                     (tel _UU0393_v []
+                       (template_inductive_telescope u (Obj.magic md)
+                         (Obj.magic id))
+                       (inj_of p
+                         (template_inductive_telescope u (Obj.magic md)
+                           (Obj.magic id)))
+                       0 (app pars inv) (app pars' inv'))
                      (fun _ ->
                      match L.inject p d (rev (app pars inv))
                              (mkApps (Rocq_tInd (ci.ci_ind, u))
@@ -281,11 +347,10 @@ module ValueDriverBlock =
                        template_and
                          (cmp _UU0393_v ity
                            (subst_instance subst_instance_sort u
-                             (Obj.magic id).Env.ind_sort)
+                             id.Env.ind_sort)
                            c c')
                          (fun _ ->
-                         match vpred_types p d ci u (Obj.magic md)
-                                 (Obj.magic id) pars pn with
+                         match vpred_types p d ci u md id pars pn with
                          | Some ptys ->
                            let xs =
                              map (fun j -> L.fresh p ((+) d j))
@@ -299,10 +364,8 @@ module ValueDriverBlock =
                                    (typs (app ptys _UU0393_v) r1 r2)
                                    (fun _ ->
                                    template_and
-                                     (vbranches p cmp n _UU0393_v ci u
-                                       (Obj.magic md)
-                                       (Obj.magic id).Env.ind_ctors pars pred
-                                       0 brs brs')
+                                     (vbranches p cmp n _UU0393_v ci u md
+                                       id.Env.ind_ctors pars pred 0 brs brs')
                                      (fun _ ->
                                      match L.apply n p pred
                                              (app inv (c :: [])) with
@@ -319,38 +382,43 @@ module ValueDriverBlock =
     else Some false
 
   (** val vcase_frame :
-      Env.global_declarations -> template_universe_comparison -> L.prog ->
-      (L.value list -> L.value list -> Env.context -> L.value list -> L.value
-      list -> bool option) -> (L.value list -> L.value -> Sort.t -> L.value
-      -> L.value -> bool option) -> (L.value list -> L.value -> L.value ->
-      bool option) -> (L.value list -> int -> L.value -> L.value vframe list
-      -> L.value vframe list -> L.value -> L.value -> L.value vframe list ->
-      L.value vframe list -> bool option) -> int -> L.value list -> int ->
+      template_universe_comparison -> L.prog -> (L.value list -> L.value list
+      -> Env.context -> (int -> int -> L.value list -> L.value option) -> int
+      -> L.value list -> L.value list -> bool option) -> (L.value list ->
+      L.value -> Sort.t -> L.value -> L.value -> bool option) -> (L.value
+      list -> L.value -> L.value -> bool option) -> (L.value list -> int ->
       L.value -> L.value vframe list -> L.value vframe list -> L.value ->
-      case_info -> Instance.t -> L.value list -> L.value list -> aname list
-      -> L.value -> (aname list * L.value) list -> case_info -> Instance.t ->
-      L.value list -> L.value list -> L.value -> (aname list * L.value) list
-      -> L.value vframe list -> L.value vframe list -> bool option **)
+      L.value -> L.value vframe list -> L.value vframe list -> bool option)
+      -> int -> L.value list -> int -> L.value -> L.value vframe list ->
+      L.value vframe list -> L.value -> case_info -> Instance.t -> L.value
+      list -> L.value list -> aname list -> L.value -> (aname list * L.value)
+      list -> case_info -> Instance.t -> L.value list -> L.value list ->
+      L.value -> (aname list * L.value) list -> L.value vframe list ->
+      L.value vframe list -> bool option **)
 
-  let vcase_frame declarations universes p tel cmp typs frames n _UU0393_v m w kw kr cur ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' k1 k2 =
+  let vcase_frame universes p tel cmp typs frames n _UU0393_v m w kw kr cur ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' k1 k2 =
     if reflect_case_info ci ci'
-    then (match template_inductive (Obj.magic declarations) ci.ci_ind with
+    then (match vinductive p ci.ci_ind with
           | Some p0 ->
             let (md, id) = p0 in
             if (&&)
-                 ((&&) (vno_lets (Obj.magic md).Env.ind_params)
-                   (vno_lets (Obj.magic id).Env.ind_indices))
+                 ((&&) (vno_lets md.Env.ind_params)
+                   (vno_lets id.Env.ind_indices))
                  (forallb (fun cd -> vno_lets cd.Env.cstr_args)
-                   (Obj.magic id).Env.ind_ctors)
+                   id.Env.ind_ctors)
             then let d = length _UU0393_v in
                  template_and (universes.template_instance_compare u u')
                    (fun _ ->
                    template_and
-                     (tel _UU0393_v [] (template_inductive_telescope u md id)
-                       (app pars inv) (app pars' inv'))
+                     (tel _UU0393_v []
+                       (template_inductive_telescope u (Obj.magic md)
+                         (Obj.magic id))
+                       (inj_of p
+                         (template_inductive_telescope u (Obj.magic md)
+                           (Obj.magic id)))
+                       0 (app pars inv) (app pars' inv'))
                      (fun _ ->
-                     match vpred_types p d ci u (Obj.magic md) (Obj.magic id)
-                             pars pn with
+                     match vpred_types p d ci u md id pars pn with
                      | Some ptys ->
                        let xs =
                          map (fun j -> L.fresh p ((+) d j))
@@ -363,10 +431,8 @@ module ValueDriverBlock =
                              template_and (typs (app ptys _UU0393_v) r1 r2)
                                (fun _ ->
                                template_and
-                                 (vbranches p cmp n _UU0393_v ci u
-                                   (Obj.magic md)
-                                   (Obj.magic id).Env.ind_ctors pars pred 0
-                                   brs brs')
+                                 (vbranches p cmp n _UU0393_v ci u md
+                                   id.Env.ind_ctors pars pred 0 brs brs')
                                  (fun _ ->
                                  match L.apply n p pred (app inv (cur :: [])) with
                                  | Some ty ->
@@ -387,19 +453,21 @@ module ValueDriverBlock =
           | None -> None)
     else Some false
 
-  (** val vplain_frame : Env.global_declarations -> L.value vframe -> bool **)
+  (** val vplain_frame :
+      (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+      option) -> L.value vframe -> bool **)
 
-  let vplain_frame declarations = function
+  let vplain_frame ind = function
   | FApp args -> (match args with
                   | [] -> false
                   | _ :: _ -> true)
   | FCase (ci, _, _, pinv, _, _, _) ->
     (match pinv with
      | Some _ ->
-       (match template_inductive (Obj.magic declarations) ci.ci_ind with
+       (match ind ci.ci_ind with
         | Some p ->
           let (_, id) = p in
-          (match (Obj.magic id).Env.ind_relevance with
+          (match id.Env.ind_relevance with
            | Relevant -> true
            | Irrelevant -> false)
         | None -> false)
@@ -415,22 +483,21 @@ module ValueDriverBlock =
     | _ -> true
 
   (** val vplain :
-      Env.global_declarations -> (L.value vhead * L.value vframe list) -> bool **)
+      (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+      option) -> (L.value vhead * L.value vframe list) -> bool **)
 
-  let vplain declarations hK =
-    (&&) (vplain_head (fst hK) (snd hK))
-      (forallb (vplain_frame declarations) (snd hK))
+  let vplain ind hK =
+    (&&) (vplain_head (fst hK) (snd hK)) (forallb (vplain_frame ind) (snd hK))
 
   (** val vreject :
-      Env.global_declarations -> L.prog -> L.value -> L.value -> bool option
-      -> bool option **)
+      L.prog -> (L.value vhead * L.value vframe list) -> (L.value
+      vhead * L.value vframe list) -> bool option -> bool option **)
 
-  let vreject declarations p v1 v2 r = match r with
+  let vreject p hK1 hK2 r = match r with
   | Some b ->
     if b
     then r
-    else if (&&) (vplain declarations (L.view p v1))
-              (vplain declarations (L.view p v2))
+    else if (&&) (vplain (vinductive p) hK1) (vplain (vinductive p) hK2)
          then Some false
          else None
   | None -> r
@@ -444,11 +511,11 @@ module ValueDriverBlock =
   | FFix _ -> Stdlib.Int.succ (Stdlib.Int.succ (Stdlib.Int.succ 0))
 
   (** val vreduce :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> bool -> L.value -> L.value option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> bool -> L.value ->
+      L.value option **)
 
-  let vreduce declarations universes oracle p =
+  let vreduce universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -482,32 +549,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -516,7 +579,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -540,8 +603,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -605,7 +667,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -665,8 +729,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -713,9 +777,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -733,34 +798,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -777,7 +838,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -790,9 +851,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -801,7 +864,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -809,7 +872,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -851,9 +915,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -865,12 +931,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -879,40 +945,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -929,24 +995,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -955,55 +1021,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -1015,35 +1080,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -1059,7 +1121,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -1077,15 +1139,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -1192,8 +1254,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -1209,14 +1271,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -1224,8 +1286,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -1236,8 +1298,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -1254,26 +1316,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -1296,8 +1354,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -1308,8 +1366,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -1357,11 +1415,11 @@ module ValueDriverBlock =
     in vreduce0
 
   (** val vsingleton :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value
+      option **)
 
-  let vsingleton declarations universes oracle p =
+  let vsingleton universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -1395,32 +1453,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -1429,7 +1483,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -1453,8 +1507,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -1518,7 +1571,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -1578,8 +1633,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -1626,9 +1681,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -1646,34 +1702,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -1690,7 +1742,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -1703,9 +1755,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -1714,7 +1768,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -1722,7 +1776,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -1764,9 +1819,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -1778,12 +1835,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -1792,40 +1849,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -1842,24 +1899,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -1868,55 +1925,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -1928,35 +1984,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -1972,7 +2025,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -1990,15 +2043,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -2105,8 +2158,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -2122,14 +2175,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -2137,8 +2190,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -2149,8 +2202,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -2167,26 +2220,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -2209,8 +2258,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -2221,8 +2270,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -2270,11 +2319,11 @@ module ValueDriverBlock =
     in vsingleton0
 
   (** val vcompare :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> Sort.t -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> Sort.t ->
+      L.value -> L.value -> bool option **)
 
-  let vcompare declarations universes oracle p =
+  let vcompare universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -2308,32 +2357,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -2342,7 +2387,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -2366,8 +2411,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -2431,7 +2475,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -2491,8 +2537,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -2539,9 +2585,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -2559,34 +2606,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -2603,7 +2646,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -2616,9 +2659,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -2627,7 +2672,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -2635,7 +2680,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -2677,9 +2723,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -2691,12 +2739,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -2705,40 +2753,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -2755,24 +2803,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -2781,55 +2829,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -2841,35 +2888,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -2885,7 +2929,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -2903,15 +2947,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -3018,8 +3062,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -3035,14 +3079,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -3050,8 +3094,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -3062,8 +3106,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -3080,26 +3124,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -3122,8 +3162,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -3134,8 +3174,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -3183,11 +3223,11 @@ module ValueDriverBlock =
     in vcompare0
 
   (** val vtypes :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      bool option **)
 
-  let vtypes declarations universes oracle p =
+  let vtypes universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -3221,32 +3261,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -3255,7 +3291,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -3279,8 +3315,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -3344,7 +3379,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -3404,8 +3441,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -3452,9 +3489,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -3472,34 +3510,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -3516,7 +3550,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -3529,9 +3563,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -3540,7 +3576,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -3548,7 +3584,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -3590,9 +3627,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -3604,12 +3643,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -3618,40 +3657,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -3668,24 +3707,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -3694,55 +3733,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -3754,35 +3792,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -3798,7 +3833,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -3816,15 +3851,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -3931,8 +3966,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -3948,14 +3983,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -3963,8 +3998,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -3975,8 +4010,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -3993,26 +4028,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -4035,8 +4066,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -4047,8 +4078,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -4096,12 +4127,12 @@ module ValueDriverBlock =
     in vtypes0
 
   (** val vtelescope :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value list -> Env.context -> L.value list -> L.value list ->
-      bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value list ->
+      Env.context -> (int -> int -> L.value list -> L.value option) -> int ->
+      L.value list -> L.value list -> bool option **)
 
-  let vtelescope declarations universes oracle p =
+  let vtelescope universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -4135,32 +4166,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -4169,7 +4196,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -4193,8 +4220,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -4258,7 +4284,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -4318,8 +4346,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -4366,9 +4394,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -4386,34 +4415,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -4430,7 +4455,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -4443,9 +4468,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -4454,7 +4481,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -4462,7 +4489,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -4504,9 +4532,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -4518,12 +4548,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -4532,40 +4562,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -4582,24 +4612,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -4608,55 +4638,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -4668,35 +4697,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -4712,7 +4738,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -4730,15 +4756,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -4845,8 +4871,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -4862,14 +4888,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -4877,8 +4903,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -4889,8 +4915,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -4907,26 +4933,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -4949,8 +4971,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -4961,8 +4983,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -5010,11 +5032,11 @@ module ValueDriverBlock =
     in vtelescope0
 
   (** val veqappr :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      bool option **)
 
-  let veqappr declarations universes oracle p =
+  let veqappr universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -5048,32 +5070,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -5082,7 +5100,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -5106,8 +5124,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -5171,7 +5188,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -5231,8 +5250,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -5279,9 +5298,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -5299,34 +5319,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -5343,7 +5359,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -5356,9 +5372,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -5367,7 +5385,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -5375,7 +5393,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -5417,9 +5436,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -5431,12 +5452,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -5445,40 +5466,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -5495,24 +5516,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -5521,55 +5542,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -5581,35 +5601,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -5625,7 +5642,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -5643,15 +5660,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -5758,8 +5775,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -5775,14 +5792,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -5790,8 +5807,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -5802,8 +5819,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -5820,26 +5837,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -5862,8 +5875,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -5874,8 +5887,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -5923,11 +5936,11 @@ module ValueDriverBlock =
     in veqappr0
 
   (** val veqwhnf :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      bool option **)
 
-  let veqwhnf declarations universes oracle p =
+  let veqwhnf universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -5961,32 +5974,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -5995,7 +6004,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -6019,8 +6028,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -6084,7 +6092,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -6144,8 +6154,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -6192,9 +6202,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -6212,34 +6223,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -6256,7 +6263,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -6269,9 +6276,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -6280,7 +6289,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -6288,7 +6297,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -6330,9 +6340,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -6344,12 +6356,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -6358,40 +6370,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -6408,24 +6420,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -6434,55 +6446,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -6494,35 +6505,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -6538,7 +6546,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -6556,15 +6564,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -6671,8 +6679,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -6688,14 +6696,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -6703,8 +6711,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -6715,8 +6723,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -6733,26 +6741,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -6775,8 +6779,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -6787,8 +6791,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -6836,11 +6840,12 @@ module ValueDriverBlock =
     in veqwhnf0
 
   (** val vrigid :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      (L.value vhead * L.value vframe list) -> (L.value vhead * L.value
+      vframe list) -> bool option **)
 
-  let vrigid declarations universes oracle p =
+  let vrigid universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -6874,32 +6879,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -6908,7 +6909,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -6932,8 +6933,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -6997,7 +6997,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -7057,8 +7059,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -7105,9 +7107,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -7125,34 +7128,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -7169,7 +7168,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -7182,9 +7181,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -7193,7 +7194,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -7201,7 +7202,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -7243,9 +7245,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -7257,12 +7261,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -7271,40 +7275,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -7321,24 +7325,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -7347,55 +7351,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -7407,35 +7410,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -7451,7 +7451,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -7469,15 +7469,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -7584,8 +7584,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -7601,14 +7601,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -7616,8 +7616,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -7628,8 +7628,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -7646,26 +7646,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -7688,8 +7684,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -7700,8 +7696,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -7749,11 +7745,12 @@ module ValueDriverBlock =
     in vrigid0
 
   (** val vneutral :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      (L.value vhead * L.value vframe list) -> (L.value vhead * L.value
+      vframe list) -> bool option **)
 
-  let vneutral declarations universes oracle p =
+  let vneutral universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -7787,32 +7784,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -7821,7 +7814,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -7845,8 +7838,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -7910,7 +7902,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -7970,8 +7964,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -8018,9 +8012,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -8038,34 +8033,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -8082,7 +8073,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -8095,9 +8086,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -8106,7 +8099,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -8114,7 +8107,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -8156,9 +8150,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -8170,12 +8166,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -8184,40 +8180,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -8234,24 +8230,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -8260,55 +8256,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -8320,35 +8315,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -8364,7 +8356,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -8382,15 +8374,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -8497,8 +8489,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -8514,14 +8506,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -8529,8 +8521,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -8541,8 +8533,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -8559,26 +8551,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -8601,8 +8589,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -8613,8 +8601,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -8662,12 +8650,12 @@ module ValueDriverBlock =
     in vneutral0
 
   (** val vblock :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> (((aname * L.value) * int) * L.value) list ->
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list ->
+      (((aname * L.value) * int) * L.value) list ->
       (((aname * L.value) * int) * L.value) list -> bool option **)
 
-  let vblock declarations universes oracle p =
+  let vblock universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -8701,32 +8689,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -8735,7 +8719,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -8759,8 +8743,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -8824,7 +8807,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -8884,8 +8869,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -8932,9 +8917,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -8952,34 +8938,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -8996,7 +8978,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -9009,9 +8991,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -9020,7 +9004,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -9028,7 +9012,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -9070,9 +9055,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -9084,12 +9071,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -9098,40 +9085,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -9148,24 +9135,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -9174,55 +9161,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -9234,35 +9220,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -9278,7 +9261,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -9296,15 +9279,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -9411,8 +9394,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -9428,14 +9411,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -9443,8 +9426,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -9455,8 +9438,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -9473,26 +9456,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -9515,8 +9494,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -9527,8 +9506,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -9576,13 +9555,12 @@ module ValueDriverBlock =
     in vblock0
 
   (** val vframes :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> int -> L.value -> L.value vframe list -> L.value vframe list ->
-      L.value -> L.value -> L.value vframe list -> L.value vframe list ->
-      bool option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> int -> L.value ->
+      L.value vframe list -> L.value vframe list -> L.value -> L.value ->
+      L.value vframe list -> L.value vframe list -> bool option **)
 
-  let vframes declarations universes oracle p =
+  let vframes universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -9616,32 +9594,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -9650,7 +9624,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -9674,8 +9648,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -9739,7 +9712,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -9799,8 +9774,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -9847,9 +9822,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -9867,34 +9843,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -9911,7 +9883,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -9924,9 +9896,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -9935,7 +9909,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -9943,7 +9917,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -9985,9 +9960,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -9999,12 +9976,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -10013,40 +9990,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -10063,24 +10040,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -10089,55 +10066,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -10149,35 +10125,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -10193,7 +10166,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -10211,15 +10184,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -10326,8 +10299,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -10343,14 +10316,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -10358,8 +10331,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -10370,8 +10343,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -10388,26 +10361,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -10430,8 +10399,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -10442,8 +10411,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -10491,12 +10460,11 @@ module ValueDriverBlock =
     in vframes0
 
   (** val vargs :
-      Env.global_declarations -> template_universe_comparison -> ((kername,
-      int) sum -> (kername, int) sum -> bool) -> L.prog -> int -> L.value
-      list -> L.value -> L.value -> L.value list -> L.value list ->
-      (L.value * L.value) option option **)
+      template_universe_comparison -> ((kername, int) sum -> (kername, int)
+      sum -> bool) -> L.prog -> int -> L.value list -> L.value -> L.value ->
+      L.value list -> L.value list -> (L.value * L.value) option option **)
 
-  let vargs declarations universes oracle p =
+  let vargs universes oracle p =
     let rec vreduce0 fuel _UU0393_v delta v =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
@@ -10530,32 +10498,28 @@ module ValueDriverBlock =
                    let (names, b) = p0 in
                    (match l with
                     | [] ->
-                      (match template_inductive (Obj.magic declarations)
-                               ci.ci_ind with
+                      (match vinductive p ci.ci_ind with
                        | Some p1 ->
                          let (md, id) = p1 in
-                         (match (Obj.magic id).Env.ind_relevance with
+                         (match id.Env.ind_relevance with
                           | Relevant -> Some w
                           | Irrelevant ->
-                            (match (Obj.magic id).Env.ind_ctors with
+                            (match id.Env.ind_ctors with
                              | [] -> Some w
                              | cd :: l0 ->
                                (match l0 with
                                 | [] ->
-                                  (match (Obj.magic id).Env.ind_kelim with
+                                  (match id.Env.ind_kelim with
                                    | IntoAny ->
                                      if (&&)
-                                          ((&&)
-                                            (vno_lets
-                                              (Obj.magic md).Env.ind_params)
-                                            (vno_lets
-                                              (Obj.magic id).Env.ind_indices))
+                                          ((&&) (vno_lets md.Env.ind_params)
+                                            (vno_lets id.Env.ind_indices))
                                           (vno_lets cd.Env.cstr_args)
                                      then let m = length pars in
                                           let ninv = length inv in
                                           let d = length _UU0393_v in
                                           (match template_fields_context
-                                                   ci.ci_ind u md
+                                                   ci.ci_ind u (Obj.magic md)
                                                    (Obj.magic cd)
                                                    (Obj.magic vrels m 0) names with
                                            | Some fields ->
@@ -10564,7 +10528,7 @@ module ValueDriverBlock =
                                                       fields with
                                               | Some tys ->
                                                 (match template_parameter_values
-                                                         md u
+                                                         (Obj.magic md) u
                                                          (Obj.magic vrels m 0) with
                                                  | Some values ->
                                                    let envR =
@@ -10588,8 +10552,7 @@ module ValueDriverBlock =
                                                                     u md)
                                                                   ((+)
                                                                     (length
-                                                                    (Obj.magic
-                                                                    md).Env.ind_params)
+                                                                    md.Env.ind_params)
                                                                     k0)
                                                                   (subst_instance
                                                                     (Obj.magic
@@ -10653,7 +10616,9 @@ module ValueDriverBlock =
                                                                     match 
                                                                     template_fields_context
                                                                     ci.ci_ind
-                                                                    u md
+                                                                    u
+                                                                    (Obj.magic
+                                                                    md)
                                                                     (Obj.magic
                                                                     cd)
                                                                     (Obj.magic
@@ -10713,8 +10678,8 @@ module ValueDriverBlock =
                                                                     if 
                                                                     forallb
                                                                     (vframe_lets_ok
-                                                                    declarations)
-                                                                    k
+                                                                    (vinductive
+                                                                    p)) k
                                                                     then 
                                                                     (match 
                                                                     L.plug n
@@ -10761,9 +10726,10 @@ module ValueDriverBlock =
              then Some true
              else (match vreduce0 n _UU0393_v true a with
                    | Some a' ->
-                     if negb (vplain declarations (L.view p a'))
+                     let hA = L.view p a' in
+                     if negb (vplain (vinductive p) hA)
                      then None
-                     else let (v, k) = L.view p a' in
+                     else let (v, k) = hA in
                           (match v with
                            | HProd (_, dom, cod) ->
                              (match k with
@@ -10781,34 +10747,30 @@ module ValueDriverBlock =
                                     | None -> None)
                                  | None -> None)
                               | _ :: _ -> veqappr0 n _UU0393_v v1 v2)
-                           | HInd (i, u) ->
-                             (match template_inductive
-                                      (Obj.magic declarations) i with
+                           | HInd (i, _) ->
+                             (match vdecl_ind p a' i with
                               | Some p0 ->
                                 let (md, id) = p0 in
-                                if template_eta_record id
-                                then (match nth_error
-                                              (Obj.magic id).Env.ind_ctors 0 with
-                                      | Some cd ->
+                                if template_eta_record (Obj.magic id)
+                                then (match L.tele p (DRec a') with
+                                      | Some tel ->
                                         (match vsplit_args k with
                                          | Some args ->
                                            (match vprojs p (length _UU0393_v)
-                                                    i
-                                                    (Obj.magic md).Env.ind_npars
-                                                    (length
-                                                      (Obj.magic id).Env.ind_projs)
+                                                    i md.Env.ind_npars
+                                                    (length id.Env.ind_projs)
                                                     v1 with
                                             | Some p1 ->
                                               (match vprojs p
                                                        (length _UU0393_v) i
-                                                       (Obj.magic md).Env.ind_npars
+                                                       md.Env.ind_npars
                                                        (length
-                                                         (Obj.magic id).Env.ind_projs)
+                                                         id.Env.ind_projs)
                                                        v2 with
                                                | Some p2 ->
                                                  vtelescope0 n _UU0393_v []
-                                                   (template_constructor_telescope
-                                                     i u md (Obj.magic cd))
+                                                   tel
+                                                   (L.dinject p (DRec a')) 0
                                                    (app args p1) (app args p2)
                                                | None -> None)
                                             | None -> None)
@@ -10825,7 +10787,7 @@ module ValueDriverBlock =
         (fun n ->
         if L.fast p a b then Some true else veqappr0 n _UU0393_v a b)
         fuel
-    and vtelescope0 fuel _UU0393_v values tel xs ys =
+    and vtelescope0 fuel _UU0393_v values tel inj j xs ys =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
@@ -10838,9 +10800,11 @@ module ValueDriverBlock =
            | _ :: _ -> Some false)
         | d :: tel0 ->
           (match d.decl_body with
-           | Some b ->
-             (match L.inject p (length _UU0393_v) values b with
-              | Some bv -> vtelescope0 n _UU0393_v (bv :: values) tel0 xs ys
+           | Some _ ->
+             (match inj j (length _UU0393_v) values with
+              | Some bv ->
+                vtelescope0 n _UU0393_v (bv :: values) tel0 inj
+                  (Stdlib.Int.succ j) xs ys
               | None -> None)
            | None ->
              (match xs with
@@ -10849,7 +10813,7 @@ module ValueDriverBlock =
                 (match ys with
                  | [] -> Some false
                  | y :: ys0 ->
-                   (match L.inject p (length _UU0393_v) values d.decl_type with
+                   (match inj j (length _UU0393_v) values with
                     | Some ty ->
                       template_and
                         (vcompare0 n _UU0393_v ty
@@ -10857,7 +10821,8 @@ module ValueDriverBlock =
                             d.decl_name.binder_relevance)
                           x y)
                         (fun _ ->
-                        vtelescope0 n _UU0393_v (x :: values) tel0 xs0 ys0)
+                        vtelescope0 n _UU0393_v (x :: values) tel0 inj
+                          (Stdlib.Int.succ j) xs0 ys0)
                     | None -> None)))))
         fuel
     and veqappr0 fuel _UU0393_v v1 v2 =
@@ -10899,9 +10864,11 @@ module ValueDriverBlock =
              | None -> Some None)
           | None -> None
         in
-        (match vflex (fst (L.view p w1)) with
+        let hK1 = L.view p w1 in
+        let hK2 = L.view p w2 in
+        (match vflex (fst hK1) with
          | Some k1 ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some k2 ->
               let unfold_one = fun _ ->
                 match if oracle k1 k2 then left () else right () with
@@ -10913,12 +10880,12 @@ module ValueDriverBlock =
                       | Some o0 ->
                         (match o0 with
                          | Some r -> r
-                         | None -> vneutral0 n _UU0393_v w1 w2)
+                         | None -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
                       | None -> None))
                 | None -> None
               in
-              if vkey_eqb k1 k2
-              then (match vneutral0 n _UU0393_v w1 w2 with
+              if vkey_same p w1 w2 k1 k2
+              then (match vneutral0 n _UU0393_v w1 w2 hK1 hK2 with
                     | Some b -> if b then Some true else unfold_one ()
                     | None -> unfold_one ())
               else unfold_one ()
@@ -10927,40 +10894,40 @@ module ValueDriverBlock =
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None))
          | None ->
-           (match vflex (fst (L.view p w2)) with
+           (match vflex (fst hK2) with
             | Some _ ->
               (match right () with
                | Some o ->
                  (match o with
                   | Some r -> r
-                  | None -> vreject declarations p w1 w2 (Some false))
+                  | None -> vreject p hK1 hK2 (Some false))
                | None -> None)
-            | None -> vrigid0 n _UU0393_v w1 w2)))
+            | None -> vrigid0 n _UU0393_v w1 w2 hK1 hK2)))
         fuel
-    and vrigid0 fuel _UU0393_v w1 w2 =
+    and vrigid0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
-        let (v, l) = L.view p w1 in
+        let (v, l) = hK1 in
         (match v with
          | HSort s1 ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HSort s2 ->
                  (match l0 with
                   | [] -> universes.template_sort_compare s1 s2
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
          | HProd (na, dom, cod) ->
            (match l with
             | [] ->
-              let (v0, l0) = L.view p w2 in
+              let (v0, l0) = hK2 in
               (match v0 with
                | HProd (na', dom', cod') ->
                  (match l0 with
@@ -10977,24 +10944,24 @@ module ValueDriverBlock =
                                | None -> None)
                             | None -> None))
                     else Some false
-                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-               | _ -> vneutral0 n _UU0393_v w1 w2)
-            | _ :: _ -> vneutral0 n _UU0393_v w1 w2)
-         | _ -> vneutral0 n _UU0393_v w1 w2))
+                  | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+               | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+            | _ :: _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2)
+         | _ -> vneutral0 n _UU0393_v w1 w2 hK1 hK2))
         fuel
-    and vneutral0 fuel _UU0393_v w1 w2 =
+    and vneutral0 fuel _UU0393_v w1 w2 hK1 hK2 =
       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
         (fun _ -> None)
         (fun n ->
         match L.whnf n p w1 with
         | Some w3 ->
-          vreject declarations p w3 w2
-            (let (v, k1) = L.view p w3 in
+          vreject p hK1 hK2
+            (let (v, k1) = hK1 in
              (match v with
               | HSort s1 ->
                 (match k1 with
                  | [] ->
-                   let (v0, l) = L.view p w2 in
+                   let (v0, l) = hK2 in
                    (match v0 with
                     | HSort s2 ->
                       (match l with
@@ -11003,55 +10970,54 @@ module ValueDriverBlock =
                     | _ -> Some false)
                  | _ :: _ -> Some false)
               | HInd (i, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HInd (i', u') ->
-                   if reflect_eq_inductive i i'
+                   if if vsame p w3 w2
+                      then true
+                      else reflect_eq_inductive i i'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_inductive (Obj.magic declarations) i with
-                          | Some p0 ->
-                            let (md, id) = p0 in
+                          match L.tele p (DInd w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_inductive_telescope u md id) a1
-                                    a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DInd w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HConstruct (i, k, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConstruct (i', k', u') ->
-                   if (&&) (reflect_eq_inductive i i')
-                        ((fun (n : int) (m : int) -> n = m) k k')
+                   if if vsame p w3 w2
+                      then true
+                      else (&&) (reflect_eq_inductive i i')
+                             ((fun (n : int) (m : int) -> n = m) k k')
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_constructor (Obj.magic declarations)
-                                  i k with
-                          | Some p0 ->
-                            let (md, cd) = p0 in
+                          match L.tele p (DCtor w3) with
+                          | Some tel ->
                             (match vsplit_args (vnorm k1) with
                              | Some a1 ->
                                (match vsplit_args (vnorm k2) with
                                 | Some a2 ->
-                                  vtelescope0 n _UU0393_v []
-                                    (template_constructor_telescope i u md cd)
-                                    a1 a2
+                                  vtelescope0 n _UU0393_v [] tel
+                                    (L.dinject p (DCtor w3)) 0 a1 a2
                                 | None -> None)
                              | None -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HLevel l ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HLevel l' ->
                    if (fun (n : int) (m : int) -> n = m) l l'
@@ -11063,35 +11029,32 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HConst (c, u) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HConst (c', u') ->
-                   if Kername.reflect_kername c c'
+                   if if vsame p w3 w2
+                      then true
+                      else Kername.reflect_kername c c'
                    then template_and
                           (universes.template_instance_compare u u')
                           (fun _ ->
-                          match template_lookup (Obj.magic declarations) c with
-                          | Some d ->
+                          match L.decl_of p w3 with
+                          | Some p0 ->
+                            let (_, d) = p0 in
                             (match d with
-                             | E.ConstantDecl cb ->
-                               (match L.inject p (length _UU0393_v) []
-                                        (subst_instance
-                                          (Obj.magic T.subst_instance_constr)
-                                          u (Obj.magic cb).Env.cst_type) with
+                             | Env.ConstantDecl _ ->
+                               (match L.dinject p (DConstTy w3) 0
+                                        (length _UU0393_v) [] with
                                 | Some ty ->
-                                  (match L.inject p (length _UU0393_v) []
-                                           (Rocq_tConst (c, u)) with
-                                   | Some cur ->
-                                     vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                       (vnorm k1) (vnorm k2)
-                                   | None -> None)
+                                  vframes0 n _UU0393_v n w3 [] k1 ty
+                                    (L.head p w3) (vnorm k1) (vnorm k2)
                                 | None -> None)
-                             | E.InductiveDecl _ -> None)
+                             | Env.InductiveDecl _ -> None)
                           | None -> None)
                    else Some false
                  | _ -> Some false)
               | HFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -11107,7 +11070,7 @@ module ValueDriverBlock =
                    else Some false
                  | _ -> Some false)
               | HCoFix (m1, i1) ->
-                let (v0, k2) = L.view p w2 in
+                let (v0, k2) = hK2 in
                 (match v0 with
                  | HCoFix (m2, i2) ->
                    if (fun (n : int) (m : int) -> n = m) i1 i2
@@ -11125,15 +11088,15 @@ module ValueDriverBlock =
               | HCase (ci, u, pars, pinv, pn, pred, c, brs) ->
                 (match pinv with
                  | Some inv ->
-                   let (v0, k2) = L.view p w2 in
+                   let (v0, k2) = hK2 in
                    (match v0 with
                     | HCase (ci', u', pars', pinv0, _, pred', c', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_step declarations universes p (vtelescope0 n)
-                           (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
-                           ci u pars inv pn pred c brs ci' u' pars' inv'
-                           pred' c' brs' n w3 k1 k2
+                         vcase_step universes p (vtelescope0 n) (vcompare0 n)
+                           (vtypes0 n) (vframes0 n) n _UU0393_v ci u pars inv
+                           pn pred c brs ci' u' pars' inv' pred' c' brs' n w3
+                           k1 k2
                        | None -> Some false)
                     | _ -> Some false)
                  | None -> Some false)
@@ -11240,8 +11203,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -11257,14 +11220,14 @@ module ValueDriverBlock =
                     | FCase (ci', u', pars', pinv0, _, pred', brs') ->
                       (match pinv0 with
                        | Some inv' ->
-                         vcase_frame declarations universes p (vtelescope0 n)
+                         vcase_frame universes p (vtelescope0 n)
                            (vcompare0 n) (vtypes0 n) (vframes0 n) n _UU0393_v
                            m w kw kr cur ci u pars inv pn pred brs ci' u'
                            pars' inv' pred' brs' k3 k4
                        | None ->
                          if (&&)
-                              ((&&) (vplain_frame declarations f)
-                                (vplain_frame declarations g))
+                              ((&&) (vplain_frame (vinductive p) f)
+                                (vplain_frame (vinductive p) g))
                               (negb
                                 ((fun (n : int) (m : int) -> n = m)
                                   (vframe_kind f) (vframe_kind g)))
@@ -11272,8 +11235,8 @@ module ValueDriverBlock =
                          else None)
                     | _ ->
                       if (&&)
-                           ((&&) (vplain_frame declarations f)
-                             (vplain_frame declarations g))
+                           ((&&) (vplain_frame (vinductive p) f)
+                             (vplain_frame (vinductive p) g))
                            (negb
                              ((fun (n : int) (m : int) -> n = m)
                                (vframe_kind f) (vframe_kind g)))
@@ -11284,8 +11247,8 @@ module ValueDriverBlock =
                  | [] -> Some false
                  | g :: _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -11302,26 +11265,22 @@ module ValueDriverBlock =
                          | Some ty' ->
                            let (v, k) = L.view p ty' in
                            (match v with
-                            | HInd (i, u) ->
+                            | HInd (i, _) ->
                               (match vsplit_args (vnorm k) with
                                | Some args ->
-                                 (match template_inductive
-                                          (Obj.magic declarations) i with
+                                 (match vdecl_ind p ty' i with
                                   | Some p1 ->
                                     let (_, id) = p1 in
-                                    (match nth_error
-                                             (Obj.magic id).Env.ind_projs
+                                    (match nth_error id.Env.ind_projs
                                              p0.proj_arg with
-                                     | Some pd ->
-                                       (match L.inject p (length _UU0393_v)
+                                     | Some _ ->
+                                       (match L.dinject p (DProjTy (ty',
+                                                p0.proj_arg)) 0
+                                                (length _UU0393_v)
                                                 (cur :: (rev
                                                           (firstn
                                                             p0.proj_npars
-                                                            args)))
-                                                (subst_instance
-                                                  (Obj.magic
-                                                    T.subst_instance_constr)
-                                                  u pd.Env.proj_type) with
+                                                            args))) with
                                         | Some pty ->
                                           (match L.inject p
                                                    (length _UU0393_v)
@@ -11344,8 +11303,8 @@ module ValueDriverBlock =
                    else Some false
                  | _ ->
                    if (&&)
-                        ((&&) (vplain_frame declarations f)
-                          (vplain_frame declarations g))
+                        ((&&) (vplain_frame (vinductive p) f)
+                          (vplain_frame (vinductive p) g))
                         (negb
                           ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                             (vframe_kind g)))
@@ -11356,8 +11315,8 @@ module ValueDriverBlock =
               | [] -> Some false
               | g :: _ ->
                 if (&&)
-                     ((&&) (vplain_frame declarations f)
-                       (vplain_frame declarations g))
+                     ((&&) (vplain_frame (vinductive p) f)
+                       (vplain_frame (vinductive p) g))
                      (negb
                        ((fun (n : int) (m : int) -> n = m) (vframe_kind f)
                          (vframe_kind g)))
@@ -11434,7 +11393,6 @@ module ValueDriverBlock =
                        (match l1 with
                         | [] -> None
                         | vu :: hyps ->
-                          vcompare declarations universes oracle p0 fuel hyps
-                            vA s vt vu)))
+                          vcompare universes oracle p0 fuel hyps vA s vt vu)))
                | None -> None)
  end

@@ -13,6 +13,27 @@ module BL :
 
   val vkey_eqb : (kername, int) sum -> (kername, int) sum -> bool
 
+  val inj_of :
+    LazyValueOperations.prog -> Env.context -> int -> int ->
+    LazyValueOperations.value list -> LazyValueOperations.value option
+
+  val vdecl_ind :
+    LazyValueOperations.prog -> LazyValueOperations.value -> inductive ->
+    (Env.mutual_inductive_body * Env.one_inductive_body) option
+
+  val vinductive :
+    LazyValueOperations.prog -> inductive ->
+    (Env.mutual_inductive_body * Env.one_inductive_body) option
+
+  val vsame :
+    LazyValueOperations.prog -> LazyValueOperations.value ->
+    LazyValueOperations.value -> bool
+
+  val vkey_same :
+    LazyValueOperations.prog -> LazyValueOperations.value ->
+    LazyValueOperations.value -> (kername, int) sum -> (kername, int) sum ->
+    bool
+
   val level_type :
     LazyValueOperations.value list -> int -> LazyValueOperations.value option
 
@@ -45,7 +66,8 @@ module BL :
   val vno_lets : Env.context -> bool
 
   val vframe_lets_ok :
-    Env.global_declarations -> LazyValueOperations.value vframe -> bool
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> LazyValueOperations.value vframe -> bool
 
   val vfield_types :
     LazyValueOperations.prog -> int -> LazyValueOperations.value list ->
@@ -74,17 +96,18 @@ module BL :
     list * LazyValueOperations.value) list -> bool option
 
   val vcase_step :
-    Env.global_declarations -> template_universe_comparison ->
-    LazyValueOperations.prog -> (LazyValueOperations.value list ->
-    LazyValueOperations.value list -> Env.context ->
-    LazyValueOperations.value list -> LazyValueOperations.value list -> bool
-    option) -> (LazyValueOperations.value list -> LazyValueOperations.value
-    -> Sort.t -> LazyValueOperations.value -> LazyValueOperations.value ->
-    bool option) -> (LazyValueOperations.value list ->
+    template_universe_comparison -> LazyValueOperations.prog ->
+    (LazyValueOperations.value list -> LazyValueOperations.value list ->
+    Env.context -> (int -> int -> LazyValueOperations.value list ->
+    LazyValueOperations.value option) -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value list -> bool option) ->
+    (LazyValueOperations.value list -> LazyValueOperations.value -> Sort.t ->
     LazyValueOperations.value -> LazyValueOperations.value -> bool option) ->
-    (LazyValueOperations.value list -> int -> LazyValueOperations.value ->
-    LazyValueOperations.value vframe list -> LazyValueOperations.value vframe
-    list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    (LazyValueOperations.value list -> LazyValueOperations.value ->
+    LazyValueOperations.value -> bool option) -> (LazyValueOperations.value
+    list -> int -> LazyValueOperations.value -> LazyValueOperations.value
+    vframe list -> LazyValueOperations.value vframe list ->
+    LazyValueOperations.value -> LazyValueOperations.value ->
     LazyValueOperations.value vframe list -> LazyValueOperations.value vframe
     list -> bool option) -> int -> LazyValueOperations.value list ->
     case_info -> Instance.t -> LazyValueOperations.value list ->
@@ -97,17 +120,18 @@ module BL :
     vframe list -> LazyValueOperations.value vframe list -> bool option
 
   val vcase_frame :
-    Env.global_declarations -> template_universe_comparison ->
-    LazyValueOperations.prog -> (LazyValueOperations.value list ->
-    LazyValueOperations.value list -> Env.context ->
-    LazyValueOperations.value list -> LazyValueOperations.value list -> bool
-    option) -> (LazyValueOperations.value list -> LazyValueOperations.value
-    -> Sort.t -> LazyValueOperations.value -> LazyValueOperations.value ->
-    bool option) -> (LazyValueOperations.value list ->
+    template_universe_comparison -> LazyValueOperations.prog ->
+    (LazyValueOperations.value list -> LazyValueOperations.value list ->
+    Env.context -> (int -> int -> LazyValueOperations.value list ->
+    LazyValueOperations.value option) -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value list -> bool option) ->
+    (LazyValueOperations.value list -> LazyValueOperations.value -> Sort.t ->
     LazyValueOperations.value -> LazyValueOperations.value -> bool option) ->
-    (LazyValueOperations.value list -> int -> LazyValueOperations.value ->
-    LazyValueOperations.value vframe list -> LazyValueOperations.value vframe
-    list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    (LazyValueOperations.value list -> LazyValueOperations.value ->
+    LazyValueOperations.value -> bool option) -> (LazyValueOperations.value
+    list -> int -> LazyValueOperations.value -> LazyValueOperations.value
+    vframe list -> LazyValueOperations.value vframe list ->
+    LazyValueOperations.value -> LazyValueOperations.value ->
     LazyValueOperations.value vframe list -> LazyValueOperations.value vframe
     list -> bool option) -> int -> LazyValueOperations.value list -> int ->
     LazyValueOperations.value -> LazyValueOperations.value vframe list ->
@@ -121,103 +145,108 @@ module BL :
     vframe list -> LazyValueOperations.value vframe list -> bool option
 
   val vplain_frame :
-    Env.global_declarations -> LazyValueOperations.value vframe -> bool
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> LazyValueOperations.value vframe -> bool
 
   val vplain_head :
     LazyValueOperations.value vhead -> LazyValueOperations.value vframe list
     -> bool
 
   val vplain :
-    Env.global_declarations -> (LazyValueOperations.value
-    vhead * LazyValueOperations.value vframe list) -> bool
+    (inductive -> (Env.mutual_inductive_body * Env.one_inductive_body)
+    option) -> (LazyValueOperations.value vhead * LazyValueOperations.value
+    vframe list) -> bool
 
   val vreject :
-    Env.global_declarations -> LazyValueOperations.prog ->
-    LazyValueOperations.value -> LazyValueOperations.value -> bool option ->
-    bool option
+    LazyValueOperations.prog -> (LazyValueOperations.value
+    vhead * LazyValueOperations.value vframe list) ->
+    (LazyValueOperations.value vhead * LazyValueOperations.value vframe list)
+    -> bool option -> bool option
 
   val vframe_kind : LazyValueOperations.value vframe -> int
 
   val vreduce :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> bool ->
-    LazyValueOperations.value -> LazyValueOperations.value option
-
-  val vsingleton :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value option
-
-  val vcompare :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    Sort.t -> LazyValueOperations.value -> LazyValueOperations.value -> bool
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> bool -> LazyValueOperations.value -> LazyValueOperations.value
     option
 
+  val vsingleton :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value option
+
+  val vcompare :
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> Sort.t -> LazyValueOperations.value
+    -> LazyValueOperations.value -> bool option
+
   val vtypes :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value -> bool
+    option
 
   val vtelescope :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value list -> Env.context -> (int -> int ->
+    LazyValueOperations.value list -> LazyValueOperations.value option) ->
     int -> LazyValueOperations.value list -> LazyValueOperations.value list
-    -> Env.context -> LazyValueOperations.value list ->
-    LazyValueOperations.value list -> bool option
+    -> bool option
 
   val veqappr :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value -> bool
+    option
 
   val veqwhnf :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value -> bool
+    option
 
   val vrigid :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    (LazyValueOperations.value vhead * LazyValueOperations.value vframe list)
+    -> (LazyValueOperations.value vhead * LazyValueOperations.value vframe
+    list) -> bool option
 
   val vneutral :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> bool option
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    (LazyValueOperations.value vhead * LazyValueOperations.value vframe list)
+    -> (LazyValueOperations.value vhead * LazyValueOperations.value vframe
+    list) -> bool option
 
   val vblock :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list ->
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list ->
     (((aname * LazyValueOperations.value) * int) * LazyValueOperations.value)
     list ->
     (((aname * LazyValueOperations.value) * int) * LazyValueOperations.value)
     list -> bool option
 
   val vframes :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> int -> LazyValueOperations.value
-    -> LazyValueOperations.value vframe list -> LazyValueOperations.value
-    vframe list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> int -> LazyValueOperations.value -> LazyValueOperations.value
+    vframe list -> LazyValueOperations.value vframe list ->
+    LazyValueOperations.value -> LazyValueOperations.value ->
     LazyValueOperations.value vframe list -> LazyValueOperations.value vframe
     list -> bool option
 
   val vargs :
-    Env.global_declarations -> template_universe_comparison -> ((kername,
-    int) sum -> (kername, int) sum -> bool) -> LazyValueOperations.prog ->
-    int -> LazyValueOperations.value list -> LazyValueOperations.value ->
-    LazyValueOperations.value -> LazyValueOperations.value list ->
-    LazyValueOperations.value list ->
+    template_universe_comparison -> ((kername, int) sum -> (kername, int) sum
+    -> bool) -> LazyValueOperations.prog -> int -> LazyValueOperations.value
+    list -> LazyValueOperations.value -> LazyValueOperations.value ->
+    LazyValueOperations.value list -> LazyValueOperations.value list ->
     (LazyValueOperations.value * LazyValueOperations.value) option option
 
   val value_goals : Env.context -> term -> term -> term -> term list
