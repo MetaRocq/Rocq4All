@@ -562,10 +562,10 @@ Qed.
 Theorem const_walk n : @C.lc_frames cf Σ declarations oracle P n ->
   @B.lc_const_walk cf Σ declarations oracle P n.
 Proof.
-  intros frames Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty cur answer pair view1 view2 instances lookup inj1 inj2 computed.
+  intros frames Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty answer pair view1 view2 instances lookup inj1 computed.
   destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [th1 [hx1 [fa bottoms]]]]]]]]].
   destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
-  rw (SC.head_const_inv P ho1) in th1 fa. rw (SC.head_const_inv P ho2) in fa.
+  rw (SC.head_const_inv P ho1) in th1 fa hx1. rw (SC.head_const_inv P ho2) in fa.
   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
   destruct (inversion_tConst (wfΣ := wfΣ) th1) as [decl [wfΓ [declared cu1]]].
   destruct (C.fagree_frames P fa) as [_ fo2].
@@ -574,19 +574,15 @@ Proof.
   rw (template_declared_constant wfΣ translated c decl declared) in lookup.
   injection lookup as <-. cbn [trans_constant_body Ast.Env.cst_type] in inj1.
   rw -trans_subst_instance (proj1 (proj2 ok)) in inj1.
-  rw (proj1 (proj2 ok)) in inj2.
   pose proof (fF := type_Const Σ Γ c u1 decl wfΓ declared cu1).
   destruct (annotated_typing_boundary (wfΣ := wfΣ) fF) as [sc sortedc].
   destruct (L.inject_holds env P Γ [] [] [] _ _ ty (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
     (env_lets_nil P _ _) (emptyslet _ _) sortedc inj1) as [[F' [mty cty]]].
   rw !subst_empty in cty.
-  change (Ast.tConst c u1) with (trans (tConst c u1)) in inj2.
-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
-    (env_lets_nil P _ _) (emptyslet _ _) fF inj2) as [[c' [mcur ccur]]].
-  rw !subst_empty in ccur.
   pose proof (cv := cumul_Const typing Σ Γ Conv c decl u1 u2 wfΓ declared cu1 cu2 instances).
-  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2)
-    _ _ _ c' t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty cv mcur ccur
+  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tConst c u1) (tConst c u2)
+    _ _ _ (tConst c u1) t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty cty cv hx1
+    (cumul_Refl typing Σ Γ Conv (tConst c u1) _ fF)
     (sq fa) tT uU computed).
 Qed.
 

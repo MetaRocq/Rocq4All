@@ -651,8 +651,9 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) (hK1 hK2 : vvi
          match d with
          | Ast.Env.ConstantDecl _ =>
            let* ty := L.dinject P (DConstTy w1) 0 #|Γv| [] in
-           let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
-           vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
+           (* the spine's value starts at the head value (kernel: the
+              `FFlex (ConstKey _)` fconstr itself), as for a fixpoint *)
+           vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
          | _ => None
          end)
       else Some false

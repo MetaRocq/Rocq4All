@@ -229,13 +229,12 @@ Definition lc_level_walk (n : nat) : Prop :=
   answer = true.
 
 Definition lc_const_walk (n : nat) : Prop :=
-  forall Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty cur answer, neutral_pair n Γ Γv T t u w1 w2 ->
+  forall Γ Γv T t u w1 w2 c u1 u2 K1 K2 cb ty answer, neutral_pair n Γ Γv T t u w1 w2 ->
   L.view P w1 = (HConst c u1, K1) -> L.view P w2 = (HConst c u2, K2) ->
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   L.inject P #|Γv| [] (subst_instance u1 cb.(Ast.Env.cst_type)) = Some ty ->
-  L.inject P #|Γv| [] (Ast.tConst c u1) = Some cur ->
-  vframes universes oracle P n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some answer ->
+  vframes universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
   answer = true.
 
 Definition lc_ind_walk (n : nat) : Prop :=
@@ -690,8 +689,7 @@ Proof.
     cbn [option_map] in inner.
     destruct (L.dinject P (DConstTy w0) 0 #|Γv| []) as [ty|] eqn:ity; [|discriminate].
     rw (L.dinject_const P Γ w0 c0 _ K1 cb #|Γv| [] (proj1 ok) view1 found) in ity.
-    destruct (L.inject P #|Γv| [] (Ast.tConst c0 u0)) as [cur|] eqn:icur; [|discriminate].
-    discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity icur inner).
+    discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity inner).
   - (* fixpoints *)
     subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.

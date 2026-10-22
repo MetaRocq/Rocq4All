@@ -138,9 +138,8 @@ Proof.
     cbn [option_map] in computed.
     destruct (L.dinject P (DConstTy w1) 0 #|Γv| []) as [ty|] eqn:ity; [|discriminate].
     rw (L.dinject_const P Γ w1 c u0 K1 cb #|Γv| [] (proj1 ok) view1 found) in ity.
-    destruct (L.inject P #|Γv| [] (Ast.tConst c u0)) as [cur|] eqn:icur; [|discriminate].
-    exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok fixed1 f2 left right m1 m2 view1 view2 inst found ity icur computed).
+    exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 inst found ity computed).
   - (* fixpoints *)
     destruct (Nat.eqb idx idx0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst idx0.
     destruct (vblock universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
