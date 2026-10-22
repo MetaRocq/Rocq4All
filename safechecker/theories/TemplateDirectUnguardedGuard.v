@@ -25,9 +25,12 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
   TemplateConversionAgreements TemplateStagedEnvironment
   TemplateDirectProjectionFields TemplateDirectCheckRecursive TemplateDirectInductiveCheck
-  TemplateDirectInductiveCorrectness TemplateDirectKernelEnvironment.
+  TemplateDirectInductiveCorrectness TemplateDirectKernelEnvironment TemplateGuardChecking.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
+From Partial Require Import Util Partial.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
+Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -382,12 +385,25 @@ Proof.
   apply sq. exact (direct_unguarded_guard_spec hm wfΣ hInj _ _ _ _ translated).
 Qed.
 
-Lemma direct_unguarded_certificate {cf : checker_flags} (hm : guard_mode = GuardNone)
+(** The direct checker with this oracle is sound at [GuardNone], given the
+    three properties.  The oracle does not coincide with the guard in the
+    sense of [TemplateGuardCoincides] (its soundness needs [Property1]), so
+    this is stated for the checker's run rather than as a
+    [direct_kernel_environment_certificate]. *)
+Lemma direct_unguarded_environment_correct {cf : checker_flags} (hm : guard_mode = GuardNone)
     (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
-    (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) :
-  direct_kernel_environment_certificate use_sprop direct_unguarded_guard.
+    (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) raw :
+  exists result, direct_kernel_environment use_sprop direct_unguarded_guard raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) ∥
+    end.
 Proof.
-  exact (certify_direct_kernel_environment _ _ eq_refl
-    (direct_unguarded_resources hm injectivity normalization comparison)).
+  exact (direct_kernel_environment_correct _
+    (direct_unguarded_resources hm injectivity normalization comparison) raw).
 Qed.
+
+(** The oracle as the direct checker's Template guard. *)
+Definition direct_unguarded_template_guard : TemplateGuardChecker :=
+  {| template_guard := direct_unguarded_guard |}.

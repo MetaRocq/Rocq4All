@@ -222,7 +222,7 @@ constant (`constType`).
   guard (`guard_mode := GuardNone`, `unguarded_sprop_checker_flags`), and its
   soundness theorem applies to this run; consistency is claimed only for the
   structural guard (`GuardStructural`). The direct checker (the default) runs
-  at the same flags with the oracle `direct_unguarded_guard`
+  at the same flags with the Template guard `direct_unguarded_template_guard`
   (`safechecker/theories/TemplateDirectUnguardedGuard.v`), which checks only
   `wf_fixpoint`/`wf_cofixpoint`.
 - Sort polymorphic universes cannot be quoted; such inputs are declined.

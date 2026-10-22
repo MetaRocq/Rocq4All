@@ -21,7 +21,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
     [vm_compute] to evaluate them. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICGuardCheckingCorrect.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
@@ -31,13 +31,19 @@ From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".
 
 #[local] Existing Instance sprop_checker_flags.
+Section GuardParameters.
+Context {gc : GuardChecker} {gcc : GuardCheckerCorrect}.
 
-(** Metatheoretic hypotheses. *)
+(** Metatheoretic hypotheses, for every guard. *)
 Axiom assumed_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥.
 Axiom assumed_normalization : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
   ∥ TypingCertificates.DeepNormalizationIn Σ ∥.
 Axiom assumed_comparison_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥ ->
   ∥ DeclarativeComparisonInjectivity Σ ∥.
+End GuardParameters.
+
+(** The examples run the guard [guard_checking] the flags select. *)
+Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 
 Definition quoted_resources : elaboration_resources sprop_checker_flags :=
   {| res_inj := assumed_injectivity;

@@ -30,7 +30,7 @@ Local Open Scope type_scope.
 Module C := TypingCertificates.
 
 Section Order.
-Context {cf : checker_flags} {Σ : global_env_ext}.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}.
 
 Inductive template_partial_obligation :=
 | partial_comparison (p : template_simulation_request (Σ := Σ))
@@ -68,7 +68,7 @@ Proof.
    value_task_right projT1 projT2]; lia.
 Qed.
 
-Definition template_partial_evidence := (list (@comparison_certificate cf Σ) * nat)%type.
+Definition template_partial_evidence := (list (@comparison_certificate cf gc Σ) * nat)%type.
 Definition template_partial_evidence_lt (child parent : template_partial_evidence) :=
  comparison_forest_size child.1 < comparison_forest_size parent.1 \/
  (comparison_forest_size child.1 = comparison_forest_size parent.1 /\ child.2 < parent.2).
@@ -257,7 +257,7 @@ Qed.
 End Order.
 
 Section Guards.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
 
 (** A guard compares two independently sorted types. The common context does
     not require their sorts to agree before the comparison has accepted. *)
@@ -662,14 +662,6 @@ Proof.
 Qed.
 End Inference.
 
-(** Specialization to the original evaluator. *)
-Section Inference.
-Context (Σ : E.global_declarations) (universes : template_universe_comparison).
-Let body := TemplatePartial.step Σ universes.
-Local Abbreviation exec := (orec_returns body).
-Local Abbreviation apply_type := (TemplatePartial.p_apply_type TemplatePartial.call_whnf).
-
-End Inference.
 End TemplateConversionPartialInference.
 
 (** * [TemplateConversionPartialReduction] *)
@@ -958,17 +950,6 @@ Proof.
 Qed.
 End Reduction.
 
-(** The original checker instantiates the same local execution rules. *)
-Section Reduction.
-Context (Σ : E.global_declarations) (universes : template_universe_comparison).
-Let body := TemplatePartial.step Σ universes.
-Local Abbreviation exec := (orec_returns body).
-
-Local Abbreviation case_step :=
- (TemplatePartial.p_case_step Σ universes TemplatePartial.call_whnf
-   TemplatePartial.sort_of TemplatePartial.compare).
-
-End Reduction.
 End TemplateConversionPartialReduction.
 
 (** * [TemplateConversionPartialPrefixes] *)
@@ -1238,7 +1219,7 @@ Qed.
 End LocalSimulation.
 
 Section Delta.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
  (universes : template_universe_comparison).
@@ -1321,7 +1302,7 @@ Local Open Scope type_scope.
 Module C := TypingCertificates.
 
 Section Reader.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
  (universes : template_universe_comparison).
@@ -1346,22 +1327,6 @@ Definition template_partial_declared_spine_statement j (cert : C.certified_deriv
 End Reader.
 End TemplateConversionPartialReader.
 
-(** * [TemplateConversionPartialProgress] *)
-Module TemplateConversionPartialProgress.
-Arguments existT {A P}.
-(** Local termination steps for the direct partial checker. Each premise
-    describes a recursive call, with no common execution budget. *)
-Import TemplateConversion TemplateConversionPartial TemplateSyntaxEquality PartialFixpointGraph TemplateConversionPartialGraph TemplateConversionPartialReduction.
-Import utils.
-Import BasicAst Universes.
-Import Ast AstUtils TemplateBasicAst.
-Import Partial PFix.
-Import ssreflect.
-Local Open Scope type_scope.
-Set Default Goal Selector "!".
-
-End TemplateConversionPartialProgress.
-
 (** * [TemplateConversionPartialReaderProgress] *)
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICConversionBoundary PCUICWfUniverses PCUICClosedTyp PCUICCases PCUICInduction PCUICSize PCUICAnnotatedProjection PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalInjectivity PCUICNormalComplete PCUICComputationalNormalSound.
@@ -1377,7 +1342,7 @@ Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTy
 Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete PCUICComputationalNormalSound.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionContexts TemplateConversionFoundations.TemplateConversionInferenceSoundness TemplateConversionSimulations.TemplateConversionProjection TemplateConversionSimulations.TemplateConversionGlobalSoundness TemplateConversionFoundations.TemplateConversionCase TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionPartial TemplateConversionPartialGraph TemplateConversionPartialProgress TemplateConversionPartialInference TemplateConversionPartialSimulation PartialFixpointGraph
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionTranslation TemplateConversionFoundations.TemplateConversionContexts TemplateConversionFoundations.TemplateConversionInferenceSoundness TemplateConversionSimulations.TemplateConversionProjection TemplateConversionSimulations.TemplateConversionGlobalSoundness TemplateConversionFoundations.TemplateConversionCase TemplateConversionFoundations.TemplateConversionEnvironment TemplateConversionPartial TemplateConversionPartialGraph TemplateConversionPartialInference TemplateConversionPartialSimulation PartialFixpointGraph
  TemplateConversionVerdicts.TemplateConversionLocalModel TemplateConversionEnvironmentModel.
 Import Partial PFix.
 Import ssreflect ssrbool Lia.
@@ -1396,36 +1361,8 @@ Definition template_partial_immediate_reader (t : Ast.term) : Prop :=
  | _ => False
  end.
 
-Section Immediate.
-Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
-Let body := TemplatePartial.step declarations universes.
-
-Lemma template_partial_immediate_inference Γ t A fuel
- (immediate : template_partial_immediate_reader t)
- (computed : template_infer declarations universes fuel Γ t = Some A) :
- graph body (request_infer Γ t) (Some A).
-Proof.
- destruct fuel as [|fuel]; [discriminate computed|].
- apply (orec_returns_graph body (request_infer Γ t)).
- change (orec_returns body
-   (TemplatePartial.p_infer_step declarations TemplatePartial.call_whnf
-     TemplatePartial.sort_of TemplatePartial.infer Γ t) (Some A)).
- destruct t; cbn [template_partial_immediate_reader] in immediate; try contradiction.
- all: try match type of immediate with ex _ => destruct immediate as [indices indices_ready] end.
- all: cbn [template_infer template_infer_step] in computed.
- all: cbn [TemplatePartial.p_infer_step TemplatePartial.action_bind
-   TemplatePartial.lift_option orec_bind].
- all: try (rw indices_ready in computed |- *).
- all: repeat match type of computed with
-   | context [match ?x with _ => _ end] => destruct x eqn:?; try discriminate computed
-   end.
- all: try (rw computed; constructor).
- all: try (injection computed as <-); constructor.
-Qed.
-End Immediate.
-
 Section Specifications.
-Context {cf : checker_flags} (Σ : global_env_ext)
+Context {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
  (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
 Let body := TemplatePartial.step declarations universes.
 
@@ -1667,14 +1604,14 @@ Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduct
 Import PCUICContextConversionTyp.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionFoundations.TemplateConversionContexts TemplateConversionOrigins.TemplateConversionTypeOrigins TemplateConversionOrigins.TemplateConversionOriginProgress TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionPartialOrder TemplateConversionComparisonRanks.TemplateConversionSingletonProgress TemplateConversionPartial PartialFixpointGraph TemplateConversionPartialGraph TemplateConversionPartialProgress PCUICSafeConversionComplete PCUICConversionCongruence PCUICCertifiedComparisonOrder.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionContexts TemplateConversionOrigins.TemplateConversionTypeOrigins TemplateConversionOrigins.TemplateConversionOriginProgress TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionPartialOrder TemplateConversionComparisonRanks.TemplateConversionSingletonProgress TemplateConversionPartial PartialFixpointGraph TemplateConversionPartialGraph PCUICSafeConversionComplete PCUICConversionCongruence PCUICCertifiedComparisonOrder.
 Import Partial PFix.
 Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Products.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  (declarations : Ast.Env.global_declarations).
@@ -1737,7 +1674,7 @@ Module D := PCUICDeepNormal.
 Module C := TypingCertificates.
 
 Section Simulation.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 Local Abbreviation universes := (template_constraint_universes Σ).
@@ -1881,7 +1818,7 @@ Qed.
 End Raw.
 
 Section Endpoints.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 Local Abbreviation universes := (template_constraint_universes Σ).
@@ -2089,7 +2026,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Iota.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
  (universes : template_universe_comparison).
@@ -2180,7 +2117,7 @@ Import PCUICAst PCUICTyping PCUICAstUtils PCUICAnnotatedSpine PCUICAnnotatedProj
 Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalSound PCUICComputationalNormalSound PCUICNormalComplete.
 
 Import PCUICToTemplate.
-Import TemplateConversion TemplateConversionFoundations.TemplateConversionContexts PCUICCertifiedComparisonOrder TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionHeadRanks.TemplateConversionHeadOrder TemplateConversionComparisonRanks.TemplateConversionSingletonProgress TemplateConversionHeadRanks.TemplateConversionReaderPlan TemplateConversionVerdicts.TemplateConversionReaderProgress TemplateConversionHeadRanks.TemplateConversionHeadProgress TemplateConversionHeadRanks.TemplateConversionFixProgress TemplateConversionFoundations.TemplateConversionHeadReduction TemplateConversionFoundations.TemplateConversionEnvironment PCUICFixArgumentRelevance TemplateConversionSimulations.TemplateConversionSpine TemplateConversionVerdicts.TemplateConversionWhnfApplication TemplateConversionHeadRanks.TemplateConversionCongruenceProgress TemplateConversionFoundations.TemplateConversionCase TemplateConversionSimulations.TemplateConversionApplication TemplateMetadataCompleteness TemplateFixpointCompleteness TemplateConversionComparisonRanks.TemplateConversionRankProgress TemplateConversionPartial TemplateConversionPartialGraph TemplateConversionPartialCongruence TemplateConversionPartialEndpoint TemplateConversionPartialOrder TemplateConversionPartialReduction TemplateConversionPartialSimulation TemplateConversionPartialIota TemplateConversionPartialSingleton PartialFixpointGraph TemplateConversionVerdicts.TemplateConversionLocalModel.
+Import TemplateConversion TemplateConversionFoundations.TemplateConversionContexts PCUICCertifiedComparisonOrder TemplateConversionHeadRanks.TemplateConversionRank TemplateConversionHeadRanks.TemplateConversionHeadOrder TemplateConversionComparisonRanks.TemplateConversionSingletonProgress TemplateConversionHeadRanks.TemplateConversionReaderPlan TemplateConversionHeadRanks.TemplateConversionHeadProgress TemplateConversionHeadRanks.TemplateConversionFixProgress TemplateConversionFoundations.TemplateConversionHeadReduction TemplateConversionFoundations.TemplateConversionEnvironment PCUICFixArgumentRelevance TemplateConversionSimulations.TemplateConversionSpine TemplateConversionVerdicts.TemplateConversionWhnfApplication TemplateConversionHeadRanks.TemplateConversionCongruenceProgress TemplateConversionFoundations.TemplateConversionCase TemplateConversionSimulations.TemplateConversionApplication TemplateMetadataCompleteness TemplateFixpointCompleteness TemplateConversionComparisonRanks.TemplateConversionRankProgress TemplateConversionPartial TemplateConversionPartialGraph TemplateConversionPartialCongruence TemplateConversionPartialEndpoint TemplateConversionPartialOrder TemplateConversionPartialReduction TemplateConversionPartialSimulation TemplateConversionPartialIota TemplateConversionPartialSingleton PartialFixpointGraph TemplateConversionVerdicts.TemplateConversionLocalModel.
 Import Partial PFix.
 Import ssreflect ssrbool Lia.
 Import Equations.
@@ -2189,7 +2126,7 @@ Local Open Scope type_scope.
 Module C := TypingCertificates.
 
 Section Progress.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hNorm : C.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
@@ -2668,4 +2605,4 @@ Qed.
 End Progress.
 End TemplateConversionPartialHeadProgress.
 
-Export TemplateConversionPartialOrder TemplateConversionPartialGraph TemplateConversionPartialInference TemplateConversionPartialReduction TemplateConversionPartialPrefixes TemplateConversionPartialSimulation TemplateConversionPartialReader TemplateConversionPartialProgress TemplateConversionPartialReaderProgress TemplateConversionPartialCongruence TemplateConversionPartialTypes TemplateConversionPartialSingleton TemplateConversionPartialEndpoint TemplateConversionPartialIota TemplateConversionPartialHeadProgress.
+Export TemplateConversionPartialOrder TemplateConversionPartialGraph TemplateConversionPartialInference TemplateConversionPartialReduction TemplateConversionPartialPrefixes TemplateConversionPartialSimulation TemplateConversionPartialReader TemplateConversionPartialReaderProgress TemplateConversionPartialCongruence TemplateConversionPartialTypes TemplateConversionPartialSingleton TemplateConversionPartialEndpoint TemplateConversionPartialIota TemplateConversionPartialHeadProgress.

@@ -23,7 +23,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Completeness.
-Context {cf : checker_flags} {laws : GuardCheckerCorrect}
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
   {Σ : global_env_ext} (settings : validation_settings Σ).
 Local Abbreviation wfΣ := settings.(validation_environment).
 Local Abbreviation hInj := settings.(validation_injectivity).
@@ -74,7 +74,7 @@ Proof.
       guard Fix Σ Γ' out ->
       exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
         normalize (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-          normalize guards) Γ' hw (guard_obligations_impl Σ out) = Some result)).
+          normalize guards) Γ' hw (guard_obligations Σ out) = Some result)).
   { destruct kind; [|exists 0; intros; discriminate].
     destruct (settings.(validation_obligations) wfΣ hInj hNorm hComparison normalize Γ (map trans_definition ds) ds readback sourceGuard
       (map_squash (fun h => (inversion_tFix (wfΣ := wfΣ) h).π2.2.2.2.2.2.2) typed))
@@ -195,7 +195,6 @@ Proof.
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
   1: pose proof (co := checkedObs); destruct co as [newObligations].
-  1: rw -(guard_obligations_spec Σ out) in newObligations.
   1: pose proof (ts := typedSource); destruct ts as [typedSource1].
   1: destruct (inversion_tFix (wfΣ := wfΣ) typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.

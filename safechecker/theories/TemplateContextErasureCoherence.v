@@ -16,12 +16,11 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Coherence.
-Context {cf : checker_flags} {Σ : global_env_ext}
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (hInj : Property1 Σ)
   (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
-  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (compatible : @GuardCheckerCorrect cf).
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 Theorem typed_context_erasure_conversion {Γ Δ}
@@ -29,9 +28,9 @@ Theorem typed_context_erasure_conversion {Γ Δ}
     (erased : trans_local Γ = trans_local Δ) :
   ∥ conv_ctx Σ Γ Δ ∥.
 Proof.
-  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible left_typed)
+  destruct (check_context_complete wfΣ hInj hNorm hComparison guards left_typed)
     as [left_bound left_complete].
-  destruct (check_context_complete wfΣ hInj hNorm hComparison guards compatible right_typed)
+  destruct (check_context_complete wfΣ hInj hNorm hComparison guards right_typed)
     as [right_bound right_complete].
   pose (fuel := Nat.max left_bound right_bound).
   destruct (left_complete fuel (Nat.le_max_l _ _)) as [left [found_left left_conv]].

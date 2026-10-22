@@ -34,8 +34,8 @@ Proof.
 Qed.
 
 (** The obligations of a reconstructed fixpoint validate
-    ([obligation_revalidation]); the guard laws are [guard_checking_correct]. *)
-Lemma constant_resource_completion {cf : checker_flags} (res : environment_resources cf)
+    ([obligation_revalidation]). *)
+Lemma constant_resource_completion {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} (res : environment_resources cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (env_guard res Σ)}
     (Σ : global_env_ext) (wfΣ : ∥ wf Σ ∥) old
     (typed : on_constant_decl (lift_typing typing) Σ old)
@@ -50,7 +50,7 @@ Proof.
   destruct (env_norm res Σ (sq w)) as [normalization] eqn:normalization_resource.
   destruct (env_comparison_injectivity res Σ (sq w)) as [comparison] eqn:comparison_resource.
   destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
-    (@guard_checking_correct cf) old typed)
+    old typed)
     as [result [ready agreement]].
   exists result. split; [|exact agreement].
   unfold template_constant_checker. cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel].
@@ -58,8 +58,9 @@ Proof.
 Qed.
 
 Section Prefix.
-Context {cf : checker_flags} (res : environment_resources cf)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} (res : environment_resources cf)
   (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
+  (no_obligations : forall (Σ : global_env_ext) mfix, guard_obligations Σ mfix = [])
   (univs : ContextSet.t) (retro : Retroknowledge.t) (huniv : on_global_univs univs).
 
 Theorem check_constant_declarations_typed_complete source
@@ -91,7 +92,7 @@ Proof.
     { apply lift_typing_impl with (1 := on_global_decl_d _ _ _ _ _ _ head).
       intros t A proof. exact (transport [] t A proof). }
     destruct (constant_resource_completion res
-      (revalidation := fun Σ => TemplateMetadataCompleteness.obligation_revalidation_accept accept_guard Σ _)
+      (revalidation := fun Σ => TemplateMetadataCompleteness.obligation_revalidation_accept no_obligations Σ _)
       (prefix_env univs retro target, old.(cst_universes))
       (prefix_wf univs retro huniv target_wf) old old_typed fuel ltac:(lia))
       as [[new certificate] [head_run agreement]].
@@ -130,10 +131,11 @@ Definition erase_constant_environment (Σ : global_env) : Ast.Env.global_env :=
      Ast.Env.declarations := erase_constant_prefix Σ.(declarations);
      Ast.Env.retroknowledge := Σ.(retroknowledge) |}.
 
-Theorem check_constant_environment_typed_complete {cf : checker_flags}
+Theorem check_constant_environment_typed_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     (res : environment_resources cf) (Σ : global_env) (wfΣ : wf Σ)
     (only_constants : source_constant_prefix Σ.(declarations))
     (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
+    (no_obligations : forall (Σ : global_env_ext) mfix, guard_obligations Σ mfix = [])
     fuel (enough : recovery_constant_prefix_depth
       (erase_constant_prefix Σ.(declarations)) <= fuel) :
   exists result,
@@ -147,19 +149,20 @@ Proof.
   cbn [erase_constant_environment Ast.Env.universes Ast.Env.declarations
     Ast.Env.retroknowledge universes declarations retroknowledge].
   destruct (on_global_univs_dec univs) as [checked_univs|invalid]; [|contradiction].
-  destruct (check_constant_declarations_typed_complete res accept_guard univs retro checked_univs
+  destruct (check_constant_declarations_typed_complete res accept_guard no_obligations univs retro checked_univs
     source typed only_constants fuel enough)
     as [[target [wf_target reads]] [found agreement]].
   rw found. eexists. split; [reflexivity|exact agreement].
 Qed.
 
-Theorem check_constant_environment_unbounded_complete {cf : checker_flags}
+Theorem check_constant_environment_unbounded_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     (res : environment_resources cf) (Σ : global_env) (wfΣ : wf Σ)
     (only_constants : source_constant_prefix Σ.(declarations))
-    (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds) :
+    (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
+    (no_obligations : forall (Σ : global_env_ext) mfix, guard_obligations Σ mfix = []) :
   defined (check_template_environment res (erase_constant_environment Σ)).
 Proof.
-  destruct (check_constant_environment_typed_complete res Σ wfΣ only_constants accept_guard
+  destruct (check_constant_environment_typed_complete res Σ wfΣ only_constants accept_guard no_obligations
     (recovery_constant_prefix_depth (erase_constant_prefix Σ.(declarations))) (Nat.le_refl _))
     as [result [found agreement]].
   exact (check_template_environment_defined res _ _ result found).

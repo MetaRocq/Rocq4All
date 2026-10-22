@@ -450,8 +450,12 @@ Qed.
 (* definitions have to precede it.                                          *)
 (* ---------------------------------------------------------------------- *)
 
-(* The guard condition is the entry of [PCUICGuardSpec.guard_impl_of]
-   selected by the flag [guard_mode]. *)
+(* The guard condition checker is a parameter of the development, as
+   [checker_flags]: everything that depends on it takes an instance
+   [{gc : GuardChecker}] as a class argument.  Besides the guard, a checker
+   gives the obligations [type_Fix] asks to be typed.  The instance
+   [guard_checking] is the entry of [PCUICGuardSpec.guard_impl_of] selected by
+   the flag [guard_mode]. *)
 
 Class GuardChecker :=
 { (* guard check for both fixpoints (Fix) and cofixpoints (CoFix)  *)
@@ -460,10 +464,26 @@ Class GuardChecker :=
   guard_obligations : global_env_ext -> mfixpoint -> list fix_obligation ;
 }.
 
-#[global]
-Instance guard_checking {cf : checker_flags} : GuardChecker :=
+Definition fix_guard {gc : GuardChecker} := guard Fix.
+Definition cofix_guard {gc : GuardChecker} := guard CoFix.
+
+Definition guard_checking {cf : checker_flags} : GuardChecker :=
   {| guard := gi_guard (guard_impl_of guard_mode) ;
-     guard_obligations := gi_obligations (guard_impl_of guard_mode) |}.
+     guard_obligations := gi_obligations_impl (guard_impl_of guard_mode) |}.
+
+(* The obligations are the table's executable ones ([gi_obligations_impl],
+   equal to [gi_obligations] by [gi_obligations_spec]): the checker, generic in
+   the guard, computes them with [guard_obligations].
+
+   Not a global instance: in the code that is generic in the guard, a guard
+   left open by unification must not be resolved to it.  The files about
+   this guard declare it locally, or import [GuardCheckingInstance]. *)
+Module GuardCheckingInstance.
+  #[export] Existing Instance guard_checking.
+End GuardCheckingInstance.
+
+Section GuardChecking.
+#[local] Existing Instance guard_checking.
 
 (** The guard of each mode.  Proofs that need to know what the guard is go
     through these, so that the metatheory sees the table entries only here. *)
@@ -474,14 +494,6 @@ Proof. cbn [guard guard_checking]. rewrite hm. exact (Guard.guard_spec b Σ Γ m
 Lemma guard_none {cf : checker_flags} (hm : guard_mode = GuardNone) b Σ Γ mfix :
   guard b Σ Γ mfix.
 Proof. cbn [guard guard_checking]. rewrite hm. exact I. Qed.
-
-(* Keep [simpl] from unfolding the guard and the obligations to the table in
-   some hypotheses and not others. *)
-Arguments guard : simpl never.
-Arguments guard_obligations : simpl never.
-
-Definition fix_guard {cf : checker_flags} := guard Fix.
-Definition cofix_guard {cf : checker_flags} := guard CoFix.
 
 Definition guard_dec {cf : checker_flags} b Σ Γ mfix :
   {guard b Σ Γ mfix} + {~ guard b Σ Γ mfix} :=
@@ -494,7 +506,7 @@ Definition guard_obligations_impl {cf : checker_flags} (Σ : global_env_ext) mfi
 
 Lemma guard_obligations_spec {cf : checker_flags} (Σ : global_env_ext) mfix :
   guard_obligations Σ mfix = guard_obligations_impl Σ mfix.
-Proof. exact (gi_obligations_spec (guard_impl_of guard_mode) Σ mfix). Qed.
+Proof. reflexivity. Qed.
 
 Lemma guard_obligations_structural {cf : checker_flags} (hm : guard_mode = GuardStructural)
   (Σ : global_env_ext) mfix :
@@ -505,6 +517,13 @@ Lemma guard_obligations_none {cf : checker_flags} (hm : guard_mode = GuardNone)
   (Σ : global_env_ext) mfix :
   guard_obligations Σ mfix = [].
 Proof. rewrite guard_obligations_spec. unfold guard_obligations_impl. now rewrite hm. Qed.
+
+End GuardChecking.
+
+(* Keep [simpl] from unfolding the guard and the obligations to the table in
+   some hypotheses and not others. *)
+Arguments guard : simpl never.
+Arguments guard_obligations : simpl never.
 
 Definition destInd (t : term) :=
   match t with
@@ -763,7 +782,7 @@ Definition record_eta ind mdecl idecl (cdecl : constructor_body) u
 (** * Definition of cumulativity and conversion relations *)
 Local Unset Elimination Schemes.
 
-Inductive cumulSpec0 {cf : checker_flags} 
+Inductive cumulSpec0 {cf : checker_flags} {gc : GuardChecker} 
   (typing : forall (Σ:global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) Γ (pb : conv_pb) : term -> term -> term -> Type :=
 
@@ -1268,15 +1287,16 @@ Inductive cumulSpec0 {cf : checker_flags}
     Σ ;;; Γ ⊢ t ≤s[pb] u : tInd ind univ args
 
 
-where " Σ ;;; Γ ⊢ t ≤s[ pb ] u : A" := (@cumulSpec0 _ _ Σ Γ pb t u A) : type_scope.
+where " Σ ;;; Γ ⊢ t ≤s[ pb ] u : A" := (@cumulSpec0 _ _ _ Σ Γ pb t u A) : type_scope.
 Derive Signature for cumulSpec0.
 
-Definition convSpec `{checker_flags} typing (Σ : global_env_ext) Γ := cumulSpec0 typing Σ Γ Conv.
-Definition cumulSpec `{checker_flags} typing (Σ : global_env_ext) Γ := cumulSpec0 typing Σ Γ Conv.
+Definition convSpec `{checker_flags} {gc : GuardChecker} typing (Σ : global_env_ext) Γ := cumulSpec0 typing Σ Γ Conv.
+Definition cumulSpec `{checker_flags} {gc : GuardChecker} typing (Σ : global_env_ext) Γ := cumulSpec0 typing Σ Γ Conv.
 
 Include PCUICConversion.
 
 Module PCUICConversionParSpec <: EnvironmentTyping.ConversionParSig PCUICTerm PCUICEnvironment PCUICTermUtils PCUICEnvTyping.
+  Definition guard_checker := GuardChecker.
   Definition cumul_gen := @cumulSpec0.
 End PCUICConversionParSpec.
 
@@ -1289,7 +1309,7 @@ Notation " Σ ⊢ Γ ≤s[ pb ] Δ " := (@cumul_pb_context _ cmp_decl_sort pb Σ
 Notation " Σ ⊢ Γ ≤s Δ " := (@cumul_pb_context _ cmp_decl_sort Cumul Σ Γ Δ) (at level 50, Γ, Δ at next level) : type_scope.
 Notation " Σ ⊢ Γ =s Δ " := (@cumul_pb_context _ cmp_decl_sort Conv Σ Γ Δ) (at level 50, Γ, Δ at next level) : type_scope.
 
-Lemma cumul_spec_refl {cf:checker_flags} typing Σ Γ pb t T : typing Σ Γ t T -> cumulSpec0 typing Σ Γ pb t t T.
+Lemma cumul_spec_refl {cf:checker_flags} {gc : GuardChecker} typing Σ Γ pb t T : typing Σ Γ t T -> cumulSpec0 typing Σ Γ pb t t T.
 Proof. intro; constructor 3; eauto. Qed.
 
 (* [cumulSpec0_ind_all] supplies each direct recursive premise with its
@@ -1298,7 +1318,7 @@ Proof. intro; constructor 3; eauto. Qed.
    and [cumulSpec0_rect] when the motive depends on the derivation. *)
 
 Section CumulSpec0IndAll.
-  Context {cf : checker_flags}.
+  Context {cf : checker_flags} {gc : GuardChecker}.
   Context (typing : forall (Σ : global_env_ext) (Γ : context),
               term -> term -> Type).
   Context (Σ : global_env_ext).
@@ -1307,9 +1327,9 @@ Section CumulSpec0IndAll.
   (* [cumulS] : the relation itself.  [cumulP pb] : the conjoined relation,
      of type [context -> term -> term -> term -> Type], as expected by
      [cumul_predicate] / [cumul_branches] / [cumul_mfixpoint]. *)
-  Abbreviation cumulS Δ pb t u A := (@cumulSpec0 cf typing Σ Δ pb t u A).
+  Abbreviation cumulS Δ pb t u A := (@cumulSpec0 cf gc typing Σ Δ pb t u A).
   Abbreviation cumulP pb :=
-    (fun Δ t u A => ((@cumulSpec0 cf typing Σ Δ pb t u A) × (P Δ pb t u A))%type).
+    (fun Δ t u A => ((@cumulSpec0 cf gc typing Σ Δ pb t u A) × (P Δ pb t u A))%type).
   Abbreviation wfl Γ := (All_local_env (lift_typing1 (typing Σ)) Γ).
 
   Lemma cumulSpec0_ind_all :
@@ -1895,15 +1915,15 @@ End CumulSpec0IndAll.
    side conditions. *)
 
 Section ConvSpec0IndAll.
-  Context {cf : checker_flags}.
+  Context {cf : checker_flags} {gc : GuardChecker}.
   Context (typing : forall (Σ : global_env_ext) (Γ : context),
               term -> term -> Type).
   Context (Σ : global_env_ext).
   Context (P : context -> term -> term -> term -> Type).
 
-  Abbreviation convS Δ t u A := (@cumulSpec0 cf typing Σ Δ Conv t u A).
+  Abbreviation convS Δ t u A := (@cumulSpec0 cf gc typing Σ Δ Conv t u A).
   Abbreviation convP :=
-    (fun Δ t u A => ((@cumulSpec0 cf typing Σ Δ Conv t u A) × (P Δ t u A))%type).
+    (fun Δ t u A => ((@cumulSpec0 cf gc typing Σ Δ Conv t u A) × (P Δ t u A))%type).
   Abbreviation wfl Γ := (All_local_env (lift_typing1 (typing Σ)) Γ).
 
   Lemma convSpec0_ind_all :
@@ -1931,7 +1951,7 @@ Section ConvSpec0IndAll.
     (forall Γ t u A B s,
         convS Γ t u A -> P Γ t u A ->
         typing Σ Γ B (tSort s) ->
-        @cumulSpec0 cf typing Σ Γ Conv A B (tSort s) ->
+        @cumulSpec0 cf gc typing Σ Γ Conv A B (tSort s) ->
         P Γ A B (tSort s) ->
         P Γ t u B) ->
 
@@ -2272,7 +2292,7 @@ Section ConvSpec0IndAll.
            Xiotairrel Xunfoldfix Xcofixproj Xdelta Xprojc XPI
            Xetafun Xetarecord.
     assert (aux : forall Γ pb t u A,
-               @cumulSpec0 cf typing Σ Γ pb t u A -> pb = Conv -> P Γ t u A).
+               @cumulSpec0 cf gc typing Σ Γ pb t u A -> pb = Conv -> P Γ t u A).
     { apply (cumulSpec0_ind_all typing Σ
                (fun Γ pb t u A => pb = Conv -> P Γ t u A)).
       - intros Γ pb t u v A Hctx Htu IHtu Huv IHuv e; subst pb.
@@ -2400,17 +2420,17 @@ End ConvSpec0IndAll.
    on the derivation itself. *)
 
 Section CumulSpec0Rect.
-  Context {cf : checker_flags}.
+  Context {cf : checker_flags} {gc : GuardChecker}.
   Context (typing : forall (Σ : global_env_ext) (Γ : context),
               term -> term -> Type).
   Context (Σ : global_env_ext).
-  Context (P : forall Γ pb t u A, @cumulSpec0 cf typing Σ Γ pb t u A -> Type).
+  Context (P : forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> Type).
 
-  Abbreviation cumulS Δ pb t u A := (@cumulSpec0 cf typing Σ Δ pb t u A).
+  Abbreviation cumulS Δ pb t u A := (@cumulSpec0 cf gc typing Σ Δ pb t u A).
   Abbreviation wfl Γ := (All_local_env (lift_typing1 (typing Σ)) Γ).
   (* the motive at [Conv], packaged for the [_dep] combinators *)
   Abbreviation PConv :=
-    (fun Δ t u A (H : @cumulSpec0 cf typing Σ Δ Conv t u A) =>
+    (fun Δ t u A (H : @cumulSpec0 cf gc typing Σ Δ Conv t u A) =>
        P Δ Conv t u A H).
 
   Lemma cumulSpec0_rect :
@@ -2419,16 +2439,16 @@ Section CumulSpec0Rect.
     (forall Γ pb t u v A (Hctx : is_closed_context Γ)
             (Htu : cumulS Γ pb t u A) (Huv : cumulS Γ pb u v A),
         P _ _ _ _ _ Htu -> P _ _ _ _ _ Huv ->
-        P _ _ _ _ _ (@cumul_Trans cf typing Σ Γ pb t u v A Hctx Htu Huv)) ->
+        P _ _ _ _ _ (@cumul_Trans cf gc typing Σ Γ pb t u v A Hctx Htu Huv)) ->
 
     (* 2. cumul_Sym *)
     (forall Γ pb t u A (Htu : cumulS Γ Conv t u A),
         P _ _ _ _ _ Htu ->
-        P _ _ _ _ _ (@cumul_Sym cf typing Σ Γ pb t u A Htu)) ->
+        P _ _ _ _ _ (@cumul_Sym cf gc typing Σ Γ pb t u A Htu)) ->
 
     (* 3. cumul_Refl *)
     (forall Γ pb t A (Ht : typing Σ Γ t A),
-        P _ _ _ _ _ (@cumul_Refl cf typing Σ Γ pb t A Ht)) ->
+        P _ _ _ _ _ (@cumul_Refl cf gc typing Σ Γ pb t A Ht)) ->
 
     (* 4. cumul_Cumul *)
     (forall Γ pb t u A B s
@@ -2436,7 +2456,7 @@ Section CumulSpec0Rect.
             (HB : typing Σ Γ B (tSort s))
             (HAB : cumulS Γ Conv A B (tSort s)),
         P _ _ _ _ _ Htu -> P _ _ _ _ _ HAB ->
-        P _ _ _ _ _ (@cumul_Cumul cf typing Σ Γ pb t u A B s Htu HB HAB)) ->
+        P _ _ _ _ _ (@cumul_Cumul cf gc typing Σ Γ pb t u A B s Htu HB HAB)) ->
 
     (* 5. cumul_Ind *)
     (forall Γ pb i u u' args args' mdecl idecl
@@ -2448,7 +2468,7 @@ Section CumulSpec0Rect.
             (Hargs : cumul_ctx_inst (fun Δ t u A => cumulS Δ Conv t u A)
                        Γ args args' (List.rev (ind_telescope mdecl idecl u))),
         cumul_ctx_inst_dep PConv _ _ _ Hargs ->
-        P _ _ _ _ _ (@cumul_Ind cf typing Σ Γ pb i u u' args args'
+        P _ _ _ _ _ (@cumul_Ind cf gc typing Σ Γ pb i u u' args args'
                        mdecl idecl Hwf Hdecl Hcons Hcons' Hui Hargs)) ->
 
     (* 6. cumul_Construct *)
@@ -2462,7 +2482,7 @@ Section CumulSpec0Rect.
                        Γ args args'
                        (List.rev (cstr_telescope i mdecl cdecl u))),
         cumul_ctx_inst_dep PConv _ _ _ Hargs ->
-        P _ _ _ _ _ (@cumul_Construct cf typing Σ Γ pb i k u u' args args'
+        P _ _ _ _ _ (@cumul_Construct cf gc typing Σ Γ pb i k u u' args args'
                        mdecl idecl cdecl
                        Hwf Hdecl Hcons Hcons' Hui Hargs)) ->
 
@@ -2470,7 +2490,7 @@ Section CumulSpec0Rect.
     (forall Γ pb s s' (Hwf : wfl Γ)
             (Hws : wf_sort Σ s) (Hws' : wf_sort Σ s')
             (Hs : compare_sort Σ Conv s s'),
-        P _ _ _ _ _ (@cumul_Sort cf typing Σ Γ pb s s' Hwf Hws Hws' Hs)) ->
+        P _ _ _ _ _ (@cumul_Sort cf gc typing Σ Γ pb s s' Hwf Hws Hws' Hs)) ->
 
     (* 8. cumul_Const *)
     (forall Γ pb c decl u u' (Hwf : wfl Γ)
@@ -2478,7 +2498,7 @@ Section CumulSpec0Rect.
             (Hcons : consistent_instance_ext Σ decl.(cst_universes) u)
             (Hcons' : consistent_instance_ext Σ decl.(cst_universes) u')
             (Hui : cmp_universe_instance (compare_universe Σ Conv) u u'),
-        P _ _ _ _ _ (@cumul_Const cf typing Σ Γ pb c decl u u'
+        P _ _ _ _ _ (@cumul_Const cf gc typing Σ Γ pb c decl u u'
                        Hwf Hdecl Hcons Hcons' Hui)) ->
 
     (* 9. cumul_App *)
@@ -2493,7 +2513,7 @@ Section CumulSpec0Rect.
             (Hu : cumulS Γ Conv u u' A),
         P _ _ _ _ _ HA -> P _ _ _ _ _ HB ->
         P _ _ _ _ _ Ht -> P _ _ _ _ _ Hu ->
-        P _ _ _ _ _ (@cumul_App cf typing Σ Γ pb na na' t t' u u' A A' B B'
+        P _ _ _ _ _ (@cumul_App cf gc typing Σ Γ pb na na' t t' u u' A A' B B'
                        sA sA' sB sB' Hna HsA HwA HsB HwB Hj HA HB Ht Hu)) ->
 
     (* 10. cumul_Lambda *)
@@ -2506,7 +2526,7 @@ Section CumulSpec0Rect.
             (Hcod : cumulS (Γ ,, vass na s ty) Conv codom codom' (tSort s2))
             (Ht : cumulS (Γ ,, vass na s ty) Conv t t' codom),
         P _ _ _ _ _ Hty -> P _ _ _ _ _ Hcod -> P _ _ _ _ _ Ht ->
-        P _ _ _ _ _ (@cumul_Lambda cf typing Σ Γ pb na na' ty ty' codom codom'
+        P _ _ _ _ _ (@cumul_Lambda cf gc typing Σ Γ pb na na' ty ty' codom codom'
                        s s' s2 s2' t t' Hna Hs Hw Hs2 Hw2 Hj Hty Hcod Ht)) ->
 
     (* 11. cumul_Prod *)
@@ -2518,7 +2538,7 @@ Section CumulSpec0Rect.
             (Ha : cumulS Γ Conv a a' (tSort s1))
             (Hb : cumulS (Γ ,, vass na s1 a) pb b b' (tSort s2)),
         P _ _ _ _ _ Ha -> P _ _ _ _ _ Hb ->
-        P _ _ _ _ _ (@cumul_Prod cf typing Σ Γ pb na na' a a' b b' s1 s1' s2 s2'
+        P _ _ _ _ _ (@cumul_Prod cf gc typing Σ Γ pb na na' a a' b b' s1 s1' s2 s2'
                        Hna Hs1 Hw1 Hs2 Hw2 Hj Ha Hb)) ->
 
     (* 12. cumul_LetIn *)
@@ -2533,7 +2553,7 @@ Section CumulSpec0Rect.
             (Hu : cumulS (Γ ,, vdef na s t ty) Conv u u' codom),
         P _ _ _ _ _ Ht -> P _ _ _ _ _ Hty -> P _ _ _ _ _ Hcod ->
         P _ _ _ _ _ Hu ->
-        P _ _ _ _ _ (@cumul_LetIn cf typing Σ Γ pb na na' t t' ty ty' codom
+        P _ _ _ _ _ (@cumul_LetIn cf gc typing Σ Γ pb na na' t t' ty ty' codom
                        codom' s s' s2 u u' Hna Hs Hw Hj Ht Hty Hcod Hu)) ->
 
     (* 13. cumul_Case *)
@@ -2572,7 +2592,7 @@ Section CumulSpec0Rect.
         cumul_predicate_dep Hp PConv (fun _ _ _ => True) ->
         P _ _ _ _ _ Hc ->
         cumul_branches_dep Hbrs PConv ->
-        P _ _ _ _ _ (@cumul_Case cf typing Σ Γ pb ci p p' ps ps' c c'
+        P _ _ _ _ _ (@cumul_Case cf gc typing Σ Γ pb ci p p' ps ps' c c'
                        brs brs' typs indices indices' mdecl idecl
                        Hdecl Hsort Hret Hside Hbrty Hres Hret' Hside' Hbrty'
                        Hp Hc Hbrs Hright)) ->
@@ -2594,7 +2614,7 @@ Section CumulSpec0Rect.
             (Hsort : compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s),
         cumul_ctx_inst_dep PConv _ _ _ Hargs ->
         P _ _ _ _ _ Hc ->
-        P _ _ _ _ _ (@cumul_Proj cf typing Σ Γ pb p c c' u u' mdecl idecl cdecl
+        P _ _ _ _ _ (@cumul_Proj cf gc typing Σ Γ pb p c c' u u' mdecl idecl cdecl
                        pdecl args args' s s' Hdecl Hss Hws Hui Hcu Hcu' Hnpars
                        Hs Hargs Hc Hsort)) ->
 
@@ -2615,7 +2635,7 @@ Section CumulSpec0Rect.
             (Hob : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix))
             (Hob' : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix')),
         cumul_mfixpoint_dep Hmfix PConv ->
-        P _ _ _ _ _ (@cumul_Fix cf typing Σ Γ pb mfix mfix' idx decl
+        P _ _ _ _ _ (@cumul_Fix cf gc typing Σ Γ pb mfix mfix' idx decl
                        Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff'
                        Hmfix Hob Hob')) ->
 
@@ -2634,7 +2654,7 @@ Section CumulSpec0Rect.
             (Hmfix : cumul_mfixpoint (fun Δ t u A => cumulS Δ Conv t u A)
                        (compare_sort Σ Conv) Γ mfix mfix'),
         cumul_mfixpoint_dep Hmfix PConv ->
-        P _ _ _ _ _ (@cumul_CoFix cf typing Σ Γ pb mfix mfix' idx decl
+        P _ _ _ _ _ (@cumul_CoFix cf gc typing Σ Γ pb mfix mfix' idx decl
                        Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff'
                        Hmfix)) ->
 
@@ -2644,7 +2664,7 @@ Section CumulSpec0Rect.
             (HB : typing Σ (Γ ,, vass na sA A) B (tSort sB))
             (Hbod : typing Σ (Γ ,, vass na sA A) t B)
             (Ha : typing Σ Γ a A),
-        P _ _ _ _ _ (@cumul_beta cf typing Σ Γ pb na A t a B sA sB
+        P _ _ _ _ _ (@cumul_beta cf gc typing Σ Γ pb na A t a B sA sB
                        Hj HB Hbod Ha)) ->
 
     (* 18. cumul_zeta *)
@@ -2653,14 +2673,14 @@ Section CumulSpec0Rect.
                     (Judge (Some a) A (Some sA) (Some na.(binder_relevance))))
             (Hbod : typing Σ (Γ ,, vdef na sA a A) t B)
             (HB : typing Σ (Γ ,, vdef na sA a A) B (tSort sB)),
-        P _ _ _ _ _ (@cumul_zeta cf typing Σ Γ pb na A t a B sA sB
+        P _ _ _ _ _ (@cumul_zeta cf gc typing Σ Γ pb na A t a B sA sB
                        Hj Hbod HB)) ->
 
     (* 19. cumul_rel *)
     (forall Γ pb i body decl (Hwf : wfl Γ)
             (Hnth : nth_error Γ i = Some decl)
             (Hbody : decl.(decl_body) = Some body),
-        P _ _ _ _ _ (@cumul_rel cf typing Σ Γ pb i body decl
+        P _ _ _ _ _ (@cumul_rel cf gc typing Σ Γ pb i body decl
                        Hwf Hnth Hbody)) ->
 
     (* 20. cumul_iota_rel *)
@@ -2694,7 +2714,7 @@ Section CumulSpec0Rect.
           (Hbr : nth_error brs c = Some br)
           (Hlen : #|args| =
                     (ci.(ci_npar) + context_assumptions br.(bcontext))%nat),
-        P _ _ _ _ _ (@cumul_iota_rel cf typing Σ Γ pb ci mdecl idecl cdecl c u
+        P _ _ _ _ _ (@cumul_iota_rel cf gc typing Σ Γ pb ci mdecl idecl cdecl c u
                        args p ps brs br indices Hdecl Hui Hindrel Ht Hrel
                        Hcd Hcargs Hnode Hret Hside Hbrty Hres Hbr Hlen)) ->
 
@@ -2727,7 +2747,7 @@ Section CumulSpec0Rect.
                      (lift0 #|cbty.1| (case_type predctx p indices c))
                      cbty.2 (tSort s)),
         P _ _ _ _ _ Hconv ->
-        P _ _ _ _ _ (@cumul_iota_irrel cf typing Σ Γ pb ci mdecl idecl cdecl
+        P _ _ _ _ _ (@cumul_iota_irrel cf gc typing Σ Γ pb ci mdecl idecl cdecl
                        indices c p ps brs br s Hdecl Hindrel Helim Hfields Ht Hirr Hret
                        Hside Hbrty Hres Hcd Hbr Hconv)) ->
 
@@ -2739,7 +2759,7 @@ Section CumulSpec0Rect.
             (Hnth : nth_error args narg = Some arg)
             (Harg : typing Σ Γ arg.(aa_arg) Targ)
             (Hrel : is_relevant typing Σ Γ Targ),
-        P _ _ _ _ _ (@cumul_fix cf typing Σ Γ pb mfix idx args narg fn arg Targ T
+        P _ _ _ _ _ (@cumul_fix cf gc typing Σ Γ pb mfix idx args narg fn arg Targ T
                        Ht Hufix Hctor Hnth Harg Hrel)) ->
 
     (* 23. cumul_cofix_proj *)
@@ -2748,14 +2768,14 @@ Section CumulSpec0Rect.
                     (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T)
             (Hred : typing Σ Γ (tProj p u pars s (mkApps fn args)) T)
             (Hucofix : unfold_cofix mfix idx = Some (narg, fn)),
-        P _ _ _ _ _ (@cumul_cofix_proj cf typing Σ Γ pb p u pars s mfix idx args
+        P _ _ _ _ _ (@cumul_cofix_proj cf gc typing Σ Γ pb p u pars s mfix idx args
                        narg fn T Ht Hred Hucofix)) ->
 
     (* 24. cumul_delta *)
     (forall Γ pb c decl body (isdecl : declared_constant Σ c decl) u
             (Ht : typing Σ Γ (tConst c u) (decl.(cst_type)@[u]))
             (Hbody : decl.(cst_body) = Some body),
-        P _ _ _ _ _ (@cumul_delta cf typing Σ Γ pb c decl body isdecl u
+        P _ _ _ _ _ (@cumul_delta cf gc typing Σ Γ pb c decl body isdecl u
                        Ht Hbody)) ->
 
     (* 25. cumul_proj *)
@@ -2770,13 +2790,13 @@ Section CumulSpec0Rect.
                         (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)))
             (Hnode : cstr_node_type p.(proj_ind) mdecl cdecl u args
                        = tInd p.(proj_ind) u pars),
-        P _ _ _ _ _ (@cumul_proj cf typing Σ Γ pb p u pars s mdecl idecl cdecl
+        P _ _ _ _ _ (@cumul_proj cf gc typing Σ Γ pb p u pars s mdecl idecl cdecl
                        pdecl args u' arg T Ht Harg Hnth Hdecl Hcargs Hnode)) ->
 
     (* 26. cumul_PI *)
     (forall Γ pb t u A (Ht : typing Σ Γ t A) (Hu : typing Σ Γ u A)
             (Hirr : is_irrelevant typing Σ Γ A),
-        P _ _ _ _ _ (@cumul_PI cf typing Σ Γ pb t u A Ht Hu Hirr)) ->
+        P _ _ _ _ _ (@cumul_PI cf gc typing Σ Γ pb t u A Ht Hu Hirr)) ->
 
     (* 27. cumul_η_fun *)
     (forall Γ pb na t u A B sA sB
@@ -2789,7 +2809,7 @@ Section CumulSpec0Rect.
                       (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0))
                       B),
         P _ _ _ _ _ Hrec ->
-        P _ _ _ _ _ (@cumul_η_fun cf typing Σ Γ pb na t u A B sA sB
+        P _ _ _ _ _ (@cumul_η_fun cf gc typing Σ Γ pb na t u A B sA sB
                        Hj HB Ht Hu Hrec)) ->
 
     (* 28. cumul_η_record *)
@@ -2803,7 +2823,7 @@ Section CumulSpec0Rect.
                          (record_eta ind mdecl idecl cdecl univ args u)
                          (tInd ind univ args)),
         P _ _ _ _ _ Hrec ->
-        P _ _ _ _ _ (@cumul_η_record cf typing Σ Γ pb t u ind mdecl idecl
+        P _ _ _ _ _ (@cumul_η_record cf gc typing Σ Γ pb t u ind mdecl idecl
                        cdecl univ args Hdecl Heta Ht Hu Hrec)) ->
 
     forall Γ pb t u A (Xlast : cumulS Γ pb t u A), P Γ pb t u A Xlast.
@@ -3012,13 +3032,13 @@ Section CumulSpec0Rect.
 
 End CumulSpec0Rect.
 
-Definition cumulSpec0_rec {cf : checker_flags} typing Σ
-  (P : forall Γ pb t u A, @cumulSpec0 cf typing Σ Γ pb t u A -> Set)
-  := @cumulSpec0_rect cf typing Σ P.
+Definition cumulSpec0_rec {cf : checker_flags} {gc : GuardChecker} typing Σ
+  (P : forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> Set)
+  := @cumulSpec0_rect cf gc typing Σ P.
 
-Definition cumulSpec0_ind {cf : checker_flags} typing Σ
-  (P : forall Γ pb t u A, @cumulSpec0 cf typing Σ Γ pb t u A -> Prop)
-  := @cumulSpec0_rect cf typing Σ P.
+Definition cumulSpec0_ind {cf : checker_flags} {gc : GuardChecker} typing Σ
+  (P : forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> Prop)
+  := @cumulSpec0_rect cf gc typing Σ P.
 
 (* Register the eliminators for [induction]. To use the non-dependent
    principle explicitly, [revert] the indices and [apply cumulSpec0_ind_all];
@@ -3029,7 +3049,7 @@ Register Scheme cumulSpec0_rec  as rec_dep  for cumulSpec0.
 
 (** Both legacy problem tags express conversion. Universe comparison and
     changes of the assigned type require [Conv] in either mode. *)
-Lemma cumulSpec0_change_pb {cf : checker_flags} typing (Σ : global_env_ext) :
+Lemma cumulSpec0_change_pb {cf : checker_flags} {gc : GuardChecker} typing (Σ : global_env_ext) :
   forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A ->
   forall pb', cumulSpec0 typing Σ Γ pb' t u A.
 Proof.

@@ -8,6 +8,7 @@
 theories/PCUICEqualityDec.v
 theories/TemplateSyntaxEquality.v
 theories/TemplateConversion.v
+theories/PCUICUncheckedGuard.v
 theories/PCUICSafeConversion.v
 theories/PCUICSafeConversionTests.v
 theories/PCUICCaseParameters.v
@@ -240,6 +241,7 @@ theories/TemplateDirectInductiveCheck.v
 theories/TemplateDirectInductiveAssembly.v
 theories/TemplateDirectInductiveMetadata.v
 theories/TemplateDirectInductiveTyping.v
+theories/TemplateGuardChecking.v
 theories/TemplateDirectInductiveCorrectness.v
 theories/TemplateDirectKernelEnvironment.v
 theories/TemplateDirectUnguardedGuard.v

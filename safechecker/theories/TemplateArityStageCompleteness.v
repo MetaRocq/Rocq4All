@@ -30,11 +30,10 @@ Proof.
 Qed.
 
 Section Completeness.
-Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (w : wf Σ)
   (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
-  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 (** Every successful first-stage certificate carries transport of source
@@ -70,7 +69,7 @@ Proof.
   rw app_context_nil_l in inner.
   pose proof (context_typed := it_mkProd_or_LetIn_wf_local (wfΣ := w) _ _ _ _ _ inner).
   destruct (check_arities_typed_complete_with_agreement w inj norm comparison
-    guards guard_annotations kn m body kelim raw typed one_body completed translated same_universes
+    guards kn m body kelim raw typed one_body completed translated same_universes
     fresh valid_universes) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [ar [found [parameters [sorts contexts]]]].
