@@ -138,8 +138,16 @@ Fixpoint tnest_body (t : il) : il := match t with Ilam _ _ b => tnest_body b | _
 (** The head of an application spine ([fst (spine t)], no list built). *)
 Fixpoint app_head (t : il) : il := match t with Iapp f _ => app_head f | _ => t end.
 
-(** A block's ghost parameters: the first [np] arguments of its spine. *)
-Definition tblock_pars (np : nat) (t : il) : list il := firstn np (snd (spine t)).
+(** A block's ghost parameters: the first [np] arguments of its spine.
+    WP-KP item 3a: no spine walk when there are none ([np = 0], every
+    constructor of a parameterless inductive: the kernel's [FConstruct]
+    carries its arguments as an array and walks nothing); [tblock_pars_eq]
+    is the old definition. *)
+Definition tblock_pars (np : nat) (t : il) : list il :=
+  match np with O => nil | _ => firstn np (snd (spine t)) end.
+
+Lemma tblock_pars_eq np t : tblock_pars np t = firstn np (snd (spine t)).
+Proof. destruct np; reflexivity. Qed.
 
 (** The number of arguments of a spine ([length (snd (spine t))], no list
     built). *)
@@ -303,13 +311,15 @@ Fixpoint eval (fuel : nat) (G : gtab) (t : il) (env : list tvalue) (args : list 
         | Some r =>
             (* a constructor spine: a block iff exactly [npars + arity]
                arguments (§4.1's reading, [ILMachine.expand]) *)
-            let np := mr_npars mr r in
-            if Nat.eqb (spine_len t) (np + mr_arity mr r) then
+            let sh := mr_shape mr r in
+            let np := fst sh in
+            let ar := snd sh in
+            if Nat.eqb (spine_len t) (np + ar) then
               (* the parameters stay ghost code, the fields are run; the
                  block keeps its environment only for open parameters *)
-              match evfields n G t (mr_arity mr r) env nil with
+              match evfields n G t ar env nil with
               | Some fs =>
-                  apply n G (Tblock r np t (tblock_env t (mr_arity mr r) env) fs) args
+                  apply n G (Tblock r np t (tblock_env t ar env) fs) args
               | None => Tbot
               end
             else
@@ -325,7 +335,7 @@ Fixpoint eval (fuel : nat) (G : gtab) (t : il) (env : list tvalue) (args : list 
             if is_bot va then Tbot else eval n G f env (va :: args)
         end
     | Ictor r =>
-        if Nat.eqb (mr_npars mr r + mr_arity mr r) 0 then apply n G (Tblock r 0 t nil nil) args
+        if (let sh := mr_shape mr r in Nat.eqb (fst sh + snd sh) 0) then apply n G (Tblock r 0 t nil nil) args
         else apply n G (Taccu (TActor r) nil) args
     | Icase ci pars pr c brs =>
         let sc := force_val (eval n G c env nil) in

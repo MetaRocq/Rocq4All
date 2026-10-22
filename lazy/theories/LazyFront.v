@@ -460,7 +460,7 @@ Definition ctor_shape (Σ : E.global_declarations) (x : inductive * nat * Instan
 
 Definition lazy_mreadings (Σ : E.global_declarations) (Ls : lists) (rd : readings) : mreadings :=
   let mi := arr_of (map (ctor_shape Σ) (l_ctors Ls)) in
-  mkmreadings rd (fun r => fst (get_or mi r (0, 0))) (fun r => snd (get_or mi r (0, 0))).
+  mkmreadings rd (fun r => get_or mi r (0, 0)).
 
 (** ** 6. The translation *)
 

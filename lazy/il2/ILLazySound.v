@@ -1259,17 +1259,18 @@ Proof.
       assert (Hlen : length (spine_args (Iapp f a)) = mr_npars mr r + mr_arity mr r)
         by (rewrite <- spine_len_args; exact Es).
       assert (Hpc : forallb (iclosed (length env)) (tblock_pars (mr_npars mr r) (Iapp f a)) = true)
-        by (apply forallb_firstn, spine_args_closed, Hc).
+        by (rewrite tblock_pars_eq; apply forallb_firstn, spine_args_closed, Hc).
       assert (Hpf : forallb ifix_ok (tblock_pars (mr_npars mr r) (Iapp f a)) = true)
-        by (apply forallb_firstn, spine_args_fixok, Hf).
+        by (rewrite tblock_pars_eq; apply forallb_firstn, spine_args_fixok, Hf).
       assert (Hpc0 : tpars_closed (Iapp f a) (mr_arity mr r) = true ->
                      forallb (iclosed 0) (tblock_pars (mr_npars mr r) (Iapp f a)) = true).
       { intros Etp. pose proof (tpars_closed_spec _ _ Etp) as H.
-        replace (spine_len (Iapp f a) - mr_arity mr r) with (mr_npars mr r) in H by lia. exact H. }
+        replace (spine_len (Iapp f a) - mr_arity mr r) with (mr_npars mr r) in H by lia.
+        rewrite tblock_pars_eq. exact H. }
       assert (Hsplit : forall es, map (dsubst es 0) (spine_args (Iapp f a)) =
                 map (dsubst es 0) (tblock_pars (mr_npars mr r) (Iapp f a)) ++
                 lastn (mr_arity mr r) (map (dsubst es 0) (spine_args (Iapp f a)))).
-      { intros es. unfold tblock_pars, lastn. fold (spine_args (Iapp f a)). rewrite length_map, Hlen.
+      { intros es. rewrite tblock_pars_eq. unfold lastn. fold (spine_args (Iapp f a)). rewrite length_map, Hlen.
         replace (mr_npars mr r + mr_arity mr r - mr_arity mr r) with (mr_npars mr r) by lia.
         rewrite <- (firstn_skipn (mr_npars mr r) (spine_args (Iapp f a))) at 1. rewrite map_app, skipn_map.
         reflexivity. }
@@ -1277,7 +1278,7 @@ Proof.
       * constructor.
         -- unfold tblock_env. destruct (tpars_closed (Iapp f a) (mr_arity mr r)); [constructor|exact Henv].
         -- exact Hws.
-        -- unfold tblock_pars. rewrite length_firstn. fold (spine_args (Iapp f a)). lia.
+        -- rewrite tblock_pars_eq, length_firstn. fold (spine_args (Iapp f a)). lia.
         -- unfold tblock_env. destruct (tpars_closed (Iapp f a) (mr_arity mr r)) eqn:Etp; [|exact Hpc].
            apply Hpc0. reflexivity.
         -- exact Hpf.

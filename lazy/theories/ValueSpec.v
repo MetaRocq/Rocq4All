@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.14-split)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.15)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -230,6 +230,25 @@
       design (`rocq-conv/kernel/il2proto.ml`, 0.48–1.18x of Rocq's kernel)
       is the executable model.
 
+    v6.15 (WP-KP item 2; equational only, no [holds]/[decode] change):
+    DECLARATION VIEWS on values.  Per constructor layer the driver read
+    the declaration by name ([template_lookup]: a list scan comparing
+    kernel names), rebuilt the declared telescope
+    ([template_constructor_telescope]/[template_inductive_telescope]) and
+    translated each declared type at run time ([inject]).  The kernel
+    does none of this: an `fconstr` carries its own key (`FFlex
+    (ConstKey …)`, `FConstruct (pctor, args)`, `FInd`) and declarations
+    are reached by `Table.lookup` (`cClosure.ml:452`, O(1), memoised);
+    il2 reaches them through its atom tables (il2proto's `intern`).  v6.15
+    adds four operations with the same role ([lookup], [decl_of], [tele],
+    [dinject]) and a handle comparison ([decl_handle], the kernel's
+    pointer equality on keys before `eq_constant_key`); each clause is an
+    equation with a term-level lookup or with [inject], so an instance may
+    precompute them at [load] (the cache of the atom and constructor
+    tables) or compute them on demand.  Why VALUES are the keys: the view
+    carries names, not table entries; a value carries the entry it was
+    built from (il2's [Tblock r], [TAid g]).
+
     Layout: the view types (A), the module type (B), the departures (C). *)
 
 From MetaRocq.Utils Require Import utils.
@@ -239,6 +258,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalInjecti
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require TemplateConversion.
 From MetaRocq.Lazy Require Import EngineSpec.
 
 Set Default Goal Selector "!".
@@ -329,6 +349,55 @@ Arguments HConst {value}. Arguments HFix {value}. Arguments HCoFix {value}.
 Arguments HCase {value}.
 Arguments FApp {value}. Arguments FCase {value}. Arguments FProj {value}. Arguments FFix {value}.
 
+(** *** Declaration views (v6.15)
+
+    A declaration reference names a declared object BY A VALUE whose view
+    exposes it (kernel: the key inside the `fconstr`, `FConstruct
+    (pctor, _)`, `FInd`, `FFlex (ConstKey _)`; il2: the table entry the
+    value was built from):
+    - [DCtor w]: the constructor at [w]'s head; its declared telescope is
+      the parameters then the fields ([template_constructor_telescope]);
+    - [DInd w]: the inductive at [w]'s head; parameters then indices
+      ([template_inductive_telescope]);
+    - [DRec w]: the record at [w]'s head, as its first constructor's
+      telescope (record η, [template_compare_step]);
+    - [DConstTy w]: the declared type of the constant at [w]'s head;
+    - [DProjTy w p]: the declared type of the [p]-th projection of the
+      record at [w]'s head. *)
+Inductive dref (value : Type) : Type :=
+| DCtor (w : value) | DInd (w : value) | DRec (w : value)
+| DConstTy (w : value) | DProjTy (w : value) (p : nat).
+Arguments DCtor {value}. Arguments DInd {value}. Arguments DRec {value}.
+Arguments DConstTy {value}. Arguments DProjTy {value}.
+
+(** The declaration a head names ([None]: no declaration). *)
+Definition head_name {value} (h : vhead value) : option kername :=
+  match h with
+  | HConst c _ => Some c
+  | HInd i _ => Some i.(inductive_mind)
+  | HConstruct i _ _ => Some i.(inductive_mind)
+  | _ => None
+  end.
+
+(** What the kernel's key equality decides on a head (the name and the
+    constructor index; universe instances are compared separately, as
+    `convert_instances` after `eq_ind`/`eq_constant_key`). *)
+Inductive hkey : Type :=
+| KConst (c : kername) | KInd (i : inductive) | KCtor (i : inductive) (k : nat).
+
+Definition vhead_key {value} (h : vhead value) : option hkey :=
+  match h with
+  | HConst c _ => Some (KConst c)
+  | HInd i _ => Some (KInd i)
+  | HConstruct i k _ => Some (KCtor i k)
+  | _ => None
+  end.
+
+(** The term a telescope entry contributes: a let's body, an assumption's
+    type ([template_compare_telescope] injects exactly these). *)
+Definition decl_term (d : Ast.Env.context_decl) : Ast.term :=
+  match d.(TemplateBasicAst.decl_body) with Some b => b | None => d.(TemplateBasicAst.decl_type) end.
+
 (** An assumption-only context extension (the binders [fresh] enters). *)
 Definition assumptions (Δ : context) : Prop := Forall (fun d => decl_body d = None) Δ.
 
@@ -406,6 +475,23 @@ Parameter view : prog -> value -> vhead value * list (vframe value).
     spine so far (the scrutinee of a projection or case frame's type), and a
     fixpoint or cofixpoint head has no other value. *)
 Parameter head : prog -> value -> value.
+
+(** v6.15: declaration views.  [lookup P c]: the declaration of [c]
+    (kernel: `lookup_constant`/`lookup_mind` in the environment; il2:
+    the loaded tables, then the declarations).  [decl_of P w]: the
+    declaration [w]'s head names and a HANDLE, a number equal for two
+    values only if their heads have equal keys ([decl_handle]; kernel:
+    the shared key of two `fconstr`s, compared physically before by
+    name).  [tele P r]: the declared telescope of [r] ([dref]).
+    [dinject P r j d env]: [inject P d env] of the [j]-th entry's term
+    ([decl_term]) of [r]'s telescope, or of the declared type for
+    [DConstTy]/[DProjTy] at [j = 0] (kernel: `mk_clos` of the declared
+    term; an instance may precompute the code, the δ-off translation
+    being independent of the depth for a term of the environment). *)
+Parameter lookup : prog -> kername -> option Ast.Env.global_decl.
+Parameter decl_of : prog -> value -> option (nat * Ast.Env.global_decl).
+Parameter tele : prog -> dref value -> option Ast.Env.context.
+Parameter dinject : prog -> dref value -> nat -> nat -> list value -> option value.
 
 (** [plug n P K v]: the frames put back on a new head and re-run (kernel:
     `zip`, then the `knr` rows of the frames; il2: the prototype's
@@ -1100,6 +1186,45 @@ Axiom load_total : spec_env -> SN Σ -> forall Γ ts As,
     exists P vs, load n declarations (trans_local Γ) (map trans ts) = Some (P, vs) /\
       Forall (fun v => exists v', whnf n P v = Some v') vs.
 
+(** *** Declaration views (v6.15): equations only
+
+    Each operation equals a term-level lookup in [declarations] or an
+    [inject] of a declared term; none constrains [holds].  The handle
+    clause is the only one that is not an equation: equal handles, equal
+    keys (a cache indexed by table entries satisfies it because an entry
+    determines its key). *)
+Axiom lookup_eq : forall P Γ c, ctx_ok P Γ ->
+  lookup P c = TemplateConversion.template_lookup declarations c.
+Axiom decl_of_eq : forall P Γ w h K c, ctx_ok P Γ -> view P w = (h, K) -> head_name h = Some c ->
+  exists r, decl_of P w = option_map (fun D => (r, D)) (TemplateConversion.template_lookup declarations c).
+Axiom decl_handle : forall P v w h K h' K' r D D' k k',
+  view P v = (h, K) -> view P w = (h', K') ->
+  decl_of P v = Some (r, D) -> decl_of P w = Some (r, D') ->
+  vhead_key h = Some k -> vhead_key h' = Some k' -> k = k'.
+Axiom tele_ctor : forall P Γ w i k u K, ctx_ok P Γ -> view P w = (HConstruct i k u, K) ->
+  tele P (DCtor w) = option_map (fun '(md, cd) => TemplateConversion.template_constructor_telescope i u md cd)
+    (TemplateConversion.template_constructor declarations i k).
+Axiom tele_ind : forall P Γ w i u K, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  tele P (DInd w) = option_map (fun '(md, id) => TemplateConversion.template_inductive_telescope u md id)
+    (TemplateConversion.template_inductive declarations i).
+Axiom tele_rec : forall P Γ w i u K, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  tele P (DRec w) =
+    match TemplateConversion.template_inductive declarations i with
+    | Some (md, id) => option_map (fun cd => TemplateConversion.template_constructor_telescope i u md cd)
+        (nth_error id.(Ast.Env.ind_ctors) 0)
+    | None => None
+    end.
+Axiom dinject_tele : forall P r tel j decl d env,
+  tele P r = Some tel -> nth_error tel j = Some decl ->
+  dinject P r j d env = inject P d env (decl_term decl).
+Axiom dinject_const : forall P Γ w c u K cb d env, ctx_ok P Γ -> view P w = (HConst c u, K) ->
+  TemplateConversion.template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
+  dinject P (DConstTy w) 0 d env = inject P d env (subst_instance u cb.(Ast.Env.cst_type)).
+Axiom dinject_proj : forall P Γ w i u K md id p pd d env, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  TemplateConversion.template_inductive declarations i = Some (md, id) ->
+  nth_error id.(Ast.Env.ind_projs) p = Some pd ->
+  dinject P (DProjTy w p) 0 d env = inject P d env (subst_instance u pd.(Ast.Env.proj_type)).
+
 End Spec.
 End VALUE_ENGINE.
 
@@ -1180,4 +1305,13 @@ End VALUE_ENGINE.
     11. [decode] is weak-head ([trbw], D3), not il2's strong `trb`.
     12. The invariant [holds] is abstract in the interface (il2's goal-C
         plan states [conv_sound] directly on [tdec]/[twf]); the driver's
-        proofs then never unfold the instance. *)
+        proofs then never unfold the instance.
+    13. (v6.15) Declaration views are reached through a VALUE ([dref]),
+        not through a key of the view: the kernel's `fconstr` is its own
+        key and `Table.lookup` is memoised per environment; here the
+        loaded program's tables play the table's role and are fixed at
+        [load] (the atom numbering is), so an instance precomputes them
+        there.  The driver stays TYPED (plan WP-KP F7): the telescopes
+        are the declared ones, only their lookup and translation are
+        cached; the kernel's untyped `convert_stacks` on constructor
+        arguments is not adopted. *)
