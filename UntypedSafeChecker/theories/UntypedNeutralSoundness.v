@@ -122,7 +122,7 @@ Proof.
  destruct (annotated_typing_boundary (wfΣ := wfΣ) headR) as [s' new_product].
  destruct (property1_product_injective hInj Γ _ _ _ _ _ _ _ _ _ _ s s' r old_product new_product products)
    as (_ & _ & _ & _ & _ & domains & _).
- destruct (pair _ _ _ (annotated_app_argument left) (annotated_app_argument right) domains)
+ destruct (pair _ _ (annotated_app_argument left) (annotated_app_argument right) (inl (_; domains)))
    as [argument_conversion].
  apply sq. exact (conversion_retype wfΣ
    (reconstructed_application_conversion wfΣ hInj head_conversion argument_conversion headR) left).

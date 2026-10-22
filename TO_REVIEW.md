@@ -636,10 +636,21 @@ may differ from the old one up to universes. The order uses derivations only.
    conversion plus argument conversions assembled by `property1_product_injective`
    and `reconstructed_application_conversion`); its own record
    `untyped_neutral_obligations` keeps the global applications (`tInd`,
-   `tConstruct`), matches and (co)fixpoints open. The remaining obligations
-   are the open work of this step; whnf and inference reuse the generic
-   lemmas through the local model, the conversion step uses the eta rules
-   of the specification.
+   `tConstruct`), matches and (co)fixpoints open. The conversion step is
+   split into `conv_step` (shortcut, proof check, weak head normalisation of
+   both sides) and `head_step` (the comparison of the two heads);
+   `UntypedConversionStepSoundness.v` proves `conv_step_sound` (chaining
+   the reducts with `cumul_Trans`, the irrelevance verdict by `cumul_PI`
+   when the types are convertible) and `head_step_sound` for sorts; its
+   record `untyped_step_obligations` keeps products, the lambda and eta
+   cases, the default head (record eta or neutral) and the irrelevance
+   verdict on two sorts open. The convertibility premise on the operand
+   types is `comparable_types`: convertible at some sort, or both operands
+   are sorts (needed for the domains of products, whose sorts may differ).
+   The remaining obligations are the open work of this step: whnf and
+   inference reuse the generic lemmas through the local model, which is
+   entangled with the singleton guard served by this checker's comparison
+   (`template_partial_head_body` needs progress on child type comparisons).
 3. **Termination and completeness**, by 5.2 and 5.3.
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not

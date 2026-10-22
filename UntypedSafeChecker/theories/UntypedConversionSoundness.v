@@ -28,10 +28,15 @@ Let body := Untyped.step declarations universes.
 
 (** Unlike [template_heterogeneous_conversion], the operands' types are
     assumed convertible: proof irrelevance is decided before any descent, so
-    two proofs of different propositions must not be related. *)
+    two proofs of different propositions must not be related. Two types are
+    compared whatever their sorts (the domains of two convertible products
+    may live in different sorts); a type is never a proof. *)
+Definition comparable_types Γ A B : Type :=
+ (∑ s, cumulSpec0 typing Σ Γ Conv A B (tSort s))
+ + (∑ s s', (A = tSort s) * (B = tSort s')).
+
 Definition untyped_convertible Γ t u : Prop :=
- forall A B s, typing Σ Γ t A -> typing Σ Γ u B ->
- cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+ forall A B, typing Σ Γ t A -> typing Σ Γ u B -> comparable_types Γ A B ->
  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 Definition comparison_sound Γ' t' u' (r : option bool) : Prop :=
@@ -117,7 +122,7 @@ Qed.
 Lemma shortcut_sound Γ' t' u' :
  template_partial_shortcut t' u' = true -> comparison_sound Γ' t' u' (Some true).
 Proof.
- intros accepted _ Γ t u -> -> -> A B s left right _.
+ intros accepted _ Γ t u -> -> -> A B left right _.
  exact (TemplateConversionSplitNeutrals.TemplateConversionPartialSoundness.template_partial_shortcut_sound
    wfΣ hInj hNorm t u Γ accepted A B left right).
 Qed.
