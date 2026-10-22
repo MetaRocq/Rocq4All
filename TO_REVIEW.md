@@ -644,9 +644,14 @@ may differ from the old one up to universes. The order uses derivations only.
    `UntypedNeutralSoundness.v`, the neutral step (`neutral_step_sound`) for
    variables, constants, projections and ordinary applications (head
    conversion plus argument conversions assembled by `property1_product_injective`
-   and `reconstructed_application_conversion`); its own record
-   `untyped_neutral_obligations` keeps the global applications (`tInd`,
-   `tConstruct`), matches and (co)fixpoints open. The conversion step is
+   and `reconstructed_application_conversion`) and for global applications
+   (`global_application_sound`: an inductive or constructor head is compared
+   by name and instance inline, `global_heads`, with no recursive call, so
+   that the arguments are those of a saturated node; the right arguments are
+   moved to the left instance by `ctx_inst_instances` and the telescope walk
+   of `cumul_Ind`/`cumul_Construct` comes from `untyped_telescope_walk`);
+   its own record `untyped_neutral_obligations` keeps matches and
+   (co)fixpoints open. The conversion step is
    split into `conv_step` (shortcut, proof check, weak head normalisation of
    both sides) and `head_step` (the comparison of the two heads);
    `UntypedConversionStepSoundness.v` proves `conv_step_sound` (chaining
@@ -670,8 +675,7 @@ may differ from the old one up to universes. The order uses derivations only.
    sort of its type, never `SProp`). `untyped_sound_from_steps` assembles
    the theorem from what is still assumed: `untyped_local_obligations` (the
    shared weak head, type and sort inference requests) and
-   `untyped_neutral_obligations` (global applications, matches and
-   fixpoints, the heads that need a telescope walk). The convertibility premise on the operand
+   `untyped_neutral_obligations` (matches and (co)fixpoints). The convertibility premise on the operand
    types is `comparable_types`: convertible at some sort, or both operands
    are sorts (needed for the domains of products, whose sorts may differ).
    The remaining obligations are the open work of this step: whnf and

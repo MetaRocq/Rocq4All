@@ -150,6 +150,20 @@ Definition case_step Γ ci (p p' : T.predicate T.term) c c' (brs brs' : list (T.
  else pure (Some false)))))
  end.
 
+(** The heads of two applications when one is an inductive or a constructor:
+    they are compared by name and universe instance, with no recursive call,
+    so that the comparison of the arguments is a comparison of saturated
+    nodes. [None] when neither head is global. *)
+Definition global_heads (f g : T.term) : option (option bool) :=
+ match f, g with
+ | T.tInd ind inst, T.tInd ind' inst' =>
+   Some (if eqb ind ind' then universes.(template_instance_compare) inst inst' else Some false)
+ | T.tConstruct ind k inst, T.tConstruct ind' k' inst' =>
+   Some (if eqb ind ind' && Nat.eqb k k' then universes.(template_instance_compare) inst inst' else Some false)
+ | T.tInd _ _, _ | T.tConstruct _ _ _, _ | _, T.tInd _ _ | _, T.tConstruct _ _ _ => Some (Some false)
+ | _, _ => None
+ end.
+
 Definition neutral_step Γ t u : action bool :=
  if template_partial_shortcut t u then pure (Some true) else
  match t,u with
@@ -163,7 +177,12 @@ Definition neutral_step Γ t u : action bool :=
  | T.tProj p c,T.tProj p' c' =>
    if eqb p p' then neutral Γ c c' else pure (Some false)
  | T.tApp f xs,T.tApp g ys =>
-   if Nat.eqb #|xs| #|ys| then and_then (neutral Γ f g) (fun _ => all_conv Γ xs ys)
+   if Nat.eqb #|xs| #|ys| then
+     match global_heads f g with
+     | Some (Some true) => all_conv Γ xs ys
+     | Some verdict => pure verdict
+     | None => and_then (neutral Γ f g) (fun _ => all_conv Γ xs ys)
+     end
    else pure (Some false)
  | T.tCase ci p c brs,T.tCase ci' p' c' brs' =>
    if eqb ci ci' then case_step Γ ci p p' c c' brs brs' else pure (Some false)
