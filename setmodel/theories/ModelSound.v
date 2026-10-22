@@ -400,10 +400,17 @@ Section Sound.
       forall k body Eo Ea, FixShape.abstract nloc nfix nih call k [] body = Some t' ->
         AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ' -> interp g v Ea t' ≡ interp g v Eo body).
 
+  (** Values of the binders [Δ] of a prefix of abstractions under [Γ] that
+      satisfy them as a telescope ([sat_ass]: the [let]s at their bodies)
+      satisfy [Γ ,,, Δ]: the bodies of the [let]s are in their types. *)
+  Definition CtxSat (Γ Δ : context) : SProp :=
+    forall v E, satisfies v (global_ext_constraints Σ) ->
+      sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ass g v E Δ -> sat_ctx g v E (Γ ,,, Δ).
+
   (** The property survives peeling a prefix of abstractions: obligations are
       typed as their closures [ob_lambda]. *)
   Definition PabsT (Γ : context) (t : term) : Type :=
-    forall Δ T s t0, t = it_mkLambda_or_LetIn Δ T s t0 -> PabsT0 (Γ ,,, Δ) t0.
+    forall Δ T s t0, t = it_mkLambda_or_LetIn Δ T s t0 -> PabsT0 (Γ ,,, Δ) t0 × Box (CtxSat Γ Δ).
 
   (** Every argument of the application spine of [t] is typed at its
       annotated domain and has the property. *)
@@ -1978,10 +1985,38 @@ Section Sound.
 
   (** *** Peeling abstractions *)
 
+  Lemma ctxsat_nil Γ : Box (CtxSat Γ []).
+  Proof. constructor. intros v E _ h _. exact h. Qed.
+
+  Lemma sat_ass_snoc_inv v E Δ d : sat_ass g v E (Δ ++ [d]) ->
+    sat_ass g v E Δ ∧ sat_ass g v (fun i => E (#|Δ| + i)) [d].
+  Proof.
+    induction Δ as [|d' Δ IH] in E |- *; cbn; [intros h; split; [exact ttS|exact h]|].
+    intros [h1 h2]. destruct (IH _ h1) as [h3 h4]. split; [split; [exact h3|exact h2]|exact h4].
+  Qed.
+
+  (** A binder [d] whose values, as a telescope, satisfy [Γ ,, d]. *)
+  Lemma ctxsat_snoc Γ Δ d :
+    Box (forall v γ a, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           sat_ass g v (scons a γ) [d] -> sat_ctx g v (scons a γ) (Γ ,, d)) ->
+    Box (CtxSat (Γ ,, d) Δ) -> Box (CtxSat Γ (Δ ++ [d])).
+  Proof.
+    intros [hd] [h]. constructor. intros v E hv hΓ hΔ.
+    destruct (sat_ass_snoc_inv v E Δ d hΔ) as [h1 h2].
+    rw length_app in hΓ. cbn [length] in hΓ.
+    assert (hΓ' : sat_ctx g v (fun n => E (#|Δ| + S n)) Γ).
+    { refine (sat_ctx_ext _ _ _ _ _ hΓ). intros n. now replace (#|Δ| + 1 + n) with (#|Δ| + S n) by lia. }
+    have hd' := hd v (fun n => E (#|Δ| + S n)) (E (#|Δ| + 0)) hv hΓ'
+                  (sat_ass_ext g v [d] _ _ (fun i => ltac:(destruct i; reflexivity)) h2).
+    assert (hd'' : sat_ctx g v (fun n => E (#|Δ| + n)) (Γ ,, d)).
+    { refine (sat_ctx_ext _ _ _ _ _ hd'). intros [|n]; reflexivity. }
+    rw app_context_assoc. exact (h v E hv hd'' h1).
+  Qed.
+
   Lemma pabsT_atom Γ t : (forall Δ d T s t0, t <> it_mkLambda_or_LetIn (Δ ++ [d]) T s t0) ->
     PabsT0 Γ t -> PabsT Γ t.
   Proof.
-    intros hn h Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; subst t; exact h|].
+    intros hn h Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; subst t; exact (h, ctxsat_nil Γ)|].
     exfalso. exact (hn _ _ _ _ _ et).
   Qed.
 
@@ -1995,21 +2030,26 @@ Section Sound.
   Lemma pabsT_lambda Γ na sA sB A B b : PabsT0 Γ (tLambda na sA sB A B b) -> PabsT (Γ ,, vass na sA A) b ->
     PabsT Γ (tLambda na sA sB A B b).
   Proof.
-    intros h hb Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact h|].
+    intros h hb Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact (h, ctxsat_nil Γ)|].
     destruct (it_mkLambda_or_LetIn_snoc_inv Δ d T s t0) as [[hd e]|[b' [hd e]]]; rw e in et; [|discriminate et].
     injection et as en es esB eA eB eb.
     have -> : d = vass na sA A by (destruct d; cbn in *; subst; reflexivity).
-    rw app_context_assoc. exact (hb Δ T s t0 eb).
+    destruct (hb Δ T s t0 eb) as [h1 h2]. rw app_context_assoc. split; [exact h1|].
+    refine (ctxsat_snoc _ _ _ _ h2). constructor. intros v γ a _ hγ [_ ha]. exact (sat_ctx_vass _ _ _ _ _ _ _ hγ ha).
   Qed.
 
-  Lemma pabsT_letin Γ na s b B t T : PabsT0 Γ (tLetIn na s b B t T) -> PabsT (Γ ,, vdef na s b B) t ->
+  Lemma pabsT_letin Γ na s b B t T : Pty Γ b B -> PabsT0 Γ (tLetIn na s b B t T) -> PabsT (Γ ,, vdef na s b B) t ->
     PabsT Γ (tLetIn na s b B t T).
   Proof.
-    intros h ht Δ T' s' t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact h|].
+    intros hb h ht Δ T' s' t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact (h, ctxsat_nil Γ)|].
     destruct (it_mkLambda_or_LetIn_snoc_inv Δ d T' s' t0) as [[hd e]|[b' [hd e]]]; rw e in et; [discriminate et|].
     injection et as en es eb eB et' eT.
     have -> : d = vdef na s b B by (destruct d; cbn in *; subst; reflexivity).
-    rw app_context_assoc. exact (ht Δ T' s' t0 et').
+    destruct (ht Δ T' s' t0 et') as [h1 h2]. rw app_context_assoc. split; [exact h1|].
+    refine (ctxsat_snoc _ _ _ _ h2). destruct hb as [_ hb]. destruct (box2_fst hb) as [hb'].
+    constructor. intros v γ a hv hγ [_ ha]. cbn in ha.
+    split; [exact hγ|split; [|exact ha]].
+    exact (transpS (fun x => x ∈ _) (sym ha) (hb' v γ hv hγ)).
   Qed.
 
   (** *** Matches and blocks of fixpoints *)
@@ -2495,7 +2535,7 @@ Section Sound.
   Proof. intros [h [hp _]]. exact (h, hp). Qed.
 
   Lemma ptyx_pabs0 {Γ t T} : PtyX Γ t T -> PabsT0 Γ t.
-  Proof. intros [_ [h _]]. exact (h [] (tRel 0) Sort.sProp t eq_refl). Qed.
+  Proof. intros [_ [h _]]. exact (h [] (tRel 0) Sort.sProp t eq_refl).1. Qed.
 
   Lemma wfl_tp {Γ} : All_local_env (lift_typing1 TPX) Γ -> All_local_env (lift_typing1 TPΓ) Γ.
   Proof.
@@ -2643,7 +2683,7 @@ Section Sound.
     - (* type_LetIn *)
       intros Γ na b B t A s sA hb _ XA _ Xt. pose proof XA as [[hwA [hA]] _]. pose proof Xt as [[hwt [ht htk]] _].
       destruct (lift_sort hb) as [[_ [[hwB _] _]] [_ Xb]]. pose proof Xb as [[hwb [hb']] _].
-      apply ptyx_intro; [|exact (pabsT_letin _ _ _ _ _ _ _ (pabs_letin _ _ _ _ _ _ _ Xb.1 (ptyx_pabs0 Xb) (ptyx_pabs0 Xt)) Xt.2.1)
+      apply ptyx_intro; [|exact (pabsT_letin _ _ _ _ _ _ _ Xb.1 (pabs_letin _ _ _ _ _ _ _ Xb.1 (ptyx_pabs0 Xb) (ptyx_pabs0 Xt)) Xt.2.1)
                          |apply pargs_noapp; reflexivity].
       assert (hext : forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
                        sat_ctx g v (scons (interp g v γ b) γ) (Γ ,, vdef na s b B)).
