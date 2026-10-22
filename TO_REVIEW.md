@@ -675,7 +675,38 @@ may differ from the old one up to universes. The order uses derivations only.
    sort of its type, never `SProp`). `untyped_sound_from_steps` assembles
    the theorem from what is still assumed: `untyped_local_obligations` (the
    shared weak head, type and sort inference requests) and
-   `untyped_neutral_obligations` (matches and (co)fixpoints). The convertibility premise on the operand
+   `untyped_neutral_obligations` (matches and (co)fixpoints).
+
+   Plan for matches (`obligation_case`). The checker compares, without
+   types, the instance, parameters, inversion indices, scrutinee, the
+   returns under the left `template_predicate_context` and the branch
+   bodies under the left `template_branch_application` fields. The
+   specification's rule is assembled by `case_comparison_assembled`
+   (`PCUICNormalSound.v`) from: `inversion_tCase` (`PCUICAlphaCase.v`) on
+   both sides (`case_side_conditions` gives `wf_predicate`, `conv_pctx`,
+   `ind_inst`, `indices_eq`, `sort_eq`; `case_branch_typing` gives each
+   branch's context cache, body and type sorting); the parameter and index
+   walk from the pairwise conversions by `untyped_telescope_walk` after
+   `ctx_inst_instances` on the right (as for global applications); the
+   scrutinee by `inductive_nodes_conversion` for its two types; the returns
+   compared at two sorts (`comparable_types`, `inr`) in the left predicate
+   context, which `template_predicate_context_source`
+   (`TemplateConversionFoundations.v`) identifies, the right return retyped
+   there by `context_conversion_typing` along the predicate contexts'
+   conversion (`reconstructed_motive_spine_conversion` in
+   `TemplateCaseCompleteness.v` lists that hypothesis; the lemma providing
+   it is to be found or proved from `case_predicate_conv_subslet`); the
+   sorts compared by `typing_types_comparison` and `property1_sort`; the
+   branch contexts by `template_branch_application_trans` (needs a
+   `template_motive` agreement), `case_branch_context_eq` and
+   `reconstructed_branch_context_conversion`; and, the hard part, the two
+   branch TYPES convertible in the left branch context so that the bodies'
+   `untyped_convertible` applies: `case_branch_type_params_conv`
+   (`PCUICConversionCongruence.v:1640`), whose spine hypotheses (`ccp`,
+   `hsub` over `case_branch_spine_tel` and `branch_type_spine_args`) must be
+   built from the predicate conversion. The last premise of `cumul_Case`
+   (the right match typed at the left `case_type`) is
+   `reconstructed_motive_spine_conversion` plus `type_Cumul`. The convertibility premise on the operand
    types is `comparable_types`: convertible at some sort, or both operands
    are sorts (needed for the domains of products, whose sorts may differ).
    The remaining obligations are the open work of this step: whnf and
