@@ -181,7 +181,8 @@ Proof.
     forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) (Ast.Env.ind_ctors id)) eqn:nolets; [|discriminate].
   destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
     cbn [template_and] in computed; try discriminate.
-  destruct (vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id) (pars1 ++ inv1) (pars2 ++ inv2))
+  destruct (vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
+    (inj_of P (template_inductive_telescope p.(puinst) md id)) 0 (pars1 ++ inv1) (pars2 ++ inv2))
     as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
   destruct (vpred_types P #|Γv| ci p.(puinst) md id pars1 (map decl_name p.(pcontext))) as [ptys|] eqn:eptys;
     [|discriminate].

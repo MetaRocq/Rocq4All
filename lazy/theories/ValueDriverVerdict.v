@@ -91,25 +91,33 @@ Proof.
     rw (A.vsort_view wfΣ hInj translated P m1 f1 view1) in left |- *. rw (A.vsort_view wfΣ hInj translated P m2 f2 view2) in right |- *.
     exact (template_compare_ready_sorts wfΣ left right computed).
   - (* inductives *)
+    rw (vsame_or P w1 w2 _ K1 _ K2 (KInd i) (KInd i0) (eqb i i0) view1 view2 eq_refl eq_refl
+      ltac:(intros [= <-]; apply eqb_refl)) in computed.
     destruct (eqb i i0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst i0.
     destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
     assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    pose proof (tl := L.tele_ind P Γ w1 i u0 K1 (proj1 ok) view1). rw tl in computed.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, computed.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
     exact (B.vneutral_ind_sound wfΣ hInj translated oracle P n tels _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 inst found s1 s2 computed).
+      ok f1 f2 left right m1 m2 view1 view2 inst found s1 s2 _ (dinject_ok P _ _ tl) computed).
   - (* constructors *)
+    rw (vsame_or P w1 w2 _ K1 _ K2 (KCtor i k) (KCtor i0 k0) (eqb i i0 && Nat.eqb k k0) view1 view2 eq_refl eq_refl
+      ltac:(intros [= <- <-]; now rw eqb_refl Nat.eqb_refl)) in computed.
     destruct (eqb i i0 && Nat.eqb k k0) eqn:same; [|discriminate].
     apply andb_true_iff in same as [same samek]. apply ReflectEq.eqb_eq in same. subst i0.
     apply Nat.eqb_eq in samek. subst k0.
     destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
     assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    pose proof (tl := L.tele_ctor P Γ w1 i k u0 K1 (proj1 ok) view1). rw tl in computed.
     destruct (template_constructor declarations i k) as [[md cd]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, computed.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
     exact (B.vneutral_construct_sound wfΣ hInj translated oracle P n tels _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok f1 f2 left right m1 m2 view1 view2 inst found s1 s2 computed).
+      ok f1 f2 left right m1 m2 view1 view2 inst found s1 s2 _ (dinject_ok P _ _ tl) computed).
   - (* levels *)
     destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
@@ -117,11 +125,16 @@ Proof.
     exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _
       ok fixed1 f2 left right m1 m2 view1 view2 lt icur computed).
   - (* constants *)
+    rw (vsame_or P w1 w2 _ K1 _ K2 (KConst c) (KConst c0) (eqb c c0) view1 view2 eq_refl eq_refl
+      ltac:(intros [= <-]; apply eqb_refl)) in computed.
     destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
     destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].
     assert (inst : template_instance_compare universes u0 u1 = Some true) by (cbn; now rw instb).
+    destruct (L.decl_of_eq P Γ w1 _ K1 c (proj1 ok) view1 eq_refl) as [r ed]. rw ed in computed.
     destruct (template_lookup declarations c) as [[cb|]|] eqn:found; try discriminate.
-    destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
+    cbn [option_map] in computed.
+    destruct (L.dinject P (DConstTy w1) 0 #|Γv| []) as [ty|] eqn:ity; [|discriminate].
+    rw (L.dinject_const P Γ w1 c u0 K1 cb #|Γv| [] (proj1 ok) view1 found) in ity.
     destruct (L.inject P #|Γv| [] (Ast.tConst c u0)) as [cur|] eqn:icur; [|discriminate].
     exact (C.vneutral_const_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       ok fixed1 f2 left right m1 m2 view1 view2 inst found ity icur computed).

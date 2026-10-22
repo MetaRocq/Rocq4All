@@ -55,27 +55,30 @@ Local Abbreviation block_of := (@L.block_of cf Σ declarations P).
 Local Notation "'let*' x ':=' a 'in' b" :=
  (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 
-Lemma vtelescope_nil n Γv vals xs ys :
-  vtelescope declarations universes oracle P (S n) Γv vals [] xs ys =
+Lemma vtelescope_nil n Γv vals inj j xs ys :
+  vtelescope declarations universes oracle P (S n) Γv vals [] inj j xs ys =
   match xs, ys with [], [] => Some true | _, _ => Some false end.
 Proof. reflexivity. Qed.
 
-Lemma vtelescope_cons n Γv vals d tel xs ys :
-  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) xs ys =
+Lemma vtelescope_cons n Γv vals d tel inj j xs ys : inj_ok P (d :: tel) inj j ->
+  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) inj j xs ys =
   match d.(TemplateBasicAst.decl_body) with
   | Some b => let* bv := L.inject P #|Γv| vals b in
-    vtelescope declarations universes oracle P n Γv (bv :: vals) tel xs ys
+    vtelescope declarations universes oracle P n Γv (bv :: vals) tel inj (S j) xs ys
   | None =>
     match xs, ys with
     | x :: xs, y :: ys =>
       let* ty := L.inject P #|Γv| vals d.(TemplateBasicAst.decl_type) in
       template_and (vcompare declarations universes oracle P n Γv ty
         (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y)
-        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel xs ys)
+        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel inj (S j) xs ys)
     | _, _ => Some false
     end
   end.
-Proof. reflexivity. Qed.
+Proof.
+  intro h. cbn [vtelescope]. rw (inj_ok_head P d tel inj j #|Γv| vals h). unfold decl_term.
+  destruct (TemplateBasicAst.decl_body d); reflexivity.
+Qed.
 
 (** Inversions and builders for the two-sided telescope walk, one
     declaration at a time (the [cumul_ctx_inst] counterparts of
@@ -163,7 +166,7 @@ Theorem lv_telescope_step n :
   @lv_telescope cf Σ declarations oracle P n ->
   @lv_telescope cf Σ declarations oracle P (S n).
 Proof.
-  intros terms tail Γ Γv tel Δ s s' args args' ws ws' vals xs ys ok hsub hwf hleft hright hvals hlets hxs hys computed.
+  intros terms tail Γ Γv tel Δ s s' args args' ws ws' vals xs ys ok hsub hwf hleft hright hvals hlets hxs hys ij j hinj computed.
   pose proof (same := proj1 (proj2 ok)). pose proof (cok := proj1 ok).
   destruct hleft as [hl], hright as [hr].
   destruct tel as [|decl tel].
@@ -171,7 +174,7 @@ Proof.
     pose proof (cumul_ctx_inst_nil_inv hr) as [-> _].
     exact (sq (cumul_ctx_inst_nil _ _)).
   - destruct decl as [na [body|] T sd].
-    + cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+    + cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body vdef decl_body] in computed.
       destruct (L.inject P #|Γv| vals (trans body)) as [bv|] eqn:inj; [|discriminate computed].
       rw same in inj.
@@ -180,7 +183,7 @@ Proof.
         (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf)
         (sq (cumul_ctx_inst_def_step hl)) (sq (cumul_ctx_inst_def_step hr))
         (env_holds_cons P Γ Δ vals s (vdef na sd body T) bv _ hvals (fun e => ltac:(discriminate e)))
-        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys computed) as [r].
+        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys _ _ (inj_ok_tail P _ _ ij _ hinj) computed) as [r].
       exact (sq (cumul_ctx_inst_def_build r)).
     + destruct xs as [|x xs]; [cbn in computed; discriminate computed|].
       destruct ys as [|y ys]; [cbn in computed; discriminate computed|].
@@ -188,7 +191,7 @@ Proof.
       destruct (cumul_ctx_inst_ass_step hr) as [a' [args0' [wa' [ws0' [-> [-> [[c' [ha'1 hwa']] tr]]]]]]].
       inversion hxs as [|? ? ? ? hx hxs']; subst.
       inversion hys as [|? ? ? ? hy hys']; subst.
-      cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+      cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body
         TemplateBasicAst.decl_type TemplateBasicAst.decl_name vass decl_body decl_type decl_name] in computed.
       destruct (L.inject P #|Γv| vals (trans T)) as [ty|] eqn:inj; [|discriminate computed].
@@ -221,7 +224,7 @@ Proof.
           (prefix_extend (sq refl) (sq ha0) (sq hwa) (sq c)) (sq tl))
         (sq tr)
         (env_holds_cons P Γ Δ vals s _ x wa hvals (fun _ => hx))
-        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' computed) as [r0].
+        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' _ _ (inj_ok_tail P _ _ ij _ hinj) computed) as [r0].
       destruct (cumul_ctx_inst_resubst hwf'
         (prefix_extend (sq refl) (sq hwa) (sq ha0) (sq (cumul_Sym _ _ _ Conv _ _ _ c))) (sq r0)) as [r].
       exact (sq (cumul_ctx_inst_ass_build (conv, (ha0, ha'0)) r)).
@@ -478,12 +481,13 @@ Theorem vcompare_record_eta_sound n :
   nth_error id.(Ast.Env.ind_ctors) 0 = Some cd -> vsplit_args K = Some args ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu = Some p2 ->
+  forall ij, inj_ok P (template_constructor_telescope i u0 md cd) ij 0 ->
   vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
-    (args ++ p1) (args ++ p2) = Some true ->
+    ij 0 (args ++ p1) (args ++ p2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u U ∥.
 Proof.
   intros tele Γ Γv U s t u vU vt vu i u0 K md id cd args p1 p2 ok sorted left right mU [m fixed] viewU mt mu
-    lookup raw_record ctor split projs1 projs2 computed.
+    lookup raw_record ctor split projs1 projs2 ij hinj computed.
   pose proof (same := proj1 (proj2 ok)).
   destruct (L.view_holds env m P Γ vU U _ _ mU fixed viewU) as [[vo] _].
   depelim vo.
@@ -503,7 +507,7 @@ Proof.
   rw (template_translated_inductive_constructors _ _ _ _ _ _ body) constructors in ctor.
   cbn [map nth_error] in ctor. injection ctor as <-.
   rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u0 block
-    (annotated_scrutinee_instance (proj1 constructor) left)) in computed.
+    (annotated_scrutinee_instance (proj1 constructor) left)) in computed, hinj.
   rw same (template_translated_npars _ _ _ block)
     (template_translated_projections _ _ _ _ _ _ body) length_map in projs1.
   rw same (template_translated_npars _ _ _ block)
@@ -525,7 +529,7 @@ Proof.
     (record_eta_telescope_wf (sq wfΣ) constructor (sq left))
     (record_side_walk walk1 cp1) (record_side_walk walk2 cp2)
     (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-    (Forall2_app hvs hp1) (Forall2_app hvs hp2) computed).
+    (Forall2_app hvs hp1) (Forall2_app hvs hp2) ij 0 hinj computed).
 Qed.
 
 (** The view of a held saturated node (inductive or constructor head). *)
@@ -575,11 +579,12 @@ Theorem vneutral_ind_sound n :
   template_instance_compare universes u1 u2 = Some true ->
   template_inductive declarations i = Some (md, id) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) a1 a2 = Some true ->
+  forall ij, inj_ok P (template_inductive_telescope u1 md id) ij 0 ->
+  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) ij 0 a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i u1 u2 K1 K2 md id a1 a2 ok wh1 wh2 left right m1 m2 view1 view2
-    compared lookup split1 split2 computed.
+    compared lookup split1 split2 ij hinj computed.
   destruct (ind_node Γ w1 t T i u1 K1 a1 m1 wh1 left view1 split1) as [args1 [-> hargs1]].
   destruct (ind_node Γ w2 u U i u2 K2 a2 m2 wh2 right view2 split2) as [args2 [-> hargs2]].
   destruct (inversion_tInd left) as [md' [id' [context [declared [cu left_args]]]]].
@@ -598,13 +603,13 @@ Proof.
   { rw List.rev_involutive. exact (sq telescope_wf). }
   destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
   rw lookup' in lookup. injection lookup as <- <-.
-  rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed.
+  rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed, hinj.
   destruct (cumul_ctx_inst_empty_move
     (tele Γ Γv (List.rev (ind_telescope md' id' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 ok conv_subslet2_empty
       wf_tel (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed left_args)))
       (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_at_left)))
       (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-      hargs1 hargs2 computed)) as [walked].
+      hargs1 hargs2 ij 0 hinj computed)) as [walked].
   sq. eapply (conv_retarget (wfΣ := wfΣ)); [|exact left].
   eapply cumul_Ind; try eassumption.
   exact (cumul_ctx_inst_impl walked (fun _ _ _ d => d.1)).
@@ -619,11 +624,12 @@ Theorem vneutral_construct_sound n :
   template_instance_compare universes u1 u2 = Some true ->
   template_constructor declarations i k = Some (md, cd) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) a1 a2 = Some true ->
+  forall ij, inj_ok P (template_constructor_telescope i u1 md cd) ij 0 ->
+  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) ij 0 a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i k u1 u2 K1 K2 md cd a1 a2 ok wh1 wh2 left right m1 m2 view1 view2
-    compared lookup split1 split2 computed.
+    compared lookup split1 split2 ij hinj computed.
   destruct (construct_node Γ w1 t T i k u1 K1 a1 m1 wh1 left view1 split1) as [args1 [-> hargs1]].
   destruct (construct_node Γ w2 u U i k u2 K2 a2 m2 wh2 right view2 split2) as [args2 [-> hargs2]].
   destruct (inversion_tConstruct left) as [md' [id' [cd' [context [declared [cu left_args]]]]]].
@@ -640,13 +646,13 @@ Proof.
   { rw List.rev_involutive. exact (sq telescope_wf). }
   destruct (template_declared_constructor wfΣ translated declared) as [rawmd [block lookup']].
   rw lookup' in lookup. injection lookup as <- <-.
-  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed.
+  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed, hinj.
   destruct (cumul_ctx_inst_empty_move
     (tele Γ Γv (List.rev (cstr_telescope i md' cd' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 ok conv_subslet2_empty
       wf_tel (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed left_args)))
       (cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_at_left)))
       (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-      hargs1 hargs2 computed)) as [walked].
+      hargs1 hargs2 ij 0 hinj computed)) as [walked].
   sq. eapply (conv_retarget (wfΣ := wfΣ)); [|exact left].
   eapply cumul_Construct; try eassumption.
   exact (cumul_ctx_inst_impl walked (fun _ _ _ d => d.1)).

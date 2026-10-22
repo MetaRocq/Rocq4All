@@ -75,6 +75,41 @@ Definition vkey_eqb (k k' : kername + nat) : bool :=
   | inl c, inl c' => eqb c c' | inr l, inr l' => Nat.eqb l l' | _, _ => false
   end.
 
+(** WP-KP item 2 (v6.15): declaration views.  [inj_of tel]: the injector
+    of a telescope's entries computed at use ([inject] of the [j]-th
+    entry's term), the cold callers' injector; the hot callers pass the
+    instance's [dinject] of a declaration reference, equal to it on the
+    telescope's indices ([dinject_tele]). *)
+Definition inj_of (tel : Ast.Env.context) (j d : nat) (env : list L.value) : option L.value :=
+  match nth_error tel j with Some decl => L.inject P d env (decl_term decl) | None => None end.
+
+(** The inductive body at a value's [HInd i _]/[HConstruct i _ _] head,
+    read through the value's own declaration ([decl_of]; equal to
+    [template_inductive declarations i] by [decl_of_eq]). *)
+Definition vdecl_ind (w : L.value) (i : inductive)
+  : option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body) :=
+  match L.decl_of P w with
+  | Some (_, Ast.Env.InductiveDecl md) =>
+    option_map (fun id => (md, id)) (nth_error md.(Ast.Env.ind_bodies) i.(inductive_ind))
+  | _ => None
+  end.
+
+(** Head equality by handle first (the kernel's physical equality of keys
+    before the name comparison): [true] means equal keys ([decl_handle]);
+    [false] leaves the decision to the name comparison. *)
+Definition vsame (w1 w2 : L.value) : bool :=
+  match L.decl_of P w1, L.decl_of P w2 with
+  | Some (r, _), Some (r', _) => Nat.eqb r r'
+  | _, _ => false
+  end.
+
+(** [vkey_eqb] with the handle shortcut on two constants. *)
+Definition vkey_same (w1 w2 : L.value) (k k' : kername + nat) : bool :=
+  match k, k' with
+  | inl c, inl c' => if vsame w1 w2 then true else eqb c c'
+  | _, _ => vkey_eqb k k'
+  end.
+
 (** The value of the type of level [l] (de Bruijn index [#|Γv| - 1 - l]). *)
 Definition level_type (Γv : list L.value) (l : nat) : option L.value := nth_error Γv (#|Γv| - 1 - l).
 
@@ -212,7 +247,8 @@ Definition vbranches (cmp : list L.value -> L.value -> sort -> L.value -> L.valu
     [None] (the closures are entered at assumption contexts only, v6.3
     C4). *)
 Definition vcase_step
-  (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
+  (tel : list L.value -> list L.value -> Ast.Env.context -> (nat -> nat -> list L.value -> option L.value) ->
+     nat -> list L.value -> list L.value -> option bool)
   (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
   (typs : list L.value -> L.value -> L.value -> option bool)
   (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
@@ -228,7 +264,8 @@ Definition vcase_step
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
       universes.(template_instance_compare) u u' &&?
-      tel Γv [] (template_inductive_telescope u md id) (pars ++ inv) (pars' ++ inv') &&?
+      tel Γv [] (template_inductive_telescope u md id) (inj_of (template_inductive_telescope u md id)) 0
+        (pars ++ inv) (pars' ++ inv') &&?
       (let* ity := L.inject P d (List.rev (pars ++ inv))
           (Ast.mkApps (Ast.tInd ci.(ci_ind) u) (vrels (#|pars| + #|inv|) 0)) in
        cmp Γv ity (subst_instance u id.(Ast.Env.ind_sort)) c c' &&?
@@ -252,7 +289,8 @@ Definition vcase_step
     stack; [plug_prefix_holds] at the plug's fuel [m], at which [w] is its
     own weak head).  LIMIT: as [vcase_step]. *)
 Definition vcase_frame
-  (tel : list L.value -> list L.value -> Ast.Env.context -> list L.value -> list L.value -> option bool)
+  (tel : list L.value -> list L.value -> Ast.Env.context -> (nat -> nat -> list L.value -> option L.value) ->
+     nat -> list L.value -> list L.value -> option bool)
   (cmp : list L.value -> L.value -> sort -> L.value -> L.value -> option bool)
   (typs : list L.value -> L.value -> L.value -> option bool)
   (frames : list L.value -> nat -> L.value -> list (vframe L.value) -> list (vframe L.value) ->
@@ -268,7 +306,8 @@ Definition vcase_frame
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
       universes.(template_instance_compare) u u' &&?
-      tel Γv [] (template_inductive_telescope u md id) (pars ++ inv) (pars' ++ inv') &&?
+      tel Γv [] (template_inductive_telescope u md id) (inj_of (template_inductive_telescope u md id)) 0
+        (pars ++ inv) (pars' ++ inv') &&?
       (let* ptys := vpred_types d ci u md id pars pn in
        let xs := map (fun j => L.fresh P (d + j)) (seq 0 #|ptys|) in
        let* r1 := L.apply n P pred xs in
@@ -430,13 +469,13 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
       let* c := L.apply n P cod [x] in
       vcompare n (dom :: Γv) c s w1 w2
     | (HInd i u, K) =>
-      let* (md, id) := template_inductive declarations i in
+      let* (md, id) := vdecl_ind A' i in
       if template_eta_record id then
-        let* cd := nth_error id.(Ast.Env.ind_ctors) 0 in
+        let* tel := L.tele P (DRec A') in
         let* args := vsplit_args K in
         let* p1 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v1 in
         let* p2 := vprojs #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| v2 in
-        vtelescope n Γv [] (template_constructor_telescope i u md cd) (args ++ p1) (args ++ p2)
+        vtelescope n Γv [] tel (L.dinject P (DRec A')) 0 (args ++ p1) (args ++ p2)
       else veqappr n Γv v1 v2
     | _ => veqappr n Γv v1 v2
     end
@@ -451,8 +490,13 @@ with vtypes (fuel : nat) (Γv : list L.value) (A B : L.value) {struct fuel} : op
   end
 
 (** [template_compare_telescope] on values: each argument at its
-    declaration's type under the left values before it ([inject]). *)
+    declaration's type under the left values before it.  WP-KP item 2:
+    the entries' values come from the injector [inj] at the entry's index
+    [j] in the telescope walked from the start ([inj_of tel] = the old
+    [inject] of the entry's term; the hot callers pass [dinject] of a
+    declaration reference, the cached translation). *)
 with vtelescope (fuel : nat) (Γv : list L.value) (values : list L.value) (tel : Ast.Env.context)
+    (inj : nat -> nat -> list L.value -> option L.value) (j : nat)
     (xs ys : list L.value) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
@@ -461,13 +505,13 @@ with vtelescope (fuel : nat) (Γv : list L.value) (values : list L.value) (tel :
     | [] => match xs, ys with [], [] => Some true | _, _ => Some false end
     | d :: tel =>
       match d.(TemplateBasicAst.decl_body) with
-      | Some b => let* bv := L.inject P #|Γv| values b in vtelescope n Γv (bv :: values) tel xs ys
+      | Some _ => let* bv := inj j #|Γv| values in vtelescope n Γv (bv :: values) tel inj (S j) xs ys
       | None =>
         match xs, ys with
         | x :: xs, y :: ys =>
-          let* ty := L.inject P #|Γv| values d.(TemplateBasicAst.decl_type) in
+          let* ty := inj j #|Γv| values in
           vcompare n Γv ty (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y &&?
-          vtelescope n Γv (x :: values) tel xs ys
+          vtelescope n Γv (x :: values) tel inj (S j) xs ys
         | _, _ => Some false
         end
       end
@@ -520,7 +564,7 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
           end
         | None => None
         end in
-      if vkey_eqb k1 k2 then
+      if vkey_same w1 w2 k1 k2 then
         match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
@@ -575,32 +619,32 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
         vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
-      if eqb c c' then
+      if (if vsame w1 w2 then true else eqb c c') then
         universes.(template_instance_compare) u u' &&?
-        (let* d := template_lookup declarations c in
+        (let* (_, d) := L.decl_of P w1 in
          match d with
-         | Ast.Env.ConstantDecl cb =>
-           let* ty := L.inject P #|Γv| [] (subst_instance u cb.(Ast.Env.cst_type)) in
+         | Ast.Env.ConstantDecl _ =>
+           let* ty := L.dinject P (DConstTy w1) 0 #|Γv| [] in
            let* cur := L.inject P #|Γv| [] (Ast.tConst c u) in
            vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
          | _ => None
          end)
       else Some false
     | (HInd i u, K1), (HInd i' u', K2) =>
-      if eqb i i' then
+      if (if vsame w1 w2 then true else eqb i i') then
         universes.(template_instance_compare) u u' &&?
-        (let* (md, id) := template_inductive declarations i in
+        (let* tel := L.tele P (DInd w1) in
          let* a1 := vsplit_args (vnorm K1) in
          let* a2 := vsplit_args (vnorm K2) in
-         vtelescope n Γv [] (template_inductive_telescope u md id) a1 a2)
+         vtelescope n Γv [] tel (L.dinject P (DInd w1)) 0 a1 a2)
       else Some false
     | (HConstruct i k u, K1), (HConstruct i' k' u', K2) =>
-      if eqb i i' && Nat.eqb k k' then
+      if (if vsame w1 w2 then true else eqb i i' && Nat.eqb k k') then
         universes.(template_instance_compare) u u' &&?
-        (let* (md, cd) := template_constructor declarations i k in
+        (let* tel := L.tele P (DCtor w1) in
          let* a1 := vsplit_args (vnorm K1) in
          let* a2 := vsplit_args (vnorm K2) in
-         vtelescope n Γv [] (template_constructor_telescope i u md cd) a1 a2)
+         vtelescope n Γv [] tel (L.dinject P (DCtor w1)) 0 a1 a2)
       else Some false
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
     | (HFix m1 i1, K1), (HFix m2 i2, K2) | (HCoFix m1 i1, K1), (HCoFix m2 i2, K2) =>
@@ -679,10 +723,10 @@ with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : 
         match L.view P ty' with
         | (HInd i u, K) =>
           let* args := vsplit_args (vnorm K) in
-          let* (md, id) := template_inductive declarations i in
+          let* (md, id) := vdecl_ind ty' i in
           let* pd := nth_error id.(Ast.Env.ind_projs) p.(proj_arg) in
-          let* pty := L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) args))
-                        (subst_instance u pd.(Ast.Env.proj_type)) in
+          let* pty := L.dinject P (DProjTy ty' p.(proj_arg)) 0 #|Γv|
+                        (cur :: List.rev (firstn p.(proj_npars) args)) in
           let* cur' := L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0)) in
           vframes n Γv m w (Kw ++ firstn 1 Kr) (skipn 1 Kr) pty cur' K1 K2
         | _ => None

@@ -655,7 +655,7 @@ Theorem ind_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
   @B.lc_ind_walk cf Σ declarations oracle P n.
 Proof.
   intros tele Γ Γv T t u w1 w2 i u1 u2 K1 K2 md id a1 a2 answer pair view1 view2 instances lookup split1 split2
-    computed.
+    ij hinj computed.
   destruct pair as [ok [_ [_ [mt [mu [nt [nu [fixed1 [wh2 [_ [_ conv]]]]]]]]]]].
   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
   destruct (SB.ind_node wfΣ hInj translated P Γ w1 t T i u1 K1 a1 mt (ex_intro _ n fixed1) tT view1 split1)
@@ -676,18 +676,18 @@ Proof.
   { rw List.rev_involutive. exact (sq telescope_wf). }
   destruct (template_declared_inductive wfΣ translated declared) as [rawmd [rawid [[block body] lookup']]].
   rw lookup' in lookup. injection lookup as <- <-.
-  rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed.
+  rw (template_inductive_telescope_trans _ _ _ _ _ u1 block body) in computed, hinj.
   rw -(subst_telescope_empty 0 (List.rev (ind_telescope md' id' u1))) in related.
   exact (tele Γ Γv (List.rev (ind_telescope md' id' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 answer ok
     conv_subslet2_empty wf_tel (sq related) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
-    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 computed).
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 ij 0 hinj computed).
 Qed.
 
 Theorem construct_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
   @B.lc_construct_walk cf Σ declarations oracle P n.
 Proof.
   intros tele Γ Γv T t u w1 w2 i k u1 u2 K1 K2 md cd a1 a2 answer pair view1 view2 instances lookup split1 split2
-    computed.
+    ij hinj computed.
   destruct pair as [ok [[s [sorted nonproof]] [positive [mt [mu [nt [nu [fixed1 [wh2 [_ [_ conv]]]]]]]]]]].
   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
   destruct (SB.construct_node wfΣ hInj translated P Γ w1 t T i k u1 K1 a1 mt (ex_intro _ n fixed1) tT view1 split1)
@@ -706,20 +706,20 @@ Proof.
   { rw List.rev_involutive. exact (sq telescope_wf). }
   destruct (template_declared_constructor wfΣ translated declared) as [rawmd [block lookup']].
   rw lookup' in lookup. injection lookup as <- <-.
-  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed.
+  rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u1 block cu) in computed, hinj.
   assert (related : cumul_ctx_inst (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) Γ args1 args2
     (subst_telescope [] 0 (List.rev (cstr_telescope i md' cd' u1)))).
   { rw subst_telescope_empty. refine (cumul_ctx_inst_impl (Γ' := Γ) arguments _). intros a b A d. exact d.1. }
   exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u1)) [] [] [] args1 args2 args1 args2 [] a1 a2 answer ok
     conv_subslet2_empty wf_tel (sq related) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
-    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 computed).
+    (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ []) hargs1 hargs2 ij 0 hinj computed).
 Qed.
 
 Theorem record_walk n : @C.lc_telescope cf Σ declarations oracle P n ->
   @B.lc_record_walk cf Σ declarations oracle P n.
 Proof.
   intros tele Γ Γv U s t u vU vt vu i u0 K md id cd args p1 p2 answer ok sorted nonproof mU [m fixed] nU viewU
-    mt mu conv lookup raw_record ctor split projs1 projs2 computed.
+    mt mu conv lookup raw_record ctor split projs1 projs2 ij hinj computed.
   pose proof (left := B.conv_left wfΣ conv). pose proof (right := B.conv_right wfΣ conv).
   pose proof (same := proj1 (proj2 ok)).
   destruct (L.view_holds env m P Γ vU U _ _ mU fixed viewU) as [[vo] _].
@@ -741,7 +741,7 @@ Proof.
   rw (template_translated_inductive_constructors _ _ _ _ _ _ body) constructors in ctor.
   cbn [map nth_error] in ctor. injection ctor as <-.
   rw (template_constructor_telescope_trans (Σ := Σ) i md' cd' rawmd u0 block
-    (annotated_scrutinee_instance (proj1 constructor) left)) in computed.
+    (annotated_scrutinee_instance (proj1 constructor) left)) in computed, hinj.
   rw same (template_translated_npars _ _ _ block)
     (template_translated_projections _ _ _ _ _ _ body) length_map in projs1.
   rw same (template_translated_npars _ _ _ block)
@@ -771,7 +771,7 @@ Proof.
   exact (tele Γ Γv (List.rev (cstr_telescope i md' cd' u0)) [] [] [] _ _ _ _ [] _ _ answer ok conv_subslet2_empty
     (record_eta_telescope_wf (sq wfΣ) constructor (sq left)) (sq related') (sq pw1) (sq pw2)
     (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-    (Forall2_app hvs hp1) (Forall2_app hvs hp2) computed).
+    (Forall2_app hvs hp1) (Forall2_app hvs hp2) ij 0 hinj computed).
 Qed.
 
 End Entries.

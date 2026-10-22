@@ -261,6 +261,75 @@ End Invariant.
     [VALUE_OPS], so that it can be extracted). *)
 Include ValueDriverBlock L.
 
+(** ** WP-KP item 2 (v6.15): the declaration views the block reads
+
+    An injector agrees with [inject] of the telescope's entries from
+    index [j] on ([inj_of tel] at 0 by definition, [dinject] of a
+    reference at 0 by [dinject_tele]). *)
+Definition inj_ok (P : L.prog) (tel : Ast.Env.context)
+  (inj : nat -> nat -> list L.value -> option L.value) (j : nat) : Prop :=
+  forall k decl d env, nth_error tel k = Some decl -> inj (j + k)%nat d env = L.inject P d env (decl_term decl).
+
+Lemma inj_of_ok P tel : inj_ok P tel (inj_of P tel) 0.
+Proof. intros k decl d env e. unfold inj_of. cbn. rw e. reflexivity. Qed.
+
+Lemma inj_ok_tail P d tel inj j : inj_ok P (d :: tel) inj j -> inj_ok P tel inj (S j).
+Proof. intros h k decl dd env e. rw -(h (S k) decl dd env e). f_equal. lia. Qed.
+
+Lemma inj_ok_head P d tel inj j dd env : inj_ok P (d :: tel) inj j ->
+  inj j dd env = L.inject P dd env (decl_term d).
+Proof. intro h. rw -(h 0 d dd env eq_refl). f_equal. lia. Qed.
+
+Lemma dinject_ok P r tel : L.tele P r = Some tel -> inj_ok P tel (L.dinject P r) 0.
+Proof. intros e k decl d env n. exact (L.dinject_tele P r tel k decl d env e n). Qed.
+
+Lemma vsame_key P w1 w2 h1 K1 h2 K2 k1 k2 :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vhead_key h1 = Some k1 -> vhead_key h2 = Some k2 -> vsame P w1 w2 = true -> k1 = k2.
+Proof.
+  intros v1 v2 e1 e2. unfold vsame.
+  destruct (L.decl_of P w1) as [[r D]|] eqn:d1; [|discriminate].
+  destruct (L.decl_of P w2) as [[r' D']|] eqn:d2; [|discriminate].
+  intro e. apply Nat.eqb_eq in e. subst r'.
+  exact (L.decl_handle P w1 w2 h1 K1 h2 K2 r D D' k1 k2 v1 v2 d1 d2 e1 e2).
+Qed.
+
+(** The handle shortcut does not change a key comparison that is [true]
+    on equal keys. *)
+Lemma vsame_or P w1 w2 h1 K1 h2 K2 k1 k2 (b : bool) :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vhead_key h1 = Some k1 -> vhead_key h2 = Some k2 -> (k1 = k2 -> b = true) ->
+  (if vsame P w1 w2 then true else b) = b.
+Proof.
+  intros v1 v2 e1 e2 hb. destruct (vsame P w1 w2) eqn:e; [|reflexivity].
+  symmetry. exact (hb (vsame_key P w1 w2 h1 K1 h2 K2 k1 k2 v1 v2 e1 e2 e)).
+Qed.
+
+Lemma vkey_same_eq P w1 w2 h1 K1 h2 K2 k1 k2 :
+  L.view P w1 = (h1, K1) -> L.view P w2 = (h2, K2) ->
+  vflex h1 = Some k1 -> vflex h2 = Some k2 ->
+  vkey_same P w1 w2 k1 k2 = vkey_eqb k1 k2.
+Proof.
+  intros v1 v2 f1 f2. unfold vkey_same.
+  destruct k1 as [c|l], k2 as [c'|l']; try reflexivity.
+  destruct h1 as [| | | | | |c1 u1| | |]; try discriminate f1.
+  destruct h2 as [| | | | | |c2 u2| | |]; try discriminate f2.
+  cbn in f1, f2. injection f1 as <-. injection f2 as <-.
+  apply (vsame_or P w1 w2 _ K1 _ K2 (KConst c1) (KConst c2) _ v1 v2 eq_refl eq_refl).
+  intros [= <-]. cbn. apply eqb_refl.
+Qed.
+
+Lemma if_true_true (x : bool) : (if x then true else true) = true.
+Proof. now destruct x. Qed.
+
+Lemma vdecl_ind_eq {declarations} P Γ w i u K : L.ctx_ok declarations P Γ ->
+  L.view P w = (HInd i u, K) -> vdecl_ind P w i = template_inductive declarations i.
+Proof.
+  intros ok v. destruct (L.decl_of_eq P Γ w (HInd i u) K i.(inductive_mind) ok v eq_refl) as [r e].
+  unfold vdecl_ind, template_inductive. rw e.
+  destruct (template_lookup declarations (inductive_mind i)) as [[]|]; reflexivity.
+Qed.
+
 Lemma vreject_true declarations P v1 v2 r :
   vreject declarations P v1 v2 r = Some true -> r = Some true.
 Proof.
@@ -400,7 +469,8 @@ Definition lv_telescope (fuel : nat) : Prop :=
   L.env_lets P #|Γ| Δ vals ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) xs ws ->
   Forall2 (fun v t => @L.holds cf Σ declarations P Γ v t) ys ws' ->
-  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some true ->
+  forall inj j, inj_ok P (trans_local tel) inj j ->
+  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) inj j xs ys = Some true ->
   ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (subst_telescope s 0 tel) ∥.
 
 (** The arguments of two application spines, at the products of a type of

@@ -468,7 +468,7 @@ Lemma vcase_parts_sound n
      && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) = true)
   (inst : template_instance_compare universes p.(puinst) p'.(puinst) = Some true)
   (tel_test : vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) md id)
-     (pars1 ++ inv1) (pars2 ++ inv2) = Some true)
+     (inj_of P (template_inductive_telescope p.(puinst) md id)) 0 (pars1 ++ inv1) (pars2 ++ inv2) = Some true)
   (eptys : vpred_types P #|Γv| ci p.(puinst) md id pars1 (map decl_name p.(pcontext)) = Some ptys)
   (a1 : L.apply n P pred1 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r1)
   (a2 : L.apply n P pred2 (map (fun j => L.fresh P (#|Γv| + j)) (seq 0 #|ptys|)) = Some r2)
@@ -511,7 +511,7 @@ Proof.
       wf_tel (SB.cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed ind_inst)))
       (SB.cumul_ctx_inst_empty_unmove (sq (cumul_ctx_inst_refl_typed right_arguments)))
       (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-      (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) tel_test)) as [typed_arguments].
+      (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) _ _ (inj_of_ok P _) tel_test)) as [typed_arguments].
   (* the return clauses, under the predicate context *)
   assert (lpars : #|p.(pparams)| = #|mdecl.(ind_params)|).
   { pose proof (l := ctx_inst_length (template_case_parameters wfΣ declared side)).
@@ -599,7 +599,7 @@ Proof.
   (* the computation's parts *)
   destruct (template_instance_compare universes p.(puinst) p'.(puinst)) as [[]|] eqn:inst;
     cbn [template_and] in computed; try discriminate.
-  destruct (vtelescope declarations universes oracle P n Γv [] _ (pars1 ++ inv1) (pars2 ++ inv2))
+  destruct (vtelescope declarations universes oracle P n Γv [] _ _ 0 (pars1 ++ inv1) (pars2 ++ inv2))
     as [[]|] eqn:tel_test; cbn [template_and] in computed; try discriminate.
   match type of computed with context [L.inject P ?d ?e ?x] =>
     destruct (L.inject P d e x) as [ity|] eqn:eity; [|discriminate] end.

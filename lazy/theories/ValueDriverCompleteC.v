@@ -104,22 +104,25 @@ Local Notation "'let*' x ':=' a 'in' b" :=
 Local Abbreviation conv := (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A).
 Local Notation "x &&? y" := (template_and x (fun _ => y)) (at level 45, right associativity).
 
-Lemma vtelescope_cons n Γv vals d tel xs ys :
-  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) xs ys =
+Lemma vtelescope_cons n Γv vals d tel ij j xs ys : inj_ok P (d :: tel) ij j ->
+  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) ij j xs ys =
   match d.(TemplateBasicAst.decl_body) with
   | Some b => let* bv := L.inject P #|Γv| vals b in
-    vtelescope declarations universes oracle P n Γv (bv :: vals) tel xs ys
+    vtelescope declarations universes oracle P n Γv (bv :: vals) tel ij (S j) xs ys
   | None =>
     match xs, ys with
     | x :: xs, y :: ys =>
       let* ty := L.inject P #|Γv| vals d.(TemplateBasicAst.decl_type) in
       template_and (vcompare declarations universes oracle P n Γv ty
         (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y)
-        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel xs ys)
+        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel ij (S j) xs ys)
     | _, _ => Some false
     end
   end.
-Proof. reflexivity. Qed.
+Proof.
+  intro h. cbn [vtelescope]. rw (inj_ok_head P d tel ij j #|Γv| vals h). unfold decl_term.
+  destruct (TemplateBasicAst.decl_body d); reflexivity.
+Qed.
 
 (** ** The telescope
 
@@ -143,7 +146,8 @@ Definition lc_telescope (fuel : nat) : Prop :=
   L.env_lets P #|Γ| Δ vals ->
   Forall2 (fun v t => holds P Γ v t) xs ws ->
   Forall2 (fun v t => holds P Γ v t) ys ws' ->
-  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) xs ys = Some answer ->
+  forall ij j, inj_ok P (trans_local tel) ij j ->
+  vtelescope declarations universes oracle P fuel Γv vals (trans_local tel) ij j xs ys = Some answer ->
   answer = true.
 
 (** An equal or convertible witness, at the type of the walked term. *)
@@ -158,14 +162,14 @@ Theorem lc_telescope_step n :
   lc_telescope n -> lc_telescope (S n).
 Proof.
   intros terms tail Γ Γv tel Δ s σ as_ as' ws ws' vals xs ys answer ok hsub hwf [related] [pl] [pr]
-    hvals hlets hxs hys computed.
+    hvals hlets hxs hys ij j hinj computed.
   pose proof (same := proj1 (proj2 ok)). pose proof (cok := proj1 ok).
   destruct tel as [|decl tel].
   - depelim related. depelim pl. depelim pr. inversion hxs; subst. inversion hys; subst.
     cbn in computed. now injection computed.
   - rw subst_telescope_cons in related.
     destruct decl as [na [body|] T sd]; cbn in related.
-    + cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+    + cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body vdef decl_body] in computed.
       destruct (L.inject P #|Γv| vals (trans body)) as [bv|] eqn:inj; [|discriminate computed].
       rw same in inj.
@@ -176,14 +180,14 @@ Proof.
         (bv :: vals) xs ys answer ok
         (prefix_extend_def (sq wfΣ) hsub (prefix_head_let hwf)) (prefix_tail_wf hwf) (sq related) (sq pl) (sq pr)
         (env_holds_cons P Γ Δ vals s (vdef na sd body T) bv _ hvals (fun e => ltac:(discriminate e)))
-        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys computed).
+        (env_lets_vdef P _ _ _ _ _ _ _ _ hlets inj) hxs hys _ _ (inj_ok_tail P _ _ ij _ hinj) computed).
     + depelim related.
       pose proof (e := subst_app_telescope [i] σ 0 tel). cbn in e.
       rw -e in related.
       inversion pl as [|? w ? ws0 rw pl']; subst. inversion pr as [|? w' ? ws0' rw' pr']; subst.
       inversion hxs as [|x ? xs0 ? hx hxs']; subst.
       inversion hys as [|y ? ys0 ? hy hys']; subst.
-      cbn [trans_local map] in computed. rw vtelescope_cons in computed.
+      cbn [trans_local map] in computed, hinj. rw (vtelescope_cons _ _ _ _ _ ij _ _ _ hinj) in computed.
       cbn [trans_local map trans_decl option_map TemplateBasicAst.decl_body
         TemplateBasicAst.decl_type TemplateBasicAst.decl_name vass decl_body decl_type decl_name] in computed.
       destruct (L.inject P #|Γv| vals (trans T)) as [ty|] eqn:inj; [|discriminate computed].
@@ -214,7 +218,7 @@ Proof.
         (prefix_extend hsub (sq hws) (sq typed.1) (sq wa))
         (prefix_tail_wf (sq hw)) (sq related) (sq pl') (sq pr')
         (env_holds_cons P Γ Δ vals s _ x w hvals (fun _ => hx))
-        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' computed).
+        (env_lets_vass P _ _ _ _ _ _ _ hlets) hxs' hys' _ _ (inj_ok_tail P _ _ ij _ hinj) computed).
 Qed.
 
 (** ** The arguments of an application frame *)
@@ -583,10 +587,12 @@ Proof.
     destruct (L.view P ty0) as [h K] eqn:view0.
     destruct h as [| | | ind ui | | | | | |]; try discriminate.
     destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
+    rw (vdecl_ind_eq P Γ ty0 ind ui K (proj1 ok) view0) in computed.
     destruct (template_inductive declarations ind) as [[md id]|] eqn:tind; [|discriminate].
     destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
-    destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
-      (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
+    destruct (L.dinject P (DProjTy ty0 p.(proj_arg)) 0 #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0)))
+      as [pty|] eqn:inj; [|discriminate].
+    rw (L.dinject_proj P Γ ty0 ind ui K md id _ pdT #|Γv| _ (proj1 ok) view0 tind tproj) in inj.
     destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
     destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
     rw -(firstn_skipn 1 Kr) in walk.

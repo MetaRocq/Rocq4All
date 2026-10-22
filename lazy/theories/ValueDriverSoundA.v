@@ -41,6 +41,7 @@ Arguments vprojs : simpl never.
 Arguments level_type : simpl never.
 Arguments vflex : simpl never.
 Arguments vkey_eqb : simpl never.
+Arguments vkey_same : simpl never.
 
 Section A.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
@@ -140,8 +141,9 @@ Definition record_eta_fact (n : nat) : Prop :=
   nth_error id.(Ast.Env.ind_ctors) 0 = Some cd -> vsplit_args K = Some args ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu = Some p2 ->
+  forall inj, inj_ok P (template_constructor_telescope i u0 md cd) inj 0 ->
   vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
-    (args ++ p1) (args ++ p2) = Some true ->
+    inj 0 (args ++ p1) (args ++ p2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u U ∥.
 
 Theorem lv_compare_step n :
@@ -180,16 +182,19 @@ Proof.
     exact (eta_branch_sound n terms ok sortedU (eq_trans irrelevant relevance) leftU rightU mU fixA viewA
       mt mu ap1 ap2 apc computed).
   - (* inductive: record η *)
+    rw (vdecl_ind_eq P Γ vA' _ _ K (proj1 ok) viewA) in computed.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
     destruct (template_eta_record id) eqn:record; [|exact (fallback computed)].
-    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [discriminate|].
+    pose proof (tl := L.tele_rec P Γ vA' _ _ K (proj1 ok) viewA). rw found in tl.
+    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [rw tl in computed; discriminate|].
     assert (ctor : nth_error id.(Ast.Env.ind_ctors) 0 = Some cd) by now rw ctorsE.
+    cbn [nth_error option_map] in tl. rw tl in computed.
     destruct (vsplit_args K) as [args|] eqn:split; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt) as [p1|] eqn:pr1; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu) as [p2|] eqn:pr2; [|discriminate].
     apply atU.
     exact (records _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ok sortedU leftU rightU mU fixA viewA mt mu
-      found record ctor split pr1 pr2 computed).
+      found record ctor split pr1 pr2 _ (dinject_ok P _ _ tl) computed).
 Qed.
 
 Theorem lv_types_step n :
@@ -292,7 +297,7 @@ Proof.
         destruct rres as [[r'|]|] eqn:er; [exact (right_ok r' eq_refl c)|exact (heads c)|discriminate].
       - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl c)| |discriminate].
         destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)|exact (heads c)|discriminate]. }
-    destruct (vkey_eqb k1 k2).
+    destruct (vkey_same P w1 w2 k1 k2).
     + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
       * exact (heads eq_refl).
       * exact (unfold_one computed).

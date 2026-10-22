@@ -520,10 +520,12 @@ Proof.
       destruct (L.view P ty0) as [h K] eqn:view0.
       destruct h as [| | | ind ui | | | | | |]; try discriminate.
       destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
+      rw (vdecl_ind_eq P Γ ty0 ind ui K (proj1 ok) view0) in computed.
       destruct (template_inductive declarations ind) as [[md id]|] eqn:tind; [|discriminate].
       destruct (nth_error id.(Ast.Env.ind_projs) p.(proj_arg)) as [pdT|] eqn:tproj; [|discriminate].
-      destruct (L.inject P #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0))
-        (subst_instance ui pdT.(Ast.Env.proj_type))) as [pty|] eqn:inj; [|discriminate].
+      destruct (L.dinject P (DProjTy ty0 p.(proj_arg)) 0 #|Γv| (cur :: List.rev (firstn p.(proj_npars) pars0)))
+        as [pty|] eqn:inj; [|discriminate].
+      rw (L.dinject_proj P Γ ty0 ind ui K md id _ pdT #|Γv| _ (proj1 ok) view0 tind tproj) in inj.
       destruct (L.inject P #|Γv| [cur] (Ast.tProj p (Ast.tRel 0))) as [cur'|] eqn:pl; [|discriminate].
       destruct (vnorm_other_inv Kr (FProj p) K1 nk (fun h => h)) as [_ nk'].
       rw -(firstn_skipn 1 Kr) in walk.

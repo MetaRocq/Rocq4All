@@ -244,7 +244,8 @@ Definition lc_ind_walk (n : nat) : Prop :=
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_inductive declarations i = Some (md, id) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) a1 a2 = Some answer ->
+  forall ij, inj_ok P (template_inductive_telescope u1 md id) ij 0 ->
+  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) ij 0 a1 a2 = Some answer ->
   answer = true.
 
 Definition lc_construct_walk (n : nat) : Prop :=
@@ -253,7 +254,8 @@ Definition lc_construct_walk (n : nat) : Prop :=
   cmp_universe_instance (compare_universe Σ Conv) u1 u2 ->
   template_constructor declarations i k = Some (md, cd) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) a1 a2 = Some answer ->
+  forall ij, inj_ok P (template_constructor_telescope i u1 md cd) ij 0 ->
+  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) ij 0 a1 a2 = Some answer ->
   answer = true.
 
 (** The recursive blocks, then the frames from the block's head value. *)
@@ -287,8 +289,9 @@ Definition lc_record_walk (n : nat) : Prop :=
   nth_error id.(Ast.Env.ind_ctors) 0 = Some cd -> vsplit_args K = Some args ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu = Some p2 ->
+  forall ij, inj_ok P (template_constructor_telescope i u0 md cd) ij 0 ->
   vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
-    (args ++ p1) (args ++ p2) = Some answer ->
+    ij 0 (args ++ p1) (args ++ p2) = Some answer ->
   answer = true.
 
 Record lc_walks (n : nat) : Prop := {
@@ -477,7 +480,7 @@ Proof.
         destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)| |discriminate].
         exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 (left_rigid eq_refl) (right_rigid eq_refl)
           (vprod_pair_flex _ _ _ fl1) sorted nonproof positive m1 m2 conv c). }
-    destruct (vkey_eqb k1 k2).
+    destruct (vkey_same P w1 w2 k1 k2).
     + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
       * injection computed as <-. reflexivity.
       * exact (unfold_one computed).
@@ -592,17 +595,20 @@ Proof.
       (eq_trans (eq_trans irrelevant (eq_sym nonproof)) (template_product_relevance wfΣ hInj sortedU))
       mB1 me1 me2 (conv_retarget (wfΣ := wfΣ) between e1B1) computed).
   - (* inductive *)
+    rw (vdecl_ind_eq P Γ vA' _ _ K (proj1 ok) viewA) in computed.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
     destruct (template_eta_record id) eqn:record.
     2:{ refine (fallback _ _ computed); [intros; discriminate|].
         intros i' u' e. injection e as <- <-. now exists md, id. }
-    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [discriminate|].
+    pose proof (tl := L.tele_rec P Γ vA' _ _ K (proj1 ok) viewA). rw found in tl.
+    destruct (Ast.Env.ind_ctors id) as [|cd ctors] eqn:ctorsE; [rw tl in computed; discriminate|].
     assert (ctor : nth_error id.(Ast.Env.ind_ctors) 0 = Some cd) by now rw ctorsE.
+    cbn [nth_error option_map] in tl. rw tl in computed.
     destruct (vsplit_args K) as [args|] eqn:split; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt) as [p1|] eqn:pr1; [|discriminate].
     destruct (vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu) as [p2|] eqn:pr2; [|discriminate].
     exact (records _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ answer ok sortedU nonproof mU' fixA nU viewA mt mu convU
-      found record ctor split pr1 pr2 computed).
+      found record ctor split pr1 pr2 _ (dinject_ok P _ _ tl) computed).
 Qed.
 
 (** *** [vneutral]: the head dispatch *)
@@ -639,7 +645,7 @@ Proof.
   destruct (L.view P w0) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1, h2; cbn [vheads_agree] in agree; try contradiction agree.
   - (* sorts *)
-    destruct agree as [-> ->]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    destruct agree as [-> ->]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
     rw (V.A.vsort_view wfΣ hInj translated P mt f1 view1) in c.
     rw (V.A.vsort_view wfΣ hInj translated P mu f2 view2) in c.
     rw (sort_conversion_universe_agreement (sq wfΣ) (sq hInj) (sq (conv_left c)) (sq (conv_right c)) (sq c)) in inner.
@@ -647,37 +653,47 @@ Proof.
   - (* products: not [vneutral]'s *)
     destruct agree as [-> ->]. discriminate np.
   - (* inductives *)
-    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
-    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
+    rw ReflectEq.eqb_refl if_true_true (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    pose proof (tl := L.tele_ind P Γ w0 _ _ K1 (proj1 ok) view1). rw tl in inner.
     destruct (template_inductive declarations i) as [[md id]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, inner.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
-    discriminate (lw_ind _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+    discriminate (lw_ind _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 _
+      (dinject_ok P _ _ tl) inner).
   - (* constructors *)
-    destruct agree as [<- [<- inst]]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
+    destruct agree as [<- [<- inst]]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
     rw ReflectEq.eqb_refl Nat.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and andb] in inner.
+    rw if_true_true in inner. cbn [template_and] in inner.
+    pose proof (tl := L.tele_ctor P Γ w0 _ _ _ K1 (proj1 ok) view1). rw tl in inner.
     destruct (template_constructor declarations i k0) as [[md cd]|] eqn:found; [|discriminate].
+    cbn [option_map] in tl, inner.
     destruct (vsplit_args (vnorm K1)) as [a1|] eqn:s1; [|discriminate].
     destruct (vsplit_args (vnorm K2)) as [a2|] eqn:s2; [|discriminate].
-    discriminate (lw_construct _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 inner).
+    discriminate (lw_construct _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found s1 s2 _
+      (dinject_ok P _ _ tl) inner).
   - (* levels *)
-    subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
     destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
     discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt icur inner).
   - (* constants *)
-    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
-    rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner.
+    rw ReflectEq.eqb_refl if_true_true (instance_compare_complete inst) in inner. cbn [template_and] in inner.
+    destruct (L.decl_of_eq P Γ w0 _ K1 c0 (proj1 ok) view1 eq_refl) as [r ed]. rw ed in inner.
     destruct (template_lookup declarations c0) as [[cb|]|] eqn:found; try discriminate.
-    destruct (L.inject P #|Γv| [] (subst_instance u0 cb.(Ast.Env.cst_type))) as [ty|] eqn:ity; [|discriminate].
+    cbn [option_map] in inner.
+    destruct (L.dinject P (DConstTy w0) 0 #|Γv| []) as [ty|] eqn:ity; [|discriminate].
+    rw (L.dinject_const P Γ w0 c0 _ K1 cb #|Γv| [] (proj1 ok) view1 found) in ity.
     destruct (L.inject P #|Γv| [] (Ast.tConst c0 u0)) as [cur|] eqn:icur; [|discriminate].
     discriminate (lw_const _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inst found ity icur inner).
   - (* fixpoints *)
-    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
     discriminate (lw_fix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
   - (* cofixpoints *)
-    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
+    subst idx0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject vsame] in inner. rw Nat.eqb_refl in inner.
     change (vblock_walk n Γv w0 mfix mfix0 idx K1 K2 = Some false) in inner.
     discriminate (lw_cofix _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 inner).
 Qed.

@@ -283,6 +283,7 @@ Proof.
   pose proof (wfΓ := typing_wf_local left).
   (* the parameters and indices along the telescope *)
   destruct (vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) rawmd rawid)
+    (inj_of P (template_inductive_telescope p.(puinst) rawmd rawid)) 0
     (pars1 ++ inv1) (pars2 ++ inv2)) as [b0|] eqn:tel_test; cbn [template_and] in computed; [|discriminate].
   rw (template_inductive_telescope_trans _ _ _ _ _ _ block body) in tel_test.
   destruct (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared cu) as [telescope_wf _].
@@ -292,7 +293,7 @@ Proof.
   pose proof (tele Γ Γv (List.rev (ind_telescope mdecl idecl p.(puinst))) [] [] [] _ _ _ _ [] _ _ b0 ok conv_subslet2_empty
     wf_tel (sq harg0) (sq (C.pointwise_refl _ _)) (sq (C.pointwise_refl _ _))
     (env_holds_of_Forall2 P Γ [] [] [] (Forall2_nil _)) (env_lets_nil P _ [])
-    (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) tel_test). subst b0.
+    (Forall2_app hpars1 hinv1) (Forall2_app hpars2 hinv2) _ _ (inj_of_ok P _) tel_test). subst b0.
   assert (typed_arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
     (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
     (List.rev (ind_telescope mdecl idecl p.(puinst)))).
