@@ -53,6 +53,8 @@ From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import EngineSpec ValueSpec.
+From MetaRocq.SafeChecker Require TemplateConversion.
+From MetaRocq.Lazy Require VGDecl.
 From IL2 Require ILLazyMachine.
 From MetaRocq.PCUIC Require PCUICAnnotatedCumulTyping.
 From MetaRocq.Lazy Require ValueOrigin ValueWhnf VGInstance VGOps VGView VGSteps VGWhnf VGInject VGClosHolds VGPlugHolds
@@ -79,6 +81,11 @@ Definition apply : nat -> prog -> value -> list value -> option value := VGOps.v
 Definition unfold1 : nat -> prog -> value -> option (option value) := VGUnfold1.vunfold1.
 Definition view : prog -> value -> vhead value * list (vframe value) := VGView.vview.
 Definition head : prog -> value -> value := VGSteps.vhead_val.
+(** v6.15: declaration views ([VGDecl]: the value's table entry as handle). *)
+Definition lookup : prog -> kername -> option Ast.Env.global_decl := VGDecl.vlookup.
+Definition decl_of : prog -> value -> option (nat * Ast.Env.global_decl) := VGDecl.vdecl_of.
+Definition tele : prog -> dref value -> option Ast.Env.context := VGDecl.vtele.
+Definition dinject : prog -> dref value -> nat -> nat -> list value -> option value := VGDecl.vdinject.
 Definition plug : nat -> prog -> list (vframe value) -> value -> option value := VGSteps.vplug.
 Definition fast : prog -> value -> value -> bool := VGOps.vfast.
 Definition decode : prog -> nat -> value -> option Ast.term := VGInstance.vdec.
@@ -741,6 +748,47 @@ Proof.
   unseal.
   intros HS sn. exact (VGLoadTotal.load_total_c HS sn false).
 Qed.
+(** v6.15: the declaration views ([VGDecl]). *)
+Theorem lookup_eq : forall P Γ c, ctx_ok P Γ ->
+  lookup P c = TemplateConversion.template_lookup declarations c.
+Proof. exact (@VGDecl.vlookup_eq declarations). Qed.
+Theorem decl_of_eq : forall P Γ w h K c, ctx_ok P Γ -> view P w = (h, K) -> head_name h = Some c ->
+  exists r, decl_of P w = option_map (fun D => (r, D)) (TemplateConversion.template_lookup declarations c).
+Proof. exact (@VGDecl.vdecl_of_eq declarations). Qed.
+Theorem decl_handle : forall P v w h K h' K' r D D' k k',
+  view P v = (h, K) -> view P w = (h', K') ->
+  decl_of P v = Some (r, D) -> decl_of P w = Some (r, D') ->
+  vhead_key h = Some k -> vhead_key h' = Some k' -> k = k'.
+Proof. exact VGDecl.vdecl_handle. Qed.
+Theorem tele_ctor : forall P Γ w i k u K, ctx_ok P Γ -> view P w = (HConstruct i k u, K) ->
+  tele P (DCtor w) = option_map (fun '(md, cd) => TemplateConversion.template_constructor_telescope i u md cd)
+    (TemplateConversion.template_constructor declarations i k).
+Proof. exact (@VGDecl.vtele_ctor declarations). Qed.
+Theorem tele_ind : forall P Γ w i u K, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  tele P (DInd w) = option_map (fun '(md, id) => TemplateConversion.template_inductive_telescope u md id)
+    (TemplateConversion.template_inductive declarations i).
+Proof. exact (@VGDecl.vtele_ind declarations). Qed.
+Theorem tele_rec : forall P Γ w i u K, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  tele P (DRec w) =
+    match TemplateConversion.template_inductive declarations i with
+    | Some (md, id) => option_map (fun cd => TemplateConversion.template_constructor_telescope i u md cd)
+        (nth_error id.(Ast.Env.ind_ctors) 0)
+    | None => None
+    end.
+Proof. exact (@VGDecl.vtele_rec declarations). Qed.
+Theorem dinject_tele : forall P r tel j decl d env,
+  tele P r = Some tel -> nth_error tel j = Some decl ->
+  dinject P r j d env = inject P d env (decl_term decl).
+Proof. exact VGDecl.vdinject_tele. Qed.
+Theorem dinject_const : forall P Γ w c u K cb d env, ctx_ok P Γ -> view P w = (HConst c u, K) ->
+  TemplateConversion.template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
+  dinject P (DConstTy w) 0 d env = inject P d env (subst_instance u cb.(Ast.Env.cst_type)).
+Proof. exact (@VGDecl.vdinject_const declarations). Qed.
+Theorem dinject_proj : forall P Γ w i u K md id p pd d env, ctx_ok P Γ -> view P w = (HInd i u, K) ->
+  TemplateConversion.template_inductive declarations i = Some (md, id) ->
+  nth_error id.(Ast.Env.ind_projs) p = Some pd ->
+  dinject P (DProjTy w p) 0 d env = inject P d env (subst_instance u pd.(Ast.Env.proj_type)).
+Proof. exact (@VGDecl.vdinject_proj declarations). Qed.
 End Spec.
 
 End LazyValueM.
