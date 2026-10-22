@@ -642,9 +642,16 @@ may differ from the old one up to universes. The order uses derivations only.
    `UntypedConversionStepSoundness.v` proves `conv_step_sound` (chaining
    the reducts with `cumul_Trans`, the irrelevance verdict by `cumul_PI`
    when the types are convertible) and `head_step_sound` for sorts; its
-   record `untyped_step_obligations` keeps products, the lambda and eta
-   cases, the default head (record eta or neutral) and the irrelevance
-   verdict on two sorts open. The convertibility premise on the operand
+   `product_head_sound` proves the product case (domains compared as sorts,
+   the right codomain retyped by context conversion, then `cumul_Prod`);
+   `lambda_head_sound` proves the lambda and eta cases: the comparison is
+   read as one of the two eta bodies `eta_body` under the left lambda's
+   binder, where a lambda side reduces to its body by
+   `beta_step_comparison_injective`, and `eta_fun_conversion` concludes at
+   that lambda's product, which the other side is typed at by uniqueness of
+   types (`comparable_product`). The record `untyped_step_obligations` keeps
+   the default head (record eta or neutral) and the irrelevance verdict on
+   two sorts open. The convertibility premise on the operand
    types is `comparable_types`: convertible at some sort, or both operands
    are sorts (needed for the domains of products, whose sorts may differ).
    The remaining obligations are the open work of this step: whnf and
