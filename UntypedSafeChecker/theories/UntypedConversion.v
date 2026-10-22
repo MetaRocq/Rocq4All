@@ -112,6 +112,26 @@ Definition recursive_block Γ (ds es : B.mfixpoint T.term) : action bool :=
      conv (template_fix_context ds ++ Γ) d.(B.dbody) e.(B.dbody)) ds es)
  else pure (Some false).
 
+(** The branches, in order: each body is compared under the left branch's
+    fields, the right body being typed there by context conversion. *)
+Fixpoint case_branches Γ ci md id (p : T.predicate T.term) k (xs ys : list (T.branch T.term)) : action bool :=
+ match xs,ys with
+ | [],[] => pure (Some true)
+ | x::xs,y::ys =>
+   if context_relevances x.(T.bcontext) y.(T.bcontext) then
+     match nth_error id.(E.ind_ctors) k with
+     | None => pure None
+     | Some cd =>
+       match template_branch_application ci md id p cd k x.(T.bcontext) with
+       | None => pure None
+       | Some (fields,_) =>
+         and_then (conv (fields ++ Γ) x.(T.bbody) y.(T.bbody)) (fun _ => case_branches Γ ci md id p (S k) xs ys)
+       end
+     end
+   else pure (Some false)
+ | _,_ => pure (Some false)
+ end.
+
 Definition case_step Γ ci (p p' : T.predicate T.term) c c' (brs brs' : list (T.branch T.term)) : action bool :=
  match template_inductive Σ ci.(ci_ind) with
  | None => pure None
@@ -129,23 +149,7 @@ Definition case_step Γ ci (p p' : T.predicate T.term) c c' (brs brs' : list (T.
    | None => pure None
    | Some predctx =>
    and_then (conv (predctx ++ Γ) p.(T.preturn) p'.(T.preturn)) (fun _ =>
-     let fix branches k xs ys :=
-       match xs,ys with
-       | [],[] => pure (Some true)
-       | x::xs,y::ys =>
-         if context_relevances x.(T.bcontext) y.(T.bcontext) then
-           match nth_error id.(E.ind_ctors) k with
-           | None => pure None
-           | Some cd =>
-             match template_branch_application ci md id p cd k x.(T.bcontext) with
-             | None => pure None
-             | Some (fields,_) =>
-               and_then (conv (fields ++ Γ) x.(T.bbody) y.(T.bbody)) (fun _ => branches (S k) xs ys)
-             end
-           end
-         else pure (Some false)
-       | _,_ => pure (Some false)
-       end in branches 0 brs brs')
+     case_branches Γ ci md id p 0 brs brs')
    end
  else pure (Some false)))))
  end.
