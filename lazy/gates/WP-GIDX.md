@@ -139,8 +139,10 @@ noise; the few-% wall moves of some vlazy int rows after the lv-INT merge are la
 cpu-clock`, `prof ROW vlazy 200`, whole process incl. load; `results/gidx-perf-*.txt`): **not met strictly**:
 `BinPos.eqb` 3.4 % (D_pfilter), 1.5 % (E2), 1.05 % (A2) - the `gidx_eqb` of `iota_br`/`proj_fires`, i.e. the
 binary comparison itself (O(log); before: `PeanoNat.eqb` 6.9 % + `of_succ_nat`/`succ` 31 % on D_pfilter);
-`Nat0.add` 1.3 % (E2), `PeanoNat.eqb` 1.25 % (A1), 0.99 % (A2): de Bruijn/level arithmetic (F4, not changed
-here).  `BinPos.succ`/`of_succ_nat` are gone from every profile.  Tops: D_pfilter `eval0` 19.5 %,
+`Nat0.add` 1.3 % (E2), `PeanoNat.eqb` 1.25 % (A1), 0.99 % (A2): AST numbers, depths and level views, no
+table index (F4, not changed here): the callers are `eq_ctor` (constructor number), `eqb_ind`
+(`inductive_ind`), `st_leaves`/`st_leaf`, `dc_use` (depth), and `Pos.to_nat` in `gidx_diff` (level views) and
+`leaves_acc` (review N3).  `BinPos.succ`/`of_succ_nat` are gone from every profile.  Tops: D_pfilter `eval0` 19.5 %,
 `FMapPositive.find` 8.1 %, `inth` 6.8 %, `itele_binder` 3.9 %, `iota_br` 3.8 %, `apply0` 3.6 %, `BinPos.eqb`
 3.4 %, `length` 3.4 %; E2 `eval0` 12.5 %, GC ~25 %; A1 `FMapPositive.find` 9.5 %, `vspine` 3.7 %; A2 `eval0`
 7.1 %, `find` 6.8 %.

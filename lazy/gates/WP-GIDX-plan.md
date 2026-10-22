@@ -103,7 +103,7 @@ LazyReadbackFacts, VGFrozen, VGIdem, VGWhnf, ValueFrozen, ValueIdem, ValueUnfold
 its LazyIndex/LazyFront hunks are against the pre-A EnvMap version; it added `gindex`/`garr` as COPIES
 next to `index`/`arr` (atoms only) — not wanted now that all tables move (§2.3).  Reuse: §4.
 
-F7. **Build facts.**  Full `lazy/` build 2 h 15 (-j8) per WP-KP.md "Build notes"; the bench's
+F7. **Build facts.**  Full `lazy/` build 2 min 15 s (-j8) per WP-KP.md "Build notes"; the bench's
 `make coq` 3–4.5 min, `./build_harness.sh` (int) and `UNARY=1 ./build_harness.sh` (unary, after
 `make -C lazy/bench unary`, Makefile:35-41); `ulimit -s unlimited` before any harness run; perf
 needs `-e cpu-clock` here (`perf_event_paranoid = 2`, the default event fails).
@@ -378,7 +378,7 @@ or E2 commits on lv-GIDX-E2 and E1 merges).  A single executor: the same order, 
 
 Step 0: 0.25 d · 1: 0.5 · 2: 1–1.5 (E2) · 3: 1.5 (E1) · 4: 1–1.5 + 1–1.5 (parallel) · 5: 0.5–1 ·
 6: 0.5 · packet 0.25.  Two executors: **3–4 days wall, 5–7 executor-days**; review 0.5–1 d.  The
-builds dominate the feedback loop (2 h 15 full; use `make -C lazy -f Makefile.rocq <file>.vo` per
+builds dominate the feedback loop (2 min 15 s full; use `make -C lazy -f Makefile.rocq <file>.vo` per
 file and `vos` for the prefix while editing proofs).
 
 ## 9. Risks

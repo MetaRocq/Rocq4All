@@ -563,6 +563,8 @@ Definition istep_opt (s : istate) : option ioutcome :=
 
     (* ---- register moves ---- *)
     | OPaccess i => match inth i rho with Some v => next v | None => None end
+    (* [gidx_to_nat] here is fine: this heap machine is proof-only (not extracted) and its list of
+       globals is positional; the extracted machines key their tables by the [gidx] itself. *)
     | OPgetglobal g => match inth (gidx_to_nat g) (ic_globals c) with Some v => next v | None => None end
     | OPpusharg => cont k accu fn rho (Sarg accu :: stk) ea h
     | OPletbind _ _ => cont k accu fn (accu :: rho) stk ea h
