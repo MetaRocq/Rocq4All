@@ -26,6 +26,10 @@ Definition axiom_valid {cf : checker_flags} (Σr : global_env) (φ : universes_d
   forall v, satisfies v (global_ext_constraints (Σr, φ)) ->
     ∅ ∈ interp (genv_of Σr.(declarations)) v (fun _ => ∅) T.
 
+(** Excluded middle on membership, the one classical principle the model
+    uses, for excluded middle in the theory. *)
+Definition em_hyp : SProp := forall a A : ZFSet, a ∈ A ∨ ¬ (a ∈ A).
+
 (** The axioms of [decls] have types satisfying [P], each read in the
     declarations before it. *)
 Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_declarations) : Prop :=
@@ -38,8 +42,8 @@ Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_dec
 Lemma axioms_ok_tail P kn d rest : axioms_ok P ((kn, d) :: rest) -> axioms_ok P rest.
 Proof. destruct d; cbn; [intros [_ h]; exact h|exact id]. Qed.
 
-Lemma safe_axioms_ok decls :
-  safe_axioms_decls decls -> axioms_ok (fun rest T => safe_axiom_type rest T) decls.
+Lemma safe_axioms_ok em decls :
+  safe_axioms_decls em decls -> axioms_ok (fun rest T => safe_axiom_type em rest T) decls.
 Proof.
   induction decls as [|[kn [cb|mdecl]] rest IH]; cbn; [easy| |exact IH].
   intros [h1 h2]. exact (conj h1 (IH h2)).
@@ -481,10 +485,104 @@ Proof.
     match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_elim _ _ _ _ _ _ he h0) end end.
 Qed.
 
+(** *** Excluded middle *)
+
+Lemma or_shape_inv mdecl :
+  or_shape mdecl ->
+  ∑ dB dA idecl c1 c2 d1 d2,
+    (mdecl.(ind_npars) = 2) × (mdecl.(ind_params) = [dB; dA]) ×
+    (dB.(decl_body) = None) × (dA.(decl_body) = None) ×
+    (mdecl.(ind_bodies) = [idecl]) × (Sort.is_propositional idecl.(ind_sort)) ×
+    (idecl.(ind_ctors) = [c1; c2]) ×
+    (c1.(cstr_args) = [d1]) × (d1.(decl_body) = None) × (d1.(decl_type) = tRel 1) × (c1.(cstr_indices) = []) ×
+    (c2.(cstr_args) = [d2]) × (d2.(decl_body) = None) × (d2.(decl_type) = tRel 0) × (c2.(cstr_indices) = []).
+Proof.
+  intros h. unfold or_shape in h. dmatch h. cbn [forallb] in h. unfold prop_sort in h. rtoProp.
+  do 7 eexists. repeat split; try reflexivity. assumption.
+Qed.
+
+Lemma or_intro φ Γ ind u a b T v γ :
+  ind_shaped or_shape Σr.(declarations) ind ->
+  (Σr, φ) ;;; Γ |- tInd ind u [a; b] : T ->
+  satisfies v (global_ext_constraints (Σr, φ)) -> sat_ctx g v γ Γ ->
+  (∅ ∈ interp g v γ a) ∨ (∅ ∈ interp g v γ b) -> ∅ ∈ interp g v γ (tInd ind u [a; b]).
+Proof.
+  intros ho ht hv hγ hab.
+  destruct (ind_node_fit φ Γ ind u _ T v γ ht hv hγ) as [mdecl' [idecl' [hd [hu [hpf]]]]].
+  destruct (ind_shaped_inv _ _ ho) as [mdecl [hdm [hi hsh]]].
+  have e := em_uniq _ hm _ _ _ hdm (proj1 hd). subst mdecl'.
+  destruct (or_shape_inv _ hsh) as [dB [dA [idecl [c1 [c2 [d1 [d2 [hn [hp [hbB [hbA [hb [hprop [hc
+    [ha1 [hb1 [ht1 [hi1 [ha2 [hb2 [ht2 hi2]]]]]]]]]]]]]]]]]]]]].
+  have ei := declared_single _ _ _ _ hd hb. subst idecl'.
+  have hinf : ind_informative idecl by (left; rw hc; discriminate).
+  destruct (em_ind _ hm φ ind _ _ u v _ hd hinf hu hv hpf) as [hind].
+  cbn [interp]. refine (transpS (fun X => ∅ ∈ X) (sym hind) _).
+  set (X := interp g v γ a). set (Y := interp g v γ b).
+  change (map (interp g v γ) [a; b]) with ([X; Y] ++ []).
+  assert (hpenv : forall i, penv g (subst_instance_valuation u v) mdecl [X; Y] i ≡ scons Y (scons X junk) i).
+  { intros i. unfold penv, ptel. rw hp. cbn. rw hbA hbB. reflexivity. }
+  destruct hab as [hX|hY].
+  - have h := ind_sem_intro g mdecl idecl 0 u v [X; Y] [] [∅] (eq_sym hn).
+    unfold ctor_sem, ctor_val in h. rw hprop in h. apply h.
+    unfold ctor_fits. rw hc. cbn [nth_error]. unfold ctel, cindices. rw ha1 hi1.
+    destruct d1 as [? [?|] ? ?]; cbn in hb1, ht1; [discriminate|]. subst. cbn.
+    split; [reflexivity|]. split; [|reflexivity]. split; [|exact ttS].
+    exact (transpS (fun z => ∅ ∈ z) (sym (hpenv 1)) hX).
+  - have h := ind_sem_intro g mdecl idecl 1 u v [X; Y] [] [∅] (eq_sym hn).
+    unfold ctor_sem, ctor_val in h. rw hprop in h. apply h.
+    unfold ctor_fits. rw hc. cbn [nth_error]. unfold ctel, cindices. rw ha2 hi2.
+    destruct d2 as [? [?|] ? ?]; cbn in hb2, ht2; [discriminate|]. subst. cbn.
+    split; [reflexivity|]. split; [|reflexivity]. split; [|exact ttS].
+    exact (transpS (fun z => ∅ ∈ z) (sym (hpenv 0)) hY).
+Qed.
+
+(** Rocq's [not P] is a product over [P]. *)
+Lemma not_sem c u v P :
+  const_shaped (not_shape Σr.(declarations)) Σr.(declarations) c -> P ∈ 𝒫 oneS ->
+  (forall X, ∅ ∈ propPi P (fun _ => X)) -> ∅ ∈ app (g.(g_const) c u v) P.
+Proof.
+  intros hc hP h. destruct (const_shaped_inv _ _ hc) as [cb [hdc hsh]].
+  unfold not_shape in hsh. destruct (cst_body cb) as [b|] eqn:hb; [|discriminate].
+  dmatch hsh. unfold prop_sort in hsh. rtoProp.
+  repeat match goal with e : is_true (type_sort _) |- _ => apply type_sort_false in e end.
+  destruct (em_body _ hm c cb _ u v (fun _ => ∅) hdc hb) as [e].
+  have e' := trans e (interp_subst_instance _ _ _ _ _ (genv_of_ok _)). clear e.
+  cbn in e'.
+  repeat match goal with
+  | e : Sort.is_propositional ?s = false |- _ => rw e in e'; clear e
+  | e : is_true (Sort.is_propositional ?s) |- _ =>
+    first [rw e in e' | rw (interp_sort_prop _ s e) in e']; clear e
+  end.
+  refine (transpS (fun F => ∅ ∈ app F P) (sym e') _).
+  refine (transpS (fun z => ∅ ∈ z) (sym (app_lam _ _ _ hP)) _). apply h.
+Qed.
+
+Lemma classic_valid (hem : em_hyp) φ T s :
+  classic_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold classic_type in h. dmatch h. unfold prop_sort in h. rtoProp.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros P hP hγ1 ht1.
+  match goal with ho : is_true (ind_shaped or_shape _ ?o) |- _ =>
+    refine (or_intro φ _ o _ _ _ _ v _ ho ht1 hv hγ1 _) end.
+  cbn in hP. rw interp_sort_prop in hP; [assumption|].
+  destruct (hem ∅ P) as [hin|hout]; [left; exact hin|right].
+  assert (key : forall X, ∅ ∈ propPi P (fun _ => X)).
+  { intros X. apply empty_in_propPi. intros a ha.
+    destruct (hout (transpS (fun z => z ∈ P) (in_prop_empty P a hP ha) ha)). }
+  match goal with hN : is_true (is_not _ _) |- _ => rename hN into hN0 end.
+  unfold is_not in hN0. dmatch hN0.
+  - rtoProp. unfold prop_sort in *. cbn.
+    match goal with e : is_true (Sort.is_propositional ?a) |- context [Sort.is_propositional ?a] => rw e end.
+    apply key.
+  - rtoProp. unfold type_sort in *. cbn.
+    match goal with e : is_true (negb ?a) |- _ => apply negb_true_iff in e; rw e end.
+    exact (not_sem _ _ _ _ ltac:(eassumption) hP key).
+Qed.
+
 (** Every safe axiom type, well typed in a modelled environment, is a
-    true proposition. *)
-Theorem safe_axiom_valid φ T s :
-  safe_axiom_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+    true proposition; excluded middle needs excluded middle on membership. *)
+Theorem safe_axiom_valid em (hem : em = true -> em_hyp) φ T s :
+  safe_axiom_type em Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
 Proof.
   unfold safe_axiom_type. intros h hty.
   destruct (proof_irrelevance_type _ T) eqn:e1; [exact (pi_valid φ T s e1 hty)|].
@@ -492,7 +590,9 @@ Proof.
   destruct (uip_refl_type _ T) eqn:e3; [exact (uip_refl_valid φ T s e3 hty)|].
   destruct (streicher_k_type _ T) eqn:e4; [exact (streicher_k_valid φ T s e4 hty)|].
   destruct (propext_type _ T) eqn:e5; [exact (propext_valid φ T s e5 hty)|].
-  exact (funext_valid φ T s h hty).
+  destruct (funext_type _ T) eqn:e6; [exact (funext_valid φ T s e6 hty)|].
+  destruct em; [|discriminate h].
+  exact (classic_valid (hem eq_refl) φ T s h hty).
 Qed.
 
 End Axioms.

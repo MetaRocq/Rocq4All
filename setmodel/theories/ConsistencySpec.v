@@ -21,7 +21,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     including fixpoints into [Type] over a recursive proposition with
     singleton elimination (the recursion of [Acc_rect]).  As a corollary,
     no closed term inhabits a declared inductive type without constructors,
-    in any sort.
+    in any sort.  For every model of [SetTheory.IZFU_EM], IZFU with excluded
+    middle on membership, the same holds with excluded middle among the
+    axioms ([ConsistencyEMSig]).
 
     The statement depends on the guard condition of fixpoints: it is about
     the recursor-shaped guard, that is, the obligations [guard_obligations]
@@ -35,8 +37,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     An axiom, a constant without a body, is admitted when its type is one of
     the propositions of [safe_axiom_type], all true in the set model: proof
     irrelevance, uniqueness of identity proofs (as [UIP], [UIP_refl] and
-    Streicher's [K]), propositional extensionality and functional
-    extensionality.  The type is matched
+    Streicher's [K]), propositional extensionality, functional
+    extensionality and, for [classical_safe_axioms] only, excluded
+    middle.  The type is matched
     against the declarations BEFORE the axiom, and the inductive types and
     constants it mentions ([eq], [and], [iff], Lean's [Iff]) are recognised
     by the shape of their declarations, never by name.  Binder names,
@@ -194,20 +197,72 @@ Definition funext_type (decls : global_declarations) (T : term) : bool :=
   | _ => false
   end.
 
-Definition safe_axiom_type (decls : global_declarations) (T : term) : bool :=
+(** [Inductive or (A B : Prop) : Prop := or_introl : A -> or A B |
+    or_intror : B -> or A B]. *)
+Definition or_shape (mdecl : mutual_inductive_body) : bool :=
+  match mdecl with
+  | {| ind_npars := 2;
+       ind_params := [{| decl_body := None; decl_type := tSort sB |};
+                      {| decl_body := None; decl_type := tSort sA |}];
+       ind_bodies := [{| ind_sort := s; ind_indices := [];
+                        ind_ctors := [{| cstr_args := [{| decl_body := None; decl_type := tRel 1 |}];
+                                         cstr_indices := [] |};
+                                      {| cstr_args := [{| decl_body := None; decl_type := tRel 0 |}];
+                                         cstr_indices := [] |}] |}] |} =>
+    forallb prop_sort [sA; sB; s]
+  | _ => false
+  end.
+
+(** [Inductive False : Prop :=]. *)
+Definition False_shape (mdecl : mutual_inductive_body) : bool :=
+  match mdecl with
+  | {| ind_npars := 0; ind_params := [];
+       ind_bodies := [{| ind_sort := s; ind_indices := []; ind_ctors := [] |}] |} => prop_sort s
+  | _ => false
+  end.
+
+(** [Definition not (A : Prop) : Prop := A -> False]. *)
+Definition not_shape (decls : global_declarations) (cb : constant_body) : bool :=
+  match cb.(cst_body) with
+  | Some (tLambda _ _ l (tSort sA) _ (tProd _ _ s (tRel 0) (tInd f _ []))) =>
+    prop_sort sA && prop_sort s && type_sort l && ind_shaped False_shape decls f
+  | _ => false
+  end.
+
+(** [~ P], where [P] is [tRel 0]: Rocq's [not P] or [P -> False]. *)
+Definition is_not (decls : global_declarations) (t : term) : bool :=
+  match t with
+  | tApp _ _ a _ _ (tConst c _) (tRel 0) => type_sort a && const_shaped (not_shape decls) decls c
+  | tProd _ _ s (tRel 0) (tInd f _ []) => prop_sort s && ind_shaped False_shape decls f
+  | _ => false
+  end.
+
+(** [forall P : Prop, P \/ ~ P], admitted only when [em] is [true]. *)
+Definition classic_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort sP) (tInd o _ [tRel 0; N]) =>
+    prop_sort s1 && prop_sort sP && is_not decls N && ind_shaped or_shape decls o
+  | _ => false
+  end.
+
+Definition safe_axiom_type (em : bool) (decls : global_declarations) (T : term) : bool :=
   proof_irrelevance_type decls T || uip_type decls T || uip_refl_type decls T ||
-  streicher_k_type decls T || propext_type decls T || funext_type decls T.
+  streicher_k_type decls T || propext_type decls T || funext_type decls T ||
+  (em && classic_type decls T).
 
 (** Every axiom has a safe type, read in the declarations before it. *)
-Fixpoint safe_axioms_decls (decls : global_declarations) : Prop :=
+Fixpoint safe_axioms_decls (em : bool) (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
   | (_, ConstantDecl cb) :: rest =>
-    (cb.(cst_body) = None -> safe_axiom_type rest cb.(cst_type)) /\ safe_axioms_decls rest
-  | (_, InductiveDecl _) :: rest => safe_axioms_decls rest
+    (cb.(cst_body) = None -> safe_axiom_type em rest cb.(cst_type)) /\ safe_axioms_decls em rest
+  | (_, InductiveDecl _) :: rest => safe_axioms_decls em rest
   end.
 
-Definition safe_axioms (Σ : global_env) : Prop := safe_axioms_decls Σ.(declarations).
+Definition safe_axioms (Σ : global_env) : Prop := safe_axioms_decls false Σ.(declarations).
+
+(** Safe axioms, excluded middle included. *)
+Definition classical_safe_axioms (Σ : global_env) : Prop := safe_axioms_decls true Σ.(declarations).
 
 (** Inductive blocks that are variants: no constructor argument or index
     mentions the block, so no type is recursive and no two types of a block
@@ -310,3 +365,24 @@ Module Type ConsistencySig.
     Σ ;;; [] |- t : tInd ind u args -> False.
 
 End ConsistencySig.
+
+Module Type ConsistencyEMSig.
+
+  Axiom sprop_consistency : forall (Σ : global_env_ext) na t,
+    @wf_ext sprop_checker_flags Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    @typing sprop_checker_flags Σ []
+      t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) ->
+    False.
+
+  Axiom prop_consistency : forall (Σ : global_env_ext) na t,
+    @wf_ext prop_checker_flags Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    @typing prop_checker_flags Σ []
+      t (tProd na (Sort.super sProp) sProp (tSort sProp) (tRel 0)) ->
+    False.
+
+  Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
+    wf_ext Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
+    Σ ;;; [] |- t : tInd ind u args -> False.
+
+End ConsistencyEMSig.
