@@ -627,6 +627,14 @@ val eqb_aname : aname -> aname -> bool
 
 val eqb_meta : (aname * int) list -> (aname * int) list -> bool
 
+val eqb_dirpath : ident list -> ident list -> bool
+
+val eqb_modpath : modpath -> modpath -> bool
+
+val eqb_kn : kername -> kername -> bool
+
+val eqb_ind : inductive -> inductive -> bool
+
 val eqb_latom : latom -> latom -> bool
 
 val akey : latom -> kername
@@ -711,6 +719,14 @@ val st_empty : lstate
 
 val st_leaf : lstate -> leaf -> lstate
 
+val memo_hit : ('a1 -> 'a1 -> bool) -> 'a1 option -> 'a1 -> bool
+
+val st_leaves :
+  ((inductive * int) * Instance.t) option -> (inductive * bool) option ->
+  leaf list -> lstate -> lstate
+
+val st_fold : leaf list -> lstate -> lstate
+
 val leaf_atoms : leaf list -> latom list
 
 type lists = { l_atoms : latom list;
@@ -718,6 +734,17 @@ type lists = { l_atoms : latom list;
                l_inds : (inductive * bool) list;
                l_insts : (Instance.t * int option) list;
                l_projs : projection list }
+
+type lindex = { ix_atoms : latom index;
+                ix_ctors : ((inductive * int) * Instance.t) index;
+                ix_inds : (inductive * bool) index;
+                ix_insts : (Instance.t * int option) index;
+                ix_projs : projection index }
+
+val lindex_of : lists -> lindex
+
+val ix_has :
+  ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> bool
 
 val find_or :
   ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int -> int
@@ -808,7 +835,7 @@ type lazy_prog = { lp_goal : T.term; lp_lists : lists; lp_tb : tables;
                    lp_rd : readings; lp_mr : mreadings; lp_ng : int;
                    lp_F : flags; lp_body : (int -> T.term option);
                    lp_gcode : (int -> il); lp_glob : (int -> il);
-                   lp_code : il; lp_ok : bool }
+                   lp_code : il; lp_ok : bool; lp_ix : lindex }
 
 val lazy_flags : (int -> T.term option) -> flags
 

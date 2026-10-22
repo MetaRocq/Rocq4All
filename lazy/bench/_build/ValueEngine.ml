@@ -198,7 +198,7 @@ let vclosure p _UU03a3_ _UU0393_ lvl goals =
     fold_right (fun t0 acc ->
       leaves_acc lvl (Obj.magic _UU03a3_) 0 (Obj.magic t0) acc) [] goals
   in
-  let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
+  let s0 = { cs_seen = aset_empty; cs_out = []; cs_stack = ((None,
     (child_atoms ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
   in
   if cs_done s0

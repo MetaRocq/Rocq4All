@@ -117,6 +117,49 @@ let rec eqb_meta m m' =
          ((&&) (eqb_aname na na') ((fun (n : int) (m : int) -> n = m) r r'))
          (eqb_meta m0 m'0))
 
+(** val eqb_dirpath : ident list -> ident list -> bool **)
+
+let rec eqb_dirpath d d' =
+  match d with
+  | [] -> (match d' with
+           | [] -> true
+           | _ :: _ -> false)
+  | x :: d0 ->
+    (match d' with
+     | [] -> false
+     | y :: d'0 -> (&&) (String.eqb x y) (eqb_dirpath d0 d'0))
+
+(** val eqb_modpath : modpath -> modpath -> bool **)
+
+let rec eqb_modpath mp mp' =
+  match mp with
+  | MPfile dp ->
+    (match mp' with
+     | MPfile dp' -> eqb_dirpath dp dp'
+     | _ -> false)
+  | MPbound (dp, id, k) ->
+    (match mp' with
+     | MPbound (dp', id', k') ->
+       (&&)
+         ((&&) (String.eqb id id') ((fun (n : int) (m : int) -> n = m) k k'))
+         (eqb_dirpath dp dp')
+     | _ -> false)
+  | MPdot (mp0, id) ->
+    (match mp' with
+     | MPdot (mp'0, id') -> (&&) (String.eqb id id') (eqb_modpath mp0 mp'0)
+     | _ -> false)
+
+(** val eqb_kn : kername -> kername -> bool **)
+
+let eqb_kn kn kn' =
+  (&&) (String.eqb (snd kn) (snd kn')) (eqb_modpath (fst kn) (fst kn'))
+
+(** val eqb_ind : inductive -> inductive -> bool **)
+
+let eqb_ind i i' =
+  (&&) ((fun (n : int) (m : int) -> n = m) i.inductive_ind i'.inductive_ind)
+    (eqb_kn i.inductive_mind i'.inductive_mind)
+
 (** val eqb_latom : latom -> latom -> bool **)
 
 let eqb_latom a b =
@@ -132,14 +175,12 @@ let eqb_latom a b =
   | AConst (c, u) ->
     (match b with
      | AConst (c', u') ->
-       (&&) (Kername.reflect_kername c c')
-         (reflect_list Universe.reflect_eq u u')
+       (&&) (eqb_kn c c') (reflect_list Universe.reflect_eq u u')
      | _ -> false)
   | AInd (i, u) ->
     (match b with
      | AInd (i', u') ->
-       (&&) (reflect_eq_inductive i i')
-         (reflect_list Universe.reflect_eq u u')
+       (&&) (eqb_ind i i') (reflect_list Universe.reflect_eq u u')
      | _ -> false)
   | ACofix (m, i) ->
     (match b with
@@ -456,9 +497,7 @@ let eq_ctor x y =
   let (i, k) = p in
   let (p0, u') = y in
   let (i', k') = p0 in
-  (&&)
-    ((&&) (reflect_eq_inductive i i')
-      ((fun (n : int) (m : int) -> n = m) k k'))
+  (&&) ((&&) ((fun (n : int) (m : int) -> n = m) k k') (eqb_ind i i'))
     (reflect_list Universe.reflect_eq u u')
 
 (** val ikey : (inductive * bool) -> kername **)
@@ -469,7 +508,7 @@ let ikey x =
 (** val eq_ind : (inductive * bool) -> (inductive * bool) -> bool **)
 
 let eq_ind x y =
-  (&&) (reflect_eq_inductive (fst x) (fst y)) (Bool.eqb (snd x) (snd y))
+  (&&) (Bool.eqb (snd x) (snd y)) (eqb_ind (fst x) (fst y))
 
 (** val ukey : (Instance.t * int option) -> kername **)
 
@@ -502,8 +541,11 @@ let pkey p =
 
 (** val eq_proj : projection -> projection -> bool **)
 
-let eq_proj =
-  reflect_eq_projection
+let eq_proj p q =
+  (&&)
+    ((&&) ((fun (n : int) (m : int) -> n = m) p.proj_arg q.proj_arg)
+      ((fun (n : int) (m : int) -> n = m) p.proj_npars q.proj_npars))
+    (eqb_ind p.proj_ind q.proj_ind)
 
 type lstate = { st_ctors : (((inductive * int) * Instance.t)
                            list * ((inductive * int) * Instance.t) aset);
@@ -516,9 +558,8 @@ type lstate = { st_ctors : (((inductive * int) * Instance.t)
 (** val st_empty : lstate **)
 
 let st_empty =
-  { st_ctors = ([], EnvMap.EnvMap.empty); st_inds = ([],
-    EnvMap.EnvMap.empty); st_insts = ([], EnvMap.EnvMap.empty); st_projs =
-    ([], EnvMap.EnvMap.empty); st_bad = false }
+  { st_ctors = ([], aset_empty); st_inds = ([], aset_empty); st_insts = ([],
+    aset_empty); st_projs = ([], aset_empty); st_bad = false }
 
 (** val st_leaf : lstate -> leaf -> lstate **)
 
@@ -542,6 +583,37 @@ let st_leaf s = function
   { st_ctors = s.st_ctors; st_inds = s.st_inds; st_insts = s.st_insts;
     st_projs = s.st_projs; st_bad = true }
 
+(** val memo_hit : ('a1 -> 'a1 -> bool) -> 'a1 option -> 'a1 -> bool **)
+
+let memo_hit eqa m x =
+  match m with
+  | Some y -> eqa y x
+  | None -> false
+
+(** val st_leaves :
+    ((inductive * int) * Instance.t) option -> (inductive * bool) option ->
+    leaf list -> lstate -> lstate **)
+
+let rec st_leaves mc mi ls s =
+  match ls with
+  | [] -> s
+  | l :: ls' ->
+    (match l with
+     | Lctor (i, k, u) ->
+       if memo_hit eq_ctor mc ((i, k), u)
+       then st_leaves mc mi ls' s
+       else st_leaves (Some ((i, k), u)) mi ls' (st_leaf s (Lctor (i, k, u)))
+     | Lind (i, b) ->
+       if memo_hit eq_ind mi (i, b)
+       then st_leaves mc mi ls' s
+       else st_leaves mc (Some (i, b)) ls' (st_leaf s (Lind (i, b)))
+     | _ -> st_leaves mc mi ls' (st_leaf s l))
+
+(** val st_fold : leaf list -> lstate -> lstate **)
+
+let st_fold ls s =
+  st_leaves None None ls s
+
 (** val leaf_atoms : leaf list -> latom list **)
 
 let leaf_atoms ls =
@@ -554,6 +626,27 @@ type lists = { l_atoms : latom list;
                l_inds : (inductive * bool) list;
                l_insts : (Instance.t * int option) list;
                l_projs : projection list }
+
+type lindex = { ix_atoms : latom index;
+                ix_ctors : ((inductive * int) * Instance.t) index;
+                ix_inds : (inductive * bool) index;
+                ix_insts : (Instance.t * int option) index;
+                ix_projs : projection index }
+
+(** val lindex_of : lists -> lindex **)
+
+let lindex_of ls =
+  { ix_atoms = (idx_of akey ls.l_atoms); ix_ctors = (idx_of ckey ls.l_ctors);
+    ix_inds = (idx_of ikey ls.l_inds); ix_insts = (idx_of ukey ls.l_insts);
+    ix_projs = (idx_of pkey ls.l_projs) }
+
+(** val ix_has :
+    ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> bool **)
+
+let ix_has key eqa m x =
+  match idx_find key eqa m x with
+  | Some _ -> true
+  | None -> false
 
 (** val find_or :
     ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int -> int **)
@@ -973,7 +1066,7 @@ let closure_step _UU03a3_ _UU0393_ lvl s =
             let ls = atom_leaves _UU03a3_ lvl c b in
             { cs_seen = (aset_add akey c s.cs_seen); cs_out = s.cs_out;
             cs_stack = (((Some (c, b)), (atom_kids _UU03a3_ c ls)) :: ((fr,
-            cs) :: rest)); cs_st = (fold_left st_leaf ls s.cs_st) })
+            cs) :: rest)); cs_st = (st_fold ls s.cs_st) })
 
 (** val iter_until : ('a1 -> bool) -> ('a1 -> 'a1) -> int -> 'a1 -> 'a1 **)
 
@@ -1018,8 +1111,8 @@ let rec closure_iter done0 f n s =
 
 let closure n _UU03a3_ _UU0393_ lvl t0 =
   let ls = leaves_acc lvl _UU03a3_ 0 t0 [] in
-  let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
-    (leaf_kids ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
+  let s0 = { cs_seen = aset_empty; cs_out = []; cs_stack = ((None,
+    (leaf_kids ls)) :: []); cs_st = (st_fold ls st_empty) }
   in
   if cs_done s0
   then s0
@@ -1029,7 +1122,7 @@ type lazy_prog = { lp_goal : T.term; lp_lists : lists; lp_tb : tables;
                    lp_rd : readings; lp_mr : mreadings; lp_ng : int;
                    lp_F : flags; lp_body : (int -> T.term option);
                    lp_gcode : (int -> il); lp_glob : (int -> il);
-                   lp_code : il; lp_ok : bool }
+                   lp_code : il; lp_ok : bool; lp_ix : lindex }
 
 (** val lazy_flags : (int -> T.term option) -> flags **)
 
@@ -1091,7 +1184,8 @@ let mk_lazy_prog n _UU03a3_ _UU0393_ _UU03c0_ t0 =
   { lp_goal = t0; lp_lists = ls; lp_tb = tb; lp_rd = rd; lp_mr =
   (lazy_mreadings _UU03a3_ ls rd); lp_ng = ng; lp_F = (lazy_flags body);
   lp_body = body; lp_gcode = gcode; lp_glob = (fun g -> strip (gcode g));
-  lp_code = code; lp_ok = (lazy_checks s.st_bad (cs_done c) ng code gcl) }
+  lp_code = code; lp_ok = (lazy_checks s.st_bad (cs_done c) ng code gcl);
+  lp_ix = (lindex_of ls) }
 
 (** val lazy_front :
     int -> E.global_declarations -> E.context -> T.term -> lazy_prog option **)

@@ -22,12 +22,17 @@ let arr_of l =
 let arr_get a n =
   PositiveMap.find (Stdlib.Int.succ n) a
 
-type 'a index = ('a * int) list EnvMap.EnvMap.t
+type 'a index = ('a * int) list IdentMap.t
 
-(** val bucket : 'a1 index -> kername -> ('a1 * int) list **)
+(** val idx_empty : 'a1 index **)
+
+let idx_empty =
+  IdentMap.empty
+
+(** val bucket : 'a1 index -> ident -> ('a1 * int) list **)
 
 let bucket m k =
-  match EnvMap.EnvMap.lookup k m with
+  match IdentMap.find k m with
   | Some b -> b
   | None -> []
 
@@ -37,14 +42,14 @@ let bucket m k =
 let rec idx_fill key m i = function
 | [] -> m
 | x :: l' ->
-  let k = key x in
-  idx_fill key (EnvMap.EnvMap.add k (app (bucket m k) ((x, i) :: [])) m)
+  let k = snd (key x) in
+  idx_fill key (IdentMap.add k (app (bucket m k) ((x, i) :: [])) m)
     (Stdlib.Int.succ i) l'
 
 (** val idx_of : ('a1 -> kername) -> 'a1 list -> 'a1 index **)
 
 let idx_of key l =
-  idx_fill key EnvMap.EnvMap.empty 0 l
+  idx_fill key idx_empty 0 l
 
 (** val bfind :
     ('a1 -> 'a1 -> bool) -> 'a1 -> ('a1 * int) list -> int option **)
@@ -57,24 +62,29 @@ let rec bfind eqa x = function
     ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 index -> 'a1 -> int option **)
 
 let idx_find key eqa m x =
-  bfind eqa x (bucket m (key x))
+  bfind eqa x (bucket m (snd (key x)))
 
-type 'a aset = 'a list EnvMap.EnvMap.t
+type 'a aset = 'a list IdentMap.t
+
+(** val aset_empty : 'a1 aset **)
+
+let aset_empty =
+  IdentMap.empty
 
 (** val aset_mem :
     ('a1 -> kername) -> ('a1 -> 'a1 -> bool) -> 'a1 -> 'a1 aset -> bool **)
 
 let aset_mem key eqa x s =
-  match EnvMap.EnvMap.lookup (key x) s with
+  match IdentMap.find (snd (key x)) s with
   | Some b -> existsb (eqa x) b
   | None -> false
 
 (** val aset_add : ('a1 -> kername) -> 'a1 -> 'a1 aset -> 'a1 aset **)
 
 let aset_add key x s =
-  let k = key x in
-  EnvMap.EnvMap.add k
-    (x :: (match EnvMap.EnvMap.lookup k s with
+  let k = snd (key x) in
+  IdentMap.add k
+    (x :: (match IdentMap.find k s with
            | Some b -> b
            | None -> []))
     s

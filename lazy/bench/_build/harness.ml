@@ -260,4 +260,19 @@ let () =
       let v = ref None in
       for _ = 1 to int_of_string n do v := run_side side p fuel st done;
       print_endline (verdict !v)
-  | _ -> prerr_endline "usage: harness list | harness run ROW SIDE [REPS] | harness prof ROW SIDE N"; exit 2
+  | [_; "profload"; row; side; n] ->
+      (* for perf (WP-KP): N loads only (vlazy / veager's load), no run *)
+      let p = try List.assoc row rows with Not_found -> failwith ("unknown row " ^ row) in
+      let fuel = match p.BenchProblems.pb_fuel with Some f -> f | None -> default_fuel in
+      let load () = match side with
+        | "vlazy" -> BenchAll.vb_load_lazy p fuel <> None
+        | "veager" -> BenchAll.vb_load_eager p fuel <> None
+        | _ -> failwith "profload: vlazy or veager" in
+      let ok = ref 0 in
+      for _ = 1 to int_of_string n do
+        match BenchAll.value_pre p fuel with
+        | Some _ -> ()
+        | None -> if load () then incr ok
+      done;
+      Printf.printf "loaded %d\n" !ok
+  | _ -> prerr_endline "usage: harness list | harness run ROW SIDE [REPS] | harness prof ROW SIDE N | harness profload ROW SIDE N"; exit 2

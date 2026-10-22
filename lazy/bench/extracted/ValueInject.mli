@@ -8,7 +8,7 @@ open Nat0
 open ValueInstance
 open ValueView
 
-val memb_at : lists -> int -> leaf -> bool
+val memb_at : lazy_prog -> int -> leaf -> bool
 
 val icode : vprog -> int -> int -> term -> il
 
