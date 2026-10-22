@@ -2204,7 +2204,9 @@ and evaluation with a chosen budget.
 The corresponding term entry points are
 `infer_template_annotations_unbounded` and
 `check_template_annotations_unbounded`. Both are proved defined for erasures
-of well-typed PCUIC terms under the core `GuardCheckerCorrect` specification. A definedness proof is propositional and is erased by extraction;
+of well-typed PCUIC terms under the hypothesis `GuardCheckerCorrect` (the two
+annotation laws, see below; it has no instance, and our guard does not satisfy
+it). A definedness proof is propositional and is erased by extraction;
 it does not provide a computational fuel value. Unsupported or invalid input
 may leave the partial search undefined, rather than produce a rejection.
 
@@ -2744,16 +2746,27 @@ eliminated into arbitrary Type-valued data.
 [`TemplateInductiveCompleteness.v`](TemplateInductiveCompleteness.v) now proves
 `check_inductive_at_typed_complete`: a typed, translated singleton block with
 completed elimination permission succeeds at every sufficiently large fuel.
-It requires the core `GuardCheckerCorrect` specification, alongside the
+It takes the annotation laws `GuardCheckerCorrect` as a hypothesis, alongside the
 usual well-formedness, normalization, injectivity and resource assumptions.
 `check_inductive_at_complete_from_fixed_arities` provides the corresponding
 result for an already fixed arity certificate.
 
-[`PCUICGuardCondition.v`](../../pcuic/theories/PCUICGuardCondition.v) includes
-two annotation-invariance fields in `GuardCheckerCorrect`:
+The guard specification is split in two classes. `GuardCoreCorrect`
+([`PCUICGuardCorrectSpec.v`](../../pcuic/theories/PCUICGuardCorrectSpec.v):
+lookup agreement, arities environment, context cumulativity) is what the
+metatheory uses; it has a proved instance,
+`PCUICGuardCorrectProofs.GuardCorrect.guard_core_correct`.
+[`PCUICGuardCondition.v`](../../pcuic/theories/PCUICGuardCondition.v) defines
+`GuardCheckerCorrect` as upstream's two annotation-invariance laws only:
 `guard_term_reannotation` and `guard_environment_reannotation`. Acceptance must
 survive equal computational skeletons of recursive definitions and global
-lookup agreement modulo declaration skeletons. The syntax-only views live in
+lookup agreement modulo declaration skeletons. `GuardCheckerCorrect` is not an
+axiom and has no instance: the annotation-recovery completeness results take
+it as a hypothesis. The recursor-shaped guard of `PCUICGuardSpec.v` does not
+satisfy it (it reads the sorts of a fixpoint's products and compares annotated
+parameters and indices); [`PCUICStructuralGuardTests.v`](PCUICStructuralGuardTests.v)
+proves `guard_annotation_laws_fail : GuardCheckerCorrect -> False`, so these
+completeness results are vacuous for this guard. The syntax-only views live in
 [`PCUICAnnotationSkeleton.v`](../../pcuic/theories/Syntax/PCUICAnnotationSkeleton.v),
 so the core specification does not depend on SafeChecker.
 
@@ -2766,9 +2779,9 @@ sorts. `guard_annotation_checks` combines the core annotation law with context
 transport and proved syntactic-check transport.
 
 The separate `GuardAnnotationInvariant` class has been removed. Recovery APIs
-use `GuardCheckerCorrect`, whose existing `guard_checking_correct` postulate now
-supplies the stronger specification. There is no new standalone axiom; verifying
-a concrete guard requires proving these fields as well as the existing laws.
+take `GuardCheckerCorrect` as a hypothesis; there is no `guard_checking_correct`
+postulate and no standalone axiom for it. Discharging these hypotheses would
+require an annotation-independent guard.
 The temporary unchecked backend still uses `TemplateQuoteCheck.assumed_guarded`
 to justify its always-accepting decision procedure. Annotation transport no
 longer relies on that backend assumption. `PCUICUncheckedGuardAnnotations.v`
