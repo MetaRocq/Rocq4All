@@ -12,6 +12,7 @@ open Kernames
 open LazyIndex
 open List0
 open ListDef
+open MRList
 open MROption
 open MRString
 open Nat0
@@ -770,6 +771,163 @@ let atom_body _UU03a3_ _UU0393_ = function
    | None -> None)
 | _ -> None
 
+(** val ctx_dterms : int -> E.context -> (int * T.term) list **)
+
+let rec ctx_dterms np = function
+| [] -> []
+| d :: ctx' ->
+  app
+    (match B.decl_body (Obj.magic d) with
+     | Some b -> (((+) (length ctx') np), b) :: []
+     | None -> [])
+    ((((+) (length ctx') np),
+    (B.decl_type (Obj.magic d))) :: (ctx_dterms np ctx'))
+
+(** val ind_dterms :
+    E.mutual_inductive_body -> E.one_inductive_body -> (int * T.term) list **)
+
+let ind_dterms md id =
+  let nb = length (E.ind_bodies md) in
+  let np = length (E.ind_params md) in
+  (0,
+  (Obj.magic E.ind_type id)) :: (app (ctx_dterms 0 (E.ind_params md))
+                                  (app (ctx_dterms np (E.ind_indices id))
+                                    (app
+                                      (concat
+                                        (map (fun cd -> (nb,
+                                          (Obj.magic E.cstr_type cd)) :: 
+                                          (app
+                                            (ctx_dterms ((+) nb np)
+                                              (E.cstr_args cd))
+                                            (map (fun t0 ->
+                                              (((+) ((+) nb np)
+                                                 (length (E.cstr_args cd))),
+                                              (Obj.magic t0)))
+                                              (E.cstr_indices cd))))
+                                          (E.ind_ctors id)))
+                                      (map (fun pd -> ((Stdlib.Int.succ
+                                        (E.ind_npars md)),
+                                        (Obj.magic E.proj_type pd)))
+                                        (E.ind_projs id)))))
+
+(** val sib_atoms :
+    E.mutual_inductive_body -> inductive -> Instance.t -> latom list **)
+
+let sib_atoms md i u =
+  map (fun k -> AInd ({ inductive_mind = i.inductive_mind; inductive_ind =
+    k }, u)) (seq 0 (length (E.ind_bodies md)))
+
+(** val ind_marks :
+    E.mutual_inductive_body -> inductive -> Instance.t ->
+    E.one_inductive_body -> leaf list **)
+
+let ind_marks md i u id =
+  (Lind (i, false)) :: ((Lind (i, true)) :: ((Linst (u, None)) :: ((Linst (u,
+    (Some
+    (length (E.ind_indices id))))) :: (app
+                                        (concat
+                                          (mapi (fun k _ -> (Lctor (i, k,
+                                            u)) :: ((Lind (i, false)) :: []))
+                                            (E.ind_ctors id)))
+                                        (concat
+                                          (mapi (fun k _ -> (Lproj
+                                            { proj_ind = i; proj_npars =
+                                            (E.ind_npars md); proj_arg =
+                                            k }) :: ((Lind (i,
+                                            false)) :: [])) (E.ind_projs id)))))))
+
+(** val atom_dterms :
+    E.global_declarations -> latom -> (int * T.term) list **)
+
+let atom_dterms _UU03a3_ = function
+| AConst (c, u) ->
+  (match lz_lookup _UU03a3_ c with
+   | Some g ->
+     (match g with
+      | E.ConstantDecl cb ->
+        (0,
+          (subst_instance T.subst_instance_constr u (Obj.magic E.cst_type cb))) :: []
+      | E.InductiveDecl _ -> [])
+   | None -> [])
+| AInd (i, u) ->
+  (match lz_inductive _UU03a3_ i with
+   | Some p ->
+     let (md, id) = p in
+     map (fun x -> ((fst x),
+       (subst_instance T.subst_instance_constr u (snd x)))) (ind_dterms md id)
+   | None -> [])
+| _ -> []
+
+(** val atom_marks : E.global_declarations -> latom -> leaf list **)
+
+let atom_marks _UU03a3_ = function
+| AInd (i, u) ->
+  (match lz_inductive _UU03a3_ i with
+   | Some p -> let (md, id) = p in ind_marks md i u id
+   | None -> [])
+| _ -> []
+
+(** val type_leaf : leaf -> bool **)
+
+let type_leaf = function
+| Latom a -> (match a with
+              | AHyp _ -> false
+              | _ -> true)
+| Lbad -> false
+| _ -> true
+
+(** val atom_type_leaves :
+    (int -> T.term -> leaf list) -> E.global_declarations -> latom -> leaf
+    list **)
+
+let atom_type_leaves f _UU03a3_ a =
+  filter type_leaf
+    (app (atom_marks _UU03a3_ a)
+      (concat (map (fun x -> f (fst x) (snd x)) (atom_dterms _UU03a3_ a))))
+
+(** val leaf_inds : leaf list -> latom list **)
+
+let rec leaf_inds = function
+| [] -> []
+| l :: ls' ->
+  (match l with
+   | Lctor (i, _, u) -> (AInd (i, u)) :: (leaf_inds ls')
+   | Lind (i, _) ->
+     (match ls' with
+      | [] -> leaf_inds ls'
+      | l0 :: ls'0 ->
+        (match l0 with
+         | Linst (u, _) -> (AInd (i, u)) :: (leaf_inds ls'0)
+         | _ -> leaf_inds ls'))
+   | Lproj p -> (AInd (p.proj_ind, [])) :: (leaf_inds ls')
+   | _ -> leaf_inds ls')
+
+(** val leaf_kids : leaf list -> latom list **)
+
+let leaf_kids ls =
+  app (leaf_atoms ls) (leaf_inds ls)
+
+(** val same_mind : kername -> latom -> bool **)
+
+let same_mind m = function
+| AInd (i, _) -> Kername.reflect_kername i.inductive_mind m
+| _ -> false
+
+(** val atom_kids :
+    E.global_declarations -> latom -> leaf list -> latom list **)
+
+let atom_kids _UU03a3_ a ls =
+  match a with
+  | AInd (i, u) ->
+    (match lz_inductive _UU03a3_ i with
+     | Some p ->
+       let (md, _) = p in
+       app (sib_atoms md i u)
+         (filter (fun c -> negb (same_mind i.inductive_mind c))
+           (leaf_kids ls))
+     | None -> leaf_kids ls)
+  | _ -> leaf_kids ls
+
 type cstate = { cs_seen : latom aset; cs_out : (latom * T.term option) list;
                 cs_stack : ((latom * T.term option) option * latom list) list;
                 cs_st : lstate }
@@ -781,12 +939,16 @@ let cs_done s =
   | [] -> true
   | _ :: _ -> false
 
-(** val body_leaves :
-    E.global_declarations -> int -> T.term option -> leaf list **)
+(** val atom_leaves :
+    E.global_declarations -> int -> latom -> T.term option -> leaf list **)
 
-let body_leaves _UU03a3_ lvl = function
-| Some v -> leaves_acc lvl _UU03a3_ 0 v []
-| None -> []
+let atom_leaves _UU03a3_ lvl c b =
+  let tl =
+    atom_type_leaves (fun d t0 -> leaves_acc lvl _UU03a3_ d t0 []) _UU03a3_ c
+  in
+  (match b with
+   | Some v -> leaves_acc lvl _UU03a3_ 0 v tl
+   | None -> tl)
 
 (** val closure_step :
     E.global_declarations -> E.context -> int -> cstate -> cstate **)
@@ -808,9 +970,9 @@ let closure_step _UU03a3_ _UU0393_ lvl s =
        then { cs_seen = s.cs_seen; cs_out = s.cs_out; cs_stack = ((fr,
               cs) :: rest); cs_st = s.cs_st }
        else let b = atom_body _UU03a3_ _UU0393_ c in
-            let ls = body_leaves _UU03a3_ lvl b in
+            let ls = atom_leaves _UU03a3_ lvl c b in
             { cs_seen = (aset_add akey c s.cs_seen); cs_out = s.cs_out;
-            cs_stack = (((Some (c, b)), (leaf_atoms ls)) :: ((fr,
+            cs_stack = (((Some (c, b)), (atom_kids _UU03a3_ c ls)) :: ((fr,
             cs) :: rest)); cs_st = (fold_left st_leaf ls s.cs_st) })
 
 (** val iter_until : ('a1 -> bool) -> ('a1 -> 'a1) -> int -> 'a1 -> 'a1 **)
@@ -857,7 +1019,7 @@ let rec closure_iter done0 f n s =
 let closure n _UU03a3_ _UU0393_ lvl t0 =
   let ls = leaves_acc lvl _UU03a3_ 0 t0 [] in
   let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
-    (leaf_atoms ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
+    (leaf_kids ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
   in
   if cs_done s0
   then s0

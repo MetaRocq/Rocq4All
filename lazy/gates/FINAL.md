@@ -136,6 +136,21 @@ Members used, by group:
   with an `HCase` head or an `FFix`/`FCase None` frame (D3); `vcompare` at a
   type whose δ-on weak head has a non-plain view (D5).  On the rebased branch
   the singleton step also answers "stuck" on a non-proof field, as the base does.
+- **The LIMIT this list missed: `inject` on an unloaded leaf** (WP-FFix,
+  2026-10-22).  `inject` answers `None` on a term with a leaf outside the
+  program's tables (`ValueSpec.v` VL0b, the run-time check, spec-permitted),
+  and the verified front end's closure loaded the goal's leaves and the δ
+  bodies only, not the DECLARED TYPES the driver injects (the constructor
+  telescope of `vneutral`, constants' types, fields, indices, predicate
+  contexts, projection types).  That was the `None` of map200, A1, A2, A3,
+  B1, guarded_fix_* (attributed to the `FFix` LIMIT since V1) and B3 (veager),
+  and likely of the pipeline's fallbacks.  **Lifted** on `lv-V7-decl`
+  (WP-FFix.md): `LazyFront.closure` loads the declared types of every atom
+  it reaches, as the prototype's `vclosure`.  What remains of it: hypothesis
+  atoms and declined leaves inside a declared type are not loaded (a
+  declared type is closed; a declined construct makes that type's `inject`
+  decline, as before), nor an inductive's own block at another universe
+  instance; no bench row is known to hit either.
 - unified-import after 203f5fd71 (9269d55a1 and its ancestors).
 - LazyValueM is complete (lv-V3L), so nothing of it is missing.
 
