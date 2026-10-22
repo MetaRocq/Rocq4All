@@ -201,6 +201,19 @@ Example forall_P_P_not_covered :
   check_prop forall_P_P_env = false /\ check_classical forall_P_P_env = false.
 Proof. vm_compute. split; reflexivity. Qed.
 
+(** ** Without a guard, nothing is covered
+
+    The theorem is about the recursor-shaped guard: at flags without a guard
+    ([GuardNone]) the checker accepts non-terminating fixpoints, and
+    [checked_consistentb] answers [false] whatever the resources and the
+    environment. *)
+Example unguarded_not_covered (res : elaboration_resources unguarded_prop_checker_flags) raw :
+  checked_consistentb res raw = false /\ checked_classical_consistentb res raw = false.
+Proof.
+  unfold checked_consistentb, checked_classical_consistentb.
+  split; destruct check_template_environment_bounded; reflexivity.
+Qed.
+
 (** ** SProp mode *)
 
 Example nat_rect_sprop_ok : checked_consistentb quoted_resources (declare_levels q_nat_rect.1) = true.

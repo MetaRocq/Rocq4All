@@ -928,14 +928,14 @@ Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Ty
     (forall obs (bf : block_facts Σ mfix obs),
        fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)).
 
-Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+Lemma sound_in_fix {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   fix_blocks (Σ, φ) (genv_of Σ.(declarations)) ->
   (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof.
-  intros hm wf0 e hfb. apply model_sound_pty.
+  intros hm wf0 e hfb. apply (model_sound_pty hgs).
   - apply genv_of_ok.
   - intros c cb u v γ hc hu hv. destruct (em_type _ hm φ c cb u v γ hc hu hv) as [h]. exact h.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
@@ -964,9 +964,9 @@ Proof.
     destruct (em_field_prop _ hm ind mdecl idecl cdecl _ pv bs hd hne hk hv' hpv hf hbl hbs j hj hjs) as [h].
     exact h.
   - intros Γ mfix hp. have hh := hfb Γ mfix hp.
-    apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
+    apply (fix_ok_block hgs (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
       intros obs bf;
-      exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
+      exact (block_hyps_of hgs (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
                (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
                   match em_indices Σ φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
                   | box h => h end)
@@ -1016,32 +1016,32 @@ Proof.
 Qed.
 
 (** The blocks of fixpoints pass the checks, given K7 and K8. *)
-Lemma fix_blocks_of_checks {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
+Lemma fix_blocks_of_checks {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) :
   kernel_fix_checks Σ.1 -> fix_blocks Σ g.
 Proof.
   intros hk Γ mfix hp obs bf.
-  destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
+  destruct (fix_guard_obligations hgs Σ Γ mfix hp.2.1) as [obs' ho].
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
 
 (** Soundness, given K7 and K8; the kernel checks them
     ([kernel_fix_checks_ok]), hence [sound_in]. *)
-Lemma sound_in_checked {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+Lemma sound_in_checked {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) -> kernel_fix_checks Σ ->
   (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof.
   intros hm wf0 e hk.
-  exact (sound_in_fix Σ φ Σ0 hm wf0 e (fix_blocks_of_checks (Σ, φ) _ hk)).
+  exact (sound_in_fix hgs Σ φ Σ0 hm wf0 e (fix_blocks_of_checks hgs (Σ, φ) _ hk)).
 Qed.
 
-Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
+Lemma sound_in {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
   (forall Γ t T, (Σ, φ) ;;; Γ |- t : T -> Pty (Σ, φ) (genv_of Σ.(declarations)) Γ t T) ×
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
-Proof. intros hm wf0 e. exact (sound_in_checked Σ φ Σ0 hm wf0 e (kernel_fix_checks_ok Σ)). Qed.
+Proof. intros hm wf0 e. exact (sound_in_checked hgs Σ φ Σ0 hm wf0 e (kernel_fix_checks_ok Σ)). Qed.
 
 Lemma neq_negb (x y : kername) : x <> y -> negb (y == x).
 Proof. intros h. destruct (eqb_spec y x); [congruence|reflexivity]. Qed.
@@ -1747,7 +1747,7 @@ Proof.
 Qed.
 
 (** The arities of a block, which its constructors are checked against. *)
-Lemma block_ok_arities {cf : checker_flags} univs retro kn mdecl rest :
+Lemma block_ok_arities {cf : checker_flags} (hgs : guard_mode = GuardStructural) univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) ->
   env_model (mk_global_env univs rest retro) ->
   on_udecl univs mdecl.(ind_universes) ->
@@ -1755,7 +1755,7 @@ Lemma block_ok_arities {cf : checker_flags} univs retro kn mdecl rest :
   block_ok (mk_global_env univs rest retro) kn (arities_decl mdecl).
 Proof.
   intros wfr IH hud hoi.
-  destruct (sound_in _ (ind_universes mdecl) _ IH wfr eq_refl) as [snd _].
+  destruct (sound_in hgs _ (ind_universes mdecl) _ IH wfr eq_refl) as [snd _].
   have hp := wfl_tclosed _ _ snd _ (onParams hoi).
   split.
   - exact hud.
@@ -1831,7 +1831,7 @@ Qed.
 Definition gAr (rest : global_declarations) kn mdecl (X : vfam) : genv :=
   gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl X.
 
-Lemma arities_rec_sound {cf : checker_flags} univs retro kn mdecl rest φ (X : vfam) :
+Lemma arities_rec_sound {cf : checker_flags} (hgs : guard_mode = GuardStructural) univs retro kn mdecl rest φ (X : vfam) :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   env_model (mk_global_env univs rest retro) ->
   env_model (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro) ->
@@ -1935,7 +1935,7 @@ Proof.
       destruct (em_single_args _ IH ind m idecl s cdecl _ pv bs hd' hip hs hel hk hv' hpv hfr hbl hbr)
         as [h].
       exact h. }
-  apply model_sound_pty.
+  apply (model_sound_pty hgs).
   - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi).
   - intros c cb u v γ hc hu hv.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate|].
@@ -2012,7 +2012,7 @@ Proof.
       destruct (em_field_prop _ IH ind m idecl cdecl _ pv bs hd' hne hk hv' hpv hfr hbl hbr j hj hjs) as [h].
       exact h.
   - intros Γ mfix hp. have hh := hfb Γ mfix hp.
-    apply (fix_ok_block (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi));
+    apply (fix_ok_block hgs (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi));
       [exact hctorA|exact (em_closed _ hma)|exact hbranchA| |exact (em_single_ctors _ hma)|exact hsingle_argsA
       |exact (em_uniq _ hma)| |exact hp|].
     * intros ind m idecl u v args x hd hinf hx.
@@ -2035,7 +2035,7 @@ Proof.
          rw (hgi {| inductive_mind := kn'; inductive_ind := j |} u v a hne) in hx.
          destruct (em_rec _ IH kn' m u v P hdm' hu hs' j a x hx) as [h]. exact h.
     * intros obs bf.
-      refine (block_hyps_of (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi)
+      refine (block_hyps_of hgs (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi)
                 (em_closed _ hma) (em_uniq _ hma) (em_recarg _ hma) _
                 (fun ind m idecl u v args x hd hinf hx => fstS (hsubA ind m idecl u v args x hd hinf hx))
                 (em_idxcl _ hma) Γ mfix obs bf hp (hh obs bf)).

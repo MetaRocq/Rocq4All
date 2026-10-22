@@ -32,12 +32,16 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     the same holds with excluded middle among the axioms
     ([ConsistencyEMSig]).
 
-    The statement depends on the guard condition of fixpoints: it is about
-    the recursor-shaped guard, that is, the obligations [guard_obligations]
-    that [type_Fix] asks of a block of fixpoints are those of
-    [PCUICFixShape] ([guard_obligations_spec]), where the body of every
-    definition is a minor premise of the recursor of the inductive type it
-    recurses on. *)
+    The statement depends on the guard condition of fixpoints, which the
+    flag [guard_mode] of [checker_flags] selects: it is about the
+    recursor-shaped guard [GuardStructural], the mode of
+    [sprop_checker_flags] and [prop_checker_flags], whose obligations
+    [guard_obligations] that [type_Fix] asks of a block of fixpoints are
+    those of [PCUICFixShape] ([guard_obligations_structural]), where the
+    body of every definition is a minor premise of the recursor of the
+    inductive type it recurses on.  [empty_inductive], stated for all flags,
+    assumes this mode: without a guard ([GuardNone]) the kernel accepts
+    [(fix f (n : nat) : False := f n) 0]. *)
 
 (** ** Safe axioms
 
@@ -414,6 +418,7 @@ Module Type ConsistencySig.
     False.
 
   Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
+    guard_mode = GuardStructural ->
     wf_ext Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
     declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
     Σ ;;; [] |- t : tInd ind u args -> False.
@@ -435,6 +440,7 @@ Module Type ConsistencyEMSig.
     False.
 
   Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
+    guard_mode = GuardStructural ->
     wf_ext Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
     declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
     Σ ;;; [] |- t : tInd ind u args -> False.

@@ -74,7 +74,7 @@ Lemma type_sort_false s : type_sort s -> Sort.is_propositional s = false.
 Proof. unfold type_sort. now destruct (Sort.is_propositional s). Qed.
 
 Section Axioms.
-Context {cf : checker_flags} (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr).
+Context {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σr : global_env) (hm : env_model Σr) (wfr : wf Σr).
 Local Notation g := (genv_of Σr.(declarations)).
 
 Lemma ind_shaped_inv shape ind :
@@ -116,7 +116,7 @@ Proof.
   intros ht hv hγ.
   destruct (@inversion_tInd _ (Σr, φ) wfr _ _ _ _ _ ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|]. split; [exact hu|].
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  destruct (sound_in hgs Σr φ Σr hm wfr eq_refl) as [snd _].
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)
                      Γ args (List.rev (ind_telescope mdecl idecl u))).
   { eapply ctx_inst_impl; [exact hinst|]. intros t U h. exact (h, snd _ _ _ h). }
@@ -417,7 +417,7 @@ Lemma streicher_k_valid φ T s :
 Proof.
   intros h hty v hv. unfold streicher_k_type in h. dmatch h.
   cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
-  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  destruct (sound_in hgs Σr φ Σr hm wfr eq_refl) as [snd _].
   apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
   apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros P hP hγ3 ht3.

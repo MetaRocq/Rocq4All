@@ -943,13 +943,13 @@ Proof.
 Qed.
 
 Section Prems.
-  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv).
 
   (** A guarded block is recursor-shaped. *)
   Lemma fix_guard_obligations Γ mfix :
     fix_guard Σ Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
   Proof.
-    intros h. apply (Guard.guard_spec Fix Σ Γ mfix) in h. revert h. unfold GuardDef.structural_guard.
+    intros h. apply (guard_structural hgs Fix Σ Γ mfix) in h. revert h. unfold GuardDef.structural_guard.
     destruct (FixShape.fix_obligations Σ.1 mfix) as [obs|] eqn:e; [intros _; exists obs; exact e|intros h; discriminate].
   Qed.
 
@@ -960,7 +960,7 @@ Section Prems.
     All (fun ob => ((Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
                    ((Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho. rw (guard_obligations_structural hgs) in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [h1 h2]. exact (tpx_tp Σ g h1, tpx_tp Σ g h2).
   Qed.
 
@@ -969,7 +969,7 @@ Section Prems.
     fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
     All (fun ob => PabsT Σ g Γ (ob_lambda ob)) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho. rw (guard_obligations_structural hgs) in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
     eapply All_impl; [exact hobs|]. intros ob [[_ [_ [h _]]] _]. exact h.
   Qed.
 
@@ -1060,7 +1060,7 @@ Record block_hyps {cf : checker_flags} (Σ : global_env_ext) (g : genv) (Γ : co
 
 (** ** Blocks into propositions have unique solutions *)
 
-Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+Theorem fix_ok_prop_block {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
   (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -1078,7 +1078,7 @@ Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) 
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh. destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs ho].
+  intros hp hh. destruct (fix_guard_obligations hgs Σ Γ mfix hp.2.1) as [obs ho].
   have bf := fix_obligations_facts _ _ _ ho.
   destruct (hh obs bf) as [bh hprop].
   set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).
@@ -1089,7 +1089,7 @@ Proof.
   exact (fix_ok_prop Σ g hg hctor hclosed mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) obs
            (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf) Δf hfixed
            (bh_Pf _ _ _ _ _ _ _ bh) (bh_u0 _ _ _ _ _ _ _ bh) (bh_pars _ _ _ _ _ _ _ bh) (bh_u0len _ _ _ _ _ _ _ bh)
-           (bh_recarg _ _ _ _ _ _ _ bh) hprop v γ (fix_prems_obligations Σ g Γ mfix obs hp ho v γ hv hγ)
+           (bh_recarg _ _ _ _ _ _ _ bh) hprop v γ (fix_prems_obligations hgs Σ g Γ mfix obs hp ho v γ hv hγ)
            (fun P hs => hrec _ _ _ _ P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf)) (bh_u0len _ _ _ _ _ _ _ bh) hs)
            (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
            (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).

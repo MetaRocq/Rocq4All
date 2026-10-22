@@ -108,17 +108,18 @@ Module CheckedConsistencyTemplate (Z : IZFU).
 Module Import CC := CheckedConsistency.CheckedConsistency Z.
 
 Theorem checked_raw_no_forall_P_P {cf : checker_flags} (res : elaboration_resources cf) raw result :
+  guard_mode = GuardStructural ->
   check_template_environment_bounded res raw = Some result ->
   only_supportedb result.π1 -> safe_axiomsb result.π1 ->
   forall kn rc na s, In (kn, Ast.Env.ConstantDecl rc) raw.(Ast.Env.declarations) ->
   Sort.is_propositional s = true ->
   rc.(Ast.Env.cst_type) = Ast.tProd na (Ast.tSort s) (Ast.tRel 0) -> False.
 Proof.
-  intros hc hov hna kn rc na s hin hs hty.
+  intros hgs hc hov hna kn rc na s hin hs hty.
   destruct (checked_constant raw result kn rc hin) as [cb [hin' [had]]].
   rw hty in had.
   destruct (trans_forall_inv _ _ _ (adapt_forall_inv _ _ _ had)) as [sA [sB hcb]].
-  exact (proj1 (checked_env_consistent res raw result hc hov hna) kn cb na sA sB s hin' hs hcb).
+  exact (proj1 (checked_env_consistent res raw result hgs hc hov hna) kn cb na sA sB s hin' hs hcb).
 Qed.
 
 Corollary checked_consistentb_raw {cf : checker_flags} (res : elaboration_resources cf) raw :
@@ -129,8 +130,8 @@ Corollary checked_consistentb_raw {cf : checker_flags} (res : elaboration_resour
 Proof.
   unfold checked_consistentb.
   destruct (check_template_environment_bounded res raw) as [result|] eqn:hc; [|discriminate].
-  intros h. apply andb_and in h as [hov hna].
-  exact (checked_raw_no_forall_P_P res raw result hc hov hna).
+  intros h. apply andb_and in h as [h hna]. apply andb_and in h as [hgs hov].
+  exact (checked_raw_no_forall_P_P res raw result (structural_guardb_spec hgs) hc hov hna).
 Qed.
 
 End CheckedConsistencyTemplate.
