@@ -270,7 +270,8 @@ after `lp_ok` (no positional change for the others).
   directive).  Per `S` of a numeral the load still does four lookups:
   the memoised fold's test, the closure's seen-test of the `AInd nat`
   kid (`leaf_inds`), and `tb_ctor` in the translation TWICE.
-- **Finding for B/C (not this branch's files): the goal is translated
+- **Finding for B/C (not this branch's files; done on lv-INT by 7bca02285,
+  integration part 1): the goal is translated
   twice at load.**  `VGInstance.vload` builds the program with
   `reduce_front` (whose `mk_lazy_prog` translates the goal into
   `lp_code`, lazy policy, used by `lazy_checks`' `iscoped` and the
@@ -713,7 +714,7 @@ the load is unchanged (item 1, branch A).  Run targets: met on mul100, fact8, ch
 13.0 vs 12.  Load and total targets: not met anywhere but church_exp's total; the load is the front end
 (item 1) plus, before 7bca02285, the double goal translation (−21–24 % of the load, above).
 
-### Not done here
+### Not done here (done in part 2 below)
 
 - **lv-KP-A not merged.**  The coordinator asked (mid-task) to merge lv-KP-A (5f2097b4d) after C and B;
   the `git merge` was refused by the session's permission check (the original task said not to merge A),
@@ -723,4 +724,114 @@ the load is unchanged (item 1, branch A).  Run targets: met on mul100, fact8, ch
   re-prove C's `memb0_at` (VGDecl.v, ValueDecl.v) from A's `memb_at P …` via `LazyFront.ix_has`,
   `LazyFrontFacts.ix_has_of`, `memb_at_eq`; then the acceptance above again (probe, tests ×3, counts,
   bench with A's GC default) and the plan's table with medians.
-- The §4 attribution redo (type-directed overhead, names ≤ 3 %): after A.
+- The §4 attribution redo (type-directed overhead, names ≤ 3 %): after A (part 2).
+
+## Integration, part 2 (`lv-INT`): A merged (item 7)
+
+Executor: Opus, 2026-10-22.  Worktree `../Rocq4All-v7`, switch plazy-dev, `-j8`.  Nothing pushed.
+
+### Commits
+
+| commit | content |
+|---|---|
+| 2fc6f18d0 | merge of lv-KP-A (5f2097b4d): conflicts only in this file (add/add; order now A, B, C, integration) and the generated `_build/harness` (A's, regenerated in 3fc854ee0).  Auto-merged and checked: `LazyFront.v` (A's `lindex`/`lp_ix`/`st_fold`/`eqb_*` on top of the declared-types closure; `lp_ix`, `lp_ix_eq` appended after `lp_ok`, so `mk_lazy_prog` and the `vload` change's `goal_codes … (lp_code P0)` are untouched), `LazyFrontFacts.v` (C's `mr_shape` in the `cbn` list of `fo_mr_shape`'s proof kept), `VGInject.v`/`ValueInject.v` (A's `memb_at P0`), `pipeline/{Driver.v,main.ml}` (A's GC policy) |
+| f5a63bbcf | C's `memb0_at` (VGDecl.v, ValueDecl.v) against A's `memb_at`: now `memb0 (lp_lists P0) l = true -> memb_at P0 k l = true`, proved by `rewrite memb_at_eq` and the old case split on `memb_at_lists`.  Its one use (`dc_use_mk`) unchanged.  Nothing else broke |
+| 3fc854ee0 | bench extraction and harness regenerated (`EnvMap` extracted again: C's `ValueDeclCache` uses it; A had dropped it) |
+| this commit | this section; `bench/results/kp-int2-*`; `perf/tools/kp_int2_buckets.py` |
+
+C's cache name map (`EnvMap` in ValueDeclCache.v) was left as is (A's note: it could move to `LazyIndex.index`);
+it is built once per program and does not show in the profiles below.
+
+### Acceptance (at f5a63bbcf; bench at 3fc854ee0)
+
+- `lazy/` clean build (`make clean; make mrproper`, regenerated `_RocqProject`/`Makefile.rocq`, `make -j8`):
+  exit 0, 3:08 wall, 3.09 GB max RSS.  `make -C pipeline clean all`: exit 0.
+- No `Admitted`; `Axiom`/`Parameter` added since lv-V67: ValueSpec.v's v6.15 module-type fields only.
+  No extraction directive changed; no fuel added.  `lazy/il2` diff against lv-V67: C's 3a + 4 only
+  (ILLazyMachine, ILLazyMono, ILLazySound, ILLazyTerm, ILMachine; 33+/17−).
+- **Print Assumptions** (the int probe, part 1's): raw output **byte-identical** to part 1's (36 ×8, 40 ×4, 41 ×6).
+- **`make -C pipeline test`**: 0 failures for old, lazy, eager, three runs each; all nine outputs (timings
+  stripped) identical to each other and to part 1's.
+- **Fallbacks** (instrumented `ValueElaboration.ml`, as part 1, all 63 inputs): lazy and eager 161 accepted,
+  0 rejected, 0 fallbacks, 0 `declsT = None`; per-input counts identical to part 1's.
+- **Verdicts**: every bench row × {vlazy, veager} (106 pairs, single runs, timeout 60 s;
+  `results/kp-int2-allrows-{int1,after}.tsv`): identical before (1270a34b4) and after (88 true, 10 false,
+  7 none, 1 timeout; = A's item-1 sweep).  Every verdict of the tables below `true` on all three binaries.
+
+### Bench (`results/kp-int2-main.tsv`, `kp-int2-extra.tsv`)
+
+Protocol (`results/kp-int2-bench.sh`): one process per measurement (`harness run ROW SIDE 1`: a warm-up
+run, then one timed run after `Gc.full_major`), interleaved per row over repetition × binary × side;
+binaries: lv-V67 (ac36bf976's committed harness), part 1 (1270a34b4's), part 2 (3fc854ee0); GC Rocq's
+policy for all three (A's default; `ROCQGC=1` for the two older ones).  Five rows: medians of 5; the
+others: single runs.  1-min load average 2.9–3.8 (32 threads, shared).  ms, load / run / total.
+
+Plan §4 targets (kernel = REPORT-rocq-kernel.md §2, CONV−REFL):
+
+| row | kernel | vlazy | veager | evalue-on | run ≤ | total ≤ | load ≤ |
+|---|---|---|---|---|---|---|---|
+| mul100 | 4 | 2.49 / 5.47 / 7.96 | 2.48 / 5.35 / 7.83 | 2.96 / 6.94 / 9.91 | 6 ✓ | 8 ✓ (just) | 4 ✓ |
+| fact8 | 20 | 9.86 / 25.0 / 34.7 | 9.93 / 24.8 / 34.9 | 11.5 / 30.4 / 42.1 | 30 ✓ | 40 ✓ | 16 ✓ |
+| church_exp | 18 | 4.01 / 17.9 / 22.1 | 4.07 / 15.8 / 19.9 | 4.88 / 19.2 / 24.1 | 27 ✓ | 36 ✓ | 7.5 ✓ |
+| shared_let | 8 | 4.92 / 12.6 / 17.7 | 4.89 / 12.8 / 17.7 | 5.89 / 15.6 / 21.5 | 12 ✗ (12.6–12.8) | 16 ✗ (17.7) | 8 ✓ |
+| A1_fin_proofs | 5 | 2.94 / 7.02 / 9.95 | 2.92 / 6.83 / 9.77 | 3.31 / 8.65 / 11.9 | 7.5 ✓ | 10 ✓ (just) | 3 ✓ (just) |
+
+Against the kernel (vlazy / veager): run 1.37 / 1.34x (mul100), 1.25 / 1.24x (fact8), 0.99 / 0.88x
+(church_exp), 1.58 / 1.60x (shared_let), 1.40 / 1.37x (A1); total 2.0, 1.7, 1.2 / 1.1, 2.2, 2.0x.
+Load targets: met everywhere (A's item 1 + the `vload` single translation).  Run targets: met but
+shared_let (5–7 % over).  Total targets: met but shared_let; mul100 and A1 within 0.5 % of the bound.
+
+Against lv-V67 and part 1 (vlazy, same session; veager alike):
+
+| row | lv-V67 | part 1 (C + B + vload) | part 2 (+ A) | total part 2 / lv-V67 |
+|---|---|---|---|---|
+| mul100 | 8.04 / 8.82 / 16.9 | 6.33 / 5.78 / 12.0 | 2.49 / 5.47 / 7.96 | 0.47 |
+| fact8 | 32.4 / 42.8 / 74.6 | 25.0 / 27.0 / 52.5 | 9.86 / 25.0 / 34.7 | 0.46 |
+| church_exp | 13.5 / 25.0 / 38.4 | 10.5 / 18.6 / 29.3 | 4.01 / 17.9 / 22.1 | 0.57 |
+| shared_let | 16.3 / 20.1 / 36.6 | 12.7 / 13.4 / 26.3 | 4.92 / 12.6 / 17.7 | 0.48 |
+| A1_fin_proofs | 5.92 / 14.2 / 20.1 | 4.71 / 7.25 / 12.0 | 2.94 / 7.02 / 9.95 | 0.50 |
+| D_pfilter | 0.43 / 5.14 / 5.57 | 0.40 / 4.68 / 5.08 | 0.39 / 4.73 / 5.12 | 0.92 |
+| E2_tauto | 0.24 / 0.42 / 0.66 | 0.30 / 0.43 / 0.73 | 0.22 / 0.38 / 0.60 | 0.91 |
+| kchain20k | 11.4 / 8.78 / 20.2 | 8.96 / 8.20 / 17.2 | 4.51 / 7.93 / 12.4 | 0.62 |
+| A2_fin_proj | 1.47 / 3.70 / 5.17 | 1.17 / 2.13 / 3.30 | 0.78 / 2.16 / 2.95 | 0.57 |
+| B1_search_proofs | 4.75 / 11.5 / 16.2 | 3.77 / 5.33 / 9.10 | 2.27 / 5.20 / 7.47 | 0.46 |
+| map200 | 6.87 / 12.2 / 19.1 | 5.37 / 6.67 / 12.0 | 3.20 / 6.80 / 10.0 | 0.52 |
+| fold200 | 15.3 / 485 / 500 | 11.7 / 429 / 440 | 5.17 / 428 / 434 | 0.87 |
+
+A's merge moves the load only (−55 to −62 % on the numeral rows, −38 % on A1), as expected: item 1 is a
+load-side change, and the run is within noise of part 1.  evalue-on (the prototype) is now slower than
+vlazy/veager on every main row (its load does not have the single goal translation; its run lacks B/C).
+
+### Attribution (§4 redone; perf on `harness prof ROW vlazy 100`, ROCQGC default)
+
+`perf record -F 4000 --call-graph dwarf,65528`; samples bucketed by `perf/tools/kp_int2_buckets.py`:
+the nearest frame from the leaf that belongs to a bucket decides (load: `vload`/`LazyFront`/`LazyIndex`
+proper, not the tables' closures called at run time; decl: `VGDecl`/`ValueDecl*`/`VGInject`/`vdecl_ind`/
+`vtele`; machine: `VGWhnf`/`ValueOrigin.vwhnf`/`IL*`/unfolding; driver: the rest of `ValueDriverBlock`
+and `VGView`); GC = leaf in the OCaml runtime's collector.  The driver recursion is deeper than the
+dwarf window, so a frame-based load/run split is not possible; the bucket split recovers the load
+(2.3 ms on mul100 vs 2.5 measured).  `prof` runs the iterations back to back without `Gc.full_major`,
+so its GC share (and its run, 7.7 vs 5.5 ms) is higher than the bench's.  ms per iteration:
+
+| row | load | machine | driver (view/spine, compare loop) | type-directed (decl, telescope, inject) | GC | other |
+|---|---|---|---|---|---|---|
+| mul100 | 2.23 | 2.87 | 1.96 | 1.08 | 1.43 | 0.43 |
+| A1_fin_proofs | 2.50 | 3.77 | 2.45 | 1.87 | 1.15 | 0.50 |
+
+Report §4 (lv-V7f1, mul100): machine 3.5 vs CClosure 2.4; type-directed 2.7; rest of driver 1.7 vs the
+kernel's loop 0.7.  Now on mul100: machine 2.9 (1.2x CClosure), type-directed 1.1 (plan: ≤ 0.3 ✗),
+driver 2.0 (2.8x the kernel's loop).  Names: name-equality leaves are 0.0 % of the run on mul100 and
+0.1 % on A1 (plan ≤ 3 % ✓); in the load they are still 59 % (mul100: `Bytestring.eq` 26 %,
+`eqb_dirpath` 7 %, `eq_ctor` 5 %, …) and 36 % (A1).
+
+Where the remaining gap to the kernel is (mul100 total 7.96 vs 4; A1 9.95 vs 5):
+1. **The load** (2.5 / 2.9 ms; the kernel has none): name equalities (one full-name walk per successful
+   lookup; strings, no hash-consing), the closure (`st_leaves`, `iter_until`, `closure_step`,
+   `leaf_inds`), translation (`tr`, `lv`, `map`), and on A1 `FMapPositive.find` (23 % of A1's load:
+   the positive-trie tables `tb_*_of`/`mr_shape` read by the translation).
+2. **The comparison layer**: driver 2.0 + type-directed 1.1 ms on mul100 vs the kernel's 0.7 ms loop
+   (`VGView.vspine` is the top driver leaf, 4–5 % of the run; `VGDecl.dentry_of` 2–4 %, itself mostly
+   `FMapPositive.find` on A1: the declaration cache is a positive map).
+3. **The machine** (2.9 / 3.8 ms vs CClosure's 2.4 / 2.7): `ILLazyMachine.eval0` 8–9 % self; positive-map
+   reads (`mr_shape`, `tb_*_of`, `gget`) on every constructor/case/δ.  The binary-index WP (A's step 0b
+   decision) and int-indexed tables address the positive-map reads in all three.
