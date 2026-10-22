@@ -292,7 +292,7 @@ Lemma vtele_ctor P Γ w i k u K : vctx_ok declarations P Γ -> VGView.vview P w 
     (TemplateConversion.template_constructor declarations i k).
 Proof.
   intros Hc E. decls. destruct (handle_ctor P w i k u K E) as (r & Ehd & Er).
-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. cbn [de_tel].
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. de_simpl.
   destruct (TemplateConversion.template_constructor _ i k) as [[md cd]|]; reflexivity.
 Qed.
 
@@ -301,7 +301,7 @@ Lemma vtele_ind P Γ w i u K : vctx_ok declarations P Γ -> VGView.vview P w = (
     (TemplateConversion.template_inductive declarations i).
 Proof.
   intros Hc E. decls. atom_case E.
-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_tel].
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; reflexivity.
 Qed.
 
@@ -314,7 +314,7 @@ Lemma vtele_rec P Γ w i u K : vctx_ok declarations P Γ -> VGView.vview P w = (
     end.
 Proof.
   intros Hc E. decls. atom_case E.
-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_rec].
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; [|reflexivity].
   destruct (nth_error id.(Ast.Env.ind_ctors) 0); reflexivity.
 Qed.
@@ -340,7 +340,7 @@ Lemma vdinject_const P Γ w c u K cb d env : vctx_ok declarations P Γ -> VGView
   vdinject P (DConstTy w) 0 d env = VGInject.vinject P d env (subst_instance u cb.(Ast.Env.cst_type)).
 Proof.
   intros Hc E El. decls. atom_case E.
-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_ty].
+  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
   rewrite El. apply dc_use_mk.
 Qed.
 
@@ -350,7 +350,7 @@ Lemma vdinject_proj P Γ w i u K md id p pd d env : vctx_ok declarations P Γ ->
   vdinject P (DProjTy w p) 0 d env = VGInject.vinject P d env (subst_instance u pd.(Ast.Env.proj_type)).
 Proof.
   intros Hc E Ei Ep. decls. atom_case E.
-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_projs].
+  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
   rewrite Ei, nth_error_map, Ep. cbn. apply dc_use_mk.
 Qed.
 

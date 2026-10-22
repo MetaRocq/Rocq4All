@@ -75,13 +75,13 @@ let goal_codes ts code =
 let vload delta n d _UU0393_ ts =
   match reduce_front n (Obj.magic d) _UU0393_ (Obj.magic goal_of ts) with
   | Some p0 ->
-    let p = { vp_P = p0; vp_decls = d; vp_ctx = _UU0393_; vp_fuel = n;
-      vp_goal = (goal_of ts); vp_delta = delta; vp_Gon =
-      (vlink p0.lp_F n p0); vp_G =
-      (vlink (if delta then p0.lp_F else nodelta p0.lp_F) n p0); vp_dc =
+    let p =
+      let g = vlink (if delta then p0.lp_F else nodelta p0.lp_F) n p0 in
+      { vp_P = p0; vp_decls = d; vp_ctx = _UU0393_; vp_fuel = n; vp_goal =
+      (goal_of ts); vp_delta = delta; vp_Gon = (vlink p0.lp_F n p0); vp_G =
+      g; vp_dc =
       (dc_build (Obj.magic d) p0
-        (vsusp0 (if delta then p0.lp_F else nodelta p0.lp_F) p0.lp_mr n
-          (vlink (if delta then p0.lp_F else nodelta p0.lp_F) n p0))) }
+        (vsusp0 (if delta then p0.lp_F else nodelta p0.lp_F) p0.lp_mr n g)) }
     in
     Some (p, (map (vsthunk p) (goal_codes ts p0.lp_code)))
   | None -> None

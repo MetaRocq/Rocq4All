@@ -89,11 +89,14 @@ Record vprog : Type := mkvprog' {
     program and shared by all operations (il2's [g_val], the kernel's
     [ref_value_cache]), where each operation used to link a fresh table.
     [vp_G_eq] (erased) pins it ([vp_G_vF]). *)
-Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl
-  (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0) eq_refl
+(** WP-KP review 3.1: the table at the machine flags is linked once ([let G])
+    and shared by [vp_G] and the declaration cache's suspensions, so the
+    cache's declared types unfold constants in [vp_G]'s δ memo (one table
+    per program, the kernel's one [Table]); the [eq_refl]s hold by ζ. *)
+Notation mkvprog P0 d Γ n g delta := (let G := vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0 in
+  mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl G eq_refl
   (ValueDeclCache.dc_build d P0
-     (vsusp0 (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) n
-        (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0))) eq_refl).
+     (vsusp0 (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) n G)) eq_refl).
 
 (** The machine flags of a program: the source program's flags, δ off
     when [vp_delta] is false. *)

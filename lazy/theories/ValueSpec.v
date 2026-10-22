@@ -230,7 +230,8 @@
       design (`rocq-conv/kernel/il2proto.ml`, 0.48–1.18x of Rocq's kernel)
       is the executable model.
 
-    v6.15 (WP-KP item 2; equational only, no [holds]/[decode] change):
+    v6.15 (WP-KP item 2; equations plus one implication, [decl_handle];
+    no [holds]/[decode] change):
     DECLARATION VIEWS on values.  Per constructor layer the driver read
     the declaration by name ([template_lookup]: a list scan comparing
     kernel names), rebuilt the declared telescope

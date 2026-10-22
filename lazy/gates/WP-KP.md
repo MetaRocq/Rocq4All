@@ -373,6 +373,10 @@ instance's favour, none weaker for the driver):
 
 ### Measurements (int bench, `ROCQGC=1`, `harness run ROW SIDE 5`, medians, single session, load average 8–12)
 
+**Superseded** (historical only): this branch lacked fix 1 / fix 2b / lv-V7-decl and A's item 1, so
+its load column (e.g. fact8 ≈ 5300 ms) is the old front end's.  The current numbers are integration
+part 2's §4 table (below) and the review section at the end of this file.
+
 The base has neither fix 1 nor fix 2b, so the load column is the old front
 end (around 330 ms on mul100); only the run column measures B.  church_exp
 `vlazy` times out (more than 60–120 s) both before and after; this is pre-existing.
@@ -730,6 +734,29 @@ the load is unchanged (item 1, branch A).  Run targets: met on mul100, fact8, ch
 
 Executor: Opus, 2026-10-22.  Worktree `../Rocq4All-v7`, switch plazy-dev, `-j8`.  Nothing pushed.
 
+### Acceptance status (plan §4; the one place; coordinator decision 2026-10-22)
+
+Against the plan's §4 targets (medians of part 2's table below, kernel = REPORT-rocq-kernel.md §2):
+
+- **Met.**  Load ≤ 0.55x baseline on all five rows (mul100 2.5 ≤ 4, fact8 9.9 ≤ 16, church_exp 4.0 ≤ 7.5,
+  shared_let 4.9 ≤ 8, A1 2.94 ≤ 3).  Run ≤ 1.5x kernel on mul100, fact8, church_exp, A1.  Total ≤ 2x kernel on
+  fact8 and church_exp.  Names ≤ 3 % of the RUN (0.0 % mul100, 0.1 % A1).  Verdicts, `Print Assumptions`
+  (36 / 40 / 41), `make test`, fallback counts, `lazy/il2` diff, no `Admitted`, no new directive.
+- **At the bound.**  mul100 total 7.96 ≤ 8 and A1 total 9.95 ≤ 10 (A1 load 2.94 ≤ 3) in part 2's session
+  (load average 2.9–3.8); the reviewer measured just over at a higher machine load (8.25 / 10.05 at 6.4),
+  and so did the review-fix session below (≈ 8.0–8.6 / 10.0–10.7 at 5–7).
+- **Not met.**  shared_let: run 12.6 (1.58x the kernel's 8; bound 1.5x = 12), total 17.7 (2.2x; bound 2x = 16).
+  Type-directed overhead on mul100 1.08 ms (plan ≤ 0.3).  Names in the LOAD 48–59 % of the load samples
+  (item 1's target ≤ 25 %).
+
+**Decision (coordinator): accepted as is.**  The residual is carried forward, not fixed in WP-KP:
+- WP-GIDX (binary/int indices): the positive-map reads (`FMapPositive.find` in `tb_*_of`, `mr_shape`,
+  `gget`, the declaration cache) in the load, the machine and the comparison layer;
+- named follow-ups: KP-L (lazy translation, the load) and KP-S (a session across problems); `vproj`, the
+  v6.16 spec operation of B's open item 3 (the projections' re-injection in `vprojs`/`FProj`);
+- hash-consed names (the names' share of the load) would need an extraction directive: out of scope.
+- Nothing is planned yet for the comparison layer's driver cost (2.0 ms vs the kernel's 0.7 ms loop on mul100).
+
 ### Commits
 
 | commit | content |
@@ -835,3 +862,320 @@ Where the remaining gap to the kernel is (mul100 total 7.96 vs 4; A1 9.95 vs 5):
 3. **The machine** (2.9 / 3.8 ms vs CClosure's 2.4 / 2.7): `ILLazyMachine.eval0` 8–9 % self; positive-map
    reads (`mr_shape`, `tb_*_of`, `gget`) on every constructor/case/δ.  The binary-index WP (A's step 0b
    decision) and int-indexed tables address the positive-map reads in all three.
+
+## Review applied (`WP-KP-review.md`, Fable, accept with changes) — `lv-INT`
+
+Executor: Opus, 2026-10-22.  Worktree `../Rocq4All-v7`, switch plazy-dev, `-j8`.  Nothing pushed.
+
+### Commits
+
+| commit | content |
+|---|---|
+| 85f2da533 | cherry-pick of the review (lv-KP-review bea2e7868) |
+| 7aa971db2 | 3.1 (one link table per program), 3.4 (per-field entries, first version), nits 4.2/4.3; extraction, harness |
+| 752b8a315 | 3.4 refined: `de_decl` a plain field; extraction, harness; `bench/results/kp-rev-*` |
+| this commit | 3.2/3.3 and nit 4.4: FINAL.md, VALUE_PLAN.md, RESULTS-value.md, this section, the acceptance status above, B's table marked superseded |
+
+### Changes
+
+- **3.1** `VGInstance.v`/`ValueInstance.v` `mkvprog` (a notation): `let G := vlink … in mkvprog' … G eq_refl
+  (dc_build … (vsusp0 … G)) eq_refl`.  The extracted `vload` links the table at the machine flags once and
+  passes it to both `vp_G` and the cache (checked in `extracted/VGInstance.ml`), so the declared types'
+  suspensions unfold constants in `vp_G`'s δ memo (one table per program).  The `eq_refl`s hold by ζ;
+  `vload_eq`, `vp_G_vF`, `vp_dc_eq` unchanged.  Ripple: `VGLoadTotal.v`/`ValueLoadTotal.v` `step_total`, where
+  `cbn [vp_P]` now ζ-reduces the goal but not the hypotheses `Ec`, `H2`, `Ecode`: `cbv zeta in …` (3 lines each).
+- **3.4** `ValueDeclCache.v`: `dentry`'s telescope and declared-type fields are one `Thunk` each (`de_tel_t`,
+  `de_rec_t`, `de_ty_t`, `de_projs_t`; readers `de_tel` … `de_projs` force them); the entry stays one thunk
+  per handle in `dc_build`.  **Deviation**: `de_decl` stays a plain field (computed when the entry is
+  forced): every use of an entry reads it (`vdecl_of`, the handle test, needs it to be `Some`), so a thunk
+  of its own only adds a force per read; measured, it was about half of the first version's extra
+  instructions (`kp-rev-perf.txt`).  `dentry_of_eq`, `dc_entry_build`, `de_tel_codes`, `de_rec_codes`
+  unchanged in statement; the five clause proofs of `VGDecl.v`/`ValueDecl.v` use `de_simpl` (a `cbn`
+  through the readers and `Thunk.force`/`delay`) in place of `cbn [de_tel]` etc.  No spec change.
+- **Nits.**  4.3: ValueSpec.v header ("equations plus one implication, `decl_handle`").  4.2: comment at
+  `vspine` (VGView.v, ValueView.v) that `vhandle`/`vhandle_spine` mirror it.  4.4: B's table marked
+  superseded.  4.1 (`dc_names_of` as `EnvMap`) and 4.5 (`CAMLRUNPARAM`) left as the review allows.
+
+### Acceptance (at 752b8a315)
+
+- `lazy/` build (`make -f Makefile.rocq -j8`): exit 0 (2:08 incremental, 3.09 GB max RSS);
+  `make -C pipeline clean all`: exit 0.  No `Admitted`; no `Axiom`/`Parameter`/`Extract` added (grep of the
+  diff); no fuel added (no new function takes or consumes fuel).
+- **Print Assumptions** (the int probe): raw output **byte-identical** to part 1's/part 2's (36 ×8, 40 ×4, 41 ×6).
+- **`make -C pipeline test`** ×3 for old, lazy, eager: 0 failures ×9; the nine outputs (timings stripped)
+  identical to each other and to part 2's.
+- **Fallbacks** (instrumented `ValueElaboration.ml`, all 63 inputs): lazy and eager 161 accepted, 0 rejected,
+  0 fallbacks, 0 `declsT = None`; per-input counts identical to part 2's.
+- **Verdicts**: all rows × {vlazy, veager} (`results/kp-rev-allrows-after.tsv`): (row, side, verdict) identical
+  to `kp-int2-allrows-after.tsv` (88 true, 10 false, 7 none, 1 timeout).
+
+### Load before / after (`results/kp-rev-load5.tsv`, `kp-rev-load21.tsv`; `kp-rev-bench.sh`: one process per measurement, interleaved, harness default GC, load average 5–7)
+
+before = 3fc854ee0's committed harness (= 3be80e92f's sources); after = 752b8a315.  ms, medians.
+
+| row | side | load, n = 5: before → after | load, n = 21: before → after |
+|---|---|---|---|
+| mul100 | vlazy | 2.54 → 2.61 | 2.51 → 2.61 |
+| mul100 | veager | 2.61 → 2.75 | 2.52 → 2.56 |
+| fact8 | vlazy | 9.91 → 10.31 | 10.37 → 10.44 |
+| fact8 | veager | 10.03 → 10.27 | 10.29 → 10.44 |
+| A1_fin_proofs | vlazy | 2.96 → 3.09 | 3.02 → 3.39 |
+| A1_fin_proofs | veager | 2.91 → 3.01 | 2.97 → 3.08 |
+
+The load is **unchanged**: counted per load (`harness profload ROW vlazy`, (N=201 − N=1)/200, `perf stat`),
+before → after: mul100 27.07M → 27.10M instructions (cycles 6.98M → 6.90M), fact8 110.11M → 110.12M
+(29.26M → 29.15M), A1 29.82M → 29.77M (8.57M → 8.58M).  The saved `tlink` is O(ng) lazy slots, below the
+resolution; the wall-clock differences above are the binaries' layout (next paragraph).
+
+**Run phase, and layout.**  The committed harness's run is 2–13 % slower than before's in the same session
+(e.g. fact8 vlazy 25.8 → 29.2 ms, n = 21), but its instruction count is +0.13 % on the whole process (fact8
+vlazy, 61 iterations: 36032M → 36080M; mul100 +0.06 %), and its `L1-icache-load-misses` are 24.0M against
+3.4–6.3M for every other build (`kp-rev-perf.txt`): an instruction-cache layout effect of this binary.  A
+build with the same semantics and another layout (`dplain`: the first version's extraction hand-edited to
+the final `de_decl`) runs 1.4–2.6 ms faster on fact8 than the committed one; the 3.1-only build (`fix1`,
+identical instruction count to before) is itself about 2 % more cycles than before, and before plus an unused
+function (`bpad`) 1–3.5 % fewer: the spread between builds is ±5 % with nothing changed on the hot path
+(`kp-rev-builds15.tsv`).  The real cost of 3.4 is the per-field forces: +0.2–0.4M instructions per
+iteration on mul100/shared_let (≈ 1 % of the run).  It buys that a head comparison on an entry whose
+telescopes are never read does not translate them, which no measured row exercises; kept as the review
+asked.  Comparisons of the run phase across harness builds should be read with this spread in mind
+(cycles or instructions, not single-session wall clock).
+
+### The exact hunks (for merging lv-INT into the WP-GIDX branches)
+
+Code files only (`git diff -U1 3be80e92f..752b8a315`); the comment-only hunks are ValueSpec.v:233, VGView.v:258,
+ValueView.v:254.  The bench `extracted/` and `_build/` are generated: regenerate after merging.
+
+```diff
+diff --git a/lazy/theories/VGDecl.v b/lazy/theories/VGDecl.v
+index 55e4b723b..3813a7957 100644
+--- a/lazy/theories/VGDecl.v
++++ b/lazy/theories/VGDecl.v
+@@ -293,3 +293,3 @@ Proof.
+   intros Hc E. decls. destruct (handle_ctor P w i k u K E) as (r & Ehd & Er).
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. cbn [de_tel].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. de_simpl.
+   destruct (TemplateConversion.template_constructor _ i k) as [[md cd]|]; reflexivity.
+@@ -302,3 +302,3 @@ Proof.
+   intros Hc E. decls. atom_case E.
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_tel].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; reflexivity.
+@@ -315,3 +315,3 @@ Proof.
+   intros Hc E. decls. atom_case E.
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_rec].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; [|reflexivity].
+@@ -341,3 +341,3 @@ Proof.
+   intros Hc E El. decls. atom_case E.
+-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_ty].
++  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   rewrite El. apply dc_use_mk.
+@@ -351,3 +351,3 @@ Proof.
+   intros Hc E Ei Ep. decls. atom_case E.
+-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_projs].
++  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   rewrite Ei, nth_error_map, Ep. cbn. apply dc_use_mk.
+diff --git a/lazy/theories/VGInstance.v b/lazy/theories/VGInstance.v
+index c818dd509..41e0aea55 100644
+--- a/lazy/theories/VGInstance.v
++++ b/lazy/theories/VGInstance.v
+@@ -91,7 +91,10 @@ Record vprog : Type := mkvprog' {
+     [vp_G_eq] (erased) pins it ([vp_G_vF]). *)
+-Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl
+-  (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0) eq_refl
++(** WP-KP review 3.1: the table at the machine flags is linked once ([let G])
++    and shared by [vp_G] and the declaration cache's suspensions, so the
++    cache's declared types unfold constants in [vp_G]'s δ memo (one table
++    per program, the kernel's one [Table]); the [eq_refl]s hold by ζ. *)
++Notation mkvprog P0 d Γ n g delta := (let G := vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0 in
++  mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl G eq_refl
+   (ValueDeclCache.dc_build d P0
+-     (vsusp0 (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) n
+-        (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0))) eq_refl).
++     (vsusp0 (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) n G)) eq_refl).
+ 
+diff --git a/lazy/theories/VGLoadTotal.v b/lazy/theories/VGLoadTotal.v
+index fe2f9326e..a4afbc204 100644
+--- a/lazy/theories/VGLoadTotal.v
++++ b/lazy/theories/VGLoadTotal.v
+@@ -173,9 +173,9 @@ Proof.
+     exists (S (Nat.max h2 n1)). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
+-    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map].
++    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. cbv zeta in Ec, H2 |- *. rewrite (Ec n ltac:(lia)). cbn [option_map].
+     assert (Ecode : LazyFront.trans_at declarations (vtbd (Pn n1) #|Γ|) lvl LazyFront.strict_policy 0 T1 = cn u1)
+       by (rewrite <- Eu1; reflexivity).
+-    rewrite Ecode. destruct (H2 n ltac:(lia)) as [Hb Hl].
++    cbv zeta in Ecode. rewrite Ecode. destruct (H2 n ltac:(lia)) as [Hb Hl].
+     cbv zeta. rewrite Hb. apply Hl. lia.
+   - exists (S n1). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
+-    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
++    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. cbv zeta in Ec |- *. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
+ Qed.
+diff --git a/lazy/theories/ValueDecl.v b/lazy/theories/ValueDecl.v
+index 7bff755a4..6f3d6ce41 100644
+--- a/lazy/theories/ValueDecl.v
++++ b/lazy/theories/ValueDecl.v
+@@ -293,3 +293,3 @@ Proof.
+   intros Hc E. decls. destruct (handle_ctor P w i k u K E) as (r & Ehd & Er).
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. cbn [de_tel].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. de_simpl.
+   destruct (TemplateConversion.template_constructor _ i k) as [[md cd]|]; reflexivity.
+@@ -302,3 +302,3 @@ Proof.
+   intros Hc E. decls. atom_case E.
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_tel].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; reflexivity.
+@@ -315,3 +315,3 @@ Proof.
+   intros Hc E. decls. atom_case E.
+-  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_rec].
++  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; [|reflexivity].
+@@ -341,3 +341,3 @@ Proof.
+   intros Hc E El. decls. atom_case E.
+-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_ty].
++  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   rewrite El. apply dc_use_mk.
+@@ -351,3 +351,3 @@ Proof.
+   intros Hc E Ei Ep. decls. atom_case E.
+-  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_projs].
++  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. de_simpl.
+   rewrite Ei, nth_error_map, Ep. cbn. apply dc_use_mk.
+diff --git a/lazy/theories/ValueDeclCache.v b/lazy/theories/ValueDeclCache.v
+index 0b1efb019..f60884c6a 100644
+--- a/lazy/theories/ValueDeclCache.v
++++ b/lazy/theories/ValueDeclCache.v
+@@ -13,3 +13,6 @@
+     ([Thunk.delay], the existing [Lazy.t] realisation, no new directive),
+-    forced on the entry's first use.  The program pins the cache to
++    forced on the entry's first use, and inside an entry one suspension
++    per telescope and declared-type field, so a handle test reads the
++    declaration without translating the telescopes
++    (WP-KP review 3.4).  The program pins the cache to
+     [dc_build] by an erased equation ([vp_dc_eq], the [vp_Gon] pattern),
+@@ -174,11 +177,31 @@ Definition dc_tel (decls : E.global_declarations) (P0 : lazy_prog) (susp : il ->
+ 
++(** WP-KP review 3.4: one suspension per telescope / declared-type
++    FIELD (forced on the field's first read), so a head comparison, which
++    reads [de_decl] only, does not compute the telescopes nor translate
++    their positions.  [de_decl] itself stays a plain field: every use of
++    an entry reads it (the handle test [vdecl_of] needs it to be [Some]),
++    so its own suspension would only add a force per read (measured:
++    about half of the per-field version's extra instructions on mul100
++    and shared_let).  The readers [de_tel] … [de_projs] force the field;
++    they are the old fields' values by conversion ([de_simpl]). *)
+ Record dentry : Type := mkdentry {
+-  de_decl  : option E.global_decl;             (** the declaration the head names *)
+-  de_tel   : option (E.context * list dcode);  (** constructor / inductive telescope *)
+-  de_rec   : option (E.context * list dcode);  (** the first constructor's telescope (record η) *)
+-  de_ty    : option dcode;                     (** a constant's declared type *)
+-  de_projs : list dcode                        (** a record's projection types *)
++  de_decl    : option E.global_decl;                                 (** the declaration the head names *)
++  de_tel_t   : Thunk.Thunk.thunk (option (E.context * list dcode));  (** constructor / inductive telescope *)
++  de_rec_t   : Thunk.Thunk.thunk (option (E.context * list dcode));  (** the first constructor's telescope (record η) *)
++  de_ty_t    : Thunk.Thunk.thunk (option dcode);                     (** a constant's declared type *)
++  de_projs_t : Thunk.Thunk.thunk (list dcode)                        (** a record's projection types *)
+ }.
+ 
+-Definition de_empty : dentry := mkdentry None None None None [].
++Definition de_tel (e : dentry) := Thunk.Thunk.force (de_tel_t e).
++Definition de_rec (e : dentry) := Thunk.Thunk.force (de_rec_t e).
++Definition de_ty (e : dentry) := Thunk.Thunk.force (de_ty_t e).
++Definition de_projs (e : dentry) := Thunk.Thunk.force (de_projs_t e).
++
++(** Reduces the readers of a constructed entry to the fields' values
++    (under binders too: the per-field suspensions nest). *)
++Ltac de_simpl := cbn [de_tel de_rec de_ty de_projs de_tel_t de_rec_t de_ty_t de_projs_t
++  Thunk.Thunk.force Thunk.Thunk.delay Thunk.Thunk.pure].
++
++Definition de_empty : dentry :=
++  mkdentry None (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure []).
+ 
+@@ -191,5 +214,6 @@ Definition mk_entry (decls : E.global_declarations) (P0 : lazy_prog) (susp : il
+       mkdentry (TemplateConversion.template_lookup decls (inductive_mind i))
+-        (option_map (fun '(md, cd) => tel_of (TemplateConversion.template_constructor_telescope i u md cd))
+-           (TemplateConversion.template_constructor decls i k))
+-        None None []
++        (Thunk.Thunk.delay (fun _ =>
++           option_map (fun '(md, cd) => tel_of (TemplateConversion.template_constructor_telescope i u md cd))
++             (TemplateConversion.template_constructor decls i k)))
++        (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure [])
+   | HdAtom g =>
+@@ -198,22 +222,27 @@ Definition mk_entry (decls : E.global_declarations) (P0 : lazy_prog) (susp : il
+           let D := TemplateConversion.template_lookup decls c in
+-          mkdentry D None None
+-            (match D with
+-             | Some (E.ConstantDecl cb) => Some (dc_mk decls P0 susp 0 (subst_instance u cb.(E.cst_type)))
+-             | _ => None
+-             end) []
++          mkdentry D (Thunk.Thunk.pure None) (Thunk.Thunk.pure None)
++            (Thunk.Thunk.delay (fun _ =>
++               match D with
++               | Some (E.ConstantDecl cb) => Some (dc_mk decls P0 susp 0 (subst_instance u cb.(E.cst_type)))
++               | _ => None
++               end)) (Thunk.Thunk.pure [])
+       | AInd i u =>
+-          let oi := TemplateConversion.template_inductive decls i in
++          let oi := Thunk.Thunk.delay (fun _ => TemplateConversion.template_inductive decls i) in
+           mkdentry (TemplateConversion.template_lookup decls (inductive_mind i))
+-            (option_map (fun '(md, id) => tel_of (TemplateConversion.template_inductive_telescope u md id)) oi)
+-            (match oi with
+-             | Some (md, id) => option_map (fun cd => tel_of (TemplateConversion.template_constructor_telescope i u md cd))
+-                                  (nth_error id.(E.ind_ctors) 0)
+-             | None => None
+-             end)
+-            None
+-            (match oi with
+-             | Some (md, id) => map (fun pd => dc_mk decls P0 susp (S md.(E.ind_npars)) (subst_instance u pd.(E.proj_type)))
+-                                  id.(E.ind_projs)
+-             | None => []
+-             end)
++            (Thunk.Thunk.delay (fun _ =>
++               option_map (fun '(md, id) => tel_of (TemplateConversion.template_inductive_telescope u md id))
++                 (Thunk.Thunk.force oi)))
++            (Thunk.Thunk.delay (fun _ =>
++               match Thunk.Thunk.force oi with
++               | Some (md, id) => option_map (fun cd => tel_of (TemplateConversion.template_constructor_telescope i u md cd))
++                                    (nth_error id.(E.ind_ctors) 0)
++               | None => None
++               end))
++            (Thunk.Thunk.pure None)
++            (Thunk.Thunk.delay (fun _ =>
++               match Thunk.Thunk.force oi with
++               | Some (md, id) => map (fun pd => dc_mk decls P0 susp (S md.(E.ind_npars)) (subst_instance u pd.(E.proj_type)))
++                                    id.(E.ind_projs)
++               | None => []
++               end))
+       | _ => de_empty
+diff --git a/lazy/theories/ValueInstance.v b/lazy/theories/ValueInstance.v
+index 884b82034..7c056f3f0 100644
+--- a/lazy/theories/ValueInstance.v
++++ b/lazy/theories/ValueInstance.v
+@@ -80,4 +80,7 @@ Record vprog : Type := mkvprog' {
+ 
+-Notation mkvprog P0 d Γ n g := (mkvprog' P0 d Γ n g (vlink n P0) eq_refl
+-  (ValueDeclCache.dc_build d P0 (vsusp0 (LazyFront.lp_F P0) (LazyFront.lp_mr P0) n (vlink n P0))) eq_refl).
++(** WP-KP review 3.1: the table is linked once ([let G]) and shared by
++    [vp_G] and the declaration cache's suspensions (one δ memo per
++    program); the [eq_refl]s hold by ζ. *)
++Notation mkvprog P0 d Γ n g := (let G := vlink n P0 in mkvprog' P0 d Γ n g G eq_refl
++  (ValueDeclCache.dc_build d P0 (vsusp0 (LazyFront.lp_F P0) (LazyFront.lp_mr P0) n G)) eq_refl).
+ 
+diff --git a/lazy/theories/ValueLoadTotal.v b/lazy/theories/ValueLoadTotal.v
+index c3d527d7a..5bcbfeabc 100644
+--- a/lazy/theories/ValueLoadTotal.v
++++ b/lazy/theories/ValueLoadTotal.v
+@@ -160,9 +160,9 @@ Proof.
+     exists (S (Nat.max h2 n1)). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
+-    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map].
++    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. cbv zeta in Ec, H2 |- *. rewrite (Ec n ltac:(lia)). cbn [option_map].
+     assert (Ecode : LazyFront.trans_at declarations (vtbd (Pn n1) #|Γ|) lvl LazyFront.strict_policy 0 T1 = cn u1)
+       by (rewrite <- Eu1; reflexivity).
+-    rewrite Ecode. destruct (H2 n ltac:(lia)) as [Hb Hl].
++    cbv zeta in Ecode. rewrite Ecode. destruct (H2 n ltac:(lia)) as [Hb Hl].
+     cbv zeta. rewrite Hb. apply Hl. lia.
+   - exists (S n1). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
+-    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
++    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. cbv zeta in Ec |- *. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
+ Qed.
+```

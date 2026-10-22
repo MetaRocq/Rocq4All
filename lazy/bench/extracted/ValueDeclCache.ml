@@ -71,15 +71,37 @@ let dc_tel decls p0 susp tel =
   mapi (fun j d -> dc_mk decls p0 susp j (Obj.magic decl_term d)) tel
 
 type dentry = { de_decl : E.global_decl option;
-                de_tel : (E.context * dcode list) option;
-                de_rec : (E.context * dcode list) option;
-                de_ty : dcode option; de_projs : dcode list }
+                de_tel_t : (E.context * dcode list) option Thunk.Thunk.thunk;
+                de_rec_t : (E.context * dcode list) option Thunk.Thunk.thunk;
+                de_ty_t : dcode option Thunk.Thunk.thunk;
+                de_projs_t : dcode list Thunk.Thunk.thunk }
+
+(** val de_tel : dentry -> (E.context * dcode list) option **)
+
+let de_tel e =
+  Lazy.force e.de_tel_t
+
+(** val de_rec : dentry -> (E.context * dcode list) option **)
+
+let de_rec e =
+  Lazy.force e.de_rec_t
+
+(** val de_ty : dentry -> dcode option **)
+
+let de_ty e =
+  Lazy.force e.de_ty_t
+
+(** val de_projs : dentry -> dcode list **)
+
+let de_projs e =
+  Lazy.force e.de_projs_t
 
 (** val de_empty : dentry **)
 
 let de_empty =
-  { de_decl = None; de_tel = None; de_rec = None; de_ty = None; de_projs =
-    [] }
+  { de_decl = None; de_tel_t = (Lazy.from_val None); de_rec_t =
+    (Lazy.from_val None); de_ty_t = (Lazy.from_val None); de_projs_t =
+    (Lazy.from_val []) }
 
 (** val mk_entry :
     E.global_declarations -> lazy_prog -> (il -> tvalue) -> hdl -> dentry **)
@@ -90,53 +112,65 @@ let mk_entry decls p0 susp h =
    | HdCtor r ->
      let (p, u) = p0.lp_tb.tb_ctor_of r in
      let (i, k) = p in
-     { de_decl = (Obj.magic template_lookup decls i.inductive_mind); de_tel =
-     (option_map (fun pat ->
-       let (md, cd) = pat in tel_of (template_constructor_telescope i u md cd))
-       (template_constructor (Obj.magic decls) i k));
-     de_rec = None; de_ty = None; de_projs = [] }
+     { de_decl = (Obj.magic template_lookup decls i.inductive_mind);
+     de_tel_t =
+     ((fun f -> lazy (f ())) (fun _ ->
+       option_map (fun pat ->
+         let (md, cd) = pat in
+         tel_of (template_constructor_telescope i u md cd))
+         (template_constructor (Obj.magic decls) i k)));
+     de_rec_t = (Lazy.from_val None); de_ty_t = (Lazy.from_val None);
+     de_projs_t = (Lazy.from_val []) }
    | HdAtom g ->
      (match p0.lp_tb.tb_atom_of g with
       | AConst (c, u) ->
         let d = template_lookup (Obj.magic decls) c in
-        { de_decl = (Obj.magic d); de_tel = None; de_rec = None; de_ty =
-        (match d with
-         | Some g0 ->
-           (match g0 with
-            | TemplateConversion.E.ConstantDecl cb ->
-              Some
-                (dc_mk decls p0 susp 0
-                  (subst_instance T.subst_instance_constr u
-                    (Obj.magic E.cst_type cb)))
-            | TemplateConversion.E.InductiveDecl _ -> None)
-         | None -> None);
-        de_projs = [] }
+        { de_decl = (Obj.magic d); de_tel_t = (Lazy.from_val None);
+        de_rec_t = (Lazy.from_val None); de_ty_t =
+        ((fun f -> lazy (f ())) (fun _ ->
+          match d with
+          | Some g0 ->
+            (match g0 with
+             | TemplateConversion.E.ConstantDecl cb ->
+               Some
+                 (dc_mk decls p0 susp 0
+                   (subst_instance T.subst_instance_constr u
+                     (Obj.magic E.cst_type cb)))
+             | TemplateConversion.E.InductiveDecl _ -> None)
+          | None -> None));
+        de_projs_t = (Lazy.from_val []) }
       | AInd (i, u) ->
-        let oi = template_inductive (Obj.magic decls) i in
+        let oi =
+          (fun f -> lazy (f ())) (fun _ ->
+            template_inductive (Obj.magic decls) i)
+        in
         { de_decl = (Obj.magic template_lookup decls i.inductive_mind);
-        de_tel =
-        (option_map (fun pat ->
-          let (md, id) = pat in tel_of (template_inductive_telescope u md id))
-          oi);
-        de_rec =
-        (match oi with
-         | Some p ->
-           let (md, id) = p in
-           option_map (fun cd ->
-             tel_of (template_constructor_telescope i u md (Obj.magic cd)))
-             (nth_error (E.ind_ctors (Obj.magic id)) 0)
-         | None -> None);
-        de_ty = None; de_projs =
-        (match oi with
-         | Some p ->
-           let (md, id) = p in
-           map (fun pd ->
-             dc_mk decls p0 susp (Stdlib.Int.succ
-               (E.ind_npars (Obj.magic md)))
-               (subst_instance T.subst_instance_constr u
-                 (Obj.magic E.proj_type pd)))
-             (E.ind_projs (Obj.magic id))
-         | None -> []) }
+        de_tel_t =
+        ((fun f -> lazy (f ())) (fun _ ->
+          option_map (fun pat ->
+            let (md, id) = pat in
+            tel_of (template_inductive_telescope u md id)) (Lazy.force oi)));
+        de_rec_t =
+        ((fun f -> lazy (f ())) (fun _ ->
+          match Lazy.force oi with
+          | Some p ->
+            let (md, id) = p in
+            option_map (fun cd ->
+              tel_of (template_constructor_telescope i u md (Obj.magic cd)))
+              (nth_error (E.ind_ctors (Obj.magic id)) 0)
+          | None -> None));
+        de_ty_t = (Lazy.from_val None); de_projs_t =
+        ((fun f -> lazy (f ())) (fun _ ->
+          match Lazy.force oi with
+          | Some p ->
+            let (md, id) = p in
+            map (fun pd ->
+              dc_mk decls p0 susp (Stdlib.Int.succ
+                (E.ind_npars (Obj.magic md)))
+                (subst_instance T.subst_instance_constr u
+                  (Obj.magic E.proj_type pd)))
+              (E.ind_projs (Obj.magic id))
+          | None -> [])) }
       | _ -> de_empty))
 
 type dcache = { dc_ctors : dentry Thunk.Thunk.thunk arr;
