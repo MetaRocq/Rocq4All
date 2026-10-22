@@ -172,9 +172,9 @@ End Calc.
 (** ** 3. Facts about the evaluator that need no induction *)
 
 Section Basic.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
-Local Notation R := (ired (mr_rd mr) glob F).
-Local Notation twf := (twf F mr glob).
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Local Notation R := (ired (mr_rd mr) glob Ft).
+Local Notation twf := (twf F dA Ft mr glob).
 
 Lemma apply_nil : forall n G v, apply F mr n G v [] = v.
 Proof. intros [|n] G v; reflexivity. Qed.
@@ -534,11 +534,15 @@ End Unfold.
 (** ** 4. The specifications of the mutual block, per fuel *)
 
 Section Sound.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
-Local Notation R := (ired (mr_rd mr) glob F).
-Local Notation twf := (ILLazyInv.twf F mr glob).
-Local Notation twf_atom := (ILLazyInv.twf_atom F mr glob).
-Local Notation gtab_ok := (ILLazyInv.gtab_ok F mr glob).
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+(** WP-V6a (G-mix): every reduction the machine performs, and every
+    global thunk it builds, is one at the thunks' flags [Ft]. *)
+Hypothesis HFt_d : forall g, f_delta F g = true -> f_delta Ft g = true.
+Hypothesis HFt_r : forall t u, ired (mr_rd mr) glob F t u -> ired (mr_rd mr) glob Ft t u.
+Local Notation R := (ired (mr_rd mr) glob Ft).
+Local Notation twf := (ILLazyInv.twf F dA Ft mr glob).
+Local Notation twf_atom := (ILLazyInv.twf_atom F dA Ft mr glob).
+Local Notation gtab_ok := (ILLazyInv.gtab_ok F dA Ft mr glob).
 Local Notation pap_ok := (ILLazyInv.pap_ok F).
 
 Definition eval_spec (n : nat) : Prop := forall G t env args,
@@ -671,7 +675,7 @@ Proof.
   rewrite Eth. destruct (is_bot (force_val (eval F mr n G p e []))) eqn:Eb; [left; apply is_bot_true; exact Eb|].
   right. apply is_bot_false in Eb. pose proof (force_val_bot _ Eb) as Hne.
   destruct (IHe G p e [] HG He (Forall_nil _) Hc Hf Hne) as [Hw Hd].
-  destruct (force_val_ok F mr glob _ Hw Eb) as (Hw' & Hnt & Hfd).
+  destruct (force_val_ok F dA Ft mr glob _ Hw Eb) as (Hw' & Hnt & Hfd).
   split; [exact Hw'|]. split; [exact Hnt|].
   intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hcl| | | |]; subst.
   destruct (Hd es [] Hes (tds_nil)) as (u & Hu & Hr). cbn [mkIApps] in Hr.
@@ -852,7 +856,7 @@ Proof.
     + split; [exact Hw|]. intros ES trest tf tall HES Htr Htf Hta Hr.
       inversion Htr as [|? ? ta trest' Hta' Htr']; subst.
       apply (Hd (ta :: ES) trest' tf tall); [constructor; assumption|exact Htr'|exact Htf|exact Hta|].
-      eapply ired_trans; [exact Hr|]. apply beta1.
+      eapply ired_trans; [exact Hr|]. apply HFt_r, beta1.
       * exact Hb.
       * exact (tdecs_closed _ _ HES).
       * eapply tdec_closed. exact Hta'.
@@ -932,7 +936,7 @@ Lemma fix_step_dec : forall mfix rho i d tf es0 tall a tc,
   nth_error tall (fd_rarg d) = Some tc -> tis_ctor a = true -> tdec a tc ->
   R (mkIApps tf tall) (mkIApps (dsubst (ifix_subst (ILStepCalc.fix_dec es0 mfix) ++ es0) 0 (fd_body d)) tall).
 Proof.
-  intros mfix rho i d tf es0 tall a tc Hfx Hrl Ed Hc Hes -> Hcl Et Hct Ha. apply ired_step.
+  intros mfix rho i d tf es0 tall a tc Hfx Hrl Ed Hc Hes -> Hcl Et Hct Ha. apply HFt_r, ired_step.
   eapply ILStepCalc.fix_red; eauto.
   - exact (tdecs_closed _ _ Hes).
   - rewrite <- (tdecs_length _ _ Hes). exact Hc.
@@ -946,7 +950,7 @@ Lemma grabrec_step : forall n, all_spec n -> grabrec_spec (S n).
 Proof.
   intros n (_ & _ & _ & _ & _ & _ & _ & IHg & _) G mfix rho i d all HG Hfn Hall Ed Hnt Hne.
   pose proof Hfn as Hfn'. inversion Hfn' as [| |? ? ? Hrho Hc Hf| | | |]; subst.
-  pose proof (twf_tfix_env_from F mr glob mfix rho i (length mfix) Hfn (le_n _)) as Henv.
+  pose proof (twf_tfix_env_from F dA Ft mr glob mfix rho i (length mfix) Hfn (le_n _)) as Henv.
   assert (Hcb : iclosed (length (tfix_env_from mfix rho (length mfix))) (fd_body d) = true)
     by (rewrite length_tfix_env_from; eapply fix_body_closed; eauto).
   assert (Hfb : ifix_ok (fd_body d) = true) by (eapply fix_body_ok; eauto).
@@ -1031,7 +1035,7 @@ Proof.
   destruct skip.
   - (* re-entering a skip pap: the recursive argument is a constructor *)
     destruct (Hskip eq_refl) as (Hfx & Hb & d' & Ed' & Hrl & a & Ea & Hct). rewrite Ed in Ed'. injection Ed' as <-.
-    pose proof (twf_tfix_env_from F mr glob mfix rho i (length mfix) Hfn (le_n _)) as Henv.
+    pose proof (twf_tfix_env_from F dA Ft mr glob mfix rho i (length mfix) Hfn (le_n _)) as Henv.
     destruct (IHg G (Tfix mfix rho i) (fd_body d) (tfix_env_from mfix rho (length mfix)) all true HG Hfn Henv Hall)
       as [Hw Hd].
     + rewrite length_tfix_env_from. eapply fix_body_closed; eauto.
@@ -1164,7 +1168,7 @@ Proof.
     destruct (Hdb (ud :: es) as_ (tds_cons _ _ _ _ Hud Hes) Has) as (u & Hu & Hr).
     exists u. split; [exact Hu|]. eapply ired_trans; [|exact Hr]. apply ired_mkIApps_head.
     rewrite (tdecs_length _ _ Hes) in HcA, HcB.
-    eapply ired_trans; [apply ired_let_d; exact Hrd|]. apply zeta1; auto.
+    eapply ired_trans; [apply ired_let_d; exact Hrd|]. apply HFt_r, zeta1; auto.
     + exact (tdecs_closed _ _ Hes).
     + exact (tdec_closed _ _ Hud).
   - via.
@@ -1222,7 +1226,7 @@ Proof.
   { apply is_bot_true in Eb. rewrite Eb, apply_bot in Hne. contradiction. }
   apply is_bot_false in Eb.
   destruct (IHe G p env [] HG Henv (Forall_nil _) Hc Hf (force_val_bot _ Eb)) as [Hw Hd].
-  destruct (force_val_ok F mr glob _ Hw Eb) as (Hw' & _ & Hfd).
+  destruct (force_val_ok F dA Ft mr glob _ Hw Eb) as (Hw' & _ & Hfd).
   via; [exact Hw'|]. intros es Hes. destruct (Hd es [] Hes tds_nil) as (u & Hu & Hr). cbn [mkIApps] in Hr.
   destruct (Hfd u Hu) as (u' & Hu' & Hr'). exists u'. split; [exact Hu'|]. eapply ired_trans; eauto.
 Qed.
@@ -1420,7 +1424,7 @@ Lemma iota_red : forall es ci pars pr brs r cargs ctx b,
     (dsubst (ictx_subst (map (dsubst es 0) pars) (map (option_map strip) (map snd ctx))
                (List.rev (skipn (ci_npar_i ci) cargs)) ++ es) 0 b).
 Proof.
-  intros es ci pars pr brs r cargs ctx b Hio Hind Ebr Hl Hes Hsw Hcl HS. apply ired_step.
+  intros es ci pars pr brs r cargs ctx b Hio Hind Ebr Hl Hes Hsw Hcl HS. apply HFt_r, ired_step.
   replace (dsubst _ 0 b) with (iiota (ci_npar_i ci) (map (dsubst es 0) pars) cargs (dctx ctx, dsubst es (length ctx) b)).
   - apply cr_head; [|apply switch_term_closed; assumption].
     unfold switch_term. apply ih_iota; [exact Hio|exact Hind| |].
@@ -1441,7 +1445,7 @@ Proof.
   pose proof Hc as Hc'. rewrite iclosed_case_scr in Hc'. apply andb_prop in Hc' as [Hsw Hcc].
   pose proof Hf as Hf'. rewrite ifix_ok_case_scr in Hf'. apply andb_prop in Hf' as [Hswf Hfc].
   destruct (IHe G c env [] HG Henv (Forall_nil _) Hcc Hfc (force_val_bot _ Eb)) as [Hw0 Hd0].
-  destruct (force_val_ok F mr glob _ Hw0 Eb) as (Hwsc & Hnt & Hfd).
+  destruct (force_val_ok F dA Ft mr glob _ Hw0 Eb) as (Hwsc & Hnt & Hfd).
   (* the scrutinee's decoding *)
   assert (Hscr : forall es, tdecs env es -> exists u1, tdec (force_val (eval F mr n G c env [])) u1 /\
              R (dsubst es 0 (Icase ci pars pr c brs)) (switch_term es ci pars pr u1 brs)).
@@ -1477,7 +1481,7 @@ Proof.
         + intros es u1 Hes Hu1. destruct (case_fields_dec n G (ci_npar_i ci) _ u1 Hwsc Hct Hu1) as (cargs & -> & Hl & Hfd').
           exists cargs. split; [reflexivity|]. split; [rewrite Hl; exact Hn|].
           apply tdecs_app; [|exact Hes].
-          refine (proj2 (bind_ctx_dec F mr glob n G _ ctx _ (map (dsubst es 0) pars) _ _ _ _ _)).
+          refine (proj2 (bind_ctx_dec F dA mr glob n G _ ctx _ (map (dsubst es 0) pars) _ _ _ _ _)).
           * apply mkthunks_dec; assumption.
           * apply tdecs_rev. exact Hfd'.
           * rewrite length_rev. exact Hlfs.
@@ -1527,7 +1531,7 @@ Lemma proj_red : forall p r cargs T, f_proj F p = true -> cr_ind (mr_rd mr) r = 
   cr_c (mr_rd mr) r = 0 -> nth_error cargs (pr_npars (mr_rd mr) p + pr_arg (mr_rd mr) p) = Some T ->
   iclosed 0 (mkIApps (Ictor r) cargs) = true -> R (Iproj p (mkIApps (Ictor r) cargs)) T.
 Proof.
-  intros p r cargs T Hp Hi Hc Hn Hcl. apply ired_step. apply cr_head; [|exact Hcl].
+  intros p r cargs T Hp Hi Hc Hn Hcl. apply HFt_r, ired_step. apply cr_head; [|exact Hcl].
   apply ih_proj; assumption.
 Qed.
 
@@ -1540,7 +1544,7 @@ Proof.
   rewrite eval_proj_S in Hne |- *. cbn [iclosed ifix_ok] in Hc, Hf.
   destruct (is_bot (force_val (eval F mr n G c env []))) eqn:Eb; [contradiction|]. apply is_bot_false in Eb.
   destruct (IHe G c env [] HG Henv (Forall_nil _) Hc Hf (force_val_bot _ Eb)) as [Hw0 Hd0].
-  destruct (force_val_ok F mr glob _ Hw0 Eb) as (Hwsc & Hnt & Hfd).
+  destruct (force_val_ok F dA Ft mr glob _ Hw0 Eb) as (Hwsc & Hnt & Hfd).
   assert (Hscr : forall es, tdecs env es -> exists u1, tdec (force_val (eval F mr n G c env [])) u1 /\
              R (dsubst es 0 (Iproj p c)) (Iproj p u1)).
   { intros es Hes. destruct (Hd0 es [] Hes tds_nil) as (u0 & Hu0 & Hr0). cbn [mkIApps] in Hr0.
@@ -1635,30 +1639,34 @@ End Sound.
 (** ** 13. The theorems *)
 
 Section Theorems.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+(** WP-V6a (G-mix): every reduction the machine performs, and every
+    global thunk it builds, is one at the thunks' flags [Ft]. *)
+Hypothesis HFt_d : forall g, f_delta F g = true -> f_delta Ft g = true.
+Hypothesis HFt_r : forall t u, ired (mr_rd mr) glob F t u -> ired (mr_rd mr) glob Ft t u.
 Local Notation rd := (mr_rd mr).
-Local Notation twf := (ILLazyInv.twf F mr glob).
-Local Notation gtab_ok := (ILLazyInv.gtab_ok F mr glob).
+Local Notation twf := (ILLazyInv.twf F dA Ft mr glob).
+Local Notation gtab_ok := (ILLazyInv.gtab_ok F dA Ft mr glob).
 
 Theorem eval_sound : forall n G t env args, gtab_ok G -> Forall twf env -> Forall twf args ->
   iclosed (length env) t = true -> ifix_ok t = true ->
   eval F mr n G t env args <> Tbot ->
   twf (eval F mr n G t env args) /\
   forall es as_, tdecs env es -> tdecs args as_ ->
-    exists u, tdec (eval F mr n G t env args) u /\ ired rd glob F (mkIApps (dsubst es 0 t) as_) u.
-Proof. intros n. exact (proj1 (all_spec_all F mr glob n)). Qed.
+    exists u, tdec (eval F mr n G t env args) u /\ ired rd glob Ft (mkIApps (dsubst es 0 t) as_) u.
+Proof. intros n. exact (proj1 (all_spec_all F dA Ft mr glob HFt_r n)). Qed.
 
 Theorem apply_sound : forall n G v args, gtab_ok G -> twf v -> Forall twf args -> apply F mr n G v args <> Tbot ->
   twf (apply F mr n G v args) /\
   forall T as_, tdec v T -> tdecs args as_ ->
-    exists u, tdec (apply F mr n G v args) u /\ ired rd glob F (mkIApps T as_) u.
-Proof. intros n. exact (proj1 (proj2 (all_spec_all F mr glob n))). Qed.
+    exists u, tdec (apply F mr n G v args) u /\ ired rd glob Ft (mkIApps T as_) u.
+Proof. intros n. exact (proj1 (proj2 (all_spec_all F dA Ft mr glob HFt_r n))). Qed.
 
 Theorem force_val_sound : forall v, twf v -> force_val v <> Tbot ->
   twf (force_val v) /\ (forall og th, force_val v <> Tthunk og th) /\
-  forall T, tdec v T -> exists u, tdec (force_val v) u /\ ired rd glob F T u.
+  forall T, tdec v T -> exists u, tdec (force_val v) u /\ ired rd glob Ft T u.
 Proof.
-  intros v Hw Hne. destruct (force_val_ok F mr glob v Hw Hne) as (H1 & H2 & H3).
+  intros v Hw Hne. destruct (force_val_ok F dA Ft mr glob v Hw Hne) as (H1 & H2 & H3).
   split; [exact H1|]. split; [apply is_thunk_false; exact H2|exact H3].
 Qed.
 
@@ -1666,7 +1674,7 @@ Theorem whnf_sound : forall n G t env, gtab_ok G -> Forall twf env ->
   iclosed (length env) t = true -> ifix_ok t = true ->
   whnf F mr n G t env <> Tbot ->
   twf (whnf F mr n G t env) /\ (forall og th, whnf F mr n G t env <> Tthunk og th) /\
-  forall es, tdecs env es -> exists u, tdec (whnf F mr n G t env) u /\ ired rd glob F (dsubst es 0 t) u.
+  forall es, tdecs env es -> exists u, tdec (whnf F mr n G t env) u /\ ired rd glob Ft (dsubst es 0 t) u.
 Proof.
   intros n G t env HG Henv Hc Hf Hne. unfold whnf in *.
   destruct (eval_sound n G t env [] HG Henv (Forall_nil _) Hc Hf (force_val_bot _ Hne)) as [Hw Hd].
@@ -1677,26 +1685,29 @@ Proof.
 Qed.
 
 (** The other functions of the mutual block, from the same induction. *)
-Corollary evargs_sound : forall n, evargs_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary evfields_sound : forall n, evfields_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary mkthunk_sound : forall n, mkthunk_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary mkthunks_sound : forall n, mkthunks_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary bind_ctx_sound : forall n, bind_ctx_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary grab_sound : forall n, grab_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary bind_nest_sound : forall n, bind_nest_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary enter_fix_sound : forall n, enter_fix_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
-Corollary grabrec_sound : forall n, grabrec_spec F mr glob n.
-Proof. intros n. apply (all_spec_all F mr glob n). Qed.
+Corollary evargs_sound : forall n, evargs_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary evfields_sound : forall n, evfields_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary mkthunk_sound : forall n, mkthunk_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary mkthunks_sound : forall n, mkthunks_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary bind_ctx_sound : forall n, bind_ctx_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary grab_sound : forall n, grab_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary bind_nest_sound : forall n, bind_nest_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary enter_fix_sound : forall n, enter_fix_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
+Corollary grabrec_sound : forall n, grabrec_spec F dA Ft mr glob n.
+Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
 
 (** ** 14. The global table *)
+
+(** [HdA]: an atom the table leaves blocked may stand blocked. *)
+Hypothesis HdA : forall g, f_delta F g = false -> dA g = false.
 
 Lemma tlink_slot_ok : forall gcode ng mfuel G g, gtab_ok G -> g < ng ->
   (f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true) ->
@@ -1705,7 +1716,7 @@ Proof.
   intros gcode ng mfuel G g HG Hg Hcode. unfold tlink_slot. destruct (f_delta F g) eqn:Ed.
   - destruct (Hcode eq_refl) as [Hstrip Hsc]. unfold iscoped in Hsc.
     apply andb_prop in Hsc as [Hsc _]. apply andb_prop in Hsc as [Hc Hf].
-    split; [|constructor]. constructor; [constructor|exact Ed|].
+    split; [|constructor]. apply tw_thunk; [constructor|exact (HFt_d g Ed)|].
     rewrite Thunk.force_delay.
     destruct (is_bot (whnf F mr mfuel G (gcode g) [])) eqn:Eb; [left; apply is_bot_true; exact Eb|right].
     apply is_bot_false in Eb.
@@ -1714,9 +1725,9 @@ Proof.
     + destruct (whnf F mr mfuel G (gcode g) []) eqn:Ew; try reflexivity. exfalso. eapply Hnt; reflexivity.
     + intros T HT. inversion HT; subst. destruct (Hd [] tds_nil) as (u & Hu & Hr).
       exists u. split; [exact Hu|]. eapply ired_trans; [|exact Hr].
-      apply ired_step. unfold dsubst. rewrite isubst_nil, Hstrip. apply cr_head; [apply ih_delta; exact Ed|reflexivity].
+      apply HFt_r, ired_step. unfold dsubst. rewrite isubst_nil, Hstrip. apply cr_head; [apply ih_delta; exact Ed|reflexivity].
   - split.
-    + constructor; [constructor; exact Ed|constructor].
+    + constructor; [constructor; exact (HdA g Ed)|constructor].
     + exact (td_accu (TAid g) [] (Iatom g) [] (tda_id g) tds_nil).
 Qed.
 

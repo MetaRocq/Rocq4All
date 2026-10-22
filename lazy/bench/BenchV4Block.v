@@ -383,6 +383,9 @@ End Block.
 Module VL := Block LazyValueOps.
 Module VE := Block EagerValueOps.
 Module VO := Block LazyOnValueOps.
+Module VOL := Block LazyOffLoopValueOps.
+Module VOZ := Block LazyOffZValueOps.
+Module VNL := Block LazyOnLoopValueOps.
 
 (** The kernel's default order on V4's keys ([inl] a constant, [inr] a
     level = the kernel's [RelKey]): [Conv_oracle.dep_order] at [l2r =

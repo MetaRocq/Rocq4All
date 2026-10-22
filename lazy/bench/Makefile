@@ -3,8 +3,13 @@
 # extraction, `make harness` the OCaml binary, ./run.sh the measurements.
 all: coq
 
-_RocqProject: _RocqProject.in
-	cp _RocqProject.in _RocqProject
+# A git-ignored metarocq-config (absolute -R lines, e.g. pointing at another
+# worktree's built MetaRocq, as lazy/Makefile's) replaces the relative
+# MetaRocq lines of _RocqProject.in.
+_RocqProject: _RocqProject.in $(wildcard metarocq-config)
+	if [ -f metarocq-config ]; then \
+	  { cat metarocq-config; grep -v '^-R \.\./\.\./' _RocqProject.in; } > _RocqProject; \
+	else cp _RocqProject.in _RocqProject; fi
 
 Makefile.rocq: _RocqProject
 	rocq makefile -f _RocqProject -o Makefile.rocq

@@ -46,9 +46,11 @@ Definition run_value (eager : bool) (p : problem) (fuel : nat) : option bool :=
     [ValueDriverSound] applied to the engine's operations
     ([BenchV4Inst]: lazy δ [VL], eager δ [VE], the prototype extension
     [VO] with δ-on full weak heads), the kernel's default oracle; its two
-    stages for the split timing.  [mode]: 0 lazy, 1 eager, 2 lazy-on. *)
+    stages for the split timing.  [mode]: 0 lazy, 1 eager, 2 lazy-on; WP-V6a S0: 3 δ-off loop, 4 δ-off
+    zipper loop, 5 δ-on loop. *)
 Definition run_v4 (mode : nat) (p : problem) (fuel : nat) : option bool :=
-  (match mode with 0 => VL.value_compare | 1 => VE.value_compare | _ => VO.value_compare end)
+  (match mode with 0 => VL.value_compare | 1 => VE.value_compare | 2 => VO.value_compare
+   | 3 => VOL.value_compare | 4 => VOZ.value_compare | _ => VNL.value_compare end)
     (pb_env p) universes v4_kernel_oracle fuel (pb_ctx p) (pb_type p) (pb_sort p) (pb_left p) (pb_right p).
 Definition v4_load_p (mode : nat) (p : problem) (fuel : nat) : option (vprog * list ILLazyMachine.tvalue) :=
   (match mode with 1 => EagerValueOps.load | _ => LazyValueOps.load end)
@@ -56,7 +58,8 @@ Definition v4_load_p (mode : nat) (p : problem) (fuel : nat) : option (vprog * l
 Definition v4_run_p (mode : nat) (p : problem) (fuel : nat) (L : vprog * list ILLazyMachine.tvalue) : option bool :=
   match L with
   | (P, vA :: vt :: vu :: hyps) =>
-      (match mode with 0 => VL.vcompare | 1 => VE.vcompare | _ => VO.vcompare end)
+      (match mode with 0 => VL.vcompare | 1 => VE.vcompare | 2 => VO.vcompare
+       | 3 => VOL.vcompare | 4 => VOZ.vcompare | _ => VNL.vcompare end)
         (pb_env p) universes v4_kernel_oracle P fuel hyps vA (pb_sort p) vt vu
   | _ => None
   end.

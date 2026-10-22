@@ -122,14 +122,14 @@ Definition rep_t (v : ILLazyMachine.tvalue) (t : term) : Type :=
     readback, the code of a reduct [u] of [S], and the invariant for [u]. *)
 Theorem rep_of_ired_a {w S A U} :
   typing Σ Γ S A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans S)) ->
-  ILLazyInv.twf F mr glob w -> ILLazyDecode.tdec w U -> ILRed.ired rd glob F (canon (trans S)) U ->
+  ILLazyInv.twf F (ILRed.f_delta F) F mr glob w -> ILLazyDecode.tdec w U -> ILRed.ired rd glob F (canon (trans S)) U ->
   exists x, LazyReadback.trbw w = Some x /\
   ∥ ∑ u, (x = canon (trans u)) × (LazyReadback.il_to_tterm tb 0 x = trans u) × reds_a Σ Γ S u × typing Σ Γ u A ×
       Forall L (LazyFront.leaves_at lvl decls 0 (trans u)) × rep_t w u ∥.
 Proof.
   intros hS HL Hw Hd HR.
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
-  destruct (LazyReadbackFacts.trbw_sound F mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
+  destruct (LazyReadbackFacts.trbw_sound F (ILRed.f_delta F) F mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
   destruct (canon_ired_a hS HL HR) as [[r [-> [rr [hr HLr]]]]].
   destruct (canon_ired_a hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
   constructor. exists u. split; [reflexivity|].

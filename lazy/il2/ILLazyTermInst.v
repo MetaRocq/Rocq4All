@@ -59,14 +59,15 @@ Qed.
 (** ** 2. The theorems, closed *)
 
 Section Inst.
-Variables (F : flags) (mr : mreadings) (gcode glob : nat -> il) (ng : nat).
+Variables (F : flags) (dA : nat -> bool) (mr : mreadings) (gcode glob : nat -> il) (ng : nat).
 Hypothesis gcode_ok : forall g, f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true.
 Hypothesis gbelow : glob_below F glob.
+Hypothesis HdA : forall g, f_delta F g = false -> dA g = false.
 
 Lemma tlink_ok_c : forall k M,
   (forall g, g < k -> f_delta F g = true -> strip (gcode g) = glob g /\ iscoped k 0 (gcode g) = true) ->
-  gtab_ok F mr glob (tlink F mr gcode k M).
-Proof. intros k M H. apply tlink_ok. exact H. Qed.
+  gtab_ok F dA F mr glob (tlink F mr gcode k M).
+Proof. intros k M H. apply tlink_ok; [intros g Hg; exact Hg|intros t u Hr; exact Hr|exact HdA|exact H]. Qed.
 
 Lemma eval_mono_c : forall n n' G G' t env env' args args', n <= n' -> ILLazyTerm.gtle ILLazyMono.tle G G' ->
   ILLazyTerm.tles ILLazyMono.tle env env' -> ILLazyTerm.tles ILLazyMono.tle args args' ->
@@ -83,14 +84,14 @@ Theorem eval_halts_c : forall T, Acc (fun u v => cred (mr_rd mr) glob F v u) T -
     whnf F mr n (tlink F mr gcode k M) t [] <> Tbot /\
     hh (tlink F mr gcode k M) k (whnf F mr n (tlink F mr gcode k M) t []).
 Proof.
-  exact (eval_halts F mr gcode glob ng gcode_ok gbelow (eval_sound F mr glob) tlink_ok_c ILLazyMono.tle
+  exact (eval_halts F dA mr gcode glob ng gcode_ok gbelow (eval_sound F dA F mr glob (fun t u Hr => Hr)) tlink_ok_c ILLazyMono.tle
            tle_inv_c tle_intro_c tle_tdec eval_mono_c tlink_mono_c).
 Qed.
 
 Theorem halts_env_c : forall T, Acc (fun u v => cred (mr_rd mr) glob F v u) T ->
   forall k t (E : nat -> list tvalue) M0 es,
     (forall M M', M0 <= M -> M <= M' -> ILLazyMono.tles (E M) (E M')) ->
-    (forall M, M0 <= M -> Forall (twf F mr glob) (E M) /\ envh (hh (tlink F mr gcode k M) k) (fvs 0 t) (E M)) ->
+    (forall M, M0 <= M -> Forall (twf F dA F mr glob) (E M) /\ envh (hh (tlink F mr gcode k M) k) (fvs 0 t) (E M)) ->
     tdecs (E M0) es -> dsubst es 0 t = T ->
     iclosed (length es) t = true -> ifix_ok t = true -> Forall (fun g => g < k) (atoms_of t) ->
     exists h, forall M n, h <= M -> h <= n ->
@@ -99,7 +100,7 @@ Theorem halts_env_c : forall T, Acc (fun u v => cred (mr_rd mr) glob F v u) T ->
       force_val (eval F mr n (tlink F mr gcode k M) t (E M) []) <> Tbot /\
       hh (tlink F mr gcode k M) k (force_val (eval F mr n (tlink F mr gcode k M) t (E M) [])).
 Proof.
-  intros T HT k t E M0 es Hm. apply (halts_env F mr gcode glob ng gcode_ok gbelow (eval_sound F mr glob) tlink_ok_c
+  intros T HT k t E M0 es Hm. apply (halts_env F dA mr gcode glob ng gcode_ok gbelow (eval_sound F dA F mr glob (fun t u Hr => Hr)) tlink_ok_c
            ILLazyMono.tle tle_inv_c tle_intro_c tle_tdec eval_mono_c tlink_mono_c T HT k t E M0 es).
   intros. apply tles_iff. apply Hm; assumption.
 Qed.

@@ -231,3 +231,55 @@ Definition plug := LazyValueOps.plug.
 Definition fast := LazyValueOps.fast.
 Definition decode := LazyValueOps.decode.
 End LazyOnValueOps.
+
+(** WP-V6a S0 (PROTOTYPE ablation): [unfold1] as the full weak head from
+    the blocking atom, δ off without zipper / δ off with the frame zipper
+    / δ on, looped (ValueEngine.v, [vunfold_off_loop] etc.). *)
+
+Module LazyOffLoopValueOps <: VALUE_OPS.
+Definition prog := vprog.
+Definition value := tvalue.
+Definition load := LazyValueOps.load.
+Definition inject := LazyValueOps.inject.
+Definition fresh := LazyValueOps.fresh.
+Definition whnf := LazyValueOps.whnf.
+Definition apply := LazyValueOps.apply.
+Definition unfold1 : nat -> prog -> value -> option (option value) := unfold1_with vunfold_off_loop.
+Definition view := LazyValueOps.view.
+Definition head := LazyValueOps.head.
+Definition plug := LazyValueOps.plug.
+Definition fast := LazyValueOps.fast.
+Definition decode := LazyValueOps.decode.
+End LazyOffLoopValueOps.
+
+Module LazyOffZValueOps <: VALUE_OPS.
+Definition prog := vprog.
+Definition value := tvalue.
+Definition load := LazyValueOps.load.
+Definition inject := LazyValueOps.inject.
+Definition fresh := LazyValueOps.fresh.
+Definition whnf := LazyValueOps.whnf.
+Definition apply := LazyValueOps.apply.
+Definition unfold1 : nat -> prog -> value -> option (option value) := unfold1_with vunfold_offz.
+Definition view := LazyValueOps.view.
+Definition head := LazyValueOps.head.
+Definition plug := LazyValueOps.plug.
+Definition fast := LazyValueOps.fast.
+Definition decode := LazyValueOps.decode.
+End LazyOffZValueOps.
+
+Module LazyOnLoopValueOps <: VALUE_OPS.
+Definition prog := vprog.
+Definition value := tvalue.
+Definition load := LazyValueOps.load.
+Definition inject := LazyValueOps.inject.
+Definition fresh := LazyValueOps.fresh.
+Definition whnf := LazyValueOps.whnf.
+Definition apply := LazyValueOps.apply.
+Definition unfold1 : nat -> prog -> value -> option (option value) := unfold1_with vunfold_on_loop.
+Definition view := LazyValueOps.view.
+Definition head := LazyValueOps.head.
+Definition plug := LazyValueOps.plug.
+Definition fast := LazyValueOps.fast.
+Definition decode := LazyValueOps.decode.
+End LazyOnLoopValueOps.

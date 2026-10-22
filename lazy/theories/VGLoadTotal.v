@@ -114,9 +114,9 @@ Proof.
   { intros T0 HT0. induction HT0 as [x _ IH]. constructor. intros y Hy. apply IH.
     exact (cred_mono_flags _ _ _ _ HF' _ _ Hy). }
   apply HA' in HA.
-  destruct (ILLazyTermInst.eval_halts_c Fm (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
+  destruct (ILLazyTermInst.eval_halts_c Fm (ILRed.f_delta Fm) (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
       (LazyFront.lp_glob P0) (LazyFront.lp_ng P0) Hgc
-      Hgb _ HA (LazyFront.lp_ng P0) (cn u) eq_refl
+      Hgb (fun g h => h) _ HA (LazyFront.lp_ng P0) (cn u) eq_refl
       Hcl Hfx (canon_atoms u A hu HL)) as [h Hh].
   exists h. intros n Hn. exact (proj1 (Hh n n Hn Hn)).
 Qed.
@@ -137,7 +137,7 @@ Proof.
   pose proof (f_FF (Pn a) (Hfront a Ha)) as FF.
   rewrite force_c in Hb |- *.
   pose proof (ILLazySound.is_bot_false _ Hb) as Hne.
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ _ [] (f_vlink (Pn a) (Hfront a Ha) a) (Forall_nil _) Hcl Hfx Hne)
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ [] (f_vlink (Pn a) (Hfront a Ha) a) (Forall_nil _) Hcl Hfx Hne)
     as (Hw & _ & Hdw).
   destruct (Hdw [] ILLazyDecode.tds_nil) as (U & HdU & HR).
   replace (ILDecode.dsubst [] 0 (ValueOrigin.canon (decls := declarations) (vtbd (Pn a) #|Γ|) (trans u)))

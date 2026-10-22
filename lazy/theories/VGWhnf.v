@@ -252,8 +252,8 @@ Proof.
   destruct (holds_unpack HS Hh) as (Hc & Hw & [(r & B & [Hd HL] & hr & cru)] & _).
   pose proof (typing_wf_local hu) as wΓ.
   destruct (inst_at HS P Γ Hc wΓ) as [FO Emr].
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
-  destruct (LazyReadbackFacts.trbw_sound _ _ _ w _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx].
+  destruct (LazyReadbackFacts.trbw_sound _ _ _ _ _ w _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
   destruct (canon_ired_b wfΣ hInj translated Γ _ _ _ _ _ _ FO (vp_delta P) hr HL HR) as [[u0 [-> [ru0 [hu0 HLu0]]]]].
   pose proof (fst (reds_cumul wfΣ hInj hr (reds_renv_incl wfΣ _ ru0))) as cru0.
   pose proof (conv_at wfΣ Γ hu cru cru0) as c.
@@ -333,7 +333,7 @@ Proof.
   destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
   unfold vthunkc, vthunk in Ew. cbn [ILLazyMachine.force_val] in Ew. rewrite Thunk.Thunk.force_delay in Ew. subst w'.
   pose proof (ILLazySound.is_bot_false _ Hb) as Hne.
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ _ [] (f_vlink P Er (vp_fuel P)) (Forall_nil _) Hcl Hfx Hne)
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ [] (f_vlink P Er (vp_fuel P)) (Forall_nil _) Hcl Hfx Hne)
     as (Hw & Hnt & Hdw).
   split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
   destruct (Hdw [] ILLazyDecode.tds_nil) as (U & HdU & HR).
@@ -378,7 +378,7 @@ Proof.
 Qed.
 
 Lemma held_twf P Γ v t : holds P Γ v t ->
-  ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v.
+  ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v.
 Proof. intros [_ [Hw _]]. exact Hw. Qed.
 
 Lemma vloop_holds P Γ t A : forall k w u v',
@@ -422,7 +422,7 @@ Proof.
   pose proof (vloop_exit _ _ _ _ E) as Ex.
   assert (Ef : vwhnf' n P v' = Some v').
   { unfold vwhnf', vwhnf. pose proof (held_twf P Γ v' u Hh') as Hw.
-    destruct v'; cbn in Hnt |- *; try discriminate; try reflexivity. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw). }
+    destruct v'; cbn in Hnt |- *; try discriminate; try reflexivity. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw). }
   rewrite Ef. cbn [vloop]. rewrite Ex. reflexivity.
 Qed.
 
@@ -610,7 +610,7 @@ Proof.
   destruct (whnfc_holds HS n P Γ t B v v ht Hh E) as [Hnt _].
   unfold vwhnf', vwhnf. pose proof (held_twf P Γ v t Hh) as Hw.
   destruct v; cbn in Hnt |- *; try discriminate; try reflexivity.
-  all: exfalso; exact (ILLazyInv.twf_not_bot _ _ _ Hw).
+  all: exfalso; exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw).
 Qed.
 
 Theorem view_means_c : forall n P Γ t v h K,

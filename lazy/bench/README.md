@@ -16,4 +16,12 @@ does not enter it).
   Makefile sets it).  `BenchExtract.v` (the extraction into `extracted/`,
   up to tens of GB) and the OCaml harness were **not** re-run, so
   `extracted/` and `results/` are lv-V1's.
+- WP-V6a S0 (`lv-V6a`, 2026-10-22): `BenchExtract.v` and the harness were
+  re-run on this branch (sides `evalue-onloop`, `evalue-offloop`,
+  `evalue-offz` added; `extracted/` regenerated).  With another worktree's
+  built MetaRocq: a git-ignored `metarocq-config` (absolute `-R` lines,
+  replacing the relative MetaRocq lines of `_RocqProject.in`) and
+  `make coq OCAMLPATH=<that tree>/template-rocq:$OCAMLPATH` (the command
+  line overrides the Makefile's prepend of `../../template-rocq`, whose
+  META would otherwise shadow the built plugin).
 - Extraction of the verified driver is WP-V7 (not done).

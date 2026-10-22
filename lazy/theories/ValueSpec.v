@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.13-split)
+(** * ValueSpec.v — the VALUE-LEVEL interface of the lazy engine (spec v6.14-split)
 
     Sits next to [EngineSpec.v] (v4, the term-level [LAZY_ENGINE], which
     stays as reviewed); it does not replace it.  Why a second interface
@@ -182,7 +182,15 @@
     answering fuel the unfolded body forces an argument to [Tbot] at
     every later fuel); fuel totality comes from reloading at a larger
     fuel ([load_total] + the mono clauses), as for [whnf].
-    v6.13-split (WP-V7 step 1, tooling, no clause changes): the module
+    v6.14 (WP-V6a, prose only; no clause changes): the instance's
+    [unfold1] is the kernel's flex-vs-rigid step, [unfold_ref_with_args]
+    followed by [whd_stack] at ALL flags (`conversion.ml:584-591`; il2's
+    [unfold_full]): the blocking atom's memoised δ-ON weak head (a δ-on
+    link table built at [load]: the kernel's [ref_value_cache]), the
+    frames above re-run by the machine at δ on, looped until rigid
+    ([VGUnfold1]); the driver's loop iterates it fewer times.  Departures
+    7 and 9 below rewritten accordingly.
+    v6.14-split (WP-V7 step 1 on v6.13, merged with v6.14; tooling, no clause changes): the module
     type is split in two.  [VALUE_OPS] holds the operations and the
     decode definitions (everything the driver EXECUTES); [VALUE_ENGINE]
     includes it and adds [ctx_ok]/[holds]/[holds_clos] and the clauses.
@@ -375,11 +383,13 @@ Parameter whnf : nat -> prog -> value -> option value.
     result is a value, not necessarily a weak head. *)
 Parameter apply : nat -> prog -> value -> list value -> option value.
 
-(** [unfold1 n P v]: ONE δ step at the blocking position of a weak-head
+(** [unfold1 n P v]: a δ step at the blocking position of a weak-head
     value, under its frames — a constant or let-bound level with a body
     (kernel: `unfold_ref_with_args`, `conversion.ml:453-481`; il2: the
     prototype's `unfold`/`unfold_in`, `il2proto.ml:970-1006`) — then weak
-    head again ([whnf], cofixpoint steps included).  [None]: fuel.
+    head again ([whnf], cofixpoint steps included); v6.14: the instance
+    takes the weak head at all flags from there (`conversion.ml:584-591`,
+    il2's `unfold_full`), several δ steps per call.  [None]: fuel.
     [Some None]: nothing to unfold (an opaque constant, an assumption, a
     rigid head): the value is rigid.  [Some (Some v')]: stepped. *)
 Parameter unfold1 : nat -> prog -> value -> option (option value).
@@ -805,7 +815,9 @@ Axiom closure_subst_holds : spec_env -> forall n P Γ Δ c b vs ts C v',
     then unfold by the oracle" (`conversion.ml:451-481`); "full weak-head
     reduction" is this clause iterated.  Instance: [ih_delta]
     (`ILRed.v:170`) at the blocking position, then [whnf_holds]'s chain
-    for the re-run frames. *)
+    for the re-run frames; v6.14: the δ-on run's reduction (the body's
+    memoised δ-on weak head, the frames re-run at δ on, looped) is in the
+    conversion, the answer's witness is its decoding. *)
 Axiom unfold1_holds : spec_env -> forall n P Γ t A v v',
   typing Σ Γ t A -> holds P Γ v t ->
   unfold1 n P v = Some (Some v') ->
@@ -1139,19 +1151,30 @@ End VALUE_ENGINE.
        projection only (plan §10, Q2; v6.4, G12); the kernel unfolds under
        case too (`knr` `FCoFix`), which Rocq4All's theory forbids.
     7. [whnf] has no δ flag: a thunk forces at the flags of its creation
-       (il2's machine), so "full weak-head reduction with all δ"
-       (`conversion.ml:586-589`) is the driver's [unfold1] loop; its exit
-       is VL1d.
+       (il2's machine).  "Full weak-head reduction with all δ"
+       (`conversion.ml:586-589`) is (v6.14) the instance's [unfold1]: a
+       δ-on machine run from the blocking atom, looped; a δ-off
+       suspension the run meets stays blocked and is stepped by the next
+       round (the kernel re-decides δ at every `knr`); the driver's
+       [unfold1] loop ends at VL1d.
 
     From il2 (`lazy/il2/`, `il2proto.ml`, DESIGN.md §43):
     8. Hypotheses are B1's [AHyp] atoms read through V2's tables-at-depth
        [tb_at] (no renumbering, no new [tatom] constructor); binder levels
        are atoms at or above the table's size.
-    9. No in-place δ write-back (il2's C291, the `CELL`): v1 keeps the
-       sealed [Thunk]; [unfold1] returns the new value and the driver
-       keeps it (the kernel's `Zupdate` effect is lost across sharers).
-       Measured first (plan WP-V1), promoted to a verified refinement
-       only if the numbers ask for it, as il2's plan §6 (b) rules.
+    9. δ write-back (il2's C291, the kernel's `Zupdate`; v6.14, WP-V6a):
+       the table write-back is kept (the δ-on link table's suspensions,
+       memoised per program: each constant's δ-on weak head is computed
+       once) and the compared side's update is the driver's functional
+       threading ([unfold1] returns the new value, the driver continues
+       with it).  NOT kept: the update seen by OTHER sharers of a thunk
+       (il2's `unfold_in`/`t_dnorm`, the kernel's `Zupdate` into shared
+       `FCLOS` cells): it needs an identity per thunk, i.e. a store
+       threaded through the machine (the heap machine), and il2's
+       "silent" `CELL` (in-place write under a functional model) is
+       unsound for this driver (two reads of one expression are equal in
+       every proof).  Recorded as a LIMIT with its measured ceiling
+       (`lazy/gates/WP-V6a.md`).
     10. No universe/relevance oracles inside the engine: the driver's
         [template_universe_comparison] stays where it is.
     11. [decode] is weak-head ([trbw], D3), not il2's strong `trb`.

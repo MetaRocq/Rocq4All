@@ -78,9 +78,27 @@ let run_v4 mode p fuel =
       (fun _ ->
       Obj.magic VE.value_compare p.pb_env universes v4_kernel_oracle fuel
         p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
-      (fun _ ->
-      Obj.magic VO.value_compare p.pb_env universes v4_kernel_oracle fuel
-        p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+      (fun n0 ->
+      (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+        (fun _ ->
+        Obj.magic VO.value_compare p.pb_env universes v4_kernel_oracle fuel
+          p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+        (fun n1 ->
+        (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+          (fun _ ->
+          Obj.magic VOL.value_compare p.pb_env universes v4_kernel_oracle
+            fuel p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+          (fun n2 ->
+          (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+            (fun _ ->
+            Obj.magic VOZ.value_compare p.pb_env universes v4_kernel_oracle
+              fuel p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+            (fun _ ->
+            Obj.magic VNL.value_compare p.pb_env universes v4_kernel_oracle
+              fuel p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+            n2)
+          n1)
+        n0)
       n)
     mode
 
@@ -128,9 +146,27 @@ let v4_run_p mode p fuel = function
                 (fun _ ->
                 Obj.magic VE.vcompare p.pb_env universes v4_kernel_oracle p0
                   fuel hyps vA p.pb_sort vt vu)
-                (fun _ ->
-                Obj.magic VO.vcompare p.pb_env universes v4_kernel_oracle p0
-                  fuel hyps vA p.pb_sort vt vu)
+                (fun n0 ->
+                (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+                  (fun _ ->
+                  Obj.magic VO.vcompare p.pb_env universes v4_kernel_oracle
+                    p0 fuel hyps vA p.pb_sort vt vu)
+                  (fun n1 ->
+                  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+                    (fun _ ->
+                    Obj.magic VOL.vcompare p.pb_env universes
+                      v4_kernel_oracle p0 fuel hyps vA p.pb_sort vt vu)
+                    (fun n2 ->
+                    (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+                      (fun _ ->
+                      Obj.magic VOZ.vcompare p.pb_env universes
+                        v4_kernel_oracle p0 fuel hyps vA p.pb_sort vt vu)
+                      (fun _ ->
+                      Obj.magic VNL.vcompare p.pb_env universes
+                        v4_kernel_oracle p0 fuel hyps vA p.pb_sort vt vu)
+                      n2)
+                    n1)
+                  n0)
                 n)
               mode))))
 

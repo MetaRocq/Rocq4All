@@ -100,9 +100,9 @@ Proof.
   rewrite <- Emr in HA.
   destruct (canon_scoped HS (Pn n1) Γ u A Hc hu HL) as [Hcl Hfx].
   pose proof (f_FF (Pn n1) (Hfront n1 (le_n _))) as FF. cbn [vp_P vp_ctx vp_goal vp_decls] in FF.
-  destruct (ILLazyTermInst.eval_halts_c (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
+  destruct (ILLazyTermInst.eval_halts_c (LazyFront.lp_F P0) (ILRed.f_delta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
       (LazyFront.lp_glob P0) (LazyFront.lp_ng P0) (LazyFrontFacts.fo_gcode_ok _ _ _ _ FF)
-      (LazyFrontFacts.fo_glob_below _ _ _ _ FF) _ HA (LazyFront.lp_ng P0) (cn u) eq_refl
+      (LazyFrontFacts.fo_glob_below _ _ _ _ FF) (fun g h => h) _ HA (LazyFront.lp_ng P0) (cn u) eq_refl
       Hcl Hfx (canon_atoms u A hu HL)) as [h Hh].
   exists h. intros n Hn. exact (proj1 (Hh n n Hn Hn)).
 Qed.
@@ -123,7 +123,7 @@ Proof.
   pose proof (f_FF (Pn a) (Hfront a Ha)) as FF.
   rewrite force_c in Hb |- *.
   pose proof (ILLazySound.is_bot_false _ Hb) as Hne.
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ _ [] (LazyEngineProofs.link_ok (vp_P (Pn a))
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) _ _ _ [] (LazyEngineProofs.link_ok (vp_P (Pn a))
               (LazyFrontFacts.fo_gcode_ok _ _ _ _ FF) a) (Forall_nil _) Hcl Hfx Hne)
     as (Hw & _ & Hdw).
   destruct (Hdw [] ILLazyDecode.tds_nil) as (U & HdU & HR).
