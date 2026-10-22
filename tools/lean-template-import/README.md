@@ -201,9 +201,10 @@ when both import, the same Template environment, except for:
    translation and the checker run until they finish.  A stack overflow is
    `DECLINED` (2) in both.
 
-The translation follows the old importer's last version (commit `a54f9682a`),
-including its constructor parameters, projection types and match indices; the
-differential runs below were made against the version before it (`72a514d9e`).
+The translation follows the old importer's last version (commit `acd934f5b`),
+including its constructor parameters, projection types, match indices and
+applied projections; the differential runs below were made against an earlier
+version (`72a514d9e`).
 The old importer's last version checked with the direct kernel checker
 (`check_template_kernel_environment`) by default and with the bounded checker
 under `METALEAN_CHECKER=bounded`. Here the bounded checker, at an unbounded

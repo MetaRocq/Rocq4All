@@ -718,7 +718,8 @@ Definition step_annotate (g : genv) (ctx : Env.context) (t : term) : M term :=
     mlet v := annotate g ctx v in
     mlet b := annotate g (Env.vdef n v a :: ctx) b in
     mret (tLetIn n v a b)
-  | tApp (tVar encoded) [c] =>
+  | tApp (tVar encoded) (c :: rest) =>
+    (* a projection, applied to [rest] when Lean applies it further *)
     if negb (String.prefix projection_prefix encoded) then mdecline "unsupported free variable" else
     match last_colon encoded 0 None with
     | None => mdecline "String.rindex"
@@ -735,7 +736,11 @@ Definition step_annotate (g : genv) (ctx : Env.context) (t : term) : M term :=
         | tInd i _ =>
           let actual := snd (inductive_mind i) in
           if negb (String.prefix (name ^ "@") actual) then mreject "projection structure name mismatch"
-          else project g ctx (N.to_nat k) c
+          else
+            (* right to left: the further arguments, then the projection *)
+            mlet rest := mmap (annotate g ctx) rest in
+            mlet p := project g ctx (N.to_nat k) c in
+            mret (app p rest)
         | _ => mreject "projection scrutinee is not an inductive"
         end
       end
