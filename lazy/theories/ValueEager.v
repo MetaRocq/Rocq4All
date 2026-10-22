@@ -109,7 +109,7 @@ Definition view : prog -> value -> vhead value * list (vframe value) := ValueVie
 Definition head : prog -> value -> value := ValueSteps.vhead_val.
 (** v6.15: declaration views ([ValueDecl]: the value's table entry as handle). *)
 Definition lookup : prog -> kername -> option Ast.Env.global_decl := ValueDecl.vlookup.
-Definition decl_of : prog -> value -> option (nat * Ast.Env.global_decl) := ValueDecl.vdecl_of.
+Definition decl_of : prog -> value -> option (positive * Ast.Env.global_decl) := ValueDecl.vdecl_of.
 Definition tele : prog -> dref value -> option Ast.Env.context := ValueDecl.vtele.
 Definition dinject : prog -> dref value -> nat -> nat -> list value -> option value := ValueDecl.vdinject.
 Definition plug : nat -> prog -> list (vframe value) -> value -> option value := ValueSteps.vplug.
