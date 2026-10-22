@@ -243,7 +243,7 @@ Proof.
 Qed.
 
 Section Cong.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 Local Notation IR := (ired rd glob F).
 
 Lemma ired_list {A} (C : list A -> il) (R : A -> A -> Prop) :
@@ -422,7 +422,7 @@ Qed.
 (** ** 4. Soundness *)
 
 Section Sound.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 Local Notation IR := (ired (mr_rd mr) glob F).
 Local Notation TW := (twf F dA Ft mr glob).
 Local Notation TWA := (twf_atom F dA Ft mr glob).
@@ -746,7 +746,7 @@ Section HnfRb.
     projections whose δ atoms are not blocked ([HdA']).  The evaluator's
     instantiation is [F' = F], [dA = f_delta F]; a δ-off reading of a
     mixed value ([dA = fun _ => false]) is at [F' = nodelta F]. *)
-Variables (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F F' : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 Hypotheses (Hbeta : f_beta F = true) (Hzeta : f_zeta F = true) (Hfix : f_fix F = true).
 Hypotheses (HdA' : forall g, dA g = false -> f_delta F' g = false) (Hiota' : f_iota F' = f_iota F)
   (Hproj' : forall p, f_proj F' p = f_proj F p).
@@ -850,7 +850,7 @@ Proof.
     + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
       unfold proj_fires in Hpf. rewrite Ec in Hpf. cbn in Hpf.
       rewrite Hproj'. destruct (f_proj F p); [|reflexivity]. cbn.
-      destruct (Nat.eqb (cr_ind _ _) _), (Nat.eqb (cr_c _ _) 0); cbn in *; try reflexivity.
+      destruct (gidx_eqb (cr_ind _ _) _), (Nat.eqb (cr_c _ _) 0); cbn in *; try reflexivity.
       rewrite (proj2 (nth_error_None _ _)); [reflexivity|]. specialize (Hpf eq_refl). unfold ILLazyMachine.trd in Hpf. lia.
     + rewrite ctor_redex_not_ctor by exact (Hnc eq_refl). apply Bool.andb_false_r.
   - (* switch *) intros ci pars pr v IHv brs rho Hw args us ua Es Hu.
@@ -862,7 +862,7 @@ Proof.
     + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
       unfold iota_br in Hio. rewrite Ec in Hio. unfold ILLazyMachine.trd in Hio.
       rewrite Hiota'. destruct (f_iota F); [|reflexivity]. cbn in Hio |- *.
-      destruct (Nat.eqb (cr_ind _ _) _); [|reflexivity]. cbn.
+      destruct (gidx_eqb (cr_ind _ _) _); [|reflexivity]. cbn.
       unfold dbrs. rewrite nth_error_map. destruct (nth_error brs _) as [br|]; [|reflexivity]. cbn.
       rewrite iassum_dctx, Hl. destruct (Nat.eqb _ _); [discriminate|reflexivity].
     + rewrite ctor_redex_not_ctor by exact (Hnc eq_refl). apply Bool.andb_false_r.

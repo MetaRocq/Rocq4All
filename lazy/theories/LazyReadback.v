@@ -189,7 +189,7 @@ Definition cofix_term (meta : list (aname * nat)) (i : nat) (args : list T.term)
   end.
 
 (** The head of an application spine, read back with its arguments. *)
-Definition app_term (tb : tables) (d : nat) (h : option nat) (th : T.term) (args : list T.term) : T.term :=
+Definition app_term (tb : tables) (d : nat) (h : option gidx) (th : T.term) (args : list T.term) : T.term :=
   match h with
   | Some g => match tb_atom_of tb g with
               | ACofix meta i => cofix_term meta i args
@@ -198,7 +198,7 @@ Definition app_term (tb : tables) (d : nat) (h : option nat) (th : T.term) (args
   | None => T.mkApps th args
   end.
 
-Definition atom_head (t : il) : option nat := match t with Iatom g => Some g | _ => None end.
+Definition atom_head (t : il) : option gidx := match t with Iatom g => Some g | _ => None end.
 
 (** The case node: the frozen alias read back, the parameter list split
     by the instance entry's [pinvert] shape. *)

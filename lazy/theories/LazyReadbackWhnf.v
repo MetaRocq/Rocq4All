@@ -101,12 +101,12 @@ Lemma tele_img : forall t k d, tred_telescope_binder k (il_to_tterm tb d t) = it
 Proof.
   induction t; intros k d; cbn [il_to_tterm itele_binder].
   - reflexivity.
-  - unfold atom_term. destruct (tb_atom_of tb n); reflexivity.
+  - unfold atom_term. destruct (tb_atom_of tb _); reflexivity.
   - cbn. destruct k; [reflexivity|apply IHt2].
   - reflexivity.
   - cbn. apply IHt3.
   - change (tred_telescope_binder k (tspine tb d t1 [il_to_tterm tb d t2]) = None). apply tele_tspine. discriminate.
-  - destruct (tb_ctor_of tb n) as [[]]; reflexivity.
+  - destruct (tb_ctor_of tb _) as [[]]; reflexivity.
   - unfold case_term. destruct (tb_inst_of tb _) as [u o]. destruct o; reflexivity.
   - reflexivity.
   - reflexivity.

@@ -128,17 +128,17 @@ Lemma tr_cofix d mfix i : tr d (tCoFix mfix i) =
                              hole_lams #|mfix| df.(B.dname) (Iatom (tb_atom tb AHole))
                                (tr (#|mfix| + d) df.(B.dbody))]) mfix)).
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_var d id : tr d (tVar id) = Iatom 0.
+Lemma tr_var d id : tr d (tVar id) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_evar d ev args : tr d (tEvar ev args) = Iatom 0.
+Lemma tr_evar d ev args : tr d (tEvar ev args) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_int d i : tr d (tInt i) = Iatom 0.
+Lemma tr_int d i : tr d (tInt i) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_float d f : tr d (tFloat f) = Iatom 0.
+Lemma tr_float d f : tr d (tFloat f) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_string d s : tr d (tString s) = Iatom 0.
+Lemma tr_string d s : tr d (tString s) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
-Lemma tr_array d u arr def ty : tr d (tArray u arr def ty) = Iatom 0.
+Lemma tr_array d u arr def ty : tr d (tArray u arr def ty) = Iatom gidx_first.
 Proof. destruct lvl; reflexivity. Qed.
 End Eqs.
 
@@ -666,7 +666,7 @@ Proof.
 Qed.
 
 Section Inv.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 
 Lemma cred_spine : forall l h Y, cred rd glob F (mkIApps h l) Y ->
   (exists h', cred rd glob F h h' /\ Y = mkIApps h' l) \/
@@ -1973,7 +1973,7 @@ Inductive head_step (Σ : E.global_declarations) (Γ : E.context) : T.term -> Pr
 
 Section Reflect.
 Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (tb : tables) (rd : readings)
-  (glob : nat -> il) (F : flags) (L : leaf -> Prop).
+  (glob : gidx -> il) (F : flags) (L : leaf -> Prop).
 Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
 
 Record front_hyps : Prop := {
@@ -2653,7 +2653,7 @@ Proof.
       as (ctxs & Ecv).
     { unfold lz_param_rels. rewrite List.length_rev, length_map, length_seq. reflexivity. }
     assert (Ecv' : case_view Σ ci p brs = Some ctxs) by (rewrite case_view_go; unfold lz_inductive; rewrite Eind, Erel; exact Ecv).
-    cbn [cinfo_of ci_ind_i ci_npar_i]. rewrite Ecv'. cbn [is_frozen]. rewrite Nat.eqb_refl. cbn [andb].
+    cbn [cinfo_of ci_ind_i ci_npar_i]. rewrite Ecv'. cbn [is_frozen]. rewrite gidx_eqb_refl. cbn [andb].
     pose proof (cv_go_lengths _ _ _ _ _ _ _ _ Ecv) as Hlens.
     destruct (nth_error ctxs c) as [cvk|] eqn:Ecvk.
     2:{ apply nth_error_None in Ecvk. apply nth_error_Some_length in Ebr. apply Forall2_length in Hlens. lia. }
@@ -2694,7 +2694,7 @@ Proof.
     rewrite spine_mkIApps_head by (intros ? ? ?; discriminate). cbn [ctor_redex andb].
     match goal with Hl : L (Lctor _ _ _) |- _ => destruct (fh_ctor FH _ _ _ Hl) as [Hr Hk] end.
     match goal with Hl : L (Lproj _) |- _ => destruct (fh_proj FH _ Hl) as (Hpi & Hpn & Hpa) end.
-    rewrite Hr, Hk, Hpi, Hpn, Hpa, Nat.eqb_refl. cbn. rewrite nth_error_map, Ha; reflexivity.
+    rewrite Hr, Hk, Hpi, Hpn, Hpa, ?gidx_eqb_refl, ?Nat.eqb_refl. cbn. rewrite nth_error_map, Ha; reflexivity.
 Qed.
 
 Corollary head_normal_no_head_step t :
