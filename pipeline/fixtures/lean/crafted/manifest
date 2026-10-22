@@ -1,11 +1,21 @@
 # Hand-written Lean exports (crafted) and two fuzzed mutations (diff_2_*),
 # kept from the differential run of the port against upstream's OCaml
-# importer (tools/lean-template-import/README.md).  One line per file:
+# importer (tools/lean-template-import/README.md), and three exports for the
+# translation of record projection types and constructor parameters
+# (record_dep_proj, ctor_param_*).  One line per file:
 #   NAME EXIT VERDICT
 # EXIT is the expected exit code of checker.exe, VERDICT its verdict word.
-# Upstream gave the same exit code on every crafted file.  The diff_2_*
+# Upstream gave the same exit code on every hand-written file.  The diff_2_*
 # files set a boolean field (isUnsafe) to an integer: upstream ignored the
 # field and accepted (0), the port's parser rejects the schema (2).
+# record_dep_proj and ctor_param_* are lean4export 3.1 exports (Lean 4.33.1) of
+#   structure Sig (α : Type) (β : α → Type) where x : α; y : β x
+#   theorem sigEta (s : Sig Nat (fun _ => Nat)) : Sig.mk s.x s.y = s := rfl
+#   inductive Box (α : Type) : Type where | mk (a : α)
+# record_dep_proj is sigEta, a record whose second projection type depends on
+# the first;
+# ctor_param_* are Box with the constructor's parameter type `Type` replaced
+# by `(fun x : Type 1 => x) Type` (conv, accepted) or by `Type 1` (rejected).
 12_universes 0 ACCEPT
 13_universes 2 DECLINED
 axiom 0 ACCEPT
@@ -36,5 +46,8 @@ universe_arity 1 REJECT
 unsafe_axiom 1 REJECT
 unsafe_inductive 1 REJECT
 weird_name 0 ACCEPT
+record_dep_proj 0 ACCEPT
+ctor_param_conv 0 ACCEPT
+ctor_param_type1 1 REJECT
 diff_2_446 2 PARSE ERROR
 diff_2_547 2 PARSE ERROR

@@ -37,7 +37,8 @@
     [Not_found] and [Assert_failure] are [IDecline] (exit code 2).
     Structural equality of OCaml on terms is replaced by the specific
     tests it performs (a variable [tRel j], an inductive, a universe
-    instance compared with [Instance.eqb]).
+    instance compared with [Instance.eqb]), or, for the parameter types
+    of a constructor, by equality of the printed terms ([same_term]).
 
     Extraction: [translator_pfix] extracts to a [let rec] over the call
     tree ([computational_image], a [Wf.Fix]) and [orec_inst] to a plain
@@ -47,7 +48,7 @@ From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes UnivConstraintType.
 From MetaRocq.Template Require Import Ast.
-From MetaRocq.Export Require Import ExportJson LeanAst LeanQuotient.
+From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient.
 Import ListNotations.
 Local Open Scope bs_scope.
 Local Open Scope ires_scope.
@@ -834,7 +835,7 @@ Definition step_project (g : genv) (ctx : Env.context) (k : nat) (c : term) : M 
             if occurs j k fieldtype then project g selfctx j (rel 0) else mret (tSort Sort.sSProp)) in
           let preturn := subst0 (List.rev earlier ++ List.rev (map (lift0 1) pars))%list fieldtype in
           let p := {| puinst := u; pparams := pars; pcontext := [selfname]; preturn := preturn;
-                      pinvert := None |} in
+                      pinvert := Some [] |} in
           let b := {| bcontext := map decl_name (Env.cstr_args cd); bbody := rel (nf - 1 - k) |} in
           let ci := {| ci_ind := i; ci_npar := Env.ind_npars m;
                        ci_relevance := binder_relevance (decl_name field) |} in
@@ -940,22 +941,53 @@ Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (ma
   mret (push st (kn n mask) (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := body;
     Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s |})).
 
-(** Lean may give a constructor's parameters different binder names from
-    the inductive arity. Template readback uses one shared parameter
-    context, so alpha-rename those binders without changing their types. *)
+(** Lean may give a constructor's parameters different binder names, and
+    types only definitionally equal to the inductive arity's (an [id Type]
+    for a [Type]). Template readback uses one shared parameter context, so
+    the constructor takes the arity's binders; [build_ctor] declares a
+    certificate when the types differ. *)
 Fixpoint rename (ps : Env.context) (t : term) : ires term :=
   match ps, t with
   | [], t => IOk t
-  | p :: ps, tProd _ a b => ilet b := rename ps b in IOk (tProd (decl_name p) a b)
+  | p :: ps, tProd _ _ b => ilet b := rename ps b in IOk (tProd (decl_name p) (decl_type p) b)
   | _, _ => IDecline "constructor parameter telescope mismatch"
   end.
+
+(** Syntactic equality of two terms, through the printer, which is
+    injective on the terms of the format ([parse_print_term_file]); a term
+    outside the format is unequal to everything, which only adds a
+    certificate. *)
+Definition same_term (a b : term) : bool :=
+  match print_term_file_checked a, print_term_file_checked b with
+  | Some s, Some s' => String.eqb s s'
+  | _, _ => false
+  end.
+
+(** The certificate for the parameters [cparams] of a constructor, whose
+    types differ from the arity's [params]: [fun (ps : cparams) => p_n] at
+    [forall (ps : params), P_n], which the checker accepts only when the
+    binder domains are convertible. *)
+Definition ctor_params_name (n : lean_name) (mask : N) : kername :=
+  (MPfile ["LeanDirectCtorParams"], snd (kn n mask)).
 
 Definition is_irrelevant (d : Env.context_decl) : bool := relevance_eqb (binder_relevance (decl_name d)) Irrelevant.
 Definition is_relevant (d : Env.context_decl) : bool := relevance_eqb (binder_relevance (decl_name d)) Relevant.
 
-Definition build_ctor (env : uenv) (k : kername) (nparams : nat) (params : Env.context) (st : istate)
-    (c : xctor) : M (Env.constructor_body * istate) :=
+Definition build_ctor (env : uenv) (uctx : universes_decl) (mask : N) (k : kername) (nparams : nat)
+    (params : Env.context) (st : istate) (c : xctor) : M (Env.constructor_body * istate) :=
   mlet (cty, st) := translate_annotated st env (xk_type c) in
+  let cparams := firstn nparams (fst (products cty)) in
+  if negb (Nat.eqb (List.length cparams) nparams) then mreject "constructor parameter telescope mismatch" else
+  mlet st := (if existsb (fun '(p, c) => negb (same_term (decl_type p) (decl_type c))) (combine params cparams)
+    then
+      mlet last := mlift (nth_i params (nparams - 1)) in
+      mlet claimed := annotate (st_globals st) [] (prods params (lift0 1 (decl_type last))) in
+      mlet body := annotate (st_globals st) []
+        (lambdas (map (fun '(p, c) => Env.vass (decl_name p) (decl_type c)) (combine params cparams)) (rel 0)) in
+      mlet s := sort_of (st_globals st) [] claimed in
+      mret (push st (ctor_params_name (xk_name c) mask) (Env.ConstantDecl {| Env.cst_type := claimed;
+        Env.cst_body := Some body; Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s |}))
+    else mret st) in
   mlet cty := mlift (rename params cty) in
   let '(cds, result) := products cty in
   mlet fields := mlift (drop nparams cds) in
@@ -986,7 +1018,7 @@ Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (m
     Env.ind_universes := uctx; Env.ind_variance := None |} in
   let k := kn (xi_name i) mask in
   let st := add_global st k (Env.InductiveDecl m) in
-  mlet (ctors, st) := smap (build_ctor env k (xi_nparams i) params) st (xi_ctors i) in
+  mlet (ctors, st) := smap (build_ctor env uctx mask k (xi_nparams i) params) st (xi_ctors i) in
   let covered cd :=
     forallb (fun '(j, d) => is_irrelevant d || existsb (is_rel j) (Env.cstr_indices cd))
       (combine (seq 0 (List.length (Env.cstr_args cd))) (Env.cstr_args cd)) in
@@ -1001,7 +1033,11 @@ Definition build_inductive (st : istate) (env : uenv) (uctx : universes_decl) (m
            forallb is_irrelevant (Env.cstr_args c) then []
         else mapi (fun j d => {| Env.proj_name := match binder_name (decl_name d) with
             | nNamed n => n | _ => "field" ^ string_of_nat j end;
-            Env.proj_relevance := binder_relevance (decl_name d); Env.proj_type := decl_type d |})
+            Env.proj_relevance := binder_relevance (decl_name d);
+            (* under the parameters and the record, earlier fields as its projections *)
+            Env.proj_type := subst0 (List.rev (list_init j (fun l =>
+              tProj {| proj_ind := ind k; proj_npars := xi_nparams i; proj_arg := l |} (rel 0))))
+              (lift 1 j (decl_type d)) |})
           (List.rev (Env.cstr_args c))
       else []
     | _ => []
@@ -1093,7 +1129,8 @@ Definition build_recursor (st : istate) (env : uenv) (uctx : universes_decl) (ma
   let ni := xrec_nindices r in
   let p := {| puinst := iu; pparams := pars;
     pcontext := with_relevance (binder []) (Env.ind_relevance d) :: map decl_name (Env.ind_indices d);
-    preturn := app (lift0 (ni + 1) motive) (vars ni (ni + 1) ++ [rel 0])%list; pinvert := None |} in
+    preturn := app (lift0 (ni + 1) motive) (vars ni (ni + 1) ++ [rel 0])%list;
+    pinvert := Some (vars ni (ni + 1)) |} in
   mlet (branches, st) := smap2 (fun st c cd =>
     mlet q := (match filter (fun q => name_eqb (xru_ctor q) (xk_name c)) (xrec_rules r) with
       | [q] => mret q
