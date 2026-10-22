@@ -3,7 +3,7 @@
     normal forms with the same rigid head and pairwise related components are
     convertible at any of their types. Variables, constants, projections and
     ordinary applications are proved here; saturated global nodes, matches and
-    recursive blocks are collected in [untyped_neutral_obligations]. *)
+    recursive blocks are proved in [UntypedCaseAssembly] and [UntypedFixSoundness]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Reflect.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICAlphaAdmissible
@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
   TemplateConversionSplitNeutrals TemplateElaborationCompleteness PCUICConversionCongruence
   PartialFixpointGraph.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
-  UntypedConversionSoundness UntypedRecordSoundness UntypedCaseSoundness.
+  UntypedConversionSoundness UntypedRecordSoundness UntypedCaseSoundness UntypedFixSoundness.
 From MetaRocq.PCUIC Require Import PCUICGlobalEnv PCUICEquality PCUICConversionBoundary PCUICCtxInst.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
@@ -280,16 +280,7 @@ Proof.
    exact (constructor_nodes_conversion Γ _ _ _ _ [] [] A B execution All2_nil left right).
 Qed.
 
-(** The neutral shapes not treated here. *)
-Record untyped_neutral_obligations := {
- obligation_fix : forall Γ ds k es l r,
-   under (Untyped.neutral_step declarations universes Γ (Ast.tFix ds k) (Ast.tFix es l)) r ->
-   neutral_sound (Σ := Σ) Γ (Ast.tFix ds k) (Ast.tFix es l) r;
- obligation_cofix : forall Γ ds k es l r,
-   under (Untyped.neutral_step declarations universes Γ (Ast.tCoFix ds k) (Ast.tCoFix es l)) r ->
-   neutral_sound (Σ := Σ) Γ (Ast.tCoFix ds k) (Ast.tCoFix es l) r }.
-
-Theorem neutral_step_sound (ob : untyped_neutral_obligations)
+Theorem neutral_step_sound
  (cases : untyped_case_soundness (Σ := Σ) (declarations := declarations)) Γ' t' u' r :
  under (Untyped.neutral_step declarations universes Γ' t' u') r -> neutral_sound (Σ := Σ) Γ' t' u' r.
 Proof.
@@ -353,8 +344,8 @@ Proof.
    apply (template_projection_heterogeneous_conversion wfΣ hInj).
    exact (execution eq_refl Γ _ _ eq_refl eq_refl eq_refl).
  - (* fixpoints *)
-   exact (ob.(obligation_fix) _ _ _ _ _ _ original eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
+   exact (fix_sound wfΣ hInj hNorm _ _ _ _ _ _ original eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
  - (* cofixpoints *)
-   exact (ob.(obligation_cofix) _ _ _ _ _ _ original eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
+   exact (cofix_sound wfΣ hInj hNorm _ _ _ _ _ _ original eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
 Qed.
 End Neutral.

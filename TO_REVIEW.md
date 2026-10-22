@@ -650,8 +650,12 @@ may differ from the old one up to universes. The order uses derivations only.
    that the arguments are those of a saturated node; the right arguments are
    moved to the left instance by `ctx_inst_instances` and the telescope walk
    of `cumul_Ind`/`cumul_Construct` comes from `untyped_telescope_walk`);
-   its own record `untyped_neutral_obligations` keeps matches and
-   (co)fixpoints open. The conversion step is
+   matches are in `UntypedCaseSoundness.v`/`UntypedCaseAssembly.v` and
+   (co)fixpoints in `UntypedFixSoundness.v` (`recursive_block_sound`: the
+   types compared as sorts give `recursive_contexts_conv`, the right bodies
+   are read under the left block by `def_body_moved`, and `cumul_Fix`/
+   `cumul_CoFix` take each side's guard and well-formedness from its own
+   inversion). The conversion step is
    split into `conv_step` (shortcut, proof check, weak head normalisation of
    both sides) and `head_step` (the comparison of the two heads);
    `UntypedConversionStepSoundness.v` proves `conv_step_sound` (chaining
@@ -674,8 +678,7 @@ may differ from the old one up to universes. The order uses derivations only.
    (`irrelevant_sort_absurd`: a term typed at a sort has `super s` for the
    sort of its type, never `SProp`). `untyped_sound_from_steps` assembles
    the theorem from what is still assumed: `untyped_local_obligations` (the
-   shared weak head, type and sort inference requests) and
-   `untyped_neutral_obligations` (matches and (co)fixpoints).
+   shared weak head, type and sort inference requests).
 
    Matches, step one (done): `case_branches` is a top-level loop and
    `UntypedCaseSoundness.v` reads an accepting run off into `case_facts`
@@ -721,8 +724,8 @@ may differ from the old one up to universes. The order uses derivations only.
    `untyped_local_obligations` (whnf and inference reuse the generic
    lemmas through the local model, which is entangled with the singleton
    guard served by this checker's comparison: `template_partial_head_body`
-   needs progress on child type comparisons) and `untyped_neutral_obligations`
-   (fixpoints and cofixpoints).
+   needs progress on child type comparisons). Every comparison step is
+   proved.
 3. **Termination and completeness**, by 5.2 and 5.3.
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not
