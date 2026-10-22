@@ -670,7 +670,7 @@ Qed.
 (** The search finishes within the bound, and emits children first. *)
 Theorem closure_done n : closure_cost <= Pos.to_nat closure_bound * S n -> cs_done (closure n Σ Γ lvl t) = true.
 Proof.
-  intros Hc. unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
+  intros Hc. unfold closure. rewrite leaves_acc_nil, st_fold_eq. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
   assert (Hdn : cs_done (Nat.iter closure_cost step (cs0 Σ lvl t)) = true)
     by (apply meas_done; [apply Inv2_cs0|rewrite meas_cs0; lia]).
   apply closure_iter_done.
@@ -683,7 +683,7 @@ Proof. induction n as [|n IH]; [apply Inv2_cs0|rewrite Nat.iter_succ; apply Inv2
 
 Lemma Inv2_closure p : Inv2 (closure p Σ Γ lvl t).
 Proof.
-  unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
+  unfold closure. rewrite leaves_acc_nil, st_fold_eq. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
   destruct (closure_iter_iter cs_done step p (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
 Qed.
 

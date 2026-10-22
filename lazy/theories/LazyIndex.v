@@ -8,8 +8,9 @@
     - [arr]: a nat-indexed array built from a list (a [PositiveMap] trie
       keyed by [Pos.of_succ_nat]); [arr_get (arr_of l) n = nth_error l n]
       ([arr_get_of]), O(log n) per access.
-    - [index]: the inverse of a list, a kername-keyed map ([EnvMap],
-      an AVL tree) of buckets [(x, i)] in list order; [idx_find] returns
+    - [index]: the inverse of a list, a map keyed by the ident of a
+      kername hint ([IdentMap], an AVL tree; WP-KP item 1a, below) of
+      buckets [(x, i)] in list order; [idx_find] returns
       the position of the first occurrence ([idx_find_of]).  The key is a
       hint (any function to [kername]): a collision only lengthens a
       bucket, the bucket is searched with the full equality.
@@ -20,11 +21,33 @@
 
 From Stdlib Require Import List Arith Lia PArith FMapPositive.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import Kernames EnvMap.
+From MetaRocq.Common Require Import Kernames.
 Import ListNotations.
 
 Set Default Goal Selector "!".
 Open Scope bool_scope.
+
+(** ** The maps: keyed by the ident of the kernel name (WP-KP item 1a)
+
+    [Kername.compare] (Kernames.v) compares the module path first: on the
+    front end's keys, which mostly share their file
+    ([Corelib.Init.Datatypes.{nat, bool, list, ...}]), every AVL node on
+    a search path costs a full module path walk before the idents
+    differ, and a hit walks it once more in the bucket's equality.  The
+    maps below are keyed by the IDENT of the key ([IdentMap], an AVL tree
+    over [StringOT]): the tree discriminates on the ident, usually at its
+    first characters, and never walks a module path; the bucket's full
+    equality [eqa] decides, as before (the key was already a hint: a
+    collision, here two names with the same ident, only lengthens a
+    bucket).  This is the plan's "ident-first order" with the module path
+    left to the bucket, where the full equality walks it anyway. *)
+Lemma imap_find_add {A} (m : IdentMap.t A) (k k' : ident) (b : A) :
+  IdentMap.find k (IdentMap.add k' b m) = if eqb k k' then Some b else IdentMap.find k m.
+Proof.
+  destruct (eqb_spec k k') as [->|Hne].
+  - apply IdentMapFact.F.add_eq_o. reflexivity.
+  - apply IdentMapFact.F.add_neq_o. intros H. apply Hne. symmetry. exact H.
+Qed.
 
 (** The position of the first [eq]-match of [x] in [l] ([length l] if
     none); il2's [TransSyntax.index_of]. *)
@@ -75,18 +98,20 @@ Qed.
 Section Index.
 Context {A : Type} (key : A -> kername) (eqa : A -> A -> bool) (Heq : forall a b, eqa a b = true <-> a = b).
 
-Definition index : Type := @EnvMap.t (list (A * nat)).
+Definition index : Type := IdentMap.t (list (A * nat)).
 
-Definition bucket (m : index) (k : kername) : list (A * nat) :=
-  match EnvMap.lookup k m with Some b => b | None => [] end.
+Definition idx_empty : index := IdentMap.empty _.
+
+Definition bucket (m : index) (k : ident) : list (A * nat) :=
+  match IdentMap.find k m with Some b => b | None => [] end.
 
 Fixpoint idx_fill (m : index) (i : nat) (l : list A) : index :=
   match l with
   | [] => m
-  | x :: l' => let k := key x in idx_fill (EnvMap.add k (bucket m k ++ [(x, i)]) m) (S i) l'
+  | x :: l' => let k := snd (key x) in idx_fill (IdentMap.add k (bucket m k ++ [(x, i)]) m) (S i) l'
   end.
 
-Definition idx_of (l : list A) : index := idx_fill EnvMap.empty 0 l.
+Definition idx_of (l : list A) : index := idx_fill idx_empty 0 l.
 
 Fixpoint bfind (x : A) (b : list (A * nat)) : option nat :=
   match b with
@@ -94,26 +119,24 @@ Fixpoint bfind (x : A) (b : list (A * nat)) : option nat :=
   | (y, i) :: b' => if eqa x y then Some i else bfind x b'
   end.
 
-Definition idx_find (m : index) (x : A) : option nat := bfind x (bucket m (key x)).
+Definition idx_find (m : index) (x : A) : option nat := bfind x (bucket m (snd (key x))).
 
 Fixpoint enum (i : nat) (l : list A) : list (A * nat) :=
   match l with [] => [] | x :: l' => (x, i) :: enum (S i) l' end.
 
-Lemma bucket_add : forall m k k' b, bucket (EnvMap.add k' b m) k = if eqb k k' then b else bucket m k.
+Lemma bucket_add : forall m k k' b, bucket (IdentMap.add k' b m) k = if eqb k k' then b else bucket m k.
 Proof.
-  intros m k k' b. unfold bucket. destruct (eqb_spec k k') as [->|Hne].
-  - rewrite EnvMap.lookup_add. reflexivity.
-  - rewrite EnvMap.lookup_add_other by exact Hne. reflexivity.
+  intros m k k' b. unfold bucket. rewrite imap_find_add. destruct (eqb k k'); reflexivity.
 Qed.
 
 Lemma bucket_fill : forall l m i k,
-  bucket (idx_fill m i l) k = bucket m k ++ filter (fun p => eqb (key (fst p)) k) (enum i l).
+  bucket (idx_fill m i l) k = bucket m k ++ filter (fun p => eqb (snd (key (fst p))) k) (enum i l).
 Proof.
   induction l as [|x l IH]; intros m i k; cbn [idx_fill enum filter].
   - rewrite app_nil_r. reflexivity.
-  - rewrite IH, bucket_add. cbn [fst]. destruct (eqb_spec k (key x)) as [->|Hne].
+  - rewrite IH, bucket_add. cbn [fst]. destruct (eqb_spec k (snd (key x))) as [->|Hne].
     + rewrite eqb_refl, <- app_assoc. reflexivity.
-    + destruct (eqb_spec (key x) k); [congruence|]. reflexivity.
+    + destruct (eqb_spec (snd (key x)) k); [congruence|]. reflexivity.
 Qed.
 
 Lemma bfind_app : forall x b1 b2, bfind x (b1 ++ b2) = match bfind x b1 with Some i => Some i | None => bfind x b2 end.
@@ -121,12 +144,12 @@ Proof.
   intros x b1 b2. induction b1 as [|[y i] b1 IH]; cbn; [reflexivity|]. destruct (eqa x y); [reflexivity|exact IH].
 Qed.
 
-Lemma bfind_filter : forall x k b, key x = k -> bfind x (filter (fun p => eqb (key (fst p)) k) b) = bfind x b.
+Lemma bfind_filter : forall x k b, snd (key x) = k -> bfind x (filter (fun p => eqb (snd (key (fst p))) k) b) = bfind x b.
 Proof.
   intros x k b <-. induction b as [|[y i] b IH]; cbn; [reflexivity|].
   destruct (eqa x y) eqn:E.
   - apply Heq in E. subst y. rewrite eqb_refl. cbn. rewrite (proj2 (Heq x x) eq_refl). reflexivity.
-  - destruct (eqb (key y) (key x)); cbn; [rewrite E|]; exact IH.
+  - destruct (eqb (snd (key y)) (snd (key x))); cbn; [rewrite E|]; exact IH.
 Qed.
 
 Lemma bfind_enum : forall x l i, bfind x (enum i l) =
@@ -140,30 +163,36 @@ Lemma idx_find_of : forall l x, idx_find (idx_of l) x =
   if existsb (eqa x) l then Some (index_of eqa x l) else None.
 Proof.
   intros l x. unfold idx_find, idx_of. rewrite bucket_fill.
-  change (bucket EnvMap.empty (key x)) with (@nil (A * nat)). cbn [app]. rewrite bfind_filter, bfind_enum by reflexivity. reflexivity.
+  change (bucket idx_empty (snd (key x))) with (@nil (A * nat)). cbn [app]. rewrite bfind_filter, bfind_enum by reflexivity. reflexivity.
 Qed.
 
 (** Sets of the same shape. *)
-Definition aset : Type := @EnvMap.t (list A).
+Definition aset : Type := IdentMap.t (list A).
+
+Definition aset_empty : aset := IdentMap.empty _.
 
 Definition aset_mem (x : A) (s : aset) : bool :=
-  match EnvMap.lookup (key x) s with Some b => existsb (eqa x) b | None => false end.
+  match IdentMap.find (snd (key x)) s with Some b => existsb (eqa x) b | None => false end.
 
 Definition aset_add (x : A) (s : aset) : aset :=
-  let k := key x in
-  EnvMap.add k (x :: match EnvMap.lookup k s with Some b => b | None => [] end) s.
+  let k := snd (key x) in
+  IdentMap.add k (x :: match IdentMap.find k s with Some b => b | None => [] end) s.
 
 Lemma aset_mem_add : forall x y s, aset_mem x (aset_add y s) = eqa x y || aset_mem x s.
 Proof.
-  intros x y s. unfold aset_mem, aset_add. destruct (eqb_spec (key x) (key y)) as [E|Hne].
-  - rewrite E, EnvMap.lookup_add. cbn. destruct (EnvMap.lookup (key y) s); reflexivity.
-  - rewrite EnvMap.lookup_add_other by exact Hne.
-    destruct (eqa x y) eqn:Exy; [apply Heq in Exy; congruence|reflexivity].
+  intros x y s. unfold aset_mem, aset_add. rewrite imap_find_add.
+  destruct (eqb_spec (snd (key x)) (snd (key y))) as [E|Hne].
+  - rewrite E. cbn. destruct (IdentMap.find (snd (key y)) s); reflexivity.
+  - destruct (eqa x y) eqn:Exy; [apply Heq in Exy; congruence|reflexivity].
 Qed.
+
+Lemma aset_mem_empty : forall x, aset_mem x aset_empty = false.
+Proof. reflexivity. Qed.
 
 End Index.
 Arguments aset A : clear implicits.
 Arguments index A : clear implicits.
+
 
 (** ** Merge sort *)
 
@@ -233,7 +262,7 @@ Definition ladd (x : A) (p : list A * aset A) : list A * aset A :=
 
 Definition linv (p : list A * aset A) : Prop := forall y, aset_mem key eqa y (snd p) = true <-> In y (fst p).
 
-Lemma linv_empty : linv ([], EnvMap.empty).
+Lemma linv_empty : linv ([], aset_empty).
 Proof. intros y. cbn. split; [discriminate|intros []]. Qed.
 
 Lemma ladd_inv : forall x p, linv p -> linv (ladd x p).
