@@ -627,11 +627,19 @@ may differ from the old one up to universes. The order uses derivations only.
    is a sort. `untyped_sound` derives the theorem from the record
    `untyped_soundness_obligations`, one obligation per request kind (whnf,
    infer, sort, conversion step, neutral step), each of the form
-   "`returns_under` the step implies the property". Discharged so far: the
-   syntactic shortcut (`shortcut_sound`). The remaining obligations are the
-   open work of this step; whnf and inference reuse the generic lemmas
-   through the local model, the comparison steps use the congruence and
-   eta rules of the specification.
+   "`returns_under` the step implies the property". Neutral comparisons
+   carry the stronger `template_heterogeneous_conversion` (a rigid head fixes
+   the type, so no convertibility of the types is assumed). Discharged so
+   far: the syntactic shortcut (`shortcut_sound`) and, in
+   `UntypedNeutralSoundness.v`, the neutral step (`neutral_step_sound`) for
+   variables, constants, projections and ordinary applications (head
+   conversion plus argument conversions assembled by `property1_product_injective`
+   and `reconstructed_application_conversion`); its own record
+   `untyped_neutral_obligations` keeps the global applications (`tInd`,
+   `tConstruct`), matches and (co)fixpoints open. The remaining obligations
+   are the open work of this step; whnf and inference reuse the generic
+   lemmas through the local model, the conversion step uses the eta rules
+   of the specification.
 3. **Termination and completeness**, by 5.2 and 5.3.
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not
