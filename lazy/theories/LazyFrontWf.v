@@ -251,9 +251,13 @@ Definition has_elim (i : nat) (d : global_decl) : bool :=
   | _ => false
   end.
 
+Definition is_ind_decl (d : global_decl) : bool := match d with InductiveDecl _ => true | _ => false end.
+
 Definition mnode (ds : global_declarations) (t : T.term) : bool :=
   match t with
   | T.tConst c _ => existsb (fun x => eqb x.1 c && is_const_decl x.2) ds
+  | T.tInd i _ | T.tConstruct i _ _ => existsb (fun x => eqb x.1 (inductive_mind i) && is_ind_decl x.2) ds
+  | T.tProj p _ => existsb (fun x => eqb x.1 (inductive_mind p.(proj_ind)) && is_ind_decl x.2) ds
   | T.tCase ci _ _ _ => existsb (fun x => eqb x.1 (inductive_mind ci.(ci_ind)) && has_elim (inductive_ind ci.(ci_ind)) x.2) ds
   | _ => true
   end.
@@ -300,10 +304,16 @@ Proof.
   - (* app *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [assumption|]. cbn. rewrite andb_true_r. assumption.
   - (* const *) rewrite htest_eq. cbn [mnode hkids]. rewrite andb_true_r.
     apply (in_existsb_pair _ _ (cst, ConstantDecl decl) H0). cbn. rewrite eqb_refl. reflexivity.
-  - (* ind *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [reflexivity|].
-    apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
-  - (* construct *) apply (htest_mkApps _ (fun _ _ => eq_refl)); [reflexivity|].
-    apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
+  - (* ind *) apply (htest_mkApps _ (fun _ _ => eq_refl)).
+    + rewrite htest_eq. cbn [mnode hkids]. rewrite andb_true_r.
+      match goal with h : declared_inductive _ _ _ _ |- _ => destruct h as [hm _] end.
+      apply (in_existsb_pair _ _ _ hm). cbn. rewrite eqb_refl. reflexivity.
+    + apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
+  - (* construct *) apply (htest_mkApps _ (fun _ _ => eq_refl)).
+    + rewrite htest_eq. cbn [mnode hkids]. rewrite andb_true_r.
+      match goal with h : declared_constructor _ _ _ _ _ |- _ => destruct h as [[hm _] _] end.
+      apply (in_existsb_pair _ _ _ hm). cbn. rewrite eqb_refl. reflexivity.
+    + apply All_mentions. match goal with h : ctx_inst _ _ _ _ |- _ => exact (ctx_inst_mentions h) end.
   - (* case *)
     match goal with h : ctx_inst _ _ _ _ |- _ => pose proof (ctx_inst_mentions h) as Hargs end.
     apply All_app in Hargs as [Hpars Hinds]. subst indices.
@@ -320,7 +330,9 @@ Proof.
           pose proof (All2i_right_impl (fun br => htest (mnode (declarations Σ.1)) (trans (bbody br)) = true) h
             (fun i cd b x => snd (fst (snd (snd x))))) as Hb end.
         destruct (All_In _ _ _ Hbr Hb) as [Hbb]. exact Hbb.
-  - (* proj *) rewrite htest_eq. cbn [mnode hkids andb]. assumption.
+  - (* proj *) rewrite htest_eq. cbn [mnode hkids]. apply andb_true_iff. split; [|assumption].
+    match goal with h : declared_projection _ _ _ _ _ _ |- _ => destruct h as [[[hm _] _] _] end.
+    apply (in_existsb_pair _ _ _ hm). cbn. rewrite eqb_refl. reflexivity.
   - (* fix *) rewrite htest_eq. cbn [mnode hkids andb]. rewrite forallb_map. apply forallb_forall. intros d Hd. cbn.
     match goal with h : All (on_def_type (fun _ _ => _ × _) _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[_ Ht]] end.
     match goal with h : All (on_def_body (fun _ _ => _ × _) _ _) mfix |- _ => destruct (All_In _ _ _ Hd h) as [[Hb _]] end.
@@ -355,6 +367,91 @@ Proof.
   - apply existsb_pair_in in Ht as ([x y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc]. cbn in Ex, Hc.
     apply eqb_eq in Ex. subst x. destruct (is_declared_ind decls _); [|reflexivity]. rewrite Hk. apply Nat.ltb_lt, Hy.
     apply (HE _ y Hin). right. eexists. exact Hc.
+Qed.
+
+(** What a prefix-typed term mentions is older than the declaration
+    (WP-FFix's [refs]): a constant of the prefix, an inductive of the
+    prefix or (in the arities environment of a block) the block itself. *)
+Lemma mentions_refs (decls : Ast.Env.global_declarations) (ds l ds'' E : global_declarations) kn d ni :
+  map fst decls = map fst ds -> ds = l ++ (kn, d) :: ds'' -> ~ In kn (map fst l) ->
+  (forall x, In x (map fst ds'') -> ~ In x (map fst l) /\ x <> kn) ->
+  ilev decls kn <= ni ->
+  (forall x y, In (x, y) E -> is_const_decl y = true -> In x (map fst ds'')) ->
+  (forall x y, In (x, y) E -> is_ind_decl y = true -> In x (map fst ds'') \/ (x = kn /\ ilev decls kn < ni)) ->
+  forall u, htest (mnode E) u = true -> refs decls (ilev decls kn) ni u = true.
+Proof.
+  intros Hn Hs Hl Hx Hni HEc HEi u Hu. rewrite refs_htest. revert Hu. apply htest_impl.
+  assert (Hk : ilev decls kn = S #|ds''|).
+  { rewrite ilev_names, Hn, Hs, map_app. cbn. rewrite ilevn_hit by exact Hl. rewrite length_map. reflexivity. }
+  assert (Hy : forall y, In y (map fst ds'') -> ilev decls y < S #|ds''|).
+  { intros y Hy. destruct (Hx y Hy) as [A B]. rewrite ilev_names, Hn, Hs, map_app. cbn. rewrite ilevn_miss by assumption.
+    pose proof (ilevn_le (map fst ds'') y). rewrite length_map in H. lia. }
+  assert (Hind : forall x, existsb (fun z => eqb z.1 x && is_ind_decl z.2) E = true -> ilev decls x < ni).
+  { intros x Hex. apply existsb_pair_in in Hex as ([x' y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc]. cbn in Ex, Hc.
+    apply eqb_eq in Ex. subst x'. destruct (HEi x y Hin Hc) as [H|[-> H]]; [|exact H]. specialize (Hy x H). lia. }
+  intros t Ht. destruct t as [| | | | | | | | |c0 u0|i u0|i k u0|ci p c brs|p c| | | | | |]; cbn in Ht |- *; auto.
+  - apply existsb_pair_in in Ht as ([x y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc]. cbn in Ex, Hc.
+    apply eqb_eq in Ex. subst x. rewrite Hk. apply Nat.ltb_lt, Hy, (HEc c0 y Hin Hc).
+  - apply Nat.ltb_lt, Hind, Ht.
+  - apply Nat.ltb_lt, Hind, Ht.
+  - apply Nat.ltb_lt, Hind. apply existsb_pair_in in Ht as ([x y] & Hin & Hf). apply andb_true_iff in Hf as [Ex Hc].
+    apply (in_existsb_pair _ _ _ Hin). cbn in *. rewrite Ex. cbn. destruct y; [discriminate|reflexivity].
+  - apply Nat.ltb_lt, Hind, Ht.
+Qed.
+
+Lemma lift_mentions {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ.1) Γ j :
+  lift_typing typing Σ Γ j ->
+  htest (mnode Σ.1.(declarations)) (trans (j_typ j)) = true /\
+  option_default (fun t => htest (mnode Σ.1.(declarations)) (trans t) = true) (j_term j) True.
+Proof.
+  intros [ht [s [hs _]]]. split; [exact (typing_mentions wfΣ _ _ _ hs)|].
+  destruct (j_term j); cbn in *; [exact (typing_mentions wfΣ _ _ _ ht)|exact I].
+Qed.
+
+Lemma htest_mkApps_inv P f args : htest P (T.mkApps f args) = true -> forallb (htest P) args = true.
+Proof.
+  destruct args as [|a args]; [reflexivity|]. destruct f; cbn [T.mkApps]; intros H; apply htest_kids in H; cbn [hkids] in H;
+    repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end; auto.
+  rewrite forallb_app in H0. repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end. auto.
+Qed.
+
+Lemma it_mkProd_cons d l s t : it_mkProd_or_LetIn (d :: l) s t = it_mkProd_or_LetIn l (sort_of_prod_or_LetIn d s) (mkProd_or_LetIn d s t).
+Proof. reflexivity. Qed.
+
+(** The declarations of a product telescope are its subterms. *)
+Lemma htest_it_mkProd P : forall l s t, htest P (trans (it_mkProd_or_LetIn l s t)) = true ->
+  htest P (trans t) = true /\ forall d, In d l -> htest P (trans (decl_type d)) = true /\
+    option_default (fun b => htest P (trans b) = true) (decl_body d) True.
+Proof.
+  induction l as [|d l IH]; intros s t H; [split; [exact H|intros ? []]|].
+  rewrite it_mkProd_cons in H. destruct (IH _ _ H) as [H1 H2].
+  assert (Hd : htest P (trans t) = true /\ htest P (trans (decl_type d)) = true /\
+    option_default (fun b => htest P (trans b) = true) (decl_body d) True).
+  { unfold mkProd_or_LetIn in H1. destruct (decl_body d) as [b|]; cbn [trans] in H1; apply htest_kids in H1; cbn [hkids] in H1;
+      repeat match goal with h : _ && _ = true |- _ => apply andb_true_iff in h as [? ?] end; cbn; auto. }
+  destruct Hd as (A & B & C). split; [exact A|]. intros d' [<-|Hd']; [auto|exact (H2 d' Hd')].
+Qed.
+
+Lemma refs_node_abs Σ nc ni kn ninds u t k : (forall f a, t <> T.tApp f a) -> refs_node Σ nc ni t = true ->
+  refs_node Σ nc ni (abstract_inductive_block kn ninds k u t) = true.
+Proof.
+  intros Ha. destruct t; cbn; auto; try (exfalso; eapply Ha; reflexivity).
+  match goal with |- context [if ?b then _ else _] => destruct b end; auto.
+Qed.
+
+Lemma refs_abs Σ nc ni kn ninds u t k : refs Σ nc ni t = true -> refs Σ nc ni (abstract_inductive_block kn ninds k u t) = true.
+Proof.
+  rewrite !refs_htest. apply (htest_abs kn ninds u _ (fun _ => eq_refl) (htest_mkApps _ (fun _ _ => eq_refl))
+    (fun t k => refs_node_abs Σ nc ni kn ninds u t k)).
+Qed.
+
+Lemma in_ctx_dterms np (ctx : Ast.Env.context) d t : In (d, t) (ctx_dterms np ctx) ->
+  exists x, In x ctx /\ (t = x.(TemplateBasicAst.decl_type) \/ x.(TemplateBasicAst.decl_body) = Some t).
+Proof.
+  induction ctx as [|x ctx IH]; cbn; [intros []|]. rewrite in_app_iff. intros [H|[H|H]].
+  - destruct (TemplateBasicAst.decl_body x) as [b|] eqn:Eb; [|destruct H]. destruct H as [[= _ <-]|[]]. exists x. auto.
+  - injection H as _ <-. exists x. auto.
+  - destruct (IH H) as (y & Hy & E). exists y. auto.
 Qed.
 
 (** ** 5. Lists and contexts *)
@@ -524,10 +621,107 @@ Proof.
       * apply in_map_iff. exists (x, y). auto.
 Qed.
 
+(** ** The references of the declared terms (WP-FFix)
+
+    A constant's type and body are typed in the prefix that precedes it;
+    an inductive's arity there too, and its parameters and indices are
+    the arity's telescope ([ind_arity_eq]); a constructor's type is typed
+    in the block's arities environment, and its fields and indices are
+    that type's telescope and conclusion ([cstr_eq]).  What a typed term
+    mentions is declared there ([typing_mentions]), hence older
+    ([mentions_refs]); the block abstraction keeps it ([refs_abs]). *)
+
+Theorem er_crefs_trans : forall c cb', lz_lookup decls c = Some (Ast.Env.ConstantDecl cb') ->
+  refs decls (ilev decls c) (ilev decls c) cb'.(Ast.Env.cst_type) = true /\
+  forall b', cb'.(Ast.Env.cst_body) = Some b' -> refs decls (ilev decls c) (ilev decls c) b' = true.
+Proof.
+  intros c cb' Hl.
+  assert (Hc : tred_constant decls c = Some cb') by (unfold tred_constant; unfold lz_lookup in Hl; rewrite Hl; reflexivity).
+  destruct (tred_constant_trans translated Hc) as [cb [Hdecl Ecb]]. subst cb'.
+  pose proof wfΣ as wfΣ'. destruct wfΣ' as [Hu Hd].
+  destruct (split_decl _ _ _ Hd Hdecl) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
+  pose proof (on_global_decl_d _ _ _ _ _ _ data) as Hon. cbn in Hon. unfold on_constant_decl in Hon.
+  destruct (@lift_mentions cf (mk_global_env _ ds'' _, cst_universes cb) (wf_prefix _ _ _ Hu Hpre) _ _ Hon) as [Ht Hb].
+  cbn in Ht, Hb.
+  assert (R : forall u, htest (mnode ds'') u = true -> refs decls (ilev decls c) (ilev decls c) u = true).
+  { intros u Hu'. eapply (mentions_refs decls (declarations Σ.1) l ds'' ds'' c); eauto.
+    - exact (trans_decls_names _ _ translated).
+    - intros x y Hin _. apply in_map_iff. exists (x, y). auto.
+    - intros x y Hin _. left. apply in_map_iff. exists (x, y). auto. }
+  split; [exact (R _ Ht)|]. intros b' Hb'. cbn in Hb'. destruct (cst_body cb) as [b|]; cbn in Hb, Hb'; [|discriminate].
+  injection Hb' as <-. exact (R _ Hb).
+Qed.
+
+Theorem er_irefs_trans : forall ind md' id', tred_inductive decls ind = Some (md', id') -> forall d t, In (d, t) (LazyFront.ind_dterms md' id') ->
+  refs decls (ilev decls (inductive_mind ind)) (S (ilev decls (inductive_mind ind))) t = true.
+Proof.
+  intros ind md' id' Hi d t Ht.
+  destruct (tred_inductive_trans translated Hi) as [md [id [[Hdm Hdi] [Hmb Hib]]]].
+  destruct (tred_translated_block _ _ _ Hmb) as [Epar [_ Elen]].
+  destruct (tred_translated_body _ _ _ _ _ _ Hib) as [Ectors [_ Eind]].
+  assert (Etype : Ast.Env.ind_type id' = trans (ind_type id)).
+  { unfold trans_one_ind_body in Hib. destruct (ind_kelim id); [|discriminate]. injection Hib as <-. reflexivity. }
+  set (kn := inductive_mind ind) in *. set (nI := ilev decls kn).
+  pose proof wfΣ as wfΣ'. destruct wfΣ' as [Hu Hd].
+  destruct (split_decl _ _ _ Hd Hdm) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
+  pose proof (on_global_decl_d _ _ _ _ _ _ data) as Hon. cbn in Hon.
+  pose proof (nth_error_alli Hdi (onInductives Hon)) as Hib0. cbn in Hib0.
+  assert (Hnames := trans_decls_names _ _ translated).
+  assert (Rpre : forall u, htest (mnode ds'') u = true -> refs decls nI (S nI) u = true).
+  { intros u Hu'. eapply (mentions_refs decls (declarations Σ.1) l ds'' ds'' kn); eauto.
+    - intros x y Hin _. apply in_map_iff. exists (x, y). auto.
+    - intros x y Hin _. left. apply in_map_iff. exists (x, y). auto. }
+  assert (Rar : forall u, htest (mnode ((kn, InductiveDecl (arities_decl md)) :: ds'')) u = true -> refs decls nI (S nI) u = true).
+  { intros u Hu'. eapply (mentions_refs decls (declarations Σ.1) l ds'' _ kn); eauto.
+    - intros x y [Exy|Hin] Hy; [injection Exy as <- <-; discriminate|]. apply in_map_iff. exists (x, y). auto.
+    - intros x y [Exy|Hin] Hy; [injection Exy as <- <-; right; split; [reflexivity|unfold nI; lia]|].
+      left. apply in_map_iff. exists (x, y). auto. }
+  (* the arity and its telescope *)
+  destruct (@lift_mentions cf (mk_global_env _ ds'' _, ind_universes md) (wf_prefix _ _ _ Hu Hpre) _ _ (onArity Hib0)) as [HA _].
+  cbn in HA. pose proof HA as HA'. rewrite (ind_arity_eq Hib0) in HA'.
+  destruct (htest_it_mkProd _ _ _ _ HA') as [HA2 Hpars]. destruct (htest_it_mkProd _ _ _ _ HA2) as [_ Hinds].
+  assert (Hctx : forall (Γ0 : context), (forall x, In x Γ0 -> htest (mnode ds'') (trans (decl_type x)) = true /\
+      option_default (fun b => htest (mnode ds'') (trans b) = true) (decl_body x) True) ->
+    forall np d0 t0, In (d0, t0) (LazyFront.ctx_dterms np (trans_local Γ0)) -> refs decls nI (S nI) t0 = true).
+  { intros Γ0 HΓ np d0 t0 H. apply in_ctx_dterms in H as (x & Hxc & E). unfold trans_local in Hxc.
+    apply in_map_iff in Hxc as (y & <- & Hy). destruct (HΓ y Hy) as [H1 H2]. cbn in E. destruct E as [->|E]; [exact (Rpre _ H1)|].
+    destruct (decl_body y) as [b|]; cbn in E, H2; [injection E as <-; exact (Rpre _ H2)|discriminate]. }
+  unfold LazyFront.ind_dterms in Ht. cbn [In] in Ht. rewrite !in_app_iff in Ht.
+  destruct Ht as [[= _ <-]|[Ht|[Ht|Ht]]].
+  - rewrite Etype. exact (Rpre _ HA).
+  - rewrite Epar in Ht. exact (Hctx _ Hpars _ _ _ Ht).
+  - rewrite Eind in Ht. exact (Hctx _ Hinds _ _ _ Ht).
+  - (* a constructor *)
+    apply in_concat in Ht as (ts & Hts & Ht). apply in_map_iff in Hts as (cd' & <- & Hcd').
+    rewrite Ectors in Hcd'. apply in_map_iff in Hcd' as (cd & <- & Hcd).
+    destruct (All2_In _ _ _ _ Hcd (onConstructors Hib0)) as [[cs Hcs]].
+    pose proof (wf_arities_env Hu Hpre (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) Hon) as wfA.
+    destruct (@lift_mentions cf _ wfA _ _ (on_ctype Hcs)) as [HC _]. cbn in HC.
+    pose proof HC as HC'. rewrite (cstr_eq Hcs) in HC'.
+    destruct (htest_it_mkProd _ _ _ _ HC') as [HC2 _]. destruct (htest_it_mkProd _ _ _ _ HC2) as [Hcc Hargs].
+    unfold cstr_concl in Hcc. cbn [trans] in Hcc. apply htest_mkApps_inv in Hcc. rewrite forallb_map, forallb_app in Hcc.
+    apply andb_true_iff in Hcc as [_ Hcidx]. rewrite forallb_forall in Hcidx.
+    cbn [trans_constructor_body Ast.Env.cstr_type Ast.Env.cstr_args Ast.Env.cstr_indices] in Ht.
+    destruct Ht as [[= _ <-]|Ht]; [apply refs_abs, Rar, HC|]. apply in_app_iff in Ht as [Ht|Ht].
+    + apply in_ctx_dterms in Ht as (x & Hxc & E). unfold abstract_block_context, mapi in Hxc.
+      assert (Hm : forall (L : list Ast.Env.context_decl) k0, In x (mapi_rec (fun i d0 => TemplateBasicAst.map_decl
+          (abstract_inductive_block kn #|ind_bodies md| (#|ind_params md| + (Nat.pred #|trans_local (cstr_args cd)| - i))
+             (Instance.of_level_instance (abstract_instance (ind_universes md)))) d0) L k0) ->
+        exists k1 y, In y L /\ x = TemplateBasicAst.map_decl (abstract_inductive_block kn #|ind_bodies md|
+          (#|ind_params md| + (Nat.pred #|trans_local (cstr_args cd)| - k1)) (Instance.of_level_instance (abstract_instance (ind_universes md)))) y).
+      { induction L as [|y L IH]; intros k0 H; cbn in H; [destruct H|]. destruct H as [<-|H]; [exists k0, y; split; [left; reflexivity|reflexivity]|].
+        destruct (IH _ H) as (k1 & y' & H1 & H2). exists k1, y'. split; [right; exact H1|exact H2]. }
+      destruct (Hm _ _ Hxc) as (k1 & y & Hy & ->). unfold trans_local in Hy. apply in_map_iff in Hy as (z & <- & Hz).
+      destruct (Hargs z Hz) as [H1 H2]. cbn in E. destruct E as [->|E]; [apply refs_abs, Rar, H1|].
+      destruct (decl_body z) as [b|]; cbn in E, H2; [injection E as <-; apply refs_abs, Rar, H2|discriminate].
+    + apply in_map_iff in Ht as (t1 & [= _ <-] & Ht). apply in_map_iff in Ht as (t2 & <- & Ht).
+      apply refs_abs, Rar. apply Hcidx, Ht.
+Qed.
+
 (** ** R2 *)
 
 Theorem env_raw_trans : env_raw decls.
-Proof. split; [exact er_const_trans|exact er_params_trans|exact er_args_trans]. Qed.
+Proof. split; [exact er_const_trans|exact er_params_trans|exact er_args_trans|exact er_crefs_trans|exact er_irefs_trans]. Qed.
 
 Theorem env_front_trans Γ : wf_local Σ Γ -> env_front decls (trans_local Γ).
 Proof. intros wfΓ. exact (env_raw_front _ _ env_raw_trans (ctx_raw_trans Γ wfΓ)). Qed.

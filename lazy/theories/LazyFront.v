@@ -588,6 +588,130 @@ Definition atom_body (Σ : E.global_declarations) (Γ : E.context) (a : latom) :
   | _ => None
   end.
 
+(** *** The declared types (WP-FFix)
+
+    The driver reads declared types ([vneutral]'s constructor telescope,
+    a constant's type, the singleton step's and the case step's fields,
+    indices and predicate contexts) and [inject]s them; [inject] declines
+    a term whose leaves are not table members.  So the closure also loads
+    the leaves of the DECLARED TYPES of what it reaches, as the
+    prototype's [vclosure] (ValueEngine.v §2): a constant's type, and for
+    an inductive its block's arity, parameters, indices, constructors'
+    types, fields and indices, together with the leaves the driver builds
+    from the declaration itself (the block's inductives as the telescopes
+    substitute them, the constructors, the frozen alias and the instance
+    shapes of the singleton step's projections).  The kernel reads a
+    declared type from the environment on demand; the verified instance
+    fixes its atom numbering at load, so everything [inject] may meet is
+    loaded first (the prototype's deviation, kept).
+
+    Each term is read at the exact depth of its position in the
+    declaration ([ctx_dterms]: a context declaration under the ones before
+    it).  Two kinds of leaves are dropped from these lists: hypothesis
+    atoms (a declared type is closed; the goal's context is not its
+    context) and declined leaves (a declared type is never translated to
+    code: a declined construct only makes [inject] decline that type at
+    run time, as before).  Projection types are not loaded (see
+    WP-FFix.md: [inject] on them remains the LIMIT it was). *)
+
+(** The terms of a context, each with its depth: a declaration under
+    the declarations after it in the list, above [np] binders. *)
+Fixpoint ctx_dterms (np : nat) (ctx : E.context) : list (nat * T.term) :=
+  match ctx with
+  | [] => []
+  | d :: ctx' =>
+      match d.(B.decl_body) with Some b => [(#|ctx'| + np, b)] | None => [] end ++
+      (#|ctx'| + np, d.(B.decl_type)) :: ctx_dterms np ctx'
+  end.
+
+(** The terms of one inductive body of a block: its arity, the block's
+    parameters, its indices (under the parameters), per constructor its
+    type (under the block's arities), fields (under the arities and the
+    parameters) and indices (under the fields). *)
+Definition ind_dterms (md : E.mutual_inductive_body) (id : E.one_inductive_body) : list (nat * T.term) :=
+  let nb := #|md.(E.ind_bodies)| in
+  let np := #|md.(E.ind_params)| in
+  (0, id.(E.ind_type)) :: ctx_dterms 0 md.(E.ind_params) ++ ctx_dterms np id.(E.ind_indices) ++
+  concat (map (fun cd =>
+     (nb, cd.(E.cstr_type)) :: ctx_dterms (nb + np) cd.(E.cstr_args) ++
+     map (fun t => (nb + np + #|cd.(E.cstr_args)|, t)) cd.(E.cstr_indices)) id.(E.ind_ctors)).
+
+(** The block's inductives at the instance (the telescopes substitute
+    them, [template_inductive_subst]). *)
+Definition sib_atoms (md : E.mutual_inductive_body) (i : inductive) (u : Instance.t) : list latom :=
+  map (fun k => AInd (mkInd i.(inductive_mind) k) u) (seq 0 #|md.(E.ind_bodies)|).
+
+(** The leaves the driver builds from an inductive's declaration: its
+    constructors (with their inductive), its frozen alias and the
+    instance shapes of a case on it (the singleton step's projections,
+    [template_make_projections], and its predicates), its projections. *)
+Definition ind_marks (md : E.mutual_inductive_body) (i : inductive) (u : Instance.t)
+    (id : E.one_inductive_body) : list leaf :=
+  Lind i false :: Lind i true :: Linst u None :: Linst u (Some #|id.(E.ind_indices)|) ::
+  concat (mapi (fun k _ => [Lctor i k u; Lind i false]) id.(E.ind_ctors)) ++
+  concat (mapi (fun k _ => [Lproj (mkProjection i md.(E.ind_npars) k); Lind i false]) id.(E.ind_projs)).
+
+(** An atom's declared terms, at its instance. *)
+Definition atom_dterms (Σ : E.global_declarations) (a : latom) : list (nat * T.term) :=
+  match a with
+  | AConst c u =>
+      match lz_lookup Σ c with
+      | Some (E.ConstantDecl cb) => [(0, subst_instance u cb.(E.cst_type))]
+      | _ => []
+      end
+  | AInd i u =>
+      match lz_inductive Σ i with
+      | Some (md, id) => map (fun x => (fst x, subst_instance u (snd x))) (ind_dterms md id)
+      | None => []
+      end
+  | _ => []
+  end.
+
+Definition atom_marks (Σ : E.global_declarations) (a : latom) : list leaf :=
+  match a with
+  | AInd i u => match lz_inductive Σ i with Some (md, id) => ind_marks md i u id | None => [] end
+  | _ => []
+  end.
+
+Definition type_leaf (l : leaf) : bool :=
+  match l with Latom (AHyp _) | Lbad => false | _ => true end.
+
+(** The leaves of an atom's declared types, by a leaves function [f]
+    ([leaves_acc] when run, [leaves_at] in the proofs). *)
+Definition atom_type_leaves (f : nat -> T.term -> list leaf) (Σ : E.global_declarations) (a : latom) : list leaf :=
+  filter type_leaf (atom_marks Σ a ++ concat (map (fun x => f (fst x) (snd x)) (atom_dterms Σ a))).
+
+(** The inductive of a constructor, of a case (its instance is the next
+    leaf, [Linst]) and of a projection (monomorphic instance): the
+    prototype's [extra_inds]. *)
+Fixpoint leaf_inds (ls : list leaf) : list latom :=
+  match ls with
+  | [] => []
+  | Lctor i _ u :: ls' => AInd i u :: leaf_inds ls'
+  | Lind i _ :: Linst u _ :: ls' => AInd i u :: leaf_inds ls'
+  | Lproj p :: ls' => AInd p.(proj_ind) [] :: leaf_inds ls'
+  | _ :: ls' => leaf_inds ls'
+  end.
+
+Definition leaf_kids (ls : list leaf) : list latom := leaf_atoms ls ++ leaf_inds ls.
+
+Definition same_mind (m : kername) (a : latom) : bool :=
+  match a with AInd i _ => eqb i.(inductive_mind) m | _ => false end.
+
+(** The children of an atom whose leaves (δ body and declared types) are
+    [ls]: their atoms and inductives; for an inductive, its block's
+    inductives at its instance and no other atom of its block (a block
+    mentions itself; its other instances are not loaded). *)
+Definition atom_kids (Σ : E.global_declarations) (a : latom) (ls : list leaf) : list latom :=
+  match a with
+  | AInd i u =>
+      match lz_inductive Σ i with
+      | Some (md, _) => sib_atoms md i u ++ filter (fun c => negb (same_mind i.(inductive_mind) c)) (leaf_kids ls)
+      | None => leaf_kids ls
+      end
+  | _ => leaf_kids ls
+  end.
+
 (** A frame of the depth-first search: the atom being expanded (with its
     body; [None] for the root, the goal) and its children not yet
     visited. *)
@@ -610,6 +734,11 @@ Variable lvl : nat.
 Definition body_leaves (b : option T.term) : list leaf :=
   match b with Some v => leaves_acc lvl Σ 0 v [] | None => [] end.
 
+(** The leaves of an atom: its δ body's, then its declared types'. *)
+Definition atom_leaves (c : latom) (b : option T.term) : list leaf :=
+  let tl := atom_type_leaves (fun d t => leaves_acc lvl Σ d t []) Σ c in
+  match b with Some v => leaves_acc lvl Σ 0 v tl | None => tl end.
+
 Definition closure_step (s : cstate) : cstate :=
   match cs_stack s with
   | [] => s
@@ -619,9 +748,9 @@ Definition closure_step (s : cstate) : cstate :=
       if aset_mem akey eqb_latom c (cs_seen s) then mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)
       else
         let b := atom_body Σ Γ c in
-        let ls := body_leaves b in
+        let ls := atom_leaves c b in
         mkcstate (aset_add akey c (cs_seen s)) (cs_out s)
-                 ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
+                 ((Some (c, b), atom_kids Σ c ls) :: (fr, cs) :: rest)
                  (fold_left st_leaf ls (cs_st s))
   end.
 
@@ -658,7 +787,7 @@ Fixpoint closure_iter {A} (done : A -> bool) (f : A -> A) (n : nat) (s : A) : A 
 
 Definition closure (n : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
   let ls := leaves_acc lvl Σ 0 t [] in
-  let s0 := mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty) in
+  let s0 := mkcstate EnvMap.empty [] [(None, leaf_kids ls)] (fold_left st_leaf ls st_empty) in
   if cs_done s0 then s0 else closure_iter cs_done (closure_step Σ Γ lvl) n s0.
 
 (** ** 8. The program and the front end *)

@@ -412,6 +412,28 @@ Proof. rewrite leaves_acc_app. apply app_nil_r. Qed.
 Lemma body_leaves_eq Σ lvl b : body_leaves Σ lvl b = match b with Some v => leaves_at lvl Σ 0 v | None => [] end.
 Proof. destruct b; [apply leaves_acc_nil|reflexivity]. Qed.
 
+Lemma atom_type_leaves_ext (f g : nat -> T.term -> list leaf) Σ a : (forall d t, f d t = g d t) ->
+  atom_type_leaves f Σ a = atom_type_leaves g Σ a.
+Proof. intros H. unfold atom_type_leaves. f_equal. f_equal. f_equal. apply map_ext. intros x. apply H. Qed.
+
+(** The declared types give no declined leaf and no hypothesis. *)
+Lemma type_leaves_nobad f Σ a : In Lbad (atom_type_leaves f Σ a) -> False.
+Proof. unfold atom_type_leaves. intros H. apply filter_In in H as [_ H]. discriminate. Qed.
+
+Lemma type_leaves_nohyp f Σ a j : In (Latom (AHyp j)) (atom_type_leaves f Σ a) -> False.
+Proof. unfold atom_type_leaves. intros H. apply filter_In in H as [_ H]. discriminate. Qed.
+
+(** An atom's leaves read with [leaves_at]: its δ body's, then its
+    declared types'. *)
+Definition aleaves (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (a : latom) : list leaf :=
+  match atom_body Σ Γ a with Some v => leaves_at lvl Σ 0 v | None => [] end ++ atom_type_leaves (leaves_at lvl Σ) Σ a.
+
+Lemma atom_leaves_eq Σ Γ lvl c : atom_leaves Σ lvl c (atom_body Σ Γ c) = aleaves Σ Γ lvl c.
+Proof.
+  unfold atom_leaves, aleaves. rewrite (atom_type_leaves_ext _ (leaves_at lvl Σ)) by (intros; apply leaves_acc_nil).
+  destruct (atom_body Σ Γ c); [apply leaves_acc_app|reflexivity].
+Qed.
+
 (** [closure_step] read with [leaves_at] (the form the proofs below use). *)
 Definition closure_step0 (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (s : cstate) : cstate :=
   match cs_stack s with
@@ -422,9 +444,9 @@ Definition closure_step0 (Σ : E.global_declarations) (Γ : E.context) (lvl : na
       if aset_mem akey eqb_latom c (cs_seen s) then mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)
       else
         let b := atom_body Σ Γ c in
-        let ls := match b with Some v => leaves_at lvl Σ 0 v | None => [] end in
+        let ls := aleaves Σ Γ lvl c in
         mkcstate (aset_add akey c (cs_seen s)) (cs_out s)
-                 ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
+                 ((Some (c, b), atom_kids Σ c ls) :: (fr, cs) :: rest)
                  (fold_left st_leaf ls (cs_st s))
   end.
 
@@ -432,7 +454,7 @@ Lemma closure_step_eq Σ Γ lvl s : closure_step Σ Γ lvl s = closure_step0 Σ 
 Proof.
   unfold closure_step, closure_step0.
   destruct (cs_stack s) as [|[fr [|c cs]] rest]; try reflexivity.
-  destruct (aset_mem akey eqb_latom c (cs_seen s)); [reflexivity|]. cbv zeta. rewrite body_leaves_eq. reflexivity.
+  destruct (aset_mem akey eqb_latom c (cs_seen s)); [reflexivity|]. cbv zeta. rewrite atom_leaves_eq. reflexivity.
 Qed.
 
 Section Closure.
@@ -440,10 +462,11 @@ Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term)
 
 Local Abbreviation lv := (leaves_at lvl Σ 0).
 
-Definition kids_of (b : option T.term) : list latom := match b with Some v => leaf_atoms (lv v) | None => [] end.
-Definition rootkids : list latom := leaf_atoms (lv t).
+(** An atom's children: the atoms and inductives of its leaves. *)
+Definition akids (a : latom) : list latom := atom_kids Σ a (aleaves Σ Γ lvl a).
+Definition rootkids : list latom := leaf_kids (lv t).
 Definition fkids (fr : option (latom * option T.term)) : list latom :=
-  match fr with None => rootkids | Some (_, b) => kids_of b end.
+  match fr with None => rootkids | Some (a, _) => akids a end.
 
 Definition frame_pair (fr : option (latom * option T.term) * list latom) : list (latom * option T.term) :=
   match fst fr with Some ab => [ab] | None => [] end.
@@ -453,22 +476,22 @@ Definition pushed (s : cstate) : list (latom * option T.term) := cs_out s ++ con
 
 Definition seen (s : cstate) (a : latom) : Prop := aset_mem akey eqb_latom a (cs_seen s) = true.
 
-(** The leaves the state has accumulated: the goal's and the expanded bodies'. *)
+(** The leaves the state has accumulated: the goal's and the expanded atoms'. *)
 Definition Pall (ps : list (latom * option T.term)) (l : leaf) : Prop :=
-  In l (lv t) \/ exists a v, In (a, Some v) ps /\ In l (lv v).
+  In l (lv t) \/ exists a b, In (a, b) ps /\ In l (aleaves Σ Γ lvl a).
 
 Record Inv (s : cstate) : Prop := {
   iv_body : forall a b, In (a, b) (pushed s) -> b = atom_body Σ Γ a;
   iv_seen : forall a, seen s a <-> In a (map fst (pushed s));
   iv_nodup : NoDup (map fst (pushed s));
   iv_frames : forall fr cs, In (fr, cs) (cs_stack s) -> exists pre, fkids fr = pre ++ cs /\ forall c, In c pre -> seen s c;
-  iv_out : forall a b, In (a, b) (cs_out s) -> forall c, In c (kids_of b) -> seen s c;
+  iv_out : forall a b, In (a, b) (cs_out s) -> forall c, In c (akids a) -> seen s c;
   iv_root : (exists cs, In (None, cs) (cs_stack s)) \/ (forall c, In c rootkids -> seen s c);
   iv_st : S_ok (cs_st s) (Pall (pushed s))
 }.
 
 Definition cs0 : cstate :=
-  let ls := lv t in mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty).
+  let ls := lv t in mkcstate EnvMap.empty [] [(None, leaf_kids ls)] (fold_left st_leaf ls st_empty).
 
 Lemma Inv_cs0 : Inv cs0.
 Proof.
@@ -536,8 +559,8 @@ Proof.
   intros [Hb Hs Hn Hf Ho Hr Hst] Estk. rewrite closure_step_eq; unfold closure_step0. rewrite Estk.
   intros Ec. rewrite Ec.
   remember (atom_body Σ Γ c) as b eqn:Eb.
-  remember (match b with Some v => lv v | None => [] end) as ls eqn:Els.
-  set (s' := mkcstate (aset_add akey c (cs_seen s)) (cs_out s) ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
+  remember (aleaves Σ Γ lvl c) as ls eqn:Els.
+  set (s' := mkcstate (aset_add akey c (cs_seen s)) (cs_out s) ((Some (c, b), atom_kids Σ c ls) :: (fr, cs) :: rest)
               (fold_left st_leaf ls (cs_st s))).
   assert (Hp : forall x, In x (pushed s') <-> x = (c, b) \/ In x (pushed s)).
   { intros x. unfold pushed, s'. rewrite ?Estk. cbn. rewrite !in_app_iff. cbn. unfold frame_pair. cbn [fst]. rewrite !in_app_iff.
@@ -548,7 +571,7 @@ Proof.
   { unfold pushed, s'. cbn. rewrite map_app. reflexivity. }
   assert (Hseen' : forall a, seen s' a <-> a = c \/ seen s a) by (intros a; apply (seen_add s c a)).
   assert (Hnot : ~ In c (map fst (pushed s))) by (intros H; apply Hs in H; unfold seen in H; congruence).
-  assert (Hkids : leaf_atoms ls = kids_of b) by (subst ls; unfold kids_of; destruct b; reflexivity).
+  assert (Hkids : atom_kids Σ c ls = akids c) by (subst ls; reflexivity).
   split.
   * intros a b' H. apply Hp in H as [[= -> ->]|H]; [exact Eb|apply Hb, H].
   * intros a. rewrite Hseen', Hs. rewrite !in_map_iff.
@@ -571,10 +594,9 @@ Proof.
   * eapply S_ok_ext; [|exact (S_ok_fold ls _ _ Hst)]. intros l. unfold Pall.
     split.
     -- intros [[H|(a & v & H1 & H2)]|H]; [left; exact H|right; exists a, v; split; [apply Hp; right; exact H1|exact H2]|].
-       subst ls. destruct b as [v|]; [|destruct H].
-       right. exists c, v. split; [apply Hp; left; reflexivity|exact H].
+       subst ls. right. exists c, b. split; [apply Hp; left; reflexivity|exact H].
     -- intros [H|(a & v & H1 & H2)]; [left; left; exact H|]. apply Hp in H1 as [E|H1].
-       ++ injection E as -> Ev. right. subst ls. rewrite <- Ev. exact H2.
+       ++ injection E as -> Ev. right. subst ls. exact H2.
        ++ left. right. exists a, v. auto.
 Qed.
 
@@ -629,7 +651,7 @@ Proof.
   unfold cs_done in Hdone. destruct (cs_stack C); [destruct Hcs|discriminate].
 Qed.
 
-Lemma clo_kids a b c : In (a, b) clo_out -> In c (kids_of b) -> In c (map fst clo_out).
+Lemma clo_kids a b c : In (a, b) clo_out -> In c (akids a) -> In c (map fst clo_out).
 Proof. intros H Hc. apply clo_seen. apply (iv_out _ HI a b); [apply in_rev, H|exact Hc]. Qed.
 
 Lemma clo_st : S_ok (cs_st C) (Pall clo_out).
@@ -741,6 +763,18 @@ Record front_facts (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P
 Lemma leaf_atoms_in a ls : In (Latom a) ls -> In a (leaf_atoms ls).
 Proof. intros H. unfold leaf_atoms. apply in_flat_map. exists (Latom a). split; [exact H|left; reflexivity]. Qed.
 
+Lemma leaf_kids_in a ls : In (Latom a) ls -> In a (leaf_kids ls).
+Proof. intros H. unfold leaf_kids. apply in_app_iff. left. apply leaf_atoms_in, H. Qed.
+
+(** An atom with a δ body is not an inductive: its children are its
+    leaves' atoms and inductives. *)
+Lemma body_kids_in Σ Γ lvl a v c : atom_body Σ Γ a = Some v -> In (Latom c) (leaves_at lvl Σ 0 v) -> In c (akids Σ Γ lvl a).
+Proof.
+  intros Hv Hc. assert (H : In c (leaf_kids (aleaves Σ Γ lvl a))).
+  { apply leaf_kids_in. unfold aleaves. rewrite Hv. apply in_app_iff. left. exact Hc. }
+  destruct a; cbn in Hv; try discriminate; exact H.
+Qed.
+
 Lemma nth_error_map_some {A B} (f : A -> B) l n y : nth_error (map f l) n = Some y -> exists x, nth_error l n = Some x /\ y = f x.
 Proof. rewrite nth_error_map. destruct (nth_error l n); cbn; [intros [= <-]; eauto|discriminate]. Qed.
 
@@ -786,13 +820,13 @@ Proof. intros E. apply (clo_body Σ Γ lvl t C HI po_done). eapply nth_error_In,
 Lemma po_mem_atom a : In a (map fst ab) -> tbl_mem Ls (Latom a).
 Proof. intros H. exact H. Qed.
 
-Lemma po_pall l : Pall Σ lvl t ab l -> l <> Lbad -> tbl_mem Ls l.
+(** The leaves the state has accumulated that are not atoms are members
+    (the atoms: [clo_root], [clo_kids]). *)
+Lemma po_pall l : Pall Σ Γ lvl t ab l -> l <> Lbad -> (forall a, l <> Latom a) -> tbl_mem Ls l.
 Proof.
-  intros H Hb. pose proof (clo_st Σ Γ lvl t C HI po_done) as Hs.
+  intros H Hb Ha. pose proof (clo_st Σ Γ lvl t C HI po_done) as Hs.
   destruct l as [a|i k u|i b|u o|p|]; cbn [tbl_mem lp_lists prog_of l_ctors l_inds l_insts l_projs].
-  - destruct H as [H|(a0 & v & H1 & H2)].
-    + apply (clo_root Σ Γ lvl t C HI po_done). apply leaf_atoms_in, H.
-    + apply (clo_kids Σ Γ lvl t C HI po_done a0 (Some v)); [exact H1|]. apply leaf_atoms_in, H2.
+  - exfalso. exact (Ha a eq_refl).
   - apply (so_ctors _ _ Hs), H.
   - apply (so_inds _ _ Hs), H.
   - apply (so_insts _ _ Hs), H.
@@ -800,7 +834,7 @@ Proof.
   - contradiction.
 Qed.
 
-Lemma po_nobad : ~ Pall Σ lvl t ab Lbad.
+Lemma po_nobad : ~ Pall Σ Γ lvl t ab Lbad.
 Proof.
   intros H. pose proof (clo_st Σ Γ lvl t C HI po_done) as Hs. apply (so_bad _ _ Hs) in H.
   destruct po_checks as [Hb _]. congruence.
@@ -808,7 +842,8 @@ Qed.
 
 Lemma po_mem_goal l : In l (leaves_at lvl Σ 0 t) -> tbl_mem Ls l.
 Proof.
-  intros H. apply po_pall; [left; exact H|]. intros ->. apply po_nobad. left. exact H.
+  intros H. destruct l as [a| | | | |]; [apply (clo_root Σ Γ lvl t C HI po_done), leaf_kids_in, H|..].
+  all: apply po_pall; [left; exact H|intros E; apply po_nobad; try rewrite <- E; left; exact H|intros ? [=]].
 Qed.
 
 Lemma po_mem_out a : tbl_mem Ls (Latom a) -> exists b, In (a, b) ab.
@@ -818,7 +853,9 @@ Lemma po_mem_body a v l : tbl_mem Ls (Latom a) -> atom_body Σ Γ a = Some v -> 
 Proof.
   intros Ha Hv Hl. destruct (po_mem_out a Ha) as (b & Hab).
   pose proof (clo_body Σ Γ lvl t C HI po_done a b Hab) as Eb. rewrite Hv in Eb. subst b.
-  apply po_pall; [right; exists a, v; auto|]. intros ->. apply po_nobad. right. exists a, v. auto.
+  assert (Hl' : In l (aleaves Σ Γ lvl a)) by (unfold aleaves; rewrite Hv; apply in_app_iff; left; exact Hl).
+  destruct l as [c| | | | |]; [apply (clo_kids Σ Γ lvl t C HI po_done a (Some v)); [exact Hab|apply (body_kids_in Σ Γ lvl a v c Hv Hl)]|..].
+  all: apply po_pall; [right; exists a, (Some v); auto|intros E; apply po_nobad; right; exists a, (Some v); try rewrite <- E; auto|intros ? [=]].
 Qed.
 
 Lemma po_nodup : NoDup (l_atoms Ls).

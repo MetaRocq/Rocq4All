@@ -463,19 +463,23 @@ Section Search.
 Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term).
 Variables (R : list latom) (rank : latom -> nat).
 Local Abbreviation step := (closure_step Σ Γ lvl).
-Local Abbreviation kids a := (kids_of Σ lvl (atom_body Σ Γ a)).
+Local Abbreviation kids a := (akids Σ Γ lvl a).
 
+(** The rank does not increase along the children, and decreases below
+    an atom with a δ body (an inductive's children include its block's
+    inductives, of the same rank). *)
 Hypothesis HRroot : forall c, In c (rootkids Σ lvl t) -> In c R.
 Hypothesis HRclosed : forall a c, In a R -> In c (kids a) -> In c R.
-Hypothesis HRrank : forall a c, In a R -> In c (kids a) -> rank c < rank a.
+Hypothesis HRrank : forall a c, In a R -> In c (kids a) -> rank c <= rank a.
+Hypothesis HRstrict : forall a v c, In a R -> atom_body Σ Γ a = Some v -> In c (kids a) -> rank c < rank a.
 
 Record Inv2 (s : cstate) : Prop := {
   j_inv : Inv Σ Γ lvl t s;
   j_inR : forall a b, In (a, b) (pushed s) -> In a R;
   j_chain : forall pre fr cs post, cs_stack s = pre ++ (fr, cs) :: post ->
     (fr = None -> post = []) /\
-    (forall a b, fr = Some (a, b) -> forall a' b' cs', In (Some (a', b'), cs') post -> rank a < rank a');
-  j_sorted : forall pre a b post, cs_out s = pre ++ (a, b) :: post -> forall c, In c (kids_of Σ lvl b) -> In c (map fst post)
+    (forall a b, fr = Some (a, b) -> forall a' b' cs', In (Some (a', b'), cs') post -> rank a <= rank a');
+  j_sorted : forall pre a v post, cs_out s = pre ++ (a, Some v) :: post -> forall c, In c (kids a) -> In c (map fst post)
 }.
 
 Lemma Inv2_cs0 : Inv2 (cs0 Σ lvl t).
@@ -492,13 +496,12 @@ Qed.
 Lemma frame_kids_R s fr cs c : Inv2 s -> In (fr, cs) (cs_stack s) -> In c cs -> In c R.
 Proof.
   intros H2 Hin Hc. destruct (iv_frames _ _ _ _ _ (j_inv _ H2) fr cs Hin) as (pre & E & _).
-  assert (Hk : In c (fkids Σ lvl t fr)) by (rewrite E; apply in_app_iff; right; exact Hc).
+  assert (Hk : In c (fkids Σ Γ lvl t fr)) by (rewrite E; apply in_app_iff; right; exact Hc).
   destruct fr as [[a b]|]; cbn in Hk; [|apply HRroot, Hk].
   assert (Hp : In (a, b) (pushed s)).
   { unfold pushed. apply in_app_iff. right. apply in_concat. exists [(a, b)]. split; [|left; reflexivity].
     apply in_map_iff. exists (Some (a, b), cs). split; [reflexivity|exact Hin]. }
   pose proof (j_inR _ H2 a b Hp) as HaR.
-  pose proof (iv_body _ _ _ _ _ (j_inv _ H2) a b Hp) as ->.
   apply (HRclosed a); [exact HaR|exact Hk].
 Qed.
 
@@ -523,17 +526,17 @@ Proof.
   - intros a b H. apply (j_inR _ H2 a b). cbn in H. unfold pushed in H |- *. rewrite Estk.
     destruct fr as [ab|]; cbn in H |- *; rewrite !in_app_iff in *; cbn in *; tauto.
   - intros pre fr' cs' post E. cbn in E. apply (j_chain _ H2 ((fr, []) :: pre) fr' cs' post). rewrite Estk, E. reflexivity.
-  - intros pre a b post E c Hc. cbn in E. destruct fr as [[a0 b0]|].
-    2:{ apply (j_sorted _ H2 pre a b post E c Hc). }
+  - intros pre a v post E c Hc. cbn in E. destruct fr as [[a0 b0]|].
+    2:{ apply (j_sorted _ H2 pre a v post E c Hc). }
     destruct pre as [|x pre]; cbn in E.
-    2:{ injection E as _ E. apply (j_sorted _ H2 pre a b post E c Hc). }
-    injection E as Ea Eb' Epost. subst a0 b0 post.
+    2:{ injection E as _ E. apply (j_sorted _ H2 pre a v post E c Hc). }
+    injection E as Ea Eb' Epost. subst a0 b0 post. set (b := Some v).
     assert (Hab : In (a, b) (pushed s)) by (eapply in_pushed_frame; [rewrite Estk; left; reflexivity|reflexivity]).
     assert (HaR := j_inR _ H2 a b Hab). pose proof (iv_body _ _ _ _ _ HI a b Hab) as Eb.
     destruct (iv_frames _ _ _ _ _ HI (Some (a, b)) [] ltac:(rewrite Estk; left; reflexivity)) as (pre0 & Epre & Hseen).
     rewrite app_nil_r in Epre. cbn in Epre.
     assert (Hs : seen s c) by (apply Hseen; rewrite <- Epre; exact Hc).
-    assert (Hrk : rank c < rank a) by (apply HRrank; [exact HaR|rewrite <- Eb; exact Hc]).
+    assert (Hrk : rank c < rank a) by (apply (HRstrict a v); [exact HaR|symmetry; exact Eb|exact Hc]).
     apply (iv_seen _ _ _ _ _ HI) in Hs. apply in_map_iff in Hs as ([c' b'] & Ec & Hs). cbn in Ec. subst c'.
     apply in_pushed_inv in Hs as [Hs|(cs & Hs)].
     + apply in_map_iff. exists (c, b'). split; [reflexivity|exact Hs].
@@ -577,14 +580,14 @@ Proof.
       * injection E as -> _. (* the parent frame *)
         destruct (iv_frames _ _ _ _ _ HI (Some (a', b')) (c :: cs) ltac:(rewrite Estk; left; reflexivity)) as (pre0 & Epre & _).
         assert (Hab : In (a', b') (pushed s)) by (eapply in_pushed_frame; [rewrite Estk; left; reflexivity|reflexivity]).
-        pose proof (iv_body _ _ _ _ _ HI a' b' Hab) as Eb. cbn in Epre.
-        apply HRrank; [apply (j_inR _ H2 a' b' Hab)|]. rewrite <- Eb, Epre. apply in_app_iff. right. left. reflexivity.
+        cbn in Epre.
+        apply HRrank; [apply (j_inR _ H2 a' b' Hab)|]. rewrite Epre. apply in_app_iff. right. left. reflexivity.
       * destruct fr as [[a0 b0]|].
         -- destruct (iv_frames _ _ _ _ _ HI (Some (a0, b0)) (c :: cs) ltac:(rewrite Estk; left; reflexivity)) as (pre0 & Epre & _).
            assert (Hab : In (a0, b0) (pushed s)) by (eapply in_pushed_frame; [rewrite Estk; left; reflexivity|reflexivity]).
-           pose proof (iv_body _ _ _ _ _ HI a0 b0 Hab) as Eb. cbn in Epre.
-           assert (rank c < rank a0).
-           { apply HRrank; [apply (j_inR _ H2 a0 b0 Hab)|]. rewrite <- Eb, Epre. apply in_app_iff. right. left. reflexivity. }
+           cbn in Epre.
+           assert (rank c <= rank a0).
+           { apply HRrank; [apply (j_inR _ H2 a0 b0 Hab)|]. rewrite Epre. apply in_app_iff. right. left. reflexivity. }
            destruct (j_chain _ H2 [] (Some (a0, b0)) (c :: cs) rest ltac:(rewrite Estk; reflexivity)) as [_ Hch].
            specialize (Hch a0 b0 eq_refl a' b' cs'' Hin). lia.
         -- destruct (j_chain _ H2 [] None (c :: cs) rest ltac:(rewrite Estk; reflexivity)) as [Hn _].
@@ -638,9 +641,7 @@ Proof.
     + assert (HcR : In c R) by (apply (frame_kids_R s fr (c :: cs)); [exact H2|rewrite Estk; left; reflexivity|left; reflexivity]).
       assert (Hw := wsum_add (fun a => aset_mem akey eqb_latom a (cs_seen s)) (fun a => aset_mem akey eqb_latom a (aset_add akey c (cs_seen s))) c R
         ltac:(intros a; cbn beta; rewrite (aset_mem_add akey eqb_latom eqb_latom_iff), orb_true_iff, eqb_latom_iff; reflexivity) Ec HcR).
-      assert (Hk : #|leaf_atoms match atom_body Σ Γ c with Some v => leaves_at lvl Σ 0 v | None => [] end| = #|kids c|)
-        by (unfold kids_of; destruct (atom_body Σ Γ c); reflexivity).
-      rewrite Hk. lia.
+      change (atom_kids Σ c (aleaves Σ Γ lvl c)) with (akids Σ Γ lvl c). lia.
 Qed.
 
 Lemma step_done s : cs_done s = true -> step s = s.
@@ -711,8 +712,9 @@ Qed.
 
 Record front_input (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (R : list latom) (rank : latom -> nat) : Prop := {
   fi_root : forall c, In c (rootkids Σ (front_level Σ) t) -> In c R;
-  fi_closed : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> In c R;
-  fi_rank : forall a c, In a R -> In c (kids_of Σ (front_level Σ) (atom_body Σ Γ a)) -> rank c < rank a;
+  fi_closed : forall a c, In a R -> In c (akids Σ Γ (front_level Σ) a) -> In c R;
+  fi_rank : forall a c, In a R -> In c (akids Σ Γ (front_level Σ) a) -> rank c <= rank a;
+  fi_strict : forall a v c, In a R -> atom_body Σ Γ a = Some v -> In c (akids Σ Γ (front_level Σ) a) -> rank c < rank a;
   fi_goal_leaves : forall l, In l (leaves_at (front_level Σ) Σ 0 t) -> l <> Lbad;
   fi_goal_fix : fixok_at (front_level Σ) Σ t = true;
   fi_body_leaves : forall a v l, In a R -> atom_body Σ Γ a = Some v -> In l (leaves_at (front_level Σ) Σ 0 v) -> l <> Lbad;
@@ -740,9 +742,11 @@ Qed.
 Lemma an_nobad : st_bad (cs_st C) = false.
 Proof.
   destruct (st_bad (cs_st C)) eqn:E; [|reflexivity]. exfalso.
-  apply (so_bad _ _ (clo_st Σ Γ lvl t C HI Hdone)) in E as [H|(a & v & H1 & H2')].
+  apply (so_bad _ _ (clo_st Σ Γ lvl t C HI Hdone)) in E as [H|(a & b & H1 & H2')].
   - exact (fi_goal_leaves _ _ _ _ _ HF Lbad H eq_refl).
-  - pose proof (clo_body Σ Γ lvl t C HI Hdone a (Some v) H1) as Eb.
+  - pose proof (clo_body Σ Γ lvl t C HI Hdone a b H1) as Eb. unfold aleaves in H2'. rewrite <- Eb in H2'.
+    apply in_app_iff in H2' as [H2'|H2']; [|exact (type_leaves_nobad _ _ _ H2')].
+    destruct b as [v|]; [|destruct H2'].
     exact (fi_body_leaves _ _ _ _ _ HF a v Lbad (an_inR a (Some v) H1) (eq_sym Eb) H2' eq_refl).
 Qed.
 
@@ -759,7 +763,7 @@ Lemma an_code : iscoped (lp_ng P) 0 (lp_code P) = true.
 Proof.
   assert (H : Forall (LOK tb (fun g => g < lp_ng P)) (leaves_at lvl Σ 0 t)).
   { apply an_LOK_ng; [|apply (fi_goal_leaves _ _ _ _ _ HF)].
-    intros a Ha. apply (clo_root Σ Γ lvl t C HI Hdone). apply leaf_atoms_in, Ha. }
+    intros a Ha. apply (clo_root Σ Γ lvl t C HI Hdone). apply leaf_kids_in, Ha. }
   destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy t 0 H (fi_goal_fix _ _ _ _ _ HF)) as (A1 & A2 & A3).
   change (lp_code P) with (trans_at Σ tb lvl lazy_policy 0 t). unfold iscoped. rewrite A1, A2. cbn.
   apply forallb_forall. intros g Hg. apply Nat.ltb_lt, A3, Hg.
@@ -776,7 +780,7 @@ Proof.
     by (intros l Hl; apply (fi_body_leaves _ _ _ _ _ HF a v l HaR (eq_sym Eb) Hl)).
   assert (Hf := fi_body_fix _ _ _ _ _ HF a v HaR (eq_sym Eb)).
   assert (Hm : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> In c (map fst ab)).
-  { intros c Hc. apply (clo_kids Σ Γ lvl t C HI Hdone a (Some v) c Hin). apply leaf_atoms_in, Hc. }
+  { intros c Hc. apply (clo_kids Σ Γ lvl t C HI Hdone a (Some v) c Hin). apply (body_kids_in Σ Γ lvl a v c (eq_sym Eb) Hc). }
   split.
   - destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy v 0 (an_LOK_ng v Hm Hb) Hf) as (A1 & A2 & A3).
     unfold iscoped. apply andb_true_iff; split; [apply andb_true_iff; split; [exact A1|exact A2]|].
@@ -790,7 +794,7 @@ Proof.
     assert (Hout : cs_out C = List.rev (skipn (S g) ab) ++ (a, Some v) :: List.rev (firstn g ab)).
     { unfold clo_out in Hdec. rewrite <- (rev_involutive (cs_out C)), Hdec, rev_app_distr. cbn. rewrite <- app_assoc. reflexivity. }
     assert (Hkid : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> tb_atom tb c < g).
-    { intros c Hc. pose proof (j_sorted _ _ _ _ _ _ _ H2 _ _ _ _ Hout c (leaf_atoms_in _ _ Hc)) as Hp.
+    { intros c Hc. pose proof (j_sorted _ _ _ _ _ _ _ H2 _ _ _ _ Hout c (body_kids_in Σ Γ lvl a v c (eq_sym Eb) Hc)) as Hp.
       rewrite map_rev, <- in_rev in Hp.
       change tb with (lazy_tables Ls). rewrite tb_atom_mem by (apply Hm, Hc). change (l_atoms Ls) with (map fst ab).
       apply (index_of_firstn _ eqb_latom_iff). rewrite firstn_map. exact Hp. }
@@ -815,9 +819,10 @@ Theorem lazy_front_some Σ Γ t R rank p : front_input Σ Γ t R rank ->
   exists P, lazy_front p Σ Γ t = Some P /\ front_facts Σ Γ t P.
 Proof.
   intros HF Hc. rewrite lazy_front_eq.
-  pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF) p) as H2.
+  pose proof (Inv2_closure Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)
+    (fi_strict _ _ _ _ _ HF) p) as H2.
   pose proof (closure_done Σ Γ (front_level Σ) t R rank (fi_root _ _ _ _ _ HF) (fi_closed _ _ _ _ _ HF) (fi_rank _ _ _ _ _ HF)
-    p Hc) as Hd.
+    (fi_strict _ _ _ _ _ HF) p Hc) as Hd.
   revert H2 Hd. generalize (closure p Σ Γ (front_level Σ) t). intros C H2 Hd.
   pose proof (an_ok Σ Γ t R rank HF C H2 Hd) as Hok. rewrite Hok.
   eexists. split; [reflexivity|]. apply prog_of_facts; [exact (j_inv _ _ _ _ _ _ _ H2)|exact Hok].
