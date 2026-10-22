@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-From Stdlib Require Import ssreflect.
+From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape.
@@ -263,18 +263,32 @@ Section AbsTyped.
       configuration of [abstract] whose calls denote what they replace at
       arguments in their domains, every preimage of [t'] denotes what [t']
       denotes, at every assignment that satisfies [Γ']. *)
+  (** The hypotheses on a configuration of [abstract]: the base relation
+      relates the variables kept, and a call denotes what it replaces, given
+      that the arguments of its replacement are in their domains and denote
+      what their preimages do. *)
+  Definition AbsHyps v nloc nfix nih (call : nat -> nat -> list app_annot -> option term)
+      (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp) : SProp :=
+    (forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
+       BaseRel Bo Ba -> BaseRel Bo' Ba') ∧
+    (forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i) ∧
+    (forall Bo Ba, BaseRel Bo Ba -> forall i, nloc + nfix <= i -> Ba (i - nfix + nih) ≡ Bo i) ∧
+    (forall k k' stk r so Eo Ea, call k k' stk = Some r ->
+       All2 (annot_abs nloc nfix nih call k) so stk -> AgreeE BaseRel k Eo Ea ->
+       ArgsIn g v Ea (spine_annots r) ->
+       All (fun a => Box (forall b, FixShape.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
+                            interp g v Ea a.(aa_arg) ≡ interp g v Eo b)) (spine_annots r) ->
+       interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)).
+
+  (** The replacement property of a term [t'] typed in [Γ']: for every
+      configuration of [abstract] with these hypotheses, every preimage of
+      [t'] denotes what [t'] denotes, at every assignment that satisfies
+      [Γ']. *)
   Definition PabsT0 (Γ' : context) (t' : term) : Type :=
     Box (forall v, satisfies v (global_ext_constraints Σ) ->
       forall (nloc nfix nih : nat) (call : nat -> nat -> list app_annot -> option term)
         (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp) (n1 : nat -> nat),
-      (forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
-         BaseRel Bo Ba -> BaseRel Bo' Ba') ->
-      (forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i) ->
-      (forall Bo Ba, BaseRel Bo Ba -> forall i, nloc + nfix <= i -> Ba (i - nfix + nih) ≡ Bo i) ->
-      CallSyn nloc nfix nih call n1 ->
-      (forall k k' stk r Eo Ea so, call k k' stk = Some r -> AgreeE BaseRel k Eo Ea ->
-         StkRel g v Eo Ea so stk -> ArgsIn g v Ea (spine_annots r) ->
-         interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)) ->
+      AbsHyps v nloc nfix nih call BaseRel -> CallSyn nloc nfix nih call n1 ->
       forall k body Eo Ea, FixShape.abstract nloc nfix nih call k [] body = Some t' ->
         AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ' -> interp g v Ea t' ≡ interp g v Eo body).
 
@@ -289,6 +303,171 @@ Section AbsTyped.
     All (fun a => Pty Σ g Γ a.(aa_arg) a.(aa_dom) × PabsT0 Γ a.(aa_arg)) (spine_annots t).
 
   Definition PtyX (Γ : context) (t T : term) : Type := Pty Σ g Γ t T × PabsT Γ t × PArgs Γ t.
+  (** *** The rules whose conclusion is not an application *)
+
+  Ltac pabs_intro :=
+    constructor; intros v hv nloc nfix nih call BaseRel n1 hh hcs k body Eo Ea e ha hsat.
+
+  Ltac pabs_atom :=
+    match goal with e : FixShape.abstract _ _ _ _ _ _ ?body = Some _, hcs : CallSyn _ _ _ _ _ |- _ =>
+      let hp := fresh "hp" in let htag := fresh "htag" in
+      destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag];
+      destruct body; try discriminate htag; cbn [FixShape.abstract] in e; obinds e;
+      injection e; intros; subst
+    end.
+
+  Lemma pabs_rel Γ n : PabsT0 Γ (tRel n).
+  Proof.
+    pabs_intro.
+    destruct (abstract_spine _ _ _ _ _ _ _ _ e) as [[h [args [h' [args' [et [hp [eh [hl er]]]]]]]]|
+                                                  [i [args [args' [et [hf [hl ec]]]]]]].
+    - rw app_nil_r in er.
+      have ha' : args' = [] by (apply (mkApps_nil_of_noapp h'); rw -er //).
+      subst args'. inversion hl. subst args body. cbn [mkApps] in er |- *. subst h'.
+      destruct (abstract_plain_rel _ _ _ _ _ _ _ hp eh) as [i [-> [hf ev]]].
+      destruct hh as [_ [hloc [hout _]]].
+      rw -ev. exact (agree_var g v nloc nfix nih BaseRel hloc hout k Eo Ea i ha hf).
+    - subst body. rw app_nil_r in ec. destruct hh as [_ [_ [_ hsite]]].
+      refine (trans (hsite _ _ _ _ _ _ _ ec hl ha ttS (All_nil)) _).
+      have hi : k + nloc + nfix - 1 - (k + nloc + nfix - 1 - i) = i.
+      { move: hf. rw /is_fixvar. move/andP => [/Nat.leb_le h1 /Nat.ltb_lt h2]. lia. }
+      rw hi. reflexivity.
+  Qed.
+
+  Lemma pabs_sort Γ s : PabsT0 Γ (tSort s).
+  Proof. pabs_intro. pabs_atom. reflexivity. Qed.
+
+  Lemma pabs_const Γ c u : PabsT0 Γ (tConst c u).
+  Proof. pabs_intro. pabs_atom. reflexivity. Qed.
+
+  Lemma pabs_prim Γ p : PabsT0 Γ (tPrim p).
+  Proof. pabs_intro. pabs_atom. reflexivity. Qed.
+
+  Lemma pabs_cofix Γ mfix idx : PabsT0 Γ (tCoFix mfix idx).
+  Proof. pabs_intro. pabs_atom. reflexivity. Qed.
+
+  Lemma sat_ctx_vass v γ Γ na s A a : sat_ctx g v γ Γ -> a ∈ interp g v γ A ->
+    sat_ctx g v (scons a γ) (Γ ,, vass na s A).
+  Proof. intros h ha. split; [exact h|split; [exact ha|exact ttS]]. Qed.
+
+  Lemma sat_ctx_vdef v γ Γ na s b B : sat_ctx g v γ Γ -> interp g v γ b ∈ interp g v γ B ->
+    sat_ctx g v (scons (interp g v γ b) γ) (Γ ,, vdef na s b B).
+  Proof. intros h hb. split; [exact h|split; [exact hb|reflexivity]]. Qed.
+
+  Lemma pabs_prod Γ na sA sB A B : PabsT0 Γ A -> PabsT0 (Γ ,, vass na sA A) B ->
+    PabsT0 Γ (tProd na sA sB A B).
+  Proof.
+    intros [hA] [hB]. pabs_intro. pabs_atom.
+    have eA := hA v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea eo ha hsat.
+    assert (eB : ∀ a ∈ interp g v Ea A, interp g v (scons a Ea) B ≡ interp g v (scons a Eo) body2).
+    { intros a hin. exact (hB v hv nloc nfix nih call BaseRel n1 hh hcs (S k) _ _ _ eo0
+                             (agree_up _ _ _ _ a a (eqS_refl a) ha) (sat_ctx_vass _ _ _ _ _ _ _ hsat hin)). }
+    cbn [interp]. destruct Sort.is_propositional.
+    - apply propPi_ext; [exact eA|exact eB].
+    - apply setPi_ext; [exact eA|exact eB].
+  Qed.
+
+  Lemma pabs_lambda Γ na sA sB A B b : PabsT0 Γ A -> PabsT0 (Γ ,, vass na sA A) b ->
+    PabsT0 Γ (tLambda na sA sB A B b).
+  Proof.
+    intros [hA] [hb]. pabs_intro. pabs_atom.
+    cbn [interp]. destruct Sort.is_propositional; [reflexivity|].
+    apply lam_ext.
+    - exact (hA v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea eo ha hsat).
+    - intros a hin. exact (hb v hv nloc nfix nih call BaseRel n1 hh hcs (S k) _ _ _ eo1
+                             (agree_up _ _ _ _ a a (eqS_refl a) ha) (sat_ctx_vass _ _ _ _ _ _ _ hsat hin)).
+  Qed.
+
+  Lemma pabs_letin Γ na s b B t T : Pty Σ g Γ b B -> PabsT0 Γ b -> PabsT0 (Γ ,, vdef na s b B) t ->
+    PabsT0 Γ (tLetIn na s b B t T).
+  Proof.
+    intros [_ [hmem _]] [hb] [ht]. pabs_intro. pabs_atom.
+    cbn [interp].
+    have eb := hb v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea eo ha hsat.
+    exact (ht v hv nloc nfix nih call BaseRel n1 hh hcs (S k) _ _ _ eo1
+             (agree_up _ _ _ _ _ _ eb ha) (sat_ctx_vdef _ _ _ _ _ _ _ hsat (hmem v Ea hv hsat))).
+  Qed.
+
+  Lemma pabs_list Γ v nloc nfix nih call BaseRel n1 k Eo Ea l l' :
+    satisfies v (global_ext_constraints Σ) -> AbsHyps v nloc nfix nih call BaseRel ->
+    CallSyn nloc nfix nih call n1 -> All (PabsT0 Γ) l' ->
+    map_option_out (map (FixShape.abstract nloc nfix nih call k []) l) = Some l' ->
+    AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ -> map (interp g v Ea) l' ≡ map (interp g v Eo) l.
+  Proof.
+    intros hv hh hcs hl e ha hsat. apply map_interp_All2.
+    have h2 := map_option_out_map_inv _ _ _ e. clear e.
+    induction h2 as [|a b l l' hab _ IH]; [constructor|].
+    inversion hl as [|? ? [hb] hl']; subst. constructor; [|exact (IH hl')].
+    constructor. exact (hb v hv nloc nfix nih call BaseRel n1 hh hcs k a Eo Ea hab ha hsat).
+  Qed.
+
+  Lemma pabs_ind Γ ind u args : All (PabsT0 Γ) args -> PabsT0 Γ (tInd ind u args).
+  Proof.
+    intros hl. pabs_intro. pabs_atom. cbn [interp]. apply fequal.
+    exact (pabs_list _ _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs hl eo ha hsat).
+  Qed.
+
+  Lemma pabs_construct Γ ind c u args : All (PabsT0 Γ) args -> PabsT0 Γ (tConstruct ind c u args).
+  Proof.
+    intros hl. pabs_intro. pabs_atom. cbn [interp]. apply fequal.
+    exact (pabs_list _ _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs hl eo ha hsat).
+  Qed.
+
+  Lemma pabs_proj Γ p u pars s c : PabsT0 Γ c -> PabsT0 Γ (tProj p u pars s c).
+  Proof.
+    intros [hc]. pabs_intro. pabs_atom. cbn [interp].
+    destruct Sort.is_propositional; [reflexivity|].
+    exact (fequal (fun x => dnth _ (psnd x)) (hc v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea eo0 ha hsat)).
+  Qed.
+
+  (** *** The arguments of a spine *)
+
+  Lemma pargs_app Γ na sA sB A B f a : PArgs Γ f -> Pty Σ g Γ a A -> PabsT0 Γ a ->
+    PArgs Γ (tApp na sA sB A B f a).
+  Proof.
+    intros hf ha hpa. unfold PArgs. cbn [spine_annots]. apply All_app_inv; [exact hf|].
+    constructor; [split; [exact ha|exact hpa]|constructor].
+  Qed.
+
+  Lemma pargs_noapp Γ t : isApp t = false -> PArgs Γ t.
+  Proof. intros h. unfold PArgs. rw spine_annots_noapp //. Qed.
+
+  (** *** Peeling abstractions *)
+
+  Lemma pabsT_atom Γ t : (forall Δ d T s t0, t <> it_mkLambda_or_LetIn (Δ ++ [d]) T s t0) ->
+    PabsT0 Γ t -> PabsT Γ t.
+  Proof.
+    intros hn h Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; subst t; exact h|].
+    exfalso. exact (hn _ _ _ _ _ et).
+  Qed.
+
+  Lemma not_it_mkLambda_or_LetIn_snoc t Δ d T s t0 : isLambda t = false -> (forall na sB b B t1 T1, t <> tLetIn na sB b B t1 T1) ->
+    t <> it_mkLambda_or_LetIn (Δ ++ [d]) T s t0.
+  Proof.
+    intros hl hlet et. destruct (it_mkLambda_or_LetIn_snoc_inv Δ d T s t0) as [[_ e]|[b [_ e]]];
+      rw e in et; subst t; [discriminate hl|exact (hlet _ _ _ _ _ _ eq_refl)].
+  Qed.
+
+  Lemma pabsT_lambda Γ na sA sB A B b : PabsT0 Γ (tLambda na sA sB A B b) -> PabsT (Γ ,, vass na sA A) b ->
+    PabsT Γ (tLambda na sA sB A B b).
+  Proof.
+    intros h hb Δ T s t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact h|].
+    destruct (it_mkLambda_or_LetIn_snoc_inv Δ d T s t0) as [[hd e]|[b' [hd e]]]; rw e in et; [|discriminate et].
+    injection et as en es esB eA eB eb.
+    have -> : d = vass na sA A by (destruct d; cbn in *; subst; reflexivity).
+    rw app_context_assoc. exact (hb Δ T s t0 eb).
+  Qed.
+
+  Lemma pabsT_letin Γ na s b B t T : PabsT0 Γ (tLetIn na s b B t T) -> PabsT (Γ ,, vdef na s b B) t ->
+    PabsT Γ (tLetIn na s b B t T).
+  Proof.
+    intros h ht Δ T' s' t0 et. destruct Δ as [|d Δ _] using rev_ind; [cbn in et; rw -et; exact h|].
+    destruct (it_mkLambda_or_LetIn_snoc_inv Δ d T' s' t0) as [[hd e]|[b' [hd e]]]; rw e in et; [discriminate et|].
+    injection et as en es eb eB et' eT.
+    have -> : d = vdef na s b B by (destruct d; cbn in *; subst; reflexivity).
+    rw app_context_assoc. exact (ht Δ T' s' t0 et').
+  Qed.
+
 End AbsTyped.
 
 End ModelAbsTyped.

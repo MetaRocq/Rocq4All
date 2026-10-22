@@ -1205,3 +1205,21 @@ Proof.
   - intros. eapply branch_call_inj; eassumption.
   - intros. eapply branch_call_lift; eassumption.
 Qed.
+
+(** An abstracted term that is neither an application nor a variable comes
+    from a kept head with the same head constructor. *)
+Lemma abs_atom nloc nfix nih call n1 k body t' : CallSyn nloc nfix nih call n1 ->
+  abstract nloc nfix nih call k [] body = Some t' -> isApp t' = false -> head_tag t' <> 0 ->
+  plain_head nloc nfix k body /\ head_tag body = head_tag t'.
+Proof.
+  intros hcs e hna hnr.
+  destruct (abstract_spine _ _ _ _ _ _ _ _ e) as [[h [args [h' [args' [et [hp [eh [hl er]]]]]]]]|
+                                                [i [args [args' [et [hf [hl ec]]]]]]].
+  - rw app_nil_r in er. subst t'.
+    have ha : args' = [] by (apply (mkApps_nil_of_noapp h'); rw hna //).
+    subst args'. inversion hl. subst args body. cbn in *.
+    split; [exact hp|]. exact (eq_sym (abstract_plain_tag _ _ _ _ _ _ _ hp eh)).
+  - exfalso. destruct (cs_head _ _ _ _ _ hcs _ _ _ _ ec) as [q [argsq [_ ->]]].
+    destruct argsq as [|a argsq] using rev_ind; [exact (hnr eq_refl)|].
+    rw mkApps_app in hna. discriminate hna.
+Qed.
