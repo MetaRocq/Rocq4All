@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
   TemplateConversionSimulations TemplateConversionSplitNeutrals PartialFixpoint PartialFixpointGraph
   PCUICConversionCongruence TemplateConversionFoundations.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
-  UntypedConversionSoundness UntypedRecordSoundness.
+  UntypedConversionSoundness UntypedRecordSoundness UntypedNeutralSoundness.
 From Partial Require Import Util Partial PFix.
 Import TemplateConversionSimulations.TemplateConversionSpine TemplateConversionSyntactic.
 Set Default Goal Selector "!".
@@ -33,14 +33,7 @@ Local Abbreviation under := (returns_under declarations universes (sound_request
 Lemma sprop_irrelevant (s : sort) : Sort.is_sprop s = true -> isSortRel s Irrelevant.
 Proof. destruct s; cbn; [reflexivity|discriminate|discriminate]. Qed.
 
-(** The head shapes not treated here. *)
-Record untyped_step_obligations := {
- (* a proof whose type is a sort, against another type: the sort of a type is
-    never [SProp], so this never happens *)
- obligation_irrelevant_type : forall Γ t u s s' X sX,
-   typing Σ Γ t (tSort s) -> typing Σ Γ u (tSort s') -> typing Σ Γ t X ->
-   typing Σ Γ X (tSort sX) -> Sort.is_sprop sX = true ->
-   ∥ cumulSpec0 typing Σ Γ Conv t u (tSort s) ∥; }.
+
 
 
 Lemma sort_head_sound Γ' a b r :
@@ -267,7 +260,7 @@ Proof.
    exact (sq (conversion_retype wfΣ done left)).
 Qed.
 
-Lemma head_step_sound (ob : untyped_step_obligations) Γ' t' u' r :
+Lemma head_step_sound Γ' t' u' r :
  under (Untyped.head_step declarations universes Γ' t' u') r -> comparison_sound (Σ := Σ) Γ' t' u' r.
 Proof.
  intro execution. pose proof (original := execution).
@@ -281,10 +274,27 @@ Proof.
  - exact (product_head_sound _ _ _ _ _ _ _ _ original).
 Qed.
 
+(** A term typed at a sort has no proposition for a type: by uniqueness of
+    types the sort's own type [super s] would be that proposition's sort. *)
+Lemma irrelevant_sort_absurd Γ t s X sX :
+ typing Σ Γ t (tSort s) -> typing Σ Γ t X -> typing Σ Γ X (tSort sX) -> Sort.is_sprop sX = true -> False.
+Proof.
+ intros left typedX sorted sprop.
+ pose proof (toSort := ComputationalSoundness.typing_types_comparison wfΣ typedX left sorted).
+ destruct (cumul_typing wfΣ _ _ _ _ _ toSort) as [_ sortAtX].
+ pose proof (canonical := type_Sort Σ Γ s (typing_wf_local left) (typing_wf_sort wfΣ left)).
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) canonical) as [r sortedSuper].
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) sortAtX) as [r' sortedSX].
+ pose proof (sorts := ComputationalSoundness.typing_types_comparison wfΣ canonical sortAtX sortedSuper).
+ pose proof (compared := property1_sort hInj Γ Conv (Sort.super s) sX r r' r
+   ltac:(apply C.dn_whnf_sort) ltac:(apply C.dn_whnf_sort) sortedSuper sortedSX sorts).
+ destruct sX; [|discriminate sprop|discriminate sprop]. destruct s; exact compared.
+Qed.
+
 Lemma irrelevance_sound Γ t u A B X s
  (left : typing Σ Γ t A) (right : typing Σ Γ u B) (comparable : comparable_types (Σ := Σ) Γ A B)
  (typedX : typing Σ Γ t X) (sorted : typing Σ Γ X (tSort s)) (sprop : Sort.is_sprop s = true)
- (ob : untyped_step_obligations) :
+ :
  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof.
  destruct comparable as [[sA types]|(sa & sb & -> & ->)].
@@ -298,10 +308,10 @@ Proof.
    apply sq. eapply (conversion_retype wfΣ); [|exact left].
    apply cumul_PI; [exact typedX|exact right'|].
    exists s. split; [exact sorted|exact (sprop_irrelevant s sprop)].
- - exact (ob.(obligation_irrelevant_type) Γ t u sa sb X s left right typedX sorted sprop).
+ - destruct (irrelevant_sort_absurd Γ t sa X s left typedX sorted sprop).
 Qed.
 
-Theorem conv_step_sound (ob : untyped_step_obligations) Γ' t' u' r :
+Theorem conv_step_sound Γ' t' u' r :
  under (Untyped.conv_step declarations universes Γ' t' u') r -> comparison_sound (Σ := Σ) Γ' t' u' r.
 Proof.
  intro execution. intros -> Γ t u -> -> ->.
@@ -320,7 +330,7 @@ Proof.
    destruct (inferred Γ t A eq_refl eq_refl left X eq_refl) as [[X0 [eX typedX]]].
    destruct (annotated_typing_boundary (wfΣ := wfΣ) typedX) as [sX boundary].
    destruct (sorted Γ X0 (tSort sX) eq_refl (eq_sym eX) boundary s eq_refl) as [sortedX].
-   exact (irrelevance_sound Γ t u A B X0 s left right comparable typedX sortedX sprop ob).
+   exact (irrelevance_sound Γ t u A B X0 s left right comparable typedX sortedX sprop).
  - (* weak head normal forms *)
    apply under_bind_inv in execution as [[_ bad]|[w [headT execution]]]; [discriminate bad|].
    apply under_bind_inv in execution as [[_ bad]|[w' [headU execution]]]; [discriminate bad|].
@@ -337,7 +347,7 @@ Proof.
        exact (shortcut_sound wfΣ hInj hNorm _ _ _ shortcut' eq_refl Γ t0 u0 eq_refl eq_refl eq_refl
          A B leftW rightW comparable).
      - subst w w'.
-       exact (head_step_sound ob _ _ _ _ execution eq_refl Γ t0 u0 eq_refl eq_refl eq_refl
+       exact (head_step_sound _ _ _ _ execution eq_refl Γ t0 u0 eq_refl eq_refl eq_refl
          A B leftW rightW comparable). }
    destruct heads as [heads].
    destruct (cumul_typing wfΣ _ _ _ _ _ heads) as [_ rightA].
@@ -345,4 +355,30 @@ Proof.
    eapply cumul_Trans; [exact closed|exact heads|].
    exact (conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv _ _ _ redU) rightA).
 Qed.
+(** ** Assembly
+
+    What is still assumed: the local requests (weak head normalisation, type
+    and sort inference, shared with the split checker) and the neutral heads
+    that need telescopes (global applications, matches, fixpoints). *)
+Record untyped_local_obligations := {
+ local_whnf : forall Γ t r,
+   under (untyped_import (TemplatePartial.step declarations universes (request_whnf Γ t))) r ->
+   whnf_sound (Σ := Σ) Γ t r;
+ local_infer : forall Γ t r,
+   under (untyped_import (TemplatePartial.step declarations universes (request_infer Γ t))) r ->
+   infer_sound (Σ := Σ) Γ t r;
+ local_sort : forall Γ A r,
+   under (untyped_import (TemplatePartial.step declarations universes (request_sort Γ A))) r ->
+   sort_sound (Σ := Σ) Γ A r }.
+
+Definition untyped_obligations (lo : untyped_local_obligations) (no : untyped_neutral_obligations (Σ := Σ) (declarations := declarations)) :
+ untyped_soundness_obligations (Σ := Σ) (declarations := declarations) :=
+ {| obligation_whnf := lo.(local_whnf); obligation_infer := lo.(local_infer); obligation_sort := lo.(local_sort);
+    obligation_conv := conv_step_sound; obligation_neutral := neutral_step_sound wfΣ hInj hNorm no |}.
+
+Theorem untyped_sound_from_steps (lo : untyped_local_obligations)
+ (no : untyped_neutral_obligations (Σ := Σ) (declarations := declarations)) Γ t u :
+ untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some true ->
+ untyped_convertible (Σ := Σ) Γ t u.
+Proof. exact (untyped_sound (untyped_obligations lo no) Γ t u). Qed.
 End Step.
