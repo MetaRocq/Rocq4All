@@ -1,8 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Substitution congruence for typed conversion. Relate the source and target
    contexts of the two substitutions and induct on typing; the one-hole case
-   falls out as a substitution list of length one. Longer notes:
-   [proof-commentary.md#pcuicsubstcongr].
+   falls out as a substitution list of length one.
 
    The import list is the ported prefix and nothing beyond it: this file is the
    last of the block the direct conversion boundary of [PCUICConversionBoundary.v]
@@ -102,32 +101,6 @@ Definition sc_cumul_pred (Γ : context) (pb : conv_pb) (t v A : term) : Type := 
 
 Abbreviation sc_conj :=
   (fun Γ' t T => ((Σ ;;; Γ' |- t : T) × sc_pred Γ' t T)%type) (only parsing).
-
-Lemma lt_fst {Γ j} : lift_typing1 sc_conj Γ j -> lift_typing1 (typing Σ) Γ j.
-Proof using Type.
-  intro X. eapply lift_typing_impl; [exact X|]. intros ?? H. exact H.1.
-Qed.
-
-Lemma wfl_fst {Γ} : All_local_env (lift_typing1 sc_conj) Γ -> wf_local Σ Γ.
-Proof using Type.
-  intro X. eapply All_local_env_impl; [exact X|]. intros ???. now apply lt_fst.
-Qed.
-
-Lemma lt_sc_pred {Γ tm ty s r} :
-  lift_typing1 sc_conj Γ (Judge tm ty (Some s) r) -> sc_pred Γ ty (tSort s).
-Proof using Type.
-  intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.2.
-Qed.
-
-Lemma lt_sc_typing {Γ tm ty s r} :
-  lift_typing1 sc_conj Γ (Judge tm ty (Some s) r) -> Σ ;;; Γ |- ty : tSort s.
-Proof using Type.
-  intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.1.
-Qed.
-
-Lemma lt_term_pred {Γ tm ty ju r} :
-  lift_typing1 sc_conj Γ (Judge (Some tm) ty ju r) -> sc_pred Γ tm ty.
-Proof using Type. intros [h _]. exact h.2. Qed.
 
 (** A plain typing gives the conjoined predicate PCUICInstTyp's transports
     ask for, since its second component is [type_inst] itself. *)
@@ -450,6 +423,75 @@ Qed.
 (** ** The induction                                                         *)
 (* ------------------------------------------------------------------------ *)
 
+(** The fixpoint and cofixpoint cases of [typing_subst_congr_all] differ only
+    in the rule, the two guard lemmas and the [wf_*fixpoint] lemma, which are
+    the arguments of this script. *)
+Ltac subst_fix_congr rule guard_inst guard_cc wf_inst :=
+  intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
+    Γ' Δ Δ' σ σ' h;
+  pose proof (hfc := conv_subst_app (Ξ := fix_context mfix) h wffixctx);
+  pose proof (wfcL := cs_wf hfc);
+  pose proof (wfcR' := cs_wf' hfc);
+  destruct (context_cumulativity_wf_local (cs_cc h) (cs_wf h) wfcR') as [wfcR ccR];
+  assert (hsubL : Σ ;;; Δ ,,, inst_context σ (fix_context mfix)
+                    ⊢ up #|mfix| σ : Γ ,,, fix_context mfix)
+    by (rw -(fix_context_length mfix);
+        exact (well_subst_app_up (Σ := Σ) (wfΣ := wfΣ) wfcL (cs_left h)));
+  assert (hsubR : Σ ;;; Δ' ,,, inst_context σ' (fix_context mfix)
+                    ⊢ up #|mfix| σ' : Γ' ,,, fix_context mfix)
+    by (rw -(fix_context_length mfix);
+        exact (well_subst_app_up (Σ := Σ) (wfΣ := wfΣ) wfcR' (cs_right h)));
+  destruct (context_cumulativity_wf_local (cs_src h) (cs_srcwf h)
+              (wfl_conj_fst wffixctx)) as [wffixS ccS];
+  cbn;
+  change ((dtype decl).[σ])
+    with (dtype (map_def (inst σ) (inst (up #|mfix| σ)) decl));
+  eapply rule;
+  [ rw nth_error_map hdecl //
+  | exact (cs_wf h)
+  | exact (guard_inst _ _ _ _ _ (cs_left h) guard)
+  | eapply guard_cc; [exact (cumul_ctx_pb_undec (cs_cc h))|];
+    eapply guard_inst; [exact (cs_right h)|];
+    eapply guard_cc; [exact (cumul_ctx_pb_undec (cs_src h))|exact guard]
+  | exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
+             (fun t T ht _ => type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht)
+             (fun _ => eq_refl))
+  | apply All_map; eapply All_impl; [exact hmfixb|];
+    intros x Hx; unfold on_def_body in *;
+    rw fix_context_length length_map /=; rw inst_fix_context_up;
+    relativize (lift0 _ _);
+    [ exact (lt_sc_inst (lt_conj_fst Hx) wfcL hsubL)
+    | len; rw lift0_inst; now sigma ]
+  | exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
+             (fun t T ht _ => cs_prime h ht) (fun _ => eq_refl))
+  | apply All_map; eapply All_impl; [exact hmfixb|];
+    intros x Hx; unfold on_def_body in *;
+    rw fix_context_length length_map /=; rw inst_fix_context_up;
+    relativize (lift0 _ _);
+    [ exact (lift_typing_impl
+               (lt_sc_inst (lift_typing_impl (lt_conj_fst Hx)
+                  (fun t T ht => context_cumulativity_typing ccS wffixS ht))
+                  wfcR' hsubR)
+               (fun t T ht => context_cumulativity_typing ccR wfcR ht))
+    | len; rw lift0_inst; now sigma ]
+  | now eapply wf_inst
+  | now eapply wf_inst
+  | unfold cumul_mfixpoint; apply All2_map;
+    eapply All_All2; [exact (All_prod _ _ _ _ hmfixt hmfixb)|];
+    intros d [Hdt Hdb]; unfold on_def_type, on_def_body in Hdt, Hdb;
+    destruct Hdt as [_ (sd & hdt & edt & _)]; cbn in hdt, edt; subst sd;
+    repeat split;
+    [ exact (hdt.2 _ _ _ _ _ h)
+    | rw inst_fix_context_up;
+      pose proof (hb := lt_conj_term_pred Hdb _ _ _ _ _ hfc); cbn in hb;
+      rw fix_context_length in hb;
+      cbn [dbody dtype map_def]; rw !inst_up_Upn;
+      relativize (lift0 _ _); [exact hb|];
+      len; rw lift0_inst; now sigma
+    (* the recorded sort is untouched by the substitution, and the
+       congruence now COMPARES it *)
+    | reflexivity ] ].
+
 Lemma typing_subst_congr_all :
   (forall Γ t A, Σ ;;; Γ |- t : A -> sc_pred Γ t A)
   × (forall Γ pb t u A, @cumulSpec0 cf typing Σ Γ pb t u A -> sc_cumul_pred Γ pb t u A).
@@ -466,17 +508,17 @@ Proof using All.
 
   (* T3. type_Prod *)
   - intros Γ na A B s1 s2 X hB ihB Γ' Δ Δ' σ σ' h.
-    pose proof (hA := lt_sc_typing (s := s1) X).
-    pose proof (hconvA := lt_sc_pred (s := s1) X _ _ _ _ _ h).
+    pose proof (hA := lt_conj_sort_typing (s := s1) X).
+    pose proof (hconvA := lt_conj_sort_pred (s := s1) X _ _ _ _ _ h).
     sigma. eapply cumul_Prod.
     + reflexivity.
     + apply compare_sort_refl.
     + exact (typing_wf_sort wfΣ hA).
     + apply compare_sort_refl.
     + exact (typing_wf_sort wfΣ hB).
-    + exact (lt_sc_inst (j := j_vass_s na A s1) (lt_fst X) (cs_wf h) (cs_left h)).
+    + exact (lt_sc_inst (j := j_vass_s na A s1) (lt_conj_fst X) (cs_wf h) (cs_left h)).
     + exact hconvA.
-    + exact (ihB _ _ _ _ _ (conv_subst_Up h (lt_fst X) hA hconvA)).
+    + exact (ihB _ _ _ _ _ (conv_subst_Up h (lt_conj_fst X) hA hconvA)).
 
   (* T4. type_Lambda.  [cumul_Lambda] sorts the codomain, which the typing boundary
      supplies; the sort of the domain is read off the judgement. *)
@@ -530,9 +572,9 @@ Proof using All.
      for the matching premise.  The conclusion type matches after [sigma] turns
      [up 1] into [⇑]. *)
   - intros Γ t na A B sA sB u X hB ihB ht iht hu ihu Γ' Δ Δ' σ σ' h.
-    pose proof (hA := lt_sc_typing (s := sA) X).
-    pose proof (hconvA := lt_sc_pred (s := sA) X _ _ _ _ _ h).
-    pose proof (hup := conv_subst_Up h (lt_fst X) hA hconvA).
+    pose proof (hA := lt_conj_sort_typing (s := sA) X).
+    pose proof (hconvA := lt_conj_sort_pred (s := sA) X _ _ _ _ _ h).
+    pose proof (hup := conv_subst_Up h (lt_conj_fst X) hA hconvA).
     (* the node's codomain and the conclusion type must be the SAME term, and
        [inst] leaves [up 1] on the former where [sigma] put [⇑] on the latter *)
     cbn. sigma. rw !inst_up_Up. eapply cumul_App.
@@ -541,7 +583,7 @@ Proof using All.
     + exact (typing_wf_sort wfΣ hA).
     + apply compare_sort_refl.
     + exact (typing_wf_sort wfΣ hB).
-    + exact (lt_sc_inst (j := j_vass_s na A sA) (lt_fst X) (cs_wf h) (cs_left h)).
+    + exact (lt_sc_inst (j := j_vass_s na A sA) (lt_conj_fst X) (cs_wf h) (cs_left h)).
     + exact hconvA.
     + exact (ihB _ _ _ _ _ hup).
     + specialize (iht _ _ _ _ _ h). cbn in iht. rw inst_up_Up in iht. exact iht.
@@ -552,7 +594,7 @@ Proof using All.
   - intros Γ cst u decl wfΓ isdecl hcons Γ' Δ Δ' σ σ' h.
     apply cumul_Refl.
     exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h)
-             (type_Const Σ Γ cst u decl (wfl_fst wfΓ) isdecl hcons)).
+             (type_Const Σ Γ cst u decl (wfl_conj_fst wfΓ) isdecl hcons)).
 
   (* T8. type_Ind.  A SATURATED node, so the substitution moves its arguments
      and the two sides are not the same term: this is [cumul_Ind], at one
@@ -612,7 +654,7 @@ Proof using All.
       by exact (case_predicate_context_eq conv_pctx).
     (* the openness facts the syntactic lemmas ask for *)
     assert (wfΓ : wf_local Σ Γ)
-      by exact (fst (All_local_env_app_inv (wfl_fst wfpctx))).
+      by exact (fst (All_local_env_app_inv (wfl_conj_fst wfpctx))).
     assert (hΓcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
     assert (hpars : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p.(pparams)).
     { apply All_forallb. eapply All_impl; [exact (All_app (ctx_inst_All ind_inst)).1|].
@@ -627,7 +669,7 @@ Proof using All.
       now rw test_context_k_closed_on_free_vars_ctx in h1. }
     set (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p) in *.
     (* the premises, moved to the PRIMED source context *)
-    destruct (context_cumulativity_wf_local (cs_src h) (cs_srcwf h) (wfl_fst wfpctx))
+    destruct (context_cumulativity_wf_local (cs_src h) (cs_srcwf h) (wfl_conj_fst wfpctx))
       as [wfpctxS ccS].
     pose proof (HpretS := context_cumulativity_typing ccS wfpctxS Hpret).
     pose proof (HsideS := csc_cumul_ctx (csc_strip_inst (csc_to_inst Hside))
@@ -857,72 +899,8 @@ Proof using All.
       exact (cs_prime h ht, cs_prime h hs).
 
   (* T13. type_CoFix.  As T12. *)
-  - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix
-      Γ' Δ Δ' σ σ' h.
-    pose proof (hfc := conv_subst_app (Ξ := fix_context mfix) h wffixctx).
-    pose proof (wfcL := cs_wf hfc).
-    pose proof (wfcR' := cs_wf' hfc).
-    destruct (context_cumulativity_wf_local (cs_cc h) (cs_wf h) wfcR') as [wfcR ccR].
-    assert (hsubL : Σ ;;; Δ ,,, inst_context σ (fix_context mfix)
-                      ⊢ up #|mfix| σ : Γ ,,, fix_context mfix).
-    { rw -(fix_context_length mfix).
-      exact (well_subst_app_up (Σ := Σ) (wfΣ := wfΣ) wfcL (cs_left h)). }
-    assert (hsubR : Σ ;;; Δ' ,,, inst_context σ' (fix_context mfix)
-                      ⊢ up #|mfix| σ' : Γ' ,,, fix_context mfix).
-    { rw -(fix_context_length mfix).
-      exact (well_subst_app_up (Σ := Σ) (wfΣ := wfΣ) wfcR' (cs_right h)). }
-    destruct (context_cumulativity_wf_local (cs_src h) (cs_srcwf h)
-                (wfl_fst wffixctx)) as [wffixS ccS].
-    cbn.
-    change ((dtype decl).[σ])
-      with (dtype (map_def (inst σ) (inst (up #|mfix| σ)) decl)).
-    eapply cumul_CoFix.
-    + rw nth_error_map hdecl //.
-    + exact (cs_wf h).
-    + exact (cofix_guard_inst _ _ _ _ _ (cs_left h) guard).
-    + eapply cofix_guard_context_cumulativity;
-        [exact (cumul_ctx_pb_undec (cs_cc h))|].
-      eapply cofix_guard_inst; [exact (cs_right h)|].
-      eapply cofix_guard_context_cumulativity;
-        [exact (cumul_ctx_pb_undec (cs_src h))|exact guard].
-    + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
-               (fun t T ht _ => type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht)
-               (fun _ => eq_refl)).
-    + apply All_map. eapply All_impl; [exact hmfixb|].
-      intros x Hx. unfold on_def_body in *.
-      rw fix_context_length length_map /=. rw inst_fix_context_up.
-      relativize (lift0 _ _).
-      1: exact (lt_sc_inst (lt_fst Hx) wfcL hsubL).
-      len. rw lift0_inst. now sigma.
-    + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
-               (fun t T ht _ => cs_prime h ht) (fun _ => eq_refl)).
-    + apply All_map. eapply All_impl; [exact hmfixb|].
-      intros x Hx. unfold on_def_body in *.
-      rw fix_context_length length_map /=. rw inst_fix_context_up.
-      relativize (lift0 _ _).
-      1: exact (lift_typing_impl
-                  (lt_sc_inst (lift_typing_impl (lt_fst Hx)
-                     (fun t T ht => context_cumulativity_typing ccS wffixS ht))
-                     wfcR' hsubR)
-                  (fun t T ht => context_cumulativity_typing ccR wfcR ht)).
-      len. rw lift0_inst. now sigma.
-    + now eapply inst_wf_cofixpoint.
-    + now eapply inst_wf_cofixpoint.
-    + unfold cumul_mfixpoint. apply All2_map.
-      eapply All_All2; [exact (All_prod _ _ _ _ hmfixt hmfixb)|].
-      intros d [Hdt Hdb]. unfold on_def_type, on_def_body in Hdt, Hdb.
-      destruct Hdt as [_ (sd & hdt & edt & _)]; cbn in hdt, edt. subst sd.
-      repeat split.
-      * exact (hdt.2 _ _ _ _ _ h).
-      * rw inst_fix_context_up.
-        pose proof (hb := lt_term_pred Hdb _ _ _ _ _ hfc). cbn in hb.
-        rw fix_context_length in hb.
-        cbn [dbody dtype map_def]. rw !inst_up_Upn.
-        relativize (lift0 _ _); [exact hb|].
-        len. rw lift0_inst. now sigma.
-      (* the recorded sort is untouched by the substitution, and the
-         congruence now COMPARES it *)
-      * reflexivity.
+  - subst_fix_congr cumul_CoFix cofix_guard_inst cofix_guard_context_cumulativity
+      inst_wf_cofixpoint.
 
   (* T14. type_Cumul *)
   - intros Γ t A B s ht iht hB ihB cum _ Γ' Δ Δ' σ σ' h.
@@ -1226,65 +1204,6 @@ Proof using Type.
              (cumul_Refl typing Σ Γ Conv t (subst0 s0 T) hty)).
   - exact (conv_subslet_def Γ Ξ s0 s0 na sT T t ih hty hty
              (cumul_Refl typing Σ Γ Conv (subst0 s0 t) (subst0 s0 T) hty)).
-Qed.
-
-(** Splitting off the OUTER half.  The parameters of an inductive sit outside
-    its indices, so this is how the relation between two full spines gives the
-    relation between their parameter halves.  Only this direction is
-    available: the inner half's primed entries are typed against the UNPRIMED
-    outer substitution, which is not what a [conv_subslet] over the inner
-    context alone would say. *)
-Lemma conv_subslet_skipn {Γ ss ss'} (Ξ Ξ' : context) :
-  conv_subslet Γ ss ss' (Ξ ,,, Ξ') ->
-  conv_subslet Γ (skipn #|Ξ'| ss) (skipn #|Ξ'| ss') Ξ.
-Proof using Type.
-  induction Ξ' as [|d Ξ' ih] in ss, ss' |- *; cbn; intro h.
-  - exact h.
-  - depelim h; cbn; now apply ih.
-Qed.
-
-(** Transitivity.  This is the composition the conversion CHAIN needs: a chain
-    relates its two ends through intermediate spines, and each consecutive
-    pair is a [conv_subslet], so what is missing to collapse the chain into a
-    single relation is exactly this.  The two conversions to be composed sit
-    at DIFFERENT types, [subst0 s0 T] and [subst0 s1 T], and what moves the
-    second to the first is [typing_subst_congr_list] on [T] itself: the
-    congruence is spent here, not on the entries. *)
-Lemma conv_subslet_trans {Γ s0 s1 s2 Ξ} :
-  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ) ->
-  conv_subslet Γ s0 s1 Ξ -> conv_subslet Γ s1 s2 Ξ -> conv_subslet Γ s0 s2 Ξ.
-Proof using All.
-  intros wfΓ wfΞ h1. revert wfΞ s2.
-  induction h1 as [|Ξ s0 s1 na sd T a a' h1 ih hty0 hty1 hconv
-                   |Ξ s0 s1 na sd T b h1 ih hty0 hty1 hconv];
-    intros wfΞ s2 h2; depelim h2.
-  - constructor.
-  - (* an assumption *)
-    destruct (All_local_env_tip wfΞ) as [wfΞ0 hj].
-    destruct hj as (_ & sT & hT & _). cbn in hT.
-    assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
-    assert (hT0 : Σ ;;; Γ |- subst0 s0 T : tSort sT)
-      by exact (substitution (Δ := []) (conv_subslet_left h1) hT).
-    assert (hmove : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 T) (subst0 s1 T) (tSort sT)).
-    { pose proof (hh := typing_subst_congr_list wfΓ h1 hT). cbn in hh. exact hh. }
-    refine (conv_subslet_ass Γ Ξ s0 _ na sd T a _ (ih wfΞ0 _ h2) hty0 _ _).
-    + exact t0.
-    + eapply cumul_Trans; [exact hcl|exact hconv|].
-      eapply cumul_Cumul; [exact c|exact hT0|].
-      exact (cumul_Sym typing Σ Γ _ (subst0 s0 T) (subst0 s1 T) (tSort sT) hmove).
-  - (* a definition *)
-    destruct (All_local_env_tip wfΞ) as [wfΞ0 hj].
-    destruct hj as (_ & sT & hT & _). cbn in hT.
-    assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
-    assert (hT0 : Σ ;;; Γ |- subst0 s0 T : tSort sT)
-      by exact (substitution (Δ := []) (conv_subslet_left h1) hT).
-    assert (hmove : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 T) (subst0 s1 T) (tSort sT)).
-    { pose proof (hh := typing_subst_congr_list wfΓ h1 hT). cbn in hh. exact hh. }
-    refine (conv_subslet_def Γ Ξ s0 _ na sd T b (ih wfΞ0 _ h2) hty0 _ _).
-    + exact t0.
-    + eapply cumul_Trans; [exact hcl|exact hconv|].
-      eapply cumul_Cumul; [exact c|exact hT0|].
-      exact (cumul_Sym typing Σ Γ _ (subst0 s0 T) (subst0 s1 T) (tSort sT) hmove).
 Qed.
 
 (* ------------------------------------------------------------------------ *)
@@ -1846,62 +1765,6 @@ Proof using Type.
       constructor; [exact (ih _ _ _ h hb)|exact t0|exact t1|exact c].
 Qed.
 
-(** Split a one-context relation at a telescope block. *)
-Lemma conv_subslet_app_inv {Γ} (Δ Δ' : context) {s s'} :
-  conv_subslet Γ s s' (Δ ,,, Δ') ->
-  conv_subslet Γ (skipn #|Δ'| s) (skipn #|Δ'| s') Δ
-  × conv_subslet2 Γ (firstn #|Δ'| s) (firstn #|Δ'| s')
-      (subst_context (skipn #|Δ'| s) 0 Δ') (subst_context (skipn #|Δ'| s') 0 Δ').
-Proof using Type.
-  intro h. split; [exact (conv_subslet_skipn Δ Δ' h)|].
-  induction Δ' as [|d Δ' ih] in s, s', h |- *; cbn.
-  - constructor.
-  - depelim h.
-    + (* an assumption *)
-      pose proof (el := subslet_length (conv_subslet_left h)).
-      pose proof (er := subslet_length (conv_subslet_right h)).
-      rw app_context_length in el, er.
-      rw !skipn_S !subst_context_snoc0. cbn [firstn].
-      assert (elf : #|firstn #|Δ'| s0| = #|Δ'|) by (rw length_firstn; lia).
-      assert (erf : #|firstn #|Δ'| s'0| = #|Δ'|) by (rw length_firstn; lia).
-      assert (eb : forall x, subst0 s0 x
-                             = subst0 (firstn #|Δ'| s0)
-                                 (subst (skipn #|Δ'| s0) #|Δ'| x)).
-      { intro x. rw -{1}(firstn_skipn #|Δ'| s0).
-        rw (subst_app_simpl' _ _ 0 x #|Δ'| (eq_sym elf)). reflexivity. }
-      assert (eb' : forall x, subst0 s'0 x
-                              = subst0 (firstn #|Δ'| s'0)
-                                  (subst (skipn #|Δ'| s'0) #|Δ'| x)).
-      { intro x. rw -{1}(firstn_skipn #|Δ'| s'0).
-        rw (subst_app_simpl' _ _ 0 x #|Δ'| (eq_sym erf)). reflexivity. }
-      rw !eb in t, c. rw !eb' in t0.
-      cbn [subst_decl map_decl].
-      exact (conv_subslet2_ass Γ _ _ _ _ _ _ _ _ _ _ _ _ (ih _ _ h) t t0 c).
-    + (* a definition: the two BODIES are the same declaration's, so the two
-         entries differ only through the substitution *)
-      pose proof (el := subslet_length (conv_subslet_left h)).
-      pose proof (er := subslet_length (conv_subslet_right h)).
-      rw app_context_length in el, er.
-      rw !skipn_S !subst_context_snoc0. cbn [firstn].
-      assert (elf : #|firstn #|Δ'| s0| = #|Δ'|) by (rw length_firstn; lia).
-      assert (erf : #|firstn #|Δ'| s'0| = #|Δ'|) by (rw length_firstn; lia).
-      assert (eb : forall x, subst0 s0 x
-                             = subst0 (firstn #|Δ'| s0)
-                                 (subst (skipn #|Δ'| s0) #|Δ'| x)).
-      { intro x. rw -{1}(firstn_skipn #|Δ'| s0).
-        rw (subst_app_simpl' _ _ 0 x #|Δ'| (eq_sym elf)). reflexivity. }
-      assert (eb' : forall x, subst0 s'0 x
-                              = subst0 (firstn #|Δ'| s'0)
-                                  (subst (skipn #|Δ'| s'0) #|Δ'| x)).
-      { intro x. rw -{1}(firstn_skipn #|Δ'| s'0).
-        rw (subst_app_simpl' _ _ 0 x #|Δ'| (eq_sym erf)). reflexivity. }
-      rw !eb in t, c. rw !eb' in t0.
-      rw (eb b) (eb' b).
-      cbn [subst_decl map_decl].
-      rw (eb' b) in c.
-      exact (conv_subslet2_def Γ _ _ _ _ _ _ _ _ _ _ _ _ (ih _ _ h) t t0 c).
-Qed.
-
 (** The same split for a relation that is ALREADY in the two-context form,
     which is what one over a declared context at two instances is: the inner
     block comes back at the two substituted blocks, each by its own side's
@@ -1980,71 +1843,6 @@ Proof using Type.
   - constructor; auto.
 Qed.
 
-(** Symmetry transports the declaration type across contexts. *)
-Lemma conv_subslet2_sym {Γ} (Ξ0 Ξ1 : context) :
-  wf_local Σ Γ ->
-  conv_ctx_rel Γ Ξ0 Ξ1 ->
-  wf_local Σ (Γ ,,, Ξ0) -> wf_local Σ (Γ ,,, Ξ1) ->
-  cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0) ->
-  forall ss0 ss1, conv_subslet2 Γ ss0 ss1 Ξ0 Ξ1 -> conv_subslet2 Γ ss1 ss0 Ξ1 Ξ0.
-Proof using All.
-  intros wfΓ hrel.
-  assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
-  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
-    intros wf0 wf1 hcc ss0 ss1 h.
-  - depelim h. constructor.
-  - destruct (All_local_env_tip wf0) as [wf0' _].
-    destruct (All_local_env_tip wf1) as [wf1' _].
-    pose proof (hcc' := hcc). depelim hcc'.
-    (* [depelim hd] would take the name [s'] that the substitution lists
-       below are called by, so the declaration's second sort is renamed. *)
-    depelim hd; rename s' into sdecl'; depelim h.
-    + (* an assumption *)
-      destruct eqt as [[hTconv hTl] hTr].
-      pose proof (ih' := ih wf0' wf1' hcc' _ _ h).
-      assert (hsl : subslet Σ Γ s0 Ξ0) by exact (conv_subslet2_left h).
-      assert (hsr : subslet Σ Γ s' Ξ1) by exact (conv_subslet2_right h).
-      assert (hc0 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s0 t')
-                      (tSort s))
-        by exact (conv_subslet_subst_conv wfΓ wf0' hsl hTconv).
-      assert (hc1 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t') (subst0 s' t')
-                      (tSort s))
-        by exact (typing_subst_congr_list2 wfΓ wf1' hcc' h hTr).
-      assert (hc : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s' t')
-                     (tSort s)).
-      { eapply cumul_Trans; [exact hcl| |].
-        - eapply cumul_Sym. eapply cumul_Sym. exact hc0.
-        - eapply cumul_Sym. eapply cumul_Sym. exact hc1. }
-      assert (hTr1 : Σ ;;; Γ |- subst0 s' t' : tSort s)
-        by exact (substitution (Δ := []) hsr
-                    (context_cumulativity_typing hcc' wf1' hTr)).
-      refine (conv_subslet2_ass Γ Ξ1 Ξ0 s' s0 na' na _ _ t' t a' a ih' t1 t0 _).
-      eapply cumul_Cumul; [|exact hTr1|exact hc].
-      eapply cumul_Sym. exact c.
-    + (* a definition *)
-      destruct eqt as [[hTconv hTl] hTr].
-      pose proof (ih' := ih wf0' wf1' hcc' _ _ h).
-      assert (hsl : subslet Σ Γ s0 Ξ0) by exact (conv_subslet2_left h).
-      assert (hsr : subslet Σ Γ s' Ξ1) by exact (conv_subslet2_right h).
-      assert (hc0 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s0 t')
-                      (tSort s))
-        by exact (conv_subslet_subst_conv wfΓ wf0' hsl hTconv).
-      assert (hc1 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t') (subst0 s' t')
-                      (tSort s))
-        by exact (typing_subst_congr_list2 wfΓ wf1' hcc' h hTr).
-      assert (hc : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s' t')
-                     (tSort s)).
-      { eapply cumul_Trans; [exact hcl| |].
-        - eapply cumul_Sym. eapply cumul_Sym. exact hc0.
-        - eapply cumul_Sym. eapply cumul_Sym. exact hc1. }
-      assert (hTr1 : Σ ;;; Γ |- subst0 s' t' : tSort s)
-        by exact (substitution (Δ := []) hsr
-                    (context_cumulativity_typing hcc' wf1' hTr)).
-      refine (conv_subslet2_def Γ Ξ1 Ξ0 s' s0 na' na _ _ t' t b' b ih' t1 t0 _).
-      eapply cumul_Cumul; [|exact hTr1|exact hc].
-      eapply cumul_Sym. exact c.
-Qed.
-
 (** And TRANSITIVE, at the middle context.  The composition is legal only
     because the two conversions can be brought to one index: the second is
     stated at the MIDDLE context's declaration, and the conversion of that type
@@ -2107,99 +1905,6 @@ Proof using All.
       eapply cumul_Trans; [exact hcl|exact c|].
       eapply cumul_Cumul; [exact c0|exact hTl1|].
       eapply cumul_Sym. exact hcConv.
-Qed.
-
-(** Narrowing the LEFT context of the two-context relation along a context
-    relation, which is [conv_subslet_conv_ctx] at the two-context form.  It is
-    CHEAPER than that one: the right-hand entries are typed at the RIGHT context,
-    which does not move, so only the left entry's typing and the conversion's
-    index have to travel, and the [assumption_context] is needed for the same
-    reason, a let's entry being the body substituted and so tied to the
-    declaration that moves. *)
-Lemma conv_subslet2_conv_ctx {Γ} (Ξ0 Ξ1 : context) :
-  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ0) -> assumption_context Ξ0 ->
-  conv_ctx_rel Γ Ξ0 Ξ1 ->
-  forall (Θ : context) ss ss',
-    conv_subslet2 Γ ss ss' Ξ1 Θ -> conv_subslet2 Γ ss ss' Ξ0 Θ.
-Proof using wfΣ.
-  intros wfΓ wfΞ hass hrel. revert wfΞ hass.
-  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
-    intros wfΞ hass Θ ss ss' h.
-  - depelim h. constructor.
-  - depelim hd; rename s' into sdecl'.
-    2:{ exfalso. depelim hass. }
-    depelim h.
-    destruct eqt as [[hTconv hTl0] hTr0].
-    destruct (All_local_env_tip wfΞ) as [wfΞ0 _].
-    assert (hass0 : assumption_context Ξ0) by (now depelim hass).
-    pose proof (ih' := ih wfΞ0 hass0 _ _ _ h).
-    assert (hsl : subslet Σ Γ s0 Ξ0) by exact (conv_subslet2_left ih').
-    assert (hc : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s0 t')
-                   (tSort s))
-      by exact (conv_subslet_subst_conv wfΓ wfΞ0 hsl hTconv).
-    assert (hTl : Σ ;;; Γ |- subst0 s0 t : tSort s)
-      by exact (substitution (Δ := []) hsl hTl0).
-    assert (ecl : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t') (subst0 s0 t)
-                    (tSort s)) by (eapply cumul_Sym; exact hc).
-    refine (conv_subslet2_ass Γ Ξ0 Δ' s0 s' na na'0 _ _ t T' a a' ih' _ t1 _).
-    + exact (type_Cumul Σ Γ a (subst0 s0 t') (subst0 s0 t) s t0 hTl ecl).
-    + eapply cumul_Cumul; [exact c|exact hTl|exact ecl].
-Qed.
-
-(** The relation is SYMMETRIC.  Its conversions are stated at the UNPRIMED
-    context and, at a let, at the UNPRIMED declaration's type, so reversing it
-    moves both: the conversion travels along the relation the induction
-    hypothesis has already built ([context_cumulativity_cumulSpec0]), and the
-    body's conversion changes its type index by [cumul_Cumul].  This is what a
-    consumer feeding [conv_subslet2_of_ctx_rel] needs, that lemma asking for the
-    [cumul_ctx] in the direction [conv_ctx_rel_to_cumul_ctx] does not give. *)
-Lemma conv_ctx_rel_sym {Γ Ξ0 Ξ1} :
-  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ1) ->
-  conv_ctx_rel Γ Ξ0 Ξ1 -> conv_ctx_rel Γ Ξ1 Ξ0.
-Proof using wfΣ.
-  intros wfΓ wf1 h.
-  induction h as [|d0 d1 Ξ0 Ξ1 h ih hd] in wf1 |- *; [constructor|].
-  destruct (All_local_env_tip wf1) as [wf1' _].
-  pose proof (ih' := ih wf1').
-  pose proof (hcc := conv_ctx_rel_to_cumul_ctx wfΓ ih').
-  constructor; [exact ih'|].
-  (* the reversed pair records the RIGHT declaration's sort on the left, and
-     this relation holds the two sorts EQUAL, so substituting is enough *)
-  depelim hd; subst.
-  - destruct eqt as [[hconv hTl] hTr].
-    eapply all_decls_alpha_vass; [now symmetry|reflexivity|].
-    split; [split|].
-    + eapply cumul_Sym. exact (context_cumulativity_cumulSpec0 hcc wf1' hconv).
-    + exact (context_cumulativity_typing hcc wf1' hTr).
-    + exact (context_cumulativity_typing hcc wf1' hTl).
-  - destruct eqt as [[hTconv hTl] hTr].
-    destruct eqb as [[hbconv hbl] hbr].
-    pose proof (hTconv1 := context_cumulativity_cumulSpec0 hcc wf1' hTconv).
-    pose proof (hTl1 := context_cumulativity_typing hcc wf1' hTl).
-    pose proof (hTr1 := context_cumulativity_typing hcc wf1' hTr).
-    pose proof (hbconv1 := context_cumulativity_cumulSpec0 hcc wf1' hbconv).
-    pose proof (hbl1 := context_cumulativity_typing hcc wf1' hbl).
-    pose proof (hbr1 := context_cumulativity_typing hcc wf1' hbr).
-    assert (hTcum : @cumulSpec0 cf typing Σ (Γ ,,, Ξ1) Conv t t' (tSort s'))
-      by (eapply cumul_Sym; eapply cumul_Sym; exact hTconv1).
-    eapply all_decls_alpha_vdef; [now symmetry|reflexivity| |].
-    + split; [split|].
-      * eapply cumul_Cumul; [|exact hTr1|exact hTcum].
-        eapply cumul_Sym. exact hbconv1.
-      * exact (type_Cumul Σ (Γ ,,, Ξ1) b' t t' s' hbr1 hTr1 hTcum).
-      * exact (type_Cumul Σ (Γ ,,, Ξ1) b t t' s' hbl1 hTr1 hTcum).
-    + split; [split|].
-      * eapply cumul_Sym. exact hTconv1.
-      * exact hTr1.
-      * exact hTl1.
-Qed.
-
-Corollary conv_ctx_rel_to_cumul_ctx_rev {Γ Ξ0 Ξ1} :
-  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ1) ->
-  conv_ctx_rel Γ Ξ0 Ξ1 -> cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0).
-Proof using wfΣ.
-  intros wfΓ wf1 h.
-  exact (conv_ctx_rel_to_cumul_ctx wfΓ (conv_ctx_rel_sym wfΓ wf1 h)).
 Qed.
 
 (** ** Two readings of the relation

@@ -56,6 +56,12 @@ let hnf_type env ty =
   in
   hnf_type true ty
 
+(* The indices of a scrutinee's type, which MetaLean's direct checker expects
+   on every match while Rocq records them only for [CaseInvert]. *)
+let case_indices env ci discr =
+  let _, args = Constr.decompose_app (Reduction.whd_all env (getType env discr)) in
+  Array.sub args ci.Constr.ci_npar (Array.length args - ci.Constr.ci_npar)
+
 
 
 module type BaseQuoter =
@@ -324,11 +330,12 @@ struct
         let pctx = CaseCompat.case_predicate_context (snd env) ci u pars predctx in
         let qpctx = quote_name_annots predctx in
         let (qpred,acc) = quote_term acc (push_rel_context pctx env) sigma pred in
-        let (qinv,acc) = match iv with
-          | Constr.NoInvert -> (None, acc)
-          | Constr.CaseInvert { indices } ->
-            let acc, qindices = CArray.fold_left_map (fun acc i -> let (qt, acc) = quote_term acc env sigma i in acc, qt) acc indices in
-            (Some qindices, acc) in
+        let (qinv,acc) =
+          let indices = match iv with
+            | Constr.NoInvert -> case_indices (snd env) ci discr
+            | Constr.CaseInvert { indices } -> indices in
+          let acc, qindices = CArray.fold_left_map (fun acc i -> let (qt, acc) = quote_term acc env sigma i in acc, qt) acc indices in
+          (Some qindices, acc) in
         let (qdiscr,acc) = quote_term acc env sigma discr in
         let cbrs = CaseCompat.case_branches_contexts (snd env) ci u pars brs in
         let (branches,acc) =
@@ -438,7 +445,7 @@ struct
                 let envpars = push_rel_context (indbinder :: ctxwolet) env in
                 let ps, acc = CArray.fold_right3 (fun proj ty rel (ls,acc) ->
                   let (ty, acc) = quote_term acc envpars sigma ty in
-                  let na = Q.quote_ident (Names.Label.to_id proj) in
+                  let na = Q.quote_ident proj in
                   let rel = Q.quote_relevance rel in
                   ((na, rel, ty) :: ls, acc)) projections tys relevances ([],acc)
                 in ps, acc
@@ -496,7 +503,7 @@ struct
         univs mib.mind_packets
 
   let quote_term_rec ~bypass ~opaque_access ?(with_universes=true) ?(with_restriction=true) env sigma trm =
-    let visited_terms = ref Names.KNset.empty in
+    let visited_terms = ref Names.KerName.Set.empty in
     let visited_types = ref Mindset.empty in
     let universes = ref Univ.Level.Set.empty in
     let constants = ref [] in
@@ -519,10 +526,10 @@ struct
             constants := (kn,d) :: !constants
           end
       | Const kn ->
-        if Names.KNset.mem kn !visited_terms then ()
+        if Names.KerName.Set.mem kn !visited_terms then ()
         else
           begin
-            visited_terms := Names.KNset.add kn !visited_terms ;
+            visited_terms := Names.KerName.Set.add kn !visited_terms ;
             let c = Names.Constant.make kn kn in
             let cd = Environ.lookup_constant c env in
             let body = match cd.const_body with

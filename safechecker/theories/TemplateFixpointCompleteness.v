@@ -229,7 +229,14 @@ Definition recursive_wellformed kind ds : bool :=
     them as annotated terms, which takes fuel, and the reconstructed block
     is a re-annotation of the source block found at a given fuel: the
     hypothesis asks that the obligations of such re-annotations validate
-    beyond a bound fixed by the source block. *)
+    beyond a bound fixed by the source block.
+    This readback-only premise is too strong for general guarded recursion:
+    [TemplateRecursiveCompatibilityTests] proves that it excludes guarded
+    cofix blocks with a saturated, nonempty inductive result. Equal erasures
+    also admit an unsaturated application, rejected by [check_one_cofix].
+    [PCUICRecursiveSkeleton] proves the syntactic transport with matching
+    computational skeletons instead. The completeness results below remain
+    conditional on this premise; they do not establish its realizability. *)
 Definition annotation_recursive_compatibility : Type :=
   (forall kind Γ Γ' raw ds out,
     conv_ctx Σ Γ' Γ ->
