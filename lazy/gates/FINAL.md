@@ -185,3 +185,39 @@ program, built at `load`), the frames re-run at δ on, looped; chosen
 theorems keep their statements and their 36 assumptions (identical
 lists).  The update seen by other sharers of a thunk is not built (a
 LIMIT); the verified engine's numbers wait for V7's extraction (S6).
+
+## WP-KP (kernel parity of the verified value engine; packet `WP-KP.md`, branch `lv-INT`)
+
+The verified engine's extraction (V7) brought to 0.9–1.6x of Rocq's
+kernel on the run and 1.1–2.2x on load + run, on the plan's five rows: GC
+policy (item 0), kernel names at load (item 1: ident-keyed indices, direct
+equalities, a memo in the closure), declaration views (item 2: spec
+**v6.15**, `lookup`/`decl_of`/`tele`/`dinject` with nine clauses in
+`VALUE_ENGINE`, equations and one implication `decl_handle`; the instances'
+handles and per-program declaration cache `ValueDeclCache`), the views
+computed once (3a/3b), machine metadata read once (4), one goal translation
+at `load`, and one link table per program shared by the cache (review 3.1).
+Medians (`bench/RESULTS-value.md`, WP-KP section): total against lv-V67
+0.46–0.57x on the five rows; against the kernel, run 0.88x (church_exp, veager)
+to 1.58x (shared_let), total 1.1x to 2.2x.  The plan's §4 is met except
+shared_let's run and total bounds, the type-directed overhead (1.08 ms on
+mul100, plan 0.3) and the names' share of the load (48–59 %, plan 25 %);
+mul100 and A1 sit at their total bound.  Accepted as is by the coordinator
+(WP-KP.md, "Acceptance status").  **Assumptions unchanged**: the final
+statements are byte-identical and `Print Assumptions` is byte-identical to
+lv-V67's (36 for the theorems, 40 for the checkers, 41 for `run_checker_*`);
+no new directive, no fuel.  **GC policy**: `pipeline/main.ml` sets Rocq's
+own (`Coqinit.set_gc_policy`: 32 Mword minor heap, `space_overhead` 120)
+unless `OCAMLRUNPARAM` is set; the bench harness uses it by default
+(`ROCQGC=0` opts out); runtime only, nothing in the extracted code depends
+on it.  **What remains**: the LIMITs of §6 are unchanged by WP-KP, among
+them the `FFix` frame, whose visible case is open_add on veager (`none`:
+eager δ unfolds `add` to its fixpoint stuck on the η variable, and
+`vframes` declines on an `FFix` frame; vlazy decides it, WP-V7.md
+§13.3(b)), and V6a's update not seen by other sharers of a thunk.  Named
+follow-ups: `vproj`, a v6.16 spec operation for the projection's value
+(`vprojs`, `FProj`'s `cur'` still inject `tProj p (tRel 0)`; WP-KP.md
+branch B, open item 3); WP-GIDX, int indices for the positive-map reads
+(load, machine, cache); KP-L (lazy translation) and KP-S (a session across
+problems) for the load; hash-consed names would need a directive (out).
+

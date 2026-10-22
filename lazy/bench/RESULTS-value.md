@@ -363,3 +363,35 @@ since it re-steps δ-off atoms where the δ-on run stops): the LIMIT (iv) /
 "δ at use" row of the plan (§2.1 last item, §2.3, S7).  Verdicts: no two
 decided sides disagree; the undecided entries are timeouts, open_add's
 `evalue-eager` `none` (as in the main table) and offz's B3 `none`.
+
+## WP-KP: kernel parity (plan §4; `lv-INT`, `results/kp-int2-main.tsv`, `kp-rev-*`)
+
+Harness default GC (Rocq's policy, WP-KP item 0).  Protocol (`results/kp-int2-bench.sh`): one process per
+measurement (`harness run ROW SIDE 1`: a warm-up, then one timed run after `Gc.full_major`), interleaved
+over repetition × binary × side, medians of 5, 1-min load average 2.9–3.8.  ms, load / run / total;
+kernel = `REPORT-rocq-kernel.md` §2 (CONV − REFL).  Binary: lv-INT 3fc854ee0 (WP-KP integrated, before the
+review fixes; the fixes leave the load's instruction count unchanged, see WP-KP.md "Review applied").
+
+| row | kernel | vlazy | veager | evalue-on | run ≤ 1.5x | total ≤ 2x | load ≤ |
+|---|---|---|---|---|---|---|---|
+| mul100 | 4 | 2.49 / 5.47 / 7.96 | 2.48 / 5.35 / 7.83 | 2.96 / 6.94 / 9.91 | 6 ✓ | 8 ✓ (at the bound) | 4 ✓ |
+| fact8 | 20 | 9.86 / 25.0 / 34.7 | 9.93 / 24.8 / 34.9 | 11.5 / 30.4 / 42.1 | 30 ✓ | 40 ✓ | 16 ✓ |
+| church_exp | 18 | 4.01 / 17.9 / 22.1 | 4.07 / 15.8 / 19.9 | 4.88 / 19.2 / 24.1 | 27 ✓ | 36 ✓ | 7.5 ✓ |
+| shared_let | 8 | 4.92 / 12.6 / 17.7 | 4.89 / 12.8 / 17.7 | 5.89 / 15.6 / 21.5 | 12 ✗ (1.58x) | 16 ✗ (2.2x) | 8 ✓ |
+| A1_fin_proofs | 5 | 2.94 / 7.02 / 9.95 | 2.92 / 6.83 / 9.77 | 3.31 / 8.65 / 11.9 | 7.5 ✓ | 10 ✓ (at the bound) | 3 ✓ (at the bound) |
+
+Against the kernel (vlazy / veager): run 1.37 / 1.34x (mul100), 1.25 / 1.24x (fact8), 0.99 / 0.88x
+(church_exp), 1.58 / 1.60x (shared_let), 1.40 / 1.37x (A1); total 2.0, 1.7, 1.2 / 1.1, 2.2, 2.0x.
+Against lv-V67 (same session): total 0.47 (mul100), 0.46 (fact8), 0.57 (church_exp), 0.48 (shared_let),
+0.50 (A1).  At a higher machine load mul100 and A1 go just over their total bound (reviewer: 8.25 /
+10.05 at load average 6.4).  Attribution (perf, mul100, ms per iteration): load 2.2, machine 2.9 (1.2x
+CClosure), driver 2.0 (the kernel's loop: 0.7), type-directed 1.1 (plan ≤ 0.3 ✗); names 0.0 % of the run
+(plan ≤ 3 % ✓) but 48–59 % of the load (item 1's ≤ 25 % ✗).  Verdicts on every row unchanged
+(`kp-int2-allrows-*`, `kp-rev-allrows-after.tsv`: 88 true, 10 false, 7 none, 1 timeout).  Status and the
+coordinator's decision (accepted as is; residual to WP-GIDX, KP-L/KP-S, `vproj`): WP-KP.md "Acceptance status".
+
+Note on comparing harness builds: two builds with the same instruction count on the hot path can differ by
+±5 % (up to 13 % on fact8) in run time through instruction-cache layout (`results/kp-rev-perf.txt`:
+`L1-icache-load-misses` 24M for one build against 3–6M for the others); compare instructions or cycles
+across builds, wall clock within a build.
+

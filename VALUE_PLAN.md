@@ -961,6 +961,21 @@ the `Tthunk` ghost kept), `TRUSTED.md` as E2 planned, B2's benchmarks
 re-run on the verified build (same numbers as V1 within noise: same
 code).  *Estimate:* 1–1.5 days.  Depends on: V3, V4.
 
+### WP-KP — kernel parity of the verified engine (DONE on `lv-INT`, 2026-10-22)
+
+Plan `lazy/gates/WP-KP-plan.md`, packet `lazy/gates/WP-KP.md`, review
+`lazy/gates/WP-KP-review.md` (accept with changes, applied).  Spec
+**v6.15**: declaration views (`lookup`, `decl_of`, `tele`, `dinject`;
+nine clauses in `VALUE_ENGINE`, equations plus the implication
+`decl_handle`; no `holds`/`decode` change).  GC policy, kernel names at
+load, a per-program declaration cache, views computed once, one goal
+translation and one link table per program.  Result: total 0.46–0.57x of
+lv-V67's on the five plan rows, 1.1–2.2x of the kernel; §4 met but for
+shared_let's bounds, the type-directed overhead and the names' share of
+the load, accepted as is (WP-KP.md "Acceptance status").  Assumptions
+unchanged.  Follow-ups: WP-GIDX (int indices), `vproj` (v6.16), KP-L,
+KP-S.
+
 ### Later: the VM
 
 Unchanged from `LAZY_PORT_PLAN.md` Phase V, except that `VM_ENGINE`'s
