@@ -419,3 +419,4 @@ template-coq/extraction_clauses/clauses.mli
 template-coq/extraction_clauses/loop_checking.mli
 template-coq/extraction_clauses/loop_checking.ml
 /setmodel/_RocqProject
+/setmodel/checker/_RocqProject

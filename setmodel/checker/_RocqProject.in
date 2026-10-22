@@ -1,0 +1,5 @@
+-R theories MetaRocq.SetModelChecker
+
+theories/CheckerResources.v
+theories/CheckedConsistency.v
+theories/CheckerExamples.v

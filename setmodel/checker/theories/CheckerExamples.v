@@ -1,0 +1,113 @@
+(* Distributed under the terms of the MIT license. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.SafeChecker Require Import TemplateEnvCheck TemplateIndCheck TemplateQuoteCheck.
+From MetaRocq.Template Require Import Loader.
+From MetaRocq.Template Require Ast.
+From MetaRocq.SetModel Require Import SetTheory.
+From MetaRocq.SetModelChecker Require Import CheckerResources CheckedConsistency.
+
+(** * Quoted Rocq developments the consistency theorem applies to
+
+    Each example quotes a Rocq definition recursively, adds the missing
+    levels ([declare_levels]), runs the checker in [Prop] mode
+    ([quoted_prop_resources]) and decides [only_supportedb] and
+    [no_axiomsb] of the environment it returns
+    ([checked_consistentb]).  [checked_consistentb_sound] then gives,
+    in every model of [IZFU], that no constant of that environment proves
+    [forall P : Prop, P] or inhabits an empty inductive type. *)
+
+Definition check_prop (q : Ast.Env.global_env) : bool :=
+  checked_consistentb quoted_prop_resources (declare_levels q).
+
+(** ** Logic and arithmetic of the standard library *)
+
+MetaRocq Quote Recursively Definition q_True := True.
+MetaRocq Quote Recursively Definition q_False := False.
+MetaRocq Quote Recursively Definition q_and := and.
+MetaRocq Quote Recursively Definition q_or := or.
+MetaRocq Quote Recursively Definition q_ex := ex.
+MetaRocq Quote Recursively Definition q_eq := eq.
+MetaRocq Quote Recursively Definition q_le := le.
+MetaRocq Quote Recursively Definition q_nat_ind := nat_ind.
+MetaRocq Quote Recursively Definition q_nat_rect := nat_rect.
+MetaRocq Quote Recursively Definition q_list := list.
+
+Example True_ok : check_prop q_True.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example False_ok : check_prop q_False.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example and_ok : check_prop q_and.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example or_ok : check_prop q_or.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example ex_ok : check_prop q_ex.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example eq_ok : check_prop q_eq.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example le_ok : check_prop q_le.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example nat_ind_ok : check_prop q_nat_ind.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example nat_rect_ok : check_prop q_nat_rect.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example list_ok : check_prop q_list.1 = true. Proof. vm_compute. reflexivity. Qed.
+
+(** Without [declare_levels], the quoted [list] lacks the level of its
+    parameter and sort, and the checker rejects it. *)
+Example list_needs_levels :
+  accepted (check_template_environment_bounded quoted_prop_resources q_list.1) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** Accessibility and its recursor *)
+
+MetaRocq Quote Recursively Definition q_Acc := Acc.
+MetaRocq Quote Recursively Definition q_Acc_rect := Acc_rect.
+
+Example Acc_ok : check_prop q_Acc.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example Acc_rect_ok : check_prop q_Acc_rect.1 = true. Proof. vm_compute. reflexivity. Qed.
+
+(** An accessibility predicate with a non-uniform parameter, and recursion
+    over it into [nat]. *)
+Inductive AccN (n : nat) : Prop := AccN_in : (forall m, AccN m) -> AccN n.
+Fixpoint AccN_f (n : nat) (a : AccN n) {struct a} : nat :=
+  match a with AccN_in h => AccN_f 0 (h 0) end.
+
+(** Recursion into [nat] over a recursive proposition. *)
+Inductive T2 : bool -> Prop := c2 : (True -> T2 true) -> T2 false.
+Fixpoint F2 (b : bool) (t : T2 b) {struct t} : nat :=
+  match t with c2 h => S (F2 true (h I)) end.
+
+Definition not_False : False -> False := fun x => x.
+
+MetaRocq Quote Recursively Definition q_AccN_f := AccN_f.
+MetaRocq Quote Recursively Definition q_F2 := F2.
+MetaRocq Quote Recursively Definition q_not_False := not_False.
+
+Example AccN_f_ok : check_prop q_AccN_f.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example F2_ok : check_prop q_F2.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example not_False_ok : check_prop q_not_False.1 = true. Proof. vm_compute. reflexivity. Qed.
+
+(** ** An axiom is accepted by the checker but not covered *)
+
+Axiom ax_False : False.
+Definition use_ax : False := ax_False.
+MetaRocq Quote Recursively Definition q_use_ax := use_ax.
+
+Example use_ax_accepted :
+  accepted (check_template_environment_bounded quoted_prop_resources (declare_levels q_use_ax.1)) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example use_ax_not_covered : check_prop q_use_ax.1 = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** SProp mode *)
+
+Example nat_rect_sprop_ok : checked_consistentb quoted_resources (declare_levels q_nat_rect.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** The theorem at these environments, in every model of [IZFU] *)
+
+Module CheckerExamples (Z : IZFU).
+Module Import CC := CheckedConsistency.CheckedConsistency Z.
+
+Definition Acc_rect_consistent := checked_consistentb_sound _ _ Acc_rect_ok.
+Definition AccN_f_consistent := checked_consistentb_sound _ _ AccN_f_ok.
+Definition F2_consistent := checked_consistentb_sound _ _ F2_ok.
+Definition False_consistent := checked_consistentb_sound _ _ False_ok.
+Definition eq_consistent := checked_consistentb_sound _ _ eq_ok.
+Definition nat_rect_sprop_consistent := checked_consistentb_sound _ _ nat_rect_sprop_ok.
+
+End CheckerExamples.
