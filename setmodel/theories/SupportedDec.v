@@ -1,0 +1,116 @@
+(* Distributed under the terms of the MIT license. *)
+From Stdlib Require Import ssreflect.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
+From MetaRocq.SetModel Require Import ConsistencySpec.
+
+(** * Deciding the side conditions of the consistency theorem
+
+    [only_supported] and [no_axioms] are syntactic: boolean versions, with
+    their reflection lemmas, so that they can be evaluated on an environment
+    the checker accepts. *)
+
+Lemma forallb_Forall_iff {A} (P : A -> Prop) (p : A -> bool) l :
+  (forall x, p x <-> P x) -> forallb p l <-> Forall P l.
+Proof.
+  intros h. symmetry. apply reflect_iff, forallbP. intros x. apply iff_reflect. symmetry. exact (h x).
+Qed.
+
+Definition no_axiomsb (Σ : global_env) : bool :=
+  forallb (fun d => match d.2 with ConstantDecl cb => option_default (fun _ => true) cb.(cst_body) false | InductiveDecl _ => true end)
+    Σ.(declarations).
+
+Lemma no_axiomsb_spec Σ : no_axiomsb Σ <-> no_axioms Σ.
+Proof.
+  apply forallb_Forall_iff. intros [kn [cb|mdecl]]; cbn; [|easy].
+  destruct (cst_body cb); cbn; split; congruence.
+Qed.
+
+Definition variant_ctorb (kn : kername) (cdecl : constructor_body) : bool :=
+  forallb (fun d => no_ind_occ kn d.(decl_type) && option_default (no_ind_occ kn) d.(decl_body) true)
+    cdecl.(cstr_args) &&
+  forallb (no_ind_occ kn) cdecl.(cstr_indices).
+
+Lemma variant_ctorb_spec kn cdecl : variant_ctorb kn cdecl <-> variant_ctor kn cdecl.
+Proof.
+  unfold variant_ctorb, variant_ctor. rw andb_and.
+  split; intros [h1 h2]; split; try exact h2.
+  all: eapply forallb_Forall_iff; [|eassumption].
+  all: intros d; rw andb_and; reflexivity.
+Qed.
+
+Definition variant_declb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl => forallb (variant_ctorb kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
+
+Lemma variant_declb_spec kn mdecl : variant_declb kn mdecl <-> variant_decl kn mdecl.
+Proof.
+  apply forallb_Forall_iff. intros idecl. apply forallb_Forall_iff. apply variant_ctorb_spec.
+Qed.
+
+Definition lets_no_occb (kn : kername) (cdecl : constructor_body) : bool :=
+  forallb (fun d => option_default (no_ind_occ kn) d.(decl_body) true) cdecl.(cstr_args).
+
+Lemma lets_no_occb_spec kn cdecl :
+  lets_no_occb kn cdecl <->
+  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) cdecl.(cstr_args).
+Proof. apply forallb_Forall_iff. reflexivity. Qed.
+
+Definition prop_blockb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl => Sort.is_propositional idecl.(ind_sort) && forallb (lets_no_occb kn) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Lemma prop_blockb_spec kn mdecl : prop_blockb kn mdecl <-> prop_block kn mdecl.
+Proof.
+  apply forallb_Forall_iff. intros idecl. rw andb_and.
+  rw (forallb_Forall_iff _ _ _ (lets_no_occb_spec kn)). reflexivity.
+Qed.
+
+Definition rel_blockb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl =>
+    negb (Sort.is_propositional idecl.(ind_sort)) &&
+    forallb (fun idecl' => idecl'.(ind_sort) == idecl.(ind_sort)) mdecl.(ind_bodies) &&
+    forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args)))
+      idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Lemma rel_blockb_spec kn mdecl : rel_blockb kn mdecl <-> rel_block kn mdecl.
+Proof.
+  apply forallb_Forall_iff. intros idecl. rw !andb_and.
+  have e1 : negb (Sort.is_propositional idecl.(ind_sort)) <-> Sort.is_propositional idecl.(ind_sort) = false
+    by (destruct Sort.is_propositional; cbn; split; congruence).
+  have e2 : forallb (fun idecl' => idecl'.(ind_sort) == idecl.(ind_sort)) mdecl.(ind_bodies) <->
+            Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies).
+  { apply forallb_Forall_iff. intros idecl'. destruct (eqb_spec idecl'.(ind_sort) idecl.(ind_sort)); split; easy. }
+  have e3 : forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args)))
+              idecl.(ind_ctors) <->
+            Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
+                                   cdecl.(cstr_args) /\
+                                 rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
+  { apply forallb_Forall_iff. intros cdecl. rw andb_and lets_no_occb_spec. reflexivity. }
+  rw e1 e2 e3. tauto.
+Qed.
+
+Definition supported_declb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  variant_declb kn mdecl || prop_blockb kn mdecl || rel_blockb kn mdecl.
+
+Lemma supported_declb_spec kn mdecl : supported_declb kn mdecl <-> supported_decl kn mdecl.
+Proof.
+  unfold supported_declb, supported_decl, is_true. rw !orb_true_iff.
+  rw -(variant_declb_spec kn mdecl) -(prop_blockb_spec kn mdecl) -(rel_blockb_spec kn mdecl). tauto.
+Qed.
+
+Definition only_supportedb (Σ : global_env) : bool :=
+  forallb (fun d => match d.2 with InductiveDecl mdecl => supported_declb d.1 mdecl | ConstantDecl _ => true end)
+    Σ.(declarations).
+
+Lemma only_supportedb_spec Σ : only_supportedb Σ <-> only_supported Σ.
+Proof.
+  apply forallb_Forall_iff. intros [kn [cb|mdecl]]; cbn; [easy|]. apply supported_declb_spec.
+Qed.
+
+Lemma no_axiomsP Σ : reflect (no_axioms Σ) (no_axiomsb Σ).
+Proof. apply iff_reflect. symmetry. apply no_axiomsb_spec. Qed.
+
+Lemma only_supportedP Σ : reflect (only_supported Σ) (only_supportedb Σ).
+Proof. apply iff_reflect. symmetry. apply only_supportedb_spec. Qed.
