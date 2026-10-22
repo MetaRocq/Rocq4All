@@ -55,7 +55,7 @@ Module B := TemplateBasicAst.
 (** ** 1. The step on codes *)
 
 Section Credex.
-Variables (Tc : tables) (ng : nat).
+Variables (Tc : tables) (ng : gidx).
 
 Fixpoint strip_ilams (k : nat) (t : il) : option il :=
   match k with
@@ -74,7 +74,7 @@ Definition cofix_unfold (c : il) : option il :=
   let '(h, cargs) := spine c in
   match h with
   | Iatom g =>
-      if Nat.ltb g ng then
+      if gidx_ltb g ng then
         match tb_atom_of Tc g with
         | ACofix meta i =>
             let k := #|meta| in
@@ -259,7 +259,7 @@ End TCredex.
 (** ** 3. [credex] along a spine *)
 
 Section Spines.
-Variables (Tc : tables) (ng : nat).
+Variables (Tc : tables) (ng : gidx).
 Local Abbreviation credex := (credex Tc ng).
 
 Fixpoint igo (l : list il) (k : nat) : option (list il) :=
@@ -342,15 +342,15 @@ End Spines.
     an encoding; a case's frozen flag is read back. *)
 
 Section Commute.
-Variables (Σ : E.global_declarations) (tb Tc : tables) (ng lvl : nat) (L : leaf -> Prop).
+Variables (Σ : E.global_declarations) (tb Tc : tables) (ng : gidx) (lvl : nat) (L : leaf -> Prop).
 Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
 Local Abbreviation lv := (leaves_at lvl Σ).
 
 Hypothesis HB : forall l, L l -> l <> Lbad.
 Hypothesis HA1 : forall m i, L (Latom (ACofix m i)) ->
-  tb_atom tb (ACofix m i) < ng /\ tb_atom_of Tc (tb_atom tb (ACofix m i)) = ACofix m i /\
+  gidx_to_nat (tb_atom tb (ACofix m i)) < gidx_to_nat ng /\ tb_atom_of Tc (tb_atom tb (ACofix m i)) = ACofix m i /\
   tb_atom Tc (ACofix m i) = tb_atom tb (ACofix m i).
-Hypothesis HA2 : forall a, L (Latom a) -> (forall m i, a <> ACofix m i) -> tb_atom tb a < ng ->
+Hypothesis HA2 : forall a, L (Latom a) -> (forall m i, a <> ACofix m i) -> gidx_to_nat (tb_atom tb a) < gidx_to_nat ng ->
   forall m i, tb_atom_of Tc (tb_atom tb a) <> ACofix m i.
 Hypothesis HI : forall i fr, L (Lind i fr) -> snd (tb_ind_of Tc (tb_ind tb i fr)) = fr.
 
@@ -417,7 +417,7 @@ Proof.
   rewrite spine_mkIApps_head by (intros ? ? ?; discriminate).
   rewrite lv_cofix in HL. pose proof HL as HL'. inversion HL' as [|? ? Ha _]; subst.
   destruct (HA1 _ _ Ha) as (Hg & Hof & Hc).
-  destruct (Nat.ltb_spec (tb_atom tb (ACofix (cofix_meta mfix) i)) ng) as [_|]; [|lia]. rewrite Hof.
+  rewrite gidx_ltb_spec. destruct (Nat.ltb_spec (gidx_to_nat (tb_atom tb (ACofix (cofix_meta mfix) i))) (gidx_to_nat ng)) as [_|]; [|lia]. rewrite Hof.
   destruct (cenc_gen 0 mfix mfix) as [Elen Enth]. fold (cenc 0 mfix) in Elen, Enth.
   assert (Ek : #|cofix_meta mfix| = #|mfix|) by (unfold cofix_meta; apply length_map).
   rewrite Ek. rewrite length_app, Elen.
@@ -456,16 +456,17 @@ Qed.
 
 (** A head that is no encoding never unfolds. *)
 Lemma cofix_unfold_nonco h l : nonapp h ->
-  (forall g, h = Iatom g -> g < ng -> forall m i, tb_atom_of Tc g <> ACofix m i) ->
+  (forall g, h = Iatom g -> gidx_to_nat g < gidx_to_nat ng -> forall m i, tb_atom_of Tc g <> ACofix m i) ->
   cofix_unfold Tc ng (mkIApps h l) = None.
 Proof.
   intros Hn Hh. unfold cofix_unfold. rewrite spine_mkIApps_head by exact Hn.
-  destruct h; try reflexivity. destruct (Nat.ltb_spec n ng) as [Hl|]; [|reflexivity].
-  destruct (tb_atom_of Tc n) eqn:E; try reflexivity. exfalso. exact (Hh n eq_refl Hl _ _ E).
+  destruct h as [|g| | | | | | | | | |]; try reflexivity. rewrite gidx_ltb_spec.
+  destruct (Nat.ltb_spec (gidx_to_nat g) (gidx_to_nat ng)) as [Hl|]; [|reflexivity].
+  destruct (tb_atom_of Tc g) eqn:E; try reflexivity. exfalso. exact (Hh g eq_refl Hl _ _ E).
 Qed.
 
 Lemma head_noncofix f : rfrag Σ f = true -> isApp f = false -> (forall m i, f <> T.tCoFix m i) ->
-  Forall L (lv 0 f) -> forall g, ts 0 f = Iatom g -> g < ng -> forall m i, tb_atom_of Tc g <> ACofix m i.
+  Forall L (lv 0 f) -> forall g, ts 0 f = Iatom g -> gidx_to_nat g < gidx_to_nat ng -> forall m i, tb_atom_of Tc g <> ACofix m i.
 Proof.
   intros Hf Ha Hc HL g E Hg. destruct f; cbn in Ha; try discriminate; autorewrite with tr lv in E, HL; try discriminate;
     try (cbn in Hf; discriminate).

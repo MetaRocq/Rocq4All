@@ -132,7 +132,7 @@ End Agree.
 
 (** A table entry a value's head can be built from: a constructor entry
     [r], or an atom [g] (a constant's or an inductive's). *)
-Inductive hdl : Type := HdCtor (r : nat) | HdAtom (g : nat).
+Inductive hdl : Type := HdCtor (r : gidx) | HdAtom (g : gidx).
 
 (** ** 3. The cached code of a declared term *)
 
@@ -161,7 +161,7 @@ Definition dc_mk (decls : E.global_declarations) (P0 : lazy_prog) (susp : il -> 
   (k : nat) (t : T.term) : dcode :=
   let lvl := front_level decls in
   if forallb (memb0 (lp_lists P0)) (leaves_at lvl decls k t) then
-    let c := trans_at decls (tb_at (lp_tb P0) (lp_ng P0) 0) lvl strict_policy k t in
+    let c := trans_at decls (tb_at (lp_tb P0) (lp_ngi P0) 0) lvl strict_policy k t in
     if iclosed k c && ifix_ok c then (t, Some (k, c, susp c)) else (t, None)
   else (t, None).
 
@@ -242,9 +242,9 @@ Definition dc_names_of (decls : E.global_declarations) (ks : list kername)
 Definition dc_build (decls : E.global_declarations) (P0 : lazy_prog) (susp : il -> ILLazyMachine.tvalue) : dcache :=
   mkdcache
     (arr_of (map (fun r => Thunk.Thunk.delay (fun _ => mk_entry decls P0 susp (HdCtor r)))
-               (seq 0 #|l_ctors (lp_lists P0)|)))
+               (gidx_seq #|l_ctors (lp_lists P0)|)))
     (arr_of (map (fun g => Thunk.Thunk.delay (fun _ => mk_entry decls P0 susp (HdAtom g)))
-               (seq 0 (lp_ng P0))))
+               (gidx_seq (lp_ng P0))))
     (dc_names_of decls (dc_keys (lp_lists P0))).
 
 (** The reads: the cached entry, or the entry computed (off the tables). *)
@@ -263,14 +263,20 @@ Proof.
   destruct r; cbn; [intros [= <-]; lia|]. intros H. apply IHn in H. lia.
 Qed.
 
+Lemma nth_error_gidx_seq n k x : nth_error (gidx_seq n) k = Some x -> x = gidx_of_nat k.
+Proof.
+  rewrite gidx_seq_spec, nth_error_map. destruct (nth_error (seq 0 n) k) as [y|] eqn:E; cbn; [|discriminate].
+  intros [= <-]. apply nth_error_seq_eq in E. subst. reflexivity.
+Qed.
+
 Lemma dc_entry_build decls P0 susp h :
   dc_entry (dc_build decls P0 susp) (mk_entry decls P0 susp) h = mk_entry decls P0 susp h.
 Proof.
   destruct h as [r|g]; cbn [dc_entry dc_build dc_ctors dc_atoms]; rewrite arr_get_of, nth_error_map.
-  - destruct (nth_error (seq 0 _) r) as [x|] eqn:E; [|reflexivity]. apply nth_error_seq_eq in E. cbn.
-    rewrite ?Thunk.Thunk.force_delay. subst. reflexivity.
-  - destruct (nth_error (seq 0 _) g) as [x|] eqn:E; [|reflexivity]. apply nth_error_seq_eq in E. cbn.
-    rewrite ?Thunk.Thunk.force_delay. subst. reflexivity.
+  - destruct (nth_error (gidx_seq _) (gidx_to_nat r)) as [x|] eqn:E; [|reflexivity]. apply nth_error_gidx_seq in E. cbn.
+    rewrite ?Thunk.Thunk.force_delay. rewrite gidx_of_to in E. subst. reflexivity.
+  - destruct (nth_error (gidx_seq _) (gidx_to_nat g)) as [x|] eqn:E; [|reflexivity]. apply nth_error_gidx_seq in E. cbn.
+    rewrite ?Thunk.Thunk.force_delay. rewrite gidx_of_to in E. subst. reflexivity.
 Qed.
 
 Lemma dc_names_of_spec decls ks c th : EnvMap.lookup c (dc_names_of decls ks) = Some th ->

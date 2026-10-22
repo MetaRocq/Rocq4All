@@ -290,7 +290,7 @@ Proof.
   intros v1 v2 e1 e2. unfold vsame.
   destruct (L.decl_of P w1) as [[r D]|] eqn:d1; [|discriminate].
   destruct (L.decl_of P w2) as [[r' D']|] eqn:d2; [|discriminate].
-  intro e. apply Nat.eqb_eq in e. subst r'.
+  intro e. apply Pos.eqb_eq in e. subst r'.
   exact (L.decl_handle P w1 w2 h1 K1 h2 K2 r D D' k1 k2 v1 v2 d1 d2 e1 e2).
 Qed.
 

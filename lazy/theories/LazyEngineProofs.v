@@ -71,7 +71,7 @@ Qed.
     [trbw] answers on every well-formed value. *)
 
 Section Total.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 
 Definition trbw_ok (v : tvalue) : Prop := exists u, trbw v = Some u.
 
@@ -171,8 +171,8 @@ Local Abbreviation glob := (lp_glob P).
 Local Abbreviation ng := (lp_ng P).
 Local Abbreviation code := (lp_code P).
 
-Hypothesis Hscoped : iscoped ng 0 code = true.
-Hypothesis Hgcode : forall g, f_delta F g = true -> strip (lp_gcode P g) = glob g /\ iscoped ng 0 (lp_gcode P g) = true.
+Hypothesis Hscoped : iscoped (gidx_of_nat ng) 0 code = true.
+Hypothesis Hgcode : forall g, f_delta F g = true -> strip (lp_gcode P g) = glob g /\ iscoped (gidx_of_nat ng) 0 (lp_gcode P g) = true.
 Hypothesis Hbelow : glob_below F glob.
 
 Lemma code_closed : iclosed 0 code = true.
@@ -181,10 +181,10 @@ Proof. unfold iscoped in Hscoped. apply andb_prop in Hscoped as [H _]. apply and
 Lemma code_fix : ifix_ok code = true.
 Proof. unfold iscoped in Hscoped. apply andb_prop in Hscoped as [H _]. apply andb_prop in H as [_ H]. exact H. Qed.
 
-Lemma code_atoms : Forall (fun g => g < ng) (atoms_of code).
+Lemma code_atoms : Forall (fun g => gidx_to_nat g < ng) (atoms_of code).
 Proof.
   unfold iscoped in Hscoped. apply andb_prop in Hscoped as [_ H]. apply Forall_forall. intros g Hg.
-  rewrite forallb_forall in H. apply Nat.ltb_lt, H, Hg.
+  rewrite forallb_forall in H. apply Nat.ltb_lt. rewrite <- gidx_ltb_of_nat. apply H, Hg.
 Qed.
 
 Lemma link_ok n : gtab_ok F (f_delta F) F mr glob (tlink F mr (lp_gcode P) ng n).

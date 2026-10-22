@@ -52,6 +52,7 @@ From MetaRocq.PCUIC Require PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCaseComplete.
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
+From IL2 Require Import GIdx.
 From MetaRocq.Lazy Require Import TemplateRed Normalization.
 From MetaRocq.Lazy Require LazyFront LazyReflect LazyReadback LazyReadbackFacts LazyReadbackTrans LazyReadbackWhnf
   LazyFrontOk LazyEngineFrag LazyEngineTyped LazyEngineProofs LazyFrontEnv LazyFrontFacts ValueDepth.
@@ -71,7 +72,7 @@ Definition flags_le (F F' : flags) : Prop :=
   (forall g, f_delta F g = true -> f_delta F' g = true) /\
   (forall p, f_proj F p = true -> f_proj F' p = true).
 
-Variables (rd : readings) (glob : nat -> il).
+Variables (rd : readings) (glob : gidx -> il).
 
 Lemma ihead_mono_flags F F' : flags_le F F' -> forall t u, ihead rd glob F t u -> ihead rd glob F' t u.
 Proof.
@@ -122,8 +123,8 @@ End FlagsMono.
 
 Section TwfFlags.
 Import IL ILRed ILMachine ILLazyMachine ILLazyDecode ILLazyInv.
-Variables (mr : mreadings) (glob : nat -> il).
-Variables (F1 F2 : flags) (dA1 dA2 : nat -> bool) (Ft1 Ft2 : flags).
+Variables (mr : mreadings) (glob : gidx -> il).
+Variables (F1 F2 : flags) (dA1 dA2 : gidx -> bool) (Ft1 Ft2 : flags).
 Hypothesis Hnd : nodelta F1 = nodelta F2.
 Hypothesis HdA : forall g, dA1 g = false -> dA2 g = false.
 Hypothesis HFt_d : forall g, f_delta Ft1 g = true -> f_delta Ft2 g = true.
@@ -238,8 +239,8 @@ Local Abbreviation lvl := (LazyFront.front_level decls).
 Lemma pfrag_of' {Γ t A} : typing Σ Γ t A -> LazyFrontOk.pfrag decls (trans t) = true.
 Proof. intros h. exact (LazyEngineTyped.pfrag_trans wfΣ Γ t A h decls translated). Qed.
 
-Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
-  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : GIdx.gidx -> IL.il) (F : ILRed.flags)
+  (body : GIdx.gidx -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 Hypothesis Emr : ILMachine.mr_rd mr = rd.
 
@@ -539,11 +540,11 @@ Hypothesis HE : LazyFrontEnv.env_ok decls.
 Hypothesis FO0 : LazyFrontOk.front_ok decls (trans_local Γ0) lvl (LazyFront.lp_tb P) (LazyFront.lp_rd P)
   (LazyFront.lp_glob P) (LazyFront.lp_F P) (LazyFront.lp_body P) L0.
 Hypothesis Emr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
-Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
-Hypothesis Hbody : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> gidx_to_nat (LazyFront.tb_atom (LazyFront.lp_tb P) a) < LazyFront.lp_ng P.
+Hypothesis Hbody : forall g, LazyFront.lp_ng P <= gidx_to_nat g -> LazyFront.lp_body P g = None.
 
 (** The tables at depth [d] (the loaded context is depth [#|Γ0|]). *)
-Definition tbd (d : nat) : LazyFront.tables := ValueDepth.tb_at (LazyFront.lp_tb P) (LazyFront.lp_ng P) (d - #|Γ0|).
+Definition tbd (d : nat) : LazyFront.tables := ValueDepth.tb_at (LazyFront.lp_tb P) (gidx_of_nat (LazyFront.lp_ng P)) (d - #|Γ0|).
 
 (** The leaves at depth [d]. *)
 Definition Ld (d : nat) : LazyFront.leaf -> Prop := ValueDepth.L_at L0 (d - #|Γ0|).
@@ -615,7 +616,7 @@ Proof.
   exists (lift0 #|Δ'| s), (lift0 #|Δ'| B). split; [split|].
   - unfold canon, tbd. rewrite Ek, OriginSyntactic.tred_trans_lift.
     rewrite (ValueDepth.tr_lift2 decls HE _ _ (ValueDepth.tb_at_agree2 _ _ _ _) _ _ _ _ _ _
-      (ValueDepth.tb_at_shift (LazyFront.lp_tb P) (LazyFront.lp_ng P) _ #|Δ'|)).
+      (ValueDepth.tb_at_shift (LazyFront.lp_tb P) (gidx_of_nat (LazyFront.lp_ng P)) _ #|Δ'|)).
     exact Hd.
   - unfold Ld. rewrite Ek, OriginSyntactic.tred_trans_lift, (ValueDepth.lv_lift_sh decls HE _ _ 0).
     apply LazyReflect.Forall_map_intro. apply Forall_forall. intros l Hl. apply ValueDepth.L_at_shift.
@@ -696,12 +697,12 @@ Proof. exact (LazyFrontOk.env_front_env_ok _ _ l1_EF). Qed.
 Lemma l1_mr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
 Proof. exact (LazyFrontFacts.fo_mr _ _ _ _ l1_FF). Qed.
 
-Lemma l1_ng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
+Lemma l1_ng : forall a, L0 (LazyFront.Latom a) -> gidx_to_nat (LazyFront.tb_atom (LazyFront.lp_tb P) a) < LazyFront.lp_ng P.
 Proof. exact (LazyFrontFacts.fo_atom_lt _ _ _ _ l1_FF). Qed.
 
-Lemma l1_body : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+Lemma l1_body : forall g, LazyFront.lp_ng P <= gidx_to_nat g -> LazyFront.lp_body P g = None.
 Proof.
-  intros g Hg. rewrite (LazyFrontFacts.fo_body _ _ _ _ l1_FF). destruct (Nat.ltb_spec g (LazyFront.lp_ng P)); [lia|reflexivity].
+  intros g Hg. rewrite (LazyFrontFacts.fo_body _ _ _ _ l1_FF). destruct (Nat.ltb_spec (gidx_to_nat g) (LazyFront.lp_ng P)); [lia|reflexivity].
 Qed.
 
 Local Abbreviation tbd := (tbd P Γ).
@@ -712,7 +713,7 @@ Proof.
   exact (prog_at_ext P Γ L0 l1_HE l1_FO l1_mr l1_ng l1_body [] (Forall_nil _)).
 Qed.
 
-Lemma l1_scoped : IL.iscoped (LazyFront.lp_ng P) 0 (LazyFront.lp_code P) = true.
+Lemma l1_scoped : IL.iscoped (gidx_of_nat (LazyFront.lp_ng P)) 0 (LazyFront.lp_code P) = true.
 Proof. exact (LazyFrontFacts.fo_scoped _ _ _ _ l1_FF). Qed.
 
 (** The goal's code is the canonical code of [t] at the tables of the
@@ -819,8 +820,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 
 Local Abbreviation lvl := (LazyFront.front_level decls).
 
-Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
-  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : GIdx.gidx -> IL.il) (F : ILRed.flags)
+  (body : GIdx.gidx -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 Hypothesis Emr : ILMachine.mr_rd mr = rd.
 
@@ -917,8 +918,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 
 Local Abbreviation lvl := (LazyFront.front_level decls).
 
-Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
-  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop).
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : GIdx.gidx -> IL.il) (F : ILRed.flags)
+  (body : GIdx.gidx -> option Ast.term) (L : LazyFront.leaf -> Prop).
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 
 Local Abbreviation ts := (LazyFront.trans_at decls tb lvl LazyFront.strict_policy).
@@ -1029,8 +1030,8 @@ Hypothesis HE : LazyFrontEnv.env_ok decls.
 Hypothesis FO0 : LazyFrontOk.front_ok decls (trans_local Γ0) lvl (LazyFront.lp_tb P) (LazyFront.lp_rd P)
   (LazyFront.lp_glob P) (LazyFront.lp_F P) (LazyFront.lp_body P) L0.
 Hypothesis Emr : ILMachine.mr_rd (LazyFront.lp_mr P) = LazyFront.lp_rd P.
-Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P) a < LazyFront.lp_ng P.
-Hypothesis Hbody : forall g, LazyFront.lp_ng P <= g -> LazyFront.lp_body P g = None.
+Hypothesis Hng : forall a, L0 (LazyFront.Latom a) -> gidx_to_nat (LazyFront.tb_atom (LazyFront.lp_tb P) a) < LazyFront.lp_ng P.
+Hypothesis Hbody : forall g, LazyFront.lp_ng P <= gidx_to_nat g -> LazyFront.lp_body P g = None.
 
 Local Abbreviation tbd := (tbd P Γ0).
 Local Abbreviation Ld := (Ld Γ0 L0).

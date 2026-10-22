@@ -68,7 +68,7 @@ Local Arguments Thunk.force : simpl never.
     once per program, each body's value is computed at its first use and
     shared by every later unfolding ([bget]: the forced slot, [Tbot] if
     absent). *)
-Definition bget (bt : gtab) (g : nat) : tvalue :=
+Definition bget (bt : gtab) (g : gidx) : tvalue :=
   match gget bt g with Some s => force_val s | None => Tbot end.
 
 Section Unf.
@@ -245,7 +245,7 @@ End FlexFacts.
 Section Sound.
 (** WP-V6a: the machine at [F'], the values of the mixed invariant
     [twf F' dA Ft] (thunks at [Ft], [Ft] below the source flags [F]). *)
-Variables (rd : readings) (glob : nat -> il) (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
+Variables (rd : readings) (glob : gidx -> il) (F F' : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
 Hypothesis Emr : mr_rd mr = rd.
 Hypothesis Hle : ValueOrigin.flags_le Ft F.
 Hypothesis HFt_r : forall t u, ired (mr_rd mr) glob F' t u -> ired (mr_rd mr) glob Ft t u.
@@ -393,7 +393,7 @@ Lemma dsubst_is_lam : forall es k t, is_lam t = true -> is_lam (dsubst es k t) =
 Proof. intros es k t H. destruct t; try discriminate. reflexivity. Qed.
 
 Section Decline.
-Variables (glob : nat -> il) (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
+Variables (glob : gidx -> il) (F F' : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
 Local Abbreviation twf := (ILLazyInv.twf F' dA Ft mr glob).
 Local Abbreviation unf := (unf F F' mr bt).
 Local Abbreviation iflex := (ValueOrigin.iflex F).

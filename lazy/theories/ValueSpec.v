@@ -489,7 +489,7 @@ Parameter head : prog -> value -> value.
     term; an instance may precompute the code, the δ-off translation
     being independent of the depth for a term of the environment). *)
 Parameter lookup : prog -> kername -> option Ast.Env.global_decl.
-Parameter decl_of : prog -> value -> option (nat * Ast.Env.global_decl).
+Parameter decl_of : prog -> value -> option (positive * Ast.Env.global_decl).
 Parameter tele : prog -> dref value -> option Ast.Env.context.
 Parameter dinject : prog -> dref value -> nat -> nat -> list value -> option value.
 

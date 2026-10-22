@@ -112,7 +112,7 @@ Definition vinductive (i : inductive)
     [false] leaves the decision to the name comparison. *)
 Definition vsame (w1 w2 : L.value) : bool :=
   match L.decl_of P w1, L.decl_of P w2 with
-  | Some (r, _), Some (r', _) => Nat.eqb r r'
+  | Some (r, _), Some (r', _) => Pos.eqb r r'
   | _, _ => false
   end.
 
