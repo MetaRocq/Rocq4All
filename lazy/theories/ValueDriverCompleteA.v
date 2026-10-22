@@ -270,7 +270,7 @@ Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
 Local Abbreviation view_of := (@L.view_of cf Σ declarations).
 Local Abbreviation flex_head := (@L.flex_head Σ).
 Local Abbreviation irr_case_head := (@irr_case_head Σ).
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 
 Lemma plain_case_relevant ci u pars inv pn pred brs mdecl idecl :
   plain (FCase ci u pars (Some inv) pn pred brs) = true ->
@@ -378,7 +378,7 @@ Proof. destruct vs; cbn; [easy|]. intro h. try apply andb_prop in h as [_ h]. ex
 
 (** (a) and (b): on a plain view, a δ-redex at the bottom means a flex
     view head, and there is no irrelevant case at the bottom. *)
-Theorem view_plain P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+Theorem view_plain P Γ t h K hv : view_of P Γ t h K hv -> vplain (template_inductive declarations) (h, K) = true ->
   (flex_head Γ t -> vflex h = None -> False) * (irr_case_head t -> False).
 Proof.
   intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
@@ -420,7 +420,7 @@ Section Rigid.
 Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
 Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
 Local Abbreviation view_of := (@L.view_of cf Σ declarations).
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 
 Lemma frames_top P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
   rigid_top x = true -> rigid_top t = true.
@@ -435,7 +435,7 @@ Proof.
   - apply andb_prop in isplain as [_ isplain]. now apply IH.
 Qed.
 
-Lemma view_rigid_whne P Γ u h K hv : view_of P Γ u h K hv -> vplain declarations (h, K) = true ->
+Lemma view_rigid_whne P Γ u h K hv : view_of P Γ u h K hv -> vplain (template_inductive declarations) (h, K) = true ->
   vflex h <> None -> whnf_s Σ Γ u -> whne_s Σ Γ u.
 Proof.
   intros V isplain vf ws. unfold vplain in isplain. cbn [fst snd] in isplain.
@@ -461,7 +461,7 @@ Local Abbreviation view_of := (@L.view_of cf Σ declarations).
     value's view. *)
 Lemma settle_core n P Γ t T v :
   typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
-  vplain declarations (L.view P v) = true ->
+  vplain (template_inductive declarations) (L.view P v) = true ->
   (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
   ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × whnf_s Σ Γ u ×
      (@L.cofix_head Σ Γ u -> False) × (@irr_case_head Σ u -> False) ×
@@ -484,7 +484,7 @@ Qed.
 (** SETTLE with the view of the held term. *)
 Theorem settle_view n P Γ t T v :
   typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
-  vplain declarations (L.view P v) = true ->
+  vplain (template_inductive declarations) (L.view P v) = true ->
   (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
   ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whnf Σ Γ u ×
      view_of P Γ u (fst (L.view P v)) (snd (L.view P v)) (L.head P v) ∥.
@@ -497,7 +497,7 @@ Qed.
 
 Theorem settle n P Γ t T s v :
   typing Σ Γ t T -> typing Σ Γ T (tSort s) -> Sort.is_sprop s = false ->
-  holds P Γ v t -> L.whnf n P v = Some v -> vplain declarations (L.view P v) = true ->
+  holds P Γ v t -> L.whnf n P v = Some v -> vplain (template_inductive declarations) (L.view P v) = true ->
   (vflex (fst (L.view P v)) = None \/ exists m, L.unfold1 m P v = Some None) ->
   ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whnf Σ Γ u ∥.
 Proof.
@@ -511,7 +511,7 @@ Qed.
     [ho_const]/[ho_level] and plain frames. *)
 Theorem settle_rigid n m P Γ t T v k :
   typing Σ Γ t T -> holds P Γ v t -> L.whnf n P v = Some v ->
-  vplain declarations (L.view P v) = true ->
+  vplain (template_inductive declarations) (L.view P v) = true ->
   vflex (fst (L.view P v)) = Some k -> L.unfold1 m P v = Some None ->
   ∥ ∑ u, holds P Γ v u × cumulSpec0 typing Σ Γ Conv t u T × PCUICDeepNormal.whne Σ Γ u ×
      declarative_opaque_head Σ Γ u ×

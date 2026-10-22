@@ -89,7 +89,7 @@ Local Abbreviation conv := (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A).
 
 (** ** The branches *)
 Lemma vbranches_complete n
-  (terms : @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (terms : @B.lc_terms cf Σ declarations P (vcompare universes oracle P n))
   {Γ Γv ci p p' c0 c0' brs brs' T U mdecl idecl rawmd rawid pars inv pred bvs1 pars' inv' pred' bvs2 typs0}
   (ok : vctx_ok P Γv Γ)
   (left : typing Σ Γ (tCase ci p c0 brs) T) (right : typing Σ Γ (tCase ci p' c0' brs') U)
@@ -110,7 +110,7 @@ Lemma vbranches_complete n
   (hcase1 : case_of Γ ci p brs mdecl idecl pars inv pred bvs1)
   (hcase2 : case_of Γ ci p' brs' mdecl idecl pars' inv' pred' bvs2)
   (lifted : @SE.case_lifts cf Σ declarations P Γ ci p pars inv pred bvs1) answer
-  (computed : vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+  (computed : vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
     rawid.(Ast.Env.ind_ctors) pars pred 0 bvs1 bvs2 = Some answer) :
   answer = true.
 Proof.
@@ -141,7 +141,7 @@ Proof.
       (assumptions (case_branch_context ci.(ci_ind) mdecl p' (forget_types br.(bcontext)) cdecl) ->
        holds_clos P Γ b (case_branch_context ci.(ci_ind) mdecl p' (forget_types br.(bcontext)) cdecl) br.(bbody))) ->
     forall answer,
-    vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+    vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
       (map (trans_constructor_body ci.(ci_ind).(inductive_mind) #|mdecl.(ind_bodies)| #|mdecl.(ind_params)|
         (Instance.of_level_instance (abstract_instance mdecl.(ind_universes)))) idecl.(ind_ctors))
       pars pred k vs1 vs2 = Some answer -> answer = true).
@@ -212,7 +212,7 @@ Proof.
       pose proof (bodies := conv_retarget (wfΣ := wfΣ) bodyconv tyL).
       pose proof (whole := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ cu1)
         (value_trans_chain wfΣ bodies cu2')).
-      destruct (vcompare declarations universes oracle P n (tys ++ Γv) vty
+      destruct (vcompare universes oracle P n (tys ++ Γv) vty
         (template_relevance_sort ci.(ci_relevance)) v1 v2) as [b0|] eqn:test; [|discriminate].
       pose proof (terms _ _ _ _ _ _ _ _ _ _ b0 okcb tur (eq_trans relevant eq_refl) hur hu1 hu2'
         (conv_retarget (wfΣ := wfΣ) whole tu1) test). subst b0.
@@ -222,11 +222,11 @@ Proof.
 Qed.
 
 Lemma vframes_case_eq n Γv m w Kw Kr ty cur ci u pars inv pn pred brs K1 ci' u' pars' inv' pn' pred' brs' K2 :
-  vframes declarations universes oracle P (S n) Γv m w Kw Kr ty cur
+  vframes universes oracle P (S n) Γv m w Kw Kr ty cur
     (FCase ci u pars (Some inv) pn pred brs :: K1) (FCase ci' u' pars' (Some inv') pn' pred' brs' :: K2) =
-  vcase_frame declarations universes P (vtelescope declarations universes oracle P n)
-    (vcompare declarations universes oracle P n) (vtypes declarations universes oracle P n)
-    (vframes declarations universes oracle P n) n Γv m w Kw Kr cur
+  vcase_frame universes P (vtelescope universes oracle P n)
+    (vcompare universes oracle P n) (vtypes universes oracle P n)
+    (vframes universes oracle P n) n Γv m w Kw Kr cur
     ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2.
 Proof. reflexivity. Qed.
 
@@ -241,8 +241,8 @@ Qed.
 (** ** Two case frames *)
 Theorem lc_case_frames_step n :
   @C.lc_telescope cf Σ declarations oracle P n ->
-  @B.lc_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @B.lc_types cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @B.lc_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @B.lc_types cf Σ declarations P (vtypes universes oracle P n) ->
   @C.lc_frames cf Σ declarations oracle P n ->
   @C.lc_case_frames cf Σ declarations oracle P (S n).
 Proof.
@@ -253,6 +253,7 @@ Proof.
     |x1 x2 ci p p' brs0 brs0' mdecl idecl pars1 inv1 pred1 bvs1 pars2 inv2 pred2 bvs2 typs K1 K2 t u
       declared hcase1 hcase2 sorts hp related fa]; try (cbn in pair; contradiction).
   rw vframes_case_eq in computed. unfold vcase_frame in computed.
+  rw (vinductive_eq P Γ _ (proj1 ok)) in computed.
   rw ReflectEq.eqb_refl in computed.
   destruct hp as [harg [instances [_ hret_conv]]].
   destruct (vnorm_other_inv Kr _ K1 nk (fun h => h)) as [ekr nk'].
@@ -282,7 +283,7 @@ Proof.
   pose proof side' as side1. destruct side1 as [_ wfpred' cu' _ cache' _ _ ind_inst' _ _ _ _].
   pose proof (wfΓ := typing_wf_local left).
   (* the parameters and indices along the telescope *)
-  destruct (vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope p.(puinst) rawmd rawid)
+  destruct (vtelescope universes oracle P n Γv [] (template_inductive_telescope p.(puinst) rawmd rawid)
     (inj_of P (template_inductive_telescope p.(puinst) rawmd rawid)) 0
     (pars1 ++ inv1) (pars2 ++ inv2)) as [b0|] eqn:tel_test; cbn [template_and] in computed; [|discriminate].
   rw (template_inductive_telescope_trans _ _ _ _ _ _ block body) in tel_test.
@@ -338,12 +339,12 @@ Proof.
   pose proof (rets := value_trans_chain wfΣ (cumul_Sym _ _ _ Conv _ _ _ cur1)
     (value_trans_chain wfΣ (conv_retarget (wfΣ := wfΣ) converted_returns (cumul_typing wfΣ _ Conv _ _ _ cur1).1)
       (conv_retarget (wfΣ := wfΣ) cur2' (cumul_typing wfΣ _ Conv _ _ _ converted_returns).2))).
-  destruct (vtypes declarations universes oracle P n (ptys ++ Γv) r1 r2) as [b1|] eqn:rtest;
+  destruct (vtypes universes oracle P n (ptys ++ Γv) r1 r2) as [b1|] eqn:rtest;
     cbn [template_and] in computed; [|discriminate].
   pose proof (types _ _ _ _ _ _ _ b1 okp tur1 hur1 hur2' (conv_retarget (wfΣ := wfΣ) rets tur1) rtest). subst b1.
   (* the branches *)
   pose proof (lifted := SF.lifted_case_frame wfΣ hInj translated P walk nk' fo1').
-  destruct (vbranches P (vcompare declarations universes oracle P n) n Γv ci p.(puinst) rawmd
+  destruct (vbranches P (vcompare universes oracle P n) n Γv ci p.(puinst) rawmd
     (Ast.Env.ind_ctors rawid) pars1 pred1 0 bvs1 bvs2) as [b2|] eqn:btest;
     cbn [template_and] in computed; [|discriminate].
   pose proof (vbranches_complete n terms ok left right instances sorts typed_arguments converted_returns related
@@ -364,7 +365,7 @@ Proof.
     (cumul_typing wfΣ _ Conv _ _ _ ctype).1).
   destruct (SD.guard_left wfΣ hInj translated oracle P n tcase_c declared hcase1 heldc apred evl) as [[ul [hul cul]]].
   destruct (SF.walk_split wfΣ hInj translated P walk nk' fo1') as [[x0 [hx0 D]]].
-  assert (lfC : forallb (vframe_lets_ok declarations) (Kw ++ [FC]) = true).
+  assert (lfC : forallb (vframe_lets_ok (template_inductive declarations)) (Kw ++ [FC]) = true).
   { destruct walk as [_ [_ [_ [_ lfw]]]]. rw forallb_app. apply andb_true_intro. split.
     - apply forallb_forall. intros G hG. exact (proj1 (Forall_forall _ _) lfw G hG).
     - cbn. rw lookup'. now rw nlp nli nla. }

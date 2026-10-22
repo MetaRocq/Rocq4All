@@ -352,7 +352,7 @@ Section Views.
 Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
 Local Abbreviation frames_of := (@L.frames_of cf Σ declarations).
 Local Abbreviation view_of := (@L.view_of cf Σ declarations).
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 
 Lemma frames_bottom P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
   spine_bottom t = spine_bottom x.
@@ -387,7 +387,7 @@ Proof.
   - rw (frames_nonatomic _ _ _ _ _ fr eq_refl) in at0. discriminate at0.
 Qed.
 
-Lemma view_bottom P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+Lemma view_bottom P Γ t h K hv : view_of P Γ t h K hv -> vplain (template_inductive declarations) (h, K) = true ->
   vhead_bottom #|Γ| h (spine_bottom t).
 Proof.
   intros V isplain. unfold vplain in isplain. cbn [fst snd] in isplain.
@@ -403,7 +403,7 @@ Qed.
 
 (** On an atomic held term, the view is the term's own head with no frames
     (an inductive or constructor: the [vo_ind]/[vo_construct] head). *)
-Lemma view_atomic P Γ t h K hv : view_of P Γ t h K hv -> vplain declarations (h, K) = true ->
+Lemma view_atomic P Γ t h K hv : view_of P Γ t h K hv -> vplain (template_inductive declarations) (h, K) = true ->
   atomic t = true -> match t with
     | tSort s => h = HSort s /\ K = []
     | tProd _ _ _ _ _ => (exists na dom cod, h = HProd na dom cod) /\ K = []
@@ -422,7 +422,7 @@ Proof.
   - destruct (frames_atomic _ _ _ _ _ fr pk at0) as [_ <-]. exact I.
 Qed.
 
-Lemma plain_not_case h K : vplain declarations (h, K) = true -> not_case h.
+Lemma plain_not_case h K : vplain (template_inductive declarations) (h, K) = true -> not_case h.
 Proof. unfold vplain. cbn [fst snd]. destruct h; cbn; try (intro; exact I). discriminate. Qed.
 End Views.
 
@@ -441,7 +441,7 @@ Theorem plain_heads_agree m1 m2 P Γ t u T s w1 w2 :
   typing Σ Γ t T -> typing Σ Γ u T ->
   PCUICDeepNormal.whnf Σ Γ t -> PCUICDeepNormal.whnf Σ Γ u ->
   holds P Γ w1 t -> holds P Γ w2 u -> L.whnf m1 P w1 = Some w1 -> L.whnf m2 P w2 = Some w2 ->
-  vplain declarations (L.view P w1) = true -> vplain declarations (L.view P w2) = true ->
+  vplain (template_inductive declarations) (L.view P w1) = true -> vplain (template_inductive declarations) (L.view P w2) = true ->
   cumulSpec0 typing Σ Γ Conv t u T ->
   vheads_agree Σ (L.view P w1) (L.view P w2).
 Proof.

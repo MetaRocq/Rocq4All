@@ -94,6 +94,19 @@ Definition vdecl_ind (w : L.value) (i : inductive)
   | _ => None
   end.
 
+(** The inductive body of [i] read through the program's declarations
+    ([lookup]; equal to [template_inductive declarations i] by
+    [lookup_eq]): the cold callers' lookup (case steps and frames, the
+    singleton step, the plain-frame and let checks), where no value
+    carries the declaration (kernel: `lookup_mind` in the environment). *)
+Definition vinductive (i : inductive)
+  : option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body) :=
+  let* d := L.lookup P i.(inductive_mind) in
+  match d with
+  | Ast.Env.InductiveDecl md => option_map (fun id => (md, id)) (nth_error md.(Ast.Env.ind_bodies) i.(inductive_ind))
+  | _ => None
+  end.
+
 (** Head equality by handle first (the kernel's physical equality of keys
     before the name comparison): [true] means equal keys ([decl_handle]);
     [false] leaves the decision to the name comparison. *)
@@ -161,10 +174,12 @@ Definition vno_lets (ctx : Ast.Env.context) : bool :=
 (** C4: a case frame the driver plugs is on a let-free inductive (its
     parameters, indices and every constructor's fields; [plug_holds] and
     [plug_prefix_holds] ask [frames_letfree], v6.9). *)
-Definition vframe_lets_ok (F : vframe L.value) : bool :=
+Definition vframe_lets_ok
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (F : vframe L.value) : bool :=
   match F with
   | FCase ci _ _ _ _ _ _ =>
-    match template_inductive declarations ci.(ci_ind) with
+    match ind ci.(ci_ind) with
     | Some (md, id) =>
       vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
         && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors)
@@ -259,7 +274,7 @@ Definition vcase_step
   (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' c' : L.value)
   (brs' : list (list aname * L.value)) (m : nat) (w : L.value) (K1 K2 : list (vframe L.value)) : option bool :=
   if eqb ci ci' then
-    let* (md, id) := template_inductive declarations ci.(ci_ind) in
+    let* (md, id) := vinductive ci.(ci_ind) in
     if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
@@ -301,7 +316,7 @@ Definition vcase_frame
   (ci' : case_info) (u' : Instance.t) (pars' inv' : list L.value) (pred' : L.value)
   (brs' : list (list aname * L.value)) (K1 K2 : list (vframe L.value)) : option bool :=
   if eqb ci ci' then
-    let* (md, id) := template_inductive declarations ci.(ci_ind) in
+    let* (md, id) := vinductive ci.(ci_ind) in
     if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
        && forallb (fun cd => vno_lets cd.(Ast.Env.cstr_args)) id.(Ast.Env.ind_ctors) then
       let d := #|Γv| in
@@ -326,7 +341,9 @@ Definition vcase_frame
     stuckness is not tracked) and no fixpoint frame or case frame without
     stored indices (the LIMIT frames, whose holes the spec does not tie to
     the recursive argument).  Rejections on other views answer [None]. *)
-Definition vplain_frame (F : vframe L.value) : bool :=
+Definition vplain_frame
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (F : vframe L.value) : bool :=
   match F with
   | FFix _ => false
   | FApp [] => false   (* [fr_app] allows an empty frame: it hides the head's shape *)
@@ -334,7 +351,7 @@ Definition vplain_frame (F : vframe L.value) : bool :=
   | FCase ci _ _ (Some _) _ _ _ =>
     (* the spec's [fr_case] has no relevance premise: an [FCase] frame on
        an irrelevant inductive may stand for a singleton-reducible case *)
-    match template_inductive declarations ci.(ci_ind) with
+    match ind ci.(ci_ind) with
     | Some (_, id) => match id.(Ast.Env.ind_relevance) with Relevant => true | Irrelevant => false end
     | None => false
     end
@@ -350,13 +367,15 @@ Definition vplain_head (h : vhead L.value) (K : list (vframe L.value)) : bool :=
   | _ => true
   end.
 
-Definition vplain (hK : vhead L.value * list (vframe L.value)) : bool :=
-  vplain_head (fst hK) (snd hK) && forallb vplain_frame (snd hK).
+Definition vplain
+  (ind : inductive -> option (Ast.Env.mutual_inductive_body * Ast.Env.one_inductive_body))
+  (hK : vhead L.value * list (vframe L.value)) : bool :=
+  vplain_head (fst hK) (snd hK) && forallb (vplain_frame ind) (snd hK).
 
 (** WP-V5: a rejection stands only on two plain views. *)
 Definition vreject (hK1 hK2 : vview) (r : option bool) : option bool :=
   match r with
-  | Some false => if vplain hK1 && vplain hK2 then Some false else None
+  | Some false => if vplain vinductive hK1 && vplain vinductive hK2 then Some false else None
   | r => r
   end.
 
@@ -400,7 +419,7 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
     let* w0 := L.whnf n P w in
     match L.view P w0 with
     | (HCase ci u pars (Some inv) pn pred c [(names, b)], K) =>
-      let* (md, id) := template_inductive declarations ci.(ci_ind) in
+      let* (md, id) := vinductive ci.(ci_ind) in
       match id.(Ast.Env.ind_relevance), id.(Ast.Env.ind_ctors), id.(Ast.Env.ind_kelim) with
       | Irrelevant, [cd], IntoAny =>
         if vno_lets md.(Ast.Env.ind_params) && vno_lets id.(Ast.Env.ind_indices)
@@ -436,7 +455,7 @@ with vsingleton (fuel : nat) (Γv : list L.value) (w : L.value) {struct fuel} : 
             let* pvs := monad_map (L.inject P d envP) projs in
             let* r := L.apply n P b (List.rev pvs) in
             (* C4: the frames plugged are let-free cases (VL5, v6.9) *)
-            if forallb vframe_lets_ok K then
+            if forallb (vframe_lets_ok vinductive) K then
               let* r' := L.plug n P K r in
               vreduce n Γv false r'
             else None
@@ -461,7 +480,7 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
        irrelevant case head, which could still reduce to a product or a
        record type; a hidden recursive argument; an empty frame) *)
     let hA := L.view P A' in
-    if negb (vplain hA) then None else
+    if negb (vplain vinductive hA) then None else
     match hA with
     | (HProd na dom cod, []) =>
       let x := L.fresh P #|Γv| in
@@ -744,7 +763,7 @@ with vframes (fuel : nat) (Γv : list L.value) (m : nat) (w : L.value) (Kw Kr : 
         ci u pars inv pn pred brs ci' u' pars' inv' pred' brs' K1 K2
     | [], _ :: _ | _ :: _, [] => Some false
     | F :: _, G :: _ =>
-      if vplain_frame F && vplain_frame G && negb (Nat.eqb (vframe_kind F) (vframe_kind G))
+      if vplain_frame vinductive F && vplain_frame vinductive G && negb (Nat.eqb (vframe_kind F) (vframe_kind G))
       then Some false else None
       (* WP-V5: spines of different lengths or frames of different kinds
          are rejected ([vreject] keeps it on plain views only).
@@ -799,7 +818,7 @@ Definition value_compare (declarations : Ast.Env.global_declarations)
   if TemplateSyntacticComparison.template_syntax_equal fuel t u then Some true else
   if Sort.is_sprop s then Some true else
   match L.load fuel declarations Γ (value_goals Γ A t u) with
-  | Some (P, vA :: vt :: vu :: hyps) => vcompare declarations universes oracle P fuel hyps vA s vt vu
+  | Some (P, vA :: vt :: vu :: hyps) => vcompare universes oracle P fuel hyps vA s vt vu
   | _ => None
   end.
 

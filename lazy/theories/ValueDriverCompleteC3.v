@@ -106,7 +106,7 @@ Qed.
 
 Section Plain.
 Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 
 Lemma plain_vnorm K : forallb plain K = true -> forallb plain (vnorm K) = true.
 Proof.
@@ -131,7 +131,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
   (P : L.prog).
 Local Abbreviation holds := (@L.holds cf Σ declarations).
 Local Abbreviation frames_of := (@L.frames_of cf Σ declarations P).
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 Local Abbreviation irr := (@CA.irr_case_head Σ).
 Local Abbreviation atomic := A2.atomic.
 Local Abbreviation fagree := (@C.fagree cf Σ declarations P).
@@ -438,7 +438,7 @@ Local Abbreviation holds := (@L.holds cf Σ declarations).
 Local Abbreviation vctx_ok := (@vctx_ok cf Σ declarations).
 Local Abbreviation frames_of := (@L.frames_of cf Σ declarations P).
 Local Abbreviation head_of := (@L.head_of cf Σ declarations P).
-Local Abbreviation plain := (vplain_frame declarations).
+Local Abbreviation plain := (vplain_frame (template_inductive declarations)).
 Local Abbreviation fagree := (@C.fagree cf Σ declarations P).
 Local Abbreviation neutral_pair := (@B.neutral_pair cf Σ declarations P).
 Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
@@ -608,7 +608,7 @@ Proof.
   destruct (inversion_tFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
   destruct (inversion_tFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
   unfold B.vblock_walk, template_and in computed.
-  destruct (vblock declarations universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
+  destruct (vblock universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
   pose proof (blocks Γ Γv ds es m1 m2 b ok (fix_block_context_wf (sq wfΣ) (sq tx1))
     (fix_block_context_wf (sq wfΣ) (sq tx2)) (sq ltypes) (sq rtypes)
     (sq lbodies) (sq rbodies) bo1 bo2 (sq mfix) blk). subst b.
@@ -637,7 +637,7 @@ Proof.
   destruct (inversion_tCoFix (wfΣ := wfΣ) tx1) as [decl [wfΓ [guard [selected [ltypes [lbodies wfb]]]]]].
   destruct (inversion_tCoFix (wfΣ := wfΣ) tx2) as [decl' [_ [guard' [selected' [rtypes [rbodies wfb']]]]]].
   unfold B.vblock_walk, template_and in computed.
-  destruct (vblock declarations universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
+  destruct (vblock universes oracle P n Γv m1 m2) as [b|] eqn:blk; [|discriminate].
   pose proof (blocks Γ Γv ds es m1 m2 b ok (cofix_block_context_wf (sq wfΣ) (sq tx1))
     (cofix_block_context_wf (sq wfΣ) (sq tx2)) (sq ltypes) (sq rtypes)
     (sq lbodies) (sq rbodies) bo1 bo2 (sq mfix) blk). subst b.

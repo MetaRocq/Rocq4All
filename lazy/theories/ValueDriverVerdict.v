@@ -66,9 +66,9 @@ Let env : @L.spec_env cf Σ declarations := (wfΣ, (hInj, translated)).
     dispatched to parts B, C and E. *)
 Theorem lv_neutral_step n :
   LTel n -> LF n -> LB n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
-  @lv_views cf Σ declarations P (vneutral declarations universes oracle P (S n)).
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
+  @lv_views cf Σ declarations P (vneutral universes oracle P (S n)).
 Proof.
   intros tels frames blocks compares types Γ Γv t0 u T U w0 w2 ok f0 f2 left0 right m0 m2 computed.
   simpl in computed.
@@ -143,14 +143,14 @@ Proof.
       ok fixed1 f2 left right m1 m2 view1 view2 inst found ity icur computed).
   - (* fixpoints *)
     destruct (Nat.eqb idx idx0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst idx0.
-    destruct (vblock declarations universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
+    destruct (vblock universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
     cbn [template_and] in computed.
     destruct (nth_error mfix idx) as [[[[na ty] r] b]|] eqn:comp; [|discriminate].
     exact (B.vneutral_fix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
       ok fixed1 f2 left right m1 m2 view1 view2 blk comp computed).
   - (* cofixpoints *)
     destruct (Nat.eqb idx idx0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst idx0.
-    destruct (vblock declarations universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
+    destruct (vblock universes oracle P n Γv mfix mfix0) as [[]|] eqn:blk; try discriminate.
     cbn [template_and] in computed.
     destruct (nth_error mfix idx) as [[[[na ty] r] b]|] eqn:comp; [|discriminate].
     exact (B.vneutral_cofix_sound wfΣ hInj translated oracle P n blocks frames _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -165,13 +165,13 @@ Qed.
 
 Record vsound_at (fuel : nat) : Prop := {
   vs_reduce : @lv_reduce cf Σ declarations oracle P fuel;
-  vs_compare : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P fuel);
-  vs_types : @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P fuel);
+  vs_compare : @lv_terms cf Σ declarations P (vcompare universes oracle P fuel);
+  vs_types : @lv_neutrals cf Σ declarations P (vtypes universes oracle P fuel);
   vs_telescope : LTel fuel;
-  vs_eqappr : @lv_neutrals cf Σ declarations P (veqappr declarations universes oracle P fuel);
-  vs_eqwhnf : @lv_wneutrals cf Σ declarations P (veqwhnf declarations universes oracle P fuel);
-  vs_rigid : @lv_views cf Σ declarations P (vrigid declarations universes oracle P fuel);
-  vs_neutral : @lv_views cf Σ declarations P (vneutral declarations universes oracle P fuel);
+  vs_eqappr : @lv_neutrals cf Σ declarations P (veqappr universes oracle P fuel);
+  vs_eqwhnf : @lv_wneutrals cf Σ declarations P (veqwhnf universes oracle P fuel);
+  vs_rigid : @lv_views cf Σ declarations P (vrigid universes oracle P fuel);
+  vs_neutral : @lv_views cf Σ declarations P (vneutral universes oracle P fuel);
   vs_frames : LF fuel;
   vs_args : @lv_args cf Σ declarations oracle P fuel;
   vs_block : LB fuel;

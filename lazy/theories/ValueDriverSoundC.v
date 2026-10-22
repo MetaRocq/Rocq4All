@@ -243,7 +243,7 @@ Proof. intro ho. now inversion ho. Qed.
 
 Theorem lv_args_step n :
   @lv_reduce cf Σ declarations oracle P n ->
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
   @lv_args cf Σ declarations oracle P n ->
   @lv_args cf Σ declarations oracle P (S n).
 Proof.
@@ -262,10 +262,10 @@ Proof.
     cbn [map] in m1, m2.
     inversion m1 as [|? ? ? ? mx m1']; subst. inversion m2 as [|? ? ? ? my m2']; subst.
     simpl in computed.
-    destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+    destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
     destruct (L.view P ty0) as [h K] eqn:view0.
     destruct h; try discriminate. destruct K; [|discriminate].
-    destruct (vcompare declarations universes oracle P n Γv dom
+    destruct (vcompare universes oracle P n Γv dom
       (template_relevance_sort na.(binder_relevance)) x y) as [[]|] eqn:cmp; try discriminate.
     destruct (L.apply n P cod [x]) as [ty2|] eqn:apcod; [|discriminate].
     destruct (L.apply n P cur [x]) as [cur2|] eqn:apcur; [|discriminate].
@@ -352,7 +352,7 @@ Qed.
     head's type (the origin form of [inject_holds]). *)
 Lemma frames_at_origin n (frames : lv_frames n) Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F F' X c t u T U :
   vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vframes universes oracle P n Γv m w Kw Kr ty cur K1 K2 = Some true ->
   vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> holds P Γ ty F' -> cumulSpec0 typing Σ Γ Conv F F' X ->
   cumulSpec0 typing Σ Γ Conv x1 x2 F ->
@@ -376,7 +376,7 @@ Definition case_pair (K1 K2 : list (vframe L.value)) : Prop :=
 (** [lv_frames] on two case frames ahead. *)
 Definition lv_case_frames (fuel : nat) : Prop :=
   forall Γ Γv m w Kw Kr ty cur K1 K2 x1 x2 F c t u T U, case_pair K1 K2 -> vctx_ok P Γv Γ ->
-  vframes declarations universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
+  vframes universes oracle P fuel Γv m w Kw Kr ty cur K1 K2 = Some true ->
   vwalk Γ m w Kw Kr t -> vnorm Kr = K1 ->
   typing Σ Γ x1 F -> holds P Γ ty F -> cumulSpec0 typing Σ Γ Conv x1 x2 F ->
   holds P Γ cur c -> cumulSpec0 typing Σ Γ Conv x1 c F ->
@@ -496,7 +496,7 @@ Proof.
     + (* application frames *)
       simpl in computed.
       destruct (Nat.eqb #|xs| #|ys|); [|discriminate].
-      destruct (vargs declarations universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
+      destruct (vargs universes oracle P n Γv ty cur xs ys) as [[[ty' cur']|]|] eqn:va;
         try discriminate.
       destruct (vnorm_app_inv Kr xs K1 nk) as [ekr nk'].
       destruct (vapp_run Kr) as [Ks Kr'] eqn:run. cbn [fst snd] in ekr, nk'.
@@ -516,7 +516,7 @@ Proof.
     + (* projection frames *)
       simpl in computed.
       destruct (eqb p q) eqn:pq; [|discriminate]. apply ReflectEq.eqb_eq in pq. subst q.
-      destruct (vreduce declarations universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
+      destruct (vreduce universes oracle P n Γv true ty) as [ty0|] eqn:red; [|discriminate].
       destruct (L.view P ty0) as [h K] eqn:view0.
       destruct h as [| | | ind ui | | | | | |]; try discriminate.
       destruct (vsplit_args (vnorm K)) as [pars0|] eqn:split0; [|discriminate].
@@ -633,7 +633,7 @@ Theorem vneutral_level_sound n :
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
   L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
@@ -669,7 +669,7 @@ Theorem vneutral_const_sound n :
   template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   L.inject P #|Γv| [] (subst_instance u1 cb.(Ast.Env.cst_type)) = Some ty ->
   L.inject P #|Γv| [] (Ast.tConst c u1) = Some cur ->
-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros frames Γ Γv t u T U m1 w1 w2 c u1 u2 K1 K2 cb ty cur ok fixed1 [m2 fixed2] tT uU mt mu

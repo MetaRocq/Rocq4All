@@ -56,22 +56,22 @@ Local Notation "'let*' x ':=' a 'in' b" :=
  (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 
 Lemma vtelescope_nil n Γv vals inj j xs ys :
-  vtelescope declarations universes oracle P (S n) Γv vals [] inj j xs ys =
+  vtelescope universes oracle P (S n) Γv vals [] inj j xs ys =
   match xs, ys with [], [] => Some true | _, _ => Some false end.
 Proof. reflexivity. Qed.
 
 Lemma vtelescope_cons n Γv vals d tel inj j xs ys : inj_ok P (d :: tel) inj j ->
-  vtelescope declarations universes oracle P (S n) Γv vals (d :: tel) inj j xs ys =
+  vtelescope universes oracle P (S n) Γv vals (d :: tel) inj j xs ys =
   match d.(TemplateBasicAst.decl_body) with
   | Some b => let* bv := L.inject P #|Γv| vals b in
-    vtelescope declarations universes oracle P n Γv (bv :: vals) tel inj (S j) xs ys
+    vtelescope universes oracle P n Γv (bv :: vals) tel inj (S j) xs ys
   | None =>
     match xs, ys with
     | x :: xs, y :: ys =>
       let* ty := L.inject P #|Γv| vals d.(TemplateBasicAst.decl_type) in
-      template_and (vcompare declarations universes oracle P n Γv ty
+      template_and (vcompare universes oracle P n Γv ty
         (template_relevance_sort d.(TemplateBasicAst.decl_name).(binder_relevance)) x y)
-        (fun _ => vtelescope declarations universes oracle P n Γv (x :: vals) tel inj (S j) xs ys)
+        (fun _ => vtelescope universes oracle P n Γv (x :: vals) tel inj (S j) xs ys)
     | _, _ => Some false
     end
   end.
@@ -162,7 +162,7 @@ Qed.
 
 (** B1.  [template_compare_prefix_sound], one budget at a time. *)
 Theorem lv_telescope_step n :
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
   @lv_telescope cf Σ declarations oracle P n ->
   @lv_telescope cf Σ declarations oracle P (S n).
 Proof.
@@ -197,7 +197,7 @@ Proof.
       destruct (L.inject P #|Γv| vals (trans T)) as [ty|] eqn:inj; [|discriminate computed].
       rw same in inj.
       unfold template_and in computed.
-      destruct (vcompare declarations universes oracle P n Γv ty (template_relevance_sort na.(binder_relevance)) x y) as [[]|] eqn:head_test; try discriminate computed.
+      destruct (vcompare universes oracle P n Γv ty (template_relevance_sort na.(binder_relevance)) x y) as [[]|] eqn:head_test; try discriminate computed.
       destruct hwf as [hw].
       pose proof (hT := prefix_head_sorted (sq hw)).
       pose proof hT as [hT0]. pose proof hsub as [hs].
@@ -482,7 +482,7 @@ Theorem vcompare_record_eta_sound n :
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vt = Some p1 ->
   vprojs P #|Γv| i md.(Ast.Env.ind_npars) #|id.(Ast.Env.ind_projs)| vu = Some p2 ->
   forall ij, inj_ok P (template_constructor_telescope i u0 md cd) ij 0 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
+  vtelescope universes oracle P n Γv [] (template_constructor_telescope i u0 md cd)
     ij 0 (args ++ p1) (args ++ p2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u U ∥.
 Proof.
@@ -580,7 +580,7 @@ Theorem vneutral_ind_sound n :
   template_inductive declarations i = Some (md, id) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
   forall ij, inj_ok P (template_inductive_telescope u1 md id) ij 0 ->
-  vtelescope declarations universes oracle P n Γv [] (template_inductive_telescope u1 md id) ij 0 a1 a2 = Some true ->
+  vtelescope universes oracle P n Γv [] (template_inductive_telescope u1 md id) ij 0 a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i u1 u2 K1 K2 md id a1 a2 ok wh1 wh2 left right m1 m2 view1 view2
@@ -625,7 +625,7 @@ Theorem vneutral_construct_sound n :
   template_constructor declarations i k = Some (md, cd) ->
   vsplit_args (vnorm K1) = Some a1 -> vsplit_args (vnorm K2) = Some a2 ->
   forall ij, inj_ok P (template_constructor_telescope i u1 md cd) ij 0 ->
-  vtelescope declarations universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) ij 0 a1 a2 = Some true ->
+  vtelescope universes oracle P n Γv [] (template_constructor_telescope i u1 md cd) ij 0 a1 a2 = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros tele Γ Γv t u T U w1 w2 i k u1 u2 K1 K2 md cd a1 a2 ok wh1 wh2 left right m1 m2 view1 view2
@@ -777,7 +777,7 @@ Fixpoint btypes (ds es : list (aname * L.value * nat * L.value)) : option bool :
       | [], [] => Some true
       | (na, ty, r, _) :: ds, (na', ty', r', _) :: es =>
         if Nat.eqb r r' && eqb na.(binder_relevance) na'.(binder_relevance) then
-          vtypes declarations universes oracle P n Γv ty ty' &&? btypes ds es
+          vtypes universes oracle P n Γv ty ty' &&? btypes ds es
         else Some false
       | _, _ => Some false
       end.
@@ -790,13 +790,13 @@ Fixpoint bbodies (ds es : list (aname * L.value * nat * L.value)) : option bool 
       | (na, ty, _, b) :: ds, (_, _, _, b') :: es =>
         let* v1 := L.apply n P b xs in
         let* v2 := L.apply n P b' xs in
-        vcompare declarations universes oracle P n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bbodies ds es
+        vcompare universes oracle P n Γv' ty (template_relevance_sort na.(binder_relevance)) v1 v2 &&? bbodies ds es
       | _, _ => Some false
       end.
 End Passes.
 
 Lemma vblock_S n (Γv : list L.value) (m1 m2 : list (aname * L.value * nat * L.value)) :
-  vblock declarations universes oracle P (S n) Γv m1 m2 =
+  vblock universes oracle P (S n) Γv m1 m2 =
   btypes n Γv m1 m2 &&?
   bbodies n (map (fun i => L.fresh P (#|Γv| + i)) (seq 0 #|m1|))
     (List.rev (map (fun '(_, ty, _, _) => ty) m1) ++ Γv) m1 m2.
@@ -812,11 +812,11 @@ Definition lv_block (fuel : nat) : Prop :=
   ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context ds) Γ) ds ∥ ->
   ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context es) Γ) es ∥ ->
   block_of Γ m1 ds -> block_of Γ m2 es ->
-  vblock declarations universes oracle P fuel Γv m1 m2 = Some true ->
+  vblock universes oracle P fuel Γv m1 m2 = Some true ->
   ∥ cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) (compare_sort Σ Conv) Γ ds es ∥.
 
 Lemma btypes_sound n Γ Γv Δ1 Δ2
-  (types : @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n))
+  (types : @lv_neutrals cf Σ declarations P (vtypes universes oracle P n))
   (ok : vctx_ok P Γv Γ) :
   forall m1 ds, Forall2 (comp_held Γ Δ1) m1 ds -> forall m2 es, Forall2 (comp_held Γ Δ2) m2 es ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) ds -> All (on_def_type (lift_typing1 (typing Σ)) Γ) es ->
@@ -831,7 +831,7 @@ Proof.
     apply andb_true_iff in meta as [er ea].
     apply Nat.eqb_eq in er. apply ReflectEq.eqb_eq in ea.
     unfold template_and in computed.
-    destruct (vtypes declarations universes oracle P n Γv ty ty') as [[]|] eqn:test; try discriminate.
+    destruct (vtypes universes oracle P n Γv ty ty') as [[]|] eqn:test; try discriminate.
     destruct c1 as [-> [-> [hty _]]]. destruct c2 as [-> [-> [hty' _]]].
     inversion lt as [|? ? ld lt']; subst. inversion rt as [|? ? rd rt']; subst.
     destruct (def_type_typing (sq ld)) as [tyd]. destruct (def_type_typing (sq rd)) as [tye].
@@ -845,7 +845,7 @@ Lemma fresh_args_length d (Δ Δ' : context) : #|Δ| = #|Δ'| -> L.fresh_args P 
 Proof. intro e. unfold L.fresh_args. now rw e. Qed.
 
 Lemma bbodies_sound n Γ ds es
-  (terms : @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n))
+  (terms : @lv_terms cf Σ declarations P (vcompare universes oracle P n))
   (hwf : wf_local Σ (Γ ,,, fix_context ds)) (hwf' : wf_local Σ (Γ ,,, fix_context es))
   (cc : conv_ctx Σ (Γ ,,, fix_context ds) (Γ ,,, fix_context es))
   (len : #|ds| = #|es|)
@@ -875,7 +875,7 @@ Proof.
     destruct (L.apply n P b (L.fresh_args P #|Γ| (fix_context ds))) as [v1|] eqn:a1; [|discriminate].
     destruct (L.apply n P b' (L.fresh_args P #|Γ| (fix_context ds))) as [v2|] eqn:a2; [|discriminate].
     unfold template_and in computed.
-    destruct (vcompare declarations universes oracle P n Γv' ty
+    destruct (vcompare universes oracle P n Γv' ty
       (template_relevance_sort na.(binder_relevance)) v1 v2) as [[]|] eqn:test; try discriminate.
     destruct c1 as [-> [_ [hty cl1]]]. destruct c2 as [_ [_ [_ cl2]]].
     rw fresh_eq in a2.
@@ -905,8 +905,8 @@ Proof.
 Qed.
 
 Theorem lv_block_step n :
-  @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
-  @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
+  @lv_terms cf Σ declarations P (vcompare universes oracle P n) ->
+  @lv_neutrals cf Σ declarations P (vtypes universes oracle P n) ->
   lv_block (S n).
 Proof.
   intros terms types Γ Γv ds es m1 m2 ok [hwf] [hwf'] [lt] [rt] [lb] [rb] bo1 bo2 computed.
@@ -986,9 +986,9 @@ Theorem vneutral_fix_sound n :
   vctx_ok P Γv Γ -> L.whnf f1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HFix m1 i, K1) -> L.view P w2 = (HFix m2 i, K2) ->
-  vblock declarations universes oracle P n Γv m1 m2 = Some true ->
+  vblock universes oracle P n Γv m1 m2 = Some true ->
   nth_error m1 i = Some (na, ty, r, b) ->
-  vframes declarations universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros block frames Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b ok fixed1 wh2 tT uU mt mu view1 view2
@@ -1015,9 +1015,9 @@ Theorem vneutral_cofix_sound n :
   vctx_ok P Γv Γ -> L.whnf f1 P w1 = Some w1 -> whnfd P w2 -> typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HCoFix m1 i, K1) -> L.view P w2 = (HCoFix m2 i, K2) ->
-  vblock declarations universes oracle P n Γv m1 m2 = Some true ->
+  vblock universes oracle P n Γv m1 m2 = Some true ->
   nth_error m1 i = Some (na, ty, r, b) ->
-  vframes declarations universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
+  vframes universes oracle P n Γv f1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
   intros block frames Γ Γv t u T U f1 w1 w2 m1 m2 i K1 K2 na ty r b ok fixed1 wh2 tT uU mt mu view1 view2
