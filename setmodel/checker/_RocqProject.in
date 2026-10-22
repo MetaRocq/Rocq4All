@@ -2,4 +2,5 @@
 
 theories/CheckerResources.v
 theories/CheckedConsistency.v
+theories/CheckedConsistencyTemplate.v
 theories/CheckerExamples.v

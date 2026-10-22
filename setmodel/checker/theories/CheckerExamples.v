@@ -6,7 +6,8 @@ From MetaRocq.SafeChecker Require Import TemplateEnvCheck TemplateIndCheck Templ
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 From MetaRocq.SetModel Require Import SetTheory.
-From MetaRocq.SetModelChecker Require Import CheckerResources CheckedConsistency.
+From MetaRocq.SetModelChecker Require Import CheckerResources CheckedConsistency
+  CheckedConsistencyTemplate.
 
 (** * Quoted Rocq developments the consistency theorem applies to
 
@@ -98,10 +99,22 @@ Proof. vm_compute. reflexivity. Qed.
 Example nat_rect_sprop_ok : checked_consistentb quoted_resources (declare_levels q_nat_rect.1) = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** ** The shape the Template-level reading is about *)
+
+MetaRocq Quote Definition q_forall_P_P := (forall P : Prop, P).
+
+Example forall_P_P_shape :
+  match q_forall_P_P with
+  | Ast.tProd _ (Ast.tSort s) (Ast.tRel 0) => Sort.is_propositional s
+  | _ => false
+  end = true.
+Proof. reflexivity. Qed.
+
 (** ** The theorem at these environments, in every model of [IZFU] *)
 
 Module CheckerExamples (Z : IZFU).
 Module Import CC := CheckedConsistency.CheckedConsistency Z.
+Module Import CT := CheckedConsistencyTemplate.CheckedConsistencyTemplate Z.
 
 Definition Acc_rect_consistent := checked_consistentb_sound _ _ Acc_rect_ok.
 Definition AccN_f_consistent := checked_consistentb_sound _ _ AccN_f_ok.
@@ -109,5 +122,10 @@ Definition F2_consistent := checked_consistentb_sound _ _ F2_ok.
 Definition False_consistent := checked_consistentb_sound _ _ False_ok.
 Definition eq_consistent := checked_consistentb_sound _ _ eq_ok.
 Definition nat_rect_sprop_consistent := checked_consistentb_sound _ _ nat_rect_sprop_ok.
+
+
+(** No input constant of the quoted [Acc_rect] development has type
+    [forall P : Prop, P]. *)
+Definition Acc_rect_raw_consistent := checked_consistentb_raw _ _ Acc_rect_ok.
 
 End CheckerExamples.
