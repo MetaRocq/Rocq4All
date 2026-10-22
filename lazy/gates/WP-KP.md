@@ -354,3 +354,96 @@ cost 11.8 %; `VGView.vspine` 16.2 % inclusive (B's 3b).
 - The declaration views' own cost (11.8 % of mul100's run): `vsame` reads `decl_of` on both sides
   at each head comparison (an entry read each); a handle-only operation would save the entry
   reads but is a spec change; not proposed.
+
+## Integration, part 1 (`lv-INT`): C and B on lv-V67 (item 7)
+
+Executor: Opus, 2026-10-22.  Worktree `../Rocq4All-v7`, switch plazy-dev, `-j8`.  Nothing pushed.
+
+### Commits
+
+| commit | content |
+|---|---|
+| efcf52bcc | merge of lv-KP-C (b2a4a9669) into lv-V67 (ac36bf976): no textual conflict; `LazyFrontFacts.v`'s `cbn` list keeps C's `mr_shape` on top of the declared-types closure |
+| 3f4572774 | merge of lv-KP-B (0eb42513a): conflicts in `ValueDriverCompleteB.v` (`lc_level_walk`) and `ValueDriverSoundC.v` (`vneutral_level_sound`): lv-V67's HLevel fix (frame walk from `L.head P w1`, no `cur`/inject hypothesis, WP-V7 §14) kept, with B's `vframes` signature (no `declarations` argument); `WP-KP.md` add/add (B's section, then C's).  `ValueDriverBlock.v`, `CompleteC3`, `Verdict` merged cleanly (B's `HConst` and lv-V67's `HLevel` both start at `L.head P w1`; `view_of_level_held` and B's `view_of_rigid_held` coexist).  ValueSpec.v: B's v6.15 (lv-V67 had not touched it since the common base) |
+| 330d31f91 | bench extraction and harness regenerated (new: `VGDecl`, `ValueDecl`, `ValueDeclCache`) |
+| 2496f3f05 | `results/kp-int-rocqgc.tsv` (table below) |
+| 7bca02285 | `vload` reads the goals' codes off `lp_code` (below); bench re-extracted; `results/kp-int-vload-ab.tsv` |
+
+C's `memb0_at` (VGDecl/ValueDecl) needed no change: lv-V67's `memb_at` is unchanged by the declared-types
+closure (the closure changes the leaf SETS loaded, not `memb_at`'s definition), and the whole of `lazy/` builds.
+
+### `vload`: one translation per goal
+
+`mk_lazy_prog` already translates the packed goal `goal_of ts = tApp (tSort type0) ts` into `lp_code`;
+`vload` translated each goal again (`vcode`).  Now `goal_codes ts (lp_code P0)` reads the arguments off
+`lp_code`'s application spine (`il_spine`) and undoes `LazyFront.delay` by the policy (`undelay`);
+`goal_codes_eq : reduce_front n d Γ (goal_of ts) = Some P0 -> goal_codes ts (lp_code P0) = map (vcode P0 d) ts`
+(by `il_spine_mkIApps` and the `tApp` equation of `trans_at` at `S #|d|`, which holds by conversion).  `vload_eq`
+and `vload_inv` keep their statements, so nothing downstream changed.  Kernel: one `mk_clos` per goal.
+Both instances (VGInstance, ValueInstance).
+
+Load, interleaved A/B, ROCQGC=1, `harness run ROW SIDE 9` ×3 (ms, medians of the three medians):
+
+| row | vlazy before → after | veager before → after | run (unchanged) |
+|---|---|---|---|
+| mul100 | 8.25 → 6.29 | 8.12 → 6.24 | 5.6 / 5.4 |
+| fact8 | 33.2 → 25.2 | 33.2 → 25.4 | 26–27 / 25–26 |
+| A1_fin_proofs | 5.98 → 4.69 | 5.91 → 4.73 | 7.3 / 6.9 |
+
+−21 to −24 %, not the 41 % estimated; A1's load is 4.7 ms, above the plan's 3 ms (the rest of the load
+is the front end's closure, item 1's object, on branch A, not merged here).
+
+### Acceptance (lv-INT at 3f4572774/330d31f91, re-checked at 7bca02285)
+
+- `lazy/` full build (`-j8`) exit 0; `make -C pipeline clean all` exit 0.
+- No `Admitted`; the new `Axiom`/`Parameter`s are the v6.15 operations and clauses inside ValueSpec.v's module
+  type only.  No extraction directive changed; no fuel added (no new fuel argument; the matching on fuel is
+  the drivers' existing one).
+- **Print Assumptions** (the WP-V7 §11.4/§14 probe: checkers, theorems, `*_comparator_answer`,
+  `template_direct_verdict_block_*`, `run_checker_*`): raw output **byte-identical** to ac36bf976's
+  (36 ×8, 40 ×4, 41 ×6), at 3f4572774 and again at 7bca02285.
+- **`make -C pipeline test`**: 0 failures with `R4A_ENGINE=` (old), `lazy`, `eager`; outputs with timings stripped
+  identical across engines and to ac36bf976's; three runs at 330d31f91, three at 7bca02285.
+- **Fallbacks** (WP-V7 §13.3's instrumented `ValueElaboration.ml`, outside the tree, all 28 manifest inputs,
+  fixtures/lean's 3, crafted/'s 32): lazy and eager **161 accepted, 0 rejected, 0 fallbacks, 0 `declsT = None`**;
+  per-input counts identical to ac36bf976's (both before and after the `vload` change).
+- `lazy/il2` diff against lv-V67: C's 3a + 4 only (ILLazyMachine, ILLazyMono, ILLazySound, ILLazyTerm, ILMachine).
+
+### Bench (`results/kp-int-rocqgc.tsv`, at 330d31f91, i.e. before the `vload` change; single runs, ROCQGC=1, timeout 60 s, load average 3.2–3.7)
+
+ms; total = load + run (+ readback 0); "kernel" = REPORT-rocq-kernel.md §2 (CONV−REFL); targets of the plan §4.
+Every verdict `true` and as on lv-V67 (`v67-headlevel-rocqgc.tsv`); `old` times out on fold200, kchain20k.
+
+| row | old total | vlazy load / run / total | veager load / run / total | evalue-on load / run / total | kernel | run ≤ | total ≤ | load ≤ |
+|---|---|---|---|---|---|---|---|---|
+| mul100 | 180 | 8.5 / 5.4 / 13.9 | 8.2 / 5.6 / 13.8 | 7.0 / 7.2 / 14.2 | 4 | 6 ✓ | 8 ✗ | 4 ✗ |
+| fact8 | 4135 | 32.1 / 25.3 / 57.5 | 33.9 / 25.7 / 59.6 | 24.5 / 31.4 / 55.9 | 20 | 30 ✓ | 40 ✗ | 16 ✗ |
+| church_exp | 2595 | 13.5 / 17.7 / 31.2 | 13.0 / 15.7 / 28.7 | 10.4 / 20.2 / 30.7 | 18 | 27 ✓ | 36 ✓ | 7.5 ✗ |
+| shared_let | 763 | 16.7 / 13.0 / 29.7 | 16.4 / 13.3 / 29.7 | 12.1 / 16.2 / 28.4 | 8 | 12 ✗ (13.0) | 16 ✗ | 8 ✗ |
+| A1_fin_proofs | 104 | 5.9 / 7.2 / 13.1 | 5.9 / 7.0 / 12.9 | 4.6 / 9.0 / 13.7 | 5 | 7.5 ✓ | 10 ✗ | 3 ✗ |
+| D_pfilter | 394 | 0.47 / 4.6 / 5.1 | 0.43 / 4.2 / 4.7 | 0.38 / 4.7 / 5.0 | | | | |
+| E2_tauto | 199 | 0.26 / 0.39 / 0.64 | 0.25 / 0.38 / 0.63 | 0.24 / 0.39 / 0.63 | | | | |
+| kchain20k | timeout | 10.9 / 8.1 / 19.0 | 10.8 / 7.9 / 18.8 | 9.0 / 8.1 / 17.1 | | | | |
+| A2_fin_proj | 747 | 1.5 / 2.1 / 3.6 | 1.5 / 2.0 / 3.6 | 1.2 / 2.3 / 3.5 | | | | |
+| B1_search_proofs | 17.7 | 4.8 / 5.2 / 10.0 | 4.8 / 5.1 / 9.9 | 3.7 / 2.0 / 5.7 | | | | |
+| map200 | 9.8 | 7.0 / 6.5 / 13.5 | 7.0 / 6.3 / 13.3 | 5.3 / 12.3 / 17.6 | | | | |
+| fold200 | timeout | 15.7 / 464 / 480 | 15.3 / 415 / 431 | 11.6 / 440 / 452 | | | | |
+
+Against lv-V67 (`v67-headlevel-rocqgc.tsv`, same settings, load average ≈ 6.7) the run phase drops on
+every row (vlazy: mul100 9.8 → 5.4, fact8 50.4 → 25.3, church_exp 27.1 → 17.7, shared_let 22.2 → 13.0,
+A1 14.2 → 7.2, A2 3.7 → 2.1, map200 12.5 → 6.5, B1 11.2 → 5.2, kchain20k 9.6 → 8.1, fold200 504 → 464);
+the load is unchanged (item 1, branch A).  Run targets: met on mul100, fact8, church_exp, A1; shared_let
+13.0 vs 12.  Load and total targets: not met anywhere but church_exp's total; the load is the front end
+(item 1) plus, before 7bca02285, the double goal translation (−21–24 % of the load, above).
+
+### Not done here
+
+- **lv-KP-A not merged.**  The coordinator asked (mid-task) to merge lv-KP-A (5f2097b4d) after C and B;
+  the `git merge` was refused by the session's permission check (the original task said not to merge A),
+  so nothing of A is on lv-INT.  Remaining steps: `git merge --no-ff lv-KP-A` on lv-INT; expected
+  conflicts: `lazy/gates/WP-KP.md` (concatenate A's sections), `lazy/bench/{extracted,_build}` (take
+  either side, then regenerate), `LazyFrontFacts.v` (A left C's `mr_shape` word alone: keep it);
+  re-prove C's `memb0_at` (VGDecl.v, ValueDecl.v) from A's `memb_at P …` via `LazyFront.ix_has`,
+  `LazyFrontFacts.ix_has_of`, `memb_at_eq`; then the acceptance above again (probe, tests ×3, counts,
+  bench with A's GC default) and the plan's table with medians.
+- The §4 attribution redo (type-directed overhead, names ≤ 3 %): after A.
