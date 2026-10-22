@@ -246,3 +246,23 @@ TemplateUnboundedChecker, TemplateQuoteCheck, two test files, and 20 completenes
 pipeline: Driver.v, Inputs.v, main.ml, run_tests.sh, Makefile; top Makefile.  lazy/bench: BenchAll.v,
 BenchExtract.v, gen_unary.py (new), harness.ml, build_harness.sh, run.sh, Makefile, results/v7-*.tsv.
 lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).
+
+## 10. lv-V67 (coordinator's follow-up, 2026-10-22 afternoon)
+
+- Branch `lv-V67` = lv-V7 (e4335b10f) + `git merge lv-V6a` (3576a436a): merge commit **30cd1a3ba**.
+  Conflicts: ValueSpec.v header (now "v6.14-split"), bench/harness.ml sides (both sets), BenchRows.ml (theirs).
+  lazy/ and pipeline rebuild; Print Assumptions identical to lv-V7 (checker 40, theorem 36, run_checker_*
+  41 = 40 + infinite_fuel, all sets equal); `make test` 0 failures for old/lazy/eager, identical verdicts.
+- Refined attribution (diagnostic build, mul30/mul100 vlazy, cmp column):
+  skipping only `VGWhnf.vstep`'s readback: mul100 2459 → 23 ms, mul30 20.0 → 1.7 ms;
+  skipping only `VGUnfold1`'s `trbw w' = Some _` test: no change (2459 / 20.0 ms).
+  So the run-phase cost is entirely the readback in `vstep` (every `whnf`); the `vunfold1` test and
+  the per-operation `vlink` are not measurable on these rows.
+- **Fixes 2 and 3 are not done** (executor's context budget).  Plan for fix 2 (the one that matters):
+  `vstep P w := if vcofix_possible P w then <current body> else Some None`, with `vcofix_possible` a
+  value-level walk mirroring `ValueCofix.credex` (through `TAfix` recursive arguments, `TAswitch`
+  scrutinees, `TAproj` scrutinees; true at a cofixpoint encoding atom, and conservatively true at any
+  thunk/closure it cannot inspect).  Proof obligation, VGWhnf (and ValueWhnf for eager): `vcofix_possible P w
+  = false -> trbw w = Some x -> credex … x = None`, by induction on the accumulator nest following
+  `trbws`'s cases; nothing else changes (vstep's spec lemmas only use the `credex = None` branch).  Fix 3 as
+  the coordinator described (vp_G stored, `f_vlink` at `vp_fuel`, mono via `gtle` reflexivity), lower priority.
