@@ -148,3 +148,134 @@ decision (2026-10-22):** binary indices (WP-V7 step 7, `lv-V7-gidx-wip`)
 will run as its own WP AFTER KP's integration (item 7): it touches
 LazyIndex/LazyFront's tables (item 1) and C's instance/il2 edits, so doing
 it now would conflict three ways.  KP's yardstick stays the int bench.
+
+## Branch A, item 1: kernel names at load
+
+Commits **bbbeaa4df** (sources), **edfd16746** (bench regenerated, harness
+`profload`), and this section with `results/kp-item1-*`.
+
+### Design as built (and deviations from the plan)
+
+The plan's diagnosis (F3) holds, but the order change alone did not move
+the load: ident-first `kername` order (the plan's 1a as written: an
+`OrderedType` `compare_cont (ident) (modpath)`, built and measured first)
+gave load 0.94–1.23x of base (`perf`: the cost is not the tree descent
+but the SUCCESSFUL equality tests at the end of each lookup, which walk
+the whole name, two to three times per lookup: the tree's last compare,
+then `Kername.eqb` = `compare = Eq` in the bucket, through
+`reflect_prod`/`compare_cont`).  What was built instead:
+
+- **1a′ (LazyIndex.v)**: `index`/`aset` are `IdentMap` trees (Kernames'
+  `FMapAVL` over `StringOT`) keyed by the IDENT of the key hint
+  (`snd (key x)`); the module path is left to the bucket's full
+  equality, which walks it anyway.  Collisions (`VectorDef.t`/`Fin.t`)
+  only lengthen a bucket (the key was already a hint).
+  `idx_empty`/`aset_empty` replace `EnvMap.empty` (LazyFront.v ×2,
+  LazyFrontFacts.v, ValueEngine.v).  Lemma statements unchanged except
+  `bucket_add`/`bucket_fill`/`bfind_filter`, which now speak of
+  `snd (key _)` (internal); new: `imap_find_add`, `aset_mem_empty`.
+  Deviation: "ident-first ORDER" → "ident KEY"; justified by the
+  measurement above.
+- **1a″ (LazyFront.v §2, §5)**: direct name equalities `eqb_dirpath`,
+  `eqb_modpath`, `eqb_kn` (ident first, then the module path string by
+  string with `String.eqb`), `eqb_ind` (index first), used by
+  `eqb_latom` (AConst, AInd), `eq_ctor` (constructor index first),
+  `eq_ind` (flag first), `eq_proj` (arg, npars, then `eqb_ind`).  Same
+  functions extensionally; `_iff` lemmas in LazyFrontFacts.v
+  (`string_eqb_iff`, `eqb_dirpath_iff`, `eqb_modpath_iff`, `eqb_kn_iff`,
+  `eqb_ind_iff`; `eqb_latom_iff`, `eq_ctor_iff`, `eq_ind_iff`,
+  `eq_proj_iff` re-proved, statements unchanged).  Not in the plan; the
+  pure analogue of the kernel's `KerName.equal` testing the cheap part
+  first.
+- **1b (LazyFront.v §5)**: `st_leaves`/`st_fold`, `fold_left st_leaf` with
+  a one-entry memo per kind (last constructor, last inductive): a leaf
+  equal to the memo is skipped (`st_leaf` of a member is the identity).
+  `LazyFrontFacts.st_fold_eq : st_fold ls S = fold_left st_leaf ls S`
+  (via `st_leaves_eq` under `memo_ok`: the memo entries are members, kept
+  by `st_leaf`'s monotonicity); `closure_step`/`closure` use `st_fold`;
+  proofs: `closure_step_eq` and the four `unfold closure` sites (Facts,
+  Ok, Total ×2) add `rewrite st_fold_eq`.  The plan's (i) (skip `Lind`
+  after a `Lctor` hit) was not done: it needs a pairing invariant over
+  `leaves_acc` (a term induction); the memo catches the same runs
+  (`Lctor S; Lind nat; Lctor S; …`) without it.
+- **1c (LazyFront.v §5, §8; VGInject.v, ValueInject.v)**: `lindex` (the
+  five indexes of the lists), `lindex_of`, `ix_has`; `lazy_prog` gains
+  `lp_ix : lindex` and `lp_ix_eq : lp_ix = lindex_of lp_lists` (erased;
+  `eq_refl` in `mk_lazy_prog` and `LazyFrontFacts.prog_of`, as
+  `vp_G_eq` in vprog).  `memb_at P0 k l` tests through `lp_ix P0`
+  (takes the program, was the lists); `memb_at_lists` is the old scan;
+  `memb_at_eq : memb_at P0 k l = memb_at_lists (lp_lists P0) k l`;
+  `memb_at_sound P0 k l : memb_at P0 k l = true -> L_at (tbl_mem
+  (lp_lists P0)) k l` (same conclusion as before at `Ls := lp_lists P0`);
+  `vinject` calls `memb_at (vp_P P)`; `vinject_inv` unchanged.
+  Deviation: indexes rather than the lstate's sets (the sets would need
+  the closure invariant at every use; the indexes are pinned by
+  `lp_ix_eq` and `LazyFrontFacts.ix_has_of : ix_has key eqa (idx_of key l)
+  x = existsb (eqa x) l`).  Cost: one more `idx_of` per list at load
+  (the tables build their own; sharing them would change `lazy_tables`'
+  unfolding in the proofs; not measurable on the rows).
+
+For the integrator (branch C, per the coordinator's note): C's `memb0_at`
+(VGDecl.v, ValueDecl.v) can stay on the lists or use the same pattern:
+`LazyFront.ix_has` + `LazyFrontFacts.ix_has_of` (above) + `memb_at_eq`
+(VGInject.v/ValueInject.v).  C's cache name map (EnvMap in
+ValueDeclCache.v) can move to `LazyIndex.index`/`aset` (IdentMap-keyed)
+with `LazyIndex.idx_find_of` (`idx_find key eqa (idx_of key l) x = if
+existsb (eqa x) l then Some (index_of eqa x l) else None`),
+`aset_mem_add`, `imap_find_add`.  C's one-word change at
+LazyFrontFacts.v (`mr_shape` in a `cbn` list, fo_mr_shape) is in a part
+this branch did not edit.  `lazy_prog`'s two new fields are appended
+after `lp_ok` (no positional change for the others).
+
+### Acceptance
+
+- `make lazy` (all of lazy/, -j8): exit 0; no `Admitted`/axiom added.
+- `Print Assumptions` (probe over lazy/ + pipeline/Driver.v): byte-identical
+  to the merged base: `unified_main_bounded_sound`,
+  `template_direct_verdict_lazy/_eager` 36 (WP-V7 §2's list);
+  `run_checker_{sprop,prop}{,_lazy,_eager}` 41.
+- `make -C pipeline test`: 0 failures for old, lazy, eager; outputs with
+  timings stripped identical to each other and to the merged base's.
+- Verdicts: every row × {vlazy, veager} (106 pairs, single runs, timeout
+  120 s; `results/kp-item1-allrows-{base,after}.tsv`): identical (88 true,
+  10 false, 7 none, 1 timeout on both sides).  `ffix.tsv`'s rows included.
+- Load (medians of 9, interleaved per row, load average 5.4–5.9;
+  `results/kp-item1-ab.tsv`), ms, base (6bdaeca89) → item 1:
+
+| row | vlazy load | veager load | ratio | plan target | vlazy run | veager run |
+|---|---|---|---|---|---|---|
+| mul100 | 8.54 → 3.50 | 8.49 → 3.49 | 0.41 | ≤ 4 ✓ | 9.71 → 8.63 | 8.73 → 8.64 |
+| fact8 | 35.2 → 14.8 | 36.4 → 15.0 | 0.41–0.42 | ≤ 16 ✓ | 43.9 → 43.0 | 42.6 → 40.4 |
+| church_exp | 13.3 → 5.80 | 14.0 → 5.85 | 0.42–0.44 | ≤ 7.5 ✓ | 26.4 → 25.8 | 22.2 → 22.4 |
+| shared_let | 16.7 → 7.77 | 16.7 → 7.17 | 0.43–0.47 | ≤ 8 ✓ | 21.9 → 20.4 | 20.9 → 19.8 |
+| A1_fin_proofs | 5.93 → 4.37 | 5.95 → 3.88 | 0.65–0.74 | ≤ 3 ✗ | 15.1 → 14.0 | 14.1 → 14.0 |
+| mul30 | 0.83 → 0.36 | 0.77 → 0.35 | 0.43–0.45 | | 0.77 → 0.80 | 0.75 → 0.80 |
+| map200 | 6.93 → 4.60 | 7.00 → 4.62 | 0.66 | | 12.6 → 11.0 | 12.4 → 11.2 |
+| A2_fin_proj | 1.49 → 1.03 | 1.52 → 1.02 | 0.67–0.69 | | 3.83 → 3.68 | 3.67 → 3.64 |
+| E2_tauto | 0.244 → 0.238 | 0.251 → 0.227 | 0.90–0.98 | | 0.41 → 0.42 | 0.42 → 0.43 |
+| D_pfilter | 0.456 → 0.374 | 0.433 → 0.352 | 0.81–0.82 | | 5.23 → 5.18 | 4.71 → 4.81 |
+| fold10_delta | 0.138 → 0.088 | 0.135 → 0.091 | 0.64–0.67 | | 0.086 → 0.083 | 0.079 → 0.082 |
+
+  Steps (vlazy load, mul100 / fact8 / A1): base 8.5 / 35.2 / 5.9;
+  ident-first order + 1c 9.4 / 39.5 / 6.0 (no gain, see above); ident key
+  4.6 / 19.7 / 4.3; + direct equalities 3.9 / 16.4 / 4.3; + memo 3.5 /
+  14.8 / 4.4 (`ab_i1ac`/`ab_i1b`/`ab_i1d` runs, same protocol, not
+  committed; the last two are columns of kp-item1-ab.tsv).
+- Load-phase profile after item 1 (`harness profload ROW vlazy N`,
+  perf, self): name equality (`Bytestring.eq`/`cmp`, `eqb_dirpath`,
+  `eq_ctor`, `Kernames.*`) 50 % (fact8), 48 % (mul100), 36 % (A1): the
+  plan's "≤ 25 %" is NOT met.  What remains is one successful full-name
+  walk per lookup (strings are Rocq bytestrings; the kernel's names are
+  hash-consed and compared by `==`, unavailable here without a
+  directive).  Per `S` of a numeral the load still does four lookups:
+  the memoised fold's test, the closure's seen-test of the `AInd nat`
+  kid (`leaf_inds`), and `tb_ctor` in the translation TWICE.
+- **Finding for B/C (not this branch's files): the goal is translated
+  twice at load.**  `VGInstance.vload` builds the program with
+  `reduce_front` (whose `mk_lazy_prog` translates the goal into
+  `lp_code`, lazy policy, used by `lazy_checks`' `iscoped` and the
+  term-level engine) and then translates each side again (`vcode`, for
+  the value thunks).  `LazyFront.tr` is 41 % of fact8's and A1's load
+  inclusive, `tb_ctor` 26–28 %.  Translating once (e.g. `lazy_checks`
+  on the value path's codes, or `vcode` reusing `lp_code`'s subterms)
+  would remove about a quarter of the load; A1's ≤ 3 ms likely needs it.
