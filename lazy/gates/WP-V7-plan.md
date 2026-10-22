@@ -3,6 +3,9 @@
 Branch `lv-V7` (worktree `../Rocq4All-v7`, from `lv-final-rebased2` @ da5059c16,
 unified-import b3da157c7).  Switch `plazy-dev`.  Planner: Fable, 2026-10-22.
 Executor: Opus; reviewer: Fable.  Nothing is pushed.
+Revised 2026-10-22 (user): no fixed engine fuel, no fuel search on the extracted
+path; the engine runs on the checker's cyclic `infinite_fuel` (§0 F4, step 1b);
+D4 (rejection final) designed and costed (§1.1, §6).
 
 Goals (user): (1) extract the verified driver (`LazyValueM`, `EagerValueM`) and
 re-measure B2's rows against `old`; (2) `checker.exe` checks with the verified
@@ -56,16 +59,51 @@ copy* of the block over `VALUE_OPS` (lazy/bench/gen_v4block.py:7-13,
 BenchV4Block.v).  The fix below keeps the proved block and extracts it: the block
 becomes a functor over the OPERATIONS signature only.
 
-F4. **Fuel.**  The pipeline's fuel is the cyclic `let rec f = S f in f`
-(Driver.v:69-70) and `nat` is unary (no numeral directive).  The engine's front end
-converts its fuel: `front_bound n := closure_bound * Pos.of_succ_nat n`
-(LazyFront.v:565-567, used by LazyEngine.v:30 / `VGInstance.vload`), which
-diverges on the cyclic fuel and costs O(n) per `load` on a finite unary one.
-The driver's own fuel is depth fuel consumed by matching only (ValueDriverSound.v:539,
-624; ILLazyMachine.v:283-535 `match fuel with`), so a finite unary `engine_fuel`
-works; the engine's `None` (fuel out, LIMITs) must fall back to the old
-comparator, which the `conversion_result` type enforces anyway (a `ConvError`
-needs a refutation; there is none for `None`).
+F4. **Fuel: one fuel, consumed by matching only (user decision).**  The pipeline's
+fuel is the cyclic `let rec f = S f in f` (Driver.v:69-70) at unary `nat`, and the
+checker's header argument is that it only matches on it.  The engine gets THE SAME
+fuel, the elaborator's `res_fuel` (TemplateEnvCheck.v:240; `infinite_fuel` through
+`resources_at_fuel`, TemplateUnboundedChecker.v:34): one pass, no search, no fixed
+bound, no arithmetic on fuel.  Inventory of every fuel use on the extracted path
+(`value_compare` → `load`/`vcompare` → ops → tree evaluator), from the grep
+`fuel|S n|n +|of_succ_nat n|leb n` over lazy/theories/{ValueDriverSound,VG*,Value*,LazyFront,LazyEngine}.v
+and lazy/il2/ILLazyMachine.v:
+- driver block (ValueDriverSound.v:285,309,371,404,413,435,456,493,516; `value_compare` :1030):
+  `match fuel with 0 => None | S n => …`, `n` passed on — OK;
+  `TemplateSyntacticComparison.template_syntax_equal fuel` (TemplateConversion.v:254-256): match — OK;
+- `load` = `VGInstance.vload delta n` (:92-97): `LazyEngine.reduce_front n` (**the one
+  offender**, below), `mkvprog … n` stores it as `vp_fuel`, `vthunk (vF P) n P0 c` (:88-90):
+  `ILLazyMachine.whnf … n (vlink F n P)` — OK; `vlink F n P` = `tlink … n` (ILLazyMachine.v:558-565):
+  `fold_left` over `seq 0 ng` (a count), each slot a thunk at fuel `n` — OK;
+- `whnf n` = `VGWhnf.vwhnfc n` (:184): `vwhnf' n` = `ValueOrigin.vwhnf` (:348, forces, no fuel use),
+  then `vloop (S n)` (:172-184): matches, `S n` only allocates one cell on the cyclic value — OK;
+- `apply n` = `VGOps.vapply n` (:186-189): `ILLazyMachine.apply … n` — OK;
+- `unfold1 n` = `VGUnfold1.vunfold1 n` (:53-63): `ValueUnfold.unf … n` (:61, `{struct v}`,
+  passes `n` to `whnf`/`apply`/`eval`), `vwhnfc n` — OK;
+- `plug`, `inject`, `view`, `head`, `fast`, `decode`: no fuel argument; thunks they build use
+  the stored `vp_fuel P` (VGWhnf.v:157 `vthunkc`, VGView.v:147) — OK;
+- tree evaluator ILLazyMachine.v:283-550 (`eval`, `evargs`, `evfields`, `mkthunk`, `mkthunks`,
+  `bind_ctx`, `apply`, `grab`, `bind_nest`, `enter_fix`, `grabrec`): all `{struct fuel}`,
+  `match fuel with O => Tbot/botthunk | S n => …` — OK; `whnf` :553 passes it — OK.  The
+  heap machine's `il_rt_fuel := S (Pos.to_nat (ih_next h))` (ILMachine.v:434) is NOT on
+  this path (the value engine uses ILLazyMachine only; `ILMachine` occurs in VG*/Value*
+  files only through `mr_rd` readings).  `gget/gset`'s `Pos.of_succ_nat g`
+  (ILLazyMachine.v:201) is on a global INDEX, not on fuel — OK (unary cost, F5);
+- the eager engine (ValueInstance.v:57-66, ValueOps.v:162, ValueWhnf.v:148-175): the same
+  structure over the same `reduce_front` — one fix serves both;
+- the elaborator: `check_inferred` calls the engine at `res_fuel`; `isconv_term_view` has
+  no fuel.  No fuel search anywhere on the extracted path: `run_checker_*` =
+  `unified_main_bounded` = one `check_template_environment_bounded` at `infinite_fuel`
+  (TemplateExportPipeline.v:88-91); `search_fuel` (FuelSearch.v:19, used by
+  `check_template_environment`/`unified_main`) is not extracted (Inputs.v:166-172 names
+  the bounded entry points only); `bisect` iterates over declaration PREFIXES at
+  `infinite_fuel` (Driver.v:100-125, diagnostics).
+
+The one offender: `LazyEngine.reduce_front n := lazy_front (front_bound n)` with
+`front_bound n := closure_bound * Pos.of_succ_nat n` (LazyFront.v:565-567, closure_bound = 2^30):
+`Pos.of_succ_nat` walks the fuel (diverges on the cyclic value, O(n) on a finite one).
+Fix (step 1b): the closure search consumes the `nat` fuel by matching, one
+`closure_bound`-chunk of `iter_until` per unit — the same budget `2^30 * (n+1)`.
 
 F5. **Unary-`nat` hot spots** the int realisation would remove: `ILLazyMachine.gget/gset`
 (ILLazyMachine.v:201-202, `Pos.of_succ_nat g` per global lookup) and `front_bound`.
@@ -100,30 +138,56 @@ compare_annotated Γ t u A s ht hu hAs :=
   match trans_global_decls Σ.1.(declarations) (computed ONCE per record, see 1.3) with
   | None => isconv_term_view …                             (* unreachable on checked Σ *)
   | Some decls =>
-    match BL.value_compare decls (template_constraint_universes Σ) kernel_oracle engine_fuel
+    match BL.value_compare decls (template_constraint_universes Σ) kernel_oracle fuel
             (trans_local Γ) (trans A) s (trans t) (trans u) as r return _ = r -> _ with
     | Some true => fun e => ConvSuccess (… template_direct_verdict_lazy … e : the Prop goal
                    destructs ∥wf Σ∥, ∥Property1 Σ∥, ∥DeepNormalizationIn Σ∥, ∥DCI∥, the typings …)
-    | _ => fun _ => isconv_term_view wfΣ hInj hNorm hComparison ht hu hAs      (* None: LIMIT/fuel; Some false: see below *)
+    | Some false => fun e => ConvRejected (refutation from V5, see D4 below)
+    | None => fun _ => isconv_term_view wfΣ hInj hNorm hComparison ht hu hAs   (* a LIMIT only: at infinite fuel the engine never runs out *)
     end eq_refl
   end
 ```
-`Some false` also falls back: a rejection is terminal and rare, the old comparator
-produces the `conversion_error` record the old code produces, and V5's
-`template_direct_certified_agreement_value` (ValueDriverComplete.v:78-82) is what
-guarantees the engine never contradicts the old (stated as a lemma, 2.4).  The
-engine decides acceptances only (V4's soundness); nothing else is used in the
-checker's proof.  `compatible` is discharged by the axiom
-`PCUICGuardCondition.guard_checking_correct` (already in the 40, F2).
+`fuel` is the elaborator's (`res_fuel`, §0 F4): in the executable the cyclic
+`infinite_fuel`, so a `None` is a LIMIT (FINAL.md §6), never fuel exhaustion, and the
+only fallback left is the LIMIT one.  **Rejection is final (D4, the user's decision of
+2026-10-20: a "not convertible" from the engine is final).**  Design: the call site's
+result type is weakened to a payload-free verdict,
+```
+Inductive conversion_verdict (P : Type) := ConvAccepted : P -> _ | ConvRejected : (P -> False) -> _
+```
+(TemplateAnnotationSearch.v, next to the record; `verdict_of : conversion_result P -> conversion_verdict P`
+drops the `conversion_error` record, `verdict_answer` mirrors `conversion_answer`,
+`verdict_answer (verdict_of r) = conversion_answer r` by case).  `compare_annotated`
+returns `conversion_verdict (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)`; the principal
+instance is `verdict_of ∘ isconv_term_view`; `check_inferred` matches
+`[conv|no]` exactly as it matches `[conv|error no]` today (TemplateAnnotationSearch.v:886-889,
+the error is dropped there already: `[|exact None]`); the 8 proof sites (step 3) see
+`verdict_of (isconv_term_view …)` and reduce by `cbn`/`destruct`.  Nothing else in the
+elaborator consumes `conversion_error` (only TemplateConversionOrigins.v:448 builds one,
+in another function); `conversion_result` itself (PCUICSafeConversion.v:117) is untouched,
+so no PCUICSafeConversion* rebuild.  The engine's `Some false` branch:
+`ConvRejected (fun c => VDCL.template_direct_rejection_sound_value … (eq_ind … value_compare_block_lazy … e) c)`
+(V5, ValueDriverComplete.v, `… = Some false -> ∥cumul∥ -> False`; a Prop goal, the
+squashes destruct).  Cost of D4 over the fallback variant: the verdict type + `verdict_of`
+(20 lines), the principal instance, the same 8 proof sites touched anyway, the V5 branch
+(10 lines): **≈ 0.5 day inside steps 3-4**, no extra rebuild cycle (same files).
+Alternative kept in reserve (not recommended): keep `conversion_result` at the call site
+and fall back to `isconv_term_view` on `Some false` (0 extra cost, but the engine's
+rejection is then not final and the old comparator runs on every rejection).  A third
+option, filling `conversion_error` with dummy normal forms (PCUICNormalForms.v:11), is
+rejected (a wart in extracted data).  With D4, V5's
+`template_direct_certified_agreement_value` is still what the transfer lemma of step 4
+uses (`verdict_answer (engine …) = conversion_answer (isconv_term_view …)`).
+Acceptance by V4 (`template_direct_verdict_block_lazy`), rejection by V5.
 `kernel_oracle k1 k2 := match k1, k2 with inr _, inl _ => true | _, _ => false end`
 (`Conv_oracle.dep_order` at `l2r = false`, as lazy/bench/BenchV4Block.v:390; the
-theorems hold for every oracle).  `engine_fuel : nat := N.to_nat 65536` (unary; a
-Rocq definition, no directive; the theorem holds at every fuel; F4; revisit in
-step 6).
+theorems hold for every oracle).  No engine fuel constant: the record's `nat` argument
+IS the fuel (below).
 
 The resources carry the choice: `elaboration_resources` (TemplateEnvCheck.v:232)
 and `environment_resources` (TemplateUnboundedChecker.v:23) get a field
-`res_exposure / env_exposure : forall Σ : global_env_ext, ∥ wf Σ ∥ -> annotated_head_exposure Σ`;
+`res_exposure / env_exposure : forall Σ : global_env_ext, ∥ wf Σ ∥ -> nat -> annotated_head_exposure Σ`
+(the `nat` is the fuel the engine runs at; the principal instance ignores it);
 `resources_at_fuel`/`resources_without_fuel` copy it; a smart constructor
 `principal_resources inj norm cmp guard fuel` fills it with
 `principal_head_exposure`, and `quoted_resources`/`quoted_prop_resources`
@@ -133,7 +197,7 @@ and `environment_resources` (TemplateUnboundedChecker.v:23) get a field
 field, reading `res_inj/res_norm/res_comparison_injectivity/res_guard` of `res`.
 `check_constant` (TemplateEnvCheck.v:189) takes `normalize` as a Section variable
 instead of the `Local Definition` at :48, and `template_constant_checker` (:244)
-binds it ONCE: `let normalize := res_exposure res Σ wfΣ in …` (so
+binds it ONCE: `let normalize := res_exposure res Σ wfΣ (res_fuel res) in …` (so
 `trans_global_decls` runs once per declaration, not once per use);
 TemplateIndCheck.v:428 `normalize'` likewise (once per block).  No other site
 changes: the 10 other `principal_head_exposure` users (completeness and test files)
@@ -194,10 +258,6 @@ signature is ever extracted.  The same is what makes V6a's re-extraction cheap (
   shows: thread the Template translation through `check_declarations`
   (TemplateEnvWalk.v:285-310) as an accumulator with invariant
   `trans_global_decls Σ.decls = Some declsT` (optional step 7a).
-- `engine_fuel` 65536 and `front_bound`'s `Pos.of_succ_nat` (F4): the per-`load`
-  cost and the fallback rate.  If it shows: make `closure` consume the `nat` fuel
-  by matching (`closure_bound` steps per unit, LazyFront.v:569; proofs
-  LazyFrontOk.v:369, LazyFrontTotal.v:426-441, 662-673 adapt) — optional step 7b.
 - unary numerals (F5): the `EXTRACT_INT=1` build variant of step 6 quantifies it.
 
 ### 1.4 Trusted base delta (pipeline/Driver.v header, Driver.v:1-60)
@@ -214,9 +274,11 @@ Default build, exactly one addition:
   `Lazy.Undefined` is unreachable (no cyclic value is built: the global slots are
   filled by dependency prefix).  Without it the lazy engine is extracted strict
   (correct, not lazy).
-- Not added: numerals as `int` (il2 TRUSTED (ii)); `engine_fuel` is a Rocq
-  definition; `kernel_oracle` is a Rocq definition; the `assumed_*` axioms and
-  `infinite_fuel` are unchanged (the engine never sees `infinite_fuel`).
+- Not added: numerals as `int` (il2 TRUSTED (ii)); `kernel_oracle` is a Rocq
+  definition; the `assumed_*` axioms and `infinite_fuel` are unchanged.  The header's
+  fuel sentence extends to the engine: "the checker and the value engine only consume
+  fuel by matching on it" (§0 F4's inventory is the evidence; step 1b removes the one
+  exception).
 - Measured only, behind `make EXTRACT_INT=1` (step 6): il2's numeral directives
   (BenchExtract.v:36-106) + `infinite_fuel` realised as `max_int` (the cyclic
   value is ill-typed at `int`; the theorem then applies at the literal fuel
@@ -226,11 +288,12 @@ Default build, exactly one addition:
 
 ### 1.5 Deviations from the kernel / il2 / E2, with reasons
 
-- Fallback to the old comparator on `None`/`Some false` (the kernel has none):
-  the verified driver's LIMITs (FINAL.md §6) are an incompleteness the kernel does
-  not have; the `conversion_result` type requires a refutation for a rejection;
-  keeps the accepted set and the completeness theorems' content intact.
-- Engine fuel finite and separate from `infinite_fuel` (F4).
+- Fallback to the old comparator on `None` only (the kernel has none): the
+  verified driver's LIMITs (FINAL.md §6) are an incompleteness the kernel does not
+  have; rejections are final (D4).  Keeps the accepted set and the completeness
+  theorems' content intact.
+- The front end's search budget is driven by the fuel by matching (step 1b) instead
+  of `2^30 * Pos.of_succ_nat n`: same budget, no arithmetic on fuel (F4).
 - The block over `VALUE_OPS` instead of the whole `VALUE_ENGINE` (F3): the proved
   functor is kept and `Include`d; only the extraction instance is a second
   application, tied by a reflexivity lemma.
@@ -261,6 +324,36 @@ the `Include` (clauses byte-identical: diff the clause region with `git diff -U0
 `Print Assumptions template_direct_verdict_block_lazy` and `_block_eager`: the 36 of
 FINAL.md §3 (sorted list diff empty against `template_direct_verdict_lazy`).
 
+**Step 1b — the front end consumes its fuel by matching (lazy/ only; F4).**
+LazyFront.v:565-572: delete `front_bound`; add
+```
+Fixpoint closure_iter (n : nat) (f : cstate -> cstate) (s : cstate) : cstate :=
+  let s' := iter_until cs_done f closure_bound s in
+  if cs_done s' then s' else match n with 0 => s' | S n' => closure_iter n' f s' end.
+Definition closure (n : nat) Σ Γ lvl t := … if cs_done s0 then s0 else closure_iter n (closure_step Σ Γ lvl) s0.
+```
+(`iter_until` :549 and `closure_bound` :565 unchanged; budget `2^30 * (n+1)` as before);
+`mk_lazy_prog`/`lazy_front` (:611, :632) take `n : nat`; `LazyEngine.reduce_front n := lazy_front n`
+(:29-30; comment :10, :28 and LazyEngineProofs.v:28 updated; EngineDriverM.v:15 `Local Opaque`
+loses `front_bound`).  Lemmas to re-prove, all local to the front files:
+LazyFrontFacts.v:452 `Inv_closure` and LazyFrontTotal.v:669-676 `Inv2_closure` (via a
+`closure_iter_iter : exists k, closure_iter n f s = Nat.iter k f s`, from `iter_until_iter` :280);
+LazyFrontTotal.v:657-666 `closure_done` (`closure_cost <= Pos.to_nat closure_bound * S n -> cs_done (closure n …) = true`,
+from `iter_until_done` :438 and `iter_stable`/`step_done` as today, by induction on `n`);
+LazyFrontOk.v:397-398 `closure_mono` (`n <= n'`, same statement otherwise; the done
+state is a fixpoint of `closure_step`, so every later chunk returns it), :417 `lazy_front_mono`
+(`n <= n'`), :354 `lazy_front_total` (`front_small` stated with `Pos.to_nat closure_bound * S n`),
+:427-453 `front_bound_*` deleted and `reduce_front_mono`/`reduce_front_total` restated
+on `n` directly (their users LazyEngineImpl.v:111, LazyEngineProofs.v:55,
+ValueLoadTotal.v:210, ValueOps.v:339,364, VGOps.v:363,389, VGSteps.v:203 only use
+these two statements, which keep their shape).  `vload`'s stored `vp_fuel` and
+`VGInstance.v:126,223` (`reduce_front (vp_fuel P) …`) are unchanged.
+Accept: `make -C lazy` exit 0; `grep -rn "front_bound\|of_succ_nat n\|of_succ_nat fuel" lazy/theories lazy/il2`
+empty; the inventory of §0 F4 re-run (same grep) shows no arithmetic on a fuel
+variable; `Print Assumptions template_direct_verdict_block_lazy/_eager` unchanged (36);
+the bench (step 6c) shows no change on the `load` column beyond noise (same budget).
+Estimate 0.5-1 day.
+
 **Step 2 — extraction probe of the block (lazy/ only).**
 A scratch file (not committed) `Separate Extraction BL.value_compare BE.value_compare
 LazyValueM.load EagerValueM.load` with Driver.v's five `ExtrOcaml*` libraries and the
@@ -271,8 +364,9 @@ Accept: exit 0; `grep -l "Obj.magic" extracted/ValueDriverBlock.ml extracted/Val
 dependency order succeeds (`ulimit -s unlimited`).
 
 **Step 3 — the elaborator's conversion slot (safechecker/).**
-Edits: TemplateAnnotationSearch.v:192-198 (field), :366 (`principal_head_exposure`
-fills it), :886 (`check_inferred` uses it), the soundness lemma of `check_inferred`
+Edits: TemplateAnnotationSearch.v:192-198 (field; `conversion_verdict`, `verdict_of`,
+`verdict_answer` and its agreement lemma just before it), :366 (`principal_head_exposure`
+fills it with `verdict_of ∘ isconv_term_view`), :886 (`check_inferred` uses it), the soundness lemma of `check_inferred`
 w.r.t. `annotate_check` (TemplateBidirectional.v:248-254: use `isconv_term_view_iff`
 in both directions through `conversion_result_iff`); proof sites
 TemplateGlobalApplicationCompleteness.v:82, :796; TemplateCaseIntegration.v:861;
@@ -294,17 +388,19 @@ in /tmp/claude-1000/-home-yannick-research-computation-proof-lazy-vm-compute/39b
 Statement check: `git diff safechecker/theories/TemplateExportPipeline.v` empty.
 
 **Step 4 — the engine instances (lazy/theories/ValueElaboration.v).**
-`engine_fuel`, `kernel_oracle`, `value_exposure_lazy`/`_eager` (1.1; one Section at
+`kernel_oracle`, `conversion_verdict`/`verdict_of` (in TemplateAnnotationSearch.v, step 3),
+`value_exposure_lazy`/`_eager` (1.1; one Section at
 `{cf} {Σ} (wfΣ : ∥wf Σ∥) (hInj …) (hNorm …) (hComparison …) (guards …)`; the
 `Some true` branch's proof: `destruct wfΣ, hInj, hNorm, hComparison, ht, hu, hAs`,
-then `(proj1 (template_direct_verdict_block_lazy … guard_checking_correct … e)) eq_refl`),
+then `(proj1 (template_direct_verdict_block_lazy … guard_checking_correct … e)) eq_refl`;
+the `Some false` branch by `VDCL.template_direct_rejection_sound_value`),
 `lazy_resources`, `eager_resources`, and the transfer lemma
 ```
-Lemma value_exposure_answer_lazy … : conversion_answer (compare_annotated (value_exposure_lazy …) ht hu hAs)
+Lemma value_exposure_answer_lazy … : verdict_answer (compare_annotated (value_exposure_lazy …) ht hu hAs)
                                   = conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison ht hu hAs).
 ```
 (from `template_direct_certified_agreement_value`, ValueDriverComplete.v:78, through
-`value_compare_block_lazy`; the fallback branches are reflexive).
+`value_compare_block_lazy`; the `None` branch is reflexive).
 Accept: `make -C lazy` exit 0; `Print Assumptions lazy_resources` (applied to
 `quoted_resources`): the 40 of F2, no more (the executor pastes the sorted diff);
 `Print Assumptions value_exposure_answer_lazy`: ⊆ the 36.
@@ -354,8 +450,8 @@ any row where the verified side is >1.5x slower than V1's `evalue` gets a profil
 line (`perf record` or OCaml `-p`), since it is the same block text.
 
 **Step 7 (conditional, from step 6's numbers) — 7a** thread the Template translation
-through the walk (1.3); **7b** `closure` on `nat` fuel (1.3).  Each: measured
-before/after on (a)'s table, proofs updated, or dropped with the number that says so.
+through the walk (1.3).  Measured before/after on (a)'s table, proofs updated, or
+dropped with the number that says so.
 
 **Step 8 — packet** `lazy/gates/WP-V7.md`: commits, the three tables, the assumption
 diffs (verbatim sorted lists), the trusted delta (1.4) as it ended up, LIMIT/fallback
@@ -369,7 +465,7 @@ notes, open items.  Commit everything on `lv-V7`; no push.
 - Driver.v header: Thunk is the only new directive; `grep -n "Extract" pipeline/*.v`
   shows the five `ExtrOcaml*` requires + the four Thunk lines (+ `infinite_fuel`).
 - ValueSpec.v: clauses unchanged (`git diff -U0`, only `Module Type VALUE_OPS`/`Include`).
-- `lazy/il2` unchanged (`git diff lv-final-rebased2 -- lazy/il2` empty) unless 7b.
+- `lazy/il2` unchanged (`git diff lv-final-rebased2 -- lazy/il2` empty; step 1b touches lazy/theories only).
 - No `Admitted`; no new `Axiom`/`Parameter` outside EngineSpec.v/ValueSpec.v/Driver.v's `infinite_fuel`.
 - `make test` verdicts identical across engines; the fallback is exercised (the
   rows with `none` in the bench) and the checker still accepts there.
@@ -387,20 +483,26 @@ notes, open items.  Commit everything on `lv-V7`; no push.
 - R4 Elaborator rebuild time (~20-25 min per iteration on TemplateAnnotationSearch.v):
   batch the step-3 edits, compile once.
 - R5 The engine on real exports mostly answers `None` (LIMITs: `FFix`, lets, `HCase`
-  types, FINAL.md §6) and the fallback makes `lazy` = old + overhead.  Then goal 2 is
+  types, FINAL.md §6; at infinite fuel `None` is never fuel exhaustion) and the
+  fallback makes `lazy` = old + overhead.  Then goal 2 is
   met (same theorem, flag off by default) and the numbers say what V6/V-LIMIT work
   is worth; report the fallback share by the bench's verdict column and by
   `--engine=lazy` timings vs old on each test.
-- R6 Unary `nat` in the pipeline makes the engine slower than il2 predicts (F5);
+- R6 Unary `nat` in the pipeline makes the engine slower than il2 predicts (F5;
+  `gget`'s `Pos.of_succ_nat g` per global lookup is the known one);
   the int variant quantifies it; adopting it is a trust decision (§6).
 - R7 Extracted-module name clashes in pipeline/_build (step 5 check).
+- R8 Non-termination at infinite fuel: a run that does not end gives no verdict, as
+  for the checker today (Driver.v header); the engine's loops are all fuel-matched
+  (F4) and its reductions are on typed terms under `DeepNormalizationIn`; the closure
+  search ends on an acyclic checked environment.  Same class of risk as the old path.
 
 ## 5. Estimate
 
-Step 1-2: 1 day (incl. builds).  Step 3: 1-1.5 days (mechanical but wide; one
+Step 1-2: 1 day (incl. builds); step 1b: 0.5-1 day.  Step 3 (+ D4): 1.5-2 days (mechanical but wide; one
 rebuild cycle).  Step 4-5: 1 day.  Step 6: 0.5-1 day of wall time (bench rows
 `fold200`/`rev1000` are long; BenchExtract needs `ulimit -v`, lazy/bench/Makefile:19-22).
-Step 7: 0.5-1 day each, conditional.  Total 3.5-5 executor days + review.
+Step 7a: 0.5-1 day, conditional.  Total 4.5-6 executor days + review.
 
 ## 6. Decisions for the user
 
@@ -411,10 +513,15 @@ D2. Numerals as `int` in the pipeline (il2 TRUSTED (ii)): measured in step 6(b),
 not adopted by the plan.  Adopt only on the numbers.
 D3. `trans_global_decls` per declaration (1.3) accepted for the first measurement;
 7a only if it shows.
-D4. The fallback-on-`Some false` choice (1.1): V5 is used as a lemma, not in the
-checker's code path.  If the user prefers the engine's own rejection in the code
-path, the `conversion_error` record must be filled with dummy normal forms
-(PCUICNormalForms.v:11) — a wart the plan avoids.
+D4. Rejection final (planned, per the 2026-10-20 decision): the engine's `Some false`
+is a `ConvRejected` with V5's refutation; the call site's result type is the
+payload-free `conversion_verdict` (1.1), ≈0.5 day inside steps 3-4.  **Recommended.**
+The reserve alternative (fall back to the old comparator on `Some false`, keeping
+`conversion_result` at the call site) costs nothing extra but makes rejections
+non-final.  USER CONFIRMS D4 as planned.
+D5. (Settled by the user, recorded.)  Fuel: the engine runs on the elaborator's
+`infinite_fuel`, consuming it by matching only; the front end's bound is restructured
+(step 1b); no fixed engine fuel, no fuel search on the extracted path.
 
 ## 7. Ordering with WP-V6a (δ write-back, store/cell threading, ../Rocq4All-v6a)
 
