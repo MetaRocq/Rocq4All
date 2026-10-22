@@ -26,10 +26,10 @@ Definition supports_declaration Σ kn raw : Type :=
   | Ast.Env.InductiveDecl m => supports_inductive Σ kn m
   end.
 
-Context (constant_complete : forall Σ hw raw, supports_constant Σ raw ->
-    {result & check_const Σ hw raw = Some result})
-  (inductive_complete : forall Σ hw kn raw, supports_inductive Σ kn raw ->
-    {result & check_ind Σ hw kn raw = Some result}).
+Context (constant_complete : forall Σ hw declsT htrans raw, supports_constant Σ raw ->
+    {result & check_const Σ hw declsT htrans raw = Some result})
+  (inductive_complete : forall Σ hw declsT htrans kn raw, supports_inductive Σ kn raw ->
+    {result & check_ind Σ hw declsT htrans kn raw = Some result}).
 
 Lemma declaration_readback_fresh kn raws decls
     (read : All2 (kn_decl_adaptation adapt ind_read) raws decls)
@@ -60,21 +60,21 @@ Inductive supported_declarations : Ast.Env.global_declarations -> Type :=
       supports_declaration (prefix_env univs retro decls, raw_universes_decl raw) kn raw) ->
     supported_declarations ((kn, raw) :: rest).
 
-Lemma check_declaration_complete decls hdecls kn raw
+Lemma check_declaration_complete decls hdecls declsT htrans kn raw
     (fresh : fresh_global kn decls) (universes_ok : on_udecl univs (raw_universes_decl raw))
     (supported : supports_declaration (prefix_env univs retro decls, raw_universes_decl raw) kn raw) :
   {result & check_declaration adapt ind_read ind_read_universes check_const check_ind
-    univs retro huniv decls hdecls kn raw = Some result}.
+    univs retro huniv decls hdecls declsT htrans kn raw = Some result}.
 Proof.
   unfold check_declaration.
   destruct (fresh_global_dec kn decls) as [yes|no]; [|contradiction].
   destruct (on_udecl_dec univs (raw_universes_decl raw)) as [yes_univs|no_univs]; [|contradiction].
   destruct raw as [c|m]; cbn [supports_declaration] in supported |- *.
   - destruct (constant_complete (prefix_env univs retro decls, c.(Ast.Env.cst_universes))
-      (prefix_wf univs retro huniv hdecls) c supported) as [[d hd] found]. rw found.
+      (prefix_wf univs retro huniv hdecls) declsT htrans c supported) as [[d hd] found]. rw found.
     eexists. reflexivity.
   - destruct (inductive_complete (prefix_env univs retro decls, m.(Ast.Env.ind_universes))
-      (prefix_wf univs retro huniv hdecls) kn m supported) as [[m' hm] found]. rw found.
+      (prefix_wf univs retro huniv hdecls) declsT htrans kn m supported) as [[m' hm] found]. rw found.
     eexists. reflexivity.
 Qed.
 
@@ -84,8 +84,8 @@ Theorem check_declarations_complete raws (supported : supported_declarations raw
 Proof.
   induction supported as [|kn raw rest support_tail ih universes_ok names compatible_prefixes].
   - eexists. reflexivity.
-  - destruct ih as [[decls [hdecls readback]] found_tail].
-    destruct (check_declaration_complete decls hdecls kn raw
+  - destruct ih as [[decls [[hdecls readback] [declsT htrans]]] found_tail].
+    destruct (check_declaration_complete decls hdecls declsT htrans kn raw
       (declaration_readback_fresh kn rest decls readback names)
       universes_ok (compatible_prefixes decls hdecls readback)) as [[d [hd hr]] found_head].
     cbn [check_declarations]. rw found_tail found_head. eexists. reflexivity.
@@ -99,7 +99,7 @@ Theorem check_global_env_complete raw (universes_ok : on_global_univs raw.(Ast.E
 Proof.
   unfold check_global_env.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [yes|no]; [|contradiction].
-  destruct (check_declarations_complete _ _ yes _ supported) as [[decls [hdecls readback]] found].
+  destruct (check_declarations_complete _ _ yes _ supported) as [[decls [[hdecls readback] declsT]] found].
   rw found. eexists. reflexivity.
 Qed.
 End Completeness.

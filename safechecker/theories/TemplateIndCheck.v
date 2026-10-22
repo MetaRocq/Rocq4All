@@ -900,9 +900,7 @@ End Assembly.
 (** * The inductive declaration checker the walk takes *)
 Definition template_inductive_checker {cf : checker_flags}
     (res : elaboration_resources cf) : inductive_checker block_readback :=
-  fun Σ wfΣ kn raw =>
-    check_inductive_at res wfΣ (trans_global_decls Σ.1.(PCUICEnvironment.declarations))
-      (sq (fun ds e => e)) kn raw.
+  fun Σ wfΣ declsT htrans kn raw => check_inductive_at res wfΣ declsT htrans kn raw.
 
 (** * The Template environment checker, with nothing left to supply
 

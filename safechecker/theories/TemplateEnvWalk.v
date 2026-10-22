@@ -157,6 +157,49 @@ Proof.
   - exact (hu _ _ _ h).
 Qed.
 
+(** ** The Template translation of a prefix
+
+    The walk maintains the Template translation of the declarations it has
+    checked ([declsT], WP-V7 step 3b), one [trans_global_decl] per
+    declaration, and hands it to the checkers: a comparator working on
+    Template terms (the value engines) needs it, and recomputing
+    [trans_global_decls] per declaration would be quadratic.  [None]: some
+    declaration has no translation (never on a checked environment). *)
+Definition decls_translation (decls : global_declarations)
+    (declsT : option Ast.Env.global_declarations) : Prop :=
+  forall ds, declsT = Some ds -> trans_global_decls decls = Some ds.
+
+Definition translation_of (Σ : global_env_ext) (declsT : option Ast.Env.global_declarations) : Prop :=
+  decls_translation Σ.1.(declarations) declsT.
+
+Lemma decls_translation_nil : decls_translation [] (Some []).
+Proof. intros ds [= <-]. reflexivity. Qed.
+
+(** One declaration more ([trans_global_decls] translates declaration by
+    declaration). *)
+Definition extend_translation (declsT : option Ast.Env.global_declarations)
+    (kn : kername) (d : global_decl) : option Ast.Env.global_declarations :=
+  match declsT, trans_global_decl kn d with
+  | Some ds, Some dT => Some ((kn, dT) :: ds)
+  | _, _ => None
+  end.
+
+Lemma decls_translation_extend decls declsT kn d :
+  decls_translation decls declsT ->
+  decls_translation ((kn, d) :: decls) (extend_translation declsT kn d).
+Proof.
+  intros h ds. unfold extend_translation, decls_translation, trans_global_decls in *.
+  destruct declsT as [ds0|]; [|discriminate].
+  destruct (trans_global_decl kn d) as [dT|] eqn:ed; [|discriminate].
+  intros [= <-]. cbn [List.map map_option_out fst snd]. rewrite ed. cbn [option_map].
+  rewrite (h ds0 eq_refl). reflexivity.
+Qed.
+
+Lemma translation_of_extend (Σ Σ' : global_env_ext) declsT kn d :
+  Σ'.1.(declarations) = (kn, d) :: Σ.1.(declarations) ->
+  translation_of Σ declsT -> translation_of Σ' (extend_translation declsT kn d).
+Proof. intros e h. unfold translation_of. rewrite e. exact (decls_translation_extend _ _ _ _ h). Qed.
+
 (** ** The walk
 
     The two checkers are arguments: each is given the environment the later
@@ -172,13 +215,16 @@ Context {cf : checker_flags} (adapt : Ast.term -> Ast.term -> Type).
     propositions.  That is what the walk needs: the certificate it builds for
     one prefix is the certificate it passes to the next check. *)
 Definition constant_checker : Type :=
-  forall (Σ : global_env_ext), ∥ wf Σ ∥ -> forall raw : Ast.Env.constant_body,
+  forall (Σ : global_env_ext), ∥ wf Σ ∥ ->
+  forall declsT : option Ast.Env.global_declarations, ∥ translation_of Σ declsT ∥ ->
+  forall raw : Ast.Env.constant_body,
     option (∑ d : constant_body,
       ∥ on_constant_decl (lift_typing typing) Σ d *
       constant_adaptation adapt raw (trans_constant_body d) ∥).
 
 Definition inductive_checker (ind_read : inductive_readback) : Type :=
   forall (Σ : global_env_ext), ∥ wf Σ ∥ ->
+  forall declsT : option Ast.Env.global_declarations, ∥ translation_of Σ declsT ∥ ->
   forall (kn : kername) (raw : Ast.Env.mutual_inductive_body),
     option (∑ m : mutual_inductive_body,
       ∥ on_inductive (lift_typing typing) Σ kn m * ind_read kn raw m ∥).
@@ -201,16 +247,19 @@ Definition kn_decl_adaptation (kraw : kername * Ast.Env.global_decl)
     (kd : kername * global_decl) : Type :=
   (kraw.1 = kd.1) /\ ∥ checked_decl_adaptation adapt ind_read kd.1 kraw.2 kd.2 ∥.
 
+(** With the Template translation of the checked declarations (step 3b). *)
 Definition checked_declarations (raws : Ast.Env.global_declarations) : Type :=
   ∑ decls : global_declarations,
-    ∥ on_global_decls (lift_typing typing) univs retro decls ∥ *
-    All2 kn_decl_adaptation raws decls.
+    (∥ on_global_decls (lift_typing typing) univs retro decls ∥ *
+     All2 kn_decl_adaptation raws decls) *
+    ∑ declsT : option Ast.Env.global_declarations, ∥ decls_translation decls declsT ∥.
 
 (** One declaration.  Its universe declaration is the input's, which is what
     lets the environment be formed first; [checked_decl_universes] then says
     the checked declaration carries that same one. *)
 Definition check_declaration (decls : global_declarations)
     (hdecls : ∥ on_global_decls (lift_typing typing) univs retro decls ∥)
+    (declsT : option Ast.Env.global_declarations) (htrans : ∥ decls_translation decls declsT ∥)
     (kn : kername) (raw : Ast.Env.global_decl) :
   option (∑ d : global_decl,
     ∥ on_global_decls_data (lift_typing typing) univs retro decls kn d ∥ /\
@@ -221,7 +270,7 @@ Proof.
   pose (Σ := (prefix_env decls, raw_universes_decl raw) : global_env_ext).
   pose proof (wfΣ := prefix_wf hdecls : ∥ wf Σ ∥).
   destruct raw as [rawc|rawm].
-  - destruct (check_const Σ wfΣ rawc) as [[d hpf]|]; [|exact None].
+  - destruct (check_const Σ wfΣ declsT htrans rawc) as [[d hpf]|]; [|exact None].
     assert (hread : ∥ checked_decl_adaptation adapt ind_read kn
       (Ast.Env.ConstantDecl rawc) (ConstantDecl d) ∥) by exact (map_squash snd hpf).
     refine (Some (existT _ (ConstantDecl d) (conj _ hread))).
@@ -235,7 +284,7 @@ Proof.
         (hread' : checked_decl_adaptation adapt ind_read kn
           (Ast.Env.ConstantDecl rawc) (ConstantDecl d))).
       exact hd.
-  - destruct (check_ind Σ wfΣ kn rawm) as [[m hpf]|]; [|exact None].
+  - destruct (check_ind Σ wfΣ declsT htrans kn rawm) as [[m hpf]|]; [|exact None].
     assert (hread : ∥ checked_decl_adaptation adapt ind_read kn
       (Ast.Env.InductiveDecl rawm) (InductiveDecl m) ∥) by exact (map_squash snd hpf).
     refine (Some (existT _ (InductiveDecl m) (conj _ hread))).
@@ -255,12 +304,15 @@ Fixpoint check_declarations (raws : Ast.Env.global_declarations) :
   option (checked_declarations raws).
 Proof.
   destruct raws as [|[kn raw] rest].
-  - refine (Some (existT _ [] (_, All2_nil))). apply sq. constructor.
-  - destruct (check_declarations rest) as [[decls [hdecls readback]]|];
+  - refine (Some (existT _ [] ((_, All2_nil), existT _ (Some []) (sq decls_translation_nil)))).
+    apply sq. constructor.
+  - destruct (check_declarations rest) as [[decls [[hdecls readback] [declsT htrans]]]|];
       [|exact None].
-    destruct (check_declaration decls hdecls kn raw) as [[d [hdata hread]]|];
+    destruct (check_declaration decls hdecls declsT htrans kn raw) as [[d [hdata hread]]|];
       [|exact None].
-    refine (Some (existT _ ((kn, d) :: decls) (_, _))).
+    refine (Some (existT _ ((kn, d) :: decls) ((_, _),
+      existT _ (extend_translation declsT kn d)
+        (map_squash (decls_translation_extend decls declsT kn d) htrans)))).
     + destruct hdecls as [hdecls0]. destruct hdata as [hdata0].
       apply sq. constructor; [exact hdecls0|exact hdata0].
     + constructor; [|exact readback]. split; [reflexivity|exact hread].
@@ -294,7 +346,7 @@ Proof.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [huniv|_]; [|exact None].
   destruct (check_declarations adapt ind_read ind_read_universes check_const
     check_ind raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) huniv
-    raw.(Ast.Env.declarations)) as [[decls [hdecls readback]]|]; [|exact None].
+    raw.(Ast.Env.declarations)) as [[decls [[hdecls readback] _]]|]; [|exact None].
   refine (Some (existT _ (prefix_env raw.(Ast.Env.universes)
     raw.(Ast.Env.retroknowledge) decls) _)).
   split; [split; [split|]|].

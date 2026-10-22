@@ -114,7 +114,7 @@ Proof.
   change (Nat.max (recovery_constant_depth raw) (recovery_constant_prefix_depth raws) <= lower) in low.
   change (Nat.max (recovery_constant_depth raw) (recovery_constant_prefix_depth raws) <= upper) in up.
   cbn [check_declarations]. rw (ih ltac:(lia) ltac:(lia)).
-  destruct (check_declarations _ _ _ _ upper_ind _ _ _ raws) as [[decls [checked readback]]|];
+  destruct (check_declarations _ _ _ _ upper_ind _ _ _ raws) as [[decls [[checked readback] [declsT htrans]]]|];
     [|reflexivity].
   unfold check_declaration.
   destruct fresh_global_dec; [|reflexivity].

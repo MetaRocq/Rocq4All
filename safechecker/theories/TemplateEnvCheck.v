@@ -231,32 +231,6 @@ End Elaborate.
     exists. The remaining resources provide normalization, type injectivity,
     and declarative comparison injectivity. Certified comparison completeness
     follows from these through [joint_steps_certified_neutral_app]. *)
-(** [declsT] is the Template translation of the environment's declarations,
-    when it exists: what a comparator working on Template terms (the value
-    engines, WP-V7) needs.  The walk computes it once per declaration. *)
-Definition translation_of (Σ : global_env_ext) (declsT : option Ast.Env.global_declarations) : Prop :=
-  forall ds, declsT = Some ds -> trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some ds.
-
-(** One declaration more ([trans_global_decls] translates declaration by
-    declaration). *)
-Definition extend_translation (declsT : option Ast.Env.global_declarations)
-    (kn : kername) (d : global_decl) : option Ast.Env.global_declarations :=
-  match declsT, trans_global_decl kn d with
-  | Some ds, Some dT => Some ((kn, dT) :: ds)
-  | _, _ => None
-  end.
-
-Lemma translation_of_extend (Σ Σ' : global_env_ext) declsT kn d :
-  Σ'.1.(PCUICEnvironment.declarations) = (kn, d) :: Σ.1.(PCUICEnvironment.declarations) ->
-  translation_of Σ declsT -> translation_of Σ' (extend_translation declsT kn d).
-Proof.
-  intros e h ds. unfold extend_translation, translation_of, trans_global_decls in *. rewrite e.
-  destruct declsT as [ds0|]; [|discriminate].
-  destruct (trans_global_decl kn d) as [dT|] eqn:ed; [|discriminate].
-  intros [= <-]. cbn [List.map map_option_out fst snd]. rewrite ed. cbn [option_map].
-  rewrite (h ds0 eq_refl). reflexivity.
-Qed.
-
 (** A comparator for every environment, as the elaborator's resources carry
     it.  Like [res_guard], it is a decision: its answer is determined. *)
 Definition environment_comparator {cf : checker_flags} : Type :=
@@ -304,12 +278,12 @@ Definition res_exposure {cf : checker_flags} (res : elaboration_resources cf)
     (res_comparison_injectivity res Σ wfΣ) (res_compare res Σ wfΣ declsT htrans).
 
 (** The constant checker the walk asks for.  The engine is bound once per
-    declaration. *)
+    declaration, to the walk's Template translation of the environment
+    ([declsT], WP-V7 step 3b: never recomputed). *)
 Definition template_constant_checker {cf : checker_flags}
     (res : elaboration_resources cf) : constant_checker template_adaptation :=
-  fun Σ wfΣ raw =>
-    let declsT := trans_global_decls Σ.1.(PCUICEnvironment.declarations) in
-    let normalize := res_exposure res Σ wfΣ declsT (sq (fun ds e => e)) in
+  fun Σ wfΣ declsT htrans raw =>
+    let normalize := res_exposure res Σ wfΣ declsT htrans in
     check_constant wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
       (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) normalize
       (res_fuel res) raw.
