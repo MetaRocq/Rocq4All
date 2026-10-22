@@ -36,7 +36,7 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import ValueOrigin ValueRep VGNbDefs.
-From MetaRocq.Lazy Require VGNbRed.
+From MetaRocq.Lazy Require VGNbRed ValueDeclCache.
 From MetaRocq.Lazy Require Red1aRename Red1aCtx Normalization.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 
@@ -53,6 +53,18 @@ Definition vlink (F : ILRed.flags) (n : nat) (P : LazyFront.lazy_prog) : ILLazyM
     [Thunk]: each constant's δ-on weak head is computed at its first use
     and shared by every later [unfold1] — the kernel's [ref_value_cache],
     il2's [g_val]).  [vp_Gon_eq] (erased) pins it to its definition. *)
+(** WP-KP item 2: the suspension of a closed code at the machine flags
+    on a link table; the declaration cache's shared suspensions
+    ([ValueDeclCache]) are these, on the program's own table. *)
+Definition vsusp0 (F : ILRed.flags) (mr : ILMachine.mreadings) (n : nat) (G : ILLazyMachine.gtab) (c : IL.il)
+  : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, c, []) (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf F mr n G c [])).
+
+(** WP-KP item 2: [vp_dc], the declaration cache (per constructor entry
+    and atom: the declaration, the declared telescopes and the codes of
+    the declared terms, [ValueDeclCache.dc_build]), built at [load] as one
+    unforced suspension per entry, pinned by [vp_dc_eq] (erased), as
+    [vp_Gon]. *)
 Record vprog : Type := mkvprog' {
   vp_P     : LazyFront.lazy_prog;
   vp_decls : Ast.Env.global_declarations;
@@ -63,7 +75,11 @@ Record vprog : Type := mkvprog' {
   vp_Gon   : ILLazyMachine.gtab;
   vp_Gon_eq : vp_Gon = vlink (LazyFront.lp_F vp_P) vp_fuel vp_P;
   vp_G     : ILLazyMachine.gtab;
-  vp_G_eq  : vp_G = vlink (if vp_delta then LazyFront.lp_F vp_P else ValueOrigin.nodelta (LazyFront.lp_F vp_P)) vp_fuel vp_P
+  vp_G_eq  : vp_G = vlink (if vp_delta then LazyFront.lp_F vp_P else ValueOrigin.nodelta (LazyFront.lp_F vp_P)) vp_fuel vp_P;
+  vp_dc    : ValueDeclCache.dcache;
+  vp_dc_eq : vp_dc = ValueDeclCache.dc_build vp_decls vp_P
+               (vsusp0 (if vp_delta then LazyFront.lp_F vp_P else ValueOrigin.nodelta (LazyFront.lp_F vp_P))
+                  (LazyFront.lp_mr vp_P) vp_fuel vp_G)
 }.
 
 (** WP-V7 fix 3: [vp_G], the link table at the machine flags ([vF], below),
@@ -74,7 +90,10 @@ Record vprog : Type := mkvprog' {
     [ref_value_cache]), where each operation used to link a fresh table.
     [vp_G_eq] (erased) pins it ([vp_G_vF]). *)
 Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl
-  (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0) eq_refl).
+  (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0) eq_refl
+  (ValueDeclCache.dc_build d P0
+     (vsusp0 (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) (LazyFront.lp_mr P0) n
+        (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0))) eq_refl).
 
 (** The machine flags of a program: the source program's flags, δ off
     when [vp_delta] is false. *)

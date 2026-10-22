@@ -16,9 +16,15 @@
     ([vhandle_spine]: the head is [hhead] of the handle), so equal handles
     give equal heads ([vdecl_handle]).
 
-    Step 1 (this text): every view is computed from the term-level
-    declarations ([template_lookup] etc.) at each call; step 2 replaces
-    the computation by the program's cache, with the same values. *)
+    The views are read from the program's declaration cache [vp_dc]
+    ([ValueDeclCache]: one suspension per table entry, built at [load],
+    forced on first use; [dentry_of_eq]: its entry is [mk_entry], the
+    term-level computation), so per constructor layer the driver pays a
+    walk to the entry and an array read instead of a scan of the
+    declarations, a telescope rebuilt and its types translated.  A
+    declared term's cached code is used when the environment has the
+    length it was translated at ([dc_use]); otherwise [vinject] runs
+    ([dc_use_mk]: both answer the same). *)
 
 From Stdlib Require Import List Arith Lia.
 From MetaRocq.Utils Require Import utils.
@@ -28,14 +34,13 @@ From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.SafeChecker Require TemplateConversion.
 From IL2 Require IL ILRed ILLazyMachine.
 From MetaRocq.Lazy Require Import ValueSpec.
-From MetaRocq.Lazy Require LazyFront VGInstance VGView VGInject.
+From MetaRocq.Lazy Require LazyFront LazyFrontFacts ValueDepth VGInstance VGView VGInject.
+From MetaRocq.Lazy Require Import ValueDeclCache.
 Import ILLazyMachine VGInstance.
 
 Set Default Goal Selector "!".
 
 (** ** 1. Handles *)
-
-Inductive hdl : Type := HdCtor (r : nat) | HdAtom (g : nat).
 
 Definition hnum (h : hdl) : nat := match h with HdCtor r => 2 * r | HdAtom g => S (2 * g) end.
 
@@ -134,108 +139,113 @@ End Handle.
 
 (** ** 2. The operations *)
 
+(** The program's suspension of a closed code (the cache's [susp]). *)
+Definition dsusp (P : vprog) (c : IL.il) : tvalue := VGView.vsusp P c [].
+
+Definition dentry_of (P : vprog) (h : hdl) : dentry :=
+  dc_entry (vp_dc P) (mk_entry (vp_decls P) (vp_P P) (dsusp P)) h.
+
+Lemma dentry_of_eq P h : dentry_of P h = mk_entry (vp_decls P) (vp_P P) (dsusp P) h.
+Proof. unfold dentry_of. rewrite (vp_dc_eq P). exact (dc_entry_build _ _ _ h). Qed.
+
+(** A cached code at use: the shared suspension for an empty
+    environment, the code over [env] at the length it was translated at,
+    [vinject] otherwise. *)
+Definition dc_use (P : vprog) (dc : dcode) (d : nat) (env : list tvalue) : option tvalue :=
+  let '(t, oc) := dc in
+  match oc with
+  | Some (k, c, s) =>
+      if Nat.eqb #|env| k then Some (match env with [] => s | _ => VGView.vsusp P c env end)
+      else VGInject.vinject P d env t
+  | None => VGInject.vinject P d env t
+  end.
+
 Definition vlookup (P : vprog) (c : kername) : option Ast.Env.global_decl :=
-  TemplateConversion.template_lookup (vp_decls P) c.
+  dc_lookup (vp_dc P) (vp_decls P) c.
 
 Definition vdecl_of (P : vprog) (w : tvalue) : option (nat * Ast.Env.global_decl) :=
   match vhandle P w with
-  | Some h =>
-      match head_name (hhead P h) with
-      | Some c => option_map (fun D => (hnum h, D)) (vlookup P c)
-      | None => None
-      end
+  | Some h => option_map (fun D => (hnum h, D)) (de_decl (dentry_of P h))
   | None => None
   end.
 
-(** The head a declaration reference names (through its value's handle). *)
-Definition dhead (P : vprog) (w : tvalue) : option (vhead tvalue) :=
-  option_map (hhead P) (vhandle P w).
-
 Definition vtele (P : vprog) (r : dref tvalue) : option Ast.Env.context :=
   match r with
-  | DCtor w =>
-      match dhead P w with
-      | Some (HConstruct i k u) =>
-          option_map (fun '(md, cd) => TemplateConversion.template_constructor_telescope i u md cd)
-            (TemplateConversion.template_constructor (vp_decls P) i k)
-      | _ => None
-      end
-  | DInd w =>
-      match dhead P w with
-      | Some (HInd i u) =>
-          option_map (fun '(md, id) => TemplateConversion.template_inductive_telescope u md id)
-            (TemplateConversion.template_inductive (vp_decls P) i)
-      | _ => None
-      end
-  | DRec w =>
-      match dhead P w with
-      | Some (HInd i u) =>
-          match TemplateConversion.template_inductive (vp_decls P) i with
-          | Some (md, id) => option_map (fun cd => TemplateConversion.template_constructor_telescope i u md cd)
-              (nth_error id.(Ast.Env.ind_ctors) 0)
-          | None => None
-          end
-      | _ => None
-      end
+  | DCtor w => match vhandle P w with Some (HdCtor _ as h) => option_map fst (de_tel (dentry_of P h)) | _ => None end
+  | DInd w => match vhandle P w with Some (HdAtom _ as h) => option_map fst (de_tel (dentry_of P h)) | _ => None end
+  | DRec w => match vhandle P w with Some (HdAtom _ as h) => option_map fst (de_rec (dentry_of P h)) | _ => None end
   | DConstTy _ | DProjTy _ _ => None
   end.
 
-Definition vdinject (P : vprog) (r : dref tvalue) (j d : nat) (env : list tvalue) : option tvalue :=
+Definition dcodes_at (cs : option (Ast.Env.context * list dcode)) (j : nat) : option dcode :=
+  match cs with Some (_, l) => nth_error l j | None => None end.
+
+Definition vdcode (P : vprog) (r : dref tvalue) (j : nat) : option dcode :=
   match r with
+  | DCtor w => match vhandle P w with Some (HdCtor _ as h) => dcodes_at (de_tel (dentry_of P h)) j | _ => None end
+  | DInd w => match vhandle P w with Some (HdAtom _ as h) => dcodes_at (de_tel (dentry_of P h)) j | _ => None end
+  | DRec w => match vhandle P w with Some (HdAtom _ as h) => dcodes_at (de_rec (dentry_of P h)) j | _ => None end
   | DConstTy w =>
-      match dhead P w, j with
-      | Some (HConst c u), 0 =>
-          match TemplateConversion.template_lookup (vp_decls P) c with
-          | Some (Ast.Env.ConstantDecl cb) => VGInject.vinject P d env (subst_instance u cb.(Ast.Env.cst_type))
-          | _ => None
-          end
-      | _, _ => None
-      end
+      match vhandle P w, j with Some (HdAtom _ as h), 0 => de_ty (dentry_of P h) | _, _ => None end
   | DProjTy w p =>
-      match dhead P w, j with
-      | Some (HInd i u), 0 =>
-          match TemplateConversion.template_inductive (vp_decls P) i with
-          | Some (md, id) =>
-              match nth_error id.(Ast.Env.ind_projs) p with
-              | Some pd => VGInject.vinject P d env (subst_instance u pd.(Ast.Env.proj_type))
-              | None => None
-              end
-          | None => None
-          end
-      | _, _ => None
-      end
-  | _ =>
-      match vtele P r with
-      | Some tel =>
-          match nth_error tel j with
-          | Some decl => VGInject.vinject P d env (decl_term decl)
-          | None => None
-          end
-      | None => None
-      end
+      match vhandle P w, j with Some (HdAtom _ as h), 0 => nth_error (de_projs (dentry_of P h)) p | _, _ => None end
   end.
 
-(** ** 3. The clauses *)
+Definition vdinject (P : vprog) (r : dref tvalue) (j d : nat) (env : list tvalue) : option tvalue :=
+  match vdcode P r j with Some dc => dc_use P dc d env | None => None end.
+
+(** ** 3. The cached code is [vinject]'s *)
+
+Lemma memb0_at Ls k l : memb0 Ls l = true -> VGInject.memb_at Ls k l = true.
+Proof. destruct l as [a| | | | |]; [destruct a|..]; cbn; try discriminate; exact id. Qed.
+
+Lemma dc_use_mk P k t d env :
+  dc_use P (dc_mk (vp_decls P) (vp_P P) (dsusp P) k t) d env = VGInject.vinject P d env t.
+Proof.
+  unfold dc_mk. destruct (forallb _ _) eqn:Hm; [|reflexivity].
+  set (c := LazyFront.trans_at _ _ _ _ k t).
+  destruct (IL.iclosed k c && IL.ifix_ok c) eqn:Hc; [|reflexivity]. cbn [dc_use].
+  destruct (Nat.eqb_spec #|env| k) as [Ek|]; [|reflexivity]. subst k.
+  assert (Ec : VGInject.icode P d #|env| t = c).
+  { unfold VGInject.icode, vtbd, c. apply tr_nohyp_agree; [apply ValueDepth.tb_at_agree2|].
+    rewrite forallb_forall in Hm. apply Forall_forall. intros l Hl. exact (memb0_NH _ _ (Hm l Hl)). }
+  unfold VGInject.vinject. rewrite Ec.
+  replace (forallb _ _) with true.
+  2:{ symmetry. rewrite forallb_forall in Hm |- *. intros l Hl. apply memb0_at. exact (Hm l Hl). }
+  cbn [andb]. rewrite Hc. destruct env; reflexivity.
+Qed.
+
+Lemma dc_use_tel P tel j decl d env : nth_error tel j = Some decl ->
+  match nth_error (dc_tel (vp_decls P) (vp_P P) (dsusp P) tel) j with
+  | Some dc => dc_use P dc d env | None => None end = VGInject.vinject P d env (decl_term decl).
+Proof.
+  intros E. unfold dc_tel. rewrite nth_error_mapi, E. cbn. apply dc_use_mk.
+Qed.
+
+(** ** 4. The clauses *)
 
 Section Clauses.
 Context {declarations : Ast.Env.global_declarations}.
 
 Local Ltac decls := match goal with H : vctx_ok _ _ _ |- _ => destruct H as (<- & _) end.
 
-Lemma dhead_view P w h K c : VGView.vview P w = (h, K) -> head_name h = Some c -> dhead P w = Some h.
+Lemma de_decl_mk P h c : head_name (hhead P h) = Some c ->
+  de_decl (mk_entry (vp_decls P) (vp_P P) (dsusp P) h) = TemplateConversion.template_lookup (vp_decls P) c.
 Proof.
-  intros E Hn. destruct (vhandle_named P w h K c E Hn) as (hd & Ehd & ->). unfold dhead. rewrite Ehd. reflexivity.
+  destruct h as [r|g]; cbn [hhead mk_entry].
+  - destruct (LazyFront.tb_ctor_of _ r) as [[i k] u]. cbn. intros [= <-]. reflexivity.
+  - destruct (LazyFront.tb_atom_of _ g); cbn; try discriminate; intros [= <-]; reflexivity.
 Qed.
 
 Lemma vlookup_eq P Γ c : vctx_ok declarations P Γ ->
   vlookup P c = TemplateConversion.template_lookup declarations c.
-Proof. intros Hc. decls. reflexivity. Qed.
+Proof. intros Hc. decls. unfold vlookup. rewrite (vp_dc_eq P). apply dc_lookup_build. Qed.
 
 Lemma vdecl_of_eq P Γ w h K c : vctx_ok declarations P Γ -> VGView.vview P w = (h, K) -> head_name h = Some c ->
   exists r, vdecl_of P w = option_map (fun D => (r, D)) (TemplateConversion.template_lookup declarations c).
 Proof.
   intros Hc E Hn. decls. destruct (vhandle_named P w h K c E Hn) as (hd & Ehd & ->).
-  exists (hnum hd). unfold vdecl_of. rewrite Ehd, Hn. reflexivity.
+  exists (hnum hd). unfold vdecl_of. rewrite Ehd, dentry_of_eq, (de_decl_mk P hd c Hn). reflexivity.
 Qed.
 
 Lemma vdecl_handle P v w h K h' K' r D D' k k' :
@@ -246,23 +256,49 @@ Proof.
   intros E E' Hv Hw Hk Hk'. unfold vdecl_of in Hv, Hw.
   pose proof (vhandle_view P v h K E) as H1. pose proof (vhandle_view P w h' K' E') as H2.
   destruct (vhandle P v) as [hd|]; [|discriminate]. destruct (vhandle P w) as [hd'|]; [|discriminate].
-  destruct (head_name (hhead P hd)); [|discriminate]. destruct (head_name (hhead P hd')); [|discriminate].
-  destruct (vlookup P k0), (vlookup P k1); cbn in Hv, Hw; try discriminate.
+  destruct (de_decl (dentry_of P hd)), (de_decl (dentry_of P hd')); cbn in Hv, Hw; try discriminate.
   injection Hv as <- _. injection Hw as Ehn _. apply hnum_inj in Ehn. subst. congruence.
 Qed.
+
+(** The handle of a value whose view has a constructor / an inductive head. *)
+Lemma handle_ctor P w i k u K : VGView.vview P w = (HConstruct i k u, K) ->
+  exists r, vhandle P w = Some (HdCtor r) /\ LazyFront.tb_ctor_of (LazyFront.lp_tb (vp_P P)) r = (i, k, u).
+Proof.
+  intros E. destruct (vhandle_named P w _ K (inductive_mind i) E eq_refl) as ([r|g] & Ehd & Eh); cbn in Eh.
+  - exists r. split; [exact Ehd|]. destruct (LazyFront.tb_ctor_of _ r) as [[i' k'] u']. congruence.
+  - destruct (LazyFront.tb_atom_of _ g); discriminate.
+Qed.
+
+Lemma handle_atom P w h K c : VGView.vview P w = (h, K) -> head_name h = Some c ->
+  (forall i k u, h <> HConstruct i k u) ->
+  exists g, vhandle P w = Some (HdAtom g) /\ h = hhead P (HdAtom g).
+Proof.
+  intros E Hn Hnc. destruct (vhandle_named P w _ K c E Hn) as ([r|g] & Ehd & Eh).
+  - exfalso. cbn in Eh. destruct (LazyFront.tb_ctor_of _ r) as [[i k] u]. exact (Hnc i k u Eh).
+  - eauto.
+Qed.
+
+Local Ltac atom_case E :=
+  let g := fresh "g" in let Ehd := fresh "Ehd" in let Eh := fresh "Eh" in
+  destruct (handle_atom _ _ _ _ _ E eq_refl ltac:(intros ? ? ? ?; discriminate)) as (g & Ehd & Eh);
+  cbn [hhead] in Eh; destruct (LazyFront.tb_atom_of _ g) eqn:Ea; try discriminate; injection Eh as <- <-.
 
 Lemma vtele_ctor P Γ w i k u K : vctx_ok declarations P Γ -> VGView.vview P w = (HConstruct i k u, K) ->
   vtele P (DCtor w) = option_map (fun '(md, cd) => TemplateConversion.template_constructor_telescope i u md cd)
     (TemplateConversion.template_constructor declarations i k).
 Proof.
-  intros Hc E. decls. cbn [vtele]. rewrite (dhead_view P w _ K (inductive_mind i) E eq_refl). reflexivity.
+  intros Hc E. decls. destruct (handle_ctor P w i k u K E) as (r & Ehd & Er).
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Er. cbn [de_tel].
+  destruct (TemplateConversion.template_constructor _ i k) as [[md cd]|]; reflexivity.
 Qed.
 
 Lemma vtele_ind P Γ w i u K : vctx_ok declarations P Γ -> VGView.vview P w = (HInd i u, K) ->
   vtele P (DInd w) = option_map (fun '(md, id) => TemplateConversion.template_inductive_telescope u md id)
     (TemplateConversion.template_inductive declarations i).
 Proof.
-  intros Hc E. decls. cbn [vtele]. rewrite (dhead_view P w _ K (inductive_mind i) E eq_refl). reflexivity.
+  intros Hc E. decls. atom_case E.
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_tel].
+  destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; reflexivity.
 Qed.
 
 Lemma vtele_rec P Γ w i u K : vctx_ok declarations P Γ -> VGView.vview P w = (HInd i u, K) ->
@@ -273,22 +309,35 @@ Lemma vtele_rec P Γ w i u K : vctx_ok declarations P Γ -> VGView.vview P w = (
     | None => None
     end.
 Proof.
-  intros Hc E. decls. cbn [vtele]. rewrite (dhead_view P w _ K (inductive_mind i) E eq_refl). reflexivity.
+  intros Hc E. decls. atom_case E.
+  cbn [vtele]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_rec].
+  destruct (TemplateConversion.template_inductive _ i) as [[md id]|]; [|reflexivity].
+  destruct (nth_error id.(Ast.Env.ind_ctors) 0); reflexivity.
 Qed.
 
 Lemma vdinject_tele P r tel j decl d env :
   vtele P r = Some tel -> nth_error tel j = Some decl ->
   vdinject P r j d env = VGInject.vinject P d env (decl_term decl).
 Proof.
-  intros Et Ej. destruct r as [w|w|w|w|w p]; [| | |discriminate|discriminate];
-    unfold vdinject; rewrite Et, Ej; reflexivity.
+  intros Et Ej. unfold vdinject.
+  destruct r as [w|w|w|w|w p]; cbn [vtele] in Et; cbn [vdcode]; try discriminate;
+    (destruct (vhandle P w) as [[r|g]|]; try discriminate);
+    rewrite dentry_of_eq in Et |- *.
+  - destruct (de_tel _) as [[tel' cs]|] eqn:Ed; cbn in Et; [|discriminate]. injection Et as ->.
+    apply de_tel_codes in Ed. subst cs. exact (dc_use_tel P tel j decl d env Ej).
+  - destruct (de_tel _) as [[tel' cs]|] eqn:Ed; cbn in Et; [|discriminate]. injection Et as ->.
+    apply de_tel_codes in Ed. subst cs. exact (dc_use_tel P tel j decl d env Ej).
+  - destruct (de_rec _) as [[tel' cs]|] eqn:Ed; cbn in Et; [|discriminate]. injection Et as ->.
+    apply de_rec_codes in Ed. subst cs. exact (dc_use_tel P tel j decl d env Ej).
 Qed.
 
 Lemma vdinject_const P Γ w c u K cb d env : vctx_ok declarations P Γ -> VGView.vview P w = (HConst c u, K) ->
   TemplateConversion.template_lookup declarations c = Some (Ast.Env.ConstantDecl cb) ->
   vdinject P (DConstTy w) 0 d env = VGInject.vinject P d env (subst_instance u cb.(Ast.Env.cst_type)).
 Proof.
-  intros Hc E El. decls. cbn [vdinject]. rewrite (dhead_view P w _ K c E eq_refl), El. reflexivity.
+  intros Hc E El. decls. atom_case E.
+  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_ty].
+  rewrite El. apply dc_use_mk.
 Qed.
 
 Lemma vdinject_proj P Γ w i u K md id p pd d env : vctx_ok declarations P Γ -> VGView.vview P w = (HInd i u, K) ->
@@ -296,8 +345,9 @@ Lemma vdinject_proj P Γ w i u K md id p pd d env : vctx_ok declarations P Γ ->
   nth_error id.(Ast.Env.ind_projs) p = Some pd ->
   vdinject P (DProjTy w p) 0 d env = VGInject.vinject P d env (subst_instance u pd.(Ast.Env.proj_type)).
 Proof.
-  intros Hc E Ei Ep. decls. cbn [vdinject]. rewrite (dhead_view P w _ K (inductive_mind i) E eq_refl), Ei, Ep.
-  reflexivity.
+  intros Hc E Ei Ep. decls. atom_case E.
+  unfold vdinject. cbn [vdcode]. rewrite Ehd, dentry_of_eq. cbn [mk_entry]. rewrite Ea. cbn [de_projs].
+  rewrite Ei, nth_error_map, Ep. cbn. apply dc_use_mk.
 Qed.
 
 End Clauses.

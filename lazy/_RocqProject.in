@@ -133,3 +133,4 @@ theories/ValueElaboration.v
 theories/ValueEngineView.v
 theories/ValueDecl.v
 theories/VGDecl.v
+theories/ValueDeclCache.v
