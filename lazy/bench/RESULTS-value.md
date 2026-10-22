@@ -336,12 +336,13 @@ ms.  Raw: `results/v6a-s0.tsv`.
 **Decision (D2, rule of the plan §0: β iff α is more than 2x slower than
 `evalue-on` on any of D_pfilter, E2_tauto, fact8, B3_search_free): β.**
 α (`evalue-offz`) / `evalue-on`: D_pfilter 1.06x, E2_tauto 11.18x, fact8
-4.11x, B3_search_free 43.2 s vs 6.5 ms and answers `None` (a defect of the
-prototype zipper not chased further since α is rejected either way).  The
-δ-off loop is slow not for the driver round trip but for the flags: what
-a δ-off run builds (thunks, case scrutinees) stays δ-blocked and every
-such accumulator is unfolded again, frame by frame, at each later use
-(open_add 3.6x, share_beta 3.1x as well).
+4.11x, B3_search_free 43.2 s vs 6.5 ms.  **Caveat:** `evalue-offz` has a
+known defect (B3 answers `None` after 43 s, not chased); the E2/fact8
+ratios from the same code are an upper bound on α, not a measurement of a
+correct α (D_pfilter's 1.06x shows a zipper can recover).  β stands on the
+kernel's/il2's letter (δ-on full weak head), the plan's default, and
+`offloop` ≈ `evalue`.  open_add's `eager/best lazy` 0.56x is not a ratio of
+two decisions (eager answers `none`).
 
 Also recorded: `evalue-onloop` vs `evalue-on` is 0.98x–1.11x (the δ-on run
 almost never stops at a δ-off thunk it could step at once: the internal

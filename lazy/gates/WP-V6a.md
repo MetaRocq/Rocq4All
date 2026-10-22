@@ -78,17 +78,24 @@ frame zipper.
 | church_exp | 3121.669 | 61.859 | 53.400 | 59.659 | 60.304 | 60.893 | 60.885 | 1.02x | 1.02x | 1.01x | 0.90x | true / true / true / true / true / true / true |
 | dead_arg | 0.005 | 0.056 | 0.051 | 0.054 | 0.060 | 0.059 | 0.059 | 1.09x | 1.09x | 1.11x | 0.94x | true / true / true / true / true / true / true |
 | shared_let | 1009.843 | 56.542 | 50.942 | 54.765 | 54.696 | 53.765 | 54.941 | 1.00x | 0.98x | 1.00x | 0.95x | true / true / true / true / true / true / true |
-| open_add | 384.252 | 48.199 | 6.538 | 11.625 | 11.575 | 46.754 | 42.147 | 3.63x | 4.02x | 1.00x | 0.56x | true / true / none / true / true / true / true |
+| open_add | 384.252 | 48.199 | 6.538 | 11.625 | 11.575 | 46.754 | 42.147 | 3.63x | 4.02x | 1.00x | — | true / true / none / true / true / true / true |
 | mr_string_of_nat | 205.325 | 92.707 | 4.615 | 4.885 | 5.425 | 91.527 | 3.309 | 0.68x | 18.74x | 1.11x | 1.39x | true / true / true / true / true / true / true |
 | fact8 | 4839.303 | 587.627 | 115.688 | 116.787 | 116.226 | 582.808 | 480.425 | 4.11x | 4.99x | 1.00x | 1.00x | true / true / true / true / true / true / true |
 | share_beta | 90.597 | 12.754 | 3.176 | 3.594 | 3.828 | 12.669 | 11.281 | 3.14x | 3.53x | 1.07x | 0.88x | true / true / true / true / true / true / true |
 
 **D2 rule** (β iff α is > 2x slower than `evalue-on` on any of D_pfilter,
-E2_tauto, fact8, B3_search_free): α/`on` = 1.06x, **11.18x**, **4.11x**,
-**6650x** (43.2 s and verdict `None`, a defect of the prototype zipper
-not chased since α is out either way) → **β**.  The δ-off loop is slow for
-the flags, not for the driver round trip: what a δ-off run builds stays
-δ-blocked and is unfolded again, frame by frame, at every later use.
+E2_tauto, fact8, B3_search_free): α/`on` = 1.06x, 11.18x, 4.11x, 6650x →
+β.  **Caveat (review S1):** `evalue-offz` has a known defect (B3_search_free:
+43.2 s and verdict `None`, not chased).  The E2_tauto 11.18x and fact8
+4.11x ratios come from the same code, so they are an UPPER BOUND on α's
+cost, not a measurement of a correct α; D_pfilter's 1.06x shows a zipper
+can recover the gap.  β stands on (i) the kernel's and il2's letter
+(`whd_stack all`, `unfold_full`: δ on), (ii) the plan's default for D2
+(β unless S0 clears α), and (iii) `offloop` ≈ `evalue` (the δ-off loop
+without the zipper gains nothing).  The likely reason α is slow is the
+flags, not the driver round trip (what a δ-off run builds stays
+δ-blocked and is unfolded again at every later use), but given the defect
+this is not established by these numbers.  No δ-step counter was run.
 
 Also: `onloop`/`on` 0.98x–1.11x (the internal loop costs and gains
 nothing measurable here); `offloop` ≈ `evalue` (the driver loop already
@@ -185,8 +192,10 @@ the three theorems' assumptions) and the `Module Type VALUE_OPS` fields of
   Ceiling measured at S0: `evalue-eager` (every thunk memoises its δ-on
   weak head) vs the best lazy side is within noise everywhere but
   **fold_Nadd** (eager 77.9 ms, the β-shaped side timeout at 60 s); that
-  row is the "δ at use" effect (a δ-off argument applied inside the δ-on
-  run stays blocked: deviation 2 of the plan, follow-up S7), not sharing.
+  row is attributed to the "δ at use" effect (a δ-off argument applied
+  inside the δ-on run stays blocked: deviation 2 of the plan), not to
+  sharing.  This is an inference, consistent with `offz` deciding the row
+  in 93 ms, not a measurement: it is the hypothesis S7 tests (review N5).
 - **S6 not done**: the verified engine's before/after waits for V7's
   extraction (D4).
 - The prototype `evalue-offz` answers `None` on B3_search_free (43 s);
@@ -240,6 +249,11 @@ literal bound.  `vp_Gon` is built with the load's own fuel argument
    value is a `vwhnfc` answer whose readback is tested (one readback per
    call, as before; the plan's sketch had an `is_same_head` test, not
    needed).  `Some None` iff the FIRST `vunf` declines (today's).
+8a. **`vul` re-descends the accumulator nest once per round** (review N1):
+   each round's `vunf` walks from the top of the nest to the blocking
+   atom (il2proto's `unfold` :970–989), not the kernel's stack
+   discipline.  Measured cost on the prototype: `onloop`/`on`
+   0.98x–1.11x (the δ-on run does the work in one descent).
 8. **Bench**: `lazy/bench/Makefile` builds `_RocqProject` from a
    git-ignored `metarocq-config` (absolute `-R` lines) dropping the
    relative MetaRocq lines; `make coq OCAMLPATH=…` on the command line (the
@@ -248,6 +262,13 @@ literal bound.  `vp_Gon` is built with the load's own fuel argument
    the same way locally (not committed).
 
 ## 9. Build
+
+**Warning (review S2):** select the switch for the whole shell and
+regenerate the makefile before building:
+`eval $(opam env --switch=plazy-dev --set-switch)`, then in `lazy/`
+`make mrproper` and regenerate `_RocqProject` + `Makefile.rocq` as below.
+A stale `Makefile.rocq` run with another switch's `rocq` on `PATH`
+overwrote all 118 `.v` files with `.cmx` headers on the reviewer's machine.
 
 Switch `plazy-dev`; MetaRocq `.vo` read-only from
 `../Rocq4All-final-rb2` (git-ignored `lazy/metarocq-config` with absolute
@@ -272,3 +293,11 @@ Bench: `make -C lazy/bench coq OCAMLPATH=…/Rocq4All-final-rb2/template-rocq:$O
 - The loop's mono proof needs a defined readback at every declined
   intermediate value (`vul_decline_trbw`); it holds because the exit test
   fails otherwise, so no new hypothesis.
+- Review N4: `open_add`'s `eager/best lazy` entry is "—" (the eager side
+  answers `none`; the RESULTS table keeps the raw 0.56x of the generated
+  column, marked).  N6: `vp_Gon_eq` is a Prop field, erased by
+  extraction; the table is one `tlink` per `vload` (O(ng log ng), nothing
+  forced); the per-call δ-off table rebuild is to be measured at S6
+  before being changed.  N2/N3 (proof style: the inlined `Forall` fix in
+  `twf_flags`, shape-based renames after `inversion` in `unf_mono_tle`/
+  `unf_none_tle`) left as is.
