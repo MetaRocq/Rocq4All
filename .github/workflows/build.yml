@@ -1,6 +1,7 @@
 name: Rocq4All CI
 
 on:
+  workflow_dispatch:
   push:
   pull_request:
     types: [opened, reopened, ready_for_review]
