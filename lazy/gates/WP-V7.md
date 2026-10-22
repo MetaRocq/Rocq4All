@@ -258,7 +258,7 @@ lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).
   skipping only `VGUnfold1`'s `trbw w' = Some _` test: no change (2459 / 20.0 ms).
   So the run-phase cost is entirely the readback in `vstep` (every `whnf`); the `vunfold1` test and
   the per-operation `vlink` are not measurable on these rows.
-- **Fixes 2 and 3 are not done** (executor's context budget).  Plan for fix 2 (the one that matters):
+- **Fixes 2 and 3: done, see §11** (66f10a116, e63c9fcb9).  The plan as it was written (kept for the record):
   `vstep P w := if vcofix_possible P w then <current body> else Some None`, with `vcofix_possible` a
   value-level walk mirroring `ValueCofix.credex` (through `TAfix` recursive arguments, `TAswitch`
   scrutinees, `TAproj` scrutinees; true at a cofixpoint encoding atom, and conservatively true at any
@@ -266,3 +266,316 @@ lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).
   = false -> trbw w = Some x -> credex … x = None`, by induction on the accumulator nest following
   `trbws`'s cases; nothing else changes (vstep's spec lemmas only use the `credex = None` branch).  Fix 3 as
   the coordinator described (vp_G stored, `f_vlink` at `vp_fuel`, mono via `gtle` reflexivity), lower priority.
+
+### 10.1 Fix 1 (§6.1 cause 1): the linear leaves walk (branch `lv-V7-front`, 7c09b9a9b and 2592fbeb6; merged into `lv-V67` after fixes 2/3/2b, see §12)
+
+**Change.**  `LazyFront.closure` and `closure_step` run `leaves_acc` (the prototype's accumulator walk, moved
+from ValueEngine.v into LazyFront.v; ValueEngine uses it from there) through `body_leaves`; `leaves_at` stays the
+specification everywhere else.  The prototype's copy was *not* `leaves_at` with an accumulator: its cofixpoint
+case dropped the `ACofix j` leaves (`j < #|mfix|`) that `leaves_at` emits (the "V3 lemma" cited in ValueEngine's
+header did not hold for it).  `leaves_acc` now emits them (`map … (seq 0 n) ++ …`, linear), so the prototype's
+`vload` also gets those atoms (they were missing from its tables; evalue on cofix rows not re-measured).
+**Proofs** (LazyFrontFacts.v): `leaves_acc_app : leaves_acc lvl Σ d t acc = leaves_at lvl Σ d t ++ acc`
+(induction on the level, then `ast_ind`; per-constructor unfolding lemmas `la_app/la_fix/la_cofix/la_case`),
+`leaves_acc_nil`, `body_leaves_eq`, and `closure_step0` (the old `closure_step`, with `leaves_at`) with
+`closure_step_eq : closure_step Σ Γ lvl s = closure_step0 Σ Γ lvl s`.  The front-end proofs that unfolded
+`closure_step` (LazyFrontFacts/Total: 12 sites) now `rewrite closure_step_eq; unfold closure_step0`; those that
+unfolded `closure` (Facts/Total/Ok: 4 sites) add `rewrite leaves_acc_nil`.  No other file changes; no
+statement change outside these internal lemmas; fuel and search bound untouched.
+
+**Assumptions** (Print Assumptions probe over this branch's lazy build and pipeline/Driver.v, sorted
+names compared with §2's list): `template_direct_verdict_lazy/_eager`, `template_direct_verdict_block_lazy/_eager`,
+`lazy_comparator_answer`/`eager_comparator_answer`: 36 each, exactly §2's 36; `run_checker_sprop_lazy/_eager` =
+`run_checker_sprop`, `run_checker_prop_lazy/_eager`: 41 each (§2's 40 + `infinite_fuel`), unchanged.  No
+`Admitted`/axiom added.  Build: MetaRocq `.vo` read-only from ../Rocq4All-v7 (absolute `-R`, WP-V6a §9 recipe);
+clean `lazy/` build 3:09 before, full rebuild after exit 0.
+
+**Measurements** (single runs, `harness run ROW SIDE 1`, machine shared with another executor's benchmark,
+load average ≈7; ms; load = `reduce_front`, the prototype's for evalue):
+
+| row | side | load before | load after | total before | total after |
+|---|---|---|---|---|---|
+| mul100 | vlazy | 1071.6 | 9.7 | 3607.0 | 2465.2 |
+| kchain20k | vlazy | 8348.1 | 15.7 | 8389.7 | 48.2 |
+| mul100 | veager | (1071, §6) | 10.2 | – | 2469.2 |
+| kchain20k | veager | (7495, §6) | 15.0 | – | 42.7 |
+| mul100 | evalue | – | 10.0 | – | 26.6 |
+| kchain20k | evalue | – | 14.9 | – | 44.8 |
+
+The verified load is now the prototype's (mul100 9.7 vs 10.0, kchain20k 15.7 vs 14.9); kchain20k's total is
+within 10% of evalue; mul100's remaining time is the run phase (§6.1 cause 2, the readbacks).  perf
+(`harness prof kchain20k vlazy 20`, dwarf-less `-g`): `Datatypes.app` no longer appears; the front end's
+remaining symbols (`LazyFront.map`, `st_leaf`, `tr`, `lv`) are ≈1% each, no other quadratic list pattern in the
+load path (the samples are GC and the run's `IL.isubst`/`IL.strip`).  The bench extraction (`extracted/`) and
+`_build/` (harness) were regenerated on this branch.
+
+## 11. Fixes 2 and 3 (lv-V67, executor, 2026-10-22 evening)
+
+Commits on `lv-V67`: **66f10a116** (fix 2), **e63c9fcb9** (fix 3), **20d8ae3ea** (bench extraction and
+harness regenerated; `lazy/bench/results/v7-fix23-{before,fix2,after}.tsv`), **4394f4fff** (fix 2b, §11.3),
+and the commit of this packet (bench regenerated at 4394f4fff, `results/v7-fix23-after2b.tsv`).
+**Not merged at the time of this section: `lv-V7-front` (fix 1, §10.1; merged afterwards, §12).**  The coordinator asked for the merge before the after-measurements;
+`git merge lv-V7-front` was refused by this session's permission layer (it treats another executor's branch
+as a shared resource), so the after-numbers below have fix 1 absent (load still quadratic).  The merge should
+be clean on the Rocq side: fix 1 touches LazyFront*.v and ValueEngine.v, fixes 2/3 touch neither; conflicts
+expected only in this file (both add a §10/§11: keep both, renumber) and in the generated bench files (take a
+regeneration).  A `git stash` entry ("generated bench artifacts of the pre-fix lv-V67 build") holds the
+before-build's generated files; it can be dropped.
+
+### 11.1 Fix 2: `vstep` reads back only when a projected cofixpoint is possible
+
+`ValueWhnf.v` section B0 (shared by the eager and the lazy instance; VGWhnf uses it qualified):
+`vcofix_possible Tc ng : tvalue -> bool`, a structural walk over the value along the positions `credex`
+descends: a stuck projection (`Taccu (TAproj p c) _`) answers `vhead_cofix c || vcofix_possible c`
+(`vhead_cofix`: may `c`'s readback have a cofixpoint-encoding atom at its head; for a global atom it looks the
+atom up, `g < ng` and `tb_atom_of Tc g = ACofix _ _`); a stuck match (`TAswitch`) recurses into the scrutinee;
+a stuck fixpoint (`TAfix r fp`) recurses into the recursive argument `r` when `fp` is the fixpoint (or its pap)
+whose arguments stop exactly before it (`vrarg_at`), else `true`; `false` at the value-level weak heads whose
+readback `credex` cannot enter (λ-closure, pap of a λ-closure, fixpoint, block, product, global thunk, stuck
+application of an atom or constructor, `Tbot`); conservatively `true` elsewhere (a local thunk's code, a
+closure whose code is not a λ, `TAclos`/`TAlet`/`TAapp`).  No fuel, no bound.  `vstep P w := if
+vcofix_possible … w then vstep_rb P w else Some None` (`vstep_rb` = the old body).
+
+Proof: `vcofix_possible_none : vcofix_possible Tc ng v = false -> trbw v = Some x -> credex Tc ng x = None`
+(structural fixpoint on `v`, case by case on `trbw`'s equations; helpers `vcp_credex_nonfix` (an application
+spine whose head is neither an application nor a fixpoint keeps `credex = None`), `vcp_credex_fix` (a fixpoint
+spine whose recursive argument has `credex = None`), `vhead_cofix_none` (`cofix_unfold = None`),
+`vcp_dsubst_fix`, `vcp_drop_lams_lam`).  Hence `vstep_eq : vstep P w = vstep_rb P w` (both instances), and
+every proof that unfolded `vstep` now does `rewrite vstep_eq; unfold vstep_rb` (VGWhnf/ValueWhnf,
+VG/ValueHeadFixed, VG/ValueLoadTotal, VG/ValueIdem, VGUnfold1, VGViewHolds: 15 sites).  No statement changed.
+
+Kernel/il2 check: the kernel never reads a term back to find a cofixpoint; `knr` sees the `FCoFix` head with
+the `Zproj`/`ZcaseT` frame on the stack (`cClosure.ml`).  The walk is that decision made on the value (its head
+and stuck spine), the readback being kept only for the rare case where it answers `true` (the step itself still
+re-evaluates from the code, the departure ValueCofix documents).  Deciding from the head alone (`true` only at a
+stuck projection/match of a cofixpoint atom) would need a stronger invariant (that a stuck projection's
+scrutinee is itself a weak head), which the instance's `twf` does not give for thunks; the conservative walk
+needs none.
+
+### 11.2 Fix 3: the δ-off (machine-flags) link table stored in `vprog`
+
+`VGInstance.vprog` gets `vp_G` and `vp_G_eq : vp_G = vlink (if vp_delta then lp_F else nodelta lp_F) vp_fuel
+vp_P` (erased); `mkvprog` is a notation filling it (`vp_G_vF : vp_G P = vlink (vF P) (vp_fuel P) (vp_P P)`).
+The eager `ValueInstance.vprog` likewise (`vp_G = vlink vp_fuel vp_P`; the record is now `mkvprog'`, `mkvprog`
+a notation).  On `vp_G`: the goals' suspensions (`vsthunk`, in `vload`), `inject`'s suspensions (`vsusp`),
+`vapply`, `vplug`'s frames (VG/ValueSteps), the cofixpoint step's thunk (`vthunkc`); `vunfold1` already ran
+on `vp_Gon` (V6a) plus `vwhnfc`.  So a constant's δ-off slot is forced once per program, across operations.
+Proofs: `f_vG` / `G_link_ok` (`gtab_ok` of the stored table, from `f_vlink`/`link_ok` at `vp_fuel` by
+`vp_G_eq`), `gtle_G` (the mono clauses: the same table at both fuels), `vsthunk_eq`, `vload_eq`,
+`vthunkc_eq` (equations to the old forms, so `vload_inv`, load/totality statements and their proofs are
+unchanged; `vload_eq` holds by computation).  20 files, no statement change.  Note: an operation at fuel `n`
+now forces slots at the load fuel `vp_fuel P` (as the goals' suspensions always did); the spec's
+`load_total` is stated at the load fuel, so nothing is lost.
+
+### 11.3 Fix 2b: `vunfold1`'s exit test without the readback
+
+`VGUnfold1.vul` tested its answer with `match trbw w' with Some _ => …` (the DEPARTURE kept from v6: the
+spec's `unfold1_mono` has no hypothesis on `v`, and a declined value carries over to a `tle`-bigger one only
+with a defined readback).  Diagnosis (OCaml-instrumented copy of the harness, not committed): on D_pfilter and
+church_exp (vlazy) the FIRST exit test never finished (> 15 s in one `trbw`; perf: `IL.strip` + `IL.isubst`
++ `trbw` 83 %).  Change: `vdef : tvalue -> bool`, a walk mirroring `trbw`'s success conditions without
+building a term, `vdef_iff : vdef v = odef (trbw v)` (structural mutual fixpoint; `trbw_pap_def`,
+`forallb_trbws`), `vdef_trbw`; exit `if vdef w' then Some w' else None`; the four proof sites
+(`vul_trbw`, `vul_holds`, `vul_decline_trbw`, `vul_mono`) use `vdef_trbw`/`vdef_iff`.  No statement
+change.  Effect: fold10_delta vlazy cmp 0.224 → 0.093 ms (= evalue-on 0.082); **D_pfilter and church_exp
+(vlazy) still time out**: the instrumented copy shows the first `vdef` walk does not finish either (perf:
+`vdef` 79 %, `forallb` 21 %).  So the value's TREE (thunks' ghost environments, shared as a DAG in memory)
+is itself exponential: any whole-value test is infeasible there.  **Next step (not done)**: the exit test
+must look only at what `unf_none_tle`/`vwhnfc_tle` need (the spine positions `vunf` inspects), or
+`unfold1_mono` gets a `holds` premise (spec change: user decision), after which `trbw_total` gives the
+readback without a test (the §6.1 plan).  The same exponential tree would hit `vstep_rb` whenever
+`vcofix_possible` answers `true` on such a value (not observed on these rows: 0 calls), and `decode`.
+
+### 11.4 Acceptance
+
+- **Print Assumptions** (probe over the build at e63c9fcb9 and again at 4394f4fff, identical: lazy/ + pipeline/Driver.v rebuilt): `unified_main_bounded_sound`
+  36, `template_direct_verdict_lazy`/`_eager` 36 (the three sets equal, = §2's 36 by name);
+  `unified_main_bounded (resources_without_fuel quoted_resources)` 40 = with `lazy_resources 0` (same set);
+  `quoted_prop_resources` 40 = with `eager_resources 0` (same set); `run_checker_sprop` =
+  `run_checker_sprop_lazy` = `run_checker_sprop_eager` 41, `run_checker_prop_lazy` = `_eager` 41 (§2's 40 +
+  `Driver.infinite_fuel`).  No `Admitted`/`admit`/new axiom.
+- **`make -C pipeline test`** (at e63c9fcb9 and at 4394f4fff): 0 failures with `R4A_ENGINE=` (old), `lazy`, `eager`; the three outputs with
+  timings stripped are identical.
+- **Pipeline fixtures** (at e63c9fcb9; single runs, s / max RSS MB, old · lazy · eager): synthetic_500 0.37/97 · 0.37/98 ·
+  0.40/98; synthetic_2000 2.20/331 · 2.20/333 · 2.22/331; stdlib_nat (REJECT) 0.74/43 · 0.46/42 · 0.45/42;
+  le_trans, logic 0.00/11 each; DirectImport 0.02/15 · 0.02/14 · 0.02/14; QuotImport 0.02/15 · 0.02/15 ·
+  0.03/15.  Same verdicts; within noise of §5 (the tests convert rarely).
+
+### 11.5 Bench (single runs, `harness run ROW SIDE 1`, timeout 60 s, machine shared, load ≈ 7)
+
+ms; vlazy/veager: total (load/cmp); before = lv-V67 5753db07d, after = 4394f4fff (fixes 2+3+2b, **no fix 1**;
+`v7-fix23-after.tsv` has e63c9fcb9 = fixes 2+3, same within noise except fold10_delta vlazy cmp 0.224);
+evalue-on is the prototype (unchanged code: its two columns are the noise).
+
+| row | old before / after | vlazy before | vlazy after | veager before | veager after | evalue-on before / after |
+|---|---|---|---|---|---|---|
+| mul30 | 14.1 / 15.2 | 23.4 (3.67/19.8) | 5.74 (4.48/1.25) | 23.3 (3.77/19.6) | 5.82 (4.61/1.21) | 9.80 / 9.96 |
+| mul100 | 299 / 300 | 3529 (1053/2476) | 1211 (1188/22.5) | 3560 (1055/2505) | 1125 (1107/18.1) | 24.5 / 25.1 |
+| kchain20k | timeout / timeout | 7996 (7956/39.5) | 8266 (8233/32.9) | 7507 (7476/30.7) | 8176 (8139/37.2) | 41.8 / 45.4 |
+| fold10_delta | 0.498 / 0.595 | 11.1 (0.137/11.0) | 0.239 (0.146/0.093) | 13.3 (0.139/13.1) | 0.219 (0.141/0.076) | 0.195 / 0.224 |
+| D_pfilter | 650 / 688 | timeout | timeout | timeout | 14.2 (0.439/13.8) **none** | 13.5 / 13.7 |
+| E2_tauto | 212 / 226 | 0.621 (0.208/0.412) | 0.673 (0.229/0.442) | 0.621 (0.213/0.406) | 0.672 (0.240/0.429) | 0.661 / 0.708 |
+| fact8 | 4736 / 4904 | timeout | timeout | timeout | timeout | 116 / 117 |
+| church_exp | 3014 / 3120 | timeout | timeout | timeout | 4348 (4297/50.9) | 62.0 / 60.2 |
+| shared_let | 1013 / 1029 | 21415 (7735/13680) | 7971 (7924/47.1) | 21058 (7716/13342) | 8109 (8071/38.1) | 56.1 / 54.0 |
+
+Fix 2 alone (66f10a116, `v7-fix23-fix2.tsv`) gives the same cmp column as fixes 2+3 within noise (mul100
+vlazy 18.3, mul30 1.37, fold10_delta 0.231, shared_let 50.0 ms): fix 3 is not measurable on these rows, as
+expected; fix 2b moves fold10_delta vlazy (0.224 → 0.093).
+Verdicts: unchanged where both answered; D_pfilter veager went from timeout to `none` (a LIMIT: the
+answer is a fallback, not a wrong verdict).
+
+**Reading.**  The run phase is now at the prototype's level: cmp mul100 18–23 vs evalue-on 16, mul30 1.2 vs 9.3,
+fold10_delta 0.08–0.09 vs 0.08, kchain20k 33–37 vs 30, shared_let 38–47 vs 37, church_exp (veager) 51 vs 46,
+E2_tauto equal.  What remains is the load (fix 1, §10.1, measured separately on
+`lv-V7-front`: mul100 1072 → 9.7 ms, kchain20k 8348 → 15.7 ms), which dominates every row above that is not
+sub-millisecond.  Open rows: D_pfilter, fact8, church_exp on vlazy, fact8 on veager (timeouts at 60 s, see
+§11.6).
+
+### 11.6 Remaining timeouts
+
+- D_pfilter, church_exp (vlazy): the exit test of `vunfold1` (§11.3), > 300 s before fix 2b.
+- fact8 (veager, 300 s run at e63c9fcb9): 64.8 s, load 64.7 s, cmp 111 ms (evalue-on: 76 ms): fix 1.
+- fact8 (vlazy): not separated (load as veager's, plus the §11.3 test).
+
+## 12. lv-V67 final: fix 1 merged, fix 2c, measurements (executor, 2026-10-22 night)
+
+### 12.1 Merge of `lv-V7-front` (fix 1, §10.1) into `lv-V67`
+
+Conflicts: this file only (both sides added a §10; fix 1's section is now §10.1, §11 unchanged) and the
+generated `lazy/bench/_build/harness{,.ml}` (taken from `lv-V67`, then regenerated).  No source conflict.
+After the merge: `lazy/` clean rebuild (`make mrproper`, Makefile.rocq regenerated, `-j8`, 2:51) and
+`pipeline` (`make all`) exit 0.  **Print Assumptions** (probe = the §11.4 one over lazy/ + pipeline/Driver.v):
+output byte-identical to the §11.4 run at 4394f4fff (`unified_main_bounded_sound`,
+`template_direct_verdict_lazy/_eager` 36; checker old/lazy (sprop) and old/eager (prop) 40, same sets;
+`run_checker_*` 41).  **`make -C pipeline test`**: 0 failures for old, lazy, eager; outputs with timings
+stripped identical.  Bench extraction (`make -C lazy/bench coq`) and harness regenerated: `extracted/` equals
+the merge's (fix 1's) files, only the harness binary changed.  Smoke run (single, load ≈ 6, ms total
+(load/cmp)): mul100 vlazy 26.9 (9.4/17.5), veager 27.8, evalue-on 26.4; kchain20k vlazy 43.4 (14.8/28.6),
+veager 43.0, evalue-on 44.7.
+
+### 12.2 Fix 2c (option A of §11.3): `vunfold1`'s exit test reads only the spine
+
+Commits **191317c22** (VGUnfold1.v) and **3c777b046** (bench regenerated).  No spec change: ValueSpec.v,
+the clauses' statements (`unfold1c_holds/_rigid/_progress/_mono`) and every file but VGUnfold1.v untouched.
+
+**What the exit test has to establish.**  The test exists only for `vul_mono` (the clause `unfold1c_mono`:
+no hypothesis on `v`): a declined intermediate value `a` and the answer `w'` must carry their behaviour over to
+a `tle`-bigger value.  The readback is used there for exactly three things: (i) `unf_none_tle` (a decline of
+`vunf` survives `tle`) reads only that no `Tbot` sits at the positions `vunf` descends (a stuck
+projection's/match's scrutinee, a stuck fixpoint's recursive argument and the fixpoint itself); (ii)
+`vloop_tle'` (the instance's `whnf` from a `tle`-bigger start) needs the first `vstep` to agree, which
+`vstep_eq` gives from the readback when `vcofix_possible` answers `true`, and which, when it answers `false`,
+follows from the same spine condition (`vcofix_possible` reads only the spine and the heads there);
+(iii) the answer's decoding is preserved, which needs only `trbw_mono` under the hypothesis that the
+decoding exists (`unfold1c_mono`'s conclusion is an implication from `vdec … v' = Some u`).
+
+**Change.**  `vexit_ok P w := vspine_ok w && (if vcofix_possible … w then vdef w else true)` replaces
+`vdef w'`.  `vspine_ok`: `false` at `Tbot`, recursion into `TAproj`/`TAswitch` scrutinees and the `TAfix`
+recursive argument (`false` if the fixpoint is `Tbot`), `true` elsewhere: the spine's length, never an
+environment, argument list or thunk's ghost environment.  `vdef` runs only where `vstep` has just read the
+same value back (its last step answered "stuck" after a readback), so it costs no more than that step.
+Kernel: `cClosure`'s `knr`/`whd_stack` decide from the head and the stack; this is the same information.
+
+**Proofs** (VGUnfold1.v, section Spine): `trbw_spine` (a value with a readback passes `vspine_ok`),
+`vspine_tle`, `vhead_cofix_tle`, `vcp_tle` (`vcofix_possible = false` survives `tle` on a `Tbot`-free spine),
+`vexit_tle`, `vexit_ok_iff`, `trbw_exit` (every value with a readback, hence every held value by
+`trbw_total`, passes: no answer is lost w.r.t. the old test), `unf_none_spine` (`unf_none_tle` with the
+spine for the readback).  `vloop_tle'`/`vwhnfc_tle` take `vexit P a` instead of `trbw a = Some x`;
+`vul_decline_trbw` became `vul_decline_exit`; `vul_mono`'s conclusion is now `forall y, trbw v' = Some y ->
+trbw v'' = Some y`; `unfold1c_mono`'s last line destructs the decoding.  `vul_trbw` (unused) removed.
+
+**Acceptance.**  `lazy/` builds (`-j8`), `pipeline` rebuilt; **Print Assumptions** (the §11.4 probe):
+byte-identical output to §12.1 / §11.4 (36 / 36 / 36; checker 40, same sets; `run_checker_*` 41).
+No `Admitted`/`admit`/axiom/fixed bound; the loop's fuel is the driver's, only peeled.
+**`make -C pipeline test`**: 0 failures for old, lazy, eager; outputs with timings stripped identical to each
+other and to §12.1's.  First single runs (vlazy): D_pfilter 13.4 ms (`none`, bot = 1: the §6.2/§7 LIMIT, as
+veager), church_exp 78.7 ms (`true`), fact8 146 ms (`true`); all three timed out (> 60 s) before.
+
+### 12.3 Bench (single runs, `harness run ROW SIDE 1` = one warm-up + one timed run, timeout 60 s)
+
+At 3c777b046 (fixes 1, 2, 3, 2b, 2c), one run per GC setting, run sequentially (default first, then
+`ROCQGC=1`, Rocq's policy: 32 Mword minor heap, space_overhead 120).  Machine shared: 1-min load 8–11 during
+the default run, 10–20 during the ROCQGC run (logged per row in the TSVs).  ms, total (load/cmp); "old" is
+`template_compare` (the bench's baseline); evalue-on is the prototype (lazy δ, δ-on `unfold1`).
+
+**default GC** (`results/v67-final-default.tsv`)
+
+| row | old | vlazy (load/cmp) | veager (load/cmp) | evalue-on (load/cmp) | verdicts old/vlazy/veager/evalue-on |
+|---|---|---|---|---|---|
+| mul30 | 15.6 | 10.2 (0.696/9.49) | 9.26 (0.667/8.59) | 9.19 (0.784/8.41) | true/true/true/true |
+| mul100 | 311 | 28.2 (9.7/18.5) | 30.7 (9.98/20.7) | 24.9 (9.67/15.2) | true/true/true/true |
+| kchain20k | timeout | 43.4 (14.5/28.8) | 42.9 (14.8/28.1) | 45.5 (15.8/29.6) | timeout/true/true/true |
+| fold10_delta | 0.483 | 0.333 (0.189/0.142) | 0.205 (0.125/0.078) | 0.201 (0.129/0.07) | true/true/true/true |
+| D_pfilter | 668 | 14.2 (0.36/13.9) | 13.1 (0.356/12.7) | 13.3 (0.414/12.9) | true/none/none/true |
+| E2_tauto | 218 | 0.62 (0.213/0.406) | 0.609 (0.206/0.403) | 0.674 (0.259/0.414) | true/true/true/true |
+| fact8 | 5050 | 149 (47/102) | 145 (47.9/97.3) | 120 (44/76.4) | true/true/true/true |
+| church_exp | 3277 | 75.9 (17.4/58.6) | 67.3 (18.6/48.7) | 61.9 (15.7/46.2) | true/true/true/true |
+| shared_let | 1100 | 63.3 (20.2/43.1) | 56.7 (20.4/36.2) | 57.7 (19.9/37.7) | true/true/true/true |
+| B3_search_free | timeout | 0.375 (0.356/0.018) | 0.374 (0.358/0.015) | 8.96 (0.36/8.6) | timeout/none/none/true |
+| fold200 | timeout | 836 (21.9/814) | 894 (19.4/875) | 818 (18.3/799) | timeout/true/true/true |
+| rev1000 | timeout | 369 (0.941/368) | 394 (0.939/393) | 377 (1.16/376) | timeout/true/true/true |
+| A1_fin_proofs | 166 | 16.5 (16.5/0.042) | 18 (18/0.019) | 27.3 (9.43/17.9) | true/none/none/true |
+| A2_fin_proj | 1668 | 1.36 (1.34/0.02) | 1.37 (1.35/0.018) | 13.4 (1.28/12.2) | true/none/none/true |
+| C1_gcd_wf | 458 | 20 (17.3/2.71) | 21.6 (18.8/2.8) | 21.2 (17.5/3.73) | true/true/true/true |
+| C2_vrev | 62.7 | 11.3 (1.4/9.85) | 11.1 (1.36/9.72) | 10.9 (1.07/9.85) | true/none/none/true |
+| mr_string_of_nat | 203 | 2.02 (0.68/1.33) | 2.04 (0.647/1.39) | 10.2 (1.53/8.64) | true/none/none/true |
+| open_add | 392 | 17.1 (7.1/9.95) | 11.4 (11.4/0.019) | 12.8 (4/8.78) | true/true/none/true |
+| share_beta | 90.9 | 12.9 (1.2/11.7) | 11 (1.18/9.85) | 12.2 (0.996/11.2) | true/true/true/true |
+
+**ROCQGC=1** (`results/v67-final-rocqgc.tsv`)
+
+| row | old | vlazy (load/cmp) | veager (load/cmp) | evalue-on (load/cmp) | verdicts old/vlazy/veager/evalue-on |
+|---|---|---|---|---|---|
+| mul30 | 3.63 | 1.45 (0.68/0.763) | 1.42 (0.677/0.741) | 1.39 (0.692/0.694) | true/true/true/true |
+| mul100 | 184 | 16.5 (7.4/9.1) | 16.7 (7.4/9.31) | 14 (6.42/7.62) | true/true/true/true |
+| kchain20k | timeout | 21.3 (10.9/10.4) | 20.5 (10.1/10.3) | 22 (10.8/11.1) | timeout/true/true/true |
+| fold10_delta | 0.412 | 0.23 (0.133/0.095) | 0.346 (0.201/0.143) | 0.389 (0.228/0.158) | true/true/true/true |
+| D_pfilter | 455 | 5.46 (0.418/5.04) | 4.82 (0.368/4.45) | 6.07 (0.417/5.65) | true/none/none/true |
+| E2_tauto | 198 | 0.672 (0.249/0.42) | 0.637 (0.221/0.415) | 0.7 (0.274/0.422) | true/true/true/true |
+| fact8 | 4309 | 77.7 (32.2/45.5) | 77.5 (33.1/44.4) | 60.7 (28.5/32.2) | true/true/true/true |
+| church_exp | 2642 | 41.8 (13.4/28.3) | 38.5 (13.9/24.6) | 31.9 (11.4/20.5) | true/true/true/true |
+| shared_let | 786 | 37 (15.9/21.1) | 35.9 (14.5/21.4) | 31.2 (14.1/17.1) | true/true/true/true |
+| B3_search_free | timeout | 0.481 (0.442/0.035) | 0.418 (0.395/0.019) | 11.4 (0.656/10.7) | timeout/none/none/true |
+| fold200 | timeout | 564 (24.6/539) | 519 (16.4/502) | 505 (13.3/491) | timeout/true/true/true |
+| rev1000 | timeout | 304 (0.94/304) | 305 (0.945/305) | 311 (1.23/309) | timeout/true/true/true |
+| A1_fin_proofs | 109 | 4.99 (4.96/0.022) | 4.97 (4.94/0.032) | 14.3 (5.05/9.28) | true/none/none/true |
+| A2_fin_proj | 733 | 1.27 (1.25/0.023) | 1.26 (1.23/0.026) | 3.66 (1.17/2.49) | true/none/none/true |
+| C1_gcd_wf | 288 | 10.5 (8.47/2.04) | 10.8 (8.82/1.99) | 11.4 (9.6/1.78) | true/true/true/true |
+| C2_vrev | 41.4 | 1.63 (1.09/0.542) | 1.68 (1.13/0.546) | 2.98 (1.08/1.9) | true/none/none/true |
+| mr_string_of_nat | 157 | 0.845 (0.443/0.401) | 0.859 (0.443/0.415) | 1.76 (1.29/0.47) | true/none/none/true |
+| open_add | 400 | 8.27 (3.71/4.55) | 3.86 (3.84/0.012) | 7.34 (3.41/3.93) | true/true/none/true |
+| share_beta | 77.5 | 2.54 (1.11/1.43) | 2.49 (1.06/1.43) | 2.33 (1.03/1.29) | true/true/true/true |
+
+**Reading.**
+- No timeout left on the verified sides (vlazy/veager), with either GC; before fix 1 and fix 2c, D_pfilter,
+  fact8, church_exp (vlazy) and fact8 (veager) timed out (§11.5/§11.6), and fold200, rev1000, C1_gcd_wf
+  timed out on every verified side (§6).
+- Where the verified block answers, it is at the prototype's level: total vlazy/evalue-on, ROCQGC=1:
+  mul100 1.18, kchain20k 0.97, fact8 1.28, church_exp 1.31, shared_let 1.18, fold200 1.12, rev1000 0.98,
+  C1_gcd_wf 0.92, share_beta 1.09, mul30 1.04 (default GC: 0.94–1.24; mul30's 10 ms under the default GC is the
+  minor GC, 1.4 ms under ROCQGC on all three).  Load = the prototype's (fix 1); the remaining cmp gap is
+  ≤ 1.4x (fact8 45 vs 32 ms, church_exp 28 vs 20 ms, ROCQGC).
+- Against old (ROCQGC=1, rows where both answer): 7–300x faster (share_beta 78 → 2.5 ms, mul100 184 → 17,
+  fact8 4309 → 78, church_exp 2642 → 42, E2_tauto 198 → 0.67), and old times out on kchain20k, B3, fold200, rev1000.
+- Verdicts: never contradictory.  The verified block answers `none` (a LIMIT: the checker falls back, §7)
+  on D_pfilter, B3_search_free, A1_fin_proofs, A2_fin_proj, C2_vrev, mr_string_of_nat (both sides), and
+  open_add (veager only), where old and evalue-on answer `true`.  A1/A2 are §6.2's FFix-frame LIMIT;
+  the others are not diagnosed here (same `none` on vlazy and veager: a driver/view LIMIT, not the δ
+  strategy; open_add's veager `none` is presumably the eager instance's always-declining `unfold1` (WP-V6a N4 saw
+  the same `none`); not re-diagnosed).
+
+**Pipeline fixtures** (at 191317c22's pipeline build; single runs, s / max RSS MB, old · lazy · eager):
+synthetic_500 0.37/96 · 0.36/97 · 0.37/98 (ACCEPT); synthetic_2000 2.15/331 · 2.20/332 · 2.26/331 (ACCEPT);
+stdlib_nat 0.76/41 · 0.46/42 · 0.46/42 (REJECT); le_trans, logic 0.00/10–11 each (REJECT, as in §11.4);
+DirectImport 0.02/13 each, QuotImport 0.02/14–15 each (ACCEPT).  Same verdicts across engines and as §11.4.
+
+### 12.4 Open
+
+- The `none` rows above (LIMITs, correct but falling back): §6.2's fix options (verified `unfold1` stepping
+  under `TAfix` as the prototype, or lifting the driver's `FFix` LIMIT) and a diagnosis of D_pfilter, B3,
+  C2, mr_string_of_nat.
+- `vstep_rb` and `decode` still read back the whole value; on shared values like D_pfilter's they would be
+  exponential when `vcofix_possible` answers `true` (not observed on these rows); the same spine idea
+  (decide `credex` on the value) would remove the last readback from the run phase.
+- Step 7 (binary indices, §8): not needed for these rows (load = the prototype's).

@@ -7,6 +7,12 @@ open List0
 type mreadings = { mr_rd : readings; mr_npars : (int -> int);
                    mr_arity : (int -> int) }
 
+(** val is_lam : il -> bool **)
+
+let is_lam = function
+| Ilam (_, _, _) -> true
+| _ -> false
+
 (** val inth : int -> 'a1 list -> 'a1 option **)
 
 let rec inth n l =

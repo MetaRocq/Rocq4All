@@ -598,13 +598,6 @@ module B :
   val forget_types : 'a1 context_decl list -> aname list
  end
 
-val ctx_leaves_acc :
-  (int -> T.term -> leaf list -> leaf list) -> int -> (aname * T.term option)
-  list -> leaf list -> leaf list
-
-val leaves_acc :
-  int -> E.global_declarations -> int -> T.term -> leaf list -> leaf list
-
 val ctx_depth : int
 
 val decl_terms : E.context -> T.term list

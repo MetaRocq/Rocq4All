@@ -307,7 +307,16 @@ Record env_front (Σ : E.global_declarations) (Γ : E.context) : Prop := {
     forall pre na b post, ctx = pre ++ (na, Some b) :: post ->
     tsyn b = true /\ T.closedn (#|post| + (#|p.(T.pparams)| + #|case_indices p|)) b = true /\
     below Σ (ilev Σ (inductive_mind ci.(ci_ind))) b = true;
-  ef_decl : forall ind md id, tred_inductive Σ ind = Some (md, id) -> decl_ok Σ md id
+  ef_decl : forall ind md id, tred_inductive Σ ind = Some (md, id) -> decl_ok Σ md id;
+  (** the references of the declared terms (WP-FFix, [env_ok]'s) *)
+  ef_crefs : forall c cb u, lz_lookup Σ c = Some (E.ConstantDecl cb) ->
+    refs Σ (ilev Σ c) (ilev Σ c) (subst_instance u cb.(E.cst_type)) = true /\
+    forall b, cb.(E.cst_body) = Some b -> refs Σ (ilev Σ c) (ilev Σ c) (subst_instance u b) = true;
+  ef_irefs : forall i md id u, lz_inductive Σ i = Some (md, id) -> forall d t, In (d, t) (ind_dterms md id) ->
+    refs Σ (ilev Σ (inductive_mind i)) (S (ilev Σ (inductive_mind i))) (subst_instance u t) = true;
+  ef_vrefs : forall ci p brs ctxs, case_view Σ ci p brs = Some ctxs -> forall ctx, In ctx ctxs ->
+    forall pre na b post, ctx = pre ++ (na, Some b) :: post ->
+    refs Σ (ilev Σ (inductive_mind ci.(ci_ind))) (S (ilev Σ (inductive_mind ci.(ci_ind)))) b = true
 }.
 
 Lemma env_front_env_ok Σ Γ : env_front Σ Γ -> env_ok Σ.
@@ -315,6 +324,9 @@ Proof.
   intros H. split.
   - intros c cb b u Hc Hb. destruct (ef_const _ _ H c cb b u Hc Hb) as (A & B & C). split; [apply (pfrag_tsyn Σ), A|split; assumption].
   - apply (ef_view _ _ H).
+  - apply (ef_crefs _ _ H).
+  - apply (ef_irefs _ _ H).
+  - apply (ef_vrefs _ _ H).
 Qed.
 
 Lemma env_front_body Σ Γ a v : env_front Σ Γ -> atom_body Σ Γ a = Some v ->
@@ -409,7 +421,7 @@ Qed.
 Theorem closure_mono n n' Σ Γ lvl t : n <= n' ->
   cs_done (closure n Σ Γ lvl t) = true -> closure n' Σ Γ lvl t = closure n Σ Γ lvl t.
 Proof.
-  intros Hn. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
+  intros Hn. unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
   intros Hd. destruct (closure_iter_le cs_done (closure_step Σ Γ lvl) n (cs0 Σ lvl t)) as (k & Lk & Ek).
   rewrite Ek in Hd |- *.
   assert (Hd' : cs_done (closure_iter cs_done (closure_step Σ Γ lvl) n' (cs0 Σ lvl t)) = true).

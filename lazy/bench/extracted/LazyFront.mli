@@ -12,6 +12,7 @@ open Kernames
 open LazyIndex
 open List0
 open ListDef
+open MRList
 open MROption
 open MRString
 open Nat0
@@ -658,6 +659,13 @@ val ctx_leaves :
 
 val leaves_at : int -> E.global_declarations -> int -> T.term -> leaf list
 
+val ctx_leaves_acc :
+  (int -> T.term -> leaf list -> leaf list) -> int -> (aname * T.term option)
+  list -> leaf list -> leaf list
+
+val leaves_acc :
+  int -> E.global_declarations -> int -> T.term -> leaf list -> leaf list
+
 val dummy_ind : inductive
 
 val dummy_proj : projection
@@ -746,11 +754,43 @@ val trans_at :
 
 val atom_body : E.global_declarations -> E.context -> latom -> T.term option
 
+val ctx_dterms : int -> E.context -> (int * T.term) list
+
+val ind_dterms :
+  E.mutual_inductive_body -> E.one_inductive_body -> (int * T.term) list
+
+val sib_atoms :
+  E.mutual_inductive_body -> inductive -> Instance.t -> latom list
+
+val ind_marks :
+  E.mutual_inductive_body -> inductive -> Instance.t -> E.one_inductive_body
+  -> leaf list
+
+val atom_dterms : E.global_declarations -> latom -> (int * T.term) list
+
+val atom_marks : E.global_declarations -> latom -> leaf list
+
+val type_leaf : leaf -> bool
+
+val atom_type_leaves :
+  (int -> T.term -> leaf list) -> E.global_declarations -> latom -> leaf list
+
+val leaf_inds : leaf list -> latom list
+
+val leaf_kids : leaf list -> latom list
+
+val same_mind : kername -> latom -> bool
+
+val atom_kids : E.global_declarations -> latom -> leaf list -> latom list
+
 type cstate = { cs_seen : latom aset; cs_out : (latom * T.term option) list;
                 cs_stack : ((latom * T.term option) option * latom list) list;
                 cs_st : lstate }
 
 val cs_done : cstate -> bool
+
+val atom_leaves :
+  E.global_declarations -> int -> latom -> T.term option -> leaf list
 
 val closure_step :
   E.global_declarations -> E.context -> int -> cstate -> cstate
