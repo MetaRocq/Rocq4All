@@ -685,7 +685,24 @@ may differ from the old one up to universes. The order uses derivations only.
    and the accepted bodies); `obligation_case` is now stated on
    `case_facts` only.
 
-   Plan for the rest of matches (`obligation_case`). The checker compares, without
+   Matches, step two (done): `UntypedCaseAssembly.v` proves
+   `case_facts_sound`: the Template match is inverted (`trans_case_inv`),
+   both sides' `inversion_tCase` data is identified by
+   `declared_inductive_inj`, the parameter and index walk comes from
+   `untyped_telescope_walk` after `ctx_inst_instances`, the scrutinees'
+   types from `inductive_nodes_conversion`, the returns are compared at two
+   sorts in the left predicate context (`template_predicate_context_source`,
+   `predicate_context_conversion_from_spines`, `context_conversion_typing`),
+   the sorts by `property1_sort`, and `case_comparison_assembled` closes.
+   The one remaining obligation is `obligation_branches`
+   (`untyped_case_obligations`): from the two `case_branch_typing`s, the
+   walk, the instance and return conversions and `branch_facts`, produce
+   `cumul_branches`; this is the branch-context conversion
+   (`template_case_branch_application`, `case_branch_context_eq`,
+   `reconstructed_branch_context_conversion`) and the branch-type
+   conversion (`case_branch_type_params_conv`) described below.
+
+   Plan for the rest of matches (`obligation_branches`). The checker compares, without
    types, the instance, parameters, inversion indices, scrutinee, the
    returns under the left `template_predicate_context` and the branch
    bodies under the left `template_branch_application` fields. The
