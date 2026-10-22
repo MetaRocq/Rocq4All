@@ -113,22 +113,28 @@ Section Small.
     intros hF.
     set (Sx := fun i => ZFcomp (𝕍 n) (fun y => exS nat (fun k => i ≡ ZN.nat_to_ω k ∧ y ≡ F k))).
     set (G := fun i => ⋃ (Sx i)).
-    assert (huniq : forall i y y', y ∈ Sx i -> y' ∈ Sx i -> y ≡ y').
-    { intros i y y' hy hy'. apply ZFincomp in hy, hy'.
-      destruct hy as [_ [k [e ey]]]. destruct hy' as [_ [k' [e' ey']]].
-      have ek := ZN.nat_to_ω_inj (trans (sym e) e'). destruct ek. exact (trans ey (sym ey')). }
-    assert (hGs : forall i, G i ∈ 𝕍 n).
-    { intros i. apply (sub_in_univ _ (ι (Sx i))).
-      - intros x hx. apply ZFinunion in hx. destruct hx as [y [hy hx]].
-        assert (hi : ι (Sx i) ∈ Sx i).
-        { apply ZFindescr. exists y. split; [exact hy|]. intros y' hy'. exact (huniq i y y' hy hy'). }
-        exact (transpS (fun Y => x ∈ Y) (huniq i y _ hy hi) hx).
-      - apply ZFuniv_descr. intros y hy. apply ZFincomp in hy. exact (fstS hy). }
+    assert (hG : forall i k x, i ≡ ZN.nat_to_ω k -> x ∈ G i ↔ x ∈ F k).
+    { intros i k x e. unfold G. split.
+      - intros hx. apply ZFinunion in hx. destruct hx as [y [hy hx]]. apply ZFincomp in hy.
+        destruct hy as [_ [k' [e' ey]]]. destruct (ZN.nat_to_ω_inj (trans (sym e') e)).
+        exact (transpS (fun Y => x ∈ Y) ey hx).
+      - intros hx. apply ZFinunion. exists (F k). split; [|exact hx].
+        apply ZFincomp. split; [exact (hF k)|]. exists k. split; [exact e|reflexivity]. }
+    assert (hGs : forall i, i ∈ ω -> G i ∈ 𝕍 n).
+    { intros i hi.
+      assert (hk : exS nat (fun k => i ≡ ZN.nat_to_ω k)).
+      { apply (ZN.nat_ind hi (fun x => exS nat (fun k => x ≡ ZN.nat_to_ω k))).
+        - exists 0. reflexivity.
+        - intros x _ [k e]. exists (S k). exact (fequal ZFsuc e). }
+      destruct hk as [k e].
+      assert (eG : G i ≡ F k).
+      { apply ZFext; intros x hx; [exact (fstS (hG i k x e) hx)|exact (sndS (hG i k x e) hx)]. }
+      exact (transpS (fun X => X ∈ 𝕍 n) (sym eG) (hF k)). }
     exists (⋃ (repl ω G)). split.
     - apply union_in_univ.
-      + apply repl_in_univ; [exact (ZFuniv_uncountable n)|]. intros i _. exact (hGs i).
-      + intros a ha. apply in_repl in ha. destruct ha as [i [_ e]].
-        exact (transpS (fun Y => Y ∈ 𝕍 n) (sym e) (hGs i)).
+      + apply repl_in_univ; [exact (ZFuniv_uncountable n)|]. intros i hi. exact (hGs i hi).
+      + intros a ha. apply in_repl in ha. destruct ha as [i [hi e]].
+        exact (transpS (fun Y => Y ∈ 𝕍 n) (sym e) (hGs i hi)).
     - intros x. split.
       + intros hx. apply ZFinunion in hx. destruct hx as [a [ha hx]].
         apply in_repl in ha. destruct ha as [i [_ e]].
@@ -177,7 +183,7 @@ Section WBoundGen.
   Definition Bset (a : ZFSet) : ZFSet :=
     union_list (map (fun p => repl (Dom (pfst a) p (psnd a)) (pos p)) (seq 0 (npos (pfst a)))).
 
-  Lemma in_Aset a : a ∈ Aset ↔ ∃ c ∈ K, exS ZFSet (fun nr => nr ∈ NR c ∧ a ≡ lab c nr).
+  Lemma in_Aset a : a ∈ Aset ↔ exS ZFSet (fun c => c ∈ K ∧ exS ZFSet (fun nr => nr ∈ NR c ∧ a ≡ lab c nr)).
   Proof.
     unfold Aset. split.
     - intros h. apply ZFinunion in h. destruct h as [X [hX h]]. apply in_repl in hX.
@@ -603,122 +609,4 @@ Proof.
       - right. apply (IH (S k)); lia. }
     exact (h m 0 ltac:(lia) ltac:(lia)).
 Qed.
-
-Section WBound.
-  Context (n : nat).
-  (** The kinds of nodes, the type each builds, its data, its recursive
-      positions with the type of their children and the index set of each
-      family of children, and the value of a node. *)
-  Context (nsh : nat) (bd : nat -> nat) (NR : nat -> ZFSet) (npos : nat -> nat)
-    (cb : nat -> nat -> nat) (Dom : nat -> nat -> ZFSet -> ZFSet)
-    (mkv : nat -> ZFSet -> (nat -> ZFSet -> ZFSet) -> ZFSet).
-
-  Context (hNR : forall c, c < nsh -> NR c ∈ 𝕍 n).
-  Context (hDom : forall c p nr, c < nsh -> p < npos c -> nr ∈ NR c -> Dom c p nr ∈ 𝕍 n).
-  Context (hext : forall c nr h h', (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ≡ h' p d) ->
-    mkv c nr h ≡ mkv c nr h').
-  Context (hsmall : forall c nr h, c < nsh -> nr ∈ NR c ->
-    (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ∈ 𝕍 n) -> mkv c nr h ∈ 𝕍 n).
-  Context (hinj : forall c c' nr nr' h h', c < nsh -> c' < nsh -> bd c = bd c' ->
-    nr ∈ NR c -> nr' ∈ NR c' -> mkv c nr h ≡ mkv c' nr' h' ->
-    c ≡ c' ∧ nr ≡ nr' ∧ (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ≡ h' p d)).
-
-  (** The kinds as sets, with a bound on the number of positions. *)
-  Definition tK : ZFSet := union_list (map (fun c => setSingl (tag c)) (seq 0 nsh)).
-  Definition tnpos : nat := fold_right (fun c m => npos c + m) 0 (seq 0 nsh).
-
-  Lemma in_tK x : x ∈ tK -> exS nat (fun c => ltS c nsh ∧ tag c ≡ x).
-  Proof.
-    unfold tK. intros h. apply in_union_seq in h. destruct h as [c [hc h]].
-    exists c. split.
-    - apply lt_ltS. destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + nsh)); cbn in hc; try destruct hc; lia.
-    - apply sym. apply inSetSingl. exact h.
-  Qed.
-
-  Lemma tag_in_tK c : c < nsh -> tag c ∈ tK.
-  Proof.
-    intros hc. unfold tK. apply in_union_seq. exists c. split.
-    - destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + nsh)); try lia. exact ttS.
-    - apply inSetSingl. reflexivity.
-  Qed.
-
-  Lemma tK_in_univ : tK ∈ 𝕍 n.
-  Proof. apply union_seq_in_univ. intros c _ _. apply setSingl_sorting. apply tag_in_univ. Qed.
-
-  Lemma tnpos_ge c : c < nsh -> npos c <= tnpos.
-  Proof.
-    intros hc. unfold tnpos. have hin : In c (seq 0 nsh) by (apply in_seq; lia).
-    revert hin. generalize (seq 0 nsh). intros l. induction l as [|c' l IH]; cbn; [easy|].
-    intros [->|h]; [lia|]. specialize (IH h). lia.
-  Qed.
-
-  Definition tbd (x : ZFSet) : ZFSet := tsel nsh x (fun c => tag (bd c)).
-  Definition tNR (x : ZFSet) : ZFSet := tsel nsh x NR.
-  Definition tDom (x : ZFSet) (p : nat) (nr : ZFSet) : ZFSet :=
-    tsel nsh x (fun c => if p <? npos c then Dom c p nr else ∅).
-  Definition tcb (x : ZFSet) (p : nat) (nr d : ZFSet) : ZFSet := tsel nsh x (fun c => tag (cb c p)).
-  Definition tmkv (x nr : ZFSet) (h : nat -> ZFSet -> ZFSet) : ZFSet := tsel nsh x (fun c => mkv c nr h).
-
-  Lemma in_tDom c p nr d : c < nsh -> d ∈ tDom (tag c) p nr -> p < npos c /\ Box (d ∈ Dom c p nr).
-  Proof.
-    intros hc hd. unfold tDom in hd.
-    have hd' := transpS (fun X => d ∈ X) (tsel_tag nsh c (fun c => if p <? npos c then Dom c p nr else ∅) hc) hd.
-    cbn beta in hd'. destruct (Nat.ltb_spec p (npos c)); [split; [easy|exact (box hd')]|destruct (ZFinempty _ hd')].
-  Qed.
-
-  Lemma tDom_in c p nr d : c < nsh -> p < npos c -> d ∈ Dom c p nr -> d ∈ tDom (tag c) p nr.
-  Proof.
-    intros hc hp hd. unfold tDom.
-    refine (transpS (fun X => d ∈ X) (sym (tsel_tag nsh c (fun c => if p <? npos c then Dom c p nr else ∅) hc)) _).
-    cbn beta. rw (proj2 (Nat.ltb_lt _ _) hp). exact hd.
-  Qed.
-
-  (** The small bound. *)
-  Theorem W_bound :
-    exS (nat -> ZFSet) (fun S => (forall j, S j ∈ 𝕍 n) ∧
-      (forall c nr h, c < nsh -> nr ∈ NR c ->
-         (forall p d, p < npos c -> d ∈ Dom c p nr -> h p d ∈ S (cb c p)) -> mkv c nr h ∈ S (bd c))).
-  Proof.
-    destruct (W_bound_gen n tK tbd tNR (fun _ => tnpos) tDom tcb tmkv tK_in_univ) as [S [hS hcl]].
-    - intros x hx. destruct (in_tK x hx) as [c [hc e]]. destruct e. have hc' := ltS_lt _ _ hc.
-      unfold tNR. refine (transpS (fun X => X ∈ 𝕍 n) (sym (tsel_tag _ _ _ hc')) _). exact (hNR c hc').
-    - intros x p nr hx _ hnr. destruct (in_tK x hx) as [c [hc e]]. destruct e. have hc' := ltS_lt _ _ hc.
-      unfold tNR in hnr. have hnr' := transpS (fun X => nr ∈ X) (tsel_tag _ _ _ hc') hnr.
-      unfold tDom. refine (transpS (fun X => X ∈ 𝕍 n) (sym (tsel_tag _ _ _ hc')) _). cbn beta.
-      destruct (Nat.ltb_spec p (npos c)); [exact (hDom c p nr hc' ltac:(assumption) hnr')|apply empty_in_univ].
-    - intros x nr h h' hx _ _ he. destruct (in_tK x hx) as [c [hc e]]. destruct e. have hc' := ltS_lt _ _ hc.
-      unfold tmkv. refine (trans (tsel_tag _ _ _ hc') (trans _ (sym (tsel_tag _ _ _ hc')))). cbn beta.
-      apply hext. intros p d hp hd. apply he; [have := tnpos_ge c hc'; lia|exact (tDom_in c p nr d hc' hp hd)].
-    - intros x nr h hx hnr hh. destruct (in_tK x hx) as [c [hc e]]. destruct e. have hc' := ltS_lt _ _ hc.
-      unfold tNR in hnr. have hnr' := transpS (fun X => nr ∈ X) (tsel_tag _ _ _ hc') hnr.
-      unfold tmkv. refine (transpS (fun X => X ∈ 𝕍 n) (sym (tsel_tag _ _ _ hc')) _). cbn beta.
-      apply (hsmall c nr h hc' hnr'). intros p d hp hd.
-      apply hh; [have := tnpos_ge c hc'; lia|exact (tDom_in c p nr d hc' hp hd)].
-    - intros x x' nr nr' h h' hx hx' hbd hnr hnr' _ _ e.
-      destruct (in_tK x hx) as [c [hc ec]]. destruct ec. have hc' := ltS_lt _ _ hc.
-      destruct (in_tK x' hx') as [c' [hc2 ec']]. destruct ec'. have hc2' := ltS_lt _ _ hc2.
-      unfold tNR in hnr, hnr'.
-      have hnr1 := transpS (fun X => nr ∈ X) (tsel_tag _ _ _ hc') hnr.
-      have hnr2 := transpS (fun X => nr' ∈ X) (tsel_tag _ _ _ hc2') hnr'.
-      unfold tmkv in e.
-      have e' := trans (sym (tsel_tag nsh c (fun c => mkv c nr h) hc')) (trans e (tsel_tag nsh c' (fun c => mkv c nr' h') hc2')).
-      unfold tbd in hbd.
-      have hbd' := tag_inj _ _ (trans (sym (tsel_tag nsh c (fun c => tag (bd c)) hc'))
-                                  (trans hbd (tsel_tag nsh c' (fun c => tag (bd c)) hc2'))).
-      apply (eqS_nat_elim _ _ _ hbd'). intros hbd''.
-      destruct (hinj c c' nr nr' h h' hc' hc2' hbd'' hnr1 hnr2 e') as [ec [enr eh]].
-      split; [exact (fequal tag ec)|]. split; [exact enr|].
-      intros p d _ hd. destruct (in_tDom c p nr d hc' hd) as [hp [hd']]. exact (eh p d hp hd').
-    - exists (fun j => S (tag j)). split; [intros j; exact (hS _)|].
-      intros c nr h hc hnr hch.
-      have hnr' := transpS (fun X => nr ∈ X) (sym (tsel_tag _ _ _ hc)) hnr.
-      have hm := hcl (tag c) nr h (tag_in_tK c hc) hnr'.
-      unfold tmkv, tbd in hm.
-      refine (transp2S (fun X Y => X ∈ S Y) (tsel_tag nsh c (fun c => mkv c nr h) hc)
-                (tsel_tag nsh c (fun c => tag (bd c)) hc) (hm _)).
-      intros p d _ hd. destruct (in_tDom c p nr d hc hd) as [hp [hd']].
-      unfold tcb. refine (transpS (fun X => h p d ∈ S X) (sym (tsel_tag nsh c (fun c => tag (cb c p)) hc)) _).
-      exact (hch p d hp hd').
-  Qed.
-End WBound.
 End ModelW.

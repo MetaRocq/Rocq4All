@@ -163,3 +163,28 @@ Proof. vm_compute. discriminate. Qed.
 
 Example accn_uniform_prefix : FixShape.uniform_prefix accn_kn accn_block = 0.
 Proof. vm_compute. reflexivity. Qed.
+
+(** A block in [Type] with a non-uniform parameter,
+    [T (n : nat) : Set := leaf : T n | node : T (S n) -> T n]: the recursive
+    argument of [node] is at the parameter [S n], so [T] is a [rel_block]
+    only since [rec_concl_ok] no longer asks the block's own parameters. *)
+Definition nu_kn : kername := (MPfile ["AccNExample"], "T").
+Definition nuT n := tInd (mkInd nu_kn 0) g_inst [n].
+
+Definition nu_block :=
+  {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name s0 natT];
+     ind_bodies :=
+       [{| ind_name := "T"; ind_indices := []; ind_sort := s0;
+           ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+           ind_ctors :=
+             [{| cstr_name := "leaf"; cstr_args := []; cstr_indices := []; cstr_type := g_dummy; cstr_arity := 0 |};
+              {| cstr_name := "node"; cstr_args := [vass g_name s0 (nuT (succ (tRel 0)))]; cstr_indices := [];
+                 cstr_type := g_dummy; cstr_arity := 1 |}];
+           ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Example nu_rec_args_ok : rec_args_ok nu_kn [] (List.rev (vass g_name s0 (nuT (succ (tRel 0))) :: [])).
+Proof. vm_compute. reflexivity. Qed.
+
+Example nu_rel_block : rel_block nu_kn nu_block.
+Proof. repeat constructor. Qed.
