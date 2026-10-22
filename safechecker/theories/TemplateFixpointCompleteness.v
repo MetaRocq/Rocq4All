@@ -260,7 +260,7 @@ Definition annotation_recursive_compatibility : Type :=
         (obligation_validator (sq settings.(validation_environment))
           (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
           (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
-          settings.(validation_guard)) Γ' hw (FixShape.fix_obligation_list Σ out)
+          settings.(validation_guard)) Γ' hw (guard_obligations_impl Σ out)
         = Some result)).
 
 Theorem uniform_reconstruction_Recursive
@@ -300,7 +300,7 @@ Proof.
       guard Fix Σ Γ' out ->
       exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
         normalize (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-          normalize guards) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
+          normalize guards) Γ' hw (guard_obligations_impl Σ out) = Some result)).
   { destruct kind; [|exists 0; intros; discriminate].
     cbn in typed.
     destruct (compatible.2 settings Γ raw ds readback sourceGuard

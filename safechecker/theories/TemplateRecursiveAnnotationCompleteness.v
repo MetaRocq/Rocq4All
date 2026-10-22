@@ -166,8 +166,15 @@ Proof.
   all: cbn [recursive_wellformed] in newChecked.
   all: eapply when_verified_complete; [exact newChecked|]; intro checked.
   (* a fixpoint's obligations are validated too; [laws] is refuted by the
-     recursor-shaped guard ([guard_annotation_laws_fail]) *)
-  1: exfalso; exact (guard_annotation_laws_fail laws).
+     recursor-shaped guard ([guard_annotation_laws_fail]), and without a
+     guard there are no obligations *)
+  1: destruct guard_mode eqn:hgs; [exfalso; exact (guard_annotation_laws_fail hgs laws)|].
+  1: assert (noObligations : guard_obligations_impl Σ out = [])
+       by (unfold guard_obligations_impl; now rw hgs).
+  1: match goal with |- context [validate_obligations ?a ?b ?c ?e ?f ?g ?h ?i (guard_obligations_impl Σ out)] =>
+       destruct (validate_obligations a b c e f g h i (guard_obligations_impl Σ out))
+         as [checkedObs|] eqn:acceptedObs;
+       [|rw noObligations in acceptedObs; discriminate acceptedObs] end.
   all: eexists; split; [reflexivity|].
   all: pose proof (blk := blockComparison); destruct blk as [blockComparison0].
   all: pose proof (nb := newBodiesAt); destruct nb as [newBodies0].
@@ -175,8 +182,13 @@ Proof.
   all: pose proof (ctx := hwΓ'); destruct ctx as [hwΓ'0].
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
+  1: pose proof (co := checkedObs); destruct co as [newObligations].
+  1: rw -(guard_obligations_spec Σ out) in newObligations.
+  1: pose proof (ts := typedSource); destruct ts as [typedSource1].
+  1: destruct (inversion_tFix (wfΣ := wfΣ) typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.
-  eapply cumul_CoFix; eassumption.
+  - eapply cumul_Fix; eassumption.
+  - eapply cumul_CoFix; eassumption.
 Qed.
 
 Lemma uniform_recursive_skeleton_children_raw Γ (hwΓ : wf_local Σ Γ) kind ds n

@@ -1983,7 +1983,7 @@ Proof.
     refine (from_some (nth_error ds n) _). intros d lookup.
     refine (when_verified (wf_fixpoint Σ ds) _). intro wfFix.
     destruct (validate_obligations wfΣ hInj hNorm hComparison normalize V
-      Γ hwΓ (FixShape.fix_obligation_list Σ ds)) as [hobs|]; [|exact None].
+      Γ hwΓ (guard_obligations_impl Σ ds)) as [hobs|]; [|exact None].
     refine (Some (existT _ d.(dtype) _)). sq. destruct hdefs as [types bodies].
     rw -(guard_obligations_spec Σ ds) in hobs.
     now eapply type_Fix.
@@ -2332,7 +2332,7 @@ Proof.
   destruct kind.
   - refine (when_verified (wf_fixpoint Σ out) _). intro valid.
     destruct (validate_obligations wfΣ hInj hNorm hComparison normalize validate
-      Γ hwΓ (FixShape.fix_obligation_list Σ out)) as [hobs|]; [|exact None].
+      Γ hwΓ (guard_obligations_impl Σ out)) as [hobs|]; [|exact None].
     refine (Some (existT _ (tFix out n) (existT _ d.(dtype) _))).
     destruct hout as [[readback [same [outTypes outBodies]]]].
     destruct hwΓ as [hwΓ0]. destruct hobs as [hobs0].

@@ -27,7 +27,7 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec PCUICPretty.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec PCUICCumulativitySpec PCUICPretty.
 Set Default Goal Selector "!".
 
 Definition g_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
@@ -206,9 +206,11 @@ Definition lst_len (kn : kername) :=
 
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
-(** [guard_dec] computes too, through the sealed signature. *)
-Definition decides b mfix :=
-  if guard_dec b (empty_ext g_env) [] mfix then true else false.
+(** [guard_dec], the kernel's guard selected by the flags, computes too,
+    through the sealed signature at [GuardStructural]. *)
+Definition decides_at (cf : checker_flags) b mfix :=
+  if @guard_dec cf b (empty_ext g_env) [] mfix then true else false.
+Definition decides := decides_at sprop_checker_flags.
 
 (** ** Accepted *)
 
@@ -481,6 +483,17 @@ Proof. vm_compute. reflexivity. Qed.
 Example guard_decides_cofix : decides CoFix structural = false.
 Proof. vm_compute. reflexivity. Qed.
 
+(** Without a guard ([GuardNone]) every block is accepted, the call on the
+    argument itself and the cofixpoint included, and has no obligations. *)
+Example unguarded_decides_call_on_argument :
+  decides_at unguarded_sprop_checker_flags Fix on_itself = true.
+Proof. vm_compute. reflexivity. Qed.
+Example unguarded_decides_cofix : decides_at unguarded_sprop_checker_flags CoFix structural = true.
+Proof. vm_compute. reflexivity. Qed.
+Example unguarded_no_obligations :
+  @guard_obligations_impl unguarded_sprop_checker_flags (empty_ext g_env) on_itself = [].
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** A non-uniform parameter
 
     [AccN (x : nat) : Prop := AccN_intro : (forall y, lt y x -> AccN y) -> AccN x],
@@ -605,14 +618,15 @@ From MetaRocq.PCUIC Require Import PCUICTyping PCUICAnnotationSkeleton PCUICGuar
 Lemma structural_skeleton : map skeleton_def structural = map skeleton_def propositional_call.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma guard_annotation_laws_fail {cf : checker_flags} : GuardCheckerCorrect -> False.
+Lemma guard_annotation_laws_fail {cf : checker_flags} :
+  guard_mode = GuardStructural -> GuardCheckerCorrect -> False.
 Proof.
-  intros laws.
+  intros hm laws.
   pose (Σ := (g_env, Monomorphic_ctx) : global_env_ext).
   assert (h : guard Fix Σ [] structural).
-  { apply guard_iff. exact guard_accepts_structural. }
+  { apply (guard_structural hm). exact guard_accepts_structural. }
   apply (guard_term_reannotation Fix Σ [] structural propositional_call structural_skeleton) in h.
-  apply guard_iff in h. cbn [fst Σ] in h.
+  apply (guard_structural hm) in h. cbn [fst Σ] in h.
   change (accepts Fix propositional_call = true) in h.
   now rewrite guard_rejects_propositional_call in h.
 Qed.

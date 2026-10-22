@@ -1,5 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.PCUIC Require Export PCUICFixShape.
 
@@ -19,30 +20,36 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
     annotation, and it reads the global environment only to look up the
     inductive block a fixpoint recurses on.
 
-    ** Replacing the guard
+    ** Selecting the guard
 
-    The kernel sees the guard through [GuardSig] only: a predicate [guard]
-    on blocks, and the list [obligations] of extra typing judgements
-    [type_Fix] and [cumul_Fix] ask for a guarded block of fixpoints (each
+    The kernel reads the guard through the class [GuardChecker]
+    ([PCUICCumulativitySpec.v]), whose instance [guard_checking] is the
+    entry of the table [guard_impl_of] below selected by the flag
+    [guard_mode] of [checker_flags]: [GuardStructural] is the guard of this
+    file, [GuardNone] accepts every block and asks for no obligations.  An
+    entry ([GuardImpl]) gives a predicate on blocks, the list of extra typing
+    judgements [type_Fix] and [cumul_Fix] ask for a guarded block (each
     obligation [ob] asks for [Γ |- ob_lambda ob : ob_pi ob] and
-    [Γ |- ob_pi ob : tSort (ob_pi_sort ob)]).  The recursor-shape guard
-    needs these to justify its recursive calls; a purely syntactic guard can
-    take [obligations _ _ := []].  To use another guard, change [GuardDef]
-    and the module [Guard] (and its two [*_spec] axioms, which say what
-    [Guard] computes), then re-prove what is proved about the current guard
-    from those specs.  The metatheory reaches them through
-    [Guard.guard_spec] and [guard_obligations_spec]
-    ([PCUICCumulativitySpec.v]), and uses them in:
+    [Γ |- ob_pi ob : tSort (ob_pi_sort ob)]), a decision procedure, and the
+    computable obligations the checker validates.  The recursor-shape guard
+    needs obligations to justify its recursive calls; a purely syntactic
+    guard can take none.
+
+    The structural entry is seen through [GuardSig] only, and its two
+    [*_spec] axioms say what [Guard] computes.  The metatheory reaches them,
+    under [guard_mode = GuardStructural], through [guard_structural] and
+    [guard_obligations_structural] ([PCUICCumulativitySpec.v]), and uses
+    them in:
     - [PCUICGuardCorrectProofs.v]: the properties of [PCUICGuardCorrectSpec.v]
       (lookup agreement, arities environments, context cumulativity) and the
       transport of the obligations along lookup agreement and arities
       environments;
     - [PCUICFixShapeInst.v], [PCUICFixShapeUnivSubst.v]: the stability of the
       guard and of the obligations under instantiation, renaming and
-      universe instantiation;
-    - the safechecker's [validate_obligations] call sites, which compute
-      [FixShape.fix_obligation_list] and move to [obligations] with
-      [obligations_spec]. *)
+      universe instantiation.
+    Each of these is proved per entry ([StructuralLaws], [NoneLaws]) and
+    combined by a case split on [guard_mode].  The safechecker validates
+    [guard_obligations_impl] and decides the guard with [guard_dec]. *)
 
 Inductive FixCoFix : Type := Fix | CoFix.
 
@@ -82,7 +89,7 @@ Module Guard : GuardSig.
   Proof. reflexivity. Qed.
 End Guard.
 
-Definition guard_dec b Σ Γ mfix :
+Definition structural_guard_dec b Σ Γ mfix :
   {Guard.guard b Σ Γ mfix} + {~ Guard.guard b Σ Γ mfix} :=
   match GuardDef.structural_guard b Σ.1 mfix as g
     return GuardDef.structural_guard b Σ.1 mfix = g -> _ with
@@ -90,3 +97,35 @@ Definition guard_dec b Σ Γ mfix :
   | false => fun e => right (fun h =>
       diff_false_true (eq_trans (eq_sym e) (proj1 (Guard.guard_spec b Σ Γ mfix) h)))
   end eq_refl.
+
+(** ** The table of guards
+
+    What the kernel and the checker need of a guard; the laws mention typing
+    and are proved after it. *)
+Record GuardImpl := {
+  gi_guard : FixCoFix -> global_env_ext -> context -> mfixpoint -> Prop ;
+  gi_obligations : global_env_ext -> mfixpoint -> list fix_obligation ;
+  gi_dec : forall b Σ Γ mfix, {gi_guard b Σ Γ mfix} + {~ gi_guard b Σ Γ mfix} ;
+  (* the obligations, computably *)
+  gi_obligations_impl : global_env_ext -> mfixpoint -> list fix_obligation ;
+  gi_obligations_spec : forall Σ mfix, gi_obligations Σ mfix = gi_obligations_impl Σ mfix }.
+
+Definition structural_impl : GuardImpl :=
+  {| gi_guard := Guard.guard ;
+     gi_obligations := Guard.obligations ;
+     gi_dec := structural_guard_dec ;
+     gi_obligations_impl := fun Σ mfix => FixShape.fix_obligation_list Σ mfix ;
+     gi_obligations_spec := Guard.obligations_spec |}.
+
+Definition none_impl : GuardImpl :=
+  {| gi_guard := fun _ _ _ _ => True ;
+     gi_obligations := fun _ _ => [] ;
+     gi_dec := fun _ _ _ _ => left I ;
+     gi_obligations_impl := fun _ _ => [] ;
+     gi_obligations_spec := fun _ _ => eq_refl |}.
+
+Definition guard_impl_of (m : guard_choice) : GuardImpl :=
+  match m with
+  | GuardStructural => structural_impl
+  | GuardNone => none_impl
+  end.

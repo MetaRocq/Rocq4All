@@ -321,7 +321,9 @@ Lemma constant_env_fix_obligations Γ mfix :
 Proof.
   intros hg hall.
   assert (e : guard_obligations Σt mfix = guard_obligations Σs mfix).
-  { rw !guard_obligations_spec. apply guard_iff in hg. cbn [GuardDef.structural_guard] in hg.
+  { destruct guard_mode eqn:hm; [|rw !(guard_obligations_none hm) //].
+    rw !(guard_obligations_structural hm). apply (guard_structural hm) in hg.
+    cbn [GuardDef.structural_guard] in hg.
     destruct (FixShape.fix_obligations Σs.1 mfix) as [l|] eqn:e; [|discriminate].
     have e' := e.
     apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall']]]]]].
