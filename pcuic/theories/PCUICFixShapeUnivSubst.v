@@ -120,16 +120,16 @@ Section UnivSubst.
        fs_p := subst_instance u sh.(fs_p);
        fs_brs := map (map_branch (subst_instance u) id) sh.(fs_brs) |}.
 
-  Lemma def_shape_si Σ d sh :
-    def_shape Σ d = Some sh ->
-    def_shape Σ (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u) d) =
+  Lemma def_shape_si lk d sh :
+    def_shape_lk lk d = Some sh ->
+    def_shape_lk lk (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u) d) =
     Some (si_shape sh).
   Proof.
-    rw /def_shape /map_def_su. cbn [dtype dbody rarg].
+    rw /def_shape_lk /map_def_su. cbn [dtype dbody rarg].
     destruct (strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
     rw (strip_prods_si _ _ _ _ e). cbn [obind].
     destruct T; try discriminate. destruct T1; try discriminate. cbn [subst_instance subst_instance_constr].
-    destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try discriminate.
+    destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind]; try discriminate.
     rw length_map.
     set (P := uniform_prefix (inductive_mind ind) mdecl).
     destruct ((ind_npars mdecl <=? #|args|) && _ && _) eqn:ec; [|discriminate].
@@ -444,16 +444,66 @@ Definition si_ob u (ob : fix_obligation) : fix_obligation :=
   {| ob_ctx := subst_instance u ob.(ob_ctx); ob_term := subst_instance u ob.(ob_term);
      ob_type := subst_instance u ob.(ob_type); ob_sort := subst_instance_sort u ob.(ob_sort) |}.
 
-Lemma branch_obligation_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} u kn mdecl idecl nfix
+(** [subst_instance_case_branch_type] without its unused [wf] premise, for
+    the blocks a lookup [lk] answers. *)
+Lemma subst_instance_case_branch_type_lk u (ci : case_info) mdecl idecl p predctx br i cdecl :
+  case_branch_type ci mdecl idecl
+     (subst_instance u p)
+     (map_branch (subst_instance u) id br)
+     (case_motive (subst_instance u predctx) (subst_instance u p)) i cdecl =
+  map_pair (subst_instance u) (subst_instance u)
+  (case_branch_type ci mdecl idecl p br (case_motive predctx p) i cdecl).
+Proof.
+  rw /case_branch_type /case_branch_type_gen /map_pair /=.
+  rw subst_instance_case_branch_context //.
+  f_equal.
+  rw subst_instance_mkApps.
+  rw -/(subst_instance_list app_annot u _).
+  f_equal.
+  1:{ rw subst_instance_lift. f_equal.
+      rw /case_motive subst_instance_it_mkLambda_or_LetIn /=.
+      f_equal. symmetry. apply subst_instance_univ_super. }
+  symmetry.
+  etransitivity; [exact (subst_instance_app_spine u _ _ _ _)|].
+  f_equal.
+  1:{ rw subst_instance_lift_context. f_equal.
+      exact (subst_instance_case_predicate_context ci mdecl idecl p u). }
+  1: apply subst_instance_univ_super.
+  rw subst_instance_app /=.
+  f_equal.
+  2:{ cbn. f_equal. f_equal. rw map_app. f_equal.
+      1:{ rw !map_map_compose. apply map_ext => x. apply subst_instance_lift. }
+      now rw subst_instance_to_extended_list to_extended_list_subst_instance. }
+  rw /subst_instance /= /subst_instance_list !map_map_compose.
+  apply map_ext => x.
+  etransitivity;
+    [exact (subst_instance_subst u _ (List.rev (pparams p)) #|cstr_args cdecl|)|].
+  f_equal.
+  1:{ rw /subst_instance /= /subst_instance_list map_rev //. }
+  rw /expand_lets_k.
+  etransitivity;
+    [exact (subst_instance_subst u _
+              (extended_subst (subst_instance_context (puinst p)
+                                 (ind_params mdecl)) 0) #|cstr_args cdecl|)|].
+  f_equal.
+  1:{ rw subst_instance_extended_subst. do 2 f_equal.
+      apply subst_instance_two_context. }
+  len.
+  etransitivity;
+    [exact (subst_instance_lift u (subst_instance_constr (puinst p) x) _ _)|].
+  f_equal. apply subst_instance_two.
+Qed.
+
+Lemma branch_obligation_si u kn mdecl idecl nfix
     shapes sh p' c cdecl br ob :
   wf_branch cdecl br ->
-  branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
-  branch_obligation Σ kn mdecl idecl nfix (map (si_shape u) shapes) (si_shape u sh)
+  branch_obligation kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
+  branch_obligation kn mdecl idecl nfix (map (si_shape u) shapes) (si_shape u sh)
     (subst_instance u p') c cdecl (map_branch (subst_instance u) id br) = Some (si_ob u ob).
 Proof.
   intros wfb.
   set (ci := {| ci_ind := sh.(fs_ind); ci_npar := 0; ci_relevance := Relevant |}).
-  have hcbt := subst_instance_case_branch_type (wfΣ := wfΣ) u ci mdecl idecl p'
+  have hcbt := subst_instance_case_branch_type_lk u ci mdecl idecl p'
     (case_predicate_context ci mdecl idecl p') br c cdecl.
   rw subst_instance_case_predicate_context in hcbt.
   rw /branch_obligation. cbn [si_shape fs_ind fs_tele fs_rest fs_nidx fs_nfixed].
@@ -501,10 +551,10 @@ Proof.
   rw /subst_instance /subst_instance_list map_app !map_map //.
 Qed.
 
-Lemma def_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} u kn mdecl nfix
+Lemma def_obligations_si u kn mdecl nfix
     shapes sh obs :
-  def_obligations Σ kn mdecl nfix shapes sh = Some obs ->
-  def_obligations Σ kn mdecl nfix (map (si_shape u) shapes) (si_shape u sh) =
+  def_obligations kn mdecl nfix shapes sh = Some obs ->
+  def_obligations kn mdecl nfix (map (si_shape u) shapes) (si_shape u sh) =
   Some (map (si_ob u) obs).
 Proof.
   rw /def_obligations. cbn [si_shape fs_ind fs_p fs_brs fs_tele fs_rest].
@@ -538,7 +588,7 @@ Proof.
   intros hb.
   have hwb : wf_branch cdecl br.
   { move/wf_branchesP: hwfb => hwfb. eapply Forall2_nth_error; eauto. }
-  exact (branch_obligation_si (wfΣ := wfΣ) u _ _ _ _ _ _ _ _ _ _ _ hwb hb).
+  exact (branch_obligation_si u _ _ _ _ _ _ _ _ _ _ _ hwb hb).
 Qed.
 
 Lemma uniform_block_si u sh rest :
@@ -550,11 +600,11 @@ Proof.
   rw /si_shape /= !is_propositional_subst_instance_univ h1 (eqb_eq _ _ h2) (eqb_eq _ _ h3) !eqb_refl //.
 Qed.
 
-Theorem fix_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} mfix u obs :
-  fix_obligations Σ mfix = Some obs ->
-  fix_obligations Σ (subst_instance_mfix mfix u) = Some (map (si_ob u) obs).
+Theorem fix_obligations_lk_si lk mfix u obs :
+  fix_obligations_lk lk mfix = Some obs ->
+  fix_obligations_lk lk (subst_instance_mfix mfix u) = Some (map (si_ob u) obs).
 Proof.
-  rw /fix_obligations /subst_instance_mfix. intros h.
+  rw /fix_obligations_lk /subst_instance_mfix. intros h.
   apply obind_Some in h as [shapes [hs h]].
   have hall := map_option_out_map_Some _ _ _ hs.
   rw map_map (map_option_out_map_All2 _ (si_shape u) mfix shapes).
@@ -567,7 +617,7 @@ Proof.
     intros hx. move/andP: hx => [h1 h2]. rw h1 /=. rw (eqb_eq _ _ h2) eqb_refl //. }
   destruct uniform_block eqn:hu in h; [|discriminate].
   rw (uniform_block_si _ _ _ hu).
-  destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
+  destruct (lk _) as [mdecl|] eqn:hl; try discriminate.
   destruct recargs_prefix_ok eqn:hra in h; [|discriminate].
   change (fs_nup (si_shape u sh)) with (fs_nup sh). rw hra.
   apply obind_Some in h as [obss [hobss [= <-]]].
@@ -577,6 +627,11 @@ Proof.
   eapply All2_impl; [exact hobss|]. cbn. intros sh' ob' ho. rw -map_cons.
   now apply def_obligations_si.
 Qed.
+
+Theorem fix_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} mfix u obs :
+  fix_obligations Σ mfix = Some obs ->
+  fix_obligations Σ (subst_instance_mfix mfix u) = Some (map (si_ob u) obs).
+Proof. exact (fix_obligations_lk_si _ mfix u obs). Qed.
 
 (** ** The guard under universe instantiation *)
 

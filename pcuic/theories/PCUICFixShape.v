@@ -273,13 +273,19 @@ Definition indices_ok (mdecl : mutual_inductive_body) (ind : inductive) (u : Ins
 Definition lower_list (n : nat) (l : list term) : list term :=
   map (subst (repeat (tRel 0) n) 0) l.
 
-Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shape :=
+(** The guard reads the global environment through a lookup of inductive
+    blocks only: [def_shape_lk] and [fix_obligations_lk] take it as an
+    argument [lk], and [def_shape] and [fix_obligations] are their instances
+    at the lookup [lookup_ind Σ] of the environment. *)
+Definition lookup_ind (Σ : global_env) (kn : kername) : option mutual_inductive_body :=
+  match lookup_env Σ kn with Some (InductiveDecl mdecl) => Some mdecl | _ => None end.
+
+Definition def_shape_lk (lk : kername -> option mutual_inductive_body) (d : def sort term) :
+    option fix_def_shape :=
   obind (strip_prods d.(rarg) d.(dtype)) (fun '(Δ, T) =>
   match T with
   | tProd na sA sB (tInd ind u args) B =>
-    obind (match lookup_env Σ ind.(inductive_mind) with
-           | Some (InductiveDecl mdecl) => Some mdecl
-           | _ => None end) (fun mdecl =>
+    obind (lk ind.(inductive_mind)) (fun mdecl =>
     let npars := mdecl.(ind_npars) in
     let P := uniform_prefix ind.(inductive_mind) mdecl in
     let nidx := #|args| - P in
@@ -316,6 +322,9 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
     else None)
   | _ => None
   end).
+
+Definition def_shape (Σ : global_env) : def sort term -> option fix_def_shape :=
+  def_shape_lk (lookup_ind Σ).
 
 (** [map_option_out] on the terms of a primitive value. *)
 Definition prim_mapo (f : term -> option term) (p : prim_val) : option prim_val :=
@@ -576,7 +585,7 @@ Definition motive_return (nidx nrest : nat) (B' : term) : term :=
   let n := S nidx in
   subst (map tRel (seq n nrest) ++ map tRel (seq 0 n)) 0 (lift (nrest + n + n) (nrest + n) B').
 
-Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
+Definition branch_obligation (kn : kername) (mdecl : mutual_inductive_body)
     (idecl : one_inductive_body) (nfix : nat) (shapes : list fix_def_shape)
     (sh : fix_def_shape) (p' : predicate term) (c : nat) (cdecl : constructor_body)
     (br : branch term) : option fix_obligation :=
@@ -597,7 +606,7 @@ Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_in
             ob_term := t; ob_type := lift0 nih bty; ob_sort := p'.(psort) |}))
   else None.
 
-Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body)
+Definition def_obligations (kn : kername) (mdecl : mutual_inductive_body)
     (nfix : nat) (shapes : list fix_def_shape) (sh : fix_def_shape) : option (list fix_obligation) :=
   obind (nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind)) (fun idecl =>
   if match idecl.(ind_kelim) with Some _ => true | None => false end &&
@@ -619,7 +628,7 @@ Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_indu
                    puinst := p.(puinst); pcontext := p.(pcontext);
                    preturn := motive_return sh.(fs_nidxT) #|sh.(fs_rest)| sh.(fs_core) |} in
       map_option_out (mapi (fun c '(cdecl, br) =>
-        branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br)
+        branch_obligation kn mdecl idecl nfix shapes sh p' c cdecl br)
         (combine idecl.(ind_ctors) sh.(fs_brs)))
     else None))
   else None).
@@ -634,8 +643,9 @@ Definition uniform_block (sh : fix_def_shape) (rest : list fix_def_shape) : bool
                       (sh'.(fs_u) == sh.(fs_u)) && (sh'.(fs_fpars) == sh.(fs_fpars))) rest.
 
 (** [None] when the block is not recursor-shaped. *)
-Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list fix_obligation) :=
-  obind (map_option_out (map (def_shape Σ) mfix)) (fun shapes =>
+Definition fix_obligations_lk (lk : kername -> option mutual_inductive_body) (mfix : mfixpoint) :
+    option (list fix_obligation) :=
+  obind (map_option_out (map (def_shape_lk lk) mfix)) (fun shapes =>
   match shapes with
   | [] => None
   | sh :: rest =>
@@ -643,19 +653,22 @@ Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list f
     if forallb (fun sh' => (sh'.(fs_ind).(inductive_mind) == kn) &&
                            (sh'.(fs_fixed) == sh.(fs_fixed))) rest then
       if uniform_block sh rest then
-        match lookup_env Σ kn with
-        | Some (InductiveDecl mdecl) =>
+        match lk kn with
+        | Some mdecl =>
           (* the recursive arguments are at the uniform parameters
              ([uniform_prefix_ok]) *)
           if recargs_prefix_ok sh.(fs_nup) kn mdecl then
-            obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
+            obind (map_option_out (map (def_obligations kn mdecl #|mfix| shapes) shapes))
               (fun obs => Some (concat obs))
           else None
-        | _ => None
+        | None => None
         end
       else None
     else None
   end).
+
+Definition fix_obligations (Σ : global_env) : mfixpoint -> option (list fix_obligation) :=
+  fix_obligations_lk (lookup_ind Σ).
 
 (** The obligations the typing rule asks for; none for a block that is not
     recursor-shaped, which the guard rejects anyway. *)

@@ -253,7 +253,7 @@ Section FixProp.
   Local Notation nup := (FixShape.uniform_prefix kn mdecl).
   Context (hkn : forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_ind).(inductive_mind) = kn).
   Context (hdefs : forall k sh, nth_error shapes k = Some sh ->
-    ∑ obk, (FixShape.def_obligations Σ kn mdecl #|mfix| shapes sh = Some obk) ×
+    ∑ obk, (FixShape.def_obligations kn mdecl #|mfix| shapes sh = Some obk) ×
       (forall P : fix_obligation -> Type, All P obs -> All P obk)).
   Context (Δf : context) (hfixed : forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_fixed) = Δf).
   Context (Pf : list term) (u0 : Instance.t).
@@ -497,7 +497,7 @@ Section FixProp.
     { rw -(hkn _ _ hsh) -hjk. now destruct (FixShape.fs_ind sh). }
     destruct (hpars _ _ hsh) as [hshp hshu].
     destruct (hdefs _ _ hsh) as [obk [hdo hall]].
-    destruct (def_obligations_facts _ _ _ _ _ _ _ hdo) as [idecl' inds hnth _ hwfp hwfb _ hpu hpctx _ hobs'].
+    destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl' inds hnth _ hwfp hwfb _ hpu hpctx _ hobs'].
     rw (proj2 hd) in hnth. injection hnth as <-.
     rw hshu in hpu.
     have hbrl : #|idecl.(ind_ctors)| = #|sh.(FixShape.fs_brs)|.
@@ -506,7 +506,7 @@ Section FixProp.
     2:{ apply nth_error_None in hbr. have := nth_error_Some_length hc. lia. }
     destruct (hobs' c cdecl br hc hbr) as [ob [hob hobn]].
     destruct (All_nth_error _ _ _ _ _ (hall _ hobm) hobn) as [hobm'].
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ hob) as [hbl [ihs [t [hihs [_ ->]]]]].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ hob) as [hbl [ihs [t [hihs [_ ->]]]]].
     rw (nup_eq _ _ _ sf hsh) in hihs.
     unfold ctor_fits in hfit. rw hc in hfit. destruct hfit as [hbsl [hts hci]].
     have hbsl' := eqS_nat _ _ hbsl.

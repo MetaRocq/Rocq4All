@@ -455,7 +455,7 @@ Section FixType.
   Context (hlookup : lookup_env Σ kn = Some (InductiveDecl mdecl)).
   Context (hkn : forall k sh, nth_error shapes k = Some sh -> sh.(FixShape.fs_ind).(inductive_mind) = kn).
   Context (hdefs : forall k sh, nth_error shapes k = Some sh ->
-    ∑ obk, (FixShape.def_obligations Σ kn mdecl #|mfix| shapes sh = Some obk) ×
+    ∑ obk, (FixShape.def_obligations kn mdecl #|mfix| shapes sh = Some obk) ×
       (forall P : fix_obligation -> Type, All P obs -> All P obk)).
   (** The definitions are into types up to their arguments after the
       recursive one. *)
@@ -579,7 +579,7 @@ Section FixType.
       FixShape.no_call 0 []) sh.(FixShape.fs_p).(pparams)) = Some sh.(FixShape.fs_pars);
     nd_ctor : nth_error nd_idecl.(ind_ctors) nd_c = Some nd_cdecl;
     nd_brn : nth_error sh.(FixShape.fs_brs) nd_c = Some nd_br;
-    nd_bo : FixShape.branch_obligation Σ kn mdecl nd_idecl #|mfix| shapes sh (ob_pred sh nd_inds) nd_c nd_cdecl nd_br =
+    nd_bo : FixShape.branch_obligation kn mdecl nd_idecl #|mfix| shapes sh (ob_pred sh nd_inds) nd_c nd_cdecl nd_br =
       Some nd_ob;
     nd_obm : interp g v γ (ob_lambda nd_ob) ∈ interp g v γ (ob_pi nd_ob);
     nd_obin : forall P : fix_obligation -> Type, All P obs -> P nd_ob;
@@ -603,7 +603,7 @@ Section FixType.
     intros hk hsh he hQ.
     have hmd := ty_sf_mdecl _ _ _ sf hsh.
     destruct (hdefs _ _ hsh) as [obk [hdo hall]].
-    destruct (def_obligations_facts _ _ _ _ _ _ _ hdo) as [idecl inds hnth hkel hwfp hwfb hpars hpu hpctx hps hobs'].
+    destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl inds hnth hkel hwfp hwfb hpars hpu hpctx hps hobs'].
     have hd := ty_declared _ _ _ hsh hnth.
     set (nrest := #|sh.(FixShape.fs_rest)|).
     set (N := tenvn (S d.(rarg) + nrest) γ e).
@@ -702,7 +702,7 @@ Section FixType.
   Proof.
     intros hk hsh hl m. destruct nd as [idecl inds c cdecl br ob bs hd hwfp hpctx hps hpars hc hbr hbo hobm' hobin hbsl hbs hx hci hpf].
     cbn [nd_cdecl nd_bs nd_br].
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
     destruct (shape_rel _ _ _ sf (hrelm _ _ _ hk hsh)) as [_ [_ hsc]].
     have hps' : Sort.is_propositional sh.(FixShape.fs_p).(psort) = false by (rw hps; exact hsc).
     destruct (hcasety _ _ hsh) as [hcons hel].
@@ -1336,9 +1336,9 @@ Section FixType.
     destruct (hpars _ _ hsh) as [_ hshu].
     destruct nd as [idecl0 inds c cdecl0 br ob bs hd hwfp hpctx hps hparsa hc hbr hbo hobm' hobin hbsl hbs hx hci hpf].
     cbn [nd_idecl nd_cdecl nd_inds nd_br nd_c nd_bs] in *. subst idecl cdecl.
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
     have hpu : sh.(FixShape.fs_p).(puinst) = u0.
-    { destruct (hdefs _ _ hsh) as [obk [hdo _]]. rw (df_u _ _ _ _ _ _ _ (def_obligations_facts _ _ _ _ _ _ _ hdo)). exact hshu. }
+    { destruct (hdefs _ _ hsh) as [obk [hdo _]]. rw (df_u _ _ _ _ _ _ (def_obligations_facts _ _ _ _ _ _ hdo)). exact hshu. }
     destruct (hcasety _ _ hsh) as [hcons hel].
     subst pre BE. rw hpu in hqE hbs hpf hcons |- *.
     set (BE := branch_env g v mdecl cdecl0 u0 (map (interp g v N) sh.(FixShape.fs_pars)) bs N) in *.
@@ -1499,7 +1499,7 @@ Section FixType.
     have hmd := ty_sf_mdecl _ _ _ sf hsh.
     destruct nd as [idecl0 inds c cdecl0 br ob bs hd hwfp hpctx hps hparsa hc hbr hbo hobm' hobin hbsl hbs hx hci].
     cbn [nd_idecl nd_cdecl nd_inds nd_br nd_c nd_bs] in *. subst idecl cdecl.
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl _].
     have hcl := hclosed _ _ _ hd. destruct (ctor_closed _ hcl hc) as [hca _].
     have hpl : #|sh.(FixShape.fs_pars)| = mdecl.(ind_npars).
     { rw (sf_pars _ _ _ sf) length_map length_firstn. have := sf_npars _ _ _ sf. rw hmd. lia. }
@@ -1702,7 +1702,7 @@ Section FixType.
                   (nd_br _ _ _ _ nd) ihs t e (nd_bs _ _ _ _ nd) (ihv rec).
     cbv zeta in hon. rw hmd in hon.
     destruct (shape_rel _ _ _ sf (hrelm _ _ _ hk hsh)) as [_ [_ hsc]].
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [hbl _].
+    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [hbl _].
     have hobn := nd_obm _ _ _ _ nd. rw hob in hobn.
     have hres := hon (nd_decl _ _ _ _ nd) (nd_ctor _ _ _ _ nd) (nd_wfp _ _ _ _ nd) (nd_pctx _ _ _ _ nd) hbl hobn
                    (dsetn_dsetp g v _ _ _ _ he) (nd_bsl _ _ _ _ nd) (nd_bsat _ _ _ _ nd) (nd_x _ _ _ _ nd)
@@ -1974,7 +1974,7 @@ Section FixType.
     - intros [k e] rec rec' ht hrc hch. apply (node_cases k e _ ht). intros d sh hk hsh he.
       have sf := ty_shape_facts _ _ _ hk hsh.
       apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
-      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
+      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
       rw (ty_nup _ _ _ sf hsh) in hihs.
       assert (hrc' : forall c, child c (k, e) -> rec' c ∈ fconcl g v γ mfix tm c).
       { intros c hc. exact (transpS (fun y => y ∈ _) (hch c hc) (hrc c hc)). }
@@ -1984,7 +1984,7 @@ Section FixType.
     - intros [k e] rec ht hch. apply (node_cases k e _ ht). intros d sh hk hsh he.
       have sf := ty_shape_facts _ _ _ hk hsh.
       apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
-      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
+      destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ (nd_bo _ _ _ _ nd)) as [_ [ihs [t [hihs [habs hob]]]]].
       rw (ty_nup _ _ _ sf hsh) in hihs.
       rw (fconcl_node _ _ _ _ hk hsh).
       exact (transpS (fun X => X ∈ _) (sym (node_eq k d sh sf e nd hk hsh he ihs t hihs habs hob rec hch))
@@ -2134,7 +2134,7 @@ Proof.
   intros hp. destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
   have hs := bf_map _ _ _ bf. have hkn := bf_kn_eq _ _ _ bf.
   destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e.
-  - unfold FixShape.fix_obligations in ho. rw hs in ho. cbn in ho. discriminate.
+  - unfold FixShape.fix_obligations, FixShape.fix_obligations_lk in ho. rw hs in ho. cbn in ho. discriminate.
   - have h := wf_fixpoint_shapes _ _ _ 0 sh0 hp.2.2.2.2.1 hs eq_refl. rw (hkn 0 sh0 eq_refl) in h. exact h.
 Qed.
 
@@ -2477,7 +2477,7 @@ Section Checks.
     have hdm : declared_minductive Σ kn mdecl := lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf).
     (* a shape: the block is not empty *)
     assert (hne : ∑ sh0, nth_error shapes 0 = Some sh0).
-    { have ho' := ho. unfold FixShape.fix_obligations in ho'. rw hs in ho'.
+    { have ho' := ho. unfold FixShape.fix_obligations, FixShape.fix_obligations_lk in ho'. rw hs in ho'.
       destruct shapes as [|sh0 shs]; [cbn in ho'; discriminate|exact (sh0; eq_refl)]. }
     destruct hne as [sh0 hsh0].
     (* R2: the parameters and the instance of the first definition *)
@@ -2499,7 +2499,7 @@ Section Checks.
         ind_informative idecl × consistent_instance_ext Σ mdecl.(ind_universes) u).
     { intros k sh hsh.
       destruct (bf_defs _ _ _ bf k sh hsh) as [obk [hdo _]].
-      destruct (def_obligations_facts _ _ _ _ _ _ _ hdo) as [idecl inds hnth hkel _ _ _ hpu _ _ _].
+      destruct (def_obligations_facts _ _ _ _ _ _ hdo) as [idecl inds hnth hkel _ _ _ hpu _ _ _].
       have hd : declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl.
       { split; [|exact hnth]. rw (bf_kn_eq _ _ _ bf _ _ hsh). exact hdm. }
       destruct (block_case_facts Γ mfix obs bf hp k sh hsh) as [hcons _].

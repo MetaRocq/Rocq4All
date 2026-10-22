@@ -6,7 +6,8 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases
      PCUICLiftSubst PCUICTyping PCUICSigmaCalculus PCUICInstDef PCUICRenameDef
      PCUICClosed PCUICClosedTyp PCUICInstConv PCUICGuardCorrectSpec PCUICGuardCondition
-     PCUICFixShape PCUICFixShapeSubst.
+     PCUICGlobalEnv PCUICClosedConv PCUICOnFreeVars PCUICOnFreeVarsConv PCUICRenameConv
+     PCUICUnivSubst PCUICTactics PCUICFixShape PCUICFixShapeSubst.
 Import FixShape.
 
 (** * Recursor-shaped fixpoints under instantiation
@@ -223,9 +224,9 @@ Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
      fs_p := inst_predicate (up (#|sh.(fs_rest)| + k + n) σ) sh.(fs_p);
      fs_brs := map (inst_branch (up (#|sh.(fs_rest)| + k + n) σ)) sh.(fs_brs) |}.
 
-Lemma def_shape_tele Σ d sh : def_shape Σ d = Some sh -> #|sh.(fs_tele)| = S d.(rarg).
+Lemma def_shape_tele lk d sh : def_shape_lk lk d = Some sh -> #|sh.(fs_tele)| = S d.(rarg).
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  rw /def_shape_lk. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   apply strip_prods_length in e.
   intros h. rw /obind in h.
   repeat (match type of h with context [match ?x with _ => _ end] => destruct x end;
@@ -233,17 +234,17 @@ Proof.
   injection h as <-. cbn. lia.
 Qed.
 
-Lemma def_shape_inst Σ n σ d sh :
-  def_shape Σ d = Some sh ->
-  def_shape Σ (map_def (inst σ) (inst (up n σ)) d) = Some (inst_shape σ n sh).
+Lemma def_shape_inst lk n σ d sh :
+  def_shape_lk lk d = Some sh ->
+  def_shape_lk lk (map_def (inst σ) (inst (up n σ)) d) = Some (inst_shape σ n sh).
 Proof.
   intros h. have htele := def_shape_tele _ _ _ h. move: h htele.
-  rw /def_shape /map_def. cbn [dtype dbody rarg].
+  rw /def_shape_lk /map_def. cbn [dtype dbody rarg].
   destruct (strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:e; cbn [obind]; [|intros; discriminate].
   have hlen := strip_prods_length _ _ _ _ e.
   rw (strip_prods_inst _ σ _ _ _ e). cbn [obind].
   destruct T; try (intros; discriminate). destruct T1; try discriminate. cbn [inst].
-  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try (intros; discriminate).
+  destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind]; try (intros; discriminate).
   rw length_map.
   set (P := uniform_prefix (inductive_mind ind) mdecl).
   destruct ((ind_npars mdecl <=? #|args|) && _ && _) eqn:ec; [|intros; discriminate].
@@ -593,23 +594,236 @@ Proof.
   rw inst_app_context /app_context. len.
 Qed.
 
-Lemma branch_obligation_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} kn mdecl idecl nfix
-    shapes sh p' c cdecl br ob σ nF :
-  declared_constructor Σ (sh.(fs_ind), c) mdecl idecl cdecl ->
+(** ** Closed blocks
+
+    The instantiation of a branch type only needs the inductive block it is
+    computed from to be closed, which [wf] gives for a declared block; the
+    lemmas of [PCUICInstConv.v] are restated for any closed block, so that
+    they apply to the blocks a lookup [lk] answers. *)
+
+Record closed_block (mdecl : mutual_inductive_body) : Prop :=
+  { cb_npars : ind_npars mdecl = context_assumptions mdecl.(ind_params);
+    cb_closed : closed_inductive_decl mdecl }.
+
+(** The lookup answers closed blocks only. *)
+Definition closed_lookup (lk : kername -> option mutual_inductive_body) : Prop :=
+  forall kn mdecl, lk kn = Some mdecl -> closed_block mdecl.
+
+Lemma lookup_env_In Σ kn d : lookup_env Σ kn = Some d -> In (kn, d) Σ.(declarations).
+Proof.
+  rw /lookup_env. induction (declarations Σ) as [|[kn' d'] decls IH]; cbn; [discriminate|].
+  destruct (eqb_spec kn kn') as [->|].
+  - intros [= ->]. now left.
+  - intros h. right. now apply IH.
+Qed.
+
+Lemma closed_lookup_ind {cf : checker_flags} (Σ : global_env) {wfΣ : wf Σ} :
+  closed_lookup (lookup_ind Σ).
+Proof.
+  intros kn mdecl. rw /lookup_ind. destruct (lookup_env Σ kn) as [[|m]|] eqn:e; try discriminate.
+  intros [= <-]. have d : declared_minductive Σ kn m.
+  { unfold declared_minductive. now apply lookup_env_In. }
+  split; [exact (declared_minductive_ind_npars d)|exact (declared_minductive_closed d)].
+Qed.
+
+Section ClosedBlock.
+  Context {mdecl idecl cdecl} (hb : closed_block mdecl) (i c : nat)
+    (hi : nth_error mdecl.(ind_bodies) i = Some idecl)
+    (hc : nth_error idecl.(ind_ctors) c = Some cdecl).
+
+  Lemma closed_block_body : closed_inductive_body mdecl idecl.
+  Proof.
+    have cl := cb_closed _ hb. move/andP: cl => [_ cli].
+    solve_all. eapply nth_error_all in cli; eauto. now simpl in cli.
+  Qed.
+
+  Lemma closed_block_params : closed_ctx mdecl.(ind_params).
+  Proof. have cl := cb_closed _ hb. now move/andP: cl => []. Qed.
+
+  Lemma closed_block_pars_indices : closed_ctx (ind_params mdecl ,,, ind_indices idecl).
+  Proof.
+    have clpars := closed_block_params. have hbody := closed_block_body.
+    move/andP: hbody => [] /andP [] clind clbodies.
+    move/andP: clind => [] _ indpars.
+    now rw closedn_ctx_app clpars indpars.
+  Qed.
+
+  Lemma closed_block_ctor : closed_constructor_body mdecl cdecl.
+  Proof.
+    have hbody := closed_block_body.
+    move/andP: hbody => [/andP [_ hctors] _].
+    solve_all. eapply nth_error_all in hctors; eauto. now simpl in hctors.
+  Qed.
+
+  Lemma closedn_ctx_cstr_branch_context_cl ind :
+    closedn_ctx (context_assumptions (ind_params mdecl)) (cstr_branch_context ind mdecl cdecl).
+  Proof.
+    rw /cstr_branch_context.
+    apply (closedn_ctx_expand_lets 0).
+    rw closedn_ctx_app closed_block_params /=.
+    have h := closed_block_ctor. now move/andP: h => [/andP [hargs _] _].
+  Qed.
+
+  Lemma inst_case_predicate_context_cl {ind f p} :
+    wf_predicate mdecl idecl p ->
+    inst_context f (case_predicate_context ind mdecl idecl p) =
+    case_predicate_context ind mdecl idecl (inst_predicate f p).
+  Proof.
+    intros wfp.
+    unfold case_predicate_context. simpl.
+    unfold id. unfold case_predicate_context_gen.
+    rw /inst_context.
+    rw -map2_set_binder_name_fold //.
+    - len. len.
+      now rw -(wf_predicate_length_pcontext wfp).
+    - f_equal. rw -/(inst_context f _).
+      rw /pre_case_predicate_context_gen /inst_case_context.
+      rw /ind_predicate_context /= !subst_instance_cons !subst_context_snoc inst_context_snoc.
+      rw inst_context_subst map_rev. f_equal.
+      * rw /map_decl /=. f_equal.
+        len. rw inst_closedn_ctx //.
+        epose proof (closedn_ctx_expand_lets 0 (ind_params mdecl) (ind_indices idecl)
+        closed_block_pars_indices).
+        simpl in H.
+        rw closedn_subst_instance_context.
+        rw (wf_predicate_length_pars wfp).
+        now rw (cb_npars _ hb).
+      * rw /map_decl /= /subst_decl /map_decl /=.
+        f_equal. len. rw -map_rev.
+        f_equal.
+        rw !map_map_compose. apply map_ext_in => x hx.
+        rw !subst_inst inst_assoc.
+        eapply (inst_ext_closed _ _ (context_assumptions (ind_params mdecl) + #|ind_indices idecl|)).
+        + intros y hy.
+          rw Upn_compose subst_consn_compose. sigma.
+          rw Upn_subst_consn_lt; len.
+          { rw ?(wf_predicate_length_pars wfp).
+            rw (cb_npars _ hb). lia. }
+          rw Upn_subst_consn_lt //; len.
+          { rw ?(wf_predicate_length_pars wfp).
+            rw (cb_npars _ hb). lia. }
+        + rw closedn_subst_instance.
+          move: (closedn_to_extended_list
+                   (smash_context [] (ind_params mdecl),,,
+                    expand_lets_ctx (ind_params mdecl) (ind_indices idecl))) => /forallb_All hall.
+          eapply All_In in hall; [|exact hx].
+          destruct hall as [hclx].
+          relativize (_ + _); [exact hclx|]. now len.
+  Qed.
+
+  Lemma inst_case_branch_context_cl {ind f p bctx} :
+    #|bctx| = #|cstr_args cdecl| ->
+    #|pparams p| = context_assumptions (ind_params mdecl) ->
+    inst_context f (case_branch_context ind mdecl p bctx cdecl) =
+    case_branch_context ind mdecl (inst_predicate f p) bctx
+      (inst_constructor_body mdecl f cdecl).
+  Proof.
+    intros hlen hlen'.
+    unfold case_branch_context, case_branch_context_gen, pre_case_branch_context_gen.
+    rw inst_context_set_binder_name; len => //. f_equal.
+    rw inst_inst_case_context_wf.
+    { rw test_context_k_closed_on_free_vars_ctx.
+      rw -closedn_ctx_on_free_vars hlen'.
+      apply closedn_ctx_cstr_branch_context_cl. }
+    f_equal. f_equal.
+    rw inst_closed_constructor_body //.
+    apply closed_block_ctor.
+  Qed.
+
+  Lemma inst_case_branch_type_cl f (ci : case_info) p br :
+    wf_predicate mdecl idecl p ->
+    wf_branch cdecl br ->
+    let pctx := case_predicate_context ci mdecl idecl p in
+    let ptm := case_motive pctx p in
+    let p' := inst_predicate f p in
+    let pctx' := case_predicate_context ci mdecl idecl p' in
+    let ptm' := case_motive pctx' p' in
+    case_branch_type ci mdecl idecl
+       (inst_predicate f p)
+       (inst_branch f br)
+       ptm' c (inst_constructor_body mdecl f cdecl) =
+    map_pair (inst_context f) (inst (up #|bcontext br| f))
+    (case_branch_type ci mdecl idecl p br ptm c cdecl).
+  Proof.
+    intros wfp wfb pctx ptm p' pctx' ptm'.
+    rw /case_branch_type /case_branch_type_gen /map_pair /=.
+    rw inst_case_branch_context_cl //.
+    - len. apply (wf_branch_length wfb).
+    - rw -(cb_npars _ hb).
+      apply (wf_predicate_length_pars wfp).
+    - rw (wf_branch_length wfb) inst_mkApps inst_app_spine /=.
+      f_equal. f_equal.
+      * rw /ptm' /ptm /case_motive lift_it_mkLambda_or_LetIn.
+        rw lift_it_mkLambda_or_LetIn inst_it_mkLambda_or_LetIn. len.
+        rw /pctx' /p' -(inst_case_predicate_context_cl wfp) //.
+        rw /pctx /=.
+        epose proof (inst_context_lift f #|cstr_args cdecl| 0) as H.
+        rw Nat.add_0_r in H. setoid_rewrite (up_0 f) in H. rw -H.
+        f_equal. len.
+        rw case_predicate_context_length //.
+        cbn. rw !up_Upn -Upn_Upn.
+        rw (Nat.add_comm #|pcontext p| #|cstr_args cdecl|) inst_lift //.
+      * f_equal.
+        + len.
+          rw -/(case_predicate_context ci mdecl idecl (inst_predicate f p))
+            -(inst_case_predicate_context_cl wfp) //.
+          epose proof (inst_context_lift f #|cstr_args cdecl| 0) as H.
+          rw Nat.add_0_r in H. setoid_rewrite (up_0 f) in H. now rw -H.
+        + rw map_app /=. len. f_equal.
+          ++ rw !map_map_compose /id.
+            have hcl := closed_block_ctor. move/andP: hcl => [/andP [_ hcli] _].
+            generalize hcli.
+            apply forallb_map_spec => t clt.
+            rw !up_Upn.
+            rw /expand_lets /expand_lets_k.
+            rw -inst_subst_instance. len.
+            rw inst_subst map_rev List.length_rev. f_equal.
+            rw (wf_predicate_length_pars wfp) (cb_npars _ hb).
+            replace (t@[puinst p].[fun x : nat =>
+                       ((⇑^(#|ind_params mdecl| + #|cstr_args cdecl|) f) x)@[puinst p]])
+              with (t@[puinst p]).
+            2:{ symmetry. etransitivity.
+                { eapply inst_ext. intros x. rw -(Upn_subst_instance _ _ _ _).
+                  reflexivity. }
+                rw inst_closed ?closedn_subst_instance //. }
+            rw -Upn_Upn inst_closed //.
+            rw -(context_assumptions_subst_instance (puinst p) (ind_params mdecl))
+               -(subst_instance_length (puinst p) (ind_params mdecl))
+               -/(expand_lets_k (ind_params mdecl)@[puinst p] #|cstr_args cdecl|
+                    t@[puinst p]).
+            epose proof (closedn_expand_lets_eq 0 (ind_params mdecl)@[puinst p]
+                           #|cstr_args cdecl| t@[puinst p]) as He.
+            forward He.
+            { rw closedn_subst_instance_context.
+              apply closed_block_params. }
+            rw Nat.add_0_l in He. rw He closedn_subst_instance. len.
+            rw Nat.add_comm //.
+          ++ unfold id. f_equal. f_equal.
+            rw map_app !map_map_compose. len. f_equal.
+            { apply map_ext => x. rw up_Upn. now sigma. }
+            rw up_Upn inst_to_extended_list.
+            now rw /to_extended_list /to_extended_list_k reln_fold.
+  Qed.
+End ClosedBlock.
+
+Lemma branch_obligation_inst kn mdecl idecl nfix shapes sh p' c cdecl br ob σ nF :
+  closed_block mdecl ->
+  nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind) = Some idecl ->
+  nth_error idecl.(ind_ctors) c = Some cdecl ->
   wf_predicate mdecl idecl p' -> wf_branch cdecl br ->
   #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF -> sh.(fs_nfixed) = nF ->
   All (fun sh => #|fs_tele sh| = 1 + fs_nidx sh + nF) shapes ->
-  branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
-  branch_obligation Σ kn mdecl idecl nfix (map (inst_shape σ nfix) shapes)
+  branch_obligation kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
+  branch_obligation kn mdecl idecl nfix (map (inst_shape σ nfix) shapes)
     (inst_shape σ nfix sh) (inst_predicate (up (#|sh.(fs_rest)| + #|sh.(fs_tele)|) σ) p') c cdecl
     (inst_branch (up (#|sh.(fs_rest)| + #|sh.(fs_tele)| + nfix) σ) br) = Some (inst_ob σ ob).
 Proof.
-  intros decl wfp wfb htele hnf hall.
+  intros hb hi hcd wfp wfb htele hnf hall.
   set (T := #|sh.(fs_rest)| + #|sh.(fs_tele)|).
   set (ci := {| ci_ind := sh.(fs_ind); ci_npar := 0; ci_relevance := Relevant |}).
-  have hcbt := inst_case_branch_type (up T σ) ci c mdecl idecl p' br cdecl decl wfp wfb.
+  have hcbt := inst_case_branch_type_cl hb _ c hi hcd (up T σ) ci p' br wfp wfb.
   cbn zeta in hcbt.
-  rw (inst_closed_constructor_body _ _ _ (declared_constructor_closed decl)) in hcbt.
+  rw (inst_closed_constructor_body _ _ _ (closed_block_ctor hb _ c hi hcd)) in hcbt.
   rw /branch_obligation. cbn [inst_shape fs_ind fs_tele fs_rest fs_nidx fs_nfixed].
   rw !inst_context_length.
   rw (case_branch_type_bcontext _ _ _ _ (inst_branch (up (T + nfix) σ) br)
@@ -680,14 +894,6 @@ Proof.
     intros i x y hx hf. have hh := hfg (S i) x y hx. rw -Nat.add_succ_comm in hh. now apply hh.
 Qed.
 
-Lemma lookup_env_In Σ kn d : lookup_env Σ kn = Some d -> In (kn, d) Σ.(declarations).
-Proof.
-  rw /lookup_env. induction (declarations Σ) as [|[kn' d'] decls IH]; cbn; [discriminate|].
-  destruct (eqb_spec kn kn') as [->|].
-  - intros [= ->]. now left.
-  - intros h. right. now apply IH.
-Qed.
-
 Lemma wf_branchesb_map f idecl brs :
   (forall b, bcontext (f b) = bcontext b) ->
   wf_branchesb idecl (map f brs) = wf_branchesb idecl brs.
@@ -721,16 +927,15 @@ Proof.
     rw inst_lift_up. f_equal. apply inst_ext. intros i. rw (up_up _ _ _ i). f_equal. lia.
 Qed.
 
-Lemma def_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} kn mdecl
-    nfix shapes sh obs σ nF :
-  lookup_env Σ kn = Some (InductiveDecl mdecl) -> sh.(fs_ind).(inductive_mind) = kn ->
+Lemma def_obligations_inst kn mdecl nfix shapes sh obs σ nF :
+  closed_block mdecl ->
   #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF -> sh.(fs_nfixed) = nF -> sh.(fs_nidxT) <= sh.(fs_nidx) ->
   All (fun sh => #|fs_tele sh| = 1 + fs_nidx sh + nF) shapes ->
-  def_obligations Σ kn mdecl nfix shapes sh = Some obs ->
-  def_obligations Σ kn mdecl nfix (map (inst_shape σ nfix) shapes) (inst_shape σ nfix sh) =
+  def_obligations kn mdecl nfix shapes sh = Some obs ->
+  def_obligations kn mdecl nfix (map (inst_shape σ nfix) shapes) (inst_shape σ nfix sh) =
   Some (map (inst_ob σ) obs).
 Proof.
-  intros hl hkn htele hnf hnT hall.
+  intros hb htele hnf hnT hall.
   rw /def_obligations. cbn [inst_shape fs_ind fs_p fs_brs fs_tele fs_rest]. rw !inst_context_length.
   destruct (nth_error (ind_bodies mdecl) _) as [idecl|] eqn:hid; cbn [obind]; [|discriminate].
   destruct (match ind_kelim idecl with Some _ => true | None => false end &&
@@ -771,16 +976,15 @@ Proof.
   intros i [cdecl br] ob hx. cbn [Nat.add].
   apply nth_error_combine_Some in hx as [hcd hbr].
   eapply (branch_obligation_inst _ _ _ _ _ _ _ _ _ _ _ _ nF); eauto.
-  - split; [split|]; auto. unfold declared_minductive. rw hkn. now apply lookup_env_In.
   - apply/wf_predicateP. move: hwfp. rw /wf_predicateb /p' /=.
     rw -(All2_length (map_option_out_map_Some _ _ _ hpars)) //.
   - move/wf_branchesP: hwfb => hwfb. eapply Forall2_nth_error; eauto.
 Qed.
 
-Lemma def_shape_facts Σ d sh : def_shape Σ d = Some sh ->
+Lemma def_shape_facts lk d sh : def_shape_lk lk d = Some sh ->
   #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + sh.(fs_nfixed) /\ #|sh.(fs_fixed)| = sh.(fs_nfixed).
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  rw /def_shape_lk. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   apply strip_prods_length in e.
   intros h. rw /obind in h.
   repeat (match type of h with context [match ?x with _ => _ end] => destruct x eqn:? end;
@@ -790,11 +994,11 @@ Proof.
   lia.
 Qed.
 
-Lemma def_shape_nidxT Σ d sh : def_shape Σ d = Some sh -> sh.(fs_nidxT) <= sh.(fs_nidx).
+Lemma def_shape_nidxT lk d sh : def_shape_lk lk d = Some sh -> sh.(fs_nidxT) <= sh.(fs_nidx).
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|]; cbn [obind]; [|discriminate].
+  rw /def_shape_lk. destruct strip_prods as [[Δ T]|]; cbn [obind]; [|discriminate].
   destruct T; try discriminate. destruct T1; try discriminate.
-  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try discriminate.
+  destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind]; try discriminate.
   have hP := uniform_prefix_le (inductive_mind ind) mdecl.
   intros h. rw /obind in h.
   repeat (match type of h with context [match ?x with _ => _ end] => destruct x end;
@@ -812,11 +1016,11 @@ Proof.
   rw /inst_shape /= h1 (eqb_eq _ _ h2) hx (eqb_eq _ _ h3) !eqb_refl //.
 Qed.
 
-Theorem fix_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} mfix σ obs :
-  fix_obligations Σ mfix = Some obs ->
-  fix_obligations Σ (inst_mfix mfix σ) = Some (map (inst_ob σ) obs).
+Theorem fix_obligations_lk_inst lk (hlk : closed_lookup lk) mfix σ obs :
+  fix_obligations_lk lk mfix = Some obs ->
+  fix_obligations_lk lk (inst_mfix mfix σ) = Some (map (inst_ob σ) obs).
 Proof.
-  rw /fix_obligations /inst_mfix. intros h.
+  rw /fix_obligations_lk /inst_mfix. intros h.
   apply obind_Some in h as [shapes [hs h]].
   have hall := map_option_out_map_Some _ _ _ hs.
   rw map_map (map_option_out_map_All2 _ (inst_shape σ #|mfix|) mfix shapes).
@@ -828,7 +1032,8 @@ Proof.
   { eapply All_forallb, All_impl; [eapply forallb_All; exact hf|]. cbn. intros sh'.
     intros hx. move/andP: hx => [h1 h2]. rw h1 /=. rw (eqb_eq _ _ h2) eqb_refl //. }
   destruct uniform_block eqn:hu in h; [|discriminate].
-  destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
+  destruct (lk _) as [mdecl|] eqn:hl; try discriminate.
+  have hb := hlk _ _ hl.
   destruct recargs_prefix_ok eqn:hra in h; [|discriminate].
   apply obind_Some in h as [obss [hobss [= <-]]].
   rw length_map.
@@ -860,6 +1065,11 @@ Proof.
   eapply (def_obligations_inst _ _ _ _ _ _ σ (fs_nfixed sh)); eauto.
 Qed.
 
+Theorem fix_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} mfix σ obs :
+  fix_obligations Σ mfix = Some obs ->
+  fix_obligations Σ (inst_mfix mfix σ) = Some (map (inst_ob σ) obs).
+Proof. exact (fix_obligations_lk_inst _ (closed_lookup_ind Σ) mfix σ obs). Qed.
+
 (** ** What the guard checks of a block
 
     The facts the set model needs beyond the obligations, read off a
@@ -873,7 +1083,7 @@ Lemma def_shape_checks Σ d sh : def_shape Σ d = Some sh ->
   sorted_prods (Sort.is_propositional sh.(fs_score)) (S d.(rarg) + #|sh.(fs_rest)|) d.(dtype) /\
   firstn sh.(fs_nup) sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) sh.(fs_fpars).
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  rw /def_shape /def_shape_lk /lookup_ind. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   destruct T; try discriminate. destruct T1; try discriminate.
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try discriminate.
   have hP := uniform_prefix_le (inductive_mind ind) mdecl.
@@ -895,7 +1105,7 @@ Lemma fix_obligations_shapes Σ mfix obs shapes :
     Sort.is_propositional sh.(fs_score) = Sort.is_propositional sh'.(fs_score) /\
     sh.(fs_u) = sh'.(fs_u) /\ sh.(fs_fpars) = sh'.(fs_fpars).
 Proof.
-  rw /fix_obligations. intros h hs. rw hs /= in h.
+  rw /fix_obligations /fix_obligations_lk. intros h hs. rw hs /= in h.
   destruct shapes as [|sh0 rest]; [discriminate|].
   destruct forallb in h; [|discriminate]. destruct uniform_block eqn:hu in h; [|discriminate].
   have hall : forall k sh, nth_error (sh0 :: rest) k = Some sh ->
@@ -997,7 +1207,7 @@ Lemma def_shape_nup Σ d sh : def_shape Σ d = Some sh ->
   ∑ mdecl, (lookup_env Σ sh.(fs_ind).(inductive_mind) = Some (InductiveDecl mdecl)) ×
     sh.(fs_nup) = uniform_prefix sh.(fs_ind).(inductive_mind) mdecl.
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  rw /def_shape /def_shape_lk /lookup_ind. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   destruct T; try discriminate. destruct T1; try discriminate.
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|] eqn:hl; cbn [obind]; try discriminate.
   intros h. rw /obind in h.
@@ -1016,7 +1226,7 @@ Lemma def_shape_indices Σ d sh : def_shape Σ d = Some sh ->
     idx_check sh.(fs_fpars) sh.(fs_u) (uniform_params mdecl sh.(fs_nup))
       (nu_tele mdecl idecl sh.(fs_nup)) (firstn sh.(fs_nidx) (tl sh.(fs_tele))).
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  rw /def_shape /def_shape_lk /lookup_ind. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   destruct T; try discriminate. destruct T1; try discriminate.
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|] eqn:hl; cbn [obind]; try discriminate.
   intros h. rw /obind in h.

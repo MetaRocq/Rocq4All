@@ -112,7 +112,7 @@ Local Arguments FixShape.strip_prods_s : simpl never.
 
 Lemma def_shape_facts Σ d sh : FixShape.def_shape Σ d = Some sh -> shape_facts Σ d sh.
 Proof.
-  unfold FixShape.def_shape.
+  unfold FixShape.def_shape, FixShape.def_shape_lk, FixShape.lookup_ind.
   destruct (FixShape.strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:hs; cbn; [|discriminate].
   destruct T as [| | | |na sA sB A B| | | | | | | | | | |]; try discriminate.
   destruct A as [| | | | | | | | |ind u args| | | | | |]; try discriminate.
@@ -222,7 +222,7 @@ Definition ob_pred (sh : FixShape.fix_def_shape) (inds' : list term) : predicate
 
 (** What [def_obligations] checks of a definition, and the obligations of its
     branches. *)
-Record def_facts (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body) (nfix : nat)
+Record def_facts (kn : kername) (mdecl : mutual_inductive_body) (nfix : nat)
     (shapes : list FixShape.fix_def_shape) (sh : FixShape.fix_def_shape) (obk : list fix_obligation) : Type := {
   df_idecl : one_inductive_body;
   df_inds : list term;
@@ -237,11 +237,11 @@ Record def_facts (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body
   df_psort : Sort.is_propositional sh.(FixShape.fs_p).(psort) = Sort.is_propositional sh.(FixShape.fs_score);
   df_obs : forall c cdecl br, nth_error df_idecl.(ind_ctors) c = Some cdecl ->
     nth_error sh.(FixShape.fs_brs) c = Some br ->
-    ∑ ob, (FixShape.branch_obligation Σ kn mdecl df_idecl nfix shapes sh (ob_pred sh df_inds) c cdecl br = Some ob) ×
+    ∑ ob, (FixShape.branch_obligation kn mdecl df_idecl nfix shapes sh (ob_pred sh df_inds) c cdecl br = Some ob) ×
       (nth_error obk c = Some ob) }.
 
-Lemma def_obligations_facts Σ kn mdecl nfix shapes sh obk :
-  FixShape.def_obligations Σ kn mdecl nfix shapes sh = Some obk -> def_facts Σ kn mdecl nfix shapes sh obk.
+Lemma def_obligations_facts kn mdecl nfix shapes sh obk :
+  FixShape.def_obligations kn mdecl nfix shapes sh = Some obk -> def_facts kn mdecl nfix shapes sh obk.
 Proof.
   unfold FixShape.def_obligations.
   destruct (nth_error (ind_bodies mdecl) (inductive_ind (FixShape.fs_ind sh))) as [idecl|] eqn:hi;
@@ -279,21 +279,23 @@ Record block_facts (Σ : global_env) (mfix : mfixpoint) (obs : list fix_obligati
   bf_fixed : forall k k' sh sh', nth_error bf_shapes k = Some sh -> nth_error bf_shapes k' = Some sh' ->
     sh.(FixShape.fs_fixed) = sh'.(FixShape.fs_fixed);
   bf_defs : forall k sh, nth_error bf_shapes k = Some sh ->
-    ∑ obk, (FixShape.def_obligations Σ bf_kn bf_mdecl #|mfix| bf_shapes sh = Some obk) ×
+    ∑ obk, (FixShape.def_obligations bf_kn bf_mdecl #|mfix| bf_shapes sh = Some obk) ×
       (forall P : fix_obligation -> Type, All P obs -> All P obk) }.
 
 Lemma fix_obligations_facts Σ mfix obs :
   FixShape.fix_obligations Σ mfix = Some obs -> block_facts Σ mfix obs.
 Proof.
-  unfold FixShape.fix_obligations.
+  unfold FixShape.fix_obligations, FixShape.fix_obligations_lk.
+  change (FixShape.def_shape_lk (FixShape.lookup_ind Σ)) with (FixShape.def_shape Σ).
   destruct (map_option_out (map (FixShape.def_shape Σ) mfix)) as [shapes|] eqn:hs; cbn; [|discriminate].
   destruct shapes as [|sh0 rest] eqn:hsh; [discriminate|]. rw -hsh.
   set (kn := inductive_mind (FixShape.fs_ind sh0)).
   destruct (forallb _ rest) eqn:hall; [|discriminate].
   destruct (FixShape.uniform_block sh0 rest); [|discriminate].
-  destruct (lookup_env Σ kn) as [[|mdecl]|] eqn:hl; try discriminate.
+  unfold FixShape.lookup_ind.
+  destruct (lookup_env Σ kn) as [[|mdecl]|] eqn:hl; cbn iota; try discriminate.
   destruct (FixShape.recargs_prefix_ok (FixShape.fs_nup sh0) kn mdecl); [|discriminate].
-  destruct (map_option_out (map (FixShape.def_obligations Σ kn mdecl #|mfix| shapes) shapes)) as [obss|] eqn:ho;
+  destruct (map_option_out (map (FixShape.def_obligations kn mdecl #|mfix| shapes) shapes)) as [obss|] eqn:ho;
     cbn; [|discriminate].
   intros e. injection e as <-.
   assert (hsh' : forall k sh, nth_error shapes k = Some sh ->
@@ -371,8 +373,8 @@ Section Nodes.
   Qed.
 End Nodes.
 
-Lemma branch_obligation_inv Σ kn mdecl idecl nfix shapes sh p' c cdecl br ob :
-  FixShape.branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
+Lemma branch_obligation_inv kn mdecl idecl nfix shapes sh p' c cdecl br ob :
+  FixShape.branch_obligation kn mdecl idecl nfix shapes sh p' c cdecl br = Some ob ->
   let brty := case_branch_type sh.(FixShape.fs_ind) mdecl idecl p' br
                 (FixShape.motive (case_predicate_context sh.(FixShape.fs_ind) mdecl idecl p') p') c cdecl in
   (#|br.(bcontext)| = #|cdecl.(cstr_args)|) ×
