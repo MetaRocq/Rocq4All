@@ -127,7 +127,7 @@ End IL.
 
 Section Readback.
 Import IL ILLazyMachine LazyReadback LazyReadbackFacts.
-Variables (F : ILRed.flags) (dA : nat -> bool) (Ft : ILRed.flags) (mr : ILMachine.mreadings) (glob : nat -> il).
+Variables (F : ILRed.flags) (dA : gidx -> bool) (Ft : ILRed.flags) (mr : ILMachine.mreadings) (glob : gidx -> il).
 Local Notation TW := (ILLazyInv.twf F dA Ft mr glob).
 Local Notation TWA := (ILLazyInv.twf_atom F dA Ft mr glob).
 
@@ -259,7 +259,7 @@ Proof.
       inversion Hw as [| | | | | |? ? ? ? ? ? Hv _ _ Hrho Hsc Hsf|]; subst. rewrite trbw_aswitch in Hu.
       destruct (trbw v) as [tv|] eqn:Ev; [|discriminate]. destruct (trbws rho) as [es|] eqn:Ees; [|discriminate].
       injection Hu as <-.
-      assert (E0 : ILDecode.switch_term es ci pars pr (Ictor 0) brs = ILDecode.dsubst es 0 (Icase ci pars pr (Ictor 0) brs))
+      assert (E0 : ILDecode.switch_term es ci pars pr (Ictor GIdx.gidx_first) brs = ILDecode.dsubst es 0 (Icase ci pars pr (Ictor GIdx.gidx_first) brs))
         by (rewrite ILDecode.dsubst_case; reflexivity).
       unfold ILDecode.switch_term in E0 |- *. eapply rok_case_scr; [rewrite E0|exact (IHv Hv _ Ev)].
       apply rok_dsubst; [eauto|rewrite (trbws_length _ _ Ees); exact Hsc|exact Hsf].
@@ -272,7 +272,7 @@ End Readback.
 
 Section Credex.
 Import IL.
-Variables (Tc : LazyFront.tables) (ng : nat).
+Variables (Tc : LazyFront.tables) (ng : gidx).
 
 Lemma rok_app f a : rok (Iapp f a) <-> rok f /\ rok a.
 Proof. unfold rok. cbn [iclosed ifix_ok]. rewrite !Bool.andb_true_iff. tauto. Qed.
@@ -297,7 +297,7 @@ Proof.
   intros Hc E. unfold cofix_unfold in E. pose proof (spine_acc_mkIApps c []) as Hs. unfold spine in E.
   destruct (spine_acc c []) as [h cargs]. cbn [mkIApps] in Hs. rewrite <- Hs in Hc.
   apply rok_mkIApps_inv in Hc as [_ Hargs].
-  destruct h; try discriminate. destruct (Nat.ltb _ ng); [|discriminate].
+  destruct h; try discriminate. destruct (gidx_ltb _ ng); [|discriminate].
   destruct (LazyFront.tb_atom_of Tc _) as [| | | |meta i|]; try discriminate.
   all: try (destruct (Nat.leb _ _); [|discriminate]).
   all: try discriminate.

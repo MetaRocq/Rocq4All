@@ -42,15 +42,16 @@ Set Default Goal Selector "!".
 
 (** ** 1. Handles *)
 
-Definition hnum (h : hdl) : nat := match h with HdCtor r => 2 * r | HdAtom g => S (2 * g) end.
+Definition hnum (h : hdl) : positive := match h with HdCtor r => xO r | HdAtom g => xI g end.
 
 Lemma hnum_inj h h' : hnum h = hnum h' -> h = h'.
-Proof. destruct h, h'; cbn; intros E; f_equal; lia. Qed.
+Proof. destruct h, h'; cbn; intros E; congruence. Qed.
 
 Section Handle.
 Variable P : vprog.
 Local Abbreviation T := (LazyFront.lp_tb (vp_P P)).
 Local Abbreviation ng := (LazyFront.lp_ng (vp_P P)).
+Local Abbreviation ngi := (LazyFront.lp_ngi (vp_P P)).
 
 (** The head an entry determines. *)
 Definition hhead (h : hdl) : vhead tvalue :=
@@ -70,7 +71,7 @@ Fixpoint vhandle (v : tvalue) : option hdl :=
   | Taccu a _ =>
       match a with
       | TAid g =>
-          if Nat.leb ng g then None
+          if GIdx.gidx_leb ngi g then None
           else match LazyFront.tb_atom_of T g with
                | LazyFront.AConst _ _ | LazyFront.AInd _ _ => Some (HdAtom g)
                | _ => None
@@ -106,7 +107,7 @@ Proof.
   - cbn. destruct (LazyFront.tb_ctor_of _ r) as [[i k] u]. reflexivity.
   - reflexivity.
   - destruct a as [g|r|w|na b0 A0 t0 rho|r fp|p w|ci pars pr w brs rho|w].
-    + unfold VGView.atom_view. destruct (Nat.leb _ g); [reflexivity|].
+    + unfold VGView.atom_view. destruct (GIdx.gidx_leb _ g); [reflexivity|].
       destruct (LazyFront.tb_atom_of _ g) eqn:Ea; cbn; rewrite ?Ea; try reflexivity.
       destruct (VGView.cofix_split _ _). reflexivity.
     + cbn. destruct (LazyFront.tb_ctor_of _ r) as [[i k] u]. reflexivity.
@@ -163,7 +164,7 @@ Definition dc_use (P : vprog) (dc : dcode) (d : nat) (env : list tvalue) : optio
 Definition vlookup (P : vprog) (c : kername) : option Ast.Env.global_decl :=
   dc_lookup (vp_dc P) (vp_decls P) c.
 
-Definition vdecl_of (P : vprog) (w : tvalue) : option (nat * Ast.Env.global_decl) :=
+Definition vdecl_of (P : vprog) (w : tvalue) : option (positive * Ast.Env.global_decl) :=
   match vhandle P w with
   | Some h => option_map (fun D => (hnum h, D)) (de_decl (dentry_of P h))
   | None => None

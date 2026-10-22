@@ -65,8 +65,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 
 Local Abbreviation lvl := (LazyFront.front_level decls).
 
-Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
-  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop).
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : GIdx.gidx -> IL.il) (F : ILRed.flags)
+  (body : GIdx.gidx -> option Ast.term) (L : LazyFront.leaf -> Prop).
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 
 Local Abbreviation canon := (canon (decls := decls) tb).

@@ -59,6 +59,7 @@ Local Abbreviation Fm := (if delta then LazyFront.lp_F P0 else nodelta (LazyFron
 Local Abbreviation LL := (vL (Pn n1) #|Γ|).
 Local Abbreviation cn u := (ValueOrigin.canon (decls := declarations) (vtbd (Pn n1) #|Γ|) (trans u)).
 Local Abbreviation ng := (LazyFront.lp_ng P0).
+Local Abbreviation ngi := (LazyFront.lp_ngi P0).
 
 Lemma ctx_n n : n1 <= n -> vctx_ok declarations (Pn n) Γ.
 Proof.
@@ -67,14 +68,14 @@ Qed.
 
 (** The atoms of the strict code of a typed term are global slots. *)
 Lemma canon_atoms u A : typing Σ Γ u A -> Forall LL (LazyFront.leaves_at lvl declarations 0 (trans u)) ->
-  Forall (fun x => x < ng) (IL.atoms_of (cn u)).
+  Forall (fun x => GIdx.gidx_to_nat x < ng) (IL.atoms_of (cn u)).
 Proof.
   intros hu HL. pose proof (ctx_n n1 (le_n _)) as Hc.
   destruct (tables_facts HS (Pn n1) Γ Hc wfΓ) as (HB & _).
   destruct (typed_frag HS (Pn n1) Γ u A Hc hu) as [_ Hf].
   pose proof (f_ng (Pn n1) (Hfront n1 (le_n _))) as Hng. cbn [vp_P] in Hng.
   assert (Hk : #|Γ| - #|trans_local Γ| = 0) by (unfold trans_local; rewrite length_map; lia).
-  assert (HLO : Forall (LazyFrontTotal.LOK (vtbd (Pn n1) #|Γ|) (fun x => x < ng)) (LazyFront.leaves_at lvl declarations 0 (trans u))).
+  assert (HLO : Forall (LazyFrontTotal.LOK (vtbd (Pn n1) #|Γ|) (fun x => GIdx.gidx_to_nat x < ng)) (LazyFront.leaves_at lvl declarations 0 (trans u))).
   { apply Forall_forall. intros l Hl. pose proof (proj1 (Forall_forall _ _) HL l Hl) as Hl'.
     pose proof (HB l Hl') as Hnb.
     unfold vL in Hl'. unfold vtbd. cbn [vp_ctx vp_P] in Hl' |- *. rewrite Hk in Hl' |- *.
@@ -82,7 +83,7 @@ Proof.
     destruct a as [j| | | | |]; cbn [ValueDepth.L_at ValueDepth.tb_at LazyFront.tb_atom] in Hl' |- *;
       try (apply Hng; exact Hl').
     destruct Hl' as [Hl'|[_ Hl']]; [lia|]. apply Hng. exact Hl'. }
-  destruct (LazyFrontTotal.code_ok declarations (vtbd (Pn n1) #|Γ|) (fun x => x < ng) lvl LazyFront.strict_policy (trans u) 0 HLO Hf)
+  destruct (LazyFrontTotal.code_ok declarations (vtbd (Pn n1) #|Γ|) (fun x => GIdx.gidx_to_nat x < ng) lvl LazyFront.strict_policy (trans u) 0 HLO Hf)
     as (_ & _ & Ha).
   apply Forall_forall. exact Ha.
 Qed.
@@ -105,7 +106,7 @@ Proof.
   (* the machine's flags, below the program's (as [VGSteps.load_total]) *)
   assert (HF' : flags_le Fm (LazyFront.lp_F P0)) by (destruct delta; [apply flags_le_refl|apply nodelta_le]).
   assert (Hgc : forall g, ILRed.f_delta Fm g = true -> IL.strip (LazyFront.lp_gcode P0 g) = LazyFront.lp_glob P0 g /\
-                  IL.iscoped (LazyFront.lp_ng P0) 0 (LazyFront.lp_gcode P0 g) = true).
+                  IL.iscoped (GIdx.gidx_of_nat (LazyFront.lp_ng P0)) 0 (LazyFront.lp_gcode P0 g) = true).
   { intros g0 Hg. exact (LazyFrontFacts.fo_gcode_ok _ _ _ _ FF g0 (proj1 (proj2 (proj2 (proj2 (proj2 HF')))) g0 Hg)). }
   assert (Hgb : ILRed.glob_below Fm (LazyFront.lp_glob P0)).
   { intros g0 Hg. exact (LazyFrontFacts.fo_glob_below _ _ _ _ FF g0 (proj1 (proj2 (proj2 (proj2 (proj2 HF')))) g0 Hg)). }
@@ -161,7 +162,7 @@ Lemma step_total u A : typing Σ Γ u A -> Forall LL (LazyFront.leaves_at lvl de
   exists h, forall n k w, h <= n -> h <= k -> LazyReadback.trbw w = Some (cn u) -> vloop k (Pn n) w <> None.
 Proof.
   intros hu HL IH. pose proof HS as (wfΣ & hInj & translated).
-  assert (Ec : forall n, n1 <= n -> credex (LazyFront.lp_tb P0) ng (cn u) =
+  assert (Ec : forall n, n1 <= n -> credex (LazyFront.lp_tb P0) ngi (cn u) =
      option_map (LazyFront.trans_at declarations (vtbd (Pn n1) #|Γ|) lvl LazyFront.strict_policy 0) (tcredex declarations (trans u)))
     by (intros n Hn; exact (credex_canon HS (Pn n) Γ u A (ctx_n n Hn) hu HL)).
   destruct (tcredex declarations (trans u)) as [T1|] eqn:Et.

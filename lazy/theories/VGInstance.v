@@ -220,14 +220,18 @@ Proof.
   intros E. injection E as <- <-. eauto.
 Qed.
 
+(** WP-GIDX: the binary atom bound read as a number. *)
+Lemma vngi_nat P0 : GIdx.gidx_to_nat (LazyFront.lp_ngi P0) = LazyFront.lp_ng P0.
+Proof. rewrite (LazyFront.lp_ngi_eq P0). apply GIdx.gidx_to_of. Qed.
+
 Definition vtbd (P : vprog) (d : nat) : LazyFront.tables :=
-  ValueDepth.tb_at (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) (d - #|vp_ctx P|).
+  ValueDepth.tb_at (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) (d - #|vp_ctx P|).
 
 Definition vL (P : vprog) (d : nat) : LazyFront.leaf -> Prop :=
   ValueDepth.L_at (LazyFrontFacts.tbl_mem (LazyFront.lp_lists (vp_P P))) (d - #|vp_ctx P|).
 
 Definition vfresh (P : vprog) (d : nat) : ILLazyMachine.tvalue :=
-  ILLazyMachine.Taccu (ILLazyMachine.TAid (LazyFront.lp_ng (vp_P P) + (d - #|vp_ctx P|))) [].
+  ILLazyMachine.Taccu (ILLazyMachine.TAid (GIdx.gidx_add_nat (LazyFront.lp_ngi (vp_P P)) (d - #|vp_ctx P|))) [].
 
 (** v6's [whnf] has no δ flag: forcing (a thunk forces at its creation flags). *)
 Definition vwhnf' (n : nat) (P : vprog) (v : ILLazyMachine.tvalue) : option ILLazyMachine.tvalue := vwhnf true n v.
@@ -318,7 +322,7 @@ Qed.
 
 Lemma vtbd_eq P (Γ0 : context) : trans_local Γ0 = vp_ctx P -> tbd (vp_P P) Γ0 = vtbd P.
 Proof.
-  intros E. unfold tbd, vtbd. assert (#|Γ0| = #|vp_ctx P|) as ->; [|reflexivity].
+  intros E. unfold tbd, vtbd. rewrite (LazyFront.lp_ngi_eq (vp_P P)). assert (#|Γ0| = #|vp_ctx P|) as ->; [|reflexivity].
   rewrite <- E. unfold trans_local. now rewrite length_map.
 Qed.
 
@@ -347,13 +351,17 @@ Proof. exact (LazyEngineProofs.reduce_front_facts _ _ _ _ _ Er). Qed.
 Lemma f_mr : ILMachine.mr_rd (LazyFront.lp_mr P0) = LazyFront.lp_rd P0.
 Proof. exact (LazyFrontFacts.fo_mr _ _ _ _ f_FF). Qed.
 
-Lemma f_ng : forall a, L0 (LazyFront.Latom a) -> LazyFront.tb_atom (LazyFront.lp_tb P0) a < LazyFront.lp_ng P0.
+Lemma f_ng : forall a, L0 (LazyFront.Latom a) -> GIdx.gidx_to_nat (LazyFront.tb_atom (LazyFront.lp_tb P0) a) < LazyFront.lp_ng P0.
 Proof. exact (LazyFrontFacts.fo_atom_lt _ _ _ _ f_FF). Qed.
 
-Lemma f_body : forall g, LazyFront.lp_ng P0 <= g -> LazyFront.lp_body P0 g = None.
+Lemma f_body : forall g, LazyFront.lp_ng P0 <= GIdx.gidx_to_nat g -> LazyFront.lp_body P0 g = None.
 Proof.
-  intros g Hg. rewrite (LazyFrontFacts.fo_body _ _ _ _ f_FF). destruct (Nat.ltb_spec g (LazyFront.lp_ng P0)); [lia|reflexivity].
+  intros g Hg. rewrite (LazyFrontFacts.fo_body _ _ _ _ f_FF). destruct (Nat.ltb_spec (GIdx.gidx_to_nat g) (LazyFront.lp_ng P0)); [lia|reflexivity].
 Qed.
+
+(** WP-GIDX: the fresh atoms past the table have no body. *)
+Lemma f_body_add : forall k, LazyFront.lp_body P0 (GIdx.gidx_add_nat (LazyFront.lp_ngi P0) k) = None.
+Proof. intros k. apply f_body. rewrite GIdx.gidx_to_nat_add, (LazyFront.lp_ngi_eq P0), GIdx.gidx_to_of. lia. Qed.
 
 Lemma f_F : LazyFront.lp_F P0 = LazyFront.lazy_flags (LazyFront.lp_body P0).
 Proof. exact (LazyFrontFacts.fo_F _ _ _ _ f_FF). Qed.
@@ -427,8 +435,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
 
 Local Abbreviation lvl := (LazyFront.front_level decls).
 
-Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : nat -> IL.il) (F : ILRed.flags)
-  (body : nat -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
+Variables (Γ : context) (tb : LazyFront.tables) (rd : ILRed.readings) (glob : GIdx.gidx -> IL.il) (F : ILRed.flags)
+  (body : GIdx.gidx -> option Ast.term) (L : LazyFront.leaf -> Prop) (mr : ILMachine.mreadings).
 Hypothesis FO : LazyFrontOk.front_ok decls (trans_local Γ) lvl tb rd glob F body L.
 Hypothesis Emr : ILMachine.mr_rd mr = rd.
 
@@ -540,22 +548,23 @@ Proof.
   split; [exact (ctx_ok_push P Γ na s A Hc)|].
   set (k := (#|Γ ,, vass na s A| - #|vp_ctx P|)).
   assert (Ek : k = S (#|Γ| - #|vp_ctx P|)) by (unfold k; cbn; lia).
-  assert (Eg : LazyFront.tb_atom (vtbd P #|Γ ,, vass na s A|) (LazyFront.AHyp 0) = (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat).
+  assert (Eg : LazyFront.tb_atom (vtbd P #|Γ ,, vass na s A|) (LazyFront.AHyp 0) = GIdx.gidx_add_nat (LazyFront.lp_ngi (vp_P P)) (#|Γ| - #|vp_ctx P|)).
   { unfold vtbd. fold k. rewrite ValueDepth.tb_at_binder by lia. f_equal. lia. }
   split; [|split].
   - constructor; [|constructor]. constructor. unfold vF. destruct (vp_delta P); [|reflexivity].
-    rewrite (f_F P Er). cbn. rewrite (f_body P Er) by lia. reflexivity.
+    rewrite (f_F P Er). cbn. rewrite (f_body_add P Er). reflexivity.
   - constructor. apply rep_c_refl; [exact (ctx_ok_push P Γ na s A Hc)|exact wfx|].
     exists (tRel 0), (lift0 1 (decl_type (vass na s A))). split; [split|split].
     + cbn [trans]. unfold canon. rewrite LazyReflect.tr_rel. cbn [Nat.ltb]. rewrite Nat.sub_0_r, Eg.
-      change (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat)
-        with (IL.mkIApps (IL.Iatom (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|))%nat) []).
+      change (IL.Iatom (GIdx.gidx_add_nat (LazyFront.lp_ngi (vp_P P)) (#|Γ| - #|vp_ctx P|)))
+        with (IL.mkIApps (IL.Iatom (GIdx.gidx_add_nat (LazyFront.lp_ngi (vp_P P)) (#|Γ| - #|vp_ctx P|))) []).
       constructor; constructor.
     + cbn [trans]. rewrite LazyReflect.lv_rel. cbn. constructor; [|constructor]. unfold vL. fold k. cbn. left. lia.
     + apply type_Rel; [exact wfx|reflexivity].
     + exact (rs_refl _).
-  - unfold vdec, vdecode. cbn. destruct (Nat.ltb_spec (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P|)) (LazyFront.lp_ng (vp_P P))); [lia|].
-    cbn. do 2 f_equal. lia.
+  - unfold vdec, vdecode. cbn. rewrite GIdx.gidx_ltb_spec, GIdx.gidx_to_nat_add.
+    destruct (Nat.ltb_spec (GIdx.gidx_to_nat (LazyFront.lp_ngi (vp_P P)) + (#|Γ| - #|vp_ctx P|)) (GIdx.gidx_to_nat (LazyFront.lp_ngi (vp_P P)))); [lia|].
+    rewrite GIdx.gidx_diff_spec, GIdx.gidx_to_nat_add. cbn. do 2 f_equal. lia.
 Qed.
 
 (** [load_holds]: [load_rep1] + [load_means1]'s argument, per goal of the
@@ -570,7 +579,7 @@ Local Abbreviation L0 := (LazyFrontFacts.tbl_mem (LazyFront.lp_lists P0)).
 
 Lemma goal_holds t A : typing Σ Γ t A ->
   Forall L0 (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t)) ->
-  IL.iscoped (LazyFront.lp_ng P0) 0 (vcode P0 declarations (trans t)) = true ->
+  IL.iscoped (GIdx.gidx_of_nat (LazyFront.lp_ng P0)) 0 (vcode P0 declarations (trans t)) = true ->
   holds P Γ (vthunk (vF P) n P0 (vcode P0 declarations (trans t))) t.
 Proof.
   destruct HS as (wfΣ & hInj & translated). intros ht HL Hs.
@@ -658,7 +667,7 @@ Proof.
     rewrite LazyReflect.lv_app. apply in_or_app. right.
     apply in_concat. exists (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans t)).
     split; [|exact Hl]. rewrite map_map. apply (in_map (fun x => LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans x))). exact Ht. }
-  assert (Hsc : forall t, In t ts -> IL.iscoped (LazyFront.lp_ng P0) 0 (vcode P0 declarations (trans t)) = true).
+  assert (Hsc : forall t, In t ts -> IL.iscoped (GIdx.gidx_of_nat (LazyFront.lp_ng P0)) 0 (vcode P0 declarations (trans t)) = true).
   { intros t Ht. pose proof (LazyFrontFacts.fo_scoped _ _ _ _ FF) as Hs. rewrite (LazyFrontFacts.fo_code _ _ _ _ FF) in Hs.
     destruct ts as [|t0 ts0]; [destruct Ht|].
     change (goal_of (map trans (t0 :: ts0))) with (Ast.tApp (Ast.tSort Sort.type0) (map trans (t0 :: ts0))) in Hs.
@@ -759,7 +768,7 @@ Proof.
                   canon (decls := declarations) (vtbd P #|Γ0 ,,, Δ0 ,,, Δ|) (trans (lift0 #|Δ| w))).
   { intros w. unfold canon, vtbd. rewrite Ek, OriginSyntactic.tred_trans_lift. symmetry.
     exact (ValueDepth.tr_lift2 declarations HE _ _ (ValueDepth.tb_at_agree2 _ _ _ _) _ _ _ _ _ _
-      (ValueDepth.tb_at_shift (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) _ #|Δ|)). }
+      (ValueDepth.tb_at_shift (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) _ #|Δ|)). }
   assert (Hleaves : forall w, Forall (vL P #|Γ0 ,,, Δ0|) (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans w)) ->
     Forall (vL P #|Γ0 ,,, Δ0 ,,, Δ|) (LazyFront.leaves_at (LazyFront.front_level declarations) declarations 0 (trans (lift0 #|Δ| w)))).
   { intros w HLw. unfold vL. rewrite Ek, OriginSyntactic.tred_trans_lift, (ValueDepth.lv_lift_sh declarations HE _ _ 0).

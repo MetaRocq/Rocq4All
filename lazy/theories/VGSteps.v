@@ -180,7 +180,7 @@ Proof.
 Qed.
 
 Lemma goal_scoped P0 Γ ts t : LazyFrontFacts.front_facts declarations Γ (goal_of (map trans ts)) P0 -> In t ts ->
-  IL.iscoped (LazyFront.lp_ng P0) 0 (vcode P0 declarations (trans t)) = true.
+  IL.iscoped (GIdx.gidx_of_nat (LazyFront.lp_ng P0)) 0 (vcode P0 declarations (trans t)) = true.
 Proof.
   intros FF Ht. pose proof (LazyFrontFacts.fo_scoped _ _ _ _ FF) as Hs. rewrite (LazyFrontFacts.fo_code _ _ _ _ FF) in Hs.
   destruct ts as [|t0 ts0]; [destruct Ht|].
@@ -208,7 +208,7 @@ Proof.
   pose (F' := if delta then LazyFront.lp_F P0 else nodelta (LazyFront.lp_F P0)).
   assert (HF' : flags_le F' (LazyFront.lp_F P0)) by (unfold F'; destruct delta; [apply flags_le_refl|apply nodelta_le]).
   assert (Hgc : forall g, ILRed.f_delta F' g = true -> IL.strip (LazyFront.lp_gcode P0 g) = LazyFront.lp_glob P0 g /\
-                  IL.iscoped (LazyFront.lp_ng P0) 0 (LazyFront.lp_gcode P0 g) = true).
+                  IL.iscoped (GIdx.gidx_of_nat (LazyFront.lp_ng P0)) 0 (LazyFront.lp_gcode P0 g) = true).
   { intros g Hg. exact (LazyFrontFacts.fo_gcode_ok _ _ _ _ FF g (proj1 (proj2 (proj2 (proj2 (proj2 HF')))) g Hg)). }
   assert (Hgb : ILRed.glob_below F' (LazyFront.lp_glob P0)).
   { intros g Hg. exact (LazyFrontFacts.fo_glob_below _ _ _ _ FF g (proj1 (proj2 (proj2 (proj2 (proj2 HF')))) g Hg)). }
@@ -231,7 +231,7 @@ Proof.
     destruct (ILLazyTermInst.eval_halts_c F' (ILRed.f_delta F') (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
       (LazyFront.lp_glob P0) (LazyFront.lp_ng P0) Hgc Hgb (fun g h => h) _ HA (LazyFront.lp_ng P0) (vcode P0 declarations (trans t)) eq_refl
       Hcl Hfx) as [h Hh].
-    { apply Forall_forall. intros g Hg. rewrite forallb_forall in Hat. apply Nat.ltb_lt, Hat, Hg. }
+    { apply Forall_forall. intros g Hg. rewrite forallb_forall in Hat. apply Nat.ltb_lt. rewrite <- GIdx.gidx_ltb_of_nat. apply Hat, Hg. }
     exists h. intros n Hn. exact (proj1 (Hh n n Hn Hn)). }
   destruct (heights _ ts Hh) as [h2 H2].
   exists (Nat.max n1 h2). intros n Hn.
@@ -253,6 +253,7 @@ Variable P : vprog.
 Local Abbreviation P0 := (vp_P P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
 Local Abbreviation ng := (LazyFront.lp_ng P0).
+Local Abbreviation ngi := (LazyFront.lp_ngi P0).
 
 (** As [vspine]: the value at the position of the view's head (an atom
     without its arguments; a cofixpoint atom with its encoding; a frozen
@@ -263,7 +264,7 @@ Fixpoint vhead_val (v : tvalue) : tvalue :=
   | Taccu a args =>
       match a with
       | TAid g =>
-          if Nat.leb ng g then Taccu (TAid g) []
+          if GIdx.gidx_leb ngi g then Taccu (TAid g) []
           else match LazyFront.tb_atom_of T g with
                | LazyFront.ACofix meta i =>
                    let '(_, rest) := cofix_split meta args in Taccu (TAid g) (firstn (#|args| - #|rest|) args)
@@ -302,7 +303,7 @@ Proof.
   - (* accumulator *) inversion Hw as [| | | | | |a' args' Ha Hargs]; subst.
     destruct a as [g|r|w|na d0 A b rho|r fp|p w|ci pars pr w brs rho|w]; cbn [vhead_val].
     + assert (Hid : twf (Taccu (TAid g) [])) by (constructor; [inversion Ha; subst; constructor; assumption|constructor]).
-      destruct (Nat.leb ng g); [split; [exact Hid|reflexivity]|].
+      destruct (GIdx.gidx_leb ngi g); [split; [exact Hid|reflexivity]|].
       destruct (LazyFront.tb_atom_of T g); try (split; [exact Hid|reflexivity]).
       destruct (cofix_split meta args) as [ds rest]. split; [|reflexivity].
       constructor; [exact Ha|apply Forall_firstn, Hargs].

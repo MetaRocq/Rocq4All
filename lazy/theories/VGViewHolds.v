@@ -340,8 +340,8 @@ Qed.
 
 Definition icase_ci (x : IL.il) := match x with IL.Icase a _ _ _ _ => Some a | _ => None end.
 Definition icase_pars (x : IL.il) := match x with IL.Icase _ b _ _ _ => b | _ => [] end.
-Definition icase_pr (x : IL.il) := match x with IL.Icase _ _ c _ _ => c | _ => IL.Ictor 0 end.
-Definition icase_scr (x : IL.il) := match x with IL.Icase _ _ _ d _ => d | _ => IL.Ictor 0 end.
+Definition icase_pr (x : IL.il) := match x with IL.Icase _ _ c _ _ => c | _ => IL.Ictor GIdx.gidx_first end.
+Definition icase_scr (x : IL.il) := match x with IL.Icase _ _ _ d _ => d | _ => IL.Ictor GIdx.gidx_first end.
 Definition icase_brs (x : IL.il) := match x with IL.Icase _ _ _ _ e => e | _ => [] end.
 
 Lemma forallb_firstn {A} (f : A -> bool) n l : forallb f l = true -> forallb f (firstn n l) = true.
@@ -902,7 +902,7 @@ Qed.
 (** *** The view of a variable or constant atom *)
 
 Lemma Hng : forall a, LazyFrontFacts.tbl_mem (LazyFront.lp_lists (vp_P P)) (LazyFront.Latom a) ->
-  LazyFront.tb_atom T a < LazyFront.lp_ng (vp_P P).
+  GIdx.gidx_to_nat (LazyFront.tb_atom T a) < LazyFront.lp_ng (vp_P P).
 Proof. pose proof Hc as (_ & Er & _). exact (VGInstance.f_ng P Er). Qed.
 
 Lemma atom_hyp_view j args acc : L (LazyFront.Latom (LazyFront.AHyp j)) -> j < #|Γ| ->
@@ -913,17 +913,20 @@ Proof.
   cbn [LazyReadbackTrans.leaf_inv] in Hi.
   cbn [vspine vhead_val]. unfold atom_view.
   destruct (Nat.ltb_spec j (#|Γ| - #|vp_ctx P|)) as [Hjk|Hjk].
-  - assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P| - 1 - j))%nat)
+  - assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = GIdx.gidx_add_nat (LazyFront.lp_ngi (vp_P P)) (#|Γ| - #|vp_ctx P| - 1 - j))
       by exact (ValueDepth.tb_at_binder T _ _ j Hjk).
-    rewrite Eb. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (LazyFront.lp_ng (vp_P P) + (#|Γ| - #|vp_ctx P| - 1 - j))); [|lia].
+    rewrite Eb, GIdx.gidx_leb_spec, GIdx.gidx_to_nat_add.
+    destruct (Nat.leb_spec (GIdx.gidx_to_nat (LazyFront.lp_ngi (vp_P P))) (GIdx.gidx_to_nat (LazyFront.lp_ngi (vp_P P)) + (#|Γ| - #|vp_ctx P| - 1 - j))); [|lia].
+    rewrite GIdx.gidx_diff_spec, GIdx.gidx_to_nat_add.
     split; [f_equal; f_equal; lia|reflexivity].
   - assert (Eb : LazyFront.tb_atom tb (LazyFront.AHyp j) = LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|))))
       by exact (ValueDepth.tb_at_hyp T _ _ j Hjk).
     rewrite Eb in Hi |- *. cbn in HLj. destruct HLj as [Hlt|[_ HL0]]; [lia|].
     pose proof (Hng _ HL0) as Hg.
-    destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|))))); [lia|].
+    rewrite GIdx.gidx_leb_spec, vngi_nat. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|)))))); [lia|].
     unfold vtbd in Hi. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in Hi.
-    destruct (Nat.ltb_spec (LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|)))) (LazyFront.lp_ng (vp_P P))); [|lia].
+    rewrite GIdx.gidx_ltb_spec, vngi_nat in Hi.
+    destruct (Nat.ltb_spec (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|))))) (LazyFront.lp_ng (vp_P P))); [|lia].
     destruct (LazyFront.tb_atom_of T (LazyFront.tb_atom T (LazyFront.AHyp (j - (#|Γ| - #|vp_ctx P|))))) eqn:Ea; try discriminate.
     injection Hi as Hi. split; [f_equal; f_equal; lia|reflexivity].
 Qed.
@@ -934,7 +937,7 @@ Lemma atom_const_view c u args acc : L (LazyFront.Latom (LazyFront.AConst c u)) 
 Proof.
   intros HLa. destruct (VGView.atom_loaded P Γ FO_Γ Hng (vctx_len Hc) _ HLa ltac:(discriminate)) as (Ea & Hg & Hi).
   cbn [vspine vhead_val]. unfold atom_view. rewrite Ea.
-  destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (LazyFront.tb_atom T (LazyFront.AConst c u))); [lia|].
+  rewrite GIdx.gidx_leb_spec, vngi_nat. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (GIdx.gidx_to_nat (LazyFront.tb_atom T (LazyFront.AConst c u)))); [lia|].
   rewrite Hi. split; reflexivity.
 Qed.
 
@@ -1256,7 +1259,7 @@ Proof.
     injection Hra as Hra.
     pose proof (frozen_fix_arg _ _ _ _ _ _ _ Hz Unf Earg (eq_sym Hra)) as Hza.
     pose proof (fst (OriginReady.spine_argument_typing hr Earg)) as harg.
-    destruct a as [| | | |c np bt prho fs| |[| | | | | | |] aargs|]; try discriminate Hca.
+    destruct a as [| | | |c np bt prho fs| |[|n| | | | | |] aargs|]; try discriminate Hca.
     + inversion Hda as [| | | | |? ? ? ? ? es' ts0 _ _ _ E1 E2| |]; subst.
       exact (canon_ctor_whne harg (fst Hza) (eq_sym E2)).
     + assert (Hd3 : exists tas', IL.mkIApps (IL.Ictor n) tas' = cnn arg.(aa_arg)).
@@ -1517,7 +1520,7 @@ Lemma case_parts ci pars pr brs rho es es' ci0 p c brs0 p' c' brs0' B1 B2 :
   Forall L (LazyFront.leaves_at lvl declarations 0 (trans (tCase ci0 p' c' brs0'))) ->
   case_comp (Σ := Σk) Γk ci0 p brs0 p' brs0' ->
   Forall twf rho -> ILDecode.switch_closed #|rho| ci pars pr brs = true ->
-  IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor 0) brs) = true ->
+  IL.ifix_ok (IL.Icase ci pars pr (IL.Ictor GIdx.gidx_first) brs) = true ->
   ILLazyDecode.tdecs rho es -> LazyReadback.trbws rho = Some es' ->
   ILDecode.switch_term es ci pars pr (ts 0 (trans c)) brs = cnn (tCase ci0 p c brs0) ->
   ILDecode.switch_term es' ci pars pr (ts 0 (trans c')) brs = cnn (tCase ci0 p' c' brs0') ->
@@ -2428,10 +2431,10 @@ Proof.
 Qed.
 
 Lemma atom_lt g a : LazyFront.tb_atom_of tb g = a -> (forall j, a <> LazyFront.AHyp j) ->
-  g < LazyFront.lp_ng (vp_P P) /\ LazyFront.tb_atom_of T g = a.
+  GIdx.gidx_to_nat g < LazyFront.lp_ng (vp_P P) /\ LazyFront.tb_atom_of T g = a.
 Proof.
-  intros E Ha. unfold vtbd in E. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in E.
-  destruct (Nat.ltb_spec g (LazyFront.lp_ng (vp_P P))) as [Hlt|Hge].
+  intros E Ha. unfold vtbd in E. cbn [ValueDepth.tb_at LazyFront.tb_atom_of] in E. rewrite GIdx.gidx_ltb_spec, vngi_nat in E.
+  destruct (Nat.ltb_spec (GIdx.gidx_to_nat g) (LazyFront.lp_ng (vp_P P))) as [Hlt|Hge].
   - split; [exact Hlt|]. destruct (LazyFront.tb_atom_of T g); try exact E. exfalso. exact (Ha _ (eq_sym E)).
   - exfalso. exact (Ha _ (eq_sym E)).
 Qed.
@@ -2476,7 +2479,7 @@ Proof.
   pose proof (ctx_inst_typed hi) as Hty.
   destruct (atom_lt g _ Hg ltac:(discriminate)) as [Hlt Ea].
   unfold vview. cbn [vspine vhead_val]. unfold atom_view.
-  destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) g); [lia|]. rewrite Ea. cbn [fst snd].
+  rewrite GIdx.gidx_leb_spec, vngi_nat. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (GIdx.gidx_to_nat g)); [lia|]. rewrite Ea. cbn [fst snd].
   constructor. replace (cons_app args []) with (vapp_frame args []) by (destruct args; reflexivity).
   apply (vvo_ind _ _ _ _ _ i u lt args [] _); [|apply vfr_nil].
   exact (args_cw_l args tas lr lt us Hargs Hds Etas HL Hty rl Eus (eq_sym Elt)).
@@ -2506,7 +2509,7 @@ Proof.
   cbn in It. apply eq_sym, LazyEngineTyped.tred_sort_inv in It as ->.
   destruct (atom_lt g _ Hg ltac:(discriminate)) as [Hlt Ea].
   unfold vview. cbn [vspine vhead_val]. unfold atom_view.
-  destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) g); [lia|]. rewrite Ea. cbn [fst snd cons_app].
+  rewrite GIdx.gidx_leb_spec, vngi_nat. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (GIdx.gidx_to_nat g)); [lia|]. rewrite Ea. cbn [fst snd cons_app].
   constructor. apply (vvo_head _ _ _ _ _ (tSort s) B); [apply vho_sort|exact htΓ|exact Hh|apply vfr_nil].
 Qed.
 
@@ -2641,7 +2644,7 @@ Proof.
     by (apply cofix_split_app; lia).
   destruct (cofix_split_nth (LazyFront.cofix_meta mr0) A1 ltac:(lia)) as [Elds Hnth].
   unfold vview. cbn [vspine vhead_val]. unfold atom_view.
-  destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) g); [lia|]. rewrite Ea, Esp. cbn [fst snd].
+  rewrite GIdx.gidx_leb_spec, vngi_nat. destruct (Nat.leb_spec (LazyFront.lp_ng (vp_P P)) (GIdx.gidx_to_nat g)); [lia|]. rewrite Ea, Esp. cbn [fst snd].
   replace (#|A1 ++ A2| - #|A2|) with #|A1| by (rewrite length_app; lia).
   rewrite firstn_app, Nat.sub_diag, firstn_O, app_nil_r, firstn_all.
   set (ds := fst (cofix_split (LazyFront.cofix_meta mr0) A1)) in *.

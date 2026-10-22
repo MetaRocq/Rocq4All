@@ -210,13 +210,13 @@ Fixpoint vspine_ok (v : tvalue) : bool :=
 
 Definition vexit_ok (P : vprog) (w : tvalue) : bool :=
   vspine_ok w &&
-  (if ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w then vdef w else true).
+  (if ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) w then vdef w else true).
 
 (** The property the test establishes (and every value with a readback
     has, [trbw_exit]). *)
 Definition vexit (P : vprog) (w : tvalue) : Prop :=
   vspine_ok w = true /\
-  (ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w = true ->
+  (ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) w = true ->
    exists x, LazyReadback.trbw w = Some x).
 
 Lemma vexit_ok_spec P w : vexit_ok P w = true -> vexit P w.
@@ -254,7 +254,7 @@ Proof.
   - match goal with H : ILLazyMono.tle sc ?sc2 |- _ => exact (vspine_tle sc _ Hs H) end.
 Qed.
 
-Variables (Tc : LazyFront.tables) (ng : nat).
+Variables (Tc : LazyFront.tables) (ng : GIdx.gidx).
 
 Lemma vhead_cofix_tle v v2 : v <> Tbot -> ILLazyMono.tle v v2 ->
   ValueWhnf.vhead_cofix Tc ng v2 = ValueWhnf.vhead_cofix Tc ng v.
@@ -573,7 +573,7 @@ Proof.
     + exists w'. split; [exact (vloop_mono k k' P a' w' ltac:(lia) E)|apply ValueUnfold.tle_refl].
     + exists a2. split; [reflexivity|exact Hle].
   - destruct Hx as [Hs Hc].
-    assert (Ec : ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) a = false).
+    assert (Ec : ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ngi (vp_P P)) a = false).
     { destruct (ValueWhnf.vcofix_possible _ _ a); [|reflexivity]. destruct (Hc eq_refl) as [y Hy]. congruence. }
     assert (Es : vstep P a = Some None) by (unfold vstep; rewrite Ec; reflexivity).
     assert (Es2 : vstep P a2 = Some None) by (unfold vstep; rewrite (vcp_tle _ _ a a2 Hs Hle Ec); reflexivity).

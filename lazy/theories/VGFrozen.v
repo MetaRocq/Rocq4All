@@ -236,7 +236,7 @@ End Typed.
 
 Section Tdec.
 Import IL ILRed ILDecode ILLazyMachine ILLazyDecode ILLazyInv.
-Variables (tb : LazyFront.tables) (F : flags) (dA : nat -> bool) (Ft : flags) (mr : ILMachine.mreadings) (glob : nat -> il)
+Variables (tb : LazyFront.tables) (F : flags) (dA : GIdx.gidx -> bool) (Ft : flags) (mr : ILMachine.mreadings) (glob : GIdx.gidx -> il)
   (decls : Ast.Env.global_declarations) (Γt : Ast.Env.context).
 Hypotheses (Hb : f_beta F = true) (Hz : f_zeta F = true) (Hfx : f_fix F = true).
 
