@@ -49,12 +49,11 @@
     printers are shown to agree with ([print_json_eq], [escape_string_eq],
     [print_lines_spec]).
 
-    Differences to the statement of WP1 in [export/PLAN.md]: the measure
-    of the parsers is the input string itself rather than a [nat] equal
-    to its length (same proofs, no unary number); [escape_string] prints
-    the quotes too, which is what makes [unescape_escape] hold for every
-    [rest]; [print_lines] is the tail-recursive version of
-    [fold_right print_line ""], see [print_lines_spec]. *)
+    The measure of the parsers is the input string itself, not a unary
+    number; [escape_string] prints the quotes too, which is what makes
+    [unescape_escape] hold for every [rest]; [print_lines] is the
+    tail-recursive version of [fold_right print_line ""], see
+    [print_lines_spec]. *)
 From Stdlib Require Import List NArith Decimal DecimalN Bool Lia.
 From MetaRocq.Utils Require Import bytestring ByteCompare.
 Import ListNotations.

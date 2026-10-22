@@ -744,8 +744,6 @@ End Examples.
 
 (** ** Alternatives and exact objects
 
-    Added with [ExportJsonAtoms] (WP3).
-
     - [c_alt c1 c2 h] prints [inl b] with [c1] and [inr b] with [c2], and
       parses with [c1] first, then with [c2]; [h] says that [c1] refuses
       everything [c2] prints, so the alternatives are told apart by what

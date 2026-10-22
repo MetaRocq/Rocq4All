@@ -57,11 +57,8 @@
     [print_env_injective], [env_equiv_dec_spec],
     [parse_print_env_checked], [parse_env_exportable],
     [parse_print_parse], and [parse_env_meta] for the disjointness of the
-    two dialects.
-
-    Differences to the statement of WP5 in [export/PLAN.md]: the file is
-    [ExportJsonEnv] (it replaced the token-based [ExportEnv], deleted in
-    WP6; the specification of the format is [export/FORMAT.md]); [env_equiv_dec] compares the printed strings. *)
+    two dialects.  The specification of the format is [export/FORMAT.md];
+    [env_equiv_dec] compares the printed strings. *)
 From Stdlib Require Import List NArith Lia MSetProperties SetoidList.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames UnivConstraintType Universes Environment.

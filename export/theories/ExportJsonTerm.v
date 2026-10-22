@@ -87,16 +87,13 @@
     names) is converted to a unary [nat]: a malformed file with a huge
     number makes the parser allocate it.
 
-    Differences to the statement of WP4 in [export/PLAN.md]: the file is
-    [ExportJsonTerm] (it replaced the token-based [ExportTerm], deleted
-    in WP6); ids must be strictly increasing, not only fresh,
-    so that the root of a term file is the last line and the table needs
-    no set of used ids; a record line is first read into [enode], whose
-    references are ids, and then resolved through the table
-    ([expr_step]), rather than through a codec of references; the line
-    step is on JSON values ([LineState.ls_step : S -> json -> option S])
-    and its law for term lines is an implication, so that a state can
-    dispatch on the line freely. *)
+    Ids must be strictly increasing, not only fresh, so that the root of
+    a term file is the last line and the table needs no set of used ids.
+    A record line is first read into [enode], whose references are ids,
+    and then resolved through the table ([expr_step]).  The line step is
+    on JSON values ([LineState.ls_step : S -> json -> option S]) and its
+    law for term lines is an implication, so that a state can dispatch
+    on the line freely. *)
 From Stdlib Require Import List NArith Lia FMapPositive FMapAVL FMapFacts.
 From MetaRocq.Utils Require Import bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
