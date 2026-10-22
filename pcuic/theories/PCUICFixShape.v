@@ -12,25 +12,28 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     a recursor's minor premises:
 
     - its type is [forall Δ_fixed Δ_idx (x : tInd ind u (params ++ Δ_idx)) Δ_rest, B'],
-      the indices of the inductive being exactly the variables [Δ_idx], and
-      [Δ_fixed] the same for every definition of the block; the parameters
-      [params] do not mention [Δ_idx], and they, the universe instance [u]
-      and the propositionality of [B'] are the same for every definition of
-      the block; the codomains of the products over [Δ_fixed Δ_idx x Δ_rest]
+      where [params] are the uniform parameters of the inductive block (the
+      longest prefix of its parameters at which the recursive arguments of
+      its constructors are), and the non-uniform parameters and the indices
+      of the inductive are exactly the variables [Δ_idx], [Δ_fixed] being
+      the same for every definition of the block; the parameters [params]
+      do not mention [Δ_idx], and they, the universe instance [u] and the
+      propositionality of [B'] are the same for every definition of the
+      block; the codomains of the products over [Δ_fixed Δ_idx x Δ_rest]
       are all propositional when [B'] is, and none otherwise; the binders
-      [Δ_idx] have the types of the indices of the inductive at [params]
-      and [u];
-    - the recursive arguments of the constructors of the inductive block
-      are at its parameters;
+      [Δ_idx] have the types of the non-uniform parameters and the indices
+      of the inductive at [params] and [u];
     - its body is [fun Δ_fixed Δ_idx x Δ_rest => match x with c ȳ => t_c end],
       with as many binders [Δ_rest] after the recursive argument as there
       are abstractions in front of the [match], the [match] being at the
-      parameters [params] and the universe instance [u] of the type of [x],
+      parameters [params], followed by the non-uniform parameters among
+      [Δ_idx], and the universe instance [u] of the type of [x],
       and its return type propositional exactly when [B'] is;
     - every occurrence of a function [f_k'] of the block in [t_c] is a call
       [f_k' Δ_fixed ī (y b̄) ā] on a recursive argument [y] of the
       constructor (applied to [b̄] when it is a function, as in [Acc]).  The
-      indices [ī] are those of the type of [y b̄], the arguments [ā] at the
+      arguments [ī] are the non-uniform parameters and the indices of the
+      type of [y b̄], the arguments [ā] at the
       positions of [Δ_rest] are free, as for an accumulator, and the
       applications of [f_k'] up to [y b̄] and of [y] to [b̄] are
       propositional exactly when the types of [f_k'] and of [y] say so.
@@ -39,13 +42,15 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     every constructor [c], a typing obligation: the branch [t_c] with each
     such call replaced by an induction hypothesis [ih b̄ ā] is well typed in
     the context [Δ_fixed, Δ_idx, x, Δ_rest, ȳ, ihs], at the type
-    [B'[Δ_idx := cindices, x := c params ȳ]] of the branch of a match whose
-    motive is [fun Δ_idx x => B'], whatever the return type of the [match]
-    itself.  This is the typing of the minor premise of a recursor whose
-    motive is [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks
-    for it: an induction hypothesis quantifies over [Δ_rest].  The indices
-    [ī] of a call are dropped, as the induction hypothesis is taken at the
-    indices of the type of [y b̄], which they are. *)
+    [B'[idx := cindices, x := c params ȳ]] of the branch of a match whose
+    motive is [fun idx x => B'], [idx] the binders of the indices among
+    [Δ_idx], whatever the return type of the [match] itself.  This is the
+    typing of the minor premise of a recursor whose motive is
+    [fun Δ_idx x => forall Δ_rest, B'], and the typing rule asks for it: an
+    induction hypothesis quantifies over [Δ_rest].  The arguments [ī] of a
+    call are dropped, as the induction hypothesis is taken at the
+    non-uniform parameters and indices of the type of [y b̄], which they
+    are. *)
 
 (** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
     has sort [ob_sort].  The typing rule asks for it in its closed form
@@ -113,13 +118,15 @@ Record fix_def_shape := mk_fix_def_shape
   { fs_ind : inductive;
     fs_nfixed : nat;            (* #|Δ_fixed| *)
     fs_nidx : nat;              (* #|Δ_idx| *)
+    fs_nup : nat;               (* the number of uniform parameters *)
+    fs_nidxT : nat;             (* the number of indices, the innermost of Δ_idx *)
     fs_fixed : context;         (* Δ_fixed *)
     fs_tele : context;          (* Δ_fixed, Δ_idx and x, innermost first *)
     fs_rest : context;          (* Δ_rest, innermost first, under [fs_tele] *)
     fs_B : term;                (* the type of the body under [fs_tele] *)
     fs_sB : sort;               (* the sort of [fs_B] *)
     fs_pars : list term;        (* the parameters of the type of x, under [fs_tele] and [fs_rest] *)
-    fs_fpars : list term;       (* the same, under [Δ_fixed] only *)
+    fs_fpars : list term;       (* the uniform ones, under [Δ_fixed] only *)
     fs_u : Instance.t;          (* its universe instance *)
     fs_core : term;             (* B', under [fs_tele] and [fs_rest] *)
     fs_score : sort;            (* the sort of [fs_core] *)
@@ -155,27 +162,109 @@ Fixpoint relprods (m : nat) (t : term) : bool :=
 Definition sorted_prods (b : bool) (m : nat) (t : term) : bool :=
   if b then proprods m t else relprods m t.
 
-(** The binders [Δ] of the indices of a definition have the types of the
-    indices [indices] of its inductive, which have no let-in, at the
-    parameters [Pf] and the universe instance [u], as in the context of the
-    predicate of a match. *)
-Definition idx_check (Pf : list term) (u : Instance.t) (params indices Δ : context) : Prop :=
-  Forall (fun d => d.(decl_body) = None) indices /\
-  map decl_type Δ = map decl_type (inst_case_context Pf u (expand_lets_ctx params indices)).
+(** ** Uniform parameters *)
 
-(** [idx_check] for a definition on [ind], with the parameters [fpars],
-    which live in [Δ_fixed], and the binders [Δidx].  The instantiated
-    indices are closed under the parameters, as those of a well-formed
-    inductive are, so that the check is stable under instantiation. *)
+(** The recursive arguments of the constructors of the inductive block
+    [kn] are at the [P] outermost parameters of the block: an induction
+    hypothesis is taken at the parameters of the match. *)
+Definition recarg_prefix_ok (P : nat) (kn : kername) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) (q : nat) : bool :=
+  match nth_error cdecl.(cstr_args) q with
+  | Some dd =>
+    match dd.(decl_body), decompose_prods dd.(decl_type) sProp with
+    | None, (Δd, tInd ind' _ args', _) =>
+      if kn == ind'.(inductive_mind) then
+        firstn P args' ==
+          firstn P (to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q)))
+      else true
+    | _, _ => true
+    end
+  | None => true
+  end.
+
+Definition recargs_prefix_ok (P : nat) (kn : kername) (mdecl : mutual_inductive_body) : bool :=
+  forallb (fun idecl => forallb (fun cdecl =>
+    forallb (recarg_prefix_ok P kn mdecl cdecl) (seq 0 #|cdecl.(cstr_args)|)) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Fixpoint uniform_prefix_from (P : nat) (kn : kername) (mdecl : mutual_inductive_body) : nat :=
+  match P with
+  | 0 => 0
+  | S P' => if recargs_prefix_ok (S P') kn mdecl then S P' else uniform_prefix_from P' kn mdecl
+  end.
+
+(** The number of uniform parameters of the block [kn]: the longest prefix
+    of its parameters at which its recursive arguments are.  The others are
+    non-uniform: a definition on the block takes them as it takes the
+    indices. *)
+Definition uniform_prefix (kn : kername) (mdecl : mutual_inductive_body) : nat :=
+  uniform_prefix_from mdecl.(ind_npars) kn mdecl.
+
+Lemma uniform_prefix_from_le P kn mdecl : uniform_prefix_from P kn mdecl <= P.
+Proof.
+  induction P as [|P IH]; cbn; [constructor|].
+  destruct (recargs_prefix_ok (S P) kn mdecl); [constructor|]. now apply le_S.
+Qed.
+
+Lemma uniform_prefix_le kn mdecl : uniform_prefix kn mdecl <= mdecl.(ind_npars).
+Proof. apply uniform_prefix_from_le. Qed.
+
+Lemma recargs_prefix_ok_0 kn mdecl : recargs_prefix_ok 0 kn mdecl.
+Proof.
+  unfold recargs_prefix_ok. apply forallb_forall; intros idecl _. apply forallb_forall; intros cdecl _.
+  apply forallb_forall; intros q _. unfold recarg_prefix_ok.
+  destruct nth_error as [dd|]; [|reflexivity].
+  destruct decl_body; [reflexivity|]. destruct decompose_prods as [[Δd []] s]; try reflexivity.
+  destruct (kn == _); [|reflexivity]. cbn. apply eqb_refl.
+Qed.
+
+Lemma uniform_prefix_from_ok P kn mdecl : recargs_prefix_ok (uniform_prefix_from P kn mdecl) kn mdecl.
+Proof.
+  induction P as [|P IH]; cbn; [apply recargs_prefix_ok_0|].
+  destruct (recargs_prefix_ok (S P) kn mdecl) eqn:e; [exact e|exact IH].
+Qed.
+
+Lemma uniform_prefix_ok kn mdecl : recargs_prefix_ok (uniform_prefix kn mdecl) kn mdecl.
+Proof. apply uniform_prefix_from_ok. Qed.
+
+(** The [P] outermost parameters of [mdecl], with the [let]s among them,
+    and the other parameters, innermost first, which live under the first
+    and must be assumptions. *)
+Definition uniform_params (mdecl : mutual_inductive_body) (P : nat) : context :=
+  skipn (mdecl.(ind_npars) - P) mdecl.(ind_params).
+
+Definition nonuniform_params (mdecl : mutual_inductive_body) (P : nat) : context :=
+  firstn (mdecl.(ind_npars) - P) mdecl.(ind_params).
+
+(** The non-uniform parameters followed by the indices of [idecl], under
+    the uniform parameters. *)
+Definition nu_tele (mdecl : mutual_inductive_body) (idecl : one_inductive_body) (P : nat) : context :=
+  nonuniform_params mdecl P ,,, idecl.(ind_indices).
+
+(** The binders [Δ] of the non-uniform parameters and the indices of a
+    definition have the types of the telescope [tele] of its inductive
+    ([nu_tele]), which has no let-in, at the uniform parameters [Pf], which
+    instantiate [uparams], and the universe instance [u], as in the context
+    of the predicate of a match. *)
+Definition idx_check (Pf : list term) (u : Instance.t) (uparams tele Δ : context) : Prop :=
+  Forall (fun d => d.(decl_body) = None) tele /\
+  map decl_type Δ = map decl_type (inst_case_context Pf u (expand_lets_ctx uparams tele)).
+
+(** [idx_check] for a definition on [ind] with [P] uniform parameters
+    [fpars], which live in [Δ_fixed], and the binders [Δidx].  The
+    instantiated telescope is closed under the uniform parameters, as that
+    of a well-formed inductive is, so that the check is stable under
+    instantiation. *)
 Definition indices_ok (mdecl : mutual_inductive_body) (ind : inductive) (u : Instance.t)
-    (fpars : list term) (Δidx : context) : bool :=
+    (fpars : list term) (P : nat) (Δidx : context) : bool :=
   match nth_error mdecl.(ind_bodies) ind.(inductive_ind) with
   | Some idecl =>
     forallb (fun d => match d.(decl_body) with None => true | Some _ => false end)
-      idecl.(ind_indices) &&
-    closedn_ctx #|fpars| (expand_lets_ctx mdecl.(ind_params) idecl.(ind_indices)) &&
+      (nu_tele mdecl idecl P) &&
+    closedn_ctx #|fpars| (expand_lets_ctx (uniform_params mdecl P) (nu_tele mdecl idecl P)) &&
     (map decl_type Δidx ==
-     map decl_type (inst_case_context fpars u (expand_lets_ctx mdecl.(ind_params) idecl.(ind_indices))))
+     map decl_type (inst_case_context fpars u
+       (expand_lets_ctx (uniform_params mdecl P) (nu_tele mdecl idecl P))))
   | None => false
   end.
 
@@ -192,23 +281,26 @@ Definition def_shape (Σ : global_env) (d : def sort term) : option fix_def_shap
            | Some (InductiveDecl mdecl) => Some mdecl
            | _ => None end) (fun mdecl =>
     let npars := mdecl.(ind_npars) in
-    let nidx := #|args| - npars in
+    let P := uniform_prefix ind.(inductive_mind) mdecl in
+    let nidx := #|args| - P in
     if (npars <=? #|args|) && (nidx <=? d.(rarg)) &&
-       (skipn npars args == List.rev (map tRel (seq 0 nidx))) then
+       (skipn P args == List.rev (map tRel (seq 0 nidx))) then
       obind (strip_lambdas (S d.(rarg)) d.(dbody)) (fun body =>
       let '(nrest, core) := peel_lambdas body in
       obind (strip_prods_s nrest B sB) (fun '(Δr, B', sB') =>
       match core with
       | tCase ci p (tRel i) brs =>
         if (i =? nrest) && (ci.(ci_ind) == ind) then
-          let fpars := lower_list nidx (firstn npars args) in
-          (* the parameters do not mention the indices, the codomains of
-             the products up to [B'] are propositional when [B'] is, and
-             the binders of the indices have the types of the indices *)
-          if (map (lift0 nidx) fpars == firstn npars args) &&
+          let fpars := lower_list nidx (firstn P args) in
+          (* the uniform parameters do not mention [Δ_idx], the codomains
+             of the products up to [B'] are propositional when [B'] is, and
+             the binders [Δ_idx] have the types of the non-uniform
+             parameters and the indices *)
+          if (map (lift0 nidx) fpars == firstn P args) &&
              sorted_prods (Sort.is_propositional sB') (S d.(rarg) + nrest) d.(dtype) &&
-             indices_ok mdecl ind u fpars (firstn nidx Δ) then
+             indices_ok mdecl ind u fpars P (firstn nidx Δ) then
           Some {| fs_ind := ind; fs_nfixed := d.(rarg) - nidx; fs_nidx := nidx;
+                  fs_nup := P; fs_nidxT := #|args| - npars;
                   fs_fixed := skipn nidx Δ;
                   fs_tele := vass na sA (tInd ind u args) :: Δ;
                   fs_rest := Δr;
@@ -336,8 +428,9 @@ Definition ih_decl (na : aname) (e : ih_entry) : context_decl :=
   vass na (it_sort_of_prod e.(ih_tele) e.(ih_sort)) (ih_type e).
 
 Section IH.
-  Context (kn : kername) (npars : nat) (shapes : list fix_def_shape)
-    (nidx : nat) (* the number of indices of the definition being checked *)
+  Context (kn : kername) (npars : nat) (* the number of uniform parameters *)
+    (shapes : list fix_def_shape)
+    (nidx : nat) (* #|Δ_idx| of the definition being checked *)
     (nB : nat) (dctx brctx : context).
 
   (** The induction hypothesis for the argument at position [m] of type
@@ -477,8 +570,8 @@ Definition motive (predctx : context) (p : predicate term) : term :=
 
 (** The return type [B'] of a definition, which lives under [Δ_fixed Δ_idx
     x Δ_rest], as the return type of a match on [x] under [Δ_rest]: the
-    [S nidx] variables [Δ_idx x] are read off the predicate context
-    instead. *)
+    [S nidx] variables [idx x], [idx] the [nidx] innermost binders of
+    [Δ_idx], are read off the predicate context instead. *)
 Definition motive_return (nidx nrest : nat) (B' : term) : term :=
   let n := S nidx in
   subst (map tRel (seq n nrest) ++ map tRel (seq 0 n)) 0 (lift (nrest + n + n) (nrest + n) B').
@@ -494,7 +587,7 @@ Definition branch_obligation (Σ : global_env) (kn : kername) (mdecl : mutual_in
   if #|br.(bcontext)| =? #|cdecl.(cstr_args)| then
     (* the induction hypotheses are read at the depth of [Δ_rest], whose
        binders sit between the indices and the branch *)
-    obind (ih_entries kn mdecl.(ind_npars) shapes (sh.(fs_nidx) + #|sh.(fs_rest)|) nB
+    obind (ih_entries kn sh.(fs_nup) shapes (sh.(fs_nidx) + #|sh.(fs_rest)|) nB
              cdecl.(cstr_args) brctx) (fun ihs =>
     let nih := #|ihs| in
     obind (abstract (nB + (#|sh.(fs_rest)| + #|sh.(fs_tele)|)) nfix nih
@@ -517,13 +610,14 @@ Definition def_obligations (Σ : global_env) (kn : kername) (mdecl : mutual_indu
     (* the match is at the parameters and universe instance of the type of
        x, and its return type is propositional when [B'] is *)
     if (pars' == sh.(fs_pars)) && (p.(puinst) == sh.(fs_u)) &&
-       (#|p.(pcontext)| =? S sh.(fs_nidx)) &&
+       (#|p.(pcontext)| =? S sh.(fs_nidxT)) &&
        (Sort.is_propositional p.(psort) == Sort.is_propositional sh.(fs_score)) then
-      (* the obligations are at the motive [fun Δ_idx x => B'] of the
-         definition, not at the return type of the match *)
+      (* the obligations are at the motive [fun idx x => B'] of the
+         definition, [idx] the indices among [Δ_idx], not at the return
+         type of the match *)
       let p' := {| pparams := pars'; pindices := inds'; psort := sh.(fs_score);
                    puinst := p.(puinst); pcontext := p.(pcontext);
-                   preturn := motive_return sh.(fs_nidx) #|sh.(fs_rest)| sh.(fs_core) |} in
+                   preturn := motive_return sh.(fs_nidxT) #|sh.(fs_rest)| sh.(fs_core) |} in
       map_option_out (mapi (fun c '(cdecl, br) =>
         branch_obligation Σ kn mdecl idecl nfix shapes sh p' c cdecl br)
         (combine idecl.(ind_ctors) sh.(fs_brs)))
@@ -539,29 +633,6 @@ Definition uniform_block (sh : fix_def_shape) (rest : list fix_def_shape) : bool
   forallb (fun sh' => (Sort.is_propositional sh'.(fs_score) == Sort.is_propositional sh.(fs_score)) &&
                       (sh'.(fs_u) == sh.(fs_u)) && (sh'.(fs_fpars) == sh.(fs_fpars))) rest.
 
-(** The recursive arguments of the constructors of the inductive block
-    [kn] are at the parameters of the block: an induction hypothesis is
-    taken at the parameters of the match. *)
-Definition recarg_ok (kn : kername) (mdecl : mutual_inductive_body) (cdecl : constructor_body)
-    (q : nat) : bool :=
-  match nth_error cdecl.(cstr_args) q with
-  | Some dd =>
-    match dd.(decl_body), decompose_prods dd.(decl_type) sProp with
-    | None, (Δd, tInd ind' _ args', _) =>
-      if kn == ind'.(inductive_mind) then
-        firstn mdecl.(ind_npars) args' ==
-          to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q))
-      else true
-    | _, _ => true
-    end
-  | None => true
-  end.
-
-Definition recargs_uniform (kn : kername) (mdecl : mutual_inductive_body) : bool :=
-  forallb (fun idecl => forallb (fun cdecl =>
-    forallb (recarg_ok kn mdecl cdecl) (seq 0 #|cdecl.(cstr_args)|)) idecl.(ind_ctors))
-    mdecl.(ind_bodies).
-
 (** [None] when the block is not recursor-shaped. *)
 Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list fix_obligation) :=
   obind (map_option_out (map (def_shape Σ) mfix)) (fun shapes =>
@@ -574,7 +645,9 @@ Definition fix_obligations (Σ : global_env) (mfix : mfixpoint) : option (list f
       if uniform_block sh rest then
         match lookup_env Σ kn with
         | Some (InductiveDecl mdecl) =>
-          if recargs_uniform kn mdecl then
+          (* the recursive arguments are at the uniform parameters
+             ([uniform_prefix_ok]) *)
+          if recargs_prefix_ok sh.(fs_nup) kn mdecl then
             obind (map_option_out (map (def_obligations Σ kn mdecl #|mfix| shapes) shapes))
               (fun obs => Some (concat obs))
           else None
