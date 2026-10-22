@@ -677,7 +677,15 @@ may differ from the old one up to universes. The order uses derivations only.
    shared weak head, type and sort inference requests) and
    `untyped_neutral_obligations` (matches and (co)fixpoints).
 
-   Plan for matches (`obligation_case`). The checker compares, without
+   Matches, step one (done): `case_branches` is a top-level loop and
+   `UntypedCaseSoundness.v` reads an accepting run off into `case_facts`
+   (instance verdict, pairwise accepted parameters, inversion indices,
+   scrutinee, returns under the left `template_predicate_context`, and per
+   branch the constructor, the left `template_branch_application` fields
+   and the accepted bodies); `obligation_case` is now stated on
+   `case_facts` only.
+
+   Plan for the rest of matches (`obligation_case`). The checker compares, without
    types, the instance, parameters, inversion indices, scrutinee, the
    returns under the left `template_predicate_context` and the branch
    bodies under the left `template_branch_application` fields. The

@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
   TemplateConversionSplitNeutrals TemplateElaborationCompleteness PCUICConversionCongruence
   PartialFixpointGraph.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
-  UntypedConversionSoundness UntypedRecordSoundness.
+  UntypedConversionSoundness UntypedRecordSoundness UntypedCaseSoundness.
 From MetaRocq.PCUIC Require Import PCUICGlobalEnv PCUICEquality PCUICConversionBoundary PCUICCtxInst.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
@@ -282,9 +282,9 @@ Qed.
 
 (** The neutral shapes not treated here. *)
 Record untyped_neutral_obligations := {
- obligation_case : forall Γ ci p c brs ci' p' c' brs' r,
-   under (Untyped.neutral_step declarations universes Γ (Ast.tCase ci p c brs) (Ast.tCase ci' p' c' brs')) r ->
-   neutral_sound (Σ := Σ) Γ (Ast.tCase ci p c brs) (Ast.tCase ci' p' c' brs') r;
+ obligation_case : forall Γ ci p p' c c' brs brs' md id,
+   case_facts (Σ := Σ) (declarations := declarations) Γ ci p p' c c' brs brs' md id ->
+   neutral_sound (Σ := Σ) Γ (Ast.tCase ci p c brs) (Ast.tCase ci p' c' brs') (Some true);
  obligation_fix : forall Γ ds k es l r,
    under (Untyped.neutral_step declarations universes Γ (Ast.tFix ds k) (Ast.tFix es l)) r ->
    neutral_sound (Σ := Σ) Γ (Ast.tFix ds k) (Ast.tFix es l) r;
@@ -340,7 +340,11 @@ Proof.
    apply sq. eapply (conversion_retype wfΣ); [|exact left].
    eapply cumul_Const; [exact local|exact declared|exact consistent|exact consistent'|exact execution].
  - (* matches *)
-   exact (ob.(obligation_case) _ _ _ _ _ _ _ _ _ _ original eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
+   match type of execution with context [eqb ?a ?b] => destruct (eqb a b) eqn:names end;
+     [|apply under_ret_inv in execution; discriminate execution].
+   apply ReflectEq.eqb_eq in names. subst.
+   destruct (case_step_facts _ _ _ _ _ _ _ _ execution) as [md [id facts]].
+   exact (ob.(obligation_case) _ _ _ _ _ _ _ _ _ _ facts eq_refl Γ t u eq_refl (eq_sym et) (eq_sym eu)).
  - (* projections *)
    match type of execution with context [eqb ?a ?b] => destruct (eqb a b) eqn:names end;
      [|apply under_ret_inv in execution; discriminate execution].
