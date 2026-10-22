@@ -1,11 +1,20 @@
+open IL
 open ILLazyMachine
+open ILMachine
 open LazyFront
 open LazyReadback
+open List0
 open VGInstance
 open VGWhnf
 open ValueUnfold
 
 val vunf : int -> vprog -> tvalue -> tvalue option
+
+val tlam : tvalue -> bool
+
+val vdef : tvalue -> bool
+
+val vdef_atom : tatom -> bool
 
 val vul : int -> int -> vprog -> tvalue -> tvalue option
 

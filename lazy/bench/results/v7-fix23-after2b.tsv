@@ -1,0 +1,46 @@
+# WP-V7 fixes 2/3/2b bench: lv-V67 4394f4fff (fixes 2+3+2b); harness run ROW SIDE 1 (single run), timeout 60 s; machine shared (load ~7); columns as harness.ml
+# uptime mul30:  15:49:44 up 16 days,  4:24,  1 user,  load average: 10,60, 9,62, 8,85
+mul30	old	true	1	15.216	15.216	15.216	0	0.000	0.000	0.000	0	0	17.3	50.0	true	0.000	0.000	0.000
+mul30	vlazy	true	1	5.739	5.739	5.739	1	4.484	1.253	0.000	0	0	22.7	47.2	true	0.000	0.000	0.000
+mul30	veager	true	1	5.820	5.820	5.820	1	4.606	1.213	0.000	0	0	22.7	46.9	true	0.000	0.000	0.000
+mul30	evalue-on	true	1	9.962	9.962	9.962	1	0.708	9.252	0.000	0	0	5.6	47.0	true	0.000	0.000	0.000
+# uptime mul100:  15:49:44 up 16 days,  4:24,  1 user,  load average: 10,60, 9,62, 8,85
+mul100	old	true	1	300.373	300.373	300.373	0	0.000	0.000	0.000	0	0	381.5	169.5	true	0.000	0.000	0.000
+mul100	vlazy	true	1	1210.986	1210.986	1210.986	1	1188.462	22.519	0.000	0	0	2334.5	71.8	true	0.000	0.000	0.000
+mul100	veager	true	1	1125.377	1125.377	1125.377	1	1107.289	18.084	0.000	0	0	2334.0	71.9	true	0.000	0.000	0.000
+mul100	evalue-on	true	1	25.105	25.105	25.105	1	9.537	15.565	0.000	0	0	61.0	51.7	true	0.000	0.000	0.000
+# uptime kchain20k:  15:49:50 up 16 days,  4:24,  1 user,  load average: 10,79, 9,67, 8,87
+kchain20k	old	timeout
+kchain20k	vlazy	true	1	8266.317	8266.317	8266.317	1	8233.451	32.862	0.000	0	0	9208.3	77.9	true	0.000	0.000	0.000
+kchain20k	veager	true	1	8176.483	8176.483	8176.483	1	8139.306	37.173	0.000	0	0	9208.3	78.8	true	0.000	0.000	0.000
+kchain20k	evalue-on	true	1	45.408	45.408	45.408	1	15.198	30.206	0.000	0	0	49.2	69.7	true	0.000	0.000	0.000
+# uptime fold10_delta:  15:51:25 up 16 days,  4:26,  1 user,  load average: 14,27, 10,96, 9,40
+fold10_delta	old	true	1	0.595	0.595	0.595	0	0.000	0.000	0.000	0	0	2.6	45.7	true	0.000	0.000	0.000
+fold10_delta	vlazy	true	1	0.239	0.239	0.239	1	0.146	0.093	0.000	0	0	0.6	45.6	true	0.000	0.000	0.000
+fold10_delta	veager	true	1	0.219	0.219	0.219	1	0.141	0.076	0.000	0	0	0.5	45.6	true	0.000	0.000	0.000
+fold10_delta	evalue-on	true	1	0.224	0.224	0.224	1	0.140	0.082	0.000	0	0	0.5	45.6	true	0.000	0.000	0.000
+# uptime D_pfilter:  15:51:25 up 16 days,  4:26,  1 user,  load average: 14,27, 10,96, 9,40
+D_pfilter	old	true	1	688.263	688.263	688.263	0	0.000	0.000	0.000	0	0	1694.5	87.3	true	0.000	0.000	0.000
+D_pfilter	vlazy	timeout
+D_pfilter	veager	none	1	14.213	14.213	14.213	1	0.439	13.769	0.000	0	1	18.1	47.1	true	0.000	0.000	0.000
+D_pfilter	evalue-on	true	1	13.681	13.681	13.681	1	0.437	13.238	0.000	0	0	20.5	47.8	true	0.000	0.000	0.000
+# uptime E2_tauto:  15:52:27 up 16 days,  4:27,  1 user,  load average: 12,08, 10,98, 9,51
+E2_tauto	old	true	1	226.295	226.295	226.295	0	0.000	0.000	0.000	0	0	1037.8	65.8	true	0.000	0.000	0.000
+E2_tauto	vlazy	true	1	0.673	0.673	0.673	1	0.229	0.442	0.000	0	0	1.9	47.6	true	0.000	0.000	0.000
+E2_tauto	veager	true	1	0.672	0.672	0.672	1	0.240	0.429	0.000	0	0	1.9	47.4	true	0.000	0.000	0.000
+E2_tauto	evalue-on	true	1	0.708	0.708	0.708	1	0.278	0.426	0.000	0	0	1.9	47.6	true	0.000	0.000	0.000
+# uptime fact8:  15:52:28 up 16 days,  4:27,  1 user,  load average: 12,08, 10,98, 9,51
+fact8	old	true	1	4904.241	4904.241	4904.241	0	0.000	0.000	0.000	0	0	14253.5	854.8	true	0.000	0.000	0.000
+fact8	vlazy	timeout
+fact8	veager	timeout
+fact8	evalue-on	true	1	117.352	117.352	117.352	1	41.431	75.917	0.000	0	0	248.7	71.2	true	0.000	0.000	0.000
+# uptime church_exp:  15:54:39 up 16 days,  4:29,  1 user,  load average: 9,46, 10,60, 9,59
+church_exp	old	true	1	3120.259	3120.259	3120.259	0	0.000	0.000	0.000	0	0	9193.8	613.4	true	0.000	0.000	0.000
+church_exp	vlazy	timeout
+church_exp	veager	true	1	4347.532	4347.532	4347.532	1	4296.596	50.932	0.000	0	0	6237.6	76.5	true	0.000	0.000	0.000
+church_exp	evalue-on	true	1	60.170	60.170	60.170	1	14.610	45.558	0.000	0	0	118.2	62.4	true	0.000	0.000	0.000
+# uptime shared_let:  15:55:54 up 16 days,  4:30,  1 user,  load average: 7,56, 9,78, 9,38
+shared_let	old	true	1	1029.273	1029.273	1029.273	0	0.000	0.000	0.000	0	0	1417.3	361.9	true	0.000	0.000	0.000
+shared_let	vlazy	true	1	7970.842	7970.842	7970.842	1	7923.679	47.148	0.000	0	0	9252.4	77.6	true	0.000	0.000	0.000
+shared_let	veager	true	1	8109.492	8109.492	8109.492	1	8071.409	38.066	0.000	0	0	9244.9	77.9	true	0.000	0.000	0.000
+shared_let	evalue-on	true	1	54.014	54.014	54.014	1	17.443	36.555	0.000	0	0	128.2	60.3	true	0.000	0.000	0.000
