@@ -153,3 +153,15 @@ scratch (`./configure.sh local`, `make -j8 all`, 29 min, exit 0).
 `template_direct_verdict_eager` and `template_direct_verdict_lazy`: 36 each,
 identical sets (non-primitive: guard_checking, guard_checking_correct,
 proof_irrelevance).
+
+## V6a (branch `lv-V6a`, packet `WP-V6a.md`)
+
+LazyValueM's `unfold1` is now the kernel's flex-vs-rigid step at all
+flags (`unfold_ref_with_args` + `whd_stack all`, il2's `unfold_full`):
+the blocking atom's memoised δ-on weak head (a δ-on link table in the
+program, built at `load`), the frames re-run at δ on, looped; chosen
+(variant β) by the S0 ablation.  `lazy/il2`: `ILLazyInv.twf F dA Ft`
+(G-mix) and `ILLazySound` generalised in place.  The three verdict
+theorems keep their statements and their 36 assumptions (identical
+lists).  The update seen by other sharers of a thunk is not built (a
+LIMIT); the verified engine's numbers wait for V7's extraction (S6).

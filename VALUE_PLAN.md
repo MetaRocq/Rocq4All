@@ -940,6 +940,19 @@ dominates on small problems.  *Acceptance:* each item measured before and
 after, on B2's rows; proofs updated or the item dropped.  *Estimate:*
 2–4 days per item.  Depends on: V1's numbers (M1'), V3 for the proofs.
 
+**(a) done (WP-V6a, `lv-V6a`, plan `lazy/gates/WP-V6a-plan.md`, packet
+`lazy/gates/WP-V6a.md`).**  The rows lost on the driver-level δ loop, not
+on sharing; the verified `unfold1` is now the kernel's flex-vs-rigid
+step at all flags (variant β, chosen by the S0 ablation): the blocking
+atom's memoised δ-on weak head (a δ-on link table built at `load`, the
+kernel's `ref_value_cache`), frames re-run at δ on, looped; the mixed
+invariant `twf F dA Ft` in `lazy/il2` (G-mix).  No `CELL`, no store: the
+update seen by other sharers of a thunk (il2 `unfold_in`, the kernel's
+`Zupdate` into shared cells) is a LIMIT, its measured ceiling
+`evalue-eager` vs the best lazy side (S0: fold_Nadd only, eager 78 ms vs
+timeout; a "δ at use" effect, follow-up S7).  The verified engine's
+before/after (S6) waits for V7's extraction.
+
 ### WP-V7 — extraction of the verified value driver (E2's role)
 
 `lazy/extract/`: the verified `isconv_template_direct_value LazyValueM`
@@ -1371,7 +1384,11 @@ deliverable is the ENGINE, the driver is V4's block).**
 2. A program has ONE mode for all its values (a thunk captures its flags):
    lazy (δ off everywhere, the kernel's) or eager (δ on, the plan's knob;
    `vunfold1` always declines).
-3. No δ write-back (il2 C291; V6 (a)): `vunfold1` returns the new value.
+3. δ write-back (il2 C291; V6 (a), done in WP-V6a for the verified
+   engine): the table write-back and the compared side's update are
+   kept (memoised δ-on link table; `unfold1` returns the new value); the
+   update seen by other sharers of a thunk is not (a LIMIT: needs the
+   heap machine).
 4. No `Zupdate`/lifts (values carry levels and closures) — as planned.
 
 **Deviations from il2 / the plan.**
