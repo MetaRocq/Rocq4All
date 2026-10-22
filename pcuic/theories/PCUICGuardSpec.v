@@ -15,8 +15,12 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
     induction hypothesis.  [fix_obligation_list] says which branches the
     typing rule must then check; it reads the annotations, and a block whose
     annotations do not fit its shape has the single obligation
-    [annotation_mismatch], which no derivation satisfies.  Cofixpoints are
-    rejected.
+    [annotation_mismatch], which no derivation satisfies.  A block whose
+    annotations pass the check is guarded
+    ([PCUICFixShapeSkeletonCheck.fix_obligations_skeleton]), so [type_Fix]
+    accepts the blocks whose annotations pass the check and whose obligations
+    are typed, as when the guard was the check on the annotations.
+    Cofixpoints are rejected.
 
     The guard reads neither the local context nor any universe, sort or type
     annotation, and it reads the global environment only to look up the

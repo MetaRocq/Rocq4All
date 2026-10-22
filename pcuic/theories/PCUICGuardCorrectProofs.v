@@ -17,7 +17,11 @@ Import FixShape.
     stable under any environment that answers that lookup the same way, and
     so are the obligations, which run the same check on the block itself.
     The guard reads no annotation, so it satisfies the annotation laws of
-    [GuardCheckerCorrect].  It does not read the local context. *)
+    [GuardCheckerCorrect].  It does not read the local context.  It accepts
+    every block whose check on the annotations succeeds
+    ([PCUICFixShapeSkeletonCheck.fix_obligations_skeleton]), so [type_Fix]
+    accepts the blocks it accepted when the guard was that check
+    ([fix_guard_premises] there). *)
 
 Set Default Goal Selector "!".
 
