@@ -131,3 +131,5 @@ theories/ValueDriverEager.v
 theories/ValueDriverLazy.v
 theories/ValueElaboration.v
 theories/ValueEngineView.v
+theories/ValueDecl.v
+theories/VGDecl.v
