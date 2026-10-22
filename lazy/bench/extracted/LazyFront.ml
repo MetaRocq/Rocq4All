@@ -317,6 +317,110 @@ let rec leaves_at lvl _UU03a3_ =
   | _ -> Lbad :: []
   in lv
 
+(** val ctx_leaves_acc :
+    (int -> T.term -> leaf list -> leaf list) -> int -> (aname * T.term
+    option) list -> leaf list -> leaf list **)
+
+let rec ctx_leaves_acc f np ctx acc =
+  match ctx with
+  | [] -> acc
+  | p :: ctx' ->
+    let (_, o) = p in
+    (match o with
+     | Some b -> f ((+) (length ctx') np) b (ctx_leaves_acc f np ctx' acc)
+     | None -> ctx_leaves_acc f np ctx' acc)
+
+(** val leaves_acc :
+    int -> E.global_declarations -> int -> T.term -> leaf list -> leaf list **)
+
+let rec leaves_acc lvl _UU03a3_ =
+  let rec lv d t0 acc =
+    match t0 with
+    | T.Rocq_tRel k ->
+      if (fun (n : int) (m : int) -> n < m) k d
+      then acc
+      else (Latom (AHyp (sub k d))) :: acc
+    | T.Rocq_tSort s -> (Latom (ASort s)) :: acc
+    | T.Rocq_tCast (t1, _, _) -> lv d t1 acc
+    | T.Rocq_tProd (_, a, b) -> lv d a (lv (Stdlib.Int.succ d) b acc)
+    | T.Rocq_tLambda (_, a, b) -> lv d a (lv (Stdlib.Int.succ d) b acc)
+    | T.Rocq_tLetIn (_, b, a, t1) ->
+      lv d b (lv d a (lv (Stdlib.Int.succ d) t1 acc))
+    | T.Rocq_tApp (f, args) ->
+      lv d f
+        (let rec go = function
+         | [] -> acc
+         | a :: l' -> lv d a (go l')
+         in go args)
+    | T.Rocq_tConst (c, u) -> (Latom (AConst (c, u))) :: acc
+    | T.Rocq_tInd (i, u) -> (Latom (AInd (i, u))) :: acc
+    | T.Rocq_tConstruct (i, k, u) ->
+      (Lctor (i, k, u)) :: ((Lind (i, false)) :: acc)
+    | T.Rocq_tCase (ci, p, c, brs) ->
+      let cv = case_view _UU03a3_ ci p brs in
+      let tail =
+        match cv with
+        | Some ctxs ->
+          ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+             (fun _ -> Lbad :: acc)
+             (fun l ->
+             fold_right (fun ctx acc0 ->
+               ctx_leaves_acc (leaves_acc l _UU03a3_)
+                 ((+) (length (T.pparams p)) (length (case_indices p))) ctx
+                 acc0)
+               acc ctxs)
+             lvl)
+        | None -> acc
+      in
+      let tail0 =
+        let rec gob = function
+        | [] -> tail
+        | br :: bs' ->
+          lv ((+) (length (T.bcontext br)) d) (T.bbody br) (gob bs')
+        in gob brs
+      in
+      let tail1 =
+        lv ((+) (length (T.pcontext p)) d) (T.preturn p) (lv d c tail0)
+      in
+      let tail2 =
+        match T.pinvert p with
+        | Some l ->
+          let rec go = function
+          | [] -> tail1
+          | a :: l' -> lv d a (go l')
+          in go l
+        | None -> tail1
+      in
+      (Lind (ci.ci_ind, (is_frozen cv))) :: ((Linst ((T.puinst p),
+      (ninv p))) :: (let rec go = function
+                     | [] -> tail2
+                     | a :: l' -> lv d a (go l')
+                     in go (T.pparams p)))
+    | T.Rocq_tProj (p, c) ->
+      (Lproj p) :: ((Lind (p.proj_ind, false)) :: (lv d c acc))
+    | T.Rocq_tFix (mfix, _) ->
+      let n = length mfix in
+      let rec go = function
+      | [] -> acc
+      | df :: l' ->
+        lv d (B.dtype (Obj.magic df))
+          (lv ((+) n d) (B.dbody (Obj.magic df)) (go l'))
+      in go mfix
+    | T.Rocq_tCoFix (mfix, i) ->
+      let n = length mfix in
+      (Latom (ACofix ((cofix_meta (Obj.magic mfix)), i))) :: ((Latom
+      AHole) :: (app
+                  (map (fun j -> Latom (ACofix
+                    ((cofix_meta (Obj.magic mfix)), j))) (seq 0 n))
+                  (let rec go = function
+                   | [] -> acc
+                   | df :: l' ->
+                     lv d (B.dtype (Obj.magic df))
+                       (lv ((+) n d) (B.dbody (Obj.magic df)) (go l'))
+                   in go mfix)))
+    | _ -> Lbad :: acc
+  in lv
+
 (** val dummy_ind : inductive **)
 
 let dummy_ind =
@@ -677,6 +781,13 @@ let cs_done s =
   | [] -> true
   | _ :: _ -> false
 
+(** val body_leaves :
+    E.global_declarations -> int -> T.term option -> leaf list **)
+
+let body_leaves _UU03a3_ lvl = function
+| Some v -> leaves_acc lvl _UU03a3_ 0 v []
+| None -> []
+
 (** val closure_step :
     E.global_declarations -> E.context -> int -> cstate -> cstate **)
 
@@ -697,11 +808,7 @@ let closure_step _UU03a3_ _UU0393_ lvl s =
        then { cs_seen = s.cs_seen; cs_out = s.cs_out; cs_stack = ((fr,
               cs) :: rest); cs_st = s.cs_st }
        else let b = atom_body _UU03a3_ _UU0393_ c in
-            let ls =
-              match b with
-              | Some v -> leaves_at lvl _UU03a3_ 0 v
-              | None -> []
-            in
+            let ls = body_leaves _UU03a3_ lvl b in
             { cs_seen = (aset_add akey c s.cs_seen); cs_out = s.cs_out;
             cs_stack = (((Some (c, b)), (leaf_atoms ls)) :: ((fr,
             cs) :: rest)); cs_st = (fold_left st_leaf ls s.cs_st) })
@@ -748,7 +855,7 @@ let rec closure_iter done0 f n s =
     int -> E.global_declarations -> E.context -> int -> T.term -> cstate **)
 
 let closure n _UU03a3_ _UU0393_ lvl t0 =
-  let ls = leaves_at lvl _UU03a3_ 0 t0 in
+  let ls = leaves_acc lvl _UU03a3_ 0 t0 [] in
   let s0 = { cs_seen = EnvMap.EnvMap.empty; cs_out = []; cs_stack = ((None,
     (leaf_atoms ls)) :: []); cs_st = (fold_left st_leaf ls st_empty) }
   in

@@ -517,9 +517,9 @@ Qed.
 
 Lemma Inv2_pop s fr rest : Inv2 s -> cs_stack s = (fr, []) :: rest -> Inv2 (step s).
 Proof.
-  intros H2 Estk. pose proof (j_inv _ H2) as HI. unfold closure_step. rewrite Estk.
+  intros H2 Estk. pose proof (j_inv _ H2) as HI. rewrite closure_step_eq; unfold closure_step0. rewrite Estk.
   split.
-  - pose proof (Inv_step Σ Γ lvl t s HI) as H. unfold closure_step in H. rewrite Estk in H. exact H.
+  - pose proof (Inv_step Σ Γ lvl t s HI) as H. rewrite closure_step_eq in H; unfold closure_step0 in H. rewrite Estk in H. exact H.
   - intros a b H. apply (j_inR _ H2 a b). cbn in H. unfold pushed in H |- *. rewrite Estk.
     destruct fr as [ab|]; cbn in H |- *; rewrite !in_app_iff in *; cbn in *; tauto.
   - intros pre fr' cs' post E. cbn in E. apply (j_chain _ H2 ((fr, []) :: pre) fr' cs' post). rewrite Estk, E. reflexivity.
@@ -546,11 +546,11 @@ Qed.
 Lemma Inv2_skip s fr c cs rest : Inv2 s -> cs_stack s = (fr, c :: cs) :: rest ->
   aset_mem akey eqb_latom c (cs_seen s) = true -> Inv2 (step s).
 Proof.
-  intros H2 Estk Ec. pose proof (j_inv _ H2) as HI. unfold closure_step. rewrite Estk, Ec.
+  intros H2 Estk Ec. pose proof (j_inv _ H2) as HI. rewrite closure_step_eq; unfold closure_step0. rewrite Estk, Ec.
   assert (Hp : pushed (mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)) = pushed s)
     by (unfold pushed; rewrite Estk; reflexivity).
   split.
-  - pose proof (Inv_step Σ Γ lvl t s HI) as H. unfold closure_step in H. rewrite Estk, Ec in H. exact H.
+  - pose proof (Inv_step Σ Γ lvl t s HI) as H. rewrite closure_step_eq in H; unfold closure_step0 in H. rewrite Estk, Ec in H. exact H.
   - rewrite Hp. apply (j_inR _ H2).
   - intros pre fr' cs' post E. cbn in E. destruct pre as [|x pre]; cbn in E.
     + injection E as E1 E2 E3. subst fr' cs' post. apply (j_chain _ H2 [] fr (c :: cs) rest). rewrite Estk. reflexivity.
@@ -564,7 +564,7 @@ Proof.
   intros H2 Estk Ec. pose proof (j_inv _ H2) as HI.
   assert (HcR : In c R) by (apply (frame_kids_R s fr (c :: cs)); [exact H2|rewrite Estk; left; reflexivity|left; reflexivity]).
   pose proof (Inv_step Σ Γ lvl t s HI) as HI'.
-  unfold closure_step in HI' |- *. rewrite Estk, Ec in HI' |- *.
+  rewrite closure_step_eq in HI' |- *; unfold closure_step0 in HI' |- *. rewrite Estk, Ec in HI' |- *.
   split.
   - exact HI'.
   - intros a b H. unfold pushed in H. cbn in H. rewrite !in_app_iff in H. cbn in H.
@@ -598,7 +598,7 @@ Qed.
 Lemma Inv2_step s : Inv2 s -> Inv2 (step s).
 Proof.
   intros H. destruct (cs_stack s) as [|[fr [|c cs]] rest] eqn:Estk.
-  - unfold closure_step. rewrite Estk. exact H.
+  - rewrite closure_step_eq; unfold closure_step0. rewrite Estk. exact H.
   - exact (Inv2_pop s fr rest H Estk).
   - destruct (aset_mem akey eqb_latom c (cs_seen s)) eqn:Ec;
       [exact (Inv2_skip s fr c cs rest H Estk Ec)|exact (Inv2_push s fr c cs rest H Estk Ec)].
@@ -632,8 +632,8 @@ Qed.
 Lemma meas_step s : Inv2 s -> cs_done s = false -> meas (step s) < meas s.
 Proof.
   intros H2 Hd. unfold cs_done in Hd. destruct (cs_stack s) as [|[fr [|c cs]] rest] eqn:Estk; [discriminate| |].
-  - unfold meas, closure_step. rewrite Estk. cbn. lia.
-  - unfold meas, closure_step. rewrite Estk. destruct (aset_mem akey eqb_latom c (cs_seen s)) eqn:Ec; cbn [cs_stack cs_seen fold_right snd length].
+  - rewrite closure_step_eq; unfold meas, closure_step0. rewrite Estk. cbn. lia.
+  - rewrite closure_step_eq; unfold meas, closure_step0. rewrite Estk. destruct (aset_mem akey eqb_latom c (cs_seen s)) eqn:Ec; cbn [cs_stack cs_seen fold_right snd length].
     + lia.
     + assert (HcR : In c R) by (apply (frame_kids_R s fr (c :: cs)); [exact H2|rewrite Estk; left; reflexivity|left; reflexivity]).
       assert (Hw := wsum_add (fun a => aset_mem akey eqb_latom a (cs_seen s)) (fun a => aset_mem akey eqb_latom a (aset_add akey c (cs_seen s))) c R
@@ -669,7 +669,7 @@ Qed.
 (** The search finishes within the bound, and emits children first. *)
 Theorem closure_done n : closure_cost <= Pos.to_nat closure_bound * S n -> cs_done (closure n Σ Γ lvl t) = true.
 Proof.
-  intros Hc. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
+  intros Hc. unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
   assert (Hdn : cs_done (Nat.iter closure_cost step (cs0 Σ lvl t)) = true)
     by (apply meas_done; [apply Inv2_cs0|rewrite meas_cs0; lia]).
   apply closure_iter_done.
@@ -682,7 +682,7 @@ Proof. induction n as [|n IH]; [apply Inv2_cs0|rewrite Nat.iter_succ; apply Inv2
 
 Lemma Inv2_closure p : Inv2 (closure p Σ Γ lvl t).
 Proof.
-  unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
+  unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
   destruct (closure_iter_iter cs_done step p (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
 Qed.
 

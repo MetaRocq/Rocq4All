@@ -267,12 +267,54 @@ lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).
   `trbws`'s cases; nothing else changes (vstep's spec lemmas only use the `credex = None` branch).  Fix 3 as
   the coordinator described (vp_G stored, `f_vlink` at `vp_fuel`, mono via `gtle` reflexivity), lower priority.
 
+### 10.1 Fix 1 (§6.1 cause 1): the linear leaves walk (branch `lv-V7-front`, 7c09b9a9b and 2592fbeb6; merged into `lv-V67` after fixes 2/3/2b, see §12)
+
+**Change.**  `LazyFront.closure` and `closure_step` run `leaves_acc` (the prototype's accumulator walk, moved
+from ValueEngine.v into LazyFront.v; ValueEngine uses it from there) through `body_leaves`; `leaves_at` stays the
+specification everywhere else.  The prototype's copy was *not* `leaves_at` with an accumulator: its cofixpoint
+case dropped the `ACofix j` leaves (`j < #|mfix|`) that `leaves_at` emits (the "V3 lemma" cited in ValueEngine's
+header did not hold for it).  `leaves_acc` now emits them (`map … (seq 0 n) ++ …`, linear), so the prototype's
+`vload` also gets those atoms (they were missing from its tables; evalue on cofix rows not re-measured).
+**Proofs** (LazyFrontFacts.v): `leaves_acc_app : leaves_acc lvl Σ d t acc = leaves_at lvl Σ d t ++ acc`
+(induction on the level, then `ast_ind`; per-constructor unfolding lemmas `la_app/la_fix/la_cofix/la_case`),
+`leaves_acc_nil`, `body_leaves_eq`, and `closure_step0` (the old `closure_step`, with `leaves_at`) with
+`closure_step_eq : closure_step Σ Γ lvl s = closure_step0 Σ Γ lvl s`.  The front-end proofs that unfolded
+`closure_step` (LazyFrontFacts/Total: 12 sites) now `rewrite closure_step_eq; unfold closure_step0`; those that
+unfolded `closure` (Facts/Total/Ok: 4 sites) add `rewrite leaves_acc_nil`.  No other file changes; no
+statement change outside these internal lemmas; fuel and search bound untouched.
+
+**Assumptions** (Print Assumptions probe over this branch's lazy build and pipeline/Driver.v, sorted
+names compared with §2's list): `template_direct_verdict_lazy/_eager`, `template_direct_verdict_block_lazy/_eager`,
+`lazy_comparator_answer`/`eager_comparator_answer`: 36 each, exactly §2's 36; `run_checker_sprop_lazy/_eager` =
+`run_checker_sprop`, `run_checker_prop_lazy/_eager`: 41 each (§2's 40 + `infinite_fuel`), unchanged.  No
+`Admitted`/axiom added.  Build: MetaRocq `.vo` read-only from ../Rocq4All-v7 (absolute `-R`, WP-V6a §9 recipe);
+clean `lazy/` build 3:09 before, full rebuild after exit 0.
+
+**Measurements** (single runs, `harness run ROW SIDE 1`, machine shared with another executor's benchmark,
+load average ≈7; ms; load = `reduce_front`, the prototype's for evalue):
+
+| row | side | load before | load after | total before | total after |
+|---|---|---|---|---|---|
+| mul100 | vlazy | 1071.6 | 9.7 | 3607.0 | 2465.2 |
+| kchain20k | vlazy | 8348.1 | 15.7 | 8389.7 | 48.2 |
+| mul100 | veager | (1071, §6) | 10.2 | – | 2469.2 |
+| kchain20k | veager | (7495, §6) | 15.0 | – | 42.7 |
+| mul100 | evalue | – | 10.0 | – | 26.6 |
+| kchain20k | evalue | – | 14.9 | – | 44.8 |
+
+The verified load is now the prototype's (mul100 9.7 vs 10.0, kchain20k 15.7 vs 14.9); kchain20k's total is
+within 10% of evalue; mul100's remaining time is the run phase (§6.1 cause 2, the readbacks).  perf
+(`harness prof kchain20k vlazy 20`, dwarf-less `-g`): `Datatypes.app` no longer appears; the front end's
+remaining symbols (`LazyFront.map`, `st_leaf`, `tr`, `lv`) are ≈1% each, no other quadratic list pattern in the
+load path (the samples are GC and the run's `IL.isubst`/`IL.strip`).  The bench extraction (`extracted/`) and
+`_build/` (harness) were regenerated on this branch.
+
 ## 11. Fixes 2 and 3 (lv-V67, executor, 2026-10-22 evening)
 
 Commits on `lv-V67`: **66f10a116** (fix 2), **e63c9fcb9** (fix 3), **20d8ae3ea** (bench extraction and
 harness regenerated; `lazy/bench/results/v7-fix23-{before,fix2,after}.tsv`), **4394f4fff** (fix 2b, §11.3),
 and the commit of this packet (bench regenerated at 4394f4fff, `results/v7-fix23-after2b.tsv`).
-**Not merged: `lv-V7-front` (fix 1).**  The coordinator asked for the merge before the after-measurements;
+**Not merged at the time of this section: `lv-V7-front` (fix 1, §10.1; merged afterwards, §12).**  The coordinator asked for the merge before the after-measurements;
 `git merge lv-V7-front` was refused by this session's permission layer (it treats another executor's branch
 as a shared resource), so the after-numbers below have fix 1 absent (load still quadratic).  The merge should
 be clean on the Rocq side: fix 1 touches LazyFront*.v and ValueEngine.v, fixes 2/3 touch neither; conflicts
@@ -385,7 +427,7 @@ answer is a fallback, not a wrong verdict).
 
 **Reading.**  The run phase is now at the prototype's level: cmp mul100 18–23 vs evalue-on 16, mul30 1.2 vs 9.3,
 fold10_delta 0.08–0.09 vs 0.08, kchain20k 33–37 vs 30, shared_let 38–47 vs 37, church_exp (veager) 51 vs 46,
-E2_tauto equal.  What remains is the load (fix 1, measured separately on
+E2_tauto equal.  What remains is the load (fix 1, §10.1, measured separately on
 `lv-V7-front`: mul100 1072 → 9.7 ms, kchain20k 8348 → 15.7 ms), which dominates every row above that is not
 sub-millisecond.  Open rows: D_pfilter, fact8, church_exp on vlazy, fact8 on veager (timeouts at 60 s, see
 §11.6).
@@ -395,3 +437,19 @@ sub-millisecond.  Open rows: D_pfilter, fact8, church_exp on vlazy, fact8 on vea
 - D_pfilter, church_exp (vlazy): the exit test of `vunfold1` (§11.3), > 300 s before fix 2b.
 - fact8 (veager, 300 s run at e63c9fcb9): 64.8 s, load 64.7 s, cmp 111 ms (evalue-on: 76 ms): fix 1.
 - fact8 (vlazy): not separated (load as veager's, plus the §11.3 test).
+
+## 12. lv-V67 final: fix 1 merged, fix 2c, measurements (executor, 2026-10-22 night)
+
+### 12.1 Merge of `lv-V7-front` (fix 1, §10.1) into `lv-V67`
+
+Conflicts: this file only (both sides added a §10; fix 1's section is now §10.1, §11 unchanged) and the
+generated `lazy/bench/_build/harness{,.ml}` (taken from `lv-V67`, then regenerated).  No source conflict.
+After the merge: `lazy/` clean rebuild (`make mrproper`, Makefile.rocq regenerated, `-j8`, 2:51) and
+`pipeline` (`make all`) exit 0.  **Print Assumptions** (probe = the §11.4 one over lazy/ + pipeline/Driver.v):
+output byte-identical to the §11.4 run at 4394f4fff (`unified_main_bounded_sound`,
+`template_direct_verdict_lazy/_eager` 36; checker old/lazy (sprop) and old/eager (prop) 40, same sets;
+`run_checker_*` 41).  **`make -C pipeline test`**: 0 failures for old, lazy, eager; outputs with timings
+stripped identical.  Bench extraction (`make -C lazy/bench coq`) and harness regenerated: `extracted/` equals
+the merge's (fix 1's) files, only the harness binary changed.  Smoke run (single, load ≈ 6, ms total
+(load/cmp)): mul100 vlazy 26.9 (9.4/17.5), veager 27.8, evalue-on 26.4; kchain20k vlazy 43.4 (14.8/28.6),
+veager 43.0, evalue-on 44.7.

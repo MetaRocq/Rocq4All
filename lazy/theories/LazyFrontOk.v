@@ -409,7 +409,7 @@ Qed.
 Theorem closure_mono n n' Σ Γ lvl t : n <= n' ->
   cs_done (closure n Σ Γ lvl t) = true -> closure n' Σ Γ lvl t = closure n Σ Γ lvl t.
 Proof.
-  intros Hn. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
+  intros Hn. unfold closure. rewrite leaves_acc_nil. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
   intros Hd. destruct (closure_iter_le cs_done (closure_step Σ Γ lvl) n (cs0 Σ lvl t)) as (k & Lk & Ek).
   rewrite Ek in Hd |- *.
   assert (Hd' : cs_done (closure_iter cs_done (closure_step Σ Γ lvl) n' (cs0 Σ lvl t)) = true).
