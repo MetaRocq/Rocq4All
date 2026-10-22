@@ -17,6 +17,8 @@ theories/ModelRecursive.v
 theories/ModelW.v
 theories/ModelRel.v
 theories/ModelFix.v
+theories/ModelAbsSyntax.v
+theories/ModelAbsTyped.v
 theories/ModelFixOk.v
 theories/ModelFixSol.v
 theories/ModelFixType.v
