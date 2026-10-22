@@ -13,12 +13,15 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     The environment may declare inductive types that are variants,
     recursive inductive types that are propositions, and recursive inductive
     types in [Type] whose recursive arguments are functions into the block
-    at uniform parameters (see [only_supported]), but no axioms (constants
-    without a body).  All of them may be [Finite], so fixpoints over them
-    are allowed, including fixpoints into [Type] over a recursive
-    proposition with singleton elimination (the recursion of [Acc_rect]).
-    As a corollary, no closed term inhabits a declared inductive type
-    without constructors, in any sort.
+    at uniform parameters (see [only_supported]), and axioms (constants
+    without a body) whose types are among the propositions of
+    [safe_axiom_type] (see [safe_axioms]): proof irrelevance, uniqueness of
+    identity proofs and propositional extensionality.  The inductive types
+    may be [Finite], so fixpoints over them are allowed, including
+    fixpoints into [Type] over a recursive proposition with singleton
+    elimination (the recursion of [Acc_rect]).  As a corollary, no closed
+    term inhabits a declared inductive type without constructors, in any
+    sort.
 
     The statement depends on the guard condition of fixpoints: it is about
     the recursor-shaped guard, that is, the obligations [guard_obligations]
@@ -26,10 +29,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     [PCUICFixShape] ([guard_obligations_spec]), where the body of every
     definition is a minor premise of the recursor of the inductive type it
     recurses on. *)
-
-Definition no_axioms (Σ : global_env) : Prop :=
-  Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
-    Σ.(declarations).
 
 (** ** Safe axioms
 
@@ -155,14 +154,15 @@ Definition uip_refl_type (decls : global_declarations) (T : term) : bool :=
   end.
 
 (** [forall (U : Type) (x : U) (P : x = x -> Prop), P (eq_refl x) ->
-     forall p : x = x, P p] *)
+     forall p : x = x, P p], the premise [P (eq_refl x)] annotated as a
+    proposition. *)
 Definition streicher_k_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
       (tProd _ _ s3 (tProd _ _ _ (tInd e1 _ [tRel 1; tRel 0; tRel 0]) (tSort sP))
-      (tProd _ _ s4 (tApp _ _ a1 _ _ (tRel 0) (tConstruct e2 0 _ [tRel 2; tRel 1]))
+      (tProd _ sh s4 (tApp _ _ a1 _ _ (tRel 0) (tConstruct e2 0 _ [tRel 2; tRel 1]))
       (tProd _ _ s5 (tInd e3 _ [tRel 3; tRel 2; tRel 2]) (tApp _ _ a2 _ _ (tRel 2) (tRel 0)))))) =>
-    forallb prop_sort [s1; s2; s3; s4; s5; sP] && type_sort a1 && type_sort a2 &&
+    forallb prop_sort [s1; s2; s3; s4; s5; sP; sh] && type_sort a1 && type_sort a2 &&
     forallb (ind_shaped eq_shape decls) [e1; e2; e3]
   | _ => false
   end.
@@ -275,19 +275,19 @@ Definition only_supported (Σ : global_env) : Prop :=
 Module Type ConsistencySig.
 
   Axiom sprop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext sprop_checker_flags Σ -> only_supported Σ.1 -> no_axioms Σ.1 ->
+    @wf_ext sprop_checker_flags Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
     @typing sprop_checker_flags Σ []
       t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) ->
     False.
 
   Axiom prop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext prop_checker_flags Σ -> only_supported Σ.1 -> no_axioms Σ.1 ->
+    @wf_ext prop_checker_flags Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
     @typing prop_checker_flags Σ []
       t (tProd na (Sort.super sProp) sProp (tSort sProp) (tRel 0)) ->
     False.
 
   Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
-    wf_ext Σ -> only_supported Σ.1 -> no_axioms Σ.1 ->
+    wf_ext Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
     declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
     Σ ;;; [] |- t : tInd ind u args -> False.
 

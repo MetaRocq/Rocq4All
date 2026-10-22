@@ -460,18 +460,19 @@ Proof.
     exact (hvar, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon hvar).
 Qed.
 
-(** By induction on a well-formed environment with supported blocks and no
-    axioms, its interpretation is a model. *)
+(** By induction on a well-formed environment with supported blocks and
+    safe axioms, its interpretation is a model. *)
 Theorem env_model_wf {cf : checker_flags} univs retro decls :
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro decls ->
   only_supported (mk_global_env univs decls retro) ->
-  no_axioms (mk_global_env univs decls retro) ->
+  safe_axioms (mk_global_env univs decls retro) ->
   env_model (mk_global_env univs decls retro).
 Proof.
-  intros hu hdecls hov hna.
-  refine (env_model_wf_gen (fun _ _ => False) univs retro decls _ hu hdecls hov (no_axioms_ok _ _ _ hna)).
-  intros * _ _ [].
+  intros hu hdecls hov hsa.
+  refine (env_model_wf_gen (fun rest T => safe_axiom_type rest T) univs retro decls _ hu hdecls hov
+            (safe_axioms_ok _ hsa)).
+  intros Σr φ T s hm wfr hT hty. exact (safe_axiom_valid Σr hm wfr φ T s hT hty).
 Qed.
 
 End ModelBlocks.

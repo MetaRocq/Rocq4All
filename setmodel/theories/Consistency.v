@@ -9,7 +9,8 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelBlocks Consistency
 
     A closed proof of [forall P, P] would denote an element of the
     interpretation of its type, which holds only if [∅], the proof of every
-    true proposition, belongs to every proposition, [∅] included. *)
+    true proposition, belongs to every proposition, [∅] included.  The safe
+    axioms denote [∅] too, which their types contain ([safe_axiom_valid]). *)
 
 Module Consistency (Z : IZFU) : ConsistencySig.
 Import Z.
@@ -17,7 +18,7 @@ Module Import M := ModelBlocks.ModelBlocks Z.
 Import L.
 
 Lemma consistency_gen {cf : checker_flags} (Σ : global_env_ext) na s t :
-  wf_ext Σ -> only_supported Σ.1 -> no_axioms Σ.1 ->
+  wf_ext Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
   Sort.is_propositional s = true ->
   Σ ;;; [] |- t : tProd na (Sort.super s) s (tSort s) (tRel 0) -> False.
 Proof.
@@ -38,7 +39,7 @@ Qed.
 (** A closed inhabitant of an inductive type without constructors would
     denote an element of the type's interpretation, which has none. *)
 Lemma empty_inductive {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl :
-  wf_ext Σ -> only_supported Σ.1 -> no_axioms Σ.1 ->
+  wf_ext Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
   declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   Σ ;;; [] |- t : tInd ind u args -> False.
 Proof.

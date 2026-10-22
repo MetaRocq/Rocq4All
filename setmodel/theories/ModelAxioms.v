@@ -38,13 +38,6 @@ Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_dec
 Lemma axioms_ok_tail P kn d rest : axioms_ok P ((kn, d) :: rest) -> axioms_ok P rest.
 Proof. destruct d; cbn; [intros [_ h]; exact h|exact id]. Qed.
 
-Lemma no_axioms_ok univs retro decls :
-  no_axioms (mk_global_env univs decls retro) -> axioms_ok (fun _ _ => False) decls.
-Proof.
-  unfold no_axioms. cbn. induction 1 as [|[kn d] rest hd _ IH]; cbn; [exact I|].
-  destruct d as [cb|]; [|exact IH]. split; [|exact IH]. intros e. exact (hd e).
-Qed.
-
 Lemma safe_axioms_ok decls :
   safe_axioms_decls decls -> axioms_ok (fun rest T => safe_axiom_type rest T) decls.
 Proof.
@@ -62,7 +55,7 @@ Ltac dmatch h :=
   repeat match type of h with
     | context [match ?x with _ => _ end] =>
       destruct x; cbv beta iota zeta in h;
-      try discriminate h; try (rewrite ?andb_false_r in h; discriminate h)
+      try discriminate h; try (rw ?andb_false_r in h; discriminate h)
     end.
 
 (** A product into propositions contains [∅] when its codomain does at every
@@ -251,8 +244,8 @@ Qed.
 
 (** The constructor of a proposition of [two_field_shape] at parameters
     [X] and [Y] has arguments in the types [a] and [b]. *)
-Lemma two_field_elim ta tb ind u v X Y :
-  ind_shaped (two_field_shape ta tb) Σr.(declarations) ind -> ∅ ∈ g.(g_ind) ind u v [X; Y] ->
+Lemma two_field_elim ta tb ind u v X Y x :
+  ind_shaped (two_field_shape ta tb) Σr.(declarations) ind -> x ∈ g.(g_ind) ind u v [X; Y] ->
   ∑ a b, ta a × tb b ×
     Box (X ∈ 𝒫 oneS ∧ Y ∈ 𝒫 oneS ∧
          exS ZFSet (fun b0 => b0 ∈ interp g (subst_instance_valuation u v) (scons Y (scons X junk)) a ∧
@@ -265,7 +258,7 @@ Proof.
   have hinf : ind_informative idecl by (left; rw hc; discriminate).
   destruct (em_sub _ hm _ _ _ u v _ _ hd hinf hx) as [hsub].
   constructor. destruct hsub as [hpf [hx' _]].
-  have hc' := ind_sem_elim g mdecl idecl u v [X; Y] [] ∅ (eq_sym hn) hx'. clear hx'.
+  have hc' := ind_sem_elim g mdecl idecl u v [X; Y] [] x (eq_sym hn) hx'. clear hx'.
   destruct hc' as [k [bs [_ hfit]]].
   unfold ctor_fits in hfit. rw hc in hfit.
   destruct k as [|k]; [|destruct k; destruct hfit].
@@ -277,21 +270,21 @@ Proof.
   destruct hbs as [h0 [h1 _]]. exists (List.hd ∅ bs). split; [exact h0|]. exists (List.hd ∅ (tl bs)). exact h1.
 Qed.
 
-Lemma and_elim ind u v X Y :
-  ind_shaped and_shape Σr.(declarations) ind -> ∅ ∈ g.(g_ind) ind u v [X; Y] -> ∅ ∈ X ∧ ∅ ∈ Y.
+Lemma and_elim ind u v X Y x :
+  ind_shaped and_shape Σr.(declarations) ind -> x ∈ g.(g_ind) ind u v [X; Y] -> ∅ ∈ X ∧ ∅ ∈ Y.
 Proof.
-  intros ha hx. destruct (two_field_elim _ _ _ _ _ _ _ ha hx) as [a [b [hta [htb [h]]]]].
+  intros ha hx. destruct (two_field_elim _ _ _ _ _ _ _ _ ha hx) as [a [b [hta [htb [h]]]]].
   dmatch hta. dmatch htb. destruct h as [hX [hY [b0 [h0 [b1 h1]]]]]. cbn in h0, h1.
   split.
   - exact (transpS (fun z => z ∈ X) (in_prop_empty X b0 hX h0) h0).
   - exact (transpS (fun z => z ∈ Y) (in_prop_empty Y b1 hY h1) h1).
 Qed.
 
-Lemma Iff_elim ind u v X Y :
-  ind_shaped Iff_shape Σr.(declarations) ind -> ∅ ∈ g.(g_ind) ind u v [X; Y] ->
+Lemma Iff_elim ind u v X Y x :
+  ind_shaped Iff_shape Σr.(declarations) ind -> x ∈ g.(g_ind) ind u v [X; Y] ->
   (∅ ∈ X -> ∅ ∈ Y) ∧ (∅ ∈ Y -> ∅ ∈ X).
 Proof.
-  intros ha hx. destruct (two_field_elim _ _ _ _ _ _ _ ha hx) as [a [b [hta [htb [h]]]]].
+  intros ha hx. destruct (two_field_elim _ _ _ _ _ _ _ _ ha hx) as [a [b [hta [htb [h]]]]].
   dmatch hta. dmatch htb. unfold prop_sort in hta, htb.
   destruct h as [hX [hY [b0 [h0 [b1 h1]]]]]. cbn in h0, h1. rw hta in h0. rw htb in h1.
   split; intros he.
@@ -300,10 +293,10 @@ Proof.
 Qed.
 
 (** Rocq's [iff P Q]. *)
-Lemma iff_sem c u v P Q :
+Lemma iff_sem c u v P Q x :
   const_shaped (iff_shape Σr.(declarations)) Σr.(declarations) c ->
   P ∈ 𝒫 oneS -> Q ∈ 𝒫 oneS ->
-  ∅ ∈ app (app (g.(g_const) c u v) P) Q -> (∅ ∈ P -> ∅ ∈ Q) ∧ (∅ ∈ Q -> ∅ ∈ P).
+  x ∈ app (app (g.(g_const) c u v) P) Q -> (∅ ∈ P -> ∅ ∈ Q) ∧ (∅ ∈ Q -> ∅ ∈ P).
 Proof.
   intros hc hP hQ h. destruct (const_shaped_inv _ _ hc) as [cb [hdc hsh]].
   unfold iff_shape in hsh. destruct (cst_body cb) as [b|] eqn:hb; [|discriminate].
@@ -314,16 +307,168 @@ Proof.
   repeat match goal with h : is_true (type_sort _) |- _ => apply type_sort_false in h end.
   cbn in e'.
   repeat match goal with
-  | h : Sort.is_propositional ?s = false |- _ => rewrite h in e'; clear h
+  | h : Sort.is_propositional ?s = false |- _ => rw h in e'; clear h
   | h : is_true (Sort.is_propositional ?s) |- _ =>
-    first [rewrite h in e' | rewrite (interp_sort_prop _ s h) in e']; clear h
+    first [rw h in e' | rw (interp_sort_prop _ s h) in e']; clear h
   end.
-  have h1 := transpS (fun F => ∅ ∈ app (app F P) Q) e' h.
-  have h2 := transpS (fun F => ∅ ∈ app F Q) (app_lam _ _ _ hP) h1.
-  have h3 := transpS (fun F => ∅ ∈ F) (app_lam _ _ _ hQ) h2. cbn beta in h3.
+  have h1 := transpS (fun F => x ∈ app (app F P) Q) e' h.
+  have h2 := transpS (fun F => x ∈ app F Q) (app_lam _ _ _ hP) h1.
+  have h3 := transpS (fun F => x ∈ F) (app_lam _ _ _ hQ) h2. cbn beta in h3.
   match goal with ha : is_true (ind_shaped and_shape _ _) |- _ =>
-    destruct (and_elim _ _ _ _ _ ha h3) as [hpq hqp] end.
+    destruct (and_elim _ _ _ _ _ _ ha h3) as [hpq hqp] end.
   split; intros he; [exact (propPi_app _ _ _ _ hpq he)|exact (propPi_app _ _ _ _ hqp he)].
+Qed.
+
+(** *** Validity of the safe axiom types *)
+
+Lemma eq_ctor ind k u v args :
+  ind_shaped eq_shape Σr.(declarations) ind -> g.(g_ctor) ind k u v args ≡ ∅.
+Proof.
+  intros he. destruct (ind_shaped_inv _ _ he) as [mdecl [hdm [hi hsh]]].
+  destruct (eq_shape_inv _ hsh) as [dx [dA [idecl [cdecl [hn [hp [hbx [hbA [htx [hb [hprop [hc [ha hidx]]]]]]]]]]]]].
+  exact (prop_ctor ind k _ _ u v args (declared_ind0 _ _ _ hdm hi hb) hprop).
+Qed.
+
+(** A propositional product in a modelled context contains [∅] when its
+    codomain does, in the context extended by a value of its domain. *)
+Lemma prod_step φ Γ γ v na sA sB A B T :
+  (Σr, φ) ;;; Γ |- tProd na sA sB A B : T -> Sort.is_propositional sB ->
+  sat_ctx g v γ Γ ->
+  (forall a, a ∈ interp g v γ A -> sat_ctx g v (scons a γ) (Γ ,, vass na sA A) ->
+     (Σr, φ) ;;; Γ ,, vass na sA A |- B : tSort sB -> ∅ ∈ interp g v (scons a γ) B) ->
+  ∅ ∈ interp g v γ (tProd na sA sB A B).
+Proof.
+  intros ht hs hγ h. apply empty_in_prod; [exact hs|]. intros a ha.
+  apply h; [exact ha| |exact (inversion_Prod_codom ht)].
+  split; [exact hγ|]. split; [exact ha|exact ttS].
+Qed.
+
+(** The domain of a well typed product is typed by its annotation. *)
+Lemma typing_Prod_dom φ Γ na sA sB A B T :
+  (Σr, φ) ;;; Γ |- tProd na sA sB A B : T -> (Σr, φ) ;;; Γ |- A : tSort sA.
+Proof.
+  intros h. remember (tProd na sA sB A B) as t eqn:e.
+  induction h; try discriminate e; [|exact (IHh1 e)].
+  injection e as -> -> -> -> ->. exact (fst (lift_sort l)).
+Qed.
+
+(** Applies [eq_intro] to the equality node of the goal. *)
+Ltac eq_intro_tac φ v ht hv hγ :=
+  match goal with |- _ ∈ interp _ _ _ (tInd ?i _ _) =>
+    match goal with he : is_true (ind_shaped eq_shape _ i) |- _ =>
+      refine (eq_intro φ _ i _ _ _ _ _ v _ he ht hv hγ _) end end.
+
+(** [x ≡ ∅] for a proof [hx : x ∈ ⟦eq A a b⟧]. *)
+Ltac eq_proof_tac hx :=
+  match type of hx with _ ∈ interp _ _ _ (tInd ?i _ _) =>
+    match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_proof _ _ _ _ _ he hx) end end.
+
+(** [⟦eq_refl⟧ ≡ ∅]. *)
+Ltac eq_ctor_tac :=
+  match goal with |- interp _ _ _ (tConstruct ?i ?k ?u ?l) ≡ ∅ =>
+    match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_ctor i k u _ _ he) end end.
+
+Lemma pi_valid φ T s :
+  proof_irrelevance_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold proof_irrelevance_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort in h. rtoProp.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros P hP hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros p hp hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros q hq hγ3 ht3.
+  eq_intro_tac φ v ht3 hv hγ3.
+  cbn in hP. rw interp_sort_prop in hP; [assumption|].
+  exact (trans (in_prop_empty P p hP hp) (sym (in_prop_empty P q hP hq))).
+Qed.
+
+Lemma uip_valid φ T s :
+  uip_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold uip_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort in h. rtoProp.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros y hy hγ3 ht3.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht3); [assumption|exact hγ3|]. intros p hp hγ4 ht4.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht4); [assumption|exact hγ4|]. intros q hq hγ5 ht5.
+  eq_intro_tac φ v ht5 hv hγ5.
+  assert (hp0 : p ≡ ∅) by eq_proof_tac hp. assert (hq0 : q ≡ ∅) by eq_proof_tac hq.
+  exact (trans hp0 (sym hq0)).
+Qed.
+
+Lemma uip_refl_valid φ T s :
+  uip_refl_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold uip_refl_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort in h. rtoProp.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros p hp hγ3 ht3.
+  eq_intro_tac φ v ht3 hv hγ3.
+  assert (hp0 : p ≡ ∅) by eq_proof_tac hp. refine (trans hp0 (sym _)). eq_ctor_tac.
+Qed.
+
+Lemma streicher_k_valid φ T s :
+  streicher_k_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold streicher_k_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
+  destruct (sound_in Σr φ Σr hm wfr eq_refl) as [snd _].
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros U hU hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros x hx hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros P hP hγ3 ht3.
+  have hdom := typing_Prod_dom _ _ _ _ _ _ _ _ ht3.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht3); [assumption|exact hγ3|]. intros k hk hγ4 ht4.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht4); [assumption|exact hγ4|]. intros p hp hγ5 ht5.
+  destruct (snd _ _ _ hdom) as [_ [hsem _]].
+  have hkP := hsem v _ hv hγ3. cbn [interp] in hkP. rw interp_sort_prop in hkP; [assumption|].
+  have hk0 := in_prop_empty _ _ hkP hk.
+  assert (hp0 : p ≡ ∅) by eq_proof_tac hp.
+  have hk' := transpS (fun z => z ∈ _) hk0 hk. cbn in hk' |- *.
+  repeat match goal with e : is_true (negb _) |- _ => apply negb_true_iff in e end.
+  repeat match goal with e : Sort.is_propositional ?a = false |- _ => rw e in hk' |- *; clear e end.
+  match type of hk' with _ ∈ app _ (g_ctor _ ?i ?k ?u ?w ?l) =>
+    match goal with he : is_true (ind_shaped eq_shape _ i) |- _ =>
+      exact (transpS (fun z => ∅ ∈ app P z) (trans (eq_ctor i k u w l he) (sym hp0)) hk') end end.
+Qed.
+
+Lemma propext_valid φ T s :
+  propext_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold propext_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort in h. rtoProp.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros P hP hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros Q hQ hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros k hk hγ3 ht3.
+  eq_intro_tac φ v ht3 hv hγ3.
+  cbn in hP, hQ. rw interp_sort_prop in hP; [assumption|]. rw interp_sort_prop in hQ; [assumption|].
+  cbn. assert (hiff : (∅ ∈ P -> ∅ ∈ Q) ∧ (∅ ∈ Q -> ∅ ∈ P)).
+  { match goal with hi : is_true (is_iff _ _) |- _ => rename hi into hI end.
+    unfold is_iff in hI. dmatch hI.
+    - unfold type_sort in hI. rtoProp. cbn in hk.
+      repeat match goal with e : is_true (negb _) |- _ => apply negb_true_iff in e end.
+      repeat match goal with e : Sort.is_propositional ?a = false |- _ => rw e in hk; clear e end.
+      exact (iff_sem _ _ _ _ _ _ ltac:(eassumption) hP hQ hk).
+    - exact (Iff_elim _ _ _ _ _ _ ltac:(eassumption) hk). }
+  destruct hiff as [hpq hqp].
+  apply ZFext; intros z hz.
+  - have e := in_prop_empty _ _ hP hz. refine (transpS (fun w => w ∈ Q) (sym e) _).
+    apply hpq. exact (transpS (fun w => w ∈ P) e hz).
+  - have e := in_prop_empty _ _ hQ hz. refine (transpS (fun w => w ∈ P) (sym e) _).
+    apply hqp. exact (transpS (fun w => w ∈ Q) e hz).
+Qed.
+
+(** Every safe axiom type, well typed in a modelled environment, is a
+    true proposition. *)
+Theorem safe_axiom_valid φ T s :
+  safe_axiom_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  unfold safe_axiom_type. intros h hty.
+  destruct (proof_irrelevance_type _ T) eqn:e1; [exact (pi_valid φ T s e1 hty)|].
+  destruct (uip_type _ T) eqn:e2; [exact (uip_valid φ T s e2 hty)|].
+  destruct (uip_refl_type _ T) eqn:e3; [exact (uip_refl_valid φ T s e3 hty)|].
+  destruct (streicher_k_type _ T) eqn:e4; [exact (streicher_k_valid φ T s e4 hty)|].
+  exact (propext_valid φ T s h hty).
 Qed.
 
 End Axioms.
