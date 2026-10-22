@@ -125,8 +125,8 @@ Section CallSite.
     refine (hsem k k' stk r Eo Ea so hc ha (stkrel_of _ _ _ _ _ _ _ _ _ _ _ hso _) hin).
     intros p ao aa hpo hpa.
     (* the shape of the call *)
-    destruct (branch_call_spec _ _ _ _ _ _ _ _ _ _ hc) as [hlen [hfx [recarg [jj [bargs [hr [ea [hjj hf]]]]]]]].
-    destruct (find_ih_spec _ _ _ _ _ _ _ _ _ _ _ hf)
+    destruct (branch_call_shape _ _ _ _ _ _ _ _ _ _ hc) as [hlen [hfx [recarg [jj [bargs [hr [ea [hjj hf]]]]]]]].
+    destruct (find_ih_shape _ _ _ _ _ _ _ _ _ _ _ hf)
       as [q [e [hq [_ [hpos [hdef [hlb [hidx [_ [_ er]]]]]]]]]].
     rw Nat.sub_0_r in hq. have hql := nth_error_Some_length hq.
     destruct (hok q e hq) as [hte [xs hxs]].

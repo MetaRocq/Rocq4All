@@ -778,7 +778,6 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     forall j, j < #|bs| -> Sort.is_propositional (nth j (asorts cdecl.(cstr_args)) Sort.type0) ->
     Box (nth j bs ∅ ≡ ∅);
   em_uniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m';
-  em_supported : only_supported Σ;
   em_rec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
     declared_minductive Σ kn mdecl ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->
@@ -1608,9 +1607,6 @@ Proof.
     + contradiction.
     + contradiction.
     + exact (em_uniq _ IH _ _ _ h1' h2').
-  - unfold only_supported. cbn. constructor; [|exact (em_supported _ IH)].
-    destruct d as [cb|m]; cbn; [exact I|]. destruct hdecl as [hsup _].
-    exact hsup.
   - intros kn' m u v P hdm hu H j a x hx. constructor.
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[-> ->]|[hne hdm']].
     + destruct hdecl as [hsup bo]. destruct (block_noocc kn m) eqn:hno.

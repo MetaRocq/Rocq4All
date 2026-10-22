@@ -169,6 +169,65 @@ Proof.
     injection h1 as _ _ <-. injection h2 as _ _ <-. exact (IH _ _ _ _ _ _ _ _ _ _ e1 e2 hsB).
 Qed.
 
+(** ** The uniform parameters of a shape
+
+    Facts on the shape [sh] of a definition on the block [kn], whose
+    uniform parameters are [Pf] (under the fixed arguments), shared by the
+    blocks into propositions and those into types. *)
+Lemma shape_mdecl Σ kn mdecl d sh (sf : shape_facts Σ d sh) :
+  lookup_env Σ kn = Some (InductiveDecl mdecl) -> sh.(FixShape.fs_ind).(inductive_mind) = kn ->
+  sf_mdecl _ _ _ sf = mdecl.
+Proof. intros hl hk. have h := sf_lookup _ _ _ sf. rw hk hl in h. now injection h as ->. Qed.
+
+Lemma shape_nup Σ kn mdecl d sh (sf : shape_facts Σ d sh) :
+  lookup_env Σ kn = Some (InductiveDecl mdecl) -> sh.(FixShape.fs_ind).(inductive_mind) = kn ->
+  sh.(FixShape.fs_nup) = FixShape.uniform_prefix kn mdecl.
+Proof. intros hl hk. rw (sf_nup _ _ _ sf) (shape_mdecl _ _ _ _ _ sf hl hk) hk. reflexivity. Qed.
+
+Section ShapePars.
+  Context (Σ : global_env) (d : def sort term) (sh : FixShape.fix_def_shape) (sf : shape_facts Σ d sh).
+  Context (Pf : list term) (hp : firstn sh.(FixShape.fs_nup) sh.(FixShape.fs_pars) =
+    map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) Pf).
+
+  Lemma shape_Pf_len : #|Pf| = sh.(FixShape.fs_nup).
+  Proof.
+    have h := f_equal (@length term) hp. rw length_firstn (sf_pars _ _ _ sf) !length_map length_firstn in h.
+    have h2 := sf_npars _ _ _ sf. have h3 := sf_nup_le _ _ _ sf. lia.
+  Qed.
+
+  (** The uniform parameters of the type of the recursive argument are
+      [Pf]. *)
+  Lemma shape_fpars :
+    map (lift0 (S #|sh.(FixShape.fs_rest)|)) (firstn sh.(FixShape.fs_nup) (sf_args _ _ _ sf)) =
+    map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) Pf.
+  Proof.
+    have hp' := hp. rw (sf_pars _ _ _ sf) firstn_map firstn_firstn in hp'.
+    rw (Nat.min_l _ _ (sf_nup_le _ _ _ sf)) in hp'. exact hp'.
+  Qed.
+
+  (** The arguments of the type of the recursive argument, at values [E]
+      of the fixed arguments and [ivs] of [Δ_idx]: the uniform parameters
+      [Pf] and [ivs]. *)
+  Lemma shape_args_sem g v E ivs : #|ivs| = sh.(FixShape.fs_nidx) ->
+    map (interp g v (ctx_env #|ivs| (List.rev ivs) E)) (sf_args _ _ _ sf) ≡ map (interp g v E) Pf ++ ivs.
+  Proof.
+    intros hivl.
+    rw -(firstn_skipn sh.(FixShape.fs_nup) (sf_args _ _ _ sf)) map_app.
+    refine (fequal2 (fun a b => a ++ b) _ _).
+    - have hfp := shape_fpars.
+      set (E2 := fun i => ctx_env #|ivs| (List.rev ivs) E (i - S #|sh.(FixShape.fs_rest)|)).
+      refine (trans (sym (trans (map_interp_lift0k g v (S #|sh.(FixShape.fs_rest)|) _ E2) _)) _).
+      { apply map_interp_env. intros n. unfold E2. now replace (S #|FixShape.fs_rest sh| + n - S #|FixShape.fs_rest sh|) with n by lia. }
+      rw hfp. refine (trans (map_interp_lift0k _ _ _ _ _) _).
+      apply map_interp_env. intros n. unfold E2.
+      replace (S #|FixShape.fs_rest sh| + FixShape.fs_nidx sh + n - S #|FixShape.fs_rest sh|) with (#|ivs| + n) by lia.
+      rw ctx_env_after. reflexivity.
+    - rw (sf_idx _ _ _ sf).
+      apply (map_interp_idx g v _ ivs _ hivl).
+      intros i hi. unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < #|ivs|)). reflexivity.
+  Qed.
+End ShapePars.
+
 (** ** Blocks into propositions
 
     The hypotheses on a block that [fix_ok] takes, for a block whose
@@ -230,32 +289,16 @@ Section FixProp.
   Qed.
 
   Lemma sf_mdecl_eq k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh -> sf_mdecl _ _ _ sf = mdecl.
-  Proof.
-    intros hsh. have h := sf_lookup _ _ _ sf. rw (hkn _ _ hsh) hlookup in h. now injection h as ->.
-  Qed.
+  Proof. intros hsh. exact (shape_mdecl _ _ _ _ _ sf hlookup (hkn _ _ hsh)). Qed.
 
   Lemma declared_mind : declared_minductive Σ kn mdecl.
   Proof. exact (lookup_global_Some_if_In _ _ _ hlookup). Qed.
 
   Lemma nup_eq k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh -> sh.(FixShape.fs_nup) = nup.
-  Proof. intros hsh. rw (sf_nup _ _ _ sf) (sf_mdecl_eq _ _ _ sf hsh) (hkn _ _ hsh). reflexivity. Qed.
+  Proof. intros hsh. exact (shape_nup _ _ _ _ _ sf hlookup (hkn _ _ hsh)). Qed.
 
   Lemma Pf_len k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh -> #|Pf| = nup.
-  Proof.
-    intros hsh. destruct (hpars _ _ hsh) as [hp _].
-    have h := f_equal (@length term) hp. rw length_firstn (sf_pars _ _ _ sf) !length_map length_firstn in h.
-    have h2 := sf_npars _ _ _ sf. have h3 := sf_nup_le _ _ _ sf. rw (nup_eq _ _ _ sf hsh) in h h3. lia.
-  Qed.
-
-  (** The uniform parameters of the type of a definition's recursive
-      argument are [Pf]. *)
-  Lemma fpars_eq k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh ->
-    map (lift0 (S #|sh.(FixShape.fs_rest)|)) (firstn nup (sf_args _ _ _ sf)) =
-    map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) Pf.
-  Proof.
-    intros hsh. destruct (hpars _ _ hsh) as [hp _]. rw (sf_pars _ _ _ sf) firstn_map firstn_firstn in hp.
-    rw (Nat.min_l _ _ (sf_nup_le _ _ _ sf)) (nup_eq _ _ _ sf hsh) in hp. exact hp.
-  Qed.
+  Proof. intros hsh. rw -(nup_eq _ _ _ sf hsh). exact (shape_Pf_len _ _ _ sf _ (proj1 (hpars _ _ hsh))). Qed.
 
   Context (v : valuation) (γ : nat -> ZFSet).
   Context (hobm : All (fun ob => Box (interp g v γ (ob_lambda ob) ∈ interp g v γ (ob_pi ob))) obs).
@@ -279,22 +322,7 @@ Section FixProp.
   Lemma args_sem k d sh (sf : shape_facts Σ d sh) ivs :
     nth_error shapes k = Some sh -> #|ivs| = sh.(FixShape.fs_nidx) ->
     map (interp g v (ctx_env #|ivs| (List.rev ivs) Fenv)) (sf_args _ _ _ sf) ≡ map (interp g v Fenv) Pf ++ ivs.
-  Proof.
-    intros hsh hivl. have hnup := nup_eq _ _ _ sf hsh.
-    rw -(firstn_skipn nup (sf_args _ _ _ sf)) map_app.
-    refine (fequal2 (fun a b => a ++ b) _ _).
-    - have hfp := fpars_eq _ _ _ sf hsh.
-      set (E2 := fun i => ctx_env #|ivs| (List.rev ivs) Fenv (i - S #|sh.(FixShape.fs_rest)|)).
-      refine (trans (sym (trans (map_interp_lift0k g v (S #|sh.(FixShape.fs_rest)|) _ E2) _)) _).
-      { apply map_interp_env. intros n. unfold E2. now replace (S #|FixShape.fs_rest sh| + n - S #|FixShape.fs_rest sh|) with n by lia. }
-      rw hfp. refine (trans (map_interp_lift0k _ _ _ _ _) _).
-      apply map_interp_env. intros n. unfold E2.
-      replace (S #|FixShape.fs_rest sh| + FixShape.fs_nidx sh + n - S #|FixShape.fs_rest sh|) with (#|ivs| + n) by lia.
-      rw ctx_env_after. reflexivity.
-    - have hsi := sf_idx _ _ _ sf. rw hnup in hsi. rw hsi.
-      apply (map_interp_idx g v _ ivs _ hivl).
-      intros i hi. unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < #|ivs|)). reflexivity.
-  Qed.
+  Proof. intros hsh. exact (shape_args_sem _ _ _ sf _ (proj1 (hpars _ _ hsh)) g v Fenv ivs). Qed.
 
   (** What the induction on the values of the block shows: at the fixed
       values [δs], a value [x] of the block at indices in the binders of a
@@ -636,7 +664,7 @@ Section FixProp.
     destruct (tsat_app_ass_inv _ _ _ _ _ _ _ (Forall_rev hia) hil hts1)
       as [hivs hts2].
     cbn in hts2. destruct hts2 as [hxm _].
-    have ha := args_sem δs hδl _ _ _ sf _ hsh hivl.
+    have ha := args_sem δs _ _ _ sf _ hsh hivl.
     have hxm' := transpS (fun a => x ∈ _ a) ha hxm. cbn [interp] in hxm'.
     destruct (hpars _ _ hsh) as [_ hshu]. rw hshu in hxm'.
     have hind : sh.(FixShape.fs_ind) = {| inductive_mind := kn; inductive_ind := sh.(FixShape.fs_ind).(inductive_ind) |}.

@@ -6,8 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTy
   PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require PCUICAstUtils PCUICFixShapeInst PCUICLiftSubst.
-From MetaRocq.SetModel Require ModelAbsSyntax.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelFixSol.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSyntax ModelFix ModelFixOk ModelFixSol.
 
 (** * The solutions of the blocks into types
 
@@ -512,9 +511,7 @@ Section FixType.
   Qed.
 
   Lemma ty_sf_mdecl k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh -> sf_mdecl _ _ _ sf = mdecl.
-  Proof.
-    intros hsh. have h := sf_lookup _ _ _ sf. rw (hkn _ _ hsh) hlookup in h. now injection h as ->.
-  Qed.
+  Proof. intros hsh. exact (shape_mdecl _ _ _ _ _ sf hlookup (hkn _ _ hsh)). Qed.
 
   Lemma ty_declared k sh idecl : nth_error shapes k = Some sh ->
     nth_error mdecl.(ind_bodies) sh.(FixShape.fs_ind).(inductive_ind) = Some idecl ->
@@ -527,7 +524,7 @@ Section FixType.
   Local Notation nup := (FixShape.uniform_prefix kn mdecl).
 
   Lemma ty_nup k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh -> sh.(FixShape.fs_nup) = nup.
-  Proof. intros hsh. rw (sf_nup _ _ _ sf) (ty_sf_mdecl _ _ _ sf hsh) (hkn _ _ hsh). reflexivity. Qed.
+  Proof. intros hsh. exact (shape_nup _ _ _ _ _ sf hlookup (hkn _ _ hsh)). Qed.
 
   (** The number of arguments of a node, and the match under them. *)
   Definition tm (k : nat) : nat :=
@@ -886,19 +883,7 @@ Section FixType.
   Lemma Pf_length k sh : nth_error shapes k = Some sh -> #|Pf| = nup.
   Proof.
     intros hsh. destruct (ty_def_of_shape _ _ hsh) as [d hk]. have sf := ty_shape_facts _ _ _ hk hsh.
-    destruct (hpars _ _ hsh) as [hp _].
-    have h := f_equal (@length term) hp. rw length_firstn (sf_pars _ _ _ sf) !length_map length_firstn in h.
-    have h2 := sf_npars _ _ _ sf. have h3 := sf_nup_le _ _ _ sf. rw (ty_nup _ _ _ sf hsh) in h h3. lia.
-  Qed.
-
-  (** The uniform parameters of the type of a definition's recursive
-      argument are [Pf]. *)
-  Lemma ty_fpars_eq k d sh (sf : shape_facts Σ d sh) : nth_error shapes k = Some sh ->
-    map (lift0 (S #|sh.(FixShape.fs_rest)|)) (firstn nup (sf_args _ _ _ sf)) =
-    map (lift0 (S #|sh.(FixShape.fs_rest)| + sh.(FixShape.fs_nidx))) Pf.
-  Proof.
-    intros hsh. destruct (hpars _ _ hsh) as [hp _]. rw (sf_pars _ _ _ sf) firstn_map firstn_firstn in hp.
-    rw (Nat.min_l _ _ (sf_nup_le _ _ _ sf)) (ty_nup _ _ _ sf hsh) in hp. exact hp.
+    rw -(ty_nup _ _ _ sf hsh). exact (shape_Pf_len _ _ _ sf _ (proj1 (hpars _ _ hsh))).
   Qed.
 
   (** The arguments of the type of a definition's recursive argument, at
@@ -907,22 +892,7 @@ Section FixType.
   Lemma ty_args_sem k d sh (sf : shape_facts Σ d sh) δs ivs :
     nth_error shapes k = Some sh -> #|ivs| = sh.(FixShape.fs_nidx) ->
     map (interp g v (ctx_env #|ivs| (List.rev ivs) (Fv δs))) (sf_args _ _ _ sf) ≡ map (interp g v (Fv δs)) Pf ++ ivs.
-  Proof.
-    intros hsh hivl. have hnup := ty_nup _ _ _ sf hsh.
-    rw -(firstn_skipn nup (sf_args _ _ _ sf)) map_app.
-    refine (fequal2 (fun a b => a ++ b) _ _).
-    - have hfp := ty_fpars_eq _ _ _ sf hsh.
-      set (E2 := fun i => ctx_env #|ivs| (List.rev ivs) (Fv δs) (i - S #|sh.(FixShape.fs_rest)|)).
-      refine (trans (sym (trans (map_interp_lift0k g v (S #|sh.(FixShape.fs_rest)|) _ E2) _)) _).
-      { apply map_interp_env. intros n. unfold E2. now replace (S #|FixShape.fs_rest sh| + n - S #|FixShape.fs_rest sh|) with n by lia. }
-      rw hfp. refine (trans (map_interp_lift0k _ _ _ _ _) _).
-      apply map_interp_env. intros n. unfold E2.
-      replace (S #|FixShape.fs_rest sh| + FixShape.fs_nidx sh + n - S #|FixShape.fs_rest sh|) with (#|ivs| + n) by lia.
-      rw ctx_env_after. reflexivity.
-    - have hsi := sf_idx _ _ _ sf. rw hnup in hsi. rw hsi.
-      apply (map_interp_idx g v _ ivs _ hivl).
-      intros i hi. unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) (ltac:(lia) : i < #|ivs|)). reflexivity.
-  Qed.
+  Proof. intros hsh. exact (shape_args_sem _ _ _ sf _ (proj1 (hpars _ _ hsh)) g v (Fv δs) ivs). Qed.
 
   (** ** The recursive arguments of a branch
 
@@ -1922,7 +1892,7 @@ Section FixType.
     have hah := branch_call_site g v nloc #|mfix| _ _ _ _ _ ihs BR hext hlocr hout hiok hsem.
     assert (hass : Forall (fun e => Forall (fun d => d.(decl_body) = None) e.(FixShape.ih_tele)) ihs).
     { apply Forall_forall. intros e0 he0. destruct (In_nth_error _ _ he0) as [q hq]. exact (proj1 (hiok q e0 hq)). }
-    have hcs := ModelAbsSyntax.branch_call_syn nloc #|mfix| #|cdecl.(cstr_args)| sh.(FixShape.fs_nfixed) #|sh.(FixShape.fs_rest)|
+    have hcs := branch_call_syn nloc #|mfix| #|cdecl.(cstr_args)| sh.(FixShape.fs_nfixed) #|sh.(FixShape.fs_rest)|
                   sh.(FixShape.fs_nidx) (map FixShape.fs_nidx shapes) ihs hass.
     (* the replacement property of the obligation, under its context *)
     have hpa := nd_obin _ _ _ _ nd (fun ob => PabsT Σ g Γ0 (ob_lambda ob)) hobabs. cbv beta in hpa.
@@ -2135,7 +2105,7 @@ Proof.
 Qed.
 
 (** The inductive a well-formed recursor-shaped block recurses on is
-    [Finite], and its types eliminate into [SProp]. *)
+    [Finite]. *)
 Lemma wf_fixpoint_shapes Σ mfix shapes k sh : wf_fixpoint Σ mfix ->
   map_option_out (map (FixShape.def_shape Σ) mfix) = Some shapes -> nth_error shapes k = Some sh ->
   check_recursivity_kind (lookup_env Σ) sh.(FixShape.fs_ind).(inductive_mind) Finite.
