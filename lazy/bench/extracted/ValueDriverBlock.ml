@@ -1009,15 +1009,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -1929,15 +1922,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -2849,15 +2835,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -3769,15 +3748,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -4690,15 +4662,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -5610,15 +5575,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -6530,15 +6488,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -7450,15 +7401,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -8370,15 +8314,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -9291,15 +9228,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -10213,15 +10143,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)
@@ -11134,15 +11057,8 @@ module ValueDriverBlock =
                    if (fun (n : int) (m : int) -> n = m) l l'
                    then (match level_type _UU0393_v l with
                          | Some ty ->
-                           (match L.inject p (length _UU0393_v) [] (Rocq_tRel
-                                    (sub
-                                      (sub (length _UU0393_v)
-                                        (Stdlib.Int.succ 0))
-                                      l)) with
-                            | Some cur ->
-                              vframes0 n _UU0393_v n w3 [] k1 ty cur
-                                (vnorm k1) (vnorm k2)
-                            | None -> None)
+                           vframes0 n _UU0393_v n w3 [] k1 ty (L.head p w3)
+                             (vnorm k1) (vnorm k2)
                          | None -> None)
                    else Some false
                  | _ -> Some false)

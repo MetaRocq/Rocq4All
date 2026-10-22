@@ -222,10 +222,10 @@ Definition neutral_pair (n : nat) (Γ : context) (Γv : list L.value) (T t u : t
   cumulSpec0 typing Σ Γ Conv t u T.
 
 Definition lc_level_walk (n : nat) : Prop :=
-  forall Γ Γv T t u w1 w2 l K1 K2 ty cur answer, neutral_pair n Γ Γv T t u w1 w2 ->
+  forall Γ Γv T t u w1 w2 l K1 K2 ty answer, neutral_pair n Γ Γv T t u w1 w2 ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
-  level_type Γv l = Some ty -> L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
-  vframes declarations universes oracle P n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some answer ->
+  level_type Γv l = Some ty ->
+  vframes declarations universes oracle P n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some answer ->
   answer = true.
 
 Definition lc_const_walk (n : nat) : Prop :=
@@ -663,8 +663,7 @@ Proof.
   - (* levels *)
     subst l0. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner. rw Nat.eqb_refl in inner.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
-    destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
-    discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt icur inner).
+    discriminate (lw_level _ walks _ _ _ _ _ _ _ _ _ _ _ _ pair view1 view2 lt inner).
   - (* constants *)
     destruct agree as [<- inst]. cbn -[template_constructor template_inductive template_lookup vframes vtelescope vblock vsplit_args vnorm level_type L.inject] in inner.
     rw ReflectEq.eqb_refl (instance_compare_complete inst) in inner. cbn [template_and] in inner.

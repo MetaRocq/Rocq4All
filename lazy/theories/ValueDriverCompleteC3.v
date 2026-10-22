@@ -539,24 +539,19 @@ Qed.
 Theorem level_walk n : @C.lc_frames cf Σ declarations oracle P n ->
   @B.lc_level_walk cf Σ declarations oracle P n.
 Proof.
-  intros frames Γ Γv T t u w1 w2 l K1 K2 ty cur answer pair view1 view2 lt inj computed.
+  intros frames Γ Γv T t u w1 w2 l K1 K2 ty answer pair view1 view2 lt computed.
   destruct (pair_setup n Γ Γv T t u w1 w2 _ _ _ _ pair view1 view2 I I) as [[x1 [x2 [B1 [ho1 [ho2 [tx1 [hx1 [fa bottoms]]]]]]]]].
   destruct pair as [ok [_ [_ [mt [mu [_ [_ [fixed1 [_ [_ [_ conv]]]]]]]]]]].
   destruct (SC.head_level_inv P ho1) as [-> bound]. destruct (SC.head_level_inv P ho2) as [-> _].
-  rw (proj1 (proj2 ok)) in inj.
   set (i := (#|Γ| - 1 - l)%nat) in *.
   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
   unfold level_type in lt. rw (proj1 (proj2 ok)) in lt. fold i in lt.
   destruct (proj2 (proj2 ok) _ _ _ lt entry) as [[Fl [sl [mty Fconv]]]].
   pose proof (tT := B.conv_left wfΣ conv). pose proof (uU := B.conv_right wfΣ conv).
   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
-  change (Ast.tRel i) with (trans (tRel i)) in inj.
-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
-    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
-  rw !subst_empty in ccur.
-  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i)
-    _ _ _ c t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
-    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur (sq fa) tT uU computed).
+  exact (C.lc_frames_at_origin wfΣ oracle P n frames Γ Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tRel i) (tRel i)
+    _ _ _ (tRel i) t u T T answer ok (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
+    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) hx1 (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) (sq fa) tT uU computed).
 Qed.
 
 Theorem const_walk n : @C.lc_frames cf Σ declarations oracle P n ->

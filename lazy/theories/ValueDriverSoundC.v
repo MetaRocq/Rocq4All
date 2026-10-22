@@ -241,6 +241,14 @@ Proof. intro ho. inversion ho; subst. now split. Qed.
 Lemma head_const_inv {Γ x c u} : head_of Γ x (HConst c u) -> x = tConst c u.
 Proof. intro ho. now inversion ho. Qed.
 
+(** The head value of a level view holds the variable. *)
+Lemma view_of_level_held {Γ t l K hv} : view_of Γ t (HLevel l) K hv -> holds P Γ hv (tRel (#|Γ| - 1 - l)).
+Proof.
+  intro vo. remember (HLevel l) as h eqn:eh.
+  destruct vo as [x B h K hv ho tx hx fo| | |]; try discriminate eh. subst h.
+  destruct (head_level_inv ho) as [-> _]. exact hx.
+Qed.
+
 Theorem lv_args_step n :
   @lv_reduce cf Σ declarations oracle P n ->
   @lv_terms cf Σ declarations P (vcompare declarations universes oracle P n) ->
@@ -624,35 +632,31 @@ Qed.
 
 Theorem vneutral_level_sound n :
   lv_frames n ->
-  forall Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur,
+  forall Γ Γv t u T U m1 w1 w2 l K1 K2 ty,
   vctx_ok P Γv Γ -> L.whnf m1 P w1 = Some w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   holds P Γ w1 t -> holds P Γ w2 u ->
   L.view P w1 = (HLevel l, K1) -> L.view P w2 = (HLevel l, K2) ->
   level_type Γv l = Some ty ->
-  L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) = Some cur ->
-  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) = Some true ->
+  vframes declarations universes oracle P n Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.
-  intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty cur ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
-    inj computed.
+  intros frames Γ Γv t u T U m1 w1 w2 l K1 K2 ty ok fixed1 [m2 fixed2] tT uU mt mu view1 view2 lt
+    computed.
   destruct (L.view_holds env m1 P Γ w1 t _ _ mt fixed1 view1) as [[vo1] _].
   destruct (L.view_holds env m2 P Γ w2 u _ _ mu fixed2 view2) as [[vo2] _].
   destruct (view_of_rigid (h := HLevel l) I vo1) as [x1 [B1 [ho1 [tx1 fo1]]]].
   destruct (view_of_rigid (h := HLevel l) I vo2) as [x2 [B2 [ho2 [tx2 fo2]]]].
+  pose proof (mcur := view_of_level_held vo1).
   destruct (head_level_inv ho1) as [-> bound]. destruct (head_level_inv ho2) as [-> _].
-  rw (proj1 (proj2 ok)) in inj.
   set (i := (#|Γ| - 1 - l)%nat) in *.
   destruct (nth_error Γ i) as [decl|] eqn:entry; [|apply nth_error_None in entry; lia].
   unfold level_type in lt. rw (proj1 (proj2 ok)) in lt. fold i in lt.
   destruct (proj2 (proj2 ok) _ _ _ lt entry) as [[Fl [sl [mty Fconv]]]].
   pose proof (fF := type_Rel Σ Γ i decl (typing_wf_local tT) entry).
-  change (Ast.tRel i) with (trans (tRel i)) in inj.
-  destruct (L.inject_holds env P Γ [] [] [] _ _ cur (proj1 ok) (env_holds_of_Forall2 _ _ _ _ _ (Forall2_nil _))
-    (env_lets_nil P _ _) (emptyslet _ _) fF inj) as [[c [mcur ccur]]].
-  rw !subst_empty in ccur.
-  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty cur (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _ c t u T U ok
-    computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur ccur
+  exact (frames_at_origin n frames Γ Γv m1 w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2) (tRel i) (tRel i) _ _ _
+    (tRel i) t u T U ok computed (vwalk_start _ _ _ _ _ _ _ _ fixed1 mt view1 I) eq_refl fF mty Fconv
+    (cumul_Refl typing Σ Γ Conv (tRel i) _ fF) mcur (cumul_Refl typing Σ Γ Conv (tRel i) _ fF)
     (sq (frames_vnorm fo1)) (sq (frames_vnorm fo2)) tT uU).
 Qed.
 

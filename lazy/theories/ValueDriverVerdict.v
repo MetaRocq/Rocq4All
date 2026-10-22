@@ -113,9 +113,8 @@ Proof.
   - (* levels *)
     destruct (Nat.eqb l l0) eqn:same; [|discriminate]. apply Nat.eqb_eq in same. subst l0.
     destruct (level_type Γv l) as [ty|] eqn:lt; [|discriminate].
-    destruct (L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l))) as [cur|] eqn:icur; [|discriminate].
-    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      ok fixed1 f2 left right m1 m2 view1 view2 lt icur computed).
+    exact (C.vneutral_level_sound wfΣ hInj translated oracle P n frames _ _ _ _ _ _ _ _ _ _ _ _ _
+      ok fixed1 f2 left right m1 m2 view1 view2 lt computed).
   - (* constants *)
     destruct (eqb c c0) eqn:same; [|discriminate]. apply ReflectEq.eqb_eq in same. subst c0.
     destruct (forallb2 (normal_universe_eqb Σ) u0 u1) eqn:instb; [|discriminate].

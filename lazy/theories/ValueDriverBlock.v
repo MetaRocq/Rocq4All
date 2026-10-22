@@ -571,8 +571,7 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
         let* ty := level_type Γv l in
-        let* cur := L.inject P #|Γv| [] (Ast.tRel (#|Γv| - 1 - l)) in
-        vframes n Γv n w1 [] K1 ty cur (vnorm K1) (vnorm K2)
+        vframes n Γv n w1 [] K1 ty (L.head P w1) (vnorm K1) (vnorm K2)
       else Some false
     | (HConst c u, K1), (HConst c' u', K2) =>
       if eqb c c' then
