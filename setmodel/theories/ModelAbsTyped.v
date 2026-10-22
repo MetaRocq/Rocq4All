@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICFixShape.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelAbsSyntax.
 
 (** * Replacing recursive calls, semantically, relative to typing
@@ -254,6 +254,40 @@ Proof.
     rw /it_mkLambda_or_LetIn /= /mkLambda_or_LetIn hb //.
 Qed.
 
+(** ** Arguments related one by one *)
+
+Lemma stkrel_of g v nloc nfix nih call k Eo Ea so sa :
+  All2 (annot_abs nloc nfix nih call k) so sa ->
+  (forall p ao aa, nth_error so p = Some ao -> nth_error sa p = Some aa ->
+     interp g v Ea aa.(aa_arg) ≡ interp g v Eo ao.(aa_arg)) ->
+  StkRel g v Eo Ea so sa.
+Proof.
+  intros hl. unfold StkRel. induction hl as [|ao aa so sa hab _ IH]; intros h; constructor.
+  - split; [exact (eq_sym (proj1 (proj2 (proj2 hab))))|constructor; exact (h 0 ao aa eq_refl eq_refl)].
+  - apply IH. intros p ao' aa' h1 h2. exact (h (S p) ao' aa' h1 h2).
+Qed.
+
+(** ** The induction hypotheses of a branch, syntactically
+
+    Their telescopes are assumptions, and their indices do not mention the
+    [m + 1 + q] variables between the type of the recursive argument at
+    position [m] and the [q]-th hypothesis. *)
+Definition ihs_ok (ihs : list FixShape.ih_entry) : Prop :=
+  forall q e, nth_error ihs q = Some e ->
+    Forall (fun d => d.(decl_body) = None) e.(FixShape.ih_tele) /\
+    exists xs, e.(FixShape.ih_idx) = map (lift (e.(FixShape.ih_pos) + 1 + q) #|e.(FixShape.ih_tele)|) xs.
+
+Lemma ih_entries_ok kn npars shapes nidx nB dctx brctx ihs :
+  FixShape.ih_entries kn npars shapes nidx nB dctx brctx = Some ihs -> ihs_ok ihs.
+Proof.
+  intros h q e hq.
+  destruct (ih_entries_spec _ _ _ _ _ _ _ _ h q e hq)
+    as [m dd decl Δd ind0 u0 args0 s0 Δ i' u' args' sI k' sh hdd hdecl hass hdec hkn hstrip hsh hshi hnargs ->].
+  cbn. split.
+  - apply lift_context_assumptions. exact (strip_prods_ass _ _ _ _ (strip_prods_s_strip _ _ _ _ _ _ hstrip)).
+  - exists (skipn npars args'). rw lift_context_length //.
+Qed.
+
 (** ** The typed replacement property *)
 
 Section AbsTyped.
@@ -431,6 +465,177 @@ Section AbsTyped.
 
   Lemma pargs_noapp Γ t : isApp t = false -> PArgs Γ t.
   Proof. intros h. unfold PArgs. rw spine_annots_noapp //. Qed.
+
+  (** *** The application rule *)
+
+  (** The arguments of a spine are in their domains. *)
+  Lemma args_in_of v γ Γ l : satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+    All (fun a => Pty Σ g Γ a.(aa_arg) a.(aa_dom) × PabsT0 Γ a.(aa_arg)) l -> ArgsIn g v γ l.
+  Proof.
+    intros hv hsat hl. induction hl as [|a l [[_ [hmem _]] _] _ IH]; [exact ttS|].
+    split; [exact (hmem v γ hv hsat)|exact IH].
+  Qed.
+
+  (** The arguments of a spine denote what their preimages do. *)
+  Lemma args_abs_of v nloc nfix nih call BaseRel n1 k Eo Ea Γ l :
+    satisfies v (global_ext_constraints Σ) -> AbsHyps v nloc nfix nih call BaseRel ->
+    CallSyn nloc nfix nih call n1 -> AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ ->
+    All (fun a => Pty Σ g Γ a.(aa_arg) a.(aa_dom) × PabsT0 Γ a.(aa_arg)) l ->
+    All (fun a => Box (forall b, FixShape.abstract nloc nfix nih call k [] b = Some a.(aa_arg) ->
+                         interp g v Ea a.(aa_arg) ≡ interp g v Eo b)) l.
+  Proof.
+    intros hv hh hcs ha hsat hl. eapply All_impl; [exact hl|]. intros a [_ [hp]].
+    constructor. intros b e. exact (hp v hv nloc nfix nih call BaseRel n1 hh hcs k b Eo Ea e ha hsat).
+  Qed.
+
+  Lemma pabs_app Γ na sA sB A B f a : PabsT0 Γ f -> PArgs Γ f -> PabsT0 Γ a -> Pty Σ g Γ a A ->
+    PabsT0 Γ (tApp na sA sB A B f a).
+  Proof.
+    intros hpf hargs hpa hta.
+    have hargs' := pargs_app Γ na sA sB A B f a hargs hta hpa.
+    destruct hpf as [hf], hpa as [ha']. pabs_intro.
+    destruct (abstract_spine _ _ _ _ _ _ _ _ e) as [[h [args [h' [args' [et [hp [eh [hl er]]]]]]]]|
+                                                  [i [args [args' [et [hfv [hl ec]]]]]]].
+    - (* a kept head: the function and the argument separately *)
+      rw app_nil_r in er. subst body.
+      have hcase : args' = [] \/ exists l x, args' = l ++ [x].
+      { destruct args' as [|x l _] using rev_ind; [left; reflexivity|right; exists l, x; reflexivity]. }
+      destruct hcase as [->|[args'' [a' ->]]]. 2: rename args'' into args'.
+      { exfalso. cbn [mkApps] in er. have hn := abstract_plain_noapp _ _ _ _ _ _ _ hp eh.
+        rw -er in hn. discriminate hn. }
+      destruct (All2_app_inv_r _ _ _ _ _ _ hl) as [args0 [l1 [-> [hl0 hl1]]]].
+      inversion hl1 as [|aa ? ? ? haa hnil]; subst. inversion hnil; subst.
+      rw mkApps_app in er. cbn [mkApps mkApp] in er. injection er as en esA esB eA eB ef ea.
+      subst. rw mkApps_app. cbn [mkApps mkApp interp].
+      destruct haa as [_ [_ [-> [_ [_ hab]]]]].
+      destruct Sort.is_propositional; [reflexivity|]. apply fequal2.
+      + refine (hf v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea _ ha hsat).
+        rw (abstract_mkApps _ _ _ _ _ _ _ _ _ hl0) (abstract_head _ _ _ _ _ _ _ hp) eh /= app_nil_r //.
+      + exact (ha' v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea hab ha hsat).
+    - (* a call: the call-site hypothesis *)
+      subst body. rw app_nil_r in ec.
+      refine (trans (sndS (sndS (sndS hh)) _ _ _ _ _ _ _ ec hl ha (args_in_of _ _ _ _ hv hsat hargs')
+                       (args_abs_of _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs ha hsat hargs')) _).
+      have hi : k + nloc + nfix - 1 - (k + nloc + nfix - 1 - i) = i.
+      { move: hfv. rw /is_fixvar. move/andP => [/Nat.leb_le h1 /Nat.ltb_lt h2]. lia. }
+      rw hi. reflexivity.
+  Qed.
+
+  (** *** The call site of a branch
+
+      The kernel's handler [branch_call] meets the call-site hypothesis of
+      [AbsHyps] whenever its calls denote what they replace given that their
+      arguments are related ([StkRel]) and the arguments of the replacement
+      are in their domains: the fixed arguments are variables, the recursive
+      argument [y b̄] is a variable applied to arguments of the replacement,
+      the index arguments are forced by [b̄] ([abstract_inj] and the canonical
+      preimage [unabs]), and the remaining arguments are arguments of the
+      replacement. *)
+  Lemma branch_call_site v nloc nfix nB nfixed nrest nidx nidxs ihs BaseRel
+    (hbase_ext : forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
+       BaseRel Bo Ba -> BaseRel Bo' Ba')
+    (hbase_loc : forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (#|ihs| + i) ≡ Bo i)
+    (hbase_out : forall Bo Ba, BaseRel Bo Ba -> forall i, nloc + nfix <= i -> Ba (i - nfix + #|ihs|) ≡ Bo i) :
+    ihs_ok ihs ->
+    (forall k k' stk r Eo Ea so,
+       FixShape.branch_call nB nfixed nrest nidx nidxs ihs k k' stk = Some r ->
+       AgreeE BaseRel k Eo Ea -> StkRel g v Eo Ea so stk -> ArgsIn g v Ea (spine_annots r) ->
+       interp g v Ea r ≡ interp g v Eo (mkApps (tRel (k + nloc + nfix - 1 - k')) so)) ->
+    AbsHyps v nloc nfix #|ihs| (FixShape.branch_call nB nfixed nrest nidx nidxs ihs) BaseRel.
+  Proof.
+    intros hok hsem.
+    have hass : Forall (fun e => Forall (fun d => d.(decl_body) = None) e.(FixShape.ih_tele)) ihs.
+    { apply Forall_forall. intros e he. destruct (In_nth_error _ _ he) as [q hq]. exact (proj1 (hok q e hq)). }
+    have hcs := branch_call_syn nloc nfix nB nfixed nrest nidx nidxs ihs hass.
+    split; [exact hbase_ext|split; [exact hbase_loc|split; [exact hbase_out|]]].
+    intros k k' stk r so Eo Ea hc hso ha hin hbox.
+    refine (hsem k k' stk r Eo Ea so hc ha (stkrel_of _ _ _ _ _ _ _ _ _ _ _ hso _) hin).
+    intros p ao aa hpo hpa.
+    (* the shape of the call *)
+    destruct (branch_call_spec _ _ _ _ _ _ _ _ _ _ hc) as [hlen [hfx [recarg [jj [bargs [hr [ea [hjj hf]]]]]]]].
+    destruct (find_ih_spec _ _ _ _ _ _ _ _ _ _ _ hf)
+      as [q [e [hq [_ [hpos [hdef [hlb [hidx [_ [_ er]]]]]]]]]].
+    rw Nat.sub_0_r in hq. have hql := nth_error_Some_length hq.
+    destruct (hok q e hq) as [hte [xs hxs]].
+    set (N1 := nfixed + nth k' nidxs 0) in *.
+    set (L := k + #|ihs| - q) in *.
+    set (SP := app_spine (lift_context L 0 (FixShape.ih_tele e)) (FixShape.ih_sort e)
+                 (lift L #|FixShape.ih_tele e| (FixShape.ih_body e)) (map aa_arg bargs)) in *.
+    have hSP : map aa_arg SP = map aa_arg bargs.
+    { apply app_spine_args; [exact (lift_context_assumptions _ _ _ hte)|rw length_map lift_context_length //]. }
+    have hSPl : #|SP| = #|bargs| by (rw -(length_map aa_arg SP) hSP length_map //).
+    have hsp : spine_annots r = SP ++ skipn (N1 + 1) stk by (rw er spine_annots_mkApps //).
+    (* the arguments of the replacement denote what their preimages do *)
+    assert (hb : forall t a b, nth_error (SP ++ skipn (N1 + 1) stk) t = Some a ->
+               FixShape.abstract nloc nfix #|ihs| (FixShape.branch_call nB nfixed nrest nidx nidxs ihs) k [] b =
+                 Some a.(aa_arg) -> interp g v Ea a.(aa_arg) ≡ interp g v Eo b).
+    { intros t a b ht eb. rw -hsp in ht. destruct (All_nth_error _ _ _ _ _ hbox ht) as [h]. exact (h b eb). }
+    assert (hbarg : forall t a b, nth_error bargs t = Some a ->
+               FixShape.abstract nloc nfix #|ihs| (FixShape.branch_call nB nfixed nrest nidx nidxs ihs) k [] b =
+                 Some a.(aa_arg) -> interp g v Ea a.(aa_arg) ≡ interp g v Eo b).
+    { intros t a b ht eb.
+      have hm : nth_error (map aa_arg SP) t = Some a.(aa_arg) by rw hSP nth_error_map ht //.
+      rw nth_error_map in hm. destruct (nth_error SP t) as [a'|] eqn:ha'; cbn in hm; [|discriminate].
+      injection hm as hm. rw -hm in eb |- *. apply (hb t a' b); [|exact eb].
+      rw nth_error_app1 //. exact (nth_error_Some_length ha'). }
+    (* the recursive argument of the original call *)
+    destruct (All2_nth_error_Some_r _ _ hso hr) as [ao_r [hro har]].
+    have har' := proj2 (proj2 (proj2 (proj2 (proj2 har)))). rw ea in har'.
+    destruct (abs_spine_inv _ _ _ _ (cs_head _ _ _ _ _ hcs) _ _ _ _ har' (or_intror (proj1 hjj)))
+      as [i [bo [eao [hfi [evi hbo]]]]].
+    have hstb : StkRel g v Eo Ea bo bargs.
+    { apply (stkrel_of _ _ _ _ _ _ _ _ _ _ _ hbo). intros t ao' aa' h1 h2.
+      exact (hbarg t aa' _ h2 (proj2 (proj2 (proj2 (proj2 (proj2 (All2_nth_error _ _ _ hbo h1 h2))))))). }
+    have habs := proj2 (proj2 (proj2 (proj2 (proj2 (All2_nth_error _ _ _ hso hpo hpa))))).
+    have hcase : p < nfixed \/ (nfixed <= p < N1) \/ p = N1 \/ N1 < p by lia.
+    destruct hcase as [hp|[hp|[hp|hp]]].
+    - (* a fixed argument: a variable *)
+      destruct (hfx p hp) as [a [ha' ea']]. rw hpa in ha'. injection ha' as <-.
+      rw ea' in habs.
+      have hj : k + #|ihs| <= k + #|ihs| + nB + nrest + nidx + nfixed - p by lia.
+      destruct (abs_rel_inv _ _ _ _ (cs_head _ _ _ _ _ hcs) _ _ _ habs (or_intror hj)) as [i' [-> [hfi' ev]]].
+      rw ea' -ev. exact (agree_var g v nloc nfix #|ihs| BaseRel hbase_loc hbase_out k Eo Ea i' ha hfi').
+    - (* an index argument: forced by the arguments of the recursive argument *)
+      have hix : nth_error (map aa_arg (firstn (nth k' nidxs 0) (skipn nfixed stk))) (p - nfixed) = Some aa.(aa_arg).
+      { rw nth_error_map nth_error_firstn_lt; [lia|]. rw nth_error_skipn.
+        replace (nfixed + (p - nfixed)) with p by lia. rw hpa //. }
+      rw hidx hxs !nth_error_map in hix.
+      destruct (nth_error xs (p - nfixed)) as [y|]; cbn in hix; [|discriminate]. injection hix as hix.
+      set (n := #|FixShape.ih_tele e|) in *.
+      set (s := List.rev (map aa_arg bo)). set (s' := List.rev (map aa_arg bargs)).
+      have hsl : #|s| = n by (rw /s List.length_rev length_map (All2_length hbo) hlb //).
+      set (w := lift (k + FixShape.ih_pos e + 1) n y).
+      have ew : aa.(aa_arg) = subst s' 0 (lift #|ihs| (#|s| + k) w).
+      { rw -hix /w hsl simpl_lift; try lia. rw simpl_lift; try lia. f_equal. f_equal. lia. }
+      have hss : All2 (fun a a' => FixShape.abstract nloc nfix #|ihs|
+                         (FixShape.branch_call nB nfixed nrest nidx nidxs ihs) k [] a = Some a') s s'.
+      { apply All2_rev. apply All2_map. eapply All2_impl; [exact hbo|]. intros x x' hx.
+        exact (proj2 (proj2 (proj2 (proj2 (proj2 hx))))). }
+      have hc' := abstract_subst_clean _ _ _ _ _ (cs_short _ _ _ _ _ hcs) (cs_app _ _ _ _ _ hcs)
+                    (cs_lift _ _ _ _ _ hcs) k s s' hss w.
+      rw -ew in hc'.
+      have he := abstract_inj _ _ _ _ (cs_head _ _ _ _ _ hcs) (cs_inj _ _ _ _ _ hcs) _ _ _ _ _ habs hc' eq_refl.
+      assert (hoc : interp g v Eo ao.(aa_arg) ≡ interp g v Eo (subst s 0 (unabs nloc nfix (#|s| + k) w))).
+      { refine (trans (sym (interp_erase _ _ _ _)) _). rw he. exact (interp_erase _ _ _ _). }
+      refine (trans _ (sym hoc)). rw ew.
+      refine (trans (interp_subst_list _ _ _ _ _) (sym (trans (interp_subst_list _ _ _ _ _) _))).
+      assert (hvals : map (interp g v Ea) s' ≡ map (interp g v Eo) s).
+      { apply map_interp_All2. apply All2_rev. apply All2_map.
+        eapply All2_impl; [exact hstb|]. intros x x' [_ hx]. exact hx. }
+      have hsl' : #|s'| = #|s| by (rw /s' List.length_rev length_map hlb hsl //).
+      rw hsl'. apply sym.
+      exact (abstract_nocall_sem g v nloc nfix #|ihs| BaseRel hbase_ext hbase_loc hbase_out (#|s| + k) []
+               (unabs nloc nfix (#|s| + k) w) _ _ _ [] (abstract_unabs _ _ _ _ _ _ _)
+               (agree_ctx _ hbase_ext _ _ _ #|s| _ _ hvals ha) All2_nil).
+    - (* the recursive argument: a variable applied to arguments of the replacement *)
+      subst p. rw hpa in hr. injection hr as <-. rw hro in hpo. injection hpo as <-.
+      rw ea eao. refine (mkApps_rel g v Eo Ea _ _ _ _ _ hstb).
+      rw -evi. exact (agree_var g v nloc nfix #|ihs| BaseRel hbase_loc hbase_out k Eo Ea i ha hfi).
+    - (* a remaining argument: an argument of the replacement *)
+      apply (hb (#|SP| + (p - (N1 + 1))) aa _); [|exact habs].
+      rw nth_error_app2; [lia|]. replace (#|SP| + (p - (N1 + 1)) - #|SP|) with (p - (N1 + 1)) by lia.
+      rw nth_error_skipn. replace (N1 + 1 + (p - (N1 + 1))) with p by lia. exact hpa.
+  Qed.
 
   (** *** Peeling abstractions *)
 
