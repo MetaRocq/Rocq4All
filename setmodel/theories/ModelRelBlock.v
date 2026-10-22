@@ -1375,7 +1375,7 @@ Lemma ro_sndT :
      Pcm (Σa, mdecl.(ind_universes)) gT Γ pb t u A).
 Proof.
   apply (arities_rec_sound univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
-    (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _))).
+    (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _))).
   intros u v j idecl args _ _ _ _ _. apply sub_oneS_in_univ.
   intros x hx. apply ZFincomp in hx. apply in_oneS. exact (sndS hx).
 Qed.
@@ -1493,7 +1493,7 @@ Lemma ro_sndL :
   (forall Γ pb t u A, cumulSpec0 typing (Σa, mdecl.(ind_universes)) Γ pb t u A ->
      Pcm (Σa, mdecl.(ind_universes)) (gAr rest kn mdecl L) Γ pb t u A).
 Proof. exact (arities_rec_sound univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
-  (fix_blocks_of_relaxed (_, _) _ (em_supported _ hma) (kernel_fix_checks_ok _)) ro_hX). Qed.
+  (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _)) ro_hX). Qed.
 
 Lemma ro_hag' R : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) (gAr rest kn mdecl R).
 Proof.

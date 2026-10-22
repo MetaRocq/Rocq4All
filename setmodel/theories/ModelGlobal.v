@@ -870,14 +870,12 @@ Proof.
 Qed.
 
 (** The blocks of fixpoints that pass the kernel's checks on
-    recursor-shaped blocks and are not large eliminations of recursive
-    families of propositions: they are solved by [fix_ok_block], with the
+    recursor-shaped blocks: they are solved by [fix_ok_block], with the
     block hypotheses of [block_hyps_of]. *)
 Definition fix_blocks {cf : checker_flags} (Σ : global_env_ext) (g : genv) : Type :=
   forall Γ mfix, fix_prems Σ g Γ mfix ->
     (forall obs (bf : block_facts Σ mfix obs),
-       fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-       fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)).
+       fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)).
 
 Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
   env_model Σ -> wf Σ0 -> Σ0.(universes) = Σ.(universes) ->
@@ -916,14 +914,14 @@ Proof.
     exact h.
   - intros Γ mfix hp. have hh := hfb Γ mfix hp.
     apply (fix_ok_block (Σ, φ) _ (genv_of_ok _)); [| | | | | | | |exact hp|
-      intros obs bf; destruct (hh obs bf) as [fc hacc];
+      intros obs bf;
       exact (block_hyps_of (Σ, φ) _ (genv_of_ok _) (em_closed _ hm) (em_uniq _ hm) (em_recarg _ hm)
                (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
                   match em_indices Σ φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
                   | box h => h end)
                (fun ind mdecl idecl u v args x hd hinf hx =>
                   match em_sub _ hm ind mdecl idecl u v args x hd hinf hx with box h => fstS h end)
-               (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
+               (em_idxcl _ hm) Γ mfix obs bf hp (hh obs bf))].
     * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
     * exact (em_closed _ hm).
     * intros. destruct (em_branch _ hm ind k mdecl idecl u v pv cv ltac:(assumption)) as [h]. exact h.
@@ -942,45 +940,11 @@ Proof.
 Qed.
 
 
-(** ** Fixpoints over [Finite] blocks
+(** ** Fixpoints
 
-    The specification excludes [Finite] blocks only from [prop_block]: a
-    large elimination of a recursive family of propositions is not covered.
-    In an environment of supported blocks every block of fixpoints thus
-    passes [fix_large_elim], since the block it recurses on is [Finite]
-    ([wf_fixpoint]), hence a variant, which has no recursive argument, or a
-    block in [Type].  With the kernel's checks K7 and K8
-    ([kernel_fix_checks_ok]) it is then solved ([fix_blocks_relaxed]). *)
-
-(** Every block of fixpoints of an environment of supported blocks passes
-    [fix_large_elim]. *)
-Lemma fix_large_elim_supported {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs
-  (bf : block_facts Σ mfix obs) :
-  only_supported Σ.1 -> fix_prems Σ g Γ mfix ->
-  fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
-Proof.
-  intros hsup hp k sh hsh _.
-  have hrk := wf_fixpoint_shapes _ _ _ _ _ hp.2.2.2.2.1 (bf_map _ _ _ bf) hsh.
-  rw (bf_kn_eq _ _ _ bf _ _ hsh) /check_recursivity_kind (bf_lookup _ _ _ bf) in hrk.
-  apply andb_prop in hrk as [hfin _].
-  have hin := PCUICFixShapeInst.lookup_env_In _ _ _ (bf_lookup _ _ _ bf).
-  have hs := proj1 (Forall_forall _ _) hsup _ hin. cbn in hs.
-  destruct (forallb (fun idecl => negb (Sort.is_propositional idecl.(ind_sort)))
-              (bf_mdecl _ _ _ bf).(ind_bodies)) eqn:hrel.
-  - left. intros j idecl hj. have h := proj1 (forallb_forall _ _) hrel _ (nth_error_In _ _ hj).
-    now destruct (Sort.is_propositional (ind_sort idecl)).
-  - right. intros j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hdec hm.
-    destruct hs as [hv|[[hnf _]|hr]].
-    + eapply Forall_forall in hv; [|exact (nth_error_In _ _ hj)].
-      eapply Forall_forall in hv; [|exact (nth_error_In _ _ hc)].
-      destruct hv as [hv _]. eapply Forall_forall in hv; [|exact (nth_error_In _ _ hq)].
-      have h := decompose_prods_noocc _ _ _ _ _ _ (proj1 hv) hdec. cbn in h.
-      rw hm eqb_refl in h. discriminate.
-    + apply hnf. destruct (ind_finite (bf_mdecl _ _ _ bf)); [reflexivity|discriminate..].
-    + enough (e : forallb (fun idecl => negb (Sort.is_propositional idecl.(ind_sort)))
-                    (bf_mdecl _ _ _ bf).(ind_bodies) = true) by congruence.
-      apply forallb_forall. intros idecl0 hi. eapply Forall_forall in hr; [|exact hi]. now rw (proj1 hr).
-Qed.
+    Every block of fixpoints that passes the kernel's checks K7 and K8
+    ([kernel_fix_checks_ok]) is solved, whatever the block it recurses on
+    ([fix_blocks_of_checks]). *)
 
 (** K7 and K8 of the recursor-shaped blocks of an environment. *)
 Definition kernel_fix_checks (Σ : global_env) : Prop :=
@@ -1000,23 +964,14 @@ Proof.
   exact {| fc_idx := h7; fc_recpars := h8 |}.
 Qed.
 
-(** The blocks of fixpoints of an environment of supported blocks pass the
-    checks, given K7 and K8. *)
-Lemma fix_blocks_relaxed {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
-  only_supported Σ.1 -> kernel_fix_checks Σ.1 ->
-  forall Γ mfix, fix_prems Σ g Γ mfix ->
-  forall obs (bf : block_facts Σ mfix obs),
-    fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-    fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
+(** The blocks of fixpoints pass the checks, given K7 and K8. *)
+Lemma fix_blocks_of_checks {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
+  kernel_fix_checks Σ.1 -> fix_blocks Σ g.
 Proof.
-  intros hsup hk Γ mfix hp obs bf. split; [|exact (fix_large_elim_supported Σ g Γ mfix obs bf hsup hp)].
+  intros hk Γ mfix hp obs bf.
   destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
-
-Lemma fix_blocks_of_relaxed {cf : checker_flags} (Σ : global_env_ext) (g : genv) :
-  only_supported Σ.1 -> kernel_fix_checks Σ.1 -> fix_blocks Σ g.
-Proof. exact (fix_blocks_relaxed Σ g). Qed.
 
 (** Soundness, given K7 and K8; the kernel checks them
     ([kernel_fix_checks_ok]), hence [sound_in]. *)
@@ -1027,7 +982,7 @@ Lemma sound_in_checked {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_e
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof.
   intros hm wf0 e hk.
-  exact (sound_in_fix Σ φ Σ0 hm wf0 e (fix_blocks_of_relaxed (Σ, φ) _ (em_supported _ hm) hk)).
+  exact (sound_in_fix Σ φ Σ0 hm wf0 e (fix_blocks_of_checks (Σ, φ) _ hk)).
 Qed.
 
 Lemma sound_in {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) :
@@ -1061,7 +1016,7 @@ Lemma rec_block_lets kn m i idecl : prop_block kn m \/ rel_block kn m ->
   Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                          cdecl.(cstr_args)) idecl.(ind_ctors).
 Proof.
-  intros [[_ h]|h] hn; eapply Forall_forall in h; try exact (nth_error_In _ _ hn).
+  intros [h|h] hn; eapply Forall_forall in h; try exact (nth_error_In _ _ hn).
   - exact (proj2 h).
   - eapply Forall_impl; [exact (proj2 (proj2 h))|]. intros cdecl [hl _]. exact hl.
 Qed.
@@ -1072,9 +1027,8 @@ Lemma prop_block_body kn m i idecl : prop_block kn m ->
   Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                          cdecl.(cstr_args)) idecl.(ind_ctors).
 Proof.
-  intros [_ h] hn. eapply Forall_forall in h; [|exact (nth_error_In _ _ hn)].
+  intros h hn. eapply Forall_forall in h; [|exact (nth_error_In _ _ hn)].
   destruct h as [h1 h2]. now split.
-
 Qed.
 
 (** The block's own global interpretation agrees with the one before it on
@@ -2033,11 +1987,11 @@ Proof.
          have hs' := rec_step_agree _ _ _ kn' m u v P hra (declared_name_In _ _ _ hdm') hcl hs.
          rw (hgi {| inductive_mind := kn'; inductive_ind := j |} u v a hne) in hx.
          destruct (em_rec _ IH kn' m u v P hdm' hu hs' j a x hx) as [h]. exact h.
-    * intros obs bf. destruct (hh obs bf) as [fc hacc].
+    * intros obs bf.
       refine (block_hyps_of (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi)
                 (em_closed _ hma) (em_uniq _ hma) (em_recarg _ hma) _
                 (fun ind m idecl u v args x hd hinf hx => fstS (hsubA ind m idecl u v args x hd hinf hx))
-                (em_idxcl _ hma) Γ mfix obs bf hp fc hacc).
+                (em_idxcl _ hma) Γ mfix obs bf hp (hh obs bf)).
       (* the indices of the values: the block's arities have no values, the others are the
          environment's *)
       intros ind m idecl u v args x hd hinf hu hv hx.
