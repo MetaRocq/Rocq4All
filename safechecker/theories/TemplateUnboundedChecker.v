@@ -68,6 +68,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 Definition infer_template_annotations_unbounded Γ (hwΓ : ∥ wf_local Σ Γ ∥) raw :
     partial (inferred_term (Σ := Σ) Γ raw) :=

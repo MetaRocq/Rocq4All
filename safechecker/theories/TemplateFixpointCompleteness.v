@@ -244,24 +244,8 @@ Definition annotation_recursive_compatibility : Type :=
     All2 definition_readback raw (map translate_definition out) ->
     guard kind Σ Γ ds -> recursive_wellformed kind ds ->
     guard kind Σ Γ' out * recursive_wellformed kind out) *
-  (forall (settings : validation_settings Σ) Γ raw ds,
-    All2 definition_readback raw (map translate_definition ds) ->
-    guard Fix Σ Γ ds ->
-    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ ds) ∥ ->
-    eventually (fun fuel => forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
-      ∥ conv_ctx Σ Γ' Γ ∥ ->
-      ∥ All2 definition_readback raw (map translate_definition out) ∥ ->
-      ∥ cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
-          (compare_sort Σ Conv) Γ' ds out ∥ ->
-      guard Fix Σ Γ' out ->
-      exists result, validate_obligations (sq settings.(validation_environment))
-        (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
-        (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
-        (obligation_validator (sq settings.(validation_environment))
-          (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
-          (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
-          settings.(validation_guard)) Γ' hw (FixShape.fix_obligation_list Σ out)
-        = Some result)).
+  (forall guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds},
+    obligation_revalidation Σ guards).
 
 Theorem uniform_reconstruction_Recursive
     (compatible : annotation_recursive_compatibility) kind Γ (hwΓ : ∥ wf_local Σ Γ ∥)
@@ -288,9 +272,7 @@ Proof.
   destruct (recover_recursive_bodies_complete Γ (fix_context ds) raw ds hwRecursive inputs)
     as [body_bound body_ready].
   (* the reconstructed block's obligations, for a fixpoint *)
-  pose (settings := {| validation_environment := wfΣ; validation_injectivity := hInj;
-    validation_normalization := hNorm; validation_comparison_injectivity := hComparison;
-    validation_normalizer := normalize; validation_guard := guards |}).
+
   assert (obligation_ready : eventually (fun fuel => kind = Fix ->
     forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
       ∥ conv_ctx Σ Γ' Γ ∥ ->
@@ -303,7 +285,7 @@ Proof.
           normalize guards) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
   { destruct kind; [|exists 0; intros; discriminate].
     cbn in typed.
-    destruct (compatible.2 settings Γ raw ds readback sourceGuard
+    destruct (compatible.2 guards wfΣ hInj hNorm hComparison normalize Γ raw ds readback sourceGuard
       (map_squash (fun h => (inversion_tFix h).π2.2.2.2.2.2.2) typed))
       as [obligation_bound obligation_success].
     exists obligation_bound. intros fuel enough _.

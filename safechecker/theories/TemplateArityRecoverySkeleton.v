@@ -25,6 +25,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (guard_annotations : @GuardCheckerCorrect cf).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 Theorem check_body_shape_skeleton_complete params indices raw
     (read_indices : raw.(Ast.Env.ind_indices) = trans_local indices)

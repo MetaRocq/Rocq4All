@@ -14,7 +14,7 @@ From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirec
   TemplateRecursiveTyping TemplateAnnotationSearch TemplateAnnotationCompleteness
   TemplateMetadataCompleteness TemplateElaborationCompleteness TemplateCaseCompleteness
   TemplateFixpointCompleteness TemplateRecoverySkeleton TemplateRecoveryRecursiveSkeleton
-  PCUICPositivitySkeleton PCUICGuardAnnotationInterface PCUICStructuralGuardTests.
+  PCUICPositivitySkeleton PCUICGuardAnnotationInterface.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From Equations Require Import Equations.
@@ -64,8 +64,26 @@ Proof.
     as [body_bound body_ready].
   destruct (eventually_all _ ds type_shapes) as [type_shape_bound type_shape_ready].
   destruct (eventually_all _ ds body_shapes) as [body_shape_bound body_shape_ready].
-  exists (S (Nat.max (Nat.max type_bound body_bound)
-    (Nat.max type_shape_bound body_shape_bound))).
+  (* the reconstructed block's obligations, for a fixpoint *)
+  assert (obligation_ready : eventually (fun fuel => kind = Fix ->
+    forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
+      ∥ conv_ctx Σ Γ' Γ ∥ ->
+      ∥ All2 definition_readback (map trans_definition ds) (map translate_definition out) ∥ ->
+      ∥ cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+          (compare_sort Σ Conv) Γ' ds out ∥ ->
+      guard Fix Σ Γ' out ->
+      exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+        normalize (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+          normalize guards) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
+  { destruct kind; [|exists 0; intros; discriminate].
+    destruct (settings.(validation_obligations) wfΣ hInj hNorm hComparison normalize Γ (map trans_definition ds) ds readback sourceGuard
+      (map_squash (fun h => (inversion_tFix (wfΣ := wfΣ) h).π2.2.2.2.2.2.2) typed))
+      as [obligation_bound obligation_success].
+    exists obligation_bound. intros fuel enough _.
+    exact (obligation_success fuel enough). }
+  destruct obligation_ready as [obligation_bound obligation_success].
+  exists (S (Nat.max (Nat.max (Nat.max type_bound body_bound)
+    (Nat.max type_shape_bound body_shape_bound)) obligation_bound)).
   intros fuel enough Γ' contexts hwΓ'. destruct fuel as [|fuel]; [lia|].
   (* the reference derivation is transported along the recovered context
      conversion, so what it yields is propositional *)
@@ -165,9 +183,10 @@ Proof.
   all: eapply from_some_complete; [exact lookup'|]; intro selected_lookup.
   all: cbn [recursive_wellformed] in newChecked.
   all: eapply when_verified_complete; [exact newChecked|]; intro checked.
-  (* a fixpoint's obligations are validated too; [laws] is refuted by the
-     recursor-shaped guard ([guard_annotation_laws_fail]) *)
-  1: exfalso; exact (guard_annotation_laws_fail laws).
+  (* a fixpoint's obligations are validated too ([validation_obligations]) *)
+  1: destruct (answers (obligation_success fuel ltac:(lia) eq_refl Γ' out hwΓ' contexts readOut
+       blockComparison newGuard)) as [checkedObs acceptedObs].
+  1: rw acceptedObs.
   all: eexists; split; [reflexivity|].
   all: pose proof (blk := blockComparison); destruct blk as [blockComparison0].
   all: pose proof (nb := newBodiesAt); destruct nb as [newBodies0].
@@ -175,8 +194,13 @@ Proof.
   all: pose proof (ctx := hwΓ'); destruct ctx as [hwΓ'0].
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
+  1: pose proof (co := checkedObs); destruct co as [newObligations].
+  1: rw -(guard_obligations_spec Σ out) in newObligations.
+  1: pose proof (ts := typedSource); destruct ts as [typedSource1].
+  1: destruct (inversion_tFix (wfΣ := wfΣ) typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.
-  eapply cumul_CoFix; eassumption.
+  - eapply cumul_Fix; eassumption.
+  - eapply cumul_CoFix; eassumption.
 Qed.
 
 Lemma uniform_recursive_skeleton_children_raw Γ (hwΓ : wf_local Σ Γ) kind ds n

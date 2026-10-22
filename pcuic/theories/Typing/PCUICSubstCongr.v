@@ -890,11 +890,11 @@ Proof using All.
       (* the recorded sort is untouched by the substitution, and the
          congruence now COMPARES it *)
       * reflexivity.
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|mismatch_absurd].
       intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
       exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht,
              type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hs).
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs); [|mismatch_absurd].
       intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
       exact (cs_prime h ht, cs_prime h hs).
 

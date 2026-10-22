@@ -4,6 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
   PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
+From MetaRocq.PCUIC Require PCUICGuardCorrectProofs.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelAbsTyped.
 
@@ -945,12 +946,15 @@ Qed.
 Section Prems.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
 
-  (** A guarded block is recursor-shaped. *)
-  Lemma fix_guard_obligations Γ mfix :
-    fix_guard Σ Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
+  (** A block whose obligations are typed is recursor-shaped: the guard
+      accepts its skeleton, and its annotations pass the check, as
+      otherwise its obligation would be [annotation_mismatch], which no
+      derivation types. *)
+  Lemma fix_prems_obligations_real Γ mfix :
+    fix_prems Σ g Γ mfix -> ∑ obs, FixShape.fix_obligations Σ mfix = Some obs.
   Proof.
-    intros h. apply (Guard.guard_spec Fix Σ Γ mfix) in h. revert h. unfold GuardDef.structural_guard.
-    destruct (FixShape.fix_obligations Σ.1 mfix) as [obs|] eqn:e; [intros _; exists obs; exact e|intros h; discriminate].
+    intros (_ & _ & _ & _ & _ & hobs).
+    exact (PCUICGuardCorrectProofs.typed_obligations_real Σ Γ mfix (fun ob h => (tpx_tp Σ g h.1).1) hobs).
   Qed.
 
   (** The premises of [type_Fix] on the obligations of a recursor-shaped
@@ -1078,7 +1082,7 @@ Theorem fix_ok_prop_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) 
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh. destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs ho].
+  intros hp hh. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs ho].
   have bf := fix_obligations_facts _ _ _ ho.
   destruct (hh obs bf) as [bh hprop].
   set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).

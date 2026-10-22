@@ -11,19 +11,23 @@
     applied, as in [Acc].  A deep match, a [let] or a call on the argument
     itself are rejected, as are a definition whose type is not a product over
     the inductive and every cofixpoint, and a match at another universe
-    instance than the type of its scrutinee, or with a propositional return
-    type for a non-propositional definition, a call at other indices than
-    those of its recursive argument, and a call whose applications are
-    propositional against the types.  So are a definition whose products
-    are not all propositional or all informative as its result, a block
-    mixing propositional and informative definitions or recursing at
-    different universe instances, parameters mentioning the indices, index
-    binders of other types than the indices, and a call at another
-    non-uniform parameter than that of its recursive argument.  A
-    parameter at which the constructors are not recursive is taken as an
-    index, as in [Acc] (the last section).
-    The other annotations are dummies:
-    the guard does not read them. *)
+    instance than the type of its scrutinee, a call at other indices than
+    those of its recursive argument, a block recursing at different
+    universe instances, parameters mentioning the indices, index binders of
+    other types than the indices, and a call at another non-uniform
+    parameter than that of its recursive argument.  A parameter at which
+    the constructors are not recursive is taken as an index, as in [Acc]
+    (the last section).
+
+    The guard reads no sort annotation: it runs on the annotation skeleton
+    of the block.  A match with a propositional return type for a
+    non-propositional definition, a call whose applications are
+    propositional against the types, a definition whose products are not
+    all propositional or all informative as its result, and a block mixing
+    propositional and informative definitions are accepted by the guard,
+    and their obligation is [annotation_mismatch] ([mismatch]), which no
+    derivation satisfies, so [type_Fix] rejects them.
+    The other annotations are dummies. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -210,6 +214,12 @@ Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 Definition decides b mfix :=
   if guard_dec b (empty_ext g_env) [] mfix then true else false.
 
+(** The annotations of a block the guard accepts fail the check of the
+    obligations: its obligation is [annotation_mismatch], which no
+    derivation satisfies, so [type_Fix] rejects it. *)
+Definition mismatch mfix :=
+  match FixShape.fix_obligations g_env mfix with None => true | Some _ => false end.
+
 (** ** Accepted *)
 
 (** [f n := match n with O => O | S m => f m end].  In the branch [m] is
@@ -325,7 +335,9 @@ Proof. vm_compute. reflexivity. Qed.
     informative motive. *)
 Definition rect_mixed := fix_rect sProp g_sort
   (lam (lam (case_nat (tRel 0) (app (app (tRel 3) (tRel 2)) (tRel 0))))).
-Example guard_rejects_mixed_products : accepts Fix rect_mixed = false.
+Example guard_accepts_mixed_products : accepts Fix rect_mixed = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_reject_mixed_products : mismatch rect_mixed = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** A block of a definition into a type and one into a proposition, each
@@ -337,7 +349,9 @@ Proof. vm_compute. reflexivity. Qed.
 Definition mixed_block :=
   [def_nat g_sort (lam (case_nat (tRel 0) (app (tRel 3) (tRel 0))));
    def_nat sProp (lam (case_nat_s sProp (tRel 0) (app_s sProp (tRel 2) (tRel 0))))].
-Example guard_rejects_mixed_block : accepts Fix mixed_block = false.
+Example guard_accepts_mixed_block : accepts Fix mixed_block = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_reject_mixed_block : mismatch mixed_block = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** A block whose definitions recurse on [nat] at different universe
@@ -377,7 +391,9 @@ Proof. vm_compute. reflexivity. Qed.
     while the result type [nat] of the definition is not. *)
 Definition propositional_call :=
   fix1 0 (lam (case_nat (tRel 0) (tApp g_name g_sort sProp g_dummy g_dummy (tRel 2) (tRel 0)))).
-Example guard_rejects_propositional_call : accepts Fix propositional_call = false.
+Example guard_accepts_propositional_call : accepts Fix propositional_call = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_reject_propositional_call : mismatch propositional_call = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** [functional] with the application [h O] annotated propositional, while
@@ -385,7 +401,9 @@ Proof. vm_compute. reflexivity. Qed.
 Definition propositional_argument :=
   fix_acc 0 (lam (case_acc (tRel 0)
     (app (tRel 2) (tApp g_name g_sort sProp g_dummy g_dummy (tRel 0) zero)))).
-Example guard_rejects_propositional_argument : accepts Fix propositional_argument = false.
+Example guard_accepts_propositional_argument : accepts Fix propositional_argument = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_reject_propositional_argument : mismatch propositional_argument = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** [f n m := match m with S p => f p m end] with [rarg = 0]: the match is on
@@ -424,7 +442,9 @@ Definition propositional_match :=
   fix1 0 (lam (case_nat_at {| pparams := []; pindices := []; psort := sProp; puinst := g_inst;
                               pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |}
                  (tRel 0) (app (tRel 2) (tRel 0)))).
-Example guard_rejects_propositional_match : accepts Fix propositional_match = false.
+Example guard_accepts_propositional_match : accepts Fix propositional_match = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_reject_propositional_match : mismatch propositional_match = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** The type of the definition is not a product over the inductive. *)
@@ -591,28 +611,17 @@ Example accn_obligation :
          "∀ n : nat, ∀ A : AccN n, ∀ f : ∀ n0 : nat, ∀ l : le S n0 n, AccN n0, ∀ f0 : ∀ n0 : nat, ∀ l : le S n0 n, nat, (fun A0 : AccN n => nat) (AccN_intro n f)")].
 Proof. vm_compute. reflexivity. Qed.
 
-(** ** The guard is not invariant under annotation reconstruction
+(** ** The guard is invariant under annotation reconstruction
 
     [structural] and [propositional_call] differ only in the annotations of
-    an application, which [skeleton_def] erases, and the guard accepts the
-    first and rejects the second.  So the recursor-shaped guard refutes
-    [GuardCheckerCorrect] ([guard_term_reannotation]), which the
-    safechecker's annotation recovery completeness proofs take as a
-    hypothesis: for this guard, those results hold vacuously. *)
-From MetaRocq.PCUIC Require Import PCUICTyping PCUICAnnotationSkeleton PCUICGuardCondition
-  PCUICGuardCorrectProofs.
+    an application, which [skeleton_def] erases: the guard accepts both, and
+    the obligations reject the second.  [PCUICGuardCondition.v] proves the
+    annotation laws [GuardCheckerCorrect] in general. *)
+From MetaRocq.PCUIC Require Import PCUICAnnotationSkeleton.
 
-Lemma structural_skeleton : map skeleton_def structural = map skeleton_def propositional_call.
+Example structural_skeleton : map skeleton_def structural = map skeleton_def propositional_call.
 Proof. vm_compute. reflexivity. Qed.
-
-Lemma guard_annotation_laws_fail {cf : checker_flags} : GuardCheckerCorrect -> False.
-Proof.
-  intros laws.
-  pose (Σ := (g_env, Monomorphic_ctx) : global_env_ext).
-  assert (h : guard Fix Σ [] structural).
-  { apply guard_iff. exact guard_accepts_structural. }
-  apply (guard_term_reannotation Fix Σ [] structural propositional_call structural_skeleton) in h.
-  apply guard_iff in h. cbn [fst Σ] in h.
-  change (accepts Fix propositional_call = true) in h.
-  now rewrite guard_rejects_propositional_call in h.
-Qed.
+Example guard_accepts_skeleton : accepts Fix (map skeleton_def structural) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example obligations_skeleton : mismatch (map skeleton_def structural) = false.
+Proof. vm_compute. reflexivity. Qed.

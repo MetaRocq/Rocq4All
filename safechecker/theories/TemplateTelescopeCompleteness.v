@@ -431,11 +431,13 @@ Proof.
     exact compared0.
 Qed.
 
-Context (guard_annotations : @GuardCheckerCorrect cf).
+Context (guard_annotations : @GuardCheckerCorrect cf)
+  {revalidation : obligation_revalidation _ guards}.
 Local Definition settings : validation_settings Σ :=
   {| validation_environment := w; validation_injectivity := inj;
      validation_normalization := norm; validation_comparison_injectivity := comparison;
-     validation_normalizer := normalize; validation_guard := guards |}.
+     validation_normalizer := normalize; validation_guard := guards;
+     validation_obligations := revalidation |}.
 
 (** The bound comes solely from inference of the source arguments. Target
     telescope types, their annotations, and their certificates can vary at

@@ -873,10 +873,10 @@ Proof using All.
     + exact (wf_fixpoint_ui wffix).
     + exact (wf_fixpoint_ui wffix).
     + exact (mfix_uic cu cu' hcmp wfΓ hmfixt hmfixb).
-    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs); [|PCUICFixShapeInst.mismatch_absurd].
       intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si.
       exact (typing_subst_instance (wfΣ := wfΣ) cu ht, typing_subst_instance (wfΣ := wfΣ) cu hs).
-    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u' univs guard hobs).
+    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u' univs guard hobs); [|PCUICFixShapeInst.mismatch_absurd].
       intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si.
       exact (context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' ht),
              context_cumulativity_typing hctx w (typing_subst_instance (wfΣ := wfΣ) cu' hs)).
