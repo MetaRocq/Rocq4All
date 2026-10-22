@@ -160,8 +160,12 @@ Definition export_tests : list (string * string * string * string) :=
 
 Set Extraction Output Directory "extracted".
 (* [Driver.run_checker_sprop] and [Driver.run_checker_prop] (with [reprint],
-   [detect_dialect], [Driver.bisect_sprop] and [Driver.bisect_prop]) are the
+   [detect_dialect], [Driver.bisect_sprop] and [Driver.bisect_prop]), and
+   their [_lazy]/[_eager] variants (WP-V7, [--engine]), are the
    executable's entry points, [export_tests] the test generator's. *)
 Separate Extraction run_checker_sprop run_checker_prop ImportUnified.reprint
   ImportUnified.detect_dialect
-  bisect_sprop bisect_prop export_tests.
+  bisect_sprop bisect_prop
+  run_checker_sprop_lazy run_checker_prop_lazy run_checker_sprop_eager run_checker_prop_eager
+  bisect_sprop_lazy bisect_prop_lazy bisect_sprop_eager bisect_prop_eager
+  export_tests.

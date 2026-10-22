@@ -38,8 +38,11 @@
 # failure.  Time and peak memory come from /usr/bin/time when available.
 # The stack is raised: the translation of a Lean export recurses deeply
 # (natVal 100000 needs more than the default 8 MB).
+# R4A_ENGINE=lazy|eager runs every check with --engine=lazy|eager (WP-V7;
+# empty: the default engine, old).
 ulimit -s unlimited 2>/dev/null || true
 cd "$(dirname "$0")" || exit 3
+ENGINE_FLAG=${R4A_ENGINE:+--engine=$R4A_ENGINE}
 rm -rf tests && mkdir -p tests/out
 ./export_tests.exe tests > /dev/null || exit 3
 if [ -x /usr/bin/time ]; then TIME="/usr/bin/time -f %es,%MKB -o tests/out/time"; else TIME=; fi
@@ -54,7 +57,7 @@ flags_of() { for w in $1; do printf ' --%s' "$w"; done; }
 run() { # run NAME FLAGS INPUT OUTPUT: prints the verdict, time and memory
   rm -f tests/out/time "$4"
   # shellcheck disable=SC2046
-  verdict=$($TIME timeout "$LIMIT" ./checker.exe $(flags_of "$2") "$3" "$4" \
+  verdict=$($TIME timeout "$LIMIT" ./checker.exe $ENGINE_FLAG $(flags_of "$2") "$3" "$4" \
     < /dev/null 2> tests/out/stderr)
   code=$?
   if [ "$code" -eq 124 ]; then verdict=TIMEOUT
@@ -80,7 +83,7 @@ expect() { # expect NAME FLAGS VERDICT INPUT
 }
 
 reprint() { # reprint NAME INPUT OUTPUT: --reprint, exit code 0
-  if timeout "$LIMIT" ./checker.exe --reprint "$2" "$3" > /dev/null 2>&1; then :
+  if timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --reprint "$2" "$3" > /dev/null 2>&1; then :
   else fail "$1: --reprint failed"; fi
 }
 
@@ -154,7 +157,7 @@ if cmp -s fixtures/lean/Features.ndjson tests/out/Features.reprint; then
 fi
 identical reprint_Features_2 tests/out/Features.reprint
 identical reprint_add $add
-reprint_out=$(timeout "$LIMIT" ./checker.exe --reprint tests/out/no_meta.ndjson 2> /dev/null)
+reprint_out=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --reprint tests/out/no_meta.ndjson 2> /dev/null)
 code=$?
 printf '%-26s reprint    %s (%d)\n' reprint_no_meta "$reprint_out" "$code"
 [ "$code" -eq 2 ] || fail "--reprint of a file that does not parse: exit $code, expected 2"
@@ -163,13 +166,13 @@ printf '%-26s reprint    %s (%d)\n' reprint_no_meta "$reprint_out" "$code"
 while read -r name code verdict; do
   case "$name" in '#'*|'') continue ;; esac
   expect "$name" sprop "$verdict" "fixtures/lean/crafted/$name.ndjson"
-  timeout "$LIMIT" ./checker.exe "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
+  timeout "$LIMIT" ./checker.exe $ENGINE_FLAG "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
   got=$?
   [ "$got" -eq "$code" ] || fail "$name: exit code $got, expected $code"
 done < fixtures/lean/crafted/manifest
 
 # --bisect on a checker rejection: the ill-typed constant of bad_ill_typed.
-timeout "$LIMIT" ./checker.exe --bisect tests/bad_ill_typed.ndjson > /dev/null 2> tests/out/bisect
+timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --bisect tests/bad_ill_typed.ndjson > /dev/null 2> tests/out/bisect
 bisect=$(grep 'First failing declaration' tests/out/bisect)
 printf '%-26s bisect     %s\n' bad_ill_typed "$bisect"
 case "$bisect" in
@@ -178,7 +181,7 @@ case "$bisect" in
 esac
 
 # Out of stack: natVal 100000 at a 1 MB stack is DECLINED, not a crash.
-small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe \
+small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe $ENGINE_FLAG \
   fixtures/lean/crafted/natVal_100000.ndjson 2> /dev/null); echo " ($?)")
 small=$(echo $small)
 printf '%-26s stack 1MB  %s\n' natVal_100000 "$small"
@@ -191,7 +194,7 @@ esac
 for args in "" "--fuel 10 tests/add.ndjson" "--sprop --prop tests/add.ndjson" \
             "--rocq --lean tests/add.ndjson" "a b c"; do
   # shellcheck disable=SC2086
-  ./checker.exe $args > /dev/null 2>&1
+  ./checker.exe $ENGINE_FLAG $args > /dev/null 2>&1
   code=$?
   printf '%-26s usage      exit %d\n' "\"$args\"" "$code"
   [ "$code" -eq 3 ] || fail "usage error expected (3)"

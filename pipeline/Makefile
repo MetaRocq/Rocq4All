@@ -3,20 +3,22 @@
 # primitive integers, floats and strings).
 #
 #   make            extract Driver.v and build checker.exe and export_tests.exe
-#                   (needs safechecker and export built: `make safechecker` above)
+#                   (needs safechecker, export and lazy built: `make lazy` above)
 #   make test       write the quoted test environments to tests/*.ndjson with the
 #                   extracted printer, run the checker on them with the flags
 #                   and against the verdicts of tests/manifest, check that the
 #                   output is a fixpoint, run the negative tests, the Lean
 #                   fixtures and crafted exports (fixtures/lean), --reprint,
 #                   --bisect and the usage errors (run_tests.sh)
-#   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--reprint] INPUT [OUTPUT]
+#   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--engine=old|lazy|eager]
+#                 [--bisect] [--reprint] INPUT [OUTPUT]
 #                   check INPUT, a file of the rocq4all dialect of the
 #                   lean4export NDJSON format (../export/FORMAT.md) or a Lean
 #                   export (detected from the meta line), with
 #                   sprop_checker_flags (the default) or prop_checker_flags:
 #                   ACCEPT (exit 0, OUTPUT written if given), REJECT (1),
-#                   DECLINED or PARSE ERROR (2), usage (3); see main.ml
+#                   DECLINED or PARSE ERROR (2), usage (3); see main.ml.
+#                   R4A_ENGINE=lazy|eager make test: every check with --engine
 
 -include ../Makefile.conf
 
@@ -24,7 +26,8 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   RFLAGS := -R ../utils/theories MetaRocq.Utils -R ../common/theories MetaRocq.Common \
     -R ../pcuic/theories MetaRocq.PCUIC -R ../template-rocq/theories MetaRocq.Template \
     -R ../template-pcuic/theories MetaRocq.TemplatePCUIC \
-    -R ../safechecker/theories MetaRocq.SafeChecker -R ../export/theories MetaRocq.Export
+    -R ../safechecker/theories MetaRocq.SafeChecker -R ../export/theories MetaRocq.Export \
+    -R ../lazy/theories MetaRocq.Lazy -R ../lazy/il2 IL2
   OCAMLPATH := $(shell pwd)/../template-rocq/:$(OCAMLPATH)
   export OCAMLPATH
 endif
@@ -36,7 +39,8 @@ all: checker.exe export_tests.exe
 
 # The compiled libraries the extraction reads: when one of them is rebuilt,
 # Driver.v and Inputs.v are recompiled and the programs re-extracted.
-DEPS_VO := $(wildcard ../export/theories/*.vo ../safechecker/theories/*.vo)
+DEPS_VO := $(wildcard ../export/theories/*.vo ../safechecker/theories/*.vo \
+  ../lazy/theories/*.vo ../lazy/il2/*.vo)
 
 # Inputs.v runs the extraction of both programs into extracted/.
 extracted/.stamp: Driver.v Inputs.v $(DEPS_VO)
