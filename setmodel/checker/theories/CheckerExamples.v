@@ -98,15 +98,49 @@ Example not_False_ok : check_prop q_not_False.1 = true. Proof. vm_compute. refle
     propositional extensionality, with the standard library's [iff]. *)
 
 Inductive eqP (A : Prop) (x : A) : A -> Prop := eqP_refl : eqP A x x.
-Axiom ax_proof_irrelevance : forall (P : Prop) (p q : P), eqP P p q.
-Definition use_proof_irrelevance (P : Prop) (p q : P) : eqP P q p := ax_proof_irrelevance P q p.
-
 Inductive eqT (A : Type@{Set+1}) (x : A) : A -> Prop := eqT_refl : eqT A x x.
-Axiom ax_propext : forall P Q : Prop, (P <-> Q) -> eqT Prop P Q.
+
+(** The axioms are declarations without a body, added by hand to the
+    quoted environment of their types (no Rocq [Axiom] is declared). *)
+Definition with_decl (q : Ast.Env.global_env) (name : ident) (cb : Ast.Env.constant_body) :
+    Ast.Env.global_env :=
+  {| Ast.Env.universes := q.(Ast.Env.universes);
+     Ast.Env.declarations :=
+       ((MPfile ["CheckerExamples"%bs], name), Ast.Env.ConstantDecl cb) :: q.(Ast.Env.declarations);
+     Ast.Env.retroknowledge := q.(Ast.Env.retroknowledge) |}.
+
+Definition axiom_body (T : Ast.term) : Ast.Env.constant_body :=
+  {| Ast.Env.cst_type := T; Ast.Env.cst_body := None;
+     Ast.Env.cst_universes := Monomorphic_ctx; Ast.Env.cst_relevance := Relevant |}.
+
+(** [ax_proof_irrelevance : forall (P : Prop) (p q : P), eqP P p q], used
+    by the definition [use_proof_irrelevance P p q : eqP P q p :=
+    ax_proof_irrelevance P q p], whose body is quoted abstracted over the
+    axiom and then instantiated with it. *)
+MetaRocq Quote Recursively Definition q_pi_type := (forall (P : Prop) (p q : P), eqP P p q).
+MetaRocq Quote Definition q_use_pi_type := (forall (P : Prop) (p q : P), eqP P q p).
+MetaRocq Quote Definition q_use_pi_abs :=
+  (fun (ax : forall (P : Prop) (p q : P), eqP P p q) (P : Prop) (p q : P) => ax P q p).
+
+Definition use_pi_body : Ast.term :=
+  match q_use_pi_abs with
+  | Ast.tLambda _ _ b => Ast.subst1 (Ast.tConst (MPfile ["CheckerExamples"%bs], "ax_proof_irrelevance"%bs) []) 0 b
+  | t => t
+  end.
+
+Definition use_pi_env : Ast.Env.global_env :=
+  with_decl (with_decl q_pi_type.1 "ax_proof_irrelevance"%bs (axiom_body q_pi_type.2))
+    "use_proof_irrelevance"%bs
+    {| Ast.Env.cst_type := q_use_pi_type; Ast.Env.cst_body := Some use_pi_body;
+       Ast.Env.cst_universes := Monomorphic_ctx; Ast.Env.cst_relevance := Relevant |}.
+
+(** [ax_propext : forall P Q : Prop, (P <-> Q) -> eqT Prop P Q]. *)
+MetaRocq Quote Recursively Definition q_propext_type := (forall P Q : Prop, (P <-> Q) -> eqT Prop P Q).
+
+Definition propext_env : Ast.Env.global_env :=
+  with_decl q_propext_type.1 "ax_propext"%bs (axiom_body q_propext_type.2).
 
 MetaRocq Quote Recursively Definition q_stdlib_pi := ProofIrrelevance.proof_irrelevance.
-MetaRocq Quote Recursively Definition q_use_pi := use_proof_irrelevance.
-MetaRocq Quote Recursively Definition q_propext := ax_propext.
 MetaRocq Quote Recursively Definition q_classic := Classical_Prop.classic.
 
 Example stdlib_pi_rejected :
@@ -114,8 +148,8 @@ Example stdlib_pi_rejected :
   = false.
 Proof. vm_compute. reflexivity. Qed.
 
-Example use_pi_ok : check_prop q_use_pi.1 = true. Proof. vm_compute. reflexivity. Qed.
-Example propext_ok : check_prop q_propext.1 = true. Proof. vm_compute. reflexivity. Qed.
+Example use_pi_ok : check_prop use_pi_env = true. Proof. vm_compute. reflexivity. Qed.
+Example propext_ok : check_prop propext_env = true. Proof. vm_compute. reflexivity. Qed.
 
 (** The standard library's excluded middle, [Classical_Prop.classic], is
     covered in models with excluded middle only. *)
