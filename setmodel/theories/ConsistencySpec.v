@@ -88,16 +88,13 @@ Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : 
     rec_args_ok kn (if isrec then 0 :: map S recs else map S recs) T
   end.
 
-(** Inductive blocks whose types are all in the same universe of [Type]
-    (which excludes blocks of types in different universes) may be
+(** Inductive blocks whose types are all in [Type] (in any universes) may be
     recursive when their recursive arguments are as above.  The [let]s of
     their constructors' arguments do not mention the block.  They may be
     records with primitive projections. *)
 Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   Forall (fun idecl =>
     Sort.is_propositional idecl.(ind_sort) = false /\
-    Forall
- (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args) /\
                          rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))

@@ -1071,7 +1071,7 @@ Lemma rec_block_lets kn m i idecl : prop_block kn m \/ rel_block kn m ->
 Proof.
   intros [h|h] hn; eapply Forall_forall in h; try exact (nth_error_In _ _ hn).
   - exact (proj2 h).
-  - eapply Forall_impl; [exact (proj2 (proj2 h))|]. intros cdecl [hl _]. exact hl.
+  - eapply Forall_impl; [exact (proj2 h)|]. intros cdecl [hl _]. exact hl.
 Qed.
 
 Lemma prop_block_body kn m i idecl : prop_block kn m ->
