@@ -116,6 +116,8 @@ module Kername =
     eq_dec (rocq_ReflectEq_EqDec reflect_kername)
  end
 
+module KernameMap = FMapAVL.Make(Kername.OT)
+
 module KernameSet = Make(Kername)
 
 type inductive = { inductive_mind : kername; inductive_ind : int }
