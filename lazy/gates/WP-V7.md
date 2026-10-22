@@ -1,0 +1,248 @@
+# WP-V7 packet: the verified value engines extracted, and used as the checker's conversion (status 2026-10-22)
+
+Branch `lv-V7` (worktree `../Rocq4All-v7`, from the plan commit ce630b750 on
+`lv-final-rebased2` @ da5059c16).  Switch `plazy-dev`.  Executor: Opus.  Plan:
+`lazy/gates/WP-V7-plan.md`.  Nothing is pushed.
+
+**Status.**  Steps 1, 1b, 2, 3, 3b, 4, 5 and 6 are done and committed.
+**Step 7 (binary `gidx` indices) is NOT done**: il2 is converted and builds,
+lazy/theories is half converted; the partial work is the local branch
+`lv-V7-gidx-wip` (7f2414056, does not build, not merged into `lv-V7`).  §8 has
+what remains, and the measurements that bear on it.
+
+**Rebase point for WP-V6a: step 1 = 81eb9b25c** (VALUE_OPS split +
+ValueDriverBlock).  Step 2 (b2c9d93c9) also touches ValueLazy.v/ValueEager.v
+(the operations as modules of their own, §1.2); V6a should rebase onto b2c9d93c9
+if it touches those files.
+
+## 1. Commits
+
+| step | commit | what |
+|---|---|---|
+| 1 | 81eb9b25c | `ValueSpec.v` split (`VALUE_OPS` ⊂ `VALUE_ENGINE`, spec v6.13-split, clauses byte-identical); `ValueDriverBlock.v` (Part 2 + `value_compare` of `ValueDriverSound.v`, verbatim, as `Module ValueDriverBlock (L : VALUE_OPS)`, `Include`d back); `BL`/`BE`, `value_compare_block_{lazy,eager}` (reflexivity), `template_direct_verdict_block_{lazy,eager}` |
+| 1b | 59a621a90 | `front_bound` removed: `LazyFront.closure_iter` runs one `closure_bound` (2^30) chunk per `S` of the fuel (same budget 2^30·(n+1), fuel consumed by matching only); front-end lemmas re-proved locally |
+| 2 | b2c9d93c9 | extraction probe; fix: `LazyValueOperations`/`EagerValueOperations` (deviation, §1.2) |
+| 3 | f5452425a | the elaborator's conversion slot `compare_annotated`, `conversion_verdict`, the comparator in the resources (`res_compare`/`env_compare`), completeness/stability files generalised to any engine |
+| 4 | 7c1bc4e2a | `lazy/theories/ValueElaboration.v`: `lazy_comparator`/`eager_comparator`, `lazy_resources`/`eager_resources`, transfer lemmas |
+| 3b | 0dfdf38a5 | the Template translation threaded through the walk (`checked_declarations` carries it; extended per declaration) |
+| 5 | bfb10786b | pipeline: `checker.exe --engine=old|lazy|eager` (default `old`), Thunk directives, header |
+| 6 | (this commit) | bench sides `vlazy`/`veager`, unary build, results |
+
+(Step 3b was committed after step 4 because step 4's file does not depend on the
+walk; the order of the commits is 1, 1b, 2, 3, 4, 3b, 5, 6.)
+
+## 2. Statements and assumptions
+
+- `unified_main_bounded_sound` (TemplateExportPipeline.v:175-181): **byte-identical**
+  (`git diff ce630b750..HEAD -- safechecker/theories/TemplateExportPipeline.v` is empty).
+- `template_direct_verdict_lazy`/`_eager` (ValueDriverLazy/Eager.v) and the term-level
+  `template_direct_verdict`: statements unchanged (the diffs of those files only add).
+- Print Assumptions (probe `Assum3.v`, the plan's ProbeAssum.v extended; sorted name
+  lists diffed against the baseline taken from ../Rocq4All-final-rb2 = the branch point):
+  - `unified_main_bounded (resources_without_fuel quoted_resources)`: 40, **identical** to the baseline;
+    `quoted_prop_resources`: 40, identical.
+  - `unified_main_bounded_sound`, `check_template_environment_bounded_sound`: 36, identical.
+  - `template_direct_verdict_lazy/_eager`: 36, identical; `template_direct_verdict_block_lazy/_eager`: 36, the same set.
+  - `unified_main_bounded (resources_without_fuel (lazy_resources fuel quoted_resources))` and
+    `… (eager_resources fuel quoted_prop_resources)`: 40, the same set as the old checker.
+  - `lazy_comparator_answer`/`eager_comparator_answer`: 36 (⊆ the 36 above).
+  - Driver.v: `run_checker_{sprop,prop}_{lazy,eager}` = `run_checker_{sprop,prop}`: the 40 + `infinite_fuel` (41), identical sets.
+  - The 36: `FloatAxioms.SF2Prim_Prim2SF PCUICCumulativitySpec.guard_checking PCUICGuardCondition.guard_checking_correct PrimFloat.abs PrimFloat.div PrimFloat.eqb PrimFloat.float PrimFloat.frshiftexp PrimFloat.ldshiftexp PrimFloat.ltb PrimFloat.normfr_mantissa PrimFloat.of_uint63 PrimFloat.opp PrimInt63.compare PrimInt63.eqb PrimInt63.int PrimInt63.land PrimInt63.lor PrimInt63.lsl PrimInt63.lsr PrimInt63.ltb PrimInt63.sub PrimString.cat PrimString.compare PrimString.get PrimString.length PrimString.make PrimString.string PrimStringAxioms.compare_spec PrimStringAxioms.of_to_list ProofIrrelevance.proof_irrelevance Uint63Axioms.compare_def_spec Uint63Axioms.eqb_correct Uint63Axioms.eqb_refl Uint63Axioms.ltb_spec Uint63Axioms.of_to_Z `
+  - The 40 = the 36 + `assumed_injectivity assumed_normalization assumed_comparison_injectivity assumed_guarded`
+    (the prop variant: their `assumed_prop_*` versions).
+- No `Admitted`/`admit`, no new `Axiom`/`Parameter` (grep on lazy/theories, safechecker/theories, pipeline).
+
+## 3. Design as built (and deviations from the plan, with reasons)
+
+1. **Verdict and slot as planned**: `conversion_verdict` (`ConvAccepted P | ConvRejected (P -> False)`),
+   field `compare_annotated` of `annotated_head_exposure`, `check_inferred` calls it, `principal_head_exposure`
+   fills it with `verdict_of (isconv_term_view …)`.  D4: the engine's `Some false` is a final `ConvRejected`;
+   only `None` (and a missing translation) falls back.
+2. **Deviation: the resources carry a comparator, not the whole engine record, and no fuel.**
+   `res_compare : environment_comparator` (= `forall Σ, ∥wf Σ∥ -> forall declsT, ∥translation_of Σ declsT∥ ->
+   annotated_comparator Σ`); `res_exposure res Σ wfΣ declsT htrans := head_exposure_with … (res_compare res …)`
+   (the old head exposure and cache reduction).  The engine's fuel is bound when the resources are built
+   (`lazy_resources fuel res`), and Driver.v passes `infinite_fuel`, the same value the elaborator runs at
+   (D5 holds: one cyclic fuel, matched only).  Why: with a fuel-indexed engine, `check_constant` at two fuels
+   would run two different comparators, and the fuel-stability theorems (`check_constant_prefix_stable`, used by
+   the fuel search's completeness) would need a new congruence over the whole elaborator; with the comparator
+   fuel-free they go through unchanged.  Why a comparator only: the head exposure stays the old reducer (plan §1.5).
+3. **Deviation (more files than the plan said)**: the plan expected "no other site changes".  The completeness
+   and stability theorems quantify over generic resources, and their lemmas were stated for the principal engine;
+   they are now generic in the engine (`normalize` a Section variable), which is a strengthening.  Statements that
+   mention `check_constructor(s)`/`check_inductive_at` now take the translation `(declsT, htrans)`.  Every
+   comparator answers the same (`verdict_answer_unique`: a verdict carries the relation or its refutation), so the
+   completeness proofs only destructed `compare_annotated` instead of `isconv_term_view`.  The plan's transfer
+   lemma is therefore one line (`lazy_comparator_answer`, not via V5's agreement theorem).
+4. **Deviation (step 2)**: `Separate Extraction` of `BL` failed with F3's Prop-instance error: an OCaml
+   functor's argument is extracted whole and `LazyValueM` also holds `case_of`/`frames_of`.  The operations
+   are now modules of their own (`LazyValueOperations`/`EagerValueOperations`, verbatim), included by
+   `LazyValueM`/`EagerValueM`; `BL`/`BE` are applied to them.
+5. **Step 3b** as planned; the inductive checker extends the walk's translation by the block's arities for the
+   constructors (`arities_translation`, `translation_of_extend`), so the constructors' conversions also run on
+   the engine.
+6. Thunk: il2's four directives verbatim (constructor `Lazy.from_fun`); in the pipeline `Thunk.ml` is
+   `type 'x thunk = 'x Lazy.t` and `delay`/`force` are inlined into `ILLazyMachine.ml` (8 sites), so the
+   plan's grep "`Lazy.force` in Thunk.ml" finds 0 by construction.  `Obj.magic`: none in Thunk.ml or
+   ILLazyMachine.ml; ValueDriverBlock.ml (506), VGInstance.ml, VGInject.ml have the usual MetaRocq casts of
+   Template environment records (`declarations`, `md`, `id`, monad dictionaries), as every extracted
+   Template-side module (PCUICSafeConversionView.ml: 246).  Not a sealing problem.
+7. Trusted-base delta: exactly the Thunk paragraph (pipeline/Driver.v header); `kernel_oracle` is a Rocq definition.
+
+## 4. Pipeline (step 5) and make test
+
+`make -C pipeline test`: **0 failures** with `R4A_ENGINE=` (old), `lazy`, `eager` (~14 s each); the
+verdict columns of the three runs are identical (diff of the printed tables with timings stripped: empty).
+No module-name clash in `pipeline/extracted`.  Builds (this machine, -j8, shared): safechecker from scratch
+≈ 16 min, lazy ≈ 3.5 min, pipeline extraction+compile ≈ 1.7 min, bench extraction+harness ≈ 6 min.
+
+## 5. Pipeline timings (step 6a, medians of 3, interleaved per input; checker before step 7)
+
+| input | verdict | old s | lazy s | eager s | old MB | lazy MB | eager MB |
+|---|---|---|---|---|---|---|---|
+| synthetic_500 | ACCEPT | 0.35 | 0.36 | 0.36 | 95 | 95 | 95 |
+| synthetic_2000 | ACCEPT | 2.18 | 2.19 | 2.14 | 324 | 323 | 323 |
+| stdlib_nat | REJECT | 0.73 | 0.46 | 0.45 | 41 | 41 | 40 |
+| le_trans | ACCEPT | 0.00 | 0.00 | 0.00 | 10 | 10 | 10 |
+| logic | ACCEPT | 0.01 | 0.00 | 0.01 | 11 | 11 | 11 |
+| DirectImport | ACCEPT | 0.03 | 0.03 | 0.02 | 13 | 13 | 13 |
+| QuotImport | ACCEPT | 0.03 | 0.03 | 0.03 | 14 | 14 | 14 |
+
+Engine counts (a diagnostic build counting the comparator's answers; not committed):
+synthetic_500/2000: accepted 2, None 0; le_trans 5/0; logic 8/0; stdlib_nat lazy 18 accepted + 4 None
+(eager 16 + 6), fallback time 0.06 s; DirectImport 18 + 7 None; QuotImport 79 + 9 None; no rejections,
+no missing translation.  The tests convert rarely (most `check_inferred` calls hit the syntactic fast path),
+so the engine changes little end to end; stdlib_nat is faster with the engine (0.46 vs 0.73 s).
+3b's yardstick: synthetic_2000/synthetic_500 = 6.1 (lazy) vs 6.2 (old): no super-linear term added (the
+plan's "≤ 5" is below the old path's own ratio).
+
+## 6. Bench (steps 6b/6c): vlazy/veager vs old and the prototype
+
+**Both runs were killed by the coordinator (user decision) before the end; the TSVs are partial.**
+`lazy/bench/results/v7-verified.tsv` (int numerals, sides old vlazy veager evalue evalue-eager, 36 rows) and
+`results/v7-unary.tsv` (no numeral directives = the pipeline's numerals, cyclic fuel, sides vlazy veager,
+33 rows).  **The two runs ran concurrently from 13:20 on** (single-threaded each, 32 cores, 1-min load 2.6–7.4,
+logged per row).  "old" here is `template_compare` (the bench's baseline), not the pipeline's `isconv_term_view`.
+ms = median of 7 (fewer for long rows, see the TSV), load/cmp = the split.
+
+| row | old ms | vlazy ms (load/cmp) | veager ms (load/cmp) | vlazy unary ms (load/cmp) | veager unary ms | evalue ms | evalue-eager ms | verdicts old/vlazy/veager/evalue |
+|---|---|---|---|---|---|---|---|---|
+| applications_8 | 0.003 | 0.002 (0.000/0.000) | 0.003 (0.000/0.000) | 0.002 (0.000/0.000) | 0.002 | 0.003 | 0.002 | true/true/true/true |
+| applications_16 | 0.002 | 0.003 (0.000/0.000) | 0.002 (0.000/0.000) | 0.002 (0.000/0.000) | 0.002 | 0.002 | 0.001 | true/true/true/true |
+| applications_32 | 0.002 | 0.002 (0.000/0.000) | 0.001 (0.000/0.000) | 0.003 (0.000/0.000) | 0.002 | 0.002 | 0.001 | true/true/true/true |
+| applications_64 | 0.002 | 0.002 (0.000/0.000) | 0.004 (0.000/0.000) | 0.003 (0.000/0.000) | 0.004 | 0.002 | 0.002 | true/true/true/true |
+| product_refutation_16 | 0.018 | 0.047 (0.016/0.029) | 0.060 (0.019/0.035) | 0.051 (0.017/0.030) | 0.048 | 0.032 | 0.032 | false/false/false/none |
+| product_refutation_32 | 0.091 | 0.095 (0.019/0.068) | 0.094 (0.018/0.068) | 0.099 (0.020/0.070) | 0.100 | 0.045 | 0.045 | false/false/false/none |
+| product_refutation_64 | 0.612 | 0.289 (0.027/0.233) | 0.287 (0.027/0.233) | 0.315 (0.031/0.256) | 0.302 | 0.084 | 0.083 | false/false/false/none |
+| guarded_fix_8 | 0.015 | 0.053 (0.030/0.022) | 0.040 (0.026/0.014) | 0.053 (0.035/0.017) | 0.055 | 0.043 | 0.045 | true/none/none/none |
+| guarded_fix_16 | 0.009 | 0.048 (0.033/0.015) | 0.049 (0.033/0.015) | 0.058 (0.038/0.019) | 0.057 | 0.047 | 0.046 | true/none/none/none |
+| guarded_fix_32 | 0.010 | 0.066 (0.046/0.019) | 0.068 (0.048/0.020) | 0.076 (0.053/0.022) | 0.076 | 0.055 | 0.055 | true/none/none/none |
+| cofix_observations_8 | 0.005 | 0.039 (0.024/0.016) | 0.039 (0.022/0.016) | 0.045 (0.026/0.019) | 0.046 | 0.037 | 0.037 | true/true/true/none |
+| cofix_observations_16 | 0.006 | 0.050 (0.025/0.026) | 0.047 (0.025/0.023) | 0.053 (0.028/0.025) | 0.056 | 0.037 | 0.038 | true/true/true/none |
+| cofix_observations_32 | 0.007 | 0.062 (0.025/0.037) | 0.062 (0.024/0.036) | 0.089 (0.037/0.049) | 0.075 | 0.037 | 0.040 | true/true/true/none |
+| beta_8 | 0.002 | 0.002 (0.000/0.000) | 0.002 (0.000/0.000) | 0.002 (0.000/0.000) | 0.009 | 0.002 | 0.002 | true/true/true/true |
+| beta_16 | 0.004 | 0.004 (0.000/0.000) | 0.004 (0.000/0.000) | 0.005 (0.000/0.000) | 0.005 | 0.004 | 0.004 | true/true/true/true |
+| beta_32 | 0.011 | 0.011 (0.000/0.000) | 0.014 (0.000/0.000) | 0.012 (0.000/0.000) | 0.011 | 0.011 | 0.010 | true/true/true/true |
+| beta_64 | 0.041 | 0.043 (0.000/0.000) | 0.043 (0.000/0.000) | 0.048 (0.000/0.000) | 0.043 | 0.041 | 0.043 | true/true/true/true |
+| mul30 | 8.864 | 22.891 (3.542/19.348) | 22.625 (3.625/19.000) | 23.283 (3.692/19.589) | 22.982 | 1.936 | 1.769 | true/true/true/true |
+| mul100 | 292.452 | 3489.163 (1037.274/2442.256) | 3558.864 (1071.336/2460.241) | 3522.486 (1057.554/2442.205) | 3512.996 | 24.599 | 24.768 | true/true/true/true |
+| fold200 | timeout | timeout | timeout | timeout | timeout | 765.743 | 798.944 | timeout/timeout/timeout/true |
+| rev1000 | timeout | timeout | timeout | timeout | timeout | 413.265 | 347.597 | timeout/timeout/timeout/true |
+| map200 | 13.072 | 152.192 (150.061/1.889) | 152.413 (150.351/2.128) | 155.040 (152.761/2.170) | 147.369 | 30.224 | 30.340 | true/none/none/true |
+| fold10_delta | 0.509 | 3.161 (0.137/3.007) | 2.340 (0.136/2.204) | 3.506 (0.149/3.356) | 2.682 | 0.194 | 0.197 | true/true/true/true |
+| open_mul | 0.114 | 0.225 (0.167/0.055) | 0.204 (0.160/0.041) | 0.246 (0.181/0.067) | 0.224 | 0.143 | 0.135 | true/none/none/none |
+| A1_fin_proofs | 160.816 | 25.668 (23.960/1.705) | 25.027 (23.709/1.354) | 28.308 (25.687/2.640) | 27.328 | 26.631 | 26.376 | true/none/none/true |
+| A2_fin_proj | 1659.310 | 5.449 (4.656/0.801) | 5.124 (4.482/0.646) | 5.740 (4.759/0.980) | 5.450 | 6.961 | 7.346 | true/none/none/true |
+| A3_fin_free | 1682.984 | 4.900 (3.856/1.044) | 4.291 (3.731/0.546) | 5.209 (4.038/1.168) | 4.548 | 5.785 | 5.979 | true/none/none/true |
+| B1_search_proofs | 25.684 | 18.279 (16.865/1.401) | 18.532 (17.096/1.434) | 17.668 (16.301/1.361) | 17.755 | 12.668 | 10.016 | true/none/none/true |
+| B3_search_free | timeout | 3.608 (0.621/2.985) | 0.760 (0.660/0.100) | 1.139 (0.750/0.390) | 0.885 | error | 6.523 | timeout/none/none/error |
+| C1_gcd_wf | 443.290 | timeout | timeout | timeout | timeout | 16.536 | 14.969 | true/timeout/timeout/true |
+| C2_vrev | 59.788 | timeout | timeout | timeout | timeout | 21.242 | 3.896 | true/timeout/timeout/true |
+| D_pfilter | 657.412 | timeout | timeout | timeout | timeout | 3298.059 | 6.883 | true/timeout/timeout/true |
+| E2_tauto | 210.147 | timeout | 0.601 (0.195/0.406) | – | – | 84.059 | 0.653 | true/timeout/true/true |
+| kchain20k | timeout | 7451.024 (7416.249/34.771) | 7527.647 (7494.895/32.832) | – | – | 41.495 | 41.892 | timeout/true/true/true |
+| kchain100k | timeout | timeout | timeout | – | – | 215.689 | 216.715 | timeout/timeout/timeout/true |
+| fold_Nadd | timeout | timeout | – | – | – | – | – | timeout/timeout/–/– |
+
+**Unary vs int**: within noise on every row both runs reached (e.g. vlazy int/unary: mul30 22.9/23.3 ms, mul100 3489/3522 ms,
+beta_64 0.043/0.048 ms); numerals are not where the time goes (below).
+
+### 6.1 Why vlazy/veager are 10–180x slower than evalue (root causes, measured)
+
+perf (`--call-graph dwarf`) on single runs of the extracted harness, then two controlled experiments.
+
+1. **Load: the verified front end's leaves walk is quadratic.**  `LazyEngine.reduce_front` alone: mul100
+   1130 ms, kchain20k 7848 ms; the prototype's load on the same rows: 13 ms, 25 ms.  96% of the samples are
+   `Datatypes.app` under the front end: `LazyFront.leaves_at` builds `app (lv f) (concat (map lv args))`
+   at every application node, copying the child list at every level: O(depth²) on deep spines (quoted
+   numerals, constant chains).  This is B2's "bottleneck 2"; the prototype already uses the accumulator
+   `ValueEngine.leaves_acc` (ValueEngine.v:55-57 cites V3's lemma `leaves_at … = leaves_acc … []`).
+2. **Run: a weak-head readback after every `whnf` and `unfold1`.**  `VGWhnf.vstep` (in `vloop`, every
+   `whnf`) computes `LazyReadback.trbw w` (a readback of the forced value to an IL term, by `dsubst` =
+   `isubst ∘ strip`) only to ask `ValueCofix.credex` whether a cofixpoint sits under a projection, and
+   `VGUnfold1.vunfold1` computes `trbw w'` only to test that it is `Some`.  perf: `IL.isubst` + `IL.strip`
+   = 68% of mul100 (the term-boundary O(n²) pattern, (b) of the coordinator's list).  Experiment (diagnostic
+   build, both readbacks skipped; same verdicts on these rows, which have no cofixpoint): cmp mul100 2486 → 21 ms
+   (evalue 15.6), mul30 20.2 → 1.6 (evalue 1.3), fold10_delta 3.0 → 0.12 (evalue 0.07).  So the readbacks are
+   ≈99% of the run phase.
+3. Not the cause here: (a) the per-operation `vlink` rebuild (V6a review N6) is real
+   (`vthunk`/`vapply`/`vunfold1`/`vwhnfc` each call `tlink`, i.e. a fresh table with fresh slot thunks: no
+   sharing of global values across operations), but `tlink`/`pt_set` are <1% on these rows and with the
+   readbacks removed the run is within 1.5x of the prototype; it should still be fixed (store the table in
+   `vprog` once per load, as V6a's `vp_Gon`), and it will matter on δ-heavy rows once 1 and 2 are gone.
+   (c) memoisation: `Thunk` is `Lazy.t` on this path (`CamlinternalLazy.force_lazy_block` in the profile).
+   (d) unary arithmetic: unary = int within noise.  (e) the load is once per comparison problem, as the prototype.
+   veager ≈ vlazy because both causes are in the shared front end and readback, not in the δ strategy.
+
+**Proposed fixes and their proof impact.**
+- (1) `closure`/`closure_step` use an accumulator `leaves_acc` (the prototype's); one lemma
+  `leaves_at lvl Σ d t = leaves_acc lvl Σ d t []` (V3 proved it for the prototype) and a rewrite where the
+  front-end proofs unfold `closure_step` (LazyFrontFacts/Total/Ok).  Small, local.
+- (2) `vstep`: test the forced value cheaply first (an accumulator `TAproj` whose scrutinee's head is a
+  cofixpoint atom, the prototype's `is_cofix_value`) and read back only then; proof: a lemma that `credex` of
+  the readback of any other weak head is `None` (VGWhnf, and ValueWhnf for eager).  `vunfold1`: drop the
+  `trbw` test, proving it always succeeds on the held (well-formed, non-⊥) value from the existing soundness
+  (`whnf_sound` gives a decoding).  Medium, in VGWhnf/VGUnfold1 (+ eager copies), no spec change.
+- (3) store the δ-off link table in `vprog` at load (V6a's `vp_Gon` pattern); proofs switch `f_vlink P Er n`
+  to the stored table's invariant at `vp_fuel`.  Overlaps V6a's files: coordinate (V6a first, or this on lv-V7 in
+  the same style).
+
+### 6.2 None where evalue decides (A1, A2, A3, map200; B1 likely the same)
+
+Engine traces (diagnostic program over the extracted operations): on these rows goal 1's δ steps are
+`HConst [FApp]` → `HConst [FApp; FFix]` → `HConstruct [FApp]`: after one `unfold1` the verified engine
+exposes a fixpoint stuck on a constant recursive argument (an `FFix` frame); the prototype's `vunfold1`
+(`TAfix` case) unfolds the recursive argument and re-runs the fixpoint in the same step, so it never shows the
+frame.  A view with an `FFix` frame is a LIMIT of the driver (FINAL.md §6), hence `None` (cmp ≈1 ms,
+`bot=1` in the TSV).  Inferred from the code and the traces, not from a trace inside the block.  Fix options:
+make the verified `unfold1` step under `TAfix` as the prototype (engine + VGUnfold1 proofs), or lift the
+`FFix` LIMIT in the driver.
+
+## 7. LIMITs and fallback
+
+At the checker's fuel a `None` is a LIMIT, never fuel (§0 F4).  Fallback counts in §5; rows answering `none`
+in §6 (guarded_fix_*: the FFix LIMIT as in V1; A*/B1/map200: §6.2).  The checker accepts there (fallback),
+`make test` identical.
+
+## 8. Step 7 (binary indices): not done; recommendation
+
+Stopped by the coordinator's instruction after §6.1 (unary = int within noise; the profile shows no numeral
+cost).  Partial work on local branch **`lv-V7-gidx-wip` (7f2414056, does not build)**: il2 fully converted and
+building on its own (`il2/GIdx.v`; `Iatom`/`TAid`/`Aid`/thunk tags, `f_delta`, `glob`/`gcode`, `gget/gset`
+keyed directly, `tlink` over `gidx_seq`, `iscoped`'s bound; the linker termination proof adapted);
+lazy/theories: LazyIndex (`gindex`/`garr`), LazyFront (atom tables, `lp_ngi`, `lazy_checks`), LazyReadback,
+LazyFrontFacts/Total, LazyEngineProofs, ValueDepth (`tb_at` over `gidx`), ValueCofix, ValueOrigin, and the
+V1 prototype build in a scratch copy.  Remaining: the engines VG*/Value* (Instance, View(Holds), Steps,
+Whnf, Inject, Unfold, LoadTotal, …), ctor/ind/inst/proj tables (still `nat`), bench and pipeline.
+**Recommendation**: do fixes (1)–(3) first; re-measure unary vs int; run step 7 only if a gap remains.
+
+## 9. Files
+
+lazy/theories: ValueSpec.v, ValueDriverBlock.v (new), ValueDriverSound.v, ValueDriverLazy.v, ValueDriverEager.v,
+ValueLazy.v, ValueEager.v, ValueElaboration.v (new), LazyFront.v, LazyFrontFacts.v, LazyFrontTotal.v,
+LazyFrontOk.v, LazyFrontEnv.v, LazyEngine.v, LazyEngineProofs.v, EngineDriverM.v, ValueEngine.v; lazy/_RocqProject.in.
+safechecker/theories: TemplateAnnotationSearch, TemplateEnvWalk, TemplateEnvCheck, TemplateIndCheck,
+TemplateUnboundedChecker, TemplateQuoteCheck, two test files, and 20 completeness/stability files.
+pipeline: Driver.v, Inputs.v, main.ml, run_tests.sh, Makefile; top Makefile.  lazy/bench: BenchAll.v,
+BenchExtract.v, gen_unary.py (new), harness.ml, build_harness.sh, run.sh, Makefile, results/v7-*.tsv.
+lazy/il2: unchanged on lv-V7 (`git diff ce630b750..HEAD -- lazy/il2` empty).

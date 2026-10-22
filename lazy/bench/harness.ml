@@ -29,6 +29,9 @@
      evalue-on  the same block, lazy engine whose unfold1 is the delta-on full
                 weak head (prototype extension LazyOnValueOps)
      evalue0 / evalue-eager0  BenchAll.run_v4 itself, no instrumentation
+     vlazy / veager  WP-V7: the verified block as extracted for the checker
+                (ValueDriverLazy.BL / ValueDriverEager.BE on the proved engines'
+                operations), split timing as evalue; vlazy0 / veager0 uninstrumented
      evproto / evproto-eager  WP-V1's own prototype driver
                 (ValueDriver.value_compare): V4's block plus the prototype
                 extensions (fast test, case/proj/fix frames, driver heads)
@@ -55,7 +58,10 @@ let string_of_bs (s : Bytestring.String.t) : string =
 let rows : (string * BenchProblems.problem) list =
   List.map (fun (n, p) -> (string_of_bs n, p)) BenchAll.all_rows
 
-let default_fuel = 1 lsl 30
+(* the fuel: Fuel.default (fuel.ml, written by build_harness.sh): 2^30 on
+   the int build, the cyclic [let rec f = S f in f] of pipeline/Driver.v on
+   the unary build (WP-V7 step 6b) *)
+let default_fuel = Fuel.default
 
 type stats = {
   mutable calls : int;
@@ -101,16 +107,16 @@ let lazy_engine_split st =
     let r = timed n sigma g t in
     let lvl = LazyFront.front_level sigma in
     let t0 = now () in
-    ignore (Sys.opaque_identity (LazyFront.leaves_at lvl sigma 0 t));
+    ignore (Sys.opaque_identity (LazyFront.leaves_at lvl sigma (Fuel.nat 0) t));
     let t1 = now () in
-    ignore (Sys.opaque_identity (LazyFront.closure (LazyFront.front_bound n) sigma g lvl t));
+    ignore (Sys.opaque_identity (LazyFront.closure n sigma g lvl t));
     let t2 = now () in
     st.leaves <- st.leaves +. (t1 -. t0);
     st.closure <- st.closure +. (t2 -. t1);
     (match LazyEngine.reduce_front n sigma g t with
      | Some p ->
          let t3 = now () in
-         ignore (Sys.opaque_identity (LazyFront.trans_at sigma p.LazyFront.lp_tb lvl LazyFront.lazy_policy 0 t));
+         ignore (Sys.opaque_identity (LazyFront.trans_at sigma p.LazyFront.lp_tb lvl LazyFront.lazy_policy (Fuel.nat 0) t));
          st.goal <- st.goal +. (now () -. t3)
      | None -> ());
     r
@@ -144,6 +150,8 @@ let value_timed_with load run mode st p fuel =
 
 let value_timed = value_timed_with BenchAll.value_load_p (fun _ -> BenchAll.value_run_p)
 let v4_timed = value_timed_with BenchAll.v4_load_p BenchAll.v4_run_p
+let vb_lazy_timed = value_timed_with (fun _ -> BenchAll.vb_load_lazy) (fun _ -> BenchAll.vb_run_lazy)
+let vb_eager_timed = value_timed_with (fun _ -> BenchAll.vb_load_eager) (fun _ -> BenchAll.vb_run_eager)
 
 let run_side side (p : BenchProblems.problem) fuel st =
   match side with
@@ -153,13 +161,17 @@ let run_side side (p : BenchProblems.problem) fuel st =
   | "elazy0" -> BenchAll.run_engine BenchAll.lazy_engine p fuel
   | "elazysplit" -> BenchAll.run_engine (lazy_engine_split st) p fuel
   | "elazyskip" -> BenchAll.run_engine (BenchAll.skip_engine (lazy_engine_timed st)) p fuel
-  | "evalue" -> v4_timed 0 st p fuel
-  | "evalue-eager" -> v4_timed 1 st p fuel
-  | "evalue-on" -> v4_timed 2 st p fuel
-  | "evalue0" -> BenchAll.run_v4 0 p fuel
-  | "evalue-eager0" -> BenchAll.run_v4 1 p fuel
+  | "evalue" -> v4_timed (Fuel.nat 0) st p fuel
+  | "evalue-eager" -> v4_timed (Fuel.nat 1) st p fuel
+  | "evalue-on" -> v4_timed (Fuel.nat 2) st p fuel
+  | "evalue0" -> BenchAll.run_v4 (Fuel.nat 0) p fuel
+  | "evalue-eager0" -> BenchAll.run_v4 (Fuel.nat 1) p fuel
   | "evproto" -> value_timed false st p fuel
   | "evproto-eager" -> value_timed true st p fuel
+  | "vlazy" -> vb_lazy_timed 0 st p fuel
+  | "veager" -> vb_eager_timed 1 st p fuel
+  | "vlazy0" -> BenchAll.run_vb (Fuel.nat 0) p fuel
+  | "veager0" -> BenchAll.run_vb (Fuel.nat 1) p fuel
   | s -> failwith ("unknown side " ^ s)
 
 let verdict = function

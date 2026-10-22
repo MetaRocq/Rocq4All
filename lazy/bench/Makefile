@@ -25,8 +25,19 @@ coq: Makefile.rocq BenchRows.v
 harness: coq
 	./build_harness.sh
 
+# WP-V7 step 6b: the same drivers without the numeral directives (nat,
+# positive, N, Z as Rocq's inductives, as in pipeline/), on the cyclic fuel.
+BenchExtractUnary.v: BenchExtract.v gen_unary.py
+	python3 gen_unary.py
+
+unary: coq BenchExtractUnary.v
+	mkdir -p extracted-unary
+	bash -c 'ulimit -v 16000000; rocq compile $$(grep "^-R" _RocqProject | tr "\n" " ") BenchExtractUnary.v'
+	python3 share_literals.py extracted-unary/BenchRows.ml
+	UNARY=1 ./build_harness.sh
+
 clean: Makefile.rocq
 	$(MAKE) -f Makefile.rocq clean
-	rm -rf extracted _build
+	rm -rf extracted _build extracted-unary _build-unary BenchExtractUnary.v
 
-.PHONY: all coq clean harness
+.PHONY: all coq clean harness unary

@@ -10,15 +10,17 @@ OUT=${1:?output file}
 REPS=${2:-7}
 TO=${3:-300}
 SIDES=${4:-"old eold elazy elazyskip elazy0"}
+# HARNESS=_build-unary/harness: the unary build (WP-V7 step 6b)
+H=${HARNESS:-./_build/harness}
 ulimit -s unlimited
 : > "$OUT"
 echo "# $(date -Is) host=$(hostname) reps=$REPS timeout=${TO}s sides=$SIDES" >> "$OUT"
 echo "# commit $(git rev-parse --short HEAD) $(git status --porcelain | wc -l) dirty" >> "$OUT"
-for row in $(./_build/harness list); do
+for row in $($H list); do
   if [ -n "${ROWS:-}" ] && ! [[ "$row" =~ ^(${ROWS})$ ]]; then continue; fi
   echo "# uptime $row: $(uptime)" >> "$OUT"
   for side in $SIDES; do
-    line=$(timeout "$TO" ./_build/harness run "$row" "$side" "$REPS" 2>&1)
+    line=$(timeout "$TO" $H run "$row" "$side" "$REPS" 2>&1)
     rc=$?
     if [ $rc -eq 124 ]; then line="$row	$side	timeout"; elif [ $rc -ne 0 ]; then line="$row	$side	error	$(echo "$line" | tail -1)"; fi
     echo "$line" | tee -a "$OUT"

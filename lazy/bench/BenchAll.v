@@ -19,6 +19,7 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionEngine.
 From MetaRocq.Lazy Require Import LazyEngine ValueEngine ValueEngineView ValueDriver.
+From MetaRocq.Lazy Require ValueLazy ValueEager ValueDriverLazy ValueDriverEager ValueElaboration.
 From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows BenchV4Block.
 Import ListNotations.
 
@@ -57,6 +58,37 @@ Definition v4_run_p (mode : nat) (p : problem) (fuel : nat) (L : vprog * list IL
   | (P, vA :: vt :: vu :: hyps) =>
       (match mode with 0 => VL.vcompare | 1 => VE.vcompare | _ => VO.vcompare end)
         (pb_env p) universes v4_kernel_oracle P fuel hyps vA (pb_sort p) vt vu
+  | _ => None
+  end.
+(** WP-V7: the verified block itself, extracted ([ValueDriverLazy.BL] /
+    [ValueDriverEager.BE], the functor [ValueDriverBlock] applied to the
+    proved engines' operations, [ValueLazy.LazyValueOperations] /
+    [ValueEager.EagerValueOperations]); the oracle is the checker's
+    ([ValueElaboration.kernel_oracle], the same as [v4_kernel_oracle]).
+    [mode]: 0 lazy, 1 eager.  Its two stages for the split timing, one pair
+    per engine (their programs have different types). *)
+Definition run_vb (mode : nat) (p : problem) (fuel : nat) : option bool :=
+  (match mode with 0 => ValueDriverLazy.BL.value_compare | _ => ValueDriverEager.BE.value_compare end)
+    (pb_env p) universes ValueElaboration.kernel_oracle fuel (pb_ctx p) (pb_type p) (pb_sort p)
+    (pb_left p) (pb_right p).
+Definition vb_goals (p : problem) : list T.term :=
+  ValueDriverLazy.BL.value_goals (pb_ctx p) (pb_type p) (pb_left p) (pb_right p).
+Definition vb_load_lazy (p : problem) (fuel : nat) :=
+  ValueLazy.LazyValueOperations.load fuel (pb_env p) (pb_ctx p) (vb_goals p).
+Definition vb_run_lazy (p : problem) (fuel : nat) L : option bool :=
+  match L with
+  | (P, vA :: vt :: vu :: hyps) =>
+      ValueDriverLazy.BL.vcompare (pb_env p) universes ValueElaboration.kernel_oracle P fuel hyps vA
+        (pb_sort p) vt vu
+  | _ => None
+  end.
+Definition vb_load_eager (p : problem) (fuel : nat) :=
+  ValueEager.EagerValueOperations.load fuel (pb_env p) (pb_ctx p) (vb_goals p).
+Definition vb_run_eager (p : problem) (fuel : nat) L : option bool :=
+  match L with
+  | (P, vA :: vt :: vu :: hyps) =>
+      ValueDriverEager.BE.vcompare (pb_env p) universes ValueElaboration.kernel_oracle P fuel hyps vA
+        (pb_sort p) vt vu
   | _ => None
   end.
 Definition value_pre (p : problem) (fuel : nat) : option bool :=
@@ -113,3 +145,6 @@ Example mul30_value : run_value false row_mul30 20000 = Some true. Proof. vm_com
 Example mul30_value_eager : run_value true row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
 Example mul30_neq_value : run_value false row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
 Example mul30_neq_value_eager : run_value true row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.
+Example mul30_vb : run_vb 0 row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_vb_eager : run_vb 1 row_mul30 20000 = Some true. Proof. vm_compute. reflexivity. Qed.
+Example mul30_neq_vb : run_vb 0 row_mul30_neq 20000 = Some false. Proof. vm_compute. reflexivity. Qed.

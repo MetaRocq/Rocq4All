@@ -203,4 +203,5 @@ Separate Extraction
   run_old run_engine engine_compare old_engine lazy_engine skip_engine
   reduce_front reduce_run reduce_readback reduce
   run_value value_pre value_load_p value_run_p value_compare run_v4 v4_load_p v4_run_p
+  run_vb vb_load_lazy vb_run_lazy vb_load_eager vb_run_eager
   all_rows.

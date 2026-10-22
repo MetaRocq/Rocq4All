@@ -1,11 +1,20 @@
 #!/bin/bash
 # PROTOTYPE (lazy port, WP-B2): builds the OCaml harness from extracted/.
 # Run after `make` (which extracts) and share_literals.py.
+# UNARY=1 (WP-V7 step 6b): from extracted-unary/ (BenchExtractUnary.v, no
+# numeral directives) into _build-unary/, on the cyclic fuel.
 set -euo pipefail
 cd "$(dirname "$0")"
-rm -rf _build; mkdir -p _build
-cp extracted/*.ml extracted/*.mli harness.ml _build/
-cd _build
+if [ "${UNARY:-0}" = 1 ]; then SRC=extracted-unary; B=_build-unary; else SRC=extracted; B=_build; fi
+rm -rf $B; mkdir -p $B
+cp $SRC/*.ml $SRC/*.mli harness.ml $B/
+cd $B
+if [ "${UNARY:-0}" = 1 ]; then
+  { echo 'let default = let rec f = Datatypes.S f in f'
+    echo 'let rec nat k = if k = 0 then Datatypes.O else Datatypes.S (nat (k - 1))'; } > fuel.ml
+else
+  { echo 'let default = 1 lsl 30'; echo 'let nat (k : int) = k'; } > fuel.ml
+fi
 # literals of the stubbed primitive types (BenchExtract.v): extraction prints
 # them through the kernel's Float64/Uint63, here the OCaml values themselves
 echo 'let of_float (x : float) = x' > float64.ml
@@ -23,4 +32,4 @@ for f in $FILES; do
 done
 CMX=$(for f in $FILES; do case $f in *.ml) echo ${f%.ml}.cmx;; esac; done)
 ocamlfind ocamlopt $FLAGS -package unix -linkpkg $CMX -o harness
-echo built _build/harness
+echo built $B/harness
