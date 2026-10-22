@@ -372,16 +372,15 @@ Record untyped_local_obligations := {
    under (untyped_import (TemplatePartial.step declarations universes (request_sort Γ A))) r ->
    sort_sound (Σ := Σ) Γ A r }.
 
-Definition untyped_obligations (lo : untyped_local_obligations) (no : untyped_neutral_obligations (Σ := Σ) (declarations := declarations))
+Definition untyped_obligations (lo : untyped_local_obligations)
  (cases : untyped_case_soundness (Σ := Σ) (declarations := declarations)) :
  untyped_soundness_obligations (Σ := Σ) (declarations := declarations) :=
  {| obligation_whnf := lo.(local_whnf); obligation_infer := lo.(local_infer); obligation_sort := lo.(local_sort);
-    obligation_conv := conv_step_sound; obligation_neutral := neutral_step_sound wfΣ hInj hNorm no cases |}.
+    obligation_conv := conv_step_sound; obligation_neutral := neutral_step_sound wfΣ hInj hNorm cases |}.
 
 Theorem untyped_sound_from_steps (lo : untyped_local_obligations)
- (no : untyped_neutral_obligations (Σ := Σ) (declarations := declarations))
  (cases : untyped_case_soundness (Σ := Σ) (declarations := declarations)) Γ t u :
  untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u) ↦ Some true ->
  untyped_convertible (Σ := Σ) Γ t u.
-Proof. exact (untyped_sound (untyped_obligations lo no cases) Γ t u). Qed.
+Proof. exact (untyped_sound (untyped_obligations lo cases) Γ t u). Qed.
 End Step.
