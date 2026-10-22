@@ -649,9 +649,14 @@ may differ from the old one up to universes. The order uses derivations only.
    binder, where a lambda side reduces to its body by
    `beta_step_comparison_injective`, and `eta_fun_conversion` concludes at
    that lambda's product, which the other side is typed at by uniqueness of
-   types (`comparable_product`). The record `untyped_step_obligations` keeps
-   the default head (record eta or neutral) and the irrelevance verdict on
-   two sorts open. The convertibility premise on the operand
+   types (`comparable_product`). `UntypedRecordSoundness.v` proves the
+   default head: a left type that is a record with eta sends the checker to
+   the projections, compared without types; `untyped_telescope_walk` rebuilds
+   the typed telescope walk `cumul_η_record` needs from the pointwise
+   conversions, one field at a time (each field's two types are convertible
+   by substitution congruence of the prefix), and anything else is the
+   neutral comparison. The record `untyped_step_obligations` keeps only the
+   irrelevance verdict on two sorts open. The convertibility premise on the operand
    types is `comparable_types`: convertible at some sort, or both operands
    are sorts (needed for the domains of products, whose sorts may differ).
    The remaining obligations are the open work of this step: whnf and
