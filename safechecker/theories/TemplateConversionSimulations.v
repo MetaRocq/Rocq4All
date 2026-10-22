@@ -1573,6 +1573,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 (** A common successful inference run provides the same subject even
     when the two sources were assigned different types. This is a proof-only
@@ -2291,6 +2292,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
 
 (** Every successful syntactic shortcut is sound. Normalization remains a
     logical hypothesis; guard annotation invariance supports exact erasure

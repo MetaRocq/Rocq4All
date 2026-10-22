@@ -335,6 +335,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 Lemma template_type_forms_verdict Γ A B n m s r
@@ -441,6 +443,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 Definition template_certified_singleton_plan {Γ ci p c brs}
@@ -590,6 +594,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 End TypeSingletonProgress.
@@ -602,6 +608,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 (** Expand an accepted singleton type query into reader dependencies and a
@@ -665,6 +673,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 
 Definition template_query_singleton_step_plan {Γ A B s r}
@@ -784,6 +794,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation csize c := (certified_derivation_size _ c).
 Local Abbreviation universes := (template_constraint_universes Σ).
 
@@ -2472,6 +2484,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (compatible : @PCUICGuardCondition.GuardCheckerCorrect cf)
   {declarations : Ast.Env.global_declarations}
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {revalidation : TemplateMetadataCompleteness.obligation_revalidation _ guards}.
+
 Local Abbreviation universes := (template_constraint_universes Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 Local Abbreviation progress := (template_task_progress (cf := cf) (Σ := Σ) (declarations := declarations)).

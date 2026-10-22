@@ -50,7 +50,8 @@ Definition check_template_annotations fuel {Γ} (hwΓ : ∥ wf_local Σ Γ ∥) 
   check_template (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize
     guards fuel hwΓ raw expected.
 
-Context (compatible : @GuardCheckerCorrect cf).
+Context (compatible : @GuardCheckerCorrect cf)
+  {revalidation : obligation_revalidation _ guards}.
 
 Local Definition recovery_settings : validation_settings Σ :=
   {| validation_environment := wfΣ;
@@ -59,7 +60,8 @@ Local Definition recovery_settings : validation_settings Σ :=
      validation_comparison_injectivity := hComparison;
      validation_normalizer := normalize;
 
-     validation_guard := guards |}.
+     validation_guard := guards;
+     validation_obligations := revalidation |}.
 
 (** Typing of the PCUIC source suffices for recovery of its erasure. The
     reconstructed caches and inferred type may differ; its subject agrees

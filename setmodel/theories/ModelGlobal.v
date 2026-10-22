@@ -1022,7 +1022,7 @@ Lemma fix_blocks_of_checks {cf : checker_flags} (Σ : global_env_ext) (g : genv)
   kernel_fix_checks Σ.1 -> fix_blocks Σ g.
 Proof.
   intros hk Γ mfix hp obs bf.
-  destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
+  destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
   exact (hk mfix obs' _ _ _ ho (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf)).
 Qed.
 
