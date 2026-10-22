@@ -332,13 +332,6 @@ Qed.
 
 End Tall.
 
-Lemma tclosed_app P k T1 T2 :
-  tclosed P k (T1 ++ T2) = tclosed P k T1 && tclosed P (#|T1| + k) T2.
-Proof.
-  induction T1 as [|d T1 IH] in k |- *; cbn; [reflexivity|].
-  rw IH Nat.add_succ_r. now rw !andb_assoc.
-Qed.
-
 (** The declarations of a product type, and its codomain, are in the
     fragment when it is. *)
 Lemma wfm_it_mkProd P Γ : forall k s T, wfm P k (it_mkProd_or_LetIn Γ s T) ->
@@ -928,6 +921,8 @@ Proof.
                (fun ind mdecl idecl u v args x hd hinf hu hv hx =>
                   match em_indices Σ φ Σ0 hm wf0 e ind mdecl idecl u v args x hd hinf hu hv hx with
                   | box h => h end)
+               (fun ind mdecl idecl u v args x hd hinf hx =>
+                  match em_sub _ hm ind mdecl idecl u v args x hd hinf hx with box h => fstS h end)
                (em_idxcl _ hm) Γ mfix obs bf hp fc hacc)].
     * intros. destruct (em_ctor _ hm ind k mdecl idecl u v args ltac:(assumption)) as [h]. exact h.
     * exact (em_closed _ hm).
@@ -1001,7 +996,7 @@ Lemma kernel_fix_checks_ok (Σ : global_env) : kernel_fix_checks Σ.
 Proof.
   intros mfix obs shapes kn mdecl ho hs hl hkn.
   destruct (PCUICFixShapeInst.fix_obligations_kernel_checks Σ mfix obs shapes kn mdecl ho hs hl hkn)
-    as [h7 h8].
+    as [_ [h7 h8]].
   exact {| fc_idx := h7; fc_recpars := h8 |}.
 Qed.
 
@@ -2040,7 +2035,9 @@ Proof.
          destruct (em_rec _ IH kn' m u v P hdm' hu hs' j a x hx) as [h]. exact h.
     * intros obs bf. destruct (hh obs bf) as [fc hacc].
       refine (block_hyps_of (Σa, φ) gA (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi)
-                (em_closed _ hma) (em_uniq _ hma) (em_recarg _ hma) _ (em_idxcl _ hma) Γ mfix obs bf hp fc hacc).
+                (em_closed _ hma) (em_uniq _ hma) (em_recarg _ hma) _
+                (fun ind m idecl u v args x hd hinf hx => fstS (hsubA ind m idecl u v args x hd hinf hx))
+                (em_idxcl _ hma) Γ mfix obs bf hp fc hacc).
       (* the indices of the values: the block's arities have no values, the others are the
          environment's *)
       intros ind m idecl u v args x hd hinf hu hv hx.

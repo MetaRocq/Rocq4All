@@ -89,10 +89,12 @@ Record shape_facts (Σ : global_env) (d : def sort term) (sh : FixShape.fix_def_
   sf_rest : FixShape.strip_prods_s #|sh.(FixShape.fs_rest)| sh.(FixShape.fs_B) sh.(FixShape.fs_sB) =
     Some (sh.(FixShape.fs_rest), sh.(FixShape.fs_core), sh.(FixShape.fs_score));
   sf_Δlen : #|sf_Δ| = d.(rarg);
+  sf_nup : sh.(FixShape.fs_nup) = FixShape.uniform_prefix sh.(FixShape.fs_ind).(inductive_mind) sf_mdecl;
   sf_npars : sf_mdecl.(ind_npars) <= #|sf_args|;
-  sf_nidx : sh.(FixShape.fs_nidx) = #|sf_args| - sf_mdecl.(ind_npars);
+  sf_nidx : sh.(FixShape.fs_nidx) = #|sf_args| - sh.(FixShape.fs_nup);
+  sf_nidxT : sh.(FixShape.fs_nidxT) = #|sf_args| - sf_mdecl.(ind_npars);
   sf_nidx_le : sh.(FixShape.fs_nidx) <= d.(rarg);
-  sf_idx : skipn sf_mdecl.(ind_npars) sf_args = List.rev (map tRel (seq 0 sh.(FixShape.fs_nidx)));
+  sf_idx : skipn sh.(FixShape.fs_nup) sf_args = List.rev (map tRel (seq 0 sh.(FixShape.fs_nidx)));
   sf_nfixed : sh.(FixShape.fs_nfixed) = d.(rarg) - sh.(FixShape.fs_nidx);
   sf_fixed : sh.(FixShape.fs_fixed) = skipn sh.(FixShape.fs_nidx) sf_Δ;
   sf_pars : sh.(FixShape.fs_pars) =
@@ -115,8 +117,9 @@ Proof.
   destruct T as [| | | |na sA sB A B| | | | | | | | | | |]; try discriminate.
   destruct A as [| | | | | | | | |ind u args| | | | | |]; try discriminate.
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|] eqn:hl; cbn; try discriminate.
-  destruct ((ind_npars mdecl <=? #|args|) && (#|args| - ind_npars mdecl <=? rarg d) &&
-            (skipn (ind_npars mdecl) args == List.rev (map tRel (seq 0 (#|args| - ind_npars mdecl)))))
+  set (P := FixShape.uniform_prefix (inductive_mind ind) mdecl).
+  destruct ((ind_npars mdecl <=? #|args|) && (#|args| - P <=? rarg d) &&
+            (skipn P args == List.rev (map tRel (seq 0 (#|args| - P)))))
     eqn:hc; [|discriminate].
   apply andb_prop in hc as [hc hc3]. apply andb_prop in hc as [hc1 hc2].
   apply Nat.leb_le in hc1, hc2. apply eqb_eq in hc3.
@@ -127,7 +130,7 @@ Proof.
   destruct c as [i| | | | | | | | | | | | | | |]; try discriminate.
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:hi; [|discriminate].
   apply andb_prop in hi as [hi1 hi2]. apply Nat.eqb_eq in hi1. apply eqb_eq in hi2. subst i.
-  destruct (_ && FixShape.sorted_prods _ _ _ && FixShape.indices_ok _ _ _ _ _); [|discriminate].
+  destruct (_ && FixShape.sorted_prods _ _ _ && FixShape.indices_ok _ _ _ _ _ _); [|discriminate].
   intros h. injection h as <-.
   have hrl := strip_prods_s_length _ _ _ _ _ _ hr. subst nrest.
   unshelve econstructor; [exact mdecl|exact na|exact sA|exact args|exact Δ|..]; cbn; try reflexivity; try assumption.
@@ -137,6 +140,31 @@ Proof.
   - exact (strip_lambdas_add _ _ _ _ _ hb (peel_lambdas_strip _ _ _ hp)).
 Qed.
 End ShapeFacts.
+
+Lemma sf_nup_le Σ d sh (sf : shape_facts Σ d sh) : sh.(FixShape.fs_nup) <= (sf_mdecl _ _ _ sf).(ind_npars).
+Proof. rw (sf_nup _ _ _ sf). apply FixShape.uniform_prefix_le. Qed.
+
+Lemma rev_tRel_seq_skipn a b :
+  skipn b (List.rev (map tRel (seq 0 (a + b)))) = List.rev (map tRel (seq 0 a)).
+Proof.
+  rw seq_app map_app List.rev_app_distr. apply skipn_all_app_eq.
+  rw List.length_rev length_map length_seq. reflexivity.
+Qed.
+
+(** The arguments of the type of the recursive argument after the
+    parameters are the variables of the indices, the innermost of [Δ_idx]. *)
+Lemma sf_idxT Σ d sh (sf : shape_facts Σ d sh) :
+  skipn (sf_mdecl _ _ _ sf).(ind_npars) (sf_args _ _ _ sf) =
+  List.rev (map tRel (seq 0 sh.(FixShape.fs_nidxT))).
+Proof.
+  have hle := sf_nup_le _ _ _ sf. have hn := sf_npars _ _ _ sf.
+  replace (ind_npars (sf_mdecl _ _ _ sf)) with
+    ((ind_npars (sf_mdecl _ _ _ sf) - sh.(FixShape.fs_nup)) + sh.(FixShape.fs_nup)) by lia.
+  rw -(List.skipn_skipn _ (FixShape.fs_nup sh)) (sf_idx _ _ _ sf).
+  replace sh.(FixShape.fs_nidx) with (sh.(FixShape.fs_nidxT) + (ind_npars (sf_mdecl _ _ _ sf) - sh.(FixShape.fs_nup))).
+  2:{ rw (sf_nidx _ _ _ sf) (sf_nidxT _ _ _ sf). lia. }
+  apply rev_tRel_seq_skipn.
+Qed.
 
 (** ** The obligations of a block *)
 
@@ -190,7 +218,7 @@ Qed.
 Definition ob_pred (sh : FixShape.fix_def_shape) (inds' : list term) : predicate term :=
   {| pparams := sh.(FixShape.fs_pars); pindices := inds'; psort := sh.(FixShape.fs_score);
      puinst := sh.(FixShape.fs_p).(puinst); pcontext := sh.(FixShape.fs_p).(pcontext);
-     preturn := FixShape.motive_return sh.(FixShape.fs_nidx) #|sh.(FixShape.fs_rest)| sh.(FixShape.fs_core) |}.
+     preturn := FixShape.motive_return sh.(FixShape.fs_nidxT) #|sh.(FixShape.fs_rest)| sh.(FixShape.fs_core) |}.
 
 (** What [def_obligations] checks of a definition, and the obligations of its
     branches. *)
@@ -205,7 +233,7 @@ Record def_facts (Σ : global_env) (kn : kername) (mdecl : mutual_inductive_body
   df_pars : map_option_out (map (FixShape.abstract (#|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)|) nfix 0
       FixShape.no_call 0 []) sh.(FixShape.fs_p).(pparams)) = Some sh.(FixShape.fs_pars);
   df_u : sh.(FixShape.fs_p).(puinst) = sh.(FixShape.fs_u);
-  df_pctx : #|sh.(FixShape.fs_p).(pcontext)| = S sh.(FixShape.fs_nidx);
+  df_pctx : #|sh.(FixShape.fs_p).(pcontext)| = S sh.(FixShape.fs_nidxT);
   df_psort : Sort.is_propositional sh.(FixShape.fs_p).(psort) = Sort.is_propositional sh.(FixShape.fs_score);
   df_obs : forall c cdecl br, nth_error df_idecl.(ind_ctors) c = Some cdecl ->
     nth_error sh.(FixShape.fs_brs) c = Some br ->
@@ -227,7 +255,7 @@ Proof.
   destruct (map_option_out (map (FixShape.abstract _ nfix 0 FixShape.no_call 0 []) (pindices (FixShape.fs_p sh))))
     as [inds'|] eqn:hx; cbn; [|discriminate].
   destruct ((pars' == FixShape.fs_pars sh) && (puinst (FixShape.fs_p sh) == FixShape.fs_u sh) &&
-            (#|pcontext (FixShape.fs_p sh)| =? S (FixShape.fs_nidx sh)) &&
+            (#|pcontext (FixShape.fs_p sh)| =? S (FixShape.fs_nidxT sh)) &&
             (Sort.is_propositional (psort (FixShape.fs_p sh)) == Sort.is_propositional (FixShape.fs_score sh)))
     eqn:hc; [|discriminate].
   apply andb_prop in hc as [hc h4]. apply andb_prop in hc as [hc h3]. apply andb_prop in hc as [h1 h2].
@@ -264,7 +292,7 @@ Proof.
   destruct (forallb _ rest) eqn:hall; [|discriminate].
   destruct (FixShape.uniform_block sh0 rest); [|discriminate].
   destruct (lookup_env Σ kn) as [[|mdecl]|] eqn:hl; try discriminate.
-  destruct (FixShape.recargs_uniform kn mdecl); [|discriminate].
+  destruct (FixShape.recargs_prefix_ok (FixShape.fs_nup sh0) kn mdecl); [|discriminate].
   destruct (map_option_out (map (FixShape.def_obligations Σ kn mdecl #|mfix| shapes) shapes)) as [obss|] eqn:ho;
     cbn; [|discriminate].
   intros e. injection e as <-.
@@ -348,7 +376,7 @@ Lemma branch_obligation_inv Σ kn mdecl idecl nfix shapes sh p' c cdecl br ob :
   let brty := case_branch_type sh.(FixShape.fs_ind) mdecl idecl p' br
                 (FixShape.motive (case_predicate_context sh.(FixShape.fs_ind) mdecl idecl p') p') c cdecl in
   (#|br.(bcontext)| = #|cdecl.(cstr_args)|) ×
-  ∑ ihs t, (FixShape.ih_entries kn mdecl.(ind_npars) shapes (sh.(FixShape.fs_nidx) + #|sh.(FixShape.fs_rest)|)
+  ∑ ihs t, (FixShape.ih_entries kn sh.(FixShape.fs_nup) shapes (sh.(FixShape.fs_nidx) + #|sh.(FixShape.fs_rest)|)
               #|cdecl.(cstr_args)| cdecl.(cstr_args) brty.1 = Some ihs) ×
     (FixShape.abstract (#|cdecl.(cstr_args)| + (#|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)|)) nfix #|ihs|
        (FixShape.branch_call #|cdecl.(cstr_args)| sh.(FixShape.fs_nfixed) #|sh.(FixShape.fs_rest)|
@@ -555,7 +583,7 @@ Section ObNode.
     declared_inductive Σ sh.(FixShape.fs_ind) mdecl idecl ->
     nth_error idecl.(ind_ctors) c = Some cdecl ->
     wf_predicateb mdecl idecl sh.(FixShape.fs_p) ->
-    #|sh.(FixShape.fs_p).(pcontext)| = S sh.(FixShape.fs_nidx) ->
+    #|sh.(FixShape.fs_p).(pcontext)| = S sh.(FixShape.fs_nidxT) ->
     #|br.(bcontext)| = #|cdecl.(cstr_args)| ->
     let ob := {| ob_ctx := FixShape.ih_context brty.1 ihs ++ brty.1 ++ sh.(FixShape.fs_rest) ++ sh.(FixShape.fs_tele);
                  ob_term := t; ob_type := lift0 #|ihs| brty.2; ob_sort := p'.(psort) |} in
@@ -574,7 +602,7 @@ Section ObNode.
     intros mdecl p' predctx brty m N pv w' Ea hd hc hwp hpc hbl ob hob he hbsl hbs hx hci hil hih.
     have hcl := hclosed _ _ _ hd. destruct (ctor_closed _ hcl hc) as [hca [_ hli]].
     set (nB := #|cdecl.(cstr_args)|). set (nrest := #|sh.(FixShape.fs_rest)|).
-    set (nidx := sh.(FixShape.fs_nidx)).
+    set (nidx := sh.(FixShape.fs_nidxT)).
     (* lengths *)
     have hbrl : #|brty.1| = nB.
     { unfold brty. rw case_branch_type_fst. unfold case_branch_context, case_branch_context_gen.
@@ -653,7 +681,7 @@ Section ObNode.
     have hnidx : #|idecl.(ind_indices)| = nidx by (cbn in hpc'; rw hpc in hpc'; lia).
     set (indices := map (lift0 (S nrest)) (skipn mdecl.(ind_npars) (sf_args _ _ _ sf))).
     have hil' : #|indices| = nidx.
-    { unfold indices. rw length_map (sf_idx _ _ _ sf) List.length_rev length_map length_seq. reflexivity. }
+    { unfold indices. rw length_map (sf_idxT _ _ _ sf) List.length_rev length_map length_seq. reflexivity. }
     have hca' : context_assumptions idecl.(ind_indices) = nidx.
     { have h := eqS_nat _ _ (fequal (@length ZFSet) hci). unfold cindices in h. rw !length_map hli in h.
       rw h. unfold indices in hil'. rw length_map in hil'. exact hil'. }
@@ -693,7 +721,7 @@ Section ObNode.
       rw List.length_rev hpl. apply motive_return_sem; [rw List.length_rev; exact hvl'|].
       intros j hj. unfold vals'. rw map_app List.rev_app_distr.
       destruct j as [|j]; cbn [List.rev map Datatypes.app nth]; [cbn [interp]; now rw Nat.add_0_r|].
-      unfold indices. rw (sf_idx _ _ _ sf) !map_map -map_rev List.rev_involutive map_map.
+      unfold indices. rw (sf_idxT _ _ _ sf) !map_map -map_rev List.rev_involutive map_map.
       cbn [Datatypes.app nth]. rw nth_map_seq; [lia|]. change (lift0 (S nrest) (tRel j)) with (tRel (S nrest + j)). cbn [interp].
       rw Nat.add_succ_r. reflexivity. }
     unfold lam_prod_concl in hcon. change (ob_sort ob) with sh.(FixShape.fs_score) in hcon.
