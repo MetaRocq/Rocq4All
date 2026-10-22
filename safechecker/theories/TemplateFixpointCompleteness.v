@@ -226,10 +226,17 @@ Definition recursive_wellformed kind ds : bool :=
     recursive-block checks, and the obligations of a recursor-shaped block.
     The first two are decided, and the hypothesis supplies neither typing
     nor search success for them.  The obligations are checked by validating
-    them as annotated terms, which takes fuel, and the reconstructed block
-    is a re-annotation of the source block found at a given fuel: the
-    hypothesis asks that the obligations of such re-annotations validate
-    beyond a bound fixed by the source block. *)
+    them as annotated terms within the budget [obligation_fuel], and the
+    reconstructed block is a re-annotation of the source block found at a
+    given fuel: the hypothesis asks that the obligations of such
+    re-annotations validate.
+    This readback-only premise is too strong for general guarded recursion:
+    [TemplateRecursiveCompatibilityTests] proves that it excludes guarded
+    cofix blocks with a saturated, nonempty inductive result. Equal erasures
+    also admit an unsaturated application, rejected by [check_one_cofix].
+    [PCUICRecursiveSkeleton] proves the syntactic transport with matching
+    computational skeletons instead. The completeness results below remain
+    conditional on this premise; they do not establish its realizability. *)
 Definition annotation_recursive_compatibility : Type :=
   (forall kind Γ Γ' raw ds out,
     conv_ctx Σ Γ' Γ ->
@@ -250,7 +257,10 @@ Definition annotation_recursive_compatibility : Type :=
       exists result, validate_obligations (sq settings.(validation_environment))
         (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
         (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
-        (configured_validation settings fuel) Γ' hw (FixShape.fix_obligation_list Σ out)
+        (obligation_validator (sq settings.(validation_environment))
+          (sq settings.(validation_injectivity)) (sq settings.(validation_normalization))
+          (sq settings.(validation_comparison_injectivity)) settings.(validation_normalizer)
+          settings.(validation_guard)) Γ' hw (FixShape.fix_obligation_list Σ out)
         = Some result)).
 
 Theorem uniform_reconstruction_Recursive
@@ -289,8 +299,8 @@ Proof.
           (compare_sort Σ Conv) Γ' ds out ∥ ->
       guard Fix Σ Γ' out ->
       exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-        normalize (validate_annotations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-          normalize guards fuel) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
+        normalize (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+          normalize guards) Γ' hw (FixShape.fix_obligation_list Σ out) = Some result)).
   { destruct kind; [|exists 0; intros; discriminate].
     cbn in typed.
     destruct (compatible.2 settings Γ raw ds readback sourceGuard

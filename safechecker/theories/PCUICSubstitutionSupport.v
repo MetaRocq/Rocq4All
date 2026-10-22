@@ -35,24 +35,6 @@ Proof.
   cbn [erased_context List.map test_context_k]. apply/andP; split; [exact ih|reflexivity].
 Qed.
 
-Theorem substitution_absence_support kn σ t k :
-  no_ind_occ kn (subst σ k t) ->
-  on_free_vars (substitution_occurrence_mask kn σ k) (annotation_skeleton t).
-Proof.
-  induction t in k |- * using term_forall_list_ind; intros source; cbn in *;
-    autorewrite with map in *;
-    unfold test_def, map_def_su, test_predicate_k, test_branch_k in *;
-    cbn in *; rw ?erased_context_support;
-    autorewrite with map in *; cbn in *;
-    try setoid_rewrite <- substitution_occurrence_mask_shift;
-    repeat (rtoProp; cbn in *; solve_all); try easy.
-  1: { unfold substitution_occurrence_mask. destruct (k <=? n); [|reflexivity].
-    destruct (nth_error σ (n - k)) as [b|]; [|reflexivity].
-    unfold lift0 in source. now rw no_ind_occ_lift in source. }
-  all: try apply erased_context_support.
-  all: unfold erased_context; rw length_map; eauto.
-Qed.
-
 Theorem support_substitution_absence kn σ t k
     (source : no_ind_occ kn t)
     (variables : on_free_vars (substitution_occurrence_mask kn σ k) (annotation_skeleton t)) :

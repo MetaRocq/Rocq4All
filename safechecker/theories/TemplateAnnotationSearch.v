@@ -495,15 +495,6 @@ Proof.
   apply sq. eapply type_Cumul; [exact h|exact (cumul_typing w Γ Conv A A' (tSort s) conv).2|exact conv].
 Qed.
 
-(** A computational head reduction to a certified weak-head form is an
-    exposure: reduction soundness gives the conversion at each sort. *)
-Lemma exposed_head_of_red {Γ A u} (red : whred Σ Γ A u)
-    (normal : TypingCertificates.whnf Σ Γ u) : ∥ exposed_head Σ Γ A u ∥.
-Proof.
-  destruct wfΣ as [w]. destruct hInj as [inj]. apply sq. split; [|exact normal].
-  intros s hA. exact (ComputationalComparison.comp_whred_comparison_sound w inj red hA).
-Qed.
-
 (** ** Reading a type's sort, and exposing its head
 
     A sort is READ from syntax and then justified: no sort is ever taken out
@@ -787,49 +778,6 @@ Proof.
   unfold normalize_product_caches. destruct normalize_cache_products. destruct normalize_cache_products. reflexivity.
 Qed.
 
-Lemma normalize_product_caches_codomain_normal Γ raw (product : product_term Γ raw) :
-  let result := normalize_product_caches product in
-  ∥ TypingCertificates.whnf Σ (Γ ,, vass product.π2.π1 product.π2.π2.π1 product.π2.π2.π2.π2.π1)
-      result.π2.π2.π2.π2.π2.π1 ∥.
-Proof.
-  destruct product as [f [na [sA [sB [A [B hp]]]]]].
-  unfold normalize_product_caches. destruct normalize_cache_products as [A' domain].
-  destruct normalize_cache_products as [B' cache].
-  cbn. exact (map_squash snd cache).
-Qed.
-
-Lemma normalize_product_caches_codomain_conversion Γ raw (product : product_term Γ raw) :
-  ∥ cumulSpec0 typing Σ
-      (Γ ,, vass product.π2.π1 product.π2.π2.π1 product.π2.π2.π2.π2.π1)
-      Conv product.π2.π2.π2.π2.π2.π1
-      (normalize_product_caches product).π2.π2.π2.π2.π2.π1
-      (tSort product.π2.π2.π2.π1) ∥.
-Proof.
-  destruct product as [f [na [sA [sB [A [B hp]]]]]].
-  unfold normalize_product_caches. destruct normalize_cache_products as [A' domain].
-  destruct normalize_cache_products as [B' cache].
-  cbn. exact (map_squash (fun certificate => certificate.1.2) cache).
-Qed.
-
-Lemma normalize_product_caches_domain_normal Γ raw (product : product_term Γ raw) :
-  ∥ TypingCertificates.whnf Σ Γ (normalize_product_caches product).π2.π2.π2.π2.π1 ∥.
-Proof.
-  destruct product as [f [na [sA [sB [A [B hp]]]]]].
-  unfold normalize_product_caches. destruct normalize_cache_products as [A' domain].
-  destruct normalize_cache_products as [B' cache].
-  cbn. exact (map_squash snd domain).
-Qed.
-
-Lemma normalize_product_caches_domain_conversion Γ raw (product : product_term Γ raw) :
-  ∥ cumulSpec0 typing Σ Γ Conv product.π2.π2.π2.π2.π1
-      (normalize_product_caches product).π2.π2.π2.π2.π1
-      (tSort product.π2.π2.π1) ∥.
-Proof.
-  destruct product as [f [na [sA [sB [A [B hp]]]]]].
-  unfold normalize_product_caches. destruct normalize_cache_products as [A' domain].
-  destruct normalize_cache_products as [B' cache].
-  cbn. exact (map_squash (fun certificate => certificate.1.2) domain).
-Qed.
 End Exposure.
 
 Section Checking.
@@ -2417,6 +2365,17 @@ Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard ki
 Local Abbreviation E := (expose_sort wfΣ normalize).
 Local Abbreviation C := (check_inferred wfΣ hInj hNorm hComparison normalize).
 
+(** The obligations of a recursor-shaped block are annotated PCUIC terms the
+    kernel computes, so they are validated, not elaborated.  Their
+    validation takes a budget fixed by the obligation itself, not the fuel
+    of the search, so that the search's answer does not depend on its fuel
+    beyond the depth of the source term ([infer_template_stable]).  The
+    budget affects completeness only, never soundness. *)
+Definition obligation_fuel (t : term) : nat := 1000 + size t.
+
+Definition obligation_validator Γ (hwΓ : ∥ wf_local Σ Γ ∥) t : option (metadata_result (Σ := Σ) Γ t) :=
+  validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision (obligation_fuel t) Γ hwΓ t.
+
 Fixpoint infer_template (fuel : nat) Γ (hwΓ : ∥ wf_local Σ Γ ∥) raw {struct fuel} :
     option (inferred_term (Σ := Σ) Γ raw).
 Proof.
@@ -2521,11 +2480,9 @@ Proof.
   - exact (infer_case wfΣ hInj hNorm hComparison normalize I Γ hwΓ ci p c brs).
   - exact (infer_projection wfΣ hInj hNorm hComparison normalize I Γ hwΓ p rawc).
   - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
-      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
-      guard_decision Γ hwΓ Fix ds n).
+      obligation_validator guard_decision Γ hwΓ Fix ds n).
   - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
-      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
-      guard_decision Γ hwΓ CoFix ds n).
+      obligation_validator guard_decision Γ hwΓ CoFix ds n).
 Defined.
 End TemplateSearch.
 

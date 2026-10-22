@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyp
   PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus
   PCUICInduction PCUICClosed PCUICCaseInstantiation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp ModelTelescope
   ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ConsistencySpec.
 
 (** * Soundness of typing and conversion in the model
@@ -1561,7 +1561,7 @@ Section Sound.
     nth_error idecl.(ind_projs) j = Some pdecl ->
     j < context_assumptions cdecl.(cstr_args) /\ pdecl.(proj_sort) = nth j (asorts cdecl.(cstr_args)) Sort.type0.
   Proof.
-    intros hop hj. destruct hop as [_ _ _ hall hprojs].
+    intros hop hj. destruct hop as [_ _ _ _ hall hprojs].
     have hjl : j < context_assumptions cdecl.(cstr_args) by (apply nth_error_Some_length in hj; lia).
     split; [exact hjl|].
     have hon := Alli_nth_error _ _ _ _ _ _ hprojs hj. cbn in hon. unfold on_projection in hon.
@@ -1634,7 +1634,7 @@ Section Sound.
     have hfp := hfield_prop _ _ _ c u v pv bs hd hne (f_equal (fun l => nth_error l 0) hcs) hu hv hpv hp hbl hbs.
     split; [|intros hps; apply hfp; [lia|now rw -hks]].
     (* the projection's type *)
-    pose proof hop as [_ _ _ hall hprojs].
+    pose proof hop as [_ _ _ _ hall hprojs].
     have hon := Alli_nth_error _ _ _ _ _ _ hprojs hpi. cbn in hon. unfold on_projection in hon.
     destruct (nth_error (smash_context [] (cstr_args c ++ ind_params mdecl)) (context_assumptions (cstr_args c) - S k))
       as [decl|] eqn:hdecl; [|destruct hon].
@@ -2948,7 +2948,7 @@ Section Sound.
       + exact (sound_iota_rel Γ pb ci mdecl idecl cdecl c u args p ps brs br indices
                  hd hk hinst heqty hsc hbt hbr hlen).
     - (* cumul_iota_irrel *)
-      intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm hd hirr hall _ [hc _] _ _ _
+      intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm hd hirr hall _ _ [hc _] _ _ _
         hsc hbt _ [hct _] hk0 hbr0 cbty _ _ ci_br get_proj.
       apply sc_tp in hsc. apply bt_tp in hbt.
       apply pcm_intro.

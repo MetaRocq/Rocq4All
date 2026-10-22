@@ -1,7 +1,6 @@
 (** Simultaneous induction on typing and typed conversion. Unlike
    [typing_size], [typing_size'] counts the conversion premise of
-   [type_Cumul], allowing the measure to decrease across both relations.
-   Longer notes: [proof-commentary.md#pcuiccumulsize]. *)
+   [type_Cumul], allowing the measure to decrease across both relations. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.
@@ -194,7 +193,7 @@ Section CumulSize.
                     (mx (csc_size tsize Hside)
                     (mx (cbt_size tsize Hbrty) (tsize _ _ _ _ Hres)))))))
     (* 21 *) | cumul_iota_irrel _ _ _ _ _ _ _ _ _ _ _
-                    _ _ _ Ht Hirr Hret Hside Hbrty Hres _ _ Hconv =>
+                    _ _ _ _ Ht Hirr Hret Hside Hbrty Hres _ _ Hconv =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (is_irrelevant_size tsize Hirr)
                     (mx (tsize _ _ _ _ Hret)
@@ -678,6 +677,39 @@ Section ConjImplHelpers.
     intros t T [Hty HP]. exact (h _ _ _ Hty HP).
   Qed.
 
+  (** Reading one side of a conjoined judgement. The sort of a sort-pinned
+      judgement is stored existentially, with an equation. *)
+
+  Lemma lt_conj_fst {Γ j} : lift_typing1 TP Γ j -> lift_typing1 (typing Σ) Γ j.
+  Proof using Σ Ptyping.
+    intro X. eapply lift_typing_impl; [exact X|]. intros ?? H. exact H.1.
+  Qed.
+
+  Lemma wfl_conj_fst {Γ} : All_local_env (lift_typing1 TP) Γ -> wf_local Σ Γ.
+  Proof using Σ Ptyping.
+    intro X. eapply All_local_env_impl; [exact X|]. intros ???. now apply lt_conj_fst.
+  Qed.
+
+  Lemma lt_conj_sort_pred {Γ tm ty s r} :
+    lift_typing1 TP Γ (Judge tm ty (Some s) r) -> Ptyping Γ ty (tSort s).
+  Proof using Σ Ptyping.
+    intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.2.
+  Qed.
+
+  Lemma lt_conj_sort_typing {Γ tm ty s r} :
+    lift_typing1 TP Γ (Judge tm ty (Some s) r) -> Σ ;;; Γ |- ty : tSort s.
+  Proof using Σ Ptyping.
+    intros [_ (sX & hX & eX & _)]. cbn in eX. subst. exact hX.1.
+  Qed.
+
+  Lemma lt_conj_term_pred {Γ tm ty ju r} :
+    lift_typing1 TP Γ (Judge (Some tm) ty ju r) -> Ptyping Γ tm ty.
+  Proof using Σ Ptyping. intros [h _]. exact h.2. Qed.
+
+  Lemma lt_conj_term_typing {Γ tm ty ju r} :
+    lift_typing1 TP Γ (Judge (Some tm) ty ju r) -> Σ ;;; Γ |- tm : ty.
+  Proof using Σ Ptyping. intros [h _]. exact h.1. Qed.
+
   Lemma wfl_conj_impl {Γ} {Q : context -> term -> term -> Type} :
     All_local_env (lift_typing1 TP) Γ ->
     (forall Δ t T, Σ ;;; Δ |- t : T -> Ptyping Δ t T -> Q Δ t T) ->
@@ -881,6 +913,13 @@ Section ConjImplHelpers.
   Qed.
 
 End ConjImplHelpers.
+
+Arguments lt_conj_fst {cf Σ Ptyping Γ j}.
+Arguments wfl_conj_fst {cf Σ Ptyping Γ}.
+Arguments lt_conj_sort_pred {cf Σ Ptyping Γ tm ty s r}.
+Arguments lt_conj_sort_typing {cf Σ Ptyping Γ tm ty s r}.
+Arguments lt_conj_term_pred {cf Σ Ptyping Γ tm ty ju r}.
+Arguments lt_conj_term_typing {cf Σ Ptyping Γ tm ty ju r}.
 
 (* Transport paired derivations and induction hypotheses to a target context
    and mapped terms. The source context is fixed, and the term map must
@@ -1515,6 +1554,7 @@ Section CombinedInd.
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
         idecl.(ind_relevance) = Irrelevant ->
         (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+        constructor_fields_are_proofs cdecl = true ->
         Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
         Ptyping Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_irrelevant TPΣ Σ Γ

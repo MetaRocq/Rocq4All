@@ -450,64 +450,6 @@ Proof.
     result resultNormal typeSuccess termSuccess). discriminate.
 Defined.
 
-(** Successful term computation also transfers to its weak-head endpoint.
-    The endpoint head bound accounts for any guard checks when replaying it. *)
-Lemma term_fuel_after_head_reduction Γ t u A nA s
-    (hA : deep_type Σ Γ A nA s) :
-  whred Σ Γ t u -> whnf Σ Γ u ->
-  query_fuel_bound wfΣ guards (task_head Γ u) ->
-  query_fuel_bound wfΣ guards (task_term Γ t A nA s hA) ->
-  query_fuel_bound wfΣ guards (task_term Γ u A nA s hA).
-Proof.
-  intros red normal [headFuel [head headSuccess]] [bodyFuel [[nf cert] bodySuccess]].
-  pose (fuel := Nat.max headFuel bodyFuel).
-  pose proof (run_normalization_extends wfΣ guards headFuel fuel (Nat.le_max_l _ _)
-    _ _ headSuccess) as headLater.
-  pose proof (run_normalization_extends wfΣ guards bodyFuel (Datatypes.S fuel)
-    ltac:(unfold fuel; lia) _ _ bodySuccess) as bodyLater.
-  assert (endpoint : head.(head_term) = u).
-  { eapply run_normalization_head_endpoint; [apply dn_red_refl|exact normal|exact headLater]. }
-  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
-  destruct s as [| |level]; [discriminate| |].
-  all: cbn [run_normalization normalization_step normalize_term] in bodyLater |- *.
-  all: unfold normalize_nonproof_term in bodyLater |- *.
-  all: destruct (type_head Γ A nA _ hA) as [B [typeRed typeNormal]].
-  all: destruct (run_normalization (sq wfΣ) guards fuel (task_head Γ t)) as [bodyHead|]
-    eqn:bodyHeadSuccess; [|discriminate].
-  all: assert (bodyEndpoint : bodyHead.(head_term) = u)
-    by (eapply run_normalization_head_endpoint;
-      [exact red|exact normal|exact bodyHeadSuccess]).
-  all: rw headLater.
-  all: destruct head as [v reduction whnormal source], bodyHead as [w bodyRed bodyNormal bodySource];
-    cbn in endpoint, bodyEndpoint, bodyLater |- *; subst v w.
-  all: assert (sourceSuccess : normalize_term_head (sq wfΣ) guards
-    (run_normalization (sq wfΣ) guards fuel) Γ u B nA _ typeNormal bodyNormal <> None)
-    by (destruct (normalize_term_head (sq wfΣ) guards (run_normalization (sq wfΣ) guards fuel)
-      Γ u B nA _ typeNormal bodyNormal); [discriminate|discriminate]).
-  all: pose proof (normalize_term_head_certificate_compatible (run_normalization (sq wfΣ) guards fuel)
-    (run_normalization_term_certificate_compatible fuel) Γ u B nA _
-    typeNormal typeNormal bodyNormal whnormal sourceSuccess) as target.
-  all: destruct (normalize_term_head (sq wfΣ) guards (run_normalization (sq wfΣ) guards fuel)
-    Γ u B nA _ typeNormal whnormal) as [[result resultNormal]|]; [discriminate|contradiction].
-Defined.
-
-Lemma entry_fuel_after_head_reduction Γ t u A s :
-  whred Σ Γ t u -> whnf Σ Γ u ->
-  query_fuel_bound wfΣ guards (task_head Γ u) ->
-  {fuel : nat & normalize_with_fuel (sq wfΣ) guards fuel Γ t A s <> None} ->
-  {fuel : nat & normalize_with_fuel (sq wfΣ) guards fuel Γ u A s <> None}.
-Proof.
-  intros red normal head entry.
-  destruct (normalize_with_fuel_bound wfΣ guards Γ t A s entry)
-    as [bodyFuel [nA [hA [nf [cert [typeSuccess bodySuccess]]]]]].
-  destruct (term_fuel_after_head_reduction Γ t u A nA s hA red normal head
-    (existT _ bodyFuel (existT _ (existT _ nf cert) bodySuccess)))
-    as [termFuel [[result resultNormal] termSuccess]].
-  exists (Nat.max bodyFuel termFuel).
-  rw (normalize_with_fuel_combine wfΣ guards bodyFuel termFuel Γ u A s nA hA
-    result resultNormal typeSuccess termSuccess). discriminate.
-Defined.
-
 (** Fuel for the reduction rule is assembled from the recursive endpoint
     entry point and the two source queries. *)
 Lemma reduction_entry_fuel Γ t u A B s
@@ -698,13 +640,8 @@ Lemma normalize_term_cofix_success (worker : normalization_worker (Σ := Σ))
 Proof.
   intros selected guarded wellformed forms definitions spine result.
   unfold normalize_term_cofix.
-  lazymatch goal with |- ?F ?witness <> None =>
-    let abstracted := eval pattern (nth_error ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input0 =>
-      eapply observed_not_none with (next := fn0) (observed := Some decl);
-      [exact selected|intro evidenceSelected]
-    end
-  end.
+  observe_not_none (nth_error ds idx) (Some decl);
+    [exact selected|intro evidenceSelected].
   cbn beta iota zeta. destruct (guards CoFix Γ ds); [|contradiction].
   apply verified_not_none; [exact wellformed|intro wfWitness].
   destruct (worker (task_mfix Γ (fix_context ds) ds)) as [[nds hds]|]; [|contradiction].
@@ -741,28 +678,18 @@ Proof.
     subst mdecl idecl.
     cbn [normalize_term_head normalize_term_head_certificate].
     unfold normalize_term_ind.
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (eta_record id) at 1 in F in
-      lazymatch abstracted with ?fn0 ?input0 =>
-        eapply observed_not_none with (next := fn0) (observed := false);
-        [exact noteta|intro evidenceEta]
-      end
-    end.
+    observe_not_none (eta_record id) false;
+      [exact noteta|intro evidenceEta].
     cbn beta iota zeta.
     induction args using rev_ind.
     all: try destruct x.
     all: rw ?mkApps_app; cbn [mkApps mkApp].
     all: unfold normalize_term_ind_other.
     all: lazymatch type of reference with deep_spine _ _ _ _ ?arguments _ _ =>
-      lazymatch goal with |- ?F ?witness <> None =>
-        lazymatch F with context [decompose_app ?term] =>
-          let abstracted := eval pattern (decompose_app term) at 1 in F in
-          lazymatch abstracted with ?fn0 ?input0 =>
-            eapply observed_not_none with (next := fn0) (observed := (tCoFix ds idx, arguments));
-            [unfold decompose_app; cbn [decompose_app_rec];
-              rw ?decompose_app_rec_mkApps; cbn [decompose_app_rec]; rw ?app_nil_r; reflexivity|intro evidence]
-          end
-        end
+      lazymatch goal with |- context [decompose_app ?term] =>
+        observe_not_none (decompose_app term) ((tCoFix ds idx, arguments));
+        [unfold decompose_app; cbn [decompose_app_rec];
+          rw ?decompose_app_rec_mkApps; cbn [decompose_app_rec]; rw ?app_nil_r; reflexivity|intro evidence]
       end
     end.
     all: cbn beta iota zeta.
@@ -838,21 +765,11 @@ Proof.
     { apply (declared_constructor_lookup_gen (id := (i, 0))).
       exact (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) constructor). }
     cbn [normalize_term_head normalize_term_head_certificate]. unfold normalize_term_ind.
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (eta_record id) at 1 in F in
-      lazymatch abstracted with ?fn0 ?input0 =>
-        eapply observed_not_none with (next := fn0) (observed := true);
-        [exact eta|intro evidenceEta]
-      end
-    end.
+    observe_not_none (eta_record id) true;
+      [exact eta|intro evidenceEta].
     cbn beta iota zeta.
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (lookup_constructor Σ i 0) at 1 in F in
-      lazymatch abstracted with ?fn0 ?input0 =>
-        eapply observed_not_none with (next := fn0) (observed := Some (md, id, cd));
-        [exact lookup|intro evidence]
-      end
-    end.
+    observe_not_none (lookup_constructor Σ i 0) (Some (md, id, cd));
+      [exact lookup|intro evidence].
     cbn beta iota zeta.
     destruct (worker (task_args Γ (params ++ record_projections i md id u params t)
       (List.rev (cstr_telescope i md cd u)))) as [[recordArgs hargs]|]; [discriminate|contradiction].
@@ -915,21 +832,11 @@ Proof.
     { apply (declared_constructor_lookup_gen (id := (i, k))).
       exact (declared_constructor_to_gen (P := lift_typing typing) (wfΣ := wfΣ) constructor). }
     cbn [normalize_term_head normalize_term_head_certificate]. unfold normalize_term_ind.
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (eta_record id) at 1 in F in
-      lazymatch abstracted with ?fn0 ?input0 =>
-        eapply observed_not_none with (next := fn0) (observed := false);
-        [exact noteta|intro evidenceEta]
-      end
-    end.
+    observe_not_none (eta_record id) false;
+      [exact noteta|intro evidenceEta].
     cbn beta iota zeta. destruct (computable_eq_dec i i); [|contradiction].
-    lazymatch goal with |- ?F ?witness <> None =>
-      let abstracted := eval pattern (lookup_constructor Σ i k) at 1 in F in
-      lazymatch abstracted with ?fn0 ?input0 =>
-        eapply observed_not_none with (next := fn0) (observed := Some (md, id, cd));
-        [exact lookup|intro evidence]
-      end
-    end.
+    observe_not_none (lookup_constructor Σ i k) (Some (md, id, cd));
+      [exact lookup|intro evidence].
     cbn beta iota zeta. destruct (instance_dec (Σ := Σ) md.(ind_universes) u); [|contradiction].
     apply verified_not_none; [rw noteta; reflexivity|intro etaWitness].
     destruct (worker (task_args Γ args (List.rev (cstr_telescope i md cd u))))
@@ -1072,31 +979,6 @@ Proof.
   rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t A s mI
     (dn_type_red Σ Γ A (tInd i u params) mI s cache1 cache2) nf cert typeSuccess termSuccess).
   discriminate.
-Defined.
-
-Lemma function_entry_fuel Γ t f T na sa sb A B S
-    (typeRed : deep_red_type Σ Γ T (tProd na sa sb A B) S) :
-  whred Σ Γ t f -> whnf Σ Γ f ->
-  query_fuel_bound wfΣ guards (task_type Γ T S) ->
-  query_fuel_bound wfΣ guards (task_head Γ t) ->
-  (forall mB (hB : deep_type Σ (Γ ,, vass na sa A) B mB sb),
-    query_fuel_bound wfΣ guards
-      (task_term (Γ ,, vass na sa A)
-        (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) B mB sb hB)) ->
-  {fuel : nat & normalize_with_fuel (sq wfΣ) guards fuel Γ t T S <> None}.
-Proof.
-  intros red normal [typeFuel [[mT cache] typeSuccess]] head body.
-  depelim cache.
-  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
-    _ _ cache1) as endpoint. subst A'. depelim cache2.
-  - destruct (function_term_fuel Γ t f T na sa sb A B S nA nB w e e0
-      cache2_1 cache2_2 cache1 red normal head (body _ cache2_2))
-      as [termFuel [[nf cert] termSuccess]].
-    exists (Nat.max typeFuel termFuel).
-    rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t T S _ _ nf cert
-      typeSuccess termSuccess). discriminate.
-  - pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ cache2_1) as impossible.
-    discriminate impossible.
 Defined.
 
 (** Function eta uses the codomain certificate produced while its type is

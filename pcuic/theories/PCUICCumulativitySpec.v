@@ -64,18 +64,6 @@ Proof.
     intro e; [reflexivity|discriminate e|exact (ih e)].
 Qed.
 
-Lemma cumul_ctx_inst_cons_inv {cumul Γ inst inst' Δ} :
-  cumul_ctx_inst cumul Γ inst inst' Δ ->
-  forall j jnst, inst = j :: jnst ->
-  ∑ j' inst'0 T Ξ, (inst' = j' :: inst'0) × cumul Γ j j' T ×
-    cumul_ctx_inst cumul Γ jnst inst'0 Ξ.
-Proof.
-  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
-    intros j jnst e; [discriminate e| |exact (ih _ _ e)].
-  injection e as <- <-.
-  exact (i'; (inst'; (t; (subst_telescope [i] 0 Δ; (eq_refl, (r, c)))))).
-Qed.
-
 (** Forgetting the telescope: what a consumer that only needs the two lists
     related, pointwise and at some type, reads off the walk. *)
 Lemma cumul_ctx_inst_All2 {cumul Γ inst inst' Δ} :
@@ -86,21 +74,13 @@ Proof.
     [constructor|constructor; [exists t; exact r|exact ih]|exact ih].
 Qed.
 
-(** Reading a walk off its dependent liftings: what an induction principle's
-    induction hypothesis on a [cumul_ctx_inst] premise gives back, once the
-    hypothesis has been used at every pair.  Both the hand-written
-    [cumul_ctx_inst_dep] and the [Scheme All] lifting occur as such a
-    hypothesis, so both are served. *)
-Lemma cumul_ctx_inst_dep_impl {cumul Γ inst inst' Δ}
-  {cumul' : forall Γ t u A, cumul Γ t u A -> Type}
-  {Q : context -> term -> term -> term -> Type}
-  {H : cumul_ctx_inst cumul Γ inst inst' Δ} :
-  cumul_ctx_inst_dep cumul' inst inst' Δ H ->
-  (forall t u A r, cumul' Γ t u A r -> Q Γ t u A) ->
-  cumul_ctx_inst Q Γ inst inst' Δ.
+(** A walk consumes one argument per assumption, exactly as [ctx_inst] does. *)
+Lemma cumul_ctx_inst_length {cumul Γ inst inst' Δ} :
+  cumul_ctx_inst cumul Γ inst inst' Δ -> #|inst| = context_assumptions Δ.
 Proof.
-  intros h hq. induction h; econstructor; eauto.
-Defined.
+  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
+    cbn; auto; rewrite ih; unfold subst_telescope; now len.
+Qed.
 
 Lemma cumul_ctx_inst_all_impl {cumul Γ inst inst' Δ}
   {PR : forall Γ t u A, cumul Γ t u A -> Type}
@@ -197,17 +177,6 @@ Proof.
   constructor; [|assumption].
   cbn. repeat split; eauto.
 Qed.
-
-Lemma cumul_spine_inst_dep_impl {cumul Γ sp sp' Δ}
-  {cumul' : forall Γ t u A, cumul Γ t u A -> Type}
-  {Q : context -> term -> term -> term -> Type}
-  {H : cumul_spine_inst cumul Γ sp sp' Δ} :
-  cumul_spine_inst_dep cumul' sp sp' Δ H ->
-  (forall Ξ t u A r, cumul' Ξ t u A r -> Q Ξ t u A) ->
-  cumul_spine_inst Q Γ sp sp' Δ.
-Proof.
-  intros h hq. induction h; econstructor; eauto.
-Defined.
 
 Lemma cumul_spine_inst_all_impl {cumul Γ sp sp' Δ}
   {PR : forall Γ t u A, cumul Γ t u A -> Type}
@@ -355,7 +324,7 @@ Definition is_irrelevant (typing : forall (Σ:global_env_ext) (Γ : context), te
 (** [bctx] stores the uninstantiated branch context; indices refer to the
    instantiated [ctx]. Emit one projection per assumption, skipping lets.
    Expand lets in each field type before substituting the preceding
-   projections. Longer notes: [proof-commentary.md#pcuiccumulativityspec]. *)
+   projections. *)
 Fixpoint make_projections ci (c : term) (pparams pindices : list term) puinst
     (pcontext : context) (bctx ctx ctx_args : context) :=
   match ctx_args with
@@ -1139,17 +1108,16 @@ Inductive cumulSpec0 {cf : checker_flags}
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := case_motive predctx p in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-    (* The DECLARED relevance.  With [ind_relevance_compat] it pins
-       [idecl.(ind_sort)] to [sSProp], which is what
-       [PCUICProjFieldSort.prop_record_ctor_sorts_gen] needs to know that
-       every field of the record is a proposition.  Without it the matches
-       [make_projections] emits cannot be typed, since each is tagged
-       [Irrelevant] while its motive is a field's type. *)
+    (* The declared relevance fixes the inductive's sort to [sSProp]. *)
     idecl.(ind_relevance) = Irrelevant ->
     (* Require singleton elimination into every sort: [make_projections]
        matches on the scrutinee at each constructor field's type. Irrelevance
        of the scrutinee alone does not permit these eliminations. *)
     (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+    (* This reconstruction uses irrelevant projections for every field.
+       Index-determined data fields permit large elimination, but are not
+       reconstructed by this reduction rule. *)
+    constructor_fields_are_proofs cdecl = true ->
     typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
     is_irrelevant typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
     (* mirrors type_Case, as for cumul_iota_rel *)
@@ -1286,7 +1254,7 @@ End PCUICConversionParSpec.
 
 (** A typed context relation compares the two declarations' recorded sorts,
     and it compares them with the same [compare_sort] the congruences use. *)
-Notation cmp_decl_sort := (fun (Σ : global_env_ext) => compare_sort Σ Conv) (only parsing).
+Abbreviation cmp_decl_sort := (fun (Σ : global_env_ext) => compare_sort Σ Conv) (only parsing).
 
 Notation " Σ ⊢ Γ ≤s[ pb ] Δ " := (@cumul_pb_context _ cmp_decl_sort pb Σ Γ Δ) (at level 50, Γ, Δ at next level) : type_scope.
 Notation " Σ ⊢ Γ ≤s Δ " := (@cumul_pb_context _ cmp_decl_sort Cumul Σ Γ Δ) (at level 50, Γ, Δ at next level) : type_scope.
@@ -1576,6 +1544,7 @@ Section CumulSpec0IndAll.
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
         idecl.(ind_relevance) = Irrelevant ->
         (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+        constructor_fields_are_proofs cdecl = true ->
         typing Σ Γ c
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_irrelevant typing Σ Γ
@@ -1724,7 +1693,7 @@ Section CumulSpec0IndAll.
           predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen                             (* 20 iota_rel*)
       | ci mdecl idecl cdecl indices c p ps brs br s
-          predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
+          predctx ptm Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hcd Hbr
           cbty Hconv
           ci_br get_proj                                   (* 21 iota_irr*)
       | mfix idx args narg fn arg Targ T
@@ -1875,7 +1844,7 @@ Section CumulSpec0IndAll.
                         indices Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                         Hret Hside Hbrty Hbr Hlen e).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
-                        br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
+                        br s Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hcd Hbr
                         cbty ci_br (aux _ _ _ _ _ ci_br)).
     (* 22 *) - exact (Xunfoldfix Γ pb mfix idx args narg fn arg Targ T
                         Ht Hufix Hctor Hnth Harg Hrel).
@@ -2168,6 +2137,7 @@ Section ConvSpec0IndAll.
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
         idecl.(ind_relevance) = Irrelevant ->
         (forall s', is_allowed_ind_elimination idecl.(ind_kelim) s') ->
+        constructor_fields_are_proofs cdecl = true ->
         typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_irrelevant typing Σ Γ
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
@@ -2364,11 +2334,11 @@ Section ConvSpec0IndAll.
                  Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                  Hret Hside Hbrty Hres Hbr Hlen).
       - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
-               Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hres Hcd Hbr cbty Hconv
+               Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr cbty Hconv
                IHconv ci_br get_proj e.
         subst pb.
         exact (Xiotairrel Γ ci mdecl idecl cdecl indices c p ps brs br s
-                 Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hres Hcd Hbr Hconv
+                 Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hres Hcd Hbr Hconv
                  (IHconv eq_refl)).
       - intros Γ pb mfix idx args narg fn arg Targ T
                Ht Hufix Hctor Hnth Harg Hrel e; subst pb.
@@ -2707,6 +2677,7 @@ Section CumulSpec0Rect.
           (Hdecl : declared_inductive Σ ci.(ci_ind) mdecl idecl)
           (Hindrel : idecl.(ind_relevance) = Irrelevant)
           (Helim : forall s', is_allowed_ind_elimination idecl.(ind_kelim) s')
+          (Hfields : constructor_fields_are_proofs cdecl = true)
           (Ht : typing Σ Γ c
                   (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)))
           (Hirr : is_irrelevant typing Σ Γ
@@ -2728,7 +2699,7 @@ Section CumulSpec0Rect.
                      cbty.2 (tSort s)),
         P _ _ _ _ _ Hconv ->
         P _ _ _ _ _ (@cumul_iota_irrel cf typing Σ Γ pb ci mdecl idecl cdecl
-                       indices c p ps brs br s Hdecl Hindrel Helim Ht Hirr Hret
+                       indices c p ps brs br s Hdecl Hindrel Helim Hfields Ht Hirr Hret
                        Hside Hbrty Hres Hcd Hbr Hconv)) ->
 
     (* 22. cumul_fix *)
@@ -2848,7 +2819,7 @@ Section CumulSpec0Rect.
           predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen
       | ci mdecl idecl cdecl indices c p ps brs br s
-          predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
+          predctx ptm Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hcd Hbr
           cbty Hconv
           ci_br get_proj
       | mfix idx args narg fn arg Targ T Ht Hufix Hctor Hnth Harg Hrel
@@ -2994,7 +2965,7 @@ Section CumulSpec0Rect.
                         indices Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                         Hret Hside Hbrty Hbr Hlen e).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
-                        br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
+                        br s Hdecl Hindrel Helim Hfields Ht Hirr Hret Hside Hbrty Hcd Hbr
                         cbty ci_br (aux _ _ _ _ _ ci_br)).
     (* 22 *) - exact (Xunfoldfix Γ pb mfix idx args narg fn arg Targ T
                         Ht Hufix Hctor Hnth Harg Hrel).

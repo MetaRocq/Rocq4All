@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Substitution for typing and typed conversion, derived from instantiation
    using [subslet_well_subst]. Local-context substitution is proved
-   separately. Longer notes: [proof-commentary.md#pcuicsubstitution]. *)
+   separately. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICInduction
@@ -105,38 +105,6 @@ Corollary lift_typing_subst {Γ Γ' s} j :
   lift_typing typing Σ Γ (judgment_map (subst0 s) j).
 Proof using wfΣ.
   now apply @lift_typing_substitution with (Δ := []).
-Qed.
-
-Corollary isType_substitution {Γ Γ' s Δ T} :
-  subslet Σ Γ s Γ' ->
-  isType Σ (Γ ,,, Γ' ,,, Δ) T ->
-  isType Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| T).
-Proof using wfΣ.
-  apply lift_typing_substitution.
-Qed.
-
-Corollary isType_subst {Γ Δ s T} :
-  subslet Σ Γ s Δ ->
-  isType Σ (Γ ,,, Δ) T ->
-  isType Σ Γ (subst0 s T).
-Proof using wfΣ.
-  apply lift_typing_subst.
-Qed.
-
-Corollary isTypeRel_substitution {Γ Γ' s Δ T r} :
-  subslet Σ Γ s Γ' ->
-  isTypeRel Σ (Γ ,,, Γ' ,,, Δ) T r ->
-  isTypeRel Σ (Γ ,,, subst_context s 0 Δ) (subst s #|Δ| T) r.
-Proof using wfΣ.
-  apply lift_typing_substitution.
-Qed.
-
-Corollary isTypeRel_subst {Γ Δ s T r} :
-  subslet Σ Γ s Δ ->
-  isTypeRel Σ (Γ ,,, Δ) T r ->
-  isTypeRel Σ Γ (subst0 s T) r.
-Proof using wfΣ.
-  apply lift_typing_subst.
 Qed.
 
 Lemma substitution0 {Γ n sU u U t T} :

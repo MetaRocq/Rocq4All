@@ -49,6 +49,19 @@ Polymorphic Inductive universe_box@{u} (A : Type@{u}) : Type@{u} :=
 MetaRocq Quote Recursively Definition quoted_universe_box := universe_box.
 Check (quoted_universe_box : Ast.Env.program).
 
+(** Recursive quotation must retain access to opaque bodies, both in
+    vernacular commands and in the tactic entry point. *)
+Lemma opaque_quote_test : 0 = 0.
+Proof. reflexivity. Qed.
+MetaRocq Quote Recursively Definition quoted_opaque := opaque_quote_test.
+MetaRocq Run
+  (TemplateMonad.Core.tmBind (TemplateMonad.Core.tmQuoteRec opaque_quote_test)
+    (TemplateMonad.Core.tmDefinition "quoted_opaque_run")).
+Definition quoted_opaque_tactic : Ast.Env.program := <# opaque_quote_test #>.
+Example opaque_quote_entry_points_agree :
+  quoted_opaque = quoted_opaque_run /\ quoted_opaque = quoted_opaque_tactic.
+Proof. split; reflexivity. Qed.
+
 (** A match that Rocq reduces by definitional UIP stores the indices of its
     scrutinee's type ([CaseInvert]); the quoted predicate keeps them. *)
 Set Definitional UIP.
@@ -61,11 +74,24 @@ Example quoted_inverted_match_stores_indices :
   | _ => None
   end = Some [tRel 1].
 Proof. reflexivity. Qed.
+(** Every other match stores them too, as MetaLean's direct checker needs;
+    unquoting keeps [CaseInvert] only where Rocq inverts. *)
 MetaRocq Quote Definition quoted_plain_match :=
   (fun n : nat => match n with 0 => 0 | S m => m end).
-Example quoted_plain_match_stores_none :
+Example quoted_plain_match_stores_indices :
   match quoted_plain_match with
   | tLambda _ _ (tCase _ p _ _) => p.(pinvert)
-  | _ => Some []
-  end = None.
+  | _ => None
+  end = Some [].
 Proof. reflexivity. Qed.
+MetaRocq Quote Definition quoted_indexed_match :=
+  (fun (n : nat) (e : 0 = n) => match e in eq _ m return nat with eq_refl => n end).
+Example quoted_indexed_match_stores_indices :
+  match quoted_indexed_match with
+  | tLambda _ _ (tLambda _ _ (tCase _ p _ _)) => p.(pinvert)
+  | _ => None
+  end = Some [tRel 1].
+Proof. reflexivity. Qed.
+MetaRocq Unquote Definition unquoted_plain_match := quoted_plain_match.
+MetaRocq Unquote Definition unquoted_indexed_match := quoted_indexed_match.
+MetaRocq Unquote Definition unquoted_inverted_match := quoted_inverted_match.
