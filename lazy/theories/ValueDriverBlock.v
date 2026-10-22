@@ -354,9 +354,9 @@ Definition vplain (hK : vhead L.value * list (vframe L.value)) : bool :=
   vplain_head (fst hK) (snd hK) && forallb vplain_frame (snd hK).
 
 (** WP-V5: a rejection stands only on two plain views. *)
-Definition vreject (v1 v2 : L.value) (r : option bool) : option bool :=
+Definition vreject (hK1 hK2 : vview) (r : option bool) : option bool :=
   match r with
-  | Some false => if vplain (L.view P v1) && vplain (L.view P v2) then Some false else None
+  | Some false => if vplain hK1 && vplain hK2 then Some false else None
   | r => r
   end.
 
@@ -460,8 +460,9 @@ with vcompare (fuel : nat) (Γv : list L.value) (A : L.value) (s : sort) (v1 v2 
     (* WP-V5 LIMIT: no type-directed decision on a non-plain type (an
        irrelevant case head, which could still reduce to a product or a
        record type; a hidden recursive argument; an empty frame) *)
-    if negb (vplain (L.view P A')) then None else
-    match L.view P A' with
+    let hA := L.view P A' in
+    if negb (vplain hA) then None else
+    match hA with
     | (HProd na dom cod, []) =>
       let x := L.fresh P #|Γv| in
       let* w1 := L.apply n P v1 [x] in
@@ -552,36 +553,40 @@ with veqwhnf (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} :
       | Some (Some w2') => Some (Some (let* w2'' := vreduce n Γv false w2' in veqwhnf n Γv w1 w2''))
       | Some None => Some None
       | None => None end in
-    match vflex (fst (L.view P w1)), vflex (fst (L.view P w2)) with
+    (* WP-KP item 3b: the two views taken once here and passed down
+       (the kernel's [eqappr] receives [appr1]/[appr2]) *)
+    let hK1 := L.view P w1 in
+    let hK2 := L.view P w2 in
+    match vflex (fst hK1), vflex (fst hK2) with
     | Some k1, Some k2 =>
       let unfold_one _ :=
         match (if oracle k1 k2 then left tt else right tt) with
         | Some (Some r) => r
         | Some None => match (if oracle k1 k2 then right tt else left tt) with
           | Some (Some r) => r
-          | Some None => vneutral n Γv w1 w2
+          | Some None => vneutral n Γv w1 w2 hK1 hK2
           | None => None
           end
         | None => None
         end in
       if vkey_same w1 w2 k1 k2 then
-        match vneutral n Γv w1 w2 with Some true => Some true | _ => unfold_one tt end
+        match vneutral n Γv w1 w2 hK1 hK2 with Some true => Some true | _ => unfold_one tt end
       else unfold_one tt
     | Some _, None =>
-      match left tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
+      match left tt with Some (Some r) => r | Some None => vreject hK1 hK2 (Some false) | None => None end
     | None, Some _ =>
-      match right tt with Some (Some r) => r | Some None => vreject w1 w2 (Some false) | None => None end
-    | None, None => vrigid n Γv w1 w2
+      match right tt with Some (Some r) => r | Some None => vreject hK1 hK2 (Some false) | None => None end
+    | None, None => vrigid n Γv w1 w2 hK1 hK2
     end
   end
 
 (** [eqwhnf]'s rigid cases ([compare_heads]): sorts, products, else the
     neutral comparison. *)
-with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
+with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) (hK1 hK2 : vview) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
-    match L.view P w1, L.view P w2 with
+    match hK1, hK2 with
     | (HSort s1, []), (HSort s2, []) => universes.(template_sort_compare) s1 s2
     | (HProd na dom cod, []), (HProd na' dom' cod', []) =>
       if eqb na.(binder_relevance) na'.(binder_relevance) then
@@ -591,7 +596,7 @@ with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : 
          let* c2 := L.apply n P cod' [x] in
          vtypes n (dom :: Γv) c1 c2)
       else Some false
-    | _, _ => vneutral n Γv w1 w2
+    | _, _ => vneutral n Γv w1 w2 hK1 hK2
     end
   end
 
@@ -600,7 +605,7 @@ with vrigid (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : 
     constructors are saturated nodes (PCUIC [tInd]/[tConstruct] carry their
     arguments): their arguments walk the declared telescope, as
     [cumul_Ind]/[cumul_Construct] compare them. *)
-with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} : option bool :=
+with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) (hK1 hK2 : vview) {struct fuel} : option bool :=
   match fuel with
   | 0 => None
   | S n =>
@@ -611,7 +616,9 @@ with vneutral (fuel : nat) (Γv : list L.value) (w1 w2 : L.value) {struct fuel} 
        il2's [force_val] returning at once (the kernel's [whd_stack] is
        idempotent) *)
     let* w1 := L.whnf n P w1 in
-    vreject w1 w2 match L.view P w1, L.view P w2 with
+    (* [hK1], [hK2]: the views of [w1], [w2]; the re-taken weak head of
+       [w1] is [w1] itself ([whnf_fix]), so its view is [hK1] *)
+    vreject hK1 hK2 match hK1, hK2 with
     | (HLevel l, K1), (HLevel l', K2) =>
       if Nat.eqb l l' then
         let* ty := level_type Γv l in

@@ -70,7 +70,7 @@ Theorem lv_neutral_step n :
   @lv_neutrals cf Σ declarations P (vtypes declarations universes oracle P n) ->
   @lv_views cf Σ declarations P (vneutral declarations universes oracle P (S n)).
 Proof.
-  intros tels frames blocks compares types Γ Γv t0 u T U w0 w2 ok _ f2 left0 right m0 m2 computed.
+  intros tels frames blocks compares types Γ Γv t0 u T U w0 w2 ok f0 f2 left0 right m0 m2 computed.
   simpl in computed.
   destruct (L.whnf n P w0) as [w1|] eqn:again; [|discriminate].
   apply vreject_true in computed.
@@ -80,6 +80,9 @@ Proof.
   pose proof (left := (cumul_typing wfΣ _ Conv _ _ _ conv0).2).
   enough (rest : ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { destruct rest as [rest]. exact (sq (value_trans_chain wfΣ conv0 rest)). }
+  (* WP-KP 3b: the view passed in is the re-taken weak head's ([whnf_fix]) *)
+  assert (ew : w1 = w0) by (destruct f0 as [k fx]; exact (L.whnf_fix n k P w0 w1 fx again)).
+  rw -ew in computed.
   clear m0 again left0.
   destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1; destruct h2; try discriminate computed.

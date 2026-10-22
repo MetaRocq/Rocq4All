@@ -241,7 +241,7 @@ Theorem lv_eqwhnf_step n :
 Proof.
   intros reduces eqwhnfs rigids neutrals Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
   simpl in computed.
-  assert (heads : vneutral declarations universes oracle P n Γv w1 w2 = Some true ->
+  assert (heads : vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2) = Some true ->
       ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { exact (neutrals _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2). }
   (* one δ step on the left (resp. right), then the loop *)
@@ -287,7 +287,7 @@ Proof.
       | Some (Some r) => r
       | Some None => match (if oracle k1 k2 then rres else lres) with
         | Some (Some r) => r
-        | Some None => vneutral declarations universes oracle P n Γv w1 w2
+        | Some None => vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)
         | None => None
         end
       | None => None
@@ -298,7 +298,7 @@ Proof.
       - destruct rres as [[r|]|] eqn:er; [exact (right_ok r eq_refl c)| |discriminate].
         destruct lres as [[r'|]|] eqn:el; [exact (left_ok r' eq_refl c)|exact (heads c)|discriminate]. }
     destruct (vkey_same P w1 w2 k1 k2).
-    + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
+    + destruct (vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)) as [[]|] eqn:nt.
       * exact (heads eq_refl).
       * exact (unfold_one computed).
       * exact (unfold_one computed).
@@ -329,7 +329,7 @@ Theorem lv_rigid_step n :
 Proof.
   intros types neutrals Γ Γv t u T U w1 w2 ok f1 f2 left right m1 m2 computed.
   simpl in computed.
-  assert (fallback : vneutral declarations universes oracle P n Γv w1 w2 = Some true ->
+  assert (fallback : vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2) = Some true ->
     ∥ cumulSpec0 typing Σ Γ Conv t u T ∥).
   { intro c. exact (neutrals _ _ _ _ _ _ _ _ ok f1 f2 left right m1 m2 c). }
   destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.

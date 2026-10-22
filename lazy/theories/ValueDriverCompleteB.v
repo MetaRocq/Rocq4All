@@ -192,19 +192,19 @@ Definition lc_wpositive (cmp : list L.value -> L.value -> L.value -> option bool
 (** On weak heads the settle lemma applies to, not two frameless products:
     [vrigid] (called on two non-flex heads) and [vneutral] (called on two
     non-flex heads that are not both products, or two rigid flex heads). *)
-Definition lc_neutral (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+Definition lc_neutral (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv T s t u vt vu answer, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
   settleable vt -> settleable vu -> vprod_pair (L.view P vt) (L.view P vu) = false ->
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   holds P Γ vt t -> holds P Γ vu u -> cumulSpec0 typing Σ Γ Conv t u T ->
-  cmp Γv vt vu = Some answer -> answer = true.
+  cmp Γv vt vu (L.view P vt) (L.view P vu) = Some answer -> answer = true.
 
-Definition lc_rigid (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+Definition lc_rigid (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv T s t u vt vu answer, vctx_ok P Γv Γ -> whnfd P vt -> whnfd P vu ->
   settleable vt -> settleable vu ->
   typing Σ Γ T (tSort s) -> Sort.is_sprop s = false -> declarative_positive_type Σ Γ T ->
   holds P Γ vt t -> holds P Γ vu u -> cumulSpec0 typing Σ Γ Conv t u T ->
-  cmp Γv vt vu = Some answer -> answer = true.
+  cmp Γv vt vu (L.view P vt) (L.view P vu) = Some answer -> answer = true.
 
 (** *** The walks at their entry points
 
@@ -452,7 +452,7 @@ Proof.
   (* a flex side rigid against a non-flex side: the views do not agree *)
   assert (reject : forall r, settleable w1 -> settleable w2 ->
       (vflex (fst (L.view P w1)) = None <-> vflex (fst (L.view P w2)) = None -> False) ->
-      vreject declarations P w1 w2 (Some false) = Some r -> r = true).
+      vreject declarations (L.view P w1) (L.view P w2) (Some false) = Some r -> r = true).
   { intros r s1 s2 differ rej. unfold vreject in rej.
     destruct (vplain declarations (L.view P w1)) eqn:p1; [|discriminate].
     destruct (vplain declarations (L.view P w2)) eqn:p2; [|discriminate].
@@ -466,7 +466,7 @@ Proof.
       | Some (Some r) => r
       | Some None => match (if oracle k1 k2 then rres else lres) with
         | Some (Some r) => r
-        | Some None => vneutral declarations universes oracle P n Γv w1 w2
+        | Some None => vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)
         | None => None
         end
       | None => None
@@ -481,7 +481,7 @@ Proof.
         exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 (left_rigid eq_refl) (right_rigid eq_refl)
           (vprod_pair_flex _ _ _ fl1) sorted nonproof positive m1 m2 conv c). }
     destruct (vkey_same P w1 w2 k1 k2).
-    + destruct (vneutral declarations universes oracle P n Γv w1 w2) as [[]|] eqn:nt.
+    + destruct (vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2)) as [[]|] eqn:nt.
       * injection computed as <-. reflexivity.
       * exact (unfold_one computed).
       * exact (unfold_one computed).
@@ -612,7 +612,7 @@ Proof.
 Qed.
 
 (** *** [vneutral]: the head dispatch *)
-Lemma vreject_false v1 v2 r : vreject declarations P v1 v2 r = Some false ->
+Lemma vreject_false v1 v2 r : vreject declarations (L.view P v1) (L.view P v2) r = Some false ->
   r = Some false /\ vplain declarations (L.view P v1) = true /\ vplain declarations (L.view P v2) = true.
 Proof.
   unfold vreject. destruct r as [[]|]; try discriminate. intro e.
@@ -707,7 +707,7 @@ Proof.
   intros types neutrals Γ Γv T s0 t u w1 w2 answer ok f1 f2 sl sr sorted nonproof positive m1 m2 conv computed.
   simpl in computed.
   assert (fallback : vprod_pair (L.view P w1) (L.view P w2) = false ->
-    vneutral declarations universes oracle P n Γv w1 w2 = Some answer -> answer = true).
+    vneutral declarations universes oracle P n Γv w1 w2 (L.view P w1) (L.view P w2) = Some answer -> answer = true).
   { intros np c. exact (neutrals _ _ _ _ _ _ _ _ _ ok f1 f2 sl sr np sorted nonproof positive m1 m2 conv c). }
   destruct (L.view P w1) as [h1 K1] eqn:view1, (L.view P w2) as [h2 K2] eqn:view2.
   destruct h1; try exact (fallback eq_refl computed); destruct K1; try exact (fallback eq_refl computed);

@@ -330,8 +330,8 @@ Proof.
   destruct (template_lookup declarations (inductive_mind i)) as [[]|]; reflexivity.
 Qed.
 
-Lemma vreject_true declarations P v1 v2 r :
-  vreject declarations P v1 v2 r = Some true -> r = Some true.
+Lemma vreject_true declarations hK1 hK2 r :
+  vreject declarations hK1 hK2 r = Some true -> r = Some true.
 Proof.
   unfold vreject. destruct r as [[]|]; try easy.
   destruct (vplain _ _ && vplain _ _); discriminate.
@@ -451,12 +451,13 @@ Definition lv_wneutrals (cmp : list L.value -> L.value -> L.value -> option bool
   @L.holds cf Σ declarations P Γ vt t -> @L.holds cf Σ declarations P Γ vu u ->
   cmp Γv vt vu = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
-(** The same, read through the views of two values. *)
-Definition lv_views (cmp : list L.value -> L.value -> L.value -> option bool) : Prop :=
+(** The same, read through the views of two values (WP-KP 3b: the
+    comparison takes the two views, [L.view] of the two values). *)
+Definition lv_views (cmp : list L.value -> L.value -> L.value -> vview -> vview -> option bool) : Prop :=
   forall Γ Γv t u T U w1 w2, vctx_ok P Γv Γ -> whnfd P w1 -> whnfd P w2 ->
   typing Σ Γ t T -> typing Σ Γ u U ->
   @L.holds cf Σ declarations P Γ w1 t -> @L.holds cf Σ declarations P Γ w2 u ->
-  cmp Γv w1 w2 = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
+  cmp Γv w1 w2 (L.view P w1) (L.view P w2) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 
 (** [template_compare_prefix_sound] on values. *)
 Definition lv_telescope (fuel : nat) : Prop :=
