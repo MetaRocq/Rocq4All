@@ -143,13 +143,20 @@ Proof. repeat constructor. Qed.
 Example nat_rel_block : rel_block nat_kn nat_block.
 Proof. repeat constructor. Qed.
 
+Ltac plain_tac :=
+  cbn;
+  repeat first [ apply Forall_nil | apply Forall_cons | split
+               | intros h; discriminate h
+               | intros _; vm_compute; reflexivity
+               | vm_compute; reflexivity ].
+
 Example accn_env_supported : only_supported accn_env.
 Proof.
   unfold only_supported. cbn.
   constructor; [exact I|]. constructor; [exact I|].
-  constructor; [right; left; exact accn_prop_block|].
-  constructor; [right; left; exact le_prop_block|].
-  constructor; [right; right; exact nat_rel_block|].
+  constructor; [split; [right; left; exact accn_prop_block|plain_tac]|].
+  constructor; [split; [right; left; exact le_prop_block|plain_tac]|].
+  constructor; [split; [right; right; exact nat_rel_block|plain_tac]|].
   constructor.
 Qed.
 
