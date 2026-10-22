@@ -16,12 +16,12 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     at uniform parameters (see [only_supported]), and axioms (constants
     without a body) whose types are among the propositions of
     [safe_axiom_type] (see [safe_axioms]): proof irrelevance, uniqueness of
-    identity proofs and propositional extensionality.  The inductive types
-    may be [Finite], so fixpoints over them are allowed, including
-    fixpoints into [Type] over a recursive proposition with singleton
-    elimination (the recursion of [Acc_rect]).  As a corollary, no closed
-    term inhabits a declared inductive type without constructors, in any
-    sort.
+    identity proofs, propositional and functional extensionality.  The
+    inductive types may be [Finite], so fixpoints over them are allowed,
+    including fixpoints into [Type] over a recursive proposition with
+    singleton elimination (the recursion of [Acc_rect]).  As a corollary,
+    no closed term inhabits a declared inductive type without constructors,
+    in any sort.
 
     The statement depends on the guard condition of fixpoints: it is about
     the recursor-shaped guard, that is, the obligations [guard_obligations]
@@ -35,7 +35,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     An axiom, a constant without a body, is admitted when its type is one of
     the propositions of [safe_axiom_type], all true in the set model: proof
     irrelevance, uniqueness of identity proofs (as [UIP], [UIP_refl] and
-    Streicher's [K]) and propositional extensionality.  The type is matched
+    Streicher's [K]), propositional extensionality and functional
+    extensionality.  The type is matched
     against the declarations BEFORE the axiom, and the inductive types and
     constants it mentions ([eq], [and], [iff], Lean's [Iff]) are recognised
     by the shape of their declarations, never by name.  Binder names,
@@ -176,9 +177,26 @@ Definition propext_type (decls : global_declarations) (T : term) : bool :=
   | _ => false
   end.
 
+(** [forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+     (forall x, f x = g x) -> f = g], the types of [f] and [g] with the
+    same sort annotations. *)
+Definition funext_type (decls : global_declarations) (T : term) : bool :=
+  match T with
+  | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tProd _ _ _ (tRel 0) (tSort _))
+      (tProd _ _ s3 (tProd _ fA fB (tRel 1) (tApp _ _ af _ _ (tRel 1) (tRel 0)))
+      (tProd _ _ s4 (tProd _ gA gB (tRel 2) (tApp _ _ ag _ _ (tRel 2) (tRel 0)))
+      (tProd _ _ s5 (tProd _ _ s6 (tRel 3)
+          (tInd e1 _ [tApp _ _ _ _ _ (tRel 3) (tRel 0); tApp _ _ a1 _ _ (tRel 2) (tRel 0);
+                      tApp _ _ a2 _ _ (tRel 1) (tRel 0)]))
+        (tInd e2 _ [tProd _ _ _ (tRel 4) (tApp _ _ _ _ _ (tRel 4) (tRel 0)); tRel 2; tRel 1]))))) =>
+    forallb prop_sort [s1; s2; s3; s4; s5; s6] && forallb type_sort [fB; af; ag; a1; a2] &&
+    (fA == gA) && (fB == gB) && forallb (ind_shaped eq_shape decls) [e1; e2]
+  | _ => false
+  end.
+
 Definition safe_axiom_type (decls : global_declarations) (T : term) : bool :=
   proof_irrelevance_type decls T || uip_type decls T || uip_refl_type decls T ||
-  streicher_k_type decls T || propext_type decls T.
+  streicher_k_type decls T || propext_type decls T || funext_type decls T.
 
 (** Every axiom has a safe type, read in the declarations before it. *)
 Fixpoint safe_axioms_decls (decls : global_declarations) : Prop :=

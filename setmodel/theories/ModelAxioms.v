@@ -458,6 +458,29 @@ Proof.
     apply hqp. exact (transpS (fun w => w ∈ Q) e hz).
 Qed.
 
+Lemma funext_valid φ T s :
+  funext_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold funext_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
+  repeat match goal with e : is_true (negb _) |- _ => apply negb_true_iff in e end.
+  repeat match goal with e : is_true (@eqb sort _ _ _) |- _ => apply eqb_eq in e; subst end.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros A hA hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros B hB hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros f hf hγ3 ht3.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht3); [assumption|exact hγ3|]. intros f' hf' hγ4 ht4.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht4); [assumption|exact hγ4|]. intros k hk hγ5 ht5.
+  eq_intro_tac φ v ht5 hv hγ5.
+  cbn in hf, hf', hk |- *.
+  repeat match goal with e : Sort.is_propositional ?a = false |- _ =>
+    try rw e in hf; try rw e in hf'; try rw e in hk; clear e end.
+  repeat match goal with e : is_true (Sort.is_propositional ?a) |- _ => try rw e in hk; clear e end.
+  refine (pi_funext _ _ _ _ _ hf hf' _). intros a ha.
+  have h0 := propPi_app _ _ _ _ hk ha. cbn beta in h0.
+  match type of h0 with _ ∈ g_ind _ ?i _ _ _ =>
+    match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_elim _ _ _ _ _ _ he h0) end end.
+Qed.
+
 (** Every safe axiom type, well typed in a modelled environment, is a
     true proposition. *)
 Theorem safe_axiom_valid φ T s :
@@ -468,7 +491,8 @@ Proof.
   destruct (uip_type _ T) eqn:e2; [exact (uip_valid φ T s e2 hty)|].
   destruct (uip_refl_type _ T) eqn:e3; [exact (uip_refl_valid φ T s e3 hty)|].
   destruct (streicher_k_type _ T) eqn:e4; [exact (streicher_k_valid φ T s e4 hty)|].
-  exact (propext_valid φ T s h hty).
+  destruct (propext_type _ T) eqn:e5; [exact (propext_valid φ T s e5 hty)|].
+  exact (funext_valid φ T s h hty).
 Qed.
 
 End Axioms.

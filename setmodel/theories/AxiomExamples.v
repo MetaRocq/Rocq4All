@@ -116,6 +116,16 @@ Definition propext_ty :=
     (prod sProp sProp (app s1 (app s1 (tConst iff_kn []) (tRel 1)) (tRel 0))
       (eqT eq_kn Prop_ (tRel 2) (tRel 1)))).
 
+(** [forall (A : Type) (B : A -> Type) (f g : forall x, B x),
+     (forall x, f x = g x) -> f = g], over [eq] declared as [k]. *)
+Definition funext_ty k :=
+  prod s1 sProp Type_ (prod s1 sProp (prod s0 s1 (tRel 0) Type_)
+    (prod s0 sProp (prod s0 s0 (tRel 1) (app s1 (tRel 1) (tRel 0)))
+    (prod s0 sProp (prod s0 s0 (tRel 2) (app s1 (tRel 2) (tRel 0)))
+    (prod sProp sProp
+       (prod s0 sProp (tRel 3) (eqT k (app s1 (tRel 3) (tRel 0)) (app s0 (tRel 2) (tRel 0)) (app s0 (tRel 1) (tRel 0))))
+       (eqT k (prod s0 s0 (tRel 4) (app s1 (tRel 4) (tRel 0))) (tRel 2) (tRel 1)))))).
+
 Example rocq_proof_irrelevance : safe_axiom_type rocq_decls (proof_irrelevance_ty eq_kn).
 Proof. reflexivity. Qed.
 Example rocq_uip : safe_axiom_type rocq_decls (uip_ty eq_kn).
@@ -125,6 +135,8 @@ Proof. reflexivity. Qed.
 Example rocq_streicher_k : safe_axiom_type rocq_decls (streicher_k_ty eq_kn).
 Proof. reflexivity. Qed.
 Example rocq_propext : safe_axiom_type rocq_decls propext_ty.
+Proof. reflexivity. Qed.
+Example rocq_funext : safe_axiom_type rocq_decls (funext_ty eq_kn).
 Proof. reflexivity. Qed.
 
 (** ** Axiom types (Lean) *)
@@ -168,6 +180,24 @@ Example reject_paths_uip :
   safe_axiom_type ((paths_kn, InductiveDecl (eq_block s0)) :: rocq_decls) (uip_ty paths_kn) = false.
 Proof. reflexivity. Qed.
 
+(** Functional extensionality over an equality in [Type]. *)
+Example reject_paths_funext :
+  safe_axiom_type ((paths_kn, InductiveDecl (eq_block s0)) :: rocq_decls) (funext_ty paths_kn) = false.
+Proof. reflexivity. Qed.
+
+(** Functional extensionality with [f] and [g] annotated in different
+    universes. *)
+Example reject_funext_annotations :
+  safe_axiom_type rocq_decls
+    (prod s1 sProp Type_ (prod s1 sProp (prod s0 s1 (tRel 0) Type_)
+      (prod s0 sProp (prod s0 s0 (tRel 1) (app s1 (tRel 1) (tRel 0)))
+      (prod s0 sProp (prod s1 s0 (tRel 2) (app s1 (tRel 2) (tRel 0)))
+      (prod sProp sProp
+         (prod s0 sProp (tRel 3) (eqT eq_kn (app s1 (tRel 3) (tRel 0)) (app s0 (tRel 2) (tRel 0)) (app s0 (tRel 1) (tRel 0))))
+         (eqT eq_kn (prod s0 s0 (tRel 4) (app s1 (tRel 4) (tRel 0))) (tRel 2) (tRel 1)))))))
+  = false.
+Proof. reflexivity. Qed.
+
 (** A product read as a function space, not as a proposition. *)
 Example reject_relevant_product :
   safe_axiom_type rocq_decls
@@ -201,7 +231,8 @@ Definition ax (T : term) : constant_body :=
 Definition axioms_env : global_env :=
   {| universes := ContextSet.empty; retroknowledge := Retroknowledge.empty;
      declarations :=
-       [(kn "propext", ConstantDecl (ax propext_ty));
+       [(kn "funext", ConstantDecl (ax (funext_ty eq_kn)));
+        (kn "propext", ConstantDecl (ax propext_ty));
         (kn "K", ConstantDecl (ax (streicher_k_ty eq_kn)));
         (kn "UIP_refl", ConstantDecl (ax (uip_refl_ty eq_kn)));
         (kn "UIP", ConstantDecl (ax (uip_ty eq_kn)));
