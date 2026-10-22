@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyp
   PCUICInduction PCUICClosed PCUICCaseInstantiation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
-  ModelInductive ModelCase ConsistencySpec.
+  ModelInductive ModelCase ModelAbsSyntax ModelAbsSem ConsistencySpec.
 
 (** * Soundness of typing and conversion in the model
 
@@ -24,7 +24,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
 
 
 Module ModelSound (Import Z : IZFU).
-Include ModelCase.ModelCase Z.
+Include ModelAbsSem.ModelAbsSem Z.
 Import L.
 
 Set Default Goal Selector "!".

@@ -11,13 +11,14 @@ theories/ModelInterp.v
 theories/ModelTelescope.v
 theories/ModelInductive.v
 theories/ModelCase.v
+theories/ModelAbsSyntax.v
+theories/ModelAbsSem.v
 theories/ConsistencySpec.v
 theories/ModelSound.v
 theories/ModelRecursive.v
 theories/ModelW.v
 theories/ModelRel.v
 theories/ModelFix.v
-theories/ModelAbsSyntax.v
 theories/ModelFixOk.v
 theories/ModelAbsTyped.v
 theories/ModelFixSol.v
