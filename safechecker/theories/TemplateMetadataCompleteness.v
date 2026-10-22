@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCtxInst
   PCUICAnnotatedTypingBoundary PCUICGlobalEnv PCUICAnnotatedProjection PCUICWfUniverses PCUICEquality PCUICCases PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalForms.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.PCUIC Require PCUICGuardCorrectProofs.
+From MetaRocq.PCUIC Require PCUICGuardCondition PCUICGuardCheckingCorrect.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateAnnotationCompleteness.
 From Equations Require Import Equations.
@@ -54,10 +54,12 @@ Qed.
     block [ds] whose obligations are typed, with convertible types and
     bodies, are accepted by the checker's validator.  No law of the guard
     gives it; it is a premise of the completeness of annotation recovery,
-    with injectivity and normalization.  It holds trivially for the
-    unguarded guard ([obligation_revalidation_none]); for the structural
-    guard it is open. *)
-Definition obligation_revalidation {cf : checker_flags} (Σ : global_env_ext)
+    with injectivity and normalization.  It holds trivially for a guard with
+    no obligations ([obligation_revalidation_accept]), so for the unguarded
+    guard ([obligation_revalidation_none]); for the structural guard it is
+    open. *)
+Definition obligation_revalidation {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardCondition.GuardCheckerCorrect} (Σ : global_env_ext)
     (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}) : Type :=
   forall (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
     (hComparison : DeclarativeComparisonInjectivity Σ) (normalize : annotated_head_exposure Σ),
@@ -74,31 +76,28 @@ Definition obligation_revalidation {cf : checker_flags} (Σ : global_env_ext)
       guard Fix Σ Γ' out ->
       exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize
         (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize guards)
-        Γ' hw (guard_obligations_impl Σ out) = Some result).
+        Γ' hw (guard_obligations Σ out) = Some result).
 Existing Class obligation_revalidation.
 
-(** Without a guard there are no obligations to revalidate. *)
-Lemma obligation_revalidation_none {cf : checker_flags} (hm : guard_mode = GuardNone)
+(** A guard without obligations has nothing to revalidate. *)
+Lemma obligation_revalidation_accept {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardCondition.GuardCheckerCorrect}
+    (no_obligations : forall (Σ : global_env_ext) mfix, guard_obligations Σ mfix = [])
     (Σ : global_env_ext) guards : obligation_revalidation Σ guards.
 Proof.
   intros wfΣ hInj hNorm hComparison normalize Γ raw ds _ _ _.
   exists 0. intros fuel _ Γ' out hw _ _ _ _.
-  unfold guard_obligations_impl. rewrite hm. now eexists.
+  rewrite no_obligations. now eexists.
 Qed.
 
-(** A guard that accepts every block, cofixpoints included, is not the
-    structural one, so there is nothing to revalidate. *)
-Lemma obligation_revalidation_accept {cf : checker_flags}
-    (accept_guard : forall (Σ : global_env_ext) kind Γ ds, guard kind Σ Γ ds)
-    (Σ : global_env_ext) guards : obligation_revalidation Σ guards.
-Proof.
-  destruct guard_mode eqn:hm.
-  - exfalso. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false hm Σ [] []
-      (accept_guard Σ CoFix [] [])).
-  - exact (obligation_revalidation_none hm Σ guards).
-Qed.
+(** The guard [guard_checking] has no obligations without a guard. *)
+Lemma obligation_revalidation_none {cf : checker_flags} (hm : guard_mode = GuardNone)
+    (Σ : global_env_ext) guards :
+  @obligation_revalidation cf guard_checking PCUICGuardCheckingCorrect.guard_checking_correct Σ guards.
+Proof. exact (obligation_revalidation_accept (guard_obligations_none hm) Σ guards). Qed.
 
-Record validation_settings {cf : checker_flags} (Σ : global_env_ext) := {
+Record validation_settings {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardCondition.GuardCheckerCorrect} (Σ : global_env_ext) := {
   validation_environment : wf Σ;
   validation_injectivity : Property1 Σ;
   validation_normalization : TypingCertificates.DeepNormalizationIn Σ;
@@ -108,30 +107,30 @@ Record validation_settings {cf : checker_flags} (Σ : global_env_ext) := {
   validation_obligations : obligation_revalidation Σ validation_guard
 }.
 
-Arguments validation_environment {cf Σ} _.
-Arguments validation_injectivity {cf Σ} _.
-Arguments validation_normalization {cf Σ} _.
-Arguments validation_comparison_injectivity {cf Σ} _.
-Arguments validation_normalizer {cf Σ} _.
-Arguments validation_guard {cf Σ} _ _ _ _.
-Arguments validation_obligations {cf Σ} _.
+Arguments validation_environment {cf gc gcc Σ} _.
+Arguments validation_injectivity {cf gc gcc Σ} _.
+Arguments validation_normalization {cf gc gcc Σ} _.
+Arguments validation_comparison_injectivity {cf gc gcc Σ} _.
+Arguments validation_normalizer {cf gc gcc Σ} _.
+Arguments validation_guard {cf gc gcc Σ} _ _ _ _.
+Arguments validation_obligations {cf gc gcc Σ} _.
 
-Definition configured_validation {cf : checker_flags} {Σ} (settings : validation_settings Σ) :=
+Definition configured_validation {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ} (settings : validation_settings Σ) :=
   validate_annotations (sq settings.(validation_environment))
     (sq settings.(validation_injectivity))
     (sq settings.(validation_normalization)) (sq settings.(validation_comparison_injectivity))
     settings.(validation_normalizer)
  settings.(validation_guard).
 
-Definition eventually_validated {cf : checker_flags} Σ Γ t : Type :=
+Definition eventually_validated {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} Σ Γ t : Type :=
   forall settings : validation_settings Σ,
     eventually (fun fuel => validation_available (configured_validation settings fuel) Γ t).
 
-Definition eventually_validated_judgment {cf : checker_flags} Σ Γ (j : judgment) : Type :=
+Definition eventually_validated_judgment {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} Σ Γ (j : judgment) : Type :=
   eventually_validated Σ Γ j.(j_typ) *
     option_default (eventually_validated Σ Γ) j.(j_term) unit.
 
-Lemma judgment_eventual {cf : checker_flags} {Σ Γ j} :
+Lemma judgment_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ j} :
     lift_typing_conj (typing Σ) (fun Γ t A => eventually_validated Σ Γ t) Γ j ->
     eventually_validated_judgment Σ Γ j.
 Proof.
@@ -139,7 +138,7 @@ Proof.
     split; cbn in *; try exact type_info.2; [exact term_info.2|exact tt].
 Qed.
 
-Lemma context_eventual {cf : checker_flags} {Σ Γ Δ}
+Lemma context_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ Δ}
     (ready : All_local_rel (eventually_validated_judgment Σ) Γ Δ)
     (settings : validation_settings Σ) :
     eventually (fun fuel => All_local_rel
@@ -158,7 +157,7 @@ Proof.
     constructor; [exact rest|exact (ht, hb)].
 Qed.
 
-Lemma arguments_eventual {cf : checker_flags} {Σ Γ args Δ}
+Lemma arguments_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ args Δ}
     (typed : ctx_inst (fun Γ t A => typing Σ Γ t A * eventually_validated Σ Γ t) Γ args Δ)
     (settings : validation_settings Σ) :
     eventually (fun fuel => All (validation_available (configured_validation settings fuel) Γ) args).
@@ -171,7 +170,7 @@ Proof.
   - exact ih.
 Qed.
 
-Lemma sorted_metadata_ready {cf : checker_flags} {Σ Γ t s}
+Lemma sorted_metadata_ready {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ t s}
     (settings : validation_settings Σ) fuel (hw : ∥ wf_local Σ Γ ∥)
     (assigned : typing Σ Γ t (tSort s))
     (available : validation_available (configured_validation settings fuel) Γ t) :
@@ -185,7 +184,7 @@ Proof.
     hw (sq assigned) (available hw)).
 Qed.
 
-Lemma sorted_metadata_any_ready {cf : checker_flags} {Σ Γ t s}
+Lemma sorted_metadata_any_ready {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ t s}
     (settings : validation_settings Σ) fuel (hw : ∥ wf_local Σ Γ ∥)
     (assigned : typing Σ Γ t (tSort s))
     (available : validation_available (configured_validation settings fuel) Γ t) :
@@ -200,7 +199,7 @@ Proof.
   now exists result.
 Qed.
 
-Lemma checked_metadata_ready {cf : checker_flags} {Σ Γ t A s}
+Lemma checked_metadata_ready {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ t A s}
     (settings : validation_settings Σ) (hA : ∥ typing Σ Γ A (tSort s) ∥)
     I (hI : ∥ typing Σ Γ t I ∥) (assigned : typing Σ Γ t A) :
     exists result, check_metadata_inferred (sq settings.(validation_environment))
@@ -236,14 +235,14 @@ Proof.
     eexists. reflexivity.
 Qed.
 
-Definition branch_induction_hypothesis {cf : checker_flags} Σ Γ ci p ps md id ptm i cd br : Type :=
+Definition branch_induction_hypothesis {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} Σ Γ ci p ps md id ptm i cd br : Type :=
   eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) *
   let cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd in
   (All_local_env (eventually_validated_judgment Σ) (Γ ,,, cbty.1) *
     ((typing Σ (Γ ,,, cbty.1) br.(bbody) cbty.2 * eventually_validated Σ (Γ ,,, cbty.1) br.(bbody)) *
      (typing Σ (Γ ,,, cbty.1) cbty.2 (tSort ps) * eventually_validated Σ (Γ ,,, cbty.1) cbty.2))).
 
-Lemma branches_eventual {cf : checker_flags} {Σ Γ ci p ps md id ptm i cds brs}
+Lemma branches_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ ci p ps md id ptm i cds brs}
     (typed : All2i (branch_induction_hypothesis Σ Γ ci p ps md id ptm) i cds brs)
     (settings : validation_settings Σ) :
     eventually (fun fuel => All2i (branch_validation_ready (configured_validation settings fuel)
@@ -259,7 +258,7 @@ Proof.
     constructor; [exact available|exact tail].
 Qed.
 
-Lemma branch_induction_typings {cf : checker_flags} {Σ Γ ci p ps md id ptm i cds brs} :
+Lemma branch_induction_typings {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ ci p ps md id ptm i cds brs} :
     All2i (branch_induction_hypothesis Σ Γ ci p ps md id ptm) i cds brs ->
     All2i (metadata_branch_condition (Σ := Σ) Γ ci p ps md id ptm) i cds brs.
 Proof.
@@ -268,7 +267,7 @@ Proof.
   - constructor; [exact (names, (typing_wf_local hb, (hb, hT)))|exact ih].
 Qed.
 
-Lemma definitions_eventual {cf : checker_flags} {Σ Γ Ξ ds}
+Lemma definitions_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ Ξ ds}
     (types : All (on_def_type (eventually_validated_judgment Σ) Γ) ds)
     (bodies : All (on_def_body (eventually_validated_judgment Σ) Ξ Γ) ds)
     (settings : validation_settings Σ) :
@@ -285,7 +284,7 @@ Proof.
     constructor; [exact available|exact tail].
 Qed.
 
-Lemma obligations_eventual {cf : checker_flags} {Σ Γ obs}
+Lemma obligations_eventual {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ obs}
     (ready : All (fun ob => eventually_validated Σ Γ (ob_lambda ob) *
                             eventually_validated Σ Γ (ob_pi ob)) obs)
     (settings : validation_settings Σ) :
@@ -296,7 +295,7 @@ Proof.
   exact (eventually_pair _ _ (l settings) (p settings)).
 Qed.
 
-Lemma metadata_validation_complete_env {cf : checker_flags} :
+Lemma metadata_validation_complete_env {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} :
     env_prop (fun Σ Γ t A => eventually_validated Σ Γ t)
       (eventually_validated_judgment)
       (fun Σ Γ => All_local_env (eventually_validated_judgment Σ) Γ).
@@ -547,7 +546,6 @@ Proof.
     destruct (validation_guard settings Fix Γ ds) as [validGuard|invalidGuard]; [|contradiction].
     apply (from_some_prop _ _ decl lookup). intros found.
     apply when_verified_prop_success; [exact wfFix|]. intro verified.
-    rw guard_obligations_spec in obligations. rw guard_obligations_spec in availableObs.
     destruct (validate_obligations_complete settings.(validation_environment) settings.(validation_injectivity)
       settings.(validation_normalization) settings.(validation_comparison_injectivity) settings.(validation_normalizer)
       (configured_validation settings fuel) Γ checked_context _ obligations availableObs)
@@ -580,7 +578,7 @@ Qed.
 
 (** Every well-typed annotated term passes metadata validation at every
     sufficiently large fuel value, independently of the context certificate. *)
-Theorem validate_annotations_complete {cf : checker_flags} {Σ Γ t A}
+Theorem validate_annotations_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ t A}
     (settings : validation_settings Σ) (typed : typing Σ Γ t A) :
     eventually (fun fuel => validation_available (configured_validation settings fuel) Γ t).
 Proof.
@@ -588,7 +586,7 @@ Proof.
     Γ t A typed settings).
 Qed.
 
-Theorem validate_annotated_context_complete {cf : checker_flags} {Σ Γ Δ}
+Theorem validate_annotated_context_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ Γ Δ}
     (settings : validation_settings Σ) (hw : wf_local Σ (Γ ,,, Δ)) :
     eventually (fun fuel => forall checked_context : ∥ wf_local Σ Γ ∥,
       exists result, validate_context (sq settings.(validation_environment))

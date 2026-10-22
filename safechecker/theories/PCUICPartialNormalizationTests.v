@@ -4,6 +4,7 @@ From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCtxInst.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalForms.
 From MetaRocq.SafeChecker Require Import PartialFixpoint PCUICSafeConversionComplete
@@ -36,6 +37,7 @@ Proof. vm_compute. reflexivity. Qed.
 
 Section ConversionBackend.
 #[local] Existing Instance sprop_checker_flags.
+Context {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect}.
 Context (wfΣ : ∥ wf norm_environment ∥)
   (hInj : ∥ Property1 norm_environment ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn norm_environment ∥)
@@ -175,6 +177,7 @@ End ConversionBackend.
     accepts every block, and the normalizer runs on a cofixpoint. *)
 Section UncheckedGuards.
 #[local] Existing Instance unguarded_sprop_checker_flags.
+#[local] Existing Instances guard_checking PCUICGuardCheckingCorrect.guard_checking_correct.
 
 Example unchecked_guard_accepts Σ kind Γ ds :
   match guard_dec kind Σ Γ ds with
@@ -243,6 +246,7 @@ End UncheckedGuards.
     deep comparator on. *)
 Section CheapRejection.
 #[local] Existing Instance sprop_checker_flags.
+Context {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect}.
 Context (wfΣ : ∥ wf norm_environment ∥)
   (hInj : ∥ Property1 norm_environment ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn norm_environment ∥)

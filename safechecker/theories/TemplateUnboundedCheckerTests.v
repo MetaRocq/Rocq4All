@@ -7,9 +7,12 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck
   TemplateUnboundedChecker.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
 Set Default Goal Selector "!".
 
 #[local] Existing Instance sprop_checker_flags.
+(* The examples run the guard [guard_checking] the flags select. *)
+Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 Definition unbounded_quoted_resources := resources_without_fuel quoted_resources.
 
 Lemma quoted_identity_search_defined :

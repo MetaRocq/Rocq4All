@@ -5,6 +5,12 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTyping
   PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
+
+(* The model is about the guard [guard_checking] that [guard_mode] selects:
+   it and its laws are instances in every file that loads this one. *)
+#[global] Existing Instances PCUICCumulativitySpec.guard_checking
+  PCUICGuardCheckingCorrect.guard_checking_correct.
 
 (** * Lemmas about PCUIC that the model uses
 

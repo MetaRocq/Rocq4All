@@ -10,8 +10,11 @@ From MetaRocq.SafeChecker Require Import PCUICEqualityDec TemplateAnnotationSear
   TemplateConstructorCertification PCUICConstructorType TemplateConstructorReadback
   TemplateEnvWalk TemplateQuoteCheck.
 From MetaRocq.Template Require Ast.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
+(* The examples run the guard [guard_checking] the flags select. *)
+Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 
 Definition rebuilt_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
 Definition rebuilt_sort_alias : term :=

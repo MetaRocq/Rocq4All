@@ -7,6 +7,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateAnnotationSearch
   TemplateEnvCheck TemplateIndCheck.
 From MetaRocq.Template Require Ast.
+From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
+Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 
 (** * Running the checker on quoted Rocq code in [Prop] mode
 
@@ -26,11 +28,11 @@ From MetaRocq.Template Require Ast.
 (** ** Prop-mode resources *)
 
 Axiom assumed_prop_injectivity : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags Σ ∥ -> ∥ @Property1 prop_checker_flags Σ ∥.
+  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @Property1 prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
 Axiom assumed_prop_normalization : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags Σ ∥ -> ∥ @TypingCertificates.DeepNormalizationIn prop_checker_flags Σ ∥.
+  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @TypingCertificates.DeepNormalizationIn prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
 Axiom assumed_prop_comparison_injectivity : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags Σ ∥.
+  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
 
 Definition quoted_prop_resources : elaboration_resources prop_checker_flags :=
   {| res_inj := assumed_prop_injectivity;

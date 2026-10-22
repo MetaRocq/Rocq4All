@@ -70,6 +70,7 @@ theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/PCUICFixShapeUnivSubst.v
+theories/PCUICGuardCheckingCorrect.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v

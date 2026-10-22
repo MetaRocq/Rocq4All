@@ -5,6 +5,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
      PCUICGuardCorrectSpec PCUICFixShape.
+Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * The annotation skeleton of a block

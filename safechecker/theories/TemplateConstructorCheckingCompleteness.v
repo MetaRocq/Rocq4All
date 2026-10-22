@@ -25,10 +25,9 @@ Set Default Goal Selector "!".
 (** Constructor checking depends on typing of its fields in the checking
     environment, and conversion of the recovered telescopes. The source and
     checking arity declarations need not have identical annotations. *)
-Theorem check_constructor_fields_complete_with_skeleton {cf : checker_flags} {Σ : global_env_ext}
+Theorem check_constructor_fields_complete_with_skeleton {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn i u cd sourceparams sourceindices params indices s r md declared_body}
     (res : elaboration_resources cf) (environment : ∥ wf Σ ∥)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (arguments : wf_local Σ (sourceparams ,,, cd.(cstr_args)))
     (indices_typed : ctx_inst (typing Σ) (sourceparams ,,, cd.(cstr_args))
@@ -65,12 +64,12 @@ Proof.
     as hc_resource eqn:comparison_resource.
   destruct hi_resource as [inj]. destruct hn_resource as [norm]. destruct hc_resource as [comparison].
   destruct (named_constructor_arguments_skeleton_complete w inj norm comparison
-    (res_guard res Σ) guard_annotations
+    (res_guard res Σ)
     sourceparams kn ninds u cd arguments) as [arguments_bound arguments_complete].
   destruct (named_constructor_indices_typed_complete w inj norm comparison
-    (res_guard res Σ) guard_annotations
+    (res_guard res Σ)
     (kn := kn) (ninds := ninds) (u := u) indices_typed arguments sourcearity) as [indices_bound indices_complete].
-  destruct (check_ctx_inst_skeleton w inj norm comparison (res_guard res Σ) guard_annotations indices_typed)
+  destruct (check_ctx_inst_skeleton w inj norm comparison (res_guard res Σ) indices_typed)
     as [index_shape_bound index_shapes].
   exists (Nat.max arguments_bound (Nat.max indices_bound index_shape_bound)). intros fuel enough.
   destruct (arguments_complete fuel ltac:(lia) params parameter_agreement hp)
@@ -140,10 +139,9 @@ Proof.
 Qed.
 
 (** Context agreement follows by forgetting the computational structure. *)
-Theorem check_constructor_fields_complete_with_agreement {cf : checker_flags} {Σ : global_env_ext}
+Theorem check_constructor_fields_complete_with_agreement {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn i u cd sourceparams sourceindices params indices s r md declared_body}
     (res : elaboration_resources cf) (environment : ∥ wf Σ ∥)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (arguments : wf_local Σ (sourceparams ,,, cd.(cstr_args)))
     (indices_typed : ctx_inst (typing Σ) (sourceparams ,,, cd.(cstr_args))
@@ -171,7 +169,7 @@ Theorem check_constructor_fields_complete_with_agreement {cf : checker_flags} {�
       (trans_constructor_body kn ninds #|sourceparams| u cd) = Some result /\
     ∥ conv_ctx Σ (params ,,, result.(cc_args)) (sourceparams ,,, cd.(cstr_args)) ∥.
 Proof.
-  destruct (check_constructor_fields_complete_with_skeleton res environment guard_annotations
+  destruct (check_constructor_fields_complete_with_skeleton res environment
     arguments indices_typed sourcearity parameter_agreement arity_agreement arity
     source_shape argument_arity declared consistent parameters arity_indices same_sort
     relevant ninds hp hi readparams) as [bound complete].
@@ -180,10 +178,9 @@ Proof.
   exists result. split; assumption.
 Qed.
 
-Theorem check_constructor_fields_complete {cf : checker_flags} {Σ : global_env_ext}
+Theorem check_constructor_fields_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn i u cd sourceparams sourceindices params indices s r md declared_body}
     (res : elaboration_resources cf) (environment : ∥ wf Σ ∥)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (arguments : wf_local Σ (sourceparams ,,, cd.(cstr_args)))
     (indices_typed : ctx_inst (typing Σ) (sourceparams ,,, cd.(cstr_args))
@@ -210,7 +207,7 @@ Theorem check_constructor_fields_complete {cf : checker_flags} {Σ : global_env_
       kn ninds i u params indices s r hp hi (trans_local sourceparams) readparams
       (trans_constructor_body kn ninds #|sourceparams| u cd) = Some result.
 Proof.
-  destruct (check_constructor_fields_complete_with_agreement res environment guard_annotations
+  destruct (check_constructor_fields_complete_with_agreement res environment
     arguments indices_typed sourcearity parameter_agreement arity_agreement arity
     source_shape argument_arity declared consistent parameters arity_indices same_sort
     relevant ninds hp hi readparams) as [bound complete].
@@ -221,10 +218,9 @@ Qed.
 
 
 
-Theorem check_source_constructor_complete {cf : checker_flags} {Σ : global_env_ext}
+Theorem check_source_constructor_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn m i body indices cd universes md declared_body}
     (res : elaboration_resources cf) (w : wf (arities_env Σ kn m))
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (typed : on_constructor (lift_typing typing) Σ kn m i body indices cd universes)
     (arity : wf_local (arities_env Σ kn m) (m.(ind_params) ,,, indices))
@@ -264,7 +260,7 @@ Qed.
 
 (** This also applies to arities rebuilt by the checker: only their own
     context and universe validity are needed. *)
-Lemma abstract_arities_metadata {cf : checker_flags} {Σ : global_env_ext}
+Lemma abstract_arities_metadata {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn m i body}
     (w : wf (arities_env Σ kn m))
     (found : nth_error m.(ind_bodies) i = Some body)
@@ -301,10 +297,9 @@ Qed.
 
 (** All constructors share one recovery fuel; certification does not add a
     bound that depends on the reconstructed arguments of an earlier check. *)
-Theorem check_source_constructors_complete {cf : checker_flags} {Σ : global_env_ext}
+Theorem check_source_constructors_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
     {kn m i body indices cds md declared_body}
     (res : elaboration_resources cf) (w : wf (arities_env Σ kn m))
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (typed : All (fun cd => {universes &
       on_constructor (lift_typing typing) Σ kn m i body indices cd universes}) cds)
@@ -326,7 +321,7 @@ Theorem check_source_constructors_complete {cf : checker_flags} {Σ : global_env
 Proof.
   induction typed as [|cd cds [universes typed] tail ih].
   - exists 0. intros fuel enough. eexists. reflexivity.
-  - destruct (check_source_constructor_complete res w guard_annotations typed arity declared
+  - destruct (check_source_constructor_complete res w typed arity declared
       consistent parameters arity_indices same_sort relevant ninds hp hi readparams)
       as [head_bound head_complete].
     destruct ih as [tail_bound tail_complete].
@@ -340,9 +335,8 @@ Qed.
 (** The abstract instance obligations follow from well-formedness; callers
     need no equations about instantiated parameter or index annotations. *)
 Corollary check_source_constructors_wellformed_complete
-    {cf : checker_flags} {Σ : global_env_ext} {kn m i body cds}
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} {kn m i body cds}
     (res : elaboration_resources cf) (w : wf (arities_env Σ kn m))
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (typed : All (fun cd => {universes &
       on_constructor (lift_typing typing) Σ kn m i body body.(ind_indices) cd universes}) cds)
@@ -366,10 +360,9 @@ Proof.
 Qed.
 
 Corollary check_typed_body_constructors_complete
-    {cf : checker_flags} {Σ : global_env_ext} {kn m i body}
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} {kn m i body}
     (res : elaboration_resources cf) (source_wf : wf Σ)
     (w : wf (arities_env Σ kn m))
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (typed : on_ind_body (lift_typing typing) Σ kn m i body)
     (found : nth_error m.(ind_bodies) i = Some body)
@@ -414,12 +407,11 @@ Qed.
 
 (** Constructor completeness in the environment actually rebuilt by the first
     stage. Source field validity follows from simultaneous arity transport. *)
-Corollary check_recovered_constructor_complete_with_agreement {cf : checker_flags}
+Corollary check_recovered_constructor_complete_with_agreement {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     {Σ : global_env_ext} {kn raw}
     (ar : checked_arities (Σ := Σ) kn raw)
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
@@ -476,12 +468,11 @@ Proof.
   - cbn in sorted |- *. rw -same_sort. exact sorted.
 Qed.
 
-Corollary check_recovered_constructor_complete {cf : checker_flags}
+Corollary check_recovered_constructor_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     {Σ : global_env_ext} {kn raw}
     (ar : checked_arities (Σ := Σ) kn raw)
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
@@ -507,7 +498,7 @@ Corollary check_recovered_constructor_complete {cf : checker_flags}
       (trans_constructor_body kn ninds #|source.(ind_params)| (abstract_ind_instance source) cd)
       = Some result.
 Proof.
-  destruct (check_recovered_constructor_complete_with_agreement ar source body res guard_annotations
+  destruct (check_recovered_constructor_complete_with_agreement ar source body res
     one_body fresh source_universes target_universes valid source_context same_sort
     parameters_related arity_related compatible typed relevant ninds hp hi readparams)
     as [bound complete].
@@ -518,12 +509,11 @@ Qed.
 
 (** A fixed recovered arity block admits one fuel bound for its entire
     constructor list. *)
-Corollary check_recovered_constructors_complete_with_agreement {cf : checker_flags}
+Corollary check_recovered_constructors_complete_with_agreement {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     {Σ : global_env_ext} {kn raw}
     (ar : checked_arities (Σ := Σ) kn raw)
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
@@ -559,7 +549,7 @@ Corollary check_recovered_constructors_complete_with_agreement {cf : checker_fla
 Proof.
   induction typed as [|cd cds [universes typed] tail ih].
   - exists 0. intros fuel enough. eexists. split; [reflexivity|exact (sq All2_nil)].
-  - destruct (check_recovered_constructor_complete_with_agreement ar source body res guard_annotations
+  - destruct (check_recovered_constructor_complete_with_agreement ar source body res
       one_body fresh source_universes target_universes valid source_context same_sort
       parameters_related arity_related compatible typed relevant ninds hp hi readparams)
       as [head_bound head_complete].
@@ -575,12 +565,11 @@ Proof.
     apply sq. constructor; assumption.
 Qed.
 
-Corollary check_recovered_constructors_complete {cf : checker_flags}
+Corollary check_recovered_constructors_complete {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
     {Σ : global_env_ext} {kn raw}
     (ar : checked_arities (Σ := Σ) kn raw)
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
-    (guard_annotations : @GuardCheckerCorrect cf)
     {revalidation : forall Σ, TemplateMetadataCompleteness.obligation_revalidation Σ (res_guard res Σ)}
     (one_body : source.(ind_bodies) = [body])
     (fresh : fresh_global kn Σ.1.(declarations))
@@ -608,7 +597,7 @@ Corollary check_recovered_constructors_complete {cf : checker_flags}
         (abstract_ind_instance source)) cds)
       = Some result.
 Proof.
-  destruct (check_recovered_constructors_complete_with_agreement ar source body res guard_annotations
+  destruct (check_recovered_constructors_complete_with_agreement ar source body res
     one_body fresh source_universes target_universes valid source_context same_sort
     parameters_related arity_related compatible typed relevant ninds hp hi readparams)
     as [bound complete].

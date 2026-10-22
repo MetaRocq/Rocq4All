@@ -139,18 +139,28 @@ mismatch, which turns a syntactic function into one that tests sorts.
 
 ### 1.8 Two strengthenings of the guard contract (`ef2dfeb4e`, `4c7a14c16`)
 
-The guard condition is abstract (`PCUICGuardCondition.GuardCheckerCorrect`).
-It is no longer postulated: `guard_checking_correct` is a proved instance
-(`Lemma guard_checking_correct` in `PCUICGuardCondition.v`) for every
-`checker_flags`, by case on the guard selector `guard_mode`. Without a guard
-(`GuardNone`) every block is accepted with no obligations and every law is
-trivial. The recursor-shaped guard (`GuardStructural`) runs its check on the annotation skeleton of the block
-and of the inductive block it looks up (`FixShape.skeleton_accepted`). The
-annotation checks the guard used to make are made by the obligations, which
-are the unsatisfiable `annotation_mismatch` when they fail; `type_Fix` accepts
-the same blocks as before (`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton`
-and its corollary `fix_guard_premises`). Two fields make the contract
-stronger:
+The guard condition is abstract. Like `checker_flags`, the guard checker
+(`PCUICCumulativitySpec.GuardChecker`) is a parameter of the whole
+development, passed as a class argument `{gc : GuardChecker}`, and its
+contract (`PCUICGuardCondition.GuardCheckerCorrect`) is a hypothesis
+`{gcc : GuardCheckerCorrect}` of the theorems that use it. Nothing about the
+guard is postulated. Besides the guard, a checker gives the obligations
+`type_Fix` asks to be typed (`guard_obligations`). The instance
+`guard_checking` is the guard the selector `guard_mode` of `checker_flags`
+picks, and `PCUICGuardCheckingCorrect.guard_checking_correct` proves the
+contract for it, for every `checker_flags`, by case on `guard_mode`. Without a
+guard (`GuardNone`) every block is accepted with no obligations and every law
+is trivial. The recursor-shaped guard (`GuardStructural`) runs its check on
+the annotation skeleton of the block and of the inductive block it looks up
+(`FixShape.skeleton_accepted`). The annotation checks the guard used to make
+are made by the obligations, which are the unsatisfiable `annotation_mismatch`
+when they fail; `type_Fix` accepts the same blocks as before
+(`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton` and its corollary
+`fix_guard_premises`). Stability of the fixpoint guard under universe
+instantiation, instantiation and renaming is stated for well-formed
+environments, the obligations move with the block, and there is no law for
+alpha-equivalent blocks (`guard_eq_term`, unused). Two fields make the
+contract stronger:
 
 - `guard_extends` asks for `lookup_agree Σ Σ'` instead of `extends Σ Σ'`. The
   four conditions are: universes grow, retroknowledge grows, lookups agree,
@@ -170,6 +180,45 @@ trivially without a guard (`obligation_revalidation_none`).
 
 The axiom `guard_red1` (guard preserved by a one-step reduction) was dropped.
 **Please confirm** that these are acceptable shapes for the guard contract.
+
+### 1.9 The Template guard and its coincidence with PCUIC's (2026-10-22)
+
+`TemplateGuardChecking.v` declares a decidable guard on Template recursive
+blocks (the class `TemplateGuardChecker`, a parameter `{tgc}` like
+`checker_flags`), seen in a staged Template environment, and states as the
+class `TemplateGuardCoincides` (a hypothesis `{tgco}`) that for every PCUIC
+block `mfix` in `Γ` over `Σ`, and every staged translation `ds` of `Σ`'s
+declarations:
+
+    template_guard ... ds is_cofix (trans_local Γ) (map template_erased_definition mfix) = true
+    <-> fix_guard Σ Γ mfix /\ wf_fixpoint Σ mfix      (cofix_guard, wf_cofixpoint for cofixpoints)
+
+`check_template_kernel_environment` runs the Template guard `tgc` it is
+given. Its certificate `direct_kernel_environment_certificate` has the two
+guard checkers as parameters and carries the flags, `GuardCheckerCorrect` and
+`TemplateGuardCoincides` (which depend on the flags) as fields. Soundness
+yields `∑ cf Σ, @wf cf gc Σ * ...`; completeness takes all four classes as
+arguments. Two choices to check:
+
+- The coincidence includes `wf_fixpoint`/`wf_cofixpoint` (each recursive
+  argument is an inductive of the right finiteness), as the kernel's own
+  guard check does. Otherwise the checker would need a separate Template
+  decision for `wf_fixpoint`, which does not exist.
+- The coincidence is stated for every block, typed or not. The previous
+  interface (`direct_recursive_guard_spec`) only asked it of well-typed
+  blocks, which is weaker and would suffice.
+
+With obligations in `type_Fix`, `TemplateGuardCoincides` has a second field,
+`template_guard_obligations`: an accepted block of fixpoints with typed
+definitions has typed obligations.
+
+Extraction passes `direct_unguarded_template_guard`
+(`TemplateDirectUnguardedGuard.v`), which decides `wf_fixpoint` and
+`wf_cofixpoint` and is sound for the kernel without a guard
+(`direct_unguarded_guard_spec`, given `Property1`); it is not shown to satisfy
+`TemplateGuardCoincides`, so its run is covered by
+`direct_unguarded_environment_correct` instead of a
+`direct_kernel_environment_certificate`.
 
 ---
 
@@ -468,18 +517,20 @@ it at `8571bf412`.
   `check_template_kernel_environment` runs on Template syntax only, with
   annotated witnesses only in proofs. It is total, sound, and complete on
   erased well-formed environments. Positivity, projections, universe and
-  elimination checks are included. The concrete guard is selected by the flag
-  `guard_mode` of `checker_flags` (`GuardStructural`, the recursor-shaped
-  guard; `GuardNone`, no guard condition, `unguarded_sprop_checker_flags`),
-  and decided by `guard_dec`. At the unguarded flags the checker's result is
-  `wf` for the kernel without the guard condition, i.e. typing modulo
-  termination; consistency is claimed only at `GuardStructural`. The direct
-  checker takes a boolean oracle instead; `direct_unguarded_guard`
+  elimination checks are included. The guard is the Template guard the checker
+  is given (`TemplateGuardChecking`, 1.9). The PCUIC guard `guard_checking` is
+  selected by the flag `guard_mode` of `checker_flags` (`GuardStructural`, the
+  recursor-shaped guard; `GuardNone`, no guard condition,
+  `unguarded_sprop_checker_flags`), and decided by `guard_dec`. At the
+  unguarded flags the checker's result is `wf` for the kernel without the
+  guard condition, i.e. typing modulo termination; consistency is claimed only
+  at `GuardStructural`. The Template guard `direct_unguarded_template_guard`
   (`TemplateDirectUnguardedGuard.v`) decides `wf_fixpoint`/`wf_cofixpoint` on
-  Template syntax and meets the oracle's contract at `GuardNone`
-  (`direct_unguarded_guard_spec`, which needs `Property1`: an application
-  whose head is an inductive node is ill typed, and `trans` would confuse it
-  with a longer node). The OCaml drivers run it.
+  Template syntax and meets the direct checker's soundness contract at
+  `GuardNone` (`direct_unguarded_guard_spec`, which needs `Property1`: an
+  application whose head is an inductive node is ill typed, and `trans` would
+  confuse it with a longer node), not `TemplateGuardCoincides`. The OCaml
+  drivers run it.
 
 ---
 
@@ -521,11 +572,15 @@ Normalization is assumed, not proved.
 
 ### Other open statements
 
+- The guard checkers are parameters, not assumptions: `GuardChecker` and
+  `TemplateGuardChecker` are class arguments like `checker_flags`. Their
+  contracts `GuardCheckerCorrect` (1.8) and `TemplateGuardCoincides` (1.9) are
+  class hypotheses of the theorems that use them; `guard_checking_correct`
+  proves the first for both guards `guard_mode` selects.
 - `obligation_revalidation`: the obligations of a reconstructed fixpoint block
   validate (1.8), a field of `validation_settings` for annotation recovery.
-  Open for the structural guard; trivial without a guard
-  (`obligation_revalidation_none`). The guard contract `guard_checking_correct`
-  is proved for both guards.
+  Open for the structural guard; trivial for a guard without obligations
+  (`obligation_revalidation_accept`, `obligation_revalidation_none`).
 - `CacheChildrenReducedPositivityStatement` and
   `SaturatedValueReplacementStatement`
   (`safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`). Checker
@@ -540,3 +595,191 @@ transitivity statements, `TypeCtorInjStatement`, `no_junk_at_ind`,
 restrictions, and others) belonged to the legacy weak head and algorithmic
 development. None of these names remains in the tree. The inventory is at
 `6a9cc119f` (sections 4 to 6).
+
+---
+
+## 5. Plan: a one-context, almost untyped checker (`UntypedSafeChecker/`)
+
+The split checker (`TemplateConversionTwoContexts.v`) carries two contexts and
+two types, and weak-head normalises a type at every node. Both sides are
+treated symmetrically because the right operand's certificate lives in its own
+context: `dn_normal_fun` normalises `u x` in `Γ, x:A_right`, at the domain of
+the right type. The new checker keeps one context and no types at runtime,
+like Lean's kernel. The work is in a separate folder, so the split checker and
+its proofs stay untouched until the new one is proved.
+
+### 5.1 Runtime algorithm
+
+- State `(Γ, t, u)`; no types. Proof invariant: `∃ A B, Γ ⊢ t : A`,
+  `Γ ⊢ u : B`, `A ≡ B`, with the types existential, as annotated terms are
+  for the direct checker.
+- Before any descent, decide whether `t` is a proof. `dn_normal_proof` is a
+  leaf, so a congruence descent into proofs would have no measure.
+- Weak head reduction, then compare heads: sorts, products, lambdas, and
+  syntactic function eta (`λ` against anything else).
+- Two other terms: if their type is an eta record, compare projections. This
+  covers records without fields, whose certificate `dn_normal_record` says
+  nothing about the neutral. Otherwise neutral congruence, arguments compared
+  without types.
+- Types are inferred only for these two checks, by the existing inference
+  that does not check its input (`TemplatePartial.infer`).
+
+### 5.2 Termination (the definedness half of completeness)
+
+Order on (left certificate, right certificate), lexicographic, both
+`certified_derivation`s from `DeepNormalizationIn`, which already holds in
+every context and expands eta along the type:
+
+- reducing the right operand moves to a sub-derivation of the right one;
+- reducing or descending on the left moves to a sub-derivation of the left
+  one, and the right one is obtained again:
+  - product injectivity (`Property1`) gives `A_left ≡ A_right`;
+  - `context_conversion_typing` (`PCUICContextConversionTyp.v`) types the
+    right operand in the left context;
+  - `deep_type_normalization_in` gives the new right certificate.
+- `λ` against a neutral and record projections land on sub-derivations
+  because the normal forms are eta long.
+
+Normal forms are compared up to `normal_form_eqb`, so a new right certificate
+may differ from the old one up to universes. The order uses derivations only.
+
+### 5.3 Correctness
+
+- Soundness: each step is a `cumulSpec0` rule in the left context.
+- Completeness: when congruence fails and neither the proof nor the record
+  check applies, the terms are not convertible. The neutral injectivity
+  statements (`DeepNeutralInjStatement`, `DeclarativeComparisonInjectivity`)
+  are the relevant lemmas.
+- Inference of an unchecked well-typed term returns a type convertible to
+  its type.
+
+### 5.4 Steps
+
+1. **Algorithm without types (started).** `UntypedConversion.v`: requests
+   `untyped_conv` and `untyped_neutral`, with whnf, inference and sorting
+   imported from `TemplatePartial`; run with `computational_pfix`.
+   Congruence on matches (predicate and branch contexts taken from the left
+   operand) and on recursive blocks is included. `UntypedConversionTests.v`
+   checks, by `vm_compute` on a bounded observation: distinct variables,
+   proof irrelevance, beta, function eta, record eta in both directions and
+   its failure on two record variables, a fieldless record, and congruence on
+   matches and fixpoints. Still to do: cumulativity, and lets in the
+   context. The singleton guard of an irrelevant match (the one comparison
+   a local step asks for, `TemplateConversionPartial.p_case_step`) is served
+   by this checker's own comparison, not by the split one.
+2. **Soundness (started).** `UntypedConversionGraph.v` makes the local
+   requests a `template_local_model` (so the generic reduction and inference
+   lemmas of `TemplateConversionPartialProofs` apply) and gives an induction
+   principle over the call graph: `returns_under P` is an execution whose
+   recursive calls satisfy `P`, and `untyped_graph_ind` turns a step
+   property proved under `P` into a property of every graph value, with
+   inversion lemmas for the checker's combinators.
+   `UntypedConversionSoundness.v` states the property carried: an accepted
+   comparison of two terms typed in the same context at convertible types is
+   a `cumulSpec0` conversion (`untyped_convertible`; the types must be
+   convertible, because irrelevance is decided before any descent), a weak
+   head normal form is a reduct, an inferred type is a type, an inferred sort
+   is a sort. `untyped_sound` derives the theorem from the record
+   `untyped_soundness_obligations`, one obligation per request kind (whnf,
+   infer, sort, conversion step, neutral step), each of the form
+   "`returns_under` the step implies the property". Neutral comparisons
+   carry the stronger `template_heterogeneous_conversion` (a rigid head fixes
+   the type, so no convertibility of the types is assumed). Discharged so
+   far: the syntactic shortcut (`shortcut_sound`) and, in
+   `UntypedNeutralSoundness.v`, the neutral step (`neutral_step_sound`) for
+   variables, constants, projections and ordinary applications (head
+   conversion plus argument conversions assembled by `property1_product_injective`
+   and `reconstructed_application_conversion`) and for global applications
+   (`global_application_sound`: an inductive or constructor head is compared
+   by name and instance inline, `global_heads`, with no recursive call, so
+   that the arguments are those of a saturated node; the right arguments are
+   moved to the left instance by `ctx_inst_instances` and the telescope walk
+   of `cumul_Ind`/`cumul_Construct` comes from `untyped_telescope_walk`);
+   matches are in `UntypedCaseSoundness.v`/`UntypedCaseAssembly.v` and
+   (co)fixpoints in `UntypedFixSoundness.v` (`recursive_block_sound`: the
+   types compared as sorts give `recursive_contexts_conv`, the right bodies
+   are read under the left block by `def_body_moved`, and `cumul_Fix`/
+   `cumul_CoFix` take each side's guard and well-formedness from its own
+   inversion). The conversion step is
+   split into `conv_step` (shortcut, proof check, weak head normalisation of
+   both sides) and `head_step` (the comparison of the two heads);
+   `UntypedConversionStepSoundness.v` proves `conv_step_sound` (chaining
+   the reducts with `cumul_Trans`, the irrelevance verdict by `cumul_PI`
+   when the types are convertible) and `head_step_sound` for sorts; its
+   `product_head_sound` proves the product case (domains compared as sorts,
+   the right codomain retyped by context conversion, then `cumul_Prod`);
+   `lambda_head_sound` proves the lambda and eta cases: the comparison is
+   read as one of the two eta bodies `eta_body` under the left lambda's
+   binder, where a lambda side reduces to its body by
+   `beta_step_comparison_injective`, and `eta_fun_conversion` concludes at
+   that lambda's product, which the other side is typed at by uniqueness of
+   types (`comparable_product`). `UntypedRecordSoundness.v` proves the
+   default head: a left type that is a record with eta sends the checker to
+   the projections, compared without types; `untyped_telescope_walk` rebuilds
+   the typed telescope walk `cumul_η_record` needs from the pointwise
+   conversions, one field at a time (each field's two types are convertible
+   by substitution congruence of the prefix), and anything else is the
+   neutral comparison. The irrelevance verdict on two sorts is absurd
+   (`irrelevant_sort_absurd`: a term typed at a sort has `super s` for the
+   sort of its type, never `SProp`). `untyped_sound_from_steps` assembles
+   the theorem from what is still assumed: `untyped_local_obligations` (the
+   shared weak head, type and sort inference requests).
+
+   Matches, step one (done): `case_branches` is a top-level loop and
+   `UntypedCaseSoundness.v` reads an accepting run off into `case_facts`
+   (instance verdict, pairwise accepted parameters, inversion indices,
+   scrutinee, returns under the left `template_predicate_context`, and per
+   branch the constructor, the left `template_branch_application` fields
+   and the accepted bodies); `obligation_case` is now stated on
+   `case_facts` only.
+
+   Matches, step two (done): `UntypedCaseAssembly.v` proves
+   `case_facts_sound`: the Template match is inverted (`trans_case_inv`),
+   both sides' `inversion_tCase` data is identified by
+   `declared_inductive_inj`, the parameter and index walk comes from
+   `untyped_telescope_walk` after `ctx_inst_instances`, the scrutinees'
+   types from `inductive_nodes_conversion`, the returns are compared at two
+   sorts in the left predicate context (`template_predicate_context_source`,
+   `predicate_context_conversion_from_spines`, `context_conversion_typing`),
+   the sorts by `property1_sort`, and `case_comparison_assembled` closes.
+   The one remaining obligation is `obligation_branches`
+   (`untyped_case_obligations`): from the two `case_branch_typing`s, the
+   walk, the instance and return conversions and `branch_facts`, produce
+   `cumul_branches`; this is the branch-context conversion
+   (`template_case_branch_application`, `case_branch_context_eq`,
+   `reconstructed_branch_context_conversion`) and the branch-type
+   conversion (`case_branch_type_params_conv`) described below.
+
+   Matches, step three (done): `branches_sound` walks the two
+   `case_branch_typing`s with `branch_facts` (`translated_constructor`
+   identifies the constructor behind the Template block,
+   `template_case_branch_application` the fields with
+   `inst_case_branch_context`, `reconstructed_branch_context_conversion`
+   and `case_branch_context_eq` retype the right body in the left branch
+   context). The two branch types are convertible in the left branch
+   context by `branch_types_conv`: `case_branch_spine_params`
+   (`PCUICConversionCongruence.v`) derives the spine hypotheses `ccp` and
+   `hsub` from the two match typings, the predicate walk and the branch
+   sortings, and `case_branch_type_params_conv` concludes. The match case
+   is closed: `untyped_case_sound` has no obligation left (the facts carry
+   both match typings and the sort comparison from `case_facts_sound`).
+   The convertibility premise on the operand types is `comparable_types`:
+   convertible at some sort, or both operands are sorts (needed for the
+   domains of products, whose sorts may differ). What is still assumed:
+   `untyped_local_obligations` (whnf and inference reuse the generic
+   lemmas through the local model, which is entangled with the singleton
+   guard served by this checker's comparison: `template_partial_head_body`
+   needs progress on child type comparisons). Every comparison step is
+   proved.
+3. **Termination and completeness**, by 5.2 and 5.3.
+4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
+   certificate of `c a` need not cover `a`, so speculative comparisons are not
+   bounded by 5.2. Proposal: a speculative mode that does no reduction
+   (syntax and universes only); it terminates on term size and needs only
+   soundness, a failure falling back to unfolding. Full speculation would need
+   strong normalisation, which is not assumed.
+5. **Cheaper relevance.** Replace the inference in the proof check by a
+   relevance computation (as Rocq's `relevance_of_term`) with a lemma that it
+   agrees with typing.
+6. **Switch** the direct environment checker to this conversion once 2 and 3
+   are done, and compare on the arena perf suite.

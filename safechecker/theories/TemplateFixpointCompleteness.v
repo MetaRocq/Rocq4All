@@ -19,7 +19,7 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Completeness.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) (normalize : annotated_head_exposure (Σ))
 
@@ -282,7 +282,7 @@ Proof.
       guard Fix Σ Γ' out ->
       exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
         normalize (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-          normalize guards) Γ' hw (guard_obligations_impl Σ out) = Some result)).
+          normalize guards) Γ' hw (guard_obligations Σ out) = Some result)).
   { destruct kind; [|exists 0; intros; discriminate].
     cbn in typed.
     destruct (compatible.2 guards wfΣ hInj hNorm hComparison normalize Γ raw ds readback sourceGuard
@@ -376,7 +376,6 @@ Proof.
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
   1: pose proof (co := checkedObs); destruct co as [newObligations].
-  1: rw -(guard_obligations_spec Σ out) in newObligations.
   1: pose proof (ts := typedSource); destruct ts as [typedSource1].
   1: destruct (inversion_tFix typedSource1) as [? [? [? [? [? [? [? oldObligations]]]]]]].
   all: apply sq.

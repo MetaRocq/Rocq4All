@@ -114,7 +114,7 @@ Lemma ind_node_fit φ Γ ind u args T v γ :
     Box (pars_fit g mdecl (subst_instance_valuation u v) (map (interp g v γ) args)).
 Proof.
   intros ht hv hγ.
-  destruct (@inversion_tInd _ (Σr, φ) wfr _ _ _ _ _ ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
+  destruct (@inversion_tInd _ _ _ (Σr, φ) wfr _ _ _ _ _ ht) as [mdecl [idecl [_ [hd [hu hinst]]]]].
   exists mdecl, idecl. split; [exact hd|]. split; [exact hu|].
   destruct (sound_in hgs Σr φ Σr hm wfr eq_refl) as [snd _].
   assert (hinst' : ctx_inst (fun Δ t T => ((Σr, φ) ;;; Δ |- t : T) × Pty (Σr, φ) g Δ t T)

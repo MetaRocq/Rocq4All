@@ -51,7 +51,7 @@ Lemma transport_reader_type_lift n k depth :
 Proof. induction depth; cbn [transport_reader_type lift]; now try rw IHdepth. Qed.
 
 Section Typed.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
 
 Lemma transport_reader_sort Γ (wfΓ : wf_local Σ Γ) :
  typing Σ Γ (tSort typed_test_arrow_sort) (tSort (Sort.super typed_test_arrow_sort)).
@@ -139,7 +139,7 @@ Definition transport_reader_application index :=
    (tSort Sort.type0) (tSort Sort.type0) (tRel 0) (tRel (S index)).
 
 Section Applications.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ).
 
 Lemma transport_reader_application_typed depth index (inside : index < 2) :
  typing Σ (transport_reader_context depth) (transport_reader_application index) (tSort Sort.type0).
@@ -161,7 +161,7 @@ Qed.
 End Applications.
 
 Section Certificates.
-Context {cf : checker_flags} {Σ : global_env_ext}.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext}.
 Local Abbreviation csize c := (certified_derivation_size _ c).
 
 Definition transport_reader_step Γ depth :
@@ -304,20 +304,6 @@ Proof.
 Qed.
 End Certificates.
 
-Section RawReaders.
-Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
-
-Lemma transport_reader_infers depth :
- graph (TemplatePartial.step declarations universes)
-   (request_infer (trans_local (transport_reader_context depth)) (Ast.tRel 0))
-   (Some (trans (transport_reader_type depth))).
-Proof.
- eapply template_partial_immediate_inference with (fuel := 1); [exact I|].
- change (Some (Ast.lift 1 0 (trans (transport_reader_type depth))) = Some (trans (transport_reader_type depth))).
- rw -trans_lift transport_reader_type_lift. reflexivity.
-Qed.
-End RawReaders.
-
 End TemplateConversionContextTransportTests.
 
 (** * [TemplateConversionTwoContextsTotalTests] *)
@@ -339,7 +325,7 @@ Import ssreflect.
 Set Default Goal Selector "!".
 
 Section Tests.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
@@ -396,7 +382,7 @@ Import ssreflect.
 Set Default Goal Selector "!".
 
 Section Tests.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
  (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
@@ -655,7 +641,6 @@ Example split_cofix_blocks_keep_declared_types :
      (Ast.tCoFix (split_cofix_block (split_double_alias direct_C) (Ast.tConst direct_alias_kn [])) 0)) (Some true).
 Proof. split_graph. Qed.
 
-
 Example split_inferred_entry_accepts :
  infer_template_conversion_split direct_env template_exact_universes []
    (Ast.mkApps direct_id [direct_true]) direct_true ↦ Some true.
@@ -699,6 +684,8 @@ Import TemplateConversion TemplateConversionPartial TemplateConversionTestFixtur
 Import Partial PFix.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
+Section GuardParameters.
+Context {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect}.
 
 Definition split_family_answer {Σ : global_env_ext} {Γ t u A s}
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
@@ -722,7 +709,6 @@ Section FamilyTests0.
 Context (wfΣ : ∥ wf component_env ∥) (hInj : ∥ Property1 component_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_env ∥).
-
 
 Example split_attempt_case_return_refutation
     (ht : ∥ typing component_env component_return_context component_return_left (component_I (tRel 0)) ∥)
@@ -815,7 +801,6 @@ Section FamilyTests1.
 Context (wfΣ : ∥ wf component_recursive_env ∥) (hInj : ∥ Property1 component_recursive_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_recursive_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_recursive_env ∥).
-
 
 Example split_attempt_retained_cofix_first_body_refutation
     (ht : ∥ typing component_recursive_env [] (tCoFix [component_cofix_def component_false] 0) component_C ∥)
@@ -958,7 +943,6 @@ Context (wfΣ : ∥ wf component_observed_env ∥) (hInj : ∥ Property1 compone
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_observed_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_observed_env ∥).
 
-
 Example split_attempt_fast_cofix_projection_left
     (ht : ∥ typing component_observed_env []
       (component_observe (tCoFix (component_observed_cofix component_true) 0)) component_B ∥)
@@ -984,7 +968,6 @@ Section FamilyTests3.
 Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
-
 
 Example split_attempt_singleton_reflexive_guard_skips_normalization
     (ht : ∥ typing component_singleton_env component_singleton_context
@@ -1098,7 +1081,6 @@ Section FamilyTests4.
 Context (wfΣ : ∥ wf view_record_env ∥) (hInj : ∥ Property1 view_record_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_record_env ∥).
-
 
 Example split_attempt_record_eta_skips_normalization
     (ht : ∥ typing view_record_env view_record_context (tRel 0) view_record_type ∥)
@@ -1419,7 +1401,6 @@ Context (wfΣ : ∥ wf view_dependent_record_env ∥) (hInj : ∥ Property1 view
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_dependent_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_dependent_record_env ∥).
 
-
 Example split_attempt_dependent_record_eta_skips_normalization
     (ht : ∥ typing view_dependent_record_env
       [vass view_name Sort.type1 view_dependent_record_type]
@@ -1441,7 +1422,6 @@ Section FamilyTests6.
 Context (wfΣ : ∥ wf view_empty_record_env ∥) (hInj : ∥ Property1 view_empty_record_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_empty_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_empty_record_env ∥).
-
 
 Example split_attempt_empty_record_stuck_values_skip_normalization
     (ht : ∥ typing view_empty_record_env
@@ -1467,7 +1447,6 @@ Section FamilyTests7.
 Context (wfΣ : ∥ wf component_singleton_extra_env ∥) (hInj : ∥ Property1 component_singleton_extra_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_extra_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_extra_env ∥).
-
 
 Example split_attempt_stuck_singleton_branch_congruence
     (ht : ∥ typing component_singleton_extra_env component_failed_guard_context
@@ -1499,7 +1478,6 @@ Context (wfΣ : ∥ wf view_const_env ∥) (hInj : ∥ Property1 view_const_env 
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_const_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_const_env ∥).
 
-
 Example split_attempt_constant_instances_under_constraints {Γ}
     (ht : ∥ typing view_const_env Γ (tConst view_const_kn [view_univ_a]) (tSort Sort.type0) ∥)
     (hu : ∥ typing view_const_env Γ (tConst view_const_kn [view_univ_b]) (tSort Sort.type0) ∥)
@@ -1516,7 +1494,6 @@ Context (wfΣ : ∥ wf attempt_distinct_instance_env ∥)
   (hInj : ∥ Property1 attempt_distinct_instance_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_distinct_instance_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_distinct_instance_env ∥).
-
 
 Example split_attempt_constant_distinct_instances {Γ}
     (ht : ∥ typing attempt_distinct_instance_env Γ
@@ -1536,7 +1513,6 @@ Context (wfΣ : ∥ wf component_recursive_env ∥) (hInj : ∥ Property1 compon
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_recursive_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_recursive_env ∥).
 
-
 Example split_attempt_fix_different_recursive_arguments
     (ht : ∥ typing component_recursive_env []
       (tFix (component_fix_two_block component_false) 0) component_fix_two_type ∥)
@@ -1553,7 +1529,6 @@ Section RecursiveMetadata.
 Context (wfΣ : ∥ wf attempt_metadata_env ∥) (hInj : ∥ Property1 attempt_metadata_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_metadata_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_metadata_env ∥).
-
 
 Example split_attempt_fix_convertible_stored_sorts
     (ht : ∥ typing attempt_metadata_env component_value_context
@@ -1596,7 +1571,6 @@ Context (wfΣ : ∥ wf attempt_poly_env ∥) (hInj : ∥ Property1 attempt_poly_
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_poly_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_poly_env ∥).
 
-
 Example split_attempt_ind_convertible_telescope_annotations
     (ht : ∥ typing attempt_poly_env attempt_poly_context
       (tInd attempt_poly_ind [view_univ_a] [tRel 0]) (tSort (sType view_univ_a)) ∥)
@@ -1629,7 +1603,6 @@ Context (wfΣ : ∥ wf view_instance_env ∥) (hInj : ∥ Property1 view_instanc
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_instance_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_instance_env ∥).
 
-
 Example split_attempt_projection_convertible_instances
     (ht : ∥ typing view_instance_env
       [vass view_name Sort.type1 (tInd view_record_ind [view_univ_a] [])]
@@ -1653,7 +1626,6 @@ Section BranchNames.
 Context (wfΣ : ∥ wf component_env ∥) (hInj : ∥ Property1 component_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_env ∥).
-
 
 Example split_attempt_branch_names_do_not_block_acceptance
     (ht : ∥ typing component_env component_param_context
@@ -1683,7 +1655,6 @@ Context (wfΣ : ∥ wf component_recursive_env ∥) (hInj : ∥ Property1 compon
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_recursive_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_recursive_env ∥).
 
-
 Example split_attempt_distinct_opaque_cofix_indices
     (ht : ∥ typing component_recursive_env []
       (tCoFix (component_mutual_cofix_block component_true) 0) component_C ∥)
@@ -1701,7 +1672,6 @@ Section PairedGuards.
 Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
-
 
 Example split_attempt_distinct_dependent_guards
     (ht : ∥ typing component_singleton_env component_singleton_dependent_context
@@ -1749,7 +1719,6 @@ Section PairedGuardComponents.
 Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
-
 
 Example split_attempt_distinct_guards_in_application_arguments
     (ht : ∥ typing component_singleton_env attempt_guard_family_context
@@ -1831,7 +1800,6 @@ Context (wfΣ : ∥ wf attempt_metadata_env ∥) (hInj : ∥ Property1 attempt_m
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_metadata_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_metadata_env ∥).
 
-
 Example split_attempt_case_convertible_predicate_sorts
     (ht : ∥ typing attempt_metadata_env component_value_context
       (component_value_case (tRel 0) component_true) component_B ∥)
@@ -1873,7 +1841,6 @@ Context (wfΣ : ∥ wf attempt_poly_env ∥) (hInj : ∥ Property1 attempt_poly_
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_poly_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_poly_env ∥).
 
-
 Example split_attempt_case_convertible_instances_and_sorts
     (ht : ∥ typing attempt_poly_env attempt_poly_case_context
       (attempt_poly_case [view_univ_a] (sType view_univ_a)) (tRel 1) ∥)
@@ -1902,7 +1869,6 @@ Context (wfΣ : ∥ wf attempt_guard_record_env ∥) (hInj : ∥ Property1 attem
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_guard_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_guard_record_env ∥).
 
-
 Example split_attempt_distinct_guards_under_record_eta
     (ht : ∥ typing attempt_guard_record_env attempt_guard_family_context
       (attempt_guard_record false) view_record_type ∥)
@@ -1921,7 +1887,6 @@ Section PairedGuardCases.
 Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
-
 
 Example split_attempt_distinct_guards_in_case_branches
     (ht : ∥ typing component_singleton_env attempt_guard_case_context
@@ -1967,7 +1932,6 @@ Context (wfΣ : ∥ wf attempt_guard_case_metadata_env ∥) (hInj : ∥ Property
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_guard_case_metadata_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_guard_case_metadata_env ∥).
 
-
 Example split_attempt_distinct_guards_in_cases_with_convertible_sorts
     (ht : ∥ typing attempt_guard_case_metadata_env attempt_guard_case_context
       (attempt_guard_case (attempt_guard_family_application false) (tSort sSProp)) (tSort Sort.type0) ∥)
@@ -1987,7 +1951,6 @@ Section PairedGuardProjections.
 Context (wfΣ : ∥ wf attempt_guard_record_env ∥) (hInj : ∥ Property1 attempt_guard_record_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_guard_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_guard_record_env ∥).
-
 
 Example split_attempt_distinct_guards_in_projection_parameters
     (ht : ∥ typing attempt_guard_record_env attempt_guard_projection_context
@@ -2028,7 +1991,6 @@ Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 compon
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
 
-
 Example split_attempt_distinct_guards_in_nested_case_scrutinees
     (ht : ∥ typing component_singleton_env attempt_guard_nested_case_context
       (attempt_guard_nested_case false) (tSort Sort.type0) ∥)
@@ -2047,7 +2009,6 @@ Section PairedGuardFixpoints.
 Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
-
 
 Example split_attempt_distinct_guards_in_nonrecursive_fix_argument
     (ht : ∥ typing component_singleton_env attempt_guard_fix_context
@@ -2095,7 +2056,6 @@ Section PairedGuardCofixpoints.
 Context (wfΣ : ∥ wf attempt_guard_cofix_env ∥) (hInj : ∥ Property1 attempt_guard_cofix_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_guard_cofix_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_guard_cofix_env ∥).
-
 
 Example split_attempt_distinct_guards_in_cofix_arguments
     (ht : ∥ typing attempt_guard_cofix_env component_singleton_dependent_context
@@ -2148,7 +2108,6 @@ Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 compon
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
 
-
 Example split_attempt_function_eta_with_convertible_assigned_products
     (ht : ∥ typing component_singleton_env attempt_guard_function_observer_context
       (attempt_guard_observe_function (component_ByProof component_unit) false) (tSort Sort.type0) ∥)
@@ -2195,7 +2154,6 @@ Section PairedGuardRecordAnnotations.
 Context (wfΣ : ∥ wf attempt_guard_record_env ∥) (hInj : ∥ Property1 attempt_guard_record_env ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn attempt_guard_record_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity attempt_guard_record_env ∥).
-
 
 Example split_attempt_record_eta_with_convertible_assigned_parameters
     (ht : ∥ typing attempt_guard_record_env attempt_guard_record_observer_context
@@ -2245,7 +2203,6 @@ Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 compon
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥).
 
-
 Example split_attempt_recursive_metadata_refutation_after_paired_codomain_guards
     (ht : ∥ typing component_singleton_env attempt_guard_recursive_result_context
       (attempt_guard_recursive_result_application false 0) (attempt_guard_recursive_result false) ∥)
@@ -2258,6 +2215,8 @@ Example split_attempt_recursive_metadata_refutation_after_paired_codomain_guards
 Proof. split; [apply template_split_graph_value; split_graph | reflexivity]. Qed.
 
 End PairedGuardRecursiveMetadata.
+End GuardParameters.
 End TemplateConversionTwoContextsParityTests.
 
 Export TemplateConversionContextTransportTests TemplateConversionTwoContextsTotalTests TemplateConversionTwoContextsInferredTests TemplateConversionTwoContextsTests TemplateConversionTwoContextsParityTests.
+

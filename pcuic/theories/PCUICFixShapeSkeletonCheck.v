@@ -6,6 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLi
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
      PCUICGuardCorrectSpec PCUICFixShape PCUICFixShapeSubst PCUICFixShapeSkeleton PCUICInstConv PCUICFixShapeInst PCUICWeakeningConv
      PCUICTyping PCUICGuardCorrectProofs.
+Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * The skeleton check accepts what the annotated check accepts

@@ -6,6 +6,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICWeakeningEnv
      PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst PCUICGuardCorrectSpec
      PCUICFixShapeSkeleton.
+Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * The properties of the guards of [PCUICGuardSpec.v]
@@ -260,21 +261,32 @@ Proof.
   rw /lookup_ind !lookup_env_arities_env //.
 Qed.
 
+(** No derivation types [annotation_mismatch], whatever the guard. *)
+Lemma typing_annotation_mismatch {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ A} :
+  Σ ;;; Γ |- ob_lambda annotation_mismatch : A -> False.
+Proof. intro h. cbn in h. depind h; eauto. Qed.
+
 (** ** The structural guard *)
 
 Section StructuralLaws.
 Context {cf : checker_flags} (hm : guard_mode = GuardStructural).
 
-Lemma structural_core_correct : GuardCoreCorrect.
+Lemma structural_guard_extends b (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> guard b Σ Γ mfix -> guard b Σ' Γ mfix.
 Proof.
-  constructor; intros;
-    [| |match goal with h : guard _ _ _ _ |- _ => exact (guard_local_context _ _ _ _ _ h) end];
-    match goal with h : guard _ _ _ _ |- _ => apply (guard_structural hm) in h end;
-    apply (guard_structural hm); destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
-  - eapply skeleton_accepted_lookups; [eassumption|].
-    apply answers_alike_skeleton, answers_alike_agree. assumption.
-  - eapply skeleton_accepted_lookups; [eassumption|].
-    apply answers_alike_skeleton, answers_alike_arities.
+  intros hag h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
+  eapply skeleton_accepted_lookups; [eassumption|].
+  apply answers_alike_skeleton, answers_alike_agree. assumption.
+Qed.
+
+Lemma structural_guard_complete b (Σ : global_env_ext) kn md Γ mfix :
+  declared_minductive Σ kn md -> guard b (arities_env Σ kn md) Γ mfix -> guard b Σ Γ mfix.
+Proof.
+  intros _ h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
+  eapply skeleton_accepted_lookups; [eassumption|].
+  apply answers_alike_skeleton, answers_alike_arities.
 Qed.
 
 (** *** The annotation laws
@@ -305,11 +317,8 @@ Qed.
 
 (** *** The obligations
 
-    No derivation types [annotation_mismatch], so typed obligations are
-    those of a block whose annotations pass the check. *)
-Lemma typing_annotation_mismatch {Σ : global_env_ext} {Γ A} :
-  Σ ;;; Γ |- ob_lambda annotation_mismatch : A -> False.
-Proof. intro h. cbn in h. depind h; eauto. Qed.
+    Typed obligations are those of a block whose annotations pass the
+    check. *)
 
 Lemma typed_obligations_real (Σ : global_env_ext) Γ mfix {P : fix_obligation -> Type} :
   (forall ob, P ob -> Σ ;;; Γ |- ob_lambda ob : ob_pi ob) ->
@@ -339,18 +348,6 @@ Proof. intros h. apply (guard_structural hm) in h. discriminate h. Qed.
 
 End StructuralLaws.
 
-(** ** No guard *)
-
-Section NoneLaws.
-Context {cf : checker_flags} (hm : guard_mode = GuardNone).
-
-Lemma none_core_correct : GuardCoreCorrect.
-Proof.
-  constructor; intros; first [exact (guard_none hm _ _ _ _) | eapply guard_local_context; eassumption].
-Qed.
-
-End NoneLaws.
-
 (** Closes a law at [GuardNone]: every guard holds, there are no obligations. *)
 Ltac none_law hm :=
   intros; repeat match goal with |- context [guard_obligations ?Σ ?mfix] =>
@@ -359,45 +356,23 @@ Ltac none_law hm :=
 
 (** ** The laws, by case on the selected guard *)
 
-Module GuardCorrect : GuardCorrectSig.
-  Lemma guard_core_correct `{checker_flags} : GuardCoreCorrect.
-  Proof.
-    destruct guard_mode eqn:hm; [exact (structural_core_correct hm)|exact (none_core_correct hm)].
-  Qed.
-End GuardCorrect.
+Lemma checking_guard_extends {cf : checker_flags} b (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> guard b Σ Γ mfix -> guard b Σ' Γ mfix.
+Proof.
+  destruct guard_mode eqn:hm; [exact (structural_guard_extends hm b Σ Σ' Γ mfix)|none_law hm].
+Qed.
 
-Lemma guard_obligations_lookups {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
+Lemma checking_guard_complete {cf : checker_flags} b (Σ : global_env_ext) kn md Γ mfix :
+  declared_minductive Σ kn md -> guard b (arities_env Σ kn md) Γ mfix -> guard b Σ Γ mfix.
+Proof.
+  destruct guard_mode eqn:hm; [exact (structural_guard_complete hm b Σ kn md Γ mfix)|none_law hm].
+Qed.
+
+Lemma checking_obligations_lookups {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
   answers_alike Σ.1 Σ'.1 lookup_ind -> guard Fix Σ Γ mfix ->
   guard_obligations Σ' mfix = guard_obligations Σ mfix.
 Proof.
   destruct guard_mode eqn:hm; [exact (structural_obligations_lookups hm Σ Σ' Γ mfix)|none_law hm].
-Qed.
-
-Lemma fix_obligation_list_agree {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
-  lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
-  guard_obligations Σ' mfix = guard_obligations Σ mfix.
-Proof. intros hag. apply guard_obligations_lookups, answers_alike_agree, hag. Qed.
-
-(** A block guarded in the arities environment has the same obligations once
-    the block is completed. *)
-Lemma fix_obligations_All_arities {cf : checker_flags} {P : fix_obligation -> Type}
-    (Σ : global_env_ext) kn md Γ mfix :
-  guard Fix (arities_env Σ kn md) Γ mfix ->
-  All P (guard_obligations (arities_env Σ kn md) mfix) ->
-  All P (guard_obligations Σ mfix).
-Proof.
-  intros h hall. rw (guard_obligations_lookups (arities_env Σ kn md) Σ Γ mfix) //.
-  apply answers_alike_arities.
-Qed.
-
-Lemma fix_obligations_All_arities_swap {cf : checker_flags} {P : fix_obligation -> Type}
-    (Σ : global_env_ext) kn md md' Γ mfix :
-  guard Fix (arities_env Σ kn md) Γ mfix ->
-  All P (guard_obligations (arities_env Σ kn md) mfix) ->
-  All P (guard_obligations (arities_env Σ kn md') mfix).
-Proof.
-  intros h hall. rw (guard_obligations_lookups (arities_env Σ kn md) (arities_env Σ kn md') Γ mfix) //.
-  apply answers_alike_arities_swap.
 Qed.
 
 (** The annotation laws of [PCUICGuardCondition.GuardCheckerCorrect]. *)

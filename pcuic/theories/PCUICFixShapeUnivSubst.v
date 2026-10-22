@@ -7,6 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCa
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICUnivSubstitutionConv
      PCUICGuardCorrectSpec PCUICGuardCondition PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst
      PCUICFixShapeSkeleton PCUICGuardCorrectProofs PCUICFixShapeInst.
+Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * Recursor-shaped fixpoints under universe instantiation
@@ -441,10 +442,6 @@ End IHSI2.
 
 (** ** Obligations under universe instantiation *)
 
-Definition si_ob u (ob : fix_obligation) : fix_obligation :=
-  {| ob_ctx := subst_instance u ob.(ob_ctx); ob_term := subst_instance u ob.(ob_term);
-     ob_type := subst_instance u ob.(ob_type); ob_sort := subst_instance_sort u ob.(ob_sort) |}.
-
 (** [subst_instance_case_branch_type] without its unused [wf] premise, for
     the blocks a lookup [lk] answers. *)
 Lemma subst_instance_case_branch_type_lk u (ci : case_info) mdecl idecl p predctx br i cdecl :
@@ -645,7 +642,7 @@ Proof.
   rw (fix_obligations_lk_si _ _ _ _ e) //.
 Qed.
 
-Lemma fix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix u univs :
+Lemma checking_fix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix u univs :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   fix_guard Σ Γ mfix -> fix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
 Proof.
@@ -653,7 +650,7 @@ Proof.
     [exact (@structural_fix_guard_subst_instance _ hm Σ wfΣ Γ mfix u univs)|intros _; exact (guard_none hm _ _ _ _)].
 Qed.
 
-Lemma cofix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) Γ mfix u univs :
+Lemma checking_cofix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) Γ mfix u univs :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   cofix_guard Σ Γ mfix -> cofix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
 Proof.
@@ -692,7 +689,7 @@ Proof.
   rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
 Qed.
 
-Lemma fix_obligations_All_si {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
+Lemma checking_fix_obligations_All_si {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
   {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->
   All P (guard_obligations Σ mfix) ->
