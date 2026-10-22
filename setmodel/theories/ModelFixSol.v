@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
   PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelAbsTyped.
 
 (** * The solutions of the blocks the kernel accepts
 
@@ -19,7 +19,7 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     are the one proof as well. *)
 
 Module ModelFixSol (Import Z : IZFU).
-Include ModelFixOk.ModelFixOk Z.
+Include ModelAbsTyped.ModelAbsTyped Z.
 Import L.
 
 Set Default Goal Selector "!".
@@ -932,7 +932,17 @@ Section Prems.
     All (fun ob => ((Σ ;;; Γ |- ob_lambda ob : ob_pi ob) × Pty Σ g Γ (ob_lambda ob) (ob_pi ob)) ×
                    ((Σ ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) × Pty Σ g Γ (ob_pi ob) (tSort (ob_pi_sort ob)))) obs.
   Proof.
-    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs. exact hobs.
+    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    eapply All_impl; [exact hobs|]. intros ob [h1 h2]. exact (tpx_tp Σ g h1, tpx_tp Σ g h2).
+  Qed.
+
+  (** The closures of the obligations have the typed replacement property. *)
+  Lemma fix_prems_obligations_abs Γ mfix obs :
+    fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
+    All (fun ob => PabsT Σ g Γ (ob_lambda ob)) obs.
+  Proof.
+    intros (_ & _ & _ & _ & _ & hobs) ho. rw guard_obligations_spec in hobs. unfold FixShape.fix_obligation_list in hobs. rw ho in hobs.
+    eapply All_impl; [exact hobs|]. intros ob [[_ [_ [h _]]] _]. exact h.
   Qed.
 
   (** The closed forms of the obligations are in their types. *)

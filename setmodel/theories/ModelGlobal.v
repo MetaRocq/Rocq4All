@@ -886,7 +886,7 @@ Lemma sound_in_fix {cf : checker_flags} (Σ : global_env) φ (Σ0 : global_env) 
   (forall Γ pb t u A, cumulSpec0 typing (Σ, φ) Γ pb t u A ->
      Pcm (Σ, φ) (genv_of Σ.(declarations)) Γ pb t u A).
 Proof.
-  intros hm wf0 e hfb. apply model_sound.
+  intros hm wf0 e hfb. apply model_sound_pty.
   - apply genv_of_ok.
   - intros c cb u v γ hc hu hv. destruct (em_type _ hm φ c cb u v γ hc hu hv) as [h]. exact h.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
@@ -1934,7 +1934,7 @@ Proof.
       destruct (em_single_args _ IH ind m idecl s cdecl _ pv bs hd' hip hs hel hk hv' hpv hfr hbl hbr)
         as [h].
       exact h. }
-  apply model_sound.
+  apply model_sound_pty.
   - exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) _ hXi).
   - intros c cb u v γ hc hu hv.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate|].
