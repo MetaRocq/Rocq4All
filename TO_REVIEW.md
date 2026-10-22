@@ -702,7 +702,19 @@ may differ from the old one up to universes. The order uses derivations only.
    `reconstructed_branch_context_conversion`) and the branch-type
    conversion (`case_branch_type_params_conv`) described below.
 
-   Plan for the rest of matches (`obligation_branches`). The checker compares, without
+   Matches, step three (done): `branches_sound` walks the two
+   `case_branch_typing`s with `branch_facts` (`translated_constructor`
+   identifies the constructor behind the Template block,
+   `template_case_branch_application` the fields with
+   `inst_case_branch_context`, `reconstructed_branch_context_conversion`
+   and `case_branch_context_eq` retype the right body in the left branch
+   context) and `case_facts_sound_from_branches` closes the match case from
+   the single obligation `obligation_branch_types`
+   (`untyped_branch_obligations`): the two branch types convertible in the
+   left branch context, i.e. `case_branch_type_params_conv` with its spine
+   hypotheses derived from the predicate data.
+
+   Plan for the rest of matches (`obligation_branch_types`). The checker compares, without
    types, the instance, parameters, inversion indices, scrutinee, the
    returns under the left `template_predicate_context` and the branch
    bodies under the left `template_branch_application` fields. The

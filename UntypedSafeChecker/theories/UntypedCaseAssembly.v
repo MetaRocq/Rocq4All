@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalSound PCUICComputationalNormalSound PCUICAlphaCase.
 From MetaRocq.PCUIC.Syntax Require Import PCUICOnFreeVars.
-From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICContextConversionTyp PCUICSubstCongr.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICContextConversionTyp PCUICSubstCongr PCUICRenameTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionFoundations TemplateConversionSimulations TemplateConversionAgreements
@@ -20,6 +20,7 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
   UntypedConversionSoundness UntypedRecordSoundness UntypedCaseSoundness UntypedNeutralSoundness.
 From MetaRocq.Template Require Ast.
 From Partial Require Import Util Partial PFix.
+From Equations.Prop Require Import DepElim.
 Import TemplateConversionSimulations.TemplateConversionSpine.
 Set Default Goal Selector "!".
 Module C := TypingCertificates.
@@ -81,7 +82,7 @@ Record untyped_case_obligations := {
      (tSort p.(psort)) ->
    branch_facts (Σ := Σ) (trans_local Γ) ci rmd rid (template_erased_predicate p) 0
      (map template_erased_branch brs) (map template_erased_branch brs') ->
-   ∑ typs, cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) Γ p brs brs' typs }.
+   ∥ ∑ typs, cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) Γ p brs brs' typs ∥ }.
 
 Theorem case_facts_sound (co : untyped_case_obligations) :
  untyped_case_soundness (Σ := Σ) (declarations := declarations).
@@ -140,11 +141,139 @@ Proof.
    sortedR sortedL (ComputationalSoundness.typing_types_comparison wfΣ hretL hretL0 sortedR)).
  (* the branches *)
  destruct (co.(obligation_branches) Γ ci md id p0 p1 brs0 brs1 rmd rid declared block one side side' hbr hbr'
-   hret hret' instance walk retConv branches) as [typs cases].
+   hret hret' instance walk retConv branches) as [[typs cases]].
  (* assembly *)
  pose proof (assembled := case_comparison_assembled wfΣ hwΓ declared hret side hbr hc hret' side' hbr' hc'
    sorts sorts' instance walk scrutinees cases retConv normal_ctx_data_eq_refl wfpctx'
    (conv_ctx_cumul_ctx (conv_ctx_sym (wfΣ := wfΣ) wfpctx wfpctx' contexts)) (conv_ctx_cumul_ctx contexts)).
  apply sq. refine (conversion_retype wfΣ assembled left).
 Qed.
+(** ** Branches
+
+    Each branch body is compared under the left branch's fields, which
+    [template_case_branch_application] identifies with the instantiated
+    branch context; the right body is typed there by context conversion
+    ([reconstructed_branch_context_conversion]). What remains is the
+    conversion of the two branch TYPES, the last obligation. *)
+
+Lemma translated_constructor kn ninds npars u id rid k cd' :
+ trans_one_ind_body kn ninds npars u id = Some rid ->
+ nth_error rid.(Ast.Env.ind_ctors) k = Some cd' ->
+ ∑ cd, (nth_error id.(ind_ctors) k = Some cd) × (cd' = trans_constructor_body kn ninds npars u cd).
+Proof.
+ unfold trans_one_ind_body. destruct (ind_kelim id); [|discriminate].
+ intros [= <-]. cbn [Ast.Env.ind_ctors]. rewrite nth_error_map.
+ destruct (nth_error (ind_ctors id) k) as [cd|]; [|discriminate].
+ intros [= <-]. exists cd. split; reflexivity.
+Qed.
+
+Record untyped_branch_obligations := {
+ obligation_branch_types : forall Γ ci md id p p' k cd br br',
+   declared_constructor Σ (ci.(ci_ind), k) md id cd ->
+   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) md id p.(pindices)
+     (case_predicate_context ci.(ci_ind) md id p) ->
+   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) md id p'.(pindices)
+     (case_predicate_context ci.(ci_ind) md id p') ->
+   typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) (tSort p.(psort)) ->
+   typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn) (tSort p'.(psort)) ->
+   cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+   cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+     (List.rev (ind_telescope md id p.(puinst))) ->
+   cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv p.(preturn) p'.(preturn)
+     (tSort p.(psort)) ->
+   eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) ->
+   eq_context_upto_names br'.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) ->
+   wf_local Σ (Γ ,,, inst_case_branch_context p br) ->
+   cumulSpec0 typing Σ (Γ ,,, inst_case_branch_context p br) Conv
+     (case_branch_type ci.(ci_ind) md id p br (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cd).2
+     (case_branch_type ci.(ci_ind) md id p' br' (case_motive (case_predicate_context ci.(ci_ind) md id p') p') k cd).2
+     (tSort p.(psort)) }.
+
+Lemma branches_sound (bo : untyped_branch_obligations) Γ ci md id p p' rmd rid
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rmd)
+ (one : trans_one_ind_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+   (Instance.of_level_instance (abstract_instance md.(ind_universes))) id = Some rid)
+ (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) md id p.(pindices)
+   (case_predicate_context ci.(ci_ind) md id p))
+ (side' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) md id p'.(pindices)
+   (case_predicate_context ci.(ci_ind) md id p'))
+ (hret : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) (tSort p.(psort)))
+ (hret' : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn) (tSort p'.(psort)))
+ (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+ (walk : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+   (List.rev (ind_telescope md id p.(puinst))))
+ (retConv : cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv p.(preturn) p'.(preturn)
+   (tSort p.(psort)))
+ (hwΓ : wf_local Σ Γ) :
+ let ptm := case_motive (case_predicate_context ci.(ci_ind) md id p) p in
+ let ptm' := case_motive (case_predicate_context ci.(ci_ind) md id p') p' in
+ forall k ctors brs brs',
+ (forall i cd, nth_error ctors i = Some cd -> nth_error id.(ind_ctors) (k + i) = Some cd) ->
+ All2i (fun i cdecl br => eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cdecl) ×
+   (let brctxty := case_branch_type ci.(ci_ind) md id p br ptm i cdecl in
+    wf_local Σ (Γ ,,, brctxty.1) × (typing Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2 ×
+    typing Σ (Γ ,,, brctxty.1) brctxty.2 (tSort p.(psort))))) k ctors brs ->
+ All2i (fun i cdecl br => eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cdecl) ×
+   (let brctxty := case_branch_type ci.(ci_ind) md id p' br ptm' i cdecl in
+    wf_local Σ (Γ ,,, brctxty.1) × (typing Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2 ×
+    typing Σ (Γ ,,, brctxty.1) brctxty.2 (tSort p'.(psort))))) k ctors brs' ->
+ branch_facts (Σ := Σ) (trans_local Γ) ci rmd rid (template_erased_predicate p) k
+   (map template_erased_branch brs) (map template_erased_branch brs') ->
+ ∥ ∑ typs, cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) Γ p brs brs' typs ∥.
+Proof.
+ intros ptm ptm' k ctors brs brs' nth hL. revert brs' nth.
+ pose proof side as side0. destruct side0 as [_ _ consistent _ _ _ _ _ _ _ _ _].
+ pose proof side' as side0'. destruct side0' as [_ _ consistent' _ _ _ _ _ _ _ _ _].
+ pose proof (parameters := template_case_parameters wfΣ declared side).
+ pose proof (parameters' := template_case_parameters wfΣ declared side').
+ induction hL as [|k cd br ctors brs headL tailL ih]; intros brs' nth hR facts; depelim hR.
+ - apply sq. exists []. constructor.
+ - cbn [map branch_facts] in facts.
+   destruct facts as [_ [cdT [fields [rest [nthT [application [body facts]]]]]]].
+   destruct (translated_constructor _ _ _ _ _ _ _ _ one nthT) as [cd0 [nth0 ->]].
+   pose proof (nthK := nth 0 cd eq_refl). rewrite Nat.add_0_r in nthK.
+   rewrite nthK in nth0. injection nth0 as <-.
+   assert (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd) by (split; [exact declared|exact nthK]).
+   destruct headL as [cache [hwL [hbodyL _]]].
+   destruct p0 as [cache' [hwR [hbodyR _]]].
+   cbn [template_erased_branch Ast.bcontext Ast.bbody] in application, body.
+   rewrite (template_case_branch_application wfΣ hd side block one cache) in application.
+   injection application as <- _.
+   cbn zeta in hwL, hbodyL, hwR, hbodyR.
+   try rewrite case_branch_type_fst in hwL. try rewrite case_branch_type_fst in hbodyL.
+   try rewrite case_branch_type_fst in hwR. try rewrite case_branch_type_fst in hbodyR.
+   rewrite (case_branch_context_eq cache) in hwL, hbodyL.
+   change (case_branch_context_gen ci.(ci_ind) md p'.(pparams) p'.(puinst) (forget_types y.(bcontext)) cd)
+     with (case_branch_context ci.(ci_ind) md p' (forget_types y.(bcontext)) cd) in hwR, hbodyR.
+   rewrite (case_branch_context_eq cache') in hwR, hbodyR.
+   pose proof (contexts := reconstructed_branch_context_conversion wfΣ hwΓ hd consistent consistent' instances
+     parameters parameters' walk cache cache').
+   rewrite (case_branch_context_eq cache), (case_branch_context_eq cache') in contexts.
+   pose proof (hbodyRL := context_conversion_typing (wfΣ := wfΣ) contexts hwL hbodyR).
+   pose proof (types := bo.(obligation_branch_types) Γ ci md id p p' k cd br y hd side side' hret hret'
+     instances walk retConv cache cache' hwL).
+   assert (bodies : untyped_convertible (Σ := Σ) (Γ ,,, inst_case_branch_context p br) br.(bbody) y.(bbody)).
+   { cbn [template_erased_branch Ast.bbody] in body.
+     refine (body eq_refl _ _ _ _ eq_refl eq_refl). unfold trans_local, app_context. symmetry. apply map_app. }
+   destruct (bodies _ _ hbodyL hbodyRL (inl (p.(psort); types))) as [converted].
+   destruct (ih _ (fun i cd' e => ltac:(rewrite Nat.add_succ_comm; exact (nth (S i) cd' e))) hR facts) as [[typs tail]].
+   apply sq. exists ((case_branch_type ci.(ci_ind) md id p br ptm k cd).2 :: typs).
+   constructor; [|exact tail].
+   split; [etransitivity; [exact cache|symmetry; exact cache']|exact converted].
+Qed.
+
+Definition untyped_case_from_branches (bo : untyped_branch_obligations) : untyped_case_obligations.
+Proof.
+ constructor. intros Γ ci md id p p' brs brs' rmd rid declared block one side side' hbr hbr' hret hret'
+   instances walk retConv facts.
+ destruct hbr as [_ brsL]. destruct hbr' as [_ brsR].
+ pose proof (hwΓ := typing_wf_local hret). apply All_local_env_app_inv in hwΓ. destruct hwΓ as [hwΓ _].
+ exact (branches_sound bo Γ ci md id p p' rmd rid declared block one side side' hret hret' instances walk retConv
+   hwΓ 0 id.(ind_ctors) brs brs' (fun i cd e => e) brsL brsR facts).
+Defined.
+
+Theorem case_facts_sound_from_branches (bo : untyped_branch_obligations) :
+ untyped_case_soundness (Σ := Σ) (declarations := declarations).
+Proof. exact (case_facts_sound (untyped_case_from_branches bo)). Qed.
 End Assembly.
