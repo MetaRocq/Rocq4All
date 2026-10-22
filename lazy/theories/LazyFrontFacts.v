@@ -290,6 +290,16 @@ Proof.
   - exists 1. reflexivity.
 Qed.
 
+(** The fuel-driven search ([closure_iter], WP-V7) is an iteration too. *)
+Lemma closure_iter_iter {A} (done : A -> bool) (f : A -> A) n : forall s,
+  exists k, closure_iter done f n s = Nat.iter k f s.
+Proof.
+  induction n as [|n IH]; intros s; cbn [closure_iter];
+    destruct (iter_until_iter done f closure_bound s) as [k1 E1]; rewrite E1;
+    destruct (done (Nat.iter k1 f s)); try (exists k1; reflexivity).
+  destruct (IH (Nat.iter k1 f s)) as [k2 E2]. rewrite E2. exists (k2 + k1). rewrite Nat.iter_add. reflexivity.
+Qed.
+
 Lemma NoDup_mid {A} (l1 l2 : list A) c : ~ In c (l1 ++ l2) -> NoDup (l1 ++ l2) -> NoDup (l1 ++ c :: l2).
 Proof.
   intros H1 H2. apply (NoDup_Add (a := c) (l := l1 ++ l2)); [apply Add_app|]. split; assumption.
@@ -452,7 +462,7 @@ Proof. induction n as [|n IH]; [apply Inv_cs0|cbn; apply Inv_step, IH]. Qed.
 Lemma Inv_closure p : Inv (closure p Σ Γ lvl t).
 Proof.
   unfold closure. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
-  destruct (iter_until_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
+  destruct (closure_iter_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
 Qed.
 
 (** *** The closure, when complete *)

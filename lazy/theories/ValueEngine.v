@@ -233,11 +233,11 @@ Definition vclosure_step (s : cstate) : cstate :=
 End VClosure.
 
 (** The closure from all the goals' leaves at once. *)
-Definition vclosure (p : positive) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat)
+Definition vclosure (p : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat)
     (goals : list T.term) : cstate :=
   let ls := fold_right (fun t acc => leaves_acc lvl Σ 0 t acc) [] goals in
   let s0 := mkcstate EnvMap.empty [] [(None, child_atoms ls)] (fold_left st_leaf ls st_empty) in
-  if cs_done s0 then s0 else iter_until cs_done (vclosure_step Σ Γ lvl) p s0.
+  if cs_done s0 then s0 else closure_iter cs_done (vclosure_step Σ Γ lvl) p s0.
 
 (** ** 3. The loaded program *)
 
@@ -364,7 +364,7 @@ Definition ctor_type (P : vprog) (n : nat) (x : inductive * nat * Instance.t) : 
 Definition vload (eager : bool) (n : nat) (Σ : E.global_declarations) (Γ : E.context)
     (goals : list T.term) : option (vprog * list tvalue) :=
   let lvl := front_level Σ in
-  let C := vclosure (front_bound n) Σ Γ lvl goals in
+  let C := vclosure n Σ Γ lvl goals in
   let ab := List.rev (cs_out C) in
   let S := cs_st C in
   let Ls := mklists (map fst ab) (fst (st_ctors S)) (fst (st_inds S)) (fst (st_insts S)) (fst (st_projs S)) in

@@ -82,7 +82,7 @@ Qed.
 Definition probe_fuel : nat := 100000.
 
 Definition probe_prog (Σ : E.global_declarations) (Γ : E.context) (t : T.term) : option lazy_prog :=
-  lazy_front (front_bound probe_fuel) Σ Γ t.
+  lazy_front probe_fuel Σ Γ t.
 
 Definition nodelta (F : flags) : flags :=
   mkflags (f_beta F) (f_zeta F) (f_iota F) (f_fix F) (fun _ => false) (f_proj F).

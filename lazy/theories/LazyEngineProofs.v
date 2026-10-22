@@ -25,7 +25,7 @@ Set Default Goal Selector "!".
 
     Case analysis on [reduce_front] is done on goals, never on a hypothesis
     (a [destruct] of the front end in a hypothesis makes the kernel unfold
-    the search bound [front_bound n] and overflow). *)
+    the search ([closure_iter] over [closure_bound]-step chunks) and overflow). *)
 
 Lemma reduce_inv n Σ Γ t raw' : reduce n Σ Γ t = Some raw' ->
   exists P, reduce_front n Σ Γ t = Some P /\ reduce_readback P (reduce_run n P) = Some raw'.

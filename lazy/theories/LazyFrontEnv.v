@@ -568,9 +568,10 @@ Qed.
 Definition front_reach (t : T.term) : list latom := reach (S (S (#|Σ| + #|Γ|))) (rootkids Σ lvl t).
 
 (** The size condition: the search over the reachable atoms fits the
-    front end's step bound. *)
-Definition front_small (p : positive) (t : T.term) : Prop :=
-  closure_cost Σ Γ lvl t (front_reach t) <= Pos.to_nat p.
+    front end's step bound at fuel [p] ([p + 1] chunks of
+    [closure_bound] steps, WP-V7). *)
+Definition front_small (p : nat) (t : T.term) : Prop :=
+  closure_cost Σ Γ lvl t (front_reach t) <= Pos.to_nat closure_bound * S p.
 
 Lemma body_tsyn a v : atom_body Σ Γ a = Some v -> tsyn v = true.
 Proof.

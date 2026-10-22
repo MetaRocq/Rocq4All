@@ -52,8 +52,8 @@
       on a well-founded environment a δ body mentions only smaller atoms
       ([tlink] builds slot [g] over the prefix [< g]); the order is
       CHECKED ([glob_below_b], il2's C35), not assumed.  The search runs
-      under a positive step bound ([front_bound] of the fuel, halving recursion
-      with an early exit); running out is declined, never a semantics.
+      under a step bound driven by the fuel ([closure_iter]: one chunk of
+      [closure_bound] steps per [S], halving recursion with an early exit); running out is declined, never a semantics.
     - **Tables, readings, flags** (il2's [lazy_tables], [lazy_readings],
       [lazy_mreadings]): β, ζ, ι, fix on; δ exactly on the atoms with a
       body; every projection entry on.
@@ -557,19 +557,27 @@ Fixpoint iter_until {A} (done : A -> bool) (f : A -> A) (p : positive) (s : A) :
   end.
 
 (** The step bound of the search: a bound, never a semantics (running
-    out is declined).  [reduce]'s fuel [n] gives [front_bound n] =
-    [2^30 * (n + 1)] steps (WP-D2 run 2): monotone and unbounded in the
-    fuel, so totality (L3, existential in the fuel) needs no size
-    premise, and fuel monotonicity (L2) holds since a finished search
-    gives the same state at every larger bound. *)
+    out is declined).  [reduce]'s fuel [n] gives [n + 1] chunks of
+    [closure_bound] = 2^30 steps (WP-D2 run 2; WP-V7 step 1b): monotone
+    and unbounded in the fuel, so totality (L3, existential in the fuel)
+    needs no size premise, and fuel monotonicity (L2) holds since a
+    finished search gives the same state at every larger bound.  The
+    fuel is consumed by MATCHING only, one chunk per [S] ([closure_iter]):
+    no arithmetic on it, so the checker's cyclic fuel ([let rec f = S f])
+    drives the search as any finite one (until WP-V7 the bound was
+    [2^30 * (n + 1)] computed as a [positive] from the fuel, which walks
+    it). *)
 Definition closure_bound : positive := 1073741824.
 
-Definition front_bound (n : nat) : positive := Pos.mul closure_bound (Pos.of_succ_nat n).
+Fixpoint closure_iter {A} (done : A -> bool) (f : A -> A) (n : nat) (s : A) : A :=
+  let s' := iter_until done f closure_bound s in
+  if done s' then s' else
+  match n with 0 => s' | S n' => closure_iter done f n' s' end.
 
-Definition closure (p : positive) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
+Definition closure (n : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
   let ls := leaves_at lvl Σ 0 t in
   let s0 := mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty) in
-  if cs_done s0 then s0 else iter_until cs_done (closure_step Σ Γ lvl) p s0.
+  if cs_done s0 then s0 else closure_iter cs_done (closure_step Σ Γ lvl) n s0.
 
 (** ** 8. The program and the front end *)
 
@@ -608,9 +616,9 @@ Definition lazy_checks (bad done : bool) (ng : nat) (code : il) (gcodes : list (
 (** The level bound of the branch let-bodies' nesting ([leaves_at]). *)
 Definition front_level (Σ : E.global_declarations) : nat := S #|Σ|.
 
-Definition mk_lazy_prog (p : positive) (Σ : E.global_declarations) (Γ : E.context) (π : policy) (t : T.term) : lazy_prog :=
+Definition mk_lazy_prog (n : nat) (Σ : E.global_declarations) (Γ : E.context) (π : policy) (t : T.term) : lazy_prog :=
   let lvl := front_level Σ in
-  let C := closure p Σ Γ lvl t in
+  let C := closure n Σ Γ lvl t in
   let ab := List.rev (cs_out C) in
   let S := cs_st C in
   let Ls := mklists (map fst ab) (fst (st_ctors S)) (fst (st_inds S)) (fst (st_insts S)) (fst (st_projs S)) in
@@ -629,6 +637,6 @@ Definition mk_lazy_prog (p : positive) (Σ : E.global_declarations) (Γ : E.cont
 
 (** The front end: [None] means declined (an untyped shape, an
     ill-formed environment, or the closure bound). *)
-Definition lazy_front (p : positive) (Σ : E.global_declarations) (Γ : E.context) (t : T.term) : option lazy_prog :=
-  let P := mk_lazy_prog p Σ Γ lazy_policy t in
+Definition lazy_front (n : nat) (Σ : E.global_declarations) (Γ : E.context) (t : T.term) : option lazy_prog :=
+  let P := mk_lazy_prog n Σ Γ lazy_policy t in
   if lp_ok P then Some P else None.

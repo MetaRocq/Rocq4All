@@ -12,6 +12,6 @@
     kept opaque anyway (the reviewer's warning on [LazyEngineM.reduce]). *)
 From MetaRocq.Lazy Require LazyFront LazyEngineImpl EngineDriver.
 
-Local Opaque LazyFront.closure LazyFront.front_bound.
+Local Opaque LazyFront.closure LazyFront.closure_iter.
 
 Module EngineDriverM := EngineDriver.EngineDriver LazyEngineImpl.LazyEngineM.

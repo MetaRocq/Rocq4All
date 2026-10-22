@@ -364,7 +364,8 @@ Qed.
 
 End Front.
 
-(** ** 5. The bound from the fuel: monotonicity and totality ([reduce_front]) *)
+(** ** 5. The bound from the fuel: monotonicity and totality ([reduce_front]; the
+    fuel drives the search by matching, [closure_iter], WP-V7 step 1b) *)
 
 Lemma iter_until_le {X} (done : X -> bool) (f : X -> X) p : forall s,
   exists k, k <= Pos.to_nat p /\ iter_until done f p s = Nat.iter k f s.
@@ -393,17 +394,30 @@ Qed.
 Lemma closure_step_done Σ Γ lvl s : cs_done s = true -> closure_step Σ Γ lvl s = s.
 Proof. unfold cs_done, closure_step. destruct (cs_stack s); [reflexivity|discriminate]. Qed.
 
-(** A finished search gives the same state at every larger bound. *)
-Theorem closure_mono p p' Σ Γ lvl t : Pos.to_nat p <= Pos.to_nat p' ->
-  cs_done (closure p Σ Γ lvl t) = true -> closure p' Σ Γ lvl t = closure p Σ Γ lvl t.
+(** The fuel-driven search runs at most [n + 1] chunks. *)
+Lemma closure_iter_le {X} (done : X -> bool) (f : X -> X) n : forall s,
+  exists k, k <= Pos.to_nat closure_bound * S n /\ closure_iter done f n s = Nat.iter k f s.
 Proof.
-  intros Hp. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
-  intros Hd. destruct (iter_until_le cs_done (closure_step Σ Γ lvl) p (cs0 Σ lvl t)) as (k & Lk & Ek).
+  induction n as [|n IH]; intros s; cbn [closure_iter];
+    destruct (iter_until_le done f closure_bound s) as (k1 & L1 & E1); rewrite E1;
+    destruct (done (Nat.iter k1 f s)); try (exists k1; split; [lia|reflexivity]).
+  destruct (IH (Nat.iter k1 f s)) as (k2 & L2 & E2). rewrite E2. exists (k2 + k1).
+  split; [lia|]. rewrite Nat.iter_add. reflexivity.
+Qed.
+
+(** A finished search gives the same state at every larger fuel. *)
+Theorem closure_mono n n' Σ Γ lvl t : n <= n' ->
+  cs_done (closure n Σ Γ lvl t) = true -> closure n' Σ Γ lvl t = closure n Σ Γ lvl t.
+Proof.
+  intros Hn. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E0; [reflexivity|].
+  intros Hd. destruct (closure_iter_le cs_done (closure_step Σ Γ lvl) n (cs0 Σ lvl t)) as (k & Lk & Ek).
   rewrite Ek in Hd |- *.
-  assert (Hd' : cs_done (iter_until cs_done (closure_step Σ Γ lvl) p' (cs0 Σ lvl t)) = true).
-  { apply iter_until_done. replace (Pos.to_nat p') with ((Pos.to_nat p' - k) + k) by lia.
+  assert (Hd' : cs_done (closure_iter cs_done (closure_step Σ Γ lvl) n' (cs0 Σ lvl t)) = true).
+  { apply closure_iter_done.
+    assert (Hle : k <= Pos.to_nat closure_bound * S n') by (pose proof (Nat.mul_le_mono_l (S n) (S n') (Pos.to_nat closure_bound)); lia).
+    replace (Pos.to_nat closure_bound * S n')%nat with ((Pos.to_nat closure_bound * S n' - k) + k)%nat by lia.
     rewrite Nat.iter_add, (iter_stable cs_done _ (closure_step_done Σ Γ lvl) _ _ Hd). exact Hd. }
-  destruct (iter_until_le cs_done (closure_step Σ Γ lvl) p' (cs0 Σ lvl t)) as (k' & _ & Ek').
+  destruct (closure_iter_le cs_done (closure_step Σ Γ lvl) n' (cs0 Σ lvl t)) as (k' & _ & Ek').
   rewrite Ek' in Hd' |- *. apply (iter_done_eq cs_done _ (closure_step_done Σ Γ lvl)); assumption.
 Qed.
 
@@ -413,8 +427,8 @@ Proof.
   apply andb_true_iff in H as [[[_ H]%andb_true_iff _]%andb_true_iff _]. exact H.
 Qed.
 
-(** Bound monotonicity: the same program at every larger bound. *)
-Theorem lazy_front_mono p p' Σ Γ t P : Pos.to_nat p <= Pos.to_nat p' ->
+(** Fuel monotonicity: the same program at every larger fuel. *)
+Theorem lazy_front_mono p p' Σ Γ t P : p <= p' ->
   lazy_front p Σ Γ t = Some P -> lazy_front p' Σ Γ t = Some P.
 Proof.
   intros Hp. rewrite !lazy_front_eq.
@@ -424,20 +438,11 @@ Proof.
   rewrite (Hm (lp_ok_done _ _ _ _ _ Hok)), Hok. exact (fun h => h).
 Qed.
 
-Lemma front_bound_nat n : Pos.to_nat (front_bound n) = (Pos.to_nat closure_bound * S n)%nat.
-Proof. unfold front_bound. rewrite Pos2Nat.inj_mul, SuccNat2Pos.id_succ. reflexivity. Qed.
-
-Lemma front_bound_mono n n' : n <= n' -> Pos.to_nat (front_bound n) <= Pos.to_nat (front_bound n').
-Proof. intros H. rewrite !front_bound_nat. apply Nat.mul_le_mono_l. lia. Qed.
-
-Lemma front_bound_ge n : S n <= Pos.to_nat (front_bound n).
-Proof. rewrite front_bound_nat. assert (Hpos : (0 < Pos.to_nat closure_bound)%nat) by apply Pos2Nat.is_pos. nia. Qed.
-
 (** Fuel monotonicity of the front end (for L2): the same program at
     every larger fuel. *)
 Theorem reduce_front_mono n n' Σ Γ raw P : n <= n' ->
   reduce_front n Σ Γ raw = Some P -> reduce_front n' Σ Γ raw = Some P.
-Proof. intros H. unfold reduce_front. apply lazy_front_mono, front_bound_mono, H. Qed.
+Proof. intros H. unfold reduce_front. apply lazy_front_mono, H. Qed.
 
 (** Totality of the front end (for L3): from some fuel on, the same
     program, with both interfaces. *)
@@ -446,8 +451,9 @@ Theorem reduce_front_total Σ Γ t : env_front Σ Γ -> pfrag Σ t = true ->
     front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (tbl_mem (lp_lists P)).
 Proof.
   intros HE Ht. set (n0 := closure_cost Σ Γ (front_level Σ) t (front_reach Σ Γ t)).
-  assert (Hs : front_small Σ Γ (front_bound n0) t) by (unfold front_small; pose proof (front_bound_ge n0); fold n0; lia).
-  destruct (lazy_front_total Σ Γ HE (front_bound n0) t Ht Hs) as (P & HP & FF & FO).
+  assert (Hs : front_small Σ Γ n0 t)
+    by (unfold front_small; assert (Hpos : (0 < Pos.to_nat closure_bound)%nat) by apply Pos2Nat.is_pos; fold n0; nia).
+  destruct (lazy_front_total Σ Γ HE n0 t Ht Hs) as (P & HP & FF & FO).
   exists n0, P. intros n Hn. split; [|split; assumption].
   apply (reduce_front_mono n0 n Σ Γ t P Hn), HP.
 Qed.

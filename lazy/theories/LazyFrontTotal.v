@@ -444,6 +444,19 @@ Qed.
 Lemma iter_stable (Hst : forall s, done s = true -> f s = s) n s : done s = true -> Nat.iter n f s = s.
 Proof. intros H. induction n as [|n IH]; [reflexivity|]. rewrite Nat.iter_succ, IH. apply Hst, H. Qed.
 
+(** The fuel-driven search ([closure_iter], WP-V7 step 1b): [n + 1]
+    chunks of [closure_bound] steps. *)
+Lemma closure_iter_done n s : done (Nat.iter (Pos.to_nat closure_bound * S n) f s) = true ->
+  done (closure_iter done f n s) = true.
+Proof.
+  revert s. induction n as [|n IH]; intros s H; cbn [closure_iter];
+    destruct (done (iter_until done f closure_bound s)) eqn:E; try exact E.
+  - rewrite (iter_until_full closure_bound s E) in E. rewrite Nat.mul_1_r in H. congruence.
+  - apply IH. rewrite (iter_until_full closure_bound s E), <- Nat.iter_add.
+    replace (Pos.to_nat closure_bound * S n + Pos.to_nat closure_bound)%nat with (Pos.to_nat closure_bound * S (S n))%nat by lia.
+    exact H.
+Qed.
+
 End IterUntil.
 
 Section Search.
@@ -654,13 +667,13 @@ Proof.
 Qed.
 
 (** The search finishes within the bound, and emits children first. *)
-Theorem closure_done p : closure_cost <= Pos.to_nat p -> cs_done (closure p Σ Γ lvl t) = true.
+Theorem closure_done n : closure_cost <= Pos.to_nat closure_bound * S n -> cs_done (closure n Σ Γ lvl t) = true.
 Proof.
   intros Hc. unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)) eqn:E; [exact E|].
   assert (Hdn : cs_done (Nat.iter closure_cost step (cs0 Σ lvl t)) = true)
     by (apply meas_done; [apply Inv2_cs0|rewrite meas_cs0; lia]).
-  apply iter_until_done.
-  replace (Pos.to_nat p) with ((Pos.to_nat p - closure_cost) + closure_cost) by lia.
+  apply closure_iter_done.
+  replace (Pos.to_nat closure_bound * S n)%nat with ((Pos.to_nat closure_bound * S n - closure_cost) + closure_cost)%nat by lia.
   rewrite Nat.iter_add, (iter_stable cs_done step step_done _ _ Hdn). exact Hdn.
 Qed.
 
@@ -670,7 +683,7 @@ Proof. induction n as [|n IH]; [apply Inv2_cs0|rewrite Nat.iter_succ; apply Inv2
 Lemma Inv2_closure p : Inv2 (closure p Σ Γ lvl t).
 Proof.
   unfold closure. fold (cs0 Σ lvl t). destruct (cs_done (cs0 Σ lvl t)); [apply Inv2_cs0|].
-  destruct (iter_until_iter cs_done step p (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
+  destruct (closure_iter_iter cs_done step p (cs0 Σ lvl t)) as [n ->]. apply Inv2_iter.
 Qed.
 
 End Search.
@@ -798,7 +811,7 @@ End Answer.
 
 (** The front end answers [Some] on good input, with its interface. *)
 Theorem lazy_front_some Σ Γ t R rank p : front_input Σ Γ t R rank ->
-  closure_cost Σ Γ (front_level Σ) t R <= Pos.to_nat p ->
+  closure_cost Σ Γ (front_level Σ) t R <= Pos.to_nat closure_bound * S p ->
   exists P, lazy_front p Σ Γ t = Some P /\ front_facts Σ Γ t P.
 Proof.
   intros HF Hc. rewrite lazy_front_eq.
