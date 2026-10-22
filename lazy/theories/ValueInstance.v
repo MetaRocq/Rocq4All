@@ -113,7 +113,7 @@ Definition rep_c {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.glo
 Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
   (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
   vctx_ok decls P Γ /\
-  ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
+  ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
   ∥ rep_c Σ decls P Γ v t ∥ /\
   vdec P #|Γ| v = Some (trans t).
 
@@ -240,7 +240,7 @@ Theorem whnf_idem : forall P Γ t n v v',
 Proof.
   intros P Γ t n v v' [_ (Htw & _)] Hw. unfold vwhnf', vwhnf in *.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
-  destruct (ILLazySound.force_val_sound _ _ _ v Htw (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
+  destruct (ILLazySound.force_val_sound _ _ _ _ _ v Htw (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
   pose proof (LazyEngineProofs.not_thunk _ Hnt) as Ht.
   destruct (ILLazyMachine.force_val v); cbn in Ht, Eb |- *; try discriminate; reflexivity.
 Qed.
@@ -321,7 +321,7 @@ Proof.
     destruct (ILLazyMachine.is_bot w) eqn:Eb.
     + left. destruct w; try discriminate. reflexivity.
     + right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-      destruct (ILLazySound.whnf_sound _ _ _ n _ _ [] (LazyEngineProofs.link_ok P0 (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) n)
+      destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n _ _ [] (LazyEngineProofs.link_ok P0 (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) n)
         (Forall_nil _) (proj1 Hcl) (proj2 Hcl) Hne) as (Hw & Hnt & Hdw).
       split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
       intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
@@ -416,7 +416,7 @@ Proof.
   unfold vwhnf', vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  destruct (ILLazySound.force_val_sound _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
+  destruct (ILLazySound.force_val_sound _ _ _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
   destruct (Hfd _ Hd) as (U & HU & HRU). rewrite Emr in HRU.
   destruct (rep_of_ired_a wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr hr HL Hw' HU HRU)
     as (x & Hx & [(u & -> & Eu & ru & hu & HLu & rep')]).
@@ -480,7 +480,7 @@ Proof.
   - (* the decode, one level deeper *)
     unfold vdec, vdecode in Hd |- *.
     destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
-    destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Htw Hds Ex) as [HR _]. rewrite Emr in HR.
+    destruct (LazyReadbackFacts.trbw_sound _ _ _ _ _ v _ x Htw Hds Ex) as [HR _]. rewrite Emr in HR.
     destruct (canon_ired_a wfΣ hInj translated _ _ _ _ _ _ _ FO hr HL HR) as [[w [-> [_ [hw HLw]]]]].
     rewrite (canon_back wfΣ translated _ _ _ _ _ _ _ FO hw HLw) in Hd.
     pose proof (weakening Σ _ Δ w B wfΣ wfx hw) as hw'.

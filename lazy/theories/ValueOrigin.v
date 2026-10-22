@@ -113,6 +113,110 @@ Proof. apply ired_mono_flags, nodelta_le. Qed.
 
 End FlagsMono.
 
+(** ** Part 1b — the invariant across flag parameters (WP-V6a, G-mix)
+
+    [ILLazyInv.twf F dA Ft]: no clause reads [f_delta F] (the machine
+    reads δ only in [tlink_slot]); the non-δ rules of [F] are those of
+    [nodelta F] by computation.  So the invariant moves along an equal
+    [nodelta], fewer allowed-blocked atoms and bigger thunk flags. *)
+
+Section TwfFlags.
+Import IL ILRed ILMachine ILLazyMachine ILLazyDecode ILLazyInv.
+Variables (mr : mreadings) (glob : nat -> il).
+Variables (F1 F2 : flags) (dA1 dA2 : nat -> bool) (Ft1 Ft2 : flags).
+Hypothesis Hnd : nodelta F1 = nodelta F2.
+Hypothesis HdA : forall g, dA1 g = false -> dA2 g = false.
+Hypothesis HFt_d : forall g, f_delta Ft1 g = true -> f_delta Ft2 g = true.
+Hypothesis HFt_r : forall t u, ired (mr_rd mr) glob Ft1 t u -> ired (mr_rd mr) glob Ft2 t u.
+
+Lemma nd_pap : forall f args skip, pap_ok F1 f args skip -> pap_ok F2 f args skip.
+Proof.
+  intros f args skip. change (pap_ok (nodelta F1) f args skip -> pap_ok (nodelta F2) f args skip).
+  rewrite Hnd. exact id.
+Qed.
+Lemma nd_beta : f_beta F1 = f_beta F2.
+Proof. change (f_beta (nodelta F1) = f_beta (nodelta F2)). rewrite Hnd. reflexivity. Qed.
+Lemma nd_zeta : f_zeta F1 = f_zeta F2.
+Proof. change (f_zeta (nodelta F1) = f_zeta (nodelta F2)). rewrite Hnd. reflexivity. Qed.
+Lemma nd_fix : f_fix F1 = f_fix F2.
+Proof. change (f_fix (nodelta F1) = f_fix (nodelta F2)). rewrite Hnd. reflexivity. Qed.
+Lemma nd_iota : forall ci brs v, iota_br F1 mr ci brs v = iota_br F2 mr ci brs v.
+Proof.
+  intros. change (iota_br (nodelta F1) mr ci brs v = iota_br (nodelta F2) mr ci brs v). rewrite Hnd. reflexivity.
+Qed.
+Lemma nd_proj : forall p v, proj_fires F1 mr p v = proj_fires F2 mr p v.
+Proof.
+  intros. change (proj_fires (nodelta F1) mr p v = proj_fires (nodelta F2) mr p v). rewrite Hnd. reflexivity.
+Qed.
+
+Fixpoint twf_flags (v : tvalue) (H : twf F1 dA1 Ft1 mr glob v) {struct H} : twf F2 dA2 Ft2 mr glob v
+with twf_atom_flags (a : tatom) (H : twf_atom F1 dA1 Ft1 mr glob a) {struct H} : twf_atom F2 dA2 Ft2 mr glob a.
+Proof.
+  - destruct H as [t rho Hrho Hc Hf Hl|f args skip Hf Hargs Hp|mfix rho i Hrho Hc Hf|og p e th He Hog Hth
+                  |r np bt prho fs Hp Hfs H1 H2 H3 H4 H5|na vA t rho HA HB|a args Ha Hargs].
+    + constructor; [|exact Hc|exact Hf|exact Hl].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) rho Hrho).
+    + constructor; [exact (twf_flags f Hf)| |exact (nd_pap f args skip Hp)].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) args Hargs).
+    + constructor; [|exact Hc|exact Hf].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) rho Hrho).
+    + apply tw_thunk.
+      * exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) e He).
+      * destruct og as [g|]; [exact (HFt_d g Hog)|exact Hog].
+      * destruct Hth as [Hb|(Hw & Hnt & Hd)]; [left; exact Hb|right].
+        split; [exact (twf_flags _ Hw)|]. split; [exact Hnt|].
+        intros T HT. destruct (Hd T HT) as (u & Hu & Hr). exists u. split; [exact Hu|exact (HFt_r _ _ Hr)].
+    + constructor; [| |exact H1|exact H2|exact H3|exact H4|exact H5].
+      * exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) prho Hp).
+      * exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) fs Hfs).
+    + constructor; [exact (twf_flags _ HA)|exact (twf_flags _ HB)].
+    + constructor; [exact (twf_atom_flags a Ha)|].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) args Hargs).
+  - destruct H as [g Hg|r|t rho Hb Hc|na d A b rho Hz Hrho Hc Hf|r mfix rho i args d Hr Hfx Hargs Ed Hlen Hrel
+                  |p v Hv Hnt Hpf|ci pars pr v brs rho Hv Hnt Hio Hrho Hcl Hfo|na vA vB Hp].
+    + constructor. exact (HdA g Hg).
+    + constructor.
+    + constructor; [rewrite <- nd_beta; exact Hb|exact (twf_flags _ Hc)].
+    + constructor; [rewrite <- nd_zeta; exact Hz| |exact Hc|exact Hf].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) rho Hrho).
+    + econstructor; [exact (twf_flags _ Hr)|exact (twf_flags _ Hfx)| |exact Ed|exact Hlen|].
+      * exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) args Hargs).
+      * rewrite <- nd_fix. exact Hrel.
+    + constructor; [exact (twf_flags _ Hv)|exact Hnt|]. rewrite <- nd_proj. exact Hpf.
+    + constructor; [exact (twf_flags _ Hv)|exact Hnt|rewrite <- nd_iota; exact Hio| |exact Hcl|exact Hfo].
+      exact ((fix go l (Hl : Forall (twf F1 dA1 Ft1 mr glob) l) : Forall (twf F2 dA2 Ft2 mr glob) l :=
+          match Hl with Forall_nil => Forall_nil _ | Forall_cons x l Hx Hl' => Forall_cons _ (twf_flags x Hx) (go l Hl') end) rho Hrho).
+    + constructor. exact (twf_flags _ Hp).
+Qed.
+
+Lemma twfs_flags : forall l, Forall (twf F1 dA1 Ft1 mr glob) l -> Forall (twf F2 dA2 Ft2 mr glob) l.
+Proof. intros l H. induction H; constructor; [exact (twf_flags _ H)|exact IHForall]. Qed.
+
+Lemma gtab_ok_flags : forall G, gtab_ok F1 dA1 Ft1 mr glob G -> gtab_ok F2 dA2 Ft2 mr glob G.
+Proof. intros G HG g v E. destruct (HG g v E) as [Hw Hd]. split; [exact (twf_flags v Hw)|exact Hd]. Qed.
+
+End TwfFlags.
+
+Lemma nodelta_idem F : nodelta (nodelta F) = nodelta F.
+Proof. reflexivity. Qed.
+
+(** The three uses: [F] and [nodelta F] are interchangeable as machine
+    flags ([twf_delta_irrel]); a value of the evaluator's own invariant
+    at [F' ≤ F] (δ only) is one with any atom blocked and thunks at [F]
+    ([twf_lift]). *)
+Corollary twf_delta_irrel mr glob F dA Ft v :
+  ILLazyInv.twf (nodelta F) dA Ft mr glob v <-> ILLazyInv.twf F dA Ft mr glob v.
+Proof. split; apply twf_flags; first [reflexivity | exact (fun g h => h) | exact (fun t u h => h)]. Qed.
+
 (** ** Part 2 — the origin of a forced value (the L1 chain, generalised)
 
     [reduce_origin_proof] runs the goal's code [lp_code P] and reads the
@@ -174,7 +278,7 @@ Qed.
     readback is a canonical code is [whnf_s] at its source (D3 + D4's
     obligations + C3).  [F] has β, ζ, fix on ([front_ok]: [lazy_flags]). *)
 Lemma canon_whnf {w B x} : typing Σ Γ w B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) ->
-  ILLazyInv.twf F mr glob x -> ILLazyInv.is_thunk x = false -> LazyReadback.trbw x = Some (canon (trans w)) ->
+  ILLazyInv.twf F (ILRed.f_delta F) F mr glob x -> ILLazyInv.is_thunk x = false -> LazyReadback.trbw x = Some (canon (trans w)) ->
   ∥ EngineSpec.whnf_s Σ Γ w ∥.
 Proof.
   intros hw HL' Hw Ht Hu.
@@ -208,19 +312,19 @@ Qed.
     ([td_pap]) — (i) is what the next forcing starts from. *)
 Lemma force_step F' (Hle : flags_le F' F) s B v x :
   typing Σ Γ s B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans s)) ->
-  ILLazyInv.twf F' mr glob v -> ILLazyDecode.tdec v (canon (trans s)) ->
+  ILLazyInv.twf F' (ILRed.f_delta F') F' mr glob v -> ILLazyDecode.tdec v (canon (trans s)) ->
   ILLazyMachine.force_val v <> ILLazyMachine.Tbot ->
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
-  (ILLazyInv.twf F' mr glob (ILLazyMachine.force_val v) /\ ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false) /\
+  (ILLazyInv.twf F' (ILRed.f_delta F') F' mr glob (ILLazyMachine.force_val v) /\ ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false) /\
   ∥ ∑ r u, (ILLazyDecode.tdec (ILLazyMachine.force_val v) (canon (trans r)) /\ x = canon (trans u) /\
         Forall L (LazyFront.leaves_at lvl decls 0 (trans r)) /\ Forall L (LazyFront.leaves_at lvl decls 0 (trans u))) ×
       cumulSpec0 typing Σ Γ Conv s r B × cumulSpec0 typing Σ Γ Conv r u B × typing Σ Γ r B × typing Σ Γ u B ∥.
 Proof.
   intros hs HL Hw Hd Hne Hx.
-  destruct (ILLazySound.force_val_sound F' mr glob v Hw Hne) as (Hw' & Hnt & Hfd).
+  destruct (ILLazySound.force_val_sound F' (ILRed.f_delta F') F' mr glob v Hw Hne) as (Hw' & Hnt & Hfd).
   split; [split; [exact Hw'|exact (LazyEngineProofs.not_thunk _ Hnt)]|].
   destruct (Hfd _ Hd) as (U & HU & HR1).
-  destruct (LazyReadbackFacts.trbw_sound F' mr glob _ U x Hw' HU Hx) as [HR2 _].
+  destruct (LazyReadbackFacts.trbw_sound F' (ILRed.f_delta F') F' mr glob _ U x Hw' HU Hx) as [HR2 _].
   rewrite Emr in HR1, HR2.
   apply (ired_mono_flags rd glob F' F Hle) in HR1, HR2.
   destruct (canon_ired hs HL HR1) as [[r [-> [cr [hr HLr]]]]].
@@ -238,9 +342,9 @@ Definition vrep_t (v : ILLazyMachine.tvalue) (t : term) : Type :=
     cumulSpec0 typing Σ Γ Conv s t B.
 
 Definition vrep (F' : ILRed.flags) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
-  ILLazyInv.twf F' mr glob v /\ ∥ vrep_t v t ∥.
+  ILLazyInv.twf F' (ILRed.f_delta F') F' mr glob v /\ ∥ vrep_t v t ∥.
 
-Lemma vrep_canon F' v t A : typing Σ Γ t A -> ILLazyInv.twf F' mr glob v ->
+Lemma vrep_canon F' v t A : typing Σ Γ t A -> ILLazyInv.twf F' (ILRed.f_delta F') F' mr glob v ->
   ILLazyDecode.tdec v (canon (trans t)) -> Forall L (LazyFront.leaves_at lvl decls 0 (trans t)) -> vrep F' v t.
 Proof.
   intros ht Hw Hd HL. split; [exact Hw|]. constructor. exists t, A. split; [auto|].
@@ -270,7 +374,7 @@ Theorem force_origin t A v x :
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv t u A ×
       EngineSpec.whnf_s Σ Γ u × typing Σ Γ u A × vrep_t (ILLazyMachine.force_val v) u ∥ /\
-  ILLazyInv.twf F mr glob (ILLazyMachine.force_val v).
+  ILLazyInv.twf F (ILRed.f_delta F) F mr glob (ILLazyMachine.force_val v).
 Proof.
   intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
   pose proof (fst (cumul_typing wfΣ Γ Conv s t B cst)) as hs.
@@ -298,7 +402,7 @@ Theorem force_origin_off t A v x :
   LazyReadback.trbw (ILLazyMachine.force_val v) = Some x ->
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × (x = canon (trans u)) ×
       cumulSpec0 typing Σ Γ Conv t u A × typing Σ Γ u A × vrep_t (ILLazyMachine.force_val v) u ∥ /\
-  ILLazyInv.twf (nodelta F) mr glob (ILLazyMachine.force_val v) /\
+  ILLazyInv.twf (nodelta F) (ILRed.f_delta (nodelta F)) (nodelta F) mr glob (ILLazyMachine.force_val v) /\
   ILLazyInv.is_thunk (ILLazyMachine.force_val v) = false.
 Proof.
   intros ht [Hw [(s & B & [Hd HL] & cst)]] Hne Hx.
@@ -363,7 +467,7 @@ Definition prog_at (Γ : context) (L : LazyFront.leaf -> Prop) : Prop :=
 Definition vrep_at (Γ : context) (L : LazyFront.leaf -> Prop) (delta : bool) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
   @vrep cf Σ decls Γ (tbd #|Γ|) (LazyFront.lp_glob P) L (LazyFront.lp_mr P) (vflags delta) v t.
 
-Lemma vrep_twf {Γ L delta v t} : vrep_at Γ L delta v t -> ILLazyInv.twf (vflags delta) (LazyFront.lp_mr P) (LazyFront.lp_glob P) v.
+Lemma vrep_twf {Γ L delta v t} : vrep_at Γ L delta v t -> ILLazyInv.twf (vflags delta) (ILRed.f_delta (vflags delta)) (vflags delta) (LazyFront.lp_mr P) (LazyFront.lp_glob P) v.
 Proof. intros [H _]. exact H. Qed.
 
 (** **VL1 at δ on**, [ValueSpec.whnf_origin]'s conclusion verbatim, under
@@ -379,8 +483,8 @@ Proof.
   intros [FO Emr] Hr ht _ Hw. unfold vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  pose proof (ILLazySound.force_val_sound _ _ _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw') as [x Hx].
   destruct (force_origin wfΣ hInj translated Γ (tbd #|Γ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P) (LazyFront.lp_F P)
     (LazyFront.lp_body P) L (LazyFront.lp_mr P) FO Emr t A v x ht Hr Hne Hx) as [[(u & Eu & ctu & hnf & hu & rep)] Hw''].
   unfold vdecode. rewrite Hx, Eu. split.
@@ -401,8 +505,8 @@ Proof.
   intros [FO Emr] Hr ht _ Hw. unfold vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  pose proof (ILLazySound.force_val_sound _ _ _ _ _ v (vrep_twf Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw') as [x Hx].
   destruct (force_origin_off wfΣ hInj translated Γ (tbd #|Γ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P) (LazyFront.lp_F P)
     (LazyFront.lp_body P) L (LazyFront.lp_mr P) FO Emr t A v x ht Hr Hne Hx) as [[(u & Eu & _ & ctu & hu & rep)] [Hw'' _]].
   unfold vdecode. rewrite Hx, Eu. split.
@@ -659,7 +763,7 @@ Proof.
   destruct (ILLazyMachine.is_bot w) eqn:Eb.
   - left. destruct w; try discriminate. reflexivity.
   - right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-    destruct (ILLazySound.whnf_sound _ _ _ n _ _ [] (LazyEngineProofs.link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ l1_FF) n)
+    destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n _ _ [] (LazyEngineProofs.link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ l1_FF) n)
       (Forall_nil _) (LazyEngineProofs.code_closed P Hs) (LazyEngineProofs.code_fix P Hs) Hne) as (Hw & Hnt & Hd).
     split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
     intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
@@ -765,7 +869,7 @@ Proof.
   pose proof (snd (cumul_typing wfΣ Γ Conv t u A ctu)) as huA.
   pose proof (LazyFrontOk.fo_flags _ _ _ _ _ _ _ _ _ FO) as EF.
   assert (Hih : LazyReadbackFacts.ihnf (ILMachine.mr_rd mr) (nodelta F) (canon (decls := decls) tb (trans u))).
-  { refine (LazyReadbackFacts.trbw_hnf (nodelta F) mr glob _ _ _ (ILLazyMachine.force_val v) _ Hw' Hnt Hx); rewrite EF; reflexivity. }
+  { refine (LazyReadbackFacts.trbw_hnf (nodelta F) (nodelta F) (ILRed.f_delta (nodelta F)) (nodelta F) mr glob _ _ _ (fun g h => h) eq_refl (fun p => eq_refl) (ILLazyMachine.force_val v) _ Hw' Hnt Hx); rewrite EF; reflexivity. }
   rewrite Emr in Hih.
   pose proof (canon_back wfΣ translated Γ tb rd glob F body L FO hu HLu) as Eu.
   destruct (ihnf_nodelta_split rd F _ Hih) as [Hi|Hfl].
@@ -946,8 +1050,8 @@ Proof.
   unfold vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  pose proof (ILLazySound.force_val_sound _ _ _ v (vrep_twf _ _ Hr) Hne) as (Hw' & _ & _).
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw') as [x Hx].
+  pose proof (ILLazySound.force_val_sound _ _ _ _ _ v (vrep_twf _ _ Hr) Hne) as (Hw' & _ & _).
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw') as [x Hx].
   destruct (force_origin_off_split wfΣ hInj translated (Γ0 ,,, Δ) (tbd #|Γ0 ,,, Δ|) (LazyFront.lp_rd P) (LazyFront.lp_glob P)
     (LazyFront.lp_F P) (LazyFront.lp_body P) (Ld #|Γ0 ,,, Δ|) (LazyFront.lp_mr P) FO Emr' t A v x ht Hr Hne Hx)
     as [(u & Eu & ctu & _ & hnf & _)].

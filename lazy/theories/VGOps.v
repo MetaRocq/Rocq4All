@@ -98,15 +98,15 @@ Hypothesis Emr : ILMachine.mr_rd mr = rd.
 
 Theorem rep_of_ired {w S A U} :
   typing Σ Γ S A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans S)) ->
-  ILLazyInv.twf F mr glob w -> ILLazyDecode.tdec w U ->
+  ILLazyInv.twf F (ILRed.f_delta F) F mr glob w -> ILLazyDecode.tdec w U ->
   ILRed.ired rd glob F (canon (decls := decls) tb (trans S)) U ->
   exists x, LazyReadback.trbw w = Some x /\
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv S u A ×
       @vrep_t cf Σ decls Γ tb L w u ∥.
 Proof.
   intros hS HL Hw Hd HR.
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
-  destruct (LazyReadbackFacts.trbw_sound F mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
+  destruct (LazyReadbackFacts.trbw_sound F (ILRed.f_delta F) F mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
   destruct (canon_ired wfΣ hInj translated Γ tb rd glob F body L FO hS HL HR) as [[r [-> [csr [hr HLr]]]]].
   destruct (canon_ired wfΣ hInj translated Γ tb rd glob F body L FO hr HLr HR2) as [[u [-> [cru [hu HLu]]]]].
   constructor. exists u. split; [exact (canon_back wfΣ translated Γ tb rd glob F body L FO hu HLu)|].
@@ -117,15 +117,15 @@ Qed.
 (** [rep_of_ired] for a value well formed (and a run) at [F' ≤ F]. *)
 Theorem rep_of_ired' F' (Hle : flags_le F' F) {w S A U} :
   typing Σ Γ S A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans S)) ->
-  ILLazyInv.twf F' mr glob w -> ILLazyDecode.tdec w U ->
+  ILLazyInv.twf F' (ILRed.f_delta F') F' mr glob w -> ILLazyDecode.tdec w U ->
   ILRed.ired rd glob F' (canon (decls := decls) tb (trans S)) U ->
   exists x, LazyReadback.trbw w = Some x /\
   ∥ ∑ u, (LazyReadback.il_to_tterm tb 0 x = trans u) × cumulSpec0 typing Σ Γ Conv S u A ×
       @vrep_t cf Σ decls Γ tb L w u ∥.
 Proof.
   intros hS HL Hw Hd HR.
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
-  destruct (LazyReadbackFacts.trbw_sound F' mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
+  destruct (LazyReadbackFacts.trbw_sound F' (ILRed.f_delta F') F' mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
   apply (ired_mono_flags rd glob F' F Hle) in HR, HR2.
   destruct (canon_ired wfΣ hInj translated Γ tb rd glob F body L FO hS HL HR) as [[r [-> [csr [hr HLr]]]]].
   destruct (canon_ired wfΣ hInj translated Γ tb rd glob F body L FO hr HLr HR2) as [[u [-> [cru [hu HLu]]]]].
@@ -232,7 +232,7 @@ Qed.
     convertible to the held term, [rep_c_conv]) and packed (a witness at
     [Γ] itself). *)
 Lemma holds_unpack (HS : spec_env (Σ := Σ) (declarations := declarations)) {P Γ v t} : holds P Γ v t ->
-  vctx_ok declarations P Γ /\ ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
+  vctx_ok declarations P Γ /\ ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
   ∥ ∑ r B, (ILLazyDecode.tdec v (canon (decls := declarations) (vtbd P #|Γ|) (trans r)) /\
           Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans r))) ×
     typing Σ Γ r B × cumulSpec0 typing Σ Γ Conv r t B ∥ /\ vdec P #|Γ| v = Some (trans t).
@@ -244,7 +244,7 @@ Proof.
 Qed.
 
 Lemma holds_pack {P Γ v t} :
-  vctx_ok declarations P Γ -> wf_local Σ Γ -> ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
+  vctx_ok declarations P Γ -> wf_local Σ Γ -> ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v ->
   ∥ rep_k (vp_delta P) Σ declarations Γ (vtbd P #|Γ|) (vL P #|Γ|) v t ∥ -> vdec P #|Γ| v = Some (trans t) ->
   holds P Γ v t.
 Proof.
@@ -256,9 +256,9 @@ Qed.
 Lemma holds_of_ired (HS : spec_env (Σ := Σ) (declarations := declarations)) {P Γ w S A U} :
   vctx_ok declarations P Γ -> typing Σ Γ S A ->
   Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans S)) ->
-  ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) w ->
+  ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) w ->
   ILLazyDecode.tdec w U ->
-  ILRed.ired (LazyFront.lp_rd (vp_P P)) (LazyFront.lp_glob (vp_P P)) (vF P)
+  ILRed.ired (LazyFront.lp_rd (vp_P P)) (LazyFront.lp_glob (vp_P P)) (LazyFront.lp_F (vp_P P))
     (canon (decls := declarations) (vtbd P #|Γ|) (trans S)) U ->
   ∥ ∑ u, holds P Γ w u × reds_a Σ Γ S u × cumulSpec0 typing Σ Γ Conv S u A ∥.
 Proof.
@@ -273,7 +273,7 @@ Qed.
 (** The witnesses of a list of held values. *)
 Lemma collect (HS : spec_env (Σ := Σ) (declarations := declarations)) {P Γ} : forall args vs,
   Forall2 (fun v a => holds P Γ v a) vs (map aa_arg args) ->
-  Forall (ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))) vs /\
+  Forall (ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))) vs /\
   ∥ ∑ xs, (Forall2 (fun v x => ILLazyDecode.tdec v (canon (decls := declarations) (vtbd P #|Γ|) (trans x)) /\
                    Forall (vL P #|Γ|) (LazyFront.leaves_at lvl declarations 0 (trans x))) vs xs) ×
           All2 (fun a x => cv (Σ := Σ) Γ a.(aa_arg) x) args xs ∥.
@@ -312,7 +312,7 @@ Proof.
   unfold vapply in Ha. set (w := ILLazyMachine.apply _ _ n _ v vs) in Ha.
   destruct (ILLazyMachine.is_bot w) eqn:Eb; [discriminate|]. injection Ha as <-.
   destruct (inst_at HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
-  destruct (ILLazySound.apply_sound _ _ _ n (vlink (vF P) n (vp_P P)) v vs
+  destruct (ILLazySound.apply_sound _ _ _ _ _ (vF_ired _ _ _) n (vlink (vF P) n (vp_P P)) v vs
     (f_vlink P (proj1 (proj2 Hc)) n)
     Hw Hws (ILLazySound.is_bot_false _ Eb)) as [Hw' Hap].
   destruct (Hap _ _ Hdf (Forall2_tdecs (fun x => canon (decls := declarations) (vtbd P #|Γ|) (trans x)) _ Hxs))

@@ -45,14 +45,26 @@ Local Open Scope type_scope.
 
 (** ** The instance's definitions (V2's copies; WP-V1 re-targets them) *)
 
-Record vprog : Type := mkvprog {
+Definition vlink (F : ILRed.flags) (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.gtab :=
+  ILLazyMachine.tlink F (LazyFront.lp_mr P) (LazyFront.lp_gcode P) (LazyFront.lp_ng P) n.
+
+(** WP-V6a: [vp_Gon], the δ-ON link table of the program (built once, at
+    [load], with the load fuel; its slots are suspensions memoised by
+    [Thunk]: each constant's δ-on weak head is computed at its first use
+    and shared by every later [unfold1] — the kernel's [ref_value_cache],
+    il2's [g_val]).  [vp_Gon_eq] (erased) pins it to its definition. *)
+Record vprog : Type := mkvprog' {
   vp_P     : LazyFront.lazy_prog;
   vp_decls : Ast.Env.global_declarations;
   vp_ctx   : Ast.Env.context;          (** the loaded context ([Γ0(P)]) *)
   vp_fuel  : nat;
   vp_goal  : Ast.term;
-  vp_delta : bool                      (** the machine's δ: true = eager, false = lazy *)
+  vp_delta : bool;                     (** the machine's δ: true = eager, false = lazy *)
+  vp_Gon   : ILLazyMachine.gtab;
+  vp_Gon_eq : vp_Gon = vlink (LazyFront.lp_F vp_P) vp_fuel vp_P
 }.
+
+Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl).
 
 (** The machine flags of a program: the source program's flags, δ off
     when [vp_delta] is false. *)
@@ -71,6 +83,20 @@ Proof. unfold vF. intros ->. reflexivity. Qed.
 Lemma vF_delta P g : ILRed.f_delta (vF P) g = true -> ILRed.f_delta (LazyFront.lp_F (vp_P P)) g = true.
 Proof. apply (vF_le P). Qed.
 
+(** WP-V6a (G-mix): the instance's values are [twf (vF P) (f_delta (vF P))
+    (lp_F)]: machine flags and blocked atoms of the mode, thunks at the
+    program's δ-on flags (a δ-on run's thunks: [unfold1]).  A machine run
+    at [vF P] reduces at [lp_F]; the machine flags are [lp_F]'s up to δ. *)
+Lemma vF_ired P mr glob : forall t u, ILRed.ired (ILMachine.mr_rd mr) glob (vF P) t u ->
+  ILRed.ired (ILMachine.mr_rd mr) glob (LazyFront.lp_F (vp_P P)) t u.
+Proof. apply ired_mono_flags, vF_le. Qed.
+
+Lemma vF_nd P : nodelta (vF P) = nodelta (LazyFront.lp_F (vp_P P)).
+Proof. unfold vF. destruct (vp_delta P); reflexivity. Qed.
+
+Lemma vF_dA P g : ILRed.f_delta (LazyFront.lp_F (vp_P P)) g = false -> ILRed.f_delta (vF P) g = false.
+Proof. unfold vF. destruct (vp_delta P); [exact id|reflexivity]. Qed.
+
 (** [load] over a goal LIST: WP-B1's front end runs ONCE on the goals
     packed as the arguments of a sort ([goal_of]: a syntactic carrier,
     never evaluated, never typed); each goal's value is the THUNK of its
@@ -81,9 +107,6 @@ Definition goal_of (ts : list Ast.term) : Ast.term :=
 
 Definition vcode (P : LazyFront.lazy_prog) (d : Ast.Env.global_declarations) (t : Ast.term) : IL.il :=
   LazyFront.trans_at d (LazyFront.lp_tb P) (LazyFront.front_level d) LazyFront.lazy_policy 0 t.
-
-Definition vlink (F : ILRed.flags) (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.gtab :=
-  ILLazyMachine.tlink F (LazyFront.lp_mr P) (LazyFront.lp_gcode P) (LazyFront.lp_ng P) n.
 
 Definition vthunk (F : ILRed.flags) (n : nat) (P : LazyFront.lazy_prog) (c : IL.il) : ILLazyMachine.tvalue :=
   ILLazyMachine.Tthunk (None, c, [])
@@ -172,7 +195,7 @@ Definition rep_c {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.glo
 Definition vholds {cf : checker_flags} (Σ : global_env_ext) (decls : Ast.Env.global_declarations)
   (P : vprog) (Γ : context) (v : ILLazyMachine.tvalue) (t : term) : Prop :=
   vctx_ok decls P Γ /\
-  ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
+  ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) v /\
   ∥ rep_c Σ decls P Γ v t ∥ /\
   vdec P #|Γ| v = Some (trans t).
 
@@ -258,10 +281,20 @@ Proof. unfold vF. destruct (vp_delta P); cbn; rewrite f_F; reflexivity. Qed.
 (** The global table at the machine flags is well formed (δ on: the
     front end's [gcode] facts, as [LazyEngineProofs.link_ok]; δ off: no
     δ slot). *)
-Lemma f_vlink n : ILLazyInv.gtab_ok (vF P) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0) (vlink (vF P) n P0).
+Lemma f_vlink n : ILLazyInv.gtab_ok (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0) (vlink (vF P) n P0).
 Proof.
-  apply ILLazySound.tlink_ok. intros g _ Hd.
+  apply ILLazySound.tlink_ok; [exact (vF_delta P)|exact (vF_ired P _ _)|exact (fun g h => h)|]. intros g _ Hd.
   exact (LazyFrontFacts.fo_gcode_ok _ _ _ _ f_FF g (vF_delta P g Hd)).
+Qed.
+
+(** WP-V6a: the δ-on link table, at the δ-on machine flags, with the
+    mode's blocked atoms. *)
+Lemma f_gon : ILLazyInv.gtab_ok (LazyFront.lp_F P0) (ILRed.f_delta (vF P)) (LazyFront.lp_F P0)
+  (LazyFront.lp_mr P0) (LazyFront.lp_glob P0) (vp_Gon P).
+Proof.
+  rewrite (vp_Gon_eq P).
+  apply ILLazySound.tlink_ok; [exact (fun g h => h)|exact (fun t u h => h)|exact (vF_dA P)|]. intros g _ Hd.
+  exact (LazyFrontFacts.fo_gcode_ok _ _ _ _ f_FF g Hd).
 Qed.
 
 Hypothesis wfΓ0 : wf_local Σ Γ0.
@@ -318,17 +351,16 @@ Qed.
 
 Theorem rep_of_ired_a' (b : bool) {w S A U} :
   typing Σ Γ S A -> Forall L (LazyFront.leaves_at lvl decls 0 (trans S)) ->
-  ILLazyInv.twf (if b then F else nodelta F) mr glob w -> ILLazyDecode.tdec w U ->
-  ILRed.ired rd glob (if b then F else nodelta F) (canon (decls := decls) tb (trans S)) U ->
+  ILLazyInv.twf (if b then F else nodelta F) (ILRed.f_delta (if b then F else nodelta F)) F mr glob w -> ILLazyDecode.tdec w U ->
+  ILRed.ired rd glob F (canon (decls := decls) tb (trans S)) U ->
   exists x, LazyReadback.trbw w = Some x /\
   ∥ ∑ u, (x = canon (decls := decls) tb (trans u)) × (LazyReadback.il_to_tterm tb 0 x = trans u) × reds_a Σ Γ S u ×
       typing Σ Γ u A × Forall L (LazyFront.leaves_at lvl decls 0 (trans u)) × rep_k b Σ decls Γ tb L w u ∥.
 Proof.
   intros hS HL Hw Hd HR.
   assert (Hle : flags_le (if b then F else nodelta F) F) by (destruct b; [apply flags_le_refl|apply nodelta_le]).
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
-  destruct (LazyReadbackFacts.trbw_sound _ mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
-  apply (ired_mono_flags rd glob _ F Hle) in HR.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx]. exists x. split; [exact Hx|].
+  destruct (LazyReadbackFacts.trbw_sound _ _ _ mr glob w U x Hw Hd Hx) as [HR2 _]. rewrite Emr in HR2.
   destruct (canon_ired_a wfΣ hInj translated Γ tb rd glob F body L FO hS HL HR) as [[r [-> [rr [hr HLr]]]]].
   destruct (canon_ired_b b hr HLr HR2) as [[u [-> [ru [hu HLu]]]]].
   constructor. exists u. split; [reflexivity|].
@@ -339,14 +371,14 @@ Qed.
 
 Theorem readback_whnf' (b : bool) {w B x} :
   typing Σ Γ w B -> Forall L (LazyFront.leaves_at lvl decls 0 (trans w)) ->
-  ILLazyInv.twf (if b then F else nodelta F) mr glob x -> ILLazyInv.is_thunk x = false ->
+  ILLazyInv.twf (if b then F else nodelta F) (ILRed.f_delta (if b then F else nodelta F)) F mr glob x -> ILLazyInv.is_thunk x = false ->
   LazyReadback.trbw x = Some (canon (decls := decls) tb (trans w)) ->
   ∥ EngineSpec.whnf_s Σ Γ w + vflex_head Σ Γ w ∥.
 Proof.
   intros hw HL Hw Ht Hu.
   pose proof (LazyFrontOk.fo_flags _ _ _ _ _ _ _ _ _ FO) as EF.
   assert (Hih : LazyReadbackFacts.ihnf (ILMachine.mr_rd mr) (if b then F else nodelta F) (canon (decls := decls) tb (trans w))).
-  { refine (LazyReadbackFacts.trbw_hnf _ mr glob _ _ _ x _ Hw Ht Hu); destruct b; cbn; rewrite EF; reflexivity. }
+  { refine (LazyReadbackFacts.trbw_hnf _ _ _ _ mr glob _ _ _ (fun g h => h) eq_refl (fun p => eq_refl) x _ Hw Ht Hu); destruct b; cbn; rewrite EF; reflexivity. }
   rewrite Emr in Hih. destruct b.
   - destruct (canon_whnf_ihnf wfΣ hInj translated Γ tb rd glob F body L FO hw HL Hih) as [H].
     constructor. left. exact H.
@@ -397,7 +429,7 @@ Theorem whnf_idem : forall P Γ t n v v',
 Proof.
   intros P Γ t n v v' [_ (Htw & _)] Hw. unfold vwhnf', vwhnf in *.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
-  destruct (ILLazySound.force_val_sound _ _ _ v Htw (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
+  destruct (ILLazySound.force_val_sound _ _ _ _ _ v Htw (ILLazySound.is_bot_false _ Eb)) as (_ & Hnt & _).
   pose proof (LazyEngineProofs.not_thunk _ Hnt) as Ht.
   destruct (ILLazyMachine.force_val v); cbn in Ht, Eb |- *; try discriminate; reflexivity.
 Qed.
@@ -478,7 +510,7 @@ Proof.
     destruct (ILLazyMachine.is_bot w) eqn:Eb.
     + left. destruct w; try discriminate. reflexivity.
     + right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-      destruct (ILLazySound.whnf_sound _ _ _ n _ _ [] (f_vlink P Er n)
+      destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) n _ _ [] (f_vlink P Er n)
         (Forall_nil _) (proj1 Hcl) (proj2 Hcl) Hne) as (Hw & Hnt & Hdw).
       split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
       intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst.
@@ -573,7 +605,7 @@ Proof.
   unfold vwhnf', vwhnf in Hw.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Hw as <-.
   pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-  destruct (ILLazySound.force_val_sound _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
+  destruct (ILLazySound.force_val_sound _ _ _ _ _ v Htw Hne) as (Hw' & Hnt & Hfd).
   destruct (Hfd _ Hd) as (U & HU & HRU). rewrite Emr in HRU.
   destruct (rep_of_ired_a' wfΣ hInj translated Γ _ _ _ _ _ _ _ FO Emr (vp_delta P) hr HL Hw' HU HRU)
     as (x & Hx & [(u & -> & Eu & ru & hu & HLu & rep')]).
@@ -647,7 +679,7 @@ Proof.
   - (* the decode, one level deeper *)
     unfold vdec, vdecode in Hd |- *.
     destruct (LazyReadback.trbw v) as [x|] eqn:Ex; [|discriminate]. injection Hd as Hd.
-    destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Htw Hds Ex) as [HR _]. rewrite Emr in HR.
+    destruct (LazyReadbackFacts.trbw_sound _ _ _ _ _ v _ x Htw Hds Ex) as [HR _]. rewrite Emr in HR.
     apply (ired_mono_flags _ _ _ _ (vF_le P)) in HR.
     destruct (canon_ired_a wfΣ hInj translated _ _ _ _ _ _ _ FO hr HL HR) as [[w [-> [_ [hw HLw]]]]].
     rewrite (canon_back wfΣ translated _ _ _ _ _ _ _ FO hw HLw) in Hd.

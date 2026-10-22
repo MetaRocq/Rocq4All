@@ -98,9 +98,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.globa
 Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
 
 Lemma vsusp_twf P Γ c env : vctx_ok declarations P Γ ->
-  Forall (ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))) env ->
+  Forall (ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))) env ->
   IL.iclosed #|env| c = true -> IL.ifix_ok c = true ->
-  ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (VGView.vsusp P c env).
+  ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (VGView.vsusp P c env).
 Proof.
   intros Hc Henv Hcl Hfx. pose proof Hc as (Ed & Er & _). rewrite Ed in Er.
   unfold VGView.vsusp. constructor; [exact Henv|split; assumption|].
@@ -109,7 +109,7 @@ Proof.
   destruct (ILLazyMachine.is_bot w) eqn:Eb.
   - left. destruct w; try discriminate. reflexivity.
   - right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-    destruct (ILLazySound.whnf_sound _ _ _ _ _ _ env (f_vlink P Er (vp_fuel P)) Henv Hcl Hfx Hne) as (Hw & Hnt & Hdw).
+    destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ env (f_vlink P Er (vp_fuel P)) Henv Hcl Hfx Hne) as (Hw & Hnt & Hdw).
     split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
     intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst. exact (Hdw es Hes).
 Qed.
@@ -142,7 +142,7 @@ Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
 Local Abbreviation holds := (vholds Σ declarations).
 Local Abbreviation lvl := (LazyFront.front_level declarations).
 Local Abbreviation canon P Γ t := (canon (decls := declarations) (vtbd P #|Γ|) (trans t)).
-Local Abbreviation twf P := (ILLazyInv.twf (vF P) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf P := (ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 
 Definition env_holds_i (P : vprog) (Γ Ξ : context) (env : list ILLazyMachine.tvalue) (ts : list term) : Prop :=
   #|env| = #|ts| /\

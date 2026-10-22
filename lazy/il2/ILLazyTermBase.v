@@ -531,10 +531,10 @@ Lemma map_skipn' {A B} (f : A -> B) : forall n l, map f (skipn n l) = skipn n (m
 Proof. induction n as [|n IH]; intros [|x l]; cbn; auto. Qed.
 
 Section Steps.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : nat -> bool) (mr : mreadings) (glob : nat -> il).
 Local Abbreviation CR := (cred (mr_rd mr) glob F).
 Local Abbreviation R := (ired (mr_rd mr) glob F).
-Local Abbreviation twf := (twf F mr glob).
+Local Abbreviation twf := (twf F dA F mr glob).
 
 Lemma beta_step : forall es na A b ta trest, f_beta F = true -> forallb (iclosed 0) es = true ->
   iclosed 0 ta = true -> iclosed (length es) (Ilam na A b) = true ->

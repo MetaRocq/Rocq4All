@@ -13,7 +13,11 @@
     accumulator spine is replaced by the [F']-value of its body, and the
     frames above it are re-run from the accumulators' OWN stored code and
     environments:
-    - [Taccu (TAid g) args], [f_delta F g]: [apply (whnf (gcode g) []) args];
+    - [Taccu (TAid g) args], [f_delta F g]: [apply (bget bt g) args], the
+      atom's slot in the body table [bt] forced (WP-V6a: a table of
+      memoised suspensions, the kernel's [ref_value_cache]; the δ-on
+      engine passes its δ-on link table, whose forced slot is the atom's
+      δ-on weak head);
     - [Taccu (TAswitch ci pars pr sc brs env) args]: [sc] stepped to
       [sc'], the case code with its scrutinee [Irel #|env|] run in
       [env ++ [sc']] (the stored environment is shared, not re-suspended);
@@ -33,12 +37,16 @@
     payload's) may be flexible, so declining there would make [unf_decline]
     false.  Forcing is a reduction (the thunk invariant).
 
-    - [unf_sound] (U1): a stepped non-[Tbot] value is well formed and
-      decodes to a reduct at [F] of the input's decoding;
+    - [unf_sound] (U1): a stepped non-[Tbot] value is well formed (WP-V6a:
+      at the mixed invariant [twf F' dA Ft], thunks at [Ft ≤ F]) and
+      decodes to a reduct at [F] of the input's decoding; [gtab_bt_ok]: a
+      well-formed link table is a body table;
     - [unf_decline]/[unf_progress] (U2/U3): [unf] declines exactly never
       on a value whose readback is flexible at [F];
-    - [unf_mono]/[unf_none_iff] (U4): monotone in the fuel and the table,
-      and declining does not depend on them;
+    - [unf_mono]/[unf_none_iff] (U4): monotone in the fuel and the tables,
+      and declining does not depend on them; WP-V6a: [unf_mono_tle] from a
+      [tle]-smaller start, [unf_none_tle] (a decline on a value with a
+      readback carries over to a [tle]-bigger one);
     - [link_off_ok] (U5): the δ-off link table is well formed. *)
 
 From Stdlib Require Import List Arith Lia Relations.
@@ -55,14 +63,22 @@ Local Arguments Thunk.force : simpl never.
 
 (** ** 1. The step *)
 
+(** WP-V6a: the body of a δ atom is read from a TABLE [bt] of
+    suspensions (the kernel's [ref_value_cache], il2's [g_val]): built
+    once per program, each body's value is computed at its first use and
+    shared by every later unfolding ([bget]: the forced slot, [Tbot] if
+    absent). *)
+Definition bget (bt : gtab) (g : nat) : tvalue :=
+  match gget bt g with Some s => force_val s | None => Tbot end.
+
 Section Unf.
-Variables (F F' : flags) (mr : mreadings) (gcode : nat -> il).
+Variables (F F' : flags) (mr : mreadings) (bt : gtab).
 
 Fixpoint unf (n : nat) (G : gtab) (v : tvalue) {struct v} : option tvalue :=
   match v with
   | Tthunk _ th => Some (Thunk.force th)
   | Taccu (TAid g) args =>
-      if f_delta F g then Some (force_val (apply F' mr n G (whnf F' mr n G (gcode g) []) args)) else None
+      if f_delta F g then Some (force_val (apply F' mr n G (bget bt g) args)) else None
   | Taccu (TAswitch ci pars pr sc brs env) args =>
       match unf n G sc with
       | Some sc' =>
@@ -227,34 +243,44 @@ End FlexFacts.
 (** ** 4. Soundness (U1) *)
 
 Section Sound.
-Variables (rd : readings) (glob : nat -> il) (F F' : flags) (mr : mreadings) (gcode : nat -> il) (ng : nat).
+(** WP-V6a: the machine at [F'], the values of the mixed invariant
+    [twf F' dA Ft] (thunks at [Ft], [Ft] below the source flags [F]). *)
+Variables (rd : readings) (glob : nat -> il) (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
 Hypothesis Emr : mr_rd mr = rd.
-Hypothesis Hle : ValueOrigin.flags_le F' F.
-Hypothesis Hgcode : forall g, f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true.
+Hypothesis Hle : ValueOrigin.flags_le Ft F.
+Hypothesis HFt_r : forall t u, ired (mr_rd mr) glob F' t u -> ired (mr_rd mr) glob Ft t u.
 
-Local Abbreviation twf := (ILLazyInv.twf F' mr glob).
-Local Abbreviation unf := (unf F F' mr gcode).
+Local Abbreviation twf := (ILLazyInv.twf F' dA Ft mr glob).
+Local Abbreviation unf := (unf F F' mr bt).
+
+(** The body table holds, at every δ atom of [F], a well-formed value
+    decoding to a reduct of the atom (its δ step included: the slots of a
+    δ-on link table, [gtab_bt_ok]), or no value. *)
+Definition bt_ok : Prop :=
+  forall g, f_delta F g = true -> bget bt g <> Tbot ->
+    twf (bget bt g) /\ exists u, tdec (bget bt g) u /\ ired (mr_rd mr) glob Ft (Iatom g) u.
+Hypothesis Hbt : bt_ok.
 
 Local Abbreviation R := (ired (mr_rd mr) glob F).
 
-Lemma up : forall t u, ired (mr_rd mr) glob F' t u -> R t u.
-Proof. exact (ValueOrigin.ired_mono_flags (mr_rd mr) glob F' F Hle). Qed.
+Lemma up : forall t u, ired (mr_rd mr) glob Ft t u -> R t u.
+Proof. exact (ValueOrigin.ired_mono_flags (mr_rd mr) glob Ft F Hle). Qed.
 
 (** A re-run's result, forced: well formed, a reduct of the run's input. *)
 Lemma rerun_force : forall w T, twf w -> force_val w <> Tbot ->
   (exists u, tdec w u /\ R T u) ->
   twf (force_val w) /\ exists U, tdec (force_val w) U /\ R T U.
 Proof.
-  intros w T Hw Hne (u & Hu & HT). destruct (ILLazySound.force_val_sound F' mr glob w Hw Hne) as (Hw' & _ & Hd).
+  intros w T Hw Hne (u & Hu & HT). destruct (ILLazySound.force_val_sound F' dA Ft mr glob w Hw Hne) as (Hw' & _ & Hd).
   split; [exact Hw'|]. destruct (Hd u Hu) as (U & HU & HR). exists U. split; [exact HU|].
   eapply ired_trans; [exact HT|exact (up _ _ HR)].
 Qed.
 
-Lemma unf_sound_mr : forall n G v X w, gtab_ok F' mr glob G -> twf v -> tdec v X -> unf n G v = Some w -> w <> Tbot ->
+Lemma unf_sound_mr : forall n G v X w, gtab_ok F' dA Ft mr glob G -> twf v -> tdec v X -> unf n G v = Some w -> w <> Tbot ->
   twf w /\ exists U, tdec w U /\ R X U.
 Proof.
   intros n G v X w HG. revert v X w. fix IH 1. intros v X w Hw Hd E Hne.
-  destruct v as [t rho|f args skip|mfix rho i|[[og p] e] th|r np bt prho fs|na vA vB|a args|];
+  destruct v as [t rho|f args skip|mfix rho i|[[og p] e] th|r np bt0 prho fs|na vA vB|a args|];
     cbn [unf] in E; try discriminate.
   - (* a thunk: its forced value *)
     apply ILLazySound.Some_inj in E. subst w. inversion Hw as [| | |og' p' e' th' He Hog Hth| | |]; subst.
@@ -266,19 +292,15 @@ Proof.
     + (* δ *)
       destruct (f_delta F g) eqn:Ed; [|discriminate]. injection E as <-.
       inversion Hda; subst.
-      destruct (Hgcode g Ed) as [Hstrip Hsc]. unfold iscoped in Hsc.
-      apply andb_prop in Hsc as [Hsc _]. apply andb_prop in Hsc as [Hc Hf].
-      assert (Hw0 : whnf F' mr n G (gcode g) [] <> Tbot).
+      assert (Hw0 : bget bt g <> Tbot).
       { intros E0. apply Hne. rewrite E0, (ILLazySound.apply_bot F' mr). reflexivity. }
-      destruct (ILLazySound.whnf_sound F' mr glob n G (gcode g) [] HG (Forall_nil _) Hc Hf Hw0) as (Hw0w & _ & Hd0).
-      destruct (Hd0 [] tds_nil) as (u0 & Hu0 & Hr0). unfold dsubst in Hr0. rewrite isubst_nil, Hstrip in Hr0.
+      destruct (Hbt g Ed Hw0) as (Hw0w & u0 & Hu0 & Hr0).
       pose proof (ILLazySound.force_val_bot _ Hne) as Hne1.
-      destruct (ILLazySound.apply_sound F' mr glob n G _ args HG Hw0w Hargs Hne1) as [Hw1 Hd1].
+      destruct (ILLazySound.apply_sound F' dA Ft mr glob HFt_r n G _ args HG Hw0w Hargs Hne1) as [Hw1 Hd1].
       apply rerun_force; [exact Hw1|exact Hne|].
       destruct (Hd1 u0 ts Hu0 Hts) as (u1 & Hu1 & Hr1). exists u1. split; [exact Hu1|].
       eapply ired_trans; [|exact (up _ _ Hr1)].
-      eapply ired_trans; [|apply ired_mkIApps_head; exact (up _ _ Hr0)].
-      apply ired_mkIApps_head, ired_step, cr_head; [apply ih_delta; exact Ed|reflexivity].
+      apply ired_mkIApps_head. exact (up _ _ Hr0).
     + (* a fixpoint blocked on its recursive argument *)
       destruct fp as [| f pre [|] | | | | | |]; try discriminate.
       destruct (unf n G r) as [r'|] eqn:Er; [|discriminate].
@@ -289,7 +311,7 @@ Proof.
       destruct (IH r tr r' Hr Hdr Er (ILLazySound.is_bot_false _ Eb)) as (Hr' & U' & HU' & HrU').
       pose proof (ILLazySound.force_val_bot _ Hne) as Hne1.
       assert (Hall : Forall twf (pre ++ r' :: args)) by (apply Forall_app; split; [exact Hpre|constructor; assumption]).
-      destruct (ILLazySound.apply_sound F' mr glob n G _ _ HG Hfn Hall Hne1) as [Hw1 Hd1].
+      destruct (ILLazySound.apply_sound F' dA Ft mr glob HFt_r n G _ _ HG Hfn Hall Hne1) as [Hw1 Hd1].
       apply rerun_force; [exact Hw1|exact Hne|].
       destruct (Hd1 tf (tpre ++ U' :: ts) Hdf (tdecs_app _ _ _ _ Hdpre (tds_cons _ _ _ _ HU' Hts))) as (u1 & Hu1 & Hr1).
       exists u1. split; [exact Hu1|]. rewrite mkIApps_app in Hr1. cbn [mkIApps] in Hr1.
@@ -302,7 +324,7 @@ Proof.
       inversion Hda as [| | | | |p0 sc0 tsc Hdsc| |]; subst.
       destruct (IH sc tsc sc' Hsc Hdsc Esc (ILLazySound.is_bot_false _ Eb)) as (Hsc' & U' & HU' & HrU').
       pose proof (ILLazySound.force_val_bot _ Hne) as Hne1.
-      destruct (ILLazySound.eval_sound F' mr glob n G (Iproj p (Irel 0)) [sc'] args HG
+      destruct (ILLazySound.eval_sound F' dA Ft mr glob HFt_r n G (Iproj p (Irel 0)) [sc'] args HG
         (Forall_cons _ Hsc' (Forall_nil _)) Hargs eq_refl eq_refl Hne1) as [Hw1 Hd1].
       apply rerun_force; [exact Hw1|exact Hne|].
       destruct (Hd1 [U'] ts (tds_cons _ _ _ _ HU' tds_nil) Hts) as (u1 & Hu1 & Hr1).
@@ -321,7 +343,7 @@ Proof.
       { rewrite length_app, Nat.add_comm. apply iclosed_switch_snoc. exact Hcl. }
       assert (Hf1 : ifix_ok (Icase ci pars pr (Irel (length env)) brs) = true).
       { rewrite ILLazySound.ifix_ok_case_scr, Hfx. reflexivity. }
-      destruct (ILLazySound.eval_sound F' mr glob n G _ _ args HG Henv' Hargs Hc1 Hf1 Hne1) as [Hw1 Hd1].
+      destruct (ILLazySound.eval_sound F' dA Ft mr glob HFt_r n G _ _ args HG Henv' Hargs Hc1 Hf1 Hne1) as [Hw1 Hd1].
       apply rerun_force; [exact Hw1|exact Hne|].
       destruct (Hd1 (es ++ [U']) ts (tdecs_app _ _ _ _ Hes (tds_cons _ _ _ _ HU' tds_nil)) Hts) as (u1 & Hu1 & Hr1).
       exists u1. split; [exact Hu1|].
@@ -333,7 +355,17 @@ Proof.
       apply ired_mkIApps_head. unfold switch_term. apply ired_case_scr. exact HrU'.
 Qed.
 
-Theorem unf_sound : forall n G v X w, gtab_ok F' mr glob G -> twf v -> tdec v X -> unf n G v = Some w -> w <> Tbot ->
+(** A well-formed global table is a body table: a slot decodes to its
+    atom, its forced value to a reduct of it. *)
+Lemma gtab_bt_ok : gtab_ok F' dA Ft mr glob bt -> bt_ok.
+Proof.
+  intros HG g _ Hne. unfold bget in *. destruct (gget bt g) as [s|] eqn:Es; [|contradiction].
+  destruct (HG g s Es) as [Hw Hd].
+  destruct (ILLazySound.force_val_sound F' dA Ft mr glob s Hw Hne) as (Hw' & _ & Hfd).
+  split; [exact Hw'|]. exact (Hfd _ Hd).
+Qed.
+
+Theorem unf_sound : forall n G v X w, gtab_ok F' dA Ft mr glob G -> twf v -> tdec v X -> unf n G v = Some w -> w <> Tbot ->
   twf w /\ exists U, tdec w U /\ ired rd glob F X U.
 Proof. rewrite <- Emr. exact unf_sound_mr. Qed.
 
@@ -361,9 +393,9 @@ Lemma dsubst_is_lam : forall es k t, is_lam t = true -> is_lam (dsubst es k t) =
 Proof. intros es k t H. destruct t; try discriminate. reflexivity. Qed.
 
 Section Decline.
-Variables (glob : nat -> il) (F F' : flags) (mr : mreadings) (gcode : nat -> il).
-Local Abbreviation twf := (ILLazyInv.twf F' mr glob).
-Local Abbreviation unf := (unf F F' mr gcode).
+Variables (glob : nat -> il) (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (bt : gtab).
+Local Abbreviation twf := (ILLazyInv.twf F' dA Ft mr glob).
+Local Abbreviation unf := (unf F F' mr bt).
 Local Abbreviation iflex := (ValueOrigin.iflex F).
 
 Lemma lam_spine_not_iflex : forall t ts, is_lam t = true -> ~ iflex (mkIApps t ts).
@@ -383,13 +415,13 @@ Theorem unf_decline : forall n G v, twf v -> unf n G v = None ->
   forall x, LazyReadback.trbw v = Some x -> ~ iflex x.
 Proof.
   intros n G. fix IH 1. intros v Hw E x Hx Hfl.
-  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|].
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a args|].
   - rewrite LazyReadbackFacts.trbw_clos in Hx. destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
     injection Hx as <-. inversion Hw as [? ? _ _ _ Hl| | | | | |]; subst.
     exact (lam_not_iflex _ (dsubst_is_lam _ _ _ Hl) Hfl).
   - inversion Hw as [|? ? ? Hf Hargs Hp| | | | |]; subst.
     rewrite LazyReadbackFacts.trbw_pap in Hx. destruct (LazyReadback.trbws args) as [ts|] eqn:Ets; [|discriminate].
-    destruct f as [t rho|f0 a0 s0|mfix rho i|ope th|r np bt prho fs|na vA vB|a0 l0|]; cbn [pap_ok] in Hp; try contradiction.
+    destruct f as [t rho|f0 a0 s0|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a0 l0|]; cbn [pap_ok] in Hp; try contradiction.
     + destruct Hp as (-> & _ & Hlt). destruct (LazyReadback.trbws rho) as [es|]; [|discriminate].
       rewrite (proj2 (Nat.ltb_lt _ _) Hlt) in Hx. injection Hx as <-.
       exact (lam_not_iflex _ (dsubst_is_lam _ _ _ (drop_lams_lam _ _ Hlt)) Hfl).
@@ -468,8 +500,7 @@ End Decline.
 (** ** 6. Monotonicity in the fuel and the table (U4) *)
 
 Section Mono.
-Variables (F F' : flags) (mr : mreadings) (gcode : nat -> il).
-Local Abbreviation unf := (unf F F' mr gcode).
+Variables (F F' : flags) (mr : mreadings).
 
 Lemma tles_snoc_one : forall l h h', ILLazyMono.tle h h' -> (h = Tbot -> h' = Tbot) ->
   ILLazyMono.tles (l ++ [h]) (l ++ [h']).
@@ -477,66 +508,138 @@ Proof.
   intros l h h' H Hb. apply ILLazyMono.tles_app; [apply tles_refl|]. constructor; [exact H|exact Hb|constructor].
 Qed.
 
-Theorem unf_mono : forall n n' G G' v w, n <= n' -> ILLazyMono.gtle G G' ->
-  unf n G v = Some w -> exists w', unf n' G' v = Some w' /\ ILLazyMono.tle w w'.
+Lemma gtle_refl : forall G, ILLazyMono.gtle G G.
+Proof. intros G g v E. exists v. split; [exact E|apply tle_refl]. Qed.
+
+Lemma bget_tle : forall bt bt' g, ILLazyMono.gtle bt bt' -> ILLazyMono.tle (bget bt g) (bget bt' g).
 Proof.
-  intros n n' G G' v w Hn HG. revert v w. fix IH 1. intros v w E.
-  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
-    cbn [unf] in E |- *; try discriminate.
-  - apply ILLazySound.Some_inj in E. subst w. eexists. split; [reflexivity|apply tle_refl].
-  - destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try discriminate.
-    + destruct (f_delta F g); [|discriminate]. apply ILLazySound.Some_inj in E. subst w.
+  intros bt bt' g Hb. unfold bget. destruct (gget bt g) as [s|] eqn:E; [|constructor].
+  destruct (Hb g s E) as (s' & -> & Hs). exact (ILLazyMono.tle_force_val _ _ Hs).
+Qed.
+
+(** U4, from a [tle]-smaller start (WP-V6a: the loop of [VGUnfold1]
+    continues from the previous step's answer). *)
+Theorem unf_mono_tle : forall bt bt' n n' G G' v v2 w, n <= n' -> ILLazyMono.gtle G G' -> ILLazyMono.gtle bt bt' ->
+  ILLazyMono.tle v v2 -> unf F F' mr bt n G v = Some w ->
+  exists w', unf F F' mr bt' n' G' v2 = Some w' /\ ILLazyMono.tle w w'.
+Proof.
+  intros bt bt' n n' G G' v v2 w Hn HG Hb. revert v v2 w. fix IH 1. intros v v2 w Hv E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a args|];
+    cbn [unf] in E; try discriminate.
+  - destruct ope as [[og p] e]. inversion Hv; subst.
+    apply ILLazySound.Some_inj in E. subst w. cbn [unf]. eexists. split; [reflexivity|assumption].
+  - inversion Hv; subst. cbn [unf].
+    match goal with H : ILLazyMono.tle_atom _ _ |- _ => rename H into Ha end.
+    match goal with H : ILLazyMono.tles args ?a2 |- _ => rename H into Hargs end.
+    destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try discriminate.
+    + inversion Ha; subst.
+      destruct (f_delta F g); [|discriminate]. apply ILLazySound.Some_inj in E. subst w.
       eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.apply_mono;
-        [exact Hn|exact HG|apply ILLazyMono.whnf_mono; [exact Hn|exact HG|constructor]|apply tles_refl].
+        [exact Hn|exact HG|apply bget_tle; exact Hb|exact Hargs].
     + destruct fp as [| f pre [|] | | | | | |]; try discriminate.
-      destruct (unf n G r) as [r'|] eqn:Er; [|discriminate].
-      destruct (IH r r' Er) as (r'' & Er' & Hle). rewrite Er'. destruct (is_bot r') eqn:Eb.
-      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot r''); (eexists; split; [reflexivity|constructor]).
+      inversion Ha; subst.
+      match goal with H : ILLazyMono.tle r ?r2 |- _ => rename H into Hr end.
+      match goal with H : ILLazyMono.tle (Tpap _ _ _) _ |- _ => rename H into Hfp end.
+      inversion Hfp; subst.
+      match goal with H : ILLazyMono.tle f ?f2 |- _ => rename H into Hf end.
+      match goal with H : ILLazyMono.tles pre ?pre2 |- _ => rename H into Hpre end.
+      destruct (unf F F' mr bt n G r) as [r1|] eqn:Er; [|discriminate].
+      destruct (IH r _ r1 Hr Er) as (r3 & Er' & Hle). rewrite Er'. destruct (is_bot r1) eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot r3); (eexists; split; [reflexivity|constructor]).
       * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
         eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.apply_mono;
-          [exact Hn|exact HG|apply tle_refl|].
-        apply ILLazyMono.tles_app; [apply tles_refl|]. constructor; [exact Hle| |apply tles_refl].
+          [exact Hn|exact HG|exact Hf|].
+        apply ILLazyMono.tles_app; [exact Hpre|]. constructor; [exact Hle| |exact Hargs].
         intros E0. rewrite E0 in Eb. discriminate.
-    + destruct (unf n G sc) as [sc'|] eqn:Esc; [|discriminate].
-      destruct (IH sc sc' Esc) as (sc'' & Esc' & Hle). rewrite Esc'. destruct (is_bot sc') eqn:Eb.
-      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc''); (eexists; split; [reflexivity|constructor]).
+    + inversion Ha; subst.
+      match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+      destruct (unf F F' mr bt n G sc) as [sc1|] eqn:Esc; [|discriminate].
+      destruct (IH sc _ sc1 Hsc Esc) as (sc3 & Esc' & Hle). rewrite Esc'. destruct (is_bot sc1) eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc3); (eexists; split; [reflexivity|constructor]).
       * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
         eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono;
-          [exact Hn|exact HG| |apply tles_refl].
+          [exact Hn|exact HG| |exact Hargs].
         apply (tles_snoc_one []); [exact Hle|]. intros E0. rewrite E0 in Eb. discriminate.
-    + destruct (unf n G sc) as [sc'|] eqn:Esc; [|discriminate].
-      destruct (IH sc sc' Esc) as (sc'' & Esc' & Hle). rewrite Esc'. destruct (is_bot sc') eqn:Eb.
-      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc''); (eexists; split; [reflexivity|constructor]).
+    + inversion Ha; subst.
+      match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+      match goal with H : ILLazyMono.tles env ?env2 |- _ => rename H into Henv end.
+      destruct (unf F F' mr bt n G sc) as [sc1|] eqn:Esc; [|discriminate].
+      destruct (IH sc _ sc1 Hsc Esc) as (sc3 & Esc' & Hle). rewrite Esc'. destruct (is_bot sc1) eqn:Eb.
+      * apply ILLazySound.Some_inj in E. subst w. destruct (is_bot sc3); (eexists; split; [reflexivity|constructor]).
       * rewrite (ILLazyMono.tle_is_bot _ _ Hle Eb). apply ILLazySound.Some_inj in E. subst w.
-        eexists. split; [reflexivity|]. apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono;
-          [exact Hn|exact HG| |apply tles_refl].
-        apply tles_snoc_one; [exact Hle|]. intros E0. rewrite E0 in Eb. discriminate.
+        eexists. split; [reflexivity|]. rewrite <- (ILLazyMono.tles_length _ _ Henv).
+        apply ILLazyMono.tle_force_val, ILLazyMono.eval_mono;
+          [exact Hn|exact HG| |exact Hargs].
+        apply ILLazyMono.tles_app; [exact Henv|]. constructor; [exact Hle| |constructor].
+        intros E0. rewrite E0 in Eb. discriminate.
+Qed.
+
+Theorem unf_mono : forall bt bt' n n' G G' v w, n <= n' -> ILLazyMono.gtle G G' -> ILLazyMono.gtle bt bt' ->
+  unf F F' mr bt n G v = Some w -> exists w', unf F F' mr bt' n' G' v = Some w' /\ ILLazyMono.tle w w'.
+Proof.
+  intros bt bt' n n' G G' v w Hn HG Hb E. exact (unf_mono_tle bt bt' n n' G G' v v w Hn HG Hb (tle_refl v) E).
 Qed.
 
 (** Declining is a property of the value alone. *)
-Theorem unf_none_indep : forall n n' G G' v, unf n G v = None -> unf n' G' v = None.
+Theorem unf_none_indep : forall bt bt' n n' G G' v, unf F F' mr bt n G v = None -> unf F F' mr bt' n' G' v = None.
 Proof.
-  intros n n' G G'. fix IH 1. intros v E.
-  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+  intros bt bt' n n' G G'. fix IH 1. intros v E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a args|];
     cbn [unf] in E |- *; try reflexivity; try discriminate.
   destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try reflexivity.
   - destruct (f_delta F g); [discriminate|reflexivity].
   - destruct fp as [| f pre [|] | | | | | |]; try reflexivity.
-    destruct (unf n G r) as [r'|] eqn:Er; [destruct (is_bot r'); discriminate|]. rewrite (IH r Er). reflexivity.
-  - destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
-  - destruct (unf n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
+    destruct (unf F F' mr bt n G r) as [r'|] eqn:Er; [destruct (is_bot r'); discriminate|]. rewrite (IH r Er). reflexivity.
+  - destruct (unf F F' mr bt n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
+  - destruct (unf F F' mr bt n G sc) as [sc'|] eqn:Esc; [destruct (is_bot sc'); discriminate|]. rewrite (IH sc Esc). reflexivity.
 Qed.
 
-Corollary unf_none_iff : forall n n' G G' v, unf n G v = None <-> unf n' G' v = None.
+Corollary unf_none_iff : forall bt bt' n n' G G' v, unf F F' mr bt n G v = None <-> unf F F' mr bt' n' G' v = None.
 Proof. intros. split; apply unf_none_indep. Qed.
+
+(** Declining on a value with a readback carries over to a [tle]-bigger
+    one (the readback reads every position [unf] descends into). *)
+Theorem unf_none_tle : forall bt bt' n n' G G' v v2 x, LazyReadback.trbw v = Some x -> ILLazyMono.tle v v2 ->
+  unf F F' mr bt n G v = None -> unf F F' mr bt' n' G' v2 = None.
+Proof.
+  intros bt bt' n n' G G'. fix IH 1. intros v v2 x Hx Hv E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a args|];
+    cbn [unf] in E; try discriminate; inversion Hv; subst; cbn [unf]; try reflexivity.
+  - match goal with H : ILLazyMono.tle_atom a ?a2 |- _ => rename H into Ha end.
+    rewrite LazyReadbackFacts.trbw_accu in Hx.
+    destruct (LazyReadback.trbw_atom a) as [ta|] eqn:Eta; [|discriminate].
+    destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; inversion Ha; subst; try reflexivity.
+    + destruct (f_delta F g); [discriminate|reflexivity].
+    + match goal with H : ILLazyMono.tle fp ?fp2 |- _ => rename H into Hfp end.
+      match goal with H : ILLazyMono.tle r ?r2 |- _ => rename H into Hr end.
+      rewrite LazyReadbackFacts.trbw_afix in Eta.
+      destruct (LazyReadback.trbw r) as [tr|] eqn:Etr; [|discriminate].
+      inversion Hfp; subst; try reflexivity.
+      * cbn in Eta. discriminate.
+      * destruct skip; [|reflexivity].
+        cbn [unf] in E. destruct (unf F F' mr bt n G r) as [r1|] eqn:Er; [destruct (is_bot r1); discriminate|].
+        rewrite (IH r _ tr Etr Hr Er). reflexivity.
+    + match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+      cbn [unf] in E. destruct (unf F F' mr bt n G sc) as [sc1|] eqn:Esc; [destruct (is_bot sc1); discriminate|].
+      rewrite trbw_aproj in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+      rewrite (IH sc _ tsc Etsc Hsc Esc). reflexivity.
+    + match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+      cbn [unf] in E. destruct (unf F F' mr bt n G sc) as [sc1|] eqn:Esc; [destruct (is_bot sc1); discriminate|].
+      rewrite LazyReadbackFacts.trbw_aswitch in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+      rewrite (IH sc _ tsc Etsc Hsc Esc). reflexivity.
+Qed.
 
 End Mono.
 
 (** ** 7. The δ-off link table (U5) *)
 
-Theorem link_off_ok : forall F mr glob gcode ng n,
-  gtab_ok (ValueOrigin.nodelta F) mr glob (tlink (ValueOrigin.nodelta F) mr gcode ng n).
+Theorem link_off_ok : forall F Ft mr glob gcode ng n,
+  (forall t u, ired (mr_rd mr) glob (ValueOrigin.nodelta F) t u -> ired (mr_rd mr) glob Ft t u) ->
+  gtab_ok (ValueOrigin.nodelta F) (fun _ => false) Ft mr glob (tlink (ValueOrigin.nodelta F) mr gcode ng n).
 Proof.
-  intros F mr glob gcode ng n. apply ILLazySound.tlink_ok. intros g _ Hd.
-  unfold ValueOrigin.nodelta in Hd. cbn in Hd. discriminate.
+  intros F Ft mr glob gcode ng n HFt. apply ILLazySound.tlink_ok.
+  - intros g Hd. discriminate.
+  - exact HFt.
+  - intros g _. reflexivity.
+  - intros g _ Hd. discriminate.
 Qed.

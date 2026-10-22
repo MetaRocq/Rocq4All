@@ -228,8 +228,8 @@ Proof.
     apply HA' in HA.
     pose proof (goal_scoped P0 _ ts t FF Ht) as Hs. unfold IL.iscoped in Hs.
     apply andb_prop in Hs as [Hs Hat]. apply andb_prop in Hs as [Hcl Hfx].
-    destruct (ILLazyTermInst.eval_halts_c F' (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
-      (LazyFront.lp_glob P0) (LazyFront.lp_ng P0) Hgc Hgb _ HA (LazyFront.lp_ng P0) (vcode P0 declarations (trans t)) eq_refl
+    destruct (ILLazyTermInst.eval_halts_c F' (ILRed.f_delta F') (LazyFront.lp_mr P0) (LazyFront.lp_gcode P0)
+      (LazyFront.lp_glob P0) (LazyFront.lp_ng P0) Hgc Hgb (fun g h => h) _ HA (LazyFront.lp_ng P0) (vcode P0 declarations (trans t)) eq_refl
       Hcl Hfx) as [h Hh].
     { apply Forall_forall. intros g Hg. rewrite forallb_forall in Hat. apply Nat.ltb_lt, Hat, Hg. }
     exists h. intros n Hn. exact (proj1 (Hh n n Hn Hn)). }
@@ -286,7 +286,7 @@ Fixpoint vhead_val (v : tvalue) : tvalue :=
   | _ => v
   end.
 
-Local Abbreviation twf := (ILLazyInv.twf (vF P) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0)).
+Local Abbreviation twf := (ILLazyInv.twf (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0)).
 
 Lemma F_fix : LazyFront.lp_F P0 = LazyFront.lazy_flags (LazyFront.lp_body P0) -> ILRed.f_fix (LazyFront.lp_F P0) = true.
 Proof. intros ->. reflexivity. Qed.
@@ -326,7 +326,7 @@ Lemma vhead_whnf (EF : ILRed.f_fix (vF P) = true) n v :
 Proof.
   intros Hw Ht. destruct (vhead_twf EF v Hw Ht) as [Hw' Ht']. unfold vwhnf', vwhnf.
   destruct (vhead_val v) as [| | |ope th| | | |] eqn:E; try discriminate; cbn [force_val is_bot]; try reflexivity.
-  exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw').
+  exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw').
 Qed.
 
 End Head.

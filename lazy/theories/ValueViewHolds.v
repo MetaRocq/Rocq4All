@@ -154,7 +154,7 @@ Local Abbreviation tb := (vtbd P #|Γ|).
 Local Abbreviation L := (vL P #|Γ|).
 Local Abbreviation img := (LazyReadback.il_to_tterm (vtbd P #|Γ|) 0).
 Local Abbreviation cnn x := (canon (decls := declarations) (vtbd P #|Γ|) (trans x)).
-Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 
 (** A child value [c], its witness [rc] (a subterm of the parent's
     witness, at [Γr]) and its held term [sc] (a subterm of the parent's
@@ -423,7 +423,7 @@ Local Abbreviation L := (vL P #|Γ|).
 Local Abbreviation img := (LazyReadback.il_to_tterm (vtbd P #|Γ|) 0).
 Local Abbreviation ts := (LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy).
 Local Abbreviation cnn x := (canon (decls := declarations) (vtbd P #|Γ|) (trans x)).
-Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 Local Abbreviation holds := (vholds Σ declarations P Γ).
 
 Lemma wfΣ : wf Σ. Proof. exact (fst HS). Qed.
@@ -889,7 +889,7 @@ Proof.
 Qed.
 
 (** The head value of a variable or constant atom, held at the head itself. *)
-Lemma id_head_cw g h U' : ILLazyInv.twf_atom (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (TAid g) ->
+Lemma id_head_cw g h U' : ILLazyInv.twf_atom (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (TAid g) ->
   ts 0 (trans h) = IL.Iatom g -> Forall L (LazyFront.leaves_at lvl declarations 0 (trans h)) -> typing Σ Γr h U' ->
   img (IL.Iatom g) = trans h -> holds (Taccu (TAid g) []) h.
 Proof.
@@ -1044,7 +1044,7 @@ Lemma vh_thunk o th : VHn (Tthunk o th).
 Proof. intros r s acc t B hr HL Hw Ht. discriminate Ht. Qed.
 
 Lemma vh_bot : VHn Tbot.
-Proof. intros r s acc t B hr HL Hw. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw). Qed.
+Proof. intros r s acc t B hr HL Hw. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw). Qed.
 
 (** *** Partial applications *)
 
@@ -1893,7 +1893,7 @@ Proof.
   assert (Hb : ILRed.f_beta (LazyFront.lp_F (vp_P P)) = true) by (rewrite (ValueView.EF P Γ FO); reflexivity).
   assert (Hz' : ILRed.f_zeta (LazyFront.lp_F (vp_P P)) = true) by (rewrite (ValueView.EF P Γ FO); reflexivity).
   assert (Hfx : ILRed.f_fix (LazyFront.lp_F (vp_P P)) = true) by (rewrite (ValueView.EF P Γ FO); reflexivity).
-  destruct (ValueFrozen.tdec_fne _ _ _ _ _ _ Hb Hz' Hfx v _ U Hw Hnt Hd EU Hf) as [Hfr].
+  destruct (ValueFrozen.tdec_fne _ _ _ _ _ _ _ _ Hb Hz' Hfx v _ U Hw Hnt Hd EU Hf) as [Hfr].
   rewrite (canon_back wfΣ' translated Γ _ _ _ _ _ _ FO hr HL) in Hfr.
   pose proof (fne_ctx _ _ _ (conv_fne hconv) _ Hfr) as Hfr'.
   pose proof (ValueFrozen.frozen_origin wfΣ' hInj translated Γr r B hr Hfr') as Hzr.
@@ -1944,7 +1944,7 @@ Local Abbreviation L := (vL P #|Γ|).
 Local Abbreviation img := (LazyReadback.il_to_tterm (vtbd P #|Γ|) 0).
 Local Abbreviation ts := (LazyFront.trans_at declarations (vtbd P #|Γ|) lvl LazyFront.strict_policy).
 Local Abbreviation cnn x := (canon (decls := declarations) (vtbd P #|Γ|) (trans x)).
-Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 Local Abbreviation holds := (vholds Σ declarations P Γ).
 
 Lemma wfΣr : wf Σ. Proof. exact (fst HS). Qed.
@@ -2427,7 +2427,7 @@ Proof.
   intros hr HL Hw Hd Ecs HLt rs Hg. pose proof HS as (wfΣ' & hInj & translated).
   pose proof (proj1 (ValueOps.inst_at HS P Γ Hc wΓ)) as FO.
   destruct (accu_id_pkg g args r Hw Hd) as [Hargs (tas & Hds & Er)]. clear Hd.
-  assert (Hwa : ILLazyInv.twf_atom (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (TAid g))
+  assert (Hwa : ILLazyInv.twf_atom (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (TAid g))
     by (inversion Hw; assumption).
   rewrite LazyReadbackFacts.trbw_accu in Ecs. cbn [LazyReadback.trbw_atom] in Ecs.
   destruct (LazyReadback.trbws args) as [us|] eqn:Eus; [|discriminate]. apply some_eq in Ecs.
@@ -2721,7 +2721,7 @@ Proof.
         cbn in EU'. apply some_eq in EU'. subst U.
         pose proof (Ebad _ Ecs) as E1. rewrite <- E0, img_nonatom in E1 by first [intros ? ? ?; discriminate|reflexivity].
         rewrite <- E1 in RS. discriminate (rshape_head _ _ RS eq_refl).
-  - exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw).
+  - exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw).
 Qed.
 
 End Rigid.

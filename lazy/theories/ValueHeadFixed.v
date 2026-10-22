@@ -97,7 +97,7 @@ Variable P : vprog.
 Local Abbreviation P0 := (vp_P P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
 Local Abbreviation ng := (LazyFront.lp_ng P0).
-Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0)).
+Local Abbreviation twf := (ILLazyInv.twf (LazyFront.lp_F P0) (ILRed.f_delta (LazyFront.lp_F P0)) (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0)).
 Local Abbreviation credex := (ValueCofix.credex T ng).
 
 Lemma trbw_id_none g l y : LazyReadback.trbw (Taccu (TAid g) l) = Some y -> credex y = None.
@@ -174,7 +174,7 @@ Qed.
 (** No projected cofixpoint at the bottom of [v]'s readback: none at its head's. *)
 Lemma vstep_head v : twf v -> vstep P v = Some None -> vstep P (vhead_val P v) = Some None.
 Proof.
-  intros Hw. unfold vstep. destruct (LazyEngineProofs.trbw_total _ _ _ v Hw) as [x Ex]. rewrite Ex.
+  intros Hw. unfold vstep. destruct (LazyEngineProofs.trbw_total _ _ _ _ _ v Hw) as [x Ex]. rewrite Ex.
   destruct (credex x) eqn:Ec.
   - destruct (is_bot _); discriminate.
   - intros _. destruct (LazyReadback.trbw (vhead_val P v)) as [y|] eqn:Ey; [|reflexivity].

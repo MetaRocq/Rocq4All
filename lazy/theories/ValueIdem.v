@@ -128,8 +128,8 @@ End IL.
 Section Readback.
 Import IL ILLazyMachine LazyReadback LazyReadbackFacts.
 Variables (F : ILRed.flags) (mr : ILMachine.mreadings) (glob : nat -> il).
-Local Notation TW := (ILLazyInv.twf F mr glob).
-Local Notation TWA := (ILLazyInv.twf_atom F mr glob).
+Local Notation TW := (ILLazyInv.twf F (ILRed.f_delta F) F mr glob).
+Local Notation TWA := (ILLazyInv.twf_atom F (ILRed.f_delta F) F mr glob).
 
 Definition PV (v : tvalue) : Prop := TW v -> forall u, trbw v = Some u -> rok u.
 Definition PA (a : tatom) : Prop := TWA a -> forall u, trbw_atom a = Some u -> rok u.
@@ -236,7 +236,7 @@ Proof.
       inversion Hw as [| | | | | |? ? Ha Hargs]; subst. rewrite trbw_accu in Hu.
       destruct (trbw_atom a) as [ta|] eqn:Ea; [|discriminate]. destruct (trbws args) as [ts|] eqn:Ets; [|discriminate].
       injection Hu as <-. apply rok_mkIApps; eauto.
-    + intros Hw. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw).
+    + intros Hw. exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw).
   - destruct a as [g|r|v|na d A b rho|r fp|p v|ci pars pr v brs rho|v].
     + intros _ u Hu. injection Hu as <-. split; reflexivity.
     + intros _ u Hu. injection Hu as <-. split; reflexivity.
@@ -349,8 +349,8 @@ End Credex.
 Section Loop.
 Import ILLazyMachine.
 Variable P : vprog.
-Local Notation TW := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
-Hypothesis HG : ILLazyInv.gtab_ok (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))
+Local Notation TW := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Hypothesis HG : ILLazyInv.gtab_ok (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))
   (vlink (vp_fuel P) (vp_P P)).
 
 Lemma vstep_wf w w' : TW w -> vstep P w = Some (Some w') -> TW w' /\ ILLazyInv.is_thunk w' = false.
@@ -362,7 +362,7 @@ Proof.
   destruct (trbw_ok _ _ _ w Hw x Ex) as [Hc Hf].
   destruct (credex_ok _ _ x x' (conj Hc Hf) Ec) as [Hc' Hf'].
   unfold vthunkc, vthunk in *. cbn [force_val] in *. rewrite Thunk.Thunk.force_delay in *.
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ _ [] HG (Forall_nil _) Hc' Hf' (ILLazySound.is_bot_false _ Eb))
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) _ _ _ [] HG (Forall_nil _) Hc' Hf' (ILLazySound.is_bot_false _ Eb))
     as (Hw' & Hnt & _).
   split; [exact Hw'|exact (LazyEngineProofs.not_thunk _ Hnt)].
 Qed.
@@ -388,10 +388,10 @@ Proof.
   unfold vwhnfc in E |- *. destruct (vwhnf' n P v) as [w|] eqn:Ew; [|discriminate].
   unfold vwhnf', vwhnf in Ew.
   destruct (ILLazyMachine.is_bot (ILLazyMachine.force_val v)) eqn:Eb; [discriminate|]. injection Ew as <-.
-  destruct (ILLazySound.force_val_sound _ _ _ v Hw (ILLazySound.is_bot_false _ Eb)) as (Hw1 & Hnt1 & _).
+  destruct (ILLazySound.force_val_sound _ _ _ _ _ v Hw (ILLazySound.is_bot_false _ Eb)) as (Hw1 & Hnt1 & _).
   destruct (vloop_wf P HG _ _ _ Hw1 (LazyEngineProofs.not_thunk _ Hnt1) E) as [Hw' Hnt].
   assert (Ef : vwhnf' n P v' = Some v').
   { unfold vwhnf', vwhnf. destruct v'; cbn in Hnt |- *; try discriminate; try reflexivity.
-    exfalso. exact (ILLazyInv.twf_not_bot _ _ _ Hw'). }
+    exfalso. exact (ILLazyInv.twf_not_bot _ _ _ _ _ Hw'). }
   rewrite Ef. cbn [vloop]. rewrite (vloop_exit _ _ _ _ E). reflexivity.
 Qed.

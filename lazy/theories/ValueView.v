@@ -697,7 +697,7 @@ Proof. congruence. Qed.
 
 Definition VS (w : tvalue) : Prop := forall s B acc, typing Σ Γ s B ->
   Forall L (LazyFront.leaves_at lvl declarations 0 (trans s)) ->
-  ILLazyInv.twf F mr glob w -> ILLazyInv.is_thunk w = false ->
+  ILLazyInv.twf F (ILRed.f_delta F) F mr glob w -> ILLazyInv.is_thunk w = false ->
   LazyReadback.trbw w = Some (ts 0 (trans s)) ->
   exists x, xdecode_head dec d (fst (vspine P w acc)) = Some x /\
     xdecode_frames dec d (snd (vspine P w acc)) x = xdecode_frames dec d acc (trans s).
@@ -1100,8 +1100,8 @@ Proof.
   intros Hh. pose proof HS as (wfΣ & hInj & translated).
   destruct (holds_unpack HS Hh) as (Hc & Hw & [(s & B & [Hd HL] & hs & _)] & Hdec).
   destruct (inst_at HS P Γ Hc (typing_wf_local hs)) as [FO Emr].
-  destruct (LazyEngineProofs.trbw_total _ _ _ _ Hw) as [x Hx].
-  destruct (LazyReadbackFacts.trbw_sound _ _ _ v _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
+  destruct (LazyEngineProofs.trbw_total _ _ _ _ _ _ Hw) as [x Hx].
+  destruct (LazyReadbackFacts.trbw_sound _ _ _ _ _ v _ x Hw Hd Hx) as [HR _]. rewrite Emr in HR.
   destruct (canon_ired wfΣ hInj translated Γ _ _ _ _ _ _ FO hs HL HR) as [[w [-> [_ [hw HLw]]]]].
   constructor. exists w, B. split; [exact hw|]. split; [exact HLw|]. split; [exact Hx|].
   unfold vdec, vdecode in Hdec. rewrite Hx in Hdec. apply some_eq in Hdec.

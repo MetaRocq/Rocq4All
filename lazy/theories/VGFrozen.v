@@ -236,7 +236,7 @@ End Typed.
 
 Section Tdec.
 Import IL ILRed ILDecode ILLazyMachine ILLazyDecode ILLazyInv.
-Variables (tb : LazyFront.tables) (F : flags) (mr : ILMachine.mreadings) (glob : nat -> il)
+Variables (tb : LazyFront.tables) (F : flags) (dA : nat -> bool) (Ft : flags) (mr : ILMachine.mreadings) (glob : nat -> il)
   (decls : Ast.Env.global_declarations) (Γt : Ast.Env.context).
 Hypotheses (Hb : f_beta F = true) (Hz : f_zeta F = true) (Hfx : f_fix F = true).
 
@@ -373,7 +373,7 @@ Lemma trbw_clos t rho : LazyReadback.trbw (Tclos t rho) =
 Proof. reflexivity. Qed.
 
 (** **The decoding of a forced value is frozen where its readback is.** *)
-Theorem tdec_fne : forall w T U, twf F mr glob w -> is_thunk w = false -> tdec w T -> LazyReadback.trbw w = Some U ->
+Theorem tdec_fne : forall w T U, twf F dA Ft mr glob w -> is_thunk w = false -> tdec w T -> LazyReadback.trbw w = Some U ->
   fne (img U) -> ∥ fne (img T) ∥.
 Proof.
   fix IH 1. intros w T U Hw Ht Hd HU Hn.

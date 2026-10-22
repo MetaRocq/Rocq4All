@@ -31,7 +31,15 @@ Open Scope bool_scope.
 Definition is_thunk (v : tvalue) : bool := match v with Tthunk _ _ => true | _ => false end.
 
 Section Inv.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+(** WP-V6a (G-mix): three flag parameters.  [F]: the machine's (β, ζ,
+    ι, fix, projections: [pap_ok], [twa_*]); [dA]: the atoms that may
+    stand blocked ([twa_id]); [Ft]: the thunks' (a global thunk is a δ
+    atom of [Ft], a forced suspension's decoding an [ired Ft] reduct).
+    No clause reads [f_delta F].  The evaluator's own instantiation is
+    [twf F (f_delta F) F]; a lazy engine mixing values of δ-off runs and
+    of δ-on runs takes [dA := fun _ => false] ("any atom may be blocked")
+    and [Ft :=] the δ-on flags. *)
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
 
 (** The partial applications the evaluator builds (C31).  A closure pap
     only with β on, without the skip bit, and with fewer arguments than
@@ -72,12 +80,12 @@ Inductive twf : tvalue -> Prop :=
     Forall twf e ->
     match og with
     | None => iclosed (length e) p = true /\ ifix_ok p = true
-    | Some g => f_delta F g = true
+    | Some g => f_delta Ft g = true
     end ->
     (Thunk.force th = Tbot \/
      (twf (Thunk.force th) /\ is_thunk (Thunk.force th) = false /\
       forall T, tdec (Tthunk (og, p, e) th) T ->
-        exists u, tdec (Thunk.force th) u /\ ired (mr_rd mr) glob F T u)) ->
+        exists u, tdec (Thunk.force th) u /\ ired (mr_rd mr) glob Ft T u)) ->
     twf (Tthunk (og, p, e) th)
 | tw_blk : forall r np bt prho fs,
     Forall twf prho -> Forall twf fs ->
@@ -93,8 +101,8 @@ Inductive twf : tvalue -> Prop :=
     twf_atom a -> Forall twf args -> twf (Taccu a args)
 
 with twf_atom : tatom -> Prop :=
-(** a free atom: δ off at it *)
-| twa_id : forall g, f_delta F g = false -> twf_atom (TAid g)
+(** a free atom: allowed blocked by [dA] (δ off at it, [dA = f_delta F]) *)
+| twa_id : forall g, dA g = false -> twf_atom (TAid g)
 | twa_ctor : forall r, twf_atom (TActor r)
 (** a closure applied with β off *)
 | twa_clos : forall t rho, f_beta F = false -> twf (Tclos t rho) -> twf_atom (TAclos (Tclos t rho))
@@ -200,10 +208,10 @@ Proof.
 Qed.
 
 Section InvLemmas.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
 
-Lemma twf_tfix_env_from : forall mfix rho i k, twf F mr glob (Tfix mfix rho i) -> k <= length mfix ->
-  Forall (twf F mr glob) (tfix_env_from mfix rho k).
+Lemma twf_tfix_env_from : forall mfix rho i k, twf F dA Ft mr glob (Tfix mfix rho i) -> k <= length mfix ->
+  Forall (twf F dA Ft mr glob) (tfix_env_from mfix rho k).
 Proof.
   intros mfix rho i k H Hk. inversion H as [| |? ? ? Hr Hc Hf| | | |]; subst.
   induction k as [|k IH]; cbn; [exact Hr|]. constructor; [|apply IH; lia].

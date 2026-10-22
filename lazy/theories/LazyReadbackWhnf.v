@@ -272,7 +272,7 @@ End Transfer.
     [ILLazySound.whnf_sound]), in [whnf_t]. *)
 Corollary trbw_whnf_t : forall decls Γ tb F mr glob v u,
   f_beta F = true -> f_zeta F = true -> f_fix F = true ->
-  ILLazyInv.twf F mr glob v -> ILLazyInv.is_thunk v = false -> trbw v = Some u ->
+  ILLazyInv.twf F (f_delta F) F mr glob v -> ILLazyInv.is_thunk v = false -> trbw v = Some u ->
   (forall c g args, inpos u c -> c = mkIApps (Iatom g) args -> f_delta F g = false ->
      atom_ok decls Γ tb (tb_atom_of tb g) args) ->
   (forall c na A B args, inpos u c -> c = mkIApps (Iprod na A B) args -> args = []) ->
@@ -285,5 +285,5 @@ Corollary trbw_whnf_t : forall decls Γ tb F mr glob v u,
   ∥ whnf_t decls Γ (il_to_tterm tb 0 u) ∥.
 Proof.
   intros decls Γ tb F mr glob v u Hb Hz Hf Hw Ht Hu H1 H2 H3 H4.
-  apply (ihnf_whnf_t decls Γ tb (mr_rd mr) F u H1 H2 H3 H4). exact (trbw_hnf F mr glob Hb Hz Hf v u Hw Ht Hu).
+  apply (ihnf_whnf_t decls Γ tb (mr_rd mr) F u H1 H2 H3 H4). exact (trbw_hnf F F (f_delta F) F mr glob Hb Hz Hf (fun g H => H) eq_refl (fun p => eq_refl) v u Hw Ht Hu).
 Qed.

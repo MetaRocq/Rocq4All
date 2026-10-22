@@ -48,18 +48,18 @@ Local Arguments Thunk.delay : simpl never.
 Local Arguments Thunk.pure : simpl never.
 
 Section Term.
-Variables (F : flags) (mr : mreadings) (gcode glob : nat -> il) (ng : nat).
+Variables (F : flags) (dA : nat -> bool) (mr : mreadings) (gcode glob : nat -> il) (ng : nat).
 
 (** The setting: [TransTables.lazy_gcode_ok], [TransTables.lazy_glob_below]. *)
 Hypothesis gcode_ok : forall g, f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true.
 Hypothesis gbelow : glob_below F glob.
 
-Local Abbreviation twf := (ILLazyInv.twf F mr glob).
+Local Abbreviation twf := (ILLazyInv.twf F dA F mr glob).
 Local Abbreviation R := (ired (mr_rd mr) glob F).
 Local Abbreviation CR := (cred (mr_rd mr) glob F).
 Local Abbreviation olt := (ILLazyOrd.olt (mr_rd mr) glob F).
 Local Abbreviation ole := (ILLazyTermBase.ole (mr_rd mr) glob F).
-Local Abbreviation gtab_ok := (ILLazyInv.gtab_ok F mr glob).
+Local Abbreviation gtab_ok := (ILLazyInv.gtab_ok F dA F mr glob).
 
 (** ** 1. Section hypotheses *)
 
@@ -196,7 +196,7 @@ Proof.
 Qed.
 
 Lemma Forall_twf_nonbot : forall l, Forall twf l -> Forall (fun v => v <> Tbot) l.
-Proof. intros l H. eapply Forall_impl; [|exact H]. intros v Hv. apply (twf_neq_bot F mr glob), Hv. Qed.
+Proof. intros l H. eapply Forall_impl; [|exact H]. intros v Hv. apply (twf_neq_bot F dA F mr glob), Hv. Qed.
 
 (** Forcing is monotone. *)
 Lemma force_val_mono : forall v v', tle v v' -> v <> Tbot ->
@@ -505,7 +505,7 @@ Lemma tdec_fam : forall (V : vfam) M0 u n M, vmono V M0 -> (forall n M, M0 <= n 
   tdec (V M0 M0) u -> M0 <= n -> M0 <= M -> tdec (V n M) u.
 Proof.
   intros V M0 u n M Hm Hw Hd H1 H2. apply (tle_tdec (V M0 M0)); [apply Hm; lia| |exact Hd].
-  apply (twf_neq_bot F mr glob). apply Hw; lia.
+  apply (twf_neq_bot F dA F mr glob). apply Hw; lia.
 Qed.
 
 Lemma lok_twf : forall k L M0, lok k L M0 -> forall n M, M0 <= n -> M0 <= M -> Forall twf (L n M).
@@ -610,9 +610,9 @@ Lemma force_fam : forall T k (V : vfam) h u, Below T -> vmono V h -> vok k V h -
 Proof.
   intros T k V h u HB Hm Hok Hd Hu.
   assert (Hle : forall n M, h <= n -> h <= M -> tle (V h h) (V n M)) by (intros; apply Hm; lia).
-  assert (Hnb : V h h <> Tbot) by (apply (twf_neq_bot F mr glob); apply Hok; lia).
+  assert (Hnb : V h h <> Tbot) by (apply (twf_neq_bot F dA F mr glob); apply Hok; lia).
   assert (Hok' : forall n M, h <= n -> h <= M -> V n M <> Tbot /\ HH k M (V n M)).
-  { intros n M H1 H2. destruct (Hok n M H1 H2) as [Hw Hh]. split; [apply (twf_neq_bot F mr glob), Hw|exact Hh]. }
+  { intros n M H1 H2. destruct (Hok n M H1 H2) as [Hw Hh]. split; [apply (twf_neq_bot F dA F mr glob), Hw|exact Hh]. }
   destruct (is_thunk (V h h)) eqn:Et.
   2:{ exists h. split; [lia|]. intros n M H1 H2. rewrite force_val_nonthunk; [apply Hok'; auto|].
       rewrite (is_thunk_tle (V h h)); auto. }
@@ -655,7 +655,7 @@ Proof.
   exists u'. split; [exact Hr|]. split; [|split; [|split]].
   - intros n M n' M' H1 H2 H3 H4. destruct (force_val_mono (V n M) (V n' M')) as [E|E].
     + apply Hm; lia.
-    + apply (twf_neq_bot F mr glob), Hw; lia.
+    + apply (twf_neq_bot F dA F mr glob), Hw; lia.
     + exfalso. apply (proj1 (Hf n M H1 H2)). exact E.
     + exact E.
   - intros n M H1 H2. split; [apply Hfo; auto|apply Hf; auto].
@@ -833,7 +833,7 @@ Proof.
     + apply lmono_cons.
       * apply (vmono_S (fun n M => hd Tbot (Rest n M))). eapply vmono_hd; eauto.
       * apply lmono_S. exact HmE.
-      * intros n M H1 H2. apply (twf_neq_bot F mr glob). apply (lok_hd k Rest M0 ta as'); auto; lia.
+      * intros n M H1 H2. apply (twf_neq_bot F dA F mr glob). apply (lok_hd k Rest M0 ta as'); auto; lia.
     + apply (lmono_S (fun n M => tl (Rest n M))), lmono_tl. exact HmR.
     + intros n M H1 H2. destruct (lok_hd k Rest M0 ta as' HmR HoR HdR (S n) M ltac:(lia) H2) as [Hw Hh].
       destruct (HoE (S n) M ltac:(lia) H2) as [HwE HhE]. split; [constructor; auto|].
@@ -932,7 +932,7 @@ Proof.
   split; [|split].
   - intros n M n' M' H1 H2 H3 H4. apply tles_tfix_env_from. apply Hm; auto.
   - intros n M H1 H2. destruct (Ho n M H1 H2) as [Hw Hh]. split.
-    + eapply (twf_tfix_env_from F mr glob mfix (Rh n M) i); [|lia]. constructor; [exact Hw| |exact Hfx].
+    + eapply (twf_tfix_env_from F dA F mr glob mfix (Rh n M) i); [|lia]. constructor; [exact Hw| |exact Hfx].
       rewrite Hlen by auto. exact Hcl.
     + intros j v Hj Hv. eapply envh_fixenv; eauto.
   - apply tdecs_fix_env with i; [exact HdR|]. rewrite (tdecs_length _ _ HdR). exact Hcl.
@@ -967,7 +967,7 @@ Proof.
   intros k A M0 r a0 Hm Ho Ha n M H1 H2.
   assert (Hl : tles (A M0 M0) (A n M)) by (apply Hm; lia).
   destruct (tles_nth r (A M0 M0) (A n M) a0 Hl Ha) as (a & Ea & Hle & _).
-  exists a. split; [exact Ea|]. split; [exact Hle|]. apply (twf_neq_bot F mr glob).
+  exists a. split; [exact Ea|]. split; [exact Hle|]. apply (twf_neq_bot F dA F mr glob).
   destruct (Ho M0 M0 (le_n _) (le_n _)) as [Hw _]. eapply Forall_nth_error; eauto.
 Qed.
 
@@ -1098,7 +1098,7 @@ Proof.
       2:{ exfalso. apply nth_error_None in Ea0. rewrite (tdecs_length _ _ HdA) in Ea0. lia. }
       destruct (tdecs_nth _ _ _ _ HdA Ea0) as (ta & Hta & Hdta).
       assert (Hnb0 : a0 <> Tbot).
-      { apply (twf_neq_bot F mr glob). destruct (HoA M0 M0 (le_n _) (le_n _)) as [Hw _]. eapply Forall_nth_error; eauto. }
+      { apply (twf_neq_bot F dA F mr glob). destruct (HoA M0 M0 (le_n _) (le_n _)) as [Hw _]. eapply Forall_nth_error; eauto. }
       destruct (is_thunk a0) eqn:Eth.
       * (* a thunk: forced, then grabrec on the forced value *)
         destruct (nth_vfam k A M0 (fd_rarg d) a0 ta HmA HoA Ea0 Hdta) as (HmV & HoV & HdV).
@@ -1283,7 +1283,7 @@ Definition Happly_nt (k : nat) (T : il) : Prop :=
 Lemma apply_nt_ok : forall T k, Below T -> Hgrab_on (fun t => is_lam t = true) k T -> Henter k T -> Happly_nt k T.
 Proof.
   intros T k HB HGL HEN V A M0 u as_ Hnt HmV HmA HoV HoA HdV HdA ET.
-  assert (Hnb : forall n M, M0 <= n -> M0 <= M -> V n M <> Tbot) by (intros; apply (twf_neq_bot F mr glob); apply HoV; auto).
+  assert (Hnb : forall n M, M0 <= n -> M0 <= M -> V n M <> Tbot) by (intros; apply (twf_neq_bot F dA F mr glob); apply HoV; auto).
   destruct as_ as [|ta as'].
   { exists M0. intros n M H1 H2. cbv beta. rewrite (fam_nil A M0 n M) by auto. rewrite uapply_nil.
     split; [apply Hnb; auto|apply HoV; auto]. }
@@ -1325,7 +1325,7 @@ Proof.
     inversion Hw0 as [|? ? ? Hwf Hwps Hpok| | | | |]; subst. inversion Hh0 as [|? ? ? Hhf Hhps| | | | | |]; subst.
     assert (HnbF : forall n M, M0 <= n -> M0 <= M -> p_fn (V n M) <> Tbot).
     { intros n M H1 H2. destruct (HoV n M H1 H2) as [Hw _]. rewrite (EV n M) in Hw by auto. inversion Hw; subst.
-      apply (twf_neq_bot F mr glob). assumption. }
+      apply (twf_neq_bot F dA F mr glob). assumption. }
     assert (HoF : forall n M, M0 <= n -> M0 <= M -> twf (p_fn (V n M)) /\ HH k M (p_fn (V n M)) /\
               Forall twf (p_args (V n M)) /\ Forall (HH k M) (p_args (V n M))).
     { intros n M H1 H2. destruct (HoV n M H1 H2) as [Hw Hh]. rewrite (EV n M) in Hw, Hh by auto.
@@ -1395,7 +1395,7 @@ Proof.
         destruct (tles_nth (fd_rarg d) (p_args (V M0 M0)) (p_args (V (S M0) M0)) a) as (a' & Ea' & Hle & _);
           [apply HmP; lia|exact Ha'|].
         exists a'. split; [exact Hd|]. split; [exact Hrl|]. split; [rewrite nth_error_app1; [exact Ea'|apply nth_error_Some; congruence]|].
-        rewrite (proj1 (tctor_view_tle a a' Hle (twf_neq_bot _ _ _ _ Hwa))). exact Hca.
+        rewrite (proj1 (tctor_view_tle a a' Hle (twf_neq_bot _ _ _ _ _ _ Hwa))). exact Hca.
       * exists (S (Nat.max M0 h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta.
         pose proof (Hh' m M ltac:(lia) ltac:(lia)) as HH'. cbv beta in HH'.
         rewrite (HA m M) by lia. rewrite uapply_S. rewrite (EV (S m) M) by lia. rewrite (EF (S m) M) in HH' |- * by lia.
@@ -1463,7 +1463,7 @@ Proof.
     inversion Hh; subst. apply hh_accu; [assumption|]. apply Forall_forall. apply Forall_app. split.
     + apply Forall_forall. assumption.
     + apply HoA; lia.
-  - exfalso. exact (twf_not_bot F mr glob Hw0).
+  - exfalso. exact (twf_not_bot F dA F mr glob Hw0).
 Qed.
 
 Lemma Happly_Happly_nt : forall k T, Happly k T -> Happly_nt k T.
@@ -1475,7 +1475,7 @@ Proof.
   destruct (is_thunk (V M0 M0)) eqn:Et; [|exact (HNT V A M0 u as_ Et HmV HmA HoV HoA HdV HdA ET)].
   destruct as_ as [|ta as'].
   { exists M0. intros n M H1 H2. cbv beta. rewrite (fam_nil A M0 n M) by auto. rewrite uapply_nil.
-    destruct (HoV n M H1 H2) as [Hw Hh]. split; [apply (twf_neq_bot F mr glob), Hw|exact Hh]. }
+    destruct (HoV n M H1 H2) as [Hw Hh]. split; [apply (twf_neq_bot F dA F mr glob), Hw|exact Hh]. }
   assert (Hu : olt u T) by (rewrite ET; apply olt_mkIApps_head; discriminate).
   destruct (force_fam T k V M0 u HB HmV HoV HdV (or_intror Hu)) as (h1 & Hh1 & Hf1).
   destruct (force_vfam k V M0 u h1 HmV HoV HdV Hh1 Hf1) as (u' & Hr & HmW & HoW & HdW & HtW).
@@ -1497,7 +1497,7 @@ Proof.
     rewrite (fam_cons A M0 ta as' (S m) M) in HH' |- * by (auto; lia). rewrite uapply_S.
     assert (Hth : is_thunk (V (S m) M) = true).
     { rewrite (is_thunk_tle (V M0 M0) (V (S m) M)); [exact Et|apply HmV; lia|].
-      apply (twf_neq_bot F mr glob). apply HoV; lia. }
+      apply (twf_neq_bot F dA F mr glob). apply HoV; lia. }
     destruct (V (S m) M) as [| | |gh th| | | |]; try discriminate. exact HH'.
 Qed.
 
@@ -1534,7 +1534,7 @@ Proof.
   right. assert (Hne : force_val (eval F mr n G p e []) <> Tbot) by (destruct (force_val _); discriminate).
   assert (Hne' : eval F mr n G p e [] <> Tbot) by (intros E; rewrite E in Hne; apply Hne; reflexivity).
   destruct (eval_sound n G p e [] HG He (Forall_nil _) Hc Hf Hne') as [Hw Hs].
-  destruct (force_val_ok F mr glob _ Hw Hne) as (Hw' & Hnt & Hd). split; [exact Hw'|]. split; [exact Hnt|].
+  destruct (force_val_ok F dA F mr glob _ Hw Hne) as (Hw' & Hnt & Hd). split; [exact Hw'|]. split; [exact Hnt|].
   intros T HT. inversion HT as [| | |? ? ? es Hes Hcl| | | |]; subst.
   destruct (Hs es [] Hes (tds_nil)) as (u & Hu & Hr). destruct (Hd u Hu) as (u' & Hu' & Hr').
   exists u'. split; [exact Hu'|]. eapply ired_trans; [exact Hr|exact Hr'].
@@ -1613,7 +1613,7 @@ Proof.
         apply (eok_S k _ E). exact Ho.
       * exists (S (Nat.max ha hl)). intros n M H1 H2. destruct n as [|m]; [lia|]. rewrite uevargs_S.
         destruct (Hoa m M ltac:(lia) ltac:(lia)) as [Hw Hh]. cbv beta in Hw, Hh.
-        destruct (eval F mr m (Gk k M) a (E (S m) M) []) eqn:Ev; [| | | | | | |exfalso; exact (twf_not_bot F mr glob Hw)];
+        destruct (eval F mr m (Gk k M) a (E (S m) M) []) eqn:Ev; [| | | | | | |exfalso; exact (twf_not_bot F dA F mr glob Hw)];
           cbn [is_bot]; destruct (Hhl m M ltac:(lia) ltac:(lia)) as (vs & Evs & Hvs); rewrite Evs;
           (eexists; split; [reflexivity|constructor; assumption]).
 Qed.
@@ -1650,7 +1650,7 @@ Proof.
       * intros n M H1 H2. constructor; [apply Hoa; auto|apply HoA; lia].
       * exists (S (Nat.max ha hf)). intros n M H1 H2. destruct n as [|m]; [lia|]. rewrite uevfields_S.
         destruct (Hoa m M ltac:(lia) ltac:(lia)) as [Hw _]. cbv beta in Hw.
-        destruct (eval F mr m (Gk k M) a (E (S m) M) []) eqn:Ev; [| | | | | | |exfalso; exact (twf_not_bot F mr glob Hw)];
+        destruct (eval F mr m (Gk k M) a (E (S m) M) []) eqn:Ev; [| | | | | | |exfalso; exact (twf_not_bot F dA F mr glob Hw)];
           cbn [is_bot]; destruct (Hhf m M ltac:(lia) ltac:(lia)) as (fs & Efs & Hfs); rewrite Ev in Efs;
           (eexists; split; [exact Efs|exact Hfs]).
 Qed.
@@ -1793,7 +1793,7 @@ Proof.
   destruct (scrut_fam T k c E M0 es HB Hoc HmE HoE HdE Hcl Hfx Hac) as (hc & uc & Hhc & Hrc & HmS & HoS & HdS & HtS).
   set (SC := fun n M => force_val (eval F mr n (Gk k M) c (E (S n) M) [])) in *.
   change (tdec (SC hc hc) uc) in HdS.
-  assert (HnbS : forall n M, hc <= n -> hc <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F mr glob); apply HoS; auto).
+  assert (HnbS : forall n M, hc <= n -> hc <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F dA F mr glob); apply HoS; auto).
   assert (HRT : R T (mkIApps (Iproj p uc) as_)).
   { rewrite ET. apply ired_mkIApps_head. unfold dsubst. cbn [strip isubst]. apply ired_proj. exact Hrc. }
   assert (Hucl : iclosed 0 uc = true) by exact (tdec_closed _ _ HdS).
@@ -1808,7 +1808,7 @@ Proof.
   assert (Hc0 : tis_ctor (SC hc hc) = true).
   { unfold proj_fires in Ef. apply andb_prop in Ef as [Ef _]. apply andb_prop in Ef as [Ef _].
     apply andb_prop in Ef as [_ Ef]. exact Ef. }
-  destruct (ctor_dec F mr glob (SC hc hc) uc Hw0 Hc0 HdS) as (args & Eu & Hlen).
+  destruct (ctor_dec F dA mr glob (SC hc hc) uc Hw0 Hc0 HdS) as (args & Eu & Hlen).
   set (i := pr_npars (mr_rd mr) p + pr_arg (mr_rd mr) p).
   assert (Hstep : forall x, nth_error args i = Some x -> olt (mkIApps x as_) T).
   { intros x Hx. eapply olt_ired_cred; [exact HRT|]. apply cred_mkIApps_head. rewrite Eu.
@@ -2083,7 +2083,7 @@ Proof.
               apply nth_error_In in Hv. apply in_rev in Hv. destruct (HoP (S n) M ltac:(lia) ltac:(lia)) as [_ Hh].
               rewrite Forall_forall in Hh. apply Hh, Hv.
       * unfold PE. apply tdecs_app; [|apply tdecs_rev; apply (tdecs_fam PV M0); [exact HmP|exact (lok_twf _ _ _ HoP)|exact HdP|lia|lia]].
-        eapply proj2. apply (bind_ctx_dec F mr glob h0 (Gk k h0) (PV (S h0) h0) cx (RF (S h0) h0) parts trf).
+        eapply proj2. apply (bind_ctx_dec F dA mr glob h0 (Gk k h0) (PV (S h0) h0) cx (RF (S h0) h0) parts trf).
         -- apply (tdecs_fam PV M0); [exact HmP|exact (lok_twf _ _ _ HoP)|exact HdP|lia|lia].
         -- apply (tdecs_fam RF M0); [exact HmR|exact (lok_twf _ _ _ HoR)|exact HdR|lia|lia].
         -- apply HlenR; lia.
@@ -2172,12 +2172,12 @@ Lemma case_fields_hh : forall T k (SC : vfam) h uc npar, Below T -> vmono SC h -
   olt uc T -> exists h', forall n M, h' <= n -> h' <= M -> Forall (HH k M) (case_fields F mr n (Gk k M) npar (SC n M)).
 Proof.
   intros T k SC h uc npar HB Hm Ho Hd Hu.
-  assert (Hnb : forall n M, h <= n -> h <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F mr glob); apply Ho; auto).
+  assert (Hnb : forall n M, h <= n -> h <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F dA F mr glob); apply Ho; auto).
   destruct (Ho h h (le_n _) (le_n _)) as [Hw0 Hh0].
   assert (Hnil : forall v, match v with Tblock _ _ _ _ _ | Taccu _ _ => False | _ => True end ->
             forall n G, case_fields F mr n G npar v = []) by (intros v Hv n0 G0; destruct v; cbn; tauto).
   destruct (SC h h) as [t0 rh0|f0 pa0 s0|mf0 rh0 i0|[[og p] e] th|r np bt prho0 fs0|na0 va0 vb0|a0 args0|] eqn:E0;
-    [| | | | | | |exfalso; exact (twf_not_bot F mr glob Hw0)].
+    [| | | | | | |exfalso; exact (twf_not_bot F dA F mr glob Hw0)].
   1-4,6: exists h; intros n M H1 H2;
     pose proof (shape_step SC h Hm Hnb h h n M (le_n _) (le_n _) H1 H2) as Hs; rewrite E0 in Hs; cbn [tle1] in Hs;
     rewrite Hnil; [apply Forall_nil|];
@@ -2238,7 +2238,7 @@ Proof.
     as (hc & uc & Hhc & Hrc & HmS & HoS & HdS & HtS).
   set (SC := fun n M => force_val (eval F mr n (Gk k M) c (E (S n) M) [])) in *.
   change (tdec (SC hc hc) uc) in HdS.
-  assert (HnbS : forall n M, hc <= n -> hc <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F mr glob); apply HoS; auto).
+  assert (HnbS : forall n M, hc <= n -> hc <= M -> SC n M <> Tbot) by (intros; apply (twf_neq_bot F dA F mr glob); apply HoS; auto).
   assert (Hucl : iclosed 0 uc = true) by exact (tdec_closed _ _ HdS).
   assert (HRT : R T (mkIApps (switch_term es ci pars pr uc brs) as_)).
   { rewrite ET, dsubst_case. apply ired_mkIApps_head. unfold switch_term. apply ired_case_scr. exact Hrc. }
@@ -2255,7 +2255,7 @@ Proof.
       - intros i w Hi Hw. destruct (HoE (S m) M ltac:(lia) ltac:(lia)) as [_ Hh]. apply (Hh i w); [apply Hfvs; exact Hi|exact Hw]. }
   (* ι *)
   destruct (HoS hc hc (le_n _) (le_n _)) as [Hw0 _].
-  destruct (iota_step F mr glob hc (Gk k hc) ci pars pr brs (SC hc hc) uc (E (S hc) hc) es ctx b Hw0 HdS Eib
+  destruct (iota_step F dA mr glob hc (Gk k hc) ci pars pr brs (SC hc hc) uc (E (S hc) hc) es ctx b Hw0 HdS Eib
               (HdEat (S hc) hc ltac:(lia) ltac:(lia)) ltac:(rewrite Hlen by lia; exact Hsw)) as (fl & Hfl & Hlfl & Hcr).
   destruct (Hbrs ctx b (iota_br_in _ _ _ _ Eib)) as (Hclb & Hctxc & Hfxb & Hctxf & Hacb & Hactx & Hfvb).
   set (Pd := map (dsubst es 0) pars).
@@ -2342,7 +2342,7 @@ Proof.
            rewrite length_bind_ctx' in Hv by (apply HlRF; lia). eapply (HgE (S n) M i v); eauto; lia.
     + apply (lok_up k _ M0); [lia|]. apply (lok_S k A). exact HoA.
     + unfold Env'. apply tdecs_app; [|apply HdEat; lia].
-      eapply proj2. apply (bind_ctx_dec F mr glob h1 (Gk k h1) (PV h1 h1) ctx (RF h1 h1) Pd (List.rev fl)).
+      eapply proj2. apply (bind_ctx_dec F dA mr glob h1 (Gk k h1) (PV h1 h1) ctx (RF h1 h1) Pd (List.rev fl)).
       * apply (tdecs_fam PV h0); [exact HmPV|exact (lok_twf _ _ _ HoPV)|exact HdPV|lia|lia].
       * apply (tdecs_fam RF h0); [exact HmRF|exact (lok_twf _ _ _ HoRF)|exact HdRF|lia|lia].
       * apply HlRF; lia.
@@ -2453,7 +2453,7 @@ Proof.
     + unfold acode in *. cbn in Hac. apply Forall_app in Hac. apply Hac.
     + exists (S (S (Nat.max M0 hb))). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta. rewrite ueval_prod_S.
       destruct (HoV m M ltac:(lia) ltac:(lia)) as [Hw Hh]. cbv beta in Hw, Hh.
-      rewrite (is_bot_false _ (twf_neq_bot F mr glob _ Hw)).
+      rewrite (is_bot_false _ (twf_neq_bot F dA F mr glob _ Hw)).
       assert (Hp : HH k M (Tprod na (eval F mr m (Gk k M) B (E (S m) M) []) (Tclos (Ilam na B C) (E (S m) M)))).
       { apply hh_prod; [exact Hh|]. apply hh_clos; [exact Hac|]. apply HoE; lia. }
       destruct (A (S m) M) as [|x xs] eqn:EA; [rewrite uapply_nil; split; [discriminate|exact Hp]|].
@@ -2488,7 +2488,7 @@ Proof.
         destruct (Pall_eval _ k (HB _ HT') b (fun n M => eval F mr n (Gk k M) d (E (S n) M) [] :: E (S n) M)
                     (fun n M => A (S n) M) hd (ud :: es) as_) as [h' Hh'].
         -- apply lmono_cons; [exact HmV|apply (lmono_up _ M0); [lia|exact HmE']|].
-           intros n M H1 H2. apply (twf_neq_bot F mr glob). apply HoV; auto.
+           intros n M H1 H2. apply (twf_neq_bot F dA F mr glob). apply HoV; auto.
         -- apply (lmono_up _ M0); [lia|exact HmA'].
         -- intros n M H1 H2. destruct (HoV n M H1 H2) as [Hw Hh]. destruct (HoE' n M ltac:(lia) ltac:(lia)) as [HwE HhE].
            split; [constructor; assumption|]. intros [|j] v Hj Hv; cbn in Hv.
@@ -2503,7 +2503,7 @@ Proof.
         -- exact Hacb.
         -- exists (S (Nat.max hd h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta. rewrite ueval_let_S, Ez.
            destruct (HoV m M ltac:(lia) ltac:(lia)) as [Hw _]. cbv beta in Hw.
-           rewrite (is_bot_false _ (twf_neq_bot F mr glob _ Hw)).
+           rewrite (is_bot_false _ (twf_neq_bot F dA F mr glob _ Hw)).
            destruct (Hh' m M ltac:(lia) ltac:(lia)) as (Ha & Hb & _). split; assumption.
     + exists (S (S M0)). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta. rewrite ueval_let_S, Ez.
       apply apply_accu_ok; [|apply HoA; lia|lia]. apply hh_accu; [|intros ? []]. apply hha_let.
@@ -2530,7 +2530,7 @@ Proof.
                   ha es (ua :: as_)) as [h' Hh'].
       * apply (lmono_up _ M0); [lia|exact HmE'].
       * apply lmono_cons; [exact HmV|apply (lmono_up _ M0); [lia|exact HmA']|].
-        intros n M H1 H2. apply (twf_neq_bot F mr glob). apply HoV; auto.
+        intros n M H1 H2. apply (twf_neq_bot F dA F mr glob). apply HoV; auto.
       * apply (eok_up k _ _ M0); [lia|]. apply (eok_sub k (fvs 0 (Iapp f a))); [intros j Hj; cbn; apply in_or_app; left; exact Hj|exact HoE'].
       * intros n M H1 H2. destruct (HoV n M H1 H2) as [Hw Hh]. destruct (HoA' n M ltac:(lia) ltac:(lia)) as [HwA HhA].
         split; constructor; assumption.
@@ -2542,7 +2542,7 @@ Proof.
       * unfold acode in *. cbn in Hac. apply Forall_app in Hac. apply Hac.
       * exists (S (Nat.max ha h')). intros n M H1 H2. destruct n as [|m]; [lia|]. cbv beta. rewrite ueval_app_S, Ech.
         destruct (HoV m M ltac:(lia) ltac:(lia)) as [Hw _]. cbv beta in Hw.
-        rewrite (is_bot_false _ (twf_neq_bot F mr glob _ Hw)).
+        rewrite (is_bot_false _ (twf_neq_bot F dA F mr glob _ Hw)).
         destruct (Hh' m M ltac:(lia) ltac:(lia)) as (Ha & Hb & _). split; assumption.
   - (* a constructor *)
     exists (Nat.max 2 M0). intros n M H1 H2. apply ctor_eval_ok; [lia|]. apply HoA; lia.

@@ -422,10 +422,10 @@ Qed.
 (** ** 4. Soundness *)
 
 Section Sound.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
 Local Notation IR := (ired (mr_rd mr) glob F).
-Local Notation TW := (twf F mr glob).
-Local Notation TWA := (twf_atom F mr glob).
+Local Notation TW := (twf F dA Ft mr glob).
+Local Notation TWA := (twf_atom F dA Ft mr glob).
 
 (** A readback [u] of a value decoding to [T]: closed, a reduct of [T]. *)
 Definition Rc (T u : il) : Prop := iclosed 0 u = true /\ IR T u.
@@ -603,7 +603,7 @@ Qed.
 
 (** WP-D3: the readback of a well-formed value is a closed reduct of every
     decoding of the value (WP-B1 review's statement, with closedness). *)
-Theorem trbw_sound : forall v T u, twf F mr glob v -> tdec v T -> trbw v = Some u ->
+Theorem trbw_sound : forall v T u, twf F dA Ft mr glob v -> tdec v T -> trbw v = Some u ->
   ired (mr_rd mr) glob F T u /\ iclosed 0 u = true.
 Proof.
   intros v T u Hw Hd Hu. destruct (proj1 (proj1 trbw_sound_mut v T Hd) Hw u Hu) as [Hc Hr]. split; assumption.
@@ -741,22 +741,29 @@ Proof.
 Qed.
 
 Section HnfRb.
-Variables (F : flags) (mr : mreadings) (glob : nat -> il).
+(** WP-V6a (G-mix): the invariant at the machine flags [F] with the
+    blocked atoms [dA]; the normal form at any [F'] with [F]'s ι and
+    projections whose δ atoms are not blocked ([HdA']).  The evaluator's
+    instantiation is [F' = F], [dA = f_delta F]; a δ-off reading of a
+    mixed value ([dA = fun _ => false]) is at [F' = nodelta F]. *)
+Variables (F F' : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
 Hypotheses (Hbeta : f_beta F = true) (Hzeta : f_zeta F = true) (Hfix : f_fix F = true).
-Local Notation TW := (twf F mr glob).
-Local Notation TWA := (twf_atom F mr glob).
+Hypotheses (HdA' : forall g, dA g = false -> f_delta F' g = false) (Hiota' : f_iota F' = f_iota F)
+  (Hproj' : forall p, f_proj F' p = f_proj F p).
+Local Notation TW := (twf F dA Ft mr glob).
+Local Notation TWA := (twf_atom F dA Ft mr glob).
 Local Notation rd := (mr_rd mr).
 
 Definition HV (v : tvalue) : Prop :=
   TW v -> is_thunk v = false -> forall u, trbw v = Some u ->
-  ihnf rd F u /\ (tis_ctor v = false -> iis_ctor_app u = false) /\
+  ihnf rd F' u /\ (tis_ctor v = false -> iis_ctor_app u = false) /\
   (tis_ctor v = true -> exists xs, u = mkIApps (Ictor (tctor_r v)) xs /\ length xs = tctor_n v).
 
 Definition HA (a : tatom) : Prop :=
   match a with
   | TActor _ => True
   | _ => TWA a -> forall args us ua, trbws args = Some us -> trbw_atom a = Some ua ->
-          ihnf rd F (mkIApps ua us) /\ iis_ctor_app (mkIApps ua us) = false
+          ihnf rd F' (mkIApps ua us) /\ iis_ctor_app (mkIApps ua us) = false
   end.
 
 Lemma trbw_hnf_mut : (forall v, HV v) /\ (forall a, HA a).
@@ -767,7 +774,7 @@ Proof.
     destruct t; try discriminate. split; [apply ihn_lam|]. split; [reflexivity|discriminate].
   - (* pap *) intros f _ args skip Hw _ u Hu. inversion Hw as [|? ? ? Hwf Hwa Hpap| | | | |]; subst.
     rewrite trbw_pap in Hu. destruct (trbws args) as [us|] eqn:Ea; [|discriminate].
-    cut (ihnf rd F u /\ iis_ctor_app u = false).
+    cut (ihnf rd F' u /\ iis_ctor_app u = false).
     { intros [H1 H2]. split; [exact H1|split; [intros _; exact H2|discriminate]]. }
     destruct f as [t rho| | mfix rho i| | | | |]; cbn [pap_ok] in Hpap; try contradiction.
     + destruct Hpap as (-> & _ & Hlt). destruct (trbws rho) as [es|]; [|discriminate].
@@ -810,7 +817,7 @@ Proof.
     intros _. eexists; split; [reflexivity|]. cbn. exact (trbws_length _ _ Es).
   - (* bot *) intros _ _ u Hu. discriminate.
   - (* id *) intros g Hw args us ua Es Hu. cbn in Hu. injection Hu as <-. inversion Hw; subst.
-    split; [apply ihn_atom; assumption|]. rewrite iis_ctor_app_mkIApps_gen. reflexivity.
+    split; [apply ihn_atom; apply HdA'; assumption|]. rewrite iis_ctor_app_mkIApps_gen. reflexivity.
   - (* ctor *) intros; exact I.
   - (* clos *) intros v _ Hw. inversion Hw. congruence.
   - (* let *) intros na d A b rho Hw. inversion Hw. congruence.
@@ -842,7 +849,7 @@ Proof.
     cbn [redex_head]. destruct (tis_ctor v) eqn:Ec.
     + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
       unfold proj_fires in Hpf. rewrite Ec in Hpf. cbn in Hpf.
-      destruct (f_proj F p); [|reflexivity]. cbn.
+      rewrite Hproj'. destruct (f_proj F p); [|reflexivity]. cbn.
       destruct (Nat.eqb (cr_ind _ _) _), (Nat.eqb (cr_c _ _) 0); cbn in *; try reflexivity.
       rewrite (proj2 (nth_error_None _ _)); [reflexivity|]. specialize (Hpf eq_refl). unfold ILLazyMachine.trd in Hpf. lia.
     + rewrite ctor_redex_not_ctor by exact (Hnc eq_refl). apply Bool.andb_false_r.
@@ -854,7 +861,7 @@ Proof.
     cbn [redex_head]. destruct (tis_ctor v) eqn:Ec.
     + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
       unfold iota_br in Hio. rewrite Ec in Hio. unfold ILLazyMachine.trd in Hio.
-      destruct (f_iota F); [|reflexivity]. cbn in Hio |- *.
+      rewrite Hiota'. destruct (f_iota F); [|reflexivity]. cbn in Hio |- *.
       destruct (Nat.eqb (cr_ind _ _) _); [|reflexivity]. cbn.
       unfold dbrs. rewrite nth_error_map. destruct (nth_error brs _) as [br|]; [|reflexivity]. cbn.
       rewrite iassum_dctx, Hl. destruct (Nat.eqb _ _); [discriminate|reflexivity].
@@ -866,15 +873,15 @@ Qed.
 
 (** WP-D3: the readback of a forced well-formed value is a weak-head
     normal form of the calculus ([ihnf]; hence [redex_head = false]). *)
-Theorem trbw_hnf : forall v u, twf F mr glob v -> is_thunk v = false -> trbw v = Some u -> ihnf (mr_rd mr) F u.
+Theorem trbw_hnf : forall v u, twf F dA Ft mr glob v -> is_thunk v = false -> trbw v = Some u -> ihnf (mr_rd mr) F' u.
 Proof. intros v u Hw Ht Hu. exact (proj1 (proj1 trbw_hnf_mut v Hw Ht u Hu)). Qed.
 
-Corollary trbw_head_normal : forall v u, twf F mr glob v -> is_thunk v = false -> trbw v = Some u ->
-  redex_head (mr_rd mr) F u = false.
+Corollary trbw_head_normal : forall v u, twf F dA Ft mr glob v -> is_thunk v = false -> trbw v = Some u ->
+  redex_head (mr_rd mr) F' u = false.
 Proof. intros. apply ihnf_redex_head. eapply trbw_hnf; eassumption. Qed.
 
 (** The relevant-but-stuck case's lemma (WP-A2 review). *)
-Corollary trbw_not_ctor : forall r ur, twf F mr glob r -> tis_ctor r = false -> is_thunk r = false ->
+Corollary trbw_not_ctor : forall r ur, twf F dA Ft mr glob r -> tis_ctor r = false -> is_thunk r = false ->
   trbw r = Some ur -> iis_ctor_app ur = false.
 Proof. intros r ur Hw Hc Ht Hu. exact (proj1 (proj2 (proj1 trbw_hnf_mut r Hw Ht ur Hu)) Hc). Qed.
 

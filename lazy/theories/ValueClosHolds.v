@@ -190,7 +190,7 @@ Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
 Local Abbreviation lvl := (LazyFront.front_level declarations).
 Local Abbreviation ts P d k t := (LazyFront.trans_at declarations (vtbd P d) lvl LazyFront.strict_policy k t).
 Local Abbreviation cnn P Γ x := (canon (decls := declarations) (vtbd P #|Γ|) (trans x)).
-Local Abbreviation twf P := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf P := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 Local Abbreviation holds := (vholds Σ declarations).
 
 Lemma HE : LazyFrontEnv.env_ok declarations.
@@ -271,7 +271,7 @@ Proof.
   destruct (nest_body_closed t _ Hcl Hfx) as [Hcl' Hfx'].
   assert (Hcl'' : IL.iclosed #|List.rev args ++ rho| (tnest_body t) = true)
     by (rewrite length_app, List.length_rev, <- Ha; exact Hcl').
-  destruct (ILLazySound.eval_sound _ _ _ m _ (tnest_body t) (List.rev args ++ rho) []
+  destruct (ILLazySound.eval_sound _ _ _ _ _ (fun t u h => h) m _ (tnest_body t) (List.rev args ++ rho) []
     (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) n)
     (proj2 (List.Forall_app _ _ _) (conj (Forall_rev Hargs) Hrho)) (Forall_nil _) Hcl'' Hfx' Hnb) as [Hw' Hd].
   split; [exact Hw'|].
@@ -449,7 +449,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {declarations : Ast.Env.globa
 Hypothesis HS : spec_env (Σ := Σ) (declarations := declarations).
 Local Abbreviation lvl := (LazyFront.front_level declarations).
 Local Abbreviation ts P d k t := (LazyFront.trans_at declarations (vtbd P d) lvl LazyFront.strict_policy k t).
-Local Abbreviation twf P := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
+Local Abbreviation twf P := (ILLazyInv.twf (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P))).
 
 (** The parent's witness side, shared by the shapes. *)
 Definition clos_wit (P : vprog) (Γ Δ : context) (Ξr : context) (b_r b : term) : Type :=
