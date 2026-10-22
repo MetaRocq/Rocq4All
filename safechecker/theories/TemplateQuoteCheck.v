@@ -13,7 +13,9 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
     accessibility for reduction inside Rocq. Extraction erases these proofs.
 
     These examples decide the guard with [guard_dec], the decision procedure
-    of the structural guard of [PCUICGuardSpec].
+    of the guard the flags select: the structural guard of [PCUICGuardSpec]
+    at [sprop_checker_flags], none at [unguarded_sprop_checker_flags] (the
+    last section).
 
     Other decisions used by the checker must also be transparent for
     [vm_compute] to evaluate them. *)
@@ -23,8 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
-  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICUncheckedGuard
-  PCUICUncheckedGuardAnnotations PCUICGuardAnnotationInterface.
+  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICGuardAnnotationInterface.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".
@@ -86,3 +87,52 @@ Proof. vm_compute. reflexivity. Qed.
 Theorem checked_two_is_well_formed result :
   checked_two = Some result -> ∥ wf result.π1 ∥.
 Proof. exact (check_template_environment_bounded_sound quoted_resources quoted_two.1 result). Qed.
+
+(** ** Without a guard
+
+    A recursion the structural guard rejects ([half] matches two levels
+    deep) and a cofixpoint are rejected at [sprop_checker_flags] and accepted
+    at [unguarded_sprop_checker_flags], whose kernel has no guard condition.
+    The soundness theorem holds at these flags too: the result is [wf] for
+    the kernel without the guard condition.  The metatheoretic hypotheses
+    are parameters here, not axioms: normalization is false at these flags
+    for an environment with a non-terminating fixpoint.  The consistency
+    theorem is about the structural guard only ([checked_consistentb]). *)
+
+Fixpoint half (n : nat) : nat := match n with S (S m) => S (half m) | _ => O end.
+MetaRocq Quote Recursively Definition quoted_half := half.
+
+CoInductive stream := Cons { hd : nat; tl : stream }.
+CoFixpoint zeros := Cons 0 zeros.
+MetaRocq Quote Recursively Definition quoted_zeros := zeros.
+
+Example half_is_rejected :
+  accepted (check_template_environment_bounded quoted_resources quoted_half.1) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example zeros_is_rejected :
+  accepted (check_template_environment_bounded quoted_resources quoted_zeros.1) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Section Unguarded.
+#[local] Existing Instance unguarded_sprop_checker_flags.
+Context (inj : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥)
+  (norm : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+  (comparison : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ DeclarativeComparisonInjectivity Σ ∥).
+
+Definition unguarded_resources : elaboration_resources unguarded_sprop_checker_flags :=
+  {| res_inj := inj;
+     res_norm := norm;
+     res_comparison_injectivity := comparison;
+     res_guard := fun Σ kind Γ ds => guard_dec kind Σ Γ ds;
+     res_fuel := 1000 |}.
+
+Example half_is_accepted_unguarded :
+  accepted (check_template_environment_bounded unguarded_resources quoted_half.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example zeros_is_accepted_unguarded :
+  accepted (check_template_environment_bounded unguarded_resources quoted_zeros.1) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+End Unguarded.

@@ -2896,7 +2896,7 @@ End TemplateConversionTypedTests.
 
 (** * [TemplateConversionIndexedProofTests] *)
 From MetaRocq.Template Require Loader.
-From MetaRocq.SafeChecker Require TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk PCUICUncheckedGuard.
+From MetaRocq.SafeChecker Require TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk.
 Module TemplateConversionIndexedProofTests.
 Arguments existT [A]%_type_scope P%_function_scope x _.
 (** Indexed proof arguments must have convertible types before irrelevance
@@ -2906,7 +2906,7 @@ Import config.
 Import PCUICAst PCUICTyping.
 Import Loader.
 Import PCUICToTemplate.
-Import TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk PCUICSafeConversionComplete PCUICUncheckedGuard TemplateConversion.
+Import TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk PCUICSafeConversionComplete TemplateConversion.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
 

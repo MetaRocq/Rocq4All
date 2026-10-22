@@ -7,8 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalForms.
 From MetaRocq.SafeChecker Require Import PartialFixpoint PCUICSafeConversionComplete
-  PCUICSafeConversion PCUICNormalization PCUICNormalizationTests PCUICCertifiedNormalizationFuel
-  PCUICUncheckedGuard.
+  PCUICSafeConversion PCUICNormalization PCUICNormalizationTests PCUICCertifiedNormalizationFuel.
 Arguments existT [A]%_type_scope P%_function_scope x _.
 Set Default Goal Selector "!".
 
@@ -172,13 +171,13 @@ Proof. vm_compute. reflexivity. Qed.
 
 End ConversionBackend.
 
+(** Without a guard ([unguarded_sprop_checker_flags]) the guard decision
+    accepts every block, and the normalizer runs on a cofixpoint. *)
 Section UncheckedGuards.
-#[local] Existing Instance sprop_checker_flags.
-Context (assume_guarded : forall (Σ : global_env_ext) kind Γ ds,
-  guard kind Σ Γ ds).
+#[local] Existing Instance unguarded_sprop_checker_flags.
 
 Example unchecked_guard_accepts Σ kind Γ ds :
-  match unchecked_guard_checker assume_guarded Σ kind Γ ds with
+  match guard_dec kind Σ Γ ds with
   | left _ => true
   | right _ => false
   end = true.
@@ -193,7 +192,7 @@ Context (wfΣ : ∥ wf norm_environment ∥)
 
 Example unchecked_cofix_normalization_computes :
   let normalize := normalization_from_deep_normalization wfΣ hNorm hInj
-    hComparison (unchecked_guard_checker assume_guarded norm_environment) in
+    hComparison (fun kind Γ ds => guard_dec kind norm_environment Γ ds) in
   match normalized_term (normalize [] (tCoFix norm_cofix 0) norm_S
       Sort.type0 typed sorted) with
   | nfCoFix 0 (nfCons (nfMfix Relevant 0 _ _ (nfConstruct ind 0 _ _)) nfNil) nfNil =>
@@ -204,7 +203,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** Normalizing a function eta-expands it and then records its stuck
     fixpoint head, so the source-neutrality certificate is computational data. *)
 Local Definition unchecked_normalize := normalization_from_deep_normalization wfΣ hNorm hInj
-  hComparison (unchecked_guard_checker assume_guarded norm_environment).
+  hComparison (fun kind Γ ds => guard_dec kind norm_environment Γ ds).
 
 Example unchecked_function_fix_normalization_computes
     (ht : ∥ typing norm_environment [] (tFix (backend_mutual_fix norm_false) 0) backend_function_type ∥)

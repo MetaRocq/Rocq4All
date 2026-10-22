@@ -2227,9 +2227,14 @@ returns. Three inputs are checked by the build, each with `vm_compute`:
   in the environment the declarations before it built.
 
 The normalization and injectivity resources are squashed propositions.
-The bounded demo uses `unchecked_guard_checker` with the explicit assumption that
-all recursive blocks are guarded. This temporary backend computes, but does
-not verify termination or productivity of recursive definitions.
+The guard is decided by `guard_dec`, the decision procedure of the guard the
+flags select (`guard_mode` in `checker_flags`): the structural guard of
+`PCUICGuardSpec.v` at `sprop_checker_flags`, none at
+`unguarded_sprop_checker_flags`, where a recursion the structural guard rejects
+and a cofixpoint are accepted (the last section of the file).  At the
+unguarded flags the result is `wf` for the kernel without the guard condition,
+i.e. typing modulo termination; consistency is claimed only for the structural
+guard (`checked_consistentb`).
 
 The other condition for reducing at all is that the checker's decisions be
 TRANSPARENT. The four `For_all` decisions of `TemplateEnvUniverses.v` were
@@ -2782,10 +2787,9 @@ The separate `GuardAnnotationInvariant` class has been removed. Recovery APIs
 take `GuardCheckerCorrect` as a hypothesis; there is no `guard_checking_correct`
 postulate and no standalone axiom for it. Discharging these hypotheses would
 require an annotation-independent guard.
-The temporary unchecked backend still uses `TemplateQuoteCheck.assumed_guarded`
-to justify its always-accepting decision procedure. Annotation transport no
-longer relies on that backend assumption. `PCUICUncheckedGuardAnnotations.v`
-remains as a compatibility import, without a separate annotation instance.
+The former unchecked backend (`PCUICUncheckedGuard.v`, whose acceptance
+assumption the structural guard refutes) is replaced by the kernel without a
+guard, `unguarded_sprop_checker_flags`, whose `guard_dec` accepts every block.
 
 [`TemplateAnnotatedTypingCompleteness.v`](TemplateAnnotatedTypingCompleteness.v)
 proves `annotated_erasure_inference_complete`: uniform reconstruction and
