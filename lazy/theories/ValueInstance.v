@@ -35,13 +35,6 @@ Local Open Scope type_scope.
 
 (** ** The instance's definitions (V2's copies; WP-V1 re-targets them) *)
 
-Record vprog : Type := mkvprog {
-  vp_P     : LazyFront.lazy_prog;
-  vp_decls : Ast.Env.global_declarations;
-  vp_ctx   : Ast.Env.context;          (** the loaded context ([Γ0(P)]) *)
-  vp_fuel  : nat;
-  vp_goal  : Ast.term
-}.
 
 (** [load] over a goal LIST: WP-B1's front end runs ONCE on the goals
     packed as the arguments of a sort ([goal_of]: a syntactic carrier,
@@ -57,22 +50,65 @@ Definition vcode (P : LazyFront.lazy_prog) (d : Ast.Env.global_declarations) (t 
 Definition vlink (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.gtab :=
   ILLazyMachine.tlink (LazyFront.lp_F P) (LazyFront.lp_mr P) (LazyFront.lp_gcode P) (LazyFront.lp_ng P) n.
 
+(** WP-V7 fix 3: [vp_G], the program's link table, built once at [load]
+    with the load fuel; every operation runs on it (a constant's slot is
+    forced once per program and shared: il2's [g_val], the kernel's
+    [ref_value_cache]), where each operation used to link a fresh table.
+    [vp_G_eq] (erased) pins it. *)
+Record vprog : Type := mkvprog' {
+  vp_P     : LazyFront.lazy_prog;
+  vp_decls : Ast.Env.global_declarations;
+  vp_ctx   : Ast.Env.context;          (** the loaded context ([Γ0(P)]) *)
+  vp_fuel  : nat;
+  vp_goal  : Ast.term;
+  vp_G     : ILLazyMachine.gtab;
+  vp_G_eq  : vp_G = vlink vp_fuel vp_P
+}.
+
+Notation mkvprog P0 d Γ n g := (mkvprog' P0 d Γ n g (vlink n P0) eq_refl).
+
+Lemma G_link_ok P (Hg : forall g, ILRed.f_delta (LazyFront.lp_F (vp_P P)) g = true ->
+    IL.strip (LazyFront.lp_gcode (vp_P P) g) = LazyFront.lp_glob (vp_P P) g /\
+    IL.iscoped (LazyFront.lp_ng (vp_P P)) 0 (LazyFront.lp_gcode (vp_P P) g) = true) :
+  ILLazyInv.gtab_ok (LazyFront.lp_F (vp_P P)) (ILRed.f_delta (LazyFront.lp_F (vp_P P))) (LazyFront.lp_F (vp_P P))
+    (LazyFront.lp_mr (vp_P P)) (LazyFront.lp_glob (vp_P P)) (vp_G P).
+Proof. rewrite (vp_G_eq P). exact (LazyEngineProofs.link_ok (vp_P P) Hg (vp_fuel P)). Qed.
+
 Definition vthunk (n : nat) (P : LazyFront.lazy_prog) (c : IL.il) : ILLazyMachine.tvalue :=
   ILLazyMachine.Tthunk (None, c, [])
     (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf (LazyFront.lp_F P) (LazyFront.lp_mr P) n (vlink n P) c [])).
 
+(** The suspension of a code on the stored table; [vsthunk_eq]: [vthunk]
+    at the program's fuel. *)
+Definition vsthunk (P : vprog) (c : IL.il) : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, c, [])
+    (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (vp_fuel P) (vp_G P) c [])).
+
+Lemma vsthunk_eq P c : vsthunk P c = vthunk (vp_fuel P) (vp_P P) c.
+Proof. unfold vsthunk, vthunk. rewrite (vp_G_eq P). reflexivity. Qed.
+
 Definition vload (n : nat) (d : Ast.Env.global_declarations) (Γ : Ast.Env.context) (ts : list Ast.term)
   : option (vprog * list ILLazyMachine.tvalue) :=
+  match LazyEngine.reduce_front n d Γ (goal_of ts) with
+  | Some P0 => let P := mkvprog P0 d Γ n (goal_of ts) in Some (P, map (fun t => vsthunk P (vcode P0 d t)) ts)
+  | None => None
+  end.
+
+Lemma vload_eq n d Γ ts : vload n d Γ ts =
   match LazyEngine.reduce_front n d Γ (goal_of ts) with
   | Some P => Some (mkvprog P d Γ n (goal_of ts), map (fun t => vthunk n P (vcode P d t)) ts)
   | None => None
   end.
+Proof.
+  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|reflexivity].
+  reflexivity. (* the stored table of a [mkvprog] is [vlink] by computation *)
+Qed.
 
 Lemma vload_inv n d Γ ts P vs : vload n d Γ ts = Some (P, vs) ->
   exists P0, LazyEngine.reduce_front n d Γ (goal_of ts) = Some P0 /\ P = mkvprog P0 d Γ n (goal_of ts) /\
     vs = map (fun t => vthunk n P0 (vcode P0 d t)) ts.
 Proof.
-  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|discriminate].
+  rewrite vload_eq. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|discriminate].
   intros E. injection E as <- <-. eauto.
 Qed.
 

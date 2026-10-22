@@ -386,7 +386,10 @@ Import ILLazyMachine.
 
 (** The thunk of a code at the program's fuel (the fuel of its creation,
     as every suspension of the program). *)
-Definition vthunkc (P : vprog) (c : IL.il) : tvalue := vthunk (vp_fuel P) (vp_P P) c.
+Definition vthunkc (P : vprog) (c : IL.il) : tvalue := vsthunk P c.
+
+Lemma vthunkc_eq P c : vthunkc P c = vthunk (vp_fuel P) (vp_P P) c.
+Proof. apply vsthunk_eq. Qed.
 
 (** One cofixpoint step on a forced value, by the readback: [None] the
     forcing diverged (fuel), [Some None] no projected cofixpoint at the
@@ -576,7 +579,7 @@ Proof.
   destruct (canon_scoped P Γ u A Hc hu HL) as [Hcl Hfx].
   pose proof Hc as (Ed & Er & _). rewrite Ed in Er.
   destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
-  unfold vthunkc, vthunk in Ew. cbn [ILLazyMachine.force_val] in Ew. rewrite Thunk.Thunk.force_delay in Ew. subst w'.
+  rewrite vthunkc_eq in Ew; unfold vthunk in Ew. cbn [ILLazyMachine.force_val] in Ew. rewrite Thunk.Thunk.force_delay in Ew. subst w'.
   pose proof (ILLazySound.is_bot_false _ Hb) as Hne.
   destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) _ _ _ [] (LazyEngineProofs.link_ok (vp_P P)
               (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) (vp_fuel P)) (Forall_nil _) Hcl Hfx Hne)

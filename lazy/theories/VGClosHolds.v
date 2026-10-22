@@ -277,7 +277,7 @@ Proof.
   assert (Hcl'' : IL.iclosed #|List.rev args ++ rho| (tnest_body t) = true)
     by (rewrite length_app, List.length_rev, <- Ha; exact Hcl').
   destruct (ILLazySound.eval_sound _ _ _ _ _ (vF_ired _ _ _) m _ (tnest_body t) (List.rev args ++ rho) []
-    (f_vlink P Er n)
+    (f_vG P Er)
     (proj2 (List.Forall_app _ _ _) (conj (Forall_rev Hargs) Hrho)) (Forall_nil _) Hcl'' Hfx' Hnb) as [Hw' Hd].
   split; [exact Hw'|].
   destruct (Hd (as_ ++ es) [] (ILLazyDecode.tdecs_app _ _ _ _ Has Hes) ILLazyDecode.tds_nil) as (u & Hu & HR).

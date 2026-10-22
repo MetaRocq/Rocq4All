@@ -54,7 +54,7 @@ Local Abbreviation P0 := (vp_P P).
 Local Abbreviation T := (LazyFront.lp_tb P0).
 Local Abbreviation F := (vF P).
 Local Abbreviation mr := (LazyFront.lp_mr P0).
-Local Abbreviation G := (vlink (vF P) n P0).
+Local Abbreviation G := (vp_G P).
 
 (** The case code a predicate closure carries ([VGView.case_pred]). *)
 Definition case_code (pred : tvalue)
@@ -100,7 +100,7 @@ Proof. intros H Hb. constructor; [exact H|exact Hb|constructor]. Qed.
 Lemma plug_frame_mono n n' P Fr h h' : n <= n' -> ILLazyMono.tle h h' -> (h = Tbot -> h' = Tbot) ->
   ILLazyMono.tle (plug_frame n P Fr h) (plug_frame n' P Fr h').
 Proof.
-  intros Hn Hh Hb. pose proof (gtle_link (vF P) n n' (vp_P P) Hn) as HG.
+  intros Hn Hh Hb. pose proof (gtle_G P) as HG.
   destruct Fr as [args|ci u pars pinv pn pred brs|p|fp]; cbn [plug_frame].
   - apply ILLazyMono.apply_mono; [exact Hn|exact HG|exact Hh|apply tles_refl].
   - destruct (case_code pred) as [[[[[ci' pars'] pr'] brs'] rho]|]; [|constructor].
@@ -238,7 +238,7 @@ Proof.
   destruct (HP n ltac:(lia)) as (Er & _ & _).
   exists (mkvprog P0 declarations (trans_local Γ) n (goal_of (map trans ts)) delta),
     (map (fun t => vthunk F' n P0 (vcode P0 declarations t)) (map trans ts)).
-  split; [unfold vload; rewrite Er; reflexivity|].
+  split; [rewrite vload_eq; rewrite Er; reflexivity|].
   rewrite map_map. apply Forall_map. eapply Forall_impl; [exact (H2 n ltac:(lia))|].
   intros t Hnb. cbn beta. unfold vwhnf', vwhnf, vthunk. cbn [force_val]. rewrite Thunk.Thunk.force_delay.
   rewrite (ILLazyTerm.is_bot_false _ Hnb). eauto.

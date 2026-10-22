@@ -176,8 +176,8 @@ Proof.
   unfold vapply in Ha. set (w := ILLazyMachine.apply _ _ n _ v vs) in Ha.
   destruct (ILLazyMachine.is_bot w) eqn:Eb; [discriminate|]. injection Ha as <-.
   destruct (inst_at HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
-  destruct (ILLazySound.apply_sound _ _ _ _ _ (fun t u h => h) n (vlink n (vp_P P)) v vs
-    (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))) n)
+  destruct (ILLazySound.apply_sound _ _ _ _ _ (fun t u h => h) n (vp_G P) v vs
+    (G_link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))))
     Hw Hws (ILLazySound.is_bot_false _ Eb)) as [Hw' Hap].
   destruct (Hap _ _ Hdf (Forall2_tdecs (fun x => canon P Γ x) _ Hxs)) as (U & HU & HR).
   rewrite Emr in HR.
@@ -460,8 +460,8 @@ Proof.
   assert (Hfx1 : IL.ifix_ok (ILDecode.switch_term es ci_c pars_c pr_c (IL.Irel 0) brs_c) = true).
   { unfold ILDecode.switch_term in Hfx |- *. rewrite ILLazySound.ifix_ok_case_scr in Hfx |- *.
     apply andb_prop in Hfx as [Hfx _]. rewrite Hfx. reflexivity. }
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n (vlink n (vp_P P)) _ [h]
-    (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))) n)
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n (vp_G P) _ [h]
+    (G_link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))))
     (Forall_cons _ Hw (Forall_nil _)) Hcl1 Hfx1 (ILLazySound.is_bot_false _ Eb)) as (Hw' & _ & Hd').
   destruct (Hd' [canon P Γ r] (ILLazyDecode.tds_cons _ _ _ _ Hd ILLazyDecode.tds_nil)) as (U & HU & HR).
   rewrite Emr, EC2, <- ECS in HR.
@@ -507,8 +507,8 @@ Proof.
   pose proof (snd (cumul_typing wfΣ _ _ _ _ _ (cS C ht))) as hS.
   destruct (inst_at HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
   cbn [plug_frame] in Eb |- *.
-  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n (vlink n (vp_P P)) (IL.Iproj (LazyFront.tb_proj (LazyFront.lp_tb (vp_P P)) p) (IL.Irel 0)) [h]
-    (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))) n)
+  destruct (ILLazySound.whnf_sound _ _ _ _ _ (fun t u h => h) n (vp_G P) (IL.Iproj (LazyFront.tb_proj (LazyFront.lp_tb (vp_P P)) p) (IL.Irel 0)) [h]
+    (G_link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))))
     (Forall_cons _ Hw (Forall_nil _)) eq_refl eq_refl (ILLazySound.is_bot_false _ Eb)) as (Hw' & _ & Hd').
   destruct (Hd' [canon P Γ r] (ILLazyDecode.tds_cons _ _ _ _ Hd ILLazyDecode.tds_nil)) as (U & HU & HR).
   rewrite Emr in HR.

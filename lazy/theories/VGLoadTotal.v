@@ -122,7 +122,7 @@ Proof.
 Qed.
 
 Lemma force_c n c : force_val (vthunkc (Pn n) c) = whnf Fm (LazyFront.lp_mr P0) n (vlink Fm n P0) c [].
-Proof. unfold vthunkc, vthunk. cbn [force_val vp_fuel vp_P]. rewrite Thunk.Thunk.force_delay. reflexivity. Qed.
+Proof. rewrite vthunkc_eq. unfold vthunk. cbn [force_val vp_fuel vp_P]. rewrite Thunk.Thunk.force_delay. reflexivity. Qed.
 
 (** The readback of a forced strict code: the code of a reduct. *)
 Lemma readback_at u A a : typing Σ Γ u A -> Forall LL (LazyFront.leaves_at lvl declarations 0 (trans u)) -> n1 <= a ->
@@ -200,7 +200,7 @@ Proof.
     (fun u1 r1 hu1 HL1 => IH u1 (reds_ct r (t_step _ _ _ _ (sq r1))) A hu1 HL1)) as [h2 H2].
   exists (Nat.max a h2). intros n Hn. split; [apply Hb; lia|]. intros k Hk.
   apply (H2 n k); [lia|lia|]. apply (LazyReadbackFacts.trbw_mono _ _ _ Hx).
-  unfold vthunkc. cbn [vp_fuel vp_P vF]. apply force_mono. lia.
+  rewrite !vthunkc_eq. cbn [vp_fuel vp_P vF]. apply force_mono. lia.
 Qed.
 
 End Chain.
@@ -248,7 +248,7 @@ Proof.
   exists (Nat.max m h). intros n Hn.
   exists (mkvprog P0 declarations (trans_local Γ) n g delta),
     (map (fun t => vthunk Fm n P0 (vcode P0 declarations t)) (map trans ts)).
-  split; [unfold vload; fold g; rewrite (Hfront n ltac:(lia)); reflexivity|].
+  split; [rewrite vload_eq; fold g; rewrite (Hfront n ltac:(lia)); reflexivity|].
   rewrite map_map. apply Forall_map. exact (H n ltac:(lia)).
 Qed.
 

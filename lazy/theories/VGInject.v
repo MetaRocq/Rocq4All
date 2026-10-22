@@ -109,7 +109,7 @@ Proof.
   destruct (ILLazyMachine.is_bot w) eqn:Eb.
   - left. destruct w; try discriminate. reflexivity.
   - right. pose proof (ILLazySound.is_bot_false _ Eb) as Hne.
-    destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ env (f_vlink P Er (vp_fuel P)) Henv Hcl Hfx Hne) as (Hw & Hnt & Hdw).
+    destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ env (f_vG P Er) Henv Hcl Hfx Hne) as (Hw & Hnt & Hdw).
     split; [exact Hw|]. split; [exact (LazyEngineProofs.not_thunk _ Hnt)|].
     intros T HT. inversion HT as [| | |p0 e0 th0 es Hes Hc0 E1 E2| | | |]; subst. exact (Hdw es Hes).
 Qed.

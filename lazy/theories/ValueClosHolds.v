@@ -272,7 +272,7 @@ Proof.
   assert (Hcl'' : IL.iclosed #|List.rev args ++ rho| (tnest_body t) = true)
     by (rewrite length_app, List.length_rev, <- Ha; exact Hcl').
   destruct (ILLazySound.eval_sound _ _ _ _ _ (fun t u h => h) m _ (tnest_body t) (List.rev args ++ rho) []
-    (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)) n)
+    (G_link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P Er)))
     (proj2 (List.Forall_app _ _ _) (conj (Forall_rev Hargs) Hrho)) (Forall_nil _) Hcl'' Hfx' Hnb) as [Hw' Hd].
   split; [exact Hw'|].
   destruct (Hd (as_ ++ es) [] (ILLazyDecode.tdecs_app _ _ _ _ Has Hes) ILLazyDecode.tds_nil) as (u & Hu & HR).

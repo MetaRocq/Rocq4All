@@ -361,7 +361,7 @@ Proof.
   destruct (is_bot (force_val (vthunkc P x'))) eqn:Eb; [discriminate|]. injection E as <-.
   destruct (trbw_ok _ _ _ _ _ w Hw x Ex) as [Hc Hf].
   destruct (credex_ok _ _ x x' (conj Hc Hf) Ec) as [Hc' Hf'].
-  unfold vthunkc, vthunk in *. cbn [force_val] in *. rewrite Thunk.Thunk.force_delay in *.
+  unfold vthunkc, vsthunk in *. rewrite (vp_G_vF P) in *. cbn [force_val] in *. rewrite Thunk.Thunk.force_delay in *.
   destruct (ILLazySound.whnf_sound _ _ _ _ _ (vF_ired _ _ _) _ _ _ [] HG (Forall_nil _) Hc' Hf' (ILLazySound.is_bot_false _ Eb))
     as (Hw' & Hnt & _).
   split; [exact Hw'|exact (LazyEngineProofs.not_thunk _ Hnt)].

@@ -61,15 +61,28 @@ Record vprog : Type := mkvprog' {
   vp_goal  : Ast.term;
   vp_delta : bool;                     (** the machine's δ: true = eager, false = lazy *)
   vp_Gon   : ILLazyMachine.gtab;
-  vp_Gon_eq : vp_Gon = vlink (LazyFront.lp_F vp_P) vp_fuel vp_P
+  vp_Gon_eq : vp_Gon = vlink (LazyFront.lp_F vp_P) vp_fuel vp_P;
+  vp_G     : ILLazyMachine.gtab;
+  vp_G_eq  : vp_G = vlink (if vp_delta then LazyFront.lp_F vp_P else ValueOrigin.nodelta (LazyFront.lp_F vp_P)) vp_fuel vp_P
 }.
 
-Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl).
+(** WP-V7 fix 3: [vp_G], the link table at the machine flags ([vF], below),
+    built once at [load] with the load fuel, as [vp_Gon]: every operation
+    (the goals' and [inject]'s suspensions, [apply], [plug], the cofixpoint
+    step's thunk) runs on it, so a constant's slot is forced once per
+    program and shared by all operations (il2's [g_val], the kernel's
+    [ref_value_cache]), where each operation used to link a fresh table.
+    [vp_G_eq] (erased) pins it ([vp_G_vF]). *)
+Notation mkvprog P0 d Γ n g delta := (mkvprog' P0 d Γ n g delta (vlink (LazyFront.lp_F P0) n P0) eq_refl
+  (vlink (if delta then LazyFront.lp_F P0 else ValueOrigin.nodelta (LazyFront.lp_F P0)) n P0) eq_refl).
 
 (** The machine flags of a program: the source program's flags, δ off
     when [vp_delta] is false. *)
 Definition vF (P : vprog) : ILRed.flags :=
   if vp_delta P then LazyFront.lp_F (vp_P P) else ValueOrigin.nodelta (LazyFront.lp_F (vp_P P)).
+
+Lemma vp_G_vF P : vp_G P = vlink (vF P) (vp_fuel P) (vp_P P).
+Proof. exact (vp_G_eq P). Qed.
 
 Lemma vF_le P : ValueOrigin.flags_le (vF P) (LazyFront.lp_F (vp_P P)).
 Proof. unfold vF. destruct (vp_delta P); [apply flags_le_refl|apply nodelta_le]. Qed.
@@ -112,19 +125,39 @@ Definition vthunk (F : ILRed.flags) (n : nat) (P : LazyFront.lazy_prog) (c : IL.
   ILLazyMachine.Tthunk (None, c, [])
     (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf F (LazyFront.lp_mr P) n (vlink F n P) c [])).
 
+(** The suspension of a code on the stored table (fix 3); [vsthunk_eq]:
+    [vthunk] at the program's fuel. *)
+Definition vsthunk (P : vprog) (c : IL.il) : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, c, [])
+    (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf (vF P) (LazyFront.lp_mr (vp_P P)) (vp_fuel P) (vp_G P) c [])).
+
+Lemma vsthunk_eq P c : vsthunk P c = vthunk (vF P) (vp_fuel P) (vp_P P) c.
+Proof. unfold vsthunk, vthunk. rewrite vp_G_vF. reflexivity. Qed.
+
 Definition vload (delta : bool) (n : nat) (d : Ast.Env.global_declarations) (Γ : Ast.Env.context) (ts : list Ast.term)
   : option (vprog * list ILLazyMachine.tvalue) :=
+  match LazyEngine.reduce_front n d Γ (goal_of ts) with
+  | Some P0 => let P := mkvprog P0 d Γ n (goal_of ts) delta in
+               Some (P, map (fun t => vsthunk P (vcode P0 d t)) ts)
+  | None => None
+  end.
+
+Lemma vload_eq delta n d Γ ts : vload delta n d Γ ts =
   match LazyEngine.reduce_front n d Γ (goal_of ts) with
   | Some P0 => let P := mkvprog P0 d Γ n (goal_of ts) delta in
                Some (P, map (fun t => vthunk (vF P) n P0 (vcode P0 d t)) ts)
   | None => None
   end.
+Proof.
+  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|reflexivity].
+  reflexivity. (* the stored table of a [mkvprog] is [vlink] by computation *)
+Qed.
 
 Lemma vload_inv delta n d Γ ts P vs : vload delta n d Γ ts = Some (P, vs) ->
   exists P0, LazyEngine.reduce_front n d Γ (goal_of ts) = Some P0 /\ P = mkvprog P0 d Γ n (goal_of ts) delta /\
     vs = map (fun t => vthunk (vF P) n P0 (vcode P0 d t)) ts.
 Proof.
-  unfold vload. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|discriminate].
+  rewrite vload_eq. destruct (LazyEngine.reduce_front n d Γ (goal_of ts)) as [P0|]; [|discriminate].
   intros E. injection E as <- <-. eauto.
 Qed.
 
@@ -286,6 +319,10 @@ Proof.
   apply ILLazySound.tlink_ok; [exact (vF_delta P)|exact (vF_ired P _ _)|exact (fun g h => h)|]. intros g _ Hd.
   exact (LazyFrontFacts.fo_gcode_ok _ _ _ _ f_FF g (vF_delta P g Hd)).
 Qed.
+
+(** Fix 3: the stored table is [f_vlink]'s at the program's fuel. *)
+Lemma f_vG : ILLazyInv.gtab_ok (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr P0) (LazyFront.lp_glob P0) (vp_G P).
+Proof. rewrite vp_G_vF. exact (f_vlink (vp_fuel P)). Qed.
 
 (** WP-V6a: the δ-on link table, at the δ-on machine flags, with the
     mode's blocked atoms. *)

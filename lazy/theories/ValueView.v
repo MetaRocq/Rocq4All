@@ -140,7 +140,7 @@ Local Abbreviation nctx := #|vp_ctx P|.
 (** A suspension of a code in an environment, at the program's fuel. *)
 Definition vsusp (c : IL.il) (env : list tvalue) : tvalue :=
   Tthunk (None, c, env)
-    (Thunk.Thunk.delay (fun _ => whnf (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (vp_fuel P) (vlink (vp_fuel P) P0) c env)).
+    (Thunk.Thunk.delay (fun _ => whnf (LazyFront.lp_F P0) (LazyFront.lp_mr P0) (vp_fuel P) (vp_G P) c env)).
 
 (** A closure of [k] binders over a code in an environment.  The body is
     wrapped in [Iforce] (erased by [strip]) so that the machine's

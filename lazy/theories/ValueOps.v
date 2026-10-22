@@ -161,11 +161,15 @@ Fixpoint tles_refl (l : list ILLazyMachine.tvalue) : ILLazyMono.tles l l :=
 
 Definition vapply (n : nat) (P : vprog) (v : ILLazyMachine.tvalue) (vs : list ILLazyMachine.tvalue)
   : option ILLazyMachine.tvalue :=
-  let w := ILLazyMachine.apply (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) n (vlink n (vp_P P)) v vs in
+  let w := ILLazyMachine.apply (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) n (vp_G P) v vs in
   if ILLazyMachine.is_bot w then None else Some w.
 
 Lemma gtle_link n n' P : n <= n' -> ILLazyMono.gtle (vlink n P) (vlink n' P).
 Proof. intros H. apply ILLazyMono.tlink_mono, H. Qed.
+
+(** Fix 3: every operation runs on the stored table, whatever its fuel. *)
+Lemma gtle_G P : ILLazyMono.gtle (vp_G P) (vp_G P).
+Proof. rewrite (vp_G_eq P). apply gtle_link, le_n. Qed.
 
 Theorem apply_mono : forall n n' P d v vs v' u,
   n <= n' -> vapply n P v vs = Some v' -> vdec P d v' = Some u ->
@@ -173,7 +177,7 @@ Theorem apply_mono : forall n n' P d v vs v' u,
 Proof.
   intros n n' P d v vs v' u Hn. unfold vapply.
   pose proof (ILLazyMono.apply_mono (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) n n'
-    (vlink n (vp_P P)) (vlink n' (vp_P P)) v v vs vs Hn (gtle_link n n' _ Hn) (tle_refl v) (tles_refl vs)) as Hle.
+    (vp_G P) (vp_G P) v v vs vs Hn (gtle_G P) (tle_refl v) (tles_refl vs)) as Hle.
   set (w := ILLazyMachine.apply _ _ n _ v vs) in *. set (w' := ILLazyMachine.apply _ _ n' _ v vs) in *.
   destruct (ILLazyMachine.is_bot w) eqn:Eb; [discriminate|]. intros E. injection E as <-.
   rewrite (ILLazyTerm.is_bot_false _ (LazyEngineProofs.tle_not_bot w w' Hle (ILLazySound.is_bot_false w Eb))).
@@ -288,8 +292,8 @@ Proof.
   unfold vapply in Ha. set (w := ILLazyMachine.apply _ _ n _ v vs) in Ha.
   destruct (ILLazyMachine.is_bot w) eqn:Eb; [discriminate|]. injection Ha as <-.
   destruct (inst_at HS P Γ Hc (typing_wf_local ht)) as [FO Emr].
-  destruct (ILLazySound.apply_sound _ _ _ _ _ (fun t u h => h) n (vlink n (vp_P P)) v vs
-    (LazyEngineProofs.link_ok (vp_P P) (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))) n)
+  destruct (ILLazySound.apply_sound _ _ _ _ _ (fun t u h => h) n (vp_G P) v vs
+    (G_link_ok P (LazyFrontFacts.fo_gcode_ok _ _ _ _ (f_FF P (proj1 (proj2 Hc)))))
     Hw Hws (ILLazySound.is_bot_false _ Eb)) as [Hw' Hap].
   destruct (Hap _ _ Hdf (Forall2_tdecs (fun x => canon (decls := declarations) (vtbd P #|Γ|) (trans x)) _ Hxs))
     as (U & HU & HR).
@@ -338,7 +342,7 @@ Proof.
   intros decls n n' Γ ts P vs Hn E. destruct (vload_inv _ _ _ _ _ _ E) as (P0 & Er & -> & ->).
   pose proof (LazyFrontOk.reduce_front_mono n n' decls Γ (goal_of ts) P0 Hn Er) as Er'.
   exists (mkvprog P0 decls Γ n' (goal_of ts)), (map (fun t => vthunk n' P0 (vcode P0 decls t)) ts).
-  split; [unfold vload; rewrite Er'; reflexivity|].
+  split; [rewrite vload_eq; rewrite Er'; reflexivity|].
   intros d. rewrite !map_map. apply map_ext. intros t. rewrite !vdec_thunk. reflexivity.
 Qed.
 
@@ -365,7 +369,7 @@ Proof.
   destruct (HP n0 (le_n _)) as (Er & _ & _).
   exists n0, (mkvprog P0 declarations (trans_local Γ) n0 (goal_of (map trans (t :: ts')))),
     (map (fun x => vthunk n0 P0 (vcode P0 declarations x)) (map trans (t :: ts'))).
-  unfold vload. rewrite Er. reflexivity.
+  rewrite vload_eq. rewrite Er. reflexivity.
 Qed.
 
 End LoadTotal.
