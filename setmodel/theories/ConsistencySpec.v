@@ -16,10 +16,12 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     at uniform parameters (see [only_supported]), and axioms (constants
     without a body) whose types are among the propositions of
     [safe_axiom_type] (see [safe_axioms]): proof irrelevance, uniqueness of
-    identity proofs, propositional and functional extensionality.  Two
-    features of the kernel are excluded ([plain_decl]): positivity that
-    needs reducing a constructor argument's type, and large elimination of
-    a strict proposition with data fields determined by its indices.  The
+    identity proofs, propositional and functional extensionality.  Other
+    axioms are not covered, in particular not Lean's [Quot.sound] and
+    [Classical.choice] nor Rocq's [eq_rect_eq] and [JMeq_eq].  Two features
+    of the kernel are excluded ([plain_decl]): positivity that needs
+    reducing a constructor argument's type, and large elimination of a
+    strict proposition with data fields determined by its indices.  The
     inductive types may be [Finite], so fixpoints over them are allowed,
     including fixpoints into [Type] over a recursive proposition with
     singleton elimination (the recursion of [Acc_rect]).  As a corollary,
@@ -42,16 +44,21 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     irrelevance, uniqueness of identity proofs (as [UIP], [UIP_refl] and
     Streicher's [K]), propositional extensionality, functional
     extensionality and, for [classical_safe_axioms] only, excluded
-    middle.  The type is matched
-    against the declarations BEFORE the axiom, and the inductive types and
-    constants it mentions ([eq], [and], [iff], Lean's [Iff]) are recognised
-    by the shape of their declarations, never by name.  Binder names,
-    universe levels and instances, and the annotations the interpretation
-    does not read are not matched; the sorts that decide whether a product,
-    an application or a function is a proposition or a proof are.  De Bruijn
-    indices count from the innermost binder: in [forall (P : Prop) (p q : P),
-    p = q], [P], [p] and [q] are [tRel 2], [tRel 1] and [tRel 0] in the
-    conclusion. *)
+    middle.  The type is matched against the declarations BEFORE the axiom,
+    and the inductive types and constants it mentions ([eq], [and], [iff],
+    Lean's [Iff], [or], [False], [not]) are recognised by the shape of their
+    declarations, never by name.  Binder names and universe levels and
+    instances are not matched.  The sorts that decide whether a product, an
+    application or a function is a proposition or a proof are matched; the
+    other annotations, which the interpretation does not read, are not,
+    with two exceptions: the sort [sh] of the premise of
+    [streicher_k_type] must be propositional, and the types of [f] and [g]
+    in [funext_type] must carry equal annotations.  De Bruijn indices count
+    from the innermost binder: in [forall (P : Prop) (p q : P), p = q],
+    [P], [p] and [q] are [tRel 2], [tRel 1] and [tRel 0] in the conclusion.
+    Contexts, as [ind_params] and [cstr_args], are listed innermost first;
+    the comment of each shape gives the context of its subterms, innermost
+    first. *)
 
 Definition prop_sort (s : sort) : bool := Sort.is_propositional s.
 Definition type_sort (s : sort) : bool := negb (Sort.is_propositional s).
@@ -73,7 +80,8 @@ Definition const_shaped (shape : constant_body -> bool) (decls : global_declarat
   end.
 
 (** [Inductive eq (A : Type) (x : A) : A -> Prop := eq_refl : eq A x x], [A]
-    in any sort. *)
+    in any sort.  Parameters [x; A]; the index and the constructor's
+    index under [x; A]. *)
 Definition eq_shape (mdecl : mutual_inductive_body) : bool :=
   match mdecl with
   | {| ind_npars := 2;
@@ -86,7 +94,8 @@ Definition eq_shape (mdecl : mutual_inductive_body) : bool :=
   end.
 
 (** A proposition [I (A B : Prop)] with one constructor of two arguments,
-    whose types satisfy [ta] and [tb] ([tb] under the first argument). *)
+    whose types satisfy [ta] and [tb]: parameters [B; A], [a] under
+    [B; A], [b] under [a; B; A]. *)
 Definition two_field_shape (ta tb : term -> bool) (mdecl : mutual_inductive_body) : bool :=
   match mdecl with
   | {| ind_npars := 2;
@@ -106,12 +115,14 @@ Definition and_shape : mutual_inductive_body -> bool :=
                   (fun b => match b with tRel 1 => true | _ => false end).
 
 (** Lean's [structure Iff (a b : Prop) : Prop where intro :: mp : a -> b
-    mpr : b -> a]. *)
+    mpr : b -> a].  [Iff] may be a record with primitive projections: the
+    shape does not look at [ind_projs], [ind_kelim] or [ind_finite]. *)
 Definition Iff_shape : mutual_inductive_body -> bool :=
   two_field_shape (fun a => match a with tProd _ _ s (tRel 1) (tRel 1) => prop_sort s | _ => false end)
                   (fun b => match b with tProd _ _ s (tRel 1) (tRel 3) => prop_sort s | _ => false end).
 
-(** [Definition iff (A B : Prop) : Prop := and (A -> B) (B -> A)]. *)
+(** [Definition iff (A B : Prop) : Prop := and (A -> B) (B -> A)].  The
+    body of the inner abstraction under [B; A]. *)
 Definition iff_shape (decls : global_declarations) (cb : constant_body) : bool :=
   match cb.(cst_body) with
   | Some (tLambda _ _ l1 (tSort sA) _ (tLambda _ _ l2 (tSort sB) _
@@ -130,7 +141,8 @@ Definition is_iff (decls : global_declarations) (t : term) : bool :=
   | _ => false
   end.
 
-(** [forall (P : Prop) (p q : P), p = q] *)
+(** [forall (P : Prop) (p q : P), p = q].  Contexts [], [P],
+    [p; P], [q; p; P]. *)
 Definition proof_irrelevance_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tRel 0) (tProd _ _ s3 (tRel 1)
@@ -139,7 +151,8 @@ Definition proof_irrelevance_type (decls : global_declarations) (T : term) : boo
   | _ => false
   end.
 
-(** [forall (U : Type) (x y : U) (p q : x = y), p = q] *)
+(** [forall (U : Type) (x y : U) (p q : x = y), p = q].  Contexts [],
+    [U], [x; U], [y; x; U], [p; y; x; U], [q; p; y; x; U]. *)
 Definition uip_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0) (tProd _ _ s3 (tRel 1)
@@ -150,7 +163,8 @@ Definition uip_type (decls : global_declarations) (T : term) : bool :=
   | _ => false
   end.
 
-(** [forall (U : Type) (x : U) (p : x = x), p = eq_refl x] *)
+(** [forall (U : Type) (x : U) (p : x = x), p = eq_refl x].  Contexts
+    [], [U], [x; U], [p; x; U]. *)
 Definition uip_refl_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
@@ -162,7 +176,8 @@ Definition uip_refl_type (decls : global_declarations) (T : term) : bool :=
 
 (** [forall (U : Type) (x : U) (P : x = x -> Prop), P (eq_refl x) ->
      forall p : x = x, P p], the premise [P (eq_refl x)] annotated as a
-    proposition. *)
+    proposition.  Contexts [], [U], [x; U], [P; x; U],
+    [h; P; x; U] ([h] the premise), [p; h; P; x; U]. *)
 Definition streicher_k_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tRel 0)
@@ -174,7 +189,8 @@ Definition streicher_k_type (decls : global_declarations) (T : term) : bool :=
   | _ => false
   end.
 
-(** [forall P Q : Prop, (P <-> Q) -> P = Q] *)
+(** [forall P Q : Prop, (P <-> Q) -> P = Q].  Contexts [], [P],
+    [Q; P], [H; Q; P]. *)
 Definition propext_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort sP) (tProd _ _ s2 (tSort sQ)
@@ -185,7 +201,8 @@ Definition propext_type (decls : global_declarations) (T : term) : bool :=
 
 (** [forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
      (forall x, f x = g x) -> f = g], the types of [f] and [g] with the
-    same sort annotations. *)
+    same sort annotations.  Contexts [], [A], [B; A], [f; B; A],
+    [g; f; B; A], [H; g; f; B; A] ([H] the pointwise equality). *)
 Definition funext_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort _) (tProd _ _ s2 (tProd _ _ _ (tRel 0) (tSort _))
@@ -201,7 +218,8 @@ Definition funext_type (decls : global_declarations) (T : term) : bool :=
   end.
 
 (** [Inductive or (A B : Prop) : Prop := or_introl : A -> or A B |
-    or_intror : B -> or A B]. *)
+    or_intror : B -> or A B].  Parameters [B; A]; the constructors'
+    arguments under [B; A]. *)
 Definition or_shape (mdecl : mutual_inductive_body) : bool :=
   match mdecl with
   | {| ind_npars := 2;
@@ -216,7 +234,9 @@ Definition or_shape (mdecl : mutual_inductive_body) : bool :=
   | _ => false
   end.
 
-(** [Inductive False : Prop :=]. *)
+(** [Inductive False : Prop :=].  It only pins down the meaning of [~] in
+    [classic_type]: the model does not need it, [P \/ (P -> R)] holds for
+    every [R] under excluded middle. *)
 Definition False_shape (mdecl : mutual_inductive_body) : bool :=
   match mdecl with
   | {| ind_npars := 0; ind_params := [];
@@ -224,7 +244,8 @@ Definition False_shape (mdecl : mutual_inductive_body) : bool :=
   | _ => false
   end.
 
-(** [Definition not (A : Prop) : Prop := A -> False]. *)
+(** [Definition not (A : Prop) : Prop := A -> False].  The body under
+    [A]. *)
 Definition not_shape (decls : global_declarations) (cb : constant_body) : bool :=
   match cb.(cst_body) with
   | Some (tLambda _ _ l (tSort sA) _ (tProd _ _ s (tRel 0) (tInd f _ []))) =>
@@ -240,7 +261,8 @@ Definition is_not (decls : global_declarations) (t : term) : bool :=
   | _ => false
   end.
 
-(** [forall P : Prop, P \/ ~ P], admitted only when [em] is [true]. *)
+(** [forall P : Prop, P \/ ~ P], admitted only when [em] is [true].
+    Contexts [], [P]. *)
 Definition classic_type (decls : global_declarations) (T : term) : bool :=
   match T with
   | tProd _ _ s1 (tSort sP) (tInd o _ [tRel 0; N]) =>
