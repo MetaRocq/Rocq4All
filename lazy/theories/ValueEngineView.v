@@ -104,10 +104,10 @@ Definition head (P : vprog) (v : tvalue) : tvalue := head_value (fst (vview P v)
     projection rule): the encoding's body of the component applied to the
     block's components, the projection re-run on it, the frames above it
     re-run ([vplug]). *)
-Definition vcofix_unfold (n : nat) (P : vprog) (p : nat) (sc : tvalue) : option tvalue :=
+Definition vcofix_unfold (n : nat) (P : vprog) (p : gidx) (sc : tvalue) : option tvalue :=
   match force_val sc with
   | Taccu (TAid g) cargs =>
-      if Nat.ltb g (vp_ng P) then
+      if gidx_ltb g (vp_ngi P) then
       match tb_atom_of (vp_tb P) g with
       | ACofix meta i =>
           let m := #|meta| in
@@ -115,7 +115,7 @@ Definition vcofix_unfold (n : nat) (P : vprog) (p : nat) (sc : tvalue) : option 
           let rest := skipn (2 * m) cargs in
           let* body := nth_error cargs (2 * i + 1) in
           let comps := map (fun k => let g' := tb_atom (vp_tb P) (ACofix meta k) in
-                                     if Nat.ltb g' (vp_ng P) then Some (Taccu (TAid g') blk) else None) (seq 0 m) in
+                                     if gidx_ltb g' (vp_ngi P) then Some (Taccu (TAid g') blk) else None) (seq 0 m) in
           if forallb (fun o => match o with Some _ => true | None => false end) comps then
             let comps := flat_map (fun o => match o with Some v => [v] | None => [] end) comps in
             let unfolded := vapply P n (vapply P n body comps) rest in

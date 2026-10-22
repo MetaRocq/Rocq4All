@@ -93,7 +93,7 @@ Definition flex_key (h : vhd) : option (option kername) :=
   if vp_eager P then None else
   match h with
   | VConst c _ g => if has_body P g then Some (Some c) else None
-  | VLevel _ g => if Nat.ltb g (vp_ng P) && has_body P g then Some None else None
+  | VLevel _ g => if gidx_ltb g (vp_ngi P) && has_body P g then Some None else None
   | _ => None
   end.
 
@@ -104,7 +104,7 @@ Definition same_flex (h1 h2 : vhd) : bool :=
   | _, _ => false
   end.
 
-Definition ctor_of (r : nat) : inductive * nat * Instance.t := tb_ctor_of (vp_tb P) r.
+Definition ctor_of (r : gidx) : inductive * nat * Instance.t := tb_ctor_of (vp_tb P) r.
 
 (** The heads of two neutral spines ([convert_stacks]'s caller: equal
     keys and instances).  [None]: a head this prototype does not compare. *)
@@ -138,7 +138,7 @@ Definition vinfer_head (n : nat) (Γ : vctx) (h : vhd) : option tvalue :=
   | _ => None
   end.
 
-Definition vind_decl (g : nat) : option (E.mutual_inductive_body * E.one_inductive_body) :=
+Definition vind_decl (g : gidx) : option (E.mutual_inductive_body * E.one_inductive_body) :=
   match arr_get (vp_aind P) g with Some th => Thunk.force th | None => None end.
 
 (** A case frame's parts: the fast test on code and environment (the
@@ -164,10 +164,10 @@ Definition case_split (n : nat) (ci : cinfo) (pars : list il) (env : list tvalue
     projection rule, [template_unfold true]): the encoding's body of the
     component applied to the block's components, then the projection
     re-run on it. *)
-Definition vcofix_step (n : nat) (p : nat) (sc : tvalue) : option tvalue :=
+Definition vcofix_step (n : nat) (p : gidx) (sc : tvalue) : option tvalue :=
   match force_val sc with
   | Taccu (TAid g) cargs =>
-      if Nat.ltb g (vp_ng P) then
+      if gidx_ltb g (vp_ngi P) then
       match tb_atom_of (vp_tb P) g with
       | ACofix meta i =>
           let m := #|meta| in
@@ -175,7 +175,7 @@ Definition vcofix_step (n : nat) (p : nat) (sc : tvalue) : option tvalue :=
           let rest := skipn (2 * m) cargs in
           let* body := nth_error cargs (2 * i + 1) in
           let comps := map (fun k => let g' := tb_atom (vp_tb P) (ACofix meta k) in
-                                     if Nat.ltb g' (vp_ng P) then Some (Taccu (TAid g') blk) else None) (seq 0 m) in
+                                     if gidx_ltb g' (vp_ngi P) then Some (Taccu (TAid g') blk) else None) (seq 0 m) in
           if forallb (fun o => match o with Some _ => true | None => false end) comps then
             let comps := flat_map (fun o => match o with Some v => [v] | None => [] end) comps in
             let unfolded := vapply P n (vapply P n body comps) rest in
@@ -448,12 +448,12 @@ with vframes (fuel : nat) (Γ : vctx) (ty cur : tvalue) (K1 K2 : list vfr) {stru
           end
         else Some false
     | VFProj p :: K1', VFProj q :: K2' =>
-        if Nat.eqb p q then
+        if gidx_eqb p q then
           let* ty' := vproj_type n Γ ty p cur in
           vframes n Γ ty' (Taccu (TAproj p cur) []) K1' K2'
         else Some false
     | VFCase ci pars pr brs env :: K1', VFCase ci' pars' pr' brs' env' :: K2' =>
-        if Nat.eqb (ci_ind_i ci) (ci_ind_i ci') then
+        if gidx_eqb (ci_ind_i ci) (ci_ind_i ci') then
           vcase_fast ci pars pr brs env ci' pars' pr' brs' env' &&?
           (let* ty' := vmotive n Γ ty ci pars pr env cur in
            vframes n Γ ty' (Taccu (TAswitch ci pars pr cur brs env) []) K1' K2')
@@ -510,7 +510,7 @@ with vargs (fuel : nat) (Γ : vctx) (ty cur : tvalue) (xs ys : list tvalue) {str
 
 (** The type of a projection of [cur : ty] ([template_infer_step]'s
     [tProj]: [template_projection_type]). *)
-with vproj_type (fuel : nat) (Γ : vctx) (ty : tvalue) (p : nat) (cur : tvalue) {struct fuel} : option tvalue :=
+with vproj_type (fuel : nat) (Γ : vctx) (ty : tvalue) (p : gidx) (cur : tvalue) {struct fuel} : option tvalue :=
   match fuel with
   | 0 => None
   | S n =>

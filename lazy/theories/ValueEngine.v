@@ -180,10 +180,11 @@ Record vprog : Type := mkvprog {
   vp_lvl   : nat;
   vp_tb    : tables;
   vp_mr    : mreadings;
-  vp_ng    : nat;                     (** table size = the first binder atom *)
+  vp_ng    : nat;                     (** table size *)
+  vp_ngi   : gidx;                    (** the first binder atom, [gidx_of_nat vp_ng] (WP-V7) *)
   vp_nhyp  : nat;                     (** [#|Γ|] *)
-  vp_body  : nat -> option T.term;    (** the δ body of an atom *)
-  vp_gcode : nat -> il;
+  vp_body  : gidx -> option T.term;   (** the δ body of an atom *)
+  vp_gcode : gidx -> il;
   vp_eager : bool;                    (** the mode (see the header) *)
   vp_F     : flags;                   (** the evaluation flags of the mode *)
   vp_G     : gtab;                    (** the global table at [vp_F] *)
@@ -204,27 +205,28 @@ Record vprog : Type := mkvprog {
 Definition nodelta (F : flags) : flags :=
   mkflags (f_beta F) (f_zeta F) (f_iota F) (f_fix F) (fun _ => false) (f_proj F).
 
-Definition has_body (P : vprog) (g : nat) : bool :=
+Definition has_body (P : vprog) (g : gidx) : bool :=
   match vp_body P g with Some _ => true | None => false end.
 
 (** The δ-off slot of each atom with a body: a suspension of its δ-off
     weak-head value (memoised once extracted, [Lazy.t]). *)
-Definition mk_slots (F : flags) (mr : mreadings) (fuel : nat) (G : gtab) (gcode : nat -> il)
-    (body : nat -> option T.term) (ng : nat) : gtab :=
+Definition mk_slots (F : flags) (mr : mreadings) (fuel : nat) (G : gtab) (gcode : gidx -> il)
+    (body : gidx -> option T.term) (ng : nat) : gtab :=
   fold_left (fun S g =>
     match body g with
     | Some _ => gset S g (Tthunk (Some g, gcode g, []) (Thunk.delay (fun _ => whnf F mr fuel G (gcode g) [])))
     | None => S
-    end) (seq 0 ng) PLeaf.
+    end) (gidx_seq ng) PLeaf.
 
 Definition vchecks (bad done : bool) (ng : nat) (codes : list il) (gcodes : list (option il)) : bool :=
-  negb bad && done && forallb (iscoped ng 0) codes &&
-  (fix go (g : nat) (l : list (option il)) : bool :=
+  let ngi := gidx_of_nat ng in
+  negb bad && done && forallb (iscoped ngi 0) codes &&
+  (fix go (g : gidx) (l : list (option il)) : bool :=
      match l with
      | [] => true
-     | None :: l' => go (S g) l'
-     | Some c :: l' => iscoped ng 0 c && forallb (fun g' => Nat.ltb g' g) (atoms_of c) && go (S g) l'
-     end) 0 gcodes.
+     | None :: l' => go (gidx_succ g) l'
+     | Some c :: l' => iscoped ngi 0 c && forallb (fun g' => gidx_ltb g' g) (atoms_of c) && go (gidx_succ g) l'
+     end) gidx_first gcodes.
 
 (** ** 4. [inject], [fresh], [apply], [whnf], [unfold1] *)
 
@@ -235,7 +237,7 @@ Definition leaf_in (P : vprog) (l : leaf) : bool :=
   let tb := vp_tb P in
   match l with
   | Latom (AHyp _) => false
-  | Latom a => Nat.ltb (tb_atom tb a) (vp_ng P)
+  | Latom a => gidx_ltb (tb_atom tb a) (vp_ngi P)
   | Lctor i k u => eq_ctor (tb_ctor_of tb (tb_ctor tb i k u)) (i, k, u)
   | Lind i b => eq_ind (tb_ind_of tb (tb_ind tb i b)) (i, b)
   | Linst u o => eq_inst (tb_inst_of tb (tb_inst tb u o)) (u, o)
@@ -256,8 +258,8 @@ Definition vinject (P : vprog) (n : nat) (env : list tvalue) (t : T.term) : opti
 Definition level_value (P : vprog) (l : nat) : tvalue :=
   if Nat.ltb l (vp_nhyp P) then
     let g := tb_atom (vp_tb P) (AHyp (vp_nhyp P - 1 - l)) in
-    if Nat.ltb g (vp_ng P) then match gget (vp_G P) g with Some v => v | None => Tbot end else Tbot
-  else Taccu (TAid (vp_ng P + (l - vp_nhyp P))) [].
+    if gidx_ltb g (vp_ngi P) then match gget (vp_G P) g with Some v => v | None => Tbot end else Tbot
+  else Taccu (TAid (gidx_add_nat (vp_ngi P) (l - vp_nhyp P))) [].
 
 (** The spec's [inject P D env t] (v6): [t] at context depth [D], its
     indices beyond [env] the levels [D - 1], [D - 2], …, [0] (the
@@ -306,6 +308,7 @@ Definition vload (eager : bool) (n : nat) (Σ : E.global_declarations) (Γ : E.c
   let rd := lazy_readings Ls tb in
   let mr := lazy_mreadings Σ Ls rd in
   let ng := length ab in
+  let ngi := gidx_of_nat ng in
   let bodies := arr_of (map snd ab) in
   let body g := get_or bodies g None in
   let gcl := map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab in
@@ -318,18 +321,18 @@ Definition vload (eager : bool) (n : nat) (Σ : E.global_declarations) (Γ : E.c
     let G := tlink F mr gcode ng n in
     let slots := if eager then PLeaf else mk_slots F mr n G gcode body ng in
     let Gon := if eager then G else tlink Fd mr gcode ng n in
-    let P0 := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots (arr_of []) (arr_of []) (arr_of []) (arr_of []) Fd Gon in
+    let P0 := mkvprog Σ lvl tb mr ng ngi #|Γ| body gcode eager F G slots (arr_of []) (arr_of []) (arr_of []) (arr_of []) Fd Gon in
     let atype := arr_of (map (fun a => Thunk.delay (fun _ => atom_type P0 n a)) (l_atoms Ls)) in
     let ctype := arr_of (map (fun x => Thunk.delay (fun _ => ctor_type P0 n x)) (l_ctors Ls)) in
     let aind := arr_of (map (fun a => Thunk.delay (fun _ =>
                   match a with AInd i _ => lz_inductive Σ i | _ => None end)) (l_atoms Ls)) in
     let cdecl := arr_of (map (fun x => Thunk.delay (fun _ => let '(i, k, _) := x in lz_constructor Σ i k)) (l_ctors Ls)) in
-    let P := mkvprog Σ lvl tb mr ng #|Γ| body gcode eager F G slots atype ctype aind cdecl Fd Gon in
+    let P := mkvprog Σ lvl tb mr ng ngi #|Γ| body gcode eager F G slots atype ctype aind cdecl Fd Gon in
     Some (P, map (fun c => mkthunk F mr n G c []) codes)
   else None.
 
 (** The variable of the binder entered at depth [d] ([d >= #|Γ|]). *)
-Definition vfresh (P : vprog) (d : nat) : tvalue := Taccu (TAid (vp_ng P + (d - vp_nhyp P))) [].
+Definition vfresh (P : vprog) (d : nat) : tvalue := Taccu (TAid (gidx_add_nat (vp_ngi P) (d - vp_nhyp P))) [].
 
 Definition vapply (P : vprog) (n : nat) (v : tvalue) (args : list tvalue) : tvalue :=
   apply (vp_F P) (vp_mr P) n (vp_G P) v args.
@@ -465,7 +468,7 @@ Definition vunfold_on_loop : nat -> vprog -> tvalue -> option tvalue := vloop_wi
 Inductive zfr : Type :=
 | ZSw (ci : cinfo) (pars : list il) (pr : il) (brs : list (list (aname * option il) * il))
       (env : list tvalue) (args : list tvalue)
-| ZProj (p : nat) (args : list tvalue)
+| ZProj (p : gidx) (args : list tvalue)
 | ZFix (mfix : list (aname * il * nat * il)) (rho : list tvalue) (i : nat) (pre : list tvalue)
        (args : list tvalue).
 
@@ -527,34 +530,34 @@ Definition vwhnf (delta : bool) (n : nat) (P : vprog) (v : tvalue) : option tval
 (** ** 5. The view: the kernel's [(fterm, stack)] on a value *)
 
 Inductive vhd : Type :=
-| VSort (s : sort) (g : nat)
+| VSort (s : sort) (g : gidx)
 | VProd (na : aname) (dom : tvalue) (cod : tvalue)      (** [cod]: a closure of one argument *)
 | VLam (fn : tvalue)                                     (** a λ value (applied with [vapply]) *)
-| VInd (i : inductive) (u : Instance.t) (g : nat)
-| VCtor (r : nat)                                        (** the constructor table entry *)
-| VLevel (l : nat) (g : nat)                             (** the level and its atom *)
-| VConst (c : kername) (u : Instance.t) (g : nat)
+| VInd (i : inductive) (u : Instance.t) (g : gidx)
+| VCtor (r : gidx)                                       (** the constructor table entry *)
+| VLevel (l : nat) (g : gidx)                            (** the level and its atom *)
+| VConst (c : kername) (u : Instance.t) (g : gidx)
 | VFix (mfix : list (aname * il * nat * il)) (rho : list tvalue) (idx : nat)
-| VCoFix (meta : list (aname * nat)) (idx : nat) (g : nat)  (** the block is the first frame's arguments *)
+| VCoFix (meta : list (aname * nat)) (idx : nat) (g : gidx)  (** the block is the first frame's arguments *)
 | VCase (ci : cinfo) (pars : list il) (pr : il) (sc : tvalue)
         (brs : list (list (aname * option il) * il)) (env : list tvalue)
   (** a FROZEN case (the driver head [ws_case_irrel] when its inductive
       is irrelevant) *)
-| VProjCoFix (p : nat) (sc : tvalue)                     (** the other driver head *)
+| VProjCoFix (p : gidx) (sc : tvalue)                     (** the other driver head *)
 | VOther.
 
 (** The kernel's [stack_member]s, innermost first. *)
 Inductive vfr : Type :=
 | VFApp (args : list tvalue)
 | VFCase (ci : cinfo) (pars : list il) (pr : il) (brs : list (list (aname * option il) * il)) (env : list tvalue)
-| VFProj (p : nat)
+| VFProj (p : gidx)
 | VFFix (fp : tvalue).   (** [Tpap fn before true]: the hole is the recursive argument *)
 
 Definition cons_app (args : list tvalue) (K : list vfr) : list vfr :=
   match args with [] => K | _ => VFApp args :: K end.
 
-Definition atom_head (P : vprog) (g : nat) : vhd :=
-  if Nat.leb (vp_ng P) g then VLevel (vp_nhyp P + (g - vp_ng P)) g
+Definition atom_head (P : vprog) (g : gidx) : vhd :=
+  if gidx_leb (vp_ngi P) g then VLevel (vp_nhyp P + gidx_diff g (vp_ngi P)) g
   else match tb_atom_of (vp_tb P) g with
        | AHyp j => if Nat.ltb j (vp_nhyp P) then VLevel (vp_nhyp P - 1 - j) g else VOther
        | ASort s => VSort s g
@@ -566,7 +569,7 @@ Definition atom_head (P : vprog) (g : nat) : vhd :=
 
 Definition is_cofix_value (P : vprog) (v : tvalue) : bool :=
   match force_val v with
-  | Taccu (TAid g) _ => Nat.ltb g (vp_ng P) && match tb_atom_of (vp_tb P) g with ACofix _ _ => true | _ => false end
+  | Taccu (TAid g) _ => gidx_ltb g (vp_ngi P) && match tb_atom_of (vp_tb P) g with ACofix _ _ => true | _ => false end
   | _ => false
   end.
 
@@ -665,15 +668,15 @@ Definition eqb_rel (a b : aname) : bool := eqb_relevance a.(binder_relevance) b.
 Fixpoint il_eqb (t u : il) {struct t} : bool :=
   match t, u with
   | Irel i, Irel j => Nat.eqb i j
-  | Iatom g, Iatom h => Nat.eqb g h
+  | Iatom g, Iatom h => gidx_eqb g h
   | Iprod na A B, Iprod nb A' B' => eqb_rel na nb && il_eqb A A' && il_eqb B B'
   | Ilam na A b, Ilam nb A' b' => eqb_rel na nb && il_eqb A A' && il_eqb b b'
   | Ilet na d A b, Ilet nb d' A' b' => eqb_rel na nb && il_eqb d d' && il_eqb A A' && il_eqb b b'
   | Iapp f a, Iapp g b => il_eqb f g && il_eqb a b
-  | Ictor r, Ictor s => Nat.eqb r s
+  | Ictor r, Ictor s => gidx_eqb r s
   | Icase ci pars pr c brs, Icase cj pars' pr' c' brs' =>
-      Nat.eqb (ci_ind_i ci) (ci_ind_i cj) && Nat.eqb (ci_npar_i ci) (ci_npar_i cj) &&
-      Nat.eqb (ci_inst_i ci) (ci_inst_i cj) &&
+      gidx_eqb (ci_ind_i ci) (ci_ind_i cj) && Nat.eqb (ci_npar_i ci) (ci_npar_i cj) &&
+      gidx_eqb (ci_inst_i ci) (ci_inst_i cj) &&
       (fix go (l l' : list il) : bool :=
          match l, l' with [], [] => true | x :: l, y :: l' => il_eqb x y && go l l' | _, _ => false end) pars pars' &&
       il_eqb pr pr' && il_eqb c c' &&
@@ -684,7 +687,7 @@ Fixpoint il_eqb (t u : il) {struct t} : bool :=
              Nat.eqb #|cx| #|cy| && il_eqb b b' && gob l l'
          | _, _ => false
          end) brs brs'
-  | Iproj p c, Iproj q c' => Nat.eqb p q && il_eqb c c'
+  | Iproj p c, Iproj q c' => gidx_eqb p q && il_eqb c c'
   | Ifix mfix i, Ifix mfix' j =>
       Nat.eqb i j &&
       (fix go (l l' : list (aname * il * nat * il)) : bool :=
@@ -719,20 +722,20 @@ Fixpoint vfast_eq (k : nat) (v w : tvalue) {struct k} : bool :=
     let fix vs (l l' : list tvalue) : bool :=
       match l, l' with [], [] => true | x :: l, y :: l' => vfast_eq k x y && vs l l' | _, _ => false end in
     match v, w with
-    | Tthunk (Some g, _, _) _, Tthunk (Some h, _, _) _ => Nat.eqb g h
+    | Tthunk (Some g, _, _) _, Tthunk (Some h, _, _) _ => gidx_eqb g h
     | Tthunk (None, c, e) _, Tthunk (None, c', e') _ => il_eqb c c' && env_agree (vfast_eq k) c e e'
     | Tclos t e, Tclos t' e' => il_eqb t t' && env_agree (vfast_eq k) t e e'
     | Tfix m e i, Tfix m' e' j => Nat.eqb i j && fix_code_eqb m m' && env_agree (vfast_eq k) (Ifix m 0) e e'
     | Tpap f a b, Tpap f' a' b' => Bool.eqb b b' && vfast_eq k f f' && vs a a'
     | Tblock r np bt pe fs, Tblock r' np' bt' pe' fs' =>
-        Nat.eqb r r' && Nat.eqb np np' && list_il_eqb (tblock_pars np bt) (tblock_pars np' bt') &&
+        gidx_eqb r r' && Nat.eqb np np' && list_il_eqb (tblock_pars np bt) (tblock_pars np' bt') &&
         env_agree (vfast_eq k) (mkIApps (Irel 0) (tblock_pars np bt)) pe pe' && vs fs fs'
     | Tprod na A B, Tprod nb A' B' => eqb_rel na nb && vfast_eq k A A' && vfast_eq k B B'
     | Taccu a l, Taccu a' l' =>
         match a, a' with
-        | TAid g, TAid h => Nat.eqb g h
-        | TActor r, TActor s => Nat.eqb r s
-        | TAproj p sc, TAproj q sc' => Nat.eqb p q && vfast_eq k sc sc'
+        | TAid g, TAid h => gidx_eqb g h
+        | TActor r, TActor s => gidx_eqb r s
+        | TAproj p sc, TAproj q sc' => gidx_eqb p q && vfast_eq k sc sc'
         | TAfix r fp, TAfix r' fp' => vfast_eq k r r' && vfast_eq k fp fp'
         | TAswitch ci pars pr sc brs env, TAswitch ci' pars' pr' sc' brs' env' =>
             let c := Icase ci pars pr (Irel 0) brs in
@@ -768,11 +771,11 @@ Definition plug (n : nat) (P : prog) (K : list vfr) (v : value) : option value :
     atom [g >= ng] at context depth [D] (and [k] binders inside the
     read-back term) is [tRel (k + D - 1 - level)], a hypothesis [AHyp j]
     is [tRel (k + j + (D - #|Γ|))]. *)
-Fixpoint il_levels (ng nhyp D : nat) (hyp : nat -> option nat) (k : nat) (t : il) {struct t} : il :=
+Fixpoint il_levels (ng : gidx) (nhyp D : nat) (hyp : gidx -> option nat) (k : nat) (t : il) {struct t} : il :=
   let lv := il_levels ng nhyp D hyp in
   match t with
   | Iatom g =>
-      if Nat.leb ng g then Irel (k + D - 1 - (nhyp + (g - ng)))
+      if gidx_leb ng g then Irel (k + D - 1 - (nhyp + gidx_diff g ng))
       else match hyp g with Some j => Irel (k + j + (D - nhyp)) | None => t end
   | Irel _ | Ictor _ => t
   | Iprod na A B => Iprod na (lv k A) (lv (S k) B)
@@ -791,5 +794,5 @@ Fixpoint il_levels (ng nhyp D : nat) (hyp : nat -> option nat) (k : nat) (t : il
 Definition vdecode (P : prog) (D : nat) (v : value) : option T.term :=
   if is_bot v then None else
   let hyp g := match tb_atom_of (vp_tb P) g with AHyp j => Some j | _ => None end in
-  option_map (fun u => il_to_tterm (vp_tb P) 0 (il_levels (vp_ng P) (vp_nhyp P) D hyp 0 u)) (trbw v).
+  option_map (fun u => il_to_tterm (vp_tb P) 0 (il_levels (vp_ngi P) (vp_nhyp P) D hyp 0 u)) (trbw v).
 Definition decode : prog -> nat -> value -> option T.term := vdecode.
