@@ -17,7 +17,8 @@
       whose only difference from [executable_*_resources] is the
       elaborator's conversion ([res_compare]): the verified value engine
       ([ValueElaboration.lazy_resources]/[eager_resources], the value-level
-      driver [ValueDriverBlock] on [LazyValueOps]/[EagerValueOps]) at the
+      driver [ValueDriverBlock] on [ValueLazy.LazyValueOperations]/
+      [ValueEager.EagerValueOperations], the proved operations) at the
       same [infinite_fuel], falling back to the certified comparator where
       the engine answers nothing (its LIMITs).  The specification is the
       same theorem at the same assumptions.

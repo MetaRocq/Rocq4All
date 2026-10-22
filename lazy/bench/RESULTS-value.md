@@ -1,5 +1,8 @@
 # WP-V1 — the value-level engine under V4's driver block: measurements (M1')
 
+(The VERIFIED build's numbers — `vlazy`/`veager`, the extracted `ValueDriverBlock` on the proved
+operations — are in `lazy/gates/WP-V7.md` §6, §11–§13; this file is the prototype's.)
+
 PROTOTYPE, unverified.  Branch `lv-V1`.  Machine `zbook` (32 threads,
 other agents' jobs running: load average 2.6–3.7, logged per row in the raw
 TSVs).  OCaml 4.14.2 + flambda `-O3`, Rocq 9.4+alpha (`plazy-dev`).  Raw

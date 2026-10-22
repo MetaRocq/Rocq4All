@@ -22,7 +22,7 @@
     - [#[private(matching)]]: outside this module no term can [match] on
       a thunk; [force] is the only eliminator;
     - extraction realises the *inductive* ([Extract Inductive thunk_ =>
-      "Lazy.t" ["(fun f -> lazy (f ()))"] "(fun k t -> k (fun () ->
+      "Lazy.t" ["Lazy.from_fun"] "(fun k t -> k (fun () ->
       Lazy.force t))"]) and the three operations: the OCaml type is
       ['a Lazy.t] everywhere, a direct use of the constructor extracts to
       [lazy (f ())] and a match (inside this module only) to

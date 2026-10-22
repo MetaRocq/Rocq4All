@@ -112,13 +112,19 @@ Engine counts (a diagnostic build counting the comparator's answers; not committ
 synthetic_500/2000: accepted 2, None 0; le_trans 5/0; logic 8/0; stdlib_nat lazy 18 accepted + 4 None
 (eager 16 + 6), fallback time 0.06 s; DirectImport 18 + 7 None; QuotImport 79 + 9 None; no rejections,
 no missing translation.  The tests convert rarely (most `check_inferred` calls hit the syntactic fast path),
-so the engine changes little end to end; stdlib_nat is faster with the engine (0.46 vs 0.73 s).
+so the engine changes little end to end; stdlib_nat is faster with the engine (0.46 vs 0.73 s) **under the
+manifest's `--prop` flags** (prop_checker_flags; the review's 0.19–0.20 s for all three engines was a run under
+the default `--sprop`, where the old path is as fast: re-measured on the merged lv-V67 at a2c959385, 3 runs
+each, OCaml's default GC (the checker sets none), load ≈ 8: `--prop` old 0.73/0.73/0.74 s, lazy 0.40/0.41/0.40,
+eager 0.38/0.41/0.40, 41–43 MB; `--sprop` old 0.20, lazy 0.19; §13.2).
 3b's yardstick: synthetic_2000/synthetic_500 = 6.1 (lazy) vs 6.2 (old): no super-linear term added (the
 plan's "≤ 5" is below the old path's own ratio).
 
 ## 6. Bench (steps 6b/6c): vlazy/veager vs old and the prototype
 
 **Both runs were killed by the coordinator (user decision) before the end; the TSVs are partial.**
+(Review N3: the TSVs of this section record "commit bfb10786b 161/165 dirty": they were run on the uncommitted
+step-6 sources, committed afterwards as 99e07194f/e4335b10f; the clean-tree numbers of the merged branch are §12/§13.)
 `lazy/bench/results/v7-verified.tsv` (int numerals, sides old vlazy veager evalue evalue-eager, 36 rows) and
 `results/v7-unary.tsv` (no numeral directives = the pipeline's numerals, cyclic fuel, sides vlazy veager,
 33 rows).  **The two runs ran concurrently from 13:20 on** (single-threaded each, 32 cores, 1-min load 2.6–7.4,
@@ -397,7 +403,7 @@ readback without a test (the §6.1 plan).  The same exponential tree would hit `
 - **`make -C pipeline test`** (at e63c9fcb9 and at 4394f4fff): 0 failures with `R4A_ENGINE=` (old), `lazy`, `eager`; the three outputs with
   timings stripped are identical.
 - **Pipeline fixtures** (at e63c9fcb9; single runs, s / max RSS MB, old · lazy · eager): synthetic_500 0.37/97 · 0.37/98 ·
-  0.40/98; synthetic_2000 2.20/331 · 2.20/333 · 2.22/331; stdlib_nat (REJECT) 0.74/43 · 0.46/42 · 0.45/42;
+  0.40/98; synthetic_2000 2.20/331 · 2.20/333 · 2.22/331; stdlib_nat (REJECT, `--prop` as in the manifest; under `--sprop` all three take ≈ 0.20 s, §13.2) 0.74/43 · 0.46/42 · 0.45/42;
   le_trans, logic 0.00/11 each; DirectImport 0.02/15 · 0.02/14 · 0.02/14; QuotImport 0.02/15 · 0.02/15 ·
   0.03/15.  Same verdicts; within noise of §5 (the tests convert rarely).
 

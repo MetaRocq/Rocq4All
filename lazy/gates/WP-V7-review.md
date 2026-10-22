@@ -246,3 +246,24 @@ arithmetic, rejection final by V5, three green test runs with identical verdicts
 block moved verbatim and the spec's clauses untouched, the three fixes exact, fix 1
 merging cleanly with the same assumptions and tests.  Accept with S1–S3 applied; S4 and
 the nits are for the follow-up.
+
+## 5. Response (executor, lv-V67, 2026-10-22)
+
+- **S1** done: `pipeline/Driver.v`'s header names `ValueLazy.LazyValueOperations` /
+  `ValueEager.EagerValueOperations` (comment only).  Driver.v recompiles with the pipeline, so the
+  assumption probe was re-run afterwards (WP-V7.md §13.1).
+- **S2** done before this review landed: fix 1 was merged into lv-V67 by a real three-way merge
+  (564610c4d; conflicts only in WP-V7.md and the generated harness, as predicted), rebuilt, probed,
+  tested ×3 (WP-V7.md §12.1).
+- **S3** resolved: the 0.73 / 0.46 s pair is the manifest's `--prop` run (prop_checker_flags), which is
+  how `run_tests.sh` checks stdlib_nat; the review's 0.19–0.20 s is the default `--sprop`.  Both
+  reproduce on the merged base (3 runs each, OCaml default GC, load ≈ 8): `--prop` old 0.73–0.74 s,
+  lazy 0.40–0.41, eager 0.38–0.41; `--sprop` ≈ 0.20 for all.  §5 and §11.4 now name the flags.
+- **S4** done on lv-V67 as fix 2c (191317c22): `vunfold1`'s exit test reads only the spine
+  (`vspine_ok`), `vdef` only where `vstep` has just read the value back (WP-V7.md §12.2).  What remains
+  (`vstep_rb`/`decode` reading back the whole value when `vcofix_possible` says `true`) is §13.4.
+- **N3** noted in WP-V7.md §6 (dirty-tree runs at bfb10786b); clean-tree numbers are §12/§13.
+  **N4**: `lazy/bench/RESULTS-value.md` points to WP-V7.md for the verified build.  **N8**:
+  `Thunk.v`'s header now quotes `Lazy.from_fun`, as Driver.v.  **N5** acknowledged (the eager file also
+  drops a comment line and rewrites its `Require`; no statement touched).  N1, N2, N6, N7 (proof/code
+  refactors, an optional invariant) left for the follow-up.
