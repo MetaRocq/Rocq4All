@@ -294,6 +294,8 @@ Lemma refs_node_subst Σ nc ni t s k : (forall n, t <> tRel n) -> (forall f args
   refs_node Σ nc ni t = true -> refs_node Σ nc ni (subst s k t) = true.
 Proof. intros Hr Ha. destruct t; cbn; auto; exfalso; [eapply Hr|eapply Ha]; reflexivity. Qed.
 
+Lemma refs_lift Σ nc ni t n k : refs Σ nc ni (lift n k t) = refs Σ nc ni t.
+Proof. rewrite !refs_htest. apply htest_lift, refs_node_lift. Qed.
 Lemma refs_si Σ nc ni u t : refs Σ nc ni (subst_instance u t) = refs Σ nc ni t.
 Proof. rewrite !refs_htest. apply (htest_subst_instance _ (refs_node_si Σ nc ni)). Qed.
 Lemma refs_subst Σ nc ni t s k : forallb (refs Σ nc ni) s = true -> refs Σ nc ni t = true -> refs Σ nc ni (subst s k t) = true.
@@ -555,7 +557,7 @@ Proof.
   rewrite <- B3, Hb1 in B4. rewrite B5, B6 in B4.
   destruct (B.decl_body d6) as [b6|] eqn:Eb6; cbn in B4; [|discriminate]. injection B4 as ->.
   assert (A1 : refs Σ nI (S nI) b6 = true).
-  { refine (er_irefs _ HR _ _ _ Ei _ _ _). unfold ind_dterms. right. rewrite !in_app_iff. right. right.
+  { refine (er_irefs _ HR _ _ _ Ei _ _ _). unfold ind_dterms. right. rewrite !in_app_iff. right. right. left.
     apply in_concat. eexists. split; [apply in_map_iff; exists cd; split; [reflexivity|exact (nth_error_In _ _ Ecd)]|].
     right. apply in_app_iff. left. exact (proj2 (ctx_dterms_pos _ _ _ _ _ E6) b6 Eb6). }
   assert (HB : forall v, In v (tred_block_values (inductive_mind (ci_ind ci)) (tred_abstract_instance md) (E.ind_bodies md)) -> Q v).

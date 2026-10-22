@@ -24,6 +24,8 @@ From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp PCUICClosedTyp.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Lazy Require Import TemplateRed OriginSyntactic LazyFront LazyAstLemmas LazyReflect LazyFrontEnv LazyFrontOk LazyFrontRaw.
+From MetaRocq.SafeChecker Require TemplateConversionFoundations.
+Module TCF := TemplateConversionFoundations.TemplateConversionTranslation.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -454,6 +456,30 @@ Proof.
   - destruct (IH H) as (y & Hy & E). exists y. auto.
 Qed.
 
+(** A smashed context keeps a property of its terms closed under
+    substitution. *)
+Lemma smash_context_terms (Q : term -> Prop) (HQ : forall s k t, Forall Q s -> Q t -> Q (subst s k t)) :
+  forall Δ Γ, (forall d, In d Γ -> Q (decl_type d) /\ option_default Q (decl_body d) True) ->
+  (forall d, In d Δ -> Q (decl_type d) /\ option_default Q (decl_body d) True) ->
+  forall d, In d (smash_context Γ Δ) -> Q (decl_type d) /\ option_default Q (decl_body d) True.
+Proof.
+  induction Δ as [|d0 Δ IH]; intros Γ HΓ HΔ d Hd; cbn in Hd; [exact (HΓ d Hd)|].
+  destruct d0 as [na [b|] ty srt]; cbn in Hd.
+  - refine (IH _ _ _ d Hd); [|intros x Hx; apply HΔ; right; exact Hx].
+    destruct (HΔ _ (or_introl eq_refl)) as [_ Hb]. cbn in Hb.
+    intros x Hx. unfold subst_context in Hx. rewrite fold_context_k_alt in Hx.
+    apply In_nth_error in Hx as (k & Hk). rewrite nth_error_mapi in Hk.
+    destruct (nth_error Γ k) as [y|] eqn:Ey; cbn in Hk; [|discriminate]. injection Hk as <-.
+    destruct (HΓ y (nth_error_In _ _ Ey)) as [H1 H2]. cbn. split; [apply HQ; [constructor; [exact Hb|constructor]|exact H1]|].
+    destruct (decl_body y); cbn in *; [apply HQ; [constructor; [exact Hb|constructor]|exact H2]|exact I].
+  - refine (IH _ _ _ d Hd); [|intros x Hx; apply HΔ; right; exact Hx].
+    intros x Hx. apply in_app_iff in Hx as [Hx|[<-|[]]]; [exact (HΓ x Hx)|exact (HΔ _ (or_introl eq_refl))].
+Qed.
+
+Lemma in_projs ind npars u params sorts y : forall k, In y (projs ind npars u params sorts k) ->
+  exists k' s, y = tProj (mkProjection ind npars k') u params s (tRel 0).
+Proof. induction k as [|k IH]; cbn; [intros []|]. intros [<-|H]; [eauto|exact (IH H)]. Qed.
+
 (** ** 5. Lists and contexts *)
 
 Lemma map_split {A B} (f : A -> B) : forall l pre x post, map f l = pre ++ x :: post ->
@@ -661,6 +687,8 @@ Proof.
   destruct (tred_translated_body _ _ _ _ _ _ Hib) as [Ectors [_ Eind]].
   assert (Etype : Ast.Env.ind_type id' = trans (ind_type id)).
   { unfold trans_one_ind_body in Hib. destruct (ind_kelim id); [|discriminate]. injection Hib as <-. reflexivity. }
+  assert (Eprojs : Ast.Env.ind_projs id' = map trans_projection_body (ind_projs id)).
+  { unfold trans_one_ind_body in Hib. destruct (ind_kelim id); [|discriminate]. injection Hib as <-. reflexivity. }
   set (kn := inductive_mind ind) in *. set (nI := ilev decls kn).
   pose proof wfΣ as wfΣ'. destruct wfΣ' as [Hu Hd].
   destruct (split_decl _ _ _ Hd Hdm) as (l & ds'' & Es & Hkn & Hx & Hpre & data).
@@ -687,20 +715,27 @@ Proof.
     apply in_map_iff in Hxc as (y & <- & Hy). destruct (HΓ y Hy) as [H1 H2]. cbn in E. destruct E as [->|E]; [exact (Rpre _ H1)|].
     destruct (decl_body y) as [b|]; cbn in E, H2; [injection E as <-; exact (Rpre _ H2)|discriminate]. }
   unfold LazyFront.ind_dterms in Ht. cbn [In] in Ht. rewrite !in_app_iff in Ht.
-  destruct Ht as [[= _ <-]|[Ht|[Ht|Ht]]].
+  pose proof (wf_arities_env Hu Hpre (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) Hon) as wfA.
+  (* a constructor's type, its fields and indices *)
+  assert (Hcstr : forall cd, In cd (ind_ctors id) ->
+    htest (mnode ((kn, InductiveDecl (arities_decl md)) :: ds'')) (trans (cstr_type cd)) = true /\
+    (forall x, In x (cstr_args cd) -> htest (mnode ((kn, InductiveDecl (arities_decl md)) :: ds'')) (trans (decl_type x)) = true /\
+      option_default (fun b => htest (mnode ((kn, InductiveDecl (arities_decl md)) :: ds'')) (trans b) = true) (decl_body x) True) /\
+    (forall x, In x (cstr_indices cd) -> htest (mnode ((kn, InductiveDecl (arities_decl md)) :: ds'')) (trans x) = true)).
+  { intros cd Hcd. destruct (All2_In _ _ _ _ Hcd (onConstructors Hib0)) as [[cs Hcs]].
+    destruct (@lift_mentions cf _ wfA _ _ (on_ctype Hcs)) as [HC _]. cbn in HC.
+    pose proof HC as HC'. rewrite (cstr_eq Hcs) in HC'.
+    destruct (htest_it_mkProd _ _ _ _ HC') as [HC2 _]. destruct (htest_it_mkProd _ _ _ _ HC2) as [Hcc Hargs].
+    unfold cstr_concl in Hcc. cbn [trans] in Hcc. apply htest_mkApps_inv in Hcc. rewrite forallb_map, forallb_app in Hcc.
+    apply andb_true_iff in Hcc as [_ Hcidx]. rewrite forallb_forall in Hcidx. auto. }
+  destruct Ht as [[= _ <-]|[Ht|[Ht|[Ht|Ht]]]].
   - rewrite Etype. exact (Rpre _ HA).
   - rewrite Epar in Ht. exact (Hctx _ Hpars _ _ _ Ht).
   - rewrite Eind in Ht. exact (Hctx _ Hinds _ _ _ Ht).
   - (* a constructor *)
     apply in_concat in Ht as (ts & Hts & Ht). apply in_map_iff in Hts as (cd' & <- & Hcd').
     rewrite Ectors in Hcd'. apply in_map_iff in Hcd' as (cd & <- & Hcd).
-    destruct (All2_In _ _ _ _ Hcd (onConstructors Hib0)) as [[cs Hcs]].
-    pose proof (wf_arities_env Hu Hpre (kn_fresh _ _ _ _ _ _ data) (on_udecl_udecl _ _ _ _ _ _ data) Hon) as wfA.
-    destruct (@lift_mentions cf _ wfA _ _ (on_ctype Hcs)) as [HC _]. cbn in HC.
-    pose proof HC as HC'. rewrite (cstr_eq Hcs) in HC'.
-    destruct (htest_it_mkProd _ _ _ _ HC') as [HC2 _]. destruct (htest_it_mkProd _ _ _ _ HC2) as [Hcc Hargs].
-    unfold cstr_concl in Hcc. cbn [trans] in Hcc. apply htest_mkApps_inv in Hcc. rewrite forallb_map, forallb_app in Hcc.
-    apply andb_true_iff in Hcc as [_ Hcidx]. rewrite forallb_forall in Hcidx.
+    destruct (Hcstr cd Hcd) as (HC & Hargs & Hcidx).
     cbn [trans_constructor_body Ast.Env.cstr_type Ast.Env.cstr_args Ast.Env.cstr_indices] in Ht.
     destruct Ht as [[= _ <-]|Ht]; [apply refs_abs, Rar, HC|]. apply in_app_iff in Ht as [Ht|Ht].
     + apply in_ctx_dterms in Ht as (x & Hxc & E). unfold abstract_block_context, mapi in Hxc.
@@ -716,6 +751,28 @@ Proof.
       destruct (decl_body z) as [b|]; cbn in E, H2; [injection E as <-; apply refs_abs, Rar, H2|discriminate].
     + apply in_map_iff in Ht as (t1 & [= _ <-] & Ht). apply in_map_iff in Ht as (t2 & <- & Ht).
       apply refs_abs, Rar. apply Hcidx, Ht.
+  - (* a projection: [on_proj_type], over the record's smashed fields and parameters *)
+    apply in_map_iff in Ht as (pd' & [= _ <-] & Hpd'). rewrite Eprojs in Hpd'. apply in_map_iff in Hpd' as (pd & <- & Hpd).
+    cbn [trans_projection_body Ast.Env.proj_type]. apply In_nth_error in Hpd as (k & Hk).
+    pose proof (onProjections Hib0) as HP. revert HP Hk.
+    destruct (ind_projs id) as [|p0 ps] eqn:Ep; [intros _ Hk; destruct k; discriminate|].
+    destruct (ind_ctors id) as [|o [|o' os]] eqn:Ec; intros HP Hk; try contradiction.
+    rewrite <- Ep in Hk. pose proof (nth_error_alli Hk (on_projs _ _ _ _ _ _ HP)) as Hpk. unfold on_projection in Hpk.
+    destruct (nth_error (smash_context [] (cstr_args o ++ ind_params md)) _) as [dcl|] eqn:En; [|contradiction].
+    pose proof (on_proj_type _ _ _ _ _ _ _ Hpk) as Ept. cbn zeta in Ept. rewrite Ept.
+    rewrite TCF.trans_subst, TCF.trans_lift. apply refs_subst.
+    + apply forallb_forall. intros x Hxp. apply in_map_iff in Hxp as (y & <- & Hy).
+      destruct (in_projs _ _ _ _ _ _ _ Hy) as (k' & s' & ->). unfold refs. cbn. rewrite andb_true_r. apply Nat.ltb_lt. unfold nI. lia.
+    + rewrite refs_lift.
+      refine (proj1 (smash_context_terms (fun t => refs decls nI (S nI) (trans t)) _ _ [] _ _ dcl (nth_error_In _ _ En))).
+      * intros s0 k0 t0 Hs Ht0. rewrite TCF.trans_subst. apply refs_subst; [|exact Ht0].
+        apply forallb_forall. intros x Hxp. apply in_map_iff in Hxp as (y & <- & Hy). rewrite Forall_forall in Hs. exact (Hs y Hy).
+      * intros ? [].
+      * intros x Hxp. apply in_app_iff in Hxp as [Hxp|Hxp].
+        -- destruct (Hcstr o (or_introl eq_refl)) as (_ & Hargs & _). destruct (Hargs x Hxp) as [H1 H2].
+          split; [exact (Rar _ H1)|]. destruct (decl_body x); cbn in *; [exact (Rar _ H2)|exact I].
+        -- destruct (Hpars x Hxp) as [H1 H2].
+          split; [exact (Rpre _ H1)|]. destruct (decl_body x); cbn in *; [exact (Rpre _ H2)|exact I].
 Qed.
 
 (** ** R2 *)

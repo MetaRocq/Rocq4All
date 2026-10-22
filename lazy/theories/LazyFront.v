@@ -611,8 +611,7 @@ Definition atom_body (Σ : E.global_declarations) (Γ : E.context) (a : latom) :
     atoms (a declared type is closed; the goal's context is not its
     context) and declined leaves (a declared type is never translated to
     code: a declined construct only makes [inject] decline that type at
-    run time, as before).  Projection types are not loaded (see
-    WP-FFix.md: [inject] on them remains the LIMIT it was). *)
+    run time, as before). *)
 
 (** The terms of a context, each with its depth: a declaration under
     the declarations after it in the list, above [np] binders. *)
@@ -627,14 +626,16 @@ Fixpoint ctx_dterms (np : nat) (ctx : E.context) : list (nat * T.term) :=
 (** The terms of one inductive body of a block: its arity, the block's
     parameters, its indices (under the parameters), per constructor its
     type (under the block's arities), fields (under the arities and the
-    parameters) and indices (under the fields). *)
+    parameters) and indices (under the fields), per projection its type
+    (under the parameters and the record). *)
 Definition ind_dterms (md : E.mutual_inductive_body) (id : E.one_inductive_body) : list (nat * T.term) :=
   let nb := #|md.(E.ind_bodies)| in
   let np := #|md.(E.ind_params)| in
   (0, id.(E.ind_type)) :: ctx_dterms 0 md.(E.ind_params) ++ ctx_dterms np id.(E.ind_indices) ++
   concat (map (fun cd =>
      (nb, cd.(E.cstr_type)) :: ctx_dterms (nb + np) cd.(E.cstr_args) ++
-     map (fun t => (nb + np + #|cd.(E.cstr_args)|, t)) cd.(E.cstr_indices)) id.(E.ind_ctors)).
+     map (fun t => (nb + np + #|cd.(E.cstr_args)|, t)) cd.(E.cstr_indices)) id.(E.ind_ctors)) ++
+  map (fun pd => (S md.(E.ind_npars), pd.(E.proj_type))) id.(E.ind_projs).
 
 (** The block's inductives at the instance (the telescopes substitute
     them, [template_inductive_subst]). *)
