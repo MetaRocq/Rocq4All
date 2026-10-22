@@ -58,6 +58,12 @@
       [byte] (as [char]) and of the primitive integers, floats and strings,
       and the shell [main.ml], which converts OCaml strings to bytestrings.
 
+    The shell also sets the OCaml GC policy before the run (WP-KP item 0):
+    Rocq's own ([sysinit/coqinit.ml]: a 32 Mword minor heap, space_overhead
+    120; kept as the runtime's if [OCAMLRUNPARAM] is set), the same for every
+    engine.  It is a runtime setting only: no value the extracted code
+    computes depends on it, and it adds nothing to the trusted base.
+
     The other entry points have no theorem and cannot accept: [reprint]
     prints a file back in its dialect ([ImportUnified.reprint]),
     [detect_dialect] serves the shell's [--rocq]/[--lean], and
