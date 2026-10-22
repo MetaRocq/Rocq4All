@@ -4,24 +4,30 @@ open ILLazyMachine
 open ILMachine
 open ILRed
 
-(** val unf :
-    flags -> flags -> mreadings -> (int -> il) -> int -> gtab -> tvalue ->
-    tvalue option **)
+(** val bget : gtab -> int -> tvalue **)
 
-let rec unf f f' mr gcode n g = function
+let bget bt g =
+  match gget bt g with
+  | Some s -> force_val s
+  | None -> Tbot
+
+(** val unf :
+    flags -> flags -> mreadings -> gtab -> int -> gtab -> tvalue -> tvalue
+    option **)
+
+let rec unf f f' mr bt n g = function
 | Tthunk (_, th) -> Some (Lazy.force th)
 | Taccu (t, args) ->
   (match t with
    | TAid g0 ->
      if f.f_delta g0
-     then Some
-            (force_val (apply f' mr n g (whnf f' mr n g (gcode g0) []) args))
+     then Some (force_val (apply f' mr n g (bget bt g0) args))
      else None
    | TAfix (r, t0) ->
      (match t0 with
       | Tpap (fn, pre, b) ->
         if b
-        then (match unf f f' mr gcode n g r with
+        then (match unf f f' mr bt n g r with
               | Some r' ->
                 if is_bot r'
                 then Some Tbot
@@ -31,7 +37,7 @@ let rec unf f f' mr gcode n g = function
         else None
       | _ -> None)
    | TAproj (p, sc) ->
-     (match unf f f' mr gcode n g sc with
+     (match unf f f' mr bt n g sc with
       | Some sc' ->
         if is_bot sc'
         then Some Tbot
@@ -40,7 +46,7 @@ let rec unf f f' mr gcode n g = function
                  (eval f' mr n g (Iproj (p, (Irel 0))) (sc' :: []) args))
       | None -> None)
    | TAswitch (ci, pars, pr, sc, brs, env) ->
-     (match unf f f' mr gcode n g sc with
+     (match unf f f' mr bt n g sc with
       | Some sc' ->
         if is_bot sc'
         then Some Tbot

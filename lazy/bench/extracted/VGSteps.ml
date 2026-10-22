@@ -30,7 +30,7 @@ let case_code = function
 
 let plug_frame n p fr h =
   match fr with
-  | FApp args -> apply (vF p) p.vp_P.lp_mr n (vlink (vF p) n p.vp_P) h args
+  | FApp args -> apply (vF p) p.vp_P.lp_mr n p.vp_G h args
   | FCase (_, _, _, _, _, pred, _) ->
     (match case_code pred with
      | Some p0 ->
@@ -40,16 +40,15 @@ let plug_frame n p fr h =
        let (ci, pars) = p3 in
        (match trbws rho with
         | Some es ->
-          whnf (vF p) p.vp_P.lp_mr n (vlink (vF p) n p.vp_P)
+          whnf (vF p) p.vp_P.lp_mr n p.vp_G
             (dsubst es 0 (Icase (ci, pars, pr, (Irel (length rho)), brs)))
             (h :: [])
         | None -> Tbot)
      | None -> Tbot)
   | FProj p0 ->
-    whnf (vF p) p.vp_P.lp_mr n (vlink (vF p) n p.vp_P) (Iproj
-      ((p.vp_P.lp_tb.tb_proj p0), (Irel 0))) (h :: [])
-  | FFix fp ->
-    apply (vF p) p.vp_P.lp_mr n (vlink (vF p) n p.vp_P) fp (h :: [])
+    whnf (vF p) p.vp_P.lp_mr n p.vp_G (Iproj ((p.vp_P.lp_tb.tb_proj p0),
+      (Irel 0))) (h :: [])
+  | FFix fp -> apply (vF p) p.vp_P.lp_mr n p.vp_G fp (h :: [])
 
 (** val vplug :
     int -> vprog -> tvalue vframe list -> tvalue -> tvalue option **)

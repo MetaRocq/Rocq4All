@@ -186,3 +186,129 @@ module LazyOnValueOps :
 
   val decode : LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option
  end
+
+module LazyOffLoopValueOps :
+ sig
+  type prog = vprog
+
+  type value = tvalue
+
+  val load :
+    int -> E.global_declarations -> E.context -> T.term list ->
+    (LazyValueOps.prog * LazyValueOps.value list) option
+
+  val inject :
+    LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+    LazyValueOps.value option
+
+  val fresh : LazyValueOps.prog -> int -> LazyValueOps.value
+
+  val whnf :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    option
+
+  val apply :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value list
+    -> LazyValueOps.value option
+
+  val unfold1 : int -> prog -> value -> value option option
+
+  val view :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    vhead * LazyValueOps.value vframe list
+
+  val head : LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+
+  val plug :
+    int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+    LazyValueOps.value -> LazyValueOps.value option
+
+  val fast :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool
+
+  val decode : LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option
+ end
+
+module LazyOffZValueOps :
+ sig
+  type prog = vprog
+
+  type value = tvalue
+
+  val load :
+    int -> E.global_declarations -> E.context -> T.term list ->
+    (LazyValueOps.prog * LazyValueOps.value list) option
+
+  val inject :
+    LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+    LazyValueOps.value option
+
+  val fresh : LazyValueOps.prog -> int -> LazyValueOps.value
+
+  val whnf :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    option
+
+  val apply :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value list
+    -> LazyValueOps.value option
+
+  val unfold1 : int -> prog -> value -> value option option
+
+  val view :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    vhead * LazyValueOps.value vframe list
+
+  val head : LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+
+  val plug :
+    int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+    LazyValueOps.value -> LazyValueOps.value option
+
+  val fast :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool
+
+  val decode : LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option
+ end
+
+module LazyOnLoopValueOps :
+ sig
+  type prog = vprog
+
+  type value = tvalue
+
+  val load :
+    int -> E.global_declarations -> E.context -> T.term list ->
+    (LazyValueOps.prog * LazyValueOps.value list) option
+
+  val inject :
+    LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+    LazyValueOps.value option
+
+  val fresh : LazyValueOps.prog -> int -> LazyValueOps.value
+
+  val whnf :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    option
+
+  val apply :
+    int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value list
+    -> LazyValueOps.value option
+
+  val unfold1 : int -> prog -> value -> value option option
+
+  val view :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+    vhead * LazyValueOps.value vframe list
+
+  val head : LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+
+  val plug :
+    int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+    LazyValueOps.value -> LazyValueOps.value option
+
+  val fast :
+    LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool
+
+  val decode : LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option
+ end

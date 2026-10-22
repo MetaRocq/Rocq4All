@@ -10,16 +10,17 @@ open Universes0
 open ValueDepth
 open ValueOrigin
 
-type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
-               vp_ctx : Env.context; vp_fuel : int; vp_goal : term }
-
 val goal_of : term list -> term
 
 val vcode : lazy_prog -> Env.global_declarations -> term -> il
 
 val vlink : int -> lazy_prog -> gtab
 
-val vthunk : int -> lazy_prog -> il -> tvalue
+type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
+               vp_ctx : Env.context; vp_fuel : int; vp_goal : term;
+               vp_G : gtab }
+
+val vsthunk : vprog -> il -> tvalue
 
 val vload :
   int -> Env.global_declarations -> Env.context -> term list ->

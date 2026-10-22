@@ -4,15 +4,16 @@ open LazyFront
 open LazyReadback
 open VGInstance
 open ValueCofix
+open ValueWhnf
 
 (** val vthunkc : vprog -> il -> tvalue **)
 
-let vthunkc p c =
-  vthunk (vF p) p.vp_fuel p.vp_P c
+let vthunkc =
+  vsthunk
 
-(** val vstep : vprog -> tvalue -> tvalue option option **)
+(** val vstep_rb : vprog -> tvalue -> tvalue option option **)
 
-let vstep p w =
+let vstep_rb p w =
   match trbw w with
   | Some x ->
     (match credex p.vp_P.lp_tb p.vp_P.lp_ng x with
@@ -21,6 +22,13 @@ let vstep p w =
        if is_bot w' then None else Some (Some w')
      | None -> Some None)
   | None -> Some None
+
+(** val vstep : vprog -> tvalue -> tvalue option option **)
+
+let vstep p w =
+  if vcofix_possible p.vp_P.lp_tb p.vp_P.lp_ng w
+  then vstep_rb p w
+  else Some None
 
 (** val vloop : int -> vprog -> tvalue -> tvalue option **)
 

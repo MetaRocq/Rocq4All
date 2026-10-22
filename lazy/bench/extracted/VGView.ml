@@ -30,7 +30,7 @@ let rec lams k b =
 let vsusp p c env =
   Tthunk (((None, c), env),
     ((fun f -> lazy (f ())) (fun _ ->
-      whnf (vF p) p.vp_P.lp_mr p.vp_fuel (vlink (vF p) p.vp_fuel p.vp_P) c env)))
+      whnf (vF p) p.vp_P.lp_mr p.vp_fuel p.vp_G c env)))
 
 (** val vclos : vprog -> int -> il -> tvalue list -> tvalue **)
 

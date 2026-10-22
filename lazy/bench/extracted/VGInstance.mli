@@ -11,9 +11,11 @@ open Universes0
 open ValueDepth
 open ValueOrigin
 
+val vlink : flags -> int -> lazy_prog -> gtab
+
 type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
                vp_ctx : Env.context; vp_fuel : int; vp_goal : term;
-               vp_delta : bool }
+               vp_delta : bool; vp_Gon : gtab; vp_G : gtab }
 
 val vF : vprog -> flags
 
@@ -21,9 +23,7 @@ val goal_of : term list -> term
 
 val vcode : lazy_prog -> Env.global_declarations -> term -> il
 
-val vlink : flags -> int -> lazy_prog -> gtab
-
-val vthunk : flags -> int -> lazy_prog -> il -> tvalue
+val vsthunk : vprog -> il -> tvalue
 
 val vload :
   bool -> int -> Env.global_declarations -> Env.context -> term list ->

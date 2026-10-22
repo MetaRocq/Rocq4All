@@ -691,6 +691,37 @@ val vunfold_on : int -> vprog -> tvalue -> tvalue option
 
 val vunfold_all : int -> vprog -> tvalue -> tvalue option
 
+val vloop_cont :
+  (int -> vprog -> tvalue -> tvalue option) -> int -> vprog -> tvalue ->
+  tvalue
+
+val vloop_with :
+  (int -> vprog -> tvalue -> tvalue option) -> int -> vprog -> tvalue ->
+  tvalue option
+
+val vunfold_off_loop : int -> vprog -> tvalue -> tvalue option
+
+val vunfold_on_loop : int -> vprog -> tvalue -> tvalue option
+
+type zfr =
+| ZSw of cinfo * il list * il * ((aname * il option) list * il) list
+   * tvalue list * tvalue list
+| ZProj of int * tvalue list
+| ZFix of (((aname * il) * int) * il) list * tvalue list * int * tvalue list
+   * tvalue list
+
+val zrerun : int -> vprog -> zfr -> tvalue -> tvalue
+
+val vzloop :
+  int -> vprog -> ((zfr * tvalue) * bool) list -> tvalue -> bool -> bool ->
+  tvalue option
+
+val vzpop :
+  int -> vprog -> ((zfr * tvalue) * bool) list -> tvalue -> bool -> bool ->
+  tvalue option
+
+val vunfold_offz : int -> vprog -> tvalue -> tvalue option
+
 val vwhnf : bool -> int -> vprog -> tvalue -> tvalue option
 
 type vhd =

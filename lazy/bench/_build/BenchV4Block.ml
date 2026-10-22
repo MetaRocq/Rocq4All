@@ -7024,6 +7024,12 @@ module VE = Block(EagerValueOps)
 
 module VO = Block(LazyOnValueOps)
 
+module VOL = Block(LazyOffLoopValueOps)
+
+module VOZ = Block(LazyOffZValueOps)
+
+module VNL = Block(LazyOnLoopValueOps)
+
 (** val v4_kernel_oracle :
     (kername, int) sum -> (kername, int) sum -> bool **)
 

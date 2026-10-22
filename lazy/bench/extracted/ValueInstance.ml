@@ -10,9 +10,6 @@ open Universes0
 open ValueDepth
 open ValueOrigin
 
-type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
-               vp_ctx : Env.context; vp_fuel : int; vp_goal : term }
-
 (** val goal_of : term list -> term **)
 
 let goal_of ts = match ts with
@@ -30,11 +27,16 @@ let vcode p d t =
 let vlink n p =
   tlink p.lp_F p.lp_mr p.lp_gcode p.lp_ng n
 
-(** val vthunk : int -> lazy_prog -> il -> tvalue **)
+type vprog = { vp_P : lazy_prog; vp_decls : Env.global_declarations;
+               vp_ctx : Env.context; vp_fuel : int; vp_goal : term;
+               vp_G : gtab }
 
-let vthunk n p c =
+(** val vsthunk : vprog -> il -> tvalue **)
+
+let vsthunk p c =
   Tthunk (((None, c), []),
-    ((fun f -> lazy (f ())) (fun _ -> whnf p.lp_F p.lp_mr n (vlink n p) c [])))
+    ((fun f -> lazy (f ())) (fun _ ->
+      whnf p.vp_P.lp_F p.vp_P.lp_mr p.vp_fuel p.vp_G c [])))
 
 (** val vload :
     int -> Env.global_declarations -> Env.context -> term list ->
@@ -42,9 +44,11 @@ let vthunk n p c =
 
 let vload n d _UU0393_ ts =
   match reduce_front n (Obj.magic d) _UU0393_ (Obj.magic goal_of ts) with
-  | Some p ->
-    Some ({ vp_P = p; vp_decls = d; vp_ctx = _UU0393_; vp_fuel = n; vp_goal =
-      (goal_of ts) }, (map (fun t -> vthunk n p (vcode p d t)) ts))
+  | Some p0 ->
+    let p = { vp_P = p0; vp_decls = d; vp_ctx = _UU0393_; vp_fuel = n;
+      vp_goal = (goal_of ts); vp_G = (vlink n p0) }
+    in
+    Some (p, (map (fun t -> vsthunk p (vcode p0 d t)) ts))
   | None -> None
 
 (** val vtbd : vprog -> int -> tables **)
