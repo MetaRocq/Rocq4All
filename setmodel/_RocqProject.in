@@ -29,3 +29,6 @@ theories/ModelGlobal.v
 theories/ModelRelBlock.v
 theories/ModelBlocks.v
 theories/Consistency.v
+theories/SupportedDec.v
+theories/CheckerConsistencySpec.v
+theories/CheckerConsistency.v
