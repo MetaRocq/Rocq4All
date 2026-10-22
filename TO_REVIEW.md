@@ -655,8 +655,13 @@ may differ from the old one up to universes. The order uses derivations only.
    the typed telescope walk `cumul_η_record` needs from the pointwise
    conversions, one field at a time (each field's two types are convertible
    by substitution congruence of the prefix), and anything else is the
-   neutral comparison. The record `untyped_step_obligations` keeps only the
-   irrelevance verdict on two sorts open. The convertibility premise on the operand
+   neutral comparison. The irrelevance verdict on two sorts is absurd
+   (`irrelevant_sort_absurd`: a term typed at a sort has `super s` for the
+   sort of its type, never `SProp`). `untyped_sound_from_steps` assembles
+   the theorem from what is still assumed: `untyped_local_obligations` (the
+   shared weak head, type and sort inference requests) and
+   `untyped_neutral_obligations` (global applications, matches and
+   fixpoints, the heads that need a telescope walk). The convertibility premise on the operand
    types is `comparable_types`: convertible at some sort, or both operands
    are sorts (needed for the domains of products, whose sorts may differ).
    The remaining obligations are the open work of this step: whnf and
