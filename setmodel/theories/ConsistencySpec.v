@@ -314,23 +314,16 @@ Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
                            cdecl.(cstr_args)) idecl.(ind_ctors))
     mdecl.(ind_bodies).
 
-(** The type [forall Δ, I pars idx] of a recursive argument of a constructor
-    of a block in [Type] (strict positivity says that its domains and
-    indices do not mention the block, and that [pars] may be anything
-    block-free: non-uniform parameters are allowed).  The one conjunct:
-    [Δ] has no [let]. *)
-Fixpoint rec_concl_ok (t : term) : bool :=
-  match t with
-  | tProd _ _ _ _ B => rec_concl_ok B
-  | tInd _ _ _ => true
-  | _ => false
-  end.
-
 (** The arguments [T] of a constructor of a block [kn] in [Type], outermost
     first, [recs] the de Bruijn indices of the recursive arguments among
-    those: an argument that mentions the block is recursive, of the shape
-    above, and no later argument mentions it (this excludes arguments
-    depending on an earlier recursive argument). *)
+    those: an argument that mentions the block is recursive, and no later
+    argument mentions it (this excludes arguments depending on an earlier
+    recursive argument).  A recursive argument's type is [forall Δ, I pars
+    idx] with [I] one of the block's types: strict positivity says that the
+    domains of [Δ] and [idx] do not mention the block, [plain_decl] that it
+    is a chain of products ending in an inductive type (so [Δ] has no
+    [let]).  The parameters [pars] may be anything block-free:
+    non-uniform parameters are allowed. *)
 Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
   match T with
   | [] => true
@@ -341,7 +334,6 @@ Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : 
                  | None => negb (no_ind_occ kn d.(decl_type))
                  | Some _ => false
                  end in
-    (negb isrec || rec_concl_ok d.(decl_type)) &&
     rec_args_ok kn (if isrec then 0 :: map S recs else map S recs) T
   end.
 
