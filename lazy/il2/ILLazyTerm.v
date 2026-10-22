@@ -1694,10 +1694,10 @@ Proof.
     { intros n M _ _. constructor. }
     set (esB := if tpars_closed t (mr_arity mr r) then [] else es).
     assert (HparsI : forall p, In p (tblock_pars (mr_npars mr r) t) -> In p (spine_args t))
-      by (intros p Hp; eapply firstn_In'; exact Hp).
+      by (intros p Hp; rewrite tblock_pars_eq in Hp; eapply firstn_In'; exact Hp).
     assert (Hpc : tpars_closed t (mr_arity mr r) = true -> forall p, In p (tblock_pars (mr_npars mr r) t) -> iclosed 0 p = true).
     { intros Hc p Hp. pose proof (tpars_closed_spec t (mr_arity mr r) Hc) as H. rewrite forallb_forall in H. apply H.
-      unfold tblock_pars in Hp. unfold spine_args. replace (spine_len t - mr_arity mr r) with (mr_npars mr r) by lia. exact Hp. }
+      rewrite tblock_pars_eq in Hp. unfold spine_args. replace (spine_len t - mr_arity mr r) with (mr_npars mr r) by lia. exact Hp. }
     destruct (mkthunks_ok k (tblock_pars (mr_npars mr r) t) (fun n M => tblock_env t (mr_arity mr r) (E (S (S n)) M)) M0 esB)
       as [hB HhB].
     + apply Forall_forall. intros p Hp. destruct (spine_arg_facts t p (HparsI p Hp)) as (_ & _ & Hap & Hcp & Hxp).

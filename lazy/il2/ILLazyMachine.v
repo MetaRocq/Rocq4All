@@ -138,8 +138,16 @@ Fixpoint tnest_body (t : il) : il := match t with Ilam _ _ b => tnest_body b | _
 (** The head of an application spine ([fst (spine t)], no list built). *)
 Fixpoint app_head (t : il) : il := match t with Iapp f _ => app_head f | _ => t end.
 
-(** A block's ghost parameters: the first [np] arguments of its spine. *)
-Definition tblock_pars (np : nat) (t : il) : list il := firstn np (snd (spine t)).
+(** A block's ghost parameters: the first [np] arguments of its spine.
+    WP-KP item 3a: no spine walk when there are none ([np = 0], every
+    constructor of a parameterless inductive: the kernel's [FConstruct]
+    carries its arguments as an array and walks nothing); [tblock_pars_eq]
+    is the old definition. *)
+Definition tblock_pars (np : nat) (t : il) : list il :=
+  match np with O => nil | _ => firstn np (snd (spine t)) end.
+
+Lemma tblock_pars_eq np t : tblock_pars np t = firstn np (snd (spine t)).
+Proof. destruct np; reflexivity. Qed.
 
 (** The number of arguments of a spine ([length (snd (spine t))], no list
     built). *)
