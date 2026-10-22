@@ -129,4 +129,5 @@ theories/ValueDriverCompleteC3.v
 theories/ValueDriverComplete.v
 theories/ValueDriverEager.v
 theories/ValueDriverLazy.v
+theories/ValueElaboration.v
 theories/ValueEngineView.v
