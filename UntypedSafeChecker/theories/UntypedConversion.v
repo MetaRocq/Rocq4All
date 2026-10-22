@@ -178,11 +178,8 @@ Definition neutral_step Γ t u : action bool :=
 
 (** Irrelevance before descent, then weak head normal forms compared by their
     heads; function eta is syntactic and record eta goes through projections. *)
-Definition conv_step Γ t u : action bool :=
- if template_partial_shortcut t u then pure (Some true) else
- bind (is_proof Γ t) (fun proof => if proof then pure (Some true) else
- bind (whnf Γ t) (fun t' => bind (whnf Γ u) (fun u' =>
- if template_partial_shortcut t' u' then pure (Some true) else
+(** Comparison of two weak head normal forms. *)
+Definition head_step Γ t' u' : action bool :=
  match t',u' with
  | T.tSort a,T.tSort b => pure (universes.(template_sort_compare) a b)
  | T.tProd na A B,T.tProd nb A' B' =>
@@ -199,7 +196,13 @@ Definition conv_step Γ t u : action bool :=
    | Some projections => all_conv Γ (projections [] t') (projections [] u')
    | None => neutral Γ t' u'
    end)
- end))).
+ end.
+
+Definition conv_step Γ t u : action bool :=
+ if template_partial_shortcut t u then pure (Some true) else
+ bind (is_proof Γ t) (fun proof => if proof then pure (Some true) else
+ bind (whnf Γ t) (fun t' => bind (whnf Γ u) (fun u' =>
+ if template_partial_shortcut t' u' then pure (Some true) else head_step Γ t' u'))).
 
 Definition step (q : untyped_request) :
  orec untyped_request untyped_response (untyped_response q) :=
