@@ -619,11 +619,6 @@ Proof.
   exact (h e s hs ha).
 Qed.
 
-Lemma no_axioms_tail univs retro kn d rest :
-  no_axioms (mk_global_env univs ((kn, d) :: rest) retro) ->
-  no_axioms (mk_global_env univs rest retro).
-Proof. intros h. now inversion h. Qed.
-
 Lemma declared_minductive_cons_inv univs retro kn d rest c m :
   fresh_global kn rest ->
   declared_minductive (mk_global_env univs ((kn, d) :: rest) retro) c m ->
@@ -732,17 +727,20 @@ Record block_ok {cf : checker_flags} (Σr : global_env) (kn : kername)
 }.
 
 (** What a declaration, checked against the environment before it, provides:
-    a definition's body inhabits its type, an inductive block is supported
-    and satisfies [block_ok]. *)
+    a definition's body inhabits its type, an axiom's type contains [∅] (it
+    is a true proposition), an inductive block is supported and satisfies
+    [block_ok]. *)
 Definition decl_ok {cf : checker_flags} (Σr : global_env) (kn : kername) (d : global_decl) : Type :=
   match d with
   | ConstantDecl cb =>
     on_udecl Σr.(universes) cb.(cst_universes) ×
-    ∑ b, (cb.(cst_body) = Some b) ×
-      wfm (declared_name Σr) 0 cb.(cst_type) × wfm (declared_name Σr) 0 b ×
-      Box (forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
-             interp (genv_of Σr.(declarations)) v (fun _ => ∅) b ∈
-             interp (genv_of Σr.(declarations)) v (fun _ => ∅) cb.(cst_type))
+    wfm (declared_name Σr) 0 cb.(cst_type) ×
+    (forall b, cb.(cst_body) = Some b -> wfm (declared_name Σr) 0 b) ×
+    Box (forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
+           match cb.(cst_body) with
+           | Some b => interp (genv_of Σr.(declarations)) v (fun _ => ∅) b
+           | None => ∅
+           end ∈ interp (genv_of Σr.(declarations)) v (fun _ => ∅) cb.(cst_type))
   | InductiveDecl mdecl => supported_decl kn mdecl × block_ok Σr kn mdecl
   end.
 
@@ -1071,7 +1069,7 @@ Lemma rec_block_lets kn m i idecl : prop_block kn m \/ rel_block kn m ->
 Proof.
   intros [h|h] hn; eapply Forall_forall in h; try exact (nth_error_In _ _ hn).
   - exact (proj2 h).
-  - eapply Forall_impl; [exact (proj2 (proj2 h))|]. intros cdecl [hl _]. exact hl.
+  - eapply Forall_impl; [exact (proj2 h)|]. intros cdecl [hl _]. exact hl.
 Qed.
 
 Lemma prop_block_body kn m i idecl : prop_block kn m ->
@@ -1436,17 +1434,16 @@ Proof.
   constructor.
   - intros c cb hc.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
-    + destruct hdecl as [_ [b [hb [hwty [hwb _]]]]].
+    + destruct hdecl as [_ [hwty [hwb _]]].
       split; [exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwty)|].
-      intros b' e. rw hb in e. injection e as <-.
-      exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) hwb).
+      intros b e. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (hwb b e)).
     + destruct (em_wfm _ IH c cb hc') as [h1 h2]. split.
       * exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) h1).
       * intros b hb. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b hb)).
   - intros φ c cb u v γ hc hcu hv. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
-    + destruct hdecl as [hud [b [hb [hwty [_ [hsem]]]]]].
-      rw genv_of_head hb.
+    + destruct hdecl as [hud [hwty [_ [hsem]]]].
+      rw genv_of_head.
       have hv' := instance_valuation_satisfies (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro)
                     Σ0 φ (cst_universes cb) u v wf0 e0 hud hcu hv.
       refine (transpS (fun X => _ ∈ X) _ (hsem _ hv')).
@@ -1462,11 +1459,11 @@ Proof.
       exact (sym (interp_genv_fresh univs retro kn d rest _ γ 0 _ hfresh hwty)).
   - intros c cb b u v γ hc hb. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
-    + destruct hdecl as [_ [b' [hb' [_ [hwb _]]]]]. rw hb in hb'. injection hb' as <-.
+    + destruct hdecl as [_ [_ [hwb _]]]. have hwb' := hwb b hb.
       rw genv_of_head hb.
       refine (trans _ (sym (interp_subst_instance _ _ _ _ _ (genv_of_ok _)))).
-      refine (trans _ (sym (interp_genv_fresh univs retro kn _ rest _ γ 0 _ hfresh hwb))).
-      apply (interp_closed _ _ 0 _ _ _ _ hwb). intros n hn. lia.
+      refine (trans _ (sym (interp_genv_fresh univs retro kn _ rest _ γ 0 _ hfresh hwb'))).
+      apply (interp_closed _ _ 0 _ _ _ _ hwb'). intros n hn. lia.
     + destruct (em_body _ IH c cb b u v γ hc' hb) as [h].
       rw genv_of_fresh; [exact hne|].
       destruct (em_wfm _ IH c cb hc') as [_ hwb].

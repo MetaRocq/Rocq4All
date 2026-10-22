@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICReflect PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp ModelSound ModelRecursive
   ModelW ModelRel ModelGlobal ConsistencySpec.
 
 (** * The values of a recursive block in [Type] form small sets
@@ -12,11 +12,13 @@ From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp M
     A value of a recursive block in [Type] is a tree: a constructor, the
     values of its arguments that are not recursive, and for each recursive
     argument, a family of values of the block indexed by the tuples of its
-    domains.  When no argument depends on a recursive one and the
-    parameters are uniform, the constructor and the arguments that are not
-    recursive range over a small set that does not depend on the block, and
-    so do the tuples: [ModelW] then bounds the block's values by a small
-    set.  The small sets come from the typing of the constructors'
+    domains, at parameters computed from the tuple.  When no argument
+    depends on a recursive one, the constructor and the arguments that are
+    not recursive range, at given parameters, over a small set that does
+    not depend on the block, and so do the tuples.  The parameters of a node
+    are determined by the path of these small choices from the root, so
+    [ModelW] bounds the block's values by a small family indexed by the
+    paths.  The small sets come from the typing of the constructors'
     arguments, read in the arities with the block's types made trivial. *)
 
 Module ModelRelBlock (Import Z : IZFU).
@@ -50,10 +52,11 @@ Qed.
 
 (** ** What positivity adds to the shape of a recursive argument
 
-    The review surface only asks a recursive argument's type for the
-    restrictions positivity does not imply.  The model reads it with the
-    rest: domains and indices free of the block, and a conclusion that is
-    one of the block's types at its own instance. *)
+    The review surface only asks a recursive argument's type to be a chain
+    of products ending in an inductive type ([plain_tel]), the restriction
+    positivity does not imply.  The model reads it with the rest: domains
+    and indices free of the block, and a conclusion that is one of the
+    block's types at its own instance. *)
 
 Fixpoint pos_shape (kn : kername) (nb : nat) (u0 : Instance.t) (t : term) : bool :=
   match t with
@@ -63,17 +66,16 @@ Fixpoint pos_shape (kn : kername) (nb : nat) (u0 : Instance.t) (t : term) : bool
   | _ => false
   end.
 
-Fixpoint rec_concl_strong (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+Fixpoint rec_concl_strong (kn : kername) (mdecl : mutual_inductive_body) (t : term) : bool :=
   match t with
-  | tProd _ _ _ A B => no_ind_occ kn A && rec_concl_strong kn mdecl (S k) B
+  | tProd _ _ _ A B => no_ind_occ kn A && rec_concl_strong kn mdecl B
   | tInd ind u l =>
     (ind.(inductive_mind) == kn) && (ind.(inductive_ind) <? #|mdecl.(ind_bodies)|) &&
-    (u == abstract_ind_instance mdecl) && forallb (no_ind_occ kn) l &&
-    (firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k)
+    (u == abstract_ind_instance mdecl) && forallb (no_ind_occ kn) l
   | _ => false
   end.
 
-Fixpoint rec_args_strong (kn : kername) (mdecl : mutual_inductive_body) (recs : list nat) (k : nat)
+Fixpoint rec_args_strong (kn : kername) (mdecl : mutual_inductive_body) (recs : list nat)
     (T : list context_decl) : bool :=
   match T with
   | [] => true
@@ -84,31 +86,31 @@ Fixpoint rec_args_strong (kn : kername) (mdecl : mutual_inductive_body) (recs : 
                  | None => negb (no_ind_occ kn d.(decl_type))
                  | Some _ => false
                  end in
-    (negb isrec || rec_concl_strong kn mdecl k d.(decl_type)) &&
-    rec_args_strong kn mdecl (if isrec then 0 :: map S recs else map S recs) (S k) T
+    (negb isrec || rec_concl_strong kn mdecl d.(decl_type)) &&
+    rec_args_strong kn mdecl (if isrec then 0 :: map S recs else map S recs) T
   end.
 
-Lemma rec_concl_strong_of kn mdecl k t :
-  rec_concl_ok kn mdecl k t -> pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t ->
-  rec_concl_strong kn mdecl k t.
+Lemma rec_concl_strong_of kn mdecl t :
+  pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t ->
+  rec_concl_strong kn mdecl t.
 Proof.
-  induction t in k |- *; cbn; try discriminate.
-  - intros h1 h2. apply andb_prop in h2 as [h2 h2'].
+  induction t; cbn; try discriminate.
+  - intros h2. apply andb_prop in h2 as [h2 h2'].
     rw h2 /=. now apply IHt2.
-  - intros h1 h2. rw h2 h1. reflexivity.
+  - intros h2. exact h2.
 Qed.
 
-Lemma rec_args_strong_of kn mdecl recs k T :
-  rec_args_ok kn mdecl recs k T ->
+Lemma rec_args_strong_of kn mdecl recs T :
+  rec_args_ok kn recs T ->
   (forall q d, nth_error T q = Some d -> d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
      pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) d.(decl_type)) ->
-  rec_args_strong kn mdecl recs k T.
+  rec_args_strong kn mdecl recs T.
 Proof.
-  induction T as [|d T IH] in recs, k |- *; cbn; [reflexivity|]. intros h hp.
-  apply andb_prop in h as [h1 h]. apply andb_prop in h as [h2 h3].
+  induction T as [|d T IH] in recs |- *; cbn; [reflexivity|]. intros h hp.
+  apply andb_prop in h as [h1 h3].
   rw h1 /=. apply andb_true_intro. split.
-  - destruct (decl_body d) eqn:hb; [exact h2|]. destruct (no_ind_occ kn (decl_type d)) eqn:hno; [reflexivity|].
-    cbn in h2 |- *. exact (rec_concl_strong_of _ _ _ _ h2 (hp 0 d eq_refl hb hno)).
+  - destruct (decl_body d) eqn:hb; [reflexivity|]. destruct (no_ind_occ kn (decl_type d)) eqn:hno; [reflexivity|].
+    cbn. exact (rec_concl_strong_of _ _ _ (hp 0 d eq_refl hb hno)).
   - apply IH; [exact h3|]. intros q d' hq. exact (hp (S q) d' hq).
 Qed.
 
@@ -120,8 +122,8 @@ Fixpoint pshape (t : term) : bool :=
   | _ => false
   end.
 
-Lemma rec_concl_pshape kn mdecl k t : rec_concl_ok kn mdecl k t -> pshape t.
-Proof. induction t in k |- *; cbn; try discriminate; [|reflexivity]. intros h. rtoProp. eauto. Qed.
+Lemma prod_ind_pshape t : prod_ind_shape t -> pshape t.
+Proof. induction t; cbn; try discriminate; [|reflexivity]. exact IHt2. Qed.
 
 Lemma no_ind_occ_subst_rev kn s k t : no_ind_occ kn (subst s k t) -> no_ind_occ kn t.
 Proof.
@@ -193,28 +195,25 @@ Proof. induction 1 as [t|s k t t' _ IH]; intros h; [exact h|]. exact (no_ind_occ
 Lemma pshape_substs t t' : substs_of t t' -> pshape t -> pshape t'.
 Proof. induction 1 as [t|s k t t' _ IH]; intros h; [exact h|]. exact (IH (pshape_subst _ _ _ h)). Qed.
 
-Lemma rec_args_pshape kn mdecl recs k T q d :
-  rec_args_ok kn mdecl recs k T -> nth_error T q = Some d -> d.(decl_body) = None ->
+Lemma rec_args_pshape kn T q d :
+  plain_tel kn T -> nth_error T q = Some d -> d.(decl_body) = None ->
   no_ind_occ kn d.(decl_type) = false -> pshape d.(decl_type).
 Proof.
-  induction T as [|d0 T IH] in recs, k, q |- *; [destruct q; discriminate|]. cbn. intros h hq hb hno.
-  apply andb_prop in h as [_ h]. apply andb_prop in h as [h2 h3].
-  destruct q as [|q]; cbn in hq.
-  - injection hq as <-. rw hb hno in h2. cbn in h2. exact (rec_concl_pshape _ _ _ _ h2).
-  - exact (IH _ _ _ h3 hq hb hno).
+  intros h hq hb hno. destruct (proj1 (Forall_forall _ _) h d (nth_error_In _ _ hq)) as [_ h2].
+  have h3 := h2 hb. rw hno in h3. exact (prod_ind_pshape _ h3).
 Qed.
 
 (** A recursive block's constructor, checked positive, has recursive
     arguments of the shape the model reads. *)
 Lemma rec_args_of_positive kn mdecl i cdecl :
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl) ->
-  rec_args_ok kn mdecl [] 0 (ctel cdecl) -> rec_args_strong kn mdecl [] 0 (ctel cdecl).
+  rec_args_ok kn [] (ctel cdecl) -> plain_tel kn (ctel cdecl) -> rec_args_strong kn mdecl [] (ctel cdecl).
 Proof.
-  intros hpos h. apply (rec_args_strong_of _ _ _ _ _ h). intros q d hq hb hno.
+  intros hpos h hpl. apply (rec_args_strong_of _ _ _ _ h). intros q d hq hb hno.
   have hq' : nth_error (ptel mdecl ++ ctel cdecl) (#|ptel mdecl| + q) = Some d
     by (rw nth_error_app2; [lia|]; now replace (#|ptel mdecl| + q - #|ptel mdecl|) with q by lia).
   destruct (postel_args _ _ _ _ _ hpos _ _ hq' hb) as [Γ [ty' [hs hp]]].
-  have hsh := rec_args_pshape _ _ _ _ _ _ _ h hq hb hno.
+  have hsh := rec_args_pshape _ _ _ _ hpl hq hb hno.
   apply (pos_shape_substs _ _ _ _ _ hs hsh).
   apply (pos_shape_of_positive _ _ _ _ hp); [|exact (pshape_substs _ _ hs hsh)].
   destruct (no_ind_occ kn ty') eqn:e; [|reflexivity].
@@ -222,13 +221,36 @@ Proof.
 Qed.
 
 
-Lemma rec_concl_rtype kn mdecl k t : rec_concl_strong kn mdecl k t -> rtype kn #|mdecl.(ind_bodies)| t.
+Lemma rec_concl_rtype kn mdecl t : rec_concl_strong kn mdecl t -> rtype kn #|mdecl.(ind_bodies)| t.
 Proof.
-  induction t in k |- *; cbn; try discriminate.
+  induction t; cbn; try discriminate.
   - intros h. apply andb_prop in h as [h2 h3].
-    rw h2 /=. exact (IHt2 _ h3).
+    rw h2 /=. exact (IHt2 h3).
   - intros h. now rtoProp.
 Qed.
+
+(** The arguments of the conclusion of a product ending in an inductive
+    type. *)
+Definition dargs (t : term) : list term :=
+  match dconcl t with tInd _ _ l => l | _ => [] end.
+
+Definition concl_ind (t : term) : nat :=
+  match dconcl t with tInd ind _ _ => ind.(inductive_ind) | _ => 0 end.
+
+Lemma pos_shape_rtype kn nb u0 t : pos_shape kn nb u0 t -> rtype kn nb t.
+Proof.
+  induction t; cbn; try discriminate.
+  - intros h. apply andb_prop in h as [h1 h2]. rw h1 /=. exact (IHt2 h2).
+  - intros h. now rtoProp.
+Qed.
+
+Lemma dsmall_incl g v n n' t γ : 𝕍 n ⊂ 𝕍 n' -> dsmall g v n t γ -> dsmall g v n' t γ.
+Proof.
+  intros hn. induction t in γ |- *; cbn [dsmall]; try (intros h; exact h).
+  destruct (Sort.is_propositional sB); [intros h; exact h|].
+  intros [h1 h2]. split; [exact (hn _ h1)|]. intros a ha. exact (IHt2 _ (h2 a ha)).
+Qed.
+
 
 (** ** Inverting the typing of a product *)
 
@@ -251,19 +273,63 @@ Proof.
     exact (trans (sym (sndS (hc' v γ hv hγ))) (hT v γ hv hγ)).
 Qed.
 
+(** The typing of an inductive type gives its declaration, its instance and
+    the typing of its arguments. *)
+Lemma ind_inv Γ ind u args T :
+  Σ ;;; Γ |- tInd ind u args : T ->
+  ∑ mdecl idecl, declared_inductive Σ ind mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           interp g v γ T ≡ interp_sort v (subst_instance_sort u idecl.(ind_sort))).
+Proof.
+  intros h. remember (tInd ind u args) as t eqn:e. induction h; try discriminate.
+  - injection e as -> -> ->. exists mdecl, idecl.
+    split; [assumption|]. split; [assumption|]. split; [assumption|].
+    constructor. intros v γ _ _. reflexivity.
+  - destruct (IHh1 hsnd hcm e) as [mdecl [idecl [hd [hu [hc [hT]]]]]].
+    exists mdecl, idecl. split; [exact hd|]. split; [exact hu|]. split; [exact hc|].
+    destruct (hcm _ _ _ _ _ c) as [hc']. constructor. intros v γ hv hγ.
+    exact (trans (sym (sndS (hc' v γ hv hγ))) (hT v γ hv hγ)).
+Qed.
+
+(** The values of the arguments of an inductive type fit its telescope. *)
+Lemma ind_tsat Γ ind u args T :
+  Σ ;;; Γ |- tInd ind u args : T ->
+  ∑ mdecl idecl, declared_inductive Σ ind mdecl idecl ×
+    (#|args| = context_assumptions (List.rev (ind_telescope mdecl idecl u))) ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           tsat g v (List.rev (ind_telescope mdecl idecl u)) γ (map (interp g v γ) args)) ×
+    Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+           interp g v γ T ≡ interp_sort v (subst_instance_sort u idecl.(ind_sort))).
+Proof.
+  intros h. destruct (ind_inv _ _ _ _ _ h) as [mdecl [idecl [hd [_ [hc hT]]]]].
+  exists mdecl, idecl. split; [exact hd|]. split; [exact (ctx_inst_length hc)|]. split; [|exact hT].
+  constructor. intros v γ hv hγ. apply (ctx_inst_tsat g v (fun γ => sat_ctx g v γ Γ) Γ args _); [|exact hγ].
+  eapply ctx_inst_impl; [exact hc|]. intros t U ht. destruct (hsnd _ _ _ ht) as [_ [hs]]. constructor.
+  intros γ' hγ'. exact (hs v γ' hv hγ').
+Qed.
+
 Lemma interp_sort_relevant' v (s : sort) :
   Sort.is_propositional s = false -> interp_sort v s = 𝕍 (lvl v s).
 Proof. destruct s; easy. Qed.
 
 (** The canonical value of a recursive argument's type whose conclusion
-    holds [∅]: the constant function. *)
-Lemma canon_typed kn nb n
+    holds [∅]: the constant function.  Where the conclusion is at the
+    instance [u0], its arguments have a property [Fit] its typing gives,
+    also knowing the conclusion's type of the block and that the
+    conclusion's type is within the universe [n]. *)
+Lemma canon_typed' kn nb n u0 (Fit : valuation -> nat -> list ZFSet -> SProp)
     (hbot : forall v γ ind u l, inductive_mind ind = kn -> inductive_ind ind < nb ->
-       ∅ ∈ interp g v γ (tInd ind u l)) :
+       ∅ ∈ interp g v γ (tInd ind u l))
+    (hfit : forall Γ ind l T v γ, inductive_mind ind = kn -> Σ ;;; Γ |- tInd ind u0 l : T ->
+       satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> (∀ X ∈ interp g v γ T, X ∈ 𝕍 n) ->
+       Fit v (inductive_ind ind) (map (interp g v γ) l)) :
   forall t Γ T, rtype kn nb t -> Σ ;;; Γ |- t : T ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          (∀ X ∈ interp g v γ T, X ∈ 𝕍 n) ->
-         cur g v t γ (fun _ => ∅) ∈ interp g v γ t ∧ dsmall g v n t γ).
+         cur g v t γ (fun _ => ∅) ∈ interp g v γ t ∧ dsmall g v n t γ ∧
+         (pos_shape kn nb u0 t -> ∀ e ∈ dset g v t γ, Fit v (concl_ind t) (map (interp g v (denv t γ e)) (dargs t)))).
 Proof.
   induction t; intros Γ T; cbn [rtype]; try discriminate.
   - intros hr ht. apply andb_prop in hr as [_ hr2].
@@ -272,7 +338,8 @@ Proof.
     destruct (IHt2 _ _ hr2 hB) as [IH].
     destruct (Sort.is_propositional sB) eqn:hs2.
     { (* A product into a proposition: its one value is [∅]. *)
-      constructor. intros v γ hv hγ _. cbn [cur dsmall]. rw hs2. split; [|exact ttS].
+      constructor. intros v γ hv hγ _. cbn [cur dsmall]. rw hs2. split; [|split; [exact ttS|]].
+      2:{ intros _ e he. cbn in he. rw hs2 in he. destruct (ZFinempty _ he). }
       cbn. rw hs2. apply empty_in_propPi. intros a ha.
       assert (hsat : sat_ctx g v (scons a γ) (Γ ,, vass na sA t1))
         by (cbn; split; [exact hγ|split; [exact ha|exact ttS]]).
@@ -281,7 +348,6 @@ Proof.
       { intros X hX. rw interp_tSort interp_sort_prop in hX; [exact hs2|].
         apply sub_oneS_in_univ. apply ZFinpower in hX. exact hX. }
       have hc := fstS (IH v _ hv hsat hn).
-
       exact (transpS (fun x => x ∈ _) (in_prop_empty _ _ hP hc) hc). }
     constructor. intros v γ hv hγ hTn.
     set (m := lvl v (Sort.sort_of_product sA sB)).
@@ -298,16 +364,42 @@ Proof.
       exact (lvl_product_cod v sA sB _ hs2 h). }
     assert (hIH : ∀ a ∈ interp g v γ t1,
               cur g v t2 (scons a γ) (fun _ => ∅) ∈ interp g v (scons a γ) t2 ∧
-              dsmall g v n t2 (scons a γ)).
+              dsmall g v n t2 (scons a γ) ∧
+              (pos_shape kn nb u0 t2 -> ∀ e ∈ dset g v t2 (scons a γ),
+                 Fit v (concl_ind t2) (map (interp g v (denv t2 (scons a γ) e)) (dargs t2)))).
     { intros a ha. apply (IH v _ hv (hsat a ha)). intros X hX. rw interp_tSort in hX.
       apply hTn. refine (transpS (fun Y => _ ∈ Y) (sym (hT v γ hv hγ)) _). rw hsop.
       exact (lvl_product_cod v sA sB _ hs2 hX). }
-    split.
+    split; [|split].
     + rw interp_prod_rel; [exact hs2|]. cbn [cur]. rw hs2.
       apply lam_in_pi; [exact hBm|]. intros a ha. exact (fstS (hIH a ha)).
-    + cbn [dsmall]. rw hs2. split; [exact hAn|]. intros a ha. exact (sndS (hIH a ha)).
-  - intros hr _. apply andb_prop in hr as [hk hj]. constructor. intros v γ _ _ _. cbn [cur dsmall].
-    split; [|exact ttS]. apply hbot; [now apply eqb_eq|now apply Nat.ltb_lt].
+    + cbn [dsmall]. rw hs2. split; [exact hAn|]. intros a ha. exact (fstS (sndS (hIH a ha))).
+    + intros hps e he. cbn [pos_shape] in hps. apply andb_prop in hps as [_ hps].
+      apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]]. destruct (sym ee).
+      change (dargs (tProd na sA sB t1 t2)) with (dargs t2).
+      change (concl_ind (tProd na sA sB t1 t2)) with (concl_ind t2). cbn [denv].
+      refine (transp2S (fun x y => Fit v (concl_ind t2) (map (interp g v (denv t2 (scons x γ) y)) (dargs t2)))
+                (sym (pfst_pair a e')) (sym (psnd_pair a e')) _).
+      exact (sndS (sndS (hIH a ha)) hps e' he').
+  - intros hr ht. apply andb_prop in hr as [hk hj]. constructor. intros v γ hv hγ hTn. cbn [cur dsmall].
+    split; [apply hbot; [now apply eqb_eq|now apply Nat.ltb_lt]|]. split; [exact ttS|].
+    intros hps e _. cbn [pos_shape] in hps. apply andb_prop in hps as [hps _].
+    apply andb_prop in hps as [_ hu]. apply eqb_eq in hu. subst ui.
+    exact (hfit Γ ind args T v γ (eqb_eq _ _ hk) ht hv hγ hTn).
+Qed.
+
+Lemma canon_typed kn nb n
+    (hbot : forall v γ ind u l, inductive_mind ind = kn -> inductive_ind ind < nb ->
+       ∅ ∈ interp g v γ (tInd ind u l)) :
+  forall t Γ T, rtype kn nb t -> Σ ;;; Γ |- t : T ->
+  Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+         (∀ X ∈ interp g v γ T, X ∈ 𝕍 n) ->
+         cur g v t γ (fun _ => ∅) ∈ interp g v γ t ∧ dsmall g v n t γ).
+Proof.
+  intros t Γ T hr ht.
+  destruct (canon_typed' kn nb n Instance.empty (fun _ _ _ => TrueS) hbot (fun _ _ _ _ _ _ _ _ _ _ _ => ttS)
+              t Γ T hr ht) as [h].
+  constructor. intros v γ hv hγ hn. destruct (h v γ hv hγ hn) as [h1 [h2 _]]. split; [exact h1|exact h2].
 Qed.
 
 End Inv.
@@ -342,6 +434,13 @@ Qed.
 
 Lemma tallD_tsmall n Q T γ :
   (forall t E, Q t E -> interp g v E t ∈ 𝕍 n) -> tallD Q T γ -> tsmall g v n T γ.
+Proof.
+  intros hQ. induction T as [|[na [b|] ty s] T IH] in γ |- *; cbn; [intros h; exact h|apply IH|].
+  intros [h1 h2]. split; [exact (hQ _ _ h1)|]. intros a ha. exact (IH _ (h2 a ha)).
+Qed.
+
+Lemma tallD_impl (Q Q' : term -> (nat -> ZFSet) -> SProp) T γ :
+  (forall t E, Q t E -> Q' t E) -> tallD Q T γ -> tallD Q' T γ.
 Proof.
   intros hQ. induction T as [|[na [b|] ty s] T IH] in γ |- *; cbn; [intros h; exact h|apply IH|].
   intros [h1 h2]. split; [exact (hQ _ _ h1)|]. intros a ha. exact (IH _ (h2 a ha)).
@@ -410,17 +509,17 @@ Proof.
   change (precs (map S recs) (S i) = false) in hi. now rw precs_map_S in hi.
 Qed.
 
-Lemma rec_args_cons kn mdecl recs k d T :
-  rec_args_strong kn mdecl recs k (d :: T) ->
+Lemma rec_args_cons kn mdecl recs d T :
+  rec_args_strong kn mdecl recs (d :: T) ->
   (forall j, precs recs j -> noccur_between j 1 d.(decl_type)) /\
   (forall j, precs recs j -> option_default (noccur_between j 1) d.(decl_body) true) /\
   (match d.(decl_body) with
-   | None => no_ind_occ kn d.(decl_type) = false -> rec_concl_strong kn mdecl k d.(decl_type)
+   | None => no_ind_occ kn d.(decl_type) = false -> rec_concl_strong kn mdecl d.(decl_type)
    | Some _ => True end) /\
   rec_args_strong kn mdecl
     (match d.(decl_body) with
      | None => if no_ind_occ kn d.(decl_type) then map S recs else 0 :: map S recs
-     | Some _ => map S recs end) (S k) T.
+     | Some _ => map S recs end) T.
 Proof.
   cbn. intros h. apply andb_prop in h as [h1 h]. apply andb_prop in h as [h2 h3].
   destruct (precs_noccur _ _ _ h1) as [hn1 hn2]. split; [exact hn1|]. split; [exact hn2|].
@@ -434,13 +533,39 @@ Qed.
 Definition rtypes (kn : kername) (nb : nat) (T : list context_decl) : Prop :=
   Forall (fun d => d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false -> rtype kn nb d.(decl_type)) T.
 
-Lemma rec_args_rtypes kn mdecl recs k T :
-  rec_args_strong kn mdecl recs k T -> rtypes kn #|mdecl.(ind_bodies)| T.
+Lemma rec_args_rtypes kn mdecl recs T :
+  rec_args_strong kn mdecl recs T -> rtypes kn #|mdecl.(ind_bodies)| T.
 Proof.
-  induction T as [|d T IH] in recs, k |- *; intros h; constructor.
-  - destruct (rec_args_cons _ _ _ _ _ _ h) as [_ [_ [h3 _]]].
-    intros hb hno. rw hb in h3. exact (rec_concl_rtype _ _ _ _ (h3 hno)).
-  - destruct (rec_args_cons _ _ _ _ _ _ h) as [_ [_ [_ h4]]]. exact (IH _ _ h4).
+  induction T as [|d T IH] in recs |- *; intros h; constructor.
+  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [h3 _]]].
+    intros hb hno. rw hb in h3. exact (rec_concl_rtype _ _ _ (h3 hno)).
+  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [_ h4]]]. exact (IH _ h4).
+Qed.
+
+(** The types of the recursive arguments are products ending in one of the
+    block's types at the instance [u0], with arguments free of the block. *)
+Definition ptypes (kn : kername) (nb : nat) (u0 : Instance.t) (T : list context_decl) : Prop :=
+  Forall (fun d => d.(decl_body) = None -> no_ind_occ kn d.(decl_type) = false ->
+                   pos_shape kn nb u0 d.(decl_type)) T.
+
+Lemma ptypes_rtypes kn nb u0 T : ptypes kn nb u0 T -> rtypes kn nb T.
+Proof. intros h. eapply Forall_impl; [exact h|]. intros d hd hb hno. exact (pos_shape_rtype _ _ _ _ (hd hb hno)). Qed.
+
+Lemma rec_concl_pos_shape kn mdecl t :
+  rec_concl_strong kn mdecl t -> pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t.
+Proof.
+  induction t; cbn; try discriminate.
+  - intros h. apply andb_prop in h as [h1 h2]. rw h1 /=. exact (IHt2 h2).
+  - intros h. exact h.
+Qed.
+
+Lemma rec_args_ptypes kn mdecl recs T :
+  rec_args_strong kn mdecl recs T -> ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) T.
+Proof.
+  induction T as [|d T IH] in recs |- *; intros h; constructor.
+  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [h3 _]]].
+    intros hb hno. rw hb in h3. exact (rec_concl_pos_shape _ _ _ (h3 hno)).
+  - destruct (rec_args_cons _ _ _ _ _ h) as [_ [_ [_ h4]]]. exact (IH _ h4).
 Qed.
 
 Lemma rtype_concl kn nb t :
@@ -455,9 +580,6 @@ Lemma cons_inj (x y : ZFSet) l l' : x :: l ≡ y :: l' -> x ≡ y ∧ l ≡ l'.
 Proof. intros e. split; [exact (fequal (hd ∅) e)|exact (fequal (@tl _) e)]. Qed.
 
 (** ** The tree of a value of a recursive block *)
-
-Definition concl_ind (t : term) : nat :=
-  match dconcl t with tInd ind _ _ => ind.(inductive_ind) | _ => 0 end.
 
 Section Walks.
 Context (kn : kername) (gT : genv) (w : valuation).
@@ -502,6 +624,23 @@ Fixpoint domw (T : list context_decl) (γ : nat -> ZFSet) (bs : list ZFSet) (q p
     | None =>
       if p =? q then (if no_ind_occ kn d.(decl_type) then ∅ else dset gT w d.(decl_type) γ)
       else domw T (scons (hd ∅ bs) γ) (tl bs) (S q) p
+    end
+  end.
+
+(** The values of the arguments of the conclusion of the [p]-th argument,
+    if recursive, at a tuple of its domains. *)
+Fixpoint cargw (T : list context_decl) (γ : nat -> ZFSet) (bs : list ZFSet) (q p : nat) (e : ZFSet) :
+    list ZFSet :=
+  match T with
+  | [] => []
+  | d :: T =>
+    match d.(decl_body) with
+    | Some b => if p =? q then [] else cargw T (scons (interp gT w γ b) γ) bs (S q) p e
+    | None =>
+      if p =? q then
+        (if no_ind_occ kn d.(decl_type) then []
+         else map (interp gT w (denv d.(decl_type) γ e)) (dargs d.(decl_type)))
+      else cargw T (scons (hd ∅ bs) γ) (tl bs) (S q) p e
     end
   end.
 
@@ -576,6 +715,12 @@ Definition QT (n nb : nat) (t : term) (E : nat -> ZFSet) : SProp :=
   interp gT w E t ∈ 𝕍 n ∧
   (rtype kn nb t -> cur gT w t E (fun _ => ∅) ∈ interp gT w E t ∧ dsmall gT w n t E).
 
+(** The same, with what the typing says of the arguments of a recursive
+    argument's conclusion at the instance [u0]. *)
+Definition QTf (n nb : nat) (u0 : Instance.t) (Fit : nat -> list ZFSet -> SProp) (t : term) (E : nat -> ZFSet) : SProp :=
+  QT n nb t E ∧
+  (pos_shape kn nb u0 t -> ∀ e ∈ dset gT w t E, Fit (concl_ind t) (map (interp gT w (denv t E e)) (dargs t))).
+
 Lemma domw_small n nb T γ bs q p :
   rtypes kn nb T -> tallD gT w (QT n nb) T γ -> tsat gT w T γ bs ->
   domw kn gT w T γ bs q p ∈ 𝕍 n.
@@ -588,6 +733,32 @@ Proof.
     + destruct (no_ind_occ kn (decl_type d)) eqn:hno; [apply empty_in_univ|].
       apply dset_in_univ. exact (sndS (sndS (fstS ht) (hd eq_refl eq_refl))).
     + destruct ht as [_ ht]. destruct hs as [ha hs]. exact (IH _ _ _ hr' (ht _ ha) hs).
+Qed.
+
+Lemma cargw_fit n nb u0 Fit T γ bs q p e :
+  ptypes kn nb u0 T -> tallD gT w (QTf n nb u0 Fit) T γ -> tsat gT w T γ bs ->
+  e ∈ domw kn gT w T γ bs q p -> Fit (cbw T q p) (cargw kn gT w T γ bs q p e).
+Proof.
+  induction T as [|d T IH] in γ, bs, q |- *; intros hr ht hs he; cbn in he |- *; [destruct (ZFinempty _ he)|].
+  inversion hr as [|? ? hd hr']; subst. cbn in ht, hs.
+  destruct (decl_body d) eqn:hb.
+  - destruct (p =? q); [destruct (ZFinempty _ he)|]. exact (IH _ _ _ hr' ht hs he).
+  - destruct (p =? q).
+    + destruct (no_ind_occ kn (decl_type d)) eqn:hno; [destruct (ZFinempty _ he)|].
+      exact (sndS (fstS ht) (hd eq_refl eq_refl) e he).
+    + destruct ht as [_ ht]. destruct hs as [ha hs]. exact (IH _ _ _ hr' (ht _ ha) hs he).
+Qed.
+
+Lemma QT_incl n n' nb t E : 𝕍 n ⊂ 𝕍 n' -> QT n nb t E -> QT n' nb t E.
+Proof.
+  intros hn [h1 h2]. split; [exact (hn _ h1)|]. intros hr. destruct (h2 hr) as [h3 h4].
+  split; [exact h3|exact (dsmall_incl _ _ _ _ _ _ hn h4)].
+Qed.
+
+Lemma QTf_incl n n' nb u0 (Fit Fit' : nat -> list ZFSet -> SProp) t E :
+  𝕍 n ⊂ 𝕍 n' -> (forall j al, Fit j al -> Fit' j al) -> QTf n nb u0 Fit t E -> QTf n' nb u0 Fit' t E.
+Proof.
+  intros hn hF [h1 h2]. split; [exact (QT_incl _ _ _ _ _ hn h1)|]. intros hps e he. exact (hF _ _ (h2 hps e he)).
 Qed.
 
 Lemma merge_small n nb T γ bs h q :
@@ -646,82 +817,87 @@ Qed.
 End WalkLemmas.
 
 (** ** Taking a value of a recursive block apart *)
+(** The arguments of a recursive argument's conclusion are read alike by two
+    interpretations that agree but on the block, in environments that agree
+    but on variables it does not mention. *)
+Lemma dargs_agree g1 g2 v kn nb u0 t (P : nat -> bool) γ γ' e :
+  (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
+  genv_agree (fun c => negb (kn == c)) g1 g2 ->
+  pos_shape kn nb u0 t -> (forall k, P k -> noccur_between k 1 t) ->
+  (forall i, P i = false -> γ i ≡ γ' i) ->
+  map (interp g1 v (denv t γ e)) (dargs t) ≡ map (interp g2 v (denv t γ' e)) (dargs t).
+Proof.
+  intros hc hg. induction t in P, γ, γ', e |- *; cbn [pos_shape]; try discriminate.
+  - intros hps hP he. apply andb_prop in hps as [_ hps]. cbn [denv].
+    change (dargs (tProd na sA sB t1 t2)) with (dargs t2).
+    apply (IHt2 (pshift 1 P)); [exact hps| |exact (pshift_scons _ _ _ _ he)].
+    apply pshift_noccur. intros k hk. specialize (hP k hk). cbn in hP. now rtoProp.
+  - intros hps hP he. apply andb_prop in hps as [_ hl]. cbn [denv dargs dconcl].
+    refine (trans (map_interp_noocc g1 g2 v kn γ args hc hg hl) _).
+    assert (hall : forall k, P k -> forallb (noccur_between k 1) args).
+    { intros k hk. specialize (hP k hk). cbn in hP. exact hP. }
+    clear hl hP. induction args as [|a l IHl]; [reflexivity|]. cbn.
+    refine (fequal2 (fun x y => x :: y) _ (IHl _)).
+    + apply (interp_noccur _ _ _ P); [|exact he]. intros k hk. specialize (hall k hk). cbn in hall. now rtoProp.
+    + intros k hk. specialize (hall k hk). cbn in hall. now rtoProp.
+Qed.
+
 
 Section Decomp.
-Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (w : valuation)
-  (pv : list ZFSet) (R : vfam).
+Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (w : valuation) (R : vfam).
 Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
 Context (hag : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
-Context (hpv : #|pv| = context_assumptions mdecl.(ind_params)).
-Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
 
 (** The valuation the recursive occurrences of the block are read at. *)
 Definition wabs : valuation := subst_instance_valuation (abstract_ind_instance mdecl) w.
 
-(** A value of the [j]-th type of the block, at the same parameters. *)
-Definition Child (j : nat) (y : ZFSet) : SProp :=
-  exS (list ZFSet) (fun args => R wabs j args y ∧ firstn mdecl.(ind_npars) args ≡ pv).
-
-Lemma map_interp_lift0 g v k γ l :
-  map (interp g v γ) (map (lift0 k) l) ≡ map (interp g v (fun i => γ (k + i))) l.
-Proof.
-  induction l as [|t l IH]; [reflexivity|]. cbn.
-  exact (fequal2 (fun x y => x :: y) (interp_lift0 _ _ _ _ _) IH).
-Qed.
-
-Lemma rec_child k ty γ f e :
-  rec_concl_strong kn mdecl k ty -> f ∈ interp (gV g0 kn mdecl R) w γ ty ->
+(** The value of a recursive argument at a tuple of its domains is a value
+    of the block at the arguments of the argument's conclusion. *)
+Lemma rec_child ty γ f e :
+  rec_concl_strong kn mdecl ty -> f ∈ interp (gV g0 kn mdecl R) w γ ty ->
   e ∈ dset (gV g0 kn mdecl R) w ty γ ->
-  (forall i, γ (k + i) ≡ penv (gV g0 kn mdecl R) w mdecl pv i) ->
-  Child (concl_ind ty) (unc ty f e).
+  R wabs (concl_ind ty) (map (interp (gV g0 kn mdecl R) w (denv ty γ e)) (dargs ty)) (unc ty f e).
 Proof.
-  induction ty in k, γ, f, e |- *; cbn [rec_concl_strong]; try discriminate.
-  - intros hok hf he hγ.
+  induction ty in γ, f, e |- *; cbn [rec_concl_strong]; try discriminate.
+  - intros hok hf he.
     apply andb_prop in hok as [_ hB].
     destruct (Sort.is_propositional sB) eqn:hs2; [cbn in he; rw hs2 in he; destruct (ZFinempty _ he)|].
     rw interp_prod_rel in hf; [exact hs2|].
     apply (in_dset_prod _ _ _ _ _ _ _ _ _ hs2) in he. destruct he as [a [ha [e' [he' ee]]]]. destruct (sym ee).
-    cbn [unc].
-    refine (transp2S (fun x y => Child _ (unc ty2 (app f x) y)) (sym (pfst_pair a e')) (sym (psnd_pair a e')) _).
-    exact (IHty2 (S k) (scons a γ) (app f a) e' hB (app_in_pi _ _ _ _ _ hf ha) he' (fun i => hγ i)).
-  - intros hok hf _ hγ. cbn [unc].
-    apply andb_prop in hok as [hok hpar]. apply andb_prop in hok as [hok _].
-    apply andb_prop in hok as [hok hu]. apply andb_prop in hok as [hk _].
+    refine (transp2S (fun x y => R wabs (concl_ind ty2)
+                       (map (interp (gV g0 kn mdecl R) w (denv ty2 (scons x γ) y)) (dargs ty2)) (unc ty2 (app f x) y))
+              (sym (pfst_pair a e')) (sym (psnd_pair a e')) _).
+    exact (IHty2 (scons a γ) (app f a) e' hB (app_in_pi _ _ _ _ _ hf ha) he').
+  - intros hok hf _.
+    apply andb_prop in hok as [hok _]. apply andb_prop in hok as [hok hu]. apply andb_prop in hok as [hk _].
     apply eqb_eq in hu. subst ui.
-    cbn in hf. rw hk in hf. apply ZFincomp in hf. destruct hf as [_ hR].
-    exists (map (interp (gV g0 kn mdecl R) w γ) args). split; [exact hR|].
-    rw hnp firstn_map (eqb_eq _ _ hpar).
-    rw -(Nat.add_0_r k) to_extended_list_k_lift.
-    refine (trans (map_interp_lift0 _ _ _ _ _) _).
-    refine (trans (map_interp_ext _ _ _ _ _ hγ) _).
-    apply (to_extended_list_sem _ w w _ junk pv); [exact hpv|]. intros i _. reflexivity.
+    cbn in hf. rw hk in hf. apply ZFincomp in hf. destruct hf as [_ hR]. exact hR.
 Qed.
 
 Lemma decomp n T : forall recs q γa γs bs,
-  rec_args_strong kn mdecl recs q T ->
+  rec_args_strong kn mdecl recs T ->
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) T ->
   (forall i, precs recs i = false -> γa i ≡ γs i) ->
-  (forall i, γa (q + i) ≡ penv (gV g0 kn mdecl R) w mdecl pv i) ->
   tsat (gV g0 kn mdecl R) w T γa bs -> #|bs| = context_assumptions T ->
   tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) T γs ->
   tsat gT w T γs (shadow kn gT w T γs bs) ∧
   merge kn gT w T γs (shadow kn gT w T γs bs) (hact T bs q) q ≡ bs ∧
   (forall p e, e ∈ domw kn gT w T γs (shadow kn gT w T γs bs) q p ->
-     Child (cbw T q p) (hact T bs q p e)).
+     R wabs (cbw T q p) (cargw kn gT w T γs (shadow kn gT w T γs bs) q p e) (hact T bs q p e)).
 Proof.
   assert (hgc : forall t E, no_ind_occ kn t ->
     interp (gV g0 kn mdecl R) w E t ≡ interp gT w E t).
   { intros t E h. exact (interp_genv_noocc (gV g0 kn mdecl R) gT w t E kn hc hag h). }
-  induction T as [|d T IH]; intros recs q γa γs bs hok hlets hagr hpar hsat hlen htl.
+  induction T as [|d T IH]; intros recs q γa γs bs hok hlets hagr hsat hlen htl.
   - destruct bs; [|discriminate]. cbn. split; [exact ttS|]. split; [reflexivity|].
     intros p e he. destruct (ZFinempty _ he).
-  - destruct (rec_args_cons _ _ _ _ _ _ hok) as [hn1 [hn2 [hrc hok']]].
+  - destruct (rec_args_cons _ _ _ _ _ hok) as [hn1 [hn2 [hrc hok']]].
     inversion hlets as [|? ? hlet hlets']; subst.
     destruct d as [na [b|] ty sd]; cbn in hn1, hn2, hrc, hok', hlet, hsat, hlen, htl |- *.
     + assert (eb : interp (gV g0 kn mdecl R) w γa b ≡ interp gT w γs b).
       { refine (trans (hgc _ _ hlet) _). apply (interp_noccur _ _ _ (precs recs)); [exact hn2|exact hagr]. }
       destruct (IH (map S recs) (S q) _ _ bs hok' hlets' (agree_scons_same _ _ _ _ _ eb hagr)
-                  (fun i => hpar i) hsat hlen htl) as [h1 [h2 h3]].
+                  hsat hlen htl) as [h1 [h2 h3]].
       split; [exact h1|]. split; [exact h2|].
       intros p e he. destruct (Nat.eqb_spec p q) as [->|hne]; [destruct (ZFinempty _ he)|]. exact (h3 p e he).
     + destruct (no_ind_occ kn ty) eqn:hno.
@@ -731,19 +907,19 @@ Proof.
         { refine (trans (hgc _ _ hno) _). apply (interp_noccur _ _ _ (precs recs)); [exact hn1|exact hagr]. }
         have ha' := transpS (fun X => a ∈ X) ea ha.
         destruct (IH (map S recs) (S q) (scons a γa) (scons a γs) bs hok' hlets'
-                    (agree_scons_same _ _ _ _ _ (eqS_refl a) hagr) (fun i => hpar i) hsat ltac:(lia)
+                    (agree_scons_same _ _ _ _ _ (eqS_refl a) hagr) hsat ltac:(lia)
                     (htl a ha')) as [h1 [h2 h3]].
         split; [split; [exact ha'|exact h1]|]. split.
         -- refine (fequal2 (fun x y => x :: y) (eqS_refl a) (trans _ h2)).
            apply merge_hext. intros p e hp. cbn. destruct (Nat.eqb_spec p q); [lia|reflexivity].
         -- intros p e he. destruct (Nat.eqb_spec p q) as [->|hne]; [destruct (ZFinempty _ he)|].
            exact (h3 p e he).
-      * have hrok := hrc eq_refl. have hrt := rec_concl_rtype _ _ _ _ hrok.
+      * have hrok := hrc eq_refl. have hrt := rec_concl_rtype _ _ _ hrok.
         destruct bs as [|f bs]; [discriminate|]. cbn in hsat, hlen |- *.
         destruct hsat as [hf hsat]. destruct htl as [hq htl].
         destruct (sndS hq hrt) as [hcn _].
         destruct (IH (0 :: map S recs) (S q) (scons f γa) (scons (cur gT w ty γs (fun _ => ∅)) γs) bs
-                    hok' hlets' (agree_scons_rec _ _ _ _ _ hagr) (fun i => hpar i) hsat ltac:(lia)
+                    hok' hlets' (agree_scons_rec _ _ _ _ _ hagr) hsat ltac:(lia)
                     (htl _ hcn)) as [h1 [h2 h3]].
         assert (hdag : dagree gT (gV g0 kn mdecl R) w ty γs γa).
         { apply (dagree_of _ _ _ kn _ (precs recs)).
@@ -761,7 +937,9 @@ Proof.
            ++ apply merge_hext. intros p e hp. cbn. destruct (Nat.eqb_spec p q); [lia|reflexivity].
         -- intros p e he. destruct (Nat.eqb_spec p q) as [->|hne]; [|exact (h3 p e he)].
            have he' := transpS (fun X => e ∈ X) (dagree_dset _ _ _ _ _ _ hdag) he.
-           exact (rec_child q ty γa f e hrok hf he' hpar).
+           refine (transpS (fun al => R wabs _ al _) _ (rec_child ty γa f e hrok hf he')).
+           exact (dargs_agree (gV g0 kn mdecl R) gT w kn _ _ ty (precs recs) γa γs e hc hag
+                    (rec_concl_pos_shape _ _ _ hrok) hn1 hagr).
 Qed.
 
 End Decomp.
@@ -862,12 +1040,19 @@ Definition kbd (c : nat) : nat := c / kbound mdecl.
 
 Definition knsh : nat := #|mdecl.(ind_bodies)| * kbound mdecl.
 
-(** A family of sets closed under the nodes. *)
-Definition kclosed (S : nat -> ZFSet) : SProp :=
-  forall c nr h, c < knsh -> nr ∈ kNR c ->
-    (forall p d, p < knpos c -> d ∈ kDom c p nr -> h p d ∈ S (kcb c p)) -> kmkv c nr h ∈ S (kbd c).
-
 End Kinds.
+
+(** The sort of the [j]-th type of a block. *)
+Definition ksort (mdecl : mutual_inductive_body) (j : nat) : sort :=
+  match nth_error mdecl.(ind_bodies) j with Some idecl => idecl.(ind_sort) | None => Sort.type0 end.
+
+(** What the typing of a recursive argument's conclusion of a constructor of
+    the kind [c] says, given the levels [nl] of the block's types: the
+    parameters fit, and the universe of the conclusion's type is included in
+    the one of [c]'s type. *)
+Definition kFit (gT : genv) (mdecl : mutual_inductive_body) (w : valuation) (nl : nat -> nat) (c : nat)
+    (j : nat) (al : list ZFSet) : SProp :=
+  pars_fit gT mdecl w al ∧ (𝕍 (nl j) ⊂ 𝕍 (nl (kbd mdecl c))).
 
 (** The values of the arguments of a node in [gT]. *)
 Lemma kNR_inv mdecl gT w pv c cdecl nr :
@@ -881,95 +1066,569 @@ Proof.
   refine (trans (fequal _ e) _). rw -hl'. apply dec_enc.
 Qed.
 
-Section KindsBound.
+
+(** ** The kinds of nodes at given parameters, one at a time *)
+
+Section KindFacts.
 Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv : list ZFSet) (n : nat).
 Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
 Context (hrt : forall c cdecl, kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies)| (ctel cdecl)).
-Context (htall : forall c cdecl, kctor mdecl c = Some cdecl ->
+Context (adm : nat -> SProp).
+Context (htall : forall c cdecl, adm c -> kctor mdecl c = Some cdecl ->
   tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
 
-Lemma kbound_exists :
-  exS (nat -> ZFSet) (fun S => (forall j, S j ∈ 𝕍 n) ∧ kclosed kn mdecl gT w pv S).
+Lemma kNR_small c : adm c -> kNR mdecl gT w pv c ∈ 𝕍 n.
 Proof.
-  apply (W_bound n (knsh mdecl) (kbd mdecl) (kNR mdecl gT w pv) (knpos mdecl) (kcb mdecl)
-           (kDom kn mdecl gT w pv) (kmkv kn mdecl gT w pv)).
-  - intros c _. unfold kNR. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
-    apply tset_in_univ. apply (tallD_tsmall _ _ n (QT kn gT w n #|mdecl.(ind_bodies)|)); [|exact (htall _ _ hc)].
-    intros t E h. exact (fstS h).
-  - intros c p nr _ _ hnr. unfold kDom. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
-    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
-    refine (transpS (fun l => domw kn gT w _ _ l 0 p ∈ 𝕍 n) (sym ed) _).
-    exact (domw_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
-  - intros c nr h h' he. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|reflexivity].
-    apply fequal, fequal. apply merge_ext. intros p e hp. apply he; [|unfold kDom; rw hc; exact hp].
-    unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ hp. lia.
-  - intros c nr h _ hnr hh. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
-    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
-    apply setMkPair_sorting; [apply tag_in_univ|]. apply enc_in_univ.
-    refine (transpS (fun l => all_in _ (merge kn gT w _ _ l h 0)) (sym ed) _).
-    apply (merge_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ hc) hs).
-    intros p e he. apply hh; [|unfold kDom; rw hc; exact (transpS (fun l => e ∈ domw kn gT w _ _ l 0 p) (sym ed) he)].
-    unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ he. lia.
-  - intros c c' nr nr' h h' _ _ hbd hnr hnr' e. unfold kmkv in e.
-    destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|unfold kNR in hnr; rw hc in hnr; destruct (ZFinempty _ hnr)].
-    destruct (kctor mdecl c') as [cdecl'|] eqn:hc'; [|unfold kNR in hnr'; rw hc' in hnr'; destruct (ZFinempty _ hnr')].
-    destruct (pair_inj _ _ _ _ e) as [et eb].
-    apply (eqS_nat_elim _ _ _ (tag_inj _ _ et)). intros hm.
-    have ecc := kind_eq _ _ _ hbd hm. subst c'. rw hc in hc'. injection hc' as <-.
-    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs1 [e1 [hl1 [ed1 hs1]]]].
-    destruct (kNR_inv _ _ _ _ _ _ _ hc hnr') as [bs2 [e2 [hl2 [ed2 hs2]]]].
-    apply (eqS_nat_elim _ _ _ hl1). clear hl1. intros hl1.
-    apply (eqS_nat_elim _ _ _ hl2). clear hl2. intros hl2.
-    have em := enc_inj _ _ (eq_trans (merge_length _ _ _ _ _ _ _ _) (eq_sym (merge_length _ _ _ _ _ _ _ _))) eb.
-    have em' := trans (trans (fequal (fun l => merge kn gT w _ _ l h 0) (sym ed1)) em)
-                      (fequal (fun l => merge kn gT w _ _ l h' 0) ed2).
-    destruct (merge_inj kn gT w hTbot _ _ _ _ _ _ _ _ (hrt _ _ hc) hs1 hs2 hl1 hl2 em') as [eb12 eh].
-    split; [reflexivity|]. split; [exact (trans e1 (trans (fequal enc eb12) (sym e2)))|].
-    intros p d _ hd. unfold kDom in hd. rw hc in hd. apply eh.
-    exact (transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) ed1 hd).
+  intros ha. unfold kNR. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  apply tset_in_univ. apply (tallD_tsmall _ _ n (QT kn gT w n #|mdecl.(ind_bodies)|)); [|exact (htall _ _ ha hc)].
+  intros t E h. exact (fstS h).
 Qed.
 
-End KindsBound.
+Lemma kDom_small c p nr : adm c -> nr ∈ kNR mdecl gT w pv c -> kDom kn mdecl gT w pv c p nr ∈ 𝕍 n.
+Proof.
+  intros ha hnr. unfold kDom. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
+  refine (transpS (fun l => domw kn gT w _ _ l 0 p ∈ 𝕍 n) (sym ed) _).
+  exact (domw_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ ha hc) hs).
+Qed.
+
+Lemma kmkv_ext c nr h h' :
+  (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w pv c p nr -> h p d ≡ h' p d) ->
+  kmkv kn mdecl gT w pv c nr h ≡ kmkv kn mdecl gT w pv c nr h'.
+Proof.
+  intros he. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|reflexivity].
+  apply fequal, fequal. apply merge_ext. intros p e hp. apply he; [|unfold kDom; rw hc; exact hp].
+  unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ hp. lia.
+Qed.
+
+Lemma kmkv_small c nr h : adm c -> nr ∈ kNR mdecl gT w pv c ->
+  (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w pv c p nr -> h p d ∈ 𝕍 n) ->
+  kmkv kn mdecl gT w pv c nr h ∈ 𝕍 n.
+Proof.
+  intros ha hnr hh. unfold kmkv. destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|apply empty_in_univ].
+  destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hs]]]].
+  apply setMkPair_sorting; [apply tag_in_univ|]. apply enc_in_univ.
+  refine (transpS (fun l => all_in _ (merge kn gT w _ _ l h 0)) (sym ed) _).
+  apply (merge_small kn gT w n _ _ _ _ _ _ (hrt _ _ hc) (htall _ _ ha hc) hs).
+  intros p e he. apply hh; [|unfold kDom; rw hc; exact (transpS (fun l => e ∈ domw kn gT w _ _ l 0 p) (sym ed) he)].
+  unfold knpos. rw hc. have := domw_bound _ _ _ _ _ _ _ _ _ he. lia.
+Qed.
+
+Lemma kmkv_inj c c' nr nr' h h' : kbd mdecl c = kbd mdecl c' ->
+  nr ∈ kNR mdecl gT w pv c -> nr' ∈ kNR mdecl gT w pv c' ->
+  kmkv kn mdecl gT w pv c nr h ≡ kmkv kn mdecl gT w pv c' nr' h' ->
+  c ≡ c' ∧ nr ≡ nr' ∧ (forall p d, d ∈ kDom kn mdecl gT w pv c p nr -> h p d ≡ h' p d).
+Proof.
+  intros hbd hnr hnr' e. unfold kmkv in e.
+  destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|unfold kNR in hnr; rw hc in hnr; destruct (ZFinempty _ hnr)].
+  destruct (kctor mdecl c') as [cdecl'|] eqn:hc'; [|unfold kNR in hnr'; rw hc' in hnr'; destruct (ZFinempty _ hnr')].
+  destruct (pair_inj _ _ _ _ e) as [et eb].
+  apply (eqS_nat_elim _ _ _ (tag_inj _ _ et)). intros hm.
+  have ecc := kind_eq _ _ _ hbd hm. subst c'. rw hc in hc'. injection hc' as <-.
+  destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs1 [e1 [hl1 [ed1 hs1]]]].
+  destruct (kNR_inv _ _ _ _ _ _ _ hc hnr') as [bs2 [e2 [hl2 [ed2 hs2]]]].
+  apply (eqS_nat_elim _ _ _ hl1). clear hl1. intros hl1.
+  apply (eqS_nat_elim _ _ _ hl2). clear hl2. intros hl2.
+  have em := enc_inj _ _ (eq_trans (merge_length _ _ _ _ _ _ _ _) (eq_sym (merge_length _ _ _ _ _ _ _ _))) eb.
+  have em' := trans (trans (fequal (fun l => merge kn gT w _ _ l h 0) (sym ed1)) em)
+                    (fequal (fun l => merge kn gT w _ _ l h' 0) ed2).
+  destruct (merge_inj kn gT w hTbot _ _ _ _ _ _ _ _ (hrt _ _ hc) hs1 hs2 hl1 hl2 em') as [eb12 eh].
+  split; [reflexivity|]. split; [exact (trans e1 (trans (fequal enc eb12) (sym e2)))|].
+  intros p d hd. unfold kDom in hd. rw hc in hd. apply eh.
+  exact (transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) ed1 hd).
+Qed.
+
+End KindFacts.
+
+(** ** Finite and countable unions *)
+
+Lemma in_union_list_map {A : Set} (F : A -> ZFSet) l y (Q : SProp) :
+  y ∈ union_list (map F l) -> (forall x, In x l -> y ∈ F x -> Q) -> Q.
+Proof.
+  induction l as [|x l IH]; cbn; [intros h; destruct (ZFinempty _ h)|].
+  intros h hQ. apply inSetUnion in h. destruct h as [h|h].
+  - exact (hQ x (or_introl eq_refl) h).
+  - exact (IH h (fun x' hx => hQ x' (or_intror hx))).
+Qed.
+
+Lemma union_list_map_in {A : Set} (F : A -> ZFSet) l x y :
+  In x l -> y ∈ F x -> y ∈ union_list (map F l).
+Proof.
+  induction l as [|x' l IH]; cbn; [intros []|]. intros [<-|hx] hy; apply inSetUnion; [left; exact hy|right].
+  exact (IH hx hy).
+Qed.
+
+Lemma union_list_map_in_univ {A : Set} n (F : A -> ZFSet) l :
+  (forall x, In x l -> F x ∈ 𝕍 n) -> union_list (map F l) ∈ 𝕍 n.
+Proof.
+  induction l as [|x l IH]; cbn; intros h; [apply empty_in_univ|].
+  apply setUnion_typing; [exact (h x (or_introl eq_refl))|]. apply IH. intros x' hx. exact (h x' (or_intror hx)).
+Qed.
+
+Lemma union_repl_in_univ n A f : A ∈ 𝕍 n -> (∀ a ∈ A, f a ∈ 𝕍 n) -> ⋃ (repl A f) ∈ 𝕍 n.
+Proof.
+  intros hA hf. apply union_in_univ; [exact (repl_in_univ _ _ _ hA hf)|].
+  intros y hy. apply in_repl in hy. destruct hy as [a [ha e]]. exact (transpS (fun X => X ∈ 𝕍 n) (sym e) (hf a ha)).
+Qed.
+
+Lemma some_guard_In {A : Type} (G : A -> SProp) (F : A -> ZFSet) l x v :
+  In x l -> G x -> F x ≡ v -> some_guard (map (fun y => (G y, F y)) l) v.
+Proof.
+  induction l as [|y l IH]; cbn; [intros []|]. intros [<-|hx] hg hv; [left; split; [exact hg|exact hv]|right].
+  exact (IH hx hg hv).
+Qed.
+
+Lemma dec_length k x : #|dec k x| = k.
+Proof. induction k in x |- *; cbn; [reflexivity|]. now rw IHk. Qed.
+
+(** ** Paths of reachable parameters
+
+    With non-uniform parameters, the children of a node are values of the
+    block at parameters computed from the node's datum and the child's
+    index.  The parameters of a node are recorded by the path of small
+    choices that leads to it from the root: the kind, the datum, the
+    position and the index at each step.  The parameters themselves need
+    not be small, the paths are. *)
+
+Lemma comp_in_univ n A (φ : ZFSet -> SProp) : A ∈ 𝕍 n -> ZFcomp A φ ∈ 𝕍 n.
+Proof. intros hA. refine (sub_in_univ _ _ _ _ hA). intros x hx. apply ZFincomp in hx. exact (fstS hx). Qed.
+
+(** The kinds whose type's universe, given the levels [nl] of the block's
+    types, is included in [𝕍 n]. *)
+Definition kadm (mdecl : mutual_inductive_body) (nl : nat -> nat) (n : nat) (c : nat) : SProp :=
+  𝕍 (nl (kbd mdecl c)) ⊂ 𝕍 n.
+
+Section KindsNU.
+Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv0 : list ZFSet).
+
+(** The arguments of the conclusion of the [p]-th argument of the kind [c],
+    at a node with datum [nr] and a tuple [d] of the argument's domains. *)
+Definition kcarg (pv : list ZFSet) (c p : nat) (nr d : ZFSet) : list ZFSet :=
+  match kctor mdecl c with
+  | Some cdecl => cargw kn gT w (ctel cdecl) (kE0 mdecl gT w pv) (dec (context_assumptions (ctel cdecl)) nr) 0 p d
+  | None => []
+  end.
+
+(** The parameters of the child. *)
+Definition kcpar (pv : list ZFSet) (c p : nat) (nr d : ZFSet) : list ZFSet :=
+  firstn mdecl.(ind_npars) (kcarg pv c p nr d).
+
+(** A bound on the positions of all kinds. *)
+Definition kP : nat := fold_right (fun c m => knpos mdecl c + m) 0 (seq 0 (knsh mdecl)).
+
+Lemma knpos_le c : c < knsh mdecl -> knpos mdecl c <= kP.
+Proof.
+  intros hc. unfold kP. have hin : In c (seq 0 (knsh mdecl)) by (apply in_seq; lia).
+  revert hin. generalize (seq 0 (knsh mdecl)). intros l. induction l as [|c' l IH]; cbn; [easy|].
+  intros [->|h]; [lia|]. specialize (IH h). lia.
+Qed.
+
+Definition kstep (ρ : ZFSet) (c : nat) (nr : ZFSet) (p : nat) (d : ZFSet) : ZFSet :=
+  ⟨ ρ ; ⟨ tag c ; ⟨ nr ; ⟨ tag p ; d ⟩ ⟩ ⟩ ⟩.
+
+Definition kgrid : list (nat * nat) := list_prod (seq 0 (knsh mdecl)) (seq 0 kP).
+
+Lemma in_kgrid c p : c < knsh mdecl -> p < kP -> In (c, p) kgrid.
+Proof. intros hc hp. apply in_prod; apply in_seq; lia. Qed.
+
+Lemma in_kgrid_inv cp : In cp kgrid -> cp.1 < knsh mdecl /\ cp.2 < kP.
+Proof. destruct cp as [c p]. intros h. apply in_prod_iff in h as [h1 h2]. apply in_seq in h1, h2. cbn. lia. Qed.
+
+(** The parameters at the end of a step, read off the step. *)
+Definition kendS (s : ZFSet) (pv : list ZFSet) : ZFSet :=
+  choose (map (fun cp => (pfst s ≡ tag cp.1 ∧ pfst (psnd (psnd s)) ≡ tag cp.2,
+                          enc (kcpar pv cp.1 cp.2 (pfst (psnd s)) (psnd (psnd (psnd s)))))) kgrid).
+
+(** The parameters at the end of a path of length [k], encoded. *)
+Fixpoint kend (k : nat) (ρ : ZFSet) : ZFSet :=
+  match k with
+  | 0 => enc pv0
+  | S k => kendS (psnd ρ) (dec mdecl.(ind_npars) (kend k (pfst ρ)))
+  end.
+
+Definition kpv (k : nat) (ρ : ZFSet) : list ZFSet := dec mdecl.(ind_npars) (kend k ρ).
+
+Lemma kend_step k ρ c nr p d : c < knsh mdecl -> p < kP ->
+  kend (S k) (kstep ρ c nr p d) ≡ enc (kcpar (kpv k ρ) c p nr d).
+Proof.
+  intros hc hp. cbn [kend]. unfold kpv.
+  refine (trans (fequal2 (fun a b => kendS b (dec mdecl.(ind_npars) (kend k a))) (pfst_pair _ _) (psnd_pair _ _)) _).
+  set (s := ⟨ tag c ; ⟨ nr ; ⟨ tag p ; d ⟩ ⟩ ⟩).
+  assert (e1 : pfst s ≡ tag c) by exact (pfst_pair _ _).
+  assert (e2 : pfst (psnd s) ≡ nr) by exact (trans (fequal pfst (psnd_pair _ _)) (pfst_pair _ _)).
+  assert (e3 : pfst (psnd (psnd s)) ≡ tag p)
+    by exact (trans (fequal (fun x => pfst (psnd x)) (psnd_pair _ _)) (trans (fequal pfst (psnd_pair _ _)) (pfst_pair _ _))).
+  assert (e4 : psnd (psnd (psnd s)) ≡ d)
+    by exact (trans (fequal (fun x => psnd (psnd x)) (psnd_pair _ _)) (trans (fequal psnd (psnd_pair _ _)) (psnd_pair _ _))).
+  unfold kendS. apply choose_eq.
+  - generalize kgrid. intros l. induction l as [|[c' p'] l IH]; cbn; [exact ttS|].
+    split; [|exact IH]. intros [g1 g2].
+    destruct (tag_inj _ _ (trans (sym e1) g1)). destruct (tag_inj _ _ (trans (sym e3) g2)).
+    exact (fequal2 (fun a b => enc (kcpar _ c p a b)) e2 e4).
+  - apply (some_guard_In _ _ _ (c, p)); [exact (in_kgrid c p hc hp)|split; [exact e1|exact e3]|].
+    exact (fequal2 (fun a b => enc (kcpar _ c p a b)) e2 e4).
+Qed.
+
+Context (nl : nat -> nat) (n : nat).
+
+(** The paths of length [k], through kinds whose type is in [𝕍 n]. *)
+Fixpoint kPaths (k : nat) : ZFSet :=
+  match k with
+  | 0 => setSingl ∅
+  | S k => union_list (map (fun cp =>
+             ⋃ (repl (ZFcomp (kPaths k) (fun ρ => kadm mdecl nl n cp.1)) (fun ρ =>
+               ⋃ (repl (kNR mdecl gT w (kpv k ρ) cp.1) (fun nr =>
+                 repl (kDom kn mdecl gT w (kpv k ρ) cp.1 cp.2 nr) (fun d => kstep ρ cp.1 nr cp.2 d))))))
+           kgrid)
+  end.
+
+Lemma in_kPaths_S k ρ' : ρ' ∈ kPaths (S k) ->
+  exS nat (fun c => ltS c (knsh mdecl) ∧ kadm mdecl nl n c ∧ exS nat (fun p => ltS p kP ∧
+    exS ZFSet (fun ρ => ρ ∈ kPaths k ∧ exS ZFSet (fun nr => nr ∈ kNR mdecl gT w (kpv k ρ) c ∧
+      exS ZFSet (fun d => d ∈ kDom kn mdecl gT w (kpv k ρ) c p nr ∧ kstep ρ c nr p d ≡ ρ'))))).
+Proof.
+  cbn [kPaths]. intros h. apply (in_union_list_map _ _ _ _ h). intros [c p] hcp h'. clear h. rename h' into h.
+  destruct (in_kgrid_inv _ hcp) as [hc hp]. cbn in hc, hp, h.
+  apply ZFinunion in h. destruct h as [X [hX h]]. apply in_repl in hX. destruct hX as [ρ [hρ e]].
+  apply ZFincomp in hρ. destruct hρ as [hρ ha].
+  exists c. split; [exact (lt_ltS _ _ hc)|]. split; [exact ha|]. exists p. split; [exact (lt_ltS _ _ hp)|].
+  have h1 := transpS (fun Y => ρ' ∈ Y) e h. apply ZFinunion in h1. destruct h1 as [Y [hY h1]].
+  apply in_repl in hY. destruct hY as [nr [hnr e']].
+  have h2 := transpS (fun Z => ρ' ∈ Z) e' h1. apply in_repl in h2. destruct h2 as [d [hd e'']].
+  exists ρ. split; [exact hρ|]. exists nr. split; [exact hnr|]. exists d. split; [exact hd|exact (sym e'')].
+Qed.
+
+Lemma kstep_in k ρ c nr p d : ρ ∈ kPaths k -> c < knsh mdecl -> kadm mdecl nl n c -> p < kP ->
+  nr ∈ kNR mdecl gT w (kpv k ρ) c -> d ∈ kDom kn mdecl gT w (kpv k ρ) c p nr ->
+  kstep ρ c nr p d ∈ kPaths (S k).
+Proof.
+  intros hρ hc ha hp hnr hd. cbn [kPaths].
+  apply (union_list_map_in _ _ (c, p)); [exact (in_kgrid c p hc hp)|]. cbn.
+  assert (hρ' : ρ ∈ ZFcomp (kPaths k) (fun ρ => kadm mdecl nl n c)) by (apply ZFincomp; split; [exact hρ|exact ha]).
+  apply ZFinunion. eexists. split; [exact (repl_in _ _ ρ hρ')|].
+  apply ZFinunion. eexists. split; [exact (repl_in (kNR mdecl gT w (kpv k ρ) c) _ nr hnr)|].
+  exact (repl_in _ (fun d => kstep ρ c nr p d) d hd).
+Qed.
+
+(** Where the parameters fit and the constructors' arguments are typed, the
+    parameters of the children fit, so do the parameters at the end of
+    every path, and the paths of each length form a small set. *)
+Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
+Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
+Context (hpt : forall c cdecl, kctor mdecl c = Some cdecl ->
+  ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (ctel cdecl)).
+Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
+    (ctel cdecl) (kE0 mdecl gT w pv)).
+Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
+Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
+
+Lemma kpv_length k ρ : #|kpv k ρ| = context_assumptions mdecl.(ind_params).
+Proof. unfold kpv. rw dec_length. exact hnp. Qed.
+
+Lemma khrt c cdecl : kctor mdecl c = Some cdecl -> rtypes kn #|mdecl.(ind_bodies)| (ctel cdecl).
+Proof. intros hc. exact (ptypes_rtypes _ _ _ _ (hpt c cdecl hc)). Qed.
+
+Lemma khtall pv : #|pv| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv ->
+  forall c cdecl, kadm mdecl nl n c -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv).
+Proof.
+  intros hl hs c cdecl ha hc.
+  apply (tallD_impl _ _ (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c)));
+    [|exact (htallf pv c cdecl hl hs hc)].
+  intros t E h. exact (QT_incl _ _ _ _ _ _ _ _ ha (fstS h)).
+Qed.
+
+Lemma kcarg_fit pv c p nr d : #|pv| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv ->
+  nr ∈ kNR mdecl gT w pv c -> d ∈ kDom kn mdecl gT w pv c p nr ->
+  kFit gT mdecl w nl c (kcb mdecl c p) (kcarg pv c p nr d).
+Proof.
+  intros hl hs hnr hd. unfold kDom in hd. unfold kcarg, kcb.
+  destruct (kctor mdecl c) as [cdecl|] eqn:hc; [|destruct (ZFinempty _ hd)].
+  destruct (kNR_inv _ _ _ _ _ _ _ hc hnr) as [bs [_ [_ [ed hbs]]]].
+  have hd' := transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) ed hd.
+  refine (transpS (fun l => kFit gT mdecl w nl c (cbw (ctel cdecl) 0 p) (cargw kn gT w _ _ l 0 p d)) (sym ed) _).
+  exact (cargw_fit kn gT w _ _ _ _ _ _ _ _ _ _ (hpt c cdecl hc) (htallf pv c cdecl hl hs hc) hbs hd').
+Qed.
+
+Lemma kpv_step k ρ c nr p d : c < knsh mdecl -> p < kP ->
+  mdecl.(ind_npars) <= #|kcarg (kpv k ρ) c p nr d| ->
+  kpv (S k) (kstep ρ c nr p d) ≡ kcpar (kpv k ρ) c p nr d.
+Proof.
+  intros hc hp hl. unfold kpv at 1. refine (trans (fequal _ (kend_step k ρ c nr p d hc hp)) _).
+  have hl' : #|kcpar (kpv k ρ) c p nr d| = mdecl.(ind_npars)
+    by (unfold kcpar; rw length_firstn; exact (Nat.min_l _ _ hl)).
+  rw -{1}hl'. apply dec_enc.
+Qed.
+
+(** Fitting preservation. *)
+Lemma kfit k ρ : ρ ∈ kPaths k -> tsat gT w (ptel mdecl) junk (kpv k ρ).
+Proof.
+  induction k as [|k IH] in ρ |- *.
+  - intros _. unfold kpv. cbn [kend].
+    refine (transpS (fun l => tsat gT w (ptel mdecl) junk l) (sym _) hfit0).
+    rw hnp -hpv0. apply dec_enc.
+  - intros h. destruct (in_kPaths_S k ρ h) as [c [hc [_ [p [hp [ρ0 [hρ0 [nr [hnr [d [hd e]]]]]]]]]]].
+    destruct e. have hc' := ltS_lt _ _ hc. have hp' := ltS_lt _ _ hp.
+    have hf := kcarg_fit (kpv k ρ0) c p nr d (kpv_length k ρ0) (IH ρ0 hρ0) hnr hd.
+    destruct hf as [[hle hs] _].
+    have hle' : mdecl.(ind_npars) <= #|kcarg (kpv k ρ0) c p nr d|.
+    { destruct (Nat.leb_spec mdecl.(ind_npars) #|kcarg (kpv k ρ0) c p nr d|); [exact H|destruct hle]. }
+    refine (transpS (fun l => tsat gT w (ptel mdecl) junk l) (sym (kpv_step k ρ0 c nr p d hc' hp' hle')) hs).
+Qed.
+
+Lemma kNR_small' k ρ c : ρ ∈ kPaths k -> kadm mdecl nl n c -> kNR mdecl gT w (kpv k ρ) c ∈ 𝕍 n.
+Proof. intros hρ. exact (kNR_small kn mdecl gT w _ n _ (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c). Qed.
+
+Lemma kDom_small' k ρ c p nr : ρ ∈ kPaths k -> kadm mdecl nl n c -> nr ∈ kNR mdecl gT w (kpv k ρ) c ->
+  kDom kn mdecl gT w (kpv k ρ) c p nr ∈ 𝕍 n.
+Proof. intros hρ. exact (kDom_small kn mdecl gT w _ n khrt _ (khtall _ (kpv_length k ρ) (kfit k ρ hρ)) c p nr). Qed.
+
+Lemma kPaths_small k : kPaths k ∈ 𝕍 n.
+Proof.
+  induction k as [|k IH]; cbn [kPaths]; [apply setSingl_sorting, empty_in_univ|].
+  apply union_list_map_in_univ. intros [c p] _. cbn.
+  apply union_repl_in_univ; [exact (comp_in_univ _ _ _ IH)|]. intros ρ hρ.
+  apply ZFincomp in hρ. destruct hρ as [hρ ha].
+  apply union_repl_in_univ; [exact (kNR_small' k ρ c hρ ha)|]. intros nr hnr.
+  apply repl_in_univ; [exact (kDom_small' k ρ c p nr hρ ha hnr)|]. intros d hd. unfold kstep.
+  apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ IH)|].
+  apply setMkPair_sorting; [apply tag_in_univ|].
+  apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hnr (kNR_small' k ρ c hρ ha))|].
+  apply setMkPair_sorting; [apply tag_in_univ|].
+  exact (ZFuniv_trans _ _ _ hd (kDom_small' k ρ c p nr hρ ha hnr)).
+Qed.
+
+End KindsNU.
+
+(** ** Families indexed by paths, closed under the nodes *)
+
+Section KindsBoundNU.
+Context (kn : kername) (mdecl : mutual_inductive_body) (gT : genv) (w : valuation) (pv0 : list ZFSet).
+Context (nl : nat -> nat) (n : nat).
+
+Abbreviation kpv' := (kpv kn mdecl gT w pv0).
+Abbreviation kPaths' := (kPaths kn mdecl gT w pv0 nl n).
+
+(** A family indexed by the length of a path, the path and a type of the
+    block, closed under the nodes: a node at the end of a path, whose
+    children are in the family at the paths one step further, is in the
+    family at its path, for the kinds whose type is in [𝕍 n]. *)
+Definition kclosed' (Sb : nat -> ZFSet -> nat -> ZFSet) : SProp :=
+  forall k ρ c nr h, ρ ∈ kPaths' k -> c < knsh mdecl -> kadm mdecl nl n c -> nr ∈ kNR mdecl gT w (kpv' k ρ) c ->
+    (forall p d, p < knpos mdecl c -> d ∈ kDom kn mdecl gT w (kpv' k ρ) c p nr ->
+       h p d ∈ Sb (S k) (kstep ρ c nr p d) (kcb mdecl c p)) ->
+    kmkv kn mdecl gT w (kpv' k ρ) c nr h ∈ Sb k ρ (kbd mdecl c).
+
+Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
+Context (hTbot : forall v γ ind u l x, inductive_mind ind = kn -> x ∈ interp gT v γ (tInd ind u l) -> x ≡ ∅).
+Context (hpt : forall c cdecl, kctor mdecl c = Some cdecl ->
+  ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (ctel cdecl)).
+Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
+    (ctel cdecl) (kE0 mdecl gT w pv)).
+Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
+Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
+
+Definition kKd (k : nat) : ZFSet :=
+  union_list (map (fun c => repl (ZFcomp (kPaths' k) (fun ρ => kadm mdecl nl n c)) (fun ρ => ⟨ ρ ; tag c ⟩)) (seq 0 (knsh mdecl))).
+Definition kbdd (k : nat) (x : ZFSet) : ZFSet := ⟨ pfst x ; tsel (knsh mdecl) (psnd x) (fun c => tag (kbd mdecl c)) ⟩.
+Definition kNRd (k : nat) (x : ZFSet) : ZFSet := tsel (knsh mdecl) (psnd x) (fun c => kNR mdecl gT w (kpv' k (pfst x)) c).
+Definition kDomd (k : nat) (x : ZFSet) (p : nat) (nr : ZFSet) : ZFSet :=
+  tsel (knsh mdecl) (psnd x) (fun c => if p <? knpos mdecl c then kDom kn mdecl gT w (kpv' k (pfst x)) c p nr else ∅).
+Definition kcbd (k : nat) (x : ZFSet) (p : nat) (nr d : ZFSet) : ZFSet :=
+  ⟨ ⟨ pfst x ; ⟨ psnd x ; ⟨ nr ; ⟨ tag p ; d ⟩ ⟩ ⟩ ⟩ ; tsel (knsh mdecl) (psnd x) (fun c => tag (kcb mdecl c p)) ⟩.
+Definition kmkvd (k : nat) (x nr : ZFSet) (h : nat -> ZFSet -> ZFSet) : ZFSet :=
+  tsel (knsh mdecl) (psnd x) (fun c => kmkv kn mdecl gT w (kpv' k (pfst x)) c nr h).
+
+Lemma in_kKd k x : x ∈ kKd k -> exS nat (fun c => ltS c (knsh mdecl) ∧ kadm mdecl nl n c ∧
+  exS ZFSet (fun ρ => ρ ∈ kPaths' k ∧ ⟨ ρ ; tag c ⟩ ≡ x)).
+Proof.
+  unfold kKd. intros h. apply in_union_seq in h. destruct h as [c [hc h]].
+  apply in_repl in h. destruct h as [ρ [hρ e]]. apply ZFincomp in hρ. destruct hρ as [hρ ha]. exists c. split.
+  - apply lt_ltS. destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + knsh mdecl)); cbn in hc; try destruct hc; lia.
+  - split; [exact ha|]. exists ρ. split; [exact hρ|exact (sym e)].
+Qed.
+
+Lemma kKd_in k ρ c : c < knsh mdecl -> kadm mdecl nl n c -> ρ ∈ kPaths' k -> ⟨ ρ ; tag c ⟩ ∈ kKd k.
+Proof.
+  intros hc ha hρ. unfold kKd. apply in_union_seq. exists c. split.
+  - destruct (Nat.leb_spec 0 c), (Nat.ltb_spec c (0 + knsh mdecl)); try lia. exact ttS.
+  - assert (hρ' : ρ ∈ ZFcomp (kPaths' k) (fun ρ => kadm mdecl nl n c)) by (apply ZFincomp; split; [exact hρ|exact ha]).
+    exact (repl_in _ (fun ρ => ⟨ ρ ; tag c ⟩) ρ hρ').
+Qed.
+
+Lemma tsel_pair {A : Set} (F : A -> nat -> ZFSet) (G : ZFSet -> A) ρ c : c < knsh mdecl ->
+  tsel (knsh mdecl) (psnd ⟨ ρ ; tag c ⟩) (F (G (pfst ⟨ ρ ; tag c ⟩))) ≡ F (G ρ) c.
+Proof.
+  intros hc. refine (trans (fequal2 (fun a b => tsel (knsh mdecl) b (F (G a))) (pfst_pair _ _) (psnd_pair _ _)) _).
+  exact (tsel_tag _ _ _ hc).
+Qed.
+
+Lemma kNRd_eq k ρ c : c < knsh mdecl -> kNRd k ⟨ ρ ; tag c ⟩ ≡ kNR mdecl gT w (kpv' k ρ) c.
+Proof. intros hc. exact (tsel_pair (fun r c => kNR mdecl gT w (kpv' k r) c) (fun r => r) ρ c hc). Qed.
+
+Lemma kDomd_eq k ρ c p nr : c < knsh mdecl ->
+  kDomd k ⟨ ρ ; tag c ⟩ p nr ≡ (if p <? knpos mdecl c then kDom kn mdecl gT w (kpv' k ρ) c p nr else ∅).
+Proof.
+  intros hc.
+  exact (tsel_pair (fun r c => if p <? knpos mdecl c then kDom kn mdecl gT w (kpv' k r) c p nr else ∅)
+           (fun r => r) ρ c hc).
+Qed.
+
+Lemma kmkvd_eq k ρ c nr h : c < knsh mdecl -> kmkvd k ⟨ ρ ; tag c ⟩ nr h ≡ kmkv kn mdecl gT w (kpv' k ρ) c nr h.
+Proof. intros hc. exact (tsel_pair (fun r c => kmkv kn mdecl gT w (kpv' k r) c nr h) (fun r => r) ρ c hc). Qed.
+
+Lemma kbdd_eq k ρ c : c < knsh mdecl -> kbdd k ⟨ ρ ; tag c ⟩ ≡ ⟨ ρ ; tag (kbd mdecl c) ⟩.
+Proof.
+  intros hc. unfold kbdd. refine (fequal2 ZFpair (pfst_pair _ _) _).
+  refine (trans (fequal (fun b => tsel (knsh mdecl) b _) (psnd_pair _ _)) _). exact (tsel_tag _ _ _ hc).
+Qed.
+
+Lemma kcbd_eq k ρ c p nr d : c < knsh mdecl ->
+  kcbd k ⟨ ρ ; tag c ⟩ p nr d ≡ ⟨ kstep ρ c nr p d ; tag (kcb mdecl c p) ⟩.
+Proof.
+  intros hc. unfold kcbd, kstep.
+  refine (fequal2 ZFpair (fequal2 (fun a b => ⟨ a ; ⟨ b ; ⟨ nr ; ⟨ tag p ; d ⟩ ⟩ ⟩ ⟩) (pfst_pair _ _) (psnd_pair _ _)) _).
+  refine (trans (fequal (fun b => tsel (knsh mdecl) b _) (psnd_pair _ _)) _). exact (tsel_tag _ _ _ hc).
+Qed.
+
+Lemma kDomd_inv k ρ c p nr d : c < knsh mdecl -> d ∈ kDomd k ⟨ ρ ; tag c ⟩ p nr ->
+  p < knpos mdecl c /\ Box (d ∈ kDom kn mdecl gT w (kpv' k ρ) c p nr).
+Proof.
+  intros hc hd. have hd' := transpS (fun X => d ∈ X) (kDomd_eq k ρ c p nr hc) hd. cbn beta in hd'.
+  destruct (Nat.ltb_spec p (knpos mdecl c)); [split; [easy|exact (box hd')]|destruct (ZFinempty _ hd')].
+Qed.
+
+Lemma kDomd_in k ρ c p nr d : c < knsh mdecl -> p < knpos mdecl c ->
+  d ∈ kDom kn mdecl gT w (kpv' k ρ) c p nr -> d ∈ kDomd k ⟨ ρ ; tag c ⟩ p nr.
+Proof.
+  intros hc hp hd. refine (transpS (fun X => d ∈ X) (sym (kDomd_eq k ρ c p nr hc)) _). cbn beta.
+  rw (proj2 (Nat.ltb_lt _ _) hp). exact hd.
+Qed.
+
+Lemma kbound_exists' :
+  exS (nat -> ZFSet -> nat -> ZFSet) (fun Sb => (forall k ρ j, Sb k ρ j ∈ 𝕍 n) ∧ kclosed' Sb).
+Proof.
+  have hrt := khrt kn mdecl hpt.
+  have hfit := kfit kn mdecl gT w pv0 nl n hnp hpt htallf hpv0 hfit0.
+  have htl := fun k ρ hρ => khtall kn mdecl gT w nl n htallf (kpv' k ρ) (kpv_length kn mdecl gT w pv0 hnp k ρ) (hfit k ρ hρ).
+  have hPs := kPaths_small kn mdecl gT w pv0 nl n hnp hpt htallf hpv0 hfit0.
+  destruct (W_bound_nat n kKd kbdd kNRd (kP mdecl) kDomd kcbd kmkvd) as [Sb [hS hcl]].
+  - intros k. unfold kKd. apply union_seq_in_univ. intros c _ _.
+    apply repl_in_univ; [exact (comp_in_univ _ _ _ (hPs k))|]. intros ρ hρ.
+    apply ZFincomp in hρ. destruct hρ as [hρ _].
+    apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ (hPs k))|apply tag_in_univ].
+  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    refine (transpS (fun X => X ∈ 𝕍 n) (sym (kbdd_eq k ρ c hc')) _).
+    apply setMkPair_sorting; [exact (ZFuniv_trans _ _ _ hρ (hPs k))|apply tag_in_univ].
+  - intros k x hx. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    refine (transpS (fun X => X ∈ 𝕍 n) (sym (kNRd_eq k ρ c hc')) _).
+    exact (kNR_small kn mdecl gT w _ n _ (htl k ρ hρ) c ha).
+  - intros k x p nr hx _ hnr. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
+    refine (transpS (fun X => X ∈ 𝕍 n) (sym (kDomd_eq k ρ c p nr hc')) _). cbn beta.
+    destruct (p <? knpos mdecl c); [exact (kDom_small kn mdecl gT w _ n hrt _ (htl k ρ hρ) c p nr ha hnr')|apply empty_in_univ].
+  - intros k x p nr d hx hp hnr hd. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
+    destruct (kDomd_inv k ρ c p nr d hc' hd) as [hp' [hd']].
+    refine (transpS (fun X => X ∈ 𝕍 n) (sym (kcbd_eq k ρ c p nr d hc')) _).
+    apply setMkPair_sorting; [|apply tag_in_univ].
+    exact (ZFuniv_trans _ _ _ (kstep_in kn mdecl gT w pv0 nl n k ρ c nr p d hρ hc' ha hp hnr' hd') (hPs (S k))).
+  - intros k x nr h h' hx hnr _ he. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
+    refine (trans (kmkvd_eq k ρ c nr h hc') (trans _ (sym (kmkvd_eq k ρ c nr h' hc')))).
+    apply kmkv_ext. intros p d hp hd. apply he; [have := knpos_le mdecl c hc'; lia|exact (kDomd_in k ρ c p nr d hc' hp hd)].
+  - intros k x nr h hx hnr hh. destruct (in_kKd k x hx) as [c [hc [ha [ρ [hρ e]]]]]. destruct e. have hc' := ltS_lt _ _ hc.
+    have hnr' := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
+    refine (transpS (fun X => X ∈ 𝕍 n) (sym (kmkvd_eq k ρ c nr h hc')) _).
+    apply (kmkv_small kn mdecl gT w _ n hrt _ (htl k ρ hρ) c nr h ha hnr'). intros p d hp hd.
+    apply hh; [have := knpos_le mdecl c hc'; lia|exact (kDomd_in k ρ c p nr d hc' hp hd)].
+  - intros k x x' nr nr' h h' hx hx' hbd hnr hnr' _ _ e.
+    destruct (in_kKd k x hx) as [c [hc [_ [ρ [hρ ex]]]]]. destruct ex. have hc' := ltS_lt _ _ hc.
+    destruct (in_kKd k x' hx') as [c' [hc2 [_ [ρ' [hρ' ex']]]]]. destruct ex'. have hc2' := ltS_lt _ _ hc2.
+    destruct (pair_inj _ _ _ _ (trans (sym (kbdd_eq k ρ c hc')) (trans hbd (kbdd_eq k ρ' c' hc2')))) as [eρ eb].
+    destruct eρ.
+    have hnr1 := transpS (fun X => nr ∈ X) (kNRd_eq k ρ c hc') hnr.
+    have hnr2 := transpS (fun X => nr' ∈ X) (kNRd_eq k ρ c' hc2') hnr'.
+    have e' := trans (sym (kmkvd_eq k ρ c nr h hc')) (trans e (kmkvd_eq k ρ c' nr' h' hc2')).
+    apply (eqS_nat_elim _ _ _ (tag_inj _ _ eb)). intros eb'.
+    destruct (kmkv_inj kn mdecl gT w _ hTbot hrt c c' nr nr' h h' eb' hnr1 hnr2 e') as [ec [enr eh]].
+    split; [exact (fequal (fun c => ⟨ ρ ; tag c ⟩) ec)|]. split; [exact enr|].
+    intros p d _ hd. destruct (kDomd_inv k ρ c p nr d hc' hd) as [_ [hd']]. exact (eh p d hd').
+  - exists (fun k ρ j => Sb k ⟨ ρ ; tag j ⟩). split; [intros k ρ j; exact (hS _ _)|].
+    intros k ρ c nr h hρ hc ha hnr hch.
+    have hnr' := transpS (fun X => nr ∈ X) (sym (kNRd_eq k ρ c hc)) hnr.
+    have hm := hcl k ⟨ ρ ; tag c ⟩ nr h (kKd_in k ρ c hc ha hρ) hnr'.
+    refine (transp2S (fun X Y => X ∈ Sb k Y) (kmkvd_eq k ρ c nr h hc) (kbdd_eq k ρ c hc) (hm _)).
+    intros p d _ hd. destruct (kDomd_inv k ρ c p nr d hc hd) as [hp [hd']].
+    refine (transpS (fun X => h p d ∈ Sb (S k) X) (sym (kcbd_eq k ρ c p nr d hc)) _).
+    exact (hch p d hp hd').
+Qed.
+
+End KindsBoundNU.
 
 (** ** The values of a recursive block are in every family closed under the
     nodes *)
 
 Section KindIn.
 Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (w : valuation)
-  (pv : list ZFSet) (n : nat) (R : vfam).
+  (pv0 : list ZFSet) (nl : nat -> nat) (n : nat) (R : vfam).
 Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
 Context (hag : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
-Context (hpv : #|pv| = context_assumptions mdecl.(ind_params)).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
-Context (hpen : forall i, penv (gV g0 kn mdecl R) w mdecl pv i ≡ kE0 mdecl gT w pv i).
+Context (hparT : tagree (gV g0 kn mdecl R) w gT w (ptel mdecl)).
 Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
-  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
 Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false).
-Context (htall : forall c cdecl, kctor mdecl c = Some cdecl ->
-  tallD gT w (QT kn gT w n #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
+Context (htallf : forall pv c cdecl, #|pv| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QTf kn gT w (nl (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w nl c))
+    (ctel cdecl) (kE0 mdecl gT w pv)).
+Context (hpv0 : #|pv0| = context_assumptions mdecl.(ind_params)).
+Context (hfit0 : tsat gT w (ptel mdecl) junk pv0).
 
-Lemma kind_in S j idecl args x :
-  kclosed kn mdecl gT w pv S ->
-  (forall j' y, Child mdecl w pv R j' y -> y ∈ S j') ->
+Lemma khpt c cdecl : kctor mdecl c = Some cdecl ->
+  ptypes kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (ctel cdecl).
+Proof. intros hk. exact (rec_args_ptypes _ _ _ _ (proj1 (hrel c cdecl hk))). Qed.
+
+(** A value of the block at the parameters at the end of a path is in a
+    family closed under the nodes, if its children, values of the block at
+    the parameters at the end of the paths one step further, are; for a
+    type of the block in [𝕍 n], whose children's types are then in [𝕍 n]. *)
+Lemma kind_in Sb k ρ j idecl args x :
+  kclosed' kn mdecl gT w pv0 nl n Sb -> ρ ∈ kPaths kn mdecl gT w pv0 nl n k -> 𝕍 (nl j) ⊂ 𝕍 n ->
+  (forall ρ' j' args' y, ρ' ∈ kPaths kn mdecl gT w pv0 nl n (S k) -> 𝕍 (nl j') ⊂ 𝕍 n ->
+     firstn mdecl.(ind_npars) args' ≡ kpv kn mdecl gT w pv0 (S k) ρ' ->
+     R (wabs mdecl w) j' args' y -> y ∈ Sb (S k) ρ' j') ->
   nth_error mdecl.(ind_bodies) j = Some idecl ->
-  firstn mdecl.(ind_npars) args ≡ pv ->
-  x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w args -> x ∈ S j.
+  firstn mdecl.(ind_npars) args ≡ kpv kn mdecl gT w pv0 k ρ ->
+  x ∈ ind_sem_v (gV g0 kn mdecl R) mdecl idecl w args -> x ∈ Sb k ρ j.
 Proof.
-  intros hS hch hj hpv' hx. apply in_ind_sem_v in hx. destruct hx as [k [bs [ex hfit]]].
-  unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) k) as [cdecl|] eqn:hk; [|destruct hfit].
-  destruct hfit as [hl [hs _]].
+  intros hS hρ hjn hch hj hpv' hx.
+  set (pv := kpv kn mdecl gT w pv0 k ρ) in *.
+  have hpvl : #|pv| = context_assumptions mdecl.(ind_params) := kpv_length kn mdecl gT w pv0 hnp k ρ.
+  have hfit := kfit kn mdecl gT w pv0 nl n hnp khpt htallf hpv0 hfit0 k ρ hρ.
+  apply in_ind_sem_v in hx. destruct hx as [kc [bs [ex hfitc]]].
+  unfold ctor_fits in hfitc. destruct (nth_error (ind_ctors idecl) kc) as [cdecl|] eqn:hk; [|destruct hfitc].
+  destruct hfitc as [hl [hs _]].
   destruct (kctor_of _ _ _ _ _ hj hk) as [hkc [ediv [emod hlt]]].
-  set (c := j * kbound mdecl + k) in *.
+  set (c := j * kbound mdecl + kc) in *.
+  assert (ha : kadm mdecl nl n c) by (unfold kadm, kbd; rw ediv; exact hjn).
   have hs' := transpS (fun p => tsat (gV g0 kn mdecl R) w (ctel cdecl) (penv (gV g0 kn mdecl R) w mdecl p) bs)
                 hpv' hs.
   apply (eqS_nat_elim _ _ _ hl). intros hl'.
   destruct (hrel _ _ hkc) as [hok hlets].
   have hl'' : #|bs| = context_assumptions (ctel cdecl) by (unfold ctel; rw context_assumptions_rev; exact hl').
-  destruct (decomp kn mdecl g0 gT w pv R hc hag hpv hnp n (ctel cdecl) [] 0
+  have hpen := penv_agree _ _ _ _ mdecl pv hparT.
+  destruct (decomp kn mdecl g0 gT w R hc hag n (ctel cdecl) [] 0
               (penv (gV g0 kn mdecl R) w mdecl pv) (kE0 mdecl gT w pv) bs hok hlets
-              (fun i _ => hpen i) (fun i => eqS_refl _) hs' hl'' (htall _ _ hkc)) as [h1 [h2 h3]].
+              (fun i _ => hpen i) hs' hl'' (khtall kn mdecl gT w nl n htallf pv hpvl hfit c cdecl ha hkc))
+    as [h1 [h2 h3]].
   set (sh := shadow kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs) in *.
   have hshl := shadow_length kn gT w (ctel cdecl) (kE0 mdecl gT w pv) bs. fold sh in hshl.
   assert (hnr : enc sh ∈ kNR mdecl gT w pv c).
@@ -977,20 +1636,35 @@ Proof.
     exact h1. }
   assert (hdec : dec (context_assumptions (ctel cdecl)) (enc sh) ≡ sh).
   { rw -hshl. apply dec_enc. }
-  have hcl := hS c (enc sh) (hact (ctel cdecl) bs 0) hlt hnr.
-  unfold kmkv, kbd, knpos, kDom, kcb in hcl. rw hkc ediv emod in hcl.
-  refine (transpS (fun y => y ∈ S j) (sym ex) _).
+  have hcl := hS k ρ c (enc sh) (hact (ctel cdecl) bs 0) hρ hlt ha hnr.
+  unfold kmkv, kbd, knpos, kcb in hcl. rw hkc ediv emod in hcl.
+  refine (transpS (fun y => y ∈ Sb k ρ j) (sym ex) _).
   unfold ctor_val. rw (hrelv _ _ hj).
-  refine (transpS (fun l => ⟨ tag k ; enc l ⟩ ∈ S j) h2 _).
-  refine (transpS (fun l => ⟨ tag k ; enc (merge kn gT w (ctel cdecl) (kE0 mdecl gT w pv) l _ 0) ⟩ ∈ S j) hdec _).
-  apply hcl. intros p d _ hd. apply hch. apply h3.
-  exact (transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) hdec hd).
+  refine (transpS (fun l => ⟨ tag kc ; enc l ⟩ ∈ Sb k ρ j) h2 _).
+  refine (transpS (fun l => ⟨ tag kc ; enc (merge kn gT w (ctel cdecl) (kE0 mdecl gT w pv) l _ 0) ⟩ ∈ Sb k ρ j)
+            hdec _).
+  apply hcl. intros p d hp hdk.
+  assert (hd : d ∈ domw kn gT w (ctel cdecl) (kE0 mdecl gT w pv) (dec (context_assumptions (ctel cdecl)) (enc sh)) 0 p)
+    by (unfold kDom in hdk; rw hkc in hdk; exact hdk).
+  have hd' := transpS (fun l => d ∈ domw kn gT w _ _ l 0 p) hdec hd.
+  have hp' : p < kP mdecl.
+  { have hle0 := knpos_le mdecl c hlt. unfold knpos in hle0. rw hkc in hle0. lia. }
+  destruct (kcarg_fit kn mdecl gT w nl khpt htallf pv c p (enc sh) d hpvl hfit hnr hdk) as [[hle _] hlv].
+  unfold kcb, kbd in hlv. rw hkc ediv in hlv.
+  have hle' : mdecl.(ind_npars) <= #|kcarg kn mdecl gT w pv c p (enc sh) d|.
+  { destruct (Nat.leb_spec mdecl.(ind_npars) #|kcarg kn mdecl gT w pv c p (enc sh) d|); [exact H|destruct hle]. }
+  apply (hch (kstep ρ c (enc sh) p d) (cbw (ctel cdecl) 0 p) (cargw kn gT w (ctel cdecl) (kE0 mdecl gT w pv) sh 0 p d)).
+  - exact (kstep_in kn mdecl gT w pv0 nl n k ρ c (enc sh) p d hρ hlt ha hp' hnr hdk).
+  - intros X hX. exact (hjn _ (hlv _ hX)).
+  - refine (sym (trans (kpv_step kn mdecl gT w pv0 k ρ c (enc sh) p d hlt hp' hle') _)).
+    unfold kcpar, kcarg. rw hkc. exact (fequal (fun l => firstn mdecl.(ind_npars) (cargw kn gT w _ _ l 0 p d)) hdec).
+  - exact (h3 p d hd').
 Qed.
 
 End KindIn.
 
 Section LfpBound.
-Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (nlvl : valuation -> nat).
+Context (kn : kername) (mdecl : mutual_inductive_body) (g0 gT : genv) (nlvl : valuation -> nat -> nat).
 Context (hg0 : genv_ok g0).
 Context (hnp : mdecl.(ind_npars) = context_assumptions mdecl.(ind_params)).
 Context (hpar : forall R R' w, tagree (gV g0 kn mdecl R) w (gV g0 kn mdecl R') w (ptel mdecl)).
@@ -1001,7 +1675,7 @@ Context (hc : forall c u v, g0.(g_const) c u v ≡ gT.(g_const) c u v).
 Context (hag : forall R, genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) gT).
 Context (hparT : forall R w, tagree (gV g0 kn mdecl R) w gT w (ptel mdecl)).
 Context (hrel : forall c cdecl, kctor mdecl c = Some cdecl ->
-  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl)).
 Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false).
@@ -1011,14 +1685,22 @@ Context (hrelv : forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl ->
 Context (Gd : valuation -> Prop).
 Context (hGd_inv : forall w w', vagree w w' -> Gd w -> Gd w').
 Context (hGd_norm : forall w, Gd w -> vagree w (wabs mdecl w)).
-Context (htall : forall w pv c cdecl, Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
+Context (htallf : forall w pv c cdecl, Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
   tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QT kn gT w (nlvl w) #|mdecl.(ind_bodies)|) (ctel cdecl) (kE0 mdecl gT w pv)).
+  tallD gT w (QTf kn gT w (nlvl w (kbd mdecl c)) #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) (kFit gT mdecl w (nlvl w) c))
+    (ctel cdecl) (kE0 mdecl gT w pv)).
 
+(** The values of the least fixed point that are, where the typing is
+    known, in every family closed under the nodes whose types are in a
+    universe [𝕍 n] including their type's, at the end of every path from
+    parameters that fit to their own parameters. *)
 Definition Rgood : vfam :=
   fun w j args x => block_lfp g0 kn mdecl w j args x ∧
-    (Gd w -> forall w', vagree w w' -> forall S,
-       kclosed kn mdecl gT w' (firstn mdecl.(ind_npars) args) S -> x ∈ S j).
+    (Gd w -> forall w', vagree w w' -> forall n, 𝕍 (nlvl w' j) ⊂ 𝕍 n ->
+       forall pv0, #|pv0| = context_assumptions mdecl.(ind_params) ->
+       tsat gT w' (ptel mdecl) junk pv0 -> forall k ρ, ρ ∈ kPaths kn mdecl gT w' pv0 (nlvl w') n k ->
+       kpv kn mdecl gT w' pv0 k ρ ≡ firstn mdecl.(ind_npars) args ->
+       forall Sb, kclosed' kn mdecl gT w' pv0 (nlvl w') n Sb -> x ∈ Sb k ρ j).
 
 Lemma vagree_trans' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
 Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
@@ -1026,7 +1708,7 @@ Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
 Lemma Rgood_inv : vfam_inv Rgood.
 Proof.
   intros w w2 hw j args x [hL hS]. split; [exact (block_lfp_inv g0 kn mdecl w w2 hw j args x hL)|].
-  intros hG w' hw' S hcl. apply (hS (hGd_inv _ _ (vagree_sym' _ _ hw) hG) w' (vagree_trans' _ _ _ hw hw') S hcl).
+  intros hG w' hw'. apply (hS (hGd_inv _ _ (vagree_sym' _ _ hw) hG) w' (vagree_trans' _ _ _ hw hw')).
 Qed.
 
 Lemma Rgood_closed : vfam_le (blockΨ g0 kn mdecl Rgood) Rgood.
@@ -1035,32 +1717,31 @@ Proof.
   - apply (block_lfp_closed g0 kn mdecl hnp hpar hpos).
     refine (blockΨ_mono g0 kn mdecl hnp hpar hpos Rgood _ _ w j args x hΨ).
     intros w0 j0 a0 x0 h. exact (fstS h).
-  - intros hG w' hw S hS.
+  - intros hG w' hw n hjn pv0 hpv0 hfit0 k ρ hρ hend Sb hS.
     have hΨ' := blockΨ_inv g0 kn mdecl hg0 Rgood Rgood_inv w w' hw j args x hΨ.
     unfold blockΨ in hΨ'. destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:hj; [|destruct hΨ'].
     destruct hΨ' as [hle [hp [hx _]]].
-    destruct (Nat.leb_spec mdecl.(ind_npars) #|args|) as [hle'|]; [|destruct hle].
-    set (pv := firstn mdecl.(ind_npars) args) in *.
-    have hpv : #|pv| = context_assumptions mdecl.(ind_params) by (unfold pv; rw length_firstn; lia).
     have hG' := hGd_inv _ _ hw hG.
-    have hpT := tsat_agree _ _ _ _ _ _ _ _ (hparT Rgood w') (fun _ => eqS_refl _) hp.
-    apply (kind_in kn mdecl g0 gT w' pv (nlvl w') Rgood hc (hag Rgood) hpv hnp
-             (penv_agree _ _ _ _ _ _ (hparT Rgood w')) hrel hrelv
-             (fun c cdecl hc' => htall w' pv c cdecl hG' hpv hpT hc') S j idecl args x hS); [|exact hj|reflexivity|exact hx].
-    intros j' y [args' [hR hpars']].
-    apply (sndS hR (hGd_inv _ _ (hGd_norm _ hG') hG') w' (vagree_sym' _ _ (hGd_norm _ hG'))).
-    exact (transpS (fun p => kclosed kn mdecl gT w' p S) (sym hpars') hS).
+    apply (kind_in kn mdecl g0 gT w' pv0 (nlvl w') n Rgood hc (hag Rgood) hnp (hparT Rgood w') hrel hrelv
+             (fun pv c cdecl hpv hs hc' => htallf w' pv c cdecl hG' hpv hs hc') hpv0 hfit0
+             Sb k ρ j idecl args x hS hρ hjn); [|exact hj|exact (sym hend)|exact hx].
+    intros ρ' j' args' y hρ' hj' hpars' hR.
+    exact (sndS hR (hGd_inv _ _ (hGd_norm _ hG') hG') w' (vagree_sym' _ _ (hGd_norm _ hG')) n hj' pv0 hpv0 hfit0
+             (S k) ρ' hρ' (sym hpars') Sb hS).
 Qed.
 
 (** Where the typing is known, a type of the block is within every family
-    closed under the nodes, at its parameters. *)
-Lemma lfp_in_closed w j args x S :
-  Gd w -> kclosed kn mdecl gT w (firstn mdecl.(ind_npars) args) S ->
-  block_lfp g0 kn mdecl w j args x -> x ∈ S j.
+    closed under the nodes in a universe including its own, at the end of a
+    path from parameters that fit to its parameters. *)
+Lemma lfp_in_closed w j args x pv0 n k ρ Sb :
+  Gd w -> 𝕍 (nlvl w j) ⊂ 𝕍 n -> #|pv0| = context_assumptions mdecl.(ind_params) -> tsat gT w (ptel mdecl) junk pv0 ->
+  ρ ∈ kPaths kn mdecl gT w pv0 (nlvl w) n k -> kpv kn mdecl gT w pv0 k ρ ≡ firstn mdecl.(ind_npars) args ->
+  kclosed' kn mdecl gT w pv0 (nlvl w) n Sb -> block_lfp g0 kn mdecl w j args x -> x ∈ Sb k ρ j.
 Proof.
-  intros hG hS hx.
+  intros hG hjn hpv0 hfit0 hρ he hS hx.
   have h := block_lfp_least g0 kn mdecl Rgood Rgood_inv Rgood_closed w j args x hx.
-  exact (sndS h hG w (vagree_sym' _ _ (vagree_sym' _ _ (conj (fun _ => eq_refl) (fun _ => eq_refl)))) S hS).
+  exact (sndS h hG w (vagree_sym' _ _ (vagree_sym' _ _ (conj (fun _ => eq_refl) (fun _ => eq_refl))))
+           n hjn pv0 hpv0 hfit0 k ρ hρ he Sb hS).
 Qed.
 
 End LfpBound.
@@ -1143,20 +1824,19 @@ Qed.
 
 (** A recursive argument's type is read alike by two interpretations that
     agree but on the block's constructors and matches. *)
-Lemma interp_rec_genv kn mdecl g1 g2 v k t γ :
+Lemma interp_rec_genv kn mdecl g1 g2 v t γ :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
   (forall ind u v args, g1.(g_ind) ind u v args ≡ g2.(g_ind) ind u v args) ->
-  rec_concl_strong kn mdecl k t -> interp g1 v γ t ≡ interp g2 v γ t.
+  rec_concl_strong kn mdecl t -> interp g1 v γ t ≡ interp g2 v γ t.
 Proof.
-  intros hc hg hi. induction t in k, γ |- *; cbn [rec_concl_strong]; try discriminate.
+  intros hc hg hi. induction t in γ |- *; cbn [rec_concl_strong]; try discriminate.
   - intros h. apply andb_prop in h as [hA hB].
     have eA := interp_genv_noocc g1 g2 v t1 γ kn hc hg hA.
-
     cbn. destruct Sort.is_propositional.
-    + apply propPi_ext; [exact eA|]. intros a _. exact (IHt2 _ _ hB).
-    + apply setPi_ext; [exact eA|]. intros a _. exact (IHt2 _ _ hB).
-  - intros h. apply andb_prop in h as [h _]. apply andb_prop in h as [_ hl].
+    + apply propPi_ext; [exact eA|]. intros a _. exact (IHt2 _ hB).
+    + apply setPi_ext; [exact eA|]. intros a _. exact (IHt2 _ hB).
+  - intros h. apply andb_prop in h as [_ hl].
     cbn. refine (trans (hi _ _ _ _) _). apply fequal.
     exact (map_interp_noocc _ _ _ _ _ _ hc hg hl).
 Qed.
@@ -1164,23 +1844,23 @@ Qed.
 Lemma genv_agree_refl P g : genv_agree P g g.
 Proof. split; [|split; [|split]]; intros; reflexivity. Qed.
 
-Lemma tagreeA_rec kn mdecl g1 g2 v recs k T :
+Lemma tagreeA_rec kn mdecl g1 g2 v recs T :
   (forall c u v, g1.(g_const) c u v ≡ g2.(g_const) c u v) ->
   genv_agree (fun c => negb (kn == c)) g1 g2 ->
   (forall ind u v args, g1.(g_ind) ind u v args ≡ g2.(g_ind) ind u v args) ->
-  rec_args_strong kn mdecl recs k T ->
+  rec_args_strong kn mdecl recs T ->
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) T ->
   tagreeA g1 v g2 v T.
 Proof.
-  intros hc hg hi. induction T as [|d T IH] in recs, k |- *; intros hok hl; cbn; [exact ttS|].
-  destruct (rec_args_cons _ _ _ _ _ _ hok) as [_ [_ [hrc hok']]].
+  intros hc hg hi. induction T as [|d T IH] in recs |- *; intros hok hl; cbn; [exact ttS|].
+  destruct (rec_args_cons _ _ _ _ _ hok) as [_ [_ [hrc hok']]].
   inversion hl as [|? ? hd hl']; subst.
   destruct (decl_body d) as [b|] eqn:hb; cbn in hd.
-  - split; [intros γ; exact (interp_genv_noocc _ _ _ _ γ kn hc hg hd)|exact (IH _ _ hok' hl')].
-  - split; [|exact (IH _ _ hok' hl')]. intros γ.
+  - split; [intros γ; exact (interp_genv_noocc _ _ _ _ γ kn hc hg hd)|exact (IH _ hok' hl')].
+  - split; [|exact (IH _ hok' hl')]. intros γ.
     destruct (no_ind_occ kn (decl_type d)) eqn:hno.
     + exact (interp_genv_noocc _ _ _ _ γ kn hc hg hno).
-    + exact (interp_rec_genv kn mdecl _ _ _ k _ γ hc hg hi (hrc eq_refl)).
+    + exact (interp_rec_genv kn mdecl _ _ _ _ γ hc hg hi (hrc eq_refl)).
 Qed.
 
 (** ** A recursive block in [Type] checked against its arities *)
@@ -1191,26 +1871,14 @@ Definition Tfam : vfam := fun _ _ _ x => x ≡ ∅.
 Lemma Tfam_inv : vfam_inv Tfam.
 Proof. intros w w' _ j args x h. exact h. Qed.
 
-(** The sort the types of a block share. *)
-Definition bsort (mdecl : mutual_inductive_body) : sort :=
-  match mdecl.(ind_bodies) with [] => Sort.type0 | idecl :: _ => idecl.(ind_sort) end.
-
-Lemma rel_block_sort kn mdecl j idecl :
-  rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl -> idecl.(ind_sort) = bsort mdecl.
-Proof.
-  intros h hj. unfold rel_block in h. unfold bsort. destruct (ind_bodies mdecl) as [|i0 l] eqn:e; [destruct j; discriminate|].
-  inversion h as [|? ? [_ [hs _]] _]; subst.
-  eapply Forall_forall in hs; [exact hs|]. rw ?e. exact (nth_error_In _ _ hj).
-Qed.
-
 Lemma rel_block_body kn mdecl j idecl :
   rel_block kn mdecl -> nth_error mdecl.(ind_bodies) j = Some idecl ->
   Sort.is_propositional idecl.(ind_sort) = false /\
   Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) cdecl.(cstr_args) /\
-                       rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
+                       rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
 Proof.
   intros h hj. unfold rel_block in h. eapply Forall_forall in h; [|exact (nth_error_In _ _ hj)].
-  destruct h as [h1 [_ h2]]. now split.
+  destruct h as [h1 h2]. now split.
 
 Qed.
 
@@ -1321,6 +1989,13 @@ Proof.
   exact (postel_of_ctor _ _ _ _ _ _ _ _ (plain_tel_ctor _ _ _ _ _ _ hpp hn hk) oc).
 Qed.
 
+Lemma ro_hplain i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
+  nth_error (ind_ctors idecl) k = Some cdecl -> plain_tel kn (ctel cdecl).
+Proof.
+  intros hn hk. have h := plain_tel_ctor _ _ _ _ _ _ hpp hn hk.
+  unfold ctel, plain_tel. apply Forall_rev. exact (proj1 (proj1 (List.Forall_app _ _ _) h)).
+Qed.
+
 (** The constructors' arguments of a relevant body are in its universe. *)
 Lemma ro_hq i idecl k cdecl v (hn : nth_error (ind_bodies mdecl) i = Some idecl)
     (hk : nth_error (ind_ctors idecl) k = Some cdecl) :
@@ -1415,13 +2090,13 @@ Proof.
 Qed.
 
 Lemma ro_hrel c cdecl : kctor mdecl c = Some cdecl ->
-  rec_args_strong kn mdecl [] 0 (ctel cdecl) /\
+  rec_args_strong kn mdecl [] (ctel cdecl) /\
   Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (ctel cdecl).
 Proof.
   intros hc. destruct (ro_kctor c cdecl hc) as [j [idecl [k [hj hk]]]].
   destruct (rel_block_body _ _ _ _ hrel hj) as [_ h].
   eapply Forall_forall in h; [|exact (nth_error_In _ _ hk)]. destruct h as [h1 h2].
-  split; [exact (rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hj hk) h2)|]. unfold ctel. now apply Forall_rev.
+  split; [exact (rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hj hk) h2 (ro_hplain _ _ _ _ hj hk))|]. unfold ctel. now apply Forall_rev.
 Qed.
 
 Lemma ro_hrelv j idecl : nth_error mdecl.(ind_bodies) j = Some idecl ->
@@ -1437,22 +2112,98 @@ Proof.
   exact (vagree_trans' _ _ _ (vagree_sym' _ _ hw) (vagree_trans' _ _ _ h1 (wabs_vagree _ _ _ hw))).
 Qed.
 
-Definition ro_nlvl (w : valuation) : nat := lvl w (bsort mdecl).
+(** ** The parameters of the recursive arguments fit *)
 
-Lemma ro_htall w pv c cdecl : ro_Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
-  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
-  tallD gT w (QT kn gT w (ro_nlvl w) nb) (ctel cdecl) (kE0 mdecl gT w pv).
+Lemma ro_gTok : genv_ok gT.
+Proof. exact (gV_ok _ kn mdecl (block_base_ok _ kn _ (genv_of_ok rest)) Tfam Tfam_inv). Qed.
+
+(** What the typing of a recursive argument's conclusion says of its
+    arguments and its type of the block, within the universe [n]: the
+    parameters fit, read at the block's own instance, and the type's
+    universe is included in [𝕍 n]. *)
+Definition ro_Fit (n : nat) (v : valuation) (j : nat) (al : list ZFSet) : SProp :=
+  pars_fit gT mdecl (wabs mdecl v) al ∧ (interp_sort (wabs mdecl v) (ksort mdecl j) ⊂ 𝕍 n).
+
+Lemma ro_hleaf n Γ ind l T v γ : inductive_mind ind = kn ->
+  (Σa, mdecl.(ind_universes)) ;;; Γ |- tInd ind (abstract_ind_instance mdecl) l : T ->
+  satisfies v (global_ext_constraints (Σa, mdecl.(ind_universes))) -> sat_ctx gT v γ Γ ->
+  (∀ X ∈ interp gT v γ T, X ∈ 𝕍 n) ->
+  ro_Fit n v (inductive_ind ind) (map (interp gT v γ) l).
 Proof.
-  intros [_ hv] hpv hs hc. destruct (ro_kctor c cdecl hc) as [j [idecl [k [hj hk]]]].
-  have hq := ro_hq j idecl k cdecl w hj hk hv (ro_hrelv _ _ hj).
-  destruct (ro_hctor j idecl k cdecl hj hk) as [hb [cunivs [hcu oc]]]. cbn in hq.
-  unfold ro_nlvl. rw -(rel_block_sort _ _ _ _ hrel hj).
+  intros hk ht hv hγ hTn.
+  destruct (ind_tsat _ gT (fst ro_sndT) (snd ro_sndT) _ _ _ _ _ ht) as [m [idecl [hd [hlen [[hs] [hT]]]]]].
+  have hcl := em_closed _ hma _ _ _ hd.
+  destruct (declared_minductive_cons_inv univs retro kn _ rest _ _ hfresh (proj1 hd)) as [[_ e]|[hne _]];
+    [|contradiction].
+  injection e as e. subst m.
+  set (av := map (interp gT v γ) l).
+  split.
+  - destruct (ind_telescope_split gT ro_gTok v _ _ idecl γ av (ic_npars _ _ _ hcl) (hs v γ hv hγ)) as [hp _].
+    have hpf := params_fit (Σa, mdecl.(ind_universes)) gT _ _ γ _ (ic_params _ _ _ hcl) hp.
+    split; [|exact hpf].
+    have hlen' : (arities_decl mdecl).(ind_npars) <= #|av|.
+    { unfold av. rw length_map hlen (ic_npars _ _ _ hcl).
+      unfold ind_telescope. rw context_assumptions_rev context_assumptions_subst_instance.
+      rw context_assumptions_app. lia. }
+    cbn in hlen'. destruct (Nat.leb_spec mdecl.(ind_npars) #|av|); [exact ttS|lia].
+  - intros X hX. apply hTn. refine (transpS (fun Y => X ∈ Y) (sym (hT v γ hv hγ)) _).
+    have hj := proj2 hd. unfold arities_decl in hj. cbn [ind_bodies] in hj. rw nth_error_map in hj.
+    unfold ksort in hX. destruct (nth_error (ind_bodies mdecl) (inductive_ind ind)) as [idecl0|]; [|discriminate].
+    injection hj as <-. cbn [ind_sort arities_body]. unfold wabs in hX.
+    unfold interp_sort in hX |- *. rw subst_instance_sort_val'. exact hX.
+Qed.
+
+Lemma ro_ksort_rel j : Sort.is_propositional (ksort mdecl j) = false.
+Proof.
+  unfold ksort. destruct (nth_error (ind_bodies mdecl) j) eqn:hj; [exact (ro_hrelv _ _ hj)|reflexivity].
+Qed.
+
+(** The level of each type of the block. *)
+Definition ro_nlv (w : valuation) (j : nat) : nat := lvl w (ksort mdecl j).
+
+(** The typing of the constructors' arguments, in the universe of the
+    constructor's type, with the fitting of the parameters of the recursive
+    arguments' conclusions and the inclusion of their types' universes. *)
+Lemma ro_htallf_body w pv c cdecl : ro_Gd w -> #|pv| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv -> kctor mdecl c = Some cdecl ->
+  tallD gT w (QTf kn gT w (ro_nlv w (kbd mdecl c)) nb (abstract_ind_instance mdecl) (kFit gT mdecl w (ro_nlv w) c))
+    (ctel cdecl) (kE0 mdecl gT w pv).
+Proof.
+  intros [hw hv] hpv hs hc. unfold kctor in hc.
+  destruct (nth_error (ind_bodies mdecl) (c / kbound mdecl)) as [idecl|] eqn:hj; [|discriminate].
+  assert (el : ro_nlv w (kbd mdecl c) = lvl w (ind_sort idecl)) by (unfold ro_nlv, ksort, kbd; now rw hj).
+  have hq := ro_hq _ idecl _ cdecl w hj hc hv (ro_hrelv _ _ hj).
+  destruct (ro_hctor _ idecl _ cdecl hj hc) as [hb [cunivs [hcu oc]]]. cbn in hq.
+  rw el.
   apply (sorts_ctx_tallD _ gT (fst ro_sndT) _ _ _ _ (on_cargs oc) w hv); [|exact (ro_psat Tfam w pv hv hs)].
-  intros Γ' t s ht hs' E hE. split.
+  intros Γ' t s ht hs' E hE.
+  have hct := fun hr => canon_typed' _ gT (fst ro_sndT) (snd ro_sndT) kn nb (lvl w (ind_sort idecl))
+                          (abstract_ind_instance mdecl) (ro_Fit (lvl w (ind_sort idecl))) ro_hbotT
+                          (ro_hleaf (lvl w (ind_sort idecl))) t Γ' (tSort s) hr ht.
+  split; [split|].
   - destruct (fst ro_sndT _ _ _ ht) as [_ [hm]]. exact (hq s hs' _ (hm w E hv hE)).
-  - intros hr. destruct (canon_typed _ gT (fst ro_sndT) (snd ro_sndT) kn nb (lvl w (ind_sort idecl)) ro_hbotT
-                          t Γ' (tSort s) hr ht) as [hcn].
-    apply (hcn w E hv hE). intros X hX. exact (hq s hs' X hX).
+  - intros hr. destruct (hct hr) as [hcn].
+    destruct (hcn w E hv hE (fun X hX => hq s hs' X hX)) as [h1 [h2 _]]. split; [exact h1|exact h2].
+  - intros hps e he. destruct (hct (pos_shape_rtype _ _ _ _ hps)) as [hcn].
+    destruct (sndS (sndS (hcn w E hv hE (fun X hX => hq s hs' X hX))) hps e he) as [hf hl].
+    split; [exact (pars_fit_vagree _ _ _ _ _ ro_gTok (vagree_sym' _ _ hw) hf)|].
+    rw el. intros X hX. apply hl. unfold ro_nlv in hX.
+    rw -(interp_sort_relevant' w _ (ro_ksort_rel _)) in hX.
+    unfold interp_sort in hX |- *. rw (to_csort_agree _ _ _ hw) in hX. exact hX.
+Qed.
+
+(** The values of the block are bounded by a family indexed by the paths
+    of reachable parameters, at any parameters that fit, in any universe
+    [𝕍 n], for the types of the block in [𝕍 n]. *)
+Lemma ro_kbound' w pv0 n : ro_Gd w -> #|pv0| = context_assumptions mdecl.(ind_params) ->
+  tsat gT w (ptel mdecl) junk pv0 ->
+  exS (nat -> ZFSet -> nat -> ZFSet) (fun Sb => (forall k ρ j, Sb k ρ j ∈ 𝕍 n) ∧
+    kclosed' kn mdecl gT w pv0 (ro_nlv w) n Sb).
+Proof.
+  intros hG hpv0 hfit0.
+  exact (kbound_exists' kn mdecl gT w pv0 (ro_nlv w) n ro_hnp ro_hTbot
+           (fun c cdecl hc => rec_args_ptypes _ _ _ _ (proj1 (ro_hrel c cdecl hc)))
+           (fun pv c cdecl hpv hs hc => ro_htallf_body w pv c cdecl hG hpv hs hc) hpv0 hfit0).
 Qed.
 
 (** The fibres of the block's least fixed point are in their universe, where
@@ -1477,17 +2228,20 @@ Proof.
   have hpT := tsat_agree _ _ _ _ _ _ _ _
                 (ro_ptel (gAr rest kn mdecl L) gT w (genv_agree_sym _ _ _ (ro_rest_agree L))
                    (genv_agree_sym _ _ _ (ro_rest_agree Tfam))) (fun _ => eqS_refl _) hp.
-  destruct (kbound_exists kn mdecl gT w pv (ro_nlvl w) ro_hTbot
-              (fun c cdecl hc => rec_args_rtypes _ _ _ _ _ (proj1 (ro_hrel c cdecl hc)))
-              (fun c cdecl hc => ro_htall w pv c cdecl hG hpv hpT hc)) as [S [hSs hScl]].
-  assert (hsub : fib (bbnd mdecl w) (L w) j args ⊂ S j).
+  set (n := lvl w idecl.(ind_sort)).
+  assert (hjn : 𝕍 (ro_nlv w j) ⊂ 𝕍 n) by (unfold ro_nlv, ksort; rw hj; intros X hX; exact hX).
+  destruct (ro_kbound' w pv n hG hpv hpT) as [Sb [hSs hScl]].
+  assert (hroot : ∅ ∈ kPaths kn mdecl gT w pv (ro_nlv w) n 0) by (cbn; apply inSetSingl; reflexivity).
+  assert (hend : kpv kn mdecl gT w pv 0 ∅ ≡ pv) by (unfold kpv; cbn [kend]; rw hnp -hpv; apply dec_enc).
+  assert (hsub : fib (bbnd mdecl w) (L w) j args ⊂ Sb 0 ∅ j).
   { intros x hx. apply ZFincomp in hx. destruct hx as [_ hx].
-    refine (lfp_in_closed kn mdecl g0 gT ro_nlvl (block_base_ok _ kn mdecl (genv_of_ok rest)) ro_hnp
+    refine (lfp_in_closed kn mdecl g0 gT ro_nlv (block_base_ok _ kn mdecl (genv_of_ok rest)) ro_hnp
               (fun R R' w => ro_ptel _ _ w (ro_rest_agree' R) (ro_rest_agree' R')) ro_hpos
               (fun c u v => eqS_refl _) ro_hag
               (fun R w => ro_ptel _ _ w (ro_rest_agree' R) (genv_agree_sym _ _ _ (ro_rest_agree Tfam)))
-              ro_hrel ro_hrelv ro_Gd ro_Gd_inv (fun w hw => proj1 hw) ro_htall w j args x S hG hScl hx). }
-  rw (rel_block_sort _ _ _ _ hrel hj). exact (sub_in_univ _ _ _ hsub (hSs j)).
+              ro_hrel ro_hrelv ro_Gd ro_Gd_inv (fun w hw => proj1 hw) ro_htallf_body w j args x pv n 0 ∅ Sb
+              hG hjn hpv hpT hroot hend hScl hx). }
+  exact (sub_in_univ _ _ _ hsub (hSs 0 ∅ j)).
 Qed.
 
 Lemma ro_sndL :
@@ -1527,9 +2281,9 @@ Proof.
   have hsm := tall_tsmall _ _ _ _ _ ht.
   destruct (rel_block_body _ _ _ _ hrel hn) as [_ hc].
   eapply Forall_forall in hc; [|exact (nth_error_In _ _ hk)]. destruct hc as [hl hok].
-  have hok' := rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hn hk) hok.
+  have hok' := rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hn hk) hok (ro_hplain _ _ _ _ hn hk).
   refine (tsmall_agreeA _ _ _ _ _ _ _ _ _ (fun i => sym (penv_agree _ _ _ _ _ _ ha i)) hsm).
-  apply (tagreeA_rec kn mdecl _ _ v [] 0).
+  apply (tagreeA_rec kn mdecl _ _ v []).
   - intros c u v'. reflexivity.
   - exact (genv_agree_sym _ _ _ (ro_hag' L)).
   - intros ind u v' args. reflexivity.
@@ -1556,9 +2310,9 @@ Proof.
   have hsA := tsat_agree _ _ _ _ _ _ _ _ ha (fun _ => eqS_refl _) hs.
   destruct (rel_block_body _ _ _ _ hrel hn) as [_ hc].
   eapply Forall_forall in hc; [|exact (nth_error_In _ _ hk)]. destruct hc as [hl hok].
-  have hok' := rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hn hk) hok.
+  have hok' := rec_args_of_positive _ _ _ _ (ro_hpos _ _ _ _ hn hk) hok (ro_hplain _ _ _ _ hn hk).
   assert (hag : tagreeA (gV g0 kn mdecl L) v (gAr rest kn mdecl L) v (ctel cdecl)).
-  { apply (tagreeA_rec kn mdecl _ _ v [] 0).
+  { apply (tagreeA_rec kn mdecl _ _ v []).
     - intros c u v'. reflexivity.
     - exact (ro_hag' L).
     - intros ind u v' args. reflexivity.

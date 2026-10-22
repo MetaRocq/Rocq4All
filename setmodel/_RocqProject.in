@@ -16,6 +16,7 @@ theories/ModelAbsSyntax.v
 theories/ModelAbsSem.v
 theories/ConsistencySpec.v
 theories/AccNExample.v
+theories/AxiomExamples.v
 theories/ModelSound.v
 theories/ModelRecursive.v
 theories/ModelW.v
@@ -27,6 +28,7 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelRelBlock.v
+theories/ModelAxioms.v
 theories/ModelBlocks.v
 theories/Consistency.v
 theories/SupportedDec.v
