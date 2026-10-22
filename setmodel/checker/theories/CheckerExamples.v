@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-From MetaRocq.Utils Require Import utils.
+From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.SafeChecker Require Import TemplateEnvCheck TemplateIndCheck TemplateQuoteCheck.
@@ -83,15 +83,23 @@ Example not_False_ok : check_prop q_not_False.1 = true. Proof. vm_compute. refle
 
 (** ** An axiom is accepted by the checker but not covered *)
 
-Axiom ax_False : False.
-Definition use_ax : False := ax_False.
-MetaRocq Quote Recursively Definition q_use_ax := use_ax.
+(** The environment of [False] with a declaration [ax_False : False]
+    without a body, built by hand. *)
+Definition ax_env : Ast.Env.global_env :=
+  {| Ast.Env.universes := q_False.1.(Ast.Env.universes);
+     Ast.Env.declarations :=
+       ((MPfile ["CheckerExamples"%bs], "ax_False"%bs),
+        Ast.Env.ConstantDecl {| Ast.Env.cst_type := q_False.2; Ast.Env.cst_body := None;
+                                Ast.Env.cst_universes := Monomorphic_ctx;
+                                Ast.Env.cst_relevance := Relevant |})
+       :: q_False.1.(Ast.Env.declarations);
+     Ast.Env.retroknowledge := q_False.1.(Ast.Env.retroknowledge) |}.
 
-Example use_ax_accepted :
-  accepted (check_template_environment_bounded quoted_prop_resources (declare_levels q_use_ax.1)) = true.
+Example ax_accepted :
+  accepted (check_template_environment_bounded quoted_prop_resources (declare_levels ax_env)) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Example use_ax_not_covered : check_prop q_use_ax.1 = false.
+Example ax_not_covered : check_prop ax_env = false.
 Proof. vm_compute. reflexivity. Qed.
 
 (** ** SProp mode *)
