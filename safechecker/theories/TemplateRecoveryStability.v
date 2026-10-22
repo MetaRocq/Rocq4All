@@ -151,11 +151,11 @@ Proof.
   rw (ih _ _ _ same). reflexivity.
 Qed.
 
-Lemma infer_recursive_agrees guards Γ hw kind raws n
+Lemma infer_recursive_agrees validate guards Γ hw kind raws n
     (types : All (fun raw => recovery_agrees raw.(TemplateBasicAst.dtype)) raws)
     (bodies : All (fun raw => recovery_agrees raw.(TemplateBasicAst.dbody)) raws) :
-  infer_recursive wfΣ hInj hNorm hComparison normalize left guards Γ hw kind raws n =
-  infer_recursive wfΣ hInj hNorm hComparison normalize right guards Γ hw kind raws n.
+  infer_recursive wfΣ hInj hNorm hComparison normalize left validate guards Γ hw kind raws n =
+  infer_recursive wfΣ hInj hNorm hComparison normalize right validate guards Γ hw kind raws n.
 Proof.
   unfold infer_recursive. rw (recover_definition_types_agrees _ _ _ types).
   destruct (recover_definition_types _ _ right Γ hw raws) as [[ds cert]|]; [|reflexivity].
@@ -321,7 +321,7 @@ Proof.
     + apply related. lia.
     + exact (related_list _ Ast.bbody branches ltac:(lia)).
   - apply infer_projection_agrees. apply related. lia.
-  - apply (infer_recursive_agrees _ _ _ _ _ _ _ _ _ _ Fix).
+  - apply (infer_recursive_agrees _ _ _ _ _ _ _ _ _ _ _ Fix).
     + eapply All_impl; [exact (recovery_list_depth_bound
         (fun d => Nat.max (recovery_depth d.(TemplateBasicAst.dtype))
           (recovery_depth d.(TemplateBasicAst.dbody))) mfix bound ltac:(lia))|].
@@ -330,7 +330,7 @@ Proof.
         (fun d => Nat.max (recovery_depth d.(TemplateBasicAst.dtype))
           (recovery_depth d.(TemplateBasicAst.dbody))) mfix bound ltac:(lia))|].
       intros d enough. cbn beta in enough. apply related. lia.
-  - apply (infer_recursive_agrees _ _ _ _ _ _ _ _ _ _ CoFix).
+  - apply (infer_recursive_agrees _ _ _ _ _ _ _ _ _ _ _ CoFix).
     + eapply All_impl; [exact (recovery_list_depth_bound
         (fun d => Nat.max (recovery_depth d.(TemplateBasicAst.dtype))
           (recovery_depth d.(TemplateBasicAst.dbody))) mfix bound ltac:(lia))|].

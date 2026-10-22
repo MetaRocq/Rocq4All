@@ -9,6 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICCumulSize PCUICUnivSubst PCUICEquality PCUICGlobalEnv
   PCUICConversionBoundary PCUICAnnotatedCumulTyping PCUICClosedTyp.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
+From MetaRocq.PCUIC Require Import PCUICFixShape PCUICGuardCorrectProofs.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -306,6 +307,38 @@ Proof. intros _. apply accept_guard. Qed.
 Lemma constant_env_cofix_guard Γ ds : cofix_guard Σs Γ ds -> cofix_guard Σt Γ ds.
 Proof. intros _. apply accept_guard. Qed.
 
+(** The obligations of a guarded block read the environment only at the
+    inductive block it recurses on, which both environments declare alike. *)
+Lemma constant_env_fix_obligations Γ mfix :
+  guard Fix Σs Γ mfix ->
+  All (fun ob => (typing Σs Γ (ob_lambda ob) (ob_pi ob) × typing Σt Γ (ob_lambda ob) (ob_pi ob)) ×
+                 (typing Σs Γ (ob_pi ob) (tSort (ob_pi_sort ob)) ×
+                  typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob))))
+    (guard_obligations Σs mfix) ->
+  All (fun ob => typing Σt Γ (ob_lambda ob) (ob_pi ob) ×
+                 typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+    (guard_obligations Σt mfix).
+Proof.
+  intros hg hall.
+  assert (e : guard_obligations Σt mfix = guard_obligations Σs mfix).
+  { rw !guard_obligations_spec. apply guard_iff in hg. cbn [GuardDef.structural_guard] in hg.
+    destruct (FixShape.fix_obligations Σs.1 mfix) as [l|] eqn:e; [|discriminate].
+    have e' := e.
+    apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall']]]]]].
+    have e2 : FixShape.fix_obligations Σt.1 mfix = Some l.
+    { apply hall'.
+      have hl' : lookup_env (mk_global_env univs source retro) kn = Some (InductiveDecl mdecl) := hl.
+      change (lookup_env (mk_global_env univs target retro) kn =
+              lookup_env (mk_global_env univs source retro) kn).
+      pose proof (same := inductive_views kn).
+      unfold inductive_lookup_view in same. cbn [fst] in same. rw hl' in same |- *.
+      match type of same with context [match ?x with _ => _ end] =>
+        destruct x as [[c|block]|] eqn:et end; try discriminate same.
+      injection same as ->. exact et. }
+    unfold FixShape.fix_obligation_list. now rw e2 e. }
+  rw e. eapply All_impl; [exact hall|]. intros ob [[_ h1] [_ h2]]. exact (h1, h2).
+Qed.
+
 Create HintDb constant_env_transport.
 #[local] Hint Resolve constant_env_lt constant_env_wfl constant_env_odt constant_env_odb constant_env_ctxi
   constant_env_csc constant_env_cbt constant_env_prim constant_env_isrel constant_env_isirrel constant_env_all3
@@ -334,6 +367,7 @@ Proof.
   - eapply type_Case; eauto 8 with constant_env_transport.
   - eapply type_Proj; eauto with constant_env_transport.
   - eapply type_Fix; eauto with constant_env_transport.
+    eapply constant_env_fix_obligations; eassumption.
   - eapply type_CoFix; eauto with constant_env_transport.
   - eapply type_Cumul; eauto with constant_env_transport.
   - eapply cumul_Trans; eauto with constant_env_transport.
@@ -351,6 +385,7 @@ Proof.
   - eapply cumul_Case; eauto with constant_env_transport.
   - eapply cumul_Proj; eauto with constant_env_transport.
   - eapply cumul_Fix; eauto with constant_env_transport.
+    all: eapply constant_env_fix_obligations; eassumption.
   - eapply cumul_CoFix; eauto with constant_env_transport.
   - eapply cumul_beta; eauto with constant_env_transport.
   - eapply cumul_zeta; eauto with constant_env_transport.

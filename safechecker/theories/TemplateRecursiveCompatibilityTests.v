@@ -73,7 +73,7 @@ Proof.
   { change (All2 definition_readback
       (map translate_definition [saturated_cofix_definition])
       (map translate_definition [saturated_cofix_definition])). exact source_readback. }
-  destruct (compatible CoFix [] [] _ _ _ (All2_fold_nil _) source_readback
+  destruct (compatible.1 CoFix [] [] _ _ _ (All2_fold_nil _) source_readback
     target_readback guarded wellformed) as [unused impossible].
   discriminate impossible.
 Qed.

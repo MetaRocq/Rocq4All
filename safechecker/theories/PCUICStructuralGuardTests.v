@@ -590,3 +590,29 @@ Example accn_obligation :
   Some [("fun n : nat => fun A : AccN n => fun f : ∀ n0 : nat, ∀ l : le S n0 n, AccN n0 => fun f0 : ∀ n0 : nat, ∀ l : le S n0 n, nat => StructuralGuard.step n (fun n0 : nat => fun l : le S n0 n => f0 n0 l)",
          "∀ n : nat, ∀ A : AccN n, ∀ f : ∀ n0 : nat, ∀ l : le S n0 n, AccN n0, ∀ f0 : ∀ n0 : nat, ∀ l : le S n0 n, nat, (fun A0 : AccN n => nat) (AccN_intro n f)")].
 Proof. vm_compute. reflexivity. Qed.
+
+(** ** The guard is not invariant under annotation reconstruction
+
+    [structural] and [propositional_call] differ only in the annotations of
+    an application, which [skeleton_def] erases, and the guard accepts the
+    first and rejects the second.  So the recursor-shaped guard refutes
+    [GuardCheckerCorrect] ([guard_term_reannotation]), which the
+    safechecker's annotation recovery completeness proofs take as a
+    hypothesis: for this guard, those results hold vacuously. *)
+From MetaRocq.PCUIC Require Import PCUICTyping PCUICAnnotationSkeleton PCUICGuardCondition
+  PCUICGuardCorrectProofs.
+
+Lemma structural_skeleton : map skeleton_def structural = map skeleton_def propositional_call.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma guard_annotation_laws_fail {cf : checker_flags} : GuardCheckerCorrect -> False.
+Proof.
+  intros laws.
+  pose (Σ := (g_env, Monomorphic_ctx) : global_env_ext).
+  assert (h : guard Fix Σ [] structural).
+  { apply guard_iff. exact guard_accepts_structural. }
+  apply (guard_term_reannotation Fix Σ [] structural propositional_call structural_skeleton) in h.
+  apply guard_iff in h. cbn [fst Σ] in h.
+  change (accepts Fix propositional_call = true) in h.
+  now rewrite guard_rejects_propositional_call in h.
+Qed.
