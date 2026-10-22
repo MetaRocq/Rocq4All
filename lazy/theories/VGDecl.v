@@ -196,8 +196,11 @@ Definition vdinject (P : vprog) (r : dref tvalue) (j d : nat) (env : list tvalue
 
 (** ** 3. The cached code is [vinject]'s *)
 
-Lemma memb0_at Ls k l : memb0 Ls l = true -> VGInject.memb_at Ls k l = true.
-Proof. destruct l as [a| | | | |]; [destruct a|..]; cbn; try discriminate; exact id. Qed.
+Lemma memb0_at P0 k l : memb0 (LazyFront.lp_lists P0) l = true -> VGInject.memb_at P0 k l = true.
+Proof.
+  rewrite VGInject.memb_at_eq.
+  destruct l as [a| | | | |]; [destruct a|..]; cbn; try discriminate; exact id.
+Qed.
 
 Lemma dc_use_mk P k t d env :
   dc_use P (dc_mk (vp_decls P) (vp_P P) (dsusp P) k t) d env = VGInject.vinject P d env t.
