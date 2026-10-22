@@ -352,8 +352,8 @@ with hh_atom (Gt : gtab) (k : nat) : tatom -> Prop :=
     hh_atom Gt k (TAlet na d A b rho)
 | hha_fix : forall r fp, hh Gt k r -> hh Gt k fp -> hh_atom Gt k (TAfix r fp)
 | hha_proj : forall p v, hh Gt k v -> hh_atom Gt k (TAproj p v)
-| hha_switch : forall ci pars pr v brs rho, hh Gt k v -> acode k (Icase ci pars pr (Ictor 0) brs) ->
-    (forall i w, In i (fvs 0 (Icase ci pars pr (Ictor 0) brs)) -> nth_error rho i = Some w -> hh Gt k w) ->
+| hha_switch : forall ci pars pr v brs rho, hh Gt k v -> acode k (Icase ci pars pr (Ictor gidx_first) brs) ->
+    (forall i w, In i (fvs 0 (Icase ci pars pr (Ictor gidx_first) brs)) -> nth_error rho i = Some w -> hh Gt k w) ->
     hh_atom Gt k (TAswitch ci pars pr v brs rho)
 | hha_app : forall v, hh Gt k v -> hh_atom Gt k (TAapp v).
 
@@ -1914,7 +1914,7 @@ Proof.
       destruct (nth_fam k (fun n M => p_args (SC n M)) hc (i - np) x0 HmF HoF Ex' m M H1 H2) as (a & Ea & _ & _).
       cbv beta in Ea. rewrite Ea. reflexivity.
   - (* an accumulator: a constructor *)
-    destruct a0; try discriminate.
+    destruct a0 as [|n| | | | | | ]; try discriminate.
     pose proof (proj_accu SC hc HmS HnbS (TActor n) cargs0 E0) as EV.
     assert (EA : forall m M, hc <= m -> hc <= M -> p_atom (SC m M) = TActor n).
     { intros m M H1 H2. pose proof (shape_step SC hc HmS HnbS hc hc m M (le_n _) (le_n _) H1 H2) as H.
@@ -2084,7 +2084,7 @@ Proof.
               apply nth_error_In in Hv. apply in_rev in Hv. destruct (HoP (S n) M ltac:(lia) ltac:(lia)) as [_ Hh].
               rewrite Forall_forall in Hh. apply Hh, Hv.
       * unfold PE. apply tdecs_app; [|apply tdecs_rev; apply (tdecs_fam PV M0); [exact HmP|exact (lok_twf _ _ _ HoP)|exact HdP|lia|lia]].
-        eapply proj2. apply (bind_ctx_dec F dA mr glob h0 (Gk k h0) (PV (S h0) h0) cx (RF (S h0) h0) parts trf).
+        eapply proj2. apply (bind_ctx_dec F mr h0 (Gk k h0) (PV (S h0) h0) cx (RF (S h0) h0) parts trf).
         -- apply (tdecs_fam PV M0); [exact HmP|exact (lok_twf _ _ _ HoP)|exact HdP|lia|lia].
         -- apply (tdecs_fam RF M0); [exact HmR|exact (lok_twf _ _ _ HoR)|exact HdR|lia|lia].
         -- apply HlenR; lia.
@@ -2122,7 +2122,7 @@ Qed.
 Lemma iota_br_in : forall ci brs sc br, iota_br F mr ci brs sc = Some br -> In br brs.
 Proof.
   intros ci brs sc br H. unfold iota_br in H.
-  destruct (f_iota F && tis_ctor sc && Nat.eqb (cr_ind (ILLazyMachine.trd mr) (tctor_r sc)) (ci_ind_i ci)); [|discriminate].
+  destruct (f_iota F && tis_ctor sc && gidx_eqb (cr_ind (ILLazyMachine.trd mr) (tctor_r sc)) (ci_ind_i ci)); [|discriminate].
   destruct (nth_error brs (cr_c (ILLazyMachine.trd mr) (tctor_r sc))) as [br'|] eqn:E; [|discriminate].
   destruct (Nat.eqb _ _); [|discriminate]. injection H as <-. eapply nth_error_In; eauto.
 Qed.
@@ -2137,9 +2137,9 @@ Qed.
 Lemma case_code_facts : forall n k ci pars pr c brs, iclosed n (Icase ci pars pr c brs) = true ->
   ifix_ok (Icase ci pars pr c brs) = true -> acode k (Icase ci pars pr c brs) ->
   (iclosed n c = true /\ ifix_ok c = true /\ acode k c /\ (forall i, In i (fvs 0 c) -> In i (fvs 0 (Icase ci pars pr c brs)))) /\
-  (switch_closed n ci pars pr brs = true /\ ifix_ok (Icase ci pars pr (Ictor 0) brs) = true /\
-   acode k (Icase ci pars pr (Ictor 0) brs) /\
-   (forall i, In i (fvs 0 (Icase ci pars pr (Ictor 0) brs)) -> In i (fvs 0 (Icase ci pars pr c brs)))) /\
+  (switch_closed n ci pars pr brs = true /\ ifix_ok (Icase ci pars pr (Ictor gidx_first) brs) = true /\
+   acode k (Icase ci pars pr (Ictor gidx_first) brs) /\
+   (forall i, In i (fvs 0 (Icase ci pars pr (Ictor gidx_first) brs)) -> In i (fvs 0 (Icase ci pars pr c brs)))) /\
   (forall p, In p pars -> iclosed n p = true /\ ifix_ok p = true /\ acode k p /\
      (forall i, In i (fvs 0 p) -> In i (fvs 0 (Icase ci pars pr c brs)))) /\
   (forall ctx b, In (ctx, b) brs -> iclosed (length ctx + n) b = true /\ ictx_closed (length pars) (map snd ctx) = true /\
@@ -2343,7 +2343,7 @@ Proof.
            rewrite length_bind_ctx' in Hv by (apply HlRF; lia). eapply (HgE (S n) M i v); eauto; lia.
     + apply (lok_up k _ M0); [lia|]. apply (lok_S k A). exact HoA.
     + unfold Env'. apply tdecs_app; [|apply HdEat; lia].
-      eapply proj2. apply (bind_ctx_dec F dA mr glob h1 (Gk k h1) (PV h1 h1) ctx (RF h1 h1) Pd (List.rev fl)).
+      eapply proj2. apply (bind_ctx_dec F mr h1 (Gk k h1) (PV h1 h1) ctx (RF h1 h1) Pd (List.rev fl)).
       * apply (tdecs_fam PV h0); [exact HmPV|exact (lok_twf _ _ _ HoPV)|exact HdPV|lia|lia].
       * apply (tdecs_fam RF h0); [exact HmRF|exact (lok_twf _ _ _ HoRF)|exact HdRF|lia|lia].
       * apply HlRF; lia.

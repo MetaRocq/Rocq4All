@@ -678,7 +678,7 @@ Definition cex_flags : flags :=
   {| f_beta := true; f_zeta := true; f_iota := true; f_fix := true;
      f_delta := fun _ => false; f_proj := fun _ => false |}.
 Definition cex_mr : mreadings :=
-  {| mr_rd := {| cr_ind := fun _ => 0; cr_c := fun _ => 0; pr_ind := fun _ => 0; pr_npars := fun _ => 0;
+  {| mr_rd := {| cr_ind := fun _ => gidx_first; cr_c := fun _ => 0; pr_ind := fun _ => gidx_first; pr_npars := fun _ => 0;
                  pr_arg := fun _ => 0 |};
      mr_shape := fun _ => (0, 0) |}.
 Definition cex_na : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.

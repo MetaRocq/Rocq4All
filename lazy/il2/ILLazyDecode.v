@@ -130,7 +130,7 @@ Qed.
     replaced. *)
 Lemma switch_term_dsubst : forall es ci pars pr tv brs,
   switch_term es ci pars pr tv brs =
-  match dsubst es 0 (Icase ci pars pr (Ictor 0) brs) with
+  match dsubst es 0 (Icase ci pars pr (Ictor gidx_first) brs) with
   | Icase ci' pars' pr' _ brs' => Icase ci' pars' pr' tv brs'
   | x => x
   end.
@@ -167,7 +167,7 @@ Proof.
   - intros r fp tr tfp _ IHr _ IHf. cbn. rewrite IHr, IHf. reflexivity.
   - intros p v t _ IH. exact IH.
   - intros ci pars pr v brs rho tv es _ IHv Hd IH Hc. unfold switch_closed in Hc.
-    pose proof (dsubst_iclosed es 0 (Icase ci pars pr (Ictor 0) brs) IH) as Hc'.
+    pose proof (dsubst_iclosed es 0 (Icase ci pars pr (Ictor gidx_first) brs) IH) as Hc'.
     rewrite <- (tdecs_length _ _ Hd), Nat.add_0_r in Hc'. specialize (Hc' Hc).
     rewrite switch_term_dsubst. unfold dsubst in Hc' |- *. cbn [strip isubst iclosed] in Hc' |- *.
     rewrite !Bool.andb_true_iff in Hc' |- *. destruct Hc' as [[[Hp Hr] _] Hb].

@@ -485,7 +485,7 @@ Proof.
 Qed.
 
 Lemma cwf_case_scr : forall n ci pars pr t brs, cwf c n (Icase ci pars pr t brs) ->
-  cwf c n t /\ cwf c n (Icase ci pars pr (Ictor 0) brs).
+  cwf c n t /\ cwf c n (Icase ci pars pr (Ictor gidx_first) brs).
 Proof. intros n ci pars pr t brs H. cwf_parts H. split; cwf_goal; cbn; tauto. Qed.
 
 Lemma cwf_nest : forall t n, cwf c n t -> cwf c (nest_arity t + n) (nest_body t).
@@ -499,9 +499,9 @@ Lemma cwf_nest_lam : forall t n, cwf c n t -> cwf c (nest_arity t + n) (nest_bod
 Proof. intros t n H. split; [apply cwf_nest; exact H|exact H]. Qed.
 
 (** The branch of a [SWITCH] and its prologue. *)
-Lemma cwf_branch : forall n ci pars pr brs j ctx b, cwf c n (Icase ci pars pr (Ictor 0) brs) ->
+Lemma cwf_branch : forall n ci pars pr brs j ctx b, cwf c n (Icase ci pars pr (Ictor gidx_first) brs) ->
   nth_error brs j = Some (ctx, b) ->
-  cwf c n (Icase ci pars (Ictor 0) (Ictor 0) [(ctx, Ictor 0)]) /\ cwf c (length ctx + n) b.
+  cwf c n (Icase ci pars (Ictor gidx_first) (Ictor gidx_first) [(ctx, Ictor gidx_first)]) /\ cwf c (length ctx + n) b.
 Proof.
   intros n ci pars pr brs j ctx b H E. apply nth_error_In in E. cwf_parts H.
   destruct H as ((((Hp & Hr) & Hc) & Hb) & (((Fp & Fr) & Fc) & Fb) & Ap & Ar & Ac & Ab).
@@ -513,7 +513,7 @@ Proof.
     rewrite ?Bool.andb_true_r, ?app_nil_r, ?forallb_app, ?Bool.andb_true_iff; tauto.
 Qed.
 
-Lemma cwf_bindfields_pars : forall n ci pars ctx, cwf c n (Icase ci pars (Ictor 0) (Ictor 0) [(ctx, Ictor 0)]) ->
+Lemma cwf_bindfields_pars : forall n ci pars ctx, cwf c n (Icase ci pars (Ictor gidx_first) (Ictor gidx_first) [(ctx, Ictor gidx_first)]) ->
   Forall (cwf c n) pars.
 Proof.
   intros n ci pars ctx H. cwf_parts H.

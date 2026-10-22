@@ -65,13 +65,13 @@ Inductive wfc : nat -> icont -> Prop :=
 | wfc_makeblock : forall n r pars sz k, Forall (cwf n) pars -> wfc n k -> wfc n (OPmakeblock r pars sz :: k)
 | wfc_makeprod : forall n na k, wfc n k -> wfc n (OPmakeprod na :: k)
 | wfc_bindfields : forall n ci pars ctx k,
-    cwf n (Icase ci pars (Ictor 0) (Ictor 0) [(ctx, Ictor 0)]) -> wfc (length ctx + n) k ->
+    cwf n (Icase ci pars (Ictor gidx_first) (Ictor gidx_first) [(ctx, Ictor gidx_first)]) -> wfc (length ctx + n) k ->
     wfc n (OPbindfields ci pars ctx :: k)
 | wfc_proj : forall n p k, wfc n k -> wfc n (OPproj p :: k)
 | wfc_switch : forall n ci pars pr brs bk k,
-    cwf n (Icase ci pars pr (Ictor 0) brs) -> wfc n bk -> wfc n (OPswitch ci pars pr brs bk :: k)
+    cwf n (Icase ci pars pr (Ictor gidx_first) brs) -> wfc n bk -> wfc n (OPswitch ci pars pr brs bk :: k)
 | wfc_makeswitch : forall n ci pars pr brs k,
-    cwf n (Icase ci pars pr (Ictor 0) brs) -> wfc n k -> wfc n (OPmakeswitch ci pars pr brs :: k)
+    cwf n (Icase ci pars pr (Ictor gidx_first) brs) -> wfc n k -> wfc n (OPmakeswitch ci pars pr brs :: k)
 | wfc_lazy : forall n p k, cwf n p -> wfc n k -> wfc n (OPlazy p :: k)
 | wfc_force : forall n k, wfc n k -> wfc n (OPforce :: k)
 | wfc_stop : forall n k, wfc n (OPstop :: k).
@@ -150,7 +150,7 @@ Definition ohwf (h : ilheap) (o : ilobj) : Prop :=
       (skip = false /\ exists l t rho, f = Vblk l /\ ih_get h l = Some (Oclos t rho) /\ length args < nest_arity t) \/
       (exists l i mfix rho d, f = Vfixc l i /\ ih_get h l = Some (Ofix mfix rho) /\ nth_error mfix i = Some d /\
                               (length args < nest_arity (fd_body d) \/ length args <= fd_rarg d))
-  | Oaccu (Aswitch ci pars pr _ brs rho) _ => cwf (length rho) (Icase ci pars pr (Ictor 0) brs)
+  | Oaccu (Aswitch ci pars pr _ brs rho) _ => cwf (length rho) (Icase ci pars pr (Ictor gidx_first) brs)
   | Oaccu (Alet na d A b rho) _ => cwf (length rho) (Ilet na d A b)
   | Oaccu (Afix _ fp) _ => exists lf f args, fp = Vblk lf /\ ih_get h lf = Some (Opap f args true)
   | Oaccu _ _ => True

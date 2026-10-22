@@ -56,7 +56,7 @@ Definition switch_term (es : list il) (ci : cinfo) (pars : list il) (pr : il) (t
 (** The scoping of a switch's code (the scrutinee is not code). *)
 Definition switch_closed (n : nat) (ci : cinfo) (pars : list il) (pr : il)
     (brs : list (list (aname * option il) * il)) : bool :=
-  iclosed n (Icase ci pars pr (Ictor 0) brs).
+  iclosed n (Icase ci pars pr (Ictor gidx_first) brs).
 
 Section Decode.
 Variables (rd : readings) (glob : gidx -> il) (F : flags).
@@ -174,7 +174,7 @@ Definition operands (es : list il) (pend : list il) (t : il) (ts : list il) : li
   List.rev (map (dsubst es 0) pend) ++ t :: ts.
 
 Definition app_of (L : list il) : il :=
-  match L with nil => Ictor 0 | f :: args => mkIApps f args end.
+  match L with nil => Ictor gidx_first | f :: args => mkIApps f args end.
 
 (** ** 4. Continuations *)
 
@@ -319,7 +319,7 @@ Inductive dstate (c : ilconfig) : istate -> il -> Prop :=
     dval h a (mkIApps (Ictor r) args) -> is_ctor h a = true ->
     length args = ci_npar_i ci + iassum ctx -> n = length ctx ->
     dvals h rho es -> forallb (iclosed (length rho)) pars = true ->
-    iclosed (length rho) (Icase ci pars (Ictor 0) (Ictor 0) [(ctx, b)]) = true ->
+    iclosed (length rho) (Icase ci pars (Ictor gidx_first) (Ictor gidx_first) [(ctx, b)]) = true ->
     dk h bk fn rho stk ea
        (iiota (ci_npar_i ci) (map (dsubst es 0) pars) args (dctx ctx, dsubst es (length ctx) b)) T ->
     dstate c (mkistate (OPbindfields ci pars ctx :: OPeval b :: OPunbind n :: bk) a fn rho stk ea h) T
@@ -394,7 +394,7 @@ Proof.
 Qed.
 
 Lemma iclosed_case_scr : forall k ci P Q C B,
-  iclosed k (Icase ci P Q C B) = iclosed k (Icase ci P Q (Ictor 0) B) && iclosed k C.
+  iclosed k (Icase ci P Q C B) = iclosed k (Icase ci P Q (Ictor gidx_first) B) && iclosed k C.
 Proof.
   intros. cbn [iclosed].
   destruct (forallb (iclosed k) P), (iclosed _ Q), (iclosed k C); cbn; rewrite ?Bool.andb_false_r, ?Bool.andb_true_r; reflexivity.

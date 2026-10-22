@@ -1323,14 +1323,14 @@ Lemma iota_br_some : forall ci brs sc br, iota_br F mr ci brs sc = Some br ->
 Proof.
   intros ci brs sc br H. unfold iota_br, ILLazyMachine.trd in H.
   destruct (f_iota F) eqn:E1; [|discriminate]. destruct (tis_ctor sc) eqn:E2; [|discriminate].
-  cbn [andb] in H. destruct (Nat.eqb_spec (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) as [E3|]; [|discriminate].
+  cbn [andb] in H. destruct (gidx_eqb (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) eqn:E3; [apply gidx_eqb_eq in E3|discriminate].
   destruct (nth_error brs (cr_c (mr_rd mr) (tctor_r sc))) as [br'|] eqn:E4; [|discriminate].
   destruct (Nat.eqb_spec (tctor_n sc) (ci_npar_i ci + iassum (fst br'))) as [E5|]; [|discriminate].
   injection H as <-. auto 10.
 Qed.
 
 Lemma ifix_ok_case_scr : forall ci P Q C B,
-  ifix_ok (Icase ci P Q C B) = ifix_ok (Icase ci P Q (Ictor 0) B) && ifix_ok C.
+  ifix_ok (Icase ci P Q C B) = ifix_ok (Icase ci P Q (Ictor gidx_first) B) && ifix_ok C.
 Proof.
   intros. cbn [ifix_ok].
   destruct (forallb ifix_ok P), (ifix_ok Q), (ifix_ok C); cbn; rewrite ?Bool.andb_false_r, ?Bool.andb_true_r; reflexivity.
@@ -1482,7 +1482,7 @@ Proof.
         + intros es u1 Hes Hu1. destruct (case_fields_dec n G (ci_npar_i ci) _ u1 Hwsc Hct Hu1) as (cargs & -> & Hl & Hfd').
           exists cargs. split; [reflexivity|]. split; [rewrite Hl; exact Hn|].
           apply tdecs_app; [|exact Hes].
-          refine (proj2 (bind_ctx_dec F dA mr glob n G _ ctx _ (map (dsubst es 0) pars) _ _ _ _ _)).
+          refine (proj2 (bind_ctx_dec F mr n G _ ctx _ (map (dsubst es 0) pars) _ _ _ _ _)).
           * apply mkthunks_dec; assumption.
           * apply tdecs_rev. exact Hfd'.
           * rewrite length_rev. exact Hlfs.
@@ -1525,7 +1525,7 @@ Lemma proj_fires_spec : forall p sc, proj_fires F mr p sc = true ->
 Proof.
   intros p sc H. unfold proj_fires, ILLazyMachine.trd in H.
   apply andb_prop in H as [H H4]. apply andb_prop in H as [H H3]. apply andb_prop in H as [H1 H2].
-  apply Nat.eqb_eq in H3. apply Nat.eqb_eq in H4. auto.
+  apply gidx_eqb_eq in H3. apply Nat.eqb_eq in H4. auto.
 Qed.
 
 Lemma proj_red : forall p r cargs T, f_proj F p = true -> cr_ind (mr_rd mr) r = pr_ind (mr_rd mr) p ->

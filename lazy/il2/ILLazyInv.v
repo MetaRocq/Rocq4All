@@ -130,7 +130,7 @@ with twf_atom : tatom -> Prop :=
 | twa_switch : forall ci pars pr v brs rho,
     twf v -> is_thunk v = false -> iota_br F mr ci brs v = None ->
     Forall twf rho -> switch_closed (length rho) ci pars pr brs = true ->
-    ifix_ok (Icase ci pars pr (Ictor 0) brs) = true ->
+    ifix_ok (Icase ci pars pr (Ictor gidx_first) brs) = true ->
     twf_atom (TAswitch ci pars pr v brs rho)
 (** a product applied *)
 | twa_app : forall na vA vB, twf (Tprod na vA vB) -> twf_atom (TAapp (Tprod na vA vB)).

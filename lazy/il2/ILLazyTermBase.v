@@ -596,8 +596,8 @@ Lemma iota_step : forall n G ci pars pr brs sc usc env es ctx b,
 Proof.
   intros n G ci pars pr brs sc usc env es ctx b Hw Hd Hi He Hc.
   unfold iota_br, ILLazyMachine.trd in Hi.
-  destruct (f_iota F && tis_ctor sc && Nat.eqb (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) eqn:E1; [|discriminate].
-  apply andb_prop in E1 as [E1 E3]. apply andb_prop in E1 as [Eio Ec]. apply Nat.eqb_eq in E3.
+  destruct (f_iota F && tis_ctor sc && gidx_eqb (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) eqn:E1; [|discriminate].
+  apply andb_prop in E1 as [E1 E3]. apply andb_prop in E1 as [Eio Ec]. apply gidx_eqb_eq in E3.
   destruct (nth_error brs (cr_c (mr_rd mr) (tctor_r sc))) as [[ctx0 b0]|] eqn:Eb; [|discriminate].
   destruct (Nat.eqb_spec (tctor_n sc) (ci_npar_i ci + iassum (fst (ctx0, b0)))) as [En|]; [|discriminate].
   injection Hi as -> ->. cbn [fst] in En.
@@ -617,7 +617,7 @@ Proof.
         cbn. apply tdecs_split. assumption.
       + replace (ci_npar_i ci - np) with 0 by lia. cbn [skipn]. rewrite <- map_skipn'. apply tdecs_app; [|assumption].
         apply mkthunks_dec; [assumption|]. apply forallb_skipn. assumption.
-    - destruct a; try discriminate. remember (mkIApps (Ictor n0) args) as U eqn:Eu.
+    - destruct a as [|r0| | | | | | ]; try discriminate. remember (mkIApps (Ictor r0) args) as U eqn:Eu.
       inversion Hd as [| | | | | | |? ? ta ts Ha Hts]; subst.
       inversion Ha; subst.
       match goal with E : mkIApps _ _ = mkIApps _ _ |- _ => apply mkIApps_ctor_inj' in E; destruct E as [_ E] end.
@@ -643,7 +643,7 @@ Lemma proj_step : forall p sc args x, proj_fires F mr p sc = true ->
 Proof.
   intros p sc args x Hp Hx Hc. unfold proj_fires, ILLazyMachine.trd in Hp.
   apply andb_prop in Hp as [Hp E2]. apply andb_prop in Hp as [Hp E1]. apply andb_prop in Hp as [Hp _].
-  apply Nat.eqb_eq in E1, E2. apply cr_head; [|exact Hc]. eapply ih_proj; eassumption.
+  apply gidx_eqb_eq in E1. apply Nat.eqb_eq in E2. apply cr_head; [|exact Hc]. eapply ih_proj; eassumption.
 Qed.
 
 End Steps.

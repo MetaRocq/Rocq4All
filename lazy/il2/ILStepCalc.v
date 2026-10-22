@@ -313,7 +313,7 @@ Qed.
 Lemma nassum_c_map : forall ctx, nassum_c (map snd ctx) = iassum ctx.
 Proof. induction ctx as [|[na [b|]] ctx IH]; cbn; auto. Qed.
 
-Lemma cwf_bindfields_ctx : forall c n ci pars ctx, cwf c n (Icase ci pars (Ictor 0) (Ictor 0) [(ctx, Ictor 0)]) ->
+Lemma cwf_bindfields_ctx : forall c n ci pars ctx, cwf c n (Icase ci pars (Ictor gidx_first) (Ictor gidx_first) [(ctx, Ictor gidx_first)]) ->
   ctx_scoped c (length pars) (map snd ctx).
 Proof.
   intros c n ci pars ctx H. apply cwf_split in H. cbn [iclosed ifix_ok atoms_of forallb fst snd] in H.
