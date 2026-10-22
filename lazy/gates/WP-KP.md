@@ -18,6 +18,9 @@ fix 2b/2c and lv-V7-decl are not in it.  C's instance (lv-KP-C 92e593051 step 1,
 | a81cfa0af | driver (ValueDriverBlock) on the declaration views; proofs (Sound, SoundA/B/C/E/F, Verdict, CompleteB/C/C2/C3) |
 | acbca53ad, 5a8594b51 | merges of C's instance (step 1, step 2) |
 | b482c8ee8 | item 3b: the views computed once in `veqwhnf` and passed to `vrigid`/`vneutral`/`vreject`; `vcompare` views `A'` once |
+| 506ed788d | open item 1: cold callers read the inductive through `L.lookup` (`vinductive`) |
+| 3d1e57bc9 | open item 2: `HConst` neutral starts the frame walk at `L.head P w1` |
+| 49a191c9e | bench: `BenchAll.vb_run_lazy/eager` follow the block's signature |
 
 ### Spec v6.15 as built (ValueSpec.v; equations only, `holds`/`decode` untouched)
 
@@ -114,7 +117,75 @@ fact8 it gives 36 → 31.  Verdicts are unchanged on every row (A1 answers
 `none` before and after).  The plan's absolute targets (§4) are not
 comparable on this base: re-measure in item 7 after fixes 1/2b.
 
-### Open items for B (not done, and why)
+### Open items, second pass (2026-10-22, Opus)
+
+1. **Done (506ed788d).** `vinductive P i := let* d := L.lookup P (inductive_mind i) in …`
+   (the body of `template_inductive` over `L.lookup`) replaces
+   `template_inductive declarations` in `vcase_step`, `vcase_frame`,
+   `vsingleton`, `vplain_frame` and `vframe_lets_ok`.  The last two (and
+   `vplain`) now take the lookup as an argument `ind`; the proofs' term-level
+   predicates are the same functions at `template_inductive declarations`
+   (a mechanical rename), and the driver's ones are rewritten to them where
+   the computation is unfolded (`vplain_ind`, `vframes_lets_ok_ind`,
+   `vinductive_eq` by `lookup_eq`; SoundA/D/E/F, CompleteB/C2).
+   Consequence: the block no longer uses the section's `declarations`, so
+   `vreduce … vargs`, `vcase_step`, `vcase_frame` lost that argument
+   (`vcompare universes oracle P …`; `vreject P …`).  `value_compare`'s
+   signature is unchanged, so are ValueDriverLazy/Eager (diff empty).
+   `lazy/bench/BenchAll.v` calls `BL.vcompare`/`BE.vcompare` directly and
+   follows (49a191c9e).
+2. **Done (3d1e57bc9), differently from the request.** `dinject_const`
+   gives the constant's TYPE (already used for `ty`); no v6.15 clause
+   gives a cached value of `tConst c u` itself.  The current value is now
+   the view's head value `L.head P w1`, as for fixpoints and cofixpoints
+   (kernel: the `FFlex (ConstKey _)` fconstr itself).  No spec change:
+   `view_holds` holds `head P w1` at the hole term, which is `tConst c u`
+   by `head_of`'s `ho_const` (new `view_of_rigid_held`, SoundC).  The
+   earlier note ("needs a head clause for constants") was wrong.
+   Instance cost: `vhead_val` of a constant atom is `Taccu (TAid g) []`.
+3. **Not done: needs a spec change (stopped, per the rules).**
+   `dinject_proj` likewise gives a projection's TYPE (used in `vframes`
+   `FProj` for `pty`).  `vprojs` (record η) and `vframes`' `cur'` need the
+   projection's VALUE, `inject P d [v] (tProj p (tRel 0))`; no v6.15
+   operation yields it (`plug` needs the frames of a view, `apply` a
+   function value).  What it would take: a v6.16 operation, e.g.
+   `vproj : prog -> projection -> value -> option value` with
+   `vproj_eq : ctx_ok P Γ -> vproj P p v = inject P d [v] (tProj p (tRel 0))`
+   for every `d` (the instance: the projection's code cached per atom,
+   depth-irrelevant by `icode_depth_irrel`; kernel: `eta_expand_ind_stack`
+   / `Zproj` build the projection on the fconstr without translation).
+   Driver side then: `vprojs` and `FProj`'s `cur'` call it; proofs rewrite
+   `vproj_eq` where they now destruct `L.inject … (tProj …)`.
+
+Checks: full `lazy/` build green; `gates/repro/v6a_pa.v` 36 / 36 / 36,
+output identical after each commit (and the three lists identical to each
+other); `gates/repro/v6a_run.v` passes; no `Admitted`, no new `Axiom`; fuel
+unchanged; no extraction directive changed.
+
+Measurements (int bench, `harness run ROW SIDE 5`, run column, medians,
+ms; one interleaved session, load average 5–6; before = 5888cff79 re-extracted,
+after = 3d1e57bc9):
+
+| row | side | ROCQGC unset before → after | ROCQGC=1 before → after |
+|---|---|---|---|
+| mul100 | vlazy | 16.9 → 17.7 | 9.19 → 9.33 |
+| mul100 | veager | 17.2 → 17.7 | 9.24 → 9.45 |
+| fact8 | vlazy | 107.4 → 95.7 | 30.2 → 29.1 |
+| fact8 | veager | 103.4 → 98.8 | 26.5 → 27.4 |
+| church_exp | veager | 47.0 → 52.5 | 16.5 → 16.7 |
+| shared_let | vlazy | 48.2 → 47.2 | 15.5 → 15.1 |
+| shared_let | veager | 39.3 → 40.3 | 14.6 → 14.7 |
+| A1_fin_proofs | vlazy | 0.063 → 0.081 (none) | 0.061 → 0.059 (none) |
+| A1_fin_proofs | veager | 0.024 → 0.022 (none) | 0.020 → 0.022 (none) |
+| A2_fin_proj | vlazy | 0.096 → 0.092 (none) | 0.094 → 0.091 (none) |
+| A2_fin_proj | veager | 0.021 → 0.027 (none) | 0.023 → 0.020 (none) |
+
+Within noise everywhere (as expected: cold paths, and one `inject` per
+constant neutral); verdicts unchanged (church_exp `vlazy` still times out,
+not run).  A1/A2 answer `none` on both sides before and after, so their
+run column measures no comparison.
+
+### Open items for B, first pass (superseded where marked above)
 
 1. Cold callers (`vcase_step`, `vcase_frame`, `vsingleton`, `vplain_frame`,
    `vframe_lets_ok`) still read `template_inductive declarations` and do not
