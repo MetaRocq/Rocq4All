@@ -109,16 +109,62 @@ point it at `run.sh` (same arguments, same exit codes).
 Only the environment checker can produce acceptance. Translation and relevance
 discovery are unverified (Rocq code ported from the old OCaml importer, with no
 theorem) and can refuse inputs; this is not a proved translation from Lean
-typing. What is proved (`safechecker/theories/TemplateExportPipeline.v`,
-`unified_main_bounded_sound`) is that an accepted file imports to an
-environment that the checker certifies, and that the printed output is that
-environment's translation, of the `rocq4all` dialect, and imports back to it. The executable retains the pipeline's temporary
-guard checker that always answers guarded. What it trusts beyond the Rocq
-theorem is listed in the header of `pipeline/Driver.v`: among others, the
-executable realizes `Parameter infinite_fuel` (by the cyclic natural
-`let rec f = S f in f`), and `unified_main_bounded_sound` depends on the
-pre-existing assumptions `proof_irrelevance`, `guard_checking` and
-`guard_checking_correct` (besides the axioms of Rocq's primitive types). The kernel's ban on unfolding fixpoints over proofs is unchanged.
+typing. The kernel's ban on unfolding fixpoints over proofs is unchanged.
+
+## What is proven
+
+The format theorems (`export/theories`) are closed up to the axioms of Rocq's
+primitive integers, floats and strings; the pipeline theorems depend in
+addition on the checker's assumptions `proof_irrelevance`, `guard_checking`
+and `guard_checking_correct`. `export/FORMAT.md` (section 13) lists the
+format theorems in full.
+
+* JSON (`ExportJson`): `parse_print_json j rest`,
+  `parse_json (print_json j rest) = Some (j, rest)` when `rest` is empty or
+  starts with whitespace, and `parse_print_lines js`,
+  `parse_lines (print_lines js) = Some js`.
+* Terms (`ExportJsonTerm`): `parse_print_term_file t`,
+  `exportable t = true -> parse_term_file (print_term_file t) = Some t`.
+* Environments of the `rocq4all` dialect (`ExportJsonEnv`):
+  `parse_print_env_canon Σ`,
+  `exportable_env Σ = true -> parse_env (print_env Σ) = Some (canon_env Σ)`,
+  where `canon_env` rebuilds the universe sets from their elements; hence
+  `parse_print_env Σ`, the same up to `env_equiv` (equal declarations and
+  retroknowledge, universe sets and constraint sets equal as sets). Conversely
+  `parse_env_exportable s Σ`, `parse_env s = Some Σ -> exportable_env Σ = true`.
+* Lean exports (`LeanFormat`): `parse_print_lean f`,
+  `lean_wf f = true -> parse_lean (print_lean f) = Some f`, and
+  `parse_lean_wf s f`, `parse_lean s = Some f -> lean_wf f = true`.
+* The unified entry (`ImportUnified`): `import_env s` detects the dialect from
+  the meta line and no file parses in both (`dialects_disjoint`).
+  `import_env_rocq`: `parse_env s = Some Σ -> import_env s ↦ ImportOk Σ`;
+  `import_env_lean`: `parse_lean s = Some f -> import_env s ≈ import_lean f`;
+  `import_env_parse_error`: a file neither parser accepts imports to
+  `ImportParseError`; `import_env_print`:
+  `exportable_env Σ = true -> import_env (print_env Σ) ↦ ImportOk (canon_env Σ)`.
+* The pipeline (`safechecker/theories/TemplateExportPipeline.v`):
+  `unified_main_bounded_sound`, about the extracted program: if
+  `unified_main_bounded res fuel s h = CheckAccepted out`, then
+  `import_env s ↦ ImportOk raw`, the bounded checker returns a certificate
+  `result` for `raw`, and `exported_check raw result Σt out` holds for some
+  `Σt`: the certified PCUIC environment is well-formed, keeps the universes
+  and retroknowledge of `raw` and reads back to its declarations; `Σt` is its
+  Template translation, exportable and related to `raw` declaration by
+  declaration; `out = print_env Σt`, and `out` is of the `rocq4all` dialect and
+  imports back to `canon_env Σt`, which is `env_equiv` to `Σt`.
+  `unified_main_sound` states the same for the unbounded run `unified_main`
+  (which searches for fuel), and `unified_main_run` and
+  `unified_main_defined_bounded` relate the two runs.
+
+Nothing is proved about the Lean translation: `LeanTranslate` and
+`LeanQuotient` are unverified, so the theorems speak about the environment the
+translation produced, not about the Lean export it came from. Rejections and
+refusals carry no theorem either.
+
+What the executable trusts beyond these theorems is listed in the header of
+`pipeline/Driver.v`: among others, it realizes `Parameter infinite_fuel` by
+the cyclic natural `let rec f = S f in f`, and it runs the pipeline's
+temporary guard checker that always answers guarded.
 
 ## Current coverage
 
