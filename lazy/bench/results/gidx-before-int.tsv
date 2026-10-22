@@ -1,0 +1,118 @@
+# 2026-10-22T19:46:28+02:00 before: lv-INT 3be80e92f (int: committed extracted/, unary: make unary on lv-INT tree) int; run ROW SIDE 9, rounds=3 interleaved int/unary; GC Rocq's
+# uptime r1 D_pfilter:  19:46:28 up 16 days,  8:21,  1 user,  load average: 9,06, 7,00, 5,54
+1	D_pfilter	vlazy	true	9	5.119	4.990	5.191	1	0.380	4.754	0.000	0	0	20.5	67.8	true	0.000	0.000	0.000
+1	D_pfilter	veager	true	9	4.717	4.622	5.465	1	0.377	4.362	0.000	0	0	18.3	64.2	true	0.000	0.000	0.000
+# uptime r1 E2_tauto:  19:46:30 up 16 days,  8:21,  1 user,  load average: 9,22, 7,07, 5,57
+1	E2_tauto	vlazy	true	9	0.628	0.617	0.670	1	0.233	0.391	0.000	0	0	2.0	48.6	true	0.000	0.000	0.000
+1	E2_tauto	veager	true	9	0.541	0.531	0.558	1	0.166	0.372	0.000	0	0	2.0	48.0	true	0.000	0.000	0.000
+# uptime r1 A2_fin_proj:  19:46:31 up 16 days,  8:21,  1 user,  load average: 9,22, 7,07, 5,57
+1	A2_fin_proj	vlazy	true	9	2.852	2.836	2.888	1	0.775	2.077	0.000	0	0	13.4	62.7	true	0.000	0.000	0.000
+1	A2_fin_proj	veager	true	9	2.909	2.816	2.969	1	0.815	2.092	0.000	0	0	13.4	62.0	true	0.000	0.000	0.000
+# uptime r1 A1_fin_proofs:  19:46:33 up 16 days,  8:21,  1 user,  load average: 9,22, 7,07, 5,57
+1	A1_fin_proofs	vlazy	true	9	10.481	10.040	11.651	1	3.291	7.237	0.000	0	0	49.9	97.9	true	0.000	0.000	0.000
+1	A1_fin_proofs	veager	true	9	10.506	9.765	10.578	1	3.801	6.734	0.000	0	0	49.7	95.8	true	0.000	0.000	0.000
+# uptime r1 fold10_delta:  19:46:35 up 16 days,  8:21,  1 user,  load average: 9,20, 7,10, 5,59
+1	fold10_delta	vlazy	true	9	0.163	0.152	0.207	1	0.091	0.070	0.000	0	0	0.4	48.0	true	0.000	0.000	0.000
+1	fold10_delta	veager	true	9	0.154	0.149	0.158	1	0.087	0.066	0.000	0	0	0.4	47.9	true	0.000	0.000	0.000
+# uptime r1 map200:  19:46:36 up 16 days,  8:21,  1 user,  load average: 9,20, 7,10, 5,59
+1	map200	vlazy	true	9	9.606	9.567	9.870	1	3.207	6.397	0.000	0	0	48.1	94.1	true	0.000	0.000	0.000
+1	map200	veager	true	9	9.473	9.298	10.231	1	3.476	6.000	0.000	0	0	47.9	95.9	true	0.000	0.000	0.000
+# uptime r1 mul100:  19:46:38 up 16 days,  8:21,  1 user,  load average: 9,20, 7,10, 5,59
+1	mul100	vlazy	true	9	8.158	7.920	9.596	1	2.587	5.573	0.000	0	0	29.1	76.5	true	0.000	0.000	0.000
+1	mul100	veager	true	9	8.048	7.790	9.083	1	2.737	5.341	0.000	0	0	29.1	76.6	true	0.000	0.000	0.000
+# uptime r1 fact8:  19:46:40 up 16 days,  8:21,  1 user,  load average: 9,43, 7,18, 5,62
+1	fact8	vlazy	true	9	38.389	36.036	43.018	1	10.802	27.490	0.000	0	0	120.1	166.4	true	0.000	0.000	0.000
+1	fact8	veager	true	9	38.296	36.062	43.039	1	11.331	27.370	0.000	0	0	120.1	168.6	true	0.000	0.000	0.000
+# uptime r1 church_exp:  19:46:43 up 16 days,  8:21,  1 user,  load average: 9,43, 7,18, 5,62
+1	church_exp	vlazy	true	9	23.870	23.445	24.810	1	4.500	19.412	0.000	0	0	81.4	131.4	true	0.000	0.000	0.000
+1	church_exp	veager	true	9	19.472	19.130	22.854	1	4.214	15.295	0.000	0	0	71.1	120.0	true	0.000	0.000	0.000
+# uptime r1 shared_let:  19:46:45 up 16 days,  8:21,  1 user,  load average: 9,47, 7,23, 5,65
+1	shared_let	vlazy	true	9	19.542	18.822	21.651	1	5.246	14.434	0.000	0	0	64.4	110.5	true	0.000	0.000	0.000
+1	shared_let	veager	true	9	20.936	17.481	22.186	1	5.211	15.604	0.000	0	0	58.0	107.2	true	0.000	0.000	0.000
+# uptime r1 mul30:  19:46:47 up 16 days,  8:21,  1 user,  load average: 9,47, 7,23, 5,65
+1	mul30	vlazy	true	9	0.784	0.746	0.829	1	0.281	0.499	0.000	0	0	2.7	48.5	true	0.000	0.000	0.000
+1	mul30	veager	true	9	0.770	0.726	0.882	1	0.282	0.480	0.000	0	0	2.7	48.6	true	0.000	0.000	0.000
+# uptime r1 kchain20k:  19:46:49 up 16 days,  8:21,  1 user,  load average: 9,51, 7,28, 5,67
+1	kchain20k	vlazy	true	9	13.333	12.696	14.174	1	4.749	8.559	0.000	0	0	45.4	92.0	true	0.000	0.000	0.000
+1	kchain20k	veager	true	9	12.767	12.433	15.058	1	4.521	8.307	0.000	0	0	45.4	92.2	true	0.000	0.000	0.000
+# uptime r1 B1_search_proofs:  19:46:51 up 16 days,  8:21,  1 user,  load average: 9,51, 7,28, 5,67
+1	B1_search_proofs	vlazy	true	9	8.258	7.359	8.520	1	3.058	5.193	0.000	0	0	36.1	82.3	true	0.000	0.000	0.000
+1	B1_search_proofs	veager	true	9	7.670	7.314	8.123	1	2.645	5.025	0.000	0	0	36.0	82.5	true	0.000	0.000	0.000
+# uptime r2 D_pfilter:  19:46:52 up 16 days,  8:21,  1 user,  load average: 9,51, 7,28, 5,67
+2	D_pfilter	vlazy	true	9	5.138	5.074	5.325	1	0.371	4.770	0.000	0	0	20.5	71.6	true	0.000	0.000	0.000
+2	D_pfilter	veager	true	9	4.725	4.662	4.762	1	0.347	4.375	0.000	0	0	18.3	64.7	true	0.000	0.000	0.000
+# uptime r2 E2_tauto:  19:46:54 up 16 days,  8:21,  1 user,  load average: 9,55, 7,32, 5,69
+2	E2_tauto	vlazy	true	9	0.644	0.617	0.730	1	0.240	0.397	0.000	0	0	2.0	50.5	true	0.000	0.000	0.000
+2	E2_tauto	veager	true	9	0.620	0.603	0.695	1	0.235	0.391	0.000	0	0	2.0	48.1	true	0.000	0.000	0.000
+# uptime r2 A2_fin_proj:  19:46:55 up 16 days,  8:21,  1 user,  load average: 9,55, 7,32, 5,69
+2	A2_fin_proj	vlazy	true	9	2.874	2.850	4.365	1	0.802	2.092	0.000	0	0	13.4	62.6	true	0.000	0.000	0.000
+2	A2_fin_proj	veager	true	9	2.820	2.797	2.871	1	0.803	2.028	0.000	0	0	13.4	60.5	true	0.000	0.000	0.000
+# uptime r2 A1_fin_proofs:  19:46:57 up 16 days,  8:21,  1 user,  load average: 9,55, 7,32, 5,69
+2	A1_fin_proofs	vlazy	true	9	9.994	9.932	10.082	1	2.913	7.091	0.000	0	0	49.9	101.4	true	0.000	0.000	0.000
+2	A1_fin_proofs	veager	true	9	9.718	9.660	10.236	1	2.925	6.801	0.000	0	0	49.7	99.6	true	0.000	0.000	0.000
+# uptime r2 fold10_delta:  19:46:59 up 16 days,  8:21,  1 user,  load average: 9,67, 7,38, 5,72
+2	fold10_delta	vlazy	true	9	0.164	0.151	0.208	1	0.088	0.076	0.000	0	0	0.4	49.1	true	0.000	0.000	0.000
+2	fold10_delta	veager	true	9	0.174	0.143	0.210	1	0.106	0.067	0.000	0	0	0.4	49.4	true	0.000	0.000	0.000
+# uptime r2 map200:  19:47:00 up 16 days,  8:21,  1 user,  load average: 9,67, 7,38, 5,72
+2	map200	vlazy	true	9	9.907	9.765	11.518	1	3.285	6.598	0.000	0	0	48.1	99.5	true	0.000	0.000	0.000
+2	map200	veager	true	9	9.422	9.247	10.047	1	3.247	6.180	0.000	0	0	47.9	99.5	true	0.000	0.000	0.000
+# uptime r2 mul100:  19:47:02 up 16 days,  8:21,  1 user,  load average: 9,67, 7,38, 5,72
+2	mul100	vlazy	true	9	8.308	8.060	8.813	1	2.699	5.684	0.000	0	0	29.1	75.9	true	0.000	0.000	0.000
+2	mul100	veager	true	9	7.852	7.545	8.994	1	2.565	5.287	0.000	0	0	29.1	76.7	true	0.000	0.000	0.000
+# uptime r2 fact8:  19:47:04 up 16 days,  8:22,  1 user,  load average: 9,70, 7,43, 5,74
+2	fact8	vlazy	true	9	36.588	36.145	37.049	1	10.147	26.265	0.000	0	0	120.1	169.1	true	0.000	0.000	0.000
+2	fact8	veager	true	9	39.069	36.262	41.854	1	11.797	26.972	0.000	0	0	120.1	168.5	true	0.000	0.000	0.000
+# uptime r2 church_exp:  19:47:07 up 16 days,  8:22,  1 user,  load average: 9,70, 7,43, 5,74
+2	church_exp	vlazy	true	9	21.747	21.574	26.319	1	3.984	17.793	0.000	0	0	81.4	127.8	true	0.000	0.000	0.000
+2	church_exp	veager	true	9	21.254	20.816	23.200	1	4.246	16.972	0.000	0	0	71.1	121.4	true	0.000	0.000	0.000
+# uptime r2 shared_let:  19:47:09 up 16 days,  8:22,  1 user,  load average: 9,72, 7,47, 5,77
+2	shared_let	vlazy	true	9	18.791	17.904	20.693	1	5.045	13.787	0.000	0	0	64.4	112.0	true	0.000	0.000	0.000
+2	shared_let	veager	true	9	20.700	19.218	21.633	1	5.179	15.456	0.000	0	0	58.0	106.0	true	0.000	0.000	0.000
+# uptime r2 mul30:  19:47:11 up 16 days,  8:22,  1 user,  load average: 9,72, 7,47, 5,77
+2	mul30	vlazy	true	9	0.778	0.760	0.871	1	0.278	0.495	0.000	0	0	2.7	50.3	true	0.000	0.000	0.000
+2	mul30	veager	true	9	0.762	0.739	0.786	1	0.273	0.483	0.000	0	0	2.7	51.0	true	0.000	0.000	0.000
+# uptime r2 kchain20k:  19:47:13 up 16 days,  8:22,  1 user,  load average: 9,72, 7,47, 5,77
+2	kchain20k	vlazy	true	9	12.722	12.665	13.053	1	4.538	8.210	0.000	0	0	45.4	94.5	true	0.000	0.000	0.000
+2	kchain20k	veager	true	9	13.664	13.256	14.417	1	4.878	8.776	0.000	0	0	45.4	95.4	true	0.000	0.000	0.000
+# uptime r2 B1_search_proofs:  19:47:15 up 16 days,  8:22,  1 user,  load average: 9,90, 7,54, 5,80
+2	B1_search_proofs	vlazy	true	9	7.446	7.408	7.633	1	2.321	5.116	0.000	0	0	36.1	84.9	true	0.000	0.000	0.000
+2	B1_search_proofs	veager	true	9	7.245	7.218	7.280	1	2.321	4.913	0.000	0	0	36.0	82.4	true	0.000	0.000	0.000
+# uptime r3 D_pfilter:  19:47:17 up 16 days,  8:22,  1 user,  load average: 9,90, 7,54, 5,80
+3	D_pfilter	vlazy	true	9	5.144	4.954	5.327	1	0.387	4.753	0.000	0	0	20.5	69.0	true	0.000	0.000	0.000
+3	D_pfilter	veager	true	9	4.704	4.663	4.732	1	0.372	4.319	0.000	0	0	18.3	67.0	true	0.000	0.000	0.000
+# uptime r3 E2_tauto:  19:47:18 up 16 days,  8:22,  1 user,  load average: 9,90, 7,54, 5,80
+3	E2_tauto	vlazy	true	9	0.579	0.559	0.629	1	0.194	0.384	0.000	0	0	2.0	50.9	true	0.000	0.000	0.000
+3	E2_tauto	veager	true	9	0.612	0.549	0.659	1	0.225	0.390	0.000	0	0	2.0	48.7	true	0.000	0.000	0.000
+# uptime r3 A2_fin_proj:  19:47:20 up 16 days,  8:22,  1 user,  load average: 9,91, 7,59, 5,82
+3	A2_fin_proj	vlazy	true	9	2.913	2.875	2.964	1	0.844	2.069	0.000	0	0	13.4	59.8	true	0.000	0.000	0.000
+3	A2_fin_proj	veager	true	9	2.894	2.838	2.944	1	0.854	2.019	0.000	0	0	13.4	62.2	true	0.000	0.000	0.000
+# uptime r3 A1_fin_proofs:  19:47:21 up 16 days,  8:22,  1 user,  load average: 9,91, 7,59, 5,82
+3	A1_fin_proofs	vlazy	true	9	10.125	10.063	11.710	1	2.952	7.142	0.000	0	0	49.9	95.9	true	0.000	0.000	0.000
+3	A1_fin_proofs	veager	true	9	10.239	9.880	10.608	1	2.991	7.102	0.000	0	0	49.7	96.5	true	0.000	0.000	0.000
+# uptime r3 fold10_delta:  19:47:23 up 16 days,  8:22,  1 user,  load average: 9,91, 7,59, 5,82
+3	fold10_delta	vlazy	true	9	0.157	0.149	0.200	1	0.088	0.068	0.000	0	0	0.4	50.0	true	0.000	0.000	0.000
+3	fold10_delta	veager	true	9	0.161	0.146	0.202	1	0.091	0.070	0.000	0	0	0.4	49.5	true	0.000	0.000	0.000
+# uptime r3 map200:  19:47:24 up 16 days,  8:22,  1 user,  load average: 9,92, 7,63, 5,85
+3	map200	vlazy	true	9	10.107	10.017	10.698	1	3.678	6.389	0.000	0	0	48.1	94.4	true	0.000	0.000	0.000
+3	map200	veager	true	9	9.707	9.258	10.738	1	3.698	6.009	0.000	0	0	47.9	94.3	true	0.000	0.000	0.000
+# uptime r3 mul100:  19:47:26 up 16 days,  8:22,  1 user,  load average: 9,92, 7,63, 5,85
+3	mul100	vlazy	true	9	8.691	8.159	13.622	1	2.904	5.783	0.000	0	0	29.1	76.5	true	0.000	0.000	0.000
+3	mul100	veager	true	9	8.234	7.834	10.034	1	2.769	5.436	0.000	0	0	29.1	75.8	true	0.000	0.000	0.000
+# uptime r3 fact8:  19:47:28 up 16 days,  8:22,  1 user,  load average: 9,92, 7,63, 5,85
+3	fact8	vlazy	true	9	38.523	37.099	41.084	1	11.269	27.363	0.000	0	0	120.1	171.5	true	0.000	0.000	0.000
+3	fact8	veager	true	9	36.664	34.764	41.062	1	10.712	26.035	0.000	0	0	120.1	166.3	true	0.000	0.000	0.000
+# uptime r3 church_exp:  19:47:31 up 16 days,  8:22,  1 user,  load average: 10,25, 7,73, 5,89
+3	church_exp	vlazy	true	9	23.689	23.067	24.025	1	4.297	19.386	0.000	0	0	81.4	130.6	true	0.000	0.000	0.000
+3	church_exp	veager	true	9	21.168	20.326	25.075	1	4.469	17.107	0.000	0	0	71.1	118.3	true	0.000	0.000	0.000
+# uptime r3 shared_let:  19:47:34 up 16 days,  8:22,  1 user,  load average: 10,79, 7,89, 5,95
+3	shared_let	vlazy	true	9	20.286	19.302	21.392	1	5.644	14.419	0.000	0	0	64.4	111.9	true	0.000	0.000	0.000
+3	shared_let	veager	true	9	19.878	19.554	21.850	1	5.285	14.706	0.000	0	0	58.0	103.8	true	0.000	0.000	0.000
+# uptime r3 mul30:  19:47:36 up 16 days,  8:22,  1 user,  load average: 10,79, 7,89, 5,95
+3	mul30	vlazy	true	9	0.809	0.778	0.830	1	0.286	0.520	0.000	0	0	2.7	53.5	true	0.000	0.000	0.000
+3	mul30	veager	true	9	0.753	0.743	0.803	1	0.278	0.474	0.000	0	0	2.7	49.7	true	0.000	0.000	0.000
+# uptime r3 kchain20k:  19:47:37 up 16 days,  8:22,  1 user,  load average: 10,79, 7,89, 5,95
+3	kchain20k	vlazy	true	9	14.073	13.672	14.804	1	4.958	9.053	0.000	0	0	45.4	95.6	true	0.000	0.000	0.000
+3	kchain20k	veager	true	9	14.387	13.600	15.169	1	5.372	9.030	0.000	0	0	45.4	94.6	true	0.000	0.000	0.000
+# uptime r3 B1_search_proofs:  19:47:39 up 16 days,  8:22,  1 user,  load average: 10,96, 7,97, 5,99
+3	B1_search_proofs	vlazy	true	9	8.156	7.785	8.609	1	2.860	5.153	0.000	0	0	36.1	84.0	true	0.000	0.000	0.000
+3	B1_search_proofs	veager	true	9	7.469	7.333	9.028	1	2.405	5.043	0.000	0	0	36.0	85.1	true	0.000	0.000	0.000

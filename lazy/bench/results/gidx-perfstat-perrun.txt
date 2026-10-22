@@ -1,0 +1,8 @@
+D_pfilter vlazy int=67294402 unary=72586523 ratio=1.079
+D_pfilter veager int=64030428 unary=69168957 ratio=1.080
+E2_tauto vlazy int=6334052 unary=6537346 ratio=1.032
+E2_tauto veager int=6322138 unary=6515270 ratio=1.031
+A2_fin_proj vlazy int=34542111 unary=34202207 ratio=0.990
+A2_fin_proj veager int=34535682 unary=33686089 ratio=0.975
+A1_fin_proofs vlazy int=129698043 unary=139953825 ratio=1.079
+A1_fin_proofs veager int=130068787 unary=144246448 ratio=1.109

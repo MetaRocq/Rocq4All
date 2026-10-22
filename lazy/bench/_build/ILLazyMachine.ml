@@ -52,14 +52,73 @@ let tctor_r = function
                    | _ -> gidx_first)
 | _ -> gidx_first
 
-(** val tctor_n : tvalue -> int **)
+(** val len_is : 'a1 list -> int -> bool **)
 
-let tctor_n = function
-| Tblock (_, np, _, _, fs) -> (+) np (length fs)
-| Taccu (t, args) -> (match t with
-                      | TActor _ -> length args
-                      | _ -> 0)
-| _ -> 0
+let rec len_is l n =
+  match l with
+  | [] ->
+    ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+       (fun _ -> true)
+       (fun _ -> false)
+       n)
+  | _ :: l' ->
+    ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+       (fun _ -> false)
+       (fun n' -> len_is l' n')
+       n)
+
+(** val len_sum_is : 'a1 list -> int -> int -> bool **)
+
+let rec len_sum_is l a b =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> len_is l b)
+    (fun a' -> match l with
+               | [] -> false
+               | _ :: l' -> len_sum_is l' a' b)
+    a
+
+(** val sum_len_is : int -> 'a1 list -> int -> int -> bool **)
+
+let rec sum_len_is np fs a b =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> len_sum_is fs a b)
+    (fun np' ->
+    (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+      (fun _ ->
+      (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+        (fun _ -> false)
+        (fun b' -> sum_len_is np' fs 0 b')
+        b)
+      (fun a' -> sum_len_is np' fs a' b)
+      a)
+    np
+
+(** val ctor_n_is : tvalue -> int -> int -> bool **)
+
+let ctor_n_is v a b =
+  match v with
+  | Tblock (_, np, _, _, fs) -> sum_len_is np fs a b
+  | Taccu (t, args) ->
+    (match t with
+     | TActor _ -> len_sum_is args a b
+     | _ ->
+       ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+          (fun _ ->
+          (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+            (fun _ -> true)
+            (fun _ -> false)
+            b)
+          (fun _ -> false)
+          a))
+  | _ ->
+    ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+       (fun _ ->
+       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+         (fun _ -> true)
+         (fun _ -> false)
+         b)
+       (fun _ -> false)
+       a)
 
 (** val tfix_env_from :
     (((aname * il) * int) * il) list -> tvalue list -> int -> tvalue list **)
@@ -96,11 +155,28 @@ let tblock_pars np t =
     (fun _ -> firstn np (snd (spine t)))
     np
 
-(** val spine_len : il -> int **)
+(** val spine_len_is : il -> int -> int -> bool **)
 
-let rec spine_len = function
-| Iapp (f, _) -> Stdlib.Int.succ (spine_len f)
-| _ -> 0
+let rec spine_len_is t np ar =
+  match t with
+  | Iapp (f, _) ->
+    ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+       (fun _ ->
+       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+         (fun _ -> false)
+         (fun np' -> spine_len_is f np' 0)
+         np)
+       (fun ar' -> spine_len_is f np ar')
+       ar)
+  | _ ->
+    ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+       (fun _ ->
+       (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+         (fun _ -> true)
+         (fun _ -> false)
+         ar)
+       (fun _ -> false)
+       np)
 
 (** val treplace : int -> 'a1 -> 'a1 list -> 'a1 list **)
 
@@ -231,8 +307,7 @@ let iota_br f mr ci brs sc =
        (gidx_eqb ((trd mr).cr_ind (tctor_r sc)) ci.ci_ind_i)
   then (match nth_error brs ((trd mr).cr_c (tctor_r sc)) with
         | Some br ->
-          if (fun (n : int) (m : int) -> n = m) (tctor_n sc)
-               ((+) ci.ci_npar_i (iassum (fst br)))
+          if ctor_n_is sc ci.ci_npar_i (iassum (fst br))
           then Some br
           else None
         | None -> None)
@@ -282,7 +357,7 @@ let eval f mr =
            let sh = mr.mr_shape r in
            let np = fst sh in
            let ar = snd sh in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           if spine_len_is t np ar
            then (match evfields n g t ar env [] with
                  | Some fs ->
                    apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
@@ -558,7 +633,7 @@ let mkthunk f mr =
            let sh = mr.mr_shape r in
            let np = fst sh in
            let ar = snd sh in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           if spine_len_is t np ar
            then (match evfields n g t ar env [] with
                  | Some fs ->
                    apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
@@ -834,7 +909,7 @@ let mkthunks f mr =
            let sh = mr.mr_shape r in
            let np = fst sh in
            let ar = snd sh in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           if spine_len_is t np ar
            then (match evfields n g t ar env [] with
                  | Some fs ->
                    apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))
@@ -1110,7 +1185,7 @@ let apply f mr =
            let sh = mr.mr_shape r in
            let np = fst sh in
            let ar = snd sh in
-           if (fun (n : int) (m : int) -> n = m) (spine_len t) ((+) np ar)
+           if spine_len_is t np ar
            then (match evfields n g t ar env [] with
                  | Some fs ->
                    apply0 n g (Tblock (r, np, t, (tblock_env t ar env), fs))

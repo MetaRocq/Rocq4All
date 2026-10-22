@@ -34,7 +34,13 @@ val tis_ctor : tvalue -> bool
 
 val tctor_r : tvalue -> gidx
 
-val tctor_n : tvalue -> int
+val len_is : 'a1 list -> int -> bool
+
+val len_sum_is : 'a1 list -> int -> int -> bool
+
+val sum_len_is : int -> 'a1 list -> int -> int -> bool
+
+val ctor_n_is : tvalue -> int -> int -> bool
 
 val tfix_env_from :
   (((aname * il) * int) * il) list -> tvalue list -> int -> tvalue list
@@ -47,7 +53,7 @@ val app_head : il -> il
 
 val tblock_pars : int -> il -> il list
 
-val spine_len : il -> int
+val spine_len_is : il -> int -> int -> bool
 
 val treplace : int -> 'a1 -> 'a1 list -> 'a1 list
 

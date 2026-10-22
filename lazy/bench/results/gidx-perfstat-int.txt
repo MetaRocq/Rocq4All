@@ -1,0 +1,5 @@
+mul100 vlazy int instr/run: lv-INT=84834170 gidx(pre-merge)=84931205 gidx+step6=85538508  (1.001, 1.008)
+fact8 vlazy int instr/run: lv-INT=460998347 gidx(pre-merge)=460205888 gidx+step6=462785194  (0.998, 1.004)
+A1_fin_proofs vlazy int instr/run: lv-INT=124987465 gidx(pre-merge)=124826270 gidx+step6=125555128  (0.999, 1.005)
+A2_fin_proj vlazy int instr/run: lv-INT=33723995 gidx(pre-merge)=33615464 gidx+step6=33948310  (0.997, 1.007)
+D_pfilter vlazy int instr/run: lv-INT=66680448 gidx(pre-merge)=66317903 gidx+step6=67409082  (0.995, 1.011)
