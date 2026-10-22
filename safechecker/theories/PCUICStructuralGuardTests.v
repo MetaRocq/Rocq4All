@@ -18,14 +18,16 @@
     are not all propositional or all informative as its result, a block
     mixing propositional and informative definitions or recursing at
     different universe instances, parameters mentioning the indices, index
-    binders of other types than the indices, and an inductive whose
-    constructors are recursive at other parameters.
+    binders of other types than the indices, and a call at another
+    non-uniform parameter than that of its recursive argument.  A
+    parameter at which the constructors are not recursive is taken as an
+    index, as in [Acc] (the last section).
     The other annotations are dummies:
     the guard does not read them. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec PCUICPretty.
 Set Default Goal Selector "!".
 
 Definition g_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
@@ -94,7 +96,7 @@ Definition ivec_block :=
 
 (** Lists with a parameter [A]: [ucons : ulst A -> ulst A], recursive at
     the parameter, and [ncons : nlst nat -> nlst A], recursive at another
-    one. *)
+    one, so that [A] is a non-uniform parameter. *)
 Definition lst_block (kn : kername) (name : ident) (par : term) :=
   {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name g_sort g_dummy];
      ind_bodies :=
@@ -287,10 +289,26 @@ Proof. vm_compute. reflexivity. Qed.
 Example guard_accepts_uniform_list : accepts Fix (lst_len ulst_kn) = true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** [len A l := match l with nil => O | cons t => len nat t end] on the
+    list recursive at [nat]: the non-uniform parameter [A] is taken as an
+    index, and the call is at the parameter [nat] of the type of [t]. *)
+Definition nlst_len_nat :=
+  [{| dname := g_name; dsort := g_sort; rarg := 1;
+      dtype := tProd g_name g_sort g_sort g_dummy
+                 (tProd g_name g_sort g_sort (tInd (mkInd nlst_kn 0) g_inst [tRel 0]) natT);
+      dbody := lam (lam (tCase (mk_case_info (mkInd nlst_kn 0) 1 Relevant)
+                 {| pparams := [tRel 1]; pindices := []; psort := g_sort; puinst := g_inst;
+                    pcontext := [vass g_name g_sort g_dummy]; preturn := g_dummy |} (tRel 0)
+                 [mk_branch [] zero;
+                  mk_branch [vass g_name g_sort g_dummy] (app (app (tRel 3) natT) (tRel 0))])) |}].
+Example guard_accepts_nonuniform_list : accepts Fix nlst_len_nat = true.
+Proof. vm_compute. reflexivity. Qed.
+
 (** ** Rejected *)
 
-(** [len] on a list whose constructor is recursive at another parameter:
-    the induction hypothesis would be at the parameter of the match. *)
+(** [len] on a list whose constructor is recursive at another parameter,
+    calling itself at [A]: the induction hypothesis is at the parameter
+    [nat] of the type of the recursive argument. *)
 Example guard_rejects_nonuniform_list : accepts Fix (lst_len nlst_kn) = false.
 Proof. vm_compute. reflexivity. Qed.
 
@@ -461,4 +479,114 @@ Proof. vm_compute. reflexivity. Qed.
 Example guard_rejects_cofix : accepts CoFix structural = false.
 Proof. vm_compute. reflexivity. Qed.
 Example guard_decides_cofix : decides CoFix structural = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** ** A non-uniform parameter
+
+    [AccN (x : nat) : Prop := AccN_intro : (forall y, lt y x -> AccN y) -> AccN x],
+    [Acc] on [lt] with [x] as a non-uniform parameter, and the recursor
+    [AccN_rect_nat x a := match a with AccN_intro h => step x (fun y r =>
+    AccN_rect_nat y (h y r)) end] into [nat], recursive on [a].  The
+    parameter [x] is not uniform (the recursive argument is at [y]), so the
+    definition takes it as an index; [lt y x] is [le (S y) x].  The sorts
+    the guard reads are the real ones. *)
+Definition le_kn : kername := (MPfile ["StructuralGuard"], "le").
+Definition accn_kn : kername := (MPfile ["StructuralGuard"], "AccN").
+Definition step_kn : kername := (MPfile ["StructuralGuard"], "step").
+
+Definition s0 := Sort.type0.
+Definition leT n m := tInd (mkInd le_kn 0) g_inst [n; m].
+Definition ltT y x := leT (succ y) x.
+Definition accnT x := tInd (mkInd accn_kn 0) g_inst [x].
+
+(** [le (n : nat) : nat -> Prop] with [le_n : le n n] and
+    [le_S m : le n m -> le n (S m)]. *)
+Definition le_block :=
+  {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name s0 natT];
+     ind_bodies :=
+       [{| ind_name := "le"; ind_indices := [vass g_name s0 natT]; ind_sort := sProp;
+           ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoProp;
+           ind_ctors :=
+             [{| cstr_name := "le_n"; cstr_args := []; cstr_indices := [tRel 0];
+                 cstr_type := g_dummy; cstr_arity := 0 |};
+              {| cstr_name := "le_S";
+                 cstr_args := [vass g_name sProp (leT (tRel 1) (tRel 0)); vass g_name s0 natT];
+                 cstr_indices := [succ (tRel 1)]; cstr_type := g_dummy; cstr_arity := 2 |}];
+           ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+(** The type [forall y, lt y x -> AccN y] of the argument of [AccN_intro],
+    [x] being [tRel 0]. *)
+Definition accn_argT :=
+  tProd g_name s0 sProp natT (tProd g_name sProp sProp (ltT (tRel 0) (tRel 1)) (accnT (tRel 1))).
+
+Definition accn_block :=
+  {| ind_finite := Finite; ind_npars := 1; ind_params := [vass g_name s0 natT];
+     ind_bodies :=
+       [{| ind_name := "AccN"; ind_indices := []; ind_sort := sProp;
+           ind_type := g_dummy; ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+           ind_ctors :=
+             [{| cstr_name := "AccN_intro"; cstr_args := [vass g_name sProp accn_argT];
+                 cstr_indices := []; cstr_type := g_dummy; cstr_arity := 1 |}];
+           ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Monomorphic_ctx; ind_variance := None |}.
+
+Definition lam_s sA A t := tLambda g_name sA g_sort A g_dummy t.
+
+(** [step x rec := match x with O => O | S k => S (rec k (le_n (S k))) end]. *)
+Definition step_type :=
+  tProd g_name s0 s0 natT
+    (tProd g_name s0 s0 (tProd g_name s0 s0 natT (tProd g_name sProp s0 (ltT (tRel 0) (tRel 1)) natT))
+       natT).
+Definition step_decl :=
+  {| cst_type := step_type;
+     cst_body := Some (lam_s s0 natT (lam_s s0 g_dummy (case_nat_s s0 (tRel 1)
+       (succ (app_s s0 (app_s s0 (tRel 1) (tRel 0))
+                (tConstruct (mkInd le_kn 0) 0 g_inst [succ (tRel 0)]))))));
+     cst_universes := Monomorphic_ctx; cst_relevance := Relevant |}.
+
+Definition accn_env : global_env :=
+  add_global_decl (add_global_decl (add_global_decl g_env (le_kn, InductiveDecl le_block))
+    (accn_kn, InductiveDecl accn_block)) (step_kn, ConstantDecl step_decl).
+
+(** The body of the branch for [AccN_intro h]: [h] is [tRel 0], [a] is
+    [tRel 1], [x] is [tRel 2] and [AccN_rect_nat] is [tRel 3]; under
+    [fun y r], [r] is [tRel 0] and [y] is [tRel 1]. *)
+Definition accn_branch :=
+  app_s s0 (app_s s0 (tConst step_kn []) (tRel 2))
+    (lam_s s0 natT (lam_s sProp (ltT (tRel 0) (tRel 3))
+       (app_s s0 (app_s s0 (tRel 5) (tRel 1)) (app_s sProp (app_s sProp (tRel 2) (tRel 1)) (tRel 0))))).
+
+Definition accn_rect_nat :=
+  [{| dname := g_name; dsort := s0; rarg := 1;
+      dtype := tProd g_name s0 s0 natT (tProd g_name sProp s0 (accnT (tRel 0)) natT);
+      dbody := lam_s s0 natT (lam_s sProp (accnT (tRel 0))
+        (tCase (mk_case_info (mkInd accn_kn 0) 1 Relevant)
+           {| pparams := [tRel 1]; pindices := []; psort := s0; puinst := g_inst;
+              pcontext := [vass g_name sProp g_dummy]; preturn := natT |} (tRel 0)
+           [mk_branch [vass g_name sProp g_dummy] accn_branch])) |}].
+
+Example guard_accepts_nonuniform_acc : GuardDef.structural_guard Fix accn_env accn_rect_nat = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** No parameter of [AccN] is uniform, and the definition has one binder
+    [Δ_idx], [x]. *)
+Example accn_uniform_prefix : FixShape.uniform_prefix accn_kn accn_block = 0.
+Proof. vm_compute. reflexivity. Qed.
+Example accn_shape :
+  option_map (map (fun sh => (FixShape.fs_nup sh, FixShape.fs_nidx sh, FixShape.fs_nidxT sh)))
+    (map_option_out (map (FixShape.def_shape accn_env) accn_rect_nat)) = Some [(0, 1, 0)].
+Proof. vm_compute. reflexivity. Qed.
+
+(** The obligation, in its closed form and with its type, printed: in the
+    context [x a h (ih : forall y, lt y x -> nat)], the branch with the call
+    replaced by [ih y r], at the type of the branch of the motive
+    [fun a => nat]. *)
+Definition print_obligation (ob : fix_obligation) : string × string :=
+  (print_term (empty_ext accn_env) false [] true false (ob_lambda ob),
+   print_term (empty_ext accn_env) false [] true false (ob_pi ob)).
+Example accn_obligation :
+  option_map (map print_obligation) (FixShape.fix_obligations accn_env accn_rect_nat) =
+  Some [("fun n : nat => fun A : AccN n => fun f : ∀ n0 : nat, ∀ l : le S n0 n, AccN n0 => fun f0 : ∀ n0 : nat, ∀ l : le S n0 n, nat => StructuralGuard.step n (fun n0 : nat => fun l : le S n0 n => f0 n0 l)",
+         "∀ n : nat, ∀ A : AccN n, ∀ f : ∀ n0 : nat, ∀ l : le S n0 n, AccN n0, ∀ f0 : ∀ n0 : nat, ∀ l : le S n0 n, nat, (fun A0 : AccN n => nat) (AccN_intro n f)")].
 Proof. vm_compute. reflexivity. Qed.
