@@ -311,13 +311,15 @@ Fixpoint eval (fuel : nat) (G : gtab) (t : il) (env : list tvalue) (args : list 
         | Some r =>
             (* a constructor spine: a block iff exactly [npars + arity]
                arguments (§4.1's reading, [ILMachine.expand]) *)
-            let np := mr_npars mr r in
-            if Nat.eqb (spine_len t) (np + mr_arity mr r) then
+            let sh := mr_shape mr r in
+            let np := fst sh in
+            let ar := snd sh in
+            if Nat.eqb (spine_len t) (np + ar) then
               (* the parameters stay ghost code, the fields are run; the
                  block keeps its environment only for open parameters *)
-              match evfields n G t (mr_arity mr r) env nil with
+              match evfields n G t ar env nil with
               | Some fs =>
-                  apply n G (Tblock r np t (tblock_env t (mr_arity mr r) env) fs) args
+                  apply n G (Tblock r np t (tblock_env t ar env) fs) args
               | None => Tbot
               end
             else
@@ -333,7 +335,7 @@ Fixpoint eval (fuel : nat) (G : gtab) (t : il) (env : list tvalue) (args : list 
             if is_bot va then Tbot else eval n G f env (va :: args)
         end
     | Ictor r =>
-        if Nat.eqb (mr_npars mr r + mr_arity mr r) 0 then apply n G (Tblock r 0 t nil nil) args
+        if (let sh := mr_shape mr r in Nat.eqb (fst sh + snd sh) 0) then apply n G (Tblock r 0 t nil nil) args
         else apply n G (Taccu (TActor r) nil) args
     | Icase ci pars pr c brs =>
         let sc := force_val (eval n G c env nil) in

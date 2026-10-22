@@ -746,7 +746,7 @@ Proof.
   { change tb with (lazy_tables Ls). cbn [lazy_tables tb_ctor]. rewrite (find_or_in eq_ctor eq_ctor_iff ckey) by exact H.
     apply (index_of_nth _ eq_ctor_iff), H. }
   change (lp_rd P) with (lazy_readings Ls tb). change (lp_mr P) with (lazy_mreadings Σ Ls (lazy_readings Ls tb)).
-  cbn [lazy_readings lazy_mreadings cr_ind cr_c mr_npars mr_arity]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
+  cbn [lazy_readings lazy_mreadings cr_ind cr_c mr_shape]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
 Qed.
 
 Lemma po_proj p : tbl_mem Ls (Lproj p) ->

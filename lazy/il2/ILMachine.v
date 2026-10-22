@@ -199,9 +199,14 @@ Definition il_is_thunk (h : ilheap) (v : ilvalue) : bool :=
 
 Record mreadings : Type := mkmreadings {
   mr_rd    : readings;
-  mr_npars : nat -> nat;
-  mr_arity : nat -> nat
+  mr_shape : nat -> nat * nat
 }.
+
+(** WP-KP item 4: the two numbers of an entry are read together
+    ([mr_shape]: one table read where the block row needed three; the
+    kernel's [ci_cstr_nargs]); [mr_npars]/[mr_arity] are its components. *)
+Notation mr_npars mr r := (fst (mr_shape mr r)).
+Notation mr_arity mr r := (snd (mr_shape mr r)).
 
 Definition nest_arity (t : il) : nat := let '(n, _, _) := lam_nest t in n.
 Definition nest_body (t : il) : il := let '(_, _, b) := lam_nest t in b.

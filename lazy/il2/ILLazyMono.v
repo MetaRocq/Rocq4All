@@ -680,7 +680,7 @@ Definition cex_flags : flags :=
 Definition cex_mr : mreadings :=
   {| mr_rd := {| cr_ind := fun _ => 0; cr_c := fun _ => 0; pr_ind := fun _ => 0; pr_npars := fun _ => 0;
                  pr_arg := fun _ => 0 |};
-     mr_npars := fun _ => 0; mr_arity := fun _ => 0 |}.
+     mr_shape := fun _ => (0, 0) |}.
 Definition cex_na : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
 Definition cex_mfix : list (aname * il * nat * il) := [(cex_na, Iprod cex_na (Irel 0) (Irel 0), 0, Irel 0)].
 
