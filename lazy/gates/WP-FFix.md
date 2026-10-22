@@ -19,7 +19,7 @@ QuotImport 9 → 2).
 |---|---|
 | 3ecd6c509 | step 1: the closure over the declared types (constants' types; arity, parameters, indices, constructors' types/fields/indices; the driver-built leaves), proofs in LazyFront{Facts,Total,Env,Ok,Raw,Wf} |
 | 1b37b5652 | step 2: projection types too (LazyFrontWf: `on_proj_type` through `smash_context`) |
-| (this commit) | bench re-extraction and harness, results/ffix.tsv, FINAL.md §6, this packet |
+| 207bf2706 | bench re-extraction and harness, results/ffix.tsv, FINAL.md §6, this packet |
 
 ## 2. Design as built (and deviations from the plan, with reasons)
 
@@ -157,10 +157,29 @@ Not re-run (300 s timeouts in v7-verified.tsv for both sides, readback-bound):
 fold200, rev1000, C1_gcd_wf, C2_vrev, D_pfilter, kchain100k, fold_Nadd.
 **No verdict changed** other than the `none` → `true` rows.  The seconds of map200
 and A1/A2 are WP-V7 §6.1(2) (the readbacks: 43 s → 37 ms on map200 without them),
-for lv-V67's readback fix.  Load: map200 41 ms (v7 150 ms before fix 1; the
-probe's 172), A1 11.6 ms.  One regression to watch: fold10_delta's run phase
-3.0 → 11.3 ms (single run; mul30 is unchanged): a larger table per `vlink` per
-operation, WP-V7 §6.1(3), the follow-up that stores the table at load.
+for lv-V67's readback fix.
+
+**Load (corrected after review, WP-FFix-review.md §4 should-fix 2).**  Against
+the actual base (lv-V7-front 2592fbeb6, fix 1, same machine, same hour; the
+reviewer's single runs): map200 18.7 → 42.9 ms (cold: the harness reports the
+warm-up itself above 30 s; the warm no-readback build gives 13.3), A2 1.48 →
+1.86 (+25 %), kchain20k 15.0 → 18.8 (+25 %), mul30 0.72 → 0.78 (+8 %),
+fold10_delta 0.134 → 0.148 (+10 %), guarded_fix_8 0.026 → 0.053.  This is
+**above the plan's "≤ 15 %" on two rows** (A2, kchain20k).  The comparison with
+v7's 150 ms (map200, before fix 1) was against the pre-fix-1 quadratic load and
+said nothing.  Likely cause: four linear `lz_inductive Σ i` lookups per
+inductive visit (`LazyFront.v` `atom_dterms`/`atom_marks`/`atom_kids`, lines
+656/671/706, and `sibs`) where the prototype does one; a KP item-1 candidate,
+not fixed here (proof impact: the `_eq`/`_ext` lemmas only; measure first).
+kchain20k's 18.8 ms is 1.26x the prototype's 14.9, which loads the same types.
+
+**fold10_delta (corrected after review, should-fix 1).**  The earlier sentence
+"fold10_delta's run phase 3.0 → 11.3 ms, a regression" was mis-attributed: the
+base harness (fix 1, before this WP) already runs fold10_delta's cmp at
+11.4 ms on the same machine (mul30 19.6 vs 19.7 likewise); the 3.0 ms was
+v7-verified.tsv's quieter pre-fix-1 median.  Nothing here is caused by
+WP-FFix.  (On lv-V67, fix 3 stores the δ-off table once per load and fixes
+2/2b remove the readbacks; see WP-V7.md §13 for the merged numbers.)
 
 ## 6. Pipeline
 
@@ -179,8 +198,9 @@ counts (diagnostic copy of the extracted checker counting `lazy_comparator`'s /
 | DirectImport | 20 | 5 | 18 / 7 |
 | QuotImport | 86 | 2 | 79 / 9 |
 
-No rejection, no missing translation.  The remaining `None`s are other LIMITs
-(not investigated here).
+No rejection, no missing translation.  The remaining `None`s (DirectImport 5,
+QuotImport 2) were not investigated here and are **not claimed to be of the
+declared-types class**; their diagnosis on the merged lv-V67 is WP-V7.md §13.
 
 ## 7. What remains of the LIMIT (FINAL.md §6 amended)
 
@@ -188,3 +208,14 @@ No rejection, no missing translation.  The remaining `None`s are other LIMITs
 construct (impossible / a run-time decline as before), or (b) a reference to its
 own block at another universe instance (a leftover `tInd kn u'` of the block
 abstraction; such atoms are not loaded).  No bench row is known to hit either.
+"Lifted" means: the declared types are loaded; `inject` can still answer `None`
+on a leaf the closure does not reach by a path it can see, which today is (a)/(b).
+The remaining pipeline fallbacks (§6) are not claimed to be of this class (see
+WP-V7.md §13).
+
+Note (review nit 2): `atom_kids` maps a `Lproj p` leaf to `AInd p.(proj_ind) []`
+(`LazyFront.v:693`, the prototype's monomorphic choice).  For a
+universe-polymorphic record this visits the block at the EMPTY instance and
+loads junk atoms; the projection step reads the record at the instance of the
+projected value's type, whose atom is already visited.  Redundant, not a LIMIT
+(no `None`); kept for prototype fidelity.

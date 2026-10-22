@@ -144,13 +144,18 @@ Members used, by group:
   telescope of `vneutral`, constants' types, fields, indices, predicate
   contexts, projection types).  That was the `None` of map200, A1, A2, A3,
   B1, guarded_fix_* (attributed to the `FFix` LIMIT since V1) and B3 (veager),
-  and likely of the pipeline's fallbacks.  **Lifted** on `lv-V7-decl`
+  and of 13 of the lazy engine's 20 pipeline fallbacks (WP-FFix.md §6:
+  stdlib_nat 4 → 0, DirectImport 7 → 5, QuotImport 9 → 2); the
+  remaining 7 (DirectImport 5, QuotImport 2) are NOT of this class and were
+  uninvestigated there (diagnosis: WP-V7.md §13).  **Lifted** on `lv-V7-decl`
   (WP-FFix.md): `LazyFront.closure` loads the declared types of every atom
   it reaches, as the prototype's `vclosure`.  What remains of it: hypothesis
   atoms and declined leaves inside a declared type are not loaded (a
   declared type is closed; a declined construct makes that type's `inject`
   decline, as before), nor an inductive's own block at another universe
-  instance; no bench row is known to hit either.
+  instance; no bench row is known to hit either.  "Lifted" means the declared
+  types are loaded: `inject` can still answer `None` on a leaf the closure
+  does not reach by a path it can see, today exactly these cases.
 - unified-import after 203f5fd71 (9269d55a1 and its ancestors).
 - LazyValueM is complete (lv-V3L), so nothing of it is missing.
 
