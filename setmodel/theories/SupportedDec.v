@@ -84,8 +84,7 @@ Qed.
 Definition rel_blockb (kn : kername) (mdecl : mutual_inductive_body) : bool :=
   forallb (fun idecl =>
     negb (Sort.is_propositional idecl.(ind_sort)) &&
-    forallb (fun idecl' => idecl'.(ind_sort) == idecl.(ind_sort)) mdecl.(ind_bodies) &&
-    forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args)))
+    forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn [] (List.rev cdecl.(cstr_args)))
       idecl.(ind_ctors))
     mdecl.(ind_bodies).
 
@@ -94,16 +93,13 @@ Proof.
   apply forallb_Forall_iff. intros idecl. rw !andb_and.
   have e1 : negb (Sort.is_propositional idecl.(ind_sort)) <-> Sort.is_propositional idecl.(ind_sort) = false
     by (destruct Sort.is_propositional; cbn; split; congruence).
-  have e2 : forallb (fun idecl' => idecl'.(ind_sort) == idecl.(ind_sort)) mdecl.(ind_bodies) <->
-            Forall (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies).
-  { apply forallb_Forall_iff. intros idecl'. destruct (eqb_spec idecl'.(ind_sort) idecl.(ind_sort)); split; easy. }
-  have e3 : forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args)))
+  have e3 : forallb (fun cdecl => lets_no_occb kn cdecl && rec_args_ok kn [] (List.rev cdecl.(cstr_args)))
               idecl.(ind_ctors) <->
             Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                                    cdecl.(cstr_args) /\
-                                 rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
+                                 rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors).
   { apply forallb_Forall_iff. intros cdecl. rw andb_and lets_no_occb_spec. reflexivity. }
-  rw e1 e2 e3. tauto.
+  rw e1 e3. tauto.
 Qed.
 
 Definition supported_declb (kn : kername) (mdecl : mutual_inductive_body) : bool :=

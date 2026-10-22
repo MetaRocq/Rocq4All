@@ -13,22 +13,24 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     The environment may declare inductive types that are variants,
     recursive inductive types that are propositions, and recursive inductive
     types in [Type] whose recursive arguments are functions into the block
-    at uniform parameters (see [only_supported]), and axioms (constants
-    without a body) whose types are among the propositions of
-    [safe_axiom_type] (see [safe_axioms]): proof irrelevance, uniqueness of
-    identity proofs, propositional and functional extensionality.  Other
-    axioms are not covered, in particular not Lean's [Quot.sound] and
-    [Classical.choice] nor Rocq's [eq_rect_eq] and [JMeq_eq].  Two features
-    of the kernel are excluded ([plain_decl]): positivity that needs
-    reducing a constructor argument's type, and large elimination of a
-    strict proposition with data fields determined by its indices.  The
-    inductive types may be [Finite], so fixpoints over them are allowed,
-    including fixpoints into [Type] over a recursive proposition with
-    singleton elimination (the recursion of [Acc_rect]).  As a corollary,
-    no closed term inhabits a declared inductive type without constructors,
-    in any sort.  For every model of [SetTheory.IZFU_EM], IZFU with excluded
-    middle on membership, the same holds with excluded middle among the
-    axioms ([ConsistencyEMSig]).
+    (see [only_supported]; the types of a block in [Type] may be in
+    different universes and its recursive arguments may instantiate the
+    parameters non-uniformly), and axioms (constants without a body) whose
+    types are among the propositions of [safe_axiom_type] (see
+    [safe_axioms]): proof irrelevance, uniqueness of identity proofs,
+    propositional and functional extensionality.  Other axioms are not
+    covered, in particular not Lean's [Quot.sound] and [Classical.choice]
+    nor Rocq's [eq_rect_eq] and [JMeq_eq].  Two features of the kernel are
+    excluded ([plain_decl]): positivity that needs reducing a constructor
+    argument's type, and large elimination of a strict proposition with
+    data fields determined by its indices.  The inductive types may be
+    [Finite], so fixpoints over them are allowed, including fixpoints into
+    [Type] over a recursive proposition with singleton elimination (the
+    recursion of [Acc_rect]).  As a corollary, no closed term inhabits a
+    declared inductive type without constructors, in any sort.  For every
+    model of [SetTheory.IZFU_EM], IZFU with excluded middle on membership,
+    the same holds with excluded middle among the axioms
+    ([ConsistencyEMSig]).
 
     The statement depends on the guard condition of fixpoints: it is about
     the recursor-shaped guard, that is, the obligations [guard_obligations]
@@ -313,28 +315,23 @@ Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
     mdecl.(ind_bodies).
 
 (** The type [forall Δ, I pars idx] of a recursive argument of a constructor
-    of a block in [Type], [k] arguments of the constructor before it, where
-    [I] is one of the block's types (strict positivity says so, and that
-    nothing else in it mentions the block).  What each conjunct excludes:
-    - [Δ] has no [let];
-    - non-uniform parameters: [pars] are the block's own parameters. *)
-Fixpoint rec_concl_ok (kn : kername) (mdecl : mutual_inductive_body) (k : nat) (t : term) : bool :=
+    of a block in [Type] (strict positivity says that its domains and
+    indices do not mention the block, and that [pars] may be anything
+    block-free: non-uniform parameters are allowed).  The one conjunct:
+    [Δ] has no [let]. *)
+Fixpoint rec_concl_ok (t : term) : bool :=
   match t with
-  | tProd _ _ _ _ B => rec_concl_ok kn mdecl (S k) B
-
-  | tInd _ _ l =>
-    firstn (context_assumptions mdecl.(ind_params)) l == to_extended_list_k mdecl.(ind_params) k
+  | tProd _ _ _ _ B => rec_concl_ok B
+  | tInd _ _ _ => true
   | _ => false
   end.
 
 (** The arguments [T] of a constructor of a block [kn] in [Type], outermost
-    first, [k] arguments of the constructor before them, [recs] the de Bruijn
-    indices of the recursive arguments among those: an argument that
-    mentions the block is recursive, of the shape above, and no later
-    argument mentions it (this excludes arguments depending on an earlier
-    recursive argument). *)
-Fixpoint rec_args_ok (kn : kername) (mdecl : mutual_inductive_body) (recs : list nat) (k : nat)
-    (T : list context_decl) : bool :=
+    first, [recs] the de Bruijn indices of the recursive arguments among
+    those: an argument that mentions the block is recursive, of the shape
+    above, and no later argument mentions it (this excludes arguments
+    depending on an earlier recursive argument). *)
+Fixpoint rec_args_ok (kn : kername) (recs : list nat) (T : list context_decl) : bool :=
   match T with
   | [] => true
   | d :: T =>
@@ -344,23 +341,20 @@ Fixpoint rec_args_ok (kn : kername) (mdecl : mutual_inductive_body) (recs : list
                  | None => negb (no_ind_occ kn d.(decl_type))
                  | Some _ => false
                  end in
-    (negb isrec || rec_concl_ok kn mdecl k d.(decl_type)) &&
-    rec_args_ok kn mdecl (if isrec then 0 :: map S recs else map S recs) (S k) T
+    (negb isrec || rec_concl_ok d.(decl_type)) &&
+    rec_args_ok kn (if isrec then 0 :: map S recs else map S recs) T
   end.
 
-(** Inductive blocks whose types are all in the same universe of [Type]
-    (which excludes blocks of types in different universes) may be
+(** Inductive blocks whose types are all in [Type] (in any universes) may be
     recursive when their recursive arguments are as above.  The [let]s of
     their constructors' arguments do not mention the block.  They may be
     records with primitive projections. *)
 Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   Forall (fun idecl =>
     Sort.is_propositional idecl.(ind_sort) = false /\
-    Forall
- (fun idecl' => idecl'.(ind_sort) = idecl.(ind_sort)) mdecl.(ind_bodies) /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
                            cdecl.(cstr_args) /\
-                         rec_args_ok kn mdecl [] 0 (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
+                         rec_args_ok kn [] (List.rev cdecl.(cstr_args))) idecl.(ind_ctors))
     mdecl.(ind_bodies).
 
 Definition supported_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
