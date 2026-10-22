@@ -1,8 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Context weakening for typing and typed conversion, derived from renaming.
    [cumulSpec0_wf_local] recovers the source context's well-formedness from
-   the conversion derivation. Longer notes:
-   [proof-commentary.md#pcuicweakeningtyp]. *)
+   the conversion derivation. *)
 From Stdlib Require Import Morphisms.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
@@ -165,16 +164,6 @@ Proof.
   now apply weakening.
 Qed.
 
-Lemma lift_typing_weaken_ctx {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} Γ Δ j :
-  wf_local Σ Δ ->
-  lift_typing typing Σ Γ j ->
-  lift_typing typing Σ (Δ ,,, Γ) j.
-Proof.
-  intros wfΔ Hj.
-  apply lift_typing_impl with (1 := Hj) => t T.
-  now apply weaken_ctx.
-Qed.
-
 Lemma lift_typing_weakening_skipn {cf : checker_flags} {Σ : global_env_ext} {n Γ j}
   (isdecl : n <= #|Γ|) :
   wf Σ -> wf_local Σ Γ ->
@@ -202,24 +191,6 @@ Proof.
   eapply All_local_env_nth_error in e as hj; tea.
   apply nth_error_Some_length in e.
   now apply lift_typing_weakening_skipn in hj.
-Qed.
-
-Lemma isType_lift {cf : checker_flags} {Σ : global_env_ext} {n Γ ty}
-  (isdecl : n <= #|Γ|) :
-  wf Σ -> wf_local Σ Γ ->
-  isType Σ (skipn n Γ) ty ->
-  isType Σ Γ (lift0 n ty).
-Proof.
-  now apply @lift_typing_weakening_skipn with (j := Typ _).
-Qed.
-
-Lemma isTypeRel_lift {cf : checker_flags} {Σ : global_env_ext} {n Γ ty r}
-  (isdecl : n <= #|Γ|) :
-  wf Σ -> wf_local Σ Γ ->
-  isTypeRel Σ (skipn n Γ) ty r ->
-  isTypeRel Σ Γ (lift0 n ty) r.
-Proof.
-  now apply @lift_typing_weakening_skipn with (j := TypRel _ _).
 Qed.
 
 (* ========================================================================= *)

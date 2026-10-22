@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.SafeChecker Require Import PCUICPositivityCheck PCUICPositivityCheckTests
-  PCUICPositivityAnnotations PCUICPositivityCompleteness.
+  PCUICPositivityAnnotations PCUICPositivityCompleteness PCUICPositivityUniformCompleteness.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -27,7 +27,7 @@ Proof. discriminate. Qed.
 Example reconstructed_constructor_annotations : same_computational_annotations source target.
 Proof. reflexivity. Qed.
 
-Example source_positive : positive_cstr test_kn test_mdecl 0 [] source.
+Example source_positive : positive_cstr test_env test_kn test_mdecl 0 [] source.
 Proof.
   apply pos_let. cbn. apply pos_ass.
   - apply pos_arg_ass; [reflexivity|].
@@ -35,19 +35,34 @@ Proof.
   - apply pos_concl. constructor.
 Qed.
 
-Example target_positive : positive_cstr test_kn test_mdecl 0 [] target.
+Example target_positive : positive_cstr test_env test_kn test_mdecl 0 [] target.
 Proof.
-  exact (positive_constructor_annotation_transport test_kn test_mdecl 0 [] source
+  exact (positive_constructor_annotation_transport test_env test_kn test_mdecl 0 [] source
     source_positive [] target reconstructed_constructor_annotations eq_refl).
 Qed.
 
 Example target_checker_complete :
   TemplateMetadataCompleteness.eventually (fun fuel =>
-    {result & check_positive_cstr test_kn test_mdecl fuel 0 [] target = Some result}).
-Proof. exact (positive_constructor_complete test_kn test_mdecl target_positive). Qed.
+    {result & check_positive_cstr test_env test_kn test_mdecl fuel 0 [] target = Some result}).
+Proof. exact (positive_constructor_complete test_env test_kn test_mdecl target_positive). Qed.
 
 Example target_checker_computes : accepted 10 0 target = true.
 Proof. reflexivity. Qed.
+(** Recovery may choose different cached annotations at successive budgets.
+    A single positivity bound still applies to every resulting constructor. *)
+Example varying_annotations_share_a_bound :
+  TemplateMetadataCompleteness.eventually (fun fuel =>
+    {result & check_positive_cstr test_env test_kn test_mdecl fuel 0 []
+      (if Nat.even fuel then source else target) = Some result}).
+Proof.
+  destruct (positive_constructor_uniform_complete test_env test_kn test_mdecl
+    0 [] source source_positive) as [bound complete].
+  exists bound. intros fuel enough.
+  apply (complete fuel enough test_mdecl eq_refl).
+  - constructor; [reflexivity|constructor].
+  - destruct (Nat.even fuel); reflexivity.
+  - destruct (Nat.even fuel); reflexivity.
+Qed.
 End RecursiveDefinition.
 
 Module RecoveredIndices.
@@ -68,16 +83,16 @@ Proof. discriminate. Qed.
 Example reconstructed_index_annotations : same_computational_annotations source target.
 Proof. reflexivity. Qed.
 
-Example source_positive : positive_cstr test_kn test_mdecl 0 [] source.
+Example source_positive : positive_cstr test_env test_kn test_mdecl 0 [] source.
 Proof.
   apply pos_ass; [apply pos_arg_closed; reflexivity|].
   apply pos_ass; [apply pos_arg_closed; reflexivity|].
   apply pos_concl. constructor; [reflexivity|constructor].
 Qed.
 
-Example target_positive : positive_cstr test_kn test_mdecl 0 [] target.
+Example target_positive : positive_cstr test_env test_kn test_mdecl 0 [] target.
 Proof.
-  exact (positive_constructor_annotation_transport test_kn test_mdecl 0 [] source
+  exact (positive_constructor_annotation_transport test_env test_kn test_mdecl 0 [] source
     source_positive [] target reconstructed_index_annotations eq_refl).
 Qed.
 

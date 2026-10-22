@@ -6,8 +6,7 @@ From Stdlib Require Import ssreflect ssrbool.
 
 (** Deep comparison syntax retains proposition types, binder relevance, and
    the types tested by irrelevant cases. [normal_derivation] selects valid
-   normal forms from this syntax; [nfNil] and [nfCons] encode nested lists.
-   Longer notes: [proof-commentary.md#pcuicnormalforms]. *)
+   normal forms from this syntax; [nfNil] and [nfCons] encode nested lists. *)
 Inductive normal_form : Type :=
 | nfProof (proposition : normal_form)
 | nfRel (index : nat)
@@ -163,3 +162,32 @@ Proof.
     end;
     reflexivity.
 Qed.
+
+(** Elimination permission also covers index-determined data. The projection
+    reconstruction used by guarded singleton reduction requires proof fields. *)
+Definition normal_case_guard phi cd left right : bool :=
+  constructor_fields_are_proofs cd && normal_form_eqb phi left right.
+
+Lemma normal_case_guard_true phi cd left right :
+  normal_case_guard phi cd left right = true ->
+  constructor_fields_are_proofs cd = true /\ normal_form_eqb phi left right = true.
+Proof. exact (proj1 (andb_true_iff _ _)). Qed.
+
+Lemma normal_case_guard_fields phi cd left right :
+  normal_case_guard phi cd left right = true -> constructor_fields_are_proofs cd = true.
+Proof. intro guard. exact (proj1 (normal_case_guard_true _ _ _ _ guard)). Qed.
+
+Lemma normal_case_guard_comparison phi cd left right :
+  normal_case_guard phi cd left right = true -> normal_form_eqb phi left right = true.
+Proof. intro guard. exact (proj2 (normal_case_guard_true _ _ _ _ guard)). Qed.
+
+Lemma normal_case_guard_intro phi cd left right :
+  constructor_fields_are_proofs cd = true -> normal_form_eqb phi left right = true ->
+  normal_case_guard phi cd left right = true.
+Proof. intros fields equal. unfold normal_case_guard. now rw fields equal. Qed.
+
+Lemma normal_case_guard_compat phi cd cd' left right left' right' :
+  constructor_fields_are_proofs cd = constructor_fields_are_proofs cd' ->
+  normal_form_eqb phi left right = normal_form_eqb phi left' right' ->
+  normal_case_guard phi cd left right = normal_case_guard phi cd' left' right'.
+Proof. intros fields equal. unfold normal_case_guard. now rw fields equal. Qed.

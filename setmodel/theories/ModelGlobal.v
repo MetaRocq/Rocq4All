@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWeakeningEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require PCUICFixShapeInst.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol ModelFixType
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelPCUICLemmas ModelInterp ModelSound ModelRecursive ModelW ModelRel ModelFix ModelFixOk ModelFixSol ModelFixType
   ConsistencySpec.
 
 (** * The interpretation of a global environment
@@ -545,24 +545,78 @@ Qed.
 
 (** Singleton elimination: a proposition that eliminates into a non
     propositional sort has at most one constructor, whose arguments are all
-    propositions. *)
-Lemma singleton_elim (Σ : global_env_ext) kelim cunivs fin (sort s : Sort.t) :
-  check_ind_sorts Σ kelim cunivs fin sort ->
+    propositions.  For a strict proposition the kernel also allows data
+    fields its indices determine; [hsp] excludes those
+    ([ConsistencySpec.sprop_elim_proofs]). *)
+Lemma singleton_elim (Σ : global_env_ext) kelim ctors cunivs fin (sort s : Sort.t) :
+  check_ind_sorts Σ kelim ctors cunivs fin sort ->
+  #|ctors| = #|cunivs| ->
+  (sort = sSProp -> Forall (fun ss => forallb Sort.is_sprop ss) cunivs) ->
   Sort.is_propositional sort -> Sort.is_propositional s = false ->
   is_allowed_ind_elimination kelim s ->
   cunivs = [] \/ exists ss, cunivs = [ss] /\ forallb Sort.is_propositional ss.
 Proof.
-  intros [_ hm] hp hs ha.
+  intros [_ hm] hl hsp hp hs ha.
   destruct kelim as [a|]; [|discriminate ha].
   destruct a; cbn in ha; [destruct s; discriminate|rw hs in ha; discriminate|].
   destruct sort; try discriminate hp; cbn in hm.
-  - destruct cunivs as [|ss [|? ?]]; cbn in hm; [now left| |discriminate].
-    destruct (forallb Sort.is_sprop ss) eqn:e; [|discriminate].
-    right. exists ss. split; [reflexivity|]. revert e. apply forallb_impl.
+  - specialize (hsp eq_refl).
+    destruct ctors as [|cd [|? ?]], cunivs as [|ss [|? ?]]; cbn in hl, hm; try discriminate hl;
+      try contradiction; [now left|].
+    right. exists ss. split; [reflexivity|].
+    inversion hsp as [|? ? hss _]; subst. revert hss. apply forallb_impl.
     intros x _. now destruct x.
   - destruct cunivs as [|ss [|? ?]]; cbn in hm; [now left| |discriminate].
     destruct (forallb Sort.is_propositional ss) eqn:e; [|discriminate].
     right. exists ss. now split.
+Qed.
+
+(** The sorts of a context's assumptions whose binders are irrelevant are
+    [SProp]. *)
+Lemma sorts_fields_sprop {cf : checker_flags} (Σ : global_env_ext) Γ Δ us :
+  sorts_local_ctx (lift_typing typing) Σ Γ Δ us ->
+  forallb (fun d => match d.(decl_body) with
+    | Some _ => true
+    | None => match d.(decl_name).(binder_relevance) with
+      | Irrelevant => true | Relevant => false end
+    end) Δ ->
+  forallb Sort.is_sprop us.
+Proof.
+  induction Δ as [|[na [b|] A sd] Δ ih] in us |- *; intros sorted proofs.
+  - destruct us; [reflexivity|destruct sorted].
+  - destruct sorted as [tail typed]. exact (ih _ tail proofs).
+  - destruct us as [|u us]; [destruct sorted|].
+    destruct sorted as [tail [typed equal]]. cbn in proofs. apply andb_prop in proofs as [proofs rest].
+    cbn. rw (ih _ tail rest) andb_true_r. cbn in equal. subst sd.
+    destruct typed as [_ [v [_ [same relevance]]]]. cbn in same. subst v.
+    destruct na as [name [|]]; try discriminate proofs.
+    destruct u; [reflexivity|discriminate relevance|discriminate relevance].
+Qed.
+
+Lemma cunivs_sprop {cf : checker_flags} Σ kn mdecl i idecl
+    (hb : on_ind_body (lift_typing typing) Σ kn mdecl i idecl) :
+  Forall (fun cd => is_true (constructor_fields_are_proofs cd)) idecl.(ind_ctors) ->
+  Forall (fun ss => forallb Sort.is_sprop ss) (ind_cunivs hb).
+Proof.
+  intros h. have ha := onConstructors hb. clear -h ha.
+  induction ha as [|cd ss cds sss oc _ IH]; [constructor|].
+  inversion h as [|? ? hcd ht]; subst. constructor; [|exact (IH ht)].
+  exact (sorts_fields_sprop _ _ _ _ (on_cargs oc) hcd).
+Qed.
+
+(** What [singleton_elim] asks of a body of a supported block. *)
+Lemma singleton_elim_body {cf : checker_flags} Σ kn mdecl i idecl s
+    (hb : on_ind_body (lift_typing typing) Σ kn mdecl i idecl) :
+  sprop_elim_proofs mdecl -> nth_error mdecl.(ind_bodies) i = Some idecl ->
+  Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+  is_allowed_ind_elimination idecl.(ind_kelim) s ->
+  ind_cunivs hb = [] \/ exists ss, ind_cunivs hb = [ss] /\ forallb Sort.is_propositional ss.
+Proof.
+  intros hsp hn hp hs ha.
+  apply (singleton_elim _ _ _ _ _ _ s (ind_sorts hb) (All2_length (onConstructors hb))); try assumption.
+  intros e. apply cunivs_sprop.
+  have h := proj1 (Forall_forall _ _) hsp idecl (nth_error_In _ _ hn).
+  exact (h e s hs ha).
 Qed.
 
 Lemma no_axioms_tail univs retro kn d rest :
@@ -2010,12 +2064,25 @@ Proof.
   apply in_map_iff in hx as [y [<- _]]. cbn. constructor.
 Qed.
 
+Lemma plain_tel_ctor kn mdecl i idecl k cdecl :
+  plain_positivity kn mdecl -> nth_error mdecl.(ind_bodies) i = Some idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  plain_tel kn (cdecl.(cstr_args) ++ mdecl.(ind_params)).
+Proof.
+  intros [hpar hb] hn hk. apply (proj2 (List.Forall_app _ _ _)). split.
+  - have h := proj1 (Forall_forall _ _) hb idecl (nth_error_In _ _ hn).
+    exact (proj1 (Forall_forall _ _) h cdecl (nth_error_In _ _ hk)).
+  - eapply Forall_impl; [exact hpar|]. intros d [h1 h2]. split; [exact h2|].
+    intros _. now rw h1.
+Qed.
+
 Lemma postel_of_ctor {cf : checker_flags} Σ kn mdecl i idecl ind_indices cdecl cunivs :
+  plain_tel kn (cdecl.(cstr_args) ++ mdecl.(ind_params)) ->
   on_constructor (lift_typing typing) Σ kn mdecl i idecl ind_indices cdecl cunivs ->
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl).
 Proof.
-  intros oc. have h := on_ctype_positive oc. rw (cstr_eq oc) -it_mkProd_or_LetIn_app in h.
-  have h' := postel_of kn mdecl i _ [] _ _ _ eq_refl h.
+  intros hpl oc. have h := on_ctype_positive oc. rw (cstr_eq oc) -it_mkProd_or_LetIn_app in h.
+  have h' := postel_of _ kn mdecl i _ [] _ _ _ eq_refl hpl h.
   unfold ptel, ctel. rw -List.rev_app_distr. exact h'.
 Qed.
 

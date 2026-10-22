@@ -157,16 +157,16 @@ Proof.
 Qed.
 
 Lemma pos_shape_of_positive kn mdecl Γ t :
-  positive_cstr_arg kn mdecl Γ t -> no_ind_occ kn t = false -> pshape t ->
+  mpos_arg kn mdecl Γ t -> no_ind_occ kn t = false -> pshape t ->
   pos_shape kn #|mdecl.(ind_bodies)| (abstract_ind_instance mdecl) t.
 Proof.
   induction 1 as [Γ ty hty|Γ l ind idecl hl hall [hk hn]|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
     cbn; intros hno hs; try discriminate.
-  - unfold no_block_occ in hty. rtoProp. congruence.
+  - congruence.
   - rw hk eqb_refl (proj2 (Nat.ltb_lt _ _) (nth_error_Some_length hn)) eqb_refl /=.
     apply forallb_forall. intros x hx. eapply All_In in hall; [|exact hx]. destruct hall as [h].
-    unfold no_block_occ in h. now rtoProp.
-  - unfold no_block_occ in hty. rtoProp. rw H0 /=. rw H0 in hno. cbn in hno. split; [reflexivity|exact (IH hno hs)].
+    exact h.
+  - rw hty /=. rw hty in hno. cbn in hno. exact (IH hno hs).
 Qed.
 
 (** The types of a telescope's assumptions are strictly positive, once the
@@ -174,9 +174,9 @@ Qed.
 Lemma postel_args kn mdecl i T t :
   postel kn mdecl i T t ->
   forall q d, nth_error T q = Some d -> d.(decl_body) = None ->
-  ∑ Γ ty', substs_of d.(decl_type) ty' × positive_cstr_arg kn mdecl Γ ty'.
+  ∑ Γ ty', substs_of d.(decl_type) ty' × mpos_arg kn mdecl Γ ty'.
 Proof.
-  induction 1 as [Γ t hp|Γ d T t hb ha _ IH|d b T t hb _ IH]; intros q d' hq hb'.
+  induction 1 as [Σ0 Γ t hp|Γ d T t hb ha _ IH|d b T t hb _ IH]; intros q d' hq hb'.
   - destruct q; discriminate.
   - destruct q as [|q]; cbn in hq.
     + injection hq as <-. exact (Γ; (_; (so_refl _, ha))).
@@ -1902,6 +1902,7 @@ Context (hud : on_udecl univs mdecl.(ind_universes)).
 Context (hoi : on_inductive (lift_typing typing) (mk_global_env univs rest retro, mdecl.(ind_universes)) kn mdecl).
 Context (hrel : rel_block kn mdecl).
 Context (hma : env_model (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro)).
+Context (hpp : plain_positivity kn mdecl).
 
 Abbreviation Σr := (mk_global_env univs rest retro).
 Abbreviation Σa := (mk_global_env univs ((kn, InductiveDecl (arities_decl mdecl)) :: rest) retro).
@@ -1937,7 +1938,7 @@ Lemma ro_hpos i idecl k cdecl : nth_error (ind_bodies mdecl) i = Some idecl ->
   postel kn mdecl i (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl i cdecl).
 Proof.
   intros hn hk. destruct (ro_hctor i idecl k cdecl hn hk) as [hb [cunivs [_ oc]]].
-  exact (postel_of_ctor _ _ _ _ _ _ _ _ oc).
+  exact (postel_of_ctor _ _ _ _ _ _ _ _ (plain_tel_ctor _ _ _ _ _ _ hpp hn hk) oc).
 Qed.
 
 (** The constructors' arguments of a relevant body are in its universe. *)
@@ -1954,6 +1955,8 @@ Proof.
   intros hsm _ s hs X hX.
   have hall := proj1 (Forall_forall _ _) hsm cunivs (nth_error_In _ _ hcu).
   have hle := proj1 (Forall_forall _ _) hall s hs.
+  destruct hle as [hprop|hle].
+  { rw (interp_sort_prop v s hprop) in hX. apply sub_oneS_in_univ. now apply ZFinpower. }
   destruct s as [| |u]; cbn in hle; try contradiction. cbn in hX |- *.
   exact (univ_le_incl (hle v hv) X hX).
 Qed.

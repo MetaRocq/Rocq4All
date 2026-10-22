@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTy
   PCUICSigmaCalculus PCUICLiftSubst PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope
-  ModelInductive ModelCase ModelSound.
+  ModelInductive ModelCase ModelSound ConsistencySpec.
 
 (** * Recursive inductive types in the model
 
@@ -67,6 +67,67 @@ Section Lfp.
   Qed.
 End Lfp.
 
+(** ** Positivity without reduction
+
+    The kernel reads a constructor argument's type up to weak-head reduction
+    ([pos_arg_red]).  The model reads it as it is written: [mpos_arg] is
+    positivity without that rule, and with the block's non-occurrence only
+    (not the closedness) in its closed cases.  A kernel positivity
+    derivation gives one for a type that does not mention the block or that
+    is a telescope of products ending in an inductive type, as no step
+    reduces such a type ([ConsistencySpec.plain_positivity]). *)
+
+Inductive mpos_arg (kn : kername) (mdecl : mutual_inductive_body) (Γ : context) : term -> Type :=
+| mpos_closed ty : no_ind_occ kn ty -> mpos_arg kn mdecl Γ ty
+| mpos_concl l ind idecl :
+    #|l| = ind_realargs idecl -> All (fun t => is_true (no_ind_occ kn t)) l ->
+    mdecl_at_i kn mdecl idecl ind ->
+    mpos_arg kn mdecl Γ (tInd ind (abstract_ind_instance mdecl) l)
+| mpos_let na s b ty ty' T :
+    mpos_arg kn mdecl Γ (subst [b] 0 ty') ->
+    mpos_arg kn mdecl Γ (tLetIn na s b ty ty' T)
+| mpos_ass na sA sB ty ty' :
+    no_ind_occ kn ty ->
+    mpos_arg kn mdecl (vass na sA ty :: Γ) ty' ->
+    mpos_arg kn mdecl Γ (tProd na sA sB ty ty').
+
+Lemma prod_ind_shape_mkApps_app f l :
+  l <> [] -> prod_ind_shape (mkApps f l) = false.
+Proof.
+  induction l as [|a l IH] in f |- *; [congruence|]. intros _. cbn.
+  destruct l as [|a' l]; [reflexivity|]. apply IH. discriminate.
+Qed.
+
+Lemma prod_ind_shape_mkApps_fix mfix idx l :
+  prod_ind_shape (mkApps (tFix mfix idx) l) = false.
+Proof. destruct l as [|a l]; [reflexivity|]. apply prod_ind_shape_mkApps_app. discriminate. Qed.
+
+Lemma positivity_step_shape Σ Γ t u :
+  positivity_step Σ Γ t u -> prod_ind_shape t = false.
+Proof.
+  destruct 1; cbn; try reflexivity; apply prod_ind_shape_mkApps_fix.
+Qed.
+
+Lemma mpos_of_positive {Σ kn mdecl Γ t} :
+  positive_cstr_arg Σ kn mdecl Γ t ->
+  no_ind_occ kn t || prod_ind_shape t -> mpos_arg kn mdecl Γ t.
+Proof.
+  induction 1 as [Γ ty hty|Γ l ind idecl hl hall hat|Γ na s b ty ty' T _ IH
+                 |Γ na sA sB ty ty' hty _ IH|Γ ty ty' hr _ IH]; intros hpre.
+  - apply mpos_closed. unfold no_block_occ in hty. now rtoProp.
+  - apply (mpos_concl _ _ _ _ _ idecl); [exact hl| |exact hat].
+    eapply All_impl; [exact hall|]. intros x hx. unfold no_block_occ in hx. now rtoProp.
+  - destruct (no_ind_occ kn (tLetIn na s b ty ty' T)) eqn:h; [exact (mpos_closed _ _ _ _ h)|discriminate hpre].
+  - destruct (no_ind_occ kn (tProd na sA sB ty ty')) eqn:h; [exact (mpos_closed _ _ _ _ h)|].
+    apply mpos_ass; [unfold no_block_occ in hty; now rtoProp|]. apply IH.
+    cbn in hpre. now rw hpre orb_true_r.
+  - destruct (no_ind_occ kn ty) eqn:h; [exact (mpos_closed _ _ _ _ h)|]. cbn in hpre.
+    change (positivity_reduction Σ Γ ty ty') in hr.
+    destruct hr as [t0|t0 u0 v0 hs _].
+    + apply IH. now rw h.
+    + exfalso. rw (positivity_step_shape _ _ _ _ hs) in hpre. discriminate hpre.
+Qed.
+
 (** ** Positive occurrences are monotone
 
     The genv a block's constructors are interpreted in, with the block's
@@ -119,22 +180,22 @@ Section Positive.
 
   (** A strictly positive argument type grows with the family. *)
   Lemma pos_arg_mono mdecl Γ t :
-    positive_cstr_arg kn mdecl Γ t ->
+    mpos_arg kn mdecl Γ t ->
     forall R R', fam_le R R' -> forall v γ, interp (gfam R) v γ t ⊂ interp (gfam R') v γ t.
   Proof.
     induction 1 as [Γ ty hty|Γ l ind idecl hl hall hat|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
       intros R R' hR v γ x hx.
     - refine (transpS (fun X => x ∈ X) (interp_gfam_noocc R R' v γ ty _) hx).
-      exact (no_block_occ_noocc _ _ hty).
+      exact hty.
     - destruct hat as [hkn _]. cbn in hx |- *. rw hkn eqb_refl in hx |- *.
       apply (fib_mono R R' _ _ hR).
       refine (transpS (fun a => x ∈ fib R _ a) (map_interp_gfam_noocc R R' v γ l _) hx).
-      eapply All_impl; [exact hall|]. intros t ht. exact (no_block_occ_noocc _ _ ht).
+      eapply All_impl; [exact hall|]. intros t ht. exact ht.
     - cbn in hx |- *.
       refine (transpS (fun X => x ∈ X) (interp_subst0 _ _ _ _ _) _).
       apply (IH R R' hR v γ).
       exact (transpS (fun X => x ∈ X) (sym (interp_subst0 _ _ _ _ _)) hx).
-    - have hA := interp_gfam_noocc R R' v γ ty (no_block_occ_noocc _ _ hty).
+    - have hA := interp_gfam_noocc R R' v γ ty hty.
       cbn in hx |- *. destruct (Sort.is_propositional sB).
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha. apply (IH R R' hR v (scons a γ)).
@@ -155,28 +216,73 @@ End Positive.
 
 Inductive postel (kn : kername) (mdecl : mutual_inductive_body) (i : nat) :
     list context_decl -> term -> Type :=
-| pt_nil Γ t : positive_cstr kn mdecl i Γ t -> postel kn mdecl i [] t
-| pt_ass Γ d T t : d.(decl_body) = None -> positive_cstr_arg kn mdecl Γ d.(decl_type) ->
+| pt_nil Σ Γ t : positive_cstr Σ kn mdecl i Γ t -> postel kn mdecl i [] t
+| pt_ass Γ d T t : d.(decl_body) = None -> mpos_arg kn mdecl Γ d.(decl_type) ->
     postel kn mdecl i T t -> postel kn mdecl i (d :: T) t
 | pt_def d b T t : d.(decl_body) = Some b ->
     postel kn mdecl i (subst_telescope [b] 0 T) (subst [b] #|T| t) -> postel kn mdecl i (d :: T) t.
 
-Lemma postel_of kn mdecl i n : forall Γ Δ s t, #|Δ| = n ->
-  positive_cstr kn mdecl i Γ (it_mkProd_or_LetIn Δ s t) -> postel kn mdecl i (List.rev Δ) t.
+Lemma no_ind_occ_lift kn n k t : no_ind_occ kn t -> no_ind_occ kn (lift n k t).
 Proof.
-  induction n as [n IH] using (well_founded_induction_type Wf_nat.lt_wf). intros Γ Δ s t hn h.
-  destruct Δ as [|d Δ'] using rev_ind; [exact (pt_nil _ _ _ Γ t h)|].
+  induction t using term_forall_list_ind in k |- *; cbn; intros h; rtoProp;
+    unfold test_def in *; rw ?forallb_map; try now (repeat split; eauto).
+  all: try (destruct (Nat.leb k n); reflexivity).
+  all: solve [repeat split; eauto; solve_all].
+Qed.
+
+Lemma no_ind_occ_subst kn s k t :
+  forallb (no_ind_occ kn) s -> no_ind_occ kn t -> no_ind_occ kn (subst s k t).
+Proof.
+  intros hs.
+  induction t using term_forall_list_ind in k |- *; cbn; intros h; rtoProp;
+    unfold test_def in *; rw ?forallb_map; try now (repeat split; eauto).
+  1:{ destruct (k <=? n); [|reflexivity].
+       destruct (nth_error s (n - k)) as [b|] eqn:e; [|reflexivity].
+       apply no_ind_occ_lift. eapply forallb_forall in hs; [exact hs|].
+       eapply nth_error_In; exact e. }
+  all: solve [repeat split; eauto; solve_all].
+Qed.
+
+Lemma prod_ind_shape_subst s k t : prod_ind_shape t -> prod_ind_shape (subst s k t).
+Proof. induction t in k |- *; cbn; try discriminate; [apply IHt2|reflexivity]. Qed.
+
+Lemma plain_tel_subst kn b k Δ :
+  no_ind_occ kn b -> plain_tel kn Δ -> plain_tel kn (subst_context [b] k Δ).
+Proof.
+  intros hb. induction Δ as [|d Δ IH]; intros h; [constructor|].
+  inversion h as [|? ? [h1 h2] ht]; subst.
+  rw subst_context_snoc. constructor; [|exact (IH ht)].
+  destruct d as [na [bd|] ty sd]; cbn in *;
+    (assert (hs : forallb (no_ind_occ kn) [b]) by (cbn; now rw hb)); split.
+  - exact (no_ind_occ_subst _ _ _ _ hs h1).
+  - discriminate.
+  - reflexivity.
+  - intros _. have h0 := h2 eq_refl. apply orb_true_iff in h0 as [h0|h0]; apply orb_true_iff.
+    + left. exact (no_ind_occ_subst _ _ _ _ hs h0).
+    + right. exact (prod_ind_shape_subst _ _ _ h0).
+Qed.
+
+Lemma postel_of Σ kn mdecl i n : forall Γ Δ s t, #|Δ| = n -> plain_tel kn Δ ->
+  positive_cstr Σ kn mdecl i Γ (it_mkProd_or_LetIn Δ s t) -> postel kn mdecl i (List.rev Δ) t.
+Proof.
+  induction n as [n IH] using (well_founded_induction_type Wf_nat.lt_wf). intros Γ Δ s t hn hpl h.
+  destruct Δ as [|d Δ'] using rev_ind; [exact (pt_nil _ _ _ Σ Γ t h)|].
   rw List.rev_app_distr. cbn [List.rev app].
   rw it_mkProd_or_LetIn_app in h. cbn in h. unfold mkProd_or_LetIn in h.
   rw length_app in hn. cbn in hn.
+  pose proof (proj1 (Forall_app _ _ _ hpl)) as hpl'.
+  pose proof (Forall_inv (proj2 (Forall_app _ _ _ hpl))) as hpd.
+  pose proof (proj1 hpd) as hd1. pose proof (proj2 hpd) as hd2. cbv beta in hd1, hd2.
   destruct (decl_body d) as [b|] eqn:hb.
   - inversion h as [| ? ? ? ? ? ? h' |]; subst.
     rw subst_it_mkProd_or_LetIn in h'. cbn in h'.
     apply (pt_def _ _ _ d b); [exact hb|].
     rw subst_telescope_subst_context List.length_rev. rw Nat.add_0_r in h'.
-    exact (IH #|Δ'| ltac:(lia) Γ _ _ _ (subst_context_length _ _ _) h').
+    exact (IH #|Δ'| ltac:(lia) Γ _ _ _ (subst_context_length _ _ _)
+             (plain_tel_subst _ _ _ _ hd1 hpl') h').
   - inversion h as [| | ? ? ? ? ? ha h']; subst.
-    exact (pt_ass _ _ _ _ _ _ _ hb ha (IH #|Δ'| ltac:(lia) _ Δ' _ t eq_refl h')).
+    exact (pt_ass _ _ _ _ _ _ _ hb (mpos_of_positive ha (hd2 eq_refl))
+             (IH #|Δ'| ltac:(lia) _ Δ' _ t eq_refl hpl' h')).
 Qed.
 
 Section PosSem.
@@ -228,7 +334,7 @@ Section PosSem.
       map (interp (gfam g0 kn bnd R) v (tenv (gfam g0 kn bnd R) v T γ bs)) l ≡
       map (interp (gfam g0 kn bnd R') v (tenv (gfam g0 kn bnd R') v T γ bs)) l.
   Proof.
-    induction 1 as [Γ t hp|Γ d T t hb ha _ IH|d b T t hb _ IH];
+    induction 1 as [Σ0 Γ t hp|Γ d T t hb ha _ IH|d b T t hb _ IH];
       intros ind u l -> R R' hR v γ bs.
     - split; [easy|]. cbn.
       inversion hp as [l' hl| |]; subst.
@@ -277,20 +383,20 @@ Section Pos2.
   Qed.
 
   Lemma pos_arg_sub2 Γ t :
-    positive_cstr_arg kn mdecl Γ t -> forall γ, interp g1 v γ t ⊂ interp g2 v γ t.
+    mpos_arg kn mdecl Γ t -> forall γ, interp g1 v γ t ⊂ interp g2 v γ t.
   Proof.
     induction 1 as [Γ ty hty|Γ l ind idecl hl hall hat|Γ na s b ty ty' T _ IH|Γ na sA sB ty ty' hty _ IH];
       intros γ x hx.
-    - exact (transpS (fun X => x ∈ X) (noocc_eq2 γ ty (no_block_occ_noocc _ _ _ hty)) hx).
+    - exact (transpS (fun X => x ∈ X) (noocc_eq2 γ ty hty) hx).
     - destruct hat as [hkn _]. cbn in hx |- *.
       apply (hk ind _ hkn).
       refine (transpS (fun a => x ∈ g_ind g1 ind _ v a) (map_noocc_eq2 γ l _) hx).
-      eapply All_impl; [exact hall|]. intros t ht. exact (no_block_occ_noocc _ _ _ ht).
+      eapply All_impl; [exact hall|]. intros t ht. exact ht.
     - cbn in hx |- *.
       refine (transpS (fun X => x ∈ X) (interp_subst0 _ _ _ _ _) _).
       apply (IH γ).
       exact (transpS (fun X => x ∈ X) (sym (interp_subst0 _ _ _ _ _)) hx).
-    - have hA := noocc_eq2 γ ty (no_block_occ_noocc _ _ _ hty).
+    - have hA := noocc_eq2 γ ty hty.
       cbn in hx |- *. destruct (Sort.is_propositional sB).
       + apply ZFincomp in hx. destruct hx as [h1 h2]. apply ZFincomp. split; [exact h1|].
         intros a ha'. apply (IH (scons a γ)).
@@ -307,7 +413,7 @@ Section Pos2.
       (tsat g1 v T γ bs -> tsat g2 v T γ bs) ∧
       map (interp g1 v (tenv g1 v T γ bs)) l ≡ map (interp g2 v (tenv g2 v T γ bs)) l.
   Proof.
-    induction 1 as [Γ t hp|Γ d T t hb hpa _ IH|d b T t hb _ IH]; intros ind u l -> γ bs.
+    induction 1 as [Σ0 Γ t hp|Γ d T t hb hpa _ IH|d b T t hb _ IH]; intros ind u l -> γ bs.
     - split; [easy|]. cbn.
       inversion hp as [l' hl| |]; subst.
       apply map_noocc_eq2.

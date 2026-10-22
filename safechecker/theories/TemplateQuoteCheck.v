@@ -23,7 +23,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
-  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck.
+  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICUncheckedGuard
+  PCUICUncheckedGuardAnnotations PCUICGuardAnnotationInterface.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".

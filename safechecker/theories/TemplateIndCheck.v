@@ -116,28 +116,6 @@ Fixpoint shapes_bodies (params : context) (raws : list Ast.Env.one_inductive_bod
       :: shapes_bodies params rest (All_tl shapes)
   end.
 
-(** Every one of them is a well-formed arities body, whatever block they end
-    up in, as long as that block's parameters are the ones they were checked
-    against. *)
-Lemma shapes_on_ind_bodies {kn mdecl params} (eparams : mdecl.(ind_params) = params)
-    (raws : list Ast.Env.one_inductive_body) :
-  forall (shapes : All (checked_body_shape params) raws) (i : nat),
-  ∥ Alli (on_ind_body (lift_typing typing) Σ kn mdecl) i
-    (map arities_body (shapes_bodies params raws shapes)) ∥.
-Proof.
-  induction raws as [|raw rest ih]; intros shapes i; cbn.
-  - exact (sq Alli_nil).
-  - (* the certificates are copied before they are opened: a local definition
-       of this section mentions the assumptions, so they cannot be cleared *)
-    pose proof (env := wfΣ). destruct env as [w].
-    pose proof (head := (All_hd shapes).(cb_indices_wf)). destruct head as [hw].
-    pose proof (tail := ih (All_tl shapes) (S i)). destruct tail as [ht].
-    apply sq. constructor.
-    + exact (on_ind_body_arity w eparams hw
-        (All_hd shapes).(cb_sort_wf) (All_hd shapes).(cb_relevance)).
-    + exact ht.
-Qed.
-
 (** ** The block of arities, and the environment it makes well formed *)
 Definition arities_block (raw : Ast.Env.mutual_inductive_body)
     (params : context) (bodies : list one_inductive_body) :
@@ -609,15 +587,15 @@ Qed.
 
     It is the one condition of [on_constructor] that reads the block, so it
     cannot be checked before the block exists. *)
-Fixpoint check_positives (kn : kername) (mdecl : mutual_inductive_body)
+Fixpoint check_positives (Σ : global_env_ext) (kn : kername) (mdecl : mutual_inductive_body)
     (fuel i : nat) (cds : list constructor_body) :
-  option (All (fun cd => positive_cstr kn mdecl i [] cd.(cstr_type)) cds).
+  option (All (fun cd => positive_cstr Σ kn mdecl i [] cd.(cstr_type)) cds).
 Proof.
   destruct cds as [|cd rest].
   - exact (Some All_nil).
-  - destruct (check_constructor_positive kn mdecl fuel i cd) as [hcd|];
+  - destruct (check_constructor_positive Σ kn mdecl fuel i cd) as [hcd|];
       [|exact None].
-    destruct (check_positives kn mdecl fuel i rest) as [hrest|]; [|exact None].
+    destruct (check_positives Σ kn mdecl fuel i rest) as [hrest|]; [|exact None].
     exact (Some (All_cons hcd hrest)).
 Defined.
 
@@ -752,7 +730,7 @@ Lemma on_constructors_of_checked {Σ' kn ninds i u params indices s r}
     (erel : idecl.(ind_relevance) = r)
     (raws : list Ast.Env.constructor_body) :
   forall ccs : All (@checked_constructor cf Σ' kn ninds i u params indices s r) raws,
-  All (fun cd => positive_cstr kn mdecl i [] cd.(cstr_type))
+  All (fun cd => positive_cstr Σ kn mdecl i [] cd.(cstr_type))
     (cstrs_bodies raws ccs) ->
   ∥ on_constructors (lift_typing typing) Σ kn mdecl i idecl idecl.(ind_indices)
     (cstrs_bodies raws ccs) (cstrs_univs raws ccs) ∥.
@@ -825,9 +803,10 @@ Proof.
     (cstrs_bodies rawb.(Ast.Env.ind_ctors) ccs) pdecls).
   pose (mfull := arities_block raw params [full]).
   (* positivity, in the block the declaration will be *)
-  destruct (check_positives kn mfull (res_fuel res) 0
+  destruct (check_positives Σ kn mfull (res_fuel res) 0
     (cstrs_bodies rawb.(Ast.Env.ind_ctors) ccs)) as [hpos|]; [|exact None].
   destruct (check_ind_sorts_dec Σ (Some rawb.(Ast.Env.ind_kelim))
+    (cstrs_bodies rawb.(Ast.Env.ind_ctors) ccs)
     (cstrs_univs rawb.(Ast.Env.ind_ctors) ccs) raw.(Ast.Env.ind_finite)
     rawb.(Ast.Env.ind_sort)) as [hsorts|_]; [|exact None].
   destruct (on_projections_field_dec mfull kn 0 full indices)

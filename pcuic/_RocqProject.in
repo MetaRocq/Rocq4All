@@ -3,8 +3,7 @@
 -R ../common/theories MetaRocq.Common
 
 theories/PCUICAst.v
-
-theories/PCUICMonadAst.v
+theories/Syntax/PCUICAnnotationSkeleton.v
 
 theories/utils/PCUICOnOne.v
 theories/utils/PCUICPrimitive.v
@@ -15,7 +14,6 @@ theories/utils/PCUICPretty.v
 
 theories/Syntax/PCUICCases.v
 theories/Syntax/PCUICInduction.v
-theories/Syntax/PCUICDepth.v
 theories/Syntax/PCUICPosition.v
 theories/Syntax/PCUICReflect.v
 theories/Syntax/PCUICNamelessDef.v
@@ -23,6 +21,7 @@ theories/Syntax/PCUICOnFreeVars.v
 theories/Syntax/PCUICRenameDef.v
 theories/Syntax/PCUICInstDef.v
 theories/Syntax/PCUICLiftSubst.v
+theories/PCUICIndexedSingleton.v
 theories/Syntax/PCUICTactics.v
 theories/Syntax/PCUICUnivSubst.v
 theories/Syntax/PCUICClosed.v
@@ -35,7 +34,9 @@ theories/PCUICFixShape.v
 theories/PCUICFixShapeSubst.v
 theories/PCUICGuardSpec.v
 theories/PCUICCumulativitySpec.v
+theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
+theories/PCUICIndexedSingletonTests.v
 theories/PCUICConversionChain.v
 theories/PCUICCumulSize.v
 
@@ -86,8 +87,8 @@ theories/PCUICProjectionConversion.v
 theories/PCUICAnnotatedCumulTyping.v
 theories/PCUICAnnotatedTypingUnique.v
 theories/PCUICAlphaAdmissible.v
-theories/Conversion/PCUICAlgoTyping.v
 theories/Conversion/PCUICNormalForms.v
+theories/Conversion/PCUICNormalSyntax.v
 theories/Conversion/PCUICNormalFormEquality.v
 theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v

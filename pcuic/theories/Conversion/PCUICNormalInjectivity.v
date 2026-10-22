@@ -127,6 +127,7 @@ Inductive declarative_positive_type {cf : checker_flags}
 | dpt_neutral A s :
     whne Σ Γ A -> typing Σ Γ A (tSort s) ->
     isSortRel s Relevant -> declarative_positive_type Σ Γ A.
+Derive Signature for declarative_positive_type.
 
 (** Source-level head agreement. Applications and projections compare their
     neutral heads recursively; other components use declarative conversion.
@@ -377,14 +378,6 @@ Definition CertifiedNeutralAppComparisonStatement {cf : checker_flags}
 
 Definition CertifiedNeutralAppComparison {cf : checker_flags} (Σ : global_env_ext) : Type :=
   CertifiedNeutralAppComparisonStatement Σ.
-
-(** Relevant neutral injectivity supplies its application restriction. *)
-Lemma property2_certified_application {cf : checker_flags} (Σ : global_env_ext) :
-  Property2 Σ -> CertifiedNeutralAppComparison Σ.
-Proof.
-  intros hne Γ x y r n m Tx Ty sx sy _ _ hx hy hc hn hm hrx hry.
-  exact (hne Γ x y (tSort r) n m Tx Ty sx sy hx hy hc hn hm hrx hry).
-Qed.
 
 Lemma deep_whne_not_sort {cf : checker_flags} Σ Γ s :
   whne Σ Γ (tSort s) -> False.
