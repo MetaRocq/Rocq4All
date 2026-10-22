@@ -1175,3 +1175,33 @@ Section BranchCallInj.
     rw ea1 ea2 !erase_mkApps ebs' //.
   Qed.
 End BranchCallInj.
+
+(** ** The syntactic properties of a call handler, bundled *)
+
+Record CallSyn (nloc nfix nih : nat) (call : nat -> nat -> list app_annot -> option term)
+    (n1 : nat -> nat) : Prop := {
+  cs_short : forall k k' stk, #|stk| <= n1 k' -> call k k' stk = None;
+  cs_app : forall k k' stk stk2, n1 k' < #|stk| ->
+    call k k' (stk ++ stk2) = option_map (fun r => mkApps r stk2) (call k k' stk);
+  cs_head : forall k k' stk r, call k k' stk = Some r ->
+    exists q args, q < nih /\ r = mkApps (tRel (k + q)) args;
+  cs_inj : forall k k1 k2 stk1 stk2 r1 r2, call k k1 stk1 = Some r1 -> call k k2 stk2 = Some r2 ->
+    erase r1 = erase r2 -> k1 = k2 /\ map erase_annot stk1 = map erase_annot stk2;
+  cs_lift : forall j c k k' stk r, c <= k -> call k k' stk = Some r ->
+    call (j + k) k' (map (map_annot_k (lift j) c) stk) = Some (lift j c r) }.
+
+Lemma no_call_syn nloc nfix nih : CallSyn nloc nfix nih no_call (fun _ => 0).
+Proof. split; cbn; intros; first [reflexivity|discriminate]. Qed.
+
+Lemma branch_call_syn nloc nfix nB nfixed nrest nidx nidxs ihs :
+  Forall (fun e => Forall (fun d => d.(decl_body) = None) e.(ih_tele)) ihs ->
+  CallSyn nloc nfix #|ihs|
+    (branch_call nB nfixed nrest nidx nidxs ihs) (fun k' => nfixed + nth k' nidxs 0).
+Proof.
+  intros hass. split.
+  - intros. apply branch_call_short. assumption.
+  - intros. apply branch_call_app. assumption.
+  - intros. eapply branch_call_head. eassumption.
+  - intros. eapply branch_call_inj; eassumption.
+  - intros. eapply branch_call_lift; eassumption.
+Qed.
