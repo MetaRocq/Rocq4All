@@ -51,7 +51,7 @@ Proof.
   destruct forallb eqn:hf; [|discriminate].
   destruct uniform_block eqn:hu; [|discriminate].
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:e; try discriminate.
-  destruct recargs_uniform eqn:hra; [|discriminate].
+  destruct recargs_prefix_ok eqn:hra; [|discriminate].
   exists (inductive_mind (fs_ind sh)), mdecl.
   have h' := h. apply obind_Some in h' as [obss [hobs _]].
   have hobs' := map_option_out_map_Some _ _ _ hobs. depelim hobs'.
