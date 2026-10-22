@@ -174,7 +174,7 @@ Proof. vm_compute. reflexivity. Qed.
 (** A block in [Type] with a non-uniform parameter,
     [T (n : nat) : Set := leaf : T n | node : T (S n) -> T n]: the recursive
     argument of [node] is at the parameter [S n], so [T] is a [rel_block]
-    only since [rec_concl_ok] no longer asks the block's own parameters. *)
+    only since [rec_args_ok] no longer asks the block's own parameters. *)
 Definition nu_kn : kername := (MPfile ["AccNExample"], "T").
 Definition nuT n := tInd (mkInd nu_kn 0) g_inst [n].
 
@@ -229,3 +229,21 @@ Proof. reflexivity. Qed.
 
 Example mu_rel_block : rel_block mu_kn mu_block.
 Proof. repeat constructor. Qed.
+
+Example nu_plain_decl : plain_decl nu_kn nu_block.
+Proof. plain_tac. Qed.
+
+Example mu_plain_decl : plain_decl mu_kn mu_block.
+Proof. plain_tac. Qed.
+
+(** [accn_env] extended with both blocks is [only_supported]. *)
+Definition widen_env : global_env :=
+  add_global_decl (add_global_decl accn_env (nu_kn, InductiveDecl nu_block)) (mu_kn, InductiveDecl mu_block).
+
+Example widen_env_supported : only_supported widen_env.
+Proof.
+  unfold only_supported. cbn.
+  constructor; [split; [right; right; exact mu_rel_block|exact mu_plain_decl]|].
+  constructor; [split; [right; right; exact nu_rel_block|exact nu_plain_decl]|].
+  exact accn_env_supported.
+Qed.
