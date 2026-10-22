@@ -16,7 +16,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
   TemplateConversionSimulations TemplateConversionSplitNeutrals PartialFixpoint PartialFixpointGraph
   PCUICConversionCongruence TemplateConversionFoundations.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
-  UntypedConversionSoundness.
+  UntypedConversionSoundness UntypedRecordSoundness.
 From Partial Require Import Util Partial PFix.
 Import TemplateConversionSimulations.TemplateConversionSpine TemplateConversionSyntactic.
 Set Default Goal Selector "!".
@@ -40,14 +40,8 @@ Record untyped_step_obligations := {
  obligation_irrelevant_type : forall Γ t u s s' X sX,
    typing Σ Γ t (tSort s) -> typing Σ Γ u (tSort s') -> typing Σ Γ t X ->
    typing Σ Γ X (tSort sX) -> Sort.is_sprop sX = true ->
-   ∥ cumulSpec0 typing Σ Γ Conv t u (tSort s) ∥;
- obligation_default : forall Γ t' u' r,
-   under (Untyped.bind (Untyped.record_projections declarations Γ t') (fun projs =>
-     match projs with
-     | Some projections => Untyped.all_conv Γ (projections [] t') (projections [] u')
-     | None => Untyped.neutral Γ t' u'
-     end)) r ->
-   comparison_sound (Σ := Σ) Γ t' u' r }.
+   ∥ cumulSpec0 typing Σ Γ Conv t u (tSort s) ∥; }.
+
 
 Lemma sort_head_sound Γ' a b r :
  under (Untyped.head_step declarations universes Γ' (Ast.tSort a) (Ast.tSort b)) r ->
@@ -282,7 +276,7 @@ Proof.
  unfold Untyped.head_step in execution.
  destruct t'; destruct u'; try discriminate lambda; cbn beta iota match in execution;
    try (intros same; subst r; apply under_ret_inv in execution; discriminate execution);
-   try exact (ob.(obligation_default) _ _ _ _ execution).
+   try exact (default_head_sound wfΣ hInj translated _ _ _ _ execution).
  - exact (sort_head_sound _ _ _ _ original).
  - exact (product_head_sound _ _ _ _ _ _ _ _ original).
 Qed.
