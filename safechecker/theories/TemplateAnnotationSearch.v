@@ -2365,6 +2365,17 @@ Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard ki
 Local Abbreviation E := (expose_sort wfΣ normalize).
 Local Abbreviation C := (check_inferred wfΣ hInj hNorm hComparison normalize).
 
+(** The obligations of a recursor-shaped block are annotated PCUIC terms the
+    kernel computes, so they are validated, not elaborated.  Their
+    validation takes a budget fixed by the obligation itself, not the fuel
+    of the search, so that the search's answer does not depend on its fuel
+    beyond the depth of the source term ([infer_template_stable]).  The
+    budget affects completeness only, never soundness. *)
+Definition obligation_fuel (t : term) : nat := 1000 + size t.
+
+Definition obligation_validator Γ (hwΓ : ∥ wf_local Σ Γ ∥) t : option (metadata_result (Σ := Σ) Γ t) :=
+  validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision (obligation_fuel t) Γ hwΓ t.
+
 Fixpoint infer_template (fuel : nat) Γ (hwΓ : ∥ wf_local Σ Γ ∥) raw {struct fuel} :
     option (inferred_term (Σ := Σ) Γ raw).
 Proof.
@@ -2469,11 +2480,9 @@ Proof.
   - exact (infer_case wfΣ hInj hNorm hComparison normalize I Γ hwΓ ci p c brs).
   - exact (infer_projection wfΣ hInj hNorm hComparison normalize I Γ hwΓ p rawc).
   - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
-      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
-      guard_decision Γ hwΓ Fix ds n).
+      obligation_validator guard_decision Γ hwΓ Fix ds n).
   - exact (infer_recursive wfΣ hInj hNorm hComparison normalize I
-      (validate_annotations wfΣ hInj hNorm hComparison normalize guard_decision fuel)
-      guard_decision Γ hwΓ CoFix ds n).
+      obligation_validator guard_decision Γ hwΓ CoFix ds n).
 Defined.
 End TemplateSearch.
 

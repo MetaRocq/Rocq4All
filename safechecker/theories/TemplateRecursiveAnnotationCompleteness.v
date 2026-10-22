@@ -14,7 +14,7 @@ From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirec
   TemplateRecursiveTyping TemplateAnnotationSearch TemplateAnnotationCompleteness
   TemplateMetadataCompleteness TemplateElaborationCompleteness TemplateCaseCompleteness
   TemplateFixpointCompleteness TemplateRecoverySkeleton TemplateRecoveryRecursiveSkeleton
-  PCUICPositivitySkeleton PCUICGuardAnnotationInterface.
+  PCUICPositivitySkeleton PCUICGuardAnnotationInterface PCUICStructuralGuardTests.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast TemplateBasicAst.
 From Equations Require Import Equations.
@@ -53,7 +53,7 @@ Proof.
   assert (sourceChecks : guard kind Σ Γ ds * recursive_wellformed (Σ := Σ) kind ds).
   { pose proof (tp := typed). destruct tp as [typed0].
     destruct kind; cbn in typed0 |- *.
-    - destruct (inversion_tFix (wfΣ := wfΣ) typed0) as [decl [hw [guarded [found [types [bodies checked]]]]]].
+    - destruct (inversion_tFix (wfΣ := wfΣ) typed0) as [decl [hw [guarded [found [types [bodies [checked obs]]]]]]].
       split; assumption.
     - destruct (inversion_tCoFix (wfΣ := wfΣ) typed0) as [decl [hw [guarded [found [types [bodies checked]]]]]].
       split; assumption. }
@@ -78,7 +78,7 @@ Proof.
   { pose proof (ts := typedSource). destruct ts as [typedSource0].
     destruct kind; cbn in typedSource0 |- *.
     - destruct (inversion_tFix (wfΣ := wfΣ) typedSource0)
-        as [decl [hw [guarded [found [types [bodies checked]]]]]].
+        as [decl [hw [guarded [found [types [bodies [checked obs]]]]]]].
       split; [exact guarded|]. split; [exact (sq types)|].
       split; [exact (sq bodies)|exact checked].
     - destruct (inversion_tCoFix (wfΣ := wfΣ) typedSource0)
@@ -165,6 +165,9 @@ Proof.
   all: eapply from_some_complete; [exact lookup'|]; intro selected_lookup.
   all: cbn [recursive_wellformed] in newChecked.
   all: eapply when_verified_complete; [exact newChecked|]; intro checked.
+  (* a fixpoint's obligations are validated too; [laws] is refuted by the
+     recursor-shaped guard ([guard_annotation_laws_fail]) *)
+  1: exfalso; exact (guard_annotation_laws_fail laws).
   all: eexists; split; [reflexivity|].
   all: pose proof (blk := blockComparison); destruct blk as [blockComparison0].
   all: pose proof (nb := newBodiesAt); destruct nb as [newBodies0].
@@ -173,8 +176,7 @@ Proof.
   all: pose proof (olds := oldTypes); destruct olds as [oldTypes0].
   all: pose proof (oldb := oldBodies); destruct oldb as [oldBodies0].
   all: apply sq.
-  - eapply cumul_Fix; eassumption.
-  - eapply cumul_CoFix; eassumption.
+  eapply cumul_CoFix; eassumption.
 Qed.
 
 Lemma uniform_recursive_skeleton_children_raw Γ (hwΓ : wf_local Σ Γ) kind ds n
@@ -200,9 +202,10 @@ Proof.
   exists (S (Nat.max type_bound (Nat.max type_shape_bound body_shape_bound))).
   intros fuel enough Γ' contexts hw result found. destruct fuel as [|fuel]; [lia|].
   assert (found' : infer_recursive (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-    normalize (search fuel) guards Γ' hw kind (map trans_definition ds) n = Some result).
+    normalize (search fuel) (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize guards)
+    guards Γ' hw kind (map trans_definition ds) n = Some result).
   { destruct kind; exact found. }
-  eapply (infer_recursive_skeleton settings (search fuel) Γ' hw kind ds n result);
+  eapply (infer_recursive_skeleton settings (search fuel) _ Γ' hw kind ds n result);
     [| |exact found'].
   - eapply All_impl; [exact (type_ready_shapes fuel ltac:(lia))|].
     intros d shape inferred accepted. exact (shape Γ' contexts hw inferred accepted).

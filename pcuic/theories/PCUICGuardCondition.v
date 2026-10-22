@@ -8,10 +8,6 @@ From MetaRocq.PCUIC Require Import PCUICGuardSpec PCUICAst PCUICAstUtils
 
 #[global] Existing Instance PCUICGuardCorrectProofs.GuardCorrect.guard_core_correct.
 
-Definition tFixCoFix (b:FixCoFix) := match b with Fix => tFix | CoFix => tCoFix end.
-
-Definition nl_mfix (mfix : mfixpoint) := map (map_def_anon nl nl) mfix.
-
 (** ** Invariance under annotation reconstruction
 
     The completeness proofs of the safechecker's annotation recovery take

@@ -15,6 +15,10 @@ Import FixShape.
 
 Set Default Goal Selector "!".
 
+Lemma is_propositional_subst_instance_univ u l
+  : Sort.is_propositional (subst_instance_sort u l) = Sort.is_propositional l.
+Proof. destruct l; reflexivity. Qed.
+
 Section UnivSubst.
   Context (u : Instance.t).
 

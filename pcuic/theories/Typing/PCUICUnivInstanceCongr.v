@@ -860,10 +860,10 @@ Proof using All.
     + apply All_map. eapply All_impl; [exact hmfixt|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_ui (j := TypUnivRel d.(dtype) d.(dsort)
-                          d.(dname).(binder_relevance)) (lt_fst Hd) cu).
+                          d.(dname).(binder_relevance)) (lt_conj_fst Hd) cu).
     + apply All_map. eapply All_impl; [exact hmfixb|].
       intros d Hd. unfold on_def_body in *.
-      pose proof (h := lt_ui (lt_fst Hd) cu).
+      pose proof (h := lt_ui (lt_conj_fst Hd) cu).
       cbn [j_term j_typ j_univ j_rel option_map] in h.
       rw subst_instance_app_ctx fix_context_subst_instance in h.
       rw subst_instance_lift fix_context_length in h.

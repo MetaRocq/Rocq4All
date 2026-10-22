@@ -839,7 +839,7 @@ Proof using All.
     { rw -(fix_context_length mfix).
       exact (well_subst_app_up (Σ := Σ) (wfΣ := wfΣ) wfcR' (cs_right h)). }
     destruct (context_cumulativity_wf_local (cs_src h) (cs_srcwf h)
-                (wfl_fst wffixctx)) as [wffixS ccS].
+                (wfl_conj_fst wffixctx)) as [wffixS ccS].
     cbn.
     change ((dtype decl).[σ])
       with (dtype (map_def (inst σ) (inst (up #|mfix| σ)) decl)).
@@ -859,7 +859,7 @@ Proof using All.
       intros x Hx. unfold on_def_body in *.
       rw fix_context_length length_map /=. rw inst_fix_context_up.
       relativize (lift0 _ _).
-      1: exact (lt_sc_inst (lt_fst Hx) wfcL hsubL).
+      1: exact (lt_sc_inst (lt_conj_fst Hx) wfcL hsubL).
       len. rw lift0_inst. now sigma.
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
                (fun t T ht _ => cs_prime h ht) (fun _ => eq_refl)).
@@ -868,7 +868,7 @@ Proof using All.
       rw fix_context_length length_map /=. rw inst_fix_context_up.
       relativize (lift0 _ _).
       1: exact (lift_typing_impl
-                  (lt_sc_inst (lift_typing_impl (lt_fst Hx)
+                  (lt_sc_inst (lift_typing_impl (lt_conj_fst Hx)
                      (fun t T ht => context_cumulativity_typing ccS wffixS ht))
                      wfcR' hsubR)
                   (fun t T ht => context_cumulativity_typing ccR wfcR ht)).
@@ -882,7 +882,7 @@ Proof using All.
       repeat split.
       * exact (hdt.2 _ _ _ _ _ h).
       * rw inst_fix_context_up.
-        pose proof (hb := lt_term_pred Hdb _ _ _ _ _ hfc). cbn in hb.
+        pose proof (hb := lt_conj_term_pred Hdb _ _ _ _ _ hfc). cbn in hb.
         rw fix_context_length in hb.
         cbn [dbody dtype map_def]. rw !inst_up_Upn.
         relativize (lift0 _ _); [exact hb|].

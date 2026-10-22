@@ -102,7 +102,7 @@ Proof.
     split; [exact signature|]. cbn.
     exact (s (existT _ body (existT _ A hbody)) body_found).
 Qed.
-Lemma infer_recursive_skeleton Γ hw kind source n result
+Lemma infer_recursive_skeleton validate Γ hw kind source n result
     (type_subjects : All (fun d => forall inferred,
       infer Γ hw (trans d.(dtype)) = Some inferred ->
       same_computational_annotations d.(dtype) inferred.π1) source)
@@ -114,7 +114,7 @@ Lemma infer_recursive_skeleton Γ hw kind source n result
         infer (Γ ,,, fix_context ds) hwΞ (trans d.(dbody)) = Some inferred ->
         same_computational_annotations d.(dbody) inferred.π1) source)
     (found : infer_recursive (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-      normalize infer settings.(validation_guard) Γ hw kind (map trans_definition source) n = Some result) :
+      normalize infer validate settings.(validation_guard) Γ hw kind (map trans_definition source) n = Some result) :
   same_computational_annotations
     (match kind with Fix => tFix source n | CoFix => tCoFix source n end) result.π1.
 Proof.
@@ -136,6 +136,11 @@ Proof.
   destruct (from_some_result _ _ _ found) as [selected [lookup accepted]].
   destruct kind; cbn in accepted |- *;
     destruct (when_verified_result _ _ _ accepted) as [checked returned];
+    (* a fixpoint's obligations are validated before the result is built *)
+    try (match type of returned with
+         | context [match ?x with Some _ => _ | None => _ end] =>
+           destruct x; [|discriminate returned]
+         end);
     injection returned as equal; subst result;
     unfold same_computational_annotations; cbn;
     f_equal; exact (recursive_skeleton_map _ _ bodies).
@@ -193,9 +198,10 @@ Proof.
   exists (S (Nat.max type_bound (Nat.max type_shape_bound body_shape_bound))).
   intros fuel enough Γ' contexts hw result found. destruct fuel as [|fuel]; [lia|].
   assert (found' : infer_recursive (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-    normalize (search fuel) guards Γ' hw kind (map trans_definition ds) n = Some result).
+    normalize (search fuel) (obligation_validator (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize guards)
+    guards Γ' hw kind (map trans_definition ds) n = Some result).
   { destruct kind; exact found. }
-  eapply (infer_recursive_skeleton settings (search fuel) Γ' hw kind ds n result);
+  eapply (infer_recursive_skeleton settings (search fuel) _ Γ' hw kind ds n result);
     [| |exact found'].
   - eapply All_impl; [exact (type_ready_shapes fuel ltac:(lia))|].
     intros d shape inferred accepted. exact (shape Γ' contexts hw inferred accepted).

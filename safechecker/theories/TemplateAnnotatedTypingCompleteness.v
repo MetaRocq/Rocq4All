@@ -334,7 +334,8 @@ Proof.
       [exact (sq hw)|exact (sq hc)|exact (sq hT)|exact (scrutinees config).1].
     }
     { eapply (uniform_projection_skeleton config). exact (scrutinees config).2. }
-  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked.
+  - intros Σ wfΣ Γ hw ds n decl Ξ guarded lookup ready types type_ready bodies body_ready checked
+      obligations obligations_ready.
     annotated_settings. split.
     { pose proof (selected_body := All_nth_error _ _ ds n decl bodies lookup).
     pose proof (hwΞ := typing_wf_local (unlift_TermTyp selected_body)).
