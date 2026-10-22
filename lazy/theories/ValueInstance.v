@@ -27,7 +27,7 @@ From MetaRocq.Lazy Require EngineSpec LazyFront LazyEngine LazyReadback LazyRead
 From MetaRocq.PCUIC Require PCUICLiftSubst.
 From IL2 Require Thunk.
 From MetaRocq.Lazy Require Import ValueOrigin ValueRep.
-From MetaRocq.Lazy Require Red1aRename Red1aCtx Normalization.
+From MetaRocq.Lazy Require Red1aRename Red1aCtx Normalization ValueDeclCache.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 
 Set Default Goal Selector "!".
@@ -55,6 +55,16 @@ Definition vlink (n : nat) (P : LazyFront.lazy_prog) : ILLazyMachine.gtab :=
     forced once per program and shared: il2's [g_val], the kernel's
     [ref_value_cache]), where each operation used to link a fresh table.
     [vp_G_eq] (erased) pins it. *)
+(** WP-KP item 2: the suspension of a closed code on a link table; the
+    declaration cache's shared suspensions ([ValueDeclCache]) are these,
+    on the program's own table. *)
+Definition vsusp0 (F : ILRed.flags) (mr : ILMachine.mreadings) (n : nat) (G : ILLazyMachine.gtab) (c : IL.il)
+  : ILLazyMachine.tvalue :=
+  ILLazyMachine.Tthunk (None, c, []) (Thunk.Thunk.delay (fun _ => ILLazyMachine.whnf F mr n G c [])).
+
+(** WP-KP item 2: [vp_dc], the declaration cache ([ValueDeclCache.dc_build]),
+    built at [load] as one unforced suspension per entry, pinned by
+    [vp_dc_eq] (erased). *)
 Record vprog : Type := mkvprog' {
   vp_P     : LazyFront.lazy_prog;
   vp_decls : Ast.Env.global_declarations;
@@ -62,10 +72,14 @@ Record vprog : Type := mkvprog' {
   vp_fuel  : nat;
   vp_goal  : Ast.term;
   vp_G     : ILLazyMachine.gtab;
-  vp_G_eq  : vp_G = vlink vp_fuel vp_P
+  vp_G_eq  : vp_G = vlink vp_fuel vp_P;
+  vp_dc    : ValueDeclCache.dcache;
+  vp_dc_eq : vp_dc = ValueDeclCache.dc_build vp_decls vp_P
+               (vsusp0 (LazyFront.lp_F vp_P) (LazyFront.lp_mr vp_P) vp_fuel vp_G)
 }.
 
-Notation mkvprog P0 d Γ n g := (mkvprog' P0 d Γ n g (vlink n P0) eq_refl).
+Notation mkvprog P0 d Γ n g := (mkvprog' P0 d Γ n g (vlink n P0) eq_refl
+  (ValueDeclCache.dc_build d P0 (vsusp0 (LazyFront.lp_F P0) (LazyFront.lp_mr P0) n (vlink n P0))) eq_refl).
 
 Lemma G_link_ok P (Hg : forall g, ILRed.f_delta (LazyFront.lp_F (vp_P P)) g = true ->
     IL.strip (LazyFront.lp_gcode (vp_P P) g) = LazyFront.lp_glob (vp_P P) g /\
