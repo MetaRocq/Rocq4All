@@ -12,8 +12,8 @@
     program: [dc_build] makes, at [load], one suspension per entry
     ([Thunk.delay], the existing [Lazy.t] realisation, no new directive),
     forced on the entry's first use, and inside an entry one suspension
-    per field (the declaration, each telescope, the declared types), so a
-    handle test reads the declaration without translating the telescopes
+    per telescope and declared-type field, so a handle test reads the
+    declaration without translating the telescopes
     (WP-KP review 3.4).  The program pins the cache to
     [dc_build] by an erased equation ([vp_dc_eq], the [vp_Gon] pattern),
     so the proofs read [dc_build]'s definition.
@@ -175,20 +175,23 @@ Definition dc_tel (decls : E.global_declarations) (P0 : lazy_prog) (susp : il ->
 
 (** ** 4. The entry of a handle *)
 
-(** WP-KP review 3.4: one suspension per FIELD (forced on the field's
-    first read), so a head comparison, which reads [de_decl] only, does
-    not compute the telescopes nor translate their positions.  The
-    readers [de_decl] … [de_projs] force the field; [Thunk.force_delay]
-    makes them the old fields' values by conversion. *)
+(** WP-KP review 3.4: one suspension per telescope / declared-type
+    FIELD (forced on the field's first read), so a head comparison, which
+    reads [de_decl] only, does not compute the telescopes nor translate
+    their positions.  [de_decl] itself stays a plain field: every use of
+    an entry reads it (the handle test [vdecl_of] needs it to be [Some]),
+    so its own suspension would only add a force per read (measured:
+    about half of the per-field version's extra instructions on mul100
+    and shared_let).  The readers [de_tel] … [de_projs] force the field;
+    they are the old fields' values by conversion ([de_simpl]). *)
 Record dentry : Type := mkdentry {
-  de_decl_t  : Thunk.Thunk.thunk (option E.global_decl);             (** the declaration the head names *)
+  de_decl    : option E.global_decl;                                 (** the declaration the head names *)
   de_tel_t   : Thunk.Thunk.thunk (option (E.context * list dcode));  (** constructor / inductive telescope *)
   de_rec_t   : Thunk.Thunk.thunk (option (E.context * list dcode));  (** the first constructor's telescope (record η) *)
   de_ty_t    : Thunk.Thunk.thunk (option dcode);                     (** a constant's declared type *)
   de_projs_t : Thunk.Thunk.thunk (list dcode)                        (** a record's projection types *)
 }.
 
-Definition de_decl (e : dentry) := Thunk.Thunk.force (de_decl_t e).
 Definition de_tel (e : dentry) := Thunk.Thunk.force (de_tel_t e).
 Definition de_rec (e : dentry) := Thunk.Thunk.force (de_rec_t e).
 Definition de_ty (e : dentry) := Thunk.Thunk.force (de_ty_t e).
@@ -196,12 +199,11 @@ Definition de_projs (e : dentry) := Thunk.Thunk.force (de_projs_t e).
 
 (** Reduces the readers of a constructed entry to the fields' values
     (under binders too: the per-field suspensions nest). *)
-Ltac de_simpl := cbn [de_decl de_tel de_rec de_ty de_projs de_decl_t de_tel_t de_rec_t de_ty_t de_projs_t
+Ltac de_simpl := cbn [de_tel de_rec de_ty de_projs de_tel_t de_rec_t de_ty_t de_projs_t
   Thunk.Thunk.force Thunk.Thunk.delay Thunk.Thunk.pure].
 
 Definition de_empty : dentry :=
-  mkdentry (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure None)
-    (Thunk.Thunk.pure []).
+  mkdentry None (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure None) (Thunk.Thunk.pure []).
 
 Definition mk_entry (decls : E.global_declarations) (P0 : lazy_prog) (susp : il -> ILLazyMachine.tvalue)
   (h : hdl) : dentry :=
@@ -209,7 +211,7 @@ Definition mk_entry (decls : E.global_declarations) (P0 : lazy_prog) (susp : il 
   match h with
   | HdCtor r =>
       let '(i, k, u) := tb_ctor_of (lp_tb P0) r in
-      mkdentry (Thunk.Thunk.delay (fun _ => TemplateConversion.template_lookup decls (inductive_mind i)))
+      mkdentry (TemplateConversion.template_lookup decls (inductive_mind i))
         (Thunk.Thunk.delay (fun _ =>
            option_map (fun '(md, cd) => tel_of (TemplateConversion.template_constructor_telescope i u md cd))
              (TemplateConversion.template_constructor decls i k)))
@@ -217,16 +219,16 @@ Definition mk_entry (decls : E.global_declarations) (P0 : lazy_prog) (susp : il 
   | HdAtom g =>
       match tb_atom_of (lp_tb P0) g with
       | AConst c u =>
-          let D := Thunk.Thunk.delay (fun _ => TemplateConversion.template_lookup decls c) in
+          let D := TemplateConversion.template_lookup decls c in
           mkdentry D (Thunk.Thunk.pure None) (Thunk.Thunk.pure None)
             (Thunk.Thunk.delay (fun _ =>
-               match Thunk.Thunk.force D with
+               match D with
                | Some (E.ConstantDecl cb) => Some (dc_mk decls P0 susp 0 (subst_instance u cb.(E.cst_type)))
                | _ => None
                end)) (Thunk.Thunk.pure [])
       | AInd i u =>
           let oi := Thunk.Thunk.delay (fun _ => TemplateConversion.template_inductive decls i) in
-          mkdentry (Thunk.Thunk.delay (fun _ => TemplateConversion.template_lookup decls (inductive_mind i)))
+          mkdentry (TemplateConversion.template_lookup decls (inductive_mind i))
             (Thunk.Thunk.delay (fun _ =>
                option_map (fun '(md, id) => tel_of (TemplateConversion.template_inductive_telescope u md id))
                  (Thunk.Thunk.force oi)))

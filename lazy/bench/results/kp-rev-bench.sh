@@ -3,7 +3,7 @@
 S=/tmp/claude-1000/-home-yannick-research-computation-proof-lazy-vm-compute/39bbca10-ee52-44b3-b3f5-73abb8afc0bb/scratchpad/rv
 ulimit -s unlimited
 OUT=$1; REPS=$2; shift 2
-echo "# $(date -Is) reps=$REPS bins: before=lv-INT 3be80e92f (3fc854ee0's harness), after=review fixes; harness default GC" > $OUT
+echo "# $(date -Is) reps=$REPS bins: before=lv-INT 3be80e92f (3fc854ee0's harness), fix1=3.1 only (scratch build), after=7aa971db2 (per-field incl. de_decl), after3=final (3.1 + 3.4, de_decl plain); harness default GC" > $OUT
 for row in "$@"; do
   echo "# uptime $row: $(uptime)" >> $OUT
   for r in $(seq 1 $REPS); do

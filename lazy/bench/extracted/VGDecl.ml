@@ -84,7 +84,7 @@ let vlookup p c =
 let vdecl_of p w =
   match vhandle p w with
   | Some h ->
-    option_map (fun d -> ((hnum h), (Obj.magic d))) (de_decl (dentry_of p h))
+    option_map (fun d -> ((hnum h), (Obj.magic d))) (dentry_of p h).de_decl
   | None -> None
 
 (** val vtele : vprog -> tvalue dref -> Env.context option **)

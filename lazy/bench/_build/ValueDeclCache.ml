@@ -69,16 +69,11 @@ let dc_mk decls p0 susp k t0 =
 let dc_tel decls p0 susp tel =
   mapi (fun j d -> dc_mk decls p0 susp j (Obj.magic decl_term d)) tel
 
-type dentry = { de_decl_t : E.global_decl option Thunk.Thunk.thunk;
+type dentry = { de_decl : E.global_decl option;
                 de_tel_t : (E.context * dcode list) option Thunk.Thunk.thunk;
                 de_rec_t : (E.context * dcode list) option Thunk.Thunk.thunk;
                 de_ty_t : dcode option Thunk.Thunk.thunk;
                 de_projs_t : dcode list Thunk.Thunk.thunk }
-
-(** val de_decl : dentry -> E.global_decl option **)
-
-let de_decl e =
-  Lazy.force e.de_decl_t
 
 (** val de_tel : dentry -> (E.context * dcode list) option **)
 
@@ -103,9 +98,9 @@ let de_projs e =
 (** val de_empty : dentry **)
 
 let de_empty =
-  { de_decl_t = (Lazy.from_val None); de_tel_t = (Lazy.from_val None);
-    de_rec_t = (Lazy.from_val None); de_ty_t = (Lazy.from_val None);
-    de_projs_t = (Lazy.from_val []) }
+  { de_decl = None; de_tel_t = (Lazy.from_val None); de_rec_t =
+    (Lazy.from_val None); de_ty_t = (Lazy.from_val None); de_projs_t =
+    (Lazy.from_val []) }
 
 (** val mk_entry :
     E.global_declarations -> lazy_prog -> (il -> tvalue) -> hdl -> dentry **)
@@ -116,9 +111,7 @@ let mk_entry decls p0 susp h =
    | HdCtor r ->
      let (p, u) = p0.lp_tb.tb_ctor_of r in
      let (i, k) = p in
-     { de_decl_t =
-     ((fun f -> lazy (f ())) (fun _ ->
-       Obj.magic template_lookup decls i.inductive_mind));
+     { de_decl = (Obj.magic template_lookup decls i.inductive_mind);
      de_tel_t =
      ((fun f -> lazy (f ())) (fun _ ->
        option_map (fun pat ->
@@ -130,14 +123,11 @@ let mk_entry decls p0 susp h =
    | HdAtom g ->
      (match p0.lp_tb.tb_atom_of g with
       | AConst (c, u) ->
-        let d =
-          (fun f -> lazy (f ())) (fun _ ->
-            template_lookup (Obj.magic decls) c)
-        in
-        { de_decl_t = (Obj.magic d); de_tel_t = (Lazy.from_val None);
+        let d = template_lookup (Obj.magic decls) c in
+        { de_decl = (Obj.magic d); de_tel_t = (Lazy.from_val None);
         de_rec_t = (Lazy.from_val None); de_ty_t =
         ((fun f -> lazy (f ())) (fun _ ->
-          match Lazy.force d with
+          match d with
           | Some g0 ->
             (match g0 with
              | TemplateConversion.E.ConstantDecl cb ->
@@ -153,9 +143,7 @@ let mk_entry decls p0 susp h =
           (fun f -> lazy (f ())) (fun _ ->
             template_inductive (Obj.magic decls) i)
         in
-        { de_decl_t =
-        ((fun f -> lazy (f ())) (fun _ ->
-          Obj.magic template_lookup decls i.inductive_mind));
+        { de_decl = (Obj.magic template_lookup decls i.inductive_mind);
         de_tel_t =
         ((fun f -> lazy (f ())) (fun _ ->
           option_map (fun pat ->
