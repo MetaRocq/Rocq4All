@@ -298,3 +298,59 @@ Verdicts agree.  On mr_kername_eqb the load alone accounts for essentially
 all of evalue's time (82.5 of 83.1 s), so under `vm_compute` the cost is
 the block's load of the 2000 declarations, not the conversion; `load` was
 measured on mr_kername_eqb only.
+
+## V6a S0: the δ loop inside `unfold1`, four ways (WP-V6a plan §4 S0; decides D2)
+
+PROTOTYPE sides over the same V4 block (`BenchV4Block.v`), one
+re-extraction on `lv-V6a` (2026-10-22, the extraction is now this branch's:
+MetaRocq of `lv-final-rebased2`, `extracted/` regenerated).  `evalue`:
+`unfold1` = one δ-off step (today's); `evalue-on`: one δ-on full weak head
+from the blocking atom (`vunfold_on`); `evalue-onloop`: `vunfold_on`
+iterated until it declines; `evalue-offloop`: the δ-off step iterated,
+the nest re-descended per step (`vloop_with vunfold1`); `evalue-offz`:
+variant α, the δ-off step iterated with a frame zipper (`vunfold_offz`:
+the nest descended once, bottom atom stepped without re-running frames,
+the innermost frame re-run only when what is under it moved).  Machine
+`zbook`, load average 5.8–7.3 (32 threads; logged per row in the TSV),
+OCaml's default GC, median of 7 (3 if > 5 s, 1 if > 30 s), timeout 60 s,
+ms.  Raw: `results/v6a-s0.tsv`.
+
+| row | old | evalue | evalue-eager | evalue-on | evalue-onloop | evalue-offloop | evalue-offz | offz/on | offloop/on | onloop/on | eager/best lazy | verdicts |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| mul100 | 288.095 | 24.262 | 24.878 | 24.298 | 25.412 | 24.675 | 24.837 | 1.02x | 1.02x | 1.05x | 1.03x | true / true / true / true / true / true / true |
+| map200 | 12.859 | 29.884 | 29.667 | 29.580 | 29.196 | 29.447 | 29.748 | 1.01x | 1.00x | 0.99x | 1.02x | true / true / true / true / true / true / true |
+| A1_fin_proofs | 159.220 | 26.245 | 25.066 | 24.508 | 25.007 | 26.268 | 25.563 | 1.04x | 1.07x | 1.02x | 1.02x | true / true / true / true / true / true / true |
+| B3_search_free | timeout | timeout | 6.638 | 6.492 | 6.904 | timeout | 43169.281 | 6649.61x | >9242x | 1.06x | 1.02x | timeout / timeout / true / true / true / timeout / none |
+| C2_vrev | 60.791 | 22.224 | 4.036 | 3.950 | 4.036 | 22.657 | 4.492 | 1.14x | 5.74x | 1.02x | 1.02x | true / true / true / true / true / true / true |
+| D_pfilter | 663.671 | 4051.932 | 6.887 | 8.729 | 8.794 | 3259.807 | 9.249 | 1.06x | 373.45x | 1.01x | 0.79x | true / true / true / true / true / true / true |
+| E2_tauto | 213.241 | 86.537 | 0.673 | 0.692 | 0.678 | 87.927 | 7.737 | 11.18x | 127.06x | 0.98x | 0.99x | true / true / true / true / true / true / true |
+| fold_Nadd | timeout | timeout | 77.868 | timeout | timeout | timeout | 93.164 | — | — | — | 0.84x | timeout / timeout / true / timeout / timeout / timeout / true |
+| church_exp | 3121.669 | 61.859 | 53.400 | 59.659 | 60.304 | 60.893 | 60.885 | 1.02x | 1.02x | 1.01x | 0.90x | true / true / true / true / true / true / true |
+| dead_arg | 0.005 | 0.056 | 0.051 | 0.054 | 0.060 | 0.059 | 0.059 | 1.09x | 1.09x | 1.11x | 0.94x | true / true / true / true / true / true / true |
+| shared_let | 1009.843 | 56.542 | 50.942 | 54.765 | 54.696 | 53.765 | 54.941 | 1.00x | 0.98x | 1.00x | 0.95x | true / true / true / true / true / true / true |
+| open_add | 384.252 | 48.199 | 6.538 | 11.625 | 11.575 | 46.754 | 42.147 | 3.63x | 4.02x | 1.00x | 0.56x | true / true / none / true / true / true / true |
+| mr_string_of_nat | 205.325 | 92.707 | 4.615 | 4.885 | 5.425 | 91.527 | 3.309 | 0.68x | 18.74x | 1.11x | 1.39x | true / true / true / true / true / true / true |
+| fact8 | 4839.303 | 587.627 | 115.688 | 116.787 | 116.226 | 582.808 | 480.425 | 4.11x | 4.99x | 1.00x | 1.00x | true / true / true / true / true / true / true |
+| share_beta | 90.597 | 12.754 | 3.176 | 3.594 | 3.828 | 12.669 | 11.281 | 3.14x | 3.53x | 1.07x | 0.88x | true / true / true / true / true / true / true |
+
+**Decision (D2, rule of the plan §0: β iff α is more than 2x slower than
+`evalue-on` on any of D_pfilter, E2_tauto, fact8, B3_search_free): β.**
+α (`evalue-offz`) / `evalue-on`: D_pfilter 1.06x, E2_tauto 11.18x, fact8
+4.11x, B3_search_free 43.2 s vs 6.5 ms and answers `None` (a defect of the
+prototype zipper not chased further since α is rejected either way).  The
+δ-off loop is slow not for the driver round trip but for the flags: what
+a δ-off run builds (thunks, case scrutinees) stays δ-blocked and every
+such accumulator is unfolded again, frame by frame, at each later use
+(open_add 3.6x, share_beta 3.1x as well).
+
+Also recorded: `evalue-onloop` vs `evalue-on` is 0.98x–1.11x (the δ-on run
+almost never stops at a δ-off thunk it could step at once: the internal
+loop is worth nothing measurable on these rows, it costs nothing either);
+`evalue-offloop` (no zipper) is today's `evalue` (the driver loop was
+already doing exactly this).  `evalue-eager` vs the best lazy side: within
+noise (0.79x–1.39x) on every row but **fold_Nadd** (eager 77.9 ms; `on`,
+`onloop`, `evalue`: timeout; only the δ-off loop `offz` decides it, 93 ms,
+since it re-steps δ-off atoms where the δ-on run stops): the LIMIT (iv) /
+"δ at use" row of the plan (§2.1 last item, §2.3, S7).  Verdicts: no two
+decided sides disagree; the undecided entries are timeouts, open_add's
+`evalue-eager` `none` (as in the main table) and offz's B3 `none`.

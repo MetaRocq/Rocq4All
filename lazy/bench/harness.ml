@@ -156,6 +156,9 @@ let run_side side (p : BenchProblems.problem) fuel st =
   | "evalue" -> v4_timed 0 st p fuel
   | "evalue-eager" -> v4_timed 1 st p fuel
   | "evalue-on" -> v4_timed 2 st p fuel
+  | "evalue-offloop" -> v4_timed 3 st p fuel
+  | "evalue-offz" -> v4_timed 4 st p fuel
+  | "evalue-onloop" -> v4_timed 5 st p fuel
   | "evalue0" -> BenchAll.run_v4 0 p fuel
   | "evalue-eager0" -> BenchAll.run_v4 1 p fuel
   | "evproto" -> value_timed false st p fuel

@@ -491,6 +491,100 @@ Fixpoint vunfold_all (n : nat) (P : vprog) (w : tvalue) {struct n} : option tval
       end
   end.
 
+(** WP-V6a S0 (PROTOTYPE ablation, plan §4 S0): the full weak head from
+    the blocking atom inside one [unfold1], three ways.
+    [vloop_with step]: [step] iterated until it declines (None if the
+    first step declines, as [vunfold1]); [vunfold_off_loop] =
+    [vloop_with vunfold1] (δ off, the nest re-descended per step),
+    [vunfold_on_loop] = [vloop_with vunfold_on]. *)
+Fixpoint vloop_cont (step : nat -> vprog -> tvalue -> option tvalue) (n : nat) (P : vprog)
+    (w : tvalue) {struct n} : tvalue :=
+  match n with
+  | 0 => w
+  | S m =>
+      if is_bot w then w else
+      match step m P w with
+      | Some w' => vloop_cont step m P w'
+      | None => w
+      end
+  end.
+
+Definition vloop_with (step : nat -> vprog -> tvalue -> option tvalue) (n : nat) (P : vprog)
+    (v : tvalue) : option tvalue :=
+  match step n P v with
+  | Some w => Some (vloop_cont step n P w)
+  | None => None
+  end.
+
+Definition vunfold_off_loop : nat -> vprog -> tvalue -> option tvalue := vloop_with vunfold1.
+Definition vunfold_on_loop : nat -> vprog -> tvalue -> option tvalue := vloop_with vunfold_on.
+
+(** [vunfold_offz] (α with the frame zipper): the nest is descended once,
+    its frames pushed; the bottom atom is stepped at δ off as long as it
+    is a bodied atom, WITHOUT re-running the frames; when the bottom is
+    no longer steppable the innermost frame is re-run (the three re-run
+    expressions of [vunfold1], verbatim) if what is under it changed,
+    and the loop continues on the result with the frames above.  Each
+    zipper entry keeps the node it was pushed from ([orig]: returned as
+    is when nothing under it moved) and [fresh] (its node differs from
+    the sub-value its parent frame holds). *)
+Inductive zfr : Type :=
+| ZSw (ci : cinfo) (pars : list il) (pr : il) (brs : list (list (aname * option il) * il))
+      (env : list tvalue) (args : list tvalue)
+| ZProj (p : nat) (args : list tvalue)
+| ZFix (mfix : list (aname * il * nat * il)) (rho : list tvalue) (i : nat) (pre : list tvalue)
+       (args : list tvalue).
+
+Definition zrerun (m : nat) (P : vprog) (f : zfr) (h : tvalue) : tvalue :=
+  let F := vp_F P in let mr := vp_mr P in let G := vp_G P in
+  match f with
+  | ZSw ci pars pr brs env args =>
+      force_val (eval F mr m G (Icase ci pars pr (Irel (length env)) brs) (env ++ [h]) args)
+  | ZProj p args => force_val (eval F mr m G (Iproj p (Irel 0)) [h] args)
+  | ZFix mfix rho i pre args => force_val (apply F mr m G (Tfix mfix rho i) (pre ++ h :: args))
+  end.
+
+(** [st]: has any δ step been taken; [ch]: the focus differs from the
+    sub-value the top frame holds. *)
+Fixpoint vzloop (n : nat) (P : vprog) (Z : list (zfr * tvalue * bool)) (w : tvalue)
+    (ch st : bool) {struct n} : option tvalue :=
+  match n with
+  | 0 => None
+  | S m =>
+    let w := force_val w in
+    if is_bot w then Some w else
+    match w with
+    | Taccu (TAid g) args =>
+        match gget (vp_slots P) g with
+        | Some s => vzloop m P Z (apply (vp_F P) (vp_mr P) m (vp_G P) s args) true true
+        | None => vzpop m P Z w ch st
+        end
+    | Taccu (TAswitch ci pars pr sc brs env) args =>
+        vzloop m P ((ZSw ci pars pr brs env args, w, ch) :: Z) sc false st
+    | Taccu (TAproj p sc) args =>
+        vzloop m P ((ZProj p args, w, ch) :: Z) sc false st
+    | Taccu (TAfix r (Tpap (Tfix mfix rho i) pre true)) args =>
+        if fix_rel mfix i then vzloop m P ((ZFix mfix rho i pre args, w, ch) :: Z) r false st
+        else vzpop m P Z w ch st
+    | _ => vzpop m P Z w ch st
+    end
+  end
+with vzpop (n : nat) (P : vprog) (Z : list (zfr * tvalue * bool)) (w : tvalue)
+    (ch st : bool) {struct n} : option tvalue :=
+  match n with
+  | 0 => None
+  | S m =>
+    match Z with
+    | [] => if st then Some w else None
+    | (f, orig, fr) :: Z' =>
+        if ch then vzloop m P Z' (zrerun m P f w) true st
+        else vzpop m P Z' orig fr st
+    end
+  end.
+
+Definition vunfold_offz (n : nat) (P : vprog) (v : tvalue) : option tvalue :=
+  if vp_eager P then None else vzloop n P [] v false false.
+
 Definition vwhnf (delta : bool) (n : nat) (P : vprog) (v : tvalue) : option tvalue :=
   let w := force_val v in
   if is_bot w then None else

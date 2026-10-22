@@ -458,3 +458,234 @@ module LazyOnValueOps =
   let decode =
     LazyValueOps.decode
  end
+
+module LazyOffLoopValueOps =
+ struct
+  type prog = vprog
+
+  type value = tvalue
+
+  (** val load :
+      int -> E.global_declarations -> E.context -> T.term list ->
+      (LazyValueOps.prog * LazyValueOps.value list) option **)
+
+  let load =
+    LazyValueOps.load
+
+  (** val inject :
+      LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+      LazyValueOps.value option **)
+
+  let inject =
+    LazyValueOps.inject
+
+  (** val fresh : LazyValueOps.prog -> int -> LazyValueOps.value **)
+
+  let fresh =
+    LazyValueOps.fresh
+
+  (** val whnf :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      option **)
+
+  let whnf =
+    LazyValueOps.whnf
+
+  (** val apply :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      list -> LazyValueOps.value option **)
+
+  let apply =
+    LazyValueOps.apply
+
+  (** val unfold1 : int -> prog -> value -> value option option **)
+
+  let unfold1 =
+    unfold1_with vunfold_off_loop
+
+  (** val view :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      vhead * LazyValueOps.value vframe list **)
+
+  let view =
+    LazyValueOps.view
+
+  (** val head :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value **)
+
+  let head =
+    LazyValueOps.head
+
+  (** val plug :
+      int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+      LazyValueOps.value -> LazyValueOps.value option **)
+
+  let plug =
+    LazyValueOps.plug
+
+  (** val fast :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool **)
+
+  let fast =
+    LazyValueOps.fast
+
+  (** val decode :
+      LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option **)
+
+  let decode =
+    LazyValueOps.decode
+ end
+
+module LazyOffZValueOps =
+ struct
+  type prog = vprog
+
+  type value = tvalue
+
+  (** val load :
+      int -> E.global_declarations -> E.context -> T.term list ->
+      (LazyValueOps.prog * LazyValueOps.value list) option **)
+
+  let load =
+    LazyValueOps.load
+
+  (** val inject :
+      LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+      LazyValueOps.value option **)
+
+  let inject =
+    LazyValueOps.inject
+
+  (** val fresh : LazyValueOps.prog -> int -> LazyValueOps.value **)
+
+  let fresh =
+    LazyValueOps.fresh
+
+  (** val whnf :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      option **)
+
+  let whnf =
+    LazyValueOps.whnf
+
+  (** val apply :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      list -> LazyValueOps.value option **)
+
+  let apply =
+    LazyValueOps.apply
+
+  (** val unfold1 : int -> prog -> value -> value option option **)
+
+  let unfold1 =
+    unfold1_with vunfold_offz
+
+  (** val view :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      vhead * LazyValueOps.value vframe list **)
+
+  let view =
+    LazyValueOps.view
+
+  (** val head :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value **)
+
+  let head =
+    LazyValueOps.head
+
+  (** val plug :
+      int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+      LazyValueOps.value -> LazyValueOps.value option **)
+
+  let plug =
+    LazyValueOps.plug
+
+  (** val fast :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool **)
+
+  let fast =
+    LazyValueOps.fast
+
+  (** val decode :
+      LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option **)
+
+  let decode =
+    LazyValueOps.decode
+ end
+
+module LazyOnLoopValueOps =
+ struct
+  type prog = vprog
+
+  type value = tvalue
+
+  (** val load :
+      int -> E.global_declarations -> E.context -> T.term list ->
+      (LazyValueOps.prog * LazyValueOps.value list) option **)
+
+  let load =
+    LazyValueOps.load
+
+  (** val inject :
+      LazyValueOps.prog -> int -> LazyValueOps.value list -> T.term ->
+      LazyValueOps.value option **)
+
+  let inject =
+    LazyValueOps.inject
+
+  (** val fresh : LazyValueOps.prog -> int -> LazyValueOps.value **)
+
+  let fresh =
+    LazyValueOps.fresh
+
+  (** val whnf :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      option **)
+
+  let whnf =
+    LazyValueOps.whnf
+
+  (** val apply :
+      int -> LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      list -> LazyValueOps.value option **)
+
+  let apply =
+    LazyValueOps.apply
+
+  (** val unfold1 : int -> prog -> value -> value option option **)
+
+  let unfold1 =
+    unfold1_with vunfold_on_loop
+
+  (** val view :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value
+      vhead * LazyValueOps.value vframe list **)
+
+  let view =
+    LazyValueOps.view
+
+  (** val head :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value **)
+
+  let head =
+    LazyValueOps.head
+
+  (** val plug :
+      int -> LazyValueOps.prog -> LazyValueOps.value vframe list ->
+      LazyValueOps.value -> LazyValueOps.value option **)
+
+  let plug =
+    LazyValueOps.plug
+
+  (** val fast :
+      LazyValueOps.prog -> LazyValueOps.value -> LazyValueOps.value -> bool **)
+
+  let fast =
+    LazyValueOps.fast
+
+  (** val decode :
+      LazyValueOps.prog -> int -> LazyValueOps.value -> T.term option **)
+
+  let decode =
+    LazyValueOps.decode
+ end

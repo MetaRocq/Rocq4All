@@ -697,6 +697,128 @@ let rec vunfold_all n p w =
     | None -> Some w)
     n
 
+(** val vloop_cont :
+    (int -> vprog -> tvalue -> tvalue option) -> int -> vprog -> tvalue ->
+    tvalue **)
+
+let rec vloop_cont step n p w =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> w)
+    (fun m ->
+    if is_bot w
+    then w
+    else (match step m p w with
+          | Some w' -> vloop_cont step m p w'
+          | None -> w))
+    n
+
+(** val vloop_with :
+    (int -> vprog -> tvalue -> tvalue option) -> int -> vprog -> tvalue ->
+    tvalue option **)
+
+let vloop_with step n p v =
+  match step n p v with
+  | Some w -> Some (vloop_cont step n p w)
+  | None -> None
+
+(** val vunfold_off_loop : int -> vprog -> tvalue -> tvalue option **)
+
+let vunfold_off_loop =
+  vloop_with vunfold1
+
+(** val vunfold_on_loop : int -> vprog -> tvalue -> tvalue option **)
+
+let vunfold_on_loop =
+  vloop_with vunfold_on
+
+type zfr =
+| ZSw of cinfo * il list * il * ((aname * il option) list * il) list
+   * tvalue list * tvalue list
+| ZProj of int * tvalue list
+| ZFix of (((aname * il) * int) * il) list * tvalue list * int * tvalue list
+   * tvalue list
+
+(** val zrerun : int -> vprog -> zfr -> tvalue -> tvalue **)
+
+let zrerun m p f h =
+  let f0 = p.vp_F in
+  let mr = p.vp_mr in
+  let g = p.vp_G in
+  (match f with
+   | ZSw (ci, pars, pr, brs, env, args) ->
+     force_val
+       (eval f0 mr m g (Icase (ci, pars, pr, (Irel (length env)), brs))
+         (app env (h :: [])) args)
+   | ZProj (p0, args) ->
+     force_val (eval f0 mr m g (Iproj (p0, (Irel 0))) (h :: []) args)
+   | ZFix (mfix, rho, i, pre, args) ->
+     force_val (apply f0 mr m g (Tfix (mfix, rho, i)) (app pre (h :: args))))
+
+(** val vzloop :
+    int -> vprog -> ((zfr * tvalue) * bool) list -> tvalue -> bool -> bool ->
+    tvalue option **)
+
+let rec vzloop n p z w ch st =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> None)
+    (fun m ->
+    let w0 = force_val w in
+    if is_bot w0
+    then Some w0
+    else (match w0 with
+          | Taccu (t0, args) ->
+            (match t0 with
+             | TAid g ->
+               (match gget p.vp_slots g with
+                | Some s ->
+                  vzloop m p z (apply p.vp_F p.vp_mr m p.vp_G s args) true
+                    true
+                | None -> vzpop m p z w0 ch st)
+             | TAfix (r, t1) ->
+               (match t1 with
+                | Tpap (t2, pre, b) ->
+                  (match t2 with
+                   | Tfix (mfix, rho, i) ->
+                     if b
+                     then if fix_rel mfix i
+                          then vzloop m p ((((ZFix (mfix, rho, i, pre,
+                                 args)), w0), ch) :: z) r false st
+                          else vzpop m p z w0 ch st
+                     else vzpop m p z w0 ch st
+                   | _ -> vzpop m p z w0 ch st)
+                | _ -> vzpop m p z w0 ch st)
+             | TAproj (p0, sc) ->
+               vzloop m p ((((ZProj (p0, args)), w0), ch) :: z) sc false st
+             | TAswitch (ci, pars, pr, sc, brs, env) ->
+               vzloop m p ((((ZSw (ci, pars, pr, brs, env, args)), w0),
+                 ch) :: z) sc false st
+             | _ -> vzpop m p z w0 ch st)
+          | _ -> vzpop m p z w0 ch st))
+    n
+
+(** val vzpop :
+    int -> vprog -> ((zfr * tvalue) * bool) list -> tvalue -> bool -> bool ->
+    tvalue option **)
+
+and vzpop n p z w ch st =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ -> None)
+    (fun m ->
+    match z with
+    | [] -> if st then Some w else None
+    | p0 :: z' ->
+      let (p1, fr) = p0 in
+      let (f, orig) = p1 in
+      if ch
+      then vzloop m p z' (zrerun m p f w) true st
+      else vzpop m p z' orig fr st)
+    n
+
+(** val vunfold_offz : int -> vprog -> tvalue -> tvalue option **)
+
+let vunfold_offz n p v =
+  if p.vp_eager then None else vzloop n p [] v false false
+
 (** val vwhnf : bool -> int -> vprog -> tvalue -> tvalue option **)
 
 let vwhnf delta n p v =

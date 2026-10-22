@@ -306,11 +306,15 @@ let rec leaves_at lvl _UU03a3_ =
         mfix)
   | T.Rocq_tCoFix (mfix, i) ->
     (Latom (ACofix ((cofix_meta (Obj.magic mfix)), i))) :: ((Latom
-      AHole) :: (concat
-                  (map (fun df ->
-                    app (lv d (B.dtype (Obj.magic df)))
-                      (lv ((+) (length mfix) d) (B.dbody (Obj.magic df))))
-                    mfix)))
+      AHole) :: (app
+                  (map (fun j -> Latom (ACofix
+                    ((cofix_meta (Obj.magic mfix)), j)))
+                    (seq 0 (length mfix)))
+                  (concat
+                    (map (fun df ->
+                      app (lv d (B.dtype (Obj.magic df)))
+                        (lv ((+) (length mfix) d) (B.dbody (Obj.magic df))))
+                      mfix))))
   | _ -> Lbad :: []
   in lv
 

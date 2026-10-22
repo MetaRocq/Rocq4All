@@ -1071,6 +1071,22 @@ let template_infer_step _UU03a3_ head sort_of infer _UU0393_ = function
 | T.Rocq_tCoFix (ds, idx) -> option_map (Obj.magic B.dtype) (nth_error ds idx)
 | _ -> None
 
+(** val template_field_is_proof : E.context_decl -> bool **)
+
+let template_field_is_proof d =
+  match B.decl_body (Obj.magic d) with
+  | Some _ -> true
+  | None ->
+    (match (B.decl_name (Obj.magic d)).binder_relevance with
+     | Relevant -> false
+     | Irrelevant -> true)
+
+(** val template_constructor_fields_are_proofs :
+    E.constructor_body -> bool **)
+
+let template_constructor_fields_are_proofs cd =
+  forallb template_field_is_proof (E.cstr_args cd)
+
 (** val template_case_step :
     E.global_declarations -> template_universe_comparison -> (E.context ->
     T.term -> T.term option) -> (E.context -> T.term -> Sort.t option) ->
@@ -1147,7 +1163,10 @@ let template_case_step _UU03a3_ universes0 reduce _ compare _UU0393_ ci p c brs 
                                 (match template_compare_types compare
                                          branch_UU0393_ result0 branchType with
                                  | Some guard ->
-                                   if guard
+                                   if (&&)
+                                        (template_constructor_fields_are_proofs
+                                          cd)
+                                        guard
                                    then let projections =
                                           template_make_projections ci p c
                                             (map (Obj.magic B.decl_name)

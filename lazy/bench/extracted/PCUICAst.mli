@@ -1148,6 +1148,64 @@ module PCUICEnvTyping :
     PCUICEnvironment.context -> ((term list * PCUICEnvironment.context) * 'a1
     ctx_inst) rocq_NoConfusionPackage
 
+  type ('typing, 'ptyping) ctx_inst_all =
+  | Rocq_ctx_inst_nil_all
+  | Rocq_ctx_inst_ass_all of aname * Sort.t * term * term * term list
+     * PCUICEnvironment.context * 'typing * 'ptyping * 'typing ctx_inst
+     * ('typing, 'ptyping) ctx_inst_all
+  | Rocq_ctx_inst_def_all of aname * Sort.t * term * term * term list
+     * PCUICEnvironment.context * 'typing ctx_inst
+     * ('typing, 'ptyping) ctx_inst_all
+
+  type 'typing ctx_inst_all__O =
+  | Rocq_ctx_inst_nil_all__O
+  | Rocq_ctx_inst_ass_all__O of aname * Sort.t * term * term * term list
+     * PCUICEnvironment.context * 'typing * 'typing ctx_inst
+     * 'typing ctx_inst_all__O
+  | Rocq_ctx_inst_def_all__O of aname * Sort.t * term * term * term list
+     * PCUICEnvironment.context * 'typing ctx_inst * 'typing ctx_inst_all__O
+
+  val ctx_inst_all_rect :
+    PCUICEnvironment.context -> 'a3 -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 -> 'a2 -> 'a1 ctx_inst ->
+    ('a1, 'a2) ctx_inst_all -> 'a3 -> 'a3) -> (aname -> Sort.t -> term ->
+    term -> term list -> PCUICEnvironment.context -> 'a1 ctx_inst -> ('a1,
+    'a2) ctx_inst_all -> 'a3 -> 'a3) -> term list -> PCUICEnvironment.context
+    -> 'a1 ctx_inst -> ('a1, 'a2) ctx_inst_all -> 'a3
+
+  val ctx_inst_all_rect__O :
+    PCUICEnvironment.context -> 'a2 -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 -> __ -> 'a1 ctx_inst -> 'a1
+    ctx_inst_all__O -> 'a2 -> 'a2) -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 ctx_inst -> 'a1
+    ctx_inst_all__O -> 'a2 -> 'a2) -> term list -> PCUICEnvironment.context
+    -> 'a1 ctx_inst -> 'a1 ctx_inst_all__O -> 'a2
+
+  val ctx_inst_all_rec :
+    PCUICEnvironment.context -> 'a3 -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 -> 'a2 -> 'a1 ctx_inst ->
+    ('a1, 'a2) ctx_inst_all -> 'a3 -> 'a3) -> (aname -> Sort.t -> term ->
+    term -> term list -> PCUICEnvironment.context -> 'a1 ctx_inst -> ('a1,
+    'a2) ctx_inst_all -> 'a3 -> 'a3) -> term list -> PCUICEnvironment.context
+    -> 'a1 ctx_inst -> ('a1, 'a2) ctx_inst_all -> 'a3
+
+  val ctx_inst_all_rec__O :
+    PCUICEnvironment.context -> 'a2 -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 -> __ -> 'a1 ctx_inst -> 'a1
+    ctx_inst_all__O -> 'a2 -> 'a2) -> (aname -> Sort.t -> term -> term ->
+    term list -> PCUICEnvironment.context -> 'a1 ctx_inst -> 'a1
+    ctx_inst_all__O -> 'a2 -> 'a2) -> term list -> PCUICEnvironment.context
+    -> 'a1 ctx_inst -> 'a1 ctx_inst_all__O -> 'a2
+
+  val ctx_inst_all_forall :
+    (PCUICEnvironment.context -> term -> term -> 'a1 -> 'a2) ->
+    PCUICEnvironment.context -> term list -> PCUICEnvironment.context -> 'a1
+    ctx_inst -> ('a1, 'a2) ctx_inst_all
+
+  val ctx_inst_all_forall__O :
+    PCUICEnvironment.context -> term list -> PCUICEnvironment.context -> 'a1
+    ctx_inst -> 'a1 ctx_inst_all__O
+
   val ctx_inst_impl_gen :
     PCUICEnvironment.context -> term list -> PCUICEnvironment.context -> __
     list -> (__, __ ctx_inst) sigT -> (term -> term -> (__, __) rocq_All ->
@@ -1493,6 +1551,8 @@ val rocq_NoConfusionPackage_global_decl :
 
 module PCUICGlobalMaps :
  sig
+  type 'positivityReduction positivity_red = 'positivityReduction
+
   type 'p on_context = 'p PCUICEnvTyping.rocq_All_local_env
 
   type 'p type_local_ctx = __
@@ -1513,60 +1573,68 @@ module PCUICGlobalMaps :
 
   val no_block_occ : kername -> PCUICEnvironment.context -> term -> bool
 
-  type positive_cstr_arg =
+  type 'positivity_reduction positive_cstr_arg =
   | Rocq_pos_arg_closed of term
   | Rocq_pos_arg_concl of term list * inductive
      * PCUICEnvironment.one_inductive_body * (term, __) rocq_All
   | Rocq_pos_arg_let of aname * Sort.t * term * term * term * term
-     * positive_cstr_arg
+     * 'positivity_reduction positive_cstr_arg
   | Rocq_pos_arg_ass of aname * Sort.t * Sort.t * term * term
-     * positive_cstr_arg
+     * 'positivity_reduction positive_cstr_arg
+  | Rocq_pos_arg_red of term * term * 'positivity_reduction positivity_red
+     * 'positivity_reduction positive_cstr_arg
 
   val positive_cstr_arg_rect :
-    kername -> PCUICEnvironment.mutual_inductive_body ->
-    (PCUICEnvironment.context -> term -> __ -> 'a1) ->
-    (PCUICEnvironment.context -> term list -> inductive ->
-    PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __ ->
-    'a1) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
-    term -> term -> positive_cstr_arg -> 'a1 -> 'a1) ->
+    PCUICEnvironment.global_env_ext -> kername ->
+    PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context ->
+    term -> __ -> 'a2) -> (PCUICEnvironment.context -> term list -> inductive
+    -> PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __
+    -> 'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term
+    -> term -> term -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) ->
     (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term -> term ->
-    __ -> positive_cstr_arg -> 'a1 -> 'a1) -> PCUICEnvironment.context ->
-    term -> positive_cstr_arg -> 'a1
+    __ -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) -> (PCUICEnvironment.context
+    -> term -> term -> 'a1 positivity_red -> 'a1 positive_cstr_arg -> 'a2 ->
+    'a2) -> PCUICEnvironment.context -> term -> 'a1 positive_cstr_arg -> 'a2
 
   val positive_cstr_arg_rec :
-    kername -> PCUICEnvironment.mutual_inductive_body ->
-    (PCUICEnvironment.context -> term -> __ -> 'a1) ->
-    (PCUICEnvironment.context -> term list -> inductive ->
-    PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __ ->
-    'a1) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
-    term -> term -> positive_cstr_arg -> 'a1 -> 'a1) ->
+    PCUICEnvironment.global_env_ext -> kername ->
+    PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context ->
+    term -> __ -> 'a2) -> (PCUICEnvironment.context -> term list -> inductive
+    -> PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __
+    -> 'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term
+    -> term -> term -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) ->
     (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term -> term ->
-    __ -> positive_cstr_arg -> 'a1 -> 'a1) -> PCUICEnvironment.context ->
-    term -> positive_cstr_arg -> 'a1
+    __ -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) -> (PCUICEnvironment.context
+    -> term -> term -> 'a1 positivity_red -> 'a1 positive_cstr_arg -> 'a2 ->
+    'a2) -> PCUICEnvironment.context -> term -> 'a1 positive_cstr_arg -> 'a2
 
-  type positive_cstr =
+  type 'positivity_reduction positive_cstr =
   | Rocq_pos_concl of term list * (term, __) rocq_All
-  | Rocq_pos_let of aname * Sort.t * term * term * term * term * positive_cstr
-  | Rocq_pos_ass of aname * Sort.t * Sort.t * term * term * positive_cstr_arg
-     * positive_cstr
+  | Rocq_pos_let of aname * Sort.t * term * term * term * term
+     * 'positivity_reduction positive_cstr
+  | Rocq_pos_ass of aname * Sort.t * Sort.t * term * term
+     * 'positivity_reduction positive_cstr_arg
+     * 'positivity_reduction positive_cstr
 
   val positive_cstr_rect :
-    kername -> PCUICEnvironment.mutual_inductive_body -> int ->
-    (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a1) ->
+    PCUICEnvironment.global_env_ext -> kername ->
+    PCUICEnvironment.mutual_inductive_body -> int ->
+    (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a2) ->
     (PCUICEnvironment.context -> aname -> Sort.t -> term -> term -> term ->
-    term -> positive_cstr -> 'a1 -> 'a1) -> (PCUICEnvironment.context ->
-    aname -> Sort.t -> Sort.t -> term -> term -> positive_cstr_arg ->
-    positive_cstr -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term ->
-    positive_cstr -> 'a1
+    term -> 'a1 positive_cstr -> 'a2 -> 'a2) -> (PCUICEnvironment.context ->
+    aname -> Sort.t -> Sort.t -> term -> term -> 'a1 positive_cstr_arg -> 'a1
+    positive_cstr -> 'a2 -> 'a2) -> PCUICEnvironment.context -> term -> 'a1
+    positive_cstr -> 'a2
 
   val positive_cstr_rec :
-    kername -> PCUICEnvironment.mutual_inductive_body -> int ->
-    (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a1) ->
+    PCUICEnvironment.global_env_ext -> kername ->
+    PCUICEnvironment.mutual_inductive_body -> int ->
+    (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a2) ->
     (PCUICEnvironment.context -> aname -> Sort.t -> term -> term -> term ->
-    term -> positive_cstr -> 'a1 -> 'a1) -> (PCUICEnvironment.context ->
-    aname -> Sort.t -> Sort.t -> term -> term -> positive_cstr_arg ->
-    positive_cstr -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term ->
-    positive_cstr -> 'a1
+    term -> 'a1 positive_cstr -> 'a2 -> 'a2) -> (PCUICEnvironment.context ->
+    aname -> Sort.t -> Sort.t -> term -> term -> 'a1 positive_cstr_arg -> 'a1
+    positive_cstr -> 'a2 -> 'a2) -> PCUICEnvironment.context -> term -> 'a1
+    positive_cstr -> 'a2
 
   val lift_level : int -> Level.t_ -> Level.t_
 
@@ -1588,42 +1656,47 @@ module PCUICGlobalMaps :
     kername -> PCUICEnvironment.mutual_inductive_body -> int ->
     PCUICEnvironment.constructor_body -> term
 
-  type 'p on_constructor = { on_ctype : 'p on_type_rel;
-                             on_cargs : 'p sorts_local_ctx;
-                             on_cindices : 'p PCUICEnvTyping.ctx_inst;
-                             on_ctype_positive : positive_cstr }
+  type ('positivity_reduction, 'p) on_constructor = { on_ctype : 'p
+                                                                 on_type_rel;
+                                                      on_cargs : 'p
+                                                                 sorts_local_ctx;
+                                                      on_cindices : 'p
+                                                                    PCUICEnvTyping.ctx_inst;
+                                                      on_ctype_positive : 
+                                                      'positivity_reduction
+                                                      positive_cstr }
 
   val on_ctype :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
     PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-    'a1 on_type_rel
+    PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+    on_constructor -> 'a2 on_type_rel
 
   val on_cargs :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
     PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-    'a1 sorts_local_ctx
+    PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+    on_constructor -> 'a2 sorts_local_ctx
 
   val on_cindices :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
     PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-    'a1 PCUICEnvTyping.ctx_inst
+    PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+    on_constructor -> 'a2 PCUICEnvTyping.ctx_inst
 
   val on_ctype_positive :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
     PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-    positive_cstr
+    PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+    on_constructor -> 'a1 positive_cstr
 
-  type 'p on_constructors =
-    (PCUICEnvironment.constructor_body, Sort.t list, 'p on_constructor)
-    rocq_All2
+  type ('positivity_reduction, 'p) on_constructors =
+    (PCUICEnvironment.constructor_body, Sort.t list, ('positivity_reduction,
+    'p) on_constructor) rocq_All2
 
   type on_projections =
     (PCUICEnvironment.projection_body, __) rocq_Alli
@@ -1637,6 +1710,9 @@ module PCUICGlobalMaps :
 
   type constructor_univs = Sort.t list
 
+  val constructor_fields_are_proofs :
+    PCUICEnvironment.constructor_body -> bool
+
   val elim_sort_sprop_ind :
     recursivity_kind -> constructor_univs list -> allowed_eliminations
 
@@ -1645,111 +1721,125 @@ module PCUICGlobalMaps :
 
   type check_ind_sorts = __ * __
 
-  type 'p on_ind_body = { onArity : 'p on_type_rel;
-                          ind_cunivs : constructor_univs list;
-                          onConstructors : 'p on_constructors;
-                          onProjections : __; ind_sorts : check_ind_sorts }
+  type ('positivity_reduction, 'p) on_ind_body = { onArity : 'p on_type_rel;
+                                                   ind_cunivs : constructor_univs
+                                                                list;
+                                                   onConstructors : ('positivity_reduction,
+                                                                    'p)
+                                                                    on_constructors;
+                                                   onProjections : __;
+                                                   ind_sorts : check_ind_sorts }
 
   val onArity :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
-    PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> 'a1 on_type_rel
+    PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> 'a2
+    on_type_rel
 
   val ind_cunivs :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
-    PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body ->
+    PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body ->
     constructor_univs list
 
   val onConstructors :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
-    PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> 'a1
-    on_constructors
+    PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> ('a1,
+    'a2) on_constructors
 
   val onProjections :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
-    PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> __
+    PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> __
 
   val ind_sorts :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> int ->
-    PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> check_ind_sorts
+    PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body ->
+    check_ind_sorts
 
-  type 'p on_inductive = { onInductives : (PCUICEnvironment.one_inductive_body,
-                                          'p on_ind_body) rocq_Alli;
-                           onParams : 'p on_context }
+  type ('positivity_reduction, 'p) on_inductive = { onInductives : (PCUICEnvironment.one_inductive_body,
+                                                                   ('positivity_reduction,
+                                                                   'p)
+                                                                   on_ind_body)
+                                                                   rocq_Alli;
+                                                    onParams : 'p on_context }
 
   val onInductives :
     PCUICEnvironment.global_env_ext -> kername ->
-    PCUICEnvironment.mutual_inductive_body -> 'a1 on_inductive ->
-    (PCUICEnvironment.one_inductive_body, 'a1 on_ind_body) rocq_Alli
+    PCUICEnvironment.mutual_inductive_body -> ('a1, 'a2) on_inductive ->
+    (PCUICEnvironment.one_inductive_body, ('a1, 'a2) on_ind_body) rocq_Alli
 
   val onParams :
     PCUICEnvironment.global_env_ext -> kername ->
-    PCUICEnvironment.mutual_inductive_body -> 'a1 on_inductive -> 'a1
+    PCUICEnvironment.mutual_inductive_body -> ('a1, 'a2) on_inductive -> 'a2
     on_context
 
   type 'p on_constant_decl = 'p
 
-  type 'p on_global_decl = __
+  type ('positivity_reduction, 'p) on_global_decl = __
 
-  type 'p on_global_decls_data =
-    'p on_global_decl
+  type ('positivity_reduction, 'p) on_global_decls_data =
+    ('positivity_reduction, 'p) on_global_decl
     (* singleton inductive, whose constructor was Build_on_global_decls_data *)
 
   val udecl :
     ContextSet.t -> Environment.Retroknowledge.t ->
     PCUICEnvironment.global_declarations -> kername ->
-    PCUICEnvironment.global_decl -> 'a1 on_global_decls_data -> universes_decl
+    PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls_data ->
+    universes_decl
 
   val on_global_decl_d :
     ContextSet.t -> Environment.Retroknowledge.t ->
     PCUICEnvironment.global_declarations -> kername ->
-    PCUICEnvironment.global_decl -> 'a1 on_global_decls_data -> 'a1
-    on_global_decl
+    PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls_data -> ('a1,
+    'a2) on_global_decl
 
-  type 'p on_global_decls =
+  type ('positivity_reduction, 'p) on_global_decls =
   | Rocq_globenv_nil
   | Rocq_globenv_decl of PCUICEnvironment.global_declarations * kername
-     * PCUICEnvironment.global_decl * 'p on_global_decls
-     * 'p on_global_decls_data
+     * PCUICEnvironment.global_decl
+     * ('positivity_reduction, 'p) on_global_decls
+     * ('positivity_reduction, 'p) on_global_decls_data
 
   val on_global_decls_rect :
-    ContextSet.t -> Environment.Retroknowledge.t -> 'a2 ->
+    ContextSet.t -> Environment.Retroknowledge.t -> 'a3 ->
     (PCUICEnvironment.global_declarations -> kername ->
-    PCUICEnvironment.global_decl -> 'a1 on_global_decls -> 'a2 -> 'a1
-    on_global_decls_data -> 'a2) -> PCUICEnvironment.global_declarations ->
-    'a1 on_global_decls -> 'a2
+    PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls -> 'a3 ->
+    ('a1, 'a2) on_global_decls_data -> 'a3) ->
+    PCUICEnvironment.global_declarations -> ('a1, 'a2) on_global_decls -> 'a3
 
   val on_global_decls_rec :
-    ContextSet.t -> Environment.Retroknowledge.t -> 'a2 ->
+    ContextSet.t -> Environment.Retroknowledge.t -> 'a3 ->
     (PCUICEnvironment.global_declarations -> kername ->
-    PCUICEnvironment.global_decl -> 'a1 on_global_decls -> 'a2 -> 'a1
-    on_global_decls_data -> 'a2) -> PCUICEnvironment.global_declarations ->
-    'a1 on_global_decls -> 'a2
+    PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls -> 'a3 ->
+    ('a1, 'a2) on_global_decls_data -> 'a3) ->
+    PCUICEnvironment.global_declarations -> ('a1, 'a2) on_global_decls -> 'a3
 
-  type 'p on_global_decls_sig = 'p on_global_decls
+  type ('positivity_reduction, 'p) on_global_decls_sig =
+    ('positivity_reduction, 'p) on_global_decls
 
   val on_global_decls_sig_pack :
     ContextSet.t -> Environment.Retroknowledge.t ->
-    PCUICEnvironment.global_declarations -> 'a1 on_global_decls ->
-    PCUICEnvironment.global_declarations * 'a1 on_global_decls
+    PCUICEnvironment.global_declarations -> ('a1, 'a2) on_global_decls ->
+    PCUICEnvironment.global_declarations * ('a1, 'a2) on_global_decls
 
   val on_global_decls_Signature :
     ContextSet.t -> Environment.Retroknowledge.t ->
-    PCUICEnvironment.global_declarations -> ('a1 on_global_decls,
-    PCUICEnvironment.global_declarations, 'a1 on_global_decls_sig)
+    PCUICEnvironment.global_declarations -> (('a1, 'a2) on_global_decls,
+    PCUICEnvironment.global_declarations, ('a1, 'a2) on_global_decls_sig)
     rocq_Signature
 
-  type 'p on_global_env = __ * 'p on_global_decls
+  type ('positivity_reduction, 'p) on_global_env =
+    __ * ('positivity_reduction, 'p) on_global_decls
 
-  type 'p on_global_env_ext = 'p on_global_env * __
+  type ('positivity_reduction, 'p) on_global_env_ext =
+    ('positivity_reduction, 'p) on_global_env * __
 
   val on_global_env_ext_empty_ext :
-    checker_flags -> PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a1
-    on_global_env_ext
+    checker_flags -> PCUICEnvironment.global_env -> ('a1, 'a2) on_global_env
+    -> ('a1, 'a2) on_global_env_ext
 
   val type_local_ctx_impl_gen :
     checker_flags -> PCUICEnvironment.global_env_ext ->
@@ -1778,30 +1868,47 @@ module PCUICGlobalMaps :
     'a1 sorts_local_ctx -> (PCUICEnvironment.context ->
     PCUICEnvironment.judgment -> 'a1 -> 'a2) -> 'a2 sorts_local_ctx
 
+  val positive_cstr_arg_red_impl :
+    PCUICEnvironment.global_env_ext -> PCUICEnvironment.global_env_ext ->
+    kername -> PCUICEnvironment.mutual_inductive_body ->
+    PCUICEnvironment.context -> term -> (PCUICEnvironment.context -> term ->
+    term -> 'a1 positivity_red -> 'a1 positivity_red) -> 'a1
+    positive_cstr_arg -> 'a1 positive_cstr_arg
+
+  val positive_cstr_red_impl :
+    PCUICEnvironment.global_env_ext -> PCUICEnvironment.global_env_ext ->
+    kername -> PCUICEnvironment.mutual_inductive_body -> int ->
+    PCUICEnvironment.context -> term -> (PCUICEnvironment.context -> term ->
+    term -> 'a1 positivity_red -> 'a1 positivity_red) -> 'a1 positive_cstr ->
+    'a1 positive_cstr
+
   val on_global_decl_impl_full :
     checker_flags -> PCUICEnvironment.global_env_ext ->
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.global_decl -> (PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> 'a1 -> 'a2) ->
+    PCUICEnvironment.judgment -> 'a2 -> 'a3) ->
     (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> __ -> 'a1 -> 'a2) -> 'a1 on_global_decl ->
-    'a2 on_global_decl
+    PCUICEnvironment.judgment -> __ -> 'a2 -> 'a3) ->
+    (PCUICEnvironment.context -> term -> term -> 'a1 positivity_red -> 'a1
+    positivity_red) -> ('a1, 'a2) on_global_decl -> ('a1, 'a3) on_global_decl
 
   val on_global_decl_impl_only_config :
     (PCUICEnvironment.global_env * universes_decl) -> kername ->
     PCUICEnvironment.global_decl -> (PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a1 -> 'a2) ->
+    PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3) ->
     (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> __ -> 'a1 on_global_env -> 'a1 -> 'a2) ->
-    'a1 on_global_env -> 'a1 on_global_decl -> 'a2 on_global_decl
+    PCUICEnvironment.judgment -> __ -> ('a1, 'a2) on_global_env -> 'a2 ->
+    'a3) -> ('a1, 'a2) on_global_env -> ('a1, 'a2) on_global_decl -> ('a1,
+    'a3) on_global_decl
 
   val on_global_decl_impl_simple :
     (PCUICEnvironment.global_env * universes_decl) -> kername ->
     PCUICEnvironment.global_decl -> (PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a1 -> 'a2) ->
+    PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3) ->
     (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> __ -> 'a1 on_global_env -> 'a1 -> 'a2) ->
-    'a1 on_global_env -> 'a1 on_global_decl -> 'a2 on_global_decl
+    PCUICEnvironment.judgment -> __ -> ('a1, 'a2) on_global_env -> 'a2 ->
+    'a3) -> ('a1, 'a2) on_global_env -> ('a1, 'a2) on_global_decl -> ('a1,
+    'a3) on_global_decl
 
   val rocq_Alli_map_gen :
     ('a1 -> 'a2) -> int -> 'a1 list -> ('a1, 'a3) rocq_Alli -> ('a2, 'a3)
@@ -1810,27 +1917,31 @@ module PCUICGlobalMaps :
   val on_global_decl_arities_decl :
     PCUICEnvironment.global_env_ext -> kername ->
     PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context ->
-    PCUICEnvironment.judgment -> 'a1 -> 'a2) -> 'a1 on_global_decl -> 'a2
-    on_global_decl
+    PCUICEnvironment.judgment -> 'a2 -> 'a3) -> ('a1, 'a2) on_global_decl ->
+    ('a1, 'a3) on_global_decl
 
   val on_global_env_impl_config :
     ((PCUICEnvironment.global_env * universes_decl) ->
-    PCUICEnvironment.context -> PCUICEnvironment.judgment -> 'a1
-    on_global_env -> 'a2 on_global_env -> 'a1 -> 'a2) ->
-    PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a2 on_global_env
+    PCUICEnvironment.context -> PCUICEnvironment.judgment -> ('a1, 'a2)
+    on_global_env -> ('a1, 'a3) on_global_env -> 'a2 -> 'a3) ->
+    PCUICEnvironment.global_env -> ('a1, 'a2) on_global_env -> ('a1, 'a3)
+    on_global_env
 
   val on_global_env_impl :
     ((PCUICEnvironment.global_env * universes_decl) ->
-    PCUICEnvironment.context -> PCUICEnvironment.judgment -> 'a1
-    on_global_env -> 'a2 on_global_env -> 'a1 -> 'a2) ->
-    PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a2 on_global_env
+    PCUICEnvironment.context -> PCUICEnvironment.judgment -> ('a1, 'a2)
+    on_global_env -> ('a1, 'a3) on_global_env -> 'a2 -> 'a3) ->
+    PCUICEnvironment.global_env -> ('a1, 'a2) on_global_env -> ('a1, 'a3)
+    on_global_env
 
   val lookup_on_global_env :
     PCUICEnvironment.global_env -> kername -> PCUICEnvironment.global_decl ->
-    'a1 on_global_env -> (PCUICEnvironment.global_env_ext, 'a1
-    on_global_env * (PCUICEnvironment.strictly_extends_decls * 'a1
+    ('a1, 'a2) on_global_env -> (PCUICEnvironment.global_env_ext, ('a1, 'a2)
+    on_global_env * (PCUICEnvironment.strictly_extends_decls * ('a1, 'a2)
     on_global_decl)) sigT
  end
+
+type 'positivityReduction positivity_red = 'positivityReduction
 
 type 'p on_context = 'p PCUICEnvTyping.rocq_All_local_env
 
@@ -1852,58 +1963,66 @@ val abstract_ind_instance :
 
 val no_block_occ : kername -> PCUICEnvironment.context -> term -> bool
 
-type positive_cstr_arg = PCUICGlobalMaps.positive_cstr_arg =
+type 'positivity_reduction positive_cstr_arg = 'positivity_reduction PCUICGlobalMaps.positive_cstr_arg =
 | Rocq_pos_arg_closed of term
 | Rocq_pos_arg_concl of term list * inductive
    * PCUICEnvironment.one_inductive_body * (term, __) rocq_All
 | Rocq_pos_arg_let of aname * Sort.t * term * term * term * term
-   * positive_cstr_arg
+   * 'positivity_reduction positive_cstr_arg
 | Rocq_pos_arg_ass of aname * Sort.t * Sort.t * term * term
-   * positive_cstr_arg
+   * 'positivity_reduction positive_cstr_arg
+| Rocq_pos_arg_red of term * term * 'positivity_reduction positivity_red
+   * 'positivity_reduction positive_cstr_arg
 
 val positive_cstr_arg_rect :
-  kername -> PCUICEnvironment.mutual_inductive_body ->
-  (PCUICEnvironment.context -> term -> __ -> 'a1) ->
-  (PCUICEnvironment.context -> term list -> inductive ->
+  PCUICEnvironment.global_env_ext -> kername ->
+  PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context -> term
+  -> __ -> 'a2) -> (PCUICEnvironment.context -> term list -> inductive ->
   PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __ ->
-  'a1) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
-  term -> term -> positive_cstr_arg -> 'a1 -> 'a1) ->
+  'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
+  term -> term -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) ->
   (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term -> term ->
-  __ -> positive_cstr_arg -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term
-  -> positive_cstr_arg -> 'a1
+  __ -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) -> (PCUICEnvironment.context ->
+  term -> term -> 'a1 positivity_red -> 'a1 positive_cstr_arg -> 'a2 -> 'a2)
+  -> PCUICEnvironment.context -> term -> 'a1 positive_cstr_arg -> 'a2
 
 val positive_cstr_arg_rec :
-  kername -> PCUICEnvironment.mutual_inductive_body ->
-  (PCUICEnvironment.context -> term -> __ -> 'a1) ->
-  (PCUICEnvironment.context -> term list -> inductive ->
+  PCUICEnvironment.global_env_ext -> kername ->
+  PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context -> term
+  -> __ -> 'a2) -> (PCUICEnvironment.context -> term list -> inductive ->
   PCUICEnvironment.one_inductive_body -> __ -> (term, __) rocq_All -> __ ->
-  'a1) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
-  term -> term -> positive_cstr_arg -> 'a1 -> 'a1) ->
+  'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> term -> term ->
+  term -> term -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) ->
   (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term -> term ->
-  __ -> positive_cstr_arg -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term
-  -> positive_cstr_arg -> 'a1
+  __ -> 'a1 positive_cstr_arg -> 'a2 -> 'a2) -> (PCUICEnvironment.context ->
+  term -> term -> 'a1 positivity_red -> 'a1 positive_cstr_arg -> 'a2 -> 'a2)
+  -> PCUICEnvironment.context -> term -> 'a1 positive_cstr_arg -> 'a2
 
-type positive_cstr = PCUICGlobalMaps.positive_cstr =
+type 'positivity_reduction positive_cstr = 'positivity_reduction PCUICGlobalMaps.positive_cstr =
 | Rocq_pos_concl of term list * (term, __) rocq_All
-| Rocq_pos_let of aname * Sort.t * term * term * term * term * positive_cstr
-| Rocq_pos_ass of aname * Sort.t * Sort.t * term * term * positive_cstr_arg
-   * positive_cstr
+| Rocq_pos_let of aname * Sort.t * term * term * term * term
+   * 'positivity_reduction positive_cstr
+| Rocq_pos_ass of aname * Sort.t * Sort.t * term * term
+   * 'positivity_reduction positive_cstr_arg
+   * 'positivity_reduction positive_cstr
 
 val positive_cstr_rect :
-  kername -> PCUICEnvironment.mutual_inductive_body -> int ->
-  (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a1) ->
-  (PCUICEnvironment.context -> aname -> Sort.t -> term -> term -> term ->
-  term -> positive_cstr -> 'a1 -> 'a1) -> (PCUICEnvironment.context -> aname
-  -> Sort.t -> Sort.t -> term -> term -> positive_cstr_arg -> positive_cstr
-  -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term -> positive_cstr -> 'a1
+  PCUICEnvironment.global_env_ext -> kername ->
+  PCUICEnvironment.mutual_inductive_body -> int -> (PCUICEnvironment.context
+  -> term list -> (term, __) rocq_All -> 'a2) -> (PCUICEnvironment.context ->
+  aname -> Sort.t -> term -> term -> term -> term -> 'a1 positive_cstr -> 'a2
+  -> 'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term
+  -> term -> 'a1 positive_cstr_arg -> 'a1 positive_cstr -> 'a2 -> 'a2) ->
+  PCUICEnvironment.context -> term -> 'a1 positive_cstr -> 'a2
 
 val positive_cstr_rec :
-  kername -> PCUICEnvironment.mutual_inductive_body -> int ->
-  (PCUICEnvironment.context -> term list -> (term, __) rocq_All -> 'a1) ->
-  (PCUICEnvironment.context -> aname -> Sort.t -> term -> term -> term ->
-  term -> positive_cstr -> 'a1 -> 'a1) -> (PCUICEnvironment.context -> aname
-  -> Sort.t -> Sort.t -> term -> term -> positive_cstr_arg -> positive_cstr
-  -> 'a1 -> 'a1) -> PCUICEnvironment.context -> term -> positive_cstr -> 'a1
+  PCUICEnvironment.global_env_ext -> kername ->
+  PCUICEnvironment.mutual_inductive_body -> int -> (PCUICEnvironment.context
+  -> term list -> (term, __) rocq_All -> 'a2) -> (PCUICEnvironment.context ->
+  aname -> Sort.t -> term -> term -> term -> term -> 'a1 positive_cstr -> 'a2
+  -> 'a2) -> (PCUICEnvironment.context -> aname -> Sort.t -> Sort.t -> term
+  -> term -> 'a1 positive_cstr_arg -> 'a1 positive_cstr -> 'a2 -> 'a2) ->
+  PCUICEnvironment.context -> term -> 'a1 positive_cstr -> 'a2
 
 val lift_level : int -> Level.t_ -> Level.t_
 
@@ -1925,48 +2044,42 @@ val cstr_concl :
   kername -> PCUICEnvironment.mutual_inductive_body -> int ->
   PCUICEnvironment.constructor_body -> term
 
-type 'p on_constructor = 'p PCUICGlobalMaps.on_constructor = { on_ctype : 
-                                                               'p on_type_rel;
-                                                               on_cargs : 
-                                                               'p
-                                                               sorts_local_ctx;
-                                                               on_cindices : 
-                                                               'p
-                                                               PCUICEnvTyping.ctx_inst;
-                                                               on_ctype_positive : 
-                                                               positive_cstr }
+type ('positivity_reduction, 'p) on_constructor = ('positivity_reduction, 'p) PCUICGlobalMaps.on_constructor = { 
+on_ctype : 'p on_type_rel; on_cargs : 'p sorts_local_ctx;
+on_cindices : 'p PCUICEnvTyping.ctx_inst;
+on_ctype_positive : 'positivity_reduction positive_cstr }
 
 val on_ctype :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
   PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-  'a1 on_type_rel
+  PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+  on_constructor -> 'a2 on_type_rel
 
 val on_cargs :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
   PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-  'a1 sorts_local_ctx
+  PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+  on_constructor -> 'a2 sorts_local_ctx
 
 val on_cindices :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
   PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-  'a1 PCUICEnvTyping.ctx_inst
+  PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+  on_constructor -> 'a2 PCUICEnvTyping.ctx_inst
 
 val on_ctype_positive :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
   PCUICEnvironment.one_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.constructor_body -> Sort.t list -> 'a1 on_constructor ->
-  positive_cstr
+  PCUICEnvironment.constructor_body -> Sort.t list -> ('a1, 'a2)
+  on_constructor -> 'a1 positive_cstr
 
-type 'p on_constructors =
-  (PCUICEnvironment.constructor_body, Sort.t list, 'p on_constructor)
-  rocq_All2
+type ('positivity_reduction, 'p) on_constructors =
+  (PCUICEnvironment.constructor_body, Sort.t list, ('positivity_reduction,
+  'p) on_constructor) rocq_All2
 
 type on_projections =
   (PCUICEnvironment.projection_body, __) rocq_Alli
@@ -1980,6 +2093,8 @@ val on_projs :
 
 type constructor_univs = Sort.t list
 
+val constructor_fields_are_proofs : PCUICEnvironment.constructor_body -> bool
+
 val elim_sort_sprop_ind :
   recursivity_kind -> constructor_univs list -> allowed_eliminations
 
@@ -1988,120 +2103,119 @@ val elim_sort_prop_ind :
 
 type check_ind_sorts = __ * __
 
-type 'p on_ind_body = 'p PCUICGlobalMaps.on_ind_body = { onArity : 'p
-                                                                   on_type_rel;
-                                                         ind_cunivs : 
-                                                         constructor_univs
-                                                         list;
-                                                         onConstructors : 
-                                                         'p on_constructors;
-                                                         onProjections : 
-                                                         __;
-                                                         ind_sorts : 
-                                                         check_ind_sorts }
+type ('positivity_reduction, 'p) on_ind_body = ('positivity_reduction, 'p) PCUICGlobalMaps.on_ind_body = { 
+onArity : 'p on_type_rel; ind_cunivs : constructor_univs list;
+onConstructors : ('positivity_reduction, 'p) on_constructors;
+onProjections : __; ind_sorts : check_ind_sorts }
 
 val onArity :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
-  PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> 'a1 on_type_rel
+  PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> 'a2
+  on_type_rel
 
 val ind_cunivs :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
-  PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> constructor_univs
-  list
+  PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body ->
+  constructor_univs list
 
 val onConstructors :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
-  PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> 'a1
+  PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> ('a1, 'a2)
   on_constructors
 
 val onProjections :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
-  PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> __
+  PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body -> __
 
 val ind_sorts :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> int ->
-  PCUICEnvironment.one_inductive_body -> 'a1 on_ind_body -> check_ind_sorts
+  PCUICEnvironment.one_inductive_body -> ('a1, 'a2) on_ind_body ->
+  check_ind_sorts
 
-type 'p on_inductive = 'p PCUICGlobalMaps.on_inductive = { onInductives : 
-                                                           (PCUICEnvironment.one_inductive_body,
-                                                           'p on_ind_body)
-                                                           rocq_Alli;
-                                                           onParams : 
-                                                           'p on_context }
+type ('positivity_reduction, 'p) on_inductive = ('positivity_reduction, 'p) PCUICGlobalMaps.on_inductive = { 
+onInductives : (PCUICEnvironment.one_inductive_body, ('positivity_reduction,
+               'p) on_ind_body) rocq_Alli;
+onParams : 'p on_context }
 
 val onInductives :
   PCUICEnvironment.global_env_ext -> kername ->
-  PCUICEnvironment.mutual_inductive_body -> 'a1 on_inductive ->
-  (PCUICEnvironment.one_inductive_body, 'a1 on_ind_body) rocq_Alli
+  PCUICEnvironment.mutual_inductive_body -> ('a1, 'a2) on_inductive ->
+  (PCUICEnvironment.one_inductive_body, ('a1, 'a2) on_ind_body) rocq_Alli
 
 val onParams :
   PCUICEnvironment.global_env_ext -> kername ->
-  PCUICEnvironment.mutual_inductive_body -> 'a1 on_inductive -> 'a1 on_context
+  PCUICEnvironment.mutual_inductive_body -> ('a1, 'a2) on_inductive -> 'a2
+  on_context
 
 type 'p on_constant_decl = 'p
 
-type 'p on_global_decl = __
+type ('positivity_reduction, 'p) on_global_decl = __
 
-type 'p on_global_decls_data =
-  'p on_global_decl
+type ('positivity_reduction, 'p) on_global_decls_data =
+  ('positivity_reduction, 'p) on_global_decl
   (* singleton inductive, whose constructor was Build_on_global_decls_data *)
 
 val udecl :
   ContextSet.t -> Environment.Retroknowledge.t ->
   PCUICEnvironment.global_declarations -> kername ->
-  PCUICEnvironment.global_decl -> 'a1 on_global_decls_data -> universes_decl
+  PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls_data ->
+  universes_decl
 
 val on_global_decl_d :
   ContextSet.t -> Environment.Retroknowledge.t ->
   PCUICEnvironment.global_declarations -> kername ->
-  PCUICEnvironment.global_decl -> 'a1 on_global_decls_data -> 'a1
-  on_global_decl
+  PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls_data -> ('a1,
+  'a2) on_global_decl
 
-type 'p on_global_decls = 'p PCUICGlobalMaps.on_global_decls =
+type ('positivity_reduction, 'p) on_global_decls = ('positivity_reduction, 'p) PCUICGlobalMaps.on_global_decls =
 | Rocq_globenv_nil
 | Rocq_globenv_decl of PCUICEnvironment.global_declarations * kername
-   * PCUICEnvironment.global_decl * 'p on_global_decls
-   * 'p on_global_decls_data
+   * PCUICEnvironment.global_decl
+   * ('positivity_reduction, 'p) on_global_decls
+   * ('positivity_reduction, 'p) on_global_decls_data
 
 val on_global_decls_rect :
-  ContextSet.t -> Environment.Retroknowledge.t -> 'a2 ->
+  ContextSet.t -> Environment.Retroknowledge.t -> 'a3 ->
   (PCUICEnvironment.global_declarations -> kername ->
-  PCUICEnvironment.global_decl -> 'a1 on_global_decls -> 'a2 -> 'a1
-  on_global_decls_data -> 'a2) -> PCUICEnvironment.global_declarations -> 'a1
-  on_global_decls -> 'a2
+  PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls -> 'a3 -> ('a1,
+  'a2) on_global_decls_data -> 'a3) -> PCUICEnvironment.global_declarations
+  -> ('a1, 'a2) on_global_decls -> 'a3
 
 val on_global_decls_rec :
-  ContextSet.t -> Environment.Retroknowledge.t -> 'a2 ->
+  ContextSet.t -> Environment.Retroknowledge.t -> 'a3 ->
   (PCUICEnvironment.global_declarations -> kername ->
-  PCUICEnvironment.global_decl -> 'a1 on_global_decls -> 'a2 -> 'a1
-  on_global_decls_data -> 'a2) -> PCUICEnvironment.global_declarations -> 'a1
-  on_global_decls -> 'a2
+  PCUICEnvironment.global_decl -> ('a1, 'a2) on_global_decls -> 'a3 -> ('a1,
+  'a2) on_global_decls_data -> 'a3) -> PCUICEnvironment.global_declarations
+  -> ('a1, 'a2) on_global_decls -> 'a3
 
-type 'p on_global_decls_sig = 'p on_global_decls
+type ('positivity_reduction, 'p) on_global_decls_sig =
+  ('positivity_reduction, 'p) on_global_decls
 
 val on_global_decls_sig_pack :
   ContextSet.t -> Environment.Retroknowledge.t ->
-  PCUICEnvironment.global_declarations -> 'a1 on_global_decls ->
-  PCUICEnvironment.global_declarations * 'a1 on_global_decls
+  PCUICEnvironment.global_declarations -> ('a1, 'a2) on_global_decls ->
+  PCUICEnvironment.global_declarations * ('a1, 'a2) on_global_decls
 
 val on_global_decls_Signature :
   ContextSet.t -> Environment.Retroknowledge.t ->
-  PCUICEnvironment.global_declarations -> ('a1 on_global_decls,
-  PCUICEnvironment.global_declarations, 'a1 on_global_decls_sig)
+  PCUICEnvironment.global_declarations -> (('a1, 'a2) on_global_decls,
+  PCUICEnvironment.global_declarations, ('a1, 'a2) on_global_decls_sig)
   rocq_Signature
 
-type 'p on_global_env = __ * 'p on_global_decls
+type ('positivity_reduction, 'p) on_global_env =
+  __ * ('positivity_reduction, 'p) on_global_decls
 
-type 'p on_global_env_ext = 'p on_global_env * __
+type ('positivity_reduction, 'p) on_global_env_ext =
+  ('positivity_reduction, 'p) on_global_env * __
 
 val on_global_env_ext_empty_ext :
-  checker_flags -> PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a1
-  on_global_env_ext
+  checker_flags -> PCUICEnvironment.global_env -> ('a1, 'a2) on_global_env ->
+  ('a1, 'a2) on_global_env_ext
 
 val type_local_ctx_impl_gen :
   checker_flags -> PCUICEnvironment.global_env_ext ->
@@ -2130,29 +2244,46 @@ val sorts_local_ctx_impl :
   sorts_local_ctx -> (PCUICEnvironment.context -> PCUICEnvironment.judgment
   -> 'a1 -> 'a2) -> 'a2 sorts_local_ctx
 
+val positive_cstr_arg_red_impl :
+  PCUICEnvironment.global_env_ext -> PCUICEnvironment.global_env_ext ->
+  kername -> PCUICEnvironment.mutual_inductive_body ->
+  PCUICEnvironment.context -> term -> (PCUICEnvironment.context -> term ->
+  term -> 'a1 positivity_red -> 'a1 positivity_red) -> 'a1 positive_cstr_arg
+  -> 'a1 positive_cstr_arg
+
+val positive_cstr_red_impl :
+  PCUICEnvironment.global_env_ext -> PCUICEnvironment.global_env_ext ->
+  kername -> PCUICEnvironment.mutual_inductive_body -> int ->
+  PCUICEnvironment.context -> term -> (PCUICEnvironment.context -> term ->
+  term -> 'a1 positivity_red -> 'a1 positivity_red) -> 'a1 positive_cstr ->
+  'a1 positive_cstr
+
 val on_global_decl_impl_full :
   checker_flags -> PCUICEnvironment.global_env_ext ->
   PCUICEnvironment.global_env_ext -> kername -> PCUICEnvironment.global_decl
-  -> (PCUICEnvironment.context -> PCUICEnvironment.judgment -> 'a1 -> 'a2) ->
+  -> (PCUICEnvironment.context -> PCUICEnvironment.judgment -> 'a2 -> 'a3) ->
   (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> __ -> 'a1 -> 'a2) -> 'a1 on_global_decl -> 'a2
-  on_global_decl
+  PCUICEnvironment.judgment -> __ -> 'a2 -> 'a3) -> (PCUICEnvironment.context
+  -> term -> term -> 'a1 positivity_red -> 'a1 positivity_red) -> ('a1, 'a2)
+  on_global_decl -> ('a1, 'a3) on_global_decl
 
 val on_global_decl_impl_only_config :
   (PCUICEnvironment.global_env * universes_decl) -> kername ->
   PCUICEnvironment.global_decl -> (PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a1 -> 'a2) ->
+  PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3) ->
   (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> __ -> 'a1 on_global_env -> 'a1 -> 'a2) -> 'a1
-  on_global_env -> 'a1 on_global_decl -> 'a2 on_global_decl
+  PCUICEnvironment.judgment -> __ -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3)
+  -> ('a1, 'a2) on_global_env -> ('a1, 'a2) on_global_decl -> ('a1, 'a3)
+  on_global_decl
 
 val on_global_decl_impl_simple :
   (PCUICEnvironment.global_env * universes_decl) -> kername ->
   PCUICEnvironment.global_decl -> (PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a1 -> 'a2) ->
+  PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3) ->
   (PCUICEnvironment.mutual_inductive_body -> PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> __ -> 'a1 on_global_env -> 'a1 -> 'a2) -> 'a1
-  on_global_env -> 'a1 on_global_decl -> 'a2 on_global_decl
+  PCUICEnvironment.judgment -> __ -> ('a1, 'a2) on_global_env -> 'a2 -> 'a3)
+  -> ('a1, 'a2) on_global_env -> ('a1, 'a2) on_global_decl -> ('a1, 'a3)
+  on_global_decl
 
 val rocq_Alli_map_gen :
   ('a1 -> 'a2) -> int -> 'a1 list -> ('a1, 'a3) rocq_Alli -> ('a2, 'a3)
@@ -2161,25 +2292,25 @@ val rocq_Alli_map_gen :
 val on_global_decl_arities_decl :
   PCUICEnvironment.global_env_ext -> kername ->
   PCUICEnvironment.mutual_inductive_body -> (PCUICEnvironment.context ->
-  PCUICEnvironment.judgment -> 'a1 -> 'a2) -> 'a1 on_global_decl -> 'a2
-  on_global_decl
+  PCUICEnvironment.judgment -> 'a2 -> 'a3) -> ('a1, 'a2) on_global_decl ->
+  ('a1, 'a3) on_global_decl
 
 val on_global_env_impl_config :
   ((PCUICEnvironment.global_env * universes_decl) -> PCUICEnvironment.context
-  -> PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a2 on_global_env ->
-  'a1 -> 'a2) -> PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a2
-  on_global_env
+  -> PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> ('a1, 'a3)
+  on_global_env -> 'a2 -> 'a3) -> PCUICEnvironment.global_env -> ('a1, 'a2)
+  on_global_env -> ('a1, 'a3) on_global_env
 
 val on_global_env_impl :
   ((PCUICEnvironment.global_env * universes_decl) -> PCUICEnvironment.context
-  -> PCUICEnvironment.judgment -> 'a1 on_global_env -> 'a2 on_global_env ->
-  'a1 -> 'a2) -> PCUICEnvironment.global_env -> 'a1 on_global_env -> 'a2
-  on_global_env
+  -> PCUICEnvironment.judgment -> ('a1, 'a2) on_global_env -> ('a1, 'a3)
+  on_global_env -> 'a2 -> 'a3) -> PCUICEnvironment.global_env -> ('a1, 'a2)
+  on_global_env -> ('a1, 'a3) on_global_env
 
 val lookup_on_global_env :
   PCUICEnvironment.global_env -> kername -> PCUICEnvironment.global_decl ->
-  'a1 on_global_env -> (PCUICEnvironment.global_env_ext, 'a1
-  on_global_env * (PCUICEnvironment.strictly_extends_decls * 'a1
+  ('a1, 'a2) on_global_env -> (PCUICEnvironment.global_env_ext, ('a1, 'a2)
+  on_global_env * (PCUICEnvironment.strictly_extends_decls * ('a1, 'a2)
   on_global_decl)) sigT
 
 type parameter_entry = { parameter_entry_type : term;
