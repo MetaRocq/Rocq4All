@@ -453,9 +453,12 @@ it at `8571bf412`.
   `check_template_kernel_environment` runs on Template syntax only, with
   annotated witnesses only in proofs. It is total, sound, and complete on
   erased well-formed environments. Positivity, projections, universe and
-  elimination checks are included. The concrete guard is a parameter; the
-  temporary accept-all backend uses the assumption `assumed_guarded`
-  (`TemplateQuoteCheck`).
+  elimination checks are included. The concrete guard is selected by the flag
+  `guard_mode` of `checker_flags` (`GuardStructural`, the recursor-shaped
+  guard; `GuardNone`, no guard condition, `unguarded_sprop_checker_flags`),
+  and decided by `guard_dec`. At the unguarded flags the checker's result is
+  `wf` for the kernel without the guard condition, i.e. typing modulo
+  termination; consistency is claimed only at `GuardStructural`.
 
 ---
 
@@ -497,8 +500,7 @@ Normalization is assumed, not proved.
 
 ### Other open statements
 
-- `guard_checking_correct`: the guard contract (1.8). `assumed_guarded` is used
-  by the accept-all backend only.
+- `guard_checking_correct`: the guard contract (1.8).
 - `CacheChildrenReducedPositivityStatement` and
   `SaturatedValueReplacementStatement`
   (`safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`). Checker

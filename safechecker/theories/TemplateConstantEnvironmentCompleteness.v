@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateEnvWalk TemplateEnvCheck TemplateIndCheck
   TemplateBidirectional TemplateEnvUniverses TemplateUnboundedChecker TemplateConstantStability TemplateConstantCompleteness TemplateAnnotationSearch
-  TemplateConstantEnvironmentAgreement PCUICUncheckedGuardAnnotations.
+  TemplateConstantEnvironmentAgreement PCUICGuardAnnotationInterface.
 From MetaRocq.Template Require Ast.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".

@@ -214,6 +214,17 @@ Proof.
   split; destruct check_template_environment_bounded; reflexivity.
 Qed.
 
+(** [half], which the structural guard rejects, is accepted without a guard
+    ([TemplateQuoteCheck]), and not covered. *)
+Example half_not_covered inj norm comparison :
+  accepted (check_template_environment_bounded (unguarded_resources inj norm comparison)
+    quoted_half.1) = true /\
+  checked_consistentb (unguarded_resources inj norm comparison) quoted_half.1 = false.
+Proof.
+  split; [exact (half_is_accepted_unguarded inj norm comparison)|].
+  unfold checked_consistentb. destruct check_template_environment_bounded; reflexivity.
+Qed.
+
 (** ** SProp mode *)
 
 Example nat_rect_sprop_ok : checked_consistentb quoted_resources (declare_levels q_nat_rect.1) = true.

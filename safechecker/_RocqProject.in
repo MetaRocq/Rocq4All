@@ -8,7 +8,6 @@
 theories/PCUICEqualityDec.v
 theories/TemplateSyntaxEquality.v
 theories/TemplateConversion.v
-theories/PCUICUncheckedGuard.v
 theories/PCUICSafeConversion.v
 theories/PCUICSafeConversionTests.v
 theories/PCUICCaseParameters.v
@@ -100,7 +99,6 @@ theories/PCUICGuardAnnotationInterface.v
 theories/PCUICCaseAnnotationSkeleton.v
 theories/PCUICCaseCacheRepair.v
 theories/TemplateContextErasureCoherence.v
-theories/PCUICUncheckedGuardAnnotations.v
 theories/TemplateRecursiveCompatibilityTests.v
 theories/PCUICPositivityCheck.v
 theories/PCUICPositivityCompleteness.v
