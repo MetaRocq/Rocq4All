@@ -1326,10 +1326,6 @@ Qed.
 
 (** ** The guard under instantiation and renaming *)
 
-Lemma guard_structural b (Σ : global_env_ext) Γ mfix :
-  guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix.
-Proof. exact (Guard.guard_spec b Σ Γ mfix). Qed.
-
 Lemma rename_mfix_inst mfix f : rename_mfix mfix f = inst_mfix mfix (ren f).
 Proof.
   rw /rename_mfix /inst_mfix. apply map_ext => d. apply map_def_eq_spec.
@@ -1337,29 +1333,46 @@ Proof.
   - rw rename_inst. apply inst_ext. intros j. now rw ren_shiftn.
 Qed.
 
+Section StructuralLaws.
+Context {cf : checker_flags} (hm : guard_mode = GuardStructural).
+
+Lemma structural_fix_guard_inst (Σ : global_env_ext) {wfΣ : wf Σ} Γ Δ mfix σ :
+  fix_guard Σ Δ mfix -> fix_guard Σ Γ (inst_mfix mfix σ).
+Proof.
+  rw /fix_guard !(guard_structural hm) /=.
+  destruct (fix_obligations Σ.1 mfix) eqn:e; [|intros; discriminate].
+  rw (fix_obligations_inst _ _ _ e) //.
+Qed.
+
+End StructuralLaws.
+
 Lemma fix_guard_inst {cf : checker_flags} (Σ : global_env_ext) {wfΣ : wf Σ} Γ Δ mfix σ :
   Σ ;;; Γ ⊢ σ : Δ -> fix_guard Σ Δ mfix -> fix_guard Σ Γ (inst_mfix mfix σ).
 Proof.
-  intros _. rw /fix_guard !guard_structural /=.
-  destruct (fix_obligations Σ.1 mfix) eqn:e; [|intros; discriminate].
-  rw (fix_obligations_inst _ _ _ e) //.
+  intros _. destruct guard_mode eqn:hm;
+    [exact (@structural_fix_guard_inst _ hm Σ wfΣ Γ Δ mfix σ)|intros _; exact (guard_none hm _ _ _ _)].
 Qed.
 
 Lemma cofix_guard_inst {cf : checker_flags} (Σ : global_env_ext) Γ Δ mfix σ :
   Σ ;;; Γ ⊢ σ : Δ -> cofix_guard Σ Δ mfix -> cofix_guard Σ Γ (inst_mfix mfix σ).
-Proof. intros _ h. apply guard_structural in h. discriminate h. Qed.
+Proof.
+  intros _ h. destruct guard_mode eqn:hm;
+    [destruct (PCUICGuardCorrectProofs.structural_cofix_guard_false hm _ _ _ h)|exact (guard_none hm _ _ _ _)].
+Qed.
 
 Lemma fix_guard_rename {cf : checker_flags} P (Σ : global_env_ext) {wfΣ : wf Σ} Γ Δ mfix f :
   urenaming P Γ Δ f -> fix_guard Σ Γ mfix -> fix_guard Σ Δ (rename_mfix mfix f).
 Proof.
-  intros _. rw /fix_guard !guard_structural /= rename_mfix_inst.
-  destruct (fix_obligations Σ.1 mfix) eqn:e; [|intros; discriminate].
-  rw (fix_obligations_inst _ _ _ e) //.
+  intros _. rw rename_mfix_inst. destruct guard_mode eqn:hm;
+    [exact (@structural_fix_guard_inst _ hm Σ wfΣ Δ Γ mfix (ren f))|intros _; exact (guard_none hm _ _ _ _)].
 Qed.
 
 Lemma cofix_guard_rename {cf : checker_flags} P (Σ : global_env_ext) Γ Δ mfix f :
   urenaming P Γ Δ f -> cofix_guard Σ Γ mfix -> cofix_guard Σ Δ (rename_mfix mfix f).
-Proof. intros _ h. apply guard_structural in h. discriminate h. Qed.
+Proof.
+  intros _ h. destruct guard_mode eqn:hm;
+    [destruct (PCUICGuardCorrectProofs.structural_cofix_guard_false hm _ _ _ h)|exact (guard_none hm _ _ _ _)].
+Qed.
 
 (** ** The obligations premise under instantiation and renaming
 
@@ -1388,14 +1401,15 @@ Proof. rw ob_lambda_inst rename_inst //. Qed.
 Lemma ob_pi_rename f ob : ob_pi (inst_ob (ren f) ob) = rename f (ob_pi ob).
 Proof. rw ob_pi_inst rename_inst //. Qed.
 
-Lemma fix_obligations_All_inst {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ
-  {P Q : fix_obligation -> Type} :
+Lemma structural_obligations_All_inst {cf : checker_flags} (hm : guard_mode = GuardStructural)
+  (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ {P Q : fix_obligation -> Type} :
   fix_guard Σ Γ mfix ->
   All P (guard_obligations Σ mfix) ->
   (forall ob, P ob -> Q (inst_ob σ ob)) ->
   All Q (guard_obligations Σ (inst_mfix mfix σ)).
 Proof.
-  rw !guard_obligations_spec. intros h hP hPQ. apply guard_structural in h. cbn [GuardDef.structural_guard] in h.
+  rw !(guard_obligations_structural hm). intros h hP hPQ.
+  apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
   have e' := fix_obligations_inst (wfΣ := wfΣ) mfix σ _ e.
   have e1 : fix_obligation_list Σ mfix = l.
@@ -1403,6 +1417,17 @@ Proof.
   have e2 : fix_obligation_list Σ (inst_mfix mfix σ) = map (inst_ob σ) l.
   { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e'). }
   rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
+Qed.
+
+Lemma fix_obligations_All_inst {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix σ
+  {P Q : fix_obligation -> Type} :
+  fix_guard Σ Γ mfix ->
+  All P (guard_obligations Σ mfix) ->
+  (forall ob, P ob -> Q (inst_ob σ ob)) ->
+  All Q (guard_obligations Σ (inst_mfix mfix σ)).
+Proof.
+  destruct guard_mode eqn:hm;
+    [exact (structural_obligations_All_inst hm Σ wfΣ Γ mfix σ)|PCUICGuardCorrectProofs.none_law hm].
 Qed.
 
 Lemma fix_obligations_All_rename {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix f

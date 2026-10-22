@@ -8,9 +8,10 @@
     checking; supply a real decision procedure for certified guard validation.
     [PCUICUncheckedGuardAnnotations] derives annotation-invariance obligations
     from the same acceptance assumption. *)
+From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec.
 
-Definition unchecked_guard_checker
+Definition unchecked_guard_checker {cf : checker_flags}
     (assume_guarded : forall (Σ : global_env_ext) kind Γ ds,
       guard kind Σ Γ ds)
     (Σ : global_env_ext) kind Γ ds :

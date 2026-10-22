@@ -173,6 +173,7 @@ Proof. vm_compute. reflexivity. Qed.
 End ConversionBackend.
 
 Section UncheckedGuards.
+#[local] Existing Instance sprop_checker_flags.
 Context (assume_guarded : forall (Σ : global_env_ext) kind Γ ds,
   guard kind Σ Γ ds).
 
@@ -183,7 +184,6 @@ Example unchecked_guard_accepts Σ kind Γ ds :
   end = true.
 Proof. reflexivity. Qed.
 
-#[local] Existing Instance sprop_checker_flags.
 Context (wfΣ : ∥ wf norm_environment ∥)
   (hInj : ∥ Property1 norm_environment ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn norm_environment ∥)

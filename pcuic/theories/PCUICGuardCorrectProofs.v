@@ -108,61 +108,14 @@ Proof.
   - symmetry. now apply lookup_env_arities_env.
 Qed.
 
-(** ** The properties *)
+(** ** The guard does not read the local context *)
 
-Lemma guard_iff b Σ Γ mfix :
-  guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix.
-Proof. exact (Guard.guard_spec b Σ Γ mfix). Qed.
-
-Module GuardCorrect : GuardCorrectSig.
-  Lemma guard_core_correct `{checker_flags} : GuardCoreCorrect.
-  Proof.
-    constructor; intros;
-      match goal with h : guard _ _ _ _ |- _ => apply guard_iff in h end;
-      apply guard_iff; destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
-    - destruct (fix_obligations Σ.1 mfix) eqn:e; [|discriminate].
-      apply fix_obligations_block in e as [kn' [mdecl [idecl [hl [_ [_ hall]]]]]].
-      rw hall //. destruct H0 as [_ hlook _ _]. rw hl. now apply hlook.
-    - destruct (fix_obligations _ mfix) eqn:e; [|discriminate].
-      now rw (fix_obligations_arities _ _ _ _ _ e).
-    - assumption.
-  Qed.
-End GuardCorrect.
-
-(** ** The obligations along lookup agreement
-
-    A guarded block has the same obligations in an environment that answers
-    the lookups the same way, so the typing premise [type_Fix] asks for them
-    is about the same terms there. *)
-Lemma fix_obligation_list_agree {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
-  lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
-  guard_obligations Σ' mfix = guard_obligations Σ mfix.
+Lemma guard_local_context {cf : checker_flags} b Σ Γ Γ' mfix :
+  guard b Σ Γ mfix -> guard b Σ Γ' mfix.
 Proof.
-  rw !guard_obligations_spec. intros [_ hlook _ _] h. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
-  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
-  have e' := e.
-  apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall]]]]]].
-  have e2 : fix_obligations Σ'.1 mfix = Some l.
-  { apply hall. rw hl. now apply hlook. }
-  rw /fix_obligation_list.
-  exact (f_equal (fun o => match o with Some l => l | None => [] end) (eq_trans e2 (eq_sym e))).
-Qed.
-
-(** A block guarded in the arities environment has the same obligations once
-    the block is completed. *)
-Lemma fix_obligations_All_arities {P : fix_obligation -> Type} (Σ : global_env_ext) kn md Γ mfix :
-  guard Fix (arities_env Σ kn md) Γ mfix ->
-  All P (guard_obligations (arities_env Σ kn md) mfix) ->
-  All P (guard_obligations Σ mfix).
-Proof.
-  rw !guard_obligations_spec. intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
-  destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
-  have e2 := fix_obligations_arities _ _ _ _ _ e.
-  have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
-  have e3 : fix_obligation_list Σ mfix = l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
-  rw e3. rw e1 in hall. exact hall.
+  destruct guard_mode eqn:hm.
+  - rw !(guard_structural hm). exact id.
+  - intros _. exact (guard_none hm _ _ _ _).
 Qed.
 
 (** Two arities environments for the same name agree on every block a
@@ -179,13 +132,69 @@ Proof.
   - rw !lookup_env_arities_env //.
 Qed.
 
-Lemma fix_obligations_All_arities_swap {P : fix_obligation -> Type} (Σ : global_env_ext) kn md md'
-    Γ mfix :
+(** ** The structural guard *)
+
+Section StructuralLaws.
+Context {cf : checker_flags} (hm : guard_mode = GuardStructural).
+
+Lemma structural_core_correct : GuardCoreCorrect.
+Proof.
+  constructor; intros;
+    [| |match goal with h : guard _ _ _ _ |- _ => exact (guard_local_context _ _ _ _ _ h) end];
+    match goal with h : guard _ _ _ _ |- _ => apply (guard_structural hm) in h end;
+    apply (guard_structural hm); destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
+  - destruct (fix_obligations Σ.1 mfix) eqn:e; [|discriminate].
+    apply fix_obligations_block in e as [kn' [mdecl [idecl [hl [_ [_ hall]]]]]].
+    rw hall //. match goal with hag : lookup_agree _ _ |- _ => destruct hag as [_ hlook _ _] end.
+    rw hl. now apply hlook.
+  - destruct (fix_obligations _ mfix) eqn:e; [|discriminate].
+    now rw (fix_obligations_arities _ _ _ _ _ e).
+Qed.
+
+(** A guarded block has the same obligations in an environment that answers
+    the lookups the same way, so the typing premise [type_Fix] asks for them
+    is about the same terms there. *)
+Lemma structural_obligation_list_agree (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
+  guard_obligations Σ' mfix = guard_obligations Σ mfix.
+Proof.
+  rw !(guard_obligations_structural hm). intros [_ hlook _ _] h.
+  apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e; [|discriminate].
+  have e' := e.
+  apply fix_obligations_block in e' as [kn [mdecl [idecl [hl [_ [_ hall]]]]]].
+  have e2 : fix_obligations Σ'.1 mfix = Some l.
+  { apply hall. rw hl. now apply hlook. }
+  rw /fix_obligation_list.
+  exact (f_equal (fun o => match o with Some l => l | None => [] end) (eq_trans e2 (eq_sym e))).
+Qed.
+
+(** A block guarded in the arities environment has the same obligations once
+    the block is completed. *)
+Lemma structural_obligations_All_arities {P : fix_obligation -> Type} (Σ : global_env_ext) kn md Γ mfix :
+  guard Fix (arities_env Σ kn md) Γ mfix ->
+  All P (guard_obligations (arities_env Σ kn md) mfix) ->
+  All P (guard_obligations Σ mfix).
+Proof.
+  rw !(guard_obligations_structural hm). intros h hall.
+  apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
+  destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
+  have e2 := fix_obligations_arities _ _ _ _ _ e.
+  have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e). }
+  have e3 : fix_obligation_list Σ mfix = l.
+  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
+  rw e3. rw e1 in hall. exact hall.
+Qed.
+
+Lemma structural_obligations_All_arities_swap {P : fix_obligation -> Type} (Σ : global_env_ext)
+    kn md md' Γ mfix :
   guard Fix (arities_env Σ kn md) Γ mfix ->
   All P (guard_obligations (arities_env Σ kn md) mfix) ->
   All P (guard_obligations (arities_env Σ kn md') mfix).
 Proof.
-  rw !guard_obligations_spec. intros h hall. apply guard_iff in h. cbn [GuardDef.structural_guard] in h.
+  rw !(guard_obligations_structural hm). intros h hall.
+  apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
   destruct (fix_obligations (arities_env Σ kn md).1 mfix) as [l|] eqn:e; [|discriminate].
   have e2 := fix_obligations_arities_swap _ _ _ md' _ _ e.
   have e1 : fix_obligation_list (arities_env Σ kn md) mfix = l.
@@ -193,4 +202,63 @@ Proof.
   have e3 : fix_obligation_list (arities_env Σ kn md') mfix = l.
   { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [] end) e2). }
   rw e3. rw e1 in hall. exact hall.
+Qed.
+
+(** The structural guard rejects every block of cofixpoints. *)
+Lemma structural_cofix_guard_false Σ Γ mfix : cofix_guard Σ Γ mfix -> False.
+Proof. intros h. apply (guard_structural hm) in h. discriminate h. Qed.
+
+End StructuralLaws.
+
+(** ** No guard *)
+
+Section NoneLaws.
+Context {cf : checker_flags} (hm : guard_mode = GuardNone).
+
+Lemma none_core_correct : GuardCoreCorrect.
+Proof.
+  constructor; intros; first [exact (guard_none hm _ _ _ _) | eapply guard_local_context; eassumption].
+Qed.
+
+End NoneLaws.
+
+(** Closes a law at [GuardNone]: every guard holds, there are no obligations. *)
+Ltac none_law hm :=
+  intros; repeat match goal with |- context [guard_obligations ?Σ ?mfix] =>
+    rw (guard_obligations_none hm Σ mfix) end;
+  first [exact (guard_none hm _ _ _ _) | reflexivity | constructor].
+
+(** ** The laws, by case on the selected guard *)
+
+Module GuardCorrect : GuardCorrectSig.
+  Lemma guard_core_correct `{checker_flags} : GuardCoreCorrect.
+  Proof.
+    destruct guard_mode eqn:hm; [exact (structural_core_correct hm)|exact (none_core_correct hm)].
+  Qed.
+End GuardCorrect.
+
+Lemma fix_obligation_list_agree {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
+  lookup_agree Σ.1 Σ'.1 -> guard Fix Σ Γ mfix ->
+  guard_obligations Σ' mfix = guard_obligations Σ mfix.
+Proof.
+  destruct guard_mode eqn:hm; [exact (structural_obligation_list_agree hm Σ Σ' Γ mfix)|none_law hm].
+Qed.
+
+Lemma fix_obligations_All_arities {cf : checker_flags} {P : fix_obligation -> Type}
+    (Σ : global_env_ext) kn md Γ mfix :
+  guard Fix (arities_env Σ kn md) Γ mfix ->
+  All P (guard_obligations (arities_env Σ kn md) mfix) ->
+  All P (guard_obligations Σ mfix).
+Proof.
+  destruct guard_mode eqn:hm; [exact (structural_obligations_All_arities hm Σ kn md Γ mfix)|none_law hm].
+Qed.
+
+Lemma fix_obligations_All_arities_swap {cf : checker_flags} {P : fix_obligation -> Type}
+    (Σ : global_env_ext) kn md md' Γ mfix :
+  guard Fix (arities_env Σ kn md) Γ mfix ->
+  All P (guard_obligations (arities_env Σ kn md) mfix) ->
+  All P (guard_obligations (arities_env Σ kn md') mfix).
+Proof.
+  destruct guard_mode eqn:hm;
+    [exact (structural_obligations_All_arities_swap hm Σ kn md md' Γ mfix)|none_law hm].
 Qed.

@@ -450,8 +450,8 @@ Qed.
 (* definitions have to precede it.                                          *)
 (* ---------------------------------------------------------------------- *)
 
-(* The guard condition is the one of [PCUICGuardSpec.v], seen through the
-   signature [GuardSig]. *)
+(* The guard condition is the entry of [PCUICGuardSpec.guard_impl_of]
+   selected by the flag [guard_mode]. *)
 
 Class GuardChecker :=
 { (* guard check for both fixpoints (Fix) and cofixpoints (CoFix)  *)
@@ -461,21 +461,50 @@ Class GuardChecker :=
 }.
 
 #[global]
-Instance guard_checking : GuardChecker :=
-  {| guard := Guard.guard ; guard_obligations := Guard.obligations |}.
+Instance guard_checking {cf : checker_flags} : GuardChecker :=
+  {| guard := gi_guard (guard_impl_of guard_mode) ;
+     guard_obligations := gi_obligations (guard_impl_of guard_mode) |}.
 
-(* Keep [simpl] from unfolding the obligations to the sealed [Guard.obligations]
-   in some hypotheses and not others. *)
+(** The guard of each mode.  Proofs that need to know what the guard is go
+    through these, so that the metatheory sees the table entries only here. *)
+Lemma guard_structural {cf : checker_flags} (hm : guard_mode = GuardStructural) b Σ Γ mfix :
+  guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix.
+Proof. cbn [guard guard_checking]. rewrite hm. exact (Guard.guard_spec b Σ Γ mfix). Qed.
+
+Lemma guard_none {cf : checker_flags} (hm : guard_mode = GuardNone) b Σ Γ mfix :
+  guard b Σ Γ mfix.
+Proof. cbn [guard guard_checking]. rewrite hm. exact I. Qed.
+
+(* Keep [simpl] from unfolding the guard and the obligations to the table in
+   some hypotheses and not others. *)
+Arguments guard : simpl never.
 Arguments guard_obligations : simpl never.
 
-Definition fix_guard := guard Fix.
-Definition cofix_guard := guard CoFix.
+Definition fix_guard {cf : checker_flags} := guard Fix.
+Definition cofix_guard {cf : checker_flags} := guard CoFix.
 
-(* What the obligations of the current guard are: proofs that need them go
-   through this equation, so that replacing the guard only changes it. *)
-Lemma guard_obligations_spec (Σ : global_env_ext) mfix :
+Definition guard_dec {cf : checker_flags} b Σ Γ mfix :
+  {guard b Σ Γ mfix} + {~ guard b Σ Γ mfix} :=
+  gi_dec (guard_impl_of guard_mode) b Σ Γ mfix.
+
+(** The obligations the checker computes and validates. *)
+Definition guard_obligations_impl {cf : checker_flags} (Σ : global_env_ext) mfix :
+  list fix_obligation :=
+  gi_obligations_impl (guard_impl_of guard_mode) Σ mfix.
+
+Lemma guard_obligations_spec {cf : checker_flags} (Σ : global_env_ext) mfix :
+  guard_obligations Σ mfix = guard_obligations_impl Σ mfix.
+Proof. exact (gi_obligations_spec (guard_impl_of guard_mode) Σ mfix). Qed.
+
+Lemma guard_obligations_structural {cf : checker_flags} (hm : guard_mode = GuardStructural)
+  (Σ : global_env_ext) mfix :
   guard_obligations Σ mfix = FixShape.fix_obligation_list Σ mfix.
-Proof. exact (Guard.obligations_spec Σ mfix). Qed.
+Proof. rewrite guard_obligations_spec. unfold guard_obligations_impl. now rewrite hm. Qed.
+
+Lemma guard_obligations_none {cf : checker_flags} (hm : guard_mode = GuardNone)
+  (Σ : global_env_ext) mfix :
+  guard_obligations Σ mfix = [].
+Proof. rewrite guard_obligations_spec. unfold guard_obligations_impl. now rewrite hm. Qed.
 
 Definition destInd (t : term) :=
   match t with

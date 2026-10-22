@@ -1,0 +1,5 @@
+From MetaRocq.SafeChecker Require Import TemplateEnvCheck TemplateIndCheck TemplateDirectKernelEnvironment TemplateQuoteCheck.
+Print Assumptions check_template_environment_bounded_sound.
+Print Assumptions check_template_env_sound.
+Print Assumptions check_template_kernel_environment_sound.
+Print Assumptions checked_two_is_well_formed.
