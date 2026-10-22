@@ -677,7 +677,7 @@ declared-types LIMIT.  Lifted by the merge; all four answer `true` now (§13.2).
 open_add compares `fun y => y + fact 7` with `fun y => y + 5040` at `nat -> nat`.  After η (`vcompare`'s
 `HProd` case) the eager instance's weak head of `y + fact 7` is `add`'s fixpoint stuck on its recursive
 argument, the fresh `y`: view `Lvl 0 [FIX; App1]` on both sides.  `veqwhnf` → `vneutral` (two levels) →
-`vframes` with `K1 = FFix _ :: …`: the last clause (`ValueDriverBlock.v:693–697`) answers `None` on an
+`vframes` with `K1 = FFix _ :: …`: the last clause (`ValueDriverBlock.v:695–697`) answers `None` on an
 `FFix` frame (`vplain_frame (FFix _) = false`, FINAL.md §6's `FFix`-frame LIMIT: the type of the spine at
 the hole needs the type of `fixapp`'s own spine).  vlazy decides because lazy δ keeps `add y (fact 7)` and
 `add y 5040` folded (`Const add [App2]` both sides, same key: `vneutral` compares the arguments, `fact 7`
@@ -702,7 +702,7 @@ decline, no rejection.  All nine have the same origin:
 > vneutral Lvl 1 [App1] | Lvl 1 [App1]                     a level head (a binder entered by the comparison) with an App frame
  > vframes Lvl 1 [App1] | ty | cur | K1 | K1
   > vargs ty | cur | [x] | [y]                             vcompare dom x y = Some true, then
-  !! L.apply None on Thunk(@g | env 0) (whnf: None)        cur2 := L.apply n P cur [x]   (ValueDriverBlock.v:725)
+  !! L.apply None on Thunk(@g | env 0) (whnf: None)        cur2 := L.apply n P cur [x]   (ValueDriverBlock.v:727)
 ```
 
 `cur` is built at `ValueDriverBlock.v:574`: `L.inject P #|Γv| [] (tRel (#|Γv| - 1 - l))`.  For a level
@@ -723,7 +723,7 @@ one is ⊥ → **all nine fallbacks become `ConvAccepted`** (DirectImport 25 + 0
 function_eta 2 + 0, record_eta 1 + 0; lazy and eager): the pipeline then runs with **zero** fallbacks.
 
 Fix, **local** (driver only, no spec change): in `vneutral`'s `HLevel` case take `cur := L.head P w1`, as the
-`HFix`/`HCoFix` case already does (`ValueDriverBlock.v:604`), instead of the `inject` of a Rel (kernel:
+`HFix`/`HCoFix` case already does (`ValueDriverBlock.v:611`), instead of the `inject` of a Rel (kernel:
 `convert_stacks` never rebuilds the head from a de Bruijn index; il2 has the head value at hand).  Proof
 impact: the four sites that destruct that `inject` — `ValueDriverSoundC.v:633` (the level case's
 `holds P Γ cur (tRel …)` then comes from `head_of`/`view_holds`, ValueSpec.v:994, as `ValueDriverSoundB.v:950`
