@@ -355,7 +355,7 @@ Hypothesis HG : ILLazyInv.gtab_ok (vF P) (ILRed.f_delta (vF P)) (LazyFront.lp_F 
 
 Lemma vstep_wf w w' : TW w -> vstep P w = Some (Some w') -> TW w' /\ ILLazyInv.is_thunk w' = false.
 Proof.
-  intros Hw E. unfold vstep in E.
+  intros Hw E. rewrite vstep_eq in E; unfold vstep_rb in E.
   destruct (LazyReadback.trbw w) as [x|] eqn:Ex; [|discriminate].
   destruct (credex _ _ x) as [x'|] eqn:Ec; [|discriminate].
   destruct (is_bot (force_val (vthunkc P x'))) eqn:Eb; [discriminate|]. injection E as <-.

@@ -174,7 +174,7 @@ Qed.
 (** No projected cofixpoint at the bottom of [v]'s readback: none at its head's. *)
 Lemma vstep_head v : twf v -> vstep P v = Some None -> vstep P (vhead_val P v) = Some None.
 Proof.
-  intros Hw. unfold vstep. destruct (LazyEngineProofs.trbw_total _ _ _ _ _ v Hw) as [x Ex]. rewrite Ex.
+  intros Hw. rewrite !vstep_eq. unfold vstep_rb. destruct (LazyEngineProofs.trbw_total _ _ _ _ _ v Hw) as [x Ex]. rewrite Ex.
   destruct (credex x) eqn:Ec.
   - destruct (is_bot _); discriminate.
   - intros _. destruct (LazyReadback.trbw (vhead_val P v)) as [y|] eqn:Ey; [|reflexivity].

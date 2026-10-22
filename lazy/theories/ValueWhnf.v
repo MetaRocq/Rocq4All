@@ -138,6 +138,247 @@ Qed.
 
 End FiresTyped.
 
+(** ** B0. Can a value hold a projected cofixpoint? (WP-V7 fix 2)
+
+    [vcofix_possible Tc ng w = false] guarantees that [credex] finds
+    nothing in [w]'s readback ([vcofix_possible_none]), so [vstep] reads
+    [w] back only when the test answers [true].  The test follows the
+    positions [credex] descends, on the value itself: the scrutinee of a
+    stuck projection ([TAproj]) or match ([TAswitch]) and the recursive
+    argument of a stuck fixpoint ([TAfix], when the fixpoint's arguments
+    stop exactly at it); it answers [true] at a projection whose scrutinee
+    may have a cofixpoint-encoding atom at its head ([vhead_cofix]) and,
+    conservatively, at any value whose readback's head it cannot see
+    without the readback (a local thunk's code, a closure whose code is not
+    a λ, the remaining accumulators).  As the kernel, which sees the
+    [FCoFix] head when a [Zproj]/[ZcaseT] frame is on the stack
+    (`cClosure.ml`, [knr]), the decision is made from the value's head
+    and spine, not from a reconstructed term; a value-level weak head
+    (constructor block, λ-closure, product, fixpoint, global atom, stuck
+    application of a non-cofixpoint atom) answers [false] in O(1). *)
+
+Section CofixTest.
+Import IL ILLazyMachine.
+Variables (Tc : LazyFront.tables) (ng : nat).
+
+Definition vatom_cofix (g : nat) : bool :=
+  Nat.ltb g ng && match LazyFront.tb_atom_of Tc g with LazyFront.ACofix _ _ => true | _ => false end.
+
+(** May the head of [v]'s readback be a cofixpoint-encoding atom? *)
+Definition vhead_cofix (v : tvalue) : bool :=
+  match v with
+  | Tclos (Ilam _ _ _) _ | Tfix _ _ _ | Tblock _ _ _ _ _ | Tprod _ _ _ | Tbot => false
+  | Tthunk (Some g, _, _) _ => vatom_cofix g
+  | Taccu (TAid g) _ => vatom_cofix g
+  | Taccu (TActor _) _ | Taccu (TAproj _ _) _ | Taccu (TAswitch _ _ _ _ _ _) _ => false
+  | _ => true
+  end.
+
+(** The fixpoint's recursive argument is at position [n] (or the
+    component is missing, where [credex] answers [None]). *)
+Definition vrarg_at (mfix : list (aname * il * nat * il)) (i n : nat) : bool :=
+  match nth_error mfix i with Some d => Nat.eqb (fd_rarg d) n | None => true end.
+
+Fixpoint vcofix_possible (v : tvalue) : bool :=
+  match v with
+  | Tclos (Ilam _ _ _) _ | Tfix _ _ _ | Tblock _ _ _ _ _ | Tprod _ _ _ | Tbot => false
+  | Tthunk (Some _, _, _) _ => false
+  | Tpap (Tclos (Ilam _ _ _) _) _ _ => false
+  | Taccu a _ =>
+      match a with
+      | TAid _ | TActor _ => false
+      | TAproj _ c => vhead_cofix c || vcofix_possible c
+      | TAswitch _ _ _ c _ _ => vcofix_possible c
+      | TAfix r fp =>
+          match fp with
+          | Tfix mfix _ i => if vrarg_at mfix i 0 then vcofix_possible r else true
+          | Tpap (Tfix mfix _ i) fargs _ => if vrarg_at mfix i #|fargs| then vcofix_possible r else true
+          | _ => true
+          end
+      | _ => true
+      end
+  | _ => true
+  end.
+
+(** *** Soundness *)
+
+Lemma vcp_credex_nonfix h ts : (forall f a, h <> Iapp f a) -> (forall m i, h <> Ifix m i) ->
+  ValueCofix.credex Tc ng h = None -> ValueCofix.credex Tc ng (mkIApps h ts) = None.
+Proof.
+  intros Ha Hf Hc. induction ts as [|b ts IH] using rev_ind; [exact Hc|].
+  rewrite mkIApps_app. cbn [mkIApps ValueCofix.credex]. rewrite (ILRed.spine_mkIApps_head h ts Ha).
+  destruct h; try (rewrite IH; reflexivity). exfalso; eapply Hf; reflexivity.
+Qed.
+
+Lemma vcp_credex_fix m i l1 a l2 : (forall d, nth_error m i = Some d -> fd_rarg d = #|l1|) ->
+  ValueCofix.credex Tc ng a = None -> ValueCofix.credex Tc ng (mkIApps (Ifix m i) (l1 ++ a :: l2)) = None.
+Proof.
+  intros Hr Ha. induction l2 as [|b l2 IH] using rev_ind.
+  - rewrite mkIApps_app. cbn [mkIApps ValueCofix.credex].
+    rewrite (ILRed.spine_mkIApps_head (Ifix m i) l1 ltac:(discriminate)).
+    destruct (ILRed.fix_rel_ok m i); [|reflexivity]. destruct (nth_error m i) as [d|] eqn:E; [|reflexivity].
+    rewrite (Hr d eq_refl), Nat.eqb_refl, Ha. reflexivity.
+  - replace (l1 ++ a :: l2 ++ [b]) with ((l1 ++ a :: l2) ++ [b]) by (rewrite <- app_assoc; reflexivity).
+    rewrite mkIApps_app. cbn [mkIApps ValueCofix.credex].
+    rewrite (ILRed.spine_mkIApps_head (Ifix m i) _ ltac:(discriminate)).
+    destruct (ILRed.fix_rel_ok m i); [|reflexivity]. destruct (nth_error m i) as [d|] eqn:E; [|reflexivity].
+    rewrite (Hr d eq_refl), length_app. cbn [length].
+    replace (Nat.eqb (#|l1| + S #|l2|) #|l1|) with false by (symmetry; apply Nat.eqb_neq; lia).
+    replace (Nat.ltb #|l1| (#|l1| + S #|l2|)) with true by (symmetry; apply Nat.ltb_lt; lia).
+    rewrite IH. reflexivity.
+Qed.
+
+(** The decoding of a fixpoint value: the fixpoint, its components'
+    recursive argument positions unchanged. *)
+Lemma vcp_dsubst_fix es mfix i : exists m', ILDecode.dsubst es 0 (Ifix mfix i) = Ifix m' i /\
+  (forall d', nth_error m' i = Some d' -> exists d, nth_error mfix i = Some d /\ fd_rarg d' = fd_rarg d).
+Proof.
+  unfold ILDecode.dsubst. cbn [strip isubst]. eexists; split; [reflexivity|].
+  intros d'. rewrite !nth_error_map. destruct (nth_error mfix i) as [d|]; [|discriminate].
+  cbn [option_map]. intros E. injection E as <-. exists d. split; [reflexivity|].
+  destruct d as [[[na ty] ra] b]. reflexivity.
+Qed.
+
+Lemma vrarg_at_dsubst es mfix i n m' : vrarg_at mfix i n = true ->
+  ILDecode.dsubst es 0 (Ifix mfix i) = Ifix m' i -> forall d', nth_error m' i = Some d' -> fd_rarg d' = n.
+Proof.
+  intros Hv E d' Ed'. destruct (vcp_dsubst_fix es mfix i) as (m'' & E' & Hm). rewrite E in E'. injection E' as <-.
+  destruct (Hm d' Ed') as (d & Ed & Er). unfold vrarg_at in Hv. rewrite Ed in Hv. apply Nat.eqb_eq in Hv. congruence.
+Qed.
+
+Lemma vcp_drop_lams_lam k t : k < tnest_arity t -> exists na A b, LazyReadback.drop_lams k t = Ilam na A b.
+Proof.
+  induction k as [|k IH] in t |- *; destruct t; cbn [tnest_arity]; intros H; try lia.
+  - do 3 eexists; reflexivity.
+  - cbn [LazyReadback.drop_lams]. apply IH. lia.
+Qed.
+
+Lemma vcp_cofix_unfold_head x h args : spine x = (h, args) -> (forall g, h = Iatom g -> vatom_cofix g = false) ->
+  ValueCofix.cofix_unfold Tc ng x = None.
+Proof.
+  intros E H. unfold ValueCofix.cofix_unfold. rewrite E. destruct h; try reflexivity.
+  specialize (H _ eq_refl). unfold vatom_cofix in H. destruct (Nat.ltb n ng); [|reflexivity].
+  cbn [andb] in H. destruct (LazyFront.tb_atom_of Tc n); try reflexivity; discriminate.
+Qed.
+
+Local Ltac red_in H := cbv beta iota in H.
+
+Lemma vhead_cofix_none v x : vhead_cofix v = false -> LazyReadback.trbw v = Some x ->
+  ValueCofix.cofix_unfold Tc ng x = None.
+Proof.
+  intros Hv Ex. destruct v as [t rho|f args skip|mfix rho i|[[o p] e] th|r np bt prho fs|na vA vB|a args|];
+    cbn [vhead_cofix] in Hv; try discriminate.
+  - destruct t; try discriminate. rewrite LazyReadbackFacts.trbw_clos in Ex.
+    destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate]. injection Ex as <-. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_fix in Ex.
+    destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate]. injection Ex as <-. reflexivity.
+  - destruct o as [g|]; [|discriminate]. rewrite LazyReadbackFacts.trbw_gthunk in Ex. injection Ex as <-.
+    apply (vcp_cofix_unfold_head _ (Iatom g) []); [reflexivity|]. intros g' E; injection E as <-; exact Hv.
+  - rewrite LazyReadbackFacts.trbw_blk in Ex.
+    destruct (LazyReadback.trbws prho) as [es|]; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbws fs) as [ts|]; red_in Ex; [|discriminate]. injection Ex as <-.
+    eapply vcp_cofix_unfold_head; [apply ILRed.spine_mkIApps_head; intros ? ? ?; discriminate|]. intros ? ?; discriminate.
+  - rewrite LazyReadbackFacts.trbw_prod in Ex.
+    destruct (LazyReadback.trbw vA) as [tA|]; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbw vB) as [tB|]; red_in Ex; [|discriminate].
+    destruct tB; try discriminate. injection Ex as <-. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_accu in Ex.
+    destruct (LazyReadback.trbw_atom a) as [ta|] eqn:Ea; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbws args) as [ts|]; red_in Ex; [|discriminate]. injection Ex as <-.
+    destruct a as [g|r|c|na d A b rho|r fp|q c|ci pars pr c brs rho|c]; try discriminate.
+    + cbn [LazyReadback.trbw_atom] in Ea. injection Ea as <-.
+      eapply vcp_cofix_unfold_head; [apply ILRed.spine_mkIApps_head; intros ? ? ?; discriminate|].
+      intros g' E; injection E as <-; exact Hv.
+    + cbn [LazyReadback.trbw_atom] in Ea. injection Ea as <-.
+      eapply vcp_cofix_unfold_head; [apply ILRed.spine_mkIApps_head; intros ? ? ?; discriminate|]. intros ? ?; discriminate.
+    + cbn [LazyReadback.trbw_atom] in Ea.
+      destruct (LazyReadback.trbw c) as [tc|]; red_in Ea; [|discriminate]. injection Ea as <-.
+      eapply vcp_cofix_unfold_head; [apply ILRed.spine_mkIApps_head; intros ? ? ?; discriminate|]. intros ? ?; discriminate.
+    + rewrite LazyReadbackFacts.trbw_aswitch in Ea.
+      destruct (LazyReadback.trbw c) as [tc|]; red_in Ea; [|discriminate].
+      destruct (LazyReadback.trbws rho) as [es|]; red_in Ea; [|discriminate]. injection Ea as <-.
+      eapply vcp_cofix_unfold_head; [apply ILRed.spine_mkIApps_head; intros ? ? ?; discriminate|]. intros ? ?; discriminate.
+Qed.
+
+Fixpoint vcofix_possible_none v x {struct v} : vcofix_possible v = false -> LazyReadback.trbw v = Some x ->
+  ValueCofix.credex Tc ng x = None.
+Proof.
+  intros Hv Ex. destruct v as [t rho|f args skip|mfix rho i|[[o p] e] th|r np bt prho fs|na vA vB|a args|];
+    cbn [vcofix_possible] in Hv; try discriminate.
+  - destruct t; try discriminate. rewrite LazyReadbackFacts.trbw_clos in Ex.
+    destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate]. injection Ex as <-. reflexivity.
+  - destruct f as [t rho| | | | | | |]; try discriminate. destruct t; try discriminate.
+    rewrite LazyReadbackFacts.trbw_pap in Ex.
+    destruct (LazyReadback.trbws args) as [ts|]; red_in Ex; [|discriminate]. destruct skip; red_in Ex.
+    + rewrite LazyReadbackFacts.trbw_clos in Ex.
+      destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate]. injection Ex as <-.
+      apply vcp_credex_nonfix; [discriminate|discriminate|reflexivity].
+    + destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate].
+      destruct (Nat.ltb _ _) eqn:El.
+      * apply Nat.ltb_lt in El. destruct (vcp_drop_lams_lam _ _ El) as (na' & A' & b' & Ed). rewrite Ed in Ex.
+        injection Ex as <-. reflexivity.
+      * rewrite LazyReadbackFacts.trbw_clos in Ex.
+        destruct (LazyReadback.trbws rho) as [es'|]; red_in Ex; [|discriminate]. injection Ex as <-.
+        apply vcp_credex_nonfix; [discriminate|discriminate|reflexivity].
+  - rewrite LazyReadbackFacts.trbw_fix in Ex.
+    destruct (LazyReadback.trbws rho) as [es|]; red_in Ex; [|discriminate]. injection Ex as <-. reflexivity.
+  - destruct o as [g|]; [|discriminate]. rewrite LazyReadbackFacts.trbw_gthunk in Ex. injection Ex as <-. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_blk in Ex.
+    destruct (LazyReadback.trbws prho) as [es|]; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbws fs) as [ts|]; red_in Ex; [|discriminate]. injection Ex as <-.
+    apply vcp_credex_nonfix; [discriminate|discriminate|reflexivity].
+  - rewrite LazyReadbackFacts.trbw_prod in Ex.
+    destruct (LazyReadback.trbw vA) as [tA|]; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbw vB) as [tB|]; red_in Ex; [|discriminate].
+    destruct tB; try discriminate. injection Ex as <-. reflexivity.
+  - rewrite LazyReadbackFacts.trbw_accu in Ex.
+    destruct (LazyReadback.trbw_atom a) as [ta|] eqn:Ea; red_in Ex; [|discriminate].
+    destruct (LazyReadback.trbws args) as [ts|] eqn:Ets; red_in Ex; [|discriminate]. injection Ex as <-.
+    destruct a as [g|r|c|na d A b rho|r fp|q c|ci pars pr c brs rho|c]; try discriminate.
+    + cbn [LazyReadback.trbw_atom] in Ea. injection Ea as <-.
+      apply vcp_credex_nonfix; [discriminate|discriminate|reflexivity].
+    + cbn [LazyReadback.trbw_atom] in Ea. injection Ea as <-.
+      apply vcp_credex_nonfix; [discriminate|discriminate|reflexivity].
+    + (* stuck fixpoint: [credex] goes to the recursive argument *)
+      destruct fp as [|f fargs sk|mfix rho i| | | | |]; try discriminate.
+      * destruct f as [| |mfix rho i| | | | |]; try discriminate.
+        destruct (vrarg_at mfix i #|fargs|) eqn:Ev; [|discriminate].
+        rewrite LazyReadbackFacts.trbw_afix in Ea. red_in Ea.
+        destruct (LazyReadback.trbw r) as [tr|] eqn:Er; red_in Ea; [|discriminate].
+        rewrite LazyReadbackFacts.trbw_fix in Ea.
+        destruct (LazyReadback.trbws rho) as [es|]; red_in Ea; [|discriminate].
+        destruct (LazyReadback.trbws fargs) as [tfs|] eqn:Efs; red_in Ea; [|discriminate]. injection Ea as <-.
+        destruct (vcp_dsubst_fix es mfix i) as (m' & Em' & _). rewrite Em'.
+        change (Iapp (mkIApps (Ifix m' i) tfs) tr) with (mkIApps (mkIApps (Ifix m' i) tfs) [tr]).
+        rewrite <- mkIApps_app, <- mkIApps_app. cbn [List.app].
+        apply vcp_credex_fix; [|exact (vcofix_possible_none r tr Hv Er)].
+        rewrite (LazyReadbackFacts.trbws_length _ _ Efs). exact (vrarg_at_dsubst _ _ _ _ _ Ev Em').
+      * destruct (vrarg_at mfix i 0) eqn:Ev; [|discriminate].
+        rewrite LazyReadbackFacts.trbw_afix in Ea. red_in Ea.
+        destruct (LazyReadback.trbw r) as [tr|] eqn:Er; red_in Ea; [|discriminate].
+        rewrite LazyReadbackFacts.trbw_fix in Ea.
+        destruct (LazyReadback.trbws rho) as [es|]; red_in Ea; [|discriminate]. injection Ea as <-.
+        destruct (vcp_dsubst_fix es mfix i) as (m' & Em' & _). rewrite Em'.
+        change (mkIApps (Iapp (Ifix m' i) tr) ts) with (mkIApps (Ifix m' i) ([] ++ tr :: ts)).
+        apply vcp_credex_fix; [|exact (vcofix_possible_none r tr Hv Er)].
+        exact (vrarg_at_dsubst _ _ _ _ _ Ev Em').
+    + (* stuck projection *)
+      apply Bool.orb_false_iff in Hv as [Hh Hc].
+      cbn [LazyReadback.trbw_atom] in Ea.
+      destruct (LazyReadback.trbw c) as [tc|] eqn:Ec; red_in Ea; [|discriminate]. injection Ea as <-.
+      apply vcp_credex_nonfix; [discriminate|discriminate|].
+      cbn [ValueCofix.credex]. rewrite (vhead_cofix_none c tc Hh Ec), (vcofix_possible_none c tc Hc Ec). reflexivity.
+    + (* stuck match *)
+      rewrite LazyReadbackFacts.trbw_aswitch in Ea.
+      destruct (LazyReadback.trbw c) as [tc|] eqn:Ec; red_in Ea; [|discriminate].
+      destruct (LazyReadback.trbws rho) as [es|]; red_in Ea; [|discriminate]. injection Ea as <-.
+      apply vcp_credex_nonfix; [discriminate|discriminate|].
+      unfold ILDecode.switch_term. cbn [ValueCofix.credex]. rewrite (vcofix_possible_none c tc Hv Ec).
+      destruct (ValueCofix.frozen_ci _ _); reflexivity.
+Qed.
+
+End CofixTest.
+
 (** ** B. The loop *)
 
 Section Loop.
@@ -147,10 +388,10 @@ Import ILLazyMachine.
     as every suspension of the program). *)
 Definition vthunkc (P : vprog) (c : IL.il) : tvalue := vthunk (vp_fuel P) (vp_P P) c.
 
-(** One cofixpoint step on a forced value: [None] the forcing diverged
-    (fuel), [Some None] no projected cofixpoint at the bottom, [Some (Some
-    w')] the next forced value. *)
-Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
+(** One cofixpoint step on a forced value, by the readback: [None] the
+    forcing diverged (fuel), [Some None] no projected cofixpoint at the
+    bottom, [Some (Some w')] the next forced value. *)
+Definition vstep_rb (P : vprog) (w : tvalue) : option (option tvalue) :=
   match LazyReadback.trbw w with
   | Some x =>
       match credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) x with
@@ -159,6 +400,19 @@ Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
       end
   | None => Some None
   end.
+
+(** The step: the readback only when the value-level test
+    ([vcofix_possible], section B0) cannot rule a projected cofixpoint out
+    (WP-V7 fix 2: the readback was the whole run-phase cost). *)
+Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
+  if vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w then vstep_rb P w else Some None.
+
+Lemma vstep_eq P w : vstep P w = vstep_rb P w.
+Proof.
+  unfold vstep. destruct (vcofix_possible _ _ w) eqn:Ev; [reflexivity|].
+  unfold vstep_rb. destruct (LazyReadback.trbw w) as [x|] eqn:Ex; [|reflexivity].
+  rewrite (vcofix_possible_none _ _ w x Ev Ex). reflexivity.
+Qed.
 
 Fixpoint vloop (k : nat) (P : vprog) (w : tvalue) : option tvalue :=
   match k with
@@ -290,7 +544,7 @@ Proof.
   intros hu Hh Hnt Es. pose proof HS as (wfΣ & hInj & translated).
   destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
   pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc. destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
-  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  rewrite vstep_eq in Es; unfold vstep_rb in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
   destruct (tcredex declarations (trans u0)) eqn:Et; cbn [option_map] in Es.
   - destruct (ILLazyMachine.is_bot _); discriminate.
   - destruct (holds_unpack HS Hh0) as (_ & Hw & _).
@@ -344,7 +598,7 @@ Proof.
   intros hu Hh Es. pose proof HS as (wfΣ & hInj & translated).
   destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
   pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc.
-  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  rewrite vstep_eq in Es; unfold vstep_rb in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
   destruct (tcredex declarations (trans u0)) as [T1|] eqn:Et; cbn [option_map] in Es; [|discriminate].
   pose proof (tcredex_red1t declarations (trans_local Γ) _ _ Et) as step.
   destruct (red1t_origin wfΣ hInj translated hu0 step) as (u1 & Eu1 & r1 & hu1).

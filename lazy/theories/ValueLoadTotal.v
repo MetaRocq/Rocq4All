@@ -158,13 +158,13 @@ Proof.
     { rewrite Eu1. exact (tcredex_leaves declarations lvl _ _ _ HL Et). }
     destruct (IH u1 r1 hu1 HL1) as [h2 H2].
     exists (S (Nat.max h2 n1)). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
-    cbn [vloop]. unfold vstep. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map].
+    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map].
     assert (Ecode : LazyFront.trans_at declarations (vtbd (Pn n1) #|Γ|) lvl LazyFront.strict_policy 0 T1 = cn u1)
       by (rewrite <- Eu1; reflexivity).
     rewrite Ecode. destruct (H2 n ltac:(lia)) as [Hb Hl].
     cbv zeta. rewrite Hb. apply Hl. lia.
   - exists (S n1). intros n k w Hn Hk Hx. destruct k as [|k]; [lia|].
-    cbn [vloop]. unfold vstep. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
+    cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Hx. cbn [vp_P]. rewrite (Ec n ltac:(lia)). cbn [option_map]. discriminate.
 Qed.
 
 Lemma reds_ct {x y z} : reds_a Σ Γ x y ->

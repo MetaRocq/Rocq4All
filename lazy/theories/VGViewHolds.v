@@ -1922,7 +1922,7 @@ Proof.
   destruct (VGWhnf.held_readback HS P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
   pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc.
   destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
-  unfold VGWhnf.vstep in Es. rewrite Hx in Es. rewrite (VGWhnf.credex_canon HS P Γ u0 A Hc hu0 HL0) in Es.
+  rewrite VGWhnf.vstep_eq in Es; unfold VGWhnf.vstep_rb in Es. rewrite Hx in Es. rewrite (VGWhnf.credex_canon HS P Γ u0 A Hc hu0 HL0) in Es.
   destruct (ValueCofix.tcredex declarations (trans u0)) eqn:Et; cbn [option_map] in Es.
   - destruct (ILLazyMachine.is_bot _); discriminate.
   - destruct (holds_unpack HS Hh0) as (_ & Hw & _). rewrite (vF_on P Edelta) in Hw.

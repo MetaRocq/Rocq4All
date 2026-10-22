@@ -156,10 +156,10 @@ Import ILLazyMachine.
     as every suspension of the program). *)
 Definition vthunkc (P : vprog) (c : IL.il) : tvalue := vthunk (vF P) (vp_fuel P) (vp_P P) c.
 
-(** One cofixpoint step on a forced value: [None] the forcing diverged
-    (fuel), [Some None] no projected cofixpoint at the bottom, [Some (Some
-    w')] the next forced value. *)
-Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
+(** One cofixpoint step on a forced value, by the readback: [None] the
+    forcing diverged (fuel), [Some None] no projected cofixpoint at the
+    bottom, [Some (Some w')] the next forced value. *)
+Definition vstep_rb (P : vprog) (w : tvalue) : option (option tvalue) :=
   match LazyReadback.trbw w with
   | Some x =>
       match credex (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) x with
@@ -168,6 +168,19 @@ Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
       end
   | None => Some None
   end.
+
+(** The step: the readback only when the value-level test
+    ([vcofix_possible], section B0) cannot rule a projected cofixpoint out
+    (WP-V7 fix 2: the readback was the whole run-phase cost). *)
+Definition vstep (P : vprog) (w : tvalue) : option (option tvalue) :=
+  if ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w then vstep_rb P w else Some None.
+
+Lemma vstep_eq P w : vstep P w = vstep_rb P w.
+Proof.
+  unfold vstep. destruct (ValueWhnf.vcofix_possible _ _ w) eqn:Ev; [reflexivity|].
+  unfold vstep_rb. destruct (LazyReadback.trbw w) as [x|] eqn:Ex; [|reflexivity].
+  rewrite (ValueWhnf.vcofix_possible_none _ _ w x Ev Ex). reflexivity.
+Qed.
 
 Fixpoint vloop (k : nat) (P : vprog) (w : tvalue) : option tvalue :=
   match k with
@@ -299,7 +312,7 @@ Proof.
   intros hu Hh Hnt Es. pose proof HS as (wfΣ & hInj & translated).
   destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
   pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc. destruct (inst_at HS P Γ Hc (typing_wf_local hu)) as [FO Emr].
-  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  rewrite vstep_eq in Es; unfold vstep_rb in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
   destruct (tcredex declarations (trans u0)) eqn:Et; cbn [option_map] in Es.
   - destruct (ILLazyMachine.is_bot _); discriminate.
   - destruct (holds_unpack HS Hh0) as (_ & Hw & _).
@@ -352,7 +365,7 @@ Proof.
   intros hu Hh Es. pose proof HS as (wfΣ & hInj & translated).
   destruct (held_readback P Γ w u A hu Hh) as [(u0 & x & Hx & -> & Hh0 & c & hu0 & HL0)].
   pose proof (holds_ctx (Σ := Σ) (declarations := declarations) P Γ w u Hh) as Hc.
-  unfold vstep in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
+  rewrite vstep_eq in Es; unfold vstep_rb in Es. rewrite Hx in Es. rewrite (credex_canon P Γ u0 A Hc hu0 HL0) in Es.
   destruct (tcredex declarations (trans u0)) as [T1|] eqn:Et; cbn [option_map] in Es; [|discriminate].
   pose proof (tcredex_red1t declarations (trans_local Γ) _ _ Et) as step.
   destruct (red1t_origin wfΣ hInj translated hu0 step) as (u1 & Eu1 & r1 & hu1).

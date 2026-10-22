@@ -292,7 +292,7 @@ Proof.
   intros [|k] k' a a2 w' x Hk E Ex Hle; [discriminate|]. destruct k' as [|k']; [lia|].
   cbn [vloop] in E |- *.
   pose proof (LazyReadbackFacts.trbw_mono a a2 x Ex Hle) as Ex2.
-  assert (Es : vstep P a2 = vstep P a) by (unfold vstep; rewrite Ex, Ex2; reflexivity).
+  assert (Es : vstep P a2 = vstep P a) by (rewrite !vstep_eq; unfold vstep_rb; rewrite Ex, Ex2; reflexivity).
   rewrite Es. destruct (vstep P a) as [[a'|]|] eqn:Esa; [|injection E as <-|discriminate].
   - exists w'. split; [exact (vloop_mono k k' P a' w' ltac:(lia) E)|apply ValueUnfold.tle_refl].
   - exists a2. split; [reflexivity|exact Hle].
@@ -331,7 +331,7 @@ Proof.
   assert (Ew : vwhnfc n P a = Some a).
   { pose proof (unf_not_thunk n P a Eu) as Ht.
     assert (Ef : ILLazyMachine.force_val a = a) by (destruct a; try reflexivity; discriminate).
-    unfold vwhnfc, vwhnf', vwhnf. cbv zeta. rewrite Ef, Eb. cbn [vloop]. unfold vstep. rewrite Ex. reflexivity. }
+    unfold vwhnfc, vwhnf', vwhnf. cbv zeta. rewrite Ef, Eb. cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Ex. reflexivity. }
   rewrite Ew, Eu, Ex in E. discriminate.
 Qed.
 
