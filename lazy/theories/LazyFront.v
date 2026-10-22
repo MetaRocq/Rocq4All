@@ -271,6 +271,83 @@ Fixpoint leaves_at (lvl : nat) (Σ : E.global_declarations) {struct lvl} : nat -
       concat (map (fun df => lv d df.(B.dtype) ++ lv (#|mfix| + d) df.(B.dbody)) mfix)
   end.
 
+(** [leaves_at] with an accumulator (B2's bottleneck 2, WP-V7 fix 1):
+    the same list in the same order, [leaves_acc lvl Σ d t acc =
+    leaves_at lvl Σ d t ++ acc] ([LazyFrontFacts.leaves_acc_app]), in
+    time linear in the term ([leaves_at] copies the children's lists at
+    every node, quadratic in the depth).  The search ([closure_step],
+    [closure]) runs this one; [leaves_at] stays the specification. *)
+
+Definition ctx_leaves_acc (f : nat -> T.term -> list leaf -> list leaf) (np : nat)
+  : list (aname * option T.term) -> list leaf -> list leaf :=
+  fix go ctx acc :=
+    match ctx with
+    | [] => acc
+    | (_, Some b) :: ctx' => f (#|ctx'| + np) b (go ctx' acc)
+    | (_, None) :: ctx' => go ctx' acc
+    end.
+
+Fixpoint leaves_acc (lvl : nat) (Σ : E.global_declarations) {struct lvl}
+  : nat -> T.term -> list leaf -> list leaf :=
+  fix lv (d : nat) (t : T.term) (acc : list leaf) {struct t} : list leaf :=
+  match t with
+  | T.tRel k => if Nat.ltb k d then acc else Latom (AHyp (k - d)) :: acc
+  | T.tVar _ | T.tEvar _ _ | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => Lbad :: acc
+  | T.tSort s => Latom (ASort s) :: acc
+  | T.tCast t _ _ => lv d t acc
+  | T.tProd _ A B | T.tLambda _ A B => lv d A (lv (S d) B acc)
+  | T.tLetIn _ b A t => lv d b (lv d A (lv (S d) t acc))
+  | T.tApp f args =>
+      lv d f ((fix go (l : list T.term) : list leaf :=
+                 match l with [] => acc | a :: l' => lv d a (go l') end) args)
+  | T.tConst c u => Latom (AConst c u) :: acc
+  | T.tInd i u => Latom (AInd i u) :: acc
+  | T.tConstruct i k u => Lctor i k u :: Lind i false :: acc
+  | T.tCase ci p c brs =>
+      let cv := case_view Σ ci p brs in
+      let tail :=
+        match cv with
+        | Some ctxs =>
+            match lvl with
+            | 0 => Lbad :: acc
+            | S l => fold_right (fun ctx acc => ctx_leaves_acc (leaves_acc l Σ)
+                                   (#|p.(T.pparams)| + #|case_indices p|) ctx acc) acc ctxs
+            end
+        | None => acc
+        end in
+      let tail := (fix gob (bs : list (T.branch T.term)) : list leaf :=
+                     match bs with
+                     | [] => tail
+                     | br :: bs' => lv (#|br.(T.bcontext)| + d) br.(T.bbody) (gob bs')
+                     end) brs in
+      let tail := lv (#|p.(T.pcontext)| + d) p.(T.preturn) (lv d c tail) in
+      let tail := match p.(T.pinvert) with
+                  | Some l => (fix go (l : list T.term) : list leaf :=
+                                 match l with [] => tail | a :: l' => lv d a (go l') end) l
+                  | None => tail
+                  end in
+      Lind ci.(ci_ind) (is_frozen cv) :: Linst p.(T.puinst) (ninv p) ::
+      (fix go (l : list T.term) : list leaf :=
+         match l with [] => tail | a :: l' => lv d a (go l') end) p.(T.pparams)
+  | T.tProj p c => Lproj p :: Lind p.(proj_ind) false :: lv d c acc
+  | T.tFix mfix _ =>
+      let n := #|mfix| in
+      (fix go (l : B.mfixpoint T.term) : list leaf :=
+         match l with
+         | [] => acc
+         | df :: l' => lv d df.(B.dtype) (lv (n + d) df.(B.dbody) (go l'))
+         end) mfix
+  | T.tCoFix mfix i =>
+      let n := #|mfix| in
+      Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
+      map (fun j => Latom (ACofix (cofix_meta mfix) j)) (seq 0 n) ++
+      (fix go (l : B.mfixpoint T.term) : list leaf :=
+         match l with
+         | [] => acc
+         | df :: l' => lv d df.(B.dtype) (lv (n + d) df.(B.dbody) (go l'))
+         end) mfix
+  end.
+
 (** ** 5. The tables *)
 
 Definition dummy_ind : inductive := mkInd (MPfile [], ""%bs) 0.
@@ -528,6 +605,11 @@ Variable Σ : E.global_declarations.
 Variable Γ : E.context.
 Variable lvl : nat.
 
+(** The leaves of an atom's δ body (none without one), by the linear
+    walk. *)
+Definition body_leaves (b : option T.term) : list leaf :=
+  match b with Some v => leaves_acc lvl Σ 0 v [] | None => [] end.
+
 Definition closure_step (s : cstate) : cstate :=
   match cs_stack s with
   | [] => s
@@ -537,7 +619,7 @@ Definition closure_step (s : cstate) : cstate :=
       if aset_mem akey eqb_latom c (cs_seen s) then mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)
       else
         let b := atom_body Σ Γ c in
-        let ls := match b with Some v => leaves_at lvl Σ 0 v | None => [] end in
+        let ls := body_leaves b in
         mkcstate (aset_add akey c (cs_seen s)) (cs_out s)
                  ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
                  (fold_left st_leaf ls (cs_st s))
@@ -575,7 +657,7 @@ Fixpoint closure_iter {A} (done : A -> bool) (f : A -> A) (n : nat) (s : A) : A 
   match n with 0 => s' | S n' => closure_iter done f n' s' end.
 
 Definition closure (n : nat) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
-  let ls := leaves_at lvl Σ 0 t in
+  let ls := leaves_acc lvl Σ 0 t [] in
   let s0 := mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty) in
   if cs_done s0 then s0 else closure_iter cs_done (closure_step Σ Γ lvl) n s0.
 

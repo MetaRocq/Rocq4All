@@ -26,7 +26,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes Kernames EnvMap.
 From MetaRocq.Template Require Import Ast TemplateBasicAst.
 From IL2 Require Import IL ILRed ILMachine.
-From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans.
+From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans LazyAstLemmas.
 Import ListNotations.
 
 Module T := Ast.
@@ -305,6 +305,136 @@ Proof.
   intros H1 H2. apply (NoDup_Add (a := c) (l := l1 ++ l2)); [apply Add_app|]. split; assumption.
 Qed.
 
+(** ** [leaves_acc] is [leaves_at] with an accumulator (WP-V7 fix 1) *)
+
+Lemma fold_right_leaves {A} (F : A -> list leaf -> list leaf) (G : A -> list leaf) acc l :
+  Forall (fun a => forall acc, F a acc = G a ++ acc) l -> fold_right F acc l = concat (map G l) ++ acc.
+Proof.
+  induction 1 as [|a l Ha _ IH]; [reflexivity|]. cbn. rewrite IH, Ha, app_assoc. reflexivity.
+Qed.
+
+Lemma ctx_leaves_acc_app F G np ctx acc : (forall d t acc, F d t acc = G d t ++ acc) ->
+  ctx_leaves_acc F np ctx acc = ctx_leaves G np ctx ++ acc.
+Proof.
+  intros H. unfold ctx_leaves_acc, ctx_leaves.
+  induction ctx as [|[na [b|]] ctx IH]; cbn; [reflexivity| |exact IH].
+  rewrite IH, H, app_assoc. reflexivity.
+Qed.
+
+Section LeavesAcc.
+Variables (lvl : nat) (Σ : E.global_declarations).
+Local Notation la := (leaves_acc lvl Σ).
+
+Lemma la_app d f args acc : la d (T.tApp f args) acc = la d f (fold_right (la d) acc args).
+Proof. destruct lvl; reflexivity. Qed.
+Lemma la_fix d mfix i acc : la d (T.tFix mfix i) acc =
+  fold_right (fun df r => la d df.(B.dtype) (la (#|mfix| + d) df.(B.dbody) r)) acc mfix.
+Proof. destruct lvl; reflexivity. Qed.
+Lemma la_cofix d mfix i acc : la d (T.tCoFix mfix i) acc =
+  Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
+  map (fun j => Latom (ACofix (cofix_meta mfix) j)) (seq 0 #|mfix|) ++
+  fold_right (fun df r => la d df.(B.dtype) (la (#|mfix| + d) df.(B.dbody) r)) acc mfix.
+Proof. destruct lvl; reflexivity. Qed.
+Lemma la_case d ci p c brs acc : la d (T.tCase ci p c brs) acc =
+  let cv := case_view Σ ci p brs in
+  let tail := match cv with
+              | Some ctxs => match lvl with
+                             | 0 => Lbad :: acc
+                             | S l => fold_right (fun ctx acc => ctx_leaves_acc (leaves_acc l Σ)
+                                        (#|p.(T.pparams)| + #|case_indices p|) ctx acc) acc ctxs
+                             end
+              | None => acc
+              end in
+  let tail := fold_right (fun br r => la (#|br.(T.bcontext)| + d) br.(T.bbody) r) tail brs in
+  let tail := la (#|p.(T.pcontext)| + d) p.(T.preturn) (la d c tail) in
+  let tail := match p.(T.pinvert) with Some l => fold_right (la d) tail l | None => tail end in
+  Lind ci.(ci_ind) (is_frozen cv) :: Linst p.(T.puinst) (ninv p) :: fold_right (la d) tail p.(T.pparams).
+Proof. destruct lvl; reflexivity. Qed.
+
+Lemma lv_case_eq d ci p c brs : leaves_at lvl Σ d (T.tCase ci p c brs) =
+  Lind ci.(ci_ind) (is_frozen (case_view Σ ci p brs)) :: Linst p.(T.puinst) (ninv p) ::
+  concat (map (leaves_at lvl Σ d) p.(T.pparams)) ++
+  match p.(T.pinvert) with Some l => concat (map (leaves_at lvl Σ d) l) | None => [] end ++
+  leaves_at lvl Σ (#|p.(T.pcontext)| + d) p.(T.preturn) ++ leaves_at lvl Σ d c ++
+  concat (map (fun br => leaves_at lvl Σ (#|br.(T.bcontext)| + d) br.(T.bbody)) brs) ++
+  match case_view Σ ci p brs with
+  | Some ctxs =>
+      match lvl with
+      | 0 => [Lbad]
+      | S l => concat (map (ctx_leaves (leaves_at l Σ) (#|p.(T.pparams)| + #|case_indices p|)) ctxs)
+      end
+  | None => []
+  end.
+Proof. destruct lvl; reflexivity. Qed.
+
+End LeavesAcc.
+
+Lemma leaves_acc_app lvl : forall Σ t d acc, leaves_acc lvl Σ d t acc = leaves_at lvl Σ d t ++ acc.
+Proof.
+  induction lvl as [|l IHl]; intros Σ t; induction t using ast_ind; intros d acc.
+  all: lazymatch goal with |- leaves_acc ?L _ _ _ _ = _ =>
+       lazymatch goal with
+       | |- context [T.tApp _ _] =>
+           rewrite la_app, (fold_right_leaves _ (leaves_at L Σ d))
+             by (eapply List.Forall_impl; [|eassumption]; intros a Ha acc'; apply Ha);
+           rewrite IHt, lv_app, app_assoc; reflexivity
+       | |- context [T.tFix _ _] =>
+           rewrite la_fix, lv_fix;
+           apply (fold_right_leaves _ (fun df => leaves_at L Σ d df.(B.dtype) ++ leaves_at L Σ (#|mfix| + d) df.(B.dbody)));
+           eapply List.Forall_impl; [|eassumption]; intros df [H1 H2] acc'; rewrite H2, H1, app_assoc; reflexivity
+       | |- context [T.tCoFix _ _] =>
+           rewrite la_cofix, lv_cofix; cbn [app]; rewrite <- app_assoc; do 3 f_equal;
+           apply (fold_right_leaves _ (fun df => leaves_at L Σ d df.(B.dtype) ++ leaves_at L Σ (#|mfix| + d) df.(B.dbody)));
+           eapply List.Forall_impl; [|eassumption]; intros df [H1 H2] acc'; rewrite H2, H1, app_assoc; reflexivity
+       | |- context [T.tCase _ _ _ _] => idtac
+       | |- context [T.tRel ?n] => cbn -[Nat.ltb]; destruct (Nat.ltb n d); reflexivity
+       | _ => cbn; rewrite ?IHt1, ?IHt2, ?IHt3, ?IHt, ?app_assoc; reflexivity
+       end end.
+  all: lazymatch goal with |- leaves_acc ?L _ _ _ _ = _ => set (LL := L) end.
+  all: rewrite la_case, lv_case_eq; cbn zeta; cbn [app]; do 2 f_equal.
+  all: rewrite (fold_right_leaves _ (leaves_at LL Σ d)) by (eapply List.Forall_impl; [|eassumption]; intros a Ha acc'; apply Ha).
+  all: rewrite <- app_assoc; f_equal.
+  all: destruct (T.pinvert p) as [li|] eqn:Ei;
+    [rewrite (fold_right_leaves _ (leaves_at LL Σ d)) by (eapply List.Forall_impl; [|exact (H0 li eq_refl)]; intros a Ha acc'; apply Ha);
+     rewrite <- app_assoc; f_equal|cbn [app]].
+  all: rewrite IHt, IHt0.
+  all: rewrite (fold_right_leaves _ (fun br => leaves_at LL Σ (#|br.(T.bcontext)| + d) br.(T.bbody)))
+         by (eapply List.Forall_impl; [|eassumption]; intros a Ha acc'; apply Ha).
+  all: destruct (case_view Σ ci p brs) as [ctxs|]; subst LL; cbn [app].
+  all: try rewrite (fold_right_leaves _ (ctx_leaves (leaves_at l Σ) _))
+         by (apply Forall_forall; intros ctx _ acc'; apply ctx_leaves_acc_app; intros; apply IHl).
+  all: rewrite <- ?app_assoc; reflexivity.
+Qed.
+
+Lemma leaves_acc_nil lvl Σ d t : leaves_acc lvl Σ d t [] = leaves_at lvl Σ d t.
+Proof. rewrite leaves_acc_app. apply app_nil_r. Qed.
+
+Lemma body_leaves_eq Σ lvl b : body_leaves Σ lvl b = match b with Some v => leaves_at lvl Σ 0 v | None => [] end.
+Proof. destruct b; [apply leaves_acc_nil|reflexivity]. Qed.
+
+(** [closure_step] read with [leaves_at] (the form the proofs below use). *)
+Definition closure_step0 (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (s : cstate) : cstate :=
+  match cs_stack s with
+  | [] => s
+  | (fr, []) :: rest =>
+      mkcstate (cs_seen s) (match fr with Some ab => ab :: cs_out s | None => cs_out s end) rest (cs_st s)
+  | (fr, c :: cs) :: rest =>
+      if aset_mem akey eqb_latom c (cs_seen s) then mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)
+      else
+        let b := atom_body Σ Γ c in
+        let ls := match b with Some v => leaves_at lvl Σ 0 v | None => [] end in
+        mkcstate (aset_add akey c (cs_seen s)) (cs_out s)
+                 ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
+                 (fold_left st_leaf ls (cs_st s))
+  end.
+
+Lemma closure_step_eq Σ Γ lvl s : closure_step Σ Γ lvl s = closure_step0 Σ Γ lvl s.
+Proof.
+  unfold closure_step, closure_step0.
+  destruct (cs_stack s) as [|[fr [|c cs]] rest]; try reflexivity.
+  destruct (aset_mem akey eqb_latom c (cs_seen s)); [reflexivity|]. cbv zeta. rewrite body_leaves_eq. reflexivity.
+Qed.
+
 Section Closure.
 Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term).
 
@@ -358,7 +488,7 @@ Proof. unfold seen. cbn. rewrite (aset_mem_add akey eqb_latom eqb_latom_iff), or
 
 Lemma Inv_step_pop s fr rest : Inv s -> cs_stack s = (fr, []) :: rest -> Inv (closure_step Σ Γ lvl s).
 Proof.
-  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. rewrite closure_step_eq; unfold closure_step0. rewrite Estk.
   assert (Hp : forall x, In x (pushed (mkcstate (cs_seen s) (match fr with Some ab => ab :: cs_out s | None => cs_out s end) rest (cs_st s)))
                      <-> In x (pushed s)).
   { intros x. unfold pushed. rewrite ?Estk. cbn. destruct fr as [ab|]; cbn; rewrite !in_app_iff; cbn; tauto. }
@@ -387,7 +517,7 @@ Qed.
 Lemma Inv_step_skip s fr c cs rest : Inv s -> cs_stack s = (fr, c :: cs) :: rest ->
   aset_mem akey eqb_latom c (cs_seen s) = true -> Inv (closure_step Σ Γ lvl s).
 Proof.
-  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. rewrite closure_step_eq; unfold closure_step0. rewrite Estk.
   intros Ec. rewrite Ec.
   assert (Hp : pushed (mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)) = pushed s).
   { unfold pushed. rewrite ?Estk. reflexivity. }
@@ -403,7 +533,7 @@ Qed.
 Lemma Inv_step_push s fr c cs rest : Inv s -> cs_stack s = (fr, c :: cs) :: rest ->
   aset_mem akey eqb_latom c (cs_seen s) = false -> Inv (closure_step Σ Γ lvl s).
 Proof.
-  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. rewrite closure_step_eq; unfold closure_step0. rewrite Estk.
   intros Ec. rewrite Ec.
   remember (atom_body Σ Γ c) as b eqn:Eb.
   remember (match b with Some v => lv v | None => [] end) as ls eqn:Els.
@@ -451,7 +581,7 @@ Qed.
 Lemma Inv_step s : Inv s -> Inv (closure_step Σ Γ lvl s).
 Proof.
   intros H. destruct (cs_stack s) as [|[fr [|c cs]] rest] eqn:Estk.
-  - unfold closure_step. rewrite Estk. exact H.
+  - rewrite closure_step_eq; unfold closure_step0. rewrite Estk. exact H.
   - exact (Inv_step_pop s fr rest H Estk).
   - destruct (aset_mem akey eqb_latom c (cs_seen s)) eqn:Ec; [exact (Inv_step_skip s fr c cs rest H Estk Ec)|exact (Inv_step_push s fr c cs rest H Estk Ec)].
 Qed.
@@ -461,7 +591,7 @@ Proof. induction n as [|n IH]; [apply Inv_cs0|cbn; apply Inv_step, IH]. Qed.
 
 Lemma Inv_closure p : Inv (closure p Σ Γ lvl t).
 Proof.
-  unfold closure. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
+  unfold closure. rewrite leaves_acc_nil. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
   destruct (closure_iter_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
 Qed.
 

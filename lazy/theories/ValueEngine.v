@@ -54,7 +54,9 @@
 
     B2's bottleneck 2 (the quadratic [leaves_at]) is gone: [leaves_acc] is
     [leaves_at] with an accumulator (same list, same order:
-    [leaves_at lvl Σ d t = leaves_acc lvl Σ d t []], V3's lemma). *)
+    [leaves_acc lvl Σ d t acc = leaves_at lvl Σ d t ++ acc],
+    [LazyFrontFacts.leaves_acc_app]; the definition is [LazyFront]'s
+    since WP-V7 fix 1). *)
 
 From Stdlib Require Import List Arith PArith Bool.
 From MetaRocq.Utils Require Import utils.
@@ -73,76 +75,8 @@ Open Scope bool_scope.
 Local Notation "'let*' x ':=' a 'in' b" :=
   (match a with Some x => b | None => None end) (at level 10, x pattern, a at level 100, b at level 200).
 
-(** ** 1. [leaves_at] with an accumulator (B2 bottleneck 2) *)
-
-Definition ctx_leaves_acc (f : nat -> T.term -> list leaf -> list leaf) (np : nat)
-  : list (aname * option T.term) -> list leaf -> list leaf :=
-  fix go ctx acc :=
-    match ctx with
-    | [] => acc
-    | (_, Some b) :: ctx' => f (#|ctx'| + np) b (go ctx' acc)
-    | (_, None) :: ctx' => go ctx' acc
-    end.
-
-Fixpoint leaves_acc (lvl : nat) (Σ : E.global_declarations) {struct lvl}
-  : nat -> T.term -> list leaf -> list leaf :=
-  fix lv (d : nat) (t : T.term) (acc : list leaf) {struct t} : list leaf :=
-  match t with
-  | T.tRel k => if Nat.ltb k d then acc else Latom (AHyp (k - d)) :: acc
-  | T.tVar _ | T.tEvar _ _ | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => Lbad :: acc
-  | T.tSort s => Latom (ASort s) :: acc
-  | T.tCast t _ _ => lv d t acc
-  | T.tProd _ A B | T.tLambda _ A B => lv d A (lv (S d) B acc)
-  | T.tLetIn _ b A t => lv d b (lv d A (lv (S d) t acc))
-  | T.tApp f args =>
-      lv d f ((fix go (l : list T.term) : list leaf :=
-                 match l with [] => acc | a :: l' => lv d a (go l') end) args)
-  | T.tConst c u => Latom (AConst c u) :: acc
-  | T.tInd i u => Latom (AInd i u) :: acc
-  | T.tConstruct i k u => Lctor i k u :: Lind i false :: acc
-  | T.tCase ci p c brs =>
-      let cv := case_view Σ ci p brs in
-      let tail :=
-        match cv with
-        | Some ctxs =>
-            match lvl with
-            | 0 => Lbad :: acc
-            | S l => fold_right (fun ctx acc => ctx_leaves_acc (leaves_acc l Σ)
-                                   (#|p.(T.pparams)| + #|case_indices p|) ctx acc) acc ctxs
-            end
-        | None => acc
-        end in
-      let tail := (fix gob (bs : list (T.branch T.term)) : list leaf :=
-                     match bs with
-                     | [] => tail
-                     | br :: bs' => lv (#|br.(T.bcontext)| + d) br.(T.bbody) (gob bs')
-                     end) brs in
-      let tail := lv (#|p.(T.pcontext)| + d) p.(T.preturn) (lv d c tail) in
-      let tail := match p.(T.pinvert) with
-                  | Some l => (fix go (l : list T.term) : list leaf :=
-                                 match l with [] => tail | a :: l' => lv d a (go l') end) l
-                  | None => tail
-                  end in
-      Lind ci.(ci_ind) (is_frozen cv) :: Linst p.(T.puinst) (ninv p) ::
-      (fix go (l : list T.term) : list leaf :=
-         match l with [] => tail | a :: l' => lv d a (go l') end) p.(T.pparams)
-  | T.tProj p c => Lproj p :: Lind p.(proj_ind) false :: lv d c acc
-  | T.tFix mfix _ =>
-      let n := #|mfix| in
-      (fix go (l : B.mfixpoint T.term) : list leaf :=
-         match l with
-         | [] => acc
-         | df :: l' => lv d df.(B.dtype) (lv (n + d) df.(B.dbody) (go l'))
-         end) mfix
-  | T.tCoFix mfix i =>
-      let n := #|mfix| in
-      Latom (ACofix (cofix_meta mfix) i) :: Latom AHole ::
-      (fix go (l : B.mfixpoint T.term) : list leaf :=
-         match l with
-         | [] => acc
-         | df :: l' => lv d df.(B.dtype) (lv (n + d) df.(B.dbody) (go l'))
-         end) mfix
-  end.
+(** ** 1. [leaves_at] with an accumulator: [LazyFront.leaves_acc]
+    (moved there by WP-V7 fix 1, the verified front end uses it too). *)
 
 (** ** 2. The δ closure, extended by the declared types
 
