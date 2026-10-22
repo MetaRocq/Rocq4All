@@ -109,7 +109,7 @@ Module Import CC := CheckedConsistency.CheckedConsistency Z.
 
 Theorem checked_raw_no_forall_P_P {cf : checker_flags} (res : elaboration_resources cf) raw result :
   check_template_environment_bounded res raw = Some result ->
-  only_supportedb result.π1 -> no_axiomsb result.π1 ->
+  only_supportedb result.π1 -> safe_axiomsb result.π1 ->
   forall kn rc na s, In (kn, Ast.Env.ConstantDecl rc) raw.(Ast.Env.declarations) ->
   Sort.is_propositional s = true ->
   rc.(Ast.Env.cst_type) = Ast.tProd na (Ast.tSort s) (Ast.tRel 0) -> False.
