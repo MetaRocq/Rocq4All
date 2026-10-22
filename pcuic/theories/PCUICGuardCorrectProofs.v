@@ -20,15 +20,15 @@ Set Default Goal Selector "!".
 
 Ltac nope := try discriminate; try (intros ?; discriminate).
 
-Lemma def_shape_lookup Σ Σ' d sh :
-  def_shape Σ d = Some sh ->
-  lookup_env Σ' sh.(fs_ind).(inductive_mind) = lookup_env Σ sh.(fs_ind).(inductive_mind) ->
-  def_shape Σ' d = Some sh.
+Lemma def_shape_lk_lookup lk lk' d sh :
+  def_shape_lk lk d = Some sh ->
+  lk' sh.(fs_ind).(inductive_mind) = lk sh.(fs_ind).(inductive_mind) ->
+  def_shape_lk lk' d = Some sh.
 Proof.
-  rw /def_shape. destruct strip_prods as [[Δ T]|]; cbn [obind]; nope.
+  rw /def_shape_lk. destruct strip_prods as [[Δ T]|]; cbn [obind]; nope.
   destruct T; nope. destruct T1; nope. intros h hl.
   have hsh : fs_ind sh = ind.
-  { move: h. destruct (lookup_env Σ (inductive_mind ind)) as [[|m]|]; cbn [obind]; nope.
+  { move: h. destruct (lk (inductive_mind ind)) as [m|]; cbn [obind]; nope.
     intros e. rw /obind in e.
     repeat (match type of e with context [match ?x with _ => _ end] => destruct x end;
             try discriminate e).
@@ -37,20 +37,20 @@ Proof.
 Qed.
 
 (** A successful check looks up one block only, which has an eliminator. *)
-Lemma fix_obligations_block Σ mfix obs :
-  fix_obligations Σ mfix = Some obs ->
+Lemma fix_obligations_lk_block lk mfix obs :
+  fix_obligations_lk lk mfix = Some obs ->
   exists kn mdecl idecl,
-    lookup_env Σ kn = Some (InductiveDecl mdecl) /\
+    lk kn = Some mdecl /\
     In idecl mdecl.(ind_bodies) /\ idecl.(ind_kelim) <> None /\
-    (forall Σ', lookup_env Σ' kn = lookup_env Σ kn -> fix_obligations Σ' mfix = Some obs).
+    (forall lk', lk' kn = lk kn -> fix_obligations_lk lk' mfix = Some obs).
 Proof.
-  rw /fix_obligations. intros h.
+  rw /fix_obligations_lk. intros h.
   apply obind_Some in h as [shapes [hs h]].
   have hall := map_option_out_map_Some _ _ _ hs.
   destruct shapes as [|sh rest]; [discriminate|].
   destruct forallb eqn:hf; [|discriminate].
   destruct uniform_block eqn:hu; [|discriminate].
-  destruct (lookup_env Σ _) as [[|mdecl]|] eqn:e; try discriminate.
+  destruct (lk _) as [mdecl|] eqn:e; try discriminate.
   destruct recargs_prefix_ok eqn:hra; [|discriminate].
   exists (inductive_mind (fs_ind sh)), mdecl.
   have h' := h. apply obind_Some in h' as [obss [hobs _]].
@@ -58,15 +58,33 @@ Proof.
   move: e0. rw /def_obligations. destruct (nth_error _ _) as [idecl|] eqn:hn; cbn; [|discriminate].
   destruct (ind_kelim idecl) eqn:hk; cbn; [|discriminate]. intros _.
   exists idecl. split; [exact e|]. split; [eapply nth_error_In; exact hn|]. split; [congruence|].
-  intros Σ' hl.
+  intros lk' hl.
   have hmind : All (fun sh' => inductive_mind (fs_ind sh') = inductive_mind (fs_ind sh)) (sh :: rest).
   { constructor; [reflexivity|]. eapply forallb_All in hf. eapply All_impl; [exact hf|].
     cbn. intros x hx. move/andP: hx => [hx _]. now apply/eqb_spec. }
-  have hs' : map_option_out (map (def_shape Σ') mfix) = Some (sh :: rest).
+  have hs' : map_option_out (map (def_shape_lk lk') mfix) = Some (sh :: rest).
   { rw -(map_id (sh :: rest)). apply map_option_out_map_All2.
     eapply All2_impl; [eapply All2_All_mix_right; [exact hmind|exact hall]|].
-    cbn. intros d sh' [hd hm]. eapply def_shape_lookup; [exact hd|]. rw hm. exact hl. }
+    cbn. intros d sh' [hd hm]. eapply def_shape_lk_lookup; [exact hd|]. rw hm. exact hl. }
   rw hs' /= hf hu hl e hra //.
+Qed.
+
+Lemma lookup_ind_Some Σ kn mdecl :
+  lookup_ind Σ kn = Some mdecl <-> lookup_env Σ kn = Some (InductiveDecl mdecl).
+Proof.
+  rw /lookup_ind. destruct (lookup_env Σ kn) as [[|m]|]; split; try discriminate; congruence.
+Qed.
+
+Lemma fix_obligations_block Σ mfix obs :
+  fix_obligations Σ mfix = Some obs ->
+  exists kn mdecl idecl,
+    lookup_env Σ kn = Some (InductiveDecl mdecl) /\
+    In idecl mdecl.(ind_bodies) /\ idecl.(ind_kelim) <> None /\
+    (forall Σ', lookup_env Σ' kn = lookup_env Σ kn -> fix_obligations Σ' mfix = Some obs).
+Proof.
+  intros h. apply fix_obligations_lk_block in h as (kn & mdecl & idecl & hl & hin & hk & hall).
+  exists kn, mdecl, idecl. split; [now apply lookup_ind_Some|]. do 2 (split; [assumption|]).
+  intros Σ' e. apply hall. rw /lookup_ind e //.
 Qed.
 
 Lemma lookup_env_arities_env Σ kn md c :
