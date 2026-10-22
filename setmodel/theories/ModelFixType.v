@@ -249,30 +249,6 @@ Section CurriedDom.
       exact (pair_in_dsetn _ _ _ _ _ _ _ _ _ _ _ hs2 hx (IH _ _ _ l _ hr' ltac:(lia) hz')).
   Qed.
 
-  (** An inhabited application of a function of a type with [a] products,
-      to [a] arguments, is at values of their domains. *)
-  Lemma apps_dom_strip a t Δ T γ f l z :
-    FixShape.strip_prods a t = Some (Δ, T) -> f ∈ interp g v γ t -> #|l| = a -> z ∈ apps f l ->
-    tup l ∈ dsetn g v a t γ.
-  Proof.
-    induction a as [|a IH] in t, Δ, γ, f, l, z |- *.
-    - destruct l; [|discriminate]. intros. exact empty_in_oneS.
-    - intros h. destruct (strip_prods_S _ _ _ _ h) as (na & sA & sB & A & B & Δ' & -> & h' & _).
-      destruct l as [|x l]; [discriminate|]. intros hf hl hz. cbn in hl. cbn [apps] in hz.
-      destruct (Sort.is_propositional sB) eqn:hs.
-      + cbn [interp] in hf. rw hs in hf. have e0 := fstS (in_oneS f) (propPi_sub _ _ _ hf).
-        have hz' := transpS (fun f => z ∈ apps (app f x) l) e0 hz.
-        have hz'' := transpS (fun f => z ∈ apps f l) (app_empty x) hz'.
-        destruct (ZFinempty _ (transpS (fun X => z ∈ X) (apps_empty l) hz'')).
-      + have hr : relprods 1 (tProd na sA sB A B) by (cbn; now rw hs).
-        have e1 := curn_uncn g v 1 _ γ f hr hf. cbn [curn] in e1. rw hs in e1.
-        have hz1 := transpS (fun f => z ∈ apps (app f x) l) (sym e1) hz.
-        destruct (apps_inhabited _ _ _ hz1) as [y hy]. have hx := app_lam_dom _ _ _ _ hy.
-        rw interp_prod_rel in hf; [exact hs|].
-        have hfx := app_in_pi _ _ _ _ _ hf hx.
-        apply pair_in_dsetn; [exact hs|exact hx|]. exact (IH _ _ _ _ l _ h' hfx ltac:(lia) hz).
-  Qed.
-
   (** A curried function applied to all its arguments is the function of
       their tuple, when that is inhabited only at a tuple of the domains. *)
   Lemma apps_curn_eq n T E F l :
