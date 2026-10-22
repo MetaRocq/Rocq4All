@@ -78,8 +78,11 @@ Record vprog : Type := mkvprog' {
                (vsusp0 (LazyFront.lp_F vp_P) (LazyFront.lp_mr vp_P) vp_fuel vp_G)
 }.
 
-Notation mkvprog P0 d Γ n g := (mkvprog' P0 d Γ n g (vlink n P0) eq_refl
-  (ValueDeclCache.dc_build d P0 (vsusp0 (LazyFront.lp_F P0) (LazyFront.lp_mr P0) n (vlink n P0))) eq_refl).
+(** WP-KP review 3.1: the table is linked once ([let G]) and shared by
+    [vp_G] and the declaration cache's suspensions (one δ memo per
+    program); the [eq_refl]s hold by ζ. *)
+Notation mkvprog P0 d Γ n g := (let G := vlink n P0 in mkvprog' P0 d Γ n g G eq_refl
+  (ValueDeclCache.dc_build d P0 (vsusp0 (LazyFront.lp_F P0) (LazyFront.lp_mr P0) n G)) eq_refl).
 
 Lemma G_link_ok P (Hg : forall g, ILRed.f_delta (LazyFront.lp_F (vp_P P)) g = true ->
     IL.strip (LazyFront.lp_gcode (vp_P P) g) = LazyFront.lp_glob (vp_P P) g /\

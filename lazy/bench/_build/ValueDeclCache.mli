@@ -555,10 +555,21 @@ val dc_tel :
   E.global_declarations -> lazy_prog -> (il -> tvalue) -> E.context -> dcode
   list
 
-type dentry = { de_decl : E.global_decl option;
-                de_tel : (E.context * dcode list) option;
-                de_rec : (E.context * dcode list) option;
-                de_ty : dcode option; de_projs : dcode list }
+type dentry = { de_decl_t : E.global_decl option Thunk.Thunk.thunk;
+                de_tel_t : (E.context * dcode list) option Thunk.Thunk.thunk;
+                de_rec_t : (E.context * dcode list) option Thunk.Thunk.thunk;
+                de_ty_t : dcode option Thunk.Thunk.thunk;
+                de_projs_t : dcode list Thunk.Thunk.thunk }
+
+val de_decl : dentry -> E.global_decl option
+
+val de_tel : dentry -> (E.context * dcode list) option
+
+val de_rec : dentry -> (E.context * dcode list) option
+
+val de_ty : dentry -> dcode option
+
+val de_projs : dentry -> dcode list
 
 val de_empty : dentry
 

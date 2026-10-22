@@ -84,7 +84,7 @@ let vlookup p c =
 let vdecl_of p w =
   match vhandle p w with
   | Some h ->
-    option_map (fun d -> ((hnum h), (Obj.magic d))) (dentry_of p h).de_decl
+    option_map (fun d -> ((hnum h), (Obj.magic d))) (de_decl (dentry_of p h))
   | None -> None
 
 (** val vtele : vprog -> tvalue dref -> Env.context option **)
@@ -94,7 +94,7 @@ let vtele p = function
   (match vhandle p w with
    | Some h ->
      (match h with
-      | HdCtor _ -> option_map fst (dentry_of p h).de_tel
+      | HdCtor _ -> option_map fst (de_tel (dentry_of p h))
       | HdAtom _ -> None)
    | None -> None)
 | DInd w ->
@@ -102,14 +102,14 @@ let vtele p = function
    | Some h ->
      (match h with
       | HdCtor _ -> None
-      | HdAtom _ -> option_map fst (dentry_of p h).de_tel)
+      | HdAtom _ -> option_map fst (de_tel (dentry_of p h)))
    | None -> None)
 | DRec w ->
   (match vhandle p w with
    | Some h ->
      (match h with
       | HdCtor _ -> None
-      | HdAtom _ -> option_map fst (dentry_of p h).de_rec)
+      | HdAtom _ -> option_map fst (de_rec (dentry_of p h)))
    | None -> None)
 | _ -> None
 
@@ -129,7 +129,7 @@ let vdcode p r j =
     (match vhandle p w with
      | Some h ->
        (match h with
-        | HdCtor _ -> dcodes_at (dentry_of p h).de_tel j
+        | HdCtor _ -> dcodes_at (de_tel (dentry_of p h)) j
         | HdAtom _ -> None)
      | None -> None)
   | DInd w ->
@@ -137,14 +137,14 @@ let vdcode p r j =
      | Some h ->
        (match h with
         | HdCtor _ -> None
-        | HdAtom _ -> dcodes_at (dentry_of p h).de_tel j)
+        | HdAtom _ -> dcodes_at (de_tel (dentry_of p h)) j)
      | None -> None)
   | DRec w ->
     (match vhandle p w with
      | Some h ->
        (match h with
         | HdCtor _ -> None
-        | HdAtom _ -> dcodes_at (dentry_of p h).de_rec j)
+        | HdAtom _ -> dcodes_at (de_rec (dentry_of p h)) j)
      | None -> None)
   | DConstTy w ->
     (match vhandle p w with
@@ -153,7 +153,7 @@ let vdcode p r j =
         | HdCtor _ -> None
         | HdAtom _ ->
           ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
-             (fun _ -> (dentry_of p h).de_ty)
+             (fun _ -> de_ty (dentry_of p h))
              (fun _ -> None)
              j))
      | None -> None)
@@ -164,7 +164,7 @@ let vdcode p r j =
         | HdCtor _ -> None
         | HdAtom _ ->
           ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
-             (fun _ -> nth_error (dentry_of p h).de_projs p0)
+             (fun _ -> nth_error (de_projs (dentry_of p h)) p0)
              (fun _ -> None)
              j))
      | None -> None)

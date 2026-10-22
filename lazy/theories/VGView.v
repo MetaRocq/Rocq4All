@@ -255,7 +255,10 @@ Definition pap_dom (v : tvalue) : tvalue :=
    [Tpap] with [skip = false] (the machine's accumulator stores it with
    [skip = true] and [#|pre| = rarg], which is not [twf] as a value of its
    own); plugging re-enters it through [enter_fix]'s recursive-argument
-   test, the kernel's [zip] (run 7, packet §13). *)
+   test, the kernel's [zip] (run 7, packet §13).
+   WP-KP: [VGDecl.vhandle] follows this function's path and
+   [VGDecl.vhandle_spine] mirrors its cases one by one (every [TA*] row): a
+   change here must be mirrored there. *)
 Fixpoint vspine (v : tvalue) (acc : list (vframe tvalue)) {struct v} : vhead tvalue * list (vframe tvalue) :=
   match v with
   | Taccu a args =>
