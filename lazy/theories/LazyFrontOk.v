@@ -114,7 +114,7 @@ Definition decl_ok (Σ : E.global_declarations) (md : E.mutual_inductive_body) (
 
 Section Record.
 Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (tb : tables) (rd : readings)
-  (glob : nat -> il) (F : flags) (body : nat -> option T.term) (L : leaf -> Prop).
+  (glob : gidx -> il) (F : flags) (body : gidx -> option T.term) (L : leaf -> Prop).
 Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
 
 Definition leaf_ok (l : leaf) : Prop :=

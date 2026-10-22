@@ -139,7 +139,7 @@ Qed.
 
 (** ** 2. Arrays and indices *)
 
-Lemma get_or_of {A} (l : list A) n d : get_or (arr_of l) n d = match nth_error l n with Some x => x | None => d end.
+Lemma get_or_of {A} (l : list A) n d : get_or (arr_of l) n d = match nth_error l (gidx_to_nat n) with Some x => x | None => d end.
 Proof. unfold get_or. rewrite arr_get_of. reflexivity. Qed.
 
 Section IndexOf.
@@ -188,13 +188,13 @@ Qed.
 
 Context (key : A -> kername).
 
-Lemma find_or_in l x d : In x l -> find_or key eqa (idx_of key l) x d = index_of eqa x l.
+Lemma find_or_in l x d : In x l -> find_or key eqa (idx_of key l) x d = gidx_of_nat (index_of eqa x l).
 Proof.
   intros H. unfold find_or. rewrite (idx_find_of key eqa Heq). rewrite (proj2 (existsb_eqa_In x l) H). reflexivity.
 Qed.
 
 Lemma find_or_nth l x d d' : In x l -> get_or (arr_of l) (find_or key eqa (idx_of key l) x d) d' = x.
-Proof. intros H. rewrite find_or_in, get_or_of, index_of_nth by exact H. reflexivity. Qed.
+Proof. intros H. rewrite find_or_in, get_or_of, gidx_to_of, index_of_nth by exact H. reflexivity. Qed.
 
 Lemma find_or_notin l x d : ~ In x l -> find_or key eqa (idx_of key l) x d = d.
 Proof.
@@ -224,22 +224,22 @@ Section Tables.
 Variable Ls : lists.
 Local Abbreviation tb := (lazy_tables Ls).
 
-Lemma tb_atom_mem a : In a (l_atoms Ls) -> tb_atom tb a = index_of eqb_latom a (l_atoms Ls).
+Lemma tb_atom_mem a : In a (l_atoms Ls) -> tb_atom tb a = gidx_of_nat (index_of eqb_latom a (l_atoms Ls)).
 Proof. intros H. cbn. apply (find_or_in eqb_latom eqb_latom_iff akey). exact H. Qed.
 
-Lemma tb_atom_lt a : In a (l_atoms Ls) -> tb_atom tb a < length (l_atoms Ls).
-Proof. intros H. rewrite tb_atom_mem by exact H. apply (index_of_lt _ eqb_latom_iff), H. Qed.
+Lemma tb_atom_lt a : In a (l_atoms Ls) -> gidx_to_nat (tb_atom tb a) < length (l_atoms Ls).
+Proof. intros H. rewrite tb_atom_mem, gidx_to_of by exact H. apply (index_of_lt _ eqb_latom_iff), H. Qed.
 
-Lemma tb_atom_notmem a : ~ In a (l_atoms Ls) -> tb_atom tb a = length (l_atoms Ls).
+Lemma tb_atom_notmem a : ~ In a (l_atoms Ls) -> tb_atom tb a = gidx_of_nat (length (l_atoms Ls)).
 Proof. intros H. cbn. apply (find_or_notin eqb_latom eqb_latom_iff akey). exact H. Qed.
 
-Lemma tb_atom_of_nth g : tb_atom_of tb g = match nth_error (l_atoms Ls) g with Some a => a | None => AHole end.
+Lemma tb_atom_of_nth g : tb_atom_of tb g = match nth_error (l_atoms Ls) (gidx_to_nat g) with Some a => a | None => AHole end.
 Proof. cbn. apply get_or_of. Qed.
 
-Lemma tb_ctor_of_nth r : tb_ctor_of tb r = match nth_error (l_ctors Ls) r with Some x => x | None => (dummy_ind, 0, []) end.
+Lemma tb_ctor_of_nth r : tb_ctor_of tb r = match nth_error (l_ctors Ls) (gidx_to_nat r) with Some x => x | None => (dummy_ind, 0, []) end.
 Proof. cbn. apply get_or_of. Qed.
 
-Lemma tb_ind_of_nth k : tb_ind_of tb k = match nth_error (l_inds Ls) k with Some x => x | None => (dummy_ind, false) end.
+Lemma tb_ind_of_nth k : tb_ind_of tb k = match nth_error (l_inds Ls) (gidx_to_nat k) with Some x => x | None => (dummy_ind, false) end.
 Proof. cbn. apply get_or_of. Qed.
 
 Lemma tbl_mem_inv l : tbl_mem Ls l -> leaf_inv tb l.
@@ -786,36 +786,38 @@ Definition prog_of (Σ : E.global_declarations) (Γ : E.context) (π : policy) (
   let gcodes := arr_of (map (fun o => match o with Some c => c | None => Irel 0 end) gcl) in
   let gcode g := get_or gcodes g (Irel 0) in
   let code := trans_at Σ tb lvl π 0 t in
+  let ngi := gidx_of_nat ng in
   mklazyprog t Ls tb rd (lazy_mreadings Σ Ls rd) ng (lazy_flags body) body gcode
     (fun g => strip (gcode g)) code
-    (lazy_checks (st_bad S) (cs_done C) ng code gcl) (lindex_of Ls) eq_refl.
+    (lazy_checks (st_bad S) (cs_done C) ngi code gcl) (lindex_of Ls) eq_refl ngi eq_refl.
 
 Lemma mk_lazy_prog_eq p Σ Γ π t : mk_lazy_prog p Σ Γ π t = prog_of Σ Γ π t (closure p Σ Γ (front_level Σ) t).
 Proof. reflexivity. Qed.
 
-Fixpoint checks_go (ng g : nat) (l : list (option il)) : bool :=
+Fixpoint checks_go (ng : gidx) (g : gidx) (l : list (option il)) : bool :=
   match l with
   | [] => true
-  | None :: l' => checks_go ng (S g) l'
-  | Some c :: l' => iscoped ng 0 c && forallb (fun g' => Nat.ltb g' g) (atoms_of c) && checks_go ng (S g) l'
+  | None :: l' => checks_go ng (gidx_succ g) l'
+  | Some c :: l' => iscoped ng 0 c && forallb (fun g' => gidx_ltb g' g) (atoms_of c) && checks_go ng (gidx_succ g) l'
   end.
 
 Lemma lazy_checks_eq bad done ng code gcodes :
-  lazy_checks bad done ng code gcodes = negb bad && done && iscoped ng 0 code && checks_go ng 0 gcodes.
+  lazy_checks bad done ng code gcodes = negb bad && done && iscoped ng 0 code && checks_go ng gidx_first gcodes.
 Proof.
-  unfold lazy_checks. f_equal. generalize 0 at 2 3. induction gcodes as [|[c|] l IH]; intros g; cbn; rewrite ?IH; reflexivity.
+  unfold lazy_checks. f_equal. generalize gidx_first. induction gcodes as [|[c|] l IH]; intros g; cbn; rewrite ?IH; reflexivity.
 Qed.
 
 Lemma checks_go_nth ng l : forall g0, checks_go ng g0 l = true -> forall g c, nth_error l g = Some (Some c) ->
-  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> g' < g0 + g.
+  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> gidx_to_nat g' < gidx_to_nat g0 + g.
 Proof.
   induction l as [|[c0|] l IH]; intros g0 H g c E; cbn in H; [destruct g; discriminate|..].
   - apply andb_true_iff in H as [[H1 H2]%andb_true_iff H3]. destruct g as [|g]; cbn in E.
     + injection E as <-. split; [exact H1|]. intros g' Hg'. rewrite forallb_forall in H2.
-      specialize (H2 g' Hg'). apply Nat.ltb_lt in H2. lia.
-    + destruct (IH _ H3 g c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
+      specialize (H2 g' Hg'). rewrite gidx_ltb_spec in H2. apply Nat.ltb_lt in H2. lia.
+    + destruct (IH _ H3 g c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg').
+      rewrite gidx_to_nat_succ in B. lia.
   - destruct g as [|g]; cbn in E; [discriminate|]. destruct (IH _ H g c E) as [A B]. split; [exact A|].
-    intros g' Hg'. specialize (B g' Hg'). lia.
+    intros g' Hg'. specialize (B g' Hg'). rewrite gidx_to_nat_succ in B. lia.
 Qed.
 
 Definition is_somet {A} (o : option A) : bool := match o with Some _ => true | None => false end.
@@ -832,14 +834,14 @@ Record front_facts (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P
     mr_arity (lp_mr P) (tb_ctor (lp_tb P) i k u) = snd (ctor_shape Σ (i, k, u));
   fo_F : lp_F P = lazy_flags (lp_body P);
   fo_code : lp_code P = trans_at Σ (lp_tb P) (front_level Σ) lazy_policy 0 t;
-  fo_body : forall g, lp_body P g = if Nat.ltb g (lp_ng P) then atom_body Σ Γ (tb_atom_of (lp_tb P) g) else None;
+  fo_body : forall g, lp_body P g = if Nat.ltb (gidx_to_nat g) (lp_ng P) then atom_body Σ Γ (tb_atom_of (lp_tb P) g) else None;
   fo_gcode : forall g, lp_gcode P g =
     match lp_body P g with Some v => trans_at Σ (lp_tb P) (front_level Σ) lazy_policy 0 v | None => Irel 0 end;
   fo_glob : forall g, lp_glob P g =
     match lp_body P g with Some v => trans_at Σ (lp_tb P) (front_level Σ) strict_policy 0 v | None => Irel 0 end;
-  fo_scoped : iscoped (lp_ng P) 0 (lp_code P) = true;
+  fo_scoped : iscoped (gidx_of_nat (lp_ng P)) 0 (lp_code P) = true;
   fo_gcode_ok : forall g, f_delta (lp_F P) g = true ->
-    strip (lp_gcode P g) = lp_glob P g /\ iscoped (lp_ng P) 0 (lp_gcode P g) = true;
+    strip (lp_gcode P g) = lp_glob P g /\ iscoped (gidx_of_nat (lp_ng P)) 0 (lp_gcode P g) = true;
   fo_glob_below : glob_below (lp_F P) (lp_glob P);
   fo_nodup : NoDup (l_atoms (lp_lists P));
   (** membership: the goal's leaves and the δ bodies' leaves *)
@@ -848,12 +850,12 @@ Record front_facts (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P
     In l (leaves_at (front_level Σ) Σ 0 v) -> tbl_mem (lp_lists P) l;
   (** the tables on members *)
   fo_inv : forall l, tbl_mem (lp_lists P) l -> leaf_inv (lp_tb P) l;
-  fo_atom_lt : forall a, tbl_mem (lp_lists P) (Latom a) -> tb_atom (lp_tb P) a < lp_ng P;
-  fo_atom_of : forall g, g < lp_ng P ->
+  fo_atom_lt : forall a, tbl_mem (lp_lists P) (Latom a) -> gidx_to_nat (tb_atom (lp_tb P) a) < lp_ng P;
+  fo_atom_of : forall g, gidx_to_nat g < lp_ng P ->
     tbl_mem (lp_lists P) (Latom (tb_atom_of (lp_tb P) g)) /\ tb_atom (lp_tb P) (tb_atom_of (lp_tb P) g) = g;
   fo_delta : forall a, tbl_mem (lp_lists P) (Latom a) ->
     f_delta (lp_F P) (tb_atom (lp_tb P) a) = is_somet (atom_body Σ Γ a);
-  fo_delta_out : forall g, lp_ng P <= g -> f_delta (lp_F P) g = false;
+  fo_delta_out : forall g, lp_ng P <= gidx_to_nat g -> f_delta (lp_F P) g = false;
   fo_glob_atom : forall a v, tbl_mem (lp_lists P) (Latom a) -> atom_body Σ Γ a = Some v ->
     lp_glob P (tb_atom (lp_tb P) a) = trans_at Σ (lp_tb P) (front_level Σ) strict_policy 0 v;
   fo_ind_inj : forall i b j c, tbl_mem (lp_lists P) (Lind i b) -> tbl_mem (lp_lists P) (Lind j c) ->
@@ -894,8 +896,8 @@ Local Abbreviation ab := (clo_out C).
 Local Abbreviation Ls := (lp_lists P).
 Local Abbreviation tb := (lp_tb P).
 
-Lemma po_checks : st_bad (cs_st C) = false /\ cs_done C = true /\ iscoped (lp_ng P) 0 (lp_code P) = true /\
-  checks_go (lp_ng P) 0 (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
+Lemma po_checks : st_bad (cs_st C) = false /\ cs_done C = true /\ iscoped (gidx_of_nat (lp_ng P)) 0 (lp_code P) = true /\
+  checks_go (gidx_of_nat (lp_ng P)) gidx_first (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
 Proof.
   pose proof Hok as H. cbn [prog_of lp_ok] in H. rewrite lazy_checks_eq in H.
   apply andb_true_iff in H as [[[H1 H2]%andb_true_iff H3]%andb_true_iff H4].
@@ -907,19 +909,25 @@ Lemma po_done : cs_done C = true. Proof. apply po_checks. Qed.
 Lemma po_atoms : l_atoms Ls = map fst ab. Proof. reflexivity. Qed.
 Lemma po_ng : lp_ng P = length ab. Proof. reflexivity. Qed.
 
-Lemma po_body g : lp_body P g = match nth_error ab g with Some x => snd x | None => None end.
-Proof. cbn [prog_of lp_body]. rewrite get_or_of, nth_error_map. unfold clo_out. destruct (nth_error _ g); reflexivity. Qed.
+Lemma po_body g : lp_body P g = match nth_error ab (gidx_to_nat g) with Some x => snd x | None => None end.
+Proof.
+  cbn [prog_of lp_body]. rewrite get_or_of, nth_error_map. unfold clo_out.
+  destruct (nth_error _ (gidx_to_nat g)); reflexivity.
+Qed.
 
-Lemma po_atom_of g : tb_atom_of tb g = match nth_error ab g with Some x => fst x | None => AHole end.
-Proof. change tb with (lazy_tables Ls). rewrite tb_atom_of_nth, po_atoms, nth_error_map. destruct (nth_error ab g); reflexivity. Qed.
+Lemma po_atom_of g : tb_atom_of tb g = match nth_error ab (gidx_to_nat g) with Some x => fst x | None => AHole end.
+Proof.
+  change tb with (lazy_tables Ls). rewrite tb_atom_of_nth, po_atoms, nth_error_map.
+  destruct (nth_error ab (gidx_to_nat g)); reflexivity.
+Qed.
 
 Lemma po_gcode g : lp_gcode P g = match lp_body P g with Some v => trans_at Σ tb lvl lazy_policy 0 v | None => Irel 0 end.
 Proof.
   rewrite po_body. cbn [prog_of lp_gcode]. rewrite get_or_of, !nth_error_map. unfold clo_out.
-  destruct (nth_error _ g) as [[a [v|]]|]; reflexivity.
+  destruct (nth_error _ (gidx_to_nat g)) as [[a [v|]]|]; reflexivity.
 Qed.
 
-Lemma po_nth_body g a b : nth_error ab g = Some (a, b) -> b = atom_body Σ Γ a.
+Lemma po_nth_body (g : nat) a b : nth_error ab g = Some (a, b) -> b = atom_body Σ Γ a.
 Proof. intros E. apply (clo_body Σ Γ lvl t C HI po_done). eapply nth_error_In, E. Qed.
 
 Lemma po_mem_atom a : In a (map fst ab) -> tbl_mem Ls (Latom a).
@@ -966,13 +974,13 @@ Qed.
 Lemma po_nodup : NoDup (l_atoms Ls).
 Proof. rewrite po_atoms. apply (clo_nodup Σ Γ lvl t C HI po_done). Qed.
 
-Lemma po_atom_lt a : tbl_mem Ls (Latom a) -> tb_atom tb a < lp_ng P.
+Lemma po_atom_lt a : tbl_mem Ls (Latom a) -> gidx_to_nat (tb_atom tb a) < lp_ng P.
 Proof. intros H. change tb with (lazy_tables Ls). rewrite po_ng. rewrite <- (length_map fst ab). apply tb_atom_lt, H. Qed.
 
-Lemma po_atom_idx g a b : nth_error ab g = Some (a, b) -> tb_atom tb a = g.
+Lemma po_atom_idx (g : nat) a b : nth_error ab g = Some (a, b) -> tb_atom tb a = gidx_of_nat g.
 Proof.
   intros E. change tb with (lazy_tables Ls). rewrite tb_atom_mem.
-  - rewrite po_atoms. apply (index_of_nodup _ eqb_latom_iff); [rewrite <- po_atoms; apply po_nodup|].
+  - rewrite po_atoms. f_equal. apply (index_of_nodup _ eqb_latom_iff); [rewrite <- po_atoms; apply po_nodup|].
     rewrite nth_error_map, E. reflexivity.
   - rewrite po_atoms. apply in_map_iff. exists (a, b). split; [reflexivity|eapply nth_error_In, E].
 Qed.
@@ -980,14 +988,15 @@ Qed.
 Lemma po_body_atom a : tbl_mem Ls (Latom a) -> lp_body P (tb_atom tb a) = atom_body Σ Γ a.
 Proof.
   intros Ha. destruct (po_mem_out a Ha) as (b & Hab). apply In_nth_error in Hab as (g & Eg).
-  rewrite (po_atom_idx g a b Eg), po_body, Eg. apply (po_nth_body g a b Eg).
+  rewrite (po_atom_idx g a b Eg), po_body, gidx_to_of, Eg. apply (po_nth_body g a b Eg).
 Qed.
 
-Lemma po_body_eq g : lp_body P g = if Nat.ltb g (lp_ng P) then atom_body Σ Γ (tb_atom_of tb g) else None.
+Lemma po_body_eq g : lp_body P g = if Nat.ltb (gidx_to_nat g) (lp_ng P) then atom_body Σ Γ (tb_atom_of tb g) else None.
 Proof.
-  rewrite po_body, po_atom_of, po_ng. destruct (Nat.ltb_spec g (length ab)).
-  - destruct (nth_error ab g) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia]. apply (po_nth_body g a b E).
-  - rewrite (proj2 (nth_error_None ab g)) by lia. reflexivity.
+  rewrite po_body, po_atom_of, po_ng. destruct (Nat.ltb_spec (gidx_to_nat g) (length ab)).
+  - destruct (nth_error ab (gidx_to_nat g)) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia].
+    apply (po_nth_body _ a b E).
+  - rewrite (proj2 (nth_error_None ab (gidx_to_nat g))) by lia. reflexivity.
 Qed.
 
 Lemma po_glob g : lp_glob P g = match lp_body P g with Some v => trans_at Σ tb lvl strict_policy 0 v | None => Irel 0 end.
@@ -1000,12 +1009,13 @@ Lemma po_delta g : f_delta (lp_F P) g = is_somet (lp_body P g).
 Proof. reflexivity. Qed.
 
 Lemma po_gcode_ok g v : lp_body P g = Some v ->
-  iscoped (lp_ng P) 0 (lp_gcode P g) = true /\ forall g', In g' (atoms_of (lp_gcode P g)) -> g' < g.
+  iscoped (gidx_of_nat (lp_ng P)) 0 (lp_gcode P g) = true /\
+  forall g', In g' (atoms_of (lp_gcode P g)) -> gidx_to_nat g' < gidx_to_nat g.
 Proof.
   intros Hv. rewrite po_gcode, Hv. pose proof Hv as Hv'. rewrite po_body in Hv'.
-  destruct (nth_error ab g) as [[a b]|] eqn:E; cbn in Hv'; [subst b|discriminate].
+  destruct (nth_error ab (gidx_to_nat g)) as [[a b]|] eqn:E; cbn in Hv'; [subst b|discriminate].
   destruct po_checks as (_ & _ & _ & Hc).
-  apply (checks_go_nth _ _ 0 Hc g). rewrite nth_error_map, E. reflexivity.
+  apply (checks_go_nth _ _ gidx_first Hc (gidx_to_nat g)). rewrite nth_error_map, E. reflexivity.
 Qed.
 
 Lemma po_ctor i k u : tbl_mem Ls (Lctor i k u) ->
@@ -1014,8 +1024,8 @@ Lemma po_ctor i k u : tbl_mem Ls (Lctor i k u) ->
   mr_arity (lp_mr P) (tb_ctor tb i k u) = snd (ctor_shape Σ (i, k, u)).
 Proof.
   intros H. cbn [tbl_mem] in H.
-  assert (E : nth_error (l_ctors Ls) (tb_ctor tb i k u) = Some (i, k, u)).
-  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_ctor]. rewrite (find_or_in eq_ctor eq_ctor_iff ckey) by exact H.
+  assert (E : nth_error (l_ctors Ls) (gidx_to_nat (tb_ctor tb i k u)) = Some (i, k, u)).
+  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_ctor]. rewrite (find_or_in eq_ctor eq_ctor_iff ckey), gidx_to_of by exact H.
     apply (index_of_nth _ eq_ctor_iff), H. }
   change (lp_rd P) with (lazy_readings Ls tb). change (lp_mr P) with (lazy_mreadings Σ Ls (lazy_readings Ls tb)).
   cbn [lazy_readings lazy_mreadings cr_ind cr_c mr_shape]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
@@ -1026,8 +1036,8 @@ Lemma po_proj p : tbl_mem Ls (Lproj p) ->
   pr_npars (lp_rd P) (tb_proj tb p) = proj_npars p /\ pr_arg (lp_rd P) (tb_proj tb p) = proj_arg p.
 Proof.
   intros H. cbn [tbl_mem] in H.
-  assert (E : nth_error (l_projs Ls) (tb_proj tb p) = Some p).
-  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_proj]. rewrite (find_or_in eq_proj eq_proj_iff pkey) by exact H.
+  assert (E : nth_error (l_projs Ls) (gidx_to_nat (tb_proj tb p)) = Some p).
+  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_proj]. rewrite (find_or_in eq_proj eq_proj_iff pkey), gidx_to_of by exact H.
     apply (index_of_nth _ eq_proj_iff), H. }
   change (lp_rd P) with (lazy_readings Ls tb).
   cbn [lazy_readings pr_ind pr_npars pr_arg]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
@@ -1059,11 +1069,11 @@ Proof.
   - intros l H. change tb with (lazy_tables Ls). apply tbl_mem_inv, H.
   - apply po_atom_lt.
   - intros g Hg. rewrite po_atom_of. rewrite po_ng in Hg.
-    destruct (nth_error ab g) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia]. cbn [fst].
+    destruct (nth_error ab (gidx_to_nat g)) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia]. cbn [fst].
     split; [apply po_mem_atom, in_map_iff; exists (a, b); split; [reflexivity|eapply nth_error_In, E]|].
-    apply (po_atom_idx g a b E).
+    rewrite (po_atom_idx _ a b E). apply gidx_of_to.
   - intros a H. rewrite po_delta, po_body_atom by exact H. reflexivity.
-  - intros g Hg. rewrite po_delta, po_body_eq. destruct (Nat.ltb_spec g (lp_ng P)); [lia|reflexivity].
+  - intros g Hg. rewrite po_delta, po_body_eq. destruct (Nat.ltb_spec (gidx_to_nat g) (lp_ng P)); [lia|reflexivity].
   - intros a v Ha Hv. rewrite po_glob, po_body_atom, Hv by exact Ha. reflexivity.
   - intros i b j c Hi Hj E. change tb with (lazy_tables Ls) in E.
     pose proof (tbl_mem_inv Ls _ Hi) as Ii. pose proof (tbl_mem_inv Ls _ Hj) as Ij. cbn [leaf_inv] in Ii, Ij.

@@ -168,7 +168,7 @@ Proof. destruct lvl; reflexivity. Qed.
 End Unfold.
 
 Section Code.
-Variables (Σ : E.global_declarations) (tb : tables) (A : nat -> Prop).
+Variables (Σ : E.global_declarations) (tb : tables) (A : gidx -> Prop).
 
 (** A leaf is fine: never [Lbad], an atom whose index satisfies [A]. *)
 Definition LOK (l : leaf) : Prop := match l with Lbad => False | Latom a => A (tb_atom tb a) | _ => True end.
@@ -214,7 +214,7 @@ Proof. intros (H1 & H2 & H3). split; [rewrite iclosed_delay; exact H1|split; [re
 End Code.
 
 Section CodeOk.
-Variables (Σ : E.global_declarations) (tb : tables) (A : nat -> Prop).
+Variables (Σ : E.global_declarations) (tb : tables) (A : gidx -> Prop).
 Local Abbreviation LOK := (LOK tb A).
 Local Abbreviation CG := (CG A).
 Local Abbreviation QC := (QC Σ tb A).
@@ -692,13 +692,17 @@ End Search.
 (** ** 3. The front end answers on good input *)
 
 Lemma checks_go_intro ng l : forall g0, (forall g c, nth_error l g = Some (Some c) ->
-  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> g' < g0 + g) -> checks_go ng g0 l = true.
+  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> gidx_to_nat g' < gidx_to_nat g0 + g) ->
+  checks_go ng g0 l = true.
 Proof.
   induction l as [|[c0|] l IH]; intros g0 H; cbn; [reflexivity|..].
   - destruct (H 0 c0 eq_refl) as [H1 H2]. rewrite H1. cbn.
-    rewrite (proj2 (forallb_forall _ _)); [|intros g' Hg'; apply Nat.ltb_lt; specialize (H2 g' Hg'); lia].
-    apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
-  - apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
+    rewrite (proj2 (forallb_forall _ _));
+      [|intros g' Hg'; rewrite gidx_ltb_spec; apply Nat.ltb_lt; specialize (H2 g' Hg'); lia].
+    apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'.
+    specialize (B g' Hg'). rewrite gidx_to_nat_succ. lia.
+  - apply IH. intros g c E. destruct (H (S g) c E) as [A B]. split; [exact A|]. intros g' Hg'.
+    specialize (B g' Hg'). rewrite gidx_to_nat_succ. lia.
 Qed.
 
 Lemma index_of_firstn {X} (eqa : X -> X -> bool) (Heq : forall a b, eqa a b = true <-> a = b) x l g :
@@ -750,26 +754,27 @@ Proof.
     exact (fi_body_leaves _ _ _ _ _ HF a v Lbad (an_inR a (Some v) H1) (eq_sym Eb) H2' eq_refl).
 Qed.
 
-Lemma an_atom_lt a : In a (map fst ab) -> tb_atom tb a < lp_ng P.
+Lemma an_atom_lt a : In a (map fst ab) -> gidx_to_nat (tb_atom tb a) < lp_ng P.
 Proof. intros H. change tb with (lazy_tables Ls). change (lp_ng P) with #|ab|. rewrite <- (length_map fst ab). apply tb_atom_lt, H. Qed.
 
 Lemma an_LOK_ng v (Hm : forall a, In (Latom a) (leaves_at lvl Σ 0 v) -> In a (map fst ab)) :
-  (forall l, In l (leaves_at lvl Σ 0 v) -> l <> Lbad) -> Forall (LOK tb (fun g => g < lp_ng P)) (leaves_at lvl Σ 0 v).
+  (forall l, In l (leaves_at lvl Σ 0 v) -> l <> Lbad) -> Forall (LOK tb (fun g => gidx_to_nat g < lp_ng P)) (leaves_at lvl Σ 0 v).
 Proof.
   intros Hb. apply Forall_forall. intros l Hl. destruct l; cbn; auto; [apply an_atom_lt, Hm, Hl|exact (Hb _ Hl eq_refl)].
 Qed.
 
-Lemma an_code : iscoped (lp_ng P) 0 (lp_code P) = true.
+Lemma an_code : iscoped (gidx_of_nat (lp_ng P)) 0 (lp_code P) = true.
 Proof.
-  assert (H : Forall (LOK tb (fun g => g < lp_ng P)) (leaves_at lvl Σ 0 t)).
+  assert (H : Forall (LOK tb (fun g => gidx_to_nat g < lp_ng P)) (leaves_at lvl Σ 0 t)).
   { apply an_LOK_ng; [|apply (fi_goal_leaves _ _ _ _ _ HF)].
     intros a Ha. apply (clo_root Σ Γ lvl t C HI Hdone). apply leaf_kids_in, Ha. }
-  destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy t 0 H (fi_goal_fix _ _ _ _ _ HF)) as (A1 & A2 & A3).
+  destruct (code_ok Σ tb (fun g => gidx_to_nat g < lp_ng P) lvl lazy_policy t 0 H (fi_goal_fix _ _ _ _ _ HF)) as (A1 & A2 & A3).
   change (lp_code P) with (trans_at Σ tb lvl lazy_policy 0 t). unfold iscoped. rewrite A1, A2. cbn.
-  apply forallb_forall. intros g Hg. apply Nat.ltb_lt, A3, Hg.
+  apply forallb_forall. intros g Hg. rewrite gidx_ltb_of_nat. apply Nat.ltb_lt, A3, Hg.
 Qed.
 
-Lemma an_checks : checks_go (lp_ng P) 0 (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
+Lemma an_checks : checks_go (gidx_of_nat (lp_ng P)) gidx_first
+  (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
 Proof.
   apply checks_go_intro. intros g c E. rewrite nth_error_map in E.
   destruct (nth_error ab g) as [[a [v|]]|] eqn:Eg; cbn in E; try discriminate. injection E as <-.
@@ -782,9 +787,9 @@ Proof.
   assert (Hm : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> In c (map fst ab)).
   { intros c Hc. apply (clo_kids Σ Γ lvl t C HI Hdone a (Some v) c Hin). apply (body_kids_in Σ Γ lvl a v c (eq_sym Eb) Hc). }
   split.
-  - destruct (code_ok Σ tb (fun g => g < lp_ng P) lvl lazy_policy v 0 (an_LOK_ng v Hm Hb) Hf) as (A1 & A2 & A3).
+  - destruct (code_ok Σ tb (fun g => gidx_to_nat g < lp_ng P) lvl lazy_policy v 0 (an_LOK_ng v Hm Hb) Hf) as (A1 & A2 & A3).
     unfold iscoped. apply andb_true_iff; split; [apply andb_true_iff; split; [exact A1|exact A2]|].
-    apply forallb_forall. intros g' Hg'. apply Nat.ltb_lt, A3, Hg'.
+    apply forallb_forall. intros g' Hg'. rewrite gidx_ltb_of_nat. apply Nat.ltb_lt, A3, Hg'.
   - (* the post-order *)
     assert (Hdec : ab = firstn g ab ++ (a, Some v) :: skipn (S g) ab).
     { rewrite <- (firstn_skipn g ab) at 1. f_equal.
@@ -793,21 +798,21 @@ Proof.
       - apply IH, E. }
     assert (Hout : cs_out C = List.rev (skipn (S g) ab) ++ (a, Some v) :: List.rev (firstn g ab)).
     { unfold clo_out in Hdec. rewrite <- (rev_involutive (cs_out C)), Hdec, rev_app_distr. cbn. rewrite <- app_assoc. reflexivity. }
-    assert (Hkid : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> tb_atom tb c < g).
+    assert (Hkid : forall c, In (Latom c) (leaves_at lvl Σ 0 v) -> gidx_to_nat (tb_atom tb c) < g).
     { intros c Hc. pose proof (j_sorted _ _ _ _ _ _ _ H2 _ _ _ _ Hout c (body_kids_in Σ Γ lvl a v c (eq_sym Eb) Hc)) as Hp.
       rewrite map_rev, <- in_rev in Hp.
-      change tb with (lazy_tables Ls). rewrite tb_atom_mem by (apply Hm, Hc). change (l_atoms Ls) with (map fst ab).
+      change tb with (lazy_tables Ls). rewrite tb_atom_mem, gidx_to_of by (apply Hm, Hc). change (l_atoms Ls) with (map fst ab).
       apply (index_of_firstn _ eqb_latom_iff). rewrite firstn_map. exact Hp. }
-    assert (HL : Forall (LOK tb (fun g' => g' < g)) (leaves_at lvl Σ 0 v)).
+    assert (HL : Forall (LOK tb (fun g' => gidx_to_nat g' < g)) (leaves_at lvl Σ 0 v)).
     { apply Forall_forall. intros l Hl. destruct l; cbn; auto; [apply Hkid, Hl|exact (Hb _ Hl eq_refl)]. }
-    destruct (code_ok Σ tb (fun g' => g' < g) lvl lazy_policy v 0 HL Hf) as (_ & _ & A3).
-    intros g' Hg'. specialize (A3 g' Hg'). cbn beta in A3. lia.
+    destruct (code_ok Σ tb (fun g' => gidx_to_nat g' < g) lvl lazy_policy v 0 HL Hf) as (_ & _ & A3).
+    intros g' Hg'. specialize (A3 g' Hg'). cbn beta in A3. rewrite gidx_to_nat_first. lia.
 Qed.
 
 Lemma an_ok : lp_ok P = true.
 Proof.
   cbn [prog_of lp_ok]. rewrite lazy_checks_eq. rewrite an_nobad, Hdone.
-  change (iscoped _ 0 (trans_at Σ _ _ lazy_policy 0 t)) with (iscoped (lp_ng P) 0 (lp_code P)). rewrite an_code.
+  change (iscoped _ 0 (trans_at Σ _ _ lazy_policy 0 t)) with (iscoped (gidx_of_nat (lp_ng P)) 0 (lp_code P)). rewrite an_code.
   cbn. exact an_checks.
 Qed.
 

@@ -5,12 +5,14 @@
     definitions and lemmas, with il2's [TransSyntax] import replaced by
     the one function it took from there ([index_of]).
 
-    - [arr]: a nat-indexed array built from a list (a [PositiveMap] trie
-      keyed by [Pos.of_succ_nat]); [arr_get (arr_of l) n = nth_error l n]
-      ([arr_get_of]), O(log n) per access.
+    - [arr]: a [gidx]-indexed array built from a list (a [PositiveMap]
+      trie keyed by the index itself; WP-GIDX: until then [nat] keys
+      through [Pos.of_succ_nat], O(n) per access);
+      [arr_get (arr_of l) g = nth_error l (gidx_to_nat g)] ([arr_get_of]),
+      O(log g) per access.
     - [index]: the inverse of a list, a map keyed by the ident of a
       kername hint ([IdentMap], an AVL tree; WP-KP item 1a, below) of
-      buckets [(x, i)] in list order; [idx_find] returns
+      buckets [(x, i)] in list order ([i : gidx]); [idx_find] returns
       the position of the first occurrence ([idx_find_of]).  The key is a
       hint (any function to [kername]): a collision only lengthens a
       bucket, the bucket is searched with the full equality.
@@ -22,6 +24,7 @@
 From Stdlib Require Import List Arith Lia PArith FMapPositive.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import Kernames.
+From IL2 Require Import GIdx.
 Import ListNotations.
 
 Set Default Goal Selector "!".
@@ -58,37 +61,44 @@ Fixpoint index_of {A} (eq : A -> A -> bool) (x : A) (l : list A) : nat :=
 
 Definition arr (A : Type) : Type := PositiveMap.t A.
 
-Fixpoint arr_fill {A} (m : arr A) (i : nat) (l : list A) : arr A :=
+Fixpoint arr_fill {A} (m : arr A) (i : gidx) (l : list A) : arr A :=
   match l with
   | [] => m
-  | x :: l' => arr_fill (PositiveMap.add (Pos.of_succ_nat i) x m) (S i) l'
+  | x :: l' => arr_fill (PositiveMap.add i x m) (gidx_succ i) l'
   end.
 
-Definition arr_of {A} (l : list A) : arr A := arr_fill (PositiveMap.empty A) 0 l.
+Definition arr_of {A} (l : list A) : arr A := arr_fill (PositiveMap.empty A) gidx_first l.
 
-Definition arr_get {A} (a : arr A) (n : nat) : option A := PositiveMap.find (Pos.of_succ_nat n) a.
+Definition arr_get {A} (a : arr A) (g : gidx) : option A := PositiveMap.find g a.
 
 Lemma arr_get_fill {A} : forall (l : list A) m i n,
-  arr_get (arr_fill m i l) n = if (i <=? n) && (n <? i + length l) then nth_error l (n - i) else arr_get m n.
+  arr_get (arr_fill m i l) n =
+  if (gidx_to_nat i <=? gidx_to_nat n) && (gidx_to_nat n <? gidx_to_nat i + length l)
+  then nth_error l (gidx_to_nat n - gidx_to_nat i) else arr_get m n.
 Proof.
   induction l as [|x l IH]; intros m i n; cbn [arr_fill length].
-  - destruct (i <=? n) eqn:E1, (n <? i + 0) eqn:E2; cbn; try reflexivity.
+  - destruct (gidx_to_nat i <=? gidx_to_nat n) eqn:E1, (gidx_to_nat n <? gidx_to_nat i + 0) eqn:E2;
+      cbn; try reflexivity.
     apply Nat.leb_le in E1. apply Nat.ltb_lt in E2. lia.
-  - rewrite IH. unfold arr_get. destruct (Nat.eq_dec n i) as [->|Hne].
-    + rewrite PositiveMap.gss. replace (S i <=? i) with false by (symmetry; apply Nat.leb_gt; lia).
-      replace (i <=? i) with true by (symmetry; apply Nat.leb_le; lia).
-      replace (i <? i + S (length l)) with true by (symmetry; apply Nat.ltb_lt; lia).
+  - rewrite IH, gidx_to_nat_succ. unfold arr_get.
+    destruct (Nat.eq_dec (gidx_to_nat n) (gidx_to_nat i)) as [E|Hne].
+    + apply gidx_to_nat_inj in E. subst n. rewrite PositiveMap.gss.
+      replace (S (gidx_to_nat i) <=? gidx_to_nat i) with false by (symmetry; apply Nat.leb_gt; lia).
+      replace (gidx_to_nat i <=? gidx_to_nat i) with true by (symmetry; apply Nat.leb_le; lia).
+      replace (gidx_to_nat i <? gidx_to_nat i + S (length l)) with true by (symmetry; apply Nat.ltb_lt; lia).
       rewrite Nat.sub_diag. reflexivity.
-    + rewrite PositiveMap.gso by (intros E; apply SuccNat2Pos.inj in E; lia).
-      destruct (Nat.leb_spec (S i) n), (Nat.ltb_spec n (S i + length l)), (Nat.leb_spec i n),
-               (Nat.ltb_spec n (i + S (length l))); cbn; try lia; try reflexivity.
-      replace (n - i) with (S (n - S i)) by lia. reflexivity.
+    + rewrite PositiveMap.gso by (intros E; subst n; apply Hne; reflexivity).
+      destruct (Nat.leb_spec (S (gidx_to_nat i)) (gidx_to_nat n)),
+               (Nat.ltb_spec (gidx_to_nat n) (S (gidx_to_nat i) + length l)),
+               (Nat.leb_spec (gidx_to_nat i) (gidx_to_nat n)),
+               (Nat.ltb_spec (gidx_to_nat n) (gidx_to_nat i + S (length l))); cbn; try lia; try reflexivity.
+      replace (gidx_to_nat n - gidx_to_nat i) with (S (gidx_to_nat n - S (gidx_to_nat i))) by lia. reflexivity.
 Qed.
 
-Lemma arr_get_of {A} : forall (l : list A) n, arr_get (arr_of l) n = nth_error l n.
+Lemma arr_get_of {A} : forall (l : list A) g, arr_get (arr_of l) g = nth_error l (gidx_to_nat g).
 Proof.
-  intros l n. unfold arr_of. rewrite arr_get_fill. rewrite Nat.sub_0_r.
-  destruct (Nat.ltb_spec n (0 + length l)); cbn.
+  intros l n. unfold arr_of. rewrite arr_get_fill. rewrite gidx_to_nat_first, Nat.sub_0_r.
+  destruct (Nat.ltb_spec (gidx_to_nat n) (0 + length l)); cbn.
   - reflexivity.
   - unfold arr_get. rewrite PositiveMap.gempty. symmetry. apply nth_error_None. lia.
 Qed.
@@ -98,31 +108,31 @@ Qed.
 Section Index.
 Context {A : Type} (key : A -> kername) (eqa : A -> A -> bool) (Heq : forall a b, eqa a b = true <-> a = b).
 
-Definition index : Type := IdentMap.t (list (A * nat)).
+Definition index : Type := IdentMap.t (list (A * gidx)).
 
 Definition idx_empty : index := IdentMap.empty _.
 
-Definition bucket (m : index) (k : ident) : list (A * nat) :=
+Definition bucket (m : index) (k : ident) : list (A * gidx) :=
   match IdentMap.find k m with Some b => b | None => [] end.
 
-Fixpoint idx_fill (m : index) (i : nat) (l : list A) : index :=
+Fixpoint idx_fill (m : index) (i : gidx) (l : list A) : index :=
   match l with
   | [] => m
-  | x :: l' => let k := snd (key x) in idx_fill (IdentMap.add k (bucket m k ++ [(x, i)]) m) (S i) l'
+  | x :: l' => let k := snd (key x) in idx_fill (IdentMap.add k (bucket m k ++ [(x, i)]) m) (gidx_succ i) l'
   end.
 
-Definition idx_of (l : list A) : index := idx_fill idx_empty 0 l.
+Definition idx_of (l : list A) : index := idx_fill idx_empty gidx_first l.
 
-Fixpoint bfind (x : A) (b : list (A * nat)) : option nat :=
+Fixpoint bfind (x : A) (b : list (A * gidx)) : option gidx :=
   match b with
   | [] => None
   | (y, i) :: b' => if eqa x y then Some i else bfind x b'
   end.
 
-Definition idx_find (m : index) (x : A) : option nat := bfind x (bucket m (snd (key x))).
+Definition idx_find (m : index) (x : A) : option gidx := bfind x (bucket m (snd (key x))).
 
-Fixpoint enum (i : nat) (l : list A) : list (A * nat) :=
-  match l with [] => [] | x :: l' => (x, i) :: enum (S i) l' end.
+Fixpoint enum (i : gidx) (l : list A) : list (A * gidx) :=
+  match l with [] => [] | x :: l' => (x, i) :: enum (gidx_succ i) l' end.
 
 Lemma bucket_add : forall m k k' b, bucket (IdentMap.add k' b m) k = if eqb k k' then b else bucket m k.
 Proof.
@@ -153,17 +163,20 @@ Proof.
 Qed.
 
 Lemma bfind_enum : forall x l i, bfind x (enum i l) =
-  if existsb (eqa x) l then Some (i + index_of eqa x l) else None.
+  if existsb (eqa x) l then Some (gidx_of_nat (gidx_to_nat i + index_of eqa x l)) else None.
 Proof.
   intros x l. induction l as [|y l IH]; intros i; cbn; [reflexivity|].
-  destruct (eqa x y); cbn; [f_equal; lia|]. rewrite IH. destruct (existsb (eqa x) l); [f_equal; lia|reflexivity].
+  destruct (eqa x y); cbn.
+  - rewrite Nat.add_0_r, gidx_of_to. reflexivity.
+  - rewrite IH, gidx_to_nat_succ. destruct (existsb (eqa x) l); [|reflexivity].
+    do 2 f_equal. lia.
 Qed.
 
 Lemma idx_find_of : forall l x, idx_find (idx_of l) x =
-  if existsb (eqa x) l then Some (index_of eqa x l) else None.
+  if existsb (eqa x) l then Some (gidx_of_nat (index_of eqa x l)) else None.
 Proof.
   intros l x. unfold idx_find, idx_of. rewrite bucket_fill.
-  change (bucket idx_empty (snd (key x))) with (@nil (A * nat)). cbn [app]. rewrite bfind_filter, bfind_enum by reflexivity. reflexivity.
+  change (bucket idx_empty (snd (key x))) with (@nil (A * gidx)). cbn [app]. rewrite bfind_filter, bfind_enum by reflexivity. reflexivity.
 Qed.
 
 (** Sets of the same shape. *)

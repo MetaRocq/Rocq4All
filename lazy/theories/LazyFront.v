@@ -381,16 +381,16 @@ Definition dummy_ind : inductive := mkInd (MPfile [], ""%bs) 0.
 Definition dummy_proj : projection := mkProjection dummy_ind 0 0.
 
 Record tables : Type := mktables {
-  tb_atom : latom -> nat;
-  tb_ctor : inductive -> nat -> Instance.t -> nat;
-  tb_ind  : inductive -> bool -> nat;            (** [true]: the frozen alias *)
-  tb_inst : Instance.t -> option nat -> nat;
-  tb_proj : projection -> nat;
-  tb_atom_of : nat -> latom;                     (** the entries *)
-  tb_ctor_of : nat -> inductive * nat * Instance.t;
-  tb_ind_of  : nat -> inductive * bool;
-  tb_inst_of : nat -> Instance.t * option nat;
-  tb_proj_of : nat -> projection
+  tb_atom : latom -> gidx;                       (** WP-GIDX: binary indices *)
+  tb_ctor : inductive -> nat -> Instance.t -> gidx;
+  tb_ind  : inductive -> bool -> gidx;           (** [true]: the frozen alias *)
+  tb_inst : Instance.t -> option nat -> gidx;
+  tb_proj : projection -> gidx;
+  tb_atom_of : gidx -> latom;                    (** the entries *)
+  tb_ctor_of : gidx -> inductive * nat * Instance.t;
+  tb_ind_of  : gidx -> inductive * bool;
+  tb_inst_of : gidx -> Instance.t * option nat;
+  tb_proj_of : gidx -> projection
 }.
 
 Definition ckey (x : inductive * nat * Instance.t) : kername := let '(i, _, _) := x in inductive_mind i.
@@ -487,26 +487,28 @@ Definition lindex_of (Ls : lists) : lindex :=
 Definition ix_has {A} (key : A -> kername) (eqa : A -> A -> bool) (m : index A) (x : A) : bool :=
   match idx_find key eqa m x with Some _ => true | None => false end.
 
-Definition find_or {A} (key : A -> kername) (eqa : A -> A -> bool) (m : index A) (x : A) (d : nat) : nat :=
+Definition find_or {A} (key : A -> kername) (eqa : A -> A -> bool) (m : index A) (x : A) (d : gidx) : gidx :=
   match idx_find key eqa m x with Some i => i | None => d end.
 
-Definition get_or {A} (a : arr A) (n : nat) (d : A) : A :=
+Definition get_or {A} (a : arr A) (n : gidx) (d : A) : A :=
   match arr_get a n with Some x => x | None => d end.
 
-(** An atom off the table is sent to [length l_atoms] (then [iscoped]
-    fails); the other kinds to [0], as il2's [lazy_tables]. *)
+(** An atom off the table is sent to [gidx_of_nat (length l_atoms)] (then
+    [iscoped] fails); the other kinds to [gidx_first], as il2's
+    [lazy_tables] (to [0]).  The only [nat] to [gidx] conversion of the
+    tables: once per load. *)
 Definition lazy_tables (Ls : lists) : tables :=
-  let n := length (l_atoms Ls) in
+  let n := gidx_of_nat (length (l_atoms Ls)) in
   let ia := idx_of akey (l_atoms Ls) in let aa := arr_of (l_atoms Ls) in
   let ic := idx_of ckey (l_ctors Ls) in let ac := arr_of (l_ctors Ls) in
   let ii := idx_of ikey (l_inds Ls) in let ai := arr_of (l_inds Ls) in
   let iu := idx_of ukey (l_insts Ls) in let au := arr_of (l_insts Ls) in
   let ip := idx_of pkey (l_projs Ls) in let ap := arr_of (l_projs Ls) in
   mktables (fun a => find_or akey eqb_latom ia a n)
-           (fun i k u => find_or ckey eq_ctor ic (i, k, u) 0)
-           (fun i b => find_or ikey eq_ind ii (i, b) 0)
-           (fun u o => find_or ukey eq_inst iu (u, o) 0)
-           (fun p => find_or pkey eq_proj ip p 0)
+           (fun i k u => find_or ckey eq_ctor ic (i, k, u) gidx_first)
+           (fun i b => find_or ikey eq_ind ii (i, b) gidx_first)
+           (fun u o => find_or ukey eq_inst iu (u, o) gidx_first)
+           (fun p => find_or pkey eq_proj ip p gidx_first)
            (fun g => get_or aa g AHole)
            (fun r => get_or ac r (dummy_ind, 0, []))
            (fun k => get_or ai k (dummy_ind, false))
@@ -518,11 +520,11 @@ Definition lazy_tables (Ls : lists) : tables :=
 Definition lazy_readings (Ls : lists) (tb : tables) : readings :=
   let ci := arr_of (map (fun x => let '(i, k, _) := x in (tb_ind tb i false, k)) (l_ctors Ls)) in
   let pi := arr_of (map (fun p => (tb_ind tb (proj_ind p) false, proj_npars p, proj_arg p)) (l_projs Ls)) in
-  mkreadings (fun r => fst (get_or ci r (0, 0)))
-             (fun r => snd (get_or ci r (0, 0)))
-             (fun q => fst (fst (get_or pi q (0, 0, 0))))
-             (fun q => snd (fst (get_or pi q (0, 0, 0))))
-             (fun q => snd (get_or pi q (0, 0, 0))).
+  mkreadings (fun r => fst (get_or ci r (gidx_first, 0)))
+             (fun r => snd (get_or ci r (gidx_first, 0)))
+             (fun q => fst (fst (get_or pi q (gidx_first, 0, 0))))
+             (fun q => snd (fst (get_or pi q (gidx_first, 0, 0))))
+             (fun q => snd (get_or pi q (gidx_first, 0, 0))).
 
 (** The machine's readings: a constructor's parameters and fields, from
     the declarations (il2 C25: a wrong arity changes the object, not the
@@ -596,7 +598,7 @@ Fixpoint hole_lams (k : nat) (na : aname) (hole : il) (b : il) : il :=
     | [tFix mfix i]         | [Ifix] (name, type, [rarg], body), same index             |
     | [tCoFix mfix i]       | [mkIApps (Iatom (ACofix meta i))] of (type, [#|mfix|] λs  |
     |                       | over [AHole], body) per component                         |
-    | [tVar], [tEvar], [tInt], [tFloat], [tString], [tArray] | declined ([Lbad]; [Iatom 0]) |
+    | [tVar], [tEvar], [tInt], [tFloat], [tString], [tArray] | declined ([Lbad]; [Iatom gidx_first]) |
 
     [delay] is [Ithunk] when [π] says so; nothing else is delayed (in
     particular no type of a fixpoint's telescope).  Branch let bodies
@@ -610,7 +612,7 @@ Fixpoint trans_at (lvl : nat) (π : policy) {struct lvl} : nat -> T.term -> il :
   fix tr (d : nat) (t : T.term) {struct t} : il :=
   match t with
   | T.tRel k => if Nat.ltb k d then Irel k else Iatom (tb_atom tb (AHyp (k - d)))
-  | T.tVar _ | T.tEvar _ _ | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => Iatom 0  (** declined *)
+  | T.tVar _ | T.tEvar _ _ | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => Iatom gidx_first  (** declined *)
   | T.tSort s => Iatom (tb_atom tb (ASort s))
   | T.tCast t _ _ => tr d t
   | T.tProd na A B => Iprod na (tr d A) (tr (S d) B)
@@ -874,16 +876,18 @@ Record lazy_prog : Type := mklazyprog {
   lp_mr    : mreadings;
   lp_ng    : nat;                 (** the number of atoms *)
   lp_F     : flags;
-  lp_body  : nat -> option T.term; (** the δ body of an atom *)
-  lp_gcode : nat -> il;           (** its code (with laziness markers), [Irel 0] if none *)
-  lp_glob  : nat -> il;           (** the calculus's δ table: [strip] of the code *)
+  lp_body  : gidx -> option T.term; (** the δ body of an atom *)
+  lp_gcode : gidx -> il;          (** its code (with laziness markers), [Irel 0] if none *)
+  lp_glob  : gidx -> il;          (** the calculus's δ table: [strip] of the code *)
   lp_code  : il;                  (** the goal's code *)
   lp_ok    : bool;                (** [lazy_checks]'s answer *)
   lp_ix    : lindex;              (** the lists' indexes (WP-KP item 1c) *)
-  lp_ix_eq : lp_ix = lindex_of lp_lists  (** erased; pins [lp_ix] *)
+  lp_ix_eq : lp_ix = lindex_of lp_lists;  (** erased; pins [lp_ix] *)
+  lp_ngi   : gidx;                (** WP-GIDX: the atom bound, binary *)
+  lp_ngi_eq : lp_ngi = gidx_of_nat lp_ng  (** erased; pins [lp_ngi] *)
 }.
 
-Definition lazy_flags (body : nat -> option T.term) : flags :=
+Definition lazy_flags (body : gidx -> option T.term) : flags :=
   mkflags true true true true (fun g => match body g with Some _ => true | None => false end) (fun _ => true).
 
 (** The decidable checks the WP-D theorems need: no declined leaf, the
@@ -891,14 +895,14 @@ Definition lazy_flags (body : nat -> option T.term) : flags :=
     ([iscoped]: closed, fixpoint indices in range, atoms below [ng]), and
     a δ body's code mentions only older atoms (il2's [glob_below_b],
     decided on the code: [strip] keeps the atoms). *)
-Definition lazy_checks (bad done : bool) (ng : nat) (code : il) (gcodes : list (option il)) : bool :=
+Definition lazy_checks (bad done : bool) (ng : gidx) (code : il) (gcodes : list (option il)) : bool :=
   negb bad && done && iscoped ng 0 code &&
-  (fix go (g : nat) (l : list (option il)) : bool :=
+  (fix go (g : gidx) (l : list (option il)) : bool :=
      match l with
      | [] => true
-     | None :: l' => go (S g) l'
-     | Some c :: l' => iscoped ng 0 c && forallb (fun g' => Nat.ltb g' g) (atoms_of c) && go (S g) l'
-     end) 0 gcodes.
+     | None :: l' => go (gidx_succ g) l'
+     | Some c :: l' => iscoped ng 0 c && forallb (fun g' => gidx_ltb g' g) (atoms_of c) && go (gidx_succ g) l'
+     end) gidx_first gcodes.
 
 (** The level bound of the branch let-bodies' nesting ([leaves_at]). *)
 Definition front_level (Σ : E.global_declarations) : nat := S #|Σ|.
@@ -918,9 +922,10 @@ Definition mk_lazy_prog (n : nat) (Σ : E.global_declarations) (Γ : E.context) 
   let gcodes := arr_of (map (fun o => match o with Some c => c | None => Irel 0 end) gcl) in
   let gcode g := get_or gcodes g (Irel 0) in
   let code := trans_at Σ tb lvl π 0 t in
+  let ngi := gidx_of_nat ng in
   mklazyprog t Ls tb rd (lazy_mreadings Σ Ls rd) ng (lazy_flags body) body gcode
     (fun g => strip (gcode g)) code
-    (lazy_checks (st_bad S) (cs_done C) ng code gcl) (lindex_of Ls) eq_refl.
+    (lazy_checks (st_bad S) (cs_done C) ngi code gcl) (lindex_of Ls) eq_refl ngi eq_refl.
 
 (** The front end: [None] means declined (an untyped shape, an
     ill-formed environment, or the closure bound). *)
