@@ -85,7 +85,7 @@ Proof.
 Qed.
 
 (** A block whose constructors are checked against its arities. *)
-Lemma block_ok_of {cf : checker_flags} univs retro kn mdecl rest :
+Lemma block_ok_of {cf : checker_flags} (hgs : guard_mode = GuardStructural) univs retro kn mdecl rest :
   wf (mk_global_env univs rest retro) -> fresh_global kn rest ->
   env_model (mk_global_env univs rest retro) ->
   on_udecl univs mdecl.(ind_universes) ->
@@ -94,13 +94,13 @@ Lemma block_ok_of {cf : checker_flags} univs retro kn mdecl rest :
   block_ok (mk_global_env univs rest retro) kn mdecl.
 Proof.
   intros wfr hfresh IH hud hoi hsup [hpp hspe].
-  destruct (sound_in _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
+  destruct (sound_in hgs _ (ind_universes mdecl) _ IH wfr eq_refl) as [sndr _].
   have hp := wfl_tclosed _ _ sndr _ (onParams hoi).
   have hma := env_model_cons univs retro kn (InductiveDecl (arities_decl mdecl)) rest
                 (mk_global_env univs rest retro) wfr eq_refl hfresh IH
                 (or_introl (variant_arities kn mdecl),
-                 block_ok_arities univs retro kn mdecl rest wfr IH hud hoi).
-  destruct (sound_in _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
+                 block_ok_arities hgs univs retro kn mdecl rest wfr IH hud hoi).
+  destruct (sound_in hgs _ (ind_universes mdecl) _ hma wfr eq_refl) as [snda _].
   pose proof (genv_agree_sym _ _ _ (genv_agree_fresh univs retro kn
                 (InductiveDecl (arities_decl mdecl)) rest hfresh)) as hra.
   pose proof (genv_agree_other kn (InductiveDecl (arities_decl mdecl)) rest) as har.
@@ -188,10 +188,10 @@ Proof.
       by (intros j id hj; exact (proj1 (prop_block_body _ _ _ _ hpb hj))).
     set (gA := gV (block_base (genv_of rest) kn (arities_decl mdecl)) kn mdecl
                  (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl)).
-    have snd' := fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl)
+    have snd' := fst (arities_rec_sound hgs univs retro kn mdecl rest (ind_universes mdecl)
                         (block_lfp (block_base (genv_of rest) kn mdecl) kn mdecl) wfr hfresh IH hma
                         (block_lfp_inv _ kn mdecl)
-                        (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _))
+                        (fix_blocks_of_checks hgs (_, _) _ (kernel_fix_checks_ok _))
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end)).
     assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
       by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
@@ -248,7 +248,7 @@ Proof.
         - exfalso. destruct (prop_block_body _ _ _ _ hpb hn) as [hpr _]. now rw hpr in hps.
         - unfold gself in hf |- *. cbn [declarations] in hf |- *.
           rw (genv_of_rec kn mdecl rest hno) in hf |- *.
-          exact (rel_small univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp i idecl k cdecl v pv
+          exact (rel_small hgs univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp i idecl k cdecl v pv
                    hn hk hv hps hpv hf). }
     have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
     destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
@@ -305,7 +305,7 @@ Proof.
           exact (all_in_nth_empty _ _ h).
         - unfold gself in hf, hbs. cbn [declarations] in hf, hbs.
           rw (genv_of_rec kn mdecl rest hno) in hf hbs.
-          exact (rel_field_prop univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp i idecl 0 cdecl v pv bs
+          exact (rel_field_prop hgs univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp i idecl 0 cdecl v pv bs
                    hn hk hv hpv hf hbl hbs j hj hjs). }
     destruct (hctor i idecl 0 cdecl hn hk) as [hb [cunivs [hcu oc]]].
     have hfr := tsat_agree _ _ _ _ _ _ _ _ (tagree_sym _ _ _ _ _ (hpg v)) (fun _ => eqS_refl _) hf.
@@ -365,14 +365,14 @@ Proof.
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb].
             - intros j id hj. exact (proj1 (prop_block_body _ _ _ _ hpb hj)).
             - exfalso. now rw (rel_block_relevant _ _ _ _ hrb hn) in hip. }
-          exact (fst (arities_rec_sound univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
+          exact (fst (arities_rec_sound hgs univs retro kn mdecl rest (ind_universes mdecl) L wfr hfresh IH hma
                         (block_lfp_inv _ kn mdecl)
-                        (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _))
+                        (fix_blocks_of_checks hgs (_, _) _ (kernel_fix_checks_ok _))
                         (fun u v j idecl args _ _ hj hp _ => match eq_true_false_abs _ (hall j idecl hj) hp with end))).
         - assert (hrb : rel_block kn mdecl).
           { destruct (supported_rec _ _ hsup hno) as [hpb|hrb]; [|exact hrb].
             exfalso. rw (proj1 (prop_block_body _ _ _ _ hpb hn)) in hip. discriminate. }
-          exact (fst (ro_sndL univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp)). }
+          exact (fst (ro_sndL hgs univs retro kn mdecl rest wfr hfresh IH hud hoi hrb hma hpp)). }
       assert (hgA : genv_agree (declared_name (mk_global_env univs rest retro)) (genv_of rest) gA)
         by exact (gV_agree_rest' univs retro kn mdecl (arities_decl mdecl) rest _ hfresh).
       have hca : context_assumptions (ptel mdecl) = #|pv| by (unfold ptel; rw context_assumptions_rev; lia).
@@ -429,7 +429,7 @@ Proof. intros h. now inversion h. Qed.
 (** By induction on a well-formed environment with supported blocks whose
     axioms have types satisfying [P], its interpretation is a model, provided
     those types are true propositions in it. *)
-Theorem env_model_wf_gen {cf : checker_flags} (P : global_declarations -> term -> Prop) univs retro decls :
+Theorem env_model_wf_gen {cf : checker_flags} (hgs : guard_mode = GuardStructural) (P : global_declarations -> term -> Prop) univs retro decls :
   (forall Σr φ T s, env_model Σr -> wf Σr -> P Σr.(declarations) T ->
      (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T) ->
   on_global_univs univs ->
@@ -448,7 +448,7 @@ Proof.
   destruct d as [cb|mdecl]; cbn.
   - unfold on_constant_decl in hon. destruct hon as [hbody' [s [hty _]]].
     cbn in hbody', hty.
-    destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
+    destruct (sound_in hgs _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
     destruct (snd [] _ _ hty) as [hwty _].
     split; [exact hud|]. split; [exact hwty|].
     cbn in hna. destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
@@ -459,12 +459,12 @@ Proof.
       assert (hP : P rest (cst_type cb)) by (destruct hna as [h _]; exact (h eq_refl)).
       constructor. intros v hv. exact (hval _ _ _ _ IH wfr hP hty v hv).
   - have hvar : supported_decl kn mdecl /\ plain_decl kn mdecl by (inversion hov; assumption).
-    exact (proj1 hvar, block_ok_of univs retro kn mdecl rest wfr hfresh IH hud hon (proj1 hvar) (proj2 hvar)).
+    exact (proj1 hvar, block_ok_of hgs univs retro kn mdecl rest wfr hfresh IH hud hon (proj1 hvar) (proj2 hvar)).
 Qed.
 
 (** By induction on a well-formed environment with supported blocks and
     safe axioms, its interpretation is a model. *)
-Theorem env_model_wf {cf : checker_flags} em (hem : em = true -> em_hyp) univs retro decls :
+Theorem env_model_wf {cf : checker_flags} (hgs : guard_mode = GuardStructural) em (hem : em = true -> em_hyp) univs retro decls :
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro decls ->
   only_supported (mk_global_env univs decls retro) ->
@@ -472,9 +472,9 @@ Theorem env_model_wf {cf : checker_flags} em (hem : em = true -> em_hyp) univs r
   env_model (mk_global_env univs decls retro).
 Proof.
   intros hu hdecls hov hsa.
-  refine (env_model_wf_gen (fun rest T => safe_axiom_type em rest T) univs retro decls _ hu hdecls hov
+  refine (env_model_wf_gen hgs (fun rest T => safe_axiom_type em rest T) univs retro decls _ hu hdecls hov
             (safe_axioms_ok _ _ hsa)).
-  intros Σr φ T s hm wfr hT hty. exact (safe_axiom_valid Σr hm wfr em hem φ T s hT hty).
+  intros Σr φ T s hm wfr hT hty. exact (safe_axiom_valid hgs Σr hm wfr em hem φ T s hT hty).
 Qed.
 
 End ModelBlocks.

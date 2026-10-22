@@ -1,0 +1,7 @@
+From MetaRocq.SetModel Require Import SetTheory Consistency.
+Module Q (Z : SetTheory.IZFU).
+Module C := Consistency.Consistency Z.
+Print Assumptions C.sprop_consistency.
+Print Assumptions C.prop_consistency.
+Print Assumptions C.empty_inductive.
+End Q.
