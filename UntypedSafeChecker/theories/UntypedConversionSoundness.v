@@ -38,6 +38,15 @@ Definition comparison_sound Γ' t' u' (r : option bool) : Prop :=
  r = Some true -> forall Γ t u, Γ' = trans_local Γ -> t' = trans t -> u' = trans u ->
  untyped_convertible Γ t u.
 
+(** Neutral comparisons carry the stronger property of
+    [template_heterogeneous_conversion]: a rigid head fixes the type, so no
+    assumption on the operands' types is needed. The arguments of an
+    application are compared under [comparison_sound]; their types are
+    convertible by injectivity of products once the heads are. *)
+Definition neutral_sound Γ' t' u' (r : option bool) : Prop :=
+ r = Some true -> forall Γ t u, Γ' = trans_local Γ -> t' = trans t -> u' = trans u ->
+ template_heterogeneous_conversion Σ Γ t u.
+
 Definition whnf_sound Γ' t' (r : option Ast.term) : Prop :=
  forall Γ t A, Γ' = trans_local Γ -> t' = trans t -> typing Σ Γ t A ->
  forall w, r = Some w -> ∥ ∑ t0, (trans t0 = w) × cumulSpec0 typing Σ Γ Conv t t0 A ∥.
@@ -52,9 +61,8 @@ Definition sort_sound Γ' A' (r : option sort) : Prop :=
 
 Definition sound_request (q : untyped_request) : untyped_response q -> Prop :=
  match q return untyped_response q -> Prop with
- | untyped_conv Γ t u | untyped_neutral Γ t u
- | untyped_local (request_compare Γ _ _ t u) | untyped_local (request_neutral Γ t u) =>
-   comparison_sound Γ t u
+ | untyped_conv Γ t u | untyped_local (request_compare Γ _ _ t u) => comparison_sound Γ t u
+ | untyped_neutral Γ t u | untyped_local (request_neutral Γ t u) => neutral_sound Γ t u
  | untyped_local (request_whnf Γ t) => whnf_sound Γ t
  | untyped_local (request_infer Γ t) => infer_sound Γ t
  | untyped_local (request_sort Γ A) => sort_sound Γ A
@@ -77,7 +85,7 @@ Record untyped_soundness_obligations := {
  obligation_conv : forall Γ t u r,
    under (Untyped.conv_step declarations universes Γ t u) r -> comparison_sound Γ t u r;
  obligation_neutral : forall Γ t u r,
-   under (Untyped.neutral_step declarations universes Γ t u) r -> comparison_sound Γ t u r }.
+   under (Untyped.neutral_step declarations universes Γ t u) r -> neutral_sound Γ t u r }.
 
 Lemma untyped_step_sound (ob : untyped_soundness_obligations) q r :
  under (body q) r -> sound_request q r.
