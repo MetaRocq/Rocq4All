@@ -108,14 +108,14 @@ Qed.
 
 Lemma whne_app_inv Γ na sA sB A B f a :
   PCUICDeepNormal.whne Σ Γ (tApp na sA sB A B f a) ->
-  PCUICDeepNormal.whne Σ Γ f + (PCUICDeepNormal.isFixApp f = true).
+  PCUICDeepNormal.whne Σ Γ f + (PCUICNormalSyntax.isFixApp f = true).
 Proof.
   unfold PCUICDeepNormal.whne. intro h.
   remember (PCUICDeepNormal.nj_whne Γ (tApp na sA sB A B f a)) as j eqn:E.
   destruct h; try discriminate E; injection E; intros; subst; try discriminate.
   all: try (left; assumption).
   all: right; match goal with H : mkApps (tFix _ _) _ = _ |- _ => rename H into E' end;
-    apply (f_equal PCUICDeepNormal.isFixApp) in E';
+    apply (f_equal PCUICNormalSyntax.isFixApp) in E';
     rw EngineDriver.isFixApp_mkApps_fix tApp_as_mkApps isFixApp_mkApps in E'; now symmetry.
 Qed.
 
@@ -164,9 +164,9 @@ Proof.
   - (* application *)
     destruct (fixy t3) eqn:fx; [exact (dna_fixy_bottom _ _ _ agree fx)|].
     destruct (whne_app_inv _ _ _ _ _ _ _ _ wt) as [wf|isfix].
-    2:{ unfold fixy, PCUICDeepNormal.isFixApp in *. destruct (head t3); discriminate. }
+    2:{ unfold fixy, PCUICNormalSyntax.isFixApp in *. destruct (head t3); discriminate. }
     destruct (whne_app_inv _ _ _ _ _ _ _ _ wu) as [wg|isfix].
-    2:{ rw (dna_fixy _ _ _ agree) in fx. unfold fixy, PCUICDeepNormal.isFixApp in *. destruct (head g); discriminate. }
+    2:{ rw (dna_fixy _ _ _ agree) in fx. unfold fixy, PCUICNormalSyntax.isFixApp in *. destruct (head g); discriminate. }
     destruct (inversion_App_parts typed) as [_ [_ [function _]]].
     exact (IHt3 _ _ agree function wf wg (fun h => nt (ih_app _ _ _ _ _ _ _ h)) (fun h => nu (ih_app _ _ _ _ _ _ _ h))).
   - split; [reflexivity|assumption].
@@ -203,11 +203,11 @@ Inductive term_agree {cf : checker_flags} (Σ : global_env_ext) : term -> term -
 | ta_bottom t u : bottom_agree Σ (spine_bottom t) (spine_bottom u) -> term_agree Σ t u.
 
 Lemma tag_shape_sort u : source_head_tag u = 1 -> ∑ s, u = tSort s.
-Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. eexists; reflexivity. Qed.
+Proof. destruct u; cbn; try destruct (PCUICNormalSyntax.head_cofix _); intro h; try discriminate h. eexists; reflexivity. Qed.
 Lemma tag_shape_prod u : source_head_tag u = 2 -> ∑ na sA sB A B, u = tProd na sA sB A B.
-Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. do 5 eexists; reflexivity. Qed.
+Proof. destruct u; cbn; try destruct (PCUICNormalSyntax.head_cofix _); intro h; try discriminate h. do 5 eexists; reflexivity. Qed.
 Lemma tag_shape_ind u : source_head_tag u = 3 -> ∑ i v args, u = tInd i v args.
-Proof. destruct u; cbn; try destruct (PCUICNormalComplete.head_cofix _); intro h; try discriminate h. do 3 eexists; reflexivity. Qed.
+Proof. destruct u; cbn; try destruct (PCUICNormalSyntax.head_cofix _); intro h; try discriminate h. do 3 eexists; reflexivity. Qed.
 
 Section Heads.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)

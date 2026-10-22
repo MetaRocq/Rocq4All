@@ -195,7 +195,7 @@ Proof.
 Qed.
 
 Lemma whne_mkApps_head Γ y zs : PCUICDeepNormal.whne Σ Γ (mkApps y zs) ->
-  PCUICDeepNormal.whne Σ Γ y + (PCUICDeepNormal.isFixApp y = true).
+  PCUICDeepNormal.whne Σ Γ y + (PCUICNormalSyntax.isFixApp y = true).
 Proof.
   induction zs as [|z zs ih] using rev_ind; intro h; [left; exact h|].
   rw mkApps_app in h. destruct z. cbn in h.
@@ -204,7 +204,7 @@ Proof.
   - right. rw CA.isFixApp_mkApps in fx. exact fx.
 Qed.
 
-Lemma isFixApp_atomic y : PCUICDeepNormal.isFixApp y = true -> isApp y = false -> atomic y = true.
+Lemma isFixApp_atomic y : PCUICNormalSyntax.isFixApp y = true -> isApp y = false -> atomic y = true.
 Proof. destruct y; cbn; easy. Qed.
 
 Lemma cofix_spine_head mfix idx args y zs : mkApps (tCoFix mfix idx) args = mkApps y zs -> isApp y = false ->

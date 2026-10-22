@@ -20,6 +20,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete PCUICDeepNormal
   PCUICContextSelfInstantiation PCUICConstructorObserver PCUICUnivSubstitutionConv PCUICInstConv PCUICWeakeningConv PCUICClosedConv.
 From MetaRocq.PCUIC Require Import PCUICInstDef.
+From MetaRocq.Lazy Require Import PCUICRetainedLemmas.
 Local Open Scope sigma_scope.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.

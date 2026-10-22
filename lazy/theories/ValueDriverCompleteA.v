@@ -149,8 +149,8 @@ Proof.
   exists xs, x. split; [|now symmetry]. f_equal; try (destruct x; cbn in *; now subst).
 Qed.
 
-Lemma isFixApp_mkApps x args : PCUICDeepNormal.isFixApp (mkApps x args) = PCUICDeepNormal.isFixApp x.
-Proof. unfold PCUICDeepNormal.isFixApp. now rw head_mkApps. Qed.
+Lemma isFixApp_mkApps x args : PCUICNormalSyntax.isFixApp (mkApps x args) = PCUICNormalSyntax.isFixApp x.
+Proof. unfold PCUICNormalSyntax.isFixApp. now rw head_mkApps. Qed.
 
 (** A fixpoint application with a δ-redex (resp. an irrelevant case) at the
     bottom has its recursive argument, and that argument is relevant. *)
@@ -190,25 +190,25 @@ Proof.
 Qed.
 
 Lemma flex_app_inv Γ na sA sB A B f a :
-  @L.flex_head Σ Γ (tApp na sA sB A B f a) -> PCUICDeepNormal.isFixApp f = false -> @L.flex_head Σ Γ f.
+  @L.flex_head Σ Γ (tApp na sA sB A B f a) -> PCUICNormalSyntax.isFixApp f = false -> @L.flex_head Σ Γ f.
 Proof.
   intros H nf. remember (tApp na sA sB A B f a) as y eqn:E. destruct H; try discriminate E.
   - injection E as -> -> -> -> -> -> ->. assumption.
-  - rw tApp_as_mkApps in E. apply (f_equal PCUICDeepNormal.isFixApp) in E.
+  - rw tApp_as_mkApps in E. apply (f_equal PCUICNormalSyntax.isFixApp) in E.
     rw !isFixApp_mkApps nf in E. discriminate E.
 Qed.
 
 Lemma irr_app_inv na sA sB A B f a :
-  @irr_case_head Σ (tApp na sA sB A B f a) -> PCUICDeepNormal.isFixApp f = false -> @irr_case_head Σ f.
+  @irr_case_head Σ (tApp na sA sB A B f a) -> PCUICNormalSyntax.isFixApp f = false -> @irr_case_head Σ f.
 Proof.
   intros H nf. remember (tApp na sA sB A B f a) as y eqn:E. destruct H; try discriminate E.
   - injection E as -> -> -> -> -> -> ->. assumption.
-  - rw tApp_as_mkApps in E. apply (f_equal PCUICDeepNormal.isFixApp) in E.
+  - rw tApp_as_mkApps in E. apply (f_equal PCUICNormalSyntax.isFixApp) in E.
     rw !isFixApp_mkApps nf in E. discriminate E.
 Qed.
 
 Lemma flex_mkApps_inv Γ x args :
-  @L.flex_head Σ Γ (mkApps x args) -> PCUICDeepNormal.isFixApp x = false -> @L.flex_head Σ Γ x.
+  @L.flex_head Σ Γ (mkApps x args) -> PCUICNormalSyntax.isFixApp x = false -> @L.flex_head Σ Γ x.
 Proof.
   induction args as [|[] args IH] in x |- *; cbn; intros fl nf; [exact fl|].
   apply (flex_app_inv Γ aa_name aa_sdom aa_scod aa_dom aa_cod x aa_arg); [|exact nf].
@@ -216,7 +216,7 @@ Proof.
 Qed.
 
 Lemma irr_mkApps_inv x args :
-  @irr_case_head Σ (mkApps x args) -> PCUICDeepNormal.isFixApp x = false -> @irr_case_head Σ x.
+  @irr_case_head Σ (mkApps x args) -> PCUICNormalSyntax.isFixApp x = false -> @irr_case_head Σ x.
 Proof.
   induction args as [|[] args IH] in x |- *; cbn; intros fl nf; [exact fl|].
   apply (irr_app_inv aa_name aa_sdom aa_scod aa_dom aa_cod x aa_arg); [|exact nf].
@@ -284,7 +284,7 @@ Proof.
 Qed.
 
 Lemma frames_flex P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
-  PCUICDeepNormal.isFixApp x = false -> flex_head Γ t -> flex_head Γ x.
+  PCUICNormalSyntax.isFixApp x = false -> flex_head Γ t -> flex_head Γ x.
 Proof.
   induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
     |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain nf fl.
@@ -300,7 +300,7 @@ Proof.
 Qed.
 
 Lemma frames_irr P Γ x K t : frames_of P Γ x K t -> forallb plain K ->
-  PCUICDeepNormal.isFixApp x = false -> irr_case_head t -> irr_case_head x.
+  PCUICNormalSyntax.isFixApp x = false -> irr_case_head t -> irr_case_head x.
 Proof.
   induction 1 as [x|x vs args K t all fr IH|x p u pars s K t fr IH|x fixapp na sA sB A B f K t hf fr IH
     |x ci p brs mdecl idecl pars pinvs pred brs' K t d co fr IH]; cbn [forallb]; intros isplain nf fl.

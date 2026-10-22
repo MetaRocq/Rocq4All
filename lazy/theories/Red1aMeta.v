@@ -106,7 +106,7 @@ Proof.
   - destruct args as [|b args]; [discriminate|]. cbn in ex. injection ex as <- <-. right. eexists _, _. split; [reflexivity|discriminate].
 Qed.
 
-Lemma isFixApp_trans_fix {f m i l} : PCUICDeepNormal.isFixApp f = false -> l <> [] ->
+Lemma isFixApp_trans_fix {f m i l} : PCUICNormalSyntax.isFixApp f = false -> l <> [] ->
   trans f = Ast.tApp (Ast.tFix m i) l -> False.
 Proof.
   intros nf nl e. assert (e' : trans f = Ast.mkApps (Ast.tFix m i) l) by (rewrite e; destruct l; [congruence|reflexivity]).
@@ -114,7 +114,7 @@ Proof.
   rewrite (isFixApp_mkApps_nonapp (tFix m0 i) spine eq_refl) in nf. discriminate.
 Qed.
 
-Lemma isFixApp_trans_isFix {f} : PCUICDeepNormal.isFixApp f = false -> tred_isFix (trans f) = false.
+Lemma isFixApp_trans_isFix {f} : PCUICNormalSyntax.isFixApp f = false -> tred_isFix (trans f) = false.
 Proof.
   intros nf. destruct (trans f) eqn:e; try reflexivity.
   destruct (tred_fix_inv e) as [m0 [-> _]]. discriminate.

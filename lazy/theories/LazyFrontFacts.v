@@ -23,7 +23,8 @@
 
 From Stdlib Require Import List Arith Lia PArith Bool.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import BasicAst Universes Kernames EnvMap.
+From MetaRocq.Common Require Import BasicAst Universes Kernames.
+From MetaRocq.Lazy Require Import EnvMap.
 From MetaRocq.Template Require Import Ast TemplateBasicAst.
 From IL2 Require Import IL ILRed ILMachine.
 From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans LazyAstLemmas.

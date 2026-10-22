@@ -83,11 +83,11 @@ Proof. reflexivity. Qed.
 Lemma engine_singleton_guard {Γ ci p c brs T}
  (d : D.irrelevant_case_data Σ Γ ci p c brs)
  (typed : typing Σ Γ (tCase ci p c brs) T) :
- ∑ R B, cumulSpec0 typing Σ (D.ic_context d) Conv (D.ic_left d) (lift0 #|(D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1| R) (tSort p.(psort)) *
+ ∑ R B, cumulSpec0 typing Σ (D.ic_context d) Conv (D.ic_left d) (lift0 #|(PCUICNormalSyntax.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1| R) (tSort p.(psort)) *
    cumulSpec0 typing Σ (D.ic_context d) Conv (D.ic_right d) B (tSort p.(psort)) *
    (forall answer, engine_driver_step declarations compare (trans_local Γ) (trans (tCase ci p c brs)) = answer ->
      match compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
-       (trans (lift0 #|(D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1| R)) (trans B) with
+       (trans (lift0 #|(PCUICNormalSyntax.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1| R)) (trans B) with
      | Some true => answer = if constructor_fields_are_proofs d.(D.ic_cdecl)
          then Some (Some (trans (D.ic_reduct d))) else Some None
      | Some false => answer = Some None
@@ -113,7 +113,7 @@ Proof.
  rw branch in read.
  rw -(template_singleton_context_trans d) trans_local_length -trans_lift in read.
  fold trans in read.
- set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
+ set (Δ := (PCUICNormalSyntax.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
  rw (at_sort _ p.(psort)) in read.
  destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields;
  destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
@@ -177,7 +177,7 @@ Proof.
  { discriminate (stuck _ step). }
  destruct (engine_singleton_guard d typed) as [R [B [[left right] decided]]].
  pose proof (decision := decided _ step).
- set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
+ set (Δ := (PCUICNormalSyntax.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
  destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
      (trans (lift0 #|Δ| R)) (trans B)) as [[|]|] eqn:compared; try discriminate decision.
  destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields; [|discriminate decision].
@@ -209,7 +209,7 @@ Proof.
  - subst brs. sq. eapply D.dn_whne_case_empty; eassumption || reflexivity.
  - destruct (engine_singleton_guard d typed) as [R [B [[left right] decided]]].
    pose proof (decision := decided _ step).
-   set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
+   set (Δ := (PCUICNormalSyntax.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
    destruct (compare (trans_local (D.ic_context d)) (Ast.tSort p.(psort)) (Sort.super p.(psort))
        (trans (lift0 #|Δ| R)) (trans B)) as [[|]|] eqn:compared; try discriminate decision.
    { destruct (constructor_fields_are_proofs d.(D.ic_cdecl)) eqn:fields; [discriminate decision|].

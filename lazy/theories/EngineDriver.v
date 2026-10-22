@@ -63,12 +63,12 @@ Definition template_spine_shape (t : Ast.term) : Prop :=
  | _ => True
  end.
 
-Lemma isFixApp_mkApps_fix mfix idx args : D.isFixApp (mkApps (tFix mfix idx) args) = true.
-Proof. unfold D.isFixApp. now rw head_mkApps. Qed.
+Lemma isFixApp_mkApps_fix mfix idx args : PCUICNormalSyntax.isFixApp (mkApps (tFix mfix idx) args) = true.
+Proof. unfold PCUICNormalSyntax.isFixApp. now rw head_mkApps. Qed.
 
-Lemma isFixApp_app na sA sB A B f a : D.isFixApp (tApp na sA sB A B f a) = D.isFixApp f.
+Lemma isFixApp_app na sA sB A B f a : PCUICNormalSyntax.isFixApp (tApp na sA sB A B f a) = PCUICNormalSyntax.isFixApp f.
 Proof.
- unfold D.isFixApp. change (tApp na sA sB A B f a) with (mkApps f [mk_app_annot na sA sB A B a]).
+ unfold PCUICNormalSyntax.isFixApp. change (tApp na sA sB A B f a) with (mkApps f [mk_app_annot na sA sB A B a]).
  now rw head_mkApps.
 Qed.
 
@@ -82,11 +82,11 @@ Proof.
 Qed.
 
 Lemma whne_s_spine_shape {cf : checker_flags} {Σ : global_env_ext} {Γ f} :
- EngineSpec.whne_s Σ Γ f -> D.isFixApp f = false -> template_spine_shape (trans f).
+ EngineSpec.whne_s Σ Γ f -> PCUICNormalSyntax.isFixApp f = false -> template_spine_shape (trans f).
 Proof.
  induction 1; intro ordinary; cbn [trans]; try exact I.
  all: try (rw isFixApp_mkApps_fix in ordinary; discriminate ordinary).
- all: try (unfold D.isFixApp in ordinary; cbn in ordinary; discriminate ordinary).
+ all: try (unfold PCUICNormalSyntax.isFixApp in ordinary; cbn in ordinary; discriminate ordinary).
  all: try (match goal with |- context [trans ?c] => destruct (trans c); exact I end).
  rw isFixApp_app in ordinary. exact (trans_snoc_shape _ _ (IHX ordinary)).
 Qed.

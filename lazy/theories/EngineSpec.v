@@ -249,7 +249,7 @@ Inductive whne_s (Γ : context) : term -> Type :=
 | ws_const c u decl :
     declared_constant Σ c decl -> decl.(cst_body) = None -> whne_s Γ (tConst c u)
 | ws_app na sA sB A B f a :
-    whne_s Γ f -> PCUICDeepNormal.isFixApp f = false -> whne_s Γ (tApp na sA sB A B f a)
+    whne_s Γ f -> PCUICNormalSyntax.isFixApp f = false -> whne_s Γ (tApp na sA sB A B f a)
 | ws_case ci p c brs mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     idecl.(ind_relevance) = Relevant -> whne_s Γ c ->

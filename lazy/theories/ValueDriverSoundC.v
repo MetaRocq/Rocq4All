@@ -22,6 +22,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumul
   PCUICClosed PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICContextSelfInstantiation PCUICInstConv.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
+From MetaRocq.Lazy Require Import PCUICRetainedLemmas.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction PCUICComputationalNormalSound PCUICDeepNormalDeterminism
   PCUICNormalSound PCUICComputationalNormalComparison PCUICNormalComplete.

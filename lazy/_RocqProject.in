@@ -9,6 +9,8 @@
 -R ../export/theories MetaRocq.Export
 -R ../safechecker/theories MetaRocq.SafeChecker
 
+theories/EnvMap.v
+theories/PCUICRetainedLemmas.v
 theories/EngineSpec.v
 theories/ValueSpec.v
 theories/LazyIndex.v
