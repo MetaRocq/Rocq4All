@@ -272,7 +272,7 @@ Proof. intros H. unfold iwhnf_head. rewrite H. reflexivity. Qed.
 
 Section Obl.
 Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (tb : tables) (rd : readings)
-  (glob : nat -> il) (F : flags) (body : nat -> option T.term) (L : leaf -> Prop).
+  (glob : gidx -> il) (F : flags) (body : gidx -> option T.term) (L : leaf -> Prop).
 Hypothesis HF : front_ok Σ Γ lvl tb rd glob F body L.
 Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
 Local Abbreviation lv := (leaves_at lvl Σ).
