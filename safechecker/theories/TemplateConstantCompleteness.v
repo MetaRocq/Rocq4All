@@ -35,13 +35,14 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
   (guard_annotations : @GuardCheckerCorrect cf).
-Local Definition normalize := principal_head_exposure (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison).
+(* generic in the elaborator's engine since WP-V7 (was the principal one) *)
+Context (normalize : annotated_head_exposure Σ).
 Local Definition settings : validation_settings Σ :=
   {| validation_environment := wfΣ; validation_injectivity := hInj;
      validation_normalization := hNorm; validation_comparison_injectivity := hComparison;
      validation_normalizer := normalize; validation_guard := guards |}.
 Local Abbreviation check := (check_constant (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
-  guards).
+  guards normalize).
 
 Lemma source_inference_complete {t A} (typed : typing Σ [] t A) :
   eventually (fun fuel =>

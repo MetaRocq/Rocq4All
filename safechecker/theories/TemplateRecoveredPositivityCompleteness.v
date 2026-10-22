@@ -40,9 +40,9 @@ Corollary check_recovered_constructors_positive_complete {cf : checker_flags}
       on_constructor (lift_typing typing) Σ kn source 0 body
         body.(ind_indices) cd universes}) cds)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -60,7 +60,7 @@ Proof.
   destruct (check_recovered_constructors_complete_with_skeleton ar source body res guard_annotations
     one_body fresh source_universes target_universes valid source_context same_sort
     parameters_related arity_related parameter_shapes compatible typed relevant
-    ninds hp hi readparams) as [recovery_bound recovery_complete].
+    ninds hp hi readparams declsT htrans) as [recovery_bound recovery_complete].
   assert (positive : All (fun cd => positive_cstr Σ kn source 0 [] cd.(cstr_type)) cds).
   { eapply All_impl; [exact typed|]. intros cd [universes certificate].
     exact certificate.(on_ctype_positive). }
@@ -103,9 +103,9 @@ Corollary check_rebuilt_block_positivity_complete {cf : checker_flags}
     (shape : body.(ind_type) = ind_arity source.(ind_params) body.(ind_indices) body.(ind_sort))
     (indices_read : ∥ context_adaptation TemplateBidirectional.template_adaptation
       (trans_local body.(ind_indices)) (trans_local ar.(ar_shape).(cb_indices)) ∥)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel -> exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -123,7 +123,7 @@ Proof.
   destruct (check_recovered_constructors_positive_complete ar source body res guard_annotations
     one_body fresh source_universes target_universes valid source_context same_sort
     parameters_related arity_related parameter_shapes compatible typed relevant
-    ninds hp hi readparams) as [bound complete].
+    ninds hp hi readparams declsT htrans) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough) as [result [accepted positives]].
   exists result. split; [exact accepted|]. intros projs.
@@ -141,8 +141,9 @@ Corollary check_rebuilt_block_positivity_complete_with_arities {cf : checker_fla
     (ar : checked_arities (Σ := Σ) kn raw)
     (source : mutual_inductive_body) (body : one_inductive_body)
     (res : elaboration_resources cf)
+    (engine : TemplateAnnotationSearch.annotated_head_exposure Σ)
     (arity_ready : check_arities wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
+      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) engine
       (recovery_arity_depth raw) kn raw = Some ar)
     (guard_annotations : @GuardCheckerCorrect cf)
     (one_body : source.(ind_bodies) = [body])
@@ -166,13 +167,13 @@ Corollary check_rebuilt_block_positivity_complete_with_arities {cf : checker_fla
     (shape : body.(ind_type) = ind_arity source.(ind_params) body.(ind_indices) body.(ind_sort))
     (indices_read : ∥ context_adaptation TemplateBidirectional.template_adaptation
       (trans_local body.(ind_indices)) (trans_local ar.(ar_shape).(cb_indices)) ∥)
-    ninds hp hi readparams :
+    ninds hp hi readparams declsT htrans :
   exists bound, forall fuel, bound <= fuel ->
     check_arities wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
+      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) engine
       fuel kn raw = Some ar /\
     exists result,
-    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf)
+    check_constructors (resources_at_fuel (resources_without_fuel res) fuel) ar.(ar_wf) declsT htrans
       kn ninds 0 (abstract_ind_instance source) ar.(ar_params) ar.(ar_shape).(cb_indices)
       body.(ind_sort) body.(ind_relevance) hp hi (trans_local source.(ind_params)) readparams
       (map (trans_constructor_body kn ninds #|source.(ind_params)|
@@ -190,11 +191,11 @@ Proof.
   destruct (check_rebuilt_block_positivity_complete ar source body res guard_annotations
     one_body fresh source_universes target_universes valid source_context same_sort
     parameters_related arity_related parameter_shapes compatible typed relevant shape
-    indices_read ninds hp hi readparams) as [bound complete].
+    indices_read ninds hp hi readparams declsT htrans) as [bound complete].
   exists (Nat.max (recovery_arity_depth raw) bound). intros fuel enough.
   split.
   - rw (check_arities_stable wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
-      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) kn raw fuel
+      (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ) engine kn raw fuel
       (recovery_arity_depth raw) ltac:(lia) (Nat.le_refl _)).
     exact arity_ready.
   - exact (complete fuel ltac:(lia)).

@@ -36,14 +36,14 @@ Context {cf : checker_flags} {Σ : global_env_ext} (w : wf Σ)
   (inj : Property1 Σ) (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
-Local Definition normalize := principal_head_exposure (sq w) (sq inj) (sq norm) (sq comparison).
+  (guard_annotations : @GuardCheckerCorrect cf)
+  (normalize : annotated_head_exposure Σ).
 Local Definition settings : validation_settings Σ :=
   {| validation_environment := w; validation_injectivity := inj;
      validation_normalization := norm; validation_comparison_injectivity := comparison;
      validation_normalizer := normalize; validation_guard := guards |}.
 Local Abbreviation check := (check_context_rel (sq w) (sq inj) (sq norm)
-  (sq comparison) guards).
+  (sq comparison) guards normalize).
 
 Definition uniform_context_reconstruction Γ Δ : Type :=
   eventually (fun fuel => forall Γ', ∥ conv_ctx Σ Γ' Γ ∥ -> forall hwΓ',
@@ -115,7 +115,7 @@ Theorem check_context_complete {Δ} (typed : wf_local Σ Δ) :
   eventually (fun fuel =>
     {result : ∑ Δ', ∥ on_context (lift_typing typing) Σ Δ' *
       context_adaptation template_adaptation (trans_local Δ) (trans_local Δ') ∥ &
-      (check_context (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_context (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel (trans_local Δ) = Some result) * ∥ conv_ctx Σ result.π1 Δ ∥}).
 Proof.
   destruct (check_context_rel_complete (All_local_rel_local _ _ typed)) as [bound complete].

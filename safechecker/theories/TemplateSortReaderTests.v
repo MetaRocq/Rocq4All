@@ -23,6 +23,7 @@ Definition zero_head_resources : elaboration_resources sprop_checker_flags :=
      res_norm := res_norm quoted_resources;
      res_comparison_injectivity := res_comparison_injectivity quoted_resources;
      res_guard := res_guard quoted_resources;
+     res_compare := res_compare quoted_resources;
      res_fuel := res_fuel quoted_resources |}.
 
 Definition checked_sort_alias_identity :=

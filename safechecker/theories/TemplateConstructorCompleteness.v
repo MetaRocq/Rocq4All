@@ -38,7 +38,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} {params : context}
   (norm : TypingCertificates.DeepNormalizationIn Σ)
   (comparison : DeclarativeComparisonInjectivity Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
+  (guard_annotations : @GuardCheckerCorrect cf)
+  (normalize : annotated_head_exposure Σ).
 
 Corollary named_constructor_arguments_typed_complete kn ninds u constructor
     (typed : wf_local Σ (params ,,, constructor.(cstr_args))) :
@@ -46,13 +47,13 @@ Corollary named_constructor_arguments_typed_complete kn ninds u constructor
   eventually (fun fuel => forall params', ∥ conv_ctx Σ params' params ∥ -> forall hwparams',
     {result : checked_context_rel (Σ := Σ) params'
       (name_block_context kn ninds #|params'| u raw.(Ast.Env.cstr_args)) &
-      (check_context_rel (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_context_rel (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel params' hwparams'
         (name_block_context kn ninds #|params'| u raw.(Ast.Env.cstr_args)) = Some result) *
       ∥ conv_ctx Σ (params' ,,, result.π1) (params ,,, constructor.(cstr_args)) ∥}).
 Proof.
   intro raw.
-  destruct (check_context_rel_complete w inj norm comparison guards guard_annotations
+  destruct (check_context_rel_complete w inj norm comparison guards guard_annotations normalize
     (All_local_env_app_inv typed).2) as [bound complete].
   exists bound. intros fuel enough params' contexts hwparams'.
   assert (lengths : #|params'| = #|params|).
@@ -73,7 +74,7 @@ Corollary constructor_indices_typed_recovered_complete
     ∥ conv_ctx Σ (Γ' ,,, List.rev Ξ')
       (params ,,, constructor.(cstr_args) ,,,
         lift_context #|constructor.(cstr_args)| 0 indices) ∥ ->
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel Γ' hwΓ' [] [] (sq (emptyslet Σ Γ')) Ξ' hΞ'
       (map trans constructor.(cstr_indices)) = Some result) *
       ∥ cumul_ctx_inst (fun Γ a a' A => cumulSpec0 typing Σ Γ Conv a a' A)
@@ -84,7 +85,7 @@ Proof.
       List.rev (List.rev (lift_context #|constructor.(cstr_args)| 0 indices)))).
   { rw List.rev_involutive.
     exact (weakening_wf_local (wfΣ := w) arity arguments_typed). }
-  destruct (check_ctx_inst_recovered_complete w inj norm comparison guards
+  destruct (check_ctx_inst_recovered_complete w inj norm comparison guards normalize
     guard_annotations typed source) as [bound complete].
   exists bound. intros fuel enough Γ' contexts Ξ' hwΓ' hΞ' telescopes.
   apply (complete fuel enough Γ' contexts Ξ' hwΓ' hΞ').
@@ -108,7 +109,7 @@ Corollary constructor_indices_typed_fields_complete
       (params ,,, indices) ∥ ->
     ∥ wf_local Σ (params' ,,, indices') ∥ ->
     forall hwΓ' hΞ',
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel (params' ,,, args') hwΓ' [] [] (sq (emptyslet Σ (params' ,,, args')))
       (List.rev (lift_context #|args'| 0 indices')) hΞ'
       (map trans constructor.(cstr_indices)) = Some result) *
@@ -144,7 +145,7 @@ Corollary named_constructor_indices_typed_complete {kn ninds u indices construct
       (params ,,, indices) ∥ ->
     ∥ wf_local Σ (params' ,,, indices') ∥ ->
     forall hwΓ' hΞ',
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel (params' ,,, args') hwΓ' [] [] (sq (emptyslet Σ (params' ,,, args')))
       (List.rev (lift_context #|args'| 0 indices')) hΞ'
       (map (name_inductive_block kn ninds (#|params'| + #|raw.(Ast.Env.cstr_args)|)
@@ -185,14 +186,15 @@ Context {cf : checker_flags} {Σ : global_env_ext} {kn m}
 
   (guards : forall kind Γ ds, {guard kind (arities_env Σ kn m) Γ ds} +
     {~ guard kind (arities_env Σ kn m) Γ ds})
-  (guard_annotations : @GuardCheckerCorrect cf).
+  (guard_annotations : @GuardCheckerCorrect cf)
+  (normalize : annotated_head_exposure (arities_env Σ kn m)).
 
 Corollary source_constructor_arguments_complete {i body indices constructor universes}
     (typed : on_constructor (lift_typing typing) Σ kn m i body indices constructor universes) :
-  uniform_context_reconstruction w inj norm comparison guards
+  uniform_context_reconstruction w inj norm comparison guards normalize
     m.(ind_params) constructor.(cstr_args).
 Proof.
-  exact (check_context_rel_complete w inj norm comparison guards guard_annotations
+  exact (check_context_rel_complete w inj norm comparison guards guard_annotations normalize
     (All_local_env_app_inv (source_constructor_context w typed)).2).
 Qed.
 
@@ -206,7 +208,7 @@ Corollary named_source_constructor_arguments_complete {ninds i body indices cons
     ∥ conv_ctx (arities_env Σ kn m) params' m.(ind_params) ∥ -> forall hwparams',
     {result : checked_context_rel (Σ := arities_env Σ kn m) params'
       (name_block_context kn ninds #|params'| (abstract_ind_instance m) raw.(Ast.Env.cstr_args)) &
-      (check_context_rel (sq w) (sq inj) (sq norm) (sq comparison) guards
+      (check_context_rel (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
         fuel params' hwparams'
         (name_block_context kn ninds #|params'| (abstract_ind_instance m) raw.(Ast.Env.cstr_args))
         = Some result) *
@@ -214,7 +216,7 @@ Corollary named_source_constructor_arguments_complete {ninds i body indices cons
         (m.(ind_params) ,,, constructor.(cstr_args)) ∥}).
 Proof.
   exact (named_constructor_arguments_typed_complete w inj norm comparison
-    guards guard_annotations kn ninds (abstract_ind_instance m) constructor
+    guards guard_annotations normalize kn ninds (abstract_ind_instance m) constructor
     (source_constructor_context w typed)).
 Qed.
 (** The fixed-telescope specialization of index recovery has a single bound
@@ -224,7 +226,7 @@ Corollary source_constructor_indices_complete {i body indices constructor univer
   eventually (fun fuel => forall Γ',
     ∥ conv_ctx (arities_env Σ kn m) Γ' (m.(ind_params) ,,, constructor.(cstr_args)) ∥ ->
     forall hwΓ' hΞ,
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel Γ' hwΓ' [] [] (sq (emptyslet (arities_env Σ kn m) Γ'))
       (List.rev (lift_context #|constructor.(cstr_args)| 0 indices)) hΞ
       (map trans constructor.(cstr_indices)) = Some result) *
@@ -232,7 +234,7 @@ Corollary source_constructor_indices_complete {i body indices constructor univer
         Γ' constructor.(cstr_indices) result.π1
         (List.rev (lift_context #|constructor.(cstr_args)| 0 indices)) ∥}).
 Proof.
-  apply (check_ctx_inst_complete w inj norm comparison guards guard_annotations).
+  apply (check_ctx_inst_complete w inj norm comparison guards normalize guard_annotations).
   eapply ctx_inst_impl; [exact typed.(on_cindices)|].
   intros t A ht. exact (unlift_TermTyp ht).
 Qed.
@@ -250,14 +252,14 @@ Corollary source_constructor_indices_recovered_complete
     ∥ conv_ctx (arities_env Σ kn m) (Γ' ,,, List.rev Ξ')
       (m.(ind_params) ,,, constructor.(cstr_args) ,,,
         lift_context #|constructor.(cstr_args)| 0 indices) ∥ ->
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel Γ' hwΓ' [] [] (sq (emptyslet (arities_env Σ kn m) Γ')) Ξ' hΞ'
       (map trans constructor.(cstr_indices)) = Some result) *
       ∥ cumul_ctx_inst (fun Γ a a' A => cumulSpec0 typing (arities_env Σ kn m) Γ Conv a a' A)
         Γ' constructor.(cstr_indices) result.π1 Ξ' ∥}).
 Proof.
   exact (constructor_indices_typed_recovered_complete w inj norm comparison
-    guards guard_annotations (source_constructor_indices_typing typed)
+    guards guard_annotations normalize (source_constructor_indices_typing typed)
     (source_constructor_context w typed) arity).
 Qed.
 
@@ -276,7 +278,7 @@ Corollary source_constructor_indices_fields_complete
       (m.(ind_params) ,,, indices) ∥ ->
     ∥ wf_local (arities_env Σ kn m) (params' ,,, indices') ∥ ->
     forall hwΓ' hΞ',
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel (params' ,,, args') hwΓ' [] [] (sq (emptyslet (arities_env Σ kn m) (params' ,,, args')))
       (List.rev (lift_context #|args'| 0 indices')) hΞ'
       (map trans constructor.(cstr_indices)) = Some result) *
@@ -285,7 +287,7 @@ Corollary source_constructor_indices_fields_complete
         (List.rev (lift_context #|args'| 0 indices')) ∥}).
 Proof.
   exact (constructor_indices_typed_fields_complete w inj norm comparison
-    guards guard_annotations (source_constructor_indices_typing typed)
+    guards guard_annotations normalize (source_constructor_indices_typing typed)
     (source_constructor_context w typed) arity).
 Qed.
 
@@ -303,7 +305,7 @@ Corollary named_source_constructor_indices_complete {ninds i body indices constr
       (m.(ind_params) ,,, indices) ∥ ->
     ∥ wf_local (arities_env Σ kn m) (params' ,,, indices') ∥ ->
     forall hwΓ' hΞ',
-    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards
+    {result & (check_ctx_inst (sq w) (sq inj) (sq norm) (sq comparison) guards normalize
       fuel (params' ,,, args') hwΓ' [] [] (sq (emptyslet (arities_env Σ kn m) (params' ,,, args')))
       (List.rev (lift_context #|args'| 0 indices')) hΞ'
       (map (name_inductive_block kn ninds (#|params'| + #|raw.(Ast.Env.cstr_args)|)
@@ -313,7 +315,7 @@ Corollary named_source_constructor_indices_complete {ninds i body indices constr
         (List.rev (lift_context #|args'| 0 indices')) ∥}).
 Proof.
   exact (named_constructor_indices_typed_complete w inj norm comparison
-    guards guard_annotations (source_constructor_indices_typing typed)
+    guards guard_annotations normalize (source_constructor_indices_typing typed)
     (source_constructor_context w typed) arity).
 Qed.
 End SourceFields.

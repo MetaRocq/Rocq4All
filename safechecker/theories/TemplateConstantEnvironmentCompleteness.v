@@ -46,12 +46,15 @@ Proof.
   destruct (env_inj res Σ (sq w)) as [injection] eqn:injection_resource.
   destruct (env_norm res Σ (sq w)) as [normalization] eqn:normalization_resource.
   destruct (env_comparison_injectivity res Σ (sq w)) as [comparison] eqn:comparison_resource.
-  destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
-    (@guard_checking_correct cf) old typed)
-    as [result [ready agreement]].
-  exists result. split; [|exact agreement].
-  unfold template_constant_checker. cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel].
-  rw injection_resource normalization_resource comparison_resource. exact (ready fuel enough).
+  unfold template_constant_checker.
+  cbn [resources_at_fuel res_exposure res_inj res_norm res_comparison_injectivity res_guard
+    res_compare res_fuel].
+  rw injection_resource normalization_resource comparison_resource.
+  match goal with |- context [check_constant _ _ _ _ _ ?engine] =>
+    destruct (check_constant_typed_fixed w injection normalization comparison (env_guard res Σ)
+      (@guard_checking_correct cf) engine old typed)
+      as [result [ready agreement]] end.
+  exists result. split; [exact (ready fuel enough)|exact agreement].
 Qed.
 
 Section Prefix.

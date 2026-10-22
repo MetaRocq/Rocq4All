@@ -24,17 +24,16 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
-Local Definition normalize := principal_head_exposure wfΣ hInj hNorm hComparison.
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+  (normalize : annotated_head_exposure Σ).
 
 Theorem check_constant_stable raw lower upper
     (low : recovery_constant_depth raw <= lower)
     (up : recovery_constant_depth raw <= upper) :
-  check_constant wfΣ hInj hNorm hComparison guards lower raw =
-  check_constant wfΣ hInj hNorm hComparison guards upper raw.
+  check_constant wfΣ hInj hNorm hComparison guards normalize lower raw =
+  check_constant wfΣ hInj hNorm hComparison guards normalize upper raw.
 Proof.
   unfold recovery_constant_depth in low, up. unfold check_constant.
-  unfold TemplateEnvCheck.normalize. fold normalize.
   rw (infer_template_stable wfΣ hInj hNorm hComparison normalize guards
     (recovery_depth raw.(Ast.Env.cst_type)) _ (Nat.le_refl _) lower upper
     ltac:(lia) ltac:(lia)).
@@ -43,7 +42,7 @@ Proof.
   destruct Classes.eq_dec; [|reflexivity].
   destruct raw as [ty [body|] univs rel]; [|reflexivity].
   cbn [Ast.Env.cst_type Ast.Env.cst_body] in low, up |- *.
-  rw (check_template_stable wfΣ hInj hNorm hComparison guards body lower upper
+  rw (check_template_stable wfΣ hInj hNorm hComparison guards normalize body lower upper
     ltac:(lia) ltac:(lia)). reflexivity.
 Qed.
 
@@ -51,10 +50,10 @@ Theorem check_constant_eventually_fixed raw
     (P : checked_constant (Σ := Σ) raw -> Type)
     (complete : eventually (fun fuel =>
       {result : checked_constant (Σ := Σ) raw &
-        (check_constant wfΣ hInj hNorm hComparison guards fuel raw = Some result) * P result})) :
+        (check_constant wfΣ hInj hNorm hComparison guards normalize fuel raw = Some result) * P result})) :
   {result : checked_constant (Σ := Σ) raw &
     (forall fuel, recovery_constant_depth raw <= fuel ->
-      check_constant wfΣ hInj hNorm hComparison guards fuel raw = Some result) * P result}.
+      check_constant wfΣ hInj hNorm hComparison guards normalize fuel raw = Some result) * P result}.
 Proof.
   destruct complete as [bound ready].
   destruct (ready (Nat.max bound (recovery_constant_depth raw)) ltac:(lia))
@@ -70,17 +69,17 @@ Theorem check_constant_typed_fixed {cf : checker_flags} {Σ : global_env_ext}
     (hNorm : TypingCertificates.DeepNormalizationIn Σ)
     (hComparison : DeclarativeComparisonInjectivity Σ)
     (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-    (guard_annotations : @GuardCheckerCorrect cf) d
+    (guard_annotations : @GuardCheckerCorrect cf) (normalize : annotated_head_exposure Σ) d
     (typed : on_constant_decl (lift_typing typing) Σ d) :
   {result : checked_constant (Σ := Σ) (PCUICToTemplate.trans_constant_body d) &
     (forall fuel, recovery_constant_depth (PCUICToTemplate.trans_constant_body d) <= fuel ->
-      check_constant (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) guards fuel
+      check_constant (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) guards normalize fuel
         (PCUICToTemplate.trans_constant_body d) = Some result) *
     constant_semantic_agreement Σ d result.π1}.
 Proof.
   apply check_constant_eventually_fixed.
   exact (check_constant_complete_with_agreement wfΣ hInj hNorm hComparison guards
-    guard_annotations d typed).
+    guard_annotations normalize d typed).
 Qed.
 
 Definition constant_prefix (raws : Ast.Env.global_declarations) : Type :=
@@ -121,8 +120,9 @@ Proof.
   destruct fresh_global_dec; [|reflexivity].
   destruct on_udecl_dec; [|reflexivity].
   unfold template_constant_checker.
-  cbn [resources_at_fuel res_inj res_norm res_comparison_injectivity res_guard res_fuel].
-  rw (check_constant_stable _ _ _ _ _ raw lower upper ltac:(lia) ltac:(lia)).
+  cbn [resources_at_fuel res_exposure res_inj res_norm res_comparison_injectivity res_guard
+    res_compare res_fuel].
+  rw (check_constant_stable _ _ _ _ _ _ raw lower upper ltac:(lia) ltac:(lia)).
   reflexivity.
 Qed.
 

@@ -38,7 +38,8 @@ Section IndCheck.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
+  (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+  (normalize : annotated_head_exposure Σ).
 
 (** ** One body, before its constructors
 
@@ -67,7 +68,7 @@ Definition check_body_shape (fuel : nat) (params : context)
     (hp : ∥ wf_local Σ params ∥) (raw : Ast.Env.one_inductive_body) :
   option (checked_body_shape params raw).
 Proof.
-  destruct (check_context_rel wfΣ hInj hNorm hComparison guards
+  destruct (check_context_rel wfΣ hInj hNorm hComparison guards normalize
     fuel params hp raw.(Ast.Env.ind_indices))
     as [[indices hΔ]|]; [|exact None].
   pose proof (hw := map_squash fst hΔ).
@@ -161,7 +162,7 @@ Proof.
   destruct (fresh_global_dec kn Σ.1.(declarations)) as [fresh|_]; [|exact None].
   destruct (on_udecl_dec Σ.1.(universes) raw.(Ast.Env.ind_universes))
     as [hud|_]; [|exact None].
-  destruct (check_context wfΣ hInj hNorm hComparison guards
+  destruct (check_context wfΣ hInj hNorm hComparison guards normalize
     fuel raw.(Ast.Env.ind_params)) as [[params hΠ]|]; [|exact None].
   pose proof (hp := map_squash fst hΠ).
   pose proof (hpread := map_squash snd hΠ).
@@ -402,10 +403,11 @@ Proof. intro h. exact h.(br_universes). Qed.
 Section Constructors.
 Context {cf : checker_flags} (res : elaboration_resources cf).
 Context {Σ' : global_env_ext} (wfΣ' : ∥ wf Σ' ∥).
+(** The Template translation of [Σ'] (the walk's, extended by the block's
+    arities): what the resources' comparator is bound to. *)
+Context (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ' declsT ∥).
 
-Local Definition normalize' : annotated_head_exposure Σ' :=
-  principal_head_exposure wfΣ' (res_inj res Σ' wfΣ') (res_norm res Σ' wfΣ')
-    (res_comparison_injectivity res Σ' wfΣ').
+Local Abbreviation normalize' := (res_exposure res Σ' wfΣ' declsT htrans).
 
 Record checked_constructor (kn : kername) (ninds i : nat) (u : Instance.t)
     (params indices : context) (s : Sort.t) (r : relevance)
@@ -457,7 +459,7 @@ Proof.
   pose (fuel := res_fuel res).
   (* the arguments, under the parameters, with the block's references named *)
   destruct (check_context_rel wfΣ' (res_inj res Σ' wfΣ') (res_norm res Σ' wfΣ')
-    (res_comparison_injectivity res Σ' wfΣ') (res_guard res Σ')
+    (res_comparison_injectivity res Σ' wfΣ') (res_guard res Σ') normalize'
     fuel params hparams
     (name_block_context kn ninds #|params| u raw.(Ast.Env.cstr_args)))
     as [[args hΔ]|]; [|exact None].
@@ -470,7 +472,7 @@ Proof.
     wf_tele_rev (Σ := Σ') _ _ (weakening_wf_local (wfΣ := w) hi ha))
     wfΣ' hindices hargs).
   destruct (check_ctx_inst wfΣ' (res_inj res Σ' wfΣ') (res_norm res Σ' wfΣ')
-    (res_comparison_injectivity res Σ' wfΣ') (res_guard res Σ')
+    (res_comparison_injectivity res Σ' wfΣ') (res_guard res Σ') normalize'
     fuel (params ,,, args) hargs [] [] (sq (emptyslet Σ' (params ,,, args)))
     (List.rev (lift_context #|args| 0 indices)) htele
     (List.map (name_inductive_block kn ninds
@@ -529,6 +531,7 @@ Context {cf : checker_flags} (res : elaboration_resources cf).
 
 (** ** All the constructors of one body *)
 Fixpoint check_constructors {Σ' : global_env_ext} (wfΣ' : ∥ wf Σ' ∥)
+    (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ' declsT ∥)
     (kn : kername) (ninds i : nat) (u : Instance.t) (params indices : context)
     (s : Sort.t) (r : relevance) (hparams : ∥ wf_local Σ' params ∥)
     (hindices : ∥ wf_local Σ' (params ,,, indices) ∥)
@@ -539,9 +542,9 @@ Fixpoint check_constructors {Σ' : global_env_ext} (wfΣ' : ∥ wf Σ' ∥)
 Proof.
   destruct raws as [|raw rest].
   - exact (Some All_nil).
-  - destruct (check_constructor res wfΣ' kn ninds i u params indices s r hparams
+  - destruct (check_constructor res wfΣ' declsT htrans kn ninds i u params indices s r hparams
       hindices rawparams readparams raw) as [cc|]; [|exact None].
-    destruct (check_constructors Σ' wfΣ' kn ninds i u params indices s r hparams
+    destruct (check_constructors Σ' wfΣ' declsT htrans kn ninds i u params indices s r hparams
       hindices rawparams readparams rest) as [ccs|]; [|exact None].
     exact (Some (All_cons cc ccs)).
 Defined.
@@ -676,10 +679,24 @@ Defined.
 
 End Block.
 
+(** The Template translation of the environment the constructors are checked
+    in: the walk's, extended by the block's arities. *)
+Definition arities_translation (declsT : option Ast.Env.global_declarations) (kn : kername)
+    (mar : mutual_inductive_body) : option Ast.Env.global_declarations :=
+  extend_translation declsT kn (InductiveDecl (arities_decl mar)).
+
+Definition arities_translation_ok (Σ : global_env_ext)
+    (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ declsT ∥)
+    (kn : kername) (mar : mutual_inductive_body) :
+    ∥ translation_of (arities_env Σ kn mar) (arities_translation declsT kn mar) ∥ :=
+  map_squash (translation_of_extend Σ (arities_env Σ kn mar) declsT kn
+    (InductiveDecl (arities_decl mar)) eq_refl) htrans.
+
 (** * The block, assembled *)
 Section Assembly.
 Context {cf : checker_flags} (res : elaboration_resources cf).
 Context {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥).
+Context (declsT : option Ast.Env.global_declarations) (htrans : ∥ translation_of Σ declsT ∥).
 
 (** Adding a declaration extends an environment, which is what carries the
     parameters and the indices into the environment the constructors are
@@ -792,7 +809,8 @@ Proof.
     weakening_env_wf_local Σ (params ,,, indices) h _ w
       (extends_add_global_decl _ _)) hindices wfΣ').
   (* the constructors *)
-  destruct (check_constructors res wfΣ' kn 1 0 u params indices
+  destruct (check_constructors res wfΣ' (arities_translation declsT kn mar)
+    (arities_translation_ok Σ declsT htrans kn mar) kn 1 0 u params indices
     rawb.(Ast.Env.ind_sort) rawb.(Ast.Env.ind_relevance) hpar' hidx'
     raw.(Ast.Env.ind_params) hpread rawb.(Ast.Env.ind_ctors)) as [ccs|]; [|exact None].
   (* the projections *)
@@ -868,6 +886,7 @@ Definition check_inductive_at (kn : kername)
 Proof.
   destruct (check_arities wfΣ (res_inj res Σ wfΣ) (res_norm res Σ wfΣ)
     (res_comparison_injectivity res Σ wfΣ) (res_guard res Σ)
+    (res_exposure res Σ wfΣ declsT htrans)
     (res_fuel res) kn raw) as [ar|]; [|exact None].
   exact (check_block_second kn raw ar.(ar_params) ar.(ar_params_wf)
     ar.(ar_params_read) ar.(ar_npars) ar.(ar_body) ar.(ar_bodies_eq)
@@ -881,7 +900,9 @@ End Assembly.
 (** * The inductive declaration checker the walk takes *)
 Definition template_inductive_checker {cf : checker_flags}
     (res : elaboration_resources cf) : inductive_checker block_readback :=
-  fun Σ wfΣ kn raw => check_inductive_at res wfΣ kn raw.
+  fun Σ wfΣ kn raw =>
+    check_inductive_at res wfΣ (trans_global_decls Σ.1.(PCUICEnvironment.declarations))
+      (sq (fun ds e => e)) kn raw.
 
 (** * The Template environment checker, with nothing left to supply
 

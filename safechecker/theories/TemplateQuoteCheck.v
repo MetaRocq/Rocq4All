@@ -42,11 +42,8 @@ Axiom assumed_guarded : forall (Σ : global_env_ext) kind Γ ds,
   guard kind Σ Γ ds.
 
 Definition quoted_resources : elaboration_resources sprop_checker_flags :=
-  {| res_inj := assumed_injectivity;
-     res_norm := assumed_normalization;
-     res_comparison_injectivity := assumed_comparison_injectivity;
-     res_guard := unchecked_guard_checker assumed_guarded;
-     res_fuel := 1000 |}.
+  principal_resources assumed_injectivity assumed_normalization
+    assumed_comparison_injectivity (unchecked_guard_checker assumed_guarded) 1000.
 
 (** The same hypotheses for the other choice of propositional sort:
     [prop_checker_flags] enables a proof-relevant [Prop] and no [SProp]
@@ -61,11 +58,8 @@ Axiom assumed_prop_comparison_injectivity : forall Σ : global_env_ext,
   ∥ @wf prop_checker_flags Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags Σ ∥.
 
 Definition quoted_prop_resources : elaboration_resources prop_checker_flags :=
-  {| res_inj := assumed_prop_injectivity;
-     res_norm := assumed_prop_normalization;
-     res_comparison_injectivity := assumed_prop_comparison_injectivity;
-     res_guard := unchecked_guard_checker assumed_guarded;
-     res_fuel := 1000 |}.
+  principal_resources assumed_prop_injectivity assumed_prop_normalization
+    assumed_prop_comparison_injectivity (unchecked_guard_checker assumed_guarded) 1000.
 
 Definition accepted {A} (answer : option A) : bool :=
   match answer with Some _ => true | None => false end.

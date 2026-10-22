@@ -179,22 +179,60 @@ Fixpoint reduce_head (fuel : nat) (Γ : context) (t : term) :
   end.
 End HeadReduction.
 
-(** ** Exposing a type's weak-head form, and reducing cache heads
+(** ** The answer of a conversion test, without diagnostics
 
-    Recovery reads sorts, products and inductive heads off the weak-head form
-    of a type, and reduces the heads of the hidden caches it rebuilds. Both
-    are parameters of the search; the instance used by the checker is
+    What the elaborator's type check needs from a conversion test: the
+    cumulativity, or its refutation.  [conversion_result] (the certified
+    comparator's type) carries a [conversion_error] record besides, which
+    the elaborator drops anyway; the value engine has none to give (WP-V7,
+    decision D4: its rejection is final). *)
+Inductive conversion_verdict (P : Type) : Type :=
+| ConvAccepted : P -> conversion_verdict P
+| ConvRejected : (P -> False) -> conversion_verdict P.
+Arguments ConvAccepted {P} _.
+Arguments ConvRejected {P} _.
+
+Definition verdict_of {P} (r : conversion_result P) : conversion_verdict P :=
+  match r with ConvSuccess proof => ConvAccepted proof | ConvError _ no => ConvRejected no end.
+
+Definition verdict_answer {P} (r : conversion_verdict P) : bool :=
+  match r with ConvAccepted _ => true | ConvRejected _ => false end.
+
+Lemma verdict_answer_of {P} (r : conversion_result P) :
+  verdict_answer (verdict_of r) = conversion_answer r.
+Proof. now destruct r. Qed.
+
+(** ** Exposing a type's weak-head form, reducing cache heads, and converting
+
+    The elaborator's reduction-and-conversion engine (the kernel's [whd] and
+    [conv]).  Recovery reads sorts, products and inductive heads off the
+    weak-head form of a type, reduces the heads of the hidden caches it
+    rebuilds, and checks an inferred type against an expected one.  All
+    three are parameters of the search; the instance used by the checker is
     [principal_head_exposure]. It exposes a type with the certified head
-    reduction of the conversion checker, typed at the principal type, and
+    reduction of the conversion checker, typed at the principal type,
     reduces a cache term with the shallow head steps of [reduce_head], run to
-    the end. Neither is bounded: both terminate by accessibility from
-    [DeepNormalizationIn], and neither uses a normalization function. *)
+    the end, and converts with the certified comparator [isconv_term_view].
+    None is bounded: all terminate by accessibility from
+    [DeepNormalizationIn], and none uses a normalization function.  The
+    checker's [--engine=lazy|eager] instances (WP-V7,
+    [lazy/theories/ValueElaboration.v]) replace [compare_annotated] only. *)
 Record annotated_head_exposure {cf : checker_flags} (Σ : global_env_ext) : Type := {
   expose_annotated_head : forall Γ A, ∥ ∑ s : sort, typing Σ Γ A (tSort s) ∥ ->
     { u : term & ∥ exposed_head Σ Γ A u ∥ };
-  reduce_cache_head : forall Γ t, typed_term (Σ := Σ) Γ t -> { u : term & whred Σ Γ t u } }.
+  reduce_cache_head : forall Γ t, typed_term (Σ := Σ) Γ t -> { u : term & whred Σ Γ t u };
+  compare_annotated : forall Γ t u A s, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
+    ∥ typing Σ Γ A (tSort s) ∥ -> conversion_verdict (∥ cumulSpec0 typing Σ Γ Conv t u A ∥) }.
 Arguments expose_annotated_head {cf Σ} _ _ _ _.
 Arguments reduce_cache_head {cf Σ} _ _ _ _.
+Arguments compare_annotated {cf Σ} _ {Γ t u A s} _ _ _.
+
+(** The type of [compare_annotated]: a decision of cumulativity at a common
+    type, for typed inputs.  Its answer is determined by the inputs (it carries
+    the cumulativity or its refutation), as [res_guard]'s is. *)
+Definition annotated_comparator {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ t u A s, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
+    ∥ typing Σ Γ A (tSort s) ∥ -> conversion_verdict (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 Coercion expose_annotated_head : annotated_head_exposure >-> Funclass.
 
 Section PrincipalHeads.
@@ -363,9 +401,26 @@ Proof.
   apply cache_closure_fuel.
 Qed.
 
+(** The certified comparator, as an [annotated_comparator]. *)
+Definition principal_comparator : annotated_comparator Σ :=
+  fun Γ t u A s ht hu hAs => verdict_of (isconv_term_view wfΣ hInj hNorm hComparison ht hu hAs).
+
+(** The checker's head exposure and cache reduction, with a comparator of
+    the caller's choice (WP-V7: the value engines'). *)
+Definition head_exposure_with (compare : annotated_comparator Σ) : annotated_head_exposure Σ :=
+  {| expose_annotated_head := principal_exposure;
+     reduce_cache_head := principal_cache_head;
+     compare_annotated := compare |}.
+
 Definition principal_head_exposure : annotated_head_exposure Σ :=
   {| expose_annotated_head := principal_exposure;
-     reduce_cache_head := principal_cache_head |}.
+     reduce_cache_head := principal_cache_head;
+     compare_annotated Γ t u A s ht hu hAs :=
+       verdict_of (isconv_term_view wfΣ hInj hNorm hComparison ht hu hAs) |}.
+
+Lemma principal_head_exposure_with :
+  principal_head_exposure = head_exposure_with principal_comparator.
+Proof. reflexivity. Qed.
 End PrincipalHeads.
 
 (** Definition aliases point into the older part of the context. This pass
@@ -813,12 +868,15 @@ Proof.
 Defined.
 
 (** Equality of the inferred and expected types succeeds without reduction or
-    normalization. Otherwise sorts are exposed and the safe comparator checks
-    conversion before constructing a type conversion. *)
+    normalization. Otherwise sorts are exposed and the engine's comparator
+    ([compare_annotated]; the safe comparator in [principal_head_exposure])
+    checks conversion before constructing a type conversion. *)
 Definition check_inferred {Γ raw A s} (expected : ∥ typing Σ Γ A (tSort s) ∥)
     (inferred : inferred_term (Σ := Σ) Γ raw) :
     option (checked_term Γ raw A).
-Proof.
+(* the comparator is [normalize]'s since WP-V7; the hypotheses the certified
+   comparator needed stay arguments, so every caller is unchanged *)
+Proof using wfΣ hInj hNorm hComparison normalize.
   destruct inferred as [t [I hpf]].
   destruct (Classes.eq_dec I A) as [same|different].
   - refine (Some (existT _ t _)). rw -same. exact hpf.
@@ -831,8 +889,8 @@ Proof.
        computing. *)
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [hs|invalid]; [|exact None].
     pose proof (hIA := align_type_sort hI' hs equal).
-    destruct (isconv_term_view wfΣ hInj hNorm hComparison
-      hIA expected (sort_of_sort expected)) as [conv|error no]; [|exact None].
+    destruct (compare_annotated normalize
+      hIA expected (sort_of_sort expected)) as [conv|no]; [|exact None].
     refine (Some (existT _ t _)).
     destruct hpf as [hpf]. destruct conv as [conv]. destruct expected as [expected'].
     exact (sq (type_Cumul _ _ _ _ _ _ hpf.1 expected' conv, hpf.2)).
