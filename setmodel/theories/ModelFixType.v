@@ -816,78 +816,6 @@ Section FixType.
     unfold fdbody. rw hd (tm_eq _ _ _ hd hsh) (tinner_eq _ _ hsh). exact (sf_body _ _ _ sf).
   Qed.
 
-  (** ** Blocks over a family without recursive arguments *)
-
-  Section NonRec.
-  Context (hnorec : forall j idecl c cdecl q dd Δd ind' u' args' s',
-    nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
-    nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
-    FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-    ind'.(inductive_mind) = kn -> False).
-
-  (** At a node, the match is the obligation of the constructor's branch,
-      which has no induction hypotheses, whatever the block's functions. *)
-  Lemma var_node k d sh e :
-    nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
-    let m := S d.(rarg) + #|sh.(FixShape.fs_rest)| in
-    e ∈ dsetn g v m d.(dtype) γ ->
-    exS ZFSet (fun y => y ∈ interp g v (tenvn m γ e) sh.(FixShape.fs_core) ∧
-      forall l, #|l| = #|mfix| ->
-        interp g v (Eo m l e)
-          (tCase sh.(FixShape.fs_ci) sh.(FixShape.fs_p) (tRel #|sh.(FixShape.fs_rest)|) sh.(FixShape.fs_brs)) ≡ y).
-  Proof.
-    intros hk hsh m he. have sf := ty_shape_facts _ _ _ hk hsh.
-    have hmd := ty_sf_mdecl _ _ _ sf hsh.
-    apply (node_dec k d sh sf e _ hk hsh (dsetn_dsetp g v _ _ _ _ he)). intros nd.
-    have hcase := fun l hl => case_node k d sh sf e nd l hk hsh hl.
-    destruct nd as [idecl inds c cdecl br ob bs hd hwfp hpctx hps hpars hc hbr hbo hobm' hobin hbsl hbs hx hci hpf].
-    cbn [nd_cdecl nd_bs nd_br] in hcase.
-    destruct (branch_obligation_inv _ _ _ _ _ _ _ _ _ _ _ _ hbo) as [hbl [ihs [t [hihs [habs ->]]]]].
-    destruct ihs as [|e0 ihs].
-    2:{ destruct (ih_entries_spec _ _ _ _ _ _ _ _ hihs 0 e0 eq_refl)
-          as [q dd decl Δd ind0 u0' args0 s0 Δ i' u' args' sI k' sh' hdd hdecl hass hdec hkn' _ _ _ _ _].
-        destruct (hnorec _ _ _ _ _ _ _ _ _ _ _ (proj2 hd) hc hdd hass hdec (eq_sym hkn')). }
-    set (pv := map (interp g v (tenvn m γ e)) sh.(FixShape.fs_pars)).
-    set (BE := branch_env g v mdecl cdecl sh.(FixShape.fs_p).(puinst) pv bs (tenvn m γ e)).
-    exists (interp g v (ctx_env 0 [] BE) t). split.
-    - have hon := ob_at_node Σ g hg hctor hclosed v γ d sh sf idecl inds c cdecl br [] t e bs [].
-      cbv zeta in hon. rw hmd in hon.
-      destruct (shape_rel _ _ _ sf (hrelm _ _ _ hk hsh)) as [_ [_ hsc]].
-      have hres := hon hd hc hwfp hpctx hbl hobm' (dsetn_dsetp g v _ _ _ _ he) hbsl hbs hx hci eq_refl ttS.
-      rw hsc in hres. exact hres.
-    - intros l hl. refine (trans (hcase l hl) _).
-      have hm : #|sh.(FixShape.fs_rest)| + #|sh.(FixShape.fs_tele)| = m
-        by (unfold m; rw (shape_tele_length _ _ sf); lia).
-      rw hm in habs.
-      exact (sym (abstract_loc_sem g v _ _ _ (fun k k' stk => branch_call_nil _ _ _ _ _ k k' stk) _ _ _ _ habs
-                    (branch_loc cdecl _ pv bs m l e hl))).
-  Qed.
-
-  (** A block into types over a family without recursive arguments (of
-      types, or of propositions with singleton elimination) has a
-      unique solution: at each node, the obligation of the branch the
-      match takes. *)
-  Theorem fix_ok_type_nonrec :
-    (forall k, k < #|mfix| -> headok g v γ (fdty mfix k)) ->
-    (forall l, #|l| = #|mfix| ->
-      (forall k, k < #|mfix| -> nth k l ∅ ∈ interp g v γ (fdty mfix k)) ->
-      forall k, k < #|mfix| ->
-        interp g v (ctx_env #|mfix| (List.rev l) γ) (fdbody mfix k) ∈ interp g v γ (fdty mfix k)) ->
-    exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix))).
-  Proof.
-    intros hok hbody.
-    apply (fix_sol_rec g v γ mfix tm tinner (fun _ _ => FalseS)); [| | |exact tm_rel|exact tm_strip|exact hok|exact hbody].
-    - intros P hP t ht. apply hP; [exact ht|]. intros c [].
-    - intros [k e] rec rec' ht _ _. apply (node_cases k e _ ht). intros d sh hk hsh he.
-      rw !(fstep_node _ _ _ _ _ hk hsh).
-      destruct (var_node k d sh e hk hsh he) as [y [_ hy]].
-      exact (trans (hy _ (length_fvals _ _ _ _ _ _)) (sym (hy _ (length_fvals _ _ _ _ _ _)))).
-    - intros [k e] rec ht _. apply (node_cases k e _ ht). intros d sh hk hsh he.
-      rw (fstep_node _ _ _ _ _ hk hsh) (fconcl_node _ _ _ _ hk hsh).
-      destruct (var_node k d sh e hk hsh he) as [y [hy1 hy]].
-      exact (transpS (fun z => z ∈ _) (sym (hy _ (length_fvals _ _ _ _ _ _))) hy1).
-  Qed.
-  End NonRec.
   (** ** Blocks over a family with recursive arguments
 
       The types of the family may be propositions (a large elimination of a
@@ -2185,24 +2113,14 @@ Qed.
 (** ** Blocks into propositions or into types
 
     The motive of a block: its definitions are into propositions up to
-    their arguments after the recursive one, or they are into types and
-    either the family's types are not propositions, or the family has no
-    recursive arguments (a match of a proposition into a type is then a
-    singleton elimination, as for [eq_rect] or [and_rect]).  What this
-    excludes is a block into types over a recursive family of propositions,
-    such as a large elimination of an accessibility predicate. *)
-Definition block_motive (mfix : mfixpoint) (shapes : list FixShape.fix_def_shape) (kn : kername)
-    (mdecl : mutual_inductive_body) : Type :=
+    their arguments after the recursive one, or they are all into types.
+    A block into types may recurse on a family of propositions, such as an
+    accessibility predicate: its matches are then singleton eliminations. *)
+Definition block_motive (mfix : mfixpoint) (shapes : list FixShape.fix_def_shape) : Type :=
   (forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
      proprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype)) +
-  ((forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
-      relprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype)) ×
-   ((forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> Sort.is_propositional idecl.(ind_sort) = false) +
-    (forall j idecl c cdecl q dd Δd ind' u' args' s',
-       nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
-       nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
-       FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-       ind'.(inductive_mind) = kn -> False))).
+  (forall k d sh, nth_error mfix k = Some d -> nth_error shapes k = Some sh ->
+     relprods (S d.(rarg) + #|sh.(FixShape.fs_rest)|) d.(dtype)).
 
 (** The inductive [check_one_fix] reads off a recursor-shaped definition is
     the one of its shape. *)
@@ -2312,7 +2230,7 @@ Theorem fix_ok_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg :
   fix_prems Σ g Γ mfix ->
   (forall obs (bf : block_facts Σ mfix obs),
      block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-     block_motive mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf)) ->
+     block_motive mfix (bf_shapes _ _ _ bf)) ->
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
@@ -2344,7 +2262,7 @@ Proof.
     subst mdecl. split; [exact hcons|]. intros idecl' hi. rw (proj2 hd) in hi. injection hi as <-. exact hel. }
   constructor. intros v γ hv hγ.
   have hobm := fix_prems_obligations Σ g Γ mfix obs hp ho v γ hv hγ.
-  destruct hmot as [hprop|[hrelm [hrelind|hnorec]]].
+  destruct hmot as [hprop|hrelm].
   - exact (fix_ok_prop Σ g hg hctor hclosed mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) obs
              (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf) Δf hfixed
              (bh_Pf _ _ _ _ _ _ _ bh) (bh_u0 _ _ _ _ _ _ _ bh) (bh_pars _ _ _ _ _ _ _ bh) (bh_u0len _ _ _ _ _ _ _ bh)
@@ -2359,11 +2277,6 @@ Proof.
              (bh_recarg _ _ _ _ _ _ _ bh) (hrec' _) (fix_prems_headok Σ g Γ mfix hp v γ hv hγ)
              (fix_prems_obligations_headok Σ g Γ mfix obs hp ho v γ hv hγ)
              (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
-             (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).
-  - exact (fix_ok_type_nonrec Σ g hg hctor hclosed hbranch hind_sub' mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf)
-             (bf_mdecl _ _ _ bf) obs (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf)
-             hrelm hpfit hsingle_ctors hsingle_args hcasety v γ hobm hv hnorec
-             (fix_prems_headok Σ g Γ mfix hp v γ hv hγ)
              (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).
 Qed.
 
@@ -2386,9 +2299,7 @@ Qed.
     - K8: the recursive arguments of the block's constructors are at its
       uniform parameters.
     The kernel checks all four ([PCUICFixShapeInst]); K7 and K8 are read
-    from it as the premise [fix_block_checks].  What is left to the model is the exclusion
-    of large eliminations of recursive families of propositions
-    ([fix_large_elim]). *)
+    from it as the premise [fix_block_checks]. *)
 
 (** The [q]-th declaration of a context instantiated at parameters, the lets
     of the parameters expanded. *)
@@ -2553,17 +2464,6 @@ Proof.
     exact (tsat_ext _ _ _ _ _ _ (fun i => sym (hEn i)) hix).
 Qed.
 
-(** The exclusion left to the model: a block into types is over a family
-    of types or over a family without recursive arguments. *)
-Definition fix_large_elim (shapes : list FixShape.fix_def_shape) (kn : kername) (mdecl : mutual_inductive_body) : Type :=
-  forall k sh, nth_error shapes k = Some sh -> Sort.is_propositional sh.(FixShape.fs_score) = false ->
-  (forall j idecl, nth_error mdecl.(ind_bodies) j = Some idecl -> Sort.is_propositional idecl.(ind_sort) = false) +
-  (forall j idecl c cdecl q dd Δd ind' u' args' s',
-     nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
-     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
-     FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
-     ind'.(inductive_mind) = kn -> False).
-
 Section Checks.
   Context {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g).
   Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -2615,18 +2515,16 @@ Section Checks.
   Qed.
 
   (** The block hypotheses and the motive of a recursor-shaped block that
-      passes the checks, a large elimination of a recursive family of
-      propositions excluded.  R1 and R2 are the kernel's checks
+      passes the checks.  R1 and R2 are the kernel's checks
       ([fix_obligations_sorted_prods], [fix_obligations_propositional],
       [def_shape_checks], [fix_obligations_shapes]). *)
   Theorem block_hyps_of Γ mfix obs (bf : block_facts Σ mfix obs) :
     fix_prems Σ g Γ mfix ->
     fix_block_checks (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
-    fix_large_elim (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ->
     block_hyps Σ g Γ mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) ×
-    block_motive mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf).
+    block_motive mfix (bf_shapes _ _ _ bf).
   Proof.
-    intros hp fc hacc.
+    intros hp fc.
     destruct (fix_guard_obligations Σ Γ mfix hp.2.1) as [obs' ho].
     have hs := bf_map _ _ _ bf.
     set (shapes := bf_shapes _ _ _ bf) in *. set (kn := bf_kn _ _ _ bf) in *. set (mdecl := bf_mdecl _ _ _ bf) in *.
@@ -2729,10 +2627,8 @@ Section Checks.
       destruct b eqn:hpr.
       + left. intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
         rw (hb k sh hsh) in h. exact h.
-      + right. split.
-        * intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
-          rw (hb k sh hsh) in h. exact h.
-        * exact (hacc 0 sh0 hsh0 (hb 0 sh0 hsh0)).
+      + right. intros k d sh hk hsh. have h := hsorted k d sh hk hsh.
+        rw (hb k sh hsh) in h. exact h.
   Qed.
 End Checks.
 

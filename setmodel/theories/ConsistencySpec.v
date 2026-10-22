@@ -14,10 +14,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     recursive inductive types that are propositions, and recursive inductive
     types in [Type] whose recursive arguments are functions into the block
     at uniform parameters (see [only_supported]), but no axioms (constants
-    without a body).  Variants and blocks in [Type] may be [Finite], so
-    fixpoints over them are allowed; blocks of propositions may not.  As a
-    corollary, no closed term inhabits a declared inductive type without
-    constructors, in any sort.
+    without a body).  All of them may be [Finite], so fixpoints over them
+    are allowed, including fixpoints into [Type] over a recursive
+    proposition with singleton elimination (the recursion of [Acc_rect]).
+    As a corollary, no closed term inhabits a declared inductive type
+    without constructors, in any sort.
 
     The statement depends on the guard condition of fixpoints: it is about
     the recursor-shaped guard, that is, the obligations [guard_obligations]
@@ -42,12 +43,11 @@ Definition variant_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   Forall (fun idecl => Forall (variant_ctor kn) idecl.(ind_ctors)) mdecl.(ind_bodies).
 
 (** Inductive blocks whose types are all propositions may be recursive.  The
-    [let]s of their constructors' arguments do not mention the block, and the
-    block is not [Finite]: recursion with an informative motive over a
-    recursive proposition (as over [Acc]) is not covered.  They may be
-    records with primitive projections. *)
+    [let]s of their constructors' arguments do not mention the block.  They
+    may be [Finite], and recursion with an informative motive over them (as
+    [Acc_rect] over [Acc]) is covered.  They may be records with primitive
+    projections. *)
 Definition prop_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
-  mdecl.(ind_finite) <> Finite /\
   Forall (fun idecl =>
     Sort.is_propositional idecl.(ind_sort) /\
     Forall (fun cdecl => Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true)
