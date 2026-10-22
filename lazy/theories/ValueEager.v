@@ -87,7 +87,12 @@ From MetaRocq.Lazy Require ValueInstance ValueOps ValueView ValueSteps ValueInje
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Module EagerValueM.
+(** WP-V7: the operations alone ([ValueSpec.VALUE_OPS]), so that the
+    driver block can be applied to them and extracted ([ValueDriverBlock]):
+    a functor argument is extracted whole, and [EagerValueM] also holds the
+    clauses' [case_of]/[frames_of], which extraction refuses.  [EagerValueM]
+    includes them. *)
+Module EagerValueOperations.
 
 Definition prog : Type := ValueInstance.vprog.
 Definition value : Type := ILLazyMachine.tvalue.
@@ -103,33 +108,6 @@ Definition head : prog -> value -> value := ValueSteps.vhead_val.
 Definition plug : nat -> prog -> list (vframe value) -> value -> option value := ValueSteps.vplug.
 Definition fast : prog -> value -> value -> bool := ValueOps.vfast.
 Definition decode : prog -> nat -> value -> option Ast.term := ValueInstance.vdec.
-Definition ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop := ValueInstance.vctx_ok.
-(** [holds] and [holds_clos] are [ValueInstance.vholds] and
-    [ValueInject.vholds_clos] behind opaque seals ([holds_def],
-    [holds_clos_def]).  With the transparent bodies, generating the
-    elimination schemes of [frames_of]/[head_of]/[view_of] (the module
-    type's, which the module must provide) unfolds them (their decodes,
-    [trans_at], [vapply]): 20-60 s per inductive and out of memory
-    (> 12 GB) at [view_of].  Both are parameters of the module type, so the
-    seal is invisible to its clients. *)
-Lemma holds_sealed : { f : forall (cf : checker_flags), global_env_ext -> Ast.Env.global_declarations ->
-    prog -> context -> value -> term -> Prop | f = @ValueInstance.vholds }.
-Proof. exists @ValueInstance.vholds. reflexivity. Qed.
-
-Lemma holds_clos_sealed : { f : forall (cf : checker_flags), global_env_ext -> Ast.Env.global_declarations ->
-    prog -> context -> value -> context -> term -> Prop | f = @ValueInject.vholds_clos }.
-Proof. exists @ValueInject.vholds_clos. reflexivity. Qed.
-
-Definition holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
-  prog -> context -> value -> term -> Prop := proj1_sig holds_sealed.
-Definition holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
-  prog -> context -> value -> context -> term -> Prop := proj1_sig holds_clos_sealed.
-
-Lemma holds_def : @holds = @ValueInstance.vholds.
-Proof. exact (proj2_sig holds_sealed). Qed.
-Lemma holds_clos_def : @holds_clos = @ValueInject.vholds_clos.
-Proof. exact (proj2_sig holds_clos_sealed). Qed.
-
 Definition decodes (P : prog) (d : nat) (vs : list value) : option (list Ast.term) :=
   monad_map (decode P d) vs.
 Definition decode_closure (P : prog) (d k : nat) (v : value) : option Ast.term :=
@@ -200,6 +178,37 @@ Fixpoint decode_frames (P : prog) (d : nat) (K : list (vframe value)) (x : Ast.t
   end.
 Definition fresh_args (P : prog) (d : nat) (Δ : context) : list value :=
   map (fun i => fresh P (d + i)) (seq 0 #|Δ|).
+End EagerValueOperations.
+
+Module EagerValueM.
+Include EagerValueOperations.
+Definition ctx_ok : Ast.Env.global_declarations -> prog -> context -> Prop := ValueInstance.vctx_ok.
+(** [holds] and [holds_clos] are [ValueInstance.vholds] and
+    [ValueInject.vholds_clos] behind opaque seals ([holds_def],
+    [holds_clos_def]).  With the transparent bodies, generating the
+    elimination schemes of [frames_of]/[head_of]/[view_of] (the module
+    type's, which the module must provide) unfolds them (their decodes,
+    [trans_at], [vapply]): 20-60 s per inductive and out of memory
+    (> 12 GB) at [view_of].  Both are parameters of the module type, so the
+    seal is invisible to its clients. *)
+Lemma holds_sealed : { f : forall (cf : checker_flags), global_env_ext -> Ast.Env.global_declarations ->
+    prog -> context -> value -> term -> Prop | f = @ValueInstance.vholds }.
+Proof. exists @ValueInstance.vholds. reflexivity. Qed.
+
+Lemma holds_clos_sealed : { f : forall (cf : checker_flags), global_env_ext -> Ast.Env.global_declarations ->
+    prog -> context -> value -> context -> term -> Prop | f = @ValueInject.vholds_clos }.
+Proof. exists @ValueInject.vholds_clos. reflexivity. Qed.
+
+Definition holds : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> term -> Prop := proj1_sig holds_sealed.
+Definition holds_clos : forall {cf : checker_flags}, global_env_ext -> Ast.Env.global_declarations ->
+  prog -> context -> value -> context -> term -> Prop := proj1_sig holds_clos_sealed.
+
+Lemma holds_def : @holds = @ValueInstance.vholds.
+Proof. exact (proj2_sig holds_sealed). Qed.
+Lemma holds_clos_def : @holds_clos = @ValueInject.vholds_clos.
+Proof. exact (proj2_sig holds_clos_sealed). Qed.
+
 Section Spec.
 Context {cf : checker_flags} {Σ : global_env_ext}
   {declarations : Ast.Env.global_declarations}.

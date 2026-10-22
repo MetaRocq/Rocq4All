@@ -37,12 +37,13 @@ Module VDC := ValueDriverComplete EagerValueM.
 Module VDE := VDC.V.
 
 (** WP-V7: the extraction instance.  [BE] is the block alone
-    ([ValueDriverBlock] over [VALUE_OPS], into which [EagerValueM] fits by
-    subtyping); [VDE.D] is the same block text included in the proved
+    ([ValueDriverBlock] over [VALUE_OPS]) applied to the operations alone
+    ([EagerValueOperations], which [EagerValueM] includes: a functor argument is
+    extracted whole); [VDE.D] is the same block text included in the proved
     functor.  Everything extracted names [BE], never [VDE]: an
     application of a functor over [VALUE_ENGINE] would extract the clauses
     (see [ValueSpec.v], v6.13-split). *)
-Module BE := ValueDriverBlock EagerValueM.
+Module BE := ValueDriverBlock EagerValueOperations.
 
 Lemma value_compare_block_eager : BE.value_compare = VDE.D.value_compare.
 Proof. reflexivity. Qed.

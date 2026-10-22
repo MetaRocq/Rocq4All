@@ -37,12 +37,13 @@ Module VDCL := ValueDriverComplete LazyValueM.
 Module VDL := VDCL.V.
 
 (** WP-V7: the extraction instance.  [BL] is the block alone
-    ([ValueDriverBlock] over [VALUE_OPS], into which [LazyValueM] fits by
-    subtyping); [VDL.D] is the same block text included in the proved
+    ([ValueDriverBlock] over [VALUE_OPS]) applied to the operations alone
+    ([LazyValueOperations], which [LazyValueM] includes: a functor argument is
+    extracted whole); [VDL.D] is the same block text included in the proved
     functor.  Everything extracted names [BL], never [VDL]: an
     application of a functor over [VALUE_ENGINE] would extract the clauses
     (see [ValueSpec.v], v6.13-split). *)
-Module BL := ValueDriverBlock LazyValueM.
+Module BL := ValueDriverBlock LazyValueOperations.
 
 Lemma value_compare_block_lazy : BL.value_compare = VDL.D.value_compare.
 Proof. reflexivity. Qed.
