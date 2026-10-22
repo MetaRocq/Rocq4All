@@ -17,14 +17,18 @@
     from the first [vunf]: decline ([Some None], today's); [Tbot]: fuel
     ([None]).  The loop's counter is the driver's fuel, only peeled.
 
-    DEPARTURE (kept from v6): the answer's readback is tested at the exit
-    (defined: [vdef], which decides it without building the term,
-    [vdef_iff]; total on every held value, [trbw_total]), a value without
-    one answers [None] (fuel).  Reason: [unfold1_mono] has no hypothesis on
-    [v]; see [vul_decline_trbw]/[vul_mono]: a declined intermediate value
-    carries over to a [tle]-bigger one only with a defined readback.  Cost:
-    one walk of the value per call (WP-V7: it was one readback, i.e. the
-    read-back term's size, which can be exponential in the value's).
+    DEPARTURE (kept from v6, narrowed by WP-V7 fix 2c): the answer is
+    tested at the exit ([vexit_ok]), a value failing it answers [None]
+    (fuel).  Reason: [unfold1_mono] has no hypothesis on [v]; see
+    [vul_decline_exit]/[vul_mono]: a declined intermediate value carries
+    over to a [tle]-bigger one only if the positions [vunf] and [vstep]
+    read are defined.  The test reads only the spine ([vspine_ok]: no
+    [Tbot] at a stuck projection's, match's or fixpoint's scrutinee) and,
+    only where [vstep] reads the value back ([vcofix_possible]), whether
+    that readback is defined ([vdef]).  Every held value passes it
+    ([trbw_exit] with [trbw_total]).  Cost: the spine's length, as the
+    kernel's head-and-stack decision (WP-V7: it was one readback, then one
+    whole-value walk, both exponential on shared values).
 
     Clauses (under [spec_env], [holds] := [vholds]):
     - [unfold1c_holds]: the answer holds a term convertible to the held
@@ -65,8 +69,9 @@ Definition vunf (n : nat) (P : vprog) (v : ILLazyMachine.tvalue) : option ILLazy
   ValueUnfold.unf (LazyFront.lp_F (vp_P P)) (LazyFront.lp_F (vp_P P)) (LazyFront.lp_mr (vp_P P)) (vp_Gon P)
     n (vp_Gon P) v.
 
-(** WP-V7 (after fix 2): the exit test of [vul] asks whether the answer
-    reads back, without reading it back.  [trbw] builds the term (each
+(** WP-V7 fix 2b: whether a value reads back, without reading it back
+    (since fix 2c only part of [vul]'s exit test, [vexit_ok], and only
+    where [vstep] reads the value back anyway).  [trbw] builds the term (each
     environment's decodings substituted at every occurrence of their
     variable: the term can be exponentially bigger than the value, D_pfilter
     and church_exp never finished one readback); [vdef] walks the value and
@@ -177,10 +182,175 @@ Qed.
 
 End Vdef.
 
+(** WP-V7 fix 2c: the exit test reads only the spine.  [vdef] (above)
+    walks the whole value; on heavily shared values (D_pfilter,
+    church_exp, fact8) the value's TREE (thunks' ghost environments, a DAG
+    in memory) is exponential and no whole-value walk finishes.  What the
+    loop's monotonicity needs of a declined value is much less: that the
+    positions [vunf] descends (a stuck projection's or match's scrutinee,
+    a stuck fixpoint's recursive argument and the fixpoint itself) are not
+    [Tbot] ([vspine_ok]: a [tle]-bigger value then has the same spine and
+    declines too, [unf_none_spine]; and [vcofix_possible] answers the same,
+    [vcp_tle]), and that the readback is defined where [vstep] reads it
+    back, i.e. when [vcofix_possible] answers [true] (there [vstep] has
+    just read the value back, so [vdef] costs no more than that step).
+    As the kernel, which decides a reduction from the head and the stack,
+    the test never visits an environment or an argument. *)
+Section Spine.
+Import ILLazyMachine.
+
+Fixpoint vspine_ok (v : tvalue) : bool :=
+  match v with
+  | Tbot => false
+  | Taccu (TAproj _ c) _ => vspine_ok c
+  | Taccu (TAswitch _ _ _ c _ _) _ => vspine_ok c
+  | Taccu (TAfix r fp) _ => match fp with Tbot => false | _ => vspine_ok r end
+  | _ => true
+  end.
+
+Definition vexit_ok (P : vprog) (w : tvalue) : bool :=
+  vspine_ok w &&
+  (if ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w then vdef w else true).
+
+(** The property the test establishes (and every value with a readback
+    has, [trbw_exit]). *)
+Definition vexit (P : vprog) (w : tvalue) : Prop :=
+  vspine_ok w = true /\
+  (ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) w = true ->
+   exists x, LazyReadback.trbw w = Some x).
+
+Lemma vexit_ok_spec P w : vexit_ok P w = true -> vexit P w.
+Proof.
+  unfold vexit_ok, vexit. intros H. apply andb_prop in H as [H1 H2]. split; [exact H1|].
+  intros Hc. rewrite Hc in H2. exact (proj1 (vdef_trbw w) H2).
+Qed.
+
+Fixpoint trbw_spine (v : tvalue) x {struct v} : LazyReadback.trbw v = Some x -> vspine_ok v = true.
+Proof.
+  intros Hx. destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+    cbn [vspine_ok]; try reflexivity; [|discriminate].
+  rewrite LazyReadbackFacts.trbw_accu in Hx.
+  destruct (LazyReadback.trbw_atom a) as [ta|] eqn:Eta; [|discriminate].
+  destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; try reflexivity.
+  - rewrite LazyReadbackFacts.trbw_afix in Eta.
+    destruct (LazyReadback.trbw r) as [tr|] eqn:Etr; [|discriminate].
+    destruct fp; try exact (trbw_spine r tr Etr). discriminate.
+  - rewrite ValueUnfold.trbw_aproj in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+    exact (trbw_spine sc tsc Etsc).
+  - rewrite LazyReadbackFacts.trbw_aswitch in Eta. destruct (LazyReadback.trbw sc) as [tsc|] eqn:Etsc; [|discriminate].
+    exact (trbw_spine sc tsc Etsc).
+Qed.
+
+Fixpoint vspine_tle (v v2 : tvalue) {struct v} : vspine_ok v = true -> ILLazyMono.tle v v2 -> vspine_ok v2 = true.
+Proof.
+  intros Hs Hle. destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+    cbn [vspine_ok] in Hs; [..|discriminate]; inversion Hle; subst; cbn [vspine_ok]; try reflexivity.
+  match goal with H : ILLazyMono.tle_atom a ?a2 |- _ => rename H into Ha end.
+  destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; inversion Ha; subst; try reflexivity.
+  - match goal with H : ILLazyMono.tle fp ?fp2 |- _ => rename H into Hfp end.
+    match goal with H : ILLazyMono.tle r ?r2 |- _ => rename H into Hr end.
+    destruct fp; try discriminate; inversion Hfp; subst; exact (vspine_tle r _ Hs Hr).
+  - match goal with H : ILLazyMono.tle sc ?sc2 |- _ => exact (vspine_tle sc _ Hs H) end.
+  - match goal with H : ILLazyMono.tle sc ?sc2 |- _ => exact (vspine_tle sc _ Hs H) end.
+Qed.
+
+Variables (Tc : LazyFront.tables) (ng : nat).
+
+Lemma vhead_cofix_tle v v2 : v <> Tbot -> ILLazyMono.tle v v2 ->
+  ValueWhnf.vhead_cofix Tc ng v2 = ValueWhnf.vhead_cofix Tc ng v.
+Proof.
+  intros Hb Hle. destruct Hle; try reflexivity; [contradiction|].
+  match goal with H : ILLazyMono.tle_atom _ _ |- _ => destruct H end; reflexivity.
+Qed.
+
+Fixpoint vcp_tle (v v2 : tvalue) {struct v} : vspine_ok v = true -> ILLazyMono.tle v v2 ->
+  ValueWhnf.vcofix_possible Tc ng v = false -> ValueWhnf.vcofix_possible Tc ng v2 = false.
+Proof.
+  intros Hs Hle Hv. destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt prho fs|na vA vB|a args|];
+    cbn [vspine_ok] in Hs; [..|discriminate]; inversion Hle; subst; try exact Hv.
+  - (* pap *) cbn [ValueWhnf.vcofix_possible] in Hv |- *.
+    match goal with H : ILLazyMono.tle f ?f2 |- _ => rename H into Hf end.
+    destruct f as [t0 rho0| | | | | | |]; try discriminate.
+    inversion Hf; subst. exact Hv.
+  - match goal with H : ILLazyMono.tle_atom a ?a2 |- _ => rename H into Ha end.
+    cbn [ValueWhnf.vcofix_possible] in Hv |- *.
+    destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; inversion Ha; subst;
+      try exact Hv; try discriminate.
+    + match goal with H : ILLazyMono.tle fp ?fp2 |- _ => rename H into Hfp end.
+      match goal with H : ILLazyMono.tle r ?r2 |- _ => rename H into Hr end.
+      destruct fp as [|f fargs sk|mfix rho0 i0| | | | |]; try discriminate.
+      * inversion Hfp; subst.
+        match goal with H : ILLazyMono.tle f ?f2 |- _ => rename H into Hf end.
+        destruct f as [| |mfix rho0 i0| | | | |]; try discriminate.
+        inversion Hf; subst.
+        match goal with H : ILLazyMono.tles fargs ?fargs2 |- _ => rewrite <- (ILLazyMono.tles_length _ _ H) end.
+        destruct (ValueWhnf.vrarg_at mfix i0 #|fargs|); [|discriminate].
+        exact (vcp_tle r _ Hs Hr Hv).
+      * inversion Hfp; subst.
+        destruct (ValueWhnf.vrarg_at mfix i0 0); [|discriminate].
+        exact (vcp_tle r _ Hs Hr Hv).
+    + match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+      apply orb_false_iff in Hv as [Hh Hv]. apply orb_false_iff. split.
+      * assert (Hb : sc <> Tbot) by (intros ->; discriminate).
+        rewrite (vhead_cofix_tle sc _ Hb Hsc). exact Hh.
+      * exact (vcp_tle sc _ Hs Hsc Hv).
+    + match goal with H : ILLazyMono.tle sc ?sc2 |- _ => exact (vcp_tle sc _ Hs H Hv) end.
+Qed.
+
+End Spine.
+
+Lemma vexit_tle P w w2 : vexit P w -> ILLazyMono.tle w w2 -> vexit P w2.
+Proof.
+  intros [Hs Hc] Hle. split; [exact (vspine_tle w w2 Hs Hle)|].
+  intros Hc2. destruct (ValueWhnf.vcofix_possible _ _ w) eqn:Ew.
+  - destruct (Hc eq_refl) as [x Hx]. exists x. exact (LazyReadbackFacts.trbw_mono w w2 x Hx Hle).
+  - rewrite (vcp_tle _ _ w w2 Hs Hle Ew) in Hc2. discriminate.
+Qed.
+
+Lemma vexit_ok_iff P w : vexit_ok P w = true <-> vexit P w.
+Proof.
+  split; [apply vexit_ok_spec|]. intros [Hs Hc]. unfold vexit_ok. rewrite Hs. cbn [andb].
+  destruct (ValueWhnf.vcofix_possible _ _ w); [|reflexivity].
+  destruct (Hc eq_refl) as [x Hx]. apply vdef_trbw. eauto.
+Qed.
+
+Lemma trbw_exit P w x : LazyReadback.trbw w = Some x -> vexit P w.
+Proof. intros Hx. split; [exact (trbw_spine w x Hx)|eauto]. Qed.
+
+(** Declining on a value whose spine has no [Tbot] carries over to a
+    [tle]-bigger one ([ValueUnfold.unf_none_tle] with the readback
+    replaced by the spine: [unf] descends into nothing else). *)
+Lemma unf_none_spine F F' mr bt bt' n n' G G' : forall v v2, vspine_ok v = true -> ILLazyMono.tle v v2 ->
+  ValueUnfold.unf F F' mr bt n G v = None -> ValueUnfold.unf F F' mr bt' n' G' v2 = None.
+Proof.
+  fix IH 1. intros v v2 Hs Hv E.
+  destruct v as [t rho|f args skip|mfix rho i|ope th|r np bt0 prho fs|na vA vB|a args|];
+    cbn [ValueUnfold.unf] in E; cbn [vspine_ok] in Hs; try discriminate; inversion Hv; subst;
+    cbn [ValueUnfold.unf]; try reflexivity.
+  match goal with H : ILLazyMono.tle_atom a ?a2 |- _ => rename H into Ha end.
+  destruct a as [g|r|v0|na d A b env|r fp|p sc|ci pars pr sc brs env|v0]; inversion Ha; subst; try reflexivity.
+  - match type of E with context [if ?b then _ else _] => destruct b; [discriminate|reflexivity] end.
+  - match goal with H : ILLazyMono.tle fp ?fp2 |- _ => rename H into Hfp end.
+    match goal with H : ILLazyMono.tle r ?r2 |- _ => rename H into Hr end.
+    inversion Hfp; subst; try reflexivity.
+    + cbn in Hs. discriminate.
+    + match goal with |- (if ?sk then _ else _) = _ => destruct sk; [|reflexivity] end.
+      cbn [ValueUnfold.unf] in E. cbn in Hs.
+      destruct (ValueUnfold.unf F F' mr bt n G r) as [r1|] eqn:Er; [destruct (ILLazyMachine.is_bot r1); discriminate|].
+      rewrite (IH r _ Hs Hr Er). reflexivity.
+  - match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+    cbn [ValueUnfold.unf] in E. destruct (ValueUnfold.unf F F' mr bt n G sc) as [sc1|] eqn:Esc;
+      [destruct (ILLazyMachine.is_bot sc1); discriminate|].
+    rewrite (IH sc _ Hs Hsc Esc). reflexivity.
+  - match goal with H : ILLazyMono.tle sc ?sc2 |- _ => rename H into Hsc end.
+    cbn [ValueUnfold.unf] in E. destruct (ValueUnfold.unf F F' mr bt n G sc) as [sc1|] eqn:Esc;
+      [destruct (ILLazyMachine.is_bot sc1); discriminate|].
+    rewrite (IH sc _ Hs Hsc Esc). reflexivity.
+Qed.
+
 (** The loop: [vunf] while it steps; on a decline the instance's [whnf]
     (cofixpoint steps, [vwhnfc]) and, if that exposes a new δ redex, on;
-    else the answer, its readback tested (today's exit test, one readback
-    per call).  [k]: the driver's fuel, only peeled (no bound of its
+    else the answer, its spine tested ([vexit_ok]).  [k]: the driver's fuel, only peeled (no bound of its
     own). *)
 Fixpoint vul (k n : nat) (P : vprog) (v : ILLazyMachine.tvalue) {struct k} : option ILLazyMachine.tvalue :=
   match k with
@@ -193,7 +363,7 @@ Fixpoint vul (k n : nat) (P : vprog) (v : ILLazyMachine.tvalue) {struct k} : opt
           | Some w' =>
               match vunf n P w' with
               | Some w2 => if ILLazyMachine.is_bot w2 then None else vul k n P w2
-              | None => if vdef w' then Some w' else None
+              | None => if vexit_ok P w' then Some w' else None
               end
           | None => None
           end
@@ -220,17 +390,6 @@ Lemma vunfold1_none n P v : vunfold1 n P v = Some None -> vunf n P v = None.
 Proof.
   unfold vunfold1. destruct (vunf n P v) as [w|]; [|reflexivity].
   destruct (ILLazyMachine.is_bot w); [discriminate|]. destruct (vul n n P w); discriminate.
-Qed.
-
-Lemma vul_trbw k n P v v' : vul k n P v = Some v' -> exists y, LazyReadback.trbw v' = Some y.
-Proof.
-  revert v. induction k as [|k IH]; intros v E; cbn [vul] in E; [discriminate|].
-  destruct (vunf n P v) as [w|].
-  - destruct (ILLazyMachine.is_bot w); [discriminate|]. exact (IH _ E).
-  - destruct (vwhnfc n P v) as [w'|]; [|discriminate].
-    destruct (vunf n P w') as [w2|].
-    + destruct (ILLazyMachine.is_bot w2); [discriminate|]. exact (IH _ E).
-    + destruct (vdef w') eqn:Ev; [|discriminate]. injection E as <-. exact (proj1 (vdef_trbw _) Ev).
 Qed.
 
 (** The step at the instance's invariant: the value moved to the δ-on
@@ -335,7 +494,7 @@ Proof.
       destruct (IH n P Γ u2 A w2 v' hu2 Hh2 E) as [(u3 & Hh3 & c3 & Hnf)].
       constructor. exists u3. split; [exact Hh3|]. split; [|exact Hnf].
       exact (conv_trans3 ht c1 (conv_trans3 hu1 c2 c3)).
-    + destruct (vdef w'); [|discriminate]. injection E as <-.
+    + destruct (vexit_ok P w'); [|discriminate]. injection E as <-.
       constructor. exists u1. split; [exact Hh1|]. split; [exact c1|exact Hnf1].
 Qed.
 
@@ -397,19 +556,28 @@ End Clauses.
 
 (** ** Fuel *)
 
-(** [vloop] from a [tle]-bigger start with a defined readback: the same
-    first step (it reads only the readback), hence a [tle]-bigger answer
-    (the start itself, or the very same value). *)
-Lemma vloop_tle' P : forall k k' a a2 w' x, k <= k' -> vloop k P a = Some w' -> LazyReadback.trbw a = Some x ->
+(** [vloop] from a [tle]-bigger start that passes the exit test's
+    property ([vexit]): with a readback, the same first step (it reads only
+    the readback); without one, [vcofix_possible] rules the step out on
+    both ([vcp_tle]).  Hence a [tle]-bigger answer (the start itself, or
+    the very same value). *)
+Lemma vloop_tle' P : forall k k' a a2 w', k <= k' -> vloop k P a = Some w' -> vexit P a ->
   ILLazyMono.tle a a2 -> exists w'', vloop k' P a2 = Some w'' /\ ILLazyMono.tle w' w''.
 Proof.
-  intros [|k] k' a a2 w' x Hk E Ex Hle; [discriminate|]. destruct k' as [|k']; [lia|].
+  intros [|k] k' a a2 w' Hk E Hx Hle; [discriminate|]. destruct k' as [|k']; [lia|].
   cbn [vloop] in E |- *.
-  pose proof (LazyReadbackFacts.trbw_mono a a2 x Ex Hle) as Ex2.
-  assert (Es : vstep P a2 = vstep P a) by (rewrite !vstep_eq; unfold vstep_rb; rewrite Ex, Ex2; reflexivity).
-  rewrite Es. destruct (vstep P a) as [[a'|]|] eqn:Esa; [|injection E as <-|discriminate].
-  - exists w'. split; [exact (vloop_mono k k' P a' w' ltac:(lia) E)|apply ValueUnfold.tle_refl].
-  - exists a2. split; [reflexivity|exact Hle].
+  destruct (LazyReadback.trbw a) as [x|] eqn:Ex.
+  - pose proof (LazyReadbackFacts.trbw_mono a a2 x Ex Hle) as Ex2.
+    assert (Es : vstep P a2 = vstep P a) by (rewrite !vstep_eq; unfold vstep_rb; rewrite Ex, Ex2; reflexivity).
+    rewrite Es. destruct (vstep P a) as [[a'|]|] eqn:Esa; [|injection E as <-|discriminate].
+    + exists w'. split; [exact (vloop_mono k k' P a' w' ltac:(lia) E)|apply ValueUnfold.tle_refl].
+    + exists a2. split; [reflexivity|exact Hle].
+  - destruct Hx as [Hs Hc].
+    assert (Ec : ValueWhnf.vcofix_possible (LazyFront.lp_tb (vp_P P)) (LazyFront.lp_ng (vp_P P)) a = false).
+    { destruct (ValueWhnf.vcofix_possible _ _ a); [|reflexivity]. destruct (Hc eq_refl) as [y Hy]. congruence. }
+    assert (Es : vstep P a = Some None) by (unfold vstep; rewrite Ec; reflexivity).
+    assert (Es2 : vstep P a2 = Some None) by (unfold vstep; rewrite (vcp_tle _ _ a a2 Hs Hle Ec); reflexivity).
+    rewrite Es in E. injection E as <-. rewrite Es2. exists a2. split; [reflexivity|exact Hle].
 Qed.
 
 Lemma tle_not_thunk a a2 : ILLazyMono.tle a a2 -> a <> ILLazyMachine.Tbot -> ILLazyInv.is_thunk a = false ->
@@ -419,10 +587,10 @@ Proof. intros H Hb Ht. destruct H; try reflexivity; [contradiction|discriminate]
 Lemma unf_not_thunk n P a : vunf n P a = None -> ILLazyInv.is_thunk a = false.
 Proof. unfold vunf. destruct a; cbn [ValueUnfold.unf]; try reflexivity. discriminate. Qed.
 
-(** [vwhnfc] on a declined start with a defined readback, from a
+(** [vwhnfc] on a declined start with the exit test's property, from a
     [tle]-bigger start at a bigger fuel. *)
-Lemma vwhnfc_tle n n' P a a2 w' x : n <= n' -> ILLazyMachine.is_bot a = false -> ILLazyInv.is_thunk a = false ->
-  LazyReadback.trbw a = Some x -> ILLazyMono.tle a a2 -> vwhnfc n P a = Some w' ->
+Lemma vwhnfc_tle n n' P a a2 w' : n <= n' -> ILLazyMachine.is_bot a = false -> ILLazyInv.is_thunk a = false ->
+  vexit P a -> ILLazyMono.tle a a2 -> vwhnfc n P a = Some w' ->
   exists w'', vwhnfc n' P a2 = Some w'' /\ ILLazyMono.tle w' w''.
 Proof.
   intros Hn Eb Ht Ex Hle E.
@@ -432,26 +600,27 @@ Proof.
   assert (Ef2 : ILLazyMachine.force_val a2 = a2) by (destruct a2; try reflexivity; discriminate).
   pose proof (ILLazyMono.tle_is_bot _ _ Hle Eb) as Eb2.
   unfold vwhnfc, vwhnf', vwhnf in E |- *. cbv zeta in E |- *. rewrite Ef in E. rewrite Ef2. rewrite Eb in E. rewrite Eb2.
-  exact (vloop_tle' P (S n) (S n') a a2 w' x ltac:(lia) E Ex Hle).
+  exact (vloop_tle' P (S n) (S n') a a2 w' ltac:(lia) E Ex Hle).
 Qed.
 
-(** If the readback of a declined start is undefined the loop answers
-    [None] (its [whnf] is the start, whose exit test fails). *)
-Lemma vul_decline_trbw k n P a v' : ILLazyMachine.is_bot a = false -> vunf n P a = None ->
-  vul (S k) n P a = Some v' -> exists x, LazyReadback.trbw a = Some x.
+(** A declined start of a successful loop has the exit test's property:
+    with a readback, always ([trbw_exit]); without one, its [whnf] is the
+    start itself, which the exit test then checks. *)
+Lemma vul_decline_exit k n P a v' : ILLazyMachine.is_bot a = false -> vunf n P a = None ->
+  vul (S k) n P a = Some v' -> vexit P a.
 Proof.
-  intros Eb Eu E. destruct (LazyReadback.trbw a) as [x|] eqn:Ex; [eauto|exfalso].
+  intros Eb Eu E. destruct (LazyReadback.trbw a) as [x|] eqn:Ex; [exact (trbw_exit P a x Ex)|].
   cbn [vul] in E. rewrite Eu in E.
   assert (Ew : vwhnfc n P a = Some a).
   { pose proof (unf_not_thunk n P a Eu) as Ht.
     assert (Ef : ILLazyMachine.force_val a = a) by (destruct a; try reflexivity; discriminate).
     unfold vwhnfc, vwhnf', vwhnf. cbv zeta. rewrite Ef, Eb. cbn [vloop]. rewrite vstep_eq. unfold vstep_rb. rewrite Ex. reflexivity. }
-  rewrite Ew, Eu, vdef_iff, Ex in E. discriminate.
+  rewrite Ew, Eu in E. destruct (vexit_ok P a) eqn:Ev; [exact (vexit_ok_spec P a Ev)|discriminate].
 Qed.
 
 Lemma vul_mono : forall k k' n n' P a a2 v', k <= k' -> n <= n' -> ILLazyMachine.is_bot a = false ->
   ILLazyMono.tle a a2 -> vul k n P a = Some v' ->
-  exists v'', vul k' n' P a2 = Some v'' /\ LazyReadback.trbw v'' = LazyReadback.trbw v'.
+  exists v'', vul k' n' P a2 = Some v'' /\ forall y, LazyReadback.trbw v' = Some y -> LazyReadback.trbw v'' = Some y.
 Proof.
   induction k as [|k IH]; intros k' n n' P a a2 v' Hk Hn Eb Hle E; [discriminate|].
   destruct k' as [|k']; [lia|].
@@ -461,23 +630,23 @@ Proof.
       as (w2 & Eu2 & Hlw). unfold vunf. rewrite Eu2.
     destruct (ILLazyMachine.is_bot w) eqn:Ebw; [discriminate|]. rewrite (ILLazyMono.tle_is_bot _ _ Hlw Ebw).
     exact (IH k' n n' P w w2 v' ltac:(lia) Hn Ebw Hlw E).
-  - destruct (vul_decline_trbw k n P a v' Eb Eu E0) as [x Ex].
+  - pose proof (vul_decline_exit k n P a v' Eb Eu E0) as Ex.
     assert (Eu2 : vunf n' P a2 = None).
-    { unfold vunf in Eu |- *. exact (ValueUnfold.unf_none_tle _ _ _ _ _ n n' _ _ a a2 x Ex Hle Eu). }
+    { unfold vunf in Eu |- *. exact (unf_none_spine _ _ _ _ _ n n' _ _ a a2 (proj1 Ex) Hle Eu). }
     rewrite Eu2.
     destruct (vwhnfc n P a) as [w'|] eqn:Ew; [|discriminate].
-    destruct (vwhnfc_tle n n' P a a2 w' x Hn Eb (unf_not_thunk n P a Eu) Ex Hle Ew) as (w'2 & Ew2 & Hlw).
+    destruct (vwhnfc_tle n n' P a a2 w' Hn Eb (unf_not_thunk n P a Eu) Ex Hle Ew) as (w'2 & Ew2 & Hlw).
     rewrite Ew2.
     destruct (vunf n P w') as [w2|] eqn:Eu3.
     + destruct (ValueUnfold.unf_mono_tle _ _ _ _ _ n n' _ _ w' w'2 w2 Hn (ValueUnfold.gtle_refl _) (ValueUnfold.gtle_refl _) Hlw Eu3)
         as (w3 & Eu4 & Hlw2). unfold vunf. rewrite Eu4.
       destruct (ILLazyMachine.is_bot w2) eqn:Ebw; [discriminate|]. rewrite (ILLazyMono.tle_is_bot _ _ Hlw2 Ebw).
       exact (IH k' n n' P w2 w3 v' ltac:(lia) Hn Ebw Hlw2 E).
-    + destruct (vdef w') eqn:Ev; [|discriminate]. injection E as <-. destruct (proj1 (vdef_trbw _) Ev) as [y Ey].
+    + destruct (vexit_ok P w') eqn:Ev; [|discriminate]. injection E as <-. pose proof (vexit_ok_spec P w' Ev) as Hx'.
       assert (Eu4 : vunf n' P w'2 = None).
-      { unfold vunf in Eu3 |- *. exact (ValueUnfold.unf_none_tle _ _ _ _ _ n n' _ _ w' w'2 y Ey Hlw Eu3). }
-      rewrite Eu4, (vdef_iff w'2), (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw). cbn [odef].
-      exists w'2. split; [reflexivity|]. rewrite (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw), Ey. reflexivity.
+      { unfold vunf in Eu3 |- *. exact (unf_none_spine _ _ _ _ _ n n' _ _ w' w'2 (proj1 Hx') Hlw Eu3). }
+      rewrite Eu4, (proj2 (vexit_ok_iff P w'2) (vexit_tle P w' w'2 Hx' Hlw)).
+      exists w'2. split; [reflexivity|]. intros y Ey. exact (LazyReadbackFacts.trbw_mono w' w'2 y Ey Hlw).
 Qed.
 
 Theorem unfold1c_mono : forall n n' P d v r,
@@ -497,7 +666,8 @@ Proof.
     destruct (vul_mono n n' n n' P w w2 v' Hn Hn Eb Hle Ew) as (v'' & Ew2 & Ey).
     exists (Some v''). split.
     + unfold vunfold1, vunf in *. rewrite Eu2, Eb2. fold (vunf n' P w2). rewrite Ew2. reflexivity.
-    + intros u Hd. unfold vdec, vdecode in *. rewrite Ey. exact Hd.
+    + intros u Hd. unfold vdec, vdecode in *. destruct (LazyReadback.trbw v') as [y|] eqn:Ev'; [|discriminate].
+      rewrite (Ey y eq_refl). exact Hd.
   - pose proof (vunfold1_none n P v E) as Eu. exists None. split; [|exact I].
     unfold vunfold1, vunf in *. rewrite (proj1 (ValueUnfold.unf_none_iff _ _ _ _ _ n n' _ (vp_Gon P) v) Eu).
     reflexivity.
