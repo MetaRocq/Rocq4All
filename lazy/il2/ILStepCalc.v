@@ -16,7 +16,7 @@ Open Scope bool_scope.
 (** ** 1. β over a λ-nest, and the fixpoint unfolding *)
 
 Section Calc.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 
 Lemma dsubst_lam : forall es k na A b, dsubst es k (Ilam na A b) = Ilam na (dsubst es k A) (dsubst es (S k) b).
 Proof. reflexivity. Qed.
@@ -163,7 +163,7 @@ Fixpoint ctx_scoped (c : ilconfig) (np : nat) (ctx : list (option il)) : Prop :=
   end.
 
 Section Alloc.
-Variables (F : flags) (c : ilconfig) (glob : nat -> il).
+Variables (F : flags) (c : ilconfig) (glob : gidx -> il).
 
 Lemma allocs_thunks : forall ps rho es h vs h', hinv F c glob h -> Forall (cwf c (length rho)) ps -> dvals h rho es ->
   ih_allocs h (map (fun p => Othunk None None p rho) ps) = (vs, h') ->

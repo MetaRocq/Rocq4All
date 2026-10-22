@@ -71,12 +71,12 @@ Inductive tvalue : Type :=
   (** [Opap]: function, arguments (first first), the skip bit *)
 | Tfix   : list (aname * il * nat * il) -> list tvalue -> nat -> tvalue
   (** [Ofix] + the component index ([Vfixc]) *)
-| Tthunk : option nat * il * list tvalue -> Thunk.thunk tvalue -> tvalue
+| Tthunk : option gidx * il * list tvalue -> Thunk.thunk tvalue -> tvalue
   (** [Othunk]: the global slot (if a linker thunk), the payload code and
       its environment as *ghost* data (the decoding reads it, the
       evaluator does not, extraction erases it), and the suspension of
       the payload's value *)
-| Tblock : nat -> nat -> il -> list tvalue -> list tvalue -> tvalue
+| Tblock : gidx -> nat -> il -> list tvalue -> list tvalue -> tvalue
   (** [Oblock]: entry, number of parameters [np], the constructor spine
       whose first [np] arguments are the ghost parameters ([tblock_pars]:
       read from the code, nothing allocated), their environment ([nil]
@@ -91,12 +91,12 @@ Inductive tvalue : Type :=
       run returns its value unboxed and a forced suspension forwards to
       the value itself (no [Some] box retained per thunk) *)
 with tatom : Type :=
-| TAid     : nat -> tatom
-| TActor   : nat -> tatom
+| TAid     : gidx -> tatom
+| TActor   : gidx -> tatom
 | TAclos   : tvalue -> tatom
 | TAlet    : aname -> il -> il -> il -> list tvalue -> tatom
 | TAfix    : tvalue -> tvalue -> tatom
-| TAproj   : nat -> tvalue -> tatom
+| TAproj   : gidx -> tvalue -> tatom
 | TAswitch : cinfo -> list il -> il -> tvalue -> list (list (aname * option il) * il) -> list tvalue -> tatom
 | TAapp    : tvalue -> tatom.
 
@@ -111,12 +111,12 @@ Definition force_val (v : tvalue) : tvalue :=
     application, its entry, its number of arguments. *)
 Definition tis_ctor (v : tvalue) : bool :=
   match v with Tblock _ _ _ _ _ | Taccu (TActor _) _ => true | _ => false end.
-Definition tctor_r (v : tvalue) : nat :=
-  match v with Tblock r _ _ _ _ | Taccu (TActor r) _ => r | _ => 0 end.
+Definition tctor_r (v : tvalue) : gidx :=
+  match v with Tblock r _ _ _ _ | Taccu (TActor r) _ => r | _ => gidx_first end.
 Definition tctor_n (v : tvalue) : nat :=
   match v with Tblock _ np _ _ fs => np + length fs | Taccu (TActor _) args => length args | _ => 0 end.
 
-Definition tctor_view (v : tvalue) : option (nat * nat) :=
+Definition tctor_view (v : tvalue) : option (gidx * nat) :=
   if tis_ctor v then Some (tctor_r v, tctor_n v) else None.
 
 (** [ILMachine.fix_comps]: the components, last first ([tfix_comps_from]
@@ -206,8 +206,9 @@ Fixpoint pt_set {A} (t : ptrie A) (p : positive) (a : A) {struct p} : ptrie A :=
   end.
 
 Definition gtab : Type := ptrie tvalue.
-Definition gget (G : gtab) (g : nat) : option tvalue := pt_get G (Pos.of_succ_nat g).
-Definition gset (G : gtab) (g : nat) (v : tvalue) : gtab := pt_set G (Pos.of_succ_nat g) v.
+(** WP-V7 step 7: the slots are keyed by their [gidx] itself (binary). *)
+Definition gget (G : gtab) (g : gidx) : option tvalue := pt_get G g.
+Definition gset (G : gtab) (g : gidx) (v : tvalue) : gtab := pt_set G g v.
 
 (** ** 3. Tests and readings that extract without fan-out (R7b C47)
 
@@ -218,7 +219,7 @@ Definition gset (G : gtab) (g : nat) (v : tvalue) : gtab := pt_set G (Pos.of_suc
 Definition is_bot (v : tvalue) : bool := match v with Tbot => true | _ => false end.
 
 (** The constructor at the head of an application spine, if any. *)
-Definition ctor_head (t : il) : option nat := match app_head t with Ictor r => Some r | _ => None end.
+Definition ctor_head (t : il) : option gidx := match app_head t with Ictor r => Some r | _ => None end.
 
 (** C45: a suspension that forces to no value (fuel ran out while the
     environment was being built): it keeps its code and environment as
@@ -267,7 +268,7 @@ Local Definition trd : readings := mr_rd mr.
     ([ILMachine.istep_opt]'s [SWITCH] test). *)
 Definition iota_br (ci : cinfo) (brs : list (list (aname * option il) * il)) (sc : tvalue)
   : option (list (aname * option il) * il) :=
-  if f_iota F && tis_ctor sc && Nat.eqb (cr_ind trd (tctor_r sc)) (ci_ind_i ci) then
+  if f_iota F && tis_ctor sc && gidx_eqb (cr_ind trd (tctor_r sc)) (ci_ind_i ci) then
     match nth_error brs (cr_c trd (tctor_r sc)) with
     | Some br => if Nat.eqb (tctor_n sc) (ci_npar_i ci + iassum (fst br)) then Some br else None
     | None => None
@@ -275,8 +276,8 @@ Definition iota_br (ci : cinfo) (brs : list (list (aname * option il) * il)) (sc
   else None.
 
 (** Does the projection [p] fire on the forced scrutinee [sc]? *)
-Definition proj_fires (p : nat) (sc : tvalue) : bool :=
-  f_proj F p && tis_ctor sc && Nat.eqb (cr_ind trd (tctor_r sc)) (pr_ind trd p) && Nat.eqb (cr_c trd (tctor_r sc)) 0.
+Definition proj_fires (p : gidx) (sc : tvalue) : bool :=
+  f_proj F p && tis_ctor sc && gidx_eqb (cr_ind trd (tctor_r sc)) (pr_ind trd p) && Nat.eqb (cr_c trd (tctor_r sc)) 0.
 
 (** [eval fuel G t env args]: [OPeval t] in [env], its value applied to
     [args] ([Tbot]: fuel, or an ill-scoped index).  [apply fuel G v
@@ -565,12 +566,12 @@ Definition whnf (fuel : nat) (G : gtab) (t : il) (env : list tvalue) : tvalue :=
 
 (** ** 5. The linker: the global slots in dependency order *)
 
-Definition tlink_slot (gcode : nat -> il) (fuel : nat) (G : gtab) (g : nat) : tvalue :=
+Definition tlink_slot (gcode : gidx -> il) (fuel : nat) (G : gtab) (g : gidx) : tvalue :=
   if f_delta F g then
     Tthunk (Some g, gcode g, nil) (Thunk.delay (fun _ => whnf fuel G (gcode g) nil))
   else Taccu (TAid g) nil.
 
-Definition tlink (gcode : nat -> il) (ng : nat) (fuel : nat) : gtab :=
-  fold_left (fun G g => gset G g (tlink_slot gcode fuel G g)) (seq 0 ng) PLeaf.
+Definition tlink (gcode : gidx -> il) (ng : nat) (fuel : nat) : gtab :=
+  fold_left (fun G g => gset G g (tlink_slot gcode fuel G g)) (gidx_seq ng) PLeaf.
 
 End Eval.

@@ -14,38 +14,39 @@
       evaluation order of its fields (R1, C1: codomain closure first) are
       M1's [expand]/[Oprod], not the IL's.
 
-    [cref], [pref] and [Iatom] are integer indices into tables outside the
+    [cref], [pref] and [Iatom] are binary indices ([GIdx.gidx]) into tables outside the
     IL ([TransSyntax.tables]); the calculus reads constructor and
     projection entries through [readings] ([ILRed.v]).  This file imports
     only Stdlib and MetaRocq's [BasicAst] (for [aname], [relevance]). *)
 
 From Stdlib Require Import List Arith Lia.
 From MetaRocq.Common Require Import BasicAst.
+From IL2 Require Export GIdx.
 Import ListNotations.
 
 Set Default Goal Selector "!".
 Open Scope bool_scope.
 
 Record cinfo : Type := mkcinfo {
-  ci_ind_i  : nat;            (** table index of [ci_ind] *)
+  ci_ind_i  : gidx;           (** table index of [ci_ind] *)
   ci_npar_i : nat;            (** [ci_npar] *)
   ci_rel_i  : relevance;      (** [ci_relevance] *)
-  ci_inst_i : nat;            (** table index of [puinst] *)
+  ci_inst_i : gidx;           (** table index of [puinst] *)
   ci_pnames : list aname      (** the [pcontext] names *)
 }.
 
 Inductive il : Type :=
 | Irel   : nat -> il
-| Iatom  : nat -> il
+| Iatom  : gidx -> il
 | Iprod  : aname -> il -> il -> il
 | Ilam   : aname -> il -> il -> il
 | Ilet   : aname -> il -> il -> il -> il
 | Iapp   : il -> il -> il
-| Ictor  : nat -> il
+| Ictor  : gidx -> il
 | Icase  : cinfo -> list il -> il -> il -> list (list (aname * option il) * il) -> il
           (** parameters, return predicate (under [|ci_pnames|] binders),
               scrutinee, branches (context, body under [|context|] binders) *)
-| Iproj  : nat -> il -> il
+| Iproj  : gidx -> il -> il
 | Ifix   : list (aname * il * nat * il) -> nat -> il
           (** per component: name, type, rarg, body (the whole λ-nest) *)
 | Ithunk : il -> il
@@ -62,18 +63,18 @@ Definition fd_body (d : aname * il * nat * il) : il := let '(_, _, _, b) := d in
 Section IlInd.
   Variable P : il -> Prop.
   Hypothesis Hrel  : forall n, P (Irel n).
-  Hypothesis Hatom : forall n, P (Iatom n).
+  Hypothesis Hatom : forall n : gidx, P (Iatom n).
   Hypothesis Hprod : forall na A B, P A -> P B -> P (Iprod na A B).
   Hypothesis Hlam  : forall na A b, P A -> P b -> P (Ilam na A b).
   Hypothesis Hlet  : forall na d A b, P d -> P A -> P b -> P (Ilet na d A b).
   Hypothesis Happ  : forall f a, P f -> P a -> P (Iapp f a).
-  Hypothesis Hctor : forall r, P (Ictor r).
+  Hypothesis Hctor : forall r : gidx, P (Ictor r).
   Hypothesis Hcase : forall ci pars pr c brs,
     Forall P pars -> P pr -> P c ->
     Forall (fun br => Forall (fun d => match snd d with Some b => P b | None => True end) (fst br)
                       /\ P (snd br)) brs ->
     P (Icase ci pars pr c brs).
-  Hypothesis Hproj : forall p c, P c -> P (Iproj p c).
+  Hypothesis Hproj : forall (p : gidx) c, P c -> P (Iproj p c).
   Hypothesis Hfix  : forall mfix i, Forall (fun d => P (fd_type d) /\ P (fd_body d)) mfix -> P (Ifix mfix i).
   Hypothesis Hthk  : forall p, P p -> P (Ithunk p).
   Hypothesis Hforce: forall p, P p -> P (Iforce p).
@@ -607,7 +608,7 @@ Qed.
 
     Every position, the branch contexts' let bodies included (the machine
     runs them as let thunks). *)
-Fixpoint atoms_of (t : il) : list nat :=
+Fixpoint atoms_of (t : il) : list gidx :=
   match t with
   | Irel _ | Ictor _ => []
   | Iatom g => [g]
@@ -719,5 +720,5 @@ Fixpoint ifix_ok (t : il) : bool :=
 (** The machine's scoping of a code term, in a context of [n] entries with
     [ng] globals (M1): IL-closed, fixpoint indices in range, atoms in range.
     Decidable; from typing for [trans] images (M2). *)
-Definition iscoped (ng n : nat) (t : il) : bool :=
-  iclosed n t && ifix_ok t && forallb (fun g => Nat.ltb g ng) (atoms_of t).
+Definition iscoped (ng : gidx) (n : nat) (t : il) : bool :=
+  iclosed n t && ifix_ok t && forallb (fun g => gidx_ltb g ng) (atoms_of t).

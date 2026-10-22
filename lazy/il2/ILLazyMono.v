@@ -600,7 +600,7 @@ Qed.
 
 Lemma gtle_gset : forall G G' g v v', gtle G G' -> tle v v' -> gtle (gset G g v) (gset G' g v').
 Proof.
-  intros G G' g v v' HG Hv g' w. rewrite !ILLazyInv.gget_gset. destruct (Nat.eqb g g').
+  intros G G' g v v' HG Hv g' w. rewrite !ILLazyInv.gget_gset. destruct (Nat.eqb (gidx_to_nat g) (gidx_to_nat g')).
   - intros [= <-]. eauto.
   - apply HG.
 Qed.

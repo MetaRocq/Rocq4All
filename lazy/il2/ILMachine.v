@@ -72,10 +72,10 @@ Inductive ilvalue : Type :=
       in [eval_to_patch]'s fake closure): never dereferenced, never stored *)
 
 Inductive ilatom : Type :=
-| Aid     : nat -> ilatom
+| Aid     : gidx -> ilatom
   (** an atom (a [tVar]/[tSort]/[tConst]/[tInd] at an instance) not
       δ-unfolded at [F] *)
-| Actor   : nat -> ilatom
+| Actor   : gidx -> ilatom
   (** a constructor applied to a number of arguments other than its block
       reading (under- or over-applied): the arguments are the
       accumulator's *)
@@ -87,7 +87,7 @@ Inductive ilatom : Type :=
 | Afix    : ilvalue -> ilvalue -> ilatom
   (** [ATOM_FIX (rec arg, the fixpoint applied to the arguments below it)]:
       fix off, or a recursive argument that is not a constructor *)
-| Aproj   : nat -> ilvalue -> ilatom
+| Aproj   : gidx -> ilvalue -> ilatom
   (** a projection that does not fire (flag off or side condition) *)
 | Aswitch : cinfo -> list il -> il -> ilvalue -> list (list (aname * option il) * il) -> list ilvalue -> ilatom
   (** a match that does not fire: parameters, predicate, scrutinee value,
@@ -104,12 +104,12 @@ Inductive ilobj : Type :=
       order, and whether re-entry skips the [GRABREC] test *)
 | Ofix   : list (aname * il * nat * il) -> list ilvalue -> ilobj
   (** the mutual block: components (names and types ghost), environment *)
-| Othunk : option nat -> option ilvalue -> il -> list ilvalue -> ilobj
+| Othunk : option gidx -> option ilvalue -> il -> list ilvalue -> ilobj
   (** R4 (C30): the global slot index for a thunk [ILGlobals.link]
       allocates ([None] for every thunk the machine allocates; the machine
       never reads it); the value once evaluated; the payload code and its
       environment, kept after [UPDATE] (§4.3: [dv_thunk] reads them) *)
-| Oblock : nat -> list il -> list ilvalue -> list ilvalue -> ilobj
+| Oblock : gidx -> list il -> list ilvalue -> list ilvalue -> ilobj
   (** a saturated constructor: its table entry, the ghost parameters
       (code) and their environment, the fields *)
 | Oprod  : aname -> ilvalue -> ilvalue -> ilobj
@@ -199,7 +199,7 @@ Definition il_is_thunk (h : ilheap) (v : ilvalue) : bool :=
 
 Record mreadings : Type := mkmreadings {
   mr_rd    : readings;
-  mr_shape : nat -> nat * nat
+  mr_shape : gidx -> nat * nat
 }.
 
 (** WP-KP item 4: the two numbers of an entry are read together
@@ -217,7 +217,7 @@ Definition is_lam (t : il) : bool := match t with Ilam _ _ _ => true | _ => fals
 Inductive iop : Type :=
 | OPeval        : il -> iop                     (** the structured operation *)
 | OPaccess      : nat -> iop                    (** [ACC]/[ENVACC] *)
-| OPgetglobal   : nat -> iop                    (** [GETGLOBAL]: an atom *)
+| OPgetglobal   : gidx -> iop                   (** [GETGLOBAL]: an atom *)
 | OPpusharg     : iop
 | OPletbind     : aname -> il -> iop            (** [PUSH] for a [let] binder; name and type ghost *)
 | OPunbind      : nat -> iop
@@ -232,12 +232,12 @@ Inductive iop : Type :=
 | OPrestart     : iop
 | OPclosure     : il -> iop                     (** [CLOSURE] of a λ-nest *)
 | OPclosurerec  : list (aname * il * nat * il) -> nat -> iop
-| OPctor        : nat -> iop                    (** an unsaturated constructor head: [Actor r] *)
-| OPmakeblock   : nat -> list il -> nat -> iop  (** entry, ghost parameters, number of fields *)
+| OPctor        : gidx -> iop                   (** an unsaturated constructor head: [Actor r] *)
+| OPmakeblock   : gidx -> list il -> nat -> iop (** entry, ghost parameters, number of fields *)
 | OPmakeprod    : aname -> iop                  (** C1: domain in the accumulator, codomain on the stack *)
 | OPbindfields  : cinfo -> list il -> list (aname * option il) -> iop
     (** a branch prologue: bind the fields, allocate the let thunks (E1, C9) *)
-| OPproj        : nat -> iop
+| OPproj        : gidx -> iop
 | OPswitch      : cinfo -> list il -> il -> list (list (aname * option il) * il) -> list iop -> iop
 | OPmakeswitch  : cinfo -> list il -> il -> list (list (aname * option il) * il) -> iop
 | OPaccumulate  : iop
@@ -332,7 +332,7 @@ Definition stack_val (stk : list islot) (n : nat) : option ilvalue :=
     (a table with a wrong [mr_npars]), as an unevaluated thunk of the code:
     zero cost when the readings agree with the [Icase]. *)
 
-Definition ctor_view (h : ilheap) (v : ilvalue) : option (nat * nat) :=
+Definition ctor_view (h : ilheap) (v : ilvalue) : option (gidx * nat) :=
   match deref h v with
   | Some (Oblock r pars _ fs) => Some (r, length pars + length fs)
   | Some (Oaccu (Actor r) args) => Some (r, length args)
@@ -483,7 +483,7 @@ Definition app_code (h : il) (args : list il) (k : icont) : icont :=
   else if Nat.leb n 4 then args_code args (OPpusharg :: OPeval h :: OPapplyn n :: k)
   else OPpushretaddr k :: args_code args (OPpusharg :: OPeval h :: OPapply n :: nil).
 
-Definition block_code (r : nat) (pars fields : list il) (k : icont) : icont :=
+Definition block_code (r : gidx) (pars fields : list il) (k : icont) : icont :=
   match fields with
   | nil => OPmakeblock r pars 0 :: k
   | _ => args_code fields (OPmakeblock r pars (length fields) :: k)
@@ -563,7 +563,7 @@ Definition istep_opt (s : istate) : option ioutcome :=
 
     (* ---- register moves ---- *)
     | OPaccess i => match inth i rho with Some v => next v | None => None end
-    | OPgetglobal g => match inth g (ic_globals c) with Some v => next v | None => None end
+    | OPgetglobal g => match inth (gidx_to_nat g) (ic_globals c) with Some v => next v | None => None end
     | OPpusharg => cont k accu fn rho (Sarg accu :: stk) ea h
     | OPletbind _ _ => cont k accu fn (accu :: rho) stk ea h
     | OPunbind n => match idrop n rho with Some rho' => cont k accu fn rho' stk ea h | None => None end
@@ -728,7 +728,7 @@ Definition istep_opt (s : istate) : option ioutcome :=
           if f_proj F p then
             match ctor_view h accu with
             | Some (r, n) =>
-                if Nat.eqb (cr_ind rd r) (pr_ind rd p) && Nat.eqb (cr_c rd r) 0
+                if gidx_eqb (cr_ind rd r) (pr_ind rd p) && Nat.eqb (cr_c rd r) 0
                 then ctor_arg h (pr_npars rd p + pr_arg rd p) accu else None
             | None => None
             end
@@ -745,7 +745,7 @@ Definition istep_opt (s : istate) : option ioutcome :=
         if f_iota F then
           match ctor_view h accu with
           | Some (r, n) =>
-              if Nat.eqb (cr_ind rd r) (ci_ind_i ci) then
+              if gidx_eqb (cr_ind rd r) (ci_ind_i ci) then
                 match nth_error brs (cr_c rd r) with
                 | Some (ctx, b) =>
                     if Nat.eqb n (ci_npar_i ci + iassum ctx)

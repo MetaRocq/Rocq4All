@@ -18,6 +18,7 @@ theories/LazyEngine.v
 theories/LazyEngineTests.v
 theories/LazyEngineEdgeTests.v
 
+il2/GIdx.v
 il2/IL.v
 il2/ILDecode.v
 il2/ILHeap.v

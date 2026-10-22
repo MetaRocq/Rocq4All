@@ -51,7 +51,7 @@ Proof.
 Qed.
 
 Section Ord2.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 Local Abbreviation olt := (olt rd glob F).
 Local Abbreviation R := (ired rd glob F).
 Local Abbreviation CR := (cred rd glob F).
@@ -205,12 +205,13 @@ Proof. intros. unfold dsubst. eapply isub_isubst; eauto. Qed.
 
 (** ** 3. Atoms of code *)
 
-Definition acode (k : nat) (t : il) : Prop := Forall (fun g => g < k) (atoms_of t).
+Definition acode (k : nat) (t : il) : Prop := Forall (fun g => gidx_to_nat g < k) (atoms_of t).
 
 Lemma acode_mono : forall k k' t, k <= k' -> acode k t -> acode k' t.
 Proof. intros k k' t Hk H. unfold acode in *. rewrite Forall_forall in *. intros g Hg. specialize (H g Hg). lia. Qed.
 
-Lemma acode_app : forall k l1 l2, Forall (fun g => g < k) (l1 ++ l2) <-> Forall (fun g => g < k) l1 /\ Forall (fun g => g < k) l2.
+Lemma acode_app : forall k l1 l2, Forall (fun g => gidx_to_nat g < k) (l1 ++ l2) <->
+  Forall (fun g => gidx_to_nat g < k) l1 /\ Forall (fun g => gidx_to_nat g < k) l2.
 Proof. intros. apply Forall_app. Qed.
 
 Lemma acode_strip : forall k t, acode k (strip t) <-> acode k t.
@@ -233,30 +234,33 @@ Proof. intros rho i v []. Qed.
 (** ** 5. The linker's table: prefixes *)
 
 Section Link.
-Variables (F : flags) (mr : mreadings) (gcode : nat -> il).
+Variables (F : flags) (mr : mreadings) (gcode : gidx -> il).
 
 Lemma tlink_S : forall k M, tlink F mr gcode (S k) M =
-  gset (tlink F mr gcode k M) k (tlink_slot F mr gcode M (tlink F mr gcode k M) k).
-Proof. intros k M. unfold tlink. rewrite seq_S, fold_left_app. reflexivity. Qed.
+  gset (tlink F mr gcode k M) (gidx_of_nat k) (tlink_slot F mr gcode M (tlink F mr gcode k M) (gidx_of_nat k)).
+Proof. intros k M. unfold tlink. rewrite !gidx_seq_spec, seq_S, map_app, fold_left_app. reflexivity. Qed.
 
+(** WP-V7 step 7: slot [g] is built over the prefix of the [gidx_to_nat g]
+    slots below it. *)
 Lemma gget_tlink : forall k M g, gget (tlink F mr gcode k M) g =
-  if Nat.ltb g k then Some (tlink_slot F mr gcode M (tlink F mr gcode g M) g) else None.
+  if Nat.ltb (gidx_to_nat g) k then Some (tlink_slot F mr gcode M (tlink F mr gcode (gidx_to_nat g) M) g) else None.
 Proof.
   induction k as [|k IH]; intros M g.
   - cbn. apply gget_leaf.
-  - rewrite tlink_S, gget_gset. destruct (Nat.eqb_spec k g) as [->|Hne].
-    + rewrite (proj2 (Nat.ltb_lt g (S g))) by lia. reflexivity.
-    + rewrite IH. destruct (Nat.ltb_spec g k), (Nat.ltb_spec g (S k)); auto; lia.
+  - rewrite tlink_S, gget_gset, gidx_to_of. destruct (Nat.eqb_spec k (gidx_to_nat g)) as [E|Hne].
+    + rewrite (proj2 (Nat.ltb_lt (gidx_to_nat g) (S k))) by lia. rewrite E, gidx_of_to. reflexivity.
+    + rewrite IH. destruct (Nat.ltb_spec (gidx_to_nat g) k), (Nat.ltb_spec (gidx_to_nat g) (S k)); auto; lia.
 Qed.
 
-Lemma gget_tlink_lt : forall k M g, g < k -> gget (tlink F mr gcode k M) g = Some (tlink_slot F mr gcode M (tlink F mr gcode g M) g).
+Lemma gget_tlink_lt : forall k M g, gidx_to_nat g < k ->
+  gget (tlink F mr gcode k M) g = Some (tlink_slot F mr gcode M (tlink F mr gcode (gidx_to_nat g) M) g).
 Proof. intros k M g H. rewrite gget_tlink. apply Nat.ltb_lt in H. rewrite H. reflexivity. Qed.
 
-Lemma gget_tlink_some : forall k M g v, gget (tlink F mr gcode k M) g = Some v -> g < k.
-Proof. intros k M g v H. rewrite gget_tlink in H. destruct (Nat.ltb_spec g k); [lia|discriminate]. Qed.
+Lemma gget_tlink_some : forall k M g v, gget (tlink F mr gcode k M) g = Some v -> gidx_to_nat g < k.
+Proof. intros k M g v H. rewrite gget_tlink in H. destruct (Nat.ltb_spec (gidx_to_nat g) k); [lia|discriminate]. Qed.
 
 (** Prefix tables agree below the prefix. *)
-Lemma gget_tlink_prefix : forall k k' M g, g < k -> k <= k' ->
+Lemma gget_tlink_prefix : forall k k' M g, gidx_to_nat g < k -> k <= k' ->
   gget (tlink F mr gcode k M) g = gget (tlink F mr gcode k' M) g.
 Proof. intros k k' M g H1 H2. rewrite !gget_tlink_lt by lia. reflexivity. Qed.
 
@@ -531,7 +535,7 @@ Lemma map_skipn' {A B} (f : A -> B) : forall n l, map f (skipn n l) = skipn n (m
 Proof. induction n as [|n IH]; intros [|x l]; cbn; auto. Qed.
 
 Section Steps.
-Variables (F : flags) (dA : nat -> bool) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (mr : mreadings) (glob : gidx -> il).
 Local Abbreviation CR := (cred (mr_rd mr) glob F).
 Local Abbreviation R := (ired (mr_rd mr) glob F).
 Local Abbreviation twf := (twf F dA F mr glob).

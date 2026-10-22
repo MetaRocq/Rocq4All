@@ -130,7 +130,7 @@ Proof. intros. rewrite !rev_append_rev. apply tdecs_app; [apply tdecs_rev|]; ass
 (** ** 2. Calculus facts *)
 
 Section Calc.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 Local Notation R := (ired rd glob F).
 
 Lemma ired_args : forall f l l', Forall2 R l l' -> R (mkIApps f l) (mkIApps f l').
@@ -172,7 +172,7 @@ End Calc.
 (** ** 3. Facts about the evaluator that need no induction *)
 
 Section Basic.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 Local Notation R := (ired (mr_rd mr) glob Ft).
 Local Notation twf := (twf F dA Ft mr glob).
 
@@ -534,7 +534,7 @@ End Unfold.
 (** ** 4. The specifications of the mutual block, per fuel *)
 
 Section Sound.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 (** WP-V6a (G-mix): every reduction the machine performs, and every
     global thunk it builds, is one at the thunks' flags [Ft]. *)
 Hypothesis HFt_d : forall g, f_delta F g = true -> f_delta Ft g = true.
@@ -1640,7 +1640,7 @@ End Sound.
 (** ** 13. The theorems *)
 
 Section Theorems.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 (** WP-V6a (G-mix): every reduction the machine performs, and every
     global thunk it builds, is one at the thunks' flags [Ft]. *)
 Hypothesis HFt_d : forall g, f_delta F g = true -> f_delta Ft g = true.
@@ -1710,8 +1710,8 @@ Proof. intros n. apply (all_spec_all F dA Ft mr glob HFt_r n). Qed.
 (** [HdA]: an atom the table leaves blocked may stand blocked. *)
 Hypothesis HdA : forall g, f_delta F g = false -> dA g = false.
 
-Lemma tlink_slot_ok : forall gcode ng mfuel G g, gtab_ok G -> g < ng ->
-  (f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true) ->
+Lemma tlink_slot_ok : forall gcode ng mfuel G g, gtab_ok G -> gidx_to_nat g < ng ->
+  (f_delta F g = true -> strip (gcode g) = glob g /\ iscoped (gidx_of_nat ng) 0 (gcode g) = true) ->
   twf (tlink_slot F mr gcode mfuel G g) /\ tdec (tlink_slot F mr gcode mfuel G g) (Iatom g).
 Proof.
   intros gcode ng mfuel G g HG Hg Hcode. unfold tlink_slot. destruct (f_delta F g) eqn:Ed.
@@ -1733,21 +1733,24 @@ Proof.
 Qed.
 
 Theorem tlink_ok : forall gcode ng mfuel,
-  (forall g, g < ng -> f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true) ->
+  (forall g, gidx_to_nat g < ng -> f_delta F g = true ->
+     strip (gcode g) = glob g /\ iscoped (gidx_of_nat ng) 0 (gcode g) = true) ->
   gtab_ok (tlink F mr gcode ng mfuel).
 Proof.
   intros gcode ng mfuel Hcode. unfold tlink.
-  assert (Hgen : forall l G, gtab_ok G -> (forall g, In g l -> g < ng) ->
+  assert (Hgen : forall l G, gtab_ok G -> (forall g, In g l -> gidx_to_nat g < ng) ->
             gtab_ok (fold_left (fun G g => gset G g (tlink_slot F mr gcode mfuel G g)) l G)).
   { induction l as [|g l IH]; intros G HG Hl; cbn [fold_left]; [exact HG|].
     apply IH; [|intros g' Hg'; apply Hl; right; exact Hg'].
-    intros g' v Eg. rewrite gget_gset in Eg. destruct (Nat.eqb_spec g g') as [<-|Hne].
+    intros g' v Eg. rewrite gget_gset in Eg.
+    destruct (Nat.eqb_spec (gidx_to_nat g) (gidx_to_nat g')) as [<-%gidx_to_nat_inj|Hne].
     - injection Eg as <-. apply (tlink_slot_ok gcode ng); [exact HG|apply Hl; left; reflexivity|].
       apply Hcode. apply Hl. left. reflexivity.
     - exact (HG g' v Eg). }
   apply Hgen.
   - intros g v Eg. rewrite gget_leaf in Eg. discriminate.
-  - intros g Hg. apply in_seq in Hg. lia.
+  - intros g Hg. rewrite gidx_seq_spec in Hg. apply in_map_iff in Hg as (k & <- & Hk).
+    apply in_seq in Hk. rewrite gidx_to_of. lia.
 Qed.
 
 End Theorems.

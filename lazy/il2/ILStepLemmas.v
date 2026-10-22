@@ -276,7 +276,7 @@ Proof. intros h vs tl; induction vs; cbn; tauto. Qed.
 End Mono.
 
 Section HeapInv.
-Variables (F : flags) (c : ilconfig) (glob : nat -> il).
+Variables (F : flags) (c : ilconfig) (glob : gidx -> il).
 
 Definition hinv (h : ilheap) : Prop := wf_iheap F c glob h /\ globals_ok F c glob h /\ hwf c h.
 
@@ -425,9 +425,12 @@ Section Scope.
 Variable c : ilconfig.
 
 Lemma cwf_split : forall n t, cwf c n t <->
-  iclosed n t = true /\ ifix_ok t = true /\ forallb (fun g => Nat.ltb g (ng c)) (atoms_of t) = true.
+  iclosed n t = true /\ ifix_ok t = true /\ forallb (fun g => Nat.ltb (gidx_to_nat g) (ng c)) (atoms_of t) = true.
 Proof.
-  intros n t. unfold cwf, iscoped. rewrite !Bool.andb_true_iff. tauto.
+  intros n t. unfold cwf, iscoped.
+  rewrite (forallb_ext (fun g => gidx_ltb g (gidx_of_nat (ng c))) (fun g => Nat.ltb (gidx_to_nat g) (ng c)))
+    by (intros; apply gidx_ltb_of_nat).
+  rewrite !Bool.andb_true_iff. tauto.
 Qed.
 
 Ltac cwf_parts H := apply cwf_split in H; cbn [iclosed ifix_ok atoms_of] in H; unfold fix_hdr_ok in H;
@@ -460,7 +463,7 @@ Proof. intros n p H. cwf_parts H. cwf_goal. tauto. Qed.
 Lemma cwf_rel : forall n i, cwf c n (Irel i) -> i < n.
 Proof. intros n i H. cwf_parts H. apply Nat.ltb_lt. tauto. Qed.
 
-Lemma cwf_atom : forall n g, cwf c n (Iatom g) -> g < ng c.
+Lemma cwf_atom : forall n g, cwf c n (Iatom g) -> gidx_to_nat g < ng c.
 Proof. intros n g H. cwf_parts H. destruct H as (_ & _ & H). cbn [forallb] in H. rewrite Bool.andb_true_r in H. apply Nat.ltb_lt. exact H. Qed.
 
 Lemma cwf_fix_idx : forall n mfix i, cwf c n (Ifix mfix i) -> i < length mfix.
@@ -738,7 +741,7 @@ Ltac kill_argtail :=
   end.
 
 Section DK.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 
 Lemma dret_frame0 : forall h stk t T, dret rd glob F h stk 0 t T ->
   exists code f e n tl, stk = Sframe code f e n :: tl /\ dk rd glob F h code f e tl n t T.

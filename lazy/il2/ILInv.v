@@ -36,20 +36,20 @@ Set Default Goal Selector "!".
 Open Scope bool_scope.
 
 Section Inv.
-Variables (F : flags) (c : ilconfig) (glob : nat -> il).
+Variables (F : flags) (c : ilconfig) (glob : gidx -> il).
 
 Definition rdc : readings := mr_rd (ic_mr c).
 Definition ng : nat := length (ic_globals c).
 
 (** ** 1. Code *)
 
-Definition cwf (n : nat) (t : il) : Prop := iscoped ng n t = true.
+Definition cwf (n : nat) (t : il) : Prop := iscoped (gidx_of_nat ng) n t = true.
 
 Inductive wfc : nat -> icont -> Prop :=
 | wfc_nil : forall n, wfc n nil
 | wfc_eval : forall n u k, cwf n u -> wfc n k -> wfc n (OPeval u :: k)
 | wfc_access : forall n i k, i < n -> wfc n k -> wfc n (OPaccess i :: k)
-| wfc_global : forall n g k, g < ng -> wfc n k -> wfc n (OPgetglobal g :: k)
+| wfc_global : forall n g k, gidx_to_nat g < ng -> wfc n k -> wfc n (OPgetglobal g :: k)
 | wfc_pusharg : forall n a k, wfc n (OPeval a :: k) -> wfc n (OPpusharg :: OPeval a :: k)
 | wfc_letbind : forall n na A k, cwf n A -> wfc (S n) k -> wfc n (OPletbind na A :: k)
 | wfc_unbind : forall n j k, j <= n -> wfc (n - j) k -> wfc n (OPunbind j :: k)
@@ -171,10 +171,10 @@ Record wf_iheap (h : ilheap) : Prop := {
 (** The global slots (§0): one object per atom index, a thunk of [g]'s
     body when δ is on for [g], an [Aid g] accumulator otherwise; distinct
     locations. *)
-Definition gslot (g : nat) (l : iloc) : Prop := nth_error (ic_globals c) g = Some (Vblk l).
+Definition gslot (g : gidx) (l : iloc) : Prop := nth_error (ic_globals c) (gidx_to_nat g) = Some (Vblk l).
 
 Record globals_ok (h : ilheap) : Prop := {
-  gl_slot : forall g, g < ng -> exists l, gslot g l ;
+  gl_slot : forall g, gidx_to_nat g < ng -> exists l, gslot g l ;
   gl_obj  : forall g l, gslot g l ->
      (f_delta F g = true /\ exists ov p, ih_get h l = Some (Othunk (Some g) ov p []) /\ strip p = glob g) \/
      (f_delta F g = false /\ ih_get h l = Some (Oaccu (Aid g) [])) ;

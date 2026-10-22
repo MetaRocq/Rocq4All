@@ -58,7 +58,7 @@ Proof.
 Qed.
 
 Section Ord.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 Local Abbreviation CR := (cred rd glob F).
 
 (** A step of an immediate subterm is a step of the term. *)

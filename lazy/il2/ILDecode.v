@@ -59,7 +59,7 @@ Definition switch_closed (n : nat) (ci : cinfo) (pars : list il) (pr : il)
   iclosed n (Icase ci pars pr (Ictor 0) brs).
 
 Section Decode.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 
 Local Definition R : il -> il -> Prop := ired rd glob F.
 

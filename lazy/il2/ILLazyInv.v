@@ -39,7 +39,7 @@ Section Inv.
     [twf F (f_delta F) F]; a lazy engine mixing values of δ-off runs and
     of δ-on runs takes [dA := fun _ => false] ("any atom may be blocked")
     and [Ft :=] the δ-on flags. *)
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 
 (** The partial applications the evaluator builds (C31).  A closure pap
     only with β on, without the skip bit, and with fewer arguments than
@@ -162,12 +162,11 @@ Qed.
 Lemma gget_leaf : forall g, gget PLeaf g = None.
 Proof. intros. apply pt_get_leaf. Qed.
 
-Lemma gget_gset : forall G g g' v, gget (gset G g v) g' = if Nat.eqb g g' then Some v else gget G g'.
+Lemma gget_gset : forall G g g' v,
+  gget (gset G g v) g' = if Nat.eqb (gidx_to_nat g) (gidx_to_nat g') then Some v else gget G g'.
 Proof.
   intros G g g' v. unfold gget, gset. rewrite pt_get_set.
-  destruct (Nat.eqb_spec g g') as [->|Hne]; [rewrite Pos.eqb_refl; reflexivity|].
-  destruct (Pos.eqb_spec (Pos.of_succ_nat g) (Pos.of_succ_nat g')) as [E|]; [|reflexivity].
-  apply SuccNat2Pos.inj in E. contradiction.
+  change (Pos.eqb g g') with (gidx_eqb g g'). rewrite gidx_eqb_spec. reflexivity.
 Qed.
 
 (** ** Fixpoint environments *)
@@ -208,7 +207,7 @@ Proof.
 Qed.
 
 Section InvLemmas.
-Variables (F : flags) (dA : nat -> bool) (Ft : flags) (mr : mreadings) (glob : nat -> il).
+Variables (F : flags) (dA : gidx -> bool) (Ft : flags) (mr : mreadings) (glob : gidx -> il).
 
 Lemma twf_tfix_env_from : forall mfix rho i k, twf F dA Ft mr glob (Tfix mfix rho i) -> k <= length mfix ->
   Forall (twf F dA Ft mr glob) (tfix_env_from mfix rho k).

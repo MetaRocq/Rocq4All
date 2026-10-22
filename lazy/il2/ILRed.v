@@ -36,11 +36,11 @@ Open Scope bool_scope.
 (** ** Table readings (the machine's view of the entries) *)
 
 Record readings : Type := mkreadings {
-  cr_ind   : nat -> nat;   (** the inductive (table index) of a constructor entry *)
-  cr_c     : nat -> nat;   (** its constructor number *)
-  pr_ind   : nat -> nat;   (** the inductive (table index) of a projection entry *)
-  pr_npars : nat -> nat;
-  pr_arg   : nat -> nat
+  cr_ind   : gidx -> gidx; (** the inductive (table index) of a constructor entry *)
+  cr_c     : gidx -> nat;  (** its constructor number *)
+  pr_ind   : gidx -> gidx; (** the inductive (table index) of a projection entry *)
+  pr_npars : gidx -> nat;
+  pr_arg   : gidx -> nat
 }.
 
 (** ** Flags (R1: [f_proj] per projection entry, [f_delta] per atom) *)
@@ -50,8 +50,8 @@ Record flags : Type := mkflags {
   f_zeta  : bool;
   f_iota  : bool;
   f_fix   : bool;
-  f_delta : nat -> bool;   (** per atom index *)
-  f_proj  : nat -> bool    (** per projection entry (E14) *)
+  f_delta : gidx -> bool;  (** per atom index *)
+  f_proj  : gidx -> bool   (** per projection entry (E14) *)
 }.
 
 (** ** The ι contractum (E1), fixpoints, [is_constructor] (E5a) *)
@@ -143,7 +143,7 @@ Definition fix_rel_ok (mfix : list (aname * il * nat * il)) (i : nat) : bool :=
 
 Section Calc.
 Variable rd : readings.
-Variable glob : nat -> il.   (** the δ table: an atom's (closed) contractum, [TransRed.glob_coh] *)
+Variable glob : gidx -> il.   (** the δ table: an atom's (closed) contractum, [TransRed.glob_coh] *)
 
 (** ** The rule table (DESIGN.md §3, E2, R1 C2/C3) *)
 
@@ -202,7 +202,7 @@ Definition ired (F : flags) : il -> il -> Prop := clos_refl_trans il (cred F).
 
 (** ** [normal_F] from the rule table (R1, C6) *)
 
-Definition ctor_redex (h : il) (k : nat -> list il -> bool) (args : list il) : bool :=
+Definition ctor_redex (h : il) (k : gidx -> list il -> bool) (args : list il) : bool :=
   match h with Ictor r => k r args | _ => false end.
 
 Definition redex_head (F : flags) (t : il) : bool :=
@@ -220,7 +220,7 @@ Definition redex_head (F : flags) (t : il) : bool :=
       f_iota F &&
       (let '(h, args) := spine c in
        ctor_redex h (fun r args =>
-         Nat.eqb (cr_ind rd r) (ci_ind_i ci) &&
+         gidx_eqb (cr_ind rd r) (ci_ind_i ci) &&
          match nth_error brs (cr_c rd r) with
          | Some br => Nat.eqb (length args) (ci_npar_i ci + iassum (fst br))
          | None => false
@@ -229,7 +229,7 @@ Definition redex_head (F : flags) (t : il) : bool :=
       f_proj F p &&
       (let '(h, args) := spine c in
        ctor_redex h (fun r args =>
-         Nat.eqb (cr_ind rd r) (pr_ind rd p) && Nat.eqb (cr_c rd r) 0 &&
+         gidx_eqb (cr_ind rd r) (pr_ind rd p) && Nat.eqb (cr_c rd r) 0 &&
          match nth_error args (pr_npars rd p + pr_arg rd p) with Some _ => true | None => false end) args)
   | Iatom g => f_delta F g
   | _ => false
@@ -275,9 +275,9 @@ Proof.
   - rewrite H. reflexivity.
   - exact H.
   - rewrite H. rewrite spine_mkIApps_head by discriminate. cbn.
-    rewrite H0, Nat.eqb_refl, H1, H2, Nat.eqb_refl. reflexivity.
+    rewrite H0, gidx_eqb_refl, H1, H2, Nat.eqb_refl. reflexivity.
   - rewrite H. rewrite spine_mkIApps_head by discriminate. cbn.
-    rewrite H0, H1, !Nat.eqb_refl, H2. reflexivity.
+    rewrite H0, gidx_eqb_refl, H1, !Nat.eqb_refl, H2. reflexivity.
   - destruct args as [|a args] using rev_ind.
     + unfold iis_constructor in H2. destruct narg; discriminate.
     + rewrite mkIApps_snoc. cbn [redex_head].
@@ -500,14 +500,14 @@ Qed.
     let-bound hypotheses outermost first — one order for every flag set
     (it does not look at the flags), from [wf Σ] and [closed_ctx Γ]
     (C21). *)
-Definition glob_below (F : flags) (glob : nat -> il) : Prop :=
-  forall g, f_delta F g = true -> Forall (fun g' => g' < g) (atoms_of (glob g)).
+Definition glob_below (F : flags) (glob : gidx -> il) : Prop :=
+  forall g, f_delta F g = true -> Forall (fun g' => gidx_to_nat g' < gidx_to_nat g) (atoms_of (glob g)).
 
 (* R5 (C33): [glob_scoped] deleted (unused since R4; [ILGlobals.link_ok]
    states the scoping of the δ code inline). *)
 
 Section Cong.
-Variables (rd : readings) (glob : nat -> il) (F : flags).
+Variables (rd : readings) (glob : gidx -> il) (F : flags).
 
 Lemma ired_refl : forall t, ired rd glob F t t.
 Proof. intros. apply rt_refl. Qed.

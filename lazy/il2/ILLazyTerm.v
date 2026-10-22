@@ -48,10 +48,10 @@ Local Arguments Thunk.delay : simpl never.
 Local Arguments Thunk.pure : simpl never.
 
 Section Term.
-Variables (F : flags) (dA : nat -> bool) (mr : mreadings) (gcode glob : nat -> il) (ng : nat).
+Variables (F : flags) (dA : gidx -> bool) (mr : mreadings) (gcode glob : gidx -> il) (ng : nat).
 
 (** The setting: [TransTables.lazy_gcode_ok], [TransTables.lazy_glob_below]. *)
-Hypothesis gcode_ok : forall g, f_delta F g = true -> strip (gcode g) = glob g /\ iscoped ng 0 (gcode g) = true.
+Hypothesis gcode_ok : forall g, f_delta F g = true -> strip (gcode g) = glob g /\ iscoped (gidx_of_nat ng) 0 (gcode g) = true.
 Hypothesis gbelow : glob_below F glob.
 
 Local Abbreviation twf := (ILLazyInv.twf F dA F mr glob).
@@ -70,7 +70,7 @@ Hypothesis eval_sound : forall n G t env args, gtab_ok G -> Forall twf env -> Fo
     exists u, tdec (eval F mr n G t env args) u /\ R (mkIApps (dsubst es 0 t) as_) u.
 
 Hypothesis tlink_ok : forall k M,
-  (forall g, g < k -> f_delta F g = true -> strip (gcode g) = glob g /\ iscoped k 0 (gcode g) = true) ->
+  (forall g, gidx_to_nat g < k -> f_delta F g = true -> strip (gcode g) = glob g /\ iscoped (gidx_of_nat k) 0 (gcode g) = true) ->
   gtab_ok (tlink F mr gcode k M).
 
 (** (2) Monotonicity (ILLazyMono) over an abstract order. *)
@@ -368,7 +368,7 @@ Lemma gtab_ok_Gk : forall k M, gtab_ok (Gk k M).
 Proof.
   intros k M. apply tlink_ok. intros g Hg Hd. destruct (gcode_ok g Hd) as [Hs Hsc]. split; [exact Hs|].
   unfold iscoped in *. apply andb_prop in Hsc as [Hsc _]. rewrite Hsc. cbn.
-  apply forallb_forall. intros g' Hg'. apply Nat.ltb_lt. rewrite <- atoms_of_strip, Hs in Hg'.
+  apply forallb_forall. intros g' Hg'. rewrite gidx_ltb_of_nat. apply Nat.ltb_lt. rewrite <- atoms_of_strip, Hs in Hg'.
   specialize (gbelow g Hd). rewrite Forall_forall in gbelow. specialize (gbelow g' Hg'). lia.
 Qed.
 
@@ -377,16 +377,16 @@ Proof. intros. apply tlink_mono. assumption. Qed.
 
 (** A global slot forces to its code's value over the prefix table. *)
 Lemma gthunk_force : forall k M g og p e th, gget (Gk k M) g = Some (Tthunk (og, p, e) th) ->
-  og = Some g /\ f_delta F g = true /\ Thunk.force th = whnf F mr M (Gk g M) (gcode g) [].
+  og = Some g /\ f_delta F g = true /\ Thunk.force th = whnf F mr M (Gk (gidx_to_nat g) M) (gcode g) [].
 Proof.
-  intros k M g og p e th H. unfold Gk in H. rewrite gget_tlink in H. destruct (Nat.ltb g k); [|discriminate].
+  intros k M g og p e th H. unfold Gk in H. rewrite gget_tlink in H. destruct (Nat.ltb (gidx_to_nat g) k); [|discriminate].
   unfold tlink_slot in H. destruct (f_delta F g) eqn:Ed; [|discriminate]. injection H as <- <- <- <-.
   split; [reflexivity|]. split; [reflexivity|]. rewrite Thunk.force_delay. reflexivity.
 Qed.
 
 Lemma hh_slot : forall k M g v, gget (Gk k M) g = Some v -> HH k M v.
 Proof.
-  intros k M g v H. assert (H' := H). unfold Gk in H'. rewrite gget_tlink in H'. destruct (Nat.ltb g k); [|discriminate].
+  intros k M g v H. assert (H' := H). unfold Gk in H'. rewrite gget_tlink in H'. destruct (Nat.ltb (gidx_to_nat g) k); [|discriminate].
   unfold tlink_slot in H'. destruct (f_delta F g); injection H' as <-.
   - apply hh_gthunk. exact H.
   - apply hh_accu; [constructor|intros x []].
@@ -577,13 +577,14 @@ Definition Below (T : il) : Prop := forall T', olt T' T -> Pall T'.
 (** ** 6. δ: the slots, and forcing *)
 
 Lemma slot_ok : forall T g, Below T -> f_delta F g = true -> olt (glob g) T ->
-  exists h, forall M k, h <= M -> g <= k ->
-    whnf F mr M (Gk g M) (gcode g) [] <> Tbot /\ HH k M (whnf F mr M (Gk g M) (gcode g) []) /\
-    twf (whnf F mr M (Gk g M) (gcode g) []).
+  exists h, forall M k, h <= M -> gidx_to_nat g <= k ->
+    whnf F mr M (Gk (gidx_to_nat g) M) (gcode g) [] <> Tbot /\
+    HH k M (whnf F mr M (Gk (gidx_to_nat g) M) (gcode g) []) /\
+    twf (whnf F mr M (Gk (gidx_to_nat g) M) (gcode g) []).
 Proof.
   intros T g HB Hd Ho. destruct (gcode_ok g Hd) as [Hs Hsc].
   unfold iscoped in Hsc. apply andb_prop in Hsc as [Hsc Hat]. apply andb_prop in Hsc as [Hcl Hfx].
-  pose proof (proj1 (HB _ Ho g)) as HE.
+  pose proof (proj1 (HB _ Ho (gidx_to_nat g))) as HE.
   destruct (HE (gcode g) (fun _ _ => []) (fun _ _ => []) 0 [] []) as [h Hh].
   - apply lmono_nil.
   - apply lmono_nil.
@@ -596,8 +597,8 @@ Proof.
   - exact Hfx.
   - unfold acode. rewrite <- atoms_of_strip, Hs. apply gbelow. exact Hd.
   - exists h. intros M k HM Hk. destruct (Hh M M HM HM) as (Hne & _ & Hfne & Hfhh). unfold whnf.
-    split; [exact Hfne|]. split; [apply (HH_prefix g k M); auto|].
-    destruct (eval_sound M (Gk g M) (gcode g) [] []) as [Hw _]; auto using gtab_ok_Gk.
+    split; [exact Hfne|]. split; [apply (HH_prefix (gidx_to_nat g) k M); auto|].
+    destruct (eval_sound M (Gk (gidx_to_nat g) M) (gcode g) [] []) as [Hw _]; auto using gtab_ok_Gk.
     apply force_val_ok; assumption.
 Qed.
 
@@ -1261,7 +1262,7 @@ Proof.
     rewrite (EV n M) in H by auto; destruct H as (p & a & E & Hp & Ha); rewrite E; assumption.
 Qed.
 
-Definition p_atom (v : tvalue) : tatom := match v with Taccu a _ => a | _ => TAid 0 end.
+Definition p_atom (v : tvalue) : tatom := match v with Taccu a _ => a | _ => TAid gidx_first end.
 
 Lemma proj_accu : forall a0 args0, V M0 M0 = Taccu a0 args0 ->
   (forall n M, M0 <= n -> M0 <= M -> V n M = Taccu (p_atom (V n M)) (p_args (V n M))).
@@ -2430,7 +2431,7 @@ Proof.
     exfalso. apply nth_error_None in Ev. rewrite Hlen in Ev by lia. lia.
   - (* an atom: its slot *)
     unfold acode in Hac. cbn in Hac. inversion Hac as [|? ? Hg _]; subst.
-    set (V := fun (n M : nat) => tlink_slot F mr gcode M (Gk g M) g).
+    set (V := fun (n M : nat) => tlink_slot F mr gcode M (Gk (gidx_to_nat g) M) g).
     assert (EV : forall M, gget (Gk k M) g = Some (V 0 M)).
     { intros M. unfold V, Gk. rewrite gget_tlink_lt by exact Hg. reflexivity. }
     destruct (HAP V (fun n M => A (S n) M) M0 (Iatom g) as_) as [h' Hh']; auto.
@@ -2663,7 +2664,7 @@ Proof. intros T H k. apply (Pall_acc T (sn_olt _ _ _ T H) k). Qed.
 (** The top level: the code [t] closed, its decoding [T] strongly
     normalising, its atoms below [k]. *)
 Theorem eval_halts : forall T, Acc (fun u v => cred (mr_rd mr) glob F v u) T ->
-  forall k t, dsubst [] 0 t = T -> iclosed 0 t = true -> ifix_ok t = true -> Forall (fun g => g < k) (atoms_of t) ->
+  forall k t, dsubst [] 0 t = T -> iclosed 0 t = true -> ifix_ok t = true -> Forall (fun g => gidx_to_nat g < k) (atoms_of t) ->
   exists h, forall M n, h <= M -> h <= n ->
     whnf F mr n (tlink F mr gcode k M) t [] <> Tbot /\
     hh (tlink F mr gcode k M) k (whnf F mr n (tlink F mr gcode k M) t []).
@@ -2690,7 +2691,7 @@ Corollary halts_env : forall T, Acc (fun u v => cred (mr_rd mr) glob F v u) T ->
     (forall M M', M0 <= M -> M <= M' -> tles (E M) (E M')) ->
     (forall M, M0 <= M -> Forall twf (E M) /\ envh (hh (tlink F mr gcode k M) k) (fvs 0 t) (E M)) ->
     tdecs (E M0) es -> dsubst es 0 t = T ->
-    iclosed (length es) t = true -> ifix_ok t = true -> Forall (fun g => g < k) (atoms_of t) ->
+    iclosed (length es) t = true -> ifix_ok t = true -> Forall (fun g => gidx_to_nat g < k) (atoms_of t) ->
     exists h, forall M n, h <= M -> h <= n ->
       eval F mr n (tlink F mr gcode k M) t (E M) [] <> Tbot /\
       hh (tlink F mr gcode k M) k (eval F mr n (tlink F mr gcode k M) t (E M) []) /\
