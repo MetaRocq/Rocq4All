@@ -180,14 +180,15 @@ Proof.
   rw h1 hl (IH _ h2) //.
 Qed.
 
-Lemma indices_ok_inst τ mdecl ind u fp D :
-  indices_ok mdecl ind u fp D -> indices_ok mdecl ind u (map (inst τ) fp) (inst_context τ D).
+Lemma indices_ok_inst τ mdecl ind u fp P D :
+  indices_ok mdecl ind u fp P D -> indices_ok mdecl ind u (map (inst τ) fp) P (inst_context τ D).
 Proof.
   rw /indices_ok. destruct nth_error as [idecl|]; [|discriminate].
   move/andP => [/andP [hb hc] he0]. have he := eqb_eq _ _ he0. rw hb length_map hc /=.
   rw (types_inst _ _ _ he) /inst_case_context inst_context_subst List.length_rev.
   rw (inst_closedn_ctx _ _ _
-        (_ : closedn_ctx #|fp| (subst_instance u (expand_lets_ctx (ind_params mdecl) (ind_indices idecl))))).
+        (_ : closedn_ctx #|fp| (subst_instance u (expand_lets_ctx (uniform_params mdecl P)
+                                                    (nu_tele mdecl idecl P))))).
   { rw closedn_subst_instance_context //. }
   rw map_rev. apply eqb_refl.
 Qed.
@@ -210,6 +211,7 @@ Qed.
 Definition inst_shape σ (n : nat) (sh : fix_def_shape) : fix_def_shape :=
   let k := #|sh.(fs_tele)| in
   {| fs_ind := sh.(fs_ind); fs_nfixed := sh.(fs_nfixed); fs_nidx := sh.(fs_nidx);
+     fs_nup := sh.(fs_nup); fs_nidxT := sh.(fs_nidxT);
      fs_fixed := inst_context σ sh.(fs_fixed);
      fs_tele := inst_context σ sh.(fs_tele);
      fs_rest := inst_context (up k σ) sh.(fs_rest);
@@ -243,17 +245,18 @@ Proof.
   destruct T; try (intros; discriminate). destruct T1; try discriminate. cbn [inst].
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try (intros; discriminate).
   rw length_map.
+  set (P := uniform_prefix (inductive_mind ind) mdecl).
   destruct ((ind_npars mdecl <=? #|args|) && _ && _) eqn:ec; [|intros; discriminate].
-  have -> : (skipn (ind_npars mdecl) (map (inst (up (rarg d) σ)) args) ==
-             List.rev (map tRel (seq 0 (#|args| - ind_npars mdecl)))) = true.
+  have -> : (skipn P (map (inst (up (rarg d) σ)) args) ==
+             List.rev (map tRel (seq 0 (#|args| - P)))) = true.
   { have ec' := ec. move/andP: ec' => [/andP [_ hle] hidx].
     have {}hidx := eqb_eq _ _ hidx.
-    have hm : map (fun x => (tRel x).[up (rarg d) σ]) (seq 0 (#|args| - ind_npars mdecl)) =
-              map tRel (seq 0 (#|args| - ind_npars mdecl)).
+    have hm : map (fun x => (tRel x).[up (rarg d) σ]) (seq 0 (#|args| - P)) =
+              map tRel (seq 0 (#|args| - P)).
     { apply map_ext_in => i hi. apply in_seq in hi. cbn. rw up_lt //.
       move/Nat.leb_le: hle. lia. }
     rw -map_skipn hidx map_rev map_map hm. apply eqb_refl. }
-  have hle2 : #|args| - ind_npars mdecl <= rarg d.
+  have hle2 : #|args| - P <= rarg d.
   { move/andP: (ec) => [/andP [_ h] _]. now apply Nat.leb_le. }
   move/andP: ec => [/andP [-> ->] _]. cbn [andb].
   destruct (strip_lambdas (S (rarg d)) (dbody d)) as [body|] eqn:eb; cbn [obind]; [|intros; discriminate].
@@ -268,13 +271,13 @@ Proof.
   rw (strip_prods_s_inst _ _ _ _ _ _ _ er). cbn [obind inst].
   move/andP: (eci) => [/Nat.eqb_eq ei _]. rw up_up_lt; [lia|].
   rw eci.
-  destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _) eqn:ech; [|intros; discriminate].
+  destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _ _) eqn:ech; [|intros; discriminate].
   move/andP: (ech) => [/andP [hp0 hsp] hix]. have hpl := eqb_eq _ _ hp0.
-  have [hl1 hl2] := lower_list_inst _ (rarg d - (#|args| - ind_npars mdecl)) σ _ _ hpl.
-  rw (_ : #|args| - ind_npars mdecl + (rarg d - (#|args| - ind_npars mdecl)) = rarg d) in hl1 hl2;
+  have [hl1 hl2] := lower_list_inst _ (rarg d - (#|args| - P)) σ _ _ hpl.
+  rw (_ : #|args| - P + (rarg d - (#|args| - P)) = rarg d) in hl1 hl2;
     [lia|].
   rw hl2 eqb_refl (sorted_prods_inst _ _ _ _ hsp) /=.
-  rw (_ : indices_ok mdecl ind ui _ (firstn (#|args| - ind_npars mdecl) (inst_context σ Δ)) = true).
+  rw (_ : indices_ok mdecl ind ui _ P (firstn (#|args| - P) (inst_context σ Δ)) = true).
   { rw hl1 firstn_inst_context; [lia|]. rw hlen. now apply indices_ok_inst. }
   cbn [andb].
   intros [= <-] _. f_equal. rw /inst_shape /=. len. rw hlen hr.
@@ -721,13 +724,13 @@ Qed.
 Lemma def_obligations_inst {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} kn mdecl
     nfix shapes sh obs σ nF :
   lookup_env Σ kn = Some (InductiveDecl mdecl) -> sh.(fs_ind).(inductive_mind) = kn ->
-  #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF -> sh.(fs_nfixed) = nF ->
+  #|sh.(fs_tele)| = 1 + sh.(fs_nidx) + nF -> sh.(fs_nfixed) = nF -> sh.(fs_nidxT) <= sh.(fs_nidx) ->
   All (fun sh => #|fs_tele sh| = 1 + fs_nidx sh + nF) shapes ->
   def_obligations Σ kn mdecl nfix shapes sh = Some obs ->
   def_obligations Σ kn mdecl nfix (map (inst_shape σ nfix) shapes) (inst_shape σ nfix sh) =
   Some (map (inst_ob σ) obs).
 Proof.
-  intros hl hkn htele hnf hall.
+  intros hl hkn htele hnf hnT hall.
   rw /def_obligations. cbn [inst_shape fs_ind fs_p fs_brs fs_tele fs_rest]. rw !inst_context_length.
   destruct (nth_error (ind_bodies mdecl) _) as [idecl|] eqn:hid; cbn [obind]; [|discriminate].
   destruct (match ind_kelim idecl with Some _ => true | None => false end &&
@@ -752,16 +755,16 @@ Proof.
   rw (combine_map_r (inst_branch (up (T + nfix) σ))).
   set (p' := {| pparams := pars; pindices := inds; psort := fs_score sh;
                 puinst := puinst (fs_p sh); pcontext := pcontext (fs_p sh);
-                preturn := motive_return (fs_nidx sh) #|fs_rest sh| (fs_core sh) |}).
+                preturn := motive_return (fs_nidxT sh) #|fs_rest sh| (fs_core sh) |}).
   rw (_ : {| pparams := map (inst (up T σ)) pars;
              pindices := map (inst (up T σ)) inds;
              psort := fs_score sh; puinst := puinst (fs_p sh);
              pcontext := pcontext (fs_p sh);
-             preturn := motive_return (fs_nidx sh) #|fs_rest sh| (inst (up T σ) (fs_core sh)) |} =
+             preturn := motive_return (fs_nidxT sh) #|fs_rest sh| (inst (up T σ) (fs_core sh)) |} =
           inst_predicate (up T σ) p').
   { rw /p' /map_predicate_shift /=. f_equal.
     rw (inst_ext (up #|pcontext (fs_p sh)| (up T σ))
-                 (up (S (fs_nidx sh) + (#|fs_rest sh| + #|fs_tele sh|)) σ)).
+                 (up (S (fs_nidxT sh) + (#|fs_rest sh| + #|fs_tele sh|)) σ)).
     { intros j. rw (up_up _ _ _ j) (proj1 (Nat.eqb_eq _ _) hn) //. }
     rw inst_motive_return //. lia. }
   eapply (map_option_out_mapi_rel _ _ (fun '(a, b) => (a, inst_branch (up ((#|fs_rest sh| + #|fs_tele sh|) + nfix) σ) b)) _ _ 0 obs); [|exact h].
@@ -785,6 +788,18 @@ Proof.
   injection h as <-. cbn. rw length_skipn.
   match goal with H : (_ && _) = true |- _ => move/andP: H => [/andP [_ /Nat.leb_le ?] _] end.
   lia.
+Qed.
+
+Lemma def_shape_nidxT Σ d sh : def_shape Σ d = Some sh -> sh.(fs_nidxT) <= sh.(fs_nidx).
+Proof.
+  rw /def_shape. destruct strip_prods as [[Δ T]|]; cbn [obind]; [|discriminate].
+  destruct T; try discriminate. destruct T1; try discriminate.
+  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try discriminate.
+  have hP := uniform_prefix_le (inductive_mind ind) mdecl.
+  intros h. rw /obind in h.
+  repeat (match type of h with context [match ?x with _ => _ end] => destruct x end;
+          try discriminate h).
+  injection h as <-. cbn. lia.
 Qed.
 
 Lemma uniform_block_inst σ n sh rest :
@@ -814,7 +829,7 @@ Proof.
     intros hx. move/andP: hx => [h1 h2]. rw h1 /=. rw (eqb_eq _ _ h2) eqb_refl //. }
   destruct uniform_block eqn:hu in h; [|discriminate].
   destruct (lookup_env Σ _) as [[|mdecl]|] eqn:hl; try discriminate.
-  destruct recargs_uniform eqn:hra in h; [|discriminate].
+  destruct recargs_prefix_ok eqn:hra in h; [|discriminate].
   apply obind_Some in h as [obss [hobss [= <-]]].
   rw length_map.
   have hmind : All (fun sh' => inductive_mind (fs_ind sh') = inductive_mind (fs_ind sh) /\
@@ -833,12 +848,15 @@ Proof.
   have htele : All (fun sh' => #|fs_tele sh'| = 1 + fs_nidx sh' + fs_nfixed sh) (sh :: rest).
   { eapply All_impl; [eapply All_mix; [exact hnf|exact hfacts]|]. cbn.
     intros x [hx [hx' _]]. rw -hx //. }
+  have hnT : All (fun sh' => fs_nidxT sh' <= fs_nidx sh') (sh :: rest).
+  { eapply All2_All_right; [exact hall|]. cbn. intros d sh' hd. now apply def_shape_nidxT in hd. }
   rw -!map_cons map_map (map_option_out_map_All2 _ (map (inst_ob σ)) _ obss).
   2:{ cbn [obind]. now rw concat_map. }
   apply map_option_out_map_Some in hobss.
   eapply All2_impl; [eapply All2_All_mix_left;
-    [eapply All_mix; [eapply All_mix; [exact hmind|exact hnf]|exact htele]|exact hobss]|].
-  cbn. intros sh' ob' [[[[hm _] hn] ht] ho]. rw -map_cons.
+    [eapply All_mix; [eapply All_mix; [eapply All_mix; [exact hmind|exact hnf]|exact htele]|exact hnT]
+    |exact hobss]|].
+  cbn. intros sh' ob' [[[[[hm _] hn] ht] hT] ho]. rw -map_cons.
   eapply (def_obligations_inst _ _ _ _ _ _ σ (fs_nfixed sh)); eauto.
 Qed.
 
@@ -848,22 +866,26 @@ Qed.
     successful check: the codomains of the products of a definition up to
     its return type [B'] are propositional exactly when [B'] is, all the
     definitions of the block return propositions or none does, and they
-    recurse on the inductive at the same parameters [Pf], which live in
-    [Δ_fixed], and the same universe instance. *)
+    recurse on the inductive at the same uniform parameters [Pf], which
+    live in [Δ_fixed], and the same universe instance. *)
 
 Lemma def_shape_checks Σ d sh : def_shape Σ d = Some sh ->
   sorted_prods (Sort.is_propositional sh.(fs_score)) (S d.(rarg) + #|sh.(fs_rest)|) d.(dtype) /\
-  sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) sh.(fs_fpars).
+  firstn sh.(fs_nup) sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) sh.(fs_fpars).
 Proof.
   rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  destruct T; try discriminate. destruct T1; try discriminate.
+  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|]; cbn [obind]; try discriminate.
+  have hP := uniform_prefix_le (inductive_mind ind) mdecl.
   intros h. rw /obind in h.
   repeat (match type of h with context [match ?x with _ => _ end] => destruct x eqn:? end;
           try discriminate h).
-  injection h as <-. cbn [fs_score fs_rest fs_pars fs_fpars fs_nidx].
+  injection h as <-. cbn [fs_score fs_rest fs_pars fs_fpars fs_nidx fs_nup].
   match goal with H : strip_prods_s _ _ _ = Some _ |- _ => rw (strip_prods_s_length _ _ _ _ _ _ H) end.
   match goal with H : _ && sorted_prods _ _ _ && _ = true |- _ => move/andP: H => [/andP [hp0 hs] _] end.
   have hp := eqb_eq _ _ hp0.
-  split; [exact hs|]. rw -{1}hp map_map. apply map_ext => x. rw simpl_lift //; lia.
+  split; [exact hs|]. rw firstn_map firstn_firstn (Nat.min_l _ _ hP).
+  rw -{1}hp map_map. apply map_ext => x. rw simpl_lift //; lia.
 Qed.
 
 Lemma fix_obligations_shapes Σ mfix obs shapes :
@@ -921,7 +943,8 @@ Proof.
     exact (proj1 (fix_obligations_shapes _ _ _ _ ho hs k 0 sh sh0 hk eq_refl)).
 Qed.
 
-(** The parameters, under [Δ_fixed], and the universe instance of a block. *)
+(** The uniform parameters, under [Δ_fixed], and the universe instance of a
+    block. *)
 Definition block_pars (shapes : list fix_def_shape) : list term :=
   match shapes with sh :: _ => sh.(fs_fpars) | [] => [] end.
 
@@ -939,14 +962,15 @@ Proof.
     apply nth_error_Some_length in hk. lia.
 Qed.
 
-(** (R2) The definitions of a block recurse at the parameters
+(** (R2) The definitions of a block recurse at the uniform parameters
     [block_pars shapes], which do not mention [Δ_idx x Δ_rest], and at the
-    universe instance [block_u shapes]. *)
+    universe instance [block_u shapes]; the other parameters of the match
+    are among [Δ_idx]. *)
 Lemma fix_obligations_block_pars Σ mfix obs shapes :
   fix_obligations Σ mfix = Some obs ->
   map_option_out (map (def_shape Σ) mfix) = Some shapes ->
   forall k sh, nth_error shapes k = Some sh ->
-    sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) (block_pars shapes) /\
+    firstn sh.(fs_nup) sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) (block_pars shapes) /\
     sh.(fs_u) = block_u shapes /\ sh.(fs_fpars) = block_pars shapes.
 Proof.
   intros ho hs k sh hk. destruct shapes as [|sh0 rest] eqn:e; [destruct k; discriminate|].
@@ -961,20 +985,17 @@ Lemma fix_obligations_pars Σ mfix obs shapes :
   fix_obligations Σ mfix = Some obs ->
   map_option_out (map (def_shape Σ) mfix) = Some shapes ->
   ∑ (Pf : list term) (u0 : Instance.t), forall k sh, nth_error shapes k = Some sh ->
-    sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) Pf /\ sh.(fs_u) = u0.
+    firstn sh.(fs_nup) sh.(fs_pars) = map (lift0 (S #|sh.(fs_rest)| + sh.(fs_nidx))) Pf /\ sh.(fs_u) = u0.
 Proof.
   intros ho hs. exists (block_pars shapes), (block_u shapes). intros k sh hk.
   destruct (fix_obligations_block_pars _ _ _ _ ho hs k sh hk) as (h1 & h2 & _). split; assumption.
 Qed.
 
-(** (K7) The binders [Δ_idx] of a definition have the types of the indices
-    of its inductive, at its parameters and universe instance. *)
-Lemma def_shape_indices Σ d sh : def_shape Σ d = Some sh ->
-  ∑ mdecl idecl,
-    (lookup_env Σ sh.(fs_ind).(inductive_mind) = Some (InductiveDecl mdecl)) ×
-    (nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind) = Some idecl) ×
-    idx_check sh.(fs_fpars) sh.(fs_u) mdecl.(ind_params) idecl.(ind_indices)
-      (firstn sh.(fs_nidx) (tl sh.(fs_tele))).
+(** The number of uniform parameters of a definition is that of its
+    inductive block. *)
+Lemma def_shape_nup Σ d sh : def_shape Σ d = Some sh ->
+  ∑ mdecl, (lookup_env Σ sh.(fs_ind).(inductive_mind) = Some (InductiveDecl mdecl)) ×
+    sh.(fs_nup) = uniform_prefix sh.(fs_ind).(inductive_mind) mdecl.
 Proof.
   rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
   destruct T; try discriminate. destruct T1; try discriminate.
@@ -982,7 +1003,26 @@ Proof.
   intros h. rw /obind in h.
   repeat (match type of h with context [match ?x with _ => _ end] => destruct x eqn:? end;
           try discriminate h).
-  injection h as <-. cbn [fs_ind fs_nidx fs_tele fs_fpars fs_u tl].
+  injection h as <-. exists mdecl. split; [exact hl|reflexivity].
+Qed.
+
+(** (K7) The binders [Δ_idx] of a definition have the types of the
+    non-uniform parameters and the indices of its inductive, at its uniform
+    parameters and universe instance. *)
+Lemma def_shape_indices Σ d sh : def_shape Σ d = Some sh ->
+  ∑ mdecl idecl,
+    (lookup_env Σ sh.(fs_ind).(inductive_mind) = Some (InductiveDecl mdecl)) ×
+    (nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind) = Some idecl) ×
+    idx_check sh.(fs_fpars) sh.(fs_u) (uniform_params mdecl sh.(fs_nup))
+      (nu_tele mdecl idecl sh.(fs_nup)) (firstn sh.(fs_nidx) (tl sh.(fs_tele))).
+Proof.
+  rw /def_shape. destruct strip_prods as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
+  destruct T; try discriminate. destruct T1; try discriminate.
+  destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|] eqn:hl; cbn [obind]; try discriminate.
+  intros h. rw /obind in h.
+  repeat (match type of h with context [match ?x with _ => _ end] => destruct x eqn:? end;
+          try discriminate h).
+  injection h as <-. cbn [fs_ind fs_nidx fs_tele fs_fpars fs_u fs_nup tl].
   match goal with H : _ && sorted_prods _ _ _ && _ = true |- _ => move/andP: H => [_ hix] end.
   move: hix. rw /indices_ok. destruct nth_error as [idecl|] eqn:hi; [|discriminate].
   move/andP => [/andP [hb _] he0]. exists mdecl, idecl. split; [exact hl|]. split; [exact hi|].
@@ -998,19 +1038,22 @@ Lemma fix_obligations_indices Σ mfix obs shapes kn mdecl :
   (forall k sh, nth_error shapes k = Some sh -> sh.(fs_ind).(inductive_mind) = kn) ->
   forall k sh idecl, nth_error shapes k = Some sh ->
     nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind) = Some idecl ->
-    idx_check (block_pars shapes) (block_u shapes) mdecl.(ind_params) idecl.(ind_indices)
-      (firstn sh.(fs_nidx) (tl sh.(fs_tele))).
+    idx_check (block_pars shapes) (block_u shapes) (uniform_params mdecl (uniform_prefix kn mdecl))
+      (nu_tele mdecl idecl (uniform_prefix kn mdecl)) (firstn sh.(fs_nidx) (tl sh.(fs_tele))).
 Proof.
   intros ho hs hl hkn k sh idecl hk hi.
   destruct (map_option_out_nth _ _ _ _ _ hs hk) as [d [_ hdef]].
   destruct (def_shape_indices _ _ _ hdef) as (mdecl' & idecl' & hl' & hi' & he).
-  rw (hkn k sh hk) hl in hl'. injection hl' as <-. rw hi in hi'. injection hi' as <-.
+  destruct (def_shape_nup _ _ _ hdef) as (mdecl'' & hl'' & hnup).
+  rw (hkn k sh hk) hl in hl' hl''. injection hl' as <-. injection hl'' as <-.
+  rw hi in hi'. injection hi' as <-.
   destruct (fix_obligations_block_pars _ _ _ _ ho hs k sh hk) as (_ & hu & hf).
-  rw -hu -hf //.
+  rw -hu -hf -(hkn k sh hk) -hnup //.
 Qed.
 
 (** (K8) The recursive arguments of the constructors of the inductive
-    block of a guarded fixpoint are at the parameters of the block. *)
+    block of a guarded fixpoint are at the uniform parameters of the
+    block. *)
 Lemma fix_obligations_recargs Σ mfix obs shapes kn mdecl :
   fix_obligations Σ mfix = Some obs ->
   map_option_out (map (def_shape Σ) mfix) = Some shapes ->
@@ -1021,49 +1064,54 @@ Lemma fix_obligations_recargs Σ mfix obs shapes kn mdecl :
     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
     decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
     ind'.(inductive_mind) = kn ->
-    firstn mdecl.(ind_npars) args' =
-      to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q)).
+    firstn (uniform_prefix kn mdecl) args' =
+      firstn (uniform_prefix kn mdecl)
+        (to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q))).
 Proof.
-  intros ho hs hl hkn j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hd hi.
-  move: ho. rw /fix_obligations hs /=.
-  destruct shapes as [|sh0 rest]; [discriminate|].
-  rw (hkn 0 sh0 eq_refl) hl.
-  destruct forallb; [|discriminate]. destruct uniform_block; [|discriminate].
-  destruct recargs_uniform eqn:hra; [|discriminate]. intros _.
+  intros _ _ _ _ j idecl c cdecl q dd Δd ind' u' args' s' hj hc hq hb hd hi.
+  have hra := uniform_prefix_ok kn mdecl.
   have h1 := proj1 (forallb_forall _ _) hra _ (nth_error_In _ _ hj). cbn beta in h1.
   have h2 := proj1 (forallb_forall _ _) h1 _ (nth_error_In _ _ hc). cbn beta in h2.
   have hq' : In q (seq 0 #|cstr_args cdecl|).
   { apply in_seq. apply nth_error_Some_length in hq. lia. }
   have h3 := proj1 (forallb_forall _ _) h2 _ hq'.
-  move: h3. rw /recarg_ok hq hb hd hi eqb_refl. intros h. exact (eqb_eq _ _ h).
+  move: h3. rw /recarg_prefix_ok hq hb hd hi eqb_refl. intros h. exact (eqb_eq _ _ h).
 Qed.
 
 (** (K7 and K8) What the model asks of the inductive of a guarded block:
-    the binders of the indices of each definition, at its own parameters
-    and universe instance, and the parameters of the recursive arguments. *)
+    the number of uniform parameters of each definition is that of the
+    block; the binders of the non-uniform parameters and the indices of
+    each definition, at its own uniform parameters and universe instance;
+    and the uniform parameters of the recursive arguments. *)
 Lemma fix_obligations_kernel_checks Σ mfix obs shapes kn mdecl :
   fix_obligations Σ mfix = Some obs ->
   map_option_out (map (def_shape Σ) mfix) = Some shapes ->
   lookup_env Σ kn = Some (InductiveDecl mdecl) ->
   (forall k sh, nth_error shapes k = Some sh -> sh.(fs_ind).(inductive_mind) = kn) ->
+  (forall k sh, nth_error shapes k = Some sh -> sh.(fs_nup) = uniform_prefix kn mdecl) /\
   (forall k sh idecl, nth_error shapes k = Some sh ->
      nth_error mdecl.(ind_bodies) sh.(fs_ind).(inductive_ind) = Some idecl ->
-     idx_check sh.(fs_fpars) sh.(fs_u) mdecl.(ind_params) idecl.(ind_indices)
-       (firstn sh.(fs_nidx) (tl sh.(fs_tele)))) /\
+     idx_check sh.(fs_fpars) sh.(fs_u) (uniform_params mdecl sh.(fs_nup))
+       (nu_tele mdecl idecl sh.(fs_nup)) (firstn sh.(fs_nidx) (tl sh.(fs_tele)))) /\
   (forall j idecl c cdecl q dd Δd ind' u' args' s',
      nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) c = Some cdecl ->
      nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
      decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
      ind'.(inductive_mind) = kn ->
-     firstn mdecl.(ind_npars) args' =
-       to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q))).
+     firstn (uniform_prefix kn mdecl) args' =
+       firstn (uniform_prefix kn mdecl)
+         (to_extended_list_k mdecl.(ind_params) (#|Δd| + (#|cdecl.(cstr_args)| - S q)))).
 Proof.
-  intros ho hs hl hkn. split; [|exact (fix_obligations_recargs _ _ _ _ _ _ ho hs hl hkn)].
-  intros k sh idecl hk hi.
-  destruct (map_option_out_nth _ _ _ _ _ hs hk) as [d [_ hdef]].
-  destruct (def_shape_indices _ _ _ hdef) as (mdecl' & idecl' & hl' & hi' & he).
-  rw (hkn k sh hk) hl in hl'. injection hl' as <-. rw hi in hi'. injection hi' as <-.
-  exact he.
+  intros ho hs hl hkn. split; [|split; [|exact (fix_obligations_recargs _ _ _ _ _ _ ho hs hl hkn)]].
+  - intros k sh hk.
+    destruct (map_option_out_nth _ _ _ _ _ hs hk) as [d [_ hdef]].
+    destruct (def_shape_nup _ _ _ hdef) as (mdecl' & hl' & hnup).
+    rw (hkn k sh hk) hl in hl'. injection hl' as <-. rw hnup (hkn k sh hk) //.
+  - intros k sh idecl hk hi.
+    destruct (map_option_out_nth _ _ _ _ _ hs hk) as [d [_ hdef]].
+    destruct (def_shape_indices _ _ _ hdef) as (mdecl' & idecl' & hl' & hi' & he).
+    rw (hkn k sh hk) hl in hl'. injection hl' as <-. rw hi in hi'. injection hi' as <-.
+    exact he.
 Qed.
 
 (** ** The guard under instantiation and renaming *)
