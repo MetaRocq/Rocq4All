@@ -1177,45 +1177,6 @@ type ('a, 'p) tCaseBrsProp =
 type 'p tCaseBrsProp_k =
   (term branch, (Sort.t, term, 'p) onctx_k * 'p) rocq_All
 
-(** val onctx_k_rev :
-    int -> PCUICEnvironment.context -> ((Sort.t, term, 'a1) onctx_k,
-    ((Sort.t, term) context_decl, (Sort.t, term, 'a1) ondecl) rocq_Alli) iffT **)
-
-let onctx_k_rev _ ctx =
-  ((fun hi ->
-    forall_nth_error_Alli 0 (rev ctx) (fun i x _ ->
-      rocq_Alli_nth_error 0 ctx (sub (length ctx) (Stdlib.Int.succ i)) x hi)),
-    (fun hi ->
-    forall_nth_error_Alli 0 ctx (fun i x _ ->
-      rocq_Alli_rev_nth_error ctx i x hi)))
-
-(** val onctx_k_shift :
-    int -> PCUICEnvironment.context -> (Sort.t, term, 'a1) onctx_k ->
-    (Sort.t, term, 'a1) onctx_k **)
-
-let onctx_k_shift k ctx hi =
-  let x = let (x, _) = onctx_k_rev k ctx in x in
-  let hi0 = x hi in
-  let (_, x0) = onctx_k_rev 0 ctx in
-  x0 (rocq_Alli_impl (rev ctx) 0 hi0 (fun _ _ x1 -> x1))
-
-(** val onctx_k_P :
-    (int -> term -> bool) -> int -> PCUICEnvironment.context -> (int -> term
-    -> 'a1 reflectT) -> (Sort.t, term, 'a1) onctx_k reflectT **)
-
-let onctx_k_P p k ctx hP =
-  equiv_reflectT (test_context_k p k ctx) (fun _ ->
-    let (_, x) = onctx_k_rev k ctx in
-    x
-      (let rec f = function
-       | [] -> Alli_nil
-       | a :: l0 ->
-         rocq_Alli_app_inv (rev l0) (a :: []) 0 (f l0) (Alli_cons (a, [],
-           (elimT (test_decl (p ((+) (length l0) k)) a)
-             (ondeclP (p ((+) (length l0) k)) a (hP ((+) (length l0) k)))),
-           Alli_nil))
-       in f ctx))
-
 module PCUICLookup = Lookup(PCUICTerm)(PCUICEnvironment)
 
 (** val lookup_constant_gen :

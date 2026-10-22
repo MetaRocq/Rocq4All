@@ -9,6 +9,7 @@ hoisted into one top-level binding and referred to by name.  The program
 is unchanged up to sharing (the literals are immutable constructor values).
 
 Usage: share_literals.py extracted/BenchRows.ml
+(idempotent: a file it already shared is left unchanged)
 """
 import re
 import sys
@@ -72,9 +73,17 @@ HEADS = [(HEAD, "bs", True), ("(Rocq_tConstruct (", "kc", False),
          ("(Rocq_tInd (", "ki", False), ("(Rocq_tConst (", "kk", False)]
 
 
+MARK = "(* shared by share_literals.py *)\n"
+
+
 def main(path):
     s = open(path).read()
     n = len(s)
+    # idempotent: a second pass (e.g. `make unary` re-running `coq`'s recipe)
+    # would re-hoist the table's own literals into self-aliases `let bs_N = bs_N`
+    if s.startswith(MARK) or re.search(r"^let bs_0 = ", s, re.M):
+        print(f"{path}: already shared, unchanged")
+        return
     alldefs = ""
     for head, prefix, check in HEADS:
         s, defs, count = hoist(s, head, prefix, check)
@@ -83,7 +92,7 @@ def main(path):
         print(f"  {prefix}: {count} distinct values")
     m = re.search(r"^(let|type) ", s, re.M)
     pos = m.start() if m else 0
-    out = s[:pos] + alldefs + s[pos:]
+    out = MARK + s[:pos] + alldefs + s[pos:]
     open(path, "w").write(out)
     print(f"{path}: {n} -> {len(out)} bytes")
 

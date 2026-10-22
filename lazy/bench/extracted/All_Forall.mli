@@ -1,5 +1,3 @@
-open Datatypes
-open List0
 
 type __ = Obj.t
 
@@ -39,22 +37,8 @@ val rocq_All_map :
 val rocq_All_map_inv :
   ('a1 -> 'a2) -> 'a1 list -> ('a2, 'a3) rocq_All -> ('a1, 'a3) rocq_All
 
-val rocq_Alli_app :
-  int -> 'a1 list -> 'a1 list -> ('a1, 'a2) rocq_Alli -> ('a1, 'a2)
-  rocq_Alli * ('a1, 'a2) rocq_Alli
-
-val rocq_Alli_nth_error :
-  int -> 'a1 list -> int -> 'a1 -> ('a1, 'a2) rocq_Alli -> 'a2
-
 val forall_nth_error_Alli :
   int -> 'a1 list -> (int -> 'a1 -> __ -> 'a2) -> ('a1, 'a2) rocq_Alli
-
-val rocq_Alli_app_inv :
-  'a1 list -> 'a1 list -> int -> ('a1, 'a2) rocq_Alli -> ('a1, 'a2) rocq_Alli
-  -> ('a1, 'a2) rocq_Alli
-
-val rocq_Alli_rev_nth_error :
-  'a1 list -> int -> 'a1 -> ('a1, 'a2) rocq_Alli -> 'a2
 
 type size = int
 

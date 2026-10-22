@@ -11,12 +11,6 @@ type 'a reflectT =
 let equiv_reflectT b x =
   if b then ReflectT (x __) else ReflectF
 
-(** val elimT : bool -> 'a1 reflectT -> 'a1 **)
-
-let elimT _ = function
-| ReflectT t -> t
-| ReflectF -> assert false (* absurd case *)
-
 (** val reflectT_pred : ('a1 -> bool) -> 'a1 -> __ reflectT **)
 
 let reflectT_pred p x =

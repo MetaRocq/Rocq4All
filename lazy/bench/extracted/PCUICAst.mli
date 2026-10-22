@@ -1381,18 +1381,6 @@ type ('a, 'p) tCaseBrsProp =
 type 'p tCaseBrsProp_k =
   (term branch, (Sort.t, term, 'p) onctx_k * 'p) rocq_All
 
-val onctx_k_rev :
-  int -> PCUICEnvironment.context -> ((Sort.t, term, 'a1) onctx_k, ((Sort.t,
-  term) context_decl, (Sort.t, term, 'a1) ondecl) rocq_Alli) iffT
-
-val onctx_k_shift :
-  int -> PCUICEnvironment.context -> (Sort.t, term, 'a1) onctx_k -> (Sort.t,
-  term, 'a1) onctx_k
-
-val onctx_k_P :
-  (int -> term -> bool) -> int -> PCUICEnvironment.context -> (int -> term ->
-  'a1 reflectT) -> (Sort.t, term, 'a1) onctx_k reflectT
-
 module PCUICLookup :
  sig
   val lookup_constant_gen :

@@ -7,7 +7,6 @@ open List0
 open ListDef
 open MRList
 open MROption
-open MRReflect
 open ReflectEq
 open Bytestring
 
@@ -108,10 +107,6 @@ val test_context_k :
 
 type ('sort, 'term, 'p) onctx_k =
   (('sort, 'term) context_decl, ('sort, 'term, 'p) ondecl) rocq_Alli
-
-val ondeclP :
-  ('a2 -> bool) -> ('a1, 'a2) context_decl -> ('a2 -> 'a3 reflectT) -> ('a1,
-  'a2, 'a3) ondecl reflectT
 
 val fold_context_k :
   (int -> 'a2 -> 'a3) -> ('a1, 'a2) context_decl list -> ('a1, 'a3)

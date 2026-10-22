@@ -7,7 +7,6 @@ open List0
 open ListDef
 open MRList
 open MROption
-open MRReflect
 open ReflectEq
 open Bytestring
 
@@ -221,23 +220,6 @@ let rec test_context_k f k = function
 
 type ('sort, 'term, 'p) onctx_k =
   (('sort, 'term) context_decl, ('sort, 'term, 'p) ondecl) rocq_Alli
-
-(** val ondeclP :
-    ('a2 -> bool) -> ('a1, 'a2) context_decl -> ('a2 -> 'a3 reflectT) ->
-    ('a1, 'a2, 'a3) ondecl reflectT **)
-
-let ondeclP p d hr =
-  let { decl_name = _; decl_body = decl_body0; decl_type = decl_type0;
-    decl_sort = _ } = d
-  in
-  let r = hr decl_type0 in
-  (match r with
-   | ReflectT p0 ->
-     let r0 = reflect_option_default p hr decl_body0 in
-     (match r0 with
-      | ReflectT o -> ReflectT (o, p0)
-      | ReflectF -> ReflectF)
-   | ReflectF -> ReflectF)
 
 (** val fold_context_k :
     (int -> 'a2 -> 'a3) -> ('a1, 'a2) context_decl list -> ('a1, 'a3)
