@@ -14,7 +14,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
     recursive inductive types that are propositions, and recursive inductive
     types in [Type] whose recursive arguments are functions into the block
     at uniform parameters (see [only_supported]), but no axioms (constants
-    without a body).  All of them may be [Finite], so fixpoints over them
+    without a body).  Two features of the kernel are excluded
+    ([plain_decl]): positivity that needs reducing a constructor argument's
+    type, and large elimination of a strict proposition with data fields
+    determined by its indices.  All of them may be [Finite], so fixpoints over them
     are allowed, including fixpoints into [Type] over a recursive
     proposition with singleton elimination (the recursion of [Acc_rect]).
     As a corollary, no closed term inhabits a declared inductive type
@@ -108,8 +111,51 @@ Definition rel_block (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
 Definition supported_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
   variant_decl kn mdecl \/ prop_block kn mdecl \/ rel_block kn mdecl.
 
+(** Two features of the kernel's inductive types that the model does not
+    cover, and that every supported block avoids:
+    - positivity up to reduction ([pos_arg_red]): every assumption of a
+      constructor either does not mention the block or is a telescope of
+      products ending in an inductive type, which positivity reads without
+      reducing it;
+    - large elimination of a strict proposition whose data fields are
+      determined by its indices ([check_sprop_elimination]): a strict
+      proposition that eliminates into a non-propositional sort has only
+      proofs as fields ([constructor_fields_are_proofs]). *)
+Fixpoint prod_ind_shape (t : term) : bool :=
+  match t with
+  | tProd _ _ _ _ B => prod_ind_shape B
+  | tInd _ _ _ => true
+  | _ => false
+  end.
+
+(** A telescope whose [let]s do not mention the block and whose
+    assumptions do not mention it or are products ending in an inductive
+    type. *)
+Definition plain_tel (kn : kername) (Δ : context) : Prop :=
+  Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true /\
+    (d.(decl_body) = None -> is_true (no_ind_occ kn d.(decl_type) || prod_ind_shape d.(decl_type)))) Δ.
+
+(** The parameters do not mention the block (in a well-formed environment
+    they cannot), and the constructors' arguments are as above. *)
+Definition plain_positivity (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun d => no_ind_occ kn d.(decl_type) /\ option_default (no_ind_occ kn) d.(decl_body) true)
+    mdecl.(ind_params) /\
+  Forall (fun idecl => Forall (fun cdecl => plain_tel kn cdecl.(cstr_args)) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Definition sprop_elim_proofs (mdecl : mutual_inductive_body) : Prop :=
+  Forall (fun idecl => idecl.(ind_sort) = sSProp ->
+      forall s, Sort.is_propositional s = false -> is_allowed_ind_elimination idecl.(ind_kelim) s ->
+      Forall (fun cdecl => constructor_fields_are_proofs cdecl) idecl.(ind_ctors))
+    mdecl.(ind_bodies).
+
+Definition plain_decl (kn : kername) (mdecl : mutual_inductive_body) : Prop :=
+  plain_positivity kn mdecl /\ sprop_elim_proofs mdecl.
+
 Definition only_supported (Σ : global_env) : Prop :=
-  Forall (fun d => match d.2 with InductiveDecl mdecl => supported_decl d.1 mdecl | ConstantDecl _ => True end)
+  Forall (fun d => match d.2 with
+                   | InductiveDecl mdecl => supported_decl d.1 mdecl /\ plain_decl d.1 mdecl
+                   | ConstantDecl _ => True end)
     Σ.(declarations).
 
 Module Type ConsistencySig.

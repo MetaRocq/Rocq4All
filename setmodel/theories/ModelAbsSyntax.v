@@ -5,6 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
   PCUICSigmaCalculus PCUICFixShape PCUICFixShapeSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICInstConv PCUICWeakeningConv.
+From MetaRocq.SetModel Require Import ModelPCUICLemmas.
 Import FixShape.
 
 (** * Replacing recursive calls: syntax
