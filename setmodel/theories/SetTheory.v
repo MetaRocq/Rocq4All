@@ -121,3 +121,12 @@ Module Type IZFU.
          ∀ w ∈ W, P w)).
 
 End IZFU.
+
+(** IZFU with excluded middle on membership, under which the consistency
+    theorem also admits the axiom of excluded middle
+    ([ConsistencySpec.ConsistencyEMSig]).  It holds in [V_θ] for ZFC as
+    well; it is the only addition. *)
+Module Type IZFU_EM.
+  Include IZFU.
+  Axiom ZFem : forall a A : ZFSet, a ∈ A ∨ ¬ (a ∈ A).
+End IZFU_EM.

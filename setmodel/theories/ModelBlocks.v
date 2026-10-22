@@ -462,17 +462,17 @@ Qed.
 
 (** By induction on a well-formed environment with supported blocks and
     safe axioms, its interpretation is a model. *)
-Theorem env_model_wf {cf : checker_flags} univs retro decls :
+Theorem env_model_wf {cf : checker_flags} em (hem : em = true -> em_hyp) univs retro decls :
   on_global_univs univs ->
   on_global_decls (lift_typing typing) univs retro decls ->
   only_supported (mk_global_env univs decls retro) ->
-  safe_axioms (mk_global_env univs decls retro) ->
+  safe_axioms_decls em decls ->
   env_model (mk_global_env univs decls retro).
 Proof.
   intros hu hdecls hov hsa.
-  refine (env_model_wf_gen (fun rest T => safe_axiom_type rest T) univs retro decls _ hu hdecls hov
-            (safe_axioms_ok _ hsa)).
-  intros Σr φ T s hm wfr hT hty. exact (safe_axiom_valid Σr hm wfr φ T s hT hty).
+  refine (env_model_wf_gen (fun rest T => safe_axiom_type em rest T) univs retro decls _ hu hdecls hov
+            (safe_axioms_ok _ _ hsa)).
+  intros Σr φ T s hm wfr hT hty. exact (safe_axiom_valid Σr hm wfr em hem φ T s hT hty).
 Qed.
 
 End ModelBlocks.
