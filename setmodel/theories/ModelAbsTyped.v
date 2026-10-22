@@ -2,7 +2,9 @@
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICFixShape.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICTyping PCUICFixShape
+  PCUICCases PCUICCtxInst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelFix ModelFixOk ModelAbsSyntax.
 
 (** * Replacing recursive calls, semantically, relative to typing
@@ -672,6 +674,164 @@ Section AbsTyped.
     have -> : d = vdef na s b B by (destruct d; cbn in *; subst; reflexivity).
     rw app_context_assoc. exact (ht Δ T' s' t0 et').
   Qed.
+
+  (** *** Matches and blocks of fixpoints *)
+
+  #[local] Abbreviation TPa := (fun Δ t T => ((Σ ;;; Δ |- t : T) × Pty Σ g Δ t T)%type).
+
+  Section CaseFix.
+    Context (hg : genv_ok g).
+    Context (hind_sub : forall ind mdecl idecl u v args x, declared_inductive Σ ind mdecl idecl ->
+      ind_informative idecl ->
+      x ∈ g.(g_ind) ind u v args ->
+      pars_fit g mdecl (subst_instance_valuation u v) args ∧ x ∈ ind_sem g mdecl idecl u v args ∧
+      projs_ok idecl x).
+    Context (hbranch : forall ind k mdecl idecl u v pv cv, declared_inductive Σ ind mdecl idecl ->
+      g.(g_branch) ind k u v pv cv ≡ branch_sem g mdecl idecl k u v pv cv).
+    Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+      ind_closed (declared_name Σ) mdecl idecl).
+    Context (hsingle_ctors : forall ind mdecl idecl (s : sort) k cdecl,
+      declared_inductive Σ ind mdecl idecl ->
+      Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+      is_allowed_ind_elimination idecl.(ind_kelim) s ->
+      nth_error idecl.(ind_ctors) k = Some cdecl -> k = 0).
+    Context (hsingle_args : forall ind mdecl idecl (s : sort) cdecl u v pv bs,
+      declared_inductive Σ ind mdecl idecl ->
+      Sort.is_propositional idecl.(ind_sort) -> Sort.is_propositional s = false ->
+      is_allowed_ind_elimination idecl.(ind_kelim) s ->
+      nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+      consistent_instance_ext Σ mdecl.(ind_universes) u -> satisfies v (global_ext_constraints Σ) ->
+      #|pv| = context_assumptions mdecl.(ind_params) ->
+      tsat g (subst_instance_valuation u v) (ptel mdecl) junk pv ->
+      #|bs| = context_assumptions cdecl.(cstr_args) ->
+      tsat g (subst_instance_valuation u v) (ctel cdecl) (penv g (subst_instance_valuation u v) mdecl pv) bs ->
+      all_in (fun x => x ≡ ∅) bs).
+
+    (** A match: both sides take the branch of the scrutinee's constructor,
+        whose environment satisfies the branch's context. *)
+    Lemma pabs_case Γ ci p c brs indices ps mdecl idecl :
+      let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+      let ptm := case_motive predctx p in
+      declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      Pty Σ g Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) -> PabsT0 Γ c ->
+      All (PabsT0 Γ) p.(pparams) ->
+      case_side_conditions (fun _ Δ => All_local_env (lift_typing1 TPa) Δ) (fun _ => TPa)
+        Σ Γ ci p ps mdecl idecl indices predctx ->
+      case_branch_typing (fun _ Δ => All_local_env (lift_typing1 TPa) Δ) (fun _ => TPa)
+        Σ Γ ci p ps mdecl idecl ptm brs ->
+      (forall k cdecl br, nth_error idecl.(ind_ctors) k = Some cdecl -> nth_error brs k = Some br ->
+         PabsT0 (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br ptm k cdecl).1) br.(bbody)) ->
+      PabsT0 Γ (tCase ci p c brs).
+    Proof.
+      intros predctx ptm hd [_ [hc _]] [hpc] hpars hsc hbt hbrs.
+      destruct hsc as [eq_npars wf_pred hcons wf_pctx conv_pctx allowed_elim elim_rel ind_inst
+                       not_cofinite no_eta indices_eq sort_eq].
+      destruct hbt as [wf_brs brs_ty].
+      have hcl := hclosed _ _ _ hd. have hn := ic_npars _ _ _ hcl.
+      have hpp : #|p.(pparams)| = mdecl.(ind_npars) by apply wf_pred.
+      destruct (ind_inst_params_subst Σ Γ mdecl idecl (puinst p) (pparams p) indices (ltac:(lia))
+                  (ctx_inst_impl _ _ _ _ _ ind_inst (fun t T h => h.1))) as [s hsub].
+      pabs_intro.
+      destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag].
+      destruct body; try discriminate htag. cbn [FixShape.abstract] in e. obinds e.
+      injection e as eci ep ec ebrs. subst indn c brs.
+      have hpl : pparams p = l by rw -ep.
+      have hpsort : psort p0 = psort p by rw -ep.
+      have hpu : puinst p0 = puinst p by rw -ep.
+      rw !interp_tCase hpsort.
+      destruct (Sort.is_propositional (psort p)) eqn:hps; [reflexivity|].
+      rw -hpl in eo.
+      have epv := pabs_list _ _ _ _ _ _ _ _ _ _ _ _ _ hv hh hcs hpars eo ha hsat.
+      have ecv := hpc v hv nloc nfix nih call BaseRel n1 hh hcs k body Eo Ea eo2 ha hsat.
+      refine (trans _ (case_val_args g v Eo _ _ brs0 _ _ _ _ epv ecv)).
+      (* the scrutinee is a constructor's value *)
+      pose proof (hc v Ea hv hsat) as hcm. cbn [interp] in hcm. rw map_app in hcm.
+      pose proof (fstS (sndS (hind_sub _ _ _ _ v _ _ hd (allowed_informative _ _ allowed_elim) hcm))) as hcm'.
+      apply ind_sem_elim in hcm'; [|rw length_map; exact hpp].
+      destruct hcm' as [kk [bs [hcv hfit]]].
+      unfold ctor_fits in hfit. destruct (nth_error (ind_ctors idecl) kk) as [cdecl|] eqn:hk; [|destruct hfit].
+      destruct hfit as [hbl [hbs _]].
+      apply (eqS_nat_elim _ _ _ hbl). intros hbl'.
+      destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hk) as [br [hbr [heq [hwfl _]]]].
+      have hbcl : #|br.(bcontext)| = #|cdecl.(cstr_args)|
+        by (rw (All2_length heq); apply cstr_branch_context_length).
+      destruct (All2_nth_error_Some_r _ _ (map_option_out_map_inv _ _ _ eo3) hbr) as [br0 [hbr0 ebr]].
+      destruct (FixShape.abstract _ _ _ _ _ _ (bbody br0)) as [b'|] eqn:eb; cbn in ebr; [|discriminate].
+      injection ebr as ebr.
+      have hbc : bcontext br = bcontext br0 by rw -ebr.
+      have hbb : bbody br = b' by rw -ebr.
+      have hpf := case_params_fit Σ g hg hclosed Γ _ mdecl idecl p indices v Ea hd ind_inst hpp hv hsat.
+      have hpvl : #|map (interp g v Ea) (pparams p)| = context_assumptions mdecl.(ind_params) by (rw length_map; lia).
+      have hps' : Sort.is_propositional ps = false by (rw -sort_eq; exact hps).
+      (* both sides take that branch *)
+      refine (trans (case_select Σ g hbranch hsingle_ctors hsingle_args v Ea _ _ _ mdecl idecl kk cdecl _ bs
+                       _ _ ps hd hk hbr hbcl hbl' hps' allowed_elim hcons hv hpvl hpf hbs hcv) _).
+      have hcons0 := hcons. have hpf0 := hpf. have hbs0 := hbs. rw -hpu in hcons0 hpf0 hbs0.
+      refine (sym (trans (case_select Σ g hbranch hsingle_ctors hsingle_args v Eo _ p0 _ mdecl idecl kk cdecl _ bs
+                       _ _ ps hd hk hbr0 ltac:(rw -hbc; exact hbcl) hbl' hps' allowed_elim hcons0 hv hpvl hpf0 hbs0 hcv) _)).
+      apply sym. rw hpu.
+      destruct (hbrs kk cdecl _ hk hbr) as [hb].
+      rw hbb. rw hbb in hb.
+      refine (hb v hv nloc nfix nih call BaseRel n1 hh hcs (#|bcontext br0| + k) (bbody br0) _ _ eb _ _).
+      - unfold branch_env. rw -hbc hbcl. apply (agree_ctx _ (fstS hh)); [reflexivity|exact ha].
+      - exact (branch_env_sat Σ g hg hclosed v Ea Γ _ mdecl idecl _ _ kk cdecl s bs hd hk hsub heq hwfl hv hsat hbs).
+    Qed.
+    (** The values of a block's functions in their types satisfy the
+        block's context. *)
+    Lemma fix_mem_sat Γ mfix v γ l :
+      All_local_env (lift_typing1 TPa) (Γ ,,, fix_context mfix) ->
+      satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
+      #|l| = #|mfix| -> (forall k, k < #|mfix| -> nth k l ∅ ∈ nth k (fix_tys g v γ mfix) ∅) ->
+      sat_ctx g v (ctx_env #|mfix| (List.rev l) γ) (fix_context mfix ++ Γ).
+    Proof.
+      intros hw hv hγ hl hs.
+      destruct (wfl_sat Σ g Γ (fix_context mfix) hw) as [h]. apply (h v _ hv).
+      - refine (sat_ctx_ext g v Γ γ _ _ hγ). intros i. unfold ctx_env. rw fix_context_length.
+        destruct (Nat.ltb_spec (#|mfix| + i) #|mfix|); [lia|].
+        now replace (#|mfix| + i - #|mfix|) with i by lia.
+      - exact (sat_ass_fix_context g v γ mfix l hl hs).
+    Qed.
+
+    (** A block of fixpoints: the types agree, and the bodies agree at
+        values of the functions in their types, which satisfy the block's
+        context; only those values matter for the solution. *)
+    Lemma pabs_fix Γ mfix n :
+      All_local_env (lift_typing1 TPa) (Γ ,,, fix_context mfix) ->
+      All (fun d => PabsT0 Γ d.(dtype)) mfix ->
+      All (fun d => PabsT0 (Γ ,,, fix_context mfix) d.(dbody)) mfix ->
+      PabsT0 Γ (tFix mfix n).
+    Proof.
+      intros hw hty hbo. pabs_intro.
+      destruct (abs_atom _ _ _ _ _ _ _ _ hcs e eq_refl ltac:(discriminate)) as [hp htag].
+      destruct body; try discriminate htag. cbn [FixShape.abstract] in e. obinds e.
+      injection e as emfix en. subst.
+      have hall := map_option_out_map_inv _ _ _ eo.
+      have hlen := All2_length hall.
+      rw !interp_tFix -hlen.
+      apply fix_val_ext_typed.
+      - (* the types *)
+        unfold fix_tys. rw -!(map_map dtype (interp g v _)). apply map_interp_All2.
+        apply All2_map. clear eo hlen hw hbo hp htag.
+        induction hall as [|d0 d ms ms' hd _ IH]; [constructor|].
+        inversion hty as [|? ? [hd'] hty']; subst. constructor; [|exact (IH hty')].
+        destruct (FixShape.abstract _ _ _ _ _ _ (dtype d0)) as [ty|] eqn:ety; cbn in hd; [|discriminate].
+        destruct (FixShape.abstract _ _ _ _ _ _ (dbody d0)); cbn in hd; [|discriminate].
+        injection hd as <-. constructor. exact (hd' v hv nloc nfix nih call BaseRel n1 hh hcs k _ Eo Ea ety ha hsat).
+      - (* the bodies *)
+        intros l hl hin kk hk. apply (eqS_nat_elim _ _ _ hl). intros hl'.
+        destruct (nth_error mfix kk) as [d|] eqn:hdk; [|exfalso; apply nth_error_None in hdk; lia].
+        destruct (All2_nth_error_Some_r _ _ hall hdk) as [d0 [hd0k hd]].
+        destruct (FixShape.abstract _ _ _ _ _ _ (dtype d0)); cbn in hd; [|discriminate].
+        destruct (FixShape.abstract _ _ _ _ _ _ (dbody d0)) as [bo|] eqn:ebo; cbn in hd; [|discriminate].
+        injection hd as <-.
+        rw (nth_fix_bods g v Ea mfix kk _ _ hdk) (nth_fix_bods g v Eo mfix0 kk _ _ hd0k).
+        destruct (All_nth_error _ _ _ _ _ hbo hdk) as [hb]. cbn [dbody] in hb |- *.
+        rw hlen in ebo |- *.
+        refine (hb v hv nloc nfix nih call BaseRel n1 hh hcs (#|mfix| + k) _ _ _ ebo _ _).
+        + apply (agree_ctx _ (fstS hh)); [reflexivity|exact ha].
+        + rw hlen in hl' hin. exact (fix_mem_sat Γ mfix v Ea l hw hv hsat hl' hin).
+    Qed.
+  End CaseFix.
 
 End AbsTyped.
 
