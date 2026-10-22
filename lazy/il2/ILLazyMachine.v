@@ -116,6 +116,59 @@ Definition tctor_r (v : tvalue) : gidx :=
 Definition tctor_n (v : tvalue) : nat :=
   match v with Tblock _ np _ _ fs => np + length fs | Taccu (TActor _) args => length args | _ => 0 end.
 
+(** WP-GIDX step 6: the arity tests of the machine rows without building
+    the numbers they compare ([np + length fs], [a + b] in unary are
+    allocations): [len_sum_is l a b] is [length l =? a + b],
+    [ctor_n_is v a b] is [tctor_n v =? a + b] ([ctor_n_is_spec]). *)
+Fixpoint len_is {A} (l : list A) (n : nat) : bool :=
+  match l, n with [], O => true | _ :: l', S n' => len_is l' n' | _, _ => false end.
+
+Fixpoint len_sum_is {A} (l : list A) (a b : nat) {struct a} : bool :=
+  match a with
+  | O => len_is l b
+  | S a' => match l with _ :: l' => len_sum_is l' a' b | [] => false end
+  end.
+
+Fixpoint sum_len_is {A} (np : nat) (fs : list A) (a b : nat) {struct np} : bool :=
+  match np with
+  | O => len_sum_is fs a b
+  | S np' =>
+      match a with
+      | S a' => sum_len_is np' fs a' b
+      | O => match b with S b' => sum_len_is np' fs O b' | O => false end
+      end
+  end.
+
+Definition ctor_n_is (v : tvalue) (a b : nat) : bool :=
+  match v with
+  | Tblock _ np _ _ fs => sum_len_is np fs a b
+  | Taccu (TActor _) args => len_sum_is args a b
+  | _ => match a, b with O, O => true | _, _ => false end
+  end.
+
+Lemma len_is_spec {A} : forall (l : list A) n, len_is l n = Nat.eqb (length l) n.
+Proof. induction l as [|x l IH]; intros [|n]; cbn; try reflexivity. apply IH. Qed.
+
+Lemma len_sum_is_spec {A} : forall a (l : list A) b, len_sum_is l a b = Nat.eqb (length l) (a + b).
+Proof.
+  induction a as [|a IH]; intros l b; [exact (len_is_spec l b)|]. cbn [len_sum_is].
+  destruct l as [|x l]; cbn; [reflexivity|]. apply IH.
+Qed.
+
+Lemma sum_len_is_spec {A} : forall np (fs : list A) a b, sum_len_is np fs a b = Nat.eqb (np + length fs) (a + b).
+Proof.
+  induction np as [|np IH]; intros fs a b; [exact (len_sum_is_spec a fs b)|]. cbn [sum_len_is].
+  destruct a as [|a]; cbn; [|apply IH]. destruct b as [|b]; cbn; [reflexivity|]. rewrite IH. reflexivity.
+Qed.
+
+Lemma ctor_n_is_spec v a b : ctor_n_is v a b = Nat.eqb (tctor_n v) (a + b).
+Proof.
+  destruct v as [| | | |r np bt prho fs| |x args|]; cbn [ctor_n_is tctor_n];
+    try (destruct a, b; reflexivity).
+  - apply sum_len_is_spec.
+  - destruct x; try (destruct a, b; reflexivity). apply len_sum_is_spec.
+Qed.
+
 Definition tctor_view (v : tvalue) : option (gidx * nat) :=
   if tis_ctor v then Some (tctor_r v, tctor_n v) else None.
 
@@ -152,6 +205,27 @@ Proof. destruct np; reflexivity. Qed.
 (** The number of arguments of a spine ([length (snd (spine t))], no list
     built). *)
 Fixpoint spine_len (t : il) : nat := match t with Iapp f _ => S (spine_len f) | _ => O end.
+
+(** WP-GIDX step 6: [spine_len t =? np + ar] walking the spine against
+    [ar], then [np] ([spine_len_is_spec]); no number is built. *)
+Fixpoint spine_len_is (t : il) (np ar : nat) : bool :=
+  match t with
+  | Iapp f _ =>
+      match ar with
+      | S ar' => spine_len_is f np ar'
+      | O => match np with S np' => spine_len_is f np' O | O => false end
+      end
+  | _ => match np, ar with O, O => true | _, _ => false end
+  end.
+
+Lemma spine_len_is_spec t np ar : spine_len_is t np ar = Nat.eqb (spine_len t) (np + ar).
+Proof.
+  revert np ar. induction t; intros np ar; cbn [spine_len_is spine_len];
+    try (destruct np, ar; reflexivity).
+  destruct ar as [|ar].
+  - destruct np as [|np]; [reflexivity|]. rewrite IHt1. cbn. rewrite !Nat.add_0_r. reflexivity.
+  - rewrite IHt1. cbn. rewrite Nat.add_succ_r. reflexivity.
+Qed.
 
 (** [List.rev_append (firstn k l) acc] in one pass (the environment
     [GRAB] builds). *)
@@ -270,10 +344,24 @@ Definition iota_br (ci : cinfo) (brs : list (list (aname * option il) * il)) (sc
   : option (list (aname * option il) * il) :=
   if f_iota F && tis_ctor sc && gidx_eqb (cr_ind trd (tctor_r sc)) (ci_ind_i ci) then
     match nth_error brs (cr_c trd (tctor_r sc)) with
+    | Some br => if ctor_n_is sc (ci_npar_i ci) (iassum (fst br)) then Some br else None
+    | None => None
+    end
+  else None.
+
+(** [iota_br] with the arity test as a comparison of numbers (step 6's
+    [ctor_n_is] read through [ctor_n_is_spec]; the proofs use this form). *)
+Lemma iota_br_eq ci brs sc : iota_br ci brs sc =
+  if f_iota F && tis_ctor sc && gidx_eqb (cr_ind trd (tctor_r sc)) (ci_ind_i ci) then
+    match nth_error brs (cr_c trd (tctor_r sc)) with
     | Some br => if Nat.eqb (tctor_n sc) (ci_npar_i ci + iassum (fst br)) then Some br else None
     | None => None
     end
   else None.
+Proof.
+  unfold iota_br. destruct (_ && _ && _); [|reflexivity].
+  destruct (nth_error _ _); [|reflexivity]. rewrite ctor_n_is_spec. reflexivity.
+Qed.
 
 (** Does the projection [p] fire on the forced scrutinee [sc]? *)
 Definition proj_fires (p : gidx) (sc : tvalue) : bool :=
@@ -315,7 +403,7 @@ Fixpoint eval (fuel : nat) (G : gtab) (t : il) (env : list tvalue) (args : list 
             let sh := mr_shape mr r in
             let np := fst sh in
             let ar := snd sh in
-            if Nat.eqb (spine_len t) (np + ar) then
+            if spine_len_is t np ar then
               (* the parameters stay ghost code, the fields are run; the
                  block keeps its environment only for open parameters *)
               match evfields n G t ar env nil with

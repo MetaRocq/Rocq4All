@@ -487,7 +487,10 @@ Lemma eval_app_S : forall f a env args,
   | None =>
       if is_bot (eval F mr n G a env nil) then Tbot else eval F mr n G f env (eval F mr n G a env nil :: args)
   end.
-Proof. reflexivity. Qed.
+Proof.
+  intros f a env args. cbn [eval]. destruct (ctor_head f) as [r|]; [|reflexivity].
+  rewrite spine_len_is_spec. reflexivity.
+Qed.
 
 Lemma eval_rel_S : forall i env args, eval F mr (S n) G (Irel i) env args =
   match inth i env with Some v => apply F mr n G v args | None => Tbot end.
@@ -1321,7 +1324,7 @@ Lemma iota_br_some : forall ci brs sc br, iota_br F mr ci brs sc = Some br ->
   f_iota F = true /\ tis_ctor sc = true /\ cr_ind (mr_rd mr) (tctor_r sc) = ci_ind_i ci /\
   nth_error brs (cr_c (mr_rd mr) (tctor_r sc)) = Some br /\ tctor_n sc = ci_npar_i ci + iassum (fst br).
 Proof.
-  intros ci brs sc br H. unfold iota_br, ILLazyMachine.trd in H.
+  intros ci brs sc br H. rewrite iota_br_eq in H. unfold ILLazyMachine.trd in H.
   destruct (f_iota F) eqn:E1; [|discriminate]. destruct (tis_ctor sc) eqn:E2; [|discriminate].
   cbn [andb] in H. destruct (gidx_eqb (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) eqn:E3; [apply gidx_eqb_eq in E3|discriminate].
   destruct (nth_error brs (cr_c (mr_rd mr) (tctor_r sc))) as [br'|] eqn:E4; [|discriminate].

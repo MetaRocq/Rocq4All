@@ -860,7 +860,7 @@ Proof.
     destruct (IHv Hwv Hnt uv Ev) as (Hh & Hnc & Hc). unfold switch_term. apply ihn_case; [exact Hh|].
     cbn [redex_head]. destruct (tis_ctor v) eqn:Ec.
     + destruct (Hc eq_refl) as (xs & -> & Hl). rewrite spine_mkIApps_head by discriminate. cbn [ctor_redex].
-      unfold iota_br in Hio. rewrite Ec in Hio. unfold ILLazyMachine.trd in Hio.
+      rewrite iota_br_eq in Hio. rewrite Ec in Hio. unfold ILLazyMachine.trd in Hio.
       rewrite Hiota'. destruct (f_iota F); [|reflexivity]. cbn in Hio |- *.
       destruct (gidx_eqb (cr_ind _ _) _); [|reflexivity]. cbn.
       unfold dbrs. rewrite nth_error_map. destruct (nth_error brs _) as [br|]; [|reflexivity]. cbn.

@@ -406,7 +406,10 @@ Lemma ueval_app_S : forall f a env args,
   | None =>
       if is_bot (eval F mr n G a env nil) then Tbot else eval F mr n G f env (eval F mr n G a env nil :: args)
   end.
-Proof. reflexivity. Qed.
+Proof.
+  intros f a env args. cbn [eval]. destruct (ctor_head f) as [r|]; [|reflexivity].
+  rewrite spine_len_is_spec. reflexivity.
+Qed.
 
 Lemma ueval_ctor_S : forall r env args, eval F mr (S n) G (Ictor r) env args =
   if Nat.eqb (mr_npars mr r + mr_arity mr r) 0 then apply F mr n G (Tblock r 0 (Ictor r) nil nil) args
@@ -595,7 +598,7 @@ Lemma iota_step : forall n G ci pars pr brs sc usc env es ctx b,
                (dsubst es (length ctx) b)).
 Proof.
   intros n G ci pars pr brs sc usc env es ctx b Hw Hd Hi He Hc.
-  unfold iota_br, ILLazyMachine.trd in Hi.
+  rewrite iota_br_eq in Hi. unfold ILLazyMachine.trd in Hi.
   destruct (f_iota F && tis_ctor sc && gidx_eqb (cr_ind (mr_rd mr) (tctor_r sc)) (ci_ind_i ci)) eqn:E1; [|discriminate].
   apply andb_prop in E1 as [E1 E3]. apply andb_prop in E1 as [Eio Ec]. apply gidx_eqb_eq in E3.
   destruct (nth_error brs (cr_c (mr_rd mr) (tctor_r sc))) as [[ctx0 b0]|] eqn:Eb; [|discriminate].

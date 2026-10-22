@@ -236,7 +236,7 @@ Qed.
 Lemma iota_br_tle : forall ci brs v v', tle v v' -> v <> Tbot -> iota_br F mr ci brs v' = iota_br F mr ci brs v.
 Proof.
   intros ci brs v v' H Hv. destruct (tctor_view_tle v v' H Hv) as (E1 & E2 & E3).
-  unfold iota_br. rewrite E1, E2, E3. reflexivity.
+  rewrite !iota_br_eq, E1, E2, E3. reflexivity.
 Qed.
 
 Lemma proj_fires_tle : forall p v v', tle v v' -> v <> Tbot -> proj_fires F mr p v' = proj_fires F mr p v.
@@ -2121,7 +2121,7 @@ Qed.
 
 Lemma iota_br_in : forall ci brs sc br, iota_br F mr ci brs sc = Some br -> In br brs.
 Proof.
-  intros ci brs sc br H. unfold iota_br in H.
+  intros ci brs sc br H. rewrite iota_br_eq in H.
   destruct (f_iota F && tis_ctor sc && gidx_eqb (cr_ind (ILLazyMachine.trd mr) (tctor_r sc)) (ci_ind_i ci)); [|discriminate].
   destruct (nth_error brs (cr_c (ILLazyMachine.trd mr) (tctor_r sc))) as [br'|] eqn:E; [|discriminate].
   destruct (Nat.eqb _ _); [|discriminate]. injection H as <-. eapply nth_error_In; eauto.

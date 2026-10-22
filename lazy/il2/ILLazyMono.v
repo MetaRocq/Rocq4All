@@ -238,7 +238,7 @@ Variable mr : mreadings.
 Lemma iota_br_tle : forall ci brs sc sc', tle sc sc' -> sc <> Tbot -> iota_br F mr ci brs sc = iota_br F mr ci brs sc'.
 Proof.
   intros ci brs sc sc' H Hnb. destruct (tle_readings _ _ H Hnb) as (E1 & E2 & E3).
-  unfold iota_br. rewrite E1, E2, E3. reflexivity.
+  rewrite !iota_br_eq, E1, E2, E3. reflexivity.
 Qed.
 
 Lemma proj_fires_tle : forall p sc sc', tle sc sc' -> sc <> Tbot -> proj_fires F mr p sc = proj_fires F mr p sc'.
