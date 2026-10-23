@@ -135,17 +135,17 @@ Definition value_progress Γ t u A : Prop :=
 Definition task_progress (x : template_task (Σ := Σ)) : Prop :=
  match x with
  | task_head _ _ _ => True
- | task_types Γ A B s _ => value_progress Γ A B (tSort s)
- | task_values Γ t u A _ _ => value_progress Γ t u A
+ | task_types Γ A B s _ => typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s) -> value_progress Γ A B (tSort s)
+ | task_values Γ t u A s _ => typing Σ Γ t A -> typing Σ Γ u A -> typing Σ Γ A (tSort s) -> value_progress Γ t u A
  end.
 
 Record untyped_completeness_obligations := {
  obligation_types : forall Γ A B s (h : template_type_task (Σ := Σ) Γ A B s),
    (forall child, task_lt child (task_types Γ A B s h) -> task_progress child) ->
-   value_progress Γ A B (tSort s);
+   typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s) -> value_progress Γ A B (tSort s);
  obligation_values : forall Γ t u A s (h : template_value_task (Σ := Σ) Γ t u A s),
    (forall child, task_lt child (task_values Γ t u A s h) -> task_progress child) ->
-   value_progress Γ t u A }.
+   typing Σ Γ t A -> typing Σ Γ u A -> typing Σ Γ A (tSort s) -> value_progress Γ t u A }.
 
 Theorem untyped_progress (co : untyped_completeness_obligations) : forall x, task_progress x.
 Proof.
@@ -167,7 +167,7 @@ Proof.
  pose (task := {| value_task_left_form := n; value_task_right_form := n';
    value_task_left_type_form := nA; value_task_right_type_form := nA';
    value_task_left := certL; value_task_right := certR |}).
- destruct (untyped_progress co (task_values Γ t u A s task)) as [answer [derivation correct]].
+ destruct (untyped_progress co (task_values Γ t u A s task) left right sorted) as [answer [derivation correct]].
  exists answer. split; [|exact correct].
  exact (untyped_graph_value declarations universes _ _ derivation).
 Qed.
