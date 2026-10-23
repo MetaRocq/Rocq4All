@@ -228,14 +228,17 @@ used to decide conversion. The list of compiled files is
 extension of ordinary constructor positivity. Both ordinary positivity
 judgments embed in the new condition.
 
-Nesting follows Rocq's `kernel/indtypes.ml`: inspect a previously declared
-single-body container, verify a uniform recursive parameter prefix in its
+Nesting uses Rocq's constructor-inspection approach, restricted to container
+style inductives: inspect a previously declared single-body container with no
+indices, verify a uniform recursive parameter prefix in its
 original constructors, abstract its recursive head with a fresh marker, and
 then substitute the actual parameters. The instantiated constructor fields
-must be positive; non-uniform parameters and indices must contain no occurrence
+must be positive; non-uniform parameters must contain no occurrence
 of the block being defined. This accepts `list I`, `list (list I)`, and unused
 phantom parameters without treating arbitrary type constructors as covariant.
-Parameter lets are eliminated before checking uniformity.
+Parameter lets are eliminated before checking uniformity. Indexed families,
+including equality, are deliberately excluded from nesting even when Rocq
+accepts the corresponding constructor.
 
 The judgment is intended under a well-formed prefix environment and separate
 constructor typing checks. It covers inductive containers; primitive positive

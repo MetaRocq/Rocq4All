@@ -23,6 +23,9 @@ Fail Inductive bad_nonuniform : Type := bad_nonuniform_node : nonuniform bad_non
 Inductive mutual_left (A : Type) : Type := ml : A -> mutual_right A -> mutual_left A
 with mutual_right (A : Type) : Type := mr : mutual_left A -> mutual_right A.
 Fail Inductive bad_mutual : Type := bad_mutual_node : mutual_left bad_mutual -> bad_mutual.
+(** Accepted by Rocq, deliberately rejected by the container-only policy. *)
+Inductive equality_nested : Type :=
+| equality_node : forall x y : equality_nested, x = y -> equality_nested.
 End RocqExamples.
 Set Warnings "+register-all".
 
@@ -109,6 +112,32 @@ Proof.
     end.
 Qed.
 
+(** With no active temporary heads, an indexed family cannot provide a
+    nesting step for an application which mentions the recursive block. *)
+Lemma reject_indexed_nesting (Σ : global_env_ext) kn md Γ ind u args
+  (foreign : ind.(inductive_mind) <> kn)
+  (occurs : no_block_occ kn Γ (tInd ind u args) = false)
+  (indexed : forall container body,
+     declared_inductive Σ ind container body -> body.(ind_indices) <> []) :
+  nested_positive_cstr_arg Σ kn md Γ (tInd ind u args) -> False.
+Proof.
+  intro h. unfold nested_positive_cstr_arg in h.
+  remember (tInd ind u args) as target eqn:e in h.
+  remember ([] : list nesting_head) as heads eqn:empty in h.
+  induction h; inversion e; subst.
+  - match goal with h : is_true (no_block_occ _ _ _) |- _ =>
+      rewrite occurs in h; discriminate
+    end.
+  - match goal with h : mdecl_at_i _ _ _ _ |- _ =>
+      destruct h as [same _]; contradiction
+    end.
+  - match goal with h : positivity_red _ _ (tInd _ _ _) _ |- _ =>
+      apply nested_inductive_reduction_rigid in h; subst; auto
+    end.
+  - contradiction.
+  - eapply indexed; eassumption.
+Qed.
+
 Section Examples.
 Context (Σ : global_env_ext).
 Hypothesis declared_list : declared_inductive Σ (nested_test_ind "list")
@@ -140,7 +169,7 @@ Proof. abstract_list_constructor. Qed.
 Ltac use_list marker_name freshness :=
   eapply npa_nested with (container := nested_test_list_block)
     (body := nested_test_list_body) (nrec := 1) (marker := nested_test_marker marker_name);
-  [exact declared_list | reflexivity | reflexivity | discriminate | reflexivity |
+  [exact declared_list | reflexivity | reflexivity | reflexivity | discriminate | reflexivity |
    cbn; lia | reflexivity | repeat constructor | no_occurrence | exact freshness |
    discriminate | reflexivity | repeat constructor; discriminate |
    repeat constructor; no_occurrence |].
@@ -203,7 +232,7 @@ Proof.
   eapply npa_nested with (container := nested_test_phantom_block)
     (body := nested_test_phantom_body) (nrec := 1)
     (marker := nested_test_marker "phantom_marker");
-  [exact declared_phantom | reflexivity | reflexivity | discriminate | reflexivity |
+  [exact declared_phantom | reflexivity | reflexivity | reflexivity | discriminate | reflexivity |
    cbn; lia | reflexivity | repeat constructor | no_occurrence | exact fresh_phantom_marker |
    discriminate | reflexivity | constructor | repeat constructor; no_occurrence |].
   constructor; [|constructor].
@@ -232,5 +261,20 @@ Example reject_recursive_index :
   All (no_block_occ (nested_test_kn "rose") [])
     (skipn 1 [tSort Sort.type0; nested_test_self]) -> False.
 Proof. intro h. inversion h. vm_compute in *. discriminate. Qed.
+
+Example reject_equality_nesting
+  (indexed_eq : forall container body,
+    declared_inductive Σ (nested_test_ind "eq") container body ->
+    body.(ind_indices) <> []) :
+  nested_positive_cstr_arg Σ (nested_test_kn "rose") nested_test_outer
+    [vass nested_test_name Sort.type0 nested_test_self;
+     vass nested_test_name Sort.type0 nested_test_self]
+    (tInd (nested_test_ind "eq") [] [nested_test_self; tRel 1; tRel 0]) -> False.
+Proof.
+  apply reject_indexed_nesting.
+  - discriminate.
+  - vm_compute. reflexivity.
+  - exact indexed_eq.
+Qed.
 
 End Examples.
