@@ -950,7 +950,7 @@ Proof.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact hΔ.
-      * now eapply (@fix_guard_inst _ _ _ _ wfΣ).
+      * now eapply (guard_inst Fix _ (wfΣ := wfΣ)).
       * rw nth_error_map hdecl //.
       * exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
                  (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
@@ -961,8 +961,8 @@ Proof.
         1: exact (lt_inst Hx wffc hsubf).
         len. rw lift0_inst. now sigma.
       * now eapply inst_wf_fixpoint.
-      * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|mismatch_absurd].
-        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+      * eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|obligations_typed].
+        intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
         exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
     + reflexivity.
 
@@ -1288,8 +1288,8 @@ Proof.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact hΔ.
-    + now eapply (@fix_guard_inst _ _ _ _ wfΣ).
-    + now eapply (@fix_guard_inst _ _ _ _ wfΣ).
+    + now eapply (guard_inst Fix _ (wfΣ := wfΣ)).
+    + now eapply (guard_inst Fix _ (wfΣ := wfΣ)).
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
                (fun t T _ ht => ht _ _ hΔ hσ) (fun _ => eq_refl)).
     + apply All_map. eapply All_impl; [exact hbod1|].
@@ -1326,10 +1326,10 @@ Proof.
       * exact hrarg.
       * exact hname.
       * exact hsort.
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ g1 hob1); [|mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix' σ g2 hob2); [|mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ g1 hob1); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix' σ g2 hob2); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst. exact (ih _ _ hΔ hσ, ihs _ _ hΔ hσ).
 
   (* C16. cumul_CoFix *)
   - inst_fix_cumul cumul_CoFix cofix_guard_inst inst_wf_cofixpoint.

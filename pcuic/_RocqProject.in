@@ -30,11 +30,12 @@ theories/Syntax/PCUICViews.v
 theories/PCUICEquality.v
 theories/PCUICContextSubst.v
 theories/PCUICSigmaCalculus.v
+theories/PCUICFixObligation.v
 theories/PCUICFixShape.v
 theories/PCUICFixShapeSubst.v
 theories/PCUICFixShapeAlpha.v
-theories/PCUICGuardSpec.v
 theories/PCUICCumulativitySpec.v
+theories/PCUICStructuralGuard.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
 theories/PCUICIndexedSingletonTests.v
@@ -52,6 +53,7 @@ theories/PCUICGuardCorrectSpec.v
 theories/PCUICFixShapeNameless.v
 theories/PCUICFixShapeSkeleton.v
 theories/PCUICGuardCorrectProofs.v
+theories/PCUICGuardObligations.v
 theories/PCUICGuardCondition.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v
@@ -72,7 +74,7 @@ theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/PCUICFixShapeUnivSubst.v
-theories/PCUICGuardCheckingCorrect.v
+theories/PCUICStructuralGuardCorrect.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v

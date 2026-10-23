@@ -1708,12 +1708,12 @@ Proof.
   - rw nth_error_map hnth //.
   - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
   - pose proof (h := nren_typing hr hA). cbn in h. exact h.
-  - exact (@fix_guard_rename _ _ _ _ _ wfΣ _ _ _ _ (snd (fst hr)) hguard).
+  - exact (guard_rename Fix _ _ (wfΣ := wfΣ) _ _ _ _ (snd (fst hr)) hguard).
   - exact (nren_on_def_type hw hdty).
   - exact (nren_on_def_body hw hdbo).
   - now eapply rename_wf_fixpoint.
-  - eapply (fix_obligations_All_rename Σ wfΣ Γ mfix g hguard hobs); [|mismatch_absurd].
-    intros ob [ht1 ht2]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
+  - eapply (fix_obligations_All_rename Σ wfΣ Γ mfix g hguard hobs); [|obligations_typed].
+    intros ob [ht1 ht2]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
     exact (nren_typing hr ht1, nren_typing hr ht2).
   - exact hne.
   - rw (fix_context_length mfix) in hmfix.
@@ -1760,7 +1760,7 @@ Proof.
   - exact hd.
   - exact heta.
   - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
-  - exact (cofix_guard_rename _ _ _ _ _ _ (snd (fst hr)) hguard).
+  - exact (cofix_guard_rename _ _ _ _ _ _ _ (snd (fst hr)) hguard).
   - exact (nren_on_def_type hw hdty).
   - exact (nren_on_def_body hw hdbo).
   - now eapply rename_wf_cofixpoint.

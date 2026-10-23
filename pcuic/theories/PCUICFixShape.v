@@ -2,6 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflect
      PCUICAnnotationSkeleton PCUICNamelessDef.
+From MetaRocq.PCUIC Require Export PCUICFixObligation.
 
 (** * Recursor-shaped fixpoints
 
@@ -61,25 +62,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     the parameters of the [match] and of the calls) are made by
     [fix_obligation_list]: a block that fails them has the single obligation
     [annotation_mismatch], which no derivation satisfies. *)
-
-(** A typing obligation [Γ ,,, ob_ctx |- ob_term : ob_type], where [ob_type]
-    has sort [ob_sort].  The typing rule asks for it in its closed form
-    [Γ |- ob_lambda : ob_pi], which has the context of [type_Fix] itself, and
-    for the sorting [Γ |- ob_pi : tSort ob_pi_sort] of that closed type.  The
-    sorting follows from the typing; it is asked, as the rules of annotated
-    nodes sort the annotations they carry, so that an induction on typing
-    derivations reaches it. *)
-Record fix_obligation := mk_fix_obligation
-  { ob_ctx : context; ob_term : term; ob_type : term; ob_sort : sort }.
-
-Definition ob_lambda (ob : fix_obligation) : term :=
-  it_mkLambda_or_LetIn ob.(ob_ctx) ob.(ob_type) ob.(ob_sort) ob.(ob_term).
-
-Definition ob_pi (ob : fix_obligation) : term :=
-  it_mkProd_or_LetIn ob.(ob_ctx) ob.(ob_sort) ob.(ob_type).
-
-Definition ob_pi_sort (ob : fix_obligation) : sort :=
-  it_sort_of_prod ob.(ob_ctx) ob.(ob_sort).
 
 Module FixShape.
 

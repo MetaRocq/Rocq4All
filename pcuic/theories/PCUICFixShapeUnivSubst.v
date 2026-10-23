@@ -6,8 +6,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICUnivSubstitutionConv
      PCUICGuardCorrectSpec PCUICGuardCondition PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst
-     PCUICFixShapeSkeleton PCUICGuardCorrectProofs PCUICFixShapeInst.
-Import PCUICCumulativitySpec.GuardCheckingInstance.
+     PCUICFixShapeSkeleton PCUICGuardCorrectProofs PCUICFixShapeInst PCUICStructuralGuard.
 Import FixShape.
 
 (** * Recursor-shaped fixpoints under universe instantiation
@@ -626,39 +625,21 @@ Proof.
   now apply def_obligations_si.
 Qed.
 
-Theorem fix_obligations_si {cf : checker_flags} {Σ : global_env} {wfΣ : wf Σ} mfix u obs :
+Theorem fix_obligations_si {cf : checker_flags} {gc : GuardChecker} {Σ : global_env} {wfΣ : wf Σ} mfix u obs :
   fix_obligations Σ mfix = Some obs ->
   fix_obligations Σ (subst_instance_mfix mfix u) = Some (map (si_ob u) obs).
 Proof. exact (fix_obligations_lk_si _ mfix u obs). Qed.
 
 (** ** The guard under universe instantiation *)
 
-Lemma structural_fix_guard_subst_instance {cf : checker_flags} (hm : guard_mode = GuardStructural)
-  (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix u univs :
-  fix_guard Σ Γ mfix -> fix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
+Lemma structural_fix_guard_subst_instance (Σ : global_env_ext) Γ mfix u univs :
+  @fix_guard structural_guard_checker Σ Γ mfix ->
+  @fix_guard structural_guard_checker (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
 Proof.
-  rw /fix_guard !(guard_structural hm) /= /skeleton_accepted guard_skeleton_subst_instance_mfix.
+  rw /fix_guard !structural_guard_spec /= /skeleton_accepted guard_skeleton_subst_instance_mfix.
   destruct fix_obligations_lk eqn:e; [|intros; discriminate].
   rw (fix_obligations_lk_si _ _ _ _ e) //.
 Qed.
-
-Lemma checking_fix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix u univs :
-  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
-  fix_guard Σ Γ mfix -> fix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
-Proof.
-  intros _. destruct guard_mode eqn:hm;
-    [exact (@structural_fix_guard_subst_instance _ hm Σ wfΣ Γ mfix u univs)|intros _; exact (guard_none hm _ _ _ _)].
-Qed.
-
-Lemma checking_cofix_guard_subst_instance {cf : checker_flags} (Σ : global_env_ext) Γ mfix u univs :
-  consistent_instance_ext (Σ.1, univs) Σ.2 u ->
-  cofix_guard Σ Γ mfix -> cofix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
-Proof.
-  intros _ h. destruct guard_mode eqn:hm;
-    [destruct (PCUICGuardCorrectProofs.structural_cofix_guard_false hm _ _ _ h)|exact (guard_none hm _ _ _ _)].
-Qed.
-
-(** ** The obligations premise under universe instantiation *)
 
 Lemma ob_lambda_si u ob : ob_lambda (si_ob u ob) = subst_instance u (ob_lambda ob).
 Proof. rw /ob_lambda /si_ob /= subst_instance_it_mkLambda_or_LetIn //. Qed.
@@ -668,35 +649,3 @@ Proof. rw /ob_pi /si_ob /= subst_instance_it_mkProd_or_LetIn //. Qed.
 
 Lemma ob_pi_sort_si u ob : ob_pi_sort (si_ob u ob) = subst_instance_sort u (ob_pi_sort ob).
 Proof. rw /ob_pi_sort /si_ob /=. symmetry. exact (subst_instance_it_sort_of_prod u _ _). Qed.
-
-Lemma structural_obligations_All_si {cf : checker_flags} (hm : guard_mode = GuardStructural)
-  (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
-  {P Q : fix_obligation -> Type} :
-  fix_guard Σ Γ mfix ->
-  All P (guard_obligations Σ mfix) ->
-  (forall ob, P ob -> Q (si_ob u ob)) ->
-  (P annotation_mismatch -> False) ->
-  All Q (guard_obligations ((Σ.1, univs) : global_env_ext) (subst_instance_mfix mfix u)).
-Proof.
-  rw !(guard_obligations_structural hm). intros _ hP hPQ hmis.
-  destruct (fix_obligations Σ.1 mfix) as [l|] eqn:e;
-    [|rw /fix_obligation_list e in hP; depelim hP; contradiction].
-  have e' := fix_obligations_si (Σ := Σ.1) (wfΣ := wfΣ) mfix u _ e.
-  have e1 : fix_obligation_list Σ mfix = l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [annotation_mismatch] end) e). }
-  have e2 : fix_obligation_list ((Σ.1, univs) : global_env_ext) (subst_instance_mfix mfix u) = map (si_ob u) l.
-  { rw /fix_obligation_list. exact (f_equal (fun o => match o with Some l => l | None => [annotation_mismatch] end) e'). }
-  rw e2. rw e1 in hP. apply All_map. eapply All_impl; [exact hP|]. exact hPQ.
-Qed.
-
-Lemma checking_fix_obligations_All_si {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ) Γ mfix u (univs : universes_decl)
-  {P Q : fix_obligation -> Type} :
-  fix_guard Σ Γ mfix ->
-  All P (guard_obligations Σ mfix) ->
-  (forall ob, P ob -> Q (si_ob u ob)) ->
-  (P annotation_mismatch -> False) ->
-  All Q (guard_obligations ((Σ.1, univs) : global_env_ext) (subst_instance_mfix mfix u)).
-Proof.
-  destruct guard_mode eqn:hm;
-    [exact (structural_obligations_All_si hm Σ wfΣ Γ mfix u univs)|PCUICGuardCorrectProofs.none_law hm].
-Qed.

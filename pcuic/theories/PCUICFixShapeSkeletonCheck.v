@@ -5,8 +5,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
      PCUICGuardCorrectSpec PCUICFixShape PCUICFixShapeSubst PCUICFixShapeSkeleton PCUICFixShapeNameless PCUICInstConv PCUICFixShapeInst PCUICWeakeningConv
-     PCUICTyping PCUICGuardCorrectProofs.
-Import PCUICCumulativitySpec.GuardCheckingInstance.
+     PCUICTyping PCUICGuardCorrectProofs PCUICStructuralGuard.
 Import FixShape.
 
 (** * The skeleton check accepts what the annotated check accepts
@@ -1158,18 +1157,19 @@ Qed.
     [type_Fix] asked before the guard read the skeleton: the change of the
     guard did not change which blocks [type_Fix] accepts.  [P] is what the
     rule asks of an obligation, which includes the typing of [ob_lambda].
-    (The unguarded guard asks nothing: [guard_none], [guard_obligations_none].) *)
-Corollary fix_guard_premises {cf : checker_flags} (hm : guard_mode = GuardStructural)
+    *)
+Corollary fix_guard_premises {cf : checker_flags}
     (Σ : global_env_ext) Γ mfix {P : fix_obligation -> Type} :
-  (forall ob, P ob -> Σ ;;; Γ |- ob_lambda ob : ob_pi ob) ->
-  (fix_guard Σ Γ mfix × All P (guard_obligations Σ mfix)) <~>
+  (forall ob, P ob -> @typing cf structural_guard_checker Σ Γ (ob_lambda ob) (ob_pi ob)) ->
+  (@fix_guard structural_guard_checker Σ Γ mfix ×
+     All P (@guard_obligations structural_guard_checker Σ mfix)) <~>
   (∑ obs, (fix_obligations Σ.1 mfix = Some obs) × All P obs).
 Proof.
   intros hP. split.
-  - intros [_ hall]. destruct (typed_obligations_real hm Σ Γ mfix hP hall) as [obs e].
+  - intros [_ hall]. destruct (typed_obligations_real Σ Γ mfix hP hall) as [obs e].
     exists obs. split; [exact e|].
-    rw (guard_obligations_structural hm) /fix_obligation_list e in hall. exact hall.
+    rw structural_obligations_spec /fix_obligation_list e in hall. exact hall.
   - intros [obs [e hall]]. split.
-    + apply (guard_structural hm). exact (fix_obligations_skeleton _ _ _ e).
-    + rw (guard_obligations_structural hm) /fix_obligation_list e. exact hall.
+    + apply structural_guard_spec. exact (fix_obligations_skeleton _ _ _ e).
+    + rw structural_obligations_spec /fix_obligation_list e. exact hall.
 Qed.
