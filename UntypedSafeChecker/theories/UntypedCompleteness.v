@@ -1,8 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
 (** Termination and completeness of the one-context checker (TO_REVIEW.md,
     sections 5.2 and 5.3). The induction is over the split checker's tasks,
-    ordered lexicographically by the size of their deep normalisation
-    certificates and then by syntax ([template_task_lt]); a value task holds
+    ordered lexicographically by the size of the left operand's deep
+    normalisation certificate and then the right one's ([task_lt]: binder
+    descent re-obtains the right certificate, 5.2); a value task holds
     the two operands' certificates in the one context, at the one type, which
     is exactly this checker's setting. The local requests are total because
     they run the split checker's graph ([transfer_split], [transfer_local]).
@@ -14,7 +15,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts
-  TemplateConversionHeadRanks TemplateConversionSplitTotality PartialFixpoint PartialFixpointGraph.
+  TemplateConversionHeadRanks TemplateConversionSplitTotality PartialFixpoint PartialFixpointGraph
+  PCUICCertifiedComparisonOrder.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph.
 From Partial Require Import Util Partial PFix.
 From Equations.Prop Require Import DepElim.
@@ -83,13 +85,37 @@ Proof.
  exists s'. split; [exact sorted|]. apply transfer_local. exact derivation.
 Qed.
 
-(** ** The task order is well founded *)
+(** ** The task order *)
 
-Lemma task_lt_wf : well_founded (template_task_lt (Σ := Σ)).
+(** Binder descent re-obtains the right operand's certificate in the left
+    operand's context (5.2), so the right certificate is not bounded by the
+    parent's: the order is lexicographic on the left certificate, then the
+    right one. Head tasks are served directly and carry no order. *)
+Local Abbreviation csize c := (certified_derivation_size _ c).
+
+Definition task_left (x : template_task (Σ := Σ)) : nat :=
+ match x with
+ | task_head _ _ _ => 0
+ | task_types _ _ _ _ h => csize h.(type_task_left)
+ | task_values _ _ _ _ _ h => csize h.(value_task_left)
+ end.
+
+Definition task_right (x : template_task (Σ := Σ)) : nat :=
+ match x with
+ | task_head _ _ _ => 0
+ | task_types _ _ _ _ h => csize h.(type_task_right)
+ | task_values _ _ _ _ _ h => csize h.(value_task_right)
+ end.
+
+Definition task_lt (child parent : template_task (Σ := Σ)) : Prop :=
+ task_left child < task_left parent \/
+ (task_left child = task_left parent /\ task_right child < task_right parent).
+
+Lemma task_lt_wf : well_founded task_lt.
 Proof.
- intro x. remember (template_task_certificate x) as c eqn:ec. revert x ec.
+ intro x. remember (task_left x) as c eqn:ec. revert x ec.
  induction c as [c ihc] using lt_wf_ind. intros x ec.
- remember (template_task_syntax x) as n eqn:en. revert x ec en.
+ remember (task_right x) as n eqn:en. revert x ec en.
  induction n as [n ihn] using lt_wf_ind. intros x ec en.
  constructor. intros y [lower|[same lower]].
  - rewrite <- ec in lower. exact (ihc _ lower y eq_refl).
@@ -115,10 +141,10 @@ Definition task_progress (x : template_task (Σ := Σ)) : Prop :=
 
 Record untyped_completeness_obligations := {
  obligation_types : forall Γ A B s (h : template_type_task (Σ := Σ) Γ A B s),
-   (forall child, template_task_lt child (task_types Γ A B s h) -> task_progress child) ->
+   (forall child, task_lt child (task_types Γ A B s h) -> task_progress child) ->
    value_progress Γ A B (tSort s);
  obligation_values : forall Γ t u A s (h : template_value_task (Σ := Σ) Γ t u A s),
-   (forall child, template_task_lt child (task_values Γ t u A s h) -> task_progress child) ->
+   (forall child, task_lt child (task_values Γ t u A s h) -> task_progress child) ->
    value_progress Γ t u A }.
 
 Theorem untyped_progress (co : untyped_completeness_obligations) : forall x, task_progress x.
