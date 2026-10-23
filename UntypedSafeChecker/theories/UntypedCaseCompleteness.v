@@ -29,7 +29,7 @@ From MetaRocq.SafeChecker Require Import TemplateSyntaxEquality TemplateConversi
   TemplateCaseContextTransport
   PCUICConversionCongruence PartialFixpoint PartialFixpointGraph TemplateElaborationCompleteness.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
-  UntypedConversionSoundness UntypedConversionStepSoundness UntypedCaseSoundness UntypedCaseAssembly
+  UntypedConversionSoundness UntypedConversionStepSoundness UntypedCaseSoundness UntypedCaseAssembly UntypedRecordSoundness
   UntypedLocalSoundness UntypedNeutralSoundness UntypedCompleteness UntypedCompletenessSteps
   UntypedHeadCompleteness UntypedRecordCompleteness UntypedNeutralCompleteness UntypedFixCompleteness.
 From MetaRocq.Template Require Ast AstUtils.
@@ -376,6 +376,94 @@ Proof.
     (normal_ctx_bridge_refl wfExtended) ra' lifted (cumul_Refl _ _ _ _ _ _ typedLift)).
   exists n, nA. split; [exact certa|].
   rewrite <- (nf_size_rename (lift_renaming #|Δ| #|Ξ|) n). exact (normal_form_eqb_size _ _ _ agree).
+Qed.
+
+(** ** Walking a telescope with a lifted completeness premise
+
+    As [record_walk_complete], but completeness is assumed pairwise on the
+    liftings of the arguments to the extended context [Γ ,,, Δ0], as the
+    agreement of two neutral cases provides it; each pair is brought back by
+    strengthening. *)
+Lemma telescope_walk bound
+ (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child) Γ Δ0
+ (wfExt : wf_local Σ (Γ ,,, Δ0)) Ξ :
+ forall Δ σ σ' xs ys,
+ wf_local Σ (Γ ,,, Δ ,,, List.rev Ξ) ->
+ conv_subslet2 (Σ := Σ) Γ σ σ' Δ Δ ->
+ ctx_inst (typing Σ) Γ xs (subst_telescope σ 0 Ξ) ->
+ ctx_inst (typing Σ) Γ ys (subst_telescope σ' 0 Ξ) ->
+ All (fun x => ∑ A nA s m, C.deep_normal Σ Γ x m A nA s × nf_size m < bound) xs ->
+ exists answer, exec (Untyped.all_conv (trans_local Γ) (map trans xs) (map trans ys)) (Some answer) /\
+   (All2 (fun x y => ∑ A, cumulSpec0 typing Σ (Γ ,,, Δ0) Conv (lift0 #|Δ0| x) (lift0 #|Δ0| y) A) xs ys -> answer = true).
+Proof.
+ induction Ξ as [|[na [b|] T sd] Ξ ihΞ]; intros Δ σ σ' xs ys hw hsub typed typed' certs.
+ - cbn in typed, typed'. inversion typed; inversion typed'. subst.
+   exists true. split; [cbn [map Untyped.all_conv]; constructor|reflexivity].
+ - rewrite subst_telescope_cons in typed, typed'. cbn [map_decl decl_body decl_type] in typed, typed'.
+   inversion typed; subst. inversion typed'; subst.
+   cbn [List.rev] in hw. unfold app_context in hw. rewrite <- app_assoc in hw.
+   pose proof (hwhead := (All_local_env_app_inv hw).1).
+   pose proof (hwΔ := (All_local_env_tip hwhead).1).
+   pose proof (hb := unlift_TermTyp (All_local_env_tip hwhead).2).
+   pose proof (hT := unlift_TypUniv (All_local_env_tip hwhead).2).
+   pose proof (hwbase := (All_local_env_app_inv hwΔ).1).
+   pose proof (bodies := typing_subst_congr_list2 hwbase hwΔ (cumul_ctx_pb_refl hwΔ) hsub hb).
+   pose proof (types := typing_subst_congr_list2 hwbase hwΔ (cumul_ctx_pb_refl hwΔ) hsub hT).
+   cbn [subst0 subst] in types.
+   destruct (cumul_typing wfΣ _ _ _ _ _ bodies) as [leftBody rightBody].
+   destruct (cumul_typing wfΣ _ _ _ _ _ types) as [_ rightType].
+   assert (extended : conv_subslet2 (Σ := Σ) Γ (subst0 σ b :: σ) (subst0 σ' b :: σ')
+     (Δ ,, vdef na sd b T) (Δ ,, vdef na sd b T)).
+   { econstructor; [exact hsub|exact leftBody|exact (type_Cumul _ _ _ _ _ _ rightBody rightType types)|exact bodies]. }
+   repeat match goal with h : ctx_inst _ _ _ (subst_telescope [_] 0 (subst_telescope _ 1 Ξ)) |- _ =>
+     rewrite telescope_cons_subst in h end.
+   destruct (ihΞ (Δ ,, vdef na sd b T) _ _ xs ys hw extended ltac:(eassumption) ltac:(eassumption) certs)
+     as [answer [graph complete]].
+   exists answer. split; [exact graph|exact complete].
+ - rewrite subst_telescope_cons in typed, typed'. cbn [map_decl decl_body decl_type] in typed, typed'.
+   cbn [List.rev] in hw. unfold app_context in hw. rewrite <- app_assoc in hw.
+   pose proof (hwhead := (All_local_env_app_inv hw).1).
+   pose proof (hwΔ := (All_local_env_tip hwhead).1).
+   pose proof (hT := unlift_TypUniv (All_local_env_tip hwhead).2).
+   pose proof (hwbase := (All_local_env_app_inv hwΔ).1).
+   pose proof (types := typing_subst_congr_list2 hwbase hwΔ (cumul_ctx_pb_refl hwΔ) hsub hT).
+   cbn [subst0 subst] in types.
+   destruct (cumul_typing wfΣ _ _ _ _ _ types) as [leftType rightType].
+   destruct xs as [|x xs]; [inversion typed|]. destruct ys as [|y ys]; [inversion typed'|].
+   inversion typed; subst. inversion typed'; subst.
+   match goal with hx : typing Σ Γ x (subst0 σ T), hy : typing Σ Γ y (subst0 σ' T) |- _ =>
+     rename hx into tx; rename hy into ty end.
+   repeat match goal with h : ctx_inst _ _ _ (subst_telescope [_] 0 (subst_telescope _ 1 Ξ)) |- _ =>
+     rewrite telescope_cons_subst in h end.
+   depelim certs. match goal with h : ∑ _ _ _ _, _ |- _ => destruct h as (A & nA & s & m & cert & lt) end.
+   pose proof (typedA := C.deep_normal_soundness Σ _ _ _ _ _ _ cert).
+   pose proof (sortedA := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ cert)).
+   pose proof (typesA := ComputationalSoundness.typing_types_comparison wfΣ typedA tx sortedA).
+   pose proof (closed := wf_local_closed_context (wfΣ := wfΣ) (typing_wf_local tx)).
+   pose proof (types' := conversion_retype wfΣ types (cumul_typing wfΣ _ _ _ _ _ typesA).2).
+   pose proof (typesAll := cumul_Trans _ _ _ _ _ _ _ _ closed typesA types').
+   destruct (ih (utask_values Γ x y A (subst0 σ' T) s sd m nA cert) lt typedA ty sortedA rightType
+     (inl (s; typesAll))) as [answer [graphC correct]].
+   destruct answer.
+   + destruct (proj1 correct eq_refl) as [convA].
+     pose proof (convT := conversion_retype wfΣ convA tx).
+     assert (extended : conv_subslet2 (Σ := Σ) Γ (x :: σ) (y :: σ') (Δ ,, vass na sd T) (Δ ,, vass na sd T))
+       by (econstructor; [exact hsub|exact tx|exact ty|exact convT]).
+     destruct (ihΞ (Δ ,, vass na sd T) _ _ xs ys hw extended ltac:(eassumption) ltac:(eassumption) certs)
+       as [answer [graph complete]].
+     exists answer. split.
+     { cbn [map Untyped.all_conv]. unfold Untyped.and_then.
+       eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbn beta iota. exact graph. }
+     intro walk. depelim walk. exact (complete walk).
+   + exists false. split.
+     { cbn [map Untyped.all_conv]. unfold Untyped.and_then.
+       eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. constructor. }
+     intro walk. depelim walk.
+     match goal with h : ∑ _, cumulSpec0 _ _ _ _ _ _ _ |- _ => destruct h as [A1 convLifted] end.
+     pose proof (tyA := type_Cumul _ _ _ _ _ _ ty sortedA (cumul_Sym typing Σ _ Conv _ _ _ typesAll)).
+     pose proof (unlifted := conversion_strengthening0 wfΣ hInj hNorm hComparison Γ Δ0 x y A s _ wfExt typedA tyA
+       sortedA convLifted).
+     discriminate (proj2 correct (sq unlifted)).
 Qed.
 
 End Case.
