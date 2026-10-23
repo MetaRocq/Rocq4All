@@ -1768,12 +1768,11 @@ returns. Three inputs are checked by the build, each with `vm_compute`:
   in the environment the declarations before it built.
 
 The normalization and injectivity resources are squashed propositions.
-The guard is decided by `guard_dec`, the decision procedure of the guard the
-flags select (`guard_mode` in `checker_flags`): the structural guard of
-`PCUICGuardSpec.v` at `sprop_checker_flags`, none at
-`unguarded_sprop_checker_flags`, where a recursion the structural guard rejects
-and a cofixpoint are accepted (the last section of the file).  At the
-unguarded flags the result is `wf` for the kernel without the guard condition,
+The guard checker is the structural guard `structural_guard_checker` of
+`PCUICStructuralGuard.v`, decided by `structural_guard_dec`; the last section
+of the file runs `accept_all_guard`, where a recursion the structural guard
+rejects and a cofixpoint are accepted.  At `accept_all_guard` the result is
+`wf` for the kernel without the guard condition,
 i.e. typing modulo termination; consistency is claimed only for the structural
 guard (`checked_consistentb`).
 
@@ -2308,19 +2307,21 @@ environment and context cumulativity, stability under universe
 instantiation, instantiation and renaming (for the fixpoint guard on
 well-formed environments), and the corresponding transport of the
 obligations. The metatheory and the annotation-recovery completeness results
-take it as a class hypothesis, as upstream does. The guard `guard_checking`
-selected by `guard_mode` has a proved global instance `guard_checking_correct`
-(not an axiom) for every `checker_flags`, by case on `guard_mode`. The unguarded
-guard (`GuardNone`) accepts every block with no obligations. The
-recursor-shaped guard (`GuardStructural`) of `PCUICGuardSpec.v` satisfies the laws because it runs
-its check on the annotation skeleton of the block and of the inductive block it
-looks up (`FixShape.skeleton_accepted`); the annotation checks it used to make
+take it as a class hypothesis, as upstream does; the laws of the obligations
+are the class `GuardObligationsCorrect`, its last field. Two instances have
+proved contracts (not axioms): `accept_all_guard` (`accept_all_guard_correct`),
+which accepts every block with no obligations, and the recursor-shaped guard
+`structural_guard_checker` of `PCUICStructuralGuard.v`
+(`structural_guard_checker_correct`), which satisfies the laws because it runs
+its check on the nameless annotation skeleton of the block and of the
+inductive block it looks up (`FixShape.skeleton_accepted`), so it reads
+neither annotations nor binder names; the annotation checks it used to make
 (sorts of a fixpoint's products, annotated parameters and indices) are made by
 the obligations, which are the single unsatisfiable obligation
 `annotation_mismatch` when they fail, so `type_Fix` accepts the same blocks: a
 block whose annotated check succeeds passes the skeleton check
 ([`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton`](../../pcuic/theories/PCUICFixShapeSkeletonCheck.v)),
-and `fix_guard_premises` states that, at `GuardStructural`, the guard and
+and `fix_guard_premises` states that, for the structural guard, the guard and
 typed obligations hold exactly when the annotated check succeeds with typed
 obligations.
 Since the obligations read annotations, the completeness of annotation
@@ -2331,9 +2332,9 @@ validate: `obligation_revalidation`
 normalization; the sections and theorems that build settings take it as an
 instance argument (`{revalidation : obligation_revalidation Σ guards}`, or for
 all environments of a resource record). This is the remaining
-condition of these results. It holds trivially without a guard
-(`obligation_revalidation_none`, and `obligation_revalidation_accept` for a
-guard without obligations, which the constant-environment theorems use). The syntax-only views live in
+condition of these results. It holds trivially for a guard without
+obligations (`obligation_revalidation_accept`, which the constant-environment
+theorems use). The syntax-only views live in
 [`PCUICAnnotationSkeleton.v`](../../pcuic/theories/Syntax/PCUICAnnotationSkeleton.v),
 so the core specification does not depend on SafeChecker.
 
@@ -2348,28 +2349,25 @@ transport and proved syntactic-check transport.
 The separate `GuardAnnotationInvariant` class has been removed. Recovery APIs
 use `GuardCheckerCorrect`, a class hypothesis that now states the stronger
 specification. There is no standalone axiom; verifying a concrete guard
-requires proving these fields as well as the existing laws. The guard
-`guard_checking` the flag `guard_mode` selects has the proved instance
-`guard_checking_correct`
-([`PCUICGuardCheckingCorrect.v`](../../pcuic/theories/PCUICGuardCheckingCorrect.v);
-the structural guard reads only the annotation skeleton, the unguarded guard
-accepts every block). What annotation recovery still assumes about
+requires proving these fields as well as the existing laws. The structural
+guard has the proved instance `structural_guard_checker_correct`
+([`PCUICStructuralGuardCorrect.v`](../../pcuic/theories/PCUICStructuralGuardCorrect.v);
+it reads only the nameless annotation skeleton). What annotation recovery still assumes about
 fixpoints is `obligation_revalidation`, the field `validation_obligations` of
 `validation_settings`: the obligations of a reconstructed block validate. It
 is open for the structural guard and holds trivially for a guard without
-obligations (`obligation_revalidation_accept`, `obligation_revalidation_none`).
-The accept-all backend of [`PCUICUncheckedGuard.v`](PCUICUncheckedGuard.v)
-(`accept_all_guard`, no obligations) serves tests. The kernel without a
-guard, `unguarded_sprop_checker_flags`, has a `guard_dec` accepting every
-block; the direct checker's Template guard at these flags is
+obligations (`obligation_revalidation_accept`).
+The accept-all guard of [`PCUICUncheckedGuard.v`](PCUICUncheckedGuard.v)
+(`accept_all_guard`, no obligations) is the kernel without a guard condition;
+the direct checker's Template guard at it is
 `direct_unguarded_template_guard`
 ([`TemplateDirectUnguardedGuard.v`](TemplateDirectUnguardedGuard.v)): it
 decides `wf_fixpoint` and `wf_cofixpoint` on the Template block, reading
 inductives from the staged environment, and `direct_unguarded_guard_spec`
-proves `direct_recursive_guard_spec` for it at `GuardNone` given `Property1`;
+proves `direct_recursive_guard_spec` for it at `accept_all_guard` given `Property1`;
 `direct_unguarded_resources` builds the direct checker's resources from the
 three metatheoretic properties, and `direct_unguarded_environment_correct`
-states the checker's soundness at `GuardNone` with them (the oracle is not
+states the checker's soundness at `accept_all_guard` with them (the oracle is not
 shown to satisfy `TemplateGuardCoincides`, so there is no
 `direct_kernel_environment_certificate` for it).
 

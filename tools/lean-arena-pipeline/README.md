@@ -30,8 +30,9 @@ Lean export (NDJSON)
 current library declared, quotes them and everything they depend on with
 MetaRocq's recursive quoter instantiated at the extracted syntax
 (`plugin/src/ast_quoter.ml`), and calls `check_template_environment_bounded`
-with `unguarded_sprop_checker_flags` and the kernel's guard decision
-`guard_dec` at these flags (`Extract.unguarded_res_guard`), as
+with `sprop_checker_flags` at the guard checker `accept_all_guard`
+(`Extract.liberal_res_guard`) or, with `METALEAN_GUARD=structural`, at the
+structural guard `structural_guard_checker` (`Extract.structural_res_guard`), as
 `safechecker/theories/TemplateQuoteCheck.v` does inside Rocq.
 
 ## Layout
@@ -218,13 +219,14 @@ constant (`constType`).
   (`vm_compute`) and in the extraction alike.
 - **`None` is ambiguous.** `check_template_environment_bounded` returns an
   option, so running out of fuel is reported as a rejection.
-- The guard condition is not checked: the checker runs the kernel without a
-  guard (`guard_mode := GuardNone`, `unguarded_sprop_checker_flags`), and its
-  soundness theorem applies to this run; consistency is claimed only for the
-  structural guard (`GuardStructural`). The direct checker (the default) runs
-  at the same flags with the Template guard `direct_unguarded_template_guard`
+- By default the guard condition is not checked: the checkers run at the guard
+  checker `accept_all_guard` (no guard condition, no obligations), and their
+  soundness theorems apply to these runs; consistency is claimed only for the
+  structural guard `structural_guard_checker`, which the bounded checker runs
+  with `METALEAN_GUARD=structural`. The direct checker (the default) runs the
+  Template guard `direct_unguarded_template_guard`
   (`safechecker/theories/TemplateDirectUnguardedGuard.v`), which checks only
-  `wf_fixpoint`/`wf_cofixpoint`.
+  `wf_fixpoint`/`wf_cofixpoint`; there is no structural Template guard.
 - Sort polymorphic universes cannot be quoted; such inputs are declined.
 
 ## Results on `tutorial`
