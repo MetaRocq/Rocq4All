@@ -541,4 +541,139 @@ Proof.
         exact (proj2 correct (sq unlifted)).
 Qed.
 
+(** ** Heads of neutral spines *)
+
+Lemma whne_spine_head Γ Z args :
+  isApp Z = false -> isFixApp Z = false -> C.whne Σ Γ (mkApps Z args) -> C.whne Σ Γ Z.
+Proof.
+  intros nonapp nonfix. induction args as [|a args IH] using rev_ind; [auto|].
+  rewrite mkApps_snoc. intro neutral. unfold C.whne in neutral. depelim neutral.
+  all: try solve [apply IH; assumption].
+  all: match goal with
+    | x : _ = mkApps (tFix ?mfix ?idx) _ |- _ =>
+      destruct (mkApps_notApp_inj (tFix mfix idx) Z _ _ eq_refl nonapp (eq_trans (eq_sym x) (eq_sym (mkApps_snoc Z args a)))) as [<- _];
+      discriminate nonfix
+    | x : mkApps (tFix ?mfix ?idx) _ = _ |- _ =>
+      destruct (mkApps_notApp_inj (tFix mfix idx) Z _ _ eq_refl nonapp (eq_trans x (eq_sym (mkApps_snoc Z args a)))) as [<- _];
+      discriminate nonfix
+    end.
+Qed.
+
+(** The head of a certified neutral spine has a certificate of at most the
+    same size. *)
+Lemma head_certificate Γ Z xs n T S :
+  C.deep_neutral Σ Γ (mkApps Z xs) n T S -> isApp Z = false -> isFixApp Z = false ->
+  ∑ nZ TZ SZ, C.deep_neutral Σ Γ Z nZ TZ SZ × nf_size nZ <= nf_size n.
+Proof.
+  intros cert nonapp nonfix. destruct xs as [|a xs].
+  - exists n, T, S. split; [exact cert|lia].
+  - destruct (spine_certificates _ cert _ _ _ _ _ eq_refl Z (a :: xs) eq_refl nonapp nonfix) as [_ heads].
+    destruct (heads ltac:(discriminate)) as (nZ & TZ & SZ & certZ & lt).
+    exists nZ, TZ, SZ. split; [exact certZ|lia].
+Qed.
+
+(** ** Template shapes of weak head normal forms *)
+
+Definition template_plain_shape (y : T.term) : bool :=
+  match y with
+  | T.tCast _ _ _ | T.tLetIn _ _ _ _ | T.tEvar _ _ | T.tVar _
+  | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => false
+  | _ => true
+  end.
+
+Lemma template_mkApps_plain h xs : template_plain_shape h = true -> template_plain_shape (T.mkApps h xs) = true.
+Proof. intro plain. destruct xs; [exact plain|]. destruct h; try discriminate plain; reflexivity. Qed.
+
+Lemma template_mkApps_cons_plain h x xs : template_plain_shape (T.mkApps h (x :: xs)) = true.
+Proof. destruct h; reflexivity. Qed.
+
+Lemma whnf_trans_plain Γ Y : C.whnf Σ Γ Y -> template_plain_shape (trans Y) = true.
+Proof.
+  intro normal. unfold C.whnf in normal. depelim normal; try reflexivity.
+  all: try solve [cbn [trans]; apply template_mkApps_plain; reflexivity].
+  all: try solve [rewrite trans_mkApps; apply template_mkApps_plain; reflexivity].
+  unfold C.whne in normal. depelim normal; try reflexivity.
+  all: try solve [cbn [trans]; apply template_mkApps_cons_plain].
+  all: rewrite trans_mkApps; apply template_mkApps_plain; reflexivity.
+Qed.
+
+Lemma trans_head_plain Z : isApp Z = false -> template_plain_shape (trans Z) = true ->
+  T.mkApps (trans Z) [] = trans Z.
+Proof. reflexivity. Qed.
+
+(** Translated heads of ordinary spines are not applications or global heads. *)
+Lemma trans_rel_const_proj_head Z : match Z with tRel _ | tConst _ _ | tProj _ _ _ _ _ => True | _ => False end ->
+  forall xs, xs <> [] -> T.mkApps (trans Z) xs = T.tApp (trans Z) xs.
+Proof. intros shape xs nonempty. destruct xs; [congruence|]. destruct Z; try contradiction; reflexivity. Qed.
+
+Lemma trans_rel_const_proj_global Z : match Z with tRel _ | tConst _ _ | tProj _ _ _ _ _ => True | _ => False end ->
+  template_global_head (trans Z) = false.
+Proof. intro shape. destruct Z; try contradiction; reflexivity. Qed.
+
+(** ** Agreement determines the shape of the right operand *)
+
+Lemma lift_rel_inv k W j : isApp W = false -> lift0 k W = tRel (k + j) -> W = tRel j.
+Proof.
+  intros _ e. destruct W; try discriminate e. cbn in e. injection e as e. f_equal. lia.
+Qed.
+
+Lemma lift_const_inv k W c u : lift0 k W = tConst c u -> W = tConst c u.
+Proof. intro e. destruct W; try discriminate e; cbn in e. exact e. Qed.
+
+Lemma lift_proj_inv k W p u params s c :
+  lift0 k W = tProj p u params s c ->
+  ∑ params' c', W = tProj p u params' s c' × params = map (lift0 k) params' × c = lift0 k c'.
+Proof.
+  intro e. destruct W; try discriminate e. cbn in e. injection e as <- <- <- <- <-.
+  eexists _, _. split; [reflexivity|split; reflexivity].
+Qed.
+
+(** The agreement of two spines whose left head is a variable. *)
+Lemma agree_rel_spine Γ Δ i args W bargs extra :
+  isApp W = false ->
+  declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps (tRel i) args)) extra)
+    (mkApps (lift0 #|Δ| (mkApps W bargs)) extra) ->
+  W = tRel i × #|args| = #|bargs|.
+Proof.
+  intros nonapp agree. rewrite !lift_mkApps, <- !mkApps_app in agree.
+  cbn [lift Nat.leb] in agree.
+  destruct (agree_spine_inv _ _ _ (tRel (#|Δ| + i)) _ eq_refl ltac:(rewrite isApp_lift; exact nonapp) agree) as (len & heads & _).
+  depelim heads. split.
+  - apply (lift_rel_inv #|Δ| W i nonapp). congruence.
+  - rewrite !length_app, !length_map in len. lia.
+Qed.
+
+Lemma agree_const_spine Γ Δ c u args W bargs extra :
+  isApp W = false ->
+  declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps (tConst c u) args)) extra)
+    (mkApps (lift0 #|Δ| (mkApps W bargs)) extra) ->
+  ∑ u', (W = tConst c u') × cmp_universe_instance (compare_universe Σ Conv) u u' × (#|args| = #|bargs|).
+Proof.
+  intros nonapp agree. rewrite !lift_mkApps, <- !mkApps_app in agree.
+  cbn [lift] in agree.
+  destruct (agree_spine_inv _ _ _ (tConst c u) _ eq_refl ltac:(rewrite isApp_lift; exact nonapp) agree) as (len & heads & _).
+  depelim heads. exists u'. split; [|split].
+  - apply (lift_const_inv #|Δ| W). congruence.
+  - assumption.
+  - rewrite !length_app, !length_map in len. lia.
+Qed.
+
+Lemma agree_proj_spine Γ Δ p u params s c args W bargs extra :
+  isApp W = false ->
+  declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps (tProj p u params s c) args)) extra)
+    (mkApps (lift0 #|Δ| (mkApps W bargs)) extra) ->
+  ∑ u' params' s' c', (W = tProj p u' params' s' c') ×
+    declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| c) (lift0 #|Δ| c') × (#|args| = #|bargs|).
+Proof.
+  intros nonapp agree. rewrite !lift_mkApps, <- !mkApps_app in agree.
+  cbn [lift] in agree.
+  destruct (agree_spine_inv _ _ _ (tProj p u (map (lift0 #|Δ|) params) s (lift0 #|Δ| c)) _ eq_refl
+    ltac:(rewrite isApp_lift; exact nonapp) agree) as (len & heads & _).
+  depelim heads.
+  match goal with e : lift0 #|Δ| W = tProj _ _ _ _ _ |- _ =>
+    destruct (lift_proj_inv _ _ _ _ _ _ _ e) as (params'' & c'' & -> & -> & ->) end.
+  do 4 eexists. split; [reflexivity|split; [eassumption|]].
+  rewrite !length_app, !length_map in len. lia.
+Qed.
+
 End Neutral.
