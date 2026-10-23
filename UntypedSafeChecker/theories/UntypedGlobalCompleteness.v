@@ -34,6 +34,7 @@ From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConvers
   UntypedCaseCompleteness.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From Partial Require Import Util Partial PFix.
 From Equations.Prop Require Import DepElim.
 
 Set Default Goal Selector "!".
@@ -495,10 +496,135 @@ Proof.
   exact (normal_sound_arg_pair_sound _ _ _ _ _ (normal_ctx_bridge_refl wfΓ) pair ta).
 Qed.
 
+(** ** Cofixpoint spines *)
+
+Lemma normal_form_eqb_cofix_inv i a b m :
+  normal_form_eqb Σ (nfCoFix i a b) m = true ->
+  ∑ a' b', (m = nfCoFix i a' b') × (normal_form_eqb Σ a a' = true) × (normal_form_eqb Σ b b' = true).
+Proof.
+  destruct m; cbn; try discriminate. intro e.
+  repeat match goal with h : (_ && _)%bool = true |- _ => apply andb_true_iff in h as [? ?] end.
+  match goal with h : eqb i _ = true |- _ => apply ReflectEq.eqb_eq in h; subst end.
+  eexists _, _. split; [reflexivity|split; assumption].
+Qed.
+
+(** A cofixpoint spine as the left operand: the eta descent either ends at a
+    coinductive type, where the checker compares the blocks and the spines, or
+    at an eta record under products, which is the same gap as for neutrals. *)
+Lemma top_cofix_complete
+  (gapC : forall i H Δ extra ind ui params mdecl idecl cdecl,
+    (∑ mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
+    neutral_case_goal (Σ := Σ) (declarations := declarations) i H)
+  i H mfix idx args : i.(hi_t) = mkApps (tCoFix mfix idx) args ->
+  neutral_case_goal (Σ := Σ) (declarations := declarations) i H.
+Proof.
+  intros et plain convH sortedH normalH nonrecord.
+  pose proof (left := i.(hi_left)). pose proof (right := i.(hi_right)).
+  pose proof (sorted := i.(hi_sorted)). pose proof (stop' := i.(hi_whnf')).
+  pose proof (ih := i.(hi_ih)). pose proof (comparable := i.(hi_comparable)).
+  pose proof (sprop := i.(hi_sprop)). pose proof (red := i.(hi_red)). pose proof (cert0 := i.(hi_cert0)).
+  pose proof (leftH := type_Cumul _ _ _ _ _ _ left sortedH convH).
+  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ leftH sortedH) as [nH [m certF]].
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (sizes := normal_form_eqb_size _ _ _
+    (comparison_complete_observe wfΣ hNorm hInj happ convH red cert0 certF)).
+  assert (typedY : typing Σ (i.(hi_Γ) ,,, []) (mkApps (lift0 #|@nil context_decl| i.(hi_u)) []) H +
+    (∑ s0, cumulSpec0 typing Σ (i.(hi_Γ) ,,, []) Conv H (tSort s0) (tSort i.(hi_s)))).
+  { destruct comparable as [[s1 convA]|[s0 [s0' [eA eA2]]]].
+    - left. apply (cast_top (fun x => typing Σ (i.(hi_Γ) ,,, []) x H)).
+      refine (type_Cumul _ _ _ _ _ _ right sortedH _).
+      eapply cumul_Trans; [exact (wf_local_closed_context (wfΣ := wfΣ) (typing_wf_local left))|
+        exact (cumul_Sym _ _ _ _ _ _ _ (conversion_retype wfΣ convA sorted))|exact convH].
+    - right. exists s0. rewrite eA in convH. exact (cumul_Sym _ _ _ _ _ _ _ convH). }
+  assert (transfer0 : ∥ cumulSpec0 typing Σ i.(hi_Γ) Conv i.(hi_t) i.(hi_u) i.(hi_A) ∥ ->
+    ∥ cumulSpec0 typing Σ (i.(hi_Γ) ,,, []) Conv (mkApps (lift0 #|@nil context_decl| i.(hi_t)) [])
+        (mkApps (lift0 #|@nil context_decl| i.(hi_u)) []) H ∥).
+  { intros [converted]. apply sq.
+    apply (cast_top (fun x => cumulSpec0 typing Σ (i.(hi_Γ) ,,, []) Conv x (mkApps (lift0 #|@nil context_decl| i.(hi_u)) []) H)).
+    apply (cast_top (fun y => cumulSpec0 typing Σ (i.(hi_Γ) ,,, []) Conv i.(hi_t) y H)).
+    exact (conversion_retype wfΣ converted leftH). }
+  destruct (eta_descent wfΣ hInj hNorm hComparison translated (nf_size i.(hi_n)) _ _ _ i.(hi_A)
+    (S (nf_size m)) m (Nat.lt_succ_diag_r _) [] [] H nH _ sprop
+    (typing_wf_local left)
+    (inr (mfix; idx; args; et))
+    (cast_top (fun x => C.deep_normal Σ (i.(hi_Γ) ,,, []) x m H nH _) _ certF)
+    ltac:(lia)
+    (cast_top (fun x => C.whnf Σ (i.(hi_Γ) ,,, []) x) _ stop')
+    (cast_top (fun x => isLambda x = false) _ (plain_not_lambda _ _ plain))
+    typedY
+    (fun _ => (normalH, nonrecord)) transfer0)
+    as [Δ extra idxC ndsC nargsC T nT sN wfΔ relevant _ node (iT & uT & paramsT & eT) small normalR typedR transfer
+       |Δ extra nb T sN wfΔ certB small transfer
+       |Δ extra ind ui params mdecl idecl cdecl nonempty wfΔ declared record typedR].
+  2:{ exfalso. rewrite et, cofix_spine_lift in certB.
+      exact (whne_not_mkApps_cofix _ _ _ _ (normal_derivation_neutral_whne wfΣ certB)). }
+  2:{ exact (gapC i H Δ extra ind ui params mdecl idecl cdecl (mfix; idx; args; et) nonempty wfΔ declared record typedR
+        plain convH sortedH normalH nonrecord). }
+  (* The cofixpoint bottom. *)
+  subst T.
+  rewrite et, cofix_spine_lift in node.
+  change (map (map_def (lift0 #|Δ|) (lift #|Δ| (#|mfix| + 0))) mfix) with (lift_mfix #|Δ| mfix) in node.
+  destruct (cofix_node_certificates _ _ _ _ _ _ _ _ node)
+    as (mfixL & argsL & eL & argCerts & defCerts).
+  destruct (mkApps_notApp_inj (tCoFix (lift_mfix #|Δ| mfix) idx) (tCoFix mfixL idxC) _ _ eq_refl eq_refl eL) as [eHead eArgs].
+  injection eHead as eM eI. subst mfixL idxC argsL.
+  cbn [nf_size] in small.
+  destruct (All_app argCerts) as [argCerts' _].
+  pose proof (argCerts'' := All_impl argCerts' (fun a c => spine_certificate_weaken _ (S (nf_size nargsC)) (nf_size i.(hi_n)) a ltac:(lia) c)).
+  pose proof (defCerts' := All_impl defCerts (fun d c => definition_certificate_weaken _ _ (nf_size ndsC) (nf_size i.(hi_n)) d ltac:(lia) c)).
+  assert (typedX : typing Σ i.(hi_Γ) (mkApps (tCoFix mfix idx) args) i.(hi_A)) by (rewrite <- et; exact left).
+  destruct (cofix_shape_complete wfΣ hInj hNorm hComparison translated (nf_size i.(hi_n)) ih i.(hi_Γ) Δ mfix idx args
+    i.(hi_u) extra _ _ wfΔ typedX right stop' argCerts'' defCerts') as [answer [e correct]].
+  unfold head_answer. exists answer. split; [rewrite et; exact e|].
+  intro converted. destruct (transfer converted) as [convExp].
+  apply correct. rewrite cofix_spine_lift.
+  change (map (map_def (lift0 #|Δ|) (lift #|Δ| (#|mfix| + 0))) mfix) with (lift_mfix #|Δ| mfix).
+  rewrite et, cofix_spine_lift in convExp.
+  change (map (map_def (lift0 #|Δ|) (lift #|Δ| (#|mfix| + 0))) mfix) with (lift_mfix #|Δ| mfix) in convExp.
+  (* Both operands are cofixpoint spines at a positive type. *)
+  pose proof (positive := cofix_whnf_positive_type wfΣ node relevant).
+  pose proof (whnfT := C.dn_whnf_ind Σ (i.(hi_Γ) ,,, Δ) iT uT paramsT).
+  pose proof (sortedT := C.deep_type_has_type Σ _ _ _ _
+    (deep_type_whnf_to_type Σ _ _ _ _ whnfT (C.deep_normal_whnf_boundary Σ _ _ _ _ _ _ node))).
+  destruct (cumul_typing wfΣ _ _ _ _ _ convExp) as [typedL _].
+  assert (certL : C.deep_normal Σ (i.(hi_Γ) ,,, Δ)
+    (mkApps (tCoFix (lift_mfix #|Δ| mfix) idx) (map (map_annot_k (lift #|Δ|) 0) args ++ extra))
+    (nfCoFix idx ndsC nargsC) (tInd iT uT paramsT) nT sN).
+  { eapply C.dn_normal_red.
+    - eapply C.dn_red_type; [exact sortedT|apply C.dn_red_refl|exact whnfT|exact (cumul_Refl _ _ _ _ _ _ sortedT)].
+    - eapply C.dn_red_term; [exact sortedT|exact typedL|apply C.dn_red_refl|apply C.dn_whnf_cofix_app|
+        exact (cumul_Refl _ _ _ _ _ _ typedL)].
+    - exact node.
+    - exact relevant. }
+  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typedR sortedT) as [nTU [mU certU]].
+  pose proof (forms := comparison_complete_observe wfΣ hNorm hInj happ (cumul_Refl _ _ _ _ _ _ sortedT) convExp certL certU).
+  destruct (normal_form_eqb_cofix_inv _ _ _ _ forms) as (aF & bF & -> & _ & _).
+  unfold C.deep_normal in certU. depelim certU.
+  all: try discriminate.
+  match goal with h : C.certified_derivation _ (C.nj_red_type _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ (tInd _ _ _) _) |- _ =>
+    pose proof (eT' := whnf_whred_identity wfΣ hNorm hInj whnfT h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_red_term _ _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ (mkApps (lift0 _ (hi_u i)) extra) _) |- _ =>
+    pose proof (eU := whnf_whred_identity wfΣ hNorm hInj normalR h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_normal_whnf _ _ _ _ _ _) |- _ => rename h into nodeU end.
+  destruct (deep_normal_whnf_cofix_shape nodeU) as (mfixU & declU & argsU & TU & eRight & _).
+  assert (opaqueR : declarative_opaque_head Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_u)) extra))
+    by (rewrite eRight; apply doh_cofix).
+  exact (hComparison.(comparison_neutral_injectivity) _ _ _ _ positive ltac:(apply doh_cofix) opaqueR convExp).
+Qed.
+
 (** ** Assembly *)
 
-Definition tops_from_cofix
-  (cofixTop : forall i H mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args ->
+Definition tops_from_gaps
+  (gapC : forall i H Δ extra ind ui params mdecl idecl cdecl,
+    (∑ mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
     neutral_case_goal (Σ := Σ) (declarations := declarations) i H)
   (gap : forall i H Δ extra ind ui params mdecl idecl cdecl,
     C.whne Σ i.(hi_Γ) i.(hi_t) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
@@ -506,6 +632,28 @@ Definition tops_from_cofix
     typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
     neutral_case_goal (Σ := Σ) (declarations := declarations) i H) :
   untyped_neutral_top_obligations (Σ := Σ) (declarations := declarations) :=
-  {| top_ind := top_ind_complete; top_construct := top_construct_complete; top_cofix := cofixTop; top_record_gap := gap |}.
+  {| top_ind := top_ind_complete; top_construct := top_construct_complete; top_cofix := top_cofix_complete gapC; top_record_gap := gap |}.
+
+(** Completeness of the untyped checker, modulo the eta-record gap: two
+    operands whose eta descent ends at an eta record under products are
+    declaratively convertible but compared structurally by the checker. *)
+Theorem untyped_complete_from_gaps
+  (gapC : forall i H Δ extra ind ui params mdecl idecl cdecl,
+    (∑ mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
+    neutral_case_goal (Σ := Σ) (declarations := declarations) i H)
+  (gap : forall i H Δ extra ind ui params mdecl idecl cdecl,
+    C.whne Σ i.(hi_Γ) i.(hi_t) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
+    neutral_case_goal (Σ := Σ) (declarations := declarations) i H)
+  Γ t u A s (left : typing Σ Γ t A) (right : typing Σ Γ u A) (sorted : typing Σ Γ A (tSort s)) :
+  exists answer,
+    hasdef (untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u)) (Some answer) /\
+    (answer = true <-> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+Proof.
+  exact (untyped_complete_from_tops wfΣ hInj hNorm hComparison translated (tops_from_gaps gapC gap) Γ t u A s left right sorted).
+Qed.
 
 End Global.
