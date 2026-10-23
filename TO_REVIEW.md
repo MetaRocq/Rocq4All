@@ -761,7 +761,10 @@ may differ from the old one up to universes. The order uses derivations only.
    (`whnf_total` from the new `template_split_head_task_total`, `infer_total`,
    `sort_total`), the task order is well founded (`task_lt_wf`), and
    `untyped_complete` follows from `untyped_completeness_obligations`
-   (progress on type and value tasks under the induction hypothesis).
+   (progress on type and value tasks under the induction hypothesis). Tasks
+   (`untyped_task`) compare two operands in one context whose types (and
+   sorts) are distinct but convertible, as the arguments after a head
+   agreement are; a type task carries two sorts.
    `UntypedCompletenessSteps.v` proves the value step (`values_complete`):
    shortcut, proof check (sorts of one type agree on being propositional),
    weak head reduction of both operands by their certificates, second
