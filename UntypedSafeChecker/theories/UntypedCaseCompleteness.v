@@ -1,0 +1,381 @@
+(** * Completeness of the untyped checker on case heads
+
+    A stuck case is compared by [Untyped.neutral_step] through
+    [Untyped.case_step]: instance, parameters, indices and scrutinee as
+    values, the return type under the left predicate context, then the
+    branch bodies under the left branch contexts ([Untyped.case_branches]).
+    The certificates of the sub-terms come from the [nj_neutral] certificate
+    of the lifted case in the extended context and are brought back by
+    strengthening; the right operand is typed in the left contexts by
+    context conversion, exactly as in the soundness proof
+    ([UntypedCaseAssembly]). *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICAlphaAdmissible PCUICWfUniverses PCUICGuardSpecification
+  PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICConversionBoundary PCUICCtxInst
+  PCUICContextSubst PCUICGlobalEnv PCUICSigmaCalculus PCUICRenameDef PCUICEquality PCUICIrrelevantFields
+  PCUICAlphaCase.
+From MetaRocq.PCUIC.Syntax Require Import PCUICOnFreeVars PCUICLiftSubst PCUICCases.
+From MetaRocq.PCUIC Require Import PCUICAstUtils.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalSyntax.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalRenaming
+  PCUICNormalCertificateRename PCUICNormalSound PCUICComputationalNormalSound PCUICNormalComparisonSteps
+  PCUICNormalComparisonInduction PCUICNormalComplete PCUICNormalReductionComplete PCUICWeakeningConv PCUICRenameConv.
+From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICContextConversionTyp PCUICSubstCongr PCUICWeakeningTyp
+  PCUICRenameTyp PCUICWeakeningEnvTyp.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require Import TemplateSyntaxEquality TemplateConversion TemplateConversionPartial
+  TemplateConversionFoundations TemplateConversionSimulations TemplateConversionAgreements
+  TemplateCaseContextTransport
+  PCUICConversionCongruence PartialFixpoint PartialFixpointGraph TemplateElaborationCompleteness.
+From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
+  UntypedConversionSoundness UntypedConversionStepSoundness UntypedCaseSoundness UntypedCaseAssembly
+  UntypedLocalSoundness UntypedNeutralSoundness UntypedCompleteness UntypedCompletenessSteps
+  UntypedHeadCompleteness UntypedRecordCompleteness UntypedNeutralCompleteness UntypedFixCompleteness.
+From MetaRocq.Template Require Ast AstUtils.
+From Partial Require Import Util Partial PFix.
+From Equations.Prop Require Import DepElim.
+
+Set Default Goal Selector "!".
+
+Module C := TypingCertificates.
+
+(** ** Lifted cases *)
+
+Definition lift_predicate k (p : predicate term) : predicate term := map_predicate_k id (lift k) 0 p.
+Definition lift_branch k (b : branch term) : branch term := map_branch_k (lift k) id 0 b.
+
+Lemma lift_tCase k ci p c brs :
+  lift0 k (tCase ci p c brs) = tCase ci (lift_predicate k p) (lift0 k c) (map (lift_branch k) brs).
+Proof. reflexivity. Qed.
+
+Lemma lift_case_inv k W ci p c brs :
+  lift0 k W = tCase ci p c brs ->
+  ∑ p0 c0 brs0, (W = tCase ci p0 c0 brs0) × (p = lift_predicate k p0) × (c = lift0 k c0)
+    × (brs = map (lift_branch k) brs0).
+Proof.
+  destruct W; try discriminate. cbn. intros [= <- <- <- <-].
+  eexists _, _, _. repeat split.
+Qed.
+
+Lemma lift_predicate_rename k p : lift_predicate k p = rename_predicate (lift_renaming k 0) p.
+Proof.
+  unfold lift_predicate, map_predicate_k, map_predicate_shift. f_equal.
+  - apply map_ext. intro. apply lift_rename.
+  - apply map_ext. intro. apply lift_rename.
+  - rewrite lift_rename. apply rename_ext. intro i. symmetry. apply shiftn_lift_renaming.
+Qed.
+
+Lemma lift_branch_rename k b : lift_branch k b = rename_branch (lift_renaming k 0) b.
+Proof.
+  unfold lift_branch, map_branch_k. try unfold rename_branch. unfold map_branch_shift. f_equal.
+  rewrite lift_rename. apply rename_ext. intro i. symmetry. apply shiftn_lift_renaming.
+Qed.
+
+Lemma lift_predicate_fields k p :
+  (lift_predicate k p).(pparams) = map (lift0 k) p.(pparams) /\
+  (lift_predicate k p).(pindices) = map (lift0 k) p.(pindices) /\
+  (lift_predicate k p).(puinst) = p.(puinst) /\
+  (lift_predicate k p).(pcontext) = p.(pcontext) /\
+  (lift_predicate k p).(psort) = p.(psort) /\
+  (lift_predicate k p).(preturn) = lift k #|p.(pcontext)| p.(preturn).
+Proof. cbn. rewrite Nat.add_0_r. repeat split. Qed.
+
+(** ** Walking two lists with [Untyped.all_conv] *)
+
+Section Lists.
+Context {Σ : global_env_ext} {declarations : Ast.Env.global_declarations}.
+
+Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation body := (Untyped.step declarations universes).
+Local Abbreviation exec := (orec_returns body).
+
+Lemma exec_conv_then_inv Γ' x y (k : unit -> Untyped.action bool) answer :
+  exec (Untyped.and_then (Untyped.conv Γ' x y) k) (Some answer) ->
+  exists b, exec (Untyped.conv Γ' x y) (Some b) /\ (b = true -> exec (k tt) (Some answer))
+    /\ (b = false -> answer = false).
+Proof.
+  intro e. unfold Untyped.and_then, Untyped.conv in e. cbn [Untyped.bind] in e.
+  depelim e. destruct value as [[|]|]; cbn [Untyped.bind] in e.
+  - exists true. split; [econstructor; [eassumption|constructor]|]. split; [intros _; exact e|discriminate].
+  - exists false. split; [econstructor; [eassumption|constructor]|]. split; [discriminate|].
+    intros _. unfold Untyped.pure in e. depelim e. reflexivity.
+  - depelim e.
+Qed.
+
+Lemma exec_all_conv_app Γ' xs : forall ys zs zs' answer, #|xs| = #|ys| ->
+  exec (Untyped.all_conv Γ' (xs ++ zs) (ys ++ zs')) (Some answer) ->
+  exists a, exec (Untyped.all_conv Γ' xs ys) (Some a) /\
+    (a = true -> exec (Untyped.all_conv Γ' zs zs') (Some answer)) /\ (a = false -> answer = false).
+Proof.
+  induction xs as [|x xs ih]; intros [|y ys] zs zs' answer len e; try discriminate len.
+  - exists true. split; [constructor|]. split; [intros _; exact e|discriminate].
+  - cbn [app Untyped.all_conv] in e |- *.
+    destruct (exec_conv_then_inv _ _ _ _ _ e) as [b [head [rest short]]].
+    destruct b.
+    + destruct (ih ys zs zs' answer ltac:(cbn in len; lia) (rest eq_refl)) as [a [tail [restA shortA]]].
+      exists a. split; [|split; [exact restA|exact shortA]].
+      unfold Untyped.and_then. exact (graph_bind _ _ _ _ head tail).
+    + exists false. split; [|split; [discriminate|intros _; exact (short eq_refl)]].
+      unfold Untyped.and_then. refine (graph_bind _ _ _ _ head _). cbv beta iota. unfold Untyped.pure. apply returns_ret.
+Qed.
+
+End Lists.
+
+Lemma cumul_ctx_inst_pairs cumul Γ xs ys Δ :
+  cumul_ctx_inst cumul Γ xs ys Δ -> All2 (fun x y => ∑ A, cumul Γ x y A) xs ys.
+Proof.
+  induction 1.
+  - constructor.
+  - constructor; [eexists; eassumption|assumption].
+  - assumption.
+Qed.
+
+Lemma context_relevances_complete Γ Δ :
+  eq_context_upto_names Γ Δ -> Untyped.context_relevances (map decl_name Γ) (map decl_name Δ) = true.
+Proof.
+  intro names. induction names; [reflexivity|]. depelim r;
+    cbn [map Untyped.context_relevances lazy_forallb2];
+    change (binder_relevance na = binder_relevance na') in e;
+    cbn [decl_name vass vdef]; rewrite e, ReflectEq.eqb_refl; exact IHnames.
+Qed.
+
+Lemma ctx_inst_typed {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} Γ xs Δ :
+  ctx_inst (typing Σ) Γ xs Δ -> All (fun x => ∑ A, typing Σ Γ x A) xs.
+Proof.
+  induction 1.
+  - constructor.
+  - constructor; [eexists; eassumption|assumption].
+  - assumption.
+Qed.
+
+Section Case.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} {Σ : global_env_ext}
+ (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : C.DeepNormalizationIn Σ)
+ (hComparison : DeclarativeComparisonInjectivity Σ)
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+
+Local Abbreviation universes := (template_constraint_universes Σ).
+Local Abbreviation body := (Untyped.step declarations universes).
+Local Abbreviation exec := (orec_returns body).
+
+(** ** Soundness of executed value comparisons *)
+
+Lemma exec_under {X} (tree : Untyped.action X) result :
+  exec tree result ->
+  returns_under declarations universes (sound_request (Σ := Σ) (declarations := declarations)) tree result.
+Proof.
+  induction 1.
+  - constructor.
+  - econstructor. eassumption.
+  - econstructor; [eassumption| |eassumption].
+    exact (untyped_graph_ind declarations universes sound_request
+      (untyped_step_sound (untyped_obligations wfΣ hInj hNorm translated
+        (untyped_local_sound wfΣ hInj hNorm hComparison translated) (untyped_case_sound wfΣ hInj translated)))
+      _ _ ltac:(eassumption)).
+Qed.
+
+Lemma all_conv_sound Γ xs ys :
+  exec (Untyped.all_conv (trans_local Γ) (map trans xs) (map trans ys)) (Some true) ->
+  All2 (untyped_convertible (Σ := Σ) Γ) xs ys.
+Proof.
+  intro e. apply (accepted_all2 (declarations := declarations)).
+  exact (under_all_conv_true _ _ _ _ _ _ (exec_under _ _ e)).
+Qed.
+
+Lemma conv_sound Γ t u :
+  exec (Untyped.conv (trans_local Γ) (trans t) (trans u)) (Some true) ->
+  untyped_convertible (Σ := Σ) Γ t u.
+Proof.
+  intro e. apply (accepted_convertible (declarations := declarations)).
+  exact (under_conv_true _ _ _ _ _ _ (exec_under _ _ e)).
+Qed.
+
+(** ** Relevant inductives are not in [SProp] *)
+
+Lemma relevant_ind_sort {ind md id} u :
+  declared_inductive Σ ind md id -> id.(ind_relevance) = Relevant ->
+  Sort.is_sprop (id.(ind_sort)@[u]) = false.
+Proof.
+  intros hd hr. pose proof (h := ind_relevance_compat (on_declared_inductive (wfΣ := wfΣ) hd).2).
+  rewrite hr in h. destruct id.(ind_sort); [discriminate h|reflexivity|reflexivity].
+Qed.
+
+(** ** Lifted case contexts *)
+
+Lemma lift_case_predicate_context k {ind md id p} :
+  declared_inductive Σ ind md id -> wf_predicate md id p ->
+  lift_context k 0 (case_predicate_context ind md id p) = case_predicate_context ind md id (lift_predicate k p).
+Proof.
+  intros hd wfp. rewrite <- rename_context_lift_context, lift_predicate_rename.
+  exact (rename_case_predicate_context (wfΣ := wfΣ) hd wfp).
+Qed.
+
+Lemma lift_case_branch_type k ci i md id p br cd :
+  declared_constructor Σ (ci.(ci_ind), i) md id cd -> wf_predicate md id p -> wf_branch cd br ->
+  case_branch_type ci.(ci_ind) md id (lift_predicate k p) (lift_branch k br)
+    (case_motive (case_predicate_context ci.(ci_ind) md id (lift_predicate k p)) (lift_predicate k p)) i cd =
+  (lift_context k 0 (case_branch_type ci.(ci_ind) md id p br
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) i cd).1,
+   lift k #|br.(bcontext)| (case_branch_type ci.(ci_ind) md id p br
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) i cd).2).
+Proof.
+  intros hd wfp wfb.
+  rewrite <- rename_context_lift_context, lift_predicate_rename, lift_branch_rename, lift_rename.
+  rewrite <- (rename_closed_constructor_body md cd (lift_renaming k 0) (declared_constructor_closed (wfΣ := wfΣ) hd)) at 1.
+  rewrite (rename_case_branch_type (wfΣ := wfΣ) (lift_renaming k 0) ci i md id p br cd hd wfp wfb).
+  unfold map_pair. cbn [fst snd]. f_equal. apply rename_ext. intro j.
+  rewrite (shiftn_lift_renaming k #|br.(bcontext)| 0 j), Nat.add_0_r. reflexivity.
+Qed.
+
+(** ** Certificates of the parts of a case *)
+
+Ltac refute_fix_spine :=
+  match goal with
+  | e : mkApps (tFix _ _) ?args = _ |- _ =>
+      destruct args using rev_ind; [discriminate e|rewrite mkApps_snoc in e; discriminate e]
+  | e : _ = mkApps (tFix _ _) ?args |- _ =>
+      destruct args using rev_ind; [discriminate e|rewrite mkApps_snoc in e; discriminate e]
+  end.
+
+Record case_certs (Γ : context) (bound : nat) (ci : case_info) (p : predicate term) (c : term)
+  (brs : list (branch term)) := {
+  cc_mdecl : mutual_inductive_body;
+  cc_idecl : one_inductive_body;
+  cc_declared : declared_inductive Σ ci.(ci_ind) cc_mdecl cc_idecl;
+  cc_args : All (fun x => ∑ A nA s m, C.deep_normal Σ Γ x m A nA s × nf_size m < bound)
+    (p.(pparams) ++ p.(pindices));
+  cc_scrutinee : ∑ A nA s m, C.deep_normal Σ Γ c m A nA s × nf_size m < bound;
+  cc_return : ∑ nret, C.deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) cc_mdecl cc_idecl p)
+    p.(preturn) nret p.(psort) × nf_size nret < bound;
+  cc_branches : All2i (fun k cdecl br =>
+    let cbty := case_branch_type ci.(ci_ind) cc_mdecl cc_idecl p br (case_predicate_term ci cc_mdecl cc_idecl p) k cdecl in
+    ∑ nb nty s, C.deep_normal Σ (Γ ,,, cbty.1) br.(bbody) nb cbty.2 nty s × nf_size nb < bound)
+    0 cc_idecl.(ind_ctors) brs }.
+
+Lemma branch_certificates j (cert : C.certified_derivation Σ j) : forall Γ ci mdecl idecl p k ctors brs nbs,
+  j = C.nj_branches Γ ci mdecl idecl p k ctors brs nbs ->
+  All2i (fun k cdecl br =>
+    let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br (case_predicate_term ci mdecl idecl p) k cdecl in
+    ∑ nb nty s, C.deep_normal Σ (Γ ,,, cbty.1) br.(bbody) nb cbty.2 nty s × nf_size nb < nf_size nbs) k ctors brs.
+Proof.
+  induction cert; intros Γ0 ci0 mdecl0 idecl0 p0 k0 ctors0 brs0 nbs0 shape; try discriminate shape.
+  - injection shape as <- <- <- <- <- <- <- <- <-. constructor.
+  - injection shape as <- <- <- <- <- <- <- <- <-. cbn zeta in *. constructor.
+    + do 3 eexists. split; [eassumption|cbn [nf_size]; lia].
+    + match goal with ih : forall _ _ _ _ _ _ _ _ _, C.nj_branches _ _ _ _ _ _ _ _ _ = _ -> _ |- _ =>
+        pose proof (rest := ih _ _ _ _ _ _ _ _ _ eq_refl) end.
+      eapply All2i_impl; [exact rest|]. intros i x y (nb' & nty' & s' & c' & lt).
+      exists nb', nty', s'. split; [exact c'|cbn [nf_size]; lia].
+Qed.
+
+Lemma case_certificates j (cert : C.certified_derivation Σ j) : forall Γ ci p c brs n T S,
+  j = C.nj_neutral Γ (tCase ci p c brs) n T S -> case_certs Γ (nf_size n) ci p c brs.
+Proof.
+  induction cert; intros Γ0 ci0 p0 cc0 brs0 n0 T0 S0 shape; try discriminate shape.
+  - (* relevant *)
+    injection shape as <- <- <- <- <- <- <- <-.
+    match goal with h : case_side_conditions _ _ _ _ _ _ _ _ _ _ _ |- _ => rename h into side end.
+    match goal with h : declared_inductive _ _ _ _ |- _ => rename h into declared end.
+    match goal with h : typing _ _ c (tInd _ _ _) |- _ => rename h into typedC end.
+    match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ => rename h into certArgs end.
+    match goal with h : C.certified_derivation _ (C.nj_type (_ ,,, _) _ _ _) |- _ => rename h into certRet end.
+    match goal with h : C.certified_derivation _ (C.nj_branches _ _ _ _ _ _ _ _ _) |- _ => rename h into certBrs end.
+    match goal with h : C.certified_derivation _ (C.nj_type_whnf _ _ _ _) |- _ => rename h into certI end.
+    match goal with h : C.certified_derivation _ (C.nj_neutral _ _ _ _ _) |- _ => rename h into certC end.
+    match goal with h : C.certified_derivation _ (C.nj_type _ _ _ _) |- _ => rename h into certTc end.
+    match goal with h : normal_form_eqb _ _ _ = true |- _ => rename h into eqbI end.
+    match goal with h : normal_sort_eqb _ _ _ = true |- _ => rename h into sortsI end.
+    match goal with h : _.(ind_relevance) = Relevant |- _ => rename h into relevant end.
+    pose proof side as side0. destruct side0 as [_ wfpred consistent wfpctx cache _ _ ind_inst _ noeta _ sortEq].
+    subst ps.
+    pose proof (typedI := C.deep_type_has_type Σ _ _ _ _
+      (deep_type_whnf_to_type Σ _ _ _ _ (C.dn_whnf_ind _ _ _ _ _) certI)).
+    pose proof (typedI' := type_Ind Σ _ _ _ _ _ _ (typing_wf_local typedC) declared consistent ind_inst).
+    assert (relevantI : Sort.is_sprop sI = false).
+    { rewrite (sort_sprop_agree wfΣ hInj _ _ _ _ typedI typedI'). exact (relevant_ind_sort _ declared relevant). }
+    assert (valueC : C.deep_normal Σ Γ c nc (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI).
+    { unfold C.deep_normal.
+      eapply C.dn_normal_red with (t' := c) (A' := tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))).
+      - eapply C.dn_red_type; [exact typedI|apply C.dn_red_refl|apply C.dn_whnf_ind|exact (cumul_Refl _ _ _ _ _ _ typedI)].
+      - eapply C.dn_red_term; [exact typedI|exact typedC|apply C.dn_red_refl| |exact (cumul_Refl _ _ _ _ _ _ typedC)].
+        exact (C.dn_whnf_ne _ _ _ (normal_derivation_neutral_whne wfΣ certC)).
+      - eapply C.dn_normal_neutral; [exact typedC|exact certI|exact I| |exact certC|exact certTc|exact eqbI|exact (normal_sort_eqb_sym _ _ _ sortsI)].
+        intros i u args md' id' e decl. injection e as <- <- <-.
+        destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) decl)
+          (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+        exact noeta.
+      - exact relevantI. }
+    refine {| cc_mdecl := mdecl; cc_idecl := idecl; cc_declared := declared |}.
+    + eapply All_impl; [exact (args_certificates _ certArgs _ _ _ _ eq_refl)|].
+      intros x (A & nA & s & m & c' & lt). exists A, nA, s, m. split; [exact c'|cbn [nf_size]; lia].
+    + exists (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))), nI, sI, nc. split; [exact valueC|cbn [nf_size]; lia].
+    + exists nret. split; [exact certRet|cbn [nf_size]; lia].
+    + eapply All2i_impl; [exact (branch_certificates _ certBrs _ _ _ _ _ _ _ _ _ eq_refl)|].
+      cbn zeta. intros i x0 y0 (nb & nty & s' & c' & lt). exists nb, nty, s'. split; [exact c'|cbn [nf_size]; lia].
+  - (* irrelevant, one constructor *)
+    injection shape as <- <- <- <- <- <- <- <-.
+    match goal with h : case_side_conditions _ _ _ _ _ _ _ _ _ _ _ |- _ => rename h into side end.
+    match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ => rename h into certArgs end.
+    match goal with h : C.certified_derivation _ (C.nj_type (_ ,,, _) _ _ _) |- _ => rename h into certRet end.
+    match goal with h : C.certified_derivation _ (C.nj_branches _ _ _ _ _ _ _ _ _) |- _ => rename h into certBrs end.
+    match goal with h : C.certified_derivation _ (C.nj_normal _ _ _ _ _ _) |- _ => rename h into certC end.
+    pose proof side as side0. destruct side0 as [_ _ _ _ _ _ _ _ _ _ _ sortEq]. subst ps.
+    refine {| cc_mdecl := d.(C.ic_mdecl); cc_idecl := d.(C.ic_idecl); cc_declared := d.(C.ic_declared) |}.
+    + eapply All_impl; [exact (args_certificates _ certArgs _ _ _ _ eq_refl)|].
+      intros x (A & nA & s & m & c' & lt). exists A, nA, s, m. split; [exact c'|cbn [nf_size]; lia].
+    + exists (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))), nI, sSProp, nc. split; [exact certC|cbn [nf_size]; lia].
+    + exists nret. split; [exact certRet|cbn [nf_size]; lia].
+    + rewrite d.(C.ic_one_constructor), d.(C.ic_one_branch).
+      eapply All2i_impl; [exact (branch_certificates _ certBrs _ _ _ _ _ _ _ _ _ eq_refl)|].
+      cbn zeta. intros i x0 y0 (nb & nty & s' & c' & lt). exists nb, nty, s'. split; [exact c'|cbn [nf_size]; lia].
+  - (* irrelevant, no constructor *)
+    injection shape as <- <- <- <- <- <- <- <-.
+    match goal with h : case_side_conditions _ _ _ _ _ _ _ _ _ _ _ |- _ => rename h into side end.
+    match goal with h : declared_inductive _ _ _ _ |- _ => rename h into declared end.
+    match goal with h : _.(ind_ctors) = [] |- _ => rename h into noctors end.
+    match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ => rename h into certArgs end.
+    match goal with h : C.certified_derivation _ (C.nj_type (_ ,,, _) _ _ _) |- _ => rename h into certRet end.
+    match goal with h : C.certified_derivation _ (C.nj_normal _ _ _ _ _ _) |- _ => rename h into certC end.
+    pose proof side as side0. destruct side0 as [_ _ _ _ _ _ _ _ _ _ _ sortEq]. subst ps.
+    refine {| cc_mdecl := mdecl; cc_idecl := idecl; cc_declared := declared |}.
+    + eapply All_impl; [exact (args_certificates _ certArgs _ _ _ _ eq_refl)|].
+      intros x (A & nA & s & m & c' & lt). exists A, nA, s, m. split; [exact c'|cbn [nf_size]; lia].
+    + exists (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))), nI, sSProp, nc. split; [exact certC|cbn [nf_size]; lia].
+    + exists nret. split; [exact certRet|cbn [nf_size]; lia].
+    + rewrite noctors. constructor.
+  - (* fixpoint spine *)
+    injection shape as _ split _ _ _. refute_fix_spine.
+  - (* type reduction *)
+    injection shape as <- -> <- <- <-.
+    match goal with ih : forall _ _ _ _ _ _ _ _, C.nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+      exact (ih _ _ _ _ _ _ _ _ eq_refl) end.
+Qed.
+
+(** ** Strengthening a type certificate under a telescope *)
+
+Lemma type_certificate_strengthening_ctx Γ Δ Ξ A s m s' :
+  wf_local Σ (Γ ,,, Δ ,,, lift_context #|Δ| 0 Ξ) -> typing Σ (Γ ,,, Ξ) A (tSort s) ->
+  C.deep_type Σ (Γ ,,, Δ ,,, lift_context #|Δ| 0 Ξ) (lift #|Δ| #|Ξ| A) m s' ->
+  ∑ m' nA, C.deep_normal Σ (Γ ,,, Ξ) A m' (tSort s) nA (Sort.super s) × nf_size m' = nf_size m.
+Proof.
+  intros wfExtended typedA lifted.
+  pose proof (sortA := type_Sort _ _ _ (typing_wf_local typedA) (typing_wf_sort wfΣ typedA)).
+  destruct (hNorm.(C.deep_type_normalization_in) typedA sortA) as [nA [n certa]].
+  pose proof (ren := nren_weaken Γ Δ Ξ wfExtended).
+  pose proof (certified_derivation_rename (wfΣ := wfΣ) certa _ _ ren) as ra.
+  cbn [nj_rename_goal nj_rename nj_ctx] in ra.
+  rewrite <- !lift_rename in ra. cbn [lift] in ra.
+  pose proof (wfΔ := (All_local_env_app_inv wfExtended).1).
+  pose proof (typedLift := weakening_typing (wfΣ := wfΣ) (Γ' := Ξ) (Γ'' := Δ) wfΔ typedA). cbn [lift] in typedLift.
+  destruct (deep_normal_typed_at_sort wfΣ hNorm hInj ra typedLift) as [R ra'].
+  destruct (joint_comparison_induction wfΣ hNorm hInj hComparison (S (nf_size (rename_nf (lift_renaming #|Δ| #|Ξ|) n))))
+    as [typesBelow _].
+  pose proof (agree := typesBelow _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _
+    (normal_ctx_bridge_refl wfExtended) ra' lifted (cumul_Refl _ _ _ _ _ _ typedLift)).
+  exists n, nA. split; [exact certa|].
+  rewrite <- (nf_size_rename (lift_renaming #|Δ| #|Ξ|) n). exact (normal_form_eqb_size _ _ _ agree).
+Qed.
+
+End Case.
