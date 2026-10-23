@@ -97,9 +97,11 @@ Qed.
 (** ** The weak head normal forms *)
 
 Record untyped_head_obligations := {
- obligation_head : forall Γ t u A A2 s s' n n' A' A'' nA nA'
+ obligation_head : forall Γ t0 t u A A2 s s' n n' A' A'' nA nA'
+   (cert0 : C.deep_normal Σ Γ t0 n A nA s)
    (certT : C.certified_derivation Σ (C.nj_normal_whnf Γ t n A' nA s))
    (certU : C.certified_derivation Σ (C.nj_normal_whnf Γ u n' A'' nA' s')),
+   cumulSpec0 typing Σ Γ Conv t0 t A -> C.whnf Σ Γ t ->
    (forall child, task_size child < nf_size n -> @task_progress cf gc Σ declarations child) ->
    typing Σ Γ t A -> typing Σ Γ u A2 -> typing Σ Γ A (tSort s) -> typing Σ Γ A2 (tSort s') ->
    cumulSpec0 typing Σ Γ Conv A A2 (tSort s) -> Sort.is_sprop s = false ->
@@ -144,6 +146,7 @@ Proof.
    rewrite (sort_sprop_agree Γ X s sX' sortedXs sortedX'). exact proof. }
  assert (sprop' : Sort.is_sprop s' = false).
  { rewrite <- (sort_sprop_agree Γ A' s s' sortedA' sorted'). exact sprop. }
+ pose proof (cert0 := certL).
  depelim certL; [|discriminate sprop].
  depelim certR; [|discriminate sprop'].
  depelim certL2. depelim certR2.
@@ -168,7 +171,8 @@ Proof.
    eapply graph_bind; [exact proofG|]. cbn [Untyped.pure].
    eapply graph_bind; [exact (graph_whnf _ _ _ whnfT)|].
    eapply graph_bind; [exact (graph_whnf _ _ _ whnfU)|]. rewrite shortcut'. constructor. }
- destruct (ho.(obligation_head) Γ t' t'0 A A' s s' _ _ _ _ _ _ certL3 certR3 leftIH left' right' sorted sorted' types sprop)
+ destruct (ho.(obligation_head) Γ t t' t'0 A A' s s' _ _ _ _ _ _ cert0 certL3 certR3
+   (conversion_retype wfΣ c left) certL2_2 leftIH left' right' sorted sorted' types sprop)
    as [answer [headG complete]].
  apply (progress_of_answer Γ t u A s answer left rightA sorted).
  - unfold Untyped.conv_step. rewrite shortcut.

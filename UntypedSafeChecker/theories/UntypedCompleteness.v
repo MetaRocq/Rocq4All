@@ -85,6 +85,16 @@ Proof.
  exists s'. split; [exact sorted|]. apply transfer_local. exact derivation.
 Qed.
 
+(** Normal forms that agree have the same size. *)
+Lemma normal_form_eqb_size phi x : forall y, normal_form_eqb phi x y = true -> nf_size x = nf_size y.
+Proof.
+ induction x; intros y e; destruct y; cbn [normal_form_eqb] in e; try discriminate e; cbn [nf_size];
+   repeat match goal with h : (_ && _) = true |- _ => apply andb_true_iff in h; destruct h end;
+   repeat match goal with
+     | ih : forall y, normal_form_eqb _ ?x y = true -> _, h : normal_form_eqb _ ?x _ = true |- _ =>
+       apply ih in h end; lia.
+Qed.
+
 (** ** Tasks and their order *)
 
 (** A task compares two operands in one context. Their types need not be
