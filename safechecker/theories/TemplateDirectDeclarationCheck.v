@@ -166,11 +166,11 @@ Proof.
       eapply direct_bind_some; [exact computed|]. rw -erasedΔ -map_app. now apply direct_bind_none.
 Qed.
 
-Lemma direct_constant_declaration_correct raw :
+Lemma direct_constant_declaration_correct kn raw :
   exists result, direct_constant_declaration declarations universes valid_sort valid_instance guard raw ↦ result /\
     match result with
     | None => True
-    | Some s => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ d *
+    | Some s => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ kn d *
         (trans_constant_body d = direct_constant_view declarations valid_instance raw) ∥
     end.
 Proof.
@@ -247,8 +247,8 @@ Proof.
       eapply direct_bind_some; [exact checked|apply hasdef_ret].
 Qed.
 
-Lemma direct_constant_declaration_complete d (plain : quot_free_decl (ConstantDecl d))
-    (typed : on_constant_decl (lift_typing typing) Σ d) :
+Lemma direct_constant_declaration_complete kn d (plain : quot_free_decl (ConstantDecl d))
+    (typed : on_constant_decl (lift_typing typing) Σ kn d) :
   direct_constant_view declarations valid_instance (trans_constant_body d) = trans_constant_body d /\
   exists s, direct_constant_declaration declarations universes valid_sort valid_instance guard (trans_constant_body d) ↦ Some s.
 Proof.

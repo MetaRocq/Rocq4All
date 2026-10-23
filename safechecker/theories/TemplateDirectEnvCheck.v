@@ -212,7 +212,7 @@ Proof.
       (completed_direct_environment_contract wfΣ decls translated)
       (completed_direct_conversion_contract wfΣ hInj hQuot hNorm hComparison decls translated)
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
-      (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded rawc)
+      (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded kn rawc)
       as [[s|] [computed sound]].
     + eexists. split.
       * eapply direct_bind_some; [exact computed|apply hasdef_ret].
@@ -373,7 +373,7 @@ Proof.
     direct_complete_guard := guard (direct_raw_ext Σ decls);
     direct_complete_guard_sound := resources.(direct_env_guard) _ _ wfΣ translated;
     direct_complete_guard_total := guard_complete _ _ wfΣ translated |}).
-  destruct (direct_constant_declaration_complete settings c plain typed)
+  destruct (direct_constant_declaration_complete settings kn c plain typed)
     as [view [s computed]].
   eapply direct_bind_some; [exact computed|].
   change (p_ret (Some (Ast.Env.ConstantDecl

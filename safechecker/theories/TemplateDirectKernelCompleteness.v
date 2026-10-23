@@ -48,7 +48,7 @@ Proof.
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guarded completeGuard).
   destruct d as [cd|md].
   - cbn in erased. injection erased as <-. cbn [raw_universes_decl].
-    destruct (direct_constant_declaration_complete settings cd plain valid) as [view [s computed]].
+    destruct (direct_constant_declaration_complete settings kn cd plain valid) as [view [s computed]].
     eapply direct_bind_some; [exact computed|]. rw view. apply hasdef_ret.
   - cbn in erased. destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
     injection erased as <-. cbn [raw_universes_decl].

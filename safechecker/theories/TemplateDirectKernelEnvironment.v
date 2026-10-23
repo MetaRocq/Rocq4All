@@ -51,7 +51,7 @@ Proof.
       (completed_direct_environment_contract wfΣ decls translated)
       (completed_direct_conversion_contract wfΣ hInj hQuot hNorm hComparison decls translated)
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
-      (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded rawc)
+      (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded kn rawc)
       as [[s|] [computed sound]].
     + eexists. split.
       * eapply direct_bind_some; [exact computed|apply hasdef_ret].
