@@ -558,7 +558,7 @@ Proof using All.
     cbn. eapply meta_conv.
     + eapply type_Fix.
       * exact (wfl_su wfΓ cu).
-      * eapply (@fix_guard_subst_instance _ _ _ _ wfΣ1); tea.
+      * eapply fix_guard_subst_instance; tea.
       * rw nth_error_map hdecl //.
       * apply All_map. eapply All_impl; [exact hmfixt|].
         intros d Hd. unfold on_def_type in *.
@@ -577,8 +577,8 @@ Proof using All.
         f_equal.
         { rw forallb_map. solve_all. cbn. destruct (dbody x) => //. }
         rw map_map_compose. now rw subst_instance_check_one_fix.
-      * eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs guard hobs); [|PCUICFixShapeInst.mismatch_absurd].
-        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
+      * eapply (fix_obligations_All_si Σ Γ mfix u univs guard hobs); [|obligations_typed].
+        intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
     + reflexivity.
 
   (* T13. type_CoFix *)
@@ -834,8 +834,8 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + exact (wfl_su wfΓ cu).
-    + eapply (@fix_guard_subst_instance _ _ _ _ wfΣ1); tea.
-    + eapply (@fix_guard_subst_instance _ _ _ _ wfΣ1); tea.
+    + eapply fix_guard_subst_instance; tea.
+    + eapply fix_guard_subst_instance; tea.
     + apply All_map. eapply All_impl; [exact hty1|].
       intros d Hd. unfold on_def_type in *.
       exact (lt_su (j := TypUnivRel d.(dtype) d.(dsort)
@@ -882,10 +882,10 @@ Proof using All.
       * cbn. refine (compare_sort_subst_instance Conv _ _ u _ _ _ hsort).
         now eapply consistent_instance_valid_constraints
           with (Σ := Σ.1) (φ := Σ.2).
-    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix u univs g1 hob1); [|PCUICFixShapeInst.mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
-    + eapply (fix_obligations_All_si Σ wfΣ1 Γ mfix' u univs g2 hob2); [|PCUICFixShapeInst.mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
+    + eapply (fix_obligations_All_si Σ Γ mfix u univs g1 hob1); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
+    + eapply (fix_obligations_All_si Σ Γ mfix' u univs g2 hob2); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_si ob_pi_si ob_pi_sort_si. exact (ih _ _ cu, ihs _ _ cu).
 
   (* C16. cumul_CoFix *)
   - su_fix_cumul cumul_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.

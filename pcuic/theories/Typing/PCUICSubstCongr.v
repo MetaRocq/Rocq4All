@@ -449,9 +449,9 @@ Ltac subst_fix_congr rule guard_inst guard_cc wf_inst :=
   eapply rule;
   [ rw nth_error_map hdecl //
   | exact (cs_wf h)
-  | exact (guard_inst _ _ _ _ _ (cs_left h) guard)
+  | exact (guard_inst _ _ _ _ _ _ (cs_left h) guard)
   | eapply guard_cc; [exact (cumul_ctx_pb_undec (cs_cc h))|];
-    eapply guard_inst; [exact (cs_right h)|];
+    eapply guard_inst; try exact wfΣ; [exact (cs_right h)|];
     eapply guard_cc; [exact (cumul_ctx_pb_undec (cs_src h))|exact guard]
   | exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
              (fun t T ht _ => type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht)
@@ -846,10 +846,10 @@ Proof using All.
     eapply cumul_Fix.
     + rw nth_error_map hdecl //.
     + exact (cs_wf h).
-    + exact (@fix_guard_inst _ _ _ _ wfΣ _ _ _ _ (cs_left h) guard).
+    + exact (guard_inst Fix _ (wfΣ := wfΣ) _ _ _ _ (cs_left h) guard).
     + eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_cc h))|].
-      eapply (@fix_guard_inst _ _ _ _ wfΣ); [exact (cs_right h)|].
+      eapply (guard_inst Fix _ (wfΣ := wfΣ)); [exact (cs_right h)|].
       eapply fix_guard_context_cumulativity;
         [exact (cumul_ctx_pb_undec (cs_src h))|exact guard].
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hmfixt
@@ -890,12 +890,12 @@ Proof using All.
       (* the recorded sort is untouched by the substitution, and the
          congruence now COMPARES it *)
       * reflexivity.
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|mismatch_absurd].
-      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ guard hobs); [|obligations_typed].
+      intros ob [[ht _] [hs _]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
       exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) ht,
              type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hs).
-    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs); [|mismatch_absurd].
-      intros ob [[ht _] [hs _]]. cbv beta. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
+    + eapply (fix_obligations_All_inst Σ wfΣ Γ mfix σ' guard hobs); [|obligations_typed].
+      intros ob [[ht _] [hs _]]. cbv beta delta [on_obligation]. rw ob_lambda_inst ob_pi_inst ob_pi_sort_inst.
       exact (cs_prime h ht, cs_prime h hs).
 
   (* T13. type_CoFix.  As T12. *)

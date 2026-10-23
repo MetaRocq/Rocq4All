@@ -326,7 +326,7 @@ Section Helpers.
     All (fun ob => (Σx ;;; Γ |- ob_lambda ob : ob_pi ob) × (Σx ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob))) (guard_obligations Σx mfix).
   Proof using cf gc gcc Σ0 φ Σ' ext.
     destruct ext. intros hg H.
-    eapply (PCUICGuardCondition.fix_obligations_All_arities (Σ, φ) kn md Γ mfix hg).
+    eapply (PCUICGuardObligations.fix_obligations_All_arities (Σ, φ) kn md Γ mfix d hg).
     eapply All_impl; [exact H|]. intros ob [[_ IH1] [_ IH2]]. split; [now apply IH1|now apply IH2].
   Qed.
 

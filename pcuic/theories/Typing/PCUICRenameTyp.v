@@ -1019,8 +1019,8 @@ Ltac rename_fix_cumul rule guard_rename wf_rename :=
   eapply rule;
   [ rw nth_error_map hnth //
   | apply hf
-  | eapply guard_rename; [apply hf|exact g1]
-  | eapply guard_rename; [apply hf|exact g2]
+  | eapply guard_rename; try exact wfΣ; [apply hf|exact g1]
+  | eapply guard_rename; try exact wfΣ; [apply hf|exact g2]
   | exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
              (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl))
   | rename_fix_bodies f hbod1 mfix hren
@@ -1261,8 +1261,8 @@ Proof.
         { reflexivity. }
         apply urenaming_context. apply hf.
       * now eapply rename_wf_fixpoint.
-      * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs); [|mismatch_absurd].
-        intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
+      * eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f guard hobs); [|obligations_typed].
+        intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst.
         exact (ih _ _ _ hf, ihs _ _ _ hf).
     + reflexivity.
 
@@ -1614,8 +1614,8 @@ Proof.
     eapply cumul_Fix.
     + rw nth_error_map hnth //.
     + apply hf.
-    + eapply (@fix_guard_rename _ _ _ _ _ wfΣ); [apply hf|exact g1].
-    + eapply (@fix_guard_rename _ _ _ _ _ wfΣ); [apply hf|exact g2].
+    + eapply (guard_rename Fix _ _ (wfΣ := wfΣ)); [apply hf|exact g1].
+    + eapply (guard_rename Fix _ _ (wfΣ := wfΣ)); [apply hf|exact g2].
     + exact (all_on_def_type_conj_map Σ _ (Δ := Δ) hty1
                (fun t T _ ht => ht _ _ _ hf) (fun _ => eq_refl)).
     + apply All_map. eapply All_impl; [exact hbod1|].
@@ -1653,10 +1653,10 @@ Proof.
       * exact hrarg.
       * exact hname.
       * exact hsort.
-    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1); [|mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
-    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2); [|mismatch_absurd].
-      intros ob [[_ ih] [_ ihs]]. cbv beta. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix f g1 hob1); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
+    + eapply (fix_obligations_All_rename Σ wfΣ Γ mfix' f g2 hob2); [|obligations_typed].
+      intros ob [[_ ih] [_ ihs]]. cbv beta delta [on_obligation]. rw ob_lambda_rename ob_pi_rename ob_pi_sort_inst. exact (ih _ _ _ hf, ihs _ _ _ hf).
 
   (* C16. cumul_CoFix *)
   - rename_fix_cumul cumul_CoFix cofix_guard_rename rename_wf_cofixpoint.

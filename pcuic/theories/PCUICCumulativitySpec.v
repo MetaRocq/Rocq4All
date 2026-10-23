@@ -3,7 +3,7 @@ From Stdlib Require Import CRelationClasses.
 From Equations.Type Require Import Relation Relation_Properties.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Reflect.
-From MetaRocq.PCUIC Require Export PCUICGuardSpec.
+From MetaRocq.PCUIC Require Export PCUICFixObligation.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars.
 
@@ -453,9 +453,10 @@ Qed.
 (* The guard condition checker is a parameter of the development, as
    [checker_flags]: everything that depends on it takes an instance
    [{gc : GuardChecker}] as a class argument.  Besides the guard, a checker
-   gives the obligations [type_Fix] asks to be typed.  The instance
-   [guard_checking] is the entry of [PCUICGuardSpec.guard_impl_of] selected by
-   the flag [guard_mode]. *)
+   gives the obligations [type_Fix] asks to be typed for a guarded block
+   ([PCUICFixObligation.v]); a guard that needs none gives [[]]. *)
+
+Inductive FixCoFix : Type := Fix | CoFix.
 
 Class GuardChecker :=
 { (* guard check for both fixpoints (Fix) and cofixpoints (CoFix)  *)
@@ -466,64 +467,6 @@ Class GuardChecker :=
 
 Definition fix_guard {gc : GuardChecker} := guard Fix.
 Definition cofix_guard {gc : GuardChecker} := guard CoFix.
-
-Definition guard_checking {cf : checker_flags} : GuardChecker :=
-  {| guard := gi_guard (guard_impl_of guard_mode) ;
-     guard_obligations := gi_obligations_impl (guard_impl_of guard_mode) |}.
-
-(* The obligations are the table's executable ones ([gi_obligations_impl],
-   equal to [gi_obligations] by [gi_obligations_spec]): the checker, generic in
-   the guard, computes them with [guard_obligations].
-
-   Not a global instance: in the code that is generic in the guard, a guard
-   left open by unification must not be resolved to it.  The files about
-   this guard declare it locally, or import [GuardCheckingInstance]. *)
-Module GuardCheckingInstance.
-  #[export] Existing Instance guard_checking.
-End GuardCheckingInstance.
-
-Section GuardChecking.
-#[local] Existing Instance guard_checking.
-
-(** The guard of each mode.  Proofs that need to know what the guard is go
-    through these, so that the metatheory sees the table entries only here. *)
-Lemma guard_structural {cf : checker_flags} (hm : guard_mode = GuardStructural) b Σ Γ mfix :
-  guard b Σ Γ mfix <-> GuardDef.structural_guard b Σ.1 mfix.
-Proof. cbn [guard guard_checking]. rewrite hm. exact (Guard.guard_spec b Σ Γ mfix). Qed.
-
-Lemma guard_none {cf : checker_flags} (hm : guard_mode = GuardNone) b Σ Γ mfix :
-  guard b Σ Γ mfix.
-Proof. cbn [guard guard_checking]. rewrite hm. exact I. Qed.
-
-Definition guard_dec {cf : checker_flags} b Σ Γ mfix :
-  {guard b Σ Γ mfix} + {~ guard b Σ Γ mfix} :=
-  gi_dec (guard_impl_of guard_mode) b Σ Γ mfix.
-
-(** The obligations the checker computes and validates. *)
-Definition guard_obligations_impl {cf : checker_flags} (Σ : global_env_ext) mfix :
-  list fix_obligation :=
-  gi_obligations_impl (guard_impl_of guard_mode) Σ mfix.
-
-Lemma guard_obligations_spec {cf : checker_flags} (Σ : global_env_ext) mfix :
-  guard_obligations Σ mfix = guard_obligations_impl Σ mfix.
-Proof. reflexivity. Qed.
-
-Lemma guard_obligations_structural {cf : checker_flags} (hm : guard_mode = GuardStructural)
-  (Σ : global_env_ext) mfix :
-  guard_obligations Σ mfix = FixShape.fix_obligation_list Σ mfix.
-Proof. rewrite guard_obligations_spec. unfold guard_obligations_impl. now rewrite hm. Qed.
-
-Lemma guard_obligations_none {cf : checker_flags} (hm : guard_mode = GuardNone)
-  (Σ : global_env_ext) mfix :
-  guard_obligations Σ mfix = [].
-Proof. rewrite guard_obligations_spec. unfold guard_obligations_impl. now rewrite hm. Qed.
-
-End GuardChecking.
-
-(* Keep [simpl] from unfolding the guard and the obligations to the table in
-   some hypotheses and not others. *)
-Arguments guard : simpl never.
-Arguments guard_obligations : simpl never.
 
 Definition destInd (t : term) :=
   match t with
@@ -1037,8 +980,8 @@ Inductive cumulSpec0 {cf : checker_flags} {gc : GuardChecker}
     wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
     cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤s[Conv] u : A )
       (compare_sort Σ Conv) Γ mfix mfix' ->
-    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
-    All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
+    All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+    All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
     Σ ;;; Γ ⊢ tFix mfix idx ≤s[pb] tFix mfix' idx : decl.(dtype)
 
 | cumul_CoFix : forall mfix mfix' idx decl,
@@ -1513,8 +1456,8 @@ Section CumulSpec0IndAll.
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint (cumulP Conv) (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
+        All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+        All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
         P Γ pb (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* 16. cumul_CoFix *)
@@ -2106,8 +2049,8 @@ Section ConvSpec0IndAll.
         All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
         wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
         cumul_mfixpoint convP (compare_sort Σ Conv) Γ mfix mfix' ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix) ->
-        All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix') ->
+        All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ->
+        All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix') ->
         P Γ (tFix mfix idx) (tFix mfix' idx) decl.(dtype)) ->
 
     (* 16. cumul_CoFix *)
@@ -2632,8 +2575,8 @@ Section CumulSpec0Rect.
             (Hwff : wf_fixpoint Σ mfix) (Hwff' : wf_fixpoint Σ mfix')
             (Hmfix : cumul_mfixpoint (fun Δ t u A => cumulS Δ Conv t u A)
                        (compare_sort Σ Conv) Γ mfix mfix')
-            (Hob : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix))
-            (Hob' : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) (guard_obligations Σ mfix')),
+            (Hob : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix))
+            (Hob' : All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix')),
         cumul_mfixpoint_dep Hmfix PConv ->
         P _ _ _ _ _ (@cumul_Fix cf gc typing Σ Γ pb mfix mfix' idx decl
                        Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff'

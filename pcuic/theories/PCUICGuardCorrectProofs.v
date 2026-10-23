@@ -5,13 +5,12 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICWeakeningEnv
      PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst PCUICGuardCorrectSpec
-     PCUICFixShapeSkeleton PCUICNamelessDef.
-Import PCUICCumulativitySpec.GuardCheckingInstance.
+     PCUICFixShapeSkeleton PCUICNamelessDef PCUICStructuralGuard.
 Import FixShape.
 
-(** * The properties of the guards of [PCUICGuardSpec.v]
+(** * The properties of the structural guard of [PCUICStructuralGuard.v]
 
-    The structural guard ([GuardStructural]) holds when the check
+    The structural guard holds when the check
     [fix_obligations_lk] succeeds on the nameless annotation skeleton of the
     block, the inductive blocks being looked up through their nameless
     skeletons.  The check reads the global environment only
@@ -23,9 +22,8 @@ Import FixShape.
     every block whose check on the annotations succeeds
     ([PCUICFixShapeSkeletonCheck.fix_obligations_skeleton]), so [type_Fix]
     accepts the blocks it accepted when the guard was that check
-    ([fix_guard_premises] there).  The unguarded mode ([GuardNone]) accepts
-    every block with no obligations, so every law holds there trivially; the
-    laws for the selected guard are proved by case on [guard_mode]. *)
+    ([fix_guard_premises] there).  The laws are assembled into
+    [GuardCheckerCorrect] in [PCUICStructuralGuardCorrect.v]. *)
 
 Set Default Goal Selector "!".
 
@@ -167,13 +165,9 @@ Qed.
 
 (** ** The guard does not read the local context *)
 
-Lemma guard_local_context {cf : checker_flags} b Σ Γ Γ' mfix :
-  guard b Σ Γ mfix -> guard b Σ Γ' mfix.
-Proof.
-  destruct guard_mode eqn:hm.
-  - rw !(guard_structural hm). exact id.
-  - intros _. exact (guard_none hm _ _ _ _).
-Qed.
+Lemma guard_local_context b Σ Γ Γ' mfix :
+  @guard structural_guard_checker b Σ Γ mfix -> @guard structural_guard_checker b Σ Γ' mfix.
+Proof. rw !structural_guard_spec. exact id. Qed.
 
 (** ** The skeleton check *)
 
@@ -272,12 +266,13 @@ Proof. intro h. cbn in h. depind h; eauto. Qed.
 (** ** The structural guard *)
 
 Section StructuralLaws.
-Context {cf : checker_flags} (hm : guard_mode = GuardStructural).
+Context {cf : checker_flags}.
+#[local] Existing Instance structural_guard_checker.
 
 Lemma structural_guard_extends b (Σ Σ' : global_env_ext) Γ mfix :
   lookup_agree Σ.1 Σ'.1 -> guard b Σ Γ mfix -> guard b Σ' Γ mfix.
 Proof.
-  intros hag h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  intros hag h. apply structural_guard_spec in h; apply structural_guard_spec.
   destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
   eapply skeleton_accepted_lookups; [eassumption|].
   apply answers_alike_skeleton, answers_alike_agree. assumption.
@@ -286,7 +281,7 @@ Qed.
 Lemma structural_guard_complete b (Σ : global_env_ext) kn md Γ mfix :
   declared_minductive Σ kn md -> guard b (arities_env Σ kn md) Γ mfix -> guard b Σ Γ mfix.
 Proof.
-  intros _ h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  intros _ h. apply structural_guard_spec in h; apply structural_guard_spec.
   destruct b; cbn [GuardDef.structural_guard fst] in *; try discriminate.
   eapply skeleton_accepted_lookups; [eassumption|].
   apply answers_alike_skeleton, answers_alike_arities.
@@ -300,7 +295,7 @@ Lemma structural_term_reannotation b Σ Γ mfix out :
   map skeleton_def mfix = map skeleton_def out ->
   guard b Σ Γ mfix -> guard b Σ Γ out.
 Proof.
-  intros e h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  intros e h. apply structural_guard_spec in h; apply structural_guard_spec.
   destruct b; cbn [GuardDef.structural_guard] in *; [|exact h].
   rw /skeleton_accepted map_guard_skeleton -e -map_guard_skeleton. exact h.
 Qed.
@@ -309,7 +304,7 @@ Lemma structural_environment_reannotation b (Σ Σ' : global_env_ext) Γ mfix :
   guard_annotation_lookup_agreement Σ.1 Σ'.1 ->
   guard b Σ Γ mfix -> guard b Σ' Γ mfix.
 Proof.
-  intros hag h. apply (guard_structural hm) in h; apply (guard_structural hm).
+  intros hag h. apply structural_guard_spec in h; apply structural_guard_spec.
   destruct b; cbn [GuardDef.structural_guard] in *; [|exact h].
   eapply skeleton_accepted_lookups; [exact h|]. intros kn m hl _.
   destruct (hag _ _ hl) as [decl' [hl' he]]. destruct decl' as [c|m']; [discriminate|].
@@ -328,7 +323,7 @@ Lemma typed_obligations_real (Σ : global_env_ext) Γ mfix {P : fix_obligation -
   All P (guard_obligations Σ mfix) ->
   ∑ obs, fix_obligations Σ.1 mfix = Some obs.
 Proof.
-  intros hP h. rw (guard_obligations_structural hm) in h.
+  intros hP h. rw structural_obligations_spec in h.
   destruct (fix_obligations Σ.1 mfix) as [obs|] eqn:e; [now exists obs|exfalso].
   rw /fix_obligation_list e in h.
   inversion h as [|? ? p]. exact (typing_annotation_mismatch (hP _ p)).
@@ -341,54 +336,12 @@ Lemma structural_obligations_lookups (Σ Σ' : global_env_ext) Γ mfix :
   answers_alike Σ.1 Σ'.1 lookup_ind -> guard Fix Σ Γ mfix ->
   guard_obligations Σ' mfix = guard_obligations Σ mfix.
 Proof.
-  intros hag h. apply (guard_structural hm) in h. cbn [GuardDef.structural_guard] in h.
-  rw !(guard_obligations_structural hm) /fix_obligation_list (fix_obligations_lookups _ _ _ h hag) //.
+  intros hag h. apply structural_guard_spec in h. cbn [GuardDef.structural_guard] in h.
+  rw !structural_obligations_spec /fix_obligation_list (fix_obligations_lookups _ _ _ h hag) //.
 Qed.
 
 (** The structural guard rejects every block of cofixpoints. *)
 Lemma structural_cofix_guard_false Σ Γ mfix : cofix_guard Σ Γ mfix -> False.
-Proof. intros h. apply (guard_structural hm) in h. discriminate h. Qed.
+Proof. intros h. apply structural_guard_spec in h. discriminate h. Qed.
 
 End StructuralLaws.
-
-(** Closes a law at [GuardNone]: every guard holds, there are no obligations. *)
-Ltac none_law hm :=
-  intros; repeat match goal with |- context [guard_obligations ?Σ ?mfix] =>
-    rw (guard_obligations_none hm Σ mfix) end;
-  first [exact (guard_none hm _ _ _ _) | reflexivity | constructor].
-
-(** ** The laws, by case on the selected guard *)
-
-Lemma checking_guard_extends {cf : checker_flags} b (Σ Σ' : global_env_ext) Γ mfix :
-  lookup_agree Σ.1 Σ'.1 -> guard b Σ Γ mfix -> guard b Σ' Γ mfix.
-Proof.
-  destruct guard_mode eqn:hm; [exact (structural_guard_extends hm b Σ Σ' Γ mfix)|none_law hm].
-Qed.
-
-Lemma checking_guard_complete {cf : checker_flags} b (Σ : global_env_ext) kn md Γ mfix :
-  declared_minductive Σ kn md -> guard b (arities_env Σ kn md) Γ mfix -> guard b Σ Γ mfix.
-Proof.
-  destruct guard_mode eqn:hm; [exact (structural_guard_complete hm b Σ kn md Γ mfix)|none_law hm].
-Qed.
-
-Lemma checking_obligations_lookups {cf : checker_flags} (Σ Σ' : global_env_ext) Γ mfix :
-  answers_alike Σ.1 Σ'.1 lookup_ind -> guard Fix Σ Γ mfix ->
-  guard_obligations Σ' mfix = guard_obligations Σ mfix.
-Proof.
-  destruct guard_mode eqn:hm; [exact (structural_obligations_lookups hm Σ Σ' Γ mfix)|none_law hm].
-Qed.
-
-(** The annotation laws of [PCUICGuardCondition.GuardCheckerCorrect]. *)
-Lemma guard_term_reannotation_holds {cf : checker_flags} b Σ Γ mfix out :
-  map skeleton_def mfix = map skeleton_def out ->
-  guard b Σ Γ mfix -> guard b Σ Γ out.
-Proof.
-  destruct guard_mode eqn:hm; [exact (structural_term_reannotation hm b Σ Γ mfix out)|none_law hm].
-Qed.
-
-Lemma guard_environment_reannotation_holds {cf : checker_flags} b (Σ Σ' : global_env_ext) Γ mfix :
-  guard_annotation_lookup_agreement Σ.1 Σ'.1 ->
-  guard b Σ Γ mfix -> guard b Σ' Γ mfix.
-Proof.
-  destruct guard_mode eqn:hm; [exact (structural_environment_reannotation hm b Σ Σ' Γ mfix)|none_law hm].
-Qed.
