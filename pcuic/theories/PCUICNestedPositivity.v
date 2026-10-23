@@ -3,15 +3,17 @@
 
     This is a declarative extension, not a replacement for [positive_cstr]
     in the typing rules. A nesting step inspects a previously declared,
-    single-body container. It abstracts its recursive head BEFORE substituting
-    the actual parameters, just as [kernel/indtypes.ml] does. This distinction
+    single-body, non-indexed container. It abstracts its recursive head BEFORE
+    substituting the actual parameters, just as [kernel/indtypes.ml] does. This distinction
     is essential for [list (list I)]: the list introduced by a parameter must
     not be confused with a recursive reference in list's own constructors.
 
     A fresh named head represents Rocq's temporary local inductive variable.
     Uniform recursive parameters are checked and removed by abstraction;
-    every remaining argument (non-uniform parameters and indices) must be
-    free of the block being defined. No variance oracle or axiom is used.
+    every remaining argument (a non-uniform parameter) must be
+    free of the block being defined. Indexed families, including equality,
+    are deliberately excluded even where Rocq accepts them.
+    No variance oracle or axiom is used.
     As with the existing judgment, uses are intended in a well-formed prefix
     environment, with separately checked constructor typing. *)
 From MetaRocq.Utils Require Import utils.
@@ -89,7 +91,9 @@ Inductive nested_positive_argument (Σ : global_env_ext) (kn : kername)
     nested_positive_argument Σ kn md heads Γ (tInd ind u args)
 | npa_nested heads Γ ind u args container body nrec marker :
     declared_inductive Σ ind container body ->
-    container.(ind_bodies) = [body] -> ind.(inductive_ind) = 0 ->
+    container.(ind_bodies) = [body] ->
+    body.(ind_indices) = [] ->
+    ind.(inductive_ind) = 0 ->
     ind.(inductive_mind) <> kn ->
     container.(ind_npars) = context_assumptions container.(ind_params) ->
     nrec <= container.(ind_npars) ->
