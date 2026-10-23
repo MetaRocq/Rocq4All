@@ -1564,6 +1564,15 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     Definition nested_constructor_instance u (parameters : list term) abstracted :=
       subst (List.rev parameters) 0 (subst_instance u abstracted).
 
+    (** Index domains and local definitions are inspected after parameter
+        instantiation. They may depend on data parameters, but not on the
+        recursive block: this admits indexed proof containers such as [All]
+        while excluding equality at the recursive type. *)
+    Definition nested_indices_nonrecursive kn u parameter_context parameters body :=
+      test_context (no_ind_occ kn)
+        (subst_context (List.rev parameters) 0
+          (subst_instance u (expand_lets_ctx parameter_context body.(ind_indices)))).
+
     (** Markers are not declarations: their heads stand for recursive positions
         of containers currently being inspected. They carry no actual parameters,
         since those were removed by [anc_recursive]. *)
@@ -1595,7 +1604,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
     | npa_nested heads Γ ind u args container body nrec :
         declared_inductive Σ ind container body ->
         container.(ind_bodies) = [body] ->
-        body.(ind_indices) = [] ->
+        nested_indices_nonrecursive kn u container.(ind_params) (firstn container.(ind_npars) args) body ->
         ind.(inductive_ind) = 0 ->
         ind.(inductive_mind) <> kn ->
         container.(ind_npars) = context_assumptions container.(ind_params) ->
@@ -2172,7 +2181,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
           heads Γ na s b A B T rest |
           heads Γ t reduct reduced rest |
           heads Γ ind u args active absent |
-          heads Γ ind u args container body nrec declared single unindexed zero foreign
+          heads Γ ind u args container body nrec declared single independent zero foreign
             parameters prefix count absent closed constructors].
         + now apply npa_closed.
         + eapply npa_recursive; eassumption.

@@ -3,16 +3,18 @@
 
     The shared environment-typing condition admits container nesting.
     A nesting step inspects a previously declared,
-    single-body, non-indexed container. It abstracts its recursive head BEFORE
-    substituting the actual parameters, just as [kernel/indtypes.ml] does. This distinction
+    single-body container whose instantiated index types are nonrecursive.
+    It abstracts its recursive head BEFORE substituting the actual parameters,
+    just as [kernel/indtypes.ml] does. This distinction
     is essential for [list (list I)]: the list introduced by a parameter must
     not be confused with a recursive reference in list's own constructors.
 
     A fresh named head represents Rocq's temporary local inductive variable.
     Uniform recursive parameters are checked and removed by abstraction;
-    every remaining argument (a non-uniform parameter) must be
-    free of the block being defined. Indexed families, including equality,
-    are deliberately excluded even where Rocq accepts them.
+    every remaining argument (a non-uniform parameter or index) must be
+    free of the block being defined. Index types and index definitions must
+    also be free of that block after parameter instantiation. This permits
+    indexed proof containers while excluding equality at the recursive type.
     No variance oracle or axiom is used.
     As with the existing judgment, uses are intended in a well-formed prefix
     environment, with separately checked constructor typing. *)
@@ -57,7 +59,7 @@ Proof.
       heads Γ na s b A B T rest |
       heads Γ t reduct reduced rest |
       heads Γ ind u args active absent |
-      heads Γ ind u args container body nrec declared single unindexed zero foreign
+      heads Γ ind u args container body nrec declared single independent zero foreign
         parameters prefix count absent closed constructors].
     + now apply npa_closed.
     + destruct current as [name lookup].

@@ -112,13 +112,14 @@ Proof.
     end.
 Qed.
 
-(** With no active temporary heads, an indexed family cannot provide a
-    nesting step for an application which mentions the recursive block. *)
-Lemma reject_indexed_nesting (Σ : global_env_ext) kn md Γ ind u args
+(** An index telescope that depends on the recursive block cannot provide
+    a nesting step, even when the actual index values are block-free. *)
+Lemma reject_recursive_index_types (Σ : global_env_ext) kn md Γ ind u args
   (foreign : ind.(inductive_mind) <> kn)
   (occurs : no_block_occ kn Γ (tInd ind u args) = false)
-  (indexed : forall container body,
-     declared_inductive Σ ind container body -> body.(ind_indices) <> []) :
+  (recursive_indices : forall container body,
+     declared_inductive Σ ind container body ->
+     nested_indices_nonrecursive kn u container.(ind_params) (firstn container.(ind_npars) args) body = false) :
   nested_positive_cstr_arg Σ kn md Γ (tInd ind u args) -> False.
 Proof.
   intro h. unfold nested_positive_cstr_arg in h.
@@ -135,7 +136,12 @@ Proof.
       apply nested_inductive_reduction_rigid in h; subst; auto
     end.
   - contradiction.
-  - eapply indexed; eassumption.
+  - match goal with
+    | declared : declared_inductive _ _ _ _,
+      independent : is_true (nested_indices_nonrecursive _ _ _ _ _) |- _ =>
+        pose proof (recursive_indices _ _ declared) as bad;
+        rewrite bad in independent; discriminate
+    end.
 Qed.
 
 Section Examples.
@@ -233,8 +239,8 @@ Proof.
   cbn [nested_constructor_instance]. apply npc_conclusion. constructor.
 Qed.
 
-(** The no-indices restriction belongs only to the nesting container. An
-    ordinary recursive use of an indexed inductive retains the old rule. *)
+(** Index-domain independence restricts only nesting containers. An ordinary
+    recursive use of an indexed inductive retains the old rule. *)
 Definition ordinary_indexed_body : one_inductive_body :=
   {| ind_name := "indexed_self";
      ind_indices := [vass nested_test_name Sort.type1 (tSort Sort.type0)];
@@ -279,18 +285,25 @@ Example reject_recursive_index :
 Proof. intro h. inversion h. vm_compute in *. discriminate. Qed.
 
 Example reject_equality_nesting
-  (indexed_eq : forall container body,
+  (eq_signature : forall container body,
     declared_inductive Σ (nested_test_ind "eq") container body ->
-    body.(ind_indices) <> []) :
+    exists nx nA ny sx sA sy s,
+      container.(ind_npars) = 2 /\
+      container.(ind_params) = [vass nx sx (tRel 0); vass nA sA (tSort s)] /\
+      body.(ind_indices) = [vass ny sy (tRel 1)]) :
   nested_positive_cstr_arg Σ (nested_test_kn "rose") nested_test_outer
     [vass nested_test_name Sort.type0 nested_test_self;
      vass nested_test_name Sort.type0 nested_test_self]
     (tInd (nested_test_ind "eq") [] [nested_test_self; tRel 1; tRel 0]) -> False.
 Proof.
-  apply reject_indexed_nesting.
+  apply reject_recursive_index_types.
   - discriminate.
   - vm_compute. reflexivity.
-  - exact indexed_eq.
+  - intros container body declared.
+    destruct (eq_signature _ _ declared) as
+      (nx & nA & ny & sx & sA & sy & s & parameters & context & indices).
+    unfold nested_indices_nonrecursive. rewrite parameters context indices.
+    vm_compute. reflexivity.
 Qed.
 
 End Examples.
