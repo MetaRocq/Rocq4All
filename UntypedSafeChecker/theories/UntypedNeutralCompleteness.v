@@ -28,7 +28,7 @@ From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp PCUICContextConversionT
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionFoundations TemplateConversionSimulations TemplateConversionAgreements
-  PCUICConversionCongruence PartialFixpoint PartialFixpointGraph.
+  PCUICConversionCongruence PartialFixpoint PartialFixpointGraph TemplateElaborationCompleteness.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
   UntypedConversionSoundness UntypedConversionStepSoundness UntypedCaseAssembly UntypedLocalSoundness
   UntypedNeutralSoundness UntypedCompleteness UntypedCompletenessSteps
@@ -432,6 +432,113 @@ Proof.
     (cumul_Refl _ _ _ _ _ _ (C.deep_normal_soundness Σ _ _ _ _ _ _ lifted))).
   exists n, nA. split; [exact certa|].
   rewrite <- (nf_size_rename (lift_renaming #|Δ| 0) n). exact (normal_form_eqb_size _ _ _ agree).
+Qed.
+
+(** Strengthening at the top of the context. *)
+Lemma conversion_strengthening0 Γ Δ a b A s T :
+  wf_local Σ (Γ ,,, Δ) -> typing Σ Γ a A -> typing Σ Γ b A -> typing Σ Γ A (tSort s) ->
+  cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| a) (lift0 #|Δ| b) T ->
+  cumulSpec0 typing Σ Γ Conv a b A.
+Proof.
+  intros wfExtended typeda typedb sorted lifted.
+  exact (conversion_strengthening Γ Δ [] a b A s T wfExtended typeda typedb sorted lifted).
+Qed.
+
+Lemma isApp_lift n k Z : isApp (lift n k Z) = isApp Z.
+Proof. destruct Z; reflexivity. Qed.
+
+(** The shapes a weak head normal form can take. *)
+Definition whnf_shape (t : term) : bool :=
+  match t with
+  | tRel _ | tConst _ _ | tApp _ _ _ _ _ _ _ | tCase _ _ _ _ | tProj _ _ _ _ _ | tFix _ _
+  | tSort _ | tProd _ _ _ _ _ | tLambda _ _ _ _ _ _ | tInd _ _ _ | tConstruct _ _ _ _ | tCoFix _ _ => true
+  | _ => false
+  end.
+
+Lemma whnf_head_shape Γ W bargs :
+  isApp W = false -> C.whnf Σ Γ (mkApps W bargs) -> whnf_shape W = true.
+Proof.
+  intros nonapp normal. apply whnf_spine_head in normal. unfold C.whnf in normal.
+  depelim normal; try reflexivity.
+  - apply whne_shape in normal. destruct W; try discriminate normal; reflexivity.
+  - destruct args as [|a args] using rev_ind; [reflexivity|].
+    rewrite mkApps_snoc in nonapp. discriminate nonapp.
+Qed.
+
+(** The scrutinee of a neutral projection has a smaller certificate. *)
+Lemma neutral_proj_certificate j (cert : C.certified_derivation Σ j) :
+  forall Γ p u params s c n T S, j = C.nj_neutral Γ (tProj p u params s c) n T S ->
+  ∑ nc Tc Sc, C.deep_neutral Σ Γ c nc Tc Sc × nf_size nc < nf_size n.
+Proof.
+  induction cert; intros Γ0 p0 u0 params0 s0 c0' n0 T0 S0 shape; try discriminate shape.
+  - injection shape as <- <- <- <- <- <- <- <- <-.
+    exists nc, (tInd p.(proj_ind) u' args), src. split; [exact cert4|cbn [nf_size]; lia].
+  - injection shape as _ split _ _ _. refute_fix_spine.
+  - injection shape as <- -> <- <- <-. exact (IHcert1 _ _ _ _ _ _ _ _ _ eq_refl).
+Qed.
+
+(** ** The argument walk of two application spines *)
+
+(** The arguments are compared left to right once the heads are known to be
+    convertible; each positive answer makes the next pair of heads convertible. *)
+Lemma spine_walk bound (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child) Γ Δ
+  (wfExtended : wf_local Σ (Γ ,,, Δ)) :
+  forall args bargs Z W TZ TW,
+  typing Σ Γ (mkApps Z args) TZ -> typing Σ Γ (mkApps W bargs) TW ->
+  All (spine_certificate (Γ ,,, Δ) bound) (map (map_annot_k (lift #|Δ|) 0) args) ->
+  #|args| = #|bargs| ->
+  (∑ T, cumulSpec0 typing Σ Γ Conv Z W T) ->
+  exists answer,
+    exec (Untyped.all_conv (trans_local Γ) (map (fun a => trans a.(aa_arg)) args)
+      (map (fun a => trans a.(aa_arg)) bargs)) (Some answer) /\
+    (All2 (fun a b => ∑ A, cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| a.(aa_arg)) (lift0 #|Δ| b.(aa_arg)) A)
+      args bargs -> answer = true).
+Proof.
+  intros args. induction args as [|a args IH]; intros bargs Z W TZ TW typedZ typedW certs len heads.
+  - destruct bargs; [|discriminate len].
+    exists true. split; [constructor|reflexivity].
+  - destruct bargs as [|b bargs]; [discriminate len|]. cbn [length] in len.
+    cbn [map] in certs. depelim certs. rename certs into certsRest.
+    match goal with h : spine_certificate _ _ _ |- _ => rename h into certa end.
+    destruct certa as (A0 & nA0 & s0 & m & certLifted & lt).
+    cbn [mkApps] in typedZ, typedW.
+    destruct (typing_spine_head _ _ _ _ typedZ) as [T1 typedApp].
+    destruct (typing_spine_head _ _ _ _ typedW) as [T2 typedApp'].
+    unfold mkApp in typedApp, typedApp'.
+    destruct (inversion_App_parts typedApp) as (hj & hB & hZ & ha).
+    destruct (inversion_App_parts typedApp') as (hj' & hB' & hW & hb).
+    pose proof (sortedA := conv_boundary_vass_typ hj).
+    pose proof (sortedA' := conv_boundary_vass_typ hj').
+    destruct heads as [T headsConv].
+    pose proof (headsProd := conversion_retype wfΣ headsConv hZ).
+    destruct (cumul_typing wfΣ _ _ _ _ _ headsProd) as [_ hW'].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) hZ) as [r sortedProd].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) hW) as [r' sortedProd'].
+    pose proof (products := ComputationalSoundness.typing_types_comparison wfΣ hW' hW sortedProd).
+    destruct (property1_product_injective hInj _ _ _ _ _ _ _ _ _ _ _ _ _ _ sortedProd sortedProd' products)
+      as (_ & _ & _ & _ & _ & domains & _).
+    cbn [aa_arg map_annot_k] in certLifted.
+    destruct (certificate_strengthening _ _ _ _ _ _ _ _ _ wfExtended ha sortedA certLifted) as (m' & nA & certa & size).
+    assert (smaller : task_size (utask_values Γ a.(aa_arg) b.(aa_arg) _ b.(aa_dom) _ b.(aa_sdom) m' nA certa) < bound).
+    { cbn [task_size]. lia. }
+    destruct (ih _ smaller ha hb sortedA sortedA' (inl (_; domains))) as [answer [graphC correct]].
+    destruct answer.
+    + destruct (proj1 correct eq_refl) as [argsConv].
+      pose proof (newHeads := reconstructed_application_conversion wfΣ hInj headsProd argsConv hW).
+      destruct (IH bargs _ _ _ _ typedZ typedW certsRest ltac:(lia) (_; newHeads)) as [answer [graphRest correctRest]].
+      exists answer. split.
+      * cbn [map Untyped.all_conv]. unfold Untyped.and_then.
+        exact (graph_bind _ _ _ _ (exec_conv _ _ _ _ graphC) graphRest).
+      * intro agree. depelim agree. apply correctRest. assumption.
+    + exists false. split.
+      * cbn [map Untyped.all_conv]. unfold Untyped.and_then.
+        exact (graph_bind _ _ _ _ (exec_conv _ _ _ _ graphC) (returns_ret _)).
+      * intro agree. depelim agree.
+        match goal with h : ∑ _, cumulSpec0 _ _ _ _ _ _ _ |- _ => destruct h as [A1 convLifted] end.
+        destruct (cumul_typing wfΣ _ _ _ _ _ domains) as [_ hA'].
+        pose proof (hbA := type_Cumul _ _ _ _ _ _ hb sortedA (cumul_Sym _ _ _ _ _ _ _ domains)).
+        pose proof (unlifted := conversion_strengthening0 _ _ _ _ _ _ _ wfExtended ha hbA sortedA convLifted).
+        exact (proj2 correct (sq unlifted)).
 Qed.
 
 End Neutral.
