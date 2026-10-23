@@ -709,6 +709,8 @@ Proof.
   - eapply cumul_cofix_proj; eauto with wk.
   - eapply cumul_delta; eauto with wk.
   - eapply cumul_proj; eauto with wk.
+  - eapply cumul_quot_lift; eauto with wk.
+  - eapply cumul_quot_ind; eauto with wk.
   - eapply cumul_PI; eauto with wk.
   - eapply cumul_η_fun; eauto with wk.
   - eapply cumul_η_record; eauto with wk.

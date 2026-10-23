@@ -138,6 +138,11 @@ Qed.
 (*  what the criterion for the annotation was meant to achieve.               *)
 (* ========================================================================= *)
 
+(** Lean's quotient reductions type both endpoints as premises. *)
+Lemma conv_boundary_quot {Γ t u A} :
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A -> conv_boundary Γ t u A.
+Proof using Type. intros ht hu. exact (ht, hu). Qed.
+
 Lemma conv_boundary_PI {Γ t u A} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A -> conv_boundary Γ t u A.
 Proof using Type. intros ht hu. exact (ht, hu). Qed.
