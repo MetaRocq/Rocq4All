@@ -637,4 +637,217 @@ Proof.
      discriminate (proj2 correct (sq unlifted)).
 Qed.
 
+(** ** Two case heads *)
+
+Lemma args_strengthen bound Γ Δ xs :
+  wf_local Σ (Γ ,,, Δ) ->
+  All (fun x => ∑ A, typing Σ Γ x A) xs ->
+  All (fun x => ∑ A nA s m, C.deep_normal Σ (Γ ,,, Δ) x m A nA s × nf_size m < bound) (map (lift0 #|Δ|) xs) ->
+  All (fun x => ∑ A nA s m, C.deep_normal Σ Γ x m A nA s × nf_size m < bound) xs.
+Proof.
+  intros wfExtended typed certs. apply All_map_inv in certs.
+  induction xs as [|x xs ih]; [constructor|].
+  depelim typed. depelim certs. constructor; [|exact (ih typed certs)].
+  destruct s as [A typedx]. destruct s0 as (T & nT & sT & m & cert & lt).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) typedx) as [sA sortedA].
+  destruct (certificate_strengthening wfΣ hInj hNorm hComparison Γ Δ x A sA m T nT sT wfExtended typedx sortedA cert)
+    as (m' & nA & cert' & sizes).
+  exists A, nA, sA, m'. split; [exact cert'|lia].
+Qed.
+
+Lemma case_heads_complete bound (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child)
+  Γ Δ (wfExtended : wf_local Σ (Γ ,,, Δ)) ci p c brs Y TX TY :
+  typing Σ Γ (tCase ci p c brs) TX -> typing Σ Γ Y TY -> C.whnf Σ Γ Y ->
+  case_certs (Γ ,,, Δ) bound ci (lift_predicate #|Δ| p) (lift0 #|Δ| c) (map (lift_branch #|Δ|) brs) ->
+  exists answer,
+    exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans (tCase ci p c brs)) (trans Y)) (Some answer) /\
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (tCase ci (lift_predicate #|Δ| p) (lift0 #|Δ| c) (map (lift_branch #|Δ|) brs))
+       (lift0 #|Δ| Y) -> answer = true).
+Proof.
+  intros typedX typedY normalY certs.
+  pose proof (plainY := whnf_trans_plain _ _ normalY).
+  unfold Untyped.neutral_step. destruct (template_partial_shortcut _ _); cbv beta iota.
+  { exists true. split; [apply returns_ret|reflexivity]. }
+  change (trans (tCase ci p c brs)) with (T.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)).
+  destruct (trans Y) eqn:eY; cbv beta iota.
+  all: try (cbn in plainY; discriminate plainY).
+  all: try (exists false; split; [unfold Untyped.pure; apply returns_ret|];
+    intro agree; destruct (declarative_neutral_case_left agree) as (pA & cA & brsA & typs & indices & md0 & id0 & e & _);
+    destruct (lift_case_inv _ _ _ _ _ _ e) as (pB & cB & brsB & -> & _); cbn in eY; discriminate eY).
+  match type of eY with _ = T.tCase ?a ?b ?c ?d => rename a into ci'; rename b into pY; rename c into cY; rename d into brsY end.
+  destruct (trans_case_inv _ _ _ _ _ eY) as (p1 & c1 & brs1 & -> & -> & -> & ->).
+  destruct (eqb_spec ci ci') as [<-|neq]; cbv beta iota.
+  2:{ exists false. split; [unfold Untyped.pure; apply returns_ret|].
+      intro agree. destruct (declarative_neutral_case_left agree) as (pA & cA & brsA & typs & indices & md0 & id0 & e & _).
+      rewrite lift_tCase in e. injection e as e _ _ _. exact (False_ind _ (neq (eq_sym e))). }
+  (* typing of both cases *)
+  destruct (inversion_tCase (wfΣ := wfΣ) typedX) as (md & id & indL & ps & declared & hret & hc & side & hbr & hcase).
+  destruct (inversion_tCase (wfΣ := wfΣ) typedY) as (md' & id' & indR & ps' & declared' & hret' & hc' & side' & hbr' & hcase').
+  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+    (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+  pose proof side as side0. destruct side0 as [_ wfpred consistent wfpctx cache _ _ ind_inst _ _ indicesEq sortEq].
+  pose proof side' as side0'. destruct side0' as [_ wfpred' consistent' wfpctx' cache' _ _ ind_inst' _ _ indicesEq' sortEq'].
+  subst indL indR ps ps'.
+  pose proof (hwΓ := typing_wf_local typedX).
+  pose proof (look := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
+  destruct (template_inductive_translated _ _ ci.(ci_ind) md id translated look (proj2 declared))
+    as [rmd' [rid' [[block one] found']]].
+  (* the certificates *)
+  destruct certs as [cmd cid cdeclared cargs cscrut cret cbrs].
+  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) cdeclared)
+    (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [e1 e2]. subst cmd cid.
+  cbn [lift_predicate map_predicate_k pparams pindices preturn psort puinst pcontext] in cargs, cret.
+  rewrite <- map_app in cargs.
+  pose proof (certsArgs := args_strengthen bound Γ Δ _ wfExtended (ctx_inst_typed _ _ _ ind_inst) cargs).
+  destruct cscrut as (Tc & nTc & sTc & mc & certcL & ltc).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc) as [sc sortedC].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [sc' sortedC'].
+  destruct (certificate_strengthening wfΣ hInj hNorm hComparison Γ Δ c _ sc mc Tc nTc sTc wfExtended hc sortedC certcL)
+    as (mc' & nAc & certC & sizesC).
+  destruct cret as (nret & certRetL & ltRet).
+  rewrite <- (lift_case_predicate_context #|Δ| declared wfpred) in certRetL.
+  rewrite Nat.add_0_r, <- (case_predicate_context_length (ci := ci) wfpred) in certRetL.
+  pose proof (wfLift := weakening_wf_local (wfΣ := wfΣ) wfpctx wfExtended).
+  destruct (type_certificate_strengthening_ctx Γ Δ _ _ _ _ _ wfLift hret certRetL) as (mret & nAret & certRet & sizesRet).
+  (* the step *)
+  unfold Untyped.case_step. rewrite found'.
+  rewrite (template_predicate_context_source wfΣ declared side block one).
+  cbn [Ast.pparams Ast.pinvert Ast.puinst Ast.pcontext Ast.preturn template_erased_predicate].
+  rewrite template_constraint_instance_eqb.
+  (* agreement, when it holds *)
+  assert (agreeInv : declarative_neutral_agree Σ (Γ ,,, Δ)
+      (tCase ci (lift_predicate #|Δ| p) (lift0 #|Δ| c) (map (lift_branch #|Δ|) brs)) (lift0 #|Δ| (tCase ci p1 c1 brs1)) ->
+    cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p1.(puinst) ×
+    All2 (fun x y => ∑ A, cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| x) (lift0 #|Δ| y) A)
+      (p.(pparams) ++ p.(pindices)) (p1.(pparams) ++ p1.(pindices)) ×
+    (∑ A, cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| c) (lift0 #|Δ| c1) A) ×
+    eq_context_upto_names p.(pcontext) p1.(pcontext) ×
+    compare_sort Σ Conv p.(psort) p1.(psort) ×
+    cumulSpec0 typing Σ (Γ ,,, Δ ,,, lift_context #|Δ| 0 (case_predicate_context ci.(ci_ind) md id p)) Conv
+      (lift #|Δ| #|case_predicate_context ci.(ci_ind) md id p| p.(preturn))
+      (lift #|Δ| #|case_predicate_context ci.(ci_ind) md id p| p1.(preturn)) (tSort p.(psort)) ×
+    (∑ typs, cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) (Γ ,,, Δ) (lift_predicate #|Δ| p)
+      (map (lift_branch #|Δ|) brs) (map (lift_branch #|Δ|) brs1) typs)).
+  { intro agree.
+    destruct (declarative_neutral_case_left agree) as (pA & cA & brsA & typs & indices & md0 & id0 & e & _ & esort & cpred & convC & cbranches).
+    rewrite lift_tCase in e. inversion e. subst pA cA brsA.
+    destruct cpred as [walk [inst [names ret]]].
+    cbn [lift_predicate map_predicate_k pparams pindices preturn psort puinst pcontext] in walk, inst, names, ret, esort, cbranches.
+    rewrite <- !map_app in walk.
+    rewrite (lift_inst_case_predicate_context #|Δ| declared wfpred cache) in ret.
+    rewrite <- (case_predicate_context_eq cache) in ret.
+    rewrite !Nat.add_0_r in ret.
+    pose proof (lenCtx := All2_length names). rewrite <- lenCtx in ret.
+    rewrite <- (case_predicate_context_length (ci := ci) wfpred) in ret.
+    repeat split.
+    - exact inst.
+    - exact (All2_map_inv (cumul_ctx_inst_pairs _ _ _ _ _ walk)).
+    - eexists. exact convC.
+    - exact names.
+    - exact esort.
+    - exact ret.
+    - exists typs. exact cbranches. }
+  (* the universe instance *)
+  destruct (normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p1.(puinst))) eqn:eInst.
+  2:{ rewrite and_then_false. exists false. split; [unfold Untyped.pure; apply returns_ret|].
+      intro agree. destruct (agreeInv agree) as [inst _]. exfalso.
+      pose proof (accepted := instance_complete _ _ inst). rewrite template_constraint_instance_eqb in accepted.
+      injection accepted as accepted. rewrite accepted in eInst. discriminate eInst. }
+  rewrite and_then_true.
+  pose proof (instance := template_constraint_instance_accepts _ _ ltac:(rewrite template_constraint_instance_eqb, eInst; reflexivity)).
+  (* parameters and indices *)
+  pose proof (walkR := ctx_inst_instances (wfΣ := wfΣ) look consistent' consistent
+    (cmp_instance_sym _ _ instance) hwΓ (conv_boundary_ind_telescope_decl (wfΣ := wfΣ) declared) ind_inst').
+  destruct (conv_boundary_ind_telescope (wfΣ := wfΣ) hwΓ declared consistent) as [hw _].
+  assert (hw' : wf_local Σ (Γ ,,, [] ,,, List.rev (List.rev (ind_telescope md id p.(puinst)))))
+    by (rewrite List.rev_involutive; exact hw).
+  destruct (telescope_walk bound ih Γ Δ wfExtended (List.rev (ind_telescope md id p.(puinst))) [] [] [] _ _ hw'
+    (conv_subslet2_nil Γ) ltac:(rewrite subst_telescope_empty; exact ind_inst)
+    ltac:(rewrite subst_telescope_empty; exact walkR) certsArgs) as [answerW [execW completeW]].
+  pose proof (execW' := execW). rewrite !map_app in execW'.
+  assert (lenParams : #|map trans p.(pparams)| = #|map trans p1.(pparams)|).
+  { rewrite !length_map, (proj1 wfpred), (proj1 wfpred'). reflexivity. }
+  destruct (exec_all_conv_app _ _ _ _ _ _ lenParams execW') as [a [execP [restP shortP]]].
+  destruct a.
+  2:{ exists false. split.
+      { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota. unfold Untyped.pure. apply returns_ret. }
+      intro agree. destruct (agreeInv agree) as [_ [pairs _]].
+      rewrite (completeW pairs) in shortP. discriminate (shortP eq_refl). }
+  pose proof (execI := restP eq_refl).
+  destruct answerW.
+  2:{ exists false. split.
+      { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota.
+        eapply graph_bind; [exact execI|]. cbv beta iota. unfold Untyped.pure. apply returns_ret. }
+      intro agree. destruct (agreeInv agree) as [_ [pairs _]]. discriminate (completeW pairs). }
+  pose proof (pairs := all_conv_sound _ _ _ execW).
+  destruct (untyped_telescope_walk wfΣ Γ (List.rev (ind_telescope md id p.(puinst))) [] [] [] _ _ hw'
+    (conv_subslet2_nil Γ) ltac:(rewrite subst_telescope_empty; exact ind_inst)
+    ltac:(rewrite subst_telescope_empty; exact walkR) pairs) as [walk].
+  rewrite subst_telescope_empty in walk.
+  (* the scrutinees *)
+  destruct (inductive_nodes_conversion wfΣ Γ _ _ _ _ _ _ _ instance pairs sortedC sortedC') as [types].
+  destruct (ih (utask_values Γ c c1 _ _ sc sc' mc' nAc certC) ltac:(cbn [task_size]; lia) hc hc' sortedC sortedC'
+    (inl (sc; types))) as [b [graphC correctC]].
+  destruct b.
+  2:{ exists false. split.
+      { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota.
+        eapply graph_bind; [exact execI|]. cbv beta iota.
+        eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbv beta iota. unfold Untyped.pure. apply returns_ret. }
+      intro agree. destruct (agreeInv agree) as [_ [_ [[A1 convC] _]]].
+      pose proof (hc1 := type_Cumul _ _ _ _ _ _ hc' sortedC (cumul_Sym typing Σ _ Conv _ _ _ types)).
+      pose proof (unlifted := conversion_strengthening0 wfΣ hInj hNorm hComparison Γ Δ c c1 _ sc _ wfExtended hc hc1 sortedC convC).
+      discriminate (proj2 correctC (sq unlifted)). }
+  destruct (proj1 correctC eq_refl) as [scrutinees].
+  (* the predicate contexts *)
+  destruct (Untyped.context_relevances (map decl_name p.(pcontext)) (map decl_name p1.(pcontext))) eqn:rel; cbv beta iota.
+  2:{ exists false. split.
+      { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota.
+        eapply graph_bind; [exact execI|]. cbv beta iota.
+        eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbv beta iota. unfold Untyped.pure. apply returns_ret. }
+      intro agree. destruct (agreeInv agree) as [_ [_ [_ [names _]]]].
+      rewrite (context_relevances_complete _ _ names) in rel. discriminate rel. }
+  (* the returns, in the left predicate context *)
+  pose proof (contexts := predicate_context_conversion_from_spines wfΣ declared wfpred wfpred' consistent consistent'
+    wfpctx wfpctx' cache cache' instance walk).
+  pose proof (hretL := context_conversion_typing (wfΣ := wfΣ) contexts wfpctx hret').
+  pose proof (sortP := type_Sort _ _ _ wfpctx (typing_wf_sort wfΣ hret)).
+  pose proof (sortP' := type_Sort _ _ _ wfpctx (typing_wf_sort wfΣ hretL)).
+  assert (ectx : trans_local (case_predicate_context ci.(ci_ind) md id p) ++ trans_local Γ
+    = trans_local (Γ ,,, case_predicate_context ci.(ci_ind) md id p)).
+  { unfold trans_local, app_context. symmetry. apply map_app. }
+  rewrite ectx.
+  destruct (ih (utask_values (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) p1.(preturn)
+    (tSort p.(psort)) (tSort p1.(psort)) (Sort.super p.(psort)) (Sort.super p1.(psort)) mret nAret certRet)
+    ltac:(cbn [task_size]; lia) hret hretL sortP sortP' (inr (_; _; (eq_refl, eq_refl)))) as [r [graphR correctR]].
+  destruct r.
+  2:{ exists false. split.
+      { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota.
+        eapply graph_bind; [exact execI|]. cbv beta iota.
+        eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbv beta iota.
+        eapply graph_bind; [exact (exec_conv _ _ _ _ graphR)|]. cbv beta iota. unfold Untyped.pure. apply returns_ret. }
+      intro agree. destruct (agreeInv agree) as [_ [_ [_ [_ [esort [ret _]]]]]].
+      pose proof (hretL' := type_Cumul _ _ _ _ _ _ hretL sortP
+        (cumul_Sort _ _ _ _ _ _ wfpctx (typing_wf_sort wfΣ hretL) (typing_wf_sort wfΣ hret) (compare_sort_sym' esort))).
+      pose proof (unlifted := conversion_strengthening wfΣ hInj hNorm hComparison Γ Δ _ _ _ _ _ _ wfLift hret hretL' sortP ret).
+      discriminate (proj2 correctR (sq unlifted)). }
+  destruct (proj1 correctR eq_refl) as [retConv].
+  destruct (cumul_typing wfΣ _ _ _ _ _ retConv) as [_ hretL0].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hret) as [rs sortedL].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hretL) as [rs' sortedR].
+  pose proof (sorts := property1_sort hInj _ Conv _ _ rs rs' rs ltac:(apply C.dn_whnf_sort) ltac:(apply C.dn_whnf_sort)
+    sortedL sortedR (ComputationalSoundness.typing_types_comparison wfΣ hretL0 hretL sortedL)).
+  (* the branches *)
+  destruct hbr as [wfbrs brsty]. destruct hbr' as [wfbrs' brsty'].
+  destruct (branches_walk bound ih Γ Δ wfExtended ci md id p p1 c c1 brs brs1 TX TY rmd' rid' declared typedX typedY sorts
+    block one side side' hret hret' instance walk retConv hwΓ 0 id.(ind_ctors) brs brs1 (fun i cd e => e) brsty brsty' wfbrs cbrs)
+    as [bAns [execB completeB]].
+  exists bAns. split.
+  { unfold Untyped.and_then. eapply graph_bind; [exact execP|]. cbv beta iota.
+    eapply graph_bind; [exact execI|]. cbv beta iota.
+    eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbv beta iota.
+    eapply graph_bind; [exact (exec_conv _ _ _ _ graphR)|]. cbv beta iota. exact execB. }
+  intro agree. destruct (agreeInv agree) as [_ [_ [_ [_ [_ [_ [typs cbranches]]]]]]].
+  exact (completeB _ cbranches).
+Qed.
+
 End Case.
