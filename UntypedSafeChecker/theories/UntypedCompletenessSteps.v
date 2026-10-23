@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICConversionBoundary PCUICWfUniverses.
 From MetaRocq.PCUIC.Syntax Require Import PCUICOnFreeVars.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalRenaming
   PCUICNormalComparisonInduction PCUICNormalSound PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts
@@ -34,7 +34,6 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.Guar
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 Local Abbreviation universes := (template_constraint_universes Σ).
 Local Abbreviation body := (Untyped.step declarations universes).
-Local Abbreviation csize c := (certified_derivation_size _ c).
 Local Abbreviation exec := (orec_returns body).
 
 (** ** Graphs of the checker's combinators *)
@@ -98,11 +97,10 @@ Qed.
 (** ** The weak head normal forms *)
 
 Record untyped_head_obligations := {
- obligation_head : forall Γ t u A A2 s s' n n' A' A'' nA nA' bound
+ obligation_head : forall Γ t u A A2 s s' n n' A' A'' nA nA'
    (certT : C.certified_derivation Σ (C.nj_normal_whnf Γ t n A' nA s))
    (certU : C.certified_derivation Σ (C.nj_normal_whnf Γ u n' A'' nA' s')),
-   csize certT < bound ->
-   (forall child, task_left child < bound -> @task_progress cf gc Σ declarations child) ->
+   (forall child, task_size child < nf_size n -> @task_progress cf gc Σ declarations child) ->
    typing Σ Γ t A -> typing Σ Γ u A2 -> typing Σ Γ A (tSort s) -> typing Σ Γ A2 (tSort s') ->
    cumulSpec0 typing Σ Γ Conv A A2 (tSort s) -> Sort.is_sprop s = false ->
    exists answer,
@@ -111,9 +109,9 @@ Record untyped_head_obligations := {
 
 (** ** The value step *)
 
-Theorem values_complete (ho : untyped_head_obligations) Γ t u A A' s s' n n' nA nA'
- (certL : C.deep_normal Σ Γ t n A nA s) (certR : C.deep_normal Σ Γ u n' A' nA' s')
- (earlier : forall child, task_lt child (utask_values Γ t u A A' s s' n n' nA nA' certL certR) ->
+Theorem values_complete (ho : untyped_head_obligations) Γ t u A A' s s' n nA
+ (certL : C.deep_normal Σ Γ t n A nA s)
+ (earlier : forall child, task_lt child (utask_values Γ t u A A' s s' n nA certL) ->
    @task_progress cf gc Σ declarations child)
  (left : typing Σ Γ t A) (right : typing Σ Γ u A') (sorted : typing Σ Γ A (tSort s))
  (sorted' : typing Σ Γ A' (tSort s')) (types : cumulSpec0 typing Σ Γ Conv A A' (tSort s)) :
@@ -121,10 +119,11 @@ Theorem values_complete (ho : untyped_head_obligations) Γ t u A A' s s' n n' nA
 Proof.
  destruct (cumul_typing wfΣ _ _ _ _ _ types) as [_ sortedA'].
  pose proof (rightA := type_Cumul _ _ _ _ _ _ right sorted (cumul_Sym _ _ _ _ _ _ _ types)).
- assert (leftIH : forall child, task_left child < csize certL ->
+ assert (leftIH : forall child, task_size child < nf_size n ->
    @task_progress cf gc Σ declarations child).
- { intros child lower. apply earlier. left. exact lower. }
+ { intros child lower. apply earlier. exact lower. }
  clear earlier.
+ destruct (@C.deep_type_normalization_in cf gc Σ hNorm Γ u A' s' right sorted') as [nA' [n' certR]].
  destruct (template_partial_shortcut (trans t) (trans u)) eqn:shortcut.
  { apply (progress_of_answer Γ t u A s true left rightA sorted); [|reflexivity].
    unfold Untyped.conv_step. rewrite shortcut. constructor. }
@@ -169,10 +168,7 @@ Proof.
    eapply graph_bind; [exact proofG|]. cbn [Untyped.pure].
    eapply graph_bind; [exact (graph_whnf _ _ _ whnfT)|].
    eapply graph_bind; [exact (graph_whnf _ _ _ whnfU)|]. rewrite shortcut'. constructor. }
- match type of leftIH with context [csize ?parent] =>
-   assert (smaller : csize certL3 < csize parent) end.
- { change (csize certL3 < S (csize certL1 + S (csize certL2_1 + csize certL2_2) + csize certL3)). lia. }
- destruct (ho.(obligation_head) Γ t' t'0 A A' s s' _ _ _ _ _ _ _ certL3 certR3 smaller leftIH left' right' sorted sorted' types sprop)
+ destruct (ho.(obligation_head) Γ t' t'0 A A' s s' _ _ _ _ _ _ certL3 certR3 leftIH left' right' sorted sorted' types sprop)
    as [answer [headG complete]].
  apply (progress_of_answer Γ t u A s answer left rightA sorted).
  - unfold Untyped.conv_step. rewrite shortcut.
