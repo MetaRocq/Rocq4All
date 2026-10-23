@@ -1749,7 +1749,7 @@ Defined.
     each closed type is sorted at the sort its binders compute, and each
     closed form is checked against it. *)
 Fixpoint validate_obligations Γ (hwΓ : ∥ wf_local Σ Γ ∥) (obs : list fix_obligation)
-    {struct obs} : option (∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) obs ∥).
+    {struct obs} : option (∥ All (on_obligation (typing Σ) Γ) obs ∥).
 Proof.
   destruct obs as [|ob obs].
   - exact (Some (sq All_nil)).

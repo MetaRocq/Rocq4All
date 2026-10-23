@@ -31,9 +31,8 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICGuardSpec PCUICCumulativitySpec PCUICPretty.
-From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICStructuralGuard PCUICCumulativitySpec PCUICPretty.
+From MetaRocq.SafeChecker Require Import PCUICUncheckedGuard.
 Set Default Goal Selector "!".
 
 Definition g_name : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
@@ -212,11 +211,13 @@ Definition lst_len (kn : kername) :=
 
 Definition accepts b mfix := GuardDef.structural_guard b g_env mfix.
 
-(** [guard_dec], the kernel's guard selected by the flags, computes too,
-    through the sealed signature at [GuardStructural]. *)
-Definition decides_at (cf : checker_flags) b mfix :=
-  if @guard_dec cf b (empty_ext g_env) [] mfix then true else false.
-Definition decides := decides_at sprop_checker_flags.
+(** A decision of a guard checker on the examples; [structural_guard_dec]
+    computes too, through the sealed signature. *)
+Definition decides_at (gc : GuardChecker)
+    (dec : forall b Σ Γ mfix, {@guard gc b Σ Γ mfix} + {~ @guard gc b Σ Γ mfix}) b mfix :=
+  if dec b (empty_ext g_env) [] mfix then true else false.
+Definition decides := decides_at structural_guard_checker structural_guard_dec.
+Definition accept_all_decides := decides_at accept_all_guard (fun _ _ _ _ => left I).
 
 (** The annotations of a block the guard accepts fail the check of the
     obligations: its obligation is [annotation_mismatch], which no
@@ -505,15 +506,15 @@ Proof. vm_compute. reflexivity. Qed.
 Example guard_decides_cofix : decides CoFix structural = false.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Without a guard ([GuardNone]) every block is accepted, the call on the
-    argument itself and the cofixpoint included, and has no obligations. *)
-Example unguarded_decides_call_on_argument :
-  decides_at unguarded_sprop_checker_flags Fix on_itself = true.
+(** Without a guard ([accept_all_guard]) every block is accepted, the call
+    on the argument itself and the cofixpoint included, and has no
+    obligations. *)
+Example unguarded_decides_call_on_argument : accept_all_decides Fix on_itself = true.
 Proof. vm_compute. reflexivity. Qed.
-Example unguarded_decides_cofix : decides_at unguarded_sprop_checker_flags CoFix structural = true.
+Example unguarded_decides_cofix : accept_all_decides CoFix structural = true.
 Proof. vm_compute. reflexivity. Qed.
 Example unguarded_no_obligations :
-  @guard_obligations_impl unguarded_sprop_checker_flags (empty_ext g_env) on_itself = [].
+  @guard_obligations accept_all_guard (empty_ext g_env) on_itself = [].
 Proof. vm_compute. reflexivity. Qed.
 
 (** ** A non-uniform parameter

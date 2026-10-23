@@ -502,8 +502,7 @@ Definition obligation_validation_ready Γ (ob : fix_obligation) : Type :=
   validation_available Γ (ob_lambda ob) * validation_available Γ (ob_pi ob).
 
 Lemma validate_obligations_complete Γ (hwΓ : ∥ wf_local Σ Γ ∥) obs
-    (typed : All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) ×
-                            typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob))) obs)
+    (typed : All (on_obligation (typing Σ) Γ) obs)
     (ready : All (obligation_validation_ready Γ) obs) :
     exists result, validate_obligations (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) normalize
       validate Γ hwΓ obs = Some result.
@@ -512,7 +511,7 @@ Proof.
   - eexists. reflexivity.
   - depelim typed. depelim ready.
     match goal with
-    | h : (typing _ _ _ _ × typing _ _ _ _)%type,
+    | h : on_obligation _ _ _,
       available : obligation_validation_ready _ _ |- _ =>
       destruct h as [hl hpi]; destruct available as [lambda_ready pi_ready]
     end.

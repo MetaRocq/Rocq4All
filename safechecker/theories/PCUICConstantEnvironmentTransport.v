@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICCumulSize PCUICUnivSubst PCUICEquality PCUICGlobalEnv
   PCUICConversionBoundary PCUICAnnotatedCumulTyping PCUICClosedTyp.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.PCUIC Require Import PCUICFixShape PCUICGuardCorrectProofs.
+From MetaRocq.PCUIC Require Import PCUICGuardCondition.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -315,14 +315,15 @@ Lemma constant_env_fix_obligations Γ mfix :
                  (typing Σs Γ (ob_pi ob) (tSort (ob_pi_sort ob)) ×
                   typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob))))
     (guard_obligations Σs mfix) ->
-  All (fun ob => typing Σt Γ (ob_lambda ob) (ob_pi ob) ×
-                 typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+  All (on_obligation (typing Σt) Γ)
     (guard_obligations Σt mfix).
 Proof.
   intros hg hall.
   assert (e : guard_obligations Σt mfix = guard_obligations Σs mfix).
-  { apply (PCUICGuardCondition.guard_obligations_lookups Σs Σt Γ mfix); [|exact hg].
-    intros kn m _ _. symmetry. exact (inductive_views kn). }
+  { apply (PCUICGuardObligations.guard_obligations_lookups Σs Σt Γ mfix); [|exact hg].
+    intros kn m hl. pose proof (same := inductive_views kn).
+    unfold inductive_lookup_view in same. cbn [fst] in hl, same |- *. rewrite hl in same.
+    revert same. case: (lookup_env _ kn) => [[c|m']|] //. intros [= ->]. reflexivity. }
   rw e. eapply All_impl; [exact hall|]. intros ob [[_ h1] [_ h2]]. exact (h1, h2).
 Qed.
 

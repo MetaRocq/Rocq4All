@@ -349,10 +349,10 @@ Lemma arity_obligations Γ ds : fix_guard Σs Γ ds ->
                  ((Σs ;;; Γ |- ob_pi ob : tSort (ob_pi_sort ob)) ×
                   typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob))))
     (guard_obligations Σs ds) ->
-  All (fun ob => typing Σt Γ (ob_lambda ob) (ob_pi ob) × typing Σt Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+  All (on_obligation (typing Σt) Γ)
     (guard_obligations Σt ds).
 Proof.
-  intros hg h. eapply (PCUICGuardCondition.fix_obligations_All_arities_swap Σ kn m m' Γ ds hg).
+  intros hg h. eapply (PCUICGuardObligations.fix_obligations_All_arities_swap Σ kn m m' Γ ds hg).
   eapply All_impl; [exact h|]. intros ob [[_ a] [_ b]]. exact (a, b).
 Qed.
 

@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCtxInst
   PCUICAnnotatedTypingBoundary PCUICGlobalEnv PCUICAnnotatedProjection PCUICWfUniverses PCUICEquality PCUICCases PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalForms.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.PCUIC Require PCUICGuardCondition PCUICGuardCheckingCorrect.
+From MetaRocq.PCUIC Require PCUICGuardCondition.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateAnnotationCompleteness.
 From Equations Require Import Equations.
@@ -55,9 +55,8 @@ Qed.
     bodies, are accepted by the checker's validator.  No law of the guard
     gives it; it is a premise of the completeness of annotation recovery,
     with injectivity and normalization.  It holds trivially for a guard with
-    no obligations ([obligation_revalidation_accept]), so for the unguarded
-    guard ([obligation_revalidation_none]); for the structural guard it is
-    open. *)
+    no obligations ([obligation_revalidation_accept]), so for
+    [accept_all_guard]; for the structural guard it is open. *)
 Definition obligation_revalidation {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardCondition.GuardCheckerCorrect} (Σ : global_env_ext)
     (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}) : Type :=
@@ -66,7 +65,7 @@ Definition obligation_revalidation {cf : checker_flags} {gc : GuardChecker}
   forall Γ raw ds,
     All2 definition_readback raw (map translate_definition ds) ->
     guard Fix Σ Γ ds ->
-    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) × typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
+    ∥ All (on_obligation (typing Σ) Γ)
         (guard_obligations Σ ds) ∥ ->
     eventually (fun fuel => forall Γ' out (hw : ∥ wf_local Σ Γ' ∥),
       ∥ conv_ctx Σ Γ' Γ ∥ ->
@@ -89,12 +88,6 @@ Proof.
   exists 0. intros fuel _ Γ' out hw _ _ _ _.
   rewrite no_obligations. now eexists.
 Qed.
-
-(** The guard [guard_checking] has no obligations without a guard. *)
-Lemma obligation_revalidation_none {cf : checker_flags} (hm : guard_mode = GuardNone)
-    (Σ : global_env_ext) guards :
-  @obligation_revalidation cf guard_checking PCUICGuardCheckingCorrect.guard_checking_correct Σ guards.
-Proof. exact (obligation_revalidation_accept (guard_obligations_none hm) Σ guards). Qed.
 
 Record validation_settings {cf : checker_flags} {gc : GuardChecker}
     {gcc : PCUICGuardCondition.GuardCheckerCorrect} (Σ : global_env_ext) := {
