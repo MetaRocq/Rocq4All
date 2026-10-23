@@ -5,15 +5,16 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICWeakeningEnv
      PCUICAnnotationSkeleton PCUICFixShape PCUICFixShapeSubst PCUICGuardCorrectSpec
-     PCUICFixShapeSkeleton.
+     PCUICFixShapeSkeleton PCUICNamelessDef.
 Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * The properties of the guards of [PCUICGuardSpec.v]
 
     The structural guard ([GuardStructural]) holds when the check
-    [fix_obligations_lk] succeeds on the annotation skeleton of the block,
-    the inductive blocks being looked up through their skeletons.  The check reads the global environment only
+    [fix_obligations_lk] succeeds on the nameless annotation skeleton of the
+    block, the inductive blocks being looked up through their nameless
+    skeletons.  The check reads the global environment only
     to look up the inductive block the fixpoints recurse on, so the guard is
     stable under any environment that answers that lookup the same way, and
     so are the obligations, which run the same check on the block itself.
@@ -178,7 +179,8 @@ Qed.
 
 Lemma skeleton_lookup_ind_Some Σ kn m :
   skeleton_lookup_ind Σ kn = Some m ->
-  exists m0, lookup_env Σ kn = Some (InductiveDecl m0) /\ m = guard_block_skeleton m0.
+  exists m0, lookup_env Σ kn = Some (InductiveDecl m0) /\
+    m = nl_mutual_inductive_body (guard_block_skeleton m0).
 Proof.
   rw /skeleton_lookup_ind /lookup_ind. destruct (lookup_env Σ kn) as [[|m0]|]; cbn; try discriminate.
   intros [= <-]. now exists m0.
@@ -196,9 +198,10 @@ Proof.
   rw /skeleton_accepted. destruct fix_obligations_lk as [obs|] eqn:e; [intros _|discriminate].
   apply fix_obligations_lk_block in e as (kn & ms & ids & hl & hin & hk & hkn & _).
   apply skeleton_lookup_ind_Some in hl as [m [hl ->]].
-  move: hin. rw /guard_block_skeleton /=. intros hin. apply in_map_iff in hin as [i [<- hin]].
+  move: hin. rw /guard_block_skeleton /=. intros hin.
+  apply in_map_iff in hin as [i' [<- hin]]. apply in_map_iff in hin as [i [<- hin]].
   exists kn, m, i. split; [exact hl|]. split; [exact hin|]. split; [exact hk|].
-  intros d hd. rw -def_kn_skeleton. apply hkn. now apply in_map.
+  intros d hd. rw -def_kn_guard_skeleton. apply hkn. now apply in_map.
 Qed.
 
 (** An environment that answers the lookup of every block with an
@@ -217,7 +220,7 @@ Proof.
   apply skeleton_accepted_block in h' as (kn & m & i & hl & hin & hk & hkn).
   move: h. rw /skeleton_accepted (fix_obligations_lk_lookups (skeleton_lookup_ind Σ)
     (skeleton_lookup_ind Σ') _ kn) //.
-  - intros d hd. apply in_map_iff in hd as [d' [<- hd']]. rw def_kn_skeleton. exact (hkn _ hd').
+  - intros d hd. apply in_map_iff in hd as [d' [<- hd']]. rw def_kn_guard_skeleton. exact (hkn _ hd').
   - apply (hag kn m hl). now exists i.
 Qed.
 
@@ -299,7 +302,7 @@ Lemma structural_term_reannotation b Σ Γ mfix out :
 Proof.
   intros e h. apply (guard_structural hm) in h; apply (guard_structural hm).
   destruct b; cbn [GuardDef.structural_guard] in *; [|exact h].
-  rw /skeleton_accepted -e. exact h.
+  rw /skeleton_accepted map_guard_skeleton -e -map_guard_skeleton. exact h.
 Qed.
 
 Lemma structural_environment_reannotation b (Σ Σ' : global_env_ext) Γ mfix :

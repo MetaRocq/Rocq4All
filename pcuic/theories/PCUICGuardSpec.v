@@ -24,7 +24,8 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
     Cofixpoints are rejected.
 
     The guard reads neither the local context nor any universe, sort or type
-    annotation, and it reads the global environment only to look up the
+    annotation nor any binder name, so it accepts alpha-equivalent blocks
+    alike ([PCUICFixShapeAlpha.skeleton_accepted_upto_names]), and it reads the global environment only to look up the
     skeleton of the inductive block a fixpoint recurses on.
 
     ** Selecting the guard
