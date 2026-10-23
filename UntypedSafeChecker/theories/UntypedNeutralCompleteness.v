@@ -717,14 +717,14 @@ Proof. intro e. unfold Untyped.neutral in e. depelim e. depelim e. assumption. Q
 (** The checker's verdict on two neutrals, read in an extended context where
     the left operand is certified: agreement of the lifted operands forces a
     positive answer. *)
-Definition neutral_progress Γ Δ X Y : Prop :=
+Definition neutral_progress Γ Δ extra X Y : Prop :=
   exists answer, exec (Untyped.neutral (trans_local Γ) (trans X) (trans Y)) (Some answer) /\
-    (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| X) (lift0 #|Δ| Y) -> answer = true).
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| X) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true).
 
-Lemma neutral_progress_of_step Γ Δ X Y answer :
+Lemma neutral_progress_of_step Γ Δ extra X Y answer :
   exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans X) (trans Y)) (Some answer) ->
-  (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| X) (lift0 #|Δ| Y) -> answer = true) ->
-  neutral_progress Γ Δ X Y.
+  (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| X) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true) ->
+  neutral_progress Γ Δ extra X Y.
 Proof.
   intros e c. exists answer. split; [exact (exec_neutral _ _ _ _ (neutral_graph _ _ _ _ e))|exact c].
 Qed.
@@ -735,7 +735,7 @@ Definition neutral_ih bound k : Prop :=
   wf_local Σ (Γ ,,, Δ) -> (∑ TX, typing Σ Γ X TX) -> (∑ TY, typing Σ Γ Y TY) ->
   C.whne Σ Γ X -> C.whnf Σ Γ Y ->
   C.deep_neutral Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| X) extra) n T S -> nf_size n <= bound ->
-  neutral_progress Γ Δ X Y.
+  neutral_progress Γ Δ extra X Y.
 
 (** An ordinary head applied to at least one argument. *)
 Lemma applied_complete bound (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child)
@@ -745,7 +745,7 @@ Lemma applied_complete bound (ih : forall child, task_size child < bound -> @tas
   C.whne Σ Γ (mkApps Z (a :: args)) -> C.whnf Σ Γ Y ->
   C.deep_neutral Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps Z (a :: args))) extra) n T S ->
   nf_size n <= k -> nf_size n <= bound ->
-  neutral_progress Γ Δ (mkApps Z (a :: args)) Y.
+  neutral_progress Γ Δ extra (mkApps Z (a :: args)) Y.
 Proof.
   intros shape wfExtended typedX typedY neutralX normalY cert lt small.
   set (X := mkApps Z (a :: args)) in *.
@@ -766,16 +766,16 @@ Proof.
   assert (typedY' : typing Σ Γ (mkApps W bargs) TY) by (rewrite splitY; exact typedY).
   destruct (typing_spine_head _ _ _ _ typedY') as [TW typedW].
   assert (normalW : C.whnf Σ Γ W) by (apply (whnf_spine_head _ _ bargs); rewrite splitY; exact normalY).
-  assert (agreeInv : declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| X) (lift0 #|Δ| Y) ->
+  assert (agreeInv : declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| X) extra) (mkApps (lift0 #|Δ| Y) extra) ->
     (#|a :: args| = #|bargs|) × declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| Z) (lift0 #|Δ| W) ×
     All2 (fun a b => ∑ A, cumulSpec0 typing Σ (Γ ,,, Δ) Conv (lift0 #|Δ| a.(aa_arg)) (lift0 #|Δ| b.(aa_arg)) A) (a :: args) bargs).
-  { intro agree. rewrite <- splitY in agree. exact (agree_spine_lifted _ _ _ _ _ _ [] nonappZ nonappW agree). }
+  { intro agree. rewrite <- splitY in agree. exact (agree_spine_lifted _ _ _ _ _ _ extra nonappZ nonappW agree). }
   assert (typedX' : typing Σ Γ (mkApps Z (a :: args)) TX) by exact typedX.
   clearbody X.
   enough (stepped : exists answer,
     exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans X) (trans Y)) (Some answer) /\
-    (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| X) (lift0 #|Δ| Y) -> answer = true)).
-  { destruct stepped as [answer [e c]]. exact (neutral_progress_of_step _ _ _ _ _ e c). }
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| X) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true)).
+  { destruct stepped as [answer [e c]]. exact (neutral_progress_of_step _ _ _ _ _ _ e c). }
   unfold Untyped.neutral_step.
   destruct (template_partial_shortcut (trans X) (trans Y)); cbv beta iota.
   { exists true. split; [constructor|reflexivity]. }
@@ -827,66 +827,67 @@ Proof.
 Qed.
 
 (** A bare head agreeing with a lifted term forces that term to be bare too. *)
-Lemma agree_bare Γ Δ Z Y :
+Lemma agree_bare Γ Δ extra Z Y :
   isApp Z = false ->
-  declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| Z) (lift0 #|Δ| Y) ->
+  declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| Z) extra) (mkApps (lift0 #|Δ| Y) extra) ->
   (isApp Y = false) × declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| Z) (lift0 #|Δ| Y).
 Proof.
   intros nonappZ agree.
   pose proof (splitY := spine_mkApps Y). pose proof (nonappW := spine_head Y).
   destruct (spine Y) as [W bargs]. cbn in splitY, nonappW.
-  assert (agree' : declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps Z [])) [])
-    (mkApps (lift0 #|Δ| (mkApps W bargs)) [])) by (rewrite splitY; exact agree).
+  assert (agree' : declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps Z [])) extra)
+    (mkApps (lift0 #|Δ| (mkApps W bargs)) extra)) by (rewrite splitY; exact agree).
   destruct (agree_spine_lifted _ _ _ _ _ _ _ nonappZ nonappW agree') as [len _].
-  destruct bargs; [|discriminate len]. cbn in splitY. subst W. split; assumption.
+  destruct bargs; [|discriminate len]. cbn in splitY. subst W. split; [assumption|].
+  destruct (agree_spine_lifted _ _ _ _ _ _ _ nonappZ nonappW agree') as [_ [heads _]]. exact heads.
 Qed.
 
 (** ** Bare ordinary heads *)
 
-Lemma rel_complete Γ Δ i Y : C.whnf Σ Γ Y -> neutral_progress Γ Δ (tRel i) Y.
+Lemma rel_complete Γ Δ extra i Y : C.whnf Σ Γ Y -> neutral_progress Γ Δ extra (tRel i) Y.
 Proof.
   intro normalY. pose proof (plainY := whnf_trans_plain _ _ normalY).
   enough (stepped : exists answer,
     exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans (tRel i)) (trans Y)) (Some answer) /\
-    (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| (tRel i)) (lift0 #|Δ| Y) -> answer = true)).
-  { destruct stepped as [answer [e c]]. exact (neutral_progress_of_step _ _ _ _ _ e c). }
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (tRel i)) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true)).
+  { destruct stepped as [answer [e c]]. exact (neutral_progress_of_step _ _ _ _ _ _ e c). }
   unfold Untyped.neutral_step. destruct (template_partial_shortcut _ _); cbv beta iota.
   { exists true. split; [apply returns_ret|reflexivity]. }
   cbn [trans]. destruct (trans Y) eqn:eY; cbv beta iota.
   all: try (cbn in plainY; discriminate plainY).
   all: try (exists false; split; [unfold Untyped.pure; apply returns_ret|];
-    intro agree; destruct (agree_bare _ _ (tRel i) _ eq_refl agree) as [nonappY agree'];
+    intro agree; destruct (agree_bare _ _ extra (tRel i) _ eq_refl agree) as [nonappY agree'];
     rewrite (agree_rel_head _ _ _ _ nonappY agree') in eY; cbn in eY; discriminate eY).
   apply trans_rel_inv in eY. subst Y.
   exists (Nat.eqb i n). split; [apply returns_ret|].
-  intro agree. destruct (agree_bare _ _ (tRel i) _ eq_refl agree) as [nonappY agree'].
+  intro agree. destruct (agree_bare _ _ extra (tRel i) _ eq_refl agree) as [nonappY agree'].
   injection (agree_rel_head _ _ _ _ nonappY agree') as ->. apply Nat.eqb_refl.
 Qed.
 
-Lemma const_complete Γ Δ c u Y : C.whnf Σ Γ Y -> neutral_progress Γ Δ (tConst c u) Y.
+Lemma const_complete Γ Δ extra c u Y : C.whnf Σ Γ Y -> neutral_progress Γ Δ extra (tConst c u) Y.
 Proof.
   intro normalY. pose proof (plainY := whnf_trans_plain _ _ normalY).
   enough (stepped : exists answer,
     exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans (tConst c u)) (trans Y)) (Some answer) /\
-    (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| (tConst c u)) (lift0 #|Δ| Y) -> answer = true)).
-  { destruct stepped as [answer [e c']]. exact (neutral_progress_of_step _ _ _ _ _ e c'). }
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (tConst c u)) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true)).
+  { destruct stepped as [answer [e c']]. exact (neutral_progress_of_step _ _ _ _ _ _ e c'). }
   unfold Untyped.neutral_step. destruct (template_partial_shortcut _ _); cbv beta iota.
   { exists true. split; [apply returns_ret|reflexivity]. }
   cbn [trans]. destruct (trans Y) eqn:eY; cbv beta iota.
   all: try (cbn in plainY; discriminate plainY).
   all: try (exists false; split; [unfold Untyped.pure; apply returns_ret|];
-    intro agree; destruct (agree_bare _ _ (tConst c u) _ eq_refl agree) as [nonappY agree'];
+    intro agree; destruct (agree_bare _ _ extra (tConst c u) _ eq_refl agree) as [nonappY agree'];
     destruct (agree_const_head _ _ _ _ _ nonappY agree') as (u' & -> & _); cbn in eY; discriminate eY).
   match type of eY with _ = T.tConst ?a ?b => rename a into kn'; rename b into inst' end.
   apply trans_const_inv in eY. subst Y.
   destruct (eqb_spec c kn') as [<-|neq]; cbv beta iota.
   - rewrite template_constraint_instance_eqb. eexists. split; [apply returns_ret|].
-    intro agree. destruct (agree_bare _ _ (tConst c u) _ eq_refl agree) as [nonappY agree'].
+    intro agree. destruct (agree_bare _ _ extra (tConst c u) _ eq_refl agree) as [nonappY agree'].
     destruct (agree_const_head _ _ _ _ _ nonappY agree') as (u' & e & cmp). injection e as <-.
     pose proof (accepted := instance_complete _ _ cmp).
     rewrite template_constraint_instance_eqb in accepted. injection accepted as e. exact e.
   - exists false. split; [unfold Untyped.pure; apply returns_ret|].
-    intro agree. destruct (agree_bare _ _ (tConst c u) _ eq_refl agree) as [nonappY agree'].
+    intro agree. destruct (agree_bare _ _ extra (tConst c u) _ eq_refl agree) as [nonappY agree'].
     destruct (agree_const_head _ _ _ _ _ nonappY agree') as (u' & e & _). injection e as e _. congruence.
 Qed.
 
@@ -896,7 +897,7 @@ Lemma proj_complete bound k (IHk : neutral_ih bound k) Γ Δ p u params s c Y ex
   C.whne Σ Γ (tProj p u params s c) -> C.whnf Σ Γ Y ->
   C.deep_neutral Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (tProj p u params s c)) extra) n T S ->
   nf_size n <= k -> nf_size n <= bound ->
-  neutral_progress Γ Δ (tProj p u params s c) Y.
+  neutral_progress Γ Δ extra (tProj p u params s c) Y.
 Proof.
   intros wfExtended typedX typedY neutralX normalY cert lt small.
   pose proof (plainY := whnf_trans_plain _ _ normalY).
@@ -906,21 +907,21 @@ Proof.
   destruct (neutral_proj_certificate _ certX _ _ _ _ _ _ _ _ _ eq_refl) as (nc & Tc & Sc & certc & ltc).
   enough (stepped : exists answer,
     exec (Untyped.neutral_step declarations universes (trans_local Γ) (trans (tProj p u params s c)) (trans Y)) (Some answer) /\
-    (declarative_neutral_agree Σ (Γ ,,, Δ) (lift0 #|Δ| (tProj p u params s c)) (lift0 #|Δ| Y) -> answer = true)).
-  { destruct stepped as [answer [e c']]. exact (neutral_progress_of_step _ _ _ _ _ e c'). }
+    (declarative_neutral_agree Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (tProj p u params s c)) extra) (mkApps (lift0 #|Δ| Y) extra) -> answer = true)).
+  { destruct stepped as [answer [e c']]. exact (neutral_progress_of_step _ _ _ _ _ _ e c'). }
   unfold Untyped.neutral_step. destruct (template_partial_shortcut _ _); cbv beta iota.
   { exists true. split; [apply returns_ret|reflexivity]. }
   cbn [trans]. destruct (trans Y) eqn:eY; cbv beta iota.
   all: try (cbn in plainY; discriminate plainY).
   all: try (exists false; split; [unfold Untyped.pure; apply returns_ret|];
-    intro agree; destruct (agree_bare _ _ (tProj p u params s c) _ eq_refl agree) as [nonappY agree'];
+    intro agree; destruct (agree_bare _ _ extra (tProj p u params s c) _ eq_refl agree) as [nonappY agree'];
     destruct (agree_proj_head _ _ _ _ _ _ _ _ nonappY agree') as (u' & params' & s' & c' & -> & _);
     cbn in eY; discriminate eY).
   match type of eY with _ = T.tProj ?a ?b => rename a into p'; rename b into c0' end.
   destruct (trans_proj_inv _ _ _ eY) as (u' & params' & s' & c' & -> & <-).
   destruct (eqb_spec p p') as [<-|neq]; cbv beta iota.
   2:{ exists false. split; [unfold Untyped.pure; apply returns_ret|].
-      intro agree. destruct (agree_bare _ _ (tProj p u params s c) _ eq_refl agree) as [nonappY agree'].
+      intro agree. destruct (agree_bare _ _ extra (tProj p u params s c) _ eq_refl agree) as [nonappY agree'].
       destruct (agree_proj_head _ _ _ _ _ _ _ _ nonappY agree') as (u'' & params'' & s'' & c'' & e & _).
       exfalso. injection e as e _ _ _ _. congruence. }
   destruct (inversion_Proj_scrutinee _ _ _ _ _ _ _ typedX) as (uX & argsX & typedc).
@@ -931,7 +932,7 @@ Proof.
   destruct (IHk nc ltac:(lia) Γ Δ c c' [] Tc Sc wfExtended (_; typedc) (_; typedc') neutralc
     (C.dn_whnf_ne _ _ _ neutralc') certc' ltac:(lia)) as [b [execHead correctHead]].
   exists b. split; [exact execHead|].
-  intro agree. destruct (agree_bare _ _ (tProj p u params s c) _ eq_refl agree) as [nonappY agree'].
+  intro agree. destruct (agree_bare _ _ extra (tProj p u params s c) _ eq_refl agree) as [nonappY agree'].
   destruct (agree_proj_head _ _ _ _ _ _ _ _ nonappY agree') as (u'' & params'' & s'' & c'' & e & agreec).
   noconf e. exact (correctHead agreec).
 Qed.
@@ -948,7 +949,7 @@ Record untyped_neutral_shape_obligations := {
     C.whne Σ Γ (mkApps (tCase ci p c brs) args) -> C.whnf Σ Γ Y ->
     C.deep_neutral Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps (tCase ci p c brs) args)) extra) n T S ->
     nf_size n <= k -> nf_size n <= bound ->
-    neutral_progress Γ Δ (mkApps (tCase ci p c brs) args) Y;
+    neutral_progress Γ Δ extra (mkApps (tCase ci p c brs) args) Y;
   shape_fix : forall bound (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child)
     k (IHk : neutral_ih bound k) Γ Δ mfix idx args Y extra n T S TX TY,
     wf_local Σ (Γ ,,, Δ) ->
@@ -956,7 +957,7 @@ Record untyped_neutral_shape_obligations := {
     C.whne Σ Γ (mkApps (tFix mfix idx) args) -> C.whnf Σ Γ Y ->
     C.deep_neutral Σ (Γ ,,, Δ) (mkApps (lift0 #|Δ| (mkApps (tFix mfix idx) args)) extra) n T S ->
     nf_size n <= k -> nf_size n <= bound ->
-    neutral_progress Γ Δ (mkApps (tFix mfix idx) args) Y }.
+    neutral_progress Γ Δ extra (mkApps (tFix mfix idx) args) Y }.
 
 Lemma neutral_complete bound (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child)
   (shapes : untyped_neutral_shape_obligations) k : neutral_ih bound k.
@@ -969,10 +970,10 @@ Proof.
   destruct Z; try discriminate nonappZ.
   all: try (exfalso; pose proof (neutralZ := whne_spine_head _ _ _ nonappZ eq_refl neutralX);
     discriminate (whne_shape _ _ neutralZ)).
-  - destruct args as [|a args]; [exact (rel_complete _ _ _ _ normalY)|].
+  - destruct args as [|a args]; [exact (rel_complete _ _ _ _ _ normalY)|].
     refine (applied_complete bound ih k IHk Γ Δ _ a args Y extra n T S TX TY _ wfExtended typedX typedY
       neutralX normalY cert le small); exact I.
-  - destruct args as [|a args]; [exact (const_complete _ _ _ _ _ normalY)|].
+  - destruct args as [|a args]; [exact (const_complete _ _ _ _ _ _ normalY)|].
     refine (applied_complete bound ih k IHk Γ Δ _ a args Y extra n T S TX TY _ wfExtended typedX typedY
       neutralX normalY cert le small); exact I.
   - exact (shapes.(shape_case) bound ih k IHk Γ Δ _ _ _ _ args Y extra n T S TX TY wfExtended typedX typedY
