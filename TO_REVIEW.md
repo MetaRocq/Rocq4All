@@ -767,9 +767,14 @@ may differ from the old one up to universes. The order uses derivations only.
    weak head reduction of both operands by their certificates, second
    shortcut; `true` answers are correct by soundness (`progress_of_answer`),
    so only existence and the completeness direction are proved by induction.
-   Open: `untyped_head_obligations` (comparison of two weak head normal forms
-   with their `nj_normal_whnf` certificates, under the induction hypothesis
-   on the left certificate) and the type-task step.
+   `UntypedHeadCompleteness.v` dispatches the head step on the shape of the
+   two Template heads (`head_step_complete`), proving the sort case
+   (`sorts_complete`, by `property1_sort`). Open, as the fields of
+   `untyped_head_case_obligations`: products (`case_prods`), the three
+   lambda/eta branches (`case_lambda`), the pairs answered `false`
+   (`case_mismatch`: their non-convertibility, from the injectivity
+   assumptions), the default branch (`case_default`: record eta and
+   neutrals), and the type-task step (`obligation_types`).
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not
    bounded by 5.2. Proposal: a speculative mode that does no reduction
