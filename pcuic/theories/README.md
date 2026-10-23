@@ -220,3 +220,28 @@ used to decide conversion. The list of compiled files is
 | [PCUICSubstCongr](Typing/PCUICSubstCongr.v) | Substitution congruence for typed conversion
 | [PCUICUnivSubstitutionTyp](Typing/PCUICUnivSubstitutionTyp.v) | Universe substitution for typing and typed conversion
 | [PCUICUnivInstanceCongr](Typing/PCUICUnivInstanceCongr.v) | One typed term at two equal universe instances is convertible
+
+## Nested inductive positivity
+
+[PCUICNestedPositivity](PCUICNestedPositivity.v) defines
+`nested_positive_cstr_arg` and `nested_positive_constructor`, a declarative
+extension of ordinary constructor positivity. Both ordinary positivity
+judgments embed in the new condition.
+
+Nesting follows Rocq's `kernel/indtypes.ml`: inspect a previously declared
+single-body container, verify a uniform recursive parameter prefix in its
+original constructors, abstract its recursive head with a fresh marker, and
+then substitute the actual parameters. The instantiated constructor fields
+must be positive; non-uniform parameters and indices must contain no occurrence
+of the block being defined. This accepts `list I`, `list (list I)`, and unused
+phantom parameters without treating arbitrary type constructors as covariant.
+Parameter lets are eliminated before checking uniformity.
+
+The judgment is intended under a well-formed prefix environment and separate
+constructor typing checks. It covers inductive containers; primitive positive
+containers such as arrays are outside its scope. It is a separate condition:
+the existing typing rules, positivity checker, and their soundness contracts
+still use `positive_cstr`. No equivalence theorem with the entire Rocq kernel
+is claimed. [PCUICNestedPositivityTests](PCUICNestedPositivityTests.v) supplies
+checked nested-constructor witnesses, rejection properties, and native Rocq
+acceptance/rejection examples.
