@@ -38,15 +38,17 @@ Local Abbreviation exec := (orec_returns body).
 (** The data of a head comparison: the two heads, their certificates, the
     induction hypothesis on the left certificate, and the typings. *)
 Record head_input := {
- hi_Γ : context; hi_t : term; hi_u : term; hi_A : term; hi_s : sort;
+ hi_Γ : context; hi_t : term; hi_u : term; hi_A : term; hi_A2 : term; hi_s : sort; hi_s' : sort;
  hi_n : normal_form; hi_n' : normal_form; hi_A' : term; hi_A'' : term;
  hi_nA : normal_form; hi_nA' : normal_form; hi_bound : nat;
  hi_certT : C.certified_derivation Σ (C.nj_normal_whnf hi_Γ hi_t hi_n hi_A' hi_nA hi_s);
- hi_certU : C.certified_derivation Σ (C.nj_normal_whnf hi_Γ hi_u hi_n' hi_A'' hi_nA' hi_s);
+ hi_certU : C.certified_derivation Σ (C.nj_normal_whnf hi_Γ hi_u hi_n' hi_A'' hi_nA' hi_s');
  hi_smaller : csize hi_certT < hi_bound;
  hi_ih : forall child, task_left child < hi_bound -> @task_progress cf gc Σ declarations child;
- hi_left : typing Σ hi_Γ hi_t hi_A; hi_right : typing Σ hi_Γ hi_u hi_A;
- hi_sorted : typing Σ hi_Γ hi_A (tSort hi_s); hi_sprop : Sort.is_sprop hi_s = false }.
+ hi_left : typing Σ hi_Γ hi_t hi_A; hi_right : typing Σ hi_Γ hi_u hi_A2;
+ hi_sorted : typing Σ hi_Γ hi_A (tSort hi_s); hi_sorted' : typing Σ hi_Γ hi_A2 (tSort hi_s');
+ hi_types : cumulSpec0 typing Σ hi_Γ Conv hi_A hi_A2 (tSort hi_s);
+ hi_sprop : Sort.is_sprop hi_s = false }.
 
 Definition head_answer (i : head_input) (tree : Untyped.action bool) : Prop :=
  exists answer, exec tree (Some answer) /\
@@ -90,7 +92,7 @@ Record untyped_head_case_obligations := {
 Lemma sorts_complete i a b (et : trans i.(hi_t) = Ast.tSort a) (eu : trans i.(hi_u) = Ast.tSort b) :
  head_answer i (Untyped.pure (universes.(template_sort_compare) a b)).
 Proof.
- destruct i as [Γ t u A s n n' A' A'' nA nA' bound certT certU smaller ih left right sorted sprop];
+ destruct i as [Γ t u A A2 s s' n n' A' A'' nA nA' bound certT certU smaller ih left right sorted sorted' types sprop];
    cbn [hi_Γ hi_t hi_u hi_A] in *.
  apply template_trans_sort_inv in et, eu. subst t u.
  eexists. split; [constructor|]. intros [converted]. cbn. f_equal.
@@ -104,11 +106,12 @@ Qed.
 Theorem head_step_complete (ho : untyped_head_case_obligations) :
  untyped_head_obligations (Σ := Σ) (declarations := declarations).
 Proof.
- constructor. intros Γ t u A s n n' A' A'' nA nA' bound certT certU smaller ih left right sorted sprop.
- pose (i := {| hi_Γ := Γ; hi_t := t; hi_u := u; hi_A := A; hi_s := s; hi_n := n; hi_n' := n';
+ constructor. intros Γ t u A A2 s s' n n' A' A'' nA nA' bound certT certU smaller ih left right sorted sorted' types sprop.
+ pose (i := {| hi_Γ := Γ; hi_t := t; hi_u := u; hi_A := A; hi_A2 := A2; hi_s := s; hi_s' := s'; hi_n := n; hi_n' := n';
    hi_A' := A'; hi_A'' := A''; hi_nA := nA; hi_nA' := nA'; hi_bound := bound;
    hi_certT := certT; hi_certU := certU; hi_smaller := smaller; hi_ih := ih;
-   hi_left := left; hi_right := right; hi_sorted := sorted; hi_sprop := sprop |}).
+   hi_left := left; hi_right := right; hi_sorted := sorted; hi_sorted' := sorted'; hi_types := types;
+   hi_sprop := sprop |}).
  change (head_answer i (Untyped.head_step declarations universes (trans_local Γ) (trans t) (trans u))).
  destruct (Ast.isLambda (trans t) || Ast.isLambda (trans u)) eqn:lambda;
    [exact (ho.(case_lambda) i lambda)|].
