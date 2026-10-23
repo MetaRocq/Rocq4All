@@ -773,12 +773,14 @@ may differ from the old one up to universes. The order uses derivations only.
    `UntypedHeadCompleteness.v` dispatches the head step on the shape of the
    two Template heads (`head_step_complete`), proving the sort case
    (`sorts_complete`, by `property1_sort`). Open, as the fields of
-   `untyped_head_case_obligations`: the three lambda/eta branches
-   (`case_lambda`), the pairs answered `false`
+   `untyped_head_case_obligations`: the pairs answered `false`
    (`case_mismatch`: their non-convertibility, from the injectivity
    assumptions), the default branch (`case_default`: record eta and
-   neutrals), and the type-task step (`obligation_types`). Products are
-   proved (`prods_complete`). The measure is the size (`nf_size`) of the
+   neutrals), and the type-task step (`obligation_types`). Products and
+   the three lambda/eta branches are proved (`prods_complete`,
+   `eta_complete`, `lambda_complete`: the reduced left operand is
+   normalised afresh at the product the algorithm descends with, which
+   `comparison_complete_observe` relates to the parent's certificate). The measure is the size (`nf_size`) of the
    left operand's normal form alone (`task_size`): a child's left certificate
    is re-obtained in the algorithm's context where that differs from the
    parent certificate's (a lambda's own domain instead of its type's), and
