@@ -142,12 +142,9 @@ Section Examples.
 Context (Σ : global_env_ext).
 Hypothesis declared_list : declared_inductive Σ (nested_test_ind "list")
   nested_test_list_block nested_test_list_body.
-Hypothesis fresh_list_marker : lookup_env Σ (nested_test_kn "list_marker") = None.
-Hypothesis fresh_inner_marker : lookup_env Σ (nested_test_kn "inner_marker") = None.
 
 Hypothesis declared_phantom : declared_inductive Σ (nested_test_ind "phantom")
   nested_test_phantom_block nested_test_phantom_body.
-Hypothesis fresh_phantom_marker : lookup_env Σ (nested_test_kn "phantom_marker") = None.
 
 Ltac no_occurrence := vm_compute; reflexivity.
 Ltac abstract_list_constructor :=
@@ -166,13 +163,12 @@ Example list_constructor_abstraction :
         (tInd (nested_test_marker "list_marker") [] []))).
 Proof. abstract_list_constructor. Qed.
 
-Ltac use_list marker_name freshness :=
+Ltac use_list :=
   eapply npa_nested with (container := nested_test_list_block)
-    (body := nested_test_list_body) (nrec := 1) (marker := nested_test_marker marker_name);
+    (body := nested_test_list_body) (nrec := 1);
   [exact declared_list | reflexivity | reflexivity | reflexivity | discriminate | reflexivity |
-   cbn; lia | reflexivity | repeat constructor | no_occurrence | exact freshness |
-   discriminate | reflexivity | repeat constructor; discriminate |
-   repeat constructor; no_occurrence |].
+   cbn; lia | reflexivity | repeat constructor | no_occurrence |];
+  let marker := fresh "marker" in intros marker _ _ _ _ _ _.
 
 Ltac direct_rose :=
   eapply npa_recursive with (body := nested_test_outer_body);
@@ -180,12 +176,10 @@ Ltac direct_rose :=
 
 Ltac list_constructors element_positive :=
   constructor;
-  [ split; [no_occurrence|];
-    eexists; split; [abstract_list_constructor|];
+  [ eexists; split; [abstract_list_constructor|];
     cbn [nested_constructor_instance]; apply npc_conclusion; constructor
   | constructor;
-    [ split; [no_occurrence|];
-      eexists; split; [abstract_list_constructor|];
+    [ eexists; split; [abstract_list_constructor|];
       cbn [nested_constructor_instance nested_test_product];
       apply npc_product;
       [ element_positive
@@ -198,7 +192,7 @@ Example rose_list_argument :
   nested_positive_argument Σ (nested_test_kn "rose") nested_test_outer [] []
     (nested_test_list nested_test_self).
 Proof.
-  use_list "list_marker" fresh_list_marker.
+  use_list.
   list_constructors direct_rose.
 Qed.
 
@@ -206,9 +200,9 @@ Example repeatedly_nested_list_argument :
   nested_positive_argument Σ (nested_test_kn "rose") nested_test_outer [] []
     (nested_test_list (nested_test_list nested_test_self)).
 Proof.
-  use_list "list_marker" fresh_list_marker.
+  use_list.
   list_constructors ltac:(
-    use_list "inner_marker" fresh_inner_marker;
+    use_list;
     list_constructors direct_rose).
 Qed.
 
@@ -218,7 +212,7 @@ Example positive_function_argument :
       (nested_test_list nested_test_self)).
 Proof.
   apply npa_product; [no_occurrence|].
-  use_list "list_marker" fresh_list_marker. list_constructors direct_rose.
+  use_list. list_constructors direct_rose.
 Qed.
 
 (** Rocq accepts a negative-looking parameter when the container never uses
@@ -230,14 +224,36 @@ Example phantom_unused_negative_parameter :
       [nested_test_product nested_test_self (tSort Sort.type0)]).
 Proof.
   eapply npa_nested with (container := nested_test_phantom_block)
-    (body := nested_test_phantom_body) (nrec := 1)
-    (marker := nested_test_marker "phantom_marker");
+    (body := nested_test_phantom_body) (nrec := 1);
   [exact declared_phantom | reflexivity | reflexivity | reflexivity | discriminate | reflexivity |
-   cbn; lia | reflexivity | repeat constructor | no_occurrence | exact fresh_phantom_marker |
-   discriminate | reflexivity | constructor | repeat constructor; no_occurrence |].
+   cbn; lia | reflexivity | repeat constructor | no_occurrence |].
+  intros marker _ _ _ _ _ _.
   constructor; [|constructor].
-  split; [no_occurrence|]. eexists; split; [abstract_list_constructor|].
+  eexists; split; [abstract_list_constructor|].
   cbn [nested_constructor_instance]. apply npc_conclusion. constructor.
+Qed.
+
+(** The no-indices restriction belongs only to the nesting container. An
+    ordinary recursive use of an indexed inductive retains the old rule. *)
+Definition ordinary_indexed_body : one_inductive_body :=
+  {| ind_name := "indexed_self";
+     ind_indices := [vass nested_test_name Sort.type1 (tSort Sort.type0)];
+     ind_sort := Sort.type0;
+     ind_type := nested_test_product (tSort Sort.type0) (tSort Sort.type0);
+     ind_type_sort := Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := []; ind_projs := []; ind_relevance := Relevant |}.
+
+Example ordinary_indexed_recursion :
+  nested_positive_cstr_arg Σ (nested_test_kn "indexed_self")
+    (nested_test_block [] ordinary_indexed_body)
+    [vass nested_test_name Sort.type1 (tSort Sort.type0)]
+    (tInd (nested_test_ind "indexed_self") [] [tRel 0]).
+Proof.
+  apply positive_argument_is_nested.
+  eapply pos_arg_concl with (idecl := ordinary_indexed_body).
+  - reflexivity.
+  - constructor; [no_occurrence|constructor].
+  - split; reflexivity.
 Qed.
 
 Example rose_constructor :
