@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
 (** Direct global heads, including their use in dependent applications.
-    The observation bound below certifies test executions only. *)
+    Finite call graphs certify the test executions. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.Template Require Ast.
@@ -79,20 +79,18 @@ Ltac heads_step :=
         rw same; apply hasdef_ret]
   | |- template_backend_run _ _ _ ↦ _ =>
       apply template_backend_graph_value;
-      eapply (@observe_graph template_split_request template_split_response _ 128 _ _);
-      vm_compute; reflexivity
+      solve_partial_graph
   | |- template_split_run _ _ _ ↦ _ =>
       apply template_split_graph_value;
-      eapply (@observe_graph template_split_request template_split_response _ 128 _ _);
-      vm_compute; reflexivity
+      solve_partial_graph
   | |- direct_bind _ _ ↦ _ =>
       first [eapply direct_bind_some; [heads_step|heads_step]
             |apply direct_bind_none; heads_step]
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [heads_step|heads_step]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
-      unfold infer_template_backend_conversion; heads_step
+      unfold infer_template_backend_conversion, infer_template_conversion_with; heads_step
   | |- infer_template_conversion_split _ _ _ _ _ ↦ _ =>
-      unfold infer_template_conversion_split; heads_step
+      unfold infer_template_conversion_split, infer_template_conversion_with; heads_step
   | |- (if ?b then _ else _) ↦ _ =>
       let reduced := eval compute in b in change b with reduced; heads_step
   | |- ?G => fail 1 "Unsupported execution goal:" G

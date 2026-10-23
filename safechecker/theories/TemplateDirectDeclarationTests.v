@@ -42,20 +42,18 @@ Ltac declaration_graph :=
   | |- p_ret _ ↦ _ => apply hasdef_ret
   | |- template_backend_run _ _ _ ↦ _ =>
       apply template_backend_graph_value;
-      eapply (@observe_graph template_split_request template_split_response _ 128 _ _);
-      vm_compute; reflexivity
+      solve_partial_graph
   | |- template_split_run _ _ _ ↦ _ =>
       apply template_split_graph_value;
-      eapply (@observe_graph template_split_request template_split_response _ 128 _ _);
-      vm_compute; reflexivity
+      solve_partial_graph
   | |- direct_bind _ _ ↦ _ =>
       first [eapply direct_bind_some; [declaration_graph|declaration_graph]
             |apply direct_bind_none; declaration_graph]
   | |- p_bind _ _ ↦ _ => eapply hasdef_bind; [declaration_graph|declaration_graph]
   | |- infer_template_backend_conversion _ _ _ _ _ ↦ _ =>
-      unfold infer_template_backend_conversion; declaration_graph
+      unfold infer_template_backend_conversion, infer_template_conversion_with; declaration_graph
   | |- infer_template_conversion_split _ _ _ _ _ ↦ _ =>
-      unfold infer_template_conversion_split; declaration_graph
+      unfold infer_template_conversion_split, infer_template_conversion_with; declaration_graph
   | |- (if ?b then _ else _) ↦ _ =>
       let reduced := eval compute in b in change b with reduced; declaration_graph
   | |- _ => fail 1 "Unsupported declaration execution goal"

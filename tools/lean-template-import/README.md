@@ -28,11 +28,8 @@ failure. The environment is checked by the direct kernel checker
 scrutinee's indices; the importer supplies them. Translation has an operation
 budget.
 
-Building with `ROCQ4ALL_BOUNDED=1` also links the fuel-bounded elaborating
-checker (`optional/bounded.ml`) and the pipeline's conversion hook. That build
-accepts `METALEAN_CHECKER=bounded`, for which `--fuel`/`METALEAN_FUEL` bounds
-annotation recovery depth and `METALEAN_CONVERSION` (`view`, `partial`, `both`)
-selects the conversion the hook runs. The default build leaves both out.
+The older annotated checker and its optional bounded importer mode have been
+retired. The importer uses the direct kernel checker only.
 
 The local arena runner uses this importer with `METALEAN_IMPORT=direct`. For
 example, from the pipeline:
@@ -78,15 +75,14 @@ METALEAN_IMPORT=direct lean-kernel-arena/checkers/metalean/run.sh input.ndjson
 
 Only the environment checker can produce acceptance. Translation and relevance
 discovery are unverified OCaml code and can refuse inputs; this is not a proved
-translation from Lean typing. Both checkers run the kernel without a guard
-condition (the guard checker `accept_all_guard`): the direct checker with the
-Template guard `direct_unguarded_template_guard`, which checks the kernel's
-syntactic restrictions on recursive blocks (`wf_fixpoint`, `wf_cofixpoint`)
-and is specified by `direct_unguarded_guard_spec`, the optional bounded checker
-with `Extract.liberal_res_guard`; `METALEAN_GUARD=structural` runs the bounded
-checker at the structural guard `structural_guard_checker` instead. The soundness theorems cover these runs; for the direct
-checker (`direct_unguarded_environment_correct`), under the injectivity,
-normalization and comparison properties. Neither adds axioms or proof assumptions. The kernel's ban on unfolding fixpoints over proofs is unchanged.
+translation from Lean typing. The checker runs the kernel without a guard
+condition (the guard checker `accept_all_guard`), with the Template guard
+`direct_unguarded_template_guard`, which checks the kernel's syntactic
+restrictions on recursive blocks (`wf_fixpoint`, `wf_cofixpoint`) and is
+specified by `direct_unguarded_guard_spec`. The soundness theorem covers this
+run (`direct_unguarded_environment_correct`), under the injectivity,
+normalization and comparison properties. It adds no axioms or proof
+assumptions. The kernel's ban on unfolding fixpoints over proofs is unchanged.
 
 ## Current coverage
 
