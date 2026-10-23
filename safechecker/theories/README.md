@@ -101,4 +101,32 @@ and arity telescope equalities by reflected term comparison, and checks paramete
 and constructor argument counts.
 These are annotation-data checks, not yet a proof that the referenced global
 declarations form a well-typed PCUIC environment. The earlier complete positivity
-certificate remains separate from this ongoing environment certification.
+certificate remains separate; full environment certification is outside the
+current practical annotation-recovery work.
+
+
+## Executable nested positivity
+
+`TemplateNestedPositivity.v` implements the container criterion on named,
+checked Template types. `template_nested_positive_argument`,
+`template_nested_positive_constructor`, and `template_nested_positive_block`
+return partial Boolean computations. Recursive reduction, original uniform
+parameter checks, constructor abstraction, fresh marker search, and nested
+inspection use rocq-partial, without execution fuel. The block entry point
+names raw constructor types over their mutual block before inspecting them.
+
+The worker checks original recursive arguments before substituting actual
+parameters, accepts repeated and higher-order nesting, and checks instantiated
+index types and definitions after eliminating parameter lets. It rejects
+contravariant fields, hidden nonuniform recursion, recursive index values,
+and equality indexed over the recursive carrier. Foreign mutual containers
+remain excluded; ordinary mutual recursion remains available.
+
+`TemplateNestedPositivityTests.v` certifies finite positive and negative
+executions. `tools/test-nested-positivity.py` also runs the extracted OCaml
+worker after proof erasure. `TemplateNestedPositivityNativeTests.v` tests the
+actual quoted PCUIC typing constructors, including their nested conversion
+premises. These execution certificates show what the algorithm computes;
+general soundness, completeness, and totality against the declarative judgment
+remain to be proved before replacing the certified ordinary positivity path
+in the public environment checker.
