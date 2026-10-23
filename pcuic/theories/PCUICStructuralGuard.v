@@ -39,7 +39,12 @@ From MetaRocq.PCUIC Require Export PCUICFixShape.
     ([PCUICFixObligation.on_obligation]).  The structural guard is seen
     through [GuardSig] only, and its two [*_spec] axioms say what [Guard]
     computes; proofs reach them through [structural_guard_spec] and
-    [structural_obligations_spec].  The instance satisfies the laws of
+    [structural_obligations_spec].  The guard is sealed because it is a
+    proposition that no typing proof should unfold, and deciding it stays
+    executable ([structural_guard_dec] computes on [GuardDef.structural_guard]);
+    the obligations are data that the checkers produce and [vm_compute] must
+    reduce, so the instance uses the executable [fix_obligation_list] rather
+    than the sealed [Guard.obligations].  The instance satisfies the laws of
     [PCUICGuardCondition.GuardCheckerCorrect]
     ([PCUICStructuralGuardCorrect.structural_guard_checker_correct]).  The
     safechecker validates [guard_obligations] and decides the guard with
