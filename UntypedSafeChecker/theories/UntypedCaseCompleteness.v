@@ -466,4 +466,175 @@ Proof.
      discriminate (proj2 correct (sq unlifted)).
 Qed.
 
+(** ** Branches *)
+
+Lemma constructor_translated kn ninds npars u id rid k cd :
+  trans_one_ind_body kn ninds npars u id = Some rid ->
+  nth_error id.(ind_ctors) k = Some cd ->
+  nth_error rid.(Ast.Env.ind_ctors) k = Some (trans_constructor_body kn ninds npars u cd).
+Proof.
+  unfold trans_one_ind_body. destruct (ind_kelim id); [|discriminate].
+  intros [= <-] e. cbn [Ast.Env.ind_ctors]. rewrite nth_error_map, e. reflexivity.
+Qed.
+
+Lemma and_then_true (k : unit -> Untyped.action bool) : Untyped.and_then (Untyped.pure (Some true)) k = k tt.
+Proof. reflexivity. Qed.
+
+Lemma and_then_false (k : unit -> Untyped.action bool) :
+  Untyped.and_then (Untyped.pure (Some false)) k = Untyped.pure (Some false).
+Proof. reflexivity. Qed.
+
+Lemma lift_inst_case_branch_context k ci i md id p br cd :
+  declared_constructor Σ (ci.(ci_ind), i) md id cd -> wf_predicate md id p -> wf_branch cd br ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd) ->
+  inst_case_branch_context (lift_predicate k p) (lift_branch k br) = lift_context k 0 (inst_case_branch_context p br).
+Proof.
+  intros hd wfp wfb cache.
+  rewrite <- (case_branch_context_eq (p := lift_predicate k p) (br := lift_branch k br) cache).
+  rewrite <- (case_branch_context_eq (p := p) (br := br) cache).
+  pose proof (e := f_equal fst (lift_case_branch_type k ci i md id p br cd hd wfp wfb)).
+  rewrite !case_branch_type_fst in e. cbn [fst] in e. exact e.
+Qed.
+
+Lemma lift_inst_case_predicate_context k {ind md id p} :
+  declared_inductive Σ ind md id -> wf_predicate md id p ->
+  eq_context_upto_names p.(pcontext) (ind_predicate_context ind md id) ->
+  inst_case_predicate_context (lift_predicate k p) = lift_context k 0 (inst_case_predicate_context p).
+Proof.
+  intros hd wfp cache.
+  rewrite <- (case_predicate_context_eq (p := lift_predicate k p) cache), <- (case_predicate_context_eq (p := p) cache).
+  symmetry. exact (lift_case_predicate_context k hd wfp).
+Qed.
+
+Lemma branches_walk bound
+ (ih : forall child, task_size child < bound -> @task_progress cf gc Σ declarations child)
+ Γ Δ (wfExtended : wf_local Σ (Γ ,,, Δ)) ci md id p p' c c' brsAll brsAll' T U rmd rid
+ (declared : declared_inductive Σ ci.(ci_ind) md id)
+ (ht : typing Σ Γ (tCase ci p c brsAll) T) (hu : typing Σ Γ (tCase ci p' c' brsAll') U)
+ (esort : compare_sort Σ Conv p.(psort) p'.(psort))
+ (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rmd)
+ (one : trans_one_ind_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+   (Instance.of_level_instance (abstract_instance md.(ind_universes))) id = Some rid)
+ (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort) md id p.(pindices)
+   (case_predicate_context ci.(ci_ind) md id p))
+ (side' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' p'.(psort) md id p'.(pindices)
+   (case_predicate_context ci.(ci_ind) md id p'))
+ (hret : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) (tSort p.(psort)))
+ (hret' : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn) (tSort p'.(psort)))
+ (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+ (walk : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+   (List.rev (ind_telescope md id p.(puinst))))
+ (retConv : cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv p.(preturn) p'.(preturn)
+   (tSort p.(psort)))
+ (hwΓ : wf_local Σ Γ) :
+ let ptm := case_motive (case_predicate_context ci.(ci_ind) md id p) p in
+ let ptm' := case_motive (case_predicate_context ci.(ci_ind) md id p') p' in
+ let pL := lift_predicate #|Δ| p in
+ let ptmL := case_motive (case_predicate_context ci.(ci_ind) md id pL) pL in
+ forall k ctors brs brs',
+ (forall i cd, nth_error ctors i = Some cd -> nth_error id.(ind_ctors) (k + i) = Some cd) ->
+ All2i (fun i cdecl br => eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cdecl) ×
+   (let brctxty := case_branch_type ci.(ci_ind) md id p br ptm i cdecl in
+    wf_local Σ (Γ ,,, brctxty.1) × (typing Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2 ×
+    typing Σ (Γ ,,, brctxty.1) brctxty.2 (tSort p.(psort))))) k ctors brs ->
+ All2i (fun i cdecl br => eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cdecl) ×
+   (let brctxty := case_branch_type ci.(ci_ind) md id p' br ptm' i cdecl in
+    wf_local Σ (Γ ,,, brctxty.1) × (typing Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2 ×
+    typing Σ (Γ ,,, brctxty.1) brctxty.2 (tSort p'.(psort))))) k ctors brs' ->
+ Forall2 wf_branch ctors brs ->
+ All2i (fun i cdecl br =>
+   let cbty := case_branch_type ci.(ci_ind) md id pL br ptmL i cdecl in
+   ∑ nb nty s, C.deep_normal Σ (Γ ,,, Δ ,,, cbty.1) br.(bbody) nb cbty.2 nty s × nf_size nb < bound)
+   k ctors (map (lift_branch #|Δ|) brs) ->
+ exists answer,
+   exec (Untyped.case_branches (trans_local Γ) ci rmd rid (template_erased_predicate p) k
+     (map template_erased_branch brs) (map template_erased_branch brs')) (Some answer) /\
+   (forall typs, cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) (Γ ,,, Δ) pL
+      (map (lift_branch #|Δ|) brs) (map (lift_branch #|Δ|) brs') typs -> answer = true).
+Proof.
+ intros ptm ptm' pL ptmL k ctors brs brs' nth hL. revert brs' nth.
+ pose proof side as side0. destruct side0 as [_ wfpred consistent _ cacheP _ _ _ _ _ _ _].
+ pose proof side' as side0'. destruct side0' as [_ _ consistent' _ cacheP' _ _ _ _ _ _ _].
+ pose proof (parameters := template_case_parameters wfΣ declared side).
+ pose proof (parameters' := template_case_parameters wfΣ declared side').
+ induction hL as [|k cd br ctors brs headL tailL ih']; intros brs' nth hR wfbrs certs; depelim hR.
+ - exists true. split; [cbn [map Untyped.case_branches]; apply returns_ret|reflexivity].
+ - depelim wfbrs. match goal with h : wf_branch cd br |- _ => rename h into wfb end.
+   cbn [map] in certs. depelim certs.
+   match goal with h : ∑ _ _ _, C.deep_normal _ _ _ _ _ _ _ × _ |- _ =>
+     change (∑ nb nty s, C.deep_normal Σ
+       (Γ ,,, Δ ,,, (case_branch_type ci.(ci_ind) md id pL (lift_branch #|Δ| br) ptmL k cd).1)
+       (lift_branch #|Δ| br).(bbody) nb (case_branch_type ci.(ci_ind) md id pL (lift_branch #|Δ| br) ptmL k cd).2 nty s
+       × nf_size nb < bound) in h;
+     destruct h as (nb & nty & sB & certLifted & lt) end.
+   unfold ptmL, pL in certLifted.
+   pose proof (nthK := nth 0 cd eq_refl). rewrite Nat.add_0_r in nthK.
+   assert (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd) by (split; [exact declared|exact nthK]).
+   destruct headL as [cache [hwL [hbodyL sortL]]].
+   destruct p0 as [cache' [hwR [hbodyR sortR]]].
+   cbn zeta in hwL, hbodyL, hwR, hbodyR, sortL, sortR.
+   try rewrite case_branch_type_fst in hwL. try rewrite case_branch_type_fst in hbodyL. try rewrite case_branch_type_fst in sortL.
+   try rewrite case_branch_type_fst in hwR. try rewrite case_branch_type_fst in hbodyR. try rewrite case_branch_type_fst in sortR.
+   change (case_branch_context_gen ci.(ci_ind) md p'.(pparams) p'.(puinst) (forget_types y.(bcontext)) cd)
+     with (case_branch_context ci.(ci_ind) md p' (forget_types y.(bcontext)) cd) in hwR, hbodyR, sortR.
+   pose proof (wL := hwL). pose proof (wR := hwR).
+   rewrite (case_branch_context_eq cache) in hwL, hbodyL, sortL.
+   rewrite (case_branch_context_eq cache') in hwR, hbodyR, sortR.
+   pose proof (contexts := reconstructed_branch_context_conversion wfΣ hwΓ hd consistent consistent' instances
+     parameters parameters' walk cache cache').
+   pose proof (ccb := contexts).
+   rewrite (case_branch_context_eq cache), (case_branch_context_eq cache') in contexts.
+   pose proof (hbodyRL := context_conversion_typing (wfΣ := wfΣ) contexts hwL hbodyR).
+   pose proof (sortRL := context_conversion_typing (wfΣ := wfΣ) contexts hwL sortR).
+   destruct (branch_types_conv wfΣ hInj Γ ci md id p p' c c' brsAll brsAll' T U k cd br y hd ht hu esort cacheP cacheP'
+     hret hret' instances walk retConv cache cache' wL wR ltac:(rewrite (case_branch_context_eq cache); exact sortL)
+     ltac:(rewrite (case_branch_context_eq cache'); exact sortR) ccb) as [types].
+   rewrite (case_branch_context_eq cache) in types.
+   (* the certificate of the left body, strengthened under the branch context *)
+   rewrite (lift_case_branch_type #|Δ| ci k md id p br cd hd wfpred wfb) in certLifted. cbn [fst snd] in certLifted.
+   rewrite case_branch_type_fst in certLifted.
+   cbn [lift_branch map_branch_k bbody] in certLifted. rewrite Nat.add_0_r in certLifted.
+   rewrite <- (case_branch_context_length (ind := ci.(ci_ind)) (mdecl := md) (p := p) wfb) in certLifted.
+   pose proof (wfLifted := weakening_wf_local (wfΣ := wfΣ) wL wfExtended).
+   destruct (certificate_strengthening_ctx wfΣ hInj hNorm hComparison Γ Δ _ _ _ _ _ _ _ _ wfLifted
+     ltac:(rewrite <- (case_branch_context_eq cache) in hbodyL; exact hbodyL)
+     ltac:(rewrite <- (case_branch_context_eq cache) in sortL; exact sortL) certLifted) as (m' & nA & cert & sizes).
+   rewrite (case_branch_context_eq cache) in cert.
+   (* the step *)
+   cbn [map Untyped.case_branches]. cbn [template_erased_branch Ast.bcontext Ast.bbody].
+   destruct (Untyped.context_relevances (map decl_name br.(bcontext)) (map decl_name y.(bcontext))) eqn:rel; cbv beta iota.
+   2:{ exists false. split; [unfold Untyped.pure; apply returns_ret|].
+       intros typs agree. cbn [map] in agree. depelim agree. match goal with h : cumul_branch _ _ _ _ _ _ |- _ => destruct h as [names _] | h : (eq_context_upto_names _ _ × _) |- _ => destruct h as [names _] end. exfalso.
+       cbn [lift_branch map_branch_k bcontext] in names. unfold Datatypes.id in names.
+       rewrite (context_relevances_complete _ _ names) in rel. discriminate rel. }
+   rewrite (constructor_translated _ _ _ _ _ _ _ _ one nthK).
+   rewrite (template_case_branch_application wfΣ hd side block one cache). cbv beta iota.
+   assert (ectx : trans_local (inst_case_branch_context p br) ++ trans_local Γ
+     = trans_local (Γ ,,, inst_case_branch_context p br)).
+   { unfold trans_local, app_context. symmetry. apply map_app. }
+   rewrite ectx.
+   destruct (ih (utask_values (Γ ,,, inst_case_branch_context p br) br.(bbody) y.(bbody) _ _ p.(psort) p'.(psort) m' nA cert)
+     ltac:(cbn [task_size]; lia) hbodyL hbodyRL sortL sortRL (inl (p.(psort); types))) as [b [graphC correct]].
+   destruct b.
+   + destruct (ih' _ (fun i cd' e => ltac:(rewrite Nat.add_succ_comm; exact (nth (S i) cd' e))) hR wfbrs certs)
+       as [answer [graph complete]].
+     exists answer. split.
+     { unfold Untyped.and_then. eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbn beta iota. exact graph. }
+     intros typs agree. cbn [map] in agree. depelim agree. exact (complete _ agree).
+   + exists false. split.
+     { unfold Untyped.and_then. eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. constructor. }
+     intros typs agree. cbn [map] in agree. depelim agree. match goal with h : cumul_branch _ _ _ _ _ _ |- _ => destruct h as [names' convLifted] | h : (eq_context_upto_names _ _ × _) |- _ => destruct h as [names' convLifted] end.
+     unfold pL in convLifted.
+     rewrite (lift_inst_case_branch_context #|Δ| ci k md id p br cd hd wfpred wfb cache) in convLifted.
+     cbn [lift_branch map_branch_k bbody] in convLifted. rewrite !Nat.add_0_r in convLifted.
+     cbn [lift_branch map_branch_k bcontext] in names'. unfold Datatypes.id in names'.
+     rewrite <- (All2_length names') in convLifted.
+     rewrite <- (case_branch_context_length (ind := ci.(ci_ind)) (mdecl := md) (p := p) wfb), (case_branch_context_eq cache) in convLifted.
+     pose proof (hbodyRL' := type_Cumul _ _ _ _ _ _ hbodyRL sortL (cumul_Sym typing Σ _ Conv _ _ _ types)).
+     rewrite (case_branch_context_eq cache) in wfLifted.
+     pose proof (unlifted := conversion_strengthening wfΣ hInj hNorm hComparison Γ Δ _ _ _ _ _ _ wfLifted
+       hbodyL hbodyRL' sortL convLifted).
+     discriminate (proj2 correct (sq unlifted)).
+Qed.
+
 End Case.
