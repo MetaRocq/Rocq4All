@@ -229,16 +229,18 @@ extension of ordinary constructor positivity. Both ordinary positivity
 judgments embed in the new condition.
 
 Nesting uses Rocq's constructor-inspection approach, restricted to container
-style inductives: inspect a previously declared single-body container with no
-indices, verify a uniform recursive parameter prefix in its
+style inductives: inspect a previously declared single-body container, verify a uniform recursive parameter prefix in its
 original constructors, abstract its recursive head with a fresh marker, and
 then substitute the actual parameters. The instantiated constructor fields
 must be positive; non-uniform parameters must contain no occurrence
 of the block being defined. This accepts `list I`, `list (list I)`, and unused
 phantom parameters without treating arbitrary type constructors as covariant.
-Parameter lets are eliminated before checking uniformity. Indexed families,
-including equality, are deliberately excluded from nesting even when Rocq
-accepts the corresponding constructor. This restriction applies only to the
+Parameter lets are eliminated before checking uniformity and index domains.
+After actual parameters are substituted, every index type and local index definition must
+be free of the recursive block. This permits indexed proof containers such as
+`All`, whose list index is independent of its recursive predicate, but rejects
+`eq I x y`, whose index has type `I`. Actual index values must still be free
+of the recursive block. These restrictions apply only to the nesting
 container: ordinary inductive definitions, including indexed and mutually
 recursive types, keep their original positivity rules.
 
@@ -254,3 +256,11 @@ theorems explicitly require the ordinary-positivity fragment. No equivalence
 theorem with the entire Rocq kernel is claimed. [PCUICNestedPositivityTests](PCUICNestedPositivityTests.v) supplies
 checked nested-constructor witnesses, rejection properties, and native Rocq
 acceptance/rejection examples.
+
+[PCUICNestedPositivityIndexedTests](PCUICNestedPositivityIndexedTests.v) proves
+an `All`-shaped indexed container witness and checks index domains, local
+index definitions, and parameter lets. The Template bridge's
+`PCUICNestedTypingTests.v` quotes the actual indexed helpers of native PCUIC
+`typing` and checks their parameter-independent index schemas, alongside
+rejection of equality's recursive carrier. This compatibility audit is not a
+full reified positivity certificate or a quotation-correctness theorem.
