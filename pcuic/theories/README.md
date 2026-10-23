@@ -223,7 +223,7 @@ used to decide conversion. The list of compiled files is
 
 ## Nested inductive positivity
 
-[PCUICNestedPositivity](PCUICNestedPositivity.v) defines
+[PCUICNestedPositivity](PCUICNestedPositivity.v) exports
 `nested_positive_cstr_arg` and `nested_positive_constructor`, a declarative
 extension of ordinary constructor positivity. Both ordinary positivity
 judgments embed in the new condition.
@@ -238,13 +238,19 @@ of the block being defined. This accepts `list I`, `list (list I)`, and unused
 phantom parameters without treating arbitrary type constructors as covariant.
 Parameter lets are eliminated before checking uniformity. Indexed families,
 including equality, are deliberately excluded from nesting even when Rocq
-accepts the corresponding constructor.
+accepts the corresponding constructor. This restriction applies only to the
+container: ordinary inductive definitions, including indexed and mutually
+recursive types, keep their original positivity rules.
 
 The judgment is intended under a well-formed prefix environment and separate
 constructor typing checks. It covers inductive containers; primitive positive
-containers such as arrays are outside its scope. It is a separate condition:
-the existing typing rules, positivity checker, and their soundness contracts
-still use `positive_cstr`. No equivalence theorem with the entire Rocq kernel
-is claimed. [PCUICNestedPositivityTests](PCUICNestedPositivityTests.v) supplies
+containers such as arrays are outside its scope. The constructor
+well-formedness field `on_ctype_positive` uses this condition. Its definition
+lives in the shared environment-typing layer to avoid a typing import cycle.
+Fresh markers are quantified universally so positivity transports to larger
+well-formed environments. The executable checker still implements ordinary
+`positive_cstr`; its soundness uses the embedding, and its completeness
+theorems explicitly require the ordinary-positivity fragment. No equivalence
+theorem with the entire Rocq kernel is claimed. [PCUICNestedPositivityTests](PCUICNestedPositivityTests.v) supplies
 checked nested-constructor witnesses, rejection properties, and native Rocq
 acceptance/rejection examples.
