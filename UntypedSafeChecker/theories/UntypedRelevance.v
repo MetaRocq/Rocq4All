@@ -227,3 +227,17 @@ Proof.
       rewrite (IH s sortedA) end.
     f_equal. symmetry. exact (sort_agree wfΣ hInj _ _ _ _ sorted0 sortedB).
 Qed.
+
+(** ** The proof check *)
+
+(** The proof check answers with the sort of the operand's type. *)
+Lemma is_proof_typed {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {declarations : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+  Γ t A s (typed : typing Σ Γ t A) (sorted : typing Σ Γ A (tSort s)) :
+  Untyped.is_proof declarations (trans_local Γ) (trans t) = Untyped.pure (Some (Sort.is_sprop s)).
+Proof.
+  unfold Untyped.is_proof. rewrite (relevance_typed wfΣ hInj translated Γ t A typed s sorted).
+  rewrite relevance_of_sort_eq. destruct (Sort.is_sprop s); reflexivity.
+Qed.
