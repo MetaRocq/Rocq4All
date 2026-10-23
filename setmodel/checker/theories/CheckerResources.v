@@ -1,14 +1,14 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes uGraph.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpec PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICStructuralGuard PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
   PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateAnnotationSearch
   TemplateEnvCheck TemplateIndCheck.
 From MetaRocq.Template Require Ast.
-From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+From MetaRocq.PCUIC Require PCUICStructuralGuardCorrect.
+Import PCUICStructuralGuardCorrect.StructuralGuardInstances.
 
 (** * Running the checker on quoted Rocq code in [Prop] mode
 
@@ -19,7 +19,8 @@ Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
       [sprop_checker_flags], where [Prop] is not a well-formed sort, so a
       quoted Rocq development using [Prop] is rejected.  This is the same
       record at [prop_checker_flags], with the same three metatheoretic
-      hypotheses restated there and the guard decided by [guard_dec].
+      hypotheses restated there and the structural guard decided by
+      [structural_guard_dec].
     - [declare_levels]: the quoter leaves out of an environment's universe
       set the level of an inductive's sort when it occurs in no constructor
       type, and template-polymorphic levels.  [declare_levels] adds every
@@ -28,17 +29,17 @@ Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
 (** ** Prop-mode resources *)
 
 Axiom assumed_prop_injectivity : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @Property1 prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
+  ∥ @wf prop_checker_flags structural_guard_checker Σ ∥ -> ∥ @Property1 prop_checker_flags structural_guard_checker Σ ∥.
 Axiom assumed_prop_normalization : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @TypingCertificates.DeepNormalizationIn prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
+  ∥ @wf prop_checker_flags structural_guard_checker Σ ∥ -> ∥ @TypingCertificates.DeepNormalizationIn prop_checker_flags structural_guard_checker Σ ∥.
 Axiom assumed_prop_comparison_injectivity : forall Σ : global_env_ext,
-  ∥ @wf prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags (@guard_checking prop_checker_flags) Σ ∥.
+  ∥ @wf prop_checker_flags structural_guard_checker Σ ∥ -> ∥ @DeclarativeComparisonInjectivity prop_checker_flags structural_guard_checker Σ ∥.
 
 Definition quoted_prop_resources : elaboration_resources prop_checker_flags :=
   {| res_inj := assumed_prop_injectivity;
      res_norm := assumed_prop_normalization;
      res_comparison_injectivity := assumed_prop_comparison_injectivity;
-     res_guard := fun Σ kind Γ ds => guard_dec kind Σ Γ ds;
+     res_guard := fun Σ kind Γ ds => structural_guard_dec kind Σ Γ ds;
      res_fuel := 1000 |}.
 
 (** ** Declaring the levels of a quoted environment *)

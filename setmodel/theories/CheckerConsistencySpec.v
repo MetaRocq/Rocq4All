@@ -2,9 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICCumulativitySpec PCUICStructuralGuard.
 From MetaRocq.SetModel Require Import ConsistencySpec.
-Import PCUICCumulativitySpec.GuardCheckingInstance.
 
 (** * Consistency of well-formed global environments
 
@@ -17,20 +16,20 @@ Import PCUICCumulativitySpec.GuardCheckingInstance.
       annotations of the product, or
     - a declared inductive type without constructors as its type.
     Both hold in either checker mode ([use_sprop]), for the recursor-shaped
-    guard [guard_mode = GuardStructural] (see [ConsistencySpec.v]).  For every model of
+    guard [structural_guard_checker] (see [ConsistencySpec.v]).  For every model of
     [SetTheory.IZFU_EM], the same holds with excluded middle among the
     axioms ([CheckerConsistencyEMSig]). *)
 
 Module Type CheckerConsistencySig.
 
   Axiom wf_env_no_forall_P_P : forall {cf : checker_flags} (Σ : global_env),
-    guard_mode = GuardStructural -> wf Σ -> only_supported Σ -> safe_axioms Σ ->
+    @wf cf structural_guard_checker Σ -> only_supported Σ -> safe_axioms Σ ->
     forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
     Sort.is_propositional s = true ->
     cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
 
   Axiom wf_env_no_empty_constant : forall {cf : checker_flags} (Σ : global_env),
-    guard_mode = GuardStructural -> wf Σ -> only_supported Σ -> safe_axioms Σ ->
+    @wf cf structural_guard_checker Σ -> only_supported Σ -> safe_axioms Σ ->
     forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
     declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
     cb.(cst_type) = tInd ind u args -> False.
@@ -40,13 +39,13 @@ End CheckerConsistencySig.
 Module Type CheckerConsistencyEMSig.
 
   Axiom wf_env_no_forall_P_P : forall {cf : checker_flags} (Σ : global_env),
-    guard_mode = GuardStructural -> wf Σ -> only_supported Σ -> classical_safe_axioms Σ ->
+    @wf cf structural_guard_checker Σ -> only_supported Σ -> classical_safe_axioms Σ ->
     forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
     Sort.is_propositional s = true ->
     cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
 
   Axiom wf_env_no_empty_constant : forall {cf : checker_flags} (Σ : global_env),
-    guard_mode = GuardStructural -> wf Σ -> only_supported Σ -> classical_safe_axioms Σ ->
+    @wf cf structural_guard_checker Σ -> only_supported Σ -> classical_safe_axioms Σ ->
     forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
     declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
     cb.(cst_type) = tInd ind u args -> False.

@@ -1,8 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICCumulativitySpec.
-Import PCUICCumulativitySpec.GuardCheckingInstance.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICCumulativitySpec
+  PCUICStructuralGuard.
 
 (** * Consistency
 
@@ -34,15 +34,12 @@ Import PCUICCumulativitySpec.GuardCheckingInstance.
     ([ConsistencyEMSig]).
 
     The statement depends on the guard condition of fixpoints.  Typing is
-    taken with the guard [guard_checking] (an instance in this file) that
-    the flag [guard_mode] of [checker_flags] selects: it is about the
-    recursor-shaped guard [GuardStructural], the mode of
-    [sprop_checker_flags] and [prop_checker_flags], whose obligations
-    [guard_obligations] that [type_Fix] asks of a block of fixpoints are
-    those of [PCUICFixShape] ([guard_obligations_structural]), where the
-    body of every definition is a minor premise of the recursor of the
-    inductive type it recurses on.  [empty_inductive], stated for all flags,
-    assumes this mode: without a guard ([GuardNone]) the kernel accepts
+    taken with the recursor-shaped guard [structural_guard_checker]
+    ([PCUICStructuralGuard]), whose obligations [guard_obligations] that
+    [type_Fix] asks of a block of fixpoints are those of [PCUICFixShape]
+    ([structural_obligations_spec]), where the body of every definition is
+    a minor premise of the recursor of the inductive type it recurses on.
+    Without a guard ([accept_all_guard]) the kernel accepts
     [(fix f (n : nat) : False := f n) 0]. *)
 
 (** ** Safe axioms
@@ -408,43 +405,41 @@ Definition only_supported (Σ : global_env) : Prop :=
 Module Type ConsistencySig.
 
   Axiom sprop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext sprop_checker_flags (@guard_checking sprop_checker_flags) Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
-    @typing sprop_checker_flags (@guard_checking sprop_checker_flags) Σ []
+    @wf_ext sprop_checker_flags structural_guard_checker Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
+    @typing sprop_checker_flags structural_guard_checker Σ []
       t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) ->
     False.
 
   Axiom prop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext prop_checker_flags (@guard_checking prop_checker_flags) Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
-    @typing prop_checker_flags (@guard_checking prop_checker_flags) Σ []
+    @wf_ext prop_checker_flags structural_guard_checker Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
+    @typing prop_checker_flags structural_guard_checker Σ []
       t (tProd na (Sort.super sProp) sProp (tSort sProp) (tRel 0)) ->
     False.
 
   Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
-    guard_mode = GuardStructural ->
-    wf_ext Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
+    @wf_ext cf structural_guard_checker Σ -> only_supported Σ.1 -> safe_axioms Σ.1 ->
     declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
-    Σ ;;; [] |- t : tInd ind u args -> False.
+    @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 
 End ConsistencySig.
 
 Module Type ConsistencyEMSig.
 
   Axiom sprop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext sprop_checker_flags (@guard_checking sprop_checker_flags) Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
-    @typing sprop_checker_flags (@guard_checking sprop_checker_flags) Σ []
+    @wf_ext sprop_checker_flags structural_guard_checker Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    @typing sprop_checker_flags structural_guard_checker Σ []
       t (tProd na (Sort.super sSProp) sSProp (tSort sSProp) (tRel 0)) ->
     False.
 
   Axiom prop_consistency : forall (Σ : global_env_ext) na t,
-    @wf_ext prop_checker_flags (@guard_checking prop_checker_flags) Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
-    @typing prop_checker_flags (@guard_checking prop_checker_flags) Σ []
+    @wf_ext prop_checker_flags structural_guard_checker Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    @typing prop_checker_flags structural_guard_checker Σ []
       t (tProd na (Sort.super sProp) sProp (tSort sProp) (tRel 0)) ->
     False.
 
   Axiom empty_inductive : forall {cf : checker_flags} (Σ : global_env_ext) ind u args t mdecl idecl,
-    guard_mode = GuardStructural ->
-    wf_ext Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
+    @wf_ext cf structural_guard_checker Σ -> only_supported Σ.1 -> classical_safe_axioms Σ.1 ->
     declared_inductive Σ.1 ind mdecl idecl -> idecl.(ind_ctors) = [] ->
-    Σ ;;; [] |- t : tInd ind u args -> False.
+    @typing cf structural_guard_checker Σ [] t (tInd ind u args) -> False.
 
 End ConsistencyEMSig.

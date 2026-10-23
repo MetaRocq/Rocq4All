@@ -2,7 +2,7 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition PCUICGlobalEnv
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICTyping PCUICCumulSize PCUICGuardCondition PCUICStructuralGuard PCUICGlobalEnv
   PCUICContextSubst PCUICCtxInst PCUICCases PCUICLiftSubst PCUICUnivSubst PCUICSigmaCalculus
   PCUICInduction PCUICClosed PCUICCaseInstantiation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
@@ -144,9 +144,9 @@ Qed.
 (** ** The fragment *)
 
 (** The structural guard rejects every cofixpoint. *)
-Lemma cofix_guard_false {cf : checker_flags} (hgs : guard_mode = GuardStructural) Σ Γ mfix :
+Lemma cofix_guard_false {cf : checker_flags} Σ Γ mfix :
   cofix_guard Σ Γ mfix -> False.
-Proof. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false hgs Σ Γ mfix). Qed.
+Proof. exact (PCUICGuardCorrectProofs.structural_cofix_guard_false Σ Γ mfix). Qed.
 
 Lemma wfm_mkApps P k f args : wfm P k (mkApps f args) -> wfm P k f.
 Proof.
@@ -328,7 +328,7 @@ Qed.
 End SmashSem.
 
 Section Sound.
-  Context {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv).
+  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv).
   Context (hg : genv_ok g).
 
   Context (hconst : forall c cb u v γ,
@@ -2752,7 +2752,7 @@ Section Sound.
           rw -(nth_fix_tys v γ mfix n decl hn). exact (fstS (sndS (fstS hu) n hi)).
         * exists l. exact hu.
     - (* type_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false hgs _ _ _ h) end.
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* type_Cumul *)
       intros Γ t A B s _ Xt _ _ _ [hAB]. pose proof Xt as [[hwt [ht htk]] _].
       apply ptyx_intro; [|exact Xt.2.1|exact Xt.2.2]. split; [exact hwt|].
@@ -2905,7 +2905,7 @@ Section Sound.
         refine (trans _ (sym (fix_val_eq _ _ _ idx _ hu' ltac:(lia)))).
         exact (fequal (fun l => nth idx l ∅) (sym e)).
     - (* cumul_CoFix *)
-      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false hgs _ _ _ h) end.
+      intros. exfalso. match goal with h : cofix_guard _ _ _ |- _ => exact (cofix_guard_false _ _ _ h) end.
     - (* cumul_beta *)
       intros Γ pb na A t a B sA sB _ _ [[_ [hB]] _] _ [[_ [ht]] _] _ [[_ [ha]] _].
       apply pcm_rhs.

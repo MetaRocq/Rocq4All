@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping PCUICFixShape
-  PCUICReflect PCUICGuardSpec PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
+  PCUICReflect PCUICStructuralGuard PCUICContextSubst PCUICUnivSubst PCUICSigmaCalculus PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC Require PCUICAstUtils PCUICFixShapeInst PCUICLiftSubst.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelAbsSyntax ModelFix ModelFixOk ModelFixSol.
@@ -1995,13 +1995,13 @@ Section FixType.
 End FixType.
 (** ** The closed types of the obligations satisfy [headok] *)
 
-Lemma fix_prems_obligations_headok {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) Γ mfix obs :
+Lemma fix_prems_obligations_headok {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs :
   fix_prems Σ g Γ mfix -> FixShape.fix_obligations Σ mfix = Some obs ->
   forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
   All (fun ob => Box (headok g v γ (ob_pi ob))) obs.
 Proof.
   intros hp ho v γ hv hγ.
-  eapply All_impl; [exact (fix_prems_obligation_types hgs Σ g Γ mfix obs hp ho)|]. intros ob [_ [_ [_ hm]]].
+  eapply All_impl; [exact (fix_prems_obligation_types Σ g Γ mfix obs hp ho)|]. intros ob [_ [_ [_ hm]]].
   destruct hm as [_ h]. constructor. exact (h v γ hv hγ).
 Qed.
 
@@ -2127,11 +2127,11 @@ Qed.
 
 (** A recursor-shaped block recurses on a [Finite] block whose types
     eliminate into [SProp]. *)
-Lemma block_facts_finite {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) Γ mfix obs
+Lemma block_facts_finite {cf : checker_flags} (Σ : global_env_ext) (g : genv) Γ mfix obs
   (bf : block_facts Σ mfix obs) :
   fix_prems Σ g Γ mfix -> check_recursivity_kind (lookup_env Σ) (bf_kn _ _ _ bf) Finite.
 Proof.
-  intros hp. destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs' ho].
+  intros hp. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
   have hs := bf_map _ _ _ bf. have hkn := bf_kn_eq _ _ _ bf.
   destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e.
   - unfold FixShape.fix_obligations, FixShape.fix_obligations_lk in ho. rw hs in ho. cbn in ho. discriminate.
@@ -2140,7 +2140,7 @@ Qed.
 
 (** A recursor-shaped block with the block hypotheses and a motive has a
     unique solution. *)
-Theorem fix_ok_block {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
+Theorem fix_ok_block {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g)
   (hctor : forall ind k mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     g.(g_ctor) ind k u v args ≡ ctor_sem mdecl idecl k u v args)
   (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
@@ -2180,7 +2180,7 @@ Theorem fix_ok_block {cf : checker_flags} (hgs : guard_mode = GuardStructural) (
   Box (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ ->
          exS (list ZFSet) (uniqueS (fix_sol #|mfix| (fix_tys g v γ mfix) (fix_bods g v γ mfix)))).
 Proof.
-  intros hp hh. destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs ho].
+  intros hp hh. destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs ho].
   have bf := fix_obligations_facts _ _ _ ho.
   destruct (hh obs bf) as [bh hmot].
   set (Δf := match bf_shapes _ _ _ bf with sh :: _ => sh.(FixShape.fs_fixed) | [] => [] end).
@@ -2188,7 +2188,7 @@ Proof.
   { intros k sh hk. unfold Δf. destruct (bf_shapes _ _ _ bf) as [|sh0 shs] eqn:e; [destruct k; discriminate|].
     have h := bf_fixed _ _ _ bf k 0 sh sh0. rw e in h. exact (h hk eq_refl). }
   have hrec' := fun P hs => hrec _ _ _ _ P (lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf))
-    (block_facts_finite hgs Σ g Γ mfix obs bf hp) (bh_u0len _ _ _ _ _ _ _ bh) hs.
+    (block_facts_finite Σ g Γ mfix obs bf hp) (bh_u0len _ _ _ _ _ _ _ bh) hs.
   have hind_sub' := fun ind mdecl idecl u v args x hd hinf hx => sndS (hind_sub ind mdecl idecl u v args x hd hinf hx).
   have hpfit := fun ind mdecl idecl u v args x hd hinf hx => fstS (hind_sub ind mdecl idecl u v args x hd hinf hx).
   (* the matches, from the typing of the bodies *)
@@ -2207,7 +2207,7 @@ Proof.
       rw -(bf_kn_eq _ _ _ bf _ _ hsh). exact (proj1 hd). }
     subst mdecl. split; [exact hcons|]. intros idecl' hi. rw (proj2 hd) in hi. injection hi as <-. exact hel. }
   constructor. intros v γ hv hγ.
-  have hobm := fix_prems_obligations hgs Σ g Γ mfix obs hp ho v γ hv hγ.
+  have hobm := fix_prems_obligations Σ g Γ mfix obs hp ho v γ hv hγ.
   destruct hmot as [hprop|hrelm].
   - exact (fix_ok_prop Σ g hg hctor hclosed mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf) (bf_mdecl _ _ _ bf) obs
              (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf) Δf hfixed
@@ -2218,10 +2218,10 @@ Proof.
   - exact (fix_ok_type Σ g hg hctor hclosed hbranch hind_sub' mfix (bf_shapes _ _ _ bf) (bf_kn _ _ _ bf)
              (bf_mdecl _ _ _ bf) obs (bf_map _ _ _ bf) (bf_lookup _ _ _ bf) (bf_kn_eq _ _ _ bf) (bf_defs _ _ _ bf)
              hrelm hpfit hsingle_ctors hsingle_args hcasety v γ hobm hv Γ hγ
-             (fix_prems_obligations_abs hgs Σ g Γ mfix obs hp ho) Δf hfixed
+             (fix_prems_obligations_abs Σ g Γ mfix obs hp ho) Δf hfixed
              (bh_Pf _ _ _ _ _ _ _ bh) (bh_u0 _ _ _ _ _ _ _ bh) (bh_pars _ _ _ _ _ _ _ bh) (bh_u0len _ _ _ _ _ _ _ bh)
              (bh_recarg _ _ _ _ _ _ _ bh) (hrec' _) (fix_prems_headok Σ g Γ mfix hp v γ hv hγ)
-             (fix_prems_obligations_headok hgs Σ g Γ mfix obs hp ho v γ hv hγ)
+             (fix_prems_obligations_headok Σ g Γ mfix obs hp ho v γ hv hγ)
              (bh_idx _ _ _ _ _ _ _ bh Δf hfixed v γ hv hγ)
              (fix_prems_bodies Σ g Γ mfix hp v γ hv hγ)).
 Qed.
@@ -2411,7 +2411,7 @@ Proof.
 Qed.
 
 Section Checks.
-  Context {cf : checker_flags} (hgs : guard_mode = GuardStructural) (Σ : global_env_ext) (g : genv) (hg : genv_ok g).
+  Context {cf : checker_flags} (Σ : global_env_ext) (g : genv) (hg : genv_ok g).
   Context (hclosed : forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
     ind_closed (declared_name Σ) mdecl idecl).
   Context (huniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m').
@@ -2471,7 +2471,7 @@ Section Checks.
     block_motive mfix (bf_shapes _ _ _ bf).
   Proof.
     intros hp fc.
-    destruct (fix_prems_obligations_real hgs Σ g Γ mfix hp) as [obs' ho].
+    destruct (fix_prems_obligations_real Σ g Γ mfix hp) as [obs' ho].
     have hs := bf_map _ _ _ bf.
     set (shapes := bf_shapes _ _ _ bf) in *. set (kn := bf_kn _ _ _ bf) in *. set (mdecl := bf_mdecl _ _ _ bf) in *.
     have hdm : declared_minductive Σ kn mdecl := lookup_global_Some_if_In _ _ _ (bf_lookup _ _ _ bf).
