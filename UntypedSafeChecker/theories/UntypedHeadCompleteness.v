@@ -8,11 +8,14 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICGuardCondition
-  PCUICAnnotatedTypingBoundary PCUICWfUniverses.
+  PCUICAnnotatedTypingBoundary PCUICWfUniverses PCUICAlphaAdmissible PCUICAnnotatedCumulTyping
+  PCUICConversionBoundary.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
+From MetaRocq.PCUIC Require Import PCUICAstUtils.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
-  PCUICNormalComparisonInduction PCUICNormalSound PCUICNormalForms.
+  PCUICNormalComparisonInduction PCUICNormalSound PCUICNormalForms PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts
+From MetaRocq.SafeChecker Require Import PCUICNormalizationCompleteness TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts
   TemplateConversionHeadRanks TemplateConversionSimulations PartialFixpoint PartialFixpointGraph
   PCUICCertifiedComparisonOrder.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
@@ -72,12 +75,6 @@ Definition head_plain (x y : Ast.term) : bool :=
  end.
 
 Record untyped_head_case_obligations := {
- case_prods : forall i na A B nb A' B',
-   trans i.(hi_t) = Ast.tProd na A B -> trans i.(hi_u) = Ast.tProd nb A' B' ->
-   head_answer i (if eqb na.(binder_relevance) nb.(binder_relevance) then
-     Untyped.and_then (Untyped.conv (trans_local i.(hi_Γ)) A A')
-       (fun _ => Untyped.conv (Ast.Env.vass na A :: trans_local i.(hi_Γ)) B B')
-     else Untyped.pure (Some false));
  case_lambda : forall i, Ast.isLambda (trans i.(hi_t)) || Ast.isLambda (trans i.(hi_u)) = true ->
    head_answer i (Untyped.head_step declarations universes (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u)));
  case_mismatch : forall i x y, trans i.(hi_t) = x -> trans i.(hi_u) = y -> head_mismatch x y = true ->
@@ -89,6 +86,119 @@ Record untyped_head_case_obligations := {
       | None => Untyped.neutral (trans_local i.(hi_Γ)) x y end)) }.
 
 (** Two sorts are compared by the universe comparison. *)
+(** A neutral certificate is never on a product: every neutral rule has a
+    rigid non-product head, and the retyping rule keeps the term. *)
+Lemma neutral_not_product j (cert : C.certified_derivation Σ j) :
+ forall Γ na sA sB A B n T s, j = C.nj_neutral Γ (tProd na sA sB A B) n T s -> False.
+Proof.
+ induction cert; intros Γ0 na0 sA0 sB0 A0 B0 n0 T0 s0 shape; try discriminate shape.
+ - injection shape as _ spine _ _ _.
+   destruct (mkApps_nisApp spine eq_refl) as [head _]. discriminate head.
+ - injection shape as -> -> _ _ _. eapply IHcert1. reflexivity.
+Qed.
+
+(** The product case: both domains, then both codomains in the left binder's
+    context, where the right codomain is retyped by context conversion and
+    its certificate re-obtained. *)
+Lemma exec_conv Γ' x y answer :
+ graph body (untyped_conv Γ' x y) (Some answer) -> exec (Untyped.conv Γ' x y) (Some answer).
+Proof. intro g. econstructor; [exact g|constructor]. Qed.
+
+(** The certificate of a product in weak head normal form is a product
+    certificate: a product is typed at a sort, so it is neither a function
+    nor a record (its type would be a product or an inductive, against
+    [Property1]), nor a cofixpoint application, nor neutral. *)
+Ltac refute_product_shapes prodL :=
+ match goal with
+ | h : C.certified_derivation _ (C.nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+     exfalso; exact (neutral_not_product _ h _ _ _ _ _ _ _ _ _ eq_refl)
+ | e' : tProd _ _ _ _ _ = mkApps (tCoFix _ _) _ |- _ =>
+     exfalso; destruct (mkApps_nisApp (eq_sym e') eq_refl) as [head _]; discriminate head
+ | ht : typing _ _ (tProd _ _ _ _ _) (tProd _ _ _ _ _), hs : typing _ _ (tProd _ _ _ _ _) (tSort _) |- _ =>
+     exfalso;
+     destruct (property1_product_left hInj _ Conv _ _ _ _ _ _ _ _ _
+       (C.dn_whnf_prod _ _ _ _ _ _ _) (C.dn_whnf_sort _ _ _) hs
+       (type_Sort _ _ _ (typing_wf_local prodL) (typing_wf_sort wfΣ prodL))
+       (ComputationalSoundness.typing_types_comparison wfΣ ht prodL hs)) as (? & ? & ? & ? & ? & shape & _);
+     discriminate shape
+ | ht : typing _ _ (tProd _ _ _ _ _) (tInd _ _ _) |- _ =>
+     exfalso;
+     destruct (annotated_typing_boundary (wfΣ := wfΣ) ht) as [r sortedI];
+     destruct (property1_ind_left hInj _ Conv _ _ _ _ _ _ _
+       (C.dn_whnf_ind _ _ _ _ _) (C.dn_whnf_sort _ _ _) sortedI
+       (type_Sort _ _ _ (typing_wf_local prodL) (typing_wf_sort wfΣ prodL))
+       (ComputationalSoundness.typing_types_comparison wfΣ ht prodL sortedI)) as (? & ? & ? & ? & shape & _);
+     discriminate shape
+ end.
+
+Lemma prods_complete i na A B nb A' B'
+ (et : trans i.(hi_t) = Ast.tProd na A B) (eu : trans i.(hi_u) = Ast.tProd nb A' B') :
+ head_answer i (if eqb na.(binder_relevance) nb.(binder_relevance) then
+   Untyped.and_then (Untyped.conv (trans_local i.(hi_Γ)) A A')
+     (fun _ => Untyped.conv (Ast.Env.vass na A :: trans_local i.(hi_Γ)) B B')
+   else Untyped.pure (Some false)).
+Proof.
+ destruct i as [Γ t u A0 A2 s s' n n' AT AU nA nA' bound certT certU smaller ih left right sorted sorted' types sprop];
+   cbn [hi_Γ hi_t hi_u hi_A] in *.
+ destruct (template_trans_product_inv _ _ _ _ et) as (sa & sb & C & D & [[e1 e2] e3]). subst t A B.
+ destruct (template_trans_product_inv _ _ _ _ eu) as (sa' & sb' & C' & D' & [[e1 e2] e3]). subst u A' B'.
+ destruct (inversion_tProd (wfΣ := wfΣ) left) as [domain codomain].
+ destruct (inversion_tProd (wfΣ := wfΣ) right) as [domain' codomain'].
+ pose proof (typedC := conv_boundary_vass_typ domain).
+ pose proof (typedC' := conv_boundary_vass_typ domain').
+ pose proof (prodL := type_Prod _ _ _ _ _ _ _ domain codomain).
+ pose proof (prodR := type_Prod _ _ _ _ _ _ _ domain' codomain').
+ (* The products' certificates expose the components' certificates. *)
+ unfold C.deep_normal_whnf in *.
+ depelim certT; try refute_product_shapes prodL.
+ depelim certU; try refute_product_shapes prodR.
+ (* The relevances. *)
+ destruct (eqb na.(binder_relevance) nb.(binder_relevance)) eqn:relevances.
+ 2:{ exists false. split; [constructor|]. intros [converted]. exfalso.
+     destruct (property1_product_injective hInj Γ na nb sa sa' sb sb' C C' D D' _ _ _ prodL prodR
+       (conversion_retype wfΣ converted prodL)) as [names _].
+     rewrite names in relevances. rewrite eqb_refl in relevances. discriminate relevances. }
+ apply eqb_eq in relevances.
+ (* The domains. *)
+ assert (smallerC : csize certT2 < bound).
+ { refine (Nat.lt_trans _ _ _ _ smaller).
+   change (csize certT2 < Datatypes.S (csize certT1 + csize certT2 + csize certT3)). lia. }
+ destruct (ih (utask_types Γ C C' sa sa' _ _ certT2 certU2) smallerC typedC typedC') as [answerC [graphC correctC]].
+ destruct answerC.
+ 2:{ exists false. split.
+     - eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|constructor].
+     - intros [converted]. exfalso.
+       destruct (property1_product_injective hInj Γ na nb sa sa' sb sb' C C' D D' _ _ _ prodL prodR
+         (conversion_retype wfΣ converted prodL)) as (_ & _ & _ & _ & _ & convC & _).
+       discriminate (proj2 correctC (sq convC)). }
+ destruct (proj1 correctC eq_refl) as [convC].
+ (* The right codomain in the left binder's context. *)
+ destruct (cumul_typing wfΣ _ _ _ _ _ convC) as [_ typedC'A].
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC) as [ra sortA].
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) typedC') as [ra' sortA'].
+ pose proof (sortsA := property1_sort hInj Γ Conv sa sa' ra ra' _
+   ltac:(apply C.dn_whnf_sort) ltac:(apply C.dn_whnf_sort) sortA sortA'
+   (ComputationalSoundness.typing_types_comparison wfΣ typedC'A typedC' sortA)).
+ pose proof (wfΓC := typing_wf_local codomain).
+ assert (contexts : conv_ctx Σ (Γ ,, vass na sa C) (Γ ,, vass nb sa' C')).
+ { constructor; [exact (cumul_ctx_pb_refl (typing_wf_local left))|].
+   exact (all_decls_alpha_vass relevances sortsA (convC, typedC'A)). }
+ pose proof (codomain'C := context_conversion_typing (wfΣ := wfΣ) contexts wfΓC codomain').
+ destruct (certified_type_normalization wfΣ hNorm _ _ _ codomain'C) as [nD' certD'].
+ assert (smallerD : csize certT3 < bound).
+ { refine (Nat.lt_trans _ _ _ _ smaller).
+   change (csize certT3 < Datatypes.S (csize certT1 + csize certT2 + csize certT3)). lia. }
+ destruct (ih (utask_types (Γ ,, vass na sa C) D D' sb sb' _ _ certT3 certD') smallerD codomain codomain'C)
+   as [answerD [graphD correctD]].
+ exists answerD. split.
+ - eapply graph_bind; [exact (exec_conv _ _ _ _ graphC)|]. cbn [Untyped.pure].
+   exact (exec_conv _ _ _ _ graphD).
+ - intros [converted].
+   destruct (property1_product_injective hInj Γ na nb sa sa' sb sb' C C' D D' _ _ _ prodL prodR
+     (conversion_retype wfΣ converted prodL)) as (_ & _ & _ & _ & _ & _ & convD).
+   exact (proj2 correctD (sq convD)).
+Qed.
+
 Lemma sorts_complete i a b (et : trans i.(hi_t) = Ast.tSort a) (eu : trans i.(hi_u) = Ast.tSort b) :
  head_answer i (Untyped.pure (universes.(template_sort_compare) a b)).
 Proof.
@@ -123,6 +233,6 @@ Proof.
  destruct (trans t) eqn:et; destruct (trans u) eqn:eu; try discriminate lambda; try discriminate mismatch.
  all: try exact (ho.(case_default) i _ _ et eu eq_refl).
  all: try exact (sorts_complete i _ _ et eu).
- all: exact (ho.(case_prods) i _ _ _ _ _ _ et eu).
+ all: exact (prods_complete i _ _ _ _ _ _ et eu).
 Qed.
 End Heads.
