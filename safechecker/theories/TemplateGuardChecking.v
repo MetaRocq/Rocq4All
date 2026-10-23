@@ -13,8 +13,7 @@
 
     As in the kernel's own guard check, acceptance covers the recursive
     argument of each definition ([wf_fixpoint], [wf_cofixpoint]) as well as
-    termination or productivity.  A guard with obligations also vouches for
-    their typing ([template_guard_obligations]). *)
+    termination or productivity. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
@@ -33,9 +32,13 @@ Class TemplateGuardCoincides `{checker_flags} {gc : GuardChecker} {tgc : Templat
     template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds is_cofix
       (trans_local Γ) (map template_erased_definition mfix) = true <->
     if is_cofix then cofix_guard Σ Γ mfix /\ wf_cofixpoint Σ mfix
-    else fix_guard Σ Γ mfix /\ wf_fixpoint Σ mfix ;
-  (* An accepted block of fixpoints whose definitions are typed has typed
-     obligations, the premise [type_Fix] adds to the guard. *)
+    else fix_guard Σ Γ mfix /\ wf_fixpoint Σ mfix
+}.
+
+(* A guard with obligations vouches for their typing: an accepted block of
+   fixpoints whose definitions are typed has typed obligations, the premise
+   [type_Fix] adds to the guard. *)
+Class TemplateGuardObligations `{checker_flags} {gc : GuardChecker} {tgc : TemplateGuardChecker} := {
   template_guard_obligations (Σ : global_env_ext) ds Γ mfix :
     staged_declarations_translation Σ.1.(declarations) ds ->
     wf_local Σ Γ ->
@@ -43,14 +46,18 @@ Class TemplateGuardCoincides `{checker_flags} {gc : GuardChecker} {tgc : Templat
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
     template_guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds false
       (trans_local Γ) (map template_erased_definition mfix) = true ->
-    ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) ×
-                     typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-        (guard_obligations Σ mfix) ∥
+    ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ mfix) ∥
 }.
+
+(* A guard without obligations satisfies it whatever the Template guard. *)
+Lemma template_guard_obligations_none {cf : checker_flags} {gc : GuardChecker}
+    {tgc : TemplateGuardChecker} :
+  (forall Σ mfix, guard_obligations Σ mfix = []) -> TemplateGuardObligations.
+Proof. intros h. constructor. intros. rewrite h. constructor. constructor. Qed.
 
 Section Consequences.
 Context {cf : checker_flags} {gc : GuardChecker} {tgc : TemplateGuardChecker}
-  {tgco : TemplateGuardCoincides} (Σ : global_env_ext) ds
+  {tgco : TemplateGuardCoincides} {tgob : TemplateGuardObligations} (Σ : global_env_ext) ds
   (translated : staged_declarations_translation Σ.1.(declarations) ds).
 
 Lemma template_guard_sound :

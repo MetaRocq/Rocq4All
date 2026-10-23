@@ -1,8 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The direct checker's oracle for the unguarded kernel
 
-    At [guard_mode = GuardNone] the kernel's guard holds of every block and
-    asks for no obligation, so of [direct_recursive_guard_spec] only the
+    At the guard [accept_all_guard] the kernel's guard holds of every block
+    and asks for no obligation, so of [direct_recursive_guard_spec] only the
     syntactic restrictions [wf_fixpoint] and [wf_cofixpoint] remain.  The
     oracle below decides them on the Template block it is given, reading
     inductive declarations from the staged environment.
@@ -29,8 +29,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFo
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 From Partial Require Import Util Partial.
-From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+From MetaRocq.SafeChecker Require Import PCUICUncheckedGuard.
+#[local] Existing Instances accept_all_guard accept_all_guard_correct.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -353,28 +353,28 @@ Proof using wfΣ hInj.
 Qed.
 End Typed.
 
-(** ** The oracle's specification at [GuardNone] *)
+(** ** The oracle's specification at [accept_all_guard] *)
 
-Lemma direct_unguarded_guard_spec {cf : checker_flags} (hm : guard_mode = GuardNone)
+Lemma direct_unguarded_guard_spec {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) univs udecl retro raw :
   staged_declarations_translation Σ.1.(declarations) raw ->
   direct_recursive_guard_spec (Σ := Σ) (direct_unguarded_guard univs udecl retro raw).
 Proof.
   intros translated is_cofix Γ mfix wfΓ types bodies accepted.
   destruct is_cofix; cbn [direct_unguarded_guard] in accepted.
-  - split; [exact (guard_none hm _ _ _ _)|].
+  - split; [exact I|].
     exact (direct_wf_cofixpoint_sound wfΣ hInj translated types accepted).
-  - split; [exact (guard_none hm _ _ _ _)|]. split.
+  - split; [exact I|]. split.
     + exact (direct_wf_fixpoint_sound wfΣ hInj translated types accepted).
-    + rw (guard_obligations_none hm). apply sq. constructor.
+    + apply sq. constructor.
 Qed.
 
-(** The direct checker's resources at [GuardNone] with this oracle, given the
+(** The direct checker's resources at [accept_all_guard] with this oracle, given the
     three metatheoretic properties every certificate of the direct checker
-    assumes.  At [GuardNone] normalization fails for non-terminating
+    assumes.  Without a guard condition normalization fails for non-terminating
     fixpoints, so this is a conditional statement and not a closed
     certificate. *)
-Lemma direct_unguarded_resources {cf : checker_flags} (hm : guard_mode = GuardNone)
+Lemma direct_unguarded_resources {cf : checker_flags}
     (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) :
@@ -382,15 +382,15 @@ Lemma direct_unguarded_resources {cf : checker_flags} (hm : guard_mode = GuardNo
 Proof.
   split; try assumption.
   intros Σ raw wfΣ translated. destruct (injectivity Σ wfΣ) as [hInj].
-  apply sq. exact (direct_unguarded_guard_spec hm wfΣ hInj _ _ _ _ translated).
+  apply sq. exact (direct_unguarded_guard_spec wfΣ hInj _ _ _ _ translated).
 Qed.
 
-(** The direct checker with this oracle is sound at [GuardNone], given the
+(** The direct checker with this oracle is sound at [accept_all_guard], given the
     three properties.  The oracle does not coincide with the guard in the
     sense of [TemplateGuardCoincides] (its soundness needs [Property1]), so
     this is stated for the checker's run rather than as a
     [direct_kernel_environment_certificate]. *)
-Lemma direct_unguarded_environment_correct {cf : checker_flags} (hm : guard_mode = GuardNone)
+Lemma direct_unguarded_environment_correct {cf : checker_flags}
     (injectivity : forall Σ : global_env_ext, wf Σ -> ∥ Property1 Σ ∥)
     (normalization : forall Σ : global_env_ext, wf Σ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (comparison : forall Σ : global_env_ext, wf Σ -> ∥ DeclarativeComparisonInjectivity Σ ∥) raw :
@@ -401,9 +401,14 @@ Lemma direct_unguarded_environment_correct {cf : checker_flags} (hm : guard_mode
     end.
 Proof.
   exact (direct_kernel_environment_correct _
-    (direct_unguarded_resources hm injectivity normalization comparison) raw).
+    (direct_unguarded_resources injectivity normalization comparison) raw).
 Qed.
 
 (** The oracle as the direct checker's Template guard. *)
 Definition direct_unguarded_template_guard : TemplateGuardChecker :=
   {| template_guard := direct_unguarded_guard |}.
+
+(** It vouches for the obligations: there are none. *)
+Definition direct_unguarded_guard_obligations {cf : checker_flags} :
+  @TemplateGuardObligations cf accept_all_guard direct_unguarded_template_guard :=
+  template_guard_obligations_none (fun _ _ => eq_refl).

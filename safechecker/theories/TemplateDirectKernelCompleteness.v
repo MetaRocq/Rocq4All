@@ -93,7 +93,7 @@ Proof.
 Qed.
 
 Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardCondition.GuardCheckerCorrect} {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincides}
-    (assumptions : direct_kernel_assumptions)
+    {tgob : TemplateGuardObligations} (assumptions : direct_kernel_assumptions)
     Σ raw (valid : wf Σ) (erased : trans_global_env Σ = Some raw)
     (certificate : direct_kernel_environment_certificate use_sprop) :
   check_template_kernel_environment use_sprop raw certificate = Some raw.

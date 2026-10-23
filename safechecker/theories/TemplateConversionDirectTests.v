@@ -722,7 +722,7 @@ End TemplateConversionTypedTests.
 (** * [TemplateConversionIndexedProofTests] *)
 From MetaRocq.Template Require Loader.
 From MetaRocq.SafeChecker Require TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk.
-From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
+From MetaRocq.PCUIC Require PCUICStructuralGuardCorrect.
 Module TemplateConversionIndexedProofTests.
 Arguments existT [A]%_type_scope P%_function_scope x _.
 (** Indexed proof arguments must have convertible types before irrelevance
@@ -735,8 +735,8 @@ Import PCUICToTemplate.
 Import TemplateQuoteCheck TemplateIndCheck TemplateAnnotationSearch TemplateEnvWalk PCUICSafeConversionComplete TemplateConversion.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
-(* [quoted_resources] runs the guard [guard_checking] the flags select. *)
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+(* [quoted_resources] runs the structural guard. *)
+Import PCUICStructuralGuardCorrect.StructuralGuardInstances.
 
 Set Definitional UIP.
 Inductive ComparisonStrictEq (A : Set) (x : A) : A -> SProp :=
@@ -802,7 +802,7 @@ Proof.
   pose (norm := assumed_normalization Σ wf_env).
   pose (comp := assumed_comparison_injectivity Σ wf_env).
   pose (normalize := principal_head_exposure (Σ := Σ) wf_env inj norm comp).
-  pose (guards := fun kind Γ ds => guard_dec kind Σ Γ ds).
+  pose (guards := fun kind Γ ds => PCUICStructuralGuard.structural_guard_dec kind Σ Γ ds).
   destruct (infer_template (Σ := Σ) wf_env inj norm comp normalize guards 256 [] (sq localenv_nil) left_raw)
     as [[left [A left_info]]|]; [|exact None].
   destruct (read_type_sort (Σ := Σ) wf_env normalize [] A

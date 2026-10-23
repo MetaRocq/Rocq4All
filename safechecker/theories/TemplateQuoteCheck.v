@@ -12,20 +12,21 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
     searches for fuel computationally; [PartialFixpoint] supplies transparent
     accessibility for reduction inside Rocq. Extraction erases these proofs.
 
-    These examples decide the guard with [guard_dec], the decision procedure
-    of the guard the flags select: the structural guard of [PCUICGuardSpec]
-    at [sprop_checker_flags], none at [unguarded_sprop_checker_flags] (the
-    last section).
+    These examples run the structural guard [structural_guard_checker] of
+    [PCUICStructuralGuard], decided by [structural_guard_dec]; the last
+    section runs [accept_all_guard], which accepts every recursive block.
 
     Other decisions used by the checker must also be transparent for
     [vm_compute] to evaluate them. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICGuardCheckingCorrect.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICStructuralGuard
+  PCUICStructuralGuardCorrect.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
-  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICGuardAnnotationInterface.
+  TemplateAnnotationSearch TemplateEnvCheck TemplateIndCheck PCUICGuardAnnotationInterface
+  PCUICUncheckedGuard.
 From MetaRocq.Template Require Import Loader.
 From MetaRocq.Template Require Ast.
 Set Default Goal Selector "!".
@@ -42,14 +43,14 @@ Axiom assumed_comparison_injectivity : forall Σ : global_env_ext, ∥ wf Σ ∥
   ∥ DeclarativeComparisonInjectivity Σ ∥.
 End GuardParameters.
 
-(** The examples run the guard [guard_checking] the flags select. *)
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+(** The examples run the structural guard. *)
+Import PCUICStructuralGuardCorrect.StructuralGuardInstances.
 
 Definition quoted_resources : elaboration_resources sprop_checker_flags :=
   {| res_inj := assumed_injectivity;
      res_norm := assumed_normalization;
      res_comparison_injectivity := assumed_comparison_injectivity;
-     res_guard := fun Σ kind Γ ds => guard_dec kind Σ Γ ds;
+     res_guard := fun Σ kind Γ ds => structural_guard_dec kind Σ Γ ds;
      res_fuel := 1000 |}.
 
 Definition accepted {A} (answer : option A) : bool :=
@@ -97,13 +98,13 @@ Proof. exact (check_template_environment_bounded_sound quoted_resources quoted_t
 (** ** Without a guard
 
     A recursion the structural guard rejects ([half] matches two levels
-    deep) and a cofixpoint are rejected at [sprop_checker_flags] and accepted
-    at [unguarded_sprop_checker_flags], whose kernel has no guard condition.
-    The soundness theorem holds at these flags too: the result is [wf] for
-    the kernel without the guard condition.  The metatheoretic hypotheses
-    are parameters here, not axioms: normalization is false at these flags
-    for an environment with a non-terminating fixpoint.  The consistency
-    theorem is about the structural guard only ([checked_consistentb]). *)
+    deep) and a cofixpoint are rejected by the structural guard and accepted
+    at [accept_all_guard], with no guard condition.  The soundness theorem
+    holds at that guard too: the result is [wf] for the kernel without the
+    guard condition.  The metatheoretic hypotheses are parameters here, not
+    axioms: normalization is false without a guard condition for an
+    environment with a non-terminating fixpoint.  The consistency theorem is
+    about the structural guard only ([checked_consistentb]). *)
 
 Fixpoint half (n : nat) : nat := match n with S (S m) => S (half m) | _ => O end.
 MetaRocq Quote Recursively Definition quoted_half := half.
@@ -121,16 +122,16 @@ Example zeros_is_rejected :
 Proof. vm_compute. reflexivity. Qed.
 
 Section Unguarded.
-#[local] Existing Instance unguarded_sprop_checker_flags.
+#[local] Existing Instances accept_all_guard accept_all_guard_correct | 0.
 Context (inj : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ Property1 Σ ∥)
   (norm : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (comparison : forall Σ : global_env_ext, ∥ wf Σ ∥ -> ∥ DeclarativeComparisonInjectivity Σ ∥).
 
-Definition unguarded_resources : elaboration_resources unguarded_sprop_checker_flags :=
+Definition unguarded_resources : @elaboration_resources sprop_checker_flags accept_all_guard :=
   {| res_inj := inj;
      res_norm := norm;
      res_comparison_injectivity := comparison;
-     res_guard := fun Σ kind Γ ds => guard_dec kind Σ Γ ds;
+     res_guard := unchecked_guard_checker (fun _ _ _ _ => I);
      res_fuel := 1000 |}.
 
 Example half_is_accepted_unguarded :

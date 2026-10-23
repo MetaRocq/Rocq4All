@@ -19,11 +19,10 @@ Definition unchecked_guard_checker {gc : GuardChecker}
 (** A guard accepting every recursive block with no obligations, for tests
     and examples that run the checkers on concrete inputs. It satisfies every
     law of [GuardCheckerCorrect]. Neither is a global instance: a test opts in
-    with [#[local] Existing Instances accept_all_guard accept_all_guard_correct].
-    The guard [guard_checking] at [GuardNone] behaves the same way. *)
+    with [#[local] Existing Instances accept_all_guard accept_all_guard_correct]. *)
 Definition accept_all_guard : GuardChecker :=
   {| guard _ _ _ _ := True; guard_obligations _ _ := nil |}.
 
 Lemma accept_all_guard_correct {cf : checker_flags} :
   @GuardCheckerCorrect cf accept_all_guard.
-Proof. constructor; intros; first [exact I | reflexivity | constructor]. Qed.
+Proof. constructor; intros; first [exact I | constructor; reflexivity]. Qed.

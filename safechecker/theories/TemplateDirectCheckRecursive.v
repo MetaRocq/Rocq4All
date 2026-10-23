@@ -93,9 +93,7 @@ Definition direct_recursive_guard_spec
     if is_cofix then cofix_guard Σ Γ ds /\ wf_cofixpoint Σ ds
     else fix_guard Σ Γ ds /\ wf_fixpoint Σ ds /\
       (* the obligations [type_Fix] asks of a recursor-shaped block *)
-      ∥ All (fun ob => typing Σ Γ (ob_lambda ob) (ob_pi ob) ×
-                       typing Σ Γ (ob_pi ob) (tSort (ob_pi_sort ob)))
-          (guard_obligations Σ ds) ∥.
+      ∥ All (on_obligation (typing Σ) Γ) (guard_obligations Σ ds) ∥.
 
 Lemma direct_recursive_types_correct Γ inputs
     (correct : All (fun i => direct_inference_correct (Σ := Σ) Γ

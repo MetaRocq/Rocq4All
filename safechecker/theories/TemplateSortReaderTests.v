@@ -11,11 +11,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
 From MetaRocq.SafeChecker Require Import TemplateQuoteCheck TemplateIndCheck
   TemplateEnvCheck TemplateAnnotationRecovery.
 From MetaRocq.Template Require Import Loader.
-From MetaRocq.PCUIC Require PCUICGuardCheckingCorrect.
+From MetaRocq.PCUIC Require PCUICStructuralGuardCorrect.
 Set Default Goal Selector "!".
 #[local] Existing Instance sprop_checker_flags.
-(* The examples run the guard [guard_checking] the flags select. *)
-Import PCUICGuardCheckingCorrect.GuardCheckingInstances.
+(* The examples run the structural guard, as [quoted_resources]. *)
+Import PCUICStructuralGuardCorrect.StructuralGuardInstances.
 
 Definition sort_alias := Set.
 Definition sort_alias_identity (A : sort_alias) (x : A) : A := x.
