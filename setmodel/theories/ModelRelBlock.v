@@ -1942,7 +1942,7 @@ Qed.
 End Props.
 
 Section RelOk.
-Context {cf : checker_flags} (hgs : guard_mode = GuardStructural) (univs : ContextSet.t) (retro : Retroknowledge.t)
+Context {cf : checker_flags} (univs : ContextSet.t) (retro : Retroknowledge.t)
   (kn : kername) (mdecl : mutual_inductive_body) (rest : global_declarations).
 Context (wfr : wf (mk_global_env univs rest retro)) (hfresh : fresh_global kn rest).
 Context (IH : env_model (mk_global_env univs rest retro)).
@@ -1961,7 +1961,7 @@ Abbreviation nb := #|mdecl.(ind_bodies)|.
 
 Lemma ro_sndr : (forall Γ t T, (Σr, mdecl.(ind_universes)) ;;; Γ |- t : T ->
   Pty (Σr, mdecl.(ind_universes)) (genv_of rest) Γ t T).
-Proof. exact (fst (sound_in hgs _ (ind_universes mdecl) _ IH wfr eq_refl)). Qed.
+Proof. exact (fst (sound_in _ (ind_universes mdecl) _ IH wfr eq_refl)). Qed.
 
 Lemma ro_hp : tclosed (declared_name Σr) 0 (List.rev mdecl.(ind_params)).
 Proof. exact (wfl_tclosed _ _ ro_sndr _ (onParams hoi)). Qed.
@@ -2052,8 +2052,8 @@ Lemma ro_sndT :
   (forall Γ pb t u A, cumulSpec0 typing (Σa, mdecl.(ind_universes)) Γ pb t u A ->
      Pcm (Σa, mdecl.(ind_universes)) gT Γ pb t u A).
 Proof.
-  apply (arities_rec_sound hgs univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
-    (fix_blocks_of_checks hgs (_, _) _ (kernel_fix_checks_ok _))).
+  apply (arities_rec_sound univs retro kn mdecl rest _ Tfam wfr hfresh IH hma Tfam_inv
+    (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _))).
   intros u v j idecl args _ _ _ _ _. apply sub_oneS_in_univ.
   intros x hx. apply ZFincomp in hx. apply in_oneS. exact (sndS hx).
 Qed.
@@ -2249,8 +2249,8 @@ Lemma ro_sndL :
      Pty (Σa, mdecl.(ind_universes)) (gAr rest kn mdecl L) Γ t T) ×
   (forall Γ pb t u A, cumulSpec0 typing (Σa, mdecl.(ind_universes)) Γ pb t u A ->
      Pcm (Σa, mdecl.(ind_universes)) (gAr rest kn mdecl L) Γ pb t u A).
-Proof. exact (arities_rec_sound hgs univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
-  (fix_blocks_of_checks hgs (_, _) _ (kernel_fix_checks_ok _)) ro_hX). Qed.
+Proof. exact (arities_rec_sound univs retro kn mdecl rest _ L wfr hfresh IH hma (block_lfp_inv _ kn mdecl)
+  (fix_blocks_of_checks (_, _) _ (kernel_fix_checks_ok _)) ro_hX). Qed.
 
 Lemma ro_hag' R : genv_agree (fun c => negb (kn == c)) (gV g0 kn mdecl R) (gAr rest kn mdecl R).
 Proof.

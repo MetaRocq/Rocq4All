@@ -90,7 +90,7 @@ Import L.
 
 (** A declared constant's type, read in the declarations before it, has an
     element: the value of its body, or [∅] for a safe axiom. *)
-Lemma constant_sem {cf : checker_flags} (hgs : guard_mode = GuardStructural) em (hem : em = true -> em_hyp) (Σ : global_env) kn cb :
+Lemma constant_sem {cf : checker_flags} em (hem : em = true -> em_hyp) (Σ : global_env) kn cb :
   wf Σ -> only_supported Σ -> safe_axioms_decls em Σ.(declarations) ->
   In (kn, ConstantDecl cb) Σ.(declarations) ->
   exists pre decls',
@@ -105,14 +105,14 @@ Proof.
   exists pre, decls'. split; [exact hsplit|]. cbn. split; [exact hov'|]. split; [exact hna'|].
   split; [constructor; exact hwf'|].
   destruct hwf' as [hwf' hud]. have hwf'' := hwf'. destruct hwf'' as [hu hdecls].
-  pose proof (env_model_wf hgs em hem _ _ decls' hu hdecls hov' hna') as hm.
-  destruct (sound_in hgs _ cb.(cst_universes) _ hm hwf' eq_refl) as [snd _].
+  pose proof (env_model_wf em hem _ _ decls' hu hdecls hov' hna') as hm.
+  destruct (sound_in _ cb.(cst_universes) _ hm hwf' eq_refl) as [snd _].
   destruct hud as [_ [_ [v hv]]].
   exists v. split; [exact hv|]. constructor.
   destruct hc as [[b [_ [hb]]]|[_ [hT [s [hty]]]]].
   - destruct (snd [] _ _ hb) as [_ [hsem]].
     exact (exS_intro _ _ _ (hsem v (fun _ => ∅) hv ttS)).
-  - exact (exS_intro _ _ ∅ (safe_axiom_valid hgs _ hm hwf' em hem _ _ s hT hty v hv)).
+  - exact (exS_intro _ _ ∅ (safe_axiom_valid _ hm hwf' em hem _ _ s hT hty v hv)).
 Qed.
 
 (** Whether [forall P : s, P] is read as a proposition or as a set of
@@ -142,31 +142,31 @@ Proof.
   - unfold ind_of. destruct (eqb_spec ind.(inductive_mind) kn); [discriminate|exact IH].
 Qed.
 
-Lemma wf_env_no_forall_P_P_gen {cf : checker_flags} (hgs : guard_mode = GuardStructural) em (hem : em = true -> em_hyp) (Σ : global_env) :
+Lemma wf_env_no_forall_P_P_gen {cf : checker_flags} em (hem : em = true -> em_hyp) (Σ : global_env) :
   wf Σ -> only_supported Σ -> safe_axioms_decls em Σ.(declarations) ->
   forall kn cb na sA sB s, In (kn, ConstantDecl cb) Σ.(declarations) ->
   Sort.is_propositional s = true ->
   cb.(cst_type) = tProd na sA sB (tSort s) (tRel 0) -> False.
 Proof.
   intros hwf hov hna kn cb na sA sB s hin hs hty.
-  destruct (constant_sem hgs em hem Σ kn cb hwf hov hna hin) as (pre & decls' & _ & _ & _ & _ & v & _ & [hx]).
+  destruct (constant_sem em hem Σ kn cb hwf hov hna hin) as (pre & decls' & _ & _ & _ & _ & v & _ & [hx]).
   revert hx. rw hty. intros hx.
   enough (hF : FalseS) by destruct hF.
   destruct hx as [x h]. exact (forall_P_P_empty _ v na sA sB s x hs h).
 Qed.
 
-Lemma wf_env_no_empty_constant_gen {cf : checker_flags} (hgs : guard_mode = GuardStructural) em (hem : em = true -> em_hyp) (Σ : global_env) :
+Lemma wf_env_no_empty_constant_gen {cf : checker_flags} em (hem : em = true -> em_hyp) (Σ : global_env) :
   wf Σ -> only_supported Σ -> safe_axioms_decls em Σ.(declarations) ->
   forall kn cb ind u args mdecl idecl, In (kn, ConstantDecl cb) Σ.(declarations) ->
   declared_inductive Σ ind mdecl idecl -> idecl.(ind_ctors) = [] ->
   cb.(cst_type) = tInd ind u args -> False.
 Proof.
   intros hwf hov hna kn cb ind u args mdecl idecl hin hdecl hc hty.
-  destruct (constant_sem hgs em hem Σ kn cb hwf hov hna hin)
+  destruct (constant_sem em hem Σ kn cb hwf hov hna hin)
     as (pre & decls' & hsplit & hov' & hna' & [[hwf' _]] & v & _ & [hx]).
   revert hx. rw hty. intros hx.
   have hwf'' := hwf'. destruct hwf'' as [hu hdecls].
-  pose proof (env_model_wf hgs em hem _ _ decls' hu hdecls hov' hna') as hm.
+  pose proof (env_model_wf em hem _ _ decls' hu hdecls hov' hna') as hm.
   enough (hF : FalseS) by destruct hF.
   destruct hx as [x h]. cbn in h.
   destruct (lookup_global decls' ind.(inductive_mind)) as [d0|] eqn:hl.
@@ -190,11 +190,11 @@ Module Import C := CheckerConsistencyCore Z.
 
 Definition no_em : false = true -> M.em_hyp := fun e => match diff_false_true e with end.
 
-Definition wf_env_no_forall_P_P {cf : checker_flags} Σ hgs :=
-  @wf_env_no_forall_P_P_gen cf hgs false no_em Σ.
+Definition wf_env_no_forall_P_P {cf : checker_flags} Σ :=
+  @wf_env_no_forall_P_P_gen cf false no_em Σ.
 
-Definition wf_env_no_empty_constant {cf : checker_flags} Σ hgs :=
-  @wf_env_no_empty_constant_gen cf hgs false no_em Σ.
+Definition wf_env_no_empty_constant {cf : checker_flags} Σ :=
+  @wf_env_no_empty_constant_gen cf false no_em Σ.
 
 End CheckerConsistency.
 
@@ -202,10 +202,10 @@ End CheckerConsistency.
 Module CheckerConsistencyEM (Z : IZFU_EM) : CheckerConsistencyEMSig.
 Module Import C := CheckerConsistencyCore Z.
 
-Definition wf_env_no_forall_P_P {cf : checker_flags} Σ hgs :=
-  @wf_env_no_forall_P_P_gen cf hgs true (fun _ => Z.ZFem) Σ.
+Definition wf_env_no_forall_P_P {cf : checker_flags} Σ :=
+  @wf_env_no_forall_P_P_gen cf true (fun _ => Z.ZFem) Σ.
 
-Definition wf_env_no_empty_constant {cf : checker_flags} Σ hgs :=
-  @wf_env_no_empty_constant_gen cf hgs true (fun _ => Z.ZFem) Σ.
+Definition wf_env_no_empty_constant {cf : checker_flags} Σ :=
+  @wf_env_no_empty_constant_gen cf true (fun _ => Z.ZFem) Σ.
 
 End CheckerConsistencyEM.
