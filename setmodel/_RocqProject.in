@@ -33,3 +33,4 @@ theories/Consistency.v
 theories/SupportedDec.v
 theories/CheckerConsistencySpec.v
 theories/CheckerConsistency.v
+theories/Assumptions.v

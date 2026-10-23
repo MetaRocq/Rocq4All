@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst.
 From MetaRocq.SetModel Require Import ConsistencySpec.
 
-(** * Sanity check: the axioms [safe_axiom_type] admits
+(** * Example (checks the spec predicates, not [wf_ext]): the axioms
+    [safe_axiom_type] admits
 
     Not part of the theorem.  Hand-written declarations of Rocq's [eq],
     [and], [iff] and of Lean's [Eq] (Lean's [Prop] read as [SProp]) and

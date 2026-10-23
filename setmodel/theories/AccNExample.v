@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICFixShape.
 From MetaRocq.SetModel Require Import ConsistencySpec.
 
-(** * Sanity check: an accessibility predicate with [Acc_rect]-style recursion
+(** * Example (checks the spec predicates, not [wf_ext]): an accessibility
+    predicate with [Acc_rect]-style recursion
 
     Not part of the theorem.  The environment of [nat], [le],
     [AccN (x : nat) : Prop := AccN_intro : (forall y, lt y x -> AccN y) -> AccN x]

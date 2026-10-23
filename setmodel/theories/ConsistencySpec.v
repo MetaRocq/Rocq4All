@@ -40,7 +40,24 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICCumula
     ([structural_obligations_spec]), where the body of every definition is
     a minor premise of the recursor of the inductive type it recurses on.
     Without a guard ([accept_all_guard]) the kernel accepts
-    [(fix f (n : nat) : False := f n) 0]. *)
+    [(fix f (n : nat) : False := f n) 0].
+
+    Excluded, besides the axioms and kernel features above: recursive
+    mutual blocks mixing propositions and types in [Type] (a recursive block
+    is a [prop_block] or a [rel_block]; a [variant_decl] may mix sorts, but
+    none of its types mentions the block, see [supported_decl]); cofixpoints (the
+    structural guard rejects every block of cofixpoints); primitive values
+    (the kernel has no typing rule for them, and a primitive type, a
+    constant without a body whose type is a sort, is not a safe axiom).
+
+    The product annotations in the statements below are the sorts of the
+    domain and codomain of [forall P : SProp, P] (resp. [Prop]); the kernel
+    has no cumulativity, so every typing of that product assigns these
+    sorts and fixing them loses no generality.
+
+    [only_supported] and [safe_axioms] are decidable: [SupportedDec.v]
+    gives [only_supportedb], [safe_axiomsb] and [classical_safe_axiomsb]
+    with their reflection lemmas. *)
 
 (** ** Safe axioms
 
