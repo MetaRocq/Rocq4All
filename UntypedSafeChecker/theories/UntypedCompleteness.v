@@ -71,6 +71,15 @@ Lemma whnf_total Γ t (task : template_head_task (Σ := Σ) Γ t) A (typed : typ
  graph body (untyped_local (request_whnf (trans_local Γ) (trans t))) (Some (trans task.(head_task_end))).
 Proof. apply transfer_local. exact (template_split_head_task_total wfΣ hInj hNorm hComparison translated Γ t task A typed). Qed.
 
+(** A type reduces to a weak head normal form convertible to it. *)
+Lemma type_head_total Γ A s (sorted : typing Σ Γ A (tSort s)) :
+ {H & cumulSpec0 typing Σ Γ Conv A H (tSort s) * C.whnf Σ Γ H *
+   graph body (untyped_local (request_whnf (trans_local Γ) (trans A))) (Some (trans H))}.
+Proof.
+ destruct (template_split_type_head_total wfΣ hInj hNorm hComparison translated Γ A s sorted) as [H [[conv stop] derivation]].
+ exists H. split; [split; [exact conv|exact stop]|]. apply transfer_local. exact derivation.
+Qed.
+
 Lemma infer_total Γ t A (typed : typing Σ Γ t A) :
  {X & typing Σ Γ t X * graph body (untyped_local (request_infer (trans_local Γ) (trans t))) (Some (trans X))}.
 Proof.

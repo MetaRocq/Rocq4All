@@ -11,7 +11,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
   PCUICAnnotatedTypingBoundary PCUICWfUniverses PCUICAlphaAdmissible PCUICAnnotatedCumulTyping
   PCUICConversionBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.PCUIC Require Import PCUICAstUtils.
+From MetaRocq.PCUIC Require Import PCUICAstUtils PCUICGlobalEnv.
+From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.PCUIC.Syntax Require Import PCUICOnFreeVars.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalRenaming
@@ -19,12 +20,14 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormal
   PCUICNormalComparisonInduction PCUICNormalSound PCUICNormalForms PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICNormalizationCompleteness TemplateConversion TemplateConversionPartial TemplateConversionTwoContexts
+  TemplateConversionFoundations TemplateConversionAgreements
   TemplateConversionHeadRanks TemplateConversionSimulations PartialFixpoint PartialFixpointGraph
   PCUICCertifiedComparisonOrder.
 From MetaRocq.UntypedSafeChecker Require Import UntypedConversion UntypedConversionGraph
   UntypedConversionSoundness UntypedConversionStepSoundness UntypedCompleteness UntypedCompletenessSteps.
 From Partial Require Import Util Partial PFix.
 From Equations.Prop Require Import DepElim.
+Import TemplateConversionAgreements.TemplateConversionRecordTelescope.
 Import TemplateConversionSyntactic.
 Set Default Goal Selector "!".
 Module C := TypingCertificates.
@@ -91,11 +94,93 @@ Definition head_plain (x y : Ast.term) : bool :=
  end.
 
 Record untyped_head_case_obligations := {
- case_default : forall i x y, trans i.(hi_t) = x -> trans i.(hi_u) = y -> head_plain x y = true ->
-   head_answer i (Untyped.bind (Untyped.record_projections declarations (trans_local i.(hi_Γ)) x)
-     (fun projs => match projs with
-      | Some projections => Untyped.all_conv (trans_local i.(hi_Γ)) (projections [] x) (projections [] y)
-      | None => Untyped.neutral (trans_local i.(hi_Γ)) x y end)) }.
+ (* The left operand's type reduces to an applied eta record: the operands
+    are compared through their projections. *)
+ case_record : forall i ind inst args mdecl idecl rmd rid count npars instance,
+   cumulSpec0 typing Σ i.(hi_Γ) Conv i.(hi_A) (tInd ind inst args) (tSort i.(hi_s)) ->
+   typing Σ i.(hi_Γ) (tInd ind inst args) (tSort i.(hi_s)) ->
+   declared_inductive Σ ind mdecl idecl -> eta_record idecl = true ->
+   trans_minductive_body ind.(inductive_mind) mdecl = Some rmd ->
+   trans_one_ind_body ind.(inductive_mind) count npars instance idecl = Some rid ->
+   head_answer i (Untyped.all_conv (trans_local i.(hi_Γ))
+     (template_record_projections ind rmd.(Ast.Env.ind_npars) rid.(Ast.Env.ind_projs) (trans i.(hi_t)))
+     (template_record_projections ind rmd.(Ast.Env.ind_npars) rid.(Ast.Env.ind_projs) (trans i.(hi_u))));
+ (* The left operand's type reduces to anything else: the operands are
+    compared as neutrals. *)
+ case_neutral : forall i H,
+   head_plain (trans i.(hi_t)) (trans i.(hi_u)) = true ->
+   cumulSpec0 typing Σ i.(hi_Γ) Conv i.(hi_A) H (tSort i.(hi_s)) ->
+   typing Σ i.(hi_Γ) H (tSort i.(hi_s)) -> C.whnf Σ i.(hi_Γ) H ->
+   (forall ind inst args mdecl idecl, H = tInd ind inst args ->
+     declared_inductive Σ ind mdecl idecl -> eta_record idecl = false) ->
+   head_answer i (Untyped.neutral (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u))) }.
+
+(** The default head case runs the record probe on the left operand's type
+    and dispatches on its weak head normal form. *)
+Lemma default_complete (ho : untyped_head_case_obligations) i x y
+ (et : trans i.(hi_t) = x) (eu : trans i.(hi_u) = y) (plain : head_plain x y = true) :
+ head_answer i (Untyped.bind (Untyped.record_projections declarations (trans_local i.(hi_Γ)) x)
+   (fun projs => match projs with
+    | Some projections => Untyped.all_conv (trans_local i.(hi_Γ)) (projections [] x) (projections [] y)
+    | None => Untyped.neutral (trans_local i.(hi_Γ)) x y end)).
+Proof.
+ subst x y.
+ pose proof (left := i.(hi_left)). pose proof (sorted := i.(hi_sorted)).
+ set (Γ := i.(hi_Γ)) in *. set (t := i.(hi_t)) in *. set (u := i.(hi_u)) in *.
+ set (A := i.(hi_A)) in *. set (s := i.(hi_s)) in *.
+ destruct (infer_total wfΣ hInj hNorm hComparison translated Γ t A left) as [X [typedX inferG]].
+ pose proof (typesAX := ComputationalSoundness.typing_types_comparison wfΣ left typedX sorted).
+ destruct (cumul_typing wfΣ _ _ _ _ _ typesAX) as [_ sortedX].
+ destruct (type_head_total wfΣ hInj hNorm hComparison translated Γ X s sortedX) as [H [[convXH whnfH] whnfG]].
+ destruct (cumul_typing wfΣ _ _ _ _ _ convXH) as [_ sortedH].
+ pose proof (convAH := cumul_Trans _ _ _ _ _ _ _ _ (wf_local_closed_context (typing_wf_local left)) typesAX convXH).
+ (* The runtime probe. *)
+ assert (probe : forall projs,
+   (match AstUtils.decompose_app (trans H) with
+    | (Ast.tInd ind _, _) =>
+      match template_inductive declarations ind with
+      | Some (md, id) =>
+        if template_eta_record id then
+          Untyped.pure (Some (Some (fun _ x => template_record_projections ind md.(Ast.Env.ind_npars) id.(Ast.Env.ind_projs) x)))
+        else Untyped.pure (Some None)
+      | None => Untyped.pure (Some None)
+      end
+    | _ => Untyped.pure (Some None)
+    end) = Untyped.pure (Some projs) ->
+   exec (Untyped.record_projections declarations (trans_local Γ) (trans t)) (Some projs)).
+ { intros projs answer. unfold Untyped.record_projections.
+   eapply graph_bind; [exact (graph_infer _ _ _ inferG)|]. cbn beta.
+   eapply graph_bind; [exact (graph_whnf _ _ _ whnfG)|]. cbn beta. rewrite answer. constructor. }
+ destruct (AstUtils.decompose_app (trans H)) as [head rawargs] eqn:dec.
+ (* An inductive head. *)
+ destruct head;
+   try (destruct (ho.(case_neutral) i H plain convAH sortedH whnfH) as [answer [neutralG complete]];
+        [intros ind' inst' args' mdecl' idecl' shape; exfalso; subst H;
+         cbn [trans] in dec; rewrite AstUtils.decompose_app_mkApps in dec; [|reflexivity];
+         injection dec as e _; discriminate e
+        |exists answer; split; [|exact complete];
+         eapply graph_bind; [apply probe; reflexivity|]; exact neutralG]).
+ match goal with d : AstUtils.decompose_app _ = (Ast.tInd _ ?x, _) |- _ => rename x into inst end.
+ destruct (template_trans_inductive_inv wfΣ hInj sortedH dec) as [args [-> eargs]].
+ destruct (inversion_tInd (wfΣ := wfΣ) sortedH) as [mdecl [idecl [_ [declared _]]]].
+ pose proof (lookup := declared_minductive_to_gen (wfΣ := wfΣ) (proj1 declared)).
+ destruct (template_inductive_translated _ _ ind mdecl idecl translated lookup (proj2 declared))
+   as [rmd [rid [[block one] found]]].
+ pose proof (eta := template_translated_eta_record _ _ _ _ _ _ one).
+ destruct (eta_record idecl) eqn:heta.
+ - (* An eta record: the projections. *)
+   destruct (ho.(case_record) i ind inst args mdecl idecl rmd rid _ _ _ convAH sortedH declared heta block one)
+     as [answer [projG complete]].
+   exists answer. split; [|exact complete].
+   eapply graph_bind; [apply probe; try rewrite dec; rewrite found, eta; reflexivity|]. exact projG.
+ - (* Not an eta record: a neutral. *)
+   destruct (ho.(case_neutral) i (tInd ind inst args) plain convAH sortedH whnfH) as [answer [neutralG complete]].
+   { intros ind' inst' args' mdecl' idecl' shape declared'. injection shape as <- <- <-.
+     destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+       (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-]. exact heta. }
+   exists answer. split; [|exact complete].
+   eapply graph_bind; [apply probe; try rewrite dec; rewrite found, eta; reflexivity|]. exact neutralG.
+Qed.
 
 (** Two sorts are compared by the universe comparison. *)
 (** A neutral certificate is never on a product: every neutral rule has a
@@ -504,7 +589,7 @@ Proof.
      try discriminate lambda; try discriminate mismatch; constructor. }
  unfold Untyped.head_step.
  destruct (trans t) eqn:et; destruct (trans u) eqn:eu; try discriminate lambda; try discriminate mismatch.
- all: try exact (ho.(case_default) i _ _ et eu eq_refl).
+ all: try exact (default_complete ho i _ _ et eu eq_refl).
  all: try exact (sorts_complete i _ _ et eu).
  all: exact (prods_complete i _ _ _ _ _ _ et eu).
 Qed.
