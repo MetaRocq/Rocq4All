@@ -318,4 +318,194 @@ Proof.
     injection e as _ <-. exact (correct pairs).
 Qed.
 
+(** A cofixpoint spine is never a syntactic inductive or constructor node. *)
+Ltac refute_cofix_spine :=
+  exfalso;
+  match goal with
+  | h : _ = mkApps (tCoFix _ _) ?xs |- _ =>
+      destruct xs as [|? ?] using rev_ind; [discriminate h|rewrite mkApps_snoc in h; unfold mkApp in h; discriminate h]
+  | h : mkApps (tCoFix _ _) ?xs = _ |- _ =>
+      destruct xs as [|? ?] using rev_ind; [discriminate h|rewrite mkApps_snoc in h; unfold mkApp in h; discriminate h]
+  end.
+
+(** ** The top obligations: the left operand is a saturated global node *)
+
+(** The weak-head node of the left operand at the weak-head type [H], with
+    the size of the parent's form and a relevant sort. *)
+Lemma top_node (i : head_input (Σ := Σ) (declarations := declarations)) H :
+  cumulSpec0 typing Σ i.(hi_Γ) Conv i.(hi_A) H (tSort i.(hi_s)) ->
+  typing Σ i.(hi_Γ) H (tSort i.(hi_s)) -> C.whnf Σ i.(hi_Γ) H ->
+  ∑ n nH s, C.deep_normal_whnf Σ i.(hi_Γ) i.(hi_t) n H nH s × (nf_size n = nf_size i.(hi_n)) × (Sort.is_sprop s = false).
+Proof.
+  intros convH sortedH normalH.
+  pose proof (left := i.(hi_left)). pose proof (stop := i.(hi_whnf)).
+  pose proof (sprop := i.(hi_sprop)). pose proof (red := i.(hi_red)). pose proof (cert0 := i.(hi_cert0)).
+  pose proof (leftH := type_Cumul _ _ _ _ _ _ left sortedH convH).
+  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ leftH sortedH) as [nH [m certF]].
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (sizes := normal_form_eqb_size _ _ _
+    (comparison_complete_observe wfΣ hNorm hInj happ convH red cert0 certF)).
+  unfold C.deep_normal in certF. depelim certF.
+  all: try (exfalso; match goal with h : C.certified_derivation _ (C.nj_type _ _ _ _) |- _ =>
+    rewrite (sort_sprop_agree wfΣ hInj _ _ _ _ sortedH (C.deep_type_has_type Σ _ _ _ _ h)) in sprop;
+    discriminate sprop end).
+  all: try discriminate sprop.
+  match goal with h : C.certified_derivation _ (C.nj_red_type _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ _ _) |- _ =>
+    pose proof (eH := whnf_whred_identity wfΣ hNorm hInj normalH h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_red_term _ _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ (hi_t i) _) |- _ =>
+    pose proof (eT := whnf_whred_identity wfΣ hNorm hInj stop h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_normal_whnf _ _ _ _ _ _), r : Sort.is_sprop _ = false |- _ =>
+    exact (_; _; _; (h, (eq_sym sizes, r))) end.
+Qed.
+
+Lemma head_answer_of_step (i : head_input (Σ := Σ) (declarations := declarations)) answer :
+  exec (Untyped.neutral_step declarations universes (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u))) (Some answer) ->
+  (∥ cumulSpec0 typing Σ i.(hi_Γ) Conv i.(hi_t) i.(hi_u) i.(hi_A) ∥ -> answer = true) ->
+  head_answer i (Untyped.neutral (trans_local i.(hi_Γ)) (trans i.(hi_t)) (trans i.(hi_u))).
+Proof.
+  intros e c. exists answer. split; [exact (exec_neutral _ _ _ _ (neutral_graph _ _ _ _ e))|exact c].
+Qed.
+
+Lemma top_ind_complete i H ind ui args : i.(hi_t) = tInd ind ui args -> neutral_case_goal (Σ := Σ) (declarations := declarations) i H.
+Proof.
+  intros et plain convH sortedH normalH nonrecord.
+  pose proof (left := i.(hi_left)). pose proof (right := i.(hi_right)). pose proof (stop' := i.(hi_whnf')).
+  pose proof (ih := i.(hi_ih)).
+  destruct (top_node i H convH sortedH normalH) as (n & nH & s & node & sizes & relevant).
+  rewrite et in left, node |- *.
+  destruct (ind_sorted left) as [r sortedT].
+  unfold C.deep_normal_whnf in node. depelim node.
+  all: try (exfalso; match goal with h : C.certified_derivation _ (C.nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (q := whne_shape _ _ (normal_derivation_neutral_whne wfΣ h)); discriminate q end).
+  all: try (exfalso; match goal with h : typing _ _ (tInd _ _ _) (tProd _ _ _ _ _) |- _ =>
+    exact (sorted_not_at_product wfΣ hInj _ _ _ _ _ _ _ _ _ sortedT h ltac:(eassumption)) end).
+  all: try (exfalso; match goal with h : typing _ _ (tInd _ _ _) (tInd _ _ _) |- _ =>
+    exact (sorted_not_at_ind wfΣ hInj _ _ _ _ _ _ sortedT h) end).
+  all: try refute_cofix_spine.
+  match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ =>
+    pose proof (certs := args_certificates _ h _ _ _ _ eq_refl) end.
+  match goal with h : declared_inductive _ _ _ _ |- _ => rename h into declared end.
+  cbn [nf_size] in sizes.
+  assert (bounded : All (fun x => ∑ A nA s0 m, C.deep_normal Σ i.(hi_Γ) x m A nA s0 × nf_size m < nf_size i.(hi_n)) args).
+  { eapply All_impl; [exact certs|]. intros x (A & nA & s0 & m & cx & lt). exists A, nA, s0, m. split; [exact cx|lia]. }
+  destruct (ind_complete (nf_size i.(hi_n)) ih _ ind ui args _ _ _ _ _ declared left right stop' bounded)
+    as [answer [execI correct]].
+  rewrite <- et. apply (head_answer_of_step i answer); [rewrite et; exact execI|].
+  intros [converted]. rewrite et in converted. apply correct.
+  pose proof (convS := conversion_retype wfΣ converted sortedT).
+  destruct (cumul_typing wfΣ _ _ _ _ _ convS) as [_ typedU].
+  destruct (property1_ind_left hInj _ Conv ind ui args _ r r r (C.dn_whnf_ind _ _ _ _ _) stop' sortedT typedU convS)
+    as (ui' & args' & mdecl' & idecl' & -> & declared' & _ & _ & cmp & walk).
+  destruct (declared_inductive_inj (declared_inductive_to_gen (wfΣ := wfΣ) declared')
+    (declared_inductive_to_gen (wfΣ := wfΣ) declared)) as [<- <-].
+  exists ui', args'. split; [reflexivity|split; [exact cmp|exact walk]].
+Qed.
+
+Lemma top_construct_complete i H ind k ui args :
+  i.(hi_t) = tConstruct ind k ui args -> neutral_case_goal (Σ := Σ) (declarations := declarations) i H.
+Proof.
+  intros et plain convH sortedH normalH nonrecord.
+  pose proof (left := i.(hi_left)). pose proof (right := i.(hi_right)). pose proof (stop' := i.(hi_whnf')).
+  pose proof (ih := i.(hi_ih)). pose proof (comparable := i.(hi_comparable)). pose proof (sorted := i.(hi_sorted)).
+  pose proof (wfΓ := typing_wf_local left).
+  destruct (top_node i H convH sortedH normalH) as (n & nH & s & node & sizes & relevant).
+  rewrite et in left, node |- *.
+  (* The right operand is typed at [H]: two constructors are never both types. *)
+  assert (typedU : typing Σ i.(hi_Γ) i.(hi_u) H).
+  { destruct comparable as [[s1 convA]|[s0 [s0' [eA eA2]]]].
+    - refine (type_Cumul _ _ _ _ _ _ right sortedH _).
+      eapply cumul_Trans; [exact (wf_local_closed_context (wfΣ := wfΣ) wfΓ)|
+        exact (cumul_Sym _ _ _ _ _ _ _ (conversion_retype wfΣ convA sorted))|exact convH].
+    - exfalso. rewrite eA in left. destruct (construct_at_ind left) as [v [params atInd]].
+      exact (sorted_not_at_ind wfΣ hInj _ _ _ _ _ _ left atInd). }
+  pose proof (leftH := type_Cumul _ _ _ _ _ _ left sortedH convH).
+  (* The node of the left operand. *)
+  unfold C.deep_normal_whnf in node. depelim node.
+  all: try (exfalso; match goal with h : C.certified_derivation _ (C.nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (q := whne_shape _ _ (normal_derivation_neutral_whne wfΣ h)); discriminate q end).
+  all: try (exfalso; match goal with h : typing _ _ (tConstruct _ _ _ _) (tProd _ _ _ _ _) |- _ =>
+    destruct (construct_at_ind h) as [v [params atInd]];
+    exact (ind_not_product _ _ _ _ _ _ _ _ _ _ atInd h) end).
+  (* The record node: [H] is an eta record. *)
+  all: try (exfalso; match goal with hd : declared_constructor _ (_, 0) _ _ _, heta : eta_record _ = true |- _ =>
+    rewrite (nonrecord _ _ _ _ _ eq_refl (proj1 hd)) in heta; discriminate heta end).
+  all: try refute_cofix_spine.
+  match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ => rename h into certArgsL end.
+  match goal with h : declared_constructor _ _ _ _ _ |- _ => rename h into declared end.
+  match goal with h : typing _ _ (tConstruct _ _ _ _) (tInd _ _ _) |- _ => rename h into atIndL end.
+  pose proof (certs := args_certificates _ certArgsL _ _ _ _ eq_refl).
+  cbn [nf_size] in sizes.
+  assert (bounded : All (fun x => ∑ A nA s0 m, C.deep_normal Σ i.(hi_Γ) x m A nA s0 × nf_size m < nf_size i.(hi_n)) args).
+  { eapply All_impl; [exact certs|]. intros x (A & nA & s0 & m & cx & lt). exists A, nA, s0, m. split; [exact cx|lia]. }
+  destruct (construct_complete (nf_size i.(hi_n)) ih _ ind k ui args _ _ _ left right stop' bounded)
+    as [answer [execC correct]].
+  rewrite <- et. apply (head_answer_of_step i answer); [rewrite et; exact execC|].
+  intros [converted]. rewrite et in converted. apply correct.
+  pose proof (convH' := conversion_retype wfΣ converted atIndL).
+  (* The left node as a normal certificate, compared with a fresh certificate of the right operand. *)
+  match type of sortedH with typing _ _ ?T _ => set (H := T) in * end.
+  match type of certArgsL with C.certified_derivation _ (C.nj_args _ _ _ ?na) =>
+  match goal with hT : C.certified_derivation _ (C.nj_type_whnf _ H ?nI ?sI) |- _ =>
+  pose proof (sortedS := C.deep_type_has_type Σ _ _ _ _ (deep_type_whnf_to_type Σ _ _ _ _ normalH hT));
+  assert (certL : C.deep_normal Σ i.(hi_Γ) (tConstruct ind k ui args) (nfConstruct ind k (normal_instance ui) na) H nI sI) end end.
+  { unfold C.deep_normal. eapply C.dn_normal_red with (t' := tConstruct ind k ui args) (A' := H).
+    - eapply C.dn_red_type; [exact sortedS|apply C.dn_red_refl|exact normalH|exact (cumul_Refl _ _ _ _ _ _ sortedS)].
+    - eapply C.dn_red_term; [exact sortedS|exact atIndL|apply C.dn_red_refl|apply C.dn_whnf_construct|
+        exact (cumul_Refl _ _ _ _ _ _ atIndL)].
+    - eapply C.dn_normal_construct; eassumption.
+    - exact relevant. }
+  destruct (@C.deep_type_normalization_in cf gc Σ hNorm _ _ _ _ typedU sortedH) as [nHU [mU certU]].
+  pose proof (happ := joint_steps_certified_neutral_app wfΣ hNorm hInj hComparison).
+  pose proof (forms := comparison_complete_observe wfΣ hNorm hInj happ (cumul_Refl _ _ _ _ _ _ sortedH) convH' certL certU).
+  destruct (normal_form_eqb_construct_inv _ _ _ _ _ forms) as (uF & aF & -> & eqbInst & eqbArgs).
+  (* The right node. *)
+  unfold C.deep_normal in certU. depelim certU.
+  all: try discriminate.
+  match goal with h : C.certified_derivation _ (C.nj_red_type _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ H _) |- _ =>
+    pose proof (eH := whnf_whred_identity wfΣ hNorm hInj normalH h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_red_term _ _ _ _ _) |- _ => depelim h end.
+  match goal with h : C.certified_derivation _ (C.nj_red _ (hi_u i) _) |- _ =>
+    pose proof (eU := whnf_whred_identity wfΣ hNorm hInj stop' h) end.
+  subst.
+  match goal with h : C.certified_derivation _ (C.nj_normal_whnf _ _ _ _ _ _) |- _ => depelim h end.
+  all: try discriminate.
+  all: try (exfalso; match goal with h : C.certified_derivation _ (C.nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (q := normal_derivation_neutral_nf Σ _ h); cbn in q; discriminate q end).
+  all: try (exfalso; match goal with hd : declared_constructor _ (_, 0) _ _ _, heta : eta_record _ = true |- _ =>
+    rewrite (nonrecord _ _ _ _ _ eq_refl (proj1 hd)) in heta; discriminate heta end).
+  match goal with h : C.certified_derivation _ (C.nj_args _ _ _ _) |- _ => rename h into certArgsR end.
+  match goal with h : nfConstruct _ _ _ _ = nfConstruct _ _ _ _ |- _ => injection h as ek eInst eArgs end.
+  subst.
+  match goal with h : _ = tConstruct _ _ ?u ?a |- _ => exists u, a; split; [exact h|] end.
+  split.
+  { match goal with |- cmp_universe_instance _ ui ?v => change (cmp_universe_instance (eq_universe Σ) ui v) end.
+    exact (proj1 (normal_instance_eqb_spec _ _ _) eqbInst). }
+  pose proof (pairs := deep_args_sound_pairwise Σ _ _ _ _ _ _ _ _ certArgsL certArgsR eqbArgs
+    (normal_derivation_comparison_sound wfΣ _ certArgsL)).
+  destruct (inversion_tConstruct (wfΣ := wfΣ) left) as [? [? [? [_ [_ [_ walkL]]]]]].
+  pose proof (typed := ctx_inst_typed _ _ _ walkL).
+  eapply All2_impl; [exact (All2_All_mix_left typed pairs)|].
+  intros a b [[A ta] pair]. exists A.
+  exact (normal_sound_arg_pair_sound _ _ _ _ _ (normal_ctx_bridge_refl wfΓ) pair ta).
+Qed.
+
+(** ** Assembly *)
+
+Definition tops_from_cofix
+  (cofixTop : forall i H mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args ->
+    neutral_case_goal (Σ := Σ) (declarations := declarations) i H)
+  (gap : forall i H Δ extra ind ui params mdecl idecl cdecl,
+    C.whne Σ i.(hi_Γ) i.(hi_t) -> Δ <> [] -> wf_local Σ (i.(hi_Γ) ,,, Δ) ->
+    declared_constructor Σ (ind, 0) mdecl idecl cdecl -> eta_record idecl = true ->
+    typing Σ (i.(hi_Γ) ,,, Δ) (mkApps (lift0 #|Δ| i.(hi_t)) extra) (tInd ind ui params) ->
+    neutral_case_goal (Σ := Σ) (declarations := declarations) i H) :
+  untyped_neutral_top_obligations (Σ := Σ) (declarations := declarations) :=
+  {| top_ind := top_ind_complete; top_construct := top_construct_complete; top_cofix := cofixTop; top_record_gap := gap |}.
+
 End Global.
