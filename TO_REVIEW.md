@@ -773,8 +773,16 @@ may differ from the old one up to universes. The order uses derivations only.
    `UntypedHeadCompleteness.v` dispatches the head step on the shape of the
    two Template heads (`head_step_complete`), proving the sort case
    (`sorts_complete`, by `property1_sort`). Open, as the fields of
-   `untyped_head_case_obligations`: the default branch (`case_default`: record eta and
-   neutrals). There is no type task: a type is compared as a value at its
+   `untyped_head_case_obligations`: only the neutral branch
+   (`case_neutral`, `untyped_neutral_case_obligations`); the eta-record
+   branch is proved (`record_complete` in `UntypedRecordCompleteness.v`:
+   a fresh certificate of the left operand at the inductive is a record
+   node whose argument certificates bound the projections, compared by the
+   telescope walk `record_walk_complete`), and the dispatch between them
+   (`default_complete`) runs the record probe by totality and uses
+   `Property1` to relate the probe's inductive to the certificate's.
+   `untyped_complete_from_neutral` assembles completeness from the neutral
+   case alone. There is no type task: a type is compared as a value at its
    sort, with `deep_normal_typed_at_sort` relating the certificates, and a
    value task only requires comparable types (convertible, or two sorts),
    as soundness does. Products and
