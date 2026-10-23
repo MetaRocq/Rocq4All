@@ -4,19 +4,22 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
-     PCUICGuardCorrectSpec PCUICFixShape PCUICFixShapeSubst PCUICFixShapeSkeleton PCUICInstConv PCUICFixShapeInst PCUICWeakeningConv
+     PCUICGuardCorrectSpec PCUICFixShape PCUICFixShapeSubst PCUICFixShapeSkeleton PCUICFixShapeNameless PCUICInstConv PCUICFixShapeInst PCUICWeakeningConv
      PCUICTyping PCUICGuardCorrectProofs.
 Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
 (** * The skeleton check accepts what the annotated check accepts
 
-    [skeleton_accepted] runs the check [fix_obligations_lk] on the
+    [skeleton_accepted] runs the check [fix_obligations_lk] on the nameless
     annotation skeleton of a block, the inductive blocks being looked up
-    through their skeletons.  A block that passes the check on its
-    annotations passes it on its skeleton ([fix_obligations_skeleton]): the
+    through their nameless skeletons.  A block that passes the check on its
+    annotations passes it on its skeleton ([fix_obligations_lk_skel]): the
     checks the skeleton cannot pass are those that compare an annotation,
-    and the skeleton has the same placeholder in every annotation.
+    and the skeleton has the same placeholder in every annotation.  Erasing
+    the binder names then keeps the check passing
+    ([PCUICFixShapeNameless.fix_obligations_lk_nl]), whence
+    [fix_obligations_skeleton].
 
     The run on the skeleton computes the skeleton of every value the run on
     the annotations computes, with one exception: a recursive call becomes
@@ -1144,7 +1147,9 @@ Theorem fix_obligations_skeleton Σ mfix obs :
   fix_obligations Σ mfix = Some obs -> skeleton_accepted Σ mfix.
 Proof.
   intros h. destruct (fix_obligations_lk_skel _ _ _ h) as [obs' e].
-  rw /skeleton_accepted. change (skeleton_lookup_ind Σ) with (skel_lookup (lookup_ind Σ)). rw e //.
+  apply fix_obligations_lk_nl in e.
+  rw /skeleton_accepted map_guard_skeleton.
+  change (skeleton_lookup_ind Σ) with (nl_lookup (skel_lookup (lookup_ind Σ))). rw e //.
 Qed.
 
 (** The premises [type_Fix] asks of a block about the structural guard:

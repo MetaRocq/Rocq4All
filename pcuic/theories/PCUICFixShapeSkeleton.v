@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICLiftSubst
      PCUICSigmaCalculus PCUICUnivSubst PCUICClosed PCUICCases PCUICAnnotationSkeleton
-     PCUICGuardCorrectSpec PCUICFixShape.
+     PCUICGuardCorrectSpec PCUICNamelessDef PCUICFixShape PCUICFixShapeNameless.
 Import PCUICCumulativitySpec.GuardCheckingInstance.
 Import FixShape.
 
@@ -93,6 +93,37 @@ Proof.
   - symmetry. apply subst_instance_sort_type0.
 Qed.
 
+(** ** Name erasure
+
+    The guard runs on the skeleton with its binder names erased ([nl]),
+    which commutes with the same operations ([PCUICFixShapeNameless.v]). *)
+
+Lemma map_guard_skeleton mfix :
+  map guard_skeleton_def mfix = map (map_def_anon nl nl) (map skeleton_def mfix).
+Proof. rw map_map //. Qed.
+
+Lemma guard_skeleton_inst_mfix mfix σ :
+  map guard_skeleton_def (inst_mfix mfix σ) =
+  inst_mfix (map guard_skeleton_def mfix) (fun i => nl (annotation_skeleton (σ i))).
+Proof.
+  rw /inst_mfix !map_map length_map. apply map_ext => d.
+  rw /guard_skeleton_def /skeleton_def /map_def_anon /map_def /map_def_su /=. f_equal.
+  - rw annotation_skeleton_inst. apply nl_inst.
+  - erewrite annotation_skeleton_inst_gen; [|apply annotation_skeleton_up; intros; reflexivity].
+    apply nl_inst_gen, nl_up. reflexivity.
+Qed.
+
+Lemma guard_skeleton_subst_instance_mfix mfix u :
+  map guard_skeleton_def (subst_instance_mfix mfix u) =
+  subst_instance_mfix (map guard_skeleton_def mfix) u.
+Proof.
+  rw /subst_instance_mfix !map_map. apply map_ext => d.
+  rw /guard_skeleton_def /skeleton_def /map_def_anon /map_def_su /=. f_equal.
+  - rw annotation_skeleton_subst_instance. apply nl_subst_instance.
+  - rw annotation_skeleton_subst_instance. apply nl_subst_instance.
+  - symmetry. apply subst_instance_sort_type0.
+Qed.
+
 Lemma length_erased_context Γ : #|erased_context Γ| = #|Γ|.
 Proof. apply length_map. Qed.
 
@@ -159,3 +190,26 @@ Proof.
   injection h as ->. destruct T' as [| | | |? ? ? A B| | | | | | | | | | |]; try reflexivity.
   destruct A; reflexivity.
 Qed.
+
+
+Lemma strip_prods_nl_snd n t :
+  option_map snd (strip_prods n (nl t)) = option_map (fun x => nl x.2) (strip_prods n t).
+Proof.
+  induction n in t |- *; [reflexivity|].
+  destruct t; try reflexivity. cbn. specialize (IHn t2).
+  destruct (strip_prods n (nl t2)) as [[]|], (strip_prods n t2) as [[]|];
+    cbn in *; congruence.
+Qed.
+
+Lemma def_kn_nl d : def_kn (map_def_anon nl nl d) = def_kn d.
+Proof.
+  rw /def_kn /map_def_anon /=.
+  have h := strip_prods_nl_snd (rarg d) (dtype d).
+  destruct (strip_prods (rarg d) (nl (dtype d))) as [[Δ T]|],
+    (strip_prods (rarg d) (dtype d)) as [[Δ' T']|]; cbn in h; try discriminate; [|reflexivity].
+  injection h as ->. destruct T' as [| | | |? ? ? A B| | | | | | | | | | |]; try reflexivity.
+  destruct A; reflexivity.
+Qed.
+
+Lemma def_kn_guard_skeleton d : def_kn (guard_skeleton_def d) = def_kn d.
+Proof. rw /guard_skeleton_def def_kn_nl def_kn_skeleton //. Qed.

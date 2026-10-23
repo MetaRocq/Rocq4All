@@ -637,7 +637,7 @@ Lemma structural_fix_guard_subst_instance {cf : checker_flags} (hm : guard_mode 
   (Σ : global_env_ext) {wfΣ : wf Σ} Γ mfix u univs :
   fix_guard Σ Γ mfix -> fix_guard (Σ.1, univs) (subst_instance u Γ) (subst_instance_mfix mfix u).
 Proof.
-  rw /fix_guard !(guard_structural hm) /= /skeleton_accepted skeleton_subst_instance_mfix.
+  rw /fix_guard !(guard_structural hm) /= /skeleton_accepted guard_skeleton_subst_instance_mfix.
   destruct fix_obligations_lk eqn:e; [|intros; discriminate].
   rw (fix_obligations_lk_si _ _ _ _ e) //.
 Qed.

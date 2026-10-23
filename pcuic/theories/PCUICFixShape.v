@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflect
-     PCUICAnnotationSkeleton.
+     PCUICAnnotationSkeleton PCUICNamelessDef.
 
 (** * Recursor-shaped fixpoints
 
@@ -53,9 +53,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICReflec
     non-uniform parameters and indices of the type of [y b̄], which they
     are.
 
-    The guard reads neither sort nor type annotations: it runs this check on
-    the annotation skeleton of the block ([skeleton_def]) and of the
-    inductive block it recurses on ([guard_block_skeleton]).  The checks of
+    The guard reads neither sort nor type annotations nor binder names: it
+    runs this check on the nameless annotation skeleton of the block
+    ([guard_skeleton_def]) and of the inductive block it recurses on
+    ([skeleton_lookup_ind]).  The checks of
     annotations above (propositionality, the types of the binders [Δ_idx],
     the parameters of the [match] and of the calls) are made by
     [fix_obligation_list]: a block that fails them has the single obligation
@@ -692,13 +693,18 @@ Definition fix_obligation_list (Σ : global_env) (mfix : mfixpoint) : list fix_o
 
 (** ** Acceptance
 
-    The check on the annotation skeleton of the block, the inductive blocks
-    being looked up through their skeletons too. *)
+    The check on the nameless annotation skeleton of the block, the
+    inductive blocks being looked up through their nameless skeletons too:
+    the guard reads neither annotations nor binder names, so it accepts
+    alpha-equivalent blocks alike. *)
+Definition guard_skeleton_def (d : def sort term) : def sort term :=
+  map_def_anon nl nl (skeleton_def d).
+
 Definition skeleton_lookup_ind (Σ : global_env) (kn : kername) : option mutual_inductive_body :=
-  option_map guard_block_skeleton (lookup_ind Σ kn).
+  option_map nl_mutual_inductive_body (option_map guard_block_skeleton (lookup_ind Σ kn)).
 
 Definition skeleton_accepted (Σ : global_env) (mfix : mfixpoint) : bool :=
-  match fix_obligations_lk (skeleton_lookup_ind Σ) (map skeleton_def mfix) with
+  match fix_obligations_lk (skeleton_lookup_ind Σ) (map guard_skeleton_def mfix) with
   | Some _ => true
   | None => false
   end.

@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICCases PCUICNamelessDef PCUICFixShapeNameless
      PCUICLiftSubst PCUICTyping PCUICSigmaCalculus PCUICInstDef PCUICRenameDef
      PCUICClosed PCUICClosedTyp PCUICInstConv PCUICGuardCorrectSpec PCUICGuardCondition
      PCUICGlobalEnv PCUICClosedConv PCUICOnFreeVars PCUICOnFreeVarsConv PCUICRenameConv
@@ -642,11 +642,26 @@ Proof.
     + eapply forallb_impl; [|exact hps]. intros pd _. apply closedn_annotation_skeleton.
 Qed.
 
+Lemma closed_block_nl mdecl : closed_block mdecl -> closed_block (nl_mutual_inductive_body mdecl).
+Proof.
+  intros [hn hc]. split.
+  - cbn. rw context_assumptions_nlctx //.
+  - move: hc. rw /closed_inductive_decl /closed_inductive_body /closed_constructor_body /=.
+    rw closedn_ctx_nlctx !forallb_map. move/andP => [hp hb]. rw hp /=.
+    eapply forallb_impl; [|exact hb]. intros idecl _.
+    rw !nlctx_length closedn_nl closedn_ctx_nlctx !forallb_map.
+    move/andP => [/andP [/andP [ht hi] hcs] hps]. rw ht hi /=. apply/andP; split.
+    + eapply forallb_impl; [|exact hcs]. intros cd _.
+      rw !nlctx_length closedn_ctx_nlctx closedn_nl forallb_map.
+      erewrite forallb_ext; [exact id|]. intros t. first [apply closedn_nl|symmetry; apply closedn_nl].
+    + erewrite forallb_ext; [exact hps|]. intros t. first [apply closedn_nl|symmetry; apply closedn_nl].
+Qed.
+
 Lemma closed_lookup_skeleton {cf : checker_flags} (Σ : global_env) {wfΣ : wf Σ} :
   closed_lookup (skeleton_lookup_ind Σ).
 Proof.
   intros kn m. rw /skeleton_lookup_ind. destruct (lookup_ind Σ kn) as [m0|] eqn:e; cbn; [|discriminate].
-  intros [= <-]. apply closed_block_skeleton. exact (closed_lookup_ind Σ _ _ e).
+  intros [= <-]. apply closed_block_nl, closed_block_skeleton. exact (closed_lookup_ind Σ _ _ e).
 Qed.
 
 Section ClosedBlock.
@@ -1359,7 +1374,7 @@ Qed.
 Lemma skeleton_accepted_inst {cf : checker_flags} (Σ : global_env) {wfΣ : wf Σ} mfix σ :
   skeleton_accepted Σ mfix -> skeleton_accepted Σ (inst_mfix mfix σ).
 Proof.
-  rw /skeleton_accepted skeleton_inst_mfix.
+  rw /skeleton_accepted guard_skeleton_inst_mfix.
   destruct fix_obligations_lk eqn:e; [|intros; discriminate].
   rw (fix_obligations_lk_inst _ (closed_lookup_skeleton Σ) _ _ _ e) //.
 Qed.
