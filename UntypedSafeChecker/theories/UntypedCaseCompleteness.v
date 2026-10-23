@@ -969,4 +969,23 @@ Proof.
       intro agree. destruct (agreeInv agree) as [len' _]. rewrite !length_map in len. exact (False_ind _ (len len')).
 Qed.
 
+(** ** The shape obligations, discharged *)
+
+Definition neutral_shapes_complete : untyped_neutral_shape_obligations (Σ := Σ) (declarations := declarations) :=
+  {| shape_case := fun bound ih k IHk Γ Δ ci p c brs args Y extra n T S TX TY =>
+       case_shape_complete bound ih k IHk Γ Δ ci p c brs args Y extra n T S TX TY;
+     shape_fix := fun bound ih k IHk Γ Δ mfix idx args Y extra n T S TX TY =>
+       fix_shape_complete wfΣ hInj hNorm hComparison translated bound ih k IHk Γ Δ mfix idx args Y extra n T S TX TY |}.
+
+(** Completeness of the checker, up to the global-head obligations and the
+    eta record gap. *)
+Theorem untyped_complete_from_tops (tops : untyped_neutral_top_obligations (Σ := Σ) (declarations := declarations))
+  Γ t u A s (left : typing Σ Γ t A) (right : typing Σ Γ u A) (sorted : typing Σ Γ A (tSort s)) :
+  exists answer, hasdef (untyped_conversion declarations universes (trans_local Γ) (trans t) (trans u)) (Some answer) /\
+    (answer = true <-> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+Proof.
+  exact (untyped_complete_from_obligations wfΣ hInj hNorm hComparison translated neutral_shapes_complete tops
+    Γ t u A s left right sorted).
+Qed.
+
 End Case.
