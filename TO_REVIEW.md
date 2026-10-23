@@ -761,8 +761,15 @@ may differ from the old one up to universes. The order uses derivations only.
    (`whnf_total` from the new `template_split_head_task_total`, `infer_total`,
    `sort_total`), the task order is well founded (`task_lt_wf`), and
    `untyped_complete` follows from `untyped_completeness_obligations`
-   (progress on type and value tasks under the induction hypothesis), the two
-   obligations still open.
+   (progress on type and value tasks under the induction hypothesis).
+   `UntypedCompletenessSteps.v` proves the value step (`values_complete`):
+   shortcut, proof check (sorts of one type agree on being propositional),
+   weak head reduction of both operands by their certificates, second
+   shortcut; `true` answers are correct by soundness (`progress_of_answer`),
+   so only existence and the completeness direction are proved by induction.
+   Open: `untyped_head_obligations` (comparison of two weak head normal forms
+   with their `nj_normal_whnf` certificates, under the induction hypothesis
+   on the left certificate) and the type-task step.
 4. **Lazy delta.** Lean compares `c a` with `c b` before unfolding `c`. The
    certificate of `c a` need not cover `a`, so speculative comparisons are not
    bounded by 5.2. Proposal: a speculative mode that does no reduction
