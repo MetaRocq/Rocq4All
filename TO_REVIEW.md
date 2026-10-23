@@ -186,11 +186,10 @@ contract stronger:
   definitions and matching global lookups modulo declaration skeletons. A
   verified guard must prove both; the current one does.
 
-Since the obligations read annotations, the Fix case of annotation-recovery
-completeness keeps one condition: `obligation_revalidation` (the field
-`validation_obligations` of `validation_settings`), that the obligations of a
-reconstructed block validate. It is open for the structural guard and holds
-trivially for a guard without obligations (`obligation_revalidation_accept`).
+Since the obligations read annotations, the Fix case of the retired
+annotation-recovery completeness needed the obligations of a reconstructed
+block to validate; that layer is gone with the annotated checker, and nothing
+in the remaining development assumes it.
 
 The axiom `guard_red1` (guard preserved by a one-step reduction) was dropped.
 **Please confirm** that these are acceptable shapes for the guard contract.
@@ -540,7 +539,11 @@ it at `8571bf412`.
   checker runs at: `structural_guard_checker` (decided by
   `structural_guard_dec`) or `accept_all_guard`, at which the checker's result
   is `wf` for the kernel without the guard condition, i.e. typing modulo
-  termination; consistency is claimed only for the structural guard. The
+  termination; consistency is claimed only for the structural guard, at the
+  level of PCUIC typing (`setmodel/`, see its [README](setmodel/README.md)).
+  A consistency corollary for the checker's runs needs a structural Template
+  guard (one coinciding with `structural_guard_checker`) and is left as a
+  follow-up. The
   Template guard `direct_unguarded_template_guard`
   (`TemplateDirectUnguardedGuard.v`) decides `wf_fixpoint`/`wf_cofixpoint` on
   Template syntax and meets the direct checker's soundness contract at
@@ -575,6 +578,10 @@ it at `8571bf412`.
   retyping, record eta instantiation, the irrelevant iota guard, and cofix
   projection reduct typing.
 - **The direct Template environment checker** (3e).
+- **Consistency** for the recursor-shaped guard `structural_guard_checker`, in
+  every model of an intuitionistic set theory with universes
+  (`setmodel/theories/ConsistencySpec.v`, `CheckerConsistencySpec.v`; see
+  [setmodel/README.md](setmodel/README.md)).
 
 ### Assumed (the general completeness theorem's hypotheses)
 
@@ -594,10 +601,6 @@ Normalization is assumed, not proved.
   contracts `GuardCheckerCorrect` (1.8) and `TemplateGuardCoincides` (1.9) are
   class hypotheses of the theorems that use them; `structural_guard_checker_correct`
   and `accept_all_guard_correct` prove the first for the two instances.
-- `obligation_revalidation`: the obligations of a reconstructed fixpoint block
-  validate (1.8), a field of `validation_settings` for annotation recovery.
-  Open for the structural guard; trivial for a guard without obligations
-  (`obligation_revalidation_accept`).
 - `CacheChildrenReducedPositivityStatement` and
   `SaturatedValueReplacementStatement`
   (`safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`). Checker
