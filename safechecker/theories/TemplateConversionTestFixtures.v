@@ -1,6 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Fixtures shared by the Template conversion tests: a bounded observer that
-    reflects finite executions into call graphs, and a dependent declaration
+(** Fixtures shared by the Template conversion tests: finite call-graph proofs and a dependent declaration
     context with its typing derivations. *)
 
 (** * [TemplateConversionObservation] *)
@@ -9,61 +8,95 @@ From MetaRocq.Utils Require utils.
 From MetaRocq.Common Require BasicAst Universes.
 From MetaRocq.Template Require Ast.
 From Partial Require Partial PFix.
-Module TemplateConversionObservation.
-Arguments existT {A P}.
-Import TemplateConversionPartial TemplateConversionDirectTests.TemplateConversionParityTests TemplateConversionDirectTests.TemplateConversionTests.
-Import utils.
-Import BasicAst Universes.
-Import Ast.
-Import Partial PFix.
-Set Default Goal Selector "!".
+(** Direct construction of finite rocq-partial call graphs for regression tests.
+    The tactic builds a finite call-tree witness. Its structural verifier is
+    proved sound below; no observation budget or untrusted proof cast is used. *)
+From Partial Require Import Util Partial PFix.
 
-(** A bounded observer is used only to reflect finite test executions into
-    call-graph proofs. It is not the implementation of the partial checker. *)
-Section Observation.
-Context {Q : Type} {R : Q -> Type} (step : forall q, orec Q R (R q)).
-Fixpoint observe_tree {X} (call : forall q, option (R q)) (tree : orec Q R X) : option X :=
- match tree with
- | o_ret result => Some result
- | o_grd _ _ => None
- | o_rec q k => match call q with
-   | Some result => observe_tree call (k result)
+From MetaRocq.SafeChecker Require Import PartialFixpointGraph.
+Inductive test_trace := trace_ret | trace_call (called rest : test_trace).
+Fixpoint trace_run {Q R} (body : forall q : Q, orec Q R (R q))
+ (trace : test_trace) {C} (tree : orec Q R C) : option C :=
+ match trace, tree with
+ | trace_ret, o_ret a => Some a
+ | trace_call called rest, o_rec q next =>
+   match trace_run body called (body q) with
+   | Some answer => trace_run body rest (next answer)
    | None => None
    end
+ | _, _ => None
  end.
-Fixpoint observe (depth : nat) (q : Q) : option (R q) :=
- match depth with
- | 0 => None
- | S depth => observe_tree (observe depth) (step q)
- end.
-Lemma observe_tree_graph call
- (calls : forall q result, call q = Some result -> graph step q result)
- a (tree : orec Q R (R a)) result :
- observe_tree call tree = Some result -> orec_graph step tree result.
+Lemma trace_run_sound {Q R} (body : forall q : Q, orec Q R (R q)) trace :
+ forall C (tree : orec Q R C) r,
+ trace_run body trace tree = Some r -> orec_returns body tree r.
 Proof.
- induction tree as [r | P k ih | q k ih] in result |- *; cbn.
- - intro same. inversion same; subst result. exact (@ret_graph Q R step a r).
- - discriminate.
- - destruct (call q) as [r|] eqn:called; [|discriminate].
-   intro rest. eapply (@rec_graph Q R step a q k r).
-   + apply calls. exact called.
-   + apply ih. exact rest.
+ induction trace as [|called ihcalled rest ihrest]; intros C tree r h;
+ destruct tree as [a|P next|q next]; cbn in h; try discriminate.
+ - injection h as <-. constructor.
+ - destruct (trace_run body called (body q)) as [answer|] eqn:ha; try discriminate.
+   econstructor.
+   + apply orec_returns_graph. exact (ihcalled _ _ _ ha).
+   + exact (ihrest _ _ _ h).
 Qed.
-Lemma observe_graph depth q result :
- observe depth q = Some result -> graph step q result.
-Proof.
- induction depth as [|depth ih] in q, result |- *; [discriminate|].
- cbn. apply observe_tree_graph. exact ih.
-Qed.
-End Observation.
-
-Ltac template_graph :=
- match goal with
- | |- @orec_graph ?Q ?R ?step ?q (?step ?q) ?result =>
-   apply (@observe_graph Q R step 256 q result); vm_compute; reflexivity
+(** Witness search records the next outstanding call and its position in the
+    tree. VM reduction computes only data, avoiding normalization of recursive
+    continuations in Ltac. Search itself is untrusted: [trace_run_sound] checks
+    the completed witness before it is used as a graph proof. *)
+Inductive trace_progress (Q C : Type) :=
+| trace_done (answer : C)
+| trace_need (query : Q) (plug : test_trace -> test_trace)
+| trace_blocked.
+Arguments trace_done {Q C} answer.
+Arguments trace_need {Q C} query plug.
+Arguments trace_blocked {Q C}.
+Fixpoint trace_probe {Q R} (body : forall q : Q, orec Q R (R q))
+ (trace : test_trace) {C} (tree : orec Q R C) : trace_progress Q C :=
+ match tree with
+ | o_ret a => trace_done a
+ | o_grd _ _ => trace_blocked
+ | o_rec q next =>
+   match trace with
+   | trace_ret => trace_need q (fun called => trace_call called trace_ret)
+   | trace_call called rest =>
+     match trace_probe body called (body q) with
+     | trace_done answer =>
+       match trace_probe body rest (next answer) with
+       | trace_done result => trace_done result
+       | trace_need query plug => trace_need query (fun t => trace_call called (plug t))
+       | trace_blocked => trace_blocked
+       end
+     | trace_need query plug => trace_need query (fun t => trace_call (plug t) rest)
+     | trace_blocked => trace_blocked
+     end
+   end
+ end.
+Ltac trace_search body tree trace finish :=
+ let outcome := eval vm_compute in (trace_probe body trace tree) in
+ lazymatch outcome with
+ | trace_done ?answer => finish answer trace
+ | trace_need ?query ?plug =>
+   trace_search body (body query) constr:(trace_ret) ltac:(fun answer called =>
+     let extended := eval vm_compute in (plug called) in
+     trace_search body tree extended finish)
+ end.
+Ltac trace_certificate body tree finish :=
+ trace_search body tree constr:(trace_ret) finish.
+Ltac partial_graph_certificate Q R body q tree :=
+ trace_certificate body tree ltac:(fun answer trace =>
+   let proof := constr:(ltac:(
+     apply orec_returns_graph;
+     apply (trace_run_sound body trace);
+     vm_compute; reflexivity) : @orec_graph Q R body q tree answer) in
+   constr:(@existT (R q) (fun v => @orec_graph Q R body q tree v) answer proof)).
+Ltac solve_partial_graph :=
+ lazymatch goal with
+ | |- @graph ?Q ?R ?body ?q ?r =>
+     let query := eval vm_compute in q in
+     let certificate := partial_graph_certificate Q R body query (body query) in
+     lazymatch certificate with @existT _ _ ?answer ?proof => exact proof end
  end.
 
-End TemplateConversionObservation.
+Module TemplateConversionObservation. End TemplateConversionObservation.
 
 (** * [TemplateConversionTransportFixtures] *)
 From MetaRocq.PCUIC Require PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingBoundary PCUICWfUniverses PCUICRenameDef PCUICSigmaCalculus PCUICLiftSubst.
