@@ -55,19 +55,26 @@ let bisect check genv =
   Feedback.msg_notice Pp.(str "MetaLean: the first failing declaration is #" ++ int k ++
                           str " of " ++ int n ++ str ": " ++ str (kername_to_string kn))
 
-(* The recovery-free direct checker by default; METALEAN_CHECKER=bounded selects
-   the fuel-bounded elaborating checker the conversion hook instruments. *)
+(* The recovery-free direct checker by default, without a guard condition;
+   METALEAN_CHECKER=bounded selects the fuel-bounded elaborating checker the
+   conversion hook instruments, without a guard condition (METALEAN_GUARD=none,
+   the default) or with the structural guard (METALEAN_GUARD=structural). *)
 let environment_checker () =
   match Sys.getenv_opt "METALEAN_CHECKER" with
   | None | Some "direct" ->
     fun genv -> MC.TemplateDirectKernelEnvironment.check_template_kernel_environment
-        MC.Extract.unguarded_guard_checker MC.TemplateDirectUnguardedGuard.direct_unguarded_template_guard
-        true genv <> None
+        MC.PCUICUncheckedGuard.accept_all_guard
+        MC.TemplateDirectUnguardedGuard.direct_unguarded_template_guard true genv <> None
   | Some "bounded" ->
-    let res = { MC.TemplateEnvCheck.res_guard = MC.Extract.unguarded_res_guard;
-                MC.TemplateEnvCheck.res_fuel = nat_of_int MC.Datatypes.O !fuel } in
-    fun genv -> MC.TemplateIndCheck.check_template_environment_bounded
-        MC.Config.unguarded_sprop_checker_flags MC.Extract.unguarded_guard_checker MC.Extract.unguarded_guard_checker_correct res genv <> None
+    let res guard = { MC.TemplateEnvCheck.res_guard = guard;
+                      MC.TemplateEnvCheck.res_fuel = nat_of_int MC.Datatypes.O !fuel } in
+    let check gc guard genv = MC.TemplateIndCheck.check_template_environment_bounded
+        MC.Config.sprop_checker_flags gc (res guard) genv <> None in
+    (match Sys.getenv_opt "METALEAN_GUARD" with
+     | None | Some "none" -> check MC.PCUICUncheckedGuard.accept_all_guard MC.Extract.liberal_res_guard
+     | Some "structural" ->
+       check MC.PCUICStructuralGuard.structural_guard_checker MC.Extract.structural_res_guard
+     | Some g -> CErrors.user_err Pp.(str "MetaLean: unknown METALEAN_GUARD " ++ str g))
   | Some c -> CErrors.user_err Pp.(str "MetaLean: unknown METALEAN_CHECKER " ++ str c)
 
 let check_roots env roots =

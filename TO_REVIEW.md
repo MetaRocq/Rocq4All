@@ -145,21 +145,24 @@ development, passed as a class argument `{gc : GuardChecker}`, and its
 contract (`PCUICGuardCondition.GuardCheckerCorrect`) is a hypothesis
 `{gcc : GuardCheckerCorrect}` of the theorems that use it. Nothing about the
 guard is postulated. Besides the guard, a checker gives the obligations
-`type_Fix` asks to be typed (`guard_obligations`). The instance
-`guard_checking` is the guard the selector `guard_mode` of `checker_flags`
-picks, and `PCUICGuardCheckingCorrect.guard_checking_correct` proves the
-contract for it, for every `checker_flags`, by case on `guard_mode`. Without a
-guard (`GuardNone`) every block is accepted with no obligations and every law
-is trivial. The recursor-shaped guard (`GuardStructural`) runs its check on
-the annotation skeleton of the block and of the inductive block it looks up
-(`FixShape.skeleton_accepted`). The annotation checks the guard used to make
+`type_Fix` asks to be typed (`guard_obligations`); their laws are the class
+`PCUICGuardObligations.GuardObligationsCorrect`, the last field of
+`GuardCheckerCorrect`. Two instances: `accept_all_guard`
+(`PCUICUncheckedGuard`, every block accepted, no obligations, every law
+trivial) and the recursor-shaped guard `structural_guard_checker`
+(`PCUICStructuralGuard`), whose contract is
+`PCUICStructuralGuardCorrect.structural_guard_checker_correct`. It runs its
+check on the nameless annotation skeleton of the block and of the inductive
+block it looks up (`FixShape.skeleton_accepted`), so it reads neither
+annotations nor binder names and accepts alpha-equivalent blocks alike
+(`guard_eq_term`, `PCUICFixShapeAlpha.skeleton_accepted_upto_names`). The annotation checks the guard used to make
 are made by the obligations, which are the unsatisfiable `annotation_mismatch`
 when they fail; `type_Fix` accepts the same blocks as before
 (`PCUICFixShapeSkeletonCheck.fix_obligations_skeleton` and its corollary
 `fix_guard_premises`). Stability of the fixpoint guard under universe
-instantiation, instantiation and renaming is stated for well-formed
-environments, the obligations move with the block, and there is no law for
-alpha-equivalent blocks (`guard_eq_term`, unused). Two fields make the
+instantiation and renaming is upstream's, with `wf Σ` added to `guard_inst`
+and `guard_rename` (the looked-up inductive declarations must be closed), and
+the typed obligations of a guarded block move with it. Two fields make the
 contract stronger:
 
 - `guard_extends` asks for `lookup_agree Σ Σ'` instead of `extends Σ Σ'`. The
@@ -176,7 +179,7 @@ Since the obligations read annotations, the Fix case of annotation-recovery
 completeness keeps one condition: `obligation_revalidation` (the field
 `validation_obligations` of `validation_settings`), that the obligations of a
 reconstructed block validate. It is open for the structural guard and holds
-trivially without a guard (`obligation_revalidation_none`).
+trivially for a guard without obligations (`obligation_revalidation_accept`).
 
 The axiom `guard_red1` (guard preserved by a one-step reduction) was dropped.
 **Please confirm** that these are acceptable shapes for the guard contract.
@@ -195,8 +198,9 @@ declarations:
 
 `check_template_kernel_environment` runs the Template guard `tgc` it is
 given. Its certificate `direct_kernel_environment_certificate` has the two
-guard checkers as parameters and carries the flags, `GuardCheckerCorrect` and
-`TemplateGuardCoincides` (which depend on the flags) as fields. Soundness
+guard checkers as parameters and carries the flags, `GuardCheckerCorrect`,
+`TemplateGuardCoincides` and `TemplateGuardObligations` (which depend on the
+flags) as fields. Soundness
 yields `∑ cf Σ, @wf cf gc Σ * ...`; completeness takes all four classes as
 arguments. Two choices to check:
 
@@ -208,13 +212,16 @@ arguments. Two choices to check:
   interface (`direct_recursive_guard_spec`) only asked it of well-typed
   blocks, which is weaker and would suffice.
 
-With obligations in `type_Fix`, `TemplateGuardCoincides` has a second field,
+With obligations in `type_Fix`, a separate class `TemplateGuardObligations`
+(a hypothesis `{tgob}` of `template_guard_sound`, `template_guard_resources`,
+the certificate and the completeness theorem) states
 `template_guard_obligations`: an accepted block of fixpoints with typed
-definitions has typed obligations.
+definitions has typed obligations.  Every Template guard satisfies it at a
+PCUIC guard without obligations (`template_guard_obligations_none`).
 
 Extraction passes `direct_unguarded_template_guard`
-(`TemplateDirectUnguardedGuard.v`), which decides `wf_fixpoint` and
-`wf_cofixpoint` and is sound for the kernel without a guard
+(`TemplateDirectUnguardedGuard.v`) at `accept_all_guard`, which decides
+`wf_fixpoint` and `wf_cofixpoint` and is sound for the kernel without a guard
 (`direct_unguarded_guard_spec`, given `Property1`); it is not shown to satisfy
 `TemplateGuardCoincides`, so its run is covered by
 `direct_unguarded_environment_correct` instead of a
@@ -518,16 +525,15 @@ it at `8571bf412`.
   annotated witnesses only in proofs. It is total, sound, and complete on
   erased well-formed environments. Positivity, projections, universe and
   elimination checks are included. The guard is the Template guard the checker
-  is given (`TemplateGuardChecking`, 1.9). The PCUIC guard `guard_checking` is
-  selected by the flag `guard_mode` of `checker_flags` (`GuardStructural`, the
-  recursor-shaped guard; `GuardNone`, no guard condition,
-  `unguarded_sprop_checker_flags`), and decided by `guard_dec`. At the
-  unguarded flags the checker's result is `wf` for the kernel without the
-  guard condition, i.e. typing modulo termination; consistency is claimed only
-  at `GuardStructural`. The Template guard `direct_unguarded_template_guard`
+  is given (`TemplateGuardChecking`, 1.9). The PCUIC guard is the instance the
+  checker runs at: `structural_guard_checker` (decided by
+  `structural_guard_dec`) or `accept_all_guard`, at which the checker's result
+  is `wf` for the kernel without the guard condition, i.e. typing modulo
+  termination; consistency is claimed only for the structural guard. The
+  Template guard `direct_unguarded_template_guard`
   (`TemplateDirectUnguardedGuard.v`) decides `wf_fixpoint`/`wf_cofixpoint` on
   Template syntax and meets the direct checker's soundness contract at
-  `GuardNone` (`direct_unguarded_guard_spec`, which needs `Property1`: an
+  `accept_all_guard` (`direct_unguarded_guard_spec`, which needs `Property1`: an
   application whose head is an inductive node is ill typed, and `trans` would
   confuse it with a longer node), not `TemplateGuardCoincides`. The OCaml
   drivers run it.
@@ -575,12 +581,12 @@ Normalization is assumed, not proved.
 - The guard checkers are parameters, not assumptions: `GuardChecker` and
   `TemplateGuardChecker` are class arguments like `checker_flags`. Their
   contracts `GuardCheckerCorrect` (1.8) and `TemplateGuardCoincides` (1.9) are
-  class hypotheses of the theorems that use them; `guard_checking_correct`
-  proves the first for both guards `guard_mode` selects.
+  class hypotheses of the theorems that use them; `structural_guard_checker_correct`
+  and `accept_all_guard_correct` prove the first for the two instances.
 - `obligation_revalidation`: the obligations of a reconstructed fixpoint block
   validate (1.8), a field of `validation_settings` for annotation recovery.
   Open for the structural guard; trivial for a guard without obligations
-  (`obligation_revalidation_accept`, `obligation_revalidation_none`).
+  (`obligation_revalidation_accept`).
 - `CacheChildrenReducedPositivityStatement` and
   `SaturatedValueReplacementStatement`
   (`safechecker/theories/{PCUIC,Template}PositivityOpenStatements.v`). Checker
