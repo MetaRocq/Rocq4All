@@ -45,6 +45,13 @@ Record head_input := {
  hi_nA : normal_form; hi_nA' : normal_form;
  hi_certT : C.certified_derivation Σ (C.nj_normal_whnf hi_Γ hi_t hi_n hi_A' hi_nA hi_s);
  hi_certU : C.certified_derivation Σ (C.nj_normal_whnf hi_Γ hi_u hi_n' hi_A'' hi_nA' hi_s');
+ (* The left operand before its weak head reduction, with its certificate:
+    a head case may normalise the reduced operand afresh at the product it
+    descends with, and relate the forms through this one. *)
+ hi_t0 : term;
+ hi_cert0 : C.deep_normal Σ hi_Γ hi_t0 hi_n hi_A hi_nA hi_s;
+ hi_red : cumulSpec0 typing Σ hi_Γ Conv hi_t0 hi_t hi_A;
+ hi_whnf : C.whnf Σ hi_Γ hi_t;
  hi_ih : forall child, task_size child < nf_size hi_n -> @task_progress cf gc Σ declarations child;
  hi_left : typing Σ hi_Γ hi_t hi_A; hi_right : typing Σ hi_Γ hi_u hi_A2;
  hi_sorted : typing Σ hi_Γ hi_A (tSort hi_s); hi_sorted' : typing Σ hi_Γ hi_A2 (tSort hi_s');
@@ -136,7 +143,7 @@ Lemma prods_complete i na A B nb A' B'
      (fun _ => Untyped.conv (Ast.Env.vass na A :: trans_local i.(hi_Γ)) B B')
    else Untyped.pure (Some false)).
 Proof.
- destruct i as [Γ t u A0 A2 s s' n n' AT AU nA nA' certT certU ih left right sorted sorted' types sprop];
+ destruct i as [Γ t u A0 A2 s s' n n' AT AU nA nA' certT certU t0 cert0 red stop ih left right sorted sorted' types sprop];
    cbn [hi_Γ hi_t hi_u hi_A] in *.
  destruct (template_trans_product_inv _ _ _ _ et) as (sa & sb & C & D & [[e1 e2] e3]). subst t A B.
  destruct (template_trans_product_inv _ _ _ _ eu) as (sa' & sb' & C' & D' & [[e1 e2] e3]). subst u A' B'.
@@ -200,7 +207,7 @@ Qed.
 Lemma sorts_complete i a b (et : trans i.(hi_t) = Ast.tSort a) (eu : trans i.(hi_u) = Ast.tSort b) :
  head_answer i (Untyped.pure (universes.(template_sort_compare) a b)).
 Proof.
- destruct i as [Γ t u A A2 s s' n n' A' A'' nA nA' certT certU ih left right sorted sorted' types sprop];
+ destruct i as [Γ t u A A2 s s' n n' A' A'' nA nA' certT certU t0 cert0 red stop ih left right sorted sorted' types sprop];
    cbn [hi_Γ hi_t hi_u hi_A] in *.
  apply template_trans_sort_inv in et, eu. subst t u.
  eexists. split; [constructor|]. intros [converted]. cbn. f_equal.
@@ -214,10 +221,10 @@ Qed.
 Theorem head_step_complete (ho : untyped_head_case_obligations) :
  untyped_head_obligations (Σ := Σ) (declarations := declarations).
 Proof.
- constructor. intros Γ t u A A2 s s' n n' A' A'' nA nA' certT certU ih left right sorted sorted' types sprop.
+ constructor. intros Γ t0 t u A A2 s s' n n' A' A'' nA nA' cert0 certT certU red stop ih left right sorted sorted' types sprop.
  pose (i := {| hi_Γ := Γ; hi_t := t; hi_u := u; hi_A := A; hi_A2 := A2; hi_s := s; hi_s' := s'; hi_n := n; hi_n' := n';
    hi_A' := A'; hi_A'' := A''; hi_nA := nA; hi_nA' := nA';
-   hi_certT := certT; hi_certU := certU; hi_ih := ih;
+   hi_certT := certT; hi_certU := certU; hi_t0 := t0; hi_cert0 := cert0; hi_red := red; hi_whnf := stop; hi_ih := ih;
    hi_left := left; hi_right := right; hi_sorted := sorted; hi_sorted' := sorted'; hi_types := types;
    hi_sprop := sprop |}).
  change (head_answer i (Untyped.head_step declarations universes (trans_local Γ) (trans t) (trans u))).
