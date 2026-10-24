@@ -46,13 +46,25 @@ head task for a declaration's type at its prefix. The full build passes with
 this module registered; all five context-order theorem audits add no assumptions
 to the existing baseline.
 
+`TemplateConversionCertificateRenameSize` now proves
+`certified_derivation_rename_size` for every certificate judgment, including
+branch walks and nested singleton guards. The proof handles dependent equality
+transports by destructing their equality witnesses. `template_head_task_rename`
+and `template_head_task_lift` preserve the combined reduction/endpoint size.
+`direct_context_entry_lifted_head` uses these results to bound a declaration's
+lifted type head in the full runtime context by the retained context certificate.
+This is renaming/weakening evidence, not transport across convertible contexts.
+The full `make all -j8` build and four assumption audits pass; the audits add
+no axioms to the established baseline.
+
 The existing `TemplateConversionContextTransportTests` give a formal
 counterexample to a shortcut here: `transport_reader_no_uniform_bound` makes
 reader cost arbitrarily large across convertible assumption-only contexts.
 Destination-context evidence pays for this cost; source evidence alone cannot.
-The new order lemmas do not yet transport arbitrary term certificates or
-lift prefix-reader executions to the full runtime context. In particular,
-the two-operand product lemma keeps each codomain's original source context;
+The new order lemmas do not yet transport arbitrary term certificates across
+convertible contexts or prove that prefix-reader executions lift to the full
+runtime context; the new lifting theorem concerns their certificate bounds.
+In particular, the two-operand product lemma keeps each codomain's original source context;
 it does not claim that the right codomain certificate already lives in the
 left runtime context. Those transport obligations remain explicit.
 

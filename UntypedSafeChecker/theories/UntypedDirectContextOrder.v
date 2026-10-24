@@ -8,10 +8,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
  PCUICNormalComplete.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedComparisonOrder
- TemplateConversionPrincipalReaders TemplateConversionHeadRanks.
+ TemplateConversionPrincipalReaders TemplateConversionHeadRanks TemplateConversionComparisonRanks.
 From Equations Require Import Equations.
 From Stdlib Require Import Lia.
 Import TemplateConversionContextOrder TemplateConversionRank TemplateConversionHeadOrder.
+Import TemplateConversionCertificateRenameSize.
 Module C := TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -103,6 +104,27 @@ Proof.
    as [n [entry smaller]].
  destruct (template_retained_type_head _ entry) as [head lower].
  exists head. exact (Nat.lt_trans _ _ _ lower smaller).
+Qed.
+(** The runtime reader lifts a declaration type out of its prefix. Its head
+    evidence stays strictly below the retained full-context certificate. *)
+Theorem direct_context_entry_lifted_head Γ Δ nΔ (context : C.deep_context Σ Γ Δ nΔ)
+ (valid : wf_local Σ (Γ ,,, Δ)) i declaration
+ (selected : nth_error Δ i = Some declaration) :
+ {head : template_head_task (Σ := Σ) (Γ ,,, Δ) (lift0 (S i) declaration.(decl_type)) &
+  (template_head_task_size head < certified_derivation_size _ context)%nat}.
+Proof.
+ destruct (direct_context_entry_head Γ Δ nΔ context i declaration selected)
+   as [head smaller].
+ assert (destination : (Γ ,,, skipn (S i) Δ) ,,, firstn (S i) Δ = Γ ,,, Δ).
+ { unfold app_context. rewrite app_assoc, firstn_skipn. reflexivity. }
+ assert (width : #|firstn (S i) Δ| = S i).
+ { rewrite length_firstn. apply Nat.min_l. apply nth_error_Some_length in selected. lia. }
+ assert (wfDestination : wf_local Σ ((Γ ,,, skipn (S i) Δ) ,,, firstn (S i) Δ)).
+ { now rewrite destination. }
+ destruct (template_head_task_lift wfΣ _ (firstn (S i) Δ) _ head wfDestination)
+  as [lifted same].
+ revert lifted same. rewrite destination, width. intros lifted same.
+ exists lifted. rewrite same. exact smaller.
 Qed.
 End ContextOrder.
 

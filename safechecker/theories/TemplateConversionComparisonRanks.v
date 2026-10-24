@@ -231,6 +231,188 @@ End TemplateConversionApplicationProgress.
 From MetaRocq.PCUIC Require PCUICRenameDef PCUICLiftSubst PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalCertificateRename.
 Module TemplateConversionCertificateRenameSize.
+(** Renaming preserves the number of certificate constructors. In particular,
+    weakening a declaration certificate into the runtime context preserves
+    its descent bound. Branch walks additionally quantify over the declaration
+    and well-formedness evidence required by [nj_rename_goal]. *)
+Import utils config BasicAst PCUICAst PCUICTyping PCUICGuardSpecification.
+Import PCUICNormalCertificate PCUICNormalCertificateRename PCUICNormalRenaming.
+Import PCUICCertifiedComparisonOrder Lia TypingCertificates.
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+(** Expose the existing recursive construction once, so the size induction
+    does not repeatedly unfold its large generated recursor. *)
+Local Definition certificate_rename_body := ltac:(
+ let body := eval cbv beta iota zeta delta [certified_derivation_rename certified_derivation_rect]
+   in @certified_derivation_rename in exact body).
+Arguments certificate_rename_body {cf gc gcc Σ} wfΣ {j} h Δ f _.
+Section Size.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ).
+Local Abbreviation csize c := (certified_derivation_size _ c).
+Definition certificate_rename_size_goal Δ f j (source : certified_derivation Σ j)
+ (target : nj_rename_goal (Σ := Σ) Δ f j) : Prop.
+Proof.
+ destruct j; cbn [nj_rename_goal] in target.
+ all: try exact (csize target = csize source).
+ exact (forall wfp declared wfb, csize (target wfp declared wfb) = csize source).
+Defined.
+Local Lemma size_cast {A} (J : A -> normalization_judgment) x y
+ (e : x = y) (c : certified_derivation Σ (J x)) :
+ csize (eq_rect x (fun z => certified_derivation Σ (J z)) c y e) = csize c.
+Proof. destruct e. reflexivity. Qed.
+Local Lemma size_cast_r {A} (J : A -> normalization_judgment) x y
+ (e : y = x) (c : certified_derivation Σ (J x)) :
+ csize (eq_rect_r (fun z => certified_derivation Σ (J z)) c e) = csize c.
+Proof. destruct e. reflexivity. Qed.
+Local Lemma size_cast_function {A} (P : A -> Type) (J : A -> normalization_judgment)
+ x y (e : y = x) (f : P x -> certified_derivation Σ (J x)) n :
+ (forall p, csize (f p) = n) ->
+ forall p, csize ((eq_rect_r (fun z => P z -> certified_derivation Σ (J z)) f e) p) = n.
+Proof. destruct e. auto. Qed.
+Local Lemma ren_rel_size Γ Θ ff (hr : nren (Σ := Σ) Γ Θ ff) i body
+ (e : option_map decl_body (nth_error Γ i) = Some (Some body)) :
+ csize (ren_rel hr e) = 1.
+Proof.
+ destruct hr as [[wD u] [hi [hb hs]]].
+ unfold ren_rel.
+ generalize e (u i). clear e.
+ destruct (nth_error Γ i) as [decl|] eqn:hn; intros e ui; [|discriminate].
+ cbv beta iota zeta.
+ destruct (ui decl eq_refl eq_refl) as [decl' [hn' [ha [ht hb']]]].
+ cbv beta iota zeta.
+ destruct decl' as [na db ty s]. cbn [decl_body] in *.
+ destruct db as [body'|]; cbv beta iota zeta.
+ - eapply (size_cast_function _ (fun _ => nj_step Θ (tRel (ff i)) (PCUICSigmaCalculus.rename ff (lift0 (S i) body)))).
+   intros hbody.
+   lazymatch goal with |- certified_derivation_size _ (@eq_rect ?X ?x ?P ?v ?y ?e) = _ =>
+    transitivity (csize v);
+    [exact (size_cast (fun t => nj_step Θ (tRel (ff i)) t) x y e v)|reflexivity]
+   end.
+ - eapply (size_cast_function _ (fun _ => nj_step Θ (tRel (ff i)) (PCUICSigmaCalculus.rename ff (lift0 (S i) body)))).
+   intros hbody. cbn in hbody. discriminate.
+Qed.
+
+Local Lemma transport_apply_r {A : Type} (R B : A -> Type) x y (e : y = x)
+ (f : R x -> B x) (a : R y) :
+ (eq_rect_r (fun z => R z -> B z) f e) a =
+ eq_rect_r B (f (eq_rect y R a x e)) e.
+Proof. destruct e. reflexivity. Qed.
+Local Ltac application_cast t :=
+ lazymatch t with
+ | (@eq_rect_r ?X ?x ?P ?f ?y ?e) ?a =>
+  let R := constr:(fun z : X => ltac:(let T := eval hnf in (P z) in
+    lazymatch T with forall p : ?R, _ => exact R end)) in
+  let B := constr:(fun z : X => ltac:(let T := eval hnf in (P z) in
+    lazymatch T with forall p : _, ?B => exact B end)) in
+  constr:(transport_apply_r R B x y e f a)
+ | ?f ?a =>
+  let H := application_cast f in constr:(f_equal (fun g => g a) H)
+ end.
+Local Ltac pull_cast :=
+ lazymatch goal with |- certified_derivation_size ?j ?c = _ =>
+  let H := application_cast c in
+  lazymatch type of H with _ = ?c' =>
+   transitivity (csize c');
+   [exact (f_equal (fun v : certified_derivation Σ j => csize v) H)|]
+  end
+ end.
+
+Theorem certified_derivation_rename_size j (source : certified_derivation Σ j) :
+ forall Δ f (ren : nren (Σ := Σ) (nj_ctx j) Δ f),
+ certificate_rename_size_goal Δ f j source (certified_derivation_rename source Δ f ren).
+Proof.
+ change (forall Δ f (ren : nren (Σ := Σ) (nj_ctx j) Δ f),
+   certificate_rename_size_goal Δ f j source
+     (certificate_rename_body wfΣ source Δ f ren)).
+ induction source; intros Θ ff hr; cbn [certificate_rename_size_goal nj_rename_goal].
+ all: cbn [certificate_rename_body].
+ all: intros.
+ all: try apply ren_rel_size.
+ all: repeat match goal with c : certified_derivation Σ _ |- _ =>
+   progress fold (certificate_rename_body wfΣ c) end.
+ all: cbv beta iota zeta delta [ren_delta ren_rel ren_cofix_proj ren_whne_case ren_whne_case_empty ren_whne_fix_short ren_whne_fix_stuck ren_whne_fix_irrel ren_type_ind ren_normal_ind ren_normal_construct ren_neutral_proj ren_type_prod ren_normal_prod ren_context_assum ren_context_def ren_args_ass ren_args_def ren_mfix_cons ren_neutral_rel ren_neutral_const ren_whne_case_irrel ren_iota_irrel ren_fix ren_fix_arg ren_type_neutral ren_normal_fun ren_normal_record ren_neutral_red ren_iota ren_proj ren_spine_cons ren_neutral_app ren_whne_rel ren_whne_app ren_whne_fix_undef ren_branches_cons ren_neutral_fix ren_normal_cofix ren_conj_of ren_neutral_case ren_neutral_case_empty ren_neutral_case_irrel ren_normal_neutral].
+ all: try reflexivity.
+ all: cbn [certificate_rename_size_goal] in *.
+ Local Ltac root_cast :=
+  lazymatch goal with
+  | |- certified_derivation_size _ (@eq_rect_r ?X ?x ?P ?v ?y ?e) = _ =>
+    let J := constr:(fun z : X => ltac:(let T := eval hnf in (P z) in
+      lazymatch T with certified_derivation _ ?j => exact j end)) in
+    transitivity (csize v); [exact (size_cast_r J x y e v)|]
+  | |- certified_derivation_size _ (@eq_rect ?X ?x ?P ?v ?y ?e) = _ =>
+    let J := constr:(fun z : X => ltac:(let T := eval hnf in (P z) in
+      lazymatch T with certified_derivation _ ?j => exact j end)) in
+    transitivity (csize v); [exact (size_cast J x y e v)|]
+  end.
+ Local Ltac canonical_size :=
+ lazymatch goal with
+ | |- ?L = ?R =>
+   lazymatch L with ?fn ?j ?c =>
+    let CT := type of c in let CT := eval hnf in CT in
+    lazymatch CT with certified_derivation _ _ =>
+      change (csize c = R)
+    end
+   end
+ end.
+ Local Ltac peel_match :=
+ lazymatch goal with |- certified_derivation_size _ ?c = _ =>
+  let cc := eval cbv beta iota zeta in c in
+  let rec peel cc := lazymatch cc with
+   | match ?x with _ => _ end => destruct x
+   | ?f ?a => peel f
+   end in peel cc
+ end.
+ Local Ltac constructor_size :=
+  lazymatch goal with |- certified_derivation_size _ ?c = _ =>
+   let cc := eval cbv beta iota zeta in c in
+   let rec head cc := lazymatch cc with ?f ?a => head f | _ => cc end in
+   let h := head cc in is_constructor h;
+   cbv beta iota zeta delta [certified_derivation_size certified_derivation_rec];
+   try canonical_size
+  end.
+ all: repeat first [progress canonical_size
+  | progress root_cast
+  | solve [eauto 2]
+  | match goal with |- S _ = S _ => f_equal end
+  | match goal with |- Nat.add _ _ = Nat.add _ _ => f_equal end
+  | progress constructor_size
+  | progress pull_cast
+  | progress peel_match
+  | solve [cbn in *; congruence]].
+Qed.
+
+End Size.
+Import PCUICRenameDef PCUICLiftSubst PCUICSigmaCalculus TemplateConversionHeadRanks.TemplateConversionRank
+ TemplateConversionHeadRanks.TemplateConversionHeadOrder.
+(** Lifting retained head evidence does not spend additional certificate
+    nodes; all singleton-guard subcertificates are renamed with it. *)
+Section HeadRenaming.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ).
+Lemma template_head_task_rename Γ t (head : template_head_task (Σ := Σ) Γ t) Δ f
+ (ren : nren (Σ := Σ) Γ Δ f) :
+ {renamed : template_head_task (Σ := Σ) Δ (rename f t) &
+  template_head_task_size renamed = template_head_task_size head}.
+Proof.
+ destruct head as [u red stop].
+ exists {| head_task_end := rename f u;
+  head_task_red := certified_derivation_rename (wfΣ := wfΣ) red Δ f ren;
+  head_task_stop := certified_derivation_rename (wfΣ := wfΣ) stop Δ f ren |}.
+ unfold template_head_task_size. cbn [head_task_red head_task_stop].
+ apply f_equal2.
+ - exact (certified_derivation_rename_size wfΣ _ red Δ f ren).
+ - exact (certified_derivation_rename_size wfΣ _ stop Δ f ren).
+Qed.
+Lemma template_head_task_lift Γ Ξ t (head : template_head_task (Σ := Σ) Γ t)
+ (valid : wf_local Σ (Γ ,,, Ξ)) :
+ {lifted : template_head_task (Σ := Σ) (Γ ,,, Ξ) (lift0 #|Ξ| t) &
+  template_head_task_size lifted = template_head_task_size head}.
+Proof.
+ rewrite lift_rename.
+ apply template_head_task_rename. exact (nren_weaken valid).
+Qed.
+End HeadRenaming.
 End TemplateConversionCertificateRenameSize.
 
 (** * [TemplateConversionNeutralProgress] *)
