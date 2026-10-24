@@ -179,3 +179,14 @@ typed uniformity reductions, nested inductive arguments, products, lambdas,
 and head reductions are all covered. This proves the abstraction phase's
 correspondence; the subsequent instantiated-field positivity phase and the
 whole-checker completeness/totality proofs remain outstanding.
+
+`TemplateNestedPositivityInstantiation.v` proves exact readback of the original
+constructor telescope, its formal parameter variables, and substitution of
+actual parameters/universes into an accepted abstraction. The executable
+index-domain guard is equal to `nested_indices_nonrecursive`, including
+parameter lets and local index definitions. Its combined theorem gives a
+PCUIC abstraction witness whose instantiated erasure is exactly the term
+passed to the field checker. Abstraction and instantiation also preserve
+closedness, including cached annotations, without requiring the symbolic
+marker to be declared. Positivity of those instantiated fields under
+fresh marker heads is still a separate proof obligation.
