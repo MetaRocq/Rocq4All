@@ -165,10 +165,19 @@ reduction, with exact reflection at formal-variable endpoints.
 constructors, including products, lambdas, nested arguments and reductions.
 `TemplateNestedPositivityAbstractionTotal.v` proves termination when the source
 is accessible under selected head reduction and the computational children that
-abstraction visits. This premise is proof-only and is not yet derived from the
+abstraction visits. `TemplateNestedPositivityNormalization.v` reflects each
+such descent to a typed PCUIC source child, including the extended contexts under
+binders, and transfers source accessibility to erased accessibility. It also
+proves uniformity termination from source head-reduction accessibility alone.
+For declared constructors, it transports these results through source readback
+at the container's universes; `nested_declared_abstraction_correct` combines
+termination with annotated abstraction and exact instantiated readback on success.
+
+These accessibility premises are proof-only and are not yet derived from the
 checker's existing normalization hypothesis. That hypothesis permits `SProp`
 proof certificates without normalizing the proof term, whereas uniformity can
-inspect such terms.
+inspect such terms. The public checker assumptions are unchanged; these theorems
+do not establish general nested-field termination or completeness.
 
 Abstraction traverses and reduces parameter-dependent subterms before using the
 owner-free shortcut. For example, a field `(let unused := A in unit) -> A`
