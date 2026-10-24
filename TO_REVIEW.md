@@ -35,6 +35,27 @@ reader also uses smaller certificates, through the existing generic reader
 model instantiated with direct calls. These theorems deliberately retain their
 recursive progress hypotheses; they do not assert unconditional termination.
 
+`UntypedDirectContextOrder.v` adds the destination-context resource needed by
+that joint argument. `direct_context_normalization` derives it from ordinary
+well-formedness and the existing deep-normalization hypothesis.
+`direct_product_components` bounds the **sum** of the retained product
+components, leaving room for a new context node. The single- and two-operand
+product-descent lemmas move the left domain into that node while strictly
+decreasing the total forest. `direct_context_entry_head` selects a smaller
+head task for a declaration's type at its prefix. The full build passes with
+this module registered; all five context-order theorem audits add no assumptions
+to the existing baseline.
+
+The existing `TemplateConversionContextTransportTests` give a formal
+counterexample to a shortcut here: `transport_reader_no_uniform_bound` makes
+reader cost arbitrarily large across convertible assumption-only contexts.
+Destination-context evidence pays for this cost; source evidence alone cannot.
+The new order lemmas do not yet transport arbitrary term certificates or
+lift prefix-reader executions to the full runtime context. In particular,
+the two-operand product lemma keeps each codomain's original source context;
+it does not claim that the right codomain certificate already lives in the
+left runtime context. Those transport obligations remain explicit.
+
 Fourteen Rocq regressions cover ordinary conversion, proof irrelevance,
 distinct SProp types, function/record eta, fixpoint congruence, accepted and
 rejected singleton guards, stopped-case comparisons, and nested singleton

@@ -30,5 +30,6 @@ theories/UntypedDirectConversion.v
 theories/UntypedDirectLocalModel.v
 theories/UntypedDirectSoundness.v
 theories/UntypedDirectProgress.v
+theories/UntypedDirectContextOrder.v
 theories/UntypedDirectSingleton.v
 theories/UntypedDirectConversionTests.v
