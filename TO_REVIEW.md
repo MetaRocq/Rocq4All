@@ -1,5 +1,39 @@
 # Spec changes awaiting review
 
+## Direct singleton guards (`untyped-singleton-conversion`, experimental)
+
+`UntypedDirectConversion.direct_conversion` runs local reduction and inference
+through `TemplatePartial` and routes their comparison requests back into the
+same almost-untyped fixed point. Its request type has no split-comparison case.
+It reuses the established head/comparison steps through `direct_retarget`;
+the split-request arm of that adapter is blocked, and `split_free_conv_step`
+and `split_free_neutral_step` prove that these steps never reach it, for
+arbitrary inputs and recursive answers. Extraction of the new entry point
+contains no `TemplateSplit` evaluator dependency.
+
+`UntypedDirectLocalModel.v` proves the generic finite-execution local model for
+this runner. `UntypedDirectSingleton.v` instantiates the generic singleton
+simulation for both guard outcomes, assuming the direct guard execution and,
+when reduction is selected, the reduct's continuation execution. This is an
+execution theorem, not yet a proof that the new comparison answers are correct.
+
+Fourteen Rocq regressions cover ordinary conversion, proof irrelevance,
+distinct SProp types, function/record eta, fixpoint congruence, accepted and
+rejected singleton guards, stopped-case comparisons, and nested singleton
+guards on either operand. `python3 tools/test-untyped-direct-singleton.py`
+extracts the entry point, checks that no split evaluator is included, and runs
+three nested/rejected-guard OCaml regressions. All pass; the full `make all`
+build passes, and eight theorem audits introduce no new assumptions.
+
+The established `UntypedConversion` entry point is unchanged. Joint semantic
+soundness, completeness and termination of the experimental runner remain to
+be proved. Its local model makes the existing generic singleton/rank lemmas
+available, but the old normal-form-size induction does not justify comparisons
+encountered during reduction. The next proof needs a mutual invariant with
+retained certificate forests for both operands, including both accepted and
+stopped guards and context transport under binders. No total wrapper or new
+theory assumption has been added to hide this obligation.
+
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
 The second pass shares one prepared checking model across each constant or
@@ -669,27 +703,25 @@ its proofs stay untouched until the new one is proved.
   covers records without fields, whose certificate `dn_normal_record` says
   nothing about the neutral. Otherwise neutral congruence, arguments compared
   without types.
-- Types are inferred only for these two checks, by the existing inference
-  that does not check its input (`TemplatePartial.infer`).
+- Proof relevance is read from annotated metadata (`template_relevance`).
+  The eta-record check uses the existing inference that does not check its
+  input (`TemplatePartial.infer`).
 
 ### 5.2 Termination (the definedness half of completeness)
 
-Order on (left certificate, right certificate), lexicographic, both
-`certified_derivation`s from `DeepNormalizationIn`, which already holds in
-every context and expands eta along the type:
+The established checker uses the size of the left normal form in
+`UntypedCompleteness.v`, with certificate witnesses retained in proof tasks.
+Local reduction and inference terminate independently through the split checker;
+its graphs transfer into the almost-untyped evaluator. Normal-form size supports
+comparison descent and context transport without bounding freshly obtained
+normalization certificates by their original derivation sizes.
 
-- reducing the right operand moves to a sub-derivation of the right one;
-- reducing or descending on the left moves to a sub-derivation of the left
-  one, and the right one is obtained again:
-  - product injectivity (`Property1`) gives `A_left ≡ A_right`;
-  - `context_conversion_typing` (`PCUICContextConversionTyp.v`) types the
-    right operand in the left context;
-  - `deep_type_normalization_in` gives the new right certificate.
-- `λ` against a neutral and record projections land on sub-derivations
-  because the normal forms are eta long.
-
-Normal forms are compared up to `normal_form_eqb`, so a new right certificate
-may differ from the old one up to universes. The order uses derivations only.
+An earlier plan used a lexicographic pair of certificate sizes. That is not the
+implemented order. The experimental direct-singleton runner above needs a new
+joint argument: a guard encountered during reduction can disappear entirely
+from the outer normal form, and guards on either operand need retained evidence.
+Existing certificate-forest bounds cover guard children; combining them with
+comparison descent and binder-context transport remains open for that runner.
 
 ### 5.3 Correctness
 
@@ -714,10 +746,9 @@ may differ from the old one up to universes. The order uses derivations only.
    matches and fixpoints. Still to do: cumulativity, and lets in the
    context. The singleton guard of an irrelevant match (the one comparison
    a local step asks for, `TemplateConversionPartial.p_case_step`) is served
-   by this checker's own comparison, not by the split one.
-2. **Soundness (started).** `UntypedConversionGraph.v` makes the local
-   requests a `template_local_model` (so the generic reduction and inference
-   lemmas of `TemplateConversionPartialProofs` apply) and gives an induction
+   by split comparison in the established checker. The experimental
+   `UntypedDirectConversion` runner redirects it to its own comparison.
+2. **Soundness (started).** `UntypedConversionGraph.v` gives an induction
    principle over the call graph: `returns_under P` is an execution whose
    recursive calls satisfy `P`, and `untyped_graph_ind` turns a step
    property proved under `P` into a property of every graph value, with
