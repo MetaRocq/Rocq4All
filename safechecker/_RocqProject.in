@@ -199,6 +199,7 @@ theories/PCUICNativeTypingRecoveredTypes.v
 theories/PCUICNativeTypingRecoveredBlock.v
 theories/PCUICNativeTypingRecoveredBlockChecks.v
 
+theories/TemplateNestedPositivityReduction.v
 theories/TemplateNestedPositivity.v
 theories/TemplateNestedPositivityFresh.v
 theories/PCUICNestedPositivityFreshness.v
@@ -221,6 +222,13 @@ theories/PCUICNestedPositivityMarkerConditions.v
 theories/PCUICNestedPositivityMarkerTransport.v
 theories/PCUICNestedPositivityMarkerChoice.v
 theories/PCUICNestedPositivitySelectedMarker.v
+theories/PCUICNestedPositivitySaturation.v
+theories/PCUICNestedPositivitySaturationContexts.v
+theories/PCUICNestedPositivitySaturationReduction.v
+theories/PCUICNestedPositivitySaturationAbstraction.v
+theories/PCUICNestedPositivityConstructorShape.v
+theories/TemplateNestedPositivitySaturation.v
+theories/TemplateNestedPositivityCaseReadback.v
 theories/TemplateNestedPositivityProperties.v
 theories/TemplateNestedPositivityTests.v
 theories/TemplateNestedPositivityNativeData.v
