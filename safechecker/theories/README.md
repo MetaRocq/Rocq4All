@@ -362,3 +362,26 @@ passed to the field checker. Abstraction and instantiation also preserve
 closedness, including cached annotations, without requiring the symbolic
 marker to be declared. Positivity of those instantiated fields under
 fresh marker heads is still a separate proof obligation.
+
+`PCUICNestedPositivitySourceTyping.v` derives typing of each original container
+constructor source from its checked declaration, including completion of the
+arities environment and typed elimination of parameter lets.
+`TemplateNestedPositivityDeclared.v` discharges the original-source premise of
+abstraction/instantiation reflection from that metadata and proves instantiated
+fields closed using the declaration arity and closed actual arguments.
+`PCUICNestedPositivityAnnotations.v` transports nested argument, container, and
+outer-constructor positivity across changes to annotation caches, provided the
+new term is closed. Its nesting case checks every instantiated constructor and
+preserves the universal fresh-marker obligation. These are components of the
+pending general execution correspondence; the certified environment checker
+still uses its established ordinary-positivity implementation.
+
+`TemplateNestedPositivityRawSoundness.v` proves that accepted argument,
+constructor, and whole-block executions yield independent structural Template
+certificates. A nested certificate records the actual checked declaration,
+original uniformity/abstraction derivations, fresh marker, selected admissible
+prefix, and positivity of every instantiated field. The native typing regression
+applies this whole-block theorem to its actual declaration. This establishes
+execution soundness for the raw grammar; the interpretation of symbolic fields
+into the PCUIC judgment, general completeness/totality, and replacement of the
+certified environment-checker path remain to be proved.
