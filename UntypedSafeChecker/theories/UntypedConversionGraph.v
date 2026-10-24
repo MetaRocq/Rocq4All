@@ -62,7 +62,7 @@ Inductive returns_under {C : Type} : orec untyped_request untyped_response C -> 
 | under_guard (Q : hProp) (k : Q -> orec untyped_request untyped_response C) result (h : Q) :
     returns_under (k h) result -> returns_under (o_grd Q k) result
 | under_call q (k : untyped_response q -> orec untyped_request untyped_response C) value result :
-    graph body q value -> P q value -> returns_under (k value) result ->
+    P q value -> returns_under (k value) result ->
     returns_under (o_rec q k) result.
 Derive Signature for returns_under.
 
@@ -74,12 +74,19 @@ Proof.
  intro execution. induction execution.
  - constructor.
  - econstructor. exact IHexecution.
- - econstructor; [exact execution1|apply step_sound; exact IHexecution1|exact IHexecution2].
+ - econstructor; [apply step_sound; exact IHexecution1|exact IHexecution2].
 Qed.
 
 Theorem untyped_graph_ind q result : graph body q result -> P q result.
 Proof. intro execution. apply step_sound. exact (orec_graph_under q _ _ execution). Qed.
 End Induction.
+
+Lemma returns_under_impl (P Q : forall q, untyped_response q -> Prop)
+ (implies : forall q r, P q r -> Q q r) {X} (tree : orec untyped_request untyped_response X) r :
+ returns_under P tree r -> returns_under Q tree r.
+Proof.
+ intro run. induction run; econstructor; eauto.
+Qed.
 
 (** Decomposition of the checker's combinators under [returns_under]. *)
 Section Decomposition.
@@ -91,7 +98,7 @@ Proof. intro execution. depelim execution. reflexivity. Qed.
 
 Lemma under_call_inv {C} q (k : untyped_response q -> orec untyped_request untyped_response C) result :
  under (o_rec q k) result ->
- exists value, graph body q value /\ P q value /\ under (k value) result.
+ exists value, P q value /\ under (k value) result.
 Proof. intro execution. depelim execution. exists value. auto. Qed.
 
 Lemma under_bind_inv {X Y} (tree : Untyped.action X) (k : X -> Untyped.action Y) y :
@@ -132,14 +139,14 @@ Qed.
 Lemma under_conv_true Γ t u :
  under (Untyped.conv Γ t u) (Some true) -> P (untyped_conv Γ t u) (Some true).
 Proof.
- intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]].
+ intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]].
  rewrite (under_ret_inv _ _ rest) in sound. exact sound.
 Qed.
 
 Lemma under_neutral_true Γ t u :
  under (Untyped.neutral Γ t u) (Some true) -> P (untyped_neutral Γ t u) (Some true).
 Proof.
- intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]].
+ intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]].
  rewrite (under_ret_inv _ _ rest) in sound. exact sound.
 Qed.
 
@@ -172,7 +179,7 @@ Qed.
 Lemma under_import_call q {C} (k' : template_response q -> orec untyped_request untyped_response C) result :
  under (o_rec (untyped_local q) k') result ->
  exists value, P (untyped_local q) value /\ under (k' value) result.
-Proof. intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]]. eauto. Qed.
+Proof. intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]]. eauto. Qed.
 
 Lemma under_import_bind_inv {X Y} (tree : orec template_request template_response X)
  (k : X -> orec template_request template_response Y) y :
@@ -192,21 +199,21 @@ Qed.
 Lemma under_whnf Γ t result :
  under (Untyped.whnf Γ t) result -> P (untyped_local (request_whnf Γ t)) result.
 Proof.
- intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]].
+ intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]].
  rewrite (under_ret_inv _ _ rest) in sound. exact sound.
 Qed.
 
 Lemma under_infer Γ t result :
  under (Untyped.infer Γ t) result -> P (untyped_local (request_infer Γ t)) result.
 Proof.
- intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]].
+ intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]].
  rewrite (under_ret_inv _ _ rest) in sound. exact sound.
 Qed.
 
 Lemma under_sort_of Γ A result :
  under (Untyped.sort_of Γ A) result -> P (untyped_local (request_sort Γ A)) result.
 Proof.
- intro execution. destruct (under_call_inv _ _ _ execution) as [value [_ [sound rest]]].
+ intro execution. destruct (under_call_inv _ _ _ execution) as [value [sound rest]].
  rewrite (under_ret_inv _ _ rest) in sound. exact sound.
 Qed.
 End Decomposition.

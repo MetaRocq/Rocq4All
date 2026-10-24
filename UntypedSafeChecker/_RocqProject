@@ -28,5 +28,7 @@ theories/UntypedGlobalCompleteness.v
 theories/UntypedConversionTests.v
 theories/UntypedDirectConversion.v
 theories/UntypedDirectLocalModel.v
+theories/UntypedDirectSoundness.v
+theories/UntypedDirectProgress.v
 theories/UntypedDirectSingleton.v
 theories/UntypedDirectConversionTests.v

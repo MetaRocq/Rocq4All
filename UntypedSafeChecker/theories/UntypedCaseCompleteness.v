@@ -164,13 +164,14 @@ Local Abbreviation exec := (orec_returns body).
 
 Lemma exec_under {X} (tree : Untyped.action X) result :
   exec tree result ->
-  returns_under declarations universes (sound_request (Σ := Σ) (declarations := declarations)) tree result.
+  returns_under (sound_request (Σ := Σ)) tree result.
 Proof.
   induction 1.
   - constructor.
   - econstructor. eassumption.
-  - econstructor; [eassumption| |eassumption].
-    exact (untyped_graph_ind declarations universes sound_request
+  - econstructor; [|eassumption].
+    apply (checked_request_sound (declarations := declarations)).
+    exact (untyped_graph_ind declarations universes checked_request
       (untyped_step_sound (untyped_obligations wfΣ hInj hNorm translated
         (untyped_local_sound wfΣ hInj hNorm hComparison translated) (untyped_case_sound wfΣ hInj translated)))
       _ _ ltac:(eassumption)).
@@ -180,16 +181,16 @@ Lemma all_conv_sound Γ xs ys :
   exec (Untyped.all_conv (trans_local Γ) (map trans xs) (map trans ys)) (Some true) ->
   All2 (untyped_convertible (Σ := Σ) Γ) xs ys.
 Proof.
-  intro e. apply (accepted_all2 (declarations := declarations)).
-  exact (under_all_conv_true _ _ _ _ _ _ (exec_under _ _ e)).
+  intro e. apply (accepted_all2).
+  exact (under_all_conv_true _ _ _ _ (exec_under _ _ e)).
 Qed.
 
 Lemma conv_sound Γ t u :
   exec (Untyped.conv (trans_local Γ) (trans t) (trans u)) (Some true) ->
   untyped_convertible (Σ := Σ) Γ t u.
 Proof.
-  intro e. apply (accepted_convertible (declarations := declarations)).
-  exact (under_conv_true _ _ _ _ _ _ (exec_under _ _ e)).
+  intro e. apply (accepted_convertible).
+  exact (under_conv_true _ _ _ _ (exec_under _ _ e)).
 Qed.
 
 (** ** Relevant inductives are not in [SProp] *)

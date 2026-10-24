@@ -12,27 +12,50 @@ arbitrary inputs and recursive answers. Extraction of the new entry point
 contains no `TemplateSplit` evaluator dependency.
 
 `UntypedDirectLocalModel.v` proves the generic finite-execution local model for
-this runner. `UntypedDirectSingleton.v` instantiates the generic singleton
-simulation for both guard outcomes, assuming the direct guard execution and,
-when reduction is selected, the reduct's continuation execution. This is an
-execution theorem, not yet a proof that the new comparison answers are correct.
+this runner. Comparison soundness now uses evaluator-independent semantic
+recursive-call assumptions: `returns_under` records those assumptions, while
+`checked_request` separately retains the established checker's split graphs.
+The established soundness and completeness proofs still compile.
+
+`UntypedDirectSoundness.v` proves direct comparison and neutral-comparison
+**induction steps**, by reusing the native comparison proofs. These are not yet
+closed soundness theorems for `direct_run`: their recursive-call premises must
+be supplied by a mutual invariant that also covers local operations.
+`UntypedDirectSingleton.v` proves both the finite execution simulation and the
+semantic singleton step. `direct_singleton_guard_conversion` derives the
+kernel's guard conversion from the semantic induction hypotheses and typed
+case metadata; `direct_singleton_contraction_sound` then derives the required
+`cumul_iota_irrel` contraction. No split-comparison execution is a premise of
+these new semantic steps.
+
+`UntypedDirectProgress.v` instantiates the existing head-task forest induction
+with the direct local model. `direct_head_progress` reduces local head
+normalization to strictly smaller head/guard tasks. The principal neutral
+reader also uses smaller certificates, through the existing generic reader
+model instantiated with direct calls. These theorems deliberately retain their
+recursive progress hypotheses; they do not assert unconditional termination.
 
 Fourteen Rocq regressions cover ordinary conversion, proof irrelevance,
 distinct SProp types, function/record eta, fixpoint congruence, accepted and
 rejected singleton guards, stopped-case comparisons, and nested singleton
 guards on either operand. `python3 tools/test-untyped-direct-singleton.py`
 extracts the entry point, checks that no split evaluator is included, and runs
-three nested/rejected-guard OCaml regressions. All pass; the full `make all`
-build passes, and eight theorem audits introduce no new assumptions.
+three nested/rejected-guard OCaml regressions. The full build and extracted
+regressions pass after the semantic refactor; eight audits of the established
+theorems and new induction steps introduce no additional assumptions.
 
-The established `UntypedConversion` entry point is unchanged. Joint semantic
-soundness, completeness and termination of the experimental runner remain to
-be proved. Its local model makes the existing generic singleton/rank lemmas
-available, but the old normal-form-size induction does not justify comparisons
-encountered during reduction. The next proof needs a mutual invariant with
-retained certificate forests for both operands, including both accepted and
-stopped guards and context transport under binders. No total wrapper or new
-theory assumption has been added to hide this obligation.
+Joint soundness, completeness and termination remain unfinished. In particular,
+the native comparison completeness proofs reobtain normalization certificates
+when moving the right operand into the left binder context. Their existing
+normal-form-size argument tolerates this, but it does not provide a bound on
+the new certificate's size. Conversely, the head-task forest argument controls
+guard calls during reduction, which the final normal-form-size measure need
+not bound. Combining these two arguments requires a justified common invariant;
+neither replacing the measure nor assuming size-preserving context transport
+closes this gap. Intermediate bare global-head reader calls also require
+execution evidence, since their raw heads need not be typed PCUIC erasures.
+The established runtime is unchanged. No total wrapper, admitted result or new
+theory assumption has been added to hide these obligations.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 

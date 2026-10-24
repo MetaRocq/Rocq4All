@@ -29,7 +29,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 Local Abbreviation universes := (template_constraint_universes Σ).
-Local Abbreviation under := (returns_under declarations universes (sound_request (Σ := Σ) (declarations := declarations))).
+Local Abbreviation under := (returns_under (sound_request (Σ := Σ))).
 
 Lemma sprop_irrelevant (s : sort) : Sort.is_sprop s = true -> isSortRel s Irrelevant.
 Proof. destruct s; cbn; [reflexivity|discriminate|discriminate]. Qed.
@@ -263,7 +263,7 @@ Qed.
 
 (** Two non-lambdas at a product type: both are eta expanded and compared
     under the binder. *)
-Lemma product_default_sound Γ' t' u' : product_default_hook (Σ := Σ) (declarations := declarations) Γ' t' u'.
+Lemma product_default_sound Γ' t' u' : product_default_hook (Σ := Σ) Γ' t' u'.
 Proof.
  intros Γ t u X Y X0 A0 s na sa sb C D -> -> -> lambda left right comparable typedX0 sortedX0 convX0 -> execution.
  destruct (cumul_typing wfΣ _ _ _ _ _ convX0) as [_ product].

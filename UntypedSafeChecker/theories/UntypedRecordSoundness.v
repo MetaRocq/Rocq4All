@@ -35,7 +35,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 Local Abbreviation universes := (template_constraint_universes Σ).
-Local Abbreviation under := (returns_under declarations universes (sound_request (Σ := Σ) (declarations := declarations))).
+Local Abbreviation under := (returns_under (sound_request (Σ := Σ))).
 
 Lemma untyped_convertible_refl Γ a : untyped_convertible (Σ := Σ) Γ a a.
 Proof. intros A B left _ _. exact (sq (cumul_Refl typing Σ _ Conv _ _ left)). Qed.

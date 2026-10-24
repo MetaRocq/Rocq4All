@@ -198,7 +198,7 @@ Lemma neutral_answer_sound Γ t u :
   template_heterogeneous_conversion Σ Γ t u.
 Proof.
   intro derivation.
-  exact (untyped_graph_ind declarations universes sound_request
+  exact (untyped_graph_ind declarations universes checked_request
     (untyped_step_sound (untyped_obligations wfΣ hInj hNorm translated
       (untyped_local_sound wfΣ hInj hNorm hComparison translated) (untyped_case_sound wfΣ hInj translated)))
     _ _ derivation eq_refl Γ t u eq_refl eq_refl eq_refl).

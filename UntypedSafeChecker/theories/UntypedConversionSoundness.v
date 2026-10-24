@@ -74,7 +74,7 @@ Local Abbreviation split := (TemplateSplit.step declarations universes).
 (** The local requests carry the split checker's graph: on them this checker
     runs the split checker's own steps, with the single context on both
     sides, so their verdicts are the split checker's. *)
-Definition sound_request (q : untyped_request) : untyped_response q -> Prop :=
+Definition checked_request (q : untyped_request) : untyped_response q -> Prop :=
  match q return untyped_response q -> Prop with
  | untyped_conv Γ t u => comparison_sound Γ t u
  | untyped_neutral Γ t u => neutral_sound Γ t u
@@ -86,19 +86,33 @@ Definition sound_request (q : untyped_request) : untyped_response q -> Prop :=
  | untyped_split q => fun r => graph split q r
  end.
 
-Local Abbreviation under := (returns_under declarations universes sound_request).
+(** Semantic recursive-call assumptions, independent of the evaluator. *)
+Definition sound_request (q : untyped_request) : untyped_response q -> Prop :=
+ match q return untyped_response q -> Prop with
+ | untyped_conv Γ t u => comparison_sound Γ t u
+ | untyped_neutral Γ t u => neutral_sound Γ t u
+ | untyped_local (request_whnf Γ t) => fun r => True /\ whnf_sound Γ t r
+ | untyped_local (request_infer Γ t) => fun r => True /\ infer_sound Γ t r
+ | untyped_local (request_sort Γ A) => fun r => True /\ sort_sound Γ A r
+ | _ => fun _ => True
+ end.
+
+Lemma checked_request_sound q r : checked_request q r -> sound_request q r.
+Proof. destruct q as [q|q|Γ t u|Γ t u]; try destruct q; cbn [checked_request sound_request]; tauto. Qed.
+
+Local Abbreviation under := (returns_under sound_request).
 
 (** An execution of an imported split tree is a derivation of the split
     graph: the children are split requests, which carry their graph. *)
 Lemma split_import_graph a (tree : orec template_split_request template_split_response (template_split_response a)) r :
- under (untyped_split_import tree) r -> orec_graph split tree r.
+ returns_under checked_request (untyped_split_import tree) r -> orec_graph split tree r.
 Proof.
  revert r. induction tree as [x|P k ih|q k ih]; intros r execution; cbn [untyped_split_import] in execution.
  - apply under_ret_inv in execution. subst r. constructor.
  - depelim execution. apply (grd_graph _ _ _ _ h). exact (ih _ _ execution).
  - destruct q; try match goal with q' : template_request |- _ => destruct q' end;
      cbn [split_rec]; depelim execution;
-     match goal with h : sound_request _ _ |- _ => cbn [sound_request] in h;
+     match goal with h : checked_request _ _ |- _ => cbn [checked_request] in h;
        (eapply rec_graph; [first [exact h|exact (proj1 h)]|exact (ih _ _ execution)]) end.
 Qed.
 
@@ -115,7 +129,7 @@ Record untyped_soundness_obligations := {
    under (Untyped.neutral_step declarations universes Γ t u) r -> neutral_sound Γ t u r }.
 
 Lemma untyped_step_sound (ob : untyped_soundness_obligations) q r :
- under (body q) r -> sound_request q r.
+ returns_under checked_request (body q) r -> checked_request q r.
 Proof.
  destruct q as [[Γ t|Γ t|Γ A|Γ A s t u|Γ t u]|q|Γ t u|Γ t u]; cbn [body Untyped.step]; intro execution.
  - pose proof (derivation := split_import_graph (split_local (request_whnf Γ t)) _ _ execution). split; [exact derivation|].
@@ -127,8 +141,8 @@ Proof.
  - exact (split_import_graph (split_local (request_compare Γ A s t u)) _ _ execution).
  - exact (split_import_graph (split_local (request_neutral Γ t u)) _ _ execution).
  - exact (split_import_graph q _ _ execution).
- - exact (ob.(obligation_conv) Γ t u r execution).
- - exact (ob.(obligation_neutral) Γ t u r execution).
+ - exact (ob.(obligation_conv) Γ t u r (returns_under_impl _ _ checked_request_sound _ _ execution)).
+ - exact (ob.(obligation_neutral) Γ t u r (returns_under_impl _ _ checked_request_sound _ _ execution)).
 Qed.
 
 Theorem untyped_sound (ob : untyped_soundness_obligations) Γ t u :
@@ -138,7 +152,7 @@ Proof.
  unfold untyped_conversion, untyped_run. intros [defined computed].
  pose proof (execution := computational_pfix_graph (Untyped.step declarations universes) _ defined).
  rewrite (computed defined) in execution.
- exact (untyped_graph_ind declarations universes sound_request (untyped_step_sound ob) _ _ execution
+ exact (untyped_graph_ind declarations universes checked_request (untyped_step_sound ob) _ _ execution
    eq_refl Γ t u eq_refl eq_refl eq_refl).
 Qed.
 

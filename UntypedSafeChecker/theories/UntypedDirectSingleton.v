@@ -40,3 +40,46 @@ Proof.
 Qed.
 
 End Singleton.
+
+From MetaRocq.UntypedSafeChecker Require Import UntypedDirectSoundness UntypedConversionSoundness.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity
+ PCUICComputationalNormalSound PCUICComputationalNormalCertification.
+
+Section SingletonSoundness.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+ {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+ (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Local Abbreviation universes := (template_constraint_universes Σ).
+
+(** The recursive comparison's semantic induction hypothesis discharges the
+    actual declarative singleton guard, at the predicate's sort. *)
+Lemma direct_singleton_guard_conversion Γ ci p c brs T
+ (d : D.irrelevant_case_data Σ Γ ci p c brs)
+ (typed : typing Σ Γ (tCase ci p c brs) T)
+ (accepted : direct_under (direct_sound_request (Σ := Σ))
+   (direct_step declarations universes (direct_conv (trans_local (D.ic_context d))
+     (trans (D.ic_left d)) (trans (D.ic_right d)))) (Some true)) :
+ ∥ cumulSpec0 typing Σ (D.ic_context d) Conv (D.ic_left d) (D.ic_right d) (tSort p.(psort)) ∥.
+Proof.
+ pose proof (parts := ComputationalCertification.certification_case_data_typing_from_source wfΣ d typed).
+ pose proof (compared := direct_comparison_step_sound wfΣ hInj hNorm translated _ _ _ _ accepted).
+ exact (compared eq_refl (D.ic_context d) (D.ic_left d) (D.ic_right d)
+   eq_refl eq_refl eq_refl (tSort p.(psort)) (tSort p.(psort)) parts.2.2.2.2.1 parts.2.2.2.2.2
+   (inr (p.(psort); p.(psort); (eq_refl, eq_refl)))).
+Qed.
+
+Theorem direct_singleton_contraction_sound Γ ci p c brs T
+ (d : D.irrelevant_case_data Σ Γ ci p c brs)
+ (typed : typing Σ Γ (tCase ci p c brs) T)
+ (fields : constructor_fields_are_proofs d.(D.ic_cdecl) = true)
+ (accepted : direct_under (direct_sound_request (Σ := Σ))
+   (direct_step declarations universes (direct_conv (trans_local (D.ic_context d))
+     (trans (D.ic_left d)) (trans (D.ic_right d)))) (Some true)) :
+ ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (D.ic_reduct d) T ∥.
+Proof.
+ destruct (direct_singleton_guard_conversion Γ ci p c brs T d typed accepted) as [guard].
+ apply sq. exact (ComputationalSoundness.irrelevant_iota_step_comparison_sound wfΣ d fields guard typed).
+Qed.
+End SingletonSoundness.
