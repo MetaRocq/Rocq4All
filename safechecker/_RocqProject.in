@@ -271,3 +271,4 @@ theories/PCUICNestedPositivityInitialSignature.v
 theories/TemplateNestedPositivityCorrectness.v
 theories/TemplateNestedPositivityEvidence.v
 theories/TemplateNestedPositivityAbstractionTotal.v
+theories/TemplateNestedPositivityNormalization.v
