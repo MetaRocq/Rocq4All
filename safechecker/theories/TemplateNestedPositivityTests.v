@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICNestedPositivityTests PCUICNestedPositivityIndexedTests.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity PCUICNestedPositivityTests PCUICNestedPositivityIndexedTests.
 From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateNestedPositivity TemplateConversionTestFixtures.
@@ -105,6 +105,50 @@ Example specialization_cannot_hide_nonuniformity :
   (trans (tInd (nested_test_ind "hidden") [] [indexed_unit; nested_test_self])) ↦ false.
 Proof. nested_exec. Qed.
 
+Inductive reducible_parameter_container (A B : Type) : Type :=
+ | parameter_node : reducible_parameter_container A (let unused := A in B) ->
+   reducible_parameter_container A B.
+Inductive reducible_parameter_tree : Type :=
+ | tree_node : reducible_parameter_container reducible_parameter_tree unit -> reducible_parameter_tree.
+
+Definition nt_zeta_nonrecursive_parameter := nested_test_block nt_two_parameters
+ (nested_test_body nt_two_parameters [nested_test_ctor
+   [vass nested_test_name Sort.type0
+    (tInd (nested_test_ind "prefix") []
+      [tRel 1; tLetIn nested_test_name Sort.type1 (tRel 1) (tSort Sort.type0)
+         (tRel 1) (tSort Sort.type0)])]]).
+Example reducible_later_uniform_parameter_accepts : nt_run
+ [nt_declaration "prefix" nt_zeta_nonrecursive_parameter] 0
+ (trans (tInd (nested_test_ind "prefix") [] [nested_test_self; indexed_unit])) ↦ true.
+Proof. nested_exec. Qed.
+Lemma larger_uniform_prefix_accepts (Σ : global_env_ext)
+ (declared : declared_inductive Σ (nested_test_ind "prefix") nt_zeta_nonrecursive_parameter
+   (hd ordinary_indexed_body nt_zeta_nonrecursive_parameter.(ind_bodies))) :
+ nested_positive_cstr_arg Σ (nested_test_kn "rose") nested_test_outer []
+   (tInd (nested_test_ind "prefix") [] [nested_test_self; indexed_unit]).
+Proof.
+ eapply npa_nested with (container := nt_zeta_nonrecursive_parameter)
+  (body := hd ordinary_indexed_body nt_zeta_nonrecursive_parameter.(ind_bodies)) (nrec := 2);
+ [exact declared|reflexivity|reflexivity|reflexivity|discriminate|reflexivity|
+  apply Nat.le_refl|reflexivity|constructor|reflexivity|].
+ intros marker _ _ _ _ _ _.
+ constructor; [|constructor].
+ eexists; split.
+ - vm_compute.
+   apply anc_product.
+   + apply anc_recursive.
+     * repeat first [apply All2_nil|apply All2_cons|apply pos_red_refl|
+         eapply pos_red_step; [apply pos_zeta|apply pos_red_refl]].
+     * repeat constructor.
+   + apply anc_recursive.
+     * repeat first [apply All2_nil|apply All2_cons|apply pos_red_refl].
+     * repeat constructor.
+ - cbn [nested_constructor_instance].
+   apply npc_product.
+   + apply npa_head; [left;reflexivity|constructor].
+   + apply npc_conclusion. constructor.
+Qed.
+
 Definition nt_beta_parameter := nested_test_block nested_test_params
  (nested_test_body nested_test_params [nested_test_ctor
    [vass nested_test_name Sort.type0 (nested_test_list
@@ -165,6 +209,7 @@ Definition nt_extracted_examples : list (bool * bool) :=
   (nt_run_example contravariant_container_rejected, false);
   (nt_run_example specialization_cannot_hide_nonuniformity, false);
   (nt_run_example uniformity_checked_after_reduction, true);
+  (nt_run_example reducible_later_uniform_parameter_accepts, true);
   (nt_run_example recursive_container_under_lambda, true);
   (nt_run_example mutual_container_rejected, false);
   (nt_run_example ordinary_mutual_recursion_accepts, true);
