@@ -139,19 +139,19 @@ proof, never as an execution limit.
 
 `TemplateNestedPositivityUniform.v` proves uniform-parameter checking sound
 and complete for the worker's selected head-reduction relation, and terminating
-when those reductions are accessible. `TemplateNestedPositivityUniformReflection.v` connects these executions to
+when those reductions are accessible.
+`TemplateNestedPositivityUniformReflection.v` connects these executions to
 PCUIC reduction on typed original parameters, proving soundness for formal
 variable endpoints and completeness for declarative parameter reductions.
-The remaining abstraction/nesting correspondence is still required for the
-general checker theorem.
+Instantiated-field correspondence remains required for the general checker
+theorem.
 
 `TemplateNestedPositivityAbstraction.v` proves that accepted constructor
 abstractions satisfy an erasure-level structural judgment recording the
 original uniform-parameter reductions and all product, lambda, and nested
 inductive fields. It also proves that a distinct marker replaces every
-occurrence of the original container head. Reflecting this intermediate
-judgment to PCUIC and proving whole-checker correspondence remain separate
-obligations; the certified environment checker still uses ordinary positivity.
+occurrence of the original container head. Its PCUIC reflection is described
+below; the certified environment checker still uses ordinary positivity.
 
 `PCUICNestedPositivityFreshness.v` and
 `TemplateNestedPositivityFreshReflection.v` connect fresh markers to a
@@ -170,3 +170,12 @@ selects a successful candidate, that it accepts any successful candidate when
 all attempts terminate, and that a finite list of terminating attempts
 terminates. Candidate enumeration is bounded by declaration metadata, not an
 execution budget.
+
+`TemplateNestedPositivityAbstractionReflection.v` reflects successful
+abstraction of typed original constructor syntax to PCUIC's
+`abstract_nested_constructor`, preserving the source annotations and proving
+that its output erases to the computed result. Formal parameter variables,
+typed uniformity reductions, nested inductive arguments, products, lambdas,
+and head reductions are all covered. This proves the abstraction phase's
+correspondence; the subsequent instantiated-field positivity phase and the
+whole-checker completeness/totality proofs remain outstanding.
