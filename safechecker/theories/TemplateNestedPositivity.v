@@ -119,14 +119,17 @@ Definition nested_template_open declarations kn heads depth ind u args :
    else o_ret false
  end.
 
+Definition nested_template_freshb declarations kn candidate (heads : list nested_template_head) args sources :=
+ let missing := match template_lookup declarations candidate with None => true | _ => false end in
+ missing && negb (eqb candidate kn) &&
+ forallb (fun h => negb (eqb candidate (fst h).(inductive_mind))) heads &&
+ forallb (template_no_ind_occ candidate) args && forallb (template_no_ind_occ candidate) sources.
+
 Definition nested_template_fresh_body declarations kn candidate heads args sources :
- orec nested_template_request nested_template_response (kername) :=
-let missing := match template_lookup declarations candidate with None => true | _ => false end in
-   if missing && negb (eqb candidate kn) &&
-     forallb (fun h => negb (eqb candidate (fst h).(inductive_mind))) heads &&
-     forallb (template_no_ind_occ candidate) args && forallb (template_no_ind_occ candidate) sources
+ orec nested_template_request nested_template_response kername :=
+ if nested_template_freshb declarations kn candidate heads args sources
    then o_ret candidate
-   else nested_template_call (nt_fresh (candidate.1, (candidate.2 ++ "_")%bs) heads args sources) o_ret.
+   else nested_template_call (nt_fresh (MPdot candidate.1 "_nested", candidate.2) heads args sources) o_ret.
 
 Definition nested_template_uniform_body declarations args parameters :
  orec nested_template_request nested_template_response (bool) :=

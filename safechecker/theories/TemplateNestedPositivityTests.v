@@ -143,6 +143,16 @@ Example fresh_marker_avoids_declarations : nt_run
  (nt_list nt_self) ↦ true.
 Proof. nested_exec. Qed.
 
+(** Collisions enlarge a structural module path, rather than a bounded
+    primitive string. The general proof covers arbitrarily many collisions. *)
+Example fresh_marker_extends_module_path :
+ graph (nested_template_body
+   (nt_declaration "rose_nested" nested_test_phantom_block :: nt_declarations)
+   (nested_test_kn "rose") [] [0])
+   (nt_fresh (nested_test_kn "rose_nested") [] [] [])
+   (MPdot (nested_test_kn "rose_nested").1 "_nested", (nested_test_kn "rose_nested").2).
+Proof. TemplateConversionTestFixtures.solve_partial_graph. Qed.
+
 Definition nt_run_example {p : partial bool} {expected} (execution : p ↦ expected) : bool :=
  value p (proj1 execution).
 Definition nt_extracted_examples : list (bool * bool) :=
