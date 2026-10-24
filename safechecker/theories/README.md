@@ -159,3 +159,14 @@ well-formed, completely translated PCUIC prefix: neither a well-typed term
 nor a declared constant body can contain the generated marker. This also
 covers names hidden behind constant unfolding, without scanning all constant
 bodies during marker search.
+
+Nested inspection tries every parameter prefix from the minimum containing
+recursive occurrences through the declaration's parameter count. Trying only
+the minimum is incomplete when a later uniform parameter reduces away an
+occurrence of an earlier one. The regression suite includes this case with
+both a declarative positivity witness and executable acceptance.
+`TemplateNestedPositivityProperties.v` proves that successful prefix search
+selects a successful candidate, that it accepts any successful candidate when
+all attempts terminate, and that a finite list of terminating attempts
+terminates. Candidate enumeration is bounded by declaration metadata, not an
+execution budget.

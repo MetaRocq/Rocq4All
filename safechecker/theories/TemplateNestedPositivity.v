@@ -98,6 +98,20 @@ Fixpoint nested_template_constructors heads depth ind marker u md nrec actual so
      end)
  end.
 
+(** The minimal recursive prefix is only a lower bound. A later uniform
+    parameter may contain a reducible occurrence of an earlier parameter, so
+    retaining it on the temporary head can reject an otherwise positive type.
+    Enumerate the finite declared-parameter positions; these are not fuel. *)
+Fixpoint nested_template_prefixes heads depth ind marker u md actual sources candidates :
+ orec nested_template_request nested_template_response bool :=
+ match candidates with
+ | [] => o_ret false
+ | nrec :: candidates =>
+   orec_bind (nested_template_constructors heads depth ind marker u md nrec actual sources)
+    (fun accepted => if accepted then o_ret true else
+      nested_template_prefixes heads depth ind marker u md actual sources candidates)
+ end.
+
 Definition nested_template_open declarations kn heads depth ind u args :
  orec nested_template_request nested_template_response bool :=
  match template_inductive declarations ind with
@@ -115,7 +129,8 @@ Definition nested_template_open declarations kn heads depth ind u args :
    then
      let sources := map (nested_template_source ind md) body.(Ast.Env.ind_ctors) in
      nested_template_call (nt_fresh (kn.1, (kn.2 ++ "_nested")%bs) heads args sources) (fun name =>
-       nested_template_constructors heads depth ind (mkInd name 0) u md nrec actual sources)
+       nested_template_prefixes heads depth ind (mkInd name 0) u md actual sources
+         (seq nrec (S md.(Ast.Env.ind_npars) - nrec)))
    else o_ret false
  end.
 
