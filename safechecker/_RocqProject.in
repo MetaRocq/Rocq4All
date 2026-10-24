@@ -233,6 +233,7 @@ theories/TemplateNestedPositivityFreshReflection.v
 theories/TemplateNestedPositivityUniform.v
 theories/TemplateNestedPositivityUniformReflection.v
 theories/TemplateNestedPositivityAbstraction.v
+theories/TemplateNestedPositivityAbstractionReflection.v
 theories/TemplateNestedPositivityProperties.v
 theories/TemplateNestedPositivityTests.v
 theories/TemplateNestedPositivityNativeData.v
