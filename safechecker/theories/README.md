@@ -302,3 +302,32 @@ premises. These execution certificates show what the algorithm computes;
 general soundness, completeness, and totality against the declarative judgment
 remain to be proved before replacing the certified ordinary positivity path
 in the public environment checker.
+
+`TemplateNestedPositivityFresh.v` proves that every marker search terminates
+and returns a name satisfying all freshness checks. Collisions extend the
+module path, whose structural depth is unbounded, rather than a primitive
+string identifier. Its finite syntactic bound is used only in the termination
+proof, never as an execution limit.
+
+`TemplateNestedPositivityUniform.v` proves uniform-parameter checking sound
+and complete for the worker's selected head-reduction relation, and terminating
+when those reductions are accessible. `TemplateNestedPositivityUniformReflection.v` connects these executions to
+PCUIC reduction on typed original parameters, proving soundness for formal
+variable endpoints and completeness for declarative parameter reductions.
+The remaining abstraction/nesting correspondence is still required for the
+general checker theorem.
+
+`TemplateNestedPositivityAbstraction.v` proves that accepted constructor
+abstractions satisfy an erasure-level structural judgment recording the
+original uniform-parameter reductions and all product, lambda, and nested
+inductive fields. It also proves that a distinct marker replaces every
+occurrence of the original container head. Reflecting this intermediate
+judgment to PCUIC and proving whole-checker correspondence remain separate
+obligations; the certified environment checker still uses ordinary positivity.
+
+`PCUICNestedPositivityFreshness.v` and
+`TemplateNestedPositivityFreshReflection.v` connect fresh markers to a
+well-formed, completely translated PCUIC prefix: neither a well-typed term
+nor a declared constant body can contain the generated marker. This also
+covers names hidden behind constant unfolding, without scanning all constant
+bodies during marker search.
