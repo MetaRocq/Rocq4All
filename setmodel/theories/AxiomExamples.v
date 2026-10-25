@@ -160,8 +160,7 @@ Proof. reflexivity. Qed.
 Example reject_false : safe_axiom_type false false rocq_decls (prod s1 sProp Prop_ (tRel 0)) = false.
 Proof. reflexivity. Qed.
 
-(** [forall (U : Type) (x y : U), x = y], the shape a [Quot.sound] over a
-    total relation would have once its quotient is read as a wrapper. *)
+(** [forall (U : Type) (x y : U), x = y], false in the model. *)
 Example reject_all_equal :
   safe_axiom_type false false rocq_decls
     (prod s1 sProp Type_ (prod s0 sProp (tRel 0) (prod s0 sProp (tRel 1) (eqT eq_kn (tRel 2) (tRel 1) (tRel 0)))))

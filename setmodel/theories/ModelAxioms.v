@@ -585,6 +585,47 @@ Proof.
     match goal with he : is_true (ind_shaped eq_shape _ i) |- _ => exact (eq_elim _ _ _ _ _ _ he h0) end end.
 Qed.
 
+(** *** Quot.sound *)
+
+(** The value of [Quot.mk] is an abstraction around the class of its last
+    argument ([ModelSound.quot_val]). *)
+Lemma quot_mk_value_lam mk u v : const_shaped quot_mk_shape Σr.(declarations) mk ->
+  exS ZFSet (fun D1 => exS (ZFSet -> ZFSet) (fun D2 => g.(g_const) mk u v ≡ quot_mk_lam D1 D2)).
+Proof.
+  intros h. destruct (const_shaped_inv _ _ h) as [cb [hd hs]]. unfold quot_mk_shape in hs.
+  destruct (cst_quot cb) as [[]|] eqn:hk; try discriminate hs.
+  destruct (em_quot _ hm mk cb QuotMk u v hd hk) as [e].
+  destruct (em_quot_ty _ hm mk cb QuotMk hd hk) as [_ [q' [m' [e' hT]]]].
+  rw hT in e. cbn in e. exact (exS_intro _ _ _ (exS_intro _ _ _ e)).
+Qed.
+
+Lemma quot_sound_valid φ T s :
+  quot_sound_type Σr.(declarations) T -> (Σr, φ) ;;; [] |- T : tSort s -> axiom_valid Σr φ T.
+Proof.
+  intros h hty v hv. unfold quot_sound_type in h. dmatch h.
+  cbn [forallb] in h. unfold prop_sort, type_sort in h. rtoProp.
+  repeat match goal with e : is_true (negb _) |- _ => apply negb_true_iff in e end.
+  repeat match goal with e : is_true (_ == _) |- _ => apply eqb_eq in e; subst end.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ hty); [assumption|exact ttS|]. intros A hA hγ1 ht1.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht1); [assumption|exact hγ1|]. intros R hR hγ2 ht2.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht2); [assumption|exact hγ2|]. intros a ha hγ3 ht3.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht3); [assumption|exact hγ3|]. intros b hb hγ4 ht4.
+  apply (prod_step _ _ _ _ _ _ _ _ _ _ ht4); [assumption|exact hγ4|]. intros k hk hγ5 ht5.
+  eq_intro_tac φ v ht5 hv hγ5.
+  cbn in hR, ha, hb, hk |- *.
+  repeat match goal with e : Sort.is_propositional ?x = false |- _ =>
+    try rw e in hR; try rw e in hk; try rw e; clear e end.
+  have hP := app_in_pi _ _ _ _ _ (app_in_pi _ _ _ _ _ hR ha) hb. cbn beta in hP.
+  rw interp_sort_prop in hP; [assumption|].
+  have hab : qrel R a b := transpS (fun x => x ∈ _) (in_prop_empty _ _ hP hk) hk.
+  match goal with he : context [const_shaped quot_mk_shape _ ?c] |- _ =>
+    pose proof (quot_mk_value_lam c ui1 v he) as hmk end.
+  destruct hmk as [D1 [D2 e]].
+  refine (trans (fequal (fun M => app (app (app M A) R) a) e) _).
+  refine (trans _ (sym (fequal (fun M => app (app (app M A) R) b) e))).
+  exact (quot_mk_eq D1 D2 A R a b ha hb hab).
+Qed.
+
 (** *** Excluded middle *)
 
 Lemma or_shape_inv mdecl :
@@ -928,6 +969,7 @@ Proof.
   destruct (streicher_k_type _ T) eqn:e4; [exact (streicher_k_valid φ T s e4 hty)|].
   destruct (propext_type _ T) eqn:e5; [exact (propext_valid φ T s e5 hty)|].
   destruct (funext_type _ T) eqn:e6; [exact (funext_valid φ T s e6 hty)|].
+  destruct (quot_sound_type _ T) eqn:e7; [exact (quot_sound_valid φ T s e7 hty)|].
   destruct em; [|discriminate h].
   exact (classic_valid (hem eq_refl) φ T s h hty).
 Qed.

@@ -668,4 +668,53 @@ Proof.
   - apply inSetSingl in hy. apply in_repl. exists a. split; [exact (qcls_self _ _ _ ha)|exact hy].
 Qed.
 
+(** An application with an element has a pair at its argument. *)
+Lemma app_elem F a z : z ∈ app F a -> exS ZFSet (fun p => p ∈ F).
+Proof.
+  intros hz. apply ZFinunion in hz. destruct hz as [b [hb _]].
+  apply ZFincomp in hb. exact (exS_intro _ _ _ (sndS hb)).
+Qed.
+
+(** An abstraction applied with an element is applied in its domain. *)
+Lemma app_lam_dom A f a z : z ∈ app (lam A f) a -> a ∈ A.
+Proof.
+  intros hz. apply ZFinunion in hz. destruct hz as [b [hb _]].
+  apply ZFincomp in hb. have hp := fstS (in_lam _ _ _) (sndS hb). destruct hp as [x [hx e]].
+  destruct (pair_inj _ _ _ _ e) as [e1 _]. exact (transpS (fun y => y ∈ A) (sym e1) hx).
+Qed.
+
+(** The value of [Quot.mk], an abstraction over [α], [r] and [a] around
+    the class of [a]: applied in the domains of its first two
+    abstractions, it gives the class; applied with an element, it is. *)
+Definition quot_mk_lam D1 (D2 : ZFSet -> ZFSet) : ZFSet :=
+  lam D1 (fun α => lam (D2 α) (fun r => lam α (fun a => qcls α r a))).
+
+Lemma quot_mk_app3 D1 D2 α r a : α ∈ D1 -> r ∈ D2 α -> a ∈ α ->
+  app (app (app (quot_mk_lam D1 D2) α) r) a ≡ qcls α r a.
+Proof.
+  intros hα hr ha. unfold quot_mk_lam.
+  refine (trans (fequal (fun X => app (app X r) a) (app_lam _ _ _ hα)) _).
+  refine (trans (fequal (fun X => app X a) (app_lam _ _ _ hr)) _).
+  exact (app_lam _ _ _ ha).
+Qed.
+
+Lemma quot_mk_doms D1 D2 α r a z : z ∈ app (app (app (quot_mk_lam D1 D2) α) r) a -> α ∈ D1 ∧ r ∈ D2 α.
+Proof.
+  intros hz. destruct (app_elem _ _ _ hz) as [p1 hp1]. destruct (app_elem _ _ _ hp1) as [p2 hp2].
+  unfold quot_mk_lam in hp2, hp1. have hα := app_lam_dom _ _ _ _ hp2.
+  have e1 := app_lam _ (fun α => lam (D2 α) (fun r => lam α (fun a => qcls α r a))) _ hα.
+  exact (mkAndS hα (app_lam_dom _ _ _ _ (transpS (fun X => p1 ∈ app X r) e1 hp1))).
+Qed.
+
+(** [Quot.sound]: [Quot.mk] gives related elements the same value. *)
+Lemma quot_mk_eq D1 D2 α r a b : a ∈ α -> b ∈ α -> qrel r a b ->
+  app (app (app (quot_mk_lam D1 D2) α) r) a ≡ app (app (app (quot_mk_lam D1 D2) α) r) b.
+Proof.
+  intros ha hb hab. have ec := qcls_eq α r a b (qeqv_rel _ _ _ _ ha hb hab).
+  apply ZFext; intros z hz; destruct (quot_mk_doms _ _ _ _ _ _ hz) as [hα hr].
+  all: have ea := quot_mk_app3 _ _ _ _ _ hα hr ha; have eb := quot_mk_app3 _ _ _ _ _ hα hr hb.
+  - exact (transpS (fun X => z ∈ X) (trans ea (trans ec (sym eb))) hz).
+  - exact (transpS (fun X => z ∈ X) (trans eb (trans (sym ec) (sym ea))) hz).
+Qed.
+
 End ModelSets.
