@@ -657,6 +657,8 @@ Definition deep_spine {cf : checker_flags} {gc : GuardChecker} Σ Γ h T args n 
   @normal_derivation cf gc Σ (nj_spine Γ h T args n T').
 Definition deep_args {cf : checker_flags} {gc : GuardChecker} Σ Γ args Δ n :=
   @normal_derivation cf gc Σ (nj_args Γ args Δ n).
+Definition deep_prims {cf : checker_flags} {gc : GuardChecker} Σ Γ A nA s values n :=
+  @normal_derivation cf gc Σ (nj_prims Γ A nA s values n).
 Definition deep_red_type {cf : checker_flags} {gc : GuardChecker} Σ Γ A A' s :=
   @normal_derivation cf gc Σ (nj_red_type Γ A A' s).
 Definition deep_red_term {cf : checker_flags} {gc : GuardChecker} Σ Γ t t' A s :=

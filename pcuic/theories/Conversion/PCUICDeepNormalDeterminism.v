@@ -1371,6 +1371,8 @@ Definition determinism_property (j : normalization_judgment) : Type :=
         normal_form_eqb Σ n m = true × whred_joinable Γ U V
   | nj_args Γ args Δ n =>
       forall m, deep_args Σ Γ args Δ m -> normal_form_eqb Σ n m = true
+  | nj_prims Γ A nA s values n =>
+      forall mA s' m, deep_prims Σ Γ A mA s' values m -> normal_form_eqb Σ n m = true
   | nj_context Γ Δ n =>
       forall m, deep_context Σ Γ Δ m -> normal_form_eqb Σ n m = true
   | nj_branches Γ ci md id p k ctors brs n =>
@@ -2041,6 +2043,13 @@ Proof.
       cbn [normal_form_eqb].
       rw !eqb_refl !normal_sort_eqb_refl ety eb eds.
       reflexivity. }
+  (* Primitive value lists. *)
+  all: try solve [intros mA s' m hm; depelim hm; apply normal_form_eqb_refl].
+  all: try solve [intros mA s' m hm; depelim hm; cbn [normal_form_eqb];
+    match goal with ih1 : forall m mA s', deep_normal _ _ _ m _ mA s' -> _ |- _ =>
+      destruct (ih1 _ _ _ ltac:(eassumption)) as [e1 _] end;
+    match goal with ih2 : forall mA s' m, deep_prims _ _ _ mA s' _ m -> _ |- _ =>
+      rw e1 (ih2 _ _ _ ltac:(eassumption)) end; reflexivity].
 Qed.
 
 (** * The consequences, with no assumption beyond a well-formed environment
