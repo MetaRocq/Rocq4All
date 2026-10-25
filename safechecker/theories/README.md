@@ -163,7 +163,9 @@ abstraction. The other covers inspection descent, including instantiated fields
 of opened containers; its edges use syntax and raw abstraction witnesses, not
 worker execution graphs. `TemplateNestedPositivityTotalReflection.v` supplies
 the first obligation from typed annotated source accessibility and complete
-prefix translation. Neither obligation is an execution bound.
+prefix translation. In Prop mode, `TemplateNestedPositivityPropNormalization.v`
+derives the source obligation from the existing kernel assumptions; only the
+field-inspection obligation remains explicit. Neither is an execution bound.
 
 `TemplateNestedPositivityAPI.v` packages these obligations in a `Prop`
 certificate and exposes `check_template_nested_positive_block`, a Boolean
@@ -264,11 +266,26 @@ whose types are outside `SProp`. In the existing Prop checker mode
 (`use_sprop = false`), this covers every typed term, and supplies uniformity
 termination from typed arguments without a separate accessibility premise.
 
-The stronger source traversal and nested-field accessibility obligations are
-still open. With `SProp` enabled, normalization can skip proof-term reduction,
-so the head-accessibility result does not cover those proofs. The public checker
-assumptions are unchanged; general nested-field termination and completeness
-remain unproved.
+`PCUICNestedPositivityNormalizationOrder.v` establishes structural normal-form
+ranks, preservation of normal forms by selected reductions, smaller normalized
+product/inductive children, and context transport of accessibility.
+`PCUICNestedPositivitySourceNormalization.v` extends the argument to lambda
+annotations and bodies and proves full hereditary source accessibility in Prop
+mode. It compares source annotations with the expected domain using the existing
+comparison assumption; eta contraction supplies the smaller body certificate.
+A nested induction combines decreasing normal-form size with accessibility of
+head reductions.
+
+`TemplateNestedPositivityPropNormalization.v` derives abstraction termination
+for every typed source and the declared-source obligation directly from the
+unchanged `direct_kernel_assumptions`. Pointwise squashed resources are opened
+only within accessibility proofs. Its block-totality and certificate corollaries
+therefore require only the remaining instantiated-field accessibility premise
+in Prop mode.
+
+General nested-field termination and completeness remain unproved. With `SProp`
+enabled, normalization can skip proof-term reduction, so source accessibility
+for those proofs remains open too. The public checker assumptions are unchanged.
 
 Abstraction traverses and reduces parameter-dependent subterms before using the
 owner-free shortcut. For example, a field `(let unused := A in unit) -> A`
