@@ -67,31 +67,59 @@ requiring a substitution operation on normal forms. Corollaries transport
 specializations. The substituted argument must have an existing exact typing;
 a merely cumulatively checked argument is not covered by these theorems.
 
-The typed regressions include a let-bound domain alias, product promotion
-across its converted binder contexts, successful variable checking, and
-preservation of rejection after context conversion. New substitution tests
-replace a neutral function by a lambda, creating a beta redex inside a product
-domain; they also cover a retained binder, a substituted definition, and
-promoted checking of a substituted subject. All 27 regressions pass in the
-targeted dependency build. All eight new files are included in the PCUIC
-project; build coverage accounts for 473 sources. A full checkout build was
-not run. Eight new rules/substitution theorem audits, as well as the earlier
-transport audits, add no global axiom names beyond the existing normalization/
-comparison baseline. The type-level results use the existing normalization,
-typing injectivity and comparison injectivity hypotheses; they introduce no
-new normalization or cumulativity assumption.
+`PCUICCumulativeCore.v` adds a recursive application/lambda fragment. Its
+inference judgment fixes the principal result from the annotated syntax;
+subsumption occurs in checking. Applications check both the function and its
+argument, and lambdas check their bodies recursively. Sorted exact derivations
+embed through their principal head types. Inference has a literally unique
+result, and checking is equivalent to subtyping that result. The supplied
+normal-form comparator decides this checking judgment, including rejection.
+Checking remains conservative on subjects already typable in the exact system.
+The decision still consumes an inference derivation and normalization
+certificates; it is not raw-term inference.
 
-This is not yet recursive cumulative typing or a cumulative raw-term checker.
-The existing conversion comparator, `cumulSpec0`, typing rules and quotient
-rules are unchanged. In particular, outer checking does not make an application
-with a cumulatively typed argument derivable by the old `type_App` rule.
-Changing `type_Cumul` to allow arbitrary subsumption would invalidate the
-current uniqueness-of-types-up-to-conversion argument used by computational
-normalization and retyping. The next step is recursive cumulative checking,
-with substitution for cumulatively checked arguments, the needed context
-narrowing properties, and a principality statement appropriate to the enlarged
-language. Normalization soundness, completeness, the direct inference checker
-and quotient eliminator premises must then be adapted to that language.
+This fragment retains exactly sorted annotations and explicitly requires exact
+sorting of an application's substituted result. That premise is not yet derived
+from cumulative argument checking. In particular, dependent substitution may
+leave annotations that need cumulative sorting themselves. Other constructors
+currently enter through exact typing rather than recursive cumulative rules.
+No normalization or subject-reduction theorem for the enlarged language is
+claimed.
+
+`PCUICCumulativeCoreSubstitution.v` proves that this recursive checking survives
+exact typed substitutions beneath arbitrary retained context extensions. The
+conclusion is checking at the substituted type, rather than preservation of
+the literal principal inferred type. It covers applications newly accepted by
+the core, and uses the earlier subtyping substitution theorem. Substitution of
+an argument known only through cumulative checking remains open.
+
+The regressions cover converted binder contexts, rejection preservation,
+substitution that creates beta redexes, retained binders and definitions.
+The new core tests accept an application with a promoted argument and prove
+that it has no old exact typing at any result type. They also check a nested
+lambda, reject a smaller expected result, and exercise exact substitution into
+that newly accepted application. For the identity application, the beta reduct
+has a smaller principal type but still checks at the original expected type;
+this example does not establish general subject reduction.
+
+All 36 regressions pass in the targeted dependency build. All eleven new files
+are included in the PCUIC project; build coverage accounts for 476 sources.
+A full checkout build was not run. Eight new core theorem audits, as well as
+the earlier rules/substitution and transport audits, add no global axiom names
+beyond the existing normalization/comparison baseline. The results use the
+existing exact-language normalization, typing injectivity and comparison
+injectivity hypotheses; no new normalization or cumulativity assumption was
+introduced.
+
+The production conversion comparator, `cumulSpec0`, typing rules, checker and
+quotient rules remain unchanged. Full recursive cumulative typing still needs
+cumulative sorting of annotations/results, substitution for cumulatively
+checked arguments, context narrowing, and rules for the remaining constructors.
+The core's principality result establishes the inference/checking separation
+for its fragment; it does not replace the exact-type uniqueness results used
+by existing computational normalization and retyping. Normalization soundness,
+completeness, the raw direct inference checker and quotient eliminator premises
+must be adapted before enabling cumulative checking in production.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
