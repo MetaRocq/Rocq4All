@@ -52,16 +52,34 @@ is checked in the left context. Domain-sort equality and codomain-sort order
 are derived from typing and subtyping, not additional rule premises.
 This is context conversion, not narrowing a declaration by strict subtyping.
 
-The typed regressions now include a let-bound domain alias, product promotion
+`PCUICTypeCumulativityRules.v` gives an inductive presentation using existing
+conversion, sort promotion, product congruence and transitivity. Soundness and
+completeness prove this presentation equivalent to `type_cumul`. Completeness
+exposes certified type heads and, for products, compares the right codomain in
+the left binder context using a fresh normalization certificate.
+
+`PCUICTypeCumulativitySubstitution.v` proves preservation under exact typed
+substitutions (`subslet`), including substitution beneath a retained context
+extension and substitution of context definitions. Its structural proof uses
+the inductive presentation, so substitution may create new reductions without
+requiring a substitution operation on normal forms. Corollaries transport
+`type_cumul` and `cumulative_check`, with zero-index and single-assumption
+specializations. The substituted argument must have an existing exact typing;
+a merely cumulatively checked argument is not covered by these theorems.
+
+The typed regressions include a let-bound domain alias, product promotion
 across its converted binder contexts, successful variable checking, and
-preservation of rejection after context conversion. Together with renaming
-examples and the original normal-form tests, all 22 regressions pass in the
-targeted dependency build. All five new files are included in the PCUIC
-project; build coverage accounts for 470 sources. A full checkout build was
-not run. Eight transport theorem audits add no global axiom names beyond
-the existing normalization/comparison baseline. The type-level results use
-the existing normalization, typing injectivity and comparison injectivity
-hypotheses; they introduce no new normalization or cumulativity assumption.
+preservation of rejection after context conversion. New substitution tests
+replace a neutral function by a lambda, creating a beta redex inside a product
+domain; they also cover a retained binder, a substituted definition, and
+promoted checking of a substituted subject. All 27 regressions pass in the
+targeted dependency build. All eight new files are included in the PCUIC
+project; build coverage accounts for 473 sources. A full checkout build was
+not run. Eight new rules/substitution theorem audits, as well as the earlier
+transport audits, add no global axiom names beyond the existing normalization/
+comparison baseline. The type-level results use the existing normalization,
+typing injectivity and comparison injectivity hypotheses; they introduce no
+new normalization or cumulativity assumption.
 
 This is not yet recursive cumulative typing or a cumulative raw-term checker.
 The existing conversion comparator, `cumulSpec0`, typing rules and quotient
@@ -70,7 +88,7 @@ with a cumulatively typed argument derivable by the old `type_App` rule.
 Changing `type_Cumul` to allow arbitrary subsumption would invalidate the
 current uniqueness-of-types-up-to-conversion argument used by computational
 normalization and retyping. The next step is recursive cumulative checking,
-with general term substitution proved for subtyping, the needed context
+with substitution for cumulatively checked arguments, the needed context
 narrowing properties, and a principality statement appropriate to the enlarged
 language. Normalization soundness, completeness, the direct inference checker
 and quotient eliminator premises must then be adapted to that language.
