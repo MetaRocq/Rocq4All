@@ -246,6 +246,13 @@ typed simulation combines with this result and existing reflection to give an
 if-and-only-if characterization of successful abstraction on that fragment.
 This does not assume that the abstracted output is typed, and does not establish
 completeness for general reducible sources.
+`PCUICNestedPositivityConstructorPrefix.v` recovers each container's actual
+checking prefix, its fresh name, and source typings in the staged arities
+before completion. Original source reductions cannot introduce a previously
+absent owner there. A declarative abstraction survives selected source steps
+and chains, with the residual output reached by selected reductions from its
+previous output. This handles head-reduction residuals; normalization under
+binders and actual-parameter instantiation still need to be composed with it.
 `TemplateNestedPositivityNormalCheck.v` supplies a structurally recursive Boolean
 check with both directions of correctness for this source-normality predicate.
 It does not change the abstraction worker or add an execution bound.

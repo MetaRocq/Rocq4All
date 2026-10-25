@@ -282,3 +282,4 @@ theories/TemplateNestedPositivityOpeningSimulation.v
 theories/TemplateNestedPositivityInspectionCompleteness.v
 theories/PCUICNestedPositivityReductionMetadata.v
 theories/TemplateNestedPositivityGuardConditions.v
+theories/PCUICNestedPositivityConstructorPrefix.v
