@@ -438,6 +438,19 @@ whose types are outside `SProp`. In the existing Prop checker mode
 (`use_sprop = false`), this covers every typed term, and supplies uniformity
 termination from typed arguments without a separate accessibility premise.
 
+`TemplateNestedPositivityInspectionGuards.v` records two terminal cases of
+inspection: absent recursive occurrences and already-active marker heads.
+The inspection descent now retains the runtime absence and active-head guards,
+so calls skipped by these checks create no termination obligation. A reached
+foreign-container opening always selects a nonempty recursive parameter prefix.
+`TemplateNestedPositivityInspectionTests.v` also rules out a tempting shortcut:
+a raw, unguarded recursive function gives normal original sources and an initial
+argument normal for source descent, yet its instantiated fields repeatedly open
+the same container.
+The test proves failure of inspection accessibility; it asserts no well-formed
+PCUIC environment or kernel normalization witness and is not a counterexample
+to the desired theorem under the existing assumptions.
+
 `PCUICNestedPositivityNormalizationOrder.v` establishes structural normal-form
 ranks, preservation of normal forms by selected reductions, smaller normalized
 product/inductive children, and context transport of accessibility.
