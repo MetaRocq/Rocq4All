@@ -124,6 +124,7 @@ Definition certification_property (j : normalization_judgment) : Type :=
   | nj_spine Γ h T args n T' => forall U, typing Σ Γ (mkApps h args) U -> typing Σ Γ h T ->
       typing Σ Γ (mkApps h args) T' × C.deep_spine Σ Γ h T args n T'
   | nj_args Γ args Δ n => certification_args_typing Γ args Δ -> C.deep_args Σ Γ args Δ n
+  | nj_prims Γ A nA s values n => All (fun v => typing Σ Γ v A) values -> C.deep_prims Σ Γ A nA s values n
   | nj_context Γ Δ n => wf_local Σ (Γ ,,, Δ) -> C.deep_context Σ Γ Δ n
   | nj_branches Γ ci md id p k ctors brs n =>
       comp_branch_typings (Σ := Σ) Γ ci md id p (case_predicate_term ci md id p) k ctors brs ->
