@@ -182,6 +182,17 @@ soundness through constructor evidence, individual bodies, mutual body lists and
 complete declarations. Exact completed-prefix recovery and raw signature
 agreement are proved from the successful earlier checks.
 
+`TemplateNestedInductiveRefinement.v` proves that the nested declaration path
+preserves every successful ordinary execution and its exact output, from
+constructor completion through whole mutual declarations.
+`TemplateNestedKernelRefinement.v` lifts this property to complete environments
+and the public APIs. Successful ordinary acceptance supplies nested definedness;
+it does not require a separate nested termination assumption. Declarative
+completeness and termination for the ordinary-positive environment fragment
+follow from the existing completeness theorem and guard-completeness contract.
+This gives backward compatibility for accepted inputs, without asserting
+termination of general nested searches or preservation of ordinary rejections.
+
 `TemplateNestedKernelEnvironment.v` lifts this path to complete environments,
 checking dependencies before their users. `nested_kernel_environment_sound`
 recovers a well-formed PCUIC environment with exact erasure from every accepted
