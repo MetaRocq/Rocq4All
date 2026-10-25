@@ -682,12 +682,26 @@ All candidate fields correspond to existing inspection-descent edges.
 `TemplateNestedPositivityExhaustiveOpening.v` translates the declaration's
 universally quantified marker/constructor witnesses into an accepting search for
 the marker actually selected. `TemplateNestedPositivityExhaustiveCompleteness.v`
-closes the recursive-field induction and proves whole-block completeness; the
-source-normality premise is gone. Computational metadata still derives every
-symbolic guard. `check_template_nested_exhaustive_block_iff` in ExhaustiveAPI
-therefore characterizes the full declarative criterion on typed inputs under the
-existing termination certificate. In Prop mode, source accessibility follows from
-existing kernel assumptions; repeated-opening accessibility remains to be proved.
+combines totality with completed-execution correctness to derive acceptance
+through whole blocks. This reuses one recursive correctness proof; the source
+normality premise is gone. Computational metadata still derives every symbolic
+guard.
+
+`TemplateNestedPositivityExecutionPost.v` and ExecutionOpening establish
+postconditions of completed candidate and prefix searches, without requiring
+termination of unexplored calls. ExecutionCompleteness lifts them through all
+recursive argument/container calls and initial constructor/body lists. Its
+`nested_executed_block_iff` proves that **any returned Boolean** agrees exactly
+with the full declarative criterion on typed inputs: neither source accessibility
+nor inspection accessibility is a premise. Rejection is therefore justified as
+well as acceptance. This is correctness of completed executions, not a proof that
+every execution completes.
+
+`check_template_nested_exhaustive_defined_block_iff` exposes this characterization
+for any proof of definedness; callers need not construct the stronger accessibility
+certificate. The existing certificate-based API and its iff remain available.
+In Prop mode, source accessibility follows from existing kernel assumptions;
+repeated-opening accessibility and general definedness remain to be proved.
 
 The nested declaration/environment checker now uses this exhaustive engine.
 ExhaustiveEvidence feeds its accepted constructor witnesses to the shared metadata
