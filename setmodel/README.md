@@ -14,7 +14,8 @@ proving them implement those module types for every model of the set theory.
 
 - [`theories/ConsistencySpec.v`](theories/ConsistencySpec.v), proved in
   `Consistency.v`. `ConsistencySig` (`Consistency`): for `wf_ext Σ`,
-  `only_supported Σ` and `axiom_free Σ` (no constant without a body), there is
+  `only_supported Σ` and `axiom_free Σ` (no constant without a body but the
+  quotient constants), there is
   no closed term of type `forall P : SProp, P` (`sprop_consistency`, with
   `sprop_checker_flags`) nor of type `forall P : Prop, P` (`prop_consistency`,
   with `prop_checker_flags`), and no closed term inhabits a declared inductive
@@ -61,7 +62,21 @@ and `choice_safe_axiomsb` with reflection lemmas.
   strict proposition with non-propositional elimination, only proofs as
   fields (`sprop_elim_proofs`). The kernel accepts more: these two features
   are not covered by the model.
-- `axiom_free`: no constant without a body. It implies `safe_axioms`.
+- `axiom_free`: no constant without a body, but the quotient constants
+  (`cst_quot = Some _`). It implies `safe_axioms`.
+- Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
+  `Quot.ind`) are not axioms; the model interprets them trivially
+  (`ModelQuot.v`): `Quot α r` denotes `α`, `Quot.mk α r a` denotes `a`,
+  `Quot.lift α r β f h q` denotes `f q` and `Quot.ind` denotes a proof. Each
+  value is the abstraction over the binders of the constant's schema
+  (`quot_type`), so it inhabits the schema (`quot_mem` in `ModelBlocks.v`),
+  and the two quotient reductions hold (`cumul_quot_lift`, `cumul_quot_ind`
+  in `model_sound`). The lift reduction relies on its premise that the stored
+  codomain of the node `a` of `Quot.mk r a` is not propositional: the model
+  reads annotations directly and would otherwise lose `a`. `Quot.sound` is
+  not validated by the trivial interpretation, which identifies `Quot α r`
+  with `α`; it stays outside `safe_axiom_type` and would need the genuine
+  quotient model.
 - `safe_axioms`: every constant without a body has, read in the declarations
   before it, a type of one of the shapes of `safe_axiom_type`: proof
   irrelevance, UIP, `UIP_refl`, Streicher's K, propositional extensionality,
@@ -161,6 +176,7 @@ These guard results depend only on primitive-type axioms.
 | `ModelSets.v` | Set-theoretic constructions: graphs, dependent and impredicative products, pairs, lists |
 | `ModelPCUICLemmas.v` | PCUIC lemmas the model uses; the global guard instances |
 | `ModelInterp.v` | Interpretation of raw terms |
+| `ModelQuot.v` | The trivial values of the quotient constants, as abstractions over their schemas |
 | `ModelTelescope.v`, `ModelCase.v` | Telescopes; the contexts of a match |
 | `ModelInductive.v`, `ModelRecursive.v`, `ModelW.v`, `ModelRel.v`, `ModelRelBlock.v` | Inductive types: variants, least fixed points, smallness of recursive blocks in `Type` |
 | `ModelFix.v`, `ModelFixOk.v`, `ModelFixSol.v`, `ModelFixType.v` | Fixpoints: well-founded recursion, the shapes the guard accepts, their unique solutions |
@@ -189,7 +205,8 @@ for the source and the changes.
   propositions with data fields determined by indices (`plain_decl`);
   cofixpoints (the structural guard rejects them); primitive values (the
   kernel has no typing rule for them); axioms outside `safe_axiom_type`, in
-  particular Lean's `Quot.sound` and Rocq's `eq_rect_eq` and `JMeq_eq`.
+  particular Lean's `Quot.sound` (the trivial interpretation of quotients
+  does not validate it) and Rocq's `eq_rect_eq` and `JMeq_eq`.
 - Of the choice axioms of Rocq's standard library,
   `constructive_indefinite_description` (`IndefiniteDescription`,
   `ClassicalEpsilon`) and `epsilon_statement` (`Epsilon`) are covered;

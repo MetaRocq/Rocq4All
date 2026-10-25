@@ -86,11 +86,13 @@ Lemma axiom_inhabited_ok {cf : checker_flags} (hac : ac_hyp) Σr φ T :
 Proof. intros h v hv. exact (hac _ (h v hv)). Qed.
 
 (** The axioms of [decls] have types satisfying [P], each read in the
-    declarations before it. *)
+    declarations before it.  A quotient constant is not an axiom: the
+    trivial interpretation of [ModelQuot] gives it a value. *)
 Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
-  | (_, ConstantDecl cb) :: rest => (cb.(cst_body) = None -> P rest cb.(cst_type)) /\ axioms_ok P rest
+  | (_, ConstantDecl cb) :: rest =>
+    (cb.(cst_body) = None -> cb.(cst_quot) = None -> P rest cb.(cst_type)) /\ axioms_ok P rest
   | (_, InductiveDecl _) :: rest => axioms_ok P rest
   end.
 

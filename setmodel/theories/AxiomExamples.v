@@ -486,17 +486,17 @@ Definition axioms_env : global_env :=
         (kn "proof_irrelevance", ConstantDecl (ax (proof_irrelevance_ty eq_kn)))] ++ rocq_decls |}.
 
 Example axioms_env_safe : safe_axioms axioms_env.
-Proof. repeat split; intros h; [vm_compute; reflexivity ..|discriminate h]. Qed.
+Proof. repeat split; intros h; try discriminate h; intros _; vm_compute; reflexivity. Qed.
 
 Example axioms_env_not_axiom_free : ~ axiom_free axioms_env.
-Proof. intros h. inversion h as [|? ? hd]. exact (hd eq_refl). Qed.
+Proof. intros h. inversion h as [|? ? hd]. exact (hd eq_refl eq_refl). Qed.
 
 (** An axiom is read in the declarations before it. *)
 Example axiom_before_eq :
   ~ safe_axioms {| universes := ContextSet.empty; retroknowledge := Retroknowledge.empty;
                    declarations := [(eq_kn, InductiveDecl (eq_block sProp));
                                     (kn "pi", ConstantDecl (ax (proof_irrelevance_ty eq_kn)))] |}.
-Proof. intros [h _]. specialize (h eq_refl). vm_compute in h. discriminate h. Qed.
+Proof. intros [h _]. specialize (h eq_refl eq_refl). vm_compute in h. discriminate h. Qed.
 
 Definition classical_env : global_env :=
   {| universes := ContextSet.empty; retroknowledge := Retroknowledge.empty;
@@ -506,7 +506,7 @@ Example classical_env_safe : classical_safe_axioms classical_env.
 Proof. repeat split; intros h; first [discriminate h|vm_compute; reflexivity]. Qed.
 
 Example classical_env_not_safe : ~ safe_axioms classical_env.
-Proof. intros [h _]. specialize (h eq_refl). vm_compute in h. discriminate h. Qed.
+Proof. intros [h _]. specialize (h eq_refl eq_refl). vm_compute in h. discriminate h. Qed.
 
 Definition choice_env : global_env :=
   {| universes := ContextSet.empty; retroknowledge := Retroknowledge.empty;
@@ -520,4 +520,4 @@ Example choice_env_safe : choice_safe_axioms choice_env.
 Proof. repeat split; intros h; first [discriminate h|vm_compute; reflexivity]. Qed.
 
 Example choice_env_not_classical : ~ classical_safe_axioms choice_env.
-Proof. intros [h _]. specialize (h eq_refl). vm_compute in h. discriminate h. Qed.
+Proof. intros [h _]. specialize (h eq_refl eq_refl). vm_compute in h. discriminate h. Qed.

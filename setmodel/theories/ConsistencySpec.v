@@ -14,9 +14,11 @@ From MetaRocq.SetModel Require Export SupportedSpec.
     nor [forall P : Prop, P], and no empty inductive type has a closed
     inhabitant.  Below, the same with the axioms of [safe_axiom_type]. *)
 
-(** No constant without a body. *)
+(** No constant without a body, but the quotient constants. *)
 Definition axiom_free (Σ : global_env) : Prop :=
-  Forall (fun d => match d.2 with ConstantDecl cb => cb.(cst_body) <> None | InductiveDecl _ => True end)
+  Forall (fun d => match d.2 with
+                   | ConstantDecl cb => cb.(cst_quot) = None -> cb.(cst_body) <> None
+                   | InductiveDecl _ => True end)
     Σ.(declarations).
 
 (** The kernel has no cumulativity: every typing of [forall P, P] has the
@@ -313,12 +315,14 @@ Definition safe_axiom_type (em ac : bool) (decls : global_declarations) (T : ter
   streicher_k_type decls T || propext_type decls T || funext_type decls T ||
   (em && classic_type decls T) || (ac && choice_axiom_type decls T).
 
-(** Every constant without a body has a safe type, read in the declarations before it. *)
+(** Every constant without a body, but the quotient constants, has a safe
+    type, read in the declarations before it. *)
 Fixpoint safe_axioms_decls (em ac : bool) (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
   | (_, ConstantDecl cb) :: rest =>
-    (cb.(cst_body) = None -> safe_axiom_type em ac rest cb.(cst_type)) /\ safe_axioms_decls em ac rest
+    (cb.(cst_body) = None -> cb.(cst_quot) = None -> safe_axiom_type em ac rest cb.(cst_type)) /\
+    safe_axioms_decls em ac rest
   | (_, InductiveDecl _) :: rest => safe_axioms_decls em ac rest
   end.
 
