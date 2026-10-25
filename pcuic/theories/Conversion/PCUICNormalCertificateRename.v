@@ -1596,7 +1596,7 @@ Lemma ren_quot_lift {lift u decl mk u' decl' n1 n2 n3 n4 n5 n6 mk1 mk2 mk3 na sA
   declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
   n6.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
   typing Σ Γ n6.(aa_arg) Tq -> is_relevant typing Σ Γ Tq ->
-  isSortRel mk3.(aa_scod) Relevant ->
+  Sort.is_propositional mk3.(aa_scod) = false ->
   quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B) ->
   typing Σ Γ (mkApps (tConst lift u) [n1; n2; n3; n4; n5; n6]) T ->
   typing Σ Γ (tApp na sA sB A B n4.(aa_arg) mk3.(aa_arg)) T ->

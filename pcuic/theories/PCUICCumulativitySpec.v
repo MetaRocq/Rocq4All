@@ -1188,7 +1188,7 @@ Inductive cumulSpec0 {cf : checker_flags} {gc : GuardChecker}
     reduction would not be stable under conversion of the redex, and the
     normal forms would have no way to decide it; this restricts Lean, whose
     [Quot] in [Prop] reduces too.  At [Quot.lift] the stored codomain sort of
-    the node [a] of [Quot.mk r a] must be relevant too: a model that reads the
+    the node [a] of [Quot.mk r a] must not be propositional: a model that reads the
     annotations without the injectivity of products, the set model of
     [setmodel/], interprets a node whose stored codomain is propositional as a
     proof, and would lose [a].  Lean ignores annotations, and this restricts it
@@ -1200,7 +1200,7 @@ Inductive cumulSpec0 {cf : checker_flags} {gc : GuardChecker}
     decl'.(cst_quot) = Some QuotMk ->
     n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3] ->
     fa.(aa_arg) = m3.(aa_arg) ->
-    isSortRel m3.(aa_scod) Relevant ->
+    Sort.is_propositional m3.(aa_scod) = false ->
     typing Σ Γ n6.(aa_arg) Tq ->
     is_relevant typing Σ Γ Tq ->
     typing Σ Γ (mkApps (tConst lift u) (n1 :: n2 :: n3 :: n4 :: n5 :: n6 :: args)) T ->
@@ -1643,7 +1643,7 @@ Section CumulSpec0IndAll.
         decl'.(cst_quot) = Some QuotMk ->
         n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3] ->
         fa.(aa_arg) = m3.(aa_arg) ->
-        isSortRel m3.(aa_scod) Relevant ->
+        Sort.is_propositional m3.(aa_scod) = false ->
         typing Σ Γ n6.(aa_arg) Tq ->
         is_relevant typing Σ Γ Tq ->
         typing Σ Γ (mkApps (tConst lift u)
@@ -2274,7 +2274,7 @@ Section ConvSpec0IndAll.
         decl'.(cst_quot) = Some QuotMk ->
         n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3] ->
         fa.(aa_arg) = m3.(aa_arg) ->
-        isSortRel m3.(aa_scod) Relevant ->
+        Sort.is_propositional m3.(aa_scod) = false ->
         typing Σ Γ n6.(aa_arg) Tq ->
         is_relevant typing Σ Γ Tq ->
         typing Σ Γ (mkApps (tConst lift u)
@@ -2859,7 +2859,7 @@ Section CumulSpec0Rect.
             (Hmkkind : decl'.(cst_quot) = Some QuotMk)
             (Hnode : n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3])
             (Hfa : fa.(aa_arg) = m3.(aa_arg))
-            (Hm3 : isSortRel m3.(aa_scod) Relevant)
+            (Hm3 : Sort.is_propositional m3.(aa_scod) = false)
             (Hq : typing Σ Γ n6.(aa_arg) Tq)
             (Hrel : is_relevant typing Σ Γ Tq)
             (Ht : typing Σ Γ (mkApps (tConst lift u)

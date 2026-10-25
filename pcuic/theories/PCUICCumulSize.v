@@ -1642,7 +1642,7 @@ Section CombinedInd.
         decl'.(cst_quot) = Some QuotMk ->
         n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3] ->
         fa.(aa_arg) = m3.(aa_arg) ->
-        isSortRel m3.(aa_scod) Relevant ->
+        Sort.is_propositional m3.(aa_scod) = false ->
         Σ ;;; Γ |- n6.(aa_arg) : Tq ->
         Ptyping Γ n6.(aa_arg) Tq ->
         is_relevant TPΣ Σ Γ Tq ->

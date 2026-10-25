@@ -2065,7 +2065,7 @@ Proof.
     { rewrite shape, size_mkApps. cbn. unfold annot_size. lia. }
     destruct (quot_mk_spine_view (decompose_app n6.(aa_arg)).1 (decompose_app n6.(aa_arg)).2)
       as [(mk & u' & decl' & m1 & m2 & m3 & lookup' & kind' & eh & em)|].
-    + destruct (Classes.eq_dec (relevance_of_sort m3.(aa_scod)) Relevant) as [rel3|]; [|exact None].
+    + destruct (Bool.bool_dec (Sort.is_propositional m3.(aa_scod)) false) as [rel3|]; [|exact None].
       destruct (quot_function_domain decl.(cst_type) ui n1 n2 n3) as [D|] eqn:domain; [|exact None].
       destruct D.
       all: tryif lazymatch goal with
