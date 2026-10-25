@@ -313,3 +313,6 @@ theories/TemplateNestedPositivityExecutionCompleteness.v
 
 theories/TemplateNestedInductiveExecution.v
 theories/TemplateNestedKernelExecution.v
+theories/TemplateNestedPositivityOpeningTermination.v
+theories/TemplateNestedPositivityOpeningNormalization.v
+theories/TemplateNestedPositivityOpeningTerminationTests.v
