@@ -35,24 +35,14 @@ Definition const_val (g : genv) (v : valuation) (cb : constant_body) : ZFSet :=
   | Some b => interp g v (fun _ => ∅) b
   | None =>
     match cb.(cst_quot) with
-    | Some k => interp g v (fun _ => ∅) (quot_term k cb.(cst_type))
+    | Some k => quot_val g v k cb.(cst_type)
     | None => ZFchoice (interp g v (fun _ => ∅) cb.(cst_type))
     end
   end.
 
-Lemma wfm_pi_lam P n body T k :
-  wfm P k T -> wfm P (n + k) body -> wfm P k (pi_lam n body T).
-Proof.
-  induction n as [|n IH] in T, k |- *; cbn; [easy|].
-  destruct T; try easy. cbn. intros hTT hb. apply andb_prop in hTT as [hA hB]. rw hA hB /=.
-  apply IH; [exact hB|]. now rw -plus_n_Sm.
-Qed.
-
-Lemma wfm_quot_term P k T n : wfm P n T -> wfm P n (quot_term k T).
-Proof.
-  intros h. apply wfm_pi_lam; [exact h|].
-  destruct k; cbn; rtoProp; repeat split; apply/Nat.ltb_lt; lia.
-Qed.
+Lemma wfm_prod P k na s1 s2 A B :
+  wfm P k (tProd na s1 s2 A B) = true -> wfm P k A = true /\ wfm P (S k) B = true.
+Proof. cbn. intros h. apply andb_prop in h. exact h. Qed.
 
 Definition const_of (g : genv) (kn : kername) (cb : constant_body) :
     kername -> Instance.t -> valuation -> ZFSet :=
@@ -213,6 +203,8 @@ Proof.
     intros c u1 u2 v1 v2 [hm hp]. unfold const_of, const_val. cbn.
     destruct (c == kn); [|now apply hc; split].
     destruct cst_body; [|destruct cst_quot; [|apply (fequal ZFchoice)]].
+    2: { apply (quot_val_ext _ _ _ _ (fun _ _ => true)); [|easy|reflexivity].
+         intros k t γ _. apply interp_agree; [exact IH|]; split; [exact hm|exact hp]. }
     all: apply interp_agree; [exact IH|]; split; [exact hm|exact hp].
   - have hbase := block_base_ok _ kn mdecl IH.
     pose proof hbase as hbase'. destruct hbase' as [hc [_ [hk hb]]].
@@ -757,6 +749,7 @@ Definition decl_ok {cf : checker_flags} (Σr : global_env) (kn : kername) (d : g
     wfm (declared_name Σr) 0 cb.(cst_type) ×
     (forall b, cb.(cst_body) = Some b -> wfm (declared_name Σr) 0 b) ×
     (forall k, cb.(cst_quot) = Some k -> cb.(cst_body) = None /\ exists q m e, cb.(cst_type) = quot_type q m e k) ×
+    Box (cb.(cst_quot) = Some QuotLift -> forall u v, lift_ok (genv_of Σr.(declarations)) (subst_instance_valuation u v) cb.(cst_type)) ×
     Box (forall v, satisfies v (global_ext_constraints (Σr, cst_universes cb)) ->
            const_val (genv_of Σr.(declarations)) v cb ∈ interp (genv_of Σr.(declarations)) v (fun _ => ∅) cb.(cst_type))
   | InductiveDecl mdecl => supported_decl kn mdecl × block_ok Σr kn mdecl
@@ -782,9 +775,11 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
   em_quot : forall c cb k u v,
     declared_constant Σ c cb -> cb.(cst_quot) = Some k ->
     Box ((genv_of Σ.(declarations)).(g_const) c u v ≡
-         interp (genv_of Σ.(declarations)) (subst_instance_valuation u v) (fun _ => ∅) (quot_term k cb.(cst_type)));
+         quot_val (genv_of Σ.(declarations)) (subst_instance_valuation u v) k cb.(cst_type));
   em_quot_ty : forall c cb k, declared_constant Σ c cb -> cb.(cst_quot) = Some k ->
     cb.(cst_body) = None /\ exists q m e, cb.(cst_type) = quot_type q m e k;
+  em_quot_lift : forall c cb u v, declared_constant Σ c cb -> cb.(cst_quot) = Some QuotLift ->
+    Box (lift_ok (genv_of Σ.(declarations)) (subst_instance_valuation u v) cb.(cst_type));
   em_ind : forall φ ind mdecl idecl u v args, declared_inductive Σ ind mdecl idecl ->
     ind_informative idecl ->
     consistent_instance_ext (Σ, φ) mdecl.(ind_universes) u ->
@@ -965,6 +960,7 @@ Proof.
   - intros c cb b u v γ hc hb. destruct (em_body _ hm c cb b u v γ hc hb) as [h]. exact h.
   - intros c cb k u v hc hk. destruct (em_quot _ hm c cb k u v hc hk) as [h]. exact h.
   - intros c cb k hc hk. exact (proj2 (em_quot_ty _ hm c cb k hc hk)).
+  - intros c cb u v hc hk. destruct (em_quot_lift _ hm c cb u v hc hk) as [h]. exact h.
   - intros ind mdecl idecl u v args hd hinf hu hv hpf.
     destruct (em_ind _ hm φ ind mdecl idecl u v args hd hinf hu hv hpf) as [h]. exact h.
   - intros ind mdecl idecl u v args x hd hinf hx.
@@ -1468,7 +1464,7 @@ Proof.
       * intros b hb. exact (wfm_impl _ _ _ _ (declared_name_cons _ _ _ _ _) (h2 b hb)).
   - intros φ c cb u v γ hc hcu hv. constructor.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
-    + destruct hdecl as [hud [hwty [_ [_ [hsem]]]]].
+    + destruct hdecl as [hud [hwty [_ [_ [_ [hsem]]]]]].
       rw genv_of_head.
       have hv' := instance_valuation_satisfies (mk_global_env univs ((kn, ConstantDecl cb) :: rest) retro)
                     Σ0 φ (cst_universes cb) u v wf0 e0 hud hcu hv.
@@ -1501,16 +1497,27 @@ Proof.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
     + destruct hdecl as [_ [hwty [_ [hq _]]]]. destruct (hq k hk) as [hb _].
       rw genv_of_head. unfold const_val. rw hb hk.
-      exact (sym (interp_genv_fresh univs retro kn _ rest _ _ 0 _ hfresh (wfm_quot_term _ _ _ _ hwty))).
+      exact (sym (quot_val_ext _ _ _ _ _ (fun k t γ h => interp_genv_fresh univs retro kn _ rest _ γ k t hfresh h)
+        (wfm_prod _) _ _ hwty)).
     + destruct (em_quot _ IH c cb k u v hc' hk) as [h].
       rw genv_of_fresh; [exact hne|].
       destruct (em_wfm _ IH c cb hc') as [hwty _].
       refine (trans h _).
-      exact (sym (interp_genv_fresh univs retro kn d rest _ _ 0 _ hfresh (wfm_quot_term _ _ _ _ hwty))).
+      exact (sym (quot_val_ext _ _ _ _ _ (fun k t γ h => interp_genv_fresh univs retro kn d rest _ γ k t hfresh h)
+        (wfm_prod _) _ _ hwty)).
   - intros c cb k hc hk.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
     + destruct hdecl as [_ [_ [_ [hq _]]]]. exact (hq k hk).
     + exact (em_quot_ty _ IH c cb k hc' hk).
+  - intros c cb u v hc hk. constructor.
+    destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[-> ->]|[hne hc']].
+    + destruct hdecl as [_ [hwty [_ [_ [[hl] _]]]]].
+      exact (lift_ok_ext _ _ _ _ _ (fun k t γ h => interp_genv_fresh univs retro kn _ rest _ γ k t hfresh h)
+        (wfm_prod _) _ hwty (hl hk u v)).
+    + destruct (em_quot_lift _ IH c cb u v hc' hk) as [h].
+      destruct (em_wfm _ IH c cb hc') as [hwty _].
+      exact (lift_ok_ext _ _ _ _ _ (fun k t γ h => interp_genv_fresh univs retro kn d rest _ γ k t hfresh h)
+        (wfm_prod _) _ hwty h).
   - intros φ ind m idecl u v args hd hinf hu hv hpf. constructor.
     have hd' := hd. destruct hd' as [hdm hn].
     destruct (declared_minductive_cons_inv univs retro kn d rest _ _ hfresh hdm) as [[em ->]|[hne hdm']].
@@ -1994,10 +2001,15 @@ Proof.
     destruct (em_quot _ IH c cb k u v hc' hk) as [h].
     destruct (em_wfm _ IH c cb hc') as [hw _].
     refine (trans h _).
-    exact (interp_genv _ _ _ 0 _ _ _ (wfm_quot_term _ _ _ _ hw) hra).
+    exact (quot_val_ext _ _ _ _ _ (fun k t γ h => interp_genv _ _ _ k t γ _ h hra) (wfm_prod _) _ _ hw).
   - intros c cb k hc hk.
     destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate|].
     exact (proj2 (em_quot_ty _ IH c cb k hc' hk)).
+  - intros c cb u v hc hk.
+    destruct (declared_cons_inv _ _ _ _ _ _ _ hfresh hc) as [[_ e]|[_ hc']]; [discriminate|].
+    destruct (em_quot_lift _ IH c cb u v hc' hk) as [h].
+    destruct (em_wfm _ IH c cb hc') as [hw _].
+    exact (lift_ok_ext _ _ _ _ _ (fun k t γ h => sym (interp_genv _ _ _ k t γ _ h hra)) (wfm_prod _) _ hw h).
   - intros ind m idecl u v args hd hinf hu hv hpf.
     destruct (hcases ind m idecl hd) as [[em ->]|[hne hd']].
     + exfalso. destruct hd as [_ hn]. cbn in hn. rw nth_error_map in hn.

@@ -65,18 +65,22 @@ and `choice_safe_axiomsb` with reflection lemmas.
 - `axiom_free`: no constant without a body, but the quotient constants
   (`cst_quot = Some _`). It implies `safe_axioms`.
 - Quotients: the four quotient constants (`Quot`, `Quot.mk`, `Quot.lift`,
-  `Quot.ind`) are not axioms; the model interprets them trivially
-  (`ModelQuot.v`): `Quot α r` denotes `α`, `Quot.mk α r a` denotes `a`,
-  `Quot.lift α r β f h q` denotes `f q` and `Quot.ind` denotes a proof. Each
-  value is the abstraction over the binders of the constant's schema
-  (`quot_type`), so it inhabits the schema (`quot_mem` in `ModelBlocks.v`),
-  and the two quotient reductions hold (`cumul_quot_lift`, `cumul_quot_ind`
-  in `model_sound`). The lift reduction relies on its premise that the stored
+  `Quot.ind`) are not axioms; the model interprets them genuinely, without
+  choice. For `r : α -> α -> Prop`, two elements of `α` are equivalent when
+  no subset of `α` saturated for `r` separates them, the least equivalence
+  containing `r` (`qeqv` in `ModelSets.v`). `Quot α r` denotes the set of the
+  classes (`quotSet`, in the universe of `α` by replacement),
+  `Quot.mk α r a` the class of `a`, `Quot.lift α r β f h q` the union of the
+  image of `q` under `f`, and `Quot.ind` a proof. Each value is an
+  abstraction over the binders of the constant's schema (`quot_val` in
+  `ModelSound.v`), so it inhabits the schema (`quot_mem` in
+  `ModelBlocks.v`): the equality `h` proves, read through `eq_elim` (the
+  schema's `Eq` has `eq_shape`, `quot_eq_shaped` in `ModelAxioms.v`), makes
+  `f` constant on the classes, so the union is `f a` on the class of `a`.
+  The two quotient reductions hold (`cumul_quot_lift`, `cumul_quot_ind` in
+  `model_sound`). The lift reduction relies on its premise that the stored
   codomain of the node `a` of `Quot.mk r a` is not propositional: the model
-  reads annotations directly and would otherwise lose `a`. `Quot.sound` is
-  not validated by the trivial interpretation, which identifies `Quot α r`
-  with `α`; it stays outside `safe_axiom_type` and would need the genuine
-  quotient model.
+  reads annotations directly and would otherwise lose `a`.
 - `safe_axioms`: every constant without a body has, read in the declarations
   before it, a type of one of the shapes of `safe_axiom_type`: proof
   irrelevance, UIP, `UIP_refl`, Streicher's K, propositional extensionality,
@@ -176,7 +180,7 @@ These guard results depend only on primitive-type axioms.
 | `ModelSets.v` | Set-theoretic constructions: graphs, dependent and impredicative products, pairs, lists |
 | `ModelPCUICLemmas.v` | PCUIC lemmas the model uses; the global guard instances |
 | `ModelInterp.v` | Interpretation of raw terms |
-| `ModelQuot.v` | The trivial values of the quotient constants, as abstractions over their schemas |
+| `ModelQuot.v` | The arities of the values of the quotient constants (the values are `quot_val` in `ModelSound.v`) |
 | `ModelTelescope.v`, `ModelCase.v` | Telescopes; the contexts of a match |
 | `ModelInductive.v`, `ModelRecursive.v`, `ModelW.v`, `ModelRel.v`, `ModelRelBlock.v` | Inductive types: variants, least fixed points, smallness of recursive blocks in `Type` |
 | `ModelFix.v`, `ModelFixOk.v`, `ModelFixSol.v`, `ModelFixType.v` | Fixpoints: well-founded recursion, the shapes the guard accepts, their unique solutions |
