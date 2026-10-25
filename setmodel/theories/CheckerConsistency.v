@@ -125,7 +125,7 @@ Proof.
     exact (exS_intro _ _ _ (hsem v (fun _ => ∅) hv ttS)).
   - exact (exS_intro _ _ _ (safe_axiom_ok _ hm hwf' em ac hem hac _ _ s hT hty v hv)).
   - destruct (snd [] _ _ hty) as [_ [_ hhd]].
-    exact (exS_intro _ _ _ (quot_mem _ _ _ kn cb k v hm hk hb hs hn (hhd v (fun _ => ∅) hv ttS))).
+    exact (exS_intro _ _ _ (quot_mem _ _ _ kn cb k v hm hwf' hk hb hs hn (hhd v (fun _ => ∅) hv ttS))).
 Qed.
 
 (** Whether [forall P : s, P] is read as a proposition or as a set of

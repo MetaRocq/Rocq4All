@@ -577,4 +577,95 @@ Proof.
     right. reflexivity.
 Qed.
 
+(** ** Quotients
+
+    The quotient of [A] by a relation [R], given as a function from [A] to
+    functions from [A] to propositions, so that [a] is related to [b] when
+    [∅ ∈ app (app R a) b].  Two elements are equivalent when no saturated
+    subset of [A] separates them, which makes the equivalence the least one
+    containing the relation, without choice.  The quotient is the set of
+    the classes. *)
+
+Definition qrel (R a b : ZFSet) : SProp := ∅ ∈ app (app R a) b.
+
+Definition qsat (A R S : ZFSet) : SProp :=
+  forall x y, x ∈ A -> y ∈ A -> qrel R x y -> (x ∈ S ↔ y ∈ S).
+
+Definition qeqv (A R a b : ZFSet) : SProp :=
+  forall S, S ∈ 𝒫 A -> qsat A R S -> (a ∈ S ↔ b ∈ S).
+
+Definition qcls (A R a : ZFSet) : ZFSet := { b ϵ A ∣ qeqv A R a b }.
+
+Definition quotSet (A R : ZFSet) : ZFSet := repl A (qcls A R).
+
+Lemma qeqv_refl A R a : qeqv A R a a.
+Proof. intros S _ _. split; exact (fun h => h). Qed.
+
+Lemma qeqv_sym A R a b : qeqv A R a b -> qeqv A R b a.
+Proof. intros h S hS hs. destruct (h S hS hs) as [h1 h2]. split; [exact h2|exact h1]. Qed.
+
+Lemma qeqv_trans A R a b c : qeqv A R a b -> qeqv A R b c -> qeqv A R a c.
+Proof. intros h1 h2 S hS hs. exact (bi_trans (h1 S hS hs) (h2 S hS hs)). Qed.
+
+Lemma qeqv_rel A R a b : a ∈ A -> b ∈ A -> qrel R a b -> qeqv A R a b.
+Proof. intros ha hb h S _ hs. exact (hs a b ha hb h). Qed.
+
+Lemma qcls_self A R a : a ∈ A -> a ∈ qcls A R a.
+Proof. intros ha. apply ZFincomp. split; [exact ha|exact (qeqv_refl A R a)]. Qed.
+
+Lemma qcls_sub A R a : qcls A R a ⊂ A.
+Proof. intros b hb. apply ZFincomp in hb. exact (fstS hb). Qed.
+
+Lemma qcls_eq A R a b : qeqv A R a b -> qcls A R a ≡ qcls A R b.
+Proof.
+  intros h. apply ZFext; intros x hx; apply ZFincomp in hx; apply ZFincomp; split; try exact (fstS hx).
+  - exact (qeqv_trans _ _ _ _ _ (qeqv_sym _ _ _ _ h) (sndS hx)).
+  - exact (qeqv_trans _ _ _ _ _ h (sndS hx)).
+Qed.
+
+(** Two classes that share an element are equivalent. *)
+Lemma qcls_inv A R a b : b ∈ qcls A R a -> b ∈ A ∧ qeqv A R a b.
+Proof. intros h. apply ZFincomp in h. exact h. Qed.
+
+Lemma qcls_in A R a : a ∈ A -> qcls A R a ∈ quotSet A R.
+Proof. intros ha. exact (repl_in _ _ _ ha). Qed.
+
+Lemma quotSet_inv A R q : q ∈ quotSet A R -> ∃ a ∈ A, q ≡ qcls A R a.
+Proof. intros h. apply in_repl in h. exact h. Qed.
+
+Lemma quotSet_in_univ n A R : A ∈ 𝕍 n -> quotSet A R ∈ 𝕍 n.
+Proof.
+  intros hA. apply repl_in_univ; [exact hA|]. intros a _.
+  refine (ZFuniv_trans _ _ _ _ (ZFuniv_power _ _ hA)).
+  apply ZFinpower. exact (qcls_sub A R a).
+Qed.
+
+(** A function respecting the relation is constant on classes. *)
+Lemma qcls_const A R (F : ZFSet -> ZFSet) a b :
+  (∀ x ∈ A, ∀ y ∈ A, qrel R x y -> F x ≡ F y) -> a ∈ A -> qeqv A R a b -> F b ≡ F a.
+Proof.
+  intros hF ha h.
+  set (S := { x ϵ A ∣ F x ≡ F a }).
+  assert (hS : S ∈ 𝒫 A) by (apply ZFinpower; intros x hx; apply ZFincomp in hx; exact (fstS hx)).
+  assert (hs : qsat A R S).
+  { intros x y hx hy hxy. have e := hF x hx y hy hxy.
+    split; intros h'; apply ZFincomp in h'; apply ZFincomp.
+    - split; [exact hy|exact (trans (sym e) (sndS h'))].
+    - split; [exact hx|exact (trans e (sndS h'))]. }
+  have hb := fstS (h S hS hs) (ltac:(apply ZFincomp; split; [exact ha|reflexivity])).
+  apply ZFincomp in hb. exact (sndS hb).
+Qed.
+
+(** The union of the image of a class under a function constant on it is
+    the value at any element. *)
+Lemma qlift_cls A R (F : ZFSet -> ZFSet) a :
+  (∀ x ∈ A, ∀ y ∈ A, qrel R x y -> F x ≡ F y) -> a ∈ A -> ⋃ (repl (qcls A R a) F) ≡ F a.
+Proof.
+  intros hF ha. refine (trans (fequal ⋃ (_ : _ ≡ setSingl (F a))) (union_singl _)).
+  apply ZFext; intros y hy.
+  - apply in_repl in hy. destruct hy as [b [hb e]]. apply inSetSingl.
+    exact (trans e (qcls_const A R F a b hF ha (sndS (qcls_inv _ _ _ _ hb)))).
+  - apply inSetSingl in hy. apply in_repl. exists a. split; [exact (qcls_self _ _ _ ha)|exact hy].
+Qed.
+
 End ModelSets.

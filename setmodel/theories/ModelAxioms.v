@@ -87,7 +87,7 @@ Proof. intros h v hv. exact (hac _ (h v hv)). Qed.
 
 (** The axioms of [decls] have types satisfying [P], each read in the
     declarations before it.  A quotient constant is not an axiom: the
-    trivial interpretation of [ModelQuot] gives it a value. *)
+    model gives it a value ([ModelSound.quot_val]). *)
 Fixpoint axioms_ok (P : global_declarations -> term -> Prop) (decls : global_declarations) : Prop :=
   match decls with
   | [] => True
@@ -273,6 +273,30 @@ Proof.
   unfold ctor_fits. rw hc. cbn [nth_error]. unfold ctel. rw ha. split; [reflexivity|]. split; [exact ttS|].
   unfold cindices, ctel, penv, ptel. rw hidx hp ha. cbn. rw hbA hbx. cbn.
   exact (fequal (fun z => [z]) exy).
+Qed.
+
+(** The equality the quotient schema records ([quot_eq_shape]) is of the
+    shape [eq_shape]: its parameters and index, listed together, are
+    [α : Sort u], [a : α] and the index of type [α]; the well-formedness of
+    the environment fixes the number of parameters to two. *)
+Lemma quot_eq_shaped e : quot_eq_shape Σr (Some e) -> ind_shaped eq_shape Σr.(declarations) (mkInd e 0).
+Proof.
+  unfold quot_eq_shape, ind_shaped, lookup_env. cbn [inductive_mind inductive_ind].
+  destruct (lookup_global Σr.(declarations) e) as [[cb|m]|] eqn:hl; try (intros []; fail).
+  intros [_ [hnp hb]].
+  destruct (lookup_on_global_env wfr hl) as [Σ' [_ [_ hoi]]]. cbn in hoi.
+  have hn := onNpars hoi. clear hoi.
+  destruct m as [fin np params bodies univs var]; cbn in *. subst np.
+  destruct bodies as [|b [|b' bs]]; cbn in hb; try solve [destruct hb].
+  destruct hb as [hs [hc [hbod hty]]].
+  destruct b; cbn in *.
+  destruct ind_ctors0 as [|c [|c' cs]]; cbn in hc; try solve [destruct hc]. destruct hc as [ha hi].
+  destruct c; cbn in *. subst.
+  destruct ind_indices0 as [|i1 [|i2 [|i3 [|i4 idx]]]]; destruct params as [|p1 [|p2 [|p3 [|p4 params]]]];
+    cbn in hbod, hty; try discriminate.
+  all: repeat match goal with d : context_decl |- _ => destruct d end; cbn in *.
+  all: inversion hbod; inversion hty; subst; cbn in hn; try discriminate.
+  cbn. reflexivity.
 Qed.
 
 (** *** Conjunctions *)
