@@ -319,3 +319,8 @@ theories/PCUICNestedPositivityParameterReduction.v
 theories/PCUICNestedPositivityBinderTyping.v
 theories/PCUICNestedPositivityBinderResidual.v
 theories/TemplateNestedPositivityBinderNormalForms.v
+
+theories/TemplateNestedPositivityAbstractionCandidates.v
+theories/TemplateNestedPositivityCandidateReflection.v
+theories/TemplateNestedPositivityCandidateTests.v
+theories/TemplateNestedPositivityCandidateSearch.v
