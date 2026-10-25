@@ -252,7 +252,13 @@ before completion. Original source reductions cannot introduce a previously
 absent owner there. A declarative abstraction survives selected source steps
 and chains, with the residual output reached by selected reductions from its
 previous output. This handles head-reduction residuals; normalization under
-binders and actual-parameter instantiation still need to be composed with it.
+binders and actual-parameter substitution still need to be composed with it.
+`PCUICNestedPositivityUniverseReduction.v` proves that universe instantiation
+commutes with every selected positivity step and reduction chain, including
+fixpoint argument reduction and declaration-derived iota. It also transports
+complete constructor-abstraction witnesses, preserving original-parameter
+uniformity and lifted parameters under binders. These structural results require
+no typing judgment for the source or output.
 `TemplateNestedPositivityNormalCheck.v` supplies a structurally recursive Boolean
 check with both directions of correctness for this source-normality predicate.
 It does not change the abstraction worker or add an execution bound.
@@ -354,6 +360,8 @@ The initial typed constructors inherit it from the staged arities environment;
 original foreign constructor sources supply it for every recursively opened field.
 `TemplateNestedPositivityGuardConditions.v` proves that any symbolic positivity
 step with this metadata passes the guard and has exact executable erasure.
+The simulation also covers universe-instantiated steps and chains directly,
+using metadata preservation and universe-commuting source reduction.
 Neither preservation nor simulation requires typing the symbolic output.
 
 `TemplateNestedPositivityInspectionCompleteness.v` discharges the recursive-field

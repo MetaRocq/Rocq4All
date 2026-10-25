@@ -12,7 +12,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFo
  TemplateDirectPositivityReduction TemplateNestedPositivityReduction
  TemplateNestedPositivityReductionReflection TemplateNestedPositivityReductionSimulation
  TemplateNestedPositivityStructuralSimulation TemplateNestedPositivityInstantiation
- PCUICNestedPositivitySaturation PCUICNestedPositivityReductionMetadata.
+ PCUICNestedPositivitySaturation PCUICNestedPositivityReductionMetadata
+ PCUICNestedPositivityUniverseReduction TemplateNestedPositivityUniform.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
@@ -124,5 +125,26 @@ Lemma nested_metadata_step_trans Γ t result (step:positivity_step Σ Γ t resul
 Proof.
  apply(nested_guarded_structural_step_trans wfΣ translated _ _ _ step).
  exact(nested_metadata_reduction_guard wfΣ translated _ _ _ step metadata).
+Qed.
+Lemma nested_metadata_instance_step_trans Γ t result instance
+ (step:positivity_step Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t) :
+ nested_template_reduct declarations(trans(subst_instance instance t))=
+ Some(trans(subst_instance instance result)).
+Proof.
+ eapply nested_metadata_step_trans.
+ - exact(nested_positivity_step_instance Σ instance Γ t result step).
+ - now apply nested_reduction_metadata_instance.
+Qed.
+Theorem nested_metadata_instance_reduction_trans Γ t result instance
+ (steps:positivity_reduction Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t) :
+ nested_uniform_reduction declarations (trans(subst_instance instance t))
+   (trans(subst_instance instance result)).
+Proof.
+ induction steps as [t|t next result first steps ih].
+ - apply nur_refl.
+ - eapply nur_step.
+   + apply nested_template_reduct_selected.
+     exact(nested_metadata_instance_step_trans Γ t next instance first metadata).
+   + apply ih. exact(nested_reduction_metadata_step wfΣ Γ t next first metadata).
 Qed.
 End Simulation.

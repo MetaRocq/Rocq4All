@@ -283,3 +283,4 @@ theories/TemplateNestedPositivityInspectionCompleteness.v
 theories/PCUICNestedPositivityReductionMetadata.v
 theories/TemplateNestedPositivityGuardConditions.v
 theories/PCUICNestedPositivityConstructorPrefix.v
+theories/PCUICNestedPositivityUniverseReduction.v
