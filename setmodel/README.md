@@ -84,7 +84,11 @@ and `choice_safe_axiomsb` with reflection lemmas.
 - `safe_axioms`: every constant without a body has, read in the declarations
   before it, a type of one of the shapes of `safe_axiom_type`: proof
   irrelevance, UIP, `UIP_refl`, Streicher's K, propositional extensionality,
-  functional extensionality (and excluded middle for
+  functional extensionality, Lean's `Quot.sound` (`quot_sound_type`:
+  `forall α r a b, r a b -> Quot.mk α r a = Quot.mk α r b`, its `Quot.mk`
+  the quotient constant of kind `QuotMk` and its `Eq` of `eq_shape`; valid
+  since `Quot.mk` denotes the class of its argument, `quot_sound_valid` in
+  `ModelAxioms.v`) (and excluded middle for
   `classical_safe_axioms` and `choice_safe_axioms`; and, for
   `choice_safe_axioms`, the forms of the axiom of choice of
   `choice_axiom_type`: `choice_type`,
@@ -209,8 +213,7 @@ for the source and the changes.
   propositions with data fields determined by indices (`plain_decl`);
   cofixpoints (the structural guard rejects them); primitive values (the
   kernel has no typing rule for them); axioms outside `safe_axiom_type`, in
-  particular Lean's `Quot.sound` (the trivial interpretation of quotients
-  does not validate it) and Rocq's `eq_rect_eq` and `JMeq_eq`.
+  particular Rocq's `eq_rect_eq` and `JMeq_eq`.
 - Of the choice axioms of Rocq's standard library,
   `constructive_indefinite_description` (`IndefiniteDescription`,
   `ClassicalEpsilon`) and `epsilon_statement` (`Epsilon`) are covered;
@@ -229,3 +232,6 @@ for the source and the changes.
   structural Template guard coinciding with `structural_guard_checker` and is
   a follow-up.
 - `funext_type` requires the types of `f` and `g` to carry equal annotations.
+- `quot_sound_type` requires the two `Quot.mk` to be the same constant at the
+  same universe instance; the annotations and the type argument of `Eq` are
+  not matched.
