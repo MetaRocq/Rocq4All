@@ -155,6 +155,24 @@ corollary consumes the existing direct checker's typed constructor evidence.
 These successful executions require no additional normalization premise; this
 compatibility result does not establish completeness for nested witnesses.
 
+`TemplateNestedPositivityTotal.v` proves termination of recursive field
+inspection, prefix trials, constructor lists and whole blocks from two explicit
+proof-only accessibility obligations. One covers original constructor-source
+abstraction. The other covers inspection descent, including instantiated fields
+of opened containers; its edges use syntax and raw abstraction witnesses, not
+worker execution graphs. `TemplateNestedPositivityTotalReflection.v` supplies
+the first obligation from typed annotated source accessibility and complete
+prefix translation. Neither obligation is an execution bound.
+
+`TemplateNestedPositivityAPI.v` packages these obligations in a `Prop`
+certificate and exposes `check_template_nested_positive_block`, a Boolean
+function with certified execution and PCUIC soundness. Certificates disappear
+under extraction. `TemplateNestedPositivityAPITests.v` constructs structural
+certificates for acceptance and rejection and checks both the kernel proofs and
+extracted API behavior. This is a separate certified entry point: deriving its
+certificate from the existing public kernel assumptions, general completeness,
+and replacing the public environment checker remain unfinished.
+
 `TemplateNestedPositivityRawSoundness.v` first turns successful executions into
 structural certificates recording the selected declaration, original abstraction,
 uniformity, fresh marker, parameter prefix and every instantiated field.
