@@ -310,6 +310,25 @@ successful abstraction, under the unchanged kernel assumptions. This controls
 computation and source-child traversal within that field. It does not bound
 successive container openings or establish typing of later symbolic arguments.
 
+`TemplateNestedPositivityStructuralSimulation.v` proves exact forward erasure
+of all selected positivity steps when the existing reduction guard passes,
+without typing the symbolic source. Together with saturated reduction readback,
+it characterizes a successful raw step by its guard and a matching PCUIC step.
+The guard premise remains explicit; this does not establish that every
+symbolic field passes it.
+`TemplateNestedPositivityReductionCompleteness.v` uses this simulation to
+transport argument and instantiated-constructor acceptance backwards through
+PCUIC reduction chains. It requires the guard only on steps along the chain,
+and needs no typing judgment for the intermediate symbolic fields.
+
+`TemplateNestedPositivityOpeningCompleteness.v` composes exact normal-source
+abstraction completeness with constructor-list checking and the finite prefix
+search. Its opening theorem chooses the executable fresh marker, uses a witness
+for that marker, and proves that preceding prefix attempts terminate from the
+inspection-accessibility premise. Recursive field completeness remains an
+explicit induction hypothesis. This establishes the opening step of a
+completeness proof, not general completeness of recursive inspection.
+
 General nested-field termination and completeness remain unproved. With `SProp`
 enabled, normalization can skip proof-term reduction, so source accessibility
 for those proofs remains open too. The public checker assumptions are unchanged.
