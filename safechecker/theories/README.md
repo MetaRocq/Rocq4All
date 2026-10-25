@@ -234,6 +234,20 @@ are accessible. `UniformReflection` relates these executions to typed PCUIC
 reduction, with exact reflection at formal-variable endpoints.
 `Abstraction` and `AbstractionReflection` certify abstraction of original typed
 constructors, including products, lambdas, nested arguments and reductions.
+`TemplateNestedPositivityAbstractionSimulation.v` erases typed PCUIC abstraction
+witnesses into raw abstraction certificates, including original-parameter
+uniformity and selected reduction chains. `TemplateNestedPositivityAbstractionNormal.v`
+proves exact executable completeness when the source and the computational
+children visited by abstraction have no selected redex, with canonical raw
+inductive applications. Normality also supplies abstraction accessibility. The
+typed simulation combines with this result and existing reflection to give an
+if-and-only-if characterization of successful abstraction on that fragment.
+This does not assume that the abstracted output is typed, and does not establish
+completeness for general reducible sources.
+`TemplateNestedPositivityNormalCheck.v` supplies a structurally recursive Boolean
+check with both directions of correctness for this source-normality predicate.
+It does not change the abstraction worker or add an execution bound.
+
 `TemplateNestedPositivityAbstractionTotal.v` proves termination when the source
 is accessible under selected head reduction and the computational children that
 abstraction visits. `TemplateNestedPositivityNormalization.v` reflects each
@@ -244,11 +258,17 @@ For declared constructors, it transports these results through source readback
 at the container's universes; `nested_declared_abstraction_correct` combines
 termination with annotated abstraction and exact instantiated readback on success.
 
-These accessibility premises are proof-only and are not yet derived from the
-checker's existing normalization hypothesis. That hypothesis permits `SProp`
-proof certificates without normalizing the proof term, whereas uniformity can
-inspect such terms. The public checker assumptions are unchanged; these theorems
-do not establish general nested-field termination or completeness.
+`TemplateNestedPositivityHeadNormalization.v` derives selected head-reduction
+accessibility from the existing deep-normalization contract for typed terms
+whose types are outside `SProp`. In the existing Prop checker mode
+(`use_sprop = false`), this covers every typed term, and supplies uniformity
+termination from typed arguments without a separate accessibility premise.
+
+The stronger source traversal and nested-field accessibility obligations are
+still open. With `SProp` enabled, normalization can skip proof-term reduction,
+so the head-accessibility result does not cover those proofs. The public checker
+assumptions are unchanged; general nested-field termination and completeness
+remain unproved.
 
 Abstraction traverses and reduces parameter-dependent subterms before using the
 owner-free shortcut. For example, a field `(let unused := A in unit) -> A`

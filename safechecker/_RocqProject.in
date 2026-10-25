@@ -262,3 +262,8 @@ theories/TemplateNestedKernelEnvironment.v
 theories/TemplateNestedKernelEnvironmentTests.v
 theories/TemplateNestedInductiveRefinement.v
 theories/TemplateNestedKernelRefinement.v
+
+theories/TemplateNestedPositivityAbstractionNormal.v
+theories/TemplateNestedPositivityAbstractionSimulation.v
+theories/TemplateNestedPositivityNormalCheck.v
+theories/TemplateNestedPositivityHeadNormalization.v
