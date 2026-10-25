@@ -1,5 +1,38 @@
 # Spec changes awaiting review
 
+## Universe cumulativity experiment (`restore-universe-cumulativity`)
+
+This branch is based on `fully-annotated-syntax` at `468296f5c`. Its first step is
+`PCUICNormalCumulativity.v`: a separate, total structural comparator and
+inductive specification for normal-form cumulativity. Type universes and
+product codomains are ordered; product domains, binder relevance, domain-sort
+annotations and global universe instances remain invariant. SProp and Prop
+remain separate, following the existing `leq_sort` specification.
+
+The comparison has proofs of reflection, inclusion of conversion, reflexivity,
+transitivity, antisymmetry modulo conversion, and preservation of both boolean
+outcomes when either operand is replaced by an equivalent normal form.
+Regression examples distinguish promotion from conversion and check rejected
+reverse promotion, domain changes, relevance changes and instance promotion.
+Both new files are included in the PCUIC build project. The targeted build
+and all eleven regression examples pass. Six assumption audits (reflection,
+conversion inclusion, transitivity, antisymmetry, equivalence compatibility
+and the partial-order instance) are closed under the global context. Build
+coverage accounts for all 467 sources, including these two additions; a full
+checkout build was not run for this isolated addition.
+
+This is not yet cumulative typing or a cumulative raw-term checker. The
+existing conversion comparator, `cumulSpec0`, typing rules and quotient rules
+are unchanged. In particular, changing `type_Cumul` to allow arbitrary
+subsumption would invalidate the current uniqueness-of-types-up-to-conversion
+argument used by computational normalization and retyping. The next step is
+to settle the boundary between principal typing and cumulative checking,
+including argument checking and the annotation-sort invariants, then connect
+the new order to declarative typing and the checker. Normalization soundness,
+completeness, the direct inference checker and quotient eliminator premises
+must be reviewed at that boundary. No new normalization or cumulativity axiom
+is introduced by this initial comparator.
+
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
 The second pass shares one prepared checking model across each constant or
