@@ -486,8 +486,8 @@ successive container openings or establish typing of later symbolic arguments.
 of all selected positivity steps when the existing reduction guard passes,
 without typing the symbolic source. Together with saturated reduction readback,
 it characterizes a successful raw step by its guard and a matching PCUIC step.
-The guard premise remains explicit; this does not establish that every
-symbolic field passes it.
+The structural lemma keeps its guard premise; the metadata preservation
+theorems below discharge it for fields reached in the completeness proof.
 `TemplateNestedPositivityReductionCompleteness.v` uses this simulation to
 transport argument and instantiated-constructor acceptance backwards through
 PCUIC reduction chains. It requires the guard only on steps along the chain,
@@ -511,17 +511,28 @@ acceptance for the foreign-container rule when the original sources are normal,
 inspection is accessible, and recursively positive fields execute successfully.
 The recursive-field execution premise remains explicit at this compositional layer.
 
-`TemplateNestedPositivityInspectionCompleteness.v` discharges that recursive-field
-premise by induction on inspection accessibility. It proves argument, instantiated
-container, outer-constructor, constructor-list and whole-block acceptance from
-nested positivity. Active heads remain globally missing as fresh markers are added.
-The proof handles reducible symbolic fields using a guard invariant inherited by
-reachable requests; original constructor sources must satisfy the normal-source
-predicate. `check_template_nested_normal_block_iff` combines this completeness
-with block soundness: under these explicit invariants and the existing termination
-certificate, the Boolean API accepts exactly the declaratively positive block.
-Normality, inspection accessibility and guard passage remain obligations; this
-result does not derive them for arbitrary checked nested declarations.
+`PCUICNestedPositivityReductionMetadata.v` combines exact constructor arities
+with case elimination permission, parameter counts and universe reconstruction.
+Typing establishes this computational invariant. It is preserved by lifting,
+substitution, universe instantiation, selected reductions and marker abstraction.
+The initial typed constructors inherit it from the staged arities environment;
+original foreign constructor sources supply it for every recursively opened field.
+`TemplateNestedPositivityGuardConditions.v` proves that any symbolic positivity
+step with this metadata passes the guard and has exact executable erasure.
+Neither preservation nor simulation requires typing the symbolic output.
+
+`TemplateNestedPositivityInspectionCompleteness.v` discharges the recursive-field
+execution premise by induction on inspection accessibility. It proves argument,
+instantiated-container, outer-constructor, constructor-list and whole-block
+acceptance from nested positivity. Active heads remain globally missing as fresh
+markers are added. The proof carries computational metadata through every field,
+so the former reachable-request guard hypothesis is removed.
+`check_template_nested_normal_block_iff` combines this completeness with block
+soundness: for typed checked inputs, normal original constructor sources and an
+existing termination certificate, the Boolean API accepts exactly the declaratively
+positive block. Source normality and recursive inspection accessibility remain
+explicit obligations; no separate guard-passage premise or stronger public kernel
+assumption is required.
 
 General nested-field termination and completeness remain unproved. With `SProp`
 enabled, normalization can skip proof-term reduction, so source accessibility
