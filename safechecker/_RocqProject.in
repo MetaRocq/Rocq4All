@@ -300,3 +300,5 @@ theories/TemplateNestedPositivityPropNormalization.v
 
 theories/TemplateNestedPositivityInspectionGuards.v
 theories/TemplateNestedPositivityInspectionTests.v
+theories/TemplateNestedPositivityAbstractionPreservation.v
+theories/TemplateNestedPositivityInstantiatedNormalization.v
