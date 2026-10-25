@@ -180,3 +180,13 @@ Proof.
    now apply nested_candidate_lift_returns.
 Qed.
 End Preferred.
+
+(** Keep lifted computations opaque while proving recursive-worker invariants. *)
+Lemma nested_candidate_lift_ind {Q R} q pre post {A}(p:partial A)
+ (k:A->orec Q R(R q)) :
+ (forall result,p ↦ result -> orec_ind_step q pre post(k result)) ->
+ orec_ind_step q pre post(orec_bind(o_lift p)k).
+Proof.
+ intro checked. cbn[o_lift orec_bind orec_ind_step]. intro domain.
+ apply checked. apply(proj2(hasdef_equiv _ _ domain)). reflexivity.
+Qed.
