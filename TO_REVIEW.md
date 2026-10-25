@@ -14,24 +14,49 @@ transitivity, antisymmetry modulo conversion, and preservation of both boolean
 outcomes when either operand is replaced by an equivalent normal form.
 Regression examples distinguish promotion from conversion and check rejected
 reverse promotion, domain changes, relevance changes and instance promotion.
-Both new files are included in the PCUIC build project. The targeted build
-and all eleven regression examples pass. Six assumption audits (reflection,
-conversion inclusion, transitivity, antisymmetry, equivalence compatibility
-and the partial-order instance) are closed under the global context. Build
-coverage accounts for all 467 sources, including these two additions; a full
-checkout build was not run for this isolated addition.
+The original eleven normal-form regressions pass, and the six original order
+assumption audits are closed under the global context.
 
-This is not yet cumulative typing or a cumulative raw-term checker. The
-existing conversion comparator, `cumulSpec0`, typing rules and quotient rules
-are unchanged. In particular, changing `type_Cumul` to allow arbitrary
-subsumption would invalidate the current uniqueness-of-types-up-to-conversion
-argument used by computational normalization and retyping. The next step is
-to settle the boundary between principal typing and cumulative checking,
-including argument checking and the annotation-sort invariants, then connect
-the new order to declarative typing and the checker. Normalization soundness,
+`PCUICTypeCumulativity.v` now connects this order to existing exact typing.
+Its `type_cumul` specification existentially retains normalization certificates
+in `Prop`; `type_cumul_spec` and `type_cumul_reject` show that any supplied
+certificates decide the same proposition, including rejection. The relation
+is reflexive on sorted types and transitive, includes existing conversion,
+is invariant under conversion at either endpoint, and mutual subtyping gives
+existing conversion. `type_cumul_sorts` proves that promotion also orders the
+sorts assigned to the two types. Sort promotion and product-codomain promotion
+have explicit rules; the latter currently shares the domain and binder.
+
+`cumulative_check` is an outer checking judgment: an existing exact typing of
+the subject followed by subtyping of its type. `cumulative_check_spec` proves
+that comparing certified normal forms of an inferred and expected type decides
+this judgment, independently of the exact type representative returned by
+inference. The proof uses existing exact-type uniqueness through heterogeneous
+conversion chains. `cumulative_check_dec` packages acceptance and rejection.
+This decision still takes an exact typing derivation and normalization
+certificates; it does not infer types or compute normal forms from raw input.
+
+Five additional typed regressions exercise sort and product-codomain promotion,
+checking against a larger expected universe, and both rejected reverse cases.
+All sixteen regressions and the targeted dependency build pass. All four new
+files are included in the PCUIC project; build coverage accounts for 469
+sources. A full checkout build was not run. Eight new theorem audits report
+no global axiom names beyond the existing normalization/comparison baseline.
+The type-level results use the existing normalization, typing injectivity
+and comparison injectivity hypotheses; they introduce no new normalization
+or cumulativity assumption.
+
+This is not yet recursive cumulative typing or a cumulative raw-term checker.
+The existing conversion comparator, `cumulSpec0`, typing rules and quotient
+rules are unchanged. In particular, outer checking does not make an application
+with a cumulatively typed argument derivable by the old `type_App` rule.
+Changing `type_Cumul` to allow arbitrary subsumption would invalidate the
+current uniqueness-of-types-up-to-conversion argument used by computational
+normalization and retyping. The next step is recursive cumulative checking,
+with substitution and context transport proved for subtyping, and a principality
+statement appropriate to the enlarged language. Normalization soundness,
 completeness, the direct inference checker and quotient eliminator premises
-must be reviewed at that boundary. No new normalization or cumulativity axiom
-is introduced by this initial comparator.
+must then be adapted to that language.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
