@@ -1045,7 +1045,7 @@ Proof using All.
       rw subst_instance_mkApps. cbn [map subst_instance subst_instance_constr].
       reflexivity.
     + etransitivity; [exact (f_equal (subst_instance u) hfa)|reflexivity].
-    + exact (relevance_subst u Relevant _ hm3).
+    + cbn. revert hm3. clear. destruct (aa_scod m3); exact id.
     + cbn. exact (ihq _ _ cu).
     + exact (is_relevant_su hrel cu).
     + specialize (iht _ _ cu). now rw subst_instance_mkApps in iht.

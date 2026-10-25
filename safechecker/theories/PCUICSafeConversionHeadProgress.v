@@ -190,7 +190,7 @@ Lemma quot_lift_computational_progress Γ t lift u decl mk u' decl' n1 n2 n3 n4 
  (lookup' : lookup_constant Σ mk = Some decl') (kind' : decl'.(cst_quot) = Some QuotMk)
  (mkSpine : n6.(aa_arg) = mkApps (tConst mk u') [m1; m2; m3])
  (relevant : isSortRel n6.(aa_sdom) Relevant)
- (relevant3 : isSortRel m3.(aa_scod) Relevant)
+ (relevant3 : Sort.is_propositional m3.(aa_scod) = false)
  (domain : quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B)) :
  quot_computational_step Γ t later <> None.
 Proof.
@@ -206,7 +206,7 @@ Proof.
  assert (same3 : p3 = m3).
  { pose proof em as em'. rewrite mkSpine, decompose_app_mkApps in em'; [|reflexivity].
    cbn in em'. congruence. }
- destruct (Classes.eq_dec (relevance_of_sort p3.(aa_scod)) Relevant) as [rel3|no3];
+ destruct (Bool.bool_dec (Sort.is_propositional p3.(aa_scod)) false) as [rel3|no3];
    [|exfalso; apply no3; rewrite same3; exact relevant3].
  eapply option_check_progress; [exact domain|intro foundDomain]. cbn. discriminate.
 Qed.
