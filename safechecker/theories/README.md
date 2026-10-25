@@ -473,3 +473,26 @@ erases to exactly the guarded raw step. On typed terms, the guarded and ordinary
 reducers agree, including when neither can step. This covers fixpoint argument
 selection, projection and case reconstruction; it does not assume that later
 instantiated symbolic fields are typed.
+
+`TemplateNestedPositivityAbstractionCandidates.v` supplies a finite exhaustive
+alternative to choosing a single abstraction output. It retains owner-free
+identity outputs and all admissible combinations of child abstractions and
+selected reducts. Uniformity uses the existing checker. Accessibility of the
+original source proves enumeration terminates; membership is equivalent to the
+raw abstraction relation, without requiring source normality.
+`TemplateNestedPositivityCandidateReflection.v` proves the corresponding exact
+PCUIC characterization. For typed sources in Prop mode, the existing kernel
+normalization and comparison hypotheses supply termination, including sources
+with reducible inductive arguments.
+
+`TemplateNestedPositivityCandidateSearch.v` checks the existing preferred output
+first and enumerates alternatives only after rejection. Under termination of
+the field checks, it accepts exactly when an admissible abstraction's field
+check accepts. Preferred acceptance needs no fallback-accessibility premise.
+`TemplateNestedPositivityCandidateTests.v` checks identity/reduct alternatives,
+Cartesian argument combinations, uniform replacement and nonuniform rejection,
+plus recovery after the preferred output fails. These primitives are tested
+separately; integration into recursive inspection remains pending. Enumeration
+can produce many combinations and duplicate outputs, so retaining the preferred
+path matters for performance. General recursive-opening termination and SProp
+source termination remain open under the unchanged public assumptions.
