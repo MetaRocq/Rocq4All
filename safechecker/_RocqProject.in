@@ -245,3 +245,5 @@ theories/TemplateNestedPositivityCorrectness.v
 theories/TemplateNestedPositivityEvidence.v
 theories/TemplateNestedPositivityAbstractionTotal.v
 theories/TemplateNestedPositivityNormalization.v
+theories/TemplateNestedPositivityReductionSimulation.v
+theories/TemplateNestedPositivityOrdinaryCompleteness.v

@@ -148,6 +148,13 @@ totality and replacement of the public environment checker's ordinary positivity
 path remain outstanding.** The soundness results alone do not assert that every
 nested request terminates or that every declaratively positive input is accepted.
 
+`TemplateNestedPositivityOrdinaryCompleteness.v` proves that the nested worker
+accepts every typed ordinary `positive_cstr_arg` and `positive_cstr` witness,
+including products, lets, and positivity reductions. Its constructor-list
+corollary consumes the existing direct checker's typed constructor evidence.
+These successful executions require no additional normalization premise; this
+compatibility result does not establish completeness for nested witnesses.
+
 `TemplateNestedPositivityRawSoundness.v` first turns successful executions into
 structural certificates recording the selected declaration, original abstraction,
 uniformity, fresh marker, parameter prefix and every instantiated field.
@@ -226,3 +233,9 @@ reconstructs declared case fields, including parameter/field lets and branch
 names. `ReductionReflection` reflects every successful guarded step into a PCUIC
 positivity step with the exact erased result, using structural saturation and
 complete declaration readback instead of symbolic-field typing.
+`TemplateNestedPositivityReductionSimulation.v` proves the other direction for
+typed source terms: every PCUIC positivity step passes the structural guard and
+erases to exactly the guarded raw step. On typed terms, the guarded and ordinary
+reducers agree, including when neither can step. This covers fixpoint argument
+selection, projection and case reconstruction; it does not assume that later
+instantiated symbolic fields are typed.
