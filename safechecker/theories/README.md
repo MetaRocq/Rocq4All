@@ -144,10 +144,11 @@ prefix, without requiring symbolic fields to be typable.
 existing direct checker's evidence, including canonical shape, and turns accepted
 nested executions into `on_constructors` with exact encoding and source readback.
 `TemplateDirectBlockPositivity.v` exposes the common formation lemma for nested
-witnesses; its ordinary wrapper remains available. **Deriving all termination obligations from the existing kernel assumptions
-remains outstanding.** The exhaustive engine below proves completeness from the
-existing termination certificate, without requiring normal original sources. The soundness results alone do not assert that every nested
-request terminates or that every declaratively positive input is accepted.
+witnesses; its ordinary wrapper remains available. **Deriving all termination
+obligations from the existing kernel assumptions remains outstanding.** The
+exhaustive engine below proves exact acceptance/rejection whenever execution
+completes, without requiring normal original sources. Its total API accepts
+explicit definedness or the existing stronger termination certificate.
 
 `TemplateNestedPositivityOrdinaryCompleteness.v` proves that the nested worker
 accepts every typed ordinary `positive_cstr_arg` and `positive_cstr` witness,
@@ -205,6 +206,18 @@ defined. Both proof arguments erase. Existing `check_template_kernel_environment
 continues to use ordinary positivity; automatic definedness for the nested API
 has not been derived from its normalization contract.
 
+`TemplateNestedInductiveExecution.v` proves that every completed check of a
+well-formed nested inductive returns its exact erasure. It uses constructor-list
+result completeness and shares sort/projection completion through
+`direct_finish_constructor_metadata_complete`. `TemplateNestedKernelExecution.v`
+lifts this through constants, dependency lists and entire environments, with no
+ordinary-positivity restriction. Its `check_template_nested_kernel_environment_iff`
+characterizes exact acceptance as existence of a well-formed PCUIC environment
+with that erasure; its rejection corollary excludes such an environment whenever
+the checker returns `None`. These results use existing normalization, comparison
+and guard completeness, plus the API's explicit definedness proof. They do not
+derive universal definedness.
+
 `TemplateNestedKernelEnvironmentTests.v` supplies native end-to-end fixtures for
 container fields, repeated containers, mutual nested recursion, negative fields
 and ill-typed fields. The extraction smoke harness checks their computed results;
@@ -218,8 +231,8 @@ steps. `PCUICNestedPositivityAbsenceReduction.v` proves that reductions cannot
 introduce a fresh recursive-block name. Together they support
 `PCUICNestedPositivityPreservation.v`: argument, instantiated-container and outer
 constructor positivity survive selected steps and reduction chains, including
-for symbolic fields. These are preservation results, not yet general executable
-completeness.
+for symbolic fields. These preservation results support the executable
+completeness proofs below.
 
 `TemplateNestedPositivityRawSoundness.v` first turns successful executions into
 structural certificates recording the selected declaration, original abstraction,
