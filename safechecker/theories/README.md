@@ -516,6 +516,27 @@ The test proves failure of inspection accessibility; it asserts no well-formed
 PCUIC environment or kernel normalization witness and is not a counterexample
 to the desired theorem under the existing assumptions.
 
+`TemplateNestedPositivityOpeningTermination.v` splits inspection accessibility
+exactly into two obligations. Between openings, the existing source-descent
+relation controls computation and structural calls. An opening frontier is a
+finite sequence of those calls followed by one container opening. Inspection
+is accessible iff that frontier is accessible and each frontier-reachable
+request has accessible local computation. A generic well-founded measure on
+frontiers, and a natural-number specialization, supply the opening obligation.
+The block-level conditions convert in both directions to the existing
+`nested_block_accessible` premise, without changing the checker or its contract.
+
+`TemplateNestedPositivityOpeningNormalization.v` supplies local computation
+accessibility for typed requests and typed container openings from the existing
+Prop-mode assumptions, including instantiated symbolic outputs. Its block-domain
+corollary combines the split with declared-source normalization. A decreasing
+measure for successive openings, together with propagation of local normalization
+to later symbolic openings, is still required for universal termination.
+`TemplateNestedPositivityOpeningTerminationTests.v` checks both boundaries on raw
+untyped syntax: a beta loop has no openings but fails local accessibility, while
+a terminal lambda needs no normalization of its unvisited looping body. These
+are tests of the split, without PCUIC typing or kernel-normalization claims.
+
 `PCUICNestedPositivityNormalizationOrder.v` establishes structural normal-form
 ranks, preservation of normal forms by selected reductions, smaller normalized
 product/inductive children, and context transport of accessibility.
