@@ -501,6 +501,28 @@ inspection-accessibility premise. Recursive field completeness remains an
 explicit induction hypothesis. This establishes the opening step of a
 completeness proof, not general completeness of recursive inspection.
 
+`TemplateNestedPositivityOpeningSimulation.v` translates the declarative
+container-opening premises to the executable checks, including parameter lets,
+instantiated index domains and definitions, candidate-prefix coverage, and the
+original constructor-source order. It translates original typed abstractions
+at the container's universe declaration and reflects freshness of the actual
+worker-selected marker. `nested_declarative_normal_open_complete` proves worker
+acceptance for the foreign-container rule when the original sources are normal,
+inspection is accessible, and recursively positive fields execute successfully.
+The recursive-field execution premise remains explicit at this compositional layer.
+
+`TemplateNestedPositivityInspectionCompleteness.v` discharges that recursive-field
+premise by induction on inspection accessibility. It proves argument, instantiated
+container, outer-constructor, constructor-list and whole-block acceptance from
+nested positivity. Active heads remain globally missing as fresh markers are added.
+The proof handles reducible symbolic fields using a guard invariant inherited by
+reachable requests; original constructor sources must satisfy the normal-source
+predicate. `check_template_nested_normal_block_iff` combines this completeness
+with block soundness: under these explicit invariants and the existing termination
+certificate, the Boolean API accepts exactly the declaratively positive block.
+Normality, inspection accessibility and guard passage remain obligations; this
+result does not derive them for arbitrary checked nested declarations.
+
 General nested-field termination and completeness remain unproved. With `SProp`
 enabled, normalization can skip proof-term reduction, so source accessibility
 for those proofs remains open too. The public checker assumptions are unchanged.
