@@ -296,6 +296,20 @@ only within accessibility proofs. Its block-totality and certificate corollaries
 therefore require only the remaining instantiated-field accessibility premise
 in Prop mode.
 
+`TemplateNestedPositivityAbstractionPreservation.v` proves that successful
+marker abstraction preserves accessibility for source-child traversal and
+selected computation, including the suffix left by recursive-head abstraction.
+`TemplateNestedPositivityInstantiatedNormalization.v` extends this through
+typed parameter substitutions and universe instantiation in Prop mode. It
+uses typing only for original sources and their reducts; marker-containing
+outputs are not assigned a typing judgment. The caller context may be arbitrary.
+For a typed container application, its parameter telescope supplies the required
+substitution, including parameter lets. The final execution theorem therefore
+establishes accessibility of the actual erased instantiated field returned by
+successful abstraction, under the unchanged kernel assumptions. This controls
+computation and source-child traversal within that field. It does not bound
+successive container openings or establish typing of later symbolic arguments.
+
 General nested-field termination and completeness remain unproved. With `SProp`
 enabled, normalization can skip proof-term reduction, so source accessibility
 for those proofs remains open too. The public checker assumptions are unchanged.
