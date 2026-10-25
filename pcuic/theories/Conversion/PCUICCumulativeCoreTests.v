@@ -168,4 +168,129 @@ Proof.
   exact (cumulative_core_check_substitution1 (wfΣ := wfΣ) normalizes injective heads
     (identity_typed [] localenv_nil) (cumulative_core_check_self normalizes source)).
 Qed.
+
+(** A boundary counterexample: retaining exact annotation sorting is not just
+    a missing generalization. This core is not closed under beta reduction. *)
+Local Definition dependent_product := tProd na u2 u2 (tRel 0) (tRel 1).
+Local Definition product_sort := Sort.sort_of_product u2 u2.
+Local Definition product_maker :=
+  tLambda na u3 (Sort.super product_sort) (tSort u2) (tSort product_sort) dependent_product.
+Local Definition maker_type :=
+  tProd na u3 (Sort.super product_sort) (tSort u2) (tSort product_sort).
+Local Definition maker_application :=
+  tApp na u3 (Sort.super product_sort) (tSort u2) (tSort product_sort) product_maker (tSort u0).
+Local Definition maker_reduct := subst10 (tSort u0) dependent_product.
+
+Local Lemma type_context_local : wf_local env [vass na u3 (tSort u2)].
+Proof. constructor; [constructor|apply domain; constructor]. Qed.
+
+Local Lemma dependent_product_typed :
+  typing env [vass na u3 (tSort u2)] dependent_product (tSort product_sort).
+Proof.
+  pose proof (type_Rel env _ 0 (vass na u3 (tSort u2)) type_context_local eq_refl) as variable.
+  assert (binder : lift_typing typing env [vass na u3 (tSort u2)]
+    (j_vass_s na (tRel 0) u2)).
+  { split; [exact tt|]. exists u2. split; [exact variable|split; reflexivity]. }
+  apply type_Prod; [exact binder|].
+  apply (type_Rel env _ 1 (vass na u3 (tSort u2))); [|reflexivity].
+  constructor; [exact type_context_local|exact binder].
+Qed.
+
+Local Lemma product_sort_valid : wf_sort env product_sort.
+Proof. apply wf_sort_product; exact wf2. Qed.
+
+Local Lemma maker_typed : typing env [] product_maker maker_type.
+Proof.
+  apply type_Lambda.
+  - apply domain; constructor.
+  - apply type_Sort; [exact type_context_local|exact product_sort_valid].
+  - exact dependent_product_typed.
+Qed.
+
+Local Lemma maker_type_sorted : typing env [] maker_type
+  (tSort (Sort.sort_of_product u3 (Sort.super product_sort))).
+Proof.
+  apply type_Prod.
+  - apply domain; constructor.
+  - apply type_Sort; [exact type_context_local|exact product_sort_valid].
+Qed.
+
+Example beta_boundary_source_accepted :
+  cumulative_core_infer env [] maker_application (tSort product_sort).
+Proof.
+  eapply (cumulative_core_app (B := tSort product_sort)).
+  - apply domain; constructor.
+  - apply type_Sort; [exact type_context_local|exact product_sort_valid].
+  - exists maker_type. split.
+    + eapply cci_exact; [exact maker_typed|exact maker_type_sorted|constructor].
+    + exact (type_cumul_refl wfΣ normalizes maker_type_sorted).
+  - apply argument_checked; constructor.
+  - apply type_Sort; [constructor|exact product_sort_valid].
+Qed.
+
+Example beta_boundary_is_a_step :
+  certified_derivation env (nj_step [] maker_application maker_reduct).
+Proof. apply dn_beta. Qed.
+
+Example beta_boundary_reduct_has_no_exact_type T : typing env [] maker_reduct T -> False.
+Proof.
+  intro typed. pose proof (unlift_TypUniv (prod_binder_judgement typed)) as bad.
+  pose proof (type_Sort env [] u0 localenv_nil wf0) as good.
+  pose proof (sort_of_type_unique wfΣ normalizes injective good bad) as equal.
+  apply normal_sort_eqb_spec in equal. vm_compute in equal. discriminate.
+Qed.
+
+Example beta_boundary_reduct_has_no_core_type T :
+  ~ cumulative_core_infer env [] maker_reduct T.
+Proof.
+  intro inferred. inversion inferred; subst.
+  eapply beta_boundary_reduct_has_no_exact_type; eassumption.
+Qed.
+
+Example beta_boundary_reduct_cannot_check T :
+  ~ cumulative_core_check env [] maker_reduct T.
+Proof. intros [A [inferred ordered]]. exact (beta_boundary_reduct_has_no_core_type A inferred). Qed.
+
+Example cumulative_substitution_source_subtyping :
+  type_cumul env [vass na u3 (tSort u2)] dependent_product dependent_product.
+Proof. exact (type_cumul_refl wfΣ normalizes dependent_product_typed). Qed.
+
+Example cumulative_substitution_argument_checks :
+  cumulative_check env [] (tSort u0) (tSort u2).
+Proof.
+  exists (tSort u1). split.
+  - constructor. apply type_Sort; [constructor|exact wf0].
+  - apply type_cumul_sort; [constructor|exact wf1|exact wf2|].
+    apply normal_sort_leqb_spec. vm_compute. reflexivity.
+Qed.
+
+Example cumulative_substitution_breaks_exact_type_subtyping :
+  ~ type_cumul env [] maker_reduct maker_reduct.
+Proof.
+  intro ordered. destruct (type_cumul_boundary ordered) as [[[s sorted] target]].
+  exact (beta_boundary_reduct_has_no_exact_type _ sorted).
+Qed.
+
+Example cumulative_core_subject_reduction_counterexample :
+  exists t u A, cumulative_core_infer env [] t A /\
+    ∥ certified_derivation env (nj_step [] t u) ∥ /\
+    forall B, ~ cumulative_core_check env [] u B.
+Proof.
+  exists maker_application, maker_reduct, (tSort product_sort). split.
+  - exact beta_boundary_source_accepted.
+  - split; [constructor; exact beta_boundary_is_a_step|].
+    exact beta_boundary_reduct_cannot_check.
+Qed.
+
+Example cumulative_substitution_counterexample :
+  exists na s U u B,
+    cumulative_check env [] u U /\
+    type_cumul env [vass na s U] B B /\
+    ~ type_cumul env [] (subst10 u B) (subst10 u B).
+Proof.
+  exists na, u3, (tSort u2), (tSort u0), dependent_product. split.
+  - exact cumulative_substitution_argument_checks.
+  - split; [exact cumulative_substitution_source_subtyping|].
+    exact cumulative_substitution_breaks_exact_type_subtyping.
+Qed.
 End Tests.

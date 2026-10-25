@@ -14,7 +14,14 @@ Local Open Scope type_scope.
     existing language. Annotations remain exactly sorted. Applications also
     require exact sorting of their substituted result: deriving this from a
     cumulatively checked argument needs the enlarged substitution theory.
-    This explicit boundary is not an assumption of cumulative normalization. *)
+    This explicit boundary is not an assumption of cumulative normalization.
+
+    This candidate is NOT closed under beta reduction. The checked
+    counterexample [cumulative_core_subject_reduction_counterexample] in
+    PCUICCumulativeCoreTests exhibits an accepted application whose reduct
+    cannot check at any type. Its principal-inference/checking theorems below
+    concern this restricted judgment, not a reduction-stable cumulative
+    calculus. Do not use this core as the production typing specification. *)
 Inductive cumulative_core_infer {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) : context -> term -> term -> Prop :=
 | cci_exact Γ t A s :
@@ -77,7 +84,7 @@ Lemma cumulative_core_app {Γ na sa sb A B f u s} :
 Proof. intros binder body [F [fi fo]] [U [ui uo]] sorted. eapply cci_app; eassumption. Qed.
 End Principal.
 
-Section Correctness.
+Section CheckingProperties.
 Context {cf : checker_flags} {gc : GuardChecker}
   {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
   (wfΣ : wf Σ) (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
@@ -182,4 +189,4 @@ Proof.
   exists P. split; [now constructor|].
   exact (proj1 (cumulative_core_check_principal inferred) checked).
 Qed.
-End Correctness.
+End CheckingProperties.
