@@ -1,8 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
 (** Universe instantiation preserves selected positivity steps, reduction chains,
     and constructor-abstraction witnesses. These are structural results: neither
-    source nor abstracted output needs a typing judgment. Term substitution and
-    normalization under binders are separate obligations. *)
+    source nor abstracted output needs a typing judgment. Term substitution is handled in
+    PCUICNestedPositivitySubstitutionReduction; normalization under binders
+    remains separate. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases PCUICClosed

@@ -3,8 +3,9 @@
     fresh name and well-formed staged arities. Original constructor sources are
     typed there before completion. Selected source reductions preserve owner
     absence and yield residual abstraction witnesses whose outputs reduce from
-    the previous outputs. These results do not yet commute normalization under
-    binders or through actual-parameter instantiation. *)
+    the previous outputs. The ResidualInstantiation companion composes this with
+    declaration completion and actual parameters; normalization under binders
+    remains separate. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv

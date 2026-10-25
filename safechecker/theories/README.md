@@ -424,13 +424,30 @@ before completion. Original source reductions cannot introduce a previously
 absent owner there. A declarative abstraction survives selected source steps
 and chains, with the residual output reached by selected reductions from its
 previous output. This handles head-reduction residuals; normalization under
-binders and actual-parameter substitution still need to be composed with it.
+binders remains to be composed with it.
 `PCUICNestedPositivityUniverseReduction.v` proves that universe instantiation
 commutes with every selected positivity step and reduction chain, including
 fixpoint argument reduction and declaration-derived iota. It also transports
 complete constructor-abstraction witnesses, preserving original-parameter
 uniformity and lifted parameters under binders. These structural results require
 no typing judgment for the source or output.
+`PCUICNestedPositivitySubstitutionReduction.v` proves the corresponding result
+for actual term substitution. It handles field lets through context substitution,
+closed declaration-derived case contexts, and fix/cofix unfolding. Combining the
+two commutation results transports reductions through `nested_constructor_instance`;
+forward positivity preservation then retains positive instantiated arguments and
+container fields along those reductions. `TemplateNestedPositivityGuardConditions.v`
+also simulates these instantiated chains in the raw checker when source and actual
+arguments carry the already-proved computational metadata invariant. This controls
+selected head reductions, not normalization within every child or repeated container
+opening.
+`PCUICNestedPositivityResidualInstantiation.v` completes the head-reduction bridge
+from original constructor sources to inspected fields. Computational metadata
+allows residual output reductions to leave the original staged arities without
+requiring output typing; declaration weakening then transports them to the checked
+completed environment. Universe and actual-parameter instantiation commute with
+the resulting chain, preserving positive container fields and positive arguments
+(with the current block's freshness for the latter).
 `TemplateNestedPositivityNormalCheck.v` supplies a structurally recursive Boolean
 check with both directions of correctness for this source-normality predicate.
 It does not change the abstraction worker or add an execution bound.

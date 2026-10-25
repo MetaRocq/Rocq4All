@@ -13,7 +13,8 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFo
  TemplateNestedPositivityReductionReflection TemplateNestedPositivityReductionSimulation
  TemplateNestedPositivityStructuralSimulation TemplateNestedPositivityInstantiation
  PCUICNestedPositivitySaturation PCUICNestedPositivityReductionMetadata
- PCUICNestedPositivityUniverseReduction TemplateNestedPositivityUniform.
+ PCUICNestedPositivityUniverseReduction PCUICNestedPositivitySubstitutionReduction
+ TemplateNestedPositivityUniform.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
 Local Open Scope type_scope.
@@ -126,6 +127,16 @@ Proof.
  apply(nested_guarded_structural_step_trans wfΣ translated _ _ _ step).
  exact(nested_metadata_reduction_guard wfΣ translated _ _ _ step metadata).
 Qed.
+Theorem nested_metadata_reduction_trans Γ t result
+ (steps:positivity_reduction Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t) :
+ nested_uniform_reduction declarations (trans t) (trans result).
+Proof.
+ induction steps as [t|t next result first steps ih].
+ - apply nur_refl.
+ - eapply nur_step.
+   + apply nested_template_reduct_selected. exact(nested_metadata_step_trans Γ t next first metadata).
+   + apply ih. exact(nested_reduction_metadata_step wfΣ Γ t next first metadata).
+Qed.
 Lemma nested_metadata_instance_step_trans Γ t result instance
  (step:positivity_step Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t) :
  nested_template_reduct declarations(trans(subst_instance instance t))=
@@ -140,11 +151,38 @@ Theorem nested_metadata_instance_reduction_trans Γ t result instance
  nested_uniform_reduction declarations (trans(subst_instance instance t))
    (trans(subst_instance instance result)).
 Proof.
- induction steps as [t|t next result first steps ih].
- - apply nur_refl.
- - eapply nur_step.
-   + apply nested_template_reduct_selected.
-     exact(nested_metadata_instance_step_trans Γ t next instance first metadata).
-   + apply ih. exact(nested_reduction_metadata_step wfΣ Γ t next first metadata).
+ eapply nested_metadata_reduction_trans.
+ - exact(nested_positivity_reduction_instance Σ instance Γ t result steps).
+ - now apply nested_reduction_metadata_instance.
+Qed.
+Lemma nested_metadata_substitution_step_trans Γ t result values offset
+ (step:positivity_step Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t)
+ (arguments:forallb(nested_reduction_metadata Σ.1)values) :
+ nested_template_reduct declarations(trans(subst values offset t))=
+ Some(trans(subst values offset result)).
+Proof.
+ eapply nested_metadata_step_trans.
+ - exact(nested_positivity_step_substitution Σ values offset Γ t result step).
+ - now apply nested_reduction_metadata_subst.
+Qed.
+Theorem nested_metadata_substitution_reduction_trans Γ t result values offset
+ (steps:positivity_reduction Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t)
+ (arguments:forallb(nested_reduction_metadata Σ.1)values) :
+ nested_uniform_reduction declarations (trans(subst values offset t))
+   (trans(subst values offset result)).
+Proof.
+ eapply nested_metadata_reduction_trans.
+ - exact(nested_positivity_reduction_substitution Σ values offset Γ t result steps).
+ - now apply nested_reduction_metadata_subst.
+Qed.
+Theorem nested_metadata_constructor_instance_reduction_trans Γ t result instance actual
+ (steps:positivity_reduction Σ Γ t result) (metadata:nested_reduction_metadata Σ.1 t)
+ (arguments:forallb(nested_reduction_metadata Σ.1)actual) :
+ nested_uniform_reduction declarations (trans(nested_constructor_instance instance actual t))
+   (trans(nested_constructor_instance instance actual result)).
+Proof.
+ eapply nested_metadata_reduction_trans.
+ - exact(nested_positivity_reduction_constructor_instance Σ Γ t result instance actual steps).
+ - now apply nested_constructor_instance_reduction_metadata.
 Qed.
 End Simulation.
