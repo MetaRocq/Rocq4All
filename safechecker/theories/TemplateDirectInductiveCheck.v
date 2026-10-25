@@ -49,16 +49,18 @@ Local Definition ninds := #|signature.(signature_bodies)|.
 Local Definition params := signature.(signature_params).
 Local Definition arities := map (direct_signature_realargs params) signature.(signature_bodies).
 
-Definition direct_finish_constructor_checks i body raw datas : partial (option Ast.Env.one_inductive_body) :=
-  p_bind (direct_block_positivity (staged_completed_view ds) kn ninds #|params| u arities i datas)
-    (fun positive =>
-      if positive &&
+Definition direct_finish_constructor_metadata i body raw datas (positive:bool) : partial (option Ast.Env.one_inductive_body) :=
+  if positive &&
         direct_block_sorts kn ninds #|params| u constraints (Some raw.(Ast.Env.ind_kelim))
           datas signature.(signature_finite) body.(signature_sort) &&
         direct_block_projections kn ninds i u signature.(signature_npars) params
           body.(signature_indices) (Some raw.(Ast.Env.ind_kelim)) signature.(signature_finite)
           datas raw.(Ast.Env.ind_projs)
-      then p_ret (Some (direct_finished_body body raw datas)) else p_ret None).
+      then p_ret (Some (direct_finished_body body raw datas)) else p_ret None.
+
+Definition direct_finish_constructor_checks i body raw datas : partial (option Ast.Env.one_inductive_body) :=
+  p_bind (direct_block_positivity (staged_completed_view ds) kn ninds #|params| u arities i datas)
+    (direct_finish_constructor_metadata i body raw datas).
 
 Definition direct_inductive_body i body raw : partial (option Ast.Env.one_inductive_body) :=
   direct_bind (staged_block_constructors ds levels constraints valid_sort guard kn ninds i u
