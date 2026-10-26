@@ -561,9 +561,25 @@ The symbolic endpoint itself need not be typed. These PCUIC results do not asser
 exact equality of Template erasures, which retain some inversion metadata.
 RestorationTests checks parameter order, capture avoidance, retained caches,
 zeta uniformity, marker-containing substitutions, and case reduction with a field
-let and markers in both parameters and constructor arguments. Propagating the
-typed-representative invariant through later symbolic openings, a well-founded
-opening measure, and SProp source normalization remain obligations.
+let and markers in both parameters and constructor arguments.
+
+`PCUICNestedPositivityRestorationStack.v` moves a finite stack of older
+restorations from an instantiated marker-free source onto its actual parameters,
+up to computational skeleton equality. The actuals may contain older markers.
+It also simulates selected reduction chains through the whole stack.
+`TemplateNestedPositivityOpeningRestoration.v` uses this to preserve the typed
+representative invariant at a declared container opening. It accepts any typed
+representative with the same skeleton as the restored container application,
+recovers its well-typed parameter substitution (including parameter lets), and
+constructs a typed representative of the new instantiated field. The new symbolic
+field itself has hereditary PCUIC source accessibility under the existing
+Prop-mode kernel assumptions. Selected computation between openings likewise
+preserves the representative invariant, without assuming the symbolic term typed.
+A regression puts an older marker beneath a binder and into caches: the
+representative and restored field differ as exact terms, but have equal skeletons.
+These results still need to be assembled across every worker transition and
+connected to the raw inspection obligation. A well-founded opening measure and
+SProp source normalization remain obligations.
 
 `TemplateNestedPositivityOpeningTermination.v` splits inspection accessibility
 exactly into two obligations. Between openings, the existing source-descent
