@@ -61,7 +61,8 @@ Proof.
     | Γ na sa sb A B t rel dom IHdom cod IHcod body IHbody
     | Γ na sa sb A B f a rel dom IHdom cod IHcod fn IHfn arg IHarg
     | Γ t s s' typed IHtyped order sorted
-    | Γ t A B s typed IHtyped target IHtarget equal]; intros v step valid.
+    | Γ t A B s typed IHtyped target IHtarget equal
+    | Γ t A B s typed IHtyped target IHtarget ordered]; intros v step valid.
   - inversion step.
   - inversion step.
   - inversion step; subst.
@@ -114,6 +115,7 @@ Proof.
         apply uc_sym, upper_step_conversion. eassumption.
   - eapply ut_promote; [eapply IHtyped; eassumption|exact order|exact sorted].
   - eapply ut_convert; [eapply IHtyped; eassumption|exact target|exact equal].
+  - eapply ut_subsume; [eapply IHtyped; eassumption|exact target|exact ordered].
 Qed.
 End Preservation.
 

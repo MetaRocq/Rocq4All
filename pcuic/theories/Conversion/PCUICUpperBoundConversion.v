@@ -29,6 +29,7 @@ Proof.
     apply IHtyped2, upper_pointwise_up. assumption.
   - apply IHtyped. assumption.
   - apply IHtyped1. assumption.
+  - apply IHtyped1. assumption.
 Qed.
 
 Corollary upper_typing_substitution_congruence1 {Γ na s A t B u v} :

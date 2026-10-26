@@ -181,6 +181,34 @@ and reduction of a declaration beneath another declaration depending on it.
 They also check bidirectional context transport with different bounds and
 exclude disguising unequal universes as converted context declarations.
 
+`PCUICUpperBoundSubtyping.v` adds product cumulativity to the replacement
+fragment: domains remain convertible and codomains compare cumulatively,
+including beneath further dependent products. The relation is defined over the
+confluent model modulo joinability. Transitivity, antisymmetry modulo
+conversion, product inversion, sort separation and arbitrary parallel
+substitution are proved without normalization assumptions. Reflection of model
+joinability back to raw conversion requires supported endpoints. Unsupported
+constructors still erase to opaque, so this model must be extended before
+adding typing rules for the rest of PCUIC.
+
+`ut_subsume` now permits a term's type to grow along this relation, requiring
+independent sorting of the target type. Lambda inversion returns subtyping of
+its own annotated product to the assigned type. Beta preservation converts the
+argument across invariant domains and then uses codomain subtyping after
+substitution. Renaming, cumulative substitution, validity, universe lower
+bounds and contextual subject reduction have all been reproved for this
+stronger typing judgment.
+
+`PCUICUpperBoundNarrowing.v` transports typing into contexts whose declarations
+have smaller types. Both contexts are checked in their own prefixes; later
+declarations may depend on earlier narrowed assumptions. The relation is
+reflexive and transitive and includes context conversion, but is not symmetric.
+The new tests pass a strictly promoted function as a higher-order argument,
+reduce both resulting beta steps while preserving the assigned type, and
+narrow a function declaration used by an application. They also cover retained
+dependent declarations and reject reverse promotion, changed product domains
+and changed relevance.
+
 `PCUICUpperBoundComparison.v` supplies a total structural acceptance shortcut.
 It ignores stored bounds and binder names, compares relevance and actual sort
 nodes, and is proved sound for the new conversion relation. It succeeds on
@@ -191,6 +219,13 @@ with an invalid bound but proves the invalid endpoint untypable. Thus callers
 must establish endpoint typing before treating a shortcut success as typed
 conversion. This is not a reducing conversion checker or a typing algorithm.
 
+The same comparison module now provides `upper_subtyping_shortcut`, ordering
+actual sorts and recursively comparing product codomains while comparing
+domains by the conversion shortcut. It preserves every successful conversion
+shortcut and is sound for subsumption with typed source and sorted target.
+Its false result is also inconclusive, as demonstrated by a beta alias below
+a strictly larger universe. Neither shortcut validates stored bounds.
+
 The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
 experiment**, documenting why exact-typing endpoints cannot support cumulative
 substitution. Its counterexample remains true of that old judgment; it does
@@ -199,23 +234,25 @@ not apply to `upper_typing`. The earlier comparator and certificate-based
 to decide this replacement judgment. Likewise, the old principal-inference and
 conservativity theorems do not automatically transfer to the replacement.
 
-All 117 regression examples pass in the targeted dependency build. All twenty-three
-new files are included in the PCUIC project; build coverage accounts for 488
+All 137 regression examples pass in the targeted dependency build. All twenty-six
+new files are included in the PCUIC project; build coverage accounts for 491
 sources. A full checkout build was not run. Eighteen audits cover model
 confluence, the reflection/injectivity bridge, conversion-enabled substitution,
 beta preservation, validity, typed conversion, and regressions. Sixteen further
 audits cover context transport, contextual reduction, reduction of types and
-context declarations, and the new dependent regressions. Their only global
-assumption names are the existing primitive carrier types
+context declarations, and the dependent regressions. Twenty additional audits
+cover cumulative subtyping, the strengthened typing and preservation results,
+narrowing, structural acceptance and the higher-order regressions. Their only
+global assumption names are the existing primitive carrier types
 `PrimFloat.float`, `PrimInt63.int`, and `PrimString.string`. No normalization or
 injectivity hypotheses, admits, or new axioms were added.
 
 The annotation/substitution counterexample is fixed and conversion is enabled
 in the replacement fragment, but production cumulativity remains unfinished.
-General function subtyping and context narrowing remain to be proved.
-Contextual subject reduction now covers the replacement fragment, not the
-remaining PCUIC constructors. Confluence and preservation do not establish
-normalization or a total conversion algorithm. Normalization and its certificates, reducing comparison,
+Product cumulativity, context narrowing and contextual subject reduction now
+cover the replacement fragment, not the remaining PCUIC constructors.
+Confluence and preservation do not establish normalization or a total
+conversion algorithm. Normalization and its certificates, reducing comparison,
 raw inference/checking, lets, globals, inductives, recursive definitions and
 quotients remain to be integrated. The production comparator, `cumulSpec0`,
 typing rules, checker and quotient rules remain unchanged.
