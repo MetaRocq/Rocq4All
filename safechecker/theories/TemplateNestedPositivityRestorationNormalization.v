@@ -1,16 +1,18 @@
 (* Distributed under the terms of the MIT license. *)
 (** Every enumerated abstraction of a typed source has a typed restoration.
     Existing Prop-mode normalization applies to that representative and to its
-    universe/actual-parameter instances in arbitrary caller contexts. Relating
-    later symbolic computation/openings to these representatives, and proving
-    a decreasing opening measure, remain separate obligations. *)
+    universe/actual-parameter instances in arbitrary caller contexts. Computational
+    substitution and simulated non-iota chains preserve source accessibility
+    across differing caches. Iota, subsequent symbolic openings and a decreasing
+    opening measure remain separate obligations. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICSubslet PCUICGlobalEnv PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
  PCUICNormalComparisonInduction PCUICUnivSubstitutionConv.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationUniverses PCUICNestedPositivityRestorationSubstitution
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySourceAnnotations PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton
+ PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationUniverses PCUICNestedPositivityRestorationSubstitution
  PCUICNestedPositivityFreshness
  PCUICNestedPositivitySourceNormalization TemplateNestedPositivityNormalization
  TemplateNestedPositivityAbstractionCandidates TemplateNestedPositivityCandidateReflection
@@ -136,3 +138,55 @@ Proof.
  eassumption.
 Qed.
 End Instantiation.
+
+(** Computational substitution and simulated residuals preserve source
+    normalization even when retained caches differ. *)
+Section Accessibility.
+Context {cf:checker_flags}(Σ:global_env_ext).
+Lemma nested_restoration_substitution_accessible marker owner parameters values k t Γ
+ (normal:Acc(nested_source_descent Σ)
+   (Γ,subst(map(nested_restore_marker marker owner parameters)values)k
+     (nested_restore_marker marker owner(map(lift(k+#|values|)0)parameters)t))):
+ Acc(nested_source_descent Σ)
+   (Γ,nested_restore_marker marker owner(map(lift k 0)parameters)(subst values k t)).
+Proof.
+ eapply nested_source_accessibility_skeleton;[exact normal|].
+ rw annotation_skeleton_subst map_map.
+ symmetry. apply nested_restore_marker_computational_substitution.
+Qed.
+Lemma nested_restoration_reduct_accessible marker owner parameters Γ source target actual
+ (normal:Acc(nested_source_descent Σ)(Γ,nested_restore_marker marker owner parameters source))
+ (step:positivity_step Σ Γ(nested_restore_marker marker owner parameters source)actual)
+ (same:annotation_skeleton actual=annotation_skeleton(nested_restore_marker marker owner parameters target)):
+ Acc(nested_source_descent Σ)(Γ,nested_restore_marker marker owner parameters target).
+Proof.
+ eapply nested_source_accessibility_skeleton;[|exact same].
+ eapply Acc_inv;[exact normal|]. now apply nsd_reduction.
+Qed.
+Context {gc:GuardChecker}{gcc:GuardCheckerCorrect}(wfΣ:wf Σ)(hInj:Property1 Σ)
+ (hNorm:TypingCertificates.DeepNormalizationIn Σ)(hCompare:DeclarativeComparisonInjectivity Σ)
+ (prop:use_sprop=false).
+Theorem nested_typed_restoration_substitution_accessible marker owner parameters values k t Γ T
+ (typed:typing Σ Γ
+   (subst(map(nested_restore_marker marker owner parameters)values)k
+     (nested_restore_marker marker owner(map(lift(k+#|values|)0)parameters)t))T):
+ Acc(nested_source_descent Σ)
+   (Γ,nested_restore_marker marker owner(map(lift k 0)parameters)(subst values k t)).
+Proof.
+ apply nested_restoration_substitution_accessible.
+ exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
+Qed.
+Theorem nested_typed_restoration_non_iota_accessible marker owner parameters Γ source target T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (typed:typing Σ Γ(nested_restore_marker marker owner parameters source)T)
+ (reduced:positivity_reduction Σ Γ source target)
+ (supported:nested_reduction_without_iota Σ _ _ _ reduced):
+ Acc(nested_source_descent Σ)(Γ,nested_restore_marker marker owner parameters target).
+Proof.
+ destruct(nested_restoration_non_iota_reduction wfΣ marker owner parameters fresh _ _ _ reduced supported)
+   as[actual[steps same]].
+ eapply nested_source_accessibility_skeleton;[|exact same].
+ eapply nested_source_accessibility_reduction;[|exact steps].
+ exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
+Qed.
+End Accessibility.
