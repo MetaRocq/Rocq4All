@@ -344,6 +344,21 @@ The test proves failure of inspection accessibility; it asserts no well-formed
 PCUIC environment or kernel normalization witness and is not a counterexample
 to the desired theorem under the existing assumptions.
 
+`PCUICNestedPositivityMarkerRestoration.v` restores a fresh marker to its
+original inductive head and omitted uniform parameters. It lifts those parameters
+under binders while retaining annotation caches. For every abstraction of a typed
+source, the restored output is typed at the source's original type and convertible
+to it; original uniformity reductions justify replacing the omitted prefix.
+`TemplateNestedPositivityRestorationNormalization.v` connects this result to every
+returned candidate and obtains Prop-mode normalization for its typed restoration,
+including universe instantiation and typed actual substitution in caller contexts.
+`PCUICNestedPositivityRestorationUniverses.v` proves that restoration commutes
+with universe instantiation, with the omitted parameters instantiated too.
+This gives representatives for symbolic fields. Simulation of subsequent symbolic
+steps/openings through those representatives and a well-founded opening measure
+remain obligations. RestorationTests checks parameter order, capture avoidance,
+retained caches and a uniformity witness that uses a zeta step.
+
 `TemplateNestedPositivityOpeningTermination.v` splits inspection accessibility
 exactly into two obligations. Between openings, the existing source-descent
 relation controls computation and structural calls. An opening frontier is a
