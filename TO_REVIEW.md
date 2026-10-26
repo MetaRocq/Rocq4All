@@ -67,82 +67,60 @@ requiring a substitution operation on normal forms. Corollaries transport
 specializations. The substituted argument must have an existing exact typing;
 a merely cumulatively checked argument is not covered by these theorems.
 
-`PCUICCumulativeCore.v` adds an experimental application/lambda judgment.
-**This candidate fails subject reduction and must not be used as the production
-cumulative typing specification.** The counterexample is proved below. Its
-inference judgment fixes the principal result from the annotated syntax;
-subsumption occurs in checking. Applications check both the function and its
-argument, and lambdas check their bodies recursively. Sorted exact derivations
-embed through their principal head types. Inference has a literally unique
-result, and checking is equivalent to subtyping that result. The supplied
-normal-form comparator decides this checking judgment, including rejection.
-Checking remains conservative on subjects already typable in the exact system.
-The decision still consumes an inference derivation and normalization
-certificates; it is not raw-term inference.
+`PCUICUpperBoundTyping.v` replaces the failed exact-annotation experiment for
+the universe-promotion fragment. Its `upper_typing` judgment handles variables,
+sorts, products, lambdas and applications; `ut_promote` raises a sort type
+according to `leq_sort`. Domain and codomain annotations are checked bounds,
+not necessarily the smallest universes of their components. Context formation
+uses this same cumulative judgment. The raw typing relation is meaningful
+under `upper_wf_context`; it does not import the old exact context invariant.
 
-This fragment retains exactly sorted annotations and explicitly requires exact
-sorting of an application's substituted result. That premise is not yet derived
-from cumulative argument checking. In particular, dependent substitution may
-leave annotations that need cumulative sorting themselves. Other constructors
-currently enter through exact typing rather than recursive cumulative rules.
-In fact, subject reduction is false for this candidate, not merely unproved.
-`cumulative_core_subject_reduction_counterexample` proves that
-`(fun X : Type2 => forall y : X, X) Type0` is accepted and takes one beta step
-to a term which cannot check at any type. Before substitution, `X` has exact
-sort `Type2`, so the product records that sort. After substitution, `Type0`
-has exact sort `Type1`, but the product retains its sort-2 annotations. The
-exact sorting premises reject it. This is separate from whether the source
-application's result type itself is exactly sorted: that premise is satisfied
-in this example.
+The structural theory proves renaming, weakening and arbitrary well-typed
+parallel substitution. Its substitution maps may contain cumulatively typed
+arguments; no old `typing` premise is used. Lifting a substitution under a binder
+preserves that invariant. Single-argument substitution consequently preserves
+both term typing and type sorting, and substituted declaration types can extend
+a valid cumulative context. `upper_typing_beta` proves root beta preservation,
+including promoted result types.
+`upper_typing_validity` proves that a term's assigned type is sorted in every
+valid context. In particular, sorting the substituted application result is now
+a consequence of substitution, not an extra rule premise. These theorems need
+no normalization or injectivity hypotheses.
 
-`cumulative_substitution_counterexample` also disproves extending the current
-`type_cumul` substitution theorem to merely cumulatively checked arguments.
-The product type is a subtype of itself before substitution and the argument
-checks at its declaration type, but the substituted product is not even a
-subtype of itself, since it has no exact typing. Preserving exact sorting at
-the endpoints makes this generalization impossible.
+The original counterexample
+`(fun X : Type2 => forall y : X, X) Type0` now retains its type after beta
+reduction. Its reduct keeps the two stored sort-2 annotations: `Type0 : Type1`
+is promoted to `Type0 : Type2` when those bounds are checked.
+`bound_uses_the_original_counterexample` proves literal equality with the old
+counterexample's source and reduct, so the regression does not change annotations
+or replace the tested term. Further examples cover nested products, use of the
+reduct as another binder's domain, validity of the substituted context, and
+rejection of universe lowering and insufficient product annotations.
 
-`PCUICCumulativeCoreSubstitution.v` proves that this recursive checking survives
-exact typed substitutions beneath arbitrary retained context extensions. The
-conclusion is checking at the substituted type, rather than preservation of
-the literal principal inferred type. It covers applications newly accepted by
-the core, and uses the earlier subtyping substitution theorem. The counterexample above
-rules out generalizing this result to cumulatively checked arguments while
-retaining the current exact-sorting boundary.
+The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
+experiment**, documenting why exact-typing endpoints cannot support cumulative
+substitution. Its counterexample remains true of that old judgment; it does
+not apply to `upper_typing`. The earlier comparator and certificate-based
+`type_cumul` theorems still concern exactly typed endpoints and are not asserted
+to decide this replacement judgment. Likewise, the old principal-inference and
+conservativity theorems do not automatically transfer to the replacement.
 
-The regressions cover converted binder contexts, rejection preservation,
-substitution that creates beta redexes, retained binders and definitions.
-The new core tests accept an application with a promoted argument and prove
-that it has no old exact typing at any result type. They also check a nested
-lambda, reject a smaller expected result, and exercise exact substitution into
-that newly accepted application. For the identity application, the beta reduct
-has a smaller principal type but still checks at the original expected type;
-this example does not establish general subject reduction.
+All 63 regression examples pass in the targeted dependency build. All thirteen
+new files are included in the PCUIC project; build coverage accounts for 478
+sources. A full checkout build was not run. Ten new audits, including cumulative
+substitution, root beta preservation, validity, and the literal regression link,
+add no global axiom names beyond the existing baseline. The earlier audits of
+the exact-typing layers remain unchanged. No admits or new axioms were added.
 
-All 46 regressions pass in the targeted dependency build. All eleven new files
-are included in the PCUIC project; build coverage accounts for 476 sources.
-A full checkout build was not run. The two combined counterexample audits
-and eight core theorem audits, along with the earlier rules/substitution
-and transport audits, add no global axiom names
-beyond the existing normalization/comparison baseline. The results use the
-existing exact-language normalization, typing injectivity and comparison
-injectivity hypotheses; no new normalization or cumulativity assumption was
-introduced.
-
-The production conversion comparator, `cumulSpec0`, typing rules, checker and
-quotient rules remain unchanged. Completion requires replacing the exact
-annotation boundary; it cannot be obtained by filling in the remaining core
-proofs. One possible redesign treats recorded universes as checked upper bounds,
-with corresponding changes to context formation, conversion and normalization.
-Another would explicitly reannotate reduction/substitution and relate it to
-erasure. Neither redesign is implemented here. Full cumulative typing then
-needs substitution for cumulatively
-checked arguments, context narrowing, and rules for the remaining constructors.
-The core's principality result establishes the inference/checking separation
-for its fragment; it does not replace the exact-type uniqueness results used
-by existing computational normalization and retyping. Normalization soundness,
-completeness, the raw direct inference checker and quotient eliminator premises
-must be adapted before enabling cumulative checking in production.
+This fixes the annotation/substitution counterexample in the replacement
+fragment. It does not yet restore cumulativity in the production checker.
+`upper_typing` currently has universe promotion, but no general conversion rule
+or general function subtyping, and does not handle lets, globals, inductives,
+recursive definitions or quotients. Root beta preservation is not a theorem of
+subject reduction for every contextual reduction. Full conversion, normalization
+and its certificates, the remaining constructors, and raw inference/checking
+still need integration. The production comparator, `cumulSpec0`, typing rules,
+checker and quotient rules remain unchanged.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 

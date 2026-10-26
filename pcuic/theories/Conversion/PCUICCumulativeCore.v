@@ -9,7 +9,12 @@ Import TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** A recursive application/lambda fragment with principal inference and
+(** Retired exact-annotation experiment. [PCUICUpperBoundTyping] replaces this
+    fragment for universe promotion with cumulative context formation and
+    substitution, root beta preservation, and typing validity. This module is
+    retained to document the failed boundary and its counterexample.
+
+    A recursive application/lambda fragment with principal inference and
     subsumption only in checking premises. Exact, sorted leaves embed the
     existing language. Annotations remain exactly sorted. Applications also
     require exact sorting of their substituted result: deriving this from a
