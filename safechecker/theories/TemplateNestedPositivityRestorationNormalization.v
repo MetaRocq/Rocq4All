@@ -2,16 +2,18 @@
 (** Every enumerated abstraction of a typed source has a typed restoration.
     Existing Prop-mode normalization applies to that representative and to its
     universe/actual-parameter instances in arbitrary caller contexts. Computational
-    substitution and simulated non-iota chains preserve source accessibility
-    across differing caches. Iota, subsequent symbolic openings and a decreasing
-    opening measure remain separate obligations. *)
+    substitution and all selected reduction chains preserve source accessibility
+    across differing caches. Accessibility reflects from a restored source to
+    its symbolic input, including finite stacks of fresh restorations. Propagation
+    through subsequent openings and a decreasing opening measure remain separate. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICSubslet PCUICGlobalEnv PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
  PCUICNormalComparisonInduction PCUICUnivSubstitutionConv.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivitySourceAnnotations PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRestorationReduction PCUICNestedPositivityRestorationAccessibility
+ PCUICNestedPositivitySourceAnnotations PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton
  PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationUniverses PCUICNestedPositivityRestorationSubstitution
  PCUICNestedPositivityFreshness
  PCUICNestedPositivitySourceNormalization TemplateNestedPositivityNormalization
@@ -187,6 +189,54 @@ Proof.
    as[actual[steps same]].
  eapply nested_source_accessibility_skeleton;[|exact same].
  eapply nested_source_accessibility_reduction;[|exact steps].
+ exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
+Qed.
+Theorem nested_typed_restoration_accessible marker owner parameters Γ source target T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (typed:typing Σ Γ(nested_restore_marker marker owner parameters source)T)
+ (reduced:positivity_reduction Σ Γ source target):
+ Acc(nested_source_descent Σ)(Γ,nested_restore_marker marker owner parameters target).
+Proof.
+ destruct(nested_restoration_reduction wfΣ marker owner parameters fresh _ _ _ reduced)
+   as[actual[steps same]].
+ eapply nested_source_accessibility_skeleton;[|exact same].
+ eapply nested_source_accessibility_reduction;[|exact steps].
+ exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
+Qed.
+Theorem nested_typed_symbolic_source_accessible marker owner parameters Γ source T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (typed:typing Σ Γ(nested_restore_marker marker owner parameters source)T):
+ Acc(nested_source_descent Σ)(Γ,source).
+Proof.
+ eapply nested_restoration_accessibility with(marker:=marker)(owner:=owner)(parameters:=parameters);
+ [exact wfΣ|exact fresh|].
+ exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
+Qed.
+Theorem nested_typed_symbolic_reduct_accessible marker owner parameters Γ source target T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (typed:typing Σ Γ(nested_restore_marker marker owner parameters source)T)
+ (reduced:positivity_reduction Σ Γ source target):
+ Acc(nested_source_descent Σ)(Γ,target).
+Proof.
+ eapply nested_source_accessibility_reduction;[|exact reduced].
+ eapply nested_typed_symbolic_source_accessible;eassumption.
+Qed.
+Theorem nested_typed_abstraction_source_accessible marker owner u nrec parameters Γ source output T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (abstraction:abstract_nested_constructor Σ owner marker u nrec parameters Γ source output)
+ (typed:typing Σ Γ source T):
+ Acc(nested_source_descent Σ)(Γ,output).
+Proof.
+ eapply nested_typed_symbolic_source_accessible with(marker:=marker)(owner:=owner)(parameters:=parameters);
+ [exact fresh|].
+ eapply nested_fresh_abstraction_restoration_typing;eassumption.
+Qed.
+Theorem nested_typed_restorations_source_accessible entries Γ source T
+ (fresh:All(fun entry=>lookup_env Σ entry.(restoration_marker_head).(inductive_mind)=None)entries)
+ (typed:typing Σ Γ(nested_restore_markers entries source)T):
+ Acc(nested_source_descent Σ)(Γ,source).
+Proof.
+ eapply nested_restorations_accessibility;[exact wfΣ|exact fresh|].
  exact(nested_typed_prop_source_accessible wfΣ hInj hNorm hCompare prop _ _ _ typed).
 Qed.
 End Accessibility.
