@@ -134,6 +134,9 @@ theories/Conversion/PCUICUpperBoundConversion.v
 theories/Conversion/PCUICUpperBoundComparison.v
 theories/Conversion/PCUICUpperBoundConversionTests.v
 theories/Conversion/PCUICUpperBoundInjectivityTests.v
+theories/Conversion/PCUICUpperBoundContext.v
+theories/Conversion/PCUICUpperBoundReduction.v
+theories/Conversion/PCUICUpperBoundReductionTests.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
 theories/Conversion/PCUICProjectionRetyping.v

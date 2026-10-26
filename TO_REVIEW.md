@@ -155,6 +155,32 @@ They also exercise substitution through a conversion rule and prove rejection
 of distinct universes, mismatched product components/relevance, universe
 lowering, and assigning a product type to a sort.
 
+`PCUICUpperBoundContext.v` proves context conversion for the replacement
+judgment. Each assumption is sorted in its own prefix; converted declarations
+may have different names and checked bounds, but must have matching relevance
+and convertible types. Identity substitutions transport typing without changing
+its subject or assigned type. The context relation is reflexive on valid
+contexts, symmetric and transitive, and transport works in both directions.
+This is conversion of declared types, not narrowing by strict subtyping.
+
+`PCUICUpperBoundReduction.v` closes beta reduction under every term-valued
+field of products, lambdas and applications, including dependent annotations.
+`upper_typing_step` and `upper_typing_steps` prove contextual subject reduction
+for this entire fragment in valid assumption contexts, preserving the original
+assigned type. Reducing a binder domain transports the body into the changed
+context; reducing a dependent argument converts its new natural result type
+back to the old one. Reduction also commutes with arbitrary parallel
+substitution. Separate theorems permit reduction of assigned types and context
+declarations, including beneath retained dependent declarations, and combine
+these with subject reduction. Stored universe bounds are never rewritten.
+
+The new regressions cover every reduction position, a bound variable passed
+through beta reduction beneath a lambda, genuinely dependent product bodies
+and application results, three-step reduction through annotations and beta,
+and reduction of a declaration beneath another declaration depending on it.
+They also check bidirectional context transport with different bounds and
+exclude disguising unequal universes as converted context declarations.
+
 `PCUICUpperBoundComparison.v` supplies a total structural acceptance shortcut.
 It ignores stored bounds and binder names, compares relevance and actual sort
 nodes, and is proved sound for the new conversion relation. It succeeds on
@@ -173,21 +199,23 @@ not apply to `upper_typing`. The earlier comparator and certificate-based
 to decide this replacement judgment. Likewise, the old principal-inference and
 conservativity theorems do not automatically transfer to the replacement.
 
-All 98 regression examples pass in the targeted dependency build. All twenty
-new files are included in the PCUIC project; build coverage accounts for 485
-sources. A full checkout build was not run. Eighteen new audits cover model
+All 117 regression examples pass in the targeted dependency build. All twenty-three
+new files are included in the PCUIC project; build coverage accounts for 488
+sources. A full checkout build was not run. Eighteen audits cover model
 confluence, the reflection/injectivity bridge, conversion-enabled substitution,
-beta preservation, validity, typed conversion, and regressions. Their only
-global assumption names are the existing primitive carrier types
+beta preservation, validity, typed conversion, and regressions. Sixteen further
+audits cover context transport, contextual reduction, reduction of types and
+context declarations, and the new dependent regressions. Their only global
+assumption names are the existing primitive carrier types
 `PrimFloat.float`, `PrimInt63.int`, and `PrimString.string`. No normalization or
 injectivity hypotheses, admits, or new axioms were added.
 
 The annotation/substitution counterexample is fixed and conversion is enabled
 in the replacement fragment, but production cumulativity remains unfinished.
-General function subtyping, context conversion and narrowing, and full
-contextual subject reduction remain to be proved; root beta preservation is
-not that full result. Confluence does not establish normalization or a total
-conversion algorithm. Normalization and its certificates, reducing comparison,
+General function subtyping and context narrowing remain to be proved.
+Contextual subject reduction now covers the replacement fragment, not the
+remaining PCUIC constructors. Confluence and preservation do not establish
+normalization or a total conversion algorithm. Normalization and its certificates, reducing comparison,
 raw inference/checking, lets, globals, inductives, recursive definitions and
 quotients remain to be integrated. The production comparator, `cumulSpec0`,
 typing rules, checker and quotient rules remain unchanged.
