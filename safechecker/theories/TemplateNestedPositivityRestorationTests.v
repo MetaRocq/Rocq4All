@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityMarkerRestoration.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationSubstitution.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -48,3 +48,20 @@ Proof.
  eapply nested_fresh_abstraction_restoration;
    [exact wfΣ|exact hInj|exact fresh|apply restoration_nontrivial_uniform|exact typed].
 Qed.
+
+Definition restoration_parameters_with_let : context :=
+ [vass restoration_name Sort.type1 (tSort Sort.type0);
+  vdef restoration_name Sort.type1 (tRel 0) (tSort Sort.type0);
+  vass restoration_name Sort.type1 (tSort Sort.type0)].
+Example restoration_parameter_let_prefix:
+ map(nested_constructor_instance [] [tRel 0;tRel 1])
+   (firstn 1(to_extended_list(smash_context [] restoration_parameters_with_let)))=[tRel 0].
+Proof. reflexivity. Qed.
+Example restoration_actual_parameter_under_binder:
+ nested_restore_marker restoration_marker restoration_owner [tRel 0]
+  (nested_constructor_instance [] [tRel 0;tRel 1]
+    (tProd restoration_name Sort.type0 Sort.type0 (tSort Sort.type0)
+      (tInd restoration_marker [] [tRel 0])))=
+ tProd restoration_name Sort.type0 Sort.type0 (tSort Sort.type0)
+   (tInd restoration_owner [] [tRel 1;tRel 0]).
+Proof. apply eqb_eq. vm_compute. reflexivity. Qed.

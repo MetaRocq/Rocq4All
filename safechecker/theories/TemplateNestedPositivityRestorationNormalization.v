@@ -6,11 +6,12 @@
     a decreasing opening measure, remain separate obligations. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICSubslet PCUICGlobalEnv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICSubslet PCUICGlobalEnv PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate
  PCUICNormalComparisonInduction PCUICUnivSubstitutionConv.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationUniverses
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationUniverses PCUICNestedPositivityRestorationSubstitution
+ PCUICNestedPositivityFreshness
  PCUICNestedPositivitySourceNormalization TemplateNestedPositivityNormalization
  TemplateNestedPositivityAbstractionCandidates TemplateNestedPositivityCandidateReflection
  TemplateNestedPositivityAbstractionTotal TemplateNestedPositivityInstantiatedNormalization
@@ -20,6 +21,13 @@ From Stdlib Require Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
+Lemma nested_restoration_subslet_absent {cf:checker_flags}{gc:GuardChecker}
+ {Σ:global_env_ext}(wfΣ:wf Σ)name Γ values Δ
+ (fresh:lookup_env Σ name=None)(valid:subslet Σ Γ values Δ):
+ All(no_ind_occ name)values.
+Proof.
+ induction valid;constructor;try assumption;eapply typing_undeclared_inductive_absent;eassumption.
+Qed.
 Section Source.
 Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ)
@@ -104,5 +112,27 @@ Corollary nested_universe_restored_field_accessible owner marker u nrec paramete
    (trans(subst σ #|Δ|(nested_restore_marker marker owner(map(subst_instance v)parameters)(subst_instance v output)))).
 Proof.
  rw nested_restore_marker_instance. eapply nested_instantiated_restoration_accessible;eassumption.
+Qed.
+Theorem nested_actual_restored_field_accessible owner marker owner_instance nrec parameters Γ actual source output T
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (abstraction:abstract_nested_constructor Σ owner marker owner_instance nrec
+   (firstn nrec(to_extended_list(smash_context [] parameters)))
+   (smash_context [] parameters)source output)
+ (typed:typing Σ (smash_context [] parameters)source T)
+ (local:wf_local (Σ.1,universes)Γ)
+ (valid:subslet (Σ.1,universes)Γ(List.rev actual)(subst_instance v(smash_context [] parameters))):
+ Acc(nested_abstraction_descent declarations)
+   (trans(nested_restore_marker marker owner(firstn nrec actual)(nested_constructor_instance v actual output))).
+Proof.
+ assert(count:#|actual|=context_assumptions parameters).
+ { pose proof(subslet_length valid)as lengths.
+   rw List.length_rev subst_instance_length smash_context_length in lengths. exact lengths. }
+ assert(free:All(no_ind_occ marker.(inductive_mind))actual).
+ { apply All_rev_inv. eapply (nested_restoration_subslet_absent (Σ:=(Σ.1,universes)));
+   [exact(wf_ext_wk_wf _ source_wf)|exact fresh|exact valid]. }
+ rw (nested_restore_marker_actual_instance marker owner parameters output v actual nrec count free).
+ unfold nested_constructor_instance.
+ eapply nested_instantiated_restoration_accessible with(Γ':=smash_context [] parameters)(Δ:=[]);
+ eassumption.
 Qed.
 End Instantiation.
