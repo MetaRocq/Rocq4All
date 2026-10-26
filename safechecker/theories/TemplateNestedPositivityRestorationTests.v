@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICNestedPositivityTests PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRestorationAccessibility PCUICNestedPositivityRestorationReduction PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationSubstitution.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRestorationStack PCUICNestedPositivityRestorationAccessibility PCUICNestedPositivityRestorationReduction PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationSubstitution.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -142,3 +142,33 @@ Example restoration_stack_parameters_contain_older_marker:
   (tInd restoration_inner_marker [] [])=
  tInd restoration_inner_owner [] [tInd restoration_owner [] [tRel 0]].
 Proof. reflexivity. Qed.
+
+(** A new opening substitutes an older marker beneath a binder and into
+    application caches. Moving the older restoration onto the actual parameter
+    preserves the computational representative even though those caches differ. *)
+Definition restoration_opening_older :=
+ [{|restoration_marker_head:=restoration_marker;restoration_owner_head:=restoration_owner;
+    restoration_omitted_parameters:=[tRel 0]|}].
+Definition restoration_opening_output :=
+ tProd restoration_name Sort.type0 Sort.type0 (tRel 0)
+  (tApp restoration_name Sort.type0 Sort.type0 (tRel 1)(tRel 1)
+    (tInd restoration_inner_marker [] [tRel 0])(tRel 1)).
+Definition restoration_opening_restored :=
+ nested_restore_markers restoration_opening_older
+  (nested_restore_marker restoration_inner_marker restoration_inner_owner [restoration_inserted_marker]
+    (nested_constructor_instance [] [restoration_inserted_marker]restoration_opening_output)).
+Definition restoration_opening_representative :=
+ nested_constructor_instance []
+  (map(nested_restore_markers restoration_opening_older)[restoration_inserted_marker])
+  (nested_restore_marker restoration_inner_marker restoration_inner_owner [tRel 0]restoration_opening_output).
+Example restoration_opening_representative_skeleton:
+ annotation_skeleton restoration_opening_restored=annotation_skeleton restoration_opening_representative.
+Proof. apply eqb_eq;vm_compute;reflexivity. Qed.
+Example restoration_opening_representative_caches_differ:
+ restoration_opening_restored<>restoration_opening_representative.
+Proof.
+ intro same.
+ assert(test:eqb restoration_opening_restored restoration_opening_representative=false)
+   by(vm_compute;reflexivity).
+ rw same eqb_refl in test. discriminate.
+Qed.
