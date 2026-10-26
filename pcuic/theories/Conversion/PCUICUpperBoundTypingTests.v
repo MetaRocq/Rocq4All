@@ -107,8 +107,7 @@ Proof. exact (upper_sorting_substitution1 nested_body_sorted (bound_argument_pro
 Example bound_rejects_lowering_the_argument Γ :
   ~ upper_typing env Γ (tSort u0) (tSort u0).
 Proof.
-  intro typed. destruct (upper_sort_bound typed) as [r [same ordered]].
-  inversion same; subst. apply normal_sort_leqb_spec in ordered.
+  intro typed. pose proof (upper_sort_bound_sort typed) as ordered. apply normal_sort_leqb_spec in ordered.
   vm_compute in ordered. discriminate.
 Qed.
 

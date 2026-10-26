@@ -56,6 +56,7 @@ Proof.
   - rw eqb_refl IHtyped1 IHtyped2 IHtyped3. reflexivity.
   - rw eqb_refl IHtyped1 IHtyped2 IHtyped3 IHtyped4. reflexivity.
   - assumption.
+  - assumption.
 Qed.
 
 Corollary upper_conversion_shortcut_type_sound {cf : checker_flags} {Σ Γ A B s r} :

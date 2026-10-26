@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes BasicAst.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWfUniverses
-  PCUICLiftSubst PCUICSigmaCalculus.
+  PCUICLiftSubst PCUICSigmaCalculus PCUICUpperBoundEquality PCUICUpperBoundInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope sigma_scope.
 Set Default Goal Selector "!".
@@ -10,8 +10,10 @@ Set Default Goal Selector "!".
 (** The universe-promotion fragment with upper-bound annotations. Unlike the
     retired cumulative core, this judgment never asks the old exact typing
     relation to validate a substituted annotation. Context validity is a
-    separate judgment, as usual for a raw typing relation. This module does
-    not yet provide general conversion, inductives, or a raw checker. *)
+    separate judgment, as usual for a raw typing relation. Conversion uses beta
+    equality with bound-insensitive annotations,
+    justified by the independently proved constructor injectivity. Inductives
+    and a raw checker are not provided here. *)
 Inductive upper_lookup : context -> nat -> term -> Prop :=
 | ul_here Γ na s A : upper_lookup (Γ ,, vass na s A) 0 A.[↑]
 | ul_there Γ na s B i A : upper_lookup Γ i A ->
@@ -40,7 +42,12 @@ Inductive upper_typing {cf : checker_flags} (Σ : global_env_ext) :
     upper_typing Σ Γ u A ->
     upper_typing Σ Γ (tApp na sa sb A B f u) (subst10 u B)
 | ut_promote Γ t s s' : upper_typing Σ Γ t (tSort s) ->
-    leq_sort Σ s s' -> wf_sort Σ s' -> upper_typing Σ Γ t (tSort s').
+    leq_sort Σ s s' -> wf_sort Σ s' -> upper_typing Σ Γ t (tSort s')
+| ut_convert Γ t A B s : upper_typing Σ Γ t A -> upper_typing Σ Γ B (tSort s) ->
+    upper_conversion Σ A B -> upper_typing Σ Γ t B.
+
+Lemma upper_typing_fragment {cf : checker_flags} {Σ Γ t A} : upper_typing Σ Γ t A -> upper_fragment t.
+Proof. intro typed. induction typed; auto; constructor; assumption. Qed.
 
 Inductive upper_wf_context {cf : checker_flags} (Σ : global_env_ext) : context -> Prop :=
 | uw_nil : upper_wf_context Σ []
@@ -86,6 +93,8 @@ Proof.
     + pose proof (IHtyped3 Δ f0 mapping) as fn. cbn [inst] in fn.
       rw ren_shiftn in fn. exact fn.
   - eapply ut_promote; [apply IHtyped; assumption|eassumption|assumption].
+  - eapply ut_convert; [apply IHtyped1; assumption|apply IHtyped2; assumption|].
+    apply upper_conversion_substitution. assumption.
 Qed.
 
 Lemma upper_typing_weaken {Γ t A} na s B : upper_typing Σ Γ t A ->
@@ -128,6 +137,8 @@ Proof.
     + pose proof (IHtyped3 Δ σ mapping) as fn. cbn [inst] in fn.
       rw up_Up in fn. exact fn.
   - eapply ut_promote; [apply IHtyped; assumption|eassumption|assumption].
+  - eapply ut_convert; [apply IHtyped1; assumption|apply IHtyped2; assumption|].
+    apply upper_conversion_substitution. assumption.
 Qed.
 
 Lemma upper_substitution_single {Γ na s A u} : upper_typing Σ Γ u A ->
@@ -147,29 +158,49 @@ Proof.
   exact (upper_substitution_single arg).
 Qed.
 
-(** Promotion changes only a sort type, so a lambda at a product type still
-    exposes its body at the declared codomain. *)
-Lemma upper_lambda_product_inv {Γ na sa sb A B t na' sa' sb' A' B'} :
-  upper_typing Σ Γ (tLambda na sa sb A B t) (tProd na' sa' sb' A' B') ->
-  tProd na sa sb A B = tProd na' sa' sb' A' B' /\
-  upper_typing Σ (Γ ,, vass na sa A) t B.
-Proof. intro typed. inversion typed; subst. split; [reflexivity|assumption]. Qed.
+(** Conversion may change annotations and both product components. Inversion
+    retains the lambda's own checked annotations, together with conversion to
+    its assigned type; literal product equality would be false. *)
+Lemma upper_lambda_type_inv {Γ na sa sb A B t T} :
+  upper_typing Σ Γ (tLambda na sa sb A B t) T ->
+  upper_typing Σ Γ A (tSort sa) /\
+  upper_typing Σ (Γ ,, vass na sa A) B (tSort sb) /\
+  upper_typing Σ (Γ ,, vass na sa A) t B /\
+  upper_conversion Σ (tProd na sa sb A B) T.
+Proof.
+  intro typed. remember (tLambda na sa sb A B t) as subject eqn:shape in typed.
+  induction typed; inversion shape; subst.
+  - repeat split; try assumption. apply uc_refl.
+  - destruct (IHtyped eq_refl) as [_ [_ [_ equal]]].
+    exfalso. exact (upper_conversion_product_sort equal).
+  - destruct (IHtyped1 eq_refl) as [dom [cod [body equal]]].
+    repeat split; try assumption. eapply uc_trans; eassumption.
+Qed.
 
-(** Root beta preservation, including promoted result types. Application and
-    lambda annotations are quantified independently; typing establishes their
-    agreement. Substitution uses the new
-    typing judgment for the argument, so universe promotion is allowed. *)
+(** Root beta preservation with cumulatively typed arguments and conversion.
+    The lambda and application may now have different convertible domains and
+    codomains. Injectivity supplies the conversions needed before and after
+    substituting into the lambda's own body. *)
 Theorem upper_typing_beta {Γ na sa sb A B na' sa' sb' A' B' t u T} :
-  upper_typing Σ Γ
-    (tApp na sa sb A B (tLambda na' sa' sb' A' B' t) u) T ->
+  upper_typing Σ Γ (tApp na sa sb A B (tLambda na' sa' sb' A' B' t) u) T ->
   upper_typing Σ Γ (subst10 u t) T.
 Proof.
-  intro typed.
-  remember (tApp na sa sb A B (tLambda na' sa' sb' A' B' t) u) as redex eqn:shape in typed.
+  intro typed. remember (tApp na sa sb A B (tLambda na' sa' sb' A' B' t) u) as subject eqn:shape in typed.
   induction typed; inversion shape; subst.
-  - destruct (upper_lambda_product_inv typed3) as [same body].
-    inversion same; subst. eapply upper_typing_substitution1; eassumption.
+  - destruct (upper_lambda_type_inv typed3) as [dom [cod [body equal]]].
+    assert (fragmentLeft : upper_fragment (tProd na' sa' sb' A' B')).
+    { constructor; eapply upper_typing_fragment; eassumption. }
+    assert (fragmentRight : upper_fragment (tProd na sa sb A B)).
+    { constructor; eapply upper_typing_fragment; eassumption. }
+    destruct (upper_conversion_product_injectivity fragmentLeft fragmentRight equal) as [rel [domains codomains]].
+    assert (argument : upper_typing Σ Γ u A').
+    { eapply ut_convert; [exact typed4|exact dom|now apply uc_sym]. }
+    eapply ut_convert.
+    + exact (upper_typing_substitution1 body argument).
+    + exact (upper_typing_substitution1 typed2 typed4).
+    + unfold subst10. sigma. apply upper_conversion_substitution. exact codomains.
   - eapply ut_promote; [apply IHtyped; reflexivity|eassumption|assumption].
+  - eapply ut_convert; [apply IHtyped1; reflexivity|eassumption|eassumption].
 Qed.
 
 Corollary upper_sorting_substitution1 {Γ na s A B u bound} :
@@ -194,13 +225,24 @@ Proof.
 Qed.
 
 Theorem upper_sort_bound {Γ s T} : upper_typing Σ Γ (tSort s) T ->
-  exists s', T = tSort s' /\ leq_sort Σ (Sort.super s) s'.
+  exists r, upper_conversion Σ T (tSort r) /\ leq_sort Σ (Sort.super s) r.
 Proof.
   intro typed. remember (tSort s) as subject eqn:shape in typed.
   induction typed; inversion shape; subst.
-  - eexists. split; [reflexivity|apply leq_sort_refl].
-  - destruct (IHtyped eq_refl) as [r [same bound]]. inversion same; subst.
-    exists s'. split; [reflexivity|eapply leq_sort_trans; eassumption].
+  - exists (Sort.super s). split; [apply uc_refl|reflexivity].
+  - destruct (IHtyped eq_refl) as [r [same bound]].
+    pose proof (upper_conversion_sort_injectivity same) as equal.
+    exists s'. split; [apply uc_refl|].
+    etransitivity; [exact bound|]. etransitivity; [apply eq_leq_sort; symmetry; exact equal|assumption].
+  - destruct (IHtyped1 eq_refl) as [r [same bound]]. exists r. split; [|exact bound].
+    eapply uc_trans; [apply uc_sym; eassumption|exact same].
+Qed.
+Corollary upper_sort_bound_sort {Γ s r} : upper_typing Σ Γ (tSort s) (tSort r) ->
+  leq_sort Σ (Sort.super s) r.
+Proof.
+  intro typed. destruct (upper_sort_bound typed) as [q [same bound]].
+  etransitivity; [exact bound|]. apply eq_leq_sort. symmetry.
+  exact (upper_conversion_sort_injectivity same).
 Qed.
 
 Lemma upper_product_domain {Γ na sa sb A B T} :
@@ -236,5 +278,6 @@ Proof.
   - eexists. eapply ut_prod; eassumption.
   - exists sb. exact (upper_sorting_substitution1 typed2 typed4).
   - eexists. apply ut_sort. assumption.
+  - exists s. assumption.
 Qed.
 End Structural.
