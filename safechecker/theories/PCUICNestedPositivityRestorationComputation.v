@@ -3,7 +3,8 @@
     inserted markers. Cached annotations are compared by their skeletons.
     All selected rules except constructor-case contraction are simulated,
     including fix/cofix unfolding and congruences; chains retain that explicit
-    restriction. No source or target typing is required for simulation. *)
+    restriction. RestorationReduction completes the case-contraction rule and
+    removes that restriction. No endpoint typing is required for simulation. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICPositivityReduction PCUICAstUtils PCUICInduction PCUICLiftSubst PCUICClosed PCUICGuardSpecification PCUICTyping.

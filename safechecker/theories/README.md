@@ -365,22 +365,33 @@ restriction at the level of computational skeletons. It proves substitution
 commutation even when inserted values contain markers, while retaining caches in
 the restored terms. It simulates beta, zeta, constant unfolding, constructor
 projection, fix/cofix unfolding, selected recursive-argument reduction and the
-application/case/projection congruences. The step and chain theorems explicitly
-exclude constructor-case contraction (`iota`), whose declaration-derived branch
-context still requires a restoration argument.
+application/case/projection congruences. The companion
+`PCUICNestedPositivityRestorationReduction.v` handles constructor-case contraction
+(`iota`), including declaration-derived field lets and substitutions containing
+markers. Its step and chain simulation theorems cover every selected rule;
+checked declaration contexts supply marker absence without typing symbolic
+endpoints.
 
 `PCUICNestedPositivitySourceAnnotations.v` proves hereditary PCUIC source
 accessibility invariant under equal computational skeletons and arbitrary local
 contexts. RestorationNormalization uses this to transfer source accessibility
 through unrestricted restored substitutions and the simulated reduction chains,
 starting from a typed representative under the existing Prop-mode assumptions.
-The symbolic endpoint itself need not be typed. This does not assert exact equality
-of the terms' Template erasures,
-which retain some inversion metadata. RestorationTests checks parameter order,
-capture avoidance, retained caches, zeta uniformity, and inserted markers whose
-caches differ even though their computational skeletons agree. Completing iota
-simulation, propagating normalization through subsequent symbolic openings and a
-well-founded opening measure remain obligations.
+`PCUICNestedPositivityRestorationAccessibility.v` reflects every source-descent
+edge into its restored representative, adjusting omitted parameters beneath
+binders and using computational skeleton transport after reductions. Consequently,
+hereditary accessibility of the restoration implies accessibility of the symbolic
+source itself. This also holds for finite stacks of fresh restorations, where
+newly omitted parameters can contain older markers. RestorationNormalization
+derives this accessibility from typed representatives under the existing Prop-mode
+assumptions, and applies it to abstraction outputs and symbolic reducts.
+The symbolic endpoint itself need not be typed. These PCUIC results do not assert
+exact equality of Template erasures, which retain some inversion metadata.
+RestorationTests checks parameter order, capture avoidance, retained caches,
+zeta uniformity, marker-containing substitutions, and case reduction with a field
+let and markers in both parameters and constructor arguments. Propagating the
+typed-representative invariant through later symbolic openings, a well-founded
+opening measure, and SProp source normalization remain obligations.
 
 `TemplateNestedPositivityOpeningTermination.v` splits inspection accessibility
 exactly into two obligations. Between openings, the existing source-descent

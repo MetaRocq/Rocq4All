@@ -4,9 +4,9 @@
     witness. The final conversion test uses the theorem's actual typing inputs. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICNestedPositivityTests PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
-From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationSubstitution.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRestorationAccessibility PCUICNestedPositivityRestorationReduction PCUICNestedPositivityRestorationComputation PCUICPositivitySkeleton PCUICNestedPositivityMarkerRestoration PCUICNestedPositivityRestorationSubstitution.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -96,3 +96,49 @@ Example restoration_marker_beta_simulation {cf:checker_flags}(Σ:global_env_ext)
  (annotation_skeleton next=annotation_skeleton(nested_restore_marker restoration_marker restoration_owner []
    (subst0[restoration_inserted_marker]restoration_cache_body))).
 Proof. apply nested_restored_beta_step. Qed.
+
+(** A constructor field definition aliases its preceding assumption. Both the
+    match parameter and field argument contain the restored marker; branch
+    caches also contain substituted variables. These are algebraic fixtures. *)
+Definition restoration_iota_fields : context :=
+ [vdef restoration_name Sort.type0 (tRel 0) (tRel 1);
+  vass restoration_name Sort.type0 (tRel 0)].
+Definition restoration_iota_ctor := nested_test_ctor restoration_iota_fields.
+Definition restoration_iota_body := nested_test_body nested_test_params [restoration_iota_ctor].
+Definition restoration_iota_block := nested_test_block nested_test_params restoration_iota_body.
+Definition restoration_iota_predicate : predicate term :=
+ {|puinst:=[];psort:=Sort.type0;pparams:=[restoration_inserted_marker];
+   pindices:=[];pcontext:=[];preturn:=tSort Sort.type0|}.
+Definition restoration_iota_branch : branch term :=
+ {|bcontext:=restoration_iota_fields;bbody:=restoration_cache_body|}.
+Example restoration_iota_field_let_equation:
+ annotation_skeleton(nested_restore_marker restoration_marker restoration_owner [tRel 0]
+   (positivity_iota_red restoration_owner restoration_iota_block restoration_iota_ctor 1
+     restoration_iota_predicate [restoration_inserted_marker;restoration_inserted_marker]
+     restoration_iota_branch))=
+ annotation_skeleton(positivity_iota_red restoration_owner restoration_iota_block restoration_iota_ctor 1
+   (nested_restored_predicate restoration_marker restoration_owner [tRel 0] restoration_iota_predicate)
+   (map(nested_restore_marker restoration_marker restoration_owner [tRel 0])
+     [restoration_inserted_marker;restoration_inserted_marker])
+   (nested_restored_branch restoration_marker restoration_owner [tRel 0] restoration_iota_branch)).
+Proof. apply nested_restored_iota;reflexivity. Qed.
+Example restoration_iota_field_let_computes:
+ annotation_skeleton(nested_restore_marker restoration_marker restoration_owner [tRel 0]
+   (positivity_iota_red restoration_owner restoration_iota_block restoration_iota_ctor 1
+     restoration_iota_predicate [restoration_inserted_marker;restoration_inserted_marker]
+     restoration_iota_branch))=
+ annotation_skeleton(tApp restoration_name Sort.type0 Sort.type0 (tSort Sort.type0)(tSort Sort.type0)
+   (tInd restoration_owner [] [tRel 0])(tInd restoration_owner [] [tRel 0])).
+Proof. apply eqb_eq;vm_compute;reflexivity. Qed.
+
+Definition restoration_inner_marker:=mkInd (MPfile [],"restoration_inner_marker"%bs)0.
+Definition restoration_inner_owner:=mkInd (MPfile [],"restoration_inner_owner"%bs)0.
+Example restoration_stack_parameters_contain_older_marker:
+ nested_restore_markers
+  [{|restoration_marker_head:=restoration_marker;restoration_owner_head:=restoration_owner;
+     restoration_omitted_parameters:=[tRel 0]|};
+   {|restoration_marker_head:=restoration_inner_marker;restoration_owner_head:=restoration_inner_owner;
+     restoration_omitted_parameters:=[restoration_inserted_marker]|}]
+  (tInd restoration_inner_marker [] [])=
+ tInd restoration_inner_owner [] [tInd restoration_owner [] [tRel 0]].
+Proof. reflexivity. Qed.
