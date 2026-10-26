@@ -354,6 +354,12 @@ returned candidate and obtains Prop-mode normalization for its typed restoration
 including universe instantiation and typed actual substitution in caller contexts.
 `PCUICNestedPositivityRestorationUniverses.v` proves that restoration commutes
 with universe instantiation, with the omitted parameters instantiated too.
+`PCUICNestedPositivityRestorationSubstitution.v` also proves commutation with
+lifting and substitutions whose values exclude the fresh marker. It identifies
+instantiated formal prefixes with the selected actual parameters, including
+parameter lets. The typed-substitution evidence itself establishes the required
+freshness and parameter count, so `nested_actual_restored_field_accessible` proves
+normalization of the restoration that directly inserts those actual parameters.
 This gives representatives for symbolic fields. Simulation of subsequent symbolic
 steps/openings through those representatives and a well-founded opening measure
 remain obligations. RestorationTests checks parameter order, capture avoidance,
