@@ -1315,7 +1315,8 @@ Definition neutral_case_goal (i : head_input (Σ := Σ) (declarations := declara
 Record untyped_neutral_top_obligations := {
   top_ind : forall i H ind ui args, i.(hi_t) = tInd ind ui args -> neutral_case_goal i H;
   top_construct : forall i H ind k ui args, i.(hi_t) = tConstruct ind k ui args -> neutral_case_goal i H;
-  top_cofix : forall i H mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args -> neutral_case_goal i H }.
+  top_cofix : forall i H mfix idx args, i.(hi_t) = mkApps (tCoFix mfix idx) args -> neutral_case_goal i H;
+  top_prim : forall i H p, i.(hi_t) = tPrim p -> neutral_case_goal i H }.
 
 Lemma neutral_case_complete (shapes : untyped_neutral_shape_obligations)
   (tops : untyped_neutral_top_obligations) i H : neutral_case_goal i H.
@@ -1328,7 +1329,7 @@ Proof.
   2: exact (tops.(top_ind) i H _ _ _ et plain convH sortedH normalH notProd nonrecord).
   2: exact (tops.(top_construct) i H _ _ _ _ et plain convH sortedH normalH notProd nonrecord).
   2: exact (tops.(top_cofix) i H _ _ [] et plain convH sortedH normalH notProd nonrecord).
-  2: { exfalso. pose proof (left := i.(hi_left)). rewrite et in left. exact (typing_tPrim_absurd left). }
+  2: exact (tops.(top_prim) i H _ et plain convH sortedH normalH notProd nonrecord).
   2: exact (tops.(top_cofix) i H _ _ _ et plain convH sortedH normalH notProd nonrecord).
   subst t. rename normalT into neutralT.
   pose proof (left := i.(hi_left)). pose proof (right := i.(hi_right)).
