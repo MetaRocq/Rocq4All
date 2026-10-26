@@ -532,10 +532,27 @@ instantiated formal prefixes with the selected actual parameters, including
 parameter lets. The typed-substitution evidence itself establishes the required
 freshness and parameter count, so `nested_actual_restored_field_accessible` proves
 normalization of the restoration that directly inserts those actual parameters.
-This gives representatives for symbolic fields. Simulation of subsequent symbolic
-steps/openings through those representatives and a well-founded opening measure
-remain obligations. RestorationTests checks parameter order, capture avoidance,
-retained caches and a uniformity witness that uses a zeta step.
+`PCUICNestedPositivityRestorationComputation.v` removes the marker-free-value
+restriction at the level of computational skeletons. It proves substitution
+commutation even when inserted values contain markers, while retaining caches in
+the restored terms. It simulates beta, zeta, constant unfolding, constructor
+projection, fix/cofix unfolding, selected recursive-argument reduction and the
+application/case/projection congruences. The step and chain theorems explicitly
+exclude constructor-case contraction (`iota`), whose declaration-derived branch
+context still requires a restoration argument.
+
+`PCUICNestedPositivitySourceAnnotations.v` proves hereditary PCUIC source
+accessibility invariant under equal computational skeletons and arbitrary local
+contexts. RestorationNormalization uses this to transfer source accessibility
+through unrestricted restored substitutions and the simulated reduction chains,
+starting from a typed representative under the existing Prop-mode assumptions.
+The symbolic endpoint itself need not be typed. This does not assert exact equality
+of the terms' Template erasures,
+which retain some inversion metadata. RestorationTests checks parameter order,
+capture avoidance, retained caches, zeta uniformity, and inserted markers whose
+caches differ even though their computational skeletons agree. Completing iota
+simulation, propagating normalization through subsequent symbolic openings and a
+well-founded opening measure remain obligations.
 
 `TemplateNestedPositivityOpeningTermination.v` splits inspection accessibility
 exactly into two obligations. Between openings, the existing source-descent
