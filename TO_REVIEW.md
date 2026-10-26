@@ -97,6 +97,36 @@ or replace the tested term. Further examples cover nested products, use of the
 reduct as another binder's domain, validity of the substituted context, and
 rejection of universe lowering and insufficient product annotations.
 
+`PCUICUpperBoundConversion.v` adds a declarative beta-conversion relation for
+this fragment. It compares actual sort nodes by `eq_sort`, while product,
+lambda and application congruence permit different recorded universe bounds.
+Binder relevance is preserved. The relation has reflexivity, symmetry,
+transitivity, congruence and beta; it does not yet include eta or proof
+irrelevance. Typed endpoint wrappers validate each term independently, so
+ignoring a bound in comparison does not waive its typing obligation.
+Type conversion permits different endpoint sorting bounds; a common upper
+bound can also be used to give both types the same sort.
+
+Conversion is preserved by arbitrary parallel substitution. For well-typed
+source syntax, pointwise convertible substitutions give convertible results,
+including dependent annotations. The typed two-substitution theorem retains
+both endpoint typings and conversion of their resulting types. Application
+argument congruence handles the genuinely dependent case `f u : B[u]` versus
+`f v : B[v]`. A regression uses `f : forall X : Type2, X`, with a beta redex and
+its reduct as the two arguments, and proves that the resulting types differ
+syntactically but are convertible. These are conversion theorems about the
+existing upper-bound typing judgment, not a new conversion rule for typing.
+
+`PCUICUpperBoundComparison.v` supplies a total structural acceptance shortcut.
+It ignores stored bounds and binder names, compares relevance and actual sort
+nodes, and is proved sound for the new conversion relation. It succeeds on
+identical terms typed in the fragment. A false result is **inconclusive**, not
+rejection: the beta-redex/reduct regression both fails the shortcut and has a
+conversion proof. A further regression accepts structurally equal products
+with an invalid bound but proves the invalid endpoint untypable. Thus callers
+must establish endpoint typing before treating a shortcut success as typed
+conversion. This is not a reducing conversion checker or a typing algorithm.
+
 The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
 experiment**, documenting why exact-typing endpoints cannot support cumulative
 substitution. Its counterexample remains true of that old judgment; it does
@@ -105,22 +135,25 @@ not apply to `upper_typing`. The earlier comparator and certificate-based
 to decide this replacement judgment. Likewise, the old principal-inference and
 conservativity theorems do not automatically transfer to the replacement.
 
-All 63 regression examples pass in the targeted dependency build. All thirteen
-new files are included in the PCUIC project; build coverage accounts for 478
-sources. A full checkout build was not run. Ten new audits, including cumulative
-substitution, root beta preservation, validity, and the literal regression link,
-add no global axiom names beyond the existing baseline. The earlier audits of
-the exact-typing layers remain unchanged. No admits or new axioms were added.
+All 81 regression examples pass in the targeted dependency build. All sixteen
+new files are included in the PCUIC project; build coverage accounts for 481
+sources. A full checkout build was not run. Twelve new conversion/comparison
+audits add no global axiom names beyond the existing baseline. Earlier audits
+of the upper-bound typing and exact-typing layers remain unchanged. No admits
+or new axioms were added.
 
-This fixes the annotation/substitution counterexample in the replacement
-fragment. It does not yet restore cumulativity in the production checker.
-`upper_typing` currently has universe promotion, but no general conversion rule
-or general function subtyping, and does not handle lets, globals, inductives,
-recursive definitions or quotients. Root beta preservation is not a theorem of
-subject reduction for every contextual reduction. Full conversion, normalization
-and its certificates, the remaining constructors, and raw inference/checking
-still need integration. The production comparator, `cumulSpec0`, typing rules,
-checker and quotient rules remain unchanged.
+The annotation/substitution counterexample is fixed in the replacement
+fragment, but production cumulativity remains unfinished. `upper_typing` still
+has no general conversion rule or general function subtyping; adding the raw
+conversion relation has not changed its derivations. The next proof boundary
+is constructor injectivity and sort separation for the new conversion relation,
+followed by conversion-enabled typing, context conversion and preservation.
+The old exact-annotation injectivity assumptions cannot simply be reused.
+Root beta preservation is not full contextual subject reduction. Normalization,
+its certificates, reducing comparison, raw inference/checking, lets, globals,
+inductives, recursive definitions and quotients remain to be integrated. The
+production comparator, `cumulSpec0`, typing rules, checker and quotient rules
+remain unchanged.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 

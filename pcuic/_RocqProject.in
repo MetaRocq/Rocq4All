@@ -127,6 +127,9 @@ theories/Conversion/PCUICCumulativeCoreSubstitution.v
 theories/Conversion/PCUICCumulativeCoreTests.v
 theories/Conversion/PCUICUpperBoundTyping.v
 theories/Conversion/PCUICUpperBoundTypingTests.v
+theories/Conversion/PCUICUpperBoundConversion.v
+theories/Conversion/PCUICUpperBoundComparison.v
+theories/Conversion/PCUICUpperBoundConversionTests.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
 theories/Conversion/PCUICProjectionRetyping.v
