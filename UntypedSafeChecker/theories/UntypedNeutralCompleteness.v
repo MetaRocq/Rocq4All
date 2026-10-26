@@ -577,8 +577,7 @@ Qed.
 
 Definition template_plain_shape (y : T.term) : bool :=
   match y with
-  | T.tCast _ _ _ | T.tLetIn _ _ _ _ | T.tEvar _ _ | T.tVar _
-  | T.tInt _ | T.tFloat _ | T.tString _ | T.tArray _ _ _ _ => false
+  | T.tCast _ _ _ | T.tLetIn _ _ _ _ | T.tEvar _ _ | T.tVar _ => false
   | _ => true
   end.
 
@@ -592,7 +591,7 @@ Lemma whnf_trans_plain Γ Y TY (typed : typing Σ Γ Y TY) :
   C.whnf Σ Γ Y -> template_plain_shape (trans Y) = true.
 Proof.
   intro normal. unfold C.whnf in normal. depelim normal; try reflexivity.
-  all: try (exfalso; exact (typing_tPrim_absurd typed)).
+  all: try (match goal with |- context [trans (tPrim ?q)] => destruct q as [? []]; reflexivity end).
   all: try solve [cbn [trans]; apply template_mkApps_plain; reflexivity].
   all: try solve [rewrite trans_mkApps; apply template_mkApps_plain; reflexivity].
   unfold C.whne in normal. depelim normal; try reflexivity.
@@ -790,7 +789,7 @@ Proof.
     destruct bargs as [|b bs]; [cbn in len; discriminate len|];
     rewrite <- splitY, trans_mkApps in eY; cbn [map] in eY;
     destruct (template_mkApps_cons_app (trans W) (trans b.(aa_arg)) (map (fun a => trans a.(aa_arg)) bs))
-      as (f & ys & e'); rewrite e' in eY; discriminate eY).
+      as (f' & ys' & e'); rewrite e' in eY; discriminate eY).
   match type of eY with _ = T.tApp ?h ?l => rename h into g; rename l into ys end.
   destruct (template_global_head g) eqn:globalG.
   - rewrite (global_heads_right_global _ _ (ordinary_head_global _ shape) globalG).
@@ -1024,7 +1023,8 @@ Proof.
       (ComputationalSoundness.typing_types_comparison wfΣ atInd typed sortedI)) as (? & ? & ? & ? & shape & _).
     discriminate shape.
   - right. exists mfix, idx, []. reflexivity.
-  - exfalso. exact (typing_tPrim_absurd typed).
+  - exfalso. destruct (annotated_typing_boundary (wfΣ := wfΣ) typed) as [r sortedR].
+    exact (prim_not_at_product wfΣ hNorm hInj _ _ _ _ _ _ _ _ sortedR typed).
   - right. exists mfix, idx, args. reflexivity.
 Qed.
 
