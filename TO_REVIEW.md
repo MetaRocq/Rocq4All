@@ -256,6 +256,44 @@ show why a successful reader answer cannot replace checking: it accepts both
 an insufficient product bound and an application whose function is a sort,
 while the bidirectional or declarative rules reject them.
 
+`PCUICUpperBoundEvaluation.v` adds executable contextual beta reduction and
+bounded normalization over the supported syntax. Root beta takes priority;
+otherwise the reducer visits all supported bodies and annotations, exposing
+application functions before their arguments. A successful normalization
+returns a supported term with no remaining contextual beta step, preserves
+its original assigned type in a valid context, and is stable and unique as
+the budget increases. Unsupported endpoints and exhausted budgets return
+`None`; neither outcome rejects typing or conversion. A separate theorem
+proves eventual success for a typed input supplied with accessibility for the
+reduction relation. That theorem consumes strong normalization of the input;
+it does not establish strong normalization of all typed terms. The reducing
+conversion/subtyping acceptance functions normalize both operands and apply
+the proved structural shortcuts. Success is sound and budget-monotone; false
+is inconclusive, including when a raw looping term is compared with itself.
+
+`PCUICUpperBoundChecker.v` implements the bidirectional validation by
+structural recursion over annotated terms. It checks universe well-formedness,
+relevance, domains, codomains, bodies, functions and arguments. Each comparison
+has its own beta-step budget. Explicit conditionals check annotations before
+their consumers; a failed recursive inference never supplies a type to a
+comparison. Successful inference returns the annotation-determined principal
+type and entails both bidirectional and declarative typing. `upper_check_at`
+first validates the expected type at a supplied universe bound, then checks
+the subject; success entails both typings. Context validity is still a caller
+responsibility. Successful inference and checking remain successful with any
+larger comparison budget. This is a sound, terminating bounded validator, not
+a decision procedure: `None`/false includes insufficient comparison budgets,
+and completeness of normalization-based comparison is not yet proved.
+
+Forty-two new regressions cover alias exposure, dependent annotations,
+root-beta priority, capture avoidance, higher-order function subsumption,
+original counterexample preservation, universe flags, invalid annotations and
+expected types, and unsupported syntax. A self-reproducing raw beta redex never
+reports normality at any budget, while discarding it in a root beta step can
+succeed. A well-typed alias application fails with a smaller comparison budget
+and succeeds with a larger one, explicitly demonstrating why failure cannot
+be interpreted as a negative typing decision.
+
 The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
 experiment**, documenting why exact-typing endpoints cannot support cumulative
 substitution. Its counterexample remains true of that old judgment; it does
@@ -264,8 +302,8 @@ not apply to `upper_typing`. The earlier comparator and certificate-based
 to decide this replacement judgment. Likewise, the old principal-inference and
 conservativity theorems do not automatically transfer to the replacement.
 
-All 156 regression examples pass in the targeted dependency build. All twenty-nine
-new files are included in the PCUIC project; build coverage accounts for 494
+All 198 regression examples pass in the targeted dependency build. All thirty-three
+new files are included in the PCUIC project; build coverage accounts for 498
 sources. A full checkout build was not run. Eighteen audits cover model
 confluence, the reflection/injectivity bridge, conversion-enabled substitution,
 beta preservation, validity, typed conversion, and regressions. Sixteen further
@@ -274,7 +312,9 @@ context declarations, and the dependent regressions. Twenty additional audits
 cover cumulative subtyping, the strengthened typing and preservation results,
 narrowing, structural acceptance and the higher-order regressions. Eighteen
 further audits cover principality, bidirectional soundness/completeness and
-the new regressions. Their only global assumption names are the existing primitive carrier types
+the new regressions. Twenty-four additional audits cover bounded evaluation,
+its conditional accessibility theorem, executable validation, budget
+monotonicity and the new regressions. Their only global assumption names are the existing primitive carrier types
 `PrimFloat.float`, `PrimInt63.int`, and `PrimString.string`. No normalization or
 injectivity hypotheses, admits, or new axioms were added.
 
@@ -283,9 +323,10 @@ in the replacement fragment, but production cumulativity remains unfinished.
 Product cumulativity, context narrowing and contextual subject reduction now
 cover the replacement fragment, not the remaining PCUIC constructors.
 Confluence and preservation do not establish normalization or a total
-conversion algorithm. Normalization and its certificates, reducing comparison,
-executable inference/checking, lets, globals, inductives, recursive definitions and
-quotients remain to be integrated. The production comparator, `cumulSpec0`,
+conversion algorithm. Strong normalization of all well-typed inputs,
+completeness of reducing comparison, an unbounded checker, context validation,
+lets, globals, inductives, recursive definitions and quotients remain to be
+integrated. The production comparator, `cumulSpec0`,
 typing rules, checker and quotient rules remain unchanged.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
