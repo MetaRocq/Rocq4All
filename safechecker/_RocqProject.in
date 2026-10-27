@@ -337,3 +337,4 @@ theories/TemplateNestedPositivityPrefixReflection.v
 theories/TemplateNestedPositivityOpeningProvenance.v
 theories/PCUICNestedPositivityParameterDescent.v
 theories/PCUICNestedPositivityProofCertificateTests.v
+theories/PCUICConstantTrueGuardRefutationTests.v
