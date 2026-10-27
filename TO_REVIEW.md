@@ -345,8 +345,8 @@ such as `prod@{w,w} nat nat`, must be identified with the quoted
 applied `tInd`/`tConstruct` (always the case in this syntax) the instance at
 an irrelevant position is ignored, since the parameter arguments determine
 the sort. Template occurrences that Rocq lowers to `Prop` (all
-parameters propositions) are rejected by the quoter for now (see below);
-specialised copies of the block at `Prop` are open.
+parameters carrying the conclusion quality are propositions) are quoted as
+occurrences of a specialised copy of the block at `Prop` (see below).
 
 Soundness argument. An irrelevant level must be determined by the
 parameters, so it may occur only in the parameter context, the index
@@ -458,12 +458,21 @@ Open:
   cumulative fragment (they are checked bounds there).
 - `nfCase`/`nfProj` instances are still compared pointwise; once cases enter
   the cumulative fragment their instance should be erased like the block's.
-- `Prop` lowering: specialised copies of a template block at `Prop` (instead
-  of rejecting the occurrence).
+- `SProp` lowering: not produced by Rocq 9.1 (a template parameter cannot be
+  instantiated by an `SProp` type: `fun P : SProp => prod P P` is a universe
+  inconsistency), so the quoter keeps a clear error for it.
 - The importer direction (Template -> Rocq unquoting) erases the instances of
-  template inductives (`denoter.ml`, `unquote_inductive_instance`), so a quoted
-  term reads back to the original; this adaptation is a remark, not a proved
+  template inductives and maps a copy `<label>@Prop...` back to the original
+  block (`denoter.ml`, `unquote_inductive_instance`; `constr_denoter.ml`,
+  `unquote_inductive_kn`), so a quoted term reads back to the original; this
+  adaptation (original term = translated term with the template instances
+  erased and the copies renamed to their originals) is a remark, not a proved
   statement.
+- The copies at `Prop` are a quoter-side construction: nothing on the
+  Template side relates a copy to its original (no statement that the copy is
+  the original's instance at `Prop`), and conversion does not identify
+  `prod@Prop A B` with `prod A B` (Rocq never needs it: an occurrence's
+  lowering is determined by its parameter sorts).
 - Levels used inside constructor arguments are made `Invariant` (e.g. `nest`
   above). This is conservative: a nested occurrence `wrap@{u} A` is itself
   irrelevant in `u`, so a finer analysis could keep such levels `Irrelevant`.
@@ -501,16 +510,63 @@ for a template block:
   gets `[Set; Set]`; in `fun A : Type@{u} => list (list A)` the inner `list`
   gets `[u]` and the outer `[max(Set, u)]`. The default levels are added to
   the quoted universe set.
-- `Prop` lowering: when the block's conclusion is not `Prop` but
-  `template_subst_sort` gives `Prop`/`SProp` at an occurrence (`prod True True`,
-  `mkw True I`), the quote fails with "Template inductive translation: the
-  occurrence ... has its sort lowered to Prop/SProp". Blocks concluding in
-  `Prop` (`eq`) are fine. `list True : Set` is not lowered (its sort contains
-  `Set`), nor is `prod nat True`.
+- `Prop` lowering, by specialised copies (`Quoter.template_copy`): when the
+  block's conclusion is not `Prop` but `template_subst_sort` gives `Prop` at an
+  occurrence (`prod True True`, `mkw True I`), the occurrence (`tInd`,
+  `tConstruct`, the `tCase` inductive and `puinst`, and a `tProj` whose
+  argument's type is lowered) refers to a copy of the whole mutual block,
+  emitted once per quoted environment (memoised on the block and the
+  quality assignment) right after the original block. The copy:
+  - is named `<label>@Prop` (its bodies `<typename>@Prop`, constructor names
+    unchanged), or `<label>@Prop_<code>` when only some template qualities are
+    lowered (`code` = `P`/`T` per quality). `@` cannot occur in a Rocq
+    identifier, so the name cannot clash with a user name; Template kernames
+    are strings and the direct checker accepts it;
+  - substitutes the template qualities (`Prop` for those Rocq lowers, `Type`
+    for the others) in the parameters, arities, sorts, relevances, constructor
+    and projection types, so the lowered parameters become `Prop` and the
+    conclusion sort `Prop`; its own recursive occurrences point to the copy;
+  - keeps polymorphic the template levels that still occur, renumbered, with
+    `Irrelevant` variance (`Invariant` under the same constructor-argument
+    rule as above), and is `Monomorphic_ctx` without variance when none
+    remains; occurrences get the computed instance restricted to these levels;
+  - is type-checked by the Rocq kernel (`IndTyping.typecheck_inductive` on the
+    copy as a mutual inductive entry), which also computes its eliminations
+    (`mind_squashed`, quoted as `ind_kelim`). The quoter fails if the copy has
+    fewer eliminations than the original block, since Rocq eliminates a
+    lowered occurrence as the original (for `prod True True`, into `Type`). This
+    cannot happen for Rocq template blocks: a block lowerable to `Prop` has at
+    most one constructor, whose arguments are all in lowered parameter sorts,
+    so the copy has singleton elimination (`IntoAny`).
+  Example: `prod True True` quotes as `tApp (tInd prod@Prop []) [True; True]`
+  with `prod@Prop` (in `Corelib.Init.Datatypes`) having parameters
+  `A B : tSort sProp`, one body `prod@Prop : Prop` with constructor `pair`,
+  `ind_kelim := IntoAny`, `Monomorphic_ctx`, `ind_variance := None`; for
+  `#[universes(template)] Inductive tm2 (A B : Type) : Type := mkt2 : A -> tm2 A B`
+  (`B` does not reach the conclusion sort, so `tm2 True nat : Prop`),
+  `tm2 True nat` uses `tm2@Prop` with `A : tSort sProp`, `B : tSort (sType (lvar 0))`,
+  `Polymorphic_ctx [nAnon]`, `Some [Irrelevant]` and instance `[Set]`.
+  Blocks concluding in `Prop` (`eq`) are not copied. `list True : Set` is not
+  lowered (its sort contains `Set`), nor is `prod nat True`. `SProp` lowering
+  does not occur in Rocq 9.1 and is an error.
 - Tests: `safechecker/theories/TemplateQuoteTemplateTests.v` (variances and
   `template_variance_okb`, instances including two different instances of
-  `wrap` in one body and a case, the `Prop` rejection, and the direct checker
-  accepting the quoted `wrap`, `nest`, `both`).
+  `wrap` in one body and a case, the direct checker accepting the quoted
+  `wrap`, `nest`, `both`; the copies at `Prop`: `prod True True`, `mkw True I`,
+  the partial copy `tm2@Prop`, the shape of `prod@Prop` (parameters, sort,
+  universes, variance, `template_variance_okb`, `ind_kelim`, position after
+  `prod`), a term mixing `prod nat nat` and `prod True True` with the copy
+  emitted once, matches on lowered occurrences into `Prop` and into `Set`, the
+  read-back by unquoting, and the absence of `SProp` lowering) and
+  `safechecker/theories/TemplateQuoteTemplatePropTests.v` (the direct checker
+  accepting `wrap@Prop`, `prod@Prop`, `tm2@Prop` and the matches `unwrap_true`
+  (into `Prop`), `wrap_true_nat` (into `Set`), `fst_true`).
+  Quoted Rocq `Prop` is checked in the checker's `Prop` flavour
+  (`direct_global_declaration false`, `direct_inductive false`: `wf_sort sProp`
+  holds exactly when `use_sprop = false`). `quot_step`
+  (`TemplateDirectQuotTests.v`) now also steps a two-constructor match on a
+  non-boolean scrutinee (e.g. a list) whose value computes to a constructor;
+  `prod@Prop` needed it.
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
