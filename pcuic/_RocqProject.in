@@ -92,7 +92,7 @@ theories/Conversion/PCUICNormalCumulativity.v
 theories/Conversion/PCUICNormalCumulativityTests.v
 theories/Conversion/PCUICNormalVariance.v
 theories/Conversion/PCUICTemplateVariance.v
-theories/Conversion/PCUICNormalVariance.v
+theories/Conversion/PCUICTemplateVarianceTests.v
 theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
