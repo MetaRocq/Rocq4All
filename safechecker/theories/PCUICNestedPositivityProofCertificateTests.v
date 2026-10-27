@@ -15,14 +15,15 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICPositivityReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateDirectPositivity.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivity PartialFixpoint.
+From Partial Require Import Util Partial PFix.
 
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Module NestedSPropCycle.
 #[local] Existing Instance sprop_checker_flags.
-#[local] Instance loop_guard : GuardChecker := {|guard:=fun _ _ _ _=>True|}.
+#[local] Instance loop_guard : GuardChecker := {|PCUICGuard.guard:=fun _ _ _ _=>True|}.
 #[local] Instance loop_guard_correct : GuardCheckerCorrect.
 Proof. constructor;constructor;intros;exact I. Qed.
 Definition cycle_name : aname := {|binder_name:=nAnon;binder_relevance:=Relevant|}.
@@ -51,7 +52,7 @@ Definition cycle_env : global_env_ext := empty_ext
 Definition loop_type := tProd cycle_name sProp sSProp cycle_B cycle_U.
 Definition loop_body := tLambda cycle_name sProp sSProp cycle_B cycle_U
  (tApp cycle_name sProp sSProp cycle_B cycle_U (tRel 1)(tRel 0)).
-Definition loop_def : def sort term := {|dname:=cycle_irrelevant_name;dtype:=loop_type;dsort:=sSProp;dbody:=loop_body;rarg:=0|}.
+Definition loop_def : BasicAst.def sort term := {|dname:=cycle_irrelevant_name;dtype:=loop_type;dsort:=sSProp;dbody:=loop_body;rarg:=0|}.
 Definition loop_fix := tFix [loop_def] 0.
 Definition loop_term := tApp cycle_name sProp sSProp cycle_B cycle_U loop_fix cycle_value.
 Definition loop_unfolded := tApp cycle_name sProp sSProp cycle_B cycle_U
@@ -174,11 +175,11 @@ Theorem loop_normalized : C.deep_normal cycle_env [] loop_term(nfProof loop_P_no
  cycle_U loop_P_normal sSProp.
 Proof. apply C.dn_normal_proof;[exact loop_typed|exact loop_P_normalized]. Qed.
 
-Lemma loop_raw_fix_step :
- direct_positivity_reduct [] (trans loop_term)=Some(trans loop_unfolded).
+Lemma loop_raw_fix_step declarations :
+ direct_positivity_reduct declarations (trans loop_term)=Some(trans loop_unfolded).
 Proof. reflexivity. Qed.
-Lemma loop_raw_beta_step :
- direct_positivity_reduct [] (trans loop_unfolded)=Some(trans loop_term).
+Lemma loop_raw_beta_step declarations :
+ direct_positivity_reduct declarations (trans loop_unfolded)=Some(trans loop_term).
 Proof. reflexivity. Qed.
 
 (** A term-normal certificate and the guard transport laws alone do not imply
@@ -188,5 +189,41 @@ Theorem proof_certificate_without_accessibility :
  (C.deep_normal cycle_env [] loop_term(nfProof loop_P_normal)cycle_U loop_P_normal sSProp *
  (~Acc(fun next source=>∥positivity_step cycle_env [] source next∥)loop_term)).
 Proof. exact(loop_typed,(loop_normalized,loop_inaccessible _ _)). Qed.
+
+(** The concrete partial uniformity worker has no result on this input,
+    including [false]. This is stronger than failure to prove accessibility. *)
+Section UniformCycle.
+Context (declarations:Ast.Env.global_declarations)(kn:kername)(u:Instance.t)(arities:list nat).
+Let worker:=nested_template_body declarations kn u arities.
+Definition uniform_cycle_request q : Prop :=
+ q=nt_uniform [trans loop_term] [Ast.tRel 0] \/
+ q=nt_uniform [trans loop_unfolded] [Ast.tRel 0].
+Lemma uniform_cycle_invariant :
+ funind worker uniform_cycle_request (fun q (_:nested_template_response q)=>False).
+Proof.
+ intros q [same | same]; subst q.
+ - change(uniform_cycle_request(nt_uniform [trans loop_unfolded] [Ast.tRel 0]) /\
+     (forall result:bool,False->False)).
+   split;[right;reflexivity|intros result impossible;exact impossible].
+ - change(uniform_cycle_request(nt_uniform [trans loop_term] [Ast.tRel 0]) /\
+     (forall result:bool,False->False)).
+   split;[left;reflexivity|intros result impossible;exact impossible].
+Qed.
+Theorem uniform_cycle_no_result result :
+ ~graph worker (nt_uniform [trans loop_term] [Ast.tRel 0]) result.
+Proof.
+ intro execution.
+ exact(funind_graph worker uniform_cycle_request
+   (fun q (_:nested_template_response q)=>False) _ _
+   uniform_cycle_invariant (or_introl eq_refl) execution).
+Qed.
+Theorem uniform_cycle_undefined :
+ ~defined(template_nested_positivity declarations kn u arities
+   (nt_uniform [trans loop_term] [Ast.tRel 0])).
+Proof.
+ intro execution. eapply uniform_cycle_no_result.
+ exact(computational_pfix_graph _ _ execution).
+Qed.
+End UniformCycle.
 
 End NestedSPropCycle.
