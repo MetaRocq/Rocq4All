@@ -395,6 +395,15 @@ the argument sorts and `prod@{w,w} nat nat` is not exactly typable unless
 identification arises only in the cumulative world, where it lives on the
 normal-form order.
 
+Ruling (2026-10-27): the exact rules stay pointwise. Making `cumul_Ind`/
+`cumul_Construct` skip irrelevant positions would falsify the open
+statements as stated: `Property1` (`dtca_Ind` concludes equal instances;
+`Inductive P@{i} : Set := mk` with `i` Irrelevant gives convertible
+`P@{a}`, `P@{b}` at `Set`) and `Property2` (convertible neutrals with
+syntactically equal normal forms). When inductives enter the cumulative
+fragment, the variance-aware comparison goes into that fragment's own
+conversion relation, leaving the exact layer and its assumptions unchanged.
+
 Open:
 - `ind_variance` is checked nowhere (the comment in `EnvironmentTyping.v`,
   "A constructor type respects the given variance", has no definition behind
