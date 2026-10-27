@@ -27,91 +27,49 @@ Set Default Goal Selector "!".
     [proj_type].  A constructor's own type [cstr_type] and [cstr_arity] are
     derived data that re-state the parameters, so they are not inspected.
 
-    The existing comment at [EnvironmentTyping.v] ("A constructor type
-    respects the given variance") has no definition behind it: [ind_variance]
-    was not checked anywhere, so this condition does not follow from an
-    existing one.  It is stated here, over PCUIC terms, and is not (yet) a
-    field of [on_inductive]: [EnvironmentTyping] is a functor over an abstract
-    term signature, and the kernel checker would have to decide it.  That
-    integration is recorded in TO_REVIEW.md. *)
-
-Section IrrelevantFree.
-  Context (irr : nat -> bool).
-
-  Definition irr_level (l : Level.t) :=
-    match l with
-    | Level.lvar n => irr n
-    | _ => false
-    end.
-
-  Definition irr_free_universe (u : Universe.t) :=
-    LevelExprSet.for_all (fun e => negb (irr_level (LevelExpr.get_level e))) u.
-
-  Definition irr_free_sort (s : sort) :=
-    match s with
-    | sType u => irr_free_universe u
-    | _ => true
-    end.
-
-  Definition irr_free_instance (u : Instance.t) := forallb irr_free_universe u.
-
-  (** No irrelevant level in a sort node or a universe instance; binder
-      annotation sorts are not inspected.  Primitive values are checked
-      conservatively: they carry no binder annotation. *)
-  Fixpoint irr_free (t : term) : bool :=
-    match t with
-    | tSort s => irr_free_sort s
-    | tInd _ u args | tConstruct _ _ u args =>
-        irr_free_instance u && forallb irr_free args
-    | tConst _ u => irr_free_instance u
-    | tEvar _ args => forallb irr_free args
-    | tProd _ _ _ A B => irr_free A && irr_free B
-    | tLambda _ _ _ A B t => irr_free A && irr_free B && irr_free t
-    | tApp _ _ _ A B f u => irr_free A && irr_free B && irr_free f && irr_free u
-    | tLetIn _ _ b ty u T => irr_free b && irr_free ty && irr_free u && irr_free T
-    | tCase _ p c brs =>
-        irr_free_instance p.(puinst) && irr_free_sort p.(psort)
-        && forallb irr_free p.(pparams) && forallb irr_free p.(pindices)
-        && irr_free p.(preturn) && irr_free c
-        && forallb (fun br => irr_free br.(bbody)) brs
-    | tProj _ u pars _ c => irr_free_instance u && forallb irr_free pars && irr_free c
-    | tFix mfix _ | tCoFix mfix _ =>
-        forallb (fun d => irr_free d.(dtype) && irr_free d.(dbody)) mfix
-    | tPrim _ => closedu 0 t
-    | _ => true
-    end.
-
-  Definition irr_free_decl (d : context_decl) :=
-    irr_free d.(decl_type) && option_default irr_free d.(decl_body) true.
-
-  Definition irr_free_context (Γ : context) := forallb irr_free_decl Γ.
-End IrrelevantFree.
-
-Definition irrelevant_positions (v : list Variance.t) (n : nat) : bool :=
-  match nth_error v n with
-  | Some Variance.Irrelevant => true
-  | _ => false
-  end.
-
-Definition irrelevant_variance_ok_body (irr : nat -> bool) (idecl : one_inductive_body) :=
-  irr_free_context irr idecl.(ind_indices)
-  && forallb (fun c => irr_free_context irr c.(cstr_args)
-                      && forallb (irr_free irr) c.(cstr_indices)) idecl.(ind_ctors)
-  && forallb (fun p => irr_free irr p.(proj_type)) idecl.(ind_projs).
-
-(** The well-formedness condition on a block's variance declaration. *)
-Definition irrelevant_variance_ok (mdecl : mutual_inductive_body) : bool :=
-  match mdecl.(ind_variance) with
-  | None => true
-  | Some v => forallb (irrelevant_variance_ok_body (irrelevant_positions v)) mdecl.(ind_bodies)
-  end.
+    The condition, [irrelevant_variance_ok], is defined in [PCUICAst] and is
+    part of the well-formedness of inductive declarations: [on_inductive]
+    has the field [onVariance], which asks for [inductive_variance_ok], the
+    term-signature parameter of [EnvironmentTyping] that PCUIC instantiates
+    with [pcuic_inductive_variance_ok] (the variance list has one entry per
+    polymorphic level, and the condition above holds).  This file proves
+    what the condition buys on the cumulative fragment. *)
 
 (** ** Soundness
 
     Two instances that agree off the irrelevant positions instantiate a term
     satisfying the condition to the same term up to binder annotation sorts.
     On the cumulative fragment, where annotation sorts are checked bounds that
-    conversion ignores, this is [upper_conversion]. *)
+    conversion ignores, this is [upper_conversion].
+
+    [upper_conversion] also compares the stored annotation TYPES of
+    applications and abstractions, which [irr_free] (the well-formedness
+    condition, decided on Rocq syntax that has no such annotations) does not
+    read.  The theorem therefore asks for [irr_free_annotated], which reads
+    them too.  For the declared data of a well-formed block the two differ
+    only on those annotations; that the annotations, frozen at the
+    declaration's instance, need no separate condition is part of the
+    deferred variance-aware conversion of the cumulative fragment. *)
+Section Annotated.
+  Context (irr : nat -> bool).
+
+  Fixpoint irr_free_annotated (t : term) : bool :=
+    match t with
+    | tSort s => irr_free_sort irr s
+    | tInd _ u args | tConstruct _ _ u args =>
+        irr_free_instance irr u && forallb irr_free_annotated args
+    | tConst _ u => irr_free_instance irr u
+    | tEvar _ args => forallb irr_free_annotated args
+    | tProd _ _ _ A B => irr_free_annotated A && irr_free_annotated B
+    | tLambda _ _ _ A B t => irr_free_annotated A && irr_free_annotated B && irr_free_annotated t
+    | tApp _ _ _ A B f u =>
+        irr_free_annotated A && irr_free_annotated B && irr_free_annotated f && irr_free_annotated u
+    | tLetIn _ _ b ty u T =>
+        irr_free_annotated b && irr_free_annotated ty && irr_free_annotated u && irr_free_annotated T
+    | _ => closedu 0 t
+    end.
+End Annotated.
+
 Definition agree_off (irr : nat -> bool) (u u' : Instance.t) :=
   forall n, irr n = false -> nth_error u n = nth_error u' n.
 
@@ -151,10 +109,10 @@ Proof.
 Qed.
 
 Theorem irrelevant_instances_upper_conversion {Σ : global_env_ext} t :
-  upper_fragment t -> irr_free irr t ->
+  upper_fragment t -> irr_free_annotated irr t ->
   upper_conversion Σ (subst_instance u t) (subst_instance u' t).
 Proof.
-  induction 1; cbn [irr_free subst_instance subst_instance_constr]; intro h;
+  induction 1; cbn [irr_free_annotated subst_instance subst_instance_constr]; intro h;
     unfold is_true in *;
     repeat match goal with h : (_ && _) = true |- _ =>
       apply andb_true_iff in h; destruct h end.

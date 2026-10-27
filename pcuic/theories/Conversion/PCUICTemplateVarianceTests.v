@@ -17,6 +17,7 @@ Local Definition ann := mkBindAnn nAnon Relevant.
 
 Local Definition prod_name : inductive :=
   {| inductive_mind := (MPfile ["Test"%bs], "prod"%bs); inductive_ind := 0 |}.
+Local Definition prod_kn := prod_name.(inductive_mind).
 Local Definition nat_name : inductive :=
   {| inductive_mind := (MPfile ["Test"%bs], "nat"%bs); inductive_ind := 0 |}.
 
@@ -41,7 +42,7 @@ Local Definition prod_body (args : context) : one_inductive_body :=
      ind_sort := prod_sort;
      ind_type := tSort prod_sort;
      ind_type_sort := Sort.super (sType li);
-     ind_kelim := None;
+     ind_kelim := Some IntoAny;
      ind_ctors := [pair_body args];
      ind_projs := [];
      ind_relevance := Relevant |}.
@@ -60,7 +61,7 @@ Local Definition template_args : context :=
 Local Definition irrelevant2 := [Variance.Irrelevant; Variance.Irrelevant].
 
 Example prod_variance_is_well_formed :
-  irrelevant_variance_ok (prod_block irrelevant2 template_args) = true.
+  pcuic_inductive_variance_ok prod_kn (prod_block irrelevant2 template_args) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** A field storing a [Type@{i}] makes level [i] relevant: its instance can
@@ -70,19 +71,65 @@ Local Definition storing_args : context :=
   [vass ann (Sort.super (sType li)) (tSort (sType li))].
 
 Example stored_level_rejected :
-  irrelevant_variance_ok (prod_block irrelevant2 storing_args) = false.
+  pcuic_inductive_variance_ok prod_kn (prod_block irrelevant2 storing_args) = false.
 Proof. vm_compute. reflexivity. Qed.
 
 Example stored_level_accepted_when_invariant :
-  irrelevant_variance_ok
+  pcuic_inductive_variance_ok prod_kn
     (prod_block [Variance.Invariant; Variance.Irrelevant] storing_args) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** An argument whose type mentions an irrelevant level through an
     instance is rejected as well. *)
 Example level_in_instance_rejected :
-  irrelevant_variance_ok
+  pcuic_inductive_variance_ok prod_kn
     (prod_block irrelevant2 [vass ann (sType li) (tInd nat_name [li] [])]) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A variance list of the wrong length, or on a monomorphic block, is
+    rejected. *)
+Example variance_length_rejected :
+  pcuic_inductive_variance_ok prod_kn
+    (prod_block [Variance.Irrelevant] template_args) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+Example monomorphic_variance_rejected :
+  pcuic_inductive_variance_ok prod_kn
+    {| ind_finite := Finite; ind_npars := 2; ind_params := prod_params;
+       ind_bodies := [prod_body template_args]; ind_universes := Monomorphic_ctx;
+       ind_variance := Some irrelevant2 |} = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** A recursive occurrence of the block at its own abstract instance, as in
+    a template [list@{i} (A : Type@{i})] whose [cons] stores a [list@{i} A],
+    is accepted; the same inductive at another instance is not. *)
+Local Definition list_kn : kername := (MPfile ["Test"%bs], "list"%bs).
+Local Definition list_name : inductive := {| inductive_mind := list_kn; inductive_ind := 0 |}.
+Local Definition list_params : context :=
+  [vass ann (Sort.super (sType li)) (tSort (sType li))].
+Local Definition list_block (tail_instance : Instance.t) : mutual_inductive_body :=
+  {| ind_finite := Finite;
+     ind_npars := 1;
+     ind_params := list_params;
+     ind_bodies := [
+       {| ind_name := "list"%bs; ind_indices := []; ind_sort := sType li;
+          ind_type := tSort (sType li); ind_type_sort := Sort.super (sType li);
+          ind_kelim := Some IntoAny;
+          ind_ctors := [
+            {| cstr_name := "cons"%bs;
+               cstr_args := [vass ann (sType li) (tInd list_name tail_instance [tRel 1]);
+                             vass ann (sType li) (tRel 0)];
+               cstr_indices := []; cstr_type := tSort (sType li); cstr_arity := 2 |}];
+          ind_projs := []; ind_relevance := Relevant |}];
+     ind_universes := Polymorphic_ctx ([nNamed "i"%bs], UnivConstraintSet.empty);
+     ind_variance := Some [Variance.Irrelevant] |}.
+
+Example recursive_occurrence_accepted :
+  pcuic_inductive_variance_ok list_kn (list_block [li]) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example foreign_instance_rejected :
+  pcuic_inductive_variance_ok list_kn (list_block [Universe.sup li set]) = false.
 Proof. vm_compute. reflexivity. Qed.
 
 (** Normal forms of [prod@{w,w} nat nat] and [prod@{Set,Set} nat nat]. *)
