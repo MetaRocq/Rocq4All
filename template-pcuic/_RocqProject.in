@@ -7,3 +7,5 @@
 theories/PCUICToTemplate.v
 theories/PCUICToTemplateOccurrence.v
 theories/PCUICToTemplateTests.v
+theories/PCUICToTemplateVariance.v
+theories/PCUICToTemplateVarianceTests.v
