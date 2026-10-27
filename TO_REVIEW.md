@@ -1,5 +1,107 @@
 # Spec changes awaiting review
 
+## Cumulative exact typing (route 2, branch `cumulative-typing`): blocked on app annotations
+
+Goal: make `type_Cumul` cumulative so that `Definition d_simple : Type := nat`
+(body at `Set`, declared `Type@{u}`) is well typed. Stage 0 design only; no
+code changed. The design below is what Stage 1 would implement, and the last
+part records why it stops here.
+
+**New `type_Cumul`.** The comparison premise moves from `Conv` to `Cumul`:
+
+```
+| type_Cumul : forall Σ Γ t A B s,
+    Σ ;;; Γ |- t : A ->
+    Σ ;;; Γ |- B : tSort s ->
+    cumulSpec0 typing Σ Γ Cumul A B (tSort s) ->
+    Σ ;;; Γ |- t : B
+```
+
+**`cumulSpec0` at `Cumul`** (everything not listed stays at `Conv`; inductive
+instances stay exact and pointwise, as already ruled):
+- `cumul_Sort`: `compare_sort Σ pb s s'`, index `tSort (Sort.super s')`.
+  `leq_sort` keeps `Prop` and `SProp` apart from `Type`, so
+  `Definition d : Type := True` stays rejected and the Prop copies cover it.
+- `cumul_Prod`: domain `a ≤[Conv] a' : tSort s1` with `compare_sort Conv s1 s1'`;
+  codomain `b ≤[pb] b' : tSort s2'` with `compare_sort pb s2 s2'`, indexed at
+  the UPPER (right) sort, conclusion at `tSort (sort_of_product s1 s2')`. A
+  left index fails the boundary: for `nat -> Set ≤ nat -> Type@{u}` the right
+  codomain `Type@{u}` is not in `tSort (Set+1)`.
+- `cumul_Cumul`: its index change premise moves to `Cumul`, mirroring
+  `type_Cumul`.
+- `cumul_beta`: the lambda's codomain annotation is COMPARED at `Cumul`
+  against the application's (`B' ≤ B : tSort sB`, `compare_sort Cumul sB' sB`),
+  domain and names still aligned. This is forced: delta creates such redexes
+  from ordinary Rocq code (`g := fun _ : nat => nat` inferred at
+  `nat -> Set`, `f : nat -> Type := g`, then `f 0` unfolds to
+  `tApp _ Set (u+1) nat Type@{u} (tLambda _ Set (Set+1) nat Set nat) 0`), the
+  certificate rule `dn_beta` already fires on misaligned annotations, and with
+  the aligned rule no congruence relates the redex to `nat` (it would need
+  `Set ≡ Type@{u}`), so the checker would be incomplete on Rocq input and the
+  normalizer's beta step unsound.
+
+**Restated open statements** (in `PCUICNormalInjectivity.v`, their single home):
+- `Property1` / `DeepTypeCtorInjStatement`: `dtca_Prod` becomes
+  `compare_sort Conv sA sA'`, `sconv Σ Γ A A' sA`, `compare_sort pb sB sB'`,
+  `sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB'` (codomain at `pb`, upper sort).
+  `dtca_Sort` already uses `compare_sort pb`; `dtca_Ind` and `dtca_ne` stay
+  at `Conv`.
+- `DeepNormalizationIn` (class in `PCUICNormalCertificate.v`) is FALSE as
+  stated: `fun x : nat => x` is typed at `nat -> nat : Type@{u}`, and every
+  type certificate at a product pins the sort (`dn_type_prod`:
+  `normal_sort_eqb S (sort_of_product sA sB)`), so no certificate exists at
+  `Type@{u}`. Restatement: the type certificates (`dn_type_sort`,
+  `dn_type_prod`, `dn_type_ind`, `dn_type_neutral`, and the `dn_normal_*`
+  type cases) take `normal_sort_leqb` for the outer sort index.
+- Unicity becomes principality: `head_type t P` and a directed `Cumul` chain
+  `P ≤ T` for every `t : T`. The derived lemma `conversion_retype`
+  (`t ≡ u : A -> t : B -> t ≡ u : B`, `PCUICNormalSound.v:356`) is FALSE:
+  with `u` the redex above, `u ≡ nat : Type@{u}` and `nat : Set`, but `u` is
+  not typed at `Set`. Conversions only retype upward, so the normal-form
+  soundness/completeness development (the `typing_unique_path` uses: 26 in
+  `PCUICNormalSound.v`, 14 in `PCUICComputationalNormalComparison.v`, 9 in
+  `PCUICNormalComparisonSteps.v`, about 51 in 23 files overall) has to be
+  restructured around the principal type.
+
+**Blocker: `Property2` and `DeclarativeNeutralInjectivity` become false.**
+Both compare the codomain annotation of neutral applications exactly
+(`nfApp` in `normal_form_eqb` compares `sb` and `b`; `dna_app` asks
+`B ≡ B' : tSort sb` and `compare_sort Conv sb sb'`). Under route 2 with the
+relaxed beta above, function eta plus beta identifies applications that
+differ only in that annotation. Counterexample, `Γ = [h : nat -> Set]`,
+`a := O`, `B := Set`, `B' := Type@{u}`:
+1. `h ≡ fun y : nat => tApp _ Set (Set+1) nat Set h y : nat -> Set` by
+   `cumul_η_fun` (its premise is an aligned beta).
+2. Raise to `nat -> Type@{u}` by `cumul_Cumul` (`nat -> Set ≤ nat -> Type@{u}`).
+3. `cumul_App` at the node `tApp _ Set (u+1) nat Type@{u} _ a`:
+   `tApp .. Type@{u} h a ≡ tApp .. Type@{u} (fun y => tApp .. Set h y) a`.
+4. Relaxed beta (lambda codomain `Set ≤ Type@{u}`): the right side
+   `≡ tApp _ Set (Set+1) nat Set h a`.
+So `tApp _ Set (u+1) nat Type@{u} h O ≡ tApp _ Set (Set+1) nat Set h O :
+Type@{u}`. Both are `whne`, both stand in relevant sorts, and their
+`deep_neutral` certificates record `nfApp` with codomain `nfSort Type@{u}`
+resp. `nfSort Set`, so `normal_form_eqb` is false; `dna_app` would need
+`Set ≡ Type@{u}`. The set model validates this conversion, so the
+annotation is genuinely not determined by the term's value: it is an upper
+bound. Lambdas are not affected (`dn_normal_fun` reads its annotations from
+the type), cases and projections are not reached by any reduction that
+mixes annotations.
+
+**Options for your ruling.**
+(a) Neutral application comparison stops comparing the stored codomain
+    (`B`, `sB`): `nfApp` drops it from `normal_form_eqb`, `dna_app` drops the
+    `B` and `sB` premises, and soundness rebuilds the conversion through the
+    principal codomain by eta plus relaxed beta, as in the counterexample.
+    This is a weakening of the open statements (implied by the old ones) but
+    departs from "rules compare stored annotations".
+(b) Keep aligned beta and accept misaligned redexes as stuck: the checker is
+    incomplete for Rocq input that unfolds a definition declared at a larger
+    type (`f 0` above is not convertible to `nat`), and `dn_beta` must be
+    restricted to aligned redexes.
+(c) Drop the codomain annotation from `tApp` (compute it from the head's
+    principal type), which changes the annotated syntax goal.
+Stage 1 is not started until one is chosen.
+
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
 This branch is based on `fully-annotated-syntax` at `468296f5c`. Its first step is
