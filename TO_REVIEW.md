@@ -331,7 +331,8 @@ typing rules, checker and quotient rules remain unchanged.
 
 ### Template inductives by translation (irrelevant variance)
 
-Design (decided with the user; the quoter/importer part is NOT implemented).
+Design (decided with the user; the quoter part is implemented, see
+"Quoter translation" below).
 A Rocq template inductive is imported as a universe-polymorphic CUMULATIVE
 inductive with one universe variable per template level, and each of those
 variables gets `Variance.Irrelevant` in `ind_variance`. The quoter computes an
@@ -344,8 +345,8 @@ such as `prod@{w,w} nat nat`, must be identified with the quoted
 applied `tInd`/`tConstruct` (always the case in this syntax) the instance at
 an irrelevant position is ignored, since the parameter arguments determine
 the sort. Template occurrences that Rocq lowers to `Prop` (all
-parameters propositions) are to be handled by specialised copies of the block
-at `Prop`; this is open.
+parameters propositions) are rejected by the quoter for now (see below);
+specialised copies of the block at `Prop` are open.
 
 Soundness argument. An irrelevant level must be determined by the
 parameters, so it may occur only in the parameter context, the index
@@ -457,7 +458,59 @@ Open:
   cumulative fragment (they are checked bounds there).
 - `nfCase`/`nfProj` instances are still compared pointwise; once cases enter
   the cumulative fragment their instance should be erased like the block's.
-- The quoter translation and the `Prop` specialisation.
+- `Prop` lowering: specialised copies of a template block at `Prop` (instead
+  of rejecting the occurrence).
+- The importer direction (Template -> Rocq unquoting) erases the instances of
+  template inductives (`denoter.ml`, `unquote_inductive_instance`), so a quoted
+  term reads back to the original; this adaptation is a remark, not a proved
+  statement.
+- Levels used inside constructor arguments are made `Invariant` (e.g. `nest`
+  above). This is conservative: a nested occurrence `wrap@{u} A` is itself
+  irrelevant in `u`, so a finer analysis could keep such levels `Irrelevant`.
+- The direct-checker tests run on `wrap`, `nest`, `both`; `prod` and `list`
+  are accepted too (checked by hand) but take 2 to 5 minutes each.
+
+#### Quoter translation (implemented)
+
+Rocq 9.1 exposes template data in `mind_template : template_universes option`
+(`template_param_arguments`, `template_concl`, `template_context` binding the
+template levels and qualities, `template_defaults`), the block itself being
+`Monomorphic`; the raw `mind_params_ctxt`, arities and `mind_sort` mention the
+bound levels (`Var i`). The quoter (`template-rocq/src/quoter.ml`) now emits,
+for a template block:
+- `ind_universes := Polymorphic_ctx` over the universe part of
+  `template_context` (with its universe constraints; sort qualities are
+  translated as `Type`, as elsewhere in the quoter), the raw contexts and
+  sorts referring to these levels as `lvar i` (no default substitution);
+- `ind_variance := Some v`, `v_i = Irrelevant` unless level `i` occurs in a
+  constructor argument context, a constructor's conclusion indices or a
+  projection type (including through the instance computed for a nested
+  template occurrence), where it is `Invariant`. The produced blocks therefore
+  satisfy `template_variance_okb`. Example: `#[universes(template)] Inductive
+  wrap (A : Type) : Type := mkw : A -> wrap A` quotes with params
+  `A : tSort (sType (lvar 0))`, `ind_sort := sType (lvar 0)`,
+  `Polymorphic_ctx (AUContext.make [nAnon] empty)`, `Some [Irrelevant]`;
+  `prod`/`sum`/`sigT` get `[Irrelevant; Irrelevant]`, `list`/`option`/`eq`
+  `[Irrelevant]`.
+- Every `tInd`/`tConstruct` occurrence and every `tCase` (`puinst`) on a
+  template block gets the instance the Rocq kernel computes: the sort of each
+  parameter argument as in `Typeops.make_param_univs` (via
+  `Retyping.get_type_of` and `dest_arity`), then
+  `Inductive.instantiate_template_universes`, with `template_defaults` for
+  levels not fixed by an argument. Instances may be algebraic: `prod nat nat`
+  gets `[Set; Set]`; in `fun A : Type@{u} => list (list A)` the inner `list`
+  gets `[u]` and the outer `[max(Set, u)]`. The default levels are added to
+  the quoted universe set.
+- `Prop` lowering: when the block's conclusion is not `Prop` but
+  `template_subst_sort` gives `Prop`/`SProp` at an occurrence (`prod True True`,
+  `mkw True I`), the quote fails with "Template inductive translation: the
+  occurrence ... has its sort lowered to Prop/SProp". Blocks concluding in
+  `Prop` (`eq`) are fine. `list True : Set` is not lowered (its sort contains
+  `Set`), nor is `prod nat True`.
+- Tests: `safechecker/theories/TemplateQuoteTemplateTests.v` (variances and
+  `template_variance_okb`, instances including two different instances of
+  `wrap` in one body and a case, the `Prop` rejection, and the direct checker
+  accepting the quoted `wrap`, `nest`, `both`).
 
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
