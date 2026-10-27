@@ -226,6 +226,36 @@ shortcut and is sound for subsumption with typed source and sorted target.
 Its false result is also inconclusive, as demonstrated by a beta alias below
 a strictly larger universe. Neither shortcut validates stored bounds.
 
+`PCUICUpperBoundPrincipality.v` proves principality for the replacement
+judgment, including conversion and strict function subsumption. A total
+annotation reader returns the type fixed by the annotated constructor (or the
+shifted declaration for a variable). Every typing derivation has this same
+readable, typable principal type below its assigned type. Any other least
+assigned type is convertible to it. This is principality for the annotated
+judgment; the reader does not minimize the bounds written into the syntax.
+Reader failure excludes typing, but reader success alone validates nothing.
+Checking a known typable subject against an independently sorted target is
+equivalent to subtyping its principal type. Reduction, cumulative substitution
+and context narrowing can lower the principal type, as their new theorems and
+regressions demonstrate; literal reader-output preservation would be false.
+
+`PCUICUpperBoundBidirectional.v` supplies mutually defined syntax-directed
+inference and checking rules. Inference validates the immediate subterms,
+stored bounds and relevance; subsumption occurs in checking. The rules are
+sound, and complete for the replacement judgment in valid contexts. Checking
+soundness requires its expected type to be independently sorted. Inference
+returns exactly the annotation reader's result and is literally unique, even
+when the subject also checks at a strictly larger type. The relation still
+uses declarative subtyping premises: this proves the checker specification,
+not an executable decision procedure or normalization theorem.
+
+Nineteen new regressions cover higher-order inference, converted type aliases,
+the original annotation counterexample before and after reduction, strict
+principal-type decrease, narrowing and dependent lookup. Negative examples
+show why a successful reader answer cannot replace checking: it accepts both
+an insufficient product bound and an application whose function is a sort,
+while the bidirectional or declarative rules reject them.
+
 The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
 experiment**, documenting why exact-typing endpoints cannot support cumulative
 substitution. Its counterexample remains true of that old judgment; it does
@@ -234,16 +264,17 @@ not apply to `upper_typing`. The earlier comparator and certificate-based
 to decide this replacement judgment. Likewise, the old principal-inference and
 conservativity theorems do not automatically transfer to the replacement.
 
-All 137 regression examples pass in the targeted dependency build. All twenty-six
-new files are included in the PCUIC project; build coverage accounts for 491
+All 156 regression examples pass in the targeted dependency build. All twenty-nine
+new files are included in the PCUIC project; build coverage accounts for 494
 sources. A full checkout build was not run. Eighteen audits cover model
 confluence, the reflection/injectivity bridge, conversion-enabled substitution,
 beta preservation, validity, typed conversion, and regressions. Sixteen further
 audits cover context transport, contextual reduction, reduction of types and
 context declarations, and the dependent regressions. Twenty additional audits
 cover cumulative subtyping, the strengthened typing and preservation results,
-narrowing, structural acceptance and the higher-order regressions. Their only
-global assumption names are the existing primitive carrier types
+narrowing, structural acceptance and the higher-order regressions. Eighteen
+further audits cover principality, bidirectional soundness/completeness and
+the new regressions. Their only global assumption names are the existing primitive carrier types
 `PrimFloat.float`, `PrimInt63.int`, and `PrimString.string`. No normalization or
 injectivity hypotheses, admits, or new axioms were added.
 
@@ -253,7 +284,7 @@ Product cumulativity, context narrowing and contextual subject reduction now
 cover the replacement fragment, not the remaining PCUIC constructors.
 Confluence and preservation do not establish normalization or a total
 conversion algorithm. Normalization and its certificates, reducing comparison,
-raw inference/checking, lets, globals, inductives, recursive definitions and
+executable inference/checking, lets, globals, inductives, recursive definitions and
 quotients remain to be integrated. The production comparator, `cumulSpec0`,
 typing rules, checker and quotient rules remain unchanged.
 

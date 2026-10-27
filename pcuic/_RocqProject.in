@@ -140,6 +140,9 @@ theories/Conversion/PCUICUpperBoundNarrowing.v
 theories/Conversion/PCUICUpperBoundReduction.v
 theories/Conversion/PCUICUpperBoundReductionTests.v
 theories/Conversion/PCUICUpperBoundSubtypingTests.v
+theories/Conversion/PCUICUpperBoundPrincipality.v
+theories/Conversion/PCUICUpperBoundBidirectional.v
+theories/Conversion/PCUICUpperBoundBidirectionalTests.v
 theories/Conversion/PCUICNormalCongruenceComplete.v
 theories/Conversion/PCUICNormalCaseComplete.v
 theories/Conversion/PCUICProjectionRetyping.v
