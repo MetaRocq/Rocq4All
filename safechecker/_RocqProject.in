@@ -193,6 +193,7 @@ theories/TemplateConversionSplitTests.v
 theories/TemplateDirectInductiveTests.v
 theories/TemplateDirectQuotTests.v
 theories/TemplateQuoteTemplateTests.v
+theories/TemplateQuoteTemplatePropTests.v
 
 # The import, check, print pipeline over the NDJSON export format (../export)
 theories/TemplateExportSupport.v

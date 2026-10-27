@@ -10,7 +10,8 @@
     local template inductives, check the variances and the decision
     [template_variance_okb], run the Template direct kernel checker on the
     quoted declarations, and show that an occurrence Rocq lowers to [Prop] is
-    rejected by the quoter. *)
+    quoted through a copy of its block specialised at [Prop] (the checker
+    runs on those copies are in [TemplateQuoteTemplatePropTests]). *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes Environment.
@@ -131,18 +132,135 @@ Example fst_case_instance :
   = Some [lvl Level.lzero; lvl Level.lzero].
 Proof. vm_compute. reflexivity. Qed.
 
-(** * Prop lowering
+(** * Prop lowering: specialised copies
 
-    Rocq types [prod True True] in [Prop]; no universe instance of the
-    translated [prod] expresses this, and the quoter rejects the occurrence
-    (specialised copies at [Prop] are not implemented). *)
+    Rocq types [prod True True] in [Prop]: when every template parameter
+    argument is a proposition, the occurrence lives in [Prop].  No universe
+    instance of the translated [prod] expresses this, so the quoter emits a
+    copy of the block specialised at [Prop], named [prod@Prop] ([@] cannot
+    occur in a Rocq identifier, so the name cannot clash), and quotes the
+    occurrence as an occurrence of the copy. *)
 
 Check (prod True True : Prop).
-Fail MetaRocq Quote Definition quoted_prod_true := (prod True True).
+Definition prod_true_kn := corelib "Datatypes" "prod@Prop".
+Definition ind_of kn := {| inductive_mind := kn; inductive_ind := 0 |}.
+Definition true_ind := tInd (ind_of (corelib "Logic" "True")) [].
+
+MetaRocq Quote Recursively Definition quoted_prod_true := (prod True True).
+Example prod_true_term :
+  snd quoted_prod_true = tApp (tInd (ind_of prod_true_kn) []) [true_ind; true_ind].
+Proof. vm_compute. reflexivity. Qed.
+
+(** The copy: both parameters at [Prop], conclusion [Prop], no universe
+    left (monomorphic, no variance), all eliminations (as Rocq's kernel
+    computes for the instantiated block), constructors renamed only through
+    the block. *)
+Definition copy_shape (kn : kername) (p : Ast.Env.program) :=
+  match decl_and_before kn (Ast.Env.declarations (fst p)) with
+  | Some (Ast.Env.InductiveDecl m, before) =>
+      Some (map (fun d => d.(decl_type)) m.(Ast.Env.ind_params), m.(Ast.Env.ind_universes),
+        m.(Ast.Env.ind_variance), template_variance_okb m,
+        map (fun b => (b.(Ast.Env.ind_name), b.(Ast.Env.ind_sort), b.(Ast.Env.ind_kelim),
+          map Ast.Env.cstr_name b.(Ast.Env.ind_ctors))) m.(Ast.Env.ind_bodies),
+        map fst before)
+  | _ => None
+  end.
+Example prod_true_copy :
+  copy_shape prod_true_kn quoted_prod_true =
+  Some ([tSort sProp; tSort sProp], Monomorphic_ctx, None, true,
+        [("prod@Prop", sProp, IntoAny, ["pair"])],
+        (** emitted after the original block and its dependencies *)
+        [corelib "Datatypes" "prod"]).
+Proof. vm_compute. reflexivity. Qed.
+
+(** [mkw True I : wrap True], and [wrap True : Prop]. *)
 Check (mkw True I : wrap True).
-Fail MetaRocq Quote Definition quoted_mkw_true := (mkw True I).
+Check (wrap True : Prop).
+MetaRocq Quote Recursively Definition quoted_mkw_true := (mkw True I).
+Example mkw_true_term :
+  snd quoted_mkw_true =
+  tApp (tConstruct (ind_of (here "wrap@Prop")) 0 [])
+    [true_ind; tConstruct (ind_of (corelib "Logic" "True")) 0 []].
+Proof. vm_compute. reflexivity. Qed.
+
+(** Partial lowering: the parameter [B] of [tm2] does not reach the
+    conclusion sort, so [tm2 True nat : Prop]; the copy specialises [A] and
+    keeps [B]'s level polymorphic and [Irrelevant]. *)
+#[universes(template)] Inductive tm2 (A B : Type) : Type := mkt2 : A -> tm2 A B.
+Check (tm2 True nat : Prop).
+MetaRocq Quote Recursively Definition quoted_tm2_true := (tm2 True nat).
+Example tm2_true_term :
+  snd quoted_tm2_true =
+  tApp (tInd (ind_of (here "tm2@Prop")) [lvl Level.lzero])
+    [true_ind; tInd (ind_of (corelib "Datatypes" "nat")) []].
+Proof. vm_compute. reflexivity. Qed.
+Example tm2_true_copy :
+  option_map (fun x => fst (fst x)) (copy_shape (here "tm2@Prop") quoted_tm2_true) =
+  Some ([tSort (sType (lvl (Level.lvar 0))); tSort sProp],
+        Polymorphic_ctx ([nAnon], UnivConstraintSet.empty), Some [Variance.Irrelevant], true).
+Proof. vm_compute. reflexivity. Qed.
+
 (** One relevant parameter is enough: [prod nat True : Set] is not lowered. *)
 MetaRocq Quote Definition quoted_prod_nat_true := (prod nat True).
+Example prod_nat_true_term :
+  match quoted_prod_nat_true with tApp (tInd i _) _ => i.(inductive_mind) | _ => here "" end =
+  corelib "Datatypes" "prod".
+Proof. vm_compute. reflexivity. Qed.
+
+(** A term mixing [prod nat nat] and [prod True True]: two different
+    blocks, and the copy is emitted once. *)
+MetaRocq Quote Recursively Definition quoted_mixed :=
+  (fun (x : prod nat nat) (y z : prod True True) => (fst x, fst y, snd z)).
+Definition heads (t : term) :=
+  match t with
+  | tLambda _ (tApp (tInd i u) _) (tLambda _ (tApp (tInd j v) _) _) =>
+      Some (i.(inductive_mind), u, j.(inductive_mind), v)
+  | _ => None
+  end.
+Example mixed_heads :
+  heads (snd quoted_mixed) =
+  Some (corelib "Datatypes" "prod", [lvl Level.lzero; lvl Level.lzero], prod_true_kn, []).
+Proof. vm_compute. reflexivity. Qed.
+Example mixed_copy_once :
+  #|filter (fun kn => eqb kn prod_true_kn) (map fst (Ast.Env.declarations (fst quoted_mixed)))| = 1.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Matches on a lowered occurrence use the copy: into [Prop], and into
+    [Set] (singleton elimination, which Rocq allows on [True * True] and the
+    copy's [IntoAny] reflects). *)
+Definition fst_true (p : True * True) : True := match p with (a, _) => a end.
+Definition wrap_true_nat (x : wrap True) : nat := match x with mkw _ => 0 end.
+MetaRocq Quote Definition quoted_fst_true := Eval cbv delta [fst_true] in fst_true.
+MetaRocq Quote Definition quoted_wrap_true_nat := Eval cbv delta [wrap_true_nat] in wrap_true_nat.
+Definition case_target (t : term) :=
+  match t with tLambda _ _ (tCase ci p _ _) => Some (ci.(ci_ind).(inductive_mind), p.(puinst)) | _ => None end.
+Example fst_true_case : case_target quoted_fst_true = Some (prod_true_kn, []).
+Proof. vm_compute. reflexivity. Qed.
+Example wrap_true_nat_case : case_target quoted_wrap_true_nat = Some (here "wrap@Prop", []).
+Proof. vm_compute. reflexivity. Qed.
+
+(** A primitive projection out of a lowered occurrence uses the copy. *)
+Check (box True : Prop).
+Definition unbox_true (b : box True) : True := unbox _ b.
+MetaRocq Quote Definition quoted_unbox_true := Eval cbv delta [unbox_true] in unbox_true.
+Example unbox_true_proj :
+  match quoted_unbox_true with tLambda _ _ (tProj p _) => Some p.(proj_ind).(inductive_mind) | _ => None end
+  = Some (here "box@Prop").
+Proof. vm_compute. reflexivity. Qed.
+
+(** Read-back maps a copy to its original block (template instances are
+    erased), so unquoting gives the original term back. *)
+MetaRocq Quote Definition quoted_mkw_pair :=
+  (fun p : True * True => (mkw True (fst p), match p with (a, b) => (b, a) end)).
+MetaRocq Unquote Definition unquoted_mkw_pair := quoted_mkw_pair.
+Example mkw_pair_read_back :
+  unquoted_mkw_pair = (fun p : True * True => (mkw True (fst p), match p with (a, b) => (b, a) end)).
+Proof. reflexivity. Qed.
+
+(** No [SProp] lowering on this Rocq version: the kernel rejects an
+    [SProp] argument for a template parameter, so no [@SProp] copy arises
+    (the quoter keeps a clear error for that case). *)
+Fail Check (fun P : SProp => prod P P).
 
 (** * The Template direct kernel checker accepts the quoted declarations
 
