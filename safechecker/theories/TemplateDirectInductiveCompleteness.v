@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCtxInst.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
-From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateVariance.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveAssembly TemplateDirectInductiveCheck
   TemplateDirectInductiveMetadata TemplateDirectInductiveTyping TemplateDirectInductiveCorrectness
   TemplateDirectArityCheck TemplateDirectEnvCheck TemplateEnvUniverses TemplateStagedEnvironment
@@ -191,5 +191,9 @@ Proof.
   unfold direct_inductive, direct_raw_ext, direct_prefix. cbn. rw rawown.
   unfold direct_arities_worker, direct_prepared_arities_worker. rw rawown.
   eapply direct_bind_some; [exact arity|]. eapply direct_bind_some; [exact bodies|].
-  unfold direct_finished_block. rw -signature. destruct raw. apply hasdef_ret.
+  cbv beta. rw -signature.
+  have finished : direct_finished_block (completed_mutual_signature raw) raw.(Ast.Env.ind_bodies) = raw
+    by destruct raw.
+  rw finished (template_variance_okb_trans _ _ _ erased).
+  rw (onVariance valid : pcuic_inductive_variance_ok kn md = true). apply hasdef_ret.
 Qed.
