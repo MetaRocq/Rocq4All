@@ -329,6 +329,84 @@ lets, globals, inductives, recursive definitions and quotients remain to be
 integrated. The production comparator, `cumulSpec0`,
 typing rules, checker and quotient rules remain unchanged.
 
+### Template inductives by translation (irrelevant variance)
+
+Design (decided with the user; the quoter/importer part is NOT implemented).
+A Rocq template inductive is imported as a universe-polymorphic CUMULATIVE
+inductive with one universe variable per template level, and each of those
+variables gets `Variance.Irrelevant` in `ind_variance`. The quoter computes an
+explicit instance for every occurrence, from the sorts of the parameters at
+that occurrence. Instances are frozen at quote time whereas Rocq recomputes
+template sorts after substitution, so an occurrence obtained by reduction,
+such as `prod@{w,w} nat nat`, must be identified with the quoted
+`prod@{Set,Set} nat nat`. Cumulativity covers the typing direction
+(`Set <= Type@{w}`); irrelevance covers the conversion direction: for a fully
+applied `tInd`/`tConstruct` (always the case in this syntax) the instance at
+an irrelevant position is ignored, since the parameter arguments determine
+the sort. Template occurrences that Rocq lowers to `Prop` (all
+parameters propositions) are to be handled by specialised copies of the block
+at `Prop`; this is open.
+
+Soundness argument. An irrelevant level must be determined by the
+parameters, so it may occur only in the parameter context, the conclusion
+sort/arity, and binder annotation sorts (checked bounds that duplicate the
+sorts of the types they annotate). It must not occur in any sort node or
+universe instance of the indices, the constructor arguments, the constructor
+indices or the projection types. Under this condition two instances that
+agree off the irrelevant positions instantiate the block's data to the same
+terms up to annotation sorts; on the cumulative fragment that is
+`upper_conversion` (`irrelevant_instances_upper_conversion`). A block that
+stores a `Type@{i}` in a field is rejected: its level cannot be recomputed.
+
+What is in place (files under `pcuic/theories/Conversion/`):
+
+- `PCUICNormalVariance.v`: `nf_erase` erases the irrelevant instance
+  positions of every `nfInd`/`nfConstruct` node, read from a lookup
+  `inductive -> option (list Variance.t)` (a checker takes it from
+  `ind_variance`); `normal_form_variance_eqb`/`_leqb` compare the erased forms
+  with the unchanged `normal_form_eqb`/`normal_form_leqb`, so the comparison
+  stays structural and syntax directed. Proved: reflexivity, symmetry,
+  transitivity, antisymmetry, inclusion of the invariant comparisons,
+  identity without irrelevant positions (`nf_erase_no_irrelevant`), and
+  `normal_form_variance_eqb_ind`/`_construct` (instances agreeing at relevant
+  positions compare equal). Relevant positions stay invariant: no covariant
+  inductive cumulativity is added.
+- `PCUICTemplateVariance.v`: the condition `irrelevant_variance_ok mdecl`
+  (via `irr_free`, which inspects sort nodes and instances but not binder
+  annotation sorts) and its soundness lemma on the upper fragment.
+- `PCUICTemplateVarianceTests.v`: a `prod`-like block with both levels
+  irrelevant is accepted; a field storing `Type@{i}`, or `i` in an instance
+  of an argument type, is rejected; `prod@{w,w} nat nat` and
+  `prod@{Set,Set} nat nat` compare equal (both directions of the order), and
+  are distinguished by the invariant comparison and at an invariant position.
+
+What was already in place, and why the exact conversion is unchanged.
+`PCUICEquality.v` already has `cmp_universe_variance` (Irrelevant => True),
+`cmp_opt_variance` and `global_variance_gen` (a fully applied `IndRef` reads
+`ind_variance`; a fully applied `ConstructRef` is `AllIrrelevant`), used by the
+legacy `eq_term_upto_univ` `eq_Ind`/`eq_Construct`. The exact conversion
+`cumulSpec0` (`cumul_Ind`/`cumul_Construct`), `normal_form_eqb`, and the safe
+checker compare instances pointwise. They are deliberately not changed:
+exact typing checks each argument against the parameter types instantiated by
+the instance, so in a well-typed occurrence the template levels are pinned by
+the argument sorts and `prod@{w,w} nat nat` is not exactly typable unless
+`w = Set`; skipping positions there would only break the endpoint typing of
+`cumul_Ind` (the right endpoint's sort `ind_sort@[u']` differs). The template
+identification arises only in the cumulative world, where it lives on the
+normal-form order.
+
+Open:
+- `ind_variance` is checked nowhere (the comment in `EnvironmentTyping.v`,
+  "A constructor type respects the given variance", has no definition behind
+  it). `irrelevant_variance_ok` is not yet a field of `on_inductive`
+  (`EnvironmentTyping` is a functor over an abstract term signature) nor
+  decided by the kernel checker; it should be added when inductives enter the
+  cumulative `upper_typing` fragment, together with the variance lookup of the
+  normal-form order.
+- `nfCase`/`nfProj` instances are still compared pointwise; once cases enter
+  the cumulative fragment their instance should be erased like the block's.
+- The quoter translation and the `Prop` specialisation.
+
 ## Persistent algebraic universe states (`efficient-algebraic-universe`)
 
 The second pass shares one prepared checking model across each constant or
