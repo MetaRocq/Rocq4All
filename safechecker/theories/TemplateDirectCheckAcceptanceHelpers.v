@@ -10,7 +10,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalComplete
   PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
+From MetaRocq.SafeChecker Require Import TemplateConversionEnvironmentModel TemplateConversion TemplateConversionFoundations
   TemplateConversionTwoContexts TemplateConversionSplitTotality TemplateConversionAgreements
   TemplateDirectCheck TemplateDirectCheckArguments TemplateDirectCheckHeads
   TemplateDirectCheckSpines TemplateDirectCheckAcceptance TemplateDirectCheckCasts
@@ -121,8 +121,8 @@ Qed.
 
 Lemma direct_array_literal_accepts (valid_sort : sort -> bool)
     (valid_sort_spec : forall s, valid_sort s = true <-> wf_sort Σ s)
-    Γ a c typeof default values
-    (hc : primitive_constant Σ primArray = Some c)
+    Γ a c cd typeof default values
+    (hc : primitive_constant Σ primArray = Some c) (hd : declared_constant Σ c cd)
     (hyps : primitive_typing_hyps typing Σ Γ (primArray; primArrayModel a))
     (acceptedA : direct_inference_accepts Σ Γ a.(array_type) typeof)
     (acceptedd : direct_inference_accepts Σ Γ a.(array_default) (default tt))
@@ -134,6 +134,7 @@ Proof using All.
   unfold direct_array_literal.
   try rw template_universes_retroknowledge.
   unfold primitive_constant in hc. cbn in hc. rw hc.
+  rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd).
   rw (proj2 (valid_sort_spec (sType a.(array_universe))) wfl).
   eapply direct_bind_some.
   { exact (direct_check_accepts wfΣ hInj hNorm hComparison translated conversion _ _ (tSort (sType a.(array_universe))) _ _ hty (type_Sort _ _ (sType a.(array_universe)) (typing_wf_local hty) wfl) acceptedA). }

@@ -172,7 +172,11 @@ Context `{backend : template_split_backend declarations universes}.
     retroknowledge; an array literal additionally checks its universe, its
     element type, its default and its values. *)
 Definition direct_scalar_literal (registered : option kername) : partial (option T.term) :=
-  p_ret (match registered with Some c => Some (T.tConst c []) | None => None end).
+  p_ret (match registered with
+    | Some c => match template_lookup declarations c with
+        | Some (E.ConstantDecl _) => Some (T.tConst c [])
+        | _ => None end
+    | None => None end).
 
 Fixpoint direct_check_all Γ (values : list (unit -> partial (option T.term))) (A : T.term) :
     partial (option unit) :=
@@ -188,12 +192,16 @@ Definition direct_array_literal Γ (u : Universe.t) (A : T.term)
   match universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array) with
   | None => p_ret None
   | Some c =>
+      match template_lookup declarations c with
+      | Some (E.ConstantDecl _) =>
       if valid_sort (sType u) then
         direct_bind (direct_check declarations universes Γ typeof (T.tSort (sType u))) (fun _ =>
         direct_bind (direct_check declarations universes Γ (default tt) A) (fun _ =>
         direct_bind (direct_check_all Γ values A) (fun _ =>
         p_ret (Some (T.mkApps (T.tConst c [u]) [A])))))
       else p_ret None
+      | _ => p_ret None
+      end
   end.
 
 Fixpoint template_direct_infer (raw : T.term) (Γ : E.context) : partial (option T.term) :=
@@ -508,11 +516,16 @@ Context (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance
       valid_instance univs u = true <-> consistent_instance_ext Σ univs u).
 
 Lemma direct_Int_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tInt x) (direct_scalar_literal (primitive_constant Σ primInt)).
+  direct_inference_correct Γ (T.tInt x) (direct_scalar_literal declarations (primitive_constant Σ primInt)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primInt) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
-  destruct (retro _ _ hc) as [[cd [declared inv]]].
+  destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
+    [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
+  destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
+    [|cbn [trans_global_decl] in erased; destruct (trans_minductive_body c md); discriminate].
+  pose proof (declared := declared_constant_from_gen (Σ := Σ) declared').
+  pose proof (inv := retro _ _ _ hc declared).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primInt; primIntModel x)), (prim_type (primInt; primIntModel x) c).
   split; [split; [|reflexivity]|].
@@ -521,11 +534,16 @@ Proof.
 Qed.
 
 Lemma direct_Float_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tFloat x) (direct_scalar_literal (primitive_constant Σ primFloat)).
+  direct_inference_correct Γ (T.tFloat x) (direct_scalar_literal declarations (primitive_constant Σ primFloat)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primFloat) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
-  destruct (retro _ _ hc) as [[cd [declared inv]]].
+  destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
+    [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
+  destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
+    [|cbn [trans_global_decl] in erased; destruct (trans_minductive_body c md); discriminate].
+  pose proof (declared := declared_constant_from_gen (Σ := Σ) declared').
+  pose proof (inv := retro _ _ _ hc declared).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primFloat; primFloatModel x)), (prim_type (primFloat; primFloatModel x) c).
   split; [split; [|reflexivity]|].
@@ -534,11 +552,16 @@ Proof.
 Qed.
 
 Lemma direct_String_literal_correct Γ (wfΓ : wf_local Σ Γ) x :
-  direct_inference_correct Γ (T.tString x) (direct_scalar_literal (primitive_constant Σ primString)).
+  direct_inference_correct Γ (T.tString x) (direct_scalar_literal declarations (primitive_constant Σ primString)).
 Proof.
   unfold direct_scalar_literal.
   destruct (primitive_constant Σ primString) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
-  destruct (retro _ _ hc) as [[cd [declared inv]]].
+  destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
+    [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
+  destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
+    [|cbn [trans_global_decl] in erased; destruct (trans_minductive_body c md); discriminate].
+  pose proof (declared := declared_constant_from_gen (Σ := Σ) declared').
+  pose proof (inv := retro _ _ _ hc declared).
   eexists (Some _). split; [apply hasdef_ret|]. apply sq.
   exists (tPrim (primString; primStringModel x)), (prim_type (primString; primStringModel x) c).
   split; [split; [|reflexivity]|].
@@ -575,6 +598,12 @@ Proof.
   change (universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array))
     with (primitive_constant Σ primArray).
   destruct (primitive_constant Σ primArray) as [c|] eqn:hc; [|exists None; split; [apply hasdef_ret|exact I]].
+  destruct (template_lookup declarations c) as [[raw|raw]|] eqn:found;
+    [|exists None; split; [apply hasdef_ret|exact I]|exists None; split; [apply hasdef_ret|exact I]].
+  destruct (direct_global_lookup translated c (E.ConstantDecl raw) found) as [[cd|md] [declared' erased]];
+    [|cbn [trans_global_decl] in erased; destruct (trans_minductive_body c md); discriminate].
+  pose proof (declared := declared_constant_from_gen (Σ := Σ) declared').
+  pose proof (inv := retro _ _ _ hc declared).
   destruct (valid_sort (sType u)) eqn:valid; [|exists None; split; [apply hasdef_ret|exact I]].
   pose proof (wfu := proj1 (valid_sort_spec _) valid).
   pose proof (sortedU := type_Sort _ _ _ wfΓ wfu).
@@ -589,7 +618,6 @@ Proof.
   destruct C3 as [[r3|] [h3 spec3]];
     [|exists None; split; [rewrite <- erasedA; eapply direct_bind_some; [exact h1|eapply direct_bind_some; [exact h2|exact (direct_bind_none _ _ h3)]]|exact I]].
   destruct spec3 as [[xs' [typedxs erasedxs]]].
-  destruct (retro _ _ hc) as [[cd [declared inv]]].
   eexists (Some _). split.
   { rewrite <- erasedA. eapply direct_bind_some; [exact h1|eapply direct_bind_some; [exact h2|eapply direct_bind_some; [exact h3|apply hasdef_ret]]]. }
   apply sq.
