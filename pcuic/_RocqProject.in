@@ -90,6 +90,7 @@ theories/Conversion/PCUICNormalSyntax.v
 theories/Conversion/PCUICNormalFormEquality.v
 theories/Conversion/PCUICNormalCumulativity.v
 theories/Conversion/PCUICNormalCumulativityTests.v
+theories/Conversion/PCUICNormalVariance.v
 theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
