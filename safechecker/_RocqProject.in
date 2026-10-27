@@ -335,3 +335,4 @@ theories/TemplateNestedPositivityRepresentedInspection.v
 theories/TemplateNestedPositivityOpeningCertificate.v
 theories/TemplateNestedPositivityPrefixReflection.v
 theories/TemplateNestedPositivityOpeningProvenance.v
+theories/PCUICNestedPositivityParameterDescent.v
