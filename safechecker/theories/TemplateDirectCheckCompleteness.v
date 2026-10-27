@@ -9,7 +9,7 @@ From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
+From MetaRocq.SafeChecker Require Import TemplateConversionEnvironmentModel TemplateConversion TemplateConversionFoundations
   TemplateConversionAgreements TemplateBidirectional TemplateRecursiveTyping TemplateAnnotationSearch
   TemplateDirectCheck TemplateDirectCheckAcceptance TemplateDirectCheckAcceptanceHelpers
   TemplateDirectCheckSpines TemplateDirectCheckHeads TemplateDirectCheckRecursive
@@ -379,17 +379,17 @@ Proof.
       exists (trans (prim_type (primInt; primIntModel i) c)). cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primInt; primIntModel i))) with (Ast.tInt i). try change (trans_prim trans (primInt; primIntModel i)) with (Ast.tInt i).
       cbn [template_direct_infer_terms template_direct_infer]. unfold direct_scalar_literal.
-      try rw template_universes_retroknowledge. rw hc'. rw prim_type_equation_1. apply hasdef_ret. }
+      try rw template_universes_retroknowledge. rw hc'. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd). rw prim_type_equation_1. apply hasdef_ret. }
     1: { apply (direct_ready_success config (type_Prim Σ Γ (primFloat; primFloatModel fl) c cd wfΓ hc hd hinv hyps)); [reflexivity|].
       exists (trans (prim_type (primFloat; primFloatModel fl) c)). cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primFloat; primFloatModel fl))) with (Ast.tFloat fl). try change (trans_prim trans (primFloat; primFloatModel fl)) with (Ast.tFloat fl).
       cbn [template_direct_infer_terms template_direct_infer]. unfold direct_scalar_literal.
-      try rw template_universes_retroknowledge. rw hc'. rw prim_type_equation_2. apply hasdef_ret. }
+      try rw template_universes_retroknowledge. rw hc'. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd). rw prim_type_equation_2. apply hasdef_ret. }
     1: { apply (direct_ready_success config (type_Prim Σ Γ (primString; primStringModel st) c cd wfΓ hc hd hinv hyps)); [reflexivity|].
       exists (trans (prim_type (primString; primStringModel st) c)). cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard trans template_direct_infer_terms template_direct_infer].
       try change (trans (tPrim (primString; primStringModel st))) with (Ast.tString st). try change (trans_prim trans (primString; primStringModel st)) with (Ast.tString st).
       cbn [template_direct_infer_terms template_direct_infer]. unfold direct_scalar_literal.
-      try rw template_universes_retroknowledge. rw hc'. rw prim_type_equation_3. apply hasdef_ret. }
+      try rw template_universes_retroknowledge. rw hc'. rw (template_view_constant _ _ (@direct_environment_view cf Σ declarations _ translated) _ _ hd). rw prim_type_equation_3. apply hasdef_ret. }
     depelim hypsP.
     destruct (hty config) as [viewA acceptA]. destruct (hdef config) as [viewd acceptd].
     cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard] in viewA, viewd, acceptA, acceptd.
@@ -404,7 +404,7 @@ Proof.
       change (trans_prim trans (primArray; primArrayModel a)) with (Ast.tArray a.(array_universe) (List.map trans a.(array_value)) (trans a.(array_default)) (trans a.(array_type))).
       cbn [template_direct_infer_terms]. rw viewA.
       exists (trans (prim_type (primArray; primArrayModel a) c)).
-      refine (direct_array_literal_accepts wfΣ' hInj hNorm hComparison translated conversion valid_sort sorts Γ a c _ _ _ hc hyps acceptA acceptd _).
+      refine (direct_array_literal_accepts wfΣ' hInj hNorm hComparison translated conversion valid_sort sorts Γ a c cd _ _ _ hc hd hyps acceptA acceptd _).
       clear viewxs. induction hvalue as [|x0 xs0 px0 pxs0 IHw]; cbn [map]; [constructor|]. constructor; [|exact IHw].
       pose proof (e := snd (px0 config)). cbn [config direct_complete_model direct_model_declarations direct_model_signatures direct_model_backend direct_complete_declarations direct_complete_signatures direct_complete_backend direct_complete_sort direct_complete_instance direct_complete_guard] in e. exact e.
   - intros Σ wfΣ Γ hw t A B s ready ht accepted hB types conv. exact accepted.

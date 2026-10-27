@@ -48,12 +48,12 @@ Proof. exact hfree. Qed.
     inspecting the declarations named by its retroknowledge. *)
 
 Class RetroknowledgeWellformed (Σ : global_env_ext) : Prop :=
-  retroknowledge_wellformed : forall tag c,
-    primitive_constant Σ tag = Some c ->
-    ∥ ∑ cdecl, declared_constant Σ c cdecl × primitive_invariants tag cdecl ∥.
+  retroknowledge_wellformed : forall tag c cdecl,
+    primitive_constant Σ tag = Some c -> declared_constant Σ c cdecl ->
+    primitive_invariants tag cdecl.
 
 #[global] Instance retroknowledge_wellformed_of_free (Σ : global_env_ext)
   {hfree : PrimitiveFree Σ} : RetroknowledgeWellformed Σ.
 Proof.
-  intros tag c h. rewrite (primitive_free_constant _ _ hfree) in h. discriminate h.
+  intros tag c cdecl h. rewrite (primitive_free_constant _ _ hfree) in h. discriminate h.
 Qed.
