@@ -66,8 +66,9 @@ struct
 
   (* The quoter gives every occurrence of a Rocq template inductive an
      explicit universe instance (template inductives by translation, see
-     [Quoter.template_instance]); Rocq's own occurrences carry none, so the
-     read-back erases it and the kernel recomputes the template sorts. *)
+     [Quoter.template_occurrence]; a copy at [Prop] reads back as the
+     original block, see [unquote_inductive]); Rocq's own occurrences carry
+     none, so the read-back erases it and the kernel recomputes the template sorts. *)
   let unquote_inductive_instance evm ind u =
     if Environ.template_polymorphic_ind ind (Global.env ()) then evm, UVars.Instance.empty
     else D.unquote_universe_instance evm u
