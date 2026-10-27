@@ -348,11 +348,14 @@ parameters propositions) are to be handled by specialised copies of the block
 at `Prop`; this is open.
 
 Soundness argument. An irrelevant level must be determined by the
-parameters, so it may occur only in the parameter context, the conclusion
-sort/arity, and binder annotation sorts (checked bounds that duplicate the
-sorts of the types they annotate). It must not occur in any sort node or
-universe instance of the indices, the constructor arguments, the constructor
-indices or the projection types. Under this condition two instances that
+parameters, so it may occur only in the parameter context, the index
+context, the conclusion sort/arity (all instantiated by the supplied
+arguments or fixed by them), and annotations (checked bounds that duplicate
+the sorts of the types they annotate). It must not occur in any sort node or
+universe instance of the constructor arguments, the constructor indices or
+the projection types, except in a recursive occurrence of the block itself at
+its own abstract instance (template `list@{i}` stores `list@{i} A`), which
+Template's translation turns into a variable anyway. Under this condition two instances that
 agree off the irrelevant positions instantiate the block's data to the same
 terms up to annotation sorts; on the cumulative fragment that is
 `upper_conversion` (`irrelevant_instances_upper_conversion`). A block that
@@ -371,11 +374,49 @@ What is in place (files under `pcuic/theories/Conversion/`):
   `normal_form_variance_eqb_ind`/`_construct` (instances agreeing at relevant
   positions compare equal). Relevant positions stay invariant: no covariant
   inductive cumulativity is added.
-- `PCUICTemplateVariance.v`: the condition `irrelevant_variance_ok mdecl`
-  (via `irr_free`, which inspects sort nodes and instances but not binder
-  annotation sorts) and its soundness lemma on the upper fragment.
-- `PCUICTemplateVarianceTests.v`: a `prod`-like block with both levels
-  irrelevant is accepted; a field storing `Type@{i}`, or `i` in an instance
+- Well-formedness condition (`pcuic/theories/PCUICAst.v`, section
+  `IrrelevantFree`): `pcuic_inductive_variance_ok kn mdecl :=
+  variance_universes_ok mdecl && irrelevant_variance_ok kn mdecl`.
+  `variance_universes_ok`: `ind_variance = None`, or `Some v` on a polymorphic
+  block with `#|v|` equal to its number of levels (`Some _` on a monomorphic
+  block is rejected). `irrelevant_variance_ok kn mdecl`: with
+  `irr := irrelevant_positions v`, every constructor's `cstr_args` (types and
+  bodies) and `cstr_indices`, and every `proj_type`, satisfies
+  `irr_free irr own`, where `irr_free` checks sort nodes and universe
+  instances (`tSort`, `tConst`/`tInd`/`tConstruct`, case `puinst`, primitive
+  array universes) and `own := own_occurrence kn #|ind_bodies| (abstract
+  instance)` exempts the block's own occurrences, exactly the occurrences
+  Template's `abstract_inductive_block` abstracts. It is the new field
+  `onVariance : inductive_variance_ok mind mdecl = true` of
+  `EnvironmentTyping.on_inductive`; the generic side takes
+  `inductive_variance_ok : kername -> mutual_inductive_body -> bool` (and its
+  stability under `arities_decl`) as parameters of the `TermUtils` signature
+  (`common/theories/Environment.v`), which `PCUICTermUtils` instantiates with
+  `pcuic_inductive_variance_ok`. The orphan comment in `EnvironmentTyping.v`
+  now points to it.
+- Template checker (`template-pcuic/theories/PCUICToTemplateVariance.v`):
+  `template_variance_okb raw` decides the condition on the Template block,
+  with `template_variance_okb_trans : trans_minductive_body kn md = Some raw ->
+  template_variance_okb raw = pcuic_inductive_variance_ok kn md` (and
+  `template_variance_universes_ok` for the arity stage, which sees no
+  constructors). `direct_arities` checks `template_variance_universes_ok`
+  (`arities_decl` keeps only that half: `pcuic_inductive_variance_ok_arities`),
+  and `direct_inductive` checks `template_variance_okb` on the finished block;
+  soundness and completeness (`direct_arities_correct/_complete`,
+  `direct_inductive_sound/_complete`) are reproved, so
+  `check_template_kernel_environment_sound/_complete` keep their statements.
+  The Lean importer emits `ind_variance := None` (`export/theories/LeanTranslate.v`),
+  which the condition accepts. `template_term_ind` moved here from
+  `TemplateExportSupport.v`.
+- `PCUICTemplateVariance.v`: `irr_free_annotated` (also reading annotation
+  types) and the soundness lemma on the upper fragment.
+- `PCUICTemplateVarianceTests.v` and
+  `template-pcuic/theories/PCUICToTemplateVarianceTests.v` (the Template
+  decision on the translated fixtures, agreeing with the PCUIC one): a
+  `prod`-like block with both levels irrelevant, and a template `list` with a
+  recursive occurrence at its own instance, are accepted; the wrong variance
+  length, variance on a monomorphic block, and `list` at a foreign instance
+  are rejected; a field storing `Type@{i}`, or `i` in an instance
   of an argument type, is rejected; `prod@{w,w} nat nat` and
   `prod@{Set,Set} nat nat` compare equal (both directions of the order), and
   are distinguished by the invariant comparison and at an invariant position.
@@ -405,13 +446,15 @@ fragment, the variance-aware comparison goes into that fragment's own
 conversion relation, leaving the exact layer and its assumptions unchanged.
 
 Open:
-- `ind_variance` is checked nowhere (the comment in `EnvironmentTyping.v`,
-  "A constructor type respects the given variance", has no definition behind
-  it). `irrelevant_variance_ok` is not yet a field of `on_inductive`
-  (`EnvironmentTyping` is a functor over an abstract term signature) nor
-  decided by the kernel checker; it should be added when inductives enter the
-  cumulative `upper_typing` fragment, together with the variance lookup of the
-  normal-form order.
+- The well-formedness condition reads only what Template keeps, so it does
+  not look at stored annotation types (`tLambda` codomain, `tApp`
+  domain/codomain, `tLetIn` body type, case `psort`, projection instance and
+  parameters). The soundness lemma on the upper fragment
+  (`irrelevant_instances_upper_conversion`) assumes the stronger
+  `irr_free_annotated`, which also reads those annotations, because
+  `upper_conversion` compares them. Frozen annotations mentioning an
+  irrelevant level are to be handled with the variance-aware conversion of the
+  cumulative fragment (they are checked bounds there).
 - `nfCase`/`nfProj` instances are still compared pointwise; once cases enter
   the cumulative fragment their instance should be erased like the block's.
 - The quoter translation and the `Prop` specialisation.
