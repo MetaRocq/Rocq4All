@@ -100,6 +100,31 @@ Rejected alternatives: keeping aligned beta (misaligned redexes from delta
 stay stuck, so `f 0` is not convertible to `nat`), and removing the codomain
 from `tApp` (changes the annotated syntax).
 
+**Blocker (Stage 1): retyping a conversion at another type of its left
+endpoint is false.** The development downstream of the conversion boundary
+relies on `conv_retarget` (`PCUICAlphaAdmissible.v`) and its twin
+`conversion_retype` (`PCUICNormalSound.v`): from `t ≡ u : A` and `t : B`,
+conclude `t ≡ u : B`. Both are proved from uniqueness of typing, and both are
+false under cumulative typing. Counterexample, in `Γ = [h : nat -> Set]`:
+`t := tApp _ Set (Set+1) nat Set h O` (head type `Set`) and
+`u := tApp _ Set (u+1) nat Type@{u} h O` (head type `Type@{u}`, the function
+raised by `cumul_Prod` at `Set ≤ u`). Then `t ≡ u : Type@{u}` (the
+derivation of the counterexample above, read with `cumul_Sym`) and `t : Set`,
+but `t ≡ u : Set` would type `u` at `Set` by the boundary, and `u`'s only
+types are those above `Type@{u}`.
+
+What does hold (proved on branch `cumulative-typing-wip`): principality,
+`typing_principal` (two types of a term are both reached from its head type
+by directed typed cumulativity chains), and retyping UPWARD along such a
+chain. What the consumers would need instead is narrowing, "`t ≡ u : A`,
+`t : B`, `u : B` give `t ≡ u : B`". It is plausible (the model validates it),
+but it is not a restatement of an existing open statement and it is not
+provable by induction on the conversion: a `cumul_Trans` step may pass
+through a term with no type `B` (the `u` above, between `t` and `t`). It
+would be a new open statement, or a new proof through normalization, which
+is itself proved using `conversion_retype`. Stage 1 is stopped here for a
+ruling.
+
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
 This branch is based on `fully-annotated-syntax` at `468296f5c`. Its first step is
