@@ -13,7 +13,8 @@ From MetaRocq.SafeChecker Require Import PCUICNestedPositivityRepresentativeDesc
  PCUICNestedPositivityRestorationAccessibility PCUICNestedPositivityRestorationStack
  PCUICNestedPositivitySourceAnnotations PCUICNestedPositivitySourceNormalization
  TemplateNestedPositivityNormalization TemplateNestedPositivityOpeningRestoration
- TemplateDirectKernelEnvironment PCUICPositivitySkeleton.
+ TemplateDirectKernelEnvironment PCUICPositivitySkeleton
+ PCUICNestedPositivityTypeNormalization PCUICNestedPositivityTypeRestoration.
 From Stdlib Require Import ssreflect ssrbool Relations.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -78,6 +79,23 @@ Proof.
  - eapply nested_represented_source_transition;eassumption.
  - exact represented.
  - apply IHpath1,IHpath2,represented.
+Qed.
+(** An opened field is a restored constructor type even when its parent is
+    represented only by an existential typing judgment. *)
+Theorem nested_represented_opening_type_accessible Γ name c md body cd marker nrec u args output
+ (declared:declared_constructor Σ(mkInd name 0,c)md body cd)
+ (fresh:lookup_env Σ marker.(inductive_mind)=None)
+ (marker_free:All(no_ind_occ marker.(inductive_mind))args)
+ (abstraction:abstract_nested_constructor Σ(mkInd name 0)marker(abstract_ind_instance md)nrec
+   (firstn nrec(to_extended_list(smash_context [] md.(ind_params))))
+   (smash_context [] md.(ind_params))(nested_constructor_source name md body cd)output)
+ (represented:nested_represented_source(Γ,tInd(mkInd name 0)u args)):
+ Acc(nested_type_descent Σ)(Γ,nested_constructor_instance u(firstn md.(ind_npars)args)output).
+Proof.
+ destruct represented as[[entries[base[representative[T[older[typed[same depth]]]]]]]].
+ pose proof(nested_declared_opening_type_accessible wfΣ assumptions entries name c md body cd
+   marker nrec base u args representative T output older fresh marker_free declared typed same abstraction)as normal.
+ eapply nested_type_accessibility_skeleton;[exact normal|reflexivity].
 Qed.
 Context(prop_mode:use_sprop=false).
 Theorem nested_represented_source_accessible state
