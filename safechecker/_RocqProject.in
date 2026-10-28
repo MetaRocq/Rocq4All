@@ -269,6 +269,7 @@ theories/TemplateNestedPositivityNormalCheck.v
 theories/TemplateNestedPositivityHeadNormalization.v
 theories/PCUICNestedPositivityNormalizationOrder.v
 theories/PCUICNestedPositivitySourceNormalization.v
+theories/PCUICNestedPositivityTypeNormalization.v
 theories/TemplateNestedPositivityPropNormalization.v
 
 theories/TemplateNestedPositivityInspectionGuards.v
