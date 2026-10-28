@@ -6,20 +6,21 @@
     the proposition's product structure; it does not assert head termination
     of proof bodies.
 
-    Finite residual paths preserve the bound through reduction, weakening,
-    and repeated fresh applications. A frontier containing an application is
+    Finite residual paths preserve the bound through reduction, conversion,
+    weakening, and repeated fresh applications. Typed beta expansions include
+    identity and constant functions applied to supplied arguments. A frontier containing an application is
     accessible under the existing kernel contract. This is one component of
     container-opening termination, not a proof for arbitrary supplied
     arguments or for the complete opening relation. *)
 From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICLiftSubst PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine PCUICTelescopeWf.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICLiftSubst PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate
- PCUICNormalComplete PCUICNormalInjectivity PCUICNormalComparisonInduction
+ PCUICNormalComplete PCUICNormalSound PCUICNormalInjectivity PCUICNormalComparisonInduction
  PCUICNormalComparisonSteps PCUICComputationalNormalComparison PCUICComputationalNormalSound.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityParameterDescent
- PCUICNestedPositivitySourceNormalization PCUICNestedPositivityNormalizationOrder
+ PCUICPositivityTypedReduction PCUICNestedPositivitySourceNormalization PCUICNestedPositivityNormalizationOrder
  TemplateDirectKernelEnvironment.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Local Open Scope type_scope.
@@ -47,6 +48,37 @@ Proof.
  - apply cumul_Refl. exact original.
  - exact normal.
  - exact retyped.
+Qed.
+
+(** Conversion changes syntax and cached annotations without changing the
+    normal-form rank. This also covers supplied arguments that compute to
+    the canonical fresh variables used by function certificates. *)
+Lemma nested_normal_rank_conversion Γ f g T n A nA s
+ (normal:C.deep_normal Σ Γ f n A nA s)
+ (converted:cumulSpec0 typing Σ Γ Conv f g T):
+ ∑ m nB, C.deep_normal Σ Γ g m A nB s * (nf_size m=nf_size n).
+Proof.
+ pose proof(C.deep_normal_soundness Σ _ _ _ _ _ _ normal)as typed.
+ pose proof(C.deep_type_has_type Σ _ _ _ _(C.deep_normal_boundary Σ _ _ _ _ _ _ normal))as sorted.
+ pose proof(conversion_retype valid converted typed)as retyped.
+ pose proof(cumul_typing valid _ _ _ _ _ retyped).2 as target_typed.
+ destruct(@C.deep_type_normalization_in _ _ Σ normalization _ _ _ _ target_typed sorted)
+   as[nB[m target_normal]].
+ exists m,nB. split;[exact target_normal|].
+ symmetry. apply(nested_nf_eqb_size Σ).
+ exact(PCUICNormalComplete.deep_normal_comparison_complete valid normalization injectivity
+   (joint_steps_certified_neutral_app valid normalization injectivity comparison)
+   _ _ _ _ _ _ _ _ _ _ normal target_normal retyped).
+Qed.
+Lemma nested_term_below_conversion Γ f g T bound
+ (below:nested_term_below(Σ:=Σ)Γ f bound)
+ (converted:cumulSpec0 typing Σ Γ Conv f g T):
+ nested_term_below(Σ:=Σ)Γ g bound.
+Proof.
+ destruct below as[n[A[nA[s[normal smaller]]]]].
+ destruct(nested_normal_rank_conversion _ _ _ _ _ _ _ _ normal converted)
+   as[m[nB[target size]]].
+ exists m,A,nB,s. split;[exact target|lia].
 Qed.
 
 Lemma nested_fresh_application_rank Γ f na sa sb A B n nT s
@@ -104,7 +136,7 @@ Proof.
 Qed.
 End HigherOrder.
 
-(** Residuals may reduce, move under local binders, or consume fresh bound
+(** Residuals may reduce, convert, move under local binders, or consume fresh bound
     variables. The application constructor does not cover arbitrary supplied
     arguments: their substitution may activate further computation. *)
 Section Residual.
@@ -113,6 +145,9 @@ Inductive nested_parameter_residual : context -> term -> context -> term -> Type
 | npr_refl Γ f : nested_parameter_residual Γ f Γ f
 | npr_reduction Γ f Δ t result :
     nested_parameter_residual Γ f Δ t -> positivity_reduction Σ Δ t result ->
+    nested_parameter_residual Γ f Δ result
+| npr_conversion Γ f Δ t result T :
+    nested_parameter_residual Γ f Δ t -> cumulSpec0 typing Σ Δ Conv t result T ->
     nested_parameter_residual Γ f Δ result
 | npr_lift Γ f Δ t Ξ :
     nested_parameter_residual Γ f Δ t -> wf_local Σ(Δ,,,Ξ) ->
@@ -139,6 +174,54 @@ Section ResidualRank.
 Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(valid:wf Σ)(injectivity:Property1 Σ)
  (normalization:C.DeepNormalizationIn Σ)(comparison:DeclarativeComparisonInjectivity Σ).
+(** A typed finite reduction can also be traversed backwards for rank
+    purposes. This proves provenance for supplied beta redexes without
+    changing the operational checker or assuming their result is fresh. *)
+Lemma nested_parameter_residual_expansion Γ f Δ source result T
+ (residual:nested_parameter_residual Σ Γ f Δ result)
+ (reduces:positivity_reduction Σ Δ source result)
+ (typed:typing Σ Δ source T):
+ nested_parameter_residual Σ Γ f Δ source.
+Proof.
+ induction reduces in residual,typed|-*.
+ - exact residual.
+ - destruct(positivity_step_typing valid injectivity _ _ _ p _ typed)as[next converted].
+   eapply npr_conversion;[exact(IHreduces residual next)|].
+   now apply cumul_Sym.
+Qed.
+
+Lemma nested_parameter_residual_identity_application Γ f Δ na sa A arg T
+ (residual:nested_parameter_residual Σ Γ f Δ arg)
+ (typed:typing Σ Δ
+   (tApp na sa sa A(lift0 1 A)(tLambda na sa sa A(lift0 1 A)(tRel 0))arg)T):
+ nested_parameter_residual Σ Γ f Δ
+   (tApp na sa sa A(lift0 1 A)(tLambda na sa sa A(lift0 1 A)(tRel 0))arg).
+Proof.
+ eapply nested_parameter_residual_expansion;[exact residual| |exact typed].
+ pose proof(pos_beta Σ Δ na sa sa A(lift0 1 A)na sa sa A(lift0 1 A)(tRel 0)arg)as beta.
+ change(positivity_step Σ Δ
+   (tApp na sa sa A(lift0 1 A)(tLambda na sa sa A(lift0 1 A)(tRel 0))arg)
+   (lift0 0 arg))in beta.
+ rw lift0_id in beta.
+ eapply pos_red_step;[exact beta|apply pos_red_refl].
+Qed.
+
+Lemma nested_parameter_residual_constant_application Γ f Δ na sa sb A B value arg T
+ (residual:nested_parameter_residual Σ Γ f Δ value)
+ (typed:typing Σ Δ
+   (tApp na sa sb A B(tLambda na sa sb A B(lift0 1 value))arg)T):
+ nested_parameter_residual Σ Γ f Δ
+   (tApp na sa sb A B(tLambda na sa sb A B(lift0 1 value))arg).
+Proof.
+ eapply nested_parameter_residual_expansion;[exact residual| |exact typed].
+ pose proof(pos_beta Σ Δ na sa sb A B na sa sb A B(lift0 1 value)arg)as beta.
+ change(positivity_step Σ Δ
+   (tApp na sa sb A B(tLambda na sa sb A B(lift0 1 value))arg)
+   (subst[arg]0(lift0(#|[arg]|+0)value)))in beta.
+ rw simpl_subst // lift0_id in beta.
+ eapply pos_red_step;[exact beta|apply pos_red_refl].
+Qed.
+
 Lemma nested_parameter_residual_below Γ f Δ target bound
  (residual:nested_parameter_residual Σ Γ f Δ target):
  nested_term_below(Σ:=Σ)Γ f bound -> nested_term_below(Σ:=Σ)Δ target bound.
@@ -146,6 +229,8 @@ Proof.
  induction residual;intro below.
  - exact below.
  - eapply nested_term_below_reduction;[exact valid|exact injectivity|exact normalization|eassumption|].
+   now apply IHresidual.
+ - eapply nested_term_below_conversion;[exact valid|exact injectivity|exact normalization|exact comparison| |eassumption].
    now apply IHresidual.
  - eapply nested_term_below_lift;[exact valid|eassumption|]. now apply IHresidual.
  - eapply nested_fresh_application_below;[exact valid|exact injectivity|exact normalization|exact comparison| |eassumption].
