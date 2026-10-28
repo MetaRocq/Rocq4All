@@ -345,4 +345,5 @@ theories/PCUICNestedPositivityParameterDescent.v
 theories/PCUICNestedPositivityHigherOrderDescent.v
 theories/PCUICNestedPositivityHigherOrderInstantiation.v
 theories/PCUICNestedPositivityProofCertificateTests.v
+theories/PCUICIrrelevantGuardBoundaryTests.v
 theories/PCUICConstantTrueGuardRefutationTests.v
