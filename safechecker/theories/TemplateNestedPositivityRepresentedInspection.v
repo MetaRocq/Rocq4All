@@ -33,7 +33,7 @@ Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
  (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations)
  (kn:kername)(md:mutual_inductive_body)
  (full:global_env_ext)(wfFull:wf full)(extension:extends Σ.1 full.1)
- (assumptions:direct_kernel_assumptions)(prop_mode:use_sprop=false).
+ (assumptions:direct_kernel_assumptions).
 Lemma nested_opening_abstraction_extension owner marker u nrec parameters Γ source output
  (abstraction:abstract_nested_constructor Σ owner marker u nrec parameters Γ source output):
  abstract_nested_constructor full owner marker u nrec parameters Γ source output.
@@ -127,7 +127,7 @@ Proof.
  assert(field_represented:nested_represented_source full
   (Γ,nested_constructor_instance u(firstn container.(ind_npars)actual)result)).
  { eapply nested_represented_source_transition;
-   [exact wfFull|exact assumptions|exact prop_mode| |exact represented].
+   [exact wfFull|exact assumptions| |exact represented].
    eapply nrt_open with(marker:=mkInd marker 0)(nrec:=nrec);[exact ctor_full|exact missing_full|exact actual_fresh|].
    now apply nested_opening_abstraction_extension. }
  apply sq. exists(nested_signature_add signature(mkInd marker 0)(ind_realargs body-nrec)).
@@ -148,7 +148,7 @@ Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
  {declarations:Ast.Env.global_declarations}
  (translated:trans_global_decls Σ.1.(PCUICEnvironment.declarations)=Some declarations)
  (kn:kername)(md:mutual_inductive_body)(wfAr:wf(arities_env Σ kn md))
- (assumptions:direct_kernel_assumptions)(prop_mode:use_sprop=false).
+ (assumptions:direct_kernel_assumptions).
 Lemma nested_represented_arities_extension:extends Σ.1(arities_env Σ kn md).1.
 Proof.
  apply strictly_extends_decls_extends_subrel. split;cbn;try reflexivity.
@@ -177,11 +177,11 @@ Proof.
  try solve[apply sq;exists signature;split;[exact valid|];
   eapply nested_represented_computation_transition;
   [exact wfΣ|exact translated|exact(nested_symbolic_models valid)|exact wfAr|
-   exact nested_represented_arities_extension|exact assumptions|exact prop_mode|
+   exact nested_represented_arities_extension|exact assumptions|
    split;[exact original|reflexivity]|exact represented]].
  eapply nested_represented_opening_transition;
  [exact wfΣ|exact translated|exact wfAr|exact nested_represented_arities_extension|
-  exact assumptions|exact prop_mode|exact valid|exact represented|try eassumption..].
+  exact assumptions|exact valid|exact represented|try eassumption..].
  eapply nested_selected_marker_arities_missing;eassumption.
 Qed.
 Theorem nested_represented_inspection_path child parent
@@ -193,6 +193,7 @@ Proof.
  - exact represented.
  - apply IHpath1,IHpath2,represented.
 Qed.
+Context(prop_mode:use_sprop=false).
 Theorem nested_represented_inspection_local q
  (represented:nested_represented_inspection Σ kn md q):
  Acc(nested_computation_descent declarations kn)q.
