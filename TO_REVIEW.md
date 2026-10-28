@@ -1,11 +1,10 @@
 # Spec changes awaiting review
 
-## Cumulative exact typing (route 2, branch `cumulative-typing`): blocked on app annotations
+## Cumulative exact typing (route 2, branch `cumulative-typing`)
 
 Goal: make `type_Cumul` cumulative so that `Definition d_simple : Type := nat`
-(body at `Set`, declared `Type@{u}`) is well typed. Stage 0 design only; no
-code changed. The design below is what Stage 1 would implement, and the last
-part records why it stops here.
+(body at `Set`, declared `Type@{u}`) is well typed. The design below is what the
+branch implements; the ruling on application annotations closes the item.
 
 **New `type_Cumul`.** The comparison premise moves from `Conv` to `Cumul`:
 
@@ -63,7 +62,7 @@ instances stay exact and pointwise, as already ruled):
   `PCUICNormalComparisonSteps.v`, about 51 in 23 files overall) has to be
   restructured around the principal type.
 
-**Blocker: `Property2` and `DeclarativeNeutralInjectivity` become false.**
+**Why `Property2` and `DeclarativeNeutralInjectivity` had to change.**
 Both compare the codomain annotation of neutral applications exactly
 (`nfApp` in `normal_form_eqb` compares `sb` and `b`; `dna_app` asks
 `B ≡ B' : tSort sb` and `compare_sort Conv sb sb'`). Under route 2 with the
@@ -87,20 +86,19 @@ bound. Lambdas are not affected (`dn_normal_fun` reads its annotations from
 the type), cases and projections are not reached by any reduction that
 mixes annotations.
 
-**Options for your ruling.**
-(a) Neutral application comparison stops comparing the stored codomain
-    (`B`, `sB`): `nfApp` drops it from `normal_form_eqb`, `dna_app` drops the
-    `B` and `sB` premises, and soundness rebuilds the conversion through the
-    principal codomain by eta plus relaxed beta, as in the counterexample.
-    This is a weakening of the open statements (implied by the old ones) but
-    departs from "rules compare stored annotations".
-(b) Keep aligned beta and accept misaligned redexes as stuck: the checker is
-    incomplete for Rocq input that unfolds a definition declared at a larger
-    type (`f 0` above is not convertible to `nat`), and `dn_beta` must be
-    restricted to aligned redexes.
-(c) Drop the codomain annotation from `tApp` (compute it from the head's
-    principal type), which changes the annotated syntax goal.
-Stage 1 is not started until one is chosen.
+**Ruling (option a): neutral applications do not compare their codomain.**
+`nfApp` in `normal_form_eqb` / `normal_form_leqb`, `dna_app`, and the
+checkers' neutral spine comparison drop the comparison of an application
+node's codomain annotation `B` and its sort `sB`. This is the single
+exception to "a spine comparison walks every stored annotation"; every other
+stored annotation, including an application's domain `A` and `sA`, is still
+compared. Justification: the counterexample above, where the conversion is
+derivable and validated by the model, so comparing the codomain would make
+the comparator incomplete. `Property2` and `DeclarativeNeutralInjectivity`
+are restated with that comparison removed, which only weakens them.
+Rejected alternatives: keeping aligned beta (misaligned redexes from delta
+stay stuck, so `f 0` is not convertible to `nat`), and removing the codomain
+from `tApp` (changes the annotated syntax).
 
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
