@@ -9,6 +9,7 @@
 theories/PCUICEqualityDec.v
 theories/TemplateSyntaxEquality.v
 theories/TemplateConversion.v
+theories/TemplateDirectNatLit.v
 theories/GuardChecker/PCUICUncheckedGuard.v
 theories/PCUICSafeConversion.v
 theories/PCUICCaseParameters.v
