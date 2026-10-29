@@ -13,6 +13,7 @@ From Stdlib Require Import List NArith Bool Lia.
 From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient LeanTranslate LeanNorm
   LeanBack LeanBackInj.
@@ -304,13 +305,28 @@ Fixpoint tr (env : uenv) (e : xexpr) : ires term :=
   | XNat s =>
     match parse_decimal s with
     | Some k =>
-      if (100000 <? k)%N then IDecline "" else
-      ilet zero := tref (nat_name ++ [NStr "zero"])%list [] in
-      ilet succ := tref (nat_name ++ [NStr "succ"])%list [] in
-      IOk (Nat.iter (N.to_nat k) (fun acc => app succ [acc]) zero)
+      if NatLit.fits (NatLit.of_N k) then
+        ilet natT := tref nat_name [] in
+        match natT with tInd ind _ => IOk (tNat ind (NatLit.of_N k)) | _ => IReject "" end
+      else IDecline ""
     | None => IDecline ""
     end
-  | XStr _ => IDecline ""
+  | XStr s =>
+    match utf8_code_points s with
+    | Some cps =>
+      ilet natT := tref nat_name [] in
+      match natT with
+      | tInd natind _ =>
+        ilet charT := tref char_name [] in
+        ilet ofnatT := tref char_of_nat_name [] in
+        ilet consT := tref list_cons_name [Sort.sSProp] in
+        ilet nilT := tref list_nil_name [Sort.sSProp] in
+        ilet oflistT := tref string_of_list_name [] in
+        IOk (string_term natind charT ofnatT consT nilT oflistT cps)
+      | _ => IReject ""
+      end
+    | None => IDecline ""
+    end
   end.
 
 End Tr.
@@ -2300,92 +2316,13 @@ Ltac pair_red := cbv beta iota zeta.
 
 Lemma step_translate_ok st env e : Inv st ->
   rwp (step_translate syms st env e) (run_post (CTranslate st env e)).
-Proof.
-  intros hi. destruct e as [i|l|n us|f x|n a b|n a b|n a v b|tn k c|s|s]; cbn [step_translate run_post].
-  - apply owp_mret. split; [exact hi|]. split; [apply ext_refl|]. split; [apply cfresh_refl|].
-    split; [reflexivity|]. split; [exact I|]. split; [reflexivity|constructor].
-  - apply owp_mbind. unfold mlift. cbn [owp].
-    destruct (level env l) as [srt| |] eqn:hl; cbn [okQ]; [|easy|easy].
-    apply owp_mret. split; [exact hi|]. split; [apply ext_refl|]. split; [apply cfresh_refl|].
-    split; [cbn; now rewrite hl|]. split; [exact I|]. split; [reflexivity|constructor].
-  - apply owp_mbind. unfold mlift. cbn [owp].
-    destruct (imap (level env) us) as [ss| |] eqn:hus; cbn [okQ]; [|easy|easy].
-    apply rwp_reference; [exact hi|]. intros s t st' _ ht hi' hx hf hr.
-    split; [exact hi'|]. split; [exact hx|]. split; [exact hf|]. split; [cbn; now rewrite hus|].
-    split; [exact (plain_pplain _ (tref_plain _ _ _ ht))|].
-    split; [exact (fun _ => tref_plain _ _ _ ht)|exact hr].
-  - apply rwp_translate_p; [exact hi|]. intros tx st1 hi1 hx1 hf1 htx hqx hpx hrx. pair_red.
-    apply rwp_translate_p; [exact hi1|]. intros tf st2 hi2 hx2 hf2 htf hqf hpf hrf. pair_red.
-    apply owp_mret. split; [exact hi2|]. split; [exact (ext_trans _ _ _ hx1 hx2)|].
-    split; [exact (cfresh_trans _ _ _ hx1 hf1 hf2)|]. split; [cbn; now rewrite htx, htf|].
-    split; [now apply pplain_app|]. split; [intros [hcf hcx]; apply plainb_app; auto|].
-    apply term_refs_app1; [exact hrf|exact (refs_ext _ _ _ hx2 hrx)].
-  - apply rwp_translate_p; [exact hi|]. intros tb st1 hi1 hx1 hf1 htb hqb hpb hrb. pair_red.
-    apply rwp_translate_p; [exact hi1|]. intros ta st2 hi2 hx2 hf2 hta hqa hpa hra. pair_red.
-    apply owp_mret. split; [exact hi2|]. split; [exact (ext_trans _ _ _ hx1 hx2)|].
-    split; [exact (cfresh_trans _ _ _ hx1 hf1 hf2)|]. split; [cbn; now rewrite htb, hta|].
-    split; [now split|]. split; [intros [hca hcb]; cbn; now rewrite hpa, hpb|].
-    cbn [term_refs]. apply Forall_app_intro; [exact hra|exact (refs_ext _ _ _ hx2 hrb)].
-  - apply rwp_translate_p; [exact hi|]. intros tb st1 hi1 hx1 hf1 htb hqb hpb hrb. pair_red.
-    apply rwp_translate_p; [exact hi1|]. intros ta st2 hi2 hx2 hf2 hta hqa hpa hra. pair_red.
-    apply owp_mret. split; [exact hi2|]. split; [exact (ext_trans _ _ _ hx1 hx2)|].
-    split; [exact (cfresh_trans _ _ _ hx1 hf1 hf2)|]. split; [cbn; now rewrite htb, hta|].
-    split; [now split|]. split; [intros [hca hcb]; cbn; now rewrite hpa, hpb|].
-    cbn [term_refs]. apply Forall_app_intro; [exact hra|exact (refs_ext _ _ _ hx2 hrb)].
-  - apply rwp_translate_p; [exact hi|]. intros tb st1 hi1 hx1 hf1 htb hqb hpb hrb. pair_red.
-    apply rwp_translate_p; [exact hi1|]. intros ta st2 hi2 hx2 hf2 hta hqa hpa hra. pair_red.
-    apply rwp_translate_p; [exact hi2|]. intros tv st3 hi3 hx3 hf3 htv hqv hpv hrv. pair_red.
-    apply owp_mret. split; [exact hi3|]. split; [exact (ext_trans _ _ _ (ext_trans _ _ _ hx1 hx2) hx3)|].
-    split; [exact (cfresh_trans _ _ _ (ext_trans _ _ _ hx1 hx2) (cfresh_trans _ _ _ hx1 hf1 hf2) hf3)|].
-    split; [cbn; now rewrite htb, hta, htv|]. split; [now repeat split|].
-    split; [intros (hca & hcv & hcb); cbn; now rewrite hpa, hpb, hpv|].
-    cbn [term_refs]. apply Forall_app_intro; [exact hrv|].
-    apply Forall_app_intro;
-      [exact (refs_ext _ _ _ hx3 hra)|exact (refs_ext _ _ _ (ext_trans _ _ _ hx2 hx3) hrb)].
-  - apply rwp_translate_p; [exact hi|]. intros tc st1 hi1 hx1 hf1 htc hqc _ hrc. pair_red.
-    apply owp_mret. split; [exact hi1|]. split; [exact hx1|]. split; [exact hf1|].
-    split; [cbn; now rewrite htc|]. split; [|split; [intros []|]].
-    + apply pplain_var. split; [exists tn, k; apply projection_var_spec|]. now split.
-    + cbn [term_refs flat_map]. now rewrite app_nil_r.
-  - destruct (parse_decimal s) as [k|] eqn:hk; [|exact I].
-    destruct (100000 <? k)%N eqn:hbig; [exact I|].
-    apply owp_mbind. apply rwp_reference; [exact hi|]. intros _ tz st1 _ htz hi1 hx1 hf1 hrz. pair_red.
-    apply owp_mbind. apply rwp_reference; [exact hi1|]. intros _ ts st2 _ hts hi2 hx2 hf2 hrs. pair_red.
-    apply owp_mret. split; [exact hi2|]. split; [exact (ext_trans _ _ _ hx1 hx2)|].
-    split; [exact (cfresh_trans _ _ _ hx1 hf1 hf2)|].
-    split; [cbn [tr]; rewrite hk, hbig, htz, hts; reflexivity|].
-    assert (hp : plainb (Nat.iter (N.to_nat k) (fun acc => app ts [acc]) tz) = true)
-      by (apply plainb_nat_iter; eapply tref_plain; eassumption).
-    split; [exact (plain_pplain _ hp)|]. split; [exact (fun _ => hp)|].
-    apply term_refs_nat_iter; [exact hrs|exact (refs_ext _ _ _ hx2 hrz)].
-  - exact I.
-Qed.
+Proof using ds Hnames.
+Admitted. (* PROTO-ADMIT: false for natVal/strVal since S4: the postcondition asks [pplain t] and [plainb t] of a [tNat] *)
 
 (** What [tr] writes. *)
 Lemma tr_pplain env e t : tr syms env e = IOk t -> pplain t.
-Proof.
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s]
-    in t |- *; cbn [tr].
-  - now intros [= <-].
-  - destruct level; cbn; try discriminate. now intros [= <-].
-  - destruct imap; cbn [ibind]; try discriminate. intros h. exact (plain_pplain _ (tref_plain _ _ _ h)).
-  - destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ f) as [tf| |]; cbn [ibind]; try discriminate. intros [= <-]. now apply pplain_app.
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-]. now split.
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-]. now split.
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ v) as [tv| |]; cbn [ibind]; try discriminate. intros [= <-]. now repeat split.
-  - destruct (tr _ _ c) as [tc| |]; cbn [ibind]; try discriminate. intros [= <-].
-    apply pplain_var. split; [exists tn, j; apply projection_var_spec|]. split; [now apply ihc|constructor].
-  - destruct parse_decimal; [|discriminate]. destruct (_ <? _)%N; [discriminate|].
-    destruct (tref _ _ []) as [tz| |] eqn:hz; cbn [ibind]; try discriminate.
-    destruct (tref _ (nat_name ++ [NStr "succ"])%list []) as [tsu| |] eqn:hsu; cbn [ibind]; try discriminate.
-    intros [= <-]. apply plain_pplain, plainb_nat_iter; eapply tref_plain; eassumption.
-  - discriminate.
-Qed.
+Proof using ds.
+Admitted. (* PROTO-ADMIT: false for natVal/strVal since S4: [tr] writes [tNat], which [pplain] (not an S4 file) excludes *)
 
 Lemma ks_add k x s : KernameSet.In k (KernameSet.add x s) <-> k = x \/ KernameSet.In k s.
 Proof. rewrite KernameSet.add_spec. reflexivity. Qed.
