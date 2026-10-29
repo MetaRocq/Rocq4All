@@ -48,6 +48,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
   PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
+
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
@@ -2390,3 +2395,7 @@ Corollary deep_type_lift1 {Γ dd A nA s} : wf_local Σ (Γ ,, dd) ->
 Proof. exact (@deep_type_lift Γ [dd] A nA s). Qed.
 
 End Weakening.
+
+End AbstractPositivity.
+
+Set Default Goal Selector "!".

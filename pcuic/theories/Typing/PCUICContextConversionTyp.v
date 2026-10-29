@@ -14,6 +14,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
 From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
+
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+
 Set Equations With UIP.
 
 Set Default Goal Selector "!".
@@ -355,7 +360,7 @@ Lemma cc_lift_typing {Γ' n t T} :
   wf_local Σ Γ' -> n <= #|Γ'| ->
   Σ ;;; skipn n Γ' |- t : T ->
   Σ ;;; Γ' |- lift0 n t : lift0 n T.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros w hn ht.
   rw -(firstn_skipn n Γ') in w |- *.
   eapply weakening_length; tea.
@@ -366,7 +371,7 @@ Lemma cc_lift_cumul {Γ' n pb M N A} :
   wf_local Σ Γ' -> n <= #|Γ'| ->
   @cumulSpec0 cf gc typing Σ (skipn n Γ') pb M N A ->
   @cumulSpec0 cf gc typing Σ Γ' pb (lift0 n M) (lift0 n N) (lift0 n A).
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros w hn hc.
   assert (hcl : is_closed_context (skipn n Γ'))
     by exact (wf_local_closed_context (All_local_env_skipn n w)).
@@ -423,7 +428,7 @@ Ltac cc_fix_cumul rule guard_cc :=
 Lemma typing_cumulSpec0_context_cumulativity :
   (forall Γ t A, Σ ;;; Γ |- t : A -> cc_typing_pred Γ t A)
   × (forall Γ pb t u A, @cumulSpec0 cf gc typing Σ Γ pb t u A -> cc_cumul_pred Γ pb t u A).
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   apply (typing_cumulSpec0_ind Σ cc_typing_pred cc_cumul_pred).
 
   (* ---------------------------------------------------------------- *)
@@ -827,7 +832,7 @@ Lemma context_cumulativity_typing {Γ Γ' t T} :
   wf_local Σ Γ' ->
   Σ ;;; Γ |- t : T ->
   Σ ;;; Γ' |- t : T.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros h w ht.
   exact (fst typing_cumulSpec0_context_cumulativity _ _ _ ht _ h w).
 Qed.
@@ -837,7 +842,7 @@ Lemma context_cumulativity_cumulSpec0 {Γ Γ' pb t u A} :
   wf_local Σ Γ' ->
   @cumulSpec0 cf gc typing Σ Γ pb t u A ->
   @cumulSpec0 cf gc typing Σ Γ' pb t u A.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros h w hc.
   exact (snd typing_cumulSpec0_context_cumulativity _ _ _ _ _ hc _ h w).
 Qed.
@@ -849,7 +854,7 @@ Lemma context_conversion_typing {Γ Γ' t T} :
   wf_local Σ Γ' ->
   Σ ;;; Γ |- t : T ->
   Σ ;;; Γ' |- t : T.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intro h. exact (context_cumulativity_typing (conv_ctx_cumul_ctx h)).
 Qed.
 
@@ -858,7 +863,7 @@ Lemma context_conversion_cumulSpec0 {Γ Γ' pb t u A} :
   wf_local Σ Γ' ->
   @cumulSpec0 cf gc typing Σ Γ pb t u A ->
   @cumulSpec0 cf gc typing Σ Γ' pb t u A.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intro h. exact (context_cumulativity_cumulSpec0 (conv_ctx_cumul_ctx h)).
 Qed.
 
@@ -870,7 +875,7 @@ Qed.
     to be read off the context itself. *)
 Lemma conv_ctx_sym {Γ Γ'} :
   wf_local Σ Γ -> wf_local Σ Γ' -> conv_ctx Σ Γ Γ' -> conv_ctx Σ Γ' Γ.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros hw hw' h. induction h as [|Δ Δ' d d' h ih hd].
   - constructor.
   - apply All_local_env_tip in hw as [hwΔ hjd].
@@ -910,7 +915,7 @@ Qed.
 Lemma conv_ctx_trans {Γ Γ' Γ''} :
   wf_local Σ Γ -> wf_local Σ Γ' ->
   conv_ctx Σ Γ Γ' -> conv_ctx Σ Γ' Γ'' -> conv_ctx Σ Γ Γ''.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros hw hw' h. induction h as [|Δ Δ' d d' h ih hd] in Γ'', hw, hw' |- *.
   - intro h2. depelim h2. constructor.
   - intro h2. depelim h2.
@@ -967,7 +972,7 @@ Lemma context_cumulativity_wf_local {Γ Γ' Ξ} :
   wf_local Σ Γ' ->
   wf_local Σ (Γ ,,, Ξ) ->
   (wf_local Σ (Γ' ,,, Ξ) × cumul_ctx Σ (Γ' ,,, Ξ) (Γ ,,, Ξ))%type.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros h w wΞ.
   eapply All_local_env_app_inv in wΞ as [_ wΞ].
   induction Ξ as [|d Ξ ih] in wΞ |- *.
@@ -987,7 +992,7 @@ Lemma ctx_inst_cumul_ctx {Γ Γ' args Ξ} :
   ctx_inst (typing Σ) Γ args Ξ ->
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   ctx_inst (typing Σ) Γ' args Ξ.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros X h w.
   induction X as [|na s t i inst Ξ' Hty X ih|na s b t inst Ξ' X ih]; constructor.
   - exact (context_cumulativity_typing h w Hty).
@@ -1001,7 +1006,7 @@ Lemma csc_cumul_ctx {Γ Γ' ci p ps mdecl idecl indices predctx} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ' ci p ps mdecl idecl
     indices predctx.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof] h w.
   econstructor; tea.
   - exact (fst (context_cumulativity_wf_local h w wfpctx)).
@@ -1014,7 +1019,7 @@ Lemma cbt_cumul_ctx {Γ Γ' ci p ps mdecl idecl ptm brs} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ' ci p ps mdecl idecl
     ptm brs.
-Proof using wfΣ gc gcc.
+Proof using wfΣ gc gcc positivity_stable.
   intros [wfbrs Hbrs] h w.
   econstructor; [exact wfbrs|].
   eapply All2i_impl; [exact Hbrs|].
@@ -1027,3 +1032,11 @@ Proof using wfΣ gc gcc.
 Qed.
 
 End ContextConversion.
+
+End AbstractPositivity.
+
+Set Equations With UIP.
+Set Default Goal Selector "!".
+
+Abbreviation cumul_ctx Σ Γ' Γ := (cumul_ctx_pb Cumul Σ Γ' Γ).
+Abbreviation conv_ctx Σ Γ' Γ := (cumul_ctx_pb Conv Σ Γ' Γ).

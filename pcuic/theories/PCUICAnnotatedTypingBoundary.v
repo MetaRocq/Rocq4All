@@ -9,6 +9,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICGlobalEnv PCUICUnivSubstitutionTyp.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
+
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+
 Set Default Goal Selector "!".
 
 Theorem annotated_typing_boundary {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
@@ -42,3 +47,7 @@ Proof.
   - exists decl.(dsort). eapply conv_boundary_dtype_sorting; eassumption.
   - exists s. exact ht2.
 Qed.
+
+End AbstractPositivity.
+
+Set Default Goal Selector "!".
