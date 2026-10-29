@@ -234,6 +234,18 @@ Proof.
  destruct(nested_typed_abstraction_sound declarations run owner marker u nrec _ _ _ _ execution)as[abstracted].
  exact(nested_typed_raw_abstraction_reflect _ _ _ _ abstracted variables eq_refl Γ t T typed eq_refl eq_refl params).
 Qed.
+Theorem nested_typed_abstraction_execution_common Γ t T variables output
+ (typed:typing Σ Γ t T)
+ (params:All(fun a=>∑ A,typing Σ Γ a A)(map tRel variables))
+ (execution:nested_typed_abstraction declarations run owner marker u nrec
+   (trans_local Γ)(map Ast.tRel variables)(trans t) ↦ Some output):
+ ∥∑ result,comparison_abstract_nested_constructor(cumulSpec0 typing)
+   Σ owner marker u nrec(map tRel variables)Γ t result * (trans result=output)∥.
+Proof.
+ destruct(nested_typed_abstraction_execution_reflect Γ t T variables output typed params execution)
+   as[[result[abstracted erased]]].
+ apply sq. exists result. split;[eapply nested_typed_abstraction_to_common;exact abstracted|exact erased].
+Qed.
 Theorem nested_typed_abstraction_execution_restored Γ t T variables output
  (typed:typing Σ Γ t T)(fresh:lookup_env Σ marker.(inductive_mind)=None)
  (params:All(fun a=>∑ A,typing Σ Γ a A)(map tRel variables))

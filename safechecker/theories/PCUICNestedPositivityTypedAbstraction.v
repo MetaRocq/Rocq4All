@@ -60,6 +60,65 @@ End Specification.
 Section Restoration.
 Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
  {Σ:global_env_ext}(wfΣ:wf Σ)(hInj:Property1 Σ).
+(** The shared specification is independent of the environment induction's
+    auxiliary typing predicate. Reflexive comparisons encode the same typing
+    evidence as the concrete PCUIC nonproof witness. *)
+Lemma nested_typed_nonproof_to_comparison Γ t:
+ nested_typed_nonproof Σ Γ t -> nested_comparison_nonproof(cumulSpec0 typing)Σ Γ t.
+Proof.
+ intros[A[s[[typed sorted]nonproof]]]. exists A,s.
+ split;[split;now apply cumul_Refl|exact nonproof].
+Qed.
+Lemma nested_comparison_nonproof_to_typed Γ t:
+ nested_comparison_nonproof(cumulSpec0 typing)Σ Γ t -> nested_typed_nonproof Σ Γ t.
+Proof.
+ intros[A[s[[typed sorted]nonproof]]]. exists A,s.
+ split;[split|exact nonproof].
+ - exact(cumul_typing wfΣ _ _ _ _ _ typed).1.
+ - exact(cumul_typing wfΣ _ _ _ _ _ sorted).1.
+Qed.
+Theorem nested_typed_abstraction_to_common owner marker u nrec:
+ forall parameters Γ source output,
+ typed_abstract_nested_constructor Σ owner marker u nrec parameters Γ source output ->
+ comparison_abstract_nested_constructor(cumulSpec0 typing)Σ owner marker u nrec parameters Γ source output.
+Proof.
+ fix transport 5. intros parameters Γ source output abstracted.
+ destruct abstracted as[parameters Γ t absent|
+   parameters Γ args nonproof uniform absent|
+   parameters Γ ind inst args outputs nonproof foreign children|
+   parameters Γ na sa sb A B A' B' nonproof domain codomain|
+   parameters Γ na sa sb A B b A' b' nonproof domain body|
+   parameters Γ t next output nonproof reduced rest].
+ - now apply canc_closed.
+ - apply canc_recursive;[now apply nested_typed_nonproof_to_comparison|exact uniform|exact absent].
+ - apply canc_inductive;[now apply nested_typed_nonproof_to_comparison|exact foreign|].
+   clear nonproof. revert args outputs children. fix pairs 3. intros xs ys children.
+   destruct children;constructor;[eapply transport|eapply pairs];eassumption.
+ - apply canc_product;[now apply nested_typed_nonproof_to_comparison|eapply transport|eapply transport];eassumption.
+ - apply canc_lambda;[now apply nested_typed_nonproof_to_comparison|eapply transport|eapply transport];eassumption.
+ - eapply canc_reduction;[now apply nested_typed_nonproof_to_comparison|exact reduced|eapply transport;exact rest].
+Qed.
+Theorem nested_common_abstraction_to_typed owner marker u nrec:
+ forall parameters Γ source output,
+ comparison_abstract_nested_constructor(cumulSpec0 typing)Σ owner marker u nrec parameters Γ source output ->
+ typed_abstract_nested_constructor Σ owner marker u nrec parameters Γ source output.
+Proof.
+ fix transport 5. intros parameters Γ source output abstracted.
+ destruct abstracted as[parameters Γ t absent|
+   parameters Γ args nonproof uniform absent|
+   parameters Γ ind inst args outputs nonproof foreign children|
+   parameters Γ na sa sb A B A' B' nonproof domain codomain|
+   parameters Γ na sa sb A B b A' b' nonproof domain body|
+   parameters Γ t next output nonproof reduced rest].
+ - now apply tanc_closed.
+ - apply tanc_recursive;[now apply nested_comparison_nonproof_to_typed|exact uniform|exact absent].
+ - apply tanc_inductive;[now apply nested_comparison_nonproof_to_typed|exact foreign|].
+   clear nonproof. revert args outputs children. fix pairs 3. intros xs ys children.
+   destruct children;constructor;[eapply transport|eapply pairs];eassumption.
+ - apply tanc_product;[now apply nested_comparison_nonproof_to_typed|eapply transport|eapply transport];eassumption.
+ - apply tanc_lambda;[now apply nested_comparison_nonproof_to_typed|eapply transport|eapply transport];eassumption.
+ - eapply tanc_reduction;[now apply nested_comparison_nonproof_to_typed|exact reduced|eapply transport;exact rest].
+Qed.
 Lemma nested_typed_uniform_arguments_conversion Γ nrec args parameters
  (uniform:nested_typed_uniform_parameters Σ Γ(firstn nrec args)parameters):
  All2(fun a b=>forall A,typing Σ Γ a A->cumulSpec0 typing Σ Γ Conv a b A)
@@ -183,6 +242,14 @@ Theorem nested_typed_proof_abstraction_identity owner marker u nrec parameters �
 Proof.
  destruct abstracted;intros typed sorted;[reflexivity|..].
  all: exfalso;eapply nested_typed_nonproof_excludes_proof;eassumption.
+Qed.
+Theorem nested_common_proof_abstraction_identity owner marker u nrec parameters Γ t output P
+ (abstracted:comparison_abstract_nested_constructor(cumulSpec0 typing)
+   Σ owner marker u nrec parameters Γ t output):
+ typing Σ Γ t P -> typing Σ Γ P(tSort sSProp) -> output=t.
+Proof.
+ apply(nested_typed_proof_abstraction_identity owner marker u nrec parameters Γ t output P).
+ eapply nested_common_abstraction_to_typed;[exact wfΣ|exact abstracted].
 Qed.
 End ProofOpacity.
 Lemma nested_uniform_proof_parameter {cf:checker_flags}{gc:GuardChecker}
