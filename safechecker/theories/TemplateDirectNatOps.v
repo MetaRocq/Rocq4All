@@ -223,7 +223,8 @@ Definition GF : tm :=
            (plam "_" (Eq cNat m z) (fun _ => n))
            (DECEQ m z))))) p) [rec])).
 
-(** B1, v1.1. *)
+(** B1, v1.1 + v1.2 note [Low]: the proof argument of [bitwise._unary._proof_1]
+    is the [¬ n = 0] branch's binder. *)
 Definition dite' (P dec : tm) (e t : tm -> tm) : tm :=
   DREC P (DCONST P cNat) (plam "h" (Not P) e) (plam "h" P t) dec.
 Definition BF (f : tm) : tm :=
@@ -231,9 +232,9 @@ Definition BF (f : tm) : tm :=
     ap (PREC PMOT
       (lam "n" cNat (fun n => lam "m" cNat (fun m => lam "rec" (RECTY (pair n m)) (fun rec' =>
          dite' (Eq cNat n z) (DECEQ n z)
-           (fun _ => dite' (Eq cNat m z) (DECEQ m z)
-              (fun hh =>
-                 let R := ap rec' [pair (ndiv n two) (ndiv m two); ap bitwise_proof [n; m; hh]] in
+           (fun hn => dite' (Eq cNat m z) (DECEQ m z)
+              (fun _ =>
+                 let R := ap rec' [pair (ndiv n two) (ndiv m two); ap bitwise_proof [n; m; hn]] in
                  let fb := ap f [DECIDE (Eq cNat (nmod n two) one) (DECEQ (nmod n two) one);
                                  DECIDE (Eq cNat (nmod m two) one) (DECEQ (nmod m two) one)] in
                  dite' (eqtt fb) (DECEQB fb) (fun _ => add R R) (fun _ => add (add R R) one))
@@ -488,6 +489,9 @@ Definition nat_role_edeps (r : NatLit.nat_role) : list nat_erole :=
   match r with
   | NatLit.RoleOp NatLit.NatDiv => [AuxDivGo]
   | NatLit.RoleOp NatLit.NatMod => [AuxModCore; AuxDecidableRec; AuxBoolRec]
+  | NatLit.RoleOp NatLit.NatGcd => [AuxWfFixGo; AuxPSigmaRec; AuxDecidableRec; AuxBoolRec]
+  | NatLit.RoleOp (NatLit.NatLand | NatLit.NatLor | NatLit.NatXor) =>
+      [AuxBitwise; AuxBoolRec; AuxDecidableRec]
   | _ => []
   end.
 
@@ -545,6 +549,10 @@ Definition nat_role_eqns (r : NatLit.nat_role) : option (list nat_eqn) :=
       [NEq "shiftRight x 0" (Γ2 (fun x _ => PDone (ap (C ["Nat"; "shiftRight"]) [x; z]) x));
        NEq "shiftRight x (S y)" (Γ2 (fun x y => PDone (ap (C ["Nat"; "shiftRight"]) [x; Sn y])
          (ndiv (ap (C ["Nat"; "shiftRight"]) [x; y]) two)))]
+  | NatLit.RoleOp NatLit.NatGcd => Some [NEq "GC1 gcd x y" probe_GC1_v11]
+  | NatLit.RoleOp NatLit.NatLand => Some [NEq "land x y" (probe_bitop "land" and_lam)]
+  | NatLit.RoleOp NatLit.NatLor => Some [NEq "lor x y" (probe_bitop "lor" or_lam)]
+  | NatLit.RoleOp NatLit.NatXor => Some [NEq "xor x y" (probe_bitop "xor" xor_lam)]
   | _ => None
   end.
 
@@ -560,7 +568,10 @@ Definition nat_erole_eqns (e : nat_erole) : list nat_eqn :=
   | AuxDecidableRec =>
       [NEq "DREC (isTrue h)" (probe_DREC true); NEq "DREC (isFalse h)" (probe_DREC false)]
   | AuxBoolRec => [NEq "BREC ff" (probe_BREC false); NEq "BREC tt" (probe_BREC true)]
-  | _ => []
+  | AuxWfFixGo => [NTele "WG1 fix.go α M h F (S k) x hf" (lkn ["WellFounded"; "Nat"; "fix"; "go"]) I11 4
+                     probe_WG1]
+  | AuxPSigmaRec => [NEq "PREC M f ⟨a, b⟩" probe_PREC]
+  | AuxBitwise => [NEq "B1 bitwise f n m" probe_B1_v11]
   end.
 
 (** *** Renaming the canonical names to the environment's constants *)

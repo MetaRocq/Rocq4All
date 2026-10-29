@@ -693,3 +693,40 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
   - bogus_thm → div `unverified(D2 …: ill-typed)` and AuxModCore `unverified(MC2 …: ill-typed)`
   - two_candidates → `declined(two candidates for AuxDivGo)`. The spec §4.4 expected `verified`; the task brief asked for declining. The brief was followed; see the report.
 - `make -C pipeline test`: 0 failures.
+
+### Day 2: gcd, land, lor, xor
+
+- **Tables.**
+  - AuxWfFixGo: WG1, telescope context of `fix.go`'s type at `.{1,1}`, fuel index 4.
+  - AuxPSigmaRec: PREC ι.
+  - AuxBitwise: B1.
+  - gcd: GC1.
+  - land/lor/xor: the op equations `op x y ≡ bitwise (λ a b. …) x y`.
+  - The builders are the S8b-probe ones (`probe_WG1`, `probe_GC1_v11`, `probe_B1_v11`, `probe_bitop`, `probe_PREC`).
+- **B1 spelling fix (v1.2 note [Low], binding).** In `BF`, the proof argument of `bitwise._unary._proof_1 n m h` is the binder of the `¬ n = 0` branch, whose type is `Π n m, ¬ n = 0 → …`. The v1.1 builder passed the `¬ m = 0` binder. The R-probe conversion did not see this (the proof slot is SProp), but the typed-sides check did: `B1: ill-typed`. After the fix B1 is verified. No spec equation failed.
+- **Slice** (whole run 11.4 s wall including load and check; RSS 63 MB; output in `coord-notes/natlit-s8b/cslib-verify.txt`): 23 verified, 0 unverified, 0 declined.
+
+  | role | ms |
+  |---|---|
+  | AuxWfFixGo | 6 |
+  | AuxPSigmaRec | 6 |
+  | AuxBitwise (B1) | 3770 |
+  | gcd | 197 |
+  | land | 52 |
+  | lor | 50 |
+  | xor | 100 |
+
+  Day-1 timings are unchanged (div 30, mod 49, shiftRight 59, AuxDivGo 39, AuxModCore 21, AuxModCoreGo 33). The verify time for the environment sums to about 4.4 s, below the 5 s threshold. B1 alone takes 3.8 s (the probe took 2.5 s; the typing pass adds the rest). Not optimised.
+- **Negative fixtures, day 2** (`gen_s8b_fixtures.py … day2`; output in `coord-notes/natlit-s8b/work/fixtures-day2.txt`):
+  - lor_as_land (the `Nat.lor` declaration under the name `Nat.land`, hence tagged RoleLand) → land `unverified(land x y: not convertible)`.
+  - bitwise_bits_swapped (in `Nat.bitwise._unary`, the `dite` branch bodies `R+R` and `R+R+1` exchanged) → AuxBitwise `unverified(B1 …: not convertible)`.
+  - eager_id → gcd `unverified(GC1 …: not convertible)`.
+    - Construction: `gcd._unary` is built on a copy `WellFounded.Nat.fix_id` whose `eager` is `λ n. n` (β-reduced), with `_proof_2` replaced by an axiom of the matching type.
+    - Setting `WellFounded.Nat.eager := λ n. n` directly does not work: it makes the checker reject `fix._proof_2` and everything above it.
+  - gcd_swapped_pair (`rec ⟨m, n % m⟩`; the decreasing proof is an axiom of the swapped type, so the declaration still checks) → gcd `unverified(GC1 …: not convertible)`.
+  - fixgo_no_step (`fix.go`'s step is `λ k ih x hf. bogus α M x`) → AuxWfFixGo `unverified(WG1 …: not convertible)`.
+  - psigma_missing → AuxPSigmaRec, gcd and AuxBitwise `declined(no constant tagged ["PSigma"]@0)`.
+    - A recursor cannot be renamed or dropped on its own (the importer rejects it with "misnamed recursor for PSigma"), so the whole `PSigma` family is renamed.
+    - The first missing name reported is the N-role `PSigma` itself.
+  - The day-1 fixtures were re-run with this build and give the same results.
+- `make -C pipeline test`: 0 failures.
