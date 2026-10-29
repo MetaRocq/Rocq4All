@@ -38,11 +38,11 @@ Local Open Scope type_scope.
 
 
 From MetaRocq.SafeChecker Require Import TemplateExportPipeline TemplateNestedKernelEnvironment
-  TemplateNestedKernelView.
+  TemplateNestedKernelView TemplateDirectConversionModel.
 
-Definition run_outcome_of_import {tgc : TemplateGuardChecker} sprop s r : partial checker_outcome :=
+Definition run_outcome_of_import_with {tgc : TemplateGuardChecker} engine sprop s r : partial checker_outcome :=
   match r with
-  | ImportOk raw => p_bind (run_template_nested_kernel_environment sprop raw)
+  | ImportOk raw => p_bind (run_template_nested_kernel_environment_with engine sprop raw)
       (fun checked => p_ret (match checked with
        | Some Σt => export_checked s Σt | None => CheckRejected end))
   | ImportParseError => p_ret CheckParseError
@@ -50,70 +50,70 @@ Definition run_outcome_of_import {tgc : TemplateGuardChecker} sprop s r : partia
   | ImportRejected m => p_ret (CheckImportRejected m)
   end.
 
-Definition run_unified_main {tgc : TemplateGuardChecker} sprop s : partial checker_outcome :=
-  p_bind (import_env s) (run_outcome_of_import sprop s).
+Definition run_unified_main_with {tgc : TemplateGuardChecker} engine sprop s : partial checker_outcome :=
+  p_bind (import_env s) (run_outcome_of_import_with engine sprop s).
 
 Lemma nested_checked_import_exportable {gc : GuardChecker} {tgc : TemplateGuardChecker}
-    sprop (certificate : direct_kernel_environment_certificate sprop) s raw Σt :
+    engine sprop (certificate : direct_kernel_environment_certificate_with engine sprop) s raw Σt :
   import_env s ↦ ImportOk raw ->
-  run_template_nested_kernel_environment sprop raw ↦ Some Σt ->
+  run_template_nested_kernel_environment_with engine sprop raw ↦ Some Σt ->
   exportable_env Σt = true.
 Proof.
   intros himp hcheck.
-  pose proof (run_template_nested_kernel_environment_view sprop raw Σt hcheck) as hview.
+  pose proof (run_template_nested_kernel_environment_with_view engine sprop raw Σt hcheck) as hview.
   destruct (import_env_ok_inv s raw himp) as [hp|[f [_ hi]]].
   - exact (rocq_checked_exportable_of_view raw Σt (parse_env_exportable s raw hp) hview).
   - eapply lean_exportable_of_view; [exact hi|exact hview|].
-    exact (run_template_nested_kernel_environment_sound sprop raw certificate Σt hcheck).
+    exact (run_template_nested_kernel_environment_with_sound engine sprop raw certificate Σt hcheck).
 Qed.
 
-Theorem run_unified_main_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
-    sprop (certificate : direct_kernel_environment_certificate sprop) s out :
-  run_unified_main sprop s ↦ CheckAccepted out ->
+Theorem run_unified_main_with_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    engine sprop (certificate : direct_kernel_environment_certificate_with engine sprop) s out :
+  run_unified_main_with engine sprop s ↦ CheckAccepted out ->
   exists raw Σt, import_env s ↦ ImportOk raw /\
-    run_template_nested_kernel_environment sprop raw ↦ Some Σt /\
+    run_template_nested_kernel_environment_with engine sprop raw ↦ Some Σt /\
     exported_check s Σt out.
 Proof.
-  unfold run_unified_main. intros h.
+  unfold run_unified_main_with. intros h.
   apply kernel_bind_inv in h as [r [himp h]].
-  destruct r as [raw| | |]; cbn [run_outcome_of_import] in h;
+  destruct r as [raw| | |]; cbn [run_outcome_of_import_with] in h;
     try (apply kernel_ret_inv in h; discriminate).
   apply kernel_bind_inv in h as [[Σt|] [hcheck h]];
     apply kernel_ret_inv in h; [|discriminate].
   exists raw, Σt. split; [exact himp|]. split; [exact hcheck|].
   exact (export_checked_accepted_inv s Σt out
-    (nested_checked_import_exportable sprop certificate s raw Σt himp hcheck)
-    (run_template_nested_kernel_environment_sound sprop raw certificate Σt hcheck) h).
+    (nested_checked_import_exportable engine sprop certificate s raw Σt himp hcheck)
+    (run_template_nested_kernel_environment_with_sound engine sprop raw certificate Σt hcheck) h).
 Qed.
 
-Theorem run_unified_main_accepted {tgc : TemplateGuardChecker} sprop s raw Σt :
+Theorem run_unified_main_with_accepted {tgc : TemplateGuardChecker} engine sprop s raw Σt :
   import_env s ↦ ImportOk raw ->
-  run_template_nested_kernel_environment sprop raw ↦ Some Σt ->
-  run_unified_main sprop s ↦ CheckAccepted (print_env Σt).
+  run_template_nested_kernel_environment_with engine sprop raw ↦ Some Σt ->
+  run_unified_main_with engine sprop s ↦ CheckAccepted (print_env Σt).
 Proof.
-  intros hi hc. unfold run_unified_main. eapply hasdef_bind; [exact hi|].
-  cbn [run_outcome_of_import]. eapply hasdef_bind; [exact hc|].
+  intros hi hc. unfold run_unified_main_with. eapply hasdef_bind; [exact hi|].
+  cbn [run_outcome_of_import_with]. eapply hasdef_bind; [exact hc|].
   destruct (import_env_ok_dialect s raw hi) as [d hd].
   unfold export_checked. rewrite hd. apply hasdef_ret.
 Qed.
 
-Lemma run_unified_main_rejected {tgc : TemplateGuardChecker} sprop s raw :
+Lemma run_unified_main_with_rejected {tgc : TemplateGuardChecker} engine sprop s raw :
   import_env s ↦ ImportOk raw ->
-  run_template_nested_kernel_environment sprop raw ↦ None ->
-  run_unified_main sprop s ↦ CheckRejected.
+  run_template_nested_kernel_environment_with engine sprop raw ↦ None ->
+  run_unified_main_with engine sprop s ↦ CheckRejected.
 Proof.
-  intros hi hc. unfold run_unified_main. eapply hasdef_bind; [exact hi|].
-  cbn [run_outcome_of_import]. eapply hasdef_bind; [exact hc|apply hasdef_ret].
+  intros hi hc. unfold run_unified_main_with. eapply hasdef_bind; [exact hi|].
+  cbn [run_outcome_of_import_with]. eapply hasdef_bind; [exact hc|apply hasdef_ret].
 Qed.
 
 (** Round-trip guarantees depend on the accepted view and typed output,
     not on the choice of positivity algorithm. *)
-Theorem run_unified_roundtrip {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop (certificate : direct_kernel_environment_certificate sprop) s out :
-  run_unified_main sprop s ↦ CheckAccepted out ->
+Theorem run_unified_roundtrip_with {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop (certificate : direct_kernel_environment_certificate_with engine sprop) s out :
+  run_unified_main_with engine sprop s ↦ CheckAccepted out ->
   exists d (f : F (spec_of d)) raw Σt,
     detect_dialect s = Some d /\ parse_d (spec_of d) s = Some f /\
     import_env s ↦ ImportOk raw /\
-    run_template_nested_kernel_environment sprop raw ↦ Some Σt /\
+    run_template_nested_kernel_environment_with engine sprop raw ↦ Some Σt /\
     kernel_checked Σt /\
     Σt = kernel_env_view raw /\
     out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ reprint out = Some out /\
@@ -124,10 +124,10 @@ Theorem run_unified_roundtrip {gc : GuardChecker} {tgc : TemplateGuardChecker} s
       decls_in_d d f Σt /\
       decls_cover_d d f Σt).
 Proof.
-  intros e. destruct (run_unified_main_sound sprop certificate s out e)
+  intros e. destruct (run_unified_main_with_sound engine sprop certificate s out e)
     as [raw [Σt [himp [hcheck [pc _]]]]].
   pose proof pc as (hk & _ & hout & hpo & _ & _ & _ & hre).
-  pose proof (run_template_nested_kernel_environment_view sprop raw Σt hcheck) as hv.
+  pose proof (run_template_nested_kernel_environment_with_view engine sprop raw Σt hcheck) as hv.
   destruct hv as [hview hok].
   destruct (import_env_ok_dialect s raw himp) as [d hd].
   assert (round : forall f : F (spec_of d), parse_d (spec_of d) s = Some f -> admitted d f = true ->
@@ -166,3 +166,48 @@ Proof.
   destruct hpf as [f hp].
   exists d, f, raw, Σt. do 9 (split; [assumption|]). exact (round f hp).
 Qed.
+
+(** The checker the pipeline extracts by default runs [old_engine]; its
+    statements are the ones above at [old_engine]. *)
+Definition run_outcome_of_import {tgc : TemplateGuardChecker} sprop s r : partial checker_outcome :=
+  run_outcome_of_import_with old_engine sprop s r.
+
+Definition run_unified_main {tgc : TemplateGuardChecker} sprop s : partial checker_outcome :=
+  run_unified_main_with old_engine sprop s.
+
+Theorem run_unified_main_sound {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    sprop (certificate : direct_kernel_environment_certificate sprop) s out :
+  run_unified_main sprop s ↦ CheckAccepted out ->
+  exists raw Σt, import_env s ↦ ImportOk raw /\
+    run_template_nested_kernel_environment sprop raw ↦ Some Σt /\
+    exported_check s Σt out.
+Proof. exact (run_unified_main_with_sound old_engine sprop certificate s out). Qed.
+
+Theorem run_unified_main_accepted {tgc : TemplateGuardChecker} sprop s raw Σt :
+  import_env s ↦ ImportOk raw ->
+  run_template_nested_kernel_environment sprop raw ↦ Some Σt ->
+  run_unified_main sprop s ↦ CheckAccepted (print_env Σt).
+Proof. exact (run_unified_main_with_accepted old_engine sprop s raw Σt). Qed.
+
+Lemma run_unified_main_rejected {tgc : TemplateGuardChecker} sprop s raw :
+  import_env s ↦ ImportOk raw ->
+  run_template_nested_kernel_environment sprop raw ↦ None ->
+  run_unified_main sprop s ↦ CheckRejected.
+Proof. exact (run_unified_main_with_rejected old_engine sprop s raw). Qed.
+
+Theorem run_unified_roundtrip {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop (certificate : direct_kernel_environment_certificate sprop) s out :
+  run_unified_main sprop s ↦ CheckAccepted out ->
+  exists d (f : F (spec_of d)) raw Σt,
+    detect_dialect s = Some d /\ parse_d (spec_of d) s = Some f /\
+    import_env s ↦ ImportOk raw /\
+    run_template_nested_kernel_environment sprop raw ↦ Some Σt /\
+    kernel_checked Σt /\
+    Σt = kernel_env_view raw /\
+    out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ reprint out = Some out /\
+    (admitted d f = true ->
+      back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
+      (forall Σ', back_d (spec_of d) f Σ' = Some (norm_d (spec_of d) f) -> back_equiv_d (spec_of d) Σt Σ') /\
+      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\
+      decls_in_d d f Σt /\
+      decls_cover_d d f Σt).
+Proof. exact (run_unified_roundtrip_with old_engine sprop certificate s out). Qed.

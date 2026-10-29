@@ -55,7 +55,7 @@ Ltac heads_compute :=
 Ltac heads_step :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort heads_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head];
+    direct_lambda direct_let direct_apply direct_application direct_global_infer direct_global_checked_view direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model];
   lazymatch goal with
   | |- direct_global_application _ _ _ _ _ _ ↦ _ =>
       cbn [direct_global_application]; heads_step

@@ -15,19 +15,27 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
+(** The kernel environment checker running the conversion engine [engine]:
+    its completed model on constant declarations, its staged model on the
+    constructor types of inductive blocks ([direct_inductive_with]; arities
+    stay on the completed split step). *)
+Definition direct_kernel_environment_with (engine : conversion_engine) sprop guard :=
+  direct_global_environment (engine_model engine) sprop (direct_completed_guard guard)
+    (direct_inductive_with (engine_staged_model engine) sprop guard).
+
 Definition direct_kernel_environment sprop guard :=
-  direct_global_environment sprop (direct_completed_guard guard) (direct_inductive sprop guard).
+  direct_kernel_environment_with old_engine sprop guard.
 
 Section Correctness.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard (resources : direct_inductive_resources guard)
-  (univs : ContextSet.t) (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (engine : conversion_engine) guard (resources : direct_inductive_resources guard)
+  (assumed : engine_resources engine) (univs : ContextSet.t) (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
 
 Lemma direct_kernel_declaration_correct ds decls
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
   exists result,
-    direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+    direct_global_declaration (engine_model engine) use_sprop (direct_completed_guard guard) (direct_inductive_with (engine_staged_model engine) use_sprop guard)
       univs retro decls kn raw ↦ result /\
     match result with
     | None => True
@@ -74,7 +82,7 @@ Proof.
     pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
     destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
       (completed_direct_environment_contract wfΣ decls translated)
-      (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated)
+      (engine_contract engine wfΣ retroI hInj hNorm hComparison (assumed _ wfΣ) decls translated)
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
       (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded kn rawc)
       as [[s|] [computed sound]].
@@ -93,7 +101,7 @@ Proof.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
     + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
   - assert (res : direct_inductive_resources guard) by (constructor; assumption).
-    destruct (direct_inductive_sound guard res Σ decls wfΣ translated kn rawm eq_refl (hretroW := retroknowledge_wellformed_of_env Σ hretro))
+    destruct (direct_inductive_with_sound engine guard res assumed Σ decls wfΣ translated kn rawm eq_refl (hretroW := retroknowledge_wellformed_of_env Σ hretro))
       as [[checked|] [computed sound]].
     + exists (Some (Ast.Env.InductiveDecl checked)). split.
       * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
@@ -108,7 +116,7 @@ Qed.
 
 Theorem direct_kernel_declarations_correct raws :
   exists result,
-    direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+    direct_global_declarations (engine_model engine) use_sprop (direct_completed_guard guard) (direct_inductive_with (engine_staged_model engine) use_sprop guard)
       univs retro raws ↦ result /\
     match result with
     | None => True
@@ -134,18 +142,18 @@ Proof.
 Qed.
 End Correctness.
 
-Theorem direct_kernel_environment_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) raw :
-  exists result, direct_kernel_environment use_sprop guard raw ↦ result /\
+Theorem direct_kernel_environment_with_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} engine guard
+    (resources : direct_inductive_resources guard) (assumed : engine_resources engine) raw :
+  exists result, direct_kernel_environment_with engine use_sprop guard raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
     end.
 Proof.
-  unfold direct_kernel_environment, direct_global_environment.
+  unfold direct_kernel_environment_with, direct_global_environment.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
-  destruct (direct_kernel_declarations_correct guard resources raw.(Ast.Env.universes)
+  destruct (direct_kernel_declarations_correct engine guard resources assumed raw.(Ast.Env.universes)
     raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations)) as [[ds|] [computed sound]].
   - try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eexists. split; [eapply direct_bind_some; [exact computed|apply hasdef_ret]|].
     destruct sound as [[decls [[wfdecls translated] hretro]]]. apply sq.
@@ -154,6 +162,15 @@ Proof.
     + unfold trans_global_env. cbn [declarations universes retroknowledge]. now rw translated.
   - try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
 Qed.
+
+Theorem direct_kernel_environment_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) raw :
+  exists result, direct_kernel_environment use_sprop guard raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) * retroknowledge_wellformed_env Σ ∥
+    end.
+Proof. exact (direct_kernel_environment_with_correct old_engine guard resources old_engine_resources raw). Qed.
 
 (** What the checker assumes besides the guard, whose coincidence with the
     PCUIC guard [TemplateGuardSpecification] states as a class hypothesis. *)
@@ -176,33 +193,65 @@ Qed.
 
 (** The guard checkers are parameters, as everywhere; the flags, the
     correctness of the PCUIC guard and the coincidence of the Template guard
-    with it are part of the certificate, since they depend on the flags. *)
-Inductive direct_kernel_environment_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop : Prop :=
-| certify_direct_kernel_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations} :
-    sprop = use_sprop -> direct_kernel_assumptions -> direct_kernel_environment_certificate sprop.
+    with it are part of the certificate, since they depend on the flags.
+    The certificate of the checker running [engine] also carries the
+    engine's assumptions of every well-formed environment
+    ([engine_resources engine], under the same flags); for [old_engine]
+    they are [True]. *)
+Inductive direct_kernel_environment_certificate_with {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    (engine : conversion_engine) sprop : Prop :=
+| certify_direct_kernel_environment_with {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations} :
+    sprop = use_sprop -> direct_kernel_assumptions -> engine_resources engine ->
+    direct_kernel_environment_certificate_with engine sprop.
 
-Definition direct_kernel_environment_domain {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw
-    (certificate : direct_kernel_environment_certificate sprop) :
-  defined (direct_kernel_environment sprop template_recursive_guard raw).
+(** The certificate of the default checker: [old_engine]'s. *)
+Definition direct_kernel_environment_certificate {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool) : Prop :=
+  direct_kernel_environment_certificate_with old_engine sprop.
+
+Definition certify_direct_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgco : TemplateGuardCoincide} {tgob : TemplateGuardObligations} sprop
+    (flags : sprop = use_sprop) (assumptions : direct_kernel_assumptions) : direct_kernel_environment_certificate sprop :=
+  certify_direct_kernel_environment_with old_engine sprop flags assumptions old_engine_resources.
+
+Definition direct_kernel_environment_with_domain {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop raw
+    (certificate : direct_kernel_environment_certificate_with engine sprop) :
+  defined (direct_kernel_environment_with engine sprop template_recursive_guard raw).
 Proof.
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (direct_kernel_environment_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  destruct certificate as [cf gcc tgco tgob -> assumptions assumed].
+  destruct (direct_kernel_environment_with_correct engine template_recursive_guard (template_guard_resources assumptions) assumed raw)
     as [r [[domain computed] sound]]. exact domain.
 Qed.
 
-(** The checker the pipeline extracts, running the Template guard it is given
-    together with the kernel's restrictions on recursive blocks. *)
-Definition check_template_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate :=
-  value (direct_kernel_environment sprop template_recursive_guard raw) (direct_kernel_environment_domain sprop raw certificate).
+Definition direct_kernel_environment_domain {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw
+    (certificate : direct_kernel_environment_certificate sprop) :
+  defined (direct_kernel_environment sprop template_recursive_guard raw) :=
+  direct_kernel_environment_with_domain old_engine sprop raw certificate.
 
-Theorem check_template_kernel_environment_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate checked :
-  check_template_kernel_environment sprop raw certificate = Some checked ->
+(** The checker running the conversion engine [engine] and the Template
+    guard it is given. *)
+Definition check_template_kernel_environment_with {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    (engine : conversion_engine) sprop raw (certificate : direct_kernel_environment_certificate_with engine sprop) :=
+  value (direct_kernel_environment_with engine sprop template_recursive_guard raw)
+    (direct_kernel_environment_with_domain engine sprop raw certificate).
+
+(** The checker the pipeline extracts by default: [old_engine]. *)
+Definition check_template_kernel_environment {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw
+    (certificate : direct_kernel_environment_certificate sprop) :=
+  check_template_kernel_environment_with old_engine sprop raw certificate.
+
+Theorem check_template_kernel_environment_with_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop raw certificate checked :
+  check_template_kernel_environment_with engine sprop raw certificate = Some checked ->
   ∥ ∑ (cf : checker_flags) Σ, @wf _ cf gc Σ * (trans_global_env Σ = Some checked) ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc tgco tgob -> assumptions].
-  destruct (direct_kernel_environment_correct template_recursive_guard (template_guard_resources assumptions) raw)
+  destruct certificate as [cf gcc tgco tgob -> assumptions assumed].
+  destruct (direct_kernel_environment_with_correct engine template_recursive_guard (template_guard_resources assumptions) assumed raw)
     as [result [actual sound]].
   pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
   destruct sound as [[Σ sound]]. apply sq. exists cf, Σ. exact (fst sound).
 Qed.
+
+Theorem check_template_kernel_environment_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop raw certificate checked :
+  check_template_kernel_environment sprop raw certificate = Some checked ->
+  ∥ ∑ (cf : checker_flags) Σ, @wf _ cf gc Σ * (trans_global_env Σ = Some checked) ∥.
+Proof. exact (check_template_kernel_environment_with_sound old_engine sprop raw certificate checked). Qed.

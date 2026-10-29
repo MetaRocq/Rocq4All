@@ -197,7 +197,7 @@ Definition kernel_env_ok (raw : Ast.Env.global_env) : Prop :=
 Section Constructors.
 Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison)
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations universes}
+  `{backend : direct_conversion_model declarations universes}
   (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool)
   (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool).
 
@@ -264,18 +264,18 @@ Proof.
 Qed.
 End Constructors.
 
-Lemma kernel_staged_constructors_inv ds levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
-  staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
+Lemma kernel_staged_constructors_inv smodel ds levels constraints retro valid_sort guard kn ninds i u params indices raws datas :
+  staged_block_constructors_with smodel ds levels constraints retro valid_sort guard kn ninds i u params indices raws ↦ Some datas ->
   map direct_constructor_checked datas =
     map (kernel_constructor_view ds (direct_instanceb levels constraints) kn ninds #|params| u) raws.
 Proof.
-  unfold staged_block_constructors, staged_prepared_block_constructors. intros h.
+  unfold staged_block_constructors_with, staged_prepared_block_constructors_with. intros h.
   eapply kernel_block_constructors_inv in h. exact h.
 Qed.
 
-Lemma kernel_inductive_bodies_inv ds levels constraints retro valid_sort guard kn signature i
+Lemma kernel_inductive_bodies_inv smodel ds levels constraints retro valid_sort guard kn signature i
     bodies raws checked :
-  direct_inductive_bodies ds levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
+  direct_inductive_bodies smodel ds levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
   checked = kernel_bodies_view ds (direct_instanceb levels constraints) kn
     #|signature.(signature_bodies)| #|signature.(signature_params)|
     (Instance.of_level_instance (abstract_instance signature.(signature_universes))) bodies raws.
@@ -295,7 +295,7 @@ Proof.
     destruct (_ && _ && _); [|kernel_none].
     apply kernel_ret_inv in hone. injection hone as <-.
     unfold direct_finished_body, kernel_body_view. f_equal.
-    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
+    exact (kernel_staged_constructors_inv _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hdatas).
 Qed.
 
 Section Arities.
@@ -338,21 +338,21 @@ Proof.
 Qed.
 End Arities.
 
-Lemma kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw checked :
-  direct_inductive sprop guard env kn raw ↦ Some checked ->
+Lemma kernel_inductive_inv smodel sprop guard (env : Ast.Env.global_env_ext) kn raw checked :
+  direct_inductive_with smodel sprop guard env kn raw ↦ Some checked ->
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold direct_inductive, direct_prepared_arities_worker. intros h.
+  unfold direct_inductive_with, direct_prepared_arities_worker. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
   apply kernel_ret_inv in h. injection h as <-.
-  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
+  apply (kernel_inductive_bodies_inv _ _ _ _ _ _ _ _ _ _ _ _ _) in hbodies as ->. split; [reflexivity|exact hok].
 Qed.
 
-Lemma kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw d :
-  direct_global_declaration sprop guard (direct_inductive sprop iguard) univs retro decls kn raw ↦ Some d ->
+Lemma kernel_global_declaration_inv model smodel sprop guard iguard univs retro decls kn raw d :
+  direct_global_declaration model sprop guard (direct_inductive_with smodel sprop iguard) univs retro decls kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
   unfold direct_global_declaration. intros h.
@@ -369,8 +369,8 @@ Proof.
     apply kernel_inductive_inv in hchecked as [-> hok]. split; [reflexivity|exact hok].
 Qed.
 
-Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :
-  direct_global_declarations sprop guard (direct_inductive sprop iguard) univs retro raws ↦ Some ds ->
+Lemma kernel_global_declarations_inv model smodel sprop guard iguard univs retro raws ds :
+  direct_global_declarations model sprop guard (direct_inductive_with smodel sprop iguard) univs retro raws ↦ Some ds ->
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
   induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
@@ -382,10 +382,10 @@ Proof.
     apply kernel_global_declaration_inv in hd as [-> hd]. split; [reflexivity|now constructor].
 Qed.
 
-Lemma kernel_environment_inv sprop guard raw Σt :
-  direct_kernel_environment sprop guard raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
+Lemma kernel_environment_inv engine sprop guard raw Σt :
+  direct_kernel_environment_with engine sprop guard raw ↦ Some Σt -> Σt = kernel_env_view raw /\ kernel_env_ok raw.
 Proof.
-  unfold direct_kernel_environment, direct_global_environment. intros h.
+  unfold direct_kernel_environment_with, direct_global_environment. intros h.
   destruct (on_global_univs_dec _); [|kernel_none].
   apply kernel_direct_bind_inv in h as [ds [hds h]].
   apply kernel_ret_inv in h. injection h as <-.
@@ -395,11 +395,17 @@ Qed.
 (** What the checker returns is the view of its input, and the arities
     of the input's blocks are the products of their parameters and
     indices. *)
+Theorem check_template_kernel_environment_with_view {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    engine sprop raw certificate Σt :
+  check_template_kernel_environment_with engine sprop raw certificate = Some Σt ->
+  Σt = kernel_env_view raw /\ kernel_env_ok raw.
+Proof.
+  intros accepted. apply (kernel_environment_inv engine sprop template_recursive_guard).
+  exact (proj2 (hasdef_equiv _ _ _) accepted).
+Qed.
+
 Theorem check_template_kernel_environment_view {gc : GuardChecker} {tgc : TemplateGuardChecker}
     sprop raw certificate Σt :
   check_template_kernel_environment sprop raw certificate = Some Σt ->
   Σt = kernel_env_view raw /\ kernel_env_ok raw.
-Proof.
-  intros accepted. apply (kernel_environment_inv sprop template_recursive_guard).
-  exact (proj2 (hasdef_equiv _ _ _) accepted).
-Qed.
+Proof. exact (check_template_kernel_environment_with_view old_engine sprop raw certificate Σt). Qed.

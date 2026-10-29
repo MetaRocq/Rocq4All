@@ -22,7 +22,7 @@ Arguments existT {A P}.
 
 Definition direct_argument := (Ast.term * (unit -> partial (option Ast.term))).
 Fixpoint direct_arguments declarations universes
-    `{backend : template_split_backend declarations universes} Γ (Δ : Ast.Env.context)
+    `{backend : direct_conversion_model declarations universes} Γ (Δ : Ast.Env.context)
     (subs : list Ast.term) (inputs : list direct_argument) : partial (option unit) :=
   match Δ with
   | [] => match inputs with [] => p_ret (Some tt) | _ => p_ret None end
@@ -44,7 +44,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).

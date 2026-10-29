@@ -24,18 +24,44 @@ Definition infer_template_backend_conversion declarations universes
     `{backend : template_split_backend declarations universes} Γ t u : partial (option bool) :=
   infer_template_conversion_with (template_backend_run declarations universes) Γ t u.
 
+(** The conversion model the direct checker consumes: a weak-head reducer
+    for types ([direct_head]) and a conversion test ([direct_check]).  The
+    split step ([split_model]) is the default; other engines provide their
+    own model together with a [direct_conversion_contract] for it
+    ([conversion_engine] below). *)
+Class direct_conversion_model (declarations : Ast.Env.global_declarations)
+    (universes : template_universe_comparison) := {
+  model_head : Ast.Env.context -> Ast.term -> partial (option Ast.term);
+  model_convert : Ast.Env.context -> Ast.term -> Ast.term -> partial (option bool)
+}.
+Arguments model_head {declarations universes} {_} Γ A.
+Arguments model_convert {declarations universes} {_} Γ t u.
+
+(** The split step as a conversion model.  It is the instance found where
+    no model is given explicitly (arities, tests); the constant declarations
+    of the environment checker receive the model of their engine. *)
+#[global] Instance split_model declarations universes
+    `{backend : template_split_backend declarations universes} :
+    direct_conversion_model declarations universes | 100 := {|
+  model_head Γ A := template_backend_run declarations universes (split_local (request_whnf Γ A));
+  model_convert := infer_template_backend_conversion declarations universes
+|}.
+
+Definition staged_split_model ds universes : direct_conversion_model (staged_completed_view ds) universes :=
+  split_model (staged_completed_view ds) universes (backend := staged_split_backend ds universes).
+
 Class direct_conversion_contract {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
-    declarations (backend : template_split_backend declarations (template_universes Σ)) : Prop := {
+    declarations (backend : direct_conversion_model declarations (template_universes Σ)) : Prop := {
   direct_model_head_complete : forall Γ A s, typing Σ Γ A (tSort s) ->
     exists H,
-      @template_backend_run declarations (template_universes Σ) backend
-        (split_local (request_whnf (trans_local Γ) (trans A))) ↦ Some (trans H) /\
+      @model_head declarations (template_universes Σ) backend
+        (trans_local Γ) (trans A) ↦ Some (trans H) /\
       ∥ typing Σ Γ H (tSort s) * cumulSpec0 typing Σ Γ Conv A H (tSort s) *
         TypingCertificates.whnf Σ Γ H ∥;
   direct_model_conversion_total : forall Γ t u A B s,
     ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u B ∥ -> ∥ typing Σ Γ A (tSort s) ∥ ->
     exists answer,
-      @infer_template_backend_conversion declarations (template_universes Σ) backend
+      @model_convert declarations (template_universes Σ) backend
         (trans_local Γ) (trans t) (trans u) ↦ Some answer /\
       (answer = true <-> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥)
 }.
@@ -44,8 +70,8 @@ Lemma direct_model_head_total {cf : checker_flags} {gc : GuardChecker} {Σ : glo
     {declarations backend} (conversion : direct_conversion_contract Σ declarations backend)
     Γ A s (sorted : typing Σ Γ A (tSort s)) :
   exists H,
-    @template_backend_run declarations (template_universes Σ) backend
-      (split_local (request_whnf (trans_local Γ) (trans A))) ↦ Some (trans H) /\
+    @model_head declarations (template_universes Σ) backend
+      (trans_local Γ) (trans A) ↦ Some (trans H) /\
     ∥ typing Σ Γ H (tSort s) * cumulSpec0 typing Σ Γ Conv A H (tSort s) ∥.
 Proof.
   destruct (@direct_model_head_complete cf gc Σ declarations backend conversion Γ A s sorted)
@@ -57,7 +83,7 @@ Lemma direct_model_conversion_iff {cf : checker_flags} {gc : GuardChecker} {Σ :
     {declarations backend} (conversion : direct_conversion_contract Σ declarations backend)
     {Γ t u A B s} (left : ∥ typing Σ Γ t A ∥) (right : ∥ typing Σ Γ u B ∥)
     (sorted : ∥ typing Σ Γ A (tSort s) ∥) :
-  @infer_template_backend_conversion declarations (template_universes Σ) backend
+  @model_convert declarations (template_universes Σ) backend
     (trans_local Γ) (trans t) (trans u) ↦ Some true <->
   ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof.
@@ -75,7 +101,8 @@ Definition completed_direct_conversion_contract {cf : checker_flags} {gc : Guard
     (hComparison : DeclarativeComparisonInjectivity Σ) declarations
     (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations):
   direct_conversion_contract Σ declarations
-    (template_completed_backend declarations (template_universes Σ)).
+    (split_model declarations (template_universes Σ)
+      (backend := template_completed_backend declarations (template_universes Σ))).
 Proof.
   constructor.
   - intros Γ A s typed.
@@ -95,7 +122,7 @@ Definition staged_direct_conversion_contract {cf : checker_flags} {gc : GuardChe
     (hComparison : DeclarativeComparisonInjectivity Σ) ds
     (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds):
   direct_conversion_contract Σ (staged_completed_view ds)
-    (staged_split_backend ds (template_universes Σ)).
+    (staged_split_model ds (template_universes Σ)).
 Proof.
   constructor.
   - intros Γ A s typed.
@@ -220,7 +247,7 @@ Record direct_check_model {cf : checker_flags} {gc : GuardChecker} (Σ : global_
   direct_model_comparison : DeclarativeComparisonInjectivity Σ;
   direct_model_declarations : Ast.Env.global_declarations;
   direct_model_signatures : direct_signature_backend direct_model_declarations;
-  direct_model_backend : template_split_backend direct_model_declarations (template_universes Σ);
+  direct_model_backend : direct_conversion_model direct_model_declarations (template_universes Σ);
   direct_model_translation : direct_environment_contract Σ direct_model_declarations direct_model_signatures;
   direct_model_conversion : direct_conversion_contract Σ direct_model_declarations direct_model_backend
 }.
@@ -253,7 +280,8 @@ Definition completed_direct_check_model {cf : checker_flags} {gc : GuardChecker}
   direct_model_comparison := hComparison;
   direct_model_declarations := declarations;
   direct_model_signatures := completed_direct_signatures declarations;
-  direct_model_backend := template_completed_backend declarations (template_universes Σ);
+  direct_model_backend := split_model declarations (template_universes Σ)
+    (backend := template_completed_backend declarations (template_universes Σ));
   direct_model_translation := completed_direct_environment_contract wfΣ declarations translated;
   direct_model_conversion := completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison declarations translated
 |}.
@@ -270,7 +298,110 @@ Definition staged_direct_check_model {cf : checker_flags} {gc : GuardChecker}
   direct_model_comparison := hComparison;
   direct_model_declarations := staged_completed_view ds;
   direct_model_signatures := staged_direct_signatures ds;
-  direct_model_backend := staged_split_backend ds (template_universes Σ);
+  direct_model_backend := staged_split_model ds (template_universes Σ);
   direct_model_translation := staged_direct_environment_contract wfΣ ds translated;
   direct_model_conversion := staged_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison ds translated
+|}.
+
+(** ** Conversion engines
+
+    A conversion engine is a conversion model for every completed
+    environment and one for every staged environment (pending inductive
+    signatures: the constructor checks of an inductive block), together with
+    their contracts on the translation of every well-formed PCUIC environment
+    (under the checker's resources).  The contracts are propositions, erased
+    by extraction.  [old_engine] is the split step; the checker's public
+    names are its [old_engine] instances.
+
+    [engine_assumptions] is what the engine's contracts assume of an
+    environment beyond the checker's own resources ([Property1],
+    [DeepNormalizationIn], [DeclarativeComparisonInjectivity]): both
+    contracts take [engine_assumptions Σ] as one more premise, and the
+    checker running the engine is certified for an engine whose assumptions
+    hold of every well-formed environment ([engine_resources];
+    [TemplateDirectKernelEnvironment.direct_kernel_environment_certificate_with]).
+    It depends on the flags and the guard because the typing judgment
+    does (e.g. strong normalisation of typed terms).  [old_engine] assumes
+    nothing ([True]). *)
+Definition staged_conversion_models :=
+  forall ds universes, direct_conversion_model (staged_completed_view ds) universes.
+
+Record conversion_engine := {
+  engine_assumptions : forall (cf : checker_flags) (gc : GuardChecker), global_env_ext -> Prop;
+  engine_model : forall declarations universes, direct_conversion_model declarations universes;
+  engine_contract : forall (cf : checker_flags) (gc : GuardChecker)
+    (gcc : PCUICGuardSpecification.GuardCheckerCorrect) (Σ : global_env_ext)
+    (wfΣ : wf Σ) (retro : RetroknowledgeWellformed Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (assumed : engine_assumptions cf gc Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations),
+    direct_conversion_contract Σ declarations (engine_model declarations (template_universes Σ));
+  engine_staged_model : staged_conversion_models;
+  engine_staged_contract : forall (cf : checker_flags) (gc : GuardChecker)
+    (gcc : PCUICGuardSpecification.GuardCheckerCorrect) (Σ : global_env_ext)
+    (wfΣ : wf Σ) (retro : RetroknowledgeWellformed Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (assumed : engine_assumptions cf gc Σ) ds
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds),
+    direct_conversion_contract Σ (staged_completed_view ds) (engine_staged_model ds (template_universes Σ))
+}.
+
+Arguments engine_assumptions _ {cf gc} Σ.
+Arguments engine_contract _ {cf gc gcc Σ} wfΣ retro hInj hNorm hComparison assumed declarations translated.
+Arguments engine_staged_contract _ {cf gc gcc Σ} wfΣ retro hInj hNorm hComparison assumed ds translated.
+
+Definition old_engine : conversion_engine := {|
+  engine_assumptions cf gc Σ := True;
+  engine_model declarations universes :=
+    split_model declarations universes (backend := template_completed_backend declarations universes);
+  engine_contract cf gc gcc Σ wfΣ retro hInj hNorm hComparison assumed declarations translated :=
+    @completed_direct_conversion_contract cf gc gcc Σ retro wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison declarations translated;
+  engine_staged_model := staged_split_model;
+  engine_staged_contract cf gc gcc Σ wfΣ retro hInj hNorm hComparison assumed ds translated :=
+    @staged_direct_conversion_contract cf gc gcc Σ retro wfΣ hInj (comparison_neutral_injectivity hComparison) hNorm hComparison ds translated
+|}.
+
+(** The engine's assumptions hold of every well-formed environment: the
+    engine part of the checker's certificate, next to the checker's own
+    resources (which have the same shape). *)
+Definition engine_resources (engine : conversion_engine) {cf : checker_flags} {gc : GuardChecker} : Prop :=
+  forall Σ : global_env_ext, wf Σ -> engine_assumptions engine Σ.
+
+Lemma old_engine_resources {cf : checker_flags} {gc : GuardChecker} : engine_resources old_engine.
+Proof. intros Σ _. exact I. Qed.
+
+(** The completed check model of an engine; [completed_direct_check_model]
+    is the one of [old_engine] up to conversion. *)
+Definition engine_direct_check_model (engine : conversion_engine) {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (assumed : engine_assumptions engine Σ) declarations
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations) : direct_check_model Σ := {|
+  direct_model_environment := wfΣ;
+  direct_model_injectivity := hInj;
+  direct_model_retro := retro;
+  direct_model_normalization := hNorm;
+  direct_model_comparison := hComparison;
+  direct_model_declarations := declarations;
+  direct_model_signatures := completed_direct_signatures declarations;
+  direct_model_backend := engine_model engine declarations (template_universes Σ);
+  direct_model_translation := completed_direct_environment_contract wfΣ declarations translated;
+  direct_model_conversion := engine_contract engine wfΣ retro hInj hNorm hComparison assumed declarations translated
+|}.
+
+(** The staged check model of an engine; [staged_direct_check_model] is the
+    one of [old_engine] up to conversion. *)
+Definition engine_staged_check_model (engine : conversion_engine) {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {retro : RetroknowledgeWellformed Σ}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (assumed : engine_assumptions engine Σ) ds
+    (translated : staged_declarations_translation Σ.1.(PCUICEnvironment.declarations) ds) : direct_check_model Σ := {|
+  direct_model_environment := wfΣ;
+  direct_model_injectivity := hInj;
+  direct_model_retro := retro;
+  direct_model_normalization := hNorm;
+  direct_model_comparison := hComparison;
+  direct_model_declarations := staged_completed_view ds;
+  direct_model_signatures := staged_direct_signatures ds;
+  direct_model_backend := engine_staged_model engine ds (template_universes Σ);
+  direct_model_translation := staged_direct_environment_contract wfΣ ds translated;
+  direct_model_conversion := engine_staged_contract engine wfΣ retro hInj hNorm hComparison assumed ds translated
 |}.

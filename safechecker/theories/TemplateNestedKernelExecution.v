@@ -34,12 +34,12 @@ Lemma nested_kernel_declaration_execution_complete ds decls
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  forall result,direct_global_declaration use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard)
+  forall result,direct_global_declaration (engine_model old_engine) use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard)
     univs retro decls kn raw ↦ result -> result=Some raw.
 Proof.
  intros result execution.
   destruct d as [cd|md].
-  - pose proof (computed := direct_kernel_declaration_complete guard resources complete univs retro hunivs
+  - pose proof (computed := direct_kernel_declaration_complete old_engine guard resources old_engine_resources complete univs retro hunivs
       ds decls wfds translated kn (ConstantDecl cd) raw valid tt erased hinv hprefix).
     cbn in erased. injection erased as <-.
     eapply direct_hasdef_unique; [exact execution|exact computed].
@@ -69,7 +69,7 @@ Theorem nested_kernel_declarations_execution_complete ds raws
  (erased:trans_global_decls ds=Some raws)
  (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
    d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None):
- forall result,direct_global_declarations use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard)
+ forall result,direct_global_declarations (engine_model old_engine) use_sprop(direct_completed_guard guard)(nested_inductive use_sprop guard)
   univs retro raws ↦ result->result=Some raws.
 Proof.
  induction valid as[|ds kn d formed ih valid]in raws,erased,hretro|-*;intros result execution.
@@ -132,7 +132,7 @@ Theorem check_template_nested_kernel_environment_iff
  ∥ ∑ Σ,(wf Σ*(trans_global_env Σ=Some raw))*retroknowledge_wellformed_env Σ ∥.
 Proof.
  split.
- - intro accepted. apply(nested_kernel_environment_sound template_recursive_guard(template_guard_resources assumptions)raw raw).
+ - intro accepted. apply(nested_kernel_environment_sound old_engine template_recursive_guard(template_guard_resources assumptions) old_engine_resources raw raw).
    exact(proj2(hasdef_equiv _ _ terminates)accepted).
  - intros[[Σ[[valid erased] hretro]]].
    exact(check_template_nested_kernel_environment_complete assumptions Σ raw valid erased hretro certificate terminates).

@@ -641,6 +641,14 @@ Proof.
   intros; eapply lean_roundtrip_of_view; eauto using check_template_kernel_environment_view.
 Qed.
 
+Theorem lean_roundtrip_proved_with {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop f raw certificate Σt :
+  lean_admissible f = true -> import_lean f ↦ ImportOk raw ->
+  check_template_kernel_environment_with engine sprop raw certificate = Some Σt ->
+  back_lean f Σt = Some (norm_lean f).
+Proof.
+  intros; eapply lean_roundtrip_of_view; eauto using check_template_kernel_environment_with_view.
+Qed.
+
 (** The checked environment of a Lean import is exportable: it is the
     translation of a well-formed PCUIC environment
     ([check_template_kernel_environment_sound]) with the import's
@@ -673,4 +681,14 @@ Proof.
   intros himp hcheck. eapply lean_exportable_of_view; [exact himp| |].
   - exact (check_template_kernel_environment_view sprop raw certificate Σt hcheck).
   - exact (check_template_kernel_environment_sound sprop raw certificate Σt hcheck).
+Qed.
+
+Lemma lean_checked_exportable_with {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop f raw certificate Σt :
+  import_lean f ↦ ImportOk raw ->
+  check_template_kernel_environment_with engine sprop raw certificate = Some Σt ->
+  ExportJsonEnv.exportable_env Σt = true.
+Proof.
+  intros himp hcheck. eapply lean_exportable_of_view; [exact himp| |].
+  - exact (check_template_kernel_environment_with_view engine sprop raw certificate Σt hcheck).
+  - exact (check_template_kernel_environment_with_sound engine sprop raw certificate Σt hcheck).
 Qed.

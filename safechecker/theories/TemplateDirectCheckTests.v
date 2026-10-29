@@ -57,7 +57,7 @@ Definition direct_test_run raw Γ (wfΓ : wf_local Σ Γ) :=
 Ltac direct_test_exec :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort direct_test_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head];
+    direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model];
   try match goal with H : valid_sort _ = true |- _ => rw H end;
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
@@ -98,7 +98,7 @@ Proof. lazy. reflexivity. Qed.
 Ltac direct_test_sort :=
   unfold direct_sort; eapply direct_bind_some; [apply hasdef_ret|];
   eapply direct_bind_some;
-    [unfold direct_head; apply template_split_graph_value; apply template_split_whnf_sort
+    [unfold direct_head, model_head, split_model; apply template_split_graph_value; apply template_split_whnf_sort
     |apply hasdef_ret].
 
 Example direct_accepts_product :

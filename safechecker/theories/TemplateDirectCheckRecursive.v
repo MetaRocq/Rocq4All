@@ -26,7 +26,7 @@ Definition direct_recursive_input :=
 Definition direct_recursive_definitions (inputs : list direct_recursive_input) := map fst inputs.
 
 Fixpoint direct_recursive_types declarations universes
-    `{backend : template_split_backend declarations universes} Γ (inputs : list direct_recursive_input) :
+    `{backend : direct_conversion_model declarations universes} Γ (inputs : list direct_recursive_input) :
     partial (option unit) :=
   match inputs with
   | [] => p_ret (Some tt)
@@ -37,7 +37,7 @@ Fixpoint direct_recursive_types declarations universes
   end.
 
 Fixpoint direct_recursive_bodies declarations universes
-    `{backend : template_split_backend declarations universes} Γ Ξ (inputs : list direct_recursive_input) :
+    `{backend : direct_conversion_model declarations universes} Γ Ξ (inputs : list direct_recursive_input) :
     partial (option unit) :=
   match inputs with
   | [] => p_ret (Some tt)
@@ -51,7 +51,7 @@ Fixpoint direct_recursive_bodies declarations universes
     as well as its termination/productivity guard. Its certificate below is
     about typed bodies only. No annotated data is passed to the oracle. *)
 Definition direct_recursive declarations universes
-    `{backend : template_split_backend declarations universes}
+    `{backend : direct_conversion_model declarations universes}
     (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
     Γ is_cofix (inputs : list direct_recursive_input) n : partial (option Ast.term) :=
   let ds := direct_recursive_definitions inputs in
@@ -78,7 +78,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signature_backend)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).

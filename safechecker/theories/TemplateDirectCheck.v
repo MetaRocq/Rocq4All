@@ -44,8 +44,8 @@ Local Notation "'let*' x ':=' p 'in' q" :=
   (direct_bind p (fun x => q)) (at level 10, x pattern, p at level 100, q at level 200).
 
 Definition direct_head declarations universes
-    `{backend : template_split_backend declarations universes} Γ A :=
-  template_backend_run declarations universes (split_local (request_whnf Γ A)).
+    `{backend : direct_conversion_model declarations universes} Γ A :=
+  model_head Γ A.
 
 (** Instance checking consumes universe metadata only. The graph decision
     already used by annotation search is independent of recovery and returns
@@ -86,21 +86,21 @@ Definition direct_constant declarations
   end).
 
 Definition direct_sort declarations universes
-    `{backend : template_split_backend declarations universes} Γ (inferred : partial (option T.term)) :
+    `{backend : direct_conversion_model declarations universes} Γ (inferred : partial (option T.term)) :
     partial (option sort) :=
   let* A := inferred in
   let* H := direct_head declarations universes Γ A in
   p_ret (match H with T.tSort s => Some s | _ => None end).
 
 Definition direct_check declarations universes
-    `{backend : template_split_backend declarations universes} Γ
+    `{backend : direct_conversion_model declarations universes} Γ
     (inferred : partial (option T.term)) A : partial (option unit) :=
   let* B := inferred in
-  let* answer := infer_template_backend_conversion declarations universes Γ B A in
+  let* answer := model_convert Γ B A in
   p_ret (if answer then Some tt else None).
 
 Definition direct_product declarations universes
-    `{backend : template_split_backend declarations universes} Γ na A
+    `{backend : direct_conversion_model declarations universes} Γ na A
     (domain : partial (option T.term))
     (codomain : unit -> partial (option T.term)) : partial (option T.term) :=
   let* sa := direct_sort declarations universes Γ domain in
@@ -110,7 +110,7 @@ Definition direct_product declarations universes
   else p_ret None.
 
 Definition direct_application declarations universes
-    `{backend : template_split_backend declarations universes} Γ
+    `{backend : direct_conversion_model declarations universes} Γ
     (function_type : partial (option T.term))
     (argument : unit -> partial (option T.term)) : partial (option T.term) :=
   let* F := function_type in
@@ -125,7 +125,7 @@ Definition direct_application declarations universes
   end.
 
 Definition direct_lambda declarations universes
-    `{backend : template_split_backend declarations universes} Γ na A
+    `{backend : direct_conversion_model declarations universes} Γ na A
     (domain : partial (option T.term))
     (body : unit -> partial (option T.term)) : partial (option T.term) :=
   let* sa := direct_sort declarations universes Γ domain in
@@ -134,7 +134,7 @@ Definition direct_lambda declarations universes
   else p_ret None.
 
 Definition direct_let declarations universes
-    `{backend : template_split_backend declarations universes} Γ (na : aname) b A
+    `{backend : direct_conversion_model declarations universes} Γ (na : aname) b A
     (declared_type : partial (option T.term))
     (bound : unit -> partial (option T.term))
     (body : unit -> partial (option T.term)) : partial (option T.term) :=
@@ -145,14 +145,14 @@ Definition direct_let declarations universes
   else p_ret None.
 
 Definition direct_apply declarations universes
-    `{backend : template_split_backend declarations universes} Γ a
+    `{backend : direct_conversion_model declarations universes} Γ a
     (function_type : partial (option T.term))
     (argument : unit -> partial (option T.term)) : partial (option T.term) :=
   let* B := direct_application declarations universes Γ function_type argument in
   p_ret (Some (T.subst0 [a] B)).
 
 Fixpoint direct_spine declarations universes
-    `{backend : template_split_backend declarations universes} Γ
+    `{backend : direct_conversion_model declarations universes} Γ
     (arguments : list (T.term * (unit -> partial (option T.term))))
     (function_type : partial (option T.term)) : partial (option T.term) :=
   match arguments with
@@ -166,7 +166,7 @@ Section Algorithm.
 Context (declarations : E.global_declarations) (universes : template_universe_comparison)
     (valid_sort : sort -> bool) (valid_instance : universes_decl -> Instance.t -> bool).
 
-Context `{backend : template_split_backend declarations universes}.
+Context `{backend : direct_conversion_model declarations universes}.
 
 (** Primitive literals.  A scalar literal has the type registered in the
     retroknowledge; an array literal additionally checks its universe, its
@@ -257,7 +257,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
     (hComparison : DeclarativeComparisonInjectivity Σ)
     {declarations : E.global_declarations}
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations (template_universes Σ)}
+    `{backend : direct_conversion_model declarations (template_universes Σ)}
     (translated : direct_environment_contract Σ declarations signatures)
     (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).

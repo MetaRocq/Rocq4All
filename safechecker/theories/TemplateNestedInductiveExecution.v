@@ -127,7 +127,7 @@ Proof.
     #|md.(ind_params)| (abstract_ind_instance md)) body.(ind_ctors)).
   { unfold trans_one_ind_body in erased. destruct body.(ind_kelim); [|discriminate].
     cbn in erased. now injection erased as <-. }
-  unfold nested_inductive_body in execution.
+  unfold nested_inductive_body, nested_inductive_body_with in execution.
   assert(first:staged_block_constructors ds (global_ext_levels(arities_env Σ kn md))
    (arities_env Σ kn md) Σ.1.(retroknowledge) valid_sort guard kn #|(signature_bodies(trans_mutual_signature md))| i
    (abstract_instance(signature_universes(trans_mutual_signature md)))
@@ -136,7 +136,7 @@ Proof.
   { cbv beta iota zeta delta[trans_mutual_signature trans_inductive_signature
      signature_bodies signature_params signature_universes signature_indices].
     rw length_map rawctors.
-    unfold staged_block_constructors, staged_prepared_block_constructors.
+    unfold staged_block_constructors, staged_block_constructors_with, staged_prepared_block_constructors_with.
     rw (staged_quot_names_translated _ _ translated). exact checked. }
   pose proof(nested_direct_bind_known_some _ _ datas result first execution)as finished.
   eapply nested_finish_constructor_execution_complete; eassumption.
@@ -153,7 +153,7 @@ Proof.
  induction erased as[|body raw bodies raws erased rest ih]in i,selected,valid|-*;intros result execution.
  - symmetry. eapply direct_hasdef_unique;[apply hasdef_ret|exact execution].
  - inversion selected;subst. inversion valid;subst.
-   cbn[map nested_inductive_bodies]in execution. unfold direct_bind at 1 in execution.
+   cbn[map nested_inductive_bodies nested_inductive_bodies_with]in execution. unfold direct_bind at 1 in execution.
    apply nested_partial_bind_inv in execution as[first[checked remaining]].
    assert(first=Some raw)by(eapply nested_inductive_body_execution_complete;eassumption).
    subst first. cbn in remaining. unfold direct_bind in remaining.
@@ -200,7 +200,7 @@ Proof.
   assert(instance:nested_template_instance raw=abstract_ind_instance md).
   { unfold nested_template_instance,abstract_ind_instance. now rw rawown own. }
   pose proof(template_translated_block_length kn md raw erased)as bodycount.
-  unfold nested_inductive,direct_raw_ext,direct_prefix in execution. cbn in execution. rw rawown in execution.
+  unfold nested_inductive,nested_inductive_with,direct_raw_ext,direct_prefix in execution. cbn in execution. rw rawown in execution.
   unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw rawown in execution.
   rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated) in execution.
   pose proof(nested_direct_bind_known_some _ _ (trans_mutual_signature md) result arity execution)as rest.
