@@ -50,6 +50,7 @@ From Stdlib Require Import List NArith Bool Init.Wf MSetPositive FMapPositive.
 From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes UnivConstraintType Environment.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
 From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient.
 Import ListNotations.
@@ -686,6 +687,8 @@ Definition step_infer (g : genv) (ctx : Env.context) (t : term) : M term :=
     let '(_, args) := deapp ty in
     mlet xs := mlift (drop (ci_npar ci) args) in
     mret (subst0 (c :: List.rev xs) (preturn p))
+  (* a Nat literal has the type of its inductive (prototype) *)
+  | tNat ind _ => mret (tInd ind [])
   | _ => mdecline "cannot infer unsupported Template syntax"
   end.
 
@@ -726,6 +729,52 @@ Fixpoint parse_digits (s : string) (acc : N) : option N :=
     strings the translation produces). *)
 Definition parse_decimal (s : string) : option N :=
   match s with String.EmptyString => None | _ => parse_digits s 0%N end.
+
+(** *** UTF-8 (string literals, prototype)
+
+    The code points of a [strVal]: [k] continuation bytes after a lead
+    byte, minimal encodings only, no surrogates, at most [0x10FFFF] (a
+    Lean [Char]). [None] on malformed input. *)
+Fixpoint utf8_cont (k : nat) (acc : N) (s : string) : option (N * string) :=
+  match k with
+  | O => Some (acc, s)
+  | S k =>
+    match s with
+    | String.String b r =>
+      let v := Byte.to_N b in
+      if (128 <=? v)%N && (v <? 192)%N then utf8_cont k (acc * 64 + (v - 128))%N r else None
+    | String.EmptyString => None
+    end
+  end.
+
+Definition utf8_lead (v : N) : option (nat * N * N) :=
+  if (v <? 128)%N then Some (0%nat, v, 0%N)
+  else if (192 <=? v)%N && (v <? 224)%N then Some (1%nat, (v - 192)%N, 128%N)
+  else if (224 <=? v)%N && (v <? 240)%N then Some (2%nat, (v - 224)%N, 2048%N)
+  else if (240 <=? v)%N && (v <? 248)%N then Some (3%nat, (v - 240)%N, 65536%N)
+  else None.
+
+Fixpoint utf8_go (fuel : nat) (s : string) : option (list N) :=
+  match s with
+  | String.EmptyString => Some []
+  | String.String b r =>
+    match fuel with
+    | O => None
+    | S fuel =>
+      match utf8_lead (Byte.to_N b) with
+      | Some (k, a, least) =>
+        match utf8_cont k a r with
+        | Some (c, r) =>
+          if (c <? least)%N || (1114111 <? c)%N || ((55296 <=? c)%N && (c <=? 57343)%N) then None else
+          match utf8_go fuel r with Some cs => Some (c :: cs) | None => None end
+        | None => None
+        end
+      | None => None
+      end
+    end
+  end.
+
+Definition utf8_code_points (s : string) : option (list N) := utf8_go (String.length s) s.
 
 (** [noccur_between]'s negation, as upstream's [occurs]. *)
 Definition occurs (j l : nat) (a : term) : bool := negb (noccur_between (l - 1 - j) 1 a).
@@ -896,6 +945,35 @@ Definition symbol_of (n : lean_name) : ires symbol :=
   end.
 
 Definition nat_name : lean_name := [NStr "Nat"].
+Definition bool_name : lean_name := [NStr "Bool"].
+
+(** The [Nat] operations the checker computes on literals, by name (Lean's
+    table, [type_checker.cpp]), and [Nat.pred] (prototype). Matching is by
+    name only; the checker validates the declarations' shapes. *)
+Definition nat_op_table : list (string * NatLit.nat_role) :=
+  [("add", NatLit.RoleOp NatLit.NatAdd); ("sub", NatLit.RoleOp NatLit.NatSub);
+   ("mul", NatLit.RoleOp NatLit.NatMul); ("pow", NatLit.RoleOp NatLit.NatPow);
+   ("gcd", NatLit.RoleOp NatLit.NatGcd); ("mod", NatLit.RoleOp NatLit.NatMod);
+   ("div", NatLit.RoleOp NatLit.NatDiv); ("beq", NatLit.RoleOp NatLit.NatBeq);
+   ("ble", NatLit.RoleOp NatLit.NatBle); ("land", NatLit.RoleOp NatLit.NatLand);
+   ("lor", NatLit.RoleOp NatLit.NatLor); ("xor", NatLit.RoleOp NatLit.NatXor);
+   ("shiftLeft", NatLit.RoleOp NatLit.NatShiftLeft); ("shiftRight", NatLit.RoleOp NatLit.NatShiftRight);
+   ("pred", NatLit.RoleAux NatLit.AuxPred)].
+
+Definition nat_role_of (n : lean_name) : option NatLit.nat_role :=
+  option_map snd (find (fun p => name_eqb n (nat_name ++ [NStr (fst p)])%list) nat_op_table).
+
+(** A string literal is [String.ofList] of its characters (Lean's
+    [string_lit_to_constructor]), [List] at universe 0. *)
+Definition string_of_list_name : lean_name := [NStr "String"; NStr "ofList"].
+Definition list_cons_name : lean_name := [NStr "List"; NStr "cons"].
+Definition list_nil_name : lean_name := [NStr "List"; NStr "nil"].
+Definition char_name : lean_name := [NStr "Char"].
+Definition char_of_nat_name : lean_name := [NStr "Char"; NStr "ofNat"].
+
+Definition string_term (natind : inductive) (char of_nat cons nil of_list : term) (cps : list N) : term :=
+  app of_list [fold_right (fun c acc => app cons [char; app of_nat [tNat natind (NatLit.of_N c)]; acc])
+    (app nil [char]) cps].
 
 Definition reference (st : istate) (n : lean_name) (us : list Sort.t) : M (term * istate) :=
   mlet s := mlift (symbol_of n) in
@@ -945,13 +1023,31 @@ Definition step_translate (st : istate) (env : uenv) (e : xexpr) : M (term * ist
   | XNat s =>
     match parse_decimal s with
     | Some k =>
-      if (100000 <? k)%N then mdecline "natural literal is too large" else
-      mlet (zero, st) := reference st (nat_name ++ [NStr "zero"])%list [] in
-      mlet (succ, st) := reference st (nat_name ++ [NStr "succ"])%list [] in
-      mret (Nat.iter (N.to_nat k) (fun acc => app succ [acc]) zero, st)
-    | None => mdecline "natural literal is too large"
+      if NatLit.fits (NatLit.of_N k) then
+        mlet (natT, st) := reference st nat_name [] in
+        match natT with
+        | tInd ind _ => mret (tNat ind (NatLit.of_N k), st)
+        | _ => mreject "Nat is not an inductive"
+        end
+      else mdecline "natural literal over the cap"
+    | None => mdecline "malformed natural literal"
     end
-  | XStr _ => mdecline "string literals are not implemented by the direct importer"
+  | XStr s =>
+    match utf8_code_points s with
+    | Some cps =>
+      mlet (natT, st) := reference st nat_name [] in
+      match natT with
+      | tInd natind _ =>
+        mlet (charT, st) := reference st char_name [] in
+        mlet (ofnatT, st) := reference st char_of_nat_name [] in
+        mlet (consT, st) := reference st list_cons_name [Sort.sSProp] in
+        mlet (nilT, st) := reference st list_nil_name [Sort.sSProp] in
+        mlet (oflistT, st) := reference st string_of_list_name [] in
+        mret (string_term natind charT ofnatT consT nilT oflistT cps, st)
+      | _ => mreject "Nat is not an inductive"
+      end
+    | None => mdecline "malformed UTF-8 in a string literal"
+    end
   end.
 
 Definition translate_annotated (st : istate) (env : uenv) (e : xexpr) : M (term * istate) :=
@@ -973,7 +1069,8 @@ Definition build_constant (st : istate) (env : uenv) (uctx : universes_decl) (ma
     end) in
   mlet s := sort_of (st_globals st) [] ty in
   mret (push st (kn n mask) (Env.ConstantDecl {| Env.cst_type := ty; Env.cst_body := body;
-    Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None; Env.cst_nat_op := None |})).
+    Env.cst_universes := uctx; Env.cst_relevance := relevance_of_sort s; Env.cst_quot := None;
+    Env.cst_nat_op := if N.eqb mask 0 then nat_role_of n else None |})).
 
 (** Lean may give a constructor's parameters different binder names, and
     types only definitionally equal to the inductive arity's (an [id Type]
@@ -1374,7 +1471,7 @@ Definition import_of_ires (r : ires istate) : import_result :=
                   Retroknowledge.retro_string := None; Retroknowledge.retro_array := None;
                   Retroknowledge.retro_quot := declared quot_name; Retroknowledge.retro_quot_mk := declared quot_mk_name;
                   Retroknowledge.retro_eq := declared eq_name;
-                  Retroknowledge.retro_nat := None; Retroknowledge.retro_bool := None |} |}
+                  Retroknowledge.retro_nat := declared nat_name; Retroknowledge.retro_bool := declared bool_name |} |}
   | IReject msg => ImportRejected msg
   | IDecline msg => ImportDeclined msg
   end.
