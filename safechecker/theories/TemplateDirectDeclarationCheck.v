@@ -32,7 +32,7 @@ Definition direct_constant_view declarations
      Ast.Env.cst_body := option_map (direct_cast_view declarations valid_instance) raw.(Ast.Env.cst_body);
      Ast.Env.cst_universes := raw.(Ast.Env.cst_universes);
      Ast.Env.cst_relevance := raw.(Ast.Env.cst_relevance);
-     Ast.Env.cst_quot := raw.(Ast.Env.cst_quot) |}.
+     Ast.Env.cst_quot := raw.(Ast.Env.cst_quot); Ast.Env.cst_nat_op := raw.(Ast.Env.cst_nat_op) |}.
 
 Local Abbreviation lu := (Universe.make (LevelExpr.make (Level.lvar 0))).
 Local Abbreviation lv := (Universe.make (LevelExpr.make (Level.lvar 1))).
@@ -430,7 +430,7 @@ Proof.
   destruct (direct_quot_checks _ _ _ _ _ _ _ _ _ _) eqn:checks; [|discriminate].
   intros [= <-] plain.
   move: checks => /andP [hbody /andP [huniv /andP [hrel /andP [hsorts /andP [hnames hty]]]]].
-  destruct raw as [ty body univs rel quot]; cbn in *. subst quot.
+  destruct raw as [ty body univs rel quot natop]; cbn in *. subst quot.
   destruct body as [b|]; [discriminate|].
   apply sq.
   try (revert computed; rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); intro computed).
@@ -439,7 +439,7 @@ Proof.
   have typed := quot_schema_typed wfΣ q m e hrq hrm hre k kn hsP hsu hsv names.
   apply eqb_eq in hrel. apply eqb_eq in hty.
   exists {| cst_type := quot_type q m e k; cst_body := None; cst_universes := univs;
-            cst_relevance := rel; cst_quot := Some k |}.
+            cst_relevance := rel; cst_quot := Some k; cst_nat_op := natop |}.
   split.
   - split.
     + split; [exact tt|]. exists (quot_sort q m e k). split; [exact typed|]. split; [exact I|exact hrel].
@@ -467,7 +467,8 @@ Proof.
   exists result. split; [exact computed|]. destruct result as [s|]; [|exact I].
   destruct sound as [[A [b [[typed erasedA] erasedb]]]]. apply sq.
   exists {| cst_type := A; cst_body := b; cst_universes := raw.(Ast.Env.cst_universes);
-    cst_relevance := raw.(Ast.Env.cst_relevance); cst_quot := None |}. split.
+    cst_relevance := raw.(Ast.Env.cst_relevance); cst_quot := None;
+    cst_nat_op := raw.(Ast.Env.cst_nat_op) |}. split.
   - split; [|exact I].
     destruct typed as [value [r [typeA [equal rel]]]]. cbn in equal, rel. subst r.
     split; [exact value|]. exists s. split; [exact typeA|]. split; [exact I|exact rel].
@@ -613,7 +614,7 @@ Lemma direct_constant_declaration_complete (forward : direct_forward_translation
     Σ.1.(retroknowledge) kn (trans_constant_body d) ↦ Some s.
 Proof.
   destruct typed as [[body [s [sorted [unused rel]]]] quot].
-  destruct d as [ty bd univs rl qt]. cbn in body, sorted, rel, quot.
+  destruct d as [ty bd univs rl qt natop]. cbn in body, sorted, rel, quot.
   unfold direct_constant_declaration. cbn [Ast.Env.cst_quot trans_constant_body].
   split.
   { unfold direct_constant_view, trans_constant_body. cbn.
@@ -630,7 +631,7 @@ Proof.
     exists (quot_sort q m e k). unfold direct_quot_declaration. rw hrq hrm hre.
     have checks : direct_quot_checks declarations valid_sort valid_instance Σ.1.(retroknowledge) kn k q m e
       (trans_constant_body {| cst_type := quot_type q m e k; cst_body := None; cst_universes := univs;
-        cst_relevance := rl; cst_quot := Some k |}) = true.
+        cst_relevance := rl; cst_quot := Some k; cst_nat_op := natop |}) = true.
     { unfold direct_quot_checks, trans_constant_body.
       cbn [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_universes Ast.Env.cst_relevance option_map direct_no_body].
       have wfΣ := settings.(direct_complete_environment).

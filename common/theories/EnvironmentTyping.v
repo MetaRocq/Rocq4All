@@ -2101,7 +2101,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
         depelim ext. cbn in he' |- *.
         destruct (lookup_env Σ.1 e) as [[|m]|] eqn:hl => //.
         rw (Xlookup _ _ hl). exact he'. }
-      destruct Xretro as [_ [_ [_ [_ [hq [hm he]]]]]].
+      destruct Xretro as [_ [_ [_ [_ [hq [hm [he _]]]]]]].
       destruct k; cbn in hn |- * => //.
       + exact (Xsame _ _ hn hq).
       + exact (conj (Xsame _ _ (proj1 hn) hm) (Xname _ _ (proj2 hn) _ hq)).

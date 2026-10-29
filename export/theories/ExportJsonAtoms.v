@@ -74,6 +74,7 @@
 From Stdlib Require Import List NArith Lia MSetProperties.
 From MetaRocq.Utils Require Import bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames UnivConstraintType Universes Environment.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Export Require Export ExportJsonCodec.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -678,6 +679,33 @@ Definition f_quot : lfcodec (option quot_kind) :=
   c_lofield "quot" (c_loption c_quot_kind (fun _ => eq_refl)) is_none None
     (fun o => match o with None => fun _ => eq_refl | Some _ => fun e => False_ind _ (diff_false_true e) end).
 
+(** The [Nat] operation a constant computes on literals ([cst_nat_op]); the
+    key ["natOp"] of a constant, printed only when the constant is tagged.
+    The tags are the names of Lean's [Nat] functions. *)
+Definition nat_op_string (op : NatLit.nat_op) : string :=
+  match op with
+  | NatLit.NatAdd => "add" | NatLit.NatSub => "sub" | NatLit.NatMul => "mul"
+  | NatLit.NatPow => "pow" | NatLit.NatGcd => "gcd" | NatLit.NatMod => "mod"
+  | NatLit.NatDiv => "div" | NatLit.NatBeq => "beq" | NatLit.NatBle => "ble"
+  | NatLit.NatLand => "land" | NatLit.NatLor => "lor" | NatLit.NatXor => "xor"
+  | NatLit.NatShiftLeft => "shiftLeft" | NatLit.NatShiftRight => "shiftRight"
+  end.
+Definition c_nat_op : ljcodec NatLit.nat_op :=
+  c_enum nat_op_string
+    (enum_lookup [("add", NatLit.NatAdd); ("sub", NatLit.NatSub); ("mul", NatLit.NatMul);
+                  ("pow", NatLit.NatPow); ("gcd", NatLit.NatGcd); ("mod", NatLit.NatMod);
+                  ("div", NatLit.NatDiv); ("beq", NatLit.NatBeq); ("ble", NatLit.NatBle);
+                  ("land", NatLit.NatLand); ("lor", NatLit.NatLor); ("xor", NatLit.NatXor);
+                  ("shiftLeft", NatLit.NatShiftLeft); ("shiftRight", NatLit.NatShiftRight)])
+    (fun op => match op with
+       | NatLit.NatAdd | NatLit.NatSub | NatLit.NatMul | NatLit.NatPow | NatLit.NatGcd
+       | NatLit.NatMod | NatLit.NatDiv | NatLit.NatBeq | NatLit.NatBle | NatLit.NatLand
+       | NatLit.NatLor | NatLit.NatXor | NatLit.NatShiftLeft | NatLit.NatShiftRight => eq_refl end).
+
+Definition f_nat_op : lfcodec (option NatLit.nat_op) :=
+  c_lofield "natOp" (c_loption c_nat_op (fun _ => eq_refl)) is_none None
+    (fun o => match o with None => fun _ => eq_refl | Some _ => fun e => False_ind _ (diff_false_true e) end).
+
 Definition cast_kind_string (c : cast_kind) : string :=
   match c with Cast => "cast" | VmCast => "vmcast" | NativeCast => "nativecast" end.
 Definition c_cast_kind : ljcodec cast_kind :=
@@ -882,24 +910,28 @@ Proof.
   intros [hn hc]. split; [exact hn|]. now exists (UnivConstraintSet.elements cs).
 Qed.
 
-(** *** Retroknowledge: [{"array":n|null,"eq":n|null,"float":n|null,"int":n|null,"quot":n|null,"quotMk":n|null,"string":n|null}]
+(** *** Retroknowledge: [{"array":n|null,"bool":n|null,"eq":n|null,"float":n|null,"int":n|null,"nat":n|null,"quot":n|null,"quotMk":n|null,"string":n|null}]
 
     The kernames are printed with [cK] (name ids), which must not print
-    [null].  The keys are in sorted order: [array], [eq] (the equality
-    type of the quotient schema), [float], [int], [quot], [quotMk] (the
-    quotient type and its constructor), [string]. *)
+    [null].  The keys are in sorted order: [array], [bool] (the [Bool]
+    inductive of [Nat] literal comparisons), [eq] (the equality type of the
+    quotient schema), [float], [int], [nat] (the [Nat] inductive of
+    literals), [quot], [quotMk] (the quotient type and its constructor),
+    [string]. *)
 Definition retro_tuple (r : Retroknowledge.t) :=
-  (Retroknowledge.retro_array r, (Retroknowledge.retro_eq r, (Retroknowledge.retro_float64 r,
-   (Retroknowledge.retro_int63 r, (Retroknowledge.retro_quot r, (Retroknowledge.retro_quot_mk r,
-   Retroknowledge.retro_string r)))))).
+  (Retroknowledge.retro_array r, (Retroknowledge.retro_bool r, (Retroknowledge.retro_eq r,
+   (Retroknowledge.retro_float64 r, (Retroknowledge.retro_int63 r, (Retroknowledge.retro_nat r,
+   (Retroknowledge.retro_quot r, (Retroknowledge.retro_quot_mk r, Retroknowledge.retro_string r)))))))).
 
 Definition retro_tuple_ty (BK : Type) : Type :=
-  option BK * (option BK * (option BK * (option BK * (option BK * (option BK * option BK))))).
+  option BK * (option BK * (option BK * (option BK * (option BK * (option BK *
+  (option BK * (option BK * option BK))))))).
 
 Definition retro_rel {BK} (RK : BK -> kername -> Prop)
   (b : retro_tuple_ty BK) (a : Retroknowledge.t) : Prop :=
-  prod_rel (option_rel RK) (prod_rel (option_rel RK) (prod_rel (option_rel RK) (prod_rel (option_rel RK)
-    (prod_rel (option_rel RK) (prod_rel (option_rel RK) (option_rel RK))))))
+  prod_rel (option_rel RK) (prod_rel (option_rel RK) (prod_rel (option_rel RK)
+    (prod_rel (option_rel RK) (prod_rel (option_rel RK) (prod_rel (option_rel RK)
+    (prod_rel (option_rel RK) (prod_rel (option_rel RK) (option_rel RK))))))))
     b (retro_tuple a).
 
 Section Retro.
@@ -909,20 +941,25 @@ Section Retro.
     let cO := c_option cK hK in
     c_object
       (c_fiso (c_fpair (c_field "array" cO)
+                 (c_fpair (c_field "bool" cO)
                  (c_fpair (c_field "eq" cO)
                     (c_fpair (c_field "float" cO)
                        (c_fpair (c_field "int" cO)
+                       (c_fpair (c_field "nat" cO)
                           (c_fpair (c_field "quot" cO)
                              (c_fpair (c_field "quotMk" cO) (c_field "string" cO) eq_refl)
-                             eq_refl) eq_refl) eq_refl) eq_refl) eq_refl)
+                             eq_refl) eq_refl) eq_refl) eq_refl) eq_refl) eq_refl) eq_refl)
          (fun b => b) retro_tuple
-         (fun t => {| Retroknowledge.retro_array := fst t; Retroknowledge.retro_eq := fst (snd t);
-                      Retroknowledge.retro_float64 := fst (snd (snd t));
-                      Retroknowledge.retro_int63 := fst (snd (snd (snd t)));
-                      Retroknowledge.retro_quot := fst (snd (snd (snd (snd t))));
-                      Retroknowledge.retro_quot_mk := fst (snd (snd (snd (snd (snd t)))));
-                      Retroknowledge.retro_string := snd (snd (snd (snd (snd (snd t))))) |})
-         (fun r => match r with Retroknowledge.mk_retroknowledge _ _ _ _ _ _ _ => eq_refl end)).
+         (fun t => {| Retroknowledge.retro_array := fst t;
+                      Retroknowledge.retro_bool := fst (snd t);
+                      Retroknowledge.retro_eq := fst (snd (snd t));
+                      Retroknowledge.retro_float64 := fst (snd (snd (snd t)));
+                      Retroknowledge.retro_int63 := fst (snd (snd (snd (snd t))));
+                      Retroknowledge.retro_nat := fst (snd (snd (snd (snd (snd t)))));
+                      Retroknowledge.retro_quot := fst (snd (snd (snd (snd (snd (snd t))))));
+                      Retroknowledge.retro_quot_mk := fst (snd (snd (snd (snd (snd (snd (snd t)))))));
+                      Retroknowledge.retro_string := snd (snd (snd (snd (snd (snd (snd (snd t))))))) |})
+         (fun r => match r with Retroknowledge.mk_retroknowledge _ _ _ _ _ _ _ _ _ => eq_refl end)).
 
   (** [{"retro":{..}}]. *)
   Definition c_retro_line : jcodec (retro_rel RK) := c_tagged "retro" c_retro.
@@ -1070,7 +1107,7 @@ Module Examples.
   Proof. vm_compute. reflexivity. Qed.
 
   Example retro_line :
-    print (jenc (c_retro_line (ref kns_tb) (fun _ => eq_refl)) (None, (None, (None, (Some 5%N, (None, (None, None))))))) =
-    "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":5,""quot"":null,""quotMk"":null,""string"":null}}".
+    print (jenc (c_retro_line (ref kns_tb) (fun _ => eq_refl)) (None, (None, (None, (None, (Some 5%N, (None, (None, (None, None))))))))) =
+    "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":5,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}".
   Proof. vm_compute. reflexivity. Qed.
 End Examples.

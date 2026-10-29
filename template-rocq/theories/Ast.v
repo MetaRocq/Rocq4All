@@ -5,6 +5,7 @@ From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Export Universes Primitive.
 From MetaRocq.Common Require Import Environment.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Export TemplateBasicAst.
 From Stdlib Require Uint63 Floats.PrimFloat Floats.SpecFloat PArray PrimString.
 From Stdlib Require Import ssreflect Morphisms.
@@ -601,7 +602,10 @@ Module Env.
     (** Proof relevance of this constant. *)
     cst_relevance : relevance ;
     (** Which of Lean's four quotient constants this is, if any. *)
-    cst_quot : option quot_kind }.
+    cst_quot : option quot_kind;
+    (** Which [Nat] operation the kernel accelerates on literals for this
+        constant, if any (see [NatLit.nat_op]). *)
+    cst_nat_op : option NatLit.nat_op }.
 
   Inductive global_decl :=
   | ConstantDecl : constant_body -> global_decl

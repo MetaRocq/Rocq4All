@@ -48,3 +48,68 @@ Deviations:
 Build: `make -k -j24 all` exit 0; `make -k -C pipeline test` exit 0
 (runtime tests, natlit_tests, run_tests.sh failures: 0, streaming
 differential PASS); checker.exe links libgmp (zarith).
+
+## WP2 — environment (retro_nat/retro_bool, cst_nat_op, wellformedness)
+
+Done:
+- `Retroknowledge.t` gains `retro_nat`, `retro_bool`. `empty`, `extends`,
+  `extendsb`, `extendsT`, `extends_spec`, `extends_refl/trans`, `reflect_t`,
+  `merge`, `compatible`, `extends_l_merge`, `extends_merge_idempotent`,
+  `extends_r_merge` are extended. The merge lemmas now go through
+  per-field helpers (`option_extends_l_merge`, `option_compatible`,
+  `option_extends_r_merge`), because the old `repeat destruct` proofs blow up
+  (minutes and 4 GB) with 9 fields.
+- `constant_body` (common and template `Ast`) gains
+  `cst_nat_op : option NatLit.nat_op`, threaded through `map_constant_body`,
+  `nl_constant_body`, `eqb_constant_body`, PCUICToTemplate, the declaration
+  check, the erasures (`cst_erased`/`constant_equiv` also compare it), the
+  Rocq quoter (`metarocq.ast.nat_op` registered), the lean-arena quoters,
+  and all record literals.
+- `RetroknowledgeWellformed` is a record of the old clause plus
+  `natlit_wellformed`. That consists of the staging clause, the Nat shape
+  (`natlit_nat_shape`: Type0, no params/indices, `zero : Nat`,
+  `succ : Nat -> Nat`), the Bool shape (two nullary constructors, false
+  then true), and op typing (`cst_nat_op = Some op` gives type
+  `Nat->Nat->Nat`, or `Nat->Nat->Bool` for beq/ble, and requires retro_nat,
+  plus retro_bool when needed). `retroknowledge_wellformed_env`, `_nil`,
+  `_cons`, `_of_free`, `_arities_env` are extended.
+  `prim_scalar_decl`/`prim_array_decl` are parametrized by the nat-op tag.
+- JSON export (moved here from WP7, coordinator decision (B)): the retro line
+  always prints `"bool"` and `"nat"` (null today). rconst gains an optional
+  `"natOp"` with the 14 tags add sub mul pow gcd mod div beq ble land lor
+  xor shiftLeft shiftRight (omitted when None, like `quot`). FORMAT.md, the
+  codec proofs (`c_retro`, `c_rconst`, `prints_retro`, `prints_rconst`,
+  `dinv_rconst`, `retroW`, `rconstW`) and all fixtures are updated. No
+  hand-written reader in pipeline/ or tools/ parses retro keys.
+
+Deviations (approved by the coordinator):
+- Staging moved from WP3 into WP2 and extended to `retro_bool`. Live shape
+  clauses would make env-check soundness (`_nil` for an arbitrary `retro`)
+  false. So `natlit_wellformed` carries `retro_nat = None /\ retro_bool = None`,
+  and the env check declines a raw environment that registers Nat or Bool
+  (`natlit_staged` test at the base of `direct_global_declarations`).
+  Completeness theorems get the staged fact from `hretro`
+  (`natlit_staged_env`). `TemplateDirectDeclarationTests.environment_accepts_empty`
+  now assumes `natlit_staged retro = true`, since it is false otherwise.
+  Every such place is tagged `NATLIT-STAGING: removed in WP6`
+  (`git grep NATLIT-STAGING`).
+- The env check does not decline `cst_nat_op <> None`. While staged, the op
+  clause is vacuous (it binds only under `retro_nat = Some _`), so no
+  decline is needed. Env-check behaviour is otherwise unchanged.
+- `TemplateToPCUIC.v` (plan's WP2 file list) does not exist at that path.
+  No template->PCUIC constant translation needed changing.
+- The Ast record change touched about 44 files, as in precedent 32955023f.
+
+### Open for WP6
+- Remove every `NATLIT-STAGING` item and implement the shape checks.
+- Risk: `retroknowledge_wellformed_arities_env` (pcuic/theories/PCUICPrimitiveFree.v)
+  re-declares each inductive with its constructors stripped (arities only).
+  If `kn = retro_nat` or `retro_bool`, the Nat/Bool shape clauses fail for
+  the arities env. Today this is discharged by the staging clause; WP6 must
+  either keep constructors there or weaken that instance's use site.
+
+Build: `systemd-run --user --scope -q -p MemoryMax=30G -p MemorySwapMax=0
+make -k -j8 all` exit 0; `make -k -j8 -C pipeline && make -k -C pipeline test`
+exit 0 (natlit_tests 447734 checks 0 failures; run_tests failures: 0;
+streaming differential PASS). No new Admitted/admit/Axiom/TEMP.
+Diff vs WP1: 44 files, +509 / -221.

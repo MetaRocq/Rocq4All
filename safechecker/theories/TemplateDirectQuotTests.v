@@ -87,13 +87,13 @@ Definition quot_test_constant k : Ast.Env.constant_body :=
      Ast.Env.cst_universes :=
        Polymorphic_ctx (repeat nAnon (PCUICEnvironment.quot_nlevels k), UnivConstraintSet.empty);
      Ast.Env.cst_relevance := relevance_of_sort (quot_sort quot_kn quot_mk_kn eq_kn k);
-     Ast.Env.cst_quot := Some k |}.
+     Ast.Env.cst_quot := Some k; Ast.Env.cst_nat_op := None |}.
 
 Definition quot_test_retro : Retroknowledge.t :=
   {| Retroknowledge.retro_int63 := None; Retroknowledge.retro_float64 := None;
      Retroknowledge.retro_string := None; Retroknowledge.retro_array := None;
      Retroknowledge.retro_quot := Some quot_kn; Retroknowledge.retro_quot_mk := Some quot_mk_kn;
-     Retroknowledge.retro_eq := Some eq_kn |}.
+     Retroknowledge.retro_eq := Some eq_kn; Retroknowledge.retro_nat := None; Retroknowledge.retro_bool := None |}.
 
 Definition quot_test_inductives : Ast.Env.global_declarations :=
   [(bool_kn, Ast.Env.InductiveDecl bool_decl);
@@ -256,7 +256,7 @@ Definition quot_lift_wrong_codomain : Ast.Env.constant_body :=
        | t => t
        end;
      Ast.Env.cst_body := None; Ast.Env.cst_universes := c.(Ast.Env.cst_universes);
-     Ast.Env.cst_relevance := c.(Ast.Env.cst_relevance); Ast.Env.cst_quot := Some QuotLift |}.
+     Ast.Env.cst_relevance := c.(Ast.Env.cst_relevance); Ast.Env.cst_quot := Some QuotLift; Ast.Env.cst_nat_op := None |}.
 
 Example quot_lift_wrong_codomain_differs :
   eqb quot_lift_wrong_codomain.(Ast.Env.cst_type) (quot_test_constant QuotLift).(Ast.Env.cst_type) = false.
@@ -307,7 +307,7 @@ Definition quot_test_retro_without_mk : Retroknowledge.t :=
   {| Retroknowledge.retro_int63 := None; Retroknowledge.retro_float64 := None;
      Retroknowledge.retro_string := None; Retroknowledge.retro_array := None;
      Retroknowledge.retro_quot := Some quot_kn; Retroknowledge.retro_quot_mk := None;
-     Retroknowledge.retro_eq := Some eq_kn |}.
+     Retroknowledge.retro_eq := Some eq_kn; Retroknowledge.retro_nat := None; Retroknowledge.retro_bool := None |}.
 
 Example quot_without_mk_rejected :
   direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs

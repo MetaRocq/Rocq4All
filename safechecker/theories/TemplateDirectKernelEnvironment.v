@@ -67,7 +67,7 @@ Proof.
            + cbn. now rw equal.
            + cbn. rw equal. exact typed.
          - cbn. now rw erased.
-         - apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc e. injection e as <-.
+         - apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl hc e. injection e as <-.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc.
            exact (invs _ (shape _ hc)). }
@@ -88,7 +88,7 @@ Proof.
            ++ cbn. now rw equal.
            ++ cbn. rw equal. exact typed.
         -- cbn. now rw erased.
-        -- apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
+        -- apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
            rw direct_primitive_constant_env in hc.
            apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
     + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
@@ -102,7 +102,7 @@ Proof.
            ++ cbn. rw equal. exact udecl.
            ++ cbn. rw equal. exact typed.
         -- cbn. now rw erased.
-        -- apply (retroknowledge_wellformed_cons _ _ _ _ _ hretro). intros tag' cdecl _ e. discriminate e.
+        -- apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl _ e. discriminate e.
     + try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
@@ -118,8 +118,12 @@ Theorem direct_kernel_declarations_correct raws :
     end.
 Proof.
   induction raws as [|[kn raw] rest ih].
-  - exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
-    split; [split; [constructor|reflexivity]|apply retroknowledge_wellformed_nil].
+  - (* NATLIT-STAGING: removed in WP6 *)
+    cbn. destruct (natlit_staged retro) eqn:staged.
+    2: { exists None. split; [apply hasdef_ret|exact I]. }
+    apply natlit_staged_spec in staged as [hn hb].
+    exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
+    split; [split; [constructor|reflexivity]|now apply retroknowledge_wellformed_nil].
   - destruct ih as [[decls|] [computed sound]].
     all: try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). 2: { exists None. split; [now apply direct_bind_none|exact I]. }
     destruct sound as [[ds [[wfds translated] hretro]]].

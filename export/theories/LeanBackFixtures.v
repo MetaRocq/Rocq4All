@@ -66,7 +66,7 @@ Definition is_some {A} (o : option A) : bool := match o with Some _ => true | No
 Definition ctor_param_conv_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""in"":1,""str"":{""pre"":0,""str"":""α""}}";
   "{""il"":1,""succ"":0}";
   "{""il"":2,""succ"":1}";
@@ -199,7 +199,7 @@ Definition ctor_param_conv_out : list string := [
 Definition universes12_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -262,7 +262,7 @@ Definition universes12_out : list string := [
 Definition axiom_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -286,7 +286,7 @@ Definition axiom_out : list string := [
 Definition letE_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -316,7 +316,7 @@ Definition letE_out : list string := [
 Definition mdata_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -345,7 +345,7 @@ Definition mdata_out : list string := [
 Definition natVal_5_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -380,7 +380,7 @@ Definition natVal_5_out : list string := [
 Definition natVal_int_7_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -419,7 +419,7 @@ Definition natVal_int_7_out : list string := [
 Definition no_recs_nonrec_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -440,7 +440,7 @@ Definition no_recs_nonrec_out : list string := [
 Definition opaque_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -467,7 +467,7 @@ Definition opaque_out : list string := [
 Definition sort_imax_max_poly_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -509,7 +509,7 @@ Definition sort_imax_max_poly_out : list string := [
 Definition weird_name_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -881,7 +881,7 @@ Definition weird_name_lean : list string := [
 Definition recursors_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":1,""str"":{""pre"":0,""str"":""n""}}";
   "{""bvar"":0,""ie"":1}";
@@ -1355,7 +1355,7 @@ Definition quot_primitives_out : list string := [
   "{""in"":3,""str"":{""pre"":2,""str"":""[\""Eq\""]@0""}}";
   "{""in"":4,""str"":{""pre"":2,""str"":""[\""Quot\""]@0""}}";
   "{""in"":5,""str"":{""pre"":2,""str"":""[\""Quot\"",\""mk\""]@0""}}";
-  "{""retro"":{""array"":null,""eq"":3,""float"":null,""int"":null,""quot"":4,""quotMk"":5,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":3,""float"":null,""int"":null,""nat"":null,""quot"":4,""quotMk"":5,""string"":null}}";
   "{""bvar"":0,""ie"":0}";
   "{""in"":6,""str"":{""pre"":0,""str"":""α""}}";
   "{""in"":7,""num"":{""i"":0,""pre"":0}}";
@@ -1762,7 +1762,7 @@ Definition quot_primitives_out : list string := [
 Definition imax_mask_out : list string := [
   "{""meta"":{""exporter"":{""name"":""rocq4all-export"",""version"":""1.0.0""},""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""},""rocq"":{""version"":""9.4""}}}";
   "{""univs"":{""cstrs"":[],""levels"":[]}}";
-  "{""retro"":{""array"":null,""eq"":null,""float"":null,""int"":null,""quot"":null,""quotMk"":null,""string"":null}}";
+  "{""retro"":{""array"":null,""bool"":null,""eq"":null,""float"":null,""int"":null,""nat"":null,""quot"":null,""quotMk"":null,""string"":null}}";
   "{""in"":1,""str"":{""pre"":0,""str"":""LeanDirect""}}";
   "{""in"":2,""num"":{""i"":0,""pre"":1}}";
   "{""in"":3,""str"":{""pre"":2,""str"":""[\""c\""]@0""}}";
@@ -1892,11 +1892,11 @@ Definition map_const (g : constant_body -> constant_body) (d : global_decl) : gl
 
 Definition with_body (g : term -> term) (c : constant_body) : constant_body :=
   {| cst_type := cst_type c; cst_body := option_map g (cst_body c); cst_universes := cst_universes c;
-     cst_relevance := cst_relevance c; cst_quot := cst_quot c |}.
+     cst_relevance := cst_relevance c; cst_quot := cst_quot c; cst_nat_op := cst_nat_op c |}.
 
 Definition with_type (ty : term) (c : constant_body) : constant_body :=
   {| cst_type := ty; cst_body := cst_body c; cst_universes := cst_universes c; cst_relevance := cst_relevance c;
-     cst_quot := cst_quot c |}.
+     cst_quot := cst_quot c; cst_nat_op := cst_nat_op c |}.
 
 Definition decl_of (G : benv) (k : kername) : option constant_body :=
   match lookup G k with Some (ConstantDecl c) => Some c | _ => None end.
@@ -2037,7 +2037,7 @@ Definition quot_lift_with (type_from : kername) : option bool :=
   c <- decl_of G k ;;
   c' <- decl_of G type_from ;;
   Some (quot_const_ok k {| cst_type := cst_type c'; cst_body := cst_body c; cst_universes := cst_universes c;
-                           cst_relevance := cst_relevance c; cst_quot := cst_quot c |}).
+                           cst_relevance := cst_relevance c; cst_quot := cst_quot c; cst_nat_op := cst_nat_op c |}).
 
 Example quot_lift_own : quot_lift_with (kn quot_lift_name 0) = Some true.
 Proof. vm_compute. reflexivity. Qed.
@@ -2241,7 +2241,7 @@ Definition copied (k k' : kername) (Σ : option global_env) : option global_env 
 
 Definition with_type_of (g : term -> term) (c : constant_body) : constant_body :=
   {| cst_type := g (cst_type c); cst_body := cst_body c; cst_universes := cst_universes c;
-     cst_relevance := cst_relevance c; cst_quot := cst_quot c |}.
+     cst_relevance := cst_relevance c; cst_quot := cst_quot c; cst_nat_op := cst_nat_op c |}.
 
 (** Every applied constructor [c a ..] as [(fun a => c a) a ..], in
     products and applications. *)

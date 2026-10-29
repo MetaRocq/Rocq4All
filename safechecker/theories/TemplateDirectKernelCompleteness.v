@@ -79,12 +79,14 @@ Theorem direct_kernel_declarations_complete ds raws
     (erased : trans_global_decls ds = Some raws)
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
+    (* NATLIT-STAGING: removed in WP6 *)
+    (staged : natlit_staged retro = true)
   :
   direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
     univs retro raws ↦ Some raws.
 Proof.
   induction valid as [|ds kn d formed ih valid] in raws, erased, hretro |- *.
-  - cbn in erased. injection erased as <-. apply hasdef_ret.
+  - cbn in erased. injection erased as <-. cbn. rewrite staged. apply hasdef_ret.
   - change (match option_map (fun d => (kn,d)) (trans_global_decl kn d), trans_global_decls ds with
       Some kd, Some ds => Some (kd :: ds) | _, _ => None end = Some raws) in erased.
     destruct (trans_global_decl kn d) as [raw|] eqn:decl,
@@ -93,7 +95,7 @@ Proof.
     eapply direct_bind_some; [exact (ih _ eq_refl (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
     eapply direct_bind_some; [|apply hasdef_ret].
     eapply direct_kernel_declaration_complete; try eassumption.
-    all: first [exact (hretro kn d (or_introl eq_refl))|exact (retroknowledge_wellformed_env_of_decls _ _ _ (fun kn' d' hin => hretro kn' d' (or_intror hin)))].
+    all: first [exact (hretro kn d (or_introl eq_refl))|exact (retroknowledge_wellformed_env_of_decls _ _ _ (fun kn' d' hin => hretro kn' d' (or_intror hin)) staged)].
 Qed.
 End Complete.
 
@@ -103,7 +105,8 @@ Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardCheck
     (hretro : retroknowledge_wellformed_env Σ) :
   direct_kernel_environment use_sprop guard raw ↦ Some raw.
 Proof.
-  pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro). clear hretro.
+  pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro).
+  pose proof (staged := natlit_staged_env Σ hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations retroknowledge] in hdecls.
   change (option_map (fun decls => {| Ast.Env.universes := univs; Ast.Env.declarations := decls;
     Ast.Env.retroknowledge := retro |}) (trans_global_decls ds) = Some raw) in erased.
@@ -112,7 +115,7 @@ Proof.
   unfold direct_kernel_environment, direct_global_environment. cbn.
   destruct (on_global_univs_dec univs) as [universes|bad]; [|exact (False_rect _ (bad valid.1))].
   eapply direct_bind_some.
-  - exact (direct_kernel_declarations_complete guard resources complete univs retro valid.1 ds decls valid.2 translated hdecls).
+  - exact (direct_kernel_declarations_complete guard resources complete univs retro valid.1 ds decls valid.2 translated hdecls staged).
   - apply hasdef_ret.
 Qed.
 

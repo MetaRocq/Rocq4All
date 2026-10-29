@@ -2,6 +2,7 @@
 From Stdlib Require Import ssreflect ssrbool ssrfun Morphisms Setoid.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Primitive Universes.
+From MetaRocq.Common Require NatLit.
 From Equations.Prop Require Import Classes EqDecInstances.
 
 Ltac Tauto.intuition_solver ::= auto with *.
@@ -90,10 +91,16 @@ Module Retroknowledge.
     retro_quot : option kername;
     retro_quot_mk : option kername;
     retro_eq : option kername;
+    (** Lean's natural number literals denote values of the [Nat]
+        inductive, and the [beq]/[ble] literal operations return values of
+        the [Bool] inductive, so the environment records both names. *)
+    retro_nat : option kername;
+    retro_bool : option kername;
   }.
 
   Definition empty := {| retro_int63 := None; retro_float64 := None; retro_string := None; retro_array := None;
-                         retro_quot := None; retro_quot_mk := None; retro_eq := None |}.
+                         retro_quot := None; retro_quot_mk := None; retro_eq := None;
+                         retro_nat := None; retro_bool := None |}.
 
   Definition extends (x y : t) :=
     option_extends x.(retro_int63) y.(retro_int63) /\
@@ -102,7 +109,9 @@ Module Retroknowledge.
     option_extends x.(retro_array) y.(retro_array) /\
     option_extends x.(retro_quot) y.(retro_quot) /\
     option_extends x.(retro_quot_mk) y.(retro_quot_mk) /\
-    option_extends x.(retro_eq) y.(retro_eq).
+    option_extends x.(retro_eq) y.(retro_eq) /\
+    option_extends x.(retro_nat) y.(retro_nat) /\
+    option_extends x.(retro_bool) y.(retro_bool).
   Existing Class extends.
 
   Definition extendsb (x y : t) :=
@@ -112,11 +121,13 @@ Module Retroknowledge.
     option_extendsb x.(retro_array) y.(retro_array) &&
     option_extendsb x.(retro_quot) y.(retro_quot) &&
     option_extendsb x.(retro_quot_mk) y.(retro_quot_mk) &&
-    option_extendsb x.(retro_eq) y.(retro_eq).
+    option_extendsb x.(retro_eq) y.(retro_eq) &&
+    option_extendsb x.(retro_nat) y.(retro_nat) &&
+    option_extendsb x.(retro_bool) y.(retro_bool).
 
   Lemma extendsT x y : reflect (extends x y) (extendsb x y).
   Proof.
-    rw /extends/extendsb; do 7 case: option_extendsT; cbn; constructor; intuition auto.
+    rw /extends/extendsb; do 9 case: option_extendsT; cbn; constructor; intuition auto.
   Qed.
 
   Lemma extends_spec x y : extendsb x y <-> extends x y.
@@ -132,7 +143,7 @@ Module Retroknowledge.
 
   #[global] Instance extends_trans : RelationClasses.Transitive Retroknowledge.extends.
   Proof.
-    intros x y z [? [? [? [? [? []]]]]] [? [? [? [? [? []]]]]]; repeat split; cbn; now etransitivity; tea.
+    intros x y z [? [? [? [? [? [? [? []]]]]]]] [? [? [? [? [? [? [? []]]]]]]]; repeat split; cbn; now etransitivity; tea.
   Qed.
 
   #[export,program] Instance reflect_t : ReflectEq t := {
@@ -142,10 +153,12 @@ Module Retroknowledge.
                  (x.(retro_array) == y.(retro_array)) &&
                  (x.(retro_quot) == y.(retro_quot)) &&
                  (x.(retro_quot_mk) == y.(retro_quot_mk)) &&
-                 (x.(retro_eq) == y.(retro_eq))
+                 (x.(retro_eq) == y.(retro_eq)) &&
+                 (x.(retro_nat) == y.(retro_nat)) &&
+                 (x.(retro_bool) == y.(retro_bool))
     }.
   Next Obligation.
-    do 7 case: eqb_spec; destruct x, y; cbn; intros; subst; constructor; congruence.
+    do 9 case: eqb_spec; destruct x, y; cbn; intros; subst; constructor; congruence.
   Qed.
 
   (** This operation is asymmetric; it perfers the first argument when the arguments are incompatible, but otherwise takes the join *)
@@ -157,13 +170,30 @@ Module Retroknowledge.
        ; retro_quot := match r1.(retro_quot) with Some v => Some v | None => r2.(retro_quot) end
        ; retro_quot_mk := match r1.(retro_quot_mk) with Some v => Some v | None => r2.(retro_quot_mk) end
        ; retro_eq := match r1.(retro_eq) with Some v => Some v | None => r2.(retro_eq) end
+       ; retro_nat := match r1.(retro_nat) with Some v => Some v | None => r2.(retro_nat) end
+       ; retro_bool := match r1.(retro_bool) with Some v => Some v | None => r2.(retro_bool) end
         |}.
+
+  (** The field-wise facts; the lemmas on [t] apply them to each field, so
+      their cost is linear, not exponential, in the number of fields. *)
+  Lemma option_extends_l_merge (o1 o2 : option kername) :
+    option_extends o1 (match o1 with Some v => Some v | None => o2 end).
+  Proof. destruct o1, o2; constructor. Qed.
+
+  Definition option_compatible (o1 o2 : option kername) : bool :=
+    match o1, o2 with Some x, Some y => x == y | _, _ => true end.
+
+  Lemma option_extends_r_merge (o1 o2 : option kername) :
+    option_compatible o1 o2 -> option_extends o2 (match o1 with Some v => Some v | None => o2 end).
+  Proof.
+    destruct o1 as [x|], o2 as [y|]; cbn; try constructor.
+    case: eqb_spec => // -> _. constructor.
+  Qed.
 
   Lemma extends_l_merge r1 r2
     : extends r1 (merge r1 r2).
   Proof.
-    rw /extends/merge; destruct r1, r2; cbn; repeat destruct ?; subst;
-      repeat constructor; clear; destruct_head' option; constructor.
+    rw /extends/merge; cbn; repeat split; apply option_extends_l_merge.
   Qed.
 
   Lemma extends_merge_idempotent r1 r2
@@ -180,15 +210,16 @@ Module Retroknowledge.
        && match x.(retro_array), y.(retro_array) with Some x, Some y => x == y | _, _ => true end
        && match x.(retro_quot), y.(retro_quot) with Some x, Some y => x == y | _, _ => true end
        && match x.(retro_quot_mk), y.(retro_quot_mk) with Some x, Some y => x == y | _, _ => true end
-       && match x.(retro_eq), y.(retro_eq) with Some x, Some y => x == y | _, _ => true end.
+       && match x.(retro_eq), y.(retro_eq) with Some x, Some y => x == y | _, _ => true end
+       && match x.(retro_nat), y.(retro_nat) with Some x, Some y => x == y | _, _ => true end
+       && match x.(retro_bool), y.(retro_bool) with Some x, Some y => x == y | _, _ => true end.
 
   Lemma extends_r_merge r1 r2
     : compatible r1 r2 -> extends r2 (merge r1 r2).
   Proof.
-    rw /extends/merge/compatible; destruct r1, r2; cbn; repeat destruct ?; subst.
-    all: repeat case: eqb_spec => //=.
-    all: intros; subst.
-    all: repeat constructor; clear; destruct_head' option; constructor.
+    rw /extends/merge/compatible => h.
+    rw /is_true !andb_true_iff in h.
+    repeat split; apply option_extends_r_merge; unfold option_compatible; tauto.
   Qed.
 
 End Retroknowledge.
@@ -517,14 +548,18 @@ Derive NoConfusion EqDec for quot_kind.
     cst_relevance : relevance;
     (** Which of Lean's quotient constants this is, if any.  Such a constant
         has no body and the type [quot_type] prescribes for its kind. *)
-    cst_quot : option quot_kind }.
+    cst_quot : option quot_kind;
+    (** Which of Lean's natural number literal operations this is, if any.
+        Such a constant computes on literal arguments by [NatLit.nat_op_eval]. *)
+    cst_nat_op : option NatLit.nat_op }.
 
   Definition map_constant_body f decl :=
     {| cst_type := f decl.(cst_type);
        cst_body := option_map f decl.(cst_body);
        cst_universes := decl.(cst_universes);
        cst_relevance := decl.(cst_relevance);
-       cst_quot := decl.(cst_quot) |}.
+       cst_quot := decl.(cst_quot);
+       cst_nat_op := decl.(cst_nat_op) |}.
 
   Lemma map_cst_type f decl :
     f (cst_type decl) = cst_type (map_constant_body f decl).
@@ -684,7 +719,7 @@ Derive NoConfusion EqDec for quot_kind.
     Retroknowledge.extends retro retro' ->
     quot_schema retro k = Some t -> quot_schema retro' k = Some t.
   Proof.
-    rw /quot_schema => -[_ [_ [_ [_ [hq [hm he]]]]]].
+    rw /quot_schema => -[_ [_ [_ [_ [hq [hm [he _]]]]]]].
     destruct hq => //; destruct hm => //; destruct he => //.
   Qed.
 

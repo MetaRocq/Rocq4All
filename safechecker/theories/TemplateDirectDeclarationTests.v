@@ -23,7 +23,7 @@ Definition declaration_test_kn name : kername := (MPfile [], name).
 Definition declaration_test_constant ty body : Ast.Env.constant_body :=
   {| Ast.Env.cst_type := ty; Ast.Env.cst_body := body;
      Ast.Env.cst_universes := Monomorphic_ctx; Ast.Env.cst_relevance := Relevant;
-     Ast.Env.cst_quot := None |}.
+     Ast.Env.cst_quot := None; Ast.Env.cst_nat_op := None |}.
 Definition declaration_test_context : Ast.Env.context :=
   [Ast.Env.vass declaration_test_name (Ast.tRel 0);
    Ast.Env.vass declaration_test_name declaration_test_type].
@@ -169,13 +169,16 @@ Proof.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge]. declaration_graph.
 Qed.
 
-Example environment_accepts_empty retro guard worker :
+(* NATLIT-STAGING: removed in WP6.  The empty environment is accepted
+   exactly when no literal type is registered. *)
+Example environment_accepts_empty retro guard worker
+  (staged : PCUICPrimitiveFree.natlit_staged retro = true) :
   direct_global_environment false guard worker
     (direct_prefix declaration_test_univs retro []) ↦ Some (direct_prefix declaration_test_univs retro []).
 Proof.
   unfold direct_global_environment, direct_prefix.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
-  cbv beta iota zeta delta [direct_global_declarations]. declaration_graph.
+  cbv beta iota zeta delta [direct_global_declarations]. rewrite staged. declaration_graph.
 Qed.
 
 Example environment_checks_cast_before_adapting_constant :
