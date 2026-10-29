@@ -13,6 +13,7 @@ From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms.
 From MetaRocq.PCUIC Require PCUICAst.
 From MetaRocq.SafeChecker Require Import TemplateSyntaxEquality.
+From MetaRocq.Common Require NatLit.
 From Stdlib Require Import ssreflect ssrbool.
 Module T := Ast.
 Module E := Ast.Env.
@@ -28,7 +29,14 @@ Record template_universe_comparison := {
   (** The names of the constants declared as quotient primitives. The weak
       head step consults a constant's declaration only when its name is
       listed here, so ordinary heads cost no environment lookup. *)
-  template_quot_names : list kername
+  template_quot_names : list kername;
+  (** The constants tagged with a [Nat] role ([cst_nat_op]), with their
+      role. The weak head step computes a tagged operation on literal
+      arguments and keeps it opaque otherwise. *)
+  template_nat_ops : list (kername * NatLit.nat_role);
+  (** The cap, in bits, under which the weak head step computes on literals
+      ([NatLit.nat_op_checked_at]); results that may exceed it are declined. *)
+  template_nat_cap : N
 }.
 
 (** A constant is a candidate quotient eliminator when its name is registered. *)
@@ -40,6 +48,39 @@ Definition template_quot_names_of (ds : E.global_declarations) : list kername :=
   map fst (filter (fun kd => match kd.2 with
     | E.ConstantDecl cb => match cb.(E.cst_quot) with Some _ => true | None => false end
     | _ => false end) ds).
+
+(** The [Nat]-tagged constants of Template declarations, with their roles. *)
+Definition template_nat_ops_of (ds : E.global_declarations) : list (kername * NatLit.nat_role) :=
+  fold_right (fun kd acc => match kd.2 with
+    | E.ConstantDecl cb => match cb.(E.cst_nat_op) with Some r => (kd.1, r) :: acc | None => acc end
+    | _ => acc end) [] ds.
+
+(** The role of a constant in a table of tagged constants. *)
+Fixpoint nat_role_lookup (ops : list (kername * NatLit.nat_role)) (kn : kername) : option NatLit.nat_role :=
+  match ops with
+  | [] => None
+  | (k, r) :: ops => if eqb k kn then Some r else nat_role_lookup ops kn
+  end.
+
+(** The [Nat] role of a constant, if it is tagged. *)
+Definition template_nat_role (universes : template_universe_comparison) (kn : kername) : option NatLit.nat_role :=
+  nat_role_lookup universes.(template_nat_ops) kn.
+
+(** [ind] is the [Nat] the retroknowledge registers (its first and only body). *)
+Definition retro_nat_registered (retro : MetaRocq.Common.Environment.Retroknowledge.t) (ind : inductive) : bool :=
+  match retro.(MetaRocq.Common.Environment.Retroknowledge.retro_nat) with
+  | Some kn => eqb kn ind.(inductive_mind) && eqb ind.(inductive_ind) 0
+  | None => false
+  end.
+Definition template_nat_registered (universes : template_universe_comparison) (ind : inductive) : bool :=
+  retro_nat_registered universes.(template_retroknowledge) ind.
+
+(** The sort and the type of [Nat] literals, [ind] being the registered [Nat]. *)
+Definition nat_sort : sort := Sort.type1.
+Definition natT (ind : inductive) : T.term := T.tInd ind [].
+(** The literal a term is, if any. *)
+Definition nat_value_of (t : T.term) : option (inductive * NatLit.natlit) :=
+  match t with T.tNat ind n => Some (ind, n) | _ => None end.
 
 (** The same list read off PCUIC declarations. *)
 Definition pcuic_quot_names_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : list kername :=
@@ -56,20 +97,29 @@ Definition template_exact_universes : template_universe_comparison :=
       match s,s' with Sort.sType _,Sort.sType _ => None | _,_ => Some false end;
     template_instance_compare := fun u v => if eqb u v then Some true else None;
     template_retroknowledge := MetaRocq.Common.Environment.Retroknowledge.empty;
-    template_quot_names := [] |}.
+    template_quot_names := [];
+    template_nat_ops := [];
+    template_nat_cap := NatLit.nat_max_bits |}.
 
 (** Reuse the universe decisions of the certified checker. These operations
     consume only universe constraints, sorts and instances; they construct no
     annotated terms or computational term normal forms. *)
-Definition template_prepared_universes (prepared : prepared_universes) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
-  (quots : list kername) : template_universe_comparison :=
+Definition template_prepared_universes_nat (prepared : prepared_universes)
+  (retro : MetaRocq.Common.Environment.Retroknowledge.t) (quots : list kername)
+  (natops : list (kername * NatLit.nat_role)) (cap : N) : template_universe_comparison :=
   let compare := prepared_universe_eq_dec prepared in
   let compare_sort := eq_sort__dec compare in
   {| template_sort_compare := fun s t => Some (if compare_sort s t then true else false);
      template_instance_compare := fun u v =>
        Some (forallb2 (fun x y => if compare x y then true else false) u v);
      template_retroknowledge := retro;
-     template_quot_names := quots |}.
+     template_quot_names := quots;
+     template_nat_ops := natops;
+     template_nat_cap := cap |}.
+(** Without [Nat]-tagged constants, under Lean's cap. *)
+Definition template_prepared_universes (prepared : prepared_universes) (retro : MetaRocq.Common.Environment.Retroknowledge.t)
+  (quots : list kername) : template_universe_comparison :=
+  template_prepared_universes_nat prepared retro quots [] NatLit.nat_max_bits.
 (** Constraint-only universes register no primitive types. *)
 Definition template_constraint_universes constraints :=
   template_prepared_universes (prepare_universes constraints) MetaRocq.Common.Environment.Retroknowledge.empty [].
@@ -77,6 +127,10 @@ Definition template_constraint_universes constraints :=
 Definition template_environment_universes constraints (retro : MetaRocq.Common.Environment.Retroknowledge.t)
   (quots : list kername) :=
   template_prepared_universes (prepare_universes constraints) retro quots.
+(** The same with the environment's [Nat]-tagged constants and a cap. *)
+Definition template_environment_universes_nat constraints (retro : MetaRocq.Common.Environment.Retroknowledge.t)
+  (quots : list kername) (natops : list (kername * NatLit.nat_role)) (cap : N) :=
+  template_prepared_universes_nat (prepare_universes constraints) retro quots natops cap.
 (** The universes and primitive types of a PCUIC environment. *)
 Definition template_universes (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :=
   template_environment_universes (PCUICAst.PCUICLookup.global_ext_constraints Σ)
