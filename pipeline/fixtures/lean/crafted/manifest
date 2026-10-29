@@ -77,14 +77,14 @@ field_count 1 REJECT
 letE 0 ACCEPT
 mdata 0 ACCEPT
 mutual 2 DECLINED
-# natVal_100000 (0, ACCEPT) is not run: the direct kernel checker takes time
-# and memory quadratic in the length of the successor chain (natVal_3000:
-# about 2 s and 250 MB; 10000: 25 s and 2.4 GB), beyond the timeout here.
-# It is the out-of-stack test of run_tests.sh.
+# A natVal is a Nat literal (tNat, natlit prototype), no successor chain:
+# 100000 and 100001 are 17 bits, huge (99999999999999999999999) is 77 bits,
+# all below the cap of 2^30 bits (NatLit.nat_max_bits, NatLit.fits).
+natVal_100000 0 ACCEPT
 natVal_3000 0 ACCEPT
-natVal_100001 2 DECLINED
+natVal_100001 0 ACCEPT
 natVal_5 0 ACCEPT
-natVal_huge 2 DECLINED
+natVal_huge 0 ACCEPT
 natVal_int_7 0 ACCEPT
 nested 2 DECLINED
 no_recs_nonrec 0 ACCEPT
