@@ -78,20 +78,37 @@ Proof. exact hfree. Qed.
     literal rules assume.  The clauses are read on any prefix: a name that
     is not yet declared there constrains nothing. *)
 
-Definition natlit_nat_shape (mdecl : mutual_inductive_body) : Prop :=
+(** The sort of [Nat] and [Bool]: Lean's [Type] is [Sort 1], imported as
+    [Sort.type1] (v2.2 §2.2, G2). *)
+Definition natlit_sort : sort := Sort.type1.
+
+(** The type of [Nat] literals, [ind] being the registered [Nat]. *)
+Definition natlit_natT (ind : inductive) : term := tInd ind [] [].
+
+(** [ind] is the first body of a monomorphic, parameterless, relevant
+    inductive in [natlit_sort] with constructors [zero : Nat] and
+    [succ : Nat -> Nat].  The constructor argument names [ind] itself.
+    Binder sorts are left free: typing pins them only up to cumulativity,
+    and Template syntax, which the checker reads, does not carry them. *)
+Definition natlit_nat_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
+  ind.(inductive_ind) = 0 /\
   mdecl.(ind_finite) = Finite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
-  mdecl.(ind_universes) = Monomorphic_ctx /\
+  mdecl.(ind_universes) = Monomorphic_ctx /\ mdecl.(ind_variance) = None /\
   exists idecl zero succ, mdecl.(ind_bodies) = [idecl] /\
-    idecl.(ind_indices) = [] /\ idecl.(ind_sort) = Sort.type0 /\
+    idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
+    idecl.(ind_relevance) = Relevant /\
     idecl.(ind_ctors) = [zero; succ] /\
     zero.(cstr_args) = [] /\ zero.(cstr_indices) = [] /\
-    (exists na, succ.(cstr_args) = [vass na Sort.type0 (tRel 0)]) /\ succ.(cstr_indices) = [].
+    (exists na s, succ.(cstr_args) = [vass na s (natlit_natT ind)]) /\ succ.(cstr_indices) = [].
 
-Definition natlit_bool_shape (mdecl : mutual_inductive_body) : Prop :=
-  mdecl.(ind_finite) = Finite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
-  mdecl.(ind_universes) = Monomorphic_ctx /\
+(** [Bool] is not recursive, so the importer declares it [BiFinite]. *)
+Definition natlit_bool_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
+  ind.(inductive_ind) = 0 /\
+  mdecl.(ind_finite) = BiFinite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
+  mdecl.(ind_universes) = Monomorphic_ctx /\ mdecl.(ind_variance) = None /\
   exists idecl false true, mdecl.(ind_bodies) = [idecl] /\
-    idecl.(ind_indices) = [] /\ idecl.(ind_sort) = Sort.type0 /\
+    idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
+    idecl.(ind_relevance) = Relevant /\
     idecl.(ind_ctors) = [false; true] /\
     false.(cstr_args) = [] /\ false.(cstr_indices) = [] /\
     true.(cstr_args) = [] /\ true.(cstr_indices) = [].
@@ -102,32 +119,29 @@ Definition natlit_op_returns_bool (op : NatLit.nat_op) : bool :=
 (** The type of a constant tagged with [r]: for an operation [RoleOp op],
     [Nat -> Nat -> Nat], or [Nat -> Nat -> Bool] for the two comparisons; for
     the auxiliary [RoleAux AuxPred], [Nat -> Nat].  The clause binds once the
-    retroknowledge names [Nat] (and [Bool]): before that no literal is
+    retroknowledge names [Nat]; the comparisons then also need [Bool].  Before
+    [Nat] is named no literal is
     typable, so the tag has nothing to act on.  Requiring the names outright
     would make a tagged constant ill-formed in a primitive-free environment,
     whose retroknowledge is empty, and break [retroknowledge_wellformed_of_free]. *)
 Definition natlit_op_type (retro : Retroknowledge.t) (r : NatLit.nat_role) (ty : term) : Prop :=
   forall nat, retro.(Retroknowledge.retro_nat) = Some nat ->
-  let natT := tInd (mkInd nat 0) [] [] in
+  let natT := natlit_natT (mkInd nat 0) in
   match r with
   | NatLit.RoleOp op =>
     exists res, (if natlit_op_returns_bool op
-      then forall bool, retro.(Retroknowledge.retro_bool) = Some bool -> res = tInd (mkInd bool 0) [] []
+      then exists bool, retro.(Retroknowledge.retro_bool) = Some bool /\ res = natlit_natT (mkInd bool 0)
       else res = natT) /\
-    exists na1 na2, ty = tProd na1 Sort.type0 Sort.type0 natT (tProd na2 Sort.type0 Sort.type0 natT res)
+    exists na1 s1 s2 na2 s3 s4, ty = tProd na1 s1 s2 natT (tProd na2 s3 s4 natT res)
   | NatLit.RoleAux NatLit.AuxPred =>
-    exists na, ty = tProd na Sort.type0 Sort.type0 natT natT
+    exists na s1 s2, ty = tProd na s1 s2 natT natT
   end.
 
 Definition natlit_wellformed (Σ : global_env) : Prop :=
-  (* NATLIT-STAGING: removed in WP6.  Until the literal rules and their
-     checks exist, no environment registers [Nat] or [Bool]. *)
-  (Σ.(retroknowledge).(Retroknowledge.retro_nat) = None /\
-   Σ.(retroknowledge).(Retroknowledge.retro_bool) = None) /\
   (forall kn mdecl, Σ.(retroknowledge).(Retroknowledge.retro_nat) = Some kn ->
-     declared_minductive Σ kn mdecl -> natlit_nat_shape mdecl) /\
+     declared_minductive Σ kn mdecl -> natlit_nat_shape (mkInd kn 0) mdecl) /\
   (forall kn mdecl, Σ.(retroknowledge).(Retroknowledge.retro_bool) = Some kn ->
-     declared_minductive Σ kn mdecl -> natlit_bool_shape mdecl) /\
+     declared_minductive Σ kn mdecl -> natlit_bool_shape (mkInd kn 0) mdecl) /\
   (forall c cdecl op, declared_constant Σ c cdecl -> cdecl.(cst_nat_op) = Some op ->
      natlit_op_type Σ.(retroknowledge) op cdecl.(cst_type)).
 
@@ -136,8 +150,8 @@ Definition natlit_decl_wellformed (retro : Retroknowledge.t) (kn : kername) (d :
   match d with
   | ConstantDecl cdecl => forall op, cdecl.(cst_nat_op) = Some op -> natlit_op_type retro op cdecl.(cst_type)
   | InductiveDecl mdecl =>
-      (retro.(Retroknowledge.retro_nat) = Some kn -> natlit_nat_shape mdecl) /\
-      (retro.(Retroknowledge.retro_bool) = Some kn -> natlit_bool_shape mdecl)
+      (retro.(Retroknowledge.retro_nat) = Some kn -> natlit_nat_shape (mkInd kn 0) mdecl) /\
+      (retro.(Retroknowledge.retro_bool) = Some kn -> natlit_bool_shape (mkInd kn 0) mdecl)
   end.
 
 Class RetroknowledgeWellformed (Σ : global_env_ext) : Prop := {
@@ -152,7 +166,6 @@ Proof.
   split.
   - intros tag c cdecl h. rewrite (primitive_free_constant _ _ hfree) in h. discriminate h.
   - pose proof (e := hfree : primitive_free Σ.1). unfold primitive_free in e.
-    split; [rewrite e; split; reflexivity|].
     split; [|split]; [intros ? ? h|intros ? ? h|intros ? ? ? ? ? ? h]; rewrite e in h; discriminate h.
 Qed.
 
@@ -174,12 +187,9 @@ Lemma retroknowledge_wellformed_of_env (Σ : global_env_ext) :
 Proof. intros [h1 h2]. exact {| retroknowledge_wellformed := h1; retroknowledge_natlit_wellformed := h2 |}. Qed.
 
 Lemma retroknowledge_wellformed_nil univs retro :
-  (* NATLIT-STAGING: removed in WP6 *)
-  retro.(Retroknowledge.retro_nat) = None -> retro.(Retroknowledge.retro_bool) = None ->
   retroknowledge_wellformed_env (mk_global_env univs [] retro).
 Proof.
-  intros hn hb. split; [intros tag c cdecl _ h; destruct h|].
-  split; [split; assumption|]. cbn.
+  split; [intros tag c cdecl _ h; destruct h|]. cbn.
   split; [|split]; [intros ? ? _ h|intros ? ? _ h|intros ? ? ? h]; destruct h.
 Qed.
 
@@ -190,11 +200,11 @@ Lemma retroknowledge_wellformed_cons univs retro ds kn d :
   natlit_decl_wellformed retro kn d ->
   retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro).
 Proof.
-  intros [prefix [stage [hnat [hbool hop]]]] new newlit. split.
+  intros [prefix [hnat [hbool hop]]] new newlit. split.
   { intros tag c cdecl hc [here|there].
     - injection here as e1 e2. subst. exact (new tag cdecl hc eq_refl).
     - exact (prefix tag c cdecl hc there). }
-  split; [exact stage|]. cbn in *.
+  cbn in *.
   split; [|split].
   - intros kn' mdecl hk [here|there].
     + injection here as -> ->. exact (proj1 newlit hk).
@@ -205,64 +215,6 @@ Proof.
   - intros c cdecl op [here|there] e.
     + injection here as -> ->. exact (newlit op e).
     + exact (hop c cdecl op there e).
-Qed.
-
-(** NATLIT-STAGING: removed in WP6.  The executable test of the staging
-    clause of [natlit_wellformed]: neither [Nat] nor [Bool] is registered. *)
-Definition natlit_staged (retro : Retroknowledge.t) : bool :=
-  match retro.(Retroknowledge.retro_nat), retro.(Retroknowledge.retro_bool) with
-  | None, None => true
-  | _, _ => false
-  end.
-
-Lemma natlit_staged_spec retro :
-  natlit_staged retro = true <->
-  retro.(Retroknowledge.retro_nat) = None /\ retro.(Retroknowledge.retro_bool) = None.
-Proof.
-  unfold natlit_staged.
-  destruct (Retroknowledge.retro_nat retro), (Retroknowledge.retro_bool retro);
-    split; intros h; try discriminate h; try (exact (conj eq_refl eq_refl));
-    try reflexivity; destruct h; discriminate.
-Qed.
-
-Lemma natlit_staged_env (Σ : global_env) :
-  retroknowledge_wellformed_env Σ -> natlit_staged Σ.(retroknowledge) = true.
-Proof. intros [_ [stage _]]. now apply natlit_staged_spec. Qed.
-
-(** NATLIT-STAGING: removed in WP6.  While nothing is registered, every
-    declaration meets the literal clauses. *)
-Lemma natlit_decl_wellformed_staged retro kn d :
-  retro.(Retroknowledge.retro_nat) = None -> retro.(Retroknowledge.retro_bool) = None ->
-  natlit_decl_wellformed retro kn d.
-Proof.
-  intros hn hb. destruct d as [cdecl|mdecl]; cbn.
-  - intros op _ nat e. rewrite hn in e. discriminate e.
-  - split; intros e; [rewrite hn in e|rewrite hb in e]; discriminate e.
-Qed.
-
-(** NATLIT-STAGING: removed in WP6.  [retroknowledge_wellformed_cons] with
-    the literal premise discharged by the staging clause of the prefix. *)
-Lemma retroknowledge_wellformed_cons_staged univs retro ds kn d :
-  retroknowledge_wellformed_env (mk_global_env univs ds retro) ->
-  (forall tag cdecl, primitive_constant (mk_global_env univs ds retro) tag = Some kn ->
-    d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None) ->
-  retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro).
-Proof.
-  intros h new. apply (retroknowledge_wellformed_cons _ _ _ _ _ h new).
-  destruct h as [_ [[hn hb] _]]. now apply natlit_decl_wellformed_staged.
-Qed.
-
-(** NATLIT-STAGING: removed in WP6.  While nothing is registered, the
-    literal clauses hold for every environment. *)
-Lemma natlit_wellformed_staged (Σ : global_env) :
-  natlit_staged Σ.(retroknowledge) = true -> natlit_wellformed Σ.
-Proof.
-  intros staged. apply natlit_staged_spec in staged as [hn hb].
-  split; [split; assumption|].
-  split; [|split].
-  - intros kn mdecl e. rewrite hn in e. discriminate e.
-  - intros kn mdecl e. rewrite hb in e. discriminate e.
-  - intros c cdecl op _ _ nat e. rewrite hn in e. discriminate e.
 Qed.
 
 (** The [Nat]-operation tag [op] is carried through unchanged: typing does
@@ -317,16 +269,5 @@ Qed.
 #[global] Instance retroknowledge_wellformed_arities_env (Σ : global_env_ext) kn mdecl
   {h : RetroknowledgeWellformed Σ} : RetroknowledgeWellformed (arities_env Σ kn mdecl).
 Proof.
-  destruct h as [h [[hn hb] [_ [_ hop]]]]. split.
-  - intros tag c cdecl hc hd. destruct hd as [here|there].
-    + injection here as _ e. discriminate e.
-    + exact (h tag c cdecl hc there).
-  - (* NATLIT-STAGING: removed in WP6.  Once [Nat] can be registered, the
-       arities-only copy of [kn] would have to satisfy the [Nat] shape too. *)
-    split; [split; assumption|]. cbn.
-    split; [|split]; [intros ? ? h'; rewrite hn in h'; discriminate h'
-                     |intros ? ? h'; rewrite hb in h'; discriminate h'|].
-    intros c cdecl op [here|there] e.
-    + injection here as _ e'. discriminate e'.
-    + exact (hop c cdecl op there e).
-Qed.
+Admitted. (* PROTO-ADMIT: S2.  With [Nat] registrable, the arities-only copy of
+   the registered [kn] has no constructors and fails [natlit_nat_shape]. *)

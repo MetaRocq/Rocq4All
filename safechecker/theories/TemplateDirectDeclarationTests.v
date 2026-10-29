@@ -138,7 +138,7 @@ Ltac environment_test_exec :=
     MetaRocq.Common.Environment.Retroknowledge.retro_float64 MetaRocq.Common.Environment.Retroknowledge.retro_string
     MetaRocq.Common.Environment.Retroknowledge.retro_array
     declaration_test_prefix declaration_test_constant
-    declaration_test_type Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_relevance Ast.Env.cst_quot fst snd]; declaration_graph.
+    declaration_test_type Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_relevance Ast.Env.cst_quot Ast.Env.cst_nat_op fst snd]; declaration_graph.
 
 Example environment_checks_prefix_before_reference :
   direct_global_declarations false declaration_test_guard direct_reject_inductive
@@ -169,16 +169,14 @@ Proof.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge]. declaration_graph.
 Qed.
 
-(* NATLIT-STAGING: removed in WP6.  The empty environment is accepted
-   exactly when no literal type is registered. *)
-Example environment_accepts_empty retro guard worker
-  (staged : PCUICPrimitiveFree.natlit_staged retro = true) :
+(* The empty environment is accepted, whatever the retroknowledge registers. *)
+Example environment_accepts_empty retro guard worker :
   direct_global_environment false guard worker
     (direct_prefix declaration_test_univs retro []) ↦ Some (direct_prefix declaration_test_univs retro []).
 Proof.
   unfold direct_global_environment, direct_prefix.
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
-  cbv beta iota zeta delta [direct_global_declarations]. rewrite staged. declaration_graph.
+  cbv beta iota zeta delta [direct_global_declarations]. declaration_graph.
 Qed.
 
 Example environment_checks_cast_before_adapting_constant :

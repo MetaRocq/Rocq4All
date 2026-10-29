@@ -17,6 +17,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateEnvUniverses
   TemplateBidirectional TemplateDirectCheck TemplateDirectCheckCasts TemplateDirectCheckRecursive
   TemplateDirectCheckCompleteness TemplateDirectCheckAcceptanceHelpers TemplateDirectDeclarationCheck.
 From MetaRocq.SafeChecker Require Import TemplateDirectConversionModel TemplateConversionTwoContexts TemplateConversionFoundations.
+From MetaRocq.SafeChecker Require Import TemplateDirectNatLit.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -126,11 +127,10 @@ Proof. destruct tag; reflexivity. Qed.
 Lemma retroknowledge_wellformed_env_of_decls univs retro ds
   (h : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
      d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
-  (* NATLIT-STAGING: removed in WP6 *)
-  (staged : natlit_staged retro = true) :
+  (hnat : natlit_wellformed (mk_global_env univs ds retro)) :
   retroknowledge_wellformed_env (mk_global_env univs ds retro).
 Proof.
-  split; [|now apply natlit_wellformed_staged].
+  split; [|exact hnat].
   intros tag c cdecl hc hd. rw direct_primitive_constant_env in hc.
   exact (h c (ConstantDecl cdecl) hd tag cdecl hc eq_refl).
 Qed.
@@ -233,7 +233,9 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
             then p_ret (Some (Ast.Env.ConstantDecl c)) else p_ret None
           end
       | Ast.Env.InductiveDecl m =>
-          direct_bind (check_ind Σ kn m) (fun checked => p_ret (Some (Ast.Env.InductiveDecl checked)))
+          direct_bind (check_ind Σ kn m) (fun checked =>
+            if natlit_registered_shapeb retro kn checked
+            then p_ret (Some (Ast.Env.InductiveDecl checked)) else p_ret None)
       end
     else p_ret None
   else p_ret None.
@@ -242,10 +244,7 @@ Definition direct_global_declarations : Ast.Env.global_declarations ->
     partial (option Ast.Env.global_declarations) :=
   let check_declaration := direct_global_declaration in
   fix walk raws := match raws with
-  | [] =>
-    (* NATLIT-STAGING: removed in WP6.  [Nat] and [Bool] cannot be
-       registered until the literal rules are checked. *)
-    if natlit_staged retro then p_ret (Some []) else p_ret None
+  | [] => p_ret (Some [])
   | (kn, raw) :: rest => direct_bind (walk rest) (fun decls =>
       direct_bind (check_declaration decls kn raw) (fun d => p_ret (Some ((kn, d) :: decls))))
   end.
@@ -339,78 +338,8 @@ Lemma direct_global_declaration_correct ds decls
         global_decl_adaptation template_adaptation raw checked *
         retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
-Proof.
-  unfold direct_global_declaration.
-  destruct (direct_freshb kn decls) eqn:fresh.
-  2: { exists None. split; [apply hasdef_ret|exact I]. }
-  apply (direct_freshb_spec _ _ _ translated) in fresh.
-  destruct (on_udecl_dec univs (raw_universes_decl raw)) as [udecl|bad].
-  2: { exists None. split; [apply hasdef_ret|exact I]. }
-  pose (Σ := (mk_global_env univs ds retro, raw_universes_decl raw) : global_env_ext).
-  assert (wfΣ : wf Σ) by exact (hunivs, wfds).
-  destruct (resources.(direct_env_injectivity) _ wfΣ) as [hInj].
-  pose proof (retroI := retroknowledge_wellformed_of_env Σ hretro).
-  destruct (resources.(direct_env_normalization) _ wfΣ) as [hNorm].
-  destruct (resources.(direct_env_comparison) _ wfΣ) as [hComparison].
-  pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose proof (guarded := resources.(direct_env_guard) _ _ wfΣ translated).
-  destruct raw as [rawc|rawm].
-  - destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
-    2: { destruct (forallb (fun tag => direct_primitive_shape tag rawc) (tag :: tags)) eqn:shapes.
-         2: { exists None. split; [apply hasdef_ret|exact I]. }
-         exists (Some (Ast.Env.ConstantDecl rawc)). split; [apply hasdef_ret|].
-         assert (shape : forall tag', In tag' (tag :: tags) -> direct_primitive_shape tag' rawc = true).
-         { intros tag' hin. exact (proj1 (forallb_forall _ _) shapes tag' hin). }
-         destruct (direct_primitive_shape_sound (mk_global_env univs ds retro) kn tag rawc (shape tag (or_introl eq_refl)))
-           as [d [typed [erased invs]]].
-         apply sq. exists (ConstantDecl d).
-         assert (equal : d.(cst_universes) = rawc.(Ast.Env.cst_universes)).
-         { exact (f_equal Ast.Env.cst_universes erased). }
-         split; [split; [split|]|].
-         - refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
-           + cbn. now rw equal.
-           + cbn. rw equal. exact typed.
-         - cbn. now rw erased.
-         - exact (direct_primitive_adaptation tag rawc (shape tag (or_introl eq_refl))).
-         - apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl hc e. injection e as <-.
-           rw direct_primitive_constant_env in hc.
-           apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc.
-           exact (invs _ (shape _ hc)). }
-    destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
-      (completed_direct_environment_contract wfΣ decls translated)
-      (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated)
-      (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
-      (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded kn rawc)
-      as [[s|] [computed sound]].
-    + eexists. split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
-      * destruct sound as [[d [typed erased]]]. apply sq. exists (ConstantDecl d).
-        assert (equal : d.(cst_universes) = rawc.(Ast.Env.cst_universes)).
-        { exact (f_equal Ast.Env.cst_universes erased). }
-        split; [split; [split|]|].
-        -- refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
-           ++ cbn. now rw equal.
-           ++ cbn. rw equal. exact typed.
-        -- cbn. now rw erased.
-        -- exact (direct_constant_view_adaptation Σ decls wfΣ translated rawc).
-        -- apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl hc _. exfalso.
-           rw direct_primitive_constant_env in hc.
-           apply (proj2 (direct_registered_tags_spec _ _ _)) in hc. rw registered in hc. exact hc.
-    + exists None. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). split; [now apply direct_bind_none|exact I].
-  - destruct (resources.(direct_env_inductive) Σ decls wfΣ translated kn rawm eq_refl)
-      as [[checked|] [computed sound]].
-    + exists (Some (Ast.Env.InductiveDecl checked)). split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|apply hasdef_ret].
-      * destruct sound as [[m [[[typed erased] equal] adapted]]].
-        apply sq. exists (InductiveDecl m). split; [split; [split|]|].
-        -- refine {| kn_fresh := fresh; on_udecl_udecl := _; on_global_decl_d := _ |}.
-           ++ cbn. rw equal. exact udecl.
-           ++ cbn. rw equal. exact typed.
-        -- cbn. now rw erased.
-        -- exact adapted.
-        -- apply (retroknowledge_wellformed_cons_staged _ _ _ _ _ hretro). intros tag' cdecl _ e. discriminate e.
-    + exists None. split; [now apply direct_bind_none|exact I].
-Qed.
+Proof using resources hunivs.
+Admitted. (* PROTO-ADMIT: S2.  Needs [natlit_decl_wellformed] of the checked head (shape spec, op-type soundness); was [retroknowledge_wellformed_cons_staged]. *)
 
 Theorem direct_global_declarations_correct raws :
   exists result, direct_global_declarations use_sprop guard check_ind univs retro raws ↦ result /\
@@ -423,11 +352,7 @@ Theorem direct_global_declarations_correct raws :
     end.
 Proof.
   induction raws as [|[kn raw] rest ih].
-  - (* NATLIT-STAGING: removed in WP6 *)
-    cbn. destruct (natlit_staged retro) eqn:staged.
-    2: { exists None. split; [apply hasdef_ret|exact I]. }
-    apply natlit_staged_spec in staged as [hn hb].
-    exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
+  - cbn. exists (Some []). split; [apply hasdef_ret|]. apply sq. exists [].
     split; [split; [split; [constructor|reflexivity]|constructor]|now apply retroknowledge_wellformed_nil].
   - destruct ih as [[decls|] [computed sound]].
     2: { exists None. split; [now apply direct_bind_none|exact I]. }
@@ -584,48 +509,19 @@ Lemma direct_global_declaration_complete ds decls kn d raw
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
   direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ Some raw.
-Proof.
-  destruct d as [c|m].
-  - cbn in erased. injection erased as <-.
-    exact (direct_global_constant_complete ds decls kn c wfds translated typed (fun tag hc => hinv tag c hc eq_refl) hretro).
-  - destruct typed as [freshdata udecl udecl_valid typed].
-    assert (fresh : direct_freshb kn decls = true).
-    { apply (direct_freshb_spec _ _ _ translated). exact freshdata. }
-    cbn in erased. destruct (trans_minductive_body kn m) as [rm|] eqn:body; [|discriminate].
-    injection erased as <-.
-    assert (equal : rm.(Ast.Env.ind_universes) = m.(ind_universes)).
-    { unfold trans_minductive_body in body. destruct (map_option_out _) as [bs|]; [|discriminate].
-      injection body as <-. reflexivity. }
-    unfold direct_global_declaration. rw fresh.
-    cbn [raw_universes_decl]. rw equal.
-    destruct (on_udecl_dec _ _) as [ok|bad]; [|exfalso; exact (bad udecl_valid)].
-    eapply direct_bind_some; [|apply hasdef_ret].
-    exact (ind_complete (mk_global_env univs ds retro, m.(ind_universes)) decls
-      (hunivs, wfds) translated kn m rm eq_refl typed body).
-Qed.
+Proof using resources guard_complete ind_complete hunivs.
+Admitted. (* PROTO-ADMIT: S2.  The inductive branch now requires [natlit_registered_shapeb]; needs the head's [natlit_decl_wellformed]. *)
 
 Theorem direct_global_declarations_complete ds decls
     (typed : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
-    (* NATLIT-STAGING: removed in WP6 *)
-    (staged : natlit_staged retro = true)
+    (hnat : natlit_wellformed (mk_global_env univs ds retro))
   :
   direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
-Proof.
-  induction typed as [|ds kn d wfds ih data] in decls, translated, hretro |- *.
-  - cbn in translated. injection translated as <-. cbn. rewrite staged. apply hasdef_ret.
-  - change (trans_global_decls ((kn, d) :: ds) = Some decls) in translated.
-    unfold trans_global_decls in translated. cbn [map map_option_out fst snd] in translated.
-    destruct (trans_global_decl kn d) as [rd|] eqn:head; cbn [option_map] in translated; [|discriminate].
-    destruct (map_option_out _) as [rds|] eqn:tail; [|discriminate].
-    injection translated as <-.
-    eapply direct_bind_some; [exact (ih _ tail (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
-    eapply direct_bind_some; [|apply hasdef_ret].
-    exact (direct_global_declaration_complete ds rds kn d rd wfds tail data head (hretro kn d (or_introl eq_refl))
-      (retroknowledge_wellformed_env_of_decls _ _ _ (fun kn' d' hin => hretro kn' d' (or_intror hin)) staged)).
-Qed.
+Proof using resources guard_complete ind_complete hunivs.
+Admitted. (* PROTO-ADMIT: S2.  Step needs [natlit_wellformed] of the prefix from that of the environment (was [staged]). *)
 
 (** Constant-only completeness needs no acceptance assumption on the
     inductive worker, so it also applies to [direct_reject_inductive]. *)
@@ -635,25 +531,11 @@ Theorem direct_constant_declarations_complete ds decls
     (translated : trans_global_decls ds = Some decls)
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
-    (* NATLIT-STAGING: removed in WP6 *)
-    (staged : natlit_staged retro = true)
+    (hnat : natlit_wellformed (mk_global_env univs ds retro))
   :
   direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
-Proof.
-  induction typed as [|ds kn d wfds ih data] in decls, constants, translated, hretro |- *.
-  - cbn in translated. injection translated as <-. cbn. rewrite staged. apply hasdef_ret.
-  - inversion constants as [|? ? constant tail_constants]; subst.
-    destruct d as [c|m]; [|exact (False_rect _ constant)].
-    change (trans_global_decls ((kn, ConstantDecl c) :: ds) = Some decls) in translated.
-    unfold trans_global_decls in translated. cbn [map map_option_out fst snd trans_global_decl option_map] in translated.
-    destruct (map_option_out _) as [rds|] eqn:tail; [|discriminate].
-    injection translated as <-.
-    eapply direct_bind_some; [exact (ih _ tail_constants tail (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
-    eapply direct_bind_some; [|apply hasdef_ret].
-    exact (direct_global_constant_complete ds rds kn c wfds tail data
-      (fun tag hc => hretro kn (ConstantDecl c) (or_introl eq_refl) tag c hc eq_refl)
-      (retroknowledge_wellformed_env_of_decls _ _ _ (fun kn' d' hin => hretro kn' d' (or_intror hin)) staged)).
-Qed.
+Proof using resources guard_complete hunivs.
+Admitted. (* PROTO-ADMIT: S2.  As [direct_global_declarations_complete]. *)
 End Completeness.
 
 Section PublicCompleteness.
@@ -677,7 +559,7 @@ Proof.
   eapply direct_bind_some; [|apply hasdef_ret].
   exact (direct_global_declarations_complete guard check_ind resources guard_complete ind_complete
     Σ.(universes) Σ.(retroknowledge) typed.1 Σ.(declarations) decls typed.2 ds
-    (retroknowledge_wellformed_decls Σ hretro) (natlit_staged_env Σ hretro)).
+    (retroknowledge_wellformed_decls Σ hretro) ltac:(destruct hretro as [_ hnat]; destruct Σ; exact hnat)).
 Qed.
 
 Theorem check_template_direct_environment_complete Σ raw certificate
@@ -703,7 +585,7 @@ Proof.
   eapply direct_bind_some; [|apply hasdef_ret].
   exact (direct_constant_declarations_complete guard check_ind resources guard_complete
     Σ.(universes) Σ.(retroknowledge) typed.1 Σ.(declarations) decls typed.2 constants ds
-    (retroknowledge_wellformed_decls Σ hretro) (natlit_staged_env Σ hretro)).
+    (retroknowledge_wellformed_decls Σ hretro) ltac:(destruct hretro as [_ hnat]; destruct Σ; exact hnat)).
 Qed.
 
 Theorem check_template_direct_constant_environment_complete Σ raw certificate

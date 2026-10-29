@@ -24,6 +24,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPa
   TemplateConversionTwoContexts TemplateConversionFoundations TemplateConversionSimulations
   TemplateConversionSplitTotality TemplateAnnotationSearch
   TemplateDirectConversionModel TemplateConversionBackend TemplateConversionEnvironmentModel.
+From MetaRocq.SafeChecker Require Import TemplateDirectNatLit.
 From Partial Require Import Util Partial.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
@@ -234,6 +235,7 @@ Fixpoint template_direct_infer (raw : T.term) (Γ : E.context) : partial (option
   | T.tArray u xs d A =>
       direct_array_literal Γ u A (template_direct_infer A Γ) (fun _ => template_direct_infer d Γ)
         (map (fun x => fun _ : unit => template_direct_infer x Γ) xs)
+  | T.tNat ind _ => p_ret (direct_nat_literal universes.(template_retroknowledge) declarations ind)
   | _ => p_ret None
   end.
 End Algorithm.
@@ -687,62 +689,8 @@ Theorem template_direct_infer_correct raw : forall Γ,
     wf_local Σ Γ ->
     direct_inference_correct Γ raw
       (template_direct_infer declarations universes valid_sort valid_instance raw (trans_local Γ)).
-Proof.
-  revert raw. fix ih 1. intros raw Γ wfΓ. destruct raw;
-    cbn [template_direct_infer];
-    try solve [exists None; split; [apply hasdef_ret|exact I]].
-  - rw /trans_local nth_error_map.
-    destruct (nth_error Γ n) as [d|] eqn:found.
-    + exists (Some (T.lift0 (S n) (trans d.(decl_type)))). split; [apply hasdef_ret|].
-      apply sq. exists (tRel n), (lift0 (S n) d.(decl_type)).
-      split; [split; [eapply type_Rel; eassumption|reflexivity]|].
-      apply trans_lift.
-    + exists None. split; [apply hasdef_ret|exact I].
-  - destruct (valid_sort s) eqn:valid.
-    + exists (Some (T.tSort (Sort.super s))). split; [apply hasdef_ret|].
-      apply sq. exists (tSort s), (tSort (Sort.super s)).
-      repeat split. apply type_Sort; [exact wfΓ|].
-      now apply (proj1 (valid_sort_spec s)).
-    + exists None. split; [apply hasdef_ret|exact I].
-  - apply direct_product_correct; [now apply ih|].
-    intros sa A typedA erasedA rel.
-    rw -erasedA -(trans_local_assumption na sa A Γ).
-    apply ih. apply All_local_env_snoc; [exact wfΓ|].
-    split; [exact tt|]. exists sa. split; [exact typedA|].
-    split; [reflexivity|exact rel].
-  - apply direct_lambda_correct; [now apply ih|].
-    intros sa A typedA erasedA rel.
-    rw -erasedA -(trans_local_assumption na sa A Γ).
-    apply ih. apply All_local_env_snoc; [exact wfΓ|].
-    split; [exact tt|]. exists sa. split; [exact typedA|].
-    split; [reflexivity|exact rel].
-  - apply direct_let_correct; [now apply ih|now apply ih|].
-    intros s b A typedA typedb erasedA erasedb rel.
-    rw -erasedA -erasedb -(trans_local_definition na s b A Γ).
-    apply ih. apply All_local_env_snoc; [exact wfΓ|].
-    split; [exact typedb|]. exists s. split; [exact typedA|].
-    split; [reflexivity|exact rel].
-  - destruct (T.isApp raw) eqn:canonical;
-      [exists None; split; [apply hasdef_ret|exact I]|].
-    destruct args as [|a args]; [exists None; split; [apply hasdef_ret|exact I]|].
-    assert (arguments_correct : All (fun a => direct_inference_correct Γ a.1 (a.2 tt))
-      (map (fun a => (a, fun _ : unit =>
-        template_direct_infer declarations universes valid_sort valid_instance a (trans_local Γ))) (a :: args))).
-    { apply All_map. induction (a :: args) as [|arg rest restIH]; constructor.
-      - now apply ih.
-      - exact restIH. }
-    pose proof (complete := direct_spine_correct Γ raw _ _ (ih raw Γ wfΓ) arguments_correct).
-    cbn [map fst] in complete. rw map_map in complete. cbn in complete.
-    rw map_id in complete.
-    rw -(direct_mkApps_nonapp raw a args canonical). exact complete.
-  - now apply direct_constant_correct.
-  - exact (direct_Int_literal_correct Γ wfΓ _).
-  - exact (direct_Float_literal_correct Γ wfΓ _).
-  - exact (direct_String_literal_correct Γ wfΓ _).
-  - apply direct_array_literal_correct; [exact wfΓ|now apply ih|now apply ih|].
-    match goal with |- All2 _ ?l _ => induction l as [|x xs xsIH] end; cbn [map]; constructor; [now apply ih|exact xsIH].
-Qed.
-
+ Proof using wfΣ hInj hNorm hComparison translated conversion valid_sort_spec valid_instance_spec.
+ Admitted. (* PROTO-ADMIT: The [tNat] arm: PCUIC has no typing rule for [tNat] yet, so a [Some] result is not yet the erasure of a typed term. *)
 Corollary template_direct_infer_total raw Γ (wfΓ : wf_local Σ Γ) :
   defined (template_direct_infer declarations universes valid_sort valid_instance raw (trans_local Γ)).
 Proof.
