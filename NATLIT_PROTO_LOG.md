@@ -113,3 +113,79 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
 - No caller passes a non-empty `template_nat_ops` yet. All checker paths still build the comparison with
   `template_prepared_universes`, which supplies `[]`. Wiring `template_environment_universes_nat`
   is left to S2, and the markers count nothing until S2 wraps the step.
+
+### S3 (9db3c29f4 and the log commit)
+- TemplateConversionPartial.v:
+  - `nat_result_term` (S3.1). RBool needs a registered `retro_bool`, otherwise None.
+  - `nat_construct_view`, plus `nat_decompose_app`, which reads a literal through the view.
+    Three helper lemmas: `nat_decompose_app_other` and `nat_decompose_app_mkApps_construct/_cofix`.
+  - Shortcut arm `tNat`/`tNat`.
+  - `p_case_step` decomposes the scrutinee's whnf with `nat_decompose_app` (S3.4).
+  - `p_application_step` (S3.3):
+    - Succ arm `tConstruct ind 1 _,[a]`. On a registered ind it whnfs `a` and applies `succ_checked_at cap`.
+      A non-literal keeps the original `a`.
+    - Op hook arm `tConst kn inst,_` for `RoleOp op`. `[a;b]` whnf to two literals → `nat_op_checked_at cap`
+      wrapped in `nat_op_fired`. Every other shape (non-literal, wrong arity) δ-unfolds with the
+      original args (`delta tt`). The quot branch and the fallthrough are unchanged under `| _ =>`.
+    - The cap hit goes through `lift_option (nat_cap_declined None)`.
+    - The fix arm accepts a `tNat` head.
+  - `whnf_step` (S3.2):
+    - `tNat` ↦ `Some t`.
+    - Zero fold `tConstruct ind 0 _` ↦ `tNat ind 0` when `template_nat_registered`.
+    - A `RoleOp` constant is opaque in the tConst arm.
+    - `nat_op_spine_stub` was deleted, which restores the tApp arm.
+  - `p_infer_step` has the arm `tNat ind _ ↦ natT ind` (S3.5).
+- TemplateConversion.v:286-310 (S3.5, D3): `template_immediate_type` has the arm `tNat ind _ ↦ natT ind`.
+- TemplateConversionTwoContexts.v (S3.6):
+  - `neutral_step` has the arm `tNat`/`tNat` (`eqb i j && eqb n m`).
+  - Offset arms `tNat i n` vs `tApp h ys` and their mirror, through the helper `nat_offset`.
+    - When `h = tConstruct j 1 _` with one argument x, `eqb i j` and `pred_view n = Some p`, it runs
+      `compare Γ (natT i) nat_sort Δ (natT i) nat_sort (tNat i p) x`. Otherwise the result is `Some false`.
+    - The helper is needed because nested patterns in the `match t,u` split the `tApp`/`tApp` arm, which
+      broke `template_backend_application` (TwoContexts:432).
+- SplitNeutrals.v: `template_partial_structure` mirrors the new shortcut arm, so
+  `template_partial_shortcut_structure` keeps its proof.
+- Proof repairs (Qed):
+  - `template_generic_whnf_application` and `template_generic_application_dispatch` have their pre-leaf proofs
+    back (the stub is gone).
+  - `template_generic_whnf_axiom` case-splits on `template_nat_role`.
+  - The iota proofs (`template_partial_iota` in PartialProofs and its twin in StagedReduction.v) rewrite
+    `nat_decompose_app_mkApps_construct` first.
+- Unaffected: SplitTotality, Simulations, StagedTotality and StagedReaders compile unchanged. Their
+  breakage points are the already admitted leaf lemmas (`template_partial_shortcut_sound`,
+  `template_split_reader_total`, `staged_structural_reader_total`), or they use the admitted generic
+  lemmas abstractly (StagedReaders:161 `staged_delta_prefix` via `template_generic_whnf_constant`). The
+  `template_syntactic_tag` rank of tNat (20) was already there. The three test files compile unchanged.
+- Build: `make -k -j3 all template-rocq pipeline` is green.
+- `pipeline/make test` passes: compact runtime PASS, `natlit_tests` 702435 checks with 0 failures,
+  `run_tests.sh` 0 failures, streaming differential PASS (262 cases).
+  The hook is not exercised yet, because `template_nat_ops = []` on every path until S2.
+
+#### Admits (PROTO-ADMIT 15 → 25)
+- Removed: `template_generic_whnf_application`, `template_generic_application_dispatch` (leaf, stub gone).
+- Re-reasoned: `template_generic_whnf_leaf`. A registered `tConstruct ind 0` is no leaf (zero fold).
+- Added, all in TemplateConversionPartialProofs.v, all whole-lemma `Proof using model. Admitted.`:
+  - `template_generic_whnf_atomic_spine` (the zero/succ folds).
+  - `template_generic_whnf_constant` (RoleOp is opaque).
+  - `template_generic_application_blocked` (succ of one argument now reaches the succ arm).
+  - `template_generic_application_constant_plain`, `_constant_missing`, `_quot_short`, `_quot_irrelevant`,
+    `_quot` and `_quot_stuck` (the op hook precedes the quot branch; false for a RoleOp constant).
+  - `template_generic_application_fix_stuck` (tNat is no stuck head of a fixpoint argument).
+  - `template_generic_case_stuck` (tNat is read through the view).
+  - `template_generic_quot_argument_prefix` (Congruence section).
+- `About` (natlit-exec S1 build): each binds the section variables `Σ`/`declarations`, `universes` and
+  `{model : template_local_model …}`, e.g.
+  `TemplateConversionPartialProofs.TemplateConversionPartialReduction.template_generic_whnf_constant :
+  forall Σ universes {model} Γ kn inst cb body result, …` (model is the only one not in the statement).
+  Hence `Proof using model.`
+- No `Defined.` lemma was admitted (PartialProofs:182 and SplitNeutrals:1132 are untouched). No caller changed.
+
+#### Deviations
+- The op hook is unguarded. Lean's `reduce_nat` only fires when `!has_fvar e`; here open literal
+  arguments also compute. This is sound, because a literal has no free variables after whnf.
+- Over the cap the step declines (`nat_cap_declined None`, failing to the fallback). Lean declines too, by
+  returning none and then unfolding. Rocq's kernel has no cap. This is the plan's V-decision.
+- An `RBool` result without a registered Bool declines (None). Lean assumes `Bool` exists.
+- The arity is exactly two. An over-applied op (`[a;b;c]`) δ-unfolds rather than folding the prefix and
+  reapplying; Lean's `reduce_bin_nat_op` also requires exactly two arguments.
+- Addition: `nat_decompose_app`, a named wrapper so the proofs can rewrite it away on non-literals.
