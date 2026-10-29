@@ -14,7 +14,8 @@
    [dep-missing], with the name of the first refused declaration of the
    chain as its reason ("dep NAME").  Each run is bounded by a wall-clock
    timeout (default 30 s) and by a growth of the major heap of 8 GiB
-   (a decline "survey: heap cap"), checked by an interval timer.
+   (a decline "survey: heap cap"), checked by an interval timer.  The kept
+   declarations are hash-consed (see [share]); this changes sharing only.
 
    On stdout, one TSV line per declaration (after a header line):
      name kind phase verdict reason ms lits
@@ -31,6 +32,103 @@
 
 exception Timeout
 exception Heap_cap
+
+(* Sharing.  The importer translates every occurrence of a subterm
+   separately (a natural literal k <= 100000 is a chain of k [Nat.succ]
+   applications, one per occurrence), and the kept environment outgrew
+   24 GiB on CSLib.  The survey therefore hash-conses the kernel
+   declarations it keeps, in place: a field of an immutable block is
+   replaced by a structurally equal canonical block.  No value changes,
+   only sharing, so no verdict depends on it.  Blocks are compared
+   shallowly (tag, size, physical equality of the canonical fields; strings,
+   floats and custom blocks structurally) and hashed bottom-up; closures,
+   lazy and abstract blocks are left alone.  A walk visits at most
+   [share_budget] blocks (a partial walk is as sound as a full one). *)
+let shallow_equal a b =
+  a == b ||
+  (not (Obj.is_int a) && not (Obj.is_int b) &&
+   let ta = Obj.tag a in
+   ta = Obj.tag b &&
+   let n = Obj.size a in
+   n = Obj.size b &&
+   if ta < Obj.lazy_tag then
+     let rec go i = i >= n || (Obj.field a i == Obj.field b i && go (i + 1)) in go 0
+   else (try Stdlib.compare a b = 0 with _ -> false))
+
+module Share = Stdlib.Hashtbl.Make (struct
+    type t = int * Obj.t
+    let hash (h, _) = h
+    let equal (h, a) (h', b) = h = h' && shallow_equal a b
+  end)
+
+let share_table : Obj.t Share.t = Share.create 1_000_003
+let share_budget = 50_000_000
+let budget = ref 0
+exception Budget
+
+(* The canonical blocks, by address, with their hash: a walk stops there
+   instead of walking them again (a new declaration reaches the shared
+   terms of older ones).  Addresses are stable: [share_value] empties the
+   minor heap before walking, so every block it meets is in the major heap,
+   compaction is off (see [run]), and a canonical block is kept alive by
+   [share_table].  [seen] does the same for the blocks met in the current
+   walk (alive during it: reachable from its root). *)
+module IntTbl = Stdlib.Hashtbl.Make (struct
+    type t = int
+    let equal (a : int) b = a = b
+    let hash (a : int) = Stdlib.Hashtbl.hash a
+  end)
+
+let addr (o : Obj.t) : int = (Obj.magic o : int) lsr 1
+let canon_addr : int IntTbl.t = IntTbl.create 1_000_003
+let seen : (Obj.t * int) IntTbl.t = IntTbl.create 65_536
+
+(* [Hashtbl.hash] of an int is a full mixer (MurmurHash3's finaliser); the
+   table's bucket index takes the low bits, so they must depend on all of
+   the block. *)
+let mix h x = Stdlib.Hashtbl.hash ((h * 65_599) + x)
+
+let rec share o =
+  if Obj.is_int o then o, (Obj.obj o : int) land Stdlib.max_int
+  else
+    let a = addr o in
+    match IntTbl.find_opt canon_addr a with
+    | Some h -> o, h
+    | None ->
+      match IntTbl.find_opt seen a with
+      | Some r -> r
+      | None ->
+        let t = Obj.tag o in
+        let r =
+          if t < Obj.lazy_tag then begin
+            decr budget;
+            if !budget < 0 then raise Budget;
+            let n = Obj.size o in
+            let h = ref (mix t n) in
+            for i = 0 to n - 1 do
+              let f = Obj.field o i in
+              let f', hf = share f in
+              if f' != f then Obj.set_field o i f';
+              h := mix !h hf
+            done;
+            canonical o !h
+          end
+          else if t = Obj.string_tag || t = Obj.double_tag || t = Obj.custom_tag || t = Obj.double_array_tag then
+            canonical o (Stdlib.Hashtbl.hash o)
+          else o, t in
+        IntTbl.replace seen a r;
+        r
+
+and canonical o h =
+  match Share.find_opt share_table (h, o) with
+  | Some c -> c, h
+  | None -> Share.add share_table (h, o) o; IntTbl.replace canon_addr (addr o) h; o, h
+
+let share_value v =
+  budget := share_budget;
+  Stdlib.Gc.minor ();
+  (try ignore (share (Obj.repr v)) with Budget -> ());
+  IntTbl.reset seen
 
 let str = Shell.of_bytestring
 
@@ -91,20 +189,30 @@ let emit name kind phase verdict reason ms lits =
 let first_failed failed refs =
   Stdlib.List.fold_left (fun r n -> match r with Some _ -> r | None -> Stdlib.Hashtbl.find_opt failed n) None refs
 
-let progress phase i n t0 =
-  if i mod 5000 = 0 then
-    Stdlib.Printf.eprintf "survey: %s %d/%d (%.0f s)\n%!" phase i n (Unix.gettimeofday () -. t0)
-
-let peak_rss () =
+(* A field of /proc/self/status (VmRSS, VmHWM), or "?". *)
+let proc_status field =
+  let key = field ^ ":" in
+  let k = Stdlib.String.length key in
   try
     Stdlib.In_channel.with_open_text "/proc/self/status" (fun ic ->
         let rec go () = match Stdlib.In_channel.input_line ic with
-          | Some l when Stdlib.String.length l > 6 && Stdlib.String.sub l 0 6 = "VmHWM:" ->
-            Stdlib.String.trim (Stdlib.String.sub l 6 (Stdlib.String.length l - 6))
+          | Some l when Stdlib.String.length l > k && Stdlib.String.sub l 0 k = key ->
+            Stdlib.String.trim (Stdlib.String.sub l k (Stdlib.String.length l - k))
           | Some _ -> go ()
           | None -> "?" in
         go ())
   with _ -> "?"
+
+let peak_rss () = proc_status "VmHWM"
+
+(* Every 5000 declarations: the position, the time, the major heap and the
+   resident set (stderr only). *)
+let progress phase i n t0 =
+  if i mod 5000 = 0 then
+    Stdlib.Printf.eprintf "survey: %s %d/%d (%.0f s, heap %.1f GiB, rss %s, shared %d)\n%!" phase i n
+      (Unix.gettimeofday () -. t0)
+      (float_of_int ((Stdlib.Gc.quick_stat ()).Stdlib.Gc.heap_words * (Stdlib.Sys.word_size / 8)) /. 1073741824.)
+      (proc_status "VmRSS") (Share.length share_table)
 
 let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check =
   Stdlib.Printf.fprintf oc "== survey summary ==\n";
@@ -126,7 +234,11 @@ let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check =
   Stdlib.Printf.fprintf oc "peak RSS (VmHWM): %s\n" (peak_rss ());
   Stdlib.Printf.fprintf oc "== end ==\n%!"
 
-let run tgc sprop timeout s =
+(* The import phase: the TSV lines of the top-level declarations; returns
+   their number, the literal kinds of the owner of each kernel declaration,
+   and what the check phase needs of the import state (so that the parsed
+   declarations, the symbol table and the import state are garbage there). *)
+let import_phase timeout s =
   let t0 = Unix.gettimeofday () in
   let ds = match Driver.survey_prepare s with
     | None -> print_endline "PARSE ERROR"; exit 2
@@ -159,7 +271,9 @@ let run tgc sprop timeout s =
           (* The kernel declarations the import added: a prefix of the new
              list, whose tail is the old one. *)
           let rec added l = if l == before then () else match l with
-              | (kn, _) :: l -> Stdlib.Hashtbl.replace owner_lits (str (Kernames.string_of_kername kn)) lits; added l
+              | (kn, d) :: l ->
+                share_value d;
+                Stdlib.Hashtbl.replace owner_lits (str (Kernames.string_of_kername kn)) lits; added l
               | [] -> () in
           added (Driver.survey_decls st');
           st := st';
@@ -168,10 +282,16 @@ let run tgc sprop timeout s =
         | Ok (LeanQuotient.IDecline m), ms -> emit name kind "import" "decline" (str m) ms lits; fail name
         | Error e, ms -> let v, r = of_exn e in emit name kind "import" v r ms lits; fail name)
     ds;
+  let st = !st in
+  (n_import, owner_lits, Driver.survey_univs st, Driver.survey_retro st,
+   Stdlib.List.rev (Driver.survey_decls st), t1 -. t0, Unix.gettimeofday () -. t1)
+
+let run tgc sprop timeout s =
+  (* No compaction: [share] keys canonical blocks by address. *)
+  Stdlib.Gc.set { (Stdlib.Gc.get ()) with Stdlib.Gc.max_overhead = 1_000_000 };
+  let n_import, owner_lits, univs, retro, kdecls, t_parse, t_import = import_phase timeout s in
   (* Check phase. *)
   let t2 = Unix.gettimeofday () in
-  let univs = Driver.survey_univs !st and retro = Driver.survey_retro !st in
-  let kdecls = Stdlib.List.rev (Driver.survey_decls !st) in
   let n_check = Stdlib.List.length kdecls in
   let cfailed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
   let checked = ref [] in
@@ -188,7 +308,7 @@ let run tgc sprop timeout s =
         Stdlib.Hashtbl.replace cfailed name root
       | Ok None, _ ->
         match timed timeout (fun () -> Driver.survey_check_one tgc sprop univs retro !checked kn raw) with
-        | Ok (Some d), ms -> checked := (kn, d) :: !checked; emit name kind "check" "ok" "" ms lits
+        | Ok (Some d), ms -> share_value d; checked := (kn, d) :: !checked; emit name kind "check" "ok" "" ms lits
         | Ok None, ms ->
           emit name kind "check" "reject" (str (Driver.survey_check_reason univs retro !checked kn raw)) ms lits;
           Stdlib.Hashtbl.replace cfailed name name
@@ -196,5 +316,5 @@ let run tgc sprop timeout s =
           Stdlib.Hashtbl.replace cfailed name name)
     kdecls;
   let t3 = Unix.gettimeofday () in
-  summary stderr ~n_import ~n_check ~t_parse:(t1 -. t0) ~t_import:(t2 -. t1) ~t_check:(t3 -. t2);
+  summary stderr ~n_import ~n_check ~t_parse ~t_import ~t_check:(t3 -. t2);
   exit 0
