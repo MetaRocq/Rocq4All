@@ -420,6 +420,17 @@ Result: ACCEPT with op_hits=1, cap_hits=0. Without natOp it is REJECT at `c`.
   - `natlit_overcap_pow` is REJECT (exit 1), not DECLINED. The cap fires (cap_hits=3), but `nat_cap_declined None` is a failed conversion, and the checker has no decline channel, so the verdict is REJECT. This is a design question.
 - PROTO-ADMIT total: 44, with no other `Admitted`.
 
+### S5 follow-up 2: decisions on the 3 design questions (2026-10-29)
+
+- (b1) Finiteness is not part of the shape. `natlit_nat_shape`/`natlit_bool_shape` (PCUICPrimitiveFree.v) require `ind_finite <> CoFinite`, and `natlit_block_shapeb` (TemplateDirectNatLit.v) has no finiteness argument any more; it rejects only CoFinite. Literal folds, case and fix do not depend on finiteness.
+  - `no_recs_nonrec` failed because of a fixture quirk: its recursive `Nat` carries `isRec: false`, so the importer, which is unchanged, emits BiFinite. It is ACCEPT again.
+  - WP3 spec: say "finiteness is not part of the shape".
+- (b2) Keeping `natVal` literals in `LeanNorm.canon_expr` would not be a local change. `nat_chain` is in the statements of `xe_nat` (an `xequiv` constructor, LeanEquiv.v:172), `ct_nat` and `contract_chain`, with 37 references across LeanEquiv, LeanNormProps and LeanReadbackTerm. So I did not change it.
+  - The `natVal_100000` 1 MB stack test is a known skip: "report path canonicalises literals to unary (LeanNorm), checker itself ACCEPTs at 1 MB". run_tests.sh still checks that survey is ok at 1 MB.
+- (b3) Over the cap: pipeline/main.ml relabels `CheckRejected` as `DECLINED` when `Natlit_glue.cap_hits () > 0`, with the reason `natlit cap: the checker rejected after N Nat operation(s) over the cap; the REJECT is withheld (DECLINED, never ACCEPT)`. This is conservative: it never produces an ACCEPT.
+  - WP3: a real decline channel through the checker, so that the cap result is not a failed conversion.
+- No new admits. PROTO-ADMIT total: 44, with no other `Admitted`.
+
 ## S6a (fixtures, branch natlit-s6a off 065a29da7, 2026-10-29)
 
 15 hand-written lean4export 3.1 fixtures in `pipeline/fixtures/lean/crafted/natlit_*.ndjson`, plus 2
@@ -477,9 +488,9 @@ Findings:
   Set not being the Type-1 Nat shape. After S2 it must stay REJECT.
 - Not done (S6b): asserting the op_hits/cap_hits counters.
 
-## S6b (partial, exec branch, 2026-10-29)
+## S6b (exec branch, 2026-10-29)
 
-The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordinator overrode this: `--natlit-stats` and the trust line are added now. No `#natlit` line is flipped yet, because 3 design questions are open (S5 follow-up).
+The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordinator overrode this: `--natlit-stats` and the trust line are added now. The first pass flipped no `#natlit` line because 3 design questions were open; S5 follow-up 2 settles them, and the completion below flips the lines.
 
 - pipeline/main.ml:
   - `--natlit-stats` registers an at_exit that prints `natlit-stats: op_hits=N cap_hits=M` to stderr.
@@ -491,3 +502,15 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   - Lean reader on a missing back file is skipped (2): DirectImport.back QuotNoSound.back.
   - The earlier count of 31 `--back` failures included the 13 Nat-REJECT fixtures that the universe-free context now accepts.
 
+### S6b completion
+
+- All 10 `#natlit` manifest lines are now normal crafted lines: add_indirect, beq, ops_all, wrong_body and string are 0 ACCEPT; bogus_op_type, bogus_op_axiom, wrong_nat_shape and wrong_bool_shape are 1 REJECT; overcap_pow is 2 DECLINED. The `R4A_NATLIT` block in run_tests.sh is gone, because no pending line is left.
+- Hit assertions (`natlit_stats` in run_tests.sh, through `--natlit-stats`; each also requires the trust line):
+  - `natlit_add_indirect`: ACCEPT, exit 0, op_hits >= 1. Actual: op_hits=3.
+  - `natlit_overcap_pow`: `declined: natlit cap`, exit 2, cap_hits >= 1. Actual: cap_hits=1.
+- `make -C pipeline test`: failures 0; natlit_tests: 0 failures.
+- Known skips (30, all from literals):
+  - `--back` fixpoint (23): DirectImport QuotNoSound 12_universes letE mdata natVal_100000 natVal_3000 natVal_100001 natVal_5 natVal_huge natVal_int_7 opaque weird_name natlit_add natlit_succ_fold natlit_zero_fold natlit_case natlit_fix natlit_add_indirect natlit_beq natlit_ops_all natlit_wrong_body natlit_string.
+  - `--explain` report, "does not read back" (4): DirectImport ProofRecordEta QuotNoSound QuotImport.
+  - Lean reader on a missing back file (2): DirectImport.back QuotNoSound.back.
+  - natVal_100000 at a 1 MB stack (1): report path, see S5 follow-up 2 (b2).

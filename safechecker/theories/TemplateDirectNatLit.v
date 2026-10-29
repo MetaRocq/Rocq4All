@@ -21,13 +21,12 @@ From Stdlib Require Import ssreflect ssrbool.
 Definition natlit_is_nil {A} (l : list A) : bool :=
   match l with [] => true | _ => false end.
 
-(** The block-level clauses [Nat] and [Bool] share. *)
-Definition natlit_block_shapeb (fin : recursivity_kind) (ind : inductive)
+(** The block-level clauses [Nat] and [Bool] share.  Finiteness is not
+    part of the shape: [Finite] or [BiFinite], not [CoFinite]. *)
+Definition natlit_block_shapeb (ind : inductive)
     (md : E.mutual_inductive_body) : option (E.one_inductive_body) :=
   if [&& eqb ind.(inductive_ind) 0,
-         match md.(E.ind_finite), fin with
-         | Finite, Finite | BiFinite, BiFinite | CoFinite, CoFinite => true
-         | _, _ => false end,
+         match md.(E.ind_finite) with CoFinite => false | _ => true end,
          eqb md.(E.ind_npars) 0, natlit_is_nil md.(E.ind_params),
          NatLit.nat_univ_free_ctx md.(E.ind_universes) &
          match md.(E.ind_variance) with None => true | _ => false end]
@@ -43,7 +42,7 @@ Definition natlit_constant_ctorb (c : E.constructor_body) : bool :=
 
 (** [Nat]: constructors [zero] and [succ (n : Nat)]. *)
 Definition natlit_nat_shapeb (ind : inductive) (md : E.mutual_inductive_body) : bool :=
-  match natlit_block_shapeb Finite ind md with
+  match natlit_block_shapeb ind md with
   | Some b =>
     match b.(E.ind_ctors) with
     | [zero; succ] =>
@@ -59,7 +58,7 @@ Definition natlit_nat_shapeb (ind : inductive) (md : E.mutual_inductive_body) : 
 
 (** [Bool]: two constructors without arguments; not recursive. *)
 Definition natlit_bool_shapeb (ind : inductive) (md : E.mutual_inductive_body) : bool :=
-  match natlit_block_shapeb BiFinite ind md with
+  match natlit_block_shapeb ind md with
   | Some b =>
     match b.(E.ind_ctors) with
     | [c1; c2] => natlit_constant_ctorb c1 && natlit_constant_ctorb c2

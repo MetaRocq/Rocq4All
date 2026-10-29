@@ -205,6 +205,14 @@ let run o input output =
         | None -> prerr_endline "back: no back-translation (possible only for a Lean export that is not admissible)")
      | None -> ());
     verdict "ACCEPT" 0
+  | CheckRejected when Natlit_glue.cap_hits () > 0 ->
+    (* Over the cap the Nat hook gives up ([nat_cap_declined]), which the
+       checker sees as a failed conversion: a REJECT after a cap hit may be
+       caused by the cap, so the verdict is withheld.  Conservative: only a
+       REJECT becomes DECLINED, never an ACCEPT.  A decline channel through
+       the checker is WP3 work. *)
+    declined (Printf.sprintf "natlit cap: the checker rejected after %d Nat operation(s) over the cap; \
+                              the REJECT is withheld (DECLINED, never ACCEPT)" (Natlit_glue.cap_hits ()))
   | CheckRejected ->
     if o.bisect then begin
       match Driver.bisect gc tgc sprop s with

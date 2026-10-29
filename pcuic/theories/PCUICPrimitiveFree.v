@@ -89,10 +89,13 @@ Definition natlit_natT (ind : inductive) : term := tInd ind [] [].
     inductive in [natlit_sort] with constructors [zero : Nat] and
     [succ : Nat -> Nat].  The constructor argument names [ind] itself.
     Binder sorts are left free: typing pins them only up to cumulativity,
-    and Template syntax, which the checker reads, does not carry them. *)
+    and Template syntax, which the checker reads, does not carry them.
+    Finiteness is not part of the shape ([Finite] or [BiFinite]): the
+    literal folds, [case] and [fix] do not depend on it, and a Lean export
+    may flag a recursive [Nat] [isRec: false]. *)
 Definition natlit_nat_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
   ind.(inductive_ind) = 0 /\
-  mdecl.(ind_finite) = Finite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
+  mdecl.(ind_finite) <> CoFinite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
   NatLit.nat_univ_free_ctx mdecl.(ind_universes) = true /\ mdecl.(ind_variance) = None /\
   exists idecl zero succ, mdecl.(ind_bodies) = [idecl] /\
     idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
@@ -101,10 +104,11 @@ Definition natlit_nat_shape (ind : inductive) (mdecl : mutual_inductive_body) : 
     zero.(cstr_args) = [] /\ zero.(cstr_indices) = [] /\
     (exists na s, succ.(cstr_args) = [vass na s (natlit_natT ind)]) /\ succ.(cstr_indices) = [].
 
-(** [Bool] is not recursive, so the importer declares it [BiFinite]. *)
+(** [Bool].  As for [Nat], finiteness is not part of the shape: an
+    inductive (not coinductive) type, [Finite] or [BiFinite]. *)
 Definition natlit_bool_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
   ind.(inductive_ind) = 0 /\
-  mdecl.(ind_finite) = BiFinite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
+  mdecl.(ind_finite) <> CoFinite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
   NatLit.nat_univ_free_ctx mdecl.(ind_universes) = true /\ mdecl.(ind_variance) = None /\
   exists idecl false true, mdecl.(ind_bodies) = [idecl] /\
     idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
