@@ -52,6 +52,7 @@ From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import BasicAst Kernames Universes UnivConstraintType Environment.
 From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast.
+From MetaRocq.Template Require AstUtils.
 From MetaRocq.Export Require Import ExportJson ExportJsonTerm LeanAst LeanQuotient.
 Import ListNotations.
 Local Open Scope bs_scope.
@@ -542,6 +543,15 @@ Definition is_rel (j : nat) (t : term) : bool := match t with tRel n => Nat.eqb 
 (** *** Weak-head evaluation
 
     Used only to discover binder relevances and projection metadata. *)
+(** The head and arguments of an iota scrutinee, a Nat literal being read
+    as [Nat.zero] or [Nat.succ] of a literal (Lean's [toCtorIfLit] in
+    [inductive_reduce_rec]; the checker's [nat_decompose_app]). *)
+Definition deapp_ctor (t : term) : term * list term :=
+  match t with
+  | tNat ind n => AstUtils.nat_construct_view ind n
+  | _ => deapp t
+  end.
+
 Definition step_whnf (g : genv) (t : term) : M term :=
   match t with
   | tCast c _ _ => whnf g c
@@ -588,7 +598,7 @@ Definition step_whnf (g : genv) (t : term) : M term :=
       if relevance_eqb (binder_relevance (decl_name dom)) Irrelevant then mret (app f args) else
       mlet a := mlift (nth_i args k) in
       mlet a := whnf g a in
-      match fst (deapp a) with
+      match fst (deapp_ctor a) with
       | tConstruct _ _ _ =>
         let fs := List.rev (mapi (fun i _ => tFix ds i) ds) in
         whnf g (app (subst0 fs (dbody d)) args)
@@ -605,7 +615,7 @@ Definition step_whnf (g : genv) (t : term) : M term :=
     end
   | tCase ci p c bs =>
     mlet c := whnf g c in
-    let '(h, args) := deapp c in
+    let '(h, args) := deapp_ctor c in
     match h with
     | tConstruct i k _ =>
       if eq_inductive i (ci_ind ci) then

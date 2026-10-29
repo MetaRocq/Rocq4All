@@ -142,3 +142,8 @@ natlit_wrong_nat_shape 1 REJECT
 natlit_wrong_bool_shape 1 REJECT
 natlit_wrong_body 0 ACCEPT
 natlit_string 0 ACCEPT
+# natlit_ctorlit_proj (generator coord-notes/natlit-fix1/gen_ctorlit.py): the
+# projection b.1 with b : F 1 (and F 0), F n := Nat.rec (fun _ => Type) Box
+# (fun _ _ => Box) n; the importer's whnf reads the literal as a constructor
+# (toCtorIfLit) to find the structure Box.  REJECT before natlit-fix1.
+natlit_ctorlit_proj 0 ACCEPT

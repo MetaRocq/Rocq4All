@@ -126,13 +126,9 @@ Definition nat_result_term (universes : template_universe_comparison) (ind : ind
      universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_bool)
  end.
 
-(** A literal read as [Nat.zero] or [Nat.succ] of a literal
-    ([nat_lit_to_constructor]); [Nat] is monomorphic. *)
-Definition nat_construct_view (ind : inductive) (n : NatLit.natlit) : T.term * list T.term :=
- match NatLit.pred_view n with
- | None => (T.tConstruct ind 0 [], [])
- | Some p => (T.tConstruct ind 1 [], [T.tNat ind p])
- end.
+(** A literal is read as [Nat.zero] or [Nat.succ] of a literal through
+    [AstUtils.nat_construct_view] ([nat_lit_to_constructor]), shared with the
+    Lean importer's weak-head evaluation. *)
 
 (** The head and arguments of a weak head normal form, a literal being read
     through its constructor view. *)
