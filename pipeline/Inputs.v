@@ -273,13 +273,45 @@ Definition natlit_with_op (name : ident) (ty : Ast.term) (body : option Ast.term
        Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge) |}
   | _ => Σ
   end.
+(** [nat] moved from [Set] to [Type] ([nat_sort], Lean's [Nat : Type]): the
+    registered [Nat] shape fixes that sort, so registering Rocq's [nat : Set]
+    is out of scope; without the move every registered [nat] fails the shape
+    and the op-type check below would never be reached. *)
+Definition natlit_type1_body (b : Ast.Env.one_inductive_body) : Ast.Env.one_inductive_body :=
+  {| Ast.Env.ind_name := b.(Ast.Env.ind_name); Ast.Env.ind_indices := b.(Ast.Env.ind_indices);
+     Ast.Env.ind_sort := Sort.type1; Ast.Env.ind_type := Ast.tSort Sort.type1;
+     Ast.Env.ind_kelim := b.(Ast.Env.ind_kelim);
+     Ast.Env.ind_ctors := b.(Ast.Env.ind_ctors); Ast.Env.ind_projs := b.(Ast.Env.ind_projs);
+     Ast.Env.ind_relevance := b.(Ast.Env.ind_relevance) |}.
+Definition natlit_type1 (Σ : Ast.Env.global_env) : Ast.Env.global_env :=
+  {| Ast.Env.universes := Σ.(Ast.Env.universes);
+     Ast.Env.declarations := map (fun '(kn, d) =>
+       match d with
+       | Ast.Env.InductiveDecl m =>
+         if eqb kn nat_kn then
+           (kn, Ast.Env.InductiveDecl {| Ast.Env.ind_finite := m.(Ast.Env.ind_finite);
+             Ast.Env.ind_npars := m.(Ast.Env.ind_npars); Ast.Env.ind_params := m.(Ast.Env.ind_params);
+             Ast.Env.ind_bodies := map natlit_type1_body m.(Ast.Env.ind_bodies);
+             Ast.Env.ind_universes := m.(Ast.Env.ind_universes);
+             Ast.Env.ind_variance := m.(Ast.Env.ind_variance) |})
+         else (kn, d)
+       | _ => (kn, d)
+       end) Σ.(Ast.Env.declarations);
+     Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge) |}.
 Definition natlit_tnat : Ast.term := Ast.tInd nat_ind [].
 Definition env_natlit_unregistered : Ast.Env.global_env :=
   nat_with "five" natlit_tnat (Some (Ast.tNat nat_ind (NatLit.of_N 5))).
 Definition env_natlit_bogus_natop_rocq : Ast.Env.global_env :=
-  natlit_retro (natlit_with_op "bogus_add" (Ast.tProd (rel_name "x") natlit_tnat natlit_tnat)
+  natlit_retro (natlit_type1 (natlit_with_op "bogus_add" (Ast.tProd (rel_name "x") natlit_tnat natlit_tnat)
     (Some (Ast.tLambda (rel_name "x") natlit_tnat (Ast.tRel 0)))
-    (Some (NatLit.RoleOp NatLit.NatAdd))).
+    (Some (NatLit.RoleOp NatLit.NatAdd)))).
+(** The same with the right type [nat -> nat -> nat] (and the trusted body
+    [fun x y => x]): ACCEPT, so the REJECT above is the op-type check. *)
+Definition env_natlit_good_natop_rocq : Ast.Env.global_env :=
+  natlit_retro (natlit_type1 (natlit_with_op "good_add"
+    (Ast.tProd (rel_name "x") natlit_tnat (Ast.tProd (rel_name "y") natlit_tnat natlit_tnat))
+    (Some (Ast.tLambda (rel_name "x") natlit_tnat (Ast.tLambda (rel_name "y") natlit_tnat (Ast.tRel 1))))
+    (Some (NatLit.RoleOp NatLit.NatAdd)))).
 
 (** The tests: name, checker flags ([sprop] or [prop], the command-line
     flag of [checker.exe]), expected verdict and environment. *)
@@ -332,7 +364,8 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("bad_unbound", sprop, REJECT, env_unbound);
    (* Natlit negatives (S6a): an unregistered literal and a bogus op type. *)
    ("natlit_unregistered", sprop, REJECT, env_natlit_unregistered);
-   ("natlit_bogus_natop_rocq", sprop, REJECT, env_natlit_bogus_natop_rocq)].
+   ("natlit_bogus_natop_rocq", sprop, REJECT, env_natlit_bogus_natop_rocq);
+   ("natlit_good_natop_rocq", sprop, ACCEPT, env_natlit_good_natop_rocq)].
 
 Definition export_tests : list (string * string * string * string) :=
   map (fun '(name, flags, verdict, Σ) => (name, flags, verdict, ExportJsonEnv.print_env Σ))
@@ -350,7 +383,7 @@ Set Extraction Output Directory "extracted".
    the plain extraction of [NatLitRef.v]. *)
 Separate Extraction streamed_main TemplateExportPipeline.unified_main executable_guard executable_template_guard
   ImportUnified.reprint ImportUnified.detect_dialect
-  bisect explain back_of plain_report lean_report export_tests
+  bisect explain back_of plain_report lean_report nat_ops_registered export_tests
   survey_prepare survey_symbols survey_init survey_import_one survey_env xdecl_names xdecl_refs
   xdecl_lits survey_ires_msg survey_check_one global_decl_refs Kernames.string_of_kername
   xdecl_kind survey_decls survey_univs survey_retro global_decl_kind survey_check_reason

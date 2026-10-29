@@ -85,7 +85,7 @@ Definition natlit_sort : sort := Sort.type1.
 (** The type of [Nat] literals, [ind] being the registered [Nat]. *)
 Definition natlit_natT (ind : inductive) : term := tInd ind [] [].
 
-(** [ind] is the first body of a monomorphic, parameterless, relevant
+(** [ind] is the first body of a universe-free ([NatLit.nat_univ_free_ctx]), parameterless, relevant
     inductive in [natlit_sort] with constructors [zero : Nat] and
     [succ : Nat -> Nat].  The constructor argument names [ind] itself.
     Binder sorts are left free: typing pins them only up to cumulativity,
@@ -93,7 +93,7 @@ Definition natlit_natT (ind : inductive) : term := tInd ind [] [].
 Definition natlit_nat_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
   ind.(inductive_ind) = 0 /\
   mdecl.(ind_finite) = Finite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
-  mdecl.(ind_universes) = Monomorphic_ctx /\ mdecl.(ind_variance) = None /\
+  NatLit.nat_univ_free_ctx mdecl.(ind_universes) = true /\ mdecl.(ind_variance) = None /\
   exists idecl zero succ, mdecl.(ind_bodies) = [idecl] /\
     idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
     idecl.(ind_relevance) = Relevant /\
@@ -105,7 +105,7 @@ Definition natlit_nat_shape (ind : inductive) (mdecl : mutual_inductive_body) : 
 Definition natlit_bool_shape (ind : inductive) (mdecl : mutual_inductive_body) : Prop :=
   ind.(inductive_ind) = 0 /\
   mdecl.(ind_finite) = BiFinite /\ mdecl.(ind_npars) = 0 /\ mdecl.(ind_params) = [] /\
-  mdecl.(ind_universes) = Monomorphic_ctx /\ mdecl.(ind_variance) = None /\
+  NatLit.nat_univ_free_ctx mdecl.(ind_universes) = true /\ mdecl.(ind_variance) = None /\
   exists idecl false true, mdecl.(ind_bodies) = [idecl] /\
     idecl.(ind_indices) = [] /\ idecl.(ind_sort) = natlit_sort /\
     idecl.(ind_relevance) = Relevant /\

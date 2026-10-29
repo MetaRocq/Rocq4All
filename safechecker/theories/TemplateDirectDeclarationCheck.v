@@ -607,7 +607,7 @@ Lemma direct_constant_declaration_complete (forward : direct_forward_translation
   exists s, direct_constant_declaration declarations universes valid_sort valid_instance guard
     Σ.1.(retroknowledge) kn (trans_constant_body d) ↦ Some s.
 Proof using settings.
-Admitted. (* PROTO-ADMIT: S2.  A tagged well-typed constant need not pass [direct_nat_op_checks] (Nat registered and declared, monomorphic, body present). *)
+Admitted. (* PROTO-ADMIT: S2.  A tagged well-typed constant need not pass [direct_nat_op_checks] (Nat registered and declared, universe-free ([NatLit.nat_univ_free_ctx]), body present). *)
 End Completeness.
 
 (** Total entry points erase their certificates, including the annotated

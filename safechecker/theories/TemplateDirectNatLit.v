@@ -29,7 +29,7 @@ Definition natlit_block_shapeb (fin : recursivity_kind) (ind : inductive)
          | Finite, Finite | BiFinite, BiFinite | CoFinite, CoFinite => true
          | _, _ => false end,
          eqb md.(E.ind_npars) 0, natlit_is_nil md.(E.ind_params),
-         match md.(E.ind_universes) with Monomorphic_ctx => true | _ => false end &
+         NatLit.nat_univ_free_ctx md.(E.ind_universes) &
          match md.(E.ind_variance) with None => true | _ => false end]
   then match md.(E.ind_bodies) with
     | [b] => if [&& natlit_is_nil b.(E.ind_indices), eqb b.(E.ind_sort) nat_sort &
@@ -165,15 +165,16 @@ Definition natlit_declared_shapeb (shapeb : inductive -> E.mutual_inductive_body
 (** The declaration checks of a [Nat]-tagged constant (v2.2 §2.8), in trust
     mode: no equation is checked, only the shape the reduction rules rely
     on.  [Nat] (and [Bool] for the comparisons) must be registered, declared
-    before the constant, and of their shape; the constant is a monomorphic,
+    before the constant, and of their shape; the constant is a universe-free,
     non-quotient definition of type [Nat -> Nat -> Nat] ([Nat -> Nat -> Bool]
     for [beq]/[ble], [Nat -> Nat] for [pred]). *)
 Definition direct_nat_op_checks (decls : E.global_declarations)
     (retro : MetaRocq.Common.Environment.Retroknowledge.t) (r : NatLit.nat_role)
     (raw : E.constant_body) : bool :=
-  match raw.(E.cst_quot), raw.(E.cst_universes), raw.(E.cst_body),
+  match raw.(E.cst_quot), raw.(E.cst_body),
         retro.(MetaRocq.Common.Environment.Retroknowledge.retro_nat) with
-  | None, Monomorphic_ctx, Some _, Some nat =>
+  | None, Some _, Some nat =>
+    NatLit.nat_univ_free_ctx raw.(E.cst_universes) &&
     natlit_declared_shapeb natlit_nat_shapeb decls nat &&
     (match r with
      | NatLit.RoleOp op =>
@@ -186,5 +187,5 @@ Definition direct_nat_op_checks (decls : E.global_declarations)
      | NatLit.RoleAux _ => true
      end) &&
     natlit_op_typeb retro r raw.(E.cst_type)
-  | _, _, _, _ => false
+  | _, _, _ => false
   end.

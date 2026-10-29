@@ -22,6 +22,7 @@
 From Stdlib Require Import NArith.
 From Equations.Prop Require Import Classes EqDecInstances.
 From MetaRocq.Utils Require Import ReflectEq.
+From MetaRocq.Common Require Universes.
 Local Open Scope bool_scope.
 
 Inductive natlit : Set := NatLit (n : N).
@@ -254,3 +255,16 @@ Proof. apply succ_checked_at_spec. Qed.
     [pipeline/natlit_glue.ml] (diagnostics only). *)
 Definition nat_cap_declined {A} (x : A) : A := x.
 Definition nat_op_fired {A} (x : A) : A := x.
+
+(** A universe-free universe context: monomorphic, or polymorphic over no
+    universe and with no constraint.  The two are the same declaration (the
+    only instance is the empty one, and it satisfies the empty constraint
+    set); Lean's importer writes every declaration polymorphic.  The
+    registered [Nat] and [Bool] and the [Nat]-tagged constants must have
+    one. *)
+Definition nat_univ_free_ctx (u : Universes.universes_decl) : bool :=
+  match u with
+  | Universes.Monomorphic_ctx => true
+  | Universes.Polymorphic_ctx (names, cs) =>
+    match names with nil => Universes.UnivConstraintSet.is_empty cs | _ => false end
+  end.
