@@ -404,6 +404,22 @@ Result: ACCEPT with op_hits=1, cap_hits=0. Without natOp it is REJECT at `c`.
 - The four REJECT negatives pass only vacuously: bogus_op_type, bogus_op_axiom, wrong_nat_shape, wrong_bool_shape.
 - These fail: add_indirect, beq, ops_all, wrong_body, string (expected ACCEPT); overcap_pow (expected DECLINED).
 
+### S5 follow-up (coordinator decisions, 2026-10-29)
+
+- Universe-free context.
+  - `NatLit.nat_univ_free_ctx` (common/theories/NatLit.v) is true for `Monomorphic_ctx`, and for `Polymorphic_ctx` with no names and an empty constraint set. A zero-universe polymorphic declaration is a monomorphic one, so this follows the kernel.
+  - It replaces `= Monomorphic_ctx` in the spec (`natlit_nat_shape`/`natlit_bool_shape`, PCUICPrimitiveFree.v), in `natlit_block_shapeb` and in `direct_nat_op_checks` (TemplateDirectNatLit.v), where it is now checked on the constant's `cst_universes`.
+  - The S4 importer is unchanged; it always emits `Polymorphic_ctx`. All proofs go through, so there are no new admits.
+- Rocq `nat : Set` is out of scope. `nat_sort` stays Type1, the Lean `Nat`.
+  - `natlit_bogus_natop_rocq` now moves its `nat` to Type1 (`natlit_type1`, pipeline/Inputs.v), so it reaches the op-type check (bisect: `Driver.bogus_add`).
+  - New positive test: `natlit_good_natop_rocq` (`add : nat -> nat -> nat` flagged RoleOp NatAdd) is ACCEPT.
+- `make -C pipeline test`: 5 failures from 2 causes, both design questions and not fixed.
+  - `no_recs_nonrec` (3 FAIL lines: verdict, report, --back). Its `Nat` has `isRec: false`, so the importer emits BiFinite, and `natlit_nat_shapeb` requires Finite. Before natlit this was ACCEPT.
+  - `natVal_100000` at a 1 MB stack is DECLINED. The checker accepts (survey is ok at 1 MB). The overflow is in `Driver.lean_report` -> `lean_admissible` -> `LeanNorm.canon_expr`, whose `XNat` case still unfolds literals of at most 100000 to a unary `nat_chain` (export/theories/LeanNorm.v:347/364). The threshold is between 4 and 8 MB.
+- `R4A_NATLIT=1`: 9 of the 10 pending fixtures get their expected verdict (add_indirect, beq, ops_all, wrong_body and string ACCEPT; bogus_op_type, bogus_op_axiom, wrong_nat_shape and wrong_bool_shape REJECT, each at the intended declaration).
+  - `natlit_overcap_pow` is REJECT (exit 1), not DECLINED. The cap fires (cap_hits=3), but `nat_cap_declined None` is a failed conversion, and the checker has no decline channel, so the verdict is REJECT. This is a design question.
+- PROTO-ADMIT total: 44, with no other `Admitted`.
+
 ## S6a (fixtures, branch natlit-s6a off 065a29da7, 2026-10-29)
 
 15 hand-written lean4export 3.1 fixtures in `pipeline/fixtures/lean/crafted/natlit_*.ndjson`, plus 2
@@ -460,3 +476,18 @@ Findings:
 - natlit_bogus_natop_rocq is already REJECT at S1 HEAD. The reason was not isolated: the op type, or nat :
   Set not being the Type-1 Nat shape. After S2 it must stay REJECT.
 - Not done (S6b): asserting the op_hits/cap_hits counters.
+
+## S6b (partial, exec branch, 2026-10-29)
+
+The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordinator overrode this: `--natlit-stats` and the trust line are added now. No `#natlit` line is flipped yet, because 3 design questions are open (S5 follow-up).
+
+- pipeline/main.ml:
+  - `--natlit-stats` registers an at_exit that prints `natlit-stats: op_hits=N cap_hits=M` to stderr.
+  - P7 trust line, outside survey mode, on stderr whenever `Driver.nat_ops_registered` (pipeline/Driver.v; this counts constants with a `cst_nat_op`) is positive: `trust: N Nat-op constant(s) registered; on literals the checker computes the 14 Lean kernel Nat ops (and Nat.pred) natively: their bodies are trusted, not verified`.
+- Hook smoke test: `natlit_add_indirect` gives op_hits=3, and `natlit_overcap_pow` gives cap_hits=3.
+- pipeline/run_tests.sh, known skips for literals. A Lean fixture with `natVal`/`strVal` imports a `tNat`, and `lean_of_term` has no tNat arm (adding one breaks `read_not_lit`, LeanErase.v:690).
+  - `--back` fixpoint skipped (18): DirectImport QuotNoSound 12_universes letE mdata natVal_100000 natVal_3000 natVal_100001 natVal_5 natVal_huge natVal_int_7 opaque weird_name natlit_add natlit_succ_fold natlit_zero_fold natlit_case natlit_fix.
+  - `--explain` report: "does not read back" is skipped (4): DirectImport ProofRecordEta QuotNoSound QuotImport.
+  - Lean reader on a missing back file is skipped (2): DirectImport.back QuotNoSound.back.
+  - The earlier count of 31 `--back` failures included the 13 Nat-REJECT fixtures that the universe-free context now accepts.
+

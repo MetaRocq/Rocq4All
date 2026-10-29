@@ -51,7 +51,7 @@
 open TemplateExportPipeline
 
 let usage () =
-  prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]\n\
+  prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE] [--reprint] [--natlit-stats] INPUT [OUTPUT]\n\
     \       checker.exe --survey [--sprop | --prop] [--timeout SECS] INPUT\n\
     \  INPUT is a rocq4all NDJSON file (export/FORMAT.md) or a Lean export\n\
     \  of lean4export 3.1; the dialect is detected from the meta line\n\
@@ -63,6 +63,8 @@ let usage () =
     \  --explain  on ACCEPT of a Lean export, compare it with its read-back\n\
     \  --back FILE  on ACCEPT, write the back-translation (in INPUT's dialect)\n\
     \  --reprint  print INPUT back in its dialect, without checking\n\
+    \  --natlit-stats  on exit, print the Nat literal counters on stderr\n\
+    \             (natlit-stats: op_hits=N cap_hits=M)\n\
     \  OUTPUT     where the checked environment (rocq4all) is written\n\
     \  --survey   per-declaration diagnostics of a Lean export, no verdict:\n\
     \             a TSV line per declaration on stdout, a summary on stderr\n\
@@ -79,12 +81,13 @@ type options = {
   mutable back : string option;
   mutable survey : bool;
   mutable timeout : float option;
+  mutable natlit_stats : bool;
   mutable files : string list;
 }
 
 let parse_args () =
   let o = { prop = None; dialect = None; bisect = false; explain = false; reprint = false;
-            back = None; survey = false; timeout = None; files = [] } in
+            back = None; survey = false; timeout = None; natlit_stats = false; files = [] } in
   let expect_back = ref false and expect_timeout = ref false in
   let set_prop b = if o.prop = None then o.prop <- Some b else usage () in
   let set_dialect d = if o.dialect = None then o.dialect <- Some d else usage () in
@@ -107,6 +110,7 @@ let parse_args () =
         | "--explain" -> o.explain <- true
         | "--reprint" -> o.reprint <- true
         | "--survey" -> o.survey <- true
+        | "--natlit-stats" -> o.natlit_stats <- true
         | "--timeout" -> if o.timeout = None then expect_timeout := true else usage ()
         | _ when Stdlib.String.length a > 1 && a.[0] = '-' -> usage ()
         | _ -> o.files <- o.files @ [a])
@@ -134,6 +138,10 @@ let write output text =
   | None -> ()
 
 let run o input output =
+  if o.natlit_stats then
+    at_exit (fun () ->
+        Printf.eprintf "natlit-stats: op_hits=%d cap_hits=%d\n%!"
+          (Natlit_glue.op_hits ()) (Natlit_glue.cap_hits ()));
   let s = Byte_string.read_snapshot input in
   (* --rocq/--lean: refuse a file detected as the other dialect; a file
      with no meta line goes on to its PARSE ERROR. *)
@@ -149,6 +157,16 @@ let run o input output =
     | None -> verdict "PARSE ERROR" 2
   end;
   let sprop = o.prop <> Some true in
+  (* P7, the trust gap: a constant with a Nat role is computed natively on
+     literals, its body is never compared with the operation.  Not in survey
+     mode, which imports declaration by declaration (survey.ml). *)
+  if not o.survey then
+    (match Driver.nat_ops_registered s with
+     | Some n when Shell.int_of_nat n > 0 ->
+       Printf.eprintf "trust: %d Nat-op constant(s) registered; on literals the checker computes \
+                       the 14 Lean kernel Nat ops (and Nat.pred) natively: their bodies are trusted, \
+                       not verified\n%!" (Shell.int_of_nat n)
+     | _ -> ());
   if o.survey then
     Survey.run Driver.executable_template_guard sprop
       (Stdlib.Option.value ~default:30. o.timeout) s;

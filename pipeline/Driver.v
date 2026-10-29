@@ -280,6 +280,24 @@ Definition lean_report (s : string) : option bool :=
   | _, _ => None
   end.
 
+(** ** Registered [Nat] operations (diagnostics only, natlit-proto)
+
+    The number of constants of the imported environment that carry a
+    [Nat] role ([cst_nat_op]).  On literals the checker computes such a
+    constant natively and never looks at its body: the shell prints a
+    trust line when this is not [0] (P7).  [None] when the input does not
+    import. *)
+Definition nat_ops_registered (s : string) (h : defined (import_env s)) : option nat :=
+  match value (import_env s) h with
+  | ImportOk Σ =>
+    Some #|filter (fun '(_, d) =>
+      match d with
+      | Ast.Env.ConstantDecl c => match c.(Ast.Env.cst_nat_op) with Some _ => true | None => false end
+      | _ => false
+      end) Σ.(Ast.Env.declarations)|
+  | _ => None
+  end.
+
 (** ** Per-declaration survey (diagnostics only, natlit-proto)
 
     The verdict of [streamed_main] is about the whole environment.  To
