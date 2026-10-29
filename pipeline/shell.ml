@@ -7,3 +7,8 @@ let of_bytestring = Byte_string.to_string
 let int_of_nat (n : Datatypes.nat) : int =
   let rec go acc = function Datatypes.O -> acc | Datatypes.S n -> go (acc + 1) n in
   go 0 n
+
+(* The converse, for small indices. *)
+let nat_of_int (i : int) : Datatypes.nat =
+  let rec go acc i = if i <= 0 then acc else go (Datatypes.S acc) (i - 1) in
+  go Datatypes.O i

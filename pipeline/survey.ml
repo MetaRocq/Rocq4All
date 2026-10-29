@@ -198,6 +198,9 @@ let hits () = Natlit_glue.op_hits (), Natlit_glue.cap_hits ()
    timed run of a declaration. *)
 let since (o0, c0) = let o, c = hits () in o - o0, c - c0
 
+(* [--verify-ops]: the import and check phases print no table. *)
+let quiet = ref false
+
 let emit ?(delta = (0, 0)) name kind phase verdict reason ms lits =
   let ops, caps = delta in
   let reason = clean_reason reason in
@@ -206,6 +209,7 @@ let emit ?(delta = (0, 0)) name kind phase verdict reason ms lits =
   ops_total := !ops_total + ops; caps_total := !caps_total + caps;
   if ops > 0 then incr ops_lines;
   if caps > 0 then incr caps_lines;
+  if not !quiet then
   Stdlib.Printf.printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d\t%d\n%!" (one_line name) kind phase verdict reason ms lits ops caps
 
 (* The first reference of [refs] refused earlier, as the root of its chain. *)
@@ -291,7 +295,7 @@ let import_phase timeout s =
     | Some (LeanQuotient.IOk ds) -> ds in
   let syms = Driver.survey_symbols ds in
   let t1 = Unix.gettimeofday () in
-  print_string "name\tkind\tphase\tverdict\treason\tms\tlits\tops\tcaps\n";
+  if not !quiet then print_string "name\tkind\tphase\tverdict\treason\tms\tlits\tops\tcaps\n";
   (* Import phase. *)
   let n_import = Stdlib.List.length ds in
   let failed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
@@ -333,7 +337,73 @@ let import_phase timeout s =
   (n_import, owner_lits, Driver.survey_univs st, Driver.survey_retro st,
    Stdlib.List.rev (Driver.survey_decls st), t1 -. t0, Unix.gettimeofday () -. t1)
 
-let run tgc sprop timeout s =
+(* S8, the diagnostic verification of the Nat-tagged bodies
+   ([Driver.survey_verify_op], TemplateDirectNatOps.v): each tagged
+   constant the check phase accepted, its own hook disabled, against its
+   equation set, in the dependency order of the equations.  A line per
+   constant: verified | unverified(reason) | no-equations | declined(...).
+   Reported only, never part of a verdict. *)
+let role_rank r = match r with
+  | "pred" -> 0 | "add" -> 1 | "sub" -> 2 | "mul" -> 3 | "pow" -> 4
+  | "shiftLeft" -> 5 | "beq" -> 6 | "ble" -> 7
+  | "div" -> 8 | "mod" -> 9 | "shiftRight" -> 10 | "gcd" -> 11 | "land" -> 12 | "lor" -> 13
+  | "xor" -> 14 | _ -> 15
+
+let verdict_string = function
+  | TemplateDirectNatOps.NOVerified -> "verified"
+  | TemplateDirectNatOps.NOUnverified m -> "unverified(" ^ clean_reason (str m) ^ ")"
+  | TemplateDirectNatOps.NONoEquations -> "no-equations"
+  | TemplateDirectNatOps.NODeclined m -> "declined(" ^ clean_reason (str m) ^ ")"
+
+let timed_verdict timeout f =
+  match timed timeout f with
+  | Ok v, ms -> verdict_string v, ms
+  | Error Timeout, ms -> "declined(timeout)", ms
+  | Error Heap_cap, ms -> "declined(heap cap)", ms
+  | Error Stack_overflow, ms -> "declined(stack overflow)", ms
+  | Error e, ms -> "declined(" ^ snd (of_exn e) ^ ")", ms
+
+(* The tagged ops (S8 roles first, then the S8b ones), with one line per
+   E-role (S8b, found by Lean name) the tagged ops need, between the two. *)
+let verify_ops timeout univs retro kdecls checked =
+  let tagged = Stdlib.List.filter_map (fun (kn, d) -> match d with
+      | Ast.Env.ConstantDecl c -> (match c.Ast.Env.cst_nat_op with Some r -> Some (kn, r) | None -> None)
+      | _ -> None) kdecls in
+  let tagged = Stdlib.List.map (fun (kn, r) -> (kn, r, str (TemplateDirectNatOps.nat_role_name r))) tagged in
+  let tagged = Stdlib.List.stable_sort (fun (_, _, a) (_, _, b) -> compare (role_rank a) (role_rank b)) tagged in
+  let op_line (kn, r, role) =
+    let name = str (Kernames.string_of_kername kn) in
+    let verdict, ms =
+      if not (Stdlib.List.mem_assoc kn checked) then "unverified(not accepted by the check phase)", 0
+      else timed_verdict timeout (fun () -> Driver.survey_verify_op univs retro checked kn r) in
+    (role, name, verdict, ms) in
+  let s8, s8b = Stdlib.List.partition (fun (_, _, role) -> role_rank role < 8) tagged in
+  let eroles = TemplateDirectNatOps.nat_eroles_for (Stdlib.List.map (fun (_, r, _) -> r) tagged) in
+  let erole_line e =
+    let role = str (TemplateDirectNatOps.nat_erole_name e) in
+    let name = str (TemplateDirectNatOps.nat_erole_display checked e) in
+    let verdict, ms = timed_verdict timeout (fun () -> Driver.survey_verify_erole univs retro checked e) in
+    (role, name, verdict, ms) in
+  let first = Stdlib.List.map op_line s8 in
+  let mid = Stdlib.List.map erole_line eroles in
+  let last = Stdlib.List.map op_line s8b in
+  first @ mid @ last
+
+let verify_summary_line oc results =
+  if results <> [] then begin
+    let n p = Stdlib.List.length (Stdlib.List.filter (fun (_, _, v, _) -> p v) results) in
+    let pre a v = Stdlib.String.length v >= Stdlib.String.length a
+                  && Stdlib.String.sub v 0 (Stdlib.String.length a) = a in
+    Stdlib.Printf.fprintf oc "verify-ops: %d verified, %d unverified, %d no-equations, %d declined \
+                              (diagnostic, no verdict): %s\n"
+      (n (( = ) "verified")) (n (pre "unverified")) (n (( = ) "no-equations")) (n (pre "declined"))
+      (Stdlib.String.concat " " (Stdlib.List.map (fun (role, name, v, _) ->
+           role ^ "=" ^ name ^ ":" ^ (match Stdlib.String.index_opt v '(' with
+             | Some i -> Stdlib.String.sub v 0 i | None -> v)) results))
+  end
+
+let run ?(verify_only = false) ?(probe_conv = false) tgc sprop timeout s =
+  quiet := verify_only;
   (* No compaction: [share] keys canonical blocks by address. *)
   Stdlib.Gc.set { (Stdlib.Gc.get ()) with Stdlib.Gc.max_overhead = 1_000_000 };
   let n_import, owner_lits, univs, retro, kdecls, t_parse, t_import = import_phase timeout s in
@@ -374,6 +444,25 @@ let run tgc sprop timeout s =
           Stdlib.Hashtbl.replace cfailed name name)
     kdecls;
   let t3 = Unix.gettimeofday () in
+  if probe_conv then begin
+    (* [--probe-conv]: the S8b probes over the checked declarations. *)
+    let rec go i =
+      match timed timeout (fun () -> Driver.survey_probe_line univs retro !checked (Shell.nat_of_int i)) with
+      | Ok None, _ -> ()
+      | Ok (Some l), ms -> Stdlib.Printf.printf "%s\t%d ms\n%!" (str l) ms; go (i + 1)
+      | Error e, ms -> let v, r = of_exn e in
+        Stdlib.Printf.printf "probe %d\t%s\t%s\t%d ms\n%!" i v r ms; go (i + 1) in
+    go 0;
+    exit 0
+  end;
+  let results = verify_ops timeout univs retro kdecls !checked in
+  if verify_only then begin
+    Stdlib.List.iter (fun (role, name, v, ms) ->
+        Stdlib.Printf.printf "%s\t%s\t%s\t%d\n" role name v ms) results;
+    if results = [] then Stdlib.Printf.printf "no Nat-tagged constant\n";
+    verify_summary_line stderr results;
+    exit 0
+  end;
   summary stderr ~n_import ~n_check ~t_parse ~t_import ~t_check:(t3 -. t2)
-    ~trust:(fun oc -> trust_line oc kdecls !checked);
+    ~trust:(fun oc -> trust_line oc kdecls !checked; verify_summary_line oc results);
   exit 0

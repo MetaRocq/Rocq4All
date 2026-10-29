@@ -204,3 +204,5 @@ theories/TemplateLeanRoundtrip.v
 theories/TemplateKernelViewTests.v
 theories/TemplateExportPipeline.v
 theories/TemplateExportPipelineTests.v
+theories/TemplateDirectNatOps.v
+theories/TemplateDirectNatProbes.v

@@ -654,3 +654,174 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
 - **Build and tests.** `make -k -j3 all template-rocq pipeline` is green (capped, plazy-dev, from scratch).
   `make -C pipeline test`: 0 failures (natlit_tests 702435 checks, run_tests.sh, streaming differential with 333 cases).
   There are 31 skips: the 30 known ones, plus the `--back` skip of the new literal fixture (no tNat read-back).
+
+## S8 (op-body equation verifier, diagnostic, 2026-10-29)
+
+Branch natlit-s8 off natlit-proto-exec 398f66228.  This step is non-gating and
+droppable.  It never changes a verdict: the verifier runs after the check phase
+on the accepted declarations and only prints.
+- `safechecker/theories/TemplateDirectNatOps.v` (new, plain definitions, no
+  lemmas): `nat_role_equations` holds the PLAN-natlit-v2 §2.7.3 equation sets
+  (AuxPred, add, sub, mul, pow, shiftLeft, beq, ble) over
+  `nat_eqn_ctx = [y : Nat; x : Nat]`.  `direct_nat_op_verify univs retro decls kn
+  role : partial nat_op_verdict` checks each equation with
+  `infer_template_backend_conversion` (the direct conversion).  The universes
+  are `template_prepared_universes_nat` with natops minus `(kn, role)`, so the
+  hook is disabled for the op under test (no circularity), while dependencies
+  stay hooked: their hook fires only on two literals, and otherwise they
+  δ-unfold.  Dependencies (add for mul, AuxPred for sub, mul for pow and
+  shiftLeft) are any constant tagged with that role; each candidate is tried.
+  Verdicts: `NOVerified | NOUnverified reason | NONoEquations`.  The reason
+  names the first failing equation, e.g. "add x (S y): not convertible".
+  Phases B and C (div, mod, gcd, land, lor, xor, shiftRight) report
+  no-equations.
+- Driver.v `survey_verify_op` (Survey section, extracted via Inputs.v).
+- survey.ml / main.ml: `checker.exe --verify-ops FILE` reuses the survey's
+  import and check phases quietly, then prints one TSV line per tagged op in
+  dependency order, `role  name  verified|unverified(reason)|no-equations|
+  declined(timeout|heap cap|...)  ms`.  The per-op timeout is `--timeout`.  An
+  op that is not accepted by the check phase is reported as
+  `unverified(not accepted by the check phase)`.  `--survey` adds a
+  `verify-ops: …` summary line after the trust line.
+- Fixtures (coord-notes/natlit-s8/fixtures.txt):
+  - natlit_add: verified (honest Nat.rec body).
+  - natlit_wrong_body and natlit_add_indirect: unverified(add x (S y)).
+  - natlit_beq: unverified(beq 0 (S y)).
+  - natlit_ops_all: pred verified; add, sub, mul, pow, shiftLeft, beq and ble
+    unverified (placeholder bodies); the other 7 no-equations.
+  - overcap_pow: pow and shiftLeft unverified(no constant tagged mul).
+  - bogus_op_axiom and bogus_op_type: unverified(not accepted by the check
+    phase).
+- CSLib slice (coord-notes/natlit-s8/cslib-natops.ndjson, 350 declarations,
+  built with natlit-s7/tools/slice.py with Nat.pred and the 14 ops as targets):
+  all 350 declarations ok in --survey.  **pred, add, sub, mul, pow, shiftLeft,
+  beq and ble are verified (1–3 ms each)**, and the 7 ops without equations
+  report no-equations.  0 unverified, 0 declined.
+- **Open question (§4) answered: yes.**  The direct conversion decides CSLib's
+  brecOn-compiled bodies (`Nat.add := … Nat.add._f … Nat.brecOn`, likewise for
+  sub, mul, pow, shiftLeft, beq and ble) with no checker change: no fuel and no
+  change to the unfolding policy.  It needs the stuck-fix projection and PProd
+  eta that the plan worried about, and they already work.
+- `make -C pipeline test`: failures 0, streaming differential PASS.  No
+  run_tests.sh case was added for --verify-ops (that file is not owned here).
+
+## S8b probes (EQUATIONS-7ops v1.0 §4 and v1.1 R1–R6, diagnostic, 2026-10-29/30)
+
+Code: `safechecker/theories/TemplateDirectNatProbes.v` (plain definitions,
+HOAS-style builders over de Bruijn levels, real CSLib constants at explicit
+instances).  Entry point `checker.exe --probe-conv [--timeout S] INPUT`
+(Driver `survey_probe_line`, survey.ml loop; one line per probe: label,
+yes/no/no-answer stage, node sizes of both sides, whnf heads, ms).  Input:
+`coord-notes/natlit-s8/cslib-natops.ndjson`.  Outputs:
+`coord-notes/natlit-s8b/probes-v3.txt` (final), v1/v2 superseded.
+Each probe decides typed sides with `infer_template_backend_conversion`
+(both sides inferred, types compared, then terms), the op's own hook removed.
+
+| probe | result |
+|---|---|
+| R1 universe instances (dite [1], fix/fix.go [1,1], casesOn [1,1,1], PSigma.mk [1,1], Eq [1], ite [1], Bool.rec [1], bne@1 []) | match the importer's |
+| R1+R5 `dite (0<0) (decLt 0 0) 1 0 ≡ 0`, `dite (0<S y) …≡ 1`, DI1, DI2 | yes |
+| v1.1 R1 dite on a literal / R6 `Decidable.rec` ι isTrue, isFalse, on `decLt 0 0` | yes |
+| R5 relevance: `Decidable.rec` body tCase `ci_relevance` | Relevant |
+| R3 / v1.1 R2 `PSigma.casesOn ⟨1,2⟩`, `⟨x,y⟩`, `PSigma.rec M f ⟨a,b⟩ ≡ f a b` | yes |
+| R2 / v1.1 R3 WG1 `fix.go (S k)` step (Nat.rec on S k) | yes |
+| R4 / v1.1 R4 ζ of the 5 lets of `bitwise._unary` | yes |
+| v1.1 R5 Bool.and η `bitwise Bool.and ≡ bitwise (λ a b. Bool.rec _ ff b a)` | yes |
+| BREC ff / tt ι | yes |
+
+Spot checks (sizes = every term node incl. binder types and motives):
+D2 yes 6/15 (31 ms); G1 v1.0 yes 9/46, v1.1 yes 9/163 (11 ms);
+GC1 v1.0 yes 4/286, v1.1 yes 4/555 (64 ms); B1 v1.0 yes 5/760,
+v1.1 yes 5/3329 (2.5 s); land/lor v1.1 yes 4/16; xor v1.1 yes 4/143.
+Negative controls decided `no`: G1 with else-branch 1; `gcd x y ≡ gcd y x`.
+
+- Against the doc: node sizes are well above v1.1's estimates (GC1 ≈190,
+  B1 ≈320, G1 ≈75); the δ-normal spelling repeats RECTY/motives in every
+  binder type.  B1 v1.1 is 4.4× its v1.0 spelling and costs 2.5 s.
+- A G1 "no answer" seen in earlier runs was a probe bug (`Nat.le` built as
+  a constant instead of the inductive), not the engine: with `Nat.le` as
+  `tInd`, every G1 variant is decided.  An undefined constant in a binder
+  type makes `split_compare` return None (TemplateConversionTwoContexts.v
+  `arguments`, the non-product head case), which the probe reports as
+  "no answer".
+- `make -C pipeline test`: failures 0, streaming differential PASS.
+
+## S8b
+
+Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Diagnostic only: the verifier never changes a verdict.
+
+### Day 1: div, mod, shiftRight
+
+- **Code.** `safechecker/theories/TemplateDirectNatOps.v`.
+  - `Module NatTerms` holds the HOAS/δ-normal builders, moved from `TemplateDirectNatProbes.v`. Probes now `Import NatTerms`.
+  - `nat_erole` (8 E-roles), `nat_eqn` (`NEq` | `NTele`, where a telescope equation builds its context from the worker's `cst_type` with `fuel := S k`; the context declines "type shape" unless the fuel binder is syntactically `Nat`).
+  - The equation tables are plain definitions: `nat_role_eqns`, `nat_erole_eqns`.
+  - Role lookup by name over the checked decls (`resolve_name`):
+    - Op deps go by tag, other constants by Lean name; the exact name or a `_private.<file>.0.<name>` copy matches.
+    - 0 candidates → `declined(no constant tagged X)`; ≥2 → `declined(two candidates for X)`.
+  - `NODeclined` verdict added.
+- **Typed-sides conjunct.** Before conversion, each equation's context and both sides go through the checker's own typing (`direct_context` + `template_direct_infer_terms`). The conversion request alone synthesises types without checking application arguments, so `natlit_bogus_thm` passed until this was added.
+- **Plumbing.**
+  - `Driver.survey_verify_erole`, extracted in `Inputs.v`.
+  - `survey.ml` prints the S8 ops, then the E-role lines needed by the tagged ops, then the S8b ops.
+- **Slice** (`coord-notes/natlit-s8/cslib-natops.ndjson`, wall ms, whole `--verify-ops` run ~7 s including load):
+
+  | role | verdict | ms |
+  |---|---|---|
+  | AuxDivGo | verified | 38 |
+  | AuxModCore | verified | 21 |
+  | AuxModCoreGo | verified | 33 |
+  | AuxDecidableRec | verified | 3 |
+  | AuxBoolRec | verified | 2 |
+  | div | verified | 32 |
+  | mod | verified | 52 |
+  | shiftRight | verified | 58 |
+
+- **Negative fixtures.**
+  - They are generated by `coord-notes/natlit-s8b/fixtures/gen_s8b_fixtures.py` (patcher `ndpatch.py`, re-sliced). Each is about 730 KB, so they stay in coord-notes and are not added to pipeline/tests. Output is in `coord-notes/natlit-s8b/work/fixtures-day1.txt`.
+  - div_fuel_x → div `unverified(D2 …: not convertible)`
+  - divgo_swapped → AuxDivGo `unverified(G1 …: not convertible)`
+  - mod_ite_swapped → mod `unverified(M3 …: not convertible)`
+  - decle_true → mod `unverified(M3 …: not convertible)`
+  - div_missing_go → AuxDivGo/div `declined(no constant tagged AuxDivGo)`
+  - nrole_missing → `declined(no constant tagged ["Nat","lt_succ_self"]@0)`
+  - bogus_thm → div `unverified(D2 …: ill-typed)` and AuxModCore `unverified(MC2 …: ill-typed)`
+  - two_candidates → `declined(two candidates for AuxDivGo)`. The spec §4.4 expected `verified`; the task brief asked for declining. The brief was followed; see the report.
+- `make -C pipeline test`: 0 failures.
+
+### Day 2: gcd, land, lor, xor
+
+- **Tables.**
+  - AuxWfFixGo: WG1, telescope context of `fix.go`'s type at `.{1,1}`, fuel index 4.
+  - AuxPSigmaRec: PREC ι.
+  - AuxBitwise: B1.
+  - gcd: GC1.
+  - land/lor/xor: the op equations `op x y ≡ bitwise (λ a b. …) x y`.
+  - The builders are the S8b-probe ones (`probe_WG1`, `probe_GC1_v11`, `probe_B1_v11`, `probe_bitop`, `probe_PREC`).
+- **B1 spelling fix (v1.2 note [Low], binding).** In `BF`, the proof argument of `bitwise._unary._proof_1 n m h` is the binder of the `¬ n = 0` branch, whose type is `Π n m, ¬ n = 0 → …`. The v1.1 builder passed the `¬ m = 0` binder. The R-probe conversion did not see this (the proof slot is SProp), but the typed-sides check did: `B1: ill-typed`. After the fix B1 is verified. No spec equation failed.
+- **Slice** (whole run 11.4 s wall including load and check; RSS 63 MB; output in `coord-notes/natlit-s8b/cslib-verify.txt`): 23 verified, 0 unverified, 0 declined.
+
+  | role | ms |
+  |---|---|
+  | AuxWfFixGo | 6 |
+  | AuxPSigmaRec | 6 |
+  | AuxBitwise (B1) | 3770 |
+  | gcd | 197 |
+  | land | 52 |
+  | lor | 50 |
+  | xor | 100 |
+
+  Day-1 timings are unchanged (div 30, mod 49, shiftRight 59, AuxDivGo 39, AuxModCore 21, AuxModCoreGo 33). The verify time for the environment sums to about 4.4 s, below the 5 s threshold. B1 alone takes 3.8 s (the probe took 2.5 s; the typing pass adds the rest). Not optimised.
+- **Negative fixtures, day 2** (`gen_s8b_fixtures.py … day2`; output in `coord-notes/natlit-s8b/work/fixtures-day2.txt`):
+  - lor_as_land (the `Nat.lor` declaration under the name `Nat.land`, hence tagged RoleLand) → land `unverified(land x y: not convertible)`.
+  - bitwise_bits_swapped (in `Nat.bitwise._unary`, the `dite` branch bodies `R+R` and `R+R+1` exchanged) → AuxBitwise `unverified(B1 …: not convertible)`.
+  - eager_id → gcd `unverified(GC1 …: not convertible)`.
+    - Construction: `gcd._unary` is built on a copy `WellFounded.Nat.fix_id` whose `eager` is `λ n. n` (β-reduced), with `_proof_2` replaced by an axiom of the matching type.
+    - Setting `WellFounded.Nat.eager := λ n. n` directly does not work: it makes the checker reject `fix._proof_2` and everything above it.
+  - gcd_swapped_pair (`rec ⟨m, n % m⟩`; the decreasing proof is an axiom of the swapped type, so the declaration still checks) → gcd `unverified(GC1 …: not convertible)`.
+  - fixgo_no_step (`fix.go`'s step is `λ k ih x hf. bogus α M x`) → AuxWfFixGo `unverified(WG1 …: not convertible)`.
+  - psigma_missing → AuxPSigmaRec, gcd and AuxBitwise `declined(no constant tagged ["PSigma"]@0)`.
+    - A recursor cannot be renamed or dropped on its own (the importer rejects it with "misnamed recursor for PSigma"), so the whole `PSigma` family is renamed.
+    - The first missing name reported is the N-role `PSigma` itself.
+  - The day-1 fixtures were re-run with this build and give the same results.
+- `make -C pipeline test`: 0 failures.
