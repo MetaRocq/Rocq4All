@@ -565,3 +565,27 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   survey-diff.py gets a throughput section (slowest N per run, timeout share per
   phase).  Import phase, summed ms: base 1128 s, natlit 777 s (UInt16/UInt32/UInt64
   `toUInt16_*` lemmas drop out of the slowest-20); timeouts are 4 rows each.
+- **Sharding (coordinator, 2026-10-30 00:40).** The check phase slowed to about
+  40 declarations/min (5000->10000).  The time split at about 11k rows: timeouts
+  are 27.6% (base) / 27.8% (natlit) of the summed check time, and slow ok
+  rows of at least 5 s are 42% / 39%.  Timeouts do not dominate, so the
+  timeout stays at 30 s.  `--check-range A:B` plus `--check-claim DIR:K`
+  (chunks of K claimed with mkdir, increasing), `--check-prefix TSV` and
+  `--check-refs FILE`, in survey.ml/main.ml of fresh worktrees:
+  Rocq4All-natlit-shard-base (natlit-proto-shard 36b06814b, off natlit-proto)
+  and Rocq4All-natlit-shard-exec (natlit-exec-shard 4d32ee195, off
+  natlit-proto-exec).  Each was relinked against a copy of its original _build
+  (only survey/main recompiled: coord-notes/natlit-s7/tools/relink.sh).
+  Binaries: coord-notes/natlit-s7/checker-{base,natlit}-shard.exe.  Indices
+  before a chunk are replayed (refused per the prefix TSV, dep-skipped,
+  otherwise assumed checked: direct_global_declaration without typing a
+  constant).  coord-notes/natlit-s7/tools/shard-merge.py relabels as
+  dep-missing the rows the full run would skip.  Test on slice50k (timeout 0.2
+  for failures, 2 claimers over [240,1109) in chunks of 100): the merged TSV is
+  identical (cols 1-5) to the full run on both sides, with 18/27 relabels; with
+  no flags the output equals the running binary's.
+- Launched 2026-10-30 00:51: 2 shards per side, `MEM=12G capped.sh /usr/bin/time -v`
+  with the same flags (coord-notes/natlit-s7/shards/launch.sh).  Ranges: base
+  13300:100343, natlit 12400:100339, chunks of 500.  The original runs (R0) are
+  stopped by shards/kill-r0.sh at 13500 / 12600 check rows (200 rows overlap
+  with chunk 0, for verification).
