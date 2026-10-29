@@ -25,7 +25,7 @@ Lemma erased_application_shape t : application_shape (trans t).
 Proof.
   revert t. fix ih 1. intro t. destruct t as [n|i|n args|s|na sA sB A B|na sA sB A B b|
     na s b A body B|na sA sB A B f a|c u|ind u args|ind k u args|
-    ci p c brs|pr u args s c|ds n|ds n|p];
+    ci p c brs|pr u args s c|ds n|ds n|p | ];
     cbn [trans application_shape]; try exact tt.
   - pose proof (ih f) as shape.
     destruct (trans f); cbn [Ast.mkApps application_shape] in *;

@@ -112,7 +112,7 @@ Proof.
   - intros [tag value] children k. destruct value; cbn in children |- *; try reflexivity.
     destruct a as [ui ty default elems]. cbn in children |- *.
     destruct children as [ht [hd he]]. rw hd ht.
-    f_equal. exact (block_terms_readback kn ninds u elems he k).
+    f_equal. exact (block_terms_readback kn ninds u elems he k). - solve [cbn in *; first [reflexivity | constructor | discriminate | congruence | eauto | intuition auto]].
 Qed.
 
 Lemma name_abstract_trans_decl kn ninds k u d :

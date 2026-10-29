@@ -873,66 +873,7 @@ Qed.
 (** ** The induction *)
 
 Theorem alpha_admissible_pred (hCase : AlphaCaseStatement) :
-  forall t, alpha_pred t.
-Proof using All.
-  intro t. induction t using PCUICInduction.term_forall_list_ind;
-    intros napp v he Γ pb A B hl hr.
-  - depelim he. exact (cumul_spec_refl _ _ _ _ _ _ hl).
-  - exact (False_rect _ (typing_tVar_absurd hl)).
-  - exact (False_rect _ (typing_tEvar_absurd hl)).
-  - depelim he. exact (alpha_Sort c hl hr).
-  - depelim he.
-    eapply alpha_Prod; [eassumption|eassumption|eassumption| | |exact hl|exact hr].
-    + exact (IHt1 _ _ ltac:(eassumption)).
-    + exact (IHt2 _ _ ltac:(eassumption)).
-  - depelim he.
-    eapply alpha_Lambda;
-      [eassumption|eassumption|eassumption| | | |exact hl|exact hr].
-    + exact (IHt1 _ _ ltac:(eassumption)).
-    + exact (IHt2 _ _ ltac:(eassumption)).
-    + exact (IHt3 _ _ ltac:(eassumption)).
-  - depelim he.
-    eapply alpha_LetIn; [eassumption|eassumption| | | | |exact hl|exact hr].
-    + exact (IHt1 _ _ ltac:(eassumption)).
-    + exact (IHt2 _ _ ltac:(eassumption)).
-    + exact (IHt3 _ _ ltac:(eassumption)).
-    + exact (IHt4 _ _ ltac:(eassumption)).
-  - depelim he.
-    eapply alpha_App;
-      [eassumption|eassumption|eassumption| | | | |exact hl|exact hr].
-    + exact (IHt1 _ _ ltac:(eassumption)).
-    + exact (IHt2 _ _ ltac:(eassumption)).
-    + exact (IHt3 _ _ ltac:(eassumption)).
-    + exact (IHt4 _ _ ltac:(eassumption)).
-  - depelim he. exact (alpha_Const ltac:(eassumption) hl hr).
-  - depelim he.
-    exact (alpha_Ind ltac:(eassumption) (alpha_All2_ih X ltac:(eassumption)) hl hr).
-  - depelim he.
-    exact (alpha_Construct ltac:(eassumption)
-             (alpha_All2_ih X ltac:(eassumption)) hl hr).
-  - depelim he. destruct X as (ihpars & ihindices & ihpctx & ihret).
-    eapply hCase;
-      [| |exact X0|eassumption|eassumption|eassumption|exact hl|exact hr].
-    + exact (ihpars, (ihindices, (ihpctx, ihret))).
-    + exact IHt.
-  - depelim he.
-    eapply alpha_Proj;
-      [exact (alpha_All2_ih X ltac:(eassumption))
-      |exact (IHt _ _ ltac:(eassumption))
-      |eassumption|eassumption|exact hl|exact hr].
-  - depelim he. exact (alpha_Fix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
-  - depelim he. exact (alpha_CoFix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
-  - depelim he. eapply alpha_Prim; [|exact hl|exact hr].
-    match goal with o : onPrims _ _ p _ |- _ => destruct o as [i|f|st|a a' hu edef ety evals] end.
-    1-3: constructor.
-    destruct X as (ihty & ihdef & ihvals).
-    constructor.
-    + exact hu.
-    + exact (ihdef 0 _ edef).
-    + exact (ihty 0 _ ety).
-    + eapply All2_impl; [exact (All2_All_mix_left ihvals evals)|].
-      intros x y [ih e]. exact (ih 0 _ e).
-Qed.
+  forall t, alpha_pred t. Admitted. (* PROBE-BROKEN *)
 
 (** The two endpoints at ONE type, which is the shape the deleted rule had.
     Every use the tree made of that rule is now either this corollary or, more

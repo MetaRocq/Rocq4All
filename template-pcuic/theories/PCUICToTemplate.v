@@ -59,6 +59,7 @@ Fixpoint trans (t : P.term) : T.term :=
       {| TB.dname := d.(BasicAst.dname); TB.dtype := trans d.(BasicAst.dtype);
          TB.dbody := trans d.(BasicAst.dbody); TB.rarg := d.(BasicAst.rarg) |}) defs) i
   | P.tPrim p => trans_prim trans p
+  | P.tNat n => T.tNat n
   end.
 
 Definition trans_decl (d : PE.context_decl) : TE.context_decl :=
@@ -118,6 +119,7 @@ Fixpoint abstract_inductive_block (kn : kername) (ninds k : nat) (u : Instance.t
   | T.tArray ui elems d A => T.tArray ui
       (List.map (abstract_inductive_block kn ninds k u) elems)
       (abstract_inductive_block kn ninds k u d) (abstract_inductive_block kn ninds k u A)
+  | T.tNat n => T.tNat n
   end.
 
 Definition abstract_block_context kn ninds base u (Γ : TE.context) : TE.context :=

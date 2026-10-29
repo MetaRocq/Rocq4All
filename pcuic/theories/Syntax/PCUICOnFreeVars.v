@@ -102,6 +102,7 @@ Fixpoint on_free_vars (p : nat -> bool) (t : term) : bool :=
     List.forallb (test_def (on_free_vars p) (on_free_vars (shiftnP #|mfix| p))) mfix
   | tVar _ | tSort _ | tConst _ _ => true
   | tPrim pr => test_prim (on_free_vars p) pr
+  | tNat n => true
   end.
 
 (** The same test, named, for the spines that occur outside a node. *)

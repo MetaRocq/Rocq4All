@@ -45,7 +45,7 @@ Local Open Scope type_scope.
 
 Fixpoint pcuic_supported (t : term) : bool :=
   match t with
-  | tVar _ | tEvar _ _ | tPrim _ => false
+  | tVar _ | tEvar _ _ | tPrim _ | tNat _ => false
   | tRel _ | tSort _ | tConst _ _ => true
   | tProd _ _ _ A B => pcuic_supported A && pcuic_supported B
   | tLambda _ _ _ A _ b => pcuic_supported A && pcuic_supported b
@@ -122,6 +122,7 @@ Lemma template_term_ind (P : Ast.term -> Type) :
   (forall f, P (Ast.tFloat f)) ->
   (forall s, P (Ast.tString s)) ->
   (forall u l d ty, All P l -> P d -> P ty -> P (Ast.tArray u l d ty)) ->
+  (forall n, P (Ast.tNat n)) ->
   forall t, P t.
 Proof.
   intros until t. revert t.

@@ -486,7 +486,7 @@ Proof using wfΣ gcc.
   destruct (decompose_prod_assum [] ty) as [ctx c]. destruct decomposed as [T hc].
   destruct (nth_error (List.rev (smash_context [] ctx)) arg) as [argd|] eqn:selected; [|discriminate].
   destruct (direct_smash_typed hc selected) as [Γ' [s' typedArg]].
-  destruct argd.(decl_type) as [| | | | | | | | | [m k] u l | | | | | |]; cbn [destInd]; try discriminate.
+  destruct argd.(decl_type) as [| | | | | | | | | [m k] u l | | | | | | | ]; cbn [destInd]; try discriminate.
   intro same. injection same as <-. exact (direct_declared_block_nonempty typedArg).
 Qed.
 
@@ -497,7 +497,7 @@ Proof using wfΣ gcc.
   intro typed. pose proof (decomposed := direct_decompose_typed (direct_def_typed typed)).
   destruct d as [na ty b arg s]. unfold check_one_cofix. cbn [dtype] in *.
   destruct (decompose_prod_assum [] ty) as [ctx c]. destruct decomposed as [T hc].
-  destruct c as [| | | | | | | | | [m k] u l | | | | | |]; cbn [destInd]; try discriminate.
+  destruct c as [| | | | | | | | | [m k] u l | | | | | | | ]; cbn [destInd]; try discriminate.
   intro same. injection same as <-. exact (direct_declared_block_nonempty hc).
 Qed.
 

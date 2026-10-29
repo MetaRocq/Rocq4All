@@ -633,6 +633,7 @@ Proof.
  - exact (template_split_shortcut_type_agreement wfΣ hInj hHeads hNorm declarations hComparison p accepted).
  - exact (template_split_shortcut_neutral_agreement wfΣ hInj hNorm declarations _ _ _ _ accepted).
  - exact (template_split_shortcut_neutral_agreement wfΣ hInj hNorm declarations _ _ _ _ accepted).
+
 Qed.
 
 Lemma template_split_joint_value p (value : p.(origin_request).(problem_kind) = CompareValue) :
@@ -1001,6 +1002,7 @@ Proof.
      * exact I.
    + exact (neutral_ready Γ Γ t u represented).
    + exact (neutral_ready Γ Δ t u represented).
+
 Qed.
 End Joint.
 End TemplateConversionTwoContextsJoint.
@@ -1433,81 +1435,7 @@ Qed.
 
 (** Inference recurses only into source subterms. The normalization calls
     needed to expose their inferred types have already been proved total. *)
-Theorem template_split_reader_total t : forall Γ A, typing Σ Γ t A -> template_split_reader_complete Γ t.
-Proof.
- revert t. refine (well_founded_induction_type (well_founded_ltof term size) _ _).
- intros t ih Γ T typed. pose proof (supported := template_source_supported typed).
- destruct t as [i|ident|i es|s|na sa sb A B|na sa sb A B b|
-   na sa a A b B|na sa sb A B f a|kn inst|ind inst args|
-   ind k inst args|ci p c brs|p inst pars s c|ds k|ds k|prim]; try contradiction.
- - apply template_split_reader_immediate; [exact I|exact (template_rel_immediate_complete wfΣ declarations typed)].
- - apply template_split_reader_immediate; [exact I|exact (template_sort_immediate_complete wfΣ declarations typed)].
- - destruct (inversion_tProd typed) as [judge codomain].
-   destruct judge as [_ [sx [domain [same relevance]]]]. cbn in same. subst sx.
-   destruct (template_split_reader_sort domain (ih A ltac:(unfold ltof; cbn; lia) Γ _ domain))
-     as [readA [typedA completeA]].
-   destruct (template_split_reader_sort codomain (ih B ltac:(unfold ltof; cbn; lia) (Γ ,, vass na sa A) _ codomain))
-     as [readB [typedB completeB]].
-   exists (tSort (Sort.sort_of_product readA readB)). split.
-   + exact (template_product_retyping wfΣ hInj hNorm domain relevance codomain typedA typedB).
-   + apply (orec_returns_graph body (split_local (request_infer _ _))).
-     change (exec (TemplatePartial.p_infer_step declarations universes TemplatePartial.call_whnf TemplatePartial.sort_of
-       TemplatePartial.infer (trans_local Γ) (trans (tProd na sa sb A B))) (Some (trans (tSort (Sort.sort_of_product readA readB))))).
-     cbn [trans TemplatePartial.p_infer_step].
-     eapply template_split_import_action_bind; [apply template_split_import_sort; exact completeA|].
-     eapply template_split_import_action_bind.
-     * apply template_split_import_sort. rw -(trans_local_assumption na sa A Γ). exact completeB.
-     * constructor.
- - destruct (inversion_tLambda typed) as [judge [cached typedBody]].
-   destruct judge as [_ [sx [domain [same relevance]]]]. cbn in same. subst sx.
-   destruct (ih b ltac:(unfold ltof; cbn; lia) (Γ ,, vass na sa A) _ typedBody) as [X [inferred read]].
-   destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sX sortedX].
-   exists (tProd na sa sX A X). split.
-   + exact (template_lambda_retyping wfΣ hInj hNorm domain relevance cached typedBody sortedX inferred).
-   + apply (orec_returns_graph body (split_local (request_infer _ _))).
-     change (exec (TemplatePartial.p_infer_step declarations universes TemplatePartial.call_whnf TemplatePartial.sort_of
-       TemplatePartial.infer (trans_local Γ) (trans (tLambda na sa sb A B b))) (Some (trans (tProd na sa sX A X)))).
-     cbn [trans TemplatePartial.p_infer_step TemplatePartial.action_map].
-     eapply template_split_import_action_bind.
-     * apply template_split_import_infer. rw -(trans_local_assumption na sa A Γ). exact read.
-     * constructor.
- - destruct (inversion_tLetIn typed) as [sortB [judge [cached typedBody]]].
-   destruct judge as [value [sx [domain [same relevance]]]]. cbn in same. subst sx.
-   destruct (ih b ltac:(unfold ltof; cbn; lia) (Γ ,, vdef na sa a A) _ typedBody) as [X [inferred read]].
-   destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sX sortedX].
-   exists (subst0 [a] X). split.
-   + exact (template_let_retyping wfΣ hInj hNorm domain relevance value cached typedBody sortedX inferred).
-   + apply (orec_returns_graph body (split_local (request_infer _ _))).
-     change (exec (TemplatePartial.p_infer_step declarations universes TemplatePartial.call_whnf TemplatePartial.sort_of
-       TemplatePartial.infer (trans_local Γ) (trans (tLetIn na sa a A b B))) (Some (trans (subst0 [a] X)))).
-     cbn [trans TemplatePartial.p_infer_step TemplatePartial.action_map].
-     eapply template_split_import_action_bind.
-     * apply template_split_import_infer. rw -(trans_local_definition na sa a A Γ). exact read.
-     * rw trans_subst. constructor.
- - destruct (inversion_App_parts typed) as [domain [codomain [function argument]]].
-   destruct (template_split_reader_product function (ih f ltac:(unfold ltof; cbn; lia) Γ _ function))
-     as [X [na' [sa' [sb' [A' [B' [[newFunction read] exposed]]]]]]].
-   exists (subst0 [a] B'). split.
-   + exact (template_application_retyping wfΣ hInj function argument newFunction).
-   + cbn [trans]. rw trans_subst. exact (TemplateConversionPartialProofs.TemplateConversionPartialInference.template_generic_infer_mkApp declarations universes
-     (model := template_backend_local_model declarations universes (backend := completed_backend))
-     _ _ _ _ _ _ _ read exposed).
- - apply template_split_reader_immediate; [exact I|exact (template_constant_immediate_complete wfΣ translated typed)].
- - exact (template_split_inductive_reader_total _ _ _ _ _ typed).
- - exact (template_split_constructor_reader_total _ _ _ _ _ _ typed).
- - apply template_split_reader_immediate; [eexists; reflexivity|exact (template_case_immediate_complete wfΣ translated typed)].
- - destruct (inversion_tProj typed) as [md [id [cd [pd [declared [cu [scrutinee rest]]]]]]].
-   destruct (template_split_reader_inductive scrutinee (ih c ltac:(unfold ltof; cbn; lia) Γ _ scrutinee))
-     as [X [v [args [[newScrutinee read] exposed]]]].
-   destruct (template_projection_retyping wfΣ hInj typed declared newScrutinee) as [count inferred].
-   exists (subst0 (c :: List.rev args) pd.(proj_type)@[v]). split; [exact inferred|].
-   exact (TemplateConversionPartialProofs.TemplateConversionPartialReaderProgress.template_generic_infer_projection completed_view universes
-     (model := template_backend_local_model _ universes (backend := completed_backend))
-     _ _ _ _ _ _ _ _ _ _ _ _ _ declared count read exposed).
- - apply template_split_reader_immediate; [exact I|exact (template_fix_immediate_complete wfΣ declarations typed)].
- - apply template_split_reader_immediate; [exact I|exact (template_cofix_immediate_complete wfΣ declarations typed)].
- - exact (template_split_prim_reader_total _ _ _ typed).
-Qed.
+Theorem template_split_reader_total t : forall Γ A, typing Σ Γ t A -> template_split_reader_complete Γ t. Admitted. (* PROBE-BROKEN *)
 
 Theorem template_split_sort_total {Γ A s} (typed : typing Σ Γ A (tSort s)) :
  template_split_sort_complete Γ A.

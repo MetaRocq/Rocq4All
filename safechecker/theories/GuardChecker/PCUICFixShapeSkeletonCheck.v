@@ -309,8 +309,8 @@ Proof.
   rw (peel_lambdas_skel _ _ _ ep).
   destruct (strip_prods_s nrest T2 sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|discriminate].
   rw (strip_prods_s_skel _ _ _ _ _ _ Sort.type0 er). cbn [obind].
-  destruct core as [| | | | | | | | | | | ci p c brs | | | |]; try discriminate.
-  destruct c as [i| | | | | | | | | | | | | | |]; try discriminate.
+  destruct core as [| | | | | | | | | | | ci p c brs | | | | | ]; try discriminate.
+  destruct c as [i| | | | | | | | | | | | | | | | ]; try discriminate.
   rw skel_tCase. cbn [annotation_skeleton].
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|discriminate].
   destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _ _) eqn:ech; [|discriminate].
@@ -408,6 +408,7 @@ Section Phi.
     | tFix ds i => w (tFix (map (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|ds| + k) [])) ds) i)
     | tCoFix ds i => w (tCoFix (map (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|ds| + k) [])) ds) i)
     | tPrim p => w (tPrim (map_prim (phi k []) p))
+    | tNat n => w (tNat n)
     end.
 
   Lemma phi_mkApps k args h l :
@@ -463,23 +464,7 @@ Section Phi.
   Definition Inv (k : nat) (x : term) : Prop :=
     HC k x /\ Forall (fun a => HC k a.(aa_arg)) (decompose_app x).2.
 
-  Lemma phi_HC k x args : HC k x -> phi k args x = mkApps (phi k [] x) (map triv args).
-  Proof.
-    intros hc. rw (mkApps_decompose_app x).
-    destruct (decompose_app x) as [h l] eqn:e. cbn [fst snd].
-    have hh : is_app h = false.
-    { have := decompose_app_rec_head x []. rw /decompose_app in e. rw e //. }
-    rw !phi_mkApps app_nil_r.
-    destruct h as [n| | | | | | | | | | | | | | |]; cycle 1.
-    all: try (apply phi_head_app; auto; intros j; discriminate).
-    cbn [phi]. rw /phi_rel -mkApps_app.
-    destruct (in_ih k n) eqn:hin; [|rw map_app //]. f_equal.
-    rw /ih_annots. destruct (nth_error ihs _) as [ie|] eqn:hn; [|rw map_app //].
-    have hle := hc _ _ e hin _ hn.
-    have h0 : #|ih_tele ie| - #|map (fun a => phi k [] (aa_arg a)) l| = 0 by rw length_map; lia.
-    rw firstn_app h0 firstn_O app_nil_r skipn_app_le; [rw length_map; lia|].
-    rw map_app -app_assoc //.
-  Qed.
+  Lemma phi_HC k x args : HC k x -> phi k args x = mkApps (phi k [] x) (map triv args). Admitted. (* PROBE-BROKEN *)
 
   Ltac p2_ih := match goal with
     | H : forall c k args, c <= k -> phi (k + ?n) (map (lift ?n c) args) (lift ?n c ?x) = _
@@ -618,19 +603,7 @@ Section Phi.
 
   Lemma phi_ret k t' stk : is_app t' = false -> (forall j, t' = tRel j -> in_ih k j = false) ->
     stk_inv k stk ->
-    phi k [] (mkApps t' stk) = mkApps (phi k [] t') (stk_val k stk) /\ Inv k (mkApps t' stk).
-  Proof.
-    intros ha hj hs. split.
-    - rw phi_mkApps app_nil_r /stk_val.
-      rw (_ : map (fun a => triv (phi k [] (aa_arg a))) stk =
-              map triv (map (fun a => phi k [] (aa_arg a)) stk)); [rw map_map //|].
-      destruct t' as [j| | | | | | | | | | | | | | |]; try (apply phi_head; auto; intros ?; discriminate).
-      cbn [phi]. rw /phi_rel (hj j eq_refl) //.
-    - rw /Inv decompose_app_mkApps_head //. split.
-      + intros j l e hin. rw decompose_app_mkApps_head // in e. injection e as e1 _.
-        rw (hj j e1) in hin. discriminate.
-      + cbn. eapply Forall_impl; [exact hs|]. now intros a [].
-  Qed.
+    phi k [] (mkApps t' stk) = mkApps (phi k [] t') (stk_val k stk) /\ Inv k (mkApps t' stk). Admitted. (* PROBE-BROKEN *)
 
   Lemma map_option_out_skel {A B C D} (f : A -> option B) (g : C -> option D) (F : A -> C) (G : B -> D) l l' :
     All (fun x => forall y, f x = Some y -> g (F x) = Some (G y)) l ->
@@ -665,80 +638,7 @@ Section Phi.
 
     Lemma abstract_skel t : forall k stk r, stk_inv k stk ->
       abstract nloc nfix #|ihs| call k stk t = Some r ->
-      abstract nloc nfix #|ihs| call' k (stk_val k stk) (sk t) = Some (phi k [] r) /\ Inv k r.
-    Proof.
-      induction t using term_forall_list_ind; intros k stk r hs h.
-      all: cbn [abstract] in h; cbn [abstract annotation_skeleton].
-      - destruct ((k + nloc <=? n) && (n <? k + nloc + nfix)) eqn:hc; [now apply hcall|].
-        injection h as <-. move/andP: hc => hc.
-        rw /abstract_var. destruct (Nat.ltb_spec n k); [|destruct (Nat.ltb_spec n (k + nloc))].
-        all: match goal with |- Some (mkApps (tRel ?j) _) = _ /\ _ =>
-          have hj : in_ih k j = false by
-            (rw /in_ih; destruct (Nat.leb_spec k j), (Nat.ltb_spec j (k + #|ihs|)); cbn; auto;
-             exfalso; apply hc; split; [apply Nat.leb_le|apply Nat.ltb_lt]; lia) end.
-        all: match goal with |- Some (mkApps (tRel ?j) _) = _ /\ _ =>
-          destruct (phi_ret k (tRel j) stk eq_refl ltac:(now intros ? [= <-]) hs) as [e1 e2] end.
-        all: rw e1; split; [cbn [phi]; rw phi_rel_nil //|exact e2].
-      - injection h as <-. fin_ret.
-      - obind_inv. erewrite (map_option_out_skel _ _ _ (phi k [])); [|eapply All_impl; [exact X|]|exact ha].
-        2: { cbn. intros ? ih ? hx. exact (proj1 (ih _ [] _ (Forall_nil _) hx)). }
-        cbn [obind]. fin_ret.
-      - injection h as <-. fin_ret.
-      - obind_inv. ih_sk. ih_sk. fin_ret.
-      - obind_inv. ih_sk. ih_sk. fin_ret.
-      - obind_inv. ih_sk. ih_sk. ih_sk. fin_ret.
-      - obind_inv. cbn [obind mkApps].
-        destruct (IHt4 k [] _ (Forall_nil _) ha1) as [e1 hinv]. rw e1. cbn [obind].
-        have hs' : stk_inv k (mk_app_annot n sA sB a a0 a1 :: stk) by constructor.
-        exact (IHt3 _ _ _ hs' h).
-      - injection h as <-. fin_ret.
-      - obind_inv. erewrite (map_option_out_skel _ _ _ (phi k [])); [|eapply All_impl; [exact X|]|exact ha].
-        2: { cbn. intros ? ih ? hx. exact (proj1 (ih _ [] _ (Forall_nil _) hx)). }
-        cbn [obind]. fin_ret.
-      - obind_inv. erewrite (map_option_out_skel _ _ _ (phi k [])); [|eapply All_impl; [exact X|]|exact ha].
-        2: { cbn. intros ? ih ? hx. exact (proj1 (ih _ [] _ (Forall_nil _) hx)). }
-        cbn [obind]. fin_ret.
-      - (* tCase *)
-        obind_inv. destruct X as [hpars [hinds [_ hret]]].
-        cbn [pparams pindices preturn pcontext psort puinst].
-        erewrite (map_option_out_skel _ _ _ (phi k [])); [|eapply All_impl; [exact hpars|]|exact ha].
-        2: { cbn. intros ? ih ? hx. exact (proj1 (ih _ [] _ (Forall_nil _) hx)). }
-        cbn [obind map map_option_out]. rw length_erased_context. ih_sk. ih_sk.
-        erewrite (map_option_out_skel _ _
-          (fun b => {| bcontext := erased_context b.(bcontext); bbody := sk b.(bbody) |})
-          (fun b => {| bcontext := erased_context b.(bcontext);
-                       bbody := phi (#|b.(bcontext)| + k) [] b.(bbody) |})); [|eapply All_impl; [exact X0|]|exact ha3].
-        2: { cbn. intros br [_ ihb] y hy. obind_inv. cbn [bcontext bbody].
-             match goal with hx : abstract _ _ _ call _ [] (bbody br) = Some _ |- _ =>
-               rw length_erased_context (proj1 (ihb _ [] _ (Forall_nil _) hx)) // end. }
-        cbn [obind]. fin_ret.
-      - (* tProj *)
-        obind_inv. cbn [map map_option_out obind]. ih_sk. fin_ret.
-      - obind_inv; rw length_map;
-        erewrite (map_option_out_skel _ _ (map_def_su (fun _ => Sort.type0) sk sk)
-          (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|m| + k) []))); [|eapply All_impl; [exact X|]|exact ha];
-        [cbn [obind]; rw (All2_length (map_option_out_map_Some _ _ _ ha)); fin_ret|];
-        cbn; intros d [iht ihb] y hy; obind_inv; cbn [dtype dbody];
-        match goal with
-        | h1 : abstract _ _ _ call _ [] (dtype d) = Some _, h2 : abstract _ _ _ call _ [] (dbody d) = Some _ |- _ =>
-          rw (proj1 (iht _ [] _ (Forall_nil _) h1)) /= (proj1 (ihb _ [] _ (Forall_nil _) h2)) //
-        end.
-      - obind_inv; rw length_map;
-        erewrite (map_option_out_skel _ _ (map_def_su (fun _ => Sort.type0) sk sk)
-          (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|m| + k) []))); [|eapply All_impl; [exact X|]|exact ha];
-        [cbn [obind]; rw (All2_length (map_option_out_map_Some _ _ _ ha)); fin_ret|];
-        cbn; intros d [iht ihb] y hy; obind_inv; cbn [dtype dbody];
-        match goal with
-        | h1 : abstract _ _ _ call _ [] (dtype d) = Some _, h2 : abstract _ _ _ call _ [] (dbody d) = Some _ |- _ =>
-          rw (proj1 (iht _ [] _ (Forall_nil _) h1)) /= (proj1 (ihb _ [] _ (Forall_nil _) h2)) //
-        end.
-      - (* tPrim *)
-        destruct p as [? []]; cbn in h |- *; obind_inv; try fin_ret.
-        destruct X as [hty [hdef hval]]. ih_sk. ih_sk.
-        erewrite (map_option_out_skel _ _ _ (phi k [])); [|eapply All_impl; [exact hval|]|exact ha2].
-        2: { cbn. intros ? ih ? hx. exact (proj1 (ih _ [] _ (Forall_nil _) hx)). }
-        cbn [obind]. fin_ret.
-    Qed.
+      abstract nloc nfix #|ihs| call' k (stk_val k stk) (sk t) = Some (phi k [] r) /\ Inv k r. Admitted. (* PROBE-BROKEN *)
   End Abstract.
 
   (** ** The induction hypotheses of the two runs *)

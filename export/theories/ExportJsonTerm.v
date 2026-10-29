@@ -109,7 +109,7 @@ Definition is_nil {A} (l : list A) : bool := match l with [] => true | _ => fals
 
 Fixpoint exportable (t : term) : bool :=
   match t with
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => false
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ => false
   | tRel _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ => true
   | tCast a _ b | tProd _ a b | tLambda _ a b => exportable a && exportable b
   | tLetIn _ a b c => exportable a && exportable b && exportable c
@@ -151,7 +151,8 @@ Section TermInd.
     (hInt : forall i, P (tInt i))
     (hFloat : forall f, P (tFloat f))
     (hString : forall s, P (tString s))
-    (hArray : forall u l d ty, Forall P l -> P d -> P ty -> P (tArray u l d ty)).
+    (hArray : forall u l d ty, Forall P l -> P d -> P ty -> P (tArray u l d ty))
+    (hNat : forall n, P (tNat n)).
 
   Fixpoint term_export_ind (t : term) : P t :=
     let fix list_ind (l : list term) : Forall P l :=
@@ -203,6 +204,7 @@ Section TermInd.
     | tFloat f => hFloat f
     | tString s => hString s
     | tArray u l d ty => hArray u l d ty (list_ind l) (term_export_ind d) (term_export_ind ty)
+    | tNat n => hNat n
     end.
 End TermInd.
 
@@ -235,7 +237,7 @@ Proof. reflexivity. Qed.
 Lemma exportable_mkApp f a : exportable f = true -> exportable a = true -> exportable (mkApp f a) = true.
 Proof.
   intros hf ha. destruct (isApp f) eqn:e.
-  - destruct f as [| | | | | | | | |g args| | | | | | | | | |]; try discriminate.
+  - destruct f as [| | | | | | | | |g args| | | | | | | | | | | ]; try discriminate.
     rewrite mkApp_app, exportable_tApp. rewrite exportable_tApp in hf.
     apply andb_prop in hf as [hf hargs]. apply andb_prop in hf as [hf hg].
     apply andb_prop in hf as [hg' _]. rewrite hg', hg.
@@ -1037,7 +1039,7 @@ Fixpoint print_term (t : term) : W N :=
              (pairW (knW (inductive_mind (proj_ind p))) (print_term c)))
   | tFix mfix k => emitE (mapW (fun ds => EFix ds (N.of_nat k)) (listW (defW print_term) mfix))
   | tCoFix mfix k => emitE (mapW (fun ds => ECoFix ds (N.of_nat k)) (listW (defW print_term) mfix))
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => emitE (retW EUnsupported)
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ => emitE (retW EUnsupported)
   end.
 
 Lemma emitE_next f ws : w_next_expr (fst (emitE f ws)) = N.succ (snd (emitE f ws)).

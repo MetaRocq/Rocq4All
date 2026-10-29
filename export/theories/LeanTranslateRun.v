@@ -249,6 +249,7 @@ Fixpoint erd (t : term) : term :=
     tCoFix (map (fun d => {| dname := erase_aname d.(dname); dtype := erd d.(dtype);
                              dbody := erd d.(dbody); rarg := d.(rarg) |}) mfix) k
   | tArray u l d ty => tArray u (map erd l) (erd d) (erd ty)
+  | tNat n => tNat n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.
@@ -789,7 +790,7 @@ Lemma pplain_tApp f xs : (forall s, f <> tVar s) ->
   pplain (tApp f xs) <-> isApp f = false /\ xs <> [] /\ pplain f /\ Forall pplain xs.
 Proof.
   intros hf. rewrite <- all_prop_Forall.
-  destruct f as [|id| | | | | | | | | | | | | | | | | |]; try reflexivity.
+  destruct f as [|id| | | | | | | | | | | | | | | | | | | ]; try reflexivity.
   now destruct (hf id).
 Qed.
 
@@ -813,7 +814,7 @@ Proof. destruct g; try (left; eexists; reflexivity); right; intros ? e; discrimi
 Lemma pplain_app f x : pplain f -> pplain x -> pplain (app f [x]).
 Proof.
   intros hf hx. destruct (isApp f) eqn:ha.
-  - destruct f as [| | | | | | | | g ys | | | | | | | | | | |]; try discriminate. cbn [app mkApps].
+  - destruct f as [| | | | | | | | g ys | | | | | | | | | | | | ]; try discriminate. cbn [app mkApps].
     destruct (var_or_not g) as [[s ->]|hg].
     + destruct ys as [|c rest]; [destruct hf as (_ & h & _); congruence|].
       rewrite <- app_comm_cons, pplain_var. rewrite pplain_var in hf. destruct hf as (h1 & h2 & h3).
@@ -1093,7 +1094,7 @@ Lemma ann_app1_inv tf ta T : pplain tf -> ann (app tf [ta]) T ->
   exists Tf Ta, ann tf Tf /\ ann ta Ta /\ T = mkApps Tf [Ta].
 Proof.
   intros hq h. destruct (isApp tf) eqn:ha.
-  - destruct tf as [| | | | | | | | g ys | | | | | | | | | | |]; try discriminate. cbn [app mkApps] in h.
+  - destruct tf as [| | | | | | | | g ys | | | | | | | | | | | | ]; try discriminate. cbn [app mkApps] in h.
     apply ann_tApp_inv in h as [(f' & xs' & -> & hf & hxs & hnf & hne)|
       (s & n & k & c & rest & c' & P & rest' & -> & e & hs & hc & hP & hr & ->)].
     + destruct (var_or_not g) as [[s ->]|hg]; [exfalso; exact (ann_var_inv _ _ hf)|].
@@ -2972,7 +2973,7 @@ Proof.
   destruct (products ty') as [pds result] eqn:hprod. cbv beta iota zeta.
   destruct (Nat.eqb (List.length pds) (xi_nparams i + xi_nindices i)) eqn:hlen; cbn [negb]; [|exact I].
   apply Nat.eqb_eq in hlen.
-  apply owp_mbind. destruct result as [n0|id0|ev0 args0|srt | | | | | | | | | | | | | | | |]; try exact I.
+  apply owp_mbind. destruct result as [n0|id0|ev0 args0|srt | | | | | | | | | | | | | | | | | ]; try exact I.
   cbn [owp okQ mret].
   apply owp_mbind. unfold mlift. cbn [owp].
   destruct (take (xi_nparams i) pds) as [params| |] eqn:htake; cbn [okQ]; [|exact I|exact I].
@@ -3631,7 +3632,7 @@ Qed.
 Lemma step_annotate_app g ctx f xs : (forall s, f <> tVar s) ->
   step_annotate g ctx (tApp f xs) =
   mbind (mmap (annotate g ctx) xs) (fun xs => mbind (annotate g ctx f) (fun f => mret (app f xs))).
-Proof. intros h. destruct f as [| | id | | | | | | | | | | | | | | | | | ]; try reflexivity.
+Proof. intros h. destruct f as [| | id | | | | | | | | | | | | | | | | |  | ]; try reflexivity.
   now destruct (h id). Qed.
 
 Lemma rwp_mmap2_rel {A C} (f : A -> branch term -> M C) (R : branch term -> C -> Prop) l1 l2 :
@@ -3683,7 +3684,7 @@ Proof. cbn. now rewrite andb_false_r. Qed.
 Lemma step_annotate_ok g ctx t : rwp (step_annotate g ctx t) (run_post (CAnnotate g ctx t)).
 Proof.
   cbn [run_post].
-  destruct t as [| | | | | | | | f args | | | | ci p c brs | pr c | mfix idx | | | | |];
+  destruct t as [| | | | | | | | f args | | | | ci p c brs | pr c | mfix idx | | | | | | ];
     try (unfold step_annotate; apply owp_mret; split; [intros h; split; [exact h|reflexivity]|];
          intros _ hq; cbn [pplain] in hq; first [apply ann_atom; exact I|destruct hq]).
   - (* tProd *)
@@ -3867,7 +3868,7 @@ Proof.
   apply owp_mbind. cbn [infer owp]. split; [exact I|]. intros [ty| |] hty; cbn [okQ owp]; [|exact I|exact I].
   apply owp_mbind. cbn [whnf owp]. split; [exact I|]. intros [ty'| |] hty'; cbn [okQ owp]; [|exact I|exact I].
   cbn [run_post] in hty, hty'.
-  destruct (deapp ty') as [h args] eqn:hd. destruct h as [| | | | | | | | | k0 u0 | i u | | | | | | | | |];
+  destruct (deapp ty') as [h args] eqn:hd. destruct h as [| | | | | | | | | k0 u0 | i u | | | | | | | | | | ];
     try exact I; [now destruct (is_quot_kn k0)|].
   destruct (negb (Nat.eqb (inductive_ind i) 0)) eqn:h0; [exact I|].
   apply negb_false_iff, Nat.eqb_eq in h0.

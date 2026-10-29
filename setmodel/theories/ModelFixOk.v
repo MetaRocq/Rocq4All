@@ -115,8 +115,8 @@ Lemma def_shape_facts Σ d sh : FixShape.def_shape Σ d = Some sh -> shape_facts
 Proof.
   unfold FixShape.def_shape, FixShape.def_shape_lk, FixShape.lookup_ind.
   destruct (FixShape.strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:hs; cbn; [|discriminate].
-  destruct T as [| | | |na sA sB A B| | | | | | | | | | |]; try discriminate.
-  destruct A as [| | | | | | | | |ind u args| | | | | |]; try discriminate.
+  destruct T as [| | | |na sA sB A B| | | | | | | | | | | | ]; try discriminate.
+  destruct A as [| | | | | | | | |ind u args| | | | | | | ]; try discriminate.
   destruct (lookup_env Σ (inductive_mind ind)) as [[|mdecl]|] eqn:hl; cbn; try discriminate.
   set (P := FixShape.uniform_prefix (inductive_mind ind) mdecl).
   destruct ((ind_npars mdecl <=? #|args|) && (#|args| - P <=? rarg d) &&
@@ -127,8 +127,8 @@ Proof.
   destruct (FixShape.strip_lambdas (S (rarg d)) (dbody d)) as [body|] eqn:hb; cbn; [|discriminate].
   destruct (FixShape.peel_lambdas body) as [nrest core] eqn:hp.
   destruct (FixShape.strip_prods_s nrest B sB) as [[[Δr B'] sB']|] eqn:hr; cbn; [|discriminate].
-  destruct core as [| | | | | | | | | | |ci p c brs| | | |]; try discriminate.
-  destruct c as [i| | | | | | | | | | | | | | |]; try discriminate.
+  destruct core as [| | | | | | | | | | |ci p c brs| | | | | ]; try discriminate.
+  destruct c as [i| | | | | | | | | | | | | | | | ]; try discriminate.
   destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:hi; [|discriminate].
   apply andb_prop in hi as [hi1 hi2]. apply Nat.eqb_eq in hi1. apply eqb_eq in hi2. subst i.
   destruct (_ && FixShape.sorted_prods _ _ _ && FixShape.indices_ok _ _ _ _ _ _); [|discriminate].

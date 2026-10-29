@@ -143,6 +143,7 @@ Fixpoint erase_pinvert (t : term) : term :=
   | tFix mfix k => tFix (map (map_def erase_pinvert erase_pinvert) mfix) k
   | tCoFix mfix k => tCoFix (map (map_def erase_pinvert erase_pinvert) mfix) k
   | tArray u l d ty => tArray u (map erase_pinvert l) (erase_pinvert d) (erase_pinvert ty)
+  | tNat n => tNat n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.
@@ -165,6 +166,7 @@ Fixpoint strip_casts (t : term) : term :=
   | tFix mfix k => tFix (map (map_def strip_casts strip_casts) mfix) k
   | tCoFix mfix k => tCoFix (map (map_def strip_casts strip_casts) mfix) k
   | tArray u l d ty => tArray u (map strip_casts l) (strip_casts d) (strip_casts ty)
+  | tNat n => tNat n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.
@@ -239,6 +241,7 @@ Fixpoint contract_heads (t : term) : term :=
   | tFix mfix k => tFix (map (map_def contract_heads contract_heads) mfix) k
   | tCoFix mfix k => tCoFix (map (map_def contract_heads contract_heads) mfix) k
   | tArray u l d ty => tArray u (map contract_heads l) (contract_heads d) (contract_heads ty)
+  | tNat n => tNat n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.
@@ -265,6 +268,7 @@ Fixpoint term_forall (p : term -> bool) (t : term) : bool :=
   | tFix mfix _ | tCoFix mfix _ =>
     forallb (fun d => term_forall p d.(dtype) && term_forall p d.(dbody)) mfix
   | tArray _ l d ty => forallb (term_forall p) l && term_forall p d && term_forall p ty
+  | tNat n => true
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => true
   end.

@@ -35,6 +35,7 @@ Fixpoint annotation_skeleton (t : term) : term :=
   | tFix ds i => tFix (map (map_def_su (fun _ => Sort.type0) annotation_skeleton annotation_skeleton) ds) i
   | tCoFix ds i => tCoFix (map (map_def_su (fun _ => Sort.type0) annotation_skeleton annotation_skeleton) ds) i
   | tPrim p => tPrim (map_prim annotation_skeleton p)
+  | tNat n => tNat n
   end.
 
 Definition skeleton_def : def sort term -> def sort term :=

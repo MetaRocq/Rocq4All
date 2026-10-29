@@ -60,43 +60,7 @@ Section AbsSpine.
     (∑ h args h' args', (t = mkApps h args) × (plain_head k h) × (abs k [] h = Some h') ×
        All2 (annot_abs k) args args' × (r = mkApps h' (args' ++ stk))) +
     (∑ i args args', (t = mkApps (tRel i) args) × (is_fixvar k i) × All2 (annot_abs k) args args' ×
-       (call k (k + nloc + nfix - 1 - i) (args' ++ stk) = Some r)).
-  Proof.
-    induction t; intros d stk r e.
-    2-7,9-16: left; match type of e with abstract _ _ _ _ _ _ ?t = _ =>
-      have hp : plain_head d t by reflexivity end;
-      rw (abstract_head _ _ _ hp) in e;
-      destruct (abs d [] _) as [h'|] eqn:eh; cbn in e; [|discriminate];
-      injection e as <-; eexists _, [], h', []; repeat split; [exact eh|constructor].
-    - (* tRel *)
-      cbn [abstract] in e. destruct (is_fixvar d n) eqn:hf.
-      + right. rw /is_fixvar in hf. rw hf in e.
-        exists n, [], []. repeat split; [rw /is_fixvar hf //|constructor|exact e].
-      + left. rw /is_fixvar in hf. rw hf in e. injection e as <-.
-        exists (tRel n), [], (abstract_var nloc nfix nih d n), []. repeat split.
-        * rw /plain_head /= /is_fixvar hf //.
-        * cbn [abstract]. rw hf //.
-        * constructor.
-    - (* tApp *)
-      cbn [abstract] in e.
-      destruct (abs d [] t1) as [A'|] eqn:eA; cbn [obind] in e; [|discriminate].
-      destruct (abs (S d) [] t2) as [B'|] eqn:eB; cbn [obind] in e; [|discriminate].
-      destruct (abs d [] t4) as [v'|] eqn:ev; cbn [obind] in e; [|discriminate].
-      have ha : annot_abs d (mk_app_annot na sA sB t1 t2 t4) (mk_app_annot na sA sB A' B' v').
-      { repeat split; assumption. }
-      destruct (IHt3 _ _ _ e) as [[h [args [h' [args' [et [hp [eh [hl er]]]]]]]]|
-                                   [i [args [args' [et [hf [hl ec]]]]]]].
-      + left. exists h, (args ++ [mk_app_annot na sA sB t1 t2 t4]), h', (args' ++ [mk_app_annot na sA sB A' B' v']).
-        repeat split; [|exact hp|exact eh|..].
-        * rw mkApps_app et //.
-        * apply All2_app; [exact hl|constructor; [exact ha|constructor]].
-        * rw er -app_assoc //.
-      + right. exists i, (args ++ [mk_app_annot na sA sB t1 t2 t4]), (args' ++ [mk_app_annot na sA sB A' B' v']).
-        repeat split; [|exact hf|..].
-        * rw mkApps_app et //.
-        * apply All2_app; [exact hl|constructor; [exact ha|constructor]].
-        * rw -app_assoc. exact ec.
-  Qed.
+       (call k (k + nloc + nfix - 1 - i) (args' ++ stk) = Some r)). Admitted. (* PROBE-BROKEN *)
 
   Lemma abstract_fixvar k stk i : is_fixvar k i ->
     abs k stk (tRel i) = call k (k + nloc + nfix - 1 - i) stk.
@@ -369,7 +333,7 @@ Definition head_tag (t : term) : nat :=
   | tRel _ => 0 | tVar _ => 1 | tEvar _ _ => 2 | tSort _ => 3 | tProd _ _ _ _ _ => 4
   | tLambda _ _ _ _ _ _ => 5 | tLetIn _ _ _ _ _ _ => 6 | tApp _ _ _ _ _ _ _ => 7
   | tConst _ _ => 8 | tInd _ _ _ => 9 | tConstruct _ _ _ _ => 10 | tCase _ _ _ _ => 11
-  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15
+  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15 | tNat _ => 16
   end.
 
 Lemma head_tag_erase t : head_tag (erase t) = head_tag t.

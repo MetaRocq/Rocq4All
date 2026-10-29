@@ -337,7 +337,7 @@ Lemma skeleton_case_inv ci p c brs t' :
     (annotation_skeleton c = annotation_skeleton c') ×
     (map skeleton_branch brs = map skeleton_branch brs').
 Proof.
-  intros e. destruct t' as [| | | | | | | | | | |ci2 p2 c2 brs2| | | |]; cbn in e; try discriminate.
+  intros e. destruct t' as [| | | | | | | | | | |ci2 p2 c2 brs2| | | | | ]; cbn in e; try discriminate.
   change (tCase ci (skeleton_predicate p) (annotation_skeleton c) (map skeleton_branch brs) =
     tCase ci2 (skeleton_predicate p2) (annotation_skeleton c2) (map skeleton_branch brs2)) in e.
   assert (eci : ci = ci2) by congruence. subst ci2.

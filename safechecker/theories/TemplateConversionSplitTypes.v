@@ -3396,6 +3396,7 @@ Proof.
    destruct p.(origin_request).(problem_left_typed) as [left].
    destruct p.(origin_request).(problem_right_typed) as [right].
    exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ accepted _ _ left right).
+
 Qed.
 
 Lemma template_split_shortcut_neutral_agreement Γ Δ t u
@@ -3410,6 +3411,7 @@ Proof.
    unfold TemplateSplit.neutral_step. rw accepted.
    constructor.
  - split; [intro yes|discriminate]. exact (template_partial_shortcut_sound wfΣ hInj hNorm _ _ _ accepted).
+
 Qed.
 
 Lemma template_split_shortcut_type_agreement
@@ -3426,6 +3428,7 @@ Proof.
  destruct (template_type_origin_decide wfΣ hInj hHeads hNorm hComparison p) as [yes|error no];
    [|contradiction].
  apply template_backend_compare_shortcut. exact accepted.
+
 Qed.
 End Agreement.
 End TemplateConversionTwoContextsShortcuts.

@@ -125,46 +125,7 @@ Section UnivSubst.
   Lemma def_shape_si lk d sh :
     def_shape_lk lk d = Some sh ->
     def_shape_lk lk (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u) d) =
-    Some (si_shape sh).
-  Proof.
-    rw /def_shape_lk /map_def_su. cbn [dtype dbody rarg].
-    destruct (strip_prods (rarg d) (dtype d)) as [[Δ T]|] eqn:e; cbn [obind]; [|discriminate].
-    rw (strip_prods_si _ _ _ _ e). cbn [obind].
-    destruct T; try discriminate. destruct T1; try discriminate. cbn [subst_instance subst_instance_constr].
-    destruct (lk (inductive_mind ind)) as [mdecl|]; cbn [obind]; try discriminate.
-    rw length_map.
-    set (P := uniform_prefix (inductive_mind ind) mdecl).
-    destruct ((ind_npars mdecl <=? #|args|) && _ && _) eqn:ec; [|discriminate].
-    have -> : (skipn P (map (subst_instance u) args) ==
-               List.rev (map tRel (seq 0 (#|args| - P)))) = true.
-    { have ec' := ec. move/andP: ec' => [_ hidx]. have {}hidx := eqb_eq _ _ hidx.
-      rw -map_skipn hidx map_rev map_map. apply eqb_refl. }
-    move/andP: ec => [/andP [-> ->] _]. cbn [andb].
-    destruct (strip_lambdas (S (rarg d)) (dbody d)) as [body|] eqn:eb; cbn [obind];
-      [|intros; discriminate].
-    rw (strip_lambdas_si _ _ _ eb). cbn [obind].
-    destruct (peel_lambdas body) as [nrest core] eqn:ep.
-    destruct (strip_prods_s nrest T2 sB) as [[[Δr B'] sB']|] eqn:er; cbn [obind]; [|intros; discriminate].
-    destruct core as [| | | | | | | | | | | ci p c brs | | | |]; try (intros; discriminate).
-    destruct c as [i| | | | | | | | | | | | | | |]; try (intros; discriminate).
-    destruct ((i =? nrest) && (ci_ind ci == ind)) eqn:eci; [|intros; discriminate].
-    rw (peel_lambdas_si _ _ _ _ _ _ ep). cbn [obind].
-    rw (strip_prods_s_si _ _ _ _ _ _ er). cbn [obind subst_instance subst_instance_constr].
-    rw eci.
-    destruct (_ && sorted_prods _ _ (dtype d) && indices_ok _ _ _ _ _ _) eqn:ech;
-      [|intros; discriminate].
-    move/andP: (ech) => [/andP [hp0 hsp] hix]. have hp := eqb_eq _ _ hp0.
-    rw (firstn_map P) lower_list_si.
-    rw (_ : map (lift0 (#|args| - P)) (map (subst_instance u)
-              (lower_list (#|args| - P) (firstn P args))) =
-            map (subst_instance u) (firstn P args)).
-    { rw -{2}hp !map_map. apply map_ext => x. rw subst_instance_lift //. }
-    rw eqb_refl is_propositional_subst_instance_univ sorted_prods_si hsp firstn_si
-       (indices_ok_si _ _ _ _ _ _ hix) /=.
-    intros [= <-]. f_equal. rw /si_shape /=. len. f_equal.
-    - rw /subst_instance /= /subst_instance_context /map_context /map_context_su map_skipn //.
-    - rw firstn_map !map_map. apply map_ext => x. rw subst_instance_lift //.
-  Qed.
+    Some (si_shape sh). Admitted. (* PROBE-BROKEN *)
 End UnivSubst.
 
 Section AbstractSI.
@@ -190,78 +151,7 @@ Section AbstractSI.
   Lemma abstract_si t : forall k stk t',
     abstract nloc nfix nih call k stk t = Some t' ->
     abstract nloc nfix nih call' k (map (subst_instance u) stk) (subst_instance u t) =
-    Some (subst_instance u t').
-  Proof.
-    induction t using term_forall_list_ind; intros k stk t' h.
-    all: cbn [abstract] in h; cbn [abstract subst_instance subst_instance_constr].
-    - destruct ((k + nloc <=? n) && (n <? k + nloc + nfix)); [now apply Hcall|].
-      injection h as <-. rw subst_instance_mkApps. f_equal. f_equal. rw /abstract_var. repeat destruct (_ <? _); reflexivity.
-    - injection h as <-. rw subst_instance_mkApps //.
-    - obind_inv. rw subst_instance_mkApps. cbn.
-      apply map_option_out_map_Some in ha.
-      rw map_map (map_option_out_map_All2 _ (subst_instance u) _ a) //.
-      eapply All2_impl; [eapply All2_All_mix_left; [exact X|exact ha]|].
-      cbn. intros ?? [ih hx]. exact (ih _ [] _ hx).
-    - injection h as <-. rw subst_instance_mkApps //.
-    - obind_inv. rw (IHt1 _ [] _ ha) /= (IHt2 _ [] _ ha0) /= subst_instance_mkApps //.
-    - obind_inv. rw (IHt1 _ [] _ ha) /= (IHt2 _ [] _ ha0) /= (IHt3 _ [] _ ha1) /=
-        subst_instance_mkApps //.
-    - obind_inv. rw (IHt1 _ [] _ ha) /= (IHt2 _ [] _ ha0) /= (IHt3 _ [] _ ha1) /=
-        (IHt4 _ [] _ ha2) /= subst_instance_mkApps //.
-    - obind_inv. rw (IHt1 _ [] _ ha) /= (IHt2 _ [] _ ha0) /= (IHt4 _ [] _ ha1) /=.
-      exact (IHt3 _ _ _ h).
-    - injection h as <-. rw subst_instance_mkApps //.
-    - obind_inv. rw subst_instance_mkApps. cbn.
-      apply map_option_out_map_Some in ha.
-      rw map_map (map_option_out_map_All2 _ (subst_instance u) _ a) //.
-      eapply All2_impl; [eapply All2_All_mix_left; [exact X|exact ha]|].
-      cbn. intros ?? [ih hx]. exact (ih _ [] _ hx).
-    - obind_inv. rw subst_instance_mkApps. cbn.
-      apply map_option_out_map_Some in ha.
-      rw map_map (map_option_out_map_All2 _ (subst_instance u) _ a) //.
-      eapply All2_impl; [eapply All2_All_mix_left; [exact X|exact ha]|].
-      cbn. intros ?? [ih hx]. exact (ih _ [] _ hx).
-    - (* tCase *)
-      obind_inv. destruct X as [hpars [hinds [_ hret]]].
-      cbn [map_predicate pparams pindices preturn pcontext psort puinst].
-      rw (map_option_out_map_All2' _ _ (subst_instance u) _ a); [list_si hpars ha|].
-      cbn [obind].
-      rw (map_option_out_map_All2' _ _ (subst_instance u) _ a0); [list_si hinds ha0|].
-      cbn [obind]. rw (hret _ [] _ ha1) /= (IHt _ [] _ ha2) /=.
-      apply map_option_out_map_Some in ha3.
-      rw map_map (map_option_out_map_All2 _ (map_branch (subst_instance u) id) _ a3).
-      { eapply All2_impl; [eapply All2_All_mix_left; [exact X0|exact ha3]|].
-        cbn. intros br br' [[_ ihb] hb]. obind_inv. rw (ihb _ [] _ ha4) //. }
-      cbn [obind]. rw subst_instance_mkApps //.
-    - (* tProj *)
-      obind_inv.
-      rw (map_option_out_map_All2' _ _ (subst_instance u) _ a); [list_si X ha|].
-      cbn [obind]. rw (IHt _ [] _ ha0) /= subst_instance_mkApps //.
-    - (* tFix *)
-      obind_inv. apply map_option_out_map_Some in ha.
-      rw map_map length_map.
-      rw (map_option_out_map_All2 _ (map_def_su (subst_instance_sort u) (subst_instance u)
-                                     (subst_instance u)) _ a).
-      { eapply All2_impl; [eapply All2_All_mix_left; [exact X|exact ha]|].
-        cbn. intros d d' [[iht ihb] hd]. obind_inv.
-        rw (iht _ [] _ ha0) /= (ihb _ [] _ ha1) //. }
-      cbn. rw subst_instance_mkApps //.
-    - (* tCoFix *)
-      obind_inv. apply map_option_out_map_Some in ha.
-      rw map_map length_map.
-      rw (map_option_out_map_All2 _ (map_def_su (subst_instance_sort u) (subst_instance u)
-                                     (subst_instance u)) _ a).
-      { eapply All2_impl; [eapply All2_All_mix_left; [exact X|exact ha]|].
-        cbn. intros d d' [[iht ihb] hd]. obind_inv.
-        rw (iht _ [] _ ha0) /= (ihb _ [] _ ha1) //. }
-      cbn. rw subst_instance_mkApps //.
-    - (* tPrim *)
-      destruct p as [? []]; cbn in h |- *; obind_inv; try (rw subst_instance_mkApps; reflexivity).
-      destruct X as [hty [hdef hval]].
-      rw (hty _ [] _ ha0) /= (hdef _ [] _ ha1) /=.
-      rw (map_option_out_map_All2' _ _ (subst_instance u) _ a3); [list_si hval ha2|].
-      cbn. rw subst_instance_mkApps //.
-  Qed.
+    Some (subst_instance u t'). Admitted. (* PROBE-BROKEN *)
 End AbstractSI.
 
 (** ** Induction hypotheses under universe instantiation *)

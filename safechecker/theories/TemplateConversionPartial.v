@@ -348,8 +348,14 @@ Definition p_projection_step Γ pr c' : action T.term :=
      call_whnf Γ (T.tProj pr (T.mkApps body args))
    | _ => Some (T.tProj pr c') end.
 
+(* PROBE (natlit risk 1): stand-in for the WP5 op hook. It fires on a constant
+   applied to two literals; the hook declines ([None]) in this probe. *)
+Definition nat_op_spine_stub (f : T.term) (args : list T.term) : option unit :=
+  match f, args with T.tConst _ _, [T.tNat _; T.tNat _] => Some tt | _, _ => None end.
+
 Definition whnf_step Γ t : action T.term :=
  match t with
+ | T.tNat _ => None
  | T.tCast t _ _ => call_whnf Γ t
  | T.tLetIn _ b _ body => call_whnf Γ (T.subst0 [b] body)
  | T.tRel k =>
@@ -366,10 +372,11 @@ Definition whnf_step Γ t : action T.term :=
      | None => Some t end
    | _ => None end
  | T.tApp f args =>
+   match nat_op_spine_stub f args with Some _ => None | None =>
    let* f' := call_whnf Γ f in
    let '(f',prefix) := AstUtils.decompose_app f' in
    let args := prefix ++ args in
-   p_application_step Γ f' args
+   p_application_step Γ f' args end
  | T.tCase ci p c brs =>
    p_case_step (call_whnf) (sort_of) compare Γ ci p c brs
  | T.tProj pr c =>

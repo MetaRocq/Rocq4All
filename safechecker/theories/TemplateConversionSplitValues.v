@@ -836,6 +836,7 @@ Proof.
    + split; [discriminate|]. intros no [agreement]. destruct is_cofix;
        cbn [template_recursive_source] in agreement; depelim agreement;
        rw Nat.eqb_refl in indices; discriminate.
+
 Qed.
 End RecursiveHeads.
 End TemplateConversionTwoContextsRecursiveAgreement.
@@ -2778,6 +2779,7 @@ Proof.
    exact (template_split_function_subjects_agreement wfΣ hInj hHeads hNorm hComparison declarations parent evidence
      na sa sb A B nb sa' sb' A' B' shape own_shape annots sortsA wsA wsA' sortsB wsB'
      value nonproof shortcut represented earlier_heads earlier_values).
+
 Qed.
 End TemplateConversionTwoContextsFunctionReduction.
 

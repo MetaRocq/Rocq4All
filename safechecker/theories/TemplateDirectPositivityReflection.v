@@ -116,7 +116,7 @@ Proof.
     + exact (positivity_spine_argument _ _ _ _ _ _ typed selected).1.
   - destruct t as [n|name|e args|s|na sa sb A B|na sa sb A B b|na sb b A body B|
       na sa sb A B f a|kn inst|ind inst args|ind k inst args|ci p c brs|
-      pr inst pars s c|ds idx|ds idx|prim].
+      pr inst pars s c|ds idx|ds idx|prim | ].
     all: try (cbn [trans direct_positivity_reduct] in reduces; discriminate).
     + apply sq. eexists. apply pos_zeta.
     + rw fix_spine_app in fixhead.
