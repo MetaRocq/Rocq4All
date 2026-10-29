@@ -381,7 +381,7 @@ let verify_summary_line oc results =
              | Some i -> Stdlib.String.sub v 0 i | None -> v)) results))
   end
 
-let run ?(verify_only = false) tgc sprop timeout s =
+let run ?(verify_only = false) ?(probe_conv = false) tgc sprop timeout s =
   quiet := verify_only;
   (* No compaction: [share] keys canonical blocks by address. *)
   Stdlib.Gc.set { (Stdlib.Gc.get ()) with Stdlib.Gc.max_overhead = 1_000_000 };
@@ -423,6 +423,17 @@ let run ?(verify_only = false) tgc sprop timeout s =
           Stdlib.Hashtbl.replace cfailed name name)
     kdecls;
   let t3 = Unix.gettimeofday () in
+  if probe_conv then begin
+    (* [--probe-conv]: the S8b probes over the checked declarations. *)
+    let rec go i =
+      match timed timeout (fun () -> Driver.survey_probe_line univs retro !checked (Shell.nat_of_int i)) with
+      | Ok None, _ -> ()
+      | Ok (Some l), ms -> Stdlib.Printf.printf "%s\t%d ms\n%!" (str l) ms; go (i + 1)
+      | Error e, ms -> let v, r = of_exn e in
+        Stdlib.Printf.printf "probe %d\t%s\t%s\t%d ms\n%!" i v r ms; go (i + 1) in
+    go 0;
+    exit 0
+  end;
   let results = verify_ops timeout univs retro kdecls !checked in
   if verify_only then begin
     Stdlib.List.iter (fun (role, name, v, ms) ->

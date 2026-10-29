@@ -609,3 +609,44 @@ on the accepted declarations and only prints.
   eta that the plan worried about, and they already work.
 - `make -C pipeline test`: failures 0, streaming differential PASS.  No
   run_tests.sh case was added for --verify-ops (that file is not owned here).
+
+## S8b probes (EQUATIONS-7ops v1.0 §4 and v1.1 R1–R6, diagnostic, 2026-10-29/30)
+
+Code: `safechecker/theories/TemplateDirectNatProbes.v` (plain definitions,
+HOAS-style builders over de Bruijn levels, real CSLib constants at explicit
+instances).  Entry point `checker.exe --probe-conv [--timeout S] INPUT`
+(Driver `survey_probe_line`, survey.ml loop; one line per probe: label,
+yes/no/no-answer stage, node sizes of both sides, whnf heads, ms).  Input:
+`coord-notes/natlit-s8/cslib-natops.ndjson`.  Outputs:
+`coord-notes/natlit-s8b/probes-v3.txt` (final), v1/v2 superseded.
+Each probe decides typed sides with `infer_template_backend_conversion`
+(both sides inferred, types compared, then terms), the op's own hook removed.
+
+| probe | result |
+|---|---|
+| R1 universe instances (dite [1], fix/fix.go [1,1], casesOn [1,1,1], PSigma.mk [1,1], Eq [1], ite [1], Bool.rec [1], bne@1 []) | match the importer's |
+| R1+R5 `dite (0<0) (decLt 0 0) 1 0 ≡ 0`, `dite (0<S y) …≡ 1`, DI1, DI2 | yes |
+| v1.1 R1 dite on a literal / R6 `Decidable.rec` ι isTrue, isFalse, on `decLt 0 0` | yes |
+| R5 relevance: `Decidable.rec` body tCase `ci_relevance` | Relevant |
+| R3 / v1.1 R2 `PSigma.casesOn ⟨1,2⟩`, `⟨x,y⟩`, `PSigma.rec M f ⟨a,b⟩ ≡ f a b` | yes |
+| R2 / v1.1 R3 WG1 `fix.go (S k)` step (Nat.rec on S k) | yes |
+| R4 / v1.1 R4 ζ of the 5 lets of `bitwise._unary` | yes |
+| v1.1 R5 Bool.and η `bitwise Bool.and ≡ bitwise (λ a b. Bool.rec _ ff b a)` | yes |
+| BREC ff / tt ι | yes |
+
+Spot checks (sizes = every term node incl. binder types and motives):
+D2 yes 6/15 (31 ms); G1 v1.0 yes 9/46, v1.1 yes 9/163 (11 ms);
+GC1 v1.0 yes 4/286, v1.1 yes 4/555 (64 ms); B1 v1.0 yes 5/760,
+v1.1 yes 5/3329 (2.5 s); land/lor v1.1 yes 4/16; xor v1.1 yes 4/143.
+Negative controls decided `no`: G1 with else-branch 1; `gcd x y ≡ gcd y x`.
+
+- Against the doc: node sizes are well above v1.1's estimates (GC1 ≈190,
+  B1 ≈320, G1 ≈75); the δ-normal spelling repeats RECTY/motives in every
+  binder type.  B1 v1.1 is 4.4× its v1.0 spelling and costs 2.5 s.
+- A G1 "no answer" seen in earlier runs was a probe bug (`Nat.le` built as
+  a constant instead of the inductive), not the engine: with `Nat.le` as
+  `tInd`, every G1 variant is decided.  An undefined constant in a binder
+  type makes `split_compare` return None (TemplateConversionTwoContexts.v
+  `arguments`, the non-product head case), which the probe reports as
+  "no answer".
+- `make -C pipeline test`: failures 0, streaming differential PASS.

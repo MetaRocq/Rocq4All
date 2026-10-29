@@ -77,6 +77,8 @@ let usage () =
     \             disabled (TemplateDirectNatOps.v): a line per constant on\n\
     \             stdout (role, name, verified | unverified(reason) |\n\
     \             no-equations | declined(reason), ms), a count on stderr\n\
+    \  --probe-conv  diagnostic, no verdict (exit 0): as --verify-ops, then the\n\
+    \             natlit S8b conversion probes (TemplateDirectNatProbes.v)\n\
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
 
@@ -89,6 +91,7 @@ type options = {
   mutable back : string option;
   mutable survey : bool;
   mutable verify_ops : bool;
+  mutable probe_conv : bool;
   mutable timeout : float option;
   mutable natlit_stats : bool;
   mutable files : string list;
@@ -96,7 +99,7 @@ type options = {
 
 let parse_args () =
   let o = { prop = None; dialect = None; bisect = false; explain = false; reprint = false;
-            back = None; survey = false; verify_ops = false; timeout = None; natlit_stats = false; files = [] } in
+            back = None; survey = false; verify_ops = false; probe_conv = false; timeout = None; natlit_stats = false; files = [] } in
   let expect_back = ref false and expect_timeout = ref false in
   let set_prop b = if o.prop = None then o.prop <- Some b else usage () in
   let set_dialect d = if o.dialect = None then o.dialect <- Some d else usage () in
@@ -120,6 +123,7 @@ let parse_args () =
         | "--reprint" -> o.reprint <- true
         | "--survey" -> o.survey <- true
         | "--verify-ops" -> o.survey <- true; o.verify_ops <- true
+        | "--probe-conv" -> o.survey <- true; o.verify_ops <- true; o.probe_conv <- true
         | "--natlit-stats" -> o.natlit_stats <- true
         | "--timeout" -> if o.timeout = None then expect_timeout := true else usage ()
         | _ when Stdlib.String.length a > 1 && a.[0] = '-' -> usage ()
@@ -179,7 +183,7 @@ let run o input output =
                        not verified\n%!" (Shell.int_of_nat n)
      | _ -> ());
   if o.survey then
-    Survey.run ~verify_only:o.verify_ops Driver.executable_template_guard sprop
+    Survey.run ~verify_only:o.verify_ops ~probe_conv:o.probe_conv Driver.executable_template_guard sprop
       (Stdlib.Option.value ~default:30. o.timeout) s;
   let gc = Driver.executable_guard
   and tgc = Driver.executable_template_guard in
