@@ -183,8 +183,9 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
 #### Deviations
 - The op hook is unguarded. Lean's `reduce_nat` only fires when `!has_fvar e`; here open literal
   arguments also compute. This is sound, because a literal has no free variables after whnf.
-- Over the cap the step declines (`nat_cap_declined None`, failing to the fallback). Lean declines too, by
-  returning none and then unfolding. Rocq's kernel has no cap. This is the plan's V-decision.
+- Over the cap the step declines (`nat_cap_declined None`, failing to the fallback) instead of unfolding.
+  The review notes that Lean rejects here (its only bound is the `pow` exponent guard). Rocq's kernel has no cap.
+  This follows the plan's cap decision.
 - An `RBool` result without a registered Bool declines (None). Lean assumes `Bool` exists.
 - The arity is exactly two. An over-applied op (`[a;b;c]`) δ-unfolds rather than folding the prefix and
   reapplying; Lean's `reduce_bin_nat_op` also requires exactly two arguments.
