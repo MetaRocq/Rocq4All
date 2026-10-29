@@ -291,13 +291,15 @@ Definition lean_report (s : string) : option bool :=
     terminate gives no line.  This is not a verdict and has no theorem. *)
 From MetaRocq.Export Require LeanQuotient LeanAst LeanTranslateRun.
 From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectInductiveCheck.
+From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateEnvWalk.
+From MetaRocq.Common Require Import Universes.
 Module SurveyRetro := MetaRocq.Common.Environment.Retroknowledge.
 Section Survey.
 Context {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool)
   (survey_defined : forall A (p : partial A), defined p).
 Import LeanTranslate LeanAst LeanQuotient.
 
-Definition survey_prepare (s : string) : option (LeanTranslate.ires (list xdecl)) :=
+Definition survey_prepare (s : string) : option (ires (list xdecl)) :=
   LeanStream.parse_resolve_lean s.
 
 Definition survey_symbols (ds : list xdecl) : symbols := symbol_table ds.
@@ -321,27 +323,30 @@ Definition xdecl_names (d : xdecl) : list string :=
   | XDInd i => xi_name i :: map xk_name (xi_ctors i) ++ map xrec_name (xi_recs i)
   end.
 
-Fixpoint xexpr_refs (e : xexpr) : list lean_name :=
+(** The constants an expression mentions, with repetitions, by an
+    accumulator (the expressions are trees: shared subterms are visited
+    once per occurrence). *)
+Fixpoint xexpr_refs (e : xexpr) (acc : list lean_name) : list lean_name :=
   match e with
-  | XConst n _ => [n]
-  | XApp f a => xexpr_refs f ++ xexpr_refs a
-  | XLam _ a b | XPi _ a b => xexpr_refs a ++ xexpr_refs b
-  | XLet _ a v b => xexpr_refs a ++ xexpr_refs v ++ xexpr_refs b
-  | XProj tn _ s => tn :: xexpr_refs s
-  | _ => []
+  | XConst n _ => n :: acc
+  | XApp f a => xexpr_refs f (xexpr_refs a acc)
+  | XLam _ a b | XPi _ a b => xexpr_refs a (xexpr_refs b acc)
+  | XLet _ a v b => xexpr_refs a (xexpr_refs v (xexpr_refs b acc))
+  | XProj tn _ s => tn :: xexpr_refs s acc
+  | _ => acc
   end.
 
-Fixpoint xexpr_has_lit (e : xexpr) : string :=
+(** Whether an expression contains a natural number literal and whether
+    it contains a string literal. *)
+Fixpoint xexpr_lits (e : xexpr) (acc : bool * bool) : bool * bool :=
   match e with
-  | XNat _ => "nat"
-  | XStr _ => "str"
-  | XApp f a => let r := xexpr_has_lit f in if String.eqb r "" then xexpr_has_lit a else r
-  | XLam _ a b | XPi _ a b => let r := xexpr_has_lit a in if String.eqb r "" then xexpr_has_lit b else r
-  | XLet _ a v b =>
-    let r := xexpr_has_lit a in if negb (String.eqb r "") then r else
-    let r := xexpr_has_lit v in if negb (String.eqb r "") then r else xexpr_has_lit b
-  | XProj _ _ s => xexpr_has_lit s
-  | _ => ""
+  | XNat _ => (true, snd acc)
+  | XStr _ => (fst acc, true)
+  | XApp f a => xexpr_lits f (xexpr_lits a acc)
+  | XLam _ a b | XPi _ a b => xexpr_lits a (xexpr_lits b acc)
+  | XLet _ a v b => xexpr_lits a (xexpr_lits v (xexpr_lits b acc))
+  | XProj _ _ s => xexpr_lits s acc
+  | _ => acc
   end.
 
 Definition xdecl_exprs (d : xdecl) : list xexpr :=
@@ -353,11 +358,17 @@ Definition xdecl_exprs (d : xdecl) : list xexpr :=
   end.
 
 Definition xdecl_refs (d : xdecl) : list string :=
-  map show_name (flat_map xexpr_refs (xdecl_exprs d)).
+  map show_name (fold_right xexpr_refs [] (xdecl_exprs d)).
 
-(** Which literal kinds the declaration mentions directly: "nat", "str", both or none. *)
-Definition xdecl_lits (d : xdecl) : list string :=
-  map xexpr_has_lit (xdecl_exprs d).
+(** Which literal kinds the declaration mentions directly: "nat", "str",
+    "nat,str" or "". *)
+Definition xdecl_lits (d : xdecl) : string :=
+  match fold_right xexpr_lits (false, false) (xdecl_exprs d) with
+  | (true, true) => "nat,str"
+  | (true, false) => "nat"
+  | (false, true) => "str"
+  | (false, false) => ""
+  end.
 
 Definition survey_ires_msg {A} (r : ires A) : option (bool * string) :=
   match r with IOk _ => None | IReject m => Some (true, m) | IDecline m => Some (false, m) end.
@@ -368,18 +379,84 @@ Definition survey_check_one (univs : ContextSet.t) (retro : SurveyRetro.t)
   value (direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
     (direct_inductive sprop template_recursive_guard) univs retro decls kn raw) (survey_defined _ _).
 
-Definition context_refs (ctx : Ast.Env.context) : list kername :=
-  flat_map (fun d => LeanTranslateRun.term_refs (decl_type d) ++
-    match decl_body d with Some b => LeanTranslateRun.term_refs b | None => [] end) ctx.
+(** The references of [LeanTranslateRun.term_refs], with an accumulator:
+    [term_refs] appends, which is quadratic on the long [Nat.succ] chains
+    the importer makes of natural number literals (a literal 100000 took
+    longer than the survey's timeout). *)
+Fixpoint survey_term_refs (t : Ast.term) (acc : list kername) : list kername :=
+  match t with
+  | Ast.tConst k _ => k :: acc
+  | Ast.tInd i _ => inductive_mind i :: acc
+  | Ast.tConstruct i _ _ => inductive_mind i :: acc
+  | Ast.tApp f xs => survey_term_refs f (fold_right survey_term_refs acc xs)
+  | Ast.tProd _ a b | Ast.tLambda _ a b | Ast.tCast a _ b => survey_term_refs a (survey_term_refs b acc)
+  | Ast.tLetIn _ v a b => survey_term_refs v (survey_term_refs a (survey_term_refs b acc))
+  | Ast.tCase _ _ c brs => survey_term_refs c (fold_right (fun b acc => survey_term_refs (Ast.bbody b) acc) acc brs)
+  | Ast.tProj _ c => survey_term_refs c acc
+  | Ast.tFix mfix _ | Ast.tCoFix mfix _ =>
+    fold_right (fun d acc => survey_term_refs (TemplateBasicAst.dtype d) (survey_term_refs (TemplateBasicAst.dbody d) acc)) acc mfix
+  | _ => acc
+  end.
 
+Definition context_refs (ctx : Ast.Env.context) (acc : list kername) : list kername :=
+  fold_right (fun d acc => survey_term_refs (TemplateBasicAst.decl_type d)
+    match TemplateBasicAst.decl_body d with Some b => survey_term_refs b acc | None => acc end) acc ctx.
+
+(** The constants and inductive types a kernel declaration mentions, with
+    repetitions. *)
 Definition global_decl_refs (d : Ast.Env.global_decl) : list kername :=
   match d with
-  | Ast.Env.ConstantDecl c => LeanTranslateRun.term_refs (Ast.Env.cst_type c) ++
-      match Ast.Env.cst_body c with Some b => LeanTranslateRun.term_refs b | None => [] end
-  | Ast.Env.InductiveDecl m => context_refs (Ast.Env.ind_params m) ++
-      flat_map (fun b => LeanTranslateRun.term_refs (Ast.Env.ind_type b) ++
-        flat_map (fun c => LeanTranslateRun.term_refs (Ast.Env.cstr_type c)) (Ast.Env.ind_ctors b))
-        (Ast.Env.ind_bodies m)
+  | Ast.Env.ConstantDecl c => survey_term_refs (Ast.Env.cst_type c)
+      match Ast.Env.cst_body c with Some b => survey_term_refs b [] | None => [] end
+  | Ast.Env.InductiveDecl m => context_refs (Ast.Env.ind_params m)
+      (fold_right (fun b acc => survey_term_refs (Ast.Env.ind_type b)
+        (fold_right (fun c acc => survey_term_refs (Ast.Env.cstr_type c) acc) acc (Ast.Env.ind_ctors b)))
+        [] (Ast.Env.ind_bodies m))
   end.
+
+(** The kind of a top-level Lean declaration, for the survey's table. *)
+Definition xdecl_kind (d : xdecl) : string :=
+  match d with
+  | XDConst c => if xc_theorem c then "thm" else
+      match xc_body c with Some _ => "def" | None => "axiom" end
+  | XDInd _ => "ind"
+  | XDQuot _ => "quot"
+  end.
+
+(** The kernel declarations of an import state (newest first) and the
+    universes and retroknowledge of its environment. *)
+Definition survey_decls (st : istate) : Ast.Env.global_declarations := st_decls st.
+Definition survey_univs (st : istate) : ContextSet.t := Ast.Env.universes (survey_env st).
+Definition survey_retro (st : istate) : SurveyRetro.t := Ast.Env.retroknowledge (survey_env st).
+
+Definition global_decl_kind (d : Ast.Env.global_decl) : string :=
+  match d with
+  | Ast.Env.ConstantDecl c => match Ast.Env.cst_body c with Some _ => "const" | None => "const-ax" end
+  | Ast.Env.InductiveDecl _ => "ind"
+  end.
+
+(** The checker gives no message when it refuses a declaration.  The
+    survey's reason is the first of the tests of [direct_global_declaration]
+    that fails, recomputed (freshness, the universe declaration), and
+    otherwise which kind of declaration the checker refused: coarse, but
+    a function of the input alone. *)
+Definition survey_check_reason (univs : ContextSet.t) (retro : SurveyRetro.t)
+    (decls : Ast.Env.global_declarations) (kn : kername) (raw : Ast.Env.global_decl) : string :=
+  if negb (direct_freshb kn decls) then "check: name not fresh"
+  else if TemplateEnvUniverses.on_udecl_dec univs (TemplateEnvWalk.raw_universes_decl raw) then
+    match raw with
+    | Ast.Env.ConstantDecl c =>
+      match direct_registered_tags retro kn with
+      | [] =>
+        match Ast.Env.cst_quot c, Ast.Env.cst_body c with
+        | Some _, _ => "check: quotient declaration"
+        | None, Some _ => "check: constant with body"
+        | None, None => "check: constant without body"
+        end
+      | _ => "check: primitive shape"
+      end
+    | Ast.Env.InductiveDecl _ => "check: inductive declaration"
+    end
+  else "check: universe declaration".
 
 End Survey.
