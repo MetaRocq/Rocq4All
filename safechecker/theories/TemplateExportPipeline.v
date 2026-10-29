@@ -40,15 +40,27 @@
       with (R1) and the printed output only.  [unified_roundtrip_rocq] and
       [unified_roundtrip_lean] are its instances, clause for clause;
       [unified_roundtrip_rocq] adds the extras of [rocq4all]
-      (DialectSpec, header). *)
+      (DialectSpec, header);
+    - [unified_main_with engine] runs the checker with the conversion
+      engine [engine] ([TemplateDirectConversionModel.conversion_engine]:
+      a conversion model and its contract, a proposition erased by
+      extraction) under the certificate
+      [direct_kernel_environment_certificate_with engine sprop], which also
+      carries the engine's assumptions of every well-formed environment;
+      [unified_main] is [unified_main_with old_engine] by definition (and
+      the certificate [old_engine]'s, whose assumptions are [True]), and
+      [unified_main_with_sound], [unified_main_with_accepted],
+      [unified_roundtrip_with], [unified_roundtrip_with_rocq] and
+      [unified_roundtrip_with_lean] are the statements above for every
+      engine. *)
 
 From Partial Require Import Util Partial.
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment
-  TemplateExportSupport TemplateKernelView TemplateKernelViewErase TemplateRocqRoundtrip TemplateLeanRoundtrip.
+From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectConversionModel
+  TemplateDirectKernelEnvironment TemplateExportSupport TemplateKernelView TemplateKernelViewErase TemplateRocqRoundtrip TemplateLeanRoundtrip.
 From MetaRocq.Template Require Ast.
 From MetaRocq.Export Require ExportJsonEnv LeanFormat LeanQuotient LeanTranslate LeanNorm LeanBack ImportUnified
   TemplateContract TemplateErase DialectSpec LeanEquiv LeanBackSpec LeanAdmissible.
@@ -97,12 +109,13 @@ Definition export_checked (s : string) (Σt : Ast.Env.global_env) : checker_outc
   | None => CheckRejected
   end.
 
-Definition outcome_of_import {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool)
-    (certificate : direct_kernel_environment_certificate sprop)
+Definition outcome_of_import_with {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    (engine : conversion_engine) (sprop : bool)
+    (certificate : direct_kernel_environment_certificate_with engine sprop)
     (s : string) (r : import_result) : checker_outcome :=
   match r with
   | ImportOk raw =>
-    match check_template_kernel_environment sprop raw certificate with
+    match check_template_kernel_environment_with engine sprop raw certificate with
     | Some Σt => export_checked s Σt
     | None => CheckRejected
     end
@@ -111,12 +124,26 @@ Definition outcome_of_import {gc : GuardChecker} {tgc : TemplateGuardChecker} (s
   | ImportRejected m => CheckImportRejected m
   end.
 
+Definition outcome_of_import {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool)
+    (certificate : direct_kernel_environment_certificate sprop)
+    (s : string) (r : import_result) : checker_outcome :=
+  outcome_of_import_with old_engine sprop certificate s r.
+
+(** The pipeline running the conversion engine [engine].  [certificate]
+    and [h] are propositions, erased by extraction, and so is the contract
+    of [engine]. *)
+Definition unified_main_with {gc : GuardChecker} {tgc : TemplateGuardChecker}
+    (engine : conversion_engine) (sprop : bool)
+    (certificate : direct_kernel_environment_certificate_with engine sprop) (s : string)
+    (h : defined (import_env s)) : checker_outcome :=
+  outcome_of_import_with engine sprop certificate s (value (import_env s) h).
+
 (** The extracted entry.  [certificate] and [h] are propositions, erased
     by extraction; the shell passes the guard checkers and [sprop]. *)
 Definition unified_main {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool)
     (certificate : direct_kernel_environment_certificate sprop) (s : string)
     (h : defined (import_env s)) : checker_outcome :=
-  outcome_of_import sprop certificate s (value (import_env s) h).
+  unified_main_with old_engine sprop certificate s h.
 
 (** ** What acceptance means
 
@@ -185,15 +212,21 @@ Qed.
     ([parse_env_exportable]) and so is its view
     ([rocq_checked_exportable]); in the Lean dialect, the import registers
     no primitive type ([lean_checked_exportable]). *)
+Lemma checked_import_exportable_with {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s raw Σt :
+  import_env s ↦ ImportOk raw ->
+  check_template_kernel_environment_with engine sprop raw certificate = Some Σt ->
+  exportable_env Σt = true.
+Proof.
+  intros himp hcheck. destruct (import_env_ok_inv s raw himp) as [hp|[f [_ himp']]].
+  - exact (rocq_checked_exportable_with engine sprop raw certificate Σt (ExportJsonEnv.parse_env_exportable s raw hp) hcheck).
+  - exact (lean_checked_exportable_with engine sprop f raw certificate Σt himp' hcheck).
+Qed.
+
 Lemma checked_import_exportable {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s raw Σt :
   import_env s ↦ ImportOk raw ->
   check_template_kernel_environment sprop raw certificate = Some Σt ->
   exportable_env Σt = true.
-Proof.
-  intros himp hcheck. destruct (import_env_ok_inv s raw himp) as [hp|[f [_ himp']]].
-  - exact (rocq_checked_exportable sprop raw certificate Σt (ExportJsonEnv.parse_env_exportable s raw hp) hcheck).
-  - exact (lean_checked_exportable sprop f raw certificate Σt himp' hcheck).
-Qed.
+Proof. exact (checked_import_exportable_with old_engine sprop certificate s raw Σt). Qed.
 
 (** ** Soundness
 
@@ -203,52 +236,75 @@ Qed.
 Lemma import_value {s} (h : defined (import_env s)) : import_env s ↦ value (import_env s) h.
 Proof. now apply (hasdef_equiv _ _ h). Qed.
 
+Theorem unified_main_with_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h out :
+  unified_main_with engine sprop certificate s h = CheckAccepted out ->
+  exists raw Σt,
+    import_env s ↦ ImportOk raw /\
+    check_template_kernel_environment_with engine sprop raw certificate = Some Σt /\
+    exported_check s Σt out.
+Proof.
+  unfold unified_main_with, outcome_of_import_with.
+  pose proof (import_value h) as himp.
+  destruct (value (import_env s) h) as [raw| | |]; try discriminate.
+  destruct check_template_kernel_environment_with as [Σt|] eqn:hcheck; [|discriminate].
+  intros acc. exists raw, Σt. split; [exact himp|]. split; [exact hcheck|].
+  exact (export_checked_accepted_inv s Σt out (checked_import_exportable_with engine sprop certificate s raw Σt himp hcheck)
+    (check_template_kernel_environment_with_sound engine sprop raw certificate Σt hcheck) acc).
+Qed.
+
 Theorem unified_main_sound {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h out :
   unified_main sprop certificate s h = CheckAccepted out ->
   exists raw Σt,
     import_env s ↦ ImportOk raw /\
     check_template_kernel_environment sprop raw certificate = Some Σt /\
     exported_check s Σt out.
-Proof.
-  unfold unified_main, outcome_of_import.
-  pose proof (import_value h) as himp.
-  destruct (value (import_env s) h) as [raw| | |]; try discriminate.
-  destruct check_template_kernel_environment as [Σt|] eqn:hcheck; [|discriminate].
-  intros acc. exists raw, Σt. split; [exact himp|]. split; [exact hcheck|].
-  exact (export_checked_accepted_inv s Σt out (checked_import_exportable sprop certificate s raw Σt himp hcheck)
-    (check_template_kernel_environment_sound sprop raw certificate Σt hcheck) acc).
-Qed.
+Proof. exact (unified_main_with_sound old_engine sprop certificate s h out). Qed.
 
 (** Acceptance depends on the checker alone: an input that imports to an
     environment the checker accepts is accepted, in either dialect,
     admissible or not. *)
-Theorem unified_main_accepted {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h raw Σt :
+Theorem unified_main_with_accepted {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h raw Σt :
   import_env s ↦ ImportOk raw ->
-  check_template_kernel_environment sprop raw certificate = Some Σt ->
-  unified_main sprop certificate s h = CheckAccepted (print_env Σt).
+  check_template_kernel_environment_with engine sprop raw certificate = Some Σt ->
+  unified_main_with engine sprop certificate s h = CheckAccepted (print_env Σt).
 Proof.
-  intros himp hcheck. unfold unified_main, outcome_of_import.
+  intros himp hcheck. unfold unified_main_with, outcome_of_import_with.
   rw (proj1 (hasdef_equiv _ _ h) himp). rw hcheck.
   destruct (import_env_ok_dialect s raw himp) as [d hd].
   unfold export_checked. now rw hd.
 Qed.
 
+Theorem unified_main_accepted {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h raw Σt :
+  import_env s ↦ ImportOk raw ->
+  check_template_kernel_environment sprop raw certificate = Some Σt ->
+  unified_main sprop certificate s h = CheckAccepted (print_env Σt).
+Proof. exact (unified_main_with_accepted old_engine sprop certificate s h raw Σt). Qed.
+
+Lemma unified_main_with_parse_error {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h :
+  unified_main_with engine sprop certificate s h = CheckParseError <-> import_env s ↦ ImportParseError.
+Proof.
+  unfold unified_main_with, outcome_of_import_with. rw (hasdef_equiv _ ImportParseError h).
+  destruct (value (import_env s) h) as [raw| | |]; split; try easy.
+  destruct check_template_kernel_environment_with as [Σt|]; [|discriminate].
+  now intros e%export_checked_not_parse_error.
+Qed.
+
 Lemma unified_main_parse_error {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h :
   unified_main sprop certificate s h = CheckParseError <-> import_env s ↦ ImportParseError.
+Proof. exact (unified_main_with_parse_error old_engine sprop certificate s h). Qed.
+
+Lemma unified_main_with_rocq {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s Σ h :
+  parse_env s = Some Σ ->
+  unified_main_with engine sprop certificate s h = outcome_of_import_with engine sprop certificate s (ImportOk Σ).
 Proof.
-  unfold unified_main, outcome_of_import. rw (hasdef_equiv _ ImportParseError h).
-  destruct (value (import_env s) h) as [raw| | |]; split; try easy.
-  destruct check_template_kernel_environment as [Σt|]; [|discriminate].
-  now intros e%export_checked_not_parse_error.
+  intros hp. unfold unified_main_with.
+  now rw (proj1 (hasdef_equiv _ _ h) (import_env_rocq s Σ hp)).
 Qed.
 
 Lemma unified_main_rocq {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s Σ h :
   parse_env s = Some Σ ->
   unified_main sprop certificate s h = outcome_of_import sprop certificate s (ImportOk Σ).
-Proof.
-  intros hp. unfold unified_main.
-  now rw (proj1 (hasdef_equiv _ _ h) (import_env_rocq s Σ hp)).
-Qed.
+Proof. exact (unified_main_with_rocq old_engine sprop certificate s Σ h). Qed.
 
 (** ** The round trip
 
@@ -291,6 +347,64 @@ Definition decls_cover_d (d : dialect) : F (spec_of d) -> Ast.Env.global_env -> 
     is [equiv_d] to its normal form, the read-back; (R3) the declarations
     of [f] are in [Σt] ([decls_in_d]), and [Σt] has no others
     ([decls_cover_d]). *)
+Theorem unified_roundtrip_with {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h out :
+  unified_main_with engine sprop certificate s h = CheckAccepted out ->
+  exists d (f : F (spec_of d)) raw Σt,
+    detect_dialect s = Some d /\ parse_d (spec_of d) s = Some f /\
+    import_env s ↦ ImportOk raw /\
+    check_template_kernel_environment_with engine sprop raw certificate = Some Σt /\
+    kernel_checked Σt /\
+    Σt = kernel_env_view raw /\
+    out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ reprint out = Some out /\
+    (admitted d f = true ->
+      back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
+      (forall Σ', back_d (spec_of d) f Σ' = Some (norm_d (spec_of d) f) -> back_equiv_d (spec_of d) Σt Σ') /\
+      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\
+      decls_in_d d f Σt /\
+      decls_cover_d d f Σt).
+Proof.
+  intros e. destruct (unified_main_with_sound engine sprop certificate s h out e)
+    as [raw [Σt [himp [hcheck [pc _]]]]].
+  pose proof pc as (hk & _ & hout & hpo & _ & _ & _ & hre).
+  destruct (check_template_kernel_environment_with_view engine sprop raw certificate Σt hcheck) as [hview _].
+  destruct (import_env_ok_dialect s raw himp) as [d hd].
+  assert (round : forall f : F (spec_of d), parse_d (spec_of d) s = Some f -> admitted d f = true ->
+      back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
+      (forall Σ', back_d (spec_of d) f Σ' = Some (norm_d (spec_of d) f) -> back_equiv_d (spec_of d) Σt Σ') /\
+      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\
+      decls_in_d d f Σt /\
+      decls_cover_d d f Σt).
+  { intros f hp adm. pose proof (parse_wf_d (spec_of d) s f hp) as hwf.
+    assert (hb : back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
+      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\ decls_in_d d f Σt /\ decls_cover_d d f Σt).
+    { destruct d; cbn in f, hp, adm, hwf |- *.
+      - destruct (import_env_ok_inv s raw himp) as [hp'|[f' [hl _]]].
+        2: { rw (detect_lean s f' hl) in hd. discriminate. }
+        rw hp in hp'. injection hp' as <-.
+        split; [exact (rocq_roundtrip_proved_with engine sprop f certificate Σt hwf adm hcheck)|].
+        split; [apply norm_template_erased; [exact hwf|now apply norm_template_exportable|]|].
+        { symmetry. now apply norm_template_idem. }
+        split; [exact (rocq_decls_in_with engine sprop f certificate Σt hwf adm hcheck)|].
+        exact (rocq_decls_cover_with engine sprop f certificate Σt hcheck).
+      - destruct (import_env_ok_inv s raw himp) as [hp'|[f' [hl himp']]].
+        { rw (detect_rocq s raw hp') in hd. discriminate. }
+        rw hp in hl. injection hl as <-.
+        pose proof (lean_roundtrip_proved_with engine sprop f raw certificate Σt adm himp' hcheck) as hb.
+        split; [exact hb|]. split; [exact (lean_back_equiv_input f Σt hb)|].
+        split; [exact (lean_decls_in f Σt hwf hb)|exact (lean_decls_cover f Σt hwf hb)]. }
+    destruct hb as (hb & heq & hin & hcov).
+    split; [exact hb|]. split; [|split; [exact heq|split; [exact hin|exact hcov]]].
+    intros Σ' hb'. exact (DialectSpec.back_inj_d (spec_of d) f Σt Σ' _ hb hb'). }
+  assert (hpf : exists f : F (spec_of d), parse_d (spec_of d) s = Some f).
+  { destruct (import_env_ok_inv s raw himp) as [hp|[f [hp _]]]; destruct d.
+    - now exists raw.
+    - rw (detect_rocq s raw hp) in hd. discriminate.
+    - rw (detect_lean s f hp) in hd. discriminate.
+    - now exists f. }
+  destruct hpf as [f hp].
+  exists d, f, raw, Σt. do 9 (split; [assumption|]). exact (round f hp).
+Qed.
+
 Theorem unified_roundtrip {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h out :
   unified_main sprop certificate s h = CheckAccepted out ->
   exists d (f : F (spec_of d)) raw Σt,
@@ -306,48 +420,7 @@ Theorem unified_roundtrip {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop
       equiv_d (spec_of d) f (norm_d (spec_of d) f) /\
       decls_in_d d f Σt /\
       decls_cover_d d f Σt).
-Proof.
-  intros e. destruct (unified_main_sound sprop certificate s h out e)
-    as [raw [Σt [himp [hcheck [pc _]]]]].
-  pose proof pc as (hk & _ & hout & hpo & _ & _ & _ & hre).
-  destruct (check_template_kernel_environment_view sprop raw certificate Σt hcheck) as [hview _].
-  destruct (import_env_ok_dialect s raw himp) as [d hd].
-  assert (round : forall f : F (spec_of d), parse_d (spec_of d) s = Some f -> admitted d f = true ->
-      back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
-      (forall Σ', back_d (spec_of d) f Σ' = Some (norm_d (spec_of d) f) -> back_equiv_d (spec_of d) Σt Σ') /\
-      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\
-      decls_in_d d f Σt /\
-      decls_cover_d d f Σt).
-  { intros f hp adm. pose proof (parse_wf_d (spec_of d) s f hp) as hwf.
-    assert (hb : back_d (spec_of d) f Σt = Some (norm_d (spec_of d) f) /\
-      equiv_d (spec_of d) f (norm_d (spec_of d) f) /\ decls_in_d d f Σt /\ decls_cover_d d f Σt).
-    { destruct d; cbn in f, hp, adm, hwf |- *.
-      - destruct (import_env_ok_inv s raw himp) as [hp'|[f' [hl _]]].
-        2: { rw (detect_lean s f' hl) in hd. discriminate. }
-        rw hp in hp'. injection hp' as <-.
-        split; [exact (rocq_roundtrip_proved sprop f certificate Σt hwf adm hcheck)|].
-        split; [apply norm_template_erased; [exact hwf|now apply norm_template_exportable|]|].
-        { symmetry. now apply norm_template_idem. }
-        split; [exact (rocq_decls_in sprop f certificate Σt hwf adm hcheck)|].
-        exact (rocq_decls_cover sprop f certificate Σt hcheck).
-      - destruct (import_env_ok_inv s raw himp) as [hp'|[f' [hl himp']]].
-        { rw (detect_rocq s raw hp') in hd. discriminate. }
-        rw hp in hl. injection hl as <-.
-        pose proof (lean_roundtrip_proved sprop f raw certificate Σt adm himp' hcheck) as hb.
-        split; [exact hb|]. split; [exact (lean_back_equiv_input f Σt hb)|].
-        split; [exact (lean_decls_in f Σt hwf hb)|exact (lean_decls_cover f Σt hwf hb)]. }
-    destruct hb as (hb & heq & hin & hcov).
-    split; [exact hb|]. split; [|split; [exact heq|split; [exact hin|exact hcov]]].
-    intros Σ' hb'. exact (DialectSpec.back_inj_d (spec_of d) f Σt Σ' _ hb hb'). }
-  assert (hpf : exists f : F (spec_of d), parse_d (spec_of d) s = Some f).
-  { destruct (import_env_ok_inv s raw himp) as [hp|[f [hp _]]]; destruct d.
-    - now exists raw.
-    - rw (detect_rocq s raw hp) in hd. discriminate.
-    - rw (detect_lean s f hp) in hd. discriminate.
-    - now exists f. }
-  destruct hpf as [f hp].
-  exists d, f, raw, Σt. do 9 (split; [assumption|]). exact (round f hp).
-Qed.
+Proof. exact (unified_roundtrip_with old_engine sprop certificate s h out). Qed.
 
 (** The two instances of [unified_roundtrip], clause for clause.  After
     the run ([parse], import, check, (R1), the printed output) comes the
@@ -372,6 +445,40 @@ Qed.
     ([rocq_decl_verbatim]).  (R4) and (R3) cover hold without the
     admissibility hypothesis ([norm_template_erased],
     [rocq_decls_cover]). *)
+Corollary unified_roundtrip_with_rocq {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h out :
+  detect_dialect s = Some DRocq ->
+  unified_main_with engine sprop certificate s h = CheckAccepted out ->
+  exists f Σt,
+    parse_env s = Some f /\ import_env s ↦ ImportOk f /\
+    check_template_kernel_environment_with engine sprop f certificate = Some Σt /\
+    kernel_checked Σt /\
+    Σt = kernel_env_view f /\
+    out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ reprint out = Some out /\
+    (rocq_admissible f = true ->
+      back_rocq f Σt = Some (norm_template f) /\
+      (forall Σ', back_rocq f Σ' = Some (norm_template f) -> env_erased Σt Σ') /\
+      env_erased f (norm_template f) /\
+      (forall kd, In kd f.(Ast.Env.declarations) -> rocq_decl_in Σt kd) /\
+      (forall k d, In (k, d) Σt.(Ast.Env.declarations) -> rocq_entry f k d)) /\
+    (* extras *)
+    (rocq_admissible f = true -> env_erased f Σt) /\
+    env_erased (kernel_name_env f) (kernel_name_env Σt) /\
+    (types_plain f = true -> rocq_admissible f = true /\
+      forall kd, In kd f.(Ast.Env.declarations) -> rocq_decl_verbatim Σt kd).
+Proof.
+  intros hd e. destruct (unified_roundtrip_with engine sprop certificate s h out e)
+    as (d & f & raw & Σt & hd' & hp & himp & hcheck & hk & hview & hout & hpo & hre & hround).
+  rw hd in hd'. injection hd' as <-. cbn in f, hp, hround.
+  pose proof (hasdef_fun _ _ _ himp (import_env_rocq s f hp)) as e'. injection e' as ->.
+  pose proof (parse_env_exportable s f hp) as hf.
+  exists f, Σt.
+  do 8 (split; [assumption|]). split; [exact hround|].
+  split; [intros adm; exact (rocq_erased_with engine sprop f certificate Σt hf adm hcheck)|].
+  split; [exact (rocq_named_erased_with engine sprop f certificate Σt hf hcheck)|].
+  intros plain. split; [exact (rocq_types_admissible f plain)|].
+  exact (rocq_decls_verbatim_with engine sprop f certificate Σt plain hcheck).
+Qed.
+
 Corollary unified_roundtrip_rocq {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h out :
   detect_dialect s = Some DRocq ->
   unified_main sprop certificate s h = CheckAccepted out ->
@@ -392,19 +499,7 @@ Corollary unified_roundtrip_rocq {gc : GuardChecker} {tgc : TemplateGuardChecker
     env_erased (kernel_name_env f) (kernel_name_env Σt) /\
     (types_plain f = true -> rocq_admissible f = true /\
       forall kd, In kd f.(Ast.Env.declarations) -> rocq_decl_verbatim Σt kd).
-Proof.
-  intros hd e. destruct (unified_roundtrip sprop certificate s h out e)
-    as (d & f & raw & Σt & hd' & hp & himp & hcheck & hk & hview & hout & hpo & hre & hround).
-  rw hd in hd'. injection hd' as <-. cbn in f, hp, hround.
-  pose proof (hasdef_fun _ _ _ himp (import_env_rocq s f hp)) as e'. injection e' as ->.
-  pose proof (parse_env_exportable s f hp) as hf.
-  exists f, Σt.
-  do 8 (split; [assumption|]). split; [exact hround|].
-  split; [intros adm; exact (rocq_erased sprop f certificate Σt hf adm hcheck)|].
-  split; [exact (rocq_named_erased sprop f certificate Σt hf hcheck)|].
-  intros plain. split; [exact (rocq_types_admissible f plain)|].
-  exact (rocq_decls_verbatim sprop f certificate Σt plain hcheck).
-Qed.
+Proof. exact (unified_roundtrip_with_rocq old_engine sprop certificate s h out). Qed.
 
 (** The Lean instance.  An accepted Lean export [f] is translated to an
     environment [raw] the checker accepts, and the checker returns
@@ -427,6 +522,30 @@ Qed.
     primitive or a certificate ([lean_entry]).  No extras: a Lean export
     is not an environment, so there is no counterpart of the [rocq4all]
     extras, which relate the input and [Σt] directly. *)
+Corollary unified_roundtrip_with_lean {gc : GuardChecker} {tgc : TemplateGuardChecker} engine sprop certificate s h out :
+  detect_dialect s = Some DLean ->
+  unified_main_with engine sprop certificate s h = CheckAccepted out ->
+  exists f raw Σt,
+    parse_lean s = Some f /\ import_lean f ↦ ImportOk raw /\
+    check_template_kernel_environment_with engine sprop raw certificate = Some Σt /\
+    kernel_checked Σt /\
+    Σt = kernel_env_view raw /\
+    out = print_env Σt /\ parse_env out = Some (canon_env Σt) /\ reprint out = Some out /\
+    (lean_admissible f = true ->
+      back_lean f Σt = Some (norm_lean f) /\
+      (forall Σ', back_lean f Σ' = Some (norm_lean f) -> lean_back_equiv Σt Σ') /\
+      lean_equiv f (norm_lean f) /\
+      (forall x, In x (lean_norm_decls f) -> lean_decl_in Σt x) /\
+      (forall k d, In (k, d) (norm_template Σt).(Ast.Env.declarations) -> lean_entry Σt f k d)).
+Proof.
+  intros hd e. destruct (unified_roundtrip_with engine sprop certificate s h out e)
+    as (d & f & raw & Σt & hd' & hp & himp & hcheck & hk & hview & hout & hpo & hre & hround).
+  rw hd in hd'. injection hd' as <-. cbn in f, hp, hround.
+  rw (import_env_lean_eq s f hp) in himp.
+  exists f, raw, Σt.
+  do 8 (split; [assumption|]). exact hround.
+Qed.
+
 Corollary unified_roundtrip_lean {gc : GuardChecker} {tgc : TemplateGuardChecker} sprop certificate s h out :
   detect_dialect s = Some DLean ->
   unified_main sprop certificate s h = CheckAccepted out ->
@@ -442,11 +561,4 @@ Corollary unified_roundtrip_lean {gc : GuardChecker} {tgc : TemplateGuardChecker
       lean_equiv f (norm_lean f) /\
       (forall x, In x (lean_norm_decls f) -> lean_decl_in Σt x) /\
       (forall k d, In (k, d) (norm_template Σt).(Ast.Env.declarations) -> lean_entry Σt f k d)).
-Proof.
-  intros hd e. destruct (unified_roundtrip sprop certificate s h out e)
-    as (d & f & raw & Σt & hd' & hp & himp & hcheck & hk & hview & hout & hpo & hre & hround).
-  rw hd in hd'. injection hd' as <-. cbn in f, hp, hround.
-  rw (import_env_lean_eq s f hp) in himp.
-  exists f, raw, Σt.
-  do 8 (split; [assumption|]). exact hround.
-Qed.
+Proof. exact (unified_roundtrip_with_lean old_engine sprop certificate s h out). Qed.

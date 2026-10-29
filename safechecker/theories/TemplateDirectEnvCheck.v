@@ -200,8 +200,12 @@ Proof.
     cbn -[eqb]; rw relevant !eqb_refl; reflexivity.
 Qed.
 
+(** The conversion model of the checker, for every completed prefix. *)
+Definition direct_conversion_models :=
+  forall declarations universes, direct_conversion_model declarations universes.
+
 Section Algorithm.
-Context (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+Context (model : direct_conversion_models) (sprop : bool) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t).
 
 Definition direct_prefix (decls : Ast.Env.global_declarations) : Ast.Env.global_env :=
@@ -223,6 +227,7 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
             let prepared := prepare_universes constraints in
             let valid_instance := direct_prepared_instanceb levels prepared in
             direct_bind (direct_constant_declaration decls (template_prepared_universes prepared retro (template_quot_names_of decls))
+              (backend := model decls (template_prepared_universes prepared retro (template_quot_names_of decls)))
               (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view decls valid_instance c))))
           | tags =>
@@ -316,15 +321,15 @@ Proof.
 Qed.
 
 Section Correctness.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
-  (resources : direct_environment_resources guard check_ind)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (engine : conversion_engine) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+  (resources : direct_environment_resources guard check_ind) (assumed : engine_resources engine)
   (univs : ContextSet.t) (retro : MetaRocq.Common.Environment.Retroknowledge.t) (hunivs : on_global_univs univs).
 
 Lemma direct_global_declaration_correct ds decls
     (wfds : on_global_decls (lift_typing typing) univs retro ds)
     (translated : trans_global_decls ds = Some decls)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) kn raw :
-  exists result, direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ result /\
+  exists result, direct_global_declaration (engine_model engine) use_sprop guard check_ind univs retro decls kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ d,
@@ -372,7 +377,7 @@ Proof.
            exact (invs _ (shape _ hc)). }
     destruct (direct_constant_declaration_correct wfΣ hInj hNorm hComparison
       (completed_direct_environment_contract wfΣ decls translated)
-      (completed_direct_conversion_contract wfΣ hInj hHeads hNorm hComparison decls translated)
+      (engine_contract engine wfΣ retroI hInj hNorm hComparison (assumed _ wfΣ) decls translated)
       (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
       (direct_sortb_spec Σ) (direct_instanceb_spec _ _) _ guarded kn rawc)
       as [[s|] [computed sound]].
@@ -407,7 +412,7 @@ Proof.
 Qed.
 
 Theorem direct_global_declarations_correct raws :
-  exists result, direct_global_declarations use_sprop guard check_ind univs retro raws ↦ result /\
+  exists result, direct_global_declarations (engine_model engine) use_sprop guard check_ind univs retro raws ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ ds,
@@ -438,17 +443,17 @@ Proof.
 Qed.
 End Correctness.
 
-Definition direct_global_environment sprop guard check_ind (raw : Ast.Env.global_env) :
+Definition direct_global_environment model sprop guard check_ind (raw : Ast.Env.global_env) :
     partial (option Ast.Env.global_env) :=
   if on_global_univs_dec raw.(Ast.Env.universes) then
-    direct_bind (direct_global_declarations sprop guard check_ind raw.(Ast.Env.universes)
+    direct_bind (direct_global_declarations model sprop guard check_ind raw.(Ast.Env.universes)
       raw.(Ast.Env.retroknowledge) raw.(Ast.Env.declarations))
       (fun ds => p_ret (Some (direct_prefix raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) ds)))
   else p_ret None.
 
-Theorem direct_global_environment_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard check_ind
-    (resources : direct_environment_resources guard check_ind) raw :
-  exists result, direct_global_environment use_sprop guard check_ind raw ↦ result /\
+Theorem direct_global_environment_correct {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} engine guard check_ind
+    (resources : direct_environment_resources guard check_ind) (assumed : engine_resources engine) raw :
+  exists result, direct_global_environment (engine_model engine) use_sprop guard check_ind raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ Σ, wf Σ * (trans_global_env Σ = Some checked) *
@@ -458,7 +463,7 @@ Proof.
   unfold direct_global_environment.
   destruct (on_global_univs_dec raw.(Ast.Env.universes)) as [univs|invalid].
   2: { exists None. split; [apply hasdef_ret|exact I]. }
-  destruct (direct_global_declarations_correct guard check_ind resources raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations))
+  destruct (direct_global_declarations_correct engine guard check_ind resources assumed raw.(Ast.Env.universes) raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations))
     as [[ds|] [computed sound]].
   - eexists. split; [eapply direct_bind_some; [exact computed|apply hasdef_ret]|].
     destruct sound as [[decls [[[wfdecls translated] adapted] hretro]]]. apply sq.
@@ -470,33 +475,33 @@ Proof.
   - exists None. split; [now apply direct_bind_none|exact I].
 Qed.
 
-Inductive direct_environment_certificate {gc : GuardChecker} sprop guard check_ind : Prop :=
+Inductive direct_environment_certificate {gc : GuardChecker} (engine : conversion_engine) sprop guard check_ind : Prop :=
 | certify_direct_environment {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} :
-    sprop = use_sprop -> direct_environment_resources guard check_ind ->
-    direct_environment_certificate sprop guard check_ind.
+    sprop = use_sprop -> direct_environment_resources guard check_ind -> engine_resources engine ->
+    direct_environment_certificate engine sprop guard check_ind.
 
-Definition direct_global_environment_domain {gc : GuardChecker} sprop guard check_ind raw
-    (certificate : direct_environment_certificate sprop guard check_ind) :
-    defined (direct_global_environment sprop guard check_ind raw).
+Definition direct_global_environment_domain {gc : GuardChecker} engine sprop guard check_ind raw
+    (certificate : direct_environment_certificate engine sprop guard check_ind) :
+    defined (direct_global_environment (engine_model engine) sprop guard check_ind raw).
 Proof.
-  destruct certificate as [cf gcc -> resources].
-  destruct (direct_global_environment_correct guard check_ind resources raw) as [r [[domain computed] sound]].
+  destruct certificate as [cf gcc -> resources assumed].
+  destruct (direct_global_environment_correct engine guard check_ind resources assumed raw) as [r [[domain computed] sound]].
   exact domain.
 Qed.
 
-Definition check_template_direct_environment {gc : GuardChecker} sprop guard check_ind raw
-    (certificate : direct_environment_certificate sprop guard check_ind) : option Ast.Env.global_env :=
-  value (direct_global_environment sprop guard check_ind raw)
-    (direct_global_environment_domain sprop guard check_ind raw certificate).
+Definition check_template_direct_environment {gc : GuardChecker} engine sprop guard check_ind raw
+    (certificate : direct_environment_certificate engine sprop guard check_ind) : option Ast.Env.global_env :=
+  value (direct_global_environment (engine_model engine) sprop guard check_ind raw)
+    (direct_global_environment_domain engine sprop guard check_ind raw certificate).
 
-Theorem check_template_direct_environment_sound {gc : GuardChecker} sprop guard check_ind raw certificate checked :
-  check_template_direct_environment sprop guard check_ind raw certificate = Some checked ->
+Theorem check_template_direct_environment_sound {gc : GuardChecker} engine sprop guard check_ind raw certificate checked :
+  check_template_direct_environment engine sprop guard check_ind raw certificate = Some checked ->
   ∥ ∑ (cf : checker_flags) Σ, @wf _ cf gc Σ * (trans_global_env Σ = Some checked) *
     direct_environment_adaptation raw checked ∥.
 Proof.
   intro accepted. pose proof (computed := proj2 (hasdef_equiv _ _ _) accepted).
-  destruct certificate as [cf gcc -> resources].
-  destruct (direct_global_environment_correct guard check_ind resources raw) as [result [actual sound]].
+  destruct certificate as [cf gcc -> resources assumed].
+  destruct (direct_global_environment_correct engine guard check_ind resources assumed raw) as [result [actual sound]].
   pose proof (same := direct_hasdef_unique _ _ _ actual computed). subst result.
   destruct sound as [[Σ sound]]. apply sq. exists cf, Σ. exact (fst sound).
 Qed.
@@ -509,8 +514,8 @@ Definition direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} (c
     check_ind (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 
 Section Completeness.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
-  (resources : direct_environment_resources guard check_ind)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (engine : conversion_engine) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+  (resources : direct_environment_resources guard check_ind) (assumed : engine_resources engine)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
     direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
@@ -523,7 +528,7 @@ Lemma direct_global_constant_complete ds decls kn c
     (typed : on_global_decls_data (lift_typing typing) univs retro ds kn (ConstantDecl c))
     (hinv : forall tag, direct_primitive_constant retro tag = Some kn -> primitive_invariants tag c /\ c.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn
+  direct_global_declaration (engine_model engine) use_sprop guard check_ind univs retro decls kn
     (Ast.Env.ConstantDecl (trans_constant_body c)) ↦ Some (Ast.Env.ConstantDecl (trans_constant_body c)).
 Proof.
   destruct typed as [freshdata udecl udecl_valid typed].
@@ -543,8 +548,7 @@ Proof.
          apply (proj1 (direct_registered_tags_spec _ _ _)) in hin.
          exact (direct_primitive_shape_complete _ _ kn wfΣ hNorm hInj tag' (hinv tag' hin) typed). }
        rw shapes. apply hasdef_ret. }
-  pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose (settings := {| direct_complete_model := completed_direct_check_model wfΣ hInj hHeads hNorm hComparison decls translated;
+  pose (settings := {| direct_complete_model := engine_direct_check_model engine wfΣ hInj hNorm hComparison (assumed _ wfΣ) decls translated;
     direct_complete_sort := direct_sortb use_sprop (global_ext_levels Σ);
     direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
     direct_complete_sorts := direct_sortb_spec Σ;
@@ -573,7 +577,7 @@ Lemma direct_global_declaration_complete ds decls kn d raw
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hretro : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop guard check_ind univs retro decls kn raw ↦ Some raw.
+  direct_global_declaration (engine_model engine) use_sprop guard check_ind univs retro decls kn raw ↦ Some raw.
 Proof.
   destruct d as [c|m].
   - cbn in erased. injection erased as <-.
@@ -600,7 +604,7 @@ Theorem direct_global_declarations_complete ds decls
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
+  direct_global_declarations (engine_model engine) use_sprop guard check_ind univs retro decls ↦ Some decls.
 Proof.
   induction typed as [|ds kn d wfds ih data] in decls, translated, hretro |- *.
   - cbn in translated. injection translated as <-. apply hasdef_ret.
@@ -624,7 +628,7 @@ Theorem direct_constant_declarations_complete ds decls
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop guard check_ind univs retro decls ↦ Some decls.
+  direct_global_declarations (engine_model engine) use_sprop guard check_ind univs retro decls ↦ Some decls.
 Proof.
   induction typed as [|ds kn d wfds ih data] in decls, constants, translated, hretro |- *.
   - cbn in translated. injection translated as <-. apply hasdef_ret.
@@ -643,8 +647,8 @@ Qed.
 End Completeness.
 
 Section PublicCompleteness.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
-  (resources : direct_environment_resources guard check_ind)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (engine : conversion_engine) (guard : direct_environment_guard) (check_ind : direct_inductive_worker)
+  (resources : direct_environment_resources guard check_ind) (assumed : engine_resources engine)
   (guard_complete : forall (Σ : global_env_ext) decls, wf Σ ->
     trans_global_decls Σ.1.(declarations) = Some decls ->
     direct_recursive_guard_complete (Σ := Σ) (guard (direct_raw_ext Σ decls)))
@@ -653,7 +657,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Theorem direct_global_environment_complete Σ raw
     (typed : wf Σ) (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_global_environment use_sprop guard check_ind raw ↦ Some raw.
+  direct_global_environment (engine_model engine) use_sprop guard check_ind raw ↦ Some raw.
 Proof.
   unfold trans_global_env in translated.
   destruct (trans_global_decls Σ.(declarations)) as [decls|] eqn:ds; [|discriminate].
@@ -661,7 +665,7 @@ Proof.
   unfold direct_global_environment. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   destruct (on_global_univs_dec _) as [valid|invalid]; [|exfalso; exact (invalid typed.1)].
   eapply direct_bind_some; [|apply hasdef_ret].
-  exact (direct_global_declarations_complete guard check_ind resources guard_complete ind_complete
+  exact (direct_global_declarations_complete engine guard check_ind resources assumed guard_complete ind_complete
     Σ.(universes) Σ.(retroknowledge) typed.1 Σ.(declarations) decls typed.2 ds
     (retroknowledge_wellformed_decls Σ hretro)).
 Qed.
@@ -669,7 +673,7 @@ Qed.
 Theorem check_template_direct_environment_complete Σ raw certificate
     (typed : wf Σ) (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  check_template_direct_environment use_sprop guard check_ind raw certificate = Some raw.
+  check_template_direct_environment engine use_sprop guard check_ind raw certificate = Some raw.
 Proof.
   exact (proj1 (hasdef_equiv _ _ _) (direct_global_environment_complete Σ raw typed translated hretro)).
 Qed.
@@ -679,7 +683,7 @@ Theorem direct_constant_environment_complete Σ raw
     (constants : Forall (fun kd => match kd.2 with ConstantDecl _ => True | _ => False end) Σ.(declarations))
     (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_global_environment use_sprop guard check_ind raw ↦ Some raw.
+  direct_global_environment (engine_model engine) use_sprop guard check_ind raw ↦ Some raw.
 Proof.
   unfold trans_global_env in translated.
   destruct (trans_global_decls Σ.(declarations)) as [decls|] eqn:ds; [|discriminate].
@@ -687,7 +691,7 @@ Proof.
   unfold direct_global_environment. cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   destruct (on_global_univs_dec _) as [valid|invalid]; [|exfalso; exact (invalid typed.1)].
   eapply direct_bind_some; [|apply hasdef_ret].
-  exact (direct_constant_declarations_complete guard check_ind resources guard_complete
+  exact (direct_constant_declarations_complete engine guard check_ind resources assumed guard_complete
     Σ.(universes) Σ.(retroknowledge) typed.1 Σ.(declarations) decls typed.2 constants ds
     (retroknowledge_wellformed_decls Σ hretro)).
 Qed.
@@ -697,7 +701,7 @@ Theorem check_template_direct_constant_environment_complete Σ raw certificate
     (constants : Forall (fun kd => match kd.2 with ConstantDecl _ => True | _ => False end) Σ.(declarations))
     (translated : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  check_template_direct_environment use_sprop guard check_ind raw certificate = Some raw.
+  check_template_direct_environment engine use_sprop guard check_ind raw certificate = Some raw.
 Proof.
   exact (proj1 (hasdef_equiv _ _ _) (direct_constant_environment_complete Σ raw typed constants translated hretro)).
 Qed.

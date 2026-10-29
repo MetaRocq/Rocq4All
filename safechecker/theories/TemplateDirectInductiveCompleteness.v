@@ -30,12 +30,14 @@ Definition direct_ordinary_positivity (Σ : global_env_ext) kn md :=
     body.(ind_ctors)) 0 md.(ind_bodies).
 
 Section Bodies.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  (engine : conversion_engine) (Σ : global_env_ext) kn md
   (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ} (wfAr : wf (arities_env Σ kn md))
   (own : md.(ind_universes) = Σ.2)
   (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
+  (hEngine : engine_assumptions engine (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds).
 Local Definition view := @direct_environment_view _ _ _ _ (staged_direct_environment_contract wfAr ds translated).
 
@@ -116,14 +118,22 @@ Context (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
   guard (guarded : direct_recursive_guard_spec (Σ := arities_env Σ kn md) guard)
   (complete_guard : direct_recursive_guard_complete (Σ := arities_env Σ kn md) guard).
-Local Definition settings := TemplateStagedDirectCheck.staged_direct_settings wfAr hInj hHeads hNorm hComparison ds translated valid_sort sorts guard guarded complete_guard.
+Local Definition settings : TemplateDirectCheckCompleteness.direct_complete_settings (arities_env Σ kn md) := {|
+  TemplateDirectCheckCompleteness.direct_complete_model := engine_staged_check_model engine wfAr hInj hNorm hComparison hEngine ds translated;
+  TemplateDirectCheckCompleteness.direct_complete_sort := valid_sort;
+  TemplateDirectCheckCompleteness.direct_complete_instance := direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md);
+  TemplateDirectCheckCompleteness.direct_complete_sorts := sorts;
+  TemplateDirectCheckCompleteness.direct_complete_instances := direct_instanceb_spec _ _;
+  TemplateDirectCheckCompleteness.direct_complete_guard := guard;
+  TemplateDirectCheckCompleteness.direct_complete_guard_sound := guarded;
+  TemplateDirectCheckCompleteness.direct_complete_guard_total := complete_guard |}.
 
 Theorem direct_inductive_body_complete i body raw
     (selected : nth_error md.(ind_bodies) i = Some body)
     (valid : on_ind_body (lift_typing typing) Σ kn md i body)
     (ordinary : All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors))
     (erased : trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)| (abstract_ind_instance md) body = Some raw) :
-  direct_inductive_body ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+  direct_inductive_body (engine_staged_model engine) ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
     valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some raw.
 Proof.
   destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body selected) as [metadata].
@@ -151,7 +161,7 @@ Proof.
   cbv beta iota zeta delta [TemplateDirectInductiveCheck.ninds TemplateDirectInductiveCheck.u
     TemplateDirectInductiveCheck.params trans_mutual_signature trans_inductive_signature
     signature_bodies signature_params signature_universes signature_indices].
-  try unfold TemplateStagedBlockConstructors.staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map rawctors. exact checked.
+  try unfold TemplateStagedBlockConstructors.staged_prepared_block_constructors. try unfold TemplateStagedBlockConstructors.staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated). rw length_map rawctors. exact checked.
 Qed.
 
 Theorem direct_inductive_bodies_complete i bodies raws
@@ -160,7 +170,7 @@ Theorem direct_inductive_bodies_complete i bodies raws
     (ordinary : Alli (fun i body => All (fun cd => positive_cstr Σ kn md i [] cd.(cstr_type)) body.(ind_ctors)) i bodies)
     (erased : All2 (fun body raw => trans_one_ind_body kn #|md.(ind_bodies)| #|md.(ind_params)|
       (abstract_ind_instance md) body = Some raw) bodies raws) :
-  direct_inductive_bodies ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+  direct_inductive_bodies (engine_staged_model engine) ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
     valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some raws.
 Proof.
   induction erased as [|body raw bodies raws erased rest ih] in i, selected, valid, ordinary |- *.
@@ -184,8 +194,10 @@ Proof.
   exact (All2_map_left' _ _ _ _ (map_option_Some _ _ _ translated)).
 Qed.
 
-Theorem direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (guards_complete : direct_inductive_guard_complete guard)
+Theorem direct_inductive_with_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    (engine : conversion_engine) guard
+    (resources : direct_inductive_resources guard) (assumed : engine_resources engine)
+    (guards_complete : direct_inductive_guard_complete guard)
     (Σ : global_env_ext) decls (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ}
     (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn md raw (own : md.(ind_universes) = Σ.2)
@@ -193,7 +205,7 @@ Theorem direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} {gcc 
     (valid : on_inductive (lift_typing typing) Σ kn md)
     (ordinary : direct_ordinary_positivity Σ kn md)
     (erased : trans_minductive_body kn md = Some raw) :
-  direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+  direct_inductive_with (engine_staged_model engine) use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
 Proof.
   assert (wfAr : wf (arities_env Σ kn md)).
   { destruct Σ as [[univs source retro] udecl]. cbn in *. subst udecl.
@@ -213,12 +225,27 @@ Proof.
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr], (comparison _ wfAr) as [hComparisonAr],
     (guarded _ _ wfAr pending) as [guardPending], (guards_complete _ _ wfAr pending) as [completePending].
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
-  pose proof (bodies := direct_inductive_bodies_complete Σ kn md wfΣ wfAr own hInjAr hQuotAr hNormAr hComparisonAr _ pending
+  pose proof (bodies := direct_inductive_bodies_complete engine Σ kn md wfΣ wfAr own hInjAr hQuotAr hNormAr hComparisonAr (assumed _ wfAr) _ pending
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md))) (direct_sortb_spec (arities_env Σ kn md))
     _ guardPending completePending 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies)
     (direct_all_bodies_selected md.(ind_bodies)) (onInductives valid) ordinary (direct_translated_bodies kn md raw erased)).
-  unfold direct_inductive, direct_raw_ext, direct_prefix. cbn. rw rawown.
+  unfold direct_inductive_with, direct_raw_ext, direct_prefix. cbn. rw rawown.
   unfold direct_arities_worker, direct_prepared_arities_worker. rw rawown. try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated).
   eapply direct_bind_some; [exact arity|]. eapply direct_bind_some; [exact bodies|].
   unfold direct_finished_block. rw -signature. destruct raw. apply hasdef_ret.
+Qed.
+
+Theorem direct_inductive_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) (guards_complete : direct_inductive_guard_complete guard)
+    (Σ : global_env_ext) decls (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ}
+    (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+    kn md raw (own : md.(ind_universes) = Σ.2)
+    (fresh : fresh_global kn Σ.1.(declarations)) (universesValid : on_udecl Σ.1.(universes) md.(ind_universes))
+    (valid : on_inductive (lift_typing typing) Σ kn md)
+    (ordinary : direct_ordinary_positivity Σ kn md)
+    (erased : trans_minductive_body kn md = Some raw) :
+  direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some raw.
+Proof.
+  exact (direct_inductive_with_complete old_engine guard resources old_engine_resources guards_complete Σ decls wfΣ translated
+    kn md raw own fresh universesValid valid ordinary erased (hretroW := hretroW)).
 Qed.

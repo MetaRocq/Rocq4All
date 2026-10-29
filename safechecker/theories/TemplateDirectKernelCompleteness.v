@@ -4,12 +4,12 @@ From MetaRocq.PCUIC Require Import PCUICPrimitiveFree.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormalCertificate PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment TemplateDirectInductiveCompleteness
   TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck TemplateDirectEnvCheck
   TemplateDirectArityCheck TemplateDirectDeclarationCheck TemplateDirectCheckCompleteness TemplateConversionFoundations
-  TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel
+  TemplateDirectCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers TemplateDirectConversionModel
   TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk PCUICEqualityDec.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
@@ -33,10 +33,29 @@ Fixpoint direct_declarations_ordinary_positivity univs retro ds : Type :=
 
 Definition direct_environment_ordinary_positivity (Σ : global_env) :=
   direct_declarations_ordinary_positivity Σ.(universes) Σ.(retroknowledge) Σ.(declarations).
+(** The completeness settings of an engine on a completed prefix. *)
+Definition engine_direct_settings (engine : conversion_engine) {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) {retro : RetroknowledgeWellformed Σ}
+    (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hComparison : DeclarativeComparisonInjectivity Σ) (assumed : engine_assumptions engine Σ) {declarations}
+    (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+    (valid_sort : sort -> bool) (sorts : forall s, valid_sort s = true <-> wf_sort Σ s)
+    (guard : bool -> Ast.Env.context -> TemplateBasicAst.mfixpoint Ast.term -> bool)
+    (sound_guard : direct_recursive_guard_spec (Σ := Σ) guard)
+    (complete_guard : direct_recursive_guard_complete (Σ := Σ) guard) : direct_complete_settings Σ := {|
+  direct_complete_model := engine_direct_check_model engine wfΣ hInj hNorm hComparison assumed declarations translated;
+  direct_complete_sort := valid_sort;
+  direct_complete_instance := direct_instanceb (global_ext_levels Σ) Σ;
+  direct_complete_sorts := sorts;
+  direct_complete_instances := direct_instanceb_spec _ _;
+  direct_complete_guard := guard;
+  direct_complete_guard_sound := sound_guard;
+  direct_complete_guard_total := complete_guard
+|}.
 
 Section Complete.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard (resources : direct_inductive_resources guard)
-  (complete : direct_inductive_guard_complete guard)
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (engine : conversion_engine) guard (resources : direct_inductive_resources guard)
+  (assumed : engine_resources engine) (complete : direct_inductive_guard_complete guard)
   univs (retro : Retroknowledge.t) (hunivs : on_global_univs univs).
 
 Lemma direct_kernel_declaration_complete ds decls
@@ -48,7 +67,7 @@ Lemma direct_kernel_declaration_complete ds decls
     (hinv : forall tag cdecl, direct_primitive_constant retro tag = Some kn -> d = ConstantDecl cdecl ->
       primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
-  direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+  direct_global_declaration (engine_model engine) use_sprop (direct_completed_guard guard) (direct_inductive_with (engine_staged_model engine) use_sprop guard)
     univs retro decls kn raw ↦ Some raw.
 Proof.
   destruct valid as [fresh own universesValid valid].
@@ -69,7 +88,7 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   destruct (guardCorrect Σ _ wfΣ prefix) as [guarded], (complete Σ _ wfΣ prefix) as [completeGuard].
-  pose (settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj hHeads hNorm hComparison translated
+  pose (settings := engine_direct_settings engine wfΣ hInj hNorm hComparison (assumed _ wfΣ) translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guarded completeGuard).
   destruct d as [cd|md].
   - cbn in erased. injection erased as <-. cbn [raw_universes_decl].
@@ -88,7 +107,7 @@ Proof.
   - cbn in erased. destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
     injection erased as <-. cbn [raw_universes_decl].
     assert (res : direct_inductive_resources guard) by (constructor; assumption).
-    pose proof (checked := TemplateDirectInductiveCompleteness.direct_inductive_complete guard res complete (hretroW := retroknowledge_wellformed_of_env Σ hprefix)
+    pose proof (checked := TemplateDirectInductiveCompleteness.direct_inductive_with_complete engine guard res assumed complete (hretroW := retroknowledge_wellformed_of_env Σ hprefix)
       Σ decls wfΣ translated kn md rawmd eq_refl fresh universesValid valid ordinary body).
     eapply direct_bind_some; [exact checked|apply hasdef_ret].
 Qed.
@@ -100,7 +119,7 @@ Theorem direct_kernel_declarations_complete ds raws
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
   :
-  direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
+  direct_global_declarations (engine_model engine) use_sprop (direct_completed_guard guard) (direct_inductive_with (engine_staged_model engine) use_sprop guard)
     univs retro raws ↦ Some raws.
 Proof.
   induction valid as [|ds kn d formed ih valid] in raws, ordinary, erased, hretro |- *.
@@ -118,12 +137,12 @@ Proof.
 Qed.
 End Complete.
 
-Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
+Theorem direct_kernel_environment_with_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} engine guard
+    (resources : direct_inductive_resources guard) (assumed : engine_resources engine) (complete : direct_inductive_guard_complete guard)
     Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
     (erased : trans_global_env Σ = Some raw)
     (hretro : retroknowledge_wellformed_env Σ) :
-  direct_kernel_environment use_sprop guard raw ↦ Some raw.
+  direct_kernel_environment_with engine use_sprop guard raw ↦ Some raw.
 Proof.
   pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations retroknowledge] in hdecls.
@@ -131,11 +150,33 @@ Proof.
     Ast.Env.retroknowledge := retro |}) (trans_global_decls ds) = Some raw) in erased.
   destruct (trans_global_decls ds) as [decls|] eqn:translated; [|discriminate].
   cbn in erased. injection erased as <-.
-  unfold direct_kernel_environment, direct_global_environment. cbn.
+  unfold direct_kernel_environment_with, direct_global_environment. cbn.
   destruct (on_global_univs_dec univs) as [universes|bad]; [|exact (False_rect _ (bad valid.1))].
   eapply direct_bind_some.
-  - exact (direct_kernel_declarations_complete guard resources complete univs retro valid.1 ds decls valid.2 ordinary translated hdecls).
+  - exact (direct_kernel_declarations_complete engine guard resources assumed complete univs retro valid.1 ds decls valid.2 ordinary translated hdecls).
   - apply hasdef_ret.
+Qed.
+
+Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) (complete : direct_inductive_guard_complete guard)
+    Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
+    (erased : trans_global_env Σ = Some raw)
+    (hretro : retroknowledge_wellformed_env Σ) :
+  direct_kernel_environment use_sprop guard raw ↦ Some raw.
+Proof. exact (direct_kernel_environment_with_complete old_engine guard resources old_engine_resources complete Σ raw valid ordinary erased hretro). Qed.
+
+Theorem check_template_kernel_environment_with_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide}
+    {tgob : TemplateGuardObligations} (engine : conversion_engine) (assumptions : direct_kernel_assumptions) (assumed : engine_resources engine)
+    Σ raw (valid : wf Σ) (ordinary : direct_environment_ordinary_positivity Σ)
+    (erased : trans_global_env Σ = Some raw)
+    (hretro : retroknowledge_wellformed_env Σ)
+    (certificate : direct_kernel_environment_certificate_with engine use_sprop) :
+  check_template_kernel_environment_with engine use_sprop raw certificate = Some raw.
+Proof.
+  unfold check_template_kernel_environment_with.
+  apply (proj1 (hasdef_equiv _ _ _)).
+  exact (direct_kernel_environment_with_complete engine template_recursive_guard (template_guard_resources assumptions) assumed
+    (fun Σ ds wfΣ translated => sq (template_guard_complete Σ ds translated wfΣ)) Σ raw valid ordinary erased hretro).
 Qed.
 
 Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {tgc : TemplateGuardChecker} {tgco : TemplateGuardCoincide}
@@ -145,9 +186,4 @@ Theorem check_template_kernel_environment_complete {cf : checker_flags} {gc : Gu
     (hretro : retroknowledge_wellformed_env Σ)
     (certificate : direct_kernel_environment_certificate use_sprop) :
   check_template_kernel_environment use_sprop raw certificate = Some raw.
-Proof.
-  unfold check_template_kernel_environment.
-  apply (proj1 (hasdef_equiv _ _ _)).
-  exact (direct_kernel_environment_complete template_recursive_guard (template_guard_resources assumptions)
-    (fun Σ ds wfΣ translated => sq (template_guard_complete Σ ds translated wfΣ)) Σ raw valid ordinary erased hretro).
-Qed.
+Proof. exact (check_template_kernel_environment_with_complete old_engine assumptions old_engine_resources Σ raw valid ordinary erased hretro certificate). Qed.

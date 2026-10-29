@@ -26,7 +26,7 @@ Definition constructor_test_raw args values arity :=
 Definition constructor_test_run ds indices raw :=
   @direct_named_constructor (staged_completed_view ds)
     (template_constraint_universes UnivConstraintSet.empty)
-    (staged_direct_signatures ds) (staged_split_backend ds (template_constraint_universes UnivConstraintSet.empty))
+    (staged_direct_signatures ds) (staged_split_model ds (template_constraint_universes UnivConstraintSet.empty))
     declaration_test_sort declaration_test_instance (fun _ _ _ => false)
     heads_box.(inductive_mind) 0 [] constructor_test_params indices raw.
 Definition constructor_test_result raw ss :=

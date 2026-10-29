@@ -49,7 +49,7 @@ Definition direct_saturated declarations
 
 Definition direct_global_application declarations universes
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_instance Γ head
+    `{backend : direct_conversion_model declarations universes} valid_instance Γ head
     (inputs : list direct_argument) : partial (option Ast.term) :=
   match head with
   | Ast.tInd ind inst =>
@@ -82,7 +82,7 @@ Definition direct_global_checked_view declarations
   else direct_global_view declarations valid_instance raw.
 Definition direct_global_infer declarations universes
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_instance Γ raw :=
+    `{backend : direct_conversion_model declarations universes} valid_instance Γ raw :=
   if direct_saturated declarations raw 0 then
     direct_global_application declarations universes valid_instance Γ raw []
   else p_ret (option_map snd (direct_global_head declarations valid_instance raw)).
@@ -98,7 +98,7 @@ Proof.
 Qed.
 
 Lemma direct_arguments_definitions declarations universes
-    `{backend : template_split_backend declarations universes} Γ Δ subs
+    `{backend : direct_conversion_model declarations universes} Γ Δ subs
     (definitions : All (fun d => d.(TemplateBasicAst.decl_body) <> None) Δ) :
   direct_arguments declarations universes Γ Δ subs [] ↦ Some tt.
 Proof.
@@ -108,7 +108,7 @@ Qed.
 
 Lemma direct_global_infer_accepts declarations universes
     `{signatures : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_instance Γ raw result
+    `{backend : direct_conversion_model declarations universes} valid_instance Γ raw result
     (accepted : direct_global_head declarations valid_instance raw = Some result) :
   exists A, direct_global_infer declarations universes valid_instance Γ raw ↦ Some A.
 Proof.
@@ -132,7 +132,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend)
   (valid_instance : universes_decl -> Instance.t -> bool)

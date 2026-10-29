@@ -78,7 +78,7 @@ Theorem nested_body_preserves_direct_acceptance rawmd i body raw checked
  (sort_identity:body.(ind_sort)@[abstract_ind_instance md]=body.(ind_sort))
  (wfparams:wf_local (arities_env Σ kn md) md.(ind_params))
  (wfindices:wf_local (arities_env Σ kn md) (md.(ind_params),,,body.(ind_indices)))
- (execution:direct_inductive_body ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+ (execution:direct_inductive_body staged_split_model ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    Σ.1.(retroknowledge) valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ Some checked) :
  nested_inductive_body ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) rawmd i (trans_inductive_signature body) raw ↦ Some checked.
@@ -96,11 +96,11 @@ Proof.
    sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
    md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
    declared consistent params_identity indices_identity wfparams wfindices) as [result [computed sound]].
- unfold staged_prepared_block_constructors in typed.
+ unfold staged_prepared_block_constructors, staged_prepared_block_constructors_with in typed.
  rw (staged_quot_names_translated _ _ translated) in typed.
  pose proof(direct_hasdef_unique _ _ _ computed typed) as result_eq. subst result.
  destruct sound as [evidence]. cbn in evidence. rw sort_identity in evidence.
- unfold nested_inductive_body. eapply direct_bind_some; [exact original_typed|].
+ unfold nested_inductive_body, nested_inductive_body_with. eapply direct_bind_some; [exact original_typed|].
  eapply (nested_finish_preserves_direct_acceptance Σ kn md wfAr hInj (comparison_neutral_injectivity hComparison) hNorm ds
    (@direct_environment_view _ _ _ _ contract) formed); eassumption.
 Qed.
@@ -118,7 +118,7 @@ Theorem nested_bodies_preserves_direct_acceptance rawmd i bodies raws checked
  (instance:TemplateNestedPositivity.nested_template_instance rawmd=abstract_ind_instance md)
  (bodycount:#|rawmd.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|)
  (selected:Alli (fun j body=>nth_error md.(ind_bodies) j=Some body) i bodies)
- (execution:direct_inductive_bodies ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
+ (execution:direct_inductive_bodies staged_split_model ds (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    Σ.1.(retroknowledge) valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ Some checked) :
  nested_inductive_bodies ds (nested_positivity_environment_of Σ.1) (global_ext_levels(arities_env Σ kn md)) (arities_env Σ kn md)
    valid_sort guard kn (trans_mutual_signature md) rawmd i (map trans_inductive_signature bodies) raws ↦ Some checked.
@@ -135,7 +135,7 @@ Proof.
    injection finished as <-.
    destruct(direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
      as [[valid declared consistent parameters indices sort wfparams wfindices]].
-   cbn[map nested_inductive_bodies]. eapply direct_bind_some.
+   cbn[map nested_inductive_bodies nested_inductive_bodies_with]. eapply direct_bind_some.
    + eapply (nested_body_preserves_direct_acceptance Σ kn md); try eassumption.
      exact(direct_arities_formation Σ kn md own wfAr).
    + eapply direct_bind_some; [exact(ih raws tail executed_tail)|apply hasdef_ret].
@@ -143,7 +143,7 @@ Qed.
 End Bodies.
 
 Lemma direct_inductive_bodies_length ds levels constraints retro valid_sort guard kn signature i bodies raws checked :
- direct_inductive_bodies ds levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
+ direct_inductive_bodies staged_split_model ds levels constraints retro valid_sort guard kn signature i bodies raws ↦ Some checked ->
  #|bodies|=#|raws|.
 Proof.
  induction bodies as [|body bodies ih] in i,raws,checked |- *; destruct raws as [|raw raws];
@@ -167,7 +167,7 @@ Proof.
  destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
  pose proof(prefix:=staged_translation_completed _ _ translated).
  destruct(guarded Σ _ wfΣ prefix) as [guardPrefix].
- unfold direct_inductive,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
+ unfold direct_inductive,direct_inductive_with,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw own in execution.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
@@ -188,7 +188,7 @@ Proof.
  assert(bodycount:#|raw.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|).
  { pose proof(direct_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
    cbn[trans_mutual_signature signature_bodies] in dimensions. rw length_map in dimensions. symmetry. exact dimensions. }
- unfold nested_inductive,direct_raw_ext,direct_prefix. cbn. rw own.
+ unfold nested_inductive,nested_inductive_with,direct_raw_ext,direct_prefix. cbn. rw own.
  unfold direct_arities_worker, direct_prepared_arities_worker. rw own.
  rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated).
  eapply direct_bind_some; [exact arities|].

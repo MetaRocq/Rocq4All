@@ -21,7 +21,7 @@ Definition direct_case_branch := Ast.branch Ast.term *
   (Ast.Env.context -> partial (option Ast.term)).
 
 Fixpoint direct_case_branches declarations universes
-    `{backend : template_split_backend declarations universes} Γ ci md id p
+    `{backend : direct_conversion_model declarations universes} Γ ci md id p
     (ctors : list Ast.Env.constructor_body) k (inputs : list direct_case_branch) :
     partial (option unit) :=
   match ctors, inputs with
@@ -39,7 +39,7 @@ Fixpoint direct_case_branches declarations universes
   end.
 
 Definition direct_case declarations universes
-    `{backend : template_split_backend declarations universes} valid_instance Γ ci (p : Ast.predicate Ast.term) c
+    `{backend : direct_conversion_model declarations universes} valid_instance Γ ci (p : Ast.predicate Ast.term) c
     (params indices : list direct_argument)
     (infer_motive : Ast.Env.context -> partial (option Ast.term))
     (infer_scrutinee : partial (option Ast.term)) (branches : list direct_case_branch) :
@@ -84,7 +84,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signatures : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signatures)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
