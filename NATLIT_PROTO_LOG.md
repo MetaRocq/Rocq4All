@@ -60,3 +60,56 @@ Compared with the probe's 16: `eqb_template_term_spec` is proved again, and none
 - `make pipeline` is green. It needs d88c68dd4's survey section reverted, as noted above.
 - `pipeline/make test` passes: the compact runtime PASS, `natlit_tests` 447734 checks with
   0 failures, `run_tests.sh` with 0 failures, and the streaming differential PASS (262 cases).
+
+## S0/S1 (exec branch, 2026-10-29)
+
+Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b629b6df2).
+
+### S0
+- Merged `natlit-proto` at 4e27a8c16 cleanly (864651291). The Driver.v Survey section,
+  which d88c68dd4 could not compile (`LeanTranslate.ires`, `ContextSet.empty`),
+  compiles at 4e27a8c16, so the merge needed no fix.
+- `make -k -j6 all template-rocq pipeline` is green (`all` includes setmodel). `pipeline/make test` passes:
+  the compact runtime PASS, `natlit_tests` 447734 checks with 0 failures, `run_tests.sh` with 0 failures,
+  and the streaming differential PASS (262 cases).
+
+### S1 (f8c671a3b, dbc066b29, 42aafa29b, 28e731891)
+- NatLit.v:
+  - `nat_aux` (AuxPred) and `nat_role` (RoleOp | RoleAux), with EqDec and ReflectEq.
+  - `succ_checked_at` and `nat_op_checked_at`. `succ_checked` and `nat_op_checked`
+    are now these at `nat_max_bits`.
+  - `*_at_spec` lemmas, with the old specs derived from them by Qed.
+  - The identity markers `nat_cap_declined` and `nat_op_fired`.
+- `cst_nat_op : option nat_role` in Environment.v and Ast.v.
+  - Quoter: Constants.v registers `metarocq.ast.nat_role`; the reification has `tnat_role`;
+    constr_quoter emits `@None nat_role`.
+  - PrimitiveFree: `natlit_op_type` matches on the role (`RoleAux AuxPred` ↦ Nat -> Nat).
+    `prim_*_decl` take an `option nat_role`.
+  - ExportJsonAtoms: `c_nat_op` is a nat_role codec with "pred".
+- TemplateConversion.v:
+  - Fields `template_nat_ops : list (kername * nat_role)` and `template_nat_cap : N`.
+    The defaults are `[]` and `nat_max_bits`.
+  - Builders `template_prepared_universes_nat` and `template_environment_universes_nat`.
+    The old builders call them with `[]` and `nat_max_bits`.
+  - Helpers `template_nat_ops_of`, `nat_role_lookup`, `template_nat_role`,
+    `retro_nat_registered retro ind` (D2), `template_nat_registered`, `nat_sort := Sort.type1`,
+    `natT ind := T.tInd ind []` and `nat_value_of`.
+- Pipeline:
+  - Driver.v extracts the markers to `Natlit_glue.cap_declined` and `op_fired`.
+  - natlit_glue.ml has the counters `cap_hits`, `op_hits` and `reset`.
+  - Inputs.v and NatLitRef.v extract the `_at` functions; Inputs.v also extracts the markers.
+  - natlit_tests checks cap 64 against the reference on all pairs and at the add/mul/pow/shiftl/succ boundaries,
+    and checks the counter markers.
+- Build: `make -k -j6 all template-rocq pipeline` is green (401 files recompiled).
+- `make test` passes, with `natlit_tests` at 702435 checks and 0 failures.
+- Quote smoke test: `MetaRocq Quote Recursively Definition q := Nat.add` with the built plugin
+  (OCAMLPATH=template-rocq). Every constant gets `cst_nat_op = None`, and the result type-checks.
+- **Admits added: 0.** The leaf's 15 PROTO-ADMITs are unchanged.
+
+### Deviations
+- Addition: `nat_role_lookup`, the list lookup behind `template_nat_role`.
+- The codec keeps the names `c_nat_op` and `f_nat_op`, because ExportJsonEnv uses `f_nat_op`.
+  The JSON key stays "natOp".
+- No caller passes a non-empty `template_nat_ops` yet. All checker paths still build the comparison with
+  `template_prepared_universes`, which supplies `[]`. Wiring `template_environment_universes_nat`
+  is left to S2, and the markers count nothing until S2 wraps the step.
