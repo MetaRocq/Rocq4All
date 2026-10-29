@@ -345,28 +345,49 @@ let import_phase timeout s =
    Reported only, never part of a verdict. *)
 let role_rank r = match r with
   | "pred" -> 0 | "add" -> 1 | "sub" -> 2 | "mul" -> 3 | "pow" -> 4
-  | "shiftLeft" -> 5 | "beq" -> 6 | "ble" -> 7 | _ -> 8
+  | "shiftLeft" -> 5 | "beq" -> 6 | "ble" -> 7
+  | "div" -> 8 | "mod" -> 9 | "shiftRight" -> 10 | "gcd" -> 11 | "land" -> 12 | "lor" -> 13
+  | "xor" -> 14 | _ -> 15
 
+let verdict_string = function
+  | TemplateDirectNatOps.NOVerified -> "verified"
+  | TemplateDirectNatOps.NOUnverified m -> "unverified(" ^ clean_reason (str m) ^ ")"
+  | TemplateDirectNatOps.NONoEquations -> "no-equations"
+  | TemplateDirectNatOps.NODeclined m -> "declined(" ^ clean_reason (str m) ^ ")"
+
+let timed_verdict timeout f =
+  match timed timeout f with
+  | Ok v, ms -> verdict_string v, ms
+  | Error Timeout, ms -> "declined(timeout)", ms
+  | Error Heap_cap, ms -> "declined(heap cap)", ms
+  | Error Stack_overflow, ms -> "declined(stack overflow)", ms
+  | Error e, ms -> "declined(" ^ snd (of_exn e) ^ ")", ms
+
+(* The tagged ops (S8 roles first, then the S8b ones), with one line per
+   E-role (S8b, found by Lean name) the tagged ops need, between the two. *)
 let verify_ops timeout univs retro kdecls checked =
   let tagged = Stdlib.List.filter_map (fun (kn, d) -> match d with
       | Ast.Env.ConstantDecl c -> (match c.Ast.Env.cst_nat_op with Some r -> Some (kn, r) | None -> None)
       | _ -> None) kdecls in
   let tagged = Stdlib.List.map (fun (kn, r) -> (kn, r, str (TemplateDirectNatOps.nat_role_name r))) tagged in
   let tagged = Stdlib.List.stable_sort (fun (_, _, a) (_, _, b) -> compare (role_rank a) (role_rank b)) tagged in
-  Stdlib.List.map (fun (kn, r, role) ->
-      let name = str (Kernames.string_of_kername kn) in
-      let verdict, ms =
-        if not (Stdlib.List.mem_assoc kn checked) then "unverified(not accepted by the check phase)", 0
-        else match timed timeout (fun () -> Driver.survey_verify_op univs retro checked kn r) with
-          | Ok TemplateDirectNatOps.NOVerified, ms -> "verified", ms
-          | Ok (TemplateDirectNatOps.NOUnverified m), ms -> "unverified(" ^ clean_reason (str m) ^ ")", ms
-          | Ok TemplateDirectNatOps.NONoEquations, ms -> "no-equations", ms
-          | Error Timeout, ms -> "declined(timeout)", ms
-          | Error Heap_cap, ms -> "declined(heap cap)", ms
-          | Error Stack_overflow, ms -> "declined(stack overflow)", ms
-          | Error e, ms -> "declined(" ^ snd (of_exn e) ^ ")", ms in
-      (role, name, verdict, ms))
-    tagged
+  let op_line (kn, r, role) =
+    let name = str (Kernames.string_of_kername kn) in
+    let verdict, ms =
+      if not (Stdlib.List.mem_assoc kn checked) then "unverified(not accepted by the check phase)", 0
+      else timed_verdict timeout (fun () -> Driver.survey_verify_op univs retro checked kn r) in
+    (role, name, verdict, ms) in
+  let s8, s8b = Stdlib.List.partition (fun (_, _, role) -> role_rank role < 8) tagged in
+  let eroles = TemplateDirectNatOps.nat_eroles_for (Stdlib.List.map (fun (_, r, _) -> r) tagged) in
+  let erole_line e =
+    let role = str (TemplateDirectNatOps.nat_erole_name e) in
+    let name = str (TemplateDirectNatOps.nat_erole_display checked e) in
+    let verdict, ms = timed_verdict timeout (fun () -> Driver.survey_verify_erole univs retro checked e) in
+    (role, name, verdict, ms) in
+  let first = Stdlib.List.map op_line s8 in
+  let mid = Stdlib.List.map erole_line eroles in
+  let last = Stdlib.List.map op_line s8b in
+  first @ mid @ last
 
 let verify_summary_line oc results =
   if results <> [] then begin

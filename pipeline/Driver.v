@@ -491,6 +491,13 @@ Definition survey_verify_op (univs : ContextSet.t) (retro : SurveyRetro.t)
     TemplateDirectNatOps.nat_op_verdict :=
   value (TemplateDirectNatOps.direct_nat_op_verify univs retro decls kn r) (survey_defined _ _).
 
+(** The same for an E-role of an equation set (natlit S8b, prototype: the
+    E-roles are found by Lean name). *)
+Definition survey_verify_erole (univs : ContextSet.t) (retro : SurveyRetro.t)
+    (decls : Ast.Env.global_declarations) (e : TemplateDirectNatOps.nat_erole) :
+    TemplateDirectNatOps.nat_op_verdict :=
+  value (TemplateDirectNatOps.direct_nat_erole_verify univs retro decls e) (survey_defined _ _).
+
 (** The [i]-th line of the S8b conversion probes
     ([TemplateDirectNatProbes]): [--probe-conv], diagnostic only. *)
 Definition survey_probe_line (univs : ContextSet.t) (retro : SurveyRetro.t)

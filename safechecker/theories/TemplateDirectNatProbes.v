@@ -21,110 +21,12 @@ From MetaRocq.Template Require Import Ast AstUtils.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
   TemplateConversionTwoContexts TemplateConversionBackend
   TemplateDirectConversionModel TemplateDirectEnvCheck TemplateDirectNatOps.
+Import TemplateDirectNatOps.NatTerms.
 From MetaRocq.Common Require NatLit.
 From Partial Require Import Partial.
 
-(** ** Names *)
-Definition pq (s : string) : string := """" ^ s ^ """".
-Definition lkn_at (cs : list string) (mask : string) : kername :=
-  (MPfile ["LeanDirect"], "[" ^ String.concat "," cs ^ "]@" ^ mask).
-Definition lkn (cs : list string) : kername := lkn_at (map pq cs) "0".
-Definition lkn_rec (cs : list string) : kername :=
-  (MPdot (MPfile ["LeanDirect"]) "Rec", "[" ^ String.concat "," (map pq cs) ^ "]@0").
-Definition lind (cs : list string) : inductive := {| inductive_mind := lkn cs; inductive_ind := 0 |}.
-
-(** Lean's level 1 ([Sort 1 = Type]): the importer maps level 0 to [SProp]
-    and [succ] to [Sort.super] (LeanTranslate.v, [level]). *)
-Definition lean_u1 : Universe.t :=
-  match Sort.super Sort.sSProp with Sort.sType u => u | _ => Universe.make LevelExpr.type1 end.
-Definition I1 : Instance.t := [lean_u1].
-Definition I11 : Instance.t := [lean_u1; lean_u1].
-Definition I111 : Instance.t := [lean_u1; lean_u1; lean_u1].
-
-(** ** Terms over de Bruijn levels *)
-Definition tm := nat -> term.
-Definition var (l : nat) : tm := fun d => tRel (d - l - 1).
-Definition K (t : term) : tm := fun _ => t.
-Definition ap (f : tm) (xs : list tm) : tm := fun d => mkApps (f d) (map (fun x => x d) xs).
-Definition binder_r (r : relevance) (n : string) : aname := mkBindAnn (nNamed n) r.
-Definition lam_r (r : relevance) (n : string) (A : tm) (b : tm -> tm) : tm :=
-  fun d => tLambda (binder_r r n) (A d) (b (var d) (S d)).
-Definition pi_r (r : relevance) (n : string) (A : tm) (b : tm -> tm) : tm :=
-  fun d => tProd (binder_r r n) (A d) (b (var d) (S d)).
-Definition lam := lam_r Relevant.
-Definition plam := lam_r Irrelevant.
-Definition pi := pi_r Relevant.
-Definition ppi := pi_r Irrelevant.
-
-(** A probe: a context (outermost binder first), then the two sides. *)
-Inductive ptm : Type :=
-  | PDone (lhs rhs : tm)
-  | PBind (n : string) (r : relevance) (A : tm) (k : tm -> ptm).
-
-Fixpoint close (d : nat) (Γ : Ast.Env.context) (p : ptm) : Env.context * term * term :=
-  match p with
-  | PDone l r => (Γ, l d, r d)
-  | PBind n r A k => close (S d) (Ast.Env.vass (binder_r r n) (A d) :: Γ) (k (var d))
-  end.
-
-(** ** The constants *)
-Definition C (cs : list string) : tm := K (tConst (lkn cs) []).
-Definition Cu (cs : list string) (u : Instance.t) : tm := K (tConst (lkn cs) u).
-Definition natI := lind ["Nat"].
-Definition boolI := lind ["Bool"].
-Definition decI := lind ["Decidable"].
-Definition psigI := lind ["PSigma"].
-Definition eqI := lind ["Eq"].
-Definition cNat : tm := K (tInd natI []).
-Definition cBool : tm := K (tInd boolI []).
-Definition cProp : tm := K (tSort Sort.sSProp).
-Definition cType : tm := K (tSort (Sort.super Sort.sSProp)).
-Definition cFalse : tm := K (tInd (lind ["False"]) []).
-Definition z : tm := K (tConstruct natI 0 []).
-Definition Sn (t : tm) : tm := ap (K (tConstruct natI 1 [])) [t].
-Definition one : tm := Sn z.
-Definition two : tm := Sn (Sn z).
-Definition ff : tm := K (tConstruct boolI 0 []).
-Definition tt : tm := K (tConstruct boolI 1 []).
-Definition Lt (a b : tm) : tm := ap (C ["Nat"; "lt"]) [a; b].
-Definition Le (a b : tm) : tm := ap (K (tInd (lind ["Nat"; "le"]) [])) [a; b].
-Definition Eq (A a b : tm) : tm := ap (K (tInd eqI I1)) [A; a; b].
-Definition Not (P : tm) : tm := ppi "_" P (fun _ => cFalse).
-Definition Dec (P : tm) : tm := ap (K (tInd decI [])) [P].
-Definition isTrue (P h : tm) : tm := ap (K (tConstruct decI 1 [])) [P; h].
-Definition isFalse (P h : tm) : tm := ap (K (tConstruct decI 0 [])) [P; h].
-(** [dite α c h (λ _ : c. t) (λ _ : c → False. e)]. *)
-Definition dite (A P dec : tm) (t e : tm -> tm) : tm :=
-  ap (Cu ["dite"] I1) [A; P; dec; plam "h" P t; plam "h" (Not P) e].
-Definition decLe (a b : tm) := ap (C ["Nat"; "decLe"]) [a; b].
-Definition decLt (a b : tm) := ap (C ["Nat"; "decLt"]) [a; b].
-Definition decEqNat (a b : tm) := ap (C ["instDecidableEqNat"]) [a; b].
-Definition decEqBool (a b : tm) := ap (C ["instDecidableEqBool"]) [a; b].
-Definition decide (P d : tm) := ap (C ["Decidable"; "decide"]) [P; d].
-Definition add (a b : tm) := ap (C ["Nat"; "add"]) [a; b].
-Definition sub (a b : tm) := ap (C ["Nat"; "sub"]) [a; b].
-Definition ndiv (a b : tm) := ap (C ["Nat"; "div"]) [a; b].
-Definition nmod (a b : tm) := ap (C ["Nat"; "mod"]) [a; b].
-Definition natfam : tm := lam "_" cNat (fun _ => cNat).
-Definition Sig2 : tm := ap (K (tInd psigI I11)) [cNat; natfam].
-Definition pair (a b : tm) : tm := ap (K (tConstruct psigI 0 I11)) [cNat; natfam; a; b].
-Definition casesOnSig (M p f : tm) : tm := ap (Cu ["PSigma"; "casesOn"] I111) [cNat; natfam; M; p; f].
-Definition sfst (p : tm) : tm :=
-  casesOnSig (lam "_" Sig2 (fun _ => cNat)) p (lam "n" cNat (fun n => lam "m" cNat (fun _ => n))).
-Definition hfst : tm := lam "p" Sig2 sfst.
-Definition wfix (A M h F a : tm) : tm := ap (Cu ["WellFounded"; "Nat"; "fix"] I11) [A; M; h; F; a].
-Definition wfixgo (A M h F k a hf : tm) : tm :=
-  ap (Cu ["WellFounded"; "Nat"; "fix"; "go"] I11) [A; M; h; F; k; a; hf].
-(** The type of the recursive-call argument of a [WellFounded.Nat.fix]
-    functional over [Σ2] at the point [p], in δ-normal spelling. *)
-Definition recT (p : tm) : tm :=
-  pi "y" Sig2 (fun y => ppi "hy" (Lt (sfst y) (sfst p)) (fun _ => cNat)).
-Definition private_name (file : list string) (rest : list string) : kername :=
-  lkn_at (map pq ("_private" :: file) ++ ["0"] ++ map pq rest) "0".
 
 (** ** The probes *)
-Definition Γ2 (k : tm -> tm -> ptm) : ptm :=
-  PBind "x" Relevant cNat (fun x => PBind "y" Relevant cNat (fun y => k x y)).
 
 (** R5 + R1 ([dite.{1}]), the design's fixture: [dite (0 < 0) (decLt 0 0)]. *)
 Definition probe_dite_closed : ptm :=
@@ -147,19 +49,6 @@ Definition probe_DI2 : ptm :=
 Definition probe_psig_closed : ptm := PDone (sfst (pair one two)) one.
 Definition probe_psig_open : ptm := Γ2 (fun x y => PDone (sfst (pair x y)) x).
 (** R2: WG1, [WellFounded.Nat.fix.go] at [S k] (generic α, M at level 1). *)
-Definition probe_WG1 : ptm :=
-  PBind "α" Relevant cType (fun A =>
-  PBind "M" Relevant (pi "_" A (fun _ => cType)) (fun M =>
-  PBind "h" Relevant (pi "_" A (fun _ => cNat)) (fun h =>
-  PBind "F" Relevant (pi "a" A (fun a => pi "rec" (pi "b" A (fun b =>
-      ppi "hb" (Lt (ap h [b]) (ap h [a])) (fun _ => ap M [b]))) (fun _ => ap M [a]))) (fun F =>
-  PBind "k" Relevant cNat (fun k =>
-  PBind "a" Relevant A (fun a =>
-  PBind "hf" Irrelevant (Lt (ap h [a]) (Sn k)) (fun hf =>
-  PDone (wfixgo A M h F (Sn k) a hf)
-    (ap F [a; lam "b" A (fun b => plam "hb" (Lt (ap h [b]) (ap h [a])) (fun hb =>
-       wfixgo A M h F k b
-         (ap (Cu ["WellFounded"; "Nat"; "fix"; "_proof_1"] I1) [A; h; k; a; hf; b; hb])))])))))))).
 
 (** D2: [div x (S y) ≡ div.go (S y) (zero_lt_succ y) (Sn x) x (lt_succ_self x)]. *)
 Definition probe_D2 : ptm :=
@@ -190,7 +79,6 @@ Definition probe_GC1 : ptm :=
   Γ2 (fun x y => PDone (ap (C ["Nat"; "gcd"]) [x; y])
     (wfix Sig2 (lam "_" Sig2 (fun _ => cNat)) hfst gcd_F (pair x y))).
 (** B1: [bitwise f n m] against [_unary]'s body, the five [let]s ζ-reduced. *)
-Definition eqtt (b : tm) := Eq cBool b tt.
 Definition bit_F (f : tm) : tm :=
   lam "p" Sig2 (fun p => lam "rec" (recT p) (fun rec =>
     ap (casesOnSig (lam "p" Sig2 (fun p' => pi "rec" (recT p') (fun _ => cNat))) p
@@ -215,67 +103,6 @@ Definition probe_land : ptm :=
   Γ2 (fun x y => PDone (ap (C ["Nat"; "land"]) [x; y])
     (ap (C ["Nat"; "bitwise"]) [C ["Bool"; "and"]; x; y])).
 
-(** ** EQUATIONS-7ops v1.1 (variant I): the δ-normal spelling
-
-    Every non-recursive helper unfolded; left folded: the ops, the fuel
-    workers, [WellFounded.Nat.fix.go], [Nat.bitwise] and the recursors
-    [Decidable.rec], [Bool.rec], [PSigma.rec] (v1.1 §2.2). *)
-Definition Crec (cs : list string) (u : Instance.t) : tm := K (tConst (lkn_rec cs) u).
-Definition DREC (P M e t s : tm) : tm := ap (Crec ["Decidable"; "rec"] I1) [P; M; e; t; s].
-Definition BREC (M a b s : tm) : tm := ap (Crec ["Bool"; "rec"] I1) [M; a; b; s].
-Definition PREC (M f p : tm) : tm := ap (Crec ["PSigma"; "rec"] I111) [cNat; natfam; M; f; p].
-Definition beq (a b : tm) := ap (C ["Nat"; "beq"]) [a; b].
-Definition ble (a b : tm) := ap (C ["Nat"; "ble"]) [a; b].
-Definition refl (A a : tm) : tm := ap (K (tConstruct eqI 0 I1)) [A; a].
-Definition noConf (a b h : tm) : tm :=
-  ap (K (tConst (lkn_at [pq "Bool"; pq "noConfusion"] "1") [])) [cFalse; a; b; h].
-Definition DECEQB (b : tm) : tm :=
-  BREC (lam "b" cBool (fun b => Dec (eqtt b)))
-    (isFalse (eqtt ff) (plam "h" (eqtt ff) (fun h => noConf ff tt h)))
-    (isTrue (eqtt tt) (refl cBool tt)) b.
-(** [Bool.decEq a b], both open. *)
-Definition DECEQB2 (a b : tm) : tm :=
-  BREC (lam "x" cBool (fun x => Dec (Eq cBool x b)))
-    (BREC (lam "x" cBool (fun x => Dec (Eq cBool ff x)))
-       (isTrue (Eq cBool ff ff) (refl cBool ff))
-       (isFalse (Eq cBool ff tt) (plam "h" (Eq cBool ff tt) (fun h => noConf ff tt h))) b)
-    (BREC (lam "x" cBool (fun x => Dec (Eq cBool tt x)))
-       (isFalse (Eq cBool tt ff) (plam "h" (Eq cBool tt ff) (fun h => noConf tt ff h)))
-       (isTrue (Eq cBool tt tt) (refl cBool tt)) b) a.
-Definition DECLE (y x : tm) : tm :=
-  DREC (eqtt (ble y x)) (lam "_" (Dec (eqtt (ble y x))) (fun _ => Dec (Le y x)))
-    (plam "h" (Not (eqtt (ble y x))) (fun h =>
-       isFalse (Le y x) (ap (C ["Nat"; "not_le_of_not_ble_eq_true"]) [y; x; h])))
-    (plam "h" (eqtt (ble y x)) (fun h =>
-       isTrue (Le y x) (ap (C ["Nat"; "le_of_ble_eq_true"]) [y; x; h])))
-    (DECEQB (ble y x)).
-Definition DECEQ (n v : tm) : tm :=
-  ap (BREC (lam "b" cBool (fun b => ppi "h" (Eq cBool (beq n v) b) (fun _ => Dec (Eq cNat n v))))
-         (plam "h" (Eq cBool (beq n v) ff) (fun h =>
-            isFalse (Eq cNat n v) (ap (C ["Nat"; "ne_of_beq_eq_false"]) [n; v; h])))
-         (plam "h" (Eq cBool (beq n v) tt) (fun h =>
-            isTrue (Eq cNat n v) (ap (C ["Nat"; "eq_of_beq_eq_true"]) [n; v; h])))
-         (beq n v))
-     [refl cBool (beq n v)].
-Definition DCONST (P A : tm) : tm := lam "_" (Dec P) (fun _ => A).
-Definition EAGER (n : tm) : tm :=
-  DREC (eqtt (beq n n)) (DCONST (eqtt (beq n n)) cNat)
-    (plam "_" (Not (eqtt (beq n n))) (fun _ => n)) (plam "_" (eqtt (beq n n)) (fun _ => n))
-    (DECEQB (beq n n)).
-Definition DECIDE (P d : tm) : tm :=
-  DREC P (DCONST P cBool) (plam "_" (Not P) (fun _ => ff)) (plam "_" P (fun _ => tt)) d.
-Definition fstR (p : tm) : tm :=
-  PREC (lam "_" Sig2 (fun _ => cNat)) (lam "n" cNat (fun n => lam "m" cNat (fun _ => n))) p.
-Definition FST : tm := lam "p" Sig2 fstR.
-Definition RECTY (p : tm) : tm :=
-  pi "y" Sig2 (fun y => ppi "hy" (Lt (fstR y) (fstR p)) (fun _ => cNat)).
-Definition PMOT : tm := lam "_p" Sig2 (fun p => pi "rec" (RECTY p) (fun _ => cNat)).
-Definition proof1 (u : Instance.t) := Cu ["WellFounded"; "Nat"; "fix"; "_proof_1"] u.
-Definition proof2 := Cu ["WellFounded"; "Nat"; "fix"; "_proof_2"] I1.
-Definition gcd_proof : tm :=
-  K (tConst (private_name ["Init"; "Data"; "Nat"; "Gcd"] ["Nat"; "gcd"; "_unary"; "_proof_1"]) []).
-Definition bitwise_proof : tm :=
-  K (tConst (private_name ["Init"; "Data"; "Nat"; "Bitwise"; "Basic"] ["Nat"; "bitwise"; "_unary"; "_proof_1"]) []).
 
 (** G1, v1.1. *)
 Definition probe_G1_v11 : ptm :=
@@ -355,71 +182,10 @@ Definition probe_neg_G1 : ptm := G1ctx (fun y hy k x hf =>
       (fun _ => one))).
 Definition probe_neg_gcd : ptm := Γ2 (fun x y => PDone (ap (C ["Nat"; "gcd"]) [x; y]) (ap (C ["Nat"; "gcd"]) [y; x])).
 
-(** GC1, v1.1. *)
-Definition GF : tm :=
-  lam "p" Sig2 (fun p => lam "rec" (RECTY p) (fun rec =>
-    ap (PREC PMOT
-      (lam "m" cNat (fun m => lam "n" cNat (fun n => lam "rec" (RECTY (pair m n)) (fun rec' =>
-         DREC (Eq cNat m z) (DCONST (Eq cNat m z) cNat)
-           (plam "h" (Not (Eq cNat m z)) (fun hh => ap rec' [pair (nmod n m) m; ap gcd_proof [m; n; hh]]))
-           (plam "_" (Eq cNat m z) (fun _ => n))
-           (DECEQ m z))))) p) [rec])).
-Definition probe_GC1_v11 : ptm :=
-  Γ2 (fun x y => PDone (ap (C ["Nat"; "gcd"]) [x; y])
-    (wfixgo Sig2 (lam "_" Sig2 (fun _ => cNat)) FST GF (EAGER (add x one)) (pair x y)
-       (ap proof2 [Sig2; FST; pair x y]))).
-(** B1, v1.1. *)
-Definition dite' (P dec : tm) (e t : tm -> tm) : tm :=
-  DREC P (DCONST P cNat) (plam "h" (Not P) e) (plam "h" P t) dec.
-Definition BF (f : tm) : tm :=
-  lam "p" Sig2 (fun p => lam "rec" (RECTY p) (fun rec =>
-    ap (PREC PMOT
-      (lam "n" cNat (fun n => lam "m" cNat (fun m => lam "rec" (RECTY (pair n m)) (fun rec' =>
-         dite' (Eq cNat n z) (DECEQ n z)
-           (fun _ => dite' (Eq cNat m z) (DECEQ m z)
-              (fun hh =>
-                 let R := ap rec' [pair (ndiv n two) (ndiv m two); ap bitwise_proof [n; m; hh]] in
-                 let fb := ap f [DECIDE (Eq cNat (nmod n two) one) (DECEQ (nmod n two) one);
-                                 DECIDE (Eq cNat (nmod m two) one) (DECEQ (nmod m two) one)] in
-                 dite' (eqtt fb) (DECEQB fb) (fun _ => add R R) (fun _ => add (add R R) one))
-              (fun _ => dite' (eqtt (ap f [tt; ff])) (DECEQB (ap f [tt; ff])) (fun _ => z) (fun _ => n)))
-           (fun _ => dite' (eqtt (ap f [ff; tt])) (DECEQB (ap f [ff; tt])) (fun _ => z) (fun _ => m))))))
-      p) [rec])).
-Definition probe_B1_v11 : ptm :=
-  PBind "f" Relevant (pi "_" cBool (fun _ => pi "_" cBool (fun _ => cBool))) (fun f =>
-  PBind "n" Relevant cNat (fun n => PBind "m" Relevant cNat (fun m =>
-  PDone (ap (C ["Nat"; "bitwise"]) [f; n; m])
-    (wfixgo Sig2 (lam "_" Sig2 (fun _ => cNat)) FST (BF f) (EAGER (add n one)) (pair n m)
-       (ap proof2 [Sig2; FST; pair n m]))))).
-(** Land / Lor / Xor, v1.1. *)
-Definition bb (body : tm -> tm -> tm) : tm := lam "a" cBool (fun a => lam "b" cBool (fun b => body a b)).
-Definition and_lam := bb (fun a b => BREC (lam "_" cBool (fun _ => cBool)) ff b a).
-Definition or_lam := bb (fun a b => BREC (lam "_" cBool (fun _ => cBool)) b tt a).
-Definition xor_lam := bb (fun a b => BREC (lam "_" cBool (fun _ => cBool)) tt ff
-                                       (DECIDE (Eq cBool a b) (DECEQB2 a b))).
-Definition probe_bitop (op : string) (F : tm) : ptm :=
-  Γ2 (fun x y => PDone (ap (C ["Nat"; op]) [x; y]) (ap (C ["Nat"; "bitwise"]) [F; x; y])).
 (** R5 (v1.1): [Nat.bitwise Bool.and ≡ Nat.bitwise (λ a b. BREC …)] at [Nat → Nat → Nat]. *)
 Definition probe_and_eta : ptm :=
   PDone (ap (C ["Nat"; "bitwise"]) [C ["Bool"; "and"]]) (ap (C ["Nat"; "bitwise"]) [and_lam]).
 (** R6 (v1.1): the recursor ι-equations, on the recursor constants. *)
-Definition probe_DREC (true_ : bool) : ptm :=
-  PBind "P" Relevant cProp (fun P =>
-  PBind "M" Relevant (pi "_" (Dec P) (fun _ => cType)) (fun M =>
-  PBind "h" Irrelevant (if true_ then P else Not P) (fun h =>
-  PBind "e" Relevant (ppi "h" (Not P) (fun h => ap M [isFalse P h])) (fun e =>
-  PBind "t" Relevant (ppi "h" P (fun h => ap M [isTrue P h])) (fun t =>
-  PDone (DREC P M e t (if true_ then isTrue P h else isFalse P h))
-        (ap (if true_ then t else e) [h])))))).
-Definition probe_BREC (true_ : bool) : ptm :=
-  PBind "M" Relevant (pi "_" cBool (fun _ => cType)) (fun M =>
-  PBind "a" Relevant (ap M [ff]) (fun a => PBind "b" Relevant (ap M [tt]) (fun b =>
-  PDone (BREC M a b (if true_ then tt else ff)) (if true_ then b else a)))).
-Definition probe_PREC : ptm :=
-  PBind "M" Relevant (pi "_" Sig2 (fun _ => cType)) (fun M =>
-  PBind "f" Relevant (pi "a" cNat (fun a => pi "b" cNat (fun b => ap M [pair a b]))) (fun f =>
-  PBind "a" Relevant cNat (fun a => PBind "b" Relevant cNat (fun b =>
-  PDone (PREC M f (pair a b)) (ap f [a; b]))))).
 (** The v1.0 literal probe through the recursor: [Decidable.rec] on [decLt 0 0]. *)
 Definition probe_DREC_lit : ptm :=
   PDone (DREC (Lt z z) (DCONST (Lt z z) cNat) (plam "_" (Not (Lt z z)) (fun _ => z))
