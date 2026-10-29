@@ -313,4 +313,5 @@ Separate Extraction streamed_main TemplateExportPipeline.unified_main executable
   NatLit.to_N NatLit.of_N NatLit.succ NatLit.add NatLit.sub NatLit.mul NatLit.div
   NatLit.modulo NatLit.gcd NatLit.land NatLit.lor NatLit.lxor NatLit.shiftl
   NatLit.shiftr NatLit.pow NatLit.eqb NatLit.leb NatLit.pred_view NatLit.bits
-  NatLit.fits NatLit.succ_checked NatLit.nat_op_checked.
+  NatLit.fits NatLit.succ_checked NatLit.nat_op_checked
+  NatLit.succ_checked_at NatLit.nat_op_checked_at NatLit.nat_cap_declined NatLit.nat_op_fired.

@@ -192,5 +192,42 @@ let () =
      | Some (NatLit.RNat z) -> Z.equal z Z.one | _ -> false);
   check "sub big" (match NatLit.nat_op_checked NatLit.NatSub big big with
      | Some (NatLit.RNat z) -> Z.equal z Z.zero | _ -> false);
+  (* A small cap (64 bits): nat_op_checked_at and succ_checked_at against
+     the reference on all pairs, and at their exact boundaries. *)
+  let bcap = bn_of_z (Z.of_int 64) and rcap = rn_of_z (Z.of_int 64) in
+  Stdlib.List.iter (fun a ->
+    check ("succ_checked_at 64 " ^ zs a)
+      (opt_eq Z.equal (NatLit.succ_checked_at bcap a)
+         (Stdlib.Option.map zlit_of_r (R.succ_checked_at rcap (rlit a))));
+    Stdlib.List.iter (fun b ->
+      Stdlib.List.iter (fun (op, rop) ->
+        if feasible op a b then
+          check (Printf.sprintf "nat_op_checked_at 64 %s %s" (zs a) (zs b))
+            (opt_eq result_eq (NatLit.nat_op_checked_at bcap op a b)
+               (R.nat_op_checked_at rcap rop (rlit a) (rlit b))))
+        ops) (values @ small_counts)) values;
+  let full = Z.pred (pow2 64) (* 64 bits *) and half = Z.pred (pow2 32) (* 32 bits *) in
+  check "cap 64: succ below cap" (is_some (NatLit.succ_checked_at bcap (Z.pred (pow2 63))));
+  check "cap 64: succ at cap" (NatLit.succ_checked_at bcap full = None);
+  check "cap 64: add at cap" (is_some (NatLit.nat_op_checked_at bcap NatLit.NatAdd half half));
+  check "cap 64: add over cap" (NatLit.nat_op_checked_at bcap NatLit.NatAdd full Z.one = None);
+  check "cap 64: mul at cap"
+    (match NatLit.nat_op_checked_at bcap NatLit.NatMul half half with
+     | Some (NatLit.RNat z) -> Z.equal z (Z.mul half half) | _ -> false);
+  check "cap 64: mul over cap" (NatLit.nat_op_checked_at bcap NatLit.NatMul full (Z.of_int 2) = None);
+  check "cap 64: pow at cap" (is_some (NatLit.nat_op_checked_at bcap NatLit.NatPow (Z.of_int 2) Z.one));
+  check "cap 64: pow over cap" (NatLit.nat_op_checked_at bcap NatLit.NatPow (Z.of_int 2) (Z.of_int 2) = None);
+  check "cap 64: shiftl at cap"
+    (match NatLit.nat_op_checked_at bcap NatLit.NatShiftLeft Z.one (Z.of_int 63) with
+     | Some (NatLit.RNat z) -> Z.numbits z = 64 | _ -> false);
+  check "cap 64: shiftl over cap" (NatLit.nat_op_checked_at bcap NatLit.NatShiftLeft Z.one (Z.of_int 64) = None);
+  check "cap 64: sub unguarded" (is_some (NatLit.nat_op_checked_at bcap NatLit.NatSub (pow2 100) Z.one));
+  check "cap 64: gcd unguarded" (is_some (NatLit.nat_op_checked_at bcap NatLit.NatGcd (pow2 100) (pow2 99)));
+  (* The counting markers are identities that count. *)
+  Natlit_glue.reset ();
+  check "op_fired identity" (NatLit.nat_op_fired 7 = 7);
+  check "cap_declined identity" (NatLit.nat_cap_declined "x" = "x");
+  check "op_hits counted" (Natlit_glue.op_hits () = 1);
+  check "cap_hits counted" (Natlit_glue.cap_hits () = 1);
   Printf.printf "natlit_tests: %d checks, %d failures\n" !checks !failures;
   exit (if !failures = 0 then 0 else 1)

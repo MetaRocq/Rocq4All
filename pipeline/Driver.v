@@ -111,6 +111,10 @@ Extract Constant NatLit.eqb => "Z.equal".
 Extract Constant NatLit.leb => "Z.leq".
 Extract Constant NatLit.pred_view => "Natlit_glue.pred_view".
 Extract Constant NatLit.bits => "Natlit_glue.bits".
+(** The counting markers: identities in Rocq, counters in the executable
+    (diagnostics only, no effect on a verdict). *)
+Extract Constant NatLit.nat_cap_declined => "Natlit_glue.cap_declined".
+Extract Constant NatLit.nat_op_fired => "Natlit_glue.op_fired".
 
 (** ** The executable *)
 

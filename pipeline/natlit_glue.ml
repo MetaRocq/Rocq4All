@@ -68,3 +68,15 @@ let pow a k =
 let pred_view z = if Z.sign z = 0 then None else Some (Z.pred z)
 
 let bits z = to_n (Z.of_int (Z.numbits z))
+
+(* Counters behind the identity markers NatLit.nat_cap_declined and
+   NatLit.nat_op_fired (Driver.v): how often the checker declined an over-cap
+   literal computation and how often it computed an operation on literals.
+   Diagnostics only; the value passes through unchanged. *)
+let cap_hits_ref = ref 0
+let op_hits_ref = ref 0
+let cap_declined x = incr cap_hits_ref; x
+let op_fired x = incr op_hits_ref; x
+let cap_hits () = !cap_hits_ref
+let op_hits () = !op_hits_ref
+let reset () = cap_hits_ref := 0; op_hits_ref := 0
