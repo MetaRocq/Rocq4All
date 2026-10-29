@@ -333,6 +333,118 @@ let import_phase timeout s =
   (n_import, owner_lits, Driver.survey_univs st, Driver.survey_retro st,
    Stdlib.List.rev (Driver.survey_decls st), t1 -. t0, Unix.gettimeofday () -. t1)
 
+
+(* ** Sharding the check phase (natlit S7)
+
+   [--check-range A:B] checks the kernel declarations of index A <= i < B
+   only.  The others are replayed, not checked: a declaration that
+   [--check-prefix FILE] (an earlier survey TSV) reports refused is refused
+   again with the same root, one whose references hit a refused one is
+   skipped as in the full run, and every other is assumed checked.  Its
+   checked form is [direct_global_declaration]'s without the typing of a
+   constant (inductive types and registered primitives are checked as in
+   the full run: they are cheap), which is the form the full run keeps when
+   the check succeeds.  The rows of the range are the full run's as long as
+   no declaration assumed checked was in fact refused; [--check-refs FILE]
+   writes "index TAB name TAB refs" per row, from which the merge
+   (coord-notes/natlit-s7/tools/shard-merge.py) relabels as dep-missing the
+   rows that the full run skips.  [--check-claim DIR:K] cuts the range into
+   chunks of K declarations claimed in increasing order (mkdir DIR/j), so
+   that several processes share one range.  Without these flags the check
+   phase is unchanged. *)
+let check_range : (int * int) option ref = ref None
+let check_prefix : string option ref = ref None
+let check_refs : string option ref = ref None
+let check_claim : (string * int) option ref = ref None
+
+exception Shard_done
+
+(* name -> None (ok) or Some root (refused, or skipped below root), from the
+   check lines of a survey TSV; a truncated last line is dropped. *)
+let read_prefix path : (string, string option) Stdlib.Hashtbl.t =
+  let t = Stdlib.Hashtbl.create 65536 in
+  let data = Stdlib.In_channel.with_open_bin path Stdlib.In_channel.input_all in
+  let rec go = function
+    | [] | [_] -> ()
+    | l :: rest ->
+      (match Stdlib.String.split_on_char '\t' l with
+       | name :: _ :: "check" :: verdict :: reason :: _ ->
+         let n = Stdlib.String.length reason in
+         let root =
+           if verdict = "ok" then None
+           else if verdict = "dep-missing" && n > 4 && Stdlib.String.sub reason 0 4 = "dep " then
+             Some (Stdlib.String.sub reason 4 (n - 4))
+           else Some name in
+         Stdlib.Hashtbl.replace t name root
+       | _ -> ());
+      go rest in
+  go (Stdlib.String.split_on_char '\n' data); t
+
+(* Whether index i (increasing over the calls) is checked here; raises
+   [Shard_done] past the last index this process may check. *)
+let shard_take =
+  let cur = ref (-1, -1) and next = ref 0 in
+  fun i ->
+    let a, b = Stdlib.Option.value ~default:(0, max_int) !check_range in
+    if i >= b then raise Shard_done
+    else if i < a then false
+    else match !check_claim with
+      | None -> true
+      | Some (dir, k) ->
+        if i >= fst !cur && i < snd !cur then true
+        else if i < fst !cur then false
+        else begin
+          let rec claim j =
+            let s = a + j * k in
+            if s >= b then raise Shard_done
+            else if (try Unix.mkdir (Stdlib.Filename.concat dir (Stdlib.string_of_int j)) 0o755; true
+                     with Unix.Unix_error (Unix.EEXIST, _, _) -> false)
+            then begin
+              next := j + 1; cur := (s, Stdlib.min b (s + k));
+              Stdlib.Printf.eprintf "survey: claimed chunk %d [%d, %d)\n%!" j s (Stdlib.min b (s + k))
+            end else claim (j + 1) in
+          claim !next;
+          i >= fst !cur && i < snd !cur
+        end
+
+let refs_oc = lazy (Stdlib.Option.map Stdlib.open_out !check_refs)
+
+(* Record the references of a checked row (or "?" when the scan failed). *)
+let shard_note i name refs r =
+  (match Stdlib.Lazy.force refs_oc with
+   | Some oc ->
+     Stdlib.Printf.fprintf oc "%d\t%s\t%s\n%!" i name
+       (match !refs with Some l -> Stdlib.String.concat " " l | None -> "?")
+   | None -> ());
+  r
+
+(* [direct_global_declaration] without the typing of a constant. *)
+let assume_one tgc sprop univs retro decls kn raw =
+  match raw with
+  | Ast.Env.ConstantDecl c when TemplateDirectEnvCheck.direct_registered_tags retro kn = [] ->
+    let udecl = TemplateEnvWalk.raw_universes_decl raw in
+    if TemplateDirectEnvCheck.direct_freshb kn decls
+    && Ssrbool.is_left (TemplateEnvUniverses.on_udecl_dec univs udecl) then
+      let levels = TemplateDirectEnvCheck.direct_ext_levels univs udecl in
+      let prepared = UniversesDec.prepare_universes (TemplateDirectEnvCheck.direct_ext_constraints univs udecl) in
+      let valid_instance = TemplateDirectCheck.direct_prepared_instanceb levels prepared in
+      Some (Ast.Env.ConstantDecl (TemplateDirectDeclarationCheck.direct_constant_view decls
+              (TemplateDirectConversionModel.completed_direct_signatures decls) valid_instance c))
+    else None
+  | _ -> Driver.survey_check_one tgc sprop univs retro decls kn raw
+
+let shard_replay prefix tgc sprop timeout univs retro cfailed checked kn raw =
+  let name = str (Kernames.string_of_kername kn) in
+  match first_failed cfailed (Stdlib.List.map (fun k -> str (Kernames.string_of_kername k)) (Driver.global_decl_refs raw)) with
+  | Some root -> Stdlib.Hashtbl.replace cfailed name root
+  | None ->
+    match Stdlib.Hashtbl.find_opt prefix name with
+    | Some (Some root) -> Stdlib.Hashtbl.replace cfailed name root
+    | _ ->
+      match timed timeout (fun () -> assume_one tgc sprop univs retro !checked kn raw) with
+      | Ok (Some d), _ -> share_value d; checked := (kn, d) :: !checked
+      | _ -> Stdlib.Hashtbl.replace cfailed name name
+
 let run tgc sprop timeout s =
   (* No compaction: [share] keys canonical blocks by address. *)
   Stdlib.Gc.set { (Stdlib.Gc.get ()) with Stdlib.Gc.max_overhead = 1_000_000 };
@@ -342,13 +454,17 @@ let run tgc sprop timeout s =
   let n_check = Stdlib.List.length kdecls in
   let cfailed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
   let checked = ref [] in
-  Stdlib.List.iteri (fun i (kn, raw) ->
+  let prefix = match !check_prefix with Some p -> read_prefix p | None -> Stdlib.Hashtbl.create 1 in
+  (try Stdlib.List.iteri (fun i (kn, raw) ->
       progress "check" i n_check t2;
+      if not (shard_take i) then shard_replay prefix tgc sprop timeout univs retro cfailed checked kn raw else begin
       let name = str (Kernames.string_of_kername kn) in
       let kind = str (Driver.global_decl_kind raw) in
       let lits = Stdlib.Option.value ~default:"-" (Stdlib.Hashtbl.find_opt owner_lits name) in
-      match timed timeout (fun () ->
-          first_failed cfailed (Stdlib.List.map (fun k -> str (Kernames.string_of_kername k)) (Driver.global_decl_refs raw))) with
+      let refs = ref None in
+      match shard_note i name refs (timed timeout (fun () ->
+          let l = Stdlib.List.map (fun k -> str (Kernames.string_of_kername k)) (Driver.global_decl_refs raw) in
+          refs := Some l; first_failed cfailed l)) with
       | Error e, ms -> let v, r = of_exn e in emit name kind "check" v (r ^ " (reference scan)") ms lits;
         Stdlib.Hashtbl.replace cfailed name name
       | Ok (Some root), ms -> emit name kind "check" "dep-missing" ("dep " ^ root) ms lits;
@@ -371,8 +487,8 @@ let run tgc sprop timeout s =
           emit name kind "check" "reject" reason ms lits;
           Stdlib.Hashtbl.replace cfailed name name
         | Error e, ms -> let v, r = of_exn e in emit name kind "check" v r ms lits;
-          Stdlib.Hashtbl.replace cfailed name name)
-    kdecls;
+          Stdlib.Hashtbl.replace cfailed name name end)
+    kdecls with Shard_done -> ());
   let t3 = Unix.gettimeofday () in
   summary stderr ~n_import ~n_check ~t_parse ~t_import ~t_check:(t3 -. t2)
     ~trust:(fun oc -> trust_line oc kdecls !checked);
