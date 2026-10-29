@@ -114,7 +114,7 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
   `template_prepared_universes`, which supplies `[]`. Wiring `template_environment_universes_nat`
   is left to S2, and the markers count nothing until S2 wraps the step.
 
-## S4 (codec, importer, strings) — branch natlit-s4, BLOCKED on one file outside the row
+## S4 (codec, importer, strings) — branch natlit-s4
 
 - **Codec, reconciled with the leaf (no change).** The plan's `ENat`/`{ie,nat}` is the leaf's
   `{"ie":i,"natLit":{"idx":j,"name":n,"val":"d"}}` (ExportJsonTerm `ENat`/`TgNat`/`l_nat`,
@@ -154,12 +154,27 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
   and `natlit_wellformed`) and tNat inference (S2.2) are S2's, and conversion on literals
   (whnf_step, offset) is S3's. So on natlit-s4 alone, every crafted fixture that declares Nat is
   expected to fail until S2 and S3 merge. Manifest lines 84-89 are D1's target verdicts.
-- **BLOCKER (file outside the row).** `export/theories/LeanReadbackTerm.v:872` `Theorem read_tr`
-  (Qed; XNat case :931-938) breaks. It is false for literals: `core_e (XNat _)` is True, `tr`
-  now gives `tNat`, and `lean_of_term` has no tNat arm. The XStr case (:939, `discriminate`) is
-  false as well. Proposed fix (not applied): whole-lemma `Admitted. (* PROTO-ADMIT ... *)`.
-  About (baseline) shows the section hypotheses are all arguments (`ds G Pres HGc HGi HGk HGr
-  HGq`), so use `Proof using ds G Pres HGc HGi HGk HGr HGq.` after re-checking the section
-  header. Users: LeanReadback.v:494/548 and LeanReadbackTerm.v:995 (statement unchanged).
-  The rest of `make -k all template-rocq pipeline` is green apart from export (pipeline was not
-  reached); `pipeline/make test` was not run.
+- **LeanReadbackTerm.v (added to S4's row by the coordinator).** Four whole-lemma PROTO-ADMITs,
+  all false or unprovable for XNat/XStr literals until the readback is extended (statements
+  unchanged; `Proof using` from About on the baseline build):
+  `read_tr` (`ds G Pres HGc HGi HGk HGr HGq`; false: [tr] gives tNat or a string term, while
+  [canon_expr] gives a successor chain and [lean_of_term] has no tNat arm), `tr_plainb` (`ds`;
+  false, [plainb] excludes tNat), `tr_refs` (`ds Pres`) and `tr_shape` (top level). The proofs
+  of the last two walk the old chain.
+  PROTO-ADMIT count: 15 -> 21 (2 LeanTranslateRun, 4 LeanReadbackTerm).
+- **`lean_of_term` tNat arm: tried and reverted.** `| tNat _ n => Some (XNat (string_of_N (to_N n)))`
+  compiles in LeanBack but makes `read_not_lit` (LeanErase.v:690, "a non-application never reads
+  as XNat/XStr/XApp") false, and the injectivity chain (`lean_of_term_inj`) depends on it. That is
+  over the ~20-line budget, so `lean_of_term` still returns None on tNat. Consequence: `--back`
+  of literal-bearing fixtures will keep failing even after S2/S3, until the readback is extended.
+- **Build:** `make -k -j3 all template-rocq pipeline` is green (capped, plazy-dev).
+- **`pipeline/make test`: 99 failures, all expected.** natlit_tests: 0 failures. Classified with
+  an uncommitted probe (retro_nat/retro_bool := None):
+  (a) 53 come from retro_nat/retro_bool being set: every Nat-declaring Lean fixture REJECTs in
+      the env check (S2.3 staging base case / `natlit_wellformed` asks retro_nat = None). Needs S2.
+  (b) the remaining 46 (still there in the probe) are exactly the fixtures containing a natVal:
+      crafted natVal_{3000,5,int_7,100000,100001,huge}, 12_universes, letE, mdata, opaque,
+      weird_name; DirectImport, QuotNoSound, QuotImport, ProofRecordEta (report/--back/lean-reader
+      lines for each), and the 1 MB stack test. These REJECT because tNat has no inference
+      (S2.2) and no conversion (S3). Their `--back` lines also need the readback tNat arm (above).
+  No unexpected failures: no test without a natVal or a Nat declaration fails.
