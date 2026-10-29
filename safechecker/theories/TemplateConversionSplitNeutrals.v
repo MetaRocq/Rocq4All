@@ -166,6 +166,7 @@ Definition template_partial_structure (x y : Ast.term) : bool :=
   | tArray u xs d A, tArray u' xs' d' A' =>
       eqb u u' &&& lazy_forallb2 template_partial_shortcut xs xs' &&
       template_partial_shortcut d d' &&& template_partial_shortcut A A'
+  | tNat i n, tNat j m => eqb i j &&& eqb n m
   | _, _ => false
   end.
 

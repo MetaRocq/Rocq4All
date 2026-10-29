@@ -357,6 +357,7 @@ Definition template_immediate_type Σ (Γ : E.context) (t : T.term) : option T.t
    | None => None
    end
  | T.tFix ds idx | T.tCoFix ds idx => option_map B.dtype (nth_error ds idx)
+ | T.tNat ind _ => Some (natT ind)
  | _ => None
  end.
 

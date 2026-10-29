@@ -201,7 +201,8 @@ Proof.
  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
  rw lookup (template_translated_relevance _ _ _ _ _ _ raw) relevant.
  eapply template_generic_bind; [apply template_generic_head; exact exposed|].
- cbn [trans]. rw (AstUtils.decompose_app_mkApps (Ast.tConstruct _ _ _) _ eq_refl).
+ cbn [trans]. rw TemplatePartial.nat_decompose_app_mkApps_construct.
+ rw (AstUtils.decompose_app_mkApps (Ast.tConstruct _ _ _) _ eq_refl).
  cbn [template_erased_predicate]. rw ReflectEq.eqb_refl.
  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
  rw instances nth_error_map branch /=.

@@ -5,6 +5,7 @@
     reconstruction is used. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionPartial
  TemplateSyntaxEquality PartialFixpoint PartialFixpointGraph.
@@ -177,6 +178,23 @@ Definition case_step declarations universes Γ Δ ci
        end in branches 0 brs brs')
  else pure (Some false))).
 
+(** A positive literal of [i] against [Nat.succ x] of [i] compares its
+    predecessor with [x] ([is_def_eq_offset]); [flip] when the literal is on
+    the right. Any other spine differs from a literal. *)
+Definition nat_offset Γ Δ i n h ys (flip : bool) : action bool :=
+ match h,ys with
+ | T.tConstruct j 1 _,[x] =>
+   match NatLit.pred_view n with
+   | Some p =>
+     if eqb i j then
+       if flip then compare Γ (natT i) nat_sort Δ (natT i) nat_sort x (T.tNat i p)
+       else compare Γ (natT i) nat_sort Δ (natT i) nat_sort (T.tNat i p) x
+     else pure (Some false)
+   | None => pure (Some false)
+   end
+ | _,_ => pure (Some false)
+ end.
+
 Definition neutral_step declarations universes Γ Δ t u : action bool :=
  if template_partial_shortcut t u then pure (Some true) else
  match t,u with
@@ -200,6 +218,11 @@ Definition neutral_step declarations universes Γ Δ t u : action bool :=
  | T.tInt i,T.tInt j => pure (Some (eqb i j))
  | T.tFloat x,T.tFloat y => pure (Some (eqb x y))
  | T.tString x,T.tString y => pure (Some (eqb x y))
+ (* Lean's [Nat] literals and [is_def_eq_offset]: a positive literal against
+    an open successor compares the predecessor. *)
+ | T.tNat i n,T.tNat j m => pure (Some (eqb i j && eqb n m))
+ | T.tNat i n,T.tApp h ys => nat_offset Γ Δ i n h ys false
+ | T.tApp h xs,T.tNat i n => nat_offset Γ Δ i n h xs true
  | T.tArray u xs d A,T.tArray u' ys d' A' =>
    and_then (pure (universes.(template_instance_compare) [u] [u'])) (fun _ =>
    and_then (compare Γ (T.tSort (sType u)) (Sort.super (sType u)) Δ (T.tSort (sType u')) (Sort.super (sType u')) A A') (fun _ =>
