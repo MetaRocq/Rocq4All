@@ -589,3 +589,17 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   13300:100343, natlit 12400:100339, chunks of 500.  The original runs (R0) are
   stopped by shards/kill-r0.sh at 13500 / 12600 check rows (200 rows overlap
   with chunk 0, for verification).
+- Self-driving state (2026-10-30 00:56).  Detached watchers
+  (coord-notes/natlit-s7/shards/watchers.sh): kill-r0.sh stops R0 at 13500
+  (base) / 12600 (natlit) check rows.  third.sh then starts shard 3 per side
+  if at least 30 GB are available; it logs to shards/kill-r0.log.
+  Progress: `shards/status.sh`.
+  Also: fix1 (af8dcd569) checker ACCEPTs rank_eq_f.ndjson (copy
+  coord-notes/natlit-s7/checker-fix1.exe; base ACCEPT, natlit REJECT).
+- Resume recipe once no `shard.exe --survey` process remains.  For each side:
+  `shard-merge.py --full R0.tsv --cut <R0 check rows> --n <100343|100339>
+   --shard S-1.tsv S-1.refs --shard S-2.tsv S-2.refs [--shard S-3.tsv S-3.refs]
+   > coord-notes/natlit-s7/merged-S.tsv`.
+  Then `survey-diff.py merged-base.tsv merged-natlit.tsv --base-err ... --new-err ...`
+  (peak RSS = max over the R0 and shard err logs).  Then write
+  natlit-plan/REPORT-proto-cslib.md.
