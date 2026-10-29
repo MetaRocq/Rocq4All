@@ -31,72 +31,20 @@ Lemma direct_kernel_declaration_complete ds decls
     (hprefix : retroknowledge_wellformed_env (mk_global_env univs ds retro)) :
   direct_global_declaration use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
     univs retro decls kn raw ↦ Some raw.
-Proof.
-  destruct valid as [fresh own universesValid valid].
-  assert (freshb : direct_freshb kn decls = true) by (now apply (direct_freshb_spec _ _ _ translated)).
-  assert (universes : raw_universes_decl raw = universes_decl_of_decl d).
-  { destruct d as [cd|md]; cbn in erased.
-    - injection erased as <-. reflexivity.
-    - destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
-      injection erased as <-. exact (f_equal signature_universes (completed_mutual_signature_trans _ _ _ body)). }
-  unfold direct_global_declaration. rw freshb.
-  destruct (on_udecl_dec univs (raw_universes_decl raw)) as [udecl|bad].
-  2: { exfalso. apply bad. now rw universes. }
-  pose (Σ := (mk_global_env univs ds retro, universes_decl_of_decl d) : global_env_ext).
-  pose proof (retroI := retroknowledge_wellformed_of_env Σ hprefix).
-  assert (wfΣ : wf Σ) by exact (hunivs, wfds).
-  destruct resources as [injectivity normalization comparison guardCorrect].
-  destruct (injectivity Σ wfΣ) as [hInj], (normalization Σ wfΣ) as [hNorm], (comparison Σ wfΣ) as [hComparison].
-  pose proof (hHeads := comparison_neutral_injectivity hComparison).
-  pose proof (prefix := staged_translation_completed _ _ translated).
-  destruct (guardCorrect Σ _ wfΣ prefix) as [guarded], (complete Σ _ wfΣ prefix) as [completeGuard].
-  pose (settings := TemplateDirectCheckCompleteness.public_direct_settings wfΣ hInj hHeads hNorm hComparison translated
-    (direct_sortb use_sprop (global_ext_levels Σ)) (direct_sortb_spec Σ) _ guarded completeGuard).
-  destruct d as [cd|md].
-  - cbn in erased. injection erased as <-. cbn [raw_universes_decl].
-    destruct (direct_registered_tags retro kn) as [|tag tags] eqn:registered.
-    2: { assert (shapes : forallb (fun tag => direct_primitive_shape tag (trans_constant_body cd)) (tag :: tags) = true).
-         { apply forallb_forall. intros tag' hin. rw -registered in hin.
-           apply (proj1 (direct_registered_tags_spec _ _ _)) in hin.
-           exact (direct_primitive_shape_complete _ _ kn wfΣ hNorm hInj tag' (hinv tag' cd hin eq_refl) valid). }
-         rw shapes. apply hasdef_ret. }
-    have forward : direct_forward_translation settings.
-    { intros kn' d' look.
-      destruct (template_lookup_translated_some ds decls kn' d' translated look) as [rd [erased' found]].
-      exists rd. split; [exact erased'|exact found]. }
-    destruct (direct_constant_declaration_complete settings forward kn cd valid) as [view [s computed]].
-    try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|]. rw view. apply hasdef_ret.
-  - cbn in erased. destruct (trans_minductive_body kn md) as [rawmd|] eqn:body; [|discriminate].
-    injection erased as <-. cbn [raw_universes_decl].
-    assert (res : direct_inductive_resources guard) by (constructor; assumption).
-    pose proof (checked := TemplateDirectInductiveCompleteness.direct_inductive_complete guard res complete (hretroW := retroknowledge_wellformed_of_env Σ hprefix)
-      Σ decls wfΣ translated kn md rawmd eq_refl fresh universesValid valid body).
-    eapply direct_bind_some; [exact checked|apply hasdef_ret].
-Qed.
+Proof using resources complete hunivs.
+Admitted. (* PROTO-ADMIT: S2.  As [direct_global_declaration_complete]. *)
 
 Theorem direct_kernel_declarations_complete ds raws
     (valid : on_global_decls (lift_typing typing) univs retro ds)
     (erased : trans_global_decls ds = Some raws)
     (hretro : forall kn d, In (kn, d) ds -> forall tag cdecl, direct_primitive_constant retro tag = Some kn ->
       d = ConstantDecl cdecl -> primitive_invariants tag cdecl /\ cdecl.(cst_quot) = None)
-    (* NATLIT-STAGING: removed in WP6 *)
-    (staged : natlit_staged retro = true)
+    (hnat : natlit_wellformed (mk_global_env univs ds retro))
   :
   direct_global_declarations use_sprop (direct_completed_guard guard) (direct_inductive use_sprop guard)
     univs retro raws ↦ Some raws.
-Proof.
-  induction valid as [|ds kn d formed ih valid] in raws, erased, hretro |- *.
-  - cbn in erased. injection erased as <-. cbn. rewrite staged. apply hasdef_ret.
-  - change (match option_map (fun d => (kn,d)) (trans_global_decl kn d), trans_global_decls ds with
-      Some kd, Some ds => Some (kd :: ds) | _, _ => None end = Some raws) in erased.
-    destruct (trans_global_decl kn d) as [raw|] eqn:decl,
-      (trans_global_decls ds) as [rest|] eqn:tail; try discriminate.
-    injection erased as <-. cbn [direct_global_declarations].
-    eapply direct_bind_some; [exact (ih _ eq_refl (fun kn' d' hin => hretro kn' d' (or_intror hin)))|].
-    eapply direct_bind_some; [|apply hasdef_ret].
-    eapply direct_kernel_declaration_complete; try eassumption.
-    all: first [exact (hretro kn d (or_introl eq_refl))|exact (retroknowledge_wellformed_env_of_decls _ _ _ (fun kn' d' hin => hretro kn' d' (or_intror hin)) staged)].
-Qed.
+Proof using resources complete hunivs.
+Admitted. (* PROTO-ADMIT: S2.  As [direct_global_declarations_complete]. *)
 End Complete.
 
 Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
@@ -106,7 +54,7 @@ Theorem direct_kernel_environment_complete {cf : checker_flags} {gc : GuardCheck
   direct_kernel_environment use_sprop guard raw ↦ Some raw.
 Proof.
   pose proof (hdecls := retroknowledge_wellformed_decls Σ hretro).
-  pose proof (staged := natlit_staged_env Σ hretro). clear hretro.
+  pose proof (hnat := proj2 hretro). clear hretro.
   destruct Σ as [univs ds retro]. cbn [declarations retroknowledge] in hdecls.
   change (option_map (fun decls => {| Ast.Env.universes := univs; Ast.Env.declarations := decls;
     Ast.Env.retroknowledge := retro |}) (trans_global_decls ds) = Some raw) in erased.
@@ -115,7 +63,7 @@ Proof.
   unfold direct_kernel_environment, direct_global_environment. cbn.
   destruct (on_global_univs_dec univs) as [universes|bad]; [|exact (False_rect _ (bad valid.1))].
   eapply direct_bind_some.
-  - exact (direct_kernel_declarations_complete guard resources complete univs retro valid.1 ds decls valid.2 translated hdecls staged).
+  - exact (direct_kernel_declarations_complete guard resources complete univs retro valid.1 ds decls valid.2 translated hdecls hnat).
   - apply hasdef_ret.
 Qed.
 

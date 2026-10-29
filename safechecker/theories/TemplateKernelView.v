@@ -364,6 +364,7 @@ Proof.
     + destruct forallb; [|kernel_none].
       apply kernel_ret_inv in h. injection h as <-. split; [reflexivity|exact I].
   - apply kernel_direct_bind_inv in h as [checked [hchecked h]].
+    destruct (TemplateDirectNatLit.natlit_registered_shapeb _ _ _); [|kernel_none].
     apply kernel_ret_inv in h. injection h as <-.
     apply kernel_inductive_inv in hchecked as [-> hok]. split; [reflexivity|exact hok].
 Qed.
@@ -373,8 +374,7 @@ Lemma kernel_global_declarations_inv sprop guard iguard univs retro raws ds :
   ds = kernel_decls_view univs retro raws /\ Forall (fun kd => kernel_decl_ok kd.2) raws.
 Proof.
   induction raws as [|[kn raw] rest ih] in ds |- *; cbn [direct_global_declarations kernel_decls_view].
-  - (* NATLIT-STAGING: removed in WP6 *)
-    intros h. destruct (PCUICPrimitiveFree.natlit_staged retro); apply kernel_ret_inv in h; [|discriminate h].
+  - intros h. apply kernel_ret_inv in h.
     injection h as <-. split; [reflexivity|constructor].
   - intros h. apply kernel_direct_bind_inv in h as [decls [hdecls h]].
     apply ih in hdecls as [-> hok].
