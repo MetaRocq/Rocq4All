@@ -1,6 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Template Require Import Ast.
+From MetaRocq.Common Require NatLit.
 From Stdlib Require Import ssreflect ssrbool.
 
 Definition decompose_app (t : term) :=
@@ -20,6 +21,17 @@ Qed.
 
 Lemma atom_decompose_app t : ~~ isApp t -> decompose_app t = (t, []).
 Proof. destruct t; simpl; congruence. Qed.
+
+(** A Nat literal read as [Nat.zero] or [Nat.succ] of a literal, as a head
+    and its arguments (Rocq's [nat_lit_to_constructor], Lean's
+    [toCtorIfLit]); [Nat] is monomorphic.  Shared by the checker
+    ([TemplateConversionPartial.nat_decompose_app]) and the Lean importer's
+    weak-head evaluation ([LeanTranslate.step_whnf]). *)
+Definition nat_construct_view (ind : inductive) (n : NatLit.natlit) : term * list term :=
+  match NatLit.pred_view n with
+  | None => (tConstruct ind 0 [], [])
+  | Some p => (tConstruct ind 1 [], [tNat ind p])
+  end.
 
 Lemma mkApps_mkApp u a v : mkApps (mkApp u a) v = mkApps u (a :: v).
 Proof.

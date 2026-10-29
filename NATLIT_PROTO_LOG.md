@@ -603,3 +603,54 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   Then `survey-diff.py merged-base.tsv merged-natlit.tsv --base-err ... --new-err ...`
   (peak RSS = max over the R0 and shard err logs).  Then write
   natlit-plan/REPORT-proto-cslib.md.
+
+## Fix: ctor-of-literal in translator whnf (branch natlit-fix-ctorlit off 398f66228, 2026-10-29)
+
+- **Root cause (S7 regression).** The importer's weak-head evaluation
+  (LeanTranslate.v `step_whnf`, the `CWhnf` call) iota-reduced only on a
+  `tConstruct` head.  It had no literal-to-constructor step (Lean's
+  `toCtorIfLit` in `inductive_reduce_rec`, Rocq's `nat_lit_to_constructor`),
+  so a fixpoint or case on a `tNat` scrutinee was stuck.  In
+  `Batteries.BinomialHeap.Imp.HeapNode.WF.rank_eq._f` the type of a
+  projection's scrutinee is a `Nat.rec` on the literal `1`, and the
+  projection's structure was not found ("projection scrutinee is not an
+  inductive").
+- **Sites changed.**
+  - template-rocq AstUtils.v: `nat_construct_view` moved here from
+    TemplateConversionPartial.v (same body), so the checker and the
+    importer share it.  TemplateConversionPartial's `nat_decompose_app`
+    uses it unchanged (AstUtils is imported there).
+  - LeanTranslate.v: new `deapp_ctor` (a `tNat` read through
+    `AstUtils.nat_construct_view`, otherwise `deapp`).  It is used in
+    `step_whnf` for the tFix branch (recursive argument) and the tCase
+    branch (scrutinee), the two places where Lean's whnf applies
+    `toCtorIfLit`.
+  - Not changed, following Lean:
+    - The tProj branch of `step_whnf`: Lean's `reduce_proj` converts only
+      string literals, and a Nat literal is not a structure.
+    - The Quot.lift/Quot.ind branch, which tests for `Quot.mk`.
+    - The `deapp … tInd` tests in infer, annotate and build_ctor: these
+      are type heads.
+  - LeanTranslateRun.v: no change.  `tr` has no whnf of its own, and the
+    generic `owp_whnf_*` proofs (destruct on the match) go through.
+- **Admits: none added.** PROTO-ADMIT total stays 44.
+- **Fixture.** `natlit_ctorlit_proj` (crafted, appended to the manifest,
+  `0 ACCEPT`; generator coord-notes/natlit-fix1/gen_ctorlit.py, which
+  reuses natlit-s6a's generator):
+  - It defines `F n := Nat.rec.{2} (fun _ => Type) Box (fun _ _ => Box) n`
+    and the projections `get0 : F 0 → Nat`, `get1 : F 1 → Nat` (`b.1`).
+  - It also has `mk1 : F 1 := Box.mk 7` and the theorem `get1 mk1 = 7`.
+  - Before the fix: REJECT "projection scrutinee is not an inductive"
+    (frozen natlit-s7 checker-natlit.exe; checker-base.exe ACCEPTs).
+    After the fix: ACCEPT.
+- **Slices.**
+  - coord-notes/natlit-s7/rank_eq_f.ndjson (51 declarations).
+    - Before: plain REJECT; survey 1 import reject.
+    - After: plain ACCEPT; survey 51 import ok, 91 check ok.
+  - The 4 dependents are not in that slice.  coord-notes/natlit-fix1/rank_eq_deps.ndjson
+    (87 declarations) is sliced on rank_eq, WF.toHeap, WF.toHeap.go and WF.toHeap.go._f.
+    - Before: survey 1 reject, 4 dep-missing (exactly the S7 set).
+    - After: plain ACCEPT; survey 87 import ok, 143 check ok, the same as the baseline binary.
+- **Build and tests.** `make -k -j3 all template-rocq pipeline` is green (capped, plazy-dev, from scratch).
+  `make -C pipeline test`: 0 failures (natlit_tests 702435 checks, run_tests.sh, streaming differential with 333 cases).
+  There are 31 skips: the 30 known ones, plus the `--back` skip of the new literal fixture (no tNat read-back).
