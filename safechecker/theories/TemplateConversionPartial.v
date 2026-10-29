@@ -351,11 +351,11 @@ Definition p_projection_step Γ pr c' : action T.term :=
 (* PROBE (natlit risk 1): stand-in for the WP5 op hook. It fires on a constant
    applied to two literals; the hook declines ([None]) in this probe. *)
 Definition nat_op_spine_stub (f : T.term) (args : list T.term) : option unit :=
-  match f, args with T.tConst _ _, [T.tNat _; T.tNat _] => Some tt | _, _ => None end.
+  match f, args with T.tConst _ _, [T.tNat _ _; T.tNat _ _] => Some tt | _, _ => None end.
 
 Definition whnf_step Γ t : action T.term :=
  match t with
- | T.tNat _ => None
+ | T.tNat _ _ => None
  | T.tCast t _ _ => call_whnf Γ t
  | T.tLetIn _ b _ body => call_whnf Γ (T.subst0 [b] body)
  | T.tRel k =>

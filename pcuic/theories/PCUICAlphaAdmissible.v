@@ -873,7 +873,9 @@ Qed.
 (** ** The induction *)
 
 Theorem alpha_admissible_pred (hCase : AlphaCaseStatement) :
-  forall t, alpha_pred t. Admitted. (* PROBE-BROKEN *)
+  forall t, alpha_pred t.
+  Proof using All.
+  Admitted. (* PROTO-ADMIT: tNat leaf case of the alpha induction (eq_Nat to cumul refl), same as the tPrim case *)
 
 (** The two endpoints at ONE type, which is the shape the deleted rule had.
     Every use the tree made of that rule is now either this corollary or, more

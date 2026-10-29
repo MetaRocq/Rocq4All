@@ -27,7 +27,7 @@ Fixpoint template_no_ind_occ (kn : kername) (t : Ast.term) : bool :=
         && template_no_ind_occ kn d.(TemplateBasicAst.dbody)) defs
   | Ast.tArray _ arr def ty => forallb (template_no_ind_occ kn) arr
       && template_no_ind_occ kn def && template_no_ind_occ kn ty
-  | Ast.tNat n => true
+  | Ast.tNat _ _ => true
   end.
 
 Lemma template_no_ind_occ_mkApps kn f args :

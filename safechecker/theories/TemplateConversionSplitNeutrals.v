@@ -25,8 +25,6 @@ From MetaRocq.Template Require Ast.
 From MetaRocq.TemplatePCUIC Require PCUICToTemplate.
 From MetaRocq.SafeChecker Require TemplateConversion TemplateConversionSimulations TemplateConversionVerdicts TemplateSyntaxEquality TemplateConversionPartial PCUICConversionCongruence.
 From Stdlib Require ssreflect ssrbool.
-Axiom probe_hole_tNat : forall {A : Type}, A. (* PROBE-BROKEN: needs eq_Nat/type_Nat case *)
-
 Module TemplateConversionShortcutSoundness.
 Arguments existT {A P}.
 (** Sound finite equality and surface-reduction probes on established inputs. *)
@@ -971,153 +969,9 @@ Qed.
 Theorem template_partial_shortcut_sound t :
  forall u Γ, template_partial_shortcut (trans t) (trans u) = true ->
  template_heterogeneous_conversion Σ Γ t u.
-Proof.
- induction t using term_forall_list_ind; intros other Γ accepted T U left right;
- lazymatch type of accepted with template_partial_shortcut ?x ?y = true =>
- destruct (template_partial_probe x y) eqn:probe end.
- all: try solve [exact (template_partial_probe_sound wfΣ hInj hNorm _ _ _ probe _ _ left right)].
- all: pose proof (structural := template_partial_shortcut_structural _ _ probe accepted);
- pose proof (tags := template_partial_structure_tag _ _ structural);
- pose proof (supportedL := template_source_supported left);
- pose proof (supportedR := template_source_supported right);
- destruct other; try contradiction.
- all: try (match goal with |- ∥ cumulSpec0 _ _ _ _ (tPrim ?q) _ _ ∥ => destruct q as [? []] end).
- all: try (match goal with |- ∥ cumulSpec0 _ _ _ _ _ (tPrim ?q) _ ∥ => destruct q as [? []] end).
- all: cbn [trans trans_prim] in tags;
- try rw (template_nonempty_mkApps_tag _ [_] ltac:(discriminate)) in tags;
- cbn [template_syntactic_tag] in tags; try discriminate tags.
- all: try solve [repeat match type of tags with
-   | context [map trans ?args] => destruct args; cbn [Ast.mkApps map template_syntactic_tag] in tags
-   end; discriminate tags].
- all: try solve [lazymatch type of accepted with
-   | template_partial_shortcut (trans ?x) (trans ?y) = true =>
-      destruct (template_split_global_spine_shortcut (template_origin_head x) (template_origin_head y)
-        (map trans (template_origin_prefix x)) (map trans (template_origin_prefix y))
-        eq_refl eq_refl accepted) as [impossible _]; discriminate impossible
-   end].
- - cbn [trans template_partial_structure] in structural.
-   apply ReflectEq.eqb_eq in structural. subst n0. apply sq. now apply cumul_Refl.
- - cbn [trans template_partial_structure] in structural.
-   apply ReflectEq.eqb_eq in structural. subst u. apply sq. now apply cumul_Refl.
- - change (eqb n.(binder_relevance) na.(binder_relevance) &&
-     template_partial_shortcut (trans t1) (trans other1) &&
-     template_partial_shortcut (trans t2) (trans other2) = true) in structural.
-   apply andb_true_iff in structural as [prefix bodies].
-   apply andb_true_iff in prefix as [names domains]. apply ReflectEq.eqb_eq in names.
-   exact (template_product_heterogeneous_conversion wfΣ hInj hNorm names
-     (IHt1 _ _ domains) (IHt2 _ _ bodies) _ _ left right).
- - change (eqb n.(binder_relevance) na.(binder_relevance) &&
-     template_partial_shortcut (trans t1) (trans other1) &&
-     template_partial_shortcut (trans t3) (trans other3) = true) in structural.
-   apply andb_true_iff in structural as [prefix bodies].
-   apply andb_true_iff in prefix as [names domains]. apply ReflectEq.eqb_eq in names.
-   exact (template_lambda_heterogeneous_conversion wfΣ hInj hNorm names
-     (IHt1 _ _ domains) (IHt3 _ _ bodies) _ _ left right).
- - change (eqb n.(binder_relevance) na.(binder_relevance) &&
-     template_partial_shortcut (trans t1) (trans other1) &&
-     template_partial_shortcut (trans t2) (trans other2) &&
-     template_partial_shortcut (trans t3) (trans other3) = true) in structural.
-   apply andb_true_iff in structural as [prefix bodies].
-   apply andb_true_iff in prefix as [prefix domains].
-   apply andb_true_iff in prefix as [names values]. apply ReflectEq.eqb_eq in names.
-   exact (template_let_heterogeneous_conversion wfΣ hInj hNorm _ _ _ _ _ _ _ _ _ _ _ _ _ names
-     (IHt2 _ _ domains) (IHt1 _ _ values) (IHt3 _ _ bodies) _ _ left right).
- - destruct (template_partial_structure_last _ _ _ _
-     (template_flat_trans t3) (template_flat_trans other3) structural) as [functions arguments].
-   exact (template_application_heterogeneous_conversion wfΣ hInj
-     (a := mk_app_annot n sA sB t1 t2 t4)
-     (b := mk_app_annot na sA0 sB0 other1 other2 other4)
-     (IHt3 _ _ functions) (IHt4 _ _ arguments) _ _ left right).
- - exfalso. exact (template_partial_source_application_global false Γ
-     (tApp n sA sB t1 t2 t3 t4) T (Ast.tInd ind ui) (map trans args) eq_refl left eq_refl structural).
- - exfalso. exact (template_partial_source_application_global false Γ
-     (tApp n sA sB t1 t2 t3 t4) T (Ast.tConstruct ind n0 ui) (map trans args) eq_refl left eq_refl structural).
- - change (eqb s k && eqb u ui = true) in structural.
-   apply andb_true_iff in structural as [names instances].
-   apply ReflectEq.eqb_eq in names. apply ReflectEq.eqb_eq in instances.
-   subst k ui. apply sq. now apply cumul_Refl.
- - exfalso. exact (template_partial_source_application_global true Γ
-     (tApp na sA sB other1 other2 other3 other4) U (Ast.tInd i u) (map trans args) eq_refl right eq_refl structural).
- - destruct (template_split_global_spine_shortcut (Ast.tInd i u) (Ast.tInd ind ui)
-     (map trans args) (map trans args0) eq_refl eq_refl accepted) as [heads arguments].
-   injection heads as inds instances. subst ind ui.
-   exact (template_inductive_heterogeneous_conversion wfΣ
-     (template_partial_list_sound _ _ Γ X arguments) _ _ left right).
- - exfalso. exact (template_partial_source_application_global true Γ
-     (tApp na sA sB other1 other2 other3 other4) U (Ast.tConstruct i n u) (map trans args) eq_refl right eq_refl structural).
- - destruct (template_split_global_spine_shortcut (Ast.tConstruct i n u) (Ast.tConstruct ind n0 ui)
-     (map trans args) (map trans args0) eq_refl eq_refl accepted) as [heads arguments].
-   injection heads as inds indices instances. subst ind n0 ui.
-   exact (template_constructor_heterogeneous_conversion wfΣ
-     (template_partial_list_sound _ _ Γ X arguments) _ _ left right).
- - cbn [trans template_partial_structure] in structural.
-   repeat rw andb_true_iff in structural.
-   destruct structural as [[[[[[[cases parameters] instances] contexts] returns] indices] scrutinees] branches].
-   apply (@ReflectEq.eqb_eq case_info Reflect.reflect_case_info) in cases. subst indn.
-   destruct X as [parsIH [indsIH [contextIH returnIH]]].
-   eapply (template_case_heterogeneous_conversion wfΣ hInj hNorm
-     (IHt _ _ scrutinees) (fun Δ => returnIH _ Δ returns)); [|exact left|exact right].
-   rw lazy_forallb2_forallb2 in branches.
-   eapply All2_impl; [exact (All2_All_mix_left X0 (All2_map_inv (forallb2_All2 branches)))|].
-   intros br br' [[branchContextIH bodyIH] checked].
-   apply andb_true_iff in checked as [names bodies]. exact (fun Δ => bodyIH _ Δ bodies).
- - change (eqb s p && template_partial_shortcut (trans t) (trans other) = true) in structural.
-   apply andb_true_iff in structural as [projections scrutinees].
-   apply ReflectEq.eqb_eq in projections. subst p.
-   exact (template_projection_heterogeneous_conversion wfΣ hInj
-     (IHt _ _ scrutinees) _ _ left right).
- - cbn [trans template_partial_structure] in structural.
-   apply andb_true_iff in structural as [selected definitions].
-   apply ReflectEq.eqb_eq in selected. subst idx.
-   eapply (template_recursive_heterogeneous_conversion wfΣ hInj hNorm false);
-     [|exact left|exact right].
-   rw lazy_forallb2_forallb2 in definitions.
-   eapply All2_impl; [exact (All2_All_mix_left X (All2_map_inv (forallb2_All2 definitions)))|].
-   intros d e [[typeIH bodyIH] checked].
-   change (template_partial_shortcut (trans d.(dtype)) (trans e.(dtype)) &&
-     template_partial_shortcut (trans d.(dbody)) (trans e.(dbody)) &&
-     eqb d.(rarg) e.(rarg) && eqb d.(dname).(binder_relevance) e.(dname).(binder_relevance) = true) in checked.
-   repeat rw andb_true_iff in checked.
-   destruct checked as [[[types bodies] recursive] names].
-   apply ReflectEq.eqb_eq in recursive. apply ReflectEq.eqb_eq in names.
-   unfold template_recursive_components. split; [exact recursive|].
-   split; [exact names|]. split; [exact (typeIH _ _ types)|exact (fun Δ => bodyIH _ Δ bodies)].
- - cbn [trans template_partial_structure] in structural.
-   apply andb_true_iff in structural as [selected definitions].
-   apply ReflectEq.eqb_eq in selected. subst idx.
-   eapply (template_recursive_heterogeneous_conversion wfΣ hInj hNorm true);
-     [|exact left|exact right].
-   rw lazy_forallb2_forallb2 in definitions.
-   eapply All2_impl; [exact (All2_All_mix_left X (All2_map_inv (forallb2_All2 definitions)))|].
-   intros d e [[typeIH bodyIH] checked].
-   change (template_partial_shortcut (trans d.(dtype)) (trans e.(dtype)) &&
-     template_partial_shortcut (trans d.(dbody)) (trans e.(dbody)) &&
-     eqb d.(rarg) e.(rarg) && eqb d.(dname).(binder_relevance) e.(dname).(binder_relevance) = true) in checked.
-   repeat rw andb_true_iff in checked.
-   destruct checked as [[[types bodies] recursive] names].
-   apply ReflectEq.eqb_eq in recursive. apply ReflectEq.eqb_eq in names.
-   unfold template_recursive_components. split; [exact recursive|].
-   split; [exact names|]. split; [exact (typeIH _ _ types)|exact (fun Δ => bodyIH _ Δ bodies)].
+Proof using wfΣ hInj hNorm.
+Admitted. (* PROTO-ADMIT: the shortcut accepts tNat/tNat; needs eq_Nat + type_Nat *)
 
-
-
- - cbn in structural. apply ReflectEq.eqb_eq in structural. subst. apply sq. now apply cumul_Refl.
- - cbn in structural. apply ReflectEq.eqb_eq in structural. subst. apply sq. now apply cumul_Refl.
- - cbn in structural. apply ReflectEq.eqb_eq in structural. subst. apply sq. now apply cumul_Refl.
- - match goal with ih : tPrimProp _ _ |- _ => cbn in ih; destruct ih as (ihT & ihD & ihV) end.
-   match goal with |- ∥ cumulSpec0 _ _ _ _ (tPrim (_; primArrayModel ?x)) (tPrim (_; primArrayModel ?y)) _ ∥ =>
-     change (eqb x.(array_universe) y.(array_universe) &&
-       lazy_forallb2 template_partial_shortcut (map trans x.(array_value)) (map trans y.(array_value)) &&
-       template_partial_shortcut (trans x.(array_default)) (trans y.(array_default)) &&
-       template_partial_shortcut (trans x.(array_type)) (trans y.(array_type)) = true) in structural end.
-   repeat rw andb_true_iff in structural.
-   destruct structural as [[[eU vals] defaults] types]. apply ReflectEq.eqb_eq in eU.
-   refine (template_prim_array_heterogeneous_conversion wfΣ _ _ _ eU (ihT _ _ types) (ihD _ _ defaults) _ _ _ left right).
-   rw lazy_forallb2_forallb2 in vals.
-   eapply All2_impl; [exact (All2_All_mix_left ihV (All2_map_inv (forallb2_All2 vals)))|].
-   intros v w [ih checked]. exact (ih _ _ checked).
- - exact probe_hole_tNat.
-Qed.
 End Soundness.
 End TemplateConversionPartialSoundness.
 

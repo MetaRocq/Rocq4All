@@ -131,7 +131,7 @@ Fixpoint eqb_term (u v : term) : bool :=
       eqb x.(dsort) y.(dsort)) mfix mfix'
 
   | tPrim p, tPrim p' => @eqb_prim_val _ eqb eqb_term p p'
-  | tNat n, tNat m => eqb n m
+  | tNat i n, tNat j m => eqb i j && eqb n m
   | _, _ => false
   end.
 
@@ -262,8 +262,8 @@ Proof.
   case: (reflect_prop_list (l' := array_value a0) eqv); t'.
   1: (f_equal; f_equal; destruct a, a0; cbn in *; congruence).
   1: (noconf H1; auto).
-  (* tNat *)
-  destruct (eqb_spec n n0); t.
+  (* [tNat]: the inductive, then the number. *)
+  repeat match goal with |- context [@eqb ?A ?r ?x ?y] => destruct (@eqb_spec A r x y); t' end.
 Qed.
 
 #[global] Instance eqb_term_reflect : ReflectEq term :=

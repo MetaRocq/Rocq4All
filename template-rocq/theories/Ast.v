@@ -315,7 +315,7 @@ Abbreviation test_branches_k test k brs :=
 | tFloat (f : PrimFloat.float)
 | tString (s : PrimString.string)
 | tArray (u : Universe.t) (arr : list term) (default : term) (type : term)
-| tNat (n : NatLit.natlit).
+| tNat (ind : inductive) (n : NatLit.natlit).
 
 (** This can be used to represent holes, that, when unquoted, turn into fresh existential variables.
     The fresh evar will depend on the whole context at this point in the term, despite the empty instance.
@@ -465,7 +465,7 @@ Fixpoint noccur_between k n (t : term) : bool :=
   fix subst_instance_constr u c {struct c} : term :=
   match c with
   | tRel _ | tVar _ => c
-  | tInt _ | tFloat _ | tString _ | tNat _ => c
+  | tInt _ | tFloat _ | tString _ | tNat _ _ => c
   | tArray u' arr def ty => tArray (subst_instance_universe u u') (List.map (subst_instance_constr u) arr)
     (subst_instance_constr u def) (subst_instance_constr u ty)
   | tEvar ev args => tEvar ev (List.map (subst_instance_constr u) args)

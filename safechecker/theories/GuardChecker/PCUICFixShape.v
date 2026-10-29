@@ -360,7 +360,7 @@ Section Abstract.
     | tVar _ | tSort _ | tConst _ _ => ret t
     | tEvar ev args => obind (abs_list k args) (fun args' => ret (tEvar ev args'))
     | tPrim pr => obind (prim_mapo (abs k) pr) (fun pr' => ret (tPrim pr'))
-    | tNat n => ret (tNat n)
+    | tNat ind n => ret (tNat ind n)
     | tProd na sA sB A B =>
       obind (abs k A) (fun A' => obind (abs (S k) B) (fun B' =>
         ret (tProd na sA sB A' B')))

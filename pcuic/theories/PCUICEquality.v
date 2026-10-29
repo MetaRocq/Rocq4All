@@ -461,8 +461,8 @@ Inductive eq_term_upto_univ_napp Σ
     onPrims (fun t t' => Σ ⊢ t <==[ Conv , 0 ] t') (cmp_universe Conv) i i' ->
     Σ ⊢ tPrim i <==[ pb , napp ] tPrim i'
 
-| eq_Nat n :
-    Σ ⊢ tNat n <==[ pb , napp ] tNat n
+| eq_Nat ind n :
+    Σ ⊢ tNat ind n <==[ pb , napp ] tNat ind n
 where " Σ ⊢ t <==[ pb , napp ] u " := (eq_term_upto_univ_napp Σ _ _ pb napp t u) : type_scope.
 
 Abbreviation eq_term_upto_univ Σ cmp_universe cmp_sort pb := (eq_term_upto_univ_napp Σ cmp_universe cmp_sort pb 0) (only parsing).

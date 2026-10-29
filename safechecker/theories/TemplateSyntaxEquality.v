@@ -38,7 +38,7 @@ Lemma term_forall_list_rect :
     (forall f, P (tFloat f)) ->
     (forall s, P (tString s)) ->
     (forall u arr def ty, All P arr -> P def -> P ty -> P (tArray u arr def ty)) ->
-    (forall n, P (tNat n)) ->
+    (forall ind n, P (tNat ind n)) ->
     forall t : term, P t.
 Proof.
   intros until t. revert t.
@@ -125,6 +125,7 @@ Fixpoint eqb_template_term (x y : term) : bool :=
   | tArray u xs d A, tArray u' xs' d' A' =>
       eqb u u' &&& lazy_forallb2 eqb_template_term xs xs' &&
       eqb_template_term d d' &&& eqb_template_term A A'
+  | tNat i n, tNat i' n' => eqb i i' &&& eqb n n'
   | _, _ => false
   end.
 
@@ -149,7 +150,82 @@ Local Ltac compare_lists :=
     destruct (reflect_prop_list (p := compare) (l := xs) (l' := ys) ltac:(assumption)); finish_reflection
   end.
 
-Lemma eqb_template_term_spec x y : reflectProp (x = y) (eqb_template_term x y). Admitted. (* PROBE-BROKEN *)
+Lemma eqb_template_term_spec x y : reflectProp (x = y) (eqb_template_term x y).
+Proof.
+  induction x using term_forall_list_rect in y |- *; destruct y;
+    cbn [eqb_template_term]; rw ?lazy_forallb2_forallb2; try solve [constructor; discriminate].
+  - compare_field.
+  - compare_field.
+  - compare_field.
+    compare_lists.
+  - compare_field.
+  - compare_field.
+    compare_terms. compare_terms.
+  - compare_field.
+    compare_terms. compare_terms.
+  - compare_field.
+    compare_terms. compare_terms.
+  - compare_field.
+    compare_terms. compare_terms.
+    compare_terms.
+  - compare_terms.
+    compare_lists.
+  - compare_field. compare_field.
+  - compare_field. compare_field.
+  - compare_field. compare_field.
+    compare_field.
+  - destruct X as [params [return_ih invert_ih]].
+    assert (invert_reflection : forall o', reflectProp (pinvert p0 = o')
+      (match pinvert p0, o' with
+       | Some l, Some l' => lazy_forallb2 eqb_template_term l l'
+       | None, None => true
+       | _, _ => false
+       end)).
+    { revert invert_ih. destruct (pinvert p0) as [indices|];
+        intros invert_ih [indices'|]; cbn in *; try (constructor; congruence).
+      rw lazy_forallb2_forallb2.
+      destruct (reflect_prop_list (p := eqb_template_term) (l' := indices') invert_ih);
+        constructor; congruence. }
+    assert (branch_reflections : All (fun b => forall b', reflectProp (b = b')
+      (eqb b.(bcontext) b'.(bcontext) &&& eqb_template_term b.(bbody) b'.(bbody))) l).
+    { eapply All_impl; [exact X0|]. intros [ctx body] body_ih [ctx' body']; cbn in *.
+      compare_field.
+      compare_terms. }
+    compare_field.
+    compare_lists.
+    compare_field.
+    compare_field.
+    compare_terms.
+    destruct (invert_reflection (pinvert type_info)); finish_reflection.
+    compare_terms.
+    compare_lists; destruct p0, type_info; cbn in *; congruence.
+  - compare_field.
+    compare_terms.
+  - assert (defs : All (fun d => forall d', reflectProp (d = d')
+      (eqb_template_term d.(dtype) d'.(dtype) &&& eqb_template_term d.(dbody) d'.(dbody) &&&
+       eqb d.(rarg) d'.(rarg) &&& eqb d.(dname) d'.(dname))) m).
+    { eapply All_impl; [exact X|]. intros [na A b r] [hA hb] [na' A' b' r']; cbn in *.
+      compare_terms. compare_terms.
+      compare_field. compare_field. }
+    compare_field.
+    compare_lists.
+  - assert (defs : All (fun d => forall d', reflectProp (d = d')
+      (eqb_template_term d.(dtype) d'.(dtype) &&& eqb_template_term d.(dbody) d'.(dbody) &&&
+       eqb d.(rarg) d'.(rarg) &&& eqb d.(dname) d'.(dname))) m).
+    { eapply All_impl; [exact X|]. intros [na A b r] [hA hb] [na' A' b' r']; cbn in *.
+      compare_terms. compare_terms.
+      compare_field. compare_field. }
+    compare_field.
+    compare_lists.
+  - compare_field.
+  - compare_field.
+  - compare_field.
+  - compare_field.
+    compare_lists.
+    compare_terms. compare_terms.
+  - compare_field.
+    compare_field.
+Qed.
 
 #[global] Instance template_term_reflect : ReflectEq term :=
   {| eqb := eqb_template_term; eqb_spec := eqb_template_term_spec |}.

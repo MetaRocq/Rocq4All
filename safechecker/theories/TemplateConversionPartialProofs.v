@@ -355,7 +355,9 @@ Lemma template_generic_whnf_application Γ f args head prefix h result :
  template_local_call (request_whnf Γ f) (Some h) ->
  AstUtils.decompose_app h = (head, prefix) ->
  exec (TemplatePartial.p_application_step Σ universes Γ head (prefix ++ args)) result ->
- template_local_call (request_whnf Γ (Ast.tApp f args)) result. Admitted. (* PROBE-BROKEN *)
+ template_local_call (request_whnf Γ (Ast.tApp f args)) result.
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: the op-hook stub wraps the tApp arm of whnf_step; the bind chain no longer matches *)
 
 Lemma template_generic_whnf_projection Γ pr c c' result :
  template_local_call (request_whnf Γ c) (Some c') ->
@@ -534,7 +536,9 @@ Lemma template_generic_whnf_leaf Γ t :
   | T.tRel _ | T.tConst _ _ | T.tApp _ _ | T.tCase _ _ _ _ | T.tProj _ _
   | T.tLetIn _ _ _ _ | T.tCast _ _ _ => False
   | _ => True end) ->
- template_local_call (request_whnf Γ t) (Some t). Admitted. (* PROBE-BROKEN *)
+ template_local_call (request_whnf Γ t) (Some t).
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: whnf_step declines on tNat (stub None), so tNat is no whnf leaf *)
 
 Lemma template_generic_whnf_atomic_spine Γ head args :
  (match head with T.tInd _ _ | T.tConstruct _ _ _ | T.tCoFix _ _ => True | _ => False end) ->
@@ -1247,7 +1251,9 @@ Lemma template_generic_application_dispatch Γ f args h head prefix result
  (exposed : template_local_call (request_whnf Γ f) (Some h))
  (parts : AstUtils.decompose_app h = (head,prefix))
  (execution : template_local_call (request_whnf Γ (Ast.tApp f args)) result) :
- exec (TemplatePartial.p_application_step declarations universes Γ head (prefix ++ args)) result. Admitted. (* PROBE-BROKEN *)
+ exec (TemplatePartial.p_application_step declarations universes Γ head (prefix ++ args)) result.
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: the op-hook stub wraps the tApp arm of whnf_step; change to action_bind fails *)
 
 Lemma template_generic_flat_application Γ source h prefix args result
  (source_atom : Ast.isApp source = false) (head_atom : Ast.isApp h = false)

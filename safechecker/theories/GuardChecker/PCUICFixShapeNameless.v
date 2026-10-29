@@ -511,7 +511,9 @@ Section AbstractNL.
 
   Lemma abstract_nl t : forall k stk t',
     abstract nloc nfix nih call k stk t = Some t' ->
-    abstract nloc nfix nih call' k (map (map_annot_anon nl) stk) (nl t) = Some (nl t'). Admitted. (* PROBE-BROKEN *)
+    abstract nloc nfix nih call' k (map (map_annot_anon nl) stk) (nl t) = Some (nl t').
+    Proof using Hcall.
+    Admitted. (* PROTO-ADMIT: tNat leaf case of abstract vs nl *)
 End AbstractNL.
 
 Lemma abstract_nl_list nloc nfix l l' :

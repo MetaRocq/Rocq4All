@@ -396,7 +396,9 @@ Qed.
 
 (** Inference recurses only into source subterms. The normalization calls
     needed to expose their inferred types have already been proved total. *)
-Theorem staged_structural_reader_total t : forall Γ A, typing Σ Γ t A -> staged_structural_reader_complete Γ t. Admitted. (* PROBE-BROKEN *)
+Theorem staged_structural_reader_total t : forall Γ A, typing Σ Γ t A -> staged_structural_reader_complete Γ t.
+Proof using wfΣ hInj hHeads hNorm hComparison translated.
+Admitted. (* PROTO-ADMIT: tNat case of reader totality (typing inversion on the leaf; needs type_Nat/inversion_Nat) *)
 
 Theorem staged_structural_sort_total {Γ A s} (typed : typing Σ Γ A (tSort s)) :
  staged_structural_sort_complete Γ A.

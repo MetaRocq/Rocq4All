@@ -156,7 +156,9 @@ Section AbsSem.
     induction 1 as [|a b l l' [h] _ IH]; intros [|k] vals; cbn; [reflexivity|reflexivity|apply h|apply IH].
   Qed.
 
-  Lemma abstract_sem t : AbsP t. Admitted. (* PROBE-BROKEN *)
+  Lemma abstract_sem t : AbsP t.
+  Proof using hbase_ext hbase_loc hbase_out hcall.
+  Admitted. (* PROTO-ADMIT: tNat leaf case of the abstraction semantics *)
 End AbsSem.
 
 (** ** The model ignores the annotations [erase] forgets *)

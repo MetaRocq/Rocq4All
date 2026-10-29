@@ -306,7 +306,7 @@ Abbreviation test_branches_k p test k brs :=
 | tFix (mfix : mfixpoint sort term) (idx : nat)
 | tCoFix (mfix : mfixpoint sort term) (idx : nat)
 | tPrim (prim : prim_val term)
-| tNat (n : NatLit.natlit).
+| tNat (ind : inductive) (n : NatLit.natlit).
 
 Derive NoConfusion for term.
 
@@ -586,7 +586,7 @@ Instance subst_instance_constr : UnivSubst term :=
                              (subst_instance_constr u) (subst_instance_constr u)) mfix in
     tCoFix mfix' idx
   | tPrim p => tPrim (mapu_prim (subst_instance_universe u) (subst_instance_constr u) p)
-  | tNat n => tNat n
+  | tNat ind n => tNat ind n
   end.
 
 #[global]
@@ -688,7 +688,7 @@ Fixpoint no_ind_occ (kn : kername) (t : term) : bool :=
   | tFix mfix _ => forallb (test_def (no_ind_occ kn) (no_ind_occ kn)) mfix
   | tCoFix mfix _ => forallb (test_def (no_ind_occ kn) (no_ind_occ kn)) mfix
   | tPrim p => test_prim (no_ind_occ kn) p
-  | tNat n => true
+  | tNat _ _ => true
   end.
 
 Module PCUICTerm <: Term.

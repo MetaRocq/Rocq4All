@@ -408,7 +408,7 @@ Section Phi.
     | tFix ds i => w (tFix (map (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|ds| + k) [])) ds) i)
     | tCoFix ds i => w (tCoFix (map (map_def_su (fun _ => Sort.type0) (phi k []) (phi (#|ds| + k) [])) ds) i)
     | tPrim p => w (tPrim (map_prim (phi k []) p))
-    | tNat n => w (tNat n)
+    | tNat ind n => w (tNat ind n)
     end.
 
   Lemma phi_mkApps k args h l :
@@ -464,7 +464,9 @@ Section Phi.
   Definition Inv (k : nat) (x : term) : Prop :=
     HC k x /\ Forall (fun a => HC k a.(aa_arg)) (decompose_app x).2.
 
-  Lemma phi_HC k x args : HC k x -> phi k args x = mkApps (phi k [] x) (map triv args). Admitted. (* PROBE-BROKEN *)
+  Lemma phi_HC k x args : HC k x -> phi k args x = mkApps (phi k [] x) (map triv args).
+  Proof using ihs.
+  Admitted. (* PROTO-ADMIT: tNat leaf case of phi on HC terms *)
 
   Ltac p2_ih := match goal with
     | H : forall c k args, c <= k -> phi (k + ?n) (map (lift ?n c) args) (lift ?n c ?x) = _
@@ -603,7 +605,9 @@ Section Phi.
 
   Lemma phi_ret k t' stk : is_app t' = false -> (forall j, t' = tRel j -> in_ih k j = false) ->
     stk_inv k stk ->
-    phi k [] (mkApps t' stk) = mkApps (phi k [] t') (stk_val k stk) /\ Inv k (mkApps t' stk). Admitted. (* PROBE-BROKEN *)
+    phi k [] (mkApps t' stk) = mkApps (phi k [] t') (stk_val k stk) /\ Inv k (mkApps t' stk).
+    Proof using ihs.
+    Admitted. (* PROTO-ADMIT: tNat leaf case of phi on a returned spine *)
 
   Lemma map_option_out_skel {A B C D} (f : A -> option B) (g : C -> option D) (F : A -> C) (G : B -> D) l l' :
     All (fun x => forall y, f x = Some y -> g (F x) = Some (G y)) l ->
@@ -638,7 +642,9 @@ Section Phi.
 
     Lemma abstract_skel t : forall k stk r, stk_inv k stk ->
       abstract nloc nfix #|ihs| call k stk t = Some r ->
-      abstract nloc nfix #|ihs| call' k (stk_val k stk) (sk t) = Some (phi k [] r) /\ Inv k r. Admitted. (* PROBE-BROKEN *)
+      abstract nloc nfix #|ihs| call' k (stk_val k stk) (sk t) = Some (phi k [] r) /\ Inv k r.
+      Proof using hcall.
+      Admitted. (* PROTO-ADMIT: tNat leaf case of abstract on the skeleton *)
   End Abstract.
 
   (** ** The induction hypotheses of the two runs *)

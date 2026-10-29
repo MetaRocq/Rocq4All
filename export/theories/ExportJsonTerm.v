@@ -109,7 +109,7 @@ Definition is_nil {A} (l : list A) : bool := match l with [] => true | _ => fals
 
 Fixpoint exportable (t : term) : bool :=
   match t with
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ => false
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ _ => false
   | tRel _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ => true
   | tCast a _ b | tProd _ a b | tLambda _ a b => exportable a && exportable b
   | tLetIn _ a b c => exportable a && exportable b && exportable c
@@ -152,7 +152,7 @@ Section TermInd.
     (hFloat : forall f, P (tFloat f))
     (hString : forall s, P (tString s))
     (hArray : forall u l d ty, Forall P l -> P d -> P ty -> P (tArray u l d ty))
-    (hNat : forall n, P (tNat n)).
+    (hNat : forall ind n, P (tNat ind n)).
 
   Fixpoint term_export_ind (t : term) : P t :=
     let fix list_ind (l : list term) : Forall P l :=
@@ -204,7 +204,7 @@ Section TermInd.
     | tFloat f => hFloat f
     | tString s => hString s
     | tArray u l d ty => hArray u l d ty (list_ind l) (term_export_ind d) (term_export_ind ty)
-    | tNat n => hNat n
+    | tNat ind n => hNat ind n
     end.
 End TermInd.
 
@@ -1039,7 +1039,7 @@ Fixpoint print_term (t : term) : W N :=
              (pairW (knW (inductive_mind (proj_ind p))) (print_term c)))
   | tFix mfix k => emitE (mapW (fun ds => EFix ds (N.of_nat k)) (listW (defW print_term) mfix))
   | tCoFix mfix k => emitE (mapW (fun ds => ECoFix ds (N.of_nat k)) (listW (defW print_term) mfix))
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ => emitE (retW EUnsupported)
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ _ => emitE (retW EUnsupported)
   end.
 
 Lemma emitE_next f ws : w_next_expr (fst (emitE f ws)) = N.succ (snd (emitE f ws)).

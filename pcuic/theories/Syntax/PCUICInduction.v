@@ -52,7 +52,7 @@ Lemma term_forall_list_ind :
     (forall (m : mfixpoint) (n : nat), tFixProp P P m -> P (tFix m n)) ->
     (forall (m : mfixpoint) (n : nat), tFixProp P P m -> P (tCoFix m n)) ->
     (forall p, tPrimProp P p -> P (tPrim p)) ->
-    (forall n, P (tNat n)) ->
+    (forall ind n, P (tNat ind n)) ->
     forall t : term, P t.
 Proof.
   intros until t. revert t.

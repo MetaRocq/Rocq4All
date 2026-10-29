@@ -125,7 +125,9 @@ Section UnivSubst.
   Lemma def_shape_si lk d sh :
     def_shape_lk lk d = Some sh ->
     def_shape_lk lk (map_def_su (subst_instance_sort u) (subst_instance u) (subst_instance u) d) =
-    Some (si_shape sh). Admitted. (* PROBE-BROKEN *)
+    Some (si_shape sh).
+    Proof using u.
+    Admitted. (* PROTO-ADMIT: tNat leaf case of def_shape under subst_instance *)
 End UnivSubst.
 
 Section AbstractSI.
@@ -151,7 +153,9 @@ Section AbstractSI.
   Lemma abstract_si t : forall k stk t',
     abstract nloc nfix nih call k stk t = Some t' ->
     abstract nloc nfix nih call' k (map (subst_instance u) stk) (subst_instance u t) =
-    Some (subst_instance u t'). Admitted. (* PROBE-BROKEN *)
+    Some (subst_instance u t').
+    Proof using Hcall.
+    Admitted. (* PROTO-ADMIT: tNat leaf case of abstract under subst_instance *)
 End AbstractSI.
 
 (** ** Induction hypotheses under universe instantiation *)

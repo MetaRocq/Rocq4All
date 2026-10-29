@@ -404,7 +404,7 @@ Fixpoint erase_relevance (t : term) : term :=
     tCoFix (map (fun d => {| dname := erase_aname d.(dname); dtype := erase_relevance d.(dtype);
                              dbody := erase_relevance d.(dbody); rarg := d.(rarg) |}) mfix) k
   | tArray u l d ty => tArray u (map erase_relevance l) (erase_relevance d) (erase_relevance ty)
-  | tNat n => tNat n
+  | tNat ind n => tNat ind n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.

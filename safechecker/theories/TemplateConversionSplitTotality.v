@@ -1435,7 +1435,9 @@ Qed.
 
 (** Inference recurses only into source subterms. The normalization calls
     needed to expose their inferred types have already been proved total. *)
-Theorem template_split_reader_total t : forall Γ A, typing Σ Γ t A -> template_split_reader_complete Γ t. Admitted. (* PROBE-BROKEN *)
+Theorem template_split_reader_total t : forall Γ A, typing Σ Γ t A -> template_split_reader_complete Γ t.
+Proof using wfΣ hInj hHeads hNorm hComparison translated.
+Admitted. (* PROTO-ADMIT: tNat case of reader totality (typing inversion on the leaf; needs type_Nat/inversion_Nat) *)
 
 Theorem template_split_sort_total {Γ A s} (typed : typing Σ Γ A (tSort s)) :
  template_split_sort_complete Γ A.

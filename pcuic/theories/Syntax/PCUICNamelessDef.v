@@ -66,7 +66,7 @@ Fixpoint nameless (t : term) : bool :=
     forallb (fun d => banon d.(dname)) mfix &&
     forallb (test_def nameless nameless) mfix
   | tPrim p => test_prim nameless p
-  | tNat n => true
+  | tNat _ _ => true
   end.
 
 Abbreviation nameless_ctx := (forallb (nameless_decl nameless)).
@@ -131,7 +131,7 @@ Fixpoint nl (t : term) : term :=
   | tFix mfix idx => tFix (map (map_def_anon nl nl) mfix) idx
   | tCoFix mfix idx => tCoFix (map (map_def_anon nl nl) mfix) idx
   | tPrim p => tPrim (map_prim nl p)
-  | tNat n => tNat n
+  | tNat ind n => tNat ind n
   end.
 
 Definition nlctx (Γ : context) : context :=

@@ -249,7 +249,7 @@ Fixpoint erd (t : term) : term :=
     tCoFix (map (fun d => {| dname := erase_aname d.(dname); dtype := erd d.(dtype);
                              dbody := erd d.(dbody); rarg := d.(rarg) |}) mfix) k
   | tArray u l d ty => tArray u (map erd l) (erd d) (erd ty)
-  | tNat n => tNat n
+  | tNat ind n => tNat ind n
   | tRel _ | tVar _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _
   | tInt _ | tFloat _ | tString _ => t
   end.

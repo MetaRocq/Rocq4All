@@ -60,7 +60,9 @@ Section AbsSpine.
     (∑ h args h' args', (t = mkApps h args) × (plain_head k h) × (abs k [] h = Some h') ×
        All2 (annot_abs k) args args' × (r = mkApps h' (args' ++ stk))) +
     (∑ i args args', (t = mkApps (tRel i) args) × (is_fixvar k i) × All2 (annot_abs k) args args' ×
-       (call k (k + nloc + nfix - 1 - i) (args' ++ stk) = Some r)). Admitted. (* PROBE-BROKEN *)
+       (call k (k + nloc + nfix - 1 - i) (args' ++ stk) = Some r)).
+       Proof using nloc nfix nih call.
+       Admitted. (* PROTO-ADMIT: tNat leaf case of abstract on a spine *)
 
   Lemma abstract_fixvar k stk i : is_fixvar k i ->
     abs k stk (tRel i) = call k (k + nloc + nfix - 1 - i) stk.
@@ -333,7 +335,7 @@ Definition head_tag (t : term) : nat :=
   | tRel _ => 0 | tVar _ => 1 | tEvar _ _ => 2 | tSort _ => 3 | tProd _ _ _ _ _ => 4
   | tLambda _ _ _ _ _ _ => 5 | tLetIn _ _ _ _ _ _ => 6 | tApp _ _ _ _ _ _ _ => 7
   | tConst _ _ => 8 | tInd _ _ _ => 9 | tConstruct _ _ _ _ => 10 | tCase _ _ _ _ => 11
-  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15 | tNat _ => 16
+  | tProj _ _ _ _ _ => 12 | tFix _ _ => 13 | tCoFix _ _ => 14 | tPrim _ => 15 | tNat _ _ => 16
   end.
 
 Lemma head_tag_erase t : head_tag (erase t) = head_tag t.
