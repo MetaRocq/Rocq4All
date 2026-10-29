@@ -559,3 +559,9 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   projection's structure type is not found.  Fix: in both branches view
   `tNat ind 0` as `tConstruct ind 0 []` and `tNat ind (n+1)` as
   `tConstruct ind 1 [] (tNat ind n)`.  Plain mode on all of CSLib would REJECT.
+- Coordinator (after the regression report): the CWhnf fix is being done in
+  Rocq4All-natlit-fix1 (branch natlit-fix-ctorlit), and the coordinator merges it
+  after the runs.  No rebuilds in this worktree while the runs use it.
+  survey-diff.py gets a throughput section (slowest N per run, timeout share per
+  phase).  Import phase, summed ms: base 1128 s, natlit 777 s (UInt16/UInt32/UInt64
+  `toUInt16_*` lemmas drop out of the slowest-20); timeouts are 4 rows each.

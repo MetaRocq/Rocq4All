@@ -124,6 +124,7 @@ def main():
     ap.add_argument("--new-err")
     ap.add_argument("--examples", type=int, default=20)
     ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--slowest", type=int, default=20)
     ap.add_argument("--min-ms", type=int, default=10,
                     help="ratio statistics only over rows with base ms >= this (default 10)")
     a = ap.parse_args()
@@ -236,6 +237,19 @@ def main():
                           key=lambda k: N[k]["ms"] - B[k]["ms"], reverse=True)[:5]
             for k in slow:
                 out(f"    slower: {k[0]} ms {B[k]['ms']} -> {N[k]['ms']}")
+    out("\n== throughput, slowest rows, timeout share (per run) ==")
+    for tag, R in (("base", B), ("new", N)):
+        for ph in sorted({r["phase"] for r in R.values()}):
+            rs = [r for r in R.values() if r["phase"] == ph]
+            tot = sum(r["ms"] for r in rs)
+            to = sum(r["ms"] for r in rs if r["verdict"] == "timeout")
+            out(f"{tag} {ph}: {len(rs)} rows, {tot / 1000:.0f} s summed"
+                + (f" ({len(rs) / (tot / 60000):.1f} rows/min of summed time)" if tot else "")
+                + f", timeouts {sum(1 for r in rs if r['verdict'] == 'timeout')} rows = {to / 1000:.0f} s"
+                + (f" ({100 * to / tot:.1f}% of the phase)" if tot else ""))
+        out(f"{tag} slowest {a.slowest}:")
+        for r in sorted(R.values(), key=lambda r: -r["ms"])[: a.slowest]:
+            out(f"  {r['ms']}\t{r['phase']} {r['verdict']}\t{r['name']} ({r['kind']})")
     for tag, e in (("base", be), ("new", ne)):
         tv = e["time_v"]
         if tv:
