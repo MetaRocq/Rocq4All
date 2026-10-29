@@ -9,6 +9,7 @@ From MetaRocq.SafeChecker Require Import TemplateConversion TemplateSyntaxEquali
 From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
+From MetaRocq.Common Require NatLit.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From Stdlib Require Import ssreflect ssrbool.
 Module T := Ast.
@@ -86,6 +87,7 @@ Fixpoint template_partial_shortcut (x y : term) : bool :=
   | tArray u xs d A, tArray u' xs' d' A' =>
       eqb u u' &&& lazy_forallb2 template_partial_shortcut xs xs' &&
       template_partial_shortcut d d' &&& template_partial_shortcut A A'
+  | tNat i n, tNat j m => eqb i j &&& eqb n m
   | _, _ => false
   end.
 
@@ -111,6 +113,49 @@ Definition p_compare_types
  (compare : E.context -> T.term -> sort -> T.term -> T.term -> action bool)
  Γ A B : action bool :=
  compare Γ (T.tSort Sort.type0) (Sort.super Sort.type0) A B.
+
+(** Lean's [Nat] literals. The term of an operation's result: a literal of
+    [ind], or a constructor of the registered [Bool] ([reduce_bin_nat_pred]).
+    Without a registered [Bool] the result is not expressible. *)
+Definition nat_result_term (universes : template_universe_comparison) (ind : inductive)
+ (r : NatLit.nat_result) : option T.term :=
+ match r with
+ | NatLit.RNat n => Some (T.tNat ind n)
+ | NatLit.RBool b =>
+   option_map (fun kn => T.tConstruct {| inductive_mind := kn; inductive_ind := 0 |} (if b then 1 else 0) [])
+     universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_bool)
+ end.
+
+(** A literal read as [Nat.zero] or [Nat.succ] of a literal
+    ([nat_lit_to_constructor]); [Nat] is monomorphic. *)
+Definition nat_construct_view (ind : inductive) (n : NatLit.natlit) : T.term * list T.term :=
+ match NatLit.pred_view n with
+ | None => (T.tConstruct ind 0 [], [])
+ | Some p => (T.tConstruct ind 1 [], [T.tNat ind p])
+ end.
+
+(** The head and arguments of a weak head normal form, a literal being read
+    through its constructor view. *)
+Definition nat_decompose_app (t : T.term) : T.term * list T.term :=
+ match t with
+ | T.tNat ind n => nat_construct_view ind n
+ | _ => AstUtils.decompose_app t
+ end.
+
+Lemma nat_decompose_app_other t :
+ (match t with T.tNat _ _ => False | _ => True end) ->
+ nat_decompose_app t = AstUtils.decompose_app t.
+Proof. destruct t; easy. Qed.
+
+Lemma nat_decompose_app_mkApps_construct ind k inst args :
+ nat_decompose_app (T.mkApps (T.tConstruct ind k inst) args) =
+ AstUtils.decompose_app (T.mkApps (T.tConstruct ind k inst) args).
+Proof. destruct args; reflexivity. Qed.
+
+Lemma nat_decompose_app_mkApps_cofix ds idx args :
+ nat_decompose_app (T.mkApps (T.tCoFix ds idx) args) =
+ AstUtils.decompose_app (T.mkApps (T.tCoFix ds idx) args).
+Proof. destruct args; reflexivity. Qed.
 
 Section Algorithm.
 Context (Σ : E.global_declarations) (universes : template_universe_comparison).
@@ -206,6 +251,7 @@ Definition p_infer_step
  | T.tString _ => option_map (fun c => T.tConst c []) universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_string)
  | T.tArray u _ _ A =>
    option_map (fun c => T.mkApps (T.tConst c [u]) [A]) universes.(template_retroknowledge).(MetaRocq.Common.Environment.Retroknowledge.retro_array)
+ | T.tNat ind _ => Some (natT ind)
  | _ => None
  end.
 
@@ -247,7 +293,7 @@ Definition p_case_step
      end
    | Relevant =>
      let* c' := reduce Γ c in
-     let '(head,args) := AstUtils.decompose_app c' in
+     let '(head,args) := nat_decompose_app c' in
      match head with
      | T.tConstruct ind k inst =>
        if eqb ind ci.(ci_ind) then
@@ -306,7 +352,50 @@ Definition p_quot_step Γ f (cb : E.constant_body) inst args matched : action T.
 Definition p_application_step Γ f args : action T.term :=
  match f,args with
    | T.tLambda _ _ body,a::rest => call_whnf Γ (T.mkApps (T.subst0 [a] body) rest)
+   (* [Nat.succ] of a literal folds ([reduce_nat], one argument); otherwise
+      the original argument is kept. *)
+   | T.tConstruct ind 1 _,[a] =>
+     if template_nat_registered universes ind then
+       let* a' := call_whnf Γ a in
+       match nat_value_of a' with
+       | Some (_,n) =>
+         match NatLit.succ_checked_at universes.(template_nat_cap) n with
+         | Some m => Some (T.tNat ind m)
+         | None => lift_option (NatLit.nat_cap_declined (@None T.term))
+         end
+       | None => Some (T.mkApps f [a])
+       end
+     else Some (T.mkApps f [a])
+   (* A flagged [Nat] operation on two literals is computed ([reduce_nat],
+      two arguments); otherwise it is delta-unfolded with the original
+      arguments. Flagged operations are opaque to [whnf_step]'s delta. *)
    | T.tConst kn inst,_ =>
+     match template_nat_role universes kn with
+     | Some (NatLit.RoleOp op) =>
+       let delta (_ : unit) : action T.term :=
+         match template_lookup Σ kn with
+         | Some (E.ConstantDecl cb) =>
+           match cb.(E.cst_body) with
+           | Some body => call_whnf Γ (T.mkApps (subst_instance inst body) args)
+           | None => Some (T.mkApps f args)
+           end
+         | _ => Some (T.mkApps f args)
+         end in
+       match args with
+       | [a; b] =>
+         let* a' := call_whnf Γ a in
+         let* b' := call_whnf Γ b in
+         match nat_value_of a', nat_value_of b' with
+         | Some (ind,x), Some (_,y) =>
+           match NatLit.nat_op_checked_at universes.(template_nat_cap) op x y with
+           | Some r => lift_option (NatLit.nat_op_fired (nat_result_term universes ind r))
+           | None => lift_option (NatLit.nat_cap_declined (@None T.term))
+           end
+         | _, _ => delta tt
+         end
+       | _ => delta tt
+       end
+     | _ =>
      if template_quot_registered universes kn then
      (match template_lookup Σ kn with
      | Some (E.ConstantDecl cb) =>
@@ -316,6 +405,7 @@ Definition p_application_step Γ f args : action T.term :=
        | _ => Some (T.mkApps f args) end
      | _ => Some (T.mkApps f args) end : action T.term)
      else lift_option (Some (T.mkApps f args))
+     end
    | T.tFix ds idx,_ =>
      let* (rarg,body) := template_unfold false ds idx in
      match nth_error args rarg with
@@ -329,7 +419,7 @@ Definition p_application_step Γ f args : action T.term :=
          let '(head,_) := AstUtils.decompose_app arg' in
          let args' := firstn rarg args ++ arg' :: skipn (S rarg) args in
          match head with
-         | T.tConstruct _ _ _ => call_whnf Γ (T.mkApps body args')
+         | T.tConstruct _ _ _ | T.tNat _ _ => call_whnf Γ (T.mkApps body args')
          | _ => Some (T.mkApps f args') end
        end
      end
@@ -348,14 +438,12 @@ Definition p_projection_step Γ pr c' : action T.term :=
      call_whnf Γ (T.tProj pr (T.mkApps body args))
    | _ => Some (T.tProj pr c') end.
 
-(* PROBE (natlit risk 1): stand-in for the WP5 op hook. It fires on a constant
-   applied to two literals; the hook declines ([None]) in this probe. *)
-Definition nat_op_spine_stub (f : T.term) (args : list T.term) : option unit :=
-  match f, args with T.tConst _ _, [T.tNat _ _; T.tNat _ _] => Some tt | _, _ => None end.
-
 Definition whnf_step Γ t : action T.term :=
  match t with
- | T.tNat _ _ => None
+ | T.tNat _ _ => Some t
+ (* [Nat.zero] folds to the literal [0]. *)
+ | T.tConstruct ind 0 _ =>
+   if template_nat_registered universes ind then Some (T.tNat ind (NatLit.of_N 0)) else Some t
  | T.tCast t _ _ => call_whnf Γ t
  | T.tLetIn _ b _ body => call_whnf Γ (T.subst0 [b] body)
  | T.tRel k =>
@@ -365,18 +453,21 @@ Definition whnf_step Γ t : action T.term :=
      | None => Some t end
    | None => None end
  | T.tConst kn inst =>
+   match template_nat_role universes kn with
+   | Some (NatLit.RoleOp _) => Some t
+   | _ =>
    let* d := template_lookup Σ kn in
    match d with
    | E.ConstantDecl cb => match cb.(E.cst_body) with
      | Some body => call_whnf Γ (subst_instance inst body)
      | None => Some t end
    | _ => None end
+   end
  | T.tApp f args =>
-   match nat_op_spine_stub f args with Some _ => None | None =>
    let* f' := call_whnf Γ f in
    let '(f',prefix) := AstUtils.decompose_app f' in
    let args := prefix ++ args in
-   p_application_step Γ f' args end
+   p_application_step Γ f' args
  | T.tCase ci p c brs =>
    p_case_step (call_whnf) (sort_of) compare Γ ci p c brs
  | T.tProj pr c =>

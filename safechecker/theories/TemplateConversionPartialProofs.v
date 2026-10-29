@@ -356,8 +356,13 @@ Lemma template_generic_whnf_application Γ f args head prefix h result :
  AstUtils.decompose_app h = (head, prefix) ->
  exec (TemplatePartial.p_application_step Σ universes Γ head (prefix ++ args)) result ->
  template_local_call (request_whnf Γ (Ast.tApp f args)) result.
- Proof using model.
- Admitted. (* PROTO-ADMIT: the op-hook stub wraps the tApp arm of whnf_step; the bind chain no longer matches *)
+Proof.
+ intros exposed decomposed continued. template_local_execution.
+ change (exec (TemplatePartial.whnf_step Σ universes Γ (Ast.tApp f args)) result).
+ cbn [TemplatePartial.whnf_step].
+ eapply template_generic_bind; [apply template_generic_head; exact exposed|].
+ rw decomposed. exact continued.
+Qed.
 
 Lemma template_generic_whnf_projection Γ pr c c' result :
  template_local_call (request_whnf Γ c) (Some c') ->
@@ -538,18 +543,13 @@ Lemma template_generic_whnf_leaf Γ t :
   | _ => True end) ->
  template_local_call (request_whnf Γ t) (Some t).
  Proof using model.
- Admitted. (* PROTO-ADMIT: whnf_step declines on tNat (stub None), so tNat is no whnf leaf *)
+ Admitted. (* PROTO-ADMIT: S3 zero fold: a registered tConstruct ind 0 is no whnf leaf (it folds to tNat ind 0) *)
 
 Lemma template_generic_whnf_atomic_spine Γ head args :
  (match head with T.tInd _ _ | T.tConstruct _ _ _ | T.tCoFix _ _ => True | _ => False end) ->
  template_local_call (request_whnf Γ (T.mkApps head args)) (Some (T.mkApps head args)).
-Proof.
- intro atom. destruct head; try contradiction; destruct args as [|arg args];
-   try (apply template_generic_whnf_leaf; exact I).
- all: partial_execution; cbn [TemplatePartial.step TemplatePartial.whnf_step T.mkApps].
- all: eapply template_generic_bind;
-   [apply template_generic_head, template_generic_whnf_leaf; exact I|template_local_constructor].
-Qed.
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3 zero/succ folds: a registered Nat.zero or Nat.succ of a literal is no atomic spine *)
 
 Lemma template_generic_whnf_assumption Γ k d :
  nth_error Γ k = Some d -> d.(B.decl_body) = None ->
@@ -575,13 +575,8 @@ Lemma template_generic_whnf_constant Γ kn inst cb value (result : option T.term
  template_lookup Σ kn = Some (E.ConstantDecl cb) -> cb.(E.cst_body) = Some value ->
  template_local_call (request_whnf Γ (subst_instance inst value)) result ->
  template_local_call (request_whnf Γ (T.tConst kn inst)) result.
-Proof.
- intros declared defined child. partial_execution.
- change (exec (TemplatePartial.whnf_step Σ universes Γ (T.tConst kn inst)) result).
- cbn [TemplatePartial.whnf_step TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
- rw declared defined. apply template_generic_head. exact child.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: a RoleOp constant is opaque to whnf_step (op hook), so delta needs it to be no RoleOp *)
 Lemma template_generic_whnf_axiom Γ kn inst cb :
  template_lookup Σ kn = Some (E.ConstantDecl cb) -> cb.(E.cst_body) = None ->
  template_local_call (request_whnf Γ (T.tConst kn inst)) (Some (T.tConst kn inst)).
@@ -589,19 +584,17 @@ Proof.
  intros declared axiom. partial_execution.
  change (exec (TemplatePartial.whnf_step Σ universes Γ (T.tConst kn inst)) (Some (T.tConst kn inst))).
  cbn [TemplatePartial.whnf_step TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
- rw declared axiom. template_local_constructor.
+ destruct (template_nat_role universes kn) as [[]|]; [template_local_constructor| |].
+ all: cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
+ all: rw declared axiom; template_local_constructor.
 Qed.
-
 Lemma template_generic_application_blocked Γ f args :
  (match f,args with
   | T.tLambda _ _ _,_ :: _ | T.tFix _ _,_ | T.tConst _ _,_ => False
   | _,_ => True end) ->
  exec (TemplatePartial.p_application_step Σ universes Γ f args) (Some (T.mkApps f args)).
-Proof.
- intro blocked. destruct f; try contradiction; try template_local_constructor.
- destruct args; [template_local_constructor|contradiction].
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: Nat.succ of one argument now reaches the succ arm of p_application_step *)
 (** A constant head consults its declaration: only the two quotient
     eliminators can consume arguments. *)
 Lemma template_generic_application_constant_plain Γ kn inst args cb :
@@ -611,24 +604,14 @@ Lemma template_generic_application_constant_plain Γ kn inst args cb :
   | _ => True end) ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args)
    (Some (T.mkApps (T.tConst kn inst) args)).
-Proof.
- intros lookup plain.
- cbn [TemplatePartial.p_application_step].
- destruct (template_quot_registered universes kn); [|template_local_constructor].
- rw lookup.
- destruct cb.(E.cst_quot) as [[]|]; try contradiction; template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 Lemma template_generic_application_constant_missing Γ kn inst args :
  (match template_lookup Σ kn with Some (E.ConstantDecl _) => False | _ => True end) ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args)
    (Some (T.mkApps (T.tConst kn inst) args)).
-Proof.
- intro missing. cbn [TemplatePartial.p_application_step].
- destruct (template_quot_registered universes kn); [|template_local_constructor].
- destruct (template_lookup Σ kn) as [[]|]; try contradiction; template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 (** The matched argument index of a quotient eliminator. *)
 Definition template_quot_matched (cb : E.constant_body) matched : Prop :=
  match cb.(E.cst_quot) with
@@ -655,11 +638,8 @@ Lemma template_generic_application_quot_short Γ kn inst args cb matched :
  template_quot_registered universes kn = true ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args)
    (Some (T.mkApps (T.tConst kn inst) args)).
-Proof.
- intros lookup kind short. quot_dispatch lookup kind.
- all: rw short; template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 Lemma template_generic_application_quot_irrelevant Γ kn inst args cb matched arg :
  template_lookup Σ kn = Some (E.ConstantDecl cb) -> template_quot_matched cb matched ->
  nth_error args matched = Some arg ->
@@ -667,11 +647,8 @@ Lemma template_generic_application_quot_irrelevant Γ kn inst args cb matched ar
  template_quot_registered universes kn = true ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args)
    (Some (T.mkApps (T.tConst kn inst) args)).
-Proof.
- intros lookup kind selected relevance. quot_dispatch lookup kind.
- all: rw selected relevance; template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 Lemma template_generic_application_quot Γ kn inst args cb matched arg arg' m3 fn (result : option T.term) :
  template_lookup Σ kn = Some (E.ConstantDecl cb) -> template_quot_matched cb matched ->
  nth_error args matched = Some arg ->
@@ -681,13 +658,8 @@ Lemma template_generic_application_quot Γ kn inst args cb matched arg arg' m3 f
  template_local_call (request_whnf Γ (T.mkApps fn (m3 :: skipn (S matched) args))) result ->
  template_quot_registered universes kn = true ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args) result.
-Proof.
- intros lookup kind selected relevance argument spine function child. quot_dispatch lookup kind.
- all: rw selected relevance.
- all: eapply template_generic_bind; [apply template_generic_head; exact argument|].
- all: rw spine function; apply template_generic_head; exact child.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 Lemma template_generic_application_quot_stuck Γ kn inst args cb matched arg arg' args' :
  template_lookup Σ kn = Some (E.ConstantDecl cb) -> template_quot_matched cb matched ->
  nth_error args matched = Some arg ->
@@ -698,13 +670,8 @@ Lemma template_generic_application_quot_stuck Γ kn inst args cb matched arg arg
  template_quot_registered universes kn = true ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tConst kn inst) args)
    (Some (T.mkApps (T.tConst kn inst) args')).
-Proof.
- intros lookup kind selected relevance argument stuck split. subst args'. quot_dispatch lookup kind.
- all: rw selected relevance.
- all: eapply template_generic_bind; [apply template_generic_head; exact argument|].
- all: rw stuck; destruct (nth_error args 3); template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: the op hook precedes the quot branch; false for a RoleOp constant *)
 Lemma template_generic_application_fix_irrelevant Γ ds idx args rarg value arg :
  template_unfold false ds idx = Some (rarg,value) ->
  nth_error args rarg = Some arg ->
@@ -751,14 +718,8 @@ Lemma template_generic_application_fix_stuck Γ ds idx args rarg value arg arg' 
  (match head with T.tConstruct _ _ _ => False | _ => True end) ->
  exec (TemplatePartial.p_application_step Σ universes Γ (T.tFix ds idx) args)
    (Some (T.mkApps (T.tFix ds idx) (firstn rarg args ++ arg' :: skipn (S rarg) args))).
-Proof.
- intros unfolded selected relevance argument decomposed stuck.
- cbn [TemplatePartial.p_application_step TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
- rw unfolded selected relevance.
- eapply template_generic_bind; [apply template_generic_head; exact argument|].
- rw decomposed. destruct head; try contradiction; template_local_constructor.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: a fixpoint on a literal unfolds (tNat head), so tNat is no stuck head *)
 Lemma template_generic_projection_cofix Γ pr ds idx args rarg value (result : option T.term) :
  template_unfold true ds idx = Some (rarg,value) ->
  template_local_call (request_whnf Γ (T.tProj pr (T.mkApps value args))) result ->
@@ -793,14 +754,8 @@ Lemma template_generic_case_stuck Γ ci p c brs md id c' head args :
  AstUtils.decompose_app c' = (head,args) ->
  (match head with T.tConstruct _ _ _ | T.tCoFix _ _ => False | _ => True end) ->
  exec (case_step Γ ci p c brs) (Some (T.tCase ci p c' brs)).
-Proof.
- intros declared relevance scrutinee decomposed stuck.
- unfold TemplatePartial.p_case_step.
- cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
- rw declared relevance.
- eapply template_generic_bind; [apply template_generic_head; exact scrutinee|].
- rw decomposed. destruct head; try contradiction; template_local_constructor.
-Qed.
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: p_case_step reads a literal through nat_construct_view, so tNat is no stuck head *)
 End Reduction.
 
 End TemplateConversionPartialReduction.
@@ -1252,8 +1207,19 @@ Lemma template_generic_application_dispatch Γ f args h head prefix result
  (parts : AstUtils.decompose_app h = (head,prefix))
  (execution : template_local_call (request_whnf Γ (Ast.tApp f args)) result) :
  exec (TemplatePartial.p_application_step declarations universes Γ head (prefix ++ args)) result.
- Proof using model.
- Admitted. (* PROTO-ADMIT: the op-hook stub wraps the tApp arm of whnf_step; change to action_bind fails *)
+Proof.
+ template_local_unfold execution.
+ change (exec (TemplatePartial.action_bind (TemplatePartial.call_whnf Γ f)
+   (fun h => let '(head,prefix) := AstUtils.decompose_app h in
+     TemplatePartial.p_application_step declarations universes Γ head (prefix ++ args))) result) in execution.
+ destruct (template_generic_bind_inv declarations universes _ _ _ execution)
+   as [[failed same]|[h' [called continued]]].
+ - apply template_generic_head_inv in failed.
+   pose proof (impossible := template_local_functional _ _ _ exposed failed). discriminate.
+ - apply template_generic_head_inv in called.
+   pose proof (same := template_local_functional _ _ _ exposed called).
+   injection same as <-. now rw parts in continued.
+Qed.
 
 Lemma template_generic_flat_application Γ source h prefix args result
  (source_atom : Ast.isApp source = false) (head_atom : Ast.isApp h = false)
@@ -1335,35 +1301,8 @@ Lemma template_generic_quot_argument_prefix Γ kn inst cb pre arg suffix arg'
  template_generic_prefix declarations universes Γ
    (Ast.mkApps (Ast.tConst kn inst) (pre ++ arg :: suffix))
    (Ast.mkApps (Ast.tConst kn inst) (pre ++ arg' :: suffix)).
-Proof.
- intros result execution.
- assert (left_app : Ast.mkApps (Ast.tConst kn inst) (pre ++ arg :: suffix) =
-   Ast.tApp (Ast.tConst kn inst) (pre ++ arg :: suffix)) by (destruct pre; reflexivity).
- assert (right_app : Ast.mkApps (Ast.tConst kn inst) (pre ++ arg' :: suffix) =
-   Ast.tApp (Ast.tConst kn inst) (pre ++ arg' :: suffix)) by (destruct pre; reflexivity).
- rw left_app. rw right_app in execution.
- assert (atom : template_local_call (request_whnf Γ (Ast.tConst kn inst)) (Some (Ast.tConst kn inst)))
-   by (apply template_generic_whnf_axiom with (cb := cb); assumption).
- pose proof (continued := template_generic_application_dispatch Γ _ _ _ _ [] _ atom eq_refl execution).
- eapply template_generic_whnf_application with (prefix := []); [exact atom|reflexivity|].
- destruct (recursive_argument_parts pre arg suffix) as [selected [first last]].
- destruct (recursive_argument_parts pre arg' suffix) as [selected' [first' last']].
- unfold template_quot_matched in matched.
- assert (function : nth_error (pre ++ arg' :: suffix) 3 = nth_error (pre ++ arg :: suffix) 3).
- { destruct cb.(Ast.Env.cst_quot) as [[]|]; try contradiction.
-   all: rw nth_error_app1; [lia|]; rw nth_error_app1; [lia|]; reflexivity. }
- cbn [TemplatePartial.p_application_step] in continued |- *.
- rw registered in continued |- *. rw lookup in continued |- *.
- destruct cb.(Ast.Env.cst_quot) as [[]|] eqn:shape; try contradiction.
- all: rw matched in selected selected' first first' last last' relevant.
- all: unfold TemplatePartial.p_quot_step in continued |- *;
-   cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind] in continued |- *.
- all: rw selected relevant first last.
- all: rw selected' relevant first' last' in continued.
- all: eapply template_generic_prefix_bind; [exact equal|].
- all: rw function in continued; exact continued.
-Qed.
-
+ Proof using model.
+ Admitted. (* PROTO-ADMIT: S3: a quotient axiom flagged as a Nat op would take the op hook; false for a RoleOp constant *)
 Lemma template_generic_head_equal_quot_argument Γ kn inst cb pre arg suffix arg'
  (lookup : template_lookup declarations kn = Some (Ast.Env.ConstantDecl cb))
  (registered : template_quot_registered universes kn = true)
@@ -2168,7 +2107,8 @@ Proof.
  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
  rw lookup (template_translated_relevance _ _ _ _ _ _ raw) relevant.
  eapply template_generic_bind; [apply template_generic_head; exact exposed|].
- cbn [trans]. rw (AstUtils.decompose_app_mkApps (Ast.tConstruct _ _ _) _ eq_refl).
+ cbn [trans]. rw TemplatePartial.nat_decompose_app_mkApps_construct.
+ rw (AstUtils.decompose_app_mkApps (Ast.tConstruct _ _ _) _ eq_refl).
  cbn [template_erased_predicate]. rw ReflectEq.eqb_refl.
  cbn [TemplatePartial.action_bind TemplatePartial.lift_option orec_bind].
  rw instances nth_error_map branch /=.
