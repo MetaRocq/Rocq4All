@@ -113,3 +113,99 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
 - No caller passes a non-empty `template_nat_ops` yet. All checker paths still build the comparison with
   `template_prepared_universes`, which supplies `[]`. Wiring `template_environment_universes_nat`
   is left to S2, and the markers count nothing until S2 wraps the step.
+
+## S2 (branch natlit-s2 off 065a29da7, 2026-10-29)
+
+### S2.0 probe
+- CSLib `Nat` (cslib-nonested.ndjson:51, lean 4.34.0) and the crafted natVal_5.ndjson prelude:
+  - the type is `{"ie":0,"sort":1}`, i.e. Sort 1, which the importer maps to `Sort.type1`;
+  - succ's binder type is `const Nat`, which imports as `tInd Nat []` (not `tRel 0`);
+  - 0 params, 0 indices, levelParams [];
+  - ctors zero and succ, where succ has numFields 1.
+- The importer (LeanTranslate `build_inductive`) gives:
+  - `ind_relevance = relevance_of_sort` (Relevant) and `ind_variance = None`;
+  - `ind_finite = Finite` when recursive, `BiFinite` otherwise, so Bool is BiFinite;
+  - `cstr_indices = []`.
+- The crafted fixture has `recs: []`. S6a owns the crafted prelude.
+
+### Items
+- PCUICPrimitiveFree.v:
+  - `natlit_sort := Sort.type1` and `natlit_natT ind := tInd ind [] []`.
+  - `natlit_nat_shape ind m` follows the v2.2 clauses: `inductive_ind = 0`, Finite, npars 0, params [],
+    Monomorphic_ctx, variance None, one body, no indices, sort type1, Relevant, ctors
+    `[zero; succ]`, and succ's args `[vass na s (natlit_natT ind)]`.
+  - `natlit_bool_shape` has the same shape with BiFinite and two argument-less ctors.
+  - `natlit_op_type` uses `natlit_natT`. The comparison clause is now
+    `exists bk, retro_bool = Some bk /\ res = natT (mkInd bk 0)`; before it was `forall bk, ... ->`.
+  - All NATLIT-STAGING items are deleted: the staging conjunct, `natlit_staged`, `_spec`, `_env`,
+    `natlit_decl_wellformed_staged`, `retroknowledge_wellformed_cons_staged` and `natlit_wellformed_staged`.
+    `retroknowledge_wellformed_nil` is now unconditional.
+  - `grep -rn NATLIT-STAGING` finds nothing outside admit-reason comments.
+- New file safechecker/theories/TemplateDirectNatLit.v, registered in safechecker/_RocqProject.in after
+  TemplateConversion.v:
+  - `natlit_nat_shapeb` and `natlit_bool_shapeb` on Template bodies;
+  - `natlit_registered_shapeb retro kn md`;
+  - `direct_nat_literal retro decls ind`, which is `Some (natT ind)` iff `retro_nat_registered` holds (D2)
+    and the lookup gives an InductiveDecl (P13: registration plus a declared inductive only);
+  - `is_natT`, `natlit_op_typeb` and `natlit_op_typeb_complete` (proved);
+  - `natlit_declared_shapeb` and `direct_nat_op_checks` (v2.2 §2.8, trust mode).
+- TemplateDirectCheck.v: the `T.tNat ind _` arm returns `p_ret (direct_nat_literal ...)`.
+- TemplateDirectEnvCheck.v:
+  - The inductive branch requires `natlit_registered_shapeb` on the checked body, and gives `p_ret None` otherwise.
+  - The nil case is `p_ret (Some [])`.
+  - The `staged` hyps of `retroknowledge_wellformed_env_of_decls` and `direct_{global,constant}_declarations_complete`
+    are replaced by `hnat : natlit_wellformed (mk_global_env univs ds retro)`.
+    The public theorems take hnat from `hretro`.
+  - :228 is untouched (S5).
+- TemplateDirectDeclarationCheck.v: `direct_constant_declaration` matches `cst_nat_op` first. `Some r` gives
+  `if direct_nat_op_checks ... then direct_declaration [] ... else p_ret None`.
+  `None` keeps the old quot/plain match.
+- TemplateDirectKernelEnvironment, TemplateDirectKernelCompleteness and TemplateKernelView: the staging is
+  removed the same way. In KernelView, the `kernel_global_declaration_inv` inductive branch now destructs
+  `natlit_registered_shapeb`.
+- TemplateDirectDeclarationTests: the staged hyp is dropped from `environment_accepts_empty`, and
+  `Ast.Env.cst_nat_op` is added to the `environment_test_exec` cbv delta list.
+- Build: `make -k -j3 all template-rocq pipeline` (MEM=14G) is green. `pipeline/make test` (MEM=10G) passes: natlit_tests 702435 checks / 0 failures, suite failures: 0.
+
+### Admits
+- PROTO-ADMITs went from 15 to 28, so S2 added 13 (plan: about 11).
+- The `Arguments` lines from `About` show the kept section variables, which match the `Proof using` lists:
+  - TemplateDirectNatLit:
+    - `natlit_nat_shapeb_spec` and `natlit_bool_shapeb_spec`: reflect against the PCUIC shape through
+      `trans_minductive_body`. This is plumbing.
+  - PCUICPrimitiveFree:
+    - `retroknowledge_wellformed_arities_env` (`Σ kn mdecl {h}`): an arities-only copy fails `natlit_nat_shape`.
+  - TemplateDirectCheck:
+    - `template_direct_infer_correct` (`wfΣ hInj hNorm hComparison translated conversion
+      valid_sort_spec valid_instance_spec`): PCUIC has no tNat typing rule yet.
+  - TemplateDirectDeclarationCheck:
+    - `direct_constant_declaration_correct` (`wfΣ hInj hNorm hComparison translated conversion
+      sorts instances guard_sound`) and `direct_constant_declaration_complete` (`settings`): the op branch.
+  - TemplateDirectEnvCheck:
+    - `direct_global_declaration_correct` (`resources hunivs`);
+    - `direct_global_declaration_complete` and `direct_global_declarations_complete`
+      (`resources guard_complete ind_complete hunivs`);
+    - `direct_constant_declarations_complete` (`resources guard_complete hunivs`).
+    - The reasons are the shape gate and natlit_wellformed for the new prefix.
+  - TemplateDirectKernelEnvironment:
+    - `direct_kernel_declaration_correct` (`resources hunivs`).
+  - TemplateDirectKernelCompleteness:
+    - `direct_kernel_declaration_complete` and `direct_kernel_declarations_complete` (`resources complete hunivs`).
+- Kept proved: `direct_global_declarations_correct` (nil case reproved), `direct_kernel_declarations_correct`,
+  `direct_kernel_environment_complete`, the KernelView inversions, and `natlit_op_typeb_complete`.
+
+### Deviations
+- `Proof using` lists come from the section contexts and positional callers, not from a green
+  `About` before the admit. The sibling build was stale. The `About` output above was taken
+  afterwards and agrees.
+- PCUIC binder sorts in the shape and op type are existential (`exists na s`). PCUIC fixes them only
+  up to `lift_sorting`, and Template context_decls carry no sort.
+- The Template succ arg is checked as `tRel 0`, because PCUICToTemplate abstracts the block's own
+  `tInd`. The PCUIC shape states `tInd ind [] []`.
+- `natlit_op_type` is changed from `forall` to `exists` on the Bool kn. This matches §2.8, where
+  `retro_bool` must be Some.
+- Known gap of the admitted soundness: a constant that is both registered as a primitive and nat-tagged
+  is checked by the op branch only. An `untagged_primb` guard was tried and dropped.
+- Not done here: wiring `template_environment_universes_nat` with `template_nat_ops_of`.
+  The S1 log assigned it to S2, but EnvCheck:228 and the Staged* builders belong to S5.
+  Until S5 lands, `template_nat_ops = []`, so op tags reach only the declaration check.
