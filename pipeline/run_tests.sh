@@ -331,14 +331,16 @@ back_rocq() { # back_rocq NAME INPUT
 back_rocq add tests/add.ndjson
 back_rocq eta_heads tests/eta_heads.ndjson
 
-# Out of stack: natVal 100000 at a 1 MB stack is DECLINED, not a crash.
+# A small stack: natVal 100000 at a 1 MB stack is ACCEPT. It is a Nat
+# literal (natlit prototype); the successor chain that overflowed the stack
+# (formerly DECLINED with exit code 2) is gone.
 small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe \
   fixtures/lean/crafted/natVal_100000.ndjson 2> /dev/null); echo " ($?)")
 small=$(echo $small)
 printf '%-26s stack 1MB  %s\n' natVal_100000 "$small"
 case "$small" in
-  *"DECLINED (2)"*) ;;
-  *) fail "a stack overflow must be DECLINED with exit code 2" ;;
+  *"ACCEPT (0)"*) ;;
+  *) fail "natVal 100000 must be ACCEPT at a 1 MB stack (a literal, no successor chain)" ;;
 esac
 
 # Usage errors.

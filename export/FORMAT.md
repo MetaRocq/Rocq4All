@@ -309,7 +309,13 @@ by the Rocq parser, Lean files only by the translator.
   `npars`. **`typeName` names the mutual block** (its kername), not the projected
   inductive: Rocq's `{| proj_ind := {| inductive_mind := typeName; inductive_ind := ind |};
   proj_npars := npars; proj_arg := idx |}`.
-- `natVal`, `strVal` and `mdata` are Lean-only. The Rocq reader refuses them.
+- `natVal`, `strVal` and `mdata` are Lean-only. The Rocq reader refuses them. The Rocq
+  dialect writes a Nat literal as `natLit` (section 9.2). The Lean→Template translator
+  (prototype) reads `natVal` as `natLit` on the inductive `Nat` (declining a literal beyond
+  `NatLit.nat_max_bits` bits, `NatLit.fits`), and `strVal` as Lean's
+  `String.ofList (List.cons.{0} Char (Char.ofNat c1) (… (List.nil.{0} Char)))` over the
+  code points of its UTF-8, each `ci` a `natLit` (declining malformed UTF-8 and undeclared
+  names).
 
 ### 9.2 Rocq-only records
 
@@ -401,8 +407,12 @@ CTX = [{"body":e|null,"name":n,"relevance":..,"type":e}..]
   `None`, an ordinary constant; writers omit it then. A quotient primitive has `body`
   `null`.
 - **`natOp` is optional** and names the operation of Lean's `Nat` that the kernel computes
-  on literals for this constant (`cst_nat_op`, `NatLit.nat_op`; NATLIT_PLAN.md). Absent
-  means `None`; writers omit it then.
+  on literals for this constant (`cst_nat_op`, `NatLit.nat_role`; NATLIT_PLAN.md), or `pred`
+  for `Nat.pred`, which the kernel names but does not compute. Absent means `None`; writers
+  omit it then. The Lean→Template translator sets it by name only, at sort mask 0, for
+  `Nat.add`, `sub`, `mul`, `pow`, `gcd`, `mod`, `div`, `beq`, `ble`, `land`, `lor`, `xor`,
+  `shiftLeft`, `shiftRight` and `pred`, and registers `Nat` and `Bool` in the retroknowledge
+  when they are declared; the checker validates their shapes.
 - **Relevance is optional in declarations.** Every `relevance` in a declaration (`rconst`,
   `IB`, `PB`, `CTX` entries) defaults to `Relevant` when absent, and writers omit it when
   relevant. The same holds for binders in expressions. The only place where `relevance` is

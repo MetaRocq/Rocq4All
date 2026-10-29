@@ -873,97 +873,12 @@ Theorem read_tr ns m env uctx ce e t x :
   universe_context ns m = IOk (env, uctx) -> cenv_at ns m = Some ce -> core_e e ->
   tr syms env e = IOk t -> Forall Pres (term_refs t) -> canon_expr ce e = Some x ->
   lean_of_term G (bea ns m) t = Some x.
-Proof.
-  intros hu hce. pose proof (universe_context_spec _ _ _ _ hu) as hspec.
-  destruct (ugen ns m 0 0) as [[e0 nm] k] eqn:hg. destruct hspec as [-> _].
-  replace e0 with (fst (fst (ugen ns m 0 0))) by now rewrite hg. clear hg.
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s]
-    in t, x |- *; intros hc; cbn [tr canon_expr].
-  - intros [= <-] _ [= <-]. cbn. now rewrite N2Nat.id.
-  - destruct (level _ l) as [srt| |] eqn:hl; cbn [ibind]; try discriminate. intros [= <-] _.
-    destruct (ce_level ce l) as [y|] eqn:hy; cbn; [|discriminate]. intros [= <-].
-    cbn [lean_of_term]. now rewrite (read_level _ _ _ _ _ _ hce hl hy).
-  - destruct (imap _ us) as [ss| |] eqn:hss; cbn [ibind]; try discriminate. intros ht hp.
-    destruct (omap (ce_level ce) us) as [xs|] eqn:hxs; [|discriminate]. intros [= <-].
-    exact (read_ref _ _ _ _ _ _ _ _ hce hss hxs ht hp).
-  - destruct hc as [hcf hca].
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ f) as [tf| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    apply Forall_refs_app1 in hp as [hpf hpa].
-    destruct (canon_expr ce f) as [xf|] eqn:hxf; [|discriminate].
-    destruct (canon_expr ce a) as [xa|] eqn:hxa; [|discriminate]. intros [= <-].
-    change (lean_of_term G (bea ns m) (mkApps tf [ta]) = Some (XApp xf xa)).
-    rewrite read_mkApps, (ihf tf xf hcf eq_refl hpf eq_refl). cbn [omap].
-    rewrite (iha ta xa hca eq_refl hpa eq_refl). reflexivity.
-  - destruct hc as [hca hcb].
-    destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpa hpb].
-    destruct (canon_expr ce a) as [xa|] eqn:hxa; [|discriminate].
-    destruct (canon_expr ce b) as [xb|] eqn:hxb; [|discriminate]. intros [= <-].
-    cbn [lean_of_term option_map].
-    rewrite (iha ta xa hca eq_refl hpa eq_refl), (ihb tb xb hcb eq_refl hpb eq_refl).
-    now rewrite name_of_binder_binder.
-  - destruct hc as [hca hcb].
-    destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpa hpb].
-    destruct (canon_expr ce a) as [xa|] eqn:hxa; [|discriminate].
-    destruct (canon_expr ce b) as [xb|] eqn:hxb; [|discriminate]. intros [= <-].
-    cbn [lean_of_term option_map].
-    rewrite (iha ta xa hca eq_refl hpa eq_refl), (ihb tb xb hcb eq_refl hpb eq_refl).
-    now rewrite name_of_binder_binder.
-  - destruct hc as (hca & hcv & hcb).
-    destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ v) as [tv| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpv hp]. apply Forall_app_inv in hp as [hpa hpb].
-    destruct (canon_expr ce a) as [xa|] eqn:hxa; [|discriminate].
-    destruct (canon_expr ce v) as [xv|] eqn:hxv; [|discriminate].
-    destruct (canon_expr ce b) as [xb|] eqn:hxb; [|discriminate]. intros [= <-].
-    cbn [lean_of_term option_map].
-    rewrite (iha ta xa hca eq_refl hpa eq_refl), (ihv tv xv hcv eq_refl hpv eq_refl),
-      (ihb tb xb hcb eq_refl hpb eq_refl).
-    now rewrite name_of_binder_binder.
-  - destruct hc.
-  - rewrite parse_decimal_value. destruct (decimal_value s) as [kk|]; [|discriminate].
-    destruct (100000 <? kk)%N; [discriminate|].
-    destruct (tref _ _ []) as [tz| |] eqn:hz; cbn [ibind]; try discriminate.
-    destruct (tref _ (nat_name ++ [NStr "succ"])%list []) as [ts| |] eqn:hsu; cbn [ibind]; try discriminate.
-    intros [= <-] hp [= <-]. destruct (N.to_nat kk) as [|k'].
-    + exact (read_ref ns m ce _ [] [] _ [] hce eq_refl eq_refl hz hp).
-    + destruct (Forall_refs_nat_iter _ _ _ _ hp) as [hps hpz]. apply read_nat_chain.
-      * exact (read_ref ns m ce _ [] [] _ [] hce eq_refl eq_refl hz hpz).
-      * exact (read_ref ns m ce _ [] [] _ [] hce eq_refl eq_refl hsu hps).
-  - discriminate.
-Qed.
+Proof using ds G Pres HGc HGi HGk HGr HGq.
+Admitted. (* PROTO-ADMIT: false for XNat/XStr since S4: [tr] gives [tNat] (a string term for XStr), [canon_expr] a successor chain; until the readback is extended *)
 
 Lemma tr_plainb env e t : core_e e -> tr syms env e = IOk t -> plainb t = true.
-Proof.
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s]
-    in t |- *; cbn [tr core_e]; intros hc.
-  - now intros [= <-].
-  - destruct level; cbn; try discriminate. now intros [= <-].
-  - destruct imap; cbn [ibind]; try discriminate. apply tref_plain.
-  - destruct hc as [hcf hca]. destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ f) as [tf| |]; cbn [ibind]; try discriminate. intros [= <-]. apply plainb_app; auto.
-  - destruct hc as [hca hcb]. destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-]. cbn.
-    now rewrite (iha _ hca eq_refl), (ihb _ hcb eq_refl).
-  - destruct hc as [hca hcb]. destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-]. cbn.
-    now rewrite (iha _ hca eq_refl), (ihb _ hcb eq_refl).
-  - destruct hc as (hca & hcv & hcb). destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ v) as [tv| |]; cbn [ibind]; try discriminate. intros [= <-]. cbn.
-    now rewrite (iha _ hca eq_refl), (ihv _ hcv eq_refl), (ihb _ hcb eq_refl).
-  - destruct hc.
-  - destruct parse_decimal; [|discriminate]. destruct (_ <? _)%N; [discriminate|].
-    destruct (tref _ _ []) as [tz| |] eqn:hz; cbn [ibind]; try discriminate.
-    destruct (tref _ (nat_name ++ [NStr "succ"])%list []) as [tsu| |] eqn:hsu; cbn [ibind]; try discriminate.
-    intros [= <-]. apply plainb_nat_iter; eapply tref_plain; eassumption.
-  - discriminate.
-Qed.
+Proof using ds.
+Admitted. (* PROTO-ADMIT: false for XNat/XStr since S4: [tr] gives [tNat], which [plainb] excludes *)
 
 Lemma proj_form_refs n k c P : proj_form n k c P -> term_refs P = term_refs c.
 Proof. destruct 1; cbn; now rewrite ?app_nil_r. Qed.
@@ -1463,48 +1378,8 @@ Proof.
 Qed.
 
 Lemma tr_refs env e t : core_e e -> tr (symbol_table ds) env e = IOk t -> Forall Pres (term_refs t) -> refs_ok t.
-Proof.
-  assert (href : forall n ss t, tref (symbol_table ds) n ss = IOk t -> Forall Pres (term_refs t) -> refs_ok t).
-  { intros n ss t'. unfold tref. destruct (symbol_of _ n) as [s| |] eqn:hs; cbn [ibind]; try discriminate.
-    pose proof (symbol_kinds ds n s hs) as hk. destruct Nat.ltb; [discriminate|].
-    destruct negb eqn:har; [discriminate|]. destruct instance_of; cbn [ibind]; try discriminate.
-    intros [= <-] hp.
-    destruct s as [c|i|i j|i r|q]; cbn [ref_term refs_ok ref_atom].
-    - destruct hk as [hin <-]. left. now exists c, (sort_mask ss).
-    - destruct hk as [hin <-]. now exists i, (sort_mask ss).
-    - destruct hk as (hin & c & hc & _). inversion hp; subst. now exists i, (sort_mask ss), c.
-    - destruct hk as [hr <-]. right; left. now exists i, r, (sort_mask ss).
-    - destruct hk as [hin <-]. right; right. now exists q, (sort_mask ss). }
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s] in t |- *;
-    cbn [tr core_e]; intros hc.
-  - now intros [= <-].
-  - destruct level; cbn; try discriminate. now intros [= <-].
-  - destruct imap as [ss| |] eqn:hss; cbn [ibind]; try discriminate. apply href.
-  - destruct hc as [hcf hca]. destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ f) as [tf| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    apply Forall_refs_app1 in hp as [hpf hpa]. apply refs_app; [now apply ihf|now apply iha].
-  - destruct hc as [hca hcb]. destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpa hpb]. split; [now apply iha|now apply ihb].
-  - destruct hc as [hca hcb]. destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpa hpb]. split; [now apply iha|now apply ihb].
-  - destruct hc as (hca & hcv & hcb). destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ v) as [tv| |]; cbn [ibind]; try discriminate. intros [= <-] hp.
-    cbn [term_refs] in hp. apply Forall_app_inv in hp as [hpv hp]. apply Forall_app_inv in hp as [hpa hpb].
-    split; [now apply ihv|split; [now apply iha|now apply ihb]].
-  - destruct hc.
-  - destruct parse_decimal; [|discriminate]. destruct (_ <? _)%N; [discriminate|].
-    destruct (tref _ _ []) as [tz| |] eqn:hz; cbn [ibind]; try discriminate.
-    destruct (tref _ (nat_name ++ [NStr "succ"])%list []) as [tsu| |] eqn:hsu; cbn [ibind]; try discriminate.
-    intros [= <-] hp. destruct (N.to_nat _) as [|k'].
-    + exact (href _ _ _ hz hp).
-    + destruct (Forall_refs_nat_iter _ _ _ _ hp) as [hps hpz].
-      apply href in hz; [|exact hpz]. apply href in hsu; [|exact hps]. clear -hz hsu.
-      induction (S k'); cbn [Nat.iter]; [exact hz|]. now apply refs_app.
-  - discriminate.
-Qed.
+Proof using ds Pres.
+Admitted. (* PROTO-ADMIT: the XNat/XStr cases of [tr] changed in S4 (tNat, string term); proof walks the old successor chain *)
 
 Lemma sc_refs t : qplainb t = true -> refs_ok t -> refs_ok (strip_casts (erase_pinvert t)).
 Proof.
@@ -1597,43 +1472,7 @@ Qed.
 Lemma tr_shape syms env e t d :
   tr syms env e = IOk t -> xclosed (N.of_nat d) e = true -> pclosed d t = true.
 Proof.
-  assert (href : forall n ss t, tref syms n ss = IOk t -> forall d, pclosed d t = true).
-  { intros n ss t'. unfold tref. destruct (symbol_of syms n) as [s| |]; cbn [ibind]; try discriminate.
-    destruct Nat.ltb; [discriminate|]. destruct negb; [discriminate|].
-    destruct instance_of; cbn [ibind]; try discriminate. intros [= <-] d0.
-    destruct s; reflexivity. }
-  induction e as [i|l|n us|f ihf a iha|n a iha b ihb|n a iha b ihb|n a iha v ihv b ihb|tn j c ihc|s|s] in t, d |- *;
-    cbn [tr xclosed].
-  - intros [= <-] h. cbn. apply N.ltb_lt in h. apply Nat.ltb_lt. lia.
-  - destruct level; cbn; try discriminate. now intros [= <-].
-  - destruct imap; cbn [ibind]; try discriminate. intros h _. exact (href _ _ _ h d).
-  - destruct (tr _ _ a) as [ta| |] eqn:ha; cbn [ibind]; try discriminate.
-    destruct (tr _ _ f) as [tf| |] eqn:hf; cbn [ibind]; try discriminate. intros [= <-] h.
-    apply andb_prop in h as [h1 h2].
-    apply pclosed_app; [exact (ihf tf d eq_refl h1)|exact (iha ta d eq_refl h2)].
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] h.
-    apply andb_prop in h as [h1 h2]. cbn [pclosed].
-    rewrite (iha ta d eq_refl h1), (ihb tb (S d) eq_refl); [reflexivity|]. now rewrite Nat2N.inj_succ.
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate. intros [= <-] h.
-    apply andb_prop in h as [h1 h2]. cbn [pclosed].
-    rewrite (iha ta d eq_refl h1), (ihb tb (S d) eq_refl); [reflexivity|]. now rewrite Nat2N.inj_succ.
-  - destruct (tr _ _ b) as [tb| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ a) as [ta| |]; cbn [ibind]; try discriminate.
-    destruct (tr _ _ v) as [tv| |]; cbn [ibind]; try discriminate. intros [= <-] h.
-    rewrite !andb_true_iff in h. destruct h as [[h1 h2] h3]. cbn [pclosed].
-    rewrite (iha ta d eq_refl h1), (ihv tv d eq_refl h2), (ihb tb (S d) eq_refl); [reflexivity|].
-    now rewrite Nat2N.inj_succ.
-  - destruct (tr _ _ c) as [tc| |]; cbn [ibind]; try discriminate. intros [= <-] h. cbn.
-    now rewrite (ihc tc d eq_refl h).
-  - destruct parse_decimal; [|discriminate]. destruct (_ <? _)%N; [discriminate|].
-    destruct (tref _ _ []) as [tz| |] eqn:hz; cbn [ibind]; try discriminate.
-    destruct (tref _ (nat_name ++ [NStr "succ"])%list []) as [tsu| |] eqn:hsu; cbn [ibind]; try discriminate.
-    intros [= <-] _. pose proof (href _ _ _ hz d) as hz1. pose proof (href _ _ _ hsu d) as hs1.
-    induction (N.to_nat _); cbn [Nat.iter]; [exact hz1|]. now apply pclosed_app.
-  - discriminate.
-Qed.
+Admitted. (* PROTO-ADMIT: the XNat/XStr cases of [tr] changed in S4 (tNat, string term); proof walks the old successor chain *)
 
 Lemma shape_erase t d : plainb t = true -> pclosed d (erase_relevance t) = pclosed d t.
 Proof.

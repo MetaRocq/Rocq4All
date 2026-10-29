@@ -523,7 +523,7 @@ Definition same_head (r t : term) : bool :=
 Fixpoint unabstract (r : term) (depth : nat) (t : term) : option term :=
   match t with
   | tRel i => if Nat.eqb i depth then Some r else if Nat.ltb i depth then Some t else None
-  | tSort _ | tConstruct _ _ _ => Some t
+  | tSort _ | tConstruct _ _ _ | tNat _ _ => Some t
   | tConst _ _ | tInd _ _ => if same_head r t then None else Some t
   | tProd na a b =>
     a' <- unabstract r depth a ;; b' <- unabstract r (S depth) b ;; Some (tProd na a' b')
