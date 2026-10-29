@@ -240,6 +240,47 @@ Definition synthetic_env (width n : nat) : Ast.Env.global_env :=
      Ast.Env.declarations := List.app (rev_map decl (seq 0 n)) Σ.(Ast.Env.declarations);
      Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge) |}.
 
+(** Natlit negatives (S6a).  [natlit_unregistered]: [nat] is not the
+    registered [Nat] ([retro_nat] is [None]), and a constant's body is a
+    [tNat] literal of [nat].  [natlit_bogus_natop_rocq]: [nat] registered,
+    and a constant flagged as the [add] operation with type [nat -> nat]
+    instead of [nat -> nat -> nat]. *)
+Definition natlit_retro (Σ : Ast.Env.global_env) : Ast.Env.global_env :=
+  let r := Σ.(Ast.Env.retroknowledge) in
+  {| Ast.Env.universes := Σ.(Ast.Env.universes);
+     Ast.Env.declarations := Σ.(Ast.Env.declarations);
+     Ast.Env.retroknowledge := MetaRocq.Common.Environment.Retroknowledge.mk_retroknowledge
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_int63)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_float64)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_string)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_array)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_quot)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_quot_mk)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_eq)
+       (Some nat_kn)
+       r.(MetaRocq.Common.Environment.Retroknowledge.retro_bool) |}.
+Definition natlit_with_op (name : ident) (ty : Ast.term) (body : option Ast.term)
+    (op : option NatLit.nat_role) : Ast.Env.global_env :=
+  let Σ := nat_with name ty body in
+  match Σ.(Ast.Env.declarations) with
+  | (kn, Ast.Env.ConstantDecl c) :: rest =>
+    {| Ast.Env.universes := Σ.(Ast.Env.universes);
+       Ast.Env.declarations := (kn, Ast.Env.ConstantDecl
+         {| Ast.Env.cst_type := c.(Ast.Env.cst_type); Ast.Env.cst_body := c.(Ast.Env.cst_body);
+            Ast.Env.cst_universes := c.(Ast.Env.cst_universes);
+            Ast.Env.cst_relevance := c.(Ast.Env.cst_relevance);
+            Ast.Env.cst_quot := c.(Ast.Env.cst_quot); Ast.Env.cst_nat_op := op |}) :: rest;
+       Ast.Env.retroknowledge := Σ.(Ast.Env.retroknowledge) |}
+  | _ => Σ
+  end.
+Definition natlit_tnat : Ast.term := Ast.tInd nat_ind [].
+Definition env_natlit_unregistered : Ast.Env.global_env :=
+  nat_with "five" natlit_tnat (Some (Ast.tNat nat_ind (NatLit.of_N 5))).
+Definition env_natlit_bogus_natop_rocq : Ast.Env.global_env :=
+  natlit_retro (natlit_with_op "bogus_add" (Ast.tProd (rel_name "x") natlit_tnat natlit_tnat)
+    (Some (Ast.tLambda (rel_name "x") natlit_tnat (Ast.tRel 0)))
+    (Some (NatLit.RoleOp NatLit.NatAdd))).
+
 (** The tests: name, checker flags ([sprop] or [prop], the command-line
     flag of [checker.exe]), expected verdict and environment. *)
 Definition sprop : string := "sprop".
@@ -288,7 +329,13 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    (* Outside what the checker accepts: cumulativity *)
    ("stdlib_nat", prop, REJECT, quoted_stdlib_nat.1);
    ("bad_ill_typed", sprop, REJECT, env_ill_typed);
-   ("bad_unbound", sprop, REJECT, env_unbound)].
+   ("bad_unbound", sprop, REJECT, env_unbound);
+   (* Natlit negatives (S6a): a bogus op type.  The other one,
+      ("natlit_unregistered", sprop, REJECT, env_natlit_unregistered), is
+      REJECT today but waits for lean_reader.lean to list natLit among its
+      Rocq-only tags (export/FORMAT.md section 5 does): its natLit record
+      fails the Lean-reader conformance step. *)
+   ("natlit_bogus_natop_rocq", sprop, REJECT, env_natlit_bogus_natop_rocq)].
 
 Definition export_tests : list (string * string * string * string) :=
   map (fun '(name, flags, verdict, Σ) => (name, flags, verdict, ExportJsonEnv.print_env Σ))

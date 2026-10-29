@@ -286,3 +286,60 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
 - The arity is exactly two. An over-applied op (`[a;b;c]`) δ-unfolds rather than folding the prefix and
   reapplying; Lean's `reduce_bin_nat_op` also requires exactly two arguments.
 - Addition: `nat_decompose_app`, a named wrapper so the proofs can rewrite it away on non-literals.
+
+## S6a (fixtures, branch natlit-s6a off 065a29da7, 2026-10-29)
+
+15 hand-written lean4export 3.1 fixtures in `pipeline/fixtures/lean/crafted/natlit_*.ndjson`, plus 2
+Rocq-dialect negatives in `pipeline/Inputs.v`.
+- Generator: `coord-notes/natlit-s6a/gen_natlit_fixtures.py CSLIB OUTDIR`. It lives outside the repo, and
+  `cslib-export/cslib-nonested.ndjson` is its input.
+  - Prelude declarations are copied verbatim from CSLib: Nat (with `Nat.rec`), Bool, Eq, List, outParam,
+    OfNat, OfNat.ofNat, instOfNatNat, HAdd, HAdd.hAdd, Add, Add.add, instHAdd, instAddNat.
+  - Op types are hand-written. Bodies are placeholders (`fun x y => x`, or `fun x y => Bool.true` for
+    beq/ble), except where noted below. Under a placeholder body, an ACCEPT can only come from the literal op.
+- lean4export: not used (V8).
+- Pending mechanism: crafted manifest lines `#natlit NAME EXIT VERDICT`.
+  - The existing loops skip them as comments.
+  - The block appended to `run_tests.sh` runs them under `R4A_NATLIT=1`. It checks the verdict, the exit code
+    and the ACCEPT fixpoint, then repeats the final status test.
+  - The plain manifest lines hold both today and after natlit. They also run in the `--back` fixpoint loop.
+- Today (S1 HEAD + this branch):
+  - `run_tests.sh`: 0 failures.
+  - `R4A_NATLIT=1`: 18 failures, i.e. 9 of the 10 pending fixtures, as expected without S2–S4.
+    natlit_overcap_pow is DECLINED already, because its literal 2^32 is too large for the succ chain.
+  - Every fixture decodes (a typing verdict, or DECLINED after the parse).
+- Fixture validation, using variants in the scratchpad that are not committed:
+  - natlit_add_indirect with an honest Nat.add body is ACCEPT, which covers the CSLib instance path including
+    OfNat.
+  - beq, ops_all, overcap_pow, wrong_body and add_indirect without their theorems are ACCEPT.
+  - So each pending REJECT today comes only from the placeholder (or from the missing literal support).
+
+| fixture | expected | today | what it tests |
+|---|---|---|---|
+| natlit_add | 0 ACCEPT | ACCEPT | `Nat.add 1 1 = 2`, `Nat.add 20 22 = 42`, with an honest Nat.rec body (op hook or unfolding) |
+| natlit_succ_fold | 0 ACCEPT | ACCEPT | `Nat.succ 1 = 2` in both orders, `succ (succ 40) = 42` (literal/succ conversion) |
+| natlit_zero_fold | 0 ACCEPT | ACCEPT | `Nat.zero = 0` in both orders |
+| natlit_case | 0 ACCEPT | ACCEPT | iota on a literal: `pred' 3 = 2`, `pred' 0 = 0` (pred' through Nat.rec) |
+| natlit_fix | 0 ACCEPT | ACCEPT | recursion on a literal: `double 3 = 6` |
+| natlit_add_indirect (P1) | 0 ACCEPT pending | REJECT | CSLib `HAdd.hAdd Nat Nat Nat (instHAdd Nat instAddNat) 1 1 = 2`, also on `OfNat.ofNat` literals, and the alias `add' := Nat.add`. Nat.add is the placeholder; S6b asserts op_hits ≥ 1 |
+| natlit_beq | 0 ACCEPT pending | REJECT | Bool ops: `Nat.beq 2 3 = false`, `Nat.beq 3 3 = true` (placeholder answers true) |
+| natlit_ops_all | 0 ACCEPT pending | DECLINED | all 14 ops (sub mul pow gcd mod div beq ble land lor xor shiftLeft shiftRight add), including truncated sub, div by 0 and 2^64 results, plus honest Nat.pred |
+| natlit_overcap_pow | 2 DECLINED pending | DECLINED | `Nat.pow 2 (2^32)`, `Nat.shiftLeft 1 (2^30)`: over the cap gives DECLINED, not REJECT. S6b asserts cap_hits = 2 |
+| natlit_bogus_op_type | 1 REJECT pending | ACCEPT | `Nat.add : Nat → Nat` is flagged by name (S2.4 op type check) |
+| natlit_bogus_op_axiom | 1 REJECT pending | ACCEPT | `Nat.add` as an axiom (no body) |
+| natlit_wrong_nat_shape | 1 REJECT pending | ACCEPT | Nat with a third constructor, and a literal 5 (S2.3 shape check) |
+| natlit_wrong_bool_shape | 1 REJECT pending | ACCEPT | Bool with a third constructor, plus a flagged Nat.beq (retro_bool shape). Added beyond the plan |
+| natlit_wrong_body (P7) | 0 ACCEPT pending | REJECT | the trust gap: `Nat.add := fun x y => x`, yet `Nat.add 1 1 = 2` is ACCEPT, because op bodies are trusted by name (documented, not a bug) |
+| natlit_string | 0 ACCEPT pending | DECLINED | `strVal "hi"`, with String.ofList, List.cons/nil, Char.ofNat, Char (hand-written Char/String) |
+| Inputs.v natlit_bogus_natop_rocq | REJECT | REJECT | Rocq dialect: nat registered (retro_nat), constant with natOp "add" and type nat → nat |
+| Inputs.v natlit_unregistered | REJECT (not listed) | REJECT | Rocq dialect: `tNat nat 5` with retro_nat None. The env is defined, but its test_environments entry is commented out (see below) |
+
+Findings:
+- `pipeline/lean_reader.lean` `rocqOnlyTags` lacks `"natLit"`, although export/FORMAT.md §5 lists natLit
+  as Rocq-only. Any Rocq test containing a literal therefore fails the Lean-reader conformance step
+  ("shared 35 FAILED (Unknown export object with keys [ie, natLit])").
+  - Fix: add `"natLit"` to the list (one word, a file S6a does not own).
+  - Then uncomment natlit_unregistered in Inputs.v.
+- natlit_bogus_natop_rocq is already REJECT at S1 HEAD. The reason was not isolated: the op type, or nat :
+  Set not being the Type-1 Nat shape. After S2 it must stay REJECT.
+- Not done (S6b): asserting the op_hits/cap_hits counters.
