@@ -121,3 +121,24 @@ ctor_self_bare 0 ACCEPT
 quot_named_axiom 0 ACCEPT
 quot_lift_eq_axiom 1 REJECT
 ctor_proj 0 ACCEPT
+# Natlit fixtures (S6a; generator coord-notes/natlit-s6a/gen_natlit_fixtures.py,
+# prelude declarations copied from CSLib's lean4export 3.1 export).  The
+# plain lines hold today (natVal is a succ chain) and after natlit; the
+# "#natlit NAME EXIT VERDICT" lines need the natlit checker (S2-S4) and run
+# only under R4A_NATLIT=1 (run_tests.sh).  Placeholder op bodies
+# (fun x y => x, fun x y => true) make an ACCEPT depend on the literal ops.
+natlit_add 0 ACCEPT
+natlit_succ_fold 0 ACCEPT
+natlit_zero_fold 0 ACCEPT
+natlit_case 0 ACCEPT
+natlit_fix 0 ACCEPT
+#natlit natlit_add_indirect 0 ACCEPT
+#natlit natlit_beq 0 ACCEPT
+#natlit natlit_ops_all 0 ACCEPT
+#natlit natlit_overcap_pow 2 DECLINED
+#natlit natlit_bogus_op_type 1 REJECT
+#natlit natlit_bogus_op_axiom 1 REJECT
+#natlit natlit_wrong_nat_shape 1 REJECT
+#natlit natlit_wrong_bool_shape 1 REJECT
+#natlit natlit_wrong_body 0 ACCEPT
+#natlit natlit_string 0 ACCEPT

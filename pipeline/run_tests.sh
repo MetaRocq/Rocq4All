@@ -408,3 +408,24 @@ lean_conformance
 
 echo "failures: $failures"
 [ "$failures" -eq 0 ]
+
+# Natlit fixtures (S6a), pending lines.  The crafted manifest's lines
+# "#natlit NAME EXIT VERDICT" are verdicts that need the natlit checker
+# (S2: the literal shape, op and cap checks; S3: the conversion hook; S4:
+# the importer's literals and op flags): the loops above skip them as
+# comments.  R4A_NATLIT=1 runs them as crafted lines (verdict, exit code,
+# and the output fixpoint of an ACCEPT).  This block comes after the
+# summary line above, so it repeats the final status test.
+if [ "${R4A_NATLIT:-0}" = 1 ]; then
+  while read -r tag name code verdict; do
+    [ "$tag" = "#natlit" ] || continue
+    expect "$name" sprop "$verdict" "fixtures/lean/crafted/$name.ndjson"
+    timeout "$LIMIT" ./checker.exe "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
+    got=$?
+    [ "$got" -eq "$code" ] || fail "$name: exit code $got, expected $code"
+  done < fixtures/lean/crafted/manifest
+  echo "failures (with natlit): $failures"
+else
+  echo "natlit pending fixtures skipped (R4A_NATLIT=1 runs them)"
+fi
+[ "$failures" -eq 0 ]
