@@ -165,7 +165,7 @@ Therefore this dialect adds Rocq-only information in exactly two ways:
 1. **Extra inner keys** inside a shared tag's object, which a Lean reader ignores
    (`relevance` in binders, `ind` and `npars` in `proj`).
 2. **New top-level tags** (`prop`, `ind`, `construct`, `cast`, `case`, `fix`, `cofix`,
-   `unsupported`, `univs`, `retro`, `rconst`, `rinductive`), on which a Lean reader fails
+   `natLit`, `unsupported`, `univs`, `retro`, `rconst`, `rinductive`), on which a Lean reader fails
    cleanly.
 
 It **never** adds an extra top-level key to a shared record. When a Lean reader reads a Rocq
@@ -326,6 +326,7 @@ by the Rocq parser, Lean files only by the translator.
 {"fix":{"defs":[D..],"idx":k},"ie":i}                             tFix defs k
 {"cofix":{"defs":[D..],"idx":k},"ie":i}                           tCoFix defs k
    D  = {"body":b,"name":n,"rarg":k,"relevance":..,"type":t}     relevance optional
+{"ie":i,"natLit":{"idx":j,"name":n,"val":"d"}}                  tNat {| inductive_mind := n; inductive_ind := j |} d
 {"ie":i,"unsupported":null}
 ```
 
@@ -333,6 +334,10 @@ by the Rocq parser, Lean files only by the translator.
   write it.
 - `pred.invert` is `null` or the list of index terms (`pinvert`). `names` lists binders in
   the stored (innermost-first) order of Template.
+- `natLit` is a Nat literal (`tNat ind n`, prototype). Unlike Lean's `natVal`, it carries
+  the inductive (`idx`, `name` as in `ind`). `val` is the number as a JSON string of decimal
+  digits, written by `print_N`. The reader accepts only that canonical spelling (no sign,
+  no leading zeros).
 - `unsupported` is written by the total printer for `tVar`, `tEvar`, `tInt`, `tFloat`,
   `tString` and `tArray`. **No reader accepts it.** The checked printer
   (`print_term_file_checked`, `print_env_checked`) refuses such terms instead.

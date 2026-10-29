@@ -109,8 +109,8 @@ Definition is_nil {A} (l : list A) : bool := match l with [] => true | _ => fals
 
 Fixpoint exportable (t : term) : bool :=
   match t with
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ _ => false
-  | tRel _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ => true
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => false
+  | tRel _ | tSort _ | tConst _ _ | tInd _ _ | tConstruct _ _ _ | tNat _ _ => true
   | tCast a _ b | tProd _ a b | tLambda _ a b => exportable a && exportable b
   | tLetIn _ a b c => exportable a && exportable b && exportable c
   | tApp f args => negb (isApp f) && negb (is_nil args) && exportable f && forallb exportable args
@@ -278,6 +278,7 @@ Inductive enode : Set :=
 | ECase (n idx npar : N) (r : relevance) (p : epred) (c : N) (brs : list ebranch)
 | EFix (defs : list edef) (idx : N)
 | ECoFix (defs : list edef) (idx : N)
+| ENat (n idx : N) (v : NatLit.natlit)
 | EUnsupported.
 
 (** *** Payload codecs: the inner objects, lenient *)
@@ -318,6 +319,28 @@ Definition c_ind_p : ljcodec (N * (N * list N)) :=
 Definition c_construct_p : ljcodec (N * (N * (N * list N))) :=
   c_object (c_lfpair (c_field "cidx" c_N) (c_lfpair (c_field "idx" c_N)
     (c_lfpair (c_field "name" c_N) (c_field "us" c_ids) eq_refl) eq_refl) eq_refl).
+
+(** A Nat literal as its decimal digits, a JSON string (as Lean's
+    [natVal]); the reader accepts only the canonical spelling. *)
+Definition natlit_digits (v : NatLit.natlit) : string := print_N (NatLit.to_N v) String.EmptyString.
+
+Definition natlit_of_digits (s : string) : option NatLit.natlit :=
+  match parse_number s with
+  | (JNum n, _) => if String.eqb (print_N n String.EmptyString) s then Some (NatLit.of_N n) else None
+  | _ => None
+  end.
+
+Lemma natlit_of_digits_digits v : natlit_of_digits (natlit_digits v) = Some v.
+Proof.
+  unfold natlit_of_digits, natlit_digits. rewrite parse_number_print_N by exact I.
+  rewrite string_eqb_refl. now rewrite NatLit.of_N_to_N.
+Qed.
+
+Definition c_natlit : ljcodec NatLit.natlit := c_lview c_string natlit_digits natlit_of_digits natlit_of_digits_digits.
+
+(** [(idx, (name, val))]: the inductive (as for [ind]) and the number. *)
+Definition c_nat_p : ljcodec (N * (N * NatLit.natlit)) :=
+  c_object (c_lfpair (c_field "idx" c_N) (c_lfpair (c_field "name" c_N) (c_field "val" c_natlit) eq_refl) eq_refl).
 
 (** [(expr, (kind, type))]. *)
 Definition c_cast_p : ljcodec (N * (cast_kind * N)) :=
@@ -382,6 +405,7 @@ Definition l_cast := ie_line "cast" c_cast_p eq_refl.
 Definition l_case := ie_line "case" c_case_p eq_refl.
 Definition l_fix := ie_line "fix" c_fix_p eq_refl.
 Definition l_cofix := ie_line "cofix" c_fix_p eq_refl.
+Definition l_nat := ie_line "natLit" c_nat_p eq_refl.
 Definition l_unsupported := ie_line "unsupported" c_unit eq_refl.
 
 Definition jenc_expr_line (l : N * enode) : json :=
@@ -402,19 +426,20 @@ Definition jenc_expr_line (l : N * enode) : json :=
   | ECase n idx npar r p c brs => jenc l_case (i, (brs, ((idx, n), (npar, (p, (r, c))))))
   | EFix defs k => jenc l_fix (i, (defs, k))
   | ECoFix defs k => jenc l_cofix (i, (defs, k))
+  | ENat n idx v => jenc l_nat (i, (idx, (n, v)))
   | EUnsupported => jenc l_unsupported (i, tt)
   end.
 
 (** The kind of an expression record. *)
 Inductive etag : Set :=
   TgBVar | TgSort | TgProp | TgConst | TgApp | TgForall | TgLam | TgLet | TgProj | TgInd
-| TgConstruct | TgCast | TgCase | TgFix | TgCoFix | TgUnsupported.
+| TgConstruct | TgCast | TgCase | TgFix | TgCoFix | TgNat | TgUnsupported.
 
 Definition etags : list (string * etag) :=
   [("bvar", TgBVar); ("sort", TgSort); ("prop", TgProp); ("const", TgConst); ("app", TgApp);
    ("forallE", TgForall); ("lam", TgLam); ("letE", TgLet); ("proj", TgProj); ("ind", TgInd);
    ("construct", TgConstruct); ("cast", TgCast); ("case", TgCase); ("fix", TgFix); ("cofix", TgCoFix);
-   ("unsupported", TgUnsupported)].
+   ("natLit", TgNat); ("unsupported", TgUnsupported)].
 
 (** The key other than ["ie"] of a two-key object. *)
 Definition expr_tag (kvs : list (string * json)) : option etag :=
@@ -453,6 +478,7 @@ Definition dispatch (t : etag) (j : json) : option (N * enode) :=
                         (snd (snd (snd (snd (snd x))))) (fst x)) (jdec l_case j)
   | TgFix => with_id (fun x => EFix (fst x) (snd x)) (jdec l_fix j)
   | TgCoFix => with_id (fun x => ECoFix (fst x) (snd x)) (jdec l_cofix j)
+  | TgNat => with_id (fun x => ENat (fst (snd x)) (fst x) (snd (snd x))) (jdec l_nat j)
   | TgUnsupported => with_id (fun _ => EUnsupported) (jdec l_unsupported j)
   end.
 
@@ -471,7 +497,8 @@ Definition etag_of (e : enode) : etag :=
   | EBVar _ => TgBVar | ESort _ => TgSort | EProp => TgProp | EConst _ _ => TgConst | EApp _ _ => TgApp
   | EForall _ _ _ => TgForall | ELam _ _ _ => TgLam | ELet _ _ _ _ => TgLet | EProj _ _ _ _ _ => TgProj
   | EInd _ _ _ => TgInd | EConstruct _ _ _ _ => TgConstruct | ECast _ _ _ => TgCast
-  | ECase _ _ _ _ _ _ _ => TgCase | EFix _ _ => TgFix | ECoFix _ _ => TgCoFix | EUnsupported => TgUnsupported
+  | ECase _ _ _ _ _ _ _ => TgCase | EFix _ _ => TgFix | ECoFix _ _ => TgCoFix | ENat _ _ _ => TgNat
+  | EUnsupported => TgUnsupported
   end.
 
 Lemma jdec_expr_line_dispatch l : jdec_expr_line (jenc_expr_line l) = dispatch (etag_of (snd l)) (jenc_expr_line l).
@@ -484,7 +511,7 @@ Proof.
     rewrite jenc_dec_eq; reflexivity.
 Qed.
 
-(** [{"ie":i, tag: payload}] for the sixteen tags; the top-level key set
+(** [{"ie":i, tag: payload}] for the seventeen tags; the top-level key set
     is exact. *)
 Definition c_expr_line : ljcodec (N * enode) :=
   mk_jcodec jenc_expr_line jdec_expr_line
@@ -752,6 +779,7 @@ Definition expr_step (tb : table) (e : enode) : option term :=
         (traverse (branch_of tb) brs))))
   | EFix defs k => option_map (fun ds => tFix ds (N.to_nat k)) (traverse (def_of tb) defs)
   | ECoFix defs k => option_map (fun ds => tCoFix ds (N.to_nat k)) (traverse (def_of tb) defs)
+  | ENat n idx v => option_map (fun i => tNat i v) (ind_of tb n idx)
   | EUnsupported => None
   end.
 
@@ -1039,7 +1067,8 @@ Fixpoint print_term (t : term) : W N :=
              (pairW (knW (inductive_mind (proj_ind p))) (print_term c)))
   | tFix mfix k => emitE (mapW (fun ds => EFix ds (N.of_nat k)) (listW (defW print_term) mfix))
   | tCoFix mfix k => emitE (mapW (fun ds => ECoFix ds (N.of_nat k)) (listW (defW print_term) mfix))
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ | tNat _ _ => emitE (retW EUnsupported)
+  | tNat i v => emitE (mapW (fun x => ENat x (N.of_nat (inductive_ind i)) v) (knW (inductive_mind i)))
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => emitE (retW EUnsupported)
   end.
 
 Lemma emitE_next f ws : w_next_expr (fst (emitE f ws)) = N.succ (snd (emitE f ws)).
@@ -1667,6 +1696,11 @@ Section Prints.
         intros d hdex [h1 h2]. apply andb_prop in hdex as [hd1 hd2]. apply prints_def; auto.
       + intros tb ds hds. unfold enode_rel. cbn [expr_step]. rewrite (traverse_Forall2 _ _ _ hds). cbn.
         now rewrite Nat2N.id.
+    - (* tNat *) emit_node.
+      match goal with |- prints _ _ (tNat ?i _) => destruct i as [kn idx] end.
+      eapply (prints_map _ _ _ _ kn); [apply prints_kn|].
+      intros tb x hx. unfold enode_rel, kn_rel in *. cbn [fst snd expr_step] in *.
+      unfold ind_of. rewrite hx. cbn. now rewrite Nat2N.id.
   Qed.
 End Prints.
 
