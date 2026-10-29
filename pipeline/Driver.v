@@ -275,3 +275,111 @@ Definition lean_report (s : string) : option bool :=
   | Some ImportUnified.DLean, Some f => Some (LeanAdmissible.lean_admissible f)
   | _, _ => None
   end.
+
+(** ** Per-declaration survey (diagnostics only, natlit-proto)
+
+    The verdict of [streamed_main] is about the whole environment.  To
+    measure how far the checker gets on a large export, the shell's
+    [--survey] imports a Lean export one top-level declaration at a time
+    ([survey_import_one]), keeping the import state of the declarations
+    that import and skipping the others, and then checks the imported
+    environment one declaration at a time ([survey_check_one]), skipping
+    the rejected ones.  The loop, the bookkeeping and the classification
+    are in [main.ml].  The survey assumes the definedness of every partial
+    computation it runs ([survey_defined], a proposition, erased by
+    extraction), as the shell does for [streamed_main]: a run that does not
+    terminate gives no line.  This is not a verdict and has no theorem. *)
+From MetaRocq.Export Require LeanQuotient LeanAst LeanTranslateRun.
+From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectInductiveCheck.
+Module SurveyRetro := MetaRocq.Common.Environment.Retroknowledge.
+Section Survey.
+Context {gc : GuardChecker} {tgc : TemplateGuardChecker} (sprop : bool)
+  (survey_defined : forall A (p : partial A), defined p).
+Import LeanTranslate LeanAst LeanQuotient.
+
+Definition survey_prepare (s : string) : option (LeanTranslate.ires (list xdecl)) :=
+  LeanStream.parse_resolve_lean s.
+
+Definition survey_symbols (ds : list xdecl) : symbols := symbol_table ds.
+
+Definition survey_init : istate := st_init.
+
+Definition survey_import_one (syms : symbols) (st : istate) (d : xdecl) : ires istate :=
+  value (translator_pfix (step syms) (CImport st [d])) (survey_defined _ _).
+
+Definition survey_env (st : istate) : Ast.Env.global_env :=
+  match import_of_ires (IOk st) with
+  | ImportOk Σ => Σ
+  | _ => {| Ast.Env.universes := ContextSet.empty; Ast.Env.declarations := [];
+            Ast.Env.retroknowledge := SurveyRetro.empty |}
+  end.
+
+Definition xdecl_names (d : xdecl) : list string :=
+  map show_name match d with
+  | XDConst c => [xc_name c]
+  | XDQuot q => [xq_name q]
+  | XDInd i => xi_name i :: map xk_name (xi_ctors i) ++ map xrec_name (xi_recs i)
+  end.
+
+Fixpoint xexpr_refs (e : xexpr) : list lean_name :=
+  match e with
+  | XConst n _ => [n]
+  | XApp f a => xexpr_refs f ++ xexpr_refs a
+  | XLam _ a b | XPi _ a b => xexpr_refs a ++ xexpr_refs b
+  | XLet _ a v b => xexpr_refs a ++ xexpr_refs v ++ xexpr_refs b
+  | XProj tn _ s => tn :: xexpr_refs s
+  | _ => []
+  end.
+
+Fixpoint xexpr_has_lit (e : xexpr) : string :=
+  match e with
+  | XNat _ => "nat"
+  | XStr _ => "str"
+  | XApp f a => let r := xexpr_has_lit f in if String.eqb r "" then xexpr_has_lit a else r
+  | XLam _ a b | XPi _ a b => let r := xexpr_has_lit a in if String.eqb r "" then xexpr_has_lit b else r
+  | XLet _ a v b =>
+    let r := xexpr_has_lit a in if negb (String.eqb r "") then r else
+    let r := xexpr_has_lit v in if negb (String.eqb r "") then r else xexpr_has_lit b
+  | XProj _ _ s => xexpr_has_lit s
+  | _ => ""
+  end.
+
+Definition xdecl_exprs (d : xdecl) : list xexpr :=
+  match d with
+  | XDConst c => xc_type c :: match xc_body c with Some b => [b] | None => [] end
+  | XDQuot q => [xq_type q]
+  | XDInd i => xi_type i :: map xk_type (xi_ctors i) ++
+      flat_map (fun r => xrec_type r :: map xru_rhs (xrec_rules r)) (xi_recs i)
+  end.
+
+Definition xdecl_refs (d : xdecl) : list string :=
+  map show_name (flat_map xexpr_refs (xdecl_exprs d)).
+
+(** Which literal kinds the declaration mentions directly: "nat", "str", both or none. *)
+Definition xdecl_lits (d : xdecl) : list string :=
+  map xexpr_has_lit (xdecl_exprs d).
+
+Definition survey_ires_msg {A} (r : ires A) : option (bool * string) :=
+  match r with IOk _ => None | IReject m => Some (true, m) | IDecline m => Some (false, m) end.
+
+Definition survey_check_one (univs : ContextSet.t) (retro : SurveyRetro.t)
+    (decls : Ast.Env.global_declarations) (kn : kername) (raw : Ast.Env.global_decl) :
+    option Ast.Env.global_decl :=
+  value (direct_global_declaration sprop (direct_completed_guard template_recursive_guard)
+    (direct_inductive sprop template_recursive_guard) univs retro decls kn raw) (survey_defined _ _).
+
+Definition context_refs (ctx : Ast.Env.context) : list kername :=
+  flat_map (fun d => LeanTranslateRun.term_refs (decl_type d) ++
+    match decl_body d with Some b => LeanTranslateRun.term_refs b | None => [] end) ctx.
+
+Definition global_decl_refs (d : Ast.Env.global_decl) : list kername :=
+  match d with
+  | Ast.Env.ConstantDecl c => LeanTranslateRun.term_refs (Ast.Env.cst_type c) ++
+      match Ast.Env.cst_body c with Some b => LeanTranslateRun.term_refs b | None => [] end
+  | Ast.Env.InductiveDecl m => context_refs (Ast.Env.ind_params m) ++
+      flat_map (fun b => LeanTranslateRun.term_refs (Ast.Env.ind_type b) ++
+        flat_map (fun c => LeanTranslateRun.term_refs (Ast.Env.cstr_type c)) (Ast.Env.ind_ctors b))
+        (Ast.Env.ind_bodies m)
+  end.
+
+End Survey.
