@@ -506,6 +506,20 @@ Fixpoint staged_quot_names_of (ds : template_staged_declarations) : list kername
   | _ :: ds => staged_quot_names_of ds
   end.
 
+(** The [Nat]-tagged constants of a staged environment with their roles, in
+    declaration order and without the shadowing filter, as
+    [staged_quot_names_of]. *)
+Fixpoint staged_nat_ops_of (ds : template_staged_declarations) : list (kername * NatLit.nat_role) :=
+  match ds with
+  | [] => []
+  | (kn, template_completed (Ast.Env.ConstantDecl cb)) :: ds =>
+      match cb.(Ast.Env.cst_nat_op) with
+      | Some r => (kn, r) :: staged_nat_ops_of ds
+      | None => staged_nat_ops_of ds
+      end
+  | _ :: ds => staged_nat_ops_of ds
+  end.
+
 Lemma staged_quot_names_translated ds raw :
   staged_declarations_translation ds raw ->
   staged_quot_names_of raw = pcuic_quot_names_of ds.
@@ -518,6 +532,23 @@ Proof.
   - destruct d0 as [cb|m]; cbn [trans_global_decl] in erased.
     + injection erased as e; subst raw'. cbn.
       destruct (cb.(PCUICAst.PCUICEnvironment.cst_quot)); cbn; [f_equal|]; exact ih.
+    + destruct (trans_minductive_body kn m); [|discriminate].
+      injection erased as e; subst raw'. cbn. exact ih.
+  - cbn. exact ih.
+Qed.
+
+Lemma staged_nat_ops_translated ds raw :
+  staged_declarations_translation ds raw ->
+  staged_nat_ops_of raw = pcuic_nat_ops_of ds.
+Proof.
+  intros h.
+  induction h as [|[kn d] [kn' rd] ds raw [same rel] _ ih]; [reflexivity|].
+  cbn in same, rel. subst kn'.
+  unfold pcuic_nat_ops_of in ih |- *. cbn [fold_right snd fst].
+  destruct rel as [d0 raw' erased|m0].
+  - destruct d0 as [cb|m]; cbn [trans_global_decl] in erased.
+    + injection erased as e; subst raw'. cbn.
+      destruct (cb.(PCUICAst.PCUICEnvironment.cst_nat_op)); cbn; [f_equal|]; exact ih.
     + destruct (trans_minductive_body kn m); [|discriminate].
       injection erased as e; subst raw'. cbn. exact ih.
   - cbn. exact ih.

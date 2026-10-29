@@ -40,13 +40,13 @@ Inductive staged_direct_certificate {gc : GuardChecker} (ds : template_staged_de
 
 Definition staged_direct_domain {gc : GuardChecker} ds levels constraints retro valid_sort guard raw Γ
     (certificate : staged_direct_certificate ds levels constraints retro valid_sort guard Γ) :
-    defined (template_direct_infer_staged ds (template_environment_universes constraints retro (staged_quot_names_of ds))
+    defined (template_direct_infer_staged ds (template_environment_universes_nat constraints retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits)
       valid_sort (direct_instanceb levels constraints) guard raw Γ).
 Proof.
   destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [context]].
   destruct context as [Δ [wfΔ erased]]. subst Γ levels constraints retro.
-  try rw (staged_quot_names_translated _ _ translated).
+  try rw (staged_quot_names_translated _ _ translated); try rw (staged_nat_ops_translated _ _ translated).
   exact (template_direct_model_infer_terms_total
     (staged_direct_check_model wfΣ hInj hHeads hNorm hComparison ds translated)
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts
@@ -55,7 +55,7 @@ Qed.
 
 Definition infer_template_direct_staged {gc : GuardChecker} ds levels constraints retro valid_sort guard raw Γ
     (certificate : staged_direct_certificate ds levels constraints retro valid_sort guard Γ) : option Ast.term :=
-  value (template_direct_infer_staged ds (template_environment_universes constraints retro (staged_quot_names_of ds))
+  value (template_direct_infer_staged ds (template_environment_universes_nat constraints retro (staged_quot_names_of ds) (staged_nat_ops_of ds) NatLit.nat_max_bits)
     valid_sort (direct_instanceb levels constraints) guard raw Γ)
     (staged_direct_domain ds levels constraints retro valid_sort guard raw Γ certificate).
 
@@ -69,7 +69,7 @@ Proof.
   destruct certificate as [cf gcc Σ [wfΣ] [hInj] [hHeads] [hretroW] [hNorm] [hComparison] [translated]
     lvs agrees retroEq sorts guarded [context]].
   destruct context as [Δ [wfΔ erased]]. subst Γ levels constraints retro.
-  revert computed. try rw (staged_quot_names_translated _ _ translated). intro computed.
+  revert computed. try rw (staged_quot_names_translated _ _ translated); try rw (staged_nat_ops_translated _ _ translated). intro computed.
   destruct (template_direct_model_infer_terms_sound
     (staged_direct_check_model wfΣ hInj hHeads hNorm hComparison ds translated)
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts
@@ -113,7 +113,7 @@ Theorem infer_template_direct_staged_complete Γ t A certificate (typed : typing
 Proof.
   destruct (template_direct_infer_staged_complete _ _ _ typed) as [T [computed inferred]].
   exists T. split; [|exact inferred].
-  unfold infer_template_direct_staged. match goal with |- value _ ?d = _ => generalize d end. rw (staged_quot_names_translated _ _ translated). intro h.
+  unfold infer_template_direct_staged. match goal with |- value _ ?d = _ => generalize d end. rw (staged_quot_names_translated _ _ translated). try rw (staged_nat_ops_translated _ _ translated). intro h.
   exact (proj1 (hasdef_equiv _ _ _) computed).
 Qed.
 (** State the inferred type's agreement explicitly, in addition to its typing

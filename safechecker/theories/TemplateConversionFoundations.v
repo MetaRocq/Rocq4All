@@ -631,6 +631,26 @@ Proof.
       injection decl as <-. exact ih.
 Qed.
 
+(** [Nat]-tagged constants survive translation with their roles. *)
+Lemma template_nat_ops_translated ds raw :
+  trans_global_decls ds = Some raw ->
+  template_nat_ops_of raw = pcuic_nat_ops_of ds.
+Proof.
+  induction ds as [|[name d] ds ih] in raw |- *.
+  - cbn. intros same. inversion same. reflexivity.
+  - unfold trans_global_decls. cbn [map map_option_out option_map fst snd].
+    destruct (trans_global_decl name d) as [rd|] eqn:decl;
+      cbn [option_map]; [|discriminate].
+    destruct (map_option_out _) as [rest|] eqn:tail; [|discriminate].
+    intros same. inversion same; subst raw.
+    specialize (ih rest tail). unfold template_nat_ops_of, pcuic_nat_ops_of in ih |- *. cbn [fold_right snd fst].
+    destruct d as [cb|md]; cbn [trans_global_decl] in decl.
+    + injection decl as <-. cbn [trans_constant_body Ast.Env.cst_nat_op].
+      destruct (cst_nat_op cb); now rw ih.
+    + destruct (trans_minductive_body name md); cbn [option_map] in decl; [|discriminate].
+      injection decl as <-. exact ih.
+Qed.
+
 Lemma template_quot_registered_of_names ds kn cb :
   template_lookup ds kn = Some (Ast.Env.ConstantDecl cb) -> cb.(Ast.Env.cst_quot) <> None ->
   existsb (fun c => eqb c kn) (template_quot_names_of ds) = true.
@@ -1489,8 +1509,8 @@ Qed.
 
 End CaseReaders.
 
-Lemma template_constraint_instance_eqb constraints retro quots inst inst' :
-  (template_environment_universes constraints retro quots).(template_instance_compare) inst inst' =
+Lemma template_constraint_instance_eqb constraints retro quots natops cap inst inst' :
+  (template_environment_universes_nat constraints retro quots natops cap).(template_instance_compare) inst inst' =
   Some (normal_form_eqb constraints (normal_instance inst) (normal_instance inst')).
 Proof.
   change (Some (forallb2 (normal_universe_eqb constraints) inst inst') =

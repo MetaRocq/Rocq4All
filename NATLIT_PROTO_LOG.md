@@ -352,6 +352,58 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
       (S2.2) and no conversion (S3). Their `--back` lines also need the readback tNat arm (above).
   No unexpected failures: no test without a natVal or a Nat declaration fails.
 
+## S5 (integration and wiring, exec branch, 2026-10-29)
+
+Merges into natlit-proto-exec. NATLIT_PROTO_LOG.md was the only conflict each time; sections are kept in step order.
+- natlit-s2 57ed101e1: no conflict.
+- natlit-s3 ca71a125d: merge 5e428b581.
+- natlit-s6a 73d1fbbb9: merge e742c489a.
+- natlit-s4 97e166a1d: merge b2ff4f1c7.
+
+S2 and S3 were disjoint apart from the log.
+
+Wiring (P5). Every real checker path builds its comparison with the env's Nat ops:
+- TemplateDirectEnvCheck (`template_prepared_universes_nat ... (template_nat_ops_of decls) NatLit.nat_max_bits`).
+- TemplateStagedBlockConstructors :21-22 (both) and TemplateStagedConstructorCheck :21-22 (`staged_nat_ops_of ds`).
+- TemplateStagedDirectCheck :43/:58 (`template_environment_universes_nat ... (staged_nat_ops_of ds) NatLit.nat_max_bits`).
+- One site the plan did not list: TemplateDirectArityCheck `direct_prepared_arities_worker`, called from TemplateDirectInductiveCheck:100.
+
+The other `template_prepared_universes` callers are lemma statements or tests: TemplateQuotTests:347 (unchanged) and the completeness statements below.
+
+`staged_nat_ops_of` is new in TemplateStagedEnvironment.v, after `staged_quot_names_of`.
+
+No admits instead of D4. The specification model was moved, not the callers:
+- `template_universes Σ` (TemplateConversion.v) now uses `template_environment_universes_nat` with `pcuic_nat_ops_of` (new) and `NatLit.nat_max_bits`.
+- Proved siblings of the quot lemmas: `template_nat_ops_translated` (TemplateConversionFoundations.v) and `staged_nat_ops_translated` (TemplateStagedEnvironment.v). Both hold because `trans_constant_body` copies `cst_nat_op`.
+- Every `rw (template_quot_names_translated ..)` / `rw (staged_quot_names_translated ..)` in the proofs is followed by the nat-ops rewrite.
+- The completeness statements in TemplateDirectCheck(.v/Casts/DeclarationCheck) now name `template_nat_ops_of declarations`.
+- `template_constraint_instance_eqb` was generalized over quots/natops/cap (its only caller is `template_universes_instance_eqb`).
+- `staged_direct_domain` proves as is (D4 needs no admit).
+
+Integrator fixes asked by the coordinator: `"natLit"` was added to `rocqOnlyTags` (pipeline/lean_reader.lean), and `natlit_unregistered` was uncommented in Inputs.v.
+
+Build: `make -k -j3 all template-rocq pipeline` is green. PROTO-ADMIT total 44 (base 15, S2 13, S3 10, S4 6, S5 0), with no other `Admitted.`.
+
+Hook smoke: an ad hoc Rocq-dialect file (not committed), checked with a temporary `at_exit` print of `Natlit_glue.op_hits ()` that was removed afterwards. Contents:
+- retro nat = `Corelib.Init.Datatypes.nat` (sort Type, level succ (succ 0)).
+- `myadd := fun x y => x` with natOp "add".
+- `F : nat -> Set`, `c0 : F 5`, `c : F (myadd 2 3) := c0`.
+
+Result: ACCEPT with op_hits=1, cap_hits=0. Without natOp it is REJECT at `c`.
+
+`make -C pipeline test`: natlit_tests 0 failures; suite `failures: 114`.
+- (a) 31 are `--back` on fixtures with literals: expected, since `lean_of_term` has no tNat arm.
+- (b) 83 come from one cause. Every Lean export that declares `Nat` is REJECT at `LeanDirect.["Nat"]@0`, in `natlit_registered_shapeb` (TemplateDirectEnvCheck:237).
+  - The S4 importer gives every declaration `Polymorphic_ctx (AUContext.make [] _)` (LeanTranslate.v `universe_context`), even with no universe parameters.
+  - S2's shape (and `direct_nat_op_checks`) requires `Monomorphic_ctx`, per v1.1.
+  - The dependent failures follow from it: admissible/agreeing reports, `--explain name_clash`, natVal 100000 at 1 MB stack, and lean reader on missing .back files.
+  - This is a design question, so it is not fixed here. Options: the importer emits `Monomorphic_ctx` for universe-free declarations; or the checker accepts an empty polymorphic context, as Rocq's kernel does (`ind_peano_nat`: "monomorphic (or empty poly ctx)").
+- Rocq-dialect note: Rocq's `nat : Set`, while `nat_sort` is Type. A registered Rocq `nat` therefore always fails the shape, and `natlit_bogus_natop_rocq` is REJECT for the shape, not for the op type.
+
+`R4A_NATLIT=1 sh run_tests.sh` gives `failures (with natlit): 126` (114 + 12). Every pending fixture is REJECT for the same Nat-shape reason:
+- The four REJECT negatives pass only vacuously: bogus_op_type, bogus_op_axiom, wrong_nat_shape, wrong_bool_shape.
+- These fail: add_indirect, beq, ops_all, wrong_body, string (expected ACCEPT); overcap_pow (expected DECLINED).
+
 ## S6a (fixtures, branch natlit-s6a off 065a29da7, 2026-10-29)
 
 15 hand-written lean4export 3.1 fixtures in `pipeline/fixtures/lean/crafted/natlit_*.ndjson`, plus 2

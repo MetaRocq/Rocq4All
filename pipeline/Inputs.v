@@ -330,11 +330,8 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("stdlib_nat", prop, REJECT, quoted_stdlib_nat.1);
    ("bad_ill_typed", sprop, REJECT, env_ill_typed);
    ("bad_unbound", sprop, REJECT, env_unbound);
-   (* Natlit negatives (S6a): a bogus op type.  The other one,
-      ("natlit_unregistered", sprop, REJECT, env_natlit_unregistered), is
-      REJECT today but waits for lean_reader.lean to list natLit among its
-      Rocq-only tags (export/FORMAT.md section 5 does): its natLit record
-      fails the Lean-reader conformance step. *)
+   (* Natlit negatives (S6a): an unregistered literal and a bogus op type. *)
+   ("natlit_unregistered", sprop, REJECT, env_natlit_unregistered);
    ("natlit_bogus_natop_rocq", sprop, REJECT, env_natlit_bogus_natop_rocq)].
 
 Definition export_tests : list (string * string * string * string) :=

@@ -89,6 +89,13 @@ Definition pcuic_quot_names_of (ds : PCUICAst.PCUICEnvironment.global_declaratio
         match cb.(PCUICAst.PCUICEnvironment.cst_quot) with Some _ => true | None => false end
     | _ => false end) ds).
 
+(** The [Nat]-tagged constants of a PCUIC environment, with their roles. *)
+Definition pcuic_nat_ops_of (ds : PCUICAst.PCUICEnvironment.global_declarations) : list (kername * NatLit.nat_role) :=
+  fold_right (fun kd acc => match kd.2 with
+    | PCUICAst.PCUICEnvironment.ConstantDecl cb =>
+        match cb.(PCUICAst.PCUICEnvironment.cst_nat_op) with Some r => (kd.1, r) :: acc | None => acc end
+    | _ => acc end) [] ds.
+
 (** Exact equality settles equal universes. Unequal Type universes and
     instances require a constraint-aware oracle, rather than syntactic rejection. *)
 Definition template_exact_universes : template_universe_comparison :=
@@ -133,9 +140,10 @@ Definition template_environment_universes_nat constraints (retro : MetaRocq.Comm
   template_prepared_universes_nat (prepare_universes constraints) retro quots natops cap.
 (** The universes and primitive types of a PCUIC environment. *)
 Definition template_universes (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :=
-  template_environment_universes (PCUICAst.PCUICLookup.global_ext_constraints Σ)
+  template_environment_universes_nat (PCUICAst.PCUICLookup.global_ext_constraints Σ)
     Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge)
-    (pcuic_quot_names_of Σ.1.(PCUICAst.PCUICEnvironment.declarations)).
+    (pcuic_quot_names_of Σ.1.(PCUICAst.PCUICEnvironment.declarations))
+    (pcuic_nat_ops_of Σ.1.(PCUICAst.PCUICEnvironment.declarations)) NatLit.nat_max_bits.
 
 Lemma template_universes_retroknowledge (Σ : PCUICAst.PCUICEnvironment.global_env_ext) :
   (template_universes Σ).(template_retroknowledge) = Σ.1.(PCUICAst.PCUICEnvironment.retroknowledge).

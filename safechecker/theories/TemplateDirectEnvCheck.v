@@ -225,7 +225,7 @@ Definition direct_global_declaration : Ast.Env.global_declarations ->
           | [] =>
             let prepared := prepare_universes constraints in
             let valid_instance := direct_prepared_instanceb levels prepared in
-            direct_bind (direct_constant_declaration decls (template_prepared_universes prepared retro (template_quot_names_of decls))
+            direct_bind (direct_constant_declaration decls (template_prepared_universes_nat prepared retro (template_quot_names_of decls) (template_nat_ops_of decls) NatLit.nat_max_bits)
               (direct_sortb sprop levels) valid_instance (guard Σ) retro kn c)
               (fun _ => p_ret (Some (Ast.Env.ConstantDecl (direct_constant_view decls valid_instance c))))
           | tags =>
@@ -360,7 +360,7 @@ Proof.
     destruct (direct_global_declaration_correct ds decls wfds translated hretro kn raw)
       as [[checked|] [accepted sound]].
     + exists (Some ((kn, checked) :: decls)). split.
-      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|].
+      * try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|].
         eapply direct_bind_some; [exact accepted|apply hasdef_ret].
       * destruct sound as [[d [[[typed erased] adapted_head] hretro']]]. apply sq. exists ((kn, d) :: ds).
         split; [|exact hretro']. split.
@@ -493,7 +493,7 @@ Proof.
     exists rd. split; [exact erased|exact found]. }
   destruct (direct_constant_declaration_complete settings forward kn c typed)
     as [view [s computed]].
-  try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated). eapply direct_bind_some; [exact computed|].
+  try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated); try rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_nat_ops_translated _ _ translated). eapply direct_bind_some; [exact computed|].
   change (p_ret (Some (Ast.Env.ConstantDecl
     (direct_constant_view decls (direct_instanceb (global_ext_levels Σ) Σ) (trans_constant_body c)))) ↦
     Some (Ast.Env.ConstantDecl (trans_constant_body c))).
