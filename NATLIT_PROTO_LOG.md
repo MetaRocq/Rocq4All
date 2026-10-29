@@ -540,3 +540,22 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   exact flags), binary frozen at coord-notes/natlit-s7/checker-natlit.exe
   (= 3cd2899f0), output survey-runs/natlit-nonested.{tsv,err}, started
   2026-10-29T21:10, concurrently with the baseline (timing perturbed).
+- Parse: ~22 min for cslib-nonested in both binaries (superlinear; on 1M/2M/4M
+  line prefixes, base 9.8/24.6/71.5 s, natlit 9.9/24.9/70.5 s): not a natlit cost.
+  Import phase: natlit 2151 s (baseline ~45 min, the two runs concurrent).
+- Import-phase diff (complete, 121264 rows each, all joined): ok->reject 1,
+  ok->dep-missing 5 (dependents), ok->timeout 1 (IsMLL.eq_def, 29.7 s in the
+  baseline: noise), dep-missing->ok 3, timeout->ok 1 (UInt16.ofNat_mod_size
+  30 s -> 15 ms).  Kernel declarations to check: 100339 (base 100343).
+- **Regression (translator, not fixed: outside the S7 file list).**
+  `Batteries.BinomialHeap.Imp.HeapNode.WF.rank_eq._f` import REJECT
+  "projection scrutinee is not an inductive".  Reproduced on a 51-declaration
+  slice (coord-notes/natlit-s7/rank_eq_f.ndjson, sliced with
+  coord-notes/natlit-s7/tools/slice.py): plain mode natlit REJECT, baseline
+  ACCEPT; rewriting the literal `1` as `Nat.succ (natVal 0)` makes natlit
+  ACCEPT.  Root cause: LeanTranslate.v `CWhnf` (tFix and tCase branches)
+  iota-reduces only on a `tConstruct` head; no literal-to-constructor view
+  (Lean's `toCtorIfLit`), so the scrutinee type `... 1` is stuck and the
+  projection's structure type is not found.  Fix: in both branches view
+  `tNat ind 0` as `tConstruct ind 0 []` and `tNat ind (n+1)` as
+  `tConstruct ind 1 [] (tNat ind n)`.  Plain mode on all of CSLib would REJECT.
