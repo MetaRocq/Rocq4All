@@ -559,3 +559,53 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   projection's structure type is not found.  Fix: in both branches view
   `tNat ind 0` as `tConstruct ind 0 []` and `tNat ind (n+1)` as
   `tConstruct ind 1 [] (tNat ind n)`.  Plain mode on all of CSLib would REJECT.
+
+## S8 (op-body equation verifier, diagnostic, 2026-10-29)
+
+Branch natlit-s8 off natlit-proto-exec 398f66228.  This step is non-gating and
+droppable.  It never changes a verdict: the verifier runs after the check phase
+on the accepted declarations and only prints.
+- `safechecker/theories/TemplateDirectNatOps.v` (new, plain definitions, no
+  lemmas): `nat_role_equations` holds the PLAN-natlit-v2 §2.7.3 equation sets
+  (AuxPred, add, sub, mul, pow, shiftLeft, beq, ble) over
+  `nat_eqn_ctx = [y : Nat; x : Nat]`.  `direct_nat_op_verify univs retro decls kn
+  role : partial nat_op_verdict` checks each equation with
+  `infer_template_backend_conversion` (the direct conversion).  The universes
+  are `template_prepared_universes_nat` with natops minus `(kn, role)`, so the
+  hook is disabled for the op under test (no circularity), while dependencies
+  stay hooked: their hook fires only on two literals, and otherwise they
+  δ-unfold.  Dependencies (add for mul, AuxPred for sub, mul for pow and
+  shiftLeft) are any constant tagged with that role; each candidate is tried.
+  Verdicts: `NOVerified | NOUnverified reason | NONoEquations`.  The reason
+  names the first failing equation, e.g. "add x (S y): not convertible".
+  Phases B and C (div, mod, gcd, land, lor, xor, shiftRight) report
+  no-equations.
+- Driver.v `survey_verify_op` (Survey section, extracted via Inputs.v).
+- survey.ml / main.ml: `checker.exe --verify-ops FILE` reuses the survey's
+  import and check phases quietly, then prints one TSV line per tagged op in
+  dependency order, `role  name  verified|unverified(reason)|no-equations|
+  declined(timeout|heap cap|...)  ms`.  The per-op timeout is `--timeout`.  An
+  op that is not accepted by the check phase is reported as
+  `unverified(not accepted by the check phase)`.  `--survey` adds a
+  `verify-ops: …` summary line after the trust line.
+- Fixtures (coord-notes/natlit-s8/fixtures.txt):
+  - natlit_add: verified (honest Nat.rec body).
+  - natlit_wrong_body and natlit_add_indirect: unverified(add x (S y)).
+  - natlit_beq: unverified(beq 0 (S y)).
+  - natlit_ops_all: pred verified; add, sub, mul, pow, shiftLeft, beq and ble
+    unverified (placeholder bodies); the other 7 no-equations.
+  - overcap_pow: pow and shiftLeft unverified(no constant tagged mul).
+  - bogus_op_axiom and bogus_op_type: unverified(not accepted by the check
+    phase).
+- CSLib slice (coord-notes/natlit-s8/cslib-natops.ndjson, 350 declarations,
+  built with natlit-s7/tools/slice.py with Nat.pred and the 14 ops as targets):
+  all 350 declarations ok in --survey.  **pred, add, sub, mul, pow, shiftLeft,
+  beq and ble are verified (1–3 ms each)**, and the 7 ops without equations
+  report no-equations.  0 unverified, 0 declined.
+- **Open question (§4) answered: yes.**  The direct conversion decides CSLib's
+  brecOn-compiled bodies (`Nat.add := … Nat.add._f … Nat.brecOn`, likewise for
+  sub, mul, pow, shiftLeft, beq and ble) with no checker change: no fuel and no
+  change to the unfolding policy.  It needs the stuck-fix projection and PProd
+  eta that the plan worried about, and they already work.
+- `make -C pipeline test`: failures 0, streaming differential PASS.  No
+  run_tests.sh case was added for --verify-ops (that file is not owned here).

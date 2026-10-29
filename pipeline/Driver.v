@@ -314,6 +314,7 @@ Definition nat_ops_registered (s : string) (h : defined (import_env s)) : option
 From MetaRocq.Export Require LeanQuotient LeanAst LeanTranslateRun.
 From MetaRocq.SafeChecker Require Import TemplateDirectEnvCheck TemplateDirectInductiveCheck.
 From MetaRocq.SafeChecker Require TemplateEnvUniverses TemplateEnvWalk.
+From MetaRocq.SafeChecker Require TemplateDirectNatOps.
 From MetaRocq.Common Require Import Universes.
 Module SurveyRetro := MetaRocq.Common.Environment.Retroknowledge.
 Section Survey.
@@ -480,5 +481,13 @@ Definition survey_check_reason (univs : ContextSet.t) (retro : SurveyRetro.t)
     | Ast.Env.InductiveDecl _ => "check: inductive declaration"
     end
   else "check: universe declaration".
+
+(** The diagnostic verification of a [Nat]-tagged constant's body against
+    its equation set ([TemplateDirectNatOps], natlit S8): reported by
+    [--verify-ops] and in the survey summary, never part of a verdict. *)
+Definition survey_verify_op (univs : ContextSet.t) (retro : SurveyRetro.t)
+    (decls : Ast.Env.global_declarations) (kn : kername) (r : NatLit.nat_role) :
+    TemplateDirectNatOps.nat_op_verdict :=
+  value (TemplateDirectNatOps.direct_nat_op_verify univs retro decls kn r) (survey_defined _ _).
 
 End Survey.

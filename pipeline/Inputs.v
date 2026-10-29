@@ -387,6 +387,7 @@ Separate Extraction streamed_main TemplateExportPipeline.unified_main executable
   survey_prepare survey_symbols survey_init survey_import_one survey_env xdecl_names xdecl_refs
   xdecl_lits survey_ires_msg survey_check_one global_decl_refs Kernames.string_of_kername
   xdecl_kind survey_decls survey_univs survey_retro global_decl_kind survey_check_reason
+  survey_verify_op TemplateDirectNatOps.nat_role_name
   NatLit.to_N NatLit.of_N NatLit.succ NatLit.add NatLit.sub NatLit.mul NatLit.div
   NatLit.modulo NatLit.gcd NatLit.land NatLit.lor NatLit.lxor NatLit.shiftl
   NatLit.shiftr NatLit.pow NatLit.eqb NatLit.leb NatLit.pred_view NatLit.bits
