@@ -99,19 +99,25 @@ Definition natlit_bool_shape (mdecl : mutual_inductive_body) : Prop :=
 Definition natlit_op_returns_bool (op : NatLit.nat_op) : bool :=
   match op with NatLit.NatBeq | NatLit.NatBle => true | _ => false end.
 
-(** The type of a constant tagged with [op]: [Nat -> Nat -> Nat], or
-    [Nat -> Nat -> Bool] for the two comparisons.  The clause binds once the
+(** The type of a constant tagged with [r]: for an operation [RoleOp op],
+    [Nat -> Nat -> Nat], or [Nat -> Nat -> Bool] for the two comparisons; for
+    the auxiliary [RoleAux AuxPred], [Nat -> Nat].  The clause binds once the
     retroknowledge names [Nat] (and [Bool]): before that no literal is
     typable, so the tag has nothing to act on.  Requiring the names outright
     would make a tagged constant ill-formed in a primitive-free environment,
     whose retroknowledge is empty, and break [retroknowledge_wellformed_of_free]. *)
-Definition natlit_op_type (retro : Retroknowledge.t) (op : NatLit.nat_op) (ty : term) : Prop :=
+Definition natlit_op_type (retro : Retroknowledge.t) (r : NatLit.nat_role) (ty : term) : Prop :=
   forall nat, retro.(Retroknowledge.retro_nat) = Some nat ->
   let natT := tInd (mkInd nat 0) [] [] in
-  exists res, (if natlit_op_returns_bool op
-    then forall bool, retro.(Retroknowledge.retro_bool) = Some bool -> res = tInd (mkInd bool 0) [] []
-    else res = natT) /\
-  exists na1 na2, ty = tProd na1 Sort.type0 Sort.type0 natT (tProd na2 Sort.type0 Sort.type0 natT res).
+  match r with
+  | NatLit.RoleOp op =>
+    exists res, (if natlit_op_returns_bool op
+      then forall bool, retro.(Retroknowledge.retro_bool) = Some bool -> res = tInd (mkInd bool 0) [] []
+      else res = natT) /\
+    exists na1 na2, ty = tProd na1 Sort.type0 Sort.type0 natT (tProd na2 Sort.type0 Sort.type0 natT res)
+  | NatLit.RoleAux NatLit.AuxPred =>
+    exists na, ty = tProd na Sort.type0 Sort.type0 natT natT
+  end.
 
 Definition natlit_wellformed (Σ : global_env) : Prop :=
   (* NATLIT-STAGING: removed in WP6.  Until the literal rules and their
@@ -261,13 +267,13 @@ Qed.
 
 (** The [Nat]-operation tag [op] is carried through unchanged: typing does
     not look at it, and the checker does not decide it here. *)
-Definition prim_scalar_decl (op : option NatLit.nat_op) : constant_body :=
+Definition prim_scalar_decl (op : option NatLit.nat_role) : constant_body :=
   {| cst_type := tSort Sort.type0; cst_body := None;
      cst_universes := Monomorphic_ctx; cst_relevance := rel_of_Type; cst_quot := None; cst_nat_op := op |}.
 
 Definition prim_array_sort : sort := sType (Universe.of_level (Level.lvar 0)).
 
-Definition prim_array_decl (op : option NatLit.nat_op) : constant_body :=
+Definition prim_array_decl (op : option NatLit.nat_role) : constant_body :=
   {| cst_type := tImpl (Sort.super prim_array_sort) (Sort.super prim_array_sort)
        (tSort prim_array_sort) (tSort prim_array_sort);
      cst_body := None; cst_universes := Polymorphic_ctx array_uctx; cst_relevance := rel_of_Type; cst_quot := None; cst_nat_op := op |}.

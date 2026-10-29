@@ -217,6 +217,7 @@ Register MetaRocq.Template.Ast.Env.mutual_inductive_body as metarocq.ast.mutual_
 Register MetaRocq.Template.Ast.Env.Build_mutual_inductive_body as metarocq.ast.Build_mutual_inductive_body.
 Register MetaRocq.Common.Environment.quot_kind as metarocq.ast.quot_kind.
 Register MetaRocq.Common.NatLit.nat_op as metarocq.ast.nat_op.
+Register MetaRocq.Common.NatLit.nat_role as metarocq.ast.nat_role.
 Register MetaRocq.Template.Ast.Env.constant_body as metarocq.ast.constant_body.
 Register MetaRocq.Template.Ast.Env.Build_constant_body as metarocq.ast.Build_constant_body.
 

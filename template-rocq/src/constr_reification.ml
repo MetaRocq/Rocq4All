@@ -221,6 +221,7 @@ struct
   let tBuild_constant_body = ast "Build_constant_body"
   let tquot_kind = ast "quot_kind"
   let tnat_op = ast "nat_op"
+  let tnat_role = ast "nat_role"
   let tglobal_decl = ast "global_decl"
   let tConstantDecl = ast "ConstantDecl"
   let tInductiveDecl = ast "InductiveDecl"

@@ -679,9 +679,10 @@ Definition f_quot : lfcodec (option quot_kind) :=
   c_lofield "quot" (c_loption c_quot_kind (fun _ => eq_refl)) is_none None
     (fun o => match o with None => fun _ => eq_refl | Some _ => fun e => False_ind _ (diff_false_true e) end).
 
-(** The [Nat] operation a constant computes on literals ([cst_nat_op]); the
-    key ["natOp"] of a constant, printed only when the constant is tagged.
-    The tags are the names of Lean's [Nat] functions. *)
+(** The [Nat] role of a constant ([cst_nat_op]): the operation it computes
+    on literals, or the auxiliary function it is; the key ["natOp"] of a
+    constant, printed only when the constant is tagged.  The tags are the
+    names of Lean's [Nat] functions; ["pred"] is the auxiliary [Nat.pred]. *)
 Definition nat_op_string (op : NatLit.nat_op) : string :=
   match op with
   | NatLit.NatAdd => "add" | NatLit.NatSub => "sub" | NatLit.NatMul => "mul"
@@ -690,19 +691,30 @@ Definition nat_op_string (op : NatLit.nat_op) : string :=
   | NatLit.NatLand => "land" | NatLit.NatLor => "lor" | NatLit.NatXor => "xor"
   | NatLit.NatShiftLeft => "shiftLeft" | NatLit.NatShiftRight => "shiftRight"
   end.
-Definition c_nat_op : ljcodec NatLit.nat_op :=
-  c_enum nat_op_string
-    (enum_lookup [("add", NatLit.NatAdd); ("sub", NatLit.NatSub); ("mul", NatLit.NatMul);
-                  ("pow", NatLit.NatPow); ("gcd", NatLit.NatGcd); ("mod", NatLit.NatMod);
-                  ("div", NatLit.NatDiv); ("beq", NatLit.NatBeq); ("ble", NatLit.NatBle);
-                  ("land", NatLit.NatLand); ("lor", NatLit.NatLor); ("xor", NatLit.NatXor);
-                  ("shiftLeft", NatLit.NatShiftLeft); ("shiftRight", NatLit.NatShiftRight)])
-    (fun op => match op with
-       | NatLit.NatAdd | NatLit.NatSub | NatLit.NatMul | NatLit.NatPow | NatLit.NatGcd
-       | NatLit.NatMod | NatLit.NatDiv | NatLit.NatBeq | NatLit.NatBle | NatLit.NatLand
-       | NatLit.NatLor | NatLit.NatXor | NatLit.NatShiftLeft | NatLit.NatShiftRight => eq_refl end).
+Definition nat_role_string (r : NatLit.nat_role) : string :=
+  match r with
+  | NatLit.RoleOp op => nat_op_string op
+  | NatLit.RoleAux NatLit.AuxPred => "pred"
+  end.
+Definition c_nat_op : ljcodec NatLit.nat_role :=
+  c_enum nat_role_string
+    (enum_lookup [("add", NatLit.RoleOp NatLit.NatAdd); ("sub", NatLit.RoleOp NatLit.NatSub);
+                  ("mul", NatLit.RoleOp NatLit.NatMul); ("pow", NatLit.RoleOp NatLit.NatPow);
+                  ("gcd", NatLit.RoleOp NatLit.NatGcd); ("mod", NatLit.RoleOp NatLit.NatMod);
+                  ("div", NatLit.RoleOp NatLit.NatDiv); ("beq", NatLit.RoleOp NatLit.NatBeq);
+                  ("ble", NatLit.RoleOp NatLit.NatBle); ("land", NatLit.RoleOp NatLit.NatLand);
+                  ("lor", NatLit.RoleOp NatLit.NatLor); ("xor", NatLit.RoleOp NatLit.NatXor);
+                  ("shiftLeft", NatLit.RoleOp NatLit.NatShiftLeft);
+                  ("shiftRight", NatLit.RoleOp NatLit.NatShiftRight);
+                  ("pred", NatLit.RoleAux NatLit.AuxPred)])
+    (fun r => match r with
+       | NatLit.RoleOp op => match op with
+         | NatLit.NatAdd | NatLit.NatSub | NatLit.NatMul | NatLit.NatPow | NatLit.NatGcd
+         | NatLit.NatMod | NatLit.NatDiv | NatLit.NatBeq | NatLit.NatBle | NatLit.NatLand
+         | NatLit.NatLor | NatLit.NatXor | NatLit.NatShiftLeft | NatLit.NatShiftRight => eq_refl end
+       | NatLit.RoleAux NatLit.AuxPred => eq_refl end).
 
-Definition f_nat_op : lfcodec (option NatLit.nat_op) :=
+Definition f_nat_op : lfcodec (option NatLit.nat_role) :=
   c_lofield "natOp" (c_loption c_nat_op (fun _ => eq_refl)) is_none None
     (fun o => match o with None => fun _ => eq_refl | Some _ => fun e => False_ind _ (diff_false_true e) end).
 

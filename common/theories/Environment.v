@@ -549,9 +549,11 @@ Derive NoConfusion EqDec for quot_kind.
     (** Which of Lean's quotient constants this is, if any.  Such a constant
         has no body and the type [quot_type] prescribes for its kind. *)
     cst_quot : option quot_kind;
-    (** Which of Lean's natural number literal operations this is, if any.
-        Such a constant computes on literal arguments by [NatLit.nat_op_eval]. *)
-    cst_nat_op : option NatLit.nat_op }.
+    (** Which of Lean's natural number literal functions this is, if any:
+        an operation ([RoleOp]), which computes on literal arguments by
+        [NatLit.nat_op_eval], or an auxiliary function ([RoleAux]), which is
+        named but never computed. *)
+    cst_nat_op : option NatLit.nat_role }.
 
   Definition map_constant_body f decl :=
     {| cst_type := f decl.(cst_type);

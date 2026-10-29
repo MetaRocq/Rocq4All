@@ -604,9 +604,10 @@ Module Env.
     cst_relevance : relevance ;
     (** Which of Lean's four quotient constants this is, if any. *)
     cst_quot : option quot_kind;
-    (** Which [Nat] operation the kernel accelerates on literals for this
-        constant, if any (see [NatLit.nat_op]). *)
-    cst_nat_op : option NatLit.nat_op }.
+    (** Which [Nat] function this constant is for the kernel's literals, if
+        any: an operation it accelerates or an auxiliary function (see
+        [NatLit.nat_role]). *)
+    cst_nat_op : option NatLit.nat_role }.
 
   Inductive global_decl :=
   | ConstantDecl : constant_body -> global_decl
