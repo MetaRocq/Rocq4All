@@ -1,0 +1,7 @@
+-R theories Partial
+
+theories/Util.v
+theories/Monad.v
+theories/Partial.v
+theories/PFix.v
+theories/Effects.v
