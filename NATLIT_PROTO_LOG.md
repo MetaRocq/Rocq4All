@@ -113,3 +113,53 @@ Worktree `Rocq4All-natlit-exec`, branch `natlit-proto-exec` off `natlit-leaf` (b
 - No caller passes a non-empty `template_nat_ops` yet. All checker paths still build the comparison with
   `template_prepared_universes`, which supplies `[]`. Wiring `template_environment_universes_nat`
   is left to S2, and the markers count nothing until S2 wraps the step.
+
+## S4 (codec, importer, strings) — branch natlit-s4, BLOCKED on one file outside the row
+
+- **Codec, reconciled with the leaf (no change).** The plan's `ENat`/`{ie,nat}` is the leaf's
+  `{"ie":i,"natLit":{"idx":j,"name":n,"val":"d"}}` (ExportJsonTerm `ENat`/`TgNat`/`l_nat`,
+  print_term, expr_step, round-trip lemmas proved; FORMAT.md §9.2). It is kept as is; the
+  `natLit` key replaces the plan's `nat` key. TemplateExportSupport already has `pcuic_supported tNat = true`.
+- **Importer (LeanTranslate.v).** `XNat`: `parse_decimal`, then `NatLit.fits` on the source
+  literal (answer 3), then `reference nat_name`. `tInd ind` gives `tNat ind (of_N k)`, anything
+  else gives `mreject`; over the cap and malformed both `mdecline`. The 100000 limit is gone.
+  `step_infer` gets `tNat ind _ => tInd ind []`. `XStr`: `utf8_code_points` (minimal encodings,
+  no surrogates, <= 0x10FFFF, decline on malformed) builds `String.ofList (List.cons.{0} Char
+  (Char.ofNat (tNat natind c)) ... (List.nil.{0} Char))` through `reference` (cons/nil at
+  `[Sort.sSProp]` = level 0; any undeclared name declines through `symbol_of`).
+  `build_constant`: `cst_nat_op := if mask = 0 then nat_role_of n else None`, where
+  `nat_op_table` maps Nat.add/sub/mul/pow/gcd/mod/div/beq/ble/land/lor/xor/shiftLeft/shiftRight
+  to `RoleOp`, and Nat.pred to `RoleAux AuxPred` (by name, `name_eqb`). `import_of_ires`:
+  `retro_nat := declared nat_name; retro_bool := declared bool_name` (bool_name = `Bool`).
+- **LeanTranslateRun.v.** `tr` mirrors both arms. Two PROTO-ADMITs (now false for literals,
+  since `pplain`/`plainb` exclude tNat and are not S4's): `step_translate_ok`
+  (`Proof using ds Hnames.`) and `tr_pplain` (`Proof using ds.`). About (baseline, s6a build):
+  `step_translate_ok : forall ds, NoDup (map name_key (all_names ds)) -> forall st env e, Inv ds st -> owp (step_translate (symbol_table ds) st env e) (run_post ds (CTranslate st env e))`;
+  `tr_pplain : forall ds env e t, tr (symbol_table ds) env e = IOk t -> pplain t`.
+  PROTO-ADMIT count: 15 -> 17.
+- **LeanBack.v:526** `unabstract`: `| tNat _ _ => Some t`. `lean_of_term` has no tNat arm
+  (outside :526), so literal readback is None.
+- **LeanErase: no change.** It does not use `map_constant_body`. `erase_const/erase_cert/erase_rec`
+  set `cst_nat_op := None`, matching the readback, which does not carry it.
+- **LeanBackFixtures `natVal_5_out`/`natVal_int_7_out`: no change.** These are static export
+  strings and do not depend on the importer. Regenerating them with tNat/retro.nat is S6b's work.
+- **FORMAT.md:** :312 paragraph on the translator's natVal/strVal reading; the natOp bullet
+  covers by-name tagging at mask 0 and the retro Nat/Bool registration.
+- **Manifest and run_tests (D1).** natVal_100000 is now run (0 ACCEPT). natVal_100001 and
+  natVal_huge flip DECLINED -> 0 ACCEPT. Bit sizes: 100000 and 100001 are 17 bits, huge
+  (99999999999999999999999) is 77 bits, all far below 2^30. The 1 MB stack test
+  (run_tests.sh:334-343) expects `ACCEPT (0)`, because the successor chain is gone.
+  strVal stays DECLINED (no String/List/Char declared).
+- **The flips depend on S2 and S3.** With retro_nat set, the env check (S2.3 staging base case
+  and `natlit_wellformed`) and tNat inference (S2.2) are S2's, and conversion on literals
+  (whnf_step, offset) is S3's. So on natlit-s4 alone, every crafted fixture that declares Nat is
+  expected to fail until S2 and S3 merge. Manifest lines 84-89 are D1's target verdicts.
+- **BLOCKER (file outside the row).** `export/theories/LeanReadbackTerm.v:872` `Theorem read_tr`
+  (Qed; XNat case :931-938) breaks. It is false for literals: `core_e (XNat _)` is True, `tr`
+  now gives `tNat`, and `lean_of_term` has no tNat arm. The XStr case (:939, `discriminate`) is
+  false as well. Proposed fix (not applied): whole-lemma `Admitted. (* PROTO-ADMIT ... *)`.
+  About (baseline) shows the section hypotheses are all arguments (`ds G Pres HGc HGi HGk HGr
+  HGq`), so use `Proof using ds G Pres HGc HGi HGk HGr HGq.` after re-checking the section
+  header. Users: LeanReadback.v:494/548 and LeanReadbackTerm.v:995 (statement unchanged).
+  The rest of `make -k all template-rocq pipeline` is green apart from export (pipeline was not
+  reached); `pipeline/make test` was not run.
