@@ -68,7 +68,8 @@ let usage () =
     \  OUTPUT     where the checked environment (rocq4all) is written\n\
     \  --survey   per-declaration diagnostics of a Lean export, no verdict:\n\
     \             a TSV line per declaration on stdout, a summary on stderr\n\
-    \             (pipeline/survey.ml); --timeout SECS per run (default 30)\n\
+    \             (pipeline/survey.ml); --timeout SECS per run (default 30);\n\
+    \             the last columns count Nat literal op/cap hits per line\n\
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
 
@@ -158,8 +159,9 @@ let run o input output =
   end;
   let sprop = o.prop <> Some true in
   (* P7, the trust gap: a constant with a Nat role is computed natively on
-     literals, its body is never compared with the operation.  Not in survey
-     mode, which imports declaration by declaration (survey.ml). *)
+     literals, its body is never compared with the operation.  Survey mode
+     imports declaration by declaration and prints its own trust line in
+     the survey summary (survey.ml). *)
   if not o.survey then
     (match Driver.nat_ops_registered s with
      | Some n when Shell.int_of_nat n > 0 ->

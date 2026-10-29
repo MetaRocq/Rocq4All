@@ -18,17 +18,25 @@
    declarations are hash-consed (see [share]); this changes sharing only.
 
    On stdout, one TSV line per declaration (after a header line):
-     name kind phase verdict reason ms lits
+     name kind phase verdict reason ms lits ops caps
    phase: import | check; verdict: ok | reject | decline | timeout |
    dep-missing; reason: the message (tabs and newlines as spaces, at most
    120 bytes; for the check phase, the coarse class of
    [Driver.survey_check_reason], since the checker gives no message);
    ms: wall milliseconds; lits: the literal kinds the top-level
    declaration mentions (nat, str, nat,str or -; for the check phase,
-   those of the top-level declaration whose import produced it).
+   those of the top-level declaration whose import produced it); ops,
+   caps: how much the Nat literal counters ([Natlit_glue.op_hits],
+   [Natlit_glue.cap_hits]) grew during the run of the declaration (0 for
+   a dep-missing line; a timed-out run carries the count it reached).  A
+   check-phase rejection with caps > 0 is reported as "decline" with the
+   reason "natlit cap", as the plain checker does (main.ml): the cap is
+   seen by the checker as a failed conversion, so the rejection may be the
+   cap's.
    Everything but ms is a function of INPUT and the timeout.  The summary
-   (counts by phase and verdict, top reasons, times, peak RSS) goes to
-   stderr between "== survey summary ==" and "== end ==". *)
+   (counts by phase and verdict, top reasons, the counter totals, the
+   trust line of the registered Nat ops, times, peak RSS) goes to stderr
+   between "== survey summary ==" and "== end ==". *)
 
 exception Timeout
 exception Heap_cap
@@ -179,11 +187,26 @@ let reasons : (string * string * string, int) Stdlib.Hashtbl.t = Stdlib.Hashtbl.
 
 let bump tbl k = Stdlib.Hashtbl.replace tbl k (1 + Stdlib.Option.value ~default:0 (Stdlib.Hashtbl.find_opt tbl k))
 
-let emit name kind phase verdict reason ms lits =
+(* The Nat literal counters: totals of the per-line deltas, and the
+   number of lines with a positive delta. *)
+let ops_total = ref 0 and caps_total = ref 0
+let ops_lines = ref 0 and caps_lines = ref 0
+
+let hits () = Natlit_glue.op_hits (), Natlit_glue.cap_hits ()
+
+(* The growth of the counters since [h0 = hits ()], read right after the
+   timed run of a declaration. *)
+let since (o0, c0) = let o, c = hits () in o - o0, c - c0
+
+let emit ?(delta = (0, 0)) name kind phase verdict reason ms lits =
+  let ops, caps = delta in
   let reason = clean_reason reason in
   bump counts (phase, verdict);
   if verdict <> "ok" then bump reasons (phase, verdict, reason);
-  Stdlib.Printf.printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\n%!" (one_line name) kind phase verdict reason ms lits
+  ops_total := !ops_total + ops; caps_total := !caps_total + caps;
+  if ops > 0 then incr ops_lines;
+  if caps > 0 then incr caps_lines;
+  Stdlib.Printf.printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%d\t%d\n%!" (one_line name) kind phase verdict reason ms lits ops caps
 
 (* The first reference of [refs] refused earlier, as the root of its chain. *)
 let first_failed failed refs =
@@ -214,7 +237,24 @@ let progress phase i n t0 =
       (float_of_int ((Stdlib.Gc.quick_stat ()).Stdlib.Gc.heap_words * (Stdlib.Sys.word_size / 8)) /. 1073741824.)
       (proc_status "VmRSS") (Share.length share_table)
 
-let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check =
+(* P7, the trust line: the kernel declarations with a Nat role
+   ([cst_nat_op]), which the checker computes natively on literals without
+   comparing their bodies with the operation; and how many of them the
+   check phase accepted. *)
+let trust_line oc kdecls checked =
+  let flagged = Stdlib.List.filter_map (fun (kn, d) -> match d with
+      | Ast.Env.ConstantDecl c when c.Ast.Env.cst_nat_op <> None -> Some kn
+      | _ -> None) kdecls in
+  let n = Stdlib.List.length flagged in
+  if n > 0 then begin
+    let ok = Stdlib.List.length (Stdlib.List.filter (fun kn -> Stdlib.List.mem_assoc kn checked) flagged) in
+    Stdlib.Printf.fprintf oc "trust: %d Nat-op constant(s) registered (%d accepted by the check phase); \
+                              on literals the checker computes the 14 Lean kernel Nat ops (and Nat.pred) \
+                              natively: their bodies are trusted, not verified: %s\n" n ok
+      (Stdlib.String.concat " " (Stdlib.List.map (fun kn -> str (Kernames.string_of_kername kn)) flagged))
+  end
+
+let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check ~trust =
   Stdlib.Printf.fprintf oc "== survey summary ==\n";
   Stdlib.Printf.fprintf oc "declarations: %d top-level, %d kernel\n" n_import n_check;
   Stdlib.Printf.fprintf oc "phase\tverdict\tcount\n";
@@ -230,6 +270,10 @@ let summary oc ~n_import ~n_check ~t_parse ~t_import ~t_check =
   Stdlib.Printf.fprintf oc "top reasons (count phase verdict reason):\n";
   Stdlib.List.iteri (fun i (c, (p, v, r)) -> if i < 25 then Stdlib.Printf.fprintf oc "%d\t%s\t%s\t%s\n" c p v r) rs;
   Stdlib.Printf.fprintf oc "distinct reasons: %d\n" (Stdlib.List.length rs);
+  Stdlib.Printf.fprintf oc "natlit: op_hits %d on %d line(s), cap_hits %d on %d line(s) \
+                            (a timed-out line carries a partial count)\n"
+    !ops_total !ops_lines !caps_total !caps_lines;
+  trust oc;
   Stdlib.Printf.fprintf oc "time: parse %.1f s, import %.1f s, check %.1f s\n" t_parse t_import t_check;
   Stdlib.Printf.fprintf oc "peak RSS (VmHWM): %s\n" (peak_rss ());
   Stdlib.Printf.fprintf oc "== end ==\n%!"
@@ -247,7 +291,7 @@ let import_phase timeout s =
     | Some (LeanQuotient.IOk ds) -> ds in
   let syms = Driver.survey_symbols ds in
   let t1 = Unix.gettimeofday () in
-  print_string "name\tkind\tphase\tverdict\treason\tms\tlits\n";
+  print_string "name\tkind\tphase\tverdict\treason\tms\tlits\tops\tcaps\n";
   (* Import phase. *)
   let n_import = Stdlib.List.length ds in
   let failed : (string, string) Stdlib.Hashtbl.t = Stdlib.Hashtbl.create 4096 in
@@ -266,7 +310,10 @@ let import_phase timeout s =
       | Ok (lits, Some root), ms -> emit name kind "import" "dep-missing" ("dep " ^ root) ms lits; fail root
       | Ok (lits, None), _ ->
         let before = Driver.survey_decls !st in
-        match timed timeout (fun () -> Driver.survey_import_one syms !st d) with
+        let h0 = hits () in
+        let r = timed timeout (fun () -> Driver.survey_import_one syms !st d) in
+        let emit = emit ~delta:(since h0) in
+        match r with
         | Ok (LeanQuotient.IOk st'), ms ->
           (* The kernel declarations the import added: a prefix of the new
              list, whose tail is the old one. *)
@@ -307,14 +354,26 @@ let run tgc sprop timeout s =
       | Ok (Some root), ms -> emit name kind "check" "dep-missing" ("dep " ^ root) ms lits;
         Stdlib.Hashtbl.replace cfailed name root
       | Ok None, _ ->
-        match timed timeout (fun () -> Driver.survey_check_one tgc sprop univs retro !checked kn raw) with
+        let h0 = hits () in
+        let r = timed timeout (fun () -> Driver.survey_check_one tgc sprop univs retro !checked kn raw) in
+        let (_, caps) as delta = since h0 in
+        let emit = emit ~delta in
+        match r with
         | Ok (Some d), ms -> share_value d; checked := (kn, d) :: !checked; emit name kind "check" "ok" "" ms lits
+        | Ok None, ms when caps > 0 ->
+          (* As main.ml: the cap is a failed conversion to the checker, so
+             the rejection may be the cap's; withheld, never an ok. *)
+          emit name kind "check" "decline"
+            "natlit cap: the rejection is withheld (a Nat operation over the cap, see caps)" ms lits;
+          Stdlib.Hashtbl.replace cfailed name name
         | Ok None, ms ->
-          emit name kind "check" "reject" (str (Driver.survey_check_reason univs retro !checked kn raw)) ms lits;
+          let reason = str (Driver.survey_check_reason univs retro !checked kn raw) in
+          emit name kind "check" "reject" reason ms lits;
           Stdlib.Hashtbl.replace cfailed name name
         | Error e, ms -> let v, r = of_exn e in emit name kind "check" v r ms lits;
           Stdlib.Hashtbl.replace cfailed name name)
     kdecls;
   let t3 = Unix.gettimeofday () in
-  summary stderr ~n_import ~n_check ~t_parse ~t_import ~t_check:(t3 -. t2);
+  summary stderr ~n_import ~n_check ~t_parse ~t_import ~t_check:(t3 -. t2)
+    ~trust:(fun oc -> trust_line oc kdecls !checked);
   exit 0
