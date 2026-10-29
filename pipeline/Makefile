@@ -22,6 +22,9 @@
 #                   sprop_checker_flags (the default) or prop_checker_flags:
 #                   ACCEPT (exit 0, OUTPUT written if given), REJECT (1),
 #                   DECLINED or PARSE ERROR (2), usage (3); see main.ml
+#   ./checker.exe --survey [--sprop | --prop] [--timeout SECS] INPUT
+#                   per-declaration diagnostics of a Lean export (survey.ml):
+#                   a TSV line per declaration on stdout, a summary on stderr
 
 -include ../Makefile.conf
 
@@ -35,7 +38,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
 endif
 
 PKGS := rocq-runtime.kernel,unix,zarith
-SHELL_ML := byte_string.ml natlit_glue.ml shell.ml main.ml export_tests.ml
+SHELL_ML := byte_string.ml natlit_glue.ml shell.ml survey.ml main.ml export_tests.ml
 
 all: checker.exe export_tests.exe
 

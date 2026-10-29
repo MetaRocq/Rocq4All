@@ -52,6 +52,7 @@ open TemplateExportPipeline
 
 let usage () =
   prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]\n\
+    \       checker.exe --survey [--sprop | --prop] [--timeout SECS] INPUT\n\
     \  INPUT is a rocq4all NDJSON file (export/FORMAT.md) or a Lean export\n\
     \  of lean4export 3.1; the dialect is detected from the meta line\n\
     \  --sprop    check with SProp and no Prop (the default)\n\
@@ -63,6 +64,9 @@ let usage () =
     \  --back FILE  on ACCEPT, write the back-translation (in INPUT's dialect)\n\
     \  --reprint  print INPUT back in its dialect, without checking\n\
     \  OUTPUT     where the checked environment (rocq4all) is written\n\
+    \  --survey   per-declaration diagnostics of a Lean export, no verdict:\n\
+    \             a TSV line per declaration on stdout, a summary on stderr\n\
+    \             (pipeline/survey.ml); --timeout SECS per run (default 30)\n\
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
 
@@ -73,18 +77,25 @@ type options = {
   mutable explain : bool;
   mutable reprint : bool;
   mutable back : string option;
+  mutable survey : bool;
+  mutable timeout : float option;
   mutable files : string list;
 }
 
 let parse_args () =
   let o = { prop = None; dialect = None; bisect = false; explain = false; reprint = false;
-            back = None; files = [] } in
-  let expect_back = ref false in
+            back = None; survey = false; timeout = None; files = [] } in
+  let expect_back = ref false and expect_timeout = ref false in
   let set_prop b = if o.prop = None then o.prop <- Some b else usage () in
   let set_dialect d = if o.dialect = None then o.dialect <- Some d else usage () in
   Array.iteri (fun i a ->
       if i > 0 && !expect_back then begin
         expect_back := false; o.back <- Some a
+      end else if i > 0 && !expect_timeout then begin
+        expect_timeout := false;
+        match float_of_string_opt a with
+        | Some t when t > 0. -> o.timeout <- Some t
+        | _ -> usage ()
       end else if i > 0 then
         match a with
         | "--back" -> if o.back = None then expect_back := true else usage ()
@@ -95,11 +106,16 @@ let parse_args () =
         | "--bisect" -> o.bisect <- true
         | "--explain" -> o.explain <- true
         | "--reprint" -> o.reprint <- true
+        | "--survey" -> o.survey <- true
+        | "--timeout" -> if o.timeout = None then expect_timeout := true else usage ()
         | _ when Stdlib.String.length a > 1 && a.[0] = '-' -> usage ()
         | _ -> o.files <- o.files @ [a])
     Sys.argv;
-  if !expect_back then usage ();
+  if !expect_back || !expect_timeout then usage ();
+  if o.timeout <> None && not o.survey then usage ();
   match o.files with
+  | [input] when o.survey -> o, input, None
+  | _ when o.survey -> usage ()
   | [input] -> o, input, None
   | [input; output] -> o, input, Some output
   | _ -> usage ()
@@ -133,6 +149,9 @@ let run o input output =
     | None -> verdict "PARSE ERROR" 2
   end;
   let sprop = o.prop <> Some true in
+  if o.survey then
+    Survey.run Driver.executable_template_guard sprop
+      (Stdlib.Option.value ~default:30. o.timeout) s;
   let gc = Driver.executable_guard
   and tgc = Driver.executable_template_guard in
   match Driver.streamed_main gc tgc sprop s with
