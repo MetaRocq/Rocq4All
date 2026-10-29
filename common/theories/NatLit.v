@@ -143,6 +143,19 @@ Inductive nat_op : Set :=
 Derive NoConfusion EqDec for nat_op.
 #[global] Instance reflect_nat_op : ReflectEq nat_op := EqDec_ReflectEq nat_op.
 
+(** The auxiliary [Nat] functions a constant may be tagged with: they are
+    named for the checker (Lean's [Nat.pred], used by the equations of
+    [Nat.sub]) but never computed on literals. *)
+Inductive nat_aux : Set := AuxPred.
+Derive NoConfusion EqDec for nat_aux.
+#[global] Instance reflect_nat_aux : ReflectEq nat_aux := EqDec_ReflectEq nat_aux.
+
+(** The role of a tagged constant ([cst_nat_op]): an accelerated operation
+    or an auxiliary function. *)
+Inductive nat_role : Set := RoleOp (op : nat_op) | RoleAux (aux : nat_aux).
+Derive NoConfusion EqDec for nat_role.
+#[global] Instance reflect_nat_role : ReflectEq nat_role := EqDec_ReflectEq nat_role.
+
 Inductive nat_result : Set := RNat (n : natlit) | RBool (b : bool).
 
 (** The unguarded meaning of an operation. *)
@@ -164,9 +177,11 @@ Definition nat_op_eval (op : nat_op) (a b : natlit) : nat_result :=
   | NatShiftRight => RNat (shiftr a b)
   end.
 
-(** [Nat.succ] of a literal, under Lean's cap ([reduce_nat], succ case). *)
-Definition succ_checked (a : natlit) : option natlit :=
-  if N.ltb (bits a) nat_max_bits then Some (succ a) else None.
+(** [Nat.succ] of a literal, under a cap of [cap] bits ([reduce_nat], succ
+    case); [succ_checked] is Lean's cap. *)
+Definition succ_checked_at (cap : N) (a : natlit) : option natlit :=
+  if N.ltb (bits a) cap then Some (succ a) else None.
+Definition succ_checked : natlit -> option natlit := succ_checked_at nat_max_bits.
 
 (** The guarded evaluation.  All guards are computed on [bits] and on
     comparisons of literals, before the operation runs:
@@ -177,23 +192,27 @@ Definition succ_checked (a : natlit) : option natlit :=
     - [shiftLeft]: amount [< 2^32] and [bits a + k <= nat_max_bits];
     - [shiftRight]: an amount of at least [bits a] gives [0] without running
       the shift;
-    - the others never grow their operands and are not guarded. *)
-Definition nat_op_checked (op : nat_op) (a b : natlit) : option nat_result :=
+    - the others never grow their operands and are not guarded.
+    [nat_op_checked_at cap] guards against [cap] bits instead of
+    [nat_max_bits]; [nat_op_checked] is Lean's cap. *)
+Definition nat_op_checked_at (cap : N) (op : nat_op) (a b : natlit) : option nat_result :=
   match op with
   | NatAdd =>
-    if N.leb (bits a + bits b) nat_max_bits then Some (RNat (add a b)) else None
+    if N.leb (bits a + bits b) cap then Some (RNat (add a b)) else None
   | NatMul =>
-    if N.leb (bits a + bits b) nat_max_bits then Some (RNat (mul a b)) else None
+    if N.leb (bits a + bits b) cap then Some (RNat (mul a b)) else None
   | NatPow =>
-    if negb (leb nat_max_count b) && N.leb (N.max 64 (bits a) * to_N b) nat_max_bits
+    if negb (leb nat_max_count b) && N.leb (N.max 64 (bits a) * to_N b) cap
     then Some (RNat (pow a b)) else None
   | NatShiftLeft =>
-    if negb (leb nat_max_count b) && N.leb (bits a + to_N b) nat_max_bits
+    if negb (leb nat_max_count b) && N.leb (bits a + to_N b) cap
     then Some (RNat (shiftl a b)) else None
   | NatShiftRight =>
     if leb (of_N (bits a)) b then Some (RNat (of_N 0)) else Some (RNat (shiftr a b))
   | op => Some (nat_op_eval op a b)
   end.
+Definition nat_op_checked : nat_op -> natlit -> natlit -> option nat_result :=
+  nat_op_checked_at nat_max_bits.
 
 Lemma shiftr_large a b : N.le (bits a) (to_N b) -> shiftr a b = of_N 0.
 Proof.
@@ -205,8 +224,8 @@ Proof.
   apply N.lt_succ_diag_r.
 Qed.
 
-Lemma nat_op_checked_spec op a b r :
-  nat_op_checked op a b = Some r -> r = nat_op_eval op a b.
+Lemma nat_op_checked_at_spec cap op a b r :
+  nat_op_checked_at cap op a b = Some r -> r = nat_op_eval op a b.
 Proof.
   destruct op; cbn; try (now intros [= <-]);
     repeat match goal with |- context [if ?c then _ else _] => destruct c eqn:? end;
@@ -216,5 +235,22 @@ Proof.
   match goal with h : leb _ _ = true |- _ => unfold leb in h; apply N.leb_le in h; exact h end.
 Qed.
 
+Lemma nat_op_checked_spec op a b r :
+  nat_op_checked op a b = Some r -> r = nat_op_eval op a b.
+Proof. apply nat_op_checked_at_spec. Qed.
+
+Lemma succ_checked_at_spec cap a r : succ_checked_at cap a = Some r -> r = succ a.
+Proof. unfold succ_checked_at. destruct N.ltb; congruence. Qed.
+
 Lemma succ_checked_spec a r : succ_checked a = Some r -> r = succ a.
-Proof. unfold succ_checked. destruct N.ltb; congruence. Qed.
+Proof. apply succ_checked_at_spec. Qed.
+
+(** ** Counters
+
+    Identity markers the checker wraps around a declined over-cap
+    computation ([nat_cap_declined]) and a fired operation
+    ([nat_op_fired]).  They mean nothing in Rocq; the extraction
+    ([pipeline/Driver.v]) realizes them by counting functions of
+    [pipeline/natlit_glue.ml] (diagnostics only). *)
+Definition nat_cap_declined {A} (x : A) : A := x.
+Definition nat_op_fired {A} (x : A) : A := x.
