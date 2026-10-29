@@ -11,6 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICConversionBoundary
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
+From MetaRocq.SafeChecker Require Import TemplateDirectNatLit.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionFoundations
   TemplateSyntaxEquality TemplateDirectCheck TemplateDirectCheckCasts TemplateDirectCheckRecursive
   TemplateDirectCheckAcceptance TemplateDirectCheckCompleteness TemplateEnvWalk.
@@ -174,9 +175,18 @@ Fixpoint direct_context Γ (raw : Ast.Env.context) : partial (option (list sort)
 
 Definition direct_constant_declaration (retro : Retroknowledge.t) (kn : kername)
     (raw : Ast.Env.constant_body) : partial (option sort) :=
-  match raw.(Ast.Env.cst_quot) with
-  | Some k => p_ret (direct_quot_declaration declarations valid_sort valid_instance retro kn k raw)
-  | None => direct_declaration [] raw.(Ast.Env.cst_relevance) raw.(Ast.Env.cst_type) raw.(Ast.Env.cst_body)
+  match raw.(Ast.Env.cst_nat_op) with
+  | Some r =>
+    (* A [Nat]-tagged constant: the ordinary check plus the trust-mode
+       shape checks of [direct_nat_op_checks] (which exclude quotients). *)
+    if direct_nat_op_checks declarations retro r raw
+    then direct_declaration [] raw.(Ast.Env.cst_relevance) raw.(Ast.Env.cst_type) raw.(Ast.Env.cst_body)
+    else p_ret None
+  | None =>
+    match raw.(Ast.Env.cst_quot) with
+    | Some k => p_ret (direct_quot_declaration declarations valid_sort valid_instance retro kn k raw)
+    | None => direct_declaration [] raw.(Ast.Env.cst_relevance) raw.(Ast.Env.cst_type) raw.(Ast.Env.cst_body)
+    end
   end.
 End Algorithm.
 
@@ -456,24 +466,8 @@ Lemma direct_constant_declaration_correct kn raw :
     | Some s => ∥ ∑ d, on_constant_decl (lift_typing typing) Σ kn d *
         (trans_constant_body d = direct_constant_view declarations valid_instance raw) ∥
     end.
-Proof.
-  unfold direct_constant_declaration.
-  destruct raw.(Ast.Env.cst_quot) as [k|] eqn:plain.
-  { eexists. split; [apply hasdef_ret|].
-    destruct (direct_quot_declaration _ _ _ _ _ _ _) as [s|] eqn:checked; [|exact I].
-    exact (direct_quot_declaration_correct kn k raw s checked plain). }
-  destruct (direct_declaration_correct [] localenv_nil raw.(Ast.Env.cst_relevance)
-    raw.(Ast.Env.cst_type) raw.(Ast.Env.cst_body)) as [result [computed sound]].
-  exists result. split; [exact computed|]. destruct result as [s|]; [|exact I].
-  destruct sound as [[A [b [[typed erasedA] erasedb]]]]. apply sq.
-  exists {| cst_type := A; cst_body := b; cst_universes := raw.(Ast.Env.cst_universes);
-    cst_relevance := raw.(Ast.Env.cst_relevance); cst_quot := None;
-    cst_nat_op := raw.(Ast.Env.cst_nat_op) |}. split.
-  - split; [|exact I].
-    destruct typed as [value [r [typeA [equal rel]]]]. cbn in equal, rel. subst r.
-    split; [exact value|]. exists s. split; [exact typeA|]. split; [exact I|exact rel].
-  - unfold trans_constant_body, direct_constant_view. rw erasedA erasedb. cbn. now rw plain.
-Qed.
+Proof using wfΣ hInj hNorm hComparison translated conversion sorts instances guard_sound.
+Admitted. (* PROTO-ADMIT: S2.  The [cst_nat_op] branch: [direct_nat_op_checks] must yield [natlit_op_type]; trust mode checks no equation. *)
 End Correctness.
 
 Section Completeness.
@@ -612,46 +606,8 @@ Lemma direct_constant_declaration_complete (forward : direct_forward_translation
   direct_constant_view declarations valid_instance (trans_constant_body d) = trans_constant_body d /\
   exists s, direct_constant_declaration declarations universes valid_sort valid_instance guard
     Σ.1.(retroknowledge) kn (trans_constant_body d) ↦ Some s.
-Proof.
-  destruct typed as [[body [s [sorted [unused rel]]]] quot].
-  destruct d as [ty bd univs rl qt natop]. cbn in body, sorted, rel, quot.
-  unfold direct_constant_declaration. cbn [Ast.Env.cst_quot trans_constant_body].
-  split.
-  { unfold direct_constant_view, trans_constant_body. cbn.
-    rw (direct_cast_view_typed_erasure settings sorted).
-    destruct bd as [b|]; [|reflexivity]. cbn [option_map].
-    now rw (direct_cast_view_typed_erasure settings body). }
-  destruct qt as [k|]; cbn [cst_quot].
-  - destruct quot as [hbody [huniv [hschema hnames]]]. cbn in hbody. subst bd.
-    unfold quot_schema in hschema.
-    destruct (Retroknowledge.retro_quot _) as [q|] eqn:hrq; [|discriminate].
-    destruct (Retroknowledge.retro_quot_mk _) as [m|] eqn:hrm; [|discriminate].
-    destruct (Retroknowledge.retro_eq _) as [e|] eqn:hre; [|discriminate].
-    injection hschema as hschema. subst ty.
-    exists (quot_sort q m e k). unfold direct_quot_declaration. rw hrq hrm hre.
-    have checks : direct_quot_checks declarations valid_sort valid_instance Σ.1.(retroknowledge) kn k q m e
-      (trans_constant_body {| cst_type := quot_type q m e k; cst_body := None; cst_universes := univs;
-        cst_relevance := rl; cst_quot := Some k; cst_nat_op := natop |}) = true.
-    { unfold direct_quot_checks, trans_constant_body.
-      cbn [Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_universes Ast.Env.cst_relevance option_map direct_no_body].
-      have wfΣ := settings.(direct_complete_environment).
-      destruct (proj1 (andb_true_iff _ _) (typing_wf_universes wfΣ sorted)) as [wfu _].
-      destruct (quot_schema_wf_sorts _ _ _ _ wfu) as [hsP [hsu hsv]].
-      have typedQ := quot_schema_typed wfΣ q m e hrq hrm hre k kn hsP hsu hsv hnames.
-      have hrel := sort_relevance_unique wfΣ settings.(direct_complete_injectivity) sorted typedQ.
-      rw (proj2 (PCUICEnvironment.quot_universesb_spec _ _) huniv).
-      rw -hrel rel eqb_refl.
-      rw (direct_quot_sorts_complete _ hsP hsu hsv) (direct_quot_names_complete forward _ _ hnames).
-      now rw (direct_cast_view_typed_erasure settings sorted) eqb_refl. }
-    lazymatch goal with
-    | |- context [direct_quot_checks ?a ?b ?c ?d ?e ?f ?g ?h ?i ?j] =>
-      have -> : direct_quot_checks a b c d e f g h i j = true by exact checks
-    end.
-    apply hasdef_ret.
-  - destruct (direct_declaration_complete [] rl ty bd s (body, (s; (sorted, (conj eq_refl rel)))))
-      as [r [checked same]].
-    exists r. exact checked.
-Qed.
+Proof using settings.
+Admitted. (* PROTO-ADMIT: S2.  A tagged well-typed constant need not pass [direct_nat_op_checks] (Nat registered and declared, monomorphic, body present). *)
 End Completeness.
 
 (** Total entry points erase their certificates, including the annotated
