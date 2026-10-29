@@ -514,3 +514,29 @@ The plan's S6b asserts hits through survey and leaves main.ml to S7. The coordin
   - `--explain` report, "does not read back" (4): DirectImport ProofRecordEta QuotNoSound QuotImport.
   - Lean reader on a missing back file (2): DirectImport.back QuotNoSound.back.
   - natVal_100000 at a 1 MB stack (1): report path, see S5 follow-up 2 (b2).
+
+## S7 (CSLib survey with literals, exec branch, 2026-10-29)
+
+- Merge: `natlit-proto` (080dd6f35 survey hash-consing / heap+RSS progress,
+  2421c6398 survey_summary.sh) merged clean as 8660c9112.
+- Counters (3cd2899f0): survey.ml takes `Natlit_glue.op_hits/cap_hits`
+  deltas around each timed call (import and check) and writes them as two
+  trailing columns `ops caps`; the first seven columns are unchanged, so the
+  diff joins a 7-column baseline.  A timed-out line carries a partial count
+  (the timed call is abandoned mid-way).  A check-phase rejection with a cap
+  delta > 0 is a `decline` "natlit cap: the rejection is withheld ..." (as
+  main.ml).  The summary prints `natlit: op_hits X on Y line(s), cap_hits ...`
+  and the P7 trust line with the flagged kernames, read from the extracted
+  `cst_nat_op` field directly in OCaml (no Driver.v/Inputs.v change).
+  survey_summary.sh sums the new columns.  `make -C pipeline test`: 0
+  failures, 30 known skips; 44 PROTO-ADMITs.
+- survey-diff.py: in `pipeline/` (generic tool for any two survey TSVs,
+  stdlib Python).  Tested on the 50k slice (baseline s50.tsv vs a natlit
+  run of the same slice, with a truncated last line) and on synthetic
+  transitions.  On the slice, checking was ~0.7x the baseline's time per
+  declaration (p50 0.73); 71 op hits on 32 lines, no caps.
+- Run: `ulimit -s 4000000; OCAMLRUNPARAM=o=40 MEM=24G capped.sh /usr/bin/time -v
+  checker.exe --survey --timeout 30 cslib-nonested.ndjson` (the baseline's
+  exact flags), binary frozen at coord-notes/natlit-s7/checker-natlit.exe
+  (= 3cd2899f0), output survey-runs/natlit-nonested.{tsv,err}, started
+  2026-10-29T21:10, concurrently with the baseline (timing perturbed).
