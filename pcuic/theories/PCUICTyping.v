@@ -315,12 +315,12 @@ Inductive typing `{checker_flags} {gc : GuardChecker} : forall (Σ : global_env_
     Σ ;;; Γ |- tPrim p : prim_type p prim_ty
 *)
 
- (* The historical name is retained, but changing a type requires
-    conversion. Universe cumulativity is not a typing rule. *)
+ (* Subsumption along universe cumulativity: a type may be replaced by any
+    type above it ([Set ≤ Type@{u}], covariantly under products). *)
  | type_Cumul : forall Σ Γ t A B s,
     Σ ;;; Γ |- t : A ->
     Σ ;;; Γ |- B : tSort s ->
-   cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+   cumulSpec0 typing Σ Γ Cumul A B (tSort s) ->
     Σ ;;; Γ |- t : B 
 
 where " Σ ;;; Γ |- t : T " := (typing Σ Γ t T)

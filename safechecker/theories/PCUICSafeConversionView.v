@@ -5080,10 +5080,10 @@ Proof.
     pose (converted := map_squash snd judgement).
     assert (ht' : ∥ typing Σ Γ t A' ∥).
     { destruct ht as [typed], sorted as [sorted], converted as [converted].
-      apply sq. eapply type_Cumul; eassumption. }
+      apply sq. eapply type_Cumul; [eassumption|eassumption|first [eassumption|apply cumul_of_conv; eassumption]]. }
     assert (hu' : ∥ typing Σ Γ u A' ∥).
     { destruct hu as [typed], sorted as [sorted], converted as [converted].
-      apply sq. eapply type_Cumul; eassumption. }
+      apply sq. eapply type_Cumul; [eassumption|eassumption|first [eassumption|apply cumul_of_conv; eassumption]]. }
     pose (q := {| eta_context := Γ; eta_type := A'; eta_sort := s; eta_sorted := sorted |}).
     destruct (later q ltac:(unfold recursive_eta_problem_step; exact (eta_type_reduction _ _ _ step))
       t u ht' hu') as [[yes|e no]|].

@@ -80,6 +80,20 @@ Definition DeepTypeCtorInjStatement {cf : checker_flags} {gc : GuardChecker}
 Definition Property1 {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) : Type :=
   DeepTypeCtorInjStatement Σ.
 
+(** Narrowing: a comparison may be read at any type that BOTH endpoints
+    inhabit.  Under cumulative typing a comparison at an arbitrary type of the
+    left endpoint alone cannot be retyped (TO_REVIEW, cumulative exact
+    typing); with the right endpoint typed as well it is believed true, since
+    both sides reach a common normal form and subject reduction types it at
+    the narrower type.  Open, to be discharged with the typed confluence and
+    normalization work. *)
+Definition ConversionNarrowing {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) : Type :=
+  forall Γ pb t u A B,
+    cumulSpec0 typing Σ Γ pb t u A ->
+    typing Σ Γ t B -> typing Σ Γ u B ->
+    cumulSpec0 typing Σ Γ pb t u B.
+
 (** Convertible neutrals have equal certified forms when both inferred
     type sorts are relevant. The derivations may use different types.
     Relevance is read from their stored sorts; proof neutrals are excluded. *)

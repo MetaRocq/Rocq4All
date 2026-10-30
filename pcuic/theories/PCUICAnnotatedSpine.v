@@ -80,7 +80,7 @@ Proof using wfΣ gc gcc.
         [reflexivity|apply compare_sort_refl
         |exact (typing_wf_sort wfΣ (unlift_TypUniv hj))
         |apply compare_sort_refl|exact (typing_wf_sort wfΣ hT)
-        |exact hj| |exact hc].
+        |exact hj|exact hT| |exact hc].
       apply cumul_Refl. exact (unlift_TypUniv hj).
 Qed.
 
@@ -268,7 +268,7 @@ Proof using wfΣ gc gcc.
     destruct (conv_boundary_Cumul (hf, hf') hB' hz) as [hfn hfn'].
     assert (hen : cumulSpec0 typing Σ Γ Conv f f'
       ((subst σ 1 (it_mkProd_or_LetIn (List.rev tel) s T)){0 := subst0 σ b}))
-      by (eapply cumul_Cumul; eassumption).
+      by (eapply cumul_Cumul; [eassumption|eassumption|first [eassumption|apply cumul_of_conv; eassumption]]).
     change (Σ ;;; Γ |- (subst σ 1 (it_mkProd_or_LetIn (List.rev tel) s T))
       {0 := subst0 σ b} : tSort (it_sort_of_prod (List.rev tel) s)) in hB'.
     rw /subst1 -(subst_app_simpl [subst0 σ b] σ 0) in hfn, hfn', hen, hB'.

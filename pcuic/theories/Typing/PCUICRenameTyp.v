@@ -1390,13 +1390,16 @@ Proof.
       eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
 
   (* C11. cumul_Prod *)
-  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X c1 ic1 c2 ic2 P Δ f hf hΓ.
+  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X hb ihb c1 ic1 c2 ic2 P Δ f hf hΓ.
     destruct (cumulSpec0_is_open hΓ c1) as [ha [ha' _]].
     assert (hΓ' : is_closed_context (Γ ,, vass na s1 a))
       by now apply on_free_vars_ctx_snoc_ass.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f a) s1))
       by exact (lt_rename (j := j_vass_s na a s1) X hf).
     cbn. eapply cumul_Prod; tea.
+    + eapply ihb. eapply renaming_extP. { now rw -(shiftnP_add 1). }
+      eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|exact HA].
     + exact (ic1 _ _ _ hf hΓ).
     + eapply ic2; [|exact hΓ'].
       eapply renaming_extP. { now rw -(shiftnP_add 1). }
@@ -1662,7 +1665,7 @@ Proof.
   - rename_fix_cumul cumul_CoFix cofix_guard_rename rename_wf_cofixpoint.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha P Δ f hf hΓ.
+  - intros Γ pb na A t a B B' sA sB sB' X hB ihB hB' ihB' hsB cBB' icBB' ht iht ha iha P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na (rename f A) sA))
       by exact (lt_rename (j := j_vass_s na A sA) X hf).
     assert (hren : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vass na sA A)
@@ -1671,6 +1674,9 @@ Proof.
       constructor; [apply hf|exact HA]. }
     cbn. rw !rename_subst10. eapply cumul_beta; tea.
     + eapply ihB. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
+    + eapply ihB'. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
+    + eapply icBB'. 1: eapply renaming_extP; [now rw -(shiftnP_add 1)|exact hren].
+      exact (wf_local_closed_context (typing_wf_local hB)).
     + eapply iht. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + exact (iha _ _ _ hf).
 

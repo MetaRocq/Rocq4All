@@ -478,7 +478,7 @@ Proof using wfΣ gc gcc.
       (cumul_ctx_pb_refl hwΔ) hsub hT).
     match goal with h : typed_cumul _ _ _ _ |- _ => destruct h as [ca [ha ha']] end.
     assert (ha'' : Σ ;;; Γ |- i' : subst0 s' T).
-    { eapply type_Cumul; eassumption. }
+    { eapply type_Cumul; [eassumption|eassumption|first [eassumption|apply cumul_of_conv; eassumption]]. }
     assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
       (Δ ,, vass na sd T) (Δ ,, vass na sd T)).
     { econstructor; eassumption. }
@@ -623,7 +623,7 @@ Proof using All.
         - apply cumul_Sort;
             [exact wfΓ|exact (wfsort_decl look hty cv)
             |exact (wfsort_decl look hty cu)|].
-          symmetry. exact (sort_decl hcmp). }
+          apply compare_sort_subrel. symmetry. exact (sort_decl hcmp). }
       assert (hiv : Σ ;;; Γ |- i' : subst0 s' ty@[v]).
       { eapply type_Cumul; [exact ha'|exact htyv'|exact cty]. }
       assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')

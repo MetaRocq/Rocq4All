@@ -64,7 +64,9 @@ Proof using wfΣ gc gcc.
     + apply cumul_Refl. exact hfun.
     + now apply cumul_Refl.
   - eapply cumul_Cumul; [|exact hPa|exact hCPa].
-    eapply cumul_beta; eassumption.
+    eapply cumul_beta;
+      [exact hj|exact hC|exact hC|apply compare_sort_refl
+      |apply cumul_Refl; exact hC|exact hL|exact ha].
 Qed.
 
 End BetaStep.
@@ -363,7 +365,7 @@ Proof using wfΣ gc gcc.
   { eapply type_Cumul;
       [exact (context_cumulativity_typing hcc2 hwΔ hretΞ)|
        apply type_Sort; [exact hwΔ|exact ws]|].
-    apply cumul_Sort; [exact hwΔ|exact ws'|exact ws|exact es]. }
+    apply cumul_Sort; [exact hwΔ|exact ws'|exact ws|exact (compare_sort_subrel _ _ _ _ es)]. }
   pose proof (c3a := conv_subslet_subst_conv hw hwΔ
     (conv_subslet2_left hsub) cret).
   pose proof (c3b := typing_subst_congr_list2 hw hwΔ' hcc hsub hret'L).
@@ -372,7 +374,7 @@ Proof using wfΣ gc gcc.
     (case_type predctx' p' indices' c') (subst0 (c' :: sind') (preturn p'))
     (tSort ps)).
   { eapply cumul_Cumul; [exact cR|apply type_Sort; [exact hw|exact ws]|].
-    apply cumul_Sort; [exact hw|exact ws'|exact ws|exact es]. }
+    apply cumul_Sort; [exact hw|exact ws'|exact ws|exact (compare_sort_subrel _ _ _ _ es)]. }
   eapply cumul_Trans; [exact hcl|exact cL|].
   eapply cumul_Trans; [exact hcl|exact c3a|].
   eapply cumul_Trans; [exact hcl|exact c3b|].

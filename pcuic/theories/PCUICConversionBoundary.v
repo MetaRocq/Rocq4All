@@ -84,6 +84,23 @@ Lemma compare_sort_sym' {cf} {Σ : global_env_ext} {s s'} :
   compare_sort Σ Conv s s' -> compare_sort Σ Conv s' s.
 Proof. cbn. intro h. now symmetry. Qed.
 
+(** A comparison at either direction gives the cumulative one, and both
+    [Sort.super] and the codomain of [sort_of_product] are monotone for it. *)
+Lemma compare_sort_cumul' {cf} {Σ : global_env_ext} {pb s s'} :
+  compare_sort Σ pb s s' -> compare_sort Σ Cumul s s'.
+Proof. destruct pb; [exact (compare_sort_subrel _ _ _ _)|exact id]. Qed.
+
+Lemma compare_sort_super_cumul' {cf} {Σ : global_env_ext} {pb s s'} :
+  compare_sort Σ pb s s' -> compare_sort Σ Cumul (Sort.super s) (Sort.super s').
+Proof. intro h. apply leq_sort_super. exact (compare_sort_cumul' h). Qed.
+
+Lemma compare_sort_product_cumul' {cf} {Σ : global_env_ext} {pb s1 s2 s2'} :
+  compare_sort Σ pb s2 s2' ->
+  compare_sort Σ Cumul (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1 s2').
+Proof.
+  intro h. apply leq_sort_product_mon; [reflexivity|exact (compare_sort_cumul' h)].
+Qed.
+
 Lemma compare_sort_relevance {cf} {Σ : global_env_ext} {s s'} :
   compare_sort Σ Conv s s' -> relevance_of_sort s = relevance_of_sort s'.
 Proof. intro h. eapply leq_relevance_eq. now apply eq_leq_sort. Qed.
@@ -123,7 +140,7 @@ Proof using Type. intro h. exact (h, h). Qed.
 Lemma conv_boundary_Cumul {Γ t u A B s} :
   conv_boundary Γ t u A ->
   Σ ;;; Γ |- B : tSort s ->
-  cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+  cumulSpec0 typing Σ Γ Cumul A B (tSort s) ->
   conv_boundary Γ t u B.
 Proof using Type.
   intros [ht hu] hB hAB.
@@ -167,9 +184,9 @@ Proof using Type. intros ht hu. exact (ht, hu). Qed.
 (*  gives it at [tSort (Sort.super s)].                                      *)
 (* ========================================================================= *)
 
-Lemma conv_boundary_Sort {Γ s s'} :
+Lemma conv_boundary_Sort {Γ pb s s'} :
   wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->
-  compare_sort Σ Conv s s' ->
+  compare_sort Σ pb s s' ->
   conv_boundary Γ (tSort s) (tSort s') (tSort (Sort.super s')).
 Proof using Type.
   intros hΓ hs hs' hss'.
@@ -179,7 +196,7 @@ Proof using Type.
   - now apply type_Sort.
   - apply type_Sort; [exact hΓ|now apply wf_sort_super'].
   - apply cumul_Sort; [exact hΓ|now apply wf_sort_super'
-                      |now apply wf_sort_super'|now apply compare_sort_super'].
+                      |now apply wf_sort_super'|exact (compare_sort_super_cumul' hss')].
 Qed.
 
 (* ========================================================================= *)
@@ -190,16 +207,26 @@ Qed.
 (*  which is the annotation's payoff: no inversion and no injectivity.        *)
 (* ========================================================================= *)
 
-Lemma typing_beta_redex {Γ na A t a B sA sB} :
+(** The lambda's codomain is only bounded by the application's: the function
+    is first typed at its own product and raised by [cumul_Prod]. *)
+Lemma typing_beta_redex {Γ na A t a B B' sA sB sB'} :
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   Σ ;;; Γ ,, vass na sA A |- B : tSort sB ->
-  Σ ;;; Γ ,, vass na sA A |- t : B ->
+  Σ ;;; Γ ,, vass na sA A |- B' : tSort sB' ->
+  compare_sort Σ Cumul sB' sB ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
+  Σ ;;; Γ ,, vass na sA A |- t : B' ->
   Σ ;;; Γ |- a : A ->
-  Σ ;;; Γ |- tApp na sA sB A B (tLambda na sA sB A B t) a : B {0 := a}.
-Proof using Type.
-  intros hj hB ht ha.
+  Σ ;;; Γ |- tApp na sA sB A B (tLambda na sA sB' A B' t) a : B {0 := a}.
+Proof using wfΣ gcc.
+  intros hj hB hB' hsB cBB' ht ha.
+  assert (hA : Σ ;;; Γ |- A : tSort sA).
+  { destruct hj as [_ (s0 & hA & e & _)]. cbn in e. subst s0. exact hA. }
   eapply type_App; [exact hj|exact hB| |exact ha].
-  now eapply type_Lambda.
+  eapply type_Cumul; [now eapply type_Lambda|now eapply type_Prod|].
+  eapply cumul_Prod; [reflexivity|apply compare_sort_refl|exact (typing_wf_sort wfΣ hA)
+                     |exact hsB|exact (typing_wf_sort wfΣ hB)|exact hj|exact hB'
+                     |now apply cumul_Refl|exact cBB'].
 Qed.
 
 Lemma typing_zeta_redex {Γ na A t a B sA sB} :
@@ -225,16 +252,24 @@ Proof using Type. intros hΓ hnth. now eapply type_Rel. Qed.
 (*  proved below using recursive substitution and universe substitution.      *)
 (* ------------------------------------------------------------------------- *)
 
-Lemma conv_boundary_beta {Γ na A t a B sA sB} :
+Lemma conv_boundary_beta {Γ na A t a B B' sA sB sB'} :
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   Σ ;;; Γ ,, vass na sA A |- B : tSort sB ->
-  Σ ;;; Γ ,, vass na sA A |- t : B ->
+  Σ ;;; Γ ,, vass na sA A |- B' : tSort sB' ->
+  compare_sort Σ Cumul sB' sB ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
+  Σ ;;; Γ ,, vass na sA A |- t : B' ->
   Σ ;;; Γ |- a : A ->
-  conv_boundary Γ (tApp na sA sB A B (tLambda na sA sB A B t) a) (t {0 := a}) (B {0 := a}).
+  conv_boundary Γ (tApp na sA sB A B (tLambda na sA sB' A B' t) a) (t {0 := a}) (B {0 := a}).
 Proof using wfΣ gc gcc.
-  intros hj hB ht ha.
+  intros hj hB hB' hsB cBB' ht ha.
   split; [now eapply typing_beta_redex|].
-  exact (substitution0 (wfΣ := wfΣ) ht ha).
+  pose proof (wfext := typing_wf_local hB).
+  pose proof (wfΓ := fst (All_local_env_tip wfext)).
+  eapply type_Cumul; [exact (substitution0 (wfΣ := wfΣ) ht ha)
+                     |exact (substitution0 (wfΣ := wfΣ) hB ha)|].
+  exact (conv_subslet_subst_conv (Ξ := [vass na sA A]) (s := [a]) wfΓ wfext
+           (subslet_ass_tip ha) cBB').
 Qed.
 
 Lemma conv_boundary_zeta {Γ na A t a B sA sB} :
@@ -347,7 +382,7 @@ Proof using wfΣ gc gcc.
                       ltac:(now symmetry) hw).
   eapply cumul_Cumul; [exact cg| |].
   - exact (type_Sort Σ Γ s@[u] hw ws).
-  - now apply cumul_Sort.
+  - apply cumul_Sort; tea. exact (compare_sort_cumul' cs).
 Qed.
 
 Lemma conv_boundary_Const {Γ c decl u u'} :
@@ -606,7 +641,7 @@ Proof using wfΣ gc gcc.
   - now eapply type_Ind.
   - exact (type_Sort Σ Γ _ hw wsu).
   - apply cumul_Sort; try assumption.
-    apply (compare_sort_substu _ Conv). now symmetry.
+    apply compare_sort_subrel. apply (compare_sort_substu _ Conv). now symmetry.
 Qed.
 
 Lemma conv_boundary_Construct {Γ i k u u' args args' md id cd} :
@@ -852,15 +887,17 @@ Qed.
     (* The right head is retyped at the RIGHT node's product, annotations
        included, and [cumul_Prod] is what carries it there. *)
     assert (hprod : Σ ;;; Γ |- tProd na' sA' sB' A' B'
-                     : tSort (Sort.sort_of_product sA sB)).
+                     : tSort (Sort.sort_of_product sA sB')).
     { eapply typing_sort_move;
-        [exact (wf_sort_product wsA' wsB')|exact (wf_sort_product wsA wsB)
-        |now apply compare_sort_sym', compare_sort_product'|exact wfΓ|].
+        [exact (wf_sort_product wsA' wsB')|exact (wf_sort_product wsA wsB')
+        |apply compare_sort_sym', compare_sort_product'; [exact esA|reflexivity]
+        |exact wfΓ|].
       eapply type_Prod; [exact hj'|exact hB'']. }
     assert (ht'' : Σ ;;; Γ |- t' : tProd na' sA' sB' A' B').
-    { eapply type_Cumul; [exact ht'|exact hprod|].
+    { eapply type_Cumul; [exact ht'|exact hprod|]. apply cumul_of_conv.
       eapply cumul_Prod; [exact eqna|exact esA|exact wsA'|exact esB|exact wsB'
-                         |exact hj|exact cA|exact cB]. }
+                         |exact hj|exact hB|exact cA|].
+      exact (cumul_sort_move wsB wsB' esB (typing_wf_local hB) cB). }
     eapply type_Cumul.
     - eapply type_App; [exact hj'|exact hB''|exact ht''|exact hu''].
     - exact (substitution0 (wfΣ := wfΣ) hB hu).
@@ -869,31 +906,38 @@ Qed.
 
 (** [cumul_Prod]'s two nodes share their sorts, so the conclusion's type is the
     same on both sides and nothing has to be moved afterwards. *)
-Lemma conv_boundary_Prod {Γ} {na na' : aname} {A A' B B' sA sA' sB sB'} :
+Lemma conv_boundary_Prod {Γ pb} {na na' : aname} {A A' B B' sA sA' sB sB'} :
   eq_binder_annot na na' ->
   compare_sort Σ Conv sA sA' -> wf_sort Σ sA' ->
-  compare_sort Σ Conv sB sB' -> wf_sort Σ sB' ->
+  compare_sort Σ pb sB sB' -> wf_sort Σ sB' ->
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  Σ ;;; Γ ,, vass na sA A |- B : tSort sB ->
   cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
   conv_boundary Γ A A' (tSort sA) ->
-  conv_boundary (Γ ,, vass na sA A) B B' (tSort sB) ->
+  conv_boundary (Γ ,, vass na sA A) B B' (tSort sB') ->
   conv_boundary Γ (tProd na sA sB A B) (tProd na' sA' sB' A' B')
-      (tSort (Sort.sort_of_product sA sB)).
+      (tSort (Sort.sort_of_product sA sB')).
 Proof using wfΣ gc gcc.
-  intros eqna esA wsA' esB wsB' hj cA [hA hA'] [hB hB'].
+  intros eqna esA wsA' esB wsB' hj hB0 cA [hA hA'] [hB hB'].
   pose proof (wfΓ := typing_wf_local hA).
   pose proof (wsA := typing_wf_sort wfΣ hA).
-  pose proof (wsB := typing_wf_sort wfΣ hB).
-  split; [now eapply type_Prod|].
+  pose proof (wsB := typing_wf_sort wfΣ hB0).
+  split.
+  { (* the left product at its own sort, raised along the codomain's *)
+    eapply type_Cumul; [now eapply type_Prod|
+      apply type_Sort; [exact wfΓ|exact (wf_sort_product wsA wsB')]|].
+    apply cumul_Sort; [exact wfΓ|exact (wf_sort_product wsA wsB)
+                      |exact (wf_sort_product wsA wsB')
+                      |exact (compare_sort_product_cumul' esB)]. }
   destruct (conv_boundary_dom_cc_sort eqna esA wsA' hj hA' cA) as [hcc wfext'].
   (* the right product is sorted at ITS annotations and then moved *)
   eapply typing_sort_move;
-    [exact (wf_sort_product wsA' wsB')|exact (wf_sort_product wsA wsB)
-    |now apply compare_sort_sym', compare_sort_product'|exact wfΓ|].
+    [exact (wf_sort_product wsA' wsB')|exact (wf_sort_product wsA wsB')
+    |apply compare_sort_sym', compare_sort_product'; [exact esA|reflexivity]
+    |exact wfΓ|].
   eapply type_Prod.
   - exact (conv_boundary_vass_sort eqna esA hj (typing_sort_move wsA wsA' esA wfΓ hA')).
-  - eapply typing_sort_move; [exact wsB|exact wsB'|exact esB|exact wfext'|].
-    exact (context_cumulativity_typing hcc wfext' hB').
+  - exact (context_cumulativity_typing hcc wfext' hB').
 Qed.
 
 (** [cumul_Lambda] concludes at the LEFT node's product, so the right endpoint
@@ -923,14 +967,18 @@ Proof using wfΣ gc gcc.
   { eapply typing_sort_move; [exact wsB|exact wsB'|exact esB|exact wfext'|].
     exact (context_cumulativity_typing hcc wfext' hB'). }
   eapply type_Cumul with (A := tProd na' sA' sB' A' B')
-                         (s := Sort.sort_of_product sA sB).
+                         (s := Sort.sort_of_product sA sB').
   - eapply type_Lambda; [exact hj'|exact hB''|].
     refine (context_cumulativity_typing hcc wfext' _).
-    eapply type_Cumul; [exact ht'|exact hB'|exact cB].
-  - eapply type_Prod; [exact hj|exact hB].
-  - eapply cumul_Sym.
+    eapply type_Cumul; [exact ht'|exact hB'|exact (cumul_of_conv cB)].
+  - eapply typing_sort_move;
+      [exact (wf_sort_product wsA wsB)|exact (wf_sort_product wsA wsB')
+      |apply compare_sort_product'; [reflexivity|exact esB]|exact wfΓ|].
+    eapply type_Prod; [exact hj|exact hB].
+  - apply cumul_of_conv. eapply cumul_Sym.
     eapply cumul_Prod; [exact eqna|exact esA|exact wsA'|exact esB|exact wsB'
-                       |exact hj|exact cA|exact cB].
+                       |exact hj|exact hB|exact cA|].
+    exact (cumul_sort_move wsB wsB' esB (typing_wf_local hB) cB).
 Qed.
 
 (* ------------------------------------------------------------------------- *)

@@ -103,33 +103,37 @@ Proof.
     eapply chain_snoc; [exact ch|]. eexists. eassumption.
 Qed.
 
-(** Any two types assigned to the same annotated term are connected by typed
-    conversion steps.  This is the heterogeneous form of uniqueness needed by
-    clients: adjacent steps may inhabit different universes. *)
-Theorem typing_unique {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ) :
-  forall Γ t A B, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t : B -> Chain Σ Γ A B.
+(** Principality: every type of an annotated term is reached from its head
+    type by directed typed cumulativity steps.  Uniqueness of typing does not
+    survive cumulative subsumption; two types of one term are only both above
+    the head type. *)
+Theorem typing_principal {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} (wfΣ : wf Σ) :
+  forall Γ t A B, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t : B ->
+  ∑ P, head_type Σ Γ t P * Chain Σ Γ P A * Chain Σ Γ P B.
 Proof.
   intros Γ t A B hA hB.
   destruct (typing_head_chain hA) as (A0 & hA0 & chA).
   destruct (typing_head_chain hB) as (B0 & hB0 & chB).
   pose proof (head_type_unique wfΣ hA0 hB0) as ->.
-  exact (chain_trans (chain_sym chA) chB).
+  exact (B0; (hB0, chA, chB)).
 Qed.
 
-(** The conversion boundary decorates every edge of the uniqueness chain with the
-    target sorting needed to retype along it. *)
+(** The conversion boundary decorates every edge of a chain with the target
+    sorting needed to retype along it. *)
 Lemma chain_target_sortings_of {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Γ A B} (ch : Chain Σ Γ A B) :
   chain_target_sortings ch.
 Proof.
   induction ch as [A|A B C [s c] ch IH]; cbn; [exact tt|].
-  exact ((cumul_typing wfΣ Γ Conv A B (tSort s) c).2, IH).
+  exact ((cumul_typing wfΣ Γ Cumul A B (tSort s) c).2, IH).
 Qed.
 
-Corollary typing_unique_path {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+Corollary typing_principal_path {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) Γ t A B :
-  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t : B -> typed_cumul_path Σ Γ A B.
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t : B ->
+  ∑ P, head_type Σ Γ t P * typed_cumul_path Σ Γ P A * typed_cumul_path Σ Γ P B.
 Proof.
-  intros hA hB. pose proof (ch := typing_unique wfΣ Γ t A B hA hB).
-  exact (existT _ ch (chain_target_sortings_of wfΣ ch)).
+  intros hA hB. destruct (typing_principal wfΣ Γ t A B hA hB) as (P & (hP & chA) & chB).
+  exact (P; (hP, existT _ chA (chain_target_sortings_of wfΣ chA),
+             existT _ chB (chain_target_sortings_of wfΣ chB))).
 Qed.

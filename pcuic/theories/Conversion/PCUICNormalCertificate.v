@@ -859,11 +859,11 @@ Proof.
   induction h; cbn [normalization_typing] in *; try exact tt; try assumption.
   - inversion h1; subst. inversion h2; subst.
     eapply type_Cumul; [eassumption | eassumption |].
-    eapply cumul_Sym. eassumption.
+    eapply cumul_of_conv, cumul_Sym. eassumption.
   - eapply type_Rel; [eapply typing_wf_local; eassumption | eassumption].
   - exact (@ic_case_typing cf gc Σ Γ ci p c brs d).
   - inversion h2; subst.
-    eapply type_Cumul; [exact IHh1 | exact t0 | eassumption].
+    eapply type_Cumul; [exact IHh1 | exact t0 | eapply cumul_of_conv; eassumption].
   - constructor.
   - econstructor; eassumption.
   - econstructor; eassumption.
@@ -884,7 +884,7 @@ Proof.
   - exact (normal_derivation_typing Σ _ head).
   - eapply type_Prod; [exact binder|].
     exact (deep_type_has_type Σ _ _ _ _ codomain).
-  - exact compatible.
+  - exact (cumul_of_conv compatible).
 Qed.
 
 (** Transport the neutral scrutinee's typing along the stored conversion. *)
@@ -898,7 +898,7 @@ Proof.
   eapply type_Cumul.
   - exact (normal_derivation_typing Σ _ head).
   - exact (deep_type_has_type Σ _ _ _ _ target).
-  - exact compatible.
+  - exact (cumul_of_conv compatible).
 Qed.
 
 Theorem deep_normal_soundness {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)

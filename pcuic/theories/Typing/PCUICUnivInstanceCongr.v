@@ -418,7 +418,7 @@ Proof using All.
       - apply cumul_Sort; [exact w| | |].
         + exact (wfsort_ui cu' hty.1).
         + exact (wfsort_ui cu hty.1).
-        + cbn. symmetry. now apply sort_ui. }
+        + apply compare_sort_subrel. symmetry. now apply sort_ui. }
     eapply all_decls_alpha_vdef; [reflexivity|exact (sort_ui hcmp)| |].
     + split; [exact (hb.2 _ _ _ cu cu' hcmp)|].
       eapply type_Cumul with (A := ty@[u']) (s := sd@[u]).
@@ -439,7 +439,7 @@ Proof using All.
       * apply cumul_Sort; [exact w| | |].
         { exact (wfsort_ui cu' hty.1). }
         { exact (wfsort_ui cu hty.1). }
-        cbn. symmetry. now apply sort_ui.
+        apply compare_sort_subrel. symmetry. now apply sort_ui.
 Qed.
 
 (** ** The two blocks of a fixed point
@@ -599,12 +599,27 @@ Proof using All.
     + apply type_Sort; [exact wfl|now apply wf_sort_super].
     + apply cumul_Sort;
         [exact wfl|now apply wf_sort_super|now apply wf_sort_super|].
-      apply cmp_sort_super. symmetry. now apply sort_ui.
+      apply compare_sort_subrel, cmp_sort_super. symmetry. now apply sort_ui.
 
   (* T3. type_Prod.  [cumul_Prod] at the left node's two sorts; the conclusion
      type matches by [product_subst_instance]. *)
   - intros Γ na A B s1 s2 X hB ihB u u' univs cu cu' hcmp.
     cbn. rw product_subst_instance.
+    (* [cumul_Prod] concludes at the RIGHT codomain sort; move it back. *)
+    assert (wfl : wf_local (Σ.1, univs) Γ@[u])
+      by exact (@wf_local_subst_instance _ _ _ Σ wfΣ Γ u univs cu
+                  (typing_wf_local (lt_conj_sort_typing X))).
+    assert (ws1 : wf_sort (Σ.1, univs) s1@[u])
+      by exact (wfsort_ui cu (lt_conj_sort_typing X)).
+    assert (ws2 : wf_sort (Σ.1, univs) s2@[u]) by exact (wfsort_ui cu hB).
+    assert (ws2' : wf_sort (Σ.1, univs) s2@[u']) by exact (wfsort_ui cu' hB).
+    eapply cumul_Cumul with
+      (A := tSort (Sort.sort_of_product s1@[u] s2@[u']))
+      (s := Sort.super (Sort.sort_of_product s1@[u] s2@[u])).
+    2:{ apply type_Sort; [exact wfl|]. exact (wf_sort_product ws1 ws2). }
+    2:{ apply cumul_Sort; [exact wfl|now apply wf_sort_product|now apply wf_sort_product|].
+        apply leq_sort_product_mon; [reflexivity|].
+        apply eq_leq_sort. symmetry. exact (sort_ui hcmp). }
     eapply cumul_Prod.
     + reflexivity.
     + exact (sort_ui hcmp).
@@ -612,9 +627,15 @@ Proof using All.
     + exact (sort_ui hcmp).
     + exact (wfsort_ui cu' hB).
     + exact (lt_ui (j := j_vass_s na A s1) (lt_conj_fst X) cu).
+    + pose proof (hBu := typing_subst_instance (wfΣ := wfΣ) cu hB).
+      rw subst_instance_cons in hBu. exact hBu.
     + exact (lt_conj_sort_pred (s := s1) X _ _ _ cu cu' hcmp).
     + specialize (ihB _ _ _ cu cu' hcmp).
-      now rw subst_instance_cons in ihB.
+      rw subst_instance_cons in ihB.
+      pose proof (wfe := @wf_local_subst_instance _ _ _ Σ wfΣ _ u univs cu
+                           (typing_wf_local hB)).
+      rw subst_instance_cons in wfe.
+      eapply cumul_sort_move; [exact ws2|exact ws2'|exact (sort_ui hcmp)|exact wfe|exact ihB].
 
   (* T4. type_Lambda.  The node records the codomain and its sort, so the rule
      sorts the codomain and the congruence reads that sort off the node. *)
@@ -1096,7 +1117,7 @@ Proof using wfΣ gc gcc.
       - apply cumul_Sort; [exact w| | |].
         + exact (wfsort_decl look hty cv).
         + exact (wfsort_decl look hty cu).
-        + cbn. symmetry. exact (sort_decl hcmp). }
+        + apply compare_sort_subrel. symmetry. exact (sort_decl hcmp). }
     eapply all_decls_alpha_vdef; [reflexivity|exact (sort_decl hcmp)| |].
     + split; [exact (instance_conv_decl_ctx look hb cu cv hcmp wfΓ)|].
       eapply type_Cumul with (A := ty@[v]) (s := sd@[u]).
@@ -1119,7 +1140,7 @@ Proof using wfΣ gc gcc.
       * apply cumul_Sort; [exact w| | |].
         { exact (wfsort_decl look hty cv). }
         { exact (wfsort_decl look hty cu). }
-        cbn. symmetry. exact (sort_decl hcmp).
+        apply compare_sort_subrel. symmetry. exact (sort_decl hcmp).
 Qed.
 
 (** The right instantiation of a declaration, read in the LEFT context.  A
@@ -1143,7 +1164,7 @@ Proof using wfΣ gc gcc.
   - apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
   - apply cumul_Sort;
       [exact w|exact (wfsort_decl look hty cv)|exact (wfsort_decl look hty cu)|].
-    symmetry. exact (sort_decl hcmp).
+    apply compare_sort_subrel. symmetry. exact (sort_decl hcmp).
 Qed.
 
 Lemma decl_term_at_left {Γ Δ b ty sd c decl u v} :

@@ -144,7 +144,8 @@ Lemma typing_sort_move {Γ t s s'} :
   wf_local Σ Γ -> Σ ;;; Γ |- t : tSort s -> Σ ;;; Γ |- t : tSort s'.
 Proof using Type.
   intros ws ws' cs hw ht.
-  eapply type_Cumul; [exact ht|now apply type_Sort|now apply cumul_Sort].
+  eapply type_Cumul; [exact ht|now apply type_Sort|].
+  apply cumul_Sort; tea. exact (compare_sort_subrel _ _ _ _ cs).
 Qed.
 
 Lemma cumul_sort_move {Γ pb t u s s'} :
@@ -153,7 +154,8 @@ Lemma cumul_sort_move {Γ pb t u s s'} :
   cumulSpec0 typing Σ Γ pb t u (tSort s').
 Proof using Type.
   intros ws ws' cs hw c.
-  eapply cumul_Cumul; [exact c|now apply type_Sort|now apply cumul_Sort].
+  eapply cumul_Cumul; [exact c|now apply type_Sort|].
+  apply cumul_Sort; tea. exact (compare_sort_subrel _ _ _ _ cs).
 Qed.
 
 (** The typing and conversion motives keep terms fixed, so neither needs a
@@ -436,7 +438,7 @@ Proof using wfΣ gc gcc.
     eapply type_Cumul.
     + exact (type_Rel Σ Γ' n decl' w hnth').
     + exact (cc_lift_typing w hlt hty).
-    + eapply cumulSpec0_change_pb. exact (cc_lift_cumul w hlt hcum).
+    + exact (cc_lift_cumul w hlt hcum).
 
   (* T2. type_Sort *)
   - intros Γ s wfΓ hs Γ' h w.
@@ -603,7 +605,7 @@ Proof using wfΣ gc gcc.
     + exact (ict _ hext wext).
 
   (* C11. cumul_Prod *)
-  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X c1 ic1 c2 ic2 Γ' h w.
+  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X hb ihb c1 ic1 c2 ic2 Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na a s1)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na s1 a) h w HA) as [wext hext].
     eapply cumul_Prod.
@@ -613,6 +615,7 @@ Proof using wfΣ gc gcc.
     + exact es2.
     + exact ws2.
     + exact HA.
+    + exact (ihb _ hext wext).
     + exact (ic1 _ h w).
     + exact (ic2 _ hext wext).
 
@@ -708,12 +711,15 @@ Proof using wfΣ gc gcc.
   - cc_fix_cumul cumul_CoFix cofix_guard_context_cumulativity.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha Γ' h w.
+  - intros Γ pb na A t a B B' sA sB sB' X hB ihB hB' ihB' hsB cBB' icBB' ht iht ha iha Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na A sA)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na sA A) h w HA) as [wext hext].
     eapply cumul_beta.
     + exact HA.
     + exact (ihB _ hext wext).
+    + exact (ihB' _ hext wext).
+    + exact hsB.
+    + exact (icBB' _ hext wext).
     + exact (iht _ hext wext).
     + exact (iha _ h w).
 
@@ -737,7 +743,7 @@ Proof using wfΣ gc gcc.
     destruct (cumul_decls_body hd hbody) as [body' [hbody' hcb]].
     eapply cumul_Cumul.
     2: exact (cc_lift_typing w hlt hty).
-    2: { eapply cumulSpec0_change_pb. exact (cc_lift_cumul w hlt hcum). }
+    2: exact (cc_lift_cumul w hlt hcum).
     eapply cumul_Trans.
     + exact (wf_local_closed_context (Σ := Σ) w).
     + exact (cumul_rel typing Σ Γ' pb i body' decl' w hnth' hbody').

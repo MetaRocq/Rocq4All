@@ -9,9 +9,9 @@
 
     The proof is an induction on the [eq_term] derivation with both endpoints
     typed at one type.  Each case applies the congruence for the node and ends
-    with [conv_retarget]: a congruence concludes at the type the LEFT node's
+    with [conv_retarget_head]: a congruence concludes at the type the LEFT node's
     annotations build, while the statement is indexed by an arbitrary type of
-    that same node, and uniqueness of typing connects the two.
+    that same node, and principality connects the two.
 
     Fifteen of the sixteen cases are proved here.  The match is stated as
     [AlphaCaseStatement] and discharged in
@@ -48,19 +48,30 @@ Implicit Types (cf : checker_flags).
 Section AlphaAdmissible.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** A conversion may be read at ANY type of its left endpoint: the conversion
-    boundary types that endpoint at the conversion's own type, and uniqueness of typing
-    connects the two types by a path of cumulativity steps. *)
-Lemma conv_retarget {Γ pb t u A B} :
-  cumulSpec0 typing Σ Γ pb t u A ->
+(** A conversion at the HEAD type of its left endpoint may be read at any
+    type of that endpoint: principality reaches every such type from the head
+    type by upward typed cumulativity steps.  A conversion at an arbitrary
+    type of the left endpoint can NOT be retyped this way (see TO_REVIEW,
+    cumulative exact typing), which is why every congruence below is first
+    brought to the left node's head type. *)
+Lemma conv_retarget_head {Γ pb t u H B} :
+  head_type Σ Γ t H ->
   Σ ;;; Γ |- t : B ->
+  cumulSpec0 typing Σ Γ pb t u H ->
   cumulSpec0 typing Σ Γ pb t u B.
 Proof using wfΣ gc gcc.
-  intros h hB.
-  pose proof (e := cumul_typing wfΣ Γ pb t u A h).
-  exact (conversion_along_cumul_path Γ pb t u A B
-           (typing_unique_path wfΣ Γ t A B (fst e) hB) h).
+  intros hh hB h.
+  destruct (typing_head_chain hB) as (H0 & hH0 & ch).
+  pose proof (head_type_unique wfΣ hh hH0) as <-.
+  exact (conversion_along_cumul_path Γ pb t u H B
+           (existT _ ch (chain_target_sortings_of wfΣ ch)) h).
 Qed.
+
+Ltac retarget_head hl :=
+  eapply conv_retarget_head;
+    [solve [econstructor; eassumption
+           |econstructor; [eassumption|reflexivity]]|exact hl|].
+
 
 (** The shape of an induction hypothesis.  The two endpoints are typed
     INDEPENDENTLY, at types that need not be the same, and the conversion is
@@ -402,12 +413,16 @@ Lemma alpha_Sort {Γ pb s s' A B} :
   cumulSpec0 typing Σ Γ pb (tSort s) (tSort s') A.
 Proof using wfΣ gc gcc.
   intros es hl hr.
-  eapply conv_retarget; [|exact hl].
-  eapply cumul_Sort.
-  - exact (typing_wf_local hl).
-  - exact (conv_boundary_Sort_wf hl).
-  - exact (conv_boundary_Sort_wf hr).
-  - exact es.
+  retarget_head hl.
+  pose proof (wfΓ := typing_wf_local hl).
+  pose proof (ws := conv_boundary_Sort_wf hl).
+  pose proof (ws' := conv_boundary_Sort_wf hr).
+  eapply cumul_Cumul.
+  - eapply cumul_Sort; [exact wfΓ|exact ws|exact ws'|exact (compare_sort_subrel _ _ _ _ es)].
+  - apply type_Sort; [exact wfΓ|exact (wf_sort_super' ws)].
+  - apply cumul_Sort;
+      [exact wfΓ|exact (wf_sort_super' ws')|exact (wf_sort_super' ws)|].
+    exact (compare_sort_super_cumul' (compare_sort_sym' es)).
 Qed.
 
 (** ** Constants
@@ -428,7 +443,7 @@ Proof using wfΣ gc gcc.
   { unshelve eapply declared_constant_to_gen in hdecl; tea.
     unshelve eapply declared_constant_to_gen in hdecl'; tea.
     exact (declared_constant_inj _ _ hdecl' hdecl). }
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Const; eassumption.
 Qed.
 
@@ -455,10 +470,21 @@ Proof using wfΣ gc gcc.
   pose proof (cA := ihA Γ Conv (tSort sA) (tSort sA') hA hA').
   pose proof (cB := ihB (Γ ,, vass na sA A) pb (tSort sB) (tSort sB') hB
     (alpha_vass_typ eqna esA hj hj' cA hB')).
-  eapply conv_retarget; [|exact hl].
-  eapply cumul_Prod; try eassumption.
-  - exact (typing_wf_sort wfΣ hA').
-  - exact (typing_wf_sort wfΣ hB').
+  retarget_head hl.
+  pose proof (wfΓ := typing_wf_local hl).
+  pose proof (wsA := typing_wf_sort wfΣ hA).
+  pose proof (wsB := typing_wf_sort wfΣ hB).
+  pose proof (wsB' := typing_wf_sort wfΣ hB').
+  eapply cumul_Cumul.
+  - eapply cumul_Prod; try eassumption.
+    all: first [exact (typing_wf_sort wfΣ hA')
+               |exact (compare_sort_subrel _ _ _ _ esB)
+               |eapply cumul_sort_move;
+                  [exact wsB|exact wsB'|exact esB|exact (typing_wf_local hB)|exact cB]].
+  - apply type_Sort; [exact wfΓ|exact (wf_sort_product wsA wsB)].
+  - apply cumul_Sort;
+      [exact wfΓ|exact (wf_sort_product wsA wsB')|exact (wf_sort_product wsA wsB)|].
+    exact (compare_sort_product_cumul' (compare_sort_sym' esB)).
 Qed.
 
 (** ** Abstractions *)
@@ -482,7 +508,7 @@ Proof using wfΣ gc gcc.
     (alpha_vass_typ eqna esA hj hj' cA hB')).
   pose proof (ct := iht (Γ ,, vass na sA A) Conv B B' ht
     (alpha_vass_typ eqna esA hj hj' cA ht')).
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Lambda; try eassumption.
   - exact (typing_wf_sort wfΣ hA').
   - exact (typing_wf_sort wfΣ hB').
@@ -514,7 +540,7 @@ Proof using wfΣ gc gcc.
   pose proof (cfun := ihf Γ pb (tProd na sA sB A B) (tProd na' sA' sB' A' B')
                        hf hf').
   pose proof (carg := iha Γ Conv A A' ha ha').
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_App; try eassumption.
   - exact (typing_wf_sort wfΣ hA').
   - exact (typing_wf_sort wfΣ hB').
@@ -548,7 +574,7 @@ Proof using wfΣ gc gcc.
     (alpha_vdef_typ eqna es hj hj' cB cb hT')).
   pose proof (ct := iht (Γ ,, vdef na sB b B) Conv T T' ht
     (alpha_vdef_typ eqna es hj hj' cB cb ht')).
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_LetIn; try eassumption.
   exact (typing_wf_sort wfΣ hB').
 Qed.
@@ -616,7 +642,7 @@ Proof using wfΣ gc gcc.
   intros hall hl hr.
   destruct (inversion_tFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1 & hob1).
   destruct (inversion_tFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2 & hob2).
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Fix; try eassumption.
   exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).
 Qed.
@@ -632,7 +658,7 @@ Proof using wfΣ gc gcc.
   intros hall hl hr.
   destruct (inversion_tCoFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1).
   destruct (inversion_tCoFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2).
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_CoFix; try eassumption.
   exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).
 Qed.
@@ -697,7 +723,7 @@ Proof using wfΣ gc gcc.
     unshelve eapply declared_inductive_to_gen in hdecl'; tea.
     destruct (declared_inductive_inj hdecl' hdecl) as [-> ->]. now split. }
   destruct e as [-> ->].
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Ind;
     [exact wfΓ|exact hdecl|exact cons|exact cons'
     |exact (alpha_global_instance eui)
@@ -721,7 +747,7 @@ Proof using wfΣ gc gcc.
     destruct (declared_constructor_inj hdecl' hdecl) as [-> [-> ->]].
     now repeat split. }
   destruct e as [-> [-> ->]].
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Construct;
     [exact wfΓ|exact hdecl|exact cons|exact cons'
     |exact (alpha_global_instance eui)
@@ -758,7 +784,7 @@ Proof using wfΣ gc gcc.
     destruct (declared_projection_inj hd' hd) as [-> [-> [-> ->]]].
     now repeat split. }
   destruct e as [-> [-> [-> ->]]].
-  eapply conv_retarget; [|exact hl].
+  retarget_head hl.
   eapply cumul_Proj.
   - exact hd.
   - exact es.

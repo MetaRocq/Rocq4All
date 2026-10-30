@@ -458,7 +458,7 @@ Proof.
     + now rw hty hcod.
 
   (* --- 11. cumul_Prod ------------------------------------------ proved -- *)
-  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' _ _ _ _ _ _ _ iha _ ihb hΓ.
+  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' _ _ _ _ _ _ _ _ iha _ ihb hΓ.
     destruct (iha hΓ) as [ha [ha' _]].
     assert (hΓ' : is_closed_context (Γ ,, vass na s1 a))
       by now apply on_free_vars_ctx_snoc_ass.
@@ -640,16 +640,17 @@ Proof.
   (* --- 17. cumul_beta ------------------------------------------ proved -- *)
   (* The redex is an application whose function is a lambda, and the two nodes
      record the same domain and codomain. *)
-  - intros Γ pb na A t a B sA sB hj hBs hty hta hΓ.
+  - intros Γ pb na A t a B B' sA sB sB' hj hBs hB's _ _ _ hty hta hΓ.
     destruct hj as [_ (s & hAs & _)].
     destruct (Hty _ _ _ hΓ hAs) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A))
       by now apply on_free_vars_ctx_snoc_ass.
-    destruct (Hty _ _ _ hΓ' hty) as [ht hB].
+    destruct (Hty _ _ _ hΓ' hty) as [ht hB'].
+    destruct (Hty _ _ _ hΓ' hBs) as [hB _].
     destruct (Hty _ _ _ hΓ hta) as [ha _].
-    rw open_snoc in ht. rw open_snoc in hB.
+    rw open_snoc in ht. rw open_snoc in hB. rw open_snoc in hB'.
     repeat split => //=.
-    + now rw hA hB ht ha.
+    + now rw hA hB hB' ht ha.
     + now apply on_free_vars_subst1.
     + now apply on_free_vars_subst1.
 

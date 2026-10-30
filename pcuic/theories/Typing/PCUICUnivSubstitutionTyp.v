@@ -656,7 +656,7 @@ Proof using All.
     + exact (wfl_su wfΓ cu).
     + eapply (wf_sort_subst_instance Σ); tea. exact wfΣ1.
     + eapply (wf_sort_subst_instance Σ); tea. exact wfΣ1.
-    + refine (compare_sort_subst_instance Conv _ _ u _ _ _ hcmp).
+    + refine (compare_sort_subst_instance pb _ _ u _ _ _ hcmp).
       now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
 
   (* C8. cumul_Const *)
@@ -705,16 +705,17 @@ Proof using All.
     + specialize (ic2 _ _ cu). now rw subst_instance_cons in ic2.
 
   (* C11. cumul_Prod *)
-  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X c1 ic1 c2 ic2 u univs cu.
+  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X hb ihb c1 ic1 c2 ic2 u univs cu.
     cbn. rw product_subst_instance. eapply cumul_Prod;
-      [exact eqna| | | | | |exact (ic1 _ _ cu)|].
+      [exact eqna| | | | | | |exact (ic1 _ _ cu)|].
     1:{ refine (compare_sort_subst_instance Conv _ _ u _ _ _ es1).
       now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2). }
     1:{ eapply (wf_sort_subst_instance Σ); tea. exact wfΣ1. }
-    1:{ refine (compare_sort_subst_instance Conv _ _ u _ _ _ es2).
+    1:{ refine (compare_sort_subst_instance pb _ _ u _ _ _ es2).
       now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2). }
     1:{ eapply (wf_sort_subst_instance Σ); tea. exact wfΣ1. }
     + exact (lt_su (j := j_vass_s na a s1) X cu).
+    + specialize (ihb _ _ cu). now rw subst_instance_cons in ihb.
     + specialize (ic2 _ _ cu). now rw subst_instance_cons in ic2.
 
   (* C12. cumul_LetIn *)
@@ -891,10 +892,14 @@ Proof using All.
   - su_fix_cumul cumul_CoFix cofix_guard_subst_instance @wf_cofixpoint_ui.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha u univs cu.
+  - intros Γ pb na A t a B B' sA sB sB' X hB ihB hB' ihB' hsB cBB' icBB' ht iht ha iha u univs cu.
     cbn. rw !subst_instance_subst. cbn. eapply cumul_beta.
     + exact (lt_su (j := j_vass_s na A sA) X cu).
     + specialize (ihB _ _ cu). now rw subst_instance_cons in ihB.
+    + specialize (ihB' _ _ cu). now rw subst_instance_cons in ihB'.
+    + refine (compare_sort_subst_instance Cumul _ _ u _ _ _ hsB).
+      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
+    + specialize (icBB' _ _ cu). now rw subst_instance_cons in icBB'.
     + specialize (iht _ _ cu). now rw subst_instance_cons in iht.
     + exact (iha _ _ cu).
 

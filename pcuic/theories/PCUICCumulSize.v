@@ -128,9 +128,10 @@ Section CumulSize.
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (cumulSpec0_size ccod)
                      (mx (cumulSpec0_size c1) (cumulSpec0_size c2))))
-    (* 11 *) | cumul_Prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt c1 c2 =>
+    (* 11 *) | cumul_Prod _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt hb c1 c2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
-                    (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
+                    (mx (tsize _ _ _ _ hb)
+                    (mx (cumulSpec0_size c1) (cumulSpec0_size c2))))
     (* 12 *) | cumul_LetIn _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ lt c1 c2 ccod c3 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (cumulSpec0_size ccod)
@@ -176,10 +177,12 @@ Section CumulSize.
                         (all2_size _ (fun _ _ h =>
                            mx (cumulSpec0_size h.1)
                               (cumulSpec0_size (h.2).1)) hm))))))
-    (* 17 *) | cumul_beta _ _ _ _ _ _ _ lt hB h1 h2 =>
+    (* 17 *) | cumul_beta _ _ _ _ _ _ _ _ _ lt hB hB' _ hBB' h1 h2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h1)
-                     (mx (tsize _ _ _ _ hB) (tsize _ _ _ _ h2))))
+                     (mx (tsize _ _ _ _ hB)
+                     (mx (tsize _ _ _ _ hB')
+                     (mx (cumulSpec0_size hBB') (tsize _ _ _ _ h2))))))
     (* 18 *) | cumul_zeta _ _ _ _ _ _ _ lt h hB =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h) (tsize _ _ _ _ hB)))
@@ -1292,7 +1295,7 @@ Section CombinedInd.
     (forall Γ t A B s,
         Σ ;;; Γ |- t : A -> Ptyping Γ t A ->
         Σ ;;; Γ |- B : tSort s -> Ptyping Γ B (tSort s) ->
-        cumulT Γ Conv A B (tSort s) -> Pcumul Γ Conv A B (tSort s) ->
+        cumulT Γ Cumul A B (tSort s) -> Pcumul Γ Cumul A B (tSort s) ->
         Ptyping Γ t B) ->
 
   (* ---------------------------------------------------------------- *)
@@ -1321,7 +1324,7 @@ Section CombinedInd.
     (forall Γ pb t u A B s,
         cumulT Γ pb t u A -> Pcumul Γ pb t u A ->
         Σ ;;; Γ |- B : tSort s -> Ptyping Γ B (tSort s) ->
-        cumulT Γ Conv A B (tSort s) -> Pcumul Γ Conv A B (tSort s) ->
+        cumulT Γ Cumul A B (tSort s) -> Pcumul Γ Cumul A B (tSort s) ->
         Pcumul Γ pb t u B) ->
 
     (* C5. cumul_Ind *)
@@ -1351,7 +1354,7 @@ Section CombinedInd.
     (* C7. cumul_Sort *)
     (forall Γ pb s s',
         wflP Γ -> wf_sort Σ s -> wf_sort Σ s' ->
-        compare_sort Σ Conv s s' ->
+        compare_sort Σ pb s s' ->
         Pcumul Γ pb (tSort s) (tSort s') (tSort (Sort.super s'))) ->
 
     (* C8. cumul_Const *)
@@ -1396,13 +1399,14 @@ Section CombinedInd.
     (forall Γ pb na na' a a' b b' s1 s1' s2 s2',
         eq_binder_annot na na' ->
         compare_sort Σ Conv s1 s1' -> wf_sort Σ s1' ->
-        compare_sort Σ Conv s2 s2' -> wf_sort Σ s2' ->
+        compare_sort Σ pb s2 s2' -> wf_sort Σ s2' ->
         lift_typing1 TP Γ (j_vass_s na a s1) ->
+        Σ ;;; Γ ,, vass na s1 a |- b : tSort s2 -> Ptyping (Γ ,, vass na s1 a) b (tSort s2) ->
         cumulT Γ Conv a a' (tSort s1) -> Pcumul Γ Conv a a' (tSort s1) ->
-        cumulT (Γ ,, vass na s1 a) pb b b' (tSort s2) ->
-        Pcumul (Γ ,, vass na s1 a) pb b b' (tSort s2) ->
+        cumulT (Γ ,, vass na s1 a) pb b b' (tSort s2') ->
+        Pcumul (Γ ,, vass na s1 a) pb b b' (tSort s2') ->
         Pcumul Γ pb (tProd na s1 s2 a b) (tProd na' s1' s2' a' b')
-                    (tSort (Sort.sort_of_product s1 s2))) ->
+                    (tSort (Sort.sort_of_product s1 s2'))) ->
 
     (* C12. cumul_LetIn *)
     (forall Γ pb na na' t t' ty ty' codom codom' s s' s2 u u',
@@ -1498,13 +1502,18 @@ Section CombinedInd.
         Pcumul Γ pb (tCoFix mfix idx) (tCoFix mfix' idx) decl.(dtype)) ->
 
     (* C17. cumul_beta *)
-    (forall Γ pb na A t a B sA sB,
+    (forall Γ pb na A t a B B' sA sB sB',
         lift_typing1 TP Γ (j_vass_s na A sA) ->
         Σ ;;; Γ ,, vass na sA A |- B : tSort sB ->
         Ptyping (Γ ,, vass na sA A) B (tSort sB) ->
-        Σ ;;; Γ ,, vass na sA A |- t : B -> Ptyping (Γ ,, vass na sA A) t B ->
+        Σ ;;; Γ ,, vass na sA A |- B' : tSort sB' ->
+        Ptyping (Γ ,, vass na sA A) B' (tSort sB') ->
+        compare_sort Σ Cumul sB' sB ->
+        cumulT (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
+        Pcumul (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
+        Σ ;;; Γ ,, vass na sA A |- t : B' -> Ptyping (Γ ,, vass na sA A) t B' ->
         Σ ;;; Γ |- a : A -> Ptyping Γ a A ->
-        Pcumul Γ pb (tApp na sA sB A B (tLambda na sA sB A B t) a)
+        Pcumul Γ pb (tApp na sA sB A B (tLambda na sA sB' A B' t) a)
                     (t {0 := a}) (B {0 := a})) ->
 
     (* C18. cumul_zeta *)

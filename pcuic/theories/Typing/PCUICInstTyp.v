@@ -1082,7 +1082,7 @@ Proof.
     + eapply ict; [exact wfext|now eapply well_subst_Up|exact hΓ'].
 
   (* C11. cumul_Prod *)
-  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X c1 ic1 c2 ic2 Δ σ hΔ hσ hΓ.
+  - intros Γ pb na na' a a' b b' s1 s1' s2 s2' eqna es1 ws1 es2 ws2 X hb ihb c1 ic1 c2 ic2 Δ σ hΔ hσ hΓ.
     destruct (cumulSpec0_is_open hΓ c1) as [ha [ha' _]].
     assert (hΓ' : is_closed_context (Γ ,, vass na s1 a))
       by now apply on_free_vars_ctx_snoc_ass.
@@ -1091,6 +1091,7 @@ Proof.
     assert (wfext : wf_local Σ (Δ ,, vass na s1 a.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rw !inst_up_Up. eapply cumul_Prod; tea.
+    + eapply ihb; [exact wfext|now eapply well_subst_Up].
     + exact (ic1 _ _ hΔ hσ hΓ).
     + eapply ic2; [exact wfext|now eapply well_subst_Up|exact hΓ'].
 
@@ -1335,13 +1336,16 @@ Proof.
   - inst_fix_cumul cumul_CoFix cofix_guard_inst inst_wf_cofixpoint.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B sA sB X hB ihB ht iht ha iha Δ σ hΔ hσ hΓ.
+  - intros Γ pb na A t a B B' sA sB sB' X hB ihB hB' ihB' hsB cBB' icBB' ht iht ha iha Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rw !subst10_inst !inst_up_Up. eapply cumul_beta; tea.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
+    + eapply ihB'; [exact wfext|now eapply well_subst_Up].
+    + eapply icBB'; [exact wfext|now eapply well_subst_Up|].
+      exact (wf_local_closed_context (typing_wf_local hB)).
     + eapply iht; [exact wfext|now eapply well_subst_Up].
     + exact (iha _ _ hΔ hσ).
 

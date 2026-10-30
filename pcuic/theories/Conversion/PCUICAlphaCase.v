@@ -25,7 +25,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICInstTyp PCUICWeakeningTyp PCUICCtxInst PCUICRenameTyp
   PCUICAnnotatedBeta PCUICSubstCongr PCUICSubstitution
   PCUICContextSubst PCUICSubslet PCUICCaseInstantiation
-  PCUICAlphaAdmissible.
+  PCUICAlphaAdmissible PCUICClosed PCUICRenameConv PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
@@ -35,6 +35,75 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Implicit Types (cf : checker_flags).
+
+(** ** Head types under lifting
+
+    A typed term inhabits its head type, and lifting a term lifts its head
+    type.  [cmp_at_lift] takes a comparison of two parameters at the left
+    one's HEAD type, weakens it, and raises it to whatever type the lifted
+    left side is given, by [conv_retarget_head]. *)
+Lemma typing_head {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ t T} :
+  Σ ;;; Γ |- t : T -> ∑ H, head_type Σ Γ t H × (Σ ;;; Γ |- t : H).
+Proof.
+  intro h. induction h.
+  all: try solve [eexists; split; [econstructor; try eassumption|econstructor; eassumption]].
+  - eexists; split; [econstructor; [eassumption|destruct c0; eassumption]|].
+    eapply type_Case; eassumption.
+  - exact IHh1.
+Qed.
+
+Section HeadLift.
+Context {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma head_type_lift {Γ} Δ {t T} :
+  Σ ;;; Γ |- t : T ->
+  ∑ H, head_type Σ Γ t H × head_type Σ (Γ ,,, Δ) (lift0 #|Δ| t) (lift0 #|Δ| H).
+Proof using wfΣ.
+  intro h. induction h.
+  all: try solve [eexists; split; [econstructor; try eassumption; try reflexivity|cbn; constructor]].
+  - eexists; split; [econstructor; eassumption|].
+    cbn. rewrite (simpl_lift _ _ _ _ _ (Nat.le_0_l _) (le_n 0)).
+    replace (#|Δ| + S n)%nat with (S (#|Δ| + n)) by lia.
+    constructor. rewrite nth_error_app_ge; [lia|].
+    replace (#|Δ| + n - #|Δ|)%nat with n by lia. assumption.
+  - eexists; split; [econstructor|].
+    cbn. rw /subst1 distr_lift_subst /=. constructor.
+  - eexists; split; [econstructor|].
+    cbn. rw /subst1 distr_lift_subst /=. constructor.
+  - eexists; split; [econstructor; eassumption|].
+    assert (cl : closedn 0 (cst_type decl)@[u]).
+    { rw closedn_subst_instance. exact (declared_constant_closed_type d). }
+    rewrite (lift_closed _ _ _ cl). econstructor; eassumption.
+  - eexists; split; [econstructor; eassumption|]. cbn. econstructor; eassumption.
+  - eexists; split; [econstructor; eassumption|].
+    assert (hlen : #|args| = context_assumptions (cstr_telescope ind mdecl cdecl u)).
+    { match goal with h : ctx_inst _ _ args _ |- _ =>
+        rw (ctx_inst_length h) context_assumptions_rev // end. }
+    rw !lift_rename. rw (rename_cstr_node_type (Σ := Σ) _ d hlen).
+    cbn [rename]. econstructor; eassumption.
+  - match goal with hs : case_side_conditions _ _ _ _ _ _ _ _ _ _ _ |- _ =>
+      pose proof hs as hs'; destruct hs' as [_ wfp _ _ _ _ _ _ _ _ eind _] end.
+    subst indices.
+    eexists; split; [eapply head_Case; [eassumption|reflexivity]|].
+    rw !lift_rename. rw (rename_case_type (Σ := Σ) (ci := ci) _ ltac:(eassumption) wfp).
+    cbn [rename]. eapply head_Case; [eassumption|reflexivity].
+  - eexists; split; [econstructor; eassumption|].
+    rw !lift_rename. set (f := lift_renaming #|Δ| 0).
+    match goal with hd : declared_projection _ _ _ _ _ _, he : #|args| = _ |- _ =>
+      assert (hcl : rename (shiftn #|c :: List.rev args| f) (proj_type pdecl)@[u]
+                    = (proj_type pdecl)@[u]);
+      [apply rename_closedn; rw /= List.length_rev he closedn_subst_instance;
+       exact (declared_projection_closed_type hd)|] end.
+    rw rename_subst0 hcl /= map_rev. econstructor; eassumption.
+  - eexists; split; [econstructor; eassumption|].
+    cbn. eapply (head_Fix _ _ _ _ (map_def (lift0 #|Δ|) (lift #|Δ| (#|mfix| + 0)) decl)).
+    rw nth_error_map e //.
+  - eexists; split; [econstructor; eassumption|].
+    cbn. eapply (head_CoFix _ _ _ _ (map_def (lift0 #|Δ|) (lift #|Δ| (#|mfix| + 0)) decl)).
+    rw nth_error_map e //.
+  - apply IHh1; assumption.
+Qed.
+End HeadLift.
 
 Section AlphaCase.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -429,13 +498,16 @@ Proof using Type. intros pb A B hl _. exact (cumul_spec_refl _ _ _ _ _ _ hl). Qe
 
 Lemma cmp_at_lift {Γ Δ a a' A} :
   wf_local Σ (Γ ,,, Δ) ->
-  Σ ;;; Γ |- a : A -> cumulSpec0 typing Σ Γ Conv a a' A ->
+  head_type Σ Γ a A -> Σ ;;; Γ |- a : A ->
+  cumulSpec0 typing Σ Γ Conv a a' A ->
   cmp_at (Γ ,,, Δ) (lift0 #|Δ| a) (lift0 #|Δ| a').
 Proof using wfΣ gc gcc.
-  intros hw ha c pb A0 B0 hl hr.
+  intros hw hh ha c pb A0 B0 hl hr.
+  destruct (head_type_lift (wfΣ := wfΣ) Δ ha) as (H & hH & hHl).
+  rewrite <- (head_type_unique wfΣ hh hH) in hHl.
   pose proof (cl := wf_local_closed_context (All_local_env_app_inv hw).1).
-  exact (conv_retarget
-    (conv_to_pb (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw cl c)) hl).
+  exact (conv_retarget_head hHl hl
+    (conv_to_pb (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw cl c))).
 Qed.
 
 Lemma wf_local_vass_typ {Δ} {na : aname} {s T} :
@@ -462,7 +534,7 @@ Lemma alpha_predicate_ctx_cc {Γ ind md id u v pars pars' sp sp'} :
   context_subst ((ind_params md)@[u]) pars sp ->
   context_subst ((ind_params md)@[v]) pars' sp' ->
   conv_subslet2 (Σ := Σ) Γ sp sp' ((ind_params md)@[u]) ((ind_params md)@[v]) ->
-  All2 (fun a a' => ∑ A, (Σ ;;; Γ |- a : A)
+  All2 (fun a a' => ∑ A, head_type Σ Γ a A × (Σ ;;; Γ |- a : A)
           × cumulSpec0 typing Σ Γ Conv a a' A) pars pars' ->
   wf_local Σ (Γ ,,, inst_case_context pars u (ind_predicate_context ind md id)) ->
   wf_local Σ (Γ ,,, inst_case_context pars' v (ind_predicate_context ind md id)) ->
@@ -516,7 +588,7 @@ Proof using wfΣ gc gcc.
       (map (lift0 #|Θidx|) pars' ++ to_extended_list Θidx)).
   { apply All2_app.
     - rw -elu. apply All2_map. eapply All2_impl; [exact hpars|].
-      intros a a' (A & ha & c). exact (cmp_at_lift hwu ha c).
+      intros a a' (A & hh & ha & c). exact (cmp_at_lift hwu hh ha c).
     - apply All2_same. intro x. exact cmp_at_refl. }
   assert (cT : cumulSpec0 typing Σ (Γ ,,, Δu) Conv
       (tInd ind u (map (lift0 #|Θidx|) pars ++ to_extended_list Θidx))
@@ -631,7 +703,7 @@ Lemma alpha_predicate_ctx_cc_names
   context_subst ((ind_params md)@[u]) pars sp ->
   context_subst ((ind_params md)@[v]) pars' sp' ->
   conv_subslet2 (Σ := Σ) Γ sp sp' ((ind_params md)@[u]) ((ind_params md)@[v]) ->
-  All2 (fun a a' => ∑ A, (Σ ;;; Γ |- a : A)
+  All2 (fun a a' => ∑ A, head_type Σ Γ a A × (Σ ;;; Γ |- a : A)
           × cumulSpec0 typing Σ Γ Conv a a' A) pars pars' ->
   eq_context_upto_names pctx (ind_predicate_context ind md id) ->
   eq_context_upto_names pctx' (ind_predicate_context ind md id) ->
@@ -872,14 +944,16 @@ Proof using wfΣ gc gcc.
               hargs) as [sp [sp' [hsp [hsp' hsub]]]].
   destruct (All_app (ctx_inst_args_typed indinst)) as [htypars _].
   destruct (All_app (ctx_inst_args_typed indinst')) as [htypars' _].
-  assert (hpars : All2 (fun a a' => ∑ A, (Σ ;;; Γ |- a : A)
+  assert (hpars : All2 (fun a a' => ∑ A, head_type Σ Γ a A
+                    × (Σ ;;; Γ |- a : A)
                     × cumulSpec0 typing Σ Γ Conv a a' A)
                     p.(pparams) p'.(pparams)).
   { eapply All2_impl;
       [exact (All2_All_mix_right htypars'
                 (All2_All_mix_left htypars hihpars))|].
     intros a a' (((A & ha) & h) & (B & ha')).
-    exists A. exact (ha, h Γ Conv A B ha ha'). }
+    destruct (typing_head ha) as (H & hH & haH).
+    exists H. exact (hH, haH, h Γ Conv H B haH ha'). }
   pose proof (epc := case_predicate_context_eq (ci := ci.(ci_ind))
                        (mdecl := md) (idecl := id) (p := p) convpctx).
   pose proof (epc' := case_predicate_context_eq (ci := ci.(ci_ind))
@@ -919,7 +993,9 @@ Proof using wfΣ gc gcc.
     hτ hτ' hsubp hret'
     (conv_ctx_cumul_ctx (conv_ctx_sym hwL hwR ccp))
     (conv_ctx_cumul_ctx ccp) cret esort').
-  exact (conv_retarget (conv_to_pb cstep) hl).
+  eapply conv_retarget_head;
+    [eapply head_Case; [exact hd|reflexivity]|exact hl|].
+  exact (conv_to_pb cstep).
 Qed.
 
 (** ** Alpha equal well typed terms are convertible, with no hypothesis left

@@ -5,10 +5,12 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping.
 
-(** Successive steps may use different sort indices. *)
+(** Successive steps may use different sort indices.  A step is a typed
+    cumulativity, read upward: chains are directed, from a principal type to
+    the types it is raised to. *)
 Definition cstep {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
   (Γ : context) (X Y : term) : Type :=
-  ∑ s, @cumulSpec0 _ _ typing Σ Γ Conv X Y (tSort s).
+  ∑ s, @cumulSpec0 _ _ typing Σ Γ Cumul X Y (tSort s).
 
 Inductive Chain {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
   : term -> term -> Type :=
@@ -33,20 +35,6 @@ Proof.
   - exact (chain_cons st (IH _ st')).
 Qed.
 
-Lemma cstep_sym {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y} :
-  cstep Σ Γ X Y -> cstep Σ Γ Y X.
-Proof.
-  intros [s h]. exists s. exact (cumul_Sym typing Σ Γ Conv X Y (tSort s) h).
-Qed.
-
-Lemma chain_sym {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y} :
-  Chain Σ Γ X Y -> Chain Σ Γ Y X.
-Proof.
-  induction 1 as [X|X Y Z st ch IH].
-  - apply chain_nil.
-  - exact (chain_snoc IH (cstep_sym st)).
-Qed.
-
 Fixpoint chain_target_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y}
     (ch : Chain Σ Γ X Y) : Type :=
   match ch with
@@ -63,7 +51,7 @@ Proof.
   induction ch as [X|X Y Z [s st] ch IH]; cbn.
   - intros _ t ht. exact ht.
   - intros [hY hch] t ht. apply (IH hch t).
-    eapply type_Cumul; eassumption.
+    eapply type_Cumul; [eassumption|eassumption|exact st].
 Qed.
 
 Lemma cumul_chain_with_sortings {cf : checker_flags} {gc : GuardChecker} {Σ Γ X Y}
@@ -75,7 +63,7 @@ Proof.
   induction ch as [X|X Y Z [s st] ch IH]; cbn.
   - intros _ pb t u htu. exact htu.
   - intros [hY hch] pb t u htu. apply (IH hch pb t u).
-    eapply cumul_Cumul; eassumption.
+    eapply cumul_Cumul; [eassumption|eassumption|exact st].
 Qed.
 
 Definition typed_cumul_path {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) (Γ : context)
@@ -87,7 +75,7 @@ Definition tcp_refl {cf : checker_flags} {gc : GuardChecker} {Σ Γ} A : typed_c
 
 Definition tcp_cons {cf : checker_flags} {gc : GuardChecker} {Σ Γ A B C s}
     (hB : typing Σ Γ B (tSort s))
-    (hc : cumulSpec0 typing Σ Γ Conv A B (tSort s))
+    (hc : cumulSpec0 typing Σ Γ Cumul A B (tSort s))
     (tail : typed_cumul_path Σ Γ B C) : typed_cumul_path Σ Γ A C :=
   existT _ (chain_cons (existT _ s hc) tail.π1) (hB, tail.π2).
 

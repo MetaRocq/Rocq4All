@@ -517,6 +517,9 @@ Proof using All.
     + apply compare_sort_refl.
     + exact (typing_wf_sort wfΣ hB).
     + exact (lt_sc_inst (j := j_vass_s na A s1) (lt_conj_fst X) (cs_wf h) (cs_left h)).
+    + pose proof (hup := conv_subst_Up h (lt_conj_fst X) hA hconvA).
+      pose proof (hBi := type_inst (wfΣ := wfΣ) (cs_wf hup) (cs_left hup) hB).
+      sigma in hBi. exact hBi.
     + exact hconvA.
     + exact (ihB _ _ _ _ _ (conv_subst_Up h (lt_conj_fst X) hA hconvA)).
 
