@@ -872,3 +872,21 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
   base-3 and natlit-3 with shard 1 before they claim anything, and stops them
   on a difference.  shard-merge.py now has `--imports` and a name-alignment
   check (overlap and duplicate rows).  Re-tested on shtest: identical.
+- 03:58 rates: the shard check phase does 2.5–3.7 s/row in the 12k–15k region,
+  about 12–20 rows/min per process; timeouts are 25–35% of shard time.
+  The full remainder (~85k rows per side) would need ~40 h with 2 shards per side.
+  Rows with literals: 22% of rows, ~50% of time (R0), so restricting to them
+  would not save enough.  base-3 was stopped by guard.sh (37 import verdicts
+  differ from base-1, e.g. CLL.CutFreeProof ok vs dep-missing: import timing);
+  it had claimed nothing.  natlit-3 (gap 11165:12400) finished, 1235 rows.
+- **Systematic sample from chunk 8 on (decided 03:59).** On both sides, chunks
+  j >= 8 with j % 4 != 0 are pre-claimed (empty dirs with a SKIPPED-sample
+  marker), so the shards check chunks 0–7 and then every 4th chunk.  That is
+  about 23k of the remaining ~87k rows per side, the same chunk indices on both
+  sides (index lists differ by a few rows, so a sampled chunk's boundary can
+  shift by a few rows between the sides; the diff joins on (name, kind)).
+  Inside a sampled chunk, skipped declarations count as checked (as in the
+  replay), so a dependent of a declaration that fails in a skipped chunk is
+  checked rather than reported dep-missing, on both sides alike.  Reversible
+  (rmdir) until a shard reaches the chunk.  Launched base-4 and natlit-4
+  (guarded) at 03:59.
