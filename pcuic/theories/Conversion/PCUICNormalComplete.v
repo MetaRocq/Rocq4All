@@ -31,7 +31,7 @@ From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
-  PCUICNormalSound PCUICNormalStructuralComplete.
+  PCUICNormalSound PCUICNormalStructuralComplete PCUICSortClassAgreement.
 From Stdlib Require Import ssreflect ssrbool.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate

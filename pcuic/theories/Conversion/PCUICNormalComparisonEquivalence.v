@@ -457,7 +457,7 @@ Proof.
     as [md [id [cd [pd [hd [cu [hc _]]]]]]].
   eapply TypingCertificates.dn_proj.
   - exact ht.
-  - exact (ComputationalSoundness.projected_field_retyping wfΣ hInj
+  - exact (ComputationalSoundness.projected_field_retyping wfΣ hInj hSorts
       Γ p u pars s args u' arg hnth eu T ht).
   - exact hnth.
   - exact hd.

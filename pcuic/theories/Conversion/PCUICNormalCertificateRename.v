@@ -395,6 +395,89 @@ Corollary rename_cstr_telescope f {ind k md id cd u} :
     = List.rev (cstr_telescope ind md cd u).
 Proof. intro hd. exact (rename_closed_telescope f (closed_cstr_telescope hd)). Qed.
 
+(** A renaming carries a term's head type to the head type of its renaming.
+    The typing provides the side conditions of the commutations (the
+    constructor's argument count, the predicate's well-formedness, the
+    projection's parameter count); the head type is the typing's own by
+    uniqueness. *)
+Lemma head_type_rename {Γ Δ f t T H} : nren (Σ := Σ) Γ Δ f ->
+  Σ ;;; Γ |- t : T -> PCUICAnnotatedTypingUnique.head_type Σ Γ t H ->
+  PCUICAnnotatedTypingUnique.head_type Σ Δ (rename f t) (rename f H).
+Proof.
+  intros hr ht. pose proof wfΣ as wfΣ'.
+  induction ht in H, Δ, f, hr, wfΣ' |- *; intro hh;
+    pose proof (nren_renaming hr) as [hΔ hf].
+  all: try solve [depelim hh; cbn; constructor].
+  all: try solve [depelim hh; cbn; rw rename_subst10; constructor].
+  all: try solve [depelim hh; cbn; econstructor; eassumption].
+  all: try solve [depelim hh; cbn;
+    match goal with
+    | e : nth_error ?m0 ?n = Some ?dd |- PCUICAnnotatedTypingUnique.head_type _ _ (_ (map ?G ?m0) ?n) _ =>
+      assert (e' : nth_error (map G m0) n = Some (G dd)) by (rw nth_error_map e; reflexivity);
+      first [exact (PCUICAnnotatedTypingUnique.head_Fix _ _ _ _ _ e')
+            |exact (PCUICAnnotatedTypingUnique.head_CoFix _ _ _ _ _ e')]
+    end].
+  all: try solve [match goal with
+    | IH : forall Δ f H, nren _ Δ f -> _ -> _ -> _ |- _ => exact (IH _ _ _ hr wfΣ' hh) end].
+  (* Rel *)
+  all: try solve [depelim hh;
+    match goal with
+    | |- context [lift0 (S ?n) (decl_type ?d)] =>
+      match goal with eh : nth_error _ n = Some d |- _ =>
+        assert (hlt : shiftnP #|Γ| xpredT n)
+          by (rw /shiftnP; eapply nth_error_Some_length in eh; now nat_compare_specs);
+        destruct (hf n d hlt eh) as [decl' [isdecl' [? [h1 h2]]]]
+      end
+    end;
+    rw lift0_rename rename_compose h1 -lift0_rename;
+    cbn; econstructor; eassumption].
+  (* Const *)
+  all: try solve [depelim hh; cbn; rw rename_subst_instance;
+    match goal with
+    | |- context [rename ?ff (cst_type ?dc)] =>
+      match goal with dd : declared_constant _ _ dc |- _ =>
+        rw (rename_closed ff _ (declared_constant_closed_type (wfΣ := wfΣ') dd));
+        constructor; exact dd
+      end
+    end].
+  (* Construct *)
+  all: try solve [match goal with
+    | d : declared_constructor _ _ _ _ _, c : ctx_inst _ _ _ _ |- _ =>
+      rw (PCUICAnnotatedTypingUnique.head_type_unique wfΣ' hh
+        (PCUICAnnotatedTypingUnique.head_Construct _ _ _ _ _ _ _ _ _ d));
+      assert (hlen : #|args| = context_assumptions (cstr_telescope ind mdecl cdecl u))
+        by (rw (ctx_inst_length c); now rw context_assumptions_rev);
+      rw (rename_cstr_node_type (wfΣ := wfΣ') f d hlen); cbn; econstructor; exact d
+    end].
+  (* Case *)
+  all: lazymatch goal with
+    | c0 : case_side_conditions _ _ _ _ _ _ _ _ _ _ _, d : declared_inductive _ _ _ _ |- _ =>
+      rw (PCUICAnnotatedTypingUnique.head_type_unique wfΣ' hh
+        (PCUICAnnotatedTypingUnique.head_Case _ _ _ _ _ _ (pindices p) _ _ d eq_refl));
+      let wfp := fresh "wfp" in
+      let hc0 := fresh in pose proof c0 as hc0; destruct hc0 as [_ wfp _ _ _ _ _ _ _];
+      rw (rename_case_type (wfΣ := wfΣ') (ci := ci) f d wfp);
+      refine (PCUICAnnotatedTypingUnique.head_Case _ _ _ _ _ _ _ _ _ d _); reflexivity
+    | _ => idtac
+    end.
+  (* Proj *)
+  all: match goal with
+    | d : declared_projection _ _ _ _ _ ?pdecl,
+      hc : typing _ _ ?c (tInd _ ?u ?args), ea : #|?args| = _ |- _ =>
+      rw (PCUICAnnotatedTypingUnique.head_type_unique wfΣ' hh
+        (PCUICAnnotatedTypingUnique.head_Proj _ _ _ _ _ _ _ _ _ _ _ d));
+      assert (e0 : rename f (subst0 (c :: List.rev args) (proj_type pdecl)@[u])
+               = subst0 (rename f c :: List.rev (map (rename f) args))
+                   (proj_type pdecl)@[u])
+        by (rw rename_subst0; cbn; rw map_rev; f_equal;
+            rw rename_subst_instance; f_equal;
+            rw rename_closedn; [|reflexivity];
+            pose proof (declared_projection_closed_type (wfΣ := wfΣ') d) as cl;
+            rw List.length_rev ea; exact cl);
+      rw e0; cbn; econstructor; exact d
+    end.
+Qed.
+
 End Commutations.
 
 (* ===================================================================== *)
@@ -895,7 +978,7 @@ Qed.
 Lemma ren_type_ind {i u args md id S nargs} :
   declared_inductive Σ i md id ->
   typing Σ Γ (tInd i u args) (tSort S) ->
-  normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
+  normal_sort_leqb Σ (id.(ind_sort))@[u] S = true ->
   certified_derivation Σ (nj_args Δ (map (rename g) args)
     (rename_telescope g (List.rev (ind_telescope md id u))) (rename_nf g nargs)) ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tInd i u args))
@@ -912,7 +995,7 @@ Lemma ren_normal_ind {i u args md id S U nargs} :
   typing Σ Γ (tInd i u args) (tSort S) ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
     (rename_nf g (nfSort S)) U) ->
-  normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
+  normal_sort_leqb Σ (id.(ind_sort))@[u] S = true ->
   certified_derivation Σ (nj_args Δ (map (rename g) args)
     (rename_telescope g (List.rev (ind_telescope md id u))) (rename_nf g nargs)) ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g (tInd i u args))
@@ -940,7 +1023,7 @@ Lemma ren_normal_construct {i k u args md id cd v params nI s nargs nT sT} :
   certified_derivation Σ (nj_type Δ (rename g (cstr_node_type i md cd u args))
     (rename_nf g nT) sT) ->
   normal_form_eqb Σ nI nT = true ->
-  normal_sort_eqb Σ s sT = true ->
+  normal_sort_leqb Σ sT s = true ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g (tConstruct i k u args))
     (rename_nf g (nfConstruct i k (normal_instance u) nargs))
     (rename g (tInd i v params)) (rename_nf g nI) s).
@@ -1015,7 +1098,7 @@ Defined.
     level further in, which is what the form records too. *)
 Lemma ren_type_prod {na sA sB A B S nA nB} :
   typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
   certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
   certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
@@ -1031,7 +1114,7 @@ Lemma ren_normal_prod {na sA sB A B S U nA nB} :
   typing Σ Γ (tProd na sA sB A B) (tSort S) ->
   certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
     (rename_nf g (nfSort S)) U) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
   certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
   certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
@@ -1311,7 +1394,7 @@ Lemma ren_type_neutral {A nA s s' S} :
   certified_derivation Σ (nj_whne Δ (rename g A)) ->
   certified_derivation Σ (nj_neutral Δ (rename g A) (rename_nf g nA)
     (rename g (tSort s')) S) ->
-  normal_sort_eqb Σ s s' = true ->
+  normal_sort_leqb Σ s' s = true ->
   normal_sort_eqb Σ S (Sort.super s') = true ->
   certified_derivation Σ (nj_type_whnf Δ (rename g A) (rename_nf g nA) s).
 Proof.
@@ -1345,7 +1428,7 @@ Proof. rw /shiftn //. Qed.
 Lemma ren_normal_fun {na sA sB f A B S nA nB nf} :
   typing Σ Γ f (tProd na sA sB A B) ->
   typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
   certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
   certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
@@ -1485,10 +1568,9 @@ Qed.
     domain introduces, and the spine continues at the codomain of the product
     the incoming type reduces to, instantiated by the argument, which
     [rename_subst10] moves. *)
-Lemma ren_spine_cons {h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg'} :
+Lemma ren_spine_cons {h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg' r0 sA0 sB0 nA0 nB0} :
   typing Σ Γ h T ->
-  typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
-                    a.(aa_dom) a.(aa_cod)) ->
+  lift_typing typing Σ Γ (j_vass_s a.(aa_name) a.(aa_dom) a.(aa_sdom)) ->
   certified_derivation Σ (nj_type Δ (rename g a.(aa_dom))
     (rename_nf g nA) a.(aa_sdom)) ->
   certified_derivation Σ (nj_type
@@ -1498,46 +1580,58 @@ Lemma ren_spine_cons {h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA'
     (rename_nf g narg) (rename g a.(aa_dom)) (rename_nf g nA) a.(aa_sdom)) ->
   certified_derivation Σ (nj_red_type Δ (rename g T)
     (rename g (tProd na' sA' sB' A' B')) sT) ->
+  eq_binder_annot na' a.(aa_name) ->
+  compare_sort Σ Conv sA' a.(aa_sdom) ->
+  compare_sort Σ Cumul sB' a.(aa_scod) ->
+  cumulSpec0 typing Σ Γ Conv A' a.(aa_dom) (tSort sA') ->
+  typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) B' (tSort sB') ->
+  cumulSpec0 typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) Cumul
+    B' a.(aa_cod) (tSort a.(aa_scod)) ->
+  certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' sB' A' B'))
+    (rename_nf g (nfProd r0 sA0 sB0 nA0 nB0)) sT) ->
   certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') sA') ->
   certified_derivation Σ (nj_normal Δ (rename g a.(aa_arg))
     (rename_nf g narg') (rename g A') (rename_nf g nA') sA') ->
-  typing Σ Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-    h a.(aa_arg)) (B'{0 := a.(aa_arg)}) ->
   certified_derivation Σ (nj_spine Δ
-    (rename g (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-                 h a.(aa_arg)))
+    (rename g (tApp na' sA' sB' A' B' h a.(aa_arg)))
     (rename g (B'{0 := a.(aa_arg)}))
     (map (map_annot_shift rename shiftn g) args) (rename_nf g nargs)
     (rename g T')) ->
-  normal_sort_eqb Σ sT
-    (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+  normal_sort_eqb Σ sT (Sort.sort_of_product sA' sB') = true ->
   certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
   certified_derivation Σ (nj_spine Δ (rename g h) (rename g T)
     (map (map_annot_shift rename shiftn g) (a :: args))
-    (rename_nf g (nfCons (nfArg a.(aa_name).(binder_relevance)
-      a.(aa_sdom) a.(aa_scod) nA nB narg) nargs))
+    (rename_nf g (nfCons (nfArg r0 sA0 sB0 nA0 nB0 narg) nargs))
     (rename g T')).
 Proof.
-  intros ht hP hdom hcod harg hwhred hA' harg' happ hsp hs hcache.
-  pose proof (happR := nren_typing hr happ).
-  cbn [rename rename_nf map] in hsp |- *. cbn [rename] in hwhred. cbn [rename] in happR.
-  rw rename_subst10 in hsp happR.
+  intros ht hj hdom hcod harg hwhred ena csa csb cA hB' cB hprod hA' harg' hsp hs hcache.
+  pose proof (hr' := nren_snoc hr (typing_wf_local hB')).
+  pose proof (hcodty := nren_typing hr' hB'). cbn in hcodty.
+  pose proof (cdomr := cumulSpec0_rename (nren_renaming hr)
+    (wf_local_closed_context (typing_wf_local ht)) cA).
+  pose proof (ccodr := cumulSpec0_rename (nren_renaming hr')
+    (wf_local_closed_context (typing_wf_local hB')) cB).
+  cbn [rename rename_nf map] in hsp. cbn [rename rename_nf map] in hprod. cbn [rename] in cdomr. cbn [rename] in ccodr. cbn [rename] in hwhred. cbn [rename rename_nf map].
+  rw rename_subst10 in hsp.
   eapply (dn_spine_cons _ _ _ (map_annot_shift rename shiftn g a));
-    [| |exact hdom|exact hcod|exact harg|exact hwhred|exact hA'|exact harg'|exact happR
-    |exact hsp|exact hs|exact hcache].
-  - exact (nren_typing hr ht).
-  - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
+    [exact (nren_typing hr ht)|exact (nren_lt_vass hj)|exact hdom|exact hcod
+    |exact harg|exact hwhred|exact ena|exact csa|exact csb|exact cdomr|exact hcodty
+    |exact ccodr|exact hprod|exact hA'|exact harg'|exact hsp|exact hs|exact hcache].
 Defined.
 
 (** Renaming preserves the head type's product certificate and its conversion
     to the stored product. The conclusion type is the product's codomain
     under the argument. *)
-Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA'} :
+Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' r0 sA0 sB0 nA0 nB0 narg' nA'} :
   certified_derivation Σ (nj_whne Δ (rename g (tApp na sA sB A B f a))) ->
   isFixApp f = false ->
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
-  cumulSpec0 typing Σ Γ Conv (tProd na' sA' sB' A' B') (tProd na sA sB A B)
-    (tSort (Sort.sort_of_product sA sB)) ->
+  eq_binder_annot na' na ->
+  compare_sort Σ Conv sA' sA ->
+  compare_sort Σ Cumul sB' sB ->
+  cumulSpec0 typing Σ Γ Conv A' A (tSort sA') ->
+  typing Σ (Γ ,, vass na sA A) B' (tSort sB') ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
   certified_derivation Σ (nj_neutral Δ (rename g f) (rename_nf g nf)
     (rename g (tProd na' sA' sB' A' B')) S) ->
   certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
@@ -1545,25 +1639,30 @@ Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf na
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
   certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg)
     (rename g A) (rename_nf g nA) sA) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
-  certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' sB' A' B')) (rename_nf g nTf) S) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA' sB') = true ->
+  certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' sB' A' B'))
+    (rename_nf g (nfProd r0 sA0 sB0 nA0 nB0)) S) ->
   certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg')
     (rename g A') (rename_nf g nA') sA') ->
-  typing Σ Γ (tApp na sA sB A B f a) (B'{0 := a}) ->
   typing Σ Γ (B'{0 := a}) (tSort sB') ->
   certified_derivation Σ (nj_neutral Δ (rename g (tApp na sA sB A B f a))
-    (rename_nf g (nfApp na.(binder_relevance) sA sB nf nA nB narg))
+    (rename_nf g (nfApp r0 sA0 sB0 nf nA0 nB0 narg))
     (rename g (B'{0 := a})) sB').
 Proof.
-  intros hne hfix hj compatible hhead hA hB harg hs hcache harg' ht hT.
-  pose proof (nren_typing hr ht) as ht'. pose proof (nren_typing hr hT) as hT'.
-  cbn [rename rename_nf] in *. rw rename_subst10. rw rename_subst10 in ht' hT'.
+  intros hne hfix hj ena csa csb cA hB' cB hhead hA hB harg hs hcache harg' hT.
+  pose proof (nren_typing hr hT) as hT'.
+  pose proof (hr' := nren_snoc hr (typing_wf_local hB')).
+  pose proof (hcodty := nren_typing hr' hB'). cbn in hcodty.
+  pose proof (cdomr := cumulSpec0_rename (nren_renaming hr)
+    (wf_local_closed_context (lift_typing_wf_local hj)) cA).
+  pose proof (ccodr := cumulSpec0_rename (nren_renaming hr')
+    (wf_local_closed_context (typing_wf_local hB')) cB).
+  cbn [rename rename_nf] in *. rw rename_subst10. rw rename_subst10 in hT'.
   eapply dn_neutral_app;
-    [exact hne| |exact (nren_lt_vass hj)| |exact hhead|exact hA|exact hB
-    |exact harg|exact hs|exact hcache|exact harg'|exact ht'|exact hT'].
-  - rw isFixApp_rename. exact hfix.
-  - exact (cumulSpec0_rename (nren_renaming hr)
-      (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
+    [exact hne| |exact (nren_lt_vass hj)|exact ena|exact csa|exact csb|exact cdomr
+    |exact hcodty|exact ccodr|exact hhead|exact hA|exact hB
+    |exact harg|exact hs|exact hcache|exact harg'|exact hT'].
+  rw isFixApp_rename. exact hfix.
 Defined.
 
 (** A neutral variable: the renaming keeps an assumption an assumption, which
@@ -1856,7 +1955,6 @@ Qed.
 Lemma ren_neutral_fix {mfix idx decl args A nds nargs s} :
   wf_local Σ Γ ->
   nth_error mfix idx = Some decl ->
-  typing Σ Γ (mkApps (tFix mfix idx) args) A ->
   typing Σ Γ A (tSort s) ->
   fix_guard Σ Γ mfix ->
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
@@ -1875,7 +1973,7 @@ Lemma ren_neutral_fix {mfix idx decl args A nds nargs s} :
     (rename g (mkApps (tFix mfix idx) args))
     (rename_nf g (nfFix idx nds nargs)) (rename g A) s).
 Proof.
-  intros hw hnth ht hA hguard hdty hdbo hwff hobs hne hmfix hsp.
+  intros hw hnth hA hguard hdty hdbo hwff hobs hne hmfix hsp.
   assert (elen : nf_len nds = #|mfix|).
   { pose proof (h := nf_len_mfix hmfix).
     rw nf_len_rename_mfix length_map in h. exact h. }
@@ -1883,7 +1981,6 @@ Proof.
   eapply (dn_neutral_fix _ _ _ _ (map_def (rename g)
             (rename (shiftn #|mfix| g)) decl)).
   - rw nth_error_map hnth //.
-  - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
   - pose proof (h := nren_typing hr hA). cbn in h. exact h.
   - exact (guard_rename Fix _ _ (wfΣ := wfΣ) _ _ _ _ (snd (fst hr)) hguard).
   - exact (nren_on_def_type hw hdty).
@@ -1920,7 +2017,7 @@ Lemma ren_normal_cofix {mfix idx decl args i u params md id nds nargs T nI s nT 
     (rename_nf g nargs) (rename g T)) ->
   certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
   normal_form_eqb Σ nI nT = true ->
-  normal_sort_eqb Σ s sT = true ->
+  normal_sort_leqb Σ sT s = true ->
   certified_derivation Σ (nj_normal_whnf Δ
     (rename g (mkApps (tCoFix mfix idx) args))
     (rename_nf g (nfCoFix idx nds nargs))
@@ -2275,6 +2372,25 @@ Proof.
   all: exact hr.
 Qed.
 
+(** The structural order is invariant under an injective renaming, like the
+    equality it extends. *)
+Lemma rename_nf_leqb phi f (inj : injective f) n m :
+  normal_form_leqb phi (rename_nf f n) (rename_nf f m) = normal_form_leqb phi n m.
+Proof.
+  induction n in f, inj, m |- *; destruct m;
+    try (match goal with
+      |- normal_form_leqb _ (rename_nf _ ?n) (rename_nf _ ?m) = _ =>
+        exact (rename_nf_eqb phi f n m inj) end).
+  all: cbn [rename_nf normal_form_leqb]; try reflexivity.
+  rw (rename_nf_eqb phi f _ _ inj).
+  match goal with
+  | IH : forall f, injective f -> forall m, normal_form_leqb _ (rename_nf f ?b) _ = _
+    |- context [rename_nf (shiftn 1 f) ?b] =>
+      rw (IH (shiftn 1 f) (shiftn_injective 1 f inj))
+  end.
+  reflexivity.
+Qed.
+
 (** A normal form that is neutral at its own type.  The two side conditions
     are tests on the type's head constructor, which a renaming preserves. *)
 Lemma ren_normal_neutral {t A n nA s A' nA' s'} :
@@ -2286,8 +2402,8 @@ Lemma ren_normal_neutral {t A n nA s A' nA' s'} :
   certified_derivation Σ (nj_neutral Δ (rename g t) (rename_nf g n)
     (rename g A') s') ->
   certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') s') ->
-  normal_form_eqb Σ nA nA' = true ->
-  normal_sort_eqb Σ s s' = true ->
+  normal_form_leqb Σ nA' nA = true ->
+  normal_sort_leqb Σ s' s = true ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g t) (rename_nf g n)
     (rename g A) (rename_nf g nA) s).
 Proof.
@@ -2298,7 +2414,7 @@ Proof.
   - intros i u args md id e hd. destruct A; cbn in e; try discriminate e.
     inversion e; subst. exact (heta _ _ _ md id eq_refl hd).
   - unfold normal_case_guard in *. cbn [rename_case_data].
-    rw (rename_nf_eqb (global_ext_constraints Σ) g nA nA' (fst (snd hr))).
+    rw (rename_nf_leqb (global_ext_constraints Σ) g (fst (snd hr)) nA' nA).
     exact hnf.
   Unshelve.
   (* the two irrelevant-match rules leave their renaming shelved *)
@@ -2470,6 +2586,21 @@ Proof.
   all: try solve [eapply (ren_context_def hr); eauto 6 with certnren].
   all: try solve [eapply (ren_branches_cons hr); eauto 6 with certnren].
   all: try solve [eapply (ren_mfix_cons hr); eauto 6 with certnren].
+  all: try solve [
+    match goal with
+    | hh : PCUICAnnotatedTypingUnique.head_type _ _ ?t _,
+      c : cumulSpec0 _ _ _ Conv ?t _ _, ht : typing _ _ ?t _ |- _ =>
+      pose proof (head_type_rename hr ht hh);
+      pose proof (cumulSpec0_rename (nren_renaming hr)
+        (wf_local_closed_context (typing_wf_local ht)) c);
+      clear hh c
+    end;
+    repeat match goal with H : typing _ _ _ _ |- _ => apply (nren_typing hr) in H end;
+    repeat match goal with
+    | IH : forall DD gg, nren _ DD gg -> _ |- _ => specialize (IH _ _ hr)
+    end;
+    cbn [rename map rename_nf nj_rename nj_rename_goal] in *;
+    econstructor; eassumption].
   1:{ (* dn_neutral_case *)
       eapply (ren_neutral_case hr).
       - exact d.

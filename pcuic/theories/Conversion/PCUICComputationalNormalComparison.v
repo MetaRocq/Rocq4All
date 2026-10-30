@@ -241,7 +241,7 @@ Lemma comp_deep_red_type_conv {Γ A A' S T} (h : deep_red_type Σ Γ A A' S) :
 Proof.
   unfold deep_red_type in h. depelim h.
   cbn [comp_residuals]. intros [hres _] ht.
-  exact (comp_residuals_whred_sound wfΣ hInj _ hres ht).
+  exact (comp_residuals_whred_sound wfΣ hInj hSorts _ hres ht).
 Qed.
 
 (** The step every type node begins with: both sides are reduced to their
@@ -298,9 +298,9 @@ Proof.
   { eapply normal_sort_eqb_trans; [exact eA|].
     eapply normal_sort_eqb_trans; [exact eSuper|].
     now apply normal_sort_eqb_sym. }
-  pose proof (deep_type_atomic_trace_sound wfΣ hInj hA
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hSorts hA
     (comp_residuals_reduction_check hA hresL) htA eq_refl) as ca.
-  pose proof (deep_type_atomic_trace_sound wfΣ hInj hB
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hSorts hB
     (comp_residuals_reduction_check hB hresR) htB eq_refl) as cb.
   pose proof (cumul_typing wfΣ _ _ _ _ _ ca).2 as ha.
   pose proof (cumul_typing wfΣ _ _ _ _ _ cb).2 as hb.
@@ -457,7 +457,7 @@ Lemma comp_deep_red_term_conv {Γ t t' A s T} (h : deep_red_term Σ Γ t t' A s)
 Proof.
   unfold deep_red_term in h. depelim h.
   cbn [comp_residuals]. intros [hres _] ht.
-  exact (comp_residuals_whred_sound wfΣ hInj _ hres ht).
+  exact (comp_residuals_whred_sound wfΣ hInj hSorts _ hres ht).
 Qed.
 
 (** The triangle the two reductions close.  This is the certificate
@@ -3359,7 +3359,7 @@ Proof.
         (normal_case_guard_comparison _ _ _ _ e)). }
   all: intros T ht.
   (* a projected field: the constructor's own walk types it *)
-  1: eapply (projected_field_retyping wfΣ hInj); eassumption.
+  1: eapply (projected_field_retyping wfΣ hInj hSorts); eassumption.
   (* the quotient reducts: the retyping statement *)
   1: eapply (fst hQuot); [| | | | | |exact ht]; [| | | |eassumption|]; eassumption.
   eapply (snd hQuot); [| | | | | |exact ht]; [| | | |eassumption|]; eassumption.
@@ -3396,7 +3396,7 @@ Qed.
 Theorem comp_whred_comparison_sound {Γ t u T} (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
-  exact (comp_residuals_whred_sound wfΣ hInj hr
+  exact (comp_residuals_whred_sound wfΣ hInj hSorts hr
     (normal_derivation_comp_residuals hr)).
 Qed.
 

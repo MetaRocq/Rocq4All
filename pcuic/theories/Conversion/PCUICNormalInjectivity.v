@@ -13,7 +13,8 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv.
+  PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv PCUICConversionChain
+  PCUICClosedTyp PCUICWfUniverses PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
@@ -93,6 +94,83 @@ Definition ConversionNarrowing {cf : checker_flags} {gc : GuardChecker}
     cumulSpec0 typing Σ Γ pb t u A ->
     typing Σ Γ t B -> typing Σ Γ u B ->
     cumulSpec0 typing Σ Γ pb t u B.
+
+(** Sort-class agreement: two sortings of one type lie in the same sort
+    family.  Below [PCUICNormalComplete] nothing excludes a type sorted both
+    in the propositional sort and in a [Type] universe, since the types a
+    chain passes through need not be weak-head normal and [Property1] only
+    speaks about weak-head normal ones.  It is a consequence of
+    [DeepNormalizationIn] and [Property1], proved as
+    [sort_class_agreement] in [PCUICNormalComplete]; stated here so that the
+    files below can collapse a chain of cumulativity steps to one step. *)
+Definition SortClassAgreement {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) : Type :=
+  forall Γ T s s',
+    typing Σ Γ T (tSort s) -> typing Σ Γ T (tSort s') ->
+    Sort.to_family s = Sort.to_family s'.
+
+Section ChainCollapse.
+Context {cf : checker_flags} {gc : GuardChecker}
+  {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+(** Two well formed sorts of one family have a common well formed upper
+    bound. *)
+Lemma sort_family_join {s s'} :
+  wf_sort Σ s -> wf_sort Σ s' -> Sort.to_family s = Sort.to_family s' ->
+  ∑ S, wf_sort Σ S × leq_sort Σ s S × leq_sort Σ s' S.
+Proof.
+  destruct s as [| |u], s' as [| |u']; cbn; try discriminate; intros w w' _.
+  - exists sSProp. cbn. auto.
+  - exists sProp. cbn. auto.
+  - exists (sType (Universe.sup u u')). split; [|split].
+    + exact (wf_sort_sup (u := sType u) (u' := sType u') w w').
+    + apply leq_universe_sup_l.
+    + apply leq_universe_sup_r.
+Qed.
+
+Lemma leq_sort_family {s s'} : leq_sort Σ s s' -> Sort.to_family s = Sort.to_family s'.
+Proof. destruct s, s'; cbn; easy. Qed.
+
+(** A comparison at a sort reads at any larger sort. *)
+Lemma cumul_sort_up {Γ pb t u s S} :
+  wf_sort Σ S -> leq_sort Σ s S ->
+  cumulSpec0 typing Σ Γ pb t u (tSort s) ->
+  cumulSpec0 typing Σ Γ pb t u (tSort S).
+Proof.
+  intros wS le h.
+  destruct (cumul_typing wfΣ _ _ _ _ _ h) as [ht _].
+  pose proof (typing_wf_local ht) as wfΓ.
+  pose proof (typing_wf_sort wfΣ ht) as ws.
+  eapply cumul_Cumul; [exact h|apply type_Sort; [exact wfΓ|exact wS]|].
+  apply cumul_Sort; [exact wfΓ|exact ws|exact wS|exact le].
+Qed.
+
+(** A chain of cumulativity steps out of a sorted type collapses to one
+    step, at a sort above the source's. *)
+Lemma chain_collapse (hSorts : SortClassAgreement Σ) {Γ X Y r} :
+  Chain Σ Γ X Y -> typing Σ Γ X (tSort r) ->
+  ∑ S, leq_sort Σ r S × cumulSpec0 typing Σ Γ Cumul X Y (tSort S).
+Proof.
+  intros ch. induction ch as [X|X Y Z [q c] ch IH] in r |- *; intros hX.
+  - exists r. split; [reflexivity|]. exact (cumul_Refl typing Σ Γ Cumul X _ hX).
+  - destruct (cumul_typing wfΣ _ _ _ _ _ c) as [hXq hYq].
+    destruct (IH q hYq) as [S [le c']].
+    pose proof (wq := typing_wf_sort wfΣ hXq).
+    pose proof (wr := typing_wf_sort wfΣ hX).
+    destruct (sort_family_join wr wq (hSorts _ _ _ _ hX hXq)) as [U [wU [lrU lqU]]].
+    destruct (cumul_typing wfΣ _ _ _ _ _ c') as [hYS _].
+    pose proof (wS := typing_wf_sort wfΣ hYS).
+    destruct (sort_family_join wU wS) as [V [wV [lUV lSV]]].
+    { transitivity (Sort.to_family q).
+      - symmetry. exact (leq_sort_family lqU).
+      - exact (hSorts _ _ _ _ hYq hYS). }
+    exists V. split; [etransitivity; eassumption|].
+    eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local hX))| |].
+    + eapply (cumul_sort_up wV); [|exact c]. etransitivity; eassumption.
+    + exact (cumul_sort_up wV lSV c').
+Qed.
+
+End ChainCollapse.
 
 (** Convertible neutrals have equal certified forms when both inferred
     type sorts are relevant. The derivations may use different types.
@@ -598,41 +676,41 @@ Qed.
 
 (** [Property1] separates products from applied inductives in both
     orientations. *)
-Lemma property1_prod_not_ind Γ na sA sB A B i u l r r' S :
+Lemma property1_prod_not_ind {pb} Γ na sA sB A B i u l r r' S :
   typing Σ Γ (tProd na sA sB A B) (tSort r) ->
   typing Σ Γ (tInd i u l) (tSort r') ->
-  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) (tInd i u l) (tSort S) ->
+  cumulSpec0 typing Σ Γ pb (tProd na sA sB A B) (tInd i u l) (tSort S) ->
   False.
 Proof.
   intros ht ht' hc.
-  destruct (property1_product_left Γ Conv na sA sB A B (tInd i u l) r r' S
+  destruct (property1_product_left Γ pb na sA sB A B (tInd i u l) r r' S
     (dn_whnf_prod _ _ _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
     as [na' [sA' [sB' [A' [B' [e _]]]]]].
   discriminate e.
 Qed.
 
-Lemma property1_ind_not_prod Γ i u l na sA sB A B r r' S :
+Lemma property1_ind_not_prod {pb} Γ i u l na sA sB A B r r' S :
   typing Σ Γ (tInd i u l) (tSort r) ->
   typing Σ Γ (tProd na sA sB A B) (tSort r') ->
-  cumulSpec0 typing Σ Γ Conv (tInd i u l) (tProd na sA sB A B) (tSort S) ->
+  cumulSpec0 typing Σ Γ pb (tInd i u l) (tProd na sA sB A B) (tSort S) ->
   False.
 Proof.
   intros ht ht' hc.
-  destruct (property1_ind_left Γ Conv i u l (tProd na sA sB A B) r r' S
+  destruct (property1_ind_left Γ pb i u l (tProd na sA sB A B) r r' S
     (dn_whnf_ind _ _ _ _ _) (dn_whnf_prod _ _ _ _ _ _ _) ht ht' hc)
     as [u' [l' [md [id [e _]]]]].
   discriminate e.
 Qed.
 
 (** Convertible applied inductives have the same inductive identifier. *)
-Lemma property1_ind_same Γ i j u u' l l' r r' S :
+Lemma property1_ind_same {pb} Γ i j u u' l l' r r' S :
   typing Σ Γ (tInd i u l) (tSort r) ->
   typing Σ Γ (tInd j u' l') (tSort r') ->
-  cumulSpec0 typing Σ Γ Conv (tInd i u l) (tInd j u' l') (tSort S) ->
+  cumulSpec0 typing Σ Γ pb (tInd i u l) (tInd j u' l') (tSort S) ->
   i = j.
 Proof.
   intros ht ht' hc.
-  destruct (property1_ind_left Γ Conv i u l (tInd j u' l') r r' S
+  destruct (property1_ind_left Γ pb i u l (tInd j u' l') r r' S
     (dn_whnf_ind _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
     as [u0 [l0 [md [id [e _]]]]].
   now injection e as e1 e2.

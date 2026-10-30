@@ -12,10 +12,12 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
   PCUICConversionBoundary PCUICBranchInstantiation PCUICIrrelevantIota
   PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet
-  PCUICProjectionConversion.
+  PCUICProjectionConversion PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
-  PCUICNormalInjectivity PCUICQuotReductRetyping.
+  PCUICNormalInjectivity PCUICQuotReductRetyping PCUICNormalCertificate
+  PCUICNeutralRepresentative.
+From MetaRocq.PCUIC Require Import PCUICContextConversionTyp PCUICSubstitution PCUICTelescopeWf.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -37,29 +39,6 @@ Proof.
   - destruct (IHht1 ht1) as [A0 [hhead [hprincipal ch]]].
     exists A0. split; [exact hhead|]. split; [exact hprincipal|].
     eapply chain_snoc; [exact ch|]. eexists. eassumption.
-Qed.
-
-(** Heterogeneous conversion chains can be read at the source's sort.
-    The conversion boundary and type uniqueness provide each retyping step. *)
-Lemma chain_comparison_at_sort {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) {Γ A B s} :
-  Chain Σ Γ A B -> typing Σ Γ A (tSort s) ->
-  cumulSpec0 typing Σ Γ Conv A B (tSort s).
-Proof.
-  intros ch. induction ch as [A|A B C [r hc] ch ih]; intros hA.
-  - now apply cumul_Refl.
-  - pose proof (conversion_retype wfΣ hc hA) as hc'.
-    eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local hA))|exact hc'|].
-    apply ih. exact (cumul_typing wfΣ _ _ _ _ _ hc').2.
-Qed.
-
-Lemma typing_types_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) {Γ t A B s} :
-  typing Σ Γ t A -> typing Σ Γ t B -> typing Σ Γ A (tSort s) ->
-  cumulSpec0 typing Σ Γ Conv A B (tSort s).
-Proof.
-  intros ht ht' hA. apply (chain_comparison_at_sort wfΣ); [|exact hA].
-  exact (typing_unique wfΣ Γ t A B ht ht').
 Qed.
 
 Definition atomic_whnf_origin (j : normalization_judgment) : Type :=
@@ -112,7 +91,7 @@ Lemma let_step_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : 
 Proof.
   intro ht. destruct (annotated_let_body ht) as [hj hb].
   pose proof (annotated_typing_boundary hb) as [sB hB].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_zeta; eassumption.
 Qed.
 
@@ -125,7 +104,7 @@ Proof.
   intros e ht. destruct (nth_error Γ i) as [decl|] eqn:ed;
     cbn in e; try discriminate.
   assert (eb : decl_body decl = Some body) by now inversion e.
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_rel; [exact (typing_wf_local ht)|exact ed|exact eb].
 Qed.
 
@@ -142,7 +121,7 @@ Proof.
     unshelve eapply declared_constant_to_gen in hg; tea.
     unshelve eapply declared_constant_to_gen in hg'; tea.
     exact (declared_constant_inj _ _ hg' hg). }
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_delta; [exact hd|apply type_Const; eassumption || exact (typing_wf_local ht)|exact eb].
 Qed.
 
@@ -157,21 +136,6 @@ Lemma annotated_lambda_principal_typing {cf : checker_flags} {gc : GuardChecker}
   typing Σ Γ (tLambda na sA sB A B t) T ->
   typing Σ Γ (tLambda na sA sB A B t) (tProd na sA sB A B).
 Proof. intro ht. depind ht; [eapply type_Lambda; eassumption|eauto]. Qed.
-
-(** The source typing supplies the product comparison required for general
-    beta. Extracting its component comparisons is the injectivity obligation. *)
-Lemma beta_annotations_product_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    {Γ na sA sB A B na' sA' sB' A' B' b a T} :
-  typing Σ Γ (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) T ->
-  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) (tProd na' sA' sB' A' B')
-    (tSort (Sort.sort_of_product sA sB)).
-Proof.
-  intro ht. destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
-  eapply typing_types_comparison;
-    [exact wfΣ|exact hf|exact (annotated_lambda_principal_typing hf)|].
-  eapply type_Prod; eassumption.
-Qed.
 
 Lemma annotated_lambda_parts {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
     {Γ na sA sB A B t T} :
@@ -190,9 +154,9 @@ Lemma matching_beta_step_comparison_sound {cf : checker_flags} {gc : GuardChecke
     (tApp na sA sB A B (tLambda na sA sB A B b) a) (subst1 a 0 b) T.
 Proof.
   intro ht. destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
-  eapply cumul_beta; [exact hj|exact hB| |exact ha].
-  exact (annotated_lambda_body hf).
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
+  eapply cumul_beta; [exact hj|exact hB|exact hB|apply compare_sort_refl
+    |now apply cumul_Refl|exact (annotated_lambda_body hf)|exact ha].
 Qed.
 
 (** This isolates the missing agreement argument for unrestricted beta:
@@ -215,7 +179,7 @@ Proof.
   assert (hc : cumulSpec0 typing Σ Γ Conv
     (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a)
     (tApp na' sA' sB' A' B' (tLambda na' sA' sB' A' B' b) a) T).
-  { eapply conversion_retype; [exact wfΣ| |exact ht].
+  { eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
     eapply cumul_App; try eassumption; now apply cumul_Refl. }
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hc|].
   apply (matching_beta_step_comparison_sound wfΣ).
@@ -227,23 +191,21 @@ Qed.
     products convertible rather than identical.  The component comparisons are
     the injectivity obligation, and [Property1] discharges it. *)
 Lemma beta_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     {Γ na sA sB A B na' sA' sB' A' B' b a T} :
   typing Σ Γ (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) T ->
   cumulSpec0 typing Σ Γ Conv
     (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (subst1 a 0 b) T.
 Proof.
   intro ht.
-  destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
-  destruct (annotated_lambda_parts hf) as [hj' [hB' _]].
-  destruct (property1_product_injective hInj Γ na na' sA sA' sB sB' A A' B B'
-    (Sort.sort_of_product sA sB) (Sort.sort_of_product sA' sB')
-    (Sort.sort_of_product sA sB)
-    (type_Prod Σ Γ na A B sA sB hj hB)
-    (type_Prod Σ Γ na' A' B' sA' sB' hj' hB')
-    (beta_annotations_product_comparison wfΣ ht))
-    as [en [ca [wa [cb [wb [cA cB]]]]]].
-  exact (beta_step_comparison_from_annotations wfΣ ht en ca wa cb wb cA cB).
+  pose proof (annotated_app_head ht) as hf.
+  destruct (rep_step wfΣ hInj hSorts ht (head_Lambda Σ Γ na' sA' sB' A' B' b)
+    (annotated_lambda_principal_typing hf)
+    (fun V hV => cumul_Refl typing Σ Γ Conv _ _ hV)) as [ha' hrep Hrep].
+  pose proof (Hrep _ ht) as c.
+  eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact c|].
+  apply (matching_beta_step_comparison_sound wfΣ).
+  exact (cumul_typing wfΣ _ _ _ _ _ c).2.
 Qed.
 
 Lemma app_head_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -254,7 +216,7 @@ Lemma app_head_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : 
     (tApp na sA sB A B f' a) T.
 Proof.
   intros ht hc. destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_App;
     [reflexivity|apply compare_sort_refl| |apply compare_sort_refl| |exact hj| | |exact hc|].
   - exact (typing_wf_sort wfΣ (unlift_TypUniv hj)).
@@ -302,7 +264,7 @@ Lemma app_argument_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gc
     (tApp na sA sB A B f a') T.
 Proof.
   intros ht hc. destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_App;
     [reflexivity|apply compare_sort_refl| |apply compare_sort_refl| |exact hj| | | |exact hc].
   - exact (typing_wf_sort wfΣ (unlift_TypUniv hj)).
@@ -349,7 +311,7 @@ Proof.
   intros ht hc.
   destruct (annotated_projection_inversion ht)
     as [md [id [cd [pd [hd [cu [hct [hlen [hi [hs [hcompat hr]]]]]]]]]]].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_Proj;
     [exact hd|apply compare_sort_refl| |apply cmp_universe_instance_refl; intro z; reflexivity
     |exact cu|exact cu|exact hlen|exact hs| |exact (hc _ hct)|exact hcompat].
@@ -423,7 +385,7 @@ Proof.
   { eapply type_Cumul; [eapply type_Case; eassumption|exact hsort|].
     now apply cumul_Sym. }
   destruct (case_branches_comparison_refl hb) as [typs hbr].
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_Case;
     [exact hd|apply compare_sort_refl|exact hp|exact hs|exact hb|exact hsort
     |exact hp|exact hs|exact hb|exact (case_predicate_comparison_refl hs hp)
@@ -557,7 +519,7 @@ Proof.
   pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (annotated_ind_is_relevant wfΣ hd hrel hI) as hirl.
   pose proof (case_type_sorting hdi hp hs hc) as hsort.
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_iota_rel; [exact hd|exact hu|exact hrel|exact hc|exact hirl
     |exact hcd|exact hargs|exact enode|exact hp|exact hs|exact hb|exact hsort
     |exact hbr|exact hlen].
@@ -594,7 +556,7 @@ Proof.
   pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (annotated_ind_is_irrelevant wfΣ (ic_declared d)
     (ic_relevance d) hI) as hirl.
-  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
   eapply cumul_iota_irrel; [exact (ic_declared d)|exact (ic_relevance d)
     |exact (ic_elimination d)|exact fields|exact hc|exact hirl|exact hp|exact hs|exact hb
     |exact hsort|exact hcd|exact hbr|exact hguard].
@@ -661,43 +623,98 @@ Qed.
     below.  [cumul_zeta] has nothing of the kind to decide: a [tLetIn] node
     carries one copy of each annotation. *)
 
-(** A two-sided telescope walk, built from a one-sided one and a pointwise
-    comparison of the two argument lists.  Each comparison is taken in the
-    retypable form, so it can be read at the telescope's own type for that
-    argument, which is the type the walk demands. *)
-Definition retypable_conv {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) Γ t t' : Type :=
-  forall A, typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t t' A.
-
-Lemma cumul_ctx_inst_of_All2 {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
-    {Γ args args' Ξ} :
-  ctx_inst (typing Σ) Γ args Ξ ->
-  All2 (retypable_conv Σ Γ) args args' ->
-  cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ args args' Ξ.
+(** Split and merge for two-sided telescope walks.  A walk over [Δ ++ Δ']
+    restricts to its first [context_assumptions Δ] arguments, and a walk over
+    [Δ] extends by reflexivity over any typed continuation.  Both sides of a
+    walk instantiate the telescope by the LEFT arguments, so neither needs a
+    retyping. *)
+Lemma cumul_ctx_inst_app_left {R : context -> term -> term -> term -> Type} {Γ} :
+  forall Δ Δ' a a' x x',
+  #|a| = context_assumptions Δ -> #|a'| = #|a| ->
+  cumul_ctx_inst R Γ (a ++ x) (a' ++ x') (Δ ++ Δ') -> cumul_ctx_inst R Γ a a' Δ.
 Proof.
-  intro h.
-  induction h as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih] in args' |- *;
-    intro ha.
-  - depelim ha. constructor.
-  - depelim ha. constructor; [now auto|now auto].
-  - constructor. now auto.
+  intros Δ Δ' a a' x x' hl hl' h.
+  remember (a ++ x) as A eqn:eA. remember (a' ++ x') as A' eqn:eA'.
+  remember (Δ ++ Δ') as D eqn:eD.
+  induction h as [|na s t i i' inst inst' Δ0 r c ih|na s b t inst inst' Δ0 c ih]
+    in Δ, Δ', a, a', x, x', hl, hl', eA, eA', eD |- *.
+  - destruct Δ; [|discriminate]. destruct a; [|discriminate].
+    destruct a'; [|discriminate]. constructor.
+  - destruct Δ as [|d Δ].
+    + destruct a; [|discriminate]. destruct a'; [|discriminate]. constructor.
+    + cbn in eD. injection eD as ed eD. subst d.
+      cbn [context_assumptions decl_body] in hl.
+      destruct a as [|a0 a]; [discriminate|]. destruct a' as [|a0' a']; [discriminate|].
+      cbn in eA, eA'. injection eA as ea eA. injection eA' as ea' eA'. subst a0 a0'.
+      constructor; [exact r|].
+      eapply (ih (subst_telescope [i] 0 Δ) (subst_telescope [i] #|Δ| Δ') a a' x x').
+      * rw context_assumptions_subst_telescope. cbn in hl. lia.
+      * cbn in hl'. lia.
+      * exact eA.
+      * exact eA'.
+      * rw eD subst_telescope_app Nat.add_0_r. reflexivity.
+  - destruct Δ as [|d Δ].
+    + destruct a; [|discriminate]. destruct a'; [|discriminate]. constructor.
+    + cbn in eD. injection eD as ed eD. subst d.
+      cbn [context_assumptions decl_body] in hl.
+      constructor.
+      eapply (ih (subst_telescope [b] 0 Δ) (subst_telescope [b] #|Δ| Δ') a a' x x').
+      * rw context_assumptions_subst_telescope. exact hl.
+      * exact hl'.
+      * exact eA.
+      * exact eA'.
+      * rw eD subst_telescope_app Nat.add_0_r. reflexivity.
 Qed.
 
-(** The converse reading: comparisons recovered from a walk come at the
-    telescope's type, and are read at any type the left argument has. *)
-Lemma cumul_ctx_inst_All2_retypable {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+Lemma cumul_ctx_inst_app_refl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    {R R' : context -> term -> term -> term -> Type} {Γ} :
+  (forall t u A, R Γ t u A -> R' Γ t u A) ->
+  (forall t A, typing Σ Γ t A -> R' Γ t t A) ->
+  forall Δ Δ' a a' b,
+  cumul_ctx_inst R Γ a a' Δ -> ctx_inst (typing Σ) Γ (a ++ b) (Δ ++ Δ') ->
+  cumul_ctx_inst R' Γ (a ++ b) (a' ++ b) (Δ ++ Δ').
+Proof.
+  intros hR hrefl Δ Δ' a a' b h.
+  induction h as [|na s t i i' inst inst' Δ0 r c ih|na s b0 t inst inst' Δ0 c ih]
+    in Δ' |- *; intro hc.
+  - cbn in hc |- *. clear -hrefl hc.
+    induction hc; econstructor; eauto.
+  - cbn in hc |- *. depelim hc. constructor; [exact (hR _ _ _ r)|].
+    rw subst_telescope_app in hc |- *. exact (ih _ hc).
+  - cbn in hc |- *. depelim hc. constructor.
+    rw subst_telescope_app in hc |- *. exact (ih _ hc).
+Qed.
+
+(** A conversion walk carries the typings of both of its sides. *)
+Lemma cumul_ctx_inst_typed_of_conv {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Γ args args' Ξ} :
   cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ args args' Ξ ->
-  All2 (retypable_conv Σ Γ) args args'.
+  cumul_ctx_inst (@typed_cumul cf gc Σ) Γ args args' Ξ.
 Proof.
-  intro h. eapply All2_impl; [exact (cumul_ctx_inst_All2 h)|].
-  intros t t' [A hc] B hB. exact (conversion_retype wfΣ hc hB).
+  intro h. eapply cumul_ctx_inst_impl; [exact h|].
+  intros t u A hc. exact (hc, cumul_typing wfΣ _ _ _ _ _ hc).
 Qed.
 
-Lemma All2_retypable_refl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext} {Γ} args :
-  All2 (retypable_conv Σ Γ) args args.
+(** Two inductive types joined by a chain are convertible: the chain
+    collapses to one comparison, and [Property1] reads it as the inductive's
+    own congruence, which compares by conversion. *)
+Lemma ind_chain_conv {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
+    {Γ i u u' args args' r r'} :
+  Chain Σ Γ (tInd i u args) (tInd i u' args') ->
+  typing Σ Γ (tInd i u args) (tSort r) -> typing Σ Γ (tInd i u' args') (tSort r') ->
+  ∑ s, cumulSpec0 typing Σ Γ Conv (tInd i u args) (tInd i u' args') (tSort s).
 Proof.
-  induction args as [|a args ih]; constructor; [|exact ih].
-  intros A hA. now apply cumul_Refl.
+  intros ch h h'.
+  destruct (chain_collapse wfΣ hSorts ch h) as [S [_ hc]].
+  destruct (property1_ind_left hInj Γ Cumul i u args _ r r' S
+    (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind _ _ _ _ _) (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind _ _ _ _ _)
+    h h' hc) as [u0 [args0 [md [id [e [hd [cu [cu' [ce cw]]]]]]]]].
+  injection e as <- <-.
+  eexists. eapply cumul_Ind;
+    [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact ce|exact cw].
 Qed.
 
 (** [iota_red] reads only the arguments past the parameters, and the branch's
@@ -736,23 +753,15 @@ Proof.
     (eq_sym e)).
 Qed.
 
-(** The same walk with both endpoints typed, which is the form the
-    substitution machinery of [cumul_ctx_inst_subslet] consumes. *)
-Lemma cumul_ctx_inst_typed_of_All2 {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) {Γ args args' Ξ} :
-  ctx_inst (typing Σ) Γ args Ξ ->
-  All2 (retypable_conv Σ Γ) args args' ->
-  cumul_ctx_inst (@typed_cumul cf gc Σ) Γ args args' Ξ.
+(** A projectable inductive has no indices. *)
+Lemma record_ind_indices_nil {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {p mdecl idecl cdecl pdecl} :
+  declared_projection Σ p mdecl idecl cdecl pdecl -> idecl.(ind_indices) = [].
 Proof.
-  intro h.
-  induction h as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih] in args' |- *;
-    intro ha.
-  - depelim ha. constructor.
-  - depelim ha. constructor; [|now auto].
-    match goal with r : retypable_conv _ _ _ _ |- _ =>
-      pose proof (r t hi) as hcv end.
-    exact (hcv, (hi, (cumul_typing wfΣ _ _ _ _ _ hcv).2)).
-  - constructor. now auto.
+  intro hd.
+  destruct (on_declared_projection hd) as [[_ _] [[[_ hps] _] _]].
+  pose proof (on_projs_noidx _ _ _ _ _ _ hps) as hnoidx.
+  destruct idecl.(ind_indices); [reflexivity|discriminate hnoidx].
 Qed.
 
 (** A projectable inductive has no indices, so a constructor of a record has
@@ -802,7 +811,7 @@ Qed.
     sides.  This is why the equation in [cumul_proj] is a normal form of the
     rule and not a restriction on which terms reduce. *)
 Theorem proj_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     {Γ p u pars s args u' arg T} :
   nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
   normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
@@ -827,26 +836,35 @@ Proof.
   rw eA in hA. rw eA in ch.
   pose proof (annotated_typing_boundary hA) as [rA hAs].
   pose proof (annotated_typing_boundary hc) as [rI hI].
-  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
-  (* [Property1] compares the two argument lists along the declared telescope *)
+  destruct (ind_chain_conv wfΣ hInj hSorts ch hAs hI) as [sc ccmp].
+  (* [Property1] compares the two parameter lists along the declared telescope *)
   destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u
-    (List.firstn n args) pars rA rI rA hAs hI ccmp)
+    (List.firstn n args) pars rA rI sc hAs hI ccmp)
     as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
-  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha.
-  pose proof (All2_app _ _ _ _ _ _ _ ha
-    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
-  rw firstn_skipn in ha'.
-  pose proof (cumul_ctx_inst_of_All2 (constructor_telescope_typing wfΣ hdc hc)
-    ha') as hcw.
+  assert (md1 = md /\ id1 = id) as [-> ->].
+  { pose proof hd1 as hg'. pose proof (proj1 hdc) as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  rw /ind_telescope (record_ind_indices_nil wfΣ hd) in cw.
+  change (ind_params md ,,, []) with (ind_params md) in cw.
+  (* the walk extends over the constructor's own arguments by reflexivity *)
+  pose proof (constructor_telescope_typing wfΣ hdc hc) as hct.
+  rw -(firstn_skipn n args) /cstr_telescope /app_context List.rev_app_distr in hct.
+  pose proof (cumul_ctx_inst_app_refl
+    (R' := fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+    (fun _ _ _ h => h) (fun t A h => cumul_Refl typing Σ Γ Conv t A h)
+    _ _ _ _ _ cw hct) as hcw.
+  rw firstn_skipn -List.rev_app_distr in hcw.
   assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct p.(proj_ind) 0 u' args)
       (tConstruct p.(proj_ind) 0 u (pars ++ List.skipn n args))
-      (tInd p.(proj_ind) u pars)).
-  { eapply conversion_retype; [exact wfΣ| |exact hc].
-    eapply cumul_Construct;
+      (cstr_node_type p.(proj_ind) md cd u' args)).
+  { eapply cumul_Construct;
       [exact (typing_wf_local hc)|exact hdc|exact cu'|exact cu| |exact hcw].
     apply (normal_instance_eqb_spec Σ). exact (normal_form_eqb_sym Σ _ _ eu). }
   pose proof (projection_scrutinee_comparison_sound wfΣ ht
-    (fun B hB => conversion_retype wfΣ hal hB)) as hscr.
+    (fun B hB => conv_retarget_head (wfΣ := wfΣ)
+      (head_Construct Σ Γ p.(proj_ind) 0 u' args md id cd hdc) hB hal)) as hscr.
   (* the aligned redex satisfies the equation, and reduces to the same term *)
   assert (enpars : #|pars| = p.(proj_npars))
     by (rw hlen; exact (proj2 (proj2 hd))).
@@ -877,7 +895,7 @@ Qed.
     leaves the predicate context and the motive alone, so every other premise of
     the case congruence is the one the original node carries. *)
 Theorem iota_step_comparison_injective {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     {Γ ci k u args p brs br mdecl idecl T} :
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   idecl.(ind_relevance) = Relevant ->
@@ -910,17 +928,21 @@ Proof.
   rw eA in hA. rw eA in ch.
   pose proof (annotated_typing_boundary hA) as [rA hAs].
   pose proof (annotated_typing_boundary hc) as [rI hI].
-  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
   assert (eC : cstr_node_type ci.(ci_ind) mdecl cdecl u args
     = tInd ci.(ci_ind) u (List.firstn n args
         ++ cstr_node_indices ci.(ci_ind) mdecl cdecl u args)) by reflexivity.
-  rw eC in hAs. rw eC in ccmp.
+  rw eC in hAs. rw eC in ch.
+  destruct (ind_chain_conv wfΣ hInj hSorts ch hAs hI) as [sc ccmp].
   (* [Property1] compares the constructor's parameters with the predicate's *)
   destruct (property1_ind_injective hInj Γ ci.(ci_ind) u p.(puinst)
     (List.firstn n args ++ cstr_node_indices ci.(ci_ind) mdecl cdecl u args)
-    (p.(pparams) ++ p.(pindices)) rA rI rA hAs hI ccmp)
+    (p.(pparams) ++ p.(pindices)) rA rI sc hAs hI ccmp)
     as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
-  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha0.
+  assert (md1 = mdecl /\ id1 = idecl) as [-> ->].
+  { pose proof hd1 as hg'. pose proof hd as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
   assert (hnp : #|p.(pparams)| = n).
   { destruct hs as [enpars wfpr _ _ _ _ _ _ _ _ _ _].
     pose proof (on_declared_inductive hd) as [oi _].
@@ -930,24 +952,34 @@ Proof.
     pose proof (on_declared_inductive hd) as [oi _].
     rw /n (onNpars oi) enpars. lia. }
   assert (hfn : #|List.firstn n args| = n) by (rw length_firstn; lia).
-  assert (heqp : #|List.firstn n args| = #|p.(pparams)|)
-    by (rw hfn hnp; reflexivity).
-  destruct (All2_app_inv _ _ _ _ _ _ _ heqp ha0) as [hapar haidx].
   assert (cup : consistent_instance_ext Σ mdecl.(ind_universes) p.(puinst))
     by (destruct hs; assumption).
-  (* align the constructor's parameters with the predicate's *)
-  pose proof (All2_app _ _ _ _ _ _ _ hapar
-    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
-  rw firstn_skipn in ha'.
-  pose proof (cumul_ctx_inst_of_All2
-    (constructor_telescope_typing wfΣ hdc hc) ha') as hcw.
-  assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct ci.(ci_ind) k u args)
+  (* the parameters' part of the walk, extended over the constructor's own
+     arguments by reflexivity *)
+  rw /ind_telescope subst_instance_app_ctx /app_context List.rev_app_distr in cw.
+  assert (cwp : cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ
+      (List.firstn n args) p.(pparams)
+      (List.rev (subst_instance u mdecl.(ind_params)))).
+  { eapply (cumul_ctx_inst_app_left _ _ _ _ _ _ _ _ cw).
+    Unshelve.
+    all: try (rw hfn hnp; reflexivity).
+    all: try (rw hfn; unfold n; rw context_assumptions_rev context_assumptions_subst_instance; reflexivity).
+    all: match goal with |- ?G => fail 0 "TAG:" G end. }
+  pose proof (constructor_telescope_typing wfΣ hdc hc) as hct.
+  rw -(firstn_skipn n args) /cstr_telescope /app_context List.rev_app_distr in hct.
+  pose proof (cumul_ctx_inst_app_refl
+    (R' := fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+    (fun _ _ _ h => h) (fun t A h => cumul_Refl typing Σ Γ Conv t A h)
+    _ _ _ _ _ cwp hct) as hcw.
+  rw firstn_skipn -List.rev_app_distr in hcw.
+  assert (halh : cumulSpec0 typing Σ Γ Conv (tConstruct ci.(ci_ind) k u args)
       (tConstruct ci.(ci_ind) k p.(puinst) (p.(pparams) ++ List.skipn n args))
-      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))).
-  { eapply conversion_retype; [exact wfΣ| |exact hc].
-    eapply cumul_Construct;
+      (cstr_node_type ci.(ci_ind) mdecl cdecl u args)).
+  { eapply cumul_Construct;
       [exact (typing_wf_local hc)|exact hdc|exact cu0|exact cup|exact ce
       |exact hcw]. }
+  pose proof (conv_retarget_head (wfΣ := wfΣ)
+    (head_Construct Σ Γ ci.(ci_ind) k u args mdecl idecl cdecl hdc) hc halh) as hal.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hal).2 as hc'.
   destruct (typing_principal hc') as [A2 [hhead2 [hA2 ch2]]].
   assert (eA2 : A2 = cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst)
@@ -955,19 +987,21 @@ Proof.
     by exact (head_type_unique wfΣ hhead2
       (head_Construct Σ Γ ci.(ci_ind) k p.(puinst)
         (p.(pparams) ++ List.skipn n args) mdecl idecl cdecl hdc)).
-  rw eA2 in hA2.
+  rw eA2 in hA2. rw eA2 in ch2.
   rw (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p.(puinst) p.(pparams)
     (List.skipn n args) hnp) in hA2.
+  rw (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p.(puinst) p.(pparams)
+    (List.skipn n args) hnp) in ch2.
   pose proof (annotated_typing_boundary hA2) as [rB hBs].
-  pose proof (typing_types_comparison wfΣ hc' hA2 hI) as ccmp2.
-  clear hhead eA ch hA eC hAs ccmp cw ha0 heqp hapar ha' hcw hhead2 ch2 eA2
-    hfn hnargs.
-  clear A A2 md1 id1 hd1 cu1 cu2 rA.
+  destruct (ind_chain_conv wfΣ hInj hSorts ch2 hBs hI) as [sc2 ccmp2].
+  pose proof (cumul_Sym typing Σ Γ Conv _ _ _ ccmp2) as ccmp2'. clear ccmp2. rename ccmp2' into ccmp2.
+  clear hhead eA ch hA eC hAs ccmp cw cwp hct hcw halh hhead2 ch2 eA2 hfn hnargs.
+  clear A A2 cu1 cu2 rA.
   (* the predicate's indices, aligned with the ones the aligned node computes *)
   set (nidx := cstr_node_indices ci.(ci_ind) mdecl cdecl p.(puinst)
     (p.(pparams) ++ List.skipn n args)).
   destruct (property1_ind_injective hInj Γ ci.(ci_ind) p.(puinst) p.(puinst)
-    (p.(pparams) ++ p.(pindices)) (p.(pparams) ++ nidx) rI rB rI hI hBs ccmp2)
+    (p.(pparams) ++ p.(pindices)) (p.(pparams) ++ nidx) rI rB sc2 hI hBs ccmp2)
     as [md2 [id2 [hd2 [cu3 [cu4 [ce2 cw2]]]]]].
   assert (md2 = mdecl /\ id2 = idecl) as [-> ->].
   { pose proof hd2 as hg'. pose proof hd as hg.
@@ -975,9 +1009,6 @@ Proof.
     unshelve eapply declared_inductive_to_gen in hg'; tea.
     pose proof (declared_inductive_inj hg' hg). intuition congruence. }
   pose proof (typing_wf_local hc) as hw.
-  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw2) as ha2.
-  destruct (All2_app_inv _ _ _ _ _ _ _
-    (eq_refl : #|p.(pparams)| = #|p.(pparams)|) ha2) as [hapar2 haidx2].
   pose proof hs as hs0.
   destruct hs0 as [enpars wfpr consp wfpctx convpctx allowelim elimrel indinst
     notcofin noeta eqindices eqsort].
@@ -985,8 +1016,8 @@ Proof.
   { pose proof (on_declared_inductive hd) as [oi _].
     rw /n (onNpars oi). exact enpars. }
   pose proof (cumul_ctx_inst_subslet (conv_boundary_ind_telescope hw hd cup).1
-    (cumul_ctx_inst_typed_of_All2 wfΣ indinst ha2)) as [indinst' _].
-  clear haidx hdi eqindices cu3 cu4 hd2 ce2 ha2 hapar2 ccmp2 cw2.
+    (cumul_ctx_inst_typed_of_conv wfΣ cw2)) as [indinst' _].
+  clear hdi eqindices cu3 cu4 hd2 ce2 ccmp2.
   (* only [pindices] changes, so the predicate context and the motive stay *)
   set (p' := mk_predicate p.(pparams) nidx p.(psort) p.(puinst) p.(pcontext)
     p.(preturn)).
@@ -1009,8 +1040,7 @@ Proof.
       (p'.(pparams) ++ List.skipn n args))
     (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))))
     by exact hA2.
-  pose proof (cumul_ctx_inst_of_All2 indinst (All2_app _ _ _ _ _ _ _
-    (All2_retypable_refl (Σ := Σ) (Γ := Γ) p.(pparams)) haidx2)) as cpredw.
+  pose proof cw2 as cpredw.
   assert (cpred : cumul_predicate
       (fun Γ0 t v A => cumulSpec0 typing Σ Γ0 Conv t v A)
       (compare_universe Σ Conv) Γ p p'
@@ -1020,9 +1050,7 @@ Proof.
     - apply cmp_universe_instance_refl. intro z. reflexivity.
     - reflexivity.
     - apply cumul_Refl. rw -(case_predicate_context_eq convpctx). exact hp. }
-  pose proof (All2_app _ _ _ _ _ _ _
-    (All2_retypable_refl (Σ := Σ) (Γ := Γ) p.(pparams)) haidx2) as ha2'.
-  pose proof (cumul_ctx_inst_typed_of_All2 wfΣ indinst ha2') as cpredwt.
+  pose proof (cumul_ctx_inst_typed_of_conv wfΣ cw2) as cpredwt.
   destruct (case_predicate_conv_subslet wfΣ hw hd hs hs' hc hc''
     ltac:(apply cmp_universe_instance_refl; intro z; reflexivity) cpredwt hal)
     as [sind [sind' [hcs [hcs' hsub2]]]].
@@ -1031,7 +1059,7 @@ Proof.
       (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
       (tCase ci p' (tConstruct ci.(ci_ind) k p.(puinst)
         (p.(pparams) ++ List.skipn n args)) brs) T).
-  { eapply (conversion_retype wfΣ); [|exact ht].
+  { eapply (conv_retarget_head (wfΣ := wfΣ)); [econstructor; eauto|exact ht|].
     eapply (case_comparison_step (wfΣ := wfΣ)
       (Ξ := case_predicate_context ci.(ci_ind) mdecl idecl p'));
       [exact hd|exact hp|exact hs|exact hb|exact hc|exact hp'|exact hs'
@@ -1090,6 +1118,84 @@ Let rprojs x k := record_projections ind md.(ind_npars) u pars
 
 (** Earlier fields justify the change of scrutinee in the next field's type.
     No unfolding conversion for the bare cofixpoint is assumed. *)
+(** The [k]-th projection node of the cofixpoint against its unfolding, at
+    the projection's head type. *)
+Lemma cofix_projection_node_comparison k pd :
+  S k <= nfields -> nth_error id.(ind_projs) k = Some pd ->
+  conv_subslet (Σ := Σ) Γ (rprojs c k ++ List.rev pars)
+    (rprojs c' k ++ List.rev pars)
+    (subst_instance u (skipn (nfields - k) fields)) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) c)
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) c')
+    (subst0 (c :: List.rev pars) pd.(proj_type)@[u]).
+Proof.
+  intros hk hpd ih.
+  pose proof (unfold_cofix_apps_typing hc eu) as hc'.
+  assert (hplen : #|id.(ind_projs)| = nfields) by exact (on_projs_all _ _ _ _ _ _ hps).
+  destruct (projection_field_data (c := c) hd hps hlen hpd ltac:(lia))
+    as [na [A [hfield hinst]]].
+  change (nth_error fields (nfields - S k) = Some (vass na pd.(proj_sort) A)) in hfield.
+  destruct (projection_field_data (c := c') hd hps hlen hpd ltac:(lia))
+    as [na' [A' [hfield' hinst']]].
+  rw hfield in hfield'. inversion hfield'; subst na' A'.
+  assert (hskip : skipn (nfields - S k) fields =
+    vass na pd.(proj_sort) A :: skipn (nfields - k) fields).
+  { rw (annotated_skipn_nth _ _ _ hfield). f_equal. f_equal. lia. }
+  pose proof (projection_prefix_subslet hd hps hu hc hlen hip (S k) hk) as hsl.
+  pose proof (projection_prefix_subslet hd hps hu hc' hlen hip (S k) hk) as hsr.
+  rw hskip in hsl, hsr.
+  cbn [subst_instance subst_instance_context map_context_su] in hsl, hsr.
+  cbn [record_projections] in hsl, hsr.
+  rw nth_error_map hpd in hsl, hsr. cbn [option_map app] in hsl, hsr.
+  pose proof (annotated_subslet_ass_head hsl) as htl.
+  pose proof (annotated_subslet_ass_head hsr) as htr.
+  pose proof (projection_fields_wf hd hps hu hc hlen hip) as hw.
+  assert (hn : nth_error (Γ ,,, subst_instance u fields) (nfields - S k) =
+    Some (vass na (subst_instance_sort u pd.(proj_sort)) A@[u])).
+  { rw nth_error_app_lt; [rw subst_instance_length; exact (nth_error_Some_length hfield)|].
+    change (nth_error (map (subst_instance u) fields) (nfields - S k) =
+      Some (vass na (subst_instance_sort u pd.(proj_sort)) A@[u])).
+    now rw nth_error_map hfield. }
+  pose proof (All_local_env_nth_error hw hn) as hj.
+  assert (hsuffix : skipn (S (nfields - S k)) (Γ ,,, subst_instance u fields) =
+    Γ ,,, subst_instance u (skipn (nfields - k) fields)).
+  { unfold app_context. rw skipn_app.
+    assert (hnlen : S (nfields - S k) <= #|subst_instance u fields|).
+    { rw subst_instance_length. pose proof (nth_error_Some_length hfield). lia. }
+    rw (proj2 (Nat.sub_0_le _ _) hnlen). cbn [skipn].
+    change (skipn (S (nfields - S k)) (map (subst_instance u) fields) ++ Γ =
+      map (subst_instance u) (skipn (nfields - k) fields) ++ Γ).
+    rw -map_skipn. f_equal. f_equal. f_equal. lia. }
+  rw hsuffix in hj.
+  pose proof (typing_subst_congr_list (typing_wf_local hc) ih (unlift_TypUniv hj)) as cty.
+  cbn [subst] in cty.
+  assert (hdp : declared_projection Σ (mkProjection ind md.(ind_npars) k) md id cd pd)
+    by exact (conj hd (conj hpd eq_refl)).
+  assert (hsort : typing Σ Γ (subst0 (c :: List.rev pars) pd.(proj_type)@[u])
+    (tSort (subst_instance_sort u pd.(proj_sort))))
+    by exact (declared_projection_sorting hdp hc hlen hip).
+  rw -(hinst u hu) -(hinst' u hu) in cty.
+  pose proof cty as cty'.
+  assert (hright : typing Σ Γ
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) c')
+    (subst0 (c :: List.rev pars) pd.(proj_type)@[u])).
+  { eapply type_Cumul; [exact (declared_projection_typing hdp hc' hlen hip)|exact hsort|].
+    now apply cumul_Sym. }
+  assert (hnode : cumulSpec0 typing Σ Γ Conv
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) c)
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) c')
+    (subst0 (c :: List.rev pars) pd.(proj_type)@[u])).
+  { eapply cumul_cofix_proj;
+      [exact (declared_projection_typing hdp hc hlen hip)|exact hright|exact eu]. }
+  exact hnode.
+Qed.
+
 Lemma cofix_projection_prefix_comparison k : k <= nfields ->
   conv_subslet (Σ := Σ) Γ (rprojs c k ++ List.rev pars)
     (rprojs c' k ++ List.rev pars)
@@ -1147,7 +1253,7 @@ Proof.
       (tSort (subst_instance_sort u pd.(proj_sort))))
       by exact (declared_projection_sorting hdp hc hlen hip).
     rw -(hinst u hu) -(hinst' u hu) in cty.
-    pose proof (conversion_retype wfΣ cty hsort) as cty'.
+    pose proof cty as cty'.
     assert (hright : typing Σ Γ
       (tProj (mkProjection ind md.(ind_npars) k) u pars
         (subst_instance_sort u pd.(proj_sort)) c')
@@ -1184,15 +1290,13 @@ Proof.
   pose proof (unfold_cofix_apps_typing hc eu) as hc'.
   destruct (on_declared_projection hd) as [[_ _] [[[_ hps] hbound] _]].
   pose proof (cofix_projection_prefix_comparison (wfΣ := wfΣ)
-    (proj1 hd) hps cu hc hlen hi eu (S p.(proj_arg)) ltac:(lia)) as hprefix.
-  cbn [record_projections] in hprefix.
-  rw nth_error_map (proj1 (proj2 hd)) in hprefix. cbn [option_map app] in hprefix.
+    (proj1 hd) hps cu hc hlen hi eu p.(proj_arg) ltac:(lia)) as hprefix.
+  pose proof (cofix_projection_node_comparison (wfΣ := wfΣ)
+    (proj1 hd) hps cu hc hlen hi eu p.(proj_arg) pd ltac:(lia)
+    (proj1 (proj2 hd)) hprefix) as hnode'.
   assert (ep : mkProjection p.(proj_ind) md.(ind_npars) p.(proj_arg) = p).
   { rw (proj2 (proj2 hd)). destruct p; reflexivity. }
-  rw ep in hprefix.
-  destruct (conv_subslet_head_comparison hprefix) as [U hnode].
-  pose proof (declared_projection_typing hd hc hlen hi) as hl.
-  pose proof (conversion_retype wfΣ hnode hl) as hnode'.
+  rw ep in hnode'.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hnode').2 as hright_left.
   pose proof (declared_projection_typing hd hc' hlen hi) as hright_right.
   pose proof (declared_projection_sorting hd hc' hlen hi) as hsort_right.
@@ -1201,9 +1305,13 @@ Proof.
   { eapply type_Cumul; [exact hsort_right| |].
     - apply type_Sort; [exact (typing_wf_local hc)|exact (typing_wf_sort wfΣ hs)].
     - apply cumul_Sort; [exact (typing_wf_local hc)
-      |exact (typing_wf_sort wfΣ hsort_right)|exact (typing_wf_sort wfΣ hs)|exact hcompat]. }
-  pose proof (typing_types_comparison wfΣ hright_right hright_left hsort_right') as ctype.
-  apply hr. eapply type_Cumul; [|exact hs|exact ctype].
+      |exact (typing_wf_sort wfΣ hsort_right)|exact (typing_wf_sort wfΣ hs)
+      |now apply compare_sort_subrel]. }
+  (* the unfolded node's own type reaches the assigned one along a chain *)
+  destruct (typing_head_chain hright_left) as [H [hH ch]].
+  rw (head_type_unique wfΣ hH (head_Proj _ _ _ _ _ _ _ _ _ _ _ hd)) in ch.
+  apply hr.
+  refine (typing_along_cumul_path Γ _ _ _ (ch; chain_target_sortings_of wfΣ ch) _).
   eapply type_Proj; eassumption.
 Qed.
 
@@ -1314,107 +1422,129 @@ Proof.
 Qed.
 
 
-(** Peel one product off an arity, with [Property1].  A let is removed by zeta
-    first, which is why the chain's LENGTH is the measure: the zeta step keeps
-    the chain's shape and drops one binder. *)
+(** Peel one product off an arity lying below a product, with [Property1].
+    A let is removed by zeta first, which is why the chain's LENGTH is the
+    measure: the zeta step keeps the chain's shape and drops one binder.  The
+    arity's codomain is moved into the product's context. *)
 Lemma arity_concl_prod_peel {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} n :
-  forall Γ A' na sA sB A B r r' S,
+  forall Γ A' na sA sB A B r S,
   arity_concl kn n A' ->
   typing Σ Γ A' (tSort r) ->
-  typing Σ Γ (tProd na sA sB A B) (tSort r') ->
-  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) A' (tSort S) ->
-  ∑ m B'', arity_concl kn m B''
-    × cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B'' (tSort sB)
-    × typing Σ (Γ ,, vass na sA A) B'' (tSort sB).
+  cumulSpec0 typing Σ Γ Cumul A' (tProd na sA sB A B) (tSort S) ->
+  ∑ m B'' s'', arity_concl kn m B''
+    × cumulSpec0 typing Σ (Γ ,, vass na sA A) Cumul B'' B (tSort s'')
+    × typing Σ (Γ ,, vass na sA A) B'' (tSort s'').
 Proof.
-  induction n as [|n ih]; intros Γ A' na sA sB A B r r' S ha hA hP hc; depelim ha.
-  - exfalso. eapply (property1_prod_not_ind hInj); eassumption.
-  - exfalso. eapply (property1_prod_not_ind hInj); eassumption.
-  - (* the chain's next binder is a product: this is product injectivity *)
-    match goal with hd : arity_concl _ _ ?B0 |- _ =>
-      destruct (property1_product_injective hInj Γ na _ sA _ sB _ A _ B B0
-        r' r S hP hA hc) as [en [ca [wa [cb [wb [cA cB]]]]]];
-      exists n, B0 end.
-    split; [eassumption|]. split; [exact cB|].
-    exact (cumul_typing wfΣ _ _ _ _ _ cB).2.
-  - (* a let in the chain: zeta it away and recurse at the shorter chain *)
+  induction n as [|n ih]; intros Γ A' na sA sB A B r S ha hA hc;
+    pose proof (cumul_typing wfΣ _ _ _ _ _ hc) as [hA0 hP]; depelim ha.
+  1-2: exfalso; eapply (property1_ind_not_prod hInj); eassumption.
+  - (* the arity's next binder is a product: this is product injectivity *)
+    destruct (property1_product_left hInj Γ Cumul _ _ _ _ _ _ r S S
+      (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _)
+      (TypingCertificates.dn_whnf_prod _ _ _ _ _ _ _) hA hP hc)
+      as [na1 [sA1 [sB1 [A1 [B1 [e [ena [csA [wsA [csB [wsB
+        [[hA'ty [hAty hAc]] [hB'ty [hBty hBc]]]]]]]]]]]]]].
+    noconf e.
+    destruct (inversion_tProd (wfΣ := wfΣ) hA) as (hj' & _).
+    pose proof (wsA' := wf_sort_of_lift_typing (wfΣ := wfΣ) hj').
+    pose proof (wfΓ := typing_wf_local hA).
+    pose proof (wfn := typing_wf_local (inversion_Prod_codom hP)).
+    match goal with h : arity_concl _ _ ?B0 |- _ => exists n, B0 end.
+    match goal with |- ∑ _, _ × cumulSpec0 _ _ _ _ ?B0 _ _ × _ =>
+      match type of hB'ty with typing _ _ B0 (tSort ?s0) => exists s0 end end.
     match goal with
-    | hd : arity_concl _ _ _, hl : typing _ _ (tLetIn _ _ ?b _ _ _) _ |- _ =>
-      pose proof (arity_concl_subst hd [b] 0) as hsub0
+    | |- _ × cumulSpec0 _ _ (_ ,, vass ?nb ?sb ?ab) _ _ _ _ × _ =>
+      match type of hA'ty with typing _ _ ?a0 (tSort ?s0) =>
+      match type of hB'ty with typing _ (_ ,, vass ?n0 _ _) _ _ =>
+      assert (cc : conv_ctx Σ (Γ ,, vass nb sb ab) (Γ ,, vass n0 s0 a0))
+      end end end.
+    { constructor; [exact (cumul_ctx_pb_refl wfΓ)|].
+      eapply all_decls_alpha_vass; [now symmetry|exact (compare_sort_Conv_sym csA)|].
+      split.
+      - apply cumul_Sym.
+        eapply cumul_sort_move; [exact wsA'|exact wsA|exact csA|exact wfΓ|exact hAc].
+      - eapply typing_sort_move; [exact wsA'|exact wsA|exact csA|exact wfΓ|exact hA'ty]. }
+    split; [eassumption|]. split.
+    + exact (context_conversion_cumulSpec0 cc wfn hBc).
+    + exact (context_conversion_typing cc wfn hB'ty).
+  - (* a let in the arity: zeta it away and recurse at the shorter one *)
+    match goal with
+    | hd : arity_concl _ _ _ |- _ =>
+      match type of hA with typing _ _ (tLetIn _ _ ?b _ _ _) _ =>
+      pose proof (arity_concl_subst hd [b] 0) as hsub0 end
     end.
-    pose proof (let_step_comparison_sound wfΣ hA) as czeta.
-    pose proof (conversion_retype wfΣ czeta
-      (cumul_typing wfΣ _ _ _ _ _ hc).2) as czeta'.
+    pose proof (let_step_comparison_sound wfΣ hA0) as czeta.
     eapply ih;
-      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta').2|exact hP|].
+      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta).2|].
     eapply cumul_Trans;
-      [exact (wf_local_closed_context (typing_wf_local hA))|exact hc|exact czeta'].
+      [exact (wf_local_closed_context (typing_wf_local hA))
+      |apply cumul_of_conv; apply cumul_Sym; exact czeta|exact hc].
 Qed.
 
-(** The end of the walk: an arity convertible to an applied inductive is an
-    application of that inductive's own block. *)
+(** The end of the walk: an arity below an applied inductive concludes in
+    that inductive's own block. *)
 Lemma arity_concl_ind_head {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} n :
-  forall Γ A' j u l r r' S,
+  forall Γ A' j u l r S,
   arity_concl kn n A' ->
   typing Σ Γ A' (tSort r) ->
-  typing Σ Γ (tInd j u l) (tSort r') ->
-  cumulSpec0 typing Σ Γ Conv (tInd j u l) A' (tSort S) ->
+  cumulSpec0 typing Σ Γ Cumul A' (tInd j u l) (tSort S) ->
   j.(inductive_mind) = kn.
 Proof.
-  induction n as [|n ih]; intros Γ A' j u l r r' S ha hA hI hc; depelim ha.
-  - rw (property1_ind_same hInj Γ j _ u _ l _ r' r S hI hA hc). eassumption.
-  - rw (property1_ind_same hInj Γ j _ u _ l _ r' r S hI hA hc). eassumption.
-  - exfalso. eapply (property1_ind_not_prod hInj); eassumption.
+  induction n as [|n ih]; intros Γ A' j u l r S ha hA hc;
+    pose proof (cumul_typing wfΣ _ _ _ _ _ hc) as [hA0 hI]; depelim ha.
+  1-2: rw -(property1_ind_same hInj Γ _ j _ u _ l r S S hA hI hc); eassumption.
+  - exfalso. eapply (property1_prod_not_ind hInj); eassumption.
   - match goal with
-    | hd : arity_concl _ _ _, hl : typing _ _ (tLetIn _ _ ?b _ _ _) _ |- _ =>
-      pose proof (arity_concl_subst hd [b] 0) as hsub0
+    | hd : arity_concl _ _ _ |- _ =>
+      match type of hA with typing _ _ (tLetIn _ _ ?b _ _ _) _ =>
+      pose proof (arity_concl_subst hd [b] 0) as hsub0 end
     end.
-    pose proof (let_step_comparison_sound wfΣ hA) as czeta.
-    pose proof (conversion_retype wfΣ czeta
-      (cumul_typing wfΣ _ _ _ _ _ hc).2) as czeta'.
+    pose proof (let_step_comparison_sound wfΣ hA0) as czeta.
     eapply ih;
-      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta').2|exact hI|].
+      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta).2|].
     eapply cumul_Trans;
-      [exact (wf_local_closed_context (typing_wf_local hA))|exact hc|exact czeta'].
+      [exact (wf_local_closed_context (typing_wf_local hA))
+      |apply cumul_of_conv; apply cumul_Sym; exact czeta|exact hc].
 Qed.
 
 (** The walk itself: each argument of the spine consumes one binder of the
-    arity, and the arity travels under the argument by substitution. *)
+    arity, and the arity travels under the argument by substitution.  The
+    invariant is a chain from the arity to the head's own type. *)
 Lemma mkApps_arity_concl {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} args :
-  forall Γ f T A' n r,
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {kn} args :
+  forall Γ f T A' H n r,
   typing Σ Γ (mkApps f args) T ->
-  typing Σ Γ f A' -> typing Σ Γ A' (tSort r) -> arity_concl kn n A' ->
-  ∑ m B' rB, arity_concl kn m B' × typing Σ Γ B' (tSort rB)
-    × cumulSpec0 typing Σ Γ Conv T B' (tSort rB).
+  head_type Σ Γ f H -> typing Σ Γ f H ->
+  typing Σ Γ A' (tSort r) -> arity_concl kn n A' -> Chain Σ Γ A' H ->
+  ∑ m B' rB S, arity_concl kn m B' × typing Σ Γ B' (tSort rB)
+    × cumulSpec0 typing Σ Γ Cumul B' T (tSort S).
 Proof.
-  induction args as [|a args ih]; intros Γ f T A' n r ht hf hA ha; cbn in ht.
-  - pose proof (annotated_typing_boundary ht) as [rT hT].
-    pose proof (typing_types_comparison wfΣ ht hf hT) as c.
-    exists n, A', rT. split; [exact ha|].
-    split; [exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
+  induction args as [|a args ih]; intros Γ f T A' H n r ht hH hf hA ha ch; cbn in ht.
+  - destruct (typing_head_chain ht) as [H1 [hH1 ch1]].
+    rw (head_type_unique wfΣ hH1 hH) in ch1.
+    destruct (chain_collapse wfΣ hSorts (chain_trans ch ch1) hA) as [S [_ c]].
+    exists n, A', r, S. split; [exact ha|]. split; [exact hA|exact c].
   - destruct (annotated_mkApps_head ht) as [U hU].
     destruct (inversion_App_parts hU) as [hj [hB [hf' ha']]].
-    pose proof (annotated_typing_boundary hf') as [rP hP].
-    pose proof (typing_types_comparison wfΣ hf' hf hP) as cPA.
-    destruct (arity_concl_prod_peel wfΣ hInj n Γ A' _ _ _ _ _ r rP rP
-      ha hA hP cPA) as [m [B'' [hm [cB hB'']]]].
+    destruct (typing_head_chain hf') as [H1 [hH1 ch1]].
+    rw (head_type_unique wfΣ hH1 hH) in ch1.
+    destruct (chain_collapse wfΣ hSorts (chain_trans ch ch1) hA) as [S [_ c]].
+    destruct (arity_concl_prod_peel wfΣ hInj n Γ A' _ _ _ _ _ r S ha hA c)
+      as [m [B'' [s'' [hm [cB hB'']]]]].
     assert (hsl : subslet Σ Γ [a.(aa_arg)]
       [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)]).
     { constructor; [constructor|]. rw subst_empty. exact ha'. }
-    pose proof (conv_subslet_subst_conv
-      (Ξ := [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)])
-      (typing_wf_local hf) (typing_wf_local hB) hsl cB) as cBs.
-    cbn in cBs.
+    pose proof (substitution_cumulSpec0 (wfΣ := wfΣ) (Δ := []) hsl
+      (typing_wf_local hB'') cB) as cBs.
+    cbn [subst_context fold_context_k List.rev mapi_rec length app_context app subst] in cBs.
     assert (hnew : typing Σ Γ (mkApp a f) (a.(aa_cod){0 := a.(aa_arg)}))
       by (eapply type_App; eassumption).
-    assert (hnew' : typing Σ Γ (mkApp a f) (subst0 [a.(aa_arg)] B'')).
-    { eapply type_Cumul;
-        [exact hnew|exact (cumul_typing wfΣ _ _ _ _ _ cBs).2|exact cBs]. }
-    exact (ih Γ (mkApp a f) T (subst0 [a.(aa_arg)] B'') m a.(aa_scod) ht hnew'
-      (cumul_typing wfΣ _ _ _ _ _ cBs).2 (arity_concl_subst hm [a.(aa_arg)] 0)).
+    exact (ih Γ (mkApp a f) T (subst0 [a.(aa_arg)] B'')
+      (a.(aa_cod){0 := a.(aa_arg)}) m s'' ht (head_App _ _ _ _ _ _ _ _ _) hnew
+      (cumul_typing wfΣ _ _ _ _ _ cBs).1 (arity_concl_subst hm [a.(aa_arg)] 0)
+      (chain_cons (s''; cBs) (chain_nil _ _ _))).
 Qed.
 
 Lemma inversion_CoFix_decl {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
@@ -1429,7 +1559,7 @@ Qed.
     demands a scrutinee family that is not CoFinite, the cofixpoint's declared
     arity concludes in one that is, and the walk above identifies the two. *)
 Theorem cofix_case_scrutinee_absurd {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ ci p mfix idx args brs T} :
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ ci p mfix idx args brs T} :
   typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T -> False.
 Proof.
   intro ht.
@@ -1443,11 +1573,11 @@ Proof.
   pose proof (annotated_typing_boundary hA0) as [rD hD].
   destruct (wf_cofixpoint_arity hwf edecl)
     as [kn [n [mib [harity [elook efin]]]]].
-  destruct (mkApps_arity_concl wfΣ hInj args Γ (tCoFix mfix idx) _
-    decl.(dtype) n rD hc hA0 hD harity) as [m [B' [rB [hm [hB' cTB]]]]].
-  pose proof (annotated_typing_boundary hc) as [rI hI].
+  destruct (mkApps_arity_concl wfΣ hInj hSorts args Γ (tCoFix mfix idx) _
+    decl.(dtype) decl.(dtype) n rD hc (head_CoFix Σ Γ mfix idx decl edecl) hA0 hD
+    harity (chain_nil _ _ _)) as [m [B' [rB [S [hm [hB' cTB]]]]]].
   pose proof (arity_concl_ind_head wfΣ hInj m Γ B' ci.(ci_ind) p.(puinst)
-    (p.(pparams) ++ p.(pindices)) rB rI rB hm hB' hI cTB) as emind.
+    (p.(pparams) ++ p.(pindices)) rB S hm hB' cTB) as emind.
   assert (enc : isCoFinite md.(ind_finite) = false) by (destruct hs; assumption).
   pose proof (proj1 hd) as hmd.
   unshelve eapply declared_minductive_to_gen in hmd; tea.
@@ -1644,7 +1774,7 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
       comp_residuals h3 × comp_residuals h4
   | dn_neutral_const _ _ _ _ _ _ _ _ h3 h4 =>
       comp_residuals h3 × comp_residuals h4
-  | dn_neutral_app _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ h6 h7 h8 h9 _ h11 h12 =>
+  | dn_neutral_app _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ h6 h7 h8 h9 _ h11 h12 =>
       comp_residuals h1 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h11 × comp_residuals h12
   | dn_neutral_proj _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 _ h8 h9 _ h11 _ _ h14 =>
       comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h8 × comp_residuals h9 × comp_residuals h11 × comp_residuals h14
@@ -1658,8 +1788,8 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
       comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7
   | dn_neutral_red _ _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
   | dn_spine_nil _ _ _ => unit
-  | dn_spine_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 _ h7 h8 h9 h10 h11 =>
-      comp_residuals h2 × comp_residuals h4 × comp_residuals h5 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h10 × comp_residuals h11
+  | dn_spine_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 h6 h7 h8 _ h10 h11 h12 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h10 × comp_residuals h11 × comp_residuals h12
   | dn_args_nil _ => unit
   | dn_args_ass _ _ _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
       comp_residuals h2 × comp_residuals h3 × comp_residuals h4
@@ -1698,18 +1828,18 @@ Definition reduction_comparison_sound {cf : checker_flags} {gc : GuardChecker} �
   end.
 
 Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     j (h : normal_derivation Σ j) :
   elementary_reduction h -> reduction_comparison_sound Σ j.
 Proof.
   induction h; cbn [elementary_reduction reduction_comparison_sound] in *;
     try solve [intros _; exact tt].
-  - intros _ Ty ht. exact (beta_step_comparison_injective wfΣ hInj ht).
+  - intros _ Ty ht. exact (beta_step_comparison_injective wfΣ hInj hSorts ht).
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
   - intros _ Ty ht. eapply constant_step_comparison_sound; eassumption.
   - intros _ Ty ht.
-    eapply (iota_step_comparison_injective wfΣ hInj); eassumption.
+    eapply (iota_step_comparison_injective wfΣ hInj hSorts); eassumption.
   - intros hguard Ty ht.
     eapply (irrelevant_iota_step_comparison_sound wfΣ);
       [eapply normal_case_guard_fields; eassumption|exact (hguard Ty ht)|exact ht].
@@ -1718,7 +1848,7 @@ Proof.
       eapply cumul_cofix_proj;
         [exact ht|exact (cofix_projection_reduct_typing wfΣ ht eu)|exact eu]
     end.
-  - intros hre Ty ht. eapply (proj_step_comparison_injective wfΣ hInj);
+  - intros hre Ty ht. eapply (proj_step_comparison_injective wfΣ hInj hSorts);
       [eassumption|eassumption|exact ht|exact (hre Ty ht)].
   - intros _ Ty ht. eapply fix_step_comparison_sound; eassumption.
   - intros he Ty ht. apply (mkApps_argument_comparison_sound wfΣ ht).
@@ -1758,13 +1888,13 @@ Proof.
 Qed.
 
 Theorem elementary_whred_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t u T}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ t u T}
     (hr : whred Σ Γ t u) :
   elementary_reduction hr -> typing Σ Γ t T ->
   typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros he ht.
-  pose proof (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht) as hc.
+  pose proof (normal_derivation_elementary_reduction_sound wfΣ hInj hSorts _ hr he T ht) as hc.
   exact ((cumul_typing wfΣ _ _ _ _ _ hc).2, hc).
 Qed.
 
@@ -1811,7 +1941,7 @@ Definition ProjectedFieldRetyping {cf : checker_flags} {gc : GuardChecker}
     field sits past the parameters, so the field is the SAME term on both
     sides. *)
 Theorem projected_field_retyping {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) : ProjectedFieldRetyping Σ.
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) : ProjectedFieldRetyping Σ.
 Proof.
   intros Γ p u pars s args u' arg e eu T ht.
   destruct (annotated_projection_inversion ht)
@@ -1829,29 +1959,38 @@ Proof.
   rw eA in hA. rw eA in ch.
   pose proof (annotated_typing_boundary hA) as [rA hAs].
   pose proof (annotated_typing_boundary hc) as [rI hI].
-  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
-  (* [Property1] compares the two argument lists along the declared telescope *)
+  destruct (ind_chain_conv wfΣ hInj hSorts ch hAs hI) as [sc ccmp].
+  (* [Property1] compares the two parameter lists along the declared telescope *)
   destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u
-    (List.firstn n args) pars rA rI rA hAs hI ccmp)
+    (List.firstn n args) pars rA rI sc hAs hI ccmp)
     as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
-  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha.
-  pose proof (All2_app _ _ _ _ _ _ _ ha
-    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
-  rw firstn_skipn in ha'.
-  pose proof (cumul_ctx_inst_of_All2 (constructor_telescope_typing wfΣ hdc hc)
-    ha') as hcw.
+  assert (md1 = md /\ id1 = id) as [-> ->].
+  { pose proof hd1 as hg'. pose proof (proj1 hdc) as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  rw /ind_telescope (record_ind_indices_nil wfΣ hd) in cw.
+  change (ind_params md ,,, []) with (ind_params md) in cw.
+  (* the walk extends over the constructor's own arguments by reflexivity *)
+  pose proof (constructor_telescope_typing wfΣ hdc hc) as hct.
+  rw -(firstn_skipn n args) /cstr_telescope /app_context List.rev_app_distr in hct.
+  pose proof (cumul_ctx_inst_app_refl
+    (R' := fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+    (fun _ _ _ h => h) (fun t A h => cumul_Refl typing Σ Γ Conv t A h)
+    _ _ _ _ _ cw hct) as hcw.
+  rw firstn_skipn -List.rev_app_distr in hcw.
   assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct p.(proj_ind) 0 u' args)
       (tConstruct p.(proj_ind) 0 u (pars ++ List.skipn n args))
-      (tInd p.(proj_ind) u pars)).
-  { eapply conversion_retype; [exact wfΣ| |exact hc].
-    eapply cumul_Construct;
+      (cstr_node_type p.(proj_ind) md cd u' args)).
+  { eapply cumul_Construct;
       [exact (typing_wf_local hc)|exact hdc|exact cu'|exact cu| |exact hcw].
     apply (normal_instance_eqb_spec Σ). exact (normal_form_eqb_sym Σ _ _ eu). }
-  (* the aligned redex, at the same type as the original *)
   pose proof (projection_scrutinee_comparison_sound wfΣ ht
-    (fun B hB => conversion_retype wfΣ hal hB)) as hscr.
+    (fun B hB => conv_retarget_head (wfΣ := wfΣ)
+      (head_Construct Σ Γ p.(proj_ind) 0 u' args md id cd hdc) hB hal)) as hscr.
   pose proof (htA := (cumul_typing wfΣ _ _ _ _ _ hscr).2).
-  pose proof (hcA := (cumul_typing wfΣ _ _ _ _ _ hal).2).
+  pose proof (hcA := (cumul_typing wfΣ _ _ _ _ _ (conv_retarget_head (wfΣ := wfΣ)
+    (head_Construct Σ Γ p.(proj_ind) 0 u' args md id cd hdc) hc hal)).2).
   destruct (annotated_projection_inversion htA)
     as [md2 [id2 [cd2 [pd2 [hd2 [_ [_ [_ [_ [_ [_ hr2]]]]]]]]]]].
   destruct (annotated_projection_unique hd2 hd) as [-> [-> [-> ->]]].
@@ -1883,15 +2022,15 @@ Qed.
 Lemma normal_derivation_elementary {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : Property1 Σ)
     (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hHeads : DeclarativeNeutralInjectivity Σ)
+    (hHeads : DeclarativeNeutralInjectivity Σ) (hSorts : SortClassAgreement Σ)
     {j} (h : normal_derivation Σ j) : elementary_reduction h.
 Proof.
-  pose proof (quot_reduct_retyping wfΣ hInj hHeads) as hQuot.
+  pose proof (quot_reduct_retyping wfΣ hInj hHeads hSorts) as hQuot.
   induction h; cbn [elementary_reduction]; try exact tt.
   all: try solve [intros T ht; eapply hGuard; try eassumption;
     eapply normal_case_guard_comparison; eassumption].
   all: try solve [intros T ht;
-    eapply (projected_field_retyping wfΣ hInj); eassumption].
+    eapply (projected_field_retyping wfΣ hInj hSorts); eassumption].
   all: try solve [intros T ht; eapply (fst hQuot); [| | | | | |exact ht];
     [| | | |eassumption|]; eassumption].
   all: try solve [intros T ht; eapply (snd hQuot); [| | | | | |exact ht];
@@ -1902,24 +2041,24 @@ Qed.
 
 (** Weak-head reduction is sound for conversion, with no side condition. *)
 Theorem whred_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ)
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     (hGuard : IrrelevantIotaGuardConversion Σ)
     (hHeads : DeclarativeNeutralInjectivity Σ) {Γ t u T}
     (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intro ht.
-  exact (elementary_whred_sound wfΣ hInj hr
-    (normal_derivation_elementary wfΣ hInj hGuard hHeads hr) ht).
+  exact (elementary_whred_sound wfΣ hInj hSorts hr
+    (normal_derivation_elementary wfΣ hInj hGuard hHeads hSorts hr) ht).
 Qed.
 
 Theorem comp_residuals_whred_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
-    (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t u T} (hr : whred Σ Γ t u) :
+    (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ t u T} (hr : whred Σ Γ t u) :
   comp_residuals hr -> typing Σ Γ t T ->
   typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros hres ht.
-  exact (elementary_whred_sound wfΣ hInj hr (comp_residuals_elementary hr hres) ht).
+  exact (elementary_whred_sound wfΣ hInj hSorts hr (comp_residuals_elementary hr hres) ht).
 Qed.
 
 Fixpoint normal_reduction_check {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
@@ -1945,7 +2084,7 @@ Proof.
 Qed.
 
 Lemma deep_type_atomic_trace_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t n s T a}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ t n s T a}
     (hn : deep_type Σ Γ t n s) :
   normal_reduction_check hn -> typing Σ Γ t T -> normal_atom n = Some a ->
   cumulSpec0 typing Σ Γ Conv t a T.
@@ -1962,12 +2101,12 @@ Proof.
   end.
   match goal with
   | hr : normal_derivation _ (nj_red _ _ _) |- _ =>
-    exact (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht)
+    exact (normal_derivation_elementary_reduction_sound wfΣ hInj hSorts _ hr he T ht)
   end.
 Qed.
 
 Theorem deep_type_atomic_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ A B n m s s' T a b}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ A B n m s s' T a b}
     (hn : deep_type Σ Γ A n s) (hm : deep_type Σ Γ B m s') :
   normal_reduction_check hn -> normal_reduction_check hm ->
   typing Σ Γ A T -> typing Σ Γ B T ->
@@ -1975,8 +2114,8 @@ Theorem deep_type_atomic_comparison_sound {cf : checker_flags} {gc : GuardChecke
   normal_form_eqb Σ n m = true -> cumulSpec0 typing Σ Γ Conv A B T.
 Proof.
   intros en em ht hu ea eb e.
-  pose proof (deep_type_atomic_trace_sound wfΣ hInj hn en ht ea) as hta.
-  pose proof (deep_type_atomic_trace_sound wfΣ hInj hm em hu eb) as hub.
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hSorts hn en ht ea) as hta.
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hSorts hm em hu eb) as hub.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hta).2 as ha.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hub).2 as hb.
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hta|].
@@ -1986,7 +2125,7 @@ Proof.
 Qed.
 
 Lemma deep_normal_atomic_trace_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t n A nA s T a}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ) {Γ t n A nA s T a}
     (hn : deep_normal Σ Γ t n A nA s) :
   normal_reduction_check hn -> typing Σ Γ t T -> normal_atom n = Some a ->
   cumulSpec0 typing Σ Γ Conv t a T.
@@ -2003,7 +2142,7 @@ Proof.
     end.
     match goal with
     | hr : normal_derivation _ (nj_red _ _ _) |- _ =>
-      exact (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht)
+      exact (normal_derivation_elementary_reduction_sound wfΣ hInj hSorts _ hr he T ht)
     end.
   - cbn [normal_atom]. intros _ _ ea. discriminate ea.
 Qed.
@@ -2011,7 +2150,7 @@ Qed.
 (** Atomic comparison, including the checked reductions to the atomic
     endpoints. Typing of the endpoints comes from declarative conversion. *)
 Theorem deep_normal_atomic_comparison_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
-    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) (hSorts : SortClassAgreement Σ)
     {Γ t u A B n m nA nB s s' T a b}
     (hn : deep_normal Σ Γ t n A nA s)
     (hm : deep_normal Σ Γ u m B nB s') :
@@ -2021,8 +2160,8 @@ Theorem deep_normal_atomic_comparison_sound {cf : checker_flags} {gc : GuardChec
   normal_form_eqb Σ n m = true -> cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros en em ht hu ea eb e.
-  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hn en ht ea) as hta.
-  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hm em hu eb) as hub.
+  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hSorts hn en ht ea) as hta.
+  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hSorts hm em hu eb) as hub.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hta).2 as ha.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hub).2 as hb.
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hta|].

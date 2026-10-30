@@ -216,6 +216,20 @@ Any other use needs its own ruling; everywhere else the proved routes are used
 - separately approved earlier: `chain_comparison_at_sort` /
   `typing_types_comparison` in `PCUICComputationalNormalSound.v`.
 
+**Ruling (sort-class agreement, derived).** `SortClassAgreement Σ`
+(`PCUICNormalInjectivity.v`): two sortings of one type lie in the same sort
+family. Reason: below `PCUICNormalComplete.v` nothing excludes a type sorted
+both propositionally and in a `Type` universe, because the types a cumulativity
+chain passes through need not be weak-head normal and `Property1` only speaks
+about weak-head normal ones; without it a chain between two types cannot be
+collapsed into one comparison at a common sort (`chain_collapse`). It is not
+open: `sort_class_agreement` in `PCUICNormalComplete.v` derives it from `wf`,
+`DeepNormalizationIn` and `Property1` (a head reduct of the common head type is
+a sort, and `Property1` at `Cumul` keeps the family along each chain step).
+Uses: `quot_reduct_retyping` (`hSorts`), `chain_collapse`, and through them
+`normal_derivation_elementary` and `ComputationalCertification`; it is
+discharged where the roots already assume normalization.
+
 **Ruling (type comparisons at every common type, option A).**
 `DeepTypeContextComparisonAt` now concludes, for two compared types `A` and
 `B` in the left context, `forall X, A : X -> B : X -> A ≡ B : X`, the same
@@ -234,6 +248,17 @@ soundness induction, a type certificate also exposes the comparisons of a
 product's components (`type_components_sound`), since application nodes and
 spine arguments record the components of a product reached only through the
 product's type certificate; this is internal to the proof and changes no rule.
+
+Ruling (determinism compares normal forms, not recorded sorts): certificates
+record any sort above the type's own (`normal_sort_leqb`), so the recorded sort
+is not canonical, and the sort-equality halves of `normal_derivation_determinism`,
+`deep_type_unique` and `deep_normal_unique` in `PCUICDeepNormalDeterminism.v`
+are false. They are replaced by `Sort.is_sprop s = Sort.is_sprop s'`, which still
+holds (`normal_sort_leqb` relates SProp only with SProp) and which the induction
+needs to tell the proof rule from relevant `dn_normal`. Normal-form equality is
+kept; the exported `TypeNormalUnique`/`DeepNormalUnique` already compare normal
+forms only. The application and spine-cons cases now read their recorded
+annotations from the head type's product, whose normal form determinism equates.
 
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
@@ -1712,6 +1737,7 @@ it at `8571bf412`.
 | `DeepNormalizationIn Σ` | A typed term has a certified normalization at a supplied sort of its type (unary). |
 | `Property1 Σ` | Two sorted weak head normal types related at a sort agree on their head (1.5). |
 | `DeclarativeComparisonInjectivity Σ` | Injectivity of opaque neutral heads at positive types, and of coinductive constructors (section 2). |
+| `SortClassAgreement Σ` | Derived, not open: two sortings of one type share a sort family; proved as `sort_class_agreement` from `wf`, `DeepNormalizationIn` and `Property1` (`PCUICNormalComplete.v`). |
 | `ConversionNarrowing Σ` | A conversion at one type holds at any type both endpoints have (`PCUICNormalInjectivity.v`); used at the fixed-type rules (eta, `cumul_PI`) and the two chain lemmas of `PCUICComputationalNormalSound.v` (route 2 rulings). |
 
 Normalization is assumed, not proved.

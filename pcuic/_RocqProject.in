@@ -106,6 +106,7 @@ theories/Conversion/PCUICProductSortAgreement.v
 theories/Conversion/PCUICNormalSound.v
 theories/PCUICQuotSchemaTyping.v
 theories/Conversion/PCUICQuotReductRetyping.v
+theories/Conversion/PCUICSortClassAgreement.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v

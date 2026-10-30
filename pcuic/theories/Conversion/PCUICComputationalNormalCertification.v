@@ -39,8 +39,8 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Section Certification.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  (hHeads : DeclarativeNeutralInjectivity Σ).
-Let hQuot : QuotReductRetyping Σ := quot_reduct_retyping wfΣ hInj hHeads.
+  (hHeads : DeclarativeNeutralInjectivity Σ) (hSorts : SortClassAgreement Σ).
+Let hQuot : QuotReductRetyping Σ := quot_reduct_retyping wfΣ hInj hHeads hSorts.
 
 (** Telescope entries retain their declared sorts, including local
     definitions, whose bodies may be substituted into later entries. *)
@@ -140,7 +140,7 @@ Definition certification_property (j : normalization_judgment) : Type :=
 Lemma computation_red_sound {Γ t u T} (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
-  exact (comp_residuals_whred_sound wfΣ hInj hr
+  exact (comp_residuals_whred_sound wfΣ hInj hSorts hr
     (normal_derivation_comp_residuals wfΣ hInj hHeads hr)).
 Qed.
 
@@ -307,7 +307,7 @@ Proof.
     destruct (annotated_projection_inversion ht) as [md [id [cd [pd [hd [cu [hc _]]]]]]].
     eapply C.dn_proj.
     - exact ht.
-    - exact (projected_field_retyping wfΣ hInj Γ p u pars s args u' arg e e0 T ht).
+    - exact (projected_field_retyping wfΣ hInj hSorts Γ p u pars s args u' arg e e0 T ht).
     - exact e.
     - exact hd.
     - eapply (constructor_telescope_at_compared_instance wfΣ

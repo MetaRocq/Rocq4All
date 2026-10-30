@@ -1652,6 +1652,21 @@ Qed.
     what tells the proof rule from the reduction rule: the certificate relation
     reads the two sorts off typing premises and uses unicity of typing, while
     here they are the annotations the two derivations record for the TYPE. *)
+Lemma normal_sort_leqb_is_prop s s' :
+  normal_sort_leqb Σ s s' = true -> Sort.is_sprop s = Sort.is_sprop s'.
+Proof.
+  destruct s, s'; cbn; try discriminate; reflexivity.
+Qed.
+
+(** Two sorts above a common one agree on being [SProp]. *)
+Lemma normal_sort_leqb_is_prop_common s t t' :
+  normal_sort_leqb Σ s t = true -> normal_sort_leqb Σ s t' = true ->
+  Sort.is_sprop t = Sort.is_sprop t'.
+Proof.
+  intros e e'. rw -(normal_sort_leqb_is_prop _ _ e) -(normal_sort_leqb_is_prop _ _ e').
+  reflexivity.
+Qed.
+
 Lemma normal_sort_eqb_is_prop s s' :
   normal_sort_eqb Σ s s' = true -> Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
@@ -1689,22 +1704,22 @@ Definition determinism_property (j : normalization_judgment) : Type :=
       forall t'' s', deep_red_term Σ Γ t t'' A s' -> t' = t''
   | nj_type Γ A n s =>
       forall m s', deep_type Σ Γ A m s' -> normal_form_eqb Σ n m = true
-        × normal_sort_eqb Σ s s' = true
+        × Sort.is_sprop s = Sort.is_sprop s'
   | nj_type_whnf Γ A n s =>
       forall m s', deep_type_whnf Σ Γ A m s' ->
-        normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true
+        normal_form_eqb Σ n m = true × Sort.is_sprop s = Sort.is_sprop s'
   | nj_normal Γ t n A nA s =>
       (forall m mA s', deep_normal Σ Γ t m A mA s' ->
         normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
-        × normal_sort_eqb Σ s s' = true)
+        × Sort.is_sprop s = Sort.is_sprop s')
       × (forall mA s', deep_type Σ Γ A mA s' ->
-          normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true)
+          normal_form_eqb Σ nA mA = true × Sort.is_sprop s = Sort.is_sprop s')
   | nj_normal_whnf Γ t n A nA s =>
       (forall m mA s', deep_normal_whnf Σ Γ t m A mA s' ->
         normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
-        × normal_sort_eqb Σ s s' = true)
+        × Sort.is_sprop s = Sort.is_sprop s')
       × (forall mA s', deep_type_whnf Σ Γ A mA s' ->
-          normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true)
+          normal_form_eqb Σ nA mA = true × Sort.is_sprop s = Sort.is_sprop s')
   | nj_neutral Γ t n A _ =>
       forall m B s', deep_neutral Σ Γ t m B s' ->
         normal_form_eqb Σ n m = true × whred_joinable Γ A B
@@ -1899,8 +1914,7 @@ Proof.
       eapply IHh2; eassumption. }
   1:{ intros m s' hm. depelim hm.
       - split; [apply normal_form_eqb_refl|].
-        eapply normal_sort_eqb_trans;
-          [eassumption|apply normal_sort_eqb_sym; eassumption].
+        eapply normal_sort_leqb_is_prop_common; eassumption.
       - exfalso.
         match goal with
         | H : normal_derivation Σ (nj_neutral _ (tSort _) _ _ _) |- _ =>
@@ -1914,8 +1928,7 @@ Proof.
         + cbn [normal_form_eqb].
           rw !eqb_refl !normal_sort_eqb_refl ea eb.
           reflexivity.
-        + eapply normal_sort_eqb_trans;
-            [eassumption|apply normal_sort_eqb_sym; eassumption].
+        + eapply normal_sort_leqb_is_prop_common; eassumption.
       - exfalso.
         match goal with
         | H : normal_derivation Σ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
@@ -1930,8 +1943,7 @@ Proof.
         + cbn [normal_form_eqb].
           rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
           exact (IHh _ hm).
-        + eapply normal_sort_eqb_trans;
-            [eassumption|apply normal_sort_eqb_sym; eassumption].
+        + eapply normal_sort_leqb_is_prop_common; eassumption.
       - exfalso.
         match goal with
         | H : normal_derivation Σ (nj_whne _ (tInd _ _ _)) |- _ =>
@@ -1944,13 +1956,12 @@ Proof.
       destruct (IHh2 _ _ _ hm2) as [en ej].
       pose proof (whred_joinable_tSort ej) as es.
       subst s'0. split; [exact en|].
-      eapply normal_sort_eqb_trans;
-        [eassumption|apply normal_sort_eqb_sym; eassumption]. }
+      eapply normal_sort_leqb_is_prop_common; eassumption. }
   1:{ (* the type's own normalization is what tells the proof rule from this
          one: the certificate relation reads it off a typing premise, here it
          is the sort the two derivations record for the TYPE *)
       assert (hsnd : forall mA s', deep_type Σ Γ A mA s' ->
-        normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true).
+        normal_form_eqb Σ nA mA = true × Sort.is_sprop s = Sort.is_sprop s').
       { intros mA s' hm. depelim hm.
         assert (A' = A'0) as ea by (eapply IHh1; eassumption).
         subst A'0. exact (snd IHh3 _ _ hm2). }
@@ -1962,7 +1973,7 @@ Proof.
         subst t'0.
         exact (fst IHh3 _ _ _ hm3).
       - exfalso.
-        pose proof (normal_sort_eqb_is_prop _ _ (snd (hsnd _ _ hm))) as eip.
+        pose proof (snd (hsnd _ _ hm)) as eip.
         cbn in eip. congruence. }
   1:{ split.
       - intros m mA s' hm. depelim hm.
@@ -1970,11 +1981,11 @@ Proof.
           pose proof (normal_derivation_normal_whnf_type hm3) as htw.
           cbn [normal_whnf_type_property] in htw.
           pose proof (IHh _ _ (dn_type_red Σ Γ A _ mA s' hm1 htw)) as ep.
-          pose proof (normal_sort_eqb_is_prop _ _ (snd ep)) as eip.
+          pose proof (snd ep) as eip.
           cbn in eip. congruence.
         + destruct (IHh _ _ hm) as [en es].
           cbn [normal_form_eqb].
-          split; [exact en|split; [exact en|apply normal_sort_eqb_refl]].
+          split; [exact en|split; [exact en|reflexivity]].
       - intros mA s' hm. exact (IHh _ _ hm). }
   1:{ split; [|exact IHh].
       intros m mA s' hm. depelim hm.
@@ -2020,8 +2031,7 @@ Proof.
             -- cbn [normal_form_eqb].
                rw !eqb_refl !normal_sort_eqb_refl ea eb.
                reflexivity.
-            -- eapply normal_sort_eqb_trans;
-                 [eassumption|apply normal_sort_eqb_sym; eassumption].
+            -- eapply normal_sort_leqb_is_prop_common; eassumption.
         + exfalso. exact y.
       - (* here the other derivation is the PRODUCT's own normalization, whose
            premises are not shifted *)
@@ -2032,8 +2042,7 @@ Proof.
           * cbn [normal_form_eqb].
             rw !eqb_refl !normal_sort_eqb_refl ea eb.
             reflexivity.
-          * eapply normal_sort_eqb_trans;
-              [eassumption|apply normal_sort_eqb_sym; eassumption].
+          * eapply normal_sort_leqb_is_prop_common; eassumption.
         + exfalso.
           pose proof (neutral_not_value_former _ _ _ _ _ hm2)
             as hv. discriminate hv. }
@@ -2190,22 +2199,44 @@ Proof.
       remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
         as j' eqn:ej' in hm.
       revert m B0 s' ej'.
-      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
-      - (* the computational rule also normalizes the HEAD's type, so each of
-           the other derivation's premises is one further along *)
-        destruct (IHh2 _ _ _ hm2) as [ef [C [r1 r2]]].
-        destruct (IHh4 _ _ hm4) as [ea _].
-        destruct (IHh5 _ _ hm5) as [eb _].
-        destruct (fst IHh6 _ _ _ hm6) as [earg _].
-        (* both heads' types are products, which do not reduce, so the two
-           products, hence the two result types, are the same term *)
-        pose proof (red_from_value_former Γ (tProd na' sA' sB' A' B') C eq_refl r1) as same1.
-        pose proof (red_from_value_former Γ (tProd na'0 sA'0 sB'0 A'0 B'0) C eq_refl r2) as same2.
-        rw same1 in same2. noconf same2.
+      induction hm; intros mm BB ss ej'; noconf ej'.
+      - (* both heads' types are products, which do not reduce, so the two
+           head types, hence the two result types, are the same term; the
+           annotations of the normal form come from the head type's normal
+           form *)
+        lazymatch goal with
+        | |- normal_form_eqb _ _ (nfApp _ _ _ ?nf' _ _ _) = true × _ =>
+          lazymatch goal with
+          | Hf : normal_derivation _ (nj_neutral Γ f nf' _ _) |- _ =>
+          lazymatch goal with
+          | IHf : forall m B s', deep_neutral _ Γ f m B s' -> _ |- _ =>
+              destruct (IHf _ _ _ Hf) as [ef [C [rr1 rr2]]]
+          end end
+        end.
+        eapply red_from_value_former in rr1; [|reflexivity].
+        eapply red_from_value_former in rr2; [|reflexivity].
+        subst C. noconf rr2.
+        lazymatch goal with
+        | |- normal_form_eqb _ _ (nfApp ?r' ?a' ?b' _ ?x' ?y' _) = true × _ =>
+          match goal with
+          | IHp : forall m s', deep_type _ Γ ?P m s' -> _,
+            Hp : normal_derivation _ (nj_type Γ ?P (nfProd r' a' b' x' y') _) |- _ =>
+              destruct (IHp _ _ Hp) as [ep _]
+          end
+        end.
+        lazymatch goal with
+        | |- normal_form_eqb _ _ (nfApp _ _ _ _ _ _ ?g') = true × _ =>
+          match goal with
+          | IHa : (forall m mA s', deep_normal _ Γ a m A mA s' -> _) × _,
+            Ha : normal_derivation _ (nj_normal Γ a g' A _ _) |- _ =>
+              destruct (fst IHa _ _ _ Ha) as [eg _]
+          end
+        end.
         split; [|apply whred_joinable_refl].
-        cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl ef ea eb earg.
-        reflexivity.
+        cbn [normal_form_eqb] in ep |- *.
+        repeat match goal with H : andb _ _ = true |- _ =>
+          apply andb_true_iff in H as [? ?] end.
+        repeat match goal with |- andb _ _ = true => apply andb_true_iff; split end; assumption.
       - exfalso. symmetry in H. apply (f_equal head) in H.
         rw (head_tapp (mk_app_annot na sA sB A B a) f)
           head_mkApps in H.
@@ -2376,17 +2407,19 @@ Proof.
       split; [apply normal_form_eqb_refl|apply whred_joinable_refl]. }
   (* [dn_spine_cons]: the two walks consume the same annotation, since they
      consume the same list, and continue at the same product, the weak-head
-     normal form the incoming type reduces to. *)
+     normal form the incoming type reduces to; the recorded annotations are
+     that product's normal form. *)
   1:{ intros m V hm. depelim hm.
-      destruct (IHh2 _ _ hm2) as [ea _].
-      destruct (IHh3 _ _ hm3) as [eb _].
       destruct (fst IHh4 _ _ _ hm4) as [earg _].
       pose proof (IHh5 _ _ hm5) as same. noconf same.
-      destruct (IHh8 _ _ hm8) as [es ej].
+      destruct (IHh6 _ _ hm6) as [ep _].
+      destruct (IHh9 _ _ hm9) as [es ej].
       split; [|exact ej].
-      cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
-      reflexivity. }
+      cbn [normal_form_eqb] in ep |- *.
+      repeat match goal with H : andb _ _ = true |- _ =>
+        apply andb_true_iff in H as [? ?] end.
+      repeat match goal with |- andb _ _ = true =>
+        apply andb_true_iff; split end; assumption. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
   1:{ intros m hm. depelim hm.
@@ -2433,7 +2466,7 @@ Qed.
     annotation the rules compare for themselves, so nothing is assumed. *)
 Theorem deep_type_unique {Γ A n m s s'} :
   deep_type Σ Γ A n s -> deep_type Σ Γ A m s' ->
-  normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true.
+  normal_form_eqb Σ n m = true × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros h h'. exact (normal_derivation_determinism _ h _ _ h').
 Qed.
@@ -2441,7 +2474,7 @@ Qed.
 Theorem deep_normal_unique {Γ t n m A nA mA s s'} :
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ t m A mA s' ->
   normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
-    × normal_sort_eqb Σ s s' = true.
+    × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros h h'. exact ((normal_derivation_determinism _ h).1 _ _ _ h').
 Qed.
