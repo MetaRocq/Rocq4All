@@ -78,6 +78,31 @@ must be reported as an incomplete check, rather than evidence of nonpositivity.
 The compatibility value API still requires definedness for its particular
 input; it is not a total checker for arbitrary nested declarations.
 
+## Termination proof development
+
+`TemplateNestedPositivityTypedProvenance.v` locates each opened constructor in
+its original, strictly smaller declaration prefix. After parameter substitution,
+names absent from both that prefix and the actual parameters remain absent from
+the opened field. This does not bound containers exposed by later computation
+of the actual parameters.
+
+`TemplateNestedPositivityParameterComputability.v` proves beta-expansion
+closure for the production argument and constructor inspection relations. Its
+parameter candidates support dependent functions and finite application spines;
+an opaque candidate imposes no reduction requirement on proof bodies.
+`TemplateNestedPositivityParameterSubstitution.v` proves variable, lambda and
+application substitution rules for annotated PCUIC terms and specializes the
+lambda rule to constructor inspection. The lambda rule still requires the
+substituted body to satisfy its candidate for every admissible argument.
+
+These are components of a computability proof, not a completed interpretation
+of PCUIC typing. In particular, type interpretation, its compatibility with
+conversion and context extension, and the remaining computation and
+container-opening cases are outstanding. No theorem yet derives candidate
+membership for every checked constructor from `direct_kernel_assumptions`.
+`nested_typed_checked_block_opening_domain` therefore retains its explicit
+`nested_typed_block_openings_accessible` premise.
+
 ## Regression checks
 
 `PCUICAbstractPositivityTests.v` checks that an explicitly rejecting criterion
