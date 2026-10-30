@@ -88,20 +88,23 @@ Definition show_name (n : lean_name) : string :=
 Definition hex_digit (n : nat) : Byte.byte :=
   match Byte.of_nat (if Nat.ltb n 10 then n + 48 else n + 87) with Some b => b | None => "0"%byte end.
 
+(** The bytes are compared as bytes ([ByteCompare.eqb], [Byte.to_N]), as
+    [ExportJson.escape_byte] does, not as unary [nat]s; only the rare
+    [\u00XX] escape computes its digits on [nat]. *)
 Fixpoint yojson_escape (s : string) : string :=
   match s with
   | String.EmptyString => String.EmptyString
   | String.String b s =>
     let rest := yojson_escape s in
-    let n := Byte.to_nat b in
-    if Nat.eqb n 34 then "\""" ^ rest
-    else if Nat.eqb n 92 then "\\" ^ rest
-    else if Nat.eqb n 8 then "\b" ^ rest
-    else if Nat.eqb n 12 then "\f" ^ rest
-    else if Nat.eqb n 10 then "\n" ^ rest
-    else if Nat.eqb n 13 then "\r" ^ rest
-    else if Nat.eqb n 9 then "\t" ^ rest
-    else if Nat.ltb n 32 || Nat.eqb n 127 then
+    if ByteCompare.eqb b Byte.x22 then String.String Byte.x5c (String.String Byte.x22 rest)
+    else if ByteCompare.eqb b Byte.x5c then String.String Byte.x5c (String.String Byte.x5c rest)
+    else if ByteCompare.eqb b Byte.x08 then String.String Byte.x5c (String.String Byte.x62 rest)
+    else if ByteCompare.eqb b Byte.x0c then String.String Byte.x5c (String.String Byte.x66 rest)
+    else if ByteCompare.eqb b Byte.x0a then String.String Byte.x5c (String.String Byte.x6e rest)
+    else if ByteCompare.eqb b Byte.x0d then String.String Byte.x5c (String.String Byte.x72 rest)
+    else if ByteCompare.eqb b Byte.x09 then String.String Byte.x5c (String.String Byte.x74 rest)
+    else if (Byte.to_N b <? 32)%N || ByteCompare.eqb b Byte.x7f then
+      let n := Byte.to_nat b in
       "\u00" ^ String.String (hex_digit (Nat.div n 16)) (String.String (hex_digit (Nat.modulo n 16)) rest)
     else String.String b rest
   end.
