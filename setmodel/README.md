@@ -140,14 +140,33 @@ including the shifted return-type index after several binders. The latter also
 satisfies `rec_args_ok`; a recursive type cannot be retained as a capture.
 The fixtures check output positivity and substitution, not environment typing.
 
-To extend PCUIC soundness, the remaining work is to derive these views from
-source declarations, construct the specialized arities and block metadata,
-prove typing and universe preservation (including nonrecursive capture **types**),
+[`NestedMutualDeclarations.v`](theories/NestedMutualDeclarations.v) assembles
+complete mutual-block records from body views, keeping shared parameters and
+placing captures before the old indices. It recomputes constructor product-sort
+annotations and proves the stored arity/type-sort equations, constructor arity,
+constructor-type reconstruction, closedness, and production positivity under
+explicit view certificates. The constructor reconstruction also checks the
+uniform parameter prefix before splitting off stored indices. Parameter and
+index telescopes currently contain assumptions; source lets must be expanded
+before view construction. The declared universe context is retained, while
+elimination/relevance data is supplied by the view and still requires checking.
+
+Binder validation additionally checks scope and absence of both block names in
+capture/index **types**. This is syntactic nonrecursion, not a typing derivation.
+The model telescope certificate now applies to the actual stored constructor
+fields and conclusion. [`NestedMutualDeclarationsTests.v`](theories/NestedMutualDeclarationsTests.v)
+checks generated rose/list, captured-`All`, and parameterized-box declarations,
+including positivity of their constructor types; it rejects a recursive capture
+type and an incorrect uniform parameter result. No global environment typing
+is asserted by these regressions.
+
+To extend PCUIC soundness, the remaining work is to derive the body views and
+capture/index types from source declarations, prove typing and universe
+preservation, discharge elimination and recursive-field-independence checks,
 and relate translated constructors, cases, and recursive eliminators to the
-original interpretation. The current view validation checks retained **terms**;
-it does not establish well-formedness of index types, source uniformity, or a
-correspondence between each copy and its container declaration. The repository's
-comparison-based positivity criterion is not
+original interpretation. The view certificates do not establish source
+uniformity or a correspondence between each copy and its container declaration.
+The repository's comparison-based positivity criterion is not
 assumed equivalent to the paper's structural criterion: a bridge is still
 required, particularly for reduction-mediated and higher-order nesting.
 `SupportedSpec.plain_decl`, `only_supported`, and the consistency theorem keep

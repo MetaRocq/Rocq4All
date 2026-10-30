@@ -4,7 +4,7 @@
     their typing from source declarations, not to posit semantic monotonicity. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelRecursive NestedMutualSyntax.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelRecursive NestedMutualSyntax NestedMutualDeclarations.
 Module ModelNestedSyntax (Import Z : IZFU).
 Module Import M := ModelRecursive.ModelRecursive Z.
 Set Default Goal Selector "!".
@@ -39,5 +39,20 @@ Proof.
    eapply All_impl; [eassumption|]. intros t ht. exact (nested_retained_target source target Γ t ht).
  - eapply pt_ass; [reflexivity| |exact IH].
    exact (specialized_field_model_positive source target md originals Σ Γ field field_ok).
+Qed.
+(** The certificate is for the actual stored field context and conclusion,
+    including the preserved common-parameter prefix. *)
+Theorem specialized_generated_constructor_telescope source target md originals (Σ : global_env_ext)
+ params result s ctor
+ (parameters : md.(ind_params) = nested_binders_context params)
+ (uniform : nested_constructor_parameters target (abstract_ind_instance md) originals params ctor.2)
+ (valid : nested_constructor_valid source target md originals (nested_binders_context params) ctor.2) :
+ let cd := nested_declaration_constructor target (abstract_ind_instance md) originals params result s ctor in
+ postel target md result (List.rev cd.(cstr_args)) (cstr_concl target md result cd).
+Proof.
+ cbn [nested_declaration_constructor cstr_args cstr_concl cstr_indices].
+ unfold cstr_concl. cbn [nested_declaration_constructor cstr_args cstr_indices].
+ rewrite List.rev_involutive, parameters, List.length_rev, <- uniform.
+ exact (specialized_constructor_model_telescope source target md originals Σ _ result _ valid).
 Qed.
 End ModelNestedSyntax.
