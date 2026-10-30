@@ -41,6 +41,9 @@ The default checker and `METALEAN_CHECKER=nested` use nested positivity;
 is rejection; an interrupted or nonterminating run gives no rejection verdict.
 The runtime accepts no kernel certificate; acceptance soundness assumes that
 certificate separately, including guard correctness.
+`METALEAN_SORT_MODE=sprop` (the default) selects the sort discipline used by
+Lean imports; `METALEAN_SORT_MODE=rocq` selects ordinary Rocq `Prop`. Use the
+latter when probing this repository's Rocq definitions.
 
 ## Layout
 
@@ -82,6 +85,37 @@ variables: `METALEAN_BISECT=1`
 goes straight to Template syntax through MetaLean's
 `tools/lean-template-import` (build it with that directory's `build.sh`;
 `METALEAN_SOURCE` selects the checkout). The default, `host`, is the path above.
+
+## Repository self-checking probes
+
+With local `.vo` files and a built plugin, run:
+
+```sh
+python3 tools/lean-arena-pipeline/selfcheck.py \
+  --plugin-lib /path/to/plugin/_build/install/default/lib \
+  --output /tmp/rocq4all-selfcheck --timeout 180
+```
+
+This runs aliases of the checker definition, its soundness theorem, and smaller
+controls through the recursive quoter and extracted checker in Rocq mode.
+Each alias brings its transitive dependencies, including opaque proof bodies.
+It is not an exhaustive traversal of all repository declarations. `--case`
+selects individual probes. Sources, logs, and `results.json` are retained;
+rejection, quoting refusal, compilation errors, and timeouts have separate
+statuses. Any non-acceptance gives the script a nonzero exit code.
+
+The initial audit does **not** establish self-checking. `Nat.add` is accepted,
+but `MRProd.map_pair` is rejected at its dependency `Corelib.Init.Datatypes.fst`.
+The quoter now retains the levels of template-instantiated inductive metadata,
+so the preceding `prod` declaration passes. It still emits that template
+inductive as monomorphic, losing the specialization used by its clients.
+Even the ground pair probe is rejected at its wrapper definition.
+The soundness proof cannot be quoted: its dependency `ssr_have_upoly` has a
+sort-polymorphic abstract universe context, which the adapter explicitly
+refuses. The checker-definition probe exceeded a 180-second limit, including
+about 22 seconds of quoting; that is not a rejection or a termination result.
+Faithful template- and sort-polymorphism translation remain prerequisites for
+a full self-check, independently of the unchecked runtime guard obligations.
 
 ## Historical annotated-checker comparisons
 
