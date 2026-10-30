@@ -1,4 +1,5 @@
 -R theories MetaRocq.UntypedSafeChecker
+-R ../vendor/partial/theories Partial
 -R ../utils/theories MetaRocq.Utils
 -R ../common/theories MetaRocq.Common
 -R ../pcuic/theories MetaRocq.PCUIC
