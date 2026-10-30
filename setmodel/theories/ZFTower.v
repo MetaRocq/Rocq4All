@@ -94,16 +94,25 @@ Axiom descc1 : forall n (P : Vc n -> Prop),
 (** Model: the children map of [canon_n X] is [canon_n] on [X], injective
     since [embed (canon_n x) ≈ x]; [canon_n ∅] has no children. *)
 Axiom descc_inj : forall n (P : Vc n -> Prop) a a',
+  (exists t : Vc n, forall t', P t' <-> embed t' ≈ embed t) ->
   embed (kids (δc n P) a) ≈ embed (kids (δc n P) a') -> a = a'.
 
 Definition code n (s : V) : Vc n := δc n (fun t => embed t ≈ s).
 
-Lemma code_spec n s : (exists t : Vc n, s ≈ embed t) -> embed (code n s) ≈ s.
+Lemma code_class n s : (exists t : Vc n, s ≈ embed t) ->
+  exists t : Vc n, forall t' : Vc n, embed t' ≈ s <-> embed t' ≈ embed t.
 Proof.
-  intros [t e]. refine (descc1 n (fun t => embed t ≈ s) _). exists t; intros t'; split; intros h.
+  intros [t e]. exists t; intros t'; split; intros h.
   - exact (eqv_trans _ _ _ h e).
   - exact (eqv_trans _ _ _ h (eqv_sym _ _ e)).
 Qed.
+
+Lemma code_spec n s : (exists t : Vc n, s ≈ embed t) -> embed (code n s) ≈ s.
+Proof. intros h. exact (descc1 n (fun t => embed t ≈ s) (code_class n s h)). Qed.
+
+Lemma code_inj n s a a' : (exists t : Vc n, s ≈ embed t) ->
+  embed (kids (code n s) a) ≈ embed (kids (code n s) a') -> a = a'.
+Proof. intros h. exact (descc_inj n (fun t => embed t ≈ s) a a' (code_class n s h)). Qed.
 
 (** ** A code of [Vc n] at level [S n] *)
 

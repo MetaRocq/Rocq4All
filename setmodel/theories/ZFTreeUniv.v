@@ -9,7 +9,7 @@ From MetaRocq.SetModel Require Import SetLogic ZFTrees ZFTreeOps ZFTower.
     Membership in [ZFuniv n] needs a code of the index type and of every
     child ([in_univ_sup]); children are coded through [δc] ([code_spec]),
     so no choice is needed to pick their codes.  Axioms: those of [ZFTrees.v]
-    and [ZFTower.v], and [propositional_extensionality] via [ZFTreeOps.v]. *)
+    and [ZFTower.v]. *)
 
 Definition univ_tree (n : nat) : V := sup (fun t : Vc n => embed t).
 Definition ZFuniv (n : nat) : ZFSet := can (univ_tree n).
@@ -45,6 +45,10 @@ Definition code_of n (x : ZFSet) : Vc n := code n (tr x).
 
 Lemma code_of_spec n x : x ∈ ZFuniv n -> embed (code_of n x) ≈ tr x.
 Proof. intros h. apply code_spec, (proj1 (ZFin_univ n x) h). Qed.
+
+Lemma code_of_inj n x a a' : x ∈ ZFuniv n ->
+  embed (kids (code_of n x) a) ≈ embed (kids (code_of n x) a') -> a = a'.
+Proof. intros h. apply code_inj, (proj1 (ZFin_univ n x) h). Qed.
 
 (** A tree is in [ZFuniv n] if its children are, and its index type is the
     image of a coded type, up to bisimilarity of children. *)

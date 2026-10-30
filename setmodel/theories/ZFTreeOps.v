@@ -214,21 +214,6 @@ Proof.
     apply can_in_r, mem_repl_tree. exists k. rewrite <- eb. apply tr_can_eqv.
 Qed.
 
-(** Functional replacement, without description. *)
-
-Definition ZFrepl (A : ZFSet) (F : ZFSet -> ZFSet) : ZFSet :=
-  can (repl_tree (tr A) (fun y => tr (F (can y)))).
-
-Lemma ZFinrepl (A : ZFSet) (F : ZFSet -> ZFSet) (b : ZFSet) :
-  b ∈ ZFrepl A F ↔ (∃ x ∈ A, b ≡ F x).
-Proof.
-  split.
-  - intros h. apply in_can_r, mem_repl_tree in h. destruct h as [k e].
-    exists (can (sub (tr A) k)). split; [apply can_sub_in | exact (eq_eqS _ _ (ZF_eqv _ _ e))].
-  - intros [x [hx e]]. destruct (ZFin_inv _ _ hx) as [k ->]. rewrite (eqS_eq _ _ e).
-    apply can_in_r, mem_repl_tree. exists k. apply eqv_refl.
-Qed.
-
 (** *** Infinity *)
 
 Definition ZFinfinity : ZFSet := can omega_tree.

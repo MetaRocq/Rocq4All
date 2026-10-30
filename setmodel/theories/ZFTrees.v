@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-From Stdlib.Logic Require Import PropExtensionality ClassicalFacts.
+From Stdlib.Logic Require Import PropExtensionality FunctionalExtensionality ClassicalFacts.
 From MetaRocq.SetModel Require Import SetLogic.
 
 (** * Canonical Aczel trees: the carrier of the model of [IZFU]
@@ -11,8 +11,8 @@ From MetaRocq.SetModel Require Import SetLogic.
     The carrier is the type of canonical trees, so that bisimilar sets are
     equal ([ZF_eqv]) and extensionality holds ([ZFext]).
 
-    Axioms: [δ], [desc1], [desc2] and [propositional_extensionality].  No
-    choice, no excluded middle. *)
+    Axioms: [δ], [desc1], [propositional_extensionality] and
+    [functional_extensionality_dep].  No choice, no excluded middle. *)
 
 Universe i j.
 Constraint i < j.
@@ -83,7 +83,12 @@ Qed.
 
 Axiom δ : (V -> Prop) -> V.
 Axiom desc1 : forall P : V -> Prop, (exists x, forall y, P y <-> y ≈ x) -> P (δ P).
-Axiom desc2 : forall P Q : V -> Prop, (forall x, P x <-> Q x) -> δ P = δ Q.
+
+Lemma desc2 (P Q : V -> Prop) : (forall x, P x <-> Q x) -> δ P = δ Q.
+Proof.
+  intros h; f_equal; apply functional_extensionality; intros x.
+  apply propositional_extensionality, h.
+Qed.
 
 Lemma proof_irrel (P : Prop) (p q : P) : p = q.
 Proof. exact (ext_prop_dep_proof_irrel_cic propositional_extensionality P p q). Qed.
