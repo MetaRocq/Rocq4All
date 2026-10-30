@@ -7,7 +7,7 @@
     types that convert at some sort.  The comparisons of the components come
     from the soundness of the comparison of forms; no injectivity of
     neutrals is used. *)
-From Stdlib Require Import ssreflect ssrbool.
+From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAlphaAdmissible PCUICCtxInst PCUICEquality PCUICContextSubst
   PCUICConversionBoundary PCUICSubstitution PCUICAnnotatedTypingBoundary PCUICSubslet
   PCUICAnnotatedProjection PCUICProjectionConversion PCUICAnnotatedSmash.
-From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningEnvTyp
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningEnvTyp PCUICWeakeningTyp
   PCUICUnivInstanceCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
@@ -63,6 +63,39 @@ Proof.
   destruct cXT' as [S2 c2].
   destruct lX as [<-|[S1 c1]]; [exact (_; c2)|].
   exact (cumul_trans_at_sorts wfΣ hNorm hInj (cumul_Sym typing Σ Γ Conv _ _ _ c1) c2).
+Qed.
+
+(** A link read in the right context of a bridge holds in its left context. *)
+Lemma recorded_link_bridge {Γ Δ X T} :
+  normal_ctx_bridge Σ Γ Δ -> recorded_link Δ X T -> recorded_link Γ X T.
+Proof.
+  intros hb [e|[S c]]; [left; exact e|right].
+  exact (S; normal_ctx_bridge_cumul wfΣ hb c).
+Qed.
+
+(** A variable's declared types on the two sides of a bridge convert, once
+    lifted to the left context. *)
+Lemma normal_ctx_bridge_lookup_type {Γ Δ i d d'} :
+  normal_ctx_bridge Σ Γ Δ -> nth_error Γ i = Some d -> nth_error Δ i = Some d' ->
+  ∑ s0, cumulSpec0 typing Σ Γ Conv (lift0 (S i) d.(decl_type))
+    (lift0 (S i) d'.(decl_type)) (tSort s0).
+Proof.
+  intros [Ξ [[converted wfΓ] [data wfΞ]]] lookup lookupΔ.
+  destruct (All2_fold_nth converted lookup) as [d'' [lookup'' [_ decls]]].
+  destruct (All2_nth_error_Some _ _ data lookupΔ) as [d3 [lookup3 [types _]]].
+  rw lookup'' in lookup3. noconf lookup3. rw types.
+  assert (c : ∑ s0, cumulSpec0 typing Σ (skipn (S i) Γ) Conv
+    d.(decl_type) d''.(decl_type) (tSort s0)).
+  { depelim decls; cbn; eexists; exact (fst eqt). }
+  destruct c as [s0 c]. exists s0.
+  pose proof (nth_error_Some_length lookup) as hlen.
+  assert (hsplit : skipn (S i) Γ ,,, firstn (S i) Γ = Γ).
+  { unfold app_context. exact (firstn_skipn _ _). }
+  assert (hfl : #|firstn (S i) Γ| = S i) by (apply firstn_length_le; lia).
+  assert (hw : wf_local Σ (skipn (S i) Γ ,,, firstn (S i) Γ)) by (rw hsplit; exact wfΓ).
+  pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ) (Γ' := firstn (S i) Γ)
+    hw (wf_local_closed_context (All_local_env_skipn (S i) wfΓ)) c) as w.
+  rw hsplit hfl in w. exact w.
 Qed.
 
 (** ** Inversions keeping the recorded type *)
@@ -167,24 +200,26 @@ Qed.
 
 (** ** The atomic and application cases *)
 
-Lemma recorded_rel_types {Γ t u i j T T' s s'} :
-  deep_neutral Σ Γ t (nfRel i) T s -> deep_neutral Σ Γ u (nfRel j) T' s' ->
+Lemma recorded_rel_types {Γ Δ t u i j T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_neutral Σ Γ t (nfRel i) T s -> deep_neutral Σ Δ u (nfRel j) T' s' ->
   normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros ht hu e. cbn [normal_form_eqb] in e. apply Nat.eqb_eq in e. subst j.
+  intros hb ht hu e. cbn [normal_form_eqb] in e. apply Nat.eqb_eq in e. subst j.
   destruct (neutral_rel_recorded ht) as (decl & s0 & _ & hn & hs & l).
   destruct (neutral_rel_recorded hu) as (decl' & s1 & _ & hn' & _ & l').
-  rw hn in hn'. noconf hn'.
-  exact (recorded_link_conv l l' (cumul_Refl typing Σ Γ Conv _ _ hs)).
+  destruct (normal_ctx_bridge_lookup_type hb hn hn') as [S0 c].
+  exact (recorded_link_conv l (recorded_link_bridge hb l') c).
 Qed.
 
-Lemma recorded_const_types {Γ t u c c' nu nv T T' s s'} :
-  deep_neutral Σ Γ t (nfConst c nu) T s -> deep_neutral Σ Γ u (nfConst c' nv) T' s' ->
+Lemma recorded_const_types {Γ Δ t u c c' nu nv T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_neutral Σ Γ t (nfConst c nu) T s -> deep_neutral Σ Δ u (nfConst c' nv) T' s' ->
   normal_form_eqb Σ (nfConst c nu) (nfConst c' nv) = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros ht hu e. cbn [normal_form_eqb] in e.
+  intros hb ht hu e. cbn [normal_form_eqb] in e.
   apply andb_true_iff in e as [ec ei]. apply eqb_eq in ec. subst c'.
   destruct (neutral_const_recorded ht) as (u0 & decl & _ & -> & hd & hc & l).
   destruct (neutral_const_recorded hu) as (v0 & decl' & _ & -> & hd' & hc' & l').
@@ -202,24 +237,25 @@ Proof.
   pose proof (subst_instance_conv_decl (wfΣ := wfΣ) (Γ := Γ) (ss := []) (c := c)
     (decl := ConstantDecl decl) hdg hs cu cv ei (typing_wf_local hc) (emptyslet _ _)) as h.
   rw !subst_empty in h. cbn in h.
-  exact (recorded_link_conv l l' h).
+  exact (recorded_link_conv l (recorded_link_bridge hb l') h).
 Qed.
 
 (** An application records its head's codomain instantiated at the argument.
     Equal forms compare the two heads' domains and codomains, and the two
     arguments, so the two instantiated codomains convert. *)
-Lemma recorded_app_types {Γ t u r r' sa sa' sb sb' nf mf nDom mDom nCod mCod nArg mArg T T' s s'} :
+Lemma recorded_app_types {Γ Δ t u r r' sa sa' sb sb' nf mf nDom mDom nCod mCod nArg mArg T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ t (nfApp r sa sb nf nDom nCod nArg) T s ->
-  deep_neutral Σ Γ u (nfApp r' sa' sb' mf mDom mCod mArg) T' s' ->
+  deep_neutral Σ Δ u (nfApp r' sa' sb' mf mDom mCod mArg) T' s' ->
   normal_form_eqb Σ (nfApp r sa sb nf nDom nCod nArg)
     (nfApp r' sa' sb' mf mDom mCod mArg) = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros hl hr e.
+  intros hb hl hr e.
   destruct (neutral_app_recorded hl) as (na & sA & sB & A & B & f & a & na' & A' & B' & S
     & nAa & narg' & nA' & -> & lT & ena & csA & cA & hf & er & hA' & hB' & ha & ha').
   destruct (neutral_app_recorded hr) as (nb & sC & sD & C & D & g & b & nb' & C' & D' & S2
-    & nCa & marg' & nC' & -> & lT' & enb & csC & cC & hg & er' & hC' & hD' & hb & hb').
+    & nCa & marg' & nC' & -> & lT' & enb & csC & cC & hg & er' & hC' & hD' & hb0 & hb').
   cbn [normal_form_eqb] in e.
   apply andb_true_iff in e as [e0 eArg].
   apply andb_true_iff in e0 as [e0 eCod].
@@ -236,11 +272,11 @@ Proof.
   cbn [normal_comparison_property] in hArgument.
   pose proof (deep_type_has_type Σ _ _ _ _ hA') as hA'T.
   pose proof (typing_wf_local hA'T) as hwΓ.
-  pose proof (normal_ctx_bridge_refl hwΓ) as hm.
+  pose proof hb as hm.
   pose proof (typing_wf_sort wfΣ hA'T) as wsa.
-  pose proof (deep_type_has_type Σ _ _ _ _ hC') as hC'Γ.
+  pose proof (normal_ctx_bridge_typing wfΣ hb (deep_type_has_type Σ _ _ _ _ hC')) as hC'Γ.
   pose proof (typing_retype_sort_eqb wfΣ wsa eSA hC'Γ) as hC'S.
-  pose proof (hDomain Γ Γ A' C' mDom sa sa' hm hA' hC' eDom _ hA'T hC'S) as cAC'.
+  pose proof (hDomain Γ Δ A' C' mDom sa sa' hm hA' hC' eDom _ hA'T hC'S) as cAC'.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB')) as hwL.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hD')) as hwR.
   pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR en cAC' eSA) as hmCod.
@@ -249,19 +285,19 @@ Proof.
   pose proof (normal_ctx_bridge_typing wfΣ hmCod
     (deep_type_has_type Σ _ _ _ _ hD')) as hD'Γ.
   pose proof (typing_retype_sort_eqb wfΣ wsb eSB hD'Γ) as hD'S.
-  pose proof (hCodomain (Γ ,, vass na' sa A') (Γ ,, vass nb' sa' C')
+  pose proof (hCodomain (Γ ,, vass na' sa A') (Δ ,, vass nb' sa' C')
     B' D' mCod sb sb' hmCod hB' hD' eCod _ hB'T hD'S) as cBD'.
   pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ ha') as haT.
-  pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ hb') as hbC'.
+  pose proof (normal_ctx_bridge_typing wfΣ hb (normal_derivation_typing Σ (wfΣ := wfΣ) _ hb')) as hbC'.
   assert (hbA' : typing Σ Γ b A').
   { eapply type_Cumul; [exact hbC'|exact hA'T|].
     apply cumul_of_conv, cumul_Sym. exact cAC'. }
-  pose proof (hArgument Γ Γ a b A C mArg nAa nCa sA sC A' hm ha hb eArg haT hbA')
+  pose proof (hArgument Γ Δ a b A C mArg nAa nCa sA sC A' hm ha hb0 eArg haT hbA')
     as cab.
   pose proof (substitution_cumulSpec0 (Γ' := [vass na' sa A']) (Δ := []) (s := [a])
     (subslet_ass_tip haT) hwL cBD') as hBs. cbn in hBs.
   pose proof (conv_subst0 hD'S haT hbA' cab) as hDs.
-  apply (recorded_link_conv lT lT' (S := sb)).
+  apply (recorded_link_conv lT (recorded_link_bridge hb lT') (S := sb)).
   eapply cumul_Trans; [exact (wf_local_closed_context hwΓ)|exact hBs|exact hDs].
 Qed.
 
@@ -285,20 +321,24 @@ Qed.
     recorded inductive types, so injectivity of inductive types compares the
     instances and parameters, and the scrutinees themselves compare by
     soundness of the comparison of forms. *)
-Lemma recorded_proj_types {Γ t u p p' nu nu' np np' s1 s2 nc mc T T' s s'} :
-  (forall c d A B sc sd, deep_neutral Σ Γ c nc A sc -> deep_neutral Σ Γ d mc B sd ->
+Lemma recorded_proj_types {Γ Δ t u p p' nu nu' np np' s1 s2 nc mc T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  (forall c d A B sc sd, deep_neutral Σ Γ c nc A sc -> deep_neutral Σ Δ d mc B sd ->
      normal_form_eqb Σ nc mc = true ->
      ∑ S, cumulSpec0 typing Σ Γ Conv A B (tSort S)) ->
   deep_neutral Σ Γ t (nfProj p nu np s1 nc) T s ->
-  deep_neutral Σ Γ u (nfProj p' nu' np' s2 mc) T' s' ->
+  deep_neutral Σ Δ u (nfProj p' nu' np' s2 mc) T' s' ->
   normal_form_eqb Σ (nfProj p nu np s1 nc) (nfProj p' nu' np' s2 mc) = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros IH hl hr e.
+  intros hb IH hl hr e.
   destruct (neutral_proj_recorded hl) as (u0 & params & c & md & id & cd & pd & u1
     & args & src & -> & hd & hlen & hc & hI & hcT & lT).
   destruct (neutral_proj_recorded hr) as (v0 & params' & d & md' & id' & cd' & pd'
     & v1 & args' & srd & -> & hd' & hlen' & hdn & hI' & hdV & lT').
+  pose proof (normal_ctx_bridge_typing wfΣ hb hI') as hI'Γ. clear hI'. rename hI'Γ into hI'.
+  pose proof (normal_ctx_bridge_typing wfΣ hb hdV) as hdVΓ. clear hdV. rename hdVΓ into hdV.
+  pose proof (recorded_link_bridge hb lT') as lT'Γ. clear lT'. rename lT'Γ into lT'.
   cbn [normal_form_eqb] in e.
   apply andb_true_iff in e as [e0 eC].
   apply andb_true_iff in e0 as [e0 _].
@@ -352,7 +392,7 @@ Proof.
   (* the scrutinees, through their representatives *)
   pose proof (normal_derivation_comparison_sound wfΣ hNarrow _ hc) as Hn.
   cbn [normal_comparison_property] in Hn.
-  destruct (Hn Γ Γ c d _ _ _ _ mc (normal_ctx_bridge_refl wfΓ) hc hdn eC)
+  destruct (Hn Γ Δ c d _ _ _ _ mc hb hc hdn eC)
     as (c' & d' & _ & cc & cd0 & cmid).
   assert (hdT : typing Σ Γ d (tInd p.(proj_ind) u1 args)).
   { eapply type_Cumul; [exact hdV|exact (cumul_typing wfΣ _ _ _ _ _ cI).1|].
@@ -378,19 +418,20 @@ Qed.
 
 (** Two products whose component forms compare, instantiated at two arguments
     whose forms compare, give convertible codomain instances. *)
-Lemma codomain_instances_conv {Γ na' nb' sa sa' sb sb' A' B' C' D' nDom mDom
+Lemma codomain_instances_conv {Γ Δ na' nb' sa sa' sb sb' A' B' C' D' nDom mDom
     nCod mCod a b Aa Cb sA sC narg marg nAa nCa narg' nA' marg' nC'} :
+  normal_ctx_bridge Σ Γ Δ ->
   na'.(binder_relevance) = nb'.(binder_relevance) ->
   normal_sort_eqb Σ sa sa' = true -> normal_sort_eqb Σ sb sb' = true ->
   normal_form_eqb Σ nDom mDom = true -> normal_form_eqb Σ nCod mCod = true ->
   normal_form_eqb Σ narg marg = true ->
   deep_type Σ Γ A' nDom sa -> deep_type Σ (Γ ,, vass na' sa A') B' nCod sb ->
-  deep_type Σ Γ C' mDom sa' -> deep_type Σ (Γ ,, vass nb' sa' C') D' mCod sb' ->
-  deep_normal Σ Γ a narg Aa nAa sA -> deep_normal Σ Γ b marg Cb nCa sC ->
-  deep_normal Σ Γ a narg' A' nA' sa -> deep_normal Σ Γ b marg' C' nC' sa' ->
+  deep_type Σ Δ C' mDom sa' -> deep_type Σ (Δ ,, vass nb' sa' C') D' mCod sb' ->
+  deep_normal Σ Γ a narg Aa nAa sA -> deep_normal Σ Δ b marg Cb nCa sC ->
+  deep_normal Σ Γ a narg' A' nA' sa -> deep_normal Σ Δ b marg' C' nC' sa' ->
   cumulSpec0 typing Σ Γ Conv (B'{0 := a}) (D'{0 := b}) (tSort sb).
 Proof.
-  intros er eSA eSB eDom eCod eArg hA' hB' hC' hD' ha hb ha' hb'.
+  intros hbr er eSA eSB eDom eCod eArg hA' hB' hC' hD' ha hb ha' hb'.
   assert (en : eq_binder_annot na' nb') by exact er.
   pose proof (fst (normal_derivation_comparison_sound wfΣ hNarrow _ hA')) as hDomain.
   pose proof (fst (normal_derivation_comparison_sound wfΣ hNarrow _ hB')) as hCodomain.
@@ -398,11 +439,11 @@ Proof.
   cbn [normal_comparison_property] in hArgument.
   pose proof (deep_type_has_type Σ _ _ _ _ hA') as hA'T.
   pose proof (typing_wf_local hA'T) as hwΓ.
-  pose proof (normal_ctx_bridge_refl hwΓ) as hm.
+  pose proof hbr as hm.
   pose proof (typing_wf_sort wfΣ hA'T) as wsa.
-  pose proof (deep_type_has_type Σ _ _ _ _ hC') as hC'Γ.
+  pose proof (normal_ctx_bridge_typing wfΣ hbr (deep_type_has_type Σ _ _ _ _ hC')) as hC'Γ.
   pose proof (typing_retype_sort_eqb wfΣ wsa eSA hC'Γ) as hC'S.
-  pose proof (hDomain Γ Γ A' C' mDom sa sa' hm hA' hC' eDom _ hA'T hC'S) as cAC'.
+  pose proof (hDomain Γ Δ A' C' mDom sa sa' hm hA' hC' eDom _ hA'T hC'S) as cAC'.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB')) as hwL.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hD')) as hwR.
   pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR en cAC' eSA) as hmCod.
@@ -411,14 +452,14 @@ Proof.
   pose proof (normal_ctx_bridge_typing wfΣ hmCod
     (deep_type_has_type Σ _ _ _ _ hD')) as hD'Γ.
   pose proof (typing_retype_sort_eqb wfΣ wsb eSB hD'Γ) as hD'S.
-  pose proof (hCodomain (Γ ,, vass na' sa A') (Γ ,, vass nb' sa' C')
+  pose proof (hCodomain (Γ ,, vass na' sa A') (Δ ,, vass nb' sa' C')
     B' D' mCod sb sb' hmCod hB' hD' eCod _ hB'T hD'S) as cBD'.
   pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ ha') as haT.
-  pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ hb') as hbC'.
+  pose proof (normal_ctx_bridge_typing wfΣ hbr (normal_derivation_typing Σ (wfΣ := wfΣ) _ hb')) as hbC'.
   assert (hbA' : typing Σ Γ b A').
   { eapply type_Cumul; [exact hbC'|exact hA'T|].
     apply cumul_of_conv, cumul_Sym. exact cAC'. }
-  pose proof (hArgument Γ Γ a b Aa Cb marg nAa nCa sA sC A' hm ha hb eArg haT hbA')
+  pose proof (hArgument Γ Δ a b Aa Cb marg nAa nCa sA sC A' hm ha hb eArg haT hbA')
     as cab.
   pose proof (substitution_cumulSpec0 (Γ' := [vass na' sa A']) (Δ := []) (s := [a])
     (subslet_ass_tip haT) hwL cBD') as hBs. cbn in hBs.
@@ -431,14 +472,15 @@ Qed.
 (** Two spines whose forms compare, started at convertible types, end at
     convertible types: each step instantiates the codomains of the products it
     reaches at compared arguments. *)
-Lemma recorded_spine_types {Γ h T args n A} :
+Lemma recorded_spine_types {Γ Δ h T args n A} :
+  normal_ctx_bridge Σ Γ Δ ->
   deep_spine Σ Γ h T args n A ->
-  forall h' T' args' m B, deep_spine Σ Γ h' T' args' m B ->
+  forall h' T' args' m B, deep_spine Σ Δ h' T' args' m B ->
   normal_form_eqb Σ n m = true ->
   (∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S)) ->
   ∑ S, cumulSpec0 typing Σ Γ Conv A B (tSort S).
 Proof.
-  intro hl. dependent induction hl; intros h2 T2 args2 m B hr eqf cT.
+  intros hb hl. revert hb. dependent induction hl; intros hb h2 T2 args2 m B hr eqf cT.
   - depelim hr; cbn [normal_form_eqb] in eqf; try discriminate. exact cT.
   - depelim hr; cbn [normal_form_eqb] in eqf; try discriminate.
     apply andb_true_iff in eqf as [qA qTail].
@@ -456,8 +498,10 @@ Proof.
       destruct (deep_type_prod_inv HL) as [-> [-> [erL [_ [hA' hB']]]]];
       destruct (deep_type_prod_inv HR) as [-> [-> [erR [_ [hC' hD']]]]]
     end.
-    match goal with IH : forall _ _ _ _ _, _ |- _ => eapply IH; [eassumption|eassumption|] end.
-    eexists. eapply codomain_instances_conv; cycle 1;
+    match goal with
+    | IH : forall Δ, normal_ctx_bridge _ _ Δ -> forall _ _ _ _ _, _ |- _ =>
+      eapply (IH _ hb); [eassumption|eassumption|] end.
+    eexists. eapply (codomain_instances_conv hb); cycle 1;
       [exact qSA|exact qSB|exact qDom|exact qCod|exact qArg|eassumption..|congruence].
 Qed.
 
@@ -485,13 +529,14 @@ Proof.
     eapply recorded_link_red; eassumption.
 Qed.
 
-Lemma recorded_fix_types {Γ t u idx idx' nds mds nargs margs T T' s s'} :
+Lemma recorded_fix_types {Γ Δ t u idx idx' nds mds nargs margs T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ t (nfFix idx nds nargs) T s ->
-  deep_neutral Σ Γ u (nfFix idx' mds margs) T' s' ->
+  deep_neutral Σ Δ u (nfFix idx' mds margs) T' s' ->
   normal_form_eqb Σ (nfFix idx nds nargs) (nfFix idx' mds margs) = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros hl hr e.
+  intros hb hl hr e.
   cbn [normal_form_eqb] in e.
   apply andb_true_iff in e as [e0 eArgs].
   apply andb_true_iff in e0 as [eIdx eDefs].
@@ -499,12 +544,12 @@ Proof.
   destruct (neutral_fix_recorded hl) as (mfix & decl & args & A & _ & hn & hwΓ & hmf & hsp & l).
   destruct (neutral_fix_recorded hr) as (mfix' & decl' & args' & B & _ & hn' & _ & hmf' & hsp' & l').
   pose proof (normal_derivation_comparison_sound wfΣ hNarrow _ hmf) as hdefsS.
-  pose proof (htypes := deep_mfix_types_comparison wfΣ Γ Γ _ _
-    mfix mfix' nds mds (normal_ctx_bridge_refl hwΓ) hmf hmf' eDefs hdefsS).
+  pose proof (htypes := deep_mfix_types_comparison wfΣ Γ Δ _ _
+    mfix mfix' nds mds hb hmf hmf' eDefs hdefsS).
   destruct (All2_nth_error_Some _ _ htypes hn) as [d' [hn2 [cD _]]].
   rw hn' in hn2. noconf hn2.
-  destruct (recorded_spine_types hsp _ _ _ _ _ hsp' eArgs (_; cD)) as [S cAB].
-  exact (recorded_link_conv l l' cAB).
+  destruct (recorded_spine_types hb hsp _ _ _ _ _ hsp' eArgs (_; cD)) as [S cAB].
+  exact (recorded_link_conv l (recorded_link_bridge hb l') cAB).
 Qed.
 
 (** ** Cases *)
@@ -552,15 +597,16 @@ Proof.
     eapply recorded_link_red; eassumption.
 Qed.
 
-Lemma recorded_case_types {Γ t u ind npar r pso ni nparams nctx nret nbs nc nts m T T' s s'} :
+Lemma recorded_case_types {Γ Δ t u ind npar r pso ni nparams nctx nret nbs nc nts m T T' s s'} :
+  normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ t (nfCase ind npar r pso ni nparams nctx nret nbs nc nts) T s ->
-  deep_neutral Σ Γ u m T' s' ->
+  deep_neutral Σ Δ u m T' s' ->
   normal_form_eqb Σ (nfCase ind npar r pso ni nparams nctx nret nbs nc nts) m = true ->
   ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  intros hl hr e.
+  intros hb hl hr e.
   destruct (neutral_case_recorded hl) as (ci & p & c & brs & md & id & -> & hwΓ & hd & l & cnt).
-  destruct (cnt Γ Γ _ u _ _ _ _ m (normal_ctx_bridge_refl hwΓ) hl hr e) as
+  destruct (cnt Γ Δ _ u _ _ _ _ m hb hl hr e) as
     [_ (ci1 & p1 & c1 & brs1 & p2 & c2 & brs2 & md2 & id2 & S & e1 & e2 & hd2 & cv)].
   injection e1 as <- <- <- <-. subst u.
   destruct (nfCase_eqb_shape e) as (i' & np' & r' & so' & u' & a' & ctx' & pr' & bs' & c' & ts' & ->).
@@ -572,31 +618,32 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hd3g; tea.
   destruct (declared_inductive_inj hdg hd2g) as [<- <-].
   destruct (declared_inductive_inj hdg hd3g) as [<- <-].
-  exact (recorded_link_conv l l' cv).
+  exact (recorded_link_conv l (recorded_link_bridge hb l') cv).
 Qed.
 
 (** ** Neutral certificates with equal forms record convertible types *)
 
 Theorem neutral_recorded_types :
-  forall n Γ t u m T T' s s',
-    deep_neutral Σ Γ t n T s -> deep_neutral Σ Γ u m T' s' ->
+  forall n Γ Δ t u m T T' s s',
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_neutral Σ Γ t n T s -> deep_neutral Σ Δ u m T' s' ->
     normal_form_eqb Σ n m = true ->
     ∑ S, cumulSpec0 typing Σ Γ Conv T T' (tSort S).
 Proof.
-  induction n; intros Γ t u m T T' s0 s0' hl hr e.
+  induction n; intros Γ Δ t u m T T' s0 s0' hb hl hr e.
   all: try solve [exfalso; pose proof (normal_derivation_neutral_nf Σ _ hl) as hn;
     cbn in hn; discriminate hn].
   all: destruct m; try solve [cbn in e; discriminate e].
   all: first
-    [ exact (recorded_rel_types hl hr e)
-    | exact (recorded_const_types hl hr e)
-    | exact (recorded_app_types hl hr e)
-    | exact (recorded_case_types hl hr e)
-    | exact (recorded_fix_types hl hr e)
-    | eapply recorded_proj_types; [|exact hl|exact hr|exact e];
+    [ exact (recorded_rel_types hb hl hr e)
+    | exact (recorded_const_types hb hl hr e)
+    | exact (recorded_app_types hb hl hr e)
+    | exact (recorded_case_types hb hl hr e)
+    | exact (recorded_fix_types hb hl hr e)
+    | eapply (recorded_proj_types hb); [|exact hl|exact hr|exact e];
       intros c d A B sc sd hc hd ec;
-      match goal with IH : forall Γ t u m T T' s s', _ |- _ =>
-        exact (IH _ _ _ _ _ _ _ _ hc hd ec) end ].
+      match goal with IH : forall Γ Δ t u m T T' s s', _ |- _ =>
+        exact (IH _ _ _ _ _ _ _ _ _ hb hc hd ec) end ].
 Qed.
 
 End NeutralRecordedType.

@@ -27,7 +27,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICContextSubst PCUICSubslet PCUICCaseInstantiation
   PCUICAlphaAdmissible PCUICClosed PCUICRenameConv PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
-  PCUICNormalSound.
+  PCUICNormalSound PCUICNormalCertificateRename PCUICComputationalNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -602,6 +602,106 @@ Proof using wfΣ gc gcc.
     |exact (cT, hTvL')].
 Qed.
 
+(** A comparison walk travels along a weakening: each argument comparison by
+    [weakening_cumulSpec0_0], the tail's telescope by [rename_subst_telescope]. *)
+Lemma cumul_ctx_inst_weaken {Γ Δ} : wf_local Σ (Γ ,,, Δ) ->
+  forall args args' Ξ,
+  cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A) Γ args args' Ξ ->
+  cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A) (Γ ,,, Δ)
+    (map (lift0 #|Δ|) args) (map (lift0 #|Δ|) args') (rename_telescope (rshiftk #|Δ|) Ξ).
+Proof using wfΣ gc gcc.
+  intros hw args args' Ξ h.
+  pose proof (cl := wf_local_closed_context (All_local_env_app_inv hw).1).
+  induction h as [|na s t i i' inst inst' Ξ' r c ih|na s b t inst inst' Ξ' c ih].
+  - constructor.
+  - rw rename_telescope_cons /rename_decl /=. constructor.
+    + rw -(lift0_rename _ t). exact (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw cl r).
+    + pose proof (e := rename_subst_telescope (rshiftk #|Δ|) [i] Ξ').
+      cbn [map length] in e. rw -(lift0_rename _ i) in e. rw -e. exact ih.
+  - rw rename_telescope_cons /rename_decl /=. constructor.
+    pose proof (e := rename_subst_telescope (rshiftk #|Δ|) [b] Ξ').
+    cbn [map length] in e. rw -(lift0_rename _ b) in e |- *. rw -e. exact ih.
+Qed.
+
+Lemma alpha_predicate_ctx_cc_tel {Γ ind md id u v pars pars' sp sp'} :
+  wf_local Σ Γ ->
+  declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ (ind_universes md) u ->
+  consistent_instance_ext Σ (ind_universes md) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  context_assumptions (ind_params md) = #|pars| ->
+  context_assumptions (ind_params md) = #|pars'| ->
+  context_subst ((ind_params md)@[u]) pars sp ->
+  context_subst ((ind_params md)@[v]) pars' sp' ->
+  conv_subslet2 (Σ := Σ) Γ sp sp' ((ind_params md)@[u]) ((ind_params md)@[v]) ->
+  cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A) Γ pars pars'
+    (List.rev (ind_params md)@[u]) ->
+  wf_local Σ (Γ ,,, inst_case_context pars u (ind_predicate_context ind md id)) ->
+  wf_local Σ (Γ ,,, inst_case_context pars' v (ind_predicate_context ind md id)) ->
+  conv_ctx Σ (Γ ,,, inst_case_context pars u (ind_predicate_context ind md id))
+             (Γ ,,, inst_case_context pars' v (ind_predicate_context ind md id)).
+Proof using wfΣ gc gcc.
+  intros wfΓ hd cu cv hi hnp hnp' hsp hsp' hsub hpars hwP hwP'.
+  pose proof (hidx := alpha_case_indices_ctx_cc wfΓ hd cu cv hi hnp hnp'
+                        hsp hsp' hsub).
+  assert (eui : subst_instance_instance u
+                  (abstract_instance (ind_universes md)) = u)
+    by exact (subst_instance_id_mdecl Σ u md cu).
+  assert (euv : subst_instance_instance v
+                  (abstract_instance (ind_universes md)) = v)
+    by exact (subst_instance_id_mdecl Σ v md cv).
+  rw !inst_case_ind_predicate_context in hwP, hwP' |- *.
+  rw (case_predicate_head_args (ind := ind) (u := u) (pars := pars)
+        (Δpar := ind_params md)
+        (Δidx := expand_lets_ctx (ind_params md) (ind_indices id)) hnp eui)
+     in hwP |- *.
+  rw (case_predicate_head_args (ind := ind) (u := v) (pars := pars')
+        (Δpar := ind_params md)
+        (Δidx := expand_lets_ctx (ind_params md) (ind_indices id)) hnp' euv)
+     in hwP' |- *.
+  set (Θidx := expand_lets_ctx (ind_params md) (ind_indices id)) in *.
+  set (Δu := subst_context (List.rev pars) 0 Θidx@[u]) in *.
+  set (Δv := subst_context (List.rev pars') 0 Θidx@[v]) in *.
+  assert (elu : #|Δu| = #|Θidx|) by (subst Δu; len).
+  assert (hwu : wf_local Σ (Γ ,,, Δu))
+    by (apply All_local_env_tip in hwP as [h _]; exact h).
+  assert (hwv : wf_local Σ (Γ ,,, Δv))
+    by (apply All_local_env_tip in hwP' as [h _]; exact h).
+  pose proof (hTu := wf_local_vass_typ hwP).
+  pose proof (hTv := wf_local_vass_typ hwP').
+  pose proof (hTvL := context_cumulativity_typing (conv_ctx_cumul_ctx hidx)
+                        hwu hTv).
+  pose proof (wsu := typing_wf_sort wfΣ hTu).
+  pose proof (wsv := typing_wf_sort wfΣ hTvL).
+  assert (ecmp : compare_sort Σ Conv (ind_sort id)@[v] (ind_sort id)@[u])
+    by (symmetry; exact (compare_sort_instances_agree (ind_sort id) hi)).
+  pose proof (hTvL' := typing_sort_move wsv wsu ecmp hwu hTvL).
+  destruct (inversion_tInd hTu) as (md0 & id0 & _ & hd0 & _ & hci).
+  destruct (inversion_tInd hTvL) as (md1 & id1 & _ & hd1 & _ & hci').
+  assert (e0 : md0 = md × id0 = id).
+  { unshelve eapply declared_inductive_to_gen in hd; tea.
+    unshelve eapply declared_inductive_to_gen in hd0; tea.
+    destruct (declared_inductive_inj hd0 hd) as [-> ->]. now split. }
+  destruct e0 as [-> ->].
+  assert (cT : cumulSpec0 typing Σ (Γ ,,, Δu) Conv
+      (tInd ind u (map (lift0 #|Θidx|) pars ++ to_extended_list Θidx))
+      (tInd ind v (map (lift0 #|Θidx|) pars' ++ to_extended_list Θidx))
+      (tSort (ind_sort id)@[u])).
+  { eapply cumul_Ind; [exact hwu|exact hd|exact cu|exact cv|exact hi|].
+    rw /ind_telescope /app_context subst_instance_app List.rev_app_distr in hci |- *.
+    eapply (ComputationalSoundness.cumul_ctx_inst_app_refl (fun _ _ _ h => h)
+      (fun t A h => cumul_Refl typing Σ _ Conv t A h)); [|exact hci].
+    rw -elu.
+    assert (closed : closed_ctx (ind_params md)@[u])
+      by (rw closedn_subst_instance_context; exact (closed_ind_params hd)).
+    rw -(rename_closed_telescope (rshiftk #|Δu|) closed).
+    exact (cumul_ctx_inst_weaken hwu _ _ _ hpars). }
+  constructor; [exact hidx|].
+  eapply all_decls_alpha_vass;
+    [reflexivity|exact (compare_sort_instances_agree (ind_sort id) hi)
+    |exact (cT, hTvL')].
+Qed.
+
 (** ** The two contexts of a pair of branches
 
     A branch context is the constructor's arguments instantiated the same way,
@@ -720,6 +820,39 @@ Proof using wfΣ gc gcc.
   eapply conv_ctx_trans; [exact hwA|exact hwB|exact (alpha_names_cc h1 hwA)|].
   eapply conv_ctx_trans; [exact hwB|exact hwB'|
     exact (alpha_predicate_ctx_cc wfΓ hd cu cv hi hnp hnp' hsp hsp' hsub hpars
+             hwB hwB')|].
+  exact (alpha_names_cc (eq_context_upto_names_sym h2) hwB').
+Qed.
+
+Lemma alpha_predicate_ctx_cc_names_tel
+    {Γ ind md id u v pars pars' sp sp' pctx pctx'} :
+  wf_local Σ Γ ->
+  declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ (ind_universes md) u ->
+  consistent_instance_ext Σ (ind_universes md) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  context_assumptions (ind_params md) = #|pars| ->
+  context_assumptions (ind_params md) = #|pars'| ->
+  context_subst ((ind_params md)@[u]) pars sp ->
+  context_subst ((ind_params md)@[v]) pars' sp' ->
+  conv_subslet2 (Σ := Σ) Γ sp sp' ((ind_params md)@[u]) ((ind_params md)@[v]) ->
+  cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A) Γ pars pars'
+    (List.rev (ind_params md)@[u]) ->
+  eq_context_upto_names pctx (ind_predicate_context ind md id) ->
+  eq_context_upto_names pctx' (ind_predicate_context ind md id) ->
+  wf_local Σ (Γ ,,, inst_case_context pars u pctx) ->
+  wf_local Σ (Γ ,,, inst_case_context pars' v pctx') ->
+  conv_ctx Σ (Γ ,,, inst_case_context pars u pctx)
+             (Γ ,,, inst_case_context pars' v pctx').
+Proof using wfΣ gc gcc.
+  intros wfΓ hd cu cv hi hnp hnp' hsp hsp' hsub hpars hpc hpc' hwA hwA'.
+  pose proof (h1 := inst_case_context_alpha pars u _ _ hpc).
+  pose proof (h2 := inst_case_context_alpha pars' v _ _ hpc').
+  pose proof (hwB := wf_local_alpha_app h1 hwA).
+  pose proof (hwB' := wf_local_alpha_app h2 hwA').
+  eapply conv_ctx_trans; [exact hwA|exact hwB|exact (alpha_names_cc h1 hwA)|].
+  eapply conv_ctx_trans; [exact hwB|exact hwB'|
+    exact (alpha_predicate_ctx_cc_tel wfΓ hd cu cv hi hnp hnp' hsp hsp' hsub hpars
              hwB hwB')|].
   exact (alpha_names_cc (eq_context_upto_names_sym h2) hwB').
 Qed.

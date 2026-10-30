@@ -42,7 +42,8 @@ Lemma type_whnf_certificate {Γ A n s} :
   deep_type_whnf Σ Γ A n s -> deep_type Σ Γ A n s.
 Proof.
   intros typed stopped head. eapply dn_type_red; [|exact head].
-  apply dn_red_type; [exact typed|apply dn_red_refl|exact stopped|].
+  destruct (typing_head_typing typed) as [H [[principal typedH] _]].
+  eapply dn_red_type; [exact typed|apply dn_red_refl|exact stopped|exact principal|].
   now apply cumul_Refl.
 Qed.
 
@@ -51,7 +52,7 @@ Lemma type_sort_certificate {Γ s} : wf_local Σ Γ -> wf_sort Σ s ->
 Proof.
   intros local valid. pose proof (type_Sort Σ Γ s local valid) as typed.
   eapply type_whnf_certificate; [exact typed|apply dn_whnf_sort|].
-  apply dn_type_sort; [exact typed|apply normal_sort_eqb_refl].
+  apply dn_type_sort; [exact typed|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
 Qed.
 
 Lemma type_cumul_sort {Γ s t} :

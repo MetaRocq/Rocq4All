@@ -2341,7 +2341,7 @@ Proof.
   reflexivity.
 Qed.
 
-Lemma indexed_field_type_observer_reduction (injective : Property1 Σ)
+Lemma indexed_field_type_observer_reduction (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d u indices args fallback} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2380,7 +2380,7 @@ Proof.
       (proj2 declared)). }
   destruct (constructor_case_branch_data observed) as (br0 & atBranch0 & arity).
   assert (br0 = br) by congruence. subst br0.
-  pose proof (constructor_case_iota wfΣ injective (ci := ci)
+  pose proof (constructor_case_iota wfΣ hNorm injective (ci := ci)
     (proj1 declared) relevant atBranch arity observed) as reduced.
   assert (noParametersCount : md.(ind_npars) = 0).
   { rw -(onNpars (on_declared_inductive (proj1 declared)).1) noParameters.
@@ -2394,7 +2394,7 @@ Proof.
     in reduced.
 Qed.
 
-Lemma indexed_field_type_observer_other_reduction (injective : Property1 Σ)
+Lemma indexed_field_type_observer_other_reduction (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d k branchDecl u indices args fallback} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2429,7 +2429,7 @@ Proof.
     now rw nth_error_mapi atConstructor. }
   destruct (constructor_case_branch_data observed) as (br0 & atBranch0 & arity).
   assert (br0 = br) by congruence. subst br0.
-  pose proof (constructor_case_iota wfΣ injective (ci := ci)
+  pose proof (constructor_case_iota wfΣ hNorm injective (ci := ci)
     (proj1 declared) relevant atBranch arity observed) as reduced.
   assert (differentb : Nat.eqb k ctor = false) by (apply Nat.eqb_neq; exact different).
   assert (branchEq : br = constant_observer_branch
@@ -2443,7 +2443,7 @@ Qed.
 (** In its own constructor branch the dependent motive computes to the
     declared local field type. This certifies the selected field as a value
     of the motive, even when its type mentions preceding fields. *)
-Theorem indexed_field_value_selected_branch (injective : Property1 Σ)
+Theorem indexed_field_value_selected_branch (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d u fallback} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2469,7 +2469,7 @@ Proof.
   pose proof (weakening Σ Γ cd.(cstr_args)@[u] _ _ wfΣ wfBranch typedFallback)
     as liftedFallback.
   rw subst_instance_length in liftedFallback.
-  pose proof (indexed_field_type_observer_reduction injective declared selected relevant
+  pose proof (indexed_field_type_observer_reduction hNorm injective declared selected relevant
     consistent noParameters indexAssumptions fields finite noEta allowed typedConstructor liftedFallback)
     as reduced.
   rw (observer_variables_idsn _ assumptions) in reduced.
@@ -2488,7 +2488,7 @@ Proof.
   eapply type_Cumul; [exact typedField|exact sortedMotive|now apply cumul_Sym].
 Qed.
 
-Theorem indexed_field_value_other_branch (injective : Property1 Σ)
+Theorem indexed_field_value_other_branch (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d k branchDecl u fallback value} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2517,7 +2517,7 @@ Proof.
   pose proof (weakening Σ Γ branchDecl.(cstr_args)@[u] _ _ wfΣ wfBranch typedValue)
     as liftedValue.
   rw subst_instance_length in liftedFallback liftedValue.
-  pose proof (indexed_field_type_observer_other_reduction injective declared selected
+  pose proof (indexed_field_type_observer_other_reduction hNorm injective declared selected
     atConstructor different relevant consistent noParameters indexAssumptions fields finite noEta
     allowed typedConstructor liftedFallback) as reduced.
   destruct (cumul_typing wfΣ _ _ _ _ _ reduced) as [sortedMotive sortedFallback].
@@ -2527,7 +2527,7 @@ Qed.
 (** The generated dependent match returns the selected field, using a
     supplied value in the other constructors. All case certificates are
     constructed from the declaration. *)
-Theorem indexed_field_value_observer_typing (injective : Property1 Σ)
+Theorem indexed_field_value_observer_typing (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id sourceDecl field d u indices c fallback value} :
   let sf := d.(decl_sort)@[u] in
   let p := indexed_field_value_predicate ind md id ctor field d u indices fallback in
@@ -2663,9 +2663,9 @@ Proof.
         + subst k. assert (cd = sourceDecl).
           { pose proof (proj2 declaredCtor) as sourceConstructor. cbn in sourceConstructor. congruence. }
           subst cd.
-          exact (indexed_field_value_selected_branch injective declaredCtor atField relevant
+          exact (indexed_field_value_selected_branch hNorm injective declaredCtor atField relevant
             consistent noParameters indexAssumptions fieldAssumptions finite noEta allowedType typedFallback).
-        + exact (indexed_field_value_other_branch injective declaredCtor atField atConstructor
+        + exact (indexed_field_value_other_branch hNorm injective declaredCtor atField atConstructor
             different relevant consistent noParameters indexAssumptions fieldAssumptions finite noEta
             allowedType typedFallback typedValue). }
 
@@ -2756,7 +2756,7 @@ Proof.
   now rw variable in typed.
 Qed.
 
-Theorem indexed_constructor_field_values_convert (injective : Property1 Σ)
+Theorem indexed_constructor_field_values_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d u u' args args' value value' U} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2771,7 +2771,8 @@ Theorem indexed_constructor_field_values_convert (injective : Property1 Σ)
   nth_error (List.rev args') field = Some value' ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
-  ∑ T, cumulSpec0 typing Σ Γ Conv value value' T.
+  cumulSpec0 typing Σ Γ Conv value value'
+    (subst0 (List.rev args) (lift0 (S field) (d.(decl_type)@[u]))).
 Proof.
   intros declared selected relevant noParameters indexAssumptions fields finite noEta
     allowedValue allowedType atValue atValue' converted.
@@ -2781,7 +2782,7 @@ Proof.
   destruct (constructor_observer_field_typing declared selected consistent noParameters
     (fields ctor cd (proj2 declared)) atInductive atValue) as [typedFallback typedValue].
   set (fallback := subst0 (List.rev args) (lift0 (S field) (d.(decl_type)@[u]))) in *.
-  pose proof (indexed_field_value_observer_typing injective declared selected relevant consistent
+  pose proof (indexed_field_value_observer_typing hNorm injective declared selected relevant consistent
     noParameters indexAssumptions fields finite noEta allowedValue allowedType atInductive
     typedFallback typedValue) as observed.
   set (p := indexed_field_value_predicate ind md id ctor field d u (cstr_node_indices ind md cd u args) fallback) in *.
@@ -2799,7 +2800,7 @@ Proof.
       (tConstruct ind ctor u args) fallback)).
   { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
       wfΣ observed).
-    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+    intros A atA. exact (construct_conv_read wfΣ hNorm injective converted atA). }
   destruct (constructor_case_branch_data observed) as (br0 & atBranch0 & arity).
   destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ matches).2)
     as (br1 & atBranch1 & arity').
@@ -2807,7 +2808,7 @@ Proof.
   change (nth_error brs ctor = Some br1) in atBranch1.
   assert (br0 = br) by congruence. subst br0.
   assert (br1 = br) by congruence. subst br1.
-  pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
+  pose proof (converted_constructor_case_results wfΣ hNorm injective (ci := ci)
     (proj1 declared) relevant atBranch atBranch arity arity' observed converted) as results.
   assert (noParametersCount : md.(ind_npars) = 0).
   { rw -(onNpars (on_declared_inductive (proj1 declared)).1) noParameters. reflexivity. }
@@ -2818,7 +2819,37 @@ Proof.
   rw noParametersCount in results. unfold br in results.
   rw (indexed_field_value_branch_iota noParameters (fields ctor cd (proj2 declared)) atValue)
     (indexed_field_value_branch_iota noParameters (fields ctor cd (proj2 declared)) atValue') in results.
-  eexists. exact results.
+  (* The observer type is a case on the left constructor; iota reads it as
+     the declared field type. *)
+  pose proof (indexed_field_type_observer_typing declared selected consistent
+    noParameters indexAssumptions fields finite noEta allowedType atInductive typedFallback)
+    as observedType.
+  set (sf := d.(decl_sort)@[u]) in *.
+  set (pT := indexed_observer_predicate ind md id u (cstr_node_indices ind md cd u args)
+    (tSort sf) (Sort.super sf)) in *.
+  set (ciT := mk_case_info ind md.(ind_npars) (relevance_of_sort (Sort.super sf))) in *.
+  set (brsT := unindexed_observer_branches_from_bodies ind md id
+    (unindexed_field_type_body ctor field d u fallback)) in *.
+  destruct (constructor_case_branch_data observedType) as (brT & atBranchT & arityT).
+  assert (node : cstr_node_type ind md cd u args =
+    tInd ind u ([] ++ cstr_node_indices ind md cd u args)).
+  { exact (PCUICComputationalNormalSound.ComputationalSoundness.cstr_node_type_aligned ind md cd u [] args
+      ltac:(now rw noParameters)). }
+  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.iota_step_comparison_sound wfΣ
+    (ci := ciT) (p := pT) (proj1 declared) relevant atBranchT arityT
+    (normal_form_eqb_refl Σ _) (proj2 declared) node observedType) as reduced.
+  assert (brT = mk_branch (cstr_branch_context ind md cd)
+    (unindexed_field_type_body ctor field d u fallback ctor cd)) as ->.
+  { unfold brsT, unindexed_observer_branches_from_bodies in atBranchT.
+    rw nth_error_mapi (proj2 declared) in atBranchT. cbn in atBranchT. congruence. }
+  change (cumulSpec0 typing Σ Γ Conv
+    (indexed_field_type_observer ind md id ctor field d u (cstr_node_indices ind md cd u args)
+      (tConstruct ind ctor u args) fallback)
+    (iota_red md.(ind_npars) pT args (mk_branch (cstr_branch_context ind md cd)
+      (unindexed_field_type_body ctor field d u fallback ctor cd))) (tSort sf)) in reduced.
+  rw noParametersCount (indexed_field_type_branch_iota noParameters
+    (fields ctor cd (proj2 declared))) in reduced.
+  eapply cumul_Cumul; [exact results|exact typedFallback|exact (cumul_of_conv reduced)].
 Qed.
 
 Lemma constructor_observer_spine_length {Γ ind ctor md id cd u args T} :
@@ -2835,9 +2866,80 @@ Proof.
     (observer_assumption_context_length _ assumptions) in count.
 Qed.
 
-(** Each corresponding field is convertible at a type supplied by its
-    dependent observer. No argument conversion is assumed. *)
-Theorem indexed_constructor_arguments_convert (injective : Property1 Σ)
+(** Per-field facts stated at the declared field types, in the form
+    [subst0 (rev args) (lift0 (S field) T)], assemble into a walk of the
+    reversed assumption telescope. *)
+Lemma fields_cumul_ctx_inst {P : context -> term -> term -> term -> Type} {Γ} :
+  forall (Ξ : context) args args',
+  assumption_context Ξ -> #|args| = #|Ξ| -> #|args'| = #|Ξ| ->
+  (forall field d a b, nth_error Ξ field = Some d ->
+    nth_error (List.rev args) field = Some a ->
+    nth_error (List.rev args') field = Some b ->
+    P Γ a b (subst0 (List.rev args) (lift0 (S field) d.(decl_type)))) ->
+  cumul_ctx_inst P Γ args args' (List.rev Ξ).
+Proof.
+  intros Ξ. remember #|Ξ| as len eqn:lenEq.
+  induction len as [|len IH] in Ξ, lenEq |- *.
+  - intros args args' assumptions count count' fields.
+    destruct Ξ; [|discriminate].
+    destruct args; [|discriminate]. destruct args'; [|discriminate]. constructor.
+  - destruct Ξ as [|Ξ0 d] using rev_case; [discriminate|].
+    rw length_app /= in lenEq.
+    intros args args' assumptions.
+    destruct (assumption_context_app Ξ0 [d] assumptions) as [assumptions0 assumptionsD].
+    destruct d as [na [body|] ty s]; [exfalso; inversion assumptionsD|].
+    assert (lenΞ : len = #|Ξ0|) by lia. subst len.
+    intros count count' fields.
+    destruct args as [|a rest]; [cbn in count; lia|].
+    destruct args' as [|a' rest']; [cbn in count'; lia|].
+    cbn in count, count'.
+    rw List.rev_app_distr /=.
+    assert (atLast : nth_error (Ξ0 ++ [vass na s ty]) #|Ξ0| = Some (vass na s ty)).
+    { rw nth_error_app2 // Nat.sub_diag //. }
+    constructor.
+    + pose proof (fields #|Ξ0| _ a a' atLast) as head.
+      cbn [List.rev] in head.
+      rw nth_error_app2 in head; [rw List.length_rev; lia|].
+      rw nth_error_app2 in head; [rw List.length_rev; lia|].
+      rw !List.length_rev in head.
+      replace (#|Ξ0| - #|rest|) with 0 in head by lia.
+      replace (#|Ξ0| - #|rest'|) with 0 in head by lia.
+      specialize (head eq_refl eq_refl).
+      cbn [decl_type] in head.
+      rw (simpl_subst_k (List.rev rest ++ [a]) ty 0 (S #|Ξ0|)) in head;
+        [rw length_app List.length_rev /=; lia|].
+      exact head.
+    + rw subst_telescope_subst_context.
+      apply IH.
+      * rw subst_context_length. lia.
+      * now apply assumption_context_subst_ctx.
+      * cbn in count; lia.
+      * cbn in count'; lia.
+      * intros field d0 b b' atField atB atB'.
+        rw nth_error_subst_context in atField.
+        destruct (nth_error Ξ0 field) as [d1|] eqn:atField0; [|discriminate].
+        cbn in atField. noconf atField.
+        assert (bound : field < #|Ξ0|) by (apply nth_error_Some_length in atField0; exact atField0).
+        assert (atFieldFull : nth_error (Ξ0 ++ [vass na s ty]) field = Some d1).
+        { rw nth_error_app1 //. }
+        assert (boundRest : field < #|List.rev rest|) by (rw List.length_rev; lia).
+        assert (boundRest' : field < #|List.rev rest'|) by (rw List.length_rev; lia).
+        pose proof (fields field d1 b b' atFieldFull) as h.
+        cbn [List.rev] in h. rw !nth_error_app1 // in h.
+        specialize (h atB atB').
+        rw subst_app_simpl in h.
+        cbn [decl_type subst_decl map_decl].
+        rw List.length_rev Nat.add_0_l in h.
+        rw Nat.add_0_r.
+        replace (#|rest|) with ((#|Ξ0| - S field) + S field)%nat in h by lia.
+        rw -(commut_lift_subst_rec _ _ _ _ 0) in h; [lia|].
+        exact h.
+Qed.
+
+(** Each corresponding field is convertible at its declared field type:
+    its dependent observer type reduces by iota to that type. No argument
+    conversion is assumed. *)
+Theorem indexed_constructor_arguments_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd ->
   id.(ind_relevance) = Relevant ->
@@ -2850,30 +2952,30 @@ Theorem indexed_constructor_arguments_convert (injective : Property1 Σ)
     is_allowed_ind_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])) ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
-  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args'.
+  cumul_ctx_inst (fun Ξ a b T => cumulSpec0 typing Σ Ξ Conv a b T)
+    Γ args args' (List.rev (cstr_telescope ind md cd u)).
 Proof.
   intros declared relevant noParameters indexAssumptions fields finite noEta allowed converted.
   destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
   pose proof (fields ctor cd (proj2 declared)) as assumptions.
   pose proof (constructor_observer_spine_length declared noParameters assumptions typed) as count.
   pose proof (constructor_observer_spine_length declared noParameters assumptions typed') as count'.
-  assert (sameCount : #|args| = #|args'|) by lia.
-  apply All2_from_nth_error; [exact sameCount|].
-  intros n a b bound atA atB.
-  set (field := #|args| - S n).
-  assert (fieldBound : field < #|cd.(cstr_args)|) by (unfold field; lia).
-  destruct (nth_error cd.(cstr_args) field) as [d|] eqn:atField.
-  - destruct (allowed field d atField) as [allowedValue allowedType].
-    assert (atValue : nth_error (List.rev args) field = Some a).
-    { unfold field. rw -(nth_error_rev args n bound). exact atA. }
-    assert (atValue' : nth_error (List.rev args') field = Some b).
-    { unfold field. rw sameCount -(nth_error_rev args' n ltac:(lia)). exact atB. }
-    exact (indexed_constructor_field_values_convert injective declared atField relevant
-      noParameters indexAssumptions fields finite noEta allowedValue allowedType atValue atValue' converted).
-  - apply nth_error_None in atField. lia.
+  rw /cstr_telescope noParameters /app_context /= app_nil_r.
+  apply fields_cumul_ctx_inst.
+  - exact (observer_assumption_context_instance _ _ assumptions).
+  - rw subst_instance_length. exact count.
+  - rw subst_instance_length. exact count'.
+  - intros field d' a b atField atA atB.
+    change (nth_error (map (subst_instance u) cd.(cstr_args)) field = Some d') in atField.
+    rw nth_error_map in atField.
+    destruct (nth_error cd.(cstr_args) field) as [d|] eqn:atField0; [|discriminate].
+    cbn in atField. noconf atField.
+    destruct (allowed field d atField0) as [allowedValue allowedType].
+    exact (indexed_constructor_field_values_convert hNorm injective declared atField0 relevant
+      noParameters indexAssumptions fields finite noEta allowedValue allowedType atA atB converted).
 Qed.
 
-Theorem indexed_constructor_field_types_convert (injective : Property1 Σ)
+Theorem indexed_constructor_field_types_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor md id cd field d u u' args args' fallback U} :
   declared_constructor Σ (ind, ctor) md id cd ->
   nth_error cd.(cstr_args) field = Some d ->
@@ -2917,13 +3019,13 @@ Proof.
     (tCase ci p (tConstruct ind ctor u' args') brs) (tSort sf)).
   { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
       wfΣ observed).
-    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+    intros A atA. exact (construct_conv_read wfΣ hNorm injective converted atA). }
   destruct (constructor_case_branch_data observed) as (br0 & atBranch0 & arity).
   destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ matches).2)
     as (br1 & atBranch1 & arity').
   assert (br0 = br) by congruence. subst br0.
   assert (br1 = br) by congruence. subst br1.
-  pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
+  pose proof (converted_constructor_case_results wfΣ hNorm injective (ci := ci)
     (proj1 declared) relevant atBranch atBranch arity arity' observed converted)
     as results.
   assert (noParametersCount : md.(ind_npars) = 0).
@@ -2941,7 +3043,7 @@ Qed.
 
 (** The selected branch can return a field even when earlier declarations
     are lets. Typing supplies the argument counts on both sides. *)
-Theorem constructor_case_fields_convert (injective : Property1 Σ)
+Theorem constructor_case_fields_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ci p k u u' args args' brs br oldT md id U m n field field'} :
   declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) oldT ->
@@ -2960,20 +3062,20 @@ Proof.
     (tCase ci p (tConstruct ci.(ci_ind) k u' args') brs) oldT).
   { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
       wfΣ typed).
-    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+    intros A atA. exact (construct_conv_read wfΣ hNorm injective converted atA). }
   destruct (constructor_case_branch_data typed) as (br0 & selected0 & arity).
   destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ matches).2)
     as (br1 & selected1 & arity').
   assert (br0 = br) by congruence. subst br0.
   assert (br1 = br) by congruence. subst br1.
-  pose proof (converted_constructor_case_results wfΣ injective declared relevant
+  pose proof (converted_constructor_case_results wfΣ hNorm injective declared relevant
     selected selected arity arity' typed converted) as results.
   rw (observer_branch_field_iota _ _ _ _ _ _ _ arity variable body fieldAt)
     (observer_branch_field_iota _ _ _ _ _ _ _ arity' variable body fieldAt') in results.
   exact results.
 Qed.
 
-Lemma constructor_observer_reduction (injective : Property1 Σ)
+Lemma constructor_observer_reduction (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ci p k u args brs oldT md id X sx} (values : nat -> term) :
   let predctx := case_predicate_context ci.(ci_ind) md id p in
   let q := constant_observer_predicate predctx p X sx in
@@ -2993,12 +3095,12 @@ Proof.
   assert (selectedNew : nth_error (constant_observer_branches brs values) k =
       Some (constant_observer_branch br (values k))).
   { unfold constant_observer_branches. now rw nth_error_mapi selected. }
-  pose proof (constructor_case_iota wfΣ injective (ci := ci') (p := q)
+  pose proof (constructor_case_iota wfΣ hNorm injective (ci := ci') (p := q)
     declared relevant selectedNew arity observed) as reduced.
   now rw (constant_observer_branch_iota _ _ _ _ _ arity) in reduced.
 Qed.
 
-Theorem constructor_observer_values_convert (injective : Property1 Σ)
+Theorem constructor_observer_values_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ci p k k' u u' args args' brs oldT md id X sx U}
     (values : nat -> term) :
   declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
@@ -3015,7 +3117,7 @@ Proof.
     (tCase ci p (tConstruct ci.(ci_ind) k' u' args') brs) oldT).
   { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
       wfΣ typed).
-    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+    intros A atA. exact (construct_conv_read wfΣ hNorm injective converted atA). }
   destruct (constructor_case_branch_data typed) as (br & selected & arity).
   destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ oldMatches).2)
     as (br' & selected' & arity').
@@ -3030,7 +3132,7 @@ Proof.
   assert (selectedNew' : nth_error (constant_observer_branches brs values) k' =
       Some (constant_observer_branch br' (values k'))).
   { unfold constant_observer_branches. now rw nth_error_mapi selected'. }
-  pose proof (converted_constructor_case_results wfΣ injective
+  pose proof (converted_constructor_case_results wfΣ hNorm injective
     (ci := ci') (p := q) declared relevant selectedNew selectedNew'
     arity arity' observed converted) as results.
   rw (constant_observer_branch_iota _ _ _ _ _ arity)
@@ -3038,7 +3140,7 @@ Proof.
   exact results.
 Qed.
 
-Theorem constructor_tags_equal_from_case (injective : Property1 Σ)
+Theorem constructor_tags_equal_from_case (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ci p k k' u u' args args' brs oldT md id U} :
   declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) oldT ->
@@ -3051,7 +3153,7 @@ Proof.
   destruct (Nat.eq_dec k k') as [same|different]; [exact same|exfalso].
   pose proof (typing_wf_local typed) as wfΓ.
   pose proof (type_Sort Σ Γ observer_tag_sort wfΓ (wf_sort_super (wf_sort_type0 Σ))) as typedResult.
-  pose proof (constructor_observer_values_convert injective
+  pose proof (constructor_observer_values_convert hNorm injective
     (fun i => observer_tag_payload (Nat.eqb i k)) declared relevant typed allowed
     typedResult (fun i => observer_tag_payload_typed wfΓ (Nat.eqb i k)) converted) as results.
   assert (differentTag : Nat.eqb k' k = false) by (apply Nat.eqb_neq; lia).
@@ -3065,7 +3167,7 @@ Proof.
   dependent destruction agreement. now eapply deep_whne_not_sort.
 Qed.
 
-Theorem constructor_neutral_distinct_from_case (injective : Property1 Σ)
+Theorem constructor_neutral_distinct_from_case (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ci p k u args brs oldT md id U neutral} :
   declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) oldT ->
@@ -3085,14 +3187,14 @@ Proof.
   set (ci' := mk_case_info ci.(ci_ind) ci.(ci_npar) Relevant).
   pose proof (constant_case_observer_typing values declared typed allowed
     typedResult (fun _ => typedValue)) as observed.
-  pose proof (constructor_observer_reduction injective values declared relevant
+  pose proof (constructor_observer_reduction hNorm injective values declared relevant
     typed allowed typedResult (fun _ => typedValue)) as reduced.
   assert (matches : cumulSpec0 typing Σ Γ Conv
     (tCase ci' q (tConstruct ci.(ci_ind) k u args) (constant_observer_branches brs values))
     (tCase ci' q neutral (constant_observer_branches brs values)) (tSort observer_tag_sort)).
   { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
       wfΣ observed).
-    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+    intros A atA. exact (construct_conv_read wfΣ hNorm injective converted atA). }
   assert (results : cumulSpec0 typing Σ Γ Conv (tSort Sort.type0)
     (tCase ci' q neutral (constant_observer_branches brs values)) (tSort observer_tag_sort)).
   { eapply cumul_Trans;
@@ -3109,14 +3211,15 @@ Qed.
 
 (** The declared conclusion exposes constructor parameters through type
     injectivity, independently of field comparison or elimination. *)
-Theorem constructor_parameters_convert (injective : Property1 Σ)
+Theorem constructor_parameters_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd ->
   declared_constructor Σ (ind, ctor') md id cd' ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
-  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T)
-    (firstn md.(ind_npars) args) (firstn md.(ind_npars) args').
+  cumul_ctx_inst (fun Ξ a b T => cumulSpec0 typing Σ Ξ Conv a b T) Γ
+    (firstn md.(ind_npars) args) (firstn md.(ind_npars) args')
+    (List.rev md.(ind_params)@[u]).
 Proof.
   intros declared declared' converted.
   destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
@@ -3124,13 +3227,19 @@ Proof.
   destruct (constructor_at_parameterized_family declared' typed') as [consistent' [count' principal']].
   destruct (annotated_typing_boundary principal) as [s sorted].
   destruct (annotated_typing_boundary principal') as [s' sorted'].
-  pose proof (converted_types_agree wfΣ injective converted principal principal' sorted sorted'
+  pose proof (converted_types_agree wfΣ hNorm injective converted principal principal' sorted sorted'
     (dn_whnf_ind Σ Γ ind u _) (dn_whnf_ind Σ Γ ind u' _)) as agreement.
   dependent destruction agreement.
-  - pose proof (cumul_ctx_inst_All2 c2) as arguments.
-    pose proof (All2_firstn _ _ _ _ _ md.(ind_npars) arguments) as parameters.
-    now rw (firstn_app_left _ _ _ (eq_sym count))
-      (firstn_app_left _ _ _ (eq_sym count')) in parameters.
+  - pose proof (proj1 declared) as dL.
+    unshelve eapply declared_inductive_to_gen in d, dL; tea.
+    destruct (declared_inductive_inj d dL) as [-> ->].
+    unfold ind_telescope in c2.
+    rw subst_instance_app_ctx /app_context rev_app_distr in c2.
+    eapply (PCUICComputationalNormalSound.ComputationalSoundness.cumul_ctx_inst_app_left _ _ _ _ _ _ _ _ c2).
+    Unshelve.
+    + rw context_assumptions_rev context_assumptions_subst_instance
+        (onNpars (on_declared_inductive (proj1 declared)).1). exact count.
+    + rw count count'. reflexivity.
   - exfalso. now eapply deep_whne_not_ind.
 Qed.
 
@@ -3149,24 +3258,26 @@ Proof.
   rw -count firstn_all. reflexivity.
 Qed.
 
-Theorem constructor_parameter_only_arguments_convert (injective : Property1 Σ)
+Theorem constructor_parameter_only_arguments_convert (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind ctor ctor' md id cd cd' u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd -> cd.(cstr_args) = [] ->
   declared_constructor Σ (ind, ctor') md id cd' -> cd'.(cstr_args) = [] ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct ind ctor u args) (tConstruct ind ctor' u' args') U ->
-  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args'.
+  cumul_ctx_inst (fun Ξ a b T => cumulSpec0 typing Σ Ξ Conv a b T) Γ args args'
+    (List.rev (cstr_telescope ind md cd u)).
 Proof.
   intros declared noFields declared' noFields' converted.
   destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
-  pose proof (constructor_parameters_convert injective declared declared' converted) as parameters.
-  now rw (constructor_parameter_only_spine declared noFields typed)
+  pose proof (constructor_parameters_convert hNorm injective declared declared' converted) as parameters.
+  rw (constructor_parameter_only_spine declared noFields typed)
     (constructor_parameter_only_spine declared' noFields' typed') in parameters.
+  rw /cstr_telescope noFields /app_context /=. exact parameters.
 Qed.
 
 (** Constructor tags and neutral no-confusion obtained from declaration-only
     observers, including families with nonempty parameter spines. *)
-Theorem parameterized_constructor_tags_equal_with_lets (injective : Property1 Σ)
+Theorem parameterized_constructor_tags_equal_with_lets (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k k' md id cd u u' args args' U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -3185,12 +3296,12 @@ Proof.
   pose proof (parameterized_case_observer_typing_with_lets (fun _ => tSort Sort.type0)
     (proj1 declared) consistent parameterCount
     finite noEta allowed typedAtFamily typedResult (fun _ => typedValue)) as observer.
-  exact (constructor_tags_equal_from_case injective
+  exact (constructor_tags_equal_from_case hNorm injective
     (ci := mk_case_info ind md.(ind_npars) (relevance_of_sort (Sort.super observer_tag_sort)))
     (proj1 declared) relevant observer allowed converted).
 Qed.
 
-Theorem parameterized_constructor_tags_equal (injective : Property1 Σ)
+Theorem parameterized_constructor_tags_equal (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k k' md id cd u u' args args' U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   assumption_context id.(ind_indices) ->
@@ -3212,12 +3323,12 @@ Proof.
   pose proof (parameterized_case_observer_typing_parameter_lets (fun _ => tSort Sort.type0)
     (proj1 declared) consistent parameterCount indexAssumptions fields
     finite noEta allowed typedAtFamily typedResult (fun _ => typedValue)) as observer.
-  exact (constructor_tags_equal_from_case injective
+  exact (constructor_tags_equal_from_case hNorm injective
     (ci := mk_case_info ind md.(ind_npars) (relevance_of_sort (Sort.super observer_tag_sort)))
     (proj1 declared) relevant observer allowed converted).
 Qed.
 
-Theorem parameterized_constructor_neutral_distinct_with_lets (injective : Property1 Σ)
+Theorem parameterized_constructor_neutral_distinct_with_lets (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k md id cd u args neutral U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -3236,12 +3347,12 @@ Proof.
   pose proof (parameterized_case_observer_typing_with_lets (fun _ => tSort Sort.type0)
     (proj1 declared) consistent parameterCount
     finite noEta allowed typedAtFamily typedResult (fun _ => typedValue)) as observer.
-  exact (constructor_neutral_distinct_from_case injective
+  exact (constructor_neutral_distinct_from_case hNorm injective
     (ci := mk_case_info ind md.(ind_npars) (relevance_of_sort (Sort.super observer_tag_sort)))
     (proj1 declared) relevant observer allowed converted stuck).
 Qed.
 
-Theorem parameterized_constructor_neutral_distinct (injective : Property1 Σ)
+Theorem parameterized_constructor_neutral_distinct (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k md id cd u args neutral U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   assumption_context id.(ind_indices) ->
@@ -3263,14 +3374,14 @@ Proof.
   pose proof (parameterized_case_observer_typing_parameter_lets (fun _ => tSort Sort.type0)
     (proj1 declared) consistent parameterCount indexAssumptions fields
     finite noEta allowed typedAtFamily typedResult (fun _ => typedValue)) as observer.
-  exact (constructor_neutral_distinct_from_case injective
+  exact (constructor_neutral_distinct_from_case hNorm injective
     (ci := mk_case_info ind md.(ind_npars) (relevance_of_sort (Sort.super observer_tag_sort)))
     (proj1 declared) relevant observer allowed converted stuck).
 Qed.
 
 (** Constructor tag injectivity for indexed families with assumption-only
     fields and indices. The observer metadata is generated from declarations. *)
-Theorem indexed_constructor_tags_equal (injective : Property1 Σ)
+Theorem indexed_constructor_tags_equal (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k k' md id cd u u' args args' U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
@@ -3282,11 +3393,11 @@ Theorem indexed_constructor_tags_equal (injective : Property1 Σ)
   k = k'.
 Proof.
   intros declared relevant noParameters indices fields finite noEta allowed converted.
-  exact (parameterized_constructor_tags_equal injective declared relevant
+  exact (parameterized_constructor_tags_equal hNorm injective declared relevant
     indices fields finite noEta allowed converted).
 Qed.
 
-Theorem indexed_constructor_neutral_distinct (injective : Property1 Σ)
+Theorem indexed_constructor_neutral_distinct (hNorm : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ ind k md id cd u args neutral U} :
   declared_constructor Σ (ind, k) md id cd -> id.(ind_relevance) = Relevant ->
   md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
@@ -3298,7 +3409,7 @@ Theorem indexed_constructor_neutral_distinct (injective : Property1 Σ)
   whne Σ Γ neutral -> False.
 Proof.
   intros declared relevant noParameters indices fields finite noEta allowed converted stuck.
-  exact (parameterized_constructor_neutral_distinct injective declared relevant
+  exact (parameterized_constructor_neutral_distinct hNorm injective declared relevant
     indices fields finite noEta allowed converted stuck).
 Qed.
 

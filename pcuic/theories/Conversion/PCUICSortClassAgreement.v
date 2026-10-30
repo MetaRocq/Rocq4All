@@ -305,4 +305,41 @@ Proof.
   destruct s, S; cbn in e |- *; congruence.
 Qed.
 
+(** A comparison at any type of a term typed at a positive type reads at a
+    positive type: the type itself for an inductive or a neutral, and some
+    sort for a sort. *)
+Corollary conv_read_at_positive {Γ pb t u T A} :
+  cumulSpec0 typing Σ Γ pb t u T -> typing Σ Γ t A ->
+  declarative_positive_type Σ Γ A ->
+  ∑ P, declarative_positive_type Σ Γ P × cumulSpec0 typing Σ Γ pb t u P.
+Proof.
+  intros c hA positive.
+  destruct positive as [s|i v ps md id declared noeta relevant|A s ne sorted relevant].
+  - destruct (conv_read_at_sort c hA) as [s' c']. exists (tSort s').
+    split; [constructor|exact c'].
+  - exists (tInd i v ps). split; [econstructor; eassumption|].
+    exact (conv_read_at_ind c hA).
+  - exists A. split; [econstructor; eassumption|].
+    pose proof (cumul_typing wfΣ _ _ _ _ _ c).1 as hT.
+    destruct (types_whnf_agreement hA hT (dn_whnf_ne Σ Γ _ ne))
+      as (H0 & T0 & a1 & a2 & S & cT).
+    depelim a1; try solve [exfalso; match goal with
+      | h : whne _ _ ?x |- _ => pose proof (scl_whne_not_value_former _ _ h) as hv;
+          cbn in hv; discriminate hv end].
+    depelim a2; try solve [exfalso; match goal with
+      | h : whne _ _ ?x |- _ => pose proof (scl_whne_not_value_former _ _ h) as hv;
+          cbn in hv; discriminate hv end].
+    match goal with
+    | |- cumulSpec0 typing Σ Γ pb t u ?P =>
+      match goal with
+      | cT : cumulSpec0 typing Σ Γ Conv T ?Y _, h2 : sconv Σ Γ ?X ?Y _,
+        h1 : sconv Σ Γ ?X P _ |- _ =>
+        destruct h1 as (_ & _ & c1); destruct h2 as (_ & _ & c2);
+        destruct (cumul_trans_at_sorts cT (cumul_Sym typing Σ Γ Conv _ _ _ c2)) as [S1 c3];
+        destruct (cumul_trans_at_sorts c3 c1) as [S2 c4];
+        exact (conv_read_at_conv_type c c4)
+      end
+    end.
+Qed.
+
 End SortClassAgreement.

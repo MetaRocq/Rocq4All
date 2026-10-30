@@ -213,25 +213,77 @@ Qed.
     These recorded annotations, not the stored node annotations, are the
     ones an application certificate compares. *)
 Lemma property2app_annotation_agreement
-    Γ f g nf mf na sa sb A B na' sa' sb' A' B' S S' :
+    Γ Δ f g nf mf na sa sb A B na' sa' sb' A' B' S S' :
+  normal_ctx_bridge Σ Γ Δ ->
   deep_neutral Σ Γ f nf (tProd na sa sb A B) S ->
-  deep_neutral Σ Γ g mf (tProd na' sa' sb' A' B') S' ->
+  deep_neutral Σ Δ g mf (tProd na' sa' sb' A' B') S' ->
   typing Σ Γ (tProd na sa sb A B) (tSort S) ->
-  typing Σ Γ (tProd na' sa' sb' A' B') (tSort S') ->
+  typing Σ Δ (tProd na' sa' sb' A' B') (tSort S') ->
   normal_form_eqb Σ nf mf = true ->
   deep_type_ctor_agree Σ Γ Conv
     (tProd na sa sb A B) (tProd na' sa' sb' A' B').
 Proof.
-  intros head head' product product' equal.
-  destruct (neutral_recorded_types wfΣ hNorm hInj hNarrow _ _ _ _ _ _ _ _ _
-    head head' equal) as [R compatible].
-  eapply hInj; [apply dn_whnf_prod|apply dn_whnf_prod|exact product|exact product'|exact compatible].
+  intros bridge head head' product product' equal.
+  destruct (neutral_recorded_types wfΣ hNorm hInj hNarrow _ _ _ _ _ _ _ _ _ _
+    bridge head head' equal) as [R compatible].
+  eapply hInj; [apply dn_whnf_prod|apply dn_whnf_prod|exact product| |exact compatible].
+  exact (normal_ctx_bridge_typing wfΣ bridge product').
 Qed.
 
-(** The comparison of two application certificates reduces to the
-    comparison of their heads and arguments: equal head forms record
-    convertible principal products, whose domains and codomains then
-    compare by the supplied completeness of the left forms. *)
+(** The comparison of two application certificates, in contexts joined by
+    a bridge, reduces to the comparison of their heads and arguments: equal
+    head forms record convertible principal products, whose domains and
+    codomains then compare by the supplied completeness of the left forms. *)
+Lemma neutral_app_certificate_comparison_bridge
+    Γ Δ t u r sa sb nf nA nB narg r' sa' sb' mf mA mB marg Tx Ty sx sy :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_neutral Σ Γ t (nfApp r sa sb nf nA nB narg) Tx sx ->
+  deep_neutral Σ Δ u (nfApp r' sa' sb' mf mA mB marg) Ty sy ->
+  normal_form_eqb Σ nf mf = true ->
+  normal_form_eqb Σ narg marg = true ->
+  (forall A A' s s' R,
+    deep_type Σ Γ A nA s -> deep_type Σ Δ A' mA s' ->
+    cumulSpec0 typing Σ Γ Conv A A' (tSort R) ->
+    normal_form_eqb Σ nA mA = true) ->
+  (forall Δ Δ' B B' s s' R,
+    normal_ctx_bridge Σ Δ Δ' ->
+    deep_type Σ Δ B nB s -> deep_type Σ Δ' B' mB s' ->
+    cumulSpec0 typing Σ Δ Conv B B' (tSort R) ->
+    normal_form_eqb Σ nB mB = true) ->
+  normal_form_eqb Σ (nfApp r sa sb nf nA nB narg)
+    (nfApp r' sa' sb' mf mA mB marg) = true.
+Proof.
+  intros bridge left right headEqual argumentEqual domainComplete codomainComplete.
+  destruct (normal_derivation_neutral_app_inv (wfΣ := wfΣ) left)
+    as (na & sA & sB & A & B & f & a & na0 & A0 & B0 & S & nAa & narg0 & nA0 &
+        _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & head & rel & product & dom & cod & _ & _).
+  destruct (normal_derivation_neutral_app_inv (wfΣ := wfΣ) right)
+    as (na' & sA' & sB' & A' & B' & g & b & na1 & A1 & B1 & S' & mAa & marg0 & mA0 &
+        _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & head' & rel' & product' & dom' & cod' & _ & _).
+  subst r r'.
+  pose proof (property2app_annotation_agreement _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    bridge head head' product product' headEqual) as agreement.
+  destruct (deep_product_agreement agreement)
+    as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
+  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
+  { apply normal_sort_eqb_spec. exact domainSort. }
+  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
+  { apply normal_sort_eqb_spec. exact codomainSort. }
+  assert (equalBinder : (na0.(binder_relevance) == na1.(binder_relevance)) = true).
+  { unfold eq_binder_annot in binders. now rw binders eqb_refl. }
+  pose proof (domainComplete _ _ _ _ _ dom dom' (sconv_conv domains)) as domainEqual.
+  pose proof (normal_ctx_bridge_vass wfΣ bridge
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
+    binders (sconv_conv domains) equalDomainSort) as contextBridge.
+  pose proof (codomainComplete _ _ _ _ _ _ _ contextBridge cod cod'
+    (sconv_conv codomains)) as codomainEqual.
+  cbn [normal_form_eqb].
+  now rw equalBinder equalDomainSort equalCodomainSort
+    domainEqual codomainEqual headEqual argumentEqual.
+Qed.
+
+(** The single-context form of [neutral_app_certificate_comparison_bridge]. *)
 Lemma neutral_app_certificate_comparison
     Γ t u r sa sb nf nA nB narg r' sa' sb' mf mA mB marg Tx Ty sx sy :
   deep_neutral Σ Γ t (nfApp r sa sb nf nA nB narg) Tx sx ->
@@ -250,35 +302,12 @@ Lemma neutral_app_certificate_comparison
   normal_form_eqb Σ (nfApp r sa sb nf nA nB narg)
     (nfApp r' sa' sb' mf mA mB marg) = true.
 Proof.
-  intros left right headEqual argumentEqual domainComplete codomainComplete.
+  intros left right.
   destruct (normal_derivation_neutral_app_inv (wfΣ := wfΣ) left)
     as (na & sA & sB & A & B & f & a & na0 & A0 & B0 & S & nAa & narg0 & nA0 &
-        _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & head & rel & product & dom & cod & _ & _).
-  destruct (normal_derivation_neutral_app_inv (wfΣ := wfΣ) right)
-    as (na' & sA' & sB' & A' & B' & g & b & na1 & A1 & B1 & S' & mAa & marg0 & mA0 &
-        _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & head' & rel' & product' & dom' & cod' & _ & _).
-  subst r r'.
-  pose proof (property2app_annotation_agreement _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-    head head' product product' headEqual) as agreement.
-  destruct (deep_product_agreement agreement)
-    as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
-  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
-  { apply normal_sort_eqb_spec. exact domainSort. }
-  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-  { apply normal_sort_eqb_spec. exact codomainSort. }
-  assert (equalBinder : (na0.(binder_relevance) == na1.(binder_relevance)) = true).
-  { unfold eq_binder_annot in binders. now rw binders eqb_refl. }
-  pose proof (domainComplete _ _ _ _ _ dom dom' (sconv_conv domains)) as domainEqual.
-  pose proof (normal_ctx_bridge_vass wfΣ
-    (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
-    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
-    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
-    binders (sconv_conv domains) equalDomainSort) as contextBridge.
-  pose proof (codomainComplete _ _ _ _ _ _ _ contextBridge cod cod'
-    (sconv_conv codomains)) as codomainEqual.
-  cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort
-    domainEqual codomainEqual headEqual argumentEqual.
+        _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & product & _).
+  exact (neutral_app_certificate_comparison_bridge Γ Γ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    (normal_ctx_bridge_refl (typing_wf_local product)) left right).
 Qed.
 
 (** Source head agreement supplies the head and argument conversions

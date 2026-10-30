@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICLiftSubst PCUICSigmaCalculus PCUICInstDef PCUICInstConv PCUICInstTyp
   PCUICSubstCongr PCUICContextConversionTyp PCUICWeakeningTyp
   PCUICWeakeningConv PCUICRenameTyp PCUICContextSubst PCUICSubslet
-  PCUICSubstitution PCUICCtxInst PCUICAnnotatedSmash PCUICAnnotatedCumulTyping PCUICOnFreeVars.
+  PCUICSubstitution PCUICCtxInst PCUICAnnotatedSmash PCUICAnnotatedCumulTyping PCUICOnFreeVars
+  PCUICAnnotatedTypingUnique PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TypingCertificates.
@@ -159,7 +160,7 @@ Proof.
        cbn in liftedb.
        eapply cumul_Trans; [exact (wf_local_closed_context (Σ := Σ) w)|exact liftedb|].
        eapply cumul_Sym.
-       eapply conversion_retype; [exact wfΣ| |exact typedRel].
+       eapply (conv_retarget_head (wfΣ := wfΣ) (head_Rel Σ (Γ ,,, Δ ,, vdef na s b A) 0 (vdef na s b A) eq_refl) typedRel).
        exact (cumul_rel typing Σ _ Conv 0 b (vdef na s b A) w eq_refl eq_refl).
      * intros b' eq. cbn in eq. noconf eq. reflexivity.
    + cbn [unfold_local_definitions]. apply (conv_subst_extend_expanded ih w).

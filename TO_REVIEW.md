@@ -268,6 +268,14 @@ kept; the exported `TypeNormalUnique`/`DeepNormalUnique` already compare normal
 forms only. The application and spine-cons cases now read their recorded
 annotations from the head type's product, whose normal form determinism equates.
 
+Constructor observers compare along the declared telescope (approved, no
+narrowing): the observer value theorems (`indexed_constructor_field_values_convert`,
+the parameterized spine observers and their prop variants) conclude each field
+pair at the left constructor's declared field type, read through `cumul_iota_rel`
+and `cumul_Cumul` (indexed) or the recorded `dna_app` domains of the annotated
+observer spine (parameterized), and assemble into a `cumul_ctx_inst` over
+`rev (cstr_telescope ...)`, from which `args_walk_instances_decl` builds the walk.
+
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
 This branch is based on `fully-annotated-syntax` at `468296f5c`. Its first step is

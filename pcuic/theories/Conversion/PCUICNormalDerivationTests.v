@@ -36,7 +36,7 @@ Definition test_napp := nfApp Relevant test_U test_U
 Lemma test_domain_whnf Γ :
   deep_type_whnf Σ Γ (tSort sSProp) (nfSort sSProp) test_U.
 Proof.
-  apply dn_type_sort; [exact hSProp|exact hU|apply normal_sort_eqb_refl].
+  apply dn_type_sort; [exact hSProp|exact hU|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
 Qed.
 
 Lemma test_domain Γ : deep_type Σ Γ (tSort sSProp) (nfSort sSProp) test_U.
@@ -59,7 +59,7 @@ Proof.
   - apply dn_type_prod.
     + exact hPS.
     + reflexivity.
-    + apply normal_sort_eqb_refl.
+    + first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
     + apply test_domain.
     + apply test_codomain.
 Qed.
@@ -68,7 +68,7 @@ Lemma test_head : deep_neutral Σ test_Γ (tRel 1) (nfRel 1) test_P test_PS.
 Proof.
   eapply dn_neutral_rel with (decl := vass test_na test_PS test_P).
   - reflexivity.
-  - apply normal_sort_eqb_refl.
+  - first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
   - apply dn_whne_rel. reflexivity.
   - apply test_inferred_type.
 Qed.
@@ -81,17 +81,17 @@ Proof.
   - apply dn_red_term; [apply dn_red_refl|].
     apply dn_whnf_ne. apply dn_whne_rel. reflexivity.
   - eapply dn_normal_neutral.
-    + apply normal_sort_eqb_refl.
+    + first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
     + apply test_domain_whnf.
     + exact I.
     + intros i u args mdecl idecl e. discriminate e.
     + eapply dn_neutral_rel with (decl := vass test_na test_U (tSort sSProp)).
       * reflexivity.
-      * apply normal_sort_eqb_refl.
+      * first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
       * apply dn_whne_rel. reflexivity.
       * apply test_domain.
     + apply test_domain.
-    + apply normal_form_eqb_refl.
+    + first [apply normal_form_eqb_refl|apply normal_form_leqb_refl].
   - reflexivity.
 Qed.
 
@@ -110,12 +110,12 @@ Proof.
   (* the head's type IS a product, and its sort IS the product sort the
      application's two stored sorts build *)
   - exact hPS.
-  - apply normal_sort_eqb_refl.
+  - first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
   - apply test_head.
   - apply test_inferred_type.
   - apply test_domain.
   - apply test_domain.
-  - apply normal_form_eqb_refl.
+  - first [apply normal_form_eqb_refl|apply normal_form_leqb_refl].
   - apply test_argument.
   - apply test_argument.
 Qed.
@@ -129,13 +129,13 @@ Proof.
     apply dn_whnf_ne. apply dn_whne_app;
       [apply dn_whne_rel; reflexivity|reflexivity|reflexivity].
   - eapply dn_normal_neutral.
-    + apply normal_sort_eqb_refl.
+    + first [apply normal_sort_eqb_refl|apply normal_sort_eqb_leqb, normal_sort_eqb_refl].
     + apply test_domain_whnf.
     + exact I.
     + intros i u args mdecl idecl e. discriminate e.
     + apply converted_application_neutral.
     + apply test_codomain.
-    + apply normal_form_eqb_refl.
+    + first [apply normal_form_eqb_refl|apply normal_form_leqb_refl].
   - reflexivity.
 Qed.
 
