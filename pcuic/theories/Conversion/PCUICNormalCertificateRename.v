@@ -1388,18 +1388,17 @@ Proof.
 Defined.
 
 (** A neutral type: the type is read through its own neutral judgement, and
-    nothing in the two sort comparisons is touched by a renaming. *)
+    nothing in the sort comparison is touched by a renaming. *)
 Lemma ren_type_neutral {A nA s s' S} :
   typing Σ Γ A (tSort s) ->
   certified_derivation Σ (nj_whne Δ (rename g A)) ->
   certified_derivation Σ (nj_neutral Δ (rename g A) (rename_nf g nA)
     (rename g (tSort s')) S) ->
   normal_sort_leqb Σ s' s = true ->
-  normal_sort_eqb Σ S (Sort.super s') = true ->
   certified_derivation Σ (nj_type_whnf Δ (rename g A) (rename_nf g nA) s).
 Proof.
-  intros ht hne hn hs hS. cbn [rename] in hn.
-  eapply dn_type_neutral; [|exact hne|exact hn|exact hs|exact hS].
+  intros ht hne hn hs. cbn [rename] in hn.
+  eapply dn_type_neutral; [|exact hne|exact hn|exact hs].
   pose proof (h := nren_typing hr ht). cbn in h. exact h.
 Defined.
 
@@ -1597,14 +1596,13 @@ Lemma ren_spine_cons {h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA'
     (rename g (B'{0 := a.(aa_arg)}))
     (map (map_annot_shift rename shiftn g) args) (rename_nf g nargs)
     (rename g T')) ->
-  normal_sort_eqb Σ sT (Sort.sort_of_product sA' sB') = true ->
   certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
   certified_derivation Σ (nj_spine Δ (rename g h) (rename g T)
     (map (map_annot_shift rename shiftn g) (a :: args))
     (rename_nf g (nfCons (nfArg r0 sA0 sB0 nA0 nB0 narg) nargs))
     (rename g T')).
 Proof.
-  intros ht hj hdom hcod harg hwhred ena csa csb cA hB' cB hprod hA' harg' hsp hs hcache.
+  intros ht hj hdom hcod harg hwhred ena csa csb cA hB' cB hprod hA' harg' hsp hcache.
   pose proof (hr' := nren_snoc hr (typing_wf_local hB')).
   pose proof (hcodty := nren_typing hr' hB'). cbn in hcodty.
   pose proof (cdomr := cumulSpec0_rename (nren_renaming hr)
@@ -1616,7 +1614,7 @@ Proof.
   eapply (dn_spine_cons _ _ _ (map_annot_shift rename shiftn g a));
     [exact (nren_typing hr ht)|exact (nren_lt_vass hj)|exact hdom|exact hcod
     |exact harg|exact hwhred|exact ena|exact csa|exact csb|exact cdomr|exact hcodty
-    |exact ccodr|exact hprod|exact hA'|exact harg'|exact hsp|exact hs|exact hcache].
+    |exact ccodr|exact hprod|exact hA'|exact harg'|exact hsp|exact hcache].
 Defined.
 
 (** Renaming preserves the head type's product certificate and its conversion
@@ -1639,7 +1637,6 @@ Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' r0 sA0
     (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
   certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg)
     (rename g A) (rename_nf g nA) sA) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA' sB') = true ->
   certified_derivation Σ (nj_type Δ (rename g (tProd na' sA' sB' A' B'))
     (rename_nf g (nfProd r0 sA0 sB0 nA0 nB0)) S) ->
   certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g narg')
@@ -1649,7 +1646,7 @@ Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' r0 sA0
     (rename_nf g (nfApp r0 sA0 sB0 nf nA0 nB0 narg))
     (rename g (B'{0 := a})) sB').
 Proof.
-  intros hne hfix hj ena csa csb cA hB' cB hhead hA hB harg hs hcache harg' hT.
+  intros hne hfix hj ena csa csb cA hB' cB hhead hA hB harg hcache harg' hT.
   pose proof (nren_typing hr hT) as hT'.
   pose proof (hr' := nren_snoc hr (typing_wf_local hB')).
   pose proof (hcodty := nren_typing hr' hB'). cbn in hcodty.
@@ -1661,7 +1658,7 @@ Proof.
   eapply dn_neutral_app;
     [exact hne| |exact (nren_lt_vass hj)|exact ena|exact csa|exact csb|exact cdomr
     |exact hcodty|exact ccodr|exact hhead|exact hA|exact hB
-    |exact harg|exact hs|exact hcache|exact harg'|exact hT'].
+    |exact harg|exact hcache|exact harg'|exact hT'].
   rw isFixApp_rename. exact hfix.
 Defined.
 
@@ -2017,13 +2014,12 @@ Lemma ren_normal_cofix {mfix idx decl args i u params md id nds nargs T nI s nT 
     (rename_nf g nargs) (rename g T)) ->
   certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
   normal_form_eqb Σ nI nT = true ->
-  normal_sort_leqb Σ sT s = true ->
   certified_derivation Σ (nj_normal_whnf Δ
     (rename g (mkApps (tCoFix mfix idx) args))
     (rename_nf g (nfCoFix idx nds nargs))
     (rename g (tInd i u params)) (rename_nf g nI) s).
 Proof.
-  intros hw hnth hd heta ht hguard hdty hdbo hwfc hI hmfix hsp hT hnf hss.
+  intros hw hnth hd heta ht hguard hdty hdbo hwfc hI hmfix hsp hT hnf.
   assert (elen : nf_len nds = #|mfix|).
   { pose proof (h := nf_len_mfix hmfix).
     rw nf_len_rename_mfix length_map in h. exact h. }
@@ -2046,7 +2042,6 @@ Proof.
   - unfold normal_case_guard in *. cbn [rename_case_data].
     rw (rename_nf_eqb (global_ext_constraints Σ) g nI nT (fst (snd hr))).
     exact hnf.
-  - exact hss.
 Defined.
 
 (* --------------------------------------------------------------------- *)
@@ -2403,13 +2398,12 @@ Lemma ren_normal_neutral {t A n nA s A' nA' s'} :
     (rename g A') s') ->
   certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') s') ->
   normal_form_leqb Σ nA' nA = true ->
-  normal_sort_leqb Σ s' s = true ->
   certified_derivation Σ (nj_normal_whnf Δ (rename g t) (rename_nf g n)
     (rename g A) (rename_nf g nA) s).
 Proof.
-  intros ht hA hprod heta hn hA' hnf hss.
+  intros ht hA hprod heta hn hA' hnf.
   eapply dn_normal_neutral;
-    [exact (nren_typing hr ht)|exact hA| | |exact hn|exact hA'| |exact hss].
+    [exact (nren_typing hr ht)|exact hA| | |exact hn|exact hA'|].
   - destruct A; cbn; try exact I. exact hprod.
   - intros i u args md id e hd. destruct A; cbn in e; try discriminate e.
     inversion e; subst. exact (heta _ _ _ md id eq_refl hd).

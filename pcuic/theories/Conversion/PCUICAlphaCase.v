@@ -953,7 +953,7 @@ Proof using wfΣ gc gcc.
                 (All2_All_mix_left htypars hihpars))|].
     intros a a' (((A & ha) & h) & (B & ha')).
     destruct (typing_head ha) as (H & hH & haH).
-    exists H. exact (hH, haH, h Γ Conv H B haH ha'). }
+    exists H. exact (hH, (haH, h Γ Conv H B haH ha')). }
   pose proof (epc := case_predicate_context_eq (ci := ci.(ci_ind))
                        (mdecl := md) (idecl := id) (p := p) convpctx).
   pose proof (epc' := case_predicate_context_eq (ci := ci.(ci_ind))

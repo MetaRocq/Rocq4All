@@ -2101,3 +2101,38 @@ may differ from the old one up to universes. The order uses derivations only.
    the old inference unfolding.
 6. **Switch** the direct environment checker to this conversion once 2 and 3
    are done, and compare on the arena perf suite.
+
+## Certificate rules leave free the sort of a type fixed by the term
+
+Certification now certifies at the caller's sort: `nj_type`, `nj_type_whnf`,
+`nj_normal`, `nj_normal_whnf`, `nj_red_type` and `nj_red_term` hold at any
+sort `s0` that types the type, and the type judgements also return that
+`s0` is SProp exactly when the computed sort is. Because of that, a
+certificate rule cannot bound the sort of a type that the term itself fixes.
+Counterexample: take an opaque cofixpoint whose declared type is
+`(fun X : Type2 => X) Stream` and use it at `Stream : Type0`. The declared
+type is typed only from `Type2` up, while the caller certifies the target
+`tInd Stream` at `Type0`, so no sort satisfies `sT ≤ s`. The same happens to
+an opaque constant `c : (fun X : Type2 => X) Nat` used at `Nat`, and to a
+variable whose declared type reduces to a sort or a product. The following
+certificate rules (PCUICNormalCertificate.v) therefore lose their
+sort-bound premise; the computational rules (PCUICDeepNormal.v) are
+unchanged:
+- `dn_normal_neutral`: no `s' ≤ s` (`nA' ≤ nA` kept);
+- `dn_normal_cofix`: no `sT ≤ s` (`nI = nT` kept);
+- `dn_spine_cons`: no `sT = sort_of_product sA' sB'`;
+- `dn_type_neutral`: no `S = super s'` (`s' ≤ s` kept: it is proved from
+  the principal representative, as the neutral's type is a sort);
+- `dn_neutral_app`: no `S = sort_of_product sA' sB'`.
+The normal-form comparison premises are kept, and they are what the
+consumers use: equal (or `≤`) normal forms already relate the two types,
+and the sort at which the stored type is typed carries no information, since
+any sort typing it gives the same normal form. The construct rule keeps its
+`sT ≤ s` because the constructor's type is syntactically the inductive, so
+the bound is provable (through `property1_ind_left` and
+`compare_sort_instances_agree`). Neutral certification is now stated in
+representative form, `cert_representative × ∑ s1, A : tSort s1 × neutral at
+s1`, and the projection and case scrutinees are certified at the sort the
+∑ provides (the stored inductive is retyped there through
+`cert_scrutinee_sort`). The renaming of certificates
+(PCUICNormalCertificateRename.v) is adapted; it never used the bounds.

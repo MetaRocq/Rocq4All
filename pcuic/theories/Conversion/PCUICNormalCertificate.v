@@ -367,8 +367,10 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     typing Σ Γ A (tSort s) -> certified_derivation (nj_whne Γ A) ->
     certified_derivation (nj_neutral Γ A nA (tSort s') S) ->
     normal_sort_leqb Σ s' s = true ->
-    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
-    normal_sort_eqb Σ S (Sort.super s') = true ->
+    (* No bound on [S]: the neutral's type is the stored type it reduces from,
+       which may be typed only above [Sort.super s'] (a variable declared at
+       [(fun X : Type2 => X) Type0] is typed from [Type2] up), as at
+       [dn_normal_neutral]. *)
     certified_derivation (nj_type_whnf Γ A nA s)
 
 | dn_normal_red Γ t t' A A' n nA s :
@@ -464,9 +466,12 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
     certified_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     certified_derivation (nj_type Γ T nT sT) ->
+    (* Equal forms only.  [T] is fixed by the term (it is read off the
+       declared type through the spine), so the sort [sT] typing it is free:
+       as at [dn_normal_neutral], a declared type such as
+       [(fun X : Type2 => X) Stream] is typed only from [Type2] up, while the
+       target [tInd ...] may be certified at [Type0]. *)
     normal_form_eqb Σ nI nT = true ->
-    (* As at a constructor node: equal forms, so comparable sorts. *)
-    normal_sort_leqb Σ sT s = true ->
     certified_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
@@ -476,10 +481,11 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
     certified_derivation (nj_neutral Γ t n A' s') ->
     certified_derivation (nj_type Γ A' nA' s') ->
-    normal_form_leqb Σ nA' nA = true ->
     (* The single outer cumulativity step: the principal type [A'] is below
-       the target [A], and so is its sort. *)
-    normal_sort_leqb Σ s' s = true ->
+       the target [A].  Its sort [s'] is any sort typing [A']: the principal
+       type may sit strictly higher than the target's sort, as for a constant
+       typed at a stored redex [(fun X : Type2 => X) Nat] and used at [Nat]. *)
+    normal_form_leqb Σ nA' nA = true ->
     certified_derivation (nj_normal_whnf Γ t n A nA s)
 
 | dn_neutral_rel Γ i decl s :
@@ -521,7 +527,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal Γ a narg A nA sA) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA' sB') = true ->
+    (* No bound on [S] against [Sort.sort_of_product sA' sB']: the head's type
+       is a stored type reducing to the product, possibly typed only higher,
+       as at [dn_type_neutral]. *)
     certified_derivation (nj_type Γ (tProd na' sA' sB' A' B') (nfProd r0 sA0 sB0 nA0 nB0) S) ->
     certified_derivation (nj_normal Γ a narg' A' nA' sA') ->
     typing Σ Γ (B'{0 := a}) (tSort sB') ->
@@ -714,7 +722,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
     certified_derivation (nj_spine Γ (tApp na' sA' sB' A' B' h a.(aa_arg))
       (B'{0 := a.(aa_arg)}) args nargs T') ->
-    normal_sort_eqb Σ sT (Sort.sort_of_product sA' sB') = true ->
+    (* The incoming type [T] is fixed by the spine, so the sort [sT] at which
+       it and its product reduct are typed is free (no bound against the
+       product's own sort), as at [dn_normal_cofix]. *)
     certified_derivation (nj_type Γ T nT sT) ->
     certified_derivation (nj_spine Γ h T
       (a :: args)
