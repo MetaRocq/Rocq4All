@@ -1,8 +1,14 @@
 # Direct Lean export to Template import
 
 This executable reads Lean 4's NDJSON export (format 3.1.0), builds a Template
-environment, and runs the extracted Rocq4All environment checker. Proof bodies
-reach the checker as exported; an `rfl` proof using unit eta is checked as is.
+environment, and runs the extracted partial nested Rocq4All environment checker.
+The backend accepts nested Template blocks without a universal termination
+proof. The Lean importer still declines nonzero `numNested`: translating Lean's
+nested recursors remains separate work. `pipeline/fixtures/lean/NestedPipeline.ndjson`,
+exported with Lean 4.34.1 from `tests/NestedPipeline.lean`, records this boundary
+for both single and repeated nesting. A declined import is not a positivity
+rejection. Proof bodies reach the checker as exported; an `rfl` proof using
+unit eta is checked as is.
 
 ```text
 Lean NDJSON → Template environment → extracted Rocq4All environment checker
@@ -207,7 +213,7 @@ typing. The kernel's ban on unfolding fixpoints over proofs is unchanged.
 
 The format theorems (`export/theories`) are closed up to the axioms of Rocq's
 primitive integers, floats and strings. The pipeline theorems rely on
-exactly the axioms of the checker's `check_template_kernel_environment_sound`:
+exactly the axioms of the checker's `run_template_nested_kernel_environment_sound`:
 these and `proof_irrelevance`. Like it, they take the guard checkers as
 parameters and the checker's certificate as a hypothesis (checker flags
 with the given `sprop`, the correctness of the PCUIC guard, the coincidence
@@ -254,20 +260,20 @@ theorems in full.
   `norm_lean` (below). The laws make these relations
   the place to read what acceptance means; they do not by themselves exclude
   a trivial instance, the stated relations do.
-* The pipeline (`safechecker/theories/TemplateExportPipeline.v`):
-  `unified_main_sound`, about the extracted program: if
-  `unified_main sprop certificate s h = CheckAccepted out`, then
+* The partial pipeline (`safechecker/theories/TemplateNestedExportPipeline.v`):
+  `run_unified_main_sound`, under the kernel certificate: if
+  `run_unified_main sprop s ↦ CheckAccepted out`, then
   `import_env s ↦ ImportOk raw`, the checker returns an environment `Σt`
-  (`check_template_kernel_environment sprop raw certificate = Some Σt`), and
+  (`run_template_nested_kernel_environment sprop raw ↦ Some Σt`), and
   `exported_check s Σt out` holds: there are checker flags `cf` and a PCUIC
   environment `Σ` with `wf Σ` and `trans_global_env Σ = Some Σt` (the
-  conclusion of the checker's `check_template_kernel_environment_sound`);
+  conclusion of the checker's `run_template_nested_kernel_environment_sound`);
   `Σt` is exportable; `out = print_env Σt`, and `out` is of the `rocq4all`
   dialect, imports back to `canon_env Σt`, which is `env_equiv` to `Σt`, and
   reprints to itself. Acceptance depends on the checker alone
-  (`unified_main_accepted`). The checker's soundness theorem does not
-  relate `Σt` to `raw`; `check_template_kernel_environment_view`
-  (`safechecker/theories/TemplateKernelView.v`) does, for either dialect:
+  (`run_unified_main_accepted`). The checker's soundness theorem does not
+  relate `Σt` to `raw`; `run_template_nested_kernel_environment_view`
+  (`safechecker/theories/TemplateNestedKernelView.v`) does, for either dialect:
   `Σt = kernel_env_view raw`, a function of the input computed without
   checking. It keeps the universes, the retroknowledge and the names and
   order of the declarations, copies what the checker does not elaborate
@@ -277,9 +283,8 @@ theorems in full.
   eta-expanded; arities rebuilt from the viewed parameters and indices
   (the checker requires the input's arity to be their products);
   constructor fields viewed with the references to their own block named
-  and abstracted back. `unified_roundtrip` states the round trip for both
-  dialects in one shape (instances `unified_roundtrip_rocq` and
-  `unified_roundtrip_lean`); its clauses (R1) to (R4), the admissibility
+  and abstracted back. `run_unified_roundtrip` states the round trip for both
+  dialects in one shape; its clauses (R1) to (R4), the admissibility
   hypotheses `rocq_admissible` and `lean_admissible`, and the fixtures of
   `pipeline/fixtures/lean/crafted` that witness the exclusions are in
   `export/FORMAT.md` section 15. An accepted input that is not admissible
