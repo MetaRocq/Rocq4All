@@ -7,13 +7,14 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Ast.
-From MetaRocq.PCUIC Require Import PCUICAst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateDirectBlockConstructors TemplateConstructorReadback
  TemplateNestedPositivity TemplateNestedPositivityTypedInspectionTotal
  TemplateNestedPositivityParameterHeads TemplateNestedPositivitySingleFieldComputability
- TemplateNestedPositivitySingleFieldTests TemplateNestedPositivityApplicationFieldComputability.
-From Stdlib Require Import ssreflect ssrbool.
+ TemplateNestedPositivitySingleFieldTests TemplateNestedPositivityApplicationFieldComputability
+ TemplateConversionFoundations TemplateNestedPositivityParameterReduction.
+From Stdlib Require Import ssreflect ssrbool Relations.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -94,4 +95,50 @@ Proof.
  - now apply application_field_test_repeated_accessible.
  - exact(nested_typed_constructor_inductive_accessible _ _ _ _ _ _ _ _
      (mkInd single_field_test_tree 0)[][]).
+Qed.
+
+(** The supplied parameter is now a local definition evaluating to a lambda,
+    not a lambda syntactically. Its application occurs after the container
+    introduces a fresh marker, and may expose arbitrarily many Box openings. *)
+Definition application_field_test_lambda wrappers:=
+ PCUICAst.tLambda single_field_test_name Sort.type1 Sort.type1
+   (PCUICAst.tSort Sort.type0)(PCUICAst.tSort Sort.type0)
+   (nested_single_field_wrappers wrappers(PCUICAst.tRel 0)).
+Definition application_field_test_function_type:=
+ PCUICAst.tProd single_field_test_name Sort.type1 Sort.type1
+   (PCUICAst.tSort Sort.type0)(PCUICAst.tSort Sort.type0).
+Definition application_field_test_local_function wrappers:=
+ PCUICAst.tLetIn single_field_test_name Sort.type1(application_field_test_lambda wrappers)
+   application_field_test_function_type(PCUICAst.tRel 0)application_field_test_function_type.
+
+Example application_field_test_local_function_step wrappers:
+ nested_parameter_head_step application_field_test_declarations
+   (trans(application_field_test_local_function wrappers))(trans(application_field_test_lambda wrappers)).
+Proof.
+ pose proof(nested_parameter_head_step_let application_field_test_declarations single_field_test_name
+   (trans(application_field_test_lambda wrappers))(trans application_field_test_function_type)(Ast.tRel 0))as step.
+ change(nested_parameter_head_step application_field_test_declarations
+   (trans(application_field_test_local_function wrappers))
+   (Ast.lift 0 0(trans(application_field_test_lambda wrappers))))in step.
+ rw -trans_lift lift0_id in step. exact step.
+Qed.
+
+Example application_field_test_local_function_accessible constraints wrappers
+ (boxes:Forall(fun h:nested_template_head=>h=(mkInd single_field_test_box 0,[]))wrappers):
+ Acc(nested_typed_inspection_descent application_field_test_declarations constraints single_field_test_tree)
+   (nt_argument[(mkInd single_field_test_tree 0,[])]0
+     (Ast.mkApps(Ast.tInd(mkInd application_field_test_name 0)[])
+       [trans(application_field_test_local_function wrappers);Ast.tInd(mkInd single_field_test_tree 0)[]])).
+Proof.
+ change(Acc(nested_typed_inspection_descent application_field_test_declarations constraints single_field_test_tree)
+   (nt_argument[(mkInd single_field_test_tree 0,[])]0
+     (Ast.mkApps(Ast.tInd(mkInd application_field_test_name 0)[])
+       [trans(application_field_test_local_function wrappers);trans(PCUICAst.tInd(mkInd single_field_test_tree 0)[][])]))).
+ eapply nested_reduced_application_field_accessible.
+ - exact application_field_test_descriptor.
+ - apply rt_step,application_field_test_local_function_step.
+ - apply nested_wrapping_lambda_computable.
+   induction boxes as[|h tail same boxes ih];constructor;
+     [subst h;exact application_field_test_box_descriptor|exact ih].
+ - apply nested_typed_argument_active_accessible. vm_compute. reflexivity.
 Qed.
