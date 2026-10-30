@@ -890,3 +890,30 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
   checked rather than reported dep-missing, on both sides alike.  Reversible
   (rmdir) until a shard reaches the chunk.  Launched base-4 and natlit-4
   (guarded) at 03:59.
+- Coordinator (04:0x): the 1-in-4 sample is accepted, keep the pre-claims.
+  Report conditions: put the sampling design up front; give extrapolated counts
+  with intervals for any category under ~50 sampled rows; mark ok->reject and
+  ok->timeout "unknown outside the sample"; report the import phase in full;
+  keep timeout flips separate from verdict changes.  Afterwards, run a fill-in
+  of the skipped chunks and add a "full-run addendum".
+- **Fill-in recipe (skipped chunks), for whoever is around.**  Wait until no
+  `shard.exe --survey` process remains.  Then, in coord-notes/natlit-s7/shards:
+  1. Free the skipped chunks, both sides:
+     `for s in base natlit; do for d in $s-claims/*/SKIPPED-sample; do rm "$d"; rmdir "$(dirname "$d")"; done; done`
+     A new claimer tries j = 0, 1, ... and takes the first chunk dir it can
+     mkdir, so it takes exactly the freed chunks.
+  2. Per side, if at least 30 GB are available, start up to 3 claimers with new
+     K values (never reuse a K: tsv/refs/err are per K), each guarded:
+     `setsid nohup ./launch.sh base 5 13300:100343 >/dev/null 2>&1 </dev/null &`
+     `setsid nohup ./guard.sh base 5 >/dev/null 2>&1 </dev/null &`
+     and likewise `natlit 5 12400:100339`, then K = 6, 7 ...
+     guard.sh SIGTERMs a claimer whose import verdicts differ from shard 1's
+     (logged in kill-r0.log with the chunks it claimed: free those again).
+  3. Check `./status.sh` and kill-r0.log.  When every chunk dir has a row in some
+     shard, merge with every shard of the side.  Base:
+     `python3 ../tools/shard-merge.py --full <R0 base TSV> --cut 13500 --n 100340
+      --imports base-1.tsv --shard base-1.tsv base-1.refs --shard base-2.tsv base-2.refs ...`
+     Natlit: `--full <R0 natlit TSV> --cut 11165 --n 100339`, shards natlit-1..N.
+     Expect "missing check indices: 0" and "name alignment: 0 misaligned".
+  4. Run `pipeline/survey-diff.py merged-base.tsv merged-natlit.tsv`, then add
+     the "full-run addendum" to natlit-plan/REPORT-proto-cslib.md.
