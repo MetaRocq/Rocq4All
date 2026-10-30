@@ -1,0 +1,16 @@
+# 2026-10-26T13:04:56+01:00 host=zbook reps=5 timeout=60s sides=old vlazy veager vlazy_fuel veager_fuel
+# harness ./_build-unary/harness
+# commit 61602b107 20 dirty
+# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)
+# uptime guarded_fix_8:  13:04:56 up  5:14,  1 user,  load average: 4,38, 3,83, 4,35
+guarded_fix_8	old	true	5	0.023	0.013	0.029	0	0.000	0.000	0.000	0	0	0.0	73.4	true	0.000	0.000	0.000
+guarded_fix_8	vlazy	true	5	0.095	0.080	0.125	1	0.054	0.039	0.000	0	0	0.1	72.8	true	0.000	0.000	0.000
+guarded_fix_8	veager	true	5	0.085	0.081	0.126	1	0.050	0.034	0.000	0	0	0.1	72.7	true	0.000	0.000	0.000
+guarded_fix_8	vlazy_fuel	true	5	0.107	0.071	0.113	1	0.064	0.040	0.000	0	0	0.1	73.0	true	0.000	0.000	0.000
+guarded_fix_8	veager_fuel	true	5	0.073	0.065	0.107	1	0.048	0.024	0.000	0	0	0.1	72.7	true	0.000	0.000	0.000
+# uptime singleton_letframe:  13:04:58 up  5:14,  1 user,  load average: 4,43, 3,85, 4,35
+singleton_letframe	old	true	5	0.016	0.012	0.030	0	0.000	0.000	0.000	0	0	0.0	73.0	true	0.000	0.000	0.000
+singleton_letframe	vlazy	true	5	0.089	0.085	0.199	1	0.054	0.034	0.000	0	0	0.1	72.2	true	0.000	0.000	0.000
+singleton_letframe	veager	true	5	0.138	0.135	0.151	1	0.080	0.054	0.000	0	0	0.1	73.1	true	0.000	0.000	0.000
+singleton_letframe	vlazy_fuel	true	5	0.077	0.072	0.084	1	0.051	0.026	0.000	0	0	0.1	72.1	true	0.000	0.000	0.000
+singleton_letframe	veager_fuel	true	5	0.073	0.072	0.080	1	0.050	0.022	0.000	0	0	0.1	72.8	true	0.000	0.000	0.000

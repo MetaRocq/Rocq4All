@@ -1,0 +1,32 @@
+# 2026-10-22T17:41:47+02:00 ROCQGC=1 single runs timeout 60s commit 59f66305b extra rows (A3 B1 map200 guarded_fix) sides old vlazy veager evalue-on
+# uptime guarded_fix_8:  17:41:47 up 16 days,  6:16,  1 user,  load average: 4,61, 6,53, 8,62
+guarded_fix_8	old	true	1	0.021	0.021	0.021	0	0.000	0.000	0.000	0	0	0.0	50.6	true	0.000	0.000	0.000
+guarded_fix_8	vlazy	true	1	0.060	0.060	0.060	1	0.040	0.018	0.000	0	0	0.1	50.0	true	0.000	0.000	0.000
+guarded_fix_8	veager	true	1	0.057	0.057	0.057	1	0.038	0.018	0.000	0	0	0.1	49.9	true	0.000	0.000	0.000
+guarded_fix_8	evalue-on	none	1	0.048	0.048	0.048	1	0.036	0.011	0.000	0	1	0.1	48.2	true	0.000	0.000	0.000
+# uptime guarded_fix_16:  17:41:47 up 16 days,  6:16,  1 user,  load average: 4,64, 6,51, 8,60
+guarded_fix_16	old	true	1	0.012	0.012	0.012	0	0.000	0.000	0.000	0	0	0.0	50.2	true	0.000	0.000	0.000
+guarded_fix_16	vlazy	true	1	0.071	0.071	0.071	1	0.049	0.021	0.000	0	0	0.1	49.7	true	0.000	0.000	0.000
+guarded_fix_16	veager	true	1	0.067	0.067	0.067	1	0.046	0.020	0.000	0	0	0.1	49.9	true	0.000	0.000	0.000
+guarded_fix_16	evalue-on	none	1	0.054	0.054	0.054	1	0.041	0.011	0.000	0	1	0.1	49.6	true	0.000	0.000	0.000
+# uptime guarded_fix_32:  17:41:48 up 16 days,  6:16,  1 user,  load average: 4,64, 6,51, 8,60
+guarded_fix_32	old	true	1	0.023	0.023	0.023	0	0.000	0.000	0.000	0	0	0.0	49.7	true	0.000	0.000	0.000
+guarded_fix_32	vlazy	true	1	0.079	0.079	0.079	1	0.054	0.024	0.000	0	0	0.2	47.8	true	0.000	0.000	0.000
+guarded_fix_32	veager	true	1	0.078	0.078	0.078	1	0.055	0.023	0.000	0	0	0.2	48.4	true	0.000	0.000	0.000
+guarded_fix_32	evalue-on	none	1	0.058	0.058	0.058	1	0.043	0.014	0.000	0	1	0.1	50.0	true	0.000	0.000	0.000
+# uptime map200:  17:41:48 up 16 days,  6:16,  1 user,  load average: 4,64, 6,51, 8,60
+map200	old	true	1	11.894	11.894	11.894	0	0.000	0.000	0.000	0	0	25.3	74.2	true	0.000	0.000	0.000
+map200	vlazy	true	1	21.073	21.073	21.073	1	7.412	13.658	0.000	0	0	82.2	133.6	true	0.000	0.000	0.000
+map200	veager	true	1	20.172	20.172	20.172	1	7.419	12.750	0.000	0	0	80.9	128.5	true	0.000	0.000	0.000
+map200	evalue-on	true	1	17.742	17.742	17.742	1	5.331	12.409	0.000	0	0	112.8	160.4	true	0.000	0.000	0.000
+# uptime A3_fin_free:  17:41:49 up 16 days,  6:16,  1 user,  load average: 4,64, 6,51, 8,60
+A3_fin_free	old	true	1	684.045	684.045	684.045	0	0.000	0.000	0.000	0	0	1897.5	346.1	true	0.000	0.000	0.000
+A3_fin_free	vlazy	true	1	4.579	4.579	4.579	1	1.274	3.304	0.000	0	0	18.7	67.2	true	0.000	0.000	0.000
+A3_fin_free	veager	true	1	4.572	4.572	4.572	1	1.303	3.268	0.000	0	0	18.5	66.7	true	0.000	0.000	0.000
+A3_fin_free	evalue-on	true	1	3.199	3.199	3.199	1	0.997	2.201	0.000	0	0	15.6	62.0	true	0.000	0.000	0.000
+# uptime B1_search_proofs:  17:41:50 up 16 days,  6:16,  1 user,  load average: 4,64, 6,51, 8,60
+B1_search_proofs	old	true	1	17.965	17.965	17.965	0	0.000	0.000	0.000	0	0	107.2	154.5	true	0.000	0.000	0.000
+B1_search_proofs	vlazy	true	1	16.945	16.945	16.945	1	5.110	11.834	0.000	0	0	58.3	109.7	true	0.000	0.000	0.000
+B1_search_proofs	veager	true	1	16.220	16.220	16.220	1	5.064	11.154	0.000	0	0	57.5	107.8	true	0.000	0.000	0.000
+B1_search_proofs	evalue-on	true	1	6.026	6.026	6.026	1	3.754	2.268	0.000	0	0	18.7	66.3	true	0.000	0.000	0.000
+# done 2026-10-22T17:41:51+02:00
