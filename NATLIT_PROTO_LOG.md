@@ -917,3 +917,21 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
      Expect "missing check indices: 0" and "name alignment: 0 misaligned".
   4. Run `pipeline/survey-diff.py merged-base.tsv merged-natlit.tsv`, then add
      the "full-run addendum" to natlit-plan/REPORT-proto-cslib.md.
+
+### S7 close-out (2026-10-30)
+
+- The user stopped the CSLib runs (all shards and watchers killed at 08:34 by the integrator). The fill-in plan is dropped.
+- **Merge** (coord-notes/natlit-s7, tools/shard-merge.py):
+  - Base: R0 cut at 13300 + base-1/2/4, `--n 100340 --imports base-1.tsv`. 158 relabels, 2 anomalies.
+  - Natlit: R0 cut at 11165 + natlit-1..4, `--n 100339`. 139 relabels, 4 anomalies.
+- **Paired range** (tools/pair.py): check indices 0–16899 on both sides, 16,900 rows. The sampled chunks do not pair because the grids start at 13300 vs 12400.
+- **Import phase** (R0 vs R0, full):
+  - Transitions: ok→reject 1 (rank_eq._f), ok→dep-missing 5, ok→timeout 1 (eq_def, near 30 s), timeout→ok 1 (UInt16.ofNat_mod_size, 15 ms), dep-missing→ok 3.
+  - Summed time ×0.69.
+- **Check phase, paired:**
+  - Transitions: ok→reject 0, ok→timeout 83, timeout→ok 106 (52 of them under 5 s, real literal wins), ok→dep-missing 124, dep-missing→ok 171. All dep flips trace to timeout-flip roots (tools/paired-analysis.py).
+  - The 7 ok→timeout rows with a base time under 5 s were re-checked on closure slices (reg/). They are equal and take 35–180 ms, so this is noise.
+  - Time: ok/ok ×1.01 overall, ×0.77 on rows with literals.
+  - 0 cap hits; 4300 op hits on 628 rows.
+- **Fix1** (af8dcd569) ACCEPTs the rank_eq_f slice. It is not merged here.
+- **Report.** The harness refused to let the subagent write natlit-plan/REPORT-proto-cslib.md (no report files from subagents). The full text went to the coordinator in the handback. The data is in coord-notes/natlit-s7/{diff-paired.txt, paired-analysis.txt, imp-diff.txt}.
