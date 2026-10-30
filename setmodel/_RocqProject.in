@@ -6,6 +6,7 @@ theories/ZFLibrary.v
 theories/ZFNat.v
 theories/ZFAcc.v
 theories/ZFTrees.v
+theories/ZFTreeOps.v
 theories/ModelSets.v
 theories/ModelPCUICLemmas.v
 theories/ModelInterp.v
