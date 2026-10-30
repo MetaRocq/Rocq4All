@@ -1818,7 +1818,7 @@ Proof.
   pose proof (typing_wf_local typed) as wfΓ.
   set (handlerName := {| binder_name := nAnon; binder_relevance := relevance_of_sort sH |}).
   assert (judge : lift_typing typing Σ Γ (j_vass_s handlerName H sH)).
-  { split; [exact tt|]. exists sH. split; [exact sortedHandler|]. now split. }
+  { split; [exact tt|]. exists sH. split; [exact sortedHandler|]. constructor; now split. }
   set (Γh := Γ ,, vass handlerName sH H).
   assert (wfHandlerContext : wf_local Σ Γh).
   { exact (localenv_cons_abs wfΓ judge). }
@@ -1922,7 +1922,7 @@ Proof.
   pose proof (typing_wf_local typed) as wfΓ.
   set (handlerName := {| binder_name := nAnon; binder_relevance := relevance_of_sort sH |}).
   assert (judge : lift_typing typing Σ Γ (j_vass_s handlerName H sH)).
-  { split; [exact tt|]. exists sH. split; [exact sortedHandler|]. now split. }
+  { split; [exact tt|]. exists sH. split; [exact sortedHandler|]. constructor; now split. }
   set (Γh := Γ ,, vass handlerName sH H).
   assert (wfHandlerContext : wf_local Σ Γh).
   { exact (localenv_cons_abs wfΓ judge). }
