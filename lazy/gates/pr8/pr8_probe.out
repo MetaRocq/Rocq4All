@@ -1,0 +1,670 @@
+@unified_main_sound
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (h : Util.prop (@Partial.defined _ (ImportUnified.import_env s))) (out : bytestring.String.t) (_ : @eq checker_outcome (@unified_main gc tgc sprop certificate s h) (CheckAccepted out)), @ex Ast.Env.global_env (fun raw : Ast.Env.global_env => @ex Ast.Env.global_env (fun Σt : Ast.Env.global_env => and (@Partial.hasdef LeanTranslate.import_result (ImportUnified.import_env s) (LeanTranslate.ImportOk raw)) (and (@eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop raw certificate) (@Some Ast.Env.global_env Σt)) (@exported_check gc s Σt out))))
+@unified_main_accepted
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (h : Util.prop (@Partial.defined _ (ImportUnified.import_env s))) (raw Σt : Ast.Env.global_env) (_ : @Partial.hasdef LeanTranslate.import_result (ImportUnified.import_env s) (LeanTranslate.ImportOk raw)) (_ : @eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop raw certificate) (@Some Ast.Env.global_env Σt)), @eq checker_outcome (@unified_main gc tgc sprop certificate s h) (CheckAccepted (ExportJsonEnv.print_env Σt))
+@unified_roundtrip
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (h : Util.prop (@Partial.defined _ (ImportUnified.import_env s))) (out : bytestring.String.t) (_ : @eq checker_outcome (@unified_main gc tgc sprop certificate s h) (CheckAccepted out)), @ex ImportUnified.dialect (fun d : ImportUnified.dialect => @ex (DialectSpec.F (DialectSpec.spec_of d)) (fun f : DialectSpec.F (DialectSpec.spec_of d) => @ex Ast.Env.global_env (fun raw : Ast.Env.global_env => @ex Ast.Env.global_env (fun Σt : Ast.Env.global_env => and (@eq (option ImportUnified.dialect) (ImportUnified.detect_dialect s) (@Some ImportUnified.dialect d)) (and (@eq (option (DialectSpec.F (DialectSpec.spec_of d))) (DialectSpec.parse_d (DialectSpec.spec_of d) s) (@Some (DialectSpec.F (DialectSpec.spec_of d)) f)) (and (@Partial.hasdef LeanTranslate.import_result (ImportUnified.import_env s) (LeanTranslate.ImportOk raw)) (and (@eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop raw certificate) (@Some Ast.Env.global_env Σt)) (and (@kernel_checked gc Σt) (and (@eq Ast.Env.global_env Σt (TemplateKernelView.kernel_env_view raw)) (and (@eq bytestring.String.t out (ExportJsonEnv.print_env Σt)) (and (@eq (option Ast.Env.global_env) (ExportJsonEnv.parse_env out) (@Some Ast.Env.global_env (ExportJsonEnv.canon_env Σt))) (and (@eq (option bytestring.String.t) (ImportUnified.reprint out) (@Some bytestring.String.t out)) (forall _ : @eq bool (admitted d f) true, and (@eq (option (DialectSpec.F (DialectSpec.spec_of d))) (DialectSpec.back_d (DialectSpec.spec_of d) f Σt) (@Some (DialectSpec.F (DialectSpec.spec_of d)) (DialectSpec.norm_d (DialectSpec.spec_of d) f))) (and (forall (Σ' : Ast.Env.global_env) (_ : @eq (option (DialectSpec.F (DialectSpec.spec_of d))) (DialectSpec.back_d (DialectSpec.spec_of d) f Σ') (@Some (DialectSpec.F (DialectSpec.spec_of d)) (DialectSpec.norm_d (DialectSpec.spec_of d) f))), DialectSpec.back_equiv_d (DialectSpec.spec_of d) Σt Σ') (and (DialectSpec.equiv_d (DialectSpec.spec_of d) f (DialectSpec.norm_d (DialectSpec.spec_of d) f)) (and (decls_in_d d f Σt) (decls_cover_d d f Σt)))))))))))))))))
+@unified_roundtrip_rocq
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (h : Util.prop (@Partial.defined _ (ImportUnified.import_env s))) (out : bytestring.String.t) (_ : @eq (option ImportUnified.dialect) (ImportUnified.detect_dialect s) (@Some ImportUnified.dialect ImportUnified.DRocq)) (_ : @eq checker_outcome (@unified_main gc tgc sprop certificate s h) (CheckAccepted out)), @ex Ast.Env.global_env (fun f : Ast.Env.global_env => @ex Ast.Env.global_env (fun Σt : Ast.Env.global_env => and (@eq (option Ast.Env.global_env) (ExportJsonEnv.parse_env s) (@Some Ast.Env.global_env f)) (and (@Partial.hasdef LeanTranslate.import_result (ImportUnified.import_env s) (LeanTranslate.ImportOk f)) (and (@eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop f certificate) (@Some Ast.Env.global_env Σt)) (and (@kernel_checked gc Σt) (and (@eq Ast.Env.global_env Σt (TemplateKernelView.kernel_env_view f)) (and (@eq bytestring.String.t out (ExportJsonEnv.print_env Σt)) (and (@eq (option Ast.Env.global_env) (ExportJsonEnv.parse_env out) (@Some Ast.Env.global_env (ExportJsonEnv.canon_env Σt))) (and (@eq (option bytestring.String.t) (ImportUnified.reprint out) (@Some bytestring.String.t out)) (and (forall _ : @eq bool (TemplateRocqRoundtrip.rocq_admissible f) true, and (@eq (option Ast.Env.global_env) (DialectSpec.back_rocq f Σt) (@Some Ast.Env.global_env (TemplateContract.norm_template f))) (and (forall (Σ' : Ast.Env.global_env) (_ : @eq (option Ast.Env.global_env) (DialectSpec.back_rocq f Σ') (@Some Ast.Env.global_env (TemplateContract.norm_template f))), TemplateErase.env_erased Σt Σ') (and (TemplateErase.env_erased f (TemplateContract.norm_template f)) (and (forall (kd : prod Kernames.kername Ast.Env.global_decl) (_ : @List.In (prod Kernames.kername Ast.Env.global_decl) kd (Ast.Env.declarations f)), TemplateRocqRoundtrip.rocq_decl_in Σt kd) (forall (k : Kernames.kername) (d : Ast.Env.global_decl) (_ : @List.In (prod Kernames.kername Ast.Env.global_decl) (@pair Kernames.kername Ast.Env.global_decl k d) (Ast.Env.declarations Σt)), TemplateRocqRoundtrip.rocq_entry f k d))))) (and (forall _ : @eq bool (TemplateRocqRoundtrip.rocq_admissible f) true, TemplateErase.env_erased f Σt) (and (TemplateErase.env_erased (TemplateKernelViewErase.kernel_name_env f) (TemplateKernelViewErase.kernel_name_env Σt)) (forall _ : @eq bool (TemplateKernelViewErase.types_plain f) true, and (@eq bool (TemplateRocqRoundtrip.rocq_admissible f) true) (forall (kd : prod Kernames.kername Ast.Env.global_decl) (_ : @List.In (prod Kernames.kername Ast.Env.global_decl) kd (Ast.Env.declarations f)), TemplateRocqRoundtrip.rocq_decl_verbatim Σt kd))))))))))))))
+@unified_roundtrip_lean
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (h : Util.prop (@Partial.defined _ (ImportUnified.import_env s))) (out : bytestring.String.t) (_ : @eq (option ImportUnified.dialect) (ImportUnified.detect_dialect s) (@Some ImportUnified.dialect ImportUnified.DLean)) (_ : @eq checker_outcome (@unified_main gc tgc sprop certificate s h) (CheckAccepted out)), @ex LeanAst.lfile (fun f : LeanAst.lfile => @ex Ast.Env.global_env (fun raw : Ast.Env.global_env => @ex Ast.Env.global_env (fun Σt : Ast.Env.global_env => and (@eq (option LeanAst.lfile) (LeanFormat.parse_lean s) (@Some LeanAst.lfile f)) (and (@Partial.hasdef LeanTranslate.import_result (LeanTranslate.import_lean f) (LeanTranslate.ImportOk raw)) (and (@eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop raw certificate) (@Some Ast.Env.global_env Σt)) (and (@kernel_checked gc Σt) (and (@eq Ast.Env.global_env Σt (TemplateKernelView.kernel_env_view raw)) (and (@eq bytestring.String.t out (ExportJsonEnv.print_env Σt)) (and (@eq (option Ast.Env.global_env) (ExportJsonEnv.parse_env out) (@Some Ast.Env.global_env (ExportJsonEnv.canon_env Σt))) (and (@eq (option bytestring.String.t) (ImportUnified.reprint out) (@Some bytestring.String.t out)) (forall _ : @eq bool (LeanAdmissible.lean_admissible f) true, and (@eq (option LeanAst.lfile) (LeanBack.back_lean f Σt) (@Some LeanAst.lfile (LeanNorm.norm_lean f))) (and (forall (Σ' : Ast.Env.global_env) (_ : @eq (option LeanAst.lfile) (LeanBack.back_lean f Σ') (@Some LeanAst.lfile (LeanNorm.norm_lean f))), DialectSpec.lean_back_equiv Σt Σ') (and (LeanEquiv.lean_equiv f (LeanNorm.norm_lean f)) (and (forall (x : LeanTranslate.xdecl) (_ : @List.In LeanTranslate.xdecl x (LeanBackSpec.lean_norm_decls f)), LeanBackSpec.lean_decl_in Σt x) (forall (k : Kernames.kername) (d : Ast.Env.global_decl) (_ : @List.In (prod Kernames.kername Ast.Env.global_decl) (@pair Kernames.kername Ast.Env.global_decl k d) (Ast.Env.declarations (TemplateContract.norm_template Σt))), LeanBackSpec.lean_entry Σt f k d)))))))))))))))
+@check_template_kernel_environment_sound
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (raw : Ast.Env.global_env) (certificate : @direct_kernel_environment_certificate gc tgc sprop) (checked : Ast.Env.global_env) (_ : @eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc sprop raw certificate) (@Some Ast.Env.global_env checked)), MRSquash.squash (@sigT config.checker_flags (fun cf : config.checker_flags => @sigT PCUICAst.PCUICEnvironment.global_env (fun Σ : PCUICAst.PCUICEnvironment.global_env => prod (@PCUICTyping.wf (@PCUICTyping.pcuic_positivity_criterion cf gc) cf gc Σ) (@eq (option PCUICToTemplate.TE.global_env) (PCUICToTemplate.trans_global_env Σ) (@Some Ast.Env.global_env checked)))))
+@check_template_kernel_environment_complete
+     : forall (cf : config.checker_flags) (gc : PCUICGuard.GuardChecker) (_ : @PCUICGuardSpecification.GuardCheckerCorrect cf gc) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (_ : @TemplateGuardSpecification.TemplateGuardCoincide cf gc tgc) (_ : @TemplateGuardSpecification.TemplateGuardObligations cf gc tgc) (_ : @direct_kernel_assumptions cf gc) (Σ : PCUICAst.PCUICEnvironment.global_env) (raw : PCUICToTemplate.TE.global_env) (_ : @PCUICTyping.wf (@PCUICTyping.pcuic_positivity_criterion cf gc) cf gc Σ) (_ : direct_environment_ordinary_positivity Σ) (_ : @eq (option PCUICToTemplate.TE.global_env) (PCUICToTemplate.trans_global_env Σ) (@Some PCUICToTemplate.TE.global_env raw)) (_ : PCUICPrimitiveFree.retroknowledge_wellformed_env Σ) (certificate : @direct_kernel_environment_certificate gc tgc (@config.use_sprop cf)), @eq (option Ast.Env.global_env) (@check_template_kernel_environment gc tgc (@config.use_sprop cf) raw certificate) (@Some PCUICToTemplate.TE.global_env raw)
+@unified_main
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (_ : @direct_kernel_environment_certificate gc tgc sprop) (s : bytestring.String.t) (_ : Util.prop (@Partial.defined _ (ImportUnified.import_env s))), checker_outcome
+@check_template_kernel_environment
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (sprop : bool) (_ : Ast.Env.global_env) (_ : @direct_kernel_environment_certificate gc tgc sprop), option Ast.Env.global_env
+@direct_kernel_environment_certificate
+     : forall (_ : PCUICGuard.GuardChecker) (_ : TemplateGuardSpecification.TemplateGuardChecker) (_ : bool), Prop
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+@certify_lazy_engine
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (cf : config.checker_flags) (_ : @PCUICGuardSpecification.GuardCheckerCorrect cf gc) (_ : @TemplateGuardSpecification.TemplateGuardCoincide cf gc tgc) (_ : @TemplateGuardSpecification.TemplateGuardObligations cf gc tgc) (sprop : bool) (_ : @eq bool sprop (@config.use_sprop cf)) (_ : @direct_kernel_assumptions cf gc) (_ : @sn_resources cf gc) (_ : @guard_resources cf gc), @direct_kernel_environment_certificate_with gc tgc lazy_engine sprop
+@certify_eager_engine
+     : forall (gc : PCUICGuard.GuardChecker) (tgc : TemplateGuardSpecification.TemplateGuardChecker) (cf : config.checker_flags) (_ : @PCUICGuardSpecification.GuardCheckerCorrect cf gc) (_ : @TemplateGuardSpecification.TemplateGuardCoincide cf gc tgc) (_ : @TemplateGuardSpecification.TemplateGuardObligations cf gc tgc) (sprop : bool) (_ : @eq bool sprop (@config.use_sprop cf)) (_ : @direct_kernel_assumptions cf gc) (_ : @sn_resources cf gc) (_ : @guard_resources cf gc), @direct_kernel_environment_certificate_with gc tgc eager_engine sprop
+ValueTreeRoot.lazy_engine_assumptions
+     : ValueDirectModel.engine_assumption
+@PCUICRed1Guard.guard_red1_stable
+     : forall (_ : config.checker_flags) (_ : PCUICGuard.GuardChecker) (_ : PCUICAst.PCUICEnvironment.global_env_ext), Type
+ValueTreeRoot.lazy_engine_assumptions = fun (cf : config.checker_flags) (gc : PCUICGuard.GuardChecker) (Σ : PCUICAst.PCUICEnvironment.global_env_ext) => Red1aK.sn_k_assumptions Σ /\ MRSquash.squash PCUICRed1Guard.GuardRed1Stable
+     : ValueDirectModel.engine_assumption
+
+Arguments ValueTreeRoot.lazy_engine_assumptions cf gc _
+guard_resources = fun (cf : config.checker_flags) (gc : PCUICGuard.GuardChecker) => MRSquash.squash PCUICRed1Guard.GuardRed1Stable
+     : config.checker_flags -> PCUICGuard.GuardChecker -> Prop
+
+Arguments guard_resources {cf gc}
+sn_resources = fun (cf : config.checker_flags) (gc : PCUICGuard.GuardChecker) => forall Σ : PCUICAst.PCUICEnvironment.global_env_ext, PCUICTyping.wf (PCUICAst.PCUICEnvironment.fst_ctx Σ) -> MRSquash.squash (Red1aK.SN_k Σ)
+     : config.checker_flags -> PCUICGuard.GuardChecker -> Prop
+
+Arguments sn_resources {cf gc}
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x
+Axioms:
+PrimInt63.sub : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.string : Set
+ProofIrrelevance.proof_irrelevance : forall (P : Prop) (p1 p2 : P), p1 = p2
+PrimFloat.opp : PrimFloat.float -> PrimFloat.float
+PrimFloat.of_uint63 : PrimInt63.int -> PrimFloat.float
+PrimStringAxioms.of_to_list : forall s : PrimString.string, PrimStringAxioms.of_list (PrimStringAxioms.to_list s) = s
+Uint63Axioms.of_to_Z : forall x : PrimInt63.int, Uint63Axioms.of_Z (Uint63Axioms.to_Z x) = x
+PrimFloat.normfr_mantissa : PrimFloat.float -> PrimInt63.int
+PrimString.make : PrimInt63.int -> PrimString.char63 -> PrimString.string
+Uint63Axioms.ltb_spec : forall x y : PrimInt63.int, PrimInt63.ltb x y = true <-> IntDef.Z.lt (Uint63Axioms.to_Z x) (Uint63Axioms.to_Z y)
+PrimInt63.ltb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.ltb : PrimFloat.float -> PrimFloat.float -> bool
+PrimInt63.lsr : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lsl : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.lor : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimString.length : PrimString.string -> PrimInt63.int
+PrimFloat.ldshiftexp : PrimFloat.float -> PrimInt63.int -> PrimFloat.float
+PrimInt63.land : PrimInt63.int -> PrimInt63.int -> PrimInt63.int
+PrimInt63.int : Set
+PrimString.get : PrimString.string -> PrimInt63.int -> PrimString.char63
+PrimFloat.frshiftexp : PrimFloat.float -> PrimFloat.float * PrimInt63.int
+PrimFloat.float : Set
+Uint63Axioms.eqb_refl : forall x : PrimInt63.int, PrimInt63.eqb x x = true
+Uint63Axioms.eqb_correct : forall i j : PrimInt63.int, PrimInt63.eqb i j = true -> i = j
+PrimInt63.eqb : PrimInt63.int -> PrimInt63.int -> bool
+PrimFloat.eqb : PrimFloat.float -> PrimFloat.float -> bool
+PrimFloat.div : PrimFloat.float -> PrimFloat.float -> PrimFloat.float
+PrimStringAxioms.compare_spec : forall s1 s2 : PrimString.string, PrimString.compare s1 s2 = ListDef.list_compare PrimInt63.compare (PrimStringAxioms.to_list s1) (PrimStringAxioms.to_list s2)
+Uint63Axioms.compare_def_spec : forall x y : PrimInt63.int, PrimInt63.compare x y = Uint63Axioms.compare_def x y
+PrimString.compare : PrimString.string -> PrimString.string -> comparison
+PrimInt63.compare : PrimInt63.int -> PrimInt63.int -> comparison
+PrimString.cat : PrimString.string -> PrimString.string -> PrimString.string
+PrimFloat.abs : PrimFloat.float -> PrimFloat.float
+FloatAxioms.SF2Prim_Prim2SF : forall x : PrimFloat.float, FloatOps.SF2Prim (FloatOps.Prim2SF x) = x

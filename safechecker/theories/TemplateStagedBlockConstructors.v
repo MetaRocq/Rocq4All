@@ -17,14 +17,26 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Definition staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
+(** Constructor checking of a staged block on the staged conversion model
+    [smodel] (an engine's [engine_staged_model]);
+    [staged_prepared_block_constructors] and [staged_block_constructors] are
+    the split step's. *)
+Definition staged_prepared_block_constructors_with (smodel : staged_conversion_models)
+    ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
   @direct_block_constructors (staged_completed_view ds) (template_prepared_universes prepared retro (staged_quot_names_of ds))
-    (staged_direct_signatures ds) (staged_split_backend ds (template_prepared_universes prepared retro (staged_quot_names_of ds)))
+    (staged_direct_signatures ds) (smodel ds (template_prepared_universes prepared retro (staged_quot_names_of ds)))
     valid_sort (direct_prepared_instanceb levels prepared) guard kn ninds i u params indices raws.
 
-Definition staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
+Definition staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws :=
+  staged_prepared_block_constructors_with staged_split_model ds levels prepared retro valid_sort guard kn ninds i u params indices raws.
+
+Definition staged_block_constructors_with (smodel : staged_conversion_models)
+    ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
   let prepared := prepare_universes constraints in
-  staged_prepared_block_constructors ds levels prepared retro valid_sort guard kn ninds i u params indices raws.
+  staged_prepared_block_constructors_with smodel ds levels prepared retro valid_sort guard kn ninds i u params indices raws.
+
+Definition staged_block_constructors ds levels constraints retro valid_sort guard kn ninds i u params indices raws :=
+  staged_block_constructors_with staged_split_model ds levels constraints retro valid_sort guard kn ninds i u params indices raws.
 
 Lemma staged_block_constructors_domain {gc : GuardChecker} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
     (certificate : staged_constructor_certificate ds levels constraints retro valid_sort guard kn i u params indices) :
@@ -44,7 +56,7 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn ninds i u md.(ind_params)@[u] id.(ind_indices)@[u] md id raws
     declared consistent eq_refl eq_refl parameters_wf context) as [result [computed sound]].
-  try unfold staged_block_constructors; try unfold staged_prepared_block_constructors; try rw (staged_quot_names_translated _ _ translated). destruct computed as [domain computed]. exact domain.
+  try unfold staged_block_constructors; try unfold staged_block_constructors_with; try unfold staged_prepared_block_constructors; try unfold staged_prepared_block_constructors_with; try rw (staged_quot_names_translated _ _ translated). destruct computed as [domain computed]. exact domain.
 Qed.
 
 Definition check_template_staged_block_constructors {gc : GuardChecker} ds levels constraints retro valid_sort guard kn ninds i u params indices raws
@@ -76,7 +88,7 @@ Proof.
     valid_sort (direct_instanceb (global_ext_levels Σ) Σ) sorts (direct_instanceb_spec _ _)
     guard guarded kn ninds i u md.(ind_params)@[u] id.(ind_indices)@[u] md id raws
     declared consistent eq_refl eq_refl parameters_wf context) as [result [execution sound]].
-  try unfold staged_block_constructors in computed; try unfold staged_prepared_block_constructors in computed; try rw (staged_quot_names_translated _ _ translated) in computed. try unfold staged_block_constructors; try unfold staged_prepared_block_constructors; try rw (staged_quot_names_translated _ _ translated). assert (result = Some datas) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
+  try unfold staged_block_constructors in computed; try unfold staged_block_constructors_with in computed; try unfold staged_prepared_block_constructors in computed; try unfold staged_prepared_block_constructors_with in computed; try rw (staged_quot_names_translated _ _ translated) in computed. try unfold staged_block_constructors; try unfold staged_block_constructors_with; try unfold staged_prepared_block_constructors; try unfold staged_prepared_block_constructors_with; try rw (staged_quot_names_translated _ _ translated). assert (result = Some datas) by (eapply direct_hasdef_unique; [exact execution|exact computed]).
   subst result. destruct sound as [sound]. apply sq. exists cf, Σ, md, id.
   repeat first [assumption | reflexivity | split].
 Qed.
@@ -108,6 +120,6 @@ Proof.
     ds translated valid_sort sorts guard sound_guard complete_guard).
   destruct (direct_block_constructors_complete settings kn ninds i u params indices s cds wfindices ready)
     as [datas [computed erased]].
-  exists datas. split; [|exact erased]. try unfold check_template_staged_block_constructors; try (match goal with |- value _ ?d = _ => generalize d end); try unfold staged_block_constructors; try unfold staged_prepared_block_constructors; try rw (staged_quot_names_translated _ _ translated); try intro hdom. exact (proj1 (hasdef_equiv _ _ _) computed).
+  exists datas. split; [|exact erased]. try unfold check_template_staged_block_constructors; try (match goal with |- value _ ?d = _ => generalize d end); try unfold staged_block_constructors; try unfold staged_block_constructors_with; try unfold staged_prepared_block_constructors; try unfold staged_prepared_block_constructors_with; try rw (staged_quot_names_translated _ _ translated); try intro hdom. exact (proj1 (hasdef_equiv _ _ _) computed).
 Qed.
 End Completeness.

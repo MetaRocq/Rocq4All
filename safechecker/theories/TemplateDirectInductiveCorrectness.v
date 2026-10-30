@@ -8,7 +8,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICNormal
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveAssembly TemplateDirectInductiveCheck
   TemplateDirectInductiveTyping TemplateStagedEnvironment TemplateDirectArityCheck
-  TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers.
+  TemplateDirectEnvCheck TemplateDirectCheck TemplateDirectCheckRecursive TemplateDirectCheckAcceptanceHelpers
+  TemplateDirectConversionModel.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -24,11 +25,12 @@ Record direct_inductive_resources {cf : checker_flags} {gc : GuardChecker} (guar
         (guard Σ.1.(universes) Σ.2 Σ.1.(retroknowledge) ds) ∥
 }.
 
-Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
-    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+Theorem direct_inductive_with_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    (engine : conversion_engine) guard
+    (resources : direct_inductive_resources guard) (assumed : engine_resources engine) (Σ : global_env_ext) decls
     (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
     kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
-  exists result, direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
+  exists result, direct_inductive_with (engine_staged_model engine) use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
     match result with
     | None => True
     | Some checked => ∥ ∑ completed,
@@ -42,7 +44,7 @@ Proof.
   pose proof (hHeads := comparison_neutral_injectivity hComparison).
   pose proof (prefix := staged_translation_completed _ _ translated).
   destruct (guarded Σ _ wfΣ prefix) as [guardPrefix].
-  unfold direct_inductive, direct_raw_ext, direct_prefix. cbn. rw own.
+  unfold direct_inductive_with, direct_raw_ext, direct_prefix. cbn. rw own.
   unfold direct_arities_worker, direct_prepared_arities_worker. rw own.
   destruct (direct_arities_correct wfΣ hInj hHeads hNorm hComparison translated
     (direct_sortb use_sprop (global_ext_levels Σ)) (direct_instanceb (global_ext_levels Σ) Σ)
@@ -56,8 +58,8 @@ Proof.
   destruct (injectivity _ wfAr) as [hInjAr], (normalization _ wfAr) as [hNormAr],
     (comparison _ wfAr) as [hComparisonAr], (guarded _ _ wfAr pending) as [guardPending].
   pose proof (hQuotAr := comparison_neutral_injectivity hComparisonAr).
-  destruct (direct_inductive_bodies_correct Σ kn md wfΣ wfAr sameUniverses
-    hInjAr hQuotAr hNormAr hComparisonAr _ pending
+  destruct (direct_inductive_bodies_correct engine Σ kn md wfΣ wfAr sameUniverses
+    hInjAr hQuotAr hNormAr hComparisonAr (assumed _ wfAr) _ pending
     (direct_sortb use_sprop (global_ext_levels (arities_env Σ kn md)))
     (direct_sortb_spec (arities_env Σ kn md)) _ guardPending 0 md.(ind_bodies)
     raw.(Ast.Env.ind_bodies) (direct_all_bodies_selected md.(ind_bodies)))
@@ -72,6 +74,19 @@ Proof.
     + exact (direct_finished_block_erasure kn md completed bodies same erased).
     + exact sameUniverses.
 Qed.
+
+Theorem direct_inductive_sound {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} guard
+    (resources : direct_inductive_resources guard) (Σ : global_env_ext) decls
+    (wfΣ : wf Σ) (translated : trans_global_decls Σ.1.(declarations) = Some decls)
+    kn raw (own : raw.(Ast.Env.ind_universes) = Σ.2) {hretroW : RetroknowledgeWellformed Σ} :
+  exists result, direct_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ result /\
+    match result with
+    | None => True
+    | Some checked => ∥ ∑ completed,
+        on_inductive (lift_typing typing) Σ kn completed *
+        (trans_minductive_body kn completed = Some checked) * (completed.(ind_universes) = Σ.2) ∥
+    end.
+Proof. exact (direct_inductive_with_sound old_engine guard resources old_engine_resources Σ decls wfΣ translated kn raw own (hretroW := hretroW)). Qed.
 
 Inductive direct_inductive_certificate {gc : GuardChecker} sprop guard env raw : Prop :=
 | certify_direct_inductive {cf : checker_flags} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) decls :

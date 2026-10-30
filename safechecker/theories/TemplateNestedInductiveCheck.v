@@ -15,22 +15,31 @@ Definition nested_finish_constructor_checks ds prefix_constraints constraints kn
    (map direct_constructor_checked datas))
    (direct_finish_constructor_metadata constraints kn signature i body raw datas).
 
-Definition nested_inductive_body ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw :=
- direct_bind (staged_block_constructors ds levels constraints prefix_constraints.(nested_retroknowledge) valid_sort guard kn
+(** The constructor types are checked on the staged conversion model
+    [smodel] (an engine's [engine_staged_model]); the plain definitions are
+    the split step's, [staged_split_model]. *)
+Definition nested_inductive_body_with (smodel : staged_conversion_models) ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw :=
+ direct_bind (staged_block_constructors_with smodel ds levels constraints prefix_constraints.(nested_retroknowledge) valid_sort guard kn
    #|signature.(signature_bodies)| i (Instance.of_level_instance (abstract_instance signature.(signature_universes)))
    signature.(signature_params) body.(signature_indices) raw.(Ast.Env.ind_ctors))
    (nested_finish_constructor_checks ds prefix_constraints constraints kn signature rawmd i body raw).
-Fixpoint nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws :=
+Fixpoint nested_inductive_bodies_with (smodel : staged_conversion_models) ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws :=
  match bodies,raws with
  | [],[] => p_ret (Some [])
  | body::bodies,raw::raws =>
-   direct_bind (nested_inductive_body ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw)
-     (fun checked => direct_bind (nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature rawmd (S i) bodies raws)
+   direct_bind (nested_inductive_body_with smodel ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw)
+     (fun checked => direct_bind (nested_inductive_bodies_with smodel ds prefix_constraints levels constraints valid_sort guard kn signature rawmd (S i) bodies raws)
        (fun tail=>p_ret(Some(checked::tail))))
  | _,_ => p_ret None
  end.
 
-Definition nested_inductive (sprop : bool) (guard : direct_staged_guard)
+Definition nested_inductive_body ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw :=
+ nested_inductive_body_with staged_split_model ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i body raw.
+Definition nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws :=
+ nested_inductive_bodies_with staged_split_model ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws.
+
+(** Arities stay on the completed split step, as in [direct_inductive_with]. *)
+Definition nested_inductive_with (smodel : staged_conversion_models) (sprop : bool) (guard : direct_staged_guard)
     (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
     partial (option Ast.Env.mutual_inductive_body) :=
   let declarations := env.1.(Ast.Env.declarations) in
@@ -44,6 +53,11 @@ Definition nested_inductive (sprop : bool) (guard : direct_staged_guard)
   direct_bind (direct_arities_worker declarations univs env.1.(Ast.Env.retroknowledge) valid_sort (guarded prefix) kn raw)
     (fun signature =>
       let pending := stage_arities declarations kn signature in
-      direct_bind (nested_inductive_bodies pending {| nested_global_constraints := univs.2; nested_retroknowledge := env.1.(Ast.Env.retroknowledge) |} levels constraints valid_sort (guarded pending)
+      direct_bind (nested_inductive_bodies_with smodel pending {| nested_global_constraints := univs.2; nested_retroknowledge := env.1.(Ast.Env.retroknowledge) |} levels constraints valid_sort (guarded pending)
         kn signature raw 0 signature.(signature_bodies) raw.(Ast.Env.ind_bodies))
         (fun bodies => p_ret (Some (direct_finished_block signature bodies)))).
+
+Definition nested_inductive (sprop : bool) (guard : direct_staged_guard)
+    (env : Ast.Env.global_env_ext) kn (raw : Ast.Env.mutual_inductive_body) :
+    partial (option Ast.Env.mutual_inductive_body) :=
+  nested_inductive_with staged_split_model sprop guard env kn raw.

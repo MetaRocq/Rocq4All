@@ -24,6 +24,12 @@ EXTERNAL = {
         "tools/lean-arena-pipeline/build_all.sh (external metalean-arena.plugin)",
 }
 IGNORED_DIRS = {".git", "_build", "_opam", "extracted"}
+# Directories of sources with their own build route, outside make all.
+EXTERNAL_DIRS = {
+    "lazy/gates/": "gate probes, compiled by hand against lazy/ (lazy/gates/*.md)",
+    "lazy/bench/": "lazy/bench/build_harness.sh (the lazy benchmark harness)",
+    "vendor/partial/": "make vendor (the vendored rocq-partial, vendor/partial/_RocqProject)",
+}
 
 
 def make_graph(root):
@@ -54,7 +60,8 @@ def reachable(graph, target):
 
 def inspect(root, built=False, local=False):
     sources = {p.relative_to(root).as_posix() for p in root.rglob("*.v")
-               if not (set(p.relative_to(root).parts) & IGNORED_DIRS)}
+               if not (set(p.relative_to(root).parts) & IGNORED_DIRS)
+               and not p.relative_to(root).as_posix().startswith(tuple(EXTERNAL_DIRS))}
     registrations = defaultdict(list)
     errors = []
     graph, projects = make_graph(root)
@@ -114,6 +121,8 @@ def main():
           f"{len(LOCAL)} additional in make all-local, {len(EXTERNAL)} external arena adapters.")
     for source, route in EXTERNAL.items():
         print(f"  External: {source}: {route}")
+    for directory, route in EXTERNAL_DIRS.items():
+        print(f"  External directory: {directory}: {route}")
     if args.built:
         count = len(registrations) + (len(LOCAL) if args.local else 0)
         print(f"All {count} selected sources have successful, source-matching build artifacts.")

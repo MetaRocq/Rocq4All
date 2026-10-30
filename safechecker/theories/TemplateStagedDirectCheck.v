@@ -20,7 +20,7 @@ Local Open Scope type_scope.
 
 Definition template_direct_infer_staged ds universes valid_sort valid_instance guard raw Γ :=
   @template_direct_infer_terms (staged_completed_view ds) universes
-    (staged_direct_signatures ds) (staged_split_backend ds universes)
+    (staged_direct_signatures ds) (staged_split_model ds universes)
     valid_sort valid_instance guard raw Γ.
 
 Inductive staged_direct_certificate {gc : GuardChecker} (ds : template_staged_declarations)

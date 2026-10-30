@@ -1,0 +1,20 @@
+# 2026-10-29T11:51:41+01:00 host=zbook reps=3 timeout=300s sides=old vlazy veager
+# harness ./_build-unary/harness
+# commit dea019a84 4 dirty
+# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)
+# uptime kchain20k:  11:51:42 up  2:05,  1 user,  load average: 7,39, 7,21, 7,04
+kchain20k	old	oom	12565620
+kchain20k	vlazy	true	3	13.225	12.851	13.272	1	4.393	8.831	0.000	0	0	50.1	123.1	true	0.000	0.000	0.000	126376
+kchain20k	veager	true	3	13.430	13.133	13.502	1	4.538	8.890	0.000	0	0	50.1	124.3	true	0.000	0.000	0.000	126740
+# uptime fold_Nadd_2500:  11:52:05 up  2:05,  1 user,  load average: 7,76, 7,32, 7,08
+fold_Nadd_2500	old	true	3	5429.367	5428.101	5452.982	0	0.000	0.000	0.000	0	0	5676.1	3456.2	true	0.000	0.000	0.000	3539148
+fold_Nadd_2500	vlazy	oom	12565816
+fold_Nadd_2500	veager	true	3	2.518	2.505	2.631	1	0.504	2.003	0.000	0	0	10.5	83.8	true	0.000	0.000	0.000	86144
+# uptime fold_Nadd_5000:  11:53:03 up  2:06,  1 user,  load average: 7,23, 7,26, 7,08
+fold_Nadd_5000	old	oom	12565972
+fold_Nadd_5000	vlazy	oom	12565920
+fold_Nadd_5000	veager	true	3	5.644	5.482	5.916	1	1.185	4.507	0.000	0	0	20.7	92.8	true	0.000	0.000	0.000	94824
+# uptime fold_Nadd_10000:  11:53:59 up  2:07,  1 user,  load average: 7,39, 7,26, 7,08
+fold_Nadd_10000	old	oom	12565712
+fold_Nadd_10000	vlazy	oom	12565916
+fold_Nadd_10000	veager	true	3	12.052	11.209	12.669	1	2.538	9.175	0.000	0	0	41.1	114.2	true	0.000	0.000	0.000	116836

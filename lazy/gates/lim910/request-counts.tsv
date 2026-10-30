@@ -1,0 +1,200 @@
+# 2026-10-30 instrumented copy of pipeline/extracted (fully-annotated-syntax 58ff68607 port, pr8-lazy-fas2 7e0ad3033, NF-PERF D included); flags as the manifests; sites: <scratch>/instr/sites.tsv
+input	flags	engine	verdict	reference	counts
+identity	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=10 split:whnf_step=10 types:engine=1 types:syntactic=1
+identity	sprop	eager	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=10 split:whnf_step=10 types:engine=1 types:syntactic=1
+nat	sprop	lazy	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+nat	sprop	eager	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+nat_prop	prop	lazy	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+nat_prop	prop	eager	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+two	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=6 head:shape_input=6 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+two	sprop	eager	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=6 head:shape_input=6 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+function_eta	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=4 head:engine=30 head:shape_input=30 split:infer_step=64 split:sort_step=50 split:whnf_step=54 types:engine=5 types:syntactic=5
+function_eta	sprop	eager	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=4 head:engine=30 head:shape_input=30 split:infer_step=64 split:sort_step=50 split:whnf_step=54 types:engine=5 types:syntactic=5
+record_eta	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=4 head:engine=27 head:shape_input=27 split:infer_step=40 split:sort_step=26 split:whnf_step=30 types:engine=5 types:syntactic=5
+record_eta	sprop	eager	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=4 head:engine=27 head:shape_input=27 split:infer_step=40 split:sort_step=26 split:whnf_step=30 types:engine=5 types:syntactic=5
+sprop_transport	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=20 conversion:syntactic=18 head:engine=33 head:shape_input=33 split:infer_step=124 split:sort_step=68 split:whnf_step=93 types:engine=20 types:syntactic=20
+sprop_transport	sprop	eager	ACCEPT	ACCEPT	conversion:engine=20 conversion:syntactic=18 head:engine=33 head:shape_input=33 split:infer_step=124 split:sort_step=68 split:whnf_step=93 types:engine=20 types:syntactic=20
+positivity_cache	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=4 conversion:syntactic=4 head:engine=18 head:machine_shape=2 head:shape_input=16 split:infer_step=16 split:sort_step=8 split:whnf_step=8 types:engine=4 types:syntactic=4
+positivity_cache	sprop	eager	ACCEPT	ACCEPT	conversion:engine=4 conversion:syntactic=4 head:engine=18 head:machine_shape=2 head:shape_input=16 split:infer_step=16 split:sort_step=8 split:whnf_step=8 types:engine=4 types:syntactic=4
+nested_positivity_cache	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=24 head:machine_shape=2 head:shape_input=22 split:infer_step=24 split:sort_step=12 split:whnf_step=12 types:engine=6 types:syntactic=6
+nested_positivity_cache	sprop	eager	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=24 head:machine_shape=2 head:shape_input=22 split:infer_step=24 split:sort_step=12 split:whnf_step=12 types:engine=6 types:syntactic=6
+add	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=5 head:engine=20 head:shape_input=20 split:infer_step=54 split:sort_step=32 split:whnf_step=35 types:engine=8 types:syntactic=8
+add	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=5 head:engine=20 head:shape_input=20 split:infer_step=54 split:sort_step=32 split:whnf_step=35 types:engine=8 types:syntactic=8
+fix_shape	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=12 head:shape_input=12 split:infer_step=16 split:sort_step=12 split:whnf_step=12 types:engine=2 types:syntactic=2
+fix_shape	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=12 head:shape_input=12 split:infer_step=16 split:sort_step=12 split:whnf_step=12 types:engine=2 types:syntactic=2
+fix_bad_rarg	sprop	lazy	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=12 head:shape_input=12 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1 types:syntactic=1
+fix_bad_rarg	sprop	eager	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=12 head:shape_input=12 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1 types:syntactic=1
+cofix_finite	sprop	lazy	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=4 split:sort_step=2 split:whnf_step=2 types:engine=1 types:syntactic=1
+cofix_finite	sprop	eager	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=4 split:sort_step=2 split:whnf_step=2 types:engine=1 types:syntactic=1
+list	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=4 conversion:syntactic=4 head:engine=12 head:shape_input=12 split:infer_step=16 split:sort_step=8 split:whnf_step=9 types:engine=4 types:syntactic=4
+list	sprop	eager	ACCEPT	ACCEPT	conversion:engine=4 conversion:syntactic=4 head:engine=12 head:shape_input=12 split:infer_step=16 split:sort_step=8 split:whnf_step=9 types:engine=4 types:syntactic=4
+prod	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=4 split:whnf_step=6 types:engine=2 types:syntactic=2
+prod	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=4 split:whnf_step=6 types:engine=2 types:syntactic=2
+vector	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=12 conversion:syntactic=12 head:engine=20 head:shape_input=20 split:infer_step=32 split:sort_step=24 split:whnf_step=26 types:engine=12 types:syntactic=12
+vector	sprop	eager	ACCEPT	ACCEPT	conversion:engine=12 conversion:syntactic=12 head:engine=20 head:shape_input=20 split:infer_step=32 split:sort_step=24 split:whnf_step=26 types:engine=12 types:syntactic=12
+nbox	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=4 split:sort_step=4 split:whnf_step=5 types:engine=2 types:syntactic=2
+nbox	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=4 split:sort_step=4 split:whnf_step=5 types:engine=2 types:syntactic=2
+point	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=5 head:engine=27 head:shape_input=27 split:infer_step=54 split:sort_step=32 split:whnf_step=35 types:engine=8 types:syntactic=8
+point	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=5 head:engine=27 head:shape_input=27 split:infer_step=54 split:sort_step=32 split:whnf_step=35 types:engine=8 types:syntactic=8
+universes	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=31 head:shape_input=31 split:infer_step=50 split:sort_step=32 split:whnf_step=37 types:engine=8 types:syntactic=8
+universes	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=31 head:shape_input=31 split:infer_step=50 split:sort_step=32 split:whnf_step=37 types:engine=8 types:syntactic=8
+cofix	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=7 conversion:syntactic=7 head:engine=17 head:shape_input=17 split:infer_step=28 split:sort_step=14 split:whnf_step=14 types:engine=7 types:syntactic=7
+cofix	sprop	eager	ACCEPT	ACCEPT	conversion:engine=7 conversion:syntactic=7 head:engine=17 head:shape_input=17 split:infer_step=28 split:sort_step=14 split:whnf_step=14 types:engine=7 types:syntactic=7
+inverted	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=16 conversion:syntactic=14 head:engine=18 head:shape_input=18 split:infer_step=82 split:sort_step=40 split:whnf_step=59 types:engine=16 types:syntactic=16
+inverted	sprop	eager	ACCEPT	ACCEPT	conversion:engine=16 conversion:syntactic=14 head:engine=18 head:shape_input=18 split:infer_step=82 split:sort_step=40 split:whnf_step=59 types:engine=16 types:syntactic=16
+logic	prop	lazy	ACCEPT	ACCEPT	conversion:engine=113 conversion:syntactic=100 head:engine=130 head:shape_input=130 split:infer_step=602 split:sort_step=310 split:whnf_step=434 types:engine=113 types:syntactic=113
+logic	prop	eager	ACCEPT	ACCEPT	conversion:engine=113 conversion:syntactic=100 head:engine=130 head:shape_input=130 split:infer_step=602 split:sort_step=310 split:whnf_step=434 types:engine=113 types:syntactic=113
+le_trans	prop	lazy	ACCEPT	ACCEPT	conversion:engine=72 conversion:syntactic=65 head:engine=100 head:shape_input=100 split:infer_step=415 split:sort_step=228 split:whnf_step=318 types:engine=72 types:syntactic=72
+le_trans	prop	eager	ACCEPT	ACCEPT	conversion:engine=72 conversion:syntactic=65 head:engine=100 head:shape_input=100 split:infer_step=415 split:sort_step=228 split:whnf_step=318 types:engine=72 types:syntactic=72
+eta_heads	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=32 head:shape_input=32 split:infer_step=46 split:sort_step=28 split:whnf_step=33 types:engine=8 types:syntactic=8
+eta_heads	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=32 head:shape_input=32 split:infer_step=46 split:sort_step=28 split:whnf_step=33 types:engine=8 types:syntactic=8
+unplain_type	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=7 conversion:syntactic=6 head:engine=22 head:shape_input=22 split:infer_step=42 split:sort_step=26 split:whnf_step=29 types:engine=7 types:syntactic=7
+unplain_type	sprop	eager	ACCEPT	ACCEPT	conversion:engine=7 conversion:syntactic=6 head:engine=22 head:shape_input=22 split:infer_step=42 split:sort_step=26 split:whnf_step=29 types:engine=7 types:syntactic=7
+cast_type	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=7 head:shape_input=7 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+cast_type	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=7 head:shape_input=7 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+named_block	sprop	lazy	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+named_block	sprop	eager	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+staged_delta	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=1 head:engine=10 head:shape_input=10 split:infer_step=10 split:sort_step=6 split:whnf_step=7 types:engine=3 types:syntactic=3
+staged_delta	sprop	eager	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=1 head:engine=10 head:shape_input=10 split:infer_step=10 split:sort_step=6 split:whnf_step=7 types:engine=3 types:syntactic=3
+synthetic_500	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=14400 conversion:syntactic=14397 head:engine=15412 head:shape_input=15412 split:infer_step=59622 split:sort_step=30816 split:whnf_step=30819 types:engine=14400 types:syntactic=14400
+synthetic_500	sprop	eager	ACCEPT	ACCEPT	conversion:engine=14400 conversion:syntactic=14397 head:engine=15412 head:shape_input=15412 split:infer_step=59622 split:sort_step=30816 split:whnf_step=30819 types:engine=14400 types:syntactic=14400
+synthetic_2000	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=57900 conversion:syntactic=57897 head:engine=61912 head:shape_input=61912 split:infer_step=239622 split:sort_step=123816 split:whnf_step=123819 types:engine=57900 types:syntactic=57900
+synthetic_2000	sprop	eager	ACCEPT	ACCEPT	conversion:engine=57900 conversion:syntactic=57897 head:engine=61912 head:shape_input=61912 split:infer_step=239622 split:sort_step=123816 split:whnf_step=123819 types:engine=57900 types:syntactic=57900
+mutual	prop	lazy	ACCEPT	ACCEPT	conversion:engine=14 conversion:syntactic=14 head:engine=20 head:shape_input=20 split:infer_step=28 split:sort_step=28 split:whnf_step=30 types:engine=14 types:syntactic=14
+mutual	prop	eager	ACCEPT	ACCEPT	conversion:engine=14 conversion:syntactic=14 head:engine=20 head:shape_input=20 split:infer_step=28 split:sort_step=28 split:whnf_step=30 types:engine=14 types:syntactic=14
+inverted_with_prop	prop	lazy	REJECT	REJECT	head:engine=5 head:shape_input=5 split:whnf_step=2
+inverted_with_prop	prop	eager	REJECT	REJECT	head:engine=5 head:shape_input=5 split:whnf_step=2
+logic_with_sprop	sprop	lazy	REJECT	REJECT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=4 split:whnf_step=6 types:engine=2 types:syntactic=2
+logic_with_sprop	sprop	eager	REJECT	REJECT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=4 split:whnf_step=6 types:engine=2 types:syntactic=2
+stdlib_nat	prop	lazy	REJECT	REJECT	conversion:engine=197 conversion:syntactic=173 head:engine=250 head:machine_shape=1 head:shape_input=249 split:infer_step=1097 split:sort_step=584 split:whnf_step=772 types:engine=198 types:syntactic=197
+stdlib_nat	prop	eager	REJECT	REJECT	conversion:engine=197 conversion:syntactic=173 head:engine=250 head:machine_shape=1 head:shape_input=249 split:infer_step=1097 split:sort_step=584 split:whnf_step=772 types:engine=198 types:syntactic=197
+bad_ill_typed	sprop	lazy	REJECT	REJECT	head:engine=7 head:shape_input=7
+bad_ill_typed	sprop	eager	REJECT	REJECT	head:engine=7 head:shape_input=7
+bad_unbound	sprop	lazy	REJECT	REJECT	head:engine=5 head:shape_input=5
+bad_unbound	sprop	eager	REJECT	REJECT	head:engine=5 head:shape_input=5
+nested_container	prop	lazy	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=10 head:shape_input=10 split:compare_step=2 split:infer_step=26 split:sort_step=13 split:whnf_step=16 types:engine=3 types:syntactic=3
+nested_container	prop	eager	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=10 head:shape_input=10 split:compare_step=2 split:infer_step=26 split:sort_step=13 split:whnf_step=16 types:engine=3 types:syntactic=3
+nested_repeated	prop	lazy	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=5 head:engine=10 head:shape_input=10 split:compare_step=4 split:infer_step=48 split:sort_step=24 split:whnf_step=29 types:engine=5 types:syntactic=5
+nested_repeated	prop	eager	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=5 head:engine=10 head:shape_input=10 split:compare_step=4 split:infer_step=48 split:sort_step=24 split:whnf_step=29 types:engine=5 types:syntactic=5
+nested_negative	prop	lazy	REJECT	REJECT	conversion:engine=3 conversion:syntactic=3 head:engine=14 head:shape_input=14 split:compare_step=4 split:infer_step=40 split:sort_step=20 split:whnf_step=25 types:engine=3 types:syntactic=3
+nested_negative	prop	eager	REJECT	REJECT	conversion:engine=3 conversion:syntactic=3 head:engine=14 head:shape_input=14 split:compare_step=4 split:infer_step=40 split:sort_step=20 split:whnf_step=25 types:engine=3 types:syntactic=3
+nested_ill_typed	prop	lazy	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=4 split:sort_step=2 split:whnf_step=3 types:engine=1 types:syntactic=1
+nested_ill_typed	prop	eager	REJECT	REJECT	conversion:engine=1 conversion:syntactic=1 head:engine=7 head:shape_input=7 split:infer_step=4 split:sort_step=2 split:whnf_step=3 types:engine=1 types:syntactic=1
+nested_mutual	prop	lazy	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=5 head:engine=14 head:shape_input=14 split:compare_step=4 split:infer_step=48 split:sort_step=24 split:whnf_step=29 types:engine=5 types:syntactic=5
+nested_mutual	prop	eager	ACCEPT	ACCEPT	conversion:engine=5 conversion:syntactic=5 head:engine=14 head:shape_input=14 split:compare_step=4 split:infer_step=48 split:sort_step=24 split:whnf_step=29 types:engine=5 types:syntactic=5
+nested_sprop	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=17 conversion:syntactic=17 head:engine=24 head:shape_input=24 split:compare_step=12 split:infer_step=122 split:sort_step=65 split:whnf_step=92 types:engine=17 types:syntactic=17
+nested_sprop	sprop	eager	ACCEPT	ACCEPT	conversion:engine=17 conversion:syntactic=17 head:engine=24 head:shape_input=24 split:compare_step=12 split:infer_step=122 split:sort_step=65 split:whnf_step=92 types:engine=17 types:syntactic=17
+staged_bad	sprop	lazy	REJECT	REJECT	conversion:engine=2 conversion:syntactic=1 head:engine=9 head:shape_input=9 split:infer_step=7 split:sort_step=6 split:whnf_step=7 types:engine=2 types:syntactic=2
+staged_bad	sprop	eager	REJECT	REJECT	conversion:engine=2 conversion:syntactic=1 head:engine=9 head:shape_input=9 split:infer_step=7 split:sort_step=6 split:whnf_step=7 types:engine=2 types:syntactic=2
+lean_DirectImport	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=482 conversion:syntactic=455 head:engine=737 head:shape_input=737 split:infer_step=2824 split:sort_step=1544 split:whnf_step=2008 types:engine=482 types:syntactic=482
+lean_DirectImport	sprop	eager	ACCEPT	ACCEPT	conversion:engine=482 conversion:syntactic=455 head:engine=737 head:shape_input=737 split:infer_step=2824 split:sort_step=1544 split:whnf_step=2008 types:engine=482 types:syntactic=482
+lean_Features	sprop	lazy	REJECT	REJECT	
+lean_Features	sprop	eager	REJECT	REJECT	
+lean_NestedPipeline	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=5024 conversion:fallback=2 conversion:syntactic=4834 head:engine=7112 head:machine_shape=10 head:shape_input=7102 split:compare_step=58 split:infer_step=34623 split:neutral_step=8 split:sort_step=17841 split:whnf_step=25525 types:engine=5026 types:syntactic=5026
+lean_NestedPipeline	sprop	eager	ACCEPT	ACCEPT	conversion:engine=5020 conversion:fallback=6 conversion:syntactic=4833 head:engine=7112 head:machine_shape=10 head:shape_input=7102 split:compare_step=68 split:infer_step=34625 split:neutral_step=9 split:sort_step=17841 split:whnf_step=25560 types:engine=5026 types:syntactic=5025
+lean_QuotImport	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=597 conversion:syntactic=572 head:engine=1056 head:shape_input=1056 split:infer_step=4176 split:sort_step=2666 split:whnf_step=3268 types:engine=597 types:syntactic=597
+lean_QuotImport	sprop	eager	ACCEPT	ACCEPT	conversion:engine=597 conversion:syntactic=572 head:engine=1056 head:shape_input=1056 split:infer_step=4176 split:sort_step=2666 split:whnf_step=3268 types:engine=597 types:syntactic=597
+lean_QuotNoSound	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=529 conversion:syntactic=504 head:engine=952 head:shape_input=952 split:infer_step=3740 split:sort_step=2394 split:whnf_step=2936 types:engine=529 types:syntactic=529
+lean_QuotNoSound	sprop	eager	ACCEPT	ACCEPT	conversion:engine=529 conversion:syntactic=504 head:engine=952 head:shape_input=952 split:infer_step=3740 split:sort_step=2394 split:whnf_step=2936 types:engine=529 types:syntactic=529
+crafted_12_universes	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_12_universes	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_13_universes	sprop	lazy	DECLINED	DECLINED	
+crafted_13_universes	sprop	eager	DECLINED	DECLINED	
+crafted_axiom	sprop	lazy	ACCEPT	ACCEPT	head:engine=6 head:shape_input=6
+crafted_axiom	sprop	eager	ACCEPT	ACCEPT	head:engine=6 head:shape_input=6
+crafted_bad_bvar	sprop	lazy	REJECT	REJECT	head:engine=6 head:shape_input=6
+crafted_bad_bvar	sprop	eager	REJECT	REJECT	head:engine=6 head:shape_input=6
+crafted_bad_cidx	sprop	lazy	REJECT	REJECT	
+crafted_bad_cidx	sprop	eager	REJECT	REJECT	
+crafted_cyclic	sprop	lazy	REJECT	REJECT	
+crafted_cyclic	sprop	eager	REJECT	REJECT	
+crafted_dup_rec_name_reserved	sprop	lazy	REJECT	REJECT	
+crafted_dup_rec_name_reserved	sprop	eager	REJECT	REJECT	
+crafted_field_count	sprop	lazy	REJECT	REJECT	
+crafted_field_count	sprop	eager	REJECT	REJECT	
+crafted_letE	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+crafted_letE	sprop	eager	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+crafted_mdata	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=6 head:shape_input=6 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+crafted_mdata	sprop	eager	ACCEPT	ACCEPT	conversion:engine=3 conversion:syntactic=3 head:engine=6 head:shape_input=6 split:infer_step=12 split:sort_step=6 split:whnf_step=6 types:engine=3 types:syntactic=3
+crafted_mutual	sprop	lazy	DECLINED	DECLINED	
+crafted_mutual	sprop	eager	DECLINED	DECLINED	
+crafted_natVal_3000	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=3001 conversion:syntactic=3001 head:engine=6 head:shape_input=6 split:infer_step=12004 split:sort_step=6002 split:whnf_step=6002 types:engine=3001 types:syntactic=3001
+crafted_natVal_3000	sprop	eager	ACCEPT	ACCEPT	conversion:engine=3001 conversion:syntactic=3001 head:engine=6 head:shape_input=6 split:infer_step=12004 split:sort_step=6002 split:whnf_step=6002 types:engine=3001 types:syntactic=3001
+crafted_natVal_100001	sprop	lazy	DECLINED	DECLINED	
+crafted_natVal_100001	sprop	eager	DECLINED	DECLINED	
+crafted_natVal_5	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=6 head:shape_input=6 split:infer_step=24 split:sort_step=12 split:whnf_step=12 types:engine=6 types:syntactic=6
+crafted_natVal_5	sprop	eager	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=6 head:shape_input=6 split:infer_step=24 split:sort_step=12 split:whnf_step=12 types:engine=6 types:syntactic=6
+crafted_natVal_huge	sprop	lazy	DECLINED	DECLINED	
+crafted_natVal_huge	sprop	eager	DECLINED	DECLINED	
+crafted_natVal_int_7	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=6 head:shape_input=6 split:infer_step=32 split:sort_step=16 split:whnf_step=16 types:engine=8 types:syntactic=8
+crafted_natVal_int_7	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=6 head:shape_input=6 split:infer_step=32 split:sort_step=16 split:whnf_step=16 types:engine=8 types:syntactic=8
+crafted_nested	sprop	lazy	REJECT	REJECT	
+crafted_nested	sprop	eager	REJECT	REJECT	
+crafted_no_recs_nonrec	sprop	lazy	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+crafted_no_recs_nonrec	sprop	eager	ACCEPT	ACCEPT	head:engine=5 head:shape_input=5
+crafted_opaque	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_opaque	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_partial_def	sprop	lazy	REJECT	REJECT	
+crafted_partial_def	sprop	eager	REJECT	REJECT	
+crafted_sort_imax_max_poly	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1 types:syntactic=1
+crafted_sort_imax_max_poly	sprop	eager	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=11 head:shape_input=11 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1 types:syntactic=1
+crafted_strVal	sprop	lazy	DECLINED	DECLINED	
+crafted_strVal	sprop	eager	DECLINED	DECLINED	
+crafted_thm_of_type	sprop	lazy	REJECT	REJECT	
+crafted_thm_of_type	sprop	eager	REJECT	REJECT	
+crafted_too_many_universes	sprop	lazy	REJECT	REJECT	
+crafted_too_many_universes	sprop	eager	REJECT	REJECT	
+crafted_unbound_universe	sprop	lazy	REJECT	REJECT	
+crafted_unbound_universe	sprop	eager	REJECT	REJECT	
+crafted_unexported	sprop	lazy	DECLINED	DECLINED	
+crafted_unexported	sprop	eager	DECLINED	DECLINED	
+crafted_universe_arity	sprop	lazy	REJECT	REJECT	
+crafted_universe_arity	sprop	eager	REJECT	REJECT	
+crafted_unsafe_axiom	sprop	lazy	REJECT	REJECT	
+crafted_unsafe_axiom	sprop	eager	REJECT	REJECT	
+crafted_unsafe_inductive	sprop	lazy	REJECT	REJECT	
+crafted_unsafe_inductive	sprop	eager	REJECT	REJECT	
+crafted_weird_name	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_weird_name	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=6 head:shape_input=6 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_record_dep_proj	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=183 conversion:syntactic=175 head:engine=299 head:shape_input=299 split:infer_step=1204 split:sort_step=690 split:whnf_step=924 types:engine=183 types:syntactic=183
+crafted_record_dep_proj	sprop	eager	ACCEPT	ACCEPT	conversion:engine=183 conversion:syntactic=175 head:engine=299 head:shape_input=299 split:infer_step=1204 split:sort_step=690 split:whnf_step=924 types:engine=183 types:syntactic=183
+crafted_ctor_param_conv	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=24 conversion:syntactic=22 head:engine=51 head:shape_input=51 split:infer_step=156 split:sort_step=84 split:whnf_step=107 types:engine=24 types:syntactic=24
+crafted_ctor_param_conv	sprop	eager	ACCEPT	ACCEPT	conversion:engine=24 conversion:syntactic=22 head:engine=51 head:shape_input=51 split:infer_step=156 split:sort_step=84 split:whnf_step=107 types:engine=24 types:syntactic=24
+crafted_ctor_param_type1	sprop	lazy	REJECT	REJECT	head:engine=4 head:shape_input=4 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1
+crafted_ctor_param_type1	sprop	eager	REJECT	REJECT	head:engine=4 head:shape_input=4 split:infer_step=8 split:sort_step=6 split:whnf_step=6 types:engine=1
+crafted_diff_2_446	sprop	lazy	PARSE ERROR	PARSE ERROR	
+crafted_diff_2_446	sprop	eager	PARSE ERROR	PARSE ERROR	
+crafted_diff_2_547	sprop	lazy	PARSE ERROR	PARSE ERROR	
+crafted_diff_2_547	sprop	eager	PARSE ERROR	PARSE ERROR	
+crafted_recursors	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=107 conversion:syntactic=102 head:engine=229 head:shape_input=229 split:infer_step=698 split:sort_step=406 split:whnf_step=518 types:engine=107 types:syntactic=107
+crafted_recursors	sprop	eager	ACCEPT	ACCEPT	conversion:engine=107 conversion:syntactic=102 head:engine=229 head:shape_input=229 split:infer_step=698 split:sort_step=406 split:whnf_step=518 types:engine=107 types:syntactic=107
+crafted_quot_primitives	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=69 conversion:syntactic=67 head:engine=136 head:shape_input=136 split:infer_step=528 split:sort_step=338 split:whnf_step=453 types:engine=69 types:syntactic=69
+crafted_quot_primitives	sprop	eager	ACCEPT	ACCEPT	conversion:engine=69 conversion:syntactic=67 head:engine=136 head:shape_input=136 split:infer_step=528 split:sort_step=338 split:whnf_step=453 types:engine=69 types:syntactic=69
+crafted_imax_mask	sprop	lazy	ACCEPT	ACCEPT	head:engine=3 head:shape_input=3
+crafted_imax_mask	sprop	eager	ACCEPT	ACCEPT	head:engine=3 head:shape_input=3
+crafted_name_clash	sprop	lazy	ACCEPT	ACCEPT	head:engine=7 head:shape_input=7
+crafted_name_clash	sprop	eager	ACCEPT	ACCEPT	head:engine=7 head:shape_input=7
+crafted_quot_sound_axiom	sprop	lazy	ACCEPT	ACCEPT	head:engine=1 head:shape_input=1
+crafted_quot_sound_axiom	sprop	eager	ACCEPT	ACCEPT	head:engine=1 head:shape_input=1
+crafted_quot_sound_def	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=1 head:shape_input=1 split:infer_step=4 split:sort_step=2 split:whnf_step=2 types:engine=1 types:syntactic=1
+crafted_quot_sound_def	sprop	eager	ACCEPT	ACCEPT	conversion:engine=1 conversion:syntactic=1 head:engine=1 head:shape_input=1 split:infer_step=4 split:sort_step=2 split:whnf_step=2 types:engine=1 types:syntactic=1
+crafted_consts_admissible	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=8 split:whnf_step=8 types:engine=2 types:syntactic=2
+crafted_consts_admissible	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=7 head:shape_input=7 split:infer_step=12 split:sort_step=8 split:whnf_step=8 types:engine=2 types:syntactic=2
+crafted_recs_admissible	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=103 conversion:syntactic=96 head:engine=232 head:shape_input=232 split:infer_step=684 split:sort_step=410 split:whnf_step=509 types:engine=103 types:syntactic=103
+crafted_recs_admissible	sprop	eager	ACCEPT	ACCEPT	conversion:engine=103 conversion:syntactic=96 head:engine=232 head:shape_input=232 split:infer_step=684 split:sort_step=410 split:whnf_step=509 types:engine=103 types:syntactic=103
+crafted_ctor_bare_head	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=16 conversion:syntactic=16 head:engine=50 head:shape_input=50 split:infer_step=56 split:sort_step=56 split:whnf_step=57 types:engine=16 types:syntactic=16
+crafted_ctor_bare_head	sprop	eager	ACCEPT	ACCEPT	conversion:engine=16 conversion:syntactic=16 head:engine=50 head:shape_input=50 split:infer_step=56 split:sort_step=56 split:whnf_step=57 types:engine=16 types:syntactic=16
+crafted_ctor_self_chain	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=13 head:shape_input=13 split:infer_step=12 split:sort_step=12 split:whnf_step=13 types:engine=6 types:syntactic=6
+crafted_ctor_self_chain	sprop	eager	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=13 head:shape_input=13 split:infer_step=12 split:sort_step=12 split:whnf_step=13 types:engine=6 types:syntactic=6
+crafted_ctor_self_let	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=4 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_ctor_self_let	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=11 head:shape_input=11 split:infer_step=4 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_ctor_self_letfun	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=19 head:shape_input=19 split:infer_step=24 split:sort_step=24 split:whnf_step=25 types:engine=8 types:syntactic=8
+crafted_ctor_self_letfun	sprop	eager	ACCEPT	ACCEPT	conversion:engine=8 conversion:syntactic=8 head:engine=19 head:shape_input=19 split:infer_step=24 split:sort_step=24 split:whnf_step=25 types:engine=8 types:syntactic=8
+crafted_ctor_self_bare	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=19 head:shape_input=19 split:infer_step=20 split:sort_step=20 split:whnf_step=21 types:engine=6 types:syntactic=6
+crafted_ctor_self_bare	sprop	eager	ACCEPT	ACCEPT	conversion:engine=6 conversion:syntactic=6 head:engine=19 head:shape_input=19 split:infer_step=20 split:sort_step=20 split:whnf_step=21 types:engine=6 types:syntactic=6
+crafted_quot_named_axiom	sprop	lazy	ACCEPT	ACCEPT	head:engine=1 head:shape_input=1
+crafted_quot_named_axiom	sprop	eager	ACCEPT	ACCEPT	head:engine=1 head:shape_input=1
+crafted_quot_lift_eq_axiom	sprop	lazy	REJECT	REJECT	conversion:engine=4 conversion:syntactic=4 head:engine=29 head:shape_input=29 split:infer_step=62 split:sort_step=52 split:whnf_step=56 types:engine=4 types:syntactic=4
+crafted_quot_lift_eq_axiom	sprop	eager	REJECT	REJECT	conversion:engine=4 conversion:syntactic=4 head:engine=29 head:shape_input=29 split:infer_step=62 split:sort_step=52 split:whnf_step=56 types:engine=4 types:syntactic=4
+crafted_ctor_proj	sprop	lazy	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=16 head:shape_input=16 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2
+crafted_ctor_proj	sprop	eager	ACCEPT	ACCEPT	conversion:engine=2 conversion:syntactic=2 head:engine=16 head:shape_input=16 split:infer_step=8 split:sort_step=4 split:whnf_step=4 types:engine=2 types:syntactic=2

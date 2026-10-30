@@ -4,6 +4,7 @@ entry point, including failures after resolution has declined/rejected.
 Both executables use the same compact runtime, checker and round-trip rules.
 """
 import json
+import os
 from pathlib import Path
 import resource
 import subprocess
@@ -13,6 +14,8 @@ HERE = Path(__file__).resolve().parent
 resource.setrlimit(resource.RLIMIT_STACK, (-1, -1))
 # Use the bounded regression manifest. natVal_100000 is deliberately an
 # out-of-stack test there, not an unlimited-stack kernel benchmark.
+# R4A_ENGINE=old|lazy|eager: checker.exe runs that engine (legacy_checker.exe stays the reference)
+ENGINE = os.environ.get('R4A_ENGINE', '')
 crafted = HERE / 'fixtures' / 'lean' / 'crafted'
 names = [line.split()[0] for line in (crafted / 'manifest').read_text().splitlines()
          if line.strip() and not line.lstrip().startswith('#')]
@@ -29,7 +32,8 @@ with tempfile.TemporaryDirectory(prefix='rocq4all-stream-tests-') as tmp:
             output = source if in_place else tmp / (name + '.output')
             output.unlink(missing_ok=True)
             source.write_bytes(data)
-            run = subprocess.run([str(HERE / name), *flags, str(source), str(output)],
+            engine = (f'--engine={ENGINE}',) if ENGINE and name == 'checker.exe' else ()
+            run = subprocess.run([str(HERE / name), *engine, *flags, str(source), str(output)],
                                  capture_output=True, timeout=120)
             if in_place:
                 assert run.returncode == 0, (label, name, run.stderr)

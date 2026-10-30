@@ -1,0 +1,36 @@
+# 2026-10-22T17:07:10+02:00 host=zbook reps=1 timeout=300s sides=vlazy veager
+# commit 6bdaeca89 9 dirty
+# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)
+# uptime mul30:  17:07:10 up 16 days,  5:42,  1 user,  load average: 7,35, 9,36, 10,99
+mul30	vlazy	true	1	1.704	1.704	1.704	1	0.846	0.856	0.000	0	0	4.5	74.2	true	0.000	0.000	0.000
+mul30	veager	true	1	1.736	1.736	1.736	1	0.871	0.863	0.000	0	0	4.4	72.5	true	0.000	0.000	0.000
+# uptime mul100:  17:07:10 up 16 days,  5:42,  1 user,  load average: 7,35, 9,36, 10,99
+mul100	vlazy	true	1	21.336	21.336	21.336	1	10.880	10.453	0.000	0	0	48.6	117.7	true	0.000	0.000	0.000
+mul100	veager	true	1	17.482	17.482	17.482	1	8.327	9.154	0.000	0	0	48.0	118.6	true	0.000	0.000	0.000
+# uptime map200:  17:07:11 up 16 days,  5:42,  1 user,  load average: 7,35, 9,36, 10,99
+map200	vlazy	true	1	22.933	22.933	22.933	1	7.146	15.783	0.000	0	0	97.6	165.5	true	0.000	0.000	0.000
+map200	veager	true	1	22.312	22.312	22.312	1	7.066	15.244	0.000	0	0	95.2	165.7	true	0.000	0.000	0.000
+# uptime fold10_delta:  17:07:11 up 16 days,  5:42,  1 user,  load average: 7,35, 9,36, 10,99
+fold10_delta	vlazy	true	1	0.425	0.425	0.425	1	0.244	0.179	0.000	0	0	0.6	70.6	true	0.000	0.000	0.000
+fold10_delta	veager	true	1	0.301	0.301	0.301	1	0.188	0.109	0.000	0	0	0.5	69.2	true	0.000	0.000	0.000
+# uptime A1_fin_proofs:  17:07:11 up 16 days,  5:42,  1 user,  load average: 7,35, 9,36, 10,99
+A1_fin_proofs	vlazy	true	1	27.905	27.905	27.905	1	7.050	20.854	0.000	0	0	121.0	191.2	true	0.000	0.000	0.000
+A1_fin_proofs	veager	true	1	27.996	27.996	27.996	1	6.845	21.148	0.000	0	0	119.7	189.1	true	0.000	0.000	0.000
+# uptime A2_fin_proj:  17:07:12 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+A2_fin_proj	vlazy	true	1	7.244	7.244	7.244	1	1.640	5.602	0.000	0	0	31.0	101.7	true	0.000	0.000	0.000
+A2_fin_proj	veager	true	1	7.108	7.108	7.108	1	1.570	5.536	0.000	0	0	30.8	101.2	true	0.000	0.000	0.000
+# uptime D_pfilter:  17:07:12 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+D_pfilter	vlazy	true	1	11.635	11.635	11.635	1	0.711	10.921	0.000	0	0	53.6	124.2	true	0.000	0.000	0.000
+D_pfilter	veager	true	1	10.411	10.411	10.411	1	0.508	9.900	0.000	0	0	50.4	119.6	true	0.000	0.000	0.000
+# uptime E2_tauto:  17:07:13 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+E2_tauto	vlazy	true	1	1.108	1.108	1.108	1	0.322	0.784	0.000	0	0	4.0	72.5	true	0.000	0.000	0.000
+E2_tauto	veager	true	1	1.146	1.146	1.146	1	0.344	0.799	0.000	0	0	4.0	73.5	true	0.000	0.000	0.000
+# uptime church_exp:  17:07:13 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+church_exp	vlazy	true	1	46.761	46.761	46.761	1	16.133	30.623	0.000	0	0	130.7	201.2	true	0.000	0.000	0.000
+church_exp	veager	true	1	42.435	42.435	42.435	1	16.291	26.142	0.000	0	0	108.0	177.6	true	0.000	0.000	0.000
+# uptime shared_let:  17:07:13 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+shared_let	vlazy	true	1	41.728	41.728	41.728	1	18.849	22.864	0.000	0	0	104.5	174.1	true	0.000	0.000	0.000
+shared_let	veager	true	1	41.889	41.889	41.889	1	18.773	23.103	0.000	0	0	95.7	163.6	true	0.000	0.000	0.000
+# uptime fact8:  17:07:14 up 16 days,  5:42,  1 user,  load average: 7,32, 9,32, 10,97
+fact8	vlazy	true	1	85.416	85.416	85.416	1	37.329	48.084	0.000	0	0	200.2	269.6	true	0.000	0.000	0.000
+fact8	veager	true	1	95.297	95.297	95.297	1	45.433	49.862	0.000	0	0	198.1	267.1	true	0.000	0.000	0.000

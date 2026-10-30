@@ -1,0 +1,20 @@
+-R . MetaRocq.LazyBench
+-R ../theories MetaRocq.Lazy
+-R ../il2 IL2
+-R ../legacy MetaRocq.LazyLegacy
+-R ../../vendor/partial/theories Partial
+-R ../../utils/theories MetaRocq.Utils
+-R ../../common/theories MetaRocq.Common
+-R ../../pcuic/theories MetaRocq.PCUIC
+-R ../../template-rocq/theories MetaRocq.Template
+-R ../../template-pcuic/theories MetaRocq.TemplatePCUIC
+-R ../../safechecker/theories MetaRocq.SafeChecker
+-arg -w -arg -notation-overridden
+
+BenchProblems.v
+BenchDefs.v
+BenchFamilies.v
+BenchRows.v
+BenchV4Block.v
+BenchAll.v
+BenchExtract.v

@@ -1,0 +1,11 @@
+# KP step 0b confirmation: harness run ROW SIDE 7 (median), int (_build/harness at 6bdaeca89) vs unary (_build-unary/harness, BenchExtractUnary.v, same tree); ROCQGC default; columns: row side int[total load run] unary[total load run] ms; load avg ~8-9
+fold10_delta vlazy int[0.311	0.195	0.113] unary[0.289	0.171	0.115]
+fold10_delta veager int[0.220	0.140	0.078] unary[0.278	0.161	0.100]
+A1_fin_proofs vlazy int[21.352	6.084	15.228] unary[27.213	6.271	20.767]
+A1_fin_proofs veager int[20.537	6.641	13.875] unary[27.761	6.236	21.579]
+A2_fin_proj vlazy int[5.461	1.584	3.879] unary[7.530	1.697	5.802]
+A2_fin_proj veager int[5.345	1.588	3.760] unary[7.213	1.590	5.641]
+D_pfilter vlazy int[5.627	0.429	5.196] unary[11.477	0.522	10.946]
+D_pfilter veager int[5.251	0.457	4.795] unary[10.832	0.518	10.310]
+E2_tauto vlazy int[0.696	0.261	0.435] unary[1.134	0.338	0.790]
+E2_tauto veager int[0.708	0.280	0.425] unary[1.089	0.306	0.785]

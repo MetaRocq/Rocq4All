@@ -39,8 +39,9 @@ Definition nested_uniform_conversion {cf:checker_flags}{gc:GuardChecker}
 
 Section Correctness.
 Context {cf:checker_flags}{gc:GuardChecker}{gcc:GuardCheckerCorrect}
- {Σ:global_env_ext}(valid:wf Σ){declarations backend}
- (conversion:direct_conversion_contract Σ declarations backend).
+ {Σ:global_env_ext}(valid:wf Σ){declarations}
+ {backend:template_split_backend declarations(template_universes Σ)}
+ (conversion:direct_conversion_contract Σ declarations(split_model declarations(template_universes Σ)(backend:=backend))).
 Let run:=@template_backend_run declarations(template_universes Σ)backend.
 Theorem nested_typed_uniform_total Γ args parameters
  (left:All(fun t=>∑ A,typing Σ Γ t A)args)
@@ -55,7 +56,7 @@ Proof.
  - exists false. split;[apply hasdef_ret|]. split;[discriminate|]. intros[impossible]. depelim impossible.
  - exists false. split;[apply hasdef_ret|]. split;[discriminate|]. intros[impossible]. depelim impossible.
  - destruct(annotated_typing_boundary(wfΣ:=valid)typed)as[s sorted].
-   destruct(@direct_model_conversion_total cf gc Σ declarations backend conversion
+   destruct(@direct_model_conversion_total cf gc Σ declarations _ conversion
      Γ arg expected A B s(sq typed)(sq expected_typed)(sq sorted))as[head[computed correct]].
    destruct head.
    + destruct(ih _ right)as[answer[execution complete]]. exists answer. split.

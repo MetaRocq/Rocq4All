@@ -1,0 +1,249 @@
+# WP-U7g gate (4)(c): the let rec definitions of the extracted engine modules
+# (every module of pipeline/extracted/ whose source is in lazy/theories, lazy/il2 or lazy/legacy;
+# a superset of the plan's list).  lazy/gates/nofuel-grep.sh compares the multiset of
+# (module, name) of the extracted `let rec`/`and` definitions with the first two columns here.
+# Columns: module  name  | recursive argument : type (Rocq's {struct}, from `Print`) | class
+# Classes: S-list / S-term / S-tvalue / S-positive / S-lorec: structural on that inductive
+# (a Rocq Fixpoint, guard-checked); NAT-data: structural on a nat that is DATA (an index, a count
+# or length read from the input), never a fuel (no fuel parameter, no constant, no search) —
+# listed for review (the plan expected only ValueCall's data fields; see WP-urp-u7g.md);
+# PFIX: the partial fixpoint itself; BOILERPLATE: extraction's `__`;
+# ACC (WP-U8perf): the direct-style evaluator block of ValueTreeEval (Bove–Capretta), structural
+# on the accessibility proof of the call's domain (Acc, erased by extraction: no argument at all),
+# no fuel; extraction copies the 11-function mutual block once per entry function (11 copies).
+# WP-U8drv: the direct-style driver and ops of ValueDriverDirect (dr_d; E1 removed closure_d, C0 removed loop_d) is ACC as
+# well (structural on the erased Acc of the call's domain; dr_d: one function for the twelve driver
+# clauses; the Cloop / Cclosure iterations are gone); PartialDirect.run_t is S-lorec (the direct
+# runner of a call-tree fragment, structural on the tree).  The ValueTreeEval block now takes the
+# flags/readings as parameters (top-level let rec per copy, no closure per entry); same names.
+# To be reviewed by Fable.
+GIdx.ml                        gidx_seq_from                | n : nat | NAT-data  -- count n of gidx_seq n (a table size)
+GIdx.ml                        gidx_add_nat                 | k : nat | NAT-data  -- offset: de Bruijn level minus context length (ValueDepth, ValueTreeEngine.phyp)
+ILLazyMachine.ml               len_is                       | l : list A | S-list
+ILLazyMachine.ml               len_sum_is                   | a : nat | NAT-data  -- a: a constructor arity count (lockstep with the field list)
+ILLazyMachine.ml               sum_len_is                   | np : nat | NAT-data  -- np: the parameter count of a Tblock (lockstep with its fields)
+ILLazyMachine.ml               tfix_env_from                | k : nat | NAT-data  -- k: called at length mfix (component index)
+ILLazyMachine.ml               tnest_arity                  | t : IL.il | S-term
+ILLazyMachine.ml               tnest_body                   | t : IL.il | S-term
+ILLazyMachine.ml               app_head                     | t : IL.il | S-term
+ILLazyMachine.ml               spine_len_is                 | t : IL.il | S-term
+ILLazyMachine.ml               treplace                     | n : nat | NAT-data  -- n: list index (lockstep with the list)
+ILLazyMachine.ml               pt_get                       | p : BinNums.positive | S-positive
+ILLazyMachine.ml               pt_set                       | p : BinNums.positive | S-positive
+ILLazyMachine.ml               botthunks                    | ps : list IL.il | S-list
+ILLazyMachine.ml               bind_ctx_bot                 | cx : list (BasicAst.aname * option IL.il) | S-list
+ILLazyMachine.ml               tpars_closed                 | t : IL.il | S-term
+ILLazyMachine.ml               used_mask                    | cx : list (BasicAst.aname * option IL.il) | S-list
+ILMachine.ml                   inth                         | n : nat | NAT-data  -- n: de Bruijn index into the environment list (lockstep with the list)
+IL.ml                          isubst                       | t : IL.il | S-term
+IL.ml                          iclosed                      | t : IL.il | S-term
+IL.ml                          ctxc                         | ctx : list (aname * option il) (inner fix of iclosed, a branch context) | S-list
+IL.ml                          strip                        | t : IL.il | S-term
+IL.ml                          mkIApps                      | args : list IL.il | S-list
+IL.ml                          spine_acc                    | t : IL.il | S-term
+IL.ml                          fvs                          | t : IL.il | S-term
+IL.ml                          atoms_of                     | t : IL.il | S-term
+IL.ml                          itele_ok                     | t : IL.il | S-term
+IL.ml                          ifix_ok                      | t : IL.il | S-term
+ILRed.ml                       iassum                       | ctx : list (aname * option il) | S-list
+ILRed.ml                       itele_binder                 | t : IL.il | S-term
+LazyFront.ml                   eqb_dirpath                  | d : list Kernames.ident | S-list
+LazyFront.ml                   eqb_modpath                  | mp : Kernames.modpath | S-term
+LazyFront.ml                   go                           | brs : list (branch T.term) (k: ctor index, not recursive arg) | S-list
+LazyFront.ml                   ctx_leaves                   | ctx : list (aname * option T.term)  [inner fix go] | S-list
+LazyFront.ml                   leaves_at                    | lvl : nat | NAT-data  -- lvl: the nesting level front_level Σ = S #|Σ| (data: environment length); PROVED non-binding (WP-urp-u8fix): LazyFrontLevel.front_level_never_binds(_checker): on env_ok Σ (every checker environment: wf Σ + translation) any level >= front_level Σ gives the same leaves, so the 0 branch (Lbad) is unreachable; structural on the age of the inductive whose contexts are read; inner fix lv on T.term
+LazyFront.ml                   lv                           | t : T.term (inner fix of leaves_at) | S-term
+LazyFront.ml                   ctx_leaves_acc               | ctx : list (BasicAst.aname * option LazyFront.T.term) | S-list
+LazyFront.ml                   leaves_acc                   | lvl : nat | NAT-data  -- lvl: as leaves_at (front_level Σ = S #|Σ|), PROVED non-binding (LazyFrontLevel.front_level_never_binds, through leaves_acc_app); inner fix lv on T.term
+LazyFront.ml                   lv                           | t : T.term (inner fix of leaves_acc) | S-term
+LazyFront.ml                   go                           | l : list T.term (tApp args) | S-list
+LazyFront.ml                   gob                          | bs : list (branch T.term) | S-list
+LazyFront.ml                   go                           | l : list T.term | S-list
+LazyFront.ml                   go                           | l : list T.term (pparams) | S-list
+LazyFront.ml                   go                           | l : mfixpoint T.term | S-list
+LazyFront.ml                   ctx_trans                    | ctx : list (aname * option T.term)  [inner fix] | S-list
+LazyFront.ml                   trans_at                     | lvl : nat | NAT-data  -- lvl: as leaves_at (front_level Σ = S #|Σ|), PROVED non-binding (LazyFrontLevel.trans_level_stable: the let bodies are never dropped at front_level Σ); inner fix tr on T.term
+LazyFront.ml                   tr                           | t : T.term (inner fix of trans_at) | S-term
+LazyFront.ml                   ctx_dterms                   | ctx : LazyFront.E.context | S-list
+LazyFront.ml                   leaf_inds                    | ls : list leaf | S-list
+LazyIndex.ml                   arr_fill                     | l : list A | S-list
+LazyIndex.ml                   idx_fill                     | l : list A | S-list
+LazyIndex.ml                   bfind                        | b : list (A * GIdx.gidx) | S-list
+LazyFront.ml                   cbases                       | ns : list nat (E1: per-atom constructor counts) | S-list
+LazyFront.ml                   cend                         | ns : list nat (E1) | S-list
+LazyFront.ml                   lpass                        | ls : list LazyFront.leaf (E1: the leaves pass of the sweep) | S-list
+LazyFront.ml                   bres                         | b : list (latom * (bool * nat)) (E1: one bucket of the sweep map) | S-list
+LazyFront.ml                   shyps_ix                     | Γr : LazyFront.E.context (E3b: the sweep over the context over per-atom lists ev; extracted with ev = fun _ => Σ) | S-list
+LazyFront.ml                   sdecls_ix                    | Σr : LazyFront.E.global_declarations (E3b: the sweep over the environment, as sdecls) | S-list
+LazyFront.ml                   fixok_at                     | lvl : nat | NAT-data  -- lvl: as leaves_at (front_level Σ = S #|Σ|; E2-front: moved from LazyFrontTotal into lazy_checks, the fixpoint condition of the δ bodies reached); inner fix fo on T.term
+LazyFront.ml                   fo                           | t : T.term (inner fix of fixok_at, E2-front) | S-term
+LazyIndex.ml                   afind                        | b : list (A * B) (E1: amap bucket search) | S-list
+LazyReadback.ml                drop_lams                    | k : nat | NAT-data  -- k: called at length args / a binder count (lockstep with Ilam)
+LazyReadback.ml                go                           | k : nat: called at length mfix (fix_env_dec) | NAT-data
+LazyReadback.ml                trbw                         | v : ILLazyMachine.tvalue  [mutual with trbw_atom] | S-tvalue
+LazyReadback.ml                trbws0                       | vs : list tvalue (inner fix of trbw) | S-list
+LazyReadback.ml                trbw_atom                    | a : ILLazyMachine.tatom  [mutual with trbw] | S-tvalue
+LazyReadback.ml                trbws0                       | vs : list tvalue (inner fix of trbw_atom) | S-list
+LazyReadback.ml                trbws                        | vs : list tvalue | S-list
+LazyReadback.ml                il_to_tterm                  | v : IL.il  [inner fix spine] | S-term  -- WP-LIM-10: the weak-head readback (il_to_tterm of trbw)
+LazyReadback.ml                spine                        | t : IL.il (inner fix of il_to_tterm) | S-term
+PartialLazy.ml                 f                            | - : the extraction boilerplate `let __ = let rec f _ = Obj.repr f in Obj.repr f` | BOILERPLATE
+PartialLazy.ml                 orec_inst                    | e : PartialLazy.lorec A B (B a) | S-lorec
+PartialLazy.ml                 orec_bind                    | o : PartialLazy.lorec A B C | S-lorec
+PartialDirect.ml               f                            | - : the extraction boilerplate `let __ = let rec f _ = Obj.repr f in Obj.repr f` | BOILERPLATE
+PartialDirect.ml               run_t                        | t : PartialLazy.lorec A B C (the fragment; WP-U8drv: [orec_inst] for fragments, calls answered by the given dispatcher) | S-lorec
+PartialLazy.ml                 fast_image                   | a : {x | domain f x} (the domain proof erased): Fix of fast_image (WP-U8perf: on sig, no pair, no Fix_F closure; Cev calls answered by ValueTreeEval.ev_d) = THE partial fixpoint (computational_pfix), not structural, no fuel | PFIX
+TemplateRed.ml                 tred_lookup                  | Σ : TemplateRed.E.global_declarations | S-list
+TemplateRed.ml                 tred_context_values_outer    | ctx : TemplateRed.E.context | S-list
+TemplateRed.ml                 tred_subst_context           | ctx : TemplateRed.E.context | S-list
+TemplateRed.ml                 tred_context_names           | names : list BasicAst.aname | S-list
+TemplateRed.ml                 tred_telescope_binder        | t : T.term (E2-front: reached through fixok_at) | S-term
+StagedAgree.ml                 staged_unstage               | ds : TemplateStagedEnvironment.template_staged_declarations (a list; urp-u8staged: the completed declarations of a staged list) | S-list
+TemplateSyntacticShortcut.ml   template_syntax_equal_s      | x : Ast.term (inside module TemplateSyntacticComparisonS) | S-term
+ValueCall.ml                   pplug                        | K : list (ValueSpec.vframe ILLazyMachine.tvalue) | S-list
+ValueDriverTree.ml             vnorm                        | K : list (vframe tvalue) | S-list
+ValueDriverTree.ml             vapp_run                     | K : list (vframe tvalue) | S-list
+ValueDriverTree.ml             mapT                         | l : list X | S-list
+ValueDriverTree.ml             mkplugs                      | k : nat | NAT-data  -- k: called at S (length K) (the frame-stack length)
+ValueDriverTree.ml             vprefill_t                   | tel : Ast.Env.context | S-list
+ValueDriverTree.ml             vfield_types_t               | fields : Ast.Env.context | S-list
+ValueDriverTree.ml             vbranches_t                  | bs1 : list (list BasicAst.aname * ILLazyMachine.tvalue) | S-list
+ValueDriverTree.ml             vblock_types_t               | ds : list (BasicAst.aname * ILLazyMachine.tvalue * nat * ILLazyMachine.tvalue) | S-list
+ValueDriverTree.ml             vblock_bodies_t              | ds : list (BasicAst.aname * ILLazyMachine.tvalue * nat * ILLazyMachine.tvalue) | S-list
+ValueTreeEngine.ml             pspine_t                     | v : ILLazyMachine.tvalue | S-tvalue
+ValueTreeEngine.ml             phead_val                    | v : ILLazyMachine.tvalue | S-tvalue
+ValueTreeEngine.ml             phandle                      | v : ILLazyMachine.tvalue | S-tvalue
+VGInstance.ml                  il_spine                     | c : IL.il | S-term
+VGTree.ml                      map_t                        | l : list X | S-list
+VGTree.ml                      plug_body                    | K : list (ValueSpec.vframe ILLazyMachine.tvalue) | S-list
+VGTree.ml                      link_fold_t                  | l : list GIdx.gidx | S-list
+VGTree.ml                      mapi_rec_t                   | l : list X | S-list
+VGTree.ml                      entries_t                    | hs : list ValueDeclCache.hdl | S-list
+VGTree.ml                      unf_t                        | v : ILLazyMachine.tvalue | S-tvalue
+VGUnfold1.ml                   vspine_ok                    | v : ILLazyMachine.tvalue | S-tvalue
+VGUnfold1.ml                   vdnorm                       | v : ILLazyMachine.tvalue | S-tvalue  (NF-PERF D skip: δ-normality of a frame subject)
+VGView.ml                      lams                         | k : nat | NAT-data  -- k: binder count of a branch/cofix component (data)
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               eval_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evargs_d0                    | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               evfields_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunk_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               mkthunks_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_ctx_d0                  | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               apply_d0                     | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grab_d0                      | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               bind_nest_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               enter_fix_d0                 | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               grabrec_d0                   | acc : Acc (Rev f F mr) c (erased) | ACC
+ValueTreeEval.ml               f                            | - : the extraction boilerplate `let __ = let rec f _ = Obj.repr f in Obj.repr f` | BOILERPLATE
+ValueDriverDirect.ml           f                            | - : the extraction boilerplate `let __ = let rec f _ = Obj.repr f in Obj.repr f` | BOILERPLATE
+ValueDriverDirect.ml           dr_d                         | acc : Acc (partial_lt f) (Cdr U oracle m P c) (erased): the driver, one function for the twelve clauses (WP-U8drv) | ACC

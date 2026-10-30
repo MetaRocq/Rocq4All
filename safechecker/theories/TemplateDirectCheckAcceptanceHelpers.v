@@ -32,7 +32,7 @@ Proof.
 Qed.
 
 Lemma direct_spine_app declarations universes
-    `{backend : template_split_backend declarations universes} Γ first last inferred :
+    `{backend : direct_conversion_model declarations universes} Γ first last inferred :
   direct_spine declarations universes Γ (first ++ last) inferred =
   direct_spine declarations universes Γ last
     (direct_spine declarations universes Γ first inferred).
@@ -43,7 +43,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signature_backend)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
@@ -223,7 +223,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
   (hInj : Property1 Σ) (hHeads : DeclarativeNeutralInjectivity Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
   (hComparison : DeclarativeComparisonInjectivity Σ) {declarations}
   `{signature_backend : direct_signature_backend declarations}
-  `{backend : template_split_backend declarations (template_universes Σ)}
+  `{backend : direct_conversion_model declarations (template_universes Σ)}
   (translated : direct_environment_contract Σ declarations signature_backend)
   (conversion : direct_conversion_contract Σ declarations backend).
 Local Abbreviation universes := (template_universes Σ).
@@ -354,7 +354,7 @@ Qed.
 
 Lemma direct_infer_application declarations universes
     `{signature_backend : direct_signature_backend declarations}
-    `{backend : template_split_backend declarations universes} valid_sort valid_instance guard raw a Γ
+    `{backend : direct_conversion_model declarations universes} valid_sort valid_instance guard raw a Γ
     (shape : application_shape raw)
     (ordinary : ordinary_template_head (application_head raw)) :
   template_direct_infer_terms declarations universes valid_sort valid_instance guard (Ast.mkApps raw [a]) Γ =

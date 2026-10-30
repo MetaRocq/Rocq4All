@@ -17,12 +17,12 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Lemma nested_inductive_bodies_length ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
- nested_inductive_bodies ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
+Lemma nested_inductive_bodies_length smodel ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws checked :
+ nested_inductive_bodies_with smodel ds prefix_constraints levels constraints valid_sort guard kn signature rawmd i bodies raws ↦ Some checked ->
  #|bodies|=#|raws|.
 Proof.
  induction bodies as [|body bodies ih] in i,raws,checked |- *; destruct raws as [|raw raws];
-   cbn[nested_inductive_bodies]; intro execution.
+   cbn[nested_inductive_bodies_with]; intro execution.
  - reflexivity.
  - destruct execution as [domain impossible]. discriminate(impossible domain).
  - destruct execution as [domain impossible]. discriminate(impossible domain).
@@ -42,11 +42,11 @@ Proof.
  - cbn. now rw ih.
 Qed.
 
-Theorem nested_inductive_sound {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
- (resources:direct_inductive_resources guard) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
+Theorem nested_inductive_sound {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} engine guard
+ (resources:direct_inductive_resources guard) (assumed:engine_resources engine) (Σ:global_env_ext) {hretroW : RetroknowledgeWellformed Σ} decls
  (wfΣ:wf Σ) (translated:trans_global_decls Σ.1.(declarations)=Some decls)
  kn raw checked (own:raw.(Ast.Env.ind_universes)=Σ.2)
- (execution:nested_inductive use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
+ (execution:nested_inductive_with (engine_staged_model engine) use_sprop guard (direct_raw_ext Σ decls) kn raw ↦ Some checked) :
  ∥ ∑ source,on_inductive (lift_typing typing) Σ kn source *
    (trans_minductive_body kn source=Some checked) * (source.(ind_universes)=Σ.2) ∥.
 Proof.
@@ -58,7 +58,7 @@ Proof.
  destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
  pose proof(prefix:=staged_translation_completed _ _ translated).
  destruct(guarded Σ _ wfΣ prefix) as [guardPrefix].
- unfold nested_inductive,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
+ unfold nested_inductive_with,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw own in execution.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
@@ -85,10 +85,10 @@ Proof.
  assert(instance:nested_template_instance raw=abstract_ind_instance md).
  { unfold nested_template_instance,abstract_ind_instance. now rw own sameUniverses. }
  assert(bodycount:#|raw.(Ast.Env.ind_bodies)|=#|md.(ind_bodies)|).
- { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
+ { pose proof(nested_inductive_bodies_length _ _ _ _ _ _ _ _ _ _ _ _ _ _ checkedBodies) as dimensions.
    cbn[trans_mutual_signature signature_bodies] in dimensions. rw length_map in dimensions. symmetry. exact dimensions. }
- destruct(nested_inductive_bodies_sound Σ kn md wfΣ wfAr sameUniverses fresh
-   kernel hInjAr hNormAr hComparisonAr _ pending prefixCompleted
+ destruct(nested_inductive_bodies_sound engine Σ kn md wfΣ wfAr sameUniverses fresh
+   kernel hInjAr hNormAr hComparisonAr (assumed _ wfAr) _ pending prefixCompleted
    (direct_sortb use_sprop (global_ext_levels(arities_env Σ kn md)))
    (direct_sortb_spec(arities_env Σ kn md)) _ guardPending raw 0 md.(ind_bodies) raw.(Ast.Env.ind_bodies) bodies
    instance bodycount (direct_all_bodies_selected md.(ind_bodies)) checkedBodies)

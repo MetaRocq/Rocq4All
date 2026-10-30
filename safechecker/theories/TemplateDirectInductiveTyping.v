@@ -16,11 +16,13 @@ Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Body.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  (engine : conversion_engine) (Σ : global_env_ext) kn md
   (wfAr : wf (arities_env Σ kn md))
   (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md)) {hretroW : RetroknowledgeWellformed (arities_env Σ kn md)}
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
+  (hEngine : engine_assumptions engine (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
@@ -37,7 +39,7 @@ Lemma direct_inductive_body_correct i body raw
     (wfparams : wf_local (arities_env Σ kn md) md.(ind_params))
     (wfindices : wf_local (arities_env Σ kn md) (md.(ind_params) ,,, body.(ind_indices))) :
   exists result,
-    direct_inductive_body ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    direct_inductive_body (engine_staged_model engine) ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
       valid_sort guard kn (trans_mutual_signature md) i (trans_inductive_signature body) raw ↦ result /\
     match result with
     | None => True
@@ -51,7 +53,7 @@ Lemma direct_inductive_body_correct i body raw
 Proof.
   pose proof (contract := staged_direct_environment_contract wfAr ds translated).
   destruct (direct_block_constructors_correct wfAr hInj hNorm hComparison contract
-    (staged_direct_conversion_contract wfAr hInj hHeads hNorm hComparison ds translated)
+    (engine_staged_contract engine wfAr hretroW hInj hNorm hComparison hEngine ds translated)
     valid_sort (direct_instanceb (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md))
     sorts (direct_instanceb_spec _ _) guard guarded kn #|md.(ind_bodies)| i (abstract_ind_instance md)
     md.(ind_params) body.(ind_indices) (arities_decl md) (arities_body body) raw.(Ast.Env.ind_ctors)
@@ -66,23 +68,25 @@ Proof.
     cbv beta iota zeta delta [TemplateDirectInductiveCheck.ninds TemplateDirectInductiveCheck.u
       TemplateDirectInductiveCheck.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
+    try unfold staged_prepared_block_constructors. try unfold staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
   - exists None. split; [|exact I]. unfold direct_inductive_body. apply direct_bind_none.
     cbv beta iota zeta delta [TemplateDirectInductiveCheck.ninds TemplateDirectInductiveCheck.u
       TemplateDirectInductiveCheck.params trans_mutual_signature trans_inductive_signature
       signature_bodies signature_params signature_universes signature_indices].
-    try unfold staged_prepared_block_constructors. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
+    try unfold staged_prepared_block_constructors. try unfold staged_prepared_block_constructors_with. try rw (staged_quot_names_translated _ _ translated). rw length_map. exact computed.
 Qed.
 End Body.
 
 From MetaRocq.SafeChecker Require Import TemplateDirectInductiveMetadata.
 
 Section Bodies.
-Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) kn md
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+  (engine : conversion_engine) (Σ : global_env_ext) kn md
   (wfΣ : wf Σ) {hretroW : RetroknowledgeWellformed Σ} (wfAr : wf (arities_env Σ kn md)) (own : md.(ind_universes) = Σ.2)
   (hInj : Property1 (arities_env Σ kn md)) (hHeads : DeclarativeNeutralInjectivity (arities_env Σ kn md))
   (hNorm : TypingCertificates.DeepNormalizationIn (arities_env Σ kn md))
   (hComparison : DeclarativeComparisonInjectivity (arities_env Σ kn md))
+  (hEngine : engine_assumptions engine (arities_env Σ kn md))
   ds (translated : staged_declarations_translation (arities_env Σ kn md).1.(declarations) ds)
   (valid_sort : sort -> bool)
   (sorts : forall s, valid_sort s = true <-> wf_sort (arities_env Σ kn md) s)
@@ -91,7 +95,7 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
 Lemma direct_inductive_bodies_correct i bodies raws
     (selected : Alli (fun j body => nth_error md.(ind_bodies) j = Some body) i bodies) :
   exists result,
-    direct_inductive_bodies ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
+    direct_inductive_bodies (engine_staged_model engine) ds (global_ext_levels (arities_env Σ kn md)) (arities_env Σ kn md) (arities_env Σ kn md).1.(retroknowledge)
       valid_sort guard kn (trans_mutual_signature md) i (map trans_inductive_signature bodies) raws ↦ result /\
     match result with
     | None => True
@@ -111,7 +115,7 @@ Proof.
   - exists None. split; [apply hasdef_ret|exact I].
   - destruct (direct_pending_metadata Σ kn md wfΣ wfAr own i body found)
       as [[valid declared consistent parameters indices sort wfparams wfindices]].
-    destruct (direct_inductive_body_correct Σ kn md wfAr hInj hHeads hNorm hComparison ds translated
+    destruct (direct_inductive_body_correct engine Σ kn md wfAr hInj hHeads hNorm hComparison hEngine ds translated
       valid_sort sorts guard guarded (direct_arities_formation Σ kn md own wfAr)
       i body raw valid declared consistent parameters indices sort wfparams wfindices)
       as [[checked|] [computed sound]].

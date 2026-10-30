@@ -1,6 +1,6 @@
 (* The trusted shell around the extracted pipeline:
-     checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain]
-                 [--back FILE] [--reprint] INPUT [OUTPUT]
+     checker.exe [--sprop | --prop] [--rocq | --lean] [--engine=old|lazy|eager]
+                 [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]
    reads INPUT, an environment file of the rocq4all dialect of the
    lean4export NDJSON format (export/FORMAT.md) or a Lean export of
    lean4export 3.1 (the dialect is detected from the meta line; --rocq or
@@ -20,6 +20,13 @@
    is INPUT up to the erasure) ([Driver.plain_report]), and whether a Lean
    INPUT is admissible ([Driver.lean_report], [LeanAdmissible]); this is a
    remark, not a verdict.
+   --engine=lazy|eager runs [Driver.streamed_main_lazy] / [_eager] instead:
+   [run_unified_main_with] at the verified value engine (lazy or eager),
+   whose conversion falls back to the split step only where the engine
+   answers nothing; --engine=old, the default, is [run_unified_main] (the
+   split step).  [run_unified_main_sound] specifies the default,
+   [run_unified_main_with_sound] (the same statement under [forall engine];
+   [Driver.streamed_main_lazy_sound], [_eager_sound]) all three.
    [run_unified_main_sound] specifies it; what is trusted besides is this
    file, [shell.ml] and what [Driver.v] lists. The shell forces the extracted
    partial computation; a run that does not terminate gives no verdict.
@@ -45,21 +52,37 @@
    verdict.  --back FILE, on ACCEPT, writes the back-translation of the
    checked environment ([Driver.back_of]) to FILE, in the dialect of INPUT
    (for a Lean export, a lean4export 3.1 file); it is diagnostics, not
-   covered by the theorem. *)
+   covered by the theorem.  --bisect and --explain re-run the checker with
+   the engine of the run.
+   GC policy: before anything else the shell sets Rocq's own GC policy
+   (rocq's sysinit/coqinit.ml [set_gc_policy]: a 32 Mword minor heap,
+   space_overhead 120), unless OCAMLRUNPARAM is set (then the runtime's
+   values are kept, as in coqinit.ml [init_gc]).  It is the same for all
+   engines and only a runtime setting: it changes no value the extracted
+   code computes, so it adds nothing to what is trusted. *)
 open TemplateExportPipeline
+
+(* Rocq's [Coqinit.set_gc_policy] / [init_gc] (sysinit/coqinit.ml). *)
+let set_gc_policy () =
+  if Sys.getenv_opt "OCAMLRUNPARAM" = None then
+    Gc.set { (Gc.get ()) with
+             Gc.minor_heap_size = 32*1024*1024 (* 32 Mwords = 256 MB *)
+           ; Gc.space_overhead = 120 }
 
 (* Force an extracted partial computation. This erased proof-position dummy
    does not assert Rocq definedness; if execution diverges there is no verdict. *)
 let execute computation = computation.Partial.value (Obj.repr ())
 
 let usage () =
-  prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]\n\
+  prerr_endline "usage: checker.exe [--sprop | --prop] [--rocq | --lean] [--engine=old|lazy|eager] [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]\n\
     \  INPUT is a rocq4all NDJSON file (export/FORMAT.md) or a Lean export\n\
     \  of lean4export 3.1; the dialect is detected from the meta line\n\
     \  --sprop    check with SProp and no Prop (the default)\n\
     \  --prop     check with Prop and no SProp\n\
     \  --rocq     require the rocq4all dialect (otherwise DECLINED)\n\
     \  --lean     require a Lean export (otherwise DECLINED)\n\
+    \  --engine=E conversion by E: old (the split step, the default),\n\
+    \             lazy or eager (the verified value engine)\n\
     \  --bisect   on REJECT, report the first rejected declaration\n\
     \  --explain  on ACCEPT of a Lean export, compare it with its read-back\n\
     \  --back FILE  on ACCEPT, write the back-translation (in INPUT's dialect)\n\
@@ -68,8 +91,11 @@ let usage () =
     exit codes: 0 ACCEPT, 1 REJECT, 2 DECLINED or PARSE ERROR, 3 usage";
   exit 3
 
+type engine = Old | Lazy_engine | Eager_engine
+
 type options = {
   mutable prop : bool option;
+  mutable engine : engine option;
   mutable dialect : ImportUnified.dialect option;
   mutable bisect : bool;
   mutable explain : bool;
@@ -79,11 +105,12 @@ type options = {
 }
 
 let parse_args () =
-  let o = { prop = None; dialect = None; bisect = false; explain = false; reprint = false;
+  let o = { prop = None; engine = None; dialect = None; bisect = false; explain = false; reprint = false;
             back = None; files = [] } in
   let expect_back = ref false in
   let set_prop b = if o.prop = None then o.prop <- Some b else usage () in
   let set_dialect d = if o.dialect = None then o.dialect <- Some d else usage () in
+  let set_engine e = if o.engine = None then o.engine <- Some e else usage () in
   Array.iteri (fun i a ->
       if i > 0 && !expect_back then begin
         expect_back := false; o.back <- Some a
@@ -94,6 +121,9 @@ let parse_args () =
         | "--prop" -> set_prop true
         | "--rocq" -> set_dialect ImportUnified.DRocq
         | "--lean" -> set_dialect ImportUnified.DLean
+        | "--engine=old" -> set_engine Old
+        | "--engine=lazy" -> set_engine Lazy_engine
+        | "--engine=eager" -> set_engine Eager_engine
         | "--bisect" -> o.bisect <- true
         | "--explain" -> o.explain <- true
         | "--reprint" -> o.reprint <- true
@@ -136,7 +166,11 @@ let run o input output =
   end;
   let sprop = o.prop <> Some true in
   let tgc = Driver.executable_template_guard in
-  match execute (Driver.streamed_main tgc sprop s) with
+  let main, engine = match o.engine with
+    | None | Some Old -> Driver.streamed_main, TemplateDirectConversionModel.old_engine
+    | Some Lazy_engine -> Driver.streamed_main_lazy, Driver.engine_lazy
+    | Some Eager_engine -> Driver.streamed_main_eager, Driver.engine_eager in
+  match execute (main tgc sprop s) with
   | CheckAccepted out ->
     write output out;
     (match Driver.plain_report s with
@@ -157,7 +191,7 @@ let run o input output =
                          (lean_admissible, export/FORMAT.md section 15)"
         | None -> ());
        if o.explain && lean <> None then
-         (match execute (Driver.explain tgc sprop s) with
+         (match execute (Driver.explain tgc engine sprop s) with
           | None -> prerr_endline "agrees: the checked environment is the input up to the normal form"
           | Some ((name, input), checked) ->
             Printf.eprintf "First differing declaration: %s\n  input:\n%s  checked:\n%s%!"
@@ -171,7 +205,7 @@ let run o input output =
     verdict "ACCEPT" 0
   | CheckRejected ->
     if o.bisect then begin
-      match execute (Driver.bisect tgc sprop s) with
+      match execute (Driver.bisect tgc engine sprop s) with
       | Some (k, name) ->
         Printf.eprintf "First failing declaration #%d: %s\n%!"
           (Shell.int_of_nat k) (Shell.of_bytestring name)
@@ -184,6 +218,7 @@ let run o input output =
   | CheckParseError -> verdict "PARSE ERROR" 2
 
 let () =
+  set_gc_policy ();
   let o, input, output = parse_args () in
   try run o input output with
   | Stack_overflow -> declined "recursion stack exhausted (raise it with ulimit -s)"

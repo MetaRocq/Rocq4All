@@ -53,6 +53,7 @@ theories/Conversion/PCUICOnFreeVarsConv.v
 theories/Conversion/PCUICOnFreeVarsSpec.v
 theories/PCUICGuardCorrectSpec.v
 theories/PCUICGuardObligations.v
+theories/PCUICRed1Guard.v
 theories/PCUICGuardSpecification.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v

@@ -175,37 +175,37 @@ Ltac quot_step :=
 (** * Acceptance, declaration by declaration *)
 
 Example quot_eq_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     [] eq_kn (Ast.Env.InductiveDecl eq_decl)
   ↦ Some (Ast.Env.InductiveDecl eq_decl).
 Proof. quot_step. Qed.
 
 Example quot_bool_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     [(eq_kn, Ast.Env.InductiveDecl eq_decl)] bool_kn (Ast.Env.InductiveDecl bool_decl)
   ↦ Some (Ast.Env.InductiveDecl bool_decl).
 Proof. quot_step. Qed.
 
 Example quot_quot_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     quot_test_inductives quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotType)).
 Proof. quot_step. Qed.
 
 Example quot_mk_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     (skipn 3 quot_test_declarations) quot_mk_kn (Ast.Env.ConstantDecl (quot_test_constant QuotMk))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotMk)).
 Proof. quot_step. Qed.
 
 Example quot_lift_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     (skipn 2 quot_test_declarations) quot_lift_kn (Ast.Env.ConstantDecl (quot_test_constant QuotLift))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotLift)).
 Proof. quot_step. Qed.
 
 Example quot_ind_accepted :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     (skipn 1 quot_test_declarations) quot_ind_kn (Ast.Env.ConstantDecl (quot_test_constant QuotInd))
   ↦ Some (Ast.Env.ConstantDecl (quot_test_constant QuotInd)).
 Proof. quot_step. Qed.
@@ -215,7 +215,8 @@ Proof. quot_step. Qed.
     The kernel environment checker returns the environment unchanged. *)
 
 Ltac quot_environment :=
-  unfold direct_kernel_environment, direct_global_environment, direct_prefix;
+  unfold direct_kernel_environment, direct_kernel_environment_with, direct_global_environment, direct_prefix;
+  cbn [engine_model engine_staged_model old_engine];
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge];
   fold quot_test_guard; fold quot_test_worker;
   lazymatch goal with
@@ -268,7 +269,7 @@ Example quot_lift_wrong_codomain_checks :
 Proof. vm_compute. reflexivity. Qed.
 
 Example quot_lift_wrong_codomain_rejected :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs quot_test_retro
     (skipn 2 quot_test_declarations) quot_lift_kn (Ast.Env.ConstantDecl quot_lift_wrong_codomain)
   ↦ None.
 Proof. quot_step. Qed.
@@ -282,7 +283,8 @@ Example quot_environment_wrong_codomain_rejected :
   direct_kernel_environment true inductive_test_guard
     (direct_prefix declaration_test_univs quot_test_retro quot_test_bad_declarations) ↦ None.
 Proof.
-  unfold direct_kernel_environment, direct_global_environment, direct_prefix.
+  unfold direct_kernel_environment, direct_kernel_environment_with, direct_global_environment, direct_prefix.
+  cbn [engine_model engine_staged_model old_engine].
   cbn [Ast.Env.universes Ast.Env.declarations Ast.Env.retroknowledge].
   fold quot_test_guard; fold quot_test_worker.
   lazymatch goal with
@@ -310,7 +312,7 @@ Definition quot_test_retro_without_mk : Retroknowledge.t :=
      Retroknowledge.retro_eq := Some eq_kn |}.
 
 Example quot_without_mk_rejected :
-  direct_global_declaration true quot_test_guard quot_test_worker declaration_test_univs
+  direct_global_declaration (engine_model old_engine) true quot_test_guard quot_test_worker declaration_test_univs
     quot_test_retro_without_mk quot_test_inductives quot_kn (Ast.Env.ConstantDecl (quot_test_constant QuotType))
   ↦ None.
 Proof. quot_step. Qed.

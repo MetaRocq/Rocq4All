@@ -38,7 +38,7 @@ Definition declaration_test_check_context :=
 Ltac declaration_graph :=
   cbv beta iota zeta delta [Ast.isApp map eqb relevance_of_sort declaration_test_name binder_relevance
     template_direct_infer template_direct_infer_casts template_direct_infer_terms direct_cast_view direct_spine direct_product
-    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head];
+    direct_constant direct_lambda direct_let direct_apply direct_application direct_cast direct_sort direct_check direct_head model_head model_convert split_model staged_split_model];
   lazymatch goal with
   | |- p_ret _ ↦ _ => apply hasdef_ret
   | |- template_backend_run _ _ _ ↦ _ =>
@@ -112,7 +112,7 @@ Example declaration_rejects_undeclared_universe :
 Proof. declaration_test_exec. Qed.
 
 Example environment_rejects_duplicate_before_checking_declaration retro guard worker bad :
-  direct_global_declaration false guard worker declaration_test_univs retro
+  direct_global_declaration (engine_model old_engine) false guard worker declaration_test_univs retro
     [(declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))]
     (declaration_test_kn "A") bad ↦ None.
 Proof. unfold direct_global_declaration. cbn [direct_freshb forallb].
@@ -131,7 +131,7 @@ Definition declaration_test_prefix : Ast.Env.global_declarations :=
       (declaration_test_constant declaration_test_type None))].
 
 Ltac environment_test_exec :=
-  cbv beta iota zeta delta [direct_global_declarations direct_global_declaration
+  cbv beta iota zeta delta [direct_global_declarations direct_global_declaration engine_model old_engine
     direct_constant_declaration direct_constant_view direct_declaration
     direct_freshb direct_registered_tags direct_registered direct_primitive_constant List.filter
     MetaRocq.Common.Environment.Retroknowledge.empty MetaRocq.Common.Environment.Retroknowledge.retro_int63
@@ -141,17 +141,17 @@ Ltac environment_test_exec :=
     declaration_test_type Ast.Env.cst_type Ast.Env.cst_body Ast.Env.cst_relevance Ast.Env.cst_quot fst snd]; declaration_graph.
 
 Example environment_checks_prefix_before_reference :
-  direct_global_declarations false declaration_test_guard direct_reject_inductive
+  direct_global_declarations (engine_model old_engine) false declaration_test_guard direct_reject_inductive
     declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty declaration_test_prefix ↦ Some declaration_test_prefix.
 Proof. environment_test_exec. Qed.
 
 Example environment_rejects_forward_global_reference :
-  direct_global_declarations false declaration_test_guard direct_reject_inductive
+  direct_global_declarations (engine_model old_engine) false declaration_test_guard direct_reject_inductive
     declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty (List.rev declaration_test_prefix) ↦ None.
 Proof. cbv beta iota zeta delta [List.rev List.app declaration_test_prefix]. environment_test_exec. Qed.
 
 Example environment_rejects_duplicate_in_prefix :
-  direct_global_declarations false declaration_test_guard direct_reject_inductive
+  direct_global_declarations (engine_model old_engine) false declaration_test_guard direct_reject_inductive
     declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty
     [(declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None));
      (declaration_test_kn "A", Ast.Env.ConstantDecl (declaration_test_constant declaration_test_type None))] ↦ None.
@@ -162,7 +162,7 @@ Definition declaration_test_inconsistent : ContextSet.t :=
     (Universe.succ (Universe.make LevelExpr.set), ConstraintType.Le, Universe.make LevelExpr.set)).
 
 Example environment_rejects_inconsistent_universes retro guard worker :
-  direct_global_environment false guard worker
+  direct_global_environment (engine_model old_engine) false guard worker
     (direct_prefix declaration_test_inconsistent retro []) ↦ None.
 Proof.
   unfold direct_global_environment, direct_prefix.
@@ -170,7 +170,7 @@ Proof.
 Qed.
 
 Example environment_accepts_empty retro guard worker :
-  direct_global_environment false guard worker
+  direct_global_environment (engine_model old_engine) false guard worker
     (direct_prefix declaration_test_univs retro []) ↦ Some (direct_prefix declaration_test_univs retro []).
 Proof.
   unfold direct_global_environment, direct_prefix.
@@ -179,7 +179,7 @@ Proof.
 Qed.
 
 Example environment_checks_cast_before_adapting_constant :
-  direct_global_declaration false declaration_test_guard direct_reject_inductive
+  direct_global_declaration (engine_model old_engine) false declaration_test_guard direct_reject_inductive
     declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty [] (declaration_test_kn "cast")
     (Ast.Env.ConstantDecl (declaration_test_constant
       (Ast.tCast declaration_test_type Cast (Ast.tSort (Sort.super Sort.type0))) None)) ↦
@@ -187,7 +187,7 @@ Example environment_checks_cast_before_adapting_constant :
 Proof. environment_test_exec. Qed.
 
 Example environment_rejects_invalid_cast_in_constant :
-  direct_global_declaration false declaration_test_guard direct_reject_inductive
+  direct_global_declaration (engine_model old_engine) false declaration_test_guard direct_reject_inductive
     declaration_test_univs MetaRocq.Common.Environment.Retroknowledge.empty [] (declaration_test_kn "bad_cast")
     (Ast.Env.ConstantDecl (declaration_test_constant
       (Ast.tCast declaration_test_type Cast (Ast.tSort Sort.sProp)) None)) ↦ None.
