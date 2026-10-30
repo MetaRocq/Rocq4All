@@ -48,7 +48,8 @@ Derive Signature for structural_branch_forms.
 
 Section CaseComparison.
 Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ)
+  (hNarrow : ConversionNarrowing Σ).
 
 Theorem neutral_case_empty_proof_scrutinees_comparison
     {Γ ci p c c' n m A B s s' md id} :
@@ -65,10 +66,10 @@ Proof.
     as (mp & mctx & mret & mc & shape'). subst n m.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
     as (ci0 & p0 & c0 & md0 & id0 & nI0 & node0 & _ & _ & _ & _ & _ &
-      declared0 & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
+      declared0 & _ & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant right)
     as (ci1 & p1 & c1 & md1 & id1 & nI1 & node1 & _ & _ & _ & _ & _ &
-      declared1 & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
+      declared1 & _ & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
   noconf node0. noconf node1.
   pose proof declared0 as decl0. pose proof declared1 as decl1.
   unshelve eapply declared_inductive_to_gen in decl0, decl1; tea.
@@ -116,10 +117,10 @@ Proof.
     as (mp & mctx & mret & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
     as (ci0 & p0 & c0 & md0 & id0 & nI0 & node0 & _ & _ & _ & _ & _ &
-      declared0 & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
+      declared0 & _ & _ & _ & _ & side0 & branches0 & args0 & context0 & return0 & scrutinee0).
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant right)
     as (ci1 & p1 & c1 & md1 & id1 & nI1 & node1 & _ & _ & _ & _ & _ &
-      declared1 & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
+      declared1 & _ & _ & _ & _ & side1 & branches1 & args1 & context1 & return1 & scrutinee1).
   noconf node0. noconf node1.
   pose proof declared as decl. pose proof declared0 as decl0.
   pose proof declared1 as decl1.
@@ -188,7 +189,7 @@ Proof.
   intros declared empty irrelevant shape converted left right.
   eapply neutral_case_empty_return_comparison; try eassumption.
   intros mret S S' returnLeft returnRight.
-  exact (structural_neutral_type_comparison_complete wfΣ hNorm hInj injective
+  exact (structural_neutral_type_comparison_complete wfΣ hNorm hInj hNarrow injective
     shape returnLeft returnRight converted).
 Qed.
 
@@ -219,7 +220,7 @@ Proof.
   cbn [predicate_with_return] in returnConv.
   destruct (normal_derivation_neutral_case_empty_inv wfΣ declared irrelevant left)
     as (ci0 & p0 & c0 & md0 & id0 & nI0 & node0 & _ & _ & _ & _ & _ &
-      declared0 & _ & _ & _ & side0 & _).
+      declared0 & _ & _ & _ & _ & side0 & _).
   noconf node0.
   pose proof declared as decl. pose proof declared0 as decl0.
   unshelve eapply declared_inductive_to_gen in decl, decl0; tea.
@@ -328,11 +329,11 @@ Proof.
     as (mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
     as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 &
-      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & side0 & _ &
+      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & _ & side0 & _ &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
     as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 &
-      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
+      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -354,7 +355,7 @@ Proof.
     _ _ _ _ _ _ _ _ _ _ branches0 branches2) as ebs.
   destruct side0 as [_ _ _ _ _ _ _ _ _ noEta _ _].
   assert (ec : normal_form_eqb Σ nc mc = true).
-  { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj injective);
+  { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj hNarrow injective);
       [exact scrutineeShape| |exact scrutinee0|exact scrutinee2|exact scrutinees].
     eapply dpt_ind; eassumption. }
   cbn [normal_form_eqb].
@@ -390,11 +391,11 @@ Proof.
     as (mp & mctx & mret & mbs & mc & shape'). subst m.
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant left)
     as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 &
-      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & side0 & branchTyping0 &
+      node0 & _ & _ & _ & _ & _ & declared0 & _ & _ & _ & side0 & branchTyping0 &
       args0 & context0 & return0 & branches0 & scrutinee0 & _ & _ & _).
   destruct (normal_derivation_neutral_case_inv wfΣ declared relevant right)
     as (ci2 & p2 & c2 & brs2 & md2 & id2 & si2 & sI2 & nI2 & Tc2 & nTc2 &
-      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ &
+      node2 & _ & _ & _ & _ & _ & declared2 & _ & _ & _ & _ & _ &
       args2 & context2 & return2 & branches2 & scrutinee2 & _ & _ & _).
   noconf node0. noconf node2.
   pose proof declared as decl. pose proof declared0 as decl0.
@@ -420,7 +421,7 @@ Proof.
     intros i cd br typed. exact typed.1. }
   destruct side0 as [_ _ _ _ _ _ _ _ _ noEta _ _].
   assert (ec : normal_form_eqb Σ nc mc = true).
-  { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj injective);
+  { eapply (structural_neutral_declarative_comparison wfΣ hNorm hInj hNarrow injective);
       [exact scrutineeShape| |exact scrutinee0|exact scrutinee2|exact scrutinees].
     eapply dpt_ind; eassumption. }
   cbn [normal_form_eqb].

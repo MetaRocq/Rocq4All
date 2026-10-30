@@ -6548,10 +6548,10 @@ Theorem deep_normal_comparison_sound
   deep_normal Σ Γ t n A nA s ->
   deep_normal Σ Γ u m A mA s' ->
   normal_form_eqb Σ n m = true ->
-  Σ ;;; Γ |- u : A ->
   cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
-  intros ht hu e huA.
+  intros ht hu e.
+  pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ hu) as huA.
   pose proof (normal_derivation_comparison_sound wfΣ hNarrow _ ht) as hs.
   pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ ht) as hT.
   exact (hs Γ Γ t u A A m nA mA s s' A

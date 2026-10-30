@@ -103,7 +103,8 @@ Lemma converted_application_neutral :
   deep_neutral Σ test_Γ test_app test_napp test_Z test_U.
 Proof.
   unfold test_app, test_napp. change test_Z with (test_Z {0 := tRel 0}).
-  eapply dn_neutral_app with (S := test_PS) (nTf := test_nP).
+  eapply dn_neutral_app with (S := test_PS) (r0 := Relevant) (sA0 := test_U)
+    (sB0 := test_U) (nA0 := nfSort sSProp) (nB0 := nfSort sSProp).
   - apply dn_whne_app; [apply dn_whne_rel; reflexivity|reflexivity|reflexivity].
   - reflexivity.
   - reflexivity.

@@ -321,8 +321,8 @@ Proof.
   pose proof (typing_wf_sort wfΣ hB'T) as wsb.
   assert (eSA : normal_sort_eqb Σ sA' sA = true)
     by now apply normal_sort_eqb_spec.
-  assert (eSB : normal_sort_eqb Σ sB' sB = true)
-    by now apply normal_sort_eqb_spec.
+  assert (lSB : normal_sort_leqb Σ sB' sB = true)
+    by now apply normal_sort_leqb_spec.
   destruct (inversion_tProd (wfΣ := wfΣ) h) as [_ hBt].
   pose proof (typing_wf_local hBt) as hwA.
   pose proof (conv_retype_sort_eqb hwΓ wa wsa (normal_sort_eqb_sym _ _ _ eSA)
@@ -331,8 +331,8 @@ Proof.
     (typing_wf_local hB'T) (RelationClasses.symmetry en) cAs
     (normal_sort_eqb_sym _ _ _ eSA)) as hmAB.
   refine (en, (ca, (_, (cA, (normal_ctx_bridge_typing wfΣ hmAB hB'T, _))))).
-  - apply normal_sort_leqb_spec. apply normal_sort_eqb_leqb. exact eSB.
-  - exact (conv_retype_sort_eqb hwA wb wsb (normal_sort_eqb_sym _ _ _ eSB)
+  - exact cb.
+  - exact (conv_retype_sort_leqb hwA wb wsb lSB
       (normal_ctx_bridge_cumul wfΣ hmAB cB)).
 Qed.
 
