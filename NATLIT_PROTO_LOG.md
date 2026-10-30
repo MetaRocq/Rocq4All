@@ -986,3 +986,32 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
   numNested 1, its recursor via _sizeOf_1/below, and `Expr.var.sizeOf_spec`
   with natVal 1): ACCEPT (also `--lean`); natlit-nested (upstream + WP1/WP2)
   gives the same verdict.
+
+## Survey shard and profiling tooling (natlit-proto-nested, 2026-10-30)
+
+- `git merge natlit-prof` (647cbf2ed). That branch is natlit-exec-shard
+  (4d32ee195) merged on 13e9ed2ff, so this brings both:
+  - `--check-range A:B`, `--check-claim DIR:K`, `--check-prefix FILE`,
+    `--check-refs FILE` (sharded check phase, natlit S7);
+  - `--check-only FILE` (check only the listed names, replay the rest);
+  - `NATLIT_PERF_CTL` (perf --control around each checked target);
+  - `NATLIT_NOSHARE` (skip the survey's hash-consing).
+  All of these are survey-only, and none changes a verdict. The
+  merge-base is 13e9ed2ff, and survey.ml is unchanged on the nested side,
+  so the merge is clean. Only pipeline/main.ml and pipeline/survey.ml
+  change.
+- Replay (`assume_one`) types no constant. It falls back to
+  `Driver.survey_check_one` for everything else, which on this branch
+  runs `nested_inductive`, so replayed inductives see nested positivity.
+- The counter patch is not tracked. It lives in coord-notes/natlit-prof/
+  scripts/counters.patch. M0's full counter diff (with NATLIT_LMEMO and
+  NATLIT_ONLY_STRIP) is coord-notes/natlit-speed/M0/scripts/cnt3-full.patch.
+  The untracked copy is pipeline/_build_cnt3, built with
+  M0/scripts/build-cnt3-nested.sh.
+- Build: green (`make -k -j2 all template-rocq pipeline`, 24G).
+  `make -C pipeline test`: 0 failures, 31 skips (unchanged).
+- Same output without the new flags: the survey TSV with the ms column
+  dropped, and the main verdict, are byte-equal between the pre-merge
+  checker.exe (5aa3982b4) and the new one. Checked on
+  natlit-nested/mech-nested.ndjson (77 rows, ACCEPT) and on M0 slice
+  m0a/A097 (292 rows).
