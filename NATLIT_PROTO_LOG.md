@@ -862,3 +862,13 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
   natlit-prefix-gap.tsv = R0's TSV) once at least 30 GB are available, and (b)
   starts base-3 after the base R0 stops (13500).  Merge for natlit:
   `--cut 11165`, shards natlit-1/2/3.
+- 02:33: the base R0 was stopped at 13502 check rows.  The **check list depends on the
+  import verdicts**: base-1/2 timed out `Cslib.Logic.CLL.Proof.IsMLL.eq_def`
+  at import (29.7 s in R0; eq_7 then dep-missing), so their check list has
+  100340 entries, against 100343 in R0.  The IsMLL entries come after R0's last
+  check row, so R0[0,13500) and the shard indices agree.  Base merge:
+  `--imports base-1.tsv --n 100340`.  The natlit shards have the same import
+  verdicts as the natlit R0.  shards/guard.sh compares the import verdicts of
+  base-3 and natlit-3 with shard 1 before they claim anything, and stops them
+  on a difference.  shard-merge.py now has `--imports` and a name-alignment
+  check (overlap and duplicate rows).  Re-tested on shtest: identical.
