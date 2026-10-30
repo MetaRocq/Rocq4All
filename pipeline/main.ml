@@ -101,6 +101,24 @@ let parse_args () =
   let o = { prop = None; dialect = None; bisect = false; explain = false; reprint = false;
             back = None; survey = false; verify_ops = false; probe_conv = false; timeout = None; natlit_stats = false; files = [] } in
   let expect_back = ref false and expect_timeout = ref false in
+  let expect_shard = ref None in
+  let shard_arg flag v =
+    let split v = match Stdlib.String.rindex_opt v ':' with
+      | Some k -> Stdlib.String.sub v 0 k, Stdlib.String.sub v (k + 1) (Stdlib.String.length v - k - 1)
+      | None -> usage () in
+    match flag with
+    | "--check-range" ->
+      (match split v with
+       | a, b -> (match int_of_string_opt a, int_of_string_opt b with
+           | Some a, Some b when 0 <= a && a < b -> Survey.check_range := Some (a, b)
+           | _ -> usage ()))
+    | "--check-prefix" -> Survey.check_prefix := Some v
+    | "--check-refs" -> Survey.check_refs := Some v
+    | "--check-only" -> Survey.check_only := Some (Survey.read_names v)
+    | _ -> (match split v with
+        | dir, k -> (match int_of_string_opt k with
+            | Some k when k > 0 -> Survey.check_claim := Some (dir, k)
+            | _ -> usage ())) in
   let set_prop b = if o.prop = None then o.prop <- Some b else usage () in
   let set_dialect d = if o.dialect = None then o.dialect <- Some d else usage () in
   Array.iteri (fun i a ->
@@ -111,8 +129,11 @@ let parse_args () =
         match float_of_string_opt a with
         | Some t when t > 0. -> o.timeout <- Some t
         | _ -> usage ()
+      end else if i > 0 && !expect_shard <> None then begin
+        shard_arg (Stdlib.Option.get !expect_shard) a; expect_shard := None
       end else if i > 0 then
         match a with
+        | "--check-range" | "--check-prefix" | "--check-refs" | "--check-claim" | "--check-only" -> expect_shard := Some a
         | "--back" -> if o.back = None then expect_back := true else usage ()
         | "--sprop" -> set_prop false
         | "--prop" -> set_prop true
@@ -129,7 +150,7 @@ let parse_args () =
         | _ when Stdlib.String.length a > 1 && a.[0] = '-' -> usage ()
         | _ -> o.files <- o.files @ [a])
     Sys.argv;
-  if !expect_back || !expect_timeout then usage ();
+  if !expect_back || !expect_timeout || !expect_shard <> None then usage ();
   if o.timeout <> None && not o.survey then usage ();
   match o.files with
   | [input] when o.survey -> o, input, None
