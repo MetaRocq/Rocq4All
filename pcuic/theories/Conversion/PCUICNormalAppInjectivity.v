@@ -732,8 +732,8 @@ Proof.
   subst s.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
-  pose proof (deep_normal_soundness Σ _ _ _ _ _ _ left) as typed.
-  pose proof (deep_normal_soundness Σ _ _ _ _ _ _ right) as typed'.
+  pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left) as typed.
+  pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right) as typed'.
   pose proof (conversion_retype wfΣ converted typed) as convertedAtA.
   pose proof (typing_unique wfΣ Γ u A B
     (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2 typed') as typesChain.

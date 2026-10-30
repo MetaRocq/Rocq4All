@@ -85,6 +85,7 @@ theories/PCUICProjectionConversion.v
 theories/PCUICAnnotatedCumulTyping.v
 theories/PCUICAnnotatedTypingUnique.v
 theories/PCUICAlphaAdmissible.v
+theories/PCUICAppCodomainUpcast.v
 theories/Conversion/PCUICNormalForms.v
 theories/Conversion/PCUICNormalSyntax.v
 theories/Conversion/PCUICNormalFormEquality.v
@@ -98,6 +99,7 @@ theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
 theories/Conversion/PCUICDeepNormalDeterminism.v
 theories/Conversion/PCUICNormalCertificate.v
+theories/Conversion/PCUICNeutralRepresentative.v
 theories/Conversion/PCUICNormalCertificateRename.v
 theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICProductSortAgreement.v

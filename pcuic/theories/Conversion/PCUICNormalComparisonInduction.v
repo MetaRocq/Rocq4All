@@ -366,7 +366,7 @@ Proof.
     as [names [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
   assert (argument : typing Σ Γ a.(aa_arg) X).
   { eapply type_Cumul.
-    - exact (deep_normal_soundness Σ _ _ _ _ _ _ spine3).
+    - exact (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ spine3).
     - exact (sconv_left domains).
     - apply cumul_Sym. exact (sconv_conv domains). }
   split; [exact argument|].
@@ -379,7 +379,7 @@ Proof.
     + exact (All_local_env_tip
         (typing_wf_local (deep_type_has_type Σ _ _ _ _ spine2))).2.
     + exact (deep_type_has_type Σ _ _ _ _ spine2).
-    + exact (deep_normal_soundness Σ _ _ _ _ _ _ spine3).
+    + exact (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ spine3).
   - exact (cumul_typing wfΣ _ _ _ _ _ results).1.
   - now apply cumul_Sym.
 Qed.
@@ -1272,7 +1272,7 @@ Proof.
   destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_ind_is_relevant
     wfΣ declared relevant sorted) as [r' [sorted' relevance]].
   pose proof (chain_sort_indices wfΣ normalizes injective
-    (typing_unique wfΣ Γ t _ _ typed (deep_normal_soundness Σ _ _ _ _ _ _ normal))
+    (typing_unique wfΣ Γ t _ _ typed (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ normal))
     sorted' (deep_type_has_type Σ _ _ _ _ (deep_normal_boundary Σ _ _ _ _ _ _ normal)))
     as sorts.
   pose proof (compare_sort_relevance Conv _ _ sorts) as agrees.
@@ -1416,7 +1416,7 @@ Proof.
       as [[opaque notMk]|[Tq [argTq irrelevant]]].
     2:{ exfalso.
         exact (term_relevance_unique wfΣ normalizes injective
-          (normal_derivation_typing Σ _ h5) argTq
+          (normal_derivation_typing Σ (wfΣ := wfΣ) _ h5) argTq
           (sA; (normal_derivation_type_sorting Σ _ h3, relevant)) irrelevant). }
     apply (quot_eliminator_whne_stuck Δ f na sA sB A B a eliminator); [|exact notMk].
     eapply (snd IHh5); try eassumption.
@@ -1673,7 +1673,7 @@ Proof.
   destruct (comparison_neutral_positive_reduct shape' right)
     as [u' [TR [Uc [sj [redRight [rightNeutral positiveRight]]]]]].
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as headConverted.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   pose proof (certified_neutral_whne_bridge
     leftNeutral bound types Δ bridge wfΔ smaller) as opaqueLeft.
   pose proof (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ headConverted) as convertedΔ.
@@ -1723,7 +1723,7 @@ Proof.
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive.
   eapply (positive_type_not_product wfΣ injective positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ (wfΣ := wfΣ) _ form)).
 Qed.
 
 Theorem neutral_proof_normal_forms_no_confusion {Γ Δ t u n p A B nA mA s s' T} :
@@ -1737,7 +1737,7 @@ Proof.
   destruct (normal_derivation_atom_sound wfΣ _ reduced) as [typed reduction].
   pose proof (conversion_retype wfΣ converted typed) as atPositive.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
-    (deep_normal_soundness Σ _ _ _ _ _ _ right)) as rightTyped.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as rightTyped.
   destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].
   eapply (positive_type_not_irrelevant wfΣ injective normalizes positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
@@ -1756,7 +1756,7 @@ Proof.
     as [t' [TL [Tc [si [redLeft [neutral positive]]]]]].
   unfold deep_normal in right. depelim right; try discriminate.
   pose proof (cofix_whnf_positive_type wfΣ right3 e) as positiveRight.
-  pose proof (normal_derivation_typing Σ _ right3) as typedRight.
+  pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ right3) as typedRight.
   destruct (deep_normal_whnf_cofix_shape right3)
     as [defs [decl [args [R [node rest]]]]]. subst t'.
   pose proof (normal_reduct_conversion wfΣ bridge redLeft right2 converted) as headConverted.
@@ -1781,7 +1781,7 @@ Proof.
   destruct (comparison_neutral_positive_reduct shape right)
     as [u' [TR [Uc [sj [redRight [neutral positive]]]]]].
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as headConverted.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   pose proof (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ headConverted) as convertedΔ.
   destruct (normal_derivation_atom_sound wfΣ _ redRight) as [typed reduction].
   pose proof (conversion_retype wfΣ (cumul_Sym typing Σ Δ Conv _ _ _ convertedΔ)
@@ -1958,7 +1958,7 @@ Proof.
   destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].
   eapply (positive_type_not_irrelevant wfΣ injective normalizes positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (deep_normal_soundness Σ _ _ _ _ _ _ right)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)).
   - exists sp. exact (normal_ctx_bridge_typing wfΣ bridge sorted, irrelevant).
 Qed.
 
@@ -1979,7 +1979,7 @@ Proof.
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive.
   eapply (positive_type_not_product wfΣ injective positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ (wfΣ := wfΣ) _ form)).
 Qed.
 
 Theorem nonrecord_constructor_record_normal_forms_no_confusion
@@ -2320,7 +2320,7 @@ Proof.
   destruct (comparison_neutral_positive_reduct shape right)
     as [w' [TR [Tc [si [redRight [neutral positive]]]]]].
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atHeads.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   pose proof (comparison_reduct_type_relevant redLeft (normal_construct_relevant_sort left)) as relevant.
   exact (coinductive_constructor_not_opaque Σ coinductive Δ i k u xs md id cd w' TL
     declared finite nonrecord (comparison_relevance_bridge_reverse bridge wfΔ relevant)
@@ -2460,7 +2460,7 @@ Proof.
   destruct (comparison_neutral_positive_reduct shape right)
     as [w' [TR [Tc [si [redRight [neutral positive]]]]]].
   pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atHeads.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   pose proof (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ atHeads) as atHeadsΔ.
   destruct allowed as [allowed|prop].
   - exact (parameterized_constructor_neutral_distinct_with_lets injective declared relevant

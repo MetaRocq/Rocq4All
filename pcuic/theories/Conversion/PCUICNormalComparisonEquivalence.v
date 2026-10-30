@@ -408,8 +408,8 @@ Proof.
     exact (normal_derivation_comparison_sound wfΣ _ left
       Γ Γ t u A B m nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local
-        (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)))
-      left right equal (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)).
+        (TypingCertificates.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left)))
+      left right equal (TypingCertificates.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left)).
   - intro converted. destruct shape as [nA canonical|nA neutral].
     + exact (deep_normal_structural_proof_comparison wfΣ hNorm hInj
         canonical proofSort left right converted).

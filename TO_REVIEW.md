@@ -86,7 +86,8 @@ bound. Lambdas are not affected (`dn_normal_fun` reads its annotations from
 the type), cases and projections are not reached by any reduction that
 mixes annotations.
 
-**Ruling (option a): neutral applications do not compare their codomain.**
+**Ruling (option a), SUPERSEDED (see the neutral certificate ruling below):
+neutral applications do not compare their codomain.**
 `nfApp` in `normal_form_eqb` / `normal_form_leqb`, `dna_app`, and the
 checkers' neutral spine comparison drop the comparison of an application
 node's codomain annotation `B` and its sort `sB`. This is the single
@@ -124,6 +125,75 @@ through a term with no type `B` (the `u` above, between `t` and `t`). It
 would be a new open statement, or a new proof through normalization, which
 is itself proved using `conversion_retype`. Stage 1 is stopped here for a
 ruling.
+
+**Ruling (narrowing).** Narrowing was accepted as an open statement,
+`ConversionNarrowing` in `PCUICNormalInjectivity.v`, believed true because
+both endpoints, typed at `B`, have a common normal form and subject reduction
+retypes each reduct at `B`; to be discharged with the typed confluence and
+normalization work. It is stated but not yet used: the only consumer found
+so far, `cmp_at_lift` in `PCUICAlphaCase.v`, is now proved without it (the
+case parameters' comparisons are taken at their head type, which commutes
+with lifting, `head_type_lift`, and raised with `conv_retarget_head`). If no
+other consumer needs it, it will be removed.
+
+**Ruling (application nodes record their head; neutrals promise a
+representative).** Approved, supersedes the earlier `dn_neutral_app`
+ruling and the two findings that led here (texts at `114b680ad`).
+
+Why: in `Γ = [h : nat -> Set]`, `t := tApp _ nat Type@{u} h O : Type@{u}` is
+a neutral whose node codomain is strictly above its head's. A certificate
+recording the head's inferred type `Set` cannot also promise `t : Set`
+(every type of `t` is above `Type@{u}`), and recording the node's type makes
+forms depend on upper bounds (`tApp .. Type@{u} (tApp .. (nat -> Set) h O) O`
+and the same with `nat -> Type@{u}` are convertible but would get different
+forms). Fix spines have the same issue (`F : nat -> Set` a fixpoint,
+`tApp _ nat Type@{u} F x`).
+
+Uniform rule, for EVERY application node (`dn_neutral_app`, fix spines
+`dn_spine_cons`/`dn_neutral_fix`, both copies):
+- the node records its HEAD's inferred annotation forms (`nfApp`, `nfArg`);
+- the head's product is compared to the node's by `≤`: `normal_form_leqb` in
+  the untyped copy, the premises of `cumul_Prod` in the typed copy (domain
+  `Conv`, codomain `Cumul` at the node's codomain sort, stated in the node's
+  domain context);
+- a fix spine is indexed by the representative prefix (each node rebuilt at
+  its head's inferred annotations); typing premises that are underivable
+  for widened nodes are dropped.
+
+What a neutral certificate `nj_neutral Γ t n A s` promises changes from
+`t : A` to a representative: some `t'` with `t' : A` and `t ≡ t' : T` for
+every `T` with `t : T`. `t'` rebuilds every widened application node at its
+head's inferred annotations (`t' = t` when nothing was widened). Neutral
+comparison soundness produces the representatives: equal forms give
+`t ≡ t'`, `t' ≡ u' : A`, `u' ≡ u`, which lifts to any common type of `t`
+and `u` (so `DeepNormal/DeepNeutralContextComparisonAt` take both `t : T`
+and `u : T`; with only `t : T` they are false, see the `conversion_retype`
+counterexample above). The step from a node to its representative is
+`cumul_App` plus `app_codomain_upcast`; no product comparison is inverted.
+`dn_normal_neutral`/`dn_type_neutral` keep the single outer `≤` step, and
+`DeepNormalizationIn` keeps its statement.
+
+**Ruling (reduction certificates convert at the source's head type).**
+Approved, option (i); supersedes the option (ii) choice. Problem: `dn_red_type`
+and `dn_red_term` carried `A ≡ A' : tSort s` (resp. `t ≡ t' : A`) at the
+recorded type, which under cumulative typing is not principal, so the type
+comparison (`deep_type_reduction_comparison_step`) had the right side's
+reduction only at its own recorded sort and needed it at the left one; the
+both-typed retyping that `typing_unique` used to give is not available.
+Option (ii) (prove every reduction step converts at every type, as
+`elementary_whred_sound` does with `Property1`) fails at `dn_iota_irrel`: its
+guard conversion `ic_left ≡ ic_right : tSort psort` is comparison soundness of
+the step's own sub-derivations, which the soundness induction does not provide
+for the right side; the computational layer needs `comp_residuals` threaded
+through every comparison lemma for that. Decision: both typed rules take
+`head_type Σ Γ src H` and state the conversion at `H`; `conv_retarget_head`
+carries it to every type of the source (`red_type_conv_at`,
+`red_term_conv_at` in `PCUICNeutralRepresentative.v`). This is the same
+"principal type plus one upward step" principle as the neutral rulings. The
+untyped copy has no conversion premise and is unchanged. Consequence:
+`normal_derivation_typing` and `deep_normal_soundness` take `wf Σ` (and
+`GuardCheckerCorrect`), since moving the conversion to the recorded sort uses
+principality.
 
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 

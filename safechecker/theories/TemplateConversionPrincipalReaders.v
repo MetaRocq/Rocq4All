@@ -546,7 +546,7 @@ Corollary template_neutral_principal_source Γ t n A s
  {T : term & template_principal_source (Σ := Σ) Γ t T * typing Σ Γ t T}.
 Proof.
  exact (template_principal_source_exists t (template_neutral_principal_shape _ cert)
-   Γ A (C.normal_derivation_typing Σ _ cert)).
+   Γ A (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ cert)).
 Qed.
 End Sources.
 End TemplateConversionPrincipalSources.

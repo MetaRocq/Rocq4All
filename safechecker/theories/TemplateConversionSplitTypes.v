@@ -250,7 +250,7 @@ Lemma template_split_recursive_body_entry d e nT nTl nx nU nUl ny
 Proof.
  destruct types as [index [names [types]]].
  pose (left_type := C.deep_type_has_type Σ _ _ _ _ typeL).
- pose (left_body := C.deep_normal_soundness Σ _ _ _ _ _ _ valueL).
+ pose (left_body := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ valueL).
  destruct (def_type_typing (sq commonType)) as [right_type].
  pose proof (sorts := sort_of_type_unique wfΣ hNorm hInj
    (cumul_typing wfΣ _ Conv _ _ _ types).2 right_type).
@@ -2703,7 +2703,7 @@ Proof.
  destruct represented as [[ns [n [nS [normal [relevance ->]]]]]|[R [same [n [normal ->]]]]].
  - destruct (template_split_normal_type_endpoint wfΣ hInj hNorm Γ t u S ns n nS normal
      (eq_trans relevance nonproof) trace head) as [residual [converted [bounded strict]]].
-   pose (typed := sq (C.deep_normal_soundness Σ _ _ _ _ _ _ residual)).
+   pose (typed := sq (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ residual)).
    exists typed, (pack_comparison_certificate residual). split.
    + left. exists ns, n, nS, residual. split; [exact relevance|reflexivity].
    + exact (conj converted (conj bounded strict)).
@@ -2881,7 +2881,7 @@ Lemma template_split_normal_value_endpoint Γ t u n A nA s
    ∥ cumulSpec0 typing Σ Γ Conv t u A ∥ /\
    csize residual <= csize normal /\ (t <> u -> csize residual < csize normal).
 Proof.
- pose proof (source := C.deep_normal_soundness Σ _ _ _ _ _ _ normal).
+ pose proof (source := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ normal).
  unfold C.deep_normal in normal. depelim normal; [|discriminate nonproof].
  depelim normal2.
  assert (same : t' = u).
@@ -2917,7 +2917,7 @@ Proof.
  destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [same [n [normal ->]]]]].
  - destruct (template_split_normal_value_endpoint Γ t u n A nA ns normal
      (eq_trans relevance nonproof) trace head) as [residual [converted [bounded strict]]].
-   pose (typed := sq (C.deep_normal_soundness Σ _ _ _ _ _ _ residual)).
+   pose (typed := sq (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ residual)).
    exists typed, (pack_comparison_certificate residual). split.
    + left. exists ns, n, nA, residual. split; [exact relevance|reflexivity].
    + exact (conj converted (conj bounded strict)).

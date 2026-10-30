@@ -291,15 +291,15 @@ Theorem template_split_certified_cases_agreement Γ Δ ci p p' c c' brs brs' n m
  template_split_neutral_agreement (Σ := Σ) declarations Γ Δ (tCase ci p c brs) (tCase ci p' c' brs').
 Proof.
  intro contexts.
- pose (typedL := sq (C.normal_derivation_typing Σ _ left)).
- pose (own := sq (C.normal_derivation_typing Σ _ right)).
+ pose (typedL := sq (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ left)).
+ pose (own := sq (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ right)).
  assert (typedR : ∥ typing Σ Γ (tCase ci p' c' brs') B ∥).
  { destruct own as [typedR], contexts as [contexts], typedL as [typedL]. apply sq.
    exact (context_conversion_typing (wfΣ := wfΣ) contexts (typing_wf_local typedL) typedR). }
- destruct (ComputationalSoundness.annotated_case_parts (C.normal_derivation_typing Σ _ left))
+ destruct (ComputationalSoundness.annotated_case_parts (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ left))
    as [ps [md [id [declared [parts rest]]]]].
  destruct (template_view_eliminable _ _ translated _ _ _ declared
-   (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ (C.normal_derivation_typing Σ _ left) declared))
+   (template_typed_case_eliminable wfΣ _ _ _ _ _ _ _ _ (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ left) declared))
    as [rawmd [rawid [[block one] lookup]]].
  assert (run_case : forall result,
    exec (template_split_case_operation universes Γ Δ ci md id rawmd rawid p p' c c' brs brs') result ->
@@ -2563,8 +2563,8 @@ Theorem template_split_bare_fix_agreement Γ Δ ds es idx evidence
 Proof.
  intro contexts.
  destruct represented as [[n [m [A [B [s [r [left [right forest]]]]]]]] syntax].
- pose (typedL := C.normal_derivation_typing Σ _ left).
- pose (typedR := C.normal_derivation_typing Σ _ right).
+ pose (typedL := C.normal_derivation_typing Σ (wfΣ := wfΣ) _ left).
+ pose (typedR := C.normal_derivation_typing Σ (wfΣ := wfΣ) _ right).
  assert (common : ∥ typing Σ Γ (tFix es idx) B ∥).
  { destruct contexts as [contexts]. apply sq. exact (context_conversion_typing (wfΣ := wfΣ)
      contexts (typing_wf_local typedL) typedR). }
@@ -2893,8 +2893,8 @@ Proof.
  destruct (template_model_reader wfΣ hNorm hInj model _ headcert R source_f)
    as [red [[sorted red_bound] reads]].
  pose proof (product := C.deep_type_has_type Σ _ _ _ _ productcert).
- pose proof (head_typed := C.normal_derivation_typing Σ _ headcert).
- pose proof (whole := C.normal_derivation_typing Σ _ cert).
+ pose proof (head_typed := C.normal_derivation_typing Σ (wfΣ := wfΣ) _ headcert).
+ pose proof (whole := C.normal_derivation_typing Σ (wfΣ := wfΣ) _ cert).
  destruct (inversion_App_parts whole) as [domain [codomain [function argument]]].
  pose proof (typed := template_application_retyping wfΣ hInj function argument head_typed).
  assert (path : template_split_ordinary_walk (Σ := Σ) Γ (csize cert) h T
@@ -3011,8 +3011,8 @@ Proof.
      change (csize redR + 1 < comparison_forest_size evidence.1). lia. }
    pose proof (exposedL := earlier_heads Γ T queryL lowerL sT sortedL).
    pose proof (exposedR := earlier_heads Δ U queryR lowerR sU sortedR).
-   pose proof (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ argL).
-   pose proof (typedR := C.deep_normal_soundness Σ _ _ _ _ _ _ argR).
+   pose proof (typedL := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ argL).
+   pose proof (typedR := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ argR).
    pose proof (domain := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ argL)).
    destruct (template_split_spine_argument_common wfΣ hInj Γ Δ h k na sa sb D E nb sc sd F G sT sU
      b.(aa_arg) contexts heads headL headR productL productR domain typedR) as [names common].

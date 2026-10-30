@@ -443,7 +443,7 @@ Proof.
     as [_ [terms _]].
   pose proof (agree := terms _ (Nat.lt_succ_diag_r _) _ _ _ _ _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl wfExtended) ra lifted
-    (cumul_Refl _ _ _ _ _ _ (C.deep_normal_soundness Σ _ _ _ _ _ _ lifted))).
+    (cumul_Refl _ _ _ _ _ _ (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ lifted))).
   exists n, nA. split; [exact certa|].
   rewrite <- (nf_size_rename (lift_renaming #|Δ| 0) n). exact (normal_form_eqb_size _ _ _ agree).
 Qed.

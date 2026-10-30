@@ -3,10 +3,11 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingUnique PCUICAlphaAdmissible
   PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalSyntax.
+From MetaRocq.PCUIC.Conversion Require Export PCUICNormalCumulativity.
 
 (** The [TypingCertificates] namespace contains normalization judgments
     with typing evidence for their source terms, types, and components. *)
@@ -323,15 +324,18 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_whnf_cofix_app Γ mfix idx args :
     certified_derivation (nj_whnf Γ (mkApps (tCoFix mfix idx) args))
 
-| dn_red_type Γ A A' s :
+(* A reduction's conversion is stated at the source's principal (head) type,
+   so that it can be carried to every type of the source; the recorded type
+   [tSort s] (resp. [A]) may sit above it. *)
+| dn_red_type Γ A A' s H :
     typing Σ Γ A (tSort s) -> certified_derivation (nj_red Γ A A') ->
     certified_derivation (nj_whnf Γ A') ->
-    cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+    head_type Σ Γ A H -> cumulSpec0 typing Σ Γ Conv A A' H ->
     certified_derivation (nj_red_type Γ A A' s)
-| dn_red_term Γ t t' A s :
+| dn_red_term Γ t t' A s H :
     typing Σ Γ A (tSort s) -> typing Σ Γ t A ->
     certified_derivation (nj_red Γ t t') -> certified_derivation (nj_whnf Γ t') ->
-    cumulSpec0 typing Σ Γ Conv t t' A ->
+    head_type Σ Γ t H -> cumulSpec0 typing Σ Γ Conv t t' H ->
     certified_derivation (nj_red_term Γ t t' A s)
 
 (** Deep type normalization first exposes a weak-head representative and then
@@ -342,11 +346,11 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ A nA s)
 | dn_type_sort Γ s S :
     typing Σ Γ (tSort s) (tSort S) ->
-    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_sort_leqb Σ (Sort.super s) S = true ->
     certified_derivation (nj_type_whnf Γ (tSort s) (nfSort s) S)
 | dn_type_prod Γ na sA sB A B S nA nB :
     typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_type_whnf Γ (tProd na sA sB A B)
@@ -354,7 +358,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
     typing Σ Γ (tInd i u args) (tSort S) ->
-    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_sort_leqb Σ idecl.(ind_sort)@[u] S = true ->
     certified_derivation (nj_args Γ args
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     certified_derivation (nj_type_whnf Γ (tInd i u args)
@@ -362,7 +366,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_type_neutral Γ A nA s s' S :
     typing Σ Γ A (tSort s) -> certified_derivation (nj_whne Γ A) ->
     certified_derivation (nj_neutral Γ A nA (tSort s') S) ->
-    normal_sort_eqb Σ s s' = true ->
+    normal_sort_leqb Σ s' s = true ->
     (* The neutral stands at [tSort s'], whose own sort is its successor. *)
     normal_sort_eqb Σ S (Sort.super s') = true ->
     certified_derivation (nj_type_whnf Γ A nA s)
@@ -379,13 +383,13 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_normal_sort Γ s S U :
     typing Σ Γ (tSort s) (tSort S) ->
     certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_sort_leqb Σ (Sort.super s) S = true ->
     certified_derivation (nj_normal_whnf Γ (tSort s) (nfSort s)
       (tSort S) (nfSort S) U)
 | dn_normal_prod Γ na sA sB A B S U nA nB :
     typing Σ Γ (tProd na sA sB A B) (tSort S) ->
     certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal_whnf Γ (tProd na sA sB A B)
@@ -394,7 +398,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_normal_fun Γ na sA sB f A B S nA nB nf :
     typing Σ Γ f (tProd na sA sB A B) ->
     typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal (Γ ,, vass na sA A)
@@ -408,7 +412,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     declared_inductive Σ i mdecl idecl ->
     typing Σ Γ (tInd i u args) (tSort S) ->
     certified_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_sort_leqb Σ idecl.(ind_sort)@[u] S = true ->
     certified_derivation (nj_args Γ args
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     certified_derivation (nj_normal_whnf Γ (tInd i u args)
@@ -424,7 +428,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
     normal_form_eqb Σ nI nT = true ->
     (* Equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s sT = true ->
+    normal_sort_leqb Σ sT s = true ->
     certified_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
@@ -462,7 +466,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ T nT sT) ->
     normal_form_eqb Σ nI nT = true ->
     (* As at a constructor node: equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s sT = true ->
+    normal_sort_leqb Σ sT s = true ->
     certified_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
@@ -472,9 +476,10 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
     certified_derivation (nj_neutral Γ t n A' s') ->
     certified_derivation (nj_type Γ A' nA' s') ->
-    normal_form_eqb Σ nA nA' = true ->
-    (* Equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s s' = true ->
+    normal_form_leqb Σ nA' nA = true ->
+    (* The single outer cumulativity step: the principal type [A'] is below
+       the target [A], and so is its sort. *)
+    normal_sort_leqb Σ s' s = true ->
     certified_derivation (nj_normal_whnf Γ t n A nA s)
 
 | dn_neutral_rel Γ i decl s :
@@ -492,28 +497,36 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     typing Σ Γ decl.(cst_type)@[u] (tSort s) ->
     certified_derivation (nj_neutral Γ (tConst c u)
       (nfConst c (normal_instance u)) decl.(cst_type)@[u] s)
-(* The head's inferred type is reduced to a product [tProd na' sA' sB' A' B'],
-   convertible to the stored product. The result type is read off that
-   product, as an algorithm that infers the head's type computes it, and the
-   argument is normalized at its domain as well. The stored annotations still
-   determine the recorded normal form. *)
-| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA' :
+(* The head's inferred type is reduced to a product [tProd na' sA' sB' A' B'].
+   The result type is read off that product, as an algorithm that infers the
+   head's type computes it, and the argument is normalized at its domain as
+   well.  The head's product is only BELOW the stored one: the premises are
+   those of [cumul_Prod] (domain [Conv], codomain [Cumul] at the node's
+   codomain sort), with the codomain stated in the node's domain context.
+   The recorded normal form carries the HEAD's annotation forms.  The node
+   itself need not have the result type (its codomain may be widened); the
+   certificate promises a representative instead, the node rebuilt at the
+   head's annotations ([PCUICNeutralRepresentative.v]). *)
+| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' r0 sA0 sB0 nA0 nB0 narg' nA' :
     certified_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false ->
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
-    cumulSpec0 typing Σ Γ Conv (tProd na' sA' sB' A' B') (tProd na sA sB A B)
-      (tSort (Sort.sort_of_product sA sB)) ->
+    eq_binder_annot na' na ->
+    compare_sort Σ Conv sA' sA ->
+    compare_sort Σ Cumul sB' sB ->
+    cumulSpec0 typing Σ Γ Conv A' A (tSort sA') ->
+    typing Σ (Γ ,, vass na sA A) B' (tSort sB') ->
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Cumul B' B (tSort sB) ->
     certified_derivation (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal Γ a narg A nA sA) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
-    certified_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA' sB') = true ->
+    certified_derivation (nj_type Γ (tProd na' sA' sB' A' B') (nfProd r0 sA0 sB0 nA0 nB0) S) ->
     certified_derivation (nj_normal Γ a narg' A' nA' sA') ->
-    typing Σ Γ (tApp na sA sB A B f a) (B'{0 := a}) ->
     typing Σ Γ (B'{0 := a}) (tSort sB') ->
     certified_derivation (nj_neutral Γ (tApp na sA sB A B f a)
-      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (nfApp r0 sA0 sB0 nf nA0 nB0 narg)
       (B'{0 := a}) sB')
 | dn_neutral_proj Γ p u params s c mdecl idecl cdecl pdecl
     sr nI nparams nc nfield u' args src nTc nfield' :
@@ -651,7 +664,6 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (case_result_type ci mdecl idecl p p.(pindices) c) ps)
 | dn_neutral_fix Γ mfix idx decl args A nds nargs s :
     nth_error mfix idx = Some decl ->
-    typing Σ Γ (mkApps (tFix mfix idx) args) A ->
     typing Σ Γ A (tSort s) ->
     (* The premises [type_Fix] carries about the block itself, which
        [cumul_Fix] asks for on each side.  The typing above is of the
@@ -675,34 +687,38 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_neutral Γ t n A' s)
 
 | dn_spine_nil Γ h T : certified_derivation (nj_spine Γ h T [] nfNil T)
-(* The incoming head type and the stored product annotation have separate
-   typing premises. Each spine step continues at the codomain of the product
-   the incoming type reduces to, as an algorithm that infers the head's type
-   computes it, so the argument is also certified at that product's domain. *)
-| dn_spine_cons Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg' :
+(* A spine is indexed by its REPRESENTATIVE prefix [h]: each node rebuilt at
+   the annotations its head's inferred type gives it, so [h : T].  Each step
+   reduces [T] to a product [tProd na' sA' sB' A' B'], continues at its
+   codomain with the rebuilt node, certifies the argument at that product's
+   domain too, and relates the product to the stored annotation by the
+   premises of [cumul_Prod], as [dn_neutral_app] does.  The recorded
+   argument form carries the HEAD's annotation forms. *)
+| dn_spine_cons Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg' r0 sA0 sB0 nA0 nB0 :
     typing Σ Γ h T ->
-    typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
-                    a.(aa_dom) a.(aa_cod)) ->
+    lift_typing typing Σ Γ (j_vass_s a.(aa_name) a.(aa_dom) a.(aa_sdom)) ->
     certified_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
     certified_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
       a.(aa_cod) nB a.(aa_scod)) ->
     certified_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
     certified_derivation (nj_red_type Γ T (tProd na' sA' sB' A' B') sT) ->
+    eq_binder_annot na' a.(aa_name) ->
+    compare_sort Σ Conv sA' a.(aa_sdom) ->
+    compare_sort Σ Cumul sB' a.(aa_scod) ->
+    cumulSpec0 typing Σ Γ Conv A' a.(aa_dom) (tSort sA') ->
+    typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) B' (tSort sB') ->
+    cumulSpec0 typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) Cumul
+      B' a.(aa_cod) (tSort a.(aa_scod)) ->
+    certified_derivation (nj_type Γ (tProd na' sA' sB' A' B') (nfProd r0 sA0 sB0 nA0 nB0) sT) ->
     certified_derivation (nj_type Γ A' nA' sA') ->
     certified_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
-    typing Σ Γ (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-      h a.(aa_arg)) (B'{0 := a.(aa_arg)}) ->
-    certified_derivation (nj_spine Γ
-      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-        h a.(aa_arg))
+    certified_derivation (nj_spine Γ (tApp na' sA' sB' A' B' h a.(aa_arg))
       (B'{0 := a.(aa_arg)}) args nargs T') ->
-    normal_sort_eqb Σ sT
-      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+    normal_sort_eqb Σ sT (Sort.sort_of_product sA' sB') = true ->
     certified_derivation (nj_type Γ T nT sT) ->
     certified_derivation (nj_spine Γ h T
       (a :: args)
-      (nfCons (nfArg a.(aa_name).(binder_relevance)
-        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+      (nfCons (nfArg r0 sA0 sB0 nA0 nB0 narg) nargs) T')
 (* A spine's result type is read off the products its incoming types reduce to. *)
 
 (* Saturated inductive and constructor nodes carry plain arguments, so their
@@ -848,64 +864,32 @@ Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A nA s)). Qed.
 Definition normalization_typing {cf : checker_flags} {gc : GuardChecker} Σ j : Type :=
   match j with
   | nj_normal Γ t _ A _ _ | nj_normal_whnf Γ t _ A _ _ => typing Σ Γ t A
-  | nj_neutral Γ t _ A _ => typing Σ Γ t A
   | nj_args Γ args Δ _ => ctx_inst (typing Σ) Γ args Δ
   | _ => unit
   end.
 
-Lemma normal_derivation_typing {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+(** Reduction certificates state their conversion at the source's head type
+    (see [dn_red_type]); carrying it to the recorded sort uses principality,
+    hence [wf Σ]. *)
+Lemma normal_derivation_typing {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) {wfΣ : wf Σ}
     j (h : certified_derivation Σ j) : normalization_typing Σ j.
 Proof.
   induction h; cbn [normalization_typing] in *; try exact tt; try assumption.
   - inversion h1; subst. inversion h2; subst.
     eapply type_Cumul; [eassumption | eassumption |].
-    eapply cumul_of_conv, cumul_Sym. eassumption.
-  - eapply type_Rel; [eapply typing_wf_local; eassumption | eassumption].
-  - exact (@ic_case_typing cf gc Σ Γ ci p c brs d).
-  - inversion h2; subst.
-    eapply type_Cumul; [exact IHh1 | exact t0 | eapply cumul_of_conv; eassumption].
+    eapply cumul_of_conv, cumul_Sym, conv_retarget_head; eassumption.
   - constructor.
   - econstructor; eassumption.
   - econstructor; eassumption.
 Qed.
 
-(** The head's neutral certificate types it at [Tf]; the conversion
-    premise transports that typing to the product stored on the application. *)
-Lemma neutral_app_function_typing {cf : checker_flags} {gc : GuardChecker} {Σ Γ na sA sB A B f nf Tf S nB} :
-  lift_typing typing Σ Γ (j_vass_s na A sA) ->
-  deep_neutral Σ Γ f nf Tf S ->
-  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
-  cumulSpec0 typing Σ Γ Conv Tf (tProd na sA sB A B)
-    (tSort (Sort.sort_of_product sA sB)) ->
-  typing Σ Γ f (tProd na sA sB A B).
-Proof.
-  intros binder head codomain compatible.
-  eapply type_Cumul.
-  - exact (normal_derivation_typing Σ _ head).
-  - eapply type_Prod; [exact binder|].
-    exact (deep_type_has_type Σ _ _ _ _ codomain).
-  - exact (cumul_of_conv compatible).
-Qed.
-
-(** Transport the neutral scrutinee's typing along the stored conversion. *)
-Lemma neutral_proj_scrutinee_typing {cf : checker_flags} {gc : GuardChecker} {Σ Γ p u params c nc Tc src nI sr} :
-  deep_neutral Σ Γ c nc Tc src ->
-  deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ->
-  cumulSpec0 typing Σ Γ Conv Tc (tInd p.(proj_ind) u params) (tSort sr) ->
-  typing Σ Γ c (tInd p.(proj_ind) u params).
-Proof.
-  intros head target compatible.
-  eapply type_Cumul.
-  - exact (normal_derivation_typing Σ _ head).
-  - exact (deep_type_has_type Σ _ _ _ _ target).
-  - exact (cumul_of_conv compatible).
-Qed.
-
-Theorem deep_normal_soundness {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext)
+Theorem deep_normal_soundness {cf : checker_flags} {gc : GuardChecker}
+    {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext) {wfΣ : wf Σ}
     Γ t n A nA s :
   deep_normal Σ Γ t n A nA s -> typing Σ Γ t A.
 Proof.
-  exact (normal_derivation_typing Σ (nj_normal Γ t n A nA s)).
+  exact (normal_derivation_typing Σ (wfΣ := wfΣ) (nj_normal Γ t n A nA s)).
 Qed.
 
 (** Normalize any typed term at a supplied sort of its type. *)

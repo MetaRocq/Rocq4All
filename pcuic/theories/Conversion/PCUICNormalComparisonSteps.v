@@ -371,7 +371,7 @@ Proof.
     (declarative_neutral_injectivity injective Γ _ _ _ positive neutral neutral' converted))
     as [defs' [node blocks]]. subst u.
   exact (neutral_bare_fix_comparison_step typesComplete termsComplete
-    (normal_ctx_bridge_refl (typing_wf_local (normal_derivation_typing Σ _ left)))
+    (normal_ctx_bridge_refl (typing_wf_local (normal_derivation_typing Σ (wfΣ := wfΣ) _ left)))
     blocks left right smaller).
 Qed.
 
@@ -520,9 +520,9 @@ Proof.
   subst s.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
-  pose proof (deep_normal_soundness Σ _ _ _ _ _ _ left) as typed.
+  pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left) as typed.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
-    (deep_normal_soundness Σ _ _ _ _ _ _ right)) as typed'.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as typed'.
   pose proof (conversion_retype wfΣ converted typed) as convertedAtA.
   pose proof (typing_unique wfΣ Γ u A B
     (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2 typed') as typesChain.
@@ -629,7 +629,7 @@ Proof.
     tCod (cumul_typing wfΣ _ _ _ _ _ convertedAtProduct).2
     (sconv_conv domains) (sconv_conv codomains)) as components.
   pose proof (normal_ctx_bridge_typing wfΣ extended
-    (deep_normal_soundness Σ _ _ _ _ _ _ body')) as actualTyping.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ body')) as actualTyping.
   pose proof (normal_eta_app_annotation_alpha wfΣ Γ na na' sa sb sa' sb'
     Dom Dom' Cod Cod' g tCod (sconv_conv codomains) binders
     equalDomainSort equalCodomainSort (cumul_typing wfΣ _ _ _ _ _ components).2
@@ -697,11 +697,11 @@ Proof.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
   pose proof (conversion_retype wfΣ converted
-    (deep_normal_soundness Σ _ _ _ _ _ _ left)) as convertedAtA.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left)) as convertedAtA.
   pose proof (typing_unique wfΣ Γ g A B
     (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2
     (normal_ctx_bridge_typing wfΣ bridge
-      (deep_normal_soundness Σ _ _ _ _ _ _ right))) as sourceTypes.
+      (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right))) as sourceTypes.
   pose proof (chain_sort_indices wfΣ normalizes injective sourceTypes
     (deep_type_has_type Σ _ _ _ _ leftType)
     (normal_ctx_bridge_typing wfΣ bridge
@@ -724,7 +724,7 @@ Proof.
   pose proof (typing_unique wfΣ Γ g' _ _
     (cumul_typing wfΣ _ _ _ _ _ headConv).2
     (normal_ctx_bridge_typing wfΣ bridge
-      (normal_derivation_typing Σ _ headRight))) as headTypes.
+      (normal_derivation_typing Σ (wfΣ := wfΣ) _ headRight))) as headTypes.
   pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
     wfΣ headTypes sorted) as productConversion.
   pose proof (typing_wf_local rightSorted) as wfΔ.
@@ -788,7 +788,7 @@ Proof.
   destruct (normal_canonical_type_certificate shape left) as [R leftType].
   pose proof (conversion_retype wfΣ converted
     (deep_type_has_type Σ _ _ _ _ leftType)) as convertedAtSort.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   pose proof (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ
     (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2) as sortedRight.
   destruct (deep_normal_typed_at_sort wfΣ normalizes injective right sortedRight)
@@ -937,11 +937,11 @@ Proof.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
   pose proof (conversion_retype wfΣ converted
-    (deep_normal_soundness Σ _ _ _ _ _ _ left)) as convertedAtA.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left)) as convertedAtA.
   pose proof (typing_unique wfΣ Γ w A B
     (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2
     (normal_ctx_bridge_typing wfΣ bridge
-      (deep_normal_soundness Σ _ _ _ _ _ _ right))) as sourceTypes.
+      (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right))) as sourceTypes.
   pose proof (chain_sort_indices wfΣ normalizes injective sourceTypes
     (deep_type_has_type Σ _ _ _ _ leftType)
     (normal_ctx_bridge_typing wfΣ bridge
@@ -961,7 +961,7 @@ Proof.
   pose proof (typing_unique wfΣ Γ w' _ _
     (cumul_typing wfΣ _ _ _ _ _ headConv).2
     (normal_ctx_bridge_typing wfΣ bridge
-      (normal_derivation_typing Σ _ headRight))) as headTypes.
+      (normal_derivation_typing Σ (wfΣ := wfΣ) _ headRight))) as headTypes.
   pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
     wfΣ headTypes leftSorted) as recordConversion.
   pose proof (typing_wf_local rightSorted) as wfΔ.
@@ -1397,7 +1397,7 @@ Proof.
   destruct (deep_normal_whnf_cofix_shape left3)
     as (defs & decl & args & R & node & declared & guard & types & bodies & check & block & spine).
   subst t'.
-  pose proof (normal_derivation_typing Σ _ left3) as typed.
+  pose proof (normal_derivation_typing Σ (wfΣ := wfΣ) _ left3) as typed.
   destruct (deep_normal_cofix_certificate right)
     as (defs' & decl' & args' & R' & TR & reduced' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
   pose proof (normal_reduct_conversion bridge left2 reduced' converted) as headsConverted.
@@ -2362,7 +2362,7 @@ Proof.
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
   eapply (positive_type_not_product wfΣ typeInjective positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ headsConverted).2.
-  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ (wfΣ := wfΣ) _ form)).
 Qed.
 
 Lemma proof_form_type_irrelevant {Γ t p A nA s} :
@@ -2394,7 +2394,7 @@ Proof.
   destruct (normal_derivation_atom_sound wfΣ _ reduced) as [typed reduction].
   pose proof (conversion_retype wfΣ converted typed) as convertedAtPositive.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
-    (deep_normal_soundness Σ _ _ _ _ _ _ right)) as rightTyped.
+    (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as rightTyped.
   destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].
   eapply (positive_type_not_irrelevant wfΣ typeInjective normalizes positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ convertedAtPositive).2.
@@ -2677,12 +2677,12 @@ Proof.
       (typing_wf_local (deep_type_has_type Σ _ _ _ _ right2))
       left1 right1 ltac:(cbn [nf_size] in smaller; lia))
       as [contextsEqual extended].
-    pose proof (deep_normal_soundness Σ _ _ _ _ _ _ left3) as bodyTyped.
+    pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left3) as bodyTyped.
     pose proof (conversion_retype wfΣ bodies bodyTyped) as bodiesAtType.
     pose proof (typing_unique wfΣ _ _ _ _
       (cumul_typing wfΣ _ _ _ _ _ bodiesAtType).2
       (normal_ctx_bridge_typing wfΣ extended
-        (deep_normal_soundness Σ _ _ _ _ _ _ right3))) as typeChain.
+        (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right3))) as typeChain.
     pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
       wfΣ typeChain (deep_type_has_type Σ _ _ _ _ left2)) as typesConverted.
     assert (typesEqual : normal_form_eqb Σ nty nty0 = true).
@@ -3427,7 +3427,7 @@ Proof.
   - destruct id.(ind_ctors) eqn:constructors.
     + assert (empty : brs = []).
       { destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts
-          (normal_derivation_typing Σ _ left))
+          (normal_derivation_typing Σ (wfΣ := wfΣ) _ left))
           as (ps & md' & id' & declared' & returnType & scrutinee & side & branches).
         pose proof declared as dg. pose proof declared' as dg'.
         unshelve eapply declared_inductive_to_gen in dg, dg'; tea.

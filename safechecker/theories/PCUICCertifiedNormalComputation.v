@@ -286,7 +286,7 @@ Proof.
     assert (typedProjection : typing Σ Γ (tProj p u params s c)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u])).
     { eapply type_Proj; [exact d|exact c0|exact typedScrutinee|exact e|
-      exact (C.normal_derivation_typing Σ _ cert3)|exact (C.deep_type_has_type Σ _ _ _ _ cert5)|exact c2]. }
+      exact (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ cert3)|exact (C.deep_type_has_type Σ _ _ _ _ cert5)|exact c2]. }
     eapply dn_neutral_proj; try eassumption.
     + exact (IHcert1 _ typedProjection).
     + apply IHcert3. apply All_rev.

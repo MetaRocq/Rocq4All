@@ -444,7 +444,7 @@ Proof.
   eapply (deep_type_whne_certificate wfΣ hNorm hInj); [|exact typeCert].
   eapply dn_whne_case;
     [exact declared|exact relevant| |exact scrutineeNeutral].
-  exact (typing_case_scrutinee (deep_normal_soundness Σ _ _ _ _ _ _ normal)).
+  exact (typing_case_scrutinee (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ normal)).
 Qed.
 
 (** A type-valued empty case is already a weak-head neutral. Its normal
@@ -462,7 +462,7 @@ Proof.
     as [R' typeCert].
   eapply (deep_type_whne_certificate wfΣ hNorm hInj); [|exact typeCert].
   eapply dn_whne_case_empty; [exact declared|exact irrelevant|exact empty|reflexivity|].
-  exact (typing_case_scrutinee (deep_normal_soundness Σ _ _ _ _ _ _ normal)).
+  exact (typing_case_scrutinee (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ normal)).
 Qed.
 
 Theorem deep_normal_empty_case_proof_scrutinees_comparison

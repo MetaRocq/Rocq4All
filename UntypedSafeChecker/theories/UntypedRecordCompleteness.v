@@ -119,7 +119,7 @@ Proof.
      repeat match goal with h : ctx_inst _ _ _ (subst_telescope [_] 0 (subst_telescope _ 1 Ξ)) |- _ =>
        rewrite telescope_cons_subst in h end.
      depelim certs. match goal with h : ∑ _ _ _ _, _ |- _ => destruct h as (A & nA & s & m & cert & lt) end.
-     pose proof (typedA := C.deep_normal_soundness Σ _ _ _ _ _ _ cert).
+     pose proof (typedA := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ cert).
      pose proof (sortedA := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ cert)).
      pose proof (typesA := ComputationalSoundness.typing_types_comparison wfΣ typedA tx sortedA).
      pose proof (closed := wf_local_closed_context (wfΣ := wfΣ) (typing_wf_local tx)).

@@ -1943,8 +1943,8 @@ Theorem template_split_retained_argument_agreement Γ Δ a b A B s r nA nB na nb
      (trans a) (trans b)) (Some answer) /\
    (answer = true <-> ∥ cumulSpec0 typing Σ Γ Conv a b A ∥).
 Proof.
- pose (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ left).
- pose (typedR := C.deep_normal_soundness Σ _ _ _ _ _ _ right).
+ pose (typedL := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left).
+ pose (typedR := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right).
  pose (sortedL := C.deep_type_has_type Σ _ _ _ _
    (C.deep_normal_boundary Σ _ _ _ _ _ _ left)).
  pose (sortedR := C.deep_type_has_type Σ _ _ _ _
@@ -1993,7 +1993,7 @@ Proof.
    left right contexts common smaller) as [answer [computed correct]].
  exists answer. split; [exact computed|]. split; [exact correct|]. intro accepted.
  exact (prefix_extend (na := binder) prefix
-   (sq (C.deep_normal_soundness Σ _ _ _ _ _ _ left)) right_common (proj1 correct accepted)).
+   (sq (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left)) right_common (proj1 correct accepted)).
 Qed.
 End Arguments.
 
@@ -2006,12 +2006,12 @@ Lemma template_split_argument_relevance {cf : checker_flags} {gc : GuardChecker}
 Proof.
  pose (request := {| problem_context := Γ; problem_left := a; problem_right := b;
    problem_type := A; problem_sort := s; problem_kind := CompareValue;
-   problem_left_typed := sq (C.deep_normal_soundness Σ _ _ _ _ _ _ left);
+   problem_left_typed := sq (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left);
    problem_right_typed := common;
    problem_type_sorted := sq (C.deep_type_has_type Σ _ _ _ _
      (C.deep_normal_boundary Σ _ _ _ _ _ _ left)) |}).
  pose (origin := @Build_view_problem_origin cf gc Σ request Δ B r
-   (sq (C.deep_normal_soundness Σ _ _ _ _ _ _ right))
+   (sq (C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right))
    (sq (C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ right))) contexts).
  symmetry. exact (origin_relevance (sq wfΣ) (sq hInj) (sq hNorm) origin).
 Qed.
@@ -2065,7 +2065,7 @@ Proof.
       pose proof (All2_length (cumul_ctx_inst_All2 walk)) as lengths; discriminate lengths]
    |intro shortcuts; depelim shortcuts]]].
  all: try solve [exists true; split; [constructor|split;
-   [split; [intro accepted; apply sq; apply cumul_ctx_inst_refl; exact (C.normal_derivation_typing Σ _ left)
+   [split; [intro accepted; apply sq; apply cumul_ctx_inst_refl; exact (C.normal_derivation_typing Σ (wfΣ := wfΣ) _ left)
      |intro converted; reflexivity]
    |intro shortcuts; reflexivity]]].
  - depelim left.
@@ -2607,8 +2607,8 @@ Proof.
      change (csize redR + csize stopR < comparison_forest_size evidence.1). lia. }
    pose proof (exposedL := earlier_heads Γ T queryL lowerL sT sortedL).
    pose proof (exposedR := earlier_heads Δ U queryR lowerR sU sortedR).
-   pose proof (typedL := C.deep_normal_soundness Σ _ _ _ _ _ _ argL).
-   pose proof (typedR := C.deep_normal_soundness Σ _ _ _ _ _ _ argR).
+   pose proof (typedL := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ argL).
+   pose proof (typedR := C.deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ argR).
    pose proof (domain := C.deep_type_has_type Σ _ _ _ _ (C.deep_normal_boundary Σ _ _ _ _ _ _ argL)).
    destruct (template_split_spine_argument_common wfΣ hInj Γ Δ h k na sa sb D E nb sc sd F G sT sU
      b.(aa_arg) contexts heads headL headR productL productR domain typedR) as [names common].

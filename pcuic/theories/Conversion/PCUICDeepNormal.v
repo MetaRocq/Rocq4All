@@ -15,6 +15,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality PCUICCum
   PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalSyntax.
+From MetaRocq.PCUIC.Conversion Require Export PCUICNormalCumulativity.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -326,11 +327,11 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ A nA s)
 | dn_type_sort Γ s S :
     wf_sort Σ s -> wf_sort Σ S ->
-    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_sort_leqb Σ (Sort.super s) S = true ->
     normal_derivation (nj_type_whnf Γ (tSort s) (nfSort s) S)
 | dn_type_prod Γ na sA sB A B S nA nB :
     wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_type_whnf Γ (tProd na sA sB A B)
@@ -338,7 +339,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_type_ind Γ i u args mdecl idecl S nargs :
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u -> wf_sort Σ S ->
-    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_sort_leqb Σ idecl.(ind_sort)@[u] S = true ->
     normal_derivation (nj_args Γ args
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     normal_derivation (nj_type_whnf Γ (tInd i u args)
@@ -349,7 +350,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ S (Sort.super s') = true ->
     normal_derivation (nj_whne Γ A) ->
     normal_derivation (nj_neutral Γ A nA (tSort s') S) ->
-    normal_sort_eqb Σ s s' = true ->
+    normal_sort_leqb Σ s' s = true ->
     normal_derivation (nj_type_whnf Γ A nA s)
 | dn_normal_red Γ t t' A A' n nA s :
     normal_derivation (nj_red_type Γ A A' s) ->
@@ -363,13 +364,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_normal_sort Γ s S U :
     wf_sort Σ s ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_sort_leqb Σ (Sort.super s) S = true ->
     normal_derivation (nj_normal_whnf Γ (tSort s) (nfSort s)
       (tSort S) (nfSort S) U)
 | dn_normal_prod Γ na sA sB A B S U nA nB :
     isSortRel sA na.(binder_relevance) ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_normal_whnf Γ (tProd na sA sB A B)
@@ -378,7 +379,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_normal_fun Γ na sA sB f A B S nA nB nf :
     normal_derivation (nj_whnf Γ f) ->
     wf_sort Σ S -> isSortRel sA na.(binder_relevance) ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_leqb Σ (Sort.sort_of_product sA sB) S = true ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_normal (Γ ,, vass na sA A)
@@ -392,7 +393,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
-    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_sort_leqb Σ idecl.(ind_sort)@[u] S = true ->
     normal_derivation (nj_args Γ args
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     normal_derivation (nj_normal_whnf Γ (tInd i u args)
@@ -409,7 +410,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_form_eqb Σ nI nT = true ->
     (* The stored type and the computed one have equal forms, so their sorts
        compare. *)
-    normal_sort_eqb Σ s sT = true ->
+    normal_sort_leqb Σ sT s = true ->
     normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
@@ -440,20 +441,20 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ T nT sT) ->
     normal_form_eqb Σ nI nT = true ->
     (* As at a constructor node: equal forms, so comparable sorts. *)
-    normal_sort_eqb Σ s sT = true ->
+    normal_sort_leqb Σ sT s = true ->
     normal_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
-    (* The stored type and the inferred one have equal normal forms, so their
-       sorts compare too. *)
-    normal_sort_eqb Σ s s' = true ->
+    (* The single outer cumulativity step: the inferred (principal) type is
+       below the target, and so is its sort. *)
+    normal_sort_leqb Σ s' s = true ->
     normal_derivation (nj_type_whnf Γ A nA s) ->
     (match A with tProd _ _ _ _ _ => False | _ => True end) ->
     (forall i u args mdecl idecl, A = tInd i u args ->
       declared_inductive Σ i mdecl idecl -> eta_record idecl = false) ->
     normal_derivation (nj_neutral Γ t n A' s') ->
     normal_derivation (nj_type Γ A' nA' s') ->
-    normal_form_eqb Σ nA nA' = true ->
+    normal_form_leqb Σ nA' nA = true ->
     normal_derivation (nj_normal_whnf Γ t n A nA s)
 | dn_neutral_rel Γ i decl s nA :
     nth_error Γ i = Some decl ->
@@ -470,7 +471,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ decl.(cst_type)@[u] nA s) ->
     normal_derivation (nj_neutral Γ (tConst c u)
       (nfConst c (normal_instance u)) decl.(cst_type)@[u] s)
-| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' nTf narg' nA' :
+| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg na' sA' sB' A' B' r0 sA0 sB0 nA0 nB0 narg' nA' :
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
     (* The head is applied, so the type its own judgement stands at is a
@@ -480,18 +481,22 @@ Inductive normal_derivation : normalization_judgment -> Type :=
        whose type is let-headed is brought to this shape by [dn_neutral_red].
        The result type is read off that product, as an algorithm inferring the
        head's type computes it, and the argument is also normalized at the
-       product's domain.  The recorded normal form keeps the annotations. *)
+       product's domain.  Under cumulative typing the node's codomain is only an upper bound of
+       the head's ([normal_form_leqb]), and the recorded normal form carries
+       the HEAD's sorts and codomain, so that nodes differing only in that
+       upper bound, which are convertible, get the same form. *)
     wf_sort Σ S ->
-    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA' sB') = true ->
     normal_derivation (nj_neutral Γ f nf (tProd na' sA' sB' A' B') S) ->
-    normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') nTf S) ->
+    normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') (nfProd r0 sA0 sB0 nA0 nB0) S) ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
-    normal_form_eqb Σ nTf (nfProd na.(binder_relevance) sA sB nA nB) = true ->
+    normal_form_leqb Σ (nfProd r0 sA0 sB0 nA0 nB0)
+      (nfProd na.(binder_relevance) sA sB nA nB) = true ->
     normal_derivation (nj_normal Γ a narg A nA sA) ->
     normal_derivation (nj_normal Γ a narg' A' nA' sA') ->
     normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
-      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (nfApp r0 sA0 sB0 nf nA0 nB0 narg)
       (B'{0 := a}) sB')
 | dn_neutral_proj Γ p u params s c mdecl idecl cdecl pdecl
     sr nI nparams nc nfield u' args src nTc nfield' :
@@ -610,35 +615,32 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_red_type Γ A A' s) ->
     normal_derivation (nj_neutral Γ t n A' s)
 | dn_spine_nil Γ h T : normal_derivation (nj_spine Γ h T [] nfNil T)
-| dn_spine_cons Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg' :
-    (* The incoming type's sort is the product sort this step's annotation
-       builds.  Unlike [dn_neutral_app] the type itself is NOT required to be a
-       product, because a spine starts at a definition's declared type, which
-       may be let-headed, and nothing re-indexes a spine's incoming type. *)
-    normal_sort_eqb Σ sT
-      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+(* A spine is indexed by its representative prefix: each node rebuilt at the
+   annotations of the product its incoming type reduces to.  As at
+   [dn_neutral_app], that product is only BELOW the stored annotation
+   ([normal_form_leqb]), and the recorded argument form carries the HEAD's
+   annotation forms.  The incoming type is NOT required to be a product,
+   because a spine starts at a definition's declared type, which may be
+   let-headed, and nothing re-indexes a spine's incoming type. *)
+| dn_spine_cons Γ h a args nA nB narg nargs T' T nT sT na' sA' sB' A' B' nA' narg' r0 sA0 sB0 nA0 nB0 :
+    normal_sort_eqb Σ sT (Sort.sort_of_product sA' sB') = true ->
     normal_derivation (nj_type Γ T nT sT) ->
     isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
     normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
     normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
       a.(aa_cod) nB a.(aa_scod)) ->
-    normal_form_eqb Σ nT
-      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
     normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
-    (* The spine continues at the codomain of the product the incoming type
-       reduces to, as an algorithm that infers the head's type computes it;
-       the argument is also normalized at that product's domain. *)
     normal_derivation (nj_red_type Γ T (tProd na' sA' sB' A' B') sT) ->
+    normal_derivation (nj_type Γ (tProd na' sA' sB' A' B') (nfProd r0 sA0 sB0 nA0 nB0) sT) ->
+    normal_form_leqb Σ (nfProd r0 sA0 sB0 nA0 nB0)
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB) = true ->
     normal_derivation (nj_type Γ A' nA' sA') ->
     normal_derivation (nj_normal Γ a.(aa_arg) narg' A' nA' sA') ->
-    normal_derivation (nj_spine Γ
-      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-        h a.(aa_arg))
+    normal_derivation (nj_spine Γ (tApp na' sA' sB' A' B' h a.(aa_arg))
       (B'{0 := a.(aa_arg)}) args nargs T') ->
     normal_derivation (nj_spine Γ h T
       (a :: args)
-      (nfCons (nfArg a.(aa_name).(binder_relevance)
-        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+      (nfCons (nfArg r0 sA0 sB0 nA0 nB0 narg) nargs) T')
 
 (* Each step normalizes its incoming type, including a let at its head.
    The result type is determined by the annotations on the final application. *)

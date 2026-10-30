@@ -3932,8 +3932,8 @@ Proof.
   subst s.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
-  pose proof (deep_normal_soundness Σ _ _ _ _ _ _ left) as typed.
-  pose proof (deep_normal_soundness Σ _ _ _ _ _ _ right) as typed'.
+  pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left) as typed.
+  pose proof (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right) as typed'.
   pose proof (conversion_retype wfΣ converted typed) as convertedAtA.
   pose proof (typing_unique wfΣ Γ u A B
     (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2 typed') as typesChain.
@@ -4084,7 +4084,7 @@ Proof.
   pose proof (hum := certified_derivation_rename hm _ _ hr).
   pose proof (hAl := certified_derivation_rename hAn _ _ hr).
   pose proof (hBl := certified_derivation_rename hBn _ _ hr).
-  pose proof (hcl := nren_cumul hr (deep_normal_soundness Σ _ _ _ _ _ _ hn) hc).
+  pose proof (hcl := nren_cumul hr (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ hn) hc).
   pose proof (hABl := nren_cumul hr hA hABs).
   rw -!lift_rename in htn, hum, hAl, hBl, hcl, hABl.
   cbn in htn, hum, hAl, hBl, hcl, hABl.
@@ -4131,7 +4131,7 @@ Proof.
     (tApp na s U (lift0 1 A) (tSort Sort.type0) (tRel 0) (lift0 1 t))
     (nfApp na.(binder_relevance) s U (nfRel 0) (rename_nf (lift_renaming 1 0) nA)
       (nfSort Sort.type0) (rename_nf (lift_renaming 1 0) n)) (tSort Sort.type0) U).
-  { pose proof (htl := normal_derivation_typing Σ _ htn). cbn in htl.
+  { pose proof (htl := normal_derivation_typing Σ (wfΣ := wfΣ) _ htn). cbn in htl.
     eapply dn_neutral_app with (na' := na) (sA' := s) (sB' := U) (A' := lift0 1 A) (B' := tSort Sort.type0); [exact hneL|reflexivity|exact hjl| |exact hne0
       |exact hAl|exact hPropn|exact htn|apply normal_sort_eqb_refl|exact hPn|exact htn| |].
     - apply cumul_Refl. exact hPl.
@@ -4142,7 +4142,7 @@ Proof.
     (tApp na s' U (lift0 1 B) (tSort Sort.type0) (tRel 0) (lift0 1 u))
     (nfApp na.(binder_relevance) s' U (nfRel 0) (rename_nf (lift_renaming 1 0) nB)
       (nfSort Sort.type0) (rename_nf (lift_renaming 1 0) m)) (tSort Sort.type0) U).
-  { pose proof (hul := normal_derivation_typing Σ _ hum). cbn in hul.
+  { pose proof (hul := normal_derivation_typing Σ (wfΣ := wfΣ) _ hum). cbn in hul.
     pose proof (hAlT := deep_type_has_type Σ _ _ _ _ hAl).
     (* the head's type is [P], so the argument is also normalized at its
        domain [A], a fresh certificate *)

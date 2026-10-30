@@ -63,7 +63,7 @@ Lemma deep_normal_alpha_unique {Γ Δ t n m A nA mA s s'} :
     × normal_sort_eqb Σ s s' = true.
 Proof.
   intros alpha left right.
-  pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ right)) as wfΔ.
+  pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.
   eapply deep_normal_unique; [exact wfΣ|exact hNorm|exact hInj| |exact right].
   exact (deep_normal_alpha (wfΣ := wfΣ) wfΔ alpha left).
 Qed.

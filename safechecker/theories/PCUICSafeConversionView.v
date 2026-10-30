@@ -6667,7 +6667,7 @@ Proof.
     domain : C.certified_derivation _ (C.nj_type _ ?A _ ?sA) |- _ =>
       destruct rel as [[inferred relevant]];
       eapply singleton_guard_bound_weaken;
-        [exact (ih (relevant_argument_nonproof _ _ _ _ _ (normal_derivation_typing _ _ argument)
+        [exact (ih (relevant_argument_nonproof _ _ _ _ _ (normal_derivation_typing _ (wfΣ := wfΣ) _ argument)
           (normal_derivation_type_sorting _ _ domain) inferred relevant) q located)|guard_spine_size] end].
   all: try solve [match goal with located : retained_guard_position _ _ _ |- _ =>
     pose proof (retained_guard_position_head _ _ _ located) as impossible;
@@ -7757,7 +7757,7 @@ Proof.
   { exact (PCUICNormalComplete.whnf_reduct_unique wellformed normalizes injective
       normal2_1 normal2_2 trace head). }
   subst t'0.
-  pose (typed := C.normal_derivation_typing Σ _ normal3).
+  pose (typed := C.normal_derivation_typing Σ (wfΣ := wfΣ) _ normal3).
   pose (sorted := C.normal_derivation_type_sorting Σ _
     (C.deep_normal_whnf_boundary Σ _ _ _ _ _ _ normal3)).
   exists (C.dn_normal_red Σ Γ t' t' A A' n nA ns normal1

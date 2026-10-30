@@ -2269,7 +2269,7 @@ Lemma nren_ctx_of_normal {XI t n A nA s} :
 Proof.
   intro h.
   exact (nren_app XI hr (typing_wf_local
-    (normal_derivation_typing Σ (nj_normal (Γ ,,, XI) t n A nA s) h))).
+    (normal_derivation_typing Σ (wfΣ := wfΣ) (nj_normal (Γ ,,, XI) t n A nA s) h))).
   Unshelve.
   (* the two irrelevant-match rules leave their renaming shelved *)
   all: exact hr.

@@ -81,7 +81,7 @@ Proof.
     pose proof (deep_type_unique wfΣ hNorm hInj left1 right1).1 as ety.
     assert (extended : eq_context_upto_names (Γ ,,, Ξ') (Γ ,,, Ξ)).
     { apply All2_app; [now symmetry|reflexivity]. }
-    pose proof (typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ left2)) as wfLeft.
+    pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ left2)) as wfLeft.
     rw -(All2_length contexts) in right2.
     pose proof (deep_normal_alpha (wfΣ := wfΣ) wfLeft extended right2) as moved.
     pose proof (deep_normal_joinable_comparison wfΣ hNorm hInj
