@@ -5,22 +5,22 @@ open Names
 module MC = Metalean_checker
 
 (* Every constant and inductive block declared in the current library, as
-   kernel terms at their own abstract instance. Quoting only walks syntax, so
+   kernel terms at abstract universe levels and concrete sort qualities. Quoting only walks syntax, so
    applying [Prop] to all of them is enough to make the recursive quoter
    collect the whole environment they depend on, in dependency order. *)
 let library_roots env =
   let here = Lib.current_mp () in
   let in_library mp = ModPath.equal mp here in
-  let instance univs = UVars.make_abstract_instance (Declareops.universes_context univs) in
+  let instances = Sort_specialization.root_instances in
   let consts =
     Environ.fold_constants (fun c cb acc ->
         if in_library (Constant.modpath c)
-        then Constr.mkConstU (c, instance cb.Declarations.const_universes) :: acc
+        then List.fold_left (fun acc u -> Constr.mkConstU (c, u) :: acc) acc (instances cb.Declarations.const_universes)
         else acc) env [] in
   let inds =
     Environ.fold_inductives (fun mi mib acc ->
         if in_library (MutInd.modpath mi)
-        then Constr.mkIndU ((mi, 0), instance mib.Declarations.mind_universes) :: acc
+        then List.fold_left (fun acc u -> Constr.mkIndU ((mi, 0), u) :: acc) acc (instances mib.Declarations.mind_universes)
         else acc) env [] in
   consts @ inds
 
@@ -94,7 +94,7 @@ let check_roots env roots =
 
 (* The three verdicts are reported by distinct messages, which the arena's
    run script maps to its exit codes: an environment the quoter cannot
-   represent (for instance sort polymorphic universes) is declined, not
+   represent (for instance unresolved sort qualities) is declined, not
    rejected. *)
 let check_library () =
   let env = Global.env () in

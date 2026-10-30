@@ -14,7 +14,24 @@ import subprocess
 import tempfile
 import time
 
+PCUIC_IMPORT = "From MetaRocq.PCUIC Require Import PCUICTyping."
+PCUIC_DEFINITIONS = (
+    "isArity", "typing", "has_nparams", "unlift_opt_pred", "welltyped",
+    "isType_welltyped", "isTypeRel_welltyped", "has_sort_isType",
+    "has_sort_isTypeRel", "isWfArity", "tybranches", "branches_size",
+    "typing_size", "ind_body_weight", "ind_bodies_weight",
+    "global_decl_weight", "global_declarations_size", "globenv_size",
+    "pcuic_positivity_criterion", "wf", "wf_ext", "env_prop",
+)
+
 CASES = {
+    "pcuic-isarity": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.isArity."),
+    "pcuic-typing": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.typing."),
+    "pcuic-conversion": (PCUIC_IMPORT, "Definition subject := @cumulSpec0."),
+    "pcuic-wf": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.wf."),
+    "pcuic-definitions": (PCUIC_IMPORT, "\n".join(
+        "Definition subject_" + name + " := @PCUICTyping." + name + "."
+        for name in PCUIC_DEFINITIONS)),
     "rocq-prop": ("", "Unset Elimination Schemes.\nInductive subject : Prop := witness."),
     "natural": ("", "Definition subject := Nat.add."),
     "ground-product": ("", "Definition subject := (O, O)."),
