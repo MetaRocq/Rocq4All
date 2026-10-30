@@ -3,12 +3,17 @@
 This executable reads Lean 4's NDJSON export (format 3.1.0), builds a Template
 environment, and runs the extracted partial nested Rocq4All environment checker.
 The backend accepts nested Template blocks without a universal termination
-proof. The Lean importer still declines nonzero `numNested`: translating Lean's
-nested recursors remains separate work. `pipeline/fixtures/lean/NestedPipeline.ndjson`,
-exported with Lean 4.34.1 from `tests/NestedPipeline.lean`, records this boundary
-for both single and repeated nesting. A declined import is not a positivity
-rejection. Proof bodies reach the checker as exported; an `rfl` proof using
-unit eta is checked as is.
+proof. Lean nested eliminators (`rec`, `rec_1`, ...) are translated together:
+container helpers are placed inside the main recursive definition, recursive
+containers use their own fixpoints, and record containers use projections.
+This preserves the kernel restriction that a fixpoint recurses over one
+inductive block. Temporary recursor signatures are never emitted as axioms.
+`pipeline/fixtures/lean/NestedPipeline.ndjson`, exported with Lean 4.34.1 from
+`tests/NestedPipeline.lean`, exercises Box, List, repeated nesting, indexed
+containers and universe-polymorphic parameters. Its eight `rfl` computation
+proofs are checked unchanged. General read-back of nested eliminators is not
+yet covered by the admissible round-trip theorem; ordinary inputs retain that
+theorem. A declined import remains distinct from positivity rejection.
 
 ```text
 Lean NDJSON → Template environment → extracted Rocq4All environment checker
@@ -93,9 +98,9 @@ limit, the original `468296f5c` executable aborted after 48 seconds with
 23.2 GiB peak RSS. The compact incremental reader completed the scan in
 6 minutes 41 seconds with 3.65 GiB peak RSS, returning `DECLINED` for nested
 inductives. `Lean.Syntax` is the first unsupported nested inductive in the
-export. This fixes ingestion memory; CSLib still needs nested-inductive
-support. The scan continues after that refusal to preserve later parse-error
-precedence. Reproduce the resource limit with:
+export. This historical measurement predates nested-eliminator support; the
+full CSLib export has not yet been revalidated with that support. The scan
+continued after the refusal to preserve later parse-error precedence. Reproduce the resource limit with:
 
 ```sh
 (ulimit -s unlimited; ulimit -v 25165824
@@ -108,7 +113,7 @@ Verdicts (stdout) and exit codes:
 |---|---|---|
 | 0 | `ACCEPT` | the checker accepts the imported environment |
 | 1 | `REJECT` | the checker rejects it, or the translation finds the export ill-formed (`rejected: ...` on stderr) |
-| 2 | `DECLINED` | unsupported input (`declined: ...` on stderr: mutual or nested inductives, string literals, ...), a file of the other dialect under `--rocq`/`--lean`, an unreadable file, an exhausted stack or memory |
+| 2 | `DECLINED` | unsupported input (`declined: ...` on stderr: mutual inductive blocks, unsupported nested universe telescopes, string literals, ...), a file of the other dialect under `--rocq`/`--lean`, an unreadable file, an exhausted stack or memory |
 | 2 | `PARSE ERROR` | the file parses in neither dialect |
 | 3 | usage | a bad command line |
 
@@ -416,8 +421,8 @@ correctness of the PCUIC guard, the coincidence of the Template guard with
 it (`TemplateGuardCoincide`, for fixpoints and cofixpoints), its fixpoint
 obligation soundness (`TemplateGuardObligations`), and `direct_kernel_assumptions`: `Property1`, `DeepNormalizationIn` and
 `DeclarativeComparisonInjectivity` of every well-formed environment), and
-the guard parameters: the executable uses `accept_all_guard` with
-`direct_unguarded_template_guard`. The latter checks the syntactic recursive-block
+the runtime guard parameter `direct_unguarded_template_guard`. Its specification
+is relative to `accept_all_guard`; it checks the syntactic recursive-block
 restrictions, with typed soundness `direct_unguarded_guard_spec`, but does not
 check termination or productivity. The separate certificate premises are still
 assumed; no closed normalization certificate for this unguarded kernel is
@@ -427,12 +432,12 @@ claimed. The consistency results in `setmodel/` instead concern
 ## Current coverage
 
 This first implementation supports single inductives, ordinary and dependent
-recursors, recursive data, records, unit eta, SProp elimination, quotients
+recursors, nested eliminators, recursive data, records, unit eta, SProp elimination, quotients
 with `Quot.sound`, and natural literals up to 100000 (the direct kernel
 checker's time and memory grow quadratically with the successor chain: a
 literal of 10000 takes about 25 s and 2.4 GB, one of 100000 does not finish
 within the tests' timeout). Mutually defined
-inductives, nested inductive encodings and string literals are explicitly
+inductive blocks and string literals are explicitly
 declined. Legacy text
 exports are not read.
 
@@ -536,7 +541,7 @@ the same extracted checker, side by side on every input:
   exports now in `pipeline/fixtures/lean/crafted` (natural literals, string
   literals, `mdata`, `imax`/`max`, unbound universes, odd names, `letE`,
   unexported and cyclic references, universe arity, 12/13 universes, axioms,
-  unsafe/partial declarations, opaque, a theorem of a type, mutual, nested,
+  unsafe/partial declarations, opaque, a theorem of a type, mutual blocks, malformed nested groups,
   constructor metadata, the reserved `rec` name): the same exit codes (the
   manifest records them), and the same environment whenever both imported,
   except difference 1 above;
