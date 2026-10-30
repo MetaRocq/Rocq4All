@@ -172,6 +172,53 @@ membership for every checked constructor from `direct_kernel_assumptions`.
 `nested_typed_checked_block_opening_domain` therefore retains its explicit
 `nested_typed_block_openings_accessible` premise.
 
+## Termination: remaining argument (plan, 2026-10-30)
+
+`nested_typed_inspection_opening_measure` already reduces accessibility to
+two facts: computation-only chains terminate (local normalization), and a
+well-founded order decreases at every container opening. No syntactic order on
+request terms works: opening `C args` yields C's fields with the parameters
+replaced by `args`, and higher-order parameters (`ApplyBox`) or type-level
+recursion on value parameters (`F n A`) make the child larger than its parent.
+This is termination of higher-order rewriting, so the order must come from a
+computability argument. The intended structure is a mutual induction.
+
+1. *Global lemma `G(C)`*, by induction on the position of `C` in the
+   environment. For every active-head list containing C's marker and every
+   argument list whose entries satisfy the candidate of their parameter's
+   kind, each abstracted constructor of `C`, instantiated at those arguments,
+   is an accessible constructor request.
+2. *Fundamental lemma on sources*, by structural induction on a field type of
+   `C` (a fixed PCUIC term in C's parameter context), with a semantic
+   substitution given by `nested_computable_substitution`. Variables, lambda,
+   application, let and opaque sources are proved
+   (`TemplateNestedPositivityParameterSubstitution.v`). Still missing:
+   `tSort`, `tProd` (codomain at the next depth, domain absent or rejected),
+   and `tInd D args'`, which is `G(D)` for `D` earlier than `C` plus the
+   induction hypothesis on `args'`.
+3. *Kind interpretation.* The candidate attached to a parameter depends only
+   on the skeleton of its kind (sorts, and products whose domain is a kind;
+   value domains give opaque function domains). It must be read off the deep
+   normal form of the kind so that it is invariant under conversion.
+
+The open obstacle is a source whose head is a type-level `tCase`, `tFix` or
+`tProj` on a value parameter (large elimination, for example `F n A` with `F`
+recursive on `n`). After substitution the instance computes, its normal form
+is not a sub-instance of the source, and it may contain containers declared
+after `C` that come from the arguments (so `G` is not available for them).
+Closing this case needs one of the following.
+
+- A semantic guard condition: a structurally recursive fixpoint applied to a
+  normalizing value unfolds only on structurally smaller values. The kernel
+  currently states only global normalization (`DeepNormalizationIn`), which
+  does not give this inductive principle.
+- A value interpretation that records strong normalization together with an
+  induction on the decreasing argument's normal form. This is the standard
+  reducibility treatment of fixpoints, and it also needs the guard semantics.
+- A restriction of the checker: reject type-level case, fixpoint and
+  projection heads in container fields whose scrutinee depends on a parameter.
+  This changes completeness, so it needs a decision.
+
 ## Regression checks
 
 `PCUICAbstractPositivityTests.v` checks that an explicitly rejecting criterion
