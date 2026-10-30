@@ -56,6 +56,29 @@ let hnf_type env ty =
   in
   hnf_type true ty
 
+(* PCUIC reads recursive argument/result heads syntactically. Expose only
+   those parts of the declared type while quoting an already typed Rocq block.
+   Reduction follows the local telescope, including let-bound aliases. This
+   changes annotations by conversion; the exported block is still checked by
+   the ordinary recursive-shape and guard checks. [None] selects a cofixpoint
+   result, [Some n] a fixpoint's decreasing argument. *)
+let rec expose_recursive_type env argument ty =
+  let ty = Reduction.whd_all env ty in
+  match Constr.kind ty with
+  | Constr.Prod (na, domain, codomain) ->
+      begin match argument with
+      | Some 0 ->
+          let exposed = Reduction.whd_all env domain in
+          if exposed == domain then ty else Constr.mkProd (na, exposed, codomain)
+      | _ ->
+          let env = Environ.push_rel
+            (Context.Rel.Declaration.LocalAssum (na, domain)) env in
+          let argument = Option.map (fun n -> n - 1) argument in
+          let exposed = expose_recursive_type env argument codomain in
+          if exposed == codomain then ty else Constr.mkProd (na, domain, exposed)
+      end
+  | _ -> ty
+
 (* The indices of a scrutinee's type, which MetaLean's direct checker expects
    on every match while Rocq records them only for [CaseInvert]. *)
 let case_indices env ci discr =
@@ -368,23 +391,32 @@ struct
         Q.mkArray (Q.universe_of_level (Q.quote_univ_level u)) arr' ~default:def' ~ty:ty', acc
       in
       aux acc env trm
-    and quote_recdecl (acc : 'a) env sigma b (ns,ts,ds) =
+    and quote_recdecl (acc : 'a) env sigma b (ns,ts,ds) exposed_types =
       let ctxt =
         CArray.map2_i (fun i na t -> (Context.Rel.Declaration.LocalAssum (na, Vars.lift i t))) ns ts in
       let envfix = push_rel_context (CArray.rev_to_list ctxt) env in
       let ns' = Array.map quote_binder ns in
       let b' = Q.quote_int b in
-      let ts', acc = quote_terms quote_term acc env sigma ts in
+      (* Retain dependencies and universe levels from the original annotation,
+         even when exposure removes its only reference to an alias. Keep the
+         original recursive context for kernel retyping during body quotation. *)
+      let original_types, acc = quote_terms quote_term acc env sigma ts in
+      let ts', acc =
+        if CArray.for_all2 (==) ts exposed_types then original_types, acc
+        else quote_terms quote_term acc env sigma exposed_types in
       let ds', acc = quote_terms quote_term acc envfix sigma ds in
       ((b',(ns',ts',ds')), acc)
-    and quote_fixpoint acc env sigma ((a,b),decl) =
+    and quote_fixpoint acc env sigma ((a,b),(_,ts,_ as decl)) =
       let a' = Array.map Q.quote_int a in
-      let (b',decl'),acc = quote_recdecl acc env sigma b decl in
+      let exposed = CArray.map2 (fun arg ty ->
+        expose_recursive_type (snd env) (Some arg) ty) a ts in
+      let (b',decl'),acc = quote_recdecl acc env sigma b decl exposed in
       (Q.mkFix ((a',b'),decl'), acc)
     and quote_cofixpoint acc env sigma (a,(_, ts, _ as decl)) =
-      let arities = cofixpoint_arities ts in
+      let exposed = Array.map (expose_recursive_type (snd env) None) ts in
+      let arities = cofixpoint_arities exposed in
       let qarities = Array.map Q.quote_int arities in
-      let (a',decl'),acc = quote_recdecl acc env sigma a decl in
+      let (a',decl'),acc = quote_recdecl acc env sigma a decl exposed in
       (Q.mkCoFix ((qarities,a'),decl'), acc)
     and quote_minductive_type (acc : 'a) env sigma (t : MutInd.t) mib =
       let uctx = get_abstract_inductive_universes mib.Declarations.mind_universes in
