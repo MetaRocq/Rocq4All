@@ -15,8 +15,9 @@ From MetaRocq.SafeChecker Require Import TemplateConversionFoundations
  TemplateNestedPositivityTypedInspectionTotal TemplateNestedPositivityTypedExhaustive
  TemplateNestedPositivityTypedRawSoundness
  TemplateNestedPositivityParameterHeads TemplateNestedPositivityParameterComputability
- TemplateNestedPositivityParameterKripke TemplateNestedPositivitySingleFieldComputability.
-From Stdlib Require Import ssreflect ssrbool.
+ TemplateNestedPositivityParameterKripke TemplateNestedPositivitySingleFieldComputability
+ TemplateNestedPositivityParameterReduction.
+From Stdlib Require Import ssreflect ssrbool Relations.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
@@ -199,4 +200,28 @@ Corollary nested_typed_application_field_recursive_wrappers_accessible declarati
 Proof.
  apply nested_typed_application_field_wrappers_accessible;[exact descriptors|].
  now apply nested_typed_argument_active_accessible.
+Qed.
+
+(** Computational representatives of supplied functions can be substituted
+    for known computable functions. A finite selected-reduction path is
+    evidence about computation, not a general conversion/computability law. *)
+Lemma nested_inspection_function_reduction_closed declarations constraints kn depth:
+ nested_head_reduction_closed declarations(nested_inspection_function_candidate declarations constraints kn depth).
+Proof.
+ apply nested_head_function_candidate_reduction_closed. intro supplied.
+ apply nested_argument_head_reduction_closed.
+Qed.
+
+Theorem nested_reduced_application_field_accessible declarations constraints kn heads depth ind u source target actual
+ (container:nested_application_field_container declarations ind)
+ (steps:clos_refl_trans _ (nested_parameter_head_step declarations)(trans source)(trans target))
+ (function_computed:nested_parameter_holds
+   (nested_head_candidate_at(nested_inspection_function_candidate declarations constraints kn depth)heads)(trans target))
+ (computed:Acc(nested_typed_inspection_descent declarations constraints kn)(nt_argument heads depth(trans actual))):
+ Acc(nested_typed_inspection_descent declarations constraints kn)
+   (nt_argument heads depth(Ast.mkApps(Ast.tInd ind u)[trans source;trans actual])).
+Proof.
+ apply nested_typed_application_field_container_accessible;[exact container| |exact computed].
+ eapply nested_head_reduction_path_computable;
+   [apply nested_inspection_function_reduction_closed|exact steps|exact function_computed].
 Qed.

@@ -11,7 +11,9 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateDirectKernelEnvironment
  TemplateNestedPositivity TemplateNestedPositivityTypedExhaustive
  TemplateNestedPositivityTypedTotalReflection TemplateNestedPositivitySingleFieldComputability
- TemplateNestedPositivityParameterHeads TemplateNestedPositivityApplicationFieldComputability.
+ TemplateNestedPositivityParameterHeads TemplateNestedPositivityApplicationFieldComputability
+ TemplateNestedPositivityParameterReduction.
+From Stdlib Require Import Relations.
 From Partial Require Import Util Partial PFix.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -47,5 +49,27 @@ Proof.
  apply nested_typed_constructor_product_accessible.
  - now apply nested_typed_application_field_recursive_wrappers_accessible.
  - apply nested_typed_constructor_inductive_accessible.
+Qed.
+(** This execution theorem accepts an arbitrary supplied function with a
+    certified computation to a wrapping lambda. It adds no accessibility or
+    abstract function-computability premise. The computation to a suitable
+    representative remains explicit; general typed computability is unproved. *)
+Theorem nested_kernel_reduced_application_field_terminates
+ kn instance arities heads depth container cu source wrappers fn sa sb A B ind u args
+ (descriptor:nested_application_field_container declarations container)
+ (descriptors:Forall(fun h=>nested_single_field_container declarations h.1)wrappers)
+ (steps:clos_refl_trans _ (nested_parameter_head_step declarations)(trans source)
+   (trans(PCUICAst.tLambda fn sa sb A B(nested_single_field_wrappers wrappers(PCUICAst.tRel 0)))))
+ (active:existsb(fun h:nested_template_head=>eqb h(ind,u))heads=true):
+ exists result,template_nested_typed_exhaustive declarations(nested_positivity_environment_of Σ.1)
+   kn instance arities(nt_argument heads depth
+     (Ast.mkApps(Ast.tInd container cu)[trans source;trans(PCUICAst.tInd ind u args)])) ↦ result.
+Proof.
+ eapply nested_kernel_inspection_terminates;
+   [exact wfΣ|exact hretroW|exact kernel|exact translated| |exact I].
+ eapply nested_reduced_application_field_accessible;
+   [exact descriptor|exact steps| |].
+ - now apply nested_wrapping_lambda_computable.
+ - now apply nested_typed_argument_active_accessible.
 Qed.
 End Kernel.

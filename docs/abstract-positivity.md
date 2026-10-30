@@ -145,6 +145,25 @@ is added to these execution theorems. The raw `ApplyBox` regression proves its
 source descriptor and accessibility for arbitrary repetitions. These results
 still do not establish computability for arbitrary well-typed supplied functions.
 
+`TemplateNestedPositivityParameterReduction.v` proves expansion closure for
+selected checker reductions. For function candidates, the reduction must commute
+with every subsequent application spine; this property is proved for beta,
+constant/local-definition unfolding, and selected non-fix head reductions.
+The closure is proved for inspection, opaque, dependent function, and future-head
+candidates, and extends to finite computation paths. It is not an assumption
+about the guard or a general conversion-invariance theorem.
+
+`TemplateNestedPositivityParameterReductionSubstitution.v` adds the annotated
+local-definition substitution rule, including dependent result candidates and
+future head extensions, and transfers constant-body computability through lookup
+and universe instantiation. The application-field execution theorem now also
+accepts a supplied function with a certified computation to a wrapping lambda.
+The new regression opens `ApplyBox` with a locally defined function whose
+application introduces any finite sequence of boxes. No accessibility or abstract
+function-computability premise is added to that execution theorem; the finite
+computation path remains an explicit hypothesis. General typing must still yield
+a suitable computable representative, including the guarded recursion cases.
+
 These are components of a computability proof, not a completed interpretation
 of PCUIC typing. In particular, type interpretation, its compatibility with
 conversion and context extension, and the remaining computation and
