@@ -855,3 +855,10 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
     `no`, the same as coord-notes/natlit-s8b/probes-v3.txt.
 - **Admits.** PROTO-ADMIT 44 (each a whole-lemma `Admitted.`), unchanged;
   TemplateDirectNatOps.v and TemplateDirectNatProbes.v have no admits.
+- 01:55: available memory fell to 16 GB (another agent's rocqworker at 20 GB).
+  The natlit R0 was stopped by hand at **11165** check rows (exit 143; its
+  `time -v` block is in natlit-nonested.err).  third.sh now (a) starts
+  **natlit-3 = gap shard 11165:12400** (claims natlit-gap-claims, prefix
+  natlit-prefix-gap.tsv = R0's TSV) once at least 30 GB are available, and (b)
+  starts base-3 after the base R0 stops (13500).  Merge for natlit:
+  `--cut 11165`, shards natlit-1/2/3.
