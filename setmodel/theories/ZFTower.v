@@ -13,9 +13,10 @@ From MetaRocq.SetModel Require Import ZFTrees.
     Main results: [embed_univ_code] (a code of [𝕍 n] at level [S n]) and
     [code_spec].
 
-    Axioms: [tower], [code_below], [lift], [El_lift], [δc], [descc1].  Model
-    in ZF + inaccessibles [λ_0 < λ_1 < … < κ] with [Type@{i} := V_κ]:
-    [U n := V_{λ_n}], [El := id], codes are the sets they interpret. *)
+    Axioms: [tower], [code_below], [lift], [El_lift], [δc], [descc1],
+    [descc_inj].  Model in ZF + inaccessibles [λ_0 < λ_1 < … < κ] with
+    [Type@{i} := V_κ]: [U n := V_{λ_n}], [El := id], codes are the sets they
+    interpret. *)
 
 Inductive Wt (A : Type@{ZFTrees.i}) (B : A -> Type@{ZFTrees.i}) : Type@{ZFTrees.i} :=
   wsup (a : A) (f : B a -> Wt A B).
@@ -90,6 +91,10 @@ Proof. destruct t; reflexivity. Qed.
 Axiom δc : forall n, (Vc n -> Prop) -> Vc n.
 Axiom descc1 : forall n (P : Vc n -> Prop),
   (exists t : Vc n, forall t', P t' <-> embed t' ≈ embed t) -> P (δc n P).
+(** Model: the children map of [canon_n X] is [canon_n] on [X], injective
+    since [embed (canon_n x) ≈ x]; [canon_n ∅] has no children. *)
+Axiom descc_inj : forall n (P : Vc n -> Prop) a a',
+  embed (kids (δc n P) a) ≈ embed (kids (δc n P) a') -> a = a'.
 
 Definition code n (s : V) : Vc n := δc n (fun t => embed t ≈ s).
 
