@@ -197,8 +197,6 @@ used to decide conversion. The list of compiled files is
 | [PCUICNormalAppInjectivity](Conversion/PCUICNormalAppInjectivity.v) | Declarative neutral injectivity and certified comparison of neutrals
 | [PCUICNormalReductionComplete](Conversion/PCUICNormalReductionComplete.v) | Comparison for joinable weak-head reductions
 | [PCUICNormalContextComplete](Conversion/PCUICNormalContextComplete.v) | Contexts differing in binder names
-| [PCUICNormalCongruenceComplete](Conversion/PCUICNormalCongruenceComplete.v) | Comparison beneath neutral applications, projections, relevant cases and fixpoint spines
-| [PCUICNormalFixCongruenceComplete](Conversion/PCUICNormalFixCongruenceComplete.v) | Recursive blocks and application spines
 | [PCUICNormalCaseComplete](Conversion/PCUICNormalCaseComplete.v) | Case comparison, including empty SProp eliminations
 | [PCUICNormalComparisonSteps](Conversion/PCUICNormalComparisonSteps.v) | One comparison step per node kind, for the joint induction
 | [PCUICNormalComparisonInduction](Conversion/PCUICNormalComparisonInduction.v) | The joint completeness induction and type comparison steps

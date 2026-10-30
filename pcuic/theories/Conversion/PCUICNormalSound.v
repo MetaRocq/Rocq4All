@@ -4850,6 +4850,55 @@ Proof.
     cret es).
 Qed.
 
+(** The same components compare the two result types. *)
+Lemma case_comparison_assembled_types {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ci p p' c c' brs brs' mdecl idecl ps ps' typs Ξ} :
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  wf_local Σ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    p.(pindices) predctx ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    (case_motive predctx p) brs ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort ps' ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl
+    idecl p'.(pindices) predctx' ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl idecl
+    (case_motive predctx' p') brs' ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  compare_sort Σ Conv ps ps' -> compare_sort Σ Conv ps' ps ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices))
+    (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+  cumulSpec0 typing Σ Γ Conv c c'
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+    Γ p brs brs' typs ->
+  cumulSpec0 typing Σ (Γ ,,, predctx) Conv p.(preturn) p'.(preturn)
+    (tSort ps) ->
+  normal_ctx_data_eq predctx' Ξ ->
+  wf_local Σ (Γ ,,, Ξ) ->
+  cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx) ->
+  cumul_ctx Σ (Γ ,,, predctx) (Γ ,,, Ξ) ->
+  cumulSpec0 typing Σ Γ Conv (case_type predctx p p.(pindices) c)
+    (case_type predctx' p' p'.(pindices) c') (tSort ps).
+Proof.
+  intros predctx predctx' hwΓ hd hret hside hbr hc hret' hside' hbr' hc'
+    esort es hu hargs cscrut cbrs cret hdata hwΞ hcc hcc2.
+  assert (hdataF : normal_ctx_data_eq (Γ ,,, predctx') (Γ ,,, Ξ))
+    by (unfold app_context; apply All2_app;
+        [exact hdata|exact normal_ctx_data_eq_refl]).
+  pose proof (hretΞ := normal_ctx_data_eq_typing wfΣ hdataF hwΞ hret').
+  destruct (case_predicate_conv_subslet wfΣ hwΓ hd hside hside' hc hc' hu
+    hargs cscrut) as [sind [sind' [hτ [hτ' hsub]]]].
+  exact (case_result_type_conv (wfΣ := wfΣ) hd hret hside hc hret' hside' hc'
+    hτ hτ' (conv_subslet2_retype_right hdata hsub) hretΞ hcc hcc2 cret es).
+Qed.
+
 (** Inversion for a neutral fixed point.  One rule builds this node, so no
     side condition is needed to pin it down: the form determines the index,
     and the derivation hands back the block, the definition the index selects
@@ -5426,12 +5475,31 @@ Proof.
     eapply type_Cumul; [exact (hT x hx)|eassumption|exact (cumul_of_conv cA)].
 Qed.
 
+(** The case comparisons also compare the two result types: the components
+    that build the congruence build the conversion of the motives. *)
+Definition CaseNeutralTypesAt {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) (n : normal_form) : Type :=
+  forall Γ Δ t u A B s s' m,
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_neutral Σ Γ t n A s ->
+    deep_neutral Σ Δ u m B s' ->
+    normal_form_eqb Σ n m = true ->
+    (∑ t' u', typing Σ Γ t' A
+      × (forall U, typing Σ Γ t U -> cumulSpec0 typing Σ Γ Conv t t' U)
+      × (forall U, typing Σ Γ u U -> cumulSpec0 typing Σ Γ Conv u u' U)
+      × (forall U, typing Σ Γ t' U -> cumulSpec0 typing Σ Γ Conv t' u' U))
+    × (∑ ci p c brs p2 c2 brs2 md id S,
+      t = tCase ci p c brs × u = tCase ci p2 c2 brs2 ×
+      declared_inductive Σ ci.(ci_ind) md id ×
+      cumulSpec0 typing Σ Γ Conv (case_result_type ci md id p p.(pindices) c)
+        (case_result_type ci md id p2 p2.(pindices) c2) (tSort S)).
+
 (** A neutral case.  The comparison of the two nodes splits into the
     comparison of each component, each component's soundness turns it into a
     conversion, and the congruence assembles them; what the right side
     contributes besides its comparisons is its own typing, which the bridge
     carries over to the left context. *)
-Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+Theorem deep_neutral_case_context_comparison_types {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nbs nc md id :
   declared_inductive Σ ind md id ->
@@ -5441,7 +5509,7 @@ Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChe
   DeepTypeContextComparisonAt Σ nret ->
   branches_comparison_sound Σ nbs ->
   DeepNeutralContextComparisonAt Σ nc ->
-  DeepNeutralContextComparisonAt Σ
+  CaseNeutralTypesAt Σ
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nbs nc nfNil).
 Proof.
@@ -5555,19 +5623,45 @@ Proof.
     cbrs cret heΞ hwΓΞ
     (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
     (conv_ctx_cumul_ctx cconv)).
-  eexists _, _.
-  refine (hTL _ htL,
+  pose proof (ctypes := case_comparison_assembled_types wfΣ hwΓ hdL hretTL hsideL
+    hbrtL htcL hretTR' hsideR' hbrtR' htcR' esortC esortC' hu hargs cscrut
+    cbrs cret heΞ hwΓΞ
+    (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
+    (conv_ctx_cumul_ctx cconv)).
+  split; [eexists _, _; refine (hTL _ htL,
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
      fun U hU => conv_retarget_head (wfΣ := wfΣ)
-       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep))).
+       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep)))|].
+  do 9 eexists. exists (psort p).
+  split; [reflexivity|split; [reflexivity|split; [exact hdL|exact ctypes]]].
+Qed.
+
+Theorem deep_neutral_case_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
+    nparams nctx nret nbs nc md id :
+  declared_inductive Σ ind md id ->
+  id.(ind_relevance) = Relevant ->
+  args_comparison_sound Σ nparams ->
+  context_comparison_sound Σ nctx ->
+  DeepTypeContextComparisonAt Σ nret ->
+  branches_comparison_sound Σ nbs ->
+  DeepNeutralContextComparisonAt Σ nc ->
+  DeepNeutralContextComparisonAt Σ
+    (nfCase ind npar rel pso (normal_instance ui)
+       nparams nctx nret nbs nc nfNil).
+Proof.
+  intros hd hrel hparS hctxS hretS hbrsS hscrutS.
+  intros Γ Δ t w A B s s' m hm ht hw e.
+  exact (fst (deep_neutral_case_context_comparison_types wfΣ ind npar rel pso ui nparams nctx nret nbs nc md id hd hrel hparS hctxS hretS hbrsS hscrutS
+    Γ Δ t w A B s s' m hm ht hw e)).
 Qed.
 
 (** A neutral case on an inductive without constructors.  The argument is the
     one above with two substitutions: there are no branches to compare, and
     the scrutinee is a proof, so its comparison comes from the normal
     predicate and already stands at the inductive it is eliminated at. *)
-Theorem deep_neutral_case_empty_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+Theorem deep_neutral_case_empty_context_comparison_types {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nc md id :
   declared_inductive Σ ind md id ->
@@ -5576,7 +5670,7 @@ Theorem deep_neutral_case_empty_context_comparison {cf : checker_flags} {gc : Gu
   context_comparison_sound Σ nctx ->
   DeepTypeContextComparisonAt Σ nret ->
   DeepNormalContextComparisonAt Σ nc ->
-  DeepNeutralContextComparisonAt Σ
+  CaseNeutralTypesAt Σ
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nfNil nc nfNil).
 Proof.
@@ -5670,19 +5764,44 @@ Proof.
     All3_nil cret heΞ hwΓΞ
     (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
     (conv_ctx_cumul_ctx cconv)).
-  eexists _, _.
-  refine (hTL _ htL,
+  pose proof (ctypes := case_comparison_assembled_types wfΣ hwΓ hdL hretTL hsideL
+    hbrtL htcL hretTR' hsideR' hbrtR' htcR' esortC esortC' hu hargs cscrut
+    All3_nil cret heΞ hwΓΞ
+    (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
+    (conv_ctx_cumul_ctx cconv)).
+  split; [eexists _, _; refine (hTL _ htL,
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
      fun U hU => conv_retarget_head (wfΣ := wfΣ)
-       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep))).
+       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep)))|].
+  do 9 eexists. exists (psort p).
+  split; [reflexivity|split; [reflexivity|split; [exact hdL|exact ctypes]]].
+Qed.
+
+Theorem deep_neutral_case_empty_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
+    nparams nctx nret nc md id :
+  declared_inductive Σ ind md id ->
+  id.(ind_relevance) = Irrelevant ->
+  args_comparison_sound Σ nparams ->
+  context_comparison_sound Σ nctx ->
+  DeepTypeContextComparisonAt Σ nret ->
+  DeepNormalContextComparisonAt Σ nc ->
+  DeepNeutralContextComparisonAt Σ
+    (nfCase ind npar rel pso (normal_instance ui)
+       nparams nctx nret nfNil nc nfNil).
+Proof.
+  intros hd hrel hparS hctxS hretS hscrutS.
+  intros Γ Δ t w A B s s' m hm ht hw e.
+  exact (fst (deep_neutral_case_empty_context_comparison_types wfΣ ind npar rel pso ui nparams nctx nret nc md id hd hrel hparS hctxS hretS hscrutS
+    Γ Δ t w A B s s' m hm ht hw e)).
 Qed.
 
 (** A neutral case carrying its two test forms.  The relevant case with two
     substitutions: the declarations come from each side's data, and the
     scrutinee is at an irrelevant type, so its comparison is the normal one.
     The tests are asked nothing; the congruence does not read them. *)
-Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+Theorem deep_neutral_case_irrel_context_comparison_types {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nbs nc nl nr :
   args_comparison_sound Σ nparams ->
@@ -5690,7 +5809,7 @@ Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags} {gc : Gu
   DeepTypeContextComparisonAt Σ nret ->
   branches_comparison_sound Σ nbs ->
   DeepNormalContextComparisonAt Σ nc ->
-  DeepNeutralContextComparisonAt Σ
+  CaseNeutralTypesAt Σ
     (nfCase ind npar rel pso (normal_instance ui)
        nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil))).
 Proof.
@@ -5817,12 +5936,36 @@ Proof.
     cbrs cret heΞ hwΓΞ
     (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
     (conv_ctx_cumul_ctx cconv)).
-  eexists _, _.
-  refine (hTL _ (ic_case_typing dL),
+  pose proof (ctypes := case_comparison_assembled_types wfΣ hwΓ hdL hretTL hsideL
+    hbrtL htcL hretTR' hsideR' hbrtR' htcR' esortC esortC' hu hargs cscrut
+    cbrs cret heΞ hwΓΞ
+    (conv_ctx_cumul_ctx (conv_ctx_sym hwLp hwΓΞ cconv))
+    (conv_ctx_cumul_ctx cconv)).
+  split; [eexists _, _; refine (hTL _ (ic_case_typing dL),
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
     (fun U hU => cumul_Refl typing Σ _ Conv _ _ hU,
      fun U hU => conv_retarget_head (wfΣ := wfΣ)
-       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep))).
+       (head_Case _ _ _ _ _ _ _ _ _ hdL eq_refl) hU cstep)))|].
+  do 9 eexists. exists (psort p).
+  split; [reflexivity|split; [reflexivity|split; [exact hdL|exact ctypes]]].
+Qed.
+
+Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
+    nparams nctx nret nbs nc nl nr :
+  args_comparison_sound Σ nparams ->
+  context_comparison_sound Σ nctx ->
+  DeepTypeContextComparisonAt Σ nret ->
+  branches_comparison_sound Σ nbs ->
+  DeepNormalContextComparisonAt Σ nc ->
+  DeepNeutralContextComparisonAt Σ
+    (nfCase ind npar rel pso (normal_instance ui)
+       nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil))).
+Proof.
+  intros hparS hctxS hretS hbrsS hscrutS.
+  intros Γ Δ t w A B s s' m hm ht hw e.
+  exact (fst (deep_neutral_case_irrel_context_comparison_types wfΣ ind npar rel pso ui nparams nctx nret nbs nc nl nr hparS hctxS hretS hbrsS hscrutS
+    Γ Δ t w A B s s' m hm ht hw e)).
 Qed.
 
 (** A block's own context is well formed as soon as one of its definitions

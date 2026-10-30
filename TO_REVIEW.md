@@ -45,6 +45,14 @@ instances stay exact and pointwise, as already ruled):
   `sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB'` (codomain at `pb`, upper sort).
   `dtca_Sort` already uses `compare_sort pb`; `dtca_Ind` and `dtca_ne` stay
   at `Conv`.
+  Correction (approved): the code had kept `compare_sort Conv sB sB'`, which
+  made `Property1` false once `cumul_Prod` compared codomain sorts at `pb`.
+  Counterexample: with `t0 = Sort.type0`, `t1 = Sort.super t0`, the whnf
+  products `tProd na sA t1 A (tSort t0)` and
+  `tProd na sA (Sort.super t1) A (tSort t1)` are related by `cumul_Prod` at
+  `Cumul` (codomains by `cumul_Sort Cumul t0 t1`), and `Property1` would give
+  `compare_sort Conv t1 (Sort.super t1)`. `dtca_Prod` now takes
+  `compare_sort pb sB sB'`, as stated here and as in `cumul_Prod`.
 - `DeepNormalizationIn` (class in `PCUICNormalCertificate.v`) is FALSE as
   stated: `fun x : nat => x` is typed at `nat -> nat : Type@{u}`, and every
   type certificate at a product pins the sort (`dn_type_prod`:
@@ -2136,3 +2144,26 @@ s1`, and the projection and case scrutinees are certified at the sort the
 ∑ provides (the stored inductive is retyped there through
 `cert_scrutinee_sort`). The renaming of certificates
 (PCUICNormalCertificateRename.v) is adapted; it never used the bounds.
+
+## Reduction-congruence completeness corpus dropped
+
+PCUICNormalCongruenceComplete.v and PCUICNormalFixCongruenceComplete.v are
+deleted, together with the three theorems of PCUICNormalComparisonEquivalence.v
+built on them (`certified_neutral_reduction_congruence_comparison`,
+`normal_derivation_neutral_reduction_congruence_comparison_iff`,
+`normal_derivation_cofix_reduction_congruence_comparison_iff`). Nothing else in
+the tree used them. Since application nodes and spine entries record the
+head's principal product (`nfApp`, `nfArg r0 sA0 sB0 nA0 nB0 narg`) instead of
+the stored annotation, these statements no longer hold or no longer follow
+locally. Counterexample to `spine_reduction_congruence_comparison`: in
+Γ = [h : tProd x Set Set Nat Nat ; g : tProd x Set Type0 Nat Nat], the
+one-entry spine at annotation (dom Nat at Set, cod Nat at Type0) certifies
+both heads (Set ≤ Type0 and Type0 ≤ Type0 meet `compare_sort Cumul sB'
+aa_scod`), the entries agree by reflexivity, yet the recorded codomain sorts
+are Set and Type0, so the forms differ. For heads of equal type the first
+entry is fine, but the next incoming types are `B'{0 := a}` and `B'{0 := b}`
+with `a`, `b` only weak-head joinable, which need not be weak-head joinable
+themselves (take `B' = f (tRel 0)` with `f` neutral); the `nrc_app` case of the
+neutral congruence has the same problem. Bringing the corpus back needs a
+substitution-congruence theorem for deep normal forms: the forms of `C{a}`
+and `C{b}` agree when `a` and `b` are joinable.

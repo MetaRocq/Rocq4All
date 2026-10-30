@@ -48,7 +48,7 @@ Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
 Lemma deep_type_alpha_unique {Γ Δ A n m s s'} :
   eq_context_upto_names Γ Δ ->
   deep_type Σ Γ A n s -> deep_type Σ Δ A m s' ->
-  normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true.
+  normal_form_eqb Σ n m = true × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros alpha left right.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
@@ -60,7 +60,7 @@ Lemma deep_normal_alpha_unique {Γ Δ t n m A nA mA s s'} :
   eq_context_upto_names Γ Δ ->
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Δ t m A mA s' ->
   normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
-    × normal_sort_eqb Σ s s' = true.
+    × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros alpha left right.
   pose proof (typing_wf_local (deep_normal_soundness Σ (wfΣ := wfΣ) _ _ _ _ _ _ right)) as wfΔ.

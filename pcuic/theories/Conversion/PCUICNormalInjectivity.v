@@ -51,7 +51,7 @@ Inductive deep_type_ctor_agree {cf : checker_flags} {gc : GuardChecker} (Σ : gl
 | dtca_Prod na na' sA sA' sB sB' A A' B B' :
     eq_binder_annot na na' ->
     compare_sort Σ Conv sA sA' -> wf_sort Σ sA' ->
-    compare_sort Σ Conv sB sB' -> wf_sort Σ sB' ->
+    compare_sort Σ pb sB sB' -> wf_sort Σ sB' ->
     sconv Σ Γ A A' sA ->
     sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB ->
     deep_type_ctor_agree Σ Γ pb
@@ -539,7 +539,7 @@ Lemma deep_product_agreement {cf : checker_flags} {gc : GuardChecker}
     (tProd na sA sB A B) (tProd na' sA' sB' A' B') ->
   eq_binder_annot na na' ×
     compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
-    compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
+    compare_sort Σ pb sB sB' × wf_sort Σ sB' ×
     sconv Σ Γ A A' sA ×
     sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.
@@ -554,7 +554,7 @@ Lemma deep_product_agreement_left {cf : checker_flags} {gc : GuardChecker}
   ∑ na' sA' sB' A' B',
     (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
       compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
-      compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
+      compare_sort Σ pb sB sB' × wf_sort Σ sB' ×
       sconv Σ Γ A A' sA ×
       sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.
@@ -604,7 +604,7 @@ Lemma property1_product_left Γ pb na sA sB A B Y r r' S :
   ∑ na' sA' sB' A' B',
     (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
       compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
-      compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
+      compare_sort Σ pb sB sB' × wf_sort Σ sB' ×
       sconv Σ Γ A A' sA ×
       sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.

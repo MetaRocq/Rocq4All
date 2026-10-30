@@ -47,7 +47,7 @@ Qed.
 Theorem deep_type_joinable_comparison {Γ A B n m s s'} :
   whred_joinable (Σ := Σ) Γ A B ->
   deep_type Σ Γ A n s -> deep_type Σ Γ B m s' ->
-  normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true.
+  normal_form_eqb Σ n m = true × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros joined left right.
   destruct (deep_type_reduction_certificate Σ _ _ _ _ left)
@@ -66,16 +66,14 @@ Theorem deep_normal_joinable_comparison {Γ t u A B n m nA mA s s'} :
   whred_joinable (Σ := Σ) Γ A B ->
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m B mA s' ->
   normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
-    × normal_sort_eqb Σ s s' = true.
+    × Sort.is_sprop s = Sort.is_sprop s'.
 Proof.
   intros terms types left right.
   pose proof (deep_type_joinable_comparison types
     (deep_normal_boundary Σ _ _ _ _ _ _ left)
     (deep_normal_boundary Σ _ _ _ _ _ _ right)) as annotations.
   split; [|exact annotations].
-  pose proof (normal_sort_eqb_spec Σ s s') as sortSpec.
-  pose proof (compare_sort_is_prop Conv s s'
-    (proj1 sortSpec annotations.2)) as proofSort.
+  pose proof annotations.2 as proofSort.
   destruct (Sort.is_sprop s) eqn:proof.
   - rw (deep_normal_prop_form left proof)
       (deep_normal_prop_form right (eq_sym proofSort)).

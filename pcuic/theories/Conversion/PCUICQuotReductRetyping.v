@@ -120,14 +120,14 @@ Proof.
     - eapply typing_sort_move; [exact wsA'|exact wsA|exact csA|exact wfΓ|exact hA'ty]. }
   pose proof (context_conversion_typing cc wfn hB'ty) as hB'n.
   pose proof (context_conversion_cumulSpec0 cc wfn hB) as hBn'.
-  pose proof (cumul_sort_move (typing_wf_sort wfΣ hB'n) wsB csB wfn hBn') as hBc.
+  pose proof (cumul_sort_up wfΣ wsB csB hBn') as hBc.
   assert (ha' : Σ ;;; Γ |- a : A').
   { eapply type_Cumul; [exact ha|exact hA'ty|]. apply cumul_of_conv. apply cumul_Sym. exact hA. }
   split.
   - exact ha'.
   - eapply type_App; [exact (annotated_prod_decl hP')|exact (inversion_Prod_codom hP')|exact hf'|exact ha'].
   - eapply (app_node_representative (wfΣ := wfΣ)); [exact ena|exact csA
-      |exact (compare_sort_subrel _ _ _ _ csB)|exact hA|exact hB'n|exact hBc|exact hP'|exact hf'|exact Hf].
+      |exact csB|exact hA|exact hB'n|exact hBc|exact hP'|exact hf'|exact Hf].
 Qed.
 
 (** Substitutions accumulate while a spine is walked. *)

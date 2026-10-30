@@ -11,7 +11,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICClosedTyp PCUICContextConversionTyp
   PCUICAnnotatedTypingUnique PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
-  PCUICNormalInjectivity PCUICNormalSound PCUICNormalFormEquality.
+  PCUICNormalInjectivity PCUICNormalSound PCUICNormalFormEquality
+  PCUICNormalCumulativity.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
@@ -84,23 +85,25 @@ Qed.
 
 (** Read the declarative conversion at the weak-head representatives carried
     by the certificates, including certificates in different contexts. *)
-Lemma deep_type_reduct_conversion {Γ Δ A A0 B B0 S S' R} :
+Lemma deep_type_reduct_conversion {Γ Δ pb A A0 B B0 S S' R} :
   normal_ctx_bridge Σ Γ Δ ->
   deep_red_type Σ Γ A A0 S -> deep_red_type Σ Δ B B0 S' ->
-  cumulSpec0 typing Σ Γ Conv A B (tSort R) ->
-  cumulSpec0 typing Σ Γ Conv A0 B0 (tSort S).
+  cumulSpec0 typing Σ Γ pb A B (tSort R) ->
+  cumulSpec0 typing Σ Γ pb A0 B0 (tSort R).
 Proof.
   intros bridge left right converted.
-  destruct (normal_derivation_atom_sound wfΣ _ left) as [sorted cLeft].
-  destruct (normal_derivation_atom_sound wfΣ _ right) as [_ cRight].
-  pose proof (conversion_retype wfΣ converted sorted) as cAB.
-  pose proof (normal_ctx_bridge_cumul wfΣ bridge cRight) as cRightΓ.
-  pose proof (conversion_retype wfΣ cRightΓ
-    (cumul_typing wfΣ _ _ _ _ _ cAB).2) as cBB0.
+  destruct (normal_derivation_atom_sound wfΣ _ left) as [_ cLeft].
+  destruct (normal_derivation_atom_sound wfΣ _ right) as [sortedB cRight].
+  destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [hA hB].
+  pose proof (normal_ctx_bridge_typing_reverse bridge
+    (typing_wf_local sortedB) hB) as hBΔ.
+  pose proof (normal_ctx_bridge_cumul wfΣ bridge (cRight _ hBΔ)) as cBB0.
   eapply cumul_Trans.
-  - exact (typing_closed_context sorted).
-  - apply cumul_Sym. exact cLeft.
-  - eapply cumul_Trans; [exact (typing_closed_context sorted)|exact cAB|exact cBB0].
+  - exact (typing_closed_context hA).
+  - exact (cumulSpec0_change_pb typing Σ Γ _ _ _
+      (cumul_Sym typing Σ Γ Conv _ _ _ (cLeft _ hA)) pb).
+  - eapply cumul_Trans; [exact (typing_closed_context hA)|exact converted|].
+    exact (cumulSpec0_change_pb typing Σ Γ _ _ _ cBB0 pb).
 Qed.
 
 Lemma deep_type_whnf_sort_source {Γ T s S} :
@@ -191,7 +194,7 @@ Proof.
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
     pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
     pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ Conv A0 B0 S S' S
+    pose proof (hInj Δ Conv A0 B0 S S' R
       (deep_type_whnf_structural_head (stf_sort s) headLeft Δ)
       (deep_type_red_whnf redRight)
       (normal_ctx_bridge_typing_reverse bridge wfΔ
@@ -207,7 +210,7 @@ Proof.
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
     pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
     pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ Conv A0 B0 S S' S
+    pose proof (hInj Δ Conv A0 B0 S S' R
       (deep_type_whnf_structural_head (stf_prod r sa sb nA nB dom cod) headLeft Δ)
       (deep_type_red_whnf redRight)
       (normal_ctx_bridge_typing_reverse bridge wfΔ
@@ -220,7 +223,7 @@ Proof.
     destruct (deep_product_agreement_left agreementΔ)
       as (na' & sa' & sb' & X' & Y' & node' & rest).
     subst B0.
-    pose proof (hInj Γ Conv _ _ S S' S
+    pose proof (hInj Γ Conv _ _ S S' R
       (dn_whnf_prod Σ Γ na sa sb X Y)
       (dn_whnf_prod Σ Γ na' sa' sb' X' Y') sorted
       (normal_ctx_bridge_typing wfΣ bridge
@@ -252,7 +255,7 @@ Proof.
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
     pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
     pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ Conv A0 B0 S S' S
+    pose proof (hInj Δ Conv A0 B0 S S' R
       (deep_type_whnf_structural_head (stf_ind i u) headLeft Δ)
       (deep_type_red_whnf redRight)
       (normal_ctx_bridge_typing_reverse bridge wfΔ
@@ -277,35 +280,142 @@ Proof.
 
 Qed.
 
-Corollary structural_type_comparison_iff {Γ Δ A B n m S S'} :
+(** The structural comparison is complete for cumulativity as well;
+    domains compare by conversion. *)
+Theorem structural_type_cumul_complete n :
+  structural_type_form n ->
+  forall Γ Δ A B m S S' R,
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
+    cumulSpec0 typing Σ Γ Cumul A B (tSort R) ->
+    normal_form_leqb Σ n m = true.
+Proof.
+  intro shape. induction shape as [s|r sa sb nA nB dom IHdom cod IHcod|i u].
+  - intros Γ Δ A B m S S' R bridge left right converted.
+    destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
+    destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
+    pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
+    pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
+    pose proof (hInj Δ Cumul A0 B0 S S' R
+      (deep_type_whnf_structural_head (stf_sort s) headLeft Δ)
+      (deep_type_red_whnf redRight)
+      (normal_ctx_bridge_typing_reverse bridge wfΔ
+        (normal_derivation_type_sorting Σ _ headLeft))
+      (normal_derivation_type_sorting Σ _ headRight)
+      (normal_ctx_bridge_cumul_reverse bridge wfΔ headConv)) as agreement.
+    pose proof (deep_type_whnf_sort_source headLeft) as ->.
+    destruct (deep_sort_agreement_left agreement) as [s' [node sorts]].
+    subst B0. pose proof (deep_type_whnf_sort_form headRight) as ->.
+    cbn [normal_form_leqb]. apply normal_sort_leqb_spec. exact sorts.
+  - intros Γ Δ A B m S S' R bridge left right converted.
+    destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
+    destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
+    pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
+    pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
+    pose proof (hInj Δ Cumul A0 B0 S S' R
+      (deep_type_whnf_structural_head (stf_prod r sa sb nA nB dom cod) headLeft Δ)
+      (deep_type_red_whnf redRight)
+      (normal_ctx_bridge_typing_reverse bridge wfΔ
+        (normal_derivation_type_sorting Σ _ headLeft))
+      (normal_derivation_type_sorting Σ _ headRight)
+      (normal_ctx_bridge_cumul_reverse bridge wfΔ headConv)) as agreementΔ.
+    destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ headLeft)
+      as (na & X & Y & node & rel & sorted & sortEq & domain & codomain).
+    subst A0.
+    destruct (deep_product_agreement_left agreementΔ)
+      as (na' & sa' & sb' & X' & Y' & node' & rest).
+    subst B0.
+    pose proof (hInj Γ Cumul _ _ S S' R
+      (dn_whnf_prod Σ Γ na sa sb X Y)
+      (dn_whnf_prod Σ Γ na' sa' sb' X' Y') sorted
+      (normal_ctx_bridge_typing wfΣ bridge
+        (normal_derivation_type_sorting Σ _ headRight)) headConv) as agreement.
+    destruct (deep_type_whnf_product_parts headRight)
+      as (mA & mB & shape' & domain' & codomain').
+    subst m.
+    destruct (deep_product_agreement agreement)
+      as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
+    assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
+    { apply normal_sort_eqb_spec. exact domainSort. }
+    assert (leqCodomainSort : normal_sort_leqb Σ sb sb' = true).
+    { apply normal_sort_leqb_spec. exact codomainSort. }
+    assert (equalBinder : (r == na'.(binder_relevance)) = true).
+    { rewrite <- rel. unfold eq_binder_annot in binders.
+      now rw binders eqb_refl. }
+    pose proof (structural_type_comparison_complete _ dom Γ Δ X X' mA sa sa' sa bridge
+      domain domain' (sconv_conv domains)) as domainEqual.
+    pose proof (normal_ctx_bridge_vass wfΣ bridge
+      (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain))
+      (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain'))
+      binders (sconv_conv domains) equalDomainSort) as codomainBridge.
+    pose proof (IHcod _ _ Y Y' mB sb sb' sb codomainBridge
+      codomain codomain' (sconv_conv codomains)) as codomainEqual.
+    cbn [normal_form_leqb].
+    now rw equalBinder equalDomainSort leqCodomainSort domainEqual codomainEqual.
+  - intros Γ Δ A B m S S' R bridge left right converted.
+    destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
+    destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
+    pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
+    pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
+    pose proof (hInj Δ Cumul A0 B0 S S' R
+      (deep_type_whnf_structural_head (stf_ind i u) headLeft Δ)
+      (deep_type_red_whnf redRight)
+      (normal_ctx_bridge_typing_reverse bridge wfΔ
+        (normal_derivation_type_sorting Σ _ headLeft))
+      (normal_derivation_type_sorting Σ _ headRight)
+      (normal_ctx_bridge_cumul_reverse bridge wfΔ headConv)) as agreement.
+    destruct (deep_type_whnf_ind_inv _ _ _ _ _ _ headLeft)
+      as (u0 & args & md & id & node & instance & rest).
+    pose proof (normal_instance_injective _ _ (eq_sym instance)) as sameInstance.
+    subst u0 A0.
+    destruct rest as [declared [sorted [sortEq arguments]]].
+    pose proof (certified_args_nil_source _ arguments eq_refl) as ->.
+    destruct (deep_ind_agreement_left agreement)
+      as (u' & args' & md' & id' & node' & declared' & inst & inst' & instances & arguments').
+    pose proof (cumul_ctx_inst_nil_inv arguments' eq_refl) as ->.
+    subst B0.
+    destruct (deep_type_whnf_ind_parts headRight)
+      as (nargs & md0 & id0 & shape' & argumentForms).
+    subst m. pose proof (deep_args_nil_form Σ _ _ _ argumentForms) as ->.
+    apply normal_form_eqb_leqb. cbn [normal_form_eqb]. rw eqb_refl /= andb_true_r.
+    apply normal_instance_eqb_spec. exact instances.
+
+Qed.
+
+(** With the right type sorted at the left type's sort, the structural
+    comparison decides conversion at that sort.  Soundness concludes at every
+    common type of the two sides (option (A)). *)
+Corollary structural_type_comparison_iff (hNarrow : ConversionNarrowing Σ)
+    {Γ Δ A B n m S S'} :
   structural_type_form n -> normal_ctx_bridge Σ Γ Δ ->
-  deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
+  deep_type Σ Γ A n S -> deep_type Σ Δ B m S' -> typing Σ Γ B (tSort S) ->
   (normal_form_eqb Σ n m = true <~>
     cumulSpec0 typing Σ Γ Conv A B (tSort S)).
 Proof.
-  intros shape bridge left right. split.
+  intros shape bridge left right sortedB. split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ _ left
-      Γ Δ A B m S S' bridge left right equal).
+    exact ((normal_derivation_comparison_sound wfΣ hNarrow _ left).1
+      Γ Δ A B m S S' bridge left right equal _
+      (deep_type_has_type Σ _ _ _ _ left) sortedB).
   - intro converted.
     exact (structural_type_comparison_complete _ shape _ _ _ _ _ _ _ _
       bridge left right converted).
 Qed.
 
-Corollary structural_type_chain_comparison {Γ A B n m S S'} :
+(** Along a chain of cumulativity steps a structural form is below the
+    target's form. *)
+Corollary structural_type_chain_comparison (hSorts : SortClassAgreement Σ)
+    {Γ A B n m S S'} :
   structural_type_form n -> Chain Σ Γ A B ->
   deep_type Σ Γ A n S -> deep_type Σ Γ B m S' ->
-  normal_form_eqb Σ n m = true.
+  normal_form_leqb Σ n m = true.
 Proof.
   intros shape chain left right.
-  eapply structural_type_comparison_complete.
-  - exact shape.
-  - exact (normal_ctx_bridge_refl
-      (typing_wf_local (deep_type_has_type Σ _ _ _ _ left))).
-  - exact left.
-  - exact right.
-  - exact (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-      wfΣ chain (deep_type_has_type Σ _ _ _ _ left)).
+  destruct (chain_collapse wfΣ hSorts chain (deep_type_has_type Σ _ _ _ _ left))
+    as [R [_ converted]].
+  exact (structural_type_cumul_complete _ shape _ _ _ _ _ _ _ _
+    (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ left)))
+    left right converted).
 Qed.
 
 End StructuralCompleteness.
