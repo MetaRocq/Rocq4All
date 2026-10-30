@@ -97,6 +97,31 @@ existing countable-union lemma factored into
 [`ModelCountable.v`](theories/ModelCountable.v). `ModelW` reuses that lemma.
 No excluded middle, choice, or additional set-theoretic assumption is introduced.
 
+[`ModelNestedSignature.v`](theories/ModelNestedSignature.v) now derives the small
+mutual bound from `ModelW.W_bound_gen`. Its signature describes constructor
+kinds, nonrecursive data, dependent child domains and indices, and the existing
+constructor-value function. The usual smallness, extensionality, and
+within-family injectivity obligations remain explicit; monotonicity and the
+closed bound are proved. `specialized_signature_set_model` constructs both
+families in the requested universe, proves constructor closure, and identifies
+the container family with the original container operator applied to the new
+main **sets**. Only family names are tagged to separate the mutual components;
+constructor values are unchanged. This supports signatures after specialization,
+not a theorem that arbitrary PCUIC positivity certificates supply such signatures.
+
+[`NestedCapturedParameters.v`](theories/NestedCapturedParameters.v) handles the
+extra indices needed for captured nonrecursive arguments. Recursive calls in a
+container keep the capture fixed. The global fixed point over capture/index
+pairs agrees with the original container at each individual capture, including
+after noninjective substitution of captures. This yields nested/mutual
+equivalence for source operators that instantiate containers locally. An `All`
+regression verifies that `All (fun a => R (a, return_type)) args` retains the
+captured `return_type`, rather than mixing instances of the predicate.
+[`ModelNestedCapture.v`](theories/ModelNestedCapture.v) connects those equations
+to the existing PCUIC interpreter's term, context, and universe substitutions.
+These are interpretation equations for captures; they do not yet prove the
+typing of a generated specialized declaration.
+
 To extend PCUIC soundness, the remaining work is to build the specialization
 translation on constructor views, retain captured nonrecursive variables as
 indices, prove its typing/positivity and universe preservation, and relate the
