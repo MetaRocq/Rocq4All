@@ -126,6 +126,25 @@ accessibility premise. The corresponding regression
 module constructs an actual abstracted `Box` declaration and proves that it
 meets the descriptor and supports arbitrarily many repetitions.
 
+`TemplateNestedPositivityApplicationFieldComputability.v` handles a genuine
+higher-order declaration case: a two-parameter container whose field is `F A`.
+It proves that every typed abstraction preserves that field, then uses function
+computability in the extended active-head context to justify its inspection.
+Partial application of this container preserves the function candidate.
+The required candidate is derived for supplied lambdas of the form
+`fun X => Box1 (... BoxN X)`, with any finite sequence of single-field
+containers. Thus application can expose additional nested containers without
+requiring normal-form size to decrease across substitution.
+
+`TemplateNestedPositivityApplicationFieldTermination.v` proves completed
+argument and constructor executions for any finite sequence of these
+higher-order openings, where each supplied lambda can introduce a different
+finite wrapper sequence. Accessibility follows from the declaration descriptors
+and the active recursive head; no function-computability or accessibility premise
+is added to these execution theorems. The raw `ApplyBox` regression proves its
+source descriptor and accessibility for arbitrary repetitions. These results
+still do not establish computability for arbitrary well-typed supplied functions.
+
 These are components of a computability proof, not a completed interpretation
 of PCUIC typing. In particular, type interpretation, its compatibility with
 conversion and context extension, and the remaining computation and
