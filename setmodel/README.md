@@ -122,11 +122,32 @@ to the existing PCUIC interpreter's term, context, and universe substitutions.
 These are interpretation equations for captures; they do not yet prove the
 typing of a generated specialized declaration.
 
-To extend PCUIC soundness, the remaining work is to build the specialization
-translation on constructor views, retain captured nonrecursive variables as
-indices, prove its typing/positivity and universe preservation, and relate the
-translated constructors, cases, and recursive eliminators to the original
-interpretation. The repository's comparison-based positivity criterion is not
+[`NestedMutualSyntax.v`](theories/NestedMutualSyntax.v) compiles explicit field
+and constructor views to PCUIC terms. Original families retain their body
+numbers; specialized copies follow them. A nested application drops its supplied
+container parameters and retains the recorded captures and indices. Validation
+checks the body lookup and arity of recursive field calls, scope, and absence of
+both block names from retained terms. Validated output has ordinary positivity
+and therefore the production comparison-based positivity; constructor fields
+satisfy `plain_tel`. A fresh target name eliminates source-block references.
+Compilation commutes with substitution, including beneath product binders.
+
+[`ModelNestedSyntax.v`](theories/ModelNestedSyntax.v) derives the existing
+`mpos_arg` and `postel` certificates and monotonicity of the compiled field's
+actual PCUIC interpretation. [`NestedMutualSyntaxTests.v`](theories/NestedMutualSyntaxTests.v)
+checks mutual rose/list constructor types and a captured `All` constructor,
+including the shifted return-type index after several binders. The latter also
+satisfies `rec_args_ok`; a recursive type cannot be retained as a capture.
+The fixtures check output positivity and substitution, not environment typing.
+
+To extend PCUIC soundness, the remaining work is to derive these views from
+source declarations, construct the specialized arities and block metadata,
+prove typing and universe preservation (including nonrecursive capture **types**),
+and relate translated constructors, cases, and recursive eliminators to the
+original interpretation. The current view validation checks retained **terms**;
+it does not establish well-formedness of index types, source uniformity, or a
+correspondence between each copy and its container declaration. The repository's
+comparison-based positivity criterion is not
 assumed equivalent to the paper's structural criterion: a bridge is still
 required, particularly for reduction-mediated and higher-order nesting.
 `SupportedSpec.plain_decl`, `only_supported`, and the consistency theorem keep
