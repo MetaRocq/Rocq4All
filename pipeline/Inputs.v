@@ -211,6 +211,14 @@ Definition env_named_block : Ast.Env.global_env :=
               Ast.Env.ind_universes := m.(Ast.Env.ind_universes);
               Ast.Env.ind_variance := m.(Ast.Env.ind_variance) |}
        | d => d end)) Σ.(Ast.Env.declarations) |}.
+(** A constructor type whose check needs a delta step while its block is
+    pending (the staged environment of constructor checking): the argument
+    of [staged_delta_c] has type [StagedIdx], the index of [StagedDelta] is a
+    [nat] (urp-u8staged: a staged conversion that the value engines answer
+    beyond the syntactic shortcut). *)
+Definition StagedIdx : Set := nat.
+Inductive StagedDelta : nat -> Set := staged_delta_c : forall n : StagedIdx, StagedDelta n.
+MetaRocq Quote Recursively Definition quoted_staged_delta := StagedDelta.
 
 (** A synthetic environment over [nat] and [Nat.add], for timing: [c n]
     adds its argument to the results of up to [width] earlier constants,
@@ -278,6 +286,7 @@ Definition test_environments : list (string * string * string * Ast.Env.global_e
    ("unplain_type", sprop, ACCEPT, quoted_unplain_type.1);
    ("cast_type", sprop, ACCEPT, env_cast_type);
    ("named_block", sprop, ACCEPT, env_named_block);
+   ("staged_delta", sprop, ACCEPT, quoted_staged_delta.1);
    ("synthetic_500", sprop, ACCEPT, synthetic_env 8 500);
    ("synthetic_2000", sprop, ACCEPT, synthetic_env 8 2000);
    (* A mutual block *)
@@ -302,12 +311,18 @@ Definition export_tests : list (string * string * string * string) :=
 
 Set Extraction Output Directory "extracted".
 (* [Driver.streamed_main] (proved equal to [TemplateNestedExportPipeline.run_unified_main]),
-   with [Driver.executable_template_guard],
-   [reprint], [detect_dialect], [Driver.bisect], [Driver.explain],
+   [Driver.streamed_main_lazy] and [Driver.streamed_main_eager] (--engine=lazy|eager,
+   proved equal to [Driver.unified_main_lazy] / [_eager]), with
+   [Driver.executable_template_guard], [reprint], [detect_dialect],
+   [Driver.bisect] and [Driver.explain] (at the engine of the run:
+   [old_engine], [Driver.engine_lazy], [Driver.engine_eager]),
    [Driver.back_of], [Driver.plain_report] and [Driver.lean_report], are the
    executable's entry points, [export_tests] the test generator's. The
-   original main is retained solely for the differential regression
+   original mains are retained solely for the differential regression
    executable. *)
-Separate Extraction streamed_main TemplateNestedExportPipeline.run_unified_main executable_template_guard
+Separate Extraction streamed_main streamed_main_lazy streamed_main_eager
+  TemplateNestedExportPipeline.run_unified_main unified_main_lazy unified_main_eager
+  TemplateDirectConversionModel.old_engine engine_lazy engine_eager
+  executable_template_guard
   ImportUnified.reprint ImportUnified.detect_dialect
   bisect explain back_of plain_report lean_report export_tests.

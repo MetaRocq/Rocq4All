@@ -3,7 +3,7 @@
 # primitive integers, floats and strings).
 #
 #   make            extract Driver.v and build checker.exe and export_tests.exe
-#                   (needs safechecker and export built: `make safechecker` above)
+#                   (needs safechecker, export and lazy built: `make pipeline` above)
 #   make test       write the quoted test environments to tests/*.ndjson with the
 #                   extracted printer, run the checker on them with the flags
 #                   and against the verdicts of tests/manifest, check that the
@@ -11,9 +11,11 @@
 #                   fixtures and crafted exports (fixtures/lean), --reprint,
 #                   --bisect, --explain, --back and the usage errors
 #                   (run_tests.sh), compact-runtime tests and the original/
-#                   fused reader differential tests (test_streaming.py)
-#   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--bisect] [--explain] [--back FILE]
-#                 [--reprint] INPUT [OUTPUT]
+#                   fused reader differential tests (test_streaming.py);
+#                   R4A_ENGINE=old|lazy|eager make test runs every check with
+#                   --engine=old|lazy|eager (empty: the default)
+#   ./checker.exe [--sprop | --prop] [--rocq | --lean] [--engine=old|lazy|eager]
+#                 [--bisect] [--explain] [--back FILE] [--reprint] INPUT [OUTPUT]
 #                   check INPUT, a file of the rocq4all dialect of the
 #                   lean4export NDJSON format (../export/FORMAT.md) or a Lean
 #                   export (detected from the meta line), with
@@ -24,10 +26,11 @@
 -include ../Makefile.conf
 
 ifeq '$(METAROCQ_CONFIG)' 'local'
-  RFLAGS := -R ../utils/theories MetaRocq.Utils -R ../common/theories MetaRocq.Common \
+  RFLAGS := -R ../vendor/partial/theories Partial -R ../utils/theories MetaRocq.Utils -R ../common/theories MetaRocq.Common \
     -R ../pcuic/theories MetaRocq.PCUIC -R ../template-rocq/theories MetaRocq.Template \
     -R ../template-pcuic/theories MetaRocq.TemplatePCUIC \
-    -R ../safechecker/theories MetaRocq.SafeChecker -R ../export/theories MetaRocq.Export
+    -R ../safechecker/theories MetaRocq.SafeChecker -R ../export/theories MetaRocq.Export \
+    -R ../lazy/theories MetaRocq.Lazy -R ../lazy/il2 IL2 -R ../lazy/legacy MetaRocq.LazyLegacy
   OCAMLPATH := $(shell pwd)/../template-rocq/:$(OCAMLPATH)
   export OCAMLPATH
 endif
@@ -39,7 +42,8 @@ all: checker.exe export_tests.exe
 
 # The compiled libraries the extraction reads: when one of them is rebuilt,
 # Driver.v and Inputs.v are recompiled and the programs re-extracted.
-DEPS_VO := $(wildcard ../export/theories/*.vo ../safechecker/theories/*.vo)
+DEPS_VO := $(wildcard ../export/theories/*.vo ../safechecker/theories/*.vo \
+  ../lazy/theories/*.vo ../lazy/il2/*.vo ../lazy/legacy/*.vo)
 
 # Inputs.v runs the extraction of both programs into extracted/.
 extracted/.stamp: Driver.v Inputs.v Makefile ../Makefile.conf $(DEPS_VO)
@@ -71,7 +75,7 @@ runtime_tests.exe: _build/.stamp runtime_tests.ml
 	ocamlfind ocamlopt -I _build -package $(PKGS) -linkpkg _build/pipeline.cmxa runtime_tests.ml -o $@
 
 legacy_checker.exe: _build/.stamp main.ml
-	sed 's/Driver.streamed_main/TemplateNestedExportPipeline.run_unified_main/g' main.ml > _build/main_legacy.ml
+	sed -e 's/Driver\.streamed_main_lazy/Driver.unified_main_lazy/g' -e 's/Driver\.streamed_main_eager/Driver.unified_main_eager/g' -e 's/Driver\.streamed_main\b/TemplateNestedExportPipeline.run_unified_main/g' main.ml > _build/main_legacy.ml
 	cd _build && ocamlfind ocamlopt -package $(PKGS) -linkpkg pipeline.cmxa main_legacy.ml -o ../$@
 
 test: all runtime_tests.exe legacy_checker.exe

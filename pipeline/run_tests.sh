@@ -53,8 +53,51 @@
 # failure.  Time and peak memory come from /usr/bin/time when available.
 # The stack is raised: the translation of a Lean export recurses deeply
 # (natVal 100000 needs more than the default 8 MB).
+# R4A_ENGINE=old|lazy|eager runs every check with --engine=old|lazy|eager
+# (empty: no flag, the default engine, old).
 ulimit -s unlimited 2>/dev/null || true
 cd "$(dirname "$0")" || exit 3
+case "${R4A_ENGINE:-}" in
+  ''|old|lazy|eager) ;;
+  *) echo "R4A_ENGINE must be old, lazy or eager (or empty)"; exit 3 ;;
+esac
+ENGINE_FLAG=${R4A_ENGINE:+--engine=$R4A_ENGINE}
+echo "engine: ${R4A_ENGINE:-default (old)}"
+# Linkage of --engine=lazy|eager (Driver.v, ENGINE PLUG): the extracted
+# [Driver.lazy_engine]/[eager_engine] must be the fuel-free value engines'
+# [ValueEngines.lazy_engine]/[eager_engine] (Driver.ml opens ValueEngines,
+# so the body reads [lazy_engine]; no other extracted module defines it),
+# and that one must run the fuel-free entries [lazy_entries] /
+# [eager_entries] (WP-LIM-9/10: [ValueTreeEntries.value_entries]: the
+# comparison [value_compare_p_lazy|eager], the type agreement and the
+# weak-head request), also as its staged entries (urp-u8staged:
+# [staged_view_entries], not the staged split step).  No [quot_declining]
+# (WP-Q Q4: the engines take the quotient steps themselves).  Anything else
+# (e.g. the WP-U4 placeholder [old_engine]) is a failure.
+linkage() { # linkage lazy|eager
+  body=$(sed -n "/^let $1_engine /,/^\$/p" extracted/Driver.ml | tr -s ' \n' ' ')
+  defs=$(grep -l "^let $1_engine " extracted/*.ml | tr '\n' ' ')
+  veng=$(sed -n "/^let $1_engine /,/^\$/p" extracted/ValueEngines.ml | tr -s ' \n' ' ')
+  case "$body" in
+    "let $1_engine = $1_engine "|"let $1_engine = ValueEngines.$1_engine ") ;;
+    *) echo "linkage: Driver.$1_engine is not ValueEngines.$1_engine: $body"; exit 3 ;;
+  esac
+  grep -q "^open ValueEngines$" extracted/Driver.ml || { echo "linkage: Driver.ml does not open ValueEngines"; exit 3; }
+  [ "$defs" = "extracted/Driver.ml extracted/ValueEngines.ml " ] || { echo "linkage: $1_engine defined in: $defs"; exit 3; }
+  case "$veng" in
+    *quot_declining*) echo "linkage: ValueEngines.$1_engine still declines on quotients: $veng"; exit 3 ;;
+    *"entries_conversion_engine $1_entries (staged_view_entries $1_entries)"*)
+      echo "linkage: $1_engine = ValueEngines.$1_engine = $veng" ;;
+    *) echo "linkage: ValueEngines.$1_engine is not $1_entries with staged_view_entries: $veng"; exit 3 ;;
+  esac
+  ents=$(sed -n "/^let value_entries /,/^\$/p" extracted/ValueTreeEntries.ml | tr -s ' \n' ' ')
+  case "$ents" in
+    *"en_compare = (value_compare_pw delta kernel_oracle)"*"en_types = (value_types_pw delta kernel_oracle)"*"en_head = (value_head_pw delta kernel_oracle)"*) ;;
+    *) echo "linkage: ValueTreeEntries.value_entries is not the three fuel-free entries: $ents"; exit 3 ;;
+  esac
+  grep -q "^let $1_entries =$" extracted/ValueTreeEntries.ml || { echo "linkage: no ValueTreeEntries.$1_entries"; exit 3; }
+}
+case "${R4A_ENGINE:-}" in lazy|eager) linkage "$R4A_ENGINE" ;; esac
 rm -rf tests && mkdir -p tests/out
 ./export_tests.exe tests > /dev/null || exit 3
 if [ -x /usr/bin/time ]; then TIME="/usr/bin/time -f %es,%MKB -o tests/out/time"; else TIME=; fi
@@ -69,7 +112,7 @@ flags_of() { for w in $1; do printf ' --%s' "$w"; done; }
 run() { # run NAME FLAGS INPUT OUTPUT: prints the verdict, time and memory
   rm -f tests/out/time "$4"
   # shellcheck disable=SC2046
-  verdict=$($TIME timeout "$LIMIT" ./checker.exe $(flags_of "$2") "$3" "$4" \
+  verdict=$($TIME timeout "$LIMIT" ./checker.exe $ENGINE_FLAG $(flags_of "$2") "$3" "$4" \
     < /dev/null 2> tests/out/stderr)
   code=$?
   if [ "$code" -eq 124 ]; then verdict=TIMEOUT
@@ -95,7 +138,7 @@ expect() { # expect NAME FLAGS VERDICT INPUT
 }
 
 reprint() { # reprint NAME INPUT OUTPUT: --reprint, exit code 0
-  if timeout "$LIMIT" ./checker.exe --reprint "$2" "$3" > /dev/null 2>&1; then :
+  if timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --reprint "$2" "$3" > /dev/null 2>&1; then :
   else fail "$1: --reprint failed"; fi
 }
 
@@ -119,6 +162,15 @@ head -c $(( $(head -n 5 $add | wc -c) + 10 )) $add > tests/out/cut_mid_line.ndjs
 expect cut_mid_line sprop "PARSE ERROR" tests/out/cut_mid_line.ndjson
 head -c $(( $(wc -c < $add) - 3 )) $add > tests/out/cut_last_line.ndjson
 expect cut_last_line sprop "PARSE ERROR" tests/out/cut_last_line.ndjson
+
+# A staged conversion that fails (urp-u8staged): staged_delta with the
+# argument type of its constructor, StagedIdx (a nat), replaced by nat -> nat,
+# so that the constructor type's index is ill-typed while its block is
+# pending (the value engines answer false there; the old engine rejects too).
+sed 's/^{"const":{"name":28,"us":\[\]},"ie":\(9\|11\)}$/{"forallE":{"binderInfo":"default","body":7,"name":0,"type":7},"ie":\1}/' \
+  tests/staged_delta.ndjson > tests/out/staged_bad.ndjson
+cmp -s tests/staged_delta.ndjson tests/out/staged_bad.ndjson && fail "staged_bad: the edit of staged_delta did not apply"
+expect staged_bad sprop REJECT tests/out/staged_bad.ndjson
 
 # Garbled lines and meta lines.  Without format.dialect the file is
 # detected as a Lean export, and fails the Lean parser (or is DECLINED
@@ -175,7 +227,7 @@ if cmp -s fixtures/lean/Features.ndjson tests/out/Features.reprint; then
 fi
 identical reprint_Features_2 tests/out/Features.reprint
 identical reprint_add $add
-reprint_out=$(timeout "$LIMIT" ./checker.exe --reprint tests/out/no_meta.ndjson 2> /dev/null)
+reprint_out=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --reprint tests/out/no_meta.ndjson 2> /dev/null)
 code=$?
 printf '%-26s reprint    %s (%d)\n' reprint_no_meta "$reprint_out" "$code"
 [ "$code" -eq 2 ] || fail "--reprint of a file that does not parse: exit $code, expected 2"
@@ -184,13 +236,13 @@ printf '%-26s reprint    %s (%d)\n' reprint_no_meta "$reprint_out" "$code"
 while read -r name code verdict; do
   case "$name" in '#'*|'') continue ;; esac
   expect "$name" sprop "$verdict" "fixtures/lean/crafted/$name.ndjson"
-  timeout "$LIMIT" ./checker.exe "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
+  timeout "$LIMIT" ./checker.exe $ENGINE_FLAG "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
   got=$?
   [ "$got" -eq "$code" ] || fail "$name: exit code $got, expected $code"
 done < fixtures/lean/crafted/manifest
 
 # --bisect on a checker rejection: the ill-typed constant of bad_ill_typed.
-timeout "$LIMIT" ./checker.exe --bisect tests/bad_ill_typed.ndjson > /dev/null 2> tests/out/bisect
+timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --bisect tests/bad_ill_typed.ndjson > /dev/null 2> tests/out/bisect
 bisect=$(grep 'First failing declaration' tests/out/bisect)
 printf '%-26s bisect     %s\n' bad_ill_typed "$bisect"
 case "$bisect" in
@@ -203,7 +255,7 @@ esac
 # admissible (unplain_type: a bare inductive in a type; cast_type: a cast
 # as a type), not admissible (named_block: a constructor naming its block).
 report() { # report NAME EXPECTED
-  out=$(timeout "$LIMIT" ./checker.exe "tests/$1.ndjson" 2>&1)
+  out=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG "tests/$1.ndjson" 2>&1)
   code=$?
   printf '%-26s report     %s (%d)\n' "$1" "$(echo "$out" | head -n 1 | cut -c1-40)..." "$code"
   case "$out" in
@@ -228,7 +280,7 @@ report named_block "not plain, not admissible:"
 # QuotNoSound and quot_primitives, the quotient primitives: the round trip is
 # proved; --explain compares the normal forms anyway, which must agree).
 lean_report() { # lean_report NAME INPUT EXPECTED
-  out=$(timeout "$LIMIT" ./checker.exe --explain "$2" 2>&1)
+  out=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --explain "$2" 2>&1)
   code=$?
   printf '%-26s report     %s (%d)\n' "$1" "$(echo "$out" | head -n 1 | cut -c1-40)..." "$code"
   case "$out" in
@@ -260,7 +312,7 @@ lean_report quot_sound_axiom fixtures/lean/crafted/quot_sound_axiom.ndjson "admi
 # fragment, round-trips), and the false negatives, which do not round-trip.
 no_roundtrip="name_clash quot_named_axiom"
 for name in ctor_proj $no_roundtrip; do
-  out=$(timeout "$LIMIT" ./checker.exe "fixtures/lean/crafted/$name.ndjson" 2>&1)
+  out=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG "fixtures/lean/crafted/$name.ndjson" 2>&1)
   code=$?
   printf '%-26s report     %s (%d)\n' "$name" "$(echo "$out" | head -n 1 | cut -c1-40)..." "$code"
   case "$out" in
@@ -272,7 +324,7 @@ done
 # --explain on Lean exports that do not round-trip: name_clash has no normal
 # form; quot_named_axiom declares an axiom Quot.lift, which the read-back
 # takes for the quotient primitive.
-explain=$(timeout "$LIMIT" ./checker.exe --explain fixtures/lean/crafted/name_clash.ndjson 2>&1)
+explain=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --explain fixtures/lean/crafted/name_clash.ndjson 2>&1)
 code=$?
 printf '%-26s explain    %s (%d)\n' name_clash "$(echo $explain | cut -c1-60)..." "$code"
 case "$explain" in
@@ -280,7 +332,7 @@ case "$explain" in
     [ "$code" -eq 0 ] || fail "--explain: exit $code, expected 0" ;;
   *) fail "--explain did not explain name_clash" ;;
 esac
-explain=$(timeout "$LIMIT" ./checker.exe --explain fixtures/lean/crafted/quot_named_axiom.ndjson 2>&1)
+explain=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --explain fixtures/lean/crafted/quot_named_axiom.ndjson 2>&1)
 code=$?
 printf '%-26s explain    %s (%d)\n' quot_named_axiom "$(echo $explain | cut -c1-60)..." "$code"
 case "$explain" in
@@ -294,8 +346,8 @@ esac
 back_fixpoint() { # back_fixpoint NAME INPUT
   b=tests/out/$1.back.ndjson
   rm -f "$b" "$b.2"
-  timeout "$LIMIT" ./checker.exe --back "$b" "$2" > /dev/null 2>&1
-  verdict=$(timeout "$LIMIT" ./checker.exe --back "$b.2" "$b" 2> /dev/null)
+  timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --back "$b" "$2" > /dev/null 2>&1
+  verdict=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --back "$b.2" "$b" 2> /dev/null)
   if [ -f "$b" ] && [ "$verdict" = ACCEPT ] && cmp -s "$b" "$b.2"; then
     printf '%-26s back       ACCEPT, fixpoint\n' "$1"
   else
@@ -314,7 +366,7 @@ done < fixtures/lean/crafted/manifest
 for name in $no_roundtrip; do
   b=tests/out/$name.back.ndjson
   rm -f "$b"
-  timeout "$LIMIT" ./checker.exe --back "$b" "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
+  timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --back "$b" "fixtures/lean/crafted/$name.ndjson" > /dev/null 2>&1
   if [ -f "$b" ]; then
     printf '%-26s back       written\n' "$name"; fail "--back of $name: expected no back-translation"
   else printf '%-26s back       none\n' "$name"; fi
@@ -323,8 +375,8 @@ done
 back_rocq() { # back_rocq NAME INPUT
   b=tests/out/$1.back.ndjson; o=tests/out/$1.checked.ndjson
   rm -f "$b" "$b.2" "$o"
-  verdict=$(timeout "$LIMIT" ./checker.exe --back "$b" "$2" "$o" 2> /dev/null)
-  verdict2=$(timeout "$LIMIT" ./checker.exe --back "$b.2" "$o" 2> /dev/null)
+  verdict=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --back "$b" "$2" "$o" 2> /dev/null)
+  verdict2=$(timeout "$LIMIT" ./checker.exe $ENGINE_FLAG --back "$b.2" "$o" 2> /dev/null)
   if [ "$verdict" = ACCEPT ] && [ "$verdict2" = ACCEPT ] && [ -f "$b" ] && cmp -s "$b" "$b.2"; then
     printf '%-26s back       ACCEPT, same as on the output\n' "$1"
   else
@@ -335,7 +387,7 @@ back_rocq add tests/add.ndjson
 back_rocq eta_heads tests/eta_heads.ndjson
 
 # Out of stack: natVal 100000 at a 1 MB stack is DECLINED, not a crash.
-small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe \
+small=$( (ulimit -s 1024 && timeout "$LIMIT" ./checker.exe $ENGINE_FLAG \
   fixtures/lean/crafted/natVal_100000.ndjson 2> /dev/null); echo " ($?)")
 small=$(echo $small)
 printf '%-26s stack 1MB  %s\n' natVal_100000 "$small"
@@ -346,9 +398,11 @@ esac
 
 # Usage errors.
 for args in "" "--unknown tests/add.ndjson" "--sprop --prop tests/add.ndjson" \
-            "--rocq --lean tests/add.ndjson" "tests/add.ndjson --back" "a b c"; do
+            "--rocq --lean tests/add.ndjson" "tests/add.ndjson --back" "a b c" \
+            "--engine=fast tests/add.ndjson" "--engine tests/add.ndjson" \
+            "--engine=lazy --engine=eager tests/add.ndjson"; do
   # shellcheck disable=SC2086
-  ./checker.exe $args > /dev/null 2>&1
+  ./checker.exe $ENGINE_FLAG $args > /dev/null 2>&1
   code=$?
   printf '%-26s usage      exit %d\n' "\"$args\"" "$code"
   [ "$code" -eq 3 ] || fail "usage error expected (3)"
