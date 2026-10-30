@@ -1,0 +1,269 @@
+# 2026-10-23T16:04:03+02:00 host=zbook reps=7 timeout=60s sides=old fuelold vlazy veager
+# harness ./_build/harness
+# commit b7e16922c 2 dirty
+# gc: Rocq's policy (32 Mword minor heap, space_overhead 120)
+# uptime applications_8:  16:04:03 up 17 days,  4:38,  1 user,  load average: 3,19, 3,96, 4,34
+applications_8	old	true	7	0.003	0.002	0.006	0	0.000	0.000	0.000	0	0	0.0	50.4	true	0.000	0.000	0.000
+applications_8	fuelold	true	7	0.001	0.000	0.003	0	0.000	0.000	0.000	0	0	0.0	50.5	true	0.000	0.000	0.000
+applications_8	vlazy	true	7	0.001	0.001	0.004	0	0.000	0.000	0.000	0	0	0.0	48.7	true	0.000	0.000	0.000
+applications_8	veager	true	7	0.001	0.000	0.002	0	0.000	0.000	0.000	0	0	0.0	50.6	true	0.000	0.000	0.000
+# uptime applications_16:  16:04:04 up 17 days,  4:39,  1 user,  load average: 3,19, 3,96, 4,34
+applications_16	old	true	7	0.002	0.001	0.005	0	0.000	0.000	0.000	0	0	0.0	50.2	true	0.000	0.000	0.000
+applications_16	fuelold	true	7	0.001	0.001	0.004	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+applications_16	vlazy	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	50.2	true	0.000	0.000	0.000
+applications_16	veager	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	48.8	true	0.000	0.000	0.000
+# uptime applications_32:  16:04:05 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+applications_32	old	true	7	0.003	0.001	0.006	0	0.000	0.000	0.000	0	0	0.0	49.4	true	0.000	0.000	0.000
+applications_32	fuelold	true	7	0.002	0.001	0.005	0	0.000	0.000	0.000	0	0	0.0	51.1	true	0.000	0.000	0.000
+applications_32	vlazy	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	49.3	true	0.000	0.000	0.000
+applications_32	veager	true	7	0.001	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	50.4	true	0.000	0.000	0.000
+# uptime applications_64:  16:04:06 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+applications_64	old	true	7	0.002	0.001	0.005	0	0.000	0.000	0.000	0	0	0.0	49.9	true	0.000	0.000	0.000
+applications_64	fuelold	true	7	0.002	0.002	0.008	0	0.000	0.000	0.000	0	0	0.0	48.8	true	0.000	0.000	0.000
+applications_64	vlazy	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	50.8	true	0.000	0.000	0.000
+applications_64	veager	true	7	0.002	0.001	0.002	0	0.000	0.000	0.000	0	0	0.0	50.2	true	0.000	0.000	0.000
+# uptime product_refutation_16:  16:04:06 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+product_refutation_16	old	false	7	0.021	0.021	0.021	0	0.000	0.000	0.000	0	0	0.0	48.6	false	0.000	0.000	0.000
+product_refutation_16	fuelold	false	7	0.019	0.018	0.024	0	0.000	0.000	0.000	0	0	0.0	50.6	false	0.000	0.000	0.000
+product_refutation_16	vlazy	false	7	0.041	0.039	0.045	1	0.026	0.012	0.000	0	0	0.1	48.9	false	0.000	0.000	0.000
+product_refutation_16	veager	false	7	0.045	0.038	0.064	1	0.027	0.013	0.000	0	0	0.1	50.0	false	0.000	0.000	0.000
+# uptime product_refutation_32:  16:04:07 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+product_refutation_32	old	false	7	0.099	0.099	0.100	0	0.000	0.000	0.000	0	0	0.1	48.6	false	0.000	0.000	0.000
+product_refutation_32	fuelold	false	7	0.096	0.092	0.102	0	0.000	0.000	0.000	0	0	0.0	50.5	false	0.000	0.000	0.000
+product_refutation_32	vlazy	false	7	0.054	0.051	0.062	1	0.027	0.017	0.000	0	0	0.1	48.2	false	0.000	0.000	0.000
+product_refutation_32	veager	false	7	0.057	0.050	0.112	1	0.029	0.018	0.000	0	0	0.1	49.8	false	0.000	0.000	0.000
+# uptime product_refutation_64:  16:04:08 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+product_refutation_64	old	false	7	0.656	0.644	0.668	0	0.000	0.000	0.000	0	0	0.1	51.0	false	0.000	0.000	0.000
+product_refutation_64	fuelold	false	7	0.633	0.629	0.651	0	0.000	0.000	0.000	0	0	0.0	48.3	false	0.000	0.000	0.000
+product_refutation_64	vlazy	false	7	0.091	0.089	0.098	1	0.032	0.030	0.000	0	0	0.2	50.4	false	0.000	0.000	0.000
+product_refutation_64	veager	false	7	0.092	0.089	0.097	1	0.033	0.031	0.000	0	0	0.2	48.9	false	0.000	0.000	0.000
+# uptime guarded_fix_8:  16:04:08 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+guarded_fix_8	old	true	7	0.011	0.010	0.016	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+guarded_fix_8	fuelold	true	7	0.008	0.007	0.012	0	0.000	0.000	0.000	0	0	0.0	51.1	true	0.000	0.000	0.000
+guarded_fix_8	vlazy	true	7	0.054	0.049	0.060	1	0.034	0.018	0.000	0	0	0.1	48.8	true	0.000	0.000	0.000
+guarded_fix_8	veager	true	7	0.052	0.050	0.057	1	0.034	0.017	0.000	0	0	0.1	51.1	true	0.000	0.000	0.000
+# uptime guarded_fix_16:  16:04:09 up 17 days,  4:39,  1 user,  load average: 3,09, 3,92, 4,33
+guarded_fix_16	old	true	7	0.015	0.013	0.025	0	0.000	0.000	0.000	0	0	0.0	50.1	true	0.000	0.000	0.000
+guarded_fix_16	fuelold	true	7	0.011	0.010	0.021	0	0.000	0.000	0.000	0	0	0.0	50.5	true	0.000	0.000	0.000
+guarded_fix_16	vlazy	true	7	0.070	0.063	0.104	1	0.047	0.022	0.000	0	0	0.1	49.9	true	0.000	0.000	0.000
+guarded_fix_16	veager	true	7	0.063	0.060	0.075	1	0.042	0.020	0.000	0	0	0.1	49.1	true	0.000	0.000	0.000
+# uptime guarded_fix_32:  16:04:10 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+guarded_fix_32	old	true	7	0.015	0.014	0.023	0	0.000	0.000	0.000	0	0	0.1	49.0	true	0.000	0.000	0.000
+guarded_fix_32	fuelold	true	7	0.009	0.008	0.010	0	0.000	0.000	0.000	0	0	0.0	48.7	true	0.000	0.000	0.000
+guarded_fix_32	vlazy	true	7	0.071	0.067	0.096	1	0.046	0.023	0.000	0	0	0.1	49.1	true	0.000	0.000	0.000
+guarded_fix_32	veager	true	7	0.070	0.068	0.075	1	0.047	0.022	0.000	0	0	0.1	49.8	true	0.000	0.000	0.000
+# uptime cofix_observations_8:  16:04:11 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+cofix_observations_8	old	true	7	0.006	0.004	0.008	0	0.000	0.000	0.000	0	0	0.0	50.6	true	0.000	0.000	0.000
+cofix_observations_8	fuelold	true	7	0.005	0.004	0.006	0	0.000	0.000	0.000	0	0	0.0	48.8	true	0.000	0.000	0.000
+cofix_observations_8	vlazy	true	7	0.055	0.053	0.071	1	0.037	0.016	0.000	0	0	0.1	50.4	true	0.000	0.000	0.000
+cofix_observations_8	veager	true	7	0.055	0.052	0.131	1	0.038	0.016	0.000	0	0	0.1	50.4	true	0.000	0.000	0.000
+# uptime cofix_observations_16:  16:04:11 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+cofix_observations_16	old	true	7	0.009	0.009	0.014	0	0.000	0.000	0.000	0	0	0.0	49.1	true	0.000	0.000	0.000
+cofix_observations_16	fuelold	true	7	0.006	0.005	0.013	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+cofix_observations_16	vlazy	true	7	0.058	0.056	0.063	1	0.038	0.021	0.000	0	0	0.1	48.1	true	0.000	0.000	0.000
+cofix_observations_16	veager	true	7	0.052	0.049	0.056	1	0.032	0.020	0.000	0	0	0.1	50.0	true	0.000	0.000	0.000
+# uptime cofix_observations_32:  16:04:12 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+cofix_observations_32	old	true	7	0.010	0.009	0.012	0	0.000	0.000	0.000	0	0	0.1	49.0	true	0.000	0.000	0.000
+cofix_observations_32	fuelold	true	7	0.007	0.006	0.018	0	0.000	0.000	0.000	0	0	0.0	49.0	true	0.000	0.000	0.000
+cofix_observations_32	vlazy	true	7	0.074	0.069	0.081	1	0.036	0.036	0.000	0	0	0.2	49.1	true	0.000	0.000	0.000
+cofix_observations_32	veager	true	7	0.074	0.068	0.080	1	0.035	0.037	0.000	0	0	0.2	49.2	true	0.000	0.000	0.000
+# uptime beta_8:  16:04:13 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+beta_8	old	true	7	0.006	0.004	0.011	0	0.000	0.000	0.000	0	0	0.0	50.9	true	0.000	0.000	0.000
+beta_8	fuelold	true	7	0.002	0.001	0.006	0	0.000	0.000	0.000	0	0	0.0	50.4	true	0.000	0.000	0.000
+beta_8	vlazy	true	7	0.002	0.002	0.004	0	0.000	0.000	0.000	0	0	0.0	50.5	true	0.000	0.000	0.000
+beta_8	veager	true	7	0.002	0.002	0.003	0	0.000	0.000	0.000	0	0	0.0	48.7	true	0.000	0.000	0.000
+# uptime beta_16:  16:04:14 up 17 days,  4:39,  1 user,  load average: 3,17, 3,92, 4,33
+beta_16	old	true	7	0.008	0.006	0.009	0	0.000	0.000	0.000	0	0	0.0	48.5	true	0.000	0.000	0.000
+beta_16	fuelold	true	7	0.004	0.003	0.010	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+beta_16	vlazy	true	7	0.004	0.003	0.007	0	0.000	0.000	0.000	0	0	0.0	50.7	true	0.000	0.000	0.000
+beta_16	veager	true	7	0.004	0.003	0.005	0	0.000	0.000	0.000	0	0	0.0	49.1	true	0.000	0.000	0.000
+# uptime beta_32:  16:04:14 up 17 days,  4:39,  1 user,  load average: 3,15, 3,91, 4,32
+beta_32	old	true	7	0.015	0.015	0.024	0	0.000	0.000	0.000	0	0	0.1	47.8	true	0.000	0.000	0.000
+beta_32	fuelold	true	7	0.011	0.010	0.015	0	0.000	0.000	0.000	0	0	0.0	50.1	true	0.000	0.000	0.000
+beta_32	vlazy	true	7	0.010	0.010	0.013	0	0.000	0.000	0.000	0	0	0.0	49.1	true	0.000	0.000	0.000
+beta_32	veager	true	7	0.009	0.009	0.010	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+# uptime beta_64:  16:04:15 up 17 days,  4:39,  1 user,  load average: 3,15, 3,91, 4,32
+beta_64	old	true	7	0.052	0.050	0.062	0	0.000	0.000	0.000	0	0	0.2	49.0	true	0.000	0.000	0.000
+beta_64	fuelold	true	7	0.044	0.042	0.046	0	0.000	0.000	0.000	0	0	0.2	48.6	true	0.000	0.000	0.000
+beta_64	vlazy	true	7	0.044	0.043	0.047	0	0.000	0.000	0.000	0	0	0.2	50.5	true	0.000	0.000	0.000
+beta_64	veager	true	7	0.046	0.041	0.048	0	0.000	0.000	0.000	0	0	0.2	51.1	true	0.000	0.000	0.000
+# uptime mul30:  16:04:16 up 17 days,  4:39,  1 user,  load average: 3,15, 3,91, 4,32
+mul30	old	true	7	4.313	4.199	4.985	0	0.000	0.000	0.000	0	0	21.5	68.6	true	0.000	0.000	0.000
+mul30	fuelold	true	7	3.521	3.513	3.574	0	0.000	0.000	0.000	0	0	17.5	65.7	true	0.000	0.000	0.000
+mul30	vlazy	true	7	0.783	0.768	0.881	1	0.270	0.508	0.000	0	0	2.7	50.7	true	0.000	0.000	0.000
+mul30	veager	true	7	0.746	0.722	0.762	1	0.273	0.470	0.000	0	0	2.7	50.4	true	0.000	0.000	0.000
+# uptime mul100:  16:04:17 up 17 days,  4:39,  1 user,  load average: 3,15, 3,91, 4,32
+mul100	old	true	7	197.141	196.704	200.606	0	0.000	0.000	0.000	0	0	427.1	376.2	true	0.000	0.000	0.000
+mul100	fuelold	true	7	184.114	180.378	187.025	0	0.000	0.000	0.000	0	0	383.1	376.4	true	0.000	0.000	0.000
+mul100	vlazy	true	7	8.500	8.329	8.848	1	2.769	5.754	0.000	0	0	29.1	80.4	true	0.000	0.000	0.000
+mul100	veager	true	7	8.069	7.952	9.068	1	2.687	5.381	0.000	0	0	29.1	78.4	true	0.000	0.000	0.000
+# uptime fold200:  16:04:21 up 17 days,  4:39,  1 user,  load average: 3,22, 3,91, 4,32
+fold200	old	timeout
+fold200	fuelold	timeout
+fold200	vlazy	true	7	443.657	436.454	451.833	1	5.338	438.233	0.000	0	0	889.3	668.4	true	0.000	0.000	0.000
+fold200	veager	true	7	454.945	447.770	458.097	1	5.273	449.882	0.000	0	0	877.1	667.8	true	0.000	0.000	0.000
+# uptime rev1000:  16:06:30 up 17 days,  4:41,  1 user,  load average: 4,28, 4,14, 4,35
+rev1000	old	timeout
+rev1000	fuelold	timeout
+rev1000	vlazy	true	7	292.550	265.269	298.577	1	0.557	292.005	0.000	0	0	352.8	472.3	true	0.000	0.000	0.000
+rev1000	veager	true	7	298.635	263.251	302.606	1	0.558	298.088	0.000	0	0	352.8	472.1	true	0.000	0.000	0.000
+# uptime map200:  16:08:36 up 17 days,  4:43,  1 user,  load average: 4,33, 4,27, 4,38
+map200	old	true	7	10.232	10.185	10.285	0	0.000	0.000	0.000	0	0	28.6	76.8	true	0.000	0.000	0.000
+map200	fuelold	true	7	9.744	9.725	9.763	0	0.000	0.000	0.000	0	0	25.4	74.8	true	0.000	0.000	0.000
+map200	vlazy	true	7	10.222	9.963	10.526	1	3.591	6.690	0.000	0	0	48.1	94.8	true	0.000	0.000	0.000
+map200	veager	true	7	10.124	9.633	10.242	1	3.731	6.373	0.000	0	0	47.9	100.2	true	0.000	0.000	0.000
+# uptime fold10_delta:  16:08:37 up 17 days,  4:43,  1 user,  load average: 4,33, 4,27, 4,38
+fold10_delta	old	true	7	0.455	0.447	0.464	0	0.000	0.000	0.000	0	0	3.0	50.8	true	0.000	0.000	0.000
+fold10_delta	fuelold	true	7	0.402	0.398	0.419	0	0.000	0.000	0.000	0	0	2.6	49.4	true	0.000	0.000	0.000
+fold10_delta	vlazy	true	7	0.150	0.145	0.160	1	0.081	0.067	0.000	0	0	0.4	50.1	true	0.000	0.000	0.000
+fold10_delta	veager	true	7	0.145	0.140	0.151	1	0.082	0.061	0.000	0	0	0.4	49.0	true	0.000	0.000	0.000
+# uptime open_mul:  16:08:38 up 17 days,  4:43,  1 user,  load average: 4,33, 4,27, 4,38
+open_mul	old	true	7	0.130	0.127	0.148	0	0.000	0.000	0.000	0	0	0.6	50.2	true	0.000	0.000	0.000
+open_mul	fuelold	true	7	0.116	0.114	0.118	0	0.000	0.000	0.000	0	0	0.5	48.7	true	0.000	0.000	0.000
+open_mul	vlazy	none	7	0.136	0.130	0.143	1	0.120	0.015	0.000	0	1	0.4	50.3	true	0.000	0.000	0.000
+open_mul	veager	none	7	0.131	0.124	0.176	1	0.117	0.012	0.000	0	1	0.4	48.7	true	0.000	0.000	0.000
+# uptime A1_fin_proofs:  16:08:38 up 17 days,  4:43,  1 user,  load average: 4,33, 4,27, 4,38
+A1_fin_proofs	old	true	7	108.847	106.282	109.764	0	0.000	0.000	0.000	0	0	500.1	308.1	true	0.000	0.000	0.000
+A1_fin_proofs	fuelold	true	7	105.486	101.509	105.643	0	0.000	0.000	0.000	0	0	481.6	307.2	true	0.000	0.000	0.000
+A1_fin_proofs	vlazy	true	7	10.821	10.216	10.898	1	3.558	7.305	0.000	0	0	49.9	99.4	true	0.000	0.000	0.000
+A1_fin_proofs	veager	true	7	10.577	9.902	10.659	1	3.422	7.083	0.000	0	0	49.7	98.6	true	0.000	0.000	0.000
+# uptime A2_fin_proj:  16:08:41 up 17 days,  4:43,  1 user,  load average: 4,46, 4,30, 4,39
+A2_fin_proj	old	true	7	732.398	729.569	740.279	0	0.000	0.000	0.000	0	0	2084.1	363.9	true	0.000	0.000	0.000
+A2_fin_proj	fuelold	true	7	721.632	709.634	727.345	0	0.000	0.000	0.000	0	0	2075.4	346.4	true	0.000	0.000	0.000
+A2_fin_proj	vlazy	true	7	2.927	2.898	2.932	1	0.798	2.123	0.000	0	0	13.4	60.9	true	0.000	0.000	0.000
+A2_fin_proj	veager	true	7	2.913	2.869	2.978	1	0.793	2.119	0.000	0	0	13.4	61.0	true	0.000	0.000	0.000
+# uptime A3_fin_free:  16:08:54 up 17 days,  4:43,  1 user,  load average: 4,31, 4,27, 4,38
+A3_fin_free	old	true	7	692.613	689.966	697.084	0	0.000	0.000	0.000	0	0	1925.3	363.9	true	0.000	0.000	0.000
+A3_fin_free	fuelold	true	7	681.467	677.196	689.182	0	0.000	0.000	0.000	0	0	1913.0	346.0	true	0.000	0.000	0.000
+A3_fin_free	vlazy	true	7	2.668	2.655	2.715	1	0.691	1.977	0.000	0	0	12.5	60.9	true	0.000	0.000	0.000
+A3_fin_free	veager	true	7	2.572	2.571	2.594	1	0.707	1.867	0.000	0	0	12.5	64.3	true	0.000	0.000	0.000
+# uptime B1_search_proofs:  16:09:06 up 17 days,  4:44,  1 user,  load average: 4,02, 4,21, 4,35
+B1_search_proofs	old	true	7	19.724	19.633	19.923	0	0.000	0.000	0.000	0	0	122.6	170.8	true	0.000	0.000	0.000
+B1_search_proofs	fuelold	true	7	18.190	18.100	18.236	0	0.000	0.000	0.000	0	0	109.3	158.9	true	0.000	0.000	0.000
+B1_search_proofs	vlazy	true	7	7.636	7.626	7.713	1	2.332	5.306	0.000	0	0	36.1	85.3	true	0.000	0.000	0.000
+B1_search_proofs	veager	true	7	7.694	7.393	7.844	1	2.620	5.089	0.000	0	0	36.0	85.4	true	0.000	0.000	0.000
+# uptime B3_search_free:  16:09:07 up 17 days,  4:44,  1 user,  load average: 4,02, 4,21, 4,35
+B3_search_free	old	timeout
+B3_search_free	fuelold	timeout
+B3_search_free	vlazy	true	7	5.974	5.891	6.207	1	0.254	5.712	0.000	0	0	20.6	68.9	true	0.000	0.000	0.000
+B3_search_free	veager	true	7	6.026	5.983	6.047	1	0.249	5.776	0.000	0	0	20.6	68.7	true	0.000	0.000	0.000
+# uptime C1_gcd_wf:  16:11:07 up 17 days,  4:46,  1 user,  load average: 4,41, 4,36, 4,40
+C1_gcd_wf	old	true	7	289.347	287.749	293.781	0	0.000	0.000	0.000	0	0	848.2	319.5	true	0.000	0.000	0.000
+C1_gcd_wf	fuelold	true	7	283.387	280.918	286.449	0	0.000	0.000	0.000	0	0	835.2	312.3	true	0.000	0.000	0.000
+C1_gcd_wf	vlazy	true	7	9.453	9.218	10.421	1	8.356	1.101	0.000	0	0	20.8	67.5	true	0.000	0.000	0.000
+C1_gcd_wf	veager	true	7	10.472	9.504	10.574	1	9.353	1.118	0.000	0	0	20.7	68.7	true	0.000	0.000	0.000
+# uptime C2_vrev:  16:11:13 up 17 days,  4:46,  1 user,  load average: 4,30, 4,34, 4,39
+C2_vrev	old	true	7	45.013	44.828	45.296	0	0.000	0.000	0.000	0	0	174.3	221.0	true	0.000	0.000	0.000
+C2_vrev	fuelold	true	7	43.741	43.693	45.722	0	0.000	0.000	0.000	0	0	167.3	215.9	true	0.000	0.000	0.000
+C2_vrev	vlazy	true	7	2.494	2.475	2.524	1	0.732	1.756	0.000	0	0	11.6	62.4	true	0.000	0.000	0.000
+C2_vrev	veager	true	7	2.449	2.374	2.462	1	0.732	1.716	0.000	0	0	11.5	62.4	true	0.000	0.000	0.000
+# uptime D_pfilter:  16:11:14 up 17 days,  4:46,  1 user,  load average: 4,19, 4,32, 4,38
+D_pfilter	old	true	7	503.164	497.292	520.173	0	0.000	0.000	0.000	0	0	1804.9	382.7	true	0.000	0.000	0.000
+D_pfilter	fuelold	true	7	385.947	371.942	392.125	0	0.000	0.000	0.000	0	0	1713.0	317.0	true	0.000	0.000	0.000
+D_pfilter	vlazy	true	7	5.105	5.093	5.125	1	0.352	4.757	0.000	0	0	20.5	69.1	true	0.000	0.000	0.000
+D_pfilter	veager	true	7	4.831	4.805	4.844	1	0.349	4.481	0.000	0	0	18.3	67.9	true	0.000	0.000	0.000
+# uptime E2_tauto:  16:11:22 up 17 days,  4:46,  1 user,  load average: 4,10, 4,30, 4,37
+E2_tauto	old	true	7	197.362	193.515	202.121	0	0.000	0.000	0.000	0	0	1103.6	308.1	true	0.000	0.000	0.000
+E2_tauto	fuelold	true	7	183.082	181.541	191.481	0	0.000	0.000	0.000	0	0	1047.4	302.9	true	0.000	0.000	0.000
+E2_tauto	vlazy	true	7	0.633	0.627	0.694	1	0.227	0.402	0.000	0	0	2.0	49.2	true	0.000	0.000	0.000
+E2_tauto	veager	true	7	0.619	0.611	0.635	1	0.225	0.394	0.000	0	0	2.0	48.8	true	0.000	0.000	0.000
+# uptime kchain20k:  16:11:26 up 17 days,  4:46,  1 user,  load average: 4,09, 4,29, 4,37
+kchain20k	old	timeout
+kchain20k	fuelold	timeout
+kchain20k	vlazy	true	7	12.854	12.725	14.153	1	4.836	8.118	0.000	0	0	45.4	95.0	true	0.000	0.000	0.000
+kchain20k	veager	true	7	13.447	12.840	13.895	1	4.824	8.622	0.000	0	0	45.4	95.2	true	0.000	0.000	0.000
+# uptime kchain100k:  16:13:27 up 17 days,  4:48,  1 user,  load average: 4,09, 4,21, 4,33
+kchain100k	old	timeout
+kchain100k	fuelold	timeout
+kchain100k	vlazy	true	7	72.467	71.585	72.701	1	27.666	44.821	0.000	0	0	226.7	274.8	true	0.000	0.000	0.000
+kchain100k	veager	true	7	73.193	72.216	76.188	1	26.286	46.706	0.000	0	0	226.7	275.9	true	0.000	0.000	0.000
+# uptime fold_Nadd:  16:15:29 up 17 days,  4:50,  1 user,  load average: 4,32, 4,27, 4,34
+fold_Nadd	old	timeout
+fold_Nadd	fuelold	timeout
+fold_Nadd	vlazy	timeout
+fold_Nadd	veager	true	7	25.950	25.382	26.928	1	5.073	21.130	0.000	0	0	72.7	121.9	true	0.000	0.000	0.000
+# uptime church_mul:  16:18:29 up 17 days,  4:53,  1 user,  load average: 5,33, 4,39, 4,35
+church_mul	old	true	7	301.989	299.518	313.773	0	0.000	0.000	0.000	0	0	594.0	407.1	true	0.000	0.000	0.000
+church_mul	fuelold	true	7	287.518	285.331	289.166	0	0.000	0.000	0.000	0	0	549.8	407.1	true	0.000	0.000	0.000
+church_mul	vlazy	true	7	8.840	8.658	9.162	1	2.825	6.030	0.000	0	0	29.1	77.0	true	0.000	0.000	0.000
+church_mul	veager	true	7	8.400	7.963	8.617	1	2.733	5.567	0.000	0	0	29.0	77.1	true	0.000	0.000	0.000
+# uptime church_exp:  16:18:35 up 17 days,  4:53,  1 user,  load average: 5,67, 4,50, 4,38
+church_exp	old	true	7	2673.884	2651.718	2692.287	0	0.000	0.000	0.000	0	0	9529.2	796.0	true	0.000	0.000	0.000
+church_exp	fuelold	true	7	2596.302	2578.532	2616.347	0	0.000	0.000	0.000	0	0	9320.3	792.3	true	0.000	0.000	0.000
+church_exp	vlazy	true	7	22.537	22.122	24.272	1	4.331	18.142	0.000	0	0	81.4	128.7	true	0.000	0.000	0.000
+church_exp	veager	true	7	21.894	21.619	22.750	1	4.482	17.403	0.000	0	0	71.1	119.3	true	0.000	0.000	0.000
+# uptime dead_arg:  16:19:21 up 17 days,  4:54,  1 user,  load average: 5,47, 4,61, 4,43
+dead_arg	old	true	7	0.007	0.007	0.008	0	0.000	0.000	0.000	0	0	0.0	48.9	true	0.000	0.000	0.000
+dead_arg	fuelold	true	7	0.007	0.005	0.015	0	0.000	0.000	0.000	0	0	0.0	49.9	true	0.000	0.000	0.000
+dead_arg	vlazy	true	7	0.066	0.062	0.101	1	0.054	0.012	0.000	0	0	0.1	48.7	true	0.000	0.000	0.000
+dead_arg	veager	true	7	0.065	0.062	0.105	1	0.056	0.009	0.000	0	0	0.1	48.1	true	0.000	0.000	0.000
+# uptime shared_let:  16:19:21 up 17 days,  4:54,  1 user,  load average: 5,47, 4,61, 4,43
+shared_let	old	true	7	785.333	782.833	793.199	0	0.000	0.000	0.000	0	0	1527.2	615.9	true	0.000	0.000	0.000
+shared_let	fuelold	true	7	768.344	760.834	775.198	0	0.000	0.000	0.000	0	0	1422.4	618.0	true	0.000	0.000	0.000
+shared_let	vlazy	true	7	18.998	18.386	20.665	1	5.186	13.746	0.000	0	0	64.4	111.3	true	0.000	0.000	0.000
+shared_let	veager	true	7	18.673	17.920	18.983	1	5.238	13.374	0.000	0	0	58.0	105.3	true	0.000	0.000	0.000
+# uptime open_add:  16:19:37 up 17 days,  4:54,  1 user,  load average: 5,06, 4,57, 4,41
+open_add	old	true	7	402.234	399.717	405.842	0	0.000	0.000	0.000	0	0	1660.0	376.3	true	0.000	0.000	0.000
+open_add	fuelold	true	7	401.698	389.015	408.057	0	0.000	0.000	0.000	0	0	1512.4	390.8	true	0.000	0.000	0.000
+open_add	vlazy	true	7	4.497	4.309	4.549	1	1.381	3.130	0.000	0	0	15.2	62.2	true	0.000	0.000	0.000
+open_add	veager	none	7	1.413	1.379	1.420	1	1.400	0.009	0.000	0	1	2.3	54.2	true	0.000	0.000	0.000
+# uptime mr_string_of_kername:  16:19:45 up 17 days,  4:54,  1 user,  load average: 4,82, 4,53, 4,40
+mr_string_of_kername	old	true	7	0.249	0.237	0.269	0	0.000	0.000	0.000	0	0	1.2	48.9	true	0.000	0.000	0.000
+mr_string_of_kername	fuelold	true	7	0.218	0.210	0.230	0	0.000	0.000	0.000	0	0	1.0	49.0	true	0.000	0.000	0.000
+mr_string_of_kername	vlazy	true	7	0.966	0.925	1.012	1	0.866	0.095	0.000	0	0	2.9	54.4	true	0.000	0.000	0.000
+mr_string_of_kername	veager	true	7	0.923	0.910	0.931	1	0.853	0.068	0.000	0	0	2.9	50.7	true	0.000	0.000	0.000
+# uptime mr_string_of_nat:  16:19:45 up 17 days,  4:54,  1 user,  load average: 4,82, 4,53, 4,40
+mr_string_of_nat	old	true	7	271.863	270.428	275.026	0	0.000	0.000	0.000	0	0	475.4	535.7	true	0.000	0.000	0.000
+mr_string_of_nat	fuelold	true	7	161.694	161.082	163.244	0	0.000	0.000	0.000	0	0	471.2	308.1	true	0.000	0.000	0.000
+mr_string_of_nat	vlazy	true	7	1.184	1.164	1.189	1	0.772	0.409	0.000	0	0	4.5	52.6	true	0.000	0.000	0.000
+mr_string_of_nat	veager	true	7	1.201	1.173	1.226	1	0.782	0.415	0.000	0	0	4.5	51.0	true	0.000	0.000	0.000
+# uptime add200:  16:19:50 up 17 days,  4:54,  1 user,  load average: 4,68, 4,50, 4,40
+add200	old	true	7	4.277	4.257	4.877	0	0.000	0.000	0.000	0	0	10.8	59.7	true	0.000	0.000	0.000
+add200	fuelold	true	7	4.075	4.069	4.096	0	0.000	0.000	0.000	0	0	9.9	56.5	true	0.000	0.000	0.000
+add200	vlazy	true	7	0.408	0.396	0.411	1	0.198	0.207	0.000	0	0	1.3	52.0	true	0.000	0.000	0.000
+add200	veager	true	7	0.407	0.403	0.433	1	0.204	0.204	0.000	0	0	1.3	50.7	true	0.000	0.000	0.000
+# uptime rev10:  16:19:51 up 17 days,  4:54,  1 user,  load average: 4,68, 4,50, 4,40
+rev10	old	true	7	0.242	0.239	0.245	0	0.000	0.000	0.000	0	0	1.5	48.8	true	0.000	0.000	0.000
+rev10	fuelold	true	7	0.236	0.225	0.244	0	0.000	0.000	0.000	0	0	1.3	49.0	true	0.000	0.000	0.000
+rev10	vlazy	true	7	0.157	0.144	0.314	1	0.094	0.062	0.000	0	0	0.4	49.7	true	0.000	0.000	0.000
+rev10	veager	true	7	0.144	0.138	0.164	1	0.089	0.056	0.000	0	0	0.4	50.0	true	0.000	0.000	0.000
+# uptime fact8:  16:19:52 up 17 days,  4:54,  1 user,  load average: 4,68, 4,50, 4,40
+fact8	old	true	7	4472.075	4416.571	4509.898	0	0.000	0.000	0.000	0	0	15778.8	1101.3	true	0.000	0.000	0.000
+fact8	fuelold	true	7	4498.236	4463.974	4533.397	0	0.000	0.000	0.000	0	0	14529.9	1083.1	true	0.000	0.000	0.000
+fact8	vlazy	true	7	40.753	38.716	43.754	1	12.096	28.107	0.000	0	0	120.1	167.2	true	0.000	0.000	0.000
+fact8	veager	true	7	40.964	37.380	47.399	1	13.860	26.814	0.000	0	0	120.1	172.1	true	0.000	0.000	0.000
+# uptime zmul:  16:21:08 up 17 days,  4:56,  1 user,  load average: 6,35, 4,97, 4,56
+zmul	old	true	7	1.214	1.158	1.484	0	0.000	0.000	0.000	0	0	8.4	57.9	true	0.000	0.000	0.000
+zmul	fuelold	true	7	1.187	1.178	1.200	0	0.000	0.000	0.000	0	0	8.2	56.7	true	0.000	0.000	0.000
+zmul	vlazy	true	7	0.148	0.147	0.157	1	0.096	0.051	0.000	0	0	0.3	50.3	true	0.000	0.000	0.000
+zmul	veager	true	7	0.160	0.149	0.249	1	0.109	0.054	0.000	0	0	0.3	50.0	true	0.000	0.000	0.000
+# uptime ack23:  16:21:09 up 17 days,  4:56,  1 user,  load average: 6,35, 4,97, 4,56
+ack23	old	true	7	0.124	0.117	0.154	0	0.000	0.000	0.000	0	0	0.8	50.5	true	0.000	0.000	0.000
+ack23	fuelold	true	7	0.109	0.109	0.121	0	0.000	0.000	0.000	0	0	0.7	48.9	true	0.000	0.000	0.000
+ack23	vlazy	true	7	0.078	0.076	0.121	1	0.049	0.028	0.000	0	0	0.1	49.0	true	0.000	0.000	0.000
+ack23	veager	true	7	0.071	0.070	0.074	1	0.048	0.022	0.000	0	0	0.1	50.3	true	0.000	0.000	0.000
+# uptime share_beta:  16:21:10 up 17 days,  4:56,  1 user,  load average: 6,48, 5,02, 4,58
+share_beta	old	true	7	90.913	90.624	95.700	0	0.000	0.000	0.000	0	0	431.7	316.8	true	0.000	0.000	0.000
+share_beta	fuelold	true	7	86.272	86.046	86.579	0	0.000	0.000	0.000	0	0	390.7	316.8	true	0.000	0.000	0.000
+share_beta	vlazy	true	7	1.487	1.433	1.736	1	0.438	1.044	0.000	0	0	4.9	53.4	true	0.000	0.000	0.000
+share_beta	veager	true	7	1.359	1.248	1.490	1	0.464	0.896	0.000	0	0	4.3	51.4	true	0.000	0.000	0.000
+# uptime mul30_neq:  16:21:12 up 17 days,  4:56,  1 user,  load average: 6,48, 5,02, 4,58
+mul30_neq	old	false	7	4.185	4.082	4.194	0	0.000	0.000	0.000	0	0	21.5	69.0	false	0.000	0.000	0.000
+mul30_neq	fuelold	false	7	3.573	3.528	5.077	0	0.000	0.000	0.000	0	0	17.5	66.7	false	0.000	0.000	0.000
+mul30_neq	vlazy	false	7	0.866	0.826	0.882	1	0.286	0.571	0.000	0	0	2.8	53.9	false	0.000	0.000	0.000
+mul30_neq	veager	false	7	1.054	0.822	1.103	1	0.393	0.654	0.000	0	0	2.8	52.0	false	0.000	0.000	0.000
+# uptime fact8_neq:  16:21:13 up 17 days,  4:56,  1 user,  load average: 6,48, 5,02, 4,58
+fact8_neq	old	false	3	4628.263	4623.118	4640.157	0	0.000	0.000	0.000	0	0	15777.0	1099.4	false	0.000	0.000	0.000
+fact8_neq	fuelold	false	7	4366.743	4341.466	4437.740	0	0.000	0.000	0.000	0	0	14529.0	1082.3	false	0.000	0.000	0.000
+fact8_neq	vlazy	false	7	43.961	40.891	45.307	1	11.481	31.882	0.000	0	0	122.3	169.3	false	0.000	0.000	0.000
+fact8_neq	veager	false	7	45.125	43.265	51.497	1	12.408	33.856	0.000	0	0	122.3	174.1	false	0.000	0.000	0.000
+# uptime undecided_var:  16:22:11 up 17 days,  4:57,  1 user,  load average: 7,96, 5,70, 4,85
+undecided_var	old	none	7	0.004	0.004	0.011	0	0.000	0.000	0.000	0	0	0.0	48.2	none	0.000	0.000	0.000
+undecided_var	fuelold	none	7	0.005	0.003	0.010	0	0.000	0.000	0.000	0	0	0.0	49.0	none	0.000	0.000	0.000
+undecided_var	vlazy	none	7	0.029	0.020	0.039	0	0.028	0.000	0.000	1	0	0.0	50.3	none	0.000	0.000	0.000
+undecided_var	veager	none	7	0.022	0.020	0.024	0	0.021	0.000	0.000	1	0	0.0	48.9	none	0.000	0.000	0.000
+# uptime undecided_fuel:  16:22:12 up 17 days,  4:57,  1 user,  load average: 7,96, 5,70, 4,85
+undecided_fuel	old	true	7	201.123	199.312	207.531	0	0.000	0.000	0.000	0	0	427.1	376.2	none	0.000	0.000	0.000
+undecided_fuel	fuelold	none	7	0.460	0.453	0.495	0	0.000	0.000	0.000	0	0	1.2	50.3	none	0.000	0.000	0.000
+undecided_fuel	vlazy	none	7	2.996	2.868	3.187	1	2.966	0.024	0.000	0	1	4.6	53.7	none	0.000	0.000	0.000
+undecided_fuel	veager	none	7	3.082	2.864	3.526	1	3.067	0.014	0.000	0	1	4.6	52.7	none	0.000	0.000	0.000
