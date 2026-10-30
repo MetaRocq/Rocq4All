@@ -835,7 +835,7 @@ End IHEntries.
     arguments' values are [E]: the [q]-th declaration of [cstr_args] has
     the value [E q], and its type is read at [fun i => E (S q + i)]. *)
 Definition rec_ih (g : genv) (kn : kername) (u : Instance.t) (v w : valuation)
-    (P : nat -> list ZFSet -> ZFSet -> SProp) (cdecl : constructor_body) (E : nat -> ZFSet) : SProp :=
+    (P : nat -> list ZFSet -> ZFSet -> Prop) (cdecl : constructor_body) (E : nat -> ZFSet) : Prop :=
   forall q dd Δd ind' u' args' s',
     nth_error cdecl.(cstr_args) q = Some dd -> dd.(decl_body) = None ->
     FixShape.decompose_prods dd.(decl_type) sProp = (Δd, tInd ind' u' args', s') ->
@@ -851,7 +851,7 @@ Definition rec_ih (g : genv) (kn : kername) (u : Instance.t) (v w : valuation)
     fit, at the parameters and indices it has, as soon as it holds of the
     values of the constructor's recursive arguments. *)
 Definition rec_step (g : genv) (kn : kername) (mdecl : mutual_inductive_body) (u : Instance.t)
-    (v : valuation) (P : nat -> list ZFSet -> ZFSet -> SProp) : SProp :=
+    (v : valuation) (P : nat -> list ZFSet -> ZFSet -> Prop) : Prop :=
   forall j idecl k cdecl pv iv bs,
     nth_error mdecl.(ind_bodies) j = Some idecl -> nth_error idecl.(ind_ctors) k = Some cdecl ->
     #|pv| = mdecl.(ind_npars) ->
@@ -1093,7 +1093,7 @@ Section InstTy.
   Context (hcs : context_subst (subst_instance pu params) pp cs).
   Context (hcp : tclosed P 0 (List.rev params)).
 
-  Definition inst_rel (d : nat) (Ea Eb : nat -> ZFSet) : SProp :=
+  Definition inst_rel (d : nat) (Ea Eb : nat -> ZFSet) : Prop :=
     (forall i, i < d -> Ea i ≡ Eb i) ∧ (forall i, Ea (d + i) ≡ N i) ∧
     (forall i, i < #|params| -> Eb (d + i) ≡
        tenv g (subst_instance_valuation pu v) (List.rev params) junk (map (interp g v N) pp) i).

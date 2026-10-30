@@ -32,7 +32,7 @@ Set Default Goal Selector "!".
 
 (** ** Contexts *)
 
-Fixpoint sat_ctx (g : genv) (v : valuation) (γ : nat -> ZFSet) (Γ : context) : SProp :=
+Fixpoint sat_ctx (g : genv) (v : valuation) (γ : nat -> ZFSet) (Γ : context) : Prop :=
   match Γ with
   | [] => TrueS
   | d :: Γ =>
@@ -219,7 +219,7 @@ Lemma allowed_informative idecl s :
 Proof. intros h. right. intros e. rw e in h. discriminate h. Qed.
 
 Definition pars_fit (g : genv) (mdecl : mutual_inductive_body) (w : valuation)
-    (args : list ZFSet) : SProp :=
+    (args : list ZFSet) : Prop :=
   (if mdecl.(ind_npars) <=? #|args| then TrueS else FalseS) ∧
   tsat g w (ptel mdecl) junk (firstn mdecl.(ind_npars) args).
 
@@ -234,7 +234,7 @@ Qed.
 
 (** A value of a relevant record whose fields that are proofs hold the one
     proof. *)
-Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : SProp :=
+Definition projs_ok (idecl : one_inductive_body) (x : ZFSet) : Prop :=
   if Sort.is_propositional idecl.(ind_sort) then TrueS
   else forall i pdecl, nth_error idecl.(ind_projs) i = Some pdecl ->
          Sort.is_propositional pdecl.(proj_sort) -> dnth i (psnd x) ≡ ∅.
@@ -416,7 +416,7 @@ Definition quot_val (g : genv) (v : valuation) (k : quot_kind) (T : term) : ZFSe
 
 (** [xs] are values of the first [#|xs|] domains of the telescope of
     products [T], from the environment [ρ]. *)
-Fixpoint tele_in (g : genv) (v : valuation) (T : term) (ρ : nat -> ZFSet) (xs : list ZFSet) {struct xs} : SProp :=
+Fixpoint tele_in (g : genv) (v : valuation) (T : term) (ρ : nat -> ZFSet) (xs : list ZFSet) {struct xs} : Prop :=
   match xs, T with
   | [], _ => TrueS
   | x :: xs, tProd _ _ _ A B => x ∈ interp g v ρ A ∧ tele_in g v B (scons x ρ) xs
@@ -425,7 +425,7 @@ Fixpoint tele_in (g : genv) (v : valuation) (T : term) (ρ : nat -> ZFSet) (xs :
 
 (** What the reduction of [Quot.lift] needs of the domains of its type: the
     quotient argument is a class of [α] and the function respects [r]. *)
-Definition lift_ok (g : genv) (v : valuation) (T : term) : SProp :=
+Definition lift_ok (g : genv) (v : valuation) (T : term) : Prop :=
   forall α r β f h x, tele_in g v T (fun _ => ∅) [α; r; β; f; h; x] ->
     (∃ a ∈ α, x ≡ qcls α r a) ∧ (∀ a ∈ α, ∀ b ∈ α, qrel r a b -> app f a ≡ app f b).
 
@@ -496,10 +496,10 @@ Section Sound.
             interp g v γ t ∈ interp g v γ T)
          (forall v γ, satisfies v (global_ext_constraints Σ) -> sat_ctx g v γ Γ -> headok g v γ t).
 
-  Lemma box2_of {P Q : SProp} : Box P -> Q -> Box2 P Q.
+  Lemma box2_of {P Q : Prop} : Box P -> Q -> Box2 P Q.
   Proof. intros [h] q. exact (box2 h q). Qed.
 
-  Lemma box2_fst {P Q : SProp} : Box2 P Q -> Box P.
+  Lemma box2_fst {P Q : Prop} : Box2 P Q -> Box P.
   Proof. intros [h _]. exact (box h). Qed.
 
   Definition Pcu (Γ : context) (pb : conv_pb) (t u A : term) : Type :=
@@ -524,7 +524,7 @@ Section Sound.
       that the arguments of its replacement are in their domains and denote
       what their preimages do. *)
   Definition AbsHyps v nloc nfix nih (call : nat -> nat -> list app_annot -> option term)
-      (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp) : SProp :=
+      (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> Prop) : Prop :=
     (forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
        BaseRel Bo Ba -> BaseRel Bo' Ba') ∧
     (forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i) ∧
@@ -543,7 +543,7 @@ Section Sound.
   Definition PabsT0 (Γ' : context) (t' : term) : Type :=
     Box (forall v, satisfies v (global_ext_constraints Σ) ->
       forall (nloc nfix nih : nat) (call : nat -> nat -> list app_annot -> option term)
-        (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp) (n1 : nat -> nat),
+        (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> Prop) (n1 : nat -> nat),
       AbsHyps v nloc nfix nih call BaseRel -> CallSyn nloc nfix nih call n1 ->
       forall k body Eo Ea, FixShape.abstract nloc nfix nih call k [] body = Some t' ->
         AgreeE BaseRel k Eo Ea -> sat_ctx g v Ea Γ' -> interp g v Ea t' ≡ interp g v Eo body).
@@ -551,7 +551,7 @@ Section Sound.
   (** Values of the binders [Δ] of a prefix of abstractions under [Γ] that
       satisfy them as a telescope ([sat_ass]: the [let]s at their bodies)
       satisfy [Γ ,,, Δ]: the bodies of the [let]s are in their types. *)
-  Definition CtxSat (Γ Δ : context) : SProp :=
+  Definition CtxSat (Γ Δ : context) : Prop :=
     forall v E, satisfies v (global_ext_constraints Σ) ->
       sat_ctx g v (fun n => E (#|Δ| + n)) Γ -> sat_ass g v E Δ -> sat_ctx g v E (Γ ,,, Δ).
 
@@ -570,14 +570,14 @@ Section Sound.
       annotated domain; at the top node, the type is in the annotated
       codomain sort.  The reduction rules of quotients read the spines of
       constants through these annotations. *)
-  Fixpoint spine_ok v γ (t : term) : SProp :=
+  Fixpoint spine_ok v γ (t : term) : Prop :=
     match t with
     | tApp na sA sB A B f u =>
       interp g v γ f ∈ interp g v γ (tProd na sA sB A B) ∧ interp g v γ u ∈ interp g v γ A ∧ spine_ok v γ f
     | _ => TrueS
     end.
 
-  Definition top_ok v γ (t T : term) : SProp :=
+  Definition top_ok v γ (t T : term) : Prop :=
     match t with
     | tApp _ _ sB _ _ _ _ => interp g v γ T ∈ interp_sort v sB
     | _ => TrueS
@@ -960,7 +960,7 @@ Section Sound.
     apply (interp_closed g v' _ t _ _ (declared_name Σ) ht). exact hag.
   Qed.
 
-  Lemma eqS_of_eq {A : Set} (x y : A) : x = y -> x ≡ y.
+  Lemma eqS_of_eq {A : Type} (x y : A) : x = y -> x ≡ y.
   Proof. intros ->. reflexivity. Qed.
 
   Lemma ctor_closed {mdecl idecl k cdecl} :
@@ -1255,7 +1255,7 @@ Section Sound.
     unfold forget_types in hw. rw length_map hl Nat.min_id in hw. now rw hl.
   Qed.
 
-  Lemma eqS_nat_elim (n m : nat) (Q : SProp) : n ≡ m -> (n = m -> Q) -> Q.
+  Lemma eqS_nat_elim (n m : nat) (Q : Prop) : n ≡ m -> (n = m -> Q) -> Q.
   Proof.
     intros e h. destruct (Nat.eq_dec n m) as [e'|ne]; [exact (h e')|].
     have hb := transpS (fun x => if Nat.eqb n x then TrueS else FalseS) e
@@ -1624,7 +1624,7 @@ Section Sound.
     reflexivity.
   Qed.
 
-  Lemma all_in_rev (P : ZFSet -> SProp) l : all_in P l -> all_in P (List.rev l).
+  Lemma all_in_rev (P : ZFSet -> Prop) l : all_in P l -> all_in P (List.rev l).
   Proof.
     induction l as [|a l IH]; cbn; [easy|]. intros [h1 h2].
     have h := IH h2. clear IH h2. induction (List.rev l) as [|b l' IH']; cbn in *.

@@ -27,9 +27,9 @@ Set Default Goal Selector "!".
 
 (** ** Least fixed points of monotone operators on families *)
 
-Definition fam : Type := nat -> list ZFSet -> ZFSet -> SProp.
+Definition fam : Type := nat -> list ZFSet -> ZFSet -> Prop.
 
-Definition fam_le (R R' : fam) : SProp := forall j args x, R j args x -> R' j args x.
+Definition fam_le (R R' : fam) : Prop := forall j args x, R j args x -> R' j args x.
 
 Section Lfp.
   Context (Φ : fam -> fam).
@@ -462,7 +462,7 @@ End Pos2.
 
 (** ** Pointwise equal global interpretations *)
 
-Definition genv_eq (g g' : genv) : SProp :=
+Definition genv_eq (g g' : genv) : Prop :=
   (forall c u v, g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u v args, g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧
@@ -611,9 +611,9 @@ Qed.
 
 Definition vfam : Type := valuation -> fam.
 
-Definition vfam_le (R R' : vfam) : SProp := forall w, fam_le (R w) (R' w).
+Definition vfam_le (R R' : vfam) : Prop := forall w, fam_le (R w) (R' w).
 
-Definition vfam_inv (R : vfam) : SProp := forall w w', vagree w w' -> fam_le (R w) (R w').
+Definition vfam_inv (R : vfam) : Prop := forall w w', vagree w w' -> fam_le (R w) (R w').
 
 Lemma vagree_sym' v v' : vagree v v' -> vagree v' v.
 Proof. intros [h1 h2]. split; intros; [now rw h1|now rw h2]. Qed.

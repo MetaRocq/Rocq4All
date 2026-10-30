@@ -77,7 +77,7 @@ Qed.
     Every assumption's type is in the universe [𝕍 n], at every environment
     the telescope's earlier values reach. *)
 
-Fixpoint tsmall (v : valuation) (n : nat) (T : list context_decl) (γ : nat -> ZFSet) : SProp :=
+Fixpoint tsmall (v : valuation) (n : nat) (T : list context_decl) (γ : nat -> ZFSet) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -123,7 +123,7 @@ Proof.
   apply setUnion_typing; [exact (fstS h)|exact (IH (sndS h))].
 Qed.
 
-Lemma all_in_mapi_rec {A} (P : ZFSet -> SProp) (f : nat -> A -> ZFSet) l n :
+Lemma all_in_mapi_rec {A} (P : ZFSet -> Prop) (f : nat -> A -> ZFSet) l n :
   (forall k a, nth_error l k = Some a -> P (f (n + k) a)) -> all_in P (mapi_rec f l n).
 Proof.
   induction l as [|b l IH] in n |- *; intros h; cbn; [exact ttS|].
@@ -145,7 +145,7 @@ Definition cindices v mdecl cdecl pv bs : list ZFSet :=
 Definition ctor_val (idecl : one_inductive_body) (k : nat) (bs : list ZFSet) : ZFSet :=
   if Sort.is_propositional idecl.(ind_sort) then ∅ else ⟨ tag k ; enc bs ⟩.
 
-Definition ctor_fits v mdecl idecl pv iv (k : nat) (bs : list ZFSet) : SProp :=
+Definition ctor_fits v mdecl idecl pv iv (k : nat) (bs : list ZFSet) : Prop :=
   match nth_error idecl.(ind_ctors) k with
   | Some cdecl =>
     #|bs| ≡ context_assumptions cdecl.(cstr_args) ∧
@@ -154,7 +154,7 @@ Definition ctor_fits v mdecl idecl pv iv (k : nat) (bs : list ZFSet) : SProp :=
   | None => FalseS
   end.
 
-Definition is_ctor_val v mdecl idecl pv iv (x : ZFSet) : SProp :=
+Definition is_ctor_val v mdecl idecl pv iv (x : ZFSet) : Prop :=
   exS nat (fun k => exS (list ZFSet) (fun bs =>
     x ≡ ctor_val idecl k bs ∧ ctor_fits v mdecl idecl pv iv k bs)).
 
@@ -247,7 +247,7 @@ Record ind_closed (P : kername -> bool) (mdecl : mutual_inductive_body)
     valuations that agree on the universes, or at two global interpretations
     that agree on the names the terms mention. *)
 
-Fixpoint tagree g1 v1 g2 v2 (T : list context_decl) : SProp :=
+Fixpoint tagree g1 v1 g2 v2 (T : list context_decl) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -316,7 +316,7 @@ Proof.
       apply h2. exact (transpS (fun X => a ∈ X) (sym et) ha').
 Qed.
 
-Definition ind_agree g1 v1 g2 v2 mdecl idecl : SProp :=
+Definition ind_agree g1 v1 g2 v2 mdecl idecl : Prop :=
   tagree g1 v1 g2 v2 (ptel mdecl) ∧
   (forall k cdecl, nth_error idecl.(ind_ctors) k = Some cdecl ->
      tagree g1 v1 g2 v2 (ctel cdecl) ∧

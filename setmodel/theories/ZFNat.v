@@ -81,7 +81,7 @@ Qed.
 
 (* Induction principle *)
 
-Lemma nat_ind {x : ZFSet} (Hx : x ∈ ω) (P : ZFSet -> SProp) (pz : P ∅) (ps : ∀ x ∈ ω, P x -> P (ZFsuc x)) : P x.
+Lemma nat_ind {x : ZFSet} (Hx : x ∈ ω) (P : ZFSet -> Prop) (pz : P ∅) (ps : ∀ x ∈ ω, P x -> P (ZFsuc x)) : P x.
 Proof.
   apply (fstS (ZFininfinity x) Hx (fun n => n ∈ ω ∧ P n)).
   - split. apply zero_typing. exact pz.

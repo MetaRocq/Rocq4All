@@ -35,18 +35,18 @@ Set Default Goal Selector "!".
     is the least relation closed under the step. *)
 
 Section WfRec.
-  Context {T : Set} (L : T -> SProp) (child : T -> T -> SProp).
-  Context (hwf : forall P : T -> SProp,
+  Context {T : Type} (L : T -> Prop) (child : T -> T -> Prop).
+  Context (hwf : forall P : T -> Prop,
     (forall t, L t -> (forall c, child c t -> P c) -> P t) -> forall t, L t -> P t).
-  Context (H : T -> (T -> ZFSet) -> ZFSet) (Inv : T -> ZFSet -> SProp).
+  Context (H : T -> (T -> ZFSet) -> ZFSet) (Inv : T -> ZFSet -> Prop).
   Context (Hinv : forall t f, L t -> (forall c, child c t -> Inv c (f c)) -> Inv t (H t f)).
   Context (Hext : forall t f f', L t -> (forall c, child c t -> Inv c (f c)) ->
     (forall c, child c t -> f c ≡ f' c) -> H t f ≡ H t f').
 
-  Definition rclosed (Q : T -> ZFSet -> SProp) : SProp :=
+  Definition rclosed (Q : T -> ZFSet -> Prop) : Prop :=
     forall t (f : T -> ZFSet), L t -> (forall c, child c t -> Q c (f c)) -> Q t (H t f).
 
-  Definition rgraph (t : T) (y : ZFSet) : SProp := forall Q, rclosed Q -> Q t y.
+  Definition rgraph (t : T) (y : ZFSet) : Prop := forall Q, rclosed Q -> Q t y.
 
   Lemma rgraph_closed : rclosed rgraph.
   Proof. intros t f hL hc Q hQ. apply hQ; [exact hL|]. intros c hcc. exact (hc c hcc Q hQ). Qed.
@@ -98,7 +98,7 @@ Section WfRec.
   Proof. intros hL. destruct (rgraph_unique t hL) as [h1 h2]. exact (rval_of _ _ h1 h2). Qed.
 
   (** What the step preserves, given it at the children, holds of [rval]. *)
-  Lemma rval_in (P : T -> ZFSet -> SProp) :
+  Lemma rval_in (P : T -> ZFSet -> Prop) :
     (forall t f, L t -> (forall c, child c t -> P c (f c)) -> P t (H t f)) ->
     forall t, L t -> P t (rval t).
   Proof.
@@ -133,7 +133,7 @@ Proof. split; reflexivity. Qed.
 Lemma vagree_trans'' w1 w2 w3 : vagree w1 w2 -> vagree w2 w3 -> vagree w1 w3.
 Proof. intros [h1 h2] [h3 h4]. split; intros; [now rw h1 h3|now rw h2 h4]. Qed.
 
-Definition bnode : Set := (nat * list ZFSet * ZFSet)%type.
+Definition bnode : Type := (nat * list ZFSet * ZFSet)%type.
 
 Section BlockWf.
   Context (g0 : genv) (kn : kername) (mdecl : mutual_inductive_body).
@@ -144,7 +144,7 @@ Section BlockWf.
     nth_error idecl.(ind_ctors) k = Some cdecl ->
     postel kn mdecl j (ptel mdecl ++ ctel cdecl) (cstr_concl kn mdecl j cdecl)).
 
-  Definition bchild (w : valuation) (c t : bnode) : SProp :=
+  Definition bchild (w : valuation) (c t : bnode) : Prop :=
     let '(j', a', x') := c in
     let '(j, a, x) := t in
     match nth_error mdecl.(ind_bodies) j with
@@ -153,10 +153,10 @@ Section BlockWf.
     | None => TrueS
     end.
 
-  Definition bL (w : valuation) (t : bnode) : SProp :=
+  Definition bL (w : valuation) (t : bnode) : Prop :=
     let '(j, a, x) := t in block_lfp g0 kn mdecl w j a x.
 
-  Lemma block_wf_ind w (P : bnode -> SProp) :
+  Lemma block_wf_ind w (P : bnode -> Prop) :
     (forall t, bL w t -> (forall c, bchild w c t -> P c) -> P t) -> forall t, bL w t -> P t.
   Proof.
     intros hP.
@@ -220,11 +220,11 @@ Section ClosedForm.
     - destruct (i - n) as [|j] eqn:hj; [lia|]. cbn. now replace (i - (n + 1)) with j by lia.
   Qed.
 
-  Definition lam_prod_hyp (Δ : context) (t T : term) (s : sort) (γ : nat -> ZFSet) : SProp :=
+  Definition lam_prod_hyp (Δ : context) (t T : term) (s : sort) (γ : nat -> ZFSet) : Prop :=
     if Sort.is_propositional s then ∅ ∈ interp g v γ (it_mkProd_or_LetIn Δ s T)
     else interp g v γ (it_mkLambda_or_LetIn Δ T s t) ∈ interp g v γ (it_mkProd_or_LetIn Δ s T).
 
-  Definition lam_prod_concl (t T : term) (s : sort) (E : nat -> ZFSet) : SProp :=
+  Definition lam_prod_concl (t T : term) (s : sort) (E : nat -> ZFSet) : Prop :=
     if Sort.is_propositional s then ∅ ∈ interp g v E T else interp g v E t ∈ interp g v E T.
 
   Lemma lam_prod_concl_ext t T s E E' :
@@ -508,9 +508,9 @@ Section FixRec.
   Definition fdbody (k : nat) : term :=
     match nth_error mfix k with Some d => d.(dbody) | None => tRel 0 end.
 
-  Definition fnode : Set := (nat * ZFSet)%type.
+  Definition fnode : Type := (nat * ZFSet)%type.
 
-  Definition fnodes (t : fnode) : SProp :=
+  Definition fnodes (t : fnode) : Prop :=
     if t.1 <? #|mfix| then t.2 ∈ dsetn g v (m t.1) (fdty t.1) γ else FalseS.
 
   Definition fvals (rec : fnode -> ZFSet) : list ZFSet :=
@@ -524,8 +524,8 @@ Section FixRec.
   Definition fconcl (t : fnode) : ZFSet :=
     interp g v (tenvn (m t.1) γ t.2) (dconcln (m t.1) (fdty t.1)).
 
-  Context (child : fnode -> fnode -> SProp).
-  Context (hwf : forall P : fnode -> SProp,
+  Context (child : fnode -> fnode -> Prop).
+  Context (hwf : forall P : fnode -> Prop,
     (forall t, fnodes t -> (forall c, child c t -> P c) -> P t) -> forall t, fnodes t -> P t).
   Context (hloc : forall t rec rec', fnodes t -> (forall c, child c t -> rec c ∈ fconcl c) ->
     (forall c, child c t -> rec c ≡ rec' c) -> fstep t rec ≡ fstep t rec').
