@@ -24,6 +24,8 @@ From Equations.Prop Require Import DepElim.
 From Stdlib Require Import Wf_nat Lia.
 Import TemplateConversionSplitTotality.TemplateConversionTwoContextsTotal.
 Set Default Goal Selector "!".
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Module C := TypingCertificates.
 Derive NoConfusion NoConfusionHom for orec.
 

@@ -6,6 +6,8 @@ From Stdlib Require Import ssreflect.
 
 From Equations Require Import Equations.
 
+From MetaRocq.Utils Require Import MRNoConfusion.
+
 Module ConstraintType.
   Inductive t_ : Set := Le | Eq.
   Derive NoConfusion EqDec for t_.
