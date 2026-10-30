@@ -25,6 +25,17 @@ PCUIC_DEFINITIONS = (
 )
 
 CASES = {
+    "positive-induction": (
+        "From Stdlib Require Import PArith.BinPos.\n"
+        "From MetaRocq.Utils Require Import MRPositive.",
+        "Unset Elimination Schemes.\n"
+        "Inductive Reachable : positive -> Prop :=\n"
+        "| one : Reachable xH\n"
+        "| next : forall p, Reachable p -> Reachable (Pos.succ p).\n"
+        "Definition local_induction := @positive_peano_ind.\n"
+        "Definition standard_induction := @Pos.peano_ind.\n"
+        "Definition all_positive : forall p, Reachable p :=\n"
+        "  Pos.peano_ind Reachable one next."),
     "pcuic-lift-sorting": ("From MetaRocq.PCUIC Require Import PCUICAst.",
                            "Definition subject := @PCUICEnvTyping.lift_sorting."),
     "pcuic-avl-join": ("From MetaRocq.Common Require Import Universes.",

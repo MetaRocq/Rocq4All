@@ -11,6 +11,7 @@ theories/bytestring.v
 theories/MRPrelude.v
 theories/MRReflect.v
 theories/All_Forall.v
+theories/MRPositive.v
 theories/MRArith.v
 theories/MRCompare.v
 theories/MREquality.v
