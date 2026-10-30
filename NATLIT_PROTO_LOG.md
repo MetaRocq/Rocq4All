@@ -917,3 +917,54 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
      Expect "missing check indices: 0" and "name alignment: 0 misaligned".
   4. Run `pipeline/survey-diff.py merged-base.tsv merged-natlit.tsv`, then add
      the "full-run addendum" to natlit-plan/REPORT-proto-cslib.md.
+
+## Nested upstream merge (natlit-proto-nested, 2026-10-30)
+
+- Branch `natlit-proto-nested` (worktree Rocq4All-natlit-nested), from
+  natlit-proto-exec 13e9ed2ff, `git merge` of origin/fully-annotated-syntax
+  58ff68607 (71 commits: nested inductives, nested positivity, import/arena
+  pipeline, partial nested positivity in the env checker, Lean nested
+  eliminators as checked definitions).  Merge commit 338087610.  Proved line
+  rebased separately: `natlit-nested` (WP1/WP2 on 58ff68607, no admits).
+- Conflicts (4): safechecker/_RocqProject.in (union), TemplateDirectKernel
+  Completeness.v (PROTO-ADMITs kept, upstream's `ordinary` parameter added),
+  pipeline/Inputs.v (natlit + nested_* test envs; upstream extraction line +
+  survey/NatLit names), pipeline/main.ml (trust line, survey; upstream's
+  partial `execute`).
+- Leaf adaptations: tNat arms in the new upstream term matches (atoms, ind
+  not renamed); `cst_nat_op := None` in new constant bodies (LeanTranslate
+  nested recursors, nested positivity tests), copied in the native
+  reification; nat-op tables threaded through the typed nested reader and
+  the nested inductive proofs (`*_nat_ops_translated` next to upstream's
+  quot-names rewrites); lemma `retroknowledge_wellformed_univs` for the
+  two-field RetroknowledgeWellformed; TemplateNestedKernelView gets the
+  `natlit_registered_shapeb` branch (proved).
+- Importer: step_whnf unchanged upstream; its tFix/tCase arms already use
+  `deapp_ctor`/`nat_construct_view`, and the nested recursors are built as
+  tFix/tCase, so they iota-reduce on literals at the same points.  Nested
+  helpers' wildcards (nested_replace/nested_occurs) are correct for tNat.
+- Survey: `survey_import_one` uses `step_nested` (as import_step);
+  `survey_check_one` uses `TemplateNestedInductiveCheck.nested_inductive`
+  (main path's check), so survey rows now see nested positivity.
+- PROTO-ADMIT 44 -> 47 (all S2, as their direct counterparts):
+  `nested_kernel_declaration_sound` (TemplateNestedKernelEnvironment),
+  `nested_kernel_declaration_execution_complete` and
+  `nested_kernel_declarations_execution_complete` (TemplateNestedKernel
+  Execution): the inductive branch needs `natlit_decl_wellformed` of the
+  head / the cons step needs `natlit_wellformed` of the prefix, which the
+  unstaged retroknowledge does not give.
+- Build: green, `make -k -j2 all template-rocq pipeline` under 24G.  Needs
+  `ulimit -s unlimited` (upstream TemplateNestedPositivityNativeTraces.v
+  overflows an 8 MB stack) and -j2 (the PCUICNativeTypingConversion*Tests
+  take 6-9 GB each; -j4 hit 24G).
+- Tests: `make -C pipeline test` 0 failures, 31 skips (all literal, as
+  before; no new skips); natlit_tests 702435 checks, 0 failures; nested_*
+  and lean_NestedPipeline(_forced) pass; tools/test-nested-positivity.py
+  all PASS.  `--verify-ops` cslib-natops: 23 verified.  Timing on
+  cslib-natops unchanged vs exec (8.6 s vs 9.2 s check, 13.7 s vs 13.5 s
+  verify-ops).
+- Nested+literal smoke: coord-notes/natlit-nested/mech-nested.ndjson (29
+  decls, streaming slicer tools/slice_stream.py; Cslib.Languages.Mech.Expr,
+  numNested 1, its recursor via _sizeOf_1/below, and `Expr.var.sizeOf_spec`
+  with natVal 1): ACCEPT (also `--lean`); natlit-nested (upstream + WP1/WP2)
+  gives the same verdict.
