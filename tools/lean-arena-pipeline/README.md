@@ -86,6 +86,28 @@ goes straight to Template syntax through MetaLean's
 `tools/lean-template-import` (build it with that directory's `build.sh`;
 `METALEAN_SOURCE` selects the checkout). The default, `host`, is the path above.
 
+## Recursive type aliases
+
+Both the arena quoter and the standard Template quoter expose recursive type
+annotations of already typed Rocq terms. They unfold the function telescope
+and the declared decreasing argument's type for a fixpoint, or the result type
+for a cofixpoint. Reduction follows local binders and let definitions. Original
+alias dependencies and universe levels are retained; bodies and decreasing
+argument indices are unchanged. The exported block still goes through the
+existing recursive-shape and guard checks. This resolves aliases such as
+`LevelSet.Raw.t := tree` in AVL `join` without relaxing the target theory.
+
+The arena's sharing cache distinguishes local contexts for open terms and
+continues sharing closed terms across contexts. A memoized free-variable-depth
+calculation avoids expanding shared syntax into trees.
+
+`export/theories/RecursiveAliasExamples.v` covers transparent chains, applied,
+function-type and local aliases, mutual and indexed recursion, cofixpoint result
+aliases, computation proofs, and identical syntax under different local aliases.
+It is checked through both the arena regression runner below and the main
+quotation/export/import pipeline. Coinductive elimination remains a separate
+target-theory limitation; the cofixpoint tests check declarations themselves.
+
 ## Repository self-checking probes
 
 With local `.vo` files and a built plugin, run:
@@ -164,11 +186,12 @@ including its use of `noconf`; it also passes that diagnostic. Normal checking
 still encounters the independent universe/template-specialization boundary;
 these diagnostic results do not establish ordinary checker acceptance.
 With the compatibility layer, the larger `pcuic-typing` diagnostic passes
-the former package failure and reaches `LevelSet.Raw.join` (the recursive
-argument type is hidden by an alias). With the final `noconf` wrapper,
-`pcuic-conversion` passes `ByteCompareSpec.compare_eq` and reaches the external
-`Stdlib.PArith.BinPos.Pos.peano_ind`. These results do not establish full
-self-checking.
+the former package failure. Recursive annotation exposure now also gets past
+`LevelSet.Raw.join`; the `pcuic-avl-join` probe accepts its full dependency
+closure with the diagnostic universe bypass. Both `pcuic-typing` and `pcuic-wf`
+now reach the external `Stdlib.PArith.BinPos.Pos.peano_ind`, as does
+`pcuic-conversion` after passing `ByteCompareSpec.compare_eq` with the `noconf`
+wrapper. These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
 schemes. Generic Equations elimination on proposition-valued hypotheses can
@@ -212,6 +235,7 @@ python3 tools/lean-arena-pipeline/test-sort-specialization.py \
 They cover multiple quality vectors, universe-level reuse, name collisions,
 opaque definitions, mutual inductives, matches, recursive functions,
 primitive projections, computation equalities, and constrained root selection.
+The runner also checks the recursive-alias fixture described above.
 The equality fixture uses an explicitly universe-polymorphic inductive to
 avoid the separate template-polymorphism limitation.
 

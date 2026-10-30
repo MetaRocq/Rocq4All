@@ -25,6 +25,7 @@
 From MetaRocq.Utils Require Import utils bytestring.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.Export Require Import ExportJsonEnv.
+From MetaRocq.Export Require RecursiveAliasExamples.
 Import ListNotations.
 Local Open Scope bs_scope.
 Set Default Goal Selector "!".
@@ -162,6 +163,7 @@ Proof. vm_compute. reflexivity. Qed.
 
 (** ** Quoted environments *)
 
+MetaRocq Quote Recursively Definition quoted_recursive_aliases := RecursiveAliasExamples.use_aliases.
 MetaRocq Quote Recursively Definition quoted_nat := nat.
 MetaRocq Quote Recursively Definition quoted_add := Nat.add.
 MetaRocq Quote Recursively Definition quoted_vector := Vector.t.
@@ -195,6 +197,9 @@ Set Definitional UIP.
 Inductive seq {A : Type} (a : A) : A -> SProp := srefl : seq a a.
 Definition inverted (n : nat) (e : seq 0 n) : nat := match e in seq _ m return nat with srefl => 0 end.
 MetaRocq Quote Recursively Definition quoted_inverted := inverted.
+
+Example quoted_recursive_aliases_roundtrip : env_roundtrip (fst quoted_recursive_aliases) = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Example quoted_nat_roundtrip : env_roundtrip (fst quoted_nat) = true.
 Proof. vm_compute. reflexivity. Qed.
