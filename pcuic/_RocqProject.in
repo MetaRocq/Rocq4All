@@ -122,15 +122,6 @@ theories/Conversion/PCUICContextSelfInstantiation.v
 theories/Conversion/PCUICConstructorObserver.v
 theories/Conversion/PCUICNormalComparisonSteps.v
 theories/Conversion/PCUICNormalComparisonInduction.v
-theories/Conversion/PCUICTypeCumulativity.v
-theories/Conversion/PCUICTypeCumulativityTransport.v
-theories/Conversion/PCUICTypeCumulativityRules.v
-theories/Conversion/PCUICTypeCumulativitySubstitution.v
-theories/Conversion/PCUICTypeCumulativityTests.v
-theories/Conversion/PCUICTypeCumulativitySubstitutionTests.v
-theories/Conversion/PCUICCumulativeCore.v
-theories/Conversion/PCUICCumulativeCoreSubstitution.v
-theories/Conversion/PCUICCumulativeCoreTests.v
 theories/Conversion/PCUICUpperBoundEquality.v
 theories/Conversion/PCUICUpperBoundModel.v
 theories/Conversion/PCUICUpperBoundInjectivity.v

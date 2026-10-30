@@ -276,7 +276,34 @@ and `cumul_Cumul` (indexed) or the recorded `dna_app` domains of the annotated
 observer spine (parameterized), and assemble into a `cumul_ctx_inst` over
 `rev (cstr_telescope ...)`, from which `args_walk_instances_decl` builds the walk.
 
+**Retired outer type-cumulativity layer (approved, option A).** Deleted:
+`PCUICTypeCumulativity.v` with its `Transport`, `Rules`, `Substitution`,
+`SubstitutionTests` and `Tests` companions, `PCUICCumulativeCore.v`,
+`PCUICCumulativeCoreSubstitution.v` and `PCUICCumulativeCoreTests.v`. That layer
+formalised cumulativity as an outer check (`type_cumul`, `cumulative_check`)
+over exact typing. Once exact typing is itself cumulative (`type_Cumul` at
+`Cumul`), its sort and check-spec theorems are false: `tSort sProp` is typed at
+two universes, so `type_cumul_sorts` no longer orders a unique sort; a check can
+pass through `Type5` while the target is `Type1`, so `cumulative_check_spec`
+(inferred type compared with the expected one) is no longer equivalent to the
+judgment; product congruence needed equal domain sorts, which cumulative
+typing no longer determines; and the negative typability tests (terms with no
+exact type) now have types. Cumulative `type_Cumul` supersedes the layer. No
+file outside it used its lemmas; `PCUICUpperBoundTypingTests.v` only imported
+`PCUICCumulativeCoreTests` to check that its regression terms coincide with the
+old counterexample, and that example was dropped with the import.
+`PCUICNormalCumulativity.v` (`normal_form_leqb`, `normal_sort_leqb`) is kept.
+
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
+
+**Status (route 2): the outer layer described here is retired.** The files
+`PCUICTypeCumulativity.v`, its `Transport`, `Rules`, `Substitution`,
+`SubstitutionTests` and `Tests` companions, `PCUICCumulativeCore.v`,
+`PCUICCumulativeCoreSubstitution.v` and `PCUICCumulativeCoreTests.v` were
+removed on `cumulative-typing`; cumulative `type_Cumul` supersedes them (see
+"Retired outer type-cumulativity layer" in the route-2 section). The
+paragraphs below that describe those files are kept as history only.
+`PCUICNormalCumulativity.v` and the `PCUICUpperBound*` files remain.
 
 This branch is based on `fully-annotated-syntax` at `468296f5c`. Its first step is
 `PCUICNormalCumulativity.v`: a separate, total structural comparator and
@@ -570,9 +597,10 @@ succeed. A well-typed alias application fails with a smaller comparison budget
 and succeeds with a larger one, explicitly demonstrating why failure cannot
 be interpreted as a negative typing decision.
 
-The old `PCUICCumulativeCore.v` and its tests are retained as a **retired
+The old `PCUICCumulativeCore.v` and its tests were first retained as a **retired
 experiment**, documenting why exact-typing endpoints cannot support cumulative
-substitution. Its counterexample remains true of that old judgment; it does
+substitution; route 2 has since deleted them (see the status note above), and
+`PCUICUpperBoundTypingTests.v` no longer imports them. Its counterexample remains true of that old judgment; it does
 not apply to `upper_typing`. The earlier comparator and certificate-based
 `type_cumul` theorems still concern exactly typed endpoints and are not asserted
 to decide this replacement judgment. Likewise, the old principal-inference and

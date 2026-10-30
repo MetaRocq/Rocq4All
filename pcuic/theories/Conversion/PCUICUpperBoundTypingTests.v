@@ -2,8 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes BasicAst.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICWfUniverses
-  PCUICSigmaCalculus PCUICNormalCumulativity PCUICUpperBoundTyping
-  PCUICCumulativeCoreTests.
+  PCUICSigmaCalculus PCUICNormalCumulativity PCUICUpperBoundTyping.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope sigma_scope.
 Set Default Goal Selector "!".
@@ -19,13 +18,6 @@ Local Definition ps := Sort.sort_of_product u2 u2.
 Local Definition maker := tLambda na u3 (Sort.super ps) (tSort u2) (tSort ps) body.
 Local Definition redex := tApp na u3 (Sort.super ps) (tSort u2) (tSort ps) maker (tSort u0).
 Local Definition reduct := subst10 (tSort u0) body.
-
-(** Keep the positive regression tied to the exact raw terms in the retired
-    core's counterexample, including every stored annotation. *)
-Example bound_uses_the_original_counterexample :
-  redex = PCUICCumulativeCoreTests.maker_application /\
-  reduct = PCUICCumulativeCoreTests.maker_reduct.
-Proof. split; reflexivity. Qed.
 
 Section Tests.
 Context {cf : checker_flags}.
