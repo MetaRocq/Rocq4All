@@ -825,3 +825,33 @@ Spec: natlit-plan/EQUATIONS-7ops.md v1.1 variant I (+ v1.2 integrator notes). Di
     - The first missing name reported is the N-role `PSigma` itself.
   - The day-1 fixtures were re-run with this build and give the same results.
 - `make -C pipeline test`: 0 failures.
+
+## Merge fix1 + S8/S8b (exec branch, 2026-10-30)
+
+- **Merges.** `natlit-fix-ctorlit` (af8dcd569) → c1929b445, then `natlit-s8`
+  (d9f99c4fb) → 5f39a422d.  Both branches fork off 398f66228; since then exec
+  only changed this log and `pipeline/survey-diff.py` (S7's ops/caps survey
+  columns, trust line and `--natlit-stats` predate the fork).  So the code
+  merged without conflicts: survey.ml has the per-row `ops`/`caps` columns and
+  S8's `verify-ops:` summary line; main.ml has `--natlit-stats`,
+  `--verify-ops` and `--probe-conv`.  The only conflict was this log (each
+  side appended); all sections are kept in the order S7, fix1, S8, S8b probes,
+  S8b.  S8's code does not use `nat_construct_view`/`nat_decompose_app`, so
+  nothing needed adapting to the AstUtils.v location.
+- **Build.** `make -k -j3 all template-rocq pipeline` (capped 14G, plazy-dev): green.
+- **Tests.** `make -C pipeline test` (capped 12G): failures 0; natlit_tests
+  702435 checks, 0 failures; streaming differential PASS (333 cases).
+  31 skips, the known ones as in the fix1 section (30 + natlit_ctorlit_proj's
+  `--back` skip): 24 `back`, 4 `report`, 1 `stack 1MB`, 2 `lean read`.
+- **Smoke** (outputs in coord-notes/natlit-merge8/):
+  - `--verify-ops` on coord-notes/natlit-s8/cslib-natops.ndjson: 23 lines, all
+    `verified` (AuxBitwise 4.8 s under concurrent load, gcd 254 ms, the rest ≤ 134 ms).
+  - `--verify-ops` natlit_add: add verified; natlit_wrong_body:
+    add `unverified(add x (S y): not convertible)`.
+  - `--natlit-stats` natlit_add_indirect: ACCEPT, op_hits=3 cap_hits=0;
+    natlit_overcap_pow: DECLINED (exit 2), op_hits=0 cap_hits=1.
+  - natlit_ctorlit_proj: ACCEPT.
+  - `--probe-conv` on the CSLib slice: 69 lines, 45 yes, the 2 NEG controls
+    `no`, the same as coord-notes/natlit-s8b/probes-v3.txt.
+- **Admits.** PROTO-ADMIT 44 (each a whole-lemma `Admitted.`), unchanged;
+  TemplateDirectNatOps.v and TemplateDirectNatProbes.v have no admits.
