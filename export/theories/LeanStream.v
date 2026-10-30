@@ -76,8 +76,10 @@ Proof.
   - destruct (parse_items ticks rest []); cbn; now rewrite ?valid.
 Qed.
 
+(** [List.rev'] (tail recursive, linear), not [List.rev], whose extraction
+    is quadratic: [rs_decls] holds every declaration of the export. *)
 Definition finish_resolve (pending : ires rstate) : ires (list xdecl) :=
-  match pending with IOk st => IOk (List.rev (rs_decls st))
+  match pending with IOk st => IOk (List.rev' (rs_decls st))
   | IReject m => IReject m | IDecline m => IDecline m end.
 Definition parse_resolve_lean (s : string) : option (ires (list xdecl)) :=
   match parse_line s with
@@ -99,7 +101,7 @@ Proof.
   cbn [lf_meta lf_lines]. rewrite meta. cbn [andb].
   destruct (lines_wf wf_init ls); [|reflexivity].
   cbn [option_map]. unfold resolve. cbn [lf_lines resolve_tail].
-  destruct (r_lines rs_init ls); reflexivity.
+  destruct (r_lines rs_init ls); cbn [finish_resolve ibind]; rewrite ?rev'_rev; reflexivity.
 Qed.
 
 Definition import_lean_stream (s : string) : partial import_result :=
