@@ -188,10 +188,12 @@ these diagnostic results do not establish ordinary checker acceptance.
 With the compatibility layer, the larger `pcuic-typing` diagnostic passes
 the former package failure. Recursive annotation exposure now also gets past
 `LevelSet.Raw.join`; the `pcuic-avl-join` probe accepts its full dependency
-closure with the diagnostic universe bypass. Both `pcuic-typing` and `pcuic-wf`
-now reach the external `Stdlib.PArith.BinPos.Pos.peano_ind`, as does
-`pcuic-conversion` after passing `ByteCompareSpec.compare_eq` with the `noconf`
-wrapper. These results do not establish full self-checking.
+closure with the diagnostic universe bypass. Those probes next encountered
+`Stdlib.PArith.BinPos.Pos.peano_ind`. The Prop-only replacement described below
+gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it,
+to `Z.strong_right_induction`:
+that proof passes a Prop-valued motive to Set-valued well-founded induction.
+These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
 schemes. Generic Equations elimination on proposition-valued hypotheses can
@@ -203,6 +205,29 @@ interface is separate from this no-confusion compatibility layer.
 `boxed-noconfusion-partial` probe records a separate earlier rejection at
 `Partial.Util.hProp`, whose original definition uses equality on a
 proposition-valued carrier; this external definition is unchanged.
+
+## Propositional positive induction
+
+`MRPositive.positive_peano_ind` is a direct Prop-only specialization of the
+binary-positive induction algorithm. It keeps its motive in `Prop`, avoiding
+the `Prop`-to-`Type` application in Stdlib's `Pos.peano_ind`. Its proof is
+closed under the global context. `MRArith` exports it and uses it directly.
+
+Importing `MRPositive` also registers the original and replacement constants
+for both quoters. On encountering `Pos.peano_ind`, quotation retains its
+name and declared type, and supplies a reference to the local proof as its
+body. The quoters require a transparent, monomorphic replacement and check
+that its type is convertible to the original type. The local definition is
+included as a dependency and checked normally; no axiom or positive checker
+verdict is substituted. Self-check results concern this translated environment,
+including the replacement proof. Installed Stdlib files remain unchanged.
+
+The `positive-induction` self-check probe exercises the local principle, the
+standard-library name, and an application proving every positive reachable
+by successors. It passes with normal universe checking. The production
+pipeline has a corresponding `positive_induction` fixture. The quotation
+regression runner additionally verifies refusal of replacements with an
+incompatible type or an opaque body.
 
 ## Sort specialization
 

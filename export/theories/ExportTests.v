@@ -142,6 +142,19 @@ Example dag_parsed :
           [tRel 7; tSort Sort.sProp]).
 Proof. vm_compute. reflexivity. Qed.
 
+(** Prop-only positive induction, including the compatible quoted Stdlib name. *)
+Module PositiveInductionFixture.
+  Local Unset Elimination Schemes.
+  Inductive Reachable : positive -> Prop :=
+  | one : Reachable xH
+  | next : forall p, Reachable p -> Reachable (Pos.succ p).
+  Definition all_positive : forall p, Reachable p :=
+    Pos.peano_ind Reachable one next.
+End PositiveInductionFixture.
+
+MetaRocq Quote Recursively Definition quoted_positive_induction :=
+  PositiveInductionFixture.all_positive.
+
 (** ** Hand-written environments *)
 
 Definition meta_line := "{""meta"":{""format"":{""dialect"":{""name"":""rocq4all"",""version"":""1""},""version"":""3.1.0""}}}".
@@ -197,6 +210,9 @@ Set Definitional UIP.
 Inductive seq {A : Type} (a : A) : A -> SProp := srefl : seq a a.
 Definition inverted (n : nat) (e : seq 0 n) : nat := match e in seq _ m return nat with srefl => 0 end.
 MetaRocq Quote Recursively Definition quoted_inverted := inverted.
+
+Example quoted_positive_induction_roundtrip : env_roundtrip (fst quoted_positive_induction) = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Example quoted_recursive_aliases_roundtrip : env_roundtrip (fst quoted_recursive_aliases) = true.
 Proof. vm_compute. reflexivity. Qed.
