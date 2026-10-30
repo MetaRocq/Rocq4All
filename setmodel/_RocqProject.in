@@ -9,6 +9,7 @@ theories/ZFTrees.v
 theories/ZFTreeOps.v
 theories/ZFTower.v
 theories/ZFTreeUniv.v
+theories/ZFTreeW.v
 theories/ModelSets.v
 theories/ModelPCUICLemmas.v
 theories/ModelInterp.v
