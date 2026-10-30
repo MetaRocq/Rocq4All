@@ -95,6 +95,22 @@ application substitution rules for annotated PCUIC terms and specializes the
 lambda rule to constructor inspection. The lambda rule still requires the
 substituted body to satisfy its candidate for every admissible argument.
 
+`TemplateNestedPositivityParameterHeads.v` proves that inspection accessibility
+survives extension of the active symbolic-head list. Every descent edge under
+the larger list is simulated under the smaller list, including container
+lookup, fresh-marker, and typed-abstraction obligations. Active recursive heads
+are terminal argument requests; inductive heads are terminal constructor
+requests. These results establish termination of those requests, not acceptance.
+
+`TemplateNestedPositivityParameterKripke.v` packages the extension law into
+head-indexed candidates. Function membership quantifies over admissible
+arguments in every future head extension, so it supports arguments that become
+computable after an opening. The substitution module supplies corresponding
+variable, lambda and application rules, proves stability of substitution
+environments extended by typed computable arguments, and connects application
+under a fresh marker to the production constructor-inspection relation.
+The opaque candidate still imposes no requirement on proof-body evaluation.
+
 These are components of a computability proof, not a completed interpretation
 of PCUIC typing. In particular, type interpretation, its compatibility with
 conversion and context extension, and the remaining computation and
