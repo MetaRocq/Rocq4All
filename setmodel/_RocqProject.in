@@ -22,12 +22,15 @@ theories/ModelAbsSyntax.v
 theories/ModelAbsSem.v
 theories/SupportedSpec.v
 theories/SupportedPositivity.v
+theories/NestedMutualSyntax.v
+theories/NestedMutualSyntaxTests.v
 theories/ConsistencySpec.v
 theories/AccNExample.v
 theories/AxiomExamples.v
 theories/ModelSound.v
 theories/ModelRecursive.v
 theories/ModelNestedFamilies.v
+theories/ModelNestedSyntax.v
 theories/ModelW.v
 theories/ModelNestedSignature.v
 theories/ModelRel.v
