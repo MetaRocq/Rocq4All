@@ -63,74 +63,143 @@ let shallow_equal a b =
      let rec go i = i >= n || (Obj.field a i == Obj.field b i && go (i + 1)) in go 0
    else (try Stdlib.compare a b = 0 with _ -> false))
 
-module Share = Stdlib.Hashtbl.Make (struct
-    type t = int * Obj.t
-    let hash (h, _) = h
-    let equal (h, a) (h', b) = h = h' && shallow_equal a b
-  end)
+(* The tables (D2).  Two open-addressing tables with linear probing,
+   neither of which allocates per entry, so the major GC has no per-entry
+   blocks to mark and sweep (the [Hashtbl] buckets were 22-31 % of the
+   import in GC):
+   - the canonical blocks by structural hash: [c_keys] (an [Obj.t array],
+     which keeps them alive) and their hashes in [c_hash] (a Bigarray, not
+     scanned by the GC);
+   - the canonical blocks by address, with their hash ([a_keys], [a_hash]):
+     a walk stops there instead of walking them again (a new declaration
+     reaches the shared terms of older ones, and a walk reaches a block it
+     made canonical).
+   There is no table of the blocks met in the current walk.  A block met
+   again that is not canonical (a duplicate already replaced by its
+   canonical block in its first parent) has canonical fields by then, as
+   the walk replaced them in place; so walking it again costs its size and
+   one lookup, and the walk stays linear in the edges of the value.  A
+   per-walk table (the old [seen]) held up to [share_budget] entries,
+   several GiB on the largest CSLib declarations.
+   Addresses are stable: [share_value] empties the minor heap before
+   walking, so every block it meets is in the major heap; compaction is
+   off (see [run]); a canonical block is kept alive by [c_keys].  The walk
+   allocates nothing but the tables when they grow (large blocks, which go
+   to the major heap and do not move the blocks met).  A hash is a
+   non-negative int; [share] returns the canonical block and leaves its
+   hash in [last_h]. *)
+module BA = Stdlib.Bigarray
+type ints = (int, BA.int_elt, BA.c_layout) BA.Array1.t
+let ints n : ints = let a = BA.Array1.create BA.int BA.c_layout n in BA.Array1.fill a 0; a
+let empty_obj : Obj.t = Obj.repr 0
+(* Slot of a key in a table of 2^bits slots: Fibonacci hashing (the top
+   bits of the product), so the low bits of the key need not be mixed. *)
+let slot bits k = ((k * 0x1E3779B97F4A7C15) lsr (Stdlib.Sys.int_size - bits))
+let mix h x = let h = (h lxor x) * 0x100000001B3 in h lxor (h lsr 29)
 
-let share_table : Obj.t Share.t = Share.create 1_000_003
 let share_budget = 50_000_000
+let max_walk = ref 0   (* the most blocks one walk visited, for the progress line *)
 let budget = ref 0
 exception Budget
+let last_h = ref 0
 
-(* The canonical blocks, by address, with their hash: a walk stops there
-   instead of walking them again (a new declaration reaches the shared
-   terms of older ones).  Addresses are stable: [share_value] empties the
-   minor heap before walking, so every block it meets is in the major heap,
-   compaction is off (see [run]), and a canonical block is kept alive by
-   [share_table].  [seen] does the same for the blocks met in the current
-   walk (alive during it: reachable from its root). *)
-module IntTbl = Stdlib.Hashtbl.Make (struct
-    type t = int
-    let equal (a : int) b = a = b
-    let hash (a : int) = Stdlib.Hashtbl.hash a
-  end)
+let c_bits = ref 23
+let c_keys = ref (Stdlib.Array.make (1 lsl 23) empty_obj)
+let c_hash = ref (ints (1 lsl 23))
+let c_count = ref 0
+let a_bits = ref 23
+let a_keys = ref (ints (1 lsl 23))   (* 0 = empty; an address is > 0 *)
+let a_hash = ref (ints (1 lsl 23))
+let a_count = ref 0
 
 let addr (o : Obj.t) : int = (Obj.magic o : int) lsr 1
-let canon_addr : int IntTbl.t = IntTbl.create 1_000_003
-let seen : (Obj.t * int) IntTbl.t = IntTbl.create 65_536
 
-(* [Hashtbl.hash] of an int is a full mixer (MurmurHash3's finaliser); the
-   table's bucket index takes the low bits, so they must depend on all of
-   the block. *)
-let mix h x = Stdlib.Hashtbl.hash ((h * 65_599) + x)
+(* The hash of the canonical block at address [a], or -1. *)
+let a_find a =
+  let keys = !a_keys and mask = (1 lsl !a_bits) - 1 in
+  let rec go i =
+    let k = BA.Array1.unsafe_get keys i in
+    if k = a then BA.Array1.unsafe_get !a_hash i
+    else if k = 0 then -1
+    else go ((i + 1) land mask) in
+  go (slot !a_bits a)
+
+let a_put_raw (keys : ints) (hashes : ints) bits a h =
+  let mask = (1 lsl bits) - 1 in
+  let rec go i =
+    if BA.Array1.unsafe_get keys i = 0 then begin
+      BA.Array1.unsafe_set keys i a; BA.Array1.unsafe_set hashes i h end
+    else go ((i + 1) land mask) in
+  go (slot bits a)
+
+let a_add a h =
+  if 2 * (!a_count + 1) > 1 lsl !a_bits then begin
+    let bits = !a_bits + 1 in
+    let keys = ints (1 lsl bits) and hashes = ints (1 lsl bits) in
+    let ok = !a_keys and oh = !a_hash in
+    for i = 0 to (1 lsl !a_bits) - 1 do
+      let k = BA.Array1.unsafe_get ok i in
+      if k <> 0 then a_put_raw keys hashes bits k (BA.Array1.unsafe_get oh i)
+    done;
+    a_keys := keys; a_hash := hashes; a_bits := bits end;
+  a_put_raw !a_keys !a_hash !a_bits a h;
+  incr a_count
+
+let c_grow () =
+  let bits = !c_bits + 1 in
+  let mask = (1 lsl bits) - 1 in
+  let keys = Stdlib.Array.make (1 lsl bits) empty_obj and hashes = ints (1 lsl bits) in
+  let ok = !c_keys and oh = !c_hash in
+  for i = 0 to (1 lsl !c_bits) - 1 do
+    let k = Stdlib.Array.unsafe_get ok i in
+    if k != empty_obj then begin
+      let h = BA.Array1.unsafe_get oh i in
+      let rec go j =
+        if Stdlib.Array.unsafe_get keys j == empty_obj then begin
+          Stdlib.Array.unsafe_set keys j k; BA.Array1.unsafe_set hashes j h end
+        else go ((j + 1) land mask) in
+      go (slot bits h) end
+  done;
+  c_keys := keys; c_hash := hashes; c_bits := bits
+
+(* The canonical block structurally equal to [o] (whose fields are
+   canonical), adding [o] if there is none. *)
+let canonical o h =
+  last_h := h;
+  if 2 * (!c_count + 1) > 1 lsl !c_bits then c_grow ();
+  let keys = !c_keys and hashes = !c_hash and mask = (1 lsl !c_bits) - 1 in
+  let rec go i =
+    let k = Stdlib.Array.unsafe_get keys i in
+    if k == empty_obj then begin
+      Stdlib.Array.unsafe_set keys i o; BA.Array1.unsafe_set hashes i h;
+      incr c_count; a_add (addr o) h; o end
+    else if BA.Array1.unsafe_get hashes i = h && shallow_equal k o then k
+    else go ((i + 1) land mask) in
+  go (slot !c_bits h)
 
 let rec share o =
-  if Obj.is_int o then o, (Obj.obj o : int) land Stdlib.max_int
+  if Obj.is_int o then begin last_h := (Obj.obj o : int) land Stdlib.max_int; o end
   else
-    let a = addr o in
-    match IntTbl.find_opt canon_addr a with
-    | Some h -> o, h
-    | None ->
-      match IntTbl.find_opt seen a with
-      | Some r -> r
-      | None ->
-        let t = Obj.tag o in
-        let r =
-          if t < Obj.lazy_tag then begin
-            decr budget;
-            if !budget < 0 then raise Budget;
-            let n = Obj.size o in
-            let h = ref (mix t n) in
-            for i = 0 to n - 1 do
-              let f = Obj.field o i in
-              let f', hf = share f in
-              if f' != f then Obj.set_field o i f';
-              h := mix !h hf
-            done;
-            canonical o !h
-          end
-          else if t = Obj.string_tag || t = Obj.double_tag || t = Obj.custom_tag || t = Obj.double_array_tag then
-            canonical o (Stdlib.Hashtbl.hash o)
-          else o, t in
-        IntTbl.replace seen a r;
-        r
-
-and canonical o h =
-  match Share.find_opt share_table (h, o) with
-  | Some c -> c, h
-  | None -> Share.add share_table (h, o) o; IntTbl.replace canon_addr (addr o) h; o, h
+    let h = a_find (addr o) in
+    if h >= 0 then begin last_h := h; o end
+    else
+      let t = Obj.tag o in
+      if t < Obj.lazy_tag then begin
+        decr budget;
+        if !budget < 0 then raise Budget;
+        let n = Obj.size o in
+        let h = ref (mix t n) in
+        for i = 0 to n - 1 do
+          let f = Obj.field o i in
+          let f' = share f in
+          if f' != f then Obj.set_field o i f';
+          h := mix !h !last_h
+        done;
+        canonical o (!h land Stdlib.max_int)
+      end
+      else if t = Obj.string_tag || t = Obj.double_tag || t = Obj.custom_tag || t = Obj.double_array_tag then
+        canonical o (Stdlib.Hashtbl.hash o)
+      else begin last_h := t; o end
 
 let no_share = Stdlib.Sys.getenv_opt "NATLIT_NOSHARE" <> None
 let share_value v =
@@ -138,7 +207,8 @@ let share_value v =
   budget := share_budget;
   Stdlib.Gc.minor ();
   (try ignore (share (Obj.repr v)) with Budget -> ());
-  IntTbl.reset seen end
+  let walked = share_budget - !budget in
+  if walked > !max_walk then max_walk := walked end
 
 let str = Shell.of_bytestring
 
@@ -238,10 +308,10 @@ let peak_rss () = proc_status "VmHWM"
    resident set (stderr only). *)
 let progress phase i n t0 =
   if i mod 5000 = 0 then
-    Stdlib.Printf.eprintf "survey: %s %d/%d (%.0f s, heap %.1f GiB, rss %s, shared %d)\n%!" phase i n
+    Stdlib.Printf.eprintf "survey: %s %d/%d (%.0f s, heap %.1f GiB, rss %s, shared %d, max walk %d)\n%!" phase i n
       (Unix.gettimeofday () -. t0)
       (float_of_int ((Stdlib.Gc.quick_stat ()).Stdlib.Gc.heap_words * (Stdlib.Sys.word_size / 8)) /. 1073741824.)
-      (proc_status "VmRSS") (Share.length share_table)
+      (proc_status "VmRSS") !c_count !max_walk
 
 (* P7, the trust line: the kernel declarations with a Nat role
    ([cst_nat_op]), which the checker computes natively on literals without

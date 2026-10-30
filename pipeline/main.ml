@@ -264,7 +264,17 @@ let run o input output =
   | CheckDeclined msg -> declined (Shell.of_bytestring msg)
   | CheckParseError -> verdict "PARSE ERROR" 2
 
+(* Rocq's [Coqinit.set_gc_policy] / [init_gc] (sysinit/coqinit.ml), as on
+   speed-base: a 32 Mword minor heap, space_overhead 120, unless
+   OCAMLRUNPARAM is set.  A runtime setting only. *)
+let set_gc_policy () =
+  if Sys.getenv_opt "OCAMLRUNPARAM" = None then
+    Gc.set { (Gc.get ()) with
+             Gc.minor_heap_size = 32*1024*1024 (* 32 Mwords = 256 MB *)
+           ; Gc.space_overhead = 120 }
+
 let () =
+  set_gc_policy ();
   let o, input, output = parse_args () in
   try run o input output with
   | Stack_overflow -> declined "recursion stack exhausted (raise it with ulimit -s)"
