@@ -1,5 +1,5 @@
 
-all: checktoolchain printconf check-build-coverage pcuic export safechecker template-pcuic untyped-safechecker setmodel
+all: checktoolchain printconf check-build-coverage vendor pcuic export safechecker lazy template-pcuic untyped-safechecker setmodel
 
 # All self-contained sources, including extraction and optional proof timings.
 # The arena adapters under tools/ need their separately installed plugins.
@@ -21,7 +21,7 @@ ifeq '$(METAROCQ_CONFIG)' 'local'
   export OCAMLPATH
 endif
 
-.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks utils common template-rocq template-pcuic pcuic safechecker untyped-safechecker export pipeline install uninstall html clean mrproper .merlin checktodos checkclosure setmodel
+.PHONY: checktoolchain printconf all all-local check-build-coverage conversion-benchmarks vendor utils common template-rocq template-pcuic pcuic safechecker untyped-safechecker export pipeline install uninstall html clean mrproper .merlin checktodos checkclosure setmodel lazy
 
 # The generated makefiles need the Rocq this tree targets (rocq-dev, 9.4):
 # fail here with a message rather than deep in a component's plugin build.
@@ -45,6 +45,7 @@ endif
 endif
 
 install: all
+	$(MAKE) -C vendor/partial install
 	$(MAKE) -C utils install
 	$(MAKE) -C common install
 	$(MAKE) -C pcuic install
@@ -52,8 +53,10 @@ install: all
 	$(MAKE) -C template-rocq install
 	$(MAKE) -C template-pcuic install
 	$(MAKE) -C export install
+	$(MAKE) -C lazy install
 
 uninstall:
+	$(MAKE) -C vendor/partial uninstall
 	$(MAKE) -C utils uninstall
 	$(MAKE) -C common uninstall
 	$(MAKE) -C pcuic uninstall
@@ -61,12 +64,14 @@ uninstall:
 	$(MAKE) -C template-rocq uninstall
 	$(MAKE) -C template-pcuic uninstall
 	$(MAKE) -C export uninstall
+	$(MAKE) -C lazy uninstall
 
 html: all
 	"rocq doc" --multi-index -toc -utf8 -html \
     --with-header ./html/resources/header.html --with-footer ./html/resources/footer.html \
     --coqlib_url https://rocq-prover.org/doc/V9.0.0/corelib \
     --external https://rocq-prover.org/doc/V9.0.0/stdlib Stdlib \
+		-R vendor/partial/theories Partial \
 		-R utils/theories MetaRocq.Utils \
 		-R common/theories MetaRocq.Common \
 		-R pcuic/theories MetaRocq.PCUIC \
@@ -74,11 +79,13 @@ html: all
 		-R template-rocq/theories MetaRocq.Template \
 		-R template-pcuic/theories MetaRocq.TemplatePCUIC \
 		-R export/theories MetaRocq.Export \
-		-d html */theories/*.v */theories/*/*.v
+		-R lazy/theories MetaRocq.Lazy -R lazy/il2 IL2 -R lazy/legacy MetaRocq.LazyLegacy \
+		-d html */theories/*.v */theories/*/*.v lazy/il2/*.v lazy/legacy/*.v
 	# Overwritten by rocq doc
 	git checkout -- html/coqdoc.css
 
 clean:
+	$(MAKE) -C vendor/partial clean
 	$(MAKE) -C utils clean
 	$(MAKE) -C common clean
 	$(MAKE) -C pcuic clean
@@ -89,8 +96,10 @@ clean:
 	$(MAKE) -C export clean
 	$(MAKE) -C UntypedSafeChecker clean
 	$(MAKE) -C pipeline clean
+	$(MAKE) -C lazy clean
 
 vos:
+	$(MAKE) -C vendor/partial vos
 	$(MAKE) -C utils
 	$(MAKE) -C common
 	$(MAKE) -C pcuic vos
@@ -98,8 +107,10 @@ vos:
 	$(MAKE) -C template-rocq vos
 	$(MAKE) -C template-pcuic vos
 	$(MAKE) -C export vos
+	$(MAKE) -C lazy vos
 
 quick:
+	$(MAKE) -C vendor/partial quick
 	$(MAKE) -C utils
 	$(MAKE) -C common
 	$(MAKE) -C pcuic quick
@@ -107,8 +118,10 @@ quick:
 	$(MAKE) -C template-rocq quick
 	$(MAKE) -C template-pcuic quick
 	$(MAKE) -C export quick
+	$(MAKE) -C lazy quick
 
 mrproper:
+	$(MAKE) -C vendor/partial mrproper
 	$(MAKE) -C utils mrproper
 	$(MAKE) -C common mrproper
 	$(MAKE) -C pcuic mrproper
@@ -118,8 +131,10 @@ mrproper:
 	$(MAKE) -C template-pcuic mrproper
 	$(MAKE) -C export mrproper
 	$(MAKE) -C UntypedSafeChecker mrproper
+	$(MAKE) -C lazy mrproper
 
 .merlin:
+	$(MAKE) -C vendor/partial .merlin
 	$(MAKE) -C utils .merlin
 	$(MAKE) -C common .merlin
 	$(MAKE) -C pcuic .merlin
@@ -127,6 +142,12 @@ mrproper:
 	$(MAKE) -C template-rocq .merlin
 	$(MAKE) -C template-pcuic .merlin
 	$(MAKE) -C export .merlin
+	$(MAKE) -C lazy .merlin
+
+# The vendored rocq-partial (vendor/partial/README.md: upstream commit), logical path
+# Partial; every subproject that imports it binds it (configure.sh).
+vendor:
+	$(MAKE) -C vendor/partial
 
 utils:
 	$(MAKE) -C utils
@@ -143,8 +164,11 @@ template-rocq: common
 template-pcuic: pcuic template-rocq
 	$(MAKE) -C template-pcuic
 
-export: template-rocq
+export: template-rocq vendor
 	$(MAKE) -C export
+
+lazy: safechecker
+	$(MAKE) -C lazy
 
 safechecker: pcuic template-pcuic export
 	$(MAKE) -C safechecker
@@ -156,7 +180,7 @@ untyped-safechecker: safechecker
 	$(MAKE) -C UntypedSafeChecker
 
 # The extracted export -> check -> print executable; needs OCaml, not in `all`.
-pipeline: safechecker
+pipeline: safechecker lazy
 	$(MAKE) -C pipeline
 
 conversion-benchmarks: safechecker

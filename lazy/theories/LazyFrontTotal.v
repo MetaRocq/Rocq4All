@@ -1,0 +1,364 @@
+(* Distributed under the terms of the MIT license. *)
+(** * LazyFrontTotal.v — the codes of the front end are scoped (WP-D2, part 2)
+
+    The code of a term is scoped ([iscoped]) when its leaves are: every
+    leaf not [Lbad], every atom's index in range, every fixpoint well
+    formed ([fixok_at]; WP-D3's telescope obligation) — [code_ok].  The
+    front end's totality on good input (E1: the sweep never declines on a
+    well-founded environment) is [LazyFrontEnv.v]'s, which reads these. *)
+
+From Stdlib Require Import List Arith Lia PArith Bool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import BasicAst Universes Kernames.
+From MetaRocq.Lazy Require Import EnvMap.
+From MetaRocq.Template Require Import Ast TemplateBasicAst.
+From MetaRocq.SafeChecker Require TemplateSyntaxEquality.
+From IL2 Require Import IL ILRed ILMachine.
+From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans TemplateRed.
+Import ListNotations.
+
+Module T := Ast.
+Module E := Ast.Env.
+Module B := TemplateBasicAst.
+
+Set Default Goal Selector "!".
+Open Scope bool_scope.
+
+(** ** 0. A translation's atoms (moved from [LazyFrontFacts], E2) *)
+
+Lemma atoms_of_delay π a p : atoms_of (delay π a p) = atoms_of p.
+Proof. unfold delay. destruct (π a); reflexivity. Qed.
+
+Lemma atoms_of_mkIApps f args g : In g (atoms_of (mkIApps f args)) <-> In g (atoms_of f) \/ exists a, In a args /\ In g (atoms_of a).
+Proof.
+  revert f; induction args as [|a args IH]; intros f; cbn.
+  - split; [intros H; left; exact H|intros [H|(? & [] & _)]; exact H].
+  - rewrite IH. cbn. rewrite in_app_iff. split.
+    + intros [[H|H]|(a' & H1 & H2)]; [left; exact H|right; exists a; auto|right; exists a'; auto].
+    + intros [H|(a' & [<-|H1] & H2)]; [left; left; exact H|left; right; exact H2|right; exists a'; auto].
+Qed.
+
+
+Lemma Forall_concat_map {X Y} (P : Y -> Prop) (f : X -> list Y) l :
+  Forall P (concat (map f l)) <-> forall x, In x l -> Forall P (f x).
+Proof.
+  induction l as [|x l IH]; cbn; [split; [intros _ x []|constructor]|].
+  split.
+  - intros H. apply List.Forall_app in H as [H1 H2]. intros y [<-|Hy]; [exact H1|apply IH; assumption].
+  - intros H. rewrite List.Forall_app. split; [apply H; left; reflexivity|apply IH; intros y Hy; apply H; right; exact Hy].
+Qed.
+
+(** ** 1. Scoping of the translation *)
+
+(** [tele_okb], [fixok_at]: in [LazyFront] (E2: [lazy_checks] reads them). *)
+
+Lemma iclosed_delay π a k p : iclosed k (delay π a p) = iclosed k p.
+Proof. unfold delay. destruct (π a); reflexivity. Qed.
+Lemma ifix_ok_delay π a p : ifix_ok (delay π a p) = ifix_ok p.
+Proof. unfold delay. destruct (π a); reflexivity. Qed.
+
+
+Lemma ifix_ok_mkIApps f args : ifix_ok (mkIApps f args) = ifix_ok f && forallb ifix_ok args.
+Proof.
+  revert f; induction args as [|a args IH]; intros f; cbn; [rewrite andb_true_r; reflexivity|].
+  rewrite IH. cbn. rewrite andb_assoc. reflexivity.
+Qed.
+
+
+
+
+
+
+Lemma tele_okb_itele Σ tb lvl π : forall ty k d, tele_okb k ty = true -> itele_ok k (trans_at Σ tb lvl π d ty) = true.
+Proof.
+  induction ty; intros k d H; unfold tele_okb in H; cbn [tred_telescope_binder] in H; try discriminate.
+  - rewrite tr_prod. cbn. destruct k as [|k]; [reflexivity|]. apply IHty2. exact H.
+  - rewrite tr_letin. cbn. apply IHty3. exact H.
+Qed.
+
+Fixpoint ctxc (np : nat) (ctx : list (aname * option il)) : bool :=
+  match ctx with
+  | [] => true
+  | (_, None) :: ctx' => ctxc np ctx'
+  | (_, Some b) :: ctx' => ctxc np ctx' && iclosed (length ctx' + np) b
+  end.
+
+Lemma iclosed_Icase k ci pars pr c brs : iclosed k (Icase ci pars pr c brs) =
+  forallb (iclosed k) pars && iclosed (length (ci_pnames ci) + k) pr && iclosed k c &&
+  forallb (fun br => ctxc (length pars) (fst br) && iclosed (length (fst br) + k) (snd br)) brs.
+Proof.
+  cbn [iclosed]. f_equal. apply forallb_ext. intros br. f_equal.
+  induction (fst br) as [|[? [?|]] ? IH]; cbn; rewrite ?IH; reflexivity.
+Qed.
+
+Section Unfold.
+Variables (Σ : E.global_declarations) (lvl : nat).
+Local Abbreviation fo := (fixok_at lvl Σ).
+Lemma fo_cast t c t2 : fo (T.tCast t c t2) = fo t. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_prod na A B : fo (T.tProd na A B) = fo A && fo B. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_lambda na A B : fo (T.tLambda na A B) = fo A && fo B. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_letin na b A t : fo (T.tLetIn na b A t) = fo b && fo A && fo t. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_app f args : fo (T.tApp f args) = fo f && forallb fo args. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_proj p c : fo (T.tProj p c) = fo c. Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_fix mfix i : fo (T.tFix mfix i) =
+  Nat.ltb i #|mfix| && forallb (fun d => tele_okb d.(B.rarg) d.(B.dtype) && fo d.(B.dtype) && fo d.(B.dbody)) mfix.
+Proof. destruct lvl; reflexivity. Qed.
+Lemma fo_case ci p c brs : fo (T.tCase ci p c brs) =
+  forallb fo p.(T.pparams) && match p.(T.pinvert) with Some l => forallb fo l | None => true end &&
+  fo p.(T.preturn) && fo c && forallb (fun br => fo br.(T.bbody)) brs &&
+  match case_view Σ ci p brs with
+  | Some ctxs =>
+      match lvl with
+      | 0 => true
+      | S l => forallb (fun ctx => forallb (fun x => match snd x with Some b => fixok_at l Σ b | None => true end) ctx) ctxs
+      end
+  | None => true
+  end.
+Proof. destruct lvl; reflexivity. Qed.
+
+Lemma lv_case_full d ci p c brs : leaves_at lvl Σ d (T.tCase ci p c brs) =
+  Lind ci.(ci_ind) (is_frozen (case_view Σ ci p brs)) :: Linst p.(T.puinst) (ninv p) ::
+  concat (map (leaves_at lvl Σ d) p.(T.pparams)) ++
+  match p.(T.pinvert) with Some l => concat (map (leaves_at lvl Σ d) l) | None => [] end ++
+  leaves_at lvl Σ (#|p.(T.pcontext)| + d) p.(T.preturn) ++ leaves_at lvl Σ d c ++
+  concat (map (fun br => leaves_at lvl Σ (#|br.(T.bcontext)| + d) br.(T.bbody)) brs) ++
+  match case_view Σ ci p brs with
+  | Some ctxs =>
+      match lvl with
+      | 0 => [Lbad]
+      | S l => concat (map (ctx_leaves (leaves_at l Σ) (#|p.(T.pparams)| + #|case_indices p|)) ctxs)
+      end
+  | None => []
+  end.
+Proof. destruct lvl; reflexivity. Qed.
+End Unfold.
+
+Section Code.
+Variables (Σ : E.global_declarations) (tb : tables) (A : gidx -> Prop).
+
+(** A leaf is fine: never [Lbad], an atom whose index satisfies [A]. *)
+Definition LOK (l : leaf) : Prop := match l with Lbad => False | Latom a => A (tb_atom tb a) | _ => True end.
+
+Definition CG (d : nat) (c : il) : Prop :=
+  iclosed d c = true /\ ifix_ok c = true /\ forall g, In g (atoms_of c) -> A g.
+
+Definition QC (lvl : nat) (π : policy) (t : T.term) : Prop :=
+  forall d, Forall LOK (leaves_at lvl Σ d t) -> fixok_at lvl Σ t = true -> CG d (trans_at Σ tb lvl π d t).
+
+
+
+Lemma CG_atom d g : A g -> CG d (Iatom g).
+Proof. intros H. split; [reflexivity|split; [reflexivity|intros g' [<-|[]]; exact H]]. Qed.
+
+(** The argument list of an application. *)
+Lemma CG_list d (l : list il) : (forall c, In c l -> CG d c) ->
+  forallb (iclosed d) l = true /\ forallb ifix_ok l = true /\ forall g c, In c l -> In g (atoms_of c) -> A g.
+Proof.
+  intros H. split; [|split].
+  - apply forallb_forall. intros c Hc. apply (H c Hc).
+  - apply forallb_forall. intros c Hc. apply (H c Hc).
+  - intros g c Hc Hg. apply (H c Hc), Hg.
+Qed.
+
+Lemma CG_mkIApps d f l : CG d f -> (forall c, In c l -> CG d c) -> CG d (mkIApps f l).
+Proof.
+  intros [H1 [H2 H3]] Hl. destruct (CG_list d l Hl) as (L1 & L2 & L3).
+  split; [rewrite iclosed_mkIApps, H1, L1; reflexivity|split; [rewrite ifix_ok_mkIApps, H2, L2; reflexivity|]].
+  intros g Hg. apply atoms_of_mkIApps in Hg as [Hg|(c & Hc & Hg)]; [apply H3, Hg|apply (L3 g c Hc Hg)].
+Qed.
+
+Lemma CG_delay π a d p : CG d p -> CG d (delay π a p).
+Proof. intros (H1 & H2 & H3). split; [rewrite iclosed_delay; exact H1|split; [rewrite ifix_ok_delay; exact H2|rewrite atoms_of_delay; exact H3]]. Qed.
+
+End Code.
+
+Section CodeOk.
+Variables (Σ : E.global_declarations) (tb : tables) (A : gidx -> Prop).
+Local Abbreviation LOK := (LOK tb A).
+Local Abbreviation CG := (CG A).
+Local Abbreviation QC := (QC Σ tb A).
+
+Lemma length_ctx_trans f np ctx : length (ctx_trans f np ctx) = length ctx.
+Proof. induction ctx as [|[na b] ctx IH]; cbn; [reflexivity|]. f_equal. exact IH. Qed.
+
+Lemma ctx_trans_cons f np na b ctx :
+  ctx_trans f np ((na, b) :: ctx) = (na, option_map (f (#|ctx| + np)) b) :: ctx_trans f np ctx.
+Proof. reflexivity. Qed.
+
+Lemma ctx_leaves_cons f np na b ctx :
+  ctx_leaves f np ((na, b) :: ctx) = match b with Some b => f (#|ctx| + np) b | None => [] end ++ ctx_leaves f np ctx.
+Proof. destruct b; reflexivity. Qed.
+
+Lemma ctx_ok l np (IHl : forall π t, QC l π t) ctx :
+  Forall LOK (ctx_leaves (leaves_at l Σ) np ctx) ->
+  forallb (fun x => match snd x with Some b => fixok_at l Σ b | None => true end) ctx = true ->
+  ctxc np (ctx_trans (trans_at Σ tb l strict_policy) np ctx) = true /\
+  forallb (fun d => match snd d with Some b => ifix_ok b | None => true end) (ctx_trans (trans_at Σ tb l strict_policy) np ctx) = true /\
+  forall g, In g (flat_map (fun d => match snd d with Some b => atoms_of b | None => [] end)
+                   (ctx_trans (trans_at Σ tb l strict_policy) np ctx)) -> A g.
+Proof.
+  induction ctx as [|[na [b|]] ctx IH]; intros HL Hf.
+  - split; [reflexivity|split; [reflexivity|intros g []]].
+  - rewrite ctx_leaves_cons in HL. rewrite ctx_trans_cons. cbn [forallb snd] in Hf |- *. cbn [option_map ctxc flat_map snd].
+    apply List.Forall_app in HL as [HL1 HL2]. apply andb_true_iff in Hf as [Hf1 Hf2].
+    destruct (IH HL2 Hf2) as (I1 & I2 & I3).
+    destruct (IHl strict_policy b (#|ctx| + np) HL1 Hf1) as (C1 & C2 & C3).
+    rewrite length_ctx_trans, I1, C1, C2, I2. split; [reflexivity|split; [reflexivity|]].
+    intros g Hg. apply in_app_iff in Hg as [Hg|Hg]; [apply C3, Hg|apply I3, Hg].
+  - rewrite ctx_leaves_cons in HL. rewrite ctx_trans_cons. cbn [forallb snd] in Hf |- *. cbn [option_map ctxc flat_map snd app].
+    cbn [app] in HL. apply (IH HL Hf).
+Qed.
+
+Definition CX (np : nat) (ctx : list (aname * option il)) : Prop :=
+  ctxc np ctx = true /\ forallb (fun d => match snd d with Some b => ifix_ok b | None => true end) ctx = true /\
+  forall g, In g (flat_map (fun d => match snd d with Some b => atoms_of b | None => [] end) ctx) -> A g.
+
+Lemma brs_ok (trb : nat -> T.term -> il) d np (brs : list (T.branch T.term)) ctxs :
+  Forall2 (fun (br : T.branch T.term) ctx => map fst ctx = br.(T.bcontext)) brs ctxs ->
+  (forall ctx, In ctx ctxs -> CX np ctx) ->
+  (forall br, In br brs -> CG (#|br.(T.bcontext)| + d) (trb (#|br.(T.bcontext)| + d) br.(T.bbody))) ->
+  let L := combine ctxs (map (fun br => trb (#|br.(T.bcontext)| + d) br.(T.bbody)) brs) in
+  forallb (fun br => ctxc np (fst br) && iclosed (length (fst br) + d) (snd br)) L = true /\
+  forallb (fun br => forallb (fun d => match snd d with Some b => ifix_ok b | None => true end) (fst br) && ifix_ok (snd br)) L = true /\
+  forall g, In g (flat_map (fun br => flat_map (fun d => match snd d with Some b => atoms_of b | None => [] end) (fst br)
+                          ++ atoms_of (snd br)) L) -> A g.
+Proof.
+  intros H. induction H as [|br ctx brs ctxs E _ IH]; intros Hc Hb; cbn.
+  - split; [reflexivity|split; [reflexivity|intros g []]].
+  - destruct (Hc ctx (or_introl eq_refl)) as (X1 & X2 & X3).
+    destruct (Hb br (or_introl eq_refl)) as (B1 & B2 & B3).
+    destruct IH as (I1 & I2 & I3); [intros; apply Hc; right; assumption|intros; apply Hb; right; assumption|].
+    replace (length ctx) with #|br.(T.bcontext)| by (rewrite <- E, length_map; reflexivity).
+    rewrite X1, B1, X2, B2, I1, I2. split; [reflexivity|split; [reflexivity|]].
+    intros g Hg. rewrite !in_app_iff in Hg. destruct Hg as [[Hg|Hg]|Hg]; [apply X3, Hg|apply B3, Hg|apply I3, Hg].
+Qed.
+
+Lemma CX_names np (names : list aname) : CX np (map (fun na => (na, None)) names).
+Proof.
+  induction names as [|na names IH]; [split; [reflexivity|split; [reflexivity|intros g []]]|].
+  destruct IH as (I1 & I2 & I3). split; [exact I1|split; [exact I2|exact I3]].
+Qed.
+
+Lemma Forall_LOK_case_parts lvl d ci p c brs : Forall LOK (leaves_at lvl Σ d (T.tCase ci p c brs)) ->
+  LOK (Lind ci.(ci_ind) (is_frozen (case_view Σ ci p brs))) /\
+  (forall x, In x p.(T.pparams) -> Forall LOK (leaves_at lvl Σ d x)) /\
+  (forall l x, p.(T.pinvert) = Some l -> In x l -> Forall LOK (leaves_at lvl Σ d x)) /\
+  Forall LOK (leaves_at lvl Σ (#|p.(T.pcontext)| + d) p.(T.preturn)) /\
+  Forall LOK (leaves_at lvl Σ d c) /\
+  (forall br, In br brs -> Forall LOK (leaves_at lvl Σ (#|br.(T.bcontext)| + d) br.(T.bbody))) /\
+  (forall ctxs, case_view Σ ci p brs = Some ctxs -> match lvl with 0 => False | S l =>
+     forall ctx, In ctx ctxs -> Forall LOK (ctx_leaves (leaves_at l Σ) (#|p.(T.pparams)| + #|case_indices p|) ctx) end).
+Proof.
+  rewrite lv_case_full. intros H. inversion H as [|? ? H0 H1]; subst. inversion H1 as [|? ? _ H2]; subst.
+  rewrite !List.Forall_app in H2. destruct H2 as (Hp & Hi & Hr & Hc & Hb & Hx).
+  split; [exact H0|]. split; [apply Forall_concat_map, Hp|]. split.
+  { intros l x E Hx'. rewrite E in Hi. apply Forall_concat_map with (x := x) in Hi; assumption. }
+  split; [exact Hr|]. split; [exact Hc|]. split; [apply (Forall_concat_map _ (fun br => leaves_at lvl Σ (#|br.(T.bcontext)| + d) br.(T.bbody))), Hb|].
+  intros ctxs E. rewrite E in Hx. destruct lvl as [|l].
+  - inversion Hx as [|? ? Hbad _]. exact Hbad.
+  - apply Forall_concat_map, Hx.
+Qed.
+
+Theorem code_ok : forall lvl π t, QC lvl π t.
+Proof.
+  intros lvl. induction lvl as [lvl IHl] using lt_wf_ind. intros π t.
+  induction t using TemplateSyntaxEquality.term_forall_list_rect; intros d HL Hf.
+  (* declined constructors *)
+  all: try solve [exfalso; destruct lvl; cbn in HL; inversion HL as [|? ? Hb _]; exact Hb].
+  - rewrite tr_rel. rewrite lv_rel in HL. destruct (Nat.ltb_spec n d).
+    + split; [apply Nat.ltb_lt; exact H|split; [reflexivity|intros g []]].
+    + inversion HL as [|? ? Ha _]. apply CG_atom, Ha.
+  - rewrite tr_sort. rewrite lv_sort in HL. inversion HL as [|? ? Ha _]. apply CG_atom, Ha.
+  - assert (E : trans_at Σ tb lvl π d (T.tCast t1 c t2) = trans_at Σ tb lvl π d t1) by (destruct lvl; reflexivity).
+    assert (E' : leaves_at lvl Σ d (T.tCast t1 c t2) = leaves_at lvl Σ d t1) by (destruct lvl; reflexivity).
+    rewrite E. rewrite E' in HL. rewrite fo_cast in Hf. apply IHt1; assumption.
+  - rewrite tr_prod. rewrite lv_prod in HL. rewrite fo_prod in Hf. apply List.Forall_app in HL as [H1 H2].
+    apply andb_true_iff in Hf as [F1 F2]. destruct (IHt1 d H1 F1) as (A1 & B1 & C1). destruct (IHt2 (S d) H2 F2) as (A2 & B2 & C2).
+    split; [cbn; rewrite A1, A2; reflexivity|split; [cbn; rewrite B1, B2; reflexivity|]].
+    intros g Hg. cbn in Hg. apply in_app_iff in Hg as [Hg|Hg]; auto.
+  - rewrite tr_lambda. rewrite lv_lambda in HL. rewrite fo_lambda in Hf. apply List.Forall_app in HL as [H1 H2].
+    apply andb_true_iff in Hf as [F1 F2]. destruct (IHt1 d H1 F1) as (A1 & B1 & C1). destruct (IHt2 (S d) H2 F2) as (A2 & B2 & C2).
+    split; [cbn; rewrite A1, A2; reflexivity|split; [cbn; rewrite B1, B2; reflexivity|]].
+    intros g Hg. cbn in Hg. apply in_app_iff in Hg as [Hg|Hg]; auto.
+  - rewrite tr_letin. rewrite lv_letin in HL. rewrite fo_letin in Hf. rewrite !List.Forall_app in HL. destruct HL as (H1 & H2 & H3).
+    apply andb_true_iff in Hf as [[F1 F2]%andb_true_iff F3].
+    destruct (CG_delay A π t1 d _ (IHt1 d H1 F1)) as (A1 & B1 & C1). destruct (IHt2 d H2 F2) as (A2 & B2 & C2).
+    destruct (IHt3 (S d) H3 F3) as (A3 & B3 & C3).
+    split; [cbn; rewrite A1, A2, A3; reflexivity|split; [cbn; rewrite B1, B2, B3; reflexivity|]].
+    intros g Hg. cbn in Hg. rewrite !in_app_iff in Hg. destruct Hg as [Hg|[Hg|Hg]]; auto.
+  - rewrite tr_app. rewrite lv_app in HL. rewrite fo_app in Hf. apply List.Forall_app in HL as [H1 H2].
+    apply andb_true_iff in Hf as [F1 F2]. apply CG_mkIApps; [apply IHt; assumption|].
+    intros c Hc. apply in_map_iff in Hc as (a & <- & Ha). apply CG_delay.
+    destruct (All_In _ _ _ Ha X) as [Ha']. apply Ha'.
+    + apply (proj1 (Forall_concat_map _ _ _) H2), Ha.
+    + rewrite forallb_forall in F2. apply F2, Ha.
+  - rewrite tr_const. rewrite lv_const in HL. inversion HL as [|? ? Ha _]. apply CG_atom, Ha.
+  - rewrite tr_ind. rewrite lv_ind in HL. inversion HL as [|? ? Ha _]. apply CG_atom, Ha.
+  - rewrite tr_construct. split; [reflexivity|split; [reflexivity|intros g []]].
+  - (* case *)
+    destruct (Forall_LOK_case_parts lvl d ci p0 t l HL) as (_ & Hp & Hi & Hr & Hc & Hb & Hx).
+    rewrite fo_case in Hf. apply andb_true_iff in Hf as [Hf Fx]. apply andb_true_iff in Hf as [Hf Fb].
+    apply andb_true_iff in Hf as [Hf Fc]. apply andb_true_iff in Hf as [Hf Fr]. apply andb_true_iff in Hf as [Fp Fi].
+    destruct X as (Xp & Xr & Xi).
+    rewrite tr_case.
+    set (pars := map (trans_at Σ tb lvl π d) p0.(T.pparams) ++ match p0.(T.pinvert) with Some l => map (trans_at Σ tb lvl π d) l | None => [] end).
+    assert (HP : forall c, In c pars -> CG d c).
+    { intros c' Hc'. unfold pars in Hc'. apply in_app_iff in Hc' as [Hc'|Hc'].
+      - apply in_map_iff in Hc' as (x & <- & Hx'). destruct (All_In _ _ _ Hx' Xp) as [Hx'']. apply Hx''; [apply Hp, Hx'|].
+        rewrite forallb_forall in Fp. apply Fp, Hx'.
+      - destruct (T.pinvert p0) as [inds|] eqn:Einv; [|destruct Hc'].
+        apply in_map_iff in Hc' as (x & <- & Hx'). cbn in Xi. destruct (All_In _ _ _ Hx' Xi) as [Hx''].
+        apply Hx''; [apply (Hi inds x eq_refl Hx')|]. rewrite forallb_forall in Fi. apply Fi, Hx'. }
+    destruct (CG_list A d pars HP) as (P1 & P2 & P3).
+    destruct (Xr (#|T.pcontext p0| + d) Hr Fr) as (R1 & R2 & R3).
+    destruct (IHt d Hc Fc) as (C1 & C2 & C3).
+    assert (Hnp : #|pars| = #|T.pparams p0| + #|case_indices p0|).
+    { unfold pars, case_indices. rewrite length_app, length_map. destruct (T.pinvert p0); [rewrite length_map|]; reflexivity. }
+    assert (HX : forall ctx, In ctx (case_ctxs Σ tb lvl ci p0 l) -> CX #|pars| ctx).
+    { intros ctx Hctx. unfold case_ctxs in Hctx. destruct (case_view Σ ci p0 l) as [ctxs|] eqn:Ecv.
+      - destruct lvl as [|l']; [unfold names_ctxs in Hctx; apply in_map_iff in Hctx as (br & <- & _); apply CX_names|].
+        apply in_map_iff in Hctx as (ctx0 & <- & Hctx0). rewrite Hnp.
+        apply (ctx_ok l' _ (IHl l' ltac:(lia))).
+        + apply (Hx ctxs eq_refl), Hctx0.
+        + rewrite forallb_forall in Fx. apply Fx, Hctx0.
+      - unfold names_ctxs in Hctx; apply in_map_iff in Hctx as (br & <- & _); apply CX_names. }
+    assert (HB : forall br, In br l -> CG (#|br.(T.bcontext)| + d) (trans_at Σ tb lvl π (#|br.(T.bcontext)| + d) br.(T.bbody))).
+    { intros br Hbr. destruct (All_In _ _ _ Hbr X0) as [Hbr']. apply Hbr'; [apply Hb, Hbr|].
+      rewrite forallb_forall in Fb. apply Fb, Hbr. }
+    destruct (brs_ok (trans_at Σ tb lvl π) d #|pars| l _ (case_ctxs_names Σ tb lvl ci p0 l) HX HB) as (B1 & B2 & B3).
+    split; [|split].
+    + rewrite iclosed_Icase. cbn [ci_pnames cinfo_of]. fold pars. rewrite P1, R1, C1, B1. reflexivity.
+    + cbn [ifix_ok]. fold pars. rewrite P2, R2, C2, B2. reflexivity.
+    + intros g Hg. cbn [atoms_of] in Hg. fold pars in Hg. rewrite !in_app_iff in Hg.
+      destruct Hg as [Hg|[Hg|[Hg|Hg]]].
+      * apply in_flat_map in Hg as (c' & Hc' & Hg). apply (P3 g c' Hc' Hg).
+      * apply R3, Hg.
+      * apply C3, Hg.
+      * apply B3, Hg.
+  - rewrite tr_proj. rewrite lv_proj in HL. rewrite fo_proj in Hf. inversion HL as [|? ? _ HL1]. inversion HL1 as [|? ? _ HL2].
+    destruct (IHt d HL2 Hf) as (A1 & B1 & C1). split; [exact A1|split; [exact B1|exact C1]].
+  - (* fix *)
+    rewrite tr_fix. rewrite lv_fix in HL. rewrite fo_fix in Hf. apply andb_true_iff in Hf as [Hi Hm].
+    set (mf := map (fun df => (df.(B.dname), trans_at Σ tb lvl π d df.(B.dtype), df.(B.rarg),
+                                trans_at Σ tb lvl π (#|m| + d) df.(B.dbody))) m).
+    assert (Hd : forall df, In df m -> CG d (trans_at Σ tb lvl π d df.(B.dtype)) /\
+               CG (#|m| + d) (trans_at Σ tb lvl π (#|m| + d) df.(B.dbody)) /\ tele_okb df.(B.rarg) df.(B.dtype) = true).
+    { intros df Hdf. destruct (All_In _ _ _ Hdf X) as [[Xt Xb]].
+      apply (proj1 (Forall_concat_map _ _ _) HL) in Hdf as Hl. apply List.Forall_app in Hl as [Hl1 Hl2].
+      rewrite forallb_forall in Hm. apply Hm in Hdf as Hm'. apply andb_true_iff in Hm' as [[Ht Hft]%andb_true_iff Hfb].
+      split; [apply Xt; assumption|split; [apply Xb; assumption|exact Ht]]. }
+    split; [|split].
+    + cbn [iclosed]. apply forallb_forall. intros x Hx. unfold mf in Hx. apply in_map_iff in Hx as (df & <- & Hdf).
+      destruct (Hd df Hdf) as ((T1 & _) & (D1 & _) & _). unfold mf. rewrite length_map, T1, D1. reflexivity.
+    + cbn [ifix_ok]. unfold fix_hdr_ok. rewrite andb_true_iff, andb_true_iff. split; [split|].
+      * unfold mf. rewrite length_map. exact Hi.
+      * apply forallb_forall. intros x Hx. unfold mf in Hx. apply in_map_iff in Hx as (df & <- & Hdf).
+        destruct (Hd df Hdf) as (_ & _ & Ht). unfold fd_tele_ok. cbn. apply tele_okb_itele, Ht.
+      * apply forallb_forall. intros x Hx. unfold mf in Hx. apply in_map_iff in Hx as (df & <- & Hdf).
+        destruct (Hd df Hdf) as ((_ & T2 & _) & (_ & D2 & _) & _). cbn. rewrite T2, D2. reflexivity.
+    + intros g Hg. cbn [atoms_of] in Hg. apply in_flat_map in Hg as (x & Hx & Hg). unfold mf in Hx.
+      apply in_map_iff in Hx as (df & <- & Hdf). destruct (Hd df Hdf) as ((_ & _ & T3) & (_ & _ & D3) & _).
+      cbn in Hg. apply in_app_iff in Hg as [Hg|Hg]; auto.
+Qed.
+
+End CodeOk.
