@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and check concrete sort-specialized programs using a built plugin."""
+"""Compile and check sort specialization and recursive quotation regressions."""
 import argparse
 import os
 from pathlib import Path
@@ -19,14 +19,20 @@ def main():
         parser.error("--timeout must be positive")
     source = Path(__file__).resolve().parent / "tests"
     cases = [("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
-             ("SortPolyConstraints", "rocq")]
+             ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq")]
     with tempfile.TemporaryDirectory(prefix="sort-specialization-") as directory:
         env = os.environ.copy()
         env["OCAMLPATH"] = os.pathsep.join(filter(None,
             [str(args.plugin_lib.resolve()), env.get("OCAMLPATH")]))
         env.update(METALEAN_CHECKER="nested", METALEAN_TRACE="1", METALEAN_BISECT="1")
         for name, mode in cases:
-            shutil.copy2(source / (name + ".v"), directory)
+            if name == "RecursiveAliases":
+                fixture = source.parents[2] / "export/theories/RecursiveAliasExamples.v"
+                (Path(directory) / (name + ".v")).write_text(
+                    'Declare ML Module "metalean-arena.plugin".\n' + fixture.read_text() +
+                    '\nMetaLean Check Library.\nMetaLean Check Library.\n')
+            else:
+                shutil.copy2(source / (name + ".v"), directory)
             env["METALEAN_SORT_MODE"] = mode
             process = subprocess.Popen(["opam", "exec", "--switch=" + args.switch,
                 "--", "rocq", "compile", name + ".v"], cwd=directory, env=env,
@@ -40,6 +46,8 @@ def main():
                 raise RuntimeError(name + " timed out\n" + log)
             if process.returncode or "MetaLean: accepted." not in log:
                 raise RuntimeError(name + " was not accepted\n" + log)
+            if name == "RecursiveAliases":
+                assert log.count("MetaLean: accepted.") == 2, log
             if name == "SortPoly":
                 for suffix in ["__sort_PP", "__sort_PT", "__sort_TP", "id__sort_P_1"]:
                     assert suffix in log, (suffix, log)

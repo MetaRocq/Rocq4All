@@ -27,6 +27,8 @@ PCUIC_DEFINITIONS = (
 CASES = {
     "pcuic-lift-sorting": ("From MetaRocq.PCUIC Require Import PCUICAst.",
                            "Definition subject := @PCUICEnvTyping.lift_sorting."),
+    "pcuic-avl-join": ("From MetaRocq.Common Require Import Universes.",
+                       "Definition subject := @LevelSet.Raw.join."),
     "pcuic-isarity": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.isArity."),
     "pcuic-typing": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.typing."),
     "pcuic-conversion": (PCUIC_IMPORT, "Definition subject := @cumulSpec0."),
