@@ -130,11 +130,11 @@ ruling.
 `ConversionNarrowing` in `PCUICNormalInjectivity.v`, believed true because
 both endpoints, typed at `B`, have a common normal form and subject reduction
 retypes each reduct at `B`; to be discharged with the typed confluence and
-normalization work. It is stated but not yet used: the only consumer found
-so far, `cmp_at_lift` in `PCUICAlphaCase.v`, is now proved without it (the
-case parameters' comparisons are taken at their head type, which commutes
-with lifting, `head_type_lift`, and raised with `conv_retarget_head`). If no
-other consumer needs it, it will be removed.
+normalization work. `cmp_at_lift` in `PCUICAlphaCase.v` is proved without
+it (the case parameters' comparisons are taken at their head type, which
+commutes with lifting, `head_type_lift`, and raised with
+`conv_retarget_head`). Its uses are listed in the ruling on narrowing at
+fixed-type rules below.
 
 **Ruling (application nodes record their head; neutrals promise a
 representative).** Approved, supersedes the earlier `dn_neutral_app`
@@ -194,6 +194,46 @@ untyped copy has no conversion premise and is unchanged. Consequence:
 `normal_derivation_typing` and `deep_normal_soundness` take `wf Σ` (and
 `GuardCheckerCorrect`), since moving the conversion to the recorded sort uses
 principality.
+
+**Ruling (narrowing at fixed-type rules).** `ConversionNarrowing`
+(PCUICNormalInjectivity.v) is KEPT as an open assumption and certificate
+soundness takes it (`hNarrow`). It may be used wherever a `cumulSpec0` rule
+concludes at a fixed type rather than at the principal type of its endpoints:
+the eta rules (`cumul_η_fun`, `cumul_η_record`, and any other eta variant) and
+`cumul_PI`. Reason: these rules fix the conclusion type (the product, the
+record type, the certified proposition), the reducts have no head type tied to
+it, and relevance or injectivity along cumulativity chains (`chain_sorts`) is
+only proved above `PCUICNormalSound.v`, from `Property1` and normalization.
+Any other use needs its own ruling; everywhere else the proved routes are used
+(`conv_retarget_head`, neutral representatives, atom lemmas). Current sites:
+
+- record eta: `deep_normal_record_context_comparison` and its unit variant
+  (`cumul_η_record`), with `record_params_reverse`;
+- function eta: `deep_normal_lambda_context_comparison_step`
+  (`cumul_η_fun`), and its copy in `PCUICComputationalNormalComparison.v`;
+- proof irrelevance: `deep_normal_proof_context_retype_of_type_conv` /
+  `deep_normal_proof_context_comparison` (`cumul_PI`);
+- separately approved earlier: `chain_comparison_at_sort` /
+  `typing_types_comparison` in `PCUICComputationalNormalSound.v`.
+
+**Ruling (type comparisons at every common type, option A).**
+`DeepTypeContextComparisonAt` now concludes, for two compared types `A` and
+`B` in the left context, `forall X, A : X -> B : X -> A ≡ B : X`, the same
+shape as `DeepNormalContextComparisonAt`. This is slightly stronger than
+"every sort both inhabit", and needs no extra premise: every producer already
+concludes at any type through the head type (`conv_retarget_head`), a
+representative, or an atom (`deep_type_atom_at`); the old shape is recovered
+with `X := tSort S` and the left certificate's own typing. Reason: comparing
+branches needs the right body at the left branch type, which is the branch
+type conversion at the left branch sort, while both branch types are only
+known to inhabit their own recorded sorts. `branches_comparison_sound`
+therefore gains a clause for each branch type form, and
+`deep_branches_comparison` takes the two branch sortings from
+`case_branch_typing` and the sort equation `psort p = psort p'`. Inside the
+soundness induction, a type certificate also exposes the comparisons of a
+product's components (`type_components_sound`), since application nodes and
+spine arguments record the components of a product reached only through the
+product's type certificate; this is internal to the proof and changes no rule.
 
 ## Universe cumulativity experiment (`restore-universe-cumulativity`)
 
@@ -1672,6 +1712,7 @@ it at `8571bf412`.
 | `DeepNormalizationIn Σ` | A typed term has a certified normalization at a supplied sort of its type (unary). |
 | `Property1 Σ` | Two sorted weak head normal types related at a sort agree on their head (1.5). |
 | `DeclarativeComparisonInjectivity Σ` | Injectivity of opaque neutral heads at positive types, and of coinductive constructors (section 2). |
+| `ConversionNarrowing Σ` | A conversion at one type holds at any type both endpoints have (`PCUICNormalInjectivity.v`); used at the fixed-type rules (eta, `cumul_PI`) and the two chain lemmas of `PCUICComputationalNormalSound.v` (route 2 rulings). |
 
 Normalization is assumed, not proved.
 

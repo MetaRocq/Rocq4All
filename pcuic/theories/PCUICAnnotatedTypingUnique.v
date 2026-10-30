@@ -103,6 +103,21 @@ Proof.
     eapply chain_snoc; [exact ch|]. eexists. eassumption.
 Qed.
 
+(** The head type is itself a type of the term: the last step of a typing
+    derivation's chain starts from a derivation at the head type. *)
+Lemma typing_head_typing {cf : checker_flags} {gc : GuardChecker} {Σ : global_env_ext}
+    {Γ t T} (ht : Σ ;;; Γ |- t : T) :
+  ∑ A, head_type Σ Γ t A * (Σ ;;; Γ |- t : A) * Chain Σ Γ A T.
+Proof.
+  pose proof ht as ht0. induction ht.
+  all: try solve [eexists; split; [split; [econstructor; try eassumption|exact ht0]|constructor]].
+  - destruct c0.
+    eexists. split; [split; [econstructor; eassumption|exact ht0]|constructor].
+  - destruct (IHht1 ht1) as [A0 [[hhead hprincipal] ch]].
+    exists A0. split; [split; [exact hhead|exact hprincipal]|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
 (** Principality: every type of an annotated term is reached from its head
     type by directed typed cumulativity steps.  Uniqueness of typing does not
     survive cumulative subsumption; two types of one term are only both above

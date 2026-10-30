@@ -815,7 +815,7 @@ Proof.
   pose proof (normal_ctx_bridge_typing wfΣ hm hB) as tPiΓ.
   pose proof (normal_lambda_eta_from_components wfΣ Γ na na' sa sb _ _
     Dom Dom' Cod Cod' f g s s' htA tgΓ hA tPiΓ tCod
-    eRel' eSA eSB eS eS' cDom cCod tActual cBody) as cFin.
+    eRel' eSA eSB cDom cCod tActual cBody) as cFin.
   exact (conversion_along_cumul_path Γ Conv f g (tProd na sa sb Dom Cod) T
     (typing_unique_path wfΣ Γ f (tProd na sa sb Dom Cod) T htA hT) cFin).
 Qed.

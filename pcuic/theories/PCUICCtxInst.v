@@ -524,6 +524,19 @@ Context {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.
     UNIVERSE INSTANCE congruence moves the instance under the left
     substitution, and the SUBSTITUTION congruence moves the substitution at the
     right instance. *)
+(** A pairwise relation that holds at every type, read along a telescope
+    walk. *)
+Lemma cumul_ctx_inst_of_ctx_inst_pairs {R : context -> term -> term -> term -> Type} {Γ args args' Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (fun a b => forall T, R Γ a b T) args args' ->
+  cumul_ctx_inst R Γ args args' Ξ.
+Proof using Type.
+  intros hc hp. induction hc in args', hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor; [now auto|exact (IHhc _ hp)].
+  - constructor. exact (IHhc _ hp).
+Qed.
+
 Section TelescopeInstances.
 Context {c : kername} {decl : global_decl} {u v : Instance.t}
         (look : lookup_env Σ.1 c = Some decl)
@@ -672,6 +685,141 @@ Theorem ctx_inst_instances {Θ args} :
 Proof using All.
   intros hw hc.
   exact (fst (conv_subslet2_instances_decl hw (cumul_ctx_inst_refl_typed hc))).
+Qed.
+
+(** The walk built from its two typed ends.  Each side is typed along its OWN
+    instantiation (its own prefix, its own instance), and two arguments are
+    comparable only when they share a type.  The walk keeps the comparison of
+    the prefixes, which converts the right argument's declared type into the
+    left one's, so the right argument is retyped at the left type before the
+    pair is compared there. *)
+Lemma cumul_ctx_inst_instances_of_pairs_aux (tel : context) :
+  forall (Δ : context) (s s' pars pars' args args' : list term),
+    wf_local (Σ.1, universes_decl_of_decl decl) (Δ ,,, List.rev tel) ->
+    conv_subslet2 (Σ := Σ) Γ s s' Δ@[u] Δ@[v] ->
+    context_subst Δ@[u] pars s -> context_subst Δ@[v] pars' s' ->
+    ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel@[u]) ->
+    ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel@[v]) ->
+    cumul_ctx_inst (fun Γ a b T => Σ ;;; Γ |- a : T -> Σ ;;; Γ |- b : T ->
+      cumulSpec0 typing Σ Γ Conv a b T) Γ args args'
+      (subst_telescope s 0 tel@[u]) ->
+    cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
+      (subst_telescope s 0 tel@[u]).
+Proof using All.
+  induction tel as [|d tel0 ih];
+    intros Δ s s' pars pars' args args' hwd hsub hp hp' hl hr hpairs.
+  - cbn in hl, hr |- *. depelim hl. depelim hr. constructor.
+  - assert (hwd' : wf_local (Σ.1, universes_decl_of_decl decl)
+              ((Δ ,, d) ,,, List.rev tel0)).
+    { cbn in hwd. rw -app_assoc in hwd. exact hwd. }
+    pose proof (hwΔd := (All_local_env_app_inv hwd').1).
+    destruct (All_local_env_tip hwΔd) as [hwΔ hjd].
+    destruct (ctx_instances_cc look hwΔ cv cu ltac:(now symmetry) wfΓ)
+      as [wv ccv].
+    pose proof (hcl := wf_local_closed_context wfΓ).
+    pose proof (hsl := conv_subslet2_left hsub).
+    pose proof (hsr := conv_subslet2_right hsub).
+    rw subst_instance_context_cons subst_telescope_cons in hl.
+    rw subst_instance_context_cons subst_telescope_cons in hr.
+    rw subst_instance_context_cons subst_telescope_cons in hpairs.
+    rw subst_instance_context_cons subst_telescope_cons.
+    destruct d as [na [b|] ty sd]; cbn in hjd |- *; cbn -[subst_telescope subst_instance] in hl, hr, hpairs.
+    + destruct hjd as [hb (s0 & hty & es & rel)]. cbn in hb, hty, es. subst s0.
+      depelim hl. depelim hr. depelim hpairs.
+      assert (cbd : cumulSpec0 typing Σ Γ Conv (subst0 s b@[u])
+                      (subst0 s' b@[v]) (subst0 s ty@[u])).
+      { eapply cumul_Trans; [exact hcl| |].
+        - exact (subst_instance_conv_decl look hb cu cv hcmp wfΓ hsl).
+        - exact (typing_subst_congr_list2 wfΓ wv ccv hsub
+                   (decl_term_at_left look hb hty cu cv hcmp wfΓ)). }
+      assert (hbu : Σ ;;; Γ |- subst0 s b@[u] : subst0 s ty@[u])
+        by exact (substitution (Δ := []) hsl (conv_boundary_decl_typing look hb cu wfΓ)).
+      assert (hbv : Σ ;;; Γ |- subst0 s' b@[v] : subst0 s' ty@[v])
+        by exact (substitution (Δ := []) hsr (conv_boundary_decl_typing look hb cv wfΓ)).
+      assert (hsub' : conv_subslet2 (Σ := Σ) Γ
+                (subst0 s b@[u] :: s) (subst0 s' b@[v] :: s')
+                ((Δ ,, vdef na sd b ty)@[u]) ((Δ ,, vdef na sd b ty)@[v])).
+      { rw !subst_instance_context_cons. cbn.
+        exact (conv_subslet2_def Γ _ _ _ _ na na _ _ _ _ _ _ hsub hbu hbv cbd). }
+      rw -(subst_app_telescope [subst0 s b@[u]] s 0 tel0@[u]) in hl.
+      rw -(subst_app_telescope [subst0 s' b@[v]] s' 0 tel0@[v]) in hr.
+      rw -(subst_app_telescope [subst0 s b@[u]] s 0 tel0@[u]) in hpairs.
+      constructor.
+      rw -(subst_app_telescope [subst0 s b@[u]] s 0 tel0@[u]).
+      exact (ih (Δ ,, vdef na sd b ty) _ _ pars pars' args args'
+                  hwd' hsub'
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp)
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp')
+                  hl hr hpairs).
+    + destruct hjd as [_ (s0 & hty & es & rel)]. cbn in hty, es. subst s0.
+      depelim hl. depelim hr. depelim hpairs.
+      match goal with h : Σ ;;; Γ |- i : _ |- _ => rename h into ha end.
+      match goal with h : Σ ;;; Γ |- i0 : _ |- _ => rename h into hiv end.
+      match goal with h : _ -> _ -> cumulSpec0 _ _ _ _ i i0 _ |- _ =>
+        rename h into hP end.
+      rename i0 into y, inst0 into inst'.
+      assert (cty : cumulSpec0 typing Σ Γ Conv (subst0 s ty@[u])
+                      (subst0 s' ty@[v]) (subst0 s (tSort sd@[u]))).
+      { eapply cumul_Trans; [exact hcl| |].
+        - exact (subst_instance_conv_decl look hty cu cv hcmp wfΓ hsl).
+        - exact (typing_subst_congr_list2 wfΓ wv ccv hsub
+                   (decl_type_at_left look hty cu cv hcmp wfΓ)). }
+      cbn in cty.
+      assert (htyu : Σ ;;; Γ |- subst0 s ty@[u] : tSort sd@[u]).
+      { pose proof (h := substitution (Δ := []) hsl
+                           (conv_boundary_decl_typing look hty cu wfΓ)).
+        cbn in h. exact h. }
+      assert (hiu : Σ ;;; Γ |- y : subst0 s ty@[u]).
+      { eapply type_Cumul; [exact hiv|exact htyu|].
+        apply cumul_Sym. exact cty. }
+      pose proof (ca := hP ha hiu).
+      assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (y :: s')
+                ((Δ ,, vass na sd ty)@[u]) ((Δ ,, vass na sd ty)@[v])).
+      { rw !subst_instance_context_cons. cbn.
+        exact (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ i y
+                 hsub ha hiv ca). }
+      rw -(subst_app_telescope [i] s 0 tel0@[u]) in hl.
+      rw -(subst_app_telescope [y] s' 0 tel0@[v]) in hr.
+      rw -(subst_app_telescope [i] s 0 tel0@[u]) in hpairs.
+      constructor; [exact (ca, (ha, hiu))|].
+      rw -(subst_app_telescope [i] s 0 tel0@[u]).
+      exact (ih (Δ ,, vass na sd ty) _ _ (pars ++ [i]) (pars' ++ [y])
+                  inst inst' hwd' hsub'
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp)
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp')
+                  hl hr hpairs).
+Qed.
+
+(** The walk form: each pair is compared at the type the LEFT walk gives it,
+    once both sides are typed there.  The right side is retyped at that type
+    along the conversions of the earlier pairs. *)
+Theorem cumul_ctx_inst_instances_of_walk {Θ args args'} :
+  wf_local (Σ.1, universes_decl_of_decl decl) Θ ->
+  ctx_inst (typing Σ) Γ args (List.rev Θ@[u]) ->
+  ctx_inst (typing Σ) Γ args' (List.rev Θ@[v]) ->
+  cumul_ctx_inst (fun Γ a b T => Σ ;;; Γ |- a : T -> Σ ;;; Γ |- b : T ->
+    cumulSpec0 typing Σ Γ Conv a b T) Γ args args' (List.rev Θ@[u]) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (List.rev Θ@[u]).
+Proof using All.
+  intros hw hl hr hp.
+  pose proof (h := cumul_ctx_inst_instances_of_pairs_aux (List.rev Θ) []
+    [] [] [] [] args args').
+  rw !subst_telescope_empty -!rev_subst_instance !List.rev_involutive in h.
+  cbn in h. rw !app_context_nil_l in h.
+  exact (h hw (conv_subslet2_nil Γ) context_subst_nil context_subst_nil hl hr hp).
+Qed.
+
+Theorem cumul_ctx_inst_instances_of_pairs {Θ args args'} :
+  wf_local (Σ.1, universes_decl_of_decl decl) Θ ->
+  ctx_inst (typing Σ) Γ args (List.rev Θ@[u]) ->
+  ctx_inst (typing Σ) Γ args' (List.rev Θ@[v]) ->
+  All2 (fun a b => forall T, Σ ;;; Γ |- a : T -> Σ ;;; Γ |- b : T ->
+    cumulSpec0 typing Σ Γ Conv a b T) args args' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (List.rev Θ@[u]).
+Proof using All.
+  intros hw hl hr hp.
+  exact (cumul_ctx_inst_instances_of_walk hw hl hr
+    (cumul_ctx_inst_of_ctx_inst_pairs hl hp)).
 Qed.
 
 End TelescopeInstances.
