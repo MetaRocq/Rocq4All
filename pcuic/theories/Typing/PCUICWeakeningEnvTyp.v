@@ -9,7 +9,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
   PCUICWeakeningEnv PCUICWeakeningEnvConv.
 From Equations Require Import Equations.
 
+From MetaRocq.PCUIC Require Export PCUICPositivitySpecification.
 From Stdlib Require Import ssreflect.
+
+
+
 
 Set Default Goal Selector "!".
 Implicit Types (cf : checker_flags).
@@ -24,6 +28,10 @@ Ltac my_rename_hyp h th :=
   end.
 
 Ltac rename_hyp h ht ::= my_rename_hyp h ht.
+
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
 
 Lemma extends_wf_local_gen `{cf : checker_flags} {gc : GuardChecker} R Σ Γ (wfΓ : wf_local Σ Γ) :
   All_local_env_over (typing Σ)
@@ -45,8 +53,7 @@ Definition extends_wf_local `{cf : checker_flags} {gc : GuardChecker} := extends
 Definition extends_decls_wf_local `{cf : checker_flags} {gc : GuardChecker} := extends_wf_local_gen extends_decls.
 Definition extends_strictly_on_decls_wf_local `{cf : checker_flags} {gc : GuardChecker} := extends_wf_local_gen extends_strictly_on_decls.
 Definition strictly_extends_decls_wf_local `{cf : checker_flags} {gc : GuardChecker} := extends_wf_local_gen strictly_extends_decls.
-#[global]
-Hint Resolve extends_wf_local extends_decls_wf_local extends_strictly_on_decls_wf_local strictly_extends_decls_wf_local : extends.
+#[local] Hint Resolve extends_wf_local extends_decls_wf_local extends_strictly_on_decls_wf_local strictly_extends_decls_wf_local : extends.
 
 (* Along LOOKUP AGREEMENT: the test reads the environment only through
    [lookup_env], so the agreement component is all it needs, and in particular it
@@ -86,8 +93,7 @@ Proof.
   move/andb_and => [->] /=.
   now apply (lookup_agree_check_recursivity_kind _ _ _ _ agr).
 Qed.
-#[global]
-Hint Resolve lookup_agree_wf_fixpoint lookup_agree_wf_cofixpoint : extends.
+#[local] Hint Resolve lookup_agree_wf_fixpoint lookup_agree_wf_cofixpoint : extends.
 
 Lemma lookup_agree_primitive_constant Σ Σ' p t :
   lookup_agree Σ Σ' ->
@@ -118,26 +124,8 @@ Lemma weakening_env_positivity_step `{checker_flags} {P} (Σ Σ' : global_env) �
   on_global_env P Σ' -> extends Σ Σ' ->
   positivity_step (Σ, φ) Γ t u -> positivity_step (Σ', φ) Γ t u.
 Proof.
-  intros wfΣ' ext step.
-  assert (lookup : forall c d, lookup_env Σ c = Some d -> lookup_env Σ' c = Some d).
-  { intros c d found. exact (extends_lookup (P := P) Σ Σ' c d wfΣ' ext found). }
-  assert (inductive : forall ind md id, lookup_inductive Σ ind = Some (md, id) ->
-    lookup_inductive Σ' ind = Some (md, id)).
-  { intros ind md idecl. unfold lookup_inductive, lookup_inductive_gen, lookup_minductive_gen.
-    destruct (lookup_env Σ (inductive_mind ind)) as [d|] eqn:found; [|discriminate].
-    rw (lookup _ _ found). exact (fun h => h). }
-  induction step.
-  - apply pos_beta.
-  - apply pos_zeta.
-  - eapply pos_delta; [|eassumption..]. now apply lookup.
-  - eapply pos_iota; [|eassumption..]. now apply inductive.
-  - eapply pos_cofix_proj; eassumption.
-  - eapply pos_proj; eassumption.
-  - eapply pos_fix; eassumption.
-  - eapply pos_fix_arg; eassumption.
-  - now apply pos_step_app.
-  - eapply pos_step_case; [|eassumption..]. now apply inductive.
-  - now apply pos_step_proj.
+  intros wfΣ' ext step. eapply positivity_step_lookup; [|exact step].
+  eapply extends_lookup_agree; eassumption.
 Qed.
 
 Lemma weakening_env_positivity_reduction `{checker_flags} {P} (Σ Σ' : global_env) φ Γ t u :
@@ -174,7 +162,8 @@ Proof.
     eapply Forall_impl; tea; simpl; intros ? [prop|small]; [now left|right].
     eapply leq_sort_subset; tea.
     apply weakening_env_global_ext_constraints; tea. now apply HRext.
-  - intros Γ t u. eapply weakening_env_positivity_reduction; tea. now apply HRext.
+  - intros md i T. apply positive_constructor_weaken.
+    eapply extends_lookup_agree; [exact wfΣ'|now apply HRext].
   - now apply HRext.
   - intros c d. eapply extends_lookup; [exact wfΣ'|now apply HRext].
 Qed.
@@ -678,7 +667,8 @@ Theorem weakening_env_all {cf : checker_flags} {gc : GuardChecker} {gcc : GuardC
   (forall Γ t T, (Σ0, φ) ;;; Γ |- t : T -> weaken_ty (Σ0, φ) Γ t T)
   × (forall Γ pb t u A, @cumulSpec0 cf gc typing (Σ0, φ) Γ pb t u A ->
        weaken_cu (Σ0, φ) Γ pb t u A).
-Proof.
+Proof using Type.
+  clear positivity_stable positivity_criterion.
   apply typing_cumulSpec0_ind; unfold weaken_ty, weaken_cu.
   all: intros; spec_ih.
   (* --- the 15 typing constructors ------------------------------------ *)
@@ -839,8 +829,7 @@ Proof.
   now eapply (weakening_env_lift_typing (Σ, φ)).
 Qed.
 
-#[global]
-Hint Unfold weaken_env_prop weaken_env_prop_gen : pcuic.
+#[local] Hint Unfold weaken_env_prop weaken_env_prop_gen : pcuic.
 
 (** ** The arities obligation, discharged
 
@@ -958,5 +947,49 @@ Qed.
 
 End ArityWeakening.
 
+#[local] Hint Resolve weaken_wf_local | 100 : pcuic.
+
+End AbstractPositivity.
+
+Ltac spec_ih :=
+  repeat match goal with
+  | H : forall Σ'' : global_env, lookup_agree _ Σ'' -> _ |- _ =>
+      specialize (H _ ltac:(eassumption))
+  end.
+
+Abbreviation TPw Σ :=
+  (fun Δ t T => ((Σ ;;; Δ |- t : T) × weaken_ty Σ Δ t T)%type).
+Abbreviation TPwΣ Σ :=
+  (fun (_ : global_env_ext) Δ t T =>
+     ((Σ ;;; Δ |- t : T) × weaken_ty Σ Δ t T)%type).
+Abbreviation CPw Σ pb :=
+  (fun Δ t u A => ((@cumulSpec0 _ _ typing Σ Δ pb t u A)
+                   × weaken_cu Σ Δ pb t u A)%type).
+Create HintDb wk.
+
+#[global]
+Hint Resolve extends_wf_local extends_decls_wf_local extends_strictly_on_decls_wf_local strictly_extends_decls_wf_local : extends.
+#[global]
+Hint Resolve lookup_agree_wf_fixpoint lookup_agree_wf_cofixpoint : extends.
+#[global]
+Hint Unfold weaken_env_prop weaken_env_prop_gen : pcuic.
 #[export]
 Hint Resolve weaken_wf_local | 100 : pcuic.
+
+(** Stability of the production criterion uses lookup weakening. *)
+#[global] Instance comparison_positivity_stable
+    {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect} :
+    @PositivityStable (comparison_positivity_criterion (cumulSpec0 typing)).
+Proof.
+  constructor.
+  - intros Σ Σ' φ kn md i T agreement positive.
+    eapply comparison_positive_constructor_impl; [| | | | |exact positive].
+    + intros. now eapply positivity_reduction_lookup.
+    + intros univs Γ pb t u A converted.
+      exact (weakening_env_cumulSpec0_lookup (Σ, univs) Γ pb t u A converted Σ' agreement).
+    + intros. now eapply positivity_reduction_lookup.
+    + intros. now eapply lookup_agree_declared_inductive.
+    + intros. now eapply positivity_lookup_fresh.
+  - intros Σ kn source target i T universes arities positive.
+    eapply comparison_positive_constructor_block_transport; eassumption.
+Qed.

@@ -108,13 +108,13 @@ Proof.
   eapply positive_constructor_prefix; [exact wfAr|apply arities_positivity_prefix|exact hInj|exact hHeads|eassumption|exact typed].
 Qed.
 
-Lemma direct_evidence_on_constructor {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext)
+Lemma direct_evidence_on_nested_constructor {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext)
     kn md ninds i body raw data
     (wfAr : wf (arities_env Σ kn md))
     (evidence : direct_constructor_evidence (arities_env Σ kn md)
       kn ninds i (abstract_ind_instance md) md.(ind_params) body.(ind_indices) body.(ind_sort) raw data)
     (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
-    (positive : positive_cstr Σ kn md i [] (constructor_source _ _ _ _ _ _ _ _ _ _ evidence).(cstr_type)) :
+    (positive : comparison_positive_constructor (cumulSpec0 typing) Σ kn md i [] (constructor_source _ _ _ _ _ _ _ _ _ _ evidence).(cstr_type)) :
   on_constructor (lift_typing typing) Σ kn md i body body.(ind_indices)
     (constructor_source _ _ _ _ _ _ _ _ _ _ evidence)
     (assumption_sorts (constructor_source _ _ _ _ _ _ _ _ _ _ evidence).(cstr_args)).
@@ -129,6 +129,21 @@ Proof.
     split; [exact termTyped|].
     destruct (annotated_typing_boundary (wfΣ := wfAr) termTyped) as [s sorted].
     exists s. split; [exact sorted|]. split; exact I.
+Qed.
+
+Lemma direct_evidence_on_constructor {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext)
+    kn md ninds i body raw data
+    (wfAr : wf (arities_env Σ kn md))
+    (evidence : direct_constructor_evidence (arities_env Σ kn md)
+      kn ninds i (abstract_ind_instance md) md.(ind_params) body.(ind_indices) body.(ind_sort) raw data)
+    (relevant : isSortRel body.(ind_sort) body.(ind_relevance))
+    (positive : positive_cstr Σ kn md i [] (constructor_source _ _ _ _ _ _ _ _ _ _ evidence).(cstr_type)) :
+  on_constructor (lift_typing typing) Σ kn md i body body.(ind_indices)
+    (constructor_source _ _ _ _ _ _ _ _ _ _ evidence)
+    (assumption_sorts (constructor_source _ _ _ _ _ _ _ _ _ _ evidence).(cstr_args)).
+Proof.
+  apply (direct_evidence_on_nested_constructor Σ kn md ninds i body raw data wfAr evidence relevant).
+  exact (positive_constructor_is_comparison_nested (cumulSpec0 typing) _ _ _ _ _ _ positive).
 Qed.
 
 Lemma direct_constructor_evidence_list {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} (Σ : global_env_ext)

@@ -11,6 +11,9 @@ From MetaRocq.Utils Require Import LibHypsNaming.
 
 From Stdlib Require Import ssreflect.
 
+
+
+
 Set Default Goal Selector "!".
 Implicit Types (cf : checker_flags).
 
@@ -37,6 +40,10 @@ Ltac my_rename_hyp h th :=
 
 Ltac rename_hyp h ht ::= my_rename_hyp h ht.
 
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+
 (** * Weakening lemmas w.r.t. the global environment *)
 
 (** ** Constraints *)
@@ -54,7 +61,7 @@ Proof.
   apply LevelSet.union_spec; intuition auto.
 Qed.
 Create HintDb extends.
-#[global] Hint Resolve weakening_env_global_ext_level : extends.
+#[local] Hint Resolve weakening_env_global_ext_level : extends.
 
 Lemma weakening_env_global_ext_levels Σ Σ' φ (H : extends Σ Σ') ls
   : LevelSet.Subset ls (global_ext_levels (Σ, φ))
@@ -62,7 +69,7 @@ Lemma weakening_env_global_ext_levels Σ Σ' φ (H : extends Σ Σ') ls
 Proof.
   move=> hs l /hs. now apply weakening_env_global_ext_level.
 Qed.
-#[global] Hint Resolve weakening_env_global_ext_levels : extends.
+#[local] Hint Resolve weakening_env_global_ext_levels : extends.
 
 Lemma weakening_env_global_ext_levels_subset Σ Σ' φ (H : extends Σ Σ') l
   : LevelSet.subset l (global_ext_levels (Σ, φ))
@@ -164,7 +171,7 @@ Proof.
     - eapply valid_subset; tea;
       now eapply weakening_env_global_ext_constraints.
 Qed.
-#[global] Hint Resolve weakening_env_consistent_instance : extends.
+#[local] Hint Resolve weakening_env_consistent_instance : extends.
 
 Lemma global_levels_sub {univs univs'} : univs ⊂_cs univs' ->
   LevelSet.Subset (global_levels univs) (global_levels univs').
@@ -232,11 +239,7 @@ Definition on_udecl_prop (Σ : global_env) (udecl : universes_decl)
   [lookup_globals] list at that name gains an entry. And the target arities
   environment is not well formed anyway, since the name it declares is already
   declared, so [extends_lookup] is unavailable there by construction. *)
-Definition lookup_agree (Σ Σ' : global_env) :=
-  [× Σ.(universes) ⊂_cs Σ'.(universes),
-     (forall c d, lookup_env Σ c = Some d -> lookup_env Σ' c = Some d),
-     (forall x, In x Σ.(declarations) -> In x Σ'.(declarations)) &
-     Retroknowledge.extends Σ.(retroknowledge) Σ'.(retroknowledge)].
+Definition lookup_agree := positivity_lookup_agree.
 
 (** Putting the same declaration in front of both sides. *)
 Lemma lookup_agree_add Σ Σ' d :
@@ -645,12 +648,12 @@ Arguments weaken_env_decls_prop : clear implicits.
 Arguments weaken_env_strictly_on_decls_prop : clear implicits.
 Arguments weaken_env_strictly_decls_prop : clear implicits.
 
-#[global] Hint Resolve extends_lookup : extends.
-#[global] Hint Resolve weakening_env_declared_constant : extends.
-#[global] Hint Resolve weakening_env_declared_minductive : extends.
-#[global] Hint Resolve weakening_env_declared_inductive : extends.
-#[global] Hint Resolve weakening_env_declared_constructor : extends.
-#[global] Hint Resolve weakening_env_declared_projection : extends.
+#[local] Hint Resolve extends_lookup : extends.
+#[local] Hint Resolve weakening_env_declared_constant : extends.
+#[local] Hint Resolve weakening_env_declared_minductive : extends.
+#[local] Hint Resolve weakening_env_declared_inductive : extends.
+#[local] Hint Resolve weakening_env_declared_constructor : extends.
+#[local] Hint Resolve weakening_env_declared_projection : extends.
 
 (* diamond dependency, but the proofs should never matter *)
 (* we export disabling this warning here so these coercions don't result in warnings, and then we re-enable it later to not suppress other warnings *)
@@ -683,11 +686,49 @@ Global Coercion weaken_env_prop_strictly_on_decls_to_strictly_decls {P P0} : @we
 Proof. eapply weaken_env_prop_gen_impl; repeat intro; tc; reflexivity. Qed.
 (* #[export] Set Warnings Append "ambiguous-paths". *)
 
+#[local] Hint Resolve weaken_env_prop_full_to_decls : extends.
+#[local] Hint Resolve weaken_env_prop_full_to_strictly_on_decls : extends.
+#[local] Hint Resolve weaken_env_prop_full_decls_to_strictly_decls : extends.
+#[local] Hint Resolve weaken_env_prop_full_strictly_on_decls_to_strictly_decls : extends.
+
+#[local] Hint Resolve weaken_env_prop_to_decls : extends.
+#[local] Hint Resolve weaken_env_prop_to_strictly_on_decls : extends.
+#[local] Hint Resolve weaken_env_prop_decls_to_strictly_decls : extends.
+#[local] Hint Resolve weaken_env_prop_strictly_on_decls_to_strictly_decls : extends.
+
+End AbstractPositivity.
+
+Create HintDb extends.
+
+Arguments weaken_env_prop_full_gen {_} _ _ _.
+Arguments weaken_env_prop_gen {_} _ _ _.
+Arguments weaken_arities_prop_gen {_} _ _ _.
+Arguments weaken_arities_prop {_} _ _.
+Arguments weaken_arities_decls_prop {_} _ _.
+Arguments weaken_arities_strictly_on_decls_prop {_} _ _.
+Arguments weaken_arities_strictly_decls_prop {_} _ _.
+Arguments weaken_env_prop_full {_} _ _.
+Arguments weaken_env_decls_prop_full {_} _ _.
+Arguments weaken_env_strictly_on_decls_prop_full {_} _ _.
+Arguments weaken_env_strictly_decls_prop_full {_} _ _.
+Arguments weaken_env_prop {_} _ _.
+Arguments weaken_env_decls_prop {_} _ _.
+Arguments weaken_env_strictly_on_decls_prop {_} _ _.
+Arguments weaken_env_strictly_decls_prop {_} _ _.
+
+#[global] Hint Resolve weakening_env_global_ext_level : extends.
+#[global] Hint Resolve weakening_env_global_ext_levels : extends.
+#[global] Hint Resolve weakening_env_consistent_instance : extends.
+#[global] Hint Resolve extends_lookup : extends.
+#[global] Hint Resolve weakening_env_declared_constant : extends.
+#[global] Hint Resolve weakening_env_declared_minductive : extends.
+#[global] Hint Resolve weakening_env_declared_inductive : extends.
+#[global] Hint Resolve weakening_env_declared_constructor : extends.
+#[global] Hint Resolve weakening_env_declared_projection : extends.
 #[global] Hint Resolve weaken_env_prop_full_to_decls : extends.
 #[global] Hint Resolve weaken_env_prop_full_to_strictly_on_decls : extends.
 #[global] Hint Resolve weaken_env_prop_full_decls_to_strictly_decls : extends.
 #[global] Hint Resolve weaken_env_prop_full_strictly_on_decls_to_strictly_decls : extends.
-
 #[global] Hint Resolve weaken_env_prop_to_decls : extends.
 #[global] Hint Resolve weaken_env_prop_to_strictly_on_decls : extends.
 #[global] Hint Resolve weaken_env_prop_decls_to_strictly_decls : extends.

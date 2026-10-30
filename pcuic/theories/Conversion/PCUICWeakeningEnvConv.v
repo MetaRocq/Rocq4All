@@ -13,6 +13,11 @@ From Equations Require Import Equations.
 
 From Stdlib Require Import ssreflect.
 
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
+
+
 Set Default Goal Selector "!".
 Implicit Types (cf : checker_flags).
 
@@ -202,3 +207,7 @@ Qed.
    branch), so the upstream statement and proof do not typecheck. *)
 
 End ExtendsWf.
+
+End AbstractPositivity.
+
+Set Default Goal Selector "!".

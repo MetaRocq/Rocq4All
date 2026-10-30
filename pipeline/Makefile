@@ -87,7 +87,7 @@ natlit_tests.exe: _build/.stamp extracted_ref/natlit_ref.ml natlit_tests.ml
 	  ../_build/pipeline.cmxa natlit_ref.mli natlit_ref.ml natlit_tests.ml -o ../$@
 
 legacy_checker.exe: _build/.stamp main.ml
-	sed 's/Driver.streamed_main/TemplateExportPipeline.unified_main/g' main.ml > _build/main_legacy.ml
+	sed 's/Driver.streamed_main/TemplateNestedExportPipeline.run_unified_main/g' main.ml > _build/main_legacy.ml
 	cd _build && ocamlfind ocamlopt -package $(PKGS) -linkpkg pipeline.cmxa main_legacy.ml -o ../$@
 
 test: all runtime_tests.exe natlit_tests.exe legacy_checker.exe

@@ -190,6 +190,13 @@ Lemma retroknowledge_wellformed_of_env (Σ : global_env_ext) :
   retroknowledge_wellformed_env Σ.1 -> RetroknowledgeWellformed Σ.
 Proof. intros [h1 h2]. exact {| retroknowledge_wellformed := h1; retroknowledge_natlit_wellformed := h2 |}. Qed.
 
+(** The class reads [Σ] only through [Σ.1]; since WP1 made it a two-field
+    record, this transport replaces the conversion that the single-field
+    class used to give for free. *)
+Lemma retroknowledge_wellformed_univs (Σ : global_env_ext) univs :
+  RetroknowledgeWellformed Σ -> RetroknowledgeWellformed (Σ.1, univs).
+Proof. intros [h1 h2]. exact (Build_RetroknowledgeWellformed (Σ.1, univs) h1 h2). Qed.
+
 Lemma retroknowledge_wellformed_nil univs retro :
   retroknowledge_wellformed_env (mk_global_env univs [] retro).
 Proof.

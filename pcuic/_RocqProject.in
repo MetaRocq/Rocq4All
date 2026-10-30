@@ -35,13 +35,18 @@ theories/PCUICGuard.v
 theories/PCUICCumulativitySpec.v
 theories/PCUICPositivityReduction.v
 theories/PCUICTyping.v
+theories/PCUICNestedPositivity.v
+theories/PCUICNestedPositivityTests.v
+theories/PCUICNestedPositivityIndexedTests.v
 theories/PCUICIndexedSingletonTests.v
 theories/PCUICConversionChain.v
 theories/PCUICCumulSize.v
 
 theories/PCUICWeakeningEnv.v
+theories/PCUICPositivitySpecification.v
 theories/Conversion/PCUICWeakeningEnvConv.v
 theories/Typing/PCUICWeakeningEnvTyp.v
+theories/PCUICComparisonPositivity.v
 theories/Conversion/PCUICClosedConv.v
 theories/Typing/PCUICClosedTyp.v
 theories/Conversion/PCUICOnFreeVarsConv.v
@@ -121,3 +126,5 @@ theories/Conversion/PCUICComputationalNormalCertification.v
 theories/Conversion/PCUICNormalComparisonEquivalence.v
 theories/PCUICCaseInstantiation.v
 theories/PCUICPrimitiveFree.v
+
+theories/PCUICAbstractPositivityTests.v

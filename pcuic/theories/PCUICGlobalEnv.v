@@ -5,6 +5,11 @@ From MetaRocq.Common Require Import config uGraph.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils
      PCUICReflect PCUICTyping.
 
+Section AbstractPositivity.
+#[local] Remove Hints pcuic_positivity_criterion : typeclass_instances.
+Context {positivity_criterion : PositivityCriterion}.
+
+
 (** Injectivity of declared_*, inversion lemmas on declared global references and
     universe consistency of the global environment.
 *)
@@ -54,8 +59,7 @@ Lemma declared_inductive_minductive' {Σ ind mdecl idecl} :
   declared_inductive Σ ind mdecl idecl -> declared_minductive Σ (inductive_mind ind) mdecl.
 Proof. now intros []. Qed.
 
-#[global]
-Hint Extern 0 => eapply declared_inductive_minductive : pcuic core.
+#[local] Hint Extern 0 => eapply declared_inductive_minductive : pcuic core.
 
 Coercion declared_inductive_minductive : declared_inductive_gen >-> declared_minductive_gen.
 Coercion declared_inductive_minductive' : declared_inductive >-> declared_minductive.
@@ -165,3 +169,8 @@ Proof.
 Qed.
 
 
+
+End AbstractPositivity.
+
+#[global]
+Hint Extern 0 => eapply declared_inductive_minductive : pcuic core.
