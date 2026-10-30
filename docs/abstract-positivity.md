@@ -111,6 +111,21 @@ environments extended by typed computable arguments, and connects application
 under a fresh marker to the production constructor-inspection relation.
 The opaque candidate still imposes no requirement on proof-body evaluation.
 
+`TemplateNestedPositivitySingleFieldComputability.v` derives computability for
+a declaration class: one parameter, with each constructor containing one field
+of that parameter followed by an inductive result. The proof covers every typed
+abstraction result and transports parameter accessibility beneath the fresh
+marker. It also gives a function candidate for the container and proves
+accessibility of arbitrary finite sequences of such wrappers around an active
+recursive head. The syntactic descriptor is a hypothesis of these specialized
+theorems; it does not change the production positivity criterion.
+`TemplateNestedPositivitySingleFieldTermination.v` connects this accessibility
+proof to completed production executions under the existing kernel contract,
+including constructor checking with such a wrapped field, without an additional
+accessibility premise. The corresponding regression
+module constructs an actual abstracted `Box` declaration and proves that it
+meets the descriptor and supports arbitrarily many repetitions.
+
 These are components of a computability proof, not a completed interpretation
 of PCUIC typing. In particular, type interpretation, its compatibility with
 conversion and context extension, and the remaining computation and
