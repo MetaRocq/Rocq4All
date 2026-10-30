@@ -29,6 +29,22 @@ Import ComputationalSoundness.
     [PCUICComputationalNormalSound], where the iota and projection comparisons
     need them; they are in scope through [Import ComputationalSoundness]. *)
 
+(** A case node reaches each of its types from its head type, the case type
+    read off the declaration. *)
+Lemma case_head_path {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ci p c brs md id T} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  typing Σ Γ (tCase ci p c brs) T ->
+  typed_cumul_path Σ Γ
+    (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c) T.
+Proof.
+  intros hd ht.
+  destruct (typing_head_chain ht) as [H [hH ch]].
+  rw (head_type_unique wfΣ hH (head_Case Σ Γ ci p c brs p.(pindices) md id hd eq_refl))
+    in ch.
+  exact (ch; chain_target_sortings_of wfΣ ch).
+Qed.
+
 (** The computational instance check permits semantically equal universes.
     The constructor conclusion must still align with the predicate's family;
     all argument typing is recovered from the source. *)
@@ -58,7 +74,7 @@ Proof.
   pose proof (iota_rel_conv_boundary hdi hu hc (proj2 hd) hargs enode hp hs hb hsort hbr)
     as [hsource hred].
   eapply typing_along_cumul_path; [|exact hred].
-  exact (typing_unique_path wfΣ _ _ _ _ hsource ht).
+  exact (case_head_path wfΣ hdi ht).
 Qed.
 
 Theorem iota_reduct_typing_aligned {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
@@ -135,7 +151,7 @@ Proof.
     (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices)
       (mkApps (tCoFix mfix idx) args))) by (eapply type_Case; eassumption).
   eapply typing_along_cumul_path;
-    [exact (typing_unique_path wfΣ _ _ _ _ hsource ht)|].
+    [exact (case_head_path wfΣ hd ht)|].
   eapply type_Cumul; [eapply type_Case; eassumption|exact hsort|].
   now apply cumul_Sym.
 Qed.

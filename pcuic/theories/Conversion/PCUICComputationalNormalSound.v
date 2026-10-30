@@ -963,8 +963,7 @@ Proof.
   { eapply (cumul_ctx_inst_app_left _ _ _ _ _ _ _ _ cw).
     Unshelve.
     all: try (rw hfn hnp; reflexivity).
-    all: try (rw hfn; unfold n; rw context_assumptions_rev context_assumptions_subst_instance; reflexivity).
-    all: match goal with |- ?G => fail 0 "TAG:" G end. }
+    all: try (rw hfn; unfold n; rw context_assumptions_rev context_assumptions_subst_instance; reflexivity). }
   pose proof (constructor_telescope_typing wfΣ hdc hc) as hct.
   rw -(firstn_skipn n args) /cstr_telescope /app_context List.rev_app_distr in hct.
   pose proof (cumul_ctx_inst_app_refl
