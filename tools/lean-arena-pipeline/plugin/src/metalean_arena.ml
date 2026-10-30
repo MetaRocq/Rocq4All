@@ -55,11 +55,16 @@ let bisect check genv =
    forces extraction; a nonterminating run produces no verdict. "direct" is
    retained as a compatibility alias for this recovery-free checker. *)
 let environment_checker () =
+  let sprop = match Sys.getenv_opt "METALEAN_SORT_MODE" with
+    | None | Some "sprop" -> true
+    | Some "rocq" -> false
+    | Some mode -> CErrors.user_err Pp.(str "MetaLean: unknown METALEAN_SORT_MODE " ++ str mode)
+  in
   match Sys.getenv_opt "METALEAN_CHECKER" with
   | None | Some "nested" | Some "direct" ->
     fun genv ->
       let run = MC.TemplateNestedKernelEnvironment.run_template_nested_kernel_environment
-          MC.TemplateDirectUnguardedGuard.direct_unguarded_template_guard true genv in
+          MC.TemplateDirectUnguardedGuard.direct_unguarded_template_guard sprop genv in
       run.MC.Partial.value (Obj.repr ()) <> None
   | Some c -> CErrors.user_err Pp.(str "MetaLean: unknown METALEAN_CHECKER " ++ str c)
 
