@@ -2,6 +2,7 @@
 
 theories/SetLogic.v
 theories/NestedFixedPoint.v
+theories/NestedCapturedParameters.v
 theories/SetTheory.v
 theories/ZFLibrary.v
 theories/ZFNat.v
@@ -14,6 +15,7 @@ theories/ModelPCUICLemmas.v
 theories/ModelInterp.v
 theories/ModelQuot.v
 theories/ModelTelescope.v
+theories/ModelNestedCapture.v
 theories/ModelInductive.v
 theories/ModelCase.v
 theories/ModelAbsSyntax.v
@@ -26,6 +28,7 @@ theories/ModelSound.v
 theories/ModelRecursive.v
 theories/ModelNestedFamilies.v
 theories/ModelW.v
+theories/ModelNestedSignature.v
 theories/ModelRel.v
 theories/ModelFix.v
 theories/ModelFixOk.v
