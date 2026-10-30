@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and check sort specialization and recursive quotation regressions."""
+"""Compile and check sort specialization and quotation compatibility regressions."""
 import argparse
 import os
 from pathlib import Path
@@ -7,6 +7,8 @@ import shutil
 import signal
 import subprocess
 import tempfile
+
+from selfcheck import CASES
 
 
 def main():
@@ -19,14 +21,32 @@ def main():
         parser.error("--timeout must be positive")
     source = Path(__file__).resolve().parent / "tests"
     cases = [("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
-             ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq")]
+             ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq"),
+             ("PositiveInduction", "rocq"), ("PositiveInductionWrongType", "rocq"),
+             ("PositiveInductionOpaque", "rocq")]
     with tempfile.TemporaryDirectory(prefix="sort-specialization-") as directory:
         env = os.environ.copy()
         env["OCAMLPATH"] = os.pathsep.join(filter(None,
             [str(args.plugin_lib.resolve()), env.get("OCAMLPATH")]))
         env.update(METALEAN_CHECKER="nested", METALEAN_TRACE="1", METALEAN_BISECT="1")
         for name, mode in cases:
-            if name == "RecursiveAliases":
+            if name.startswith("PositiveInduction"):
+                imports, declaration = CASES["positive-induction"]
+                if name == "PositiveInductionWrongType":
+                    declaration = ("Register Pos.succ as "
+                        "metarocq.quotation.positive_induction.target.\n"
+                        "Definition subject := Pos.peano_ind.")
+                elif name == "PositiveInductionOpaque":
+                    declaration = (
+                        "Lemma hidden (P : positive -> Prop) (base : P xH)\n"
+                        "  (step : forall p, P p -> P (Pos.succ p)) : forall p, P p.\n"
+                        "Proof. exact (positive_peano_ind P base step). Qed.\n"
+                        "Register hidden as metarocq.quotation.positive_induction.target.\n"
+                        "Definition subject := Pos.peano_ind.")
+                (Path(directory) / (name + ".v")).write_text(
+                    'Declare ML Module "metalean-arena.plugin".\n' + imports +
+                    "\n" + declaration + "\nMetaLean Check Library.\n")
+            elif name == "RecursiveAliases":
                 fixture = source.parents[2] / "export/theories/RecursiveAliasExamples.v"
                 (Path(directory) / (name + ".v")).write_text(
                     'Declare ML Module "metalean-arena.plugin".\n' + fixture.read_text() +
@@ -35,7 +55,8 @@ def main():
                 shutil.copy2(source / (name + ".v"), directory)
             env["METALEAN_SORT_MODE"] = mode
             process = subprocess.Popen(["opam", "exec", "--switch=" + args.switch,
-                "--", "rocq", "compile", name + ".v"], cwd=directory, env=env,
+                "--", "rocq", "compile", "-R", str(source.parents[2] / "utils/theories"),
+                "MetaRocq.Utils", name + ".v"], cwd=directory, env=env,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 start_new_session=True)
             try:
@@ -44,6 +65,13 @@ def main():
                 os.killpg(process.pid, signal.SIGKILL)
                 log, _ = process.communicate()
                 raise RuntimeError(name + " timed out\n" + log)
+            if name in ("PositiveInductionWrongType", "PositiveInductionOpaque"):
+                expected = ("has a different type" if name.endswith("WrongType") else
+                            "must be transparent and monomorphic")
+                if expected not in log or "MetaLean: accepted." in log:
+                    raise RuntimeError(name + " was not refused as expected\n" + log)
+                print(name + ": invalid replacement refused")
+                continue
             if process.returncode or "MetaLean: accepted." not in log:
                 raise RuntimeError(name + " was not accepted\n" + log)
             if name == "RecursiveAliases":
