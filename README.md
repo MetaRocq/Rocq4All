@@ -21,7 +21,9 @@ that witness the exclusions, [export/FORMAT.md](export/FORMAT.md) section 15). T
 `run_unified_roundtrip` in `safechecker/theories/TemplateNestedExportPipeline.v`.
 A successful execution is sound under the kernel certificate; no universal
 termination theorem is required. Nested Template blocks are checked by default.
-Lean exports with nested recursors still receive `DECLINED` from the importer.
+Lean nested eliminators are translated to nested fixpoints and checked, including
+record, recursive, repeated and indexed container examples. Their general
+read-back correspondence remains outside the ordinary-recursor theorem.
 Exit codes: 0 accept, 1 reject, 2 declined or parse error, 3 usage.
 
 ## Layout

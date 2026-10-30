@@ -578,7 +578,7 @@ Proof.
   destruct (lean_admissible_spec f hadm)
     as (ds & xs & hr & hc & hds & hcoreI & hquot & hctor & hcoreR & hrecs & hrecn & hnames).
   pose proof (LeanTranslateRun.import_lean_ok_retro f raw himp) as hretro.
-  destruct (import_lean_ok f raw himp) as (ds' & st & R & hr' & hg & ->).
+  destruct (import_lean_ok f raw (LeanAdmissible.lean_admissible_ordinary f hadm) himp) as (ds' & st & R & hr' & hg & ->).
   (* The Lean import registers no primitive type: the checker views every
      constant. *)
   assert (hR : forall k, TemplateDirectEnvCheck.direct_registered_tags R k = []).
