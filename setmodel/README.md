@@ -125,8 +125,9 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
 ## Trust surface
 
 - The axioms of the tree model (`ZFTrees.v`, `ZFTower.v`), all true in ZF
-  with ω inaccessibles `λ_0 < λ_1 < … < κ`, reading `Type@{i}` as `V_κ`:
-  - `δ`, `desc1`, `desc2`: a description operator on trees up to `≈`
+  with ω+n inaccessibles: `λ_0 < λ_1 < … < κ`, reading `Type@{i}` as `V_κ`,
+  and Rocq's own universes above `κ`:
+  - `δ`, `desc1`: a description operator on trees up to `≈`
     (Kirst–Smolka's TD); choice-free: it picks the canonical representative
     of an `≈`-class, given by `∈`-recursion.
   - `tower`, `code_below`, `lift`, `El_lift`: an ω-sequence of universes
@@ -139,7 +140,8 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   - `ConsistencyEM`/`CheckerConsistencyEM` variants add `classic`;
     `ConsistencyAC`/`CheckerConsistencyAC` add `classic` and
     `constructive_indefinite_description` (`ClassicalEpsilon`), which
-    interpret `ZFem` and `ZFchoice` (`ZFTreeModel.v`).
+    interpret `ZFem` and `ZFchoice` (`ZFTreeModel.v`); the latter needs ZFC
+    (a choice function on each `V_κ'`).
 - The set theory as an internal interface: the module type `IZFU` of
   [`theories/SetTheory.v`](theories/SetTheory.v) (IZF with an ω-sequence of
   Grothendieck universes, closed under W-types), resp. `IZFU_EM` (adds
@@ -249,7 +251,8 @@ for the source and the changes.
 - Of the choice axioms of Rocq's standard library,
   `constructive_indefinite_description` (`IndefiniteDescription`,
   `ClassicalEpsilon`) and `epsilon_statement` (`Epsilon`) are covered;
-  `constructive_definite_description` (`Description`, its premise
+  `constructive_definite_description` as an axiom of an exported
+  environment (`Description`, its premise
   `exists! x, P x` goes through the constant `unique`) and the propositional
   principles `relational_choice` (`RelationalChoice`) and
   `dependent_unique_choice` (`ClassicalUniqueChoice`) are not. All are true
