@@ -2,7 +2,10 @@
 
 This subproject proves that the kernel of `pcuic/` is consistent, by
 interpreting well-formed environments and typed terms in every model of an
-intuitionistic set theory with universes. It depends on `pcuic/` and on the
+intuitionistic set theory with universes, and instantiates that model with
+canonical Aczel trees (after Kirst and Smolka, CPP'18). The final results in
+[`theories/ClosedConsistency.v`](theories/ClosedConsistency.v) are closed
+theorems relative to the axioms listed under *Trust surface*. It depends on `pcuic/` and on the
 structural guard in `safechecker/theories/GuardChecker/`, not on the checker. Build it
 with `make setmodel` from the repository root (which builds `safechecker`
 first); `make` (`make all`) builds it too.
@@ -121,14 +124,31 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
 
 ## Trust surface
 
-- The set theory: the module type `IZFU` of
+- The axioms of the tree model (`ZFTrees.v`, `ZFTower.v`), all true in ZF
+  with ω inaccessibles `λ_0 < λ_1 < … < κ`, reading `Type@{i}` as `V_κ`:
+  - `δ`, `desc1`, `desc2`: a description operator on trees up to `≈`
+    (Kirst–Smolka's TD); choice-free: it picks the canonical representative
+    of an `≈`-class, given by `∈`-recursion.
+  - `tower`, `code_below`, `lift`, `El_lift`: an ω-sequence of universes
+    `U n` of codes for types (`V_{λ_n}`), closed under `Prop`, `bool`, `nat`,
+    `Σ`, `Π`, `W`, each coded in the next.
+  - `δc`, `descc1`, `descc_inj`: TD on trees with coded index types; the
+    same canonical representatives, taken inside `V_{λ_n}`.
+  - Stdlib `propositional_extensionality`, `functional_extensionality_dep`,
+    `constructive_definite_description`.
+  - `ConsistencyEM`/`CheckerConsistencyEM` variants add `classic`;
+    `ConsistencyAC`/`CheckerConsistencyAC` add `classic` and
+    `constructive_indefinite_description` (`ClassicalEpsilon`), which
+    interpret `ZFem` and `ZFchoice` (`ZFTreeModel.v`).
+- The set theory as an internal interface: the module type `IZFU` of
   [`theories/SetTheory.v`](theories/SetTheory.v) (IZF with an ω-sequence of
   Grothendieck universes, closed under W-types), resp. `IZFU_EM` (adds
   excluded middle on membership), resp. `IZFU_AC` (`IZFU_EM` with a global
   choice operator `ZFchoice` and `ZFchoice_spec`: every inhabited set
   contains its chosen element; it holds in `V_θ` for ZFC, whose choice
-  function on `V_θ \ {∅}` interprets it). These are module types, not
-  global axioms; the theorems are functors over them.
+  function on `V_θ \ {∅}` interprets it). The theorems are functors over
+  these module types; `ZFTreeModel.v` instantiates them, so `IZFU` is not
+  part of the trust surface of `ClosedConsistency.v`.
 - The axioms of Rocq's primitive types (`PrimInt63`, `PrimFloat`,
   `PrimString` and their specifications), which the PCUIC syntax mentions.
 - The definition of the guard, `structural_guard_checker` in
@@ -138,9 +158,13 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   `axiom_free` and `safe_axioms` of `ConsistencySpec.v`.
 
 There is no `Admitted`, and no global `Axiom` or `Parameter` in this
-subproject outside the module types.
+subproject outside the module types and the tree-model axioms above.
 
 ### Reproducing the assumptions
+
+Compiling [`theories/ClosedConsistency.v`](theories/ClosedConsistency.v)
+prints the assumptions of `sprop_consistency` and `wf_env_no_forall_P_P` in
+each variant: exactly the axioms above and Rocq's primitive-type axioms.
 
 [`theories/Assumptions.v`](theories/Assumptions.v), part of the build,
 instantiates the axiom-free and safe-axioms theorems at an arbitrary model
@@ -184,6 +208,9 @@ These guard results depend only on primitive-type axioms.
 | File | Content |
 |---|---|
 | `SetLogic.v`, `ZFLibrary.v`, `ZFNat.v`, `ZFAcc.v` | Vendored ZF library (see below), as functors over `IZFU` |
+| `ZFTrees.v`, `ZFTreeOps.v` | Canonical Aczel trees (TD axioms), the IZF operations on them |
+| `ZFTower.v`, `ZFTreeUniv.v`, `ZFTreeW.v` | The universe tower (axioms), the universes `𝕍 n` and their closure, including W-types |
+| `ZFTreeModel.v` | The instances `TreeModel : IZFU`, `TreeModelEM : IZFU_EM`, `TreeModelAC : IZFU_AC` |
 | `SetTheory.v` | The module types `IZFU`, `IZFU_EM`, `IZFU_AC` (review surface); the choice operator `ChoiceOp` of the model, `NoChoice`, `ChoiceOf` |
 | `ModelSets.v` | Set-theoretic constructions: graphs, dependent and impredicative products, pairs, lists |
 | `ModelPCUICLemmas.v` | PCUIC lemmas the model uses; the global guard instances |
@@ -200,7 +227,8 @@ These guard results depend only on primitive-type axioms.
 | `CheckerConsistencySpec.v`, `CheckerConsistency.v` | The corollary for well-formed global environments (review surface) and its proof |
 | `SupportedDec.v` | Decision procedures for the side conditions |
 | `AccNExample.v`, `AxiomExamples.v` | Examples: an `Acc_rect`-style environment and the admitted axiom types satisfy the side conditions (they check the spec predicates, not `wf_ext`) |
-| `Assumptions.v` | Instantiations for interactive assumption audits |
+| `ClosedConsistency.v` | The closed consistency theorems in the tree model (review surface) |
+| `Assumptions.v` | Instantiations at abstract models, for auditing the functors alone |
 
 ## Vendored ZF library
 

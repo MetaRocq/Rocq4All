@@ -18,3 +18,8 @@ functors over it.  The notation "A × B" for the cartesian product of sets is
 written "A ⨯ B", since "×" is MetaRocq's notation for pairs of types.  Truth
 values live in Prop instead of SProp and ZFSet is a Type, so transpS and sym
 are proved by destruct.  The proofs are otherwise unchanged.
+
+IZFU is an internal interface: ZFTreeModel.v implements it with canonical
+Aczel trees (new code, following Kirst and Smolka, "Categoricity Results and
+Large Model Constructions for Second-Order ZF in Dependent Type Theory",
+CPP 2018), and ClosedConsistency.v states the results without it.
