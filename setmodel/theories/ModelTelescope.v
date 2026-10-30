@@ -75,7 +75,7 @@ Fixpoint tenv (T : list context_decl) (γ : nat -> ZFSet) (bs : list ZFSet) : na
     end
   end.
 
-Fixpoint tsat (T : list context_decl) (γ : nat -> ZFSet) (bs : list ZFSet) : SProp :=
+Fixpoint tsat (T : list context_decl) (γ : nat -> ZFSet) (bs : list ZFSet) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -202,7 +202,7 @@ Qed.
 
 (** ** Typed arguments satisfy their telescope *)
 
-Lemma ctx_inst_tsat (S : (nat -> ZFSet) -> SProp) Γ args T :
+Lemma ctx_inst_tsat (S : (nat -> ZFSet) -> Prop) Γ args T :
   ctx_inst (fun _ t T => Box (forall γ, S γ -> interp g v γ t ∈ interp g v γ T)) Γ args T ->
   forall γ, S γ -> tsat T γ (map (interp g v γ) args).
 Proof.
@@ -260,7 +260,7 @@ Qed.
 
 (** The values of the first [#|Δ|] variables of [E]: each assumption in its
     type, each let equal to its body. *)
-Fixpoint sat_ass (E : nat -> ZFSet) (Δ : context) : SProp :=
+Fixpoint sat_ass (E : nat -> ZFSet) (Δ : context) : Prop :=
   match Δ with
   | [] => TrueS
   | d :: Δ =>
@@ -392,7 +392,7 @@ Proof. unfold fold_context_k, map_tel. now rw List.rev_involutive. Qed.
 
 (** [F j] turns the semantics over [E'], [j] variables deep, into the
     semantics over [E]. *)
-Definition sem_shift (F : nat -> term -> term) (E E' : nat -> ZFSet) : SProp :=
+Definition sem_shift (F : nat -> term -> term) (E E' : nat -> ZFSet) : Prop :=
   forall j t (Ea Eb : nat -> ZFSet),
     (forall i, i < j -> Ea i ≡ Eb i) ->
     (forall i, Ea (j + i) ≡ E i) -> (forall i, Eb (j + i) ≡ E' i) ->

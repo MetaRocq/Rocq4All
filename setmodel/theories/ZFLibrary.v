@@ -37,7 +37,7 @@ Proof.
   - intros x Hx. apply IHle in Hx. eapply ZFuniv_trans. exact Hx. apply ZFuniv_hierarchy.
 Qed.
 
-Lemma setComp_sorting (n : nat) {A : ZFSet} {P : ZFSet -> SProp} (HA : A ∈ 𝕍 n) : { x ϵ A ∣ P x } ∈ 𝕍 n.
+Lemma setComp_sorting (n : nat) {A : ZFSet} {P : ZFSet -> Prop} (HA : A ∈ 𝕍 n) : { x ϵ A ∣ P x } ∈ 𝕍 n.
 Proof.
   assert ({ x ϵ A ∣ P x } ∈ 𝒫 A) as H.
   { apply ZFinpower. intros a Ha. apply ZFincomp in Ha. now destruct Ha. }
@@ -60,9 +60,9 @@ Qed.
 
 (* Functional relations *)
 
-Definition setRel := ZFSet -> ZFSet -> SProp.
+Definition setRel := ZFSet -> ZFSet -> Prop.
 
-Definition isFunRel (A B : ZFSet) (φ : setRel) : SProp :=
+Definition isFunRel (A B : ZFSet) (φ : setRel) : Prop :=
   ∀ a ∈ A, ∃! b ∈ B, φ a b.
 
 Definition funRelApp (A B : ZFSet) (φ : setRel) (a : ZFSet) : ZFSet :=
@@ -221,10 +221,10 @@ Notation "⟨ a ; b ⟩" := (setMkPair a b) (at level 0).
 Definition setProd (A B : ZFSet) : ZFSet := { x ϵ 𝒫 (𝒫 (A ∪ B)) ∣ ∃ a ∈ A, ∃ b ∈ B, x ≡ ⟨ a ; b ⟩ }.
 Notation "A ⨯ B" := (setProd A B) (at level 26, right associativity).
 
-Definition isSetFst (a x : ZFSet) : SProp := ∀ y ∈ x, a ∈ y.
+Definition isSetFst (a x : ZFSet) : Prop := ∀ y ∈ x, a ∈ y.
 Definition setFstPair (A B : ZFSet) : ZFSet -> ZFSet := fun x => ι { a ϵ A ∣ isSetFst a x }.
 
-Definition isSetSnd (a x : ZFSet) : SProp := exU ZFSet (fun y => y ∈ x ∧ a ∈ y).
+Definition isSetSnd (a x : ZFSet) : Prop := exU ZFSet (fun y => y ∈ x ∧ a ∈ y).
 Definition setSndPair (A B : ZFSet) : ZFSet -> ZFSet := fun x => ι { b ϵ B ∣ isSetSnd b x }.
 
 Lemma setProd_typing (n : nat) {A B : ZFSet} (HA : A ∈ 𝕍 n) (HB : B ∈ 𝕍 n) : A ⨯ B ∈ 𝕍 n.

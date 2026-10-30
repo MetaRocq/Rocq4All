@@ -152,21 +152,21 @@ Lemma vagree_inst u1 u2 v1 v2 :
   inst_agree u1 u2 v1 v2 -> vagree (subst_instance_valuation u1 v1) (subst_instance_valuation u2 v2).
 Proof. intros [hm hp]. split; [exact hm|intros n; exact (hp n)]. Qed.
 
-Lemma comp_ext A A' (P P' : ZFSet -> SProp) :
+Lemma comp_ext A A' (P P' : ZFSet -> Prop) :
   A ≡ A' -> (forall x, P x -> P' x) -> (forall x, P' x -> P x) -> { x ϵ A ∣ P x } ≡ { x ϵ A' ∣ P' x }.
 Proof.
   intros e h1 h2. destruct e. apply ZFext; intros x hx; apply ZFincomp in hx; apply ZFincomp;
     destruct hx as [hx hp]; split; try exact hx; [exact (h1 _ hp)|exact (h2 _ hp)].
 Qed.
 
-Lemma comp_true A (P : ZFSet -> SProp) : (∀ x ∈ A, P x) -> { x ϵ A ∣ P x } ≡ A.
+Lemma comp_true A (P : ZFSet -> Prop) : (∀ x ∈ A, P x) -> { x ϵ A ∣ P x } ≡ A.
 Proof.
   intros hp. apply ZFext; intros x hx; [apply ZFincomp in hx; exact (fstS hx)|].
   apply ZFincomp. split; [exact hx|exact (hp x hx)].
 Qed.
 
 
-Lemma comp_sorted v s A (P : ZFSet -> SProp) :
+Lemma comp_sorted v s A (P : ZFSet -> Prop) :
   A ∈ interp_sort v s -> { x ϵ A ∣ P x } ∈ interp_sort v s.
 Proof.
   unfold interp_sort. destruct Sort.to_csort.
@@ -300,7 +300,7 @@ Proof. unfold declared_name. cbn. intros ->. now rw orb_true_r. Qed.
 Section Tall.
 Context (g : genv) (v : valuation).
 
-Fixpoint tall (Q : ZFSet -> SProp) (T : list context_decl) (γ : nat -> ZFSet) : SProp :=
+Fixpoint tall (Q : ZFSet -> Prop) (T : list context_decl) (γ : nat -> ZFSet) : Prop :=
   match T with
   | [] => TrueS
   | d :: T =>
@@ -850,7 +850,7 @@ Record env_model {cf : checker_flags} (Σ : global_env) : Type := {
     Box (nth j bs ∅ ≡ ∅);
   em_uniq : forall kn m m', declared_minductive Σ kn m -> declared_minductive Σ kn m' -> m = m';
   em_prim_free : Σ.(retroknowledge) = Retroknowledge.empty;
-  em_rec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> SProp),
+  em_rec : forall kn mdecl u v (P : nat -> list ZFSet -> ZFSet -> Prop),
     declared_minductive Σ kn mdecl ->
     #|u| = #|abstract_instance mdecl.(ind_universes)| ->
     rec_step (genv_of Σ.(declarations)) kn mdecl u v P ->

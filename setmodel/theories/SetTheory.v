@@ -7,32 +7,32 @@ From MetaRocq.SetModel Require Import SetLogic.
     this signature: IZF with ω Grothendieck universes, as in [ZF_axioms.v]
     of Felicissimo, Leray, Pujet, Tabareau, Tanter and Winterhalter,
     "Definitional Proof Irrelevance Made Accessible" (LICS 2026), whose
-    statements are kept verbatim, plus one closure property of the
+    statements are kept verbatim but in [Prop], plus one closure property of the
     universes under W-types ([ZFuniv_W]).  Every axiom holds in [V_θ] for
     ZFC with an ω-sequence of inaccessible cardinals below [θ]; since
-    [ZFSet : Set] lives inside Rocq, a model of the whole development needs
+    [ZFSet : Type] lives inside Rocq, a model of the whole development needs
     ZFC with ω+n inaccessibles: Rocq's own universes on top of the ω
     universes of the model.  It is a module type and not a list of global
     axioms, so the consistency theorem is relative to it and nothing is
     postulated.
 
     The axioms are skolemised statements of higher-order logic embedded in
-    Rocq's [SProp], see [SetLogic.v]. *)
+    Rocq's [Prop], see [SetLogic.v]. *)
 
 Module Type IZFU.
 
   (* Sort for sets *)
-  Parameter ZFSet : Set.
+  Parameter ZFSet : Type.
 
   (* Membership relation *)
-  Parameter ZFin : ZFSet -> ZFSet -> SProp.
+  Parameter ZFin : ZFSet -> ZFSet -> Prop.
   Notation "A ∈ B" := (ZFin A B) (at level 45, no associativity).
   Notation "'∃' a '∈' A ',' P" := (exS ZFSet (fun x => x ∈ A ∧ (fun a => P) x)) (at level 100, a at level 44).
   Notation "'∃!' a '∈' A ',' P" := (exU ZFSet (fun x => x ∈ A ∧ (fun a => P) x)) (at level 100, a at level 44).
   Notation "'∀' a '∈' A ',' P" := (forall x : ZFSet, x ∈ A -> (fun a => P) x) (at level 100, a at level 44).
 
   (* Subset relation *)
-  Definition ZFsub : ZFSet -> ZFSet -> SProp :=
+  Definition ZFsub : ZFSet -> ZFSet -> Prop :=
     fun A B => forall (a : ZFSet), a ∈ A -> a ∈ B.
   Notation "A ⊂ B" := (ZFsub A B) (at level 45, no associativity).
 
@@ -45,9 +45,9 @@ Module Type IZFU.
   Axiom ZFinempty : ∀ a ∈ ∅, FalseS.
 
   (* Comprehension, quantifying over predicates instead of a scheme *)
-  Parameter ZFcomp : ZFSet -> (ZFSet -> SProp) -> ZFSet.
+  Parameter ZFcomp : ZFSet -> (ZFSet -> Prop) -> ZFSet.
   Notation "'{' x 'ϵ' A '∣' F '}'" := (ZFcomp A (fun x => F)) (at level 0).
-  Axiom ZFincomp : forall (A : ZFSet) (φ : ZFSet -> SProp) (a : ZFSet),
+  Axiom ZFincomp : forall (A : ZFSet) (φ : ZFSet -> Prop) (a : ZFSet),
     a ∈ { x ϵ A ∣ φ x } ↔ (a ∈ A) ∧ φ a.
 
   (* Pairing *)
@@ -63,9 +63,9 @@ Module Type IZFU.
   Axiom ZFinunion : forall (A a : ZFSet), a ∈ ⋃ A ↔ ∃ x ∈ A, a ∈ x.
 
   (* Replacement, quantifying over relations instead of a scheme *)
-  Parameter ZFreplacement : ZFSet -> (ZFSet -> ZFSet -> SProp) -> ZFSet.
+  Parameter ZFreplacement : ZFSet -> (ZFSet -> ZFSet -> Prop) -> ZFSet.
   Notation "'{' y '∥' P '∥' x 'ϵ' A '}'" := (ZFreplacement A (fun x y => P)) (at level 0).
-  Axiom ZFinreplacement : forall (A : ZFSet) (φ : ZFSet -> ZFSet -> SProp) (b : ZFSet),
+  Axiom ZFinreplacement : forall (A : ZFSet) (φ : ZFSet -> ZFSet -> Prop) (b : ZFSet),
     (∀ x ∈ A, exU ZFSet (φ x)) -> (b ∈ { y ∥ φ x y ∥ x ϵ A } ↔ ∃ x ∈ A, φ x b).
 
   (* Infinity *)
@@ -73,7 +73,7 @@ Module Type IZFU.
   Definition ω := ZFinfinity.
   Definition ZFsuc : ZFSet -> ZFSet := fun x => { x ; setSingl x }.
   Axiom ZFininfinity : forall (x : ZFSet), x ∈ ω ↔
-    forall (P : ZFSet -> SProp), P ∅ -> (forall x, P x -> P (ZFsuc x)) -> P x.
+    forall (P : ZFSet -> Prop), P ∅ -> (forall x, P x -> P (ZFsuc x)) -> P x.
 
   (* Power set *)
   Parameter ZFpower : ZFSet -> ZFSet.
@@ -93,7 +93,7 @@ Module Type IZFU.
   Axiom ZFuniv_trans : forall n x y, x ∈ y -> y ∈ 𝕍 n -> x ∈ 𝕍 n.
   Axiom ZFuniv_pair : forall n x y, x ∈ 𝕍 n -> y ∈ 𝕍 n -> { x ; y } ∈ 𝕍 n.
   Axiom ZFuniv_power : forall n x, x ∈ 𝕍 n -> 𝒫 x ∈ 𝕍 n.
-  Axiom ZFuniv_union : forall n I (φ : ZFSet -> ZFSet -> SProp), I ∈ 𝕍 n ->
+  Axiom ZFuniv_union : forall n I (φ : ZFSet -> ZFSet -> Prop), I ∈ 𝕍 n ->
     (∀ i ∈ I, ∃! x ∈ 𝕍 n, φ i x) -> ⋃ { x ϵ 𝕍 n ∣ ∃ i ∈ I, φ i x } ∈ 𝕍 n.
   Axiom ZFuniv_descr : forall n x, x ⊂ 𝕍 n -> ι x ∈ 𝕍 n.
 
@@ -106,7 +106,7 @@ Module Type IZFU.
       a polynomial functor whose arities are smaller than the universe. *)
   Definition ZFpair (a b : ZFSet) : ZFSet := { setSingl a ; { a ; b } }.
 
-  Definition ZFgraph (f X Y : ZFSet) : SProp :=
+  Definition ZFgraph (f X Y : ZFSet) : Prop :=
     (∀ p ∈ f, ∃ x ∈ X, ∃ y ∈ Y, p ≡ ZFpair x y) ∧
     (∀ x ∈ X, ∃! y ∈ Y, ZFpair x y ∈ f).
 
@@ -115,7 +115,7 @@ Module Type IZFU.
     exS ZFSet (fun W =>
       W ∈ 𝕍 n ∧
       (forall w, w ∈ W ↔ ∃ a ∈ A, exS ZFSet (fun f => ZFgraph f (B a) W ∧ w ≡ ZFpair a f)) ∧
-      (forall P : ZFSet -> SProp,
+      (forall P : ZFSet -> Prop,
          (forall a f, a ∈ A -> ZFgraph f (B a) W ->
             (forall b w, ZFpair b w ∈ f -> P w) -> P (ZFpair a f)) ->
          ∀ w ∈ W, P w)).

@@ -100,7 +100,7 @@ Definition ctx_env (n : nat) (vals : list ZFSet) (γ : nat -> ZFSet) : nat -> ZF
     (innermost last).  Where there is no unique solution, the block denotes
     junk. *)
 Definition fix_sol (n : nat) (tys : list ZFSet) (bods : list (list ZFSet -> ZFSet))
-    (l : list ZFSet) : SProp :=
+    (l : list ZFSet) : Prop :=
   (#|l| ≡ n) ∧
   (forall k, k < n -> nth k l ∅ ∈ nth k tys ∅ ∧ nth k l ∅ ≡ nth k bods (fun _ => ∅) (List.rev l)).
 
@@ -208,7 +208,7 @@ Proof. reflexivity. Qed.
     unique solution.  The codomain of a product is in the sort it is
     annotated with, at every value of the domain, and both satisfy [headok]
     as well; the body of a let does, at the value of the let. *)
-Fixpoint headok (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : SProp :=
+Fixpoint headok (g : genv) (v : valuation) (γ : nat -> ZFSet) (t : term) : Prop :=
   match t with
   | tApp _ _ _ _ _ u _ => headok g v γ u
   | tProd _ _ s2 A B =>
@@ -489,7 +489,7 @@ Definition inst_agree (u1 u2 : Instance.t) (v1 v2 : valuation) : Prop :=
 
 (** A global interpretation depends on the instance only through the values
     of its universes. *)
-Definition genv_ok (g : genv) : SProp :=
+Definition genv_ok (g : genv) : Prop :=
   (forall c u1 u2 v1 v2, inst_agree u1 u2 v1 v2 -> g.(g_const) c u1 v1 ≡ g.(g_const) c u2 v2) ∧
   (forall ind u1 u2 v1 v2 args, inst_agree u1 u2 v1 v2 ->
      g.(g_ind) ind u1 v1 args ≡ g.(g_ind) ind u2 v2 args) ∧
@@ -733,7 +733,7 @@ Lemma interp_closed g v k t γ γ' (P : kername -> bool) :
 Proof. destruct (interp_closed_box g v t P) as [h]. apply h. Qed.
 
 (** Two global interpretations that agree on the names [P] holds of. *)
-Definition genv_agree (P : kername -> bool) (g g' : genv) : SProp :=
+Definition genv_agree (P : kername -> bool) (g g' : genv) : Prop :=
   (forall c u v, P c -> g.(g_const) c u v ≡ g'.(g_const) c u v) ∧
   (forall ind u v args, P ind.(inductive_mind) -> g.(g_ind) ind u v args ≡ g'.(g_ind) ind u v args) ∧
   (forall ind k u v args, P ind.(inductive_mind) -> g.(g_ctor) ind k u v args ≡ g'.(g_ctor) ind k u v args) ∧

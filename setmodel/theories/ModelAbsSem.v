@@ -46,7 +46,7 @@ Qed.
 Section AbsSem.
   Context (g : genv) (v : valuation) (nloc nfix nih : nat)
     (call : nat -> nat -> list app_annot -> option term)
-    (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> SProp).
+    (BaseRel : (nat -> ZFSet) -> (nat -> ZFSet) -> Prop).
   Context (hbase_ext : forall Bo Ba Bo' Ba', (forall i, Bo i ≡ Bo' i) -> (forall i, Ba i ≡ Ba' i) ->
     BaseRel Bo Ba -> BaseRel Bo' Ba').
   Context (hbase_loc : forall Bo Ba, BaseRel Bo Ba -> forall i, i < nloc -> Ba (nih + i) ≡ Bo i).
@@ -55,7 +55,7 @@ Section AbsSem.
 
   (** The original environment [Eo] and the abstracted one [Ea], under [k]
       binders. *)
-  Definition AgreeE (k : nat) (Eo Ea : nat -> ZFSet) : SProp :=
+  Definition AgreeE (k : nat) (Eo Ea : nat -> ZFSet) : Prop :=
     (forall i, i < k -> Ea i ≡ Eo i) ∧ BaseRel (fun i => Eo (k + i)) (fun i => Ea (k + i)).
 
   Definition StkRel (Eo Ea : nat -> ZFSet) (so sa : list app_annot) : Type :=
@@ -332,7 +332,7 @@ Lemma spine_annots_noapp h : isApp h = false -> spine_annots h = [].
 Proof. destruct h; intros hh; cbn in *; try reflexivity. discriminate hh. Qed.
 
 (** Every argument is in the domain its node is annotated with. *)
-Fixpoint ArgsIn g v (E : nat -> ZFSet) (l : list app_annot) : SProp :=
+Fixpoint ArgsIn g v (E : nat -> ZFSet) (l : list app_annot) : Prop :=
   match l with
   | [] => TrueS
   | a :: l => (interp g v E a.(aa_arg) ∈ interp g v E a.(aa_dom)) ∧ ArgsIn g v E l
@@ -388,7 +388,7 @@ Qed.
 
 (** ** A match only reads the branch its scrutinee selects *)
 
-Lemma select_ext (cs cs' : list (SProp * ZFSet)) :
+Lemma select_ext (cs cs' : list (Prop * ZFSet)) :
   All2 (fun c c' => (c.1 = c'.1) × Box (c.1 -> c.2 ≡ c'.2)) cs cs' -> select cs ≡ select cs'.
 Proof.
   induction 1 as [|[P x] [P' x'] cs cs' [e [h]] _ IH]; [reflexivity|]. cbn in e, h |- *. subst P'.

@@ -195,7 +195,7 @@ Fixpoint cur (t : term) (γ : nat -> ZFSet) (F : ZFSet -> ZFSet) : ZFSet :=
   end.
 
 (** The domains of a product are in a universe. *)
-Fixpoint dsmall (n : nat) (t : term) (γ : nat -> ZFSet) : SProp :=
+Fixpoint dsmall (n : nat) (t : term) (γ : nat -> ZFSet) : Prop :=
   match t with
   | tProd _ _ s2 A B =>
     if Sort.is_propositional s2 then TrueS else
@@ -370,7 +370,7 @@ Qed.
 
 (** ** Two interpretations of the domains of a product *)
 
-Fixpoint dagree (g1 g2 : genv) (v : valuation) (t : term) (γ γ' : nat -> ZFSet) : SProp :=
+Fixpoint dagree (g1 g2 : genv) (v : valuation) (t : term) (γ γ' : nat -> ZFSet) : Prop :=
   match t with
   | tProd _ _ _ A B => interp g1 v γ A ≡ interp g2 v γ' A ∧ (forall a, dagree g1 g2 v B (scons a γ) (scons a γ'))
   | _ => TrueS
