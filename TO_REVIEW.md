@@ -276,6 +276,128 @@ and `cumul_Cumul` (indexed) or the recorded `dna_app` domains of the annotated
 observer spine (parameterized), and assemble into a `cumul_ctx_inst` over
 `rev (cstr_telescope ...)`, from which `args_walk_instances_decl` builds the walk.
 
+**Narrowing sites, complete list (soundness and completeness).** Every direct
+use of `ConversionNarrowing` is at one of the approved fixed-type rules:
+- proof irrelevance (`cumul_PI`): `deep_normal_proof_context_retype_of_type_conv`
+  (PCUICNormalSound.v) and `comp_normal_proof_comparison`
+  (PCUICComputationalNormalComparison.v);
+- function eta (`cumul_η_fun`): `comp_whnf_lambda_comparison`
+  (PCUICComputationalNormalComparison.v) and, on the completeness side,
+  `lambda_whnf_declarative_comparison_step` (PCUICNormalComparisonSteps.v), which
+  reads the two functions' conversion at the left function type;
+- record eta (`cumul_η_record`): `record_params_reverse` (PCUICNormalSound.v),
+  `comp_whnf_record_comparison` (PCUICComputationalNormalComparison.v) and, on
+  the completeness side, `args_walk_narrow_aux`/`args_walk_narrow_decl`
+  (PCUICNormalComparisonSteps.v), used by
+  `record_normal_forms_declarative_comparison_step` to walk the record
+  telescope with each field pair read at the left declared field type.
+Every other `hNarrow` parameter is transitive: it is passed to
+`normal_derivation_comparison_sound` or to a lemma that calls one of the sites
+above (PCUICNeutralRecordedType.v, PCUICNormalAppInjectivity.v,
+PCUICNormalCaseComplete.v, PCUICNormalStructuralComplete.v,
+PCUICNormalComparisonInduction.v, PCUICComputationalNormalCertification.v,
+PCUICNormalComparisonEquivalence.v). The exported theorems
+`certified_normal_comparison_iff_from_injectivity` and
+`normal_derivation_comparison_iff_from_injectivity` therefore take a
+`narrowing : ConversionNarrowing Σ` argument. The two chain lemmas
+(`chain_comparison_at_sort`, `typing_types_comparison`) listed as approved in
+the narrowing ruling above no longer exist: chains are collapsed with
+`chain_collapse` and `hSorts`, without narrowing. The certification residual
+guard reaches narrowing only through `normal_derivation_comparison_sound`.
+
+**Coinductive constructor injectivity, restated.** The hypothesis
+`CoinductiveConstructorInjectivity` (PCUICNormalComparisonInduction.v,
+`coinductive_constructor_arguments`) now concludes the argument comparison
+along the constructor telescope, `cumul_ctx_inst .. args args'
+(List.rev (cstr_telescope i md cd u))`, instead of `All2 (fun a b => ∑ A,
+a ≡ b : A)`. The old form is too weak under cumulative typing (each pair at
+an unrelated type cannot be walked along the telescope), and the new one is
+the form the finite constructor case obtains from its observers. The safechecker
+consumer (`PCUICConstructorComparison.v:61`) can return the telescope
+comparison directly.
+
+**Spine and term-comparison invariants.** With cumulative typing, two terms
+compared at `T` no longer have equal certified types, only convertible ones.
+The completeness invariants in PCUICNormalComparisonSteps.v are repaired
+accordingly: `term_comparison_below` takes `t ≡ u : T` at any `T` together with
+`∑ S, A ≡ B : tSort S` for the two certification types (it used to require a
+single `A`); spine comparison carries a conversion between the two head types
+instead of their equality; argument walks carry convertible declared types and
+retype each right argument along the earlier pairs. No statement outside the
+induction changes.
+
+**Rulings 1 to 4 (approved).**
+1. Reading a conversion at a whnf type: a conversion at any type of `t` is read
+   at a rigid type above `t`'s head type (`conv_read_at_ind`,
+   `conv_read_at_sort`, `conv_read_at_conv_type`, `conv_read_at_positive`,
+   `construct_conv_read`, `type_conv_ind`, `type_conv_sort`,
+   `types_whnf_agreement`, PCUICSortClassAgreement.v), replacing
+   `conversion_retype`.
+2. Two sortings of one type agree on the sort family, not on the sort:
+   `sort_class_agreement`, used for coherence of recorded sorts; determinism
+   and `normal_derivation_joinable_comparison` now report
+   `Sort.is_sprop s = Sort.is_sprop s'` instead of `normal_sort_eqb`.
+3. A chain comparison concludes `normal_sort_leqb`/`normal_form_leqb`, not
+   equality (`chain_collapse` with `hSorts`, `cumul_trans_at_sorts`).
+4. Structural completeness observes the two sides at a common sort, the upper
+   one given by `chain_collapse`, instead of at a unique sort.
+
+**Certification at the caller's sort.** See the section "Certificate rules
+leave free the sort of a type fixed by the term" below; it is part of route 2.
+In addition, `cert_product_components` reads a product's codomain sorts with
+`normal_sort_leqb` (property1 at `Cumul` gives only `≤` on codomains).
+
+**Option (A) for the comparison properties, in one line.** Every type and
+term comparison property concludes at every common type
+(`forall X, A : X -> B : X -> A ≡ B : X`), as described in the option A ruling
+above.
+
+**Application annotation agreement, restated.**
+`property2app_annotation_agreement` (PCUICNormalAppInjectivity.v) used to take
+`Property2App` and a conversion of two whne applications at a sort. It now
+takes a context bridge, two neutral head certificates with equal forms and the
+typings of the two recorded products, and derives the agreement from
+`neutral_recorded_types` and `Property1`. Reason: application nodes record
+their head's product, which the old conversion premise did not determine.
+
+**Bridged recorded types.** `neutral_recorded_types`
+(PCUICNeutralRecordedType.v) states that two neutral certificates in bridged
+contexts (`normal_ctx_bridge Γ Δ`) with equal forms record types convertible at
+some sort: `∑ S, T ≡ T' : tSort S`. It replaces the uniqueness of the type of
+a neutral that `typing_unique` gave; the case comparisons also compare the two
+result types (`CaseNeutralTypesAt`).
+
+**Branch-type conversion.** `branch_type_conv_sorts`
+(PCUICNormalComparisonSteps.v) converts the branch types of one constructor in
+two cases at a common upper sort, from the parameter and index comparison along
+`ind_telescope`, the predicate context conversion and the return type
+conversion. It needs `hNorm` and `hInj` (to read sorts and inductive types at a
+whnf), so the branches step of the comparison induction takes them; the branch
+agreement is indexed by constructor and the case result types come from it.
+
+**Predicate context conversion at telescope level (PCUICAlphaCase.v).**
+`alpha_predicate_ctx_cc_tel` derives the conversion of the two instantiated
+predicate contexts from parameter comparisons typed along
+`List.rev (ind_params md)@[u]` (`cumul_ctx_inst`), instead of from parameters
+compared at one common type each, which cumulative typing no longer provides.
+`cmp_at_lift` is still proved without narrowing.
+
+**Dropped size bound.** `spine_selected_normal_property`
+(PCUICNormalComparisonInduction.v) no longer bounds `nf_size nA < nf_size n`
+for the selected argument's domain form: the recorded argument form carries
+the head's annotation forms, not the node's, so the domain form is not a
+subterm of the spine form. The bound on the argument form `narg` is kept, and
+it is the only one the induction uses.
+
+**Signature changes in this stage.** `projection_retyping` (and
+`projection_retyping_sorted`, PCUICProjectionRetyping.v) take `hNorm` before
+`hInj`; the read projection is compared from the read type through
+`projection_retyping_at_sort`. `certify_computational_projection_step` takes
+`hNorm`. `deep_normal_comparison_sound` keeps its original statement (an
+intermediate extra typing premise was removed; the typing is derived from the
+certificate). `normal_derivation_joinable_comparison` reports sort family
+agreement (ruling 2).
+
 **Retired outer type-cumulativity layer (approved, option A).** Deleted:
 `PCUICTypeCumulativity.v` with its `Transport`, `Rules`, `Substitution`,
 `SubstitutionTests` and `Tests` companions, `PCUICCumulativeCore.v`,
