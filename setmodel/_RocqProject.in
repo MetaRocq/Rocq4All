@@ -16,6 +16,7 @@ theories/ModelInterp.v
 theories/ModelQuot.v
 theories/ModelTelescope.v
 theories/ModelNestedCapture.v
+theories/ModelCapturePruning.v
 theories/ModelInductive.v
 theories/ModelCase.v
 theories/ModelAbsSyntax.v
@@ -30,6 +31,8 @@ theories/NestedPositivityMaterialization.v
 theories/NestedMutualSyntaxTests.v
 theories/NestedMutualDeclarations.v
 theories/NestedMutualDeclarationsTests.v
+theories/NestedCapturePruning.v
+theories/NestedCapturePruningTests.v
 theories/NestedMutualTyping.v
 theories/NestedMutualTypingTests.v
 theories/ConsistencySpec.v
