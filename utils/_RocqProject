@@ -12,6 +12,7 @@ theories/MRPrelude.v
 theories/MRReflect.v
 theories/All_Forall.v
 theories/MRPositive.v
+theories/MRWellFounded.v
 theories/MRArith.v
 theories/MRCompare.v
 theories/MREquality.v

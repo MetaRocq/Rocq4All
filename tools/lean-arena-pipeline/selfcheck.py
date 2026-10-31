@@ -25,6 +25,15 @@ PCUIC_DEFINITIONS = (
 )
 
 CASES = {
+    "well-founded-induction": (
+        "From MetaRocq.Utils Require Import MRWellFounded.",
+        "Definition principle := @well_founded_ind_prop.\n"
+        "Definition accessibility_induction := @acc_ind_prop."),
+    "integer-induction": (
+        "From Stdlib Require Import ZArith.\n"
+        "From MetaRocq.Utils Require Import MRWellFounded.",
+        "Definition local_induction := @integer_strong_right_induction.\n"
+        "Definition standard_induction := @Z.strong_right_induction."),
     "positive-induction": (
         "From Stdlib Require Import PArith.BinPos.\n"
         "From MetaRocq.Utils Require Import MRPositive.",
