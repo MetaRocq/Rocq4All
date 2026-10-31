@@ -221,15 +221,45 @@ and produces a scoped compressed context. Renaming retained variables back
 restores each requested term exactly. `nested_typed_capture_prune_total` derives
 success from source context/term typing, without asserting output typing.
 
+[`NestedCaptureRenaming.v`](theories/NestedCaptureRenaming.v) proves that pruning
+induces the kernel's partial renaming on retained variables, including lifted
+declaration types and optional bodies. The existing guard laws preserve fix/cofix
+acceptance under this renaming. In the reverse direction, the selected context
+embeds into the original context by a total renaming.
+[`NestedCaptureTyping.v`](theories/NestedCaptureTyping.v) uses that embedding to
+restore typing and typed conversion of compressed terms to their original forms.
+Variable typing and local-definition unfolding also transport forward, provided
+the compressed context is well formed. These theorems do not establish that
+well-formedness or general forward typing/conversion strengthening.
+
 [`ModelCapturePruning.v`](theories/ModelCapturePruning.v) proves that the compressed
 terms have the same set interpretation under the environment selecting retained
 values. This equality also preserves the captured-index container fixed point.
 Dependency regressions cover transitive dependencies, removal of unused dependent
 binders, definitions, annotations, protected parameters, and dangling references.
 The pass deliberately retains a recursive capture needed by a requested term;
-it does not establish that all recursive captures can be removed. It also does
-not yet establish typing of the compressed context, choose the required roots
-from every expanded constructor, or supply the global environment translation.
+it does not establish that all recursive captures can be removed. It does not
+establish typing of the compressed context or supply the global environment
+translation.
+
+[`NestedCaptureOpening.v`](theories/NestedCaptureOpening.v) chooses all actual
+arguments as roots for a selected container opening. Planning succeeds when its
+source context is scoped. For any abstracted constructor scoped by its formal
+parameters, those roots suffice after universe/parameter instantiation:
+compression preserves scope, restores the instantiated term exactly, and commutes
+with instantiation using the compressed actual parameters. For constructors of a
+checked container, the parameter-scope premise is derived from existing source
+typing and abstraction preservation;
+`nested_checked_opening_capture` supplies the resulting certificate for each
+selected constructor. Assigning copy identities and translating residual active
+heads remain separate obligations.
+
+[`ModelCaptureContext.v`](theories/ModelCaptureContext.v) connects pruning to
+`ModelSound.sat_ctx`: every satisfying source assignment projects to a satisfying
+assignment for the compressed context, including retained definitions. Membership
+of interpreted terms in their types is preserved under this projection. This
+does not assert that every compressed assignment can be extended to the source
+context, nor replace the missing syntactic strengthening theorem.
 
 The opening tree is not yet a mutual declaration. In particular, a field marked
 closed with respect to the original owner can still contain active symbolic
