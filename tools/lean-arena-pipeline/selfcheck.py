@@ -67,6 +67,14 @@ CASES = {
         "  Pos.peano_ind Reachable one next."),
     "pcuic-lift-sorting": ("From MetaRocq.PCUIC Require Import PCUICAst.",
                            "Definition subject := @PCUICEnvTyping.lift_sorting."),
+    "prop-wf-application": (
+        "From MetaRocq.Export Require Import ReflexiveTransportExamples.",
+        "Definition typed := @ReflexiveTransportExamples.Propositional.induction_unknown.\n"
+        "Definition small := @ReflexiveTransportExamples.Propositional.induction_set_interface.\n"
+        "Definition logical := @ReflexiveTransportExamples.Propositional.induction_prop_interface."),
+    "prop-transport": (
+        "From MetaRocq.Export Require Import ReflexiveTransportExamples.",
+        "Definition subject := @ReflexiveTransportExamples.Propositional.use_propositional_transports."),
     "pcuic-avl-join": ("From MetaRocq.Common Require Import Universes.",
                        "Definition subject := @LevelSet.Raw.join."),
     "pcuic-isarity": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.isArity."),

@@ -115,18 +115,61 @@ let reflexive_transport env sigma f args original =
       end
   | _ -> None
 
-(* An immediate proof let may become dead after transport reduction. Avoid
+(* Specialize transparent helper applications at a proposition or propositional family.
+   This removes the implicit Prop-to-Type use at their interface by ordinary
+   reduction, without changing the declaration or coercing any sort. Opaque
+   helpers and data-valued families remain untouched. *)
+let propositional_helper env sigma f args original =
+  let rec family_sort env depth ty =
+    match Constr.kind (Reduction.whd_all env ty) with
+    | Constr.Prod (na, domain, codomain) ->
+        family_sort (Environ.push_rel
+          (Context.Rel.Declaration.LocalAssum (na, domain)) env) (depth + 1) codomain
+    | Constr.Sort s -> Some (depth, s)
+    | _ -> None in
+  let rec needs_specialization ty index =
+    if index >= Array.length args then false else
+    match Constr.kind (Reduction.whd_all env ty) with
+    | Constr.Prod (_, domain, codomain) ->
+        let specializes = match family_sort env 0 domain with
+          | Some (arity, s) when (match s with Sorts.Type _ | Sorts.Set -> true | _ -> false) ->
+              let actual = EConstr.to_constr sigma
+                (Retyping.get_type_of env sigma (EConstr.of_constr args.(index))) in
+              begin match family_sort env 0 actual with
+              | Some (actual_arity, actual_sort) ->
+                  actual_arity = arity && Sorts.is_prop actual_sort
+              | _ -> false end
+          | _ -> false in
+        specializes || needs_specialization (Vars.subst1 args.(index) codomain) (index + 1)
+    | _ -> false in
+  match Constr.kind f with
+  | Constr.Const (c, u) ->
+      begin match (Environ.lookup_constant c env).const_body with
+      | Def _ when needs_specialization (Typeops.type_of_constant_in env (c, u)) 0 ->
+          let result = Reduction.whd_all env original in
+          if not (Constr.equal original result) &&
+              Reductionops.is_conv env sigma (EConstr.of_constr original)
+                (EConstr.of_constr result) then Some result else None
+      | _ -> None end
+  | _ -> None
+
+let normalize_eliminator_application env sigma f args original =
+  match reflexive_transport env sigma f args original with
+  | Some _ as result -> result
+  | None -> propositional_helper env sigma f args original
+
+(* An immediate proof let may become dead after elimination reduction. Avoid
    retaining its now-unused type/dependencies, but keep bindings used by the
    transported value. Inspect one body node, not entire let spines. *)
-let reduce_reflexive_transport env sigma trm =
+let normalize_eliminator env sigma trm =
   match Constr.kind trm with
-  | Constr.App (f, args) -> reflexive_transport env sigma f args trm
+  | Constr.App (f, args) -> normalize_eliminator_application env sigma f args trm
   | Constr.LetIn (na, value, ty, body) ->
       begin match Constr.kind body with
       | Constr.App (f, args) ->
           let env = Environ.push_rel
             (Context.Rel.Declaration.LocalDef (na, value, ty)) env in
-          begin match reflexive_transport env sigma f args body with
+          begin match normalize_eliminator_application env sigma f args body with
           | Some body -> Some (if Vars.noccurn 1 body then Vars.subst1 value body
                               else Constr.mkLetIn (na, value, ty, body))
           | None -> None
@@ -368,12 +411,15 @@ struct
     in Array.map cofix_arity ts
 
   let quote_term_remember
+      ?(remember_universes = fun _ -> ())
       (add_constant : KerName.t -> 'a -> 'a)
       (add_inductive : Names.inductive -> Declarations.mutual_inductive_body -> 'a -> 'a) =
     let rec quote_term (acc : 'a) env sigma trm =
       let aux acc env trm =
-      match reduce_reflexive_transport (snd env) sigma trm with
-      | Some reduced -> quote_term acc env sigma reduced
+      match normalize_eliminator (snd env) sigma trm with
+      | Some reduced ->
+          remember_universes (Vars.universes_of_constr reduced);
+          quote_term acc env sigma reduced
       | None -> match Constr.kind trm with
       | Constr.Rel i -> (Q.mkRel (Q.quote_int (i - 1)), acc)
       | Constr.Var v -> (Q.mkVar (Q.quote_ident v), acc)
@@ -715,7 +761,8 @@ struct
       let a = ref (fun _ _ _ -> assert false) in
       let b = ref (fun _ _ _ -> assert false) in
       let (x,y) =
-	      quote_term_remember (fun x () -> add !a !b (Const x) ())
+	      quote_term_remember ~remember_universes:(fun levels ->
+            universes := Univ.Level.Set.union levels !universes) (fun x () -> add !a !b (Const x) ())
           (fun y mib () -> add !a !b (Ind (y, mib)) ())
       in
       a := x ;

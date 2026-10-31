@@ -206,8 +206,8 @@ CoFixpoint zeros : stream := Cons 0 zeros.
 Definition cast_zeros := (zeros : stream) <: stream.
 MetaRocq Quote Recursively Definition quoted_cofix := cast_zeros.
 
-(** Compute reflexive transports, but retain opaque/unknown proofs and
-    partial applications. These tests exercise the main quoter directly. *)
+(** Normalize equality transport while retaining nonreflexive proofs and
+    leaving data-valued/partial applications unchanged. *)
 MetaRocq Quote Recursively Definition quoted_reflexive_transports :=
   ReflexiveTransportExamples.use_transports.
 MetaRocq Quote Definition quoted_prop_identity := (fun (P : Prop) (p : P) => p).
@@ -238,8 +238,21 @@ Definition has_rect_head (t : term) : bool :=
   | tConst kn _, tConst rect _ => Kername.eqb kn rect
   | _, _ => false
   end.
-Example nonreflexive_transports_preserved :
-  has_rect_head quoted_unknown_transport && has_rect_head quoted_opaque_transport &&
+Fixpoint quoted_body (t : term) : term :=
+  match t with tLambda _ _ b => quoted_body b | _ => t end.
+Fixpoint transport_scrutinee (t : Ast.term) : option Ast.term :=
+  match t with
+  | tLambda _ _ b => transport_scrutinee b
+  | tCase _ _ proof _ => Some proof
+  | _ => None
+  end.
+MetaRocq Quote Definition quoted_opaque_proof :=
+  (fun (P : Prop) (p : P) => ReflexiveTransportExamples.Stuck.hidden_equality P).
+Example propositional_transport_keeps_proofs :
+  transport_scrutinee quoted_unknown_transport = Some (tRel 0) /\
+  transport_scrutinee quoted_opaque_transport = Some (quoted_body quoted_opaque_proof).
+Proof. split; reflexivity. Qed.
+Example partial_transport_preserved :
   has_rect_head quoted_partial_transport = true.
 Proof. vm_compute. reflexivity. Qed.
 MetaRocq Quote Definition quoted_transport_contexts :=
@@ -260,6 +273,72 @@ Example transport_reduction_keeps_used_binding :
   quoted_transport_used_let = quoted_used_let.
 Proof. reflexivity. Qed.
 Example reflexive_transports_roundtrip : env_roundtrip (fst quoted_reflexive_transports) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Definition quoted_wf_head := @well_founded_induction_type.
+MetaRocq Quote Definition quoted_prop_wf :=
+  (fun (A : Type) (R : A -> A -> Prop) (wf : well_founded R)
+    (P : A -> Prop) (step : forall x, (forall y, R y x -> P y) -> P x) =>
+      @well_founded_induction_type A R wf P step).
+Example propositional_wf_exposes_recursion :
+  match quoted_application_head quoted_prop_wf with
+  | tFix _ _ => true | _ => false end = true.
+Proof. reflexivity. Qed.
+MetaRocq Quote Definition quoted_data_wf :=
+  (fun (A : Type) (R : A -> A -> Prop) (wf : well_founded R)
+    (P : A -> Type) (step : forall x, (forall y, R y x -> P y) -> P x) (x : A) =>
+      @well_founded_induction_type A R wf P step x).
+MetaRocq Quote Definition quoted_partial_wf :=
+  (fun (A : Type) (R : A -> A -> Prop) (wf : well_founded R) =>
+      @well_founded_induction_type A R wf).
+Definition has_wf_head (t : term) : bool :=
+  match quoted_application_head t, quoted_wf_head with
+  | tConst kn _, tConst wf _ => Kername.eqb kn wf | _, _ => false end.
+Example data_and_unspecialized_wf_preserved :
+  has_wf_head quoted_data_wf && has_wf_head quoted_partial_wf = true.
+Proof. vm_compute. reflexivity. Qed.
+MetaRocq Quote Recursively Definition quoted_closed_wf :=
+  ReflexiveTransportExamples.closed_wf_induction.
+
+MetaRocq Quote Definition quoted_closed_prop_choice :=
+  ReflexiveTransportExamples.closed_prop_choice.
+MetaRocq Quote Recursively Definition exported_closed_prop_choice :=
+  ReflexiveTransportExamples.closed_prop_choice.
+MetaRocq Quote Definition quoted_helper_head := @ReflexiveTransportExamples.Helper.choose.
+MetaRocq Quote Definition quoted_data_helper :=
+  (fun (P : bool -> Type) pt pf b => @ReflexiveTransportExamples.Helper.choose P pt pf b).
+MetaRocq Quote Definition quoted_hidden_helper_head := @ReflexiveTransportExamples.Helper.hidden_choose.
+MetaRocq Quote Definition quoted_hidden_helper :=
+  (fun b => @ReflexiveTransportExamples.Helper.hidden_choose (fun _ => True) I I b).
+Example data_and_opaque_helpers_preserved :
+  (match quoted_application_head quoted_data_helper, quoted_helper_head with
+   | tConst a _, tConst b _ => Kername.eqb a b | _, _ => false end) &&
+  (match quoted_application_head quoted_hidden_helper, quoted_hidden_helper_head with
+   | tConst a _, tConst b _ => Kername.eqb a b | _, _ => false end) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_helper_levels :=
+  ReflexiveTransportExamples.LevelFootprint.use_hidden_level.
+MetaRocq Quote Definition quoted_unfolded_helper :=
+  @ReflexiveTransportExamples.Helper.choose_with_level.
+Example specialized_helper_declaration_is_absent :
+  match quoted_unfolded_helper with
+  | tConst kn _ =>
+    find (fun kd => Kername.eqb (fst kd) kn)
+      (fst quoted_helper_levels).(Ast.Env.declarations) = None
+  | _ => False
+  end.
+Proof. vm_compute. reflexivity. Qed.
+MetaRocq Quote Definition quoted_hidden_sort :=
+  Type@{ReflexiveTransportExamples.Helper.hidden_level}.
+Example unfolded_helper_levels_are_declared :
+  match quoted_hidden_sort with
+  | tSort (Universes.Sort.sType u) =>
+    LevelExprSet.for_all (fun l =>
+      LevelSet.mem (LevelExpr.get_level l)
+        (fst quoted_helper_levels).(Ast.Env.universes).1) u
+  | _ => false
+  end = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Set Definitional UIP.
@@ -295,6 +374,12 @@ Example quoted_integer_induction_proof_present :
        end
    | _ => false
    end) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_propositional_transports :=
+  ReflexiveTransportExamples.Propositional.use_propositional_transports.
+Example propositional_transports_roundtrip :
+  env_roundtrip (fst quoted_propositional_transports) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Module NaturalInductionFixture.
