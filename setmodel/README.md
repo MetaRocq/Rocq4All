@@ -160,6 +160,24 @@ including positivity of their constructor types; it rejects a recursive capture
 type and an incorrect uniform parameter result. No global environment typing
 is asserted by these regressions.
 
+[`NestedMutualTyping.v`](theories/NestedMutualTyping.v) now derives typing of
+assembled arities and canonical constructor types. Constructor typing is built
+from local field judgments and a typed saturated result; these remain explicit
+inputs, rather than assuming the assembled type is already typed. Arity typing
+uses a well-formed parameter/capture/index context. The specialization theorem
+derives that context by substituting typed actual parameters into the original
+container's index context while retaining the capture context. It permits
+repeated actual parameters. All these judgments are in one fixed environment;
+the source-to-target environment correspondence is still an obligation.
+
+[`NestedMutualTypingTests.v`](theories/NestedMutualTypingTests.v) constructs
+PCUIC typing derivations for all generated rose/list arities and constructor
+types, checking the latter in the arities-only staging environment. A dependent
+capture example substitutes two distinct formal parameters by the same captured
+type and proves typing of the assembled specialized arity. These are typing
+regressions, not full `on_inductive` or global environment certificates; in
+particular they do not supply elimination or constructor-universe checks.
+
 To extend PCUIC soundness, the remaining work is to derive the body views and
 capture/index types from source declarations, prove typing and universe
 preservation, discharge elimination and recursive-field-independence checks,
