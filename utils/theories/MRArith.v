@@ -1,5 +1,5 @@
 From Stdlib Require Import Arith ZArith Lia.
-From MetaRocq.Utils Require Export MRPositive.
+From MetaRocq.Utils Require Export MRWellFounded.
 
 Inductive BoolSpecSet (P Q : Prop) : bool -> Set :=
     BoolSpecT : P -> BoolSpecSet P Q true | BoolSpecF : Q -> BoolSpecSet P Q false.

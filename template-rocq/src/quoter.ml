@@ -58,10 +58,10 @@ let hnf_type env ty =
 
 (* A local, checked Prop-only proof can replace the Stdlib induction body.
    Keep the source declaration's name and type, and quote/check the replacement
-   dependency normally. This is opt-in through MRPositive's registrations. *)
-let positive_induction_body env c =
-  match Rocqlib.lib_ref_opt "metarocq.quotation.positive_induction.source",
-        Rocqlib.lib_ref_opt "metarocq.quotation.positive_induction.target" with
+   dependency normally. The compatibility modules register each source/target pair. *)
+let registered_induction_body env c key =
+  match Rocqlib.lib_ref_opt (key ^ ".source"),
+        Rocqlib.lib_ref_opt (key ^ ".target") with
   | Some (GlobRef.ConstRef source), Some (GlobRef.ConstRef target)
     when KerName.equal (Constant.canonical c) (Constant.canonical source) ->
       let original = Environ.lookup_constant c env in
@@ -72,12 +72,23 @@ let positive_induction_body env c =
           if not (Reductionops.is_conv env (Evd.from_env env)
             (EConstr.of_constr original.const_type)
             (EConstr.of_constr replacement.const_type)) then
-            CErrors.user_err (str "Positive induction quotation replacement has a different type");
+            CErrors.user_err (str "Induction quotation replacement has a different type");
           Some (Constr.mkConst target)
       | _ -> CErrors.user_err
-          (str "Positive induction quotation replacement must be transparent and monomorphic")
+          (str "Induction quotation replacement must be transparent and monomorphic")
       end
   | _ -> None
+
+let induction_body env c =
+  let rec find = function
+    | [] -> None
+    | key :: rest ->
+        match registered_induction_body env c key with
+        | Some body -> Some body
+        | None -> find rest
+  in
+  find ["metarocq.quotation.positive_induction";
+        "metarocq.quotation.integer_induction"]
 
 (* PCUIC reads recursive argument/result heads syntactically. Expose only
    those parts of the declared type while quoting an already typed Rocq block.
@@ -602,7 +613,7 @@ struct
             visited_terms := Names.KerName.Set.add kn !visited_terms ;
             let c = Names.Constant.make kn kn in
             let cd = Environ.lookup_constant c env in
-            let body = match positive_induction_body env c with
+            let body = match induction_body env c with
               | Some body -> Some body
               | None -> (match cd.const_body with
               | Undef _ -> None
