@@ -88,7 +88,10 @@ let induction_body env c =
         | None -> find rest
   in
   find ["metarocq.quotation.positive_induction";
-        "metarocq.quotation.integer_induction"]
+        "metarocq.quotation.integer_induction";
+        "metarocq.quotation.natural_induction";
+        "metarocq.quotation.natural_bi_induction";
+        "metarocq.quotation.natural_strong_induction"]
 
 (* Reduce only fully applied equality transports whose proof computes to
    reflexivity. In particular, equal endpoints alone do not justify this step.

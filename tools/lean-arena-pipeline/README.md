@@ -193,8 +193,11 @@ closure with the diagnostic universe bypass. Those probes next encountered
 gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it
 and past `Z.strong_right_induction` with the Prop-only replacement below.
 Reflexive transport reduction also gets past `RingMicromega.check_inconsistent_sound`.
-All three diagnostics next reject at `N.bi_induction`, which supplies a
-Prop-valued motive to the Type-valued `N.peano_rect`.
+The natural-induction replacements below also get past `N.bi_induction` and
+`N.strong_right_induction`. All three diagnostics next reject at
+`RingMicromega.eval_Psatz_Sound`: its transport has a `Prop -> Prop` motive
+where the selected eliminator expects `Prop -> Type`. This transport does not
+reduce through the reflexive-transport rule.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
@@ -250,6 +253,27 @@ The `well-founded-induction` and `integer-induction` probes pass with the
 and an earlier `le` dependency, respectively. This removes the Prop-motive
 boundary without claiming that the independent universe/template translation
 issues, or complete repository self-checking, are solved.
+
+## Propositional induction on binary naturals
+
+`MRNatural.natural_peano_ind` splits zero from positive naturals and uses the
+Prop-only positive induction principle. `natural_bi_induction` retains the
+standard statement, using the forward implication of each successor step.
+`natural_strong_right_induction` uses Prop-only well-founded induction over
+`N.lt_wf`. All three proofs are closed under the global context.
+
+`MRArith` exports their registrations for `N.peano_ind`, `N.bi_induction`, and
+`N.strong_right_induction`. Both quoters preserve the source name and declared
+type, check the replacement's type by kernel conversion, and include its
+transparent definition as an ordinary checked dependency. Export tests check
+all three replacement bodies and dependencies; arena tests reject incompatible
+registrations for each entry.
+
+The `natural-induction` probe passes with normal universe checking. Normal
+`natural-bi-induction` and `natural-strong-induction` runs still reject at the
+local bidirectional principle and an earlier `le` dependency, respectively.
+All three focused probes pass with the temporary universe bypass. These
+results are diagnostic and do not establish self-checking.
 
 ## Reflexive transports
 

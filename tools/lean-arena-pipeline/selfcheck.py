@@ -25,6 +25,26 @@ PCUIC_DEFINITIONS = (
 )
 
 CASES = {
+    "natural-induction": (
+        "From Stdlib Require Import NArith.BinNat.\n"
+        "From MetaRocq.Utils Require Import MRNatural.",
+        "Unset Elimination Schemes.\n"
+        "Inductive Reachable : N -> Prop :=\n"
+        "| zero : Reachable N0\n"
+        "| next : forall n, Reachable n -> Reachable (N.succ n).\n"
+        "Definition local_induction := @natural_peano_ind.\n"
+        "Definition standard_induction := @N.peano_ind.\n"
+        "Definition all_naturals : forall n, Reachable n := N.peano_ind Reachable zero next."),
+    "natural-bi-induction": (
+        "From Stdlib Require Import NArith.BinNat.\n"
+        "From MetaRocq.Utils Require Import MRNatural.",
+        "Definition local_induction := @natural_bi_induction.\n"
+        "Definition standard_induction := @N.bi_induction."),
+    "natural-strong-induction": (
+        "From Stdlib Require Import NArith.BinNat.\n"
+        "From MetaRocq.Utils Require Import MRNatural.",
+        "Definition local_induction := @natural_strong_right_induction.\n"
+        "Definition standard_induction := @N.strong_right_induction."),
     "well-founded-induction": (
         "From MetaRocq.Utils Require Import MRWellFounded.",
         "Definition principle := @well_founded_ind_prop.\n"

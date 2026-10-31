@@ -25,14 +25,30 @@ def main():
              ("ReflexiveTransports", "rocq"),
              ("PositiveInduction", "rocq"), ("PositiveInductionWrongType", "rocq"),
              ("PositiveInductionOpaque", "rocq"),
-             ("IntegerInductionWrongType", "rocq")]
+             ("IntegerInductionWrongType", "rocq"),
+             ("NaturalInduction", "rocq"), ("NaturalInductionWrongType", "rocq"),
+             ("NaturalBiInductionWrongType", "rocq"),
+             ("NaturalStrongInductionWrongType", "rocq")]
     with tempfile.TemporaryDirectory(prefix="sort-specialization-") as directory:
         env = os.environ.copy()
         env["OCAMLPATH"] = os.pathsep.join(filter(None,
             [str(args.plugin_lib.resolve()), env.get("OCAMLPATH")]))
         env.update(METALEAN_CHECKER="nested", METALEAN_TRACE="1", METALEAN_BISECT="1")
         for name, mode in cases:
-            if name == "IntegerInductionWrongType":
+            if name.startswith("Natural"):
+                kind = ("bi-" if name.startswith("NaturalBi") else
+                        "strong-" if name.startswith("NaturalStrong") else "")
+                imports, declaration = CASES["natural-" + kind + "induction"]
+                if name.endswith("WrongType"):
+                    key = "natural_" + kind.replace("-", "_") + "induction"
+                    source_name = {"": "peano_ind", "bi-": "bi_induction",
+                                   "strong-": "strong_right_induction"}[kind]
+                    declaration = ("Register N.succ as metarocq.quotation." + key +
+                        ".target.\nDefinition subject := N." + source_name + ".")
+                (Path(directory) / (name + ".v")).write_text(
+                    'Declare ML Module "metalean-arena.plugin".\n' + imports +
+                    "\n" + declaration + "\nMetaLean Check Library.\n")
+            elif name == "IntegerInductionWrongType":
                 imports, _ = CASES["integer-induction"]
                 declaration = ("Register Pos.succ as "
                     "metarocq.quotation.integer_induction.target.\n"
@@ -77,8 +93,7 @@ def main():
                 os.killpg(process.pid, signal.SIGKILL)
                 log, _ = process.communicate()
                 raise RuntimeError(name + " timed out\n" + log)
-            if name in ("PositiveInductionWrongType", "PositiveInductionOpaque",
-                        "IntegerInductionWrongType"):
+            if name.endswith("WrongType") or name == "PositiveInductionOpaque":
                 expected = ("has a different type" if name.endswith("WrongType") else
                             "must be transparent and monomorphic")
                 if expected not in log or "MetaLean: accepted." in log:
