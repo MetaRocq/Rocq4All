@@ -33,12 +33,16 @@ theories/NestedMutualDeclarations.v
 theories/NestedMutualDeclarationsTests.v
 theories/NestedCapturePruning.v
 theories/NestedCapturePruningTests.v
+theories/NestedCaptureRenaming.v
+theories/NestedCaptureTyping.v
+theories/NestedCaptureOpening.v
 theories/NestedMutualTyping.v
 theories/NestedMutualTypingTests.v
 theories/ConsistencySpec.v
 theories/AccNExample.v
 theories/AxiomExamples.v
 theories/ModelSound.v
+theories/ModelCaptureContext.v
 theories/ModelRecursive.v
 theories/ModelNestedFamilies.v
 theories/ModelNestedSyntax.v
