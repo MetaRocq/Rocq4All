@@ -194,10 +194,15 @@ gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it
 and past `Z.strong_right_induction` with the Prop-only replacement below.
 Reflexive transport reduction also gets past `RingMicromega.check_inconsistent_sound`.
 The natural-induction replacements below also get past `N.bi_induction` and
-`N.strong_right_induction`. All three diagnostics next reject at
-`RingMicromega.eval_Psatz_Sound`: its transport has a `Prop -> Prop` motive
-where the selected eliminator expects `Prop -> Type`. This transport does not
-reduce through the reflexive-transport rule.
+`N.strong_right_induction`. Specializing transparent applications at Prop
+arguments also removes the transport boundary in `RingMicromega.eval_Psatz_Sound`
+and the well-founded elimination boundary in `Z.strong_left_induction`.
+All three diagnostics next reject at
+`ZMicromega.max_var_nformulae_mono_aux`. Its `Pos.max_case_strong` wrapper builds
+an equality in `Type` between `P x` and `P y`, even when `P` returns `Prop`.
+Transparent reduction alone does not remove that carrier mismatch; a
+proposition-only max-case proof remains to be supplied. Universe validation
+remains enabled in every production executable.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
@@ -288,10 +293,38 @@ This removes the reflexive Prop-motive transport in
 `RingMicromega.check_inconsistent_sound` without treating Prop as Type or
 changing the checker. Shared `ReflexiveTransportExamples.v` covers direct,
 local, transparent, nested, and overapplied transports, plus data and retained
-bindings. Main-quoter tests verify preservation of opaque/unknown transports,
-partial applications, and distinct local proof contexts. The arena and pipeline
+bindings. Main-quoter tests verify preservation of opaque/unknown equality
+proofs, unspecialized partial applications, and distinct local proof contexts. The arena and pipeline
 fixtures pass with normal universe checks; the larger PCUIC runs still require
 the separate diagnostic universe bypass and do not establish self-checking.
+
+## Transparent helpers applied to propositions
+
+Both quoters inspect applications of transparent constants. When an argument
+is a proposition or a Prop-valued family but its formal parameter expects
+Type (or Set), they weak-head reduce the applied helper and check that the
+result is kernel-convertible to the original term. This specializes equality
+and accessibility eliminators, including partially applied recursors whose
+motive is already supplied, without treating Prop and Type as convertible.
+It also covers ordinary transparent helper functions at the same boundary.
+Opaque helper heads and Type-valued family arguments do not trigger this
+specialization.
+
+An unknown or opaque equality proof remains the scrutinee of the specialized
+match; it is not replaced by reflexivity. Arguments after the elimination are
+retained, and an immediate let is removed only when its reduced body no longer
+uses the binding. The exported universe context includes levels introduced by
+unfolding helper bodies, even when the helper declaration itself disappears
+from the dependency closure.
+
+`ReflexiveTransportExamples.v` exercises dependent, opaque-proof, overapplied,
+and local-motive transports, three well-founded interfaces, and a transparent
+helper with a universe level used only in its body. Main-quoter tests check proof
+scrutinees, preserved data/opaque applications, exposed accessibility recursion,
+and the universe footprint. The `closed_wf` and `closed_prop_choice` production
+fixtures pass normal checking. The broader `prop-transport` and
+`prop-wf-application` probes distinguish the independent universe/template
+boundary from these normalization tests.
 
 ## Sort specialization
 
