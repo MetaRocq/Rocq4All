@@ -211,6 +211,26 @@ no fuel, choice, accessibility premise, or disabled guard checking is used.
 This is an expansion of a successful certificate, not a termination theorem for
 the checker searching for one.
 
+[`NestedCapturePruning.v`](theories/NestedCapturePruning.v) implements a general
+capture-pruning pass. Starting with the full context, it tries deleting binders
+newest first, retaining a deletion only when all requested terms and all retained
+declarations remain supported. Checks include optional definition bodies and
+all term annotations; a caller-supplied predicate protects common parameters.
+The pass succeeds on every well-scoped input, preserves protected positions,
+and produces a scoped compressed context. Renaming retained variables back
+restores each requested term exactly. `nested_typed_capture_prune_total` derives
+success from source context/term typing, without asserting output typing.
+
+[`ModelCapturePruning.v`](theories/ModelCapturePruning.v) proves that the compressed
+terms have the same set interpretation under the environment selecting retained
+values. This equality also preserves the captured-index container fixed point.
+Dependency regressions cover transitive dependencies, removal of unused dependent
+binders, definitions, annotations, protected parameters, and dangling references.
+The pass deliberately retains a recursive capture needed by a requested term;
+it does not establish that all recursive captures can be removed. It also does
+not yet establish typing of the compressed context, choose the required roots
+from every expanded constructor, or supply the global environment translation.
+
 The opening tree is not yet a mutual declaration. In particular, a field marked
 closed with respect to the original owner can still contain active symbolic
 heads. These residual occurrences must be translated using the container's own

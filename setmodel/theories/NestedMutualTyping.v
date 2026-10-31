@@ -7,8 +7,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICAnnotatedSpine
- PCUICSubslet PCUICSubstitution PCUICWfUniverses PCUICGuardSpecification.
-From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations.
+ PCUICSubslet PCUICSubstitution PCUICWfUniverses PCUICGuardSpecification PCUICClosedTyp.
+From MetaRocq.SetModel Require Import NestedMutualSyntax NestedMutualDeclarations NestedCapturePruning.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
@@ -104,3 +104,16 @@ Proof.
  now rw -app_assoc.
 Qed.
 End Instantiation.
+
+(** Typing of the input implies pruning can run. This does not yet establish
+    typing of the compressed context or terms. *)
+Theorem nested_typed_capture_prune_total {cf : checker_flags} {gc : GuardChecker}
+ (Σ : global_env_ext) (wfΣ : wf Σ.1) Γ roots protected :
+ wf_local Σ Γ -> All (fun t => ∑ A, typing Σ Γ t A) roots ->
+ ∑ mask, capture_prune Γ roots protected = Some mask.
+Proof.
+ intros context_ok roots_ok. apply capture_prune_total.
+ - exact (closed_wf_local wfΣ context_ok).
+ - apply All_forallb. eapply All_impl; [exact roots_ok|].
+   intros t [A typed]. exact (subject_closed (wfΣ := wfΣ) typed).
+Qed.
