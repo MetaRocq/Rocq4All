@@ -25,7 +25,7 @@
 From MetaRocq.Utils Require Import utils bytestring MRWellFounded.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.Export Require Import ExportJsonEnv.
-From MetaRocq.Export Require RecursiveAliasExamples.
+From MetaRocq.Export Require RecursiveAliasExamples ReflexiveTransportExamples.
 Import ListNotations.
 Local Open Scope bs_scope.
 Set Default Goal Selector "!".
@@ -205,6 +205,62 @@ CoInductive stream := Cons { hd : nat; tl : stream }.
 CoFixpoint zeros : stream := Cons 0 zeros.
 Definition cast_zeros := (zeros : stream) <: stream.
 MetaRocq Quote Recursively Definition quoted_cofix := cast_zeros.
+
+(** Compute reflexive transports, but retain opaque/unknown proofs and
+    partial applications. These tests exercise the main quoter directly. *)
+MetaRocq Quote Recursively Definition quoted_reflexive_transports :=
+  ReflexiveTransportExamples.use_transports.
+MetaRocq Quote Definition quoted_prop_identity := (fun (P : Prop) (p : P) => p).
+MetaRocq Quote Definition quoted_transport_inline :=
+  (fun (P : Prop) (p : P) => @eq_rect Prop P (fun X : Prop => X) p P (@eq_refl Prop P)).
+MetaRocq Quote Definition quoted_transport_local :=
+  (fun (P : Prop) (p : P) => let e := @eq_refl Prop P in
+    @eq_rect Prop P (fun X : Prop => X) p P e).
+Example reflexive_transport_inline : quoted_transport_inline = quoted_prop_identity.
+Proof. reflexivity. Qed.
+Example reflexive_transport_local : quoted_transport_local = quoted_prop_identity.
+Proof. reflexivity. Qed.
+MetaRocq Quote Definition quoted_rect_head := @eq_rect.
+MetaRocq Quote Definition quoted_unknown_transport :=
+  (fun (P Q : Prop) (p : P) (h : P = Q) => @eq_rect Prop P (fun X : Prop => X) p Q h).
+MetaRocq Quote Definition quoted_opaque_transport :=
+  (fun (P : Prop) (p : P) => @eq_rect Prop P (fun X : Prop => X) p P
+    (ReflexiveTransportExamples.Stuck.hidden_equality P)).
+MetaRocq Quote Definition quoted_partial_transport := (fun (A : Type) (x : A) => @eq_rect A x).
+Fixpoint quoted_application_head (t : term) : term :=
+  match t with
+  | tLambda _ _ body => quoted_application_head body
+  | tApp head _ => head
+  | _ => t
+  end.
+Definition has_rect_head (t : term) : bool :=
+  match quoted_application_head t, quoted_rect_head with
+  | tConst kn _, tConst rect _ => Kername.eqb kn rect
+  | _, _ => false
+  end.
+Example nonreflexive_transports_preserved :
+  has_rect_head quoted_unknown_transport && has_rect_head quoted_opaque_transport &&
+  has_rect_head quoted_partial_transport = true.
+Proof. vm_compute. reflexivity. Qed.
+MetaRocq Quote Definition quoted_transport_contexts :=
+  (fun (h : O = O) (n : nat) =>
+    Nat.add (let e := @eq_refl nat O in @eq_rect nat O (fun _ => nat) n O e)
+            (let e := h in @eq_rect nat O (fun _ => nat) n O e)).
+Example transport_reduction_respects_context :
+  match quoted_transport_contexts with
+  | tLambda _ _ (tLambda _ _ (tApp _ [tRel 0; tLetIn _ _ _ retained])) =>
+      has_rect_head retained
+  | _ => false
+  end = true.
+Proof. vm_compute. reflexivity. Qed.
+MetaRocq Quote Definition quoted_transport_used_let :=
+  (fun n : nat => let x := S n in @eq_rect nat O (fun _ => nat) x O (@eq_refl nat O)).
+MetaRocq Quote Definition quoted_used_let := (fun n : nat => let x := S n in x).
+Example transport_reduction_keeps_used_binding :
+  quoted_transport_used_let = quoted_used_let.
+Proof. reflexivity. Qed.
+Example reflexive_transports_roundtrip : env_roundtrip (fst quoted_reflexive_transports) = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Set Definitional UIP.
 Inductive seq {A : Type} (a : A) : A -> SProp := srefl : seq a a.
