@@ -197,10 +197,27 @@ arguments. Under those explicit construction conditions, the compiled constructo
 has ordinary and production comparison positivity. Context transport here uses
 only binder counts for syntactic validation; it is not a typing-conversion proof.
 
-This does not yet generate a closed set of specialized declarations. The general
-remaining work is to choose captures and copy identities, recursively process
-the recorded openings (including their active markers), and prove the assignment
-conditions from the source declarations. We must also derive the capture/index
+[`NestedFreshMarkers.v`](theories/NestedFreshMarkers.v) constructs a marker
+absent from the environment, current active heads, supplied arguments, and
+constructor sources. It uses a syntactic module-depth bound via Template erasure;
+it does not evaluate any term or proof body.
+[`NestedPositivityExpansion.v`](theories/NestedPositivityExpansion.v) then
+structurally expands every explicit nested rule in a production certificate,
+including the constructor subcertificates returned by the fresh-marker function.
+`nested_expand_checked_block` produces finite opening trees for every constructor
+of an arbitrary checked block. Every selected source constructor has an expanded
+subtree with its abstraction/instantiation evidence. Rocq checks this recursion;
+no fuel, choice, accessibility premise, or disabled guard checking is used.
+This is an expansion of a successful certificate, not a termination theorem for
+the checker searching for one.
+
+The opening tree is not yet a mutual declaration. In particular, a field marked
+closed with respect to the original owner can still contain active symbolic
+heads. These residual occurrences must be translated using the container's own
+positivity information, not passed through as constant target fields. The
+general remaining work is to choose captures and copy identities, translate
+those residual occurrences, and prove the assignment conditions from the source
+declarations. We must also derive the capture/index
 types, prove typing and universe preservation across the environment translation,
 discharge elimination and recursive-field-independence checks,
 and relate translated constructors, cases, and recursive eliminators to the
@@ -208,7 +225,14 @@ original interpretation. The view certificates do not establish source
 uniformity or a correspondence between each copy and its container declaration.
 The repository's comparison-based positivity criterion is not
 assumed equivalent to the paper's structural criterion: a bridge is still
-required, particularly for reduction-mediated and higher-order nesting.
+required, particularly for reduction-mediated and higher-order nesting. The
+[author artifact](https://github.com/thomas-lamiaux/nested-eliminators/blob/main/formalization/Positivity_condition.v)
+makes `rc_notin` conditions explicit for nested parameter instantiations and
+retained binders. Its strengthening construction uses these conditions to remove
+recursive preceding arguments. Our production certificate does not carry these
+conditions; successful expansion alone does not establish them. The artifact is
+used as a reference, not imported as a trusted proof. No such condition has been
+added to the production criterion or the model's assumptions.
 `SupportedSpec.plain_decl`, `only_supported`, and the consistency theorem keep
 their current restrictions until that connection is proved.
 
