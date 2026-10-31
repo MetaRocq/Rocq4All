@@ -25,6 +25,8 @@ theories/NestedMutualSyntax.v
 theories/NestedMutualSyntaxTests.v
 theories/NestedMutualDeclarations.v
 theories/NestedMutualDeclarationsTests.v
+theories/NestedMutualTyping.v
+theories/NestedMutualTypingTests.v
 theories/ConsistencySpec.v
 theories/AccNExample.v
 theories/AxiomExamples.v
