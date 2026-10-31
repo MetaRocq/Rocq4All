@@ -178,9 +178,31 @@ type and proves typing of the assembled specialized arity. These are typing
 regressions, not full `on_inductive` or global environment certificates; in
 particular they do not supply elimination or constructor-universe checks.
 
-To extend PCUIC soundness, the remaining work is to derive the body views and
-capture/index types from source declarations, prove typing and universe
-preservation, discharge elimination and recursive-field-independence checks,
+[`NestedPositivitySelection.v`](theories/NestedPositivitySelection.v) supplies
+the first general translation pass. It extracts source selections from the
+production comparison-positivity certificate, including lets and certified
+reductions. `nested_select_checked_block` does this for every constructor of
+an arbitrary block carrying `on_inductive`; no manually written source view is
+an input. A nested leaf records its declared container, arguments, uniform
+prefix, nonrecursive-index condition, and the full abstraction/opening witness
+for fresh markers. Extraction traverses the finite certificate and leaves those
+opening witnesses opaque. Reconstruction lemmas recover source positivity.
+
+[`NestedPositivityMaterialization.v`](theories/NestedPositivityMaterialization.v)
+connects selections to the existing mutual compiler. It collects the immediate
+opening requests and states the conditions needed after assignment: original
+family arities are preserved, the target name is fresh in retained syntax, and
+each assigned copy has the expected arity and scoped, nonrecursive capture/index
+arguments. Under those explicit construction conditions, the compiled constructor
+has ordinary and production comparison positivity. Context transport here uses
+only binder counts for syntactic validation; it is not a typing-conversion proof.
+
+This does not yet generate a closed set of specialized declarations. The general
+remaining work is to choose captures and copy identities, recursively process
+the recorded openings (including their active markers), and prove the assignment
+conditions from the source declarations. We must also derive the capture/index
+types, prove typing and universe preservation across the environment translation,
+discharge elimination and recursive-field-independence checks,
 and relate translated constructors, cases, and recursive eliminators to the
 original interpretation. The view certificates do not establish source
 uniformity or a correspondence between each copy and its container declaration.
