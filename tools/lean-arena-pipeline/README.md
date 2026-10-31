@@ -191,8 +191,10 @@ the former package failure. Recursive annotation exposure now also gets past
 closure with the diagnostic universe bypass. Those probes next encountered
 `Stdlib.PArith.BinPos.Pos.peano_ind`. The Prop-only replacement described below
 gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it,
-to `Z.strong_right_induction`:
-that proof passes a Prop-valued motive to Set-valued well-founded induction.
+past `Z.strong_right_induction` with the Prop-only replacement below.
+The next diagnostic failure is `RingMicromega.check_inconsistent_sound`: its
+`eq_rect Prop ... (fun X : Prop => X)` uses a motive of type `Prop -> Prop`
+where the eliminator expects `Prop -> Type`.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
@@ -228,6 +230,26 @@ by successors. It passes with normal universe checking. The production
 pipeline has a corresponding `positive_induction` fixture. The quotation
 regression runner additionally verifies refusal of replacements with an
 incompatible type or an opaque body.
+
+## Propositional well-founded induction
+
+`MRWellFounded.acc_ind_prop` recurses directly over accessibility evidence
+with a Prop-valued motive. `well_founded_ind_prop` uses it with a well-founded
+relation, and `integer_strong_right_induction` reconstructs the statement of
+`Z.strong_right_induction` using the bounded integer relation and `Z.lt_wf`.
+All three proofs are closed under the global context.
+
+`MRArith` exports this module. Its registrations select the integer replacement
+in both quoters, under the same transparency, monomorphism, and type-conversion
+checks as positive induction. Export regression tests verify that the quoted
+standard-library constant points to the local proof; the quotation runner
+also checks refusal of an incompatible integer replacement.
+
+The `well-founded-induction` and `integer-induction` probes pass with the
+**temporary universe bypass only**. Normal runs still reject at `acc_ind_prop`
+and an earlier `le` dependency, respectively. This removes the Prop-motive
+boundary without claiming that the independent universe/template translation
+issues, or complete repository self-checking, are solved.
 
 ## Sort specialization
 

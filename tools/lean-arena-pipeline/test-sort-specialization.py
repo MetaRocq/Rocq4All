@@ -23,14 +23,23 @@ def main():
     cases = [("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
              ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq"),
              ("PositiveInduction", "rocq"), ("PositiveInductionWrongType", "rocq"),
-             ("PositiveInductionOpaque", "rocq")]
+             ("PositiveInductionOpaque", "rocq"),
+             ("IntegerInductionWrongType", "rocq")]
     with tempfile.TemporaryDirectory(prefix="sort-specialization-") as directory:
         env = os.environ.copy()
         env["OCAMLPATH"] = os.pathsep.join(filter(None,
             [str(args.plugin_lib.resolve()), env.get("OCAMLPATH")]))
         env.update(METALEAN_CHECKER="nested", METALEAN_TRACE="1", METALEAN_BISECT="1")
         for name, mode in cases:
-            if name.startswith("PositiveInduction"):
+            if name == "IntegerInductionWrongType":
+                imports, _ = CASES["integer-induction"]
+                declaration = ("Register Pos.succ as "
+                    "metarocq.quotation.integer_induction.target.\n"
+                    "Definition subject := Z.strong_right_induction.")
+                (Path(directory) / (name + ".v")).write_text(
+                    'Declare ML Module "metalean-arena.plugin".\n' + imports +
+                    "\n" + declaration + "\nMetaLean Check Library.\n")
+            elif name.startswith("PositiveInduction"):
                 imports, declaration = CASES["positive-induction"]
                 if name == "PositiveInductionWrongType":
                     declaration = ("Register Pos.succ as "
@@ -65,7 +74,8 @@ def main():
                 os.killpg(process.pid, signal.SIGKILL)
                 log, _ = process.communicate()
                 raise RuntimeError(name + " timed out\n" + log)
-            if name in ("PositiveInductionWrongType", "PositiveInductionOpaque"):
+            if name in ("PositiveInductionWrongType", "PositiveInductionOpaque",
+                        "IntegerInductionWrongType"):
                 expected = ("has a different type" if name.endswith("WrongType") else
                             "must be transparent and monomorphic")
                 if expected not in log or "MetaLean: accepted." in log:

@@ -22,7 +22,7 @@
     out of order or twice, no [retro], a Lean declaration, unresolved
     references).  This file adds the quoted environments and mutations of
     their printed files. *)
-From MetaRocq.Utils Require Import utils bytestring.
+From MetaRocq.Utils Require Import utils bytestring MRWellFounded.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.Export Require Import ExportJsonEnv.
 From MetaRocq.Export Require RecursiveAliasExamples.
@@ -210,6 +210,36 @@ Set Definitional UIP.
 Inductive seq {A : Type} (a : A) : A -> SProp := srefl : seq a a.
 Definition inverted (n : nat) (e : seq 0 n) : nat := match e in seq _ m return nat with srefl => 0 end.
 MetaRocq Quote Recursively Definition quoted_inverted := inverted.
+
+(** The exported standard-library name keeps its statement and points to
+    the checked Prop-only proof, whose definition is included in the closure. *)
+MetaRocq Quote Recursively Definition quoted_integer_induction := Z.strong_right_induction.
+MetaRocq Quote Definition quoted_integer_induction_proof := integer_strong_right_induction.
+
+Example quoted_integer_induction_body :
+  (match snd quoted_integer_induction with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_integer_induction).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) => cb.(Ast.Env.cst_body)
+       | _ => None
+       end
+   | _ => None
+   end) = Some quoted_integer_induction_proof.
+Proof. vm_compute. reflexivity. Qed.
+
+Example quoted_integer_induction_proof_present :
+  (match quoted_integer_induction_proof with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_integer_induction).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) =>
+           match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
+       | _ => false
+       end
+   | _ => false
+   end) = true.
+Proof. vm_compute. reflexivity. Qed.
 
 Example quoted_positive_induction_roundtrip : env_roundtrip (fst quoted_positive_induction) = true.
 Proof. vm_compute. reflexivity. Qed.
