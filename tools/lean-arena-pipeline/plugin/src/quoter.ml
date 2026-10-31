@@ -90,6 +90,48 @@ let induction_body env c =
   find ["metarocq.quotation.positive_induction";
         "metarocq.quotation.integer_induction"]
 
+(* Reduce only fully applied equality transports whose proof computes to
+   reflexivity. In particular, equal endpoints alone do not justify this step.
+   Keep the transported value unexpanded, and preserve any extra arguments.
+   Kernel conversion checks the result, including the registered identities. *)
+let reflexive_transport env sigma f args original =
+  match Constr.kind f, Rocqlib.lib_ref_opt "core.eq.rect",
+        Rocqlib.lib_ref_opt "core.eq.refl" with
+  | Constr.Const (c, _), Some (GlobRef.ConstRef rect),
+    Some (GlobRef.ConstructRef refl)
+    when Array.length args >= 6 &&
+      KerName.equal (Constant.canonical c) (Constant.canonical rect) ->
+      let proof = Reduction.whd_all env args.(5) in
+      let head, _ = Constr.decompose_app proof in
+      begin match Constr.kind head with
+      | Constr.Construct (ctor, _) when Names.Construct.CanOrd.equal ctor refl ->
+          let result = Constr.mkApp (args.(3), Array.sub args 6 (Array.length args - 6)) in
+          if Reductionops.is_conv env sigma (EConstr.of_constr original)
+              (EConstr.of_constr result) then Some result else None
+      | _ -> None
+      end
+  | _ -> None
+
+(* An immediate proof let may become dead after transport reduction. Avoid
+   retaining its now-unused type/dependencies, but keep bindings used by the
+   transported value. Inspect one body node, not entire let spines. *)
+let reduce_reflexive_transport env sigma trm =
+  match Constr.kind trm with
+  | Constr.App (f, args) -> reflexive_transport env sigma f args trm
+  | Constr.LetIn (na, value, ty, body) ->
+      begin match Constr.kind body with
+      | Constr.App (f, args) ->
+          let env = Environ.push_rel
+            (Context.Rel.Declaration.LocalDef (na, value, ty)) env in
+          begin match reflexive_transport env sigma f args body with
+          | Some body -> Some (if Vars.noccurn 1 body then Vars.subst1 value body
+                              else Constr.mkLetIn (na, value, ty, body))
+          | None -> None
+          end
+      | _ -> None
+      end
+  | _ -> None
+
 (* PCUIC reads recursive argument/result heads syntactically. Expose only
    those parts of the declared type while quoting an already typed Rocq block.
    Reduction follows the local telescope, including let-bound aliases. This
@@ -432,7 +474,9 @@ struct
         ContextShared.add !shared key q; (q, acc)
     and quote_term_node (acc : 'a) env sigma trm =
       let aux acc env trm =
-      match Constr.kind trm with
+      match reduce_reflexive_transport (snd env) sigma trm with
+      | Some reduced -> quote_term acc env sigma reduced
+      | None -> match Constr.kind trm with
       | Constr.Rel i -> (Q.mkRel (Q.quote_int (i - 1)), acc)
       | Constr.Var v -> (Q.mkVar (Q.quote_ident v), acc)
       | Constr.Evar (n,args) ->

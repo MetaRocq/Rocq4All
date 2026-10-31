@@ -22,6 +22,7 @@ def main():
     source = Path(__file__).resolve().parent / "tests"
     cases = [("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
              ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq"),
+             ("ReflexiveTransports", "rocq"),
              ("PositiveInduction", "rocq"), ("PositiveInductionWrongType", "rocq"),
              ("PositiveInductionOpaque", "rocq"),
              ("IntegerInductionWrongType", "rocq")]
@@ -55,8 +56,10 @@ def main():
                 (Path(directory) / (name + ".v")).write_text(
                     'Declare ML Module "metalean-arena.plugin".\n' + imports +
                     "\n" + declaration + "\nMetaLean Check Library.\n")
-            elif name == "RecursiveAliases":
-                fixture = source.parents[2] / "export/theories/RecursiveAliasExamples.v"
+            elif name in ("RecursiveAliases", "ReflexiveTransports"):
+                filename = ("RecursiveAliasExamples.v" if name == "RecursiveAliases"
+                            else "ReflexiveTransportExamples.v")
+                fixture = source.parents[2] / "export/theories" / filename
                 (Path(directory) / (name + ".v")).write_text(
                     'Declare ML Module "metalean-arena.plugin".\n' + fixture.read_text() +
                     '\nMetaLean Check Library.\nMetaLean Check Library.\n')
@@ -84,7 +87,7 @@ def main():
                 continue
             if process.returncode or "MetaLean: accepted." not in log:
                 raise RuntimeError(name + " was not accepted\n" + log)
-            if name == "RecursiveAliases":
+            if name in ("RecursiveAliases", "ReflexiveTransports"):
                 assert log.count("MetaLean: accepted.") == 2, log
             if name == "SortPoly":
                 for suffix in ["__sort_PP", "__sort_PT", "__sort_TP", "id__sort_P_1"]:

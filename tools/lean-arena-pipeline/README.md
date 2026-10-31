@@ -190,11 +190,11 @@ the former package failure. Recursive annotation exposure now also gets past
 `LevelSet.Raw.join`; the `pcuic-avl-join` probe accepts its full dependency
 closure with the diagnostic universe bypass. Those probes next encountered
 `Stdlib.PArith.BinPos.Pos.peano_ind`. The Prop-only replacement described below
-gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it,
-past `Z.strong_right_induction` with the Prop-only replacement below.
-The next diagnostic failure is `RingMicromega.check_inconsistent_sound`: its
-`eq_rect Prop ... (fun X : Prop => X)` uses a motive of type `Prop -> Prop`
-where the eliminator expects `Prop -> Type`.
+gets the `pcuic-typing`, `pcuic-conversion`, and `pcuic-wf` diagnostics past it
+and past `Z.strong_right_induction` with the Prop-only replacement below.
+Reflexive transport reduction also gets past `RingMicromega.check_inconsistent_sound`.
+All three diagnostics next reject at `N.bi_induction`, which supplies a
+Prop-valued motive to the Type-valued `N.peano_rect`.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
@@ -250,6 +250,24 @@ The `well-founded-induction` and `integer-induction` probes pass with the
 and an earlier `le` dependency, respectively. This removes the Prop-motive
 boundary without claiming that the independent universe/template translation
 issues, or complete repository self-checking, are solved.
+
+## Reflexive transports
+
+Both quoters reduce fully applied `eq_rect` when its proof weak-head reduces
+to `eq_refl`. They verify kernel convertibility, preserve extra application
+arguments, and leave the transported value unexpanded. Equal endpoints alone
+do not trigger reduction: opaque/unknown proofs and partial applications stay
+unchanged. An immediate enclosing let is removed only if the reduced body no
+longer uses its binding; otherwise the binding remains.
+
+This removes the reflexive Prop-motive transport in
+`RingMicromega.check_inconsistent_sound` without treating Prop as Type or
+changing the checker. Shared `ReflexiveTransportExamples.v` covers direct,
+local, transparent, nested, and overapplied transports, plus data and retained
+bindings. Main-quoter tests verify preservation of opaque/unknown transports,
+partial applications, and distinct local proof contexts. The arena and pipeline
+fixtures pass with normal universe checks; the larger PCUIC runs still require
+the separate diagnostic universe bypass and do not establish self-checking.
 
 ## Sort specialization
 

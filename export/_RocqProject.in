@@ -8,6 +8,7 @@ theories/ExportJsonTerm.v
 theories/ExportJsonEnv.v
 theories/TemplateContract.v
 theories/RecursiveAliasExamples.v
+theories/ReflexiveTransportExamples.v
 theories/ExportTests.v
 theories/TemplateContractTests.v
 theories/TemplateErase.v
