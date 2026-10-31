@@ -22,7 +22,7 @@
     out of order or twice, no [retro], a Lean declaration, unresolved
     references).  This file adds the quoted environments and mutations of
     their printed files. *)
-From MetaRocq.Utils Require Import utils bytestring MRWellFounded.
+From MetaRocq.Utils Require Import utils bytestring MRNatural.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.Export Require Import ExportJsonEnv.
 From MetaRocq.Export Require RecursiveAliasExamples ReflexiveTransportExamples.
@@ -289,6 +289,97 @@ Example quoted_integer_induction_proof_present :
    | tConst kn _ =>
        match find (fun kd => Kername.eqb (fst kd) kn)
          (fst quoted_integer_induction).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) =>
+           match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
+       | _ => false
+       end
+   | _ => false
+   end) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Module NaturalInductionFixture.
+  Local Unset Elimination Schemes.
+  Inductive Reachable : N -> Prop :=
+  | zero : Reachable N0
+  | next : forall n, Reachable n -> Reachable (N.succ n).
+  Definition all_naturals := N.peano_ind Reachable zero next.
+End NaturalInductionFixture.
+MetaRocq Quote Recursively Definition quoted_natural_induction :=
+  NaturalInductionFixture.all_naturals.
+Example quoted_natural_induction_roundtrip :
+  env_roundtrip (fst quoted_natural_induction) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_natural_peano := N.peano_ind.
+MetaRocq Quote Definition quoted_natural_peano_proof := natural_peano_ind.
+Example quoted_natural_peano_body :
+  (match snd quoted_natural_peano with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_peano).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) => cb.(Ast.Env.cst_body)
+       | _ => None
+       end
+   | _ => None
+   end) = Some quoted_natural_peano_proof.
+Proof. vm_compute. reflexivity. Qed.
+Example quoted_natural_peano_proof_present :
+  (match quoted_natural_peano_proof with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_peano).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) =>
+           match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
+       | _ => false
+       end
+   | _ => false
+   end) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_natural_bi := N.bi_induction.
+MetaRocq Quote Definition quoted_natural_bi_proof := natural_bi_induction.
+Example quoted_natural_bi_body :
+  (match snd quoted_natural_bi with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_bi).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) => cb.(Ast.Env.cst_body)
+       | _ => None
+       end
+   | _ => None
+   end) = Some quoted_natural_bi_proof.
+Proof. vm_compute. reflexivity. Qed.
+Example quoted_natural_bi_proof_present :
+  (match quoted_natural_bi_proof with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_bi).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) =>
+           match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
+       | _ => false
+       end
+   | _ => false
+   end) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+MetaRocq Quote Recursively Definition quoted_natural_strong := N.strong_right_induction.
+MetaRocq Quote Definition quoted_natural_strong_proof := natural_strong_right_induction.
+Example quoted_natural_strong_body :
+  (match snd quoted_natural_strong with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_strong).(Ast.Env.declarations) with
+       | Some (_, Ast.Env.ConstantDecl cb) => cb.(Ast.Env.cst_body)
+       | _ => None
+       end
+   | _ => None
+   end) = Some quoted_natural_strong_proof.
+Proof. vm_compute. reflexivity. Qed.
+Example quoted_natural_strong_proof_present :
+  (match quoted_natural_strong_proof with
+   | tConst kn _ =>
+       match find (fun kd => Kername.eqb (fst kd) kn)
+         (fst quoted_natural_strong).(Ast.Env.declarations) with
        | Some (_, Ast.Env.ConstantDecl cb) =>
            match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
        | _ => false
