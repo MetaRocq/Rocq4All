@@ -23,6 +23,8 @@ theories/ModelAbsSem.v
 theories/SupportedSpec.v
 theories/SupportedPositivity.v
 theories/NestedMutualSyntax.v
+theories/NestedPositivitySelection.v
+theories/NestedPositivityMaterialization.v
 theories/NestedMutualSyntaxTests.v
 theories/NestedMutualDeclarations.v
 theories/NestedMutualDeclarationsTests.v
