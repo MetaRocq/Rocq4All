@@ -20,7 +20,9 @@ def main():
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     source = Path(__file__).resolve().parent / "tests"
-    cases = [("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
+    cases = [("MaxCaseWrongType", "rocq"), ("MaxCaseWrongStatement", "rocq"),
+             ("MaxCaseOpaque", "rocq"), ("MaxCaseSelf", "rocq"),
+             ("SortPoly", "rocq"), ("SortPolySProp", "sprop"),
              ("SortPolyConstraints", "rocq"), ("RecursiveAliases", "rocq"),
              ("ReflexiveTransports", "rocq"),
              ("PositiveInduction", "rocq"), ("PositiveInductionWrongType", "rocq"),
@@ -35,7 +37,25 @@ def main():
             [str(args.plugin_lib.resolve()), env.get("OCAMLPATH")]))
         env.update(METALEAN_CHECKER="nested", METALEAN_TRACE="1", METALEAN_BISECT="1")
         for name, mode in cases:
-            if name.startswith("Natural"):
+            if name.startswith("MaxCase"):
+                imports, declaration = CASES["positive-max-case"]
+                if name == "MaxCaseWrongType":
+                    replacement = "Register Pos.succ as metarocq.quotation.positive_max_case.target."
+                elif name == "MaxCaseSelf":
+                    replacement = "Register Pos.max_case_strong as metarocq.quotation.positive_max_case.target."
+                else:
+                    signature = ("(n m : positive) (P : positive -> Prop) "
+                        "(left : (m <= n)%positive -> P n) (right : (n <= m)%positive -> P m)")
+                    replacement = (("Definition wrong " + signature + " : True := I.\n" +
+                        "Register wrong as metarocq.quotation.positive_max_case.target.")
+                        if name == "MaxCaseWrongStatement" else
+                        ("Lemma hidden " + signature + " : P (Pos.max n m).\n"
+                         "Proof. exact (positive_max_case_strong n m P left right). Qed.\n"
+                         "Register hidden as metarocq.quotation.positive_max_case.target."))
+                (Path(directory) / (name + ".v")).write_text(
+                    'Declare ML Module "metalean-arena.plugin".\n' + imports +
+                    "\n" + replacement + "\n" + declaration + "\nMetaLean Check Library.\n")
+            elif name.startswith("Natural"):
                 kind = ("bi-" if name.startswith("NaturalBi") else
                         "strong-" if name.startswith("NaturalStrong") else "")
                 imports, declaration = CASES["natural-" + kind + "induction"]
@@ -93,9 +113,13 @@ def main():
                 os.killpg(process.pid, signal.SIGKILL)
                 log, _ = process.communicate()
                 raise RuntimeError(name + " timed out\n" + log)
-            if name.endswith("WrongType") or name == "PositiveInductionOpaque":
-                expected = ("has a different type" if name.endswith("WrongType") else
-                            "must be transparent and monomorphic")
+            if name.startswith("MaxCase") or name.endswith("WrongType") or name == "PositiveInductionOpaque":
+                expected = ({"MaxCaseWrongType": "is not well typed",
+                             "MaxCaseWrongStatement": "has a different type",
+                             "MaxCaseSelf": "must differ from its source",
+                             "MaxCaseOpaque": "must be transparent and monomorphic"}.get(name) or
+                            ("has a different type" if name.endswith("WrongType") else
+                             "must be transparent and monomorphic"))
                 if expected not in log or "MetaLean: accepted." in log:
                     raise RuntimeError(name + " was not refused as expected\n" + log)
                 print(name + ": invalid replacement refused")

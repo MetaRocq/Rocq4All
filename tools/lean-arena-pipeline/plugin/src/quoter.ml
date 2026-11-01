@@ -153,10 +153,57 @@ let propositional_helper env sigma f args original =
       | _ -> None end
   | _ -> None
 
+(* A registered Prop-only proof may replace an applied Type-valued order-case
+   helper. Unlike reduction, this reconstructs a proof: check the candidate in
+   the kernel and compare its type with the original proposition. Never use it
+   for a Type-valued predicate or without the predicate argument. *)
+let propositional_case_proof env sigma f args original =
+  let key = "metarocq.quotation.positive_max_case" in
+  match Constr.kind f, Rocqlib.lib_ref_opt (key ^ ".source"),
+        Rocqlib.lib_ref_opt (key ^ ".target") with
+  | Constr.Const (c, _), Some (GlobRef.ConstRef source),
+    Some (GlobRef.ConstRef target)
+    when Array.length args >= 3 &&
+      KerName.equal (Constant.canonical c) (Constant.canonical source) ->
+      let predicate_type = (Typeops.infer env args.(2)).Environ.uj_type in
+      let is_prop = match Constr.kind (Reduction.whd_all env predicate_type) with
+        | Constr.Prod (na, domain, codomain) ->
+            let extended = Environ.push_rel
+              (Context.Rel.Declaration.LocalAssum (na, domain)) env in
+            begin match Constr.kind (Reduction.whd_all extended codomain) with
+            | Constr.Sort s -> Sorts.is_prop s | _ -> false end
+        | _ -> false in
+      if not is_prop then None else
+      let () = if KerName.equal (Constant.canonical source) (Constant.canonical target) then
+        CErrors.user_err (str "Proposition quotation replacement must differ from its source") in
+      let replacement = Environ.lookup_constant target env in
+      begin match replacement.const_universes, replacement.const_body with
+      | Monomorphic, Def _ ->
+          let expected = (Typeops.infer env original).Environ.uj_type in
+          begin match Constr.kind (Reduction.whd_all env
+              (Typeops.infer env expected).Environ.uj_type) with
+          | Constr.Sort s when Sorts.is_prop s ->
+              let result = Constr.mkApp (Constr.mkConst target, args) in
+              let actual = try (Typeops.infer env result).Environ.uj_type
+                with e when CErrors.noncritical e ->
+                  CErrors.user_err (str "Proposition quotation replacement is not well typed") in
+              if not (Reductionops.is_conv env sigma (EConstr.of_constr actual)
+                  (EConstr.of_constr expected)) then
+                CErrors.user_err (str "Proposition quotation replacement has a different type");
+              Some result
+          | _ -> None end
+      | _ -> CErrors.user_err
+          (str "Proposition quotation replacement must be transparent and monomorphic")
+      end
+  | _ -> None
+
 let normalize_eliminator_application env sigma f args original =
-  match reflexive_transport env sigma f args original with
+  match propositional_case_proof env sigma f args original with
   | Some _ as result -> result
-  | None -> propositional_helper env sigma f args original
+  | None ->
+      match reflexive_transport env sigma f args original with
+      | Some _ as result -> result
+      | None -> propositional_helper env sigma f args original
 
 (* An immediate proof let may become dead after elimination reduction. Avoid
    retaining its now-unused type/dependencies, but keep bindings used by the

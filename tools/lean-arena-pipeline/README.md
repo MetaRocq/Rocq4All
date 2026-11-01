@@ -197,12 +197,15 @@ The natural-induction replacements below also get past `N.bi_induction` and
 `N.strong_right_induction`. Specializing transparent applications at Prop
 arguments also removes the transport boundary in `RingMicromega.eval_Psatz_Sound`
 and the well-founded elimination boundary in `Z.strong_left_induction`.
-All three diagnostics next reject at
-`ZMicromega.max_var_nformulae_mono_aux`. Its `Pos.max_case_strong` wrapper builds
-an equality in `Type` between `P x` and `P y`, even when `P` returns `Prop`.
-Transparent reduction alone does not remove that carrier mismatch; a
-proposition-only max-case proof remains to be supplied. Universe validation
-remains enabled in every production executable.
+`ZMicromega.max_var_nformulae_mono_aux` then exposed another boundary:
+its `Pos.max_case_strong` wrapper builds an equality in `Type` between `P x`
+and `P y`, even when `P` returns `Prop`. The checked proof reconstruction below
+gets past it. Boxed subset/equality and list-order repairs remove the following
+dependency failures. The latest universe-bypassed runs stop at
+`PCUICCumulativitySpec.cumul_predicate` for typing and conversion, and at
+`PCUICGlobalMaps.on_constant_decl` for `wf`. Their proposition-valued side
+conditions still occur inside Type-valued products and need explicit boxing.
+Universe validation remains enabled in every production executable.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes
 so that the probe targets the derived package rather than unrelated SProp
@@ -325,6 +328,60 @@ and the universe footprint. The `closed_wf` and `closed_prop_choice` production
 fixtures pass normal checking. The broader `prop-transport` and
 `prop-wf-application` probes distinguish the independent universe/template
 boundary from these normalization tests.
+
+## Boxed subset and decidable-equality proofs
+
+`MRNoConfusion.NoConfusionPackage_sig` packs the subset proof field in
+`Box` before using Equations' Type-valued sigma. Its discrimination relation
+compares the packed values; unpacking recovers equality of the original
+subset values. Explicit endpoint transports prove both inverse laws.
+This replaces the generated relation that supplied `P : A -> Prop` directly
+to the sigma's Type-valued family parameter.
+
+`MRSquash.BoxedEquality` implements Hedberg's argument with boxed equalities
+between paths. It derives proof uniqueness from a decision procedure; it
+assumes neither proof irrelevance nor UIP. The byte no-confusion retraction,
+the universe-sort comparison, list-set Leibniz equality, and nonempty-set
+equality proofs use these boxed lemmas instead of
+Stdlib's unboxed `eq_rect_eq_dec`/`UIP_dec` proof dependencies. The old
+`uip_bool` helper is removed after replacing its sole caller. These proofs,
+the subset instance, and the max-case proof are closed under the global
+context.
+
+The `boxed-noconfusion-sig`, `boxed-equality-transport`, and
+`boxed-noconfusion-byte` probes pass with the diagnostic universe bypass.
+The subset probe also exercises `noconf` on a subset equality.
+The `boxed-level-set-equality` diagnostic accepts its 1,954-declaration
+closure. `MRCompare` also explicitly selects the boxed no-confusion layer
+and uses ordinary induction/inversion in its list-order proofs, avoiding
+both the original Equations list instance and Prop-valued families passed
+through Type-valued dependent-elimination interfaces. The focused
+`boxed-list-comparison` diagnostic accepts. Full normal
+self-checking remains subject to the separately documented universe/template
+limitations.
+
+## Propositional max-case proofs
+
+`MRMaxCase.v` proves `positive_max_case_strong` directly in Prop, using
+`Pos.max_spec` and propositional equality elimination. `MRArith` exports it
+and registers the source/target pair for quotation. No installed library is
+changed and the proof is closed under the global context.
+
+Both quoters recognize applications of `Pos.max_case_strong` after its
+predicate argument is supplied. Only a Prop-valued predicate selects the
+replacement. The candidate is checked by Rocq's kernel, its type must be
+convertible to the original proposition, and the replacement declaration
+must be transparent and monomorphic. This reconstructs a proof of the same
+statement; it does not assert that the two proof bodies are convertible.
+The local proof is emitted with its body and dependencies and checked normally.
+Type-valued predicates and applications missing the predicate are unchanged.
+
+Main-quoter tests cover full/partial proof applications, unchanged data uses,
+replacement-body inclusion, and export roundtrip. Arena tests refuse an
+ill-typed target, a well-typed proof of the wrong proposition, an opaque
+target, and a self-referential registration. The `positive-max-case` normal
+probe still rejects earlier at `le`, an independent universe/template boundary;
+the temporary universe-bypassed `max_var_nformulae_mono_aux` probe accepts.
 
 ## Sort specialization
 

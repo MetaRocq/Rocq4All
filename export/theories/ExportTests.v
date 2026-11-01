@@ -22,7 +22,7 @@
     out of order or twice, no [retro], a Lean declaration, unresolved
     references).  This file adds the quoted environments and mutations of
     their printed files. *)
-From MetaRocq.Utils Require Import utils bytestring MRNatural.
+From MetaRocq.Utils Require Import utils bytestring MRMaxCase.
 From MetaRocq.Template Require Import Loader Ast.
 From MetaRocq.Export Require Import ExportJsonEnv.
 From MetaRocq.Export Require RecursiveAliasExamples ReflexiveTransportExamples.
@@ -339,6 +339,51 @@ Example unfolded_helper_levels_are_declared :
         (fst quoted_helper_levels).(Ast.Env.universes).1) u
   | _ => false
   end = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Module MaxCaseFixture.
+Definition proof (n m : positive) (P : positive -> Prop)
+  (left : (m <= n)%positive -> P n) (right : (n <= m)%positive -> P m) :=
+  Pos.max_case_strong n m P left right.
+End MaxCaseFixture.
+MetaRocq Quote Recursively Definition quoted_max_case := MaxCaseFixture.proof.
+MetaRocq Quote Definition quoted_max_case_target := positive_max_case_strong.
+MetaRocq Quote Definition quoted_max_case_application :=
+  (fun n m (P : positive -> Prop) left right => Pos.max_case_strong n m P left right).
+MetaRocq Quote Definition quoted_max_case_partial :=
+  (fun n m (P : positive -> Prop) => Pos.max_case_strong n m P).
+Example max_case_proof_applications_reconstructed :
+  quoted_application_head quoted_max_case_application = quoted_max_case_target /\
+  quoted_application_head quoted_max_case_partial = quoted_max_case_target.
+Proof. split; reflexivity. Qed.
+MetaRocq Quote Definition quoted_max_case_source := Pos.max_case_strong.
+MetaRocq Quote Definition quoted_max_case_data :=
+  (fun n m (P : positive -> Type) left right => Pos.max_case_strong n m P left right).
+MetaRocq Quote Definition quoted_max_case_unspecialized :=
+  (fun n m => Pos.max_case_strong n m).
+Example max_case_data_and_unspecialized_preserved :
+  quoted_application_head quoted_max_case_data = quoted_max_case_source /\
+  quoted_application_head quoted_max_case_unspecialized = quoted_max_case_source.
+Proof. split; reflexivity. Qed.
+MetaRocq Quote Definition quoted_max_case_overapplied :=
+  (fun n m => Pos.max_case_strong n m (fun _ => forall _ : unit, True)
+    (fun _ _ => I) (fun _ _ => I) tt).
+Example max_case_extra_arguments_preserved :
+  quoted_application_head quoted_max_case_overapplied = quoted_max_case_target /\
+  (match quoted_body quoted_max_case_overapplied with
+   | tApp _ args => List.length args | _ => 0 end) = 6.
+Proof. split; reflexivity. Qed.
+Example max_case_replacement_has_body :
+  (match quoted_max_case_target with
+   | tConst kn _ =>
+     match find (fun kd => Kername.eqb (fst kd) kn)
+       (fst quoted_max_case).(Ast.Env.declarations) with
+     | Some (_, Ast.Env.ConstantDecl cb) =>
+       match cb.(Ast.Env.cst_body) with Some _ => true | None => false end
+     | _ => false end
+   | _ => false end) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example max_case_roundtrip : env_roundtrip (fst quoted_max_case) = true.
 Proof. vm_compute. reflexivity. Qed.
 
 Set Definitional UIP.
