@@ -959,13 +959,13 @@ Definition def_comparison_types {Γ Δ d d'}
     ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
       × cumulSpec0 typing Σ (Γ ,,, Δ) Conv d.(dbody) d'.(dbody)
           (lift0 #|Δ| d.(dtype))
-      × d.(rarg) = d'.(rarg)
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort) ∥.
+      × Box (d.(rarg) = d'.(rarg))
+      × Box (eq_binder_annot d.(dname) d'.(dname))
+      × Box (compare_sort Σ Conv d.(dsort) d'.(dsort)) ∥.
 Proof.
   destruct e as [[rarg [annots sorts]]].
   destruct types as [ct]. destruct bodies as [cb]. apply sq.
-  exact (ct, (cb, (rarg, (annots, sorts)))).
+  exact (ct, (cb, (box rarg, (box annots, box sorts)))).
 Qed.
 
 (** The right definition's declared type, read at the LEFT definition's sort,
