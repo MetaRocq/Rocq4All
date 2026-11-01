@@ -239,8 +239,15 @@ accepted 2,309 declarations under the diagnostic universe bypass. The combined
 22-definition probe then accepted all 2,884 declarations: approximately 13.5
 seconds for quotation and 254.2 seconds for checking. These runs do not validate
 universe consistency or comparison; normal-universe acceptance remains open.
-The combined probe with a freshly built normal checker reached its 600-second
-limit without a verdict. This is a timeout, not rejection or acceptance.
+Before prepared-state sharing and batched constraint enforcement, a fresh normal
+combined probe reached its 600-second limit without a verdict. With both
+optimizations and universe checks enabled, `--no-bisect` now reports rejection:
+2,884 declarations, 13.6 seconds quotation and 18.6 seconds checking in a local
+run. A separate temporary first-refusal trace identifies
+`MetaRocq.Common.Universes.LevelSet.Raw.elt`, the existing universe/conversion
+compatibility boundary. This is not full self-checking acceptance. Bisection can
+still exceed its limit because each prefix repeats validation; the initial
+verdict should be measured separately.
 `isWfArity` now boxes its arity-equality witness as well. Use `--no-bisect` for expensive probes when only
 the initial verdict is needed; a bisection timeout must not obscure an earlier
 reported rejection.

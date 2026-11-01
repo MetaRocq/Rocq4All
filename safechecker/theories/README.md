@@ -6,6 +6,20 @@ There is no budget parameter or retry loop over bounded evaluators.
 
 ## Persistent algebraic universe checking
 
+Constraint extensions translate the complete new constraint set to clauses and
+invoke the existing algebraic solver once. This replaces the previous fold that
+solved each growing prefix separately. Empty extensions return the current model.
+The success and refusal specifications are proved: levels are preserved,
+constraints become the union of old and new constraints, and refusal implies
+undeclared levels or inconsistency. The original fold is retained as an executable
+regression reference.
+
+In a local consistency replay of the captured self-check context, the first
+4,000 constraints took 48.73 CPU seconds with the original fold and 0.35 seconds
+with the proved batch operation; all 8,195 constraints took 0.80 seconds in one
+batch. Both methods returned consistent on the compared prefixes. These measure
+model construction on that context, not complete self-checking time.
+
 `Common.UniverseState` separates preparing a certified solver model from querying
 or extending it. A state contains its level/constraint context and either a model
 or an inconsistency marker. Incremental extensions declare only fresh levels and
@@ -51,8 +65,12 @@ including constraints involving maxima; no atomic-graph approximation is used.
 
 After `make common`, run `python3 tools/test-universe-state.py`; add `--benchmark`
 to compare against the previous rebuild-per-query implementation. The tests cover
-17 state regressions and 343 differential operand/context combinations, checking
-both booleans and decision procedures. Three additional Rocq examples check that
+25 state/enforcement regressions and 441 differential operand/context combinations,
+checking booleans and decision procedures against the original constraint fold.
+They include algebraic equality, inconsistent algebraic cycles, undeclared levels,
+and contradictory equality/inequality constraints. Add
+`--batch-benchmark --size 256 --iterations 1` to time original folding against
+batch solving with native extraction, including level declaration in both timings. Three additional Rocq examples check that
 the decision wrappers compute inside the kernel/VM, and four declaration tests
 check sibling isolation, inconsistent unions, undeclared levels and level clashes.
 Preparation is eager, so repeated-query workloads are the intended optimization.
