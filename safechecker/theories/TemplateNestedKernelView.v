@@ -44,7 +44,7 @@ Lemma nested_kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn 
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
   unfold nested_inductive. cbv zeta.
-  unfold direct_arities_worker, direct_prepared_arities_worker. intros h.
+  unfold direct_arities_worker, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].

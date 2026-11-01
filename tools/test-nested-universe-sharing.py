@@ -26,6 +26,11 @@ def old_file(name):
 old_env = old_file('TemplateDirectEnvCheck')
 algorithm = old_env[old_env.index('Section Algorithm.'):old_env.index('End Algorithm.') + len('End Algorithm.')]
 global_env = old_env[old_env.index('Definition direct_global_environment '):old_env.index('Theorem direct_global_environment_correct')]
+# Freeze the old arity entry points too: otherwise this baseline would silently
+# inherit optimizations made to the imported current arity worker.
+old_arity = old_file('TemplateDirectArityCheck')
+arity = old_arity[old_arity.index('Section Algorithm.'):old_arity.index('End Algorithm.') + len('End Algorithm.')]
+arity_workers = old_arity[old_arity.index('Definition direct_prepared_arities_worker '):old_arity.index('Definition direct_arities_domain ')]
 old_nested = old_file('TemplateNestedInductiveCheck')
 nested = old_nested[old_nested.index('Definition nested_inductive (sprop'):]
 source = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
@@ -37,9 +42,9 @@ From MetaRocq.SafeChecker Require Import TemplateNestedInductiveCheck TemplateNe
  TemplateDirectInductiveCheck TemplateDirectArityCheck TemplateDirectDeclarationCheck
  TemplateStagedEnvironment TemplateConversion TemplateEnvUniverses TemplateGuardSpecification.
 From Partial Require Import Util Partial.
-''' + old_env[:old_env.index('Definition direct_ext_levels')] + old_nested[:old_nested.index('Definition nested_finish_constructor_checks')] + '''
+''' + old_env[:old_env.index('Definition direct_ext_levels')] + old_nested[:old_nested.index('Definition nested_finish_constructor_checks')] + old_arity[:old_arity.index('Definition direct_context_assumptions')] + '''
 Module Baseline.
-''' + algorithm + '\n' + global_env + '\n' + nested + '''
+''' + algorithm + '\n' + global_env + '\n' + arity + '\n' + arity_workers + '\n' + nested + '''
 End Baseline.
 Definition baseline_run sprop raw :=
  let guard := @template_recursive_guard inductive_test_template_guard in

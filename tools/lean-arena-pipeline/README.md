@@ -242,8 +242,10 @@ universe consistency or comparison; normal-universe acceptance remains open.
 Before prepared-state sharing and batched constraint enforcement, a fresh normal
 combined probe reached its 600-second limit without a verdict. With both
 optimizations and universe checks enabled, `--no-bisect` now reports rejection:
-2,884 declarations, 13.6 seconds quotation and 18.6 seconds checking in a local
-run. A separate temporary first-refusal trace identifies
+2,884 declarations, 13.6 seconds quotation and 12.0 seconds checking in a local
+run after removing duplicate arity-universe preparation. The profiled preparation
+count falls from 17 to 9, with cumulative preparation CPU time falling from
+18.20s to 10.25s. A separate temporary first-refusal trace identifies
 `MetaRocq.Common.Universes.LevelSet.Raw.elt`, the existing universe/conversion
 compatibility boundary. This is not full self-checking acceptance. Bisection can
 still exceed its limit because each prefix repeats validation; the initial

@@ -202,8 +202,8 @@ Proof.
   pose proof(template_translated_block_length kn md raw erased)as bodycount.
   unfold nested_inductive,direct_raw_ext,direct_prefix in execution.
   cbv zeta in execution.
- cbn in execution. rw rawown in execution.
-  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw rawown in execution.
+ cbn in execution.
+  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw direct_arities_with_prepared_universes in execution. rw rawown in execution.
   rw (TemplateConversionFoundations.TemplateConversionEnvironment.template_quot_names_translated _ _ translated) in execution.
   pose proof(nested_direct_bind_known_some _ _ (trans_mutual_signature md) result arity execution)as rest.
   unfold direct_bind in rest. apply nested_partial_bind_inv in rest as[bodies[checked returned]].
