@@ -157,7 +157,7 @@ Proof.
    destruct (case_scrutinee_sorting (sq wfΣ) declared left) as [sorted].
    apply sq. apply cumul_PI; [exact typedL|exact typedR|].
    exists (subst_instance_sort p.(puinst) id.(ind_sort)). split; [exact sorted|].
-   destruct (subst_instance_sort p.(puinst) id.(ind_sort)); reflexivity || discriminate flagL.
+   constructor. destruct (subst_instance_sort p.(puinst) id.(ind_sort)); reflexivity || discriminate flagL.
 Qed.
 End Irrelevance.
 
