@@ -25,6 +25,37 @@ PCUIC_DEFINITIONS = (
 )
 
 CASES = {
+    "boxed-noconfusion-sig": (
+        "From Equations Require Import Equations.\n"
+        "From MetaRocq.Utils Require Import MRNoConfusion.",
+        "Definition package := @MRNoConfusion.NoConfusionPackage_sig.\n"
+        "Lemma first_equal {A} {P : A -> Prop} x (p : P x) y (q : P y)\n"
+        "  (h : exist P x p = exist P y q) : x = y.\n"
+        "Proof. noconf h. reflexivity. Qed."),
+    "boxed-list-comparison": (
+        "From Stdlib Require Import Structures.OrdersEx.\n"
+        "From MetaRocq.Utils Require Import MRCompare.",
+        "Module Ordered := ListOrderedType Nat_as_OT.\n"
+        "Definition subject := Ordered.compare_spec.\n"
+        "Definition order := Ordered.lt_strorder."),
+    "boxed-level-set-equality": (
+        "From MetaRocq.Common Require Import Universes.",
+        "Definition subject := @LevelExprSet.eq_leibniz.\n"
+        "Definition nonempty := @Universe.NES.eq_exprsets."),
+    "boxed-equality-transport": (
+        "From MetaRocq.Utils Require Import MRSquash.",
+        "Definition subject := @BoxedEquality.boxed_eq_rect_eq_dec."),
+    "max-variable-monotonicity": (
+        "From Stdlib Require Import micromega.ZMicromega.\n"
+        "From MetaRocq.Utils Require Import MRMaxCase.",
+        "Definition subject := @ZMicromega.max_var_nformulae_mono_aux."),
+    "positive-max-case": (
+        "From Stdlib Require Import PArith.BinPos.\n"
+        "From MetaRocq.Utils Require Import MRMaxCase.",
+        "Definition local_case := positive_max_case_strong.\n"
+        "Definition subject (n m : positive) (P : positive -> Prop)\n"
+        "  (left : (m <= n)%positive -> P n) (right : (n <= m)%positive -> P m) :=\n"
+        "  Pos.max_case_strong n m P left right."),
     "natural-induction": (
         "From Stdlib Require Import NArith.BinNat.\n"
         "From MetaRocq.Utils Require Import MRNatural.",
