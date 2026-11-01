@@ -2245,7 +2245,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
 
     Definition on_constant_decl Σ kn d :=
       P Σ [] (TermoptTypRel d.(cst_body) d.(cst_type) d.(cst_relevance))
-      × on_quot_decl Σ kn d.
+      × Box (on_quot_decl Σ kn d).
 
     Definition on_global_decl Σ kn decl :=
       match decl with
@@ -2671,7 +2671,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
   Proof.
     intros XP XPar Xu Xc Xpos Xretro Xlookup Xv.
     destruct d; simpl.
-    - destruct Xv as [Xv Xq]. split; [apply XP => //|].
+    - destruct Xv as [Xv [Xq]]. split; [apply XP => //|]. constructor.
       move: Xq. rw /on_quot_decl. destruct c.(cst_quot) as [k|] => //.
       intros [hb [hu [hs hn]]]. split; [exact hb|]. split; [exact hu|].
       split; [eapply quot_schema_extends; eassumption|].

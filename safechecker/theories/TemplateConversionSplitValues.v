@@ -252,7 +252,7 @@ Lemma template_split_case_instances_of_agreement {cf : checker_flags} {gc : Guar
  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst).
 Proof.
  destruct agreement as [agreement]. depelim agreement.
- match goal with pred : cumul_predicate _ _ _ _ _ _ _ |- _ => exact pred.2.1 end.
+ match goal with pred : cumul_predicate _ _ _ _ _ _ _ |- _ => exact (unbox pred.2.1) end.
 Qed.
 
 Section CaseAgreement.

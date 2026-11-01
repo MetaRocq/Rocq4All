@@ -795,13 +795,13 @@ Proof using All.
     + exact (csc_su isdecl Hside' cu).
     + exact (cbt_su isdecl wfp2 Hbrty' cu).
     + (* cumul_predicate *)
-      destruct hp as [hpars3 [huniv [hpctxeq hpret]]].
+      destruct hp as [hpars3 [[huniv] [hpctxeq hpret]]].
       refine (_, (_, (hpctxeq, _))).
       * cbn. rw -!map_app.
         pose proof (cpars := cumul_ctx_inst_su hpars3 cu).
         rw -rev_subst_instance subst_instance_ind_telescope in cpars.
         exact cpars.
-      * apply precompose_subst_instance.
+      * constructor. apply precompose_subst_instance.
         eapply cmp_universe_instance_impl; [|exact huniv].
         apply eq_universe_subst_instance.
         now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).

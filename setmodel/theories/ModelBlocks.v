@@ -600,7 +600,7 @@ Proof.
   pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
   apply (env_model_cons univs retro kn d rest _ wfr eq_refl hfresh IH).
   destruct d as [cb|mdecl]; cbn.
-  - unfold on_constant_decl in hon. destruct hon as [hon hquot]. destruct hon as [hbody' [s [hty _]]].
+  - unfold on_constant_decl in hon. destruct hon as [hon [hquot]]. destruct hon as [hbody' [s [hty _]]].
     cbn in hbody', hty.
     destruct (sound_in _ (cst_universes cb) _ IH wfr eq_refl) as [snd _].
     destruct (snd [] _ _ hty) as [hwty [_ hhd]].

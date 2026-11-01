@@ -73,7 +73,7 @@ Proof.
   exists pre, decls'. split; [reflexivity|]. cbn.
   split; [exact (only_supported_suffix _ _ _ _ _ hov)|]. split; [exact hna'|].
   split; [constructor; split; [split; [exact hu|exact hrest]|exact hud]|].
-  unfold on_constant_decl in hon. destruct hon as [[hbody' [s [hty _]]] hq]. cbn in hbody', hty.
+  unfold on_constant_decl in hon. destruct hon as [[hbody' [s [hty _]]] [hq]]. cbn in hbody', hty.
   destruct (cst_body cb) as [b|] eqn:hb; cbn in hbody'.
   - left. exists b. split; [reflexivity|]. constructor. exact hbody'.
   - right. unfold on_quot_decl in hq. destruct (cst_quot cb) as [k|] eqn:hk.

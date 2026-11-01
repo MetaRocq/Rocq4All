@@ -909,10 +909,10 @@ Section ConjImplHelpers.
     (forall Δ t u A, @cumulSpec0 cf gc typing Σ Δ Conv t u A -> Pcumul Δ Conv t u A -> Q Δ t u A) ->
     cumul_predicate Q cu' Γ p p' ptel ps.
   Proof using Σ Pcumul gc.
-    intros [Hpars [Huniv [Hctx [Hret HPret]]]] hu h.
+    intros [Hpars [[Huniv] [Hctx [Hret HPret]]]] hu h.
     refine (_ , (_ , (Hctx , h _ _ _ _ Hret HPret))).
     - exact (cumul_ctx_inst_conj_impl Hpars h).
-    - eapply cmp_universe_instance_impl'; [exact hu|exact Huniv].
+    - constructor. eapply cmp_universe_instance_impl'; [exact hu|exact Huniv].
   Qed.
 
   Lemma cumul_branches_conj_impl {Γ p brs brs' typs}

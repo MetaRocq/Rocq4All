@@ -907,7 +907,7 @@ Proof.
   intros d hk hkind.
   unshelve eapply declared_constant_to_gen in d; tea.
   destruct (lookup_on_global_env wfΣ d) as [Σ' [wfΣ' [ext [_ hq]]]].
-  unfold on_quot_decl in hq. rw hk in hq. destruct hq as [_ [_ [hs hn]]].
+  destruct hq as [hq]. unfold on_quot_decl in hq. rw hk in hq. destruct hq as [_ [_ [hs hn]]].
   unfold quot_schema in hs.
   assert (look : forall q dq, lookup_env Σ' q = Some (ConstantDecl dq) -> declared_constant Σ q dq).
   { intros q dq lq. apply declared_constant_from_gen.
