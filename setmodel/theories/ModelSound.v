@@ -2643,7 +2643,7 @@ Section Sound.
       rw -e1 -e2. exact (fequal (firstn _) (hpe v γ hv hγ)). }
     destruct (hc v γ hv hγ) as [hcm hce].
     refine (trans _ (case_val_cong v γ ci p p' brs' pv _ cv _
-                       (inst_agree_cmp v _ _ hv hu) hpv hce)).
+                       (inst_agree_cmp v _ _ hv (unbox hu)) hpv hce)).
     cbn [interp] in hcm. rw map_app in hcm.
     pose proof (fstS (sndS (hind_sub _ _ _ _ v _ cv hd (allowed_informative _ _ allowed_elim) hcm))) as hcm'.
     apply ind_sem_elim in hcm'; [|unfold pv; rw length_map; exact hpp].

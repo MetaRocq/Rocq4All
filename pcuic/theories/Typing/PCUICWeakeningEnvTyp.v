@@ -504,10 +504,10 @@ Section Helpers.
     cumul_predicate (fun Γ t u A => @cumulSpec0 cf gc typing Σx Γ Conv t u A)
       (compare_universe Σx Conv) Γ p p' ptel ps.
   Proof using cf gc Σ0 φ Σ' ext.
-    intros [Hpars [Huniv [Hctx [_ Hret]]]].
+    intros [Hpars [[Huniv] [Hctx [_ Hret]]]].
     refine (_ , (_ , (Hctx , _))).
     - now apply cumul_ctx_inst_wk.
-    - eapply cmp_universe_instance_impl; tea.
+    - constructor. eapply cmp_universe_instance_impl; tea.
       now eapply subrel_lookup_agree_cmp_universe.
     - now apply Hret.
   Qed.

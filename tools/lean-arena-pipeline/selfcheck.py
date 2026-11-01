@@ -109,6 +109,13 @@ CASES = {
     "pcuic-avl-join": ("From MetaRocq.Common Require Import Universes.",
                        "Definition subject := @LevelSet.Raw.join."),
     "pcuic-isarity": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.isArity."),
+    "boxed-cumul-predicate": (
+        "From MetaRocq.PCUIC Require Import PCUICCumulativitySpec.",
+        "Definition subject := @cumul_predicate.\n"
+        "Definition dependent := @cumul_predicate_dep."),
+    "boxed-constant-declaration": (
+        "From MetaRocq.PCUIC Require Import PCUICAst.",
+        "Definition subject := @PCUICGlobalMaps.on_constant_decl."),
     "pcuic-typing": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.typing."),
     "pcuic-conversion": (PCUIC_IMPORT, "Definition subject := @cumulSpec0."),
     "pcuic-wf": (PCUIC_IMPORT, "Definition subject := @PCUICTyping.wf."),

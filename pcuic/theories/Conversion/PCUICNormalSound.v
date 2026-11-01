@@ -4075,7 +4075,7 @@ Proof.
   destruct hside' as [eqnpars' wfpred' cu' wfpctx' convpctx' allowelim'
                       elimrel' indinst' notcofin' noprojs' eqindices' eqsort'].
   rw (case_predicate_context_eq convpctx) in hret.
-  refine (cumul_ctx_inst_impl hargs (fun _ _ _ h => h.1), (hu, (_, hret))).
+  refine (cumul_ctx_inst_impl hargs (fun _ _ _ h => h.1), (box hu, (_, hret))).
   etransitivity; [exact convpctx|]. symmetry. exact convpctx'.
 Qed.
 

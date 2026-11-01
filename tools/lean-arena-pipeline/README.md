@@ -201,10 +201,14 @@ and the well-founded elimination boundary in `Z.strong_left_induction`.
 its `Pos.max_case_strong` wrapper builds an equality in `Type` between `P x`
 and `P y`, even when `P` returns `Prop`. The checked proof reconstruction below
 gets past it. Boxed subset/equality and list-order repairs remove the following
-dependency failures. The latest universe-bypassed runs stop at
-`PCUICCumulativitySpec.cumul_predicate` for typing and conversion, and at
-`PCUICGlobalMaps.on_constant_decl` for `wf`. Their proposition-valued side
-conditions still occur inside Type-valued products and need explicit boxing.
+dependency failures. Those runs next exposed proposition-valued fields in
+`PCUICCumulativitySpec.cumul_predicate` and
+`PCUICGlobalMaps.on_constant_decl`. The universe-instance comparison and
+quotient-declaration conditions now use `Box`, as does the dependent
+universe-instance comparison. The `boxed-cumul-predicate` and
+`boxed-constant-declaration` probes exercise these definitions; both pass
+the separate universe-bypassed diagnostic. This verifies removal of these
+particular rejection points, not full self-checking with universes enabled.
 Universe validation remains enabled in every production executable.
 These results do not establish full self-checking.
 The indexed fixture disables automatically generated elimination schemes

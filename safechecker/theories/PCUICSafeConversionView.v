@@ -10562,7 +10562,7 @@ Proof.
   - now apply normal_instance_eqb_spec.
   - apply andb_true_iff. split.
     + apply normal_instance_eqb_spec.
-      match goal with h : cumul_predicate _ _ _ _ _ _ _ |- _ => exact h.2.1 end.
+      match goal with h : cumul_predicate _ _ _ _ _ _ _ |- _ => exact (unbox h.2.1) end.
     + now apply normal_sort_eqb_spec.
   - apply andb_true_iff. split; [now apply normal_instance_eqb_spec|now apply normal_sort_eqb_spec].
   - rewrite eqb_refl. cbn. eapply recursive_frames_conversion; eassumption.
