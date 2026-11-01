@@ -326,7 +326,7 @@ Lemma kernel_arities_inv kn univs raw signature :
   signature = kernel_signature_view declarations valid_instance raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold direct_arities. intros h.
+  unfold direct_arities, direct_arities_with_universe_check. intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct (Nat.eqb _ _); [|kernel_none].
@@ -343,7 +343,7 @@ Lemma kernel_inductive_inv sprop guard (env : Ast.Env.global_env_ext) kn raw che
   checked = kernel_inductive_view env.1.(Ast.Env.universes) env.1.(Ast.Env.declarations) kn raw /\
   kernel_decl_ok (Ast.Env.InductiveDecl raw).
 Proof.
-  unfold direct_inductive, direct_prepared_arities_worker. intros h.
+  unfold direct_inductive, direct_prepared_arities_worker. rw direct_arities_with_prepared_universes. intros h.
   apply kernel_direct_bind_inv in h as [signature [hsignature h]].
   apply kernel_arities_inv in hsignature as [-> hok].
   apply kernel_direct_bind_inv in h as [bodies [hbodies h]].
