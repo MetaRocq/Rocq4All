@@ -58,10 +58,13 @@ Proof.
  destruct(injectivity Σ wfΣ) as [hInj],(normalization Σ wfΣ) as [hNorm],(comparison Σ wfΣ) as [hComparison].
  pose proof(prefix:=staged_translation_completed _ _ translated).
  destruct(guarded Σ _ wfΣ prefix) as [guardPrefix].
- unfold nested_inductive,direct_raw_ext,direct_prefix in execution. cbn in execution. rw own in execution.
+ unfold nested_inductive,direct_raw_ext,direct_prefix in execution.
+  cbv zeta in execution.
+ cbn in execution. rw own in execution.
  unfold direct_arities_worker, direct_prepared_arities_worker in execution. rw own in execution.
  apply nested_direct_bind_some_inv in execution as [signature [arities rest]].
  apply nested_direct_bind_some_inv in rest as [bodies [checkedBodies returned]].
+ rw nested_prepared_inductive_bodies_prepare in checkedBodies.
  destruct returned as [domain finished]. specialize(finished domain). cbn in finished. injection finished as <-.
  assert(rawFresh:direct_freshb kn decls=true).
  { unfold direct_arities in arities. destruct(direct_freshb kn decls); [reflexivity|].

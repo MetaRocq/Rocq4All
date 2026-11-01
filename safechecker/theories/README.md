@@ -23,12 +23,27 @@ constraints cannot escape into sibling declarations. This is persistent model
 reuse; query-result memoization is not implemented.
 
 `UniversesDec.prepared_universes` bundles the model and its correctness proof.
-A constant's conversion and instance checks share one bundle. An inductive block
-passes one bundle through arity checking, all constructor lists and mutual bodies,
-and the final constructor-sort bounds. Standalone staged-constructor and arity
+A constant's conversion and instance checks share one bundle. Monomorphic
+constants also share the ambient bundle captured by the environment walk; each
+polymorphic constant prepares its own full constraint context. Both the direct
+and nested inductive workers pass one bundle through arity checking, all
+constructor lists and mutual bodies, and the final constructor-sort bounds. Standalone staged-constructor and arity
 entry points prepare the same bundle once. Declaration-universe admissibility
-continues to use its independently extended global state; it does not leak local
-constraints between declarations.
+borrows the ambient prepared bundle through
+`on_prepared_udecl_dec`; local extensions remain independent, so constraints do
+not leak between declarations.
+
+Run `python3 tools/test-nested-universe-sharing.py` after building to compare
+the nested environment regressions, monomorphic constants, and incompatible
+polymorphic siblings against the pre-sharing algorithm. It
+checks identical results and counts `prepare_universe_state` calls in temporary
+extracted code, with universe validation and comparison enabled. The standalone nested
+body API is retained, with a proved equality to the shared-body worker.
+The current fixtures reduce preparations from 5 to 1 for four monomorphic
+constants, 13 to 7 for mutual nesting, and 6 to 3 for mixed monomorphic and
+polymorphic declarations. Opposing local constraints in separate siblings remain
+accepted; combining them in one declaration remains rejected. These are model
+preparation counts, rather than full-library checking timings.
 
 All operations retain their existing specifications. The new state and decision
 proofs are closed under the global context. The general algebraic solver is retained,

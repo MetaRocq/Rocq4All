@@ -37,7 +37,7 @@ Lemma direct_kernel_declaration_correct ds decls
         retroknowledge_wellformed_env (mk_global_env univs ((kn, d) :: ds) retro) ∥
     end.
 Proof.
-  unfold direct_global_declaration.
+  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs).
   destruct (direct_freshb kn decls) eqn:fresh.
   2: { exists None. split; [apply hasdef_ret|exact I]. }
   apply (direct_freshb_spec _ _ _ translated) in fresh.
