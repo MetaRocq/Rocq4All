@@ -269,6 +269,7 @@ theories/TemplateNestedPositivityFieldReadback.v
 theories/TemplateNestedPositivityOpeningReflection.v
 theories/TemplateNestedPositivityProperties.v
 theories/TemplateNestedPositivityTests.v
+theories/TemplateNestedNonuniformCounterexample.v
 theories/TemplateNestedPositivityNativeData.v
 theories/TemplateNestedPositivityNativeTraces.v
 theories/TemplateNestedPositivityNativeTests.v
@@ -371,6 +372,9 @@ theories/TemplateNestedPositivityCandidateReflection.v
 theories/TemplateNestedPositivityCandidateTests.v
 theories/TemplateNestedPositivityCandidateSearch.v
 theories/TemplateNestedPositivityExhaustive.v
+theories/TemplateNestedGenericPositivity.v
+theories/TemplateNestedGenericPositivitySoundness.v
+theories/TemplateNestedGenericPositivityTests.v
 theories/TemplateNestedPositivityTypedExhaustive.v
 theories/TemplateNestedPositivityTypedOrdinary.v
 theories/TemplateNestedPositivityTypedRawSoundness.v
