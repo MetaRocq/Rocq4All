@@ -161,10 +161,62 @@ Proof.
 
 Defined.
 
+(** An inductive block already prepares its complete declaration constraints.
+    Reuse that model when checking admissibility, without extending an ambient
+    model a second time. The specification requires the complete constraint set. *)
+Definition on_full_prepared_udeclb (univs : ContextSet.t) udecl prepared : bool :=
+  if levelset_For_all_dec
+    (fun l => negb (LevelSet.mem l (global_levels univs)))
+    (fun l => not_in_levelset_spec l (global_levels univs))
+    (levels_of_udecl udecl) then
+    if ucset_For_all_dec
+      (is_declared_univ_cstr_levels
+        (LevelSet.union (levels_of_udecl udecl) (global_levels univs)))
+      (declared_univ_cstr_levels_spec' _) (constraints_of_udecl udecl) then
+      universe_state_consistentb (prepared_state prepared)
+    else false
+  else false.
+
+Lemma on_full_prepared_udeclb_spec univs udecl prepared
+    (same : UnivConstraintSet.Equal (prepared_constraints prepared)
+      (UnivConstraintSet.union (constraints_of_udecl udecl) (ContextSet.constraints univs))) :
+  on_full_prepared_udeclb univs udecl prepared = true <-> on_udecl univs udecl.
+Proof.
+  assert (sat_equiv : consistent (prepared_constraints prepared) <->
+      consistent (UnivConstraintSet.union (constraints_of_udecl udecl) (ContextSet.constraints univs))).
+  { split; intros [v hv]; exists v; intros c hc; apply hv.
+    - exact (proj2 (same c) hc).
+    - exact (proj1 (same c) hc). }
+  pose proof (universe_state_consistentb_spec (prepared_state prepared)
+    (prepared_state_correct prepared)) as spec.
+  unfold on_full_prepared_udeclb, on_udecl.
+  destruct levelset_For_all_dec as [fresh|bad].
+  - destruct ucset_For_all_dec as [declared|bad].
+    + split.
+      * intro checked. split; [exact fresh|]. split; [exact declared|].
+        apply sat_equiv. now apply spec.
+      * intros [_ [_ sat]]. apply spec. now apply sat_equiv.
+    + split; [discriminate|intros [_ [declared _]]; contradiction].
+  - split; [discriminate|intros [fresh _]; contradiction].
+Qed.
+
 (** Standalone entry point; environment checking lends its shared model. *)
 Definition on_udecl_dec (univs : ContextSet.t) :=
  on_prepared_udecl_dec univs (prepare_ambient_universes univs)
    (prepare_ambient_universes_constraints univs).
+
+Lemma on_full_prepared_udeclb_prepare univs udecl :
+  on_full_prepared_udeclb univs udecl
+    (prepare_universes (UnivConstraintSet.union (constraints_of_udecl udecl)
+      (ContextSet.constraints univs))) = is_left (on_udecl_dec univs udecl).
+Proof.
+  pose proof (on_full_prepared_udeclb_spec univs udecl
+    (prepare_universes (UnivConstraintSet.union (constraints_of_udecl udecl)
+      (ContextSet.constraints univs))) (fun _ => iff_refl _)) as spec.
+  destruct on_full_prepared_udeclb eqn:checked; destruct on_udecl_dec as [valid|invalid]; cbn; try reflexivity.
+  - exfalso. apply invalid. now apply spec.
+  - exfalso. apply spec in valid. congruence.
+Qed.
 
 (** ** The sorts of an inductive's constructors
 
