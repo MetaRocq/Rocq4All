@@ -205,7 +205,7 @@ Definition cumul_predicate (cumul : context -> term -> term -> term -> Type) cum
      [cumul_spine_inst]. *)
   cumul_ctx_inst cumul Γ (p.(pparams) ++ p.(pindices))
     (p'.(pparams) ++ p'.(pindices)) ptel ×
-  cmp_universe_instance cumul_universe p.(puinst) p'.(puinst) ×
+  Box (cmp_universe_instance cumul_universe p.(puinst) p'.(puinst)) ×
   eq_context_upto_names p.(pcontext) p'.(pcontext) ×
   cumul (Γ ,,, inst_case_predicate_context p) p.(preturn) p'.(preturn) (tSort ps).
 
@@ -218,7 +218,7 @@ Definition cumul_predicate_dep
   (cumul_universe' : forall x y, cumul_universe x y -> Prop)
   : Type :=
   cumul_ctx_inst_dep cumul' _ _ _ H.1
-  × (cmp_universe_instance_dep cumul_universe cumul_universe' H.2.1
+  × (Box (cmp_universe_instance_dep cumul_universe cumul_universe' (unbox H.2.1))
      × (cumul' _ _ _ _ H.2.2.2)).
 (* Projections rather than [let '(...) := H in ...] so that the definition
    still computes on a non-constructor [H]. *)
@@ -3191,7 +3191,7 @@ Section CumulSpec0Rect.
                               r cc (aux _ _ _ _ _ r) (aux' _ _ _ cc)). }
                    { exact (cumul_ctx_inst_dep_def _ na sd b ty inst inst' _ cc
                               (aux' _ _ _ cc)). } }
-                 { apply Forall2_dep_from_nth_error. intros. exact I. } }
+                 { constructor. apply Forall2_dep_from_nth_error. intros. exact I. } }
                { (* cumul_branches_dep *)
                  clear -Hbrs aux.
                  unfold cumul_branches_dep, cumul_branches in *.

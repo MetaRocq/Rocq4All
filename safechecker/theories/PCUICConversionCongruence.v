@@ -2295,7 +2295,7 @@ Proof.
     (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
     (compare_universe Σ Conv) Γ p p'
     (List.rev (ind_telescope md id p.(puinst))) p.(psort)).
-  { refine (cumul_ctx_inst_impl cw (fun _ _ _ d => d.1), (euinst, (_, cret))).
+  { refine (cumul_ctx_inst_impl cw (fun _ _ _ d => d.1), (box euinst, (_, cret))).
     rw (pred_frame_context eframe). exact (eq_context_upto_names_refl _). }
   destruct (case_predicate_conv_subslet w wfΓ hd hside hside' hc hc' euinst
     cw cscrut) as [sind [sind' [hτ [hτ' hsubp]]]].
