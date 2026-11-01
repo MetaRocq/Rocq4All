@@ -239,7 +239,7 @@ Proof.
   eapply normal_ctx_bridge_fix_context;
     [exact wfΣ|exact bridge|exact wfLeft|exact wfRight|].
   eapply All2_impl; [exact agreement|].
-  intros d d' [types [bodies [args [names sorts]]]].
+  intros d d' [types [bodies [[args] [[names] [sorts]]]]].
   split; [exact types|]. split; [exact names|].
   now apply normal_sort_eqb_spec.
 Qed.
@@ -300,15 +300,15 @@ Proof.
     cumulSpec0 typing Σ Γ Conv (dtype d) (dtype d') (tSort (dsort d)) ×
     cumulSpec0 typing Σ (Γ ,,, fix_context defs) Conv (dbody d) (dbody d')
       (lift0 #|fix_context defs| (dtype d)) ×
-    rarg d = rarg d' × eq_binder_annot (dname d) (dname d') ×
-    compare_sort Σ Conv (dsort d) (dsort d')) defs defs') in agreement.
+    Box (rarg d = rarg d') × Box (eq_binder_annot (dname d) (dname d')) ×
+    Box (compare_sort Σ Conv (dsort d) (dsort d'))) defs defs') in agreement.
   generalize (fix_context defs) (fix_context defs') extended agreement.
   clear agreement extended wfLeft wfRight.
   intros Ξ Ξ' extended entries.
   induction entries in n, m |- *; intros left right smaller.
   - unfold deep_mfix in left, right. depelim left. depelim right.
     apply normal_form_eqb_refl.
-  - destruct r as [types [bodies [args [names sorts]]]].
+  - destruct r as [types [bodies [[args] [[names] [sorts]]]]].
     unfold deep_mfix in left, right. depelim left. depelim right.
     assert (ety : normal_form_eqb Σ nty nty0 = true).
     { eapply typesComplete;
@@ -1302,7 +1302,7 @@ Proof.
     subst t'. exact (positive_cofix_whnf_form injective positive typed cert3).
   - exfalso. eapply (positive_type_not_irrelevant wfΣ injective normalizes);
       [exact positive|exact typed|eassumption|].
-    exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|reflexivity].
+    exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|constructor; reflexivity].
 Qed.
 
 (** Cofixpoint block types, bodies, and application annotations may all
@@ -2446,7 +2446,7 @@ Proof.
       pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
       discriminate impossible
     end.
-  - exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|reflexivity].
+  - exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|constructor; reflexivity].
 Qed.
 
 (** Proof erasure cannot identify a cofixpoint form with a proof form.

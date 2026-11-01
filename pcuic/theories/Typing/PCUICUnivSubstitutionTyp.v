@@ -98,9 +98,9 @@ Lemma is_relevant_su {Γ A u univs} :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   is_relevant typing (Σ.1, univs) Γ@[u] A@[u].
 Proof using All.
-  intros [s [[_ HP] Hr]] cu. exists (subst_instance_sort u s). split.
+  intros [s [[_ HP] [Hr]]] cu. exists (subst_instance_sort u s). split.
   - exact (HP _ _ cu).
-  - now apply relevance_subst.
+  - constructor. now apply relevance_subst.
 Qed.
 
 Lemma is_irrelevant_su {Γ A u univs} :
@@ -108,9 +108,9 @@ Lemma is_irrelevant_su {Γ A u univs} :
   consistent_instance_ext (Σ.1, univs) Σ.2 u ->
   is_irrelevant typing (Σ.1, univs) Γ@[u] A@[u].
 Proof using All.
-  intros [s [[_ HP] Hr]] cu. exists (subst_instance_sort u s). split.
+  intros [s [[_ HP] [Hr]]] cu. exists (subst_instance_sort u s). split.
   - exact (HP _ _ cu).
-  - now apply relevance_subst.
+  - constructor. now apply relevance_subst.
 Qed.
 
 (** A walk along a telescope, transported.  [PCUICCumulSize.ctx_inst_conj_map]
@@ -407,7 +407,7 @@ Ltac su_fix_cumul rule guard_su wf_su :=
     eapply All2_impl; [exact hmf|];
     (* a definition RECORDS the sort its type is compared at, so nothing is
        existentially quantified here any more *)
-    cbn; intros d d' [cty [cbod [hrarg [hname hsort]]]];
+    cbn; intros d d' [cty [cbod [[hrarg] [[hname] [hsort]]]]];
     repeat split;
     [ exact (cty.2 _ _ cu)
     | pose proof (cbod.2 _ _ cu) as h;
@@ -900,7 +900,7 @@ Proof using All.
       eapply All2_impl; [exact hmf|].
       (* a definition RECORDS the sort its type is compared at, so nothing is
          existentially quantified here any more *)
-      cbn. intros d d' [cty [cbod [hrarg [hname hsort]]]].
+      cbn. intros d d' [cty [cbod [[hrarg] [[hname] [hsort]]]]].
       repeat split.
       * exact (cty.2 _ _ cu).
       * specialize (cbod.2 _ _ cu) as h.

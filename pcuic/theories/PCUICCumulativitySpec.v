@@ -252,9 +252,9 @@ Definition cumul_mfixpoint (cumul_term : context -> term -> term -> term -> Type
     cumul_term Γ d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
     cumul_term (Γ ,,, fix_context mfix) d.(dbody) d'.(dbody)
       (lift0 #|fix_context mfix| d.(dtype)) ×
-    d.(rarg) = d'.(rarg) ×
-    eq_binder_annot d.(dname) d'.(dname) ×
-    cmp_sort d.(dsort) d'.(dsort)
+    Box (d.(rarg) = d'.(rarg)) ×
+    Box (eq_binder_annot d.(dname) d'.(dname)) ×
+    Box (cmp_sort d.(dsort) d'.(dsort))
   ) mfix mfix'.
 
 (* Dependent liftings and non-dependent [impl] lemmas for the combinators
@@ -397,11 +397,11 @@ Definition cumul_Construct_univ {cf} (Σ : global_env_ext) pb  i k napp :=
 
 Definition is_relevant (typing : forall (Σ:global_env_ext) (Γ : context), term -> term -> Type) 
   (Σ : global_env_ext) Γ A :=
-  ∑ s, typing Σ Γ A (tSort s) * isSortRel s Relevant.
+  ∑ s, typing Σ Γ A (tSort s) * Box (isSortRel s Relevant).
 
 Definition is_irrelevant (typing : forall (Σ:global_env_ext) (Γ : context), term -> term -> Type) 
   (Σ : global_env_ext) Γ A :=
-  ∑ s, typing Σ Γ A (tSort s) * isSortRel s Irrelevant.
+  ∑ s, typing Σ Γ A (tSort s) * Box (isSortRel s Irrelevant).
 
 (** [bctx] stores the uninstantiated branch context; indices refer to the
    instantiated [ctx]. Emit one projection per assumption, skipping lets.

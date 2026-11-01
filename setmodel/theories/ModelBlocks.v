@@ -255,7 +255,7 @@ Proof.
     destruct (hctor i idecl k cdecl hn hk) as [hb [cunivs [hcu oc]]].
     assert (hq : forall s, In s cunivs -> forall X, X ∈ interp_sort v s ->
                  X ∈ 𝕍 (lvl v (ind_sort idecl))).
-    { pose proof (ind_sorts hb) as [_ hsm]. revert hsm hps.
+    { pose proof (ind_sorts hb) as [_ [hsm]]. revert hsm hps.
       destruct (ind_sort idecl) as [| |u']; cbn; [discriminate|discriminate|].
       intros hsm _ s hs X hX.
       have hall := proj1 (Forall_forall _ _) hsm cunivs (nth_error_In _ _ hcu).
@@ -593,7 +593,7 @@ Theorem env_model_wf_gen {cf : checker_flags} (P : global_declarations -> term -
 Proof.
   intros hretro hval hu hdecls. induction hdecls as [|rest kn d hrest IH hd]; intros hov hna.
   { constructor; try exact hretro; intros *; intros hc; exfalso; first [exact hc|exact (proj1 hc)]. }
-  have wfr : wf (mk_global_env univs rest retro) by (split; [exact hu|exact hrest]).
+  have wfr : wf (mk_global_env univs rest retro) by (split; [exact (MRSquash.box hu)|exact hrest]).
   specialize (IH (only_supported_tail _ _ _ _ _ hov) (axioms_ok_tail _ _ _ _ hna)).
   pose proof (kn_fresh _ _ _ _ _ _ hd) as hfresh. pose proof (on_udecl_udecl _ _ _ _ _ _ hd) as hud.
   pose proof (on_global_decl_d _ _ _ _ _ _ hd) as hon. cbn in hud, hon.
