@@ -355,7 +355,7 @@ Lemma kernel_global_declaration_inv sprop guard iguard univs retro decls kn raw 
   direct_global_declaration sprop guard (direct_inductive sprop iguard) univs retro decls kn raw ↦ Some d ->
   d = kernel_decl_view univs retro decls kn raw /\ kernel_decl_ok raw.
 Proof.
-  unfold direct_global_declaration. intros h.
+  unfold direct_global_declaration. try rw direct_declaration_universes_prepare. fold (on_udecl_dec univs). intros h.
   destruct (direct_freshb _ _); [|kernel_none].
   destruct (on_udecl_dec _ _); [|kernel_none].
   destruct raw as [c|m].

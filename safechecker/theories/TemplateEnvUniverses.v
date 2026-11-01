@@ -109,10 +109,27 @@ Defined.
 
 (** ** A declaration's universe declaration *)
 
-Definition on_udecl_dec (univs : ContextSet.t) : forall udecl,
+(** Keep the monomorphic constraint representation used by declaration checks.
+    Equality here is extensional: finite-set proof fields need not coincide. *)
+Definition prepare_ambient_universes (univs : ContextSet.t) :=
+ prepare_universes (UnivConstraintSet.union UnivConstraintSet.empty (snd univs)).
+
+Lemma prepare_ambient_universes_constraints univs :
+ UnivConstraintSet.Equal (prepared_constraints (prepare_ambient_universes univs))
+   (ContextSet.constraints univs).
+Proof.
+ intro c. change (UnivConstraintSet.In c (UnivConstraintSet.union UnivConstraintSet.empty (snd univs)) <->
+   UnivConstraintSet.In c (snd univs)).
+ rw UnivConstraintSet.union_spec. split.
+ - intros [bad|present]; [now apply UnivConstraintSet.empty_spec in bad|exact present].
+ - intros present. now right.
+Qed.
+
+Definition on_prepared_udecl_dec (univs : ContextSet.t) (prepared : prepared_universes)
+    (same : UnivConstraintSet.Equal (prepared_constraints prepared) (ContextSet.constraints univs)) : forall udecl,
   {on_udecl univs udecl} + {~ on_udecl univs udecl}.
 Proof.
-  pose (base := prepare_universe_state (global_levels univs) (ContextSet.constraints univs)).
+  pose (base := prepared_state prepared).
   intro udecl. unfold on_udecl.
   destruct (levelset_For_all_dec
     (fun l => negb (LevelSet.mem l (global_levels univs)))
@@ -125,13 +142,29 @@ Proof.
     as [hdecl|hdecl]; [|right; now intros [_ [? _]]].
   pose (extended := extend_universe_state base (levels_of_udecl udecl) (constraints_of_udecl udecl)).
   assert (valid : universe_state_correct extended).
-  { apply extend_universe_state_correct, prepare_universe_state_correct. }
+  { apply extend_universe_state_correct, prepared_state_correct. }
   pose proof (universe_state_consistentb_spec extended valid) as spec.
+  assert (constraints : UnivConstraintSet.Equal (snd (universe_context extended))
+      (UnivConstraintSet.union (constraints_of_udecl udecl) (ContextSet.constraints univs))).
+  { change (UnivConstraintSet.Equal
+      (UnivConstraintSet.union (constraints_of_udecl udecl) (prepared_constraints prepared))
+      (UnivConstraintSet.union (constraints_of_udecl udecl) (ContextSet.constraints univs))).
+    intro c. rw !UnivConstraintSet.union_spec (same c). reflexivity. }
+  assert (sat_equiv : consistent (universe_context extended).2 <->
+      consistent (UnivConstraintSet.union (constraints_of_udecl udecl) (ContextSet.constraints univs))).
+  { split; intros [v hv]; exists v; intros c hc; apply hv.
+    - exact (proj2 (constraints c) hc).
+    - exact (proj1 (constraints c) hc). }
   destruct (universe_state_consistentb extended) eqn:checked.
-  - left. split; [exact hfresh|]. split; [exact hdecl|]. now apply spec.
-  - right. intros [_ [_ sat]]. apply spec in sat. discriminate.
+  - left. split; [exact hfresh|]. split; [exact hdecl|]. now apply sat_equiv, spec.
+  - right. intros [_ [_ sat]]. apply <- sat_equiv in sat. apply spec in sat. discriminate.
 
 Defined.
+
+(** Standalone entry point; environment checking lends its shared model. *)
+Definition on_udecl_dec (univs : ContextSet.t) :=
+ on_prepared_udecl_dec univs (prepare_ambient_universes univs)
+   (prepare_ambient_universes_constraints univs).
 
 (** ** The sorts of an inductive's constructors
 
