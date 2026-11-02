@@ -59,12 +59,12 @@ Proof.
  exact(nested_declaration_preserves_direct_acceptance ds decls wfds translated hretro kn raw head accepted).
 Qed.
 End Declarations.
-Theorem nested_kernel_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+Theorem nested_kernel_unfiltered_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard) raw checked
  (execution:direct_kernel_environment use_sprop guard raw ↦ Some checked) :
- nested_kernel_environment use_sprop guard raw ↦ Some checked.
+ nested_kernel_environment_unfiltered use_sprop guard raw ↦ Some checked.
 Proof.
- unfold direct_kernel_environment,nested_kernel_environment,direct_global_environment in execution |- *.
+ unfold direct_kernel_environment,nested_kernel_environment_unfiltered,direct_global_environment in execution |- *.
  destruct(on_global_univs_dec raw.(Ast.Env.universes)) as [univs|bad].
  2:{ destruct execution as [domain impossible]. discriminate(impossible domain). }
  apply nested_direct_bind_some_inv in execution as [decls [computed returned]].
@@ -72,15 +72,18 @@ Proof.
  exact(nested_declarations_preserve_direct_acceptance guard resources raw.(Ast.Env.universes)
    raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations) decls computed).
 Qed.
+Theorem nested_kernel_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) raw checked
+ (execution:direct_kernel_environment use_sprop guard raw ↦ Some checked) :
+ nested_kernel_environment use_sprop guard raw ↦ Some checked.
+Proof. exact (nested_kernel_environment_direct _ _ _ _ execution). Qed.
 Theorem nested_kernel_executes_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
  check_template_kernel_environment sprop raw certificate=Some checked ->
  nested_kernel_environment sprop template_recursive_guard raw ↦ Some checked.
 Proof.
- intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
- destruct certificate as [cf gcc tgco tgob -> assumptions].
- exact(nested_kernel_preserves_direct_acceptance template_recursive_guard (template_guard_resources assumptions)
-   raw checked computed).
+ intro accepted. apply nested_kernel_environment_direct.
+ exact (proj2 (hasdef_equiv _ _ _) accepted).
 Qed.
 Corollary nested_kernel_defined_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
@@ -95,7 +98,8 @@ Theorem run_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:T
  check_template_kernel_environment sprop raw certificate=Some checked ->
  run_template_nested_kernel_environment sprop raw ↦ Some checked.
 Proof.
- exact(nested_kernel_executes_on_direct_acceptance sprop raw certificate checked).
+ intro accepted. apply nested_kernel_environment_direct.
+ exact (proj2 (hasdef_equiv _ _ _) accepted).
 Qed.
 Theorem check_template_nested_preserves_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate terminates checked :
@@ -114,7 +118,7 @@ Corollary nested_kernel_environment_ordinary_complete {cf:checker_flags} {gc:Gua
  (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ) :
  nested_kernel_environment use_sprop guard raw ↦ Some raw.
 Proof.
- apply(nested_kernel_preserves_direct_acceptance guard resources).
+ apply nested_kernel_environment_direct.
  exact(direct_kernel_environment_complete guard resources complete Σ raw valid ordinary erased hretro).
 Qed.
 Corollary nested_kernel_environment_ordinary_terminates {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect}
@@ -134,6 +138,7 @@ Theorem check_template_nested_kernel_environment_ordinary_complete {cf:checker_f
  check_template_nested_kernel_environment use_sprop raw certificate terminates=Some raw.
 Proof.
  apply(proj1(hasdef_equiv _ _ terminates)).
- exact(nested_kernel_environment_ordinary_complete template_recursive_guard (template_guard_resources assumptions)
+ apply nested_kernel_environment_direct.
+ exact(direct_kernel_environment_complete template_recursive_guard (template_guard_resources assumptions)
    (fun Σ ds valid translated=>sq(template_guard_complete Σ ds translated valid)) Σ raw valid ordinary erased hretro).
 Qed.

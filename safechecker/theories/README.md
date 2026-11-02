@@ -372,6 +372,18 @@ termination of general nested searches or preservation of ordinary rejections.
 checking dependencies before their users. `nested_kernel_environment_sound`
 recovers a well-formed PCUIC environment with exact erasure from every accepted
 execution under the unchanged `direct_inductive_resources`.
+The public path first runs the ordinary checker. If that refuses, it checks the
+nested environment with the earlier typing machinery and then validates every
+inductive block with `TemplateNestedPositivityTypedGeneric.v`. At each opening,
+only the uniform prefix is instantiated; nonuniform parameters remain abstract,
+as in Rocq's nested positivity check. Both preferred and fallback abstraction
+use the original typed provider, including SProp proof opacity. The validator
+uses the checked declaration prefix and preserves registrations/universes.
+`nested_kernel_environment_acceptance` proves that acceptance comes either from
+the ordinary checker or from nested typing plus successful generic validation;
+`nested_kernel_environment_generic_required` rules out bypassing the latter
+when the ordinary checker has refused. Generic refusal propagates to `None`.
+
 `run_template_nested_kernel_environment` is the public partial entry point:
 it takes the Template guard, sort mode and raw environment, and returns
 `partial (option global_env)`. It needs neither a kernel certificate nor a
@@ -393,17 +405,18 @@ them. Existing `check_template_kernel_environment` continues to use ordinary
 positivity. `run_template_nested_preserves_direct_acceptance` supplies a
 successful partial execution for every input accepted by that ordinary checker.
 
-`TemplateNestedInductiveExecution.v` proves that every completed check of a
-well-formed nested inductive returns its exact erasure. It uses constructor-list
-result completeness and shares sort/projection completion through
-`direct_finish_constructor_metadata_complete`. `TemplateNestedKernelExecution.v`
-lifts this through constants, dependency lists and entire environments, with no
-ordinary-positivity restriction. Its `check_template_nested_kernel_environment_iff`
-characterizes exact acceptance as existence of a well-formed PCUIC environment
-with that erasure; its rejection corollary excludes such an environment whenever
-the checker returns `None`. These results use existing normalization, comparison
-and guard completeness, plus the API's explicit definedness proof. They do not
-derive universal definedness.
+`TemplateNestedInductiveExecution.v` and `TemplateNestedKernelExecution.v`
+retain completed-execution completeness for the **older, unfiltered** positivity
+relation. The latter's functions/theorems explicitly use
+`nested_kernel_environment_unfiltered`; they do not characterize public
+acceptance. In particular, the previous public well-formedness iff and rejection
+claims no longer apply: the repaired checker deliberately rejects some inputs
+admitted by that older relation. Public acceptance soundness is preserved under
+the unchanged kernel resources. Ordinary completeness/termination and exact
+preservation of ordinary accepted outputs are proved for the repaired path.
+Definedness for the compatibility value API now refers to this repaired run.
+No axiom or normalization/accessibility assumption was added. The stronger
+operational policy still needs a full declarative/model correspondence.
 
 `TemplateNestedKernelEnvironmentTests.v` supplies native end-to-end fixtures for
 container fields, repeated containers, mutual nested recursion, negative fields
@@ -414,7 +427,8 @@ soundness requires only pointwise squashed injectivity, matching existing kernel
 resources without a simultaneous choice of Type-valued witnesses.
 
 Run `python3 tools/test-nested-positivity.py --environment-only` from the
-repository root for the public partial API's six end-to-end fixtures. The native
+repository root for the public partial API regressions, including unsafe
+nonuniform rejection and safe nonuniform acceptance. The native
 runner forces the extracted partial computation; its erased proof placeholder
 does not supply a Rocq definedness theorem. A runtime timeout exits with status
 124 and reports an incomplete check. The broader fixture extraction currently

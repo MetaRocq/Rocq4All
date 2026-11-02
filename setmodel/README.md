@@ -828,38 +828,41 @@ premise. The validator preserves mutual-body order and short-circuits rejection.
 Its execution regressions cover mutual references, safe nonuniform parameters,
 an unsafe specialization in a later constructor, and a mismatched result family.
 
-The distinction is observable at the public environment API, not only inside
-raw positivity search. The extracted regression in
-[`TemplateNestedKernelNonuniformTests.v`](../safechecker/theories/TemplateNestedKernelNonuniformTests.v)
-first checks the valid container prefix, then records that
-`run_template_nested_kernel_environment` currently accepts the unsafe extension:
+The unsafe nonuniform example was reproduced at the public environment API,
+not only inside raw positivity search. It is now rejected by a production
+**typed generic validation pass**:
 
 ```coq
 Inductive shifting (A : Set) (F : Set -> Set) : Set :=
 | stop : shifting A F
 | step : F A -> shifting A (fun X => X -> bool) -> shifting A F.
-(* Rejected by the host kernel, accepted by the current public nested API: *)
+(* Rejected by both Rocq and the repaired public nested API: *)
 Inductive bad : Set := wrap : shifting bad (fun X => X) -> bad.
 ```
 
-The generic policy rejects its field. The axiom-free
-`NonuniformContainer.no_constructor_case_roundtrip` theorem in
-[`TemplateNestedNonuniformCounterexample.v`](../safechecker/theories/TemplateNestedNonuniformCounterexample.v)
-shows that the corresponding constructor/case round trip yields a contradiction.
-The native acceptance observation is not a Rocq execution certificate or a
-well-formedness proof independent of the kernel contract. It nevertheless
-establishes that this defect reaches the public checker. The regression labels
-acceptance as a known defect, not a desired contract. Run it with
-`python3 tools/test-nested-positivity.py --environment-only` after building the
-fixture. A sound general model must exclude this shape; preserving every current
-accepted nested declaration is not a valid completion target.
+[`TemplateNestedKernelNonuniformTests.v`](../safechecker/theories/TemplateNestedKernelNonuniformTests.v)
+checks valid prefix acceptance, unsafe extension rejection, and acceptance of
+safe changing data parameters. The axiom-free
+`NonuniformContainer.no_constructor_case_roundtrip` theorem explains the unsafe
+case. The native results test actual executions; they are not independent Rocq
+well-formedness certificates. Run the public API suite with
+`python3 tools/test-nested-positivity.py --environment-only`.
 
-This is an acceptance-sound **additional pass on an already checked block**.
-It uses the existing raw generic search and does not replace the production
-proof-opaque checker or change its criterion. No termination theorem for this
-pass is claimed; unfinished execution supplies no certificate. The output is
-still a compilation candidate: generated typing, capture feasibility, and the
-general source-to-target model theorem remain outstanding.
+The repaired public checker preserves ordinary checking as a fast path. Nested
+acceptance additionally requires typed generic validation of the checked
+environment. Each opening leaves nonuniform parameters abstract and reuses the
+typed classification/comparison provider, preserving SProp proof opacity. Its
+acceptance theorem, ordinary acceptance preservation, and policy enforcement
+are proved under the unchanged kernel resources. Earlier completeness theorems
+now explicitly describe the unfiltered worker: they cannot characterize the
+stronger public acceptance policy.
+
+The raw generic block pass used by `generic_validate_and_compile` remains a
+separate compiler interface; it is not silently substituted for the typed
+production pass. Connecting the typed generic executions to the general model
+and strengthening the declarative criterion remain outstanding. No termination
+theorem for generic validation is claimed. Candidate emission still leaves
+generated typing, capture feasibility, and full semantic preservation open.
 
 Copies also record `ncompiled_erased_prefix`: the selected capture count plus
 unfixed source parameters. `nested_emit_copy_erased_prefix` proves this metadata
@@ -1024,8 +1027,9 @@ The opening tree is not yet a mutual declaration. In particular, a field marked
 closed with respect to the original owner can still contain active symbolic
 heads. These residual occurrences must be translated using the container's own
 positivity information, not passed through as constant target fields. The
-general remaining work is to integrate generic nonuniform-parameter opening into
-production declaration checking, derive nonrecursive capture feasibility and inter-copy support from the
+general remaining work is to connect the production typed generic opening
+policy to the declarative/model interface, derive nonrecursive capture feasibility
+and inter-copy support from the
 source for the fixed-prefix roots, prove positivity of translated residual occurrences, and turn the
 numbered copy inventory into mutual declarations with assignment conditions
 proved from the source declarations. We must also derive the capture/index
