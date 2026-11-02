@@ -3,7 +3,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICPositivityReduction PCUICOnFreeVars PCUICSigmaCalculus.
 From MetaRocq.SetModel Require Import SupportedSpec NestedCapturePruning NestedCapturePruningTests
- NestedCaptureMinimality NestedCaptureMinimalityTests NestedCaptureNonrecursive NestedCaptureIndependence NestedCaptureReduction.
+ NestedCaptureMinimality NestedCaptureMinimalityTests NestedCaptureNonrecursive NestedCaptureIndependence NestedCaptureReduction NestedCaptureZeta.
 Set Default Goal Selector "!".
 Definition nci_context := [ncm_recursive; cp_type].
 Definition nci_container := mkInd (MPfile [], "capture_container") 0.
@@ -82,3 +82,32 @@ Proof.
    [nci_dead_parameter] [cp_recursive_type] (fun _ => false) [false]); [|reflexivity].
  constructor; [|constructor]. eapply pos_red_step; [apply pos_zeta|apply pos_red_refl].
 Qed.
+
+(** The model-facing pass computes the certificate; no caller supplies a
+    reduction or normalization premise for the accepted dead-let example. *)
+Definition nci_automatic_capture := capture_type_plan_total [ncm_recursive]
+ [nci_dead_parameter] (fun _ => false) eq_refl eq_refl.
+Example nci_automatic_capture_drops_recursive_local :
+ ctp_mask _ _ _ nci_automatic_capture = [false].
+Proof. reflexivity. Qed.
+Example nci_automatic_capture_is_nonrecursive :
+ All (fun d => capture_block_free ncm_owner d)
+   (capture_context (ctp_mask _ _ _ nci_automatic_capture) [ncm_recursive]).
+Proof. constructor. Qed.
+Definition nci_nested_dead_parameter :=
+ tLetIn cp_name Sort.type0 (tRel 0) cp_recursive_type nci_dead_parameter (tSort Sort.type0).
+Example nci_nested_lets_drop_recursive_local :
+ capture_type_prune [ncm_recursive] [nci_nested_dead_parameter] (fun _ => false) = Some [false].
+Proof. reflexivity. Qed.
+Example nci_used_local_remains :
+ capture_type_prune cp_context
+ [tLetIn cp_name (Sort.super Sort.type0) (tRel 1) (tSort Sort.type0)
+   (tRel 0) (tSort Sort.type0)] (fun _ => false) = Some [false;true;false].
+Proof. reflexivity. Qed.
+Example nci_proof_body_unchanged :
+ capture_type_zeta (tLetIn cp_name Sort.sSProp (tRel 0) (tRel 1) (tRel 0) (tRel 2)) =
+   tLetIn cp_name Sort.sSProp (tRel 0) (tRel 1) (tRel 0) (tRel 2).
+Proof. reflexivity. Qed.
+Example nci_protected_local_remains :
+ capture_type_prune [ncm_recursive] [nci_dead_parameter] (fun _ => true) = Some [true].
+Proof. reflexivity. Qed.

@@ -65,6 +65,7 @@ theories/NestedCaptureMinimality.v
 theories/NestedCaptureNonrecursive.v
 theories/NestedCaptureIndependence.v
 theories/NestedCaptureReduction.v
+theories/NestedCaptureZeta.v
 theories/NestedCapturePruningTests.v
 theories/NestedCaptureMinimalityTests.v
 theories/NestedCaptureIndependenceTests.v
@@ -140,6 +141,7 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
+theories/ModelNestedCaptureZetaTests.v
 theories/ModelNestedMarker.v
 theories/ModelNestedMarkerTests.v
 theories/ModelNestedAbstraction.v
