@@ -8,38 +8,24 @@ From MetaRocq.SetModel Require Import SetLogic ZFTrees ZFTreeOps ZFTower.
 
     Membership in [ZFuniv n] needs a code of the index type and of every
     child ([in_univ_sup]); children are coded through [δc] ([code_spec]),
-    so no choice is needed to pick their codes.  Axioms: those of [ZFTrees.v]
-    and [ZFTower.v]. *)
+    so no choice is needed to pick their codes.  Axioms: those of [ZFTower.v]. *)
 
-Definition univ_tree (n : nat) : V := sup (fun t : Vc n => embed t).
+Implicit Types n : nat.
+
 Definition ZFuniv (n : nat) : ZFSet := can (univ_tree n).
 Definition 𝕍 := ZFuniv.
 
-(** ** Raw trees in a universe *)
+Lemma small_of (n : nat) s : in_univ n s -> small s.
+Proof. apply (in_univ_up (to_top tower n)). Qed.
 
-Definition in_univ n (s : V) : Prop := mem s (univ_tree n).
+Lemma small_univ (n : nat) : small (univ_tree n).
+Proof. apply (in_univ_univ (to_top tower n)). Qed.
 
 Lemma ZFin_univ n x : x ∈ ZFuniv n <-> in_univ n (tr x).
-Proof. split; [apply in_can_r | apply can_in_r]. Qed.
+Proof. split; [apply in_can_r | apply can_in_r]; apply small_univ. Qed.
 
 Lemma can_in_univ n s : in_univ n s -> can s ∈ ZFuniv n.
-Proof. apply can_in_l. Qed.
-
-Lemma in_univ_embed n (t : Vc n) : in_univ n (embed t).
-Proof. exists t; apply eqv_refl. Qed.
-
-Lemma in_univ_eqv n s s' : s ≈ s' -> in_univ n s -> in_univ n s'.
-Proof. apply mem_eqv_l. Qed.
-
-Lemma in_univ_mem n s s' : mem s s' -> in_univ n s' -> in_univ n s.
-Proof.
-  intros h [[c f] e]. destruct (mem_eqv_r _ _ _ e h) as [a ea]. exists (f a); exact ea.
-Qed.
-
-Lemma in_univ_cumul n s : in_univ n s -> in_univ (S n) s.
-Proof.
-  intros [t e]. exists (up n t). exact (eqv_trans _ _ _ e (eqv_sym _ _ (embed_up n t))).
-Qed.
+Proof. apply can_in_l, small_univ. Qed.
 
 Definition code_of n (x : ZFSet) : Vc n := code n (tr x).
 
@@ -50,58 +36,6 @@ Lemma code_of_inj n x a a' :
   embed (kids (code_of n x) a) ≈ embed (kids (code_of n x) a') -> a = a'.
 Proof. apply code_inj. Qed.
 
-(** A tree is in [ZFuniv n] if its children are, and its index type is the
-    image of a coded type, up to bisimilarity of children. *)
-Lemma in_univ_sup n (c : U n) {A : Type@{ZFTrees.i}} (k : El n c -> A) (f : A -> V) :
-  (forall x, exists a, f (k a) ≈ f x) -> (forall x, in_univ n (f x)) -> in_univ n (sup f).
-Proof.
-  intros hk hf. exists (wsup c (fun a => code n (f (k a)))). split.
-  - intros x. destruct (hk x) as [a e]. exists a.
-    exact (eqv_trans _ _ _ (eqv_sym _ _ e) (eqv_sym _ _ (code_spec n _ (hf _)))).
-  - intros a. exists (k a). exact (eqv_sym _ _ (code_spec n _ (hf _))).
-Qed.
-
-Lemma in_univ_sup_eq n (c : U n) {A : Type@{ZFTrees.i}} (e : El n c = A) (f : A -> V) :
-  (forall x, in_univ n (f x)) -> in_univ n (sup f).
-Proof.
-  apply (in_univ_sup n c (fun a => cst e a)). intros x.
-  exists (cst (eq_sym e) x). rewrite cst_cst'. apply eqv_refl.
-Qed.
-
-(** ** Raw operations in a universe *)
-
-(** A comprehension over a coded index type. *)
-Lemma in_univ_comp n (c : U n) (P : El n c -> Prop) (g : El n c -> V) :
-  (forall a, in_univ n (g a)) -> in_univ n (sup (fun p : sigT (fun a : El n c => P a) => g (projT1 p))).
-Proof.
-  intros hg. apply (in_univ_sup n (c_sig (CL n) c (fun a => c_Prop (CL n) (P a)))
-                      (fun p => existT P (projT1 (unsig n p)) (toP n (projT2 (unsig n p))))).
-  - intros [a q]. exists (resig n (existT _ a (ofP n q))). rewrite unsig_resig. apply eqv_refl.
-  - intros p; apply hg.
-Qed.
-
-Lemma in_univ_empty n : in_univ n empty_tree.
-Proof. apply (in_univ_sup_eq n _ (El_Prop (CL n) False)). intros []. Qed.
-
-Lemma in_univ_pair n s t : in_univ n s -> in_univ n t -> in_univ n (pair_tree s t).
-Proof. intros hs ht. apply (in_univ_sup_eq n _ (El_bool (CL n))). intros [|]; assumption. Qed.
-
-Lemma in_univ_omega n : in_univ n omega_tree.
-Proof.
-  apply (in_univ_sup_eq n _ (El_nat (CL n))). intros k; induction k as [|k IH].
-  - apply in_univ_empty.
-  - apply in_univ_pair; [| apply in_univ_pair]; exact IH.
-Qed.
-
-Lemma in_univ_pow n v : in_univ n v -> in_univ n (pow_tree v).
-Proof.
-  intros hv. apply (in_univ_eqv n _ _ (pow_tree_eqv _ _ (code_spec n v hv))).
-  destruct (code n v) as [c f]; cbn.
-  apply (in_univ_sup n (c_pi (CL n) c (fun _ => c_PropU (CL n))) (dec n)).
-  - intros P. exists (enc n P). rewrite dec_enc. apply eqv_refl.
-  - intros P. apply in_univ_comp. intros a; apply in_univ_embed.
-Qed.
-
 (** ** Universe axioms *)
 
 Theorem ZFuniv_trans n x y : x ∈ y -> y ∈ ZFuniv n -> x ∈ ZFuniv n.
@@ -111,8 +45,8 @@ Qed.
 
 Theorem ZFuniv_hierarchy n : ZFuniv n ∈ ZFuniv (S n).
 Proof.
-  apply ZFin_univ. exists (univ_code n). cbn.
-  exact (eqv_trans _ _ _ (tr_can_eqv _) (eqv_sym _ _ (embed_univ_code n))).
+  apply ZFin_univ, (in_univ_eqv _ _ _ (eqv_sym _ _ (tr_can_eqv _ (small_univ n)))).
+  apply (in_univ_univ (step tower n)).
 Qed.
 
 Theorem ZFuniv_uncountable n : ω ∈ ZFuniv n.
@@ -160,7 +94,7 @@ Section Union.
     refine (descc1 n (fun t => φ (idx_of a) (can (embed t))) _).
     exists (code_of n x0). intros t; split; intros h.
     - pose proof (u0 _ (mkAndS (can_in_univ n _ (in_univ_embed n t)) h)) as e.
-      apply (eqv_trans _ _ _ (eqv_sym _ _ (tr_can_eqv (embed t)))).
+      apply (eqv_trans _ _ _ (eqv_sym _ _ (tr_can_eqv (embed t) (small_of n _ (in_univ_embed n t))))).
       rewrite <- (eqS_eq _ _ e). exact (eqv_sym _ _ (code_of_spec n x0 hx0)).
     - rewrite (can_sound _ _ h), (can_eqv _ _ (eqv_sym _ _ (code_of_spec n x0 hx0))). exact h0.
   Qed.
@@ -185,14 +119,14 @@ Section Union.
     - destruct (fstS (ZFinunion _ _) hz) as [x [hx hzx]].
       destruct (fstS (ZFincomp _ _ _) hx) as [hxU [i [hi hφi]]].
       destruct (idx_of_onto i hi) as [a ->].
-      rewrite (img_uniq a x hxU hφi) in hzx. apply in_can_r in hzx.
+      rewrite (img_uniq a x hxU hφi) in hzx. apply (in_can_r _ _ (small_of n _ (in_univ_embed n _))) in hzx.
       rewrite (embed_kids (img a)) in hzx. destruct hzx as [b e].
-      apply can_in_r. exists (existT _ a b). exact e.
-    - apply in_can_r in hz. destruct hz as [[a b] e].
+      apply (can_in_r _ _ (small_of n _ in_univ_R)). exists (existT _ a b). exact e.
+    - apply (in_can_r _ _ (small_of n _ in_univ_R)) in hz. destruct hz as [[a b] e].
       apply (sndS (ZFinunion _ _)). exists (can (embed (img a))). split.
       + apply (sndS (ZFincomp _ _ _)). split; [apply can_in_univ, in_univ_embed |].
         exists (idx_of a). split; [apply idx_of_in | apply img_spec].
-      + apply can_in_r. rewrite (embed_kids (img a)). exists b. exact e.
+      + apply (can_in_r _ _ (small_of n _ (in_univ_embed n _))). rewrite (embed_kids (img a)). exists b. exact e.
   Qed.
 End Union.
 
@@ -212,7 +146,7 @@ Proof.
   - apply eqv_sym, (eqv_trans _ _ _ (tr_ZFdescr x)), eqv_ext; intros z hz.
     + apply mem_descr_tree in hz. destruct hz as [a [ha hz]].
       assert (hua : in_univ n a).
-      { apply (in_univ_eqv n _ _ (tr_can_eqv a)), ZFin_univ, hx, can_in, (proj1 ha). }
+      { apply (in_univ_eqv n _ _ (tr_can_eqv a (in_univ_mem _ _ _ (proj1 ha) (tr_small x)))), ZFin_univ, hx, can_in, (proj1 ha). }
       assert (hT : uniq x (embed T)).
       { refine (descc1 n (fun t => uniq x (embed t)) _). exists (code n a).
         intros t; rewrite (uniq_class x a ha). split; intros e.

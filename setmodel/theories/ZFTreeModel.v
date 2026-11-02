@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 From Stdlib.Logic Require Import Classical_Prop ClassicalEpsilon.
 From MetaRocq.SetModel Require Import SetLogic SetTheory.
-From MetaRocq.SetModel Require ZFTrees ZFTreeOps ZFTreeUniv ZFTreeW.
+From MetaRocq.SetModel Require ZFTreeOps ZFTreeUniv ZFTreeW.
 
 (** * Canonical Aczel trees model [IZFU], [IZFU_EM] and [IZFU_AC]
 
@@ -13,15 +13,15 @@ From MetaRocq.SetModel Require ZFTrees ZFTreeOps ZFTreeUniv ZFTreeW.
 Module T := ZFTreeOps.
 
 Module TreeModel <: IZFU.
-  Definition ZFSet : Type := ZFTrees.ZFSet.
-  Definition ZFin : ZFSet -> ZFSet -> Prop := ZFTrees.ZFin.
+  Definition ZFSet : Type := T.ZFSet.
+  Definition ZFin : ZFSet -> ZFSet -> Prop := T.ZFin.
   Notation "A ∈ B" := (ZFin A B) (at level 45, no associativity).
   Notation "'∃' a '∈' A ',' P" := (exS ZFSet (fun x => x ∈ A ∧ (fun a => P) x)) (at level 100, a at level 44).
   Notation "'∃!' a '∈' A ',' P" := (exU ZFSet (fun x => x ∈ A ∧ (fun a => P) x)) (at level 100, a at level 44).
   Notation "'∀' a '∈' A ',' P" := (forall x : ZFSet, x ∈ A -> (fun a => P) x) (at level 100, a at level 44).
   Definition ZFsub : ZFSet -> ZFSet -> Prop := fun A B => forall (a : ZFSet), a ∈ A -> a ∈ B.
   Notation "A ⊂ B" := (ZFsub A B) (at level 45, no associativity).
-  Definition ZFext := ZFTrees.ZFext.
+  Definition ZFext := T.ZFext.
   Definition ZFempty := T.ZFempty.
   Definition ZFinempty := T.ZFinempty.
   Definition ZFcomp := T.ZFcomp.

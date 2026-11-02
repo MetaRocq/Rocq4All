@@ -33,6 +33,9 @@ Section WType.
     sup (fun b => kpair_tree (embed (kids (tB a) b)) (encW (g b))).
   Let W := can (sup encW).
 
+  Lemma small_embed (t : Vc n) : small (embed t).
+  Proof. exact (small_of n _ (in_univ_embed n t)). Qed.
+
   (** *** Children of the codes *)
 
   Lemma xa_in a : xa a ∈ A.
@@ -49,7 +52,7 @@ Section WType.
   Qed.
 
   Lemma xa_inj a a' : xa a = xa a' -> a = a'.
-  Proof. intros e. exact (code_of_inj n A a a' (can_inj _ _ e)). Qed.
+  Proof. intros e. exact (code_of_inj n A a a' (can_inj _ _ (small_embed _) (small_embed _) e)). Qed.
 
   Let hBa a : B (xa a) ∈ ZFuniv n := hB _ (xa_in a).
 
@@ -68,28 +71,9 @@ Section WType.
   Qed.
 
   Lemma xb_inj a b b' : xb a b = xb a b' -> b = b'.
-  Proof. intros e. exact (code_of_inj n _ b b' (can_inj _ _ e)). Qed.
+  Proof. intros e. exact (code_of_inj n _ b b' (can_inj _ _ (small_embed _) (small_embed _) e)). Qed.
 
   (** *** The encoding *)
-
-  Lemma tr_pair_can s t : tr (ZFpair (can s) (can t)) ≈ kpair_tree s t.
-  Proof.
-    exact (eqv_trans _ _ _ (tr_ZFpair _ _) (kpair_tree_eqv _ _ _ _ (tr_can_eqv s) (tr_can_eqv t))).
-  Qed.
-
-  Lemma node a g : can (encW (wsup a g)) = ZFpair (xa a) (can (gr a g)).
-  Proof. apply can_eqv, tr_pair_can. Qed.
-
-  Lemma encW_inj t t' : encW t ≈ encW t' -> t = t'.
-  Proof.
-    revert t'; induction t as [a g IH]; intros [a' g'] e.
-    destruct (kpair_tree_inj _ _ _ _ e) as [e1 e2].
-    pose proof (xa_inj a a' (can_sound _ _ e1)) as ea; subst a'.
-    f_equal; apply functional_extensionality; intros b.
-    apply IH. destruct (mem_eqv_r _ _ _ e2 (mem_sub (gr a g) b)) as [b' eb].
-    destruct (kpair_tree_inj _ _ _ _ eb) as [eb1 eb2].
-    pose proof (xb_inj a b b' (can_sound _ _ eb1)) as ->. exact eb2.
-  Qed.
 
   Lemma encW_univ t : in_univ n (encW t).
   Proof.
@@ -98,6 +82,43 @@ Section WType.
     { apply (in_univ_sup_eq n (root (tB a)) eq_refl). intros b.
       apply in_univ_pair; apply in_univ_pair; auto using in_univ_embed. }
     apply in_univ_pair; apply in_univ_pair; auto using in_univ_embed.
+  Qed.
+
+  Lemma small_encW t : small (encW t).
+  Proof. exact (small_of n _ (encW_univ t)). Qed.
+
+  Lemma small_gr a g : small (gr a g).
+  Proof.
+    apply (small_of n), (in_univ_mem n _ (pair_tree (embed (kids tA a)) (gr a g))).
+    - apply mem_pair_tree; right; apply eqv_refl.
+    - apply (in_univ_mem n _ (encW (wsup a g))); [apply mem_pair_tree; right; apply eqv_refl |].
+      apply encW_univ.
+  Qed.
+
+  Lemma small_W : small (sup encW).
+  Proof.
+    exact (small_of n _ (in_univ_sup_eq n (c_W (CL n) (root tA) (fun a => root (tB a))) (El_W (CL n) _ _)
+             encW encW_univ)).
+  Qed.
+
+  Lemma tr_pair_can s t : small s -> small t -> tr (ZFpair (can s) (can t)) ≈ kpair_tree s t.
+  Proof.
+    intros hs ht.
+    exact (eqv_trans _ _ _ (tr_ZFpair _ _) (kpair_tree_eqv _ _ _ _ (tr_can_eqv s hs) (tr_can_eqv t ht))).
+  Qed.
+
+  Lemma node a g : can (encW (wsup a g)) = ZFpair (xa a) (can (gr a g)).
+  Proof. apply can_eqv, tr_pair_can; [apply small_embed | apply small_gr]. Qed.
+
+  Lemma encW_inj t t' : encW t ≈ encW t' -> t = t'.
+  Proof.
+    revert t'; induction t as [a g IH]; intros [a' g'] e.
+    destruct (kpair_tree_inj _ _ _ _ (small_embed _) (small_gr _ _) (small_embed _) (small_gr _ _) e) as [e1 e2].
+    pose proof (xa_inj a a' (can_sound _ _ e1)) as ea; subst a'.
+    f_equal; apply functional_extensionality; intros b.
+    apply IH. destruct (mem_eqv_r _ _ _ e2 (mem_sub (gr a g) b)) as [b' eb].
+    destruct (kpair_tree_inj _ _ _ _ (small_embed _) (small_encW _) (small_embed _) (small_encW _) eb) as [eb1 eb2].
+    pose proof (xb_inj a b b' (can_sound _ _ eb1)) as ->. exact eb2.
   Qed.
 
   Lemma W_univ : W ∈ ZFuniv n.
@@ -110,8 +131,8 @@ Section WType.
   Lemma in_W w : w ∈ W <-> exists t, w = can (encW t).
   Proof.
     split.
-    - intros h. destruct (in_can_r _ _ h) as [t e]. exists t. symmetry; exact (can_eqv _ _ e).
-    - intros [t ->]. apply can_in_l. exact (mem_sub (sup encW) t).
+    - intros h. destruct (in_can_r _ _ small_W h) as [t e]. exists t. symmetry; exact (can_eqv _ _ e).
+    - intros [t ->]. apply (can_in_l _ _ small_W). exact (mem_sub (sup encW) t).
   Qed.
 
   Lemma encW_in t : can (encW t) ∈ W.
@@ -120,9 +141,9 @@ Section WType.
   Lemma in_gr a g p : p ∈ can (gr a g) <-> exists b, p = ZFpair (xb a b) (can (encW (g b))).
   Proof.
     split.
-    - intros h. destruct (in_can_r _ _ h) as [b e]. exists b.
-      exact (ZF_eqv _ _ (eqv_trans _ _ _ e (eqv_sym _ _ (tr_pair_can _ _)))).
-    - intros [b ->]. apply can_in_r. exists b. apply tr_pair_can.
+    - intros h. destruct (in_can_r _ _ (small_gr a g) h) as [b e]. exists b.
+      exact (ZF_eqv _ _ (eqv_trans _ _ _ e (eqv_sym _ _ (tr_pair_can _ _ (small_embed _) (small_encW _))))).
+    - intros [b ->]. apply (can_in_r _ _ (small_gr a g)). exists b. apply tr_pair_can; [apply small_embed | apply small_encW].
   Qed.
 
   Lemma graph_gr a g : ZFgraph (can (gr a g)) (B (xa a)) W.
@@ -153,7 +174,7 @@ Section WType.
       assert (H : forall b, exists! t : WT, ZFpair (xb a b) (can (encW t)) ∈ f).
       { intros b. destruct (hf2 _ (xb_in a b)) as [y [[hy hyf] uy]].
         destruct (proj1 (in_W y) hy) as [t ->]. exists t; split; [exact hyf |].
-        intros t' ht'. apply encW_inj, can_inj, eqS_eq, (uy _ (mkAndS (encW_in t') ht')). }
+        intros t' ht'. apply encW_inj, (can_inj _ _ (small_encW _) (small_encW _)), eqS_eq, (uy _ (mkAndS (encW_in t') ht')). }
       set (g b := proj1_sig (constructive_definite_description _ (H b))).
       assert (hg : forall b, ZFpair (xb a b) (can (encW (g b))) ∈ f).
       { intros b; exact (proj2_sig (constructive_definite_description _ (H b))). }

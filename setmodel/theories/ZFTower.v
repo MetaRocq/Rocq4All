@@ -4,20 +4,21 @@ From MetaRocq.SetModel Require Import ZFTrees.
 
 (** * A tower of small universes and coded trees
 
-    [tower n] is a type of codes [U n : Type@{i}] with decoding [El n],
-    closed under the type formers that the universe axioms of [IZFU] need.
-    [Vc n] are the trees whose index types are coded at level [n]; their
-    embeddings into [V] form the universe [𝕍 n] ([ZFTreeUniv.v]).  Tree
-    description [δc] on [Vc n] gives a code of an element of [𝕍 n] as a
-    function of the element.
+    Each level [l] (a number [n] or [ltop]) is a type of codes
+    [U l : Type@{i}] with decoding [El l], closed under the type formers that
+    the universe axioms of [IZFU] need.  [Vc l] are the trees whose index
+    types are coded at level [l]; their embeddings into [V] form [𝕍 l]
+    ([in_univ l]).  Tree description [δc] on [Vc l] gives a code of an element
+    of [𝕍 l] as a function of the element.
 
-    Main results: [embed_univ_code] (a code of [𝕍 n] at level [S n]),
-    [code_spec] and [code_inj].
+    Main results: [code_spec], [code_sound], [code_inj]; [embed_univ_code]
+    (a code of [𝕍 n] at any level above [n]); closure of [𝕍 l] under the
+    raw set operations ([in_univ_*]).
 
-    Axioms: [tower], [δc], [descc1], and
-    those of [ZFTrees.v].  Model in ZF + inaccessibles [λ_0 < λ_1 < … < κ] with
-    [Type@{i} := V_κ]: [U n := V_{λ_n}], [El := id], codes are the sets they
-    interpret. *)
+    Axioms: [tower], [δc], [descc1], [propositional_extensionality],
+    [functional_extensionality_dep].  Model in ZF + inaccessibles
+    [λ_0 < λ_1 < … < κ' < κ] with [Type@{i} := V_κ]: [U n := V_{λ_n}],
+    [U ltop := V_κ'], [El := id], codes are the sets they interpret. *)
 
 Inductive Wt (A : Type@{ZFTrees.i}) (B : A -> Type@{ZFTrees.i}) : Type@{ZFTrees.i} :=
   wsup (a : A) (f : B a -> Wt A B).
@@ -57,22 +58,24 @@ Record Below (A B : SmallUniv) : Type@{ZFTrees.j} := {
 Arguments b_code {_ _} _. Arguments El_b_code {_ _} _.
 Arguments b_lift {_ _} _ _. Arguments El_b_lift {_ _} _ _.
 
-Record Tower : Type@{ZFTrees.j} := {
-  level : nat -> SmallUniv ;
-  step : forall n, Below (level n) (level (S n)) }.
+(** The levels [n] and a level [ltop] above all of them, which carries the
+    model ([ZFTreeOps.v]). *)
+Inductive Lv : Type := lvl (n : nat) | ltop.
+Coercion lvl : nat >-> Lv.
 
-(** [level n := V_{λ_n}] with [El := id], closed under these formers since
-    [λ_n] is inaccessible ([Prop := {0,1}]); [b_code := V_{λ_n}], [b_lift := id]. *)
+Record Tower : Type@{ZFTrees.j} := {
+  level : Lv -> SmallUniv ;
+  step : forall n : nat, Below (level n) (level (S n)) ;
+  to_top : forall n : nat, Below (level n) (level ltop) }.
+
+(** [level n := V_{λ_n}], [level ltop := V_κ'] for inaccessibles
+    [λ_0 < λ_1 < … < κ' < κ], with [El := id], closed under these formers
+    ([Prop := {0,1}]); [b_code := V_λ], [b_lift := id]. *)
 Axiom tower : Tower.
 
 Abbreviation U n := (Ucar (level tower n)).
 Abbreviation El n := (Uel (level tower n)).
 Abbreviation CL n := (Ucl (level tower n)).
-
-Definition code_below n : { c : U (S n) & El (S n) c = U n } :=
-  existT _ (b_code (step tower n)) (El_b_code (step tower n)).
-Definition lift n : U n -> U (S n) := b_lift (step tower n).
-Definition El_lift n c : El (S n) (lift n c) = El n c := El_b_lift (step tower n) c.
 
 Abbreviation cst e x := (eq_rect _ (fun T => T) x _ e).
 
@@ -88,7 +91,7 @@ Proof. subst T; reflexivity. Qed.
 
 (** ** Coded trees *)
 
-Definition Vc (n : nat) : Type@{ZFTrees.i} := Wt (U n) (El n).
+Definition Vc (n : Lv) : Type@{ZFTrees.i} := Wt (U n) (El n).
 
 Fixpoint embed {n} (t : Vc n) : V :=
   match t with wsup c f => sup (fun a : El n c => embed (f a)) end.
@@ -99,16 +102,16 @@ Definition kids {n} (t : Vc n) : El n (root t) -> Vc n := match t with wsup _ f 
 Lemma embed_kids {n} (t : Vc n) : embed t = sup (fun a => embed (kids t a)).
 Proof. destruct t; reflexivity. Qed.
 
-(** Tree description on coded trees, as [δ] on [V].  Model: the canonical
-    coded tree of the set denoted, [canon_n X := wsup X canon_n] (every set
-    in [V_{λ_n}] is a code since [El = id]). *)
+(** Tree description on coded trees: [δc l P] satisfies [P] if [P] is a
+    bisimulation class.  Model: the canonical coded tree of the set denoted,
+    [canon X := wsup X canon] (every set in [U l] is a code since [El = id]). *)
 Axiom δc : forall n, (Vc n -> Prop) -> Vc n.
 Axiom descc1 : forall n (P : Vc n -> Prop),
   (exists t : Vc n, forall t', P t' <-> embed t' ≈ embed t) -> P (δc n P).
 (** ** Decoding helpers for the closure proofs *)
 
 Section Codes.
-  Context (n : nat).
+  Context (n : Lv).
 
   Definition unsig {c d} (p : El n (c_sig (CL n) c d)) : {a : El n c & El n (d a)} :=
     cst (El_sig (CL n) c d) p.
@@ -175,7 +178,7 @@ Definition qkid {n} (t : Vc n) (q : El n (qroot t)) : Vc n :=
 Definition qtree {n} (t : Vc n) : Vc n := wsup (qroot t) (qkid t).
 
 Section Quot.
-  Context {n : nat} (t : Vc n).
+  Context {n : Lv} (t : Vc n).
 
   Lemma qpred_spec q : exists b, qpred t q = qrel t b.
   Proof. exact (toP n (projT2 (unsig n q))). Qed.
@@ -239,49 +242,173 @@ Lemma code_inj n s a a' :
   embed (kids (code n s) a) ≈ embed (kids (code n s) a') -> a = a'.
 Proof. apply qkid_inj. Qed.
 
-(** ** A code of [Vc n] at level [S n] *)
+Lemma code_sound n s s' : s ≈ s' -> code n s = code n s'.
+Proof.
+  intros e; unfold code; do 2 f_equal; apply functional_extensionality; intros t.
+  apply propositional_extensionality; split; intros h.
+  - exact (eqv_trans _ _ _ h e).
+  - exact (eqv_trans _ _ _ h (eqv_sym _ _ e)).
+Qed.
+
+(** ** A code of [Vc m] at a level [n] above *)
 
 Section Hierarchy.
-  Context (n : nat).
+  Context {m n : Lv} (h : Below (level tower m) (level tower n)).
 
-  Fixpoint up (t : Vc n) : Vc (S n) :=
-    match t with wsup c f => wsup (lift n c) (fun a => up (f (cst (El_lift n c) a))) end.
+  Fixpoint up (t : Vc m) : Vc n :=
+    match t with wsup c f => wsup (b_lift h c) (fun a => up (f (cst (El_b_lift h c) a))) end.
 
   Lemma embed_up t : embed (up t) ≈ embed t.
   Proof.
     induction t as [c f IH]; split.
-    - intros a; exists (cst (El_lift n c) a); apply IH.
-    - intros a; exists (cst (eq_sym (El_lift n c)) a); cbn; rewrite cst_cst'; apply IH.
+    - intros a; exists (cst (El_b_lift h c) a); apply IH.
+    - intros a; exists (cst (eq_sym (El_b_lift h c)) a); cbn; rewrite cst_cst'; apply IH.
   Qed.
 
-  (* [X] is the decoding of the code of [U n]; generic so that [e] can be [subst]ed. *)
-  Fixpoint down {X} (e : X = U n) (w : Wt X (fun x => El (S n) (lift n (cst e x)))) : Vc n :=
+  (* [X] is the decoding of the code of [U m]; generic so that [e] can be [subst]ed. *)
+  Fixpoint down {X} (e : X = U m) (w : Wt X (fun x => El n (b_lift h (cst e x)))) : Vc m :=
     match w with
-    | wsup x g => wsup (cst e x) (fun a => down e (g (cst (eq_sym (El_lift n _)) a)))
+    | wsup x g => wsup (cst e x) (fun a => down e (g (cst (eq_sym (El_b_lift h _)) a)))
     end.
 
-  Lemma down_onto {X} (e : X = U n) (t : Vc n) : exists w, embed (down e w) ≈ embed t.
+  Lemma down_onto {X} (e : X = U m) (t : Vc m) : exists w, embed (down e w) ≈ embed t.
   Proof.
     subst X.
-    pose (fix gen (t : Vc n) : Wt (U n) (fun c => El (S n) (lift n c)) :=
-            match t with wsup c f => wsup c (fun b => gen (f (cst (El_lift n c) b))) end) as gen.
+    pose (fix gen (t : Vc m) : Wt (U m) (fun c => El n (b_lift h c)) :=
+            match t with wsup c f => wsup c (fun b => gen (f (cst (El_b_lift h c) b))) end) as gen.
     exists (gen t). induction t as [c f IH]; split.
     - intros a; exists a; cbn; rewrite cst_cst'; apply IH.
     - intros a; exists a; cbn; rewrite cst_cst'; apply IH.
   Qed.
 
-  Definition univ_code : Vc (S n) :=
-    let e := projT2 (code_below n) in
-    wsup (c_W (CL (S n)) (projT1 (code_below n)) (fun x => lift n (cst e x)))
-      (fun w => up (down e (cst (El_W (CL (S n)) _ _) w))).
+  Definition univ_code : Vc n :=
+    let e := El_b_code h in
+    wsup (c_W (CL n) (b_code h) (fun x => b_lift h (cst e x)))
+      (fun w => up (down e (cst (El_W (CL n) _ _) w))).
 
-  Lemma embed_univ_code : embed univ_code ≈ sup (fun t : Vc n => embed t).
+  Lemma embed_univ_code : embed univ_code ≈ sup (fun t : Vc m => embed t).
   Proof.
     split.
     - intros w; eexists; apply embed_up.
-    - intros t. destruct (down_onto (projT2 (code_below n)) t) as [w hw].
-      exists (cst (eq_sym (El_W (CL (S n)) _ _)) w); cbn; rewrite cst_cst'.
+    - intros t. destruct (down_onto (El_b_code h) t) as [w hw].
+      exists (cst (eq_sym (El_W (CL n) _ _)) w); cbn; rewrite cst_cst'.
       exact (eqv_trans _ _ _ (embed_up _) hw).
   Qed.
 End Hierarchy.
 
+(** ** Universes of raw trees
+
+    [in_univ l s]: [s] is bisimilar to a tree coded at level [l].  The
+    closure lemmas hold at every level, including [ltop]. *)
+
+Definition univ_tree (l : Lv) : V := sup (fun t : Vc l => embed t).
+Definition in_univ l (s : V) : Prop := mem s (univ_tree l).
+
+Lemma in_univ_embed n (t : Vc n) : in_univ n (embed t).
+Proof. exists t; apply eqv_refl. Qed.
+
+Lemma in_univ_eqv n s s' : s ≈ s' -> in_univ n s -> in_univ n s'.
+Proof. apply mem_eqv_l. Qed.
+
+Lemma in_univ_mem n s s' : mem s s' -> in_univ n s' -> in_univ n s.
+Proof.
+  intros h [[c f] e]. destruct (mem_eqv_r _ _ _ e h) as [a ea]. exists (f a); exact ea.
+Qed.
+
+Lemma in_univ_up {m n} (h : Below (level tower m) (level tower n)) s :
+  in_univ m s -> in_univ n s.
+Proof.
+  intros [t e]. exists (up h t). exact (eqv_trans _ _ _ e (eqv_sym _ _ (embed_up h t))).
+Qed.
+
+Lemma in_univ_univ {m n} (h : Below (level tower m) (level tower n)) : in_univ n (univ_tree m).
+Proof. exists (univ_code h). exact (eqv_sym _ _ (embed_univ_code h)). Qed.
+
+Lemma mem_embed {l} z (t : Vc l) : mem z (embed t) <-> exists b, z ≈ embed (kids t b).
+Proof. rewrite (embed_kids t). split; intros h; exact h. Qed.
+
+(** A tree is in [𝕍 n] if its children are, and its index type is the
+    image of a coded type, up to bisimilarity of children. *)
+Lemma in_univ_sup n (c : U n) {A : Type@{ZFTrees.i}} (k : El n c -> A) (f : A -> V) :
+  (forall x, exists a, f (k a) ≈ f x) -> (forall x, in_univ n (f x)) -> in_univ n (sup f).
+Proof.
+  intros hk hf. exists (wsup c (fun a => code n (f (k a)))). split.
+  - intros x. destruct (hk x) as [a e]. exists a.
+    exact (eqv_trans _ _ _ (eqv_sym _ _ e) (eqv_sym _ _ (code_spec n _ (hf _)))).
+  - intros a. exists (k a). exact (eqv_sym _ _ (code_spec n _ (hf _))).
+Qed.
+
+Lemma in_univ_sup_eq n (c : U n) {A : Type@{ZFTrees.i}} (e : El n c = A) (f : A -> V) :
+  (forall x, in_univ n (f x)) -> in_univ n (sup f).
+Proof.
+  apply (in_univ_sup n c (fun a => cst e a)). intros x.
+  exists (cst (eq_sym e) x). rewrite cst_cst'. apply eqv_refl.
+Qed.
+
+(** ** Raw operations in a universe *)
+
+(** A comprehension over a coded index type. *)
+Lemma in_univ_comp n (c : U n) (P : El n c -> Prop) (g : El n c -> V) :
+  (forall a, in_univ n (g a)) -> in_univ n (sup (fun p : sigT (fun a : El n c => P a) => g (projT1 p))).
+Proof.
+  intros hg. apply (in_univ_sup n (c_sig (CL n) c (fun a => c_Prop (CL n) (P a)))
+                      (fun p => existT P (projT1 (unsig n p)) (toP n (projT2 (unsig n p))))).
+  - intros [a q]. exists (resig n (existT _ a (ofP n q))). rewrite unsig_resig. apply eqv_refl.
+  - intros p; apply hg.
+Qed.
+
+Lemma in_univ_empty n : in_univ n empty_tree.
+Proof. apply (in_univ_sup_eq n _ (El_Prop (CL n) False)). intros []. Qed.
+
+Lemma in_univ_pair n s t : in_univ n s -> in_univ n t -> in_univ n (pair_tree s t).
+Proof. intros hs ht. apply (in_univ_sup_eq n _ (El_bool (CL n))). intros [|]; assumption. Qed.
+
+Lemma in_univ_omega n : in_univ n omega_tree.
+Proof.
+  apply (in_univ_sup_eq n _ (El_nat (CL n))). intros k; induction k as [|k IH].
+  - apply in_univ_empty.
+  - apply in_univ_pair; [| apply in_univ_pair]; exact IH.
+Qed.
+
+Lemma in_univ_pow n v : in_univ n v -> in_univ n (pow_tree v).
+Proof.
+  intros hv. apply (in_univ_eqv n _ _ (pow_tree_eqv _ _ (code_spec n v hv))).
+  destruct (code n v) as [c f]; cbn.
+  apply (in_univ_sup n (c_pi (CL n) c (fun _ => c_PropU (CL n))) (dec n)).
+  - intros P. exists (enc n P). rewrite dec_enc. apply eqv_refl.
+  - intros P. apply in_univ_comp. intros a; apply in_univ_embed.
+Qed.
+
+Lemma in_univ_comp_tree l v P : in_univ l v -> in_univ l (comp_tree v P).
+Proof.
+  intros hv. exact (in_univ_mem l _ _ (mem_sub (pow_tree v) (fun a => P (sub v a))) (in_univ_pow l v hv)).
+Qed.
+
+Lemma in_univ_union l v : in_univ l v -> in_univ l (union_tree v).
+Proof.
+  intros [t e]; change (v ≈ embed t) in e.
+  apply (in_univ_eqv l _ _ (union_tree_eqv _ _ (eqv_sym _ _ e))).
+  rewrite (embed_kids t).
+  apply (in_univ_eqv l (sup (fun p : {a : El l (root t) & El l (root (kids t a))} =>
+                               embed (kids (kids t (projT1 p)) (projT2 p))))).
+  - apply eqv_ext; intros z hz.
+    + destruct hz as [[a b] hz]. apply mem_union_tree. exists a. apply mem_embed. exists b; exact hz.
+    + apply mem_union_tree in hz. destruct hz as [a hz]. apply mem_embed in hz.
+      destruct hz as [b hz]. exists (existT _ a b). exact hz.
+  - apply (in_univ_sup l (c_sig (CL l) (root t) (fun a => root (kids t a))) (unsig l)).
+    + intros p. exists (resig l p). rewrite unsig_resig. apply eqv_refl.
+    + intros p. apply in_univ_embed.
+Qed.
+
+Lemma in_univ_repl l v F : (forall y y', y ≈ y' -> F y ≈ F y') ->
+  (forall y, in_univ l (F y)) -> in_univ l v -> in_univ l (repl_tree v F).
+Proof.
+  intros hF hFl [t e]; change (v ≈ embed t) in e.
+  apply (in_univ_eqv l (repl_tree (embed t) F)).
+  - apply eqv_ext; intros z hz; apply mem_repl_tree in hz as [a hz]; apply mem_repl_tree.
+    + destruct (eqv_sub _ _ a (eqv_sym _ _ e)) as [b eb].
+      exists b. exact (eqv_trans _ _ _ hz (hF _ _ eb)).
+    + destruct (eqv_sub _ _ a e) as [b eb].
+      exists b. exact (eqv_trans _ _ _ hz (hF _ _ eb)).
+  - rewrite (embed_kids t). apply (in_univ_sup_eq l (root t) eq_refl). intros a; apply hFl.
+Qed.

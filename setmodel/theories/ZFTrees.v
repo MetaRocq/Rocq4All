@@ -1,18 +1,13 @@
 (* Distributed under the terms of the MIT license. *)
-From Stdlib.Logic Require Import PropExtensionality FunctionalExtensionality ClassicalFacts.
-From MetaRocq.SetModel Require Import SetLogic.
+From Stdlib.Logic Require Import PropExtensionality ClassicalFacts.
 
-(** * Canonical Aczel trees: the carrier of the model of [IZFU]
+(** * Aczel trees
 
     Sets are well-founded trees [V] with index types in [Type@{i}], up to
-    bisimulation [≈].  A tree description operator [δ] (Kirst and Smolka,
-    "Large Model Constructions for Second-Order ZF in Dependent Type Theory",
-    CPP 2018, §5) picks a canonical representative [γ s] of the class of [s].
-    The carrier is the type of canonical trees, so that bisimilar sets are
-    equal ([ZF_eqv]) and extensionality holds ([ZFext]).
+    bisimulation [≈], with the raw set operations on trees.  The carrier of
+    the model, canonical trees, is in [ZFTreeOps.v].
 
-    Axioms: [δ], [desc1], [propositional_extensionality] and
-    [functional_extensionality_dep].  No choice, no excluded middle. *)
+    Axioms: [propositional_extensionality] (for [proof_irrel]). *)
 
 Universe i j.
 Constraint i < j.
@@ -74,120 +69,92 @@ Proof.
     exists a; exact (eqv_sym _ _ e).
 Qed.
 
-(** ** Tree description
-
-    [δ P] is a tree of [P] whenever [P] is a bisimulation class, and depends
-    only on the extension of [P].  Model in ZF + inaccessibles: [δ P] is the
-    canonical tree of the unique set denoted by the trees in [P] (by
-    ∈-recursion, without choice), and [canon ∅] otherwise. *)
-
-Axiom δ : (V -> Prop) -> V.
-Axiom desc1 : forall P : V -> Prop, (exists x, forall y, P y <-> y ≈ x) -> P (δ P).
-
-Lemma desc2 (P Q : V -> Prop) : (forall x, P x <-> Q x) -> δ P = δ Q.
-Proof.
-  intros h; f_equal; apply functional_extensionality; intros x.
-  apply propositional_extensionality, h.
-Qed.
-
 Lemma proof_irrel (P : Prop) (p q : P) : p = q.
 Proof. exact (ext_prop_dep_proof_irrel_cic propositional_extensionality P p q). Qed.
 
-(** ** Canonical representatives *)
+(** ** Raw trees *)
 
-Definition γ (s : V) : V := δ (fun t => t ≈ s).
+Definition empty_tree : V := sup (fun e : False => match e with end).
+Definition pair_tree (s t : V) : V := sup (fun b : bool => if b then s else t).
+Definition comp_idx (v : V) (P : idx v -> Prop) : V :=
+  sup (fun p : {a : idx v & P a} => sub v (projT1 p)).
+Definition comp_tree (v : V) (P : V -> Prop) : V := comp_idx v (fun a => P (sub v a)).
+Definition union_tree (v : V) : V :=
+  sup (fun p : {a : idx v & idx (sub v a)} => sub (sub v (projT1 p)) (projT2 p)).
+Definition repl_tree (v : V) (F : V -> V) : V := sup (fun a : idx v => F (sub v a)).
+Definition suc_tree (s : V) : V := pair_tree s (pair_tree s s).
+Fixpoint num (k : nat) : V := match k with 0 => empty_tree | S k => suc_tree (num k) end.
+Definition omega_tree : V := sup num.
+(** Subsets are indexed by [Prop]-valued predicates; this needs [Set < i]. *)
+Definition pow_tree (v : V) : V := sup (fun P : idx v -> Prop => comp_idx v P).
+Definition kpair_tree (s t : V) : V := pair_tree (pair_tree s s) (pair_tree s t).
 
-Lemma γ_eqv s : γ s ≈ s.
-Proof. apply (desc1 (fun t => t ≈ s)). exists s; intros y; reflexivity. Qed.
+Lemma mem_empty_tree z : ~ mem z empty_tree.
+Proof. intros [[] _]. Qed.
 
-Lemma γ_sound s t : s ≈ t -> γ s = γ t.
+Lemma mem_pair_tree z s t : mem z (pair_tree s t) <-> z ≈ s \/ z ≈ t.
 Proof.
-  intros e; apply desc2; intros x; split; intros h.
-  - exact (eqv_trans _ _ _ h e).
-  - exact (eqv_trans _ _ _ h (eqv_sym _ _ e)).
+  split; [intros [[|] e]; [left | right]; exact e |].
+  intros [e | e]; [exists true | exists false]; exact e.
 Qed.
 
-Lemma γ_idem s : γ (γ s) = γ s.
-Proof. apply γ_sound, γ_eqv. Qed.
-
-Lemma γ_inj s t : γ s = γ t -> s ≈ t.
+Lemma mem_comp_idx z v P : mem z (comp_idx v P) <-> exists a, P a /\ z ≈ sub v a.
 Proof.
-  intros e. apply (eqv_trans _ (γ s)); [exact (eqv_sym _ _ (γ_eqv s)) |].
-  rewrite e; apply γ_eqv.
+  split; [intros [[a p] e]; exists a; split; [exact p | exact e] |].
+  intros [a [p e]]; exists (existT _ a p); exact e.
 Qed.
 
-Global Opaque γ.
+Lemma mem_comp_tree z v P : mem z (comp_tree v P) <-> exists a, P (sub v a) /\ z ≈ sub v a.
+Proof. exact (mem_comp_idx z v _). Qed.
 
-(** ** The carrier *)
-
-Record ZFSet : Type@{j} := mkZF { tr : V ; tr_can : γ tr = tr }.
-
-Definition can (s : V) : ZFSet := mkZF (γ s) (γ_idem s).
-
-Lemma ZF_eq (x y : ZFSet) : tr x = tr y -> x = y.
+Lemma mem_union_tree z v : mem z (union_tree v) <-> exists a, mem z (sub v a).
 Proof.
-  destruct x as [s hs], y as [t ht]; cbn; intros e; destruct e.
-  f_equal; apply proof_irrel.
+  split; [intros [[a b] e]; exists a, b; exact e |].
+  intros [a [b e]]; exists (existT _ a b); exact e.
 Qed.
 
-Lemma ZF_eqv (x y : ZFSet) : tr x ≈ tr y -> x = y.
+Lemma mem_repl_tree z v F : mem z (repl_tree v F) <-> exists a, z ≈ F (sub v a).
+Proof. split; intros h; exact h. Qed.
+
+Lemma mem_omega_tree z : mem z omega_tree <-> exists k, z ≈ num k.
+Proof. split; intros h; exact h. Qed.
+
+Lemma mem_pow_tree z v : mem z (pow_tree v) <-> exists P, z ≈ comp_idx v P.
+Proof. split; intros h; exact h. Qed.
+
+Lemma eqv_sub x y (a : idx x) : x ≈ y -> exists b, sub x a ≈ sub y b.
+Proof. intros e; exact (mem_eqv_r _ _ _ e (mem_sub x a)). Qed.
+
+Lemma pair_tree_eqv s s' t t' : s ≈ s' -> t ≈ t' -> pair_tree s t ≈ pair_tree s' t'.
 Proof.
-  intros e; apply ZF_eq. rewrite <- (tr_can x), <- (tr_can y). exact (γ_sound _ _ e).
+  intros e1 e2; split; intros [|]; [exists true | exists false | exists true | exists false];
+    assumption.
 Qed.
 
-Lemma tr_can_eqv s : tr (can s) ≈ s.
-Proof. exact (γ_eqv s). Qed.
+Lemma suc_tree_eqv s s' : s ≈ s' -> suc_tree s ≈ suc_tree s'.
+Proof. intros e; exact (pair_tree_eqv _ _ _ _ e (pair_tree_eqv _ _ _ _ e e)). Qed.
 
-Lemma can_tr x : can (tr x) = x.
-Proof. apply ZF_eq; exact (tr_can x). Qed.
+Lemma kpair_tree_eqv s s' t t' : s ≈ s' -> t ≈ t' -> kpair_tree s t ≈ kpair_tree s' t'.
+Proof. intros e1 e2; exact (pair_tree_eqv _ _ _ _ (pair_tree_eqv _ _ _ _ e1 e1) (pair_tree_eqv _ _ _ _ e1 e2)). Qed.
 
-Lemma can_sound s t : s ≈ t -> can s = can t.
-Proof. intros e; apply ZF_eq; exact (γ_sound _ _ e). Qed.
-
-Lemma can_eqv x s : tr x ≈ s -> can s = x.
-Proof. intros e; rewrite <- (can_tr x); exact (can_sound _ _ (eqv_sym _ _ e)). Qed.
-
-Lemma eq_eqS {A : Type} (x y : A) : x = y -> x ≡ y.
-Proof. intros []; reflexivity. Qed.
-
-Lemma eqS_eq {A : Type} (x y : A) : x ≡ y -> x = y.
-Proof. intros []; reflexivity. Qed.
-
-(** ** Membership and extensionality, as in [SetTheory.IZFU] *)
-
-Definition ZFin (x y : ZFSet) : Prop := mem (tr x) (tr y).
-Notation "A ∈ B" := (ZFin A B) (at level 45, no associativity).
-
-Definition ZFsub : ZFSet -> ZFSet -> Prop :=
-  fun A B => forall (a : ZFSet), a ∈ A -> a ∈ B.
-Notation "A ⊂ B" := (ZFsub A B) (at level 45, no associativity).
-
-Lemma in_can_r a w : a ∈ can w -> mem (tr a) w.
-Proof. exact (mem_eqv_r _ _ _ (γ_eqv w)). Qed.
-
-Lemma can_in_r a w : mem (tr a) w -> a ∈ can w.
-Proof. exact (mem_eqv_r _ _ _ (eqv_sym _ _ (γ_eqv w))). Qed.
-
-Lemma can_in_l z w : mem z w -> can z ∈ can w.
-Proof. intros h; apply can_in_r; exact (mem_eqv_l _ _ _ (eqv_sym _ _ (γ_eqv z)) h). Qed.
-
-Lemma can_in z (A : ZFSet) : mem z (tr A) -> can z ∈ A.
-Proof. intros h; rewrite <- (can_tr A); exact (can_in_l _ _ h). Qed.
-
-Lemma in_can z (A : ZFSet) : can z ∈ A -> mem z (tr A).
-Proof. exact (mem_eqv_l _ _ _ (γ_eqv z)). Qed.
-
-Lemma can_sub_in (A : ZFSet) (a : idx (tr A)) : can (sub (tr A) a) ∈ A.
-Proof. apply can_in, mem_sub. Qed.
-
-Lemma ZFin_inv (x A : ZFSet) : x ∈ A -> exists a : idx (tr A), x = can (sub (tr A) a).
-Proof. intros [a e]; exists a; symmetry; exact (can_eqv _ _ e). Qed.
-
-Lemma sub_mem (A B : ZFSet) : A ⊂ B -> forall z, mem z (tr A) -> mem z (tr B).
-Proof. intros h z hz; exact (in_can _ _ (h _ (can_in _ _ hz))). Qed.
-
-Theorem ZFext : forall (A B : ZFSet), A ⊂ B -> B ⊂ A -> A ≡ B.
+Lemma union_tree_eqv v v' : v ≈ v' -> union_tree v ≈ union_tree v'.
 Proof.
-  intros A B h1 h2.
-  apply eq_eqS, ZF_eqv, eqv_ext; [exact (sub_mem _ _ h1) | exact (sub_mem _ _ h2)].
+  intros e; apply eqv_ext; intros z hz; apply mem_union_tree in hz as [a hz];
+    apply mem_union_tree.
+  - destruct (eqv_sub _ _ a e) as [b eb]; exists b; exact (mem_eqv_r _ _ _ eb hz).
+  - destruct (eqv_sub _ _ a (eqv_sym _ _ e)) as [b eb]; exists b.
+    exact (mem_eqv_r _ _ _ eb hz).
+Qed.
+
+Lemma pow_tree_eqv v v' : v ≈ v' -> pow_tree v ≈ pow_tree v'.
+Proof.
+  intros e. destruct v as [A f], v' as [B g]. destruct e as [h1 h2]. split.
+  - intros P. exists (fun b => exists a, P a /\ f a ≈ g b). split.
+    + intros [a p]. destruct (h1 a) as [b eb].
+      exists (existT _ b (ex_intro _ a (conj p eb))). exact eb.
+    + intros [b [a [p eb]]]. exists (existT _ a p). exact eb.
+  - intros Q. exists (fun a => exists b, Q b /\ g b ≈ f a). split.
+    + intros [a [b [q eb]]]. exists (existT _ b q). exact (eqv_sym _ _ eb).
+    + intros [b q]. destruct (h2 b) as [a ea].
+      exists (existT _ a (ex_intro _ b (conj q (eqv_sym _ _ ea)))). exact ea.
 Qed.
