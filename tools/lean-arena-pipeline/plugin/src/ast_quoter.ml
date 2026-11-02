@@ -270,6 +270,9 @@ struct
     no_sort_variables qarr "instances";
     CArray.map_to_list (fun l -> quote_universe (Univ.Universe.make l)) uarr
 
+  let quote_univ_instance_universes us =
+    CArray.map_to_list quote_universe us
+
   let quote_univ_level_instance u =
     let qarr, uarr = UVars.Instance.to_array u in
     no_sort_variables qarr "instances";
