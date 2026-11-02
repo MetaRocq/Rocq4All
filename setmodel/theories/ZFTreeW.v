@@ -7,12 +7,11 @@ From MetaRocq.SetModel Require Import SetLogic ZFTrees ZFTreeOps ZFTower ZFTreeU
     For [A ∈ 𝕍 n] and [B] small on [A], [W] is the set of encodings
     [⟨a, graph⟩] of the trees of [Wt (El tA) (El ∘ tB)], with [tA], [tB a]
     the codes of [A] and [B a].  It is small via [c_W]; the encoding is
-    injective by [descc_inj], so the graph of a function into [W] determines
+    injective by [code_inj], so the graph of a function into [W] determines
     a tree ([constructive_definite_description]).  [W] needs no least fixed
     point: its characterisation and structural induction are the interface.
 
-    Axioms: those of [ZFTreeUniv.v], [descc_inj],
-    [constructive_definite_description]. *)
+    Axioms: those of [ZFTreeUniv.v] and [constructive_definite_description]. *)
 
 Section WType.
   Context (n : nat) (A : ZFSet) (B : ZFSet -> ZFSet).
@@ -50,7 +49,7 @@ Section WType.
   Qed.
 
   Lemma xa_inj a a' : xa a = xa a' -> a = a'.
-  Proof. intros e. exact (code_of_inj n A a a' hA (can_inj _ _ e)). Qed.
+  Proof. intros e. exact (code_of_inj n A a a' (can_inj _ _ e)). Qed.
 
   Let hBa a : B (xa a) ∈ ZFuniv n := hB _ (xa_in a).
 
@@ -69,7 +68,7 @@ Section WType.
   Qed.
 
   Lemma xb_inj a b b' : xb a b = xb a b' -> b = b'.
-  Proof. intros e. exact (code_of_inj n _ b b' (hBa a) (can_inj _ _ e)). Qed.
+  Proof. intros e. exact (code_of_inj n _ b b' (can_inj _ _ e)). Qed.
 
   (** *** The encoding *)
 

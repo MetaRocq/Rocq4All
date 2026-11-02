@@ -46,9 +46,9 @@ Definition code_of n (x : ZFSet) : Vc n := code n (tr x).
 Lemma code_of_spec n x : x ∈ ZFuniv n -> embed (code_of n x) ≈ tr x.
 Proof. intros h. apply code_spec, (proj1 (ZFin_univ n x) h). Qed.
 
-Lemma code_of_inj n x a a' : x ∈ ZFuniv n ->
+Lemma code_of_inj n x a a' :
   embed (kids (code_of n x) a) ≈ embed (kids (code_of n x) a') -> a = a'.
-Proof. intros h. apply code_inj, (proj1 (ZFin_univ n x) h). Qed.
+Proof. apply code_inj. Qed.
 
 (** A tree is in [ZFuniv n] if its children are, and its index type is the
     image of a coded type, up to bisimilarity of children. *)

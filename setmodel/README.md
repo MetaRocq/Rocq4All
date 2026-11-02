@@ -133,8 +133,8 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   - `tower`, `code_below`, `lift`, `El_lift`: an ω-sequence of universes
     `U n` of codes for types (`V_{λ_n}`), closed under `Prop`, `bool`, `nat`,
     `Σ`, `Π`, `W`, each coded in the next.
-  - `δc`, `descc1`, `descc_inj`: TD on trees with coded index types; the
-    same canonical representatives, taken inside `V_{λ_n}`.
+  - `δc`, `descc1`: TD on trees with coded index types; the same canonical
+    representatives, taken inside `V_{λ_n}`.
   - Stdlib `propositional_extensionality`, `functional_extensionality_dep`,
     `constructive_definite_description`.
   - `ConsistencyEM`/`CheckerConsistencyEM` variants add `classic`;
