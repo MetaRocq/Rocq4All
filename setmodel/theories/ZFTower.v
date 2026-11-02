@@ -16,9 +16,11 @@ From MetaRocq.SetModel Require Import ZFTrees.
     [in_univ_img_union]), by collection ([coll]).
 
     Axioms: [tower], [propositional_extensionality],
-    [functional_extensionality_dep].  Model in ZF + inaccessibles
-    [λ_0 < λ_1 < … < κ' < κ] with [Type@{i} := V_κ]: [U n := V_{λ_n}],
-    [U ltop := V_κ'], [El := id], codes are the sets they interpret. *)
+    [functional_extensionality_dep].  Model in ZFC + inaccessibles
+    [λ_0 < λ_1 < … < κ' < κ < κ_j], [κ'] the first above all [λ_n] (their
+    supremum has cofinality ω), [Type@{i} := V_κ], [Type@{j} := V_{κ_j}]:
+    [U n := V_{λ_n}], [U ltop := V_κ'], [El := id], codes are the sets they
+    interpret.  ZF suffices, reading "inaccessible" as Grothendieck universe. *)
 
 Inductive Wt (A : Type@{ZFTrees.i}) (B : A -> Type@{ZFTrees.i}) : Type@{ZFTrees.i} :=
   wsup (a : A) (f : B a -> Wt A B).
@@ -73,11 +75,13 @@ Record Tower : Type@{ZFTrees.j} := {
       exists (e : Ucar (level l)) (h : Uel (level l) e -> Wt (Ucar (level l)) (Uel (level l))),
         forall x, exists y, R x (h y) }.
 
-(** [level n := V_{λ_n}], [level ltop := V_κ'] for inaccessibles
-    [λ_0 < λ_1 < … < κ' < κ], with [El := id], closed under these formers
-    ([Prop := {0,1}]); [b_code := V_λ], [b_lift := id].  [coll] is
-    collection, i.e. regularity of [λ]: [e] is the set of the minimal-rank
-    witnesses, in [V_λ] as their ranks are bounded below [λ]; [h := id]. *)
+(** [level n := V_{λ_n}], [level ltop := V_κ'], [El := id], closed under
+    these formers ([Prop := 2], [c_Prop P] the truth value of [P]);
+    [b_code := V_λ], [b_lift := id].  [coll] is collection at [λ]: every tree
+    in [Wt (U l) (El l)] has rank < [λ] (induction on the tree, [λ] regular),
+    though the type is not in [V_λ].  With choice, [e := c] and [h] chooses
+    witnesses; without, [e] is the set of the minimal-rank witnesses, in
+    [V_λ] as [V_λ] is a Grothendieck universe, and [h := id]. *)
 Axiom tower : Tower.
 
 Abbreviation U n := (Ucar (level tower n)).
