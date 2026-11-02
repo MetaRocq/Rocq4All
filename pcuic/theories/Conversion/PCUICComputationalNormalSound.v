@@ -1426,7 +1426,7 @@ Lemma inversion_CoFix_decl {cf : checker_flags} {gc : GuardChecker} {Σ : global
   typing Σ Γ (tCoFix mfix idx) T ->
   ∑ decl, nth_error mfix idx = Some decl × wf_cofixpoint Σ mfix.
 Proof.
-  intro h. depind h; [|eauto]. exists decl. split; assumption.
+  intro h. depind h; [|eauto..]. exists decl. split; assumption.
 Qed.
 
 (** A case on a cofixpoint application is never well typed: the eliminator
