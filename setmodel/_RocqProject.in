@@ -83,6 +83,7 @@ theories/NestedGenericHeadCaptures.v
 theories/NestedGenericMaterialReduction.v
 theories/NestedGenericMaterialCaptures.v
 theories/NestedGenericMaterialCapturesTests.v
+theories/NestedSourceCaptureKernelTests.v
 theories/NestedGenericMaterialLexicalCaptures.v
 theories/NestedLexicalHeadBindings.v
 theories/NestedGenericLexicalCaptures.v
@@ -145,6 +146,7 @@ theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
 theories/ModelNestedCaptureZetaTests.v
+theories/ModelNestedProjectionCaptureTests.v
 theories/ModelNestedMarker.v
 theories/ModelNestedMarkerTests.v
 theories/ModelNestedAbstraction.v

@@ -286,17 +286,20 @@ Tree : Type1 := leaf | node : Outer Tree -> Tree
 
 The public checker accepts the explicitly assembled environment. All four
 blocks satisfy `supported_declb`, so the ordinary independence/recursive-let
-restrictions do not exclude it. This is a target-checker acceptance regression,
-not a claim that source Rocq's conservative positivity checker accepts this
-syntax. Projection metadata and universe bounds are checked normally.
+restrictions do not exclude it. Source Rocq accepts the same example with
+primitive projections, matching the target metadata. It rejects the ordinary-projection version; Lean 4.34.1 rejects
+the nested local parameter. `NestedSourceCaptureKernelTests` preserves both
+Rocq results, an inhabitant of the accepted primitive version, and the phantom
+and beta cases. Projection metadata and universe bounds are checked normally.
 
 At the `Family Tree c` opening, the material constructor still contains the
 neutral `code c`. `ngp_neutral_capture_obstruction` proves every valid
 local-variable mask retains the recursive `c : Capsule Tree`;
 `ngp_material_is_not_block_free` checks this for the actual computed material
 plan. Thus phantom elimination and certified beta/zeta materialization do not
-establish universal block-free local capture feasibility. Rejecting this input
-would narrow acceptance and is not an authorized fix.
+establish universal block-free local capture feasibility. The user explicitly
+chose to preserve the Rocq-accepted primitive-projection case. The proposed rejection policy was removed without committing it; do not
+reinstate it to evade this model obligation.
 
 The remaining construction must represent the nonrecursive observations of
 such values semantically (for example, shape-indexed captures retaining `code`
@@ -306,3 +309,28 @@ finite-signature instantiation, source/container/constructor/case correspondence
 and extension of `only_supported`/consistency are still unproved. The general
 nested model is **not finished**; no conditional model theorem in this branch
 should be reported as completing it.
+
+
+## Primitive-projection scope correction
+
+Testing only ordinary record projections gave the incorrect impression that
+both source kernels reject this example. With `Set Primitive Projections`, Rocq
+accepts it and a concrete inhabitant checks. The user explicitly confirmed that
+this Rocq-accepted case stays in scope. Public acceptance and the unsafe-input
+rejection controls are preserved. Finishing the model requires the semantic
+capture factorization described above; a ban on all recursive local captures
+would exclude a source-kernel-supported input.
+
+
+`ModelNestedProjectionCaptureTests` now verifies that factorization for the
+concrete accepted fixture. `family_payload_independent` proves equality of the
+source `ind_sem` sets whenever the two captured records have equal observed
+codes, for arbitrary owner interpretations and payloads. The derived
+`family_factors_through_code` replaces the captured record by its code and a
+canonical dummy payload for interpreting this family. `observed_code_small`
+derives membership of the observed code in its declared universe from membership
+of the original record in the checked capsule interpretation. The proof uses
+only the existing set model, not a capture-independence or normalization premise.
+This discharges the concrete observation/bound calculation. General extraction
+of such observations, source/copy correspondence, and consistency integration
+remain open; raw compiler captures are not silently replaced by this fixture.
