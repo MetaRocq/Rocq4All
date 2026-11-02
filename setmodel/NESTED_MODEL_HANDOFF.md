@@ -334,3 +334,41 @@ only the existing set model, not a capture-independence or normalization premise
 This discharges the concrete observation/bound calculation. General extraction
 of such observations, source/copy correspondence, and consistency integration
 remain open; raw compiler captures are not silently replaced by this fixture.
+
+## Observed auxiliary family and concrete source correspondence
+
+`ModelNestedObservedFamily` constructs the one-field auxiliary family using
+`ModelNestedFibres`, with observed types as indices, one constructor kind and
+no recursive positions. All signature obligations are discharged in the module;
+`observed_family_small` bounds each fibre without bounding the union of all
+indices in the same universe. Constructor formation, its computation rule and
+dependent elimination are proved for the resulting fixed point.
+
+The neutral-projection regression now connects this construction to source
+metadata in `ModelNestedProjectionCaptureTests`:
+
+- `family_exact_values` characterizes precisely the source constructor values.
+- `observed_fibre_realizes_source` identifies the auxiliary fibre at `code c`
+  with the source `Family A c` interpretation. Its only source premise is that
+  `c` belongs to the capsule interpretation; `observed_code_small` derives the
+  index bound from that premise.
+- `observed_source_family_small` derives source-family smallness through this
+  equality, without a caller-supplied capture or signature bound.
+- `source_constructor_value`, `source_branch_observation` and
+  `source_case_is_observed` match the original constructor encoding and canonical
+  `ModelInductive` branch/case semantics. `source_case_dependent_elimination`
+  transfers dependent elimination along this correspondence.
+
+This closes the auxiliary-family calculation for the concrete primitive-
+projection example, including source values, smallness and case behavior. It
+preserves the source encoding rather than inserting administrative arguments.
+It does not yet derive observation indices for every generic compiler plan,
+construct the coupled main/container signature for every accepted block, or
+extend the general consistency theorem. Those are still required completion
+gates; neither raw emitter equations nor acceptance have been weakened.
+
+Validation: `make -j8 setmodel`; all fourteen public extracted model-environment
+cases retain their verdicts, including primitive projection acceptance and
+unsafe nonuniform rejection. The auxiliary-family assumption audit matches the
+existing box-fibre theorem; source correspondence adds only the existing
+primitive type assumptions (string/int/float), with no new logical axioms.
