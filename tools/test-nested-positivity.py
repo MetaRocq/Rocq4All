@@ -31,17 +31,19 @@ with tempfile.TemporaryDirectory(prefix="rocq4all-nested-positivity-") as scratc
     work = Path(scratch)
     source = work / "NestedPositivityExtraction.v"
     extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTests TemplateNestedPositivityNativeTests TemplateNestedPositivityAPITests TemplateNestedKernelEnvironmentTests TemplateNestedPositivityCandidateTests TemplateNestedPositivityExhaustiveTests TemplateNestedPositivityTypedExhaustiveTests.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityTests TemplateNestedPositivityNativeTests TemplateNestedPositivityAPITests TemplateNestedKernelEnvironmentTests TemplateNestedKernelNonuniformTests TemplateNestedPositivityCandidateTests TemplateNestedPositivityExhaustiveTests TemplateNestedPositivityTypedExhaustiveTests.
 Extraction Language OCaml.
 Separate Extraction nt_extracted_examples nt_native_extracted_result nt_certified_api_examples nt_candidate_examples nt_candidate_search_examples ne_run nte_run nte_cases nte_block_run nte_block_cases ne_cases ne_native_cases ne_certified_examples
- nested_env_run nested_env_positive nested_env_repeated nested_env_negative nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform.
+ nested_env_run nested_env_positive nested_env_repeated nested_env_negative nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
+ nested_nonuniform_good nested_nonuniform_bad nested_nonuniform_generic.
 '''
     if args.environment_only:
         extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
-From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests.
+From MetaRocq.SafeChecker Require Import TemplateNestedKernelEnvironmentTests TemplateNestedKernelNonuniformTests.
 Extraction Language OCaml.
 Separate Extraction nested_env_run nested_env_positive nested_env_repeated nested_env_negative
- nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform.
+ nested_env_bad_type nested_env_mutual nested_env_sprop_run nested_env_sprop_uniform
+ nested_nonuniform_good nested_nonuniform_bad nested_nonuniform_generic.
 '''
     if args.generate_native_traces:
         extraction = '''From Stdlib Require Import Extraction ExtrOCamlInt63 ExtrOCamlFloats ExtrOCamlPString.
