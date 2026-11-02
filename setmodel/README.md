@@ -124,16 +124,25 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
 
 ## Trust surface
 
-- The axioms of the tree model (`ZFTower.v`), all true in ZF with ω+1
-  inaccessibles `λ_0 < λ_1 < … < κ'`, reading `Type@{i}` as some `V_κ`
-  with `κ' < κ` inaccessible, and Rocq's own universes above `κ`:
+- The axioms of the tree model (`ZFTower.v`), all true in ZFC +
+  inaccessibles: ω inaccessibles `λ_0 < λ_1 < …`, `κ'` the first above all
+  `λ_n` (their supremum has cofinality ω), `κ` for `Type@{i} := V_κ` and
+  `κ_j` for `Type@{j} := V_{κ_j}`, i.e. ω+3, plus one per further Rocq
+  universe level. Without `_ac`, ZF suffices, reading "inaccessible" as
+  Grothendieck universe. This is the set model of CIC (Werner, "Sets in
+  types, types in sets", TACS 1997; Lee and Werner, "Proof-irrelevant model
+  of CC with predicative induction and judgmental equality", LMCS 2011;
+  Timany and Sozeau, "Cumulative inductive types in Coq", FSCD 2018; Aczel,
+  "The type theoretic interpretation of constructive set theory", 1978, for
+  W-types), with `Prop := 2` and `El := id`:
   - `tower`: one record of universes of codes for types, `U n` (`V_{λ_n}`)
     and a top level `U ltop` (`V_κ'`), closed under `Prop`, `bool`, `nat`,
     `Σ`, `Π`, `W`; each `U n` is coded in and included in `U (S n)` and
     `U ltop`. Field `coll` is collection at each level: for a coded `c` and
     a total relation from `El c` to coded trees, some coded family meets
-    every `R x` (regularity of `λ`: the minimal-rank witnesses form a set in
-    `V_λ`, no choice).
+    every `R x` (every coded tree has rank < `λ`; with choice `e := c`, `h`
+    chooses witnesses; without, the minimal-rank witnesses form a set in the
+    Grothendieck universe `V_λ`).
   - The model's sets are the canonical trees bisimilar to a tree of level
     `ltop` (`ZFTreeOps.v`): each node is indexed by the type of its
     children's `≈`-classes, so canonical trees are unique per class by

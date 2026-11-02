@@ -10,11 +10,12 @@ From MetaRocq.SetModel Require Consistency CheckerConsistency ZFTreeModel.
 
     The theorems of [ConsistencySpec.v] and [CheckerConsistencySpec.v] at the
     model of canonical Aczel trees ([ZFTreeModel.v]), so [SetTheory.IZFU] is
-    only an internal interface.  Axioms, all true in ZF with ω+1
-    inaccessibles ([λ_0 < λ_1 < … < κ'], then Rocq's own universes), and in
-    ZFC for [_ac] (see [setmodel/README.md]):
+    only an internal interface.  Axioms, all true in ZFC + inaccessibles
+    [λ_0 < λ_1 < … < κ' < κ < κ_j] (ω+3, plus one per further Rocq universe
+    level; without [_ac], ZF with Grothendieck universes suffices; see
+    [setmodel/README.md]):
     - [tower] ([ZFTower.v]): the inaccessibles, with collection at each
-      level (regularity);
+      level;
     - [propositional_extensionality], [functional_extensionality_dep],
       [constructive_definite_description];
     - [_em]: and [classic]; [_ac]: and [constructive_indefinite_description];
