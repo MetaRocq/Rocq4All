@@ -15,7 +15,7 @@ From MetaRocq.SetModel Require Consistency CheckerConsistency ZFTreeModel.
     ZFC for [_ac] (see [setmodel/README.md]):
     - [δ], [desc1] ([ZFTrees.v]), [δc], [descc1]
       ([ZFTower.v]): choice-free tree description (canonical representatives);
-    - [tower], [code_below], [lift], [El_lift] ([ZFTower.v]): the inaccessibles;
+    - [tower] ([ZFTower.v]): the inaccessibles;
     - [propositional_extensionality], [functional_extensionality_dep],
       [constructive_definite_description];
     - [_em]: and [classic]; [_ac]: and [constructive_indefinite_description];
