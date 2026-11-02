@@ -3,12 +3,12 @@
     semantic equation is assumed for an arbitrary untyped reduction. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICOnFreeVars PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityBinderTyping
  PCUICNestedPositivityBinderNormalization.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelGlobal.
-From Stdlib Require Import ssreflect.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelGlobal NestedCapturePruning.
+From Stdlib Require Import ssreflect ssrbool.
 Module ModelNestedTypedReduction (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelGlobal.ModelGlobal Z C.
 Import L.
@@ -37,6 +37,28 @@ Proof.
  destruct (conversion_sound Γ Conv t u A
    (nested_binder_reduction_comparison wfΣ hInj hHeads Γ t u reduced A typed)) as [sound].
  exact (sndS (sound v E hv hE)).
+Qed.
+(* Reduction certificates permit pruning the reduct while preserving the
+   interpretation of the original root. This does not require the original
+   root to pass the literal lexical capture check. *)
+Theorem nested_reduced_capture_interpretation Γ t reduct A roots protected mask :
+ positivity_reduction Σ Γ t reduct -> typing Σ Γ t A ->
+ capture_prune Γ roots protected = Some mask -> In reduct roots ->
+ forall v E, satisfies v (global_ext_constraints Σ) -> sat_ctx g v E Γ ->
+ interp g v E t ≡
+ interp g v (fun i => E (capture_up mask i)) (capture_term mask reduct).
+Proof.
+ intros reduced typed computed present v E hv hE.
+ eapply trans; [exact (nested_head_reduction_interpretation Γ t reduct A reduced typed v E hv hE)|].
+ pose proof (capture_prune_valid Γ roots protected mask computed) as checked.
+ pose proof (proj1 (andb_true_iff _ _) checked) as checks.
+ pose proof (proj2 (proj1 (andb_true_iff _ _) (proj1 checks))) as roots_supported.
+ pose proof (proj1 (forallb_forall (on_free_vars (capture_selected mask)) roots)
+   roots_supported reduct present) as supported.
+ refine (match capture_term_restore mask reduct supported in _ = result return
+   interp g v E result ≡ interp g v (fun i => E (capture_up mask i)) (capture_term mask reduct)
+   with eq_refl => _ end).
+ exact (interp_rename g v (capture_up mask) (capture_term mask reduct) E).
 Qed.
 Lemma nested_uniform_prefix_interpretation Γ actual formal :
  All2 (positivity_red Σ Γ) actual formal ->
