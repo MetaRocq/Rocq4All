@@ -14,7 +14,7 @@ From MetaRocq.SetModel Require Import ZFTrees.
     Main results: [embed_univ_code] (a code of [𝕍 n] at level [S n]),
     [code_spec] and [code_inj].
 
-    Axioms: [tower], [code_below], [lift], [El_lift], [δc], [descc1], and
+    Axioms: [tower], [δc], [descc1], and
     those of [ZFTrees.v].  Model in ZF + inaccessibles [λ_0 < λ_1 < … < κ] with
     [Type@{i} := V_κ]: [U n := V_{λ_n}], [El := id], codes are the sets they
     interpret. *)
@@ -49,17 +49,30 @@ Arguments c_W {_ _} _ _ _. Arguments El_W {_ _} _ _ _.
 Record SmallUniv : Type@{ZFTrees.j} :=
   { Ucar : Type@{ZFTrees.i} ; Uel : Ucar -> Type@{ZFTrees.i} ; Ucl : Closed Ucar Uel }.
 
-(** [U n := V_{λ_n}], [El := id]: [V_{λ_n}] is closed under these formers
-    since [λ_n] is inaccessible, and [Prop := {0,1}] is in it. *)
-Axiom tower : nat -> SmallUniv.
-Abbreviation U n := (Ucar (tower n)).
-Abbreviation El n := (Uel (tower n)).
-Abbreviation CL n := (Ucl (tower n)).
+(** [V_{λ}] inside [V_{λ'}] for [λ < λ']: a code of the smaller universe and
+    an inclusion of codes. *)
+Record Below (A B : SmallUniv) : Type@{ZFTrees.j} := {
+  b_code : Ucar B ; El_b_code : Uel B b_code = Ucar A ;
+  b_lift : Ucar A -> Ucar B ; El_b_lift : forall c, Uel B (b_lift c) = Uel A c }.
+Arguments b_code {_ _} _. Arguments El_b_code {_ _} _.
+Arguments b_lift {_ _} _ _. Arguments El_b_lift {_ _} _ _.
 
-(** [V_{λ_n} ∈ V_{λ_{n+1}}] and [V_{λ_n} ⊆ V_{λ_{n+1}}]: [lift := id]. *)
-Axiom code_below : forall n, { c : U (S n) & El (S n) c = U n }.
-Axiom lift : forall n, U n -> U (S n).
-Axiom El_lift : forall n c, El (S n) (lift n c) = El n c.
+Record Tower : Type@{ZFTrees.j} := {
+  level : nat -> SmallUniv ;
+  step : forall n, Below (level n) (level (S n)) }.
+
+(** [level n := V_{λ_n}] with [El := id], closed under these formers since
+    [λ_n] is inaccessible ([Prop := {0,1}]); [b_code := V_{λ_n}], [b_lift := id]. *)
+Axiom tower : Tower.
+
+Abbreviation U n := (Ucar (level tower n)).
+Abbreviation El n := (Uel (level tower n)).
+Abbreviation CL n := (Ucl (level tower n)).
+
+Definition code_below n : { c : U (S n) & El (S n) c = U n } :=
+  existT _ (b_code (step tower n)) (El_b_code (step tower n)).
+Definition lift n : U n -> U (S n) := b_lift (step tower n).
+Definition El_lift n c : El (S n) (lift n c) = El n c := El_b_lift (step tower n) c.
 
 Abbreviation cst e x := (eq_rect _ (fun T => T) x _ e).
 
