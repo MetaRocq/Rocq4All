@@ -124,17 +124,17 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
 
 ## Trust surface
 
-- The axioms of the tree model (`ZFTrees.v`, `ZFTower.v`), all true in ZF
-  with ω+n inaccessibles: `λ_0 < λ_1 < … < κ`, reading `Type@{i}` as `V_κ`,
-  and Rocq's own universes above `κ`:
-  - `δ`, `desc1`: a description operator on trees up to `≈`
-    (Kirst–Smolka's TD); choice-free: it picks the canonical representative
-    of an `≈`-class, given by `∈`-recursion.
-  - `tower`: an ω-sequence of universes `U n` of codes for types
-    (`V_{λ_n}`), closed under `Prop`, `bool`, `nat`, `Σ`, `Π`, `W`, each
-    coded in and included in the next.
-  - `δc`, `descc1`: TD on trees with coded index types; the same canonical
-    representatives, taken inside `V_{λ_n}`.
+- The axioms of the tree model (`ZFTower.v`), all true in ZF with ω+1
+  inaccessibles `λ_0 < λ_1 < … < κ'`, reading `Type@{i}` as some `V_κ`
+  with `κ' < κ` inaccessible, and Rocq's own universes above `κ`:
+  - `tower`: one record of universes of codes for types, `U n` (`V_{λ_n}`)
+    and a top level `U ltop` (`V_κ'`), closed under `Prop`, `bool`, `nat`,
+    `Σ`, `Π`, `W`; each `U n` is coded in and included in `U (S n)` and
+    `U ltop`.
+  - `δc`, `descc1`: a description operator up to `≈` (Kirst–Smolka's TD)
+    on trees with index types coded at a level; choice-free: it picks the
+    canonical representative of an `≈`-class, given by `∈`-recursion. The
+    model's sets are the canonical trees of level `ltop`.
   - Stdlib `propositional_extensionality`, `functional_extensionality_dep`,
     `constructive_definite_description`.
   - `ConsistencyEM`/`CheckerConsistencyEM` variants add `classic`;
