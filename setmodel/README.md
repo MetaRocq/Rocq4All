@@ -55,6 +55,9 @@ Usable Nested Inductive Types in Lean and Rocq*, §3.1
 It provides a semantic foundation and a concrete rose-tree model; the existing
 PCUIC consistency theorem's supported fragment has **not** been extended yet.
 
+The [continuation plan and handoff](NESTED_MODEL_HANDOFF.md) identifies the next
+proof obligation, completion gates, source entry points, and verification setup.
+
 For a main constructor operator `F` and a container constructor operator `G`,
 the nested interpretation is
 
