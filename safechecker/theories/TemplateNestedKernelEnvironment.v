@@ -11,7 +11,7 @@ From MetaRocq.SafeChecker Require Import TemplateNestedInductiveCorrectness Temp
  TemplateNestedInductiveTyping TemplateDirectKernelEnvironment TemplateDirectInductiveCorrectness TemplateDirectInductiveCheck
  TemplateDirectEnvCheck TemplateDirectDeclarationCheck TemplateDirectCheck TemplateDirectCheckAcceptanceHelpers
  TemplateDirectConversionModel TemplateStagedEnvironment TemplateEnvUniverses TemplateEnvWalk
- TemplateNestedPositivityLinks.
+ TemplateNestedPositivityLinks TemplateNestedPositivityTypedGeneric TemplateNestedPositivityRawSoundness.
 From Partial Require Import Util Partial.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
@@ -97,6 +97,98 @@ Proof.
  - unfold trans_global_env. cbn[declarations universes retroknowledge]. now rw translated.
 Qed.
 
+(** The generic core is retained for criterion-parametric proofs; public
+    execution additionally enforces the nonuniform-parameter policy below. *)
+Definition nested_kernel_environment_unfiltered sprop guard :=
+ nested_kernel_environment sprop guard template_nested_positivity_check.
+Theorem nested_kernel_environment_unfiltered_sound {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) raw checked
+ (execution:nested_kernel_environment_unfiltered use_sprop guard raw ↦ Some checked) :
+ ∥ ∑ Σ,(wf Σ * (trans_global_env Σ=Some checked)) * retroknowledge_wellformed_env Σ ∥.
+Proof.
+ exact (nested_kernel_environment_sound guard resources template_nested_positivity_check
+   template_nested_positivity_sound raw checked execution).
+Qed.
+
+(** The older positivity relation is retained as a typing/proof component.
+    Public acceptance additionally enforces generic nonuniform opening. The
+    ordinary checker is a fast path, preserving every ordinary acceptance. *)
+Definition nested_kernel_environment_checked sprop guard raw :=
+ p_bind (direct_kernel_environment sprop guard raw) (fun ordinary =>
+   match ordinary with
+   | Some checked => p_ret (Some checked)
+   | None => p_bind (nested_kernel_environment_unfiltered sprop guard raw) (fun nested =>
+       match nested with
+       | None => p_ret None
+       | Some checked => p_bind (nested_typed_generic_environment checked)
+           (fun accepted => p_ret (if accepted then Some checked else None))
+       end)
+   end).
+
+Lemma nested_kernel_environment_acceptance sprop guard raw checked :
+ nested_kernel_environment_checked sprop guard raw ↦ Some checked ->
+ direct_kernel_environment sprop guard raw ↦ Some checked \/
+ (nested_kernel_environment_unfiltered sprop guard raw ↦ Some checked /\
+  nested_typed_generic_environment checked ↦ true).
+Proof.
+ intro execution. unfold nested_kernel_environment_checked in execution.
+ apply nested_partial_bind_inv in execution as [[ordinary|] [direct remaining]].
+ - destruct remaining as [domain equal]. specialize (equal domain). cbn in equal.
+   injection equal as <-. now left.
+ - apply nested_partial_bind_inv in remaining as [[nested|] [computed remaining]].
+   + apply nested_partial_bind_inv in remaining as [accepted [generic returned]].
+     destruct accepted; destruct returned as [domain equal]; specialize (equal domain); cbn in equal.
+     * injection equal as <-. right; now split.
+     * discriminate.
+   + destruct remaining as [domain equal]. specialize (equal domain). discriminate equal.
+Qed.
+Lemma nested_kernel_environment_direct sprop guard raw checked :
+ direct_kernel_environment sprop guard raw ↦ Some checked ->
+ nested_kernel_environment_checked sprop guard raw ↦ Some checked.
+Proof. intro computed. unfold nested_kernel_environment_checked. eapply hasdef_bind; [exact computed|apply hasdef_ret]. Qed.
+
+(** Rejection by the generic pass cannot be bypassed after ordinary checking
+    has refused the input. These are execution statements, not termination
+    assumptions or a completeness claim for the older positivity criterion. *)
+Lemma nested_kernel_environment_generic_rejects sprop guard raw checked
+ (ordinary : direct_kernel_environment sprop guard raw ↦ None)
+ (nested : nested_kernel_environment_unfiltered sprop guard raw ↦ Some checked)
+ (generic : nested_typed_generic_environment checked ↦ false) :
+ nested_kernel_environment_checked sprop guard raw ↦ None.
+Proof.
+ unfold nested_kernel_environment_checked. eapply hasdef_bind; [exact ordinary|].
+ eapply hasdef_bind; [exact nested|]. eapply hasdef_bind; [exact generic|apply hasdef_ret].
+Qed.
+Lemma nested_kernel_environment_generic_accepts sprop guard raw checked
+ (ordinary : direct_kernel_environment sprop guard raw ↦ None)
+ (nested : nested_kernel_environment_unfiltered sprop guard raw ↦ Some checked)
+ (generic : nested_typed_generic_environment checked ↦ true) :
+ nested_kernel_environment_checked sprop guard raw ↦ Some checked.
+Proof.
+ unfold nested_kernel_environment_checked. eapply hasdef_bind; [exact ordinary|].
+ eapply hasdef_bind; [exact nested|]. eapply hasdef_bind; [exact generic|apply hasdef_ret].
+Qed.
+Lemma nested_kernel_environment_generic_required sprop guard raw checked
+ (ordinary : direct_kernel_environment sprop guard raw ↦ None)
+ (accepted : nested_kernel_environment_checked sprop guard raw ↦ Some checked) :
+ nested_typed_generic_environment checked ↦ true.
+Proof.
+ apply nested_kernel_environment_acceptance in accepted as [direct|[nested generic]].
+ - pose proof (same := direct_hasdef_unique _ _ _ ordinary direct). discriminate same.
+ - exact generic.
+Qed.
+
+Theorem nested_kernel_environment_checked_sound {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) raw checked
+ (execution:nested_kernel_environment_checked use_sprop guard raw ↦ Some checked) :
+ ∥ ∑ Σ,(wf Σ * (trans_global_env Σ=Some checked)) * retroknowledge_wellformed_env Σ ∥.
+Proof.
+ apply nested_kernel_environment_acceptance in execution as [ordinary|[nested generic]].
+ - destruct (direct_kernel_environment_correct guard resources raw) as [result [computed sound]].
+   pose proof (same := direct_hasdef_unique _ _ _ computed ordinary). subst result. exact sound.
+ - exact (nested_kernel_environment_unfiltered_sound guard resources raw checked nested).
+Qed.
+
 From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDirectKernelEnvironment.
 (** Public partial API. Running the checker does not require a kernel
     certificate or a proof that this input terminates. Correctness resources
@@ -104,7 +196,7 @@ From MetaRocq.SafeChecker Require Import TemplateGuardSpecification TemplateDire
     [None] is a completed refusal; absence of a result is not [None]. *)
 Definition run_template_nested_kernel_environment {tgc:TemplateGuardChecker}
  sprop raw : partial (option Ast.Env.global_env) :=
- nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw.
+ nested_kernel_environment_checked sprop template_recursive_guard raw.
 
 Theorem run_template_nested_kernel_environment_sound {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw (certificate:direct_kernel_environment_certificate sprop) checked :
@@ -112,8 +204,8 @@ Theorem run_template_nested_kernel_environment_sound {gc:GuardChecker} {tgc:Temp
  ∥ ∑ (cf:checker_flags) Σ,wf Σ * (trans_global_env Σ=Some checked) ∥.
 Proof.
  intro computed. destruct certificate as [cf gcc tgco tgob -> assumptions].
- destruct(nested_kernel_environment_sound template_recursive_guard (template_guard_resources assumptions)
-   template_nested_positivity_check template_nested_positivity_sound raw checked computed)
+ destruct(nested_kernel_environment_checked_sound template_recursive_guard (template_guard_resources assumptions)
+   raw checked computed)
    as [[Σ [[wellformed translated] hretro]]].
  apply sq. exists cf,Σ. now split.
 Qed.
@@ -136,7 +228,7 @@ Qed.
     erasing its proof arguments does not discharge their logical obligations. *)
 Definition check_template_nested_kernel_environment {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw (_:direct_kernel_environment_certificate sprop)
- (terminates:defined(nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw)) : option Ast.Env.global_env :=
+ (terminates:defined(nested_kernel_environment_checked sprop template_recursive_guard raw)) : option Ast.Env.global_env :=
  value (run_template_nested_kernel_environment sprop raw) terminates.
 Theorem check_template_nested_kernel_environment_sound {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate terminates checked :

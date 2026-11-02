@@ -22,10 +22,10 @@ let run () =
   let open TemplateNestedKernelNonuniformTests in
   check "nonuniform counterexample: valid container prefix" true
     (nested_env_run nested_nonuniform_good);
-  (* This deliberately records the present defect. It must become rejection
-     when the production rule is repaired; acceptance is not the desired API. *)
-  check "KNOWN DEFECT: public checker accepts unsafe nonuniform nesting" true
+  check "nonuniform nesting: unsafe function change rejected" false
     (nested_env_run nested_nonuniform_bad);
+  check "nonuniform nesting: safe data change accepted" true
+    (nested_env_run nested_nonuniform_safe_environment);
   (* The dependent request response erases to Obj.t; this request's Rocq
      response type is bool. This cast is runtime extraction plumbing only. *)
   let generic : bool = Obj.obj (execute nested_nonuniform_generic) in

@@ -62,7 +62,7 @@ Proof.
  exact(nested_declaration_preserves_direct_acceptance ds decls wfds translated hretro kn raw head accepted).
 Qed.
 End Declarations.
-Theorem nested_kernel_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+Theorem nested_kernel_unfiltered_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
  (resources:direct_inductive_resources guard) raw checked
  (execution:direct_kernel_environment use_sprop guard raw ↦ Some checked) :
  nested_kernel_environment use_sprop guard template_nested_positivity_check raw ↦ Some checked.
@@ -75,10 +75,16 @@ Proof.
  exact(nested_declarations_preserve_direct_acceptance guard resources raw.(Ast.Env.universes)
    raw.(Ast.Env.retroknowledge) univs raw.(Ast.Env.declarations) decls computed).
 Qed.
+Theorem nested_kernel_preserves_direct_acceptance {cf:checker_flags} {gc:GuardChecker} {gcc:GuardCheckerCorrect} guard
+ (resources:direct_inductive_resources guard) raw checked
+ (execution:direct_kernel_environment use_sprop guard raw ↦ Some checked) :
+ nested_kernel_environment_checked use_sprop guard raw ↦ Some checked.
+Proof. exact (nested_kernel_environment_direct _ _ _ _ execution). Qed.
+
 Theorem nested_kernel_executes_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
  check_template_kernel_environment sprop raw certificate=Some checked ->
- nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw ↦ Some checked.
+ nested_kernel_environment_checked sprop template_recursive_guard raw ↦ Some checked.
 Proof.
  intro accepted. pose proof(computed:=proj2(hasdef_equiv _ _ _) accepted).
  destruct certificate as [cf gcc tgco tgob -> assumptions].
@@ -88,7 +94,7 @@ Qed.
 Corollary nested_kernel_defined_on_direct_acceptance {gc:GuardChecker} {tgc:TemplateGuardChecker}
  sprop raw certificate checked :
  check_template_kernel_environment sprop raw certificate=Some checked ->
- defined(nested_kernel_environment sprop template_recursive_guard template_nested_positivity_check raw).
+ defined(nested_kernel_environment_checked sprop template_recursive_guard raw).
 Proof.
  intro accepted. destruct(nested_kernel_executes_on_direct_acceptance sprop raw certificate checked accepted)
    as [domain computed]. exact domain.
@@ -115,7 +121,7 @@ Corollary nested_kernel_environment_ordinary_complete {cf:checker_flags} {gc:Gua
  guard (resources:direct_inductive_resources guard) (complete:direct_inductive_guard_complete guard)
  Σ raw (valid:wf Σ) (ordinary:direct_environment_ordinary_positivity Σ)
  (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ) :
- nested_kernel_environment use_sprop guard template_nested_positivity_check raw ↦ Some raw.
+ nested_kernel_environment_checked use_sprop guard raw ↦ Some raw.
 Proof.
  apply(nested_kernel_preserves_direct_acceptance guard resources).
  exact(direct_kernel_environment_complete guard resources complete Σ raw valid ordinary erased hretro).
@@ -124,7 +130,7 @@ Corollary nested_kernel_environment_ordinary_terminates {cf:checker_flags} {gc:G
  guard (resources:direct_inductive_resources guard) (complete:direct_inductive_guard_complete guard)
  Σ raw (valid:wf Σ) (ordinary:direct_environment_ordinary_positivity Σ)
  (erased:trans_global_env Σ=Some raw) (hretro:retroknowledge_wellformed_env Σ) :
- defined(nested_kernel_environment use_sprop guard template_nested_positivity_check raw).
+ defined(nested_kernel_environment_checked use_sprop guard raw).
 Proof.
  destruct(nested_kernel_environment_ordinary_complete guard resources complete Σ raw valid ordinary erased hretro)
    as [domain computed]. exact domain.

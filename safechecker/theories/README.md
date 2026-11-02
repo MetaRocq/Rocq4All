@@ -438,27 +438,23 @@ no longer run by any executable or stated in the export theorems; it remains
 the reference that the nested kernel refines. `run_template_nested_preserves_direct_acceptance` supplies a
 successful partial execution for every input accepted by that ordinary checker.
 
-`TemplateNestedInductiveExecution.v` proves that every completed check of a
-well-formed nested inductive whose block is fixpoint-free with decreasing
-openings (`nested_block_fixfree`) returns its exact erasure. It uses constructor-list
-result completeness and shares sort/projection completion through
-`direct_finish_constructor_metadata_complete`. `TemplateNestedKernelExecution.v`
-lifts this through constants, dependency lists and entire environments, with no
-ordinary-positivity restriction. Its `check_template_nested_kernel_environment_correct`
-shows that exact acceptance yields a well-formed PCUIC environment with that
-erasure, and conversely that such an environment is accepted when every
-inductive block is fixpoint-free with decreasing openings at its prefix
-(`nested_env_fixfree`); its
-rejection corollary excludes such a fixpoint-free environment whenever the
-checker returns `None`. These results use existing normalization, comparison
-and guard completeness, plus the API's explicit definedness proof. They do not
-derive universal definedness. Both files are generic in the executable
-positivity check (`TemplateNestedPositivityLinks.v`): soundness is generic in
-the `PositivityCriterion` and assumes `nested_positivity_sound` for that
-criterion, completeness is generic in the criterion as well and assumes `nested_positivity_complete`
-for a condition imposed on every block (`nested_env_condition`); the public
-theorems instantiate them with `template_nested_positivity_check` and
-`nested_fixfree_condition`.
+`TemplateNestedInductiveExecution.v` and `TemplateNestedKernelExecution.v`
+retain completed-execution completeness for the **older, unfiltered** positivity
+relation. The latter's functions/theorems explicitly use
+the criterion-parametric core `nested_kernel_environment`; they do not characterize public
+acceptance. In particular, the previous public well-formedness iff and rejection
+claims no longer apply: the repaired checker deliberately rejects some inputs
+admitted by that older relation. Public acceptance soundness is preserved under
+the unchanged kernel resources. Ordinary completeness/termination and exact
+preservation of ordinary accepted outputs are proved for the repaired path.
+Definedness for the compatibility value API now refers to this repaired run.
+No axiom or normalization/accessibility assumption was added. The stronger
+operational policy still needs a full declarative/model correspondence.
+
+The core retains the executable positivity parameter and criterion-generic
+soundness/completeness interfaces from `fully-annotated-syntax`. Its completeness
+requires `nested_env_condition` (fixpoint-free decreasing openings for the
+production instance). `nested_kernel_environment_checked` adds the public policy.
 
 `TemplateNestedKernelEnvironmentTests.v` supplies native end-to-end fixtures for
 container fields, repeated containers, mutual nested recursion, negative fields
