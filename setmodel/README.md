@@ -130,11 +130,14 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   - `tower`: one record of universes of codes for types, `U n` (`V_{λ_n}`)
     and a top level `U ltop` (`V_κ'`), closed under `Prop`, `bool`, `nat`,
     `Σ`, `Π`, `W`; each `U n` is coded in and included in `U (S n)` and
-    `U ltop`.
-  - `δc`, `descc1`: a description operator up to `≈` (Kirst–Smolka's TD)
-    on trees with index types coded at a level; choice-free: it picks the
-    canonical representative of an `≈`-class, given by `∈`-recursion. The
-    model's sets are the canonical trees of level `ltop`.
+    `U ltop`. Field `coll` is collection at each level: for a coded `c` and
+    a total relation from `El c` to coded trees, some coded family meets
+    every `R x` (regularity of `λ`: the minimal-rank witnesses form a set in
+    `V_λ`, no choice).
+  - The model's sets are the canonical trees bisimilar to a tree of level
+    `ltop` (`ZFTreeOps.v`): each node is indexed by the type of its
+    children's `≈`-classes, so canonical trees are unique per class by
+    propext and funext; no axiom beyond those listed here.
   - Stdlib `propositional_extensionality`, `functional_extensionality_dep`,
     `constructive_definite_description`.
   - `ConsistencyEM`/`CheckerConsistencyEM` variants add `classic`;

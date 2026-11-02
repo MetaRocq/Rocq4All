@@ -8,14 +8,14 @@ From MetaRocq.SetModel Require Import ZFTrees.
     [U l : Type@{i}] with decoding [El l], closed under the type formers that
     the universe axioms of [IZFU] need.  [Vc l] are the trees whose index
     types are coded at level [l]; their embeddings into [V] form [𝕍 l]
-    ([in_univ l]).  Tree description [δc] on [Vc l] gives a code of an element
-    of [𝕍 l] as a function of the element.
+    ([in_univ l]).
 
-    Main results: [code_spec], [code_sound], [code_inj]; [embed_univ_code]
-    (a code of [𝕍 n] at any level above [n]); closure of [𝕍 l] under the
-    raw set operations ([in_univ_*]).
+    Main results: [embed_univ_code] (a code of [𝕍 n] at any level above
+    [n]); closure of [𝕍 l] under the raw set operations ([in_univ_*]), and
+    under images and unions of functional families ([in_univ_img],
+    [in_univ_img_union]), by collection ([coll]).
 
-    Axioms: [tower], [δc], [descc1], [propositional_extensionality],
+    Axioms: [tower], [propositional_extensionality],
     [functional_extensionality_dep].  Model in ZF + inaccessibles
     [λ_0 < λ_1 < … < κ' < κ] with [Type@{i} := V_κ]: [U n := V_{λ_n}],
     [U ltop := V_κ'], [El := id], codes are the sets they interpret. *)
@@ -66,11 +66,18 @@ Coercion lvl : nat >-> Lv.
 Record Tower : Type@{ZFTrees.j} := {
   level : Lv -> SmallUniv ;
   step : forall n : nat, Below (level n) (level (S n)) ;
-  to_top : forall n : nat, Below (level n) (level ltop) }.
+  to_top : forall n : nat, Below (level n) (level ltop) ;
+  coll : forall (l : Lv) (c : Ucar (level l))
+           (R : Uel (level l) c -> Wt (Ucar (level l)) (Uel (level l)) -> Prop),
+      (forall x, exists t, R x t) ->
+      exists (e : Ucar (level l)) (h : Uel (level l) e -> Wt (Ucar (level l)) (Uel (level l))),
+        forall x, exists y, R x (h y) }.
 
 (** [level n := V_{λ_n}], [level ltop := V_κ'] for inaccessibles
     [λ_0 < λ_1 < … < κ' < κ], with [El := id], closed under these formers
-    ([Prop := {0,1}]); [b_code := V_λ], [b_lift := id]. *)
+    ([Prop := {0,1}]); [b_code := V_λ], [b_lift := id].  [coll] is
+    collection, i.e. regularity of [λ]: [e] is the set of the minimal-rank
+    witnesses, in [V_λ] as their ranks are bounded below [λ]; [h := id]. *)
 Axiom tower : Tower.
 
 Abbreviation U n := (Ucar (level tower n)).
@@ -102,12 +109,6 @@ Definition kids {n} (t : Vc n) : El n (root t) -> Vc n := match t with wsup _ f 
 Lemma embed_kids {n} (t : Vc n) : embed t = sup (fun a => embed (kids t a)).
 Proof. destruct t; reflexivity. Qed.
 
-(** Tree description on coded trees: [δc l P] satisfies [P] if [P] is a
-    bisimulation class.  Model: the canonical coded tree of the set denoted,
-    [canon X := wsup X canon] (every set in [U l] is a code since [El = id]). *)
-Axiom δc : forall n, (Vc n -> Prop) -> Vc n.
-Axiom descc1 : forall n (P : Vc n -> Prop),
-  (exists t : Vc n, forall t', P t' <-> embed t' ≈ embed t) -> P (δc n P).
 (** ** Decoding helpers for the closure proofs *)
 
 Section Codes.
@@ -153,102 +154,6 @@ Section Codes.
   Qed.
 End Codes.
 Global Opaque unsig resig toP ofP dec enc.
-
-(** ** Coded trees with injective children
-
-    [qtree t] has the children of [t] up to bisimilarity, once each: its
-    index type is the quotient of that of [t] by bisimilarity of children,
-    coded as the predicates [qrel t b], and the child at a class is the
-    [δc]-tree of the class.  So [code n s] has injective children
-    ([code_inj]). *)
-
-Definition qrel {n} (t : Vc n) (b b' : El n (root t)) : Prop :=
-  embed (kids t b) ≈ embed (kids t b').
-
-Definition qroot {n} (t : Vc n) : U n :=
-  c_sig (CL n) (c_pi (CL n) (root t) (fun _ => c_PropU (CL n)))
-    (fun Q => c_Prop (CL n) (exists b, dec n Q = qrel t b)).
-
-Definition qpred {n} (t : Vc n) (q : El n (qroot t)) : El n (root t) -> Prop :=
-  dec n (projT1 (unsig n q)).
-
-Definition qkid {n} (t : Vc n) (q : El n (qroot t)) : Vc n :=
-  δc n (fun u => exists b, qpred t q = qrel t b /\ embed u ≈ embed (kids t b)).
-
-Definition qtree {n} (t : Vc n) : Vc n := wsup (qroot t) (qkid t).
-
-Section Quot.
-  Context {n : Lv} (t : Vc n).
-
-  Lemma qpred_spec q : exists b, qpred t q = qrel t b.
-  Proof. exact (toP n (projT2 (unsig n q))). Qed.
-
-  Lemma qrel_eq b b' : qrel t b b' -> qrel t b = qrel t b'.
-  Proof.
-    intros e; apply functional_extensionality; intros x.
-    apply propositional_extensionality; unfold qrel; split; intros h.
-    - exact (eqv_trans _ _ _ (eqv_sym _ _ e) h).
-    - exact (eqv_trans _ _ _ e h).
-  Qed.
-
-  Lemma qrel_inv b b' : qrel t b = qrel t b' -> qrel t b b'.
-  Proof. intros e; rewrite e; apply eqv_refl. Qed.
-
-  Lemma qkid_spec q b : qpred t q = qrel t b -> embed (qkid t q) ≈ embed (kids t b).
-  Proof.
-    intros hq.
-    assert (back : forall u : Vc n, (exists b', qpred t q = qrel t b' /\ embed u ≈ embed (kids t b')) ->
-                             embed u ≈ embed (kids t b)).
-    { intros u [b' [hb' e]]. rewrite hq in hb'.
-      exact (eqv_trans _ _ _ e (eqv_sym _ _ (qrel_inv _ _ hb'))). }
-    apply back, (descc1 n (fun u => exists b, qpred t q = qrel t b /\ embed u ≈ embed (kids t b))).
-    exists (kids t b); intros u; split; [apply back |].
-    intros e; exists b; split; [exact hq | exact e].
-  Qed.
-
-  Lemma embed_qtree : embed (qtree t) ≈ embed t.
-  Proof.
-    rewrite (embed_kids t); split.
-    - intros q; destruct (qpred_spec q) as [b hb]; exists b; exact (qkid_spec q b hb).
-    - intros b.
-      set (q := resig n (d := fun Q => c_Prop (CL n) (exists b, dec n Q = qrel t b))
-                  (existT _ (enc n (qrel t b)) (ofP n (ex_intro _ b (dec_enc n _))))).
-      exists q. apply qkid_spec. unfold q, qpred; rewrite unsig_resig; apply dec_enc.
-  Qed.
-
-  Lemma qkid_inj q q' : embed (qkid t q) ≈ embed (qkid t q') -> q = q'.
-  Proof.
-    intros e. destruct (qpred_spec q) as [b hb], (qpred_spec q') as [b' hb'].
-    pose proof (eqv_trans _ _ _ (eqv_sym _ _ (qkid_spec q b hb))
-                  (eqv_trans _ _ _ e (qkid_spec q' b' hb'))) as ebb.
-    pose proof (eq_trans hb (eq_trans (qrel_eq _ _ ebb) (eq_sym hb'))) as ep.
-    rewrite <- (resig_unsig n q), <- (resig_unsig n q'); f_equal.
-    unfold qpred in ep. destruct (unsig n q) as [Q p], (unsig n q') as [Q' p']; cbn in ep.
-    apply dec_inj in ep; subst Q'. f_equal; apply El_Prop_irrel.
-  Qed.
-End Quot.
-
-Definition code n (s : V) : Vc n := qtree (δc n (fun t => embed t ≈ s)).
-
-Lemma code_spec n s : (exists t : Vc n, s ≈ embed t) -> embed (code n s) ≈ s.
-Proof.
-  intros [t e]. refine (eqv_trans _ _ _ (embed_qtree _) (descc1 n (fun t => embed t ≈ s) _)).
-  exists t; intros t'; split; intros h.
-  - exact (eqv_trans _ _ _ h e).
-  - exact (eqv_trans _ _ _ h (eqv_sym _ _ e)).
-Qed.
-
-Lemma code_inj n s a a' :
-  embed (kids (code n s) a) ≈ embed (kids (code n s) a') -> a = a'.
-Proof. apply qkid_inj. Qed.
-
-Lemma code_sound n s s' : s ≈ s' -> code n s = code n s'.
-Proof.
-  intros e; unfold code; do 2 f_equal; apply functional_extensionality; intros t.
-  apply propositional_extensionality; split; intros h.
-  - exact (eqv_trans _ _ _ h e).
-  - exact (eqv_trans _ _ _ h (eqv_sym _ _ e)).
-Qed.
 
 (** ** A code of [Vc m] at a level [n] above *)
 
@@ -328,14 +233,20 @@ Lemma mem_embed {l} z (t : Vc l) : mem z (embed t) <-> exists b, z ≈ embed (ki
 Proof. rewrite (embed_kids t). split; intros h; exact h. Qed.
 
 (** A tree is in [𝕍 n] if its children are, and its index type is the
-    image of a coded type, up to bisimilarity of children. *)
+    image of a coded type, up to bisimilarity of children.  [coll] collects
+    codes of the children; the collected codes are filtered to those that
+    code a child. *)
 Lemma in_univ_sup n (c : U n) {A : Type@{ZFTrees.i}} (k : El n c -> A) (f : A -> V) :
   (forall x, exists a, f (k a) ≈ f x) -> (forall x, in_univ n (f x)) -> in_univ n (sup f).
 Proof.
-  intros hk hf. exists (wsup c (fun a => code n (f (k a)))). split.
-  - intros x. destruct (hk x) as [a e]. exists a.
-    exact (eqv_trans _ _ _ (eqv_sym _ _ e) (eqv_sym _ _ (code_spec n _ (hf _)))).
-  - intros a. exists (k a). exact (eqv_sym _ _ (code_spec n _ (hf _))).
+  intros hk hf.
+  destruct (coll tower n c (fun a t => f (k a) ≈ embed t) (fun a => hf (k a))) as [e [h hh]].
+  pose (d := fun y => c_Prop (CL n) (exists a, f (k a) ≈ embed (h y))).
+  exists (wsup (c_sig (CL n) e d) (fun p => h (projT1 (unsig n p)))). split.
+  - intros x. destruct (hk x) as [a ea]. destruct (hh a) as [y hy].
+    exists (resig n (d := d) (existT _ y (ofP n (ex_intro _ a hy)))).
+    rewrite unsig_resig. exact (eqv_trans _ _ _ (eqv_sym _ _ ea) hy).
+  - intros p. destruct (toP n (projT2 (unsig n p))) as [a ha]. exists (k a). exact ha.
 Qed.
 
 Lemma in_univ_sup_eq n (c : U n) {A : Type@{ZFTrees.i}} (e : El n c = A) (f : A -> V) :
@@ -372,8 +283,9 @@ Qed.
 
 Lemma in_univ_pow n v : in_univ n v -> in_univ n (pow_tree v).
 Proof.
-  intros hv. apply (in_univ_eqv n _ _ (pow_tree_eqv _ _ (code_spec n v hv))).
-  destruct (code n v) as [c f]; cbn.
+  intros [t e]; change (v ≈ embed t) in e.
+  apply (in_univ_eqv n _ _ (pow_tree_eqv _ _ (eqv_sym _ _ e))).
+  destruct t as [c f]; cbn.
   apply (in_univ_sup n (c_pi (CL n) c (fun _ => c_PropU (CL n))) (dec n)).
   - intros P. exists (enc n P). rewrite dec_enc. apply eqv_refl.
   - intros P. apply in_univ_comp. intros a; apply in_univ_embed.
@@ -411,4 +323,83 @@ Proof.
     + destruct (eqv_sub _ _ a e) as [b eb].
       exists b. exact (eqv_trans _ _ _ hz (hF _ _ eb)).
   - rewrite (embed_kids t). apply (in_univ_sup_eq l (root t) eq_refl). intros a; apply hFl.
+Qed.
+
+(** ** Images and unions of functional families, by collection
+
+    [S y] is a functional relation (up to [≈]) for the members [y] of [v];
+    its values are in [𝕍 n].  Then the set of values, and their union, are
+    in [𝕍 n]. *)
+
+Lemma in_univ_img n v (S : V -> V -> Prop) X :
+  in_univ n v ->
+  (forall y y' s, y ≈ y' -> S y s -> S y' s) ->
+  (forall y s s', mem y v -> S y s -> S y s' -> s ≈ s') ->
+  (forall y s, mem y v -> S y s -> in_univ n s) ->
+  (forall z, mem z X <-> exists y s, mem y v /\ S y s /\ z ≈ s) ->
+  in_univ n X.
+Proof.
+  intros [t et] hS fS sS hX; change (v ≈ embed t) in et.
+  assert (hm : forall x, mem (embed (kids t x)) v).
+  { intros x. apply (mem_eqv_r _ _ _ (eqv_sym _ _ et)), mem_embed. exists x; apply eqv_refl. }
+  pose (c := c_sig (CL n) (root t) (fun x => c_Prop (CL n) (exists s, S (embed (kids t x)) s))).
+  destruct (coll tower n c (fun p u => exists s, S (embed (kids t (projT1 (unsig n p)))) s /\ s ≈ embed u))
+    as [e [h hh]].
+  { intros p. destruct (toP n (projT2 (unsig n p))) as [s hs].
+    destruct (sS _ _ (hm _) hs) as [u eu]. exists u, s. split; [exact hs | exact eu]. }
+  pose (d := fun j => c_Prop (CL n) (exists y s, mem y v /\ S y s /\ s ≈ embed (h j))).
+  apply (in_univ_eqv n (embed (wsup (c_sig (CL n) e d) (fun q => h (projT1 (unsig n q))))));
+    [| apply in_univ_embed].
+  apply eqv_ext; intros z hz.
+  - apply mem_embed in hz. destruct hz as [q hz]. cbn in hz.
+    destruct (toP n (projT2 (unsig n q))) as [y [s [hy [hs es]]]].
+    apply hX. exists y, s. split; [exact hy | split; [exact hs |]].
+    exact (eqv_trans _ _ _ hz (eqv_sym _ _ es)).
+  - apply hX in hz. destruct hz as [y [s [hy [hs hz]]]].
+    apply (mem_eqv_r _ _ _ et), mem_embed in hy. destruct hy as [x ex].
+    pose proof (hS _ _ _ ex hs) as hs'.
+    destruct (hh (resig n (existT _ x (ofP n (ex_intro _ s hs'))))) as [j [s' [hs'' ej]]].
+    rewrite unsig_resig in hs''. cbn in hs''.
+    pose proof (fS _ _ _ (hm x) hs' hs'') as ess'.
+    apply mem_embed.
+    exists (resig n (d := d) (existT _ j (ofP n (ex_intro _ (embed (kids t x))
+              (ex_intro _ s' (conj (hm x) (conj hs'' ej))))))).
+    cbn. rewrite unsig_resig. exact (eqv_trans _ _ _ hz (eqv_trans _ _ _ ess' ej)).
+Qed.
+
+Lemma in_univ_img_union n v (S : V -> V -> Prop) X :
+  in_univ n v ->
+  (forall y y' s, y ≈ y' -> S y s -> S y' s) ->
+  (forall y s s', mem y v -> S y s -> S y s' -> s ≈ s') ->
+  (forall y s, mem y v -> S y s -> in_univ n s) ->
+  (forall z, mem z X <-> exists y s, mem y v /\ S y s /\ mem z s) ->
+  in_univ n X.
+Proof.
+  intros hv hS fS sS hX.
+  pose (Y := sup (fun p : {b : idx v & {u : Vc n | exists s, S (sub v b) s /\ s ≈ embed u}} =>
+                    embed (proj1_sig (projT2 p)))).
+  assert (hY : in_univ n Y).
+  { apply (in_univ_img n v (fun y s => exists s0, S y s0 /\ s0 ≈ s) Y hv).
+    - intros y y' s e [s0 [h0 e0]]. exists s0. split; [exact (hS _ _ _ e h0) | exact e0].
+    - intros y s s' hy [s0 [h0 e0]] [s1 [h1 e1]].
+      exact (eqv_trans _ _ _ (eqv_sym _ _ e0) (eqv_trans _ _ _ (fS _ _ _ hy h0 h1) e1)).
+    - intros y s hy [s0 [h0 e0]]. exact (in_univ_eqv n _ _ e0 (sS _ _ hy h0)).
+    - intros z; split.
+      + intros [[b [u [s [hs es]]]] hz]. cbn in hz. exists (sub v b), (embed u).
+        split; [apply mem_sub | split; [exists s; split; [exact hs | exact es] | exact hz]].
+      + intros [y [s [[b eb] [[s0 [h0 e0]] hz]]]].
+        pose proof (hS _ _ _ eb h0) as h0'.
+        destruct (sS _ _ (mem_sub v b) h0') as [u eu].
+        exists (existT _ b (exist _ u (ex_intro _ s0 (conj h0' eu)))). cbn.
+        exact (eqv_trans _ _ _ hz (eqv_trans _ _ _ (eqv_sym _ _ e0) eu)). }
+  apply (in_univ_eqv n (union_tree Y)); [| exact (in_univ_union n Y hY)].
+  apply eqv_ext; intros z hz.
+  - apply mem_union_tree in hz. destruct hz as [[b [u [s [hs es]]]] hz]. cbn in hz.
+    apply hX. exists (sub v b), s.
+    split; [apply mem_sub | split; [exact hs | exact (mem_eqv_r _ _ _ (eqv_sym _ _ es) hz)]].
+  - apply hX in hz. destruct hz as [y [s [[b eb] [hs hz]]]].
+    pose proof (hS _ _ _ eb hs) as hs'.
+    destruct (sS _ _ (mem_sub v b) hs') as [u eu].
+    apply mem_union_tree. exists (existT _ b (exist _ u (ex_intro _ s (conj hs' eu)))). cbn.
+    exact (mem_eqv_r _ _ _ eu hz).
 Qed.
