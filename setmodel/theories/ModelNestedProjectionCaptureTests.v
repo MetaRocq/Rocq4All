@@ -5,44 +5,36 @@
     This verifies factorization and the observation bound for this concrete
     container. It is not the general source/copy model-extension theorem. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInductive ModelNestedObservedFamily NestedGenericMaterialCapturesTests.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelInductive ModelNestedObservedFamily NestedGenericMaterialCapturesTests NestedUnaryObservations.
 From Stdlib Require Import ssreflect.
 Module ModelNestedProjectionCaptureTests (Import Z : IZFU).
 Module Import M := ModelInductive.ModelInductive Z.
 Module O := ModelNestedObservedFamily.ModelNestedObservedFamily Z.
 Import L.
 Definition code_observation c := dnth 0 (psnd c).
-Local Definition shape_carrier code :=
- repl (⋃ (repl code (fun a => repl (setSingl ∅) (fun e => ⟨a;e⟩)))) (fun e => ⟨∅;e⟩) ∪ ∅.
+Definition family_observation_view : unary_observation_view ngp_family_body.
+Proof.
+ let computed := eval vm_compute in (unary_observation_extract ngp_family_body) in
+ lazymatch computed with Some ?view => exact view end.
+Defined.
+Definition capsule_observation_view : first_sort_observation_view ngp_capsule_record.
+Proof.
+ let computed := eval vm_compute in (first_sort_observation_extract ngp_capsule_record) in
+ lazymatch computed with Some ?view => exact view end.
+Defined.
+Lemma family_computed_observation g v A c :
+ unary_observation g ngp_family_block ngp_family_body family_observation_view [] v [A;c] ≡
+ code_observation c.
+Proof. reflexivity. Qed.
 Lemma family_payload_independent g v A B c d :
  code_observation c ≡ code_observation d ->
  ind_sem g ngp_family_block ngp_family_body [] v [A;c] ≡
  ind_sem g ngp_family_block ngp_family_body [] v [B;d].
 Proof.
- intro same.
- let md := eval vm_compute in ngp_family_block in
- let body := eval vm_compute in ngp_family_body in
- change (ind_sem g md body [] v [A;c] ≡ ind_sem g md body [] v [B;d]).
- unfold ind_sem, ind_carrier, is_ctor_val, ctor_fits, ctor_val, cindices, ctel, penv, ptel.
- cbn.
- unfold code_observation in same. cbn in same.
- apply ZFext.
- - intros x member. apply ZFincomp in member. destruct member as [carrier [k [bs [value fits]]]].
-   apply ZFincomp. split.
-   + exact (transpS (fun code => x ∈ shape_carrier code) same carrier).
-   + exists k, bs. split; [exact value|].
-     destruct k; cbn in fits |- *; [|destruct k; exact fits].
-     change (#|bs| ≡ 1 ∧ (hd ∅ bs ∈ pfst (psnd c) ∧ TrueS) ∧ ([] : list ZFSet) ≡ []) in fits.
-     change (#|bs| ≡ 1 ∧ (hd ∅ bs ∈ pfst (psnd d) ∧ TrueS) ∧ ([] : list ZFSet) ≡ []).
-     exact (transpS (fun code => #|bs| ≡ 1 ∧ (hd ∅ bs ∈ code ∧ TrueS) ∧ ([] : list ZFSet) ≡ []) same fits).
- - intros x member. apply ZFincomp in member. destruct member as [carrier [k [bs [value fits]]]].
-   apply ZFincomp. split.
-   + exact (transpS (fun code => x ∈ shape_carrier code) (sym same) carrier).
-   + exists k, bs. split; [exact value|].
-     destruct k; cbn in fits |- *; [|destruct k; exact fits].
-     change (#|bs| ≡ 1 ∧ (hd ∅ bs ∈ pfst (psnd d) ∧ TrueS) ∧ ([] : list ZFSet) ≡ []) in fits.
-     change (#|bs| ≡ 1 ∧ (hd ∅ bs ∈ pfst (psnd c) ∧ TrueS) ∧ ([] : list ZFSet) ≡ []).
-     exact (transpS (fun code => #|bs| ≡ 1 ∧ (hd ∅ bs ∈ code ∧ TrueS) ∧ ([] : list ZFSet) ≡ []) (sym same) fits).
+ intro same. apply (unary_observation_factorization
+  g ngp_family_block ngp_family_body family_observation_view [] v [A;c]
+  g ngp_family_block ngp_family_body family_observation_view [] v [B;d]);
+  [reflexivity|reflexivity|exact same].
 Qed.
 Lemma code_observation_constructor tag code rest :
  code_observation ⟨tag; enc (code::rest)⟩ ≡ code.
@@ -63,48 +55,16 @@ Lemma observed_code_small g v A c :
  c ∈ ind_sem g ngp_capsule_block ngp_capsule_record [] v [A] ->
  code_observation c ∈ interp_sort v Universes.Sort.type0.
 Proof.
- let md := eval vm_compute in ngp_capsule_block in
- let body := eval vm_compute in ngp_capsule_record in
- change (c ∈ ind_sem g md body [] v [A] -> code_observation c ∈ interp_sort v Universes.Sort.type0).
- unfold ind_sem, is_ctor_val, ctor_fits, ctor_val, cindices, ctel, penv, ptel.
- cbn. intro member. apply ZFincomp in member.
- destruct member as [_ [k [bs [value fits]]]].
- destruct k as [|k]; cbn in fits.
- - destruct bs as [|code rest].
-   + pose proof (transpS (fun n => match n with 0 => FalseS | S _ => TrueS end)
-        (sym (fstS fits)) ttS) as impossible. destruct impossible.
-   + pose proof (trans (fequal code_observation value)
-       (code_observation_constructor (tag 0) code rest)) as observation.
-     exact (transpS (fun code => code ∈ interp_sort v Universes.Sort.type0)
-       (sym observation) (fstS (fstS (sndS fits)))).
- - destruct k; destruct fits.
+ exact (first_sort_projection_bound g ngp_capsule_block ngp_capsule_record
+   capsule_observation_view [] v [A] c eq_refl).
 Qed.
 (** Exact source values, with no abstraction or generated-typing premise. *)
 Lemma family_exact_values g v A c x :
  x ∈ ind_sem g ngp_family_block ngp_family_body [] v [A;c] ↔
  (∃ a ∈ code_observation c, x ≡ ⟨tag 0;enc [a]⟩).
 Proof.
- let md := eval vm_compute in ngp_family_block in
- let body := eval vm_compute in ngp_family_body in
- change (x ∈ ind_sem g md body [] v [A;c] ↔
-   (∃ a ∈ code_observation c, x ≡ ⟨tag 0;enc [a]⟩)).
- split.
- - intro member. unfold ind_sem, is_ctor_val, ctor_fits, ctor_val,
-     cindices, ctel, penv, ptel in member. cbn in member.
-   apply ZFincomp in member. destruct member as [_ [k [bs [value fits]]]].
-   destruct k as [|k]; cbn in fits, value.
-   + destruct bs as [|a [|b rest]].
-     * destruct (eqS_S_0 _ (sym (fstS fits))).
-     * exists a. split; [exact (fstS (fstS (sndS fits)))|exact value].
-     * destruct (eqS_S_0 _ (fequal Nat.pred (fstS fits))).
-   + destruct k; destruct fits.
- - intros [a [present value]].
-   assert (introduced : ctor_sem ngp_family_block ngp_family_body 0 [] v ([A;c] ++ [a]) ∈
-     ind_sem g ngp_family_block ngp_family_body [] v ([A;c] ++ [])).
-   { apply ind_sem_intro; [reflexivity|].
-     unfold ctor_fits, ctel, cindices, penv, ptel. cbn.
-     split; [reflexivity|]. split; [split; [exact present|exact ttS]|reflexivity]. }
-   exact (transpS (fun value => value ∈ ind_sem g ngp_family_block ngp_family_body [] v [A;c]) (sym value) introduced).
+ exact (unary_observation_values g ngp_family_block ngp_family_body
+   family_observation_view [] v [A;c] x eq_refl).
 Qed.
 Theorem observed_fibre_realizes_source g v A c :
  c ∈ ind_sem g ngp_capsule_block ngp_capsule_record [] v [A] ->
@@ -140,11 +100,17 @@ Qed.
 Lemma source_constructor_value v A c a :
  ctor_sem ngp_family_block ngp_family_body 0 [] v [A;c;a] ≡
  O.observed_value (code_observation c) 0 a (fun _ _ => ∅).
-Proof. reflexivity. Qed.
+Proof.
+ exact (unary_observation_constructor ngp_family_block ngp_family_body
+   family_observation_view [] v [A;c] a eq_refl).
+Qed.
 Lemma source_branch_observation g v A c value :
  branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] value ≡
  [code_observation value].
-Proof. reflexivity. Qed.
+Proof.
+ exact (unary_observation_branch g ngp_family_block ngp_family_body
+   family_observation_view [] v [A;c] value).
+Qed.
 Definition family_case_sem g v A c (branch : ZFSet -> ZFSet) value :=
  case_sel value [branch (nth 0
    (branch_sem g ngp_family_block ngp_family_body 0 [] v [A;c] value) ∅)].
@@ -152,13 +118,8 @@ Lemma source_case_is_observed g v A c branch value :
  value ∈ ind_sem g ngp_family_block ngp_family_body [] v [A;c] ->
  family_case_sem g v A c branch value ≡ O.observed_case branch value.
 Proof.
- intro member. apply (fstS (family_exact_values _ _ _ _ _)) in member.
- destruct member as [a [present value_eq]].
- refine (trans (fequal (fun args => case_sel value [branch (nth 0 args ∅)])
-   (source_branch_observation g v A c value)) _).
- refine (transpS (fun value => case_sel value [O.observed_case branch value] ≡
-   O.observed_case branch value) (sym value_eq) _).
- exact (case_sel_ctor 0 (enc [a]) [O.observed_case branch ⟨tag 0;enc [a]⟩] ltac:(cbn; lia)).
+ intro member. exact (unary_observation_case_correct g ngp_family_block
+   ngp_family_body family_observation_view [] v [A;c] branch value eq_refl member).
 Qed.
 Theorem source_case_dependent_elimination g v A c (B : ZFSet -> ZFSet) branch :
  c ∈ ind_sem g ngp_capsule_block ngp_capsule_record [] v [A] ->
