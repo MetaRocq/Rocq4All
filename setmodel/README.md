@@ -818,7 +818,22 @@ and its call table covers every descendant opening.
 expansion, numbering, lexical planning, and emission into a total pipeline from
 scoped generic-positive blocks, retaining the actual computation equations and
 source witnesses. Its checked-block entry derives the initial scope from
-`on_inductive`; a separate generic positivity certificate is still required.
+`on_inductive`; this low-level entry takes a generic positivity certificate.
+[`NestedGenericBlockChecking.v`](theories/NestedGenericBlockChecking.v) now derives
+that certificate from completed execution of an additional validation pass over
+all stored constructor types. `generic_validate_and_compile` connects this pass
+to candidate emission under the existing kernel resources, with no separately
+supplied generic-positivity, source-scope, saturation, or opening-accessibility
+premise. The validator preserves mutual-body order and short-circuits rejection.
+Its execution regressions cover mutual references, safe nonuniform parameters,
+an unsafe specialization in a later constructor, and a mismatched result family.
+
+This is an acceptance-sound **additional pass on an already checked block**.
+It uses the existing raw generic search and does not replace the production
+proof-opaque checker or change its criterion. No termination theorem for this
+pass is claimed; unfinished execution supplies no certificate. The output is
+still a compilation candidate: generated typing, capture feasibility, and the
+general source-to-target model theorem remain outstanding.
 
 Copies also record `ncompiled_erased_prefix`: the selected capture count plus
 unfixed source parameters. `nested_emit_copy_erased_prefix` proves this metadata
