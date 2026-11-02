@@ -132,9 +132,8 @@ recursion of `Acc_rect`; the guard reads non-uniform parameters as indices).
   Grothendieck universe. This is the set model of CIC (Werner, "Sets in
   types, types in sets", TACS 1997; Lee and Werner, "Proof-irrelevant model
   of CC with predicative induction and judgmental equality", LMCS 2011;
-  Timany and Sozeau, "Cumulative inductive types in Coq", FSCD 2018; Aczel,
-  "The type theoretic interpretation of constructive set theory", 1978, for
-  W-types), with `Prop := 2` and `El := id`:
+  Timany and Sozeau, "Consistency of the Predicative Calculus of Cumulative
+  Inductive Constructions (pCuIC)", 2017), with `Prop := 2` and `El := id`:
   - `tower`: one record of universes of codes for types, `U n` (`V_{λ_n}`)
     and a top level `U ltop` (`V_κ'`), closed under `Prop`, `bool`, `nat`,
     `Σ`, `Π`, `W`; each `U n` is coded in and included in `U (S n)` and
@@ -222,7 +221,7 @@ These guard results depend only on primitive-type axioms.
 | File | Content |
 |---|---|
 | `SetLogic.v`, `ZFLibrary.v`, `ZFNat.v`, `ZFAcc.v` | Vendored ZF library (see below), as functors over `IZFU` |
-| `ZFTrees.v`, `ZFTreeOps.v` | Canonical Aczel trees (TD axioms), the IZF operations on them |
+| `ZFTrees.v`, `ZFTreeOps.v` | Canonical Aczel trees (no axioms beyond `tower` and extensionality), the IZF operations on them |
 | `ZFTower.v`, `ZFTreeUniv.v`, `ZFTreeW.v` | The universe tower (axioms), the universes `𝕍 n` and their closure, including W-types |
 | `ZFTreeModel.v` | The instances `TreeModel : IZFU`, `TreeModelEM : IZFU_EM`, `TreeModelAC : IZFU_AC` |
 | `SetTheory.v` | The module types `IZFU`, `IZFU_EM`, `IZFU_AC` (review surface); the choice operator `ChoiceOp` of the model, `NoChoice`, `ChoiceOf` |
