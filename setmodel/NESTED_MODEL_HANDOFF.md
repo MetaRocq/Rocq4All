@@ -198,3 +198,45 @@ captures), then the signature/bounds/source-correspondence gates above.
 The raw lexical compiler itself has not been changed by these lemmas.
 General nested consistency is still unfinished and `only_supported` has
 not been extended.
+
+### Automatic repair for type-valued lets
+
+`NestedCaptureZeta.capture_type_zeta` now computes leading type-let
+representatives by structural recursion on the original syntax. It never
+unfolds a constant, case, fixpoint, or proof body. On typed roots its sort
+cache guard distinguishes types/propositions from proofs; nonsort-cache lets
+are unchanged. Substitution happens after recursion, so no normalization
+oracle, search fuel, or accessibility argument is involved.
+
+Every generic head capture plan now also contains `ghcp_representatives`,
+a computed `capture_type_plan` for these representatives (including ancestor
+prefix roots). The old literal mask/certificates remain for the raw emitter;
+its exact computation equations have not been silently replaced. The new
+plan is preserved through lexical planning and numbered compilation.
+`generic_representative_constructors_capture_correct` also derives scoped
+translated constructors and exact restoration of their representative
+instances, normalizing ancestor prefixes consistently. It needs only the
+existing source abstraction scope, obtained from `gco_constructors`, not a
+caller-supplied generated-support premise. The generic regression checks
+the actual restored constructor as well as its computed mask.
+
+`nested_type_zeta_interpretation`,
+`nested_capture_type_plan_interpretation`, and
+`nested_capture_type_prefix_interpretation` and the compiler-plan wrapper
+`nested_generic_capture_prefix_interpretation` prove preservation directly from
+the interpreter's substitution/renaming equations. Unlike the earlier typed
+reduction bridge they need no typing, conversion-soundness, normalization,
+or generated-environment premise. Tests show the accepted dead parameter
+gets an empty captured context, used/protected locals remain, nested lets
+are handled, and a generic plan retains required ancestor captures while
+removing a dead local. A model regression instantiates the equation for the
+inhabited dead-capture example for every interpretation and assignment.
+
+This removes the concrete dead-let obstruction at the model-facing capture
+interface. It does not prove all accepted nested blocks have block-free
+representative captures. In particular the pass is deliberately limited to
+leading type-valued lets. Converting the entire raw emitter to representative
+parameters, or constructing the general source model without it, still
+requires source/copy correspondence; finite signature/bounds and final
+consistency integration remain unfinished. Do not read these helper results
+as a completed general nested-inductive model.
