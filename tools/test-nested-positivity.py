@@ -13,9 +13,13 @@ parser.add_argument("--switch", default="rocq-dev", help="opam switch containing
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--environment-only", action="store_true",
                   help="test the public partial environment API without native typing reification fixtures")
+mode.add_argument("--model-environments", action="store_true",
+                  help="also exercise model capture source fixtures (requires built setmodel)")
 mode.add_argument("--generate-native-traces", action="store_true",
                     help="regenerate the untrusted call traces checked by the native regressions")
 args = parser.parse_args()
+if args.model_environments:
+    args.environment_only = True
 root = Path(__file__).resolve().parent.parent
 prefix = ["opam", "exec", f"--switch={args.switch}", "--"]
 env = os.environ.copy()
@@ -60,6 +64,9 @@ Definition native_constructor_requests := List.map (nt_constructor nil 0 native_
 Extraction Language OCaml.
 Separate Extraction native_constructor_body native_constructor_requests.
 '''
+    if args.model_environments:
+        extraction = extraction.replace("Separate Extraction", "From MetaRocq.SetModel Require Import NestedGenericMaterialCapturesTests.\nSeparate Extraction")
+        extraction = extraction.rstrip().removesuffix(".") + " ngm_public_environment ngm_beta_public_environment ngp_public_environment.\n"
     source.write_text(extraction)
     mappings = []
     for folder, namespace in [("utils", "Utils"), ("common", "Common"), ("pcuic", "PCUIC"),
@@ -67,6 +74,8 @@ Separate Extraction native_constructor_body native_constructor_requests.
                               ("safechecker", "SafeChecker")]:
         mappings.extend(["-R", str(root / folder / "theories"), f"MetaRocq.{namespace}"])
     print("Extracting nested checker and regressions", flush=True)
+    if args.model_environments:
+        mappings.extend(["-R", str(root / "setmodel/theories"), "MetaRocq.SetModel"])
     subprocess.run([*prefix, "rocq", "compile", *mappings, str(source)], cwd=work, env=env, check=True, timeout=60)
     harness = "NestedPositivityTrace.ml" if args.generate_native_traces else "NestedPositivitySmoke.ml"
     if not args.generate_native_traces:
@@ -74,6 +83,10 @@ Separate Extraction native_constructor_body native_constructor_requests.
             (root / "safechecker/tests/NestedKernelEnvironmentSmoke.ml").read_text())
     harness_source = ("let () = NestedKernelEnvironmentSmoke.run ()\n" if args.environment_only
                       else (root / "safechecker/tests" / harness).read_text())
+    if args.model_environments:
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"phantom fixed recursive value\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_public_environment)\n"
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"beta-dependent recursive value\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngm_beta_public_environment)\n"
+        harness_source += "let () = NestedKernelEnvironmentSmoke.check \"neutral projection capture\" true (TemplateNestedKernelEnvironmentTests.nested_env_run NestedGenericMaterialCapturesTests.ngp_public_environment)\n"
     (work / "NestedPositivitySmoke.ml").write_text(harness_source)
     sources = sorted(p.name for p in work.iterdir() if p.suffix in (".ml", ".mli"))
     ordered = subprocess.check_output([*prefix, "ocamldep", "-sort", *sources], cwd=work, env=env, text=True, timeout=60).split()

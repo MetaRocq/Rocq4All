@@ -80,6 +80,10 @@ theories/NestedCopyCaptures.v
 theories/NestedGenericCopyCaptures.v
 theories/NestedGenericOpeningOrigin.v
 theories/NestedGenericHeadCaptures.v
+theories/NestedGenericMaterialReduction.v
+theories/NestedGenericMaterialCaptures.v
+theories/NestedGenericMaterialCapturesTests.v
+theories/NestedGenericMaterialLexicalCaptures.v
 theories/NestedLexicalHeadBindings.v
 theories/NestedGenericLexicalCaptures.v
 theories/NestedNumberedCompilation.v
@@ -152,6 +156,7 @@ theories/ModelNestedComparisonGenericObservation.v
 theories/ModelNestedModeledOpening.v
 theories/ModelNestedRecursiveOpening.v
 theories/ModelNestedComparisonRecursiveOpening.v
+theories/ModelNestedUnitArityTests.v
 theories/ModelNestedInstantiation.v
 theories/ModelNestedAbstractionTests.v
 theories/ModelNestedConstructorAbstractionTests.v
