@@ -331,6 +331,7 @@ theories/PCUICNestedPositivityReductionMetadata.v
 theories/TemplateNestedPositivityGuardConditions.v
 theories/PCUICNestedPositivityConstructorPrefix.v
 theories/PCUICNestedPositivityUniverseReduction.v
+theories/PCUICNestedPositivityComparisonInstance.v
 theories/PCUICNestedPositivitySubstitutionReduction.v
 theories/PCUICNestedPositivityResidualInstantiation.v
 theories/PCUICNestedPositivityContextTransport.v
@@ -385,6 +386,7 @@ theories/TemplateNestedGenericBlock.v
 theories/TemplateNestedGenericBlockTests.v
 theories/TemplateNestedPositivityTypedExhaustive.v
 theories/TemplateNestedPositivityTypedGeneric.v
+theories/TemplateNestedPositivityTypedGenericSoundness.v
 theories/TemplateNestedPositivityTypedOrdinary.v
 theories/TemplateNestedPositivityTypedRawSoundness.v
 theories/TemplateNestedPositivityExhaustiveSoundness.v
