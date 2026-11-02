@@ -13,9 +13,8 @@ From MetaRocq.SetModel Require Consistency CheckerConsistency ZFTreeModel.
     only an internal interface.  Axioms, all true in ZF with ω+1
     inaccessibles ([λ_0 < λ_1 < … < κ'], then Rocq's own universes), and in
     ZFC for [_ac] (see [setmodel/README.md]):
-    - [tower] ([ZFTower.v]): the inaccessibles;
-    - [δc], [descc1] ([ZFTower.v]): choice-free tree description on the
-      levels of [tower] (canonical representatives);
+    - [tower] ([ZFTower.v]): the inaccessibles, with collection at each
+      level (regularity);
     - [propositional_extensionality], [functional_extensionality_dep],
       [constructive_definite_description];
     - [_em]: and [classic]; [_ac]: and [constructive_indefinite_description];
