@@ -18,4 +18,16 @@ let run () =
   check "nested environment: ill-typed field rejected" false (nested_env_run nested_env_bad_type);
   check "nested environment: mutual nested recursion" true (nested_env_run nested_env_mutual);
   check "nested environment: distinct SProp proof parameters" true
-    (nested_env_sprop_run nested_env_sprop_uniform)
+    (nested_env_sprop_run nested_env_sprop_uniform);
+  let open TemplateNestedKernelNonuniformTests in
+  check "nonuniform counterexample: valid container prefix" true
+    (nested_env_run nested_nonuniform_good);
+  (* This deliberately records the present defect. It must become rejection
+     when the production rule is repaired; acceptance is not the desired API. *)
+  check "KNOWN DEFECT: public checker accepts unsafe nonuniform nesting" true
+    (nested_env_run nested_nonuniform_bad);
+  (* The dependent request response erases to Obj.t; this request's Rocq
+     response type is bool. This cast is runtime extraction plumbing only. *)
+  let generic : bool = Obj.obj (execute nested_nonuniform_generic) in
+  if generic then failwith "generic policy accepted unsafe nonuniform field"
+  else Printf.printf "PASS generic policy rejects the unsafe field\n%!"
