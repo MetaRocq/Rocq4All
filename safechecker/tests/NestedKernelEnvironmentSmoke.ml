@@ -19,6 +19,7 @@ let run () =
   check "nested environment: mutual nested recursion" true (nested_env_run nested_env_mutual);
   check "nested environment: distinct SProp proof parameters" true
     (nested_env_sprop_run nested_env_sprop_uniform);
+  check "nested environment: dead local capture" true (nested_env_run nested_env_dead_capture);
   let open TemplateNestedKernelNonuniformTests in
   check "nonuniform counterexample: valid container prefix" true
     (nested_env_run nested_nonuniform_good);
