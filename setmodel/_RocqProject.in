@@ -25,6 +25,7 @@ theories/ModelHeadTranslation.v
 theories/ModelGenericHeadCaptures.v
 theories/ModelGenericLexicalCaptures.v
 theories/ModelGenericHeadCapturesTests.v
+theories/NestedUnaryObservations.v
 theories/ModelInductive.v
 theories/ModelCase.v
 theories/ModelAbsSyntax.v
@@ -147,6 +148,7 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
+theories/ModelNestedComputedObservationTests.v
 theories/ModelNestedCaptureZetaTests.v
 theories/ModelNestedProjectionCaptureTests.v
 theories/ModelNestedMarker.v

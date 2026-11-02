@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction PCUICTyping
   PCUICSigmaCalculus PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope.
+From MetaRocq.SetModel Require Import SetLogic SetTheory ModelSets ModelInterp ModelTelescope NestedUnaryObservations.
 
 (** * Inductive types in the model
 
@@ -223,6 +223,85 @@ Lemma dec_ctor_val idecl k bs :
 Proof.
   intros hrel. unfold branch_bs, ctor_val. rw hrel.
   refine (trans (fequal (dec #|bs|) (psnd_pair _ _)) _). apply dec_enc.
+Qed.
+
+(** A metadata-derived observation; no field projection or payload erasure is
+    supplied by the caller. This equation alone does not establish independence
+    from the recursive candidate. *)
+Definition unary_observation mdecl idecl (view : unary_observation_view idecl) u v pv :=
+ interp g (subst_instance_valuation u v)
+   (penv (subst_instance_valuation u v) mdecl pv) (uov_type _ view).
+Lemma unary_observation_values mdecl idecl (view : unary_observation_view idecl) u v pv x :
+ #|pv| = mdecl.(ind_npars) ->
+ x ∈ ind_sem mdecl idecl u v pv ↔
+ (∃ a ∈ unary_observation mdecl idecl view u v pv, x ≡ ⟨tag 0;enc [a]⟩).
+Proof.
+ intro count. split.
+ - intro member.
+   assert (values : is_ctor_val (subst_instance_valuation u v) mdecl idecl pv [] x).
+   { apply (ind_sem_elim mdecl idecl u v pv [] x count). now rw app_nil_r. }
+   destruct values as [k [bs [value fits]]].
+   unfold ctor_fits in fits. rw (uov_constructors _ view) in fits.
+   destruct k as [|k]; cbn in fits; [|destruct k; destruct fits].
+   unfold ctel in fits. rw (uov_arguments _ view) in fits. cbn in fits.
+   unfold ctor_val in value. rw (uov_informative _ view) in value.
+   destruct bs as [|a [|b rest]].
+   + destruct (eqS_S_0 _ (sym (fstS fits))).
+   + exists a. split; [exact (fstS (fstS (sndS fits)))|exact value].
+   + pose proof (fequal Nat.pred (fstS fits)) as impossible.
+     destruct (eqS_S_0 _ impossible).
+ - intros [a [present value]].
+   assert (fit : ctor_fits (subst_instance_valuation u v) mdecl idecl pv [] 0 [a]).
+   { unfold ctor_fits. rw (uov_constructors _ view). cbn.
+     unfold ctel, cindices. rw (uov_arguments _ view) (uov_indices _ view).
+     cbn. split; [reflexivity|]. split; [split; [exact present|exact ttS]|reflexivity]. }
+   pose proof (ind_sem_intro mdecl idecl 0 u v pv [] [a] count fit) as member.
+   rw app_nil_r in member. unfold ctor_sem, ctor_val in member.
+   rw skipn_all_app_eq // (uov_informative _ view) in member.
+   exact (transpS (fun value => value ∈ ind_sem mdecl idecl u v pv) (sym value) member).
+Qed.
+
+Lemma unary_observation_constructor mdecl idecl (view : unary_observation_view idecl) u v pv a :
+ #|pv| = mdecl.(ind_npars) ->
+ ctor_sem mdecl idecl 0 u v (pv ++ [a]) ≡ ⟨tag 0;enc [a]⟩.
+Proof.
+ intro count. unfold ctor_sem, ctor_val.
+ rw skipn_all_app_eq // (uov_informative _ view). reflexivity.
+Qed.
+Lemma unary_observation_branch mdecl idecl (view : unary_observation_view idecl) u v pv value :
+ branch_sem mdecl idecl 0 u v pv value ≡ [dnth 0 (psnd value)].
+Proof.
+ unfold branch_sem. rw (uov_constructors _ view). cbn.
+ unfold ctel, branch_bs. rw (uov_arguments _ view) (uov_informative _ view).
+ reflexivity.
+Qed.
+
+(** The bound of an observed type is derived from source membership and
+    metadata. Recursive payload fields may remain in [fsov_tail]. *)
+Theorem first_sort_projection_bound mdecl idecl (view : first_sort_observation_view idecl) u v pv x :
+ #|pv| = mdecl.(ind_npars) ->
+ x ∈ ind_sem mdecl idecl u v pv ->
+ dnth 0 (psnd x) ∈ interp_sort (subst_instance_valuation u v) (fsov_sort _ view).
+Proof.
+ intros count member.
+ assert (values : is_ctor_val (subst_instance_valuation u v) mdecl idecl pv [] x).
+ { apply (ind_sem_elim mdecl idecl u v pv [] x count). now rw app_nil_r. }
+ destruct values as [k [bs [value fits]]].
+ unfold ctor_fits in fits. rw (fsov_constructors _ view) in fits.
+ destruct k as [|k]; cbn in fits; [|destruct k; destruct fits].
+ destruct bs as [|a rest].
+ - pose proof (fsov_nonempty _ view) as positive.
+   destruct (context_assumptions (cstr_args (fsov_constructor _ view))) as [|n] eqn:arity;
+     [lia|destruct (eqS_S_0 _ (sym (fstS fits)))].
+ - destruct fits as [length [satisfied indices]].
+   unfold ctel in satisfied. rw (fsov_arguments _ view) in satisfied.
+   cbn in satisfied. unfold ctor_val in value. rw (fsov_informative _ view) in value.
+   assert (observation : dnth 0 (psnd x) ≡ a).
+   { refine (trans (fequal (fun x => dnth 0 (psnd x)) value) _).
+     refine (trans (fequal (dnth 0) (psnd_pair _ _)) _).
+     exact (dnth_enc 0 (a::rest) ltac:(cbn; lia)). }
+   exact (transpS (fun a => a ∈ interp_sort (subst_instance_valuation u v) (fsov_sort _ view))
+     (sym observation) (fstS satisfied)).
 Qed.
 
 End Ind.
@@ -460,6 +539,62 @@ Proof.
     as [ha [hi _]].
   split; [exact (tagree_tclosed _ _ _ _ _ _ hg ha)|].
   intros γ. exact (map_interp_genv _ _ _ _ _ γ _ hg hi).
+Qed.
+
+(** Canonical source elimination for a metadata-derived unary observation. *)
+Definition unary_observation_case g md body (view : unary_observation_view body)
+ u v params (branch : ZFSet -> ZFSet) value :=
+ case_sel value [branch (nth 0 (branch_sem g md body 0 u v params value) ∅)].
+Lemma unary_observation_case_correct g md body (view : unary_observation_view body)
+ u v params branch value : #|params| = md.(ind_npars) ->
+ value ∈ ind_sem g md body u v params ->
+ unary_observation_case g md body view u v params branch value ≡ branch (dnth 0 (psnd value)).
+Proof.
+ intros count member. apply (fstS (unary_observation_values g md body view u v params value count)) in member.
+ destruct member as [a [present value_eq]]. unfold unary_observation_case.
+ refine (trans (fequal (fun args => case_sel value [branch (nth 0 args ∅)])
+   (unary_observation_branch g md body view u v params value)) _).
+ refine (transpS (fun value => case_sel value [branch (dnth 0 (psnd value))] ≡
+   branch (dnth 0 (psnd value))) (sym value_eq) _).
+ exact (case_sel_ctor 0 (enc [a]) [branch (dnth 0 (psnd ⟨tag 0;enc [a]⟩))] ltac:(cbn; lia)).
+Qed.
+
+Lemma unary_observation_elimination g md body (view : unary_observation_view body)
+ u v params (B : ZFSet -> ZFSet) branch : #|params| = md.(ind_npars) ->
+ (forall a, a ∈ unary_observation g md body view u v params -> branch a ∈ B ⟨tag 0;enc [a]⟩) ->
+ forall value, value ∈ ind_sem g md body u v params ->
+ unary_observation_case g md body view u v params branch value ∈ B value.
+Proof.
+ intros count step value member.
+ pose proof (unary_observation_case_correct g md body view u v params branch value count member) as observed.
+ apply (fstS (unary_observation_values g md body view u v params value count)) in member.
+ destruct member as [a [present same]].
+ refine (transpS (fun result => result ∈ B value) (sym observed) _).
+ refine (transpS (fun value => branch (dnth 0 (psnd value)) ∈ B value) (sym same) _).
+ assert (observation : dnth 0 (psnd ⟨tag 0;enc [a]⟩) ≡ a).
+ { refine (trans (fequal (dnth 0) (psnd_pair _ _)) _).
+   exact (dnth_enc 0 [a] ltac:(cbn; lia)). }
+ exact (transpS (fun result => branch result ∈ B ⟨tag 0;enc [a]⟩)
+   (sym observation) (step a present)).
+Qed.
+
+Theorem unary_observation_factorization
+ g md body (view : unary_observation_view body) u v pv
+ g' md' body' (view' : unary_observation_view body') u' v' pv' :
+ #|pv| = md.(ind_npars) -> #|pv'| = md'.(ind_npars) ->
+ unary_observation g md body view u v pv ≡
+ unary_observation g' md' body' view' u' v' pv' ->
+ ind_sem g md body u v pv ≡ ind_sem g' md' body' u' v' pv'.
+Proof.
+ intros count count' same. apply ZFext; intros x member.
+ - apply (fstS (unary_observation_values _ _ _ view _ _ _ _ count)) in member.
+   apply (sndS (unary_observation_values _ _ _ view' _ _ _ _ count')).
+   destruct member as [a [present value]]. exists a. split; [|exact value].
+   exact (transpS (fun code => a ∈ code) same present).
+ - apply (fstS (unary_observation_values _ _ _ view' _ _ _ _ count')) in member.
+   apply (sndS (unary_observation_values _ _ _ view _ _ _ _ count)).
+   destruct member as [a [present value]]. exists a. split; [|exact value].
+   exact (transpS (fun code => a ∈ code) (sym same) present).
 Qed.
 
 End ModelInductive.

@@ -372,3 +372,40 @@ cases retain their verdicts, including primitive projection acceptance and
 unsafe nonuniform rejection. The auxiliary-family assumption audit matches the
 existing box-fibre theorem; source correspondence adds only the existing
 primitive type assumptions (string/int/float), with no new logical axioms.
+
+### Computed source observations for unary leaves
+
+`NestedUnaryObservations` now computes certified source-metadata views rather
+than asking callers to unfold a particular container. The unary view recognizes
+one informative constructor, one assumption field and no constructor indices.
+The first-sort view recognizes a leading type-valued field with arbitrary
+remaining payload. `ModelInductive` derives exact source values, original
+constructor/branch/case semantics, dependent elimination and factorization across
+different parameter environments from these views. The first-sort view derives
+the decoded type's universe bound from ordinary source-container membership.
+
+`generic_material_leaf_observation` selects the unary view only for a material
+leaf with no owner or active-head occurrence, after accounting for quantified
+residual source parameters. A residual parameter can itself be recursive; it is
+not mistaken for an extra source-constructor field. Other shapes return `None` and
+remain pending model cases; this is not an admission restriction. The optional
+view is computed from the generic origin.
+`generic_compilation_source_observations` produces a certified optional entry
+for every numbered copy using its existing material plans. `ModelNestedTypedReduction`
+computes its semantic index at the source universe instance and actual parameter
+prefix, proves the parameter count from the origin, and derives source values,
+factorization, auxiliary-fibre realization, smallness and source elimination.
+The auxiliary-fibre and smallness lemmas take the scalar index bound; they do not
+yet derive that bound for every possible source leaf.
+
+`ModelNestedComputedObservationTests` exercises the actual neutral-projection
+origin: its computed index is `code(c)`, its bound follows from source Capsule
+membership, and its source family equals the observed auxiliary fibre. Changing
+the owner interpretation and recursive payload preserves the family when this
+index agrees. The earlier projection regression now uses the generic metadata
+lemmas for its bound, factorization and case equation.
+
+This closes this leaf case, not the general encoding: multi-constructor and
+indexed observations, recursive/dependent telescope signatures, all source
+bounds and coupled source/copy correspondence still need construction before
+extending `only_supported` or the consistency theorem.
