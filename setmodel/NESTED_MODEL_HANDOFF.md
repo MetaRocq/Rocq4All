@@ -157,3 +157,44 @@ Local helper scripts/logs may still be available under `/tmp`, including
 `audit_nested_typed_generic.py`, `nested-typed-generic-audit.log`, and
 `nested-comparison-final-build.log`. They are conveniences, not tracked
 dependencies; inspect them before reuse and recreate them in a fresh checkout.
+
+## Confirmed capture-feasibility obstruction
+
+The public nested checker accepts the following shape (the regression is
+`nested_env_dead_capture` in `TemplateNestedKernelEnvironmentTests.v`):
+
+```rocq
+Inductive Box (A : Type) : Type := pack : A -> Box A.
+Inductive Container (A : Type) : Type :=
+  make : forall x : A, Box (let ignored := x in A) -> Container A.
+Inductive Tree : Type := leaf : Tree | node : Container Tree -> Tree.
+```
+
+When opening `Container Tree`, the later Box parameter is
+`let ignored := x in Tree` in a context containing `x : Tree`.
+Raw lexical capture must retain `x`: `nci_dead_parameter_obstruction` proves
+that every valid raw mask retains a declaration that is not block-free.
+However, the parameter zeta-reduces to `Tree`, for which the all-false mask
+is valid and the captured context is empty. These facts are proved in
+`NestedCaptureIndependenceTests.v`; they are not a counterexample to
+positivity or semantic model existence.
+
+Consequently gate 2 cannot be discharged by proving that accepted
+certificates always have block-free *raw* captures. Do not add that assertion
+as a premise or reject this example. The public regression preserves its
+acceptance, and also keeps the existing unsafe nonuniform examples rejected.
+
+`capture_prune_reducts_restore` and `capture_prune_reducts_total` now justify
+pruning roots after supplied positivity-reduction certificates, with
+restoration up to reduction. `nested_reduced_capture_interpretation` combines
+that restoration with the existing typed-reduction interpretation and the
+same interpreter's renaming lemma. It inherits the existing section's
+conversion-soundness parameter; it is not an unconditional model theorem.
+No normalization procedure or new accessibility assumption is supplied.
+
+Remaining work includes deriving appropriate capture representatives for
+all accepted certificates (or using a semantic encoding of recursive
+captures), then the signature/bounds/source-correspondence gates above.
+The raw lexical compiler itself has not been changed by these lemmas.
+General nested consistency is still unfinished and `only_supported` has
+not been extended.
