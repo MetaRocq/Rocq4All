@@ -236,6 +236,7 @@ theories/TemplateNestedInductiveTyping.v
 theories/TemplateNestedInductiveCorrectness.v
 theories/TemplateNestedKernelEnvironment.v
 theories/TemplateNestedKernelEnvironmentTests.v
+theories/TemplateNestedKernelNonuniformTests.v
 theories/TemplateNestedInductiveRefinement.v
 theories/TemplateNestedKernelRefinement.v
 

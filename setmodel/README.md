@@ -828,6 +828,32 @@ premise. The validator preserves mutual-body order and short-circuits rejection.
 Its execution regressions cover mutual references, safe nonuniform parameters,
 an unsafe specialization in a later constructor, and a mismatched result family.
 
+The distinction is observable at the public environment API, not only inside
+raw positivity search. The extracted regression in
+[`TemplateNestedKernelNonuniformTests.v`](../safechecker/theories/TemplateNestedKernelNonuniformTests.v)
+first checks the valid container prefix, then records that
+`run_template_nested_kernel_environment` currently accepts the unsafe extension:
+
+```coq
+Inductive shifting (A : Set) (F : Set -> Set) : Set :=
+| stop : shifting A F
+| step : F A -> shifting A (fun X => X -> bool) -> shifting A F.
+(* Rejected by the host kernel, accepted by the current public nested API: *)
+Inductive bad : Set := wrap : shifting bad (fun X => X) -> bad.
+```
+
+The generic policy rejects its field. The axiom-free
+`NonuniformContainer.no_constructor_case_roundtrip` theorem in
+[`TemplateNestedNonuniformCounterexample.v`](../safechecker/theories/TemplateNestedNonuniformCounterexample.v)
+shows that the corresponding constructor/case round trip yields a contradiction.
+The native acceptance observation is not a Rocq execution certificate or a
+well-formedness proof independent of the kernel contract. It nevertheless
+establishes that this defect reaches the public checker. The regression labels
+acceptance as a known defect, not a desired contract. Run it with
+`python3 tools/test-nested-positivity.py --environment-only` after building the
+fixture. A sound general model must exclude this shape; preserving every current
+accepted nested declaration is not a valid completion target.
+
 This is an acceptance-sound **additional pass on an already checked block**.
 It uses the existing raw generic search and does not replace the production
 proof-opaque checker or change its criterion. No termination theorem for this
