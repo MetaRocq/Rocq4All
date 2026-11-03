@@ -1011,6 +1011,36 @@ implementation; please check.
    and the files above (as approved for ComputationalNormalCertification and
    ComputationalNormalComparison)? Uncommitted: `typing_principal` gained
    its `type_Raise`/`type_Lower` cases (compiles).
+   (2026-11-03, follow-up) Threading approved. STOPPED again: a rule change
+   is needed for beta. `dn_beta` (`PCUICNormalCertificate.v:102`, also
+   `PCUICDeepNormal.v:113`) steps `tApp na sA sB A B (tLambda na' sA' sB' A'
+   B' b) a` to `b{0 := a}` with no annotation check, and
+   `beta_step_comparison_injective` (`PCUICComputationalNormalSound.v:241`,
+   used by `whred_comparison_sound` at 1731) claims the spec conversion of
+   that step. Counterexample: `λ := tLambda na' sA' sB' A' B' b` has
+   principal type `P' := tProd na' sA' sB' A' B'`; by `type_Raise` it has
+   type `tUp (sort_of_product sA' sB') s'' P'` with `sB' < s''`, and by
+   `type_Conv` along `cumul_up_Prod` it has type
+   `tProd na' sA' s'' A' (tUp sB' s'' B')`. So `tApp na' sA' s'' A'
+   (tUp sB' s'' B') λ a` is well typed. The only spec rules touching a beta
+   redex are `cumul_beta` (annotations of the node and the lambda identical)
+   and the homogeneous `cumul_App`/`cumul_Lambda` (decision (a)), which would
+   compare `tUp sB' s'' B'` with `B'` at one sort; eta only rebuilds the same
+   mismatched redex. Hence the redex and `b{0 := a}` are not convertible in
+   the spec, while the computational step identifies them. The product
+   collapse gives only domain conversion and codomain chains, so it cannot
+   supply the premises of `beta_step_comparison_from_annotations`.
+   Options: (i) `dn_beta` and the computational beta check that the
+   lambda's annotations are the node's (as option (i) for `Quot.ind`; the
+   elaborator stores principal annotations); (ii) a spec beta rule whose
+   lambda is typed at the node's stored product rather than syntactically
+   annotated with it (`tApp P (tLambda P' b) a ≡ b{0 := a} : B{0 := a}`
+   when `tLambda P' b : P`), sound in the set model since lifts erase;
+   (iii) annotation comparison up to `Chain` in congruences (reopens
+   decision (a)). I would pick (ii): it keeps the checker unchanged and
+   matches the untyped reading of beta. Other steps of this file use the
+   two false lemmas only between inductive or neutral types (lifts on
+   `tInd` are stuck), which the core collapse handles without a rule change.
 
 ---
 
