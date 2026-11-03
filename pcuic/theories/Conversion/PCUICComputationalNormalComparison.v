@@ -431,7 +431,8 @@ Lemma comp_deep_type_whnf_up_inv {Γ T n S}
     (h : deep_type_whnf Σ Γ T n S) :
   forall s s' nA, n = nfUp s s' nA -> comp_residuals h ->
   ∑ A (hA : deep_type_whnf Σ Γ A nA s),
-    (T = tUp s s' A) × comp_residuals hA.
+    (T = tUp s s' A) × wf_sort Σ s' × normal_sort_eqb Σ S s' = true ×
+    leq_sort (global_ext_constraints Σ) s s' × comp_residuals hA.
 Proof.
   unfold deep_type_whnf in h.
   remember (nj_type_whnf Γ T n S) as j eqn:ej.
@@ -447,7 +448,7 @@ Proof.
     cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
   - match goal with H : nfUp _ _ _ = nfUp _ _ _ |- _ =>
       injection H as e1 e2 e3 end. subst.
-    exists A, h. exact (eq_refl, hres).
+    exists A, h. repeat split; assumption.
 Qed.
 
 Lemma comp_deep_type_of_whnf {Γ A nA S} (hw : whnf Σ Γ A)
@@ -475,9 +476,9 @@ Proof.
   destruct (comp_deep_red_type_conv hRedA hresRedA htA) as [htA1 cAA1].
   destruct (comp_deep_red_type_conv hRedB hresRedB htB) as [htB1 cBB1].
   destruct (comp_deep_type_whnf_up_inv hA1w _ _ _ eq_refl hresA1w)
-    as [A0 [hA0 [-> rA0]]].
+    as [A0 [hA0 [-> [_ [_ [_ rA0]]]]]].
   destruct (comp_deep_type_whnf_up_inv hB1w _ _ _ eq_refl hresB1w)
-    as [B0 [hB0 [-> rB0]]].
+    as [B0 [hB0 [-> [_ [_ [_ rB0]]]]]].
   destruct (comp_up_whnf_inner hwA1 rwA1) as [hwA0 rwA0].
   destruct (comp_up_whnf_inner hwB1 rwB1) as [hwB0 rwB0].
   destruct (comp_deep_type_of_whnf hwA0 hA0 rwA0 rA0) as [hdA0 rdA0].
@@ -557,6 +558,325 @@ Proof.
     - now apply normal_sort_eqb_spec.
     - now apply normal_sort_eqb_spec. }
   exact (conversion_retype wfΣ cUp hT).
+Qed.
+
+(** ** Comparison of type forms up to lifts
+
+    The computational twins of [DeepTypeElUpperAt],
+    [DeepTypeElContextComparisonAt] and [DeepTypeBothAt]: the typings of both
+    sides are hypotheses, as for [CompTypeComparisonAt]. *)
+Definition CompTypeElUpperAt (n : normal_form) : Type :=
+  forall Γ Δ A B m S S',
+    normal_ctx_bridge Σ Γ Δ ->
+    forall (hA : deep_type Σ Γ A n S) (hB : deep_type Σ Δ B m S'),
+    typing Σ Γ A (tSort S) -> typing Σ Δ B (tSort S') ->
+    normal_type_el_eqb Σ S n S' m = true ->
+    comp_residuals hA -> comp_residuals hB ->
+    (∑ c, leq_sort (global_ext_constraints Σ) c S ×
+      leq_sort (global_ext_constraints Σ) c S') ×
+    (forall U, wf_sort Σ U ->
+      leq_sort (global_ext_constraints Σ) S U ->
+      leq_sort (global_ext_constraints Σ) S' U ->
+      cumulSpec0 typing Σ Γ Conv (tUp S U A) (tUp S' U B) (tSort U)).
+
+Definition CompTypeElContextComparisonAt (n : normal_form) : Type :=
+  forall Γ Δ A B m S S',
+    normal_ctx_bridge Σ Γ Δ ->
+    forall (hA : deep_type Σ Γ A n S) (hB : deep_type Σ Δ B m S'),
+    typing Σ Γ A (tSort S) -> typing Σ Δ B (tSort S') ->
+    normal_type_el_eqb Σ S n S' m = true ->
+    comp_residuals hA -> comp_residuals hB ->
+    Chain Σ Γ A B.
+
+Definition CompTypeBothAt (n : normal_form) : Type :=
+  CompTypeComparisonAt n × CompTypeElUpperAt n.
+
+(** A weak head normal type form is a tower of lifts over a core form; the
+    tower collapses at any sort above its top. *)
+Lemma comp_deep_type_whnf_strip_up_conv m :
+  forall Γ B S (hw : whnf Σ Γ B) (hB : deep_type_whnf Σ Γ B m S),
+  typing Σ Γ B (tSort S) -> comp_residuals hw -> comp_residuals hB ->
+  ∑ B0 (hw0 : whnf Σ Γ B0)
+    (hB0 : deep_type_whnf Σ Γ B0 (nf_strip_up m) (nf_core_sort S m)),
+    typing Σ Γ B0 (tSort (nf_core_sort S m)) ×
+    leq_sort (global_ext_constraints Σ) (nf_core_sort S m) S ×
+    comp_residuals hw0 × comp_residuals hB0 ×
+    (forall U, wf_sort Σ U -> leq_sort (global_ext_constraints Σ) S U ->
+      cumulSpec0 typing Σ Γ Conv (tUp S U B) (tUp (nf_core_sort S m) U B0)
+        (tSort U)).
+Proof.
+  induction m; intros Γ B S hw hB htB rw rB.
+  all: try (cbn [nf_strip_up nf_core_sort]; exists B, hw, hB;
+    split; [exact htB|split; [reflexivity|split; [exact rw|split; [exact rB|]]]];
+    intros U wU lSU;
+    exact (cumul_Refl typing Σ Γ Conv (tUp S U B) (tSort U)
+      (type_Up Σ Γ B S U htB wU lSU))).
+  cbn [nf_strip_up nf_core_sort].
+  destruct (comp_deep_type_whnf_up_inv hB _ _ _ eq_refl rB)
+    as [A [hA [-> [ws' [eS [lss' rA]]]]]].
+  destruct (comp_up_whnf_inner hw rw) as [hwA rwA].
+  destruct (inversion_tUp htB) as [tA _].
+  destruct (IHm Γ A _ hwA hA tA rwA rA)
+    as [B0 [hwB0 [hB0 [tB0 [lc [rwB0 [rB0 cA]]]]]]].
+  pose proof (typing_wf_sort wfΣ tA) as ws.
+  pose proof (typing_wf_sort wfΣ htB) as wS.
+  assert (eSs' : compare_sort Σ Conv S s') by now apply normal_sort_eqb_spec.
+  assert (lS : leq_sort (global_ext_constraints Σ) s' S).
+  { apply eq_leq_sort. symmetry. exact eSs'. }
+  exists B0, hwB0, hB0.
+  split; [exact tB0|split; [|split; [exact rwB0|split; [exact rB0|]]]].
+  - transitivity s; [exact lc|]. transitivity s'; [exact lss'|exact lS].
+  - intros U wU lSU.
+    pose proof (typing_closed_context htB) as hcl.
+    assert (ls'U : leq_sort (global_ext_constraints Σ) s' U)
+      by (transitivity S; assumption).
+    assert (lsU : leq_sort (global_ext_constraints Σ) s U)
+      by (transitivity s'; assumption).
+    eapply cumul_Trans; [exact hcl| |].
+    + exact (cumul_Up typing Σ Γ Conv (tUp s s' A) (tUp s s' A) S U s' U
+        wS wU ws' wU eSs' (compare_sort_refl Σ Conv U) lSU ls'U
+        (cumul_Refl typing Σ Γ Conv (tUp s s' A) (tSort S) htB)).
+    + eapply cumul_Trans; [exact hcl| |].
+      * exact (cumul_up_up typing Σ Γ Conv A s s' U tA ws' wU lss' ls'U).
+      * exact (cA U wU lsU).
+Qed.
+
+(** A form compared strictly after erasing the other side's lifts. *)
+Lemma comp_type_el_core_upper n :
+  nf_el_core n = true -> CompTypeComparisonAt n -> CompTypeElUpperAt n.
+Proof.
+  intros hcore hStrict Γ Δ A B m S S' hm hA hB htA htB e resA resB.
+  rw (el_gen_generic _ _ _ _ _ _ hcore) in e.
+  apply andb_true_iff in e as [eS e].
+  destruct (comp_deep_type_split hB resB)
+    as [B' [hRedB [hBwh [rRedB rBwh]]]].
+  destruct (comp_deep_red_type_conv hRedB rRedB htB) as [htB' cBB'].
+  destruct (comp_deep_red_type_whnf hRedB rRedB) as [hwB' rwB'].
+  destruct (comp_deep_type_whnf_strip_up_conv m Δ B' S' hwB' hBwh htB' rwB' rBwh)
+    as [B0 [hwB0 [hB0 [htB0 [lc [rwB0 [rB0 cB]]]]]]].
+  destruct (comp_deep_type_of_whnf hwB0 hB0 rwB0 rB0) as [hdB0 rdB0].
+  pose proof (hStrict Γ Δ A B0 _ S _ hm hA hdB0 htA htB0 e resA rdB0) as cAB0.
+  assert (eSc : compare_sort Σ Conv S (nf_core_sort S' m))
+    by now apply normal_sort_eqb_spec.
+  split.
+  - exists S. split; [reflexivity|].
+    transitivity (nf_core_sort S' m); [|exact lc].
+    apply eq_leq_sort. exact eSc.
+  - intros U wU lSU lS'U.
+    pose proof (typing_wf_sort wfΣ htA) as wS.
+    pose proof (typing_wf_sort wfΣ htB) as wS'.
+    pose proof (typing_wf_sort wfΣ htB0) as wc.
+    pose proof (normal_ctx_bridge_cumul wfΣ hm cBB') as cBB'Γ.
+    pose proof (normal_ctx_bridge_cumul wfΣ hm (cB U wU lS'U)) as cB'Γ.
+    pose proof (typing_closed_context htA) as hcl.
+    assert (lcU : leq_sort (global_ext_constraints Σ) (nf_core_sort S' m) U)
+      by (transitivity S'; assumption).
+    eapply cumul_Trans; [exact hcl| |].
+    + exact (cumul_Up typing Σ Γ Conv A B0 S U _ U wS wU wc wU eSc
+        (compare_sort_refl Σ Conv U) lSU lcU cAB0).
+    + apply cumul_Sym.
+      eapply cumul_Trans; [exact hcl| |exact cB'Γ].
+      exact (cumul_Up typing Σ Γ Conv B B' S' U S' U wS' wU wS' wU
+        (compare_sort_refl Σ Conv S') (compare_sort_refl Σ Conv U)
+        lS'U lS'U cBB'Γ).
+Qed.
+
+(** A lift on the left: its body is compared at the body's sort. *)
+Lemma comp_type_el_up_upper s s' n :
+  CompTypeElUpperAt n -> CompTypeElUpperAt (nfUp s s' n).
+Proof.
+  intros hIn Γ Δ A B m S S' hm hA hB htA htB e resA resB.
+  rw el_gen_up_l in e.
+  destruct (comp_deep_type_split hA resA)
+    as [A' [hRedA [hAwh [rRedA rAwh]]]].
+  destruct (comp_deep_red_type_conv hRedA rRedA htA) as [htA' cAA'].
+  destruct (comp_deep_red_type_whnf hRedA rRedA) as [hwA' rwA'].
+  destruct (comp_deep_type_whnf_up_inv hAwh _ _ _ eq_refl rAwh)
+    as [A0 [hA0 [-> [ws' [eS [lss' rA0]]]]]].
+  destruct (comp_up_whnf_inner hwA' rwA') as [hwA0 rwA0].
+  destruct (comp_deep_type_of_whnf hwA0 hA0 rwA0 rA0) as [hdA0 rdA0].
+  destruct (inversion_tUp htA') as [tA0 _].
+  destruct (hIn Γ Δ A0 B m s S' hm hdA0 hB tA0 htB e rdA0 resB)
+    as [[c [lcs lcS']] cUp].
+  pose proof (typing_wf_sort wfΣ htA) as wS.
+  pose proof (typing_wf_sort wfΣ tA0) as ws.
+  assert (eSs' : compare_sort Σ Conv S s') by now apply normal_sort_eqb_spec.
+  assert (ls'S : leq_sort (global_ext_constraints Σ) s' S).
+  { apply eq_leq_sort. symmetry. exact eSs'. }
+  assert (lsS : leq_sort (global_ext_constraints Σ) s S)
+    by (transitivity s'; assumption).
+  split.
+  - exists c. split; [transitivity s; assumption|exact lcS'].
+  - intros U wU lSU lS'U.
+    pose proof (typing_closed_context htA) as hcl.
+    assert (ls'U : leq_sort (global_ext_constraints Σ) s' U)
+      by (transitivity S; assumption).
+    assert (lsU : leq_sort (global_ext_constraints Σ) s U)
+      by (transitivity s'; assumption).
+    eapply cumul_Trans; [exact hcl| |].
+    + exact (cumul_Up typing Σ Γ Conv A (tUp s s' A0) S U S U wS wU wS wU
+        (compare_sort_refl Σ Conv S) (compare_sort_refl Σ Conv U) lSU lSU cAA').
+    + eapply cumul_Trans; [exact hcl| |].
+      * exact (cumul_Up typing Σ Γ Conv (tUp s s' A0) (tUp s s' A0) S U s' U
+          wS wU ws' wU eSs' (compare_sort_refl Σ Conv U) lSU ls'U
+          (cumul_Refl typing Σ Γ Conv (tUp s s' A0) (tSort S) htA')).
+      * eapply cumul_Trans; [exact hcl| |exact (cUp U wU lsU lS'U)].
+        exact (cumul_up_up typing Σ Γ Conv A0 s s' U tA0 ws' wU lss' ls'U).
+Qed.
+
+(** A product: the domains are compared strictly and the codomains up to
+    lifts.  Both products lifted to a common upper sort push the lift into
+    the codomain, where the codomains' comparison applies. *)
+Lemma comp_type_el_prod_upper r sa sb nDom nCod :
+  CompTypeComparisonAt nDom -> CompTypeElUpperAt nCod ->
+  CompTypeElUpperAt (nfProd r sa sb nDom nCod).
+Proof.
+  intros hDomain hCodomain Γ Δ A B m S S' hm hA hB htA htB e resA resB.
+  destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
+    as [sa' [sb' [mDom [mCod [eStrip [eSA [eSB [eDom eCod]]]]]]]].
+  destruct (comp_deep_type_split hA resA)
+    as [A' [hRedA [hAwh [rRedA rAwh]]]].
+  destruct (comp_deep_red_type_conv hRedA rRedA htA) as [htA' cAA'].
+  destruct (comp_deep_type_whnf_product_inv hAwh _ _ _ _ _ eq_refl rAwh)
+    as [na [Dom [Cod [hDom [hCod [-> [er [eS [rDom rCod]]]]]]]]].
+  destruct (comp_deep_type_split hB resB)
+    as [B' [hRedB [hBwh [rRedB rBwh]]]].
+  destruct (comp_deep_red_type_conv hRedB rRedB htB) as [htB' cBB'].
+  destruct (comp_deep_red_type_whnf hRedB rRedB) as [hwB' rwB'].
+  destruct (comp_deep_type_whnf_strip_up_conv m Δ B' S' hwB' hBwh htB' rwB' rBwh)
+    as [B0 [hwB0 [hB0 [htB0 [lc [rwB0 [rB0 cB]]]]]]].
+  revert hB0 rB0. rw eStrip. intros hB0 rB0.
+  destruct (comp_deep_type_whnf_product_inv hB0 _ _ _ _ _ eq_refl rB0)
+    as [na' [Dom' [Cod' [hDom' [hCod' [-> [er' [eS' [rDom' rCod']]]]]]]]].
+  apply eqb_eq in eSB.
+  pose proof (inversion_Prod_codom htA') as tCod.
+  pose proof (inversion_Prod_codom htB0) as tCod'.
+  pose proof (typing_wf_local tCod) as hwL.
+  pose proof (typing_wf_local tCod') as hwR.
+  pose proof (All_local_env_tip hwL).2 as hj.
+  pose proof (All_local_env_tip hwR).2 as hj'.
+  pose proof (hDomain Γ Δ Dom Dom' mDom sa sa' hm hDom hDom'
+    (conv_boundary_vass_typ hj) (conv_boundary_vass_typ hj') eDom rDom rDom')
+    as cDom.
+  assert (eRel : eq_binder_annot na na').
+  { unfold eq_binder_annot. rw er er'. reflexivity. }
+  pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR eRel cDom eSA) as hmCod.
+  destruct (hCodomain _ _ Cod Cod' mCod sb sb' hmCod hCod hCod' tCod tCod'
+    eCod rCod rCod') as [[c0 [lc0 lc0']] cUpCod].
+  pose proof (typing_wf_sort wfΣ htA) as wS.
+  pose proof (typing_wf_sort wfΣ htB) as wS'.
+  pose proof (typing_wf_sort wfΣ htB0) as wc'.
+  pose proof (typing_wf_sort wfΣ (conv_boundary_vass_typ hj)) as wsa.
+  pose proof (typing_wf_sort wfΣ (conv_boundary_vass_typ hj')) as wsa'.
+  pose proof (typing_wf_sort wfΣ tCod) as wsb.
+  pose proof (typing_wf_sort wfΣ tCod') as wsb'.
+  assert (eSP : compare_sort Σ Conv S (Sort.sort_of_product sa sb))
+    by now apply normal_sort_eqb_spec.
+  assert (eSP' : compare_sort Σ Conv (nf_core_sort S' m)
+    (Sort.sort_of_product sa' sb')) by now apply normal_sort_eqb_spec.
+  assert (lS : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa sb) S).
+  { apply eq_leq_sort. symmetry. exact eSP. }
+  assert (lS' : leq_sort (global_ext_constraints Σ)
+    (Sort.sort_of_product sa' sb') S').
+  { transitivity (nf_core_sort S' m); [|exact lc].
+    apply eq_leq_sort. symmetry. exact eSP'. }
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa sb) as lsb.
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa' sb') as lsb'.
+  split.
+  - exists c0. split.
+    + transitivity sb; [exact lc0|].
+      transitivity (Sort.sort_of_product sa sb); assumption.
+    + transitivity sb'; [exact lc0'|].
+      transitivity (Sort.sort_of_product sa' sb'); assumption.
+  - intros U wU lSU lS'U.
+    pose proof (typing_closed_context htA) as hcl.
+    assert (lPU : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa sb) U)
+      by (transitivity S; assumption).
+    assert (lPU' : leq_sort (global_ext_constraints Σ)
+      (Sort.sort_of_product sa' sb') U) by (transitivity S'; assumption).
+    assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
+      by (transitivity (Sort.sort_of_product sa sb); assumption).
+    assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
+      by (transitivity (Sort.sort_of_product sa' sb'); assumption).
+    assert (lcU : leq_sort (global_ext_constraints Σ) (nf_core_sort S' m) U)
+      by (transitivity S'; assumption).
+    pose proof (cumul_up_Prod typing Σ Γ Conv na Dom Cod sa sb U hj tCod wU lPU)
+      as cL.
+    assert (cLeft : cumulSpec0 typing Σ Γ Conv (tUp S U A)
+      (tProd na sa U Dom (tUp sb U Cod)) (tSort U)).
+    { eapply cumul_Trans; [exact hcl| |exact cL].
+      exact (cumul_Up typing Σ Γ Conv A (tProd na sa sb Dom Cod) S U
+        (Sort.sort_of_product sa sb) U wS wU (wf_sort_product wsa wsb) wU eSP
+        (compare_sort_refl Σ Conv U) lSU lPU cAA'). }
+    pose proof (normal_ctx_bridge_typing wfΣ hm htB0) as hProd'Γ.
+    pose proof (annotated_prod_decl hProd'Γ) as hj'Γ.
+    pose proof (inversion_Prod_codom hProd'Γ) as tCod'Γ.
+    pose proof (cumul_up_Prod typing Σ Γ Conv na' Dom' Cod' sa' sb' U
+      hj'Γ tCod'Γ wU lPU') as cR.
+    assert (cRight : cumulSpec0 typing Σ Γ Conv (tUp S' U B)
+      (tProd na' sa' U Dom' (tUp sb' U Cod')) (tSort U)).
+    { eapply cumul_Trans; [exact hcl| |exact cR].
+      eapply cumul_Trans; [exact hcl| |].
+      - exact (cumul_Up typing Σ Γ Conv B B' S' U S' U wS' wU wS' wU
+          (compare_sort_refl Σ Conv S') (compare_sort_refl Σ Conv U)
+          lS'U lS'U (normal_ctx_bridge_cumul wfΣ hm cBB')).
+      - eapply cumul_Trans; [exact hcl| |].
+        + exact (normal_ctx_bridge_cumul wfΣ hm (cB U wU lS'U)).
+        + exact (cumul_Up typing Σ Γ Conv (tProd na' sa' sb' Dom' Cod')
+            (tProd na' sa' sb' Dom' Cod') (nf_core_sort S' m) U
+            (Sort.sort_of_product sa' sb') U wc' wU (wf_sort_product wsa' wsb') wU
+            eSP' (compare_sort_refl Σ Conv U) lcU lPU'
+            (cumul_Refl typing Σ Γ Conv _ _ hProd'Γ)). }
+    assert (eSA' : compare_sort Σ Conv sa sa') by now apply normal_sort_eqb_spec.
+    pose proof (cumul_Prod typing Σ Γ Conv na na' Dom Dom'
+      (tUp sb U Cod) (tUp sb' U Cod') sa sa' U U eRel eSA' wsa'
+      (compare_sort_refl Σ Conv U) wU hj cDom (cUpCod U wU lsbU lsbU')) as cMid.
+    pose proof (conversion_retype wfΣ cMid (cumul_typing wfΣ _ _ _ _ _ cL).2)
+      as cMidU.
+    eapply cumul_Trans; [exact hcl|exact cLeft|].
+    eapply cumul_Trans; [exact hcl|exact cMidU|].
+    now apply cumul_Sym.
+Qed.
+
+(** The chain a comparison up to lifts yields. *)
+Lemma comp_type_el_upper_chain n :
+  CompTypeElUpperAt n -> CompTypeElContextComparisonAt n.
+Proof.
+  intros hUp Γ Δ A B m S S' hm hA hB htA htB e resA resB.
+  destruct (hUp Γ Δ A B m S S' hm hA hB htA htB e resA resB)
+    as [[c [lc lc']] cUp].
+  pose proof (normal_ctx_bridge_typing wfΣ hm htB) as tB.
+  destruct (leq_sort_sup_of_common _ c S S' lc lc') as [lS lS'].
+  pose proof (wf_sort_sup (typing_wf_sort wfΣ htA) (typing_wf_sort wfΣ tB)) as wU.
+  exact (chain_of_upper Γ A B S S' _ htA tB wU lS lS' (cUp _ wU lS lS')).
+Qed.
+
+(** The two comparisons of a sort, of a product, of a lift and of a form
+    compared strictly after erasing the other side's lifts. *)
+Lemma comp_type_core_both {n} :
+  nf_el_core n = true -> CompTypeComparisonAt n -> CompTypeBothAt n.
+Proof.
+  intros hcore h. split; [exact h|exact (comp_type_el_core_upper n hcore h)].
+Qed.
+
+Lemma comp_type_sort_both {a} : CompTypeBothAt (nfSort a).
+Proof. apply comp_type_core_both; [reflexivity|exact comp_type_sort_comparison]. Qed.
+
+Lemma comp_type_product_both {r sa sb nDom nCod} :
+  CompTypeBothAt nDom -> CompTypeBothAt nCod ->
+  CompTypeBothAt (nfProd r sa sb nDom nCod).
+Proof.
+  intros hDom hCod. split.
+  - exact (comp_type_product_comparison hDom.1 hCod.1).
+  - exact (comp_type_el_prod_upper r sa sb nDom nCod hDom.1 hCod.2).
+Qed.
+
+Lemma comp_type_up_both {s s' nA} :
+  CompTypeBothAt nA -> CompTypeBothAt (nfUp s s' nA).
+Proof.
+  intros hA. split.
+  - exact (comp_type_up_comparison hA.1).
+  - exact (comp_type_el_up_upper s s' nA hA.2).
 Qed.
 
 (** ** The term level
@@ -958,13 +1278,17 @@ Proof.
 Qed.
 
 Theorem comp_whnf_lambda_comparison {r sa sb nDom nCod nBody} :
-  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
+  CompTypeComparisonAt nDom -> CompTypeBothAt nCod ->
   CompNormalComparisonAt nBody ->
   CompWhnfComparisonAt (nfLambda r sa sb nDom nCod nBody).
 Proof.
   intros hDomain hCodomain hBody
     Γ Δ f g A B m nA mA s s' T hm hl hr hA hB htA huB e hT hresL hresR.
   destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  match type of hr with
+  | deep_normal_whnf _ _ _ (nfLambda _ ?x ?y _ _ _) _ _ _ =>
+      rename x into sa', y into sb'
+  end.
   destruct (comp_deep_normal_whnf_lambda_inv hl _ _ _ _ _ _ eq_refl hresL)
     as [na [Dom [Cod [hDom [hCod [hBodyL
       [-> [-> [er [wS [eS [resDom [resCod resBody]]]]]]]]]]]]].
@@ -994,19 +1318,105 @@ Proof.
   assert (eRel' : eq_binder_annot na na').
   { unfold eq_binder_annot. congruence. }
   pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR eRel' cDom eSA) as hmBody.
-  pose proof (hCodomain _ _ Cod Cod' _ _ _ hmBody hCod hCod' tCod tCod' eCod
-    resCod resCod') as cCod.
+  destruct (hCodomain.2 _ _ Cod Cod' _ _ _ hmBody hCod hCod' tCod tCod' eCod
+    resCod resCod') as [[c0 [lc0 lc0']] cUpCod].
   pose proof (comp_eta_expansion_typing hA htA) as tBodyL.
   pose proof (comp_eta_expansion_typing hB huB) as tBodyR.
   pose proof (hBody _ _ _ _ Cod Cod' _ _ _ _ _ Cod
     hmBody hBodyL hBodyR (comp_sorted_at_here tCod) (comp_sorted_at_here tCod')
     tBodyL tBodyR eBody tBodyL resBody resBody') as cBody.
-  pose proof (normal_ctx_bridge_typing wfΣ hmBody tBodyR) as tActual.
   pose proof (normal_ctx_bridge_typing wfΣ hm huB) as tgΓ.
   pose proof (normal_ctx_bridge_typing wfΣ hm hB) as tPiΓ.
-  pose proof (normal_lambda_eta_from_components wfΣ Γ na na' sa sb _ _
-    Dom Dom' Cod Cod' f g s s' htA tgΓ hA tPiΓ tCod
-    eRel' eSA eSB eS eS' cDom cCod tActual cBody) as cFin.
+  pose proof (annotated_prod_decl tPiΓ) as hj'Γ.
+  pose proof (inversion_Prod_codom tPiΓ) as tCod'Γ.
+  (* The common upper sort of the two products. *)
+  pose proof (typing_wf_sort wfΣ (conv_boundary_vass_typ hj)) as wsa.
+  pose proof (typing_wf_sort wfΣ (conv_boundary_vass_typ hj')) as wsa'.
+  pose proof (typing_wf_sort wfΣ tCod) as wsb.
+  pose proof (typing_wf_sort wfΣ tCod') as wsb'.
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa sb) as lsb.
+  pose proof (leq_sort_product (global_ext_constraints Σ) sa' sb') as lsb'.
+  assert (lc0P : leq_sort (global_ext_constraints Σ) c0 (Sort.sort_of_product sa sb))
+    by (transitivity sb; assumption).
+  assert (lc0P' : leq_sort (global_ext_constraints Σ) c0
+    (Sort.sort_of_product sa' sb')) by (transitivity sb'; assumption).
+  destruct (leq_sort_sup_of_common _ c0 _ _ lc0P lc0P') as [lPU lPU'].
+  set (U := Sort.sup (Sort.sort_of_product sa sb) (Sort.sort_of_product sa' sb'))
+    in *.
+  pose proof (wf_sort_sup (wf_sort_product wsa wsb) (wf_sort_product wsa' wsb'))
+    as wU.
+  change (wf_sort Σ U) in wU.
+  assert (lsbU : leq_sort (global_ext_constraints Σ) sb U)
+    by (transitivity (Sort.sort_of_product sa sb); assumption).
+  assert (lsbU' : leq_sort (global_ext_constraints Σ) sb' U)
+    by (transitivity (Sort.sort_of_product sa' sb'); assumption).
+  pose proof (cUpCod U wU lsbU lsbU') as cCodU.
+  (* The chain between the two products, through [U]. *)
+  pose proof (typing_retype_sort_eqb wfΣ (wf_sort_product wsa wsb)
+    (normal_sort_eqb_sym Σ _ _ eS) hA) as tPiP.
+  pose proof (typing_retype_sort_eqb wfΣ (wf_sort_product wsa' wsb')
+    (normal_sort_eqb_sym Σ _ _ eS') tPiΓ) as tPiP'.
+  pose proof (cumul_up_Prod typing Σ Γ Conv na Dom Cod sa sb U hj tCod wU lPU)
+    as cL.
+  pose proof (cumul_up_Prod typing Σ Γ Conv na' Dom' Cod' sa' sb' U
+    hj'Γ tCod'Γ wU lPU') as cR.
+  assert (eSA' : compare_sort Σ Conv sa sa') by now apply normal_sort_eqb_spec.
+  pose proof (cumul_Prod typing Σ Γ Conv na na' Dom Dom'
+    (tUp sb U Cod) (tUp sb' U Cod') sa sa' U U eRel' eSA' wsa'
+    (compare_sort_refl Σ Conv U) wU hj cDom cCodU) as cMid.
+  pose proof (conversion_retype wfΣ cMid (cumul_typing wfΣ _ _ _ _ _ cL).2)
+    as cMidU.
+  assert (chPi : Chain Σ Γ (tProd na sa sb Dom Cod)
+    (tProd na' sa' sb' Dom' Cod')).
+  { apply (chain_raise tPiP wU lPU).
+    apply (chain_cons (existT _ U cL)).
+    apply (chain_cons (existT _ U cMidU)).
+    apply (chain_cons (existT _ U (cumul_Sym typing Σ Γ Conv _ _ _ cR))).
+    apply (chain_lower tPiP' wU lPU').
+    apply chain_nil. }
+  pose proof (type_chain_with_sortings (chain_sym chPi)
+    (chain_target_sortings_of wfΣ (chain_sym chPi)) g tgΓ) as tgLeft.
+  (* The right node's body under the left binder, with the left annotations:
+     the two applications of the weakened [g] to the bound variable. *)
+  pose proof (weakening Σ Γ [vass na sa Dom] g _ wfΣ hwL tgLeft) as tgL1.
+  pose proof (weakening Σ Γ [vass na sa Dom] g _ wfΣ hwL tgΓ) as tgR1.
+  pose proof (weakening Σ Γ [vass na sa Dom] _ _ wfΣ hwL hA) as tPiL1.
+  pose proof (weakening Σ Γ [vass na sa Dom] _ _ wfΣ hwL tPiΓ) as tPiR1.
+  cbn in tgL1, tgR1, tPiL1, tPiR1.
+  pose proof (annotated_prod_decl tPiL1) as hjL1.
+  pose proof (annotated_prod_decl tPiR1) as hjR1.
+  pose proof (inversion_Prod_codom tPiL1) as tCodL1.
+  pose proof (inversion_Prod_codom tPiR1) as tCodR1.
+  pose proof (type_Rel Σ _ 0 (vass na sa Dom) hwL eq_refl) as hRel.
+  cbn in hRel.
+  pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ)
+    (Γ' := [vass na sa Dom]) hwL (typing_closed_context htA) cDom) as cDom1.
+  cbn in cDom1.
+  pose proof (weakening_cumulSpec0 (wfΣ := wfΣ)
+    (Γ := Γ) (Γ' := [vass na sa Dom])
+    (Γ'' := [vass na sa Dom]) hwL (typing_closed_context tCod) cCodU)
+    as cCodU1.
+  cbn in cCodU1.
+  pose proof (normal_ctx_bridge_vass wfΣ (normal_ctx_bridge_refl hwL)
+    (typing_wf_local tCodL1) (typing_wf_local tCodR1) eRel' cDom1 eSA)
+    as hmCod1.
+  pose proof (normal_ctx_bridge_typing wfΣ hmCod1 tCodR1) as tCodR1L.
+  pose proof (chain_of_upper _ _ _ sb' sb U tCodR1L tCodL1 wU lsbU' lsbU
+    (cumul_Sym typing Σ _ Conv _ _ _ cCodU1)) as chCod1.
+  pose proof (normal_app_codomain_transport wfΣ _ _ na na' sa sa' sb sb'
+    (lift0 1 Dom) (lift0 1 Dom') (lift 1 1 Cod) (lift 1 1 Cod')
+    (lift0 1 g) (tRel 0) (normal_ctx_bridge_refl hwL) hmCod1
+    hjL1 tCodL1 hjR1 tCodR1 tgL1 tgR1 hRel chCod1) as cTransport.
+  rw normal_lift_subst_rel0 in cTransport.
+  assert (cCanonical : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0)) Cod).
+  { pose proof (cumul_typing wfΣ _ _ _ _ _ cBody).1 as tBody.
+    eapply cumul_Trans; [exact (typing_closed_context tBody)|exact cBody|].
+    now apply cumul_Sym. }
+  assert (cFin : cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb Dom Cod)).
+  { eapply cumul_η_fun; [exact hj|exact tCod|
+      exact htA|exact tgLeft|exact cCanonical]. }
   exact (conversion_along_cumul_path Γ Conv f g (tProd na sa sb Dom Cod) T
     (typing_unique_path wfΣ Γ f (tProd na sa sb Dom Cod) T htA hT) cFin).
 Qed.
@@ -1122,13 +1532,17 @@ Qed.
     from inverting the node's typing, where a certificate reads them off the
     derivation. *)
 Theorem comp_neutral_app_comparison {r sa sb nf nDom nCod nArg} :
-  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
+  CompTypeComparisonAt nDom -> CompTypeBothAt nCod ->
   CompNeutralComparisonAt nf -> CompNormalComparisonAt nArg ->
   CompNeutralComparisonAt (nfApp r sa sb nf nDom nCod nArg).
 Proof.
   intros hDomain hCodomain hFun hArgument
     Γ Δ t u A B s s' m T T' hm ht hu e htT huT hresL hresR.
   destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  match type of hu with
+  | deep_neutral _ _ _ (nfApp _ ?x ?y _ _ _ _) _ _ =>
+      rename x into sa', y into sb'
+  end.
   destruct (comp_neutral_app_inv ht _ _ _ _ _ _ _ eq_refl hresL)
     as [na [Dom [Cod [f [a [S [Tf [hfN [hDomN [hCodN [hArgN
       [-> [er [resf [resDom [resCod resArg]]]]]]]]]]]]]]]].
@@ -1151,19 +1565,32 @@ Proof.
   { unfold eq_binder_annot. congruence. }
   pose proof (normal_ctx_bridge_vass wfΣ hm (typing_wf_local hBty)
     (typing_wf_local hBty') eRel' cA eSA) as hmCod.
-  pose proof (hCodomain _ _ Cod Cod' _ _ _ hmCod hCodN hCodN' hBty hBty' eCod
-    resCod resCod') as cB.
+  pose proof (comp_type_el_upper_chain _ hCodomain.2 _ _ Cod Cod' _ _ _ hmCod
+    hCodN hCodN' hBty hBty' eCod resCod resCod') as chB.
   pose proof (hFun Γ Δ f g Tf Tg S S0 _ _ _ hm hfN hgN eFun hfT hgT
     resf resg) as cF.
   pose proof (hArgument Γ Δ a b Dom Dom' _ _ _ _ _ Dom hm hArgN hArgN'
     (comp_sorted_at_here (conv_boundary_vass_typ hj))
     (comp_sorted_at_here (conv_boundary_vass_typ hj')) haT hbT eArg haT
     resArg resArg') as cArg.
-  pose proof (type_App Σ Δ g na' Dom' Cod' _ _ b hj' hBty' hgT hbT) as huOwn.
-  pose proof (normal_ctx_bridge_typing wfΣ hm huOwn) as huOwnΓ.
-  exact (normal_app_comparison_step_of_result_conv wfΣ Γ na na' sa _ sb _
-    Dom Dom' Cod Cod' f g a b T hj hBty cA cB cF cArg htT huOwnΓ
-    eRel' eSA eSB).
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cF).2 as hgL.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cArg).2 as hbA.
+  assert (huL : typing Σ Γ (tApp na sa sb Dom Cod g b) (Cod {0 := b})).
+  { eapply type_App; [exact hj|exact hBty|exact hgL|exact hbA]. }
+  (* First the head and the argument, at the left node. *)
+  pose proof (normal_app_comparison_step_of_result_conv wfΣ Γ na na
+    sa sa sb sb Dom Dom Cod Cod f g a b T hj hBty
+    (cumul_Refl typing Σ Γ Conv Dom (tSort sa) (unlift_TypUniv hj))
+    (cumul_Refl typing Σ _ Conv Cod (tSort sb) hBty) cF cArg htT huL eq_refl
+    (normal_sort_eqb_refl _ sa) (normal_sort_eqb_refl _ sb)) as c1.
+  (* Then the node, whose codomain is related to the right one up to lifts. *)
+  pose proof (normal_app_codomain_transport wfΣ Γ Δ na na' sa sa' sb sb'
+    Dom Dom' Cod Cod' g b hm hmCod hj hBty hj' hBty'
+    hgL hgT hbA (chain_sym chB)) as c2.
+  pose proof (typing_unique_path wfΣ Γ _ _ _ huL
+    (cumul_typing wfΣ _ _ _ _ _ c1).2) as hP.
+  pose proof (conversion_along_cumul_path Γ Conv _ _ _ _ hP c2) as c2T.
+  eapply cumul_Trans; [exact (typing_closed_context htT)|exact c1|exact c2T].
 Qed.
 
 (** ** The argument level
@@ -2957,6 +3384,14 @@ Proof.
     exact cB'Br].
 Qed.
 
+Lemma comp_type_ind_both {i u nargs} :
+  comp_args_comparison_sound nargs ->
+  CompTypeBothAt (nfInd i (normal_instance u) nargs).
+Proof.
+  intro h. apply comp_type_core_both; [reflexivity|].
+  exact (comp_type_ind_comparison h).
+Qed.
+
 Lemma comp_deep_normal_whnf_ind_inv {Γ t n A nA s}
     (h : deep_normal_whnf Σ Γ t n A nA s) :
   forall i nu nargs, n = nfInd i nu nargs -> comp_residuals h ->
@@ -3453,6 +3888,17 @@ Proof.
     (tSort S) (tSort R) hm0 hNL hNR ep htA' htX hresNL hresNR).
 Qed.
 
+Lemma comp_type_of_neutral_both {n} :
+  neutral_nf n = true -> CompNeutralComparisonAt n -> CompTypeBothAt n.
+Proof.
+  intros hn h. apply comp_type_core_both.
+  - destruct n; cbn in hn |- *; first [discriminate hn|reflexivity].
+  - exact (comp_type_of_neutral hn h).
+Qed.
+
+Lemma comp_type_both_strict {n} : CompTypeBothAt n -> CompTypeComparisonAt n.
+Proof. exact fst. Qed.
+
 (** ** The guard of the irrelevant iota step
 
     The step's rule normalizes its two tested types at the PREDICATE's sort,
@@ -3635,7 +4081,7 @@ Qed.
 
 Definition comp_comparison_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => CompTypeComparisonAt n
+  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => CompTypeBothAt n
   | nj_normal _ _ n _ _ _ => CompNormalComparisonAt n
   | nj_normal_whnf _ _ n _ _ _ => CompWhnfComparisonAt n
   | nj_neutral _ _ n _ _ => CompNeutralComparisonAt n
@@ -3655,9 +4101,10 @@ Proof.
     try assumption.
   all: try solve [cbn [comp_spine_comparison_sound comp_args_comparison_sound
       comp_context_comparison_sound comp_branches_comparison_sound
-      comp_mfix_comparison_sound]; repeat split; assumption].
-  all: try solve [eauto 7 using comp_type_sort_comparison,
-    comp_type_product_comparison, comp_type_ind_comparison,
+      comp_mfix_comparison_sound]; repeat split;
+    first [assumption|apply comp_type_both_strict; assumption]].
+  all: try solve [eauto 7 using comp_type_sort_both,
+    comp_type_product_both, comp_type_ind_both, comp_type_both_strict,
     comp_normal_proof_comparison, comp_whnf_sort_comparison,
     comp_whnf_product_comparison, comp_whnf_lambda_comparison,
     comp_whnf_ind_comparison, comp_whnf_cofix_comparison,
@@ -3666,9 +4113,10 @@ Proof.
     comp_neutral_proj_comparison, comp_neutral_case_comparison,
     comp_neutral_case_empty_comparison, comp_neutral_case_irrel_comparison,
     comp_neutral_fix_comparison].
-  all: try solve [apply comp_whnf_prim_comparison; [reflexivity|cbn; repeat split; assumption]].
+  all: try solve [apply comp_whnf_prim_comparison; [reflexivity|cbn; repeat split;
+    first [assumption|apply comp_type_both_strict; assumption]]].
   (* a neutral form read as a type *)
-  1:{ eapply comp_type_of_neutral; [|exact IHh3].
+  1:{ eapply comp_type_of_neutral_both; [|exact IHh3].
       exact (normal_derivation_comp_neutral_nf h3). }
   (* the bridge from the weak-head layer to the normal judgement *)
   1:{ apply comp_normal_of_whnf; [|exact IHh3].
@@ -3680,8 +4128,8 @@ Proof.
   1:{ eapply comp_whnf_of_neutral; [|exact IHh2].
       exact (normal_derivation_comp_neutral_nf h2). }
   (* the lift node, at the type and at the term level *)
-  1:{ exact (comp_type_up_comparison IHh). }
-  1:{ exact (comp_whnf_up_comparison IHh3). }
+  1:{ exact (comp_type_up_both IHh). }
+  1:{ exact (comp_whnf_up_comparison IHh3.1). }
 Qed.
 
 (** Every residual premise a derivation collects is a theorem or the quotient
@@ -3701,7 +4149,7 @@ Proof.
   (* the irrelevant iota guard, from the node's own two type derivations *)
   1:{ refine (_, (IHh1, IHh2)).
       exact (comp_irrelevant_iota_guard d h1 h2
-        (normal_derivation_comp_comparison_sound h1) IHh1 IHh2
+        (normal_derivation_comp_comparison_sound h1).1 IHh1 IHh2
         (normal_case_guard_comparison _ _ _ _ e)). }
   all: intros T ht.
   (* a projected field: the constructor's own walk types it *)
@@ -3734,7 +4182,7 @@ Theorem comp_irrelevant_iota_guard_conversion : IrrelevantIotaGuardConversion Σ
 Proof.
   intros Γ ci p c brs d nl nr hL hR e T ht.
   exact (comp_irrelevant_iota_guard d hL hR
-    (normal_derivation_comp_comparison_sound hL)
+    (normal_derivation_comp_comparison_sound hL).1
     (normal_derivation_comp_residuals hL)
     (normal_derivation_comp_residuals hR) e T ht).
 Qed.
