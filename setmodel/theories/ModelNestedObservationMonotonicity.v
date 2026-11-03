@@ -283,6 +283,41 @@ Proof.
    (map (interp (gfam g owner bound R') (subst_instance_valuation u v) E) args ++ iv)) (sym same) present).
 Qed.
 
+(** Source checking supplies all scoping premises for the constructor
+    monotonicity transport; only positivity of the instantiated telescopes
+    remains to be established by the generic expansion. *)
+Theorem checked_positive_instantiated_source_in_context {cf : checker_flags}
+ univs retro kn container rest
+ (wfbase : wf (mk_global_env univs rest retro))
+ (fresh : fresh_global kn rest) (modeled : env_model (mk_global_env univs rest retro))
+ (legal : on_udecl univs container.(ind_universes))
+ (checked : on_inductive (lift_typing typing)
+   (mk_global_env univs rest retro,container.(ind_universes)) kn container)
+ j body (found : nth_error container.(ind_bodies) j = Some body)
+ g owner bound owner_md result result_ind result_u u args prefix R R' v E iv :
+ context_subst container.(ind_params) args prefix ->
+ container.(ind_npars) = context_assumptions container.(ind_params) ->
+ (forall k cd, nth_error body.(ind_ctors) k = Some cd ->
+   postel owner owner_md result (subst_telescope prefix 0 (ctel cd))
+      (tInd result_ind result_u (map (subst prefix #|ctel cd|) cd.(cstr_indices)))) ->
+ fam_le R R' ->
+ ind_sem (gfam g owner bound R) container body u v
+   (map (interp (gfam g owner bound R) (subst_instance_valuation u v) E) args ++ iv) ⊂
+ ind_sem (gfam g owner bound R') container body u v
+   (map (interp (gfam g owner bound R') (subst_instance_valuation u v) E) args ++ iv).
+Proof.
+ intros instantiated parameters positive growth.
+ pose proof (nested_checked_constructor_scoped univs retro kn container rest
+   wfbase fresh modeled legal checked j body) as scoped.
+ apply (positive_instantiated_source_in_context g owner bound owner_md result result_ind result_u
+   container body u args prefix R R' v E iv instantiated parameters).
+ - exact (nested_checked_parameter_scoped univs retro kn container rest
+     wfbase modeled checked).
+ - intros k cd present. destruct (scoped k cd found present) as [params [fields indices]].
+   exact (fields, (forallb_All _ _ indices), positive k cd present).
+ - exact growth.
+Qed.
+
 Lemma constructor_observation_mono g g' md body u v v' args args' k :
  (forall bs,
   ctor_fits g (subst_instance_valuation u v) md body
