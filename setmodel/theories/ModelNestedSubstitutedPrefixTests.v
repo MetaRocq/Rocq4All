@@ -139,16 +139,18 @@ Theorem checked_local_recursive_parameter_source_grows g bound R R' v E iv :
    (map (interp (gfam g nm_target bound R') (subst_instance_valuation [] v) E) [prefix_local] ++ iv).
 Proof.
  intro growth.
- eapply (checked_positive_instantiated_source_in_context univs retro nm_target nmd_parameter_block rest
+ eapply (checked_generic_plain_source_in_context generic_reduction_abstraction univs retro nm_target nmd_parameter_block rest
    wfbase fresh modeled legal (nmc_parameter_checked (mk_global_env univs rest retro,Monomorphic_ctx))
    0 (nested_declaration_body nm_target [] 1 [nmd_parameter] 0 nmd_parameter_view) eq_refl
-   g nm_target bound nmd_rose 0 (mkInd nm_target 0) (abstract_ind_instance nmd_rose)
+   g nm_target bound nmd_rose 0 [vass nm_name Sort.type0 (tSort Sort.type0)]
    [] [prefix_local] [prefix_local] R R' v E iv).
  - change (context_subst [nested_binder_decl nmd_parameter] ([] ++ [prefix_local]) [prefix_local]).
    unfold nested_binder_decl. apply context_subst_ass. constructor.
  - reflexivity.
  - intros [|k] cd found; [|destruct k; discriminate].
-   cbn in found. inversion found; subst cd. exact (generic_local_prefix_telescope generic_reduction_abstraction (mk_global_env univs rest retro, Monomorphic_ctx)).
+   cbn in found. inversion found; subst cd. split.
+   + repeat constructor; cbn; reflexivity.
+   + exact (generic_local_prefix_positive generic_reduction_abstraction (mk_global_env univs rest retro, Monomorphic_ctx)).
  - exact growth.
 Qed.
 End CheckedSource.
