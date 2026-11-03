@@ -316,6 +316,43 @@ Proof.
   apply cumul_Sym. exact (conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv _ _ _ c) t2).
 Qed.
 
+(** A term of a certified type whose normal form is a sort up to lifts is a
+    type of that sort: the type reduces to a chain of lifts over the sort,
+    and [type_Lower] peels the lifts (TO_REVIEW 1.12, note 17). *)
+Lemma certification_type_whnf_sort_el {Γ W n S} :
+  C.deep_type_whnf Σ Γ W n S ->
+  forall t s, typing Σ Γ t W -> wf_sort Σ s ->
+  normal_type_el_eqb Σ (nfSort s) n = true -> typing Σ Γ t (tSort s).
+Proof.
+  induction n in Γ, W, S |- *; unfold C.deep_type_whnf; intros h t s0 ht ws hel.
+  all: depelim h; try (cbn in hel; discriminate hel);
+    try match goal with H : _ = _ |- _ => discriminate H end;
+    try match goal with H : nfSort _ = nfSort _ |- _ => injection H; intros; subst end;
+    try match goal with H : nfUp _ _ _ = nfUp _ _ _ |- _ => injection H; intros; subst end.
+  all: try (match goal with
+    | H : C.certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf _ _ H) as hf;
+      cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  - cbn in hel. exact (typing_retype_sort_eqb wfΣ ws hel ht).
+  - rw normal_type_el_eqb_up_r in hel.
+    match goal with H : typing Σ Γ (tUp _ _ _) (tSort _) |- _ =>
+      destruct (inversion_tUp H) as [hX [wb lab]] end.
+    eapply IHn; [eassumption| |exact ws|exact hel].
+    exact (type_Lower _ _ _ _ _ _ ht hX wb lab).
+Qed.
+
+Lemma certification_type_sort_el {Γ A n S} :
+  C.deep_type Σ Γ A n S ->
+  forall t s, typing Σ Γ t A -> wf_sort Σ s ->
+  normal_type_el_eqb Σ (nfSort s) n = true -> typing Σ Γ t (tSort s).
+Proof.
+  unfold C.deep_type. intros h u s0 hu ws hel.
+  depelim h. depelim h1.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ c).2 as hA'.
+  exact (certification_type_whnf_sort_el h2 u s0
+    (type_Conv Σ Γ u A A' S hu hA' c) ws hel).
+Qed.
+
 Theorem computational_derivation_certification {j} (h : normal_derivation Σ j) :
   certification_property j.
 Proof.
@@ -478,13 +515,14 @@ Proof.
     - exact e.
     - exact (IHh (certification_ind_args d ht)). }
   1:{ intros s0 ht.
-    destruct (IHh2 _ ht) as [hAs' [hTs' hcert]].
-    pose proof (typing_retype_sort_eqb wfΣ w e0 hAs') as hAs.
+    destruct (IHh3 _ ht) as [htA' [hA'S hcert]].
+    destruct (IHh1 _ hA'S) as [_ hcertT].
+    pose proof (certification_type_sort_el hcertT A s htA' w e) as hAs.
     split; [exact hAs|]. eapply C.dn_type_neutral.
     - exact hAs.
-    - exact (IHh1 _ ht).
+    - exact (IHh2 _ ht).
     - exact hcert.
-    - exact e0.
+    - exact hcertT.
     - exact e. }
   1:{ intros hA ht.
     destruct (computation_type_red_sound h1 hA) as [hA' hcA].
