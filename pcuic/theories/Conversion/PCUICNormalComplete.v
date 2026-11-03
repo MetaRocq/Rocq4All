@@ -1611,8 +1611,10 @@ Proof.
            pose proof (whne_not_value_former _ _ H) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (huniq _ _ _ _ _ _ h1 h'1) (huniq _ _ _ _ _ _ h2 h'2).
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (huniq _ _ _ _ _ _ h1 h'1)
+    (normal_form_eqb_el _ _ _ _ _ (huniq _ _ _ _ _ _ h2 h'2)
+      (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -2073,8 +2075,10 @@ Proof.
   - intros m s' hm. exact (type_whnf_sort_unique _ _ _ _ _ _
       (dn_type_sort Σ Γ s S t e) hm).
   - intros m s' hm. depelim hm.
-    + cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-      rw (IHh1 _ _ hm1) (IHh2 _ _ hm2). reflexivity.
+    + cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+      rw (IHh1 _ _ hm1)
+        (normal_form_eqb_el _ _ _ _ _ (IHh2 _ _ hm2) (normal_sort_eqb_refl _ _)).
+      reflexivity.
     + exfalso. pose proof (whne_not_value_former _ _ hm1) as hv.
       discriminate hv.
   - intros m s' hm. exact (type_whnf_ind_unique
@@ -2558,8 +2562,10 @@ Proof.
            pose proof (whne_not_value_former _ _ hw) as hv;
            discriminate hv
        end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (htype _ _ _ _ _ _ h2 h'2) (htype _ _ _ _ _ _ h3 h'3).
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (htype _ _ _ _ _ _ h2 h'2)
+    (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 h'3)
+      (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -3508,7 +3514,7 @@ Proof.
         destruct (IHh2 _ _ hm2) as [eb _].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + eapply normal_sort_eqb_trans; [exact e|].
           apply normal_sort_eqb_sym. exact e0.
@@ -3624,7 +3630,7 @@ Proof.
         destruct (IHh1 _ _ hm1) as [_ es].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + split; [apply normal_form_eqb_refl|exact es].
       - exfalso.
@@ -3652,7 +3658,7 @@ Proof.
             reflexivity.
           * split.
             -- cbn [normal_form_eqb].
-               rw !eqb_refl !normal_sort_eqb_refl ea eb.
+               rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
                reflexivity.
             -- eapply normal_sort_eqb_trans; [exact e|].
                apply normal_sort_eqb_sym. exact e0.
@@ -3662,7 +3668,7 @@ Proof.
           destruct (IHh2 _ _ hm2) as [eb _].
           split.
           * cbn [normal_form_eqb].
-            rw !eqb_refl !normal_sort_eqb_refl ea eb.
+            rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
             reflexivity.
           * eapply normal_sort_eqb_trans; [exact e|].
             apply normal_sort_eqb_sym. exact e0.
@@ -4565,7 +4571,7 @@ Proof.
     (deep_type_has_type Σ _ _ _ _ leftType)) as typeConverted.
   destruct (deep_normal_typed_at_sort right
     (cumul_typing wfΣ _ _ _ _ _ typeConverted).2) as [R' rightType].
-  exact (structural_type_comparison_complete wfΣ hInj _ shape
+  exact (structural_type_comparison_complete wfΣ hNorm hInj _ shape
     _ _ _ _ _ _ _ _
     (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ leftType)))
     leftType rightType typeConverted).
