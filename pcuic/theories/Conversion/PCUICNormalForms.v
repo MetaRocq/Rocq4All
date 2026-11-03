@@ -169,8 +169,9 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
       normal_form_eqb phi u u' && normal_form_eqb phi a a'
         && normal_form_eqb phi d d' && normal_form_eqb phi v v'
   | nfArg r sa sb a b t, nfArg r' sa' sb' a' b' t' =>
-      eqb r r' && normal_sort_eqb phi sa sa' && normal_sort_eqb phi sb sb'
-        && normal_form_eqb phi a a' && normal_form_eqb phi b b'
+      eqb r r' && normal_sort_eqb phi sa sa'
+        && eqb (relevance_of_sort sb) (relevance_of_sort sb')
+        && normal_form_eqb phi a a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
         && normal_form_eqb phi t t'
   | nfNil, nfNil => true
   | nfCons a b, nfCons a' b' => normal_form_eqb phi a a' && normal_form_eqb phi b b'
