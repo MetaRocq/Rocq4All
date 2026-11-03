@@ -451,6 +451,9 @@ existing source-universe satisfaction and semantic-environment hypotheses.
 `nested_candidate_application_auxiliary_realization` obtains parameter
 instantiation and source-universe satisfaction directly from typing the source
 application in the arity stage, using the existing guard-correctness contract.
+For the unit candidate, `nested_checked_unit_application_auxiliary` also
+derives arity-stage well-formedness, semantic soundness and `genv_ok` from
+the checked source block and modeled prefix.
 It relates the modeled source to the auxiliary
 family under the existing informative-block, instance and parameter contracts.
 The semantic regression includes a two-constructor body and a separate indexed
