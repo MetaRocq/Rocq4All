@@ -1436,6 +1436,41 @@ implementation; please check.
    State: the working copy of `PCUICNormalComparisonSteps.v` still references
    the removed `chain_comparison_at_sort` at these two sites and does not
    compile; everything before it in the build order compiles.
+   RULED (user, 2026-11-03): the proposed rule, including the restatement
+   of the open statement `Property1` through `dtca_Prod`. Application in
+   progress: the `nfProd` clause of `normal_form_eqb` is relaxed and
+   `PCUICNormalForms.v`, `PCUICNormalFormEquality.v`,
+   `PCUICNormalRenaming.v`, `PCUICDeepNormalDeterminism.v` compile.
+   STOP (2026-11-03), found while repairing `PCUICNormalSound.v`: the
+   relaxed clause as ruled breaks the ASSUMPTION-FREE soundness of
+   telescope spines. `DeepNormalContextComparisonAt n` (strict `eqb` of two
+   deep normal forms plus `t : T` gives `t ≡ u : T`) is false at term-level
+   products: `t := tProd na sA sB A B : tSort (sort_of_product sA sB)` and
+   `u := tProd na sA sB' A (tUp sB sB' B) : tSort (sort_of_product sA sB')`
+   with `sB < sB'` of one relevance pass the relaxed clause, and
+   `cumul_typing` makes any `t ≡ u : T` type `u` at `T`, which fails when
+   the two product sorts differ. The sound hypothesis is that the two
+   normal types are el-equal (sorts of products then agree); `nfArg` records
+   the argument type, so application spines supply it, but `nfCons` of a
+   telescope spine (`dn_args_ass`) records no type, and the two telescope
+   entries `Ξ_i[a_<i]` and `Ξ'_i[b_<i]` are related only through the
+   previous arguments; relating their normal forms (or their sorts, when
+   they reduce to sorts) is the completeness direction and needs `hInj`.
+   So under the ruling as stated, `deep_normal_comparison_sound` is not
+   provable without an assumption (the sort agreement is true but only by
+   confluence). Proposed amendment: the `nfProd` clause of `normal_form_eqb`
+   ALSO compares the product sorts, `normal_sort_eqb (sort_of_product sa sb)
+   (sort_of_product sa' sb')`, keeping the relevance test and the `el_gen`
+   codomain; the `nfProd` clause of `el_gen` is unchanged (no product sort
+   test, el is up to lifts). Then two term-level products that pass the
+   clause sit at one sort `S`, `cumul_up_refl` erases both lifts of the
+   chain through `U := S` (`deep_type_el_prod_upper`), and soundness is
+   assumption-free with the old `DeepNormalContextComparisonAt` and
+   `DeepTypeContextComparisonAt`; `el_eqb_strict_at_sort` still holds
+   (`dn_type_prod` pins `S ≈ sort_of_product sA sB` on both sides);
+   completeness at term level holds since two products convertible at
+   `tSort S` are both certified with `S ≈` their product sort. Not applied:
+   awaiting the ruling.
 
 22. (2026-11-03) Internal restatements made in `PCUICNormalComparisonSteps.v`
    while rebuilding it with lifts (none changes an exported theorem):
