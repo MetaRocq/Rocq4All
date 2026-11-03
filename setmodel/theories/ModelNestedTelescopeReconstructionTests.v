@@ -184,4 +184,15 @@ Example ntr_empty_domain_does_not_supply_proof_children :
  (forall e, e ∈ dset ntr_empty ntr_valuation
    (tProd nm_name Sort.type0 Sort.sProp (tRel 0) (tInd (mkInd nm_target 0) [] [])) (fun _ => oneS) -> FalseS).
 Proof. intros e he. exact (ZFinempty _ he). Qed.
+(** The child relation recovers exactly the original bounded family at its
+    canonical administrative index, with no correspondence premise. *)
+Example ntr_canonical_children md w R j args a :
+ telescope_encoded_children md w R (telescope_child_index j args, a) ↔
+ telescope_bounded_candidate md R (wabs md w) j args a.
+Proof.
+ split; [|apply telescope_encoded_children_forward].
+ intro child. pose proof (telescope_encoded_children_backward md w R j args a child) as bounded.
+ unfold rebuilt_child in bounded. apply ZFincomp in bounded as [_ member]. exact member.
+Qed.
+
 End ModelNestedTelescopeReconstructionTests.
