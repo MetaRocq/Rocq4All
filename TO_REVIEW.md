@@ -1510,6 +1510,46 @@ implementation; please check.
    restricted to `nf_el_core` forms, `structural_core_comparison_complete`)
    plus `conv_sorts_agree` and `el_eqb_strict_at_sort`; the determinism
    product cases read the codomain through `normal_form_eqb_el`.
+   The two case sites are closed: `branches_declarative_comparison_step`
+   takes `normal_sort_eqb Σ p.(psort) p'.(psort) = true` (from `dna_case`
+   at the caller), the branch type typings at the predicate sorts on both
+   sides, and `el_comparison_below`; the branch types compare up to lifts
+   by the el completeness and are made strict by `el_eqb_strict_at_sort`
+   at the sorts, which agree by `conv_sorts_agree`; the right test of
+   `irrelevant_case_guard_declarative_comparison_step` is closed the same
+   way; `nfBranch` stays strict. `type_product_declarative_comparison_step`
+   takes `el_comparison_below`.
+   Internal restatements in `PCUICNormalComparisonInduction.v` (no exported
+   theorem changes): `el_comparison_below_of_type bound` is the size bounded
+   instance of `chain_el_comparison_complete_in` (`P := fun n => nf_size n <
+   bound`, whnf oracle `certified_neutral_whne_bridge`, comparison oracle the
+   strict `type_comparison_below`); it feeds every step that takes
+   `el_comparison_below`. `canonical_type_head` gained `cth_up` (a stuck
+   lift read as a term of its sort is a canonical type head); its comparison
+   step `type_up_declarative_comparison_step` (`PCUICNormalComparisonSteps.v`)
+   lowers the lift onto a chain, compares the body up to lifts and makes the
+   result strict with `el_eqb_strict_at_sort`. `certified_type_shape` has a
+   third alternative for a top `nfUp`. Ruling C: `comparison_assigned_inductive_head`
+   concludes `∑ u' params', lift_core A = tInd i u' params'` (the stored
+   type may be a stuck lift over the inductive; proof by `chain_lagree`).
+   `comparison_spine_product_argument` uses `chain_product_collapse` and
+   `type_chain_with_sortings`. The positive type of a neutral, a nonrecord
+   constructor (`nonrecord_constructor_positive_reduct`) and the reduct
+   lemmas conclude `positive_under_lift Γ A := ∑ T', declarative_positive_type
+   Σ Γ T' × Chain Σ Γ A T'` (a stuck lift over a positive type), and the
+   no-confusion consumers retype through `positive_under_lift_conv`;
+   `comparison_neutral_whnf_positive_core`, `nonrecord_constructor_whnf_positive_type_core`
+   and `constructor_whnf_relevance_core` are the `is_up A = false` cores.
+   `comparison_proof_form_sort` reads the proof form through a stuck lift
+   (the inner sort is a proposition sort and `leq_sort` preserves it).
+   `quot_eliminator_stuckb f a` packages the stuck test of the two Quot
+   eliminators (`quot_mk_spineb` for `Quot.lift`, `quot_mk_principal_spineb`
+   for `Quot.ind`, matching `dn_whne_quot_lift_stuck`/`dn_whne_quot_ind_stuck`);
+   the prior working copy tested `quot_mk_spineb` for both. The term and
+   constructor shape lemmas and `certified_neutral_whne_bridge` cover
+   `dn_normal_up` (never whne) and `dn_normal_at_up` (inherits from the
+   inner reading). `PCUICNormalComparisonEquivalence.v`'s
+   `certify_computational_projection_step` takes `hNorm`.
 
 22. (2026-11-03) Internal restatements made in `PCUICNormalComparisonSteps.v`
    while rebuilding it with lifts (none changes an exported theorem):
