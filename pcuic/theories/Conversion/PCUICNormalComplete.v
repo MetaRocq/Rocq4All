@@ -2158,7 +2158,9 @@ Proof.
   - (* Both walks consume the same list of annotations, so their rules align. *)
     intros U m Y hm. depelim hm.
     cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
-    rw (htype _ _ _ _ _ _ h2 hm1) (htype _ _ _ _ _ _ h3 hm2)
+    rw (htype _ _ _ _ _ _ h2 hm1)
+       (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h3 hm2)
+         (normal_sort_eqb_refl _ _))
        (hterm _ _ _ _ _ _ _ _ _ h4 hm3) (IHh7 _ _ _ hm7).
     reflexivity.
 Qed.
@@ -4140,7 +4142,8 @@ Proof.
       destruct (IHh7 _ _ hm7) as [es ej].
       split; [|exact ej].
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
+      rw !eqb_refl !normal_sort_eqb_refl ea earg es
+        (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
       reflexivity. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
