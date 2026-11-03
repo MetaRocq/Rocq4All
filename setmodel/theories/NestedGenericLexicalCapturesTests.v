@@ -117,6 +117,15 @@ Proof.
  apply ngl_box_open; try reflexivity; try discriminate; [constructor|].
  apply gce_field; [apply gfe_closed; reflexivity|apply gce_result; constructor].
 Defined.
+Lemma ngl_outer_material_positive :
+ generic_positive_constructor ngh_env nm_source nmd_rose 0 cp_context
+   (material_constructor_term nm_source (abstract_ind_instance nmd_rose)
+      (mkInd nm_source 0) [] ngl_constructor).
+Proof.
+ eapply generic_material_outer_positive; try reflexivity.
+ exact ngl_constructor_expansion.
+Qed.
+
 Definition ngl_constructor_plans := generic_lexical_constructor ngh_env wfenv nm_source nm_target nmd_rose []
  (fun _ _ => false) [] cp_context (mkInd nm_source 0) [] _ ngl_constructor ngl_constructor_expansion
  ltac:(repeat constructor) eq_refl eq_refl [] 7 ngl_constructor_numbered ngl_constructor_numbering
