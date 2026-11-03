@@ -1041,6 +1041,20 @@ implementation; please check.
    matches the untyped reading of beta. Other steps of this file use the
    two false lemmas only between inductive or neutral types (lifts on
    `tInd` are stuck), which the core collapse handles without a rule change.
+   (2026-11-03, ruling: option (ii)) `cumul_beta` relaxed: binders
+   `na' A' B' sA' sB'` added after `sB`, the redex is
+   `tApp na sA sB A B (tLambda na' sA' sB' A' B' t) a`, and a fifth premise
+   `typing Σ Γ (tLambda na' sA' sB' A' B' t) (tProd na sA sB A B)` (the
+   node's stored product); the four old premises (binder, codomain sorting,
+   `t : B` in `Γ ,, vass na sA A`, `a : A`) stay, so the old rule is the
+   case `type_Lambda`. Option (i) is wrong because the Template checker runs
+   untyped beta on erasures, so a typed annotation check in the computational
+   step has no counterpart there. Decision (a) (homogeneous congruences,
+   principal annotations from the elaborator) still stands.
+   `beta_step_comparison_injective` must derive `t : B` in `Γ ,, vass na sA A`
+   from the lambda's principal typing: chain collapse on the two products
+   (domains convert, codomain chain at `tRel 0` after weakening), then
+   context conversion and typing along the chain.
 
 ---
 
