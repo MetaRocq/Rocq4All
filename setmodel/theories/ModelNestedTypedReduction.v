@@ -4,7 +4,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICOnFreeVars PCUICSigmaCalculus.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require Import PCUICNestedPositivityBinderTyping
  PCUICNestedPositivityBinderNormalization.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservedFamily ModelGlobal NestedCapturePruning NestedCaptureZeta NestedGenericMaterialCaptures NestedUnaryObservations NestedGenericHeadCaptures
@@ -65,6 +65,41 @@ Proof.
   g _ _ view _ _ _ g' _ _ view); [| |exact same];
  apply nested_generic_observation_parameter_count.
 Qed.
+(** For a projection field, the compiler's observation is determined by
+    the projected parameter, even when other parameters contain recursion. *)
+Theorem nested_generic_projection_index g v E p pu parameters sort i :
+ uov_type _ view = tProj p pu parameters sort (tRel i) ->
+ Sort.is_propositional sort = false ->
+ nested_generic_observation_index g v E ≡
+ dnth p.(proj_arg)
+   (psnd (penv g (subst_instance_valuation copy.(nncopy_instance) v)
+     (gco_block _ _ _ _ origin) (nested_generic_observation_parameters g v E) i)).
+Proof.
+ intros shape informative. unfold nested_generic_observation_index.
+ exact (unary_projection_observation g _ _ view _ _ _ p pu parameters sort i shape informative).
+Qed.
+
+(** The projected index is bounded by the checked source record's first
+    field; no independent bound on the recursive payload is required. *)
+Theorem nested_generic_projection_index_bounded g v E p pu parameters sort i
+ container record (record_view : first_sort_observation_view record) instance pv :
+ uov_type _ view = tProj p pu parameters sort (tRel i) ->
+ Sort.is_propositional sort = false -> p.(proj_arg) = 0 ->
+ #|pv| = container.(ind_npars) ->
+ penv g (subst_instance_valuation copy.(nncopy_instance) v)
+   (gco_block _ _ _ _ origin) (nested_generic_observation_parameters g v E) i
+   ∈ ind_sem g container record instance v pv ->
+ nested_generic_observation_index g v E ∈
+   interp_sort (subst_instance_valuation instance v) (fsov_sort _ record_view).
+Proof.
+ intros shape informative arg count member.
+ pose proof (nested_generic_projection_index g v E p pu parameters sort i shape informative) as observed.
+ rw arg in observed.
+ exact (transpS (fun x => x ∈ interp_sort (subst_instance_valuation instance v)
+   (fsov_sort _ record_view)) (sym observed)
+   (first_sort_projection_bound g container record record_view instance v pv _ count member)).
+Qed.
+
 Theorem nested_generic_leaf_auxiliary_realization g v E n :
  generic_material_leaf_observation Σ owner md copy origin = Some view ->
  nested_generic_observation_index g v E ∈ 𝕍 n ->
