@@ -876,6 +876,52 @@ implementation; please check.
    `quot_reduct_retyping` and its callers (`PCUICComputationalNormalCertification.v:47`,
    `PCUICComputationalNormalComparison.v:40`) do not take today; awaiting a
    ruling on threading it (or another route).
+   (2026-11-03, ruling 2) Approved: `quot_reduct_retyping` takes
+   `hNorm : DeepNormalizationIn Σ` (existing assumption), threaded through
+   the sections of `PCUICComputationalNormalCertification.v` and
+   `PCUICComputationalNormalComparison.v`. Both refinements accepted
+   (`Quot.lift` gets no principal premise; `dn_whne_quot_ind_stuck` also
+   accepts a non principal `Quot.mk` spine).
+   Implementation plan (not yet done):
+   - Premise. In `PCUICNormalSyntax.v`, `principal_annotsb ty args`: walk
+     `ty` (`decl'.(cst_type)@[u']`) along `args`; at `tProd na sA sB A B`
+     check `eqb (tProd na sA sB A B) (tProd na n.(aa_sdom) n.(aa_scod)
+     n.(aa_dom) n.(aa_cod))` (schema's binder name, so names on the spine
+     node are not compared) and continue at `B {0 := n.(aa_arg)}`.
+     `quot_mk_principal_spineb Σ t := quot_mk_spineb Σ t && (head constant's
+     declared type, at its instance, is principal for the spine)`.
+     `dn_quot_ind` (computational and certificate) gains
+     `principal_annotsb decl'.(cst_type)@[u'] [mk1; mk2; mk3] = true`; the
+     two `dn_whne_quot_ind_stuck` rules take
+     `quot_mk_principal_spineb Σ n5.(aa_arg) = false`.
+   - Cost found: the stuck premise is a negated syntactic comparison of
+     argument-dependent terms, so `ren_whne_quot_ind_stuck`
+     (`PCUICNormalCertificateRename.v` ~1774) needs injectivity of `rename f`
+     on terms for injective `f` (`nren` carries injectivity, as
+     `rename_nf_eqb` uses for normal forms). No such lemma exists for terms;
+     it is a structural induction (`term_forall_list_ind`, ~18
+     constructors). `normal_derivation_step_quot` (used by
+     `PCUICDeepNormalDeterminism.v` ~1265, ~1655, ~2030 and the twins in
+     `PCUICNormalComplete.v` ~1378, ~1454, ~3257) must return the principal
+     fact in its `Quot.ind` case so the step/stuck clash still closes.
+   - Collapse plan for `spine_step` / `quot_spine_injective` (only lower
+     steps need injectivity): induct on the `Chain` from a product
+     `tProd na sA sB A B` with invariant "X : tSort s and X ≡ tProd na' sA'
+     sC A' C at tSort s, with A ≡ A' at sA and, for every a : A,
+     Chain (B{a}) (C{a})". Conversion step: compose (retype by
+     `conversion_retype`). Raise step: `cumul_Up` then `cumul_up_Prod`
+     (needs `s` compared with `sort_of_product sA' sC`, i.e. `chain_sorts`,
+     which lives in `PCUICNormalComplete.v`, later in the build: move it,
+     with `type_whnf_at` and `whnf_conv_sort`, before
+     `PCUICQuotReductRetyping.v`); the codomain gains a raise. Lower step
+     `tUp s s' Z`: if `s`, `s'` compare, `cumul_up_refl`; otherwise take the
+     whnf `W` of `Z` (hNorm); a product `W` gives, via `cumul_up_Prod` and
+     Property1 (`dtca_Prod`), the new product with codomain related by a
+     conversion and a lower; any other `W` makes `tUp s s' W` (or its merge
+     by `cumul_up_up`) a stuck lift whnf (`dn_whnf_up_*`), which Property1
+     cannot relate to a product (`certified_whne_not_up` rules out
+     `dtca_ne`), a contradiction. Property1 is used only at one conversion
+     at one sort, so no assumption across a raise step is needed.
 
 ---
 
