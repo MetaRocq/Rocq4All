@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import Environment config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservationMonotonicity
-  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualCheckingTests.
+  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualCheckingTests NestedGenericPositivity SupportedSpec.
 Module ModelNestedSubstitutedPrefixTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import M := ModelNestedObservationMonotonicity.ModelNestedObservationMonotonicity Z C.
 Import L.
@@ -73,6 +73,33 @@ Proof.
  - eapply pt_nil with (Σ := (empty_global_env, Monomorphic_ctx)) (Γ := []).
    intros ind u args same. inversion same; constructor.
 Qed.
+(** Generic positivity gives the same instantiated model telescope without
+    requiring a separately supplied [postel] witness. *)
+Lemma generic_local_prefix_positive {cf : checker_flags} {gc : GuardChecker}
+ abstracts Σ :
+ generic_positive_constructor_using abstracts Σ nm_target nmd_rose 0 [vass nm_name Sort.type0 (tSort Sort.type0)]
+   (it_mkProd_or_LetIn (List.rev (subst_telescope [prefix_local] 0 prefix_telescope)) Sort.type0
+     (tInd (mkInd nm_target 0) (abstract_ind_instance nmd_rose) [])).
+Proof.
+ cbn [prefix_local prefix_tree prefix_telescope subst_telescope].
+ apply gpc_outer_product.
+ - apply gpa_product; [vm_compute; reflexivity|].
+   eapply gpa_recursive with (body := nested_declaration_body nm_target [] 1 [] 0 nmd_tree_view);
+     [reflexivity|constructor|split; reflexivity].
+ - apply gpc_outer_conclusion. constructor.
+Qed.
+Lemma generic_local_prefix_telescope {cf : checker_flags} {gc : GuardChecker}
+ (abstracts : global_env_ext -> inductive -> inductive -> mutual_inductive_body -> one_inductive_body -> constructor_body -> nat -> term -> Type) (Σ : global_env_ext) :
+ postel nm_target nmd_rose 0 (subst_telescope [prefix_local] 0 prefix_telescope)
+   (tInd (mkInd nm_target 0) (abstract_ind_instance nmd_rose) []).
+Proof.
+ pose proof (postel_of_generic abstracts Σ nm_target nmd_rose 0 _ [vass nm_name Sort.type0 (tSort Sort.type0)]
+   (List.rev (subst_telescope [prefix_local] 0 prefix_telescope)) Sort.type0
+   (tInd (mkInd nm_target 0) (abstract_ind_instance nmd_rose) []) eq_refl
+   ltac:(repeat constructor; cbn; reflexivity)
+   (generic_local_prefix_positive abstracts Σ)) as result.
+ rewrite List.rev_involutive in result. exact result.
+Qed.
 Theorem local_recursive_parameter_source_grows g bound R R' v E iv :
  fam_le R R' ->
  ind_sem (gfam g nm_target bound R) nmd_parameter_block
@@ -121,7 +148,7 @@ Proof.
    unfold nested_binder_decl. apply context_subst_ass. constructor.
  - reflexivity.
  - intros [|k] cd found; [|destruct k; discriminate].
-   cbn in found. inversion found; subst cd. exact instantiated_local_prefix_positive.
+   cbn in found. inversion found; subst cd. exact (generic_local_prefix_telescope generic_reduction_abstraction (mk_global_env univs rest retro, Monomorphic_ctx)).
  - exact growth.
 Qed.
 End CheckedSource.
