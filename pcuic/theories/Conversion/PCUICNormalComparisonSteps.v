@@ -2651,7 +2651,8 @@ Qed.
     ambient context bridge and the bridge extended by their domains. *)
 Theorem neutral_app_declarative_comparison_step
     {bound Γ Δ na sa sb Dom Cod f a u n m A B s s'} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   neutral_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   isFixApp f = false ->
   declarative_neutral_agree Σ Γ (tApp na sa sb Dom Cod f a) u ->
@@ -2659,7 +2660,7 @@ Theorem neutral_app_declarative_comparison_step
   deep_neutral Σ Δ u m B s' -> nf_size n <= bound ->
   normal_form_eqb Σ n m = true.
 Proof.
-  intros typesComplete termsComplete neutralsComplete bridge ordinary
+  intros typesComplete elComplete termsComplete neutralsComplete bridge ordinary
     agreement left right smaller.
   destruct (declarative_neutral_app_left agreement)
     as (na' & sa' & sb' & Dom' & Cod' & g & b & node & names & domSort & codSort &
@@ -2682,14 +2683,12 @@ Proof.
       [cbn [nf_size] in smaller; lia|exact bridge|exact dom|exact dom'|exact domains]. }
   assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
   { now apply normal_sort_eqb_spec. }
-  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-  { now apply normal_sort_eqb_spec. }
   pose proof (normal_ctx_bridge_vass wfΣ bridge
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
     (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
     names domains equalDomainSort) as extended.
-  assert (codomainEqual : normal_form_eqb Σ nC mC = true).
-  { eapply typesComplete;
+  assert (codomainEqual : normal_type_el_eqb Σ sb nC sb' mC = true).
+  { eapply elComplete;
       [cbn [nf_size] in smaller; lia|exact extended|exact cod|exact cod'|exact codomains]. }
   assert (argumentEqual : normal_form_eqb Σ narg marg = true).
   { eapply termsComplete;
@@ -2698,7 +2697,7 @@ Proof.
   { eapply neutralsComplete;
       [cbn [nf_size] in smaller; lia|exact bridge|exact head|exact head'|exact heads]. }
   cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-  now rw names eqb_refl equalDomainSort equalCodomainSort
+  now rw names eqb_refl equalDomainSort codSort
     domainEqual codomainEqual headEqual argumentEqual.
 Qed.
 

@@ -262,6 +262,25 @@ Proof.
   exact (context_cumulativity_cumulSpec0 extended wfLeft middleComparison).
 Qed.
 
+(** Chains transport under the same telescope extension: each conversion
+    step goes through [normal_ctx_bridge_cumul_app] and each lift step
+    retypes its subject through [normal_ctx_bridge_typing_app]. *)
+Lemma normal_ctx_bridge_chain_app {Γ Δ Θ X Z} :
+  normal_ctx_bridge Σ Γ Δ ->
+  Chain Σ (Δ ,,, Θ) X Z -> Chain Σ (Γ ,,, Θ) X Z.
+Proof.
+  intros bridge ch.
+  pose proof bridge as [Ξ [[converted wfΓ] [data wfΞ]]].
+  induction ch as [X|X Y W [s step] ch IH|X s s' W h w l ch IH|X s s' W h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH].
+    exists s. exact (normal_ctx_bridge_cumul_app bridge step).
+  - eapply chain_raise; [|exact w|exact l|exact IH].
+    exact (normal_ctx_bridge_typing_app wfΣ bridge wfΓ (typing_wf_local h) h).
+  - eapply chain_lower; [|exact w|exact l|exact IH].
+    exact (normal_ctx_bridge_typing_app wfΣ bridge wfΓ (typing_wf_local h) h).
+Qed.
+
 Lemma comparison_conv_ctx_same_extension {Γ Δ} Θ :
   wf_local Σ (Γ ,,, Θ) -> conv_ctx Σ Γ Δ ->
   conv_ctx Σ (Γ ,,, Θ) (Δ ,,, Θ).
@@ -802,8 +821,8 @@ Proof.
   - constructor. assumption.
   - eapply dna_app; try eassumption.
     + exact (normal_ctx_bridge_cumul wfΣ bridge domains).
-    + change (cumulSpec0 typing Σ (Γ ,,, [vass na sa A]) Conv B B' (tSort sb)).
-      exact (normal_ctx_bridge_cumul_app (Θ := [vass na sa A]) bridge codomains).
+    + change (Chain Σ (Γ ,,, [vass na sa A]) B B').
+      exact (normal_ctx_bridge_chain_app (Θ := [vass na sa A]) bridge codomains).
     + exact (normal_ctx_bridge_cumul wfΣ bridge functions).
     + exact (normal_ctx_bridge_cumul wfΣ bridge arguments).
   - eapply dna_case; try eassumption.

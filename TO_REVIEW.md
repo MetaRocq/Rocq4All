@@ -1259,6 +1259,26 @@ implementation; please check.
    `PCUICNormalAppInjectivity.v`, `PCUICNormalCongruenceComplete.v` lift
    their strict codomain equalities with `normal_form_eqb_el`). (b) is
    approved in principle; its consumers are the sites listed in note 19.
+   APPLIED (2026-11-03): (b) is applied. `dna_app`
+   (`PCUICNormalInjectivity.v`) now has the premises
+   `relevance_of_sort sb = relevance_of_sort sb'` and
+   `Chain Σ (Γ ,, vass na sa A) B B'` in place of `compare_sort Σ Conv sb sb'`
+   and the codomain conversion at `tSort sb`; `declarative_neutral_app_left`
+   returns them. The producer `normal_ctx_bridge_declarative_agreement`
+   (`PCUICNormalComparisonInduction.v`) moves the chain across the bridge
+   with the new `normal_ctx_bridge_chain_app` (a chain under `Δ ,,, Θ` is a
+   chain under `Γ ,,, Θ`, by `normal_ctx_bridge_cumul_app` on each step and
+   `normal_ctx_bridge_typing_app_reverse` on each raise or lower). The
+   consumers `neutral_app_comparison_from_declarative_agreement`,
+   `neutral_app_comparison_from_full_injectivity` and
+   `structural_neutral_agreement_comparison` (`PCUICNormalAppInjectivity.v`)
+   take a codomain hypothesis that turns the chain into
+   `normal_type_el_eqb Σ sb nB sb' mB = true` (the structural instance uses
+   `structural_chain_el_comparison_complete`, note 20); the step
+   `neutral_app_declarative_comparison_step` (`PCUICNormalComparisonSteps.v`)
+   takes an extra `el_comparison_below Σ bound` hypothesis for the codomain.
+   `comp_neutral_app_comparison` and the `PCUICQuotReductRetyping.v`
+   destructs do not depend on the changed components.
 
 19. (2026-11-03) RULING (i), recorded: the soundness lambda step
    (`normal_whnf_lambda_context_comparison_step`,
@@ -1270,9 +1290,9 @@ implementation; please check.
    (`normal_type_el_eqb Σ s n s' m`) and `DeepTypeElUpperAt` returns a common
    lower bound of the two sorts plus the lifted conversion at every common
    upper sort.
-   OPEN, pending ruling (the el-completeness lemma): "a `Chain` under the
-   left binder between the codomains, with derivations at `sb` and `sb'`,
-   gives `normal_type_el_eqb Σ sb nB sb' mB = true`". Sketch: from the chain
+   PROVED (2026-11-03, note 20) the el-completeness lemma: "a `Chain` under
+   the left binder between the codomains, with derivations at `sb` and `sb'`,
+   gives `normal_type_el_eqb Σ sb nB sb' mB = true`". Original sketch: from the chain
    between the whnf reducts, `chain_lagree` (`PCUICChainCollapse.v`) gives
    `lagree`; the core case compares the stripped forms with
    `type_comparison_below` at the conversion's sort (`el_gen_strip_l`,
@@ -1297,6 +1317,86 @@ implementation; please check.
    is FALSE as stated with lifts: `t : tUp s s' (tInd i u params)` is whnf
    and `t : tInd i u params` by `cumul_Raise`; it must conclude
    `lift_core A = tInd i u' params'`).
+
+20. (2026-11-03) The el-completeness lemma of note 19 is
+   `chain_el_comparison_complete_in` in `PCUICNormalStructuralComplete.v`
+   (section `StructuralCompleteness`, context `wfΣ hNorm hInj`). It is
+   parameterized by a class `P : normal_form -> Type` of left forms with four
+   closure hypotheses: `P` passes under `nfUp` and to both children of
+   `nfProd`; a whnf transport oracle `whnfP` (a `P`-form with `nf_el_core`
+   true, certified whnf under `Γ`, is whnf under any bridged `Δ`); and a
+   strict comparison oracle `compP` (`P`-forms compare by `normal_form_eqb`
+   from a conversion at a sort, across a bridge). Conclusion: for `P n`,
+   `normal_ctx_bridge Σ Γ Δ`, `deep_type Σ Γ A n s`, `deep_type Σ Δ B m s'`,
+   `Chain Σ Γ A B` gives `normal_type_el_eqb Σ s n s' m = true`. Proof by
+   strong induction on `nf_size n`: reduce both sides (`chain_reducts`); a
+   core form uses `chain_bridge_reverse`, `chain_core_right`, the new
+   `deep_type_whnf_lift_core` (stripping the right form's lifts certifies
+   `lift_core B` at `nf_strip_up m` and `nf_core_sort s' m`), `compP`,
+   `conv_sorts_agree` and `el_gen_generic`; `nfUp` lowers the left side with
+   `chain_raise` (`deep_type_whnf_up_inv`, `certified_whnf_up_body`);
+   `nfProd` uses `chain_product_right`, `deep_type_whnf_product_inv`,
+   `chain_product_collapse` (domains), `chain_product_codomains` (codomain
+   chain under the left binder), `conv_sorts_agree`, `chain_sort_relevance`
+   (codomain relevance from the domain conversion), the new
+   `vass_tip_relevance` (binder relevance from the context), and
+   `el_gen_prod_intro`. Instances: `structural_chain_el_comparison_complete`
+   (`P := structural_type_form`, oracles `deep_type_whnf_structural_head` and
+   `structural_type_comparison_complete`), used by
+   `structural_neutral_agreement_comparison`; the size-bounded instance
+   (`P := fun n => nf_size n < bound`, whnf oracle through
+   `certified_neutral_whne_bridge` for neutral cores, sorts and inductives
+   being whnf everywhere, comparison oracle `type_comparison_below`) is the
+   `el_comparison_below Σ bound` consumed by the lambda and application
+   steps; it is still to be built in `PCUICNormalComparisonInduction.v`.
+
+21. (2026-11-03) STOP, rule question, found while recompiling
+   `PCUICNormalComparisonSteps.v` after note 18 (b):
+   `spine_entry_declarative_agreement` (`PCUICNormalComparisonSteps.v` 61) is
+   the per-node content of a `dna_app` chain decomposed into an application
+   spine (`declarative_agreement_decompose_app_rec`); it recorded
+   `compare_sort Σ Conv aa_scod aa_scod'` and the codomain conversion at
+   `tSort aa_scod`, which `dna_app` no longer supplies, and
+   `spine_declarative_comparison_step` uses them to close the `nfArg` clause
+   of `normal_form_eqb`, which compares codomain sorts with `normal_sort_eqb`
+   and codomains with `normal_form_eqb`. The nfApp counterexample of note 18
+   applies verbatim with a stuck cofixpoint head: `n := mkApps (tCoFix defs
+   idx) args0` typed at `tProd na sA sB A B` and, by `type_Raise` with
+   `cumul_up_Prod`, at `tProd na sA s' A (tUp sB s' B)`; the nodes
+   `tApp na sA sB A B n x` and `tApp na sA s' A (tUp sB s' B) n x` are
+   convertible, and their forms `nfCoFix idx nds (nfCons (nfArg r sA sB nA nB
+   nx) ..)` and `nfCoFix idx nds (nfCons (nfArg r sA s' nA (nfUp sB s' nB) nx)
+   ..)` fail the strict `nfArg` clause. So the comparator is incomplete on
+   spine nodes exactly as it was on `nfApp`. Proposed rule: extend ruling (a)
+   to `nfArg` (compare the codomain sort by relevance and the codomain by
+   `normal_type_el_eqb`, fields kept), with `spine_entry_declarative_agreement`
+   restated like `dna_app` (relevance agreement and a `Chain` under the left
+   binder) and `spine_declarative_comparison_step` taking
+   `el_comparison_below`. Cost: `normal_form_eqb` (`PCUICNormalForms.v`),
+   `PCUICNormalFormEquality.v`, `PCUICNormalRenaming.v`, the spine soundness
+   in `PCUICNormalSound.v` (`spine_comparison_sound`,
+   `deep_spine_comparison`, the `nj_spine` clause of the sound-form table,
+   mirroring `DeepTypeBothAt`) and `PCUICComputationalNormalComparison.v`
+   (`comp_spine_comparison_sound` and its users), and the fix and cofix
+   completeness steps. Not applied: awaiting the ruling.
+
+22. (2026-11-03) Internal restatements made in `PCUICNormalComparisonSteps.v`
+   while rebuilding it with lifts (none changes an exported theorem):
+   `normal_whnf_canonical_type_sort` returns a sort `R` with
+   `deep_type_whnf Σ Γ t n R` and a retyping `typing u A -> typing u (tSort R)`
+   (the stored sort may be lifted); `cofix_whnf_inductive_type` and
+   `constructor_whnf_inductive_type` conclude a typing at some `tInd` (through
+   lifts) rather than the stored type being that inductive;
+   `cofix_whnf_positive_type` (needs `Sort.is_sprop s = false`) and
+   `cofix_positive_reduct` return a positive type `A0` the term is typed at;
+   `prim_nf_certificate` and `prim_positive_reduct` (in
+   `PCUICNormalComparisonInduction.v`) return the primitive's own type with its
+   whnf certificate at that type; `proof_form_type_irrelevant` concludes
+   `is_irrelevant typing Σ Γ A` (the lifted stored type is still irrelevant);
+   `positive_cofix_whnf_form` takes `normalizes` and `injective`; and
+   `normalizes : DeepNormalizationIn Σ` is threaded through every step that
+   calls these (`/tmp/claude-1004/liftscripts/thread_normalizes.py` did the
+   threading to a fixpoint).
 
 ---
 
