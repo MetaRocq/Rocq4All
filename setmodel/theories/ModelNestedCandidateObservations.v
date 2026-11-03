@@ -397,4 +397,38 @@ Corollary nested_candidate_closed_auxiliary X Y v E n :
    (compiled_constructor_index Σ owner md copy observation (gAr rest owner md Y) v E).
 Proof. intro absent. apply fequal. now apply nested_candidate_closed_observations. Qed.
 End Candidates.
+Section CheckedUnitObservations.
+Context {cf : checker_flags}
+ (univs : ContextSet.t) (retro : Retroknowledge.t) (owner : kername)
+ (md : mutual_inductive_body) (rest : global_declarations) (φ : universes_decl).
+Let base := mk_global_env univs rest retro.
+Let stage := (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro,φ).
+Let g := gAr rest owner md nested_unit_family.
+Context (wfbase : wf base) (fresh : fresh_global owner rest) (modeled : env_model base)
+ (legal : on_udecl univs md.(ind_universes))
+ (checked : on_inductive (lift_typing typing) (base,md.(ind_universes)) owner md)
+ copy (observation : generic_source_observation (base,φ) owner md copy).
+Theorem nested_checked_unit_application_auxiliary Γ T v E :
+ satisfies v (global_ext_constraints stage) -> sat_ctx g v E Γ ->
+ typing stage Γ (tInd copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments)) T ->
+ Sort.is_propositional (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_sort) = false ->
+ ind_sem g (gco_block _ _ _ _ (gso_origin _ _ _ _ observation))
+   (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)) copy.(nncopy_instance) v
+   (generic_constructor_arguments copy g v E) ≡
+ Constructors.observed_constructor_family (gso_constructor_count _ _ _ _ observation)
+   (lvl (subst_instance_valuation copy.(nncopy_instance) v)
+     (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_sort))
+   (compiled_constructor_index (base,φ) owner md copy observation g v E).
+Proof.
+ intros universes assignment typed informative.
+ pose proof (nested_checked_arity_stage univs retro owner md rest wfbase fresh modeled legal checked) as stage_valid.
+ pose proof (nested_checked_unit_arity_sound univs retro owner md rest wfbase fresh modeled legal checked φ) as sound.
+ assert (good : genv_ok g).
+ { exact (gV_ok _ owner md (block_base_ok _ owner _ (genv_of_ok rest))
+      nested_unit_family nested_unit_family_invariant). }
+ eapply (nested_candidate_application_auxiliary_realization univs retro owner md rest φ
+   modeled fresh copy observation nested_unit_family Γ T v E); try eassumption.
+ all: try exact sound.1; try exact stage_valid.1.
+Qed.
+End CheckedUnitObservations.
 End ModelNestedCandidateObservations.
