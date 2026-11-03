@@ -416,10 +416,15 @@ parameter environment. Equality of that component suffices to factor the source
 family, even if the captured records differ elsewhere. When the selected record
 is a member of a source family whose first field is a sort, its membership
 derives the observation bound through `nested_generic_projection_index_bounded`.
-The accepted neutral
-projection regression proves that two recursive candidates share the same
-bounded auxiliary fibre. This establishes that particular factorization; a
-general extraction of observations and recursive signature remains open.
+For assumption-only source parameter telescopes,
+`nested_generic_projection_index_argument` identifies the selected projected
+value with an actual copy argument. Candidate independence requires owner
+absence only for that argument; other arguments may contain recursive
+occurrences. `nested_candidate_projection_shared_auxiliary` realizes both
+candidate-dependent source families with one bounded auxiliary fibre. The
+accepted neutral-projection regression derives the bound from source-record
+membership. General observation extraction and the coupled recursive
+signature remain open.
 
 ### Finite constructor observation tables
 
