@@ -2,10 +2,12 @@
 (** Semantic telescope regressions, not a claim of whole-declaration checking. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils.
+From MetaRocq.Common Require Import config Environment.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
  ModelNestedTelescopeReconstruction
- NestedMutualSyntaxTests NestedMutualDeclarationsTests.
+ NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests
+ NestedGenericPositivity.
 Module ModelNestedTelescopeReconstructionTests (Import Z : IZFU).
 Module NC := NoChoice Z.
 Include ModelNestedTelescopeReconstruction.ModelNestedTelescopeReconstruction Z NC.
@@ -104,6 +106,40 @@ Proof.
  - intros; reflexivity.
  - exact ntr_agreement.
  - intros c _ _. exact (ntr_independent c).
+ - intros c _ _. destruct c; repeat constructor.
+ - intros c _ _. exact (ntr_ready i c).
+ - intros j args a [family small]. split; [exact (trans (pfst_pair _ _) (fequal tag family))|exact small].
+ - exact ntr_child_member.
+Qed.
+(** The same operator equation follows from source generic positivity. *)
+Example ntr_generic_operator {cf : checker_flags} {gc : GuardChecker} result_ok i x :
+ ntr_valid 0 i ->
+ telescope_source_operator nm_target 2 E.nts_fields (fun _ => ntr_valuation) ntr_env
+   E.nts_matches (fun c => c) result_ok nmd_parameter_block E.nts_base ntr_recursive (i,x) ↔
+ telescope_selected_operator nm_target 2 E.nts_fields (fun _ => E.nts_base) (fun _ => ntr_valuation)
+   ntr_env ntr_encode E.nts_matches (fun c => c) result_ok ntr_children (i,x).
+Proof.
+ intro valid.
+ eapply (telescope_generic_source_selected_equation nm_target 1 2 E.nts_fields (fun _ => E.nts_base)
+   (fun _ => ntr_valuation) ntr_env [] ntr_encode E.nts_matches (fun c => c) result_ok nmd_parameter_block
+   E.nts_base ntr_recursive ntr_valid ntr_local_typing generic_reduction_abstraction
+   (empty_global_env, Monomorphic_ctx)
+   (fun _ _ => [vass nm_name Sort.type0 (tSort Sort.type0); vass nm_name Sort.type0 (tSort Sort.type0)])
+   ntr_children 0 i).
+ - reflexivity.
+ - exact valid.
+ - intros; reflexivity.
+ - exact ntr_agreement.
+ - intros c _ _. destruct c; reflexivity.
+ - intros c bound matches q d found assumption recursive.
+   destruct c as [|[|c]]; [destruct q; discriminate| |lia].
+   destruct q as [|[|q]]; cbn [E.nts_fields] in found; try discriminate.
+   + inversion found; subst. cbn in recursive. discriminate.
+   + inversion found; subst. split; [reflexivity|].
+     eapply gpa_recursive with
+       (body := nested_declaration_body nm_target [] 1 [nmd_parameter] 0 nmd_parameter_view);
+       [reflexivity|constructor; [reflexivity|constructor]|split; reflexivity].
+   + destruct q; discriminate.
  - intros c _ _. destruct c; repeat constructor.
  - intros c _ _. exact (ntr_ready i c).
  - intros j args a [family small]. split; [exact (trans (pfst_pair _ _) (fequal tag family))|exact small].
