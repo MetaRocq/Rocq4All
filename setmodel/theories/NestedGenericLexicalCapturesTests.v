@@ -6,7 +6,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICUnivSubst.
 From MetaRocq.SetModel Require Import NestedMutualDeclarations NestedMutualDeclarationsTests
  NestedMutualSyntaxTests NestedCapturePruningTests NestedPositivityExpansion NestedExpansionNumbering
- NestedGenericPositivity NestedGenericExpansion NestedGenericHeadCaptures NestedGenericHeadCapturesTests
+ NestedGenericPositivity NestedGenericExpansion NestedGenericMaterialReduction NestedGenericHeadCaptures NestedGenericHeadCapturesTests
  NestedHeadTranslation NestedHeadCaptureSupport NestedLexicalHeadBindings NestedGenericLexicalCaptures.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
@@ -29,6 +29,7 @@ Proof. repeat constructor. Defined.
 Section Expansion.
 Context {cf : checker_flags} {gc : GuardChecker}.
 Definition ngl_box_open Γ heads marker actual child :
+ marker.(inductive_ind) = 0 ->
  closedn #|Γ| actual -> lookup_env ngh_env.1 marker.(inductive_mind) = None ->
  marker.(inductive_mind) <> nm_source ->
  All (fun h => marker.(inductive_mind) <> h.1.(inductive_mind)) heads ->
@@ -38,7 +39,7 @@ Definition ngl_box_open Γ heads marker actual child :
  generic_field_expansion ngh_env nm_source nmd_rose heads Γ (tInd (mkInd nm_target 0) [] [actual])
    (nef_open (mkInd nm_target 0) [] [actual] marker [child]).
 Proof.
- intros scope missing foreign fresh absent expanded.
+ intros marker_zero scope missing foreign fresh absent expanded.
  eapply gfe_open with (container := nmd_parameter_block) (body := ngh_body) (nrec := 1).
  - split; [now left|reflexivity].
  - reflexivity.
@@ -59,6 +60,7 @@ Proof.
    + apply anc_product; [apply anc_closed; reflexivity|].
      apply anc_recursive; repeat constructor.
    + exact expanded.
+ - exact marker_zero.
 Defined.
 Definition ngl_expansion : generic_field_expansion ngh_env nm_source nmd_rose [] cp_context
  (tInd (mkInd nm_target 0) [] [ngl_function]) ngl_tree.
@@ -70,6 +72,10 @@ Proof.
  - constructor; [discriminate|constructor].
  - apply gce_field; [apply gfe_closed; reflexivity|apply gce_result; constructor].
 Defined.
+(** The nested expansion retains the generic positivity of its source. *)
+Lemma ngl_expansion_positive : generic_positive_argument ngh_env nm_source nmd_rose [] cp_context
+ (tInd (mkInd nm_target 0) [] [ngl_function]).
+Proof. eapply generic_expansion_field_positive; exact ngl_expansion. Qed.
 Context {gcc : GuardCheckerCorrect} (wfenv : wf ngh_env.1).
 Definition ngl_plans := generic_lexical_field ngh_env wfenv nm_source nm_target nmd_rose []
  (fun _ _ => false) [] cp_context _ ngl_tree ngl_expansion

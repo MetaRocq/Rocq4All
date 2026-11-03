@@ -52,4 +52,55 @@ Proof.
    + eapply nbr_trans; [apply nbr_head; eassumption|].
      eapply material_constructor_reduction; eassumption.
 Defined.
+(** Expansion retains the original positivity evidence, including canonical
+    indices on freshly introduced symbolic heads. *)
+Fixpoint generic_expansion_field_positive heads Γ t f
+ (expanded : generic_field_expansion_using abstracts Σ owner md heads Γ t f) {struct expanded} :
+ generic_positive_argument_using abstracts Σ owner md heads Γ t
+with generic_expansion_constructor_positive heads Γ marker u t c
+ (expanded : generic_container_expansion_using abstracts Σ owner md heads Γ marker u t c) {struct expanded} :
+ generic_positive_container_using abstracts Σ owner md heads Γ marker u t.
+Proof.
+ - destruct expanded as [heads Γ t absent | heads Γ i args body found count absent |
+     heads Γ ind u args active absent | heads Γ na sA sB A B selected absent field |
+     heads Γ na s b A B T selected field | heads Γ t reduct selected reduction field |
+     heads Γ ind u args container body nrec marker children declared single indices zero foreign
+       parameters prefix arity suffix scoped missing different fresh args_fresh constructors marker_zero].
+   + now apply gpa_closed.
+   + eapply gpa_recursive; [exact count|exact absent|]. split; [reflexivity|exact found].
+   + now apply gpa_head.
+   + apply gpa_product; [exact absent|]. now apply generic_expansion_field_positive in field.
+   + apply gpa_let. now apply generic_expansion_field_positive in field.
+   + eapply gpa_reduction; [exact reduction|]. now apply generic_expansion_field_positive in field.
+   + destruct marker as [name index]. cbn in marker_zero. subst index.
+     eapply gpa_nested; try eassumption.
+     assert (convert : forall cds children,
+       All2 (fun cd child => ∑ abstracted,
+         abstracts Σ ind (mkInd name 0) container body cd nrec abstracted *
+         generic_container_expansion_using abstracts Σ owner md ((mkInd name 0,u)::heads) Γ
+           (mkInd name 0) u
+           (nested_generic_constructor_instance u nrec args container body abstracted) child)
+         cds children ->
+       All (fun cd => ∑ abstracted,
+         abstracts Σ ind (mkInd name 0) container body cd nrec abstracted *
+         generic_positive_container_using abstracts Σ owner md ((mkInd name 0,u)::heads) Γ
+           (mkInd name 0) u
+           (nested_generic_constructor_instance u nrec args container body abstracted)) cds).
+     { fix fields 3. intros cds childs certificates.
+       destruct certificates as [|cd child cds childs payload rest].
+       - constructor.
+       - destruct payload as [abstracted [abstraction expansion]].
+         constructor; [|exact (fields _ _ rest)]. exists abstracted. split; [exact abstraction|].
+         now apply generic_expansion_constructor_positive in expansion. }
+     exact (convert _ _ constructors).
+ - destruct expanded as [heads Γ marker u args absent |
+     heads Γ marker u na sA sB A B field rest domain codomain |
+     heads Γ marker u na s b A B T selected tail |
+     heads Γ marker u t reduct selected step tail].
+   + now apply gpc_conclusion.
+   + apply gpc_product; [now apply generic_expansion_field_positive in domain|
+       now apply generic_expansion_constructor_positive in codomain].
+   + apply gpc_let. now apply generic_expansion_constructor_positive in tail.
+   + eapply gpc_reduction; [exact step|]. now apply generic_expansion_constructor_positive in tail.
+Defined.
 End Certificates.
