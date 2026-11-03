@@ -62,10 +62,12 @@ Definition spine_entry_declarative_agreement {cf : checker_flags} {gc : GuardChe
     (Σ : global_env_ext) (Γ : context) (a b : app_annot) : Type :=
   eq_binder_annot a.(aa_name) b.(aa_name) ×
   compare_sort Σ Conv a.(aa_sdom) b.(aa_sdom) ×
-  compare_sort Σ Conv a.(aa_scod) b.(aa_scod) ×
+  (* The codomain sorts agree by relevance only and the codomains are related
+     by a chain under the left binder, as in [dna_app] (TO_REVIEW 1.12,
+     note 21). *)
+  (relevance_of_sort a.(aa_scod) = relevance_of_sort b.(aa_scod)) ×
   cumulSpec0 typing Σ Γ Conv a.(aa_dom) b.(aa_dom) (tSort a.(aa_sdom)) ×
-  cumulSpec0 typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
-    Conv a.(aa_cod) b.(aa_cod) (tSort a.(aa_scod)) ×
+  Chain Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom)) a.(aa_cod) b.(aa_cod) ×
   (∑ T, cumulSpec0 typing Σ Γ Conv a.(aa_arg) b.(aa_arg) T).
 
 
@@ -254,13 +256,14 @@ Proof.
 Qed.
 
 Theorem spine_declarative_comparison_step {k Γ Δ args args' h g T U n m V W} :
-  type_comparison_below Σ k -> term_comparison_below Σ k ->
+  type_comparison_below Σ k -> el_comparison_below Σ k ->
+  term_comparison_below Σ k ->
   normal_ctx_bridge Σ Γ Δ ->
   All2 (spine_entry_declarative_agreement Σ Γ) args args' ->
   deep_spine Σ Γ h T args n V -> deep_spine Σ Δ g U args' m W ->
   nf_size n <= k -> normal_form_eqb Σ n m = true.
 Proof.
-  intros typesComplete termsComplete bridge agreement.
+  intros typesComplete elComplete termsComplete bridge agreement.
   induction agreement in h, g, T, U, n, m, V, W |- *;
     intros left right smaller.
   - unfold deep_spine in left, right. depelim left. depelim right.
@@ -272,14 +275,12 @@ Proof.
         [cbn [nf_size] in smaller; lia|exact bridge|exact left1|exact right1|exact domains]. }
     assert (sortD : normal_sort_eqb Σ (aa_sdom x) (aa_sdom y) = true).
     { now apply normal_sort_eqb_spec. }
-    assert (sortC : normal_sort_eqb Σ (aa_scod x) (aa_scod y) = true).
-    { now apply normal_sort_eqb_spec. }
     pose proof (normal_ctx_bridge_vass wfΣ bridge
       (typing_wf_local (deep_type_has_type Σ _ _ _ _ left2))
       (typing_wf_local (deep_type_has_type Σ _ _ _ _ right2))
       names domains sortD) as extended.
-    assert (ecod : normal_form_eqb Σ nB nB0 = true).
-    { eapply typesComplete;
+    assert (ecod : normal_type_el_eqb Σ (aa_scod x) nB (aa_scod y) nB0 = true).
+    { eapply elComplete;
         [cbn [nf_size] in smaller; lia|exact extended|exact left2|exact right2|exact codomains]. }
     assert (earg : normal_form_eqb Σ narg narg0 = true).
     { eapply termsComplete;
@@ -287,7 +288,7 @@ Proof.
     pose proof (IHagreement _ _ _ _ _ _ _ _ left7 right7
       ltac:(cbn [nf_size] in smaller; lia)) as erest.
     cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-    now rw names eqb_refl sortD sortC edom ecod earg erest.
+    now rw names codSort !eqb_refl sortD edom ecod earg erest.
 Qed.
 
 (** The list walk keeps the same recursive contexts while taking the tail.
@@ -1469,7 +1470,8 @@ Qed.
 Theorem cofix_declarative_comparison_step
     (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ defs defs' idx args args' nds mds nargs margs A B nA mA s s'} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   normal_ctx_bridge Σ Γ Δ ->
   cumul_mfixpoint (fun Ξ t u T => cumulSpec0 typing Σ Ξ Conv t u T)
     (compare_sort Σ Conv) Γ defs defs' ->
@@ -1481,7 +1483,7 @@ Theorem cofix_declarative_comparison_step
   nf_size (nfCoFix idx nds nargs) <= bound ->
   normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx mds margs) = true.
 Proof.
-  intros typesComplete termsComplete bridge blocks spines left right smaller.
+  intros typesComplete elComplete termsComplete bridge blocks spines left right smaller.
   destruct (deep_normal_cofix_certificate left)
     as (mf & decl & ar & T & TL & reduced & declared & typed & guard & types & bodies & check & block & spine).
   destruct (deep_normal_cofix_certificate right)
@@ -1498,7 +1500,7 @@ Proof.
   pose proof (mfix_declarative_comparison_step typesComplete termsComplete
     bridge wfLeft wfRight blocks block block'
     ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
-  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+  pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
@@ -1510,7 +1512,8 @@ Qed.
 Theorem cofix_comparison_from_agreement
     (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ defs idx args u nds nargs m A B nA mA s s' T} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   declarative_positive_type Σ Γ T ->
   declarative_neutral_agree Σ Γ (mkApps (tCoFix defs idx) args) u ->
   cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) args) u T ->
@@ -1520,14 +1523,14 @@ Theorem cofix_comparison_from_agreement
   nf_size (nfCoFix idx nds nargs) <= bound ->
   normal_form_eqb Σ (nfCoFix idx nds nargs) m = true.
 Proof.
-  intros typesComplete termsComplete positive agreement converted left right smaller.
+  intros typesComplete elComplete termsComplete positive agreement converted left right smaller.
   destruct (declarative_cofix_spine_left agreement)
     as (defs' & args' & node & blocks & spines). subst u.
   destruct (positive_cofix_normal_form normalizes injective positive
     (cumul_typing wfΣ _ _ _ _ _ converted).2 right)
     as (mds & margs & shape). subst m.
   exact (cofix_declarative_comparison_step normalizes injective
-    typesComplete termsComplete
+    typesComplete elComplete termsComplete
     (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
     blocks spines left right smaller).
 Qed.
@@ -1538,7 +1541,8 @@ Theorem cofix_comparison_from_injectivity
     (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
     (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ defs idx args u nds nargs m A B nA mA s s' T} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   declarative_positive_type Σ Γ T ->
   declarative_opaque_head Σ Γ u ->
   cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) args) u T ->
@@ -1548,9 +1552,9 @@ Theorem cofix_comparison_from_injectivity
   nf_size (nfCoFix idx nds nargs) <= bound ->
   normal_form_eqb Σ (nfCoFix idx nds nargs) m = true.
 Proof.
-  intros typesComplete termsComplete positive opaque converted left right smaller.
+  intros typesComplete elComplete termsComplete positive opaque converted left right smaller.
   exact (cofix_comparison_from_agreement normalizes typeInjective
-    typesComplete termsComplete positive
+    typesComplete elComplete termsComplete positive
     (headInjective Γ _ _ _ positive (doh_cofix Σ Γ defs idx args) opaque converted)
     converted left right smaller).
 Qed.
@@ -1561,7 +1565,8 @@ Qed.
 Theorem cofix_normal_forms_comparison_from_injectivity
     (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ Δ t u idx idx' nds mds nargs margs A B nA mA s s' T} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   normal_ctx_bridge Σ Γ Δ ->
   cumulSpec0 typing Σ Γ Conv t u T ->
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
@@ -1569,7 +1574,7 @@ Theorem cofix_normal_forms_comparison_from_injectivity
   nf_size (nfCoFix idx nds nargs) <= bound ->
   normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx' mds margs) = true.
 Proof.
-  intros typesComplete termsComplete bridge converted left right smaller.
+  intros typesComplete elComplete termsComplete bridge converted left right smaller.
   unfold deep_normal in left. depelim left; try discriminate.
   destruct (cofix_whnf_positive_type left3 e) as (A0 & typedPositive & positive).
   destruct (deep_normal_whnf_cofix_shape left3)
@@ -1591,7 +1596,7 @@ Proof.
   pose proof (mfix_declarative_comparison_step typesComplete termsComplete
     bridge wfLeft wfRight blocks block block'
     ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
-  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+  pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
@@ -2697,7 +2702,7 @@ Proof.
   { eapply neutralsComplete;
       [cbn [nf_size] in smaller; lia|exact bridge|exact head|exact head'|exact heads]. }
   cbn [normal_form_eqb]. unfold eq_binder_annot in names.
-  now rw names eqb_refl equalDomainSort codSort
+  now rw names codSort !eqb_refl equalDomainSort
     domainEqual codomainEqual headEqual argumentEqual.
 Qed.
 
@@ -2750,7 +2755,8 @@ Qed.
     conversions recovered from declarative agreement of their sources. *)
 Theorem neutral_fix_spine_declarative_comparison_step
     {bound Γ Δ defs defs' idx args args' n m A B s s'} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   normal_ctx_bridge Σ Γ Δ ->
   declarative_neutral_agree Σ Γ
     (mkApps (tFix defs idx) args) (mkApps (tFix defs' idx) args') ->
@@ -2758,7 +2764,7 @@ Theorem neutral_fix_spine_declarative_comparison_step
   deep_neutral Σ Δ (mkApps (tFix defs' idx) args') m B s' ->
   nf_size n <= bound -> normal_form_eqb Σ n m = true.
 Proof.
-  intros typesComplete termsComplete bridge agreement left right smaller.
+  intros typesComplete elComplete termsComplete bridge agreement left right smaller.
   destruct (declarative_fix_spine_agreement agreement) as [blocks spines].
   destruct (normal_derivation_neutral_fix_form _ left defs idx args eq_refl)
     as (nds & nargs & shape).
@@ -2777,7 +2783,7 @@ Proof.
   pose proof (mfix_declarative_comparison_step typesComplete termsComplete
     bridge wfLeft wfRight blocks block block'
     ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
-  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+  pose proof (spine_declarative_comparison_step typesComplete elComplete termsComplete
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
@@ -2788,19 +2794,20 @@ Qed.
     no shape restriction is needed on the right source or normal form. *)
 Theorem neutral_fix_declarative_comparison_step
     {bound Γ Δ defs idx args u n m A B s s'} :
-  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  type_comparison_below Σ bound -> el_comparison_below Σ bound ->
+  term_comparison_below Σ bound ->
   normal_ctx_bridge Σ Γ Δ ->
   declarative_neutral_agree Σ Γ (mkApps (tFix defs idx) args) u ->
   deep_neutral Σ Γ (mkApps (tFix defs idx) args) n A s ->
   deep_neutral Σ Δ u m B s' ->
   nf_size n <= bound -> normal_form_eqb Σ n m = true.
 Proof.
-  intros typesComplete termsComplete bridge agreement left right smaller.
+  intros typesComplete elComplete termsComplete bridge agreement left right smaller.
   destruct (declarative_fix_spine_left agreement)
     as (defs' & args' & shape & blocks & spines).
   subst u.
   exact (neutral_fix_spine_declarative_comparison_step
-    typesComplete termsComplete bridge agreement left right smaller).
+    typesComplete elComplete termsComplete bridge agreement left right smaller).
 Qed.
 
 
@@ -3183,6 +3190,56 @@ Proof.
   exact (conversion_retype wfΣ cases typed).
 Qed.
 
+(** Declarative case agreement supplies conversion of the two assigned
+    result types at the left predicate's sort.  Typing uniqueness would only
+    relate them by a chain, and chain related types need not convert (a lift
+    may sit under a product binder), so the strict comparison of the stuck
+    singleton case's result-type test is fed from the case's own data. *)
+Lemma declarative_neutral_case_result_types {Γ ci p p' c c' brs brs' A B md id} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p' c' brs') ->
+  typing Σ Γ (tCase ci p c brs) A -> typing Σ Γ (tCase ci p' c' brs') B ->
+  cumulSpec0 typing Σ Γ Conv (case_result_type ci md id p p.(pindices) c)
+    (case_result_type ci md id p' p'.(pindices) c') (tSort p.(psort)).
+Proof.
+  intros declaredI agreement typed typed'.
+  destruct (declarative_neutral_case_left agreement)
+    as (p0 & c0 & brs0 & typs & indices & md0 & id0 & node & declared &
+      predicateSorts & predicates & scrutinees & branchConversions).
+  noconf node.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typed)
+    as (ps & mdL & idL & declaredL & returnL & scrutineeL & sideL & branchesL).
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typed')
+    as (ps' & mdR & idR & declaredR & returnR & scrutineeR & sideR & branchesR).
+  pose proof declared as dg. pose proof declaredL as dL. pose proof declaredR as dR.
+  pose proof declaredI as dI.
+  unshelve eapply declared_inductive_to_gen in dg, dL, dR, dI; tea.
+  destruct (declared_inductive_inj dg dL) as [<- <-].
+  destruct (declared_inductive_inj dg dR) as [<- <-].
+  destruct (declared_inductive_inj dg dI) as [<- <-].
+  assert (ps = p.(psort)) as -> by (destruct sideL; congruence).
+  assert (ps' = p'.(psort)) as -> by (destruct sideR; congruence).
+  pose proof (typing_wf_local typed) as wfΓ.
+  destruct (predicate_declarative_context_conversion wfΓ declared sideL sideR predicates)
+    as [contexts returns].
+  assert (parameters : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope md id p.(puinst)))).
+  { eapply cumul_ctx_inst_impl; [exact predicates.1|].
+    intros t u T comparison. exact (comparison, cumul_typing wfΣ _ _ _ _ _ comparison). }
+  assert (reverseSorts : compare_sort Σ Conv p'.(psort) p.(psort)).
+  { apply normal_sort_eqb_spec. apply normal_sort_eqb_sym.
+    now apply normal_sort_eqb_spec. }
+  pose proof (typing_wf_local returnL) as wfPred.
+  pose proof (typing_wf_local returnR) as wfPred'.
+  exact (case_result_types_assembled wfΣ wfΓ declared returnL sideL scrutineeL
+    returnR sideR scrutineeR reverseSorts (unbox predicates.2.1) parameters
+    (conversion_retype wfΣ scrutinees scrutineeL) returns
+    normal_ctx_data_eq_refl wfPred'
+    (conv_ctx_cumul_ctx (conv_ctx_sym wfPred wfPred' contexts))
+    (conv_ctx_cumul_ctx contexts)).
+Qed.
+
 (** A relevant, nonrecord inductive admits the neutral term form directly.
     The existing type certificates supply the typing and comparison data. *)
 Lemma relevant_ind_type_sort {Γ i u args md id n s} :
@@ -3228,8 +3285,8 @@ Proof.
       destruct (declared_inductive_inj dg dg') as [<- <-]. exact nonrecord.
     + exact neutral.
     + exact inferred.
-    + exact forms.
-    + now apply normal_sort_eqb_sym.
+    + exact (normal_form_eqb_el _ _ _ _ _ forms (normal_sort_eqb_sym _ _ _ sorts)).
+    + exact (normal_sort_eqb_relevance _ _ _ (normal_sort_eqb_sym _ _ _ sorts)).
   - exact (relevant_ind_type_sort declared relevant ind).
 Qed.
 
@@ -3437,12 +3494,8 @@ Proof.
     leftTest rightTest leftTest' rightTest' smallerLeft smallerRight.
   pose proof (ic_case_typing d) as typed.
   pose proof (normal_ctx_bridge_typing wfΣ bridge (ic_case_typing d')) as typed'.
-  pose proof (declarative_neutral_case_conversion agreement typed typed') as cases.
-  pose proof (typing_unique wfΣ _ _ _ _
-    (cumul_typing wfΣ _ _ _ _ _ cases).2 typed') as caseTypes.
-  destruct (annotated_typing_boundary typed) as [R sorted].
-  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ caseTypes sorted) as results.
+  pose proof (declarative_neutral_case_result_types (ic_declared d) agreement typed typed')
+    as results.
   pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ) (ic_context_wf d)
     (typing_closed_context typed) results) as liftedResults.
   assert (depths :
@@ -3454,8 +3507,12 @@ Proof.
   assert (lefts : normal_form_eqb Σ nl ml = true).
   { eapply typesComplete;
       [exact smallerLeft|exact branchBridge|exact leftTest|exact leftTest'|].
-    unfold ic_left, case_comparison_left. rw -depths.
-    exact liftedResults. }
+    unfold ic_left, case_comparison_left.
+    pose proof (ic_declared d) as dL. pose proof (ic_declared d') as dR.
+    unshelve eapply declared_inductive_to_gen in dL, dR; tea.
+    destruct (declared_inductive_inj dL dR) as [em ei].
+    rw em ei in depths |- *. rw -depths.
+    exact (conversion_retype wfΣ liftedResults (ic_left_typing d)). }
   pose proof (irrelevant_case_branch_body_typing d) as bodyTyped.
   pose proof (normal_ctx_bridge_typing wfΣ branchBridge
     (irrelevant_case_branch_body_typing d')) as bodyTyped'.

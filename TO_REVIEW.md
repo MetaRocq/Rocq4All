@@ -1378,7 +1378,64 @@ implementation; please check.
    `deep_spine_comparison`, the `nj_spine` clause of the sound-form table,
    mirroring `DeepTypeBothAt`) and `PCUICComputationalNormalComparison.v`
    (`comp_spine_comparison_sound` and its users), and the fix and cofix
-   completeness steps. Not applied: awaiting the ruling.
+   completeness steps. RULED (2026-11-03): ruling (a) extended to `nfArg`.
+   Applied: the `nfArg` clause of `normal_form_eqb` compares the codomain sort
+   by relevance and the codomain by `normal_type_el_eqb` (refl/sym/trans and
+   renaming unchanged); `spine_comparison_sound` and
+   `comp_spine_comparison_sound` carry `DeepTypeElUpperAt` /
+   `CompTypeElUpperAt` for the codomain and the spine walks mirror the
+   `nfApp` step (`deep_type_el_upper_chain`, `normal_app_codomain_transport`);
+   the spine uniqueness clauses (`PCUICDeepNormalDeterminism.v`,
+   `PCUICNormalComplete.v`) go through `normal_form_eqb_el`;
+   `spine_entry_declarative_agreement` is restated like `dna_app` and
+   `spine_declarative_comparison_step`, the four cofix steps and the two
+   neutral fix steps take `el_comparison_below`.
+
+23. (2026-11-03) STOP, rule question, found while closing the last two
+   `chain_comparison_at_sort` sites of `PCUICNormalComparisonSteps.v`
+   (`branches_declarative_comparison_step`, the `nfBranch` type field, and the
+   right test of `irrelevant_case_guard_declarative_comparison_step`; the left
+   test now closes from a real conversion,
+   `declarative_neutral_case_result_types` over
+   `case_result_types_assembled` in `PCUICNormalSound.v`). Both sites compare
+   the two branch types STRICTLY from a typing-uniqueness `Chain`. A chain does
+   not give a conversion, and `el_comparison_below` gives only
+   `normal_type_el_eqb`, which the strict `nfProd` clause of
+   `normal_form_eqb` (codomain sort by `normal_sort_eqb`, codomain by
+   `normal_form_eqb`) does not follow from. The strictness is itself
+   incomplete, not only at chains: with `S := sort_of_product sA sB` and
+   `sB < S` (say `A : Type1`, `B : Type0`), `cumul_up_refl` gives
+   `tUp S S (tProd na sA sB A B) ≡ tProd na sA sB A B : tSort S` and
+   `cumul_up_Prod` (with `s' := S`) gives `tUp S S (tProd na sA sB A B) ≡
+   tProd na sA S A (tUp sB S B) : tSort S`, so the two products are
+   convertible at `tSort S`, both whnf, and their forms `nfProd r sA sB nA nB`
+   and `nfProd r sA S nA (nfUp sB S nB)` fail the strict `nfProd` clause.
+   Taking them as the two case returns makes two convertible cases whose
+   branch types (and `nfBranch` type fields, and irrelevant right tests) have
+   strictly different forms. The same pair refutes the injectivity assumption
+   `Property1` as stated: `dtca_Prod` demands `compare_sort Σ Conv sB sB'`
+   and a codomain conversion at `tSort sB`, which this pair violates, so the
+   claim of this file that "`A` and `tUp s s' A` are never related by
+   cumulSpec0" does not protect `dtca_Prod` (the relation is between two
+   products at one sort). Proposed rule (the product analogue of rulings (a)
+   and (b)): the `nfProd` clause of `normal_form_eqb` compares the codomain
+   sort by relevance and the codomain by `normal_type_el_eqb`; `dtca_Prod`
+   concludes relevance agreement of the codomain sorts and
+   `Chain Σ (Γ ,, vass na sA A) B B'` like `dna_app`;
+   `type_product_declarative_comparison_step` takes `el_comparison_below`.
+   With that, "el at equal sorts implies strict" holds (`dn_type_up` forbids
+   trivial lifts and `dn_step_up` merges nested ones, so a top `nfUp` only
+   faces a top `nfUp`), and both sites close from `el_comparison_below` plus
+   `normal_sort_eqb` of the two case sorts, with no change to `nfBranch`.
+   Alternative without a rule change: a `case_branch_type_conv` lemma
+   (branch types of two predicates related by `cumul_predicate` convert at
+   `tSort ps`, needing the lifted-predicate reading of
+   `case_branch_type_gen`, `conv_subslet2` for the instantiated constructor
+   indices and the constructor congruence), but it only restores completeness
+   relative to the refutable `dtca_Prod`. Not applied: awaiting the ruling.
+   State: the working copy of `PCUICNormalComparisonSteps.v` still references
+   the removed `chain_comparison_at_sort` at these two sites and does not
+   compile; everything before it in the build order compiles.
 
 22. (2026-11-03) Internal restatements made in `PCUICNormalComparisonSteps.v`
    while rebuilding it with lifts (none changes an exported theorem):

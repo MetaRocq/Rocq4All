@@ -5168,6 +5168,53 @@ Qed.
     only work left is to move the right predicate context's judgements onto
     the context the two comparisons are stated against, which differs from it
     by its annotations alone. *)
+(** The result types of two compared cases convert at the left predicate's
+    sort: the substitution congruence of [case_result_type_conv], fed with
+    the same assembled data as the case comparison below.  The completeness
+    steps use it to compare the retained result-type tests of a stuck
+    singleton case, where typing uniqueness would only give a chain. *)
+Lemma case_result_types_assembled {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ci p p' c c' mdecl idecl ps ps' Ξ} :
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  wf_local Σ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    p.(pindices) predctx ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort ps' ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl
+    idecl p'.(pindices) predctx' ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  compare_sort Σ Conv ps' ps ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices))
+    (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+  cumulSpec0 typing Σ Γ Conv c c'
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  cumulSpec0 typing Σ (Γ ,,, predctx) Conv p.(preturn) p'.(preturn)
+    (tSort ps) ->
+  normal_ctx_data_eq predctx' Ξ ->
+  wf_local Σ (Γ ,,, Ξ) ->
+  cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx) ->
+  cumul_ctx Σ (Γ ,,, predctx) (Γ ,,, Ξ) ->
+  cumulSpec0 typing Σ Γ Conv (case_type predctx p p.(pindices) c)
+    (case_type predctx' p' p'.(pindices) c') (tSort ps).
+Proof.
+  intros predctx predctx' hwΓ hd hret hside hc hret' hside' hc'
+    es hu hargs cscrut cret hdata hwΞ hcc hcc2.
+  assert (hdataF : normal_ctx_data_eq (Γ ,,, predctx') (Γ ,,, Ξ))
+    by (unfold app_context; apply All2_app;
+        [exact hdata|exact normal_ctx_data_eq_refl]).
+  pose proof (hretΞ := normal_ctx_data_eq_typing wfΣ hdataF hwΞ hret').
+  destruct (case_predicate_conv_subslet wfΣ hwΓ hd hside hside' hc hc' hu
+    hargs cscrut) as [sind [sind' [hτ [hτ' hsub]]]].
+  exact (case_result_type_conv (wfΣ := wfΣ) hd hret hside hc hret' hside' hc'
+    hτ hτ' (conv_subslet2_retype_right hdata hsub) hretΞ hcc hcc2 cret es).
+Qed.
+
 Lemma case_comparison_assembled {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Γ ci p p' c c' brs brs' mdecl idecl ps ps' typs Ξ} :
   let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
