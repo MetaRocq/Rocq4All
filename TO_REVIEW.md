@@ -1055,6 +1055,49 @@ implementation; please check.
    from the lambda's principal typing: chain collapse on the two products
    (domains convert, codomain chain at `tRel 0` after weakening), then
    context conversion and typing along the chain.
+13. (2026-11-03) Internal restatements made while threading lifts (no new
+   open statement; `hNorm`, `hInj` threaded into
+   `PCUICComputationalNormalSound.v` as approved):
+   - `conv_boundary_beta` (`PCUICConversionBoundary.v`) takes the relaxed
+     beta's binders and fifth premise; `PCUICAnnotatedBeta.v` supplies it
+     by `type_Lambda`.
+   - `beta_step_comparison_injective` now takes `wfΣ hNorm hInj`. It does
+     not use context conversion (which would need sort and relevance
+     agreement of the binders): it weakens both typings of the lambda into
+     `Γ ,, vass na sA A`, collapses the product chain there, instantiates
+     the codomain chain at `tRel 0`, and moves the body over by
+     `weakening_typing` plus `substitution0` at `tRel 0`.
+     `beta_annotations_product_comparison`,
+     `matching_beta_step_comparison_sound` and
+     `beta_step_comparison_from_annotations` are deleted (false with lifts,
+     no other users).
+   - `chain_comparison_at_sort` and `typing_types_comparison` deleted;
+     replaced by `chain_core_collapse`, `chain_ind_collapse`,
+     `chain_ind_prod_absurd`, `chain_prod_ind_absurd`
+     (`PCUICChainCollapse.v`) and `typing_ind_types_comparison`.
+   - `arity_concl_prod_peel`, `arity_concl_ind_head`, `mkApps_arity_concl`
+     now relate types by `Chain` instead of one conversion at one sort.
+   - New `up_refl_step_comparison_sound`, `up_up_step_comparison_sound`,
+     `up_prod_step_comparison_sound`, `up_step_comparison_sound`: the lift
+     steps of `normal_derivation` are spec conversions (`cumul_up_refl`,
+     `cumul_up_up`, `cumul_Up` then `cumul_up_Prod`, `cumul_Up`).
+
+14. (2026-11-03) `dn_normal_up` gains the premise `nj_whnf Γ (tUp s s' A)`
+   (the lift is stuck), as `dn_normal_at_up` already has. This is a premise,
+   not recorded data, under the standing licence to strengthen
+   `normal_derivation`: without it the term-level lift comparison cannot
+   rebuild a `deep_type` for the body (the body of a type-level lift need not
+   be whnf, e.g. a product). In `PCUICComputationalNormalComparison.v` the
+   whnf inversions (`comp_deep_normal_whnf_{sort,prod,neutral,lambda,ind,
+   cofix,construct}_inv`, `comp_whnf_prim_array_inv`) no longer report the
+   node's type, since `dn_normal_at_up` may wrap it in a stuck lift; the record
+   inversion returns a retyping `t : A -> t : tInd ..` instead of `A = tInd ..`;
+   callers rebuild the typings they need (`annotated_ind_node_sort`,
+   `type_Prod`, `type_Sort`). New: `comp_whnf_prim_scalar_inv`,
+   `comp_up_whnf_inner`, `comp_deep_type_whnf_up_inv`,
+   `comp_deep_normal_whnf_up_inv`, `comp_type_up_comparison`,
+   `comp_whnf_up_comparison` (both via `cumul_Up` and `conversion_retype`).
+   The section gains `hNorm`.
 
 ---
 

@@ -1652,7 +1652,8 @@ Fixpoint comp_residuals {cf : checker_flags} {gc : GuardChecker} {Σ : global_en
   | dn_whnf_up_ne _ _ _ _ _ h => comp_residuals h
   | dn_whnf_up_ind _ _ _ _ _ _ _ | dn_whnf_up_sort _ _ _ _ _ => unit
   | dn_type_up _ _ _ _ _ _ _ _ _ _ h => comp_residuals h
-  | dn_normal_up _ _ _ _ _ _ _ h1 _ _ _ h5 => comp_residuals h1 × comp_residuals h5
+  | dn_normal_up _ _ _ _ _ _ _ h1 _ _ _ hw h5 =>
+    comp_residuals h1 × comp_residuals hw × comp_residuals h5
   | dn_normal_at_up _ _ _ _ _ _ _ _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
   end.
 
