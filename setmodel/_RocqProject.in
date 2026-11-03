@@ -135,6 +135,7 @@ theories/ModelNestedPaths.v
 theories/ModelNestedPathBound.v
 theories/ModelNestedFibres.v
 theories/ModelNestedObservedFamily.v
+theories/ModelNestedObservedConstructors.v
 theories/ModelNestedStratified.v
 theories/ModelNestedStratifiedTests.v
 theories/ModelNestedFibresTests.v
@@ -148,6 +149,11 @@ theories/ModelFixSol.v
 theories/ModelFixType.v
 theories/ModelGlobal.v
 theories/ModelNestedTypedReduction.v
+theories/ModelNestedConstructorObservations.v
+theories/ModelNestedCandidateObservations.v
+theories/ModelNestedCandidateObservationsTests.v
+theories/ModelNestedObservationMonotonicity.v
+theories/ModelNestedConstructorObservationTests.v
 theories/ModelNestedComputedObservationTests.v
 theories/ModelNestedCaptureZetaTests.v
 theories/ModelNestedProjectionCaptureTests.v
