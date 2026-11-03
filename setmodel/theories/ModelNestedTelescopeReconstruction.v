@@ -164,6 +164,72 @@ Proof.
           destruct (Nat.eqb_spec p q); [lia|exact (children he)].
 Qed.
 End Reconstruction.
+(** Encode both the family number and the length of its argument list, so
+    equality of administrative indices recovers the source child exactly. *)
+Definition telescope_child_index j (args : list ZFSet) :=
+  ⟨tag j; ⟨tag #|args|; enc args⟩⟩.
+
+Lemma telescope_child_index_inj j k args args' :
+ telescope_child_index j args ≡ telescope_child_index k args' ->
+ j ≡ k ∧ args ≡ args'.
+Proof.
+ intro same. unfold telescope_child_index in same.
+ destruct (pair_inj _ _ _ _ same) as [heads tail].
+ destruct (pair_inj _ _ _ _ tail) as [sizes data].
+ split; [exact (tag_inj _ _ heads)|].
+ refine (trans (sym (dec_enc args)) _).
+ exact (trans (fequal2 dec (tag_inj _ _ sizes) data) (dec_enc args')).
+Qed.
+
+(** Bounded candidates are extensionally unchanged by the bounding used in
+    recursive interpretations. *)
+Definition telescope_bounded_candidate (md : mutual_inductive_body) (R : vfam) : vfam :=
+ fun v j args a => a ∈ fib (bbnd md v) (R v) j args.
+
+Lemma telescope_bounded_fib md R v j args :
+ fib (bbnd md v) (telescope_bounded_candidate md R v) j args ≡
+ fib (bbnd md v) (R v) j args.
+Proof.
+ apply ZFext; intros x member.
+ - apply ZFincomp in member as [_ member]. exact member.
+ - apply ZFincomp in member as [bound original]. apply ZFincomp. split; [exact bound|].
+   apply ZFincomp. split; assumption.
+Qed.
+
+Lemma telescope_bounded_interpretation md R g0 kn ind u v args :
+ g_ind (gV g0 kn md (telescope_bounded_candidate md R)) ind u v args ≡
+ g_ind (gV g0 kn md R) ind u v args.
+Proof.
+ unfold gV. cbn. destruct (ind.(inductive_mind) == kn); [apply telescope_bounded_fib|reflexivity].
+Qed.
+
+Lemma telescope_bounded_child md w R j args a :
+ telescope_bounded_candidate md R (wabs md w) j args a ->
+ rebuilt_child md w (telescope_bounded_candidate md R) j args a.
+Proof.
+ intro member. unfold telescope_bounded_candidate, rebuilt_child in *.
+ apply ZFincomp in member as [bound original]. apply ZFincomp. split; [exact bound|].
+ apply ZFincomp. split; assumption.
+Qed.
+
+Definition telescope_encoded_children md w R : nested_pred (ZFSet * ZFSet) :=
+ fun ix => exS nat (fun j => exS (list ZFSet) (fun args =>
+   ix.1 ≡ telescope_child_index j args ∧ telescope_bounded_candidate md R (wabs md w) j args ix.2)).
+
+Lemma telescope_encoded_children_forward md w R j args a :
+ telescope_bounded_candidate md R (wabs md w) j args a ->
+ telescope_encoded_children md w R (telescope_child_index j args,a).
+Proof. intro member. exists j. exists args. split; [reflexivity|exact member]. Qed.
+
+Lemma telescope_encoded_children_backward md w R j args a :
+ telescope_encoded_children md w R (telescope_child_index j args,a) ->
+ rebuilt_child md w (telescope_bounded_candidate md R) j args a.
+Proof.
+ intros [k [args' [index member]]].
+ destruct (telescope_child_index_inj _ _ _ _ index) as [same_index same_args].
+ destruct same_index, same_args. now apply telescope_bounded_child.
+Qed.
+
 Section Operators.
 Context (kn : kername) (nb kinds : nat) (T : nat -> list context_decl)
  (base : ZFSet -> genv) (w : ZFSet -> valuation) (env : ZFSet -> nat -> ZFSet)
