@@ -1114,6 +1114,31 @@ implementation; please check.
    normal form (`certification_app_compatible`) and the spine step from
    `chain_product_collapse`; the projection site uses `chain_ind_collapse`.
 
+16. (2026-11-03) The certificate-level `dn_normal_up`
+   (`PCUICNormalCertificate.v`) gains the premise
+   `certified_derivation (nj_whnf Γ (tUp s s' A))`, mirroring note 14: without
+   it an unstuck lift is read both through its reduct and as a stuck node, and
+   `normal_derivation_normal_whnf_unique` fails. In `PCUICNormalComplete.v`
+   (uncommitted, does not compile yet): `chain_sorts` and its `sort_reach`
+   helpers are deleted, `sort_of_type_unique` is `sort_of_type_compare`,
+   `chain_sort_indices` concludes relevance agreement (approved),
+   `prim_not_at_product`/`prim_not_at_ind` go through `chain_lagree` and
+   `chain_core_collapse`, `normal_whnf_neutral_unique` excludes `tUp` in its
+   type hypothesis, `normal_whnf_prim_unique` takes a not-a-lift hypothesis
+   (`prim_type_not_up`), and the lift cases of determinism are ported from
+   `PCUICDeepNormalDeterminism.v`.
+
+   OPEN (needs a ruling, see the handoff): `deep_normal_whnf_sort_type` (a
+   term normalized at `tSort S` has a type normal form at `S`) is false. For
+   `x : tUp s s1 (tSort S)` in context, `x` lowered to `tSort S` is read by
+   `dn_normal_neutral` (inferred type `tUp s s1 (tSort S)`, forms equal up to
+   lifts), but `dn_type_neutral` demands the neutral be inferred at a sort
+   exactly, so no `deep_type` of `x` at `S` exists. Proposed fix: relax
+   `dn_type_neutral` (DeepNormal and certificate) to a neutral inferred at
+   `A'` with `nj_type Γ A' nA' _` and `normal_type_el_eqb (nfSort s') nA'`,
+   mirroring `dn_normal_neutral`. This adds derivations, so it was not done
+   without approval.
+
 ---
 
 ## 2. Decisions taken without you

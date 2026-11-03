@@ -859,7 +859,7 @@ Proof.
     split; [exact hS|]. eapply C.dn_type_up; eassumption. }
   1:{ intros hSU hU. destruct (inversion_tUp hU) as [hA [ws' hl]].
     eapply C.dn_normal_up; [exact hU|exact (IHh1 _ hSU).2|eassumption|eassumption
-      |eassumption|exact (IHh3 _ hA).2]. }
+      |eassumption|exact (IHh2 _ hU)|exact (IHh3 _ hA).2]. }
   1:{ intros hU ht. destruct (inversion_tUp hU) as [hA [ws' hl]].
     assert (ht' : typing Σ Γ t A) by (eapply type_Lower; eassumption).
     eapply C.dn_normal_at_up; [exact ht|exact hU|eassumption|eassumption|eassumption

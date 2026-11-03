@@ -837,6 +837,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ S s' = true ->
     normal_sort_eqb Σ s s' = false ->
     leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lift is stuck, as at [dn_normal_at_up]: an unstuck lift is read
+       through its reduct. *)
+    certified_derivation (nj_whnf Γ (tUp s s' A)) ->
     certified_derivation (nj_type_whnf Γ A nA s) ->
     certified_derivation (nj_normal_whnf Γ (tUp s s' A) (nfUp s s' nA)
       (tSort S) (nfSort S) U)
