@@ -186,4 +186,39 @@ Proof.
    + now apply generic_material_constructor_positive in rest_ok.
    + now apply generic_material_constructor_positive in rest_ok.
 Defined.
+(** The outer constructor relation likewise depends only on context length. *)
+Fixpoint generic_outer_context result Γ t
+ (positive : generic_positive_constructor_using abstracts Σ owner md result Γ t) {struct positive} :
+ forall Δ, #|Γ| = #|Δ| -> generic_positive_constructor_using abstracts Σ owner md result Δ t.
+Proof.
+ destruct positive as [args absent | na sA sB A B field rest | na s b A B T rest]; intros Δ size.
+ - apply gpc_outer_conclusion. eapply nested_absent_arguments_context; eassumption.
+ - apply gpc_outer_product.
+   + eapply generic_field_context; eassumption.
+   + eapply generic_outer_context; [exact rest|]. cbn. now rw size.
+ - apply gpc_outer_let. eapply generic_outer_context; eassumption.
+Defined.
+
+(** An outer expansion produces an outer positivity certificate on the
+    materialized constructor. *)
+Fixpoint generic_material_outer_positive heads Γ marker u t c
+ (expanded : generic_container_expansion_using abstracts Σ owner md heads Γ marker u t c) {struct expanded} :
+ forall result, heads = [] -> marker = mkInd owner result -> u = abstract_ind_instance md ->
+ generic_positive_constructor_using abstracts Σ owner md result Γ
+   (material_constructor_term owner (abstract_ind_instance md) marker u c).
+Proof.
+ destruct expanded as [heads Γ marker u args absent |
+     heads Γ marker u na sA sB A B field rest field_ok rest_ok |
+     heads Γ marker u na s b A B T selected rest_ok |
+     heads Γ marker u t reduct selected reduction rest_ok];
+   intros result empty marker_eq universe_eq; subst heads marker u; cbn.
+ - now apply gpc_outer_conclusion.
+ - apply gpc_outer_product.
+   + now apply generic_material_field_positive in field_ok.
+   + eapply generic_outer_context.
+     * eapply generic_material_outer_positive; [exact rest_ok|reflexivity|reflexivity|reflexivity].
+     * reflexivity.
+ - eapply generic_material_outer_positive; [exact rest_ok|reflexivity|reflexivity|reflexivity].
+ - eapply generic_material_outer_positive; [exact rest_ok|reflexivity|reflexivity|reflexivity].
+Defined.
 End Certificates.

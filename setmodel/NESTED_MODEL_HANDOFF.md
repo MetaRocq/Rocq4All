@@ -494,5 +494,7 @@ original field and container positivity certificates can consequently be
 reconstructed from expansion evidence, including nested openings. The
 certificate-guided materialization also preserves generic positivity: its
 proof transports witnesses across local contexts of equal length. Computed
-material capture sources now carry those certificates automatically. Deriving
-model positivity and the coupled recursive model remains to be established.
+material capture sources now carry those certificates automatically. The outer
+constructor certificate is preserved as well, and yields a model telescope for
+the existing plain fragment. Deriving model positivity for nested openings and
+the coupled recursive model remains to be established.
