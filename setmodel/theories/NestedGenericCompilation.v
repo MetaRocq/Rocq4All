@@ -54,13 +54,21 @@ Defined.
 Record generic_source_observation (copy : nested_numbered_copy) := {
  gso_origin : generic_copy_origin Σ owner md copy;
  gso_view : option (unary_observation_view (gco_body _ _ _ _ gso_origin));
- gso_computed : gso_view = generic_material_leaf_observation Σ owner md copy gso_origin
+ gso_computed : gso_view = generic_material_leaf_observation Σ owner md copy gso_origin;
+ gso_constructor_count : nat;
+ gso_count_source : gso_constructor_count = #|(gco_body _ _ _ _ gso_origin).(ind_ctors)|;
+ gso_count_copy : gso_constructor_count = #|copy.(nncopy_constructors)|
 }.
 Definition generic_source_observation_of_origin copy
- (origin : generic_copy_origin Σ owner md copy) : generic_source_observation copy :=
- {| gso_origin := origin;
+ (origin : generic_copy_origin Σ owner md copy) : generic_source_observation copy.
+Proof.
+ refine {| gso_origin := origin;
     gso_view := generic_material_leaf_observation Σ owner md copy origin;
-    gso_computed := eq_refl |}.
+    gso_computed := eq_refl;
+    gso_constructor_count := #|(gco_body _ _ _ _ origin).(ind_ctors)|;
+    gso_count_source := eq_refl |}.
+ exact (All2_length (gco_constructors _ _ _ _ origin)).
+Defined.
 Definition generic_compilation_source_observations (candidate : generic_compilation_candidate) :
  All (fun entry => generic_source_observation entry.2)
    (nested_numbered_constructors_copies candidate.(gcc_numbered)).

@@ -225,9 +225,104 @@ Proof.
   refine (trans (fequal (dec #|bs|) (psnd_pair _ _)) _). apply dec_enc.
 Qed.
 
+(** An empty constructor list denotes the empty family, independently of
+    parameters, indices and the interpretation of its surrounding context. *)
+Lemma ind_sem_empty mdecl idecl u v args :
+ idecl.(ind_ctors) = [] -> ind_sem mdecl idecl u v args ≡ ∅.
+Proof.
+ intro empty. apply ZFext.
+ - intros x member. unfold ind_sem in member. apply ZFincomp in member.
+   destruct member as [_ [k [bs [_ fits]]]]. unfold ctor_fits in fits.
+   rewrite empty in fits. destruct k; contradiction.
+ - intros x member. destruct (ZFinempty _ member).
+Qed.
+
 (** A metadata-derived observation; no field projection or payload erasure is
     supplied by the caller. This equation alone does not establish independence
     from the recursive candidate. *)
+(** Full constructor observations retain dependent telescopes and result-index
+    guards. The source is not required to have a unary or unindexed shape. *)
+Definition constructor_observation mdecl idecl u v args k : ZFSet :=
+ let w := subst_instance_valuation u v in
+ let pv := firstn mdecl.(ind_npars) args in
+ let iv := skipn mdecl.(ind_npars) args in
+ match nth_error idecl.(ind_ctors) k with
+ | Some cd => ZFcomp (tset w (ctel cd) (penv w mdecl pv))
+     (fun encoded => exS (list ZFSet) (fun bs => encoded ≡ enc bs ∧
+       ctor_fits w mdecl idecl pv iv k bs))
+ | None => ∅
+ end.
+Lemma constructor_observation_values mdecl idecl u v args k encoded :
+ encoded ∈ constructor_observation mdecl idecl u v args k ↔
+ exS (list ZFSet) (fun bs => encoded ≡ enc bs ∧
+   ctor_fits (subst_instance_valuation u v) mdecl idecl
+     (firstn mdecl.(ind_npars) args) (skipn mdecl.(ind_npars) args) k bs).
+Proof.
+ unfold constructor_observation.
+ destruct (nth_error idecl.(ind_ctors) k) as [cd|] eqn:found.
+ - split.
+   + intro member. apply ZFincomp in member. exact (sndS member).
+   + intros [bs [encoded_eq fits]]. apply ZFincomp. split.
+     * apply in_tset. exists bs. split; [exact encoded_eq|].
+       pose proof fits as checked. unfold ctor_fits in checked. rw found in checked.
+       destruct checked as [count [typed indices]]. split; [|exact typed].
+       refine (trans count _). unfold ctel. now rw context_assumptions_rev.
+     * exists bs. split; assumption.
+ - split.
+   + intro impossible. destruct (ZFinempty _ impossible).
+   + intros [bs [_ fits]]. unfold ctor_fits in fits. rw found in fits. destruct fits.
+Qed.
+Definition constructor_observation_index mdecl idecl u v args :=
+ enc (mapi (fun k _ => constructor_observation mdecl idecl u v args k) idecl.(ind_ctors)).
+Lemma constructor_observation_lookup mdecl idecl u v args k : k < #|idecl.(ind_ctors)| ->
+ dnth k (constructor_observation_index mdecl idecl u v args) ≡
+ constructor_observation mdecl idecl u v args k.
+Proof.
+ intro bounded. unfold constructor_observation_index.
+ refine (trans (dnth_enc k _ _) _); [now rw mapi_length|].
+ assert (found : nth_error (mapi (fun k _ => constructor_observation mdecl idecl u v args k)
+   idecl.(ind_ctors)) k = Some (constructor_observation mdecl idecl u v args k)).
+ { rw nth_error_mapi. destruct (nth_error idecl.(ind_ctors) k) eqn:entry; [reflexivity|].
+   apply nth_error_None in entry. lia. }
+ replace (nth k (mapi (fun k _ => constructor_observation mdecl idecl u v args k)
+   idecl.(ind_ctors)) ∅) with (constructor_observation mdecl idecl u v args k).
+ - reflexivity.
+ - symmetry. eapply nth_error_nth; exact found.
+Qed.
+Definition constructor_observation_index_valid k n : SProp := if k <? n then TrueS else FalseS.
+Lemma constructor_observations_source_values mdecl idecl u v args x :
+ Sort.is_propositional idecl.(ind_sort) = false -> mdecl.(ind_npars) <= #|args| ->
+ x ∈ ind_sem mdecl idecl u v args ↔
+ exS nat (fun k => constructor_observation_index_valid k #|idecl.(ind_ctors)| ∧
+   (∃ encoded ∈ constructor_observation mdecl idecl u v args k,
+     x ≡ ⟨tag k;encoded⟩)).
+Proof.
+ intros informative enough. split.
+ - intro member. unfold ind_sem in member. apply ZFincomp in member.
+   destruct member as [_ [k [bs [value fits]]]].
+   assert (bounded : k < #|idecl.(ind_ctors)|).
+   { pose proof fits as checked. unfold ctor_fits in checked.
+     destruct (nth_error idecl.(ind_ctors) k) eqn:entry; [|destruct checked].
+     apply nth_error_Some. rw entry. discriminate. }
+   exists k. split.
+   + unfold constructor_observation_index_valid. destruct (Nat.ltb_spec k #|idecl.(ind_ctors)|); [exact ttS|lia].
+   + exists (enc bs). split.
+     * apply (sndS (constructor_observation_values mdecl idecl u v args k _)).
+       exists bs. split; [reflexivity|exact fits].
+     * unfold ctor_val in value. now rw informative in value.
+ - intros [k [bounded [encoded [present value]]]].
+   apply (fstS (constructor_observation_values mdecl idecl u v args k _)) in present.
+   destruct present as [bs [encoded_eq fits]].
+   assert (count : #|firstn mdecl.(ind_npars) args| = mdecl.(ind_npars)).
+   { now apply firstn_length_le. }
+   pose proof (ind_sem_intro mdecl idecl k u v
+     (firstn mdecl.(ind_npars) args) (skipn mdecl.(ind_npars) args) bs count fits) as intro.
+   rw firstn_skipn in intro. unfold ctor_sem in intro. rw skipn_all_app_eq // in intro.
+   unfold ctor_val in intro. rw informative in intro.
+   exact (transpS (fun x => x ∈ ind_sem mdecl idecl u v args)
+     (sym (trans value (fequal (setMkPair (tag k)) encoded_eq))) intro).
+Qed.
+
 Definition unary_observation mdecl idecl (view : unary_observation_view idecl) u v pv :=
  interp g (subst_instance_valuation u v)
    (penv (subst_instance_valuation u v) mdecl pv) (uov_type _ view).
@@ -450,6 +545,33 @@ Proof.
   refine (fequal2 (fun x y => x :: y) _ _).
   - specialize (h 0 a eq_refl). now rw Nat.add_0_r in h.
   - apply IH. intros k b hk. specialize (h (S k) b hk). now rw Nat.add_succ_r in h.
+Qed.
+
+(** Agreement of constructor interpretations also preserves the computed
+    observation index, including dependent result-index guards. *)
+Lemma constructor_observation_agree g1 g2 mdecl idecl u1 v1 u2 v2 args k :
+ ind_agree g1 (subst_instance_valuation u1 v1) g2 (subst_instance_valuation u2 v2) mdecl idecl ->
+ constructor_observation g1 mdecl idecl u1 v1 args k ≡
+ constructor_observation g2 mdecl idecl u2 v2 args k.
+Proof.
+ intro agreement. apply ZFext; intros encoded member.
+ - apply (fstS (constructor_observation_values _ _ _ _ _ _ _ _)) in member.
+   apply (sndS (constructor_observation_values _ _ _ _ _ _ _ _)).
+   destruct member as [bs [encoded_eq fits]]. exists bs. split; [exact encoded_eq|].
+   exact (ctor_fits_agree _ _ _ _ _ _ _ _ _ _ agreement fits).
+ - apply (fstS (constructor_observation_values _ _ _ _ _ _ _ _)) in member.
+   apply (sndS (constructor_observation_values _ _ _ _ _ _ _ _)).
+   destruct member as [bs [encoded_eq fits]]. exists bs. split; [exact encoded_eq|].
+   exact (ctor_fits_agree _ _ _ _ _ _ _ _ _ _ (ind_agree_sym _ _ _ _ _ _ agreement) fits).
+Qed.
+Lemma constructor_observation_index_agree g1 g2 mdecl idecl u1 v1 u2 v2 args :
+ ind_agree g1 (subst_instance_valuation u1 v1) g2 (subst_instance_valuation u2 v2) mdecl idecl ->
+ constructor_observation_index g1 mdecl idecl u1 v1 args ≡
+ constructor_observation_index g2 mdecl idecl u2 v2 args.
+Proof.
+ intro agreement. unfold constructor_observation_index. apply fequal.
+ unfold mapi. apply mapi_rec_eqS_nth. intros k cd found.
+ exact (constructor_observation_agree _ _ _ _ _ _ _ _ _ _ agreement).
 Qed.
 
 Lemma ind_carrier_agree g1 v1 g2 v2 mdecl idecl pv :
