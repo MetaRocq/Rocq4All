@@ -978,6 +978,40 @@ implementation; please check.
    `pcuic/theories/Conversion/PCUICChainCollapse.v` before
    `PCUICQuotReductRetyping.v`, section with `hNorm` and `hInj`.
 
+12. (2026-11-03) Chain collapse implemented in
+   `Conversion/PCUICChainCollapse.v` (section on `wfΣ hNorm hInj`; M1 as
+   `whnf_at_sort`, `lagree`, E1 as `lagree_conv`, M2 as `lift_whnf`,
+   `chain_collapse`; corollaries `chain_lagree`, `chain_product_collapse`,
+   `chain_neutral_collapse`, `chain_sorts_collapse`). Property1 is used only
+   at one conversion at one sort. `PCUICQuotReductRetyping.v` restated:
+   `types_comparison` removed; `spine_step` via the product collapse and
+   typing along the codomain chain; `conv_app_step` now takes the product
+   conversion as an argument; new helpers `vass_relevance`,
+   `prod_cod_conv`, `quot_consistent_transfer`, `principal3`,
+   `subst_lift_succ`; `quot_spine_injective` via the neutral collapse;
+   `quot_ind_reduct_retyping` takes the principal premise and converts the
+   declared type at `u` and `u'` (`conv_boundary_decl_type_conv`), then
+   node by node; `quot_reduct_retyping` takes `hNorm`.
+   STOPPED at `PCUICComputationalNormalSound.v`: `chain_comparison_at_sort`
+   and `typing_types_comparison` are false with lifts (note 11), and they
+   have about 30 call sites (this file: 175, 838, 921, 970, 1213, 1403,
+   1409, 1848; also ComputationalNormalCertification, ProjectionRetyping,
+   NormalAppInjectivity, NormalStructuralComplete, NormalComparisonInduction,
+   NormalValueInjectivity, NormalComparisonSteps, NormalComplete). Their
+   consequences are false too, e.g. `beta_annotations_product_comparison`
+   (line ~174): the lambda's principal type `tProd na' sA' sB' A' B'` and an
+   App node storing `tProd na sA' s'' A' (tUp sB' s'' B')` (by `type_Raise`,
+   `cumul_up_Prod`, `type_Conv`) do not convert at one sort. Each use can be
+   rebuilt from the collapse corollaries (domains convert, codomains are
+   `Chain`-related, typing transported along the chain), but the collapse
+   needs `hNorm` and `hInj`, and `PCUICComputationalNormalSound.v`
+   currently assumes neither (its theorems, e.g. `whred_comparison_sound`,
+   `iota_step_comparison_injective`, take only `wfΣ`). Decision needed:
+   may `hNorm` and `hInj` be threaded into `PCUICComputationalNormalSound.v`
+   and the files above (as approved for ComputationalNormalCertification and
+   ComputationalNormalComparison)? Uncommitted: `typing_principal` gained
+   its `type_Raise`/`type_Lower` cases (compiles).
+
 ---
 
 ## 2. Decisions taken without you
