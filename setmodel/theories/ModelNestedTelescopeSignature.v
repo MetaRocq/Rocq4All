@@ -11,7 +11,8 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
- ModelRelBlock ModelNestedStratified NestedGenericPositivity SupportedSpec.
+ ModelRelBlock ModelNestedStratified NestedGenericPositivity NestedGenericExpansion
+ NestedGenericMaterialReduction SupportedSpec.
 Module ModelNestedTelescopeSignature (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelRelBlock.ModelRelBlock Z C.
 Module F := ModelNestedStratified.ModelNestedStratified Z.
@@ -40,6 +41,20 @@ Proof.
    + rw (positivity_step_shape _ _ _ _ _ step) in shape. discriminate.
  - contradiction.
  - cbn in shape. apply eqb_eq in shape. contradiction.
+Qed.
+
+(** The same shape follows directly for a field produced by the certified
+    expansion, using the materialized field that the compiler records. *)
+Lemma generic_material_plain_pos_shape {cf : checker_flags} {gc : GuardChecker}
+ abstracts {Σ kn md Γ source field} :
+ generic_field_expansion_using abstracts Σ kn md [] Γ source field ->
+ no_ind_occ kn (material_field_term kn (abstract_ind_instance md) field) = false ->
+ prod_ind_shape kn (material_field_term kn (abstract_ind_instance md) field) ->
+ pos_shape kn #|md.(ind_bodies)| (abstract_ind_instance md)
+   (material_field_term kn (abstract_ind_instance md) field).
+Proof.
+ intros expanded recursive shape.
+ apply (generic_plain_pos_shape abstracts (generic_material_field_positive Σ kn md abstracts _ _ _ _ expanded)); assumption.
 Qed.
 
 Lemma generic_plain_rec_args_strong {cf : checker_flags} {gc : GuardChecker}
