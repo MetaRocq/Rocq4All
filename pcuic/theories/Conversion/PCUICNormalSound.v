@@ -722,7 +722,7 @@ Proof.
   - intros a ea. destruct (IHh1 a ea) as [ha hc]. split.
     + eapply type_Conv; [exact ha|exact t0|exact IHh2.2].
     + eapply cumul_Cumul; [exact hc|exact t0|exact IHh2.2].
-  - intros a ea. destruct (IHh a ea) as [ha hc].
+  - intros a ea. destruct (IHh2 a ea) as [ha hc].
     match goal with hU : typing _ _ (tUp _ _ _) (tSort _) |- _ =>
       destruct (inversion_tUp hU) as (hA & _ & _) end.
     split; [eapply type_Raise|eapply cumul_Raise]; eassumption.
@@ -1732,56 +1732,158 @@ Proof.
       (normal_derivation_type_sorting Σ _ hn)).
 Qed.
 
+(** [raises Σ Γ A B]: [B] is [A] under zero or more lifts, each step carrying
+    the premises of [type_Raise].  A term normalized at a stuck lift
+    ([dn_normal_at_up]) is normalized at the code below it, so the shape
+    lemmas below read the type of a product, inductive or constructor node
+    only up to [raises]. *)
+Inductive raises {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) (Γ : context) : term -> term -> Type :=
+| raises_refl A : raises Σ Γ A A
+| raises_up A B s s' :
+    raises Σ Γ A B ->
+    typing Σ Γ B (tSort s) -> wf_sort Σ s' ->
+    leq_sort (global_ext_constraints Σ) s s' ->
+    raises Σ Γ A (tUp s s' B).
+
+Lemma raises_typing {cf : checker_flags} {gc : GuardChecker}
+    {Σ : global_env_ext} {Γ A B t} :
+  raises Σ Γ A B -> typing Σ Γ t A -> typing Σ Γ t B.
+Proof.
+  induction 1; intro h; [exact h|].
+  eapply type_Raise; [exact (IHX h)|eassumption|eassumption|eassumption].
+Qed.
+
+Lemma raises_cumul {cf : checker_flags} {gc : GuardChecker}
+    {Σ : global_env_ext} {Γ A B pb t u} :
+  raises Σ Γ A B ->
+  cumulSpec0 typing Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u B.
+Proof.
+  induction 1; intro h; [exact h|].
+  eapply cumul_Raise; [exact (IHX h)|eassumption|eassumption|eassumption].
+Qed.
+
+(** The normal forms of introduction nodes, which no neutral rule builds. *)
+Definition intro_nf (n : normal_form) : Prop :=
+  match n with
+  | nfProd _ _ _ _ _ | nfInd _ _ _ | nfConstruct _ _ _ _
+  | nfLambda _ _ _ _ _ _ => True
+  | _ => False
+  end.
+
+Definition is_up (A : term) : bool :=
+  match A with tUp _ _ _ => true | _ => false end.
+
+Local Ltac prim_type_absurd H :=
+  first [rewrite prim_type_equation_1 in H | rewrite prim_type_equation_2 in H
+        | rewrite prim_type_equation_3 in H | rewrite prim_type_equation_4 in H | idtac];
+  cbn zeta in H; discriminate H.
+
+(** One [dn_normal_at_up] step: an introduction node at a lift is normalized
+    at the code below it. *)
+Lemma deep_normal_whnf_at_up_step {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ t n s s' A nA S :
+  deep_normal_whnf Σ Γ t n (tUp s s' A) nA S -> intro_nf n ->
+  ∑ nA0, typing Σ Γ A (tSort s) × wf_sort Σ s' ×
+    leq_sort (global_ext_constraints Σ) s s' ×
+    deep_normal_whnf Σ Γ t n A nA0 s.
+Proof.
+  intros h hn. unfold deep_normal_whnf in h. depelim h; cbn in hn; try contradiction.
+  all: try (cbn in *; contradiction).
+  all: try (exfalso; match goal with H : _ = prim_type _ _ |- _ => prim_type_absurd H end).
+  all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (normal_derivation_neutral_nf _ _ H) as hf;
+    cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  match goal with hU : typing _ _ (tUp _ _ _) (tSort _) |- _ =>
+    destruct (inversion_tUp hU) as (hA & _ & _) end.
+  eexists. split; [exact hA|]. split; [assumption|]. split; [assumption|].
+  eassumption.
+Qed.
+
+(** All the [dn_normal_at_up] steps. *)
+Lemma deep_normal_whnf_peel {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ t n A nA s :
+  deep_normal_whnf Σ Γ t n A nA s -> intro_nf n ->
+  ∑ A0 nA0 s0, raises Σ Γ A0 A ×
+    deep_normal_whnf Σ Γ t n A0 nA0 s0 × is_up A0 = false.
+Proof.
+  intros h hn. induction A in nA, s, h |- *;
+    try solve [eexists _, nA, s; split; [constructor|split; [exact h|reflexivity]]].
+  destruct (deep_normal_whnf_at_up_step Σ _ _ _ _ _ _ _ _ h hn)
+    as (nA1 & hA & ws & le & h1).
+  destruct (IHA _ _ h1) as (Ar & nAr & sr & hr & h0 & e).
+  exists Ar, nAr, sr. split; [|split; assumption].
+  eapply raises_up; eassumption.
+Qed.
+
+Ltac peel_absurd :=
+  match goal with hu : is_up (tUp _ _ _) = false |- _ => discriminate hu end.
+
+Ltac neutral_intro_absurd :=
+  match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (normal_derivation_neutral_nf _ _ H) as hf;
+    cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end.
+
 Lemma deep_normal_whnf_product_shape {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) Γ t A nA s r sa sb nDom nCod :
   deep_normal_whnf Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
-  ∑ na Dom Cod S,
+  ∑ na Dom Cod S U,
     t = tProd na sa sb Dom Cod ×
-    A = tSort S × nA = nfSort S ×
-    na.(binder_relevance) = r.
+    raises Σ Γ (tSort S) A ×
+    na.(binder_relevance) = r ×
+    deep_normal_whnf Σ Γ t (nfProd r sa sb nDom nCod) (tSort S) (nfSort S) U.
 Proof.
-  intro h. dependent destruction h; try discriminate.
-  - injection H as hr hsa hsb hnDom hnCod.
-    subst sa sb nDom nCod.
-    exists na, A0, B, S. repeat split; try reflexivity.
-    now symmetry.
-  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
-    discriminate hf.
+  intro h0.
+  destruct (deep_normal_whnf_peel Σ _ _ _ _ _ _ h0 I)
+    as (Ar & nAr & sr & hr & h & hu). clear h0.
+  pose proof h as hw.
+  unfold deep_normal_whnf in h. dependent destruction h; try discriminate.
+  all: try peel_absurd.
+  all: try neutral_intro_absurd.
+  injection H as hrel hsa hsb hnDom hnCod.
+  subst. do 5 eexists. split; [reflexivity|].
+  split; [eassumption|]. split; [reflexivity|]. exact hw.
 Qed.
 
 Lemma deep_normal_product_reduction_certificate {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) Γ t A nA s r sa sb nDom nCod :
   deep_normal Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
-  ∑ t' na Dom Cod S,
-    deep_red_type Σ Γ A (tSort S) s ×
-    deep_red_term Σ Γ t t' (tSort S) s ×
+  ∑ t' A' na Dom Cod S U,
+    deep_red_type Σ Γ A A' s ×
+    deep_red_term Σ Γ t t' A' s ×
     t' = tProd na sa sb Dom Cod ×
     na.(binder_relevance) = r ×
+    raises Σ Γ (tSort S) A' ×
     deep_normal_whnf Σ Γ t'
-      (nfProd r sa sb nDom nCod) (tSort S) (nfSort S) s.
+      (nfProd r sa sb nDom nCod) (tSort S) (nfSort S) U.
 Proof.
   intro h. unfold deep_normal in h. depelim h; try discriminate.
   destruct (deep_normal_whnf_product_shape Σ Γ t' A' nA s
     r sa sb nDom nCod h3)
-    as [na [Dom [Cod [S [et [eA [en er]]]]]]].
-  subst t' A' nA.
-  exists (tProd na sa sb Dom Cod), na, Dom, Cod, S.
+    as [na [Dom [Cod [S [U [et [hr [er hw]]]]]]]].
+  subst t'.
+  exists (tProd na sa sb Dom Cod), A', na, Dom, Cod, S, U.
   repeat split; try assumption; reflexivity.
 Qed.
 
 Lemma deep_normal_whnf_ind_shape {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) Γ t A nA s i u nargs :
   deep_normal_whnf Σ Γ t (nfInd i (normal_instance u) nargs) A nA s ->
-  ∑ args S,
-    t = tInd i u args × A = tSort S × nA = nfSort S.
+  ∑ args S U,
+    t = tInd i u args × raises Σ Γ (tSort S) A ×
+    deep_normal_whnf Σ Γ t (nfInd i (normal_instance u) nargs)
+      (tSort S) (nfSort S) U.
 Proof.
-  intro h. dependent destruction h; try discriminate.
-  - injection H as hi hu hnargs.
-    apply normal_instance_injective in hu.
-    subst.
-    exists args, S. repeat split; reflexivity.
-  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
-    discriminate hf.
+  intro h0.
+  destruct (deep_normal_whnf_peel Σ _ _ _ _ _ _ h0 I)
+    as (Ar & nAr & sr & hr & h & hu). clear h0.
+  pose proof h as hw.
+  unfold deep_normal_whnf in h. dependent destruction h; try discriminate.
+  all: try peel_absurd.
+  all: try neutral_intro_absurd.
+  injection H as hi hu' hnargs.
+  apply normal_instance_injective in hu'.
+  subst. do 3 eexists. split; [reflexivity|]. split; [eassumption|]. exact hw.
 Qed.
 
 Lemma deep_normal_whnf_construct_positive_shape {cf : checker_flags} {gc : GuardChecker}
@@ -1793,14 +1895,16 @@ Lemma deep_normal_whnf_construct_positive_shape {cf : checker_flags} {gc : Guard
     declared_constructor Σ (i, k) md id cd ×
     deep_args Σ Γ args (List.rev (cstr_telescope i md cd u)) nargs.
 Proof.
-  intros hk h. dependent destruction h; try discriminate.
-  - injection H as hi hki hu hnargs.
-    apply normal_instance_injective in hu. subst.
-    exists args, mdecl, idecl, cdecl.
-    exact (eq_refl, (d, h2)).
-  - injection H as hi hki hu hnargs. exfalso. exact (hk hki).
-  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
-    discriminate hf.
+  intros hk h0.
+  destruct (deep_normal_whnf_peel Σ _ _ _ _ _ _ h0 I)
+    as (Ar & nAr & sr & hr & h & hu). clear h0 hr.
+  unfold deep_normal_whnf in h. dependent destruction h; try discriminate.
+  all: try peel_absurd.
+  all: try neutral_intro_absurd.
+  - injection H as hi hki hu' hnargs.
+    apply normal_instance_injective in hu'. subst.
+    do 4 eexists. split; [reflexivity|]. split; eassumption.
+  - injection H as hi hki hu' hnargs. exfalso. exact (hk hki).
 Qed.
 
 Definition neutral_certificate_prop {cf : checker_flags} {gc : GuardChecker}
@@ -1810,8 +1914,7 @@ Definition neutral_certificate_prop {cf : checker_flags} {gc : GuardChecker}
       neutral_nf n = true ->
       ∑ A' nA' s',
         deep_neutral Σ Γ t n A' s' ×
-        deep_type Σ Γ A' nA' s' ×
-        normal_form_eqb Σ nA nA' = true
+        deep_type Σ Γ A' nA' s'
   | _ => unit
   end.
 
@@ -1821,7 +1924,9 @@ Proof.
   induction h; cbn [neutral_certificate_prop] in *;
     try exact tt;
     try (intro hn; cbn [neutral_nf] in hn; discriminate hn).
-  intro hn. exists A', nA', s'. exact (h2, (h3, e0)).
+  all: intro hn.
+  - exists A', nA', s'. exact (h2, h3).
+  - exact (IHh2 hn).
 Qed.
 
 Lemma deep_normal_whnf_neutral_certificate {cf : checker_flags} {gc : GuardChecker}
@@ -1830,8 +1935,7 @@ Lemma deep_normal_whnf_neutral_certificate {cf : checker_flags} {gc : GuardCheck
   deep_normal_whnf Σ Γ t n A nA s ->
   ∑ A' nA' s',
     deep_neutral Σ Γ t n A' s' ×
-    deep_type Σ Γ A' nA' s' ×
-    normal_form_eqb Σ nA nA' = true.
+    deep_type Σ Γ A' nA' s'.
 Proof. intros hn h. exact (normal_derivation_neutral_certificate Σ _ h hn). Qed.
 
 Lemma deep_normal_neutral_reduction_certificate {cf : checker_flags} {gc : GuardChecker}
@@ -1841,14 +1945,13 @@ Lemma deep_normal_neutral_reduction_certificate {cf : checker_flags} {gc : Guard
   ∑ t' T A' nA' s',
     deep_red_term Σ Γ t t' T s ×
     deep_neutral Σ Γ t' n A' s' ×
-    deep_type Σ Γ A' nA' s' ×
-    normal_form_eqb Σ nA nA' = true.
+    deep_type Σ Γ A' nA' s'.
 Proof.
   intros hn h. unfold deep_normal in h. depelim h; try discriminate.
   destruct (deep_normal_whnf_neutral_certificate Σ Γ t' n A' nA s hn h3)
-    as [A'' [nA' [s' [hNeutral [hType eType]]]]].
+    as [A'' [nA' [s' [hNeutral hType]]]].
   exists t', A', A'', nA', s'.
-  exact (h2, (hNeutral, (hType, eType))).
+  exact (h2, (hNeutral, hType)).
 Qed.
 
 Lemma normal_derivation_neutral_app_inv {cf : checker_flags} {gc : GuardChecker}
@@ -2745,19 +2848,45 @@ Qed.
 Lemma deep_normal_ind_reduction_certificate {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) Γ t A nA s i u nargs :
   deep_normal Σ Γ t (nfInd i (normal_instance u) nargs) A nA s ->
-  ∑ t' args S,
-    deep_red_type Σ Γ A (tSort S) s ×
-    deep_red_term Σ Γ t t' (tSort S) s ×
+  ∑ t' A' args S U,
+    deep_red_type Σ Γ A A' s ×
+    deep_red_term Σ Γ t t' A' s ×
     t' = tInd i u args ×
+    raises Σ Γ (tSort S) A' ×
     deep_normal_whnf Σ Γ t'
-      (nfInd i (normal_instance u) nargs) (tSort S) (nfSort S) s.
+      (nfInd i (normal_instance u) nargs) (tSort S) (nfSort S) U.
 Proof.
   intro h. unfold deep_normal in h. depelim h; try discriminate.
   destruct (deep_normal_whnf_ind_shape Σ Γ t' A' nA s i u nargs h3)
-    as [args [S [et [eA en]]]].
-  subst t' A' nA.
-  exists (tInd i u args), args, S.
+    as [args [S [U [et [hr hw]]]]].
+  subst t'.
+  exists (tInd i u args), A', args, S, U.
   repeat split; try assumption; reflexivity.
+Qed.
+
+(** A stuck lift is not a lifted product or a nested lift. *)
+Lemma whnf_up_not_intro {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ s s' X :
+  whnf Σ Γ (tUp s s' X) ->
+  match X with tProd _ _ _ _ _ | tUp _ _ _ => False | _ => True end.
+Proof.
+  intro h. destruct X; cbn; try exact I; unfold whnf in h; depelim h;
+    repeat match goal with H : certified_derivation _ (nj_whne _ _) |- _ =>
+      solve [depelim H] end.
+Qed.
+
+(** The type a lambda is normalized at, below its lifts, is a product. *)
+Lemma deep_normal_whnf_lambda_type_prod {cf : checker_flags} {gc : GuardChecker}
+    (Σ : global_env_ext) Γ f T nT S r sa sb nDom nCod nBody :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) T nT S ->
+  is_up T = false ->
+  ∑ na Dom Cod, T = tProd na sa sb Dom Cod.
+Proof.
+  intros h hu. unfold deep_normal_whnf in h. dependent destruction h; try discriminate.
+  all: try peel_absurd.
+  all: try neutral_intro_absurd.
+  injection H as hr hsa hsb hnDom hnCod hnBody. subst.
+  do 3 eexists; reflexivity.
 Qed.
 
 Lemma deep_normal_whnf_lambda_inv {cf : checker_flags} {gc : GuardChecker}
@@ -2783,6 +2912,16 @@ Proof.
     exists na, A, B. repeat split; try reflexivity; try assumption.
   - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
     discriminate hf.
+  - (* a stuck lift is never a lifted product, but a lambda's type is one *)
+    exfalso.
+    match goal with hw : certified_derivation _ (nj_whnf _ (tUp _ _ ?X)),
+        hi : certified_derivation _ (nj_normal_whnf _ _ (nfLambda _ _ _ _ _ _) ?X _ _) |- _ =>
+      pose proof (whnf_up_not_intro _ _ _ _ _ hw) as hX;
+      destruct (deep_normal_whnf_peel Σ _ _ _ _ _ _ hi I) as (Ar & nAr & sr & hr & hl & hu)
+    end.
+    destruct (deep_normal_whnf_lambda_type_prod _ _ _ _ _ _ _ _ _ _ _ _ hl hu)
+      as (na0 & Dom0 & Cod0 & ->).
+    destruct hr; cbn in hX; exact hX.
 Qed.
 
 Lemma deep_normal_lambda_reduction_certificate {cf : checker_flags} {gc : GuardChecker}
@@ -3161,21 +3300,21 @@ Proof.
   apply eqb_eq in ei. subst name.
   destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
   destruct (deep_normal_ind_reduction_certificate Σ Γ t A nA s i u n ht)
-    as [t' [args [S [hrA [hrT [-> hW]]]]]].
+    as [t' [TL [args [S [U [hrA [hrT [-> [hrS hW]]]]]]]]].
   destruct (deep_normal_ind_reduction_certificate Σ Δ w B mA s' i v m2 hw)
-    as [w' [args' [S' [hrB [hrW [-> hW']]]]]].
+    as [w' [TR [args' [S' [U' [hrB [hrW [-> [hrS' hW']]]]]]]]].
   pose proof (deep_type_whnf_to_type Σ Γ (tInd i u args)
     (nfInd i (normal_instance u) n) S (dn_whnf_ind Σ Γ i u args)
-    (deep_normal_whnf_ind_as_type Σ Γ i u args S s n hW)) as hA.
+    (deep_normal_whnf_ind_as_type Σ Γ i u args S U n hW)) as hA.
   pose proof (deep_type_whnf_to_type Σ Δ (tInd i v args')
     (nfInd i (normal_instance v) m2) S' (dn_whnf_ind Σ Δ i v args')
-    (deep_normal_whnf_ind_as_type Σ Δ i v args' S' s' m2 hW')) as hB.
+    (deep_normal_whnf_ind_as_type Σ Δ i v args' S' U' m2 hW')) as hB.
   pose proof (deep_type_ind_args_context_sound wfΣ Γ Δ
     (tInd i u args) (tInd i v args') i u v n m2 S S'
     hm hA hB e hat) as cInd.
   exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
-    (tInd i u args) (tInd i v args') (tSort S) (tSort S') T s s'
-    hm hrT hrW cInd hT).
+    (tInd i u args) (tInd i v args') TL TR T s s'
+    hm hrT hrW (raises_cumul hrS cInd) hT).
 Qed.
 
 (** A product compared as a term, by the same route. *)
@@ -3190,15 +3329,15 @@ Proof.
   destruct m; cbn [normal_form_eqb] in e; try discriminate.
   destruct (deep_normal_product_reduction_certificate Σ Γ t A nA s
     r sa sb nDom nCod ht)
-    as [t' [na [Dom [Cod [S [hrA [hrT [-> [er hW]]]]]]]]].
+    as [t' [TL [na [Dom [Cod [S [U [hrA [hrT [-> [er [hrS hW]]]]]]]]]]]].
   destruct (deep_normal_product_reduction_certificate Σ Δ w B mA s'
     r0 domain_sort codomain_sort m1 m2 hw)
-    as [w' [na' [Dom' [Cod' [S' [hrB [hrW [-> [er' hW']]]]]]]]].
+    as [w' [TR [na' [Dom' [Cod' [S' [U' [hrB [hrW [-> [er' [hrS' hW']]]]]]]]]]]].
   subst r r0.
   pose proof (deep_normal_whnf_product_as_type Σ Γ na sa sb Dom Cod
-    S s nDom nCod hW) as hA.
+    S U nDom nCod hW) as hA.
   pose proof (deep_normal_whnf_product_as_type Σ Δ na'
-    domain_sort codomain_sort Dom' Cod' S' s' m1 m2 hW') as hB.
+    domain_sort codomain_sort Dom' Cod' S' U' m1 m2 hW') as hB.
   pose proof (deep_type_product_context_comparison wfΣ
     na.(binder_relevance) sa sb nDom nCod hDom hCod
     Γ Δ (tProd na sa sb Dom Cod)
@@ -3216,7 +3355,7 @@ Proof.
   exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
     (tProd na sa sb Dom Cod)
     (tProd na' domain_sort codomain_sort Dom' Cod')
-    (tSort S) (tSort S') T s s' hm hrT hrW cProd hT).
+    TL TR T s s' hm hrT hrW (raises_cumul hrS cProd) hT).
 Qed.
 
 (** A neutral comparison lifts to the normal judgment without any restriction
@@ -3232,9 +3371,9 @@ Proof.
   intros hn hNeutral Γ Δ t u A B m nA mA s s' T hm ht hu e hT.
   pose proof (neutral_nf_eqb Σ n m hn e) as hmNeutral.
   destruct (deep_normal_neutral_reduction_certificate Σ Γ t n A nA s hn ht)
-    as [t' [TL [AL [nAL [sAL [hrT [hL [hAL eAL]]]]]]]].
+    as [t' [TL [AL [nAL [sAL [hrT [hL hAL]]]]]]].
   destruct (deep_normal_neutral_reduction_certificate Σ Δ u m B mA s'
-    hmNeutral hu) as [u' [TR [AR [nAR [sAR [hrU [hR [hAR eAR]]]]]]]].
+    hmNeutral hu) as [u' [TR [AR [nAR [sAR [hrU [hR hAR]]]]]]].
   destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htTL cT].
   pose proof (hNeutral Γ Δ t' u' AL AR sAL sAR m hm hL hR e) as cMid.
   pose proof (normal_derivation_typing Σ _ hL) as htAL.

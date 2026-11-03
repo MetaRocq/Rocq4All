@@ -478,6 +478,50 @@ Proof.
   exact (fst (rename_nf_eqb_gen phi (S (nf_size n)) n ltac:(lia) f m hf)).
 Qed.
 
+(** The comparison of a term's normal type with an expected one ignores the
+    lifts on both sides; renaming preserves it as it does [normal_form_eqb]. *)
+Fixpoint nf_strip_up (n : normal_form) : normal_form :=
+  match n with nfUp _ _ n' => nf_strip_up n' | n => n end.
+
+Lemma normal_type_el_eqb_generic phi x y :
+  match x with nfUp _ _ _ | nfProd _ _ _ _ _ => False | _ => True end ->
+  normal_type_el_eqb phi x y = normal_form_eqb phi x (nf_strip_up y).
+Proof.
+  intro hx.
+  induction y; destruct x; cbn in *; try contradiction; try reflexivity.
+  all: first [match goal with IH : _ -> _ |- _ => exact (IH hx) end | exact IHy].
+Qed.
+
+Lemma rename_nf_strip_up f y :
+  rename_nf f (nf_strip_up y) = nf_strip_up (rename_nf f y).
+Proof. induction y; cbn; try reflexivity. exact IHy. Qed.
+
+Lemma rename_normal_type_el_eqb_generic phi f x y : injective f ->
+  match x with nfUp _ _ _ | nfProd _ _ _ _ _ => False | _ => True end ->
+  normal_type_el_eqb phi (rename_nf f x) (rename_nf f y) =
+  normal_type_el_eqb phi x y.
+Proof.
+  intros hf hx.
+  rw (normal_type_el_eqb_generic phi x y hx).
+  rw (normal_type_el_eqb_generic phi (rename_nf f x)).
+  { destruct x; cbn in *; trivial. }
+  rw -rename_nf_strip_up. apply rename_nf_eqb, hf.
+Qed.
+
+Theorem rename_normal_type_el_eqb phi f x y : injective f ->
+  normal_type_el_eqb phi (rename_nf f x) (rename_nf f y) =
+  normal_type_el_eqb phi x y.
+Proof.
+  induction x in f, y |- *; intro hf.
+  all: try solve [apply rename_normal_type_el_eqb_generic; [exact hf|exact I]].
+  - (* product *)
+    induction y; cbn [rename_nf normal_type_el_eqb] in *; try reflexivity.
+    + rw (rename_nf_eqb phi f x1 y1 hf).
+      rw (IHx2 (shiftn 1 f) y2 (shiftn_injective 1 f hf)). reflexivity.
+    + exact IHy.
+  - cbn [rename_nf normal_type_el_eqb]. exact (IHx _ _ hf).
+Qed.
+
 (* ===================================================================== *)
 (** * The renaming a derivation may be moved along                        *)
 (* ===================================================================== *)

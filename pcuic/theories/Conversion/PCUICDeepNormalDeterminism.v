@@ -2793,13 +2793,13 @@ Proof.
   1:{ split.
       - intros m mA s0 hm.
         destruct (normal_whnf_at_up_inv hm) as [nA' [[-> e'] hn]].
-        destruct (fst IHh _ _ _ hn) as [en [ea _]].
+        destruct (fst IHh2 _ _ _ hn) as [en [ea _]].
         split; [exact en|].
         split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl ea; reflexivity|].
         eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e'].
       - intros mA s0 hm.
         destruct (type_whnf_up_inv hm) as [nA' [[-> e'] hA]].
-        destruct (snd IHh _ _ hA) as [ea _].
+        destruct (snd IHh2 _ _ hA) as [ea _].
         split; [cbn [normal_form_eqb]; rw !normal_sort_eqb_refl ea; reflexivity|].
         eapply normal_sort_eqb_trans; [eassumption|apply normal_sort_eqb_sym; exact e']. }
 Qed.

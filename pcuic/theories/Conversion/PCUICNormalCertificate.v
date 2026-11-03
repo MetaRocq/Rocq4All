@@ -846,6 +846,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
     normal_sort_eqb Σ s s' = false ->
     leq_sort (global_ext_constraints Σ) s s' ->
+    (* The lifted type is stuck (a whnf), so no redex hides under it. *)
+    certified_derivation (nj_whnf Γ (tUp s s' A)) ->
     certified_derivation (nj_normal_whnf Γ t n A nA s) ->
     certified_derivation (nj_normal_whnf Γ t n (tUp s s' A) (nfUp s s' nA) S).
 
