@@ -1229,6 +1229,28 @@ implementation; please check.
    codomain sort by relevance and the codomain by `normal_type_el_eqb`, as for
    products in `normal_type_el_eqb`, or to drop the codomain fields. This is
    an algorithm change; awaiting a ruling.
+   RULED (2026-11-03): relax the nfLambda case (codomain sort by relevance,
+   codomain by `normal_type_el_eqb`, fields kept). NOT YET APPLIED: the
+   relaxation does not make the lambda step true. Take a neutral `n` with
+   `n : tProd na sA sB A B` and `n : tProd na sA s' A (tUp sB s' B)`. Normalized
+   at each type (`dn_normal_fun`), the eta bodies are the application nodes
+   `tApp na sA sB A B n x` and `tApp na sA s' A (tUp sB s' B) n x`, whose
+   normal forms are `nfApp` nodes differing in the codomain sort (`sB` vs
+   `s'`) and codomain (`nB` vs `nfUp sB s' nB`); `nfApp` compares both
+   strictly. Yet the two nodes are declaratively convertible: with
+   `h := tLambda na sA sB A B (tApp na sA sB A B n (tRel 0))`, `cumul_η_fun`
+   plus `cumul_beta` give `n ≡ h` at the left product; transported along the
+   typed path to the right product, `cumul_App` at the right node and the
+   relaxed `cumul_beta` (lambda annotations differing from the node's) give
+   `tApp ..s'.. (tUp B) n a ≡ tApp ..sB.. B n a`. The same derivation shows
+   the relaxed nfLambda case is sound. Consequences, awaiting a ruling:
+   (a) the `nfApp` case of `normal_form_eqb` must also compare the codomain
+   sort by relevance and the codomain by `normal_type_el_eqb`;
+   (b) `DeclarativeNeutralInjectivity` is false with lifts: `dna_app`
+   concludes `compare_sort sb sb'` and `B ≡ B'` at `sb` for these two nodes.
+   It would have to conclude relevance agreement of `sb sb'` and a chain
+   between `B` and `B'` (both under the left binder) instead, which is a
+   change beyond adding lift cases. `Property2App` is unaffected.
 
 ---
 
