@@ -2,11 +2,11 @@
 (** A source parameter instantiated by the growing tree family is handled by
     the substituted-telescope monotonicity theorem. *)
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import Environment.
+From MetaRocq.Common Require Import Environment config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICLiftSubst PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservationMonotonicity
-  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests.
+  NestedMutualSyntaxTests NestedMutualDeclarations NestedMutualDeclarationsTests NestedMutualCheckingTests.
 Module ModelNestedSubstitutedPrefixTests (Import Z : IZFU) (Import C : ChoiceOp Z).
 Module Import M := ModelNestedObservationMonotonicity.ModelNestedObservationMonotonicity Z C.
 Import L.
@@ -96,4 +96,33 @@ Proof.
    exact instantiated_local_prefix_positive.
  - exact growth.
 Qed.
+Section CheckedSource.
+Context {cf : checker_flags} univs retro rest
+ (wfbase : wf (mk_global_env univs rest retro))
+ (fresh : fresh_global nm_target rest)
+ (modeled : env_model (mk_global_env univs rest retro))
+ (legal : on_udecl univs nmd_parameter_block.(ind_universes)).
+Theorem checked_local_recursive_parameter_source_grows g bound R R' v E iv :
+ fam_le R R' ->
+ ind_sem (gfam g nm_target bound R) nmd_parameter_block
+   (nested_declaration_body nm_target [] 1 [nmd_parameter] 0 nmd_parameter_view) [] v
+   (map (interp (gfam g nm_target bound R) (subst_instance_valuation [] v) E) [prefix_local] ++ iv) ⊂
+ ind_sem (gfam g nm_target bound R') nmd_parameter_block
+   (nested_declaration_body nm_target [] 1 [nmd_parameter] 0 nmd_parameter_view) [] v
+   (map (interp (gfam g nm_target bound R') (subst_instance_valuation [] v) E) [prefix_local] ++ iv).
+Proof.
+ intro growth.
+ eapply (checked_positive_instantiated_source_in_context univs retro nm_target nmd_parameter_block rest
+   wfbase fresh modeled legal (nmc_parameter_checked (mk_global_env univs rest retro,Monomorphic_ctx))
+   0 (nested_declaration_body nm_target [] 1 [nmd_parameter] 0 nmd_parameter_view) eq_refl
+   g nm_target bound nmd_rose 0 (mkInd nm_target 0) (abstract_ind_instance nmd_rose)
+   [] [prefix_local] [prefix_local] R R' v E iv).
+ - change (context_subst [nested_binder_decl nmd_parameter] ([] ++ [prefix_local]) [prefix_local]).
+   unfold nested_binder_decl. apply context_subst_ass. constructor.
+ - reflexivity.
+ - intros [|k] cd found; [|destruct k; discriminate].
+   cbn in found. inversion found; subst cd. exact instantiated_local_prefix_positive.
+ - exact growth.
+Qed.
+End CheckedSource.
 End ModelNestedSubstitutedPrefixTests.

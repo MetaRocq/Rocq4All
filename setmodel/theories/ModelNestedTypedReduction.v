@@ -142,6 +142,38 @@ Proof.
    (nested_checked_unit_arity_sound φ).1 (fun X => X ∈ 𝕍 n)
    Γ Δ sorts fields v hv bounds E assignment).
 Qed.
+(** Scoping of a checked constructor follows from the source typing
+    derivation; it is independent of any completed recursive interpretation. *)
+Theorem nested_checked_parameter_scoped :
+ tclosed (fun _ => true) 0 (ptel md).
+Proof.
+ set (base_sound := (sound_in base md.(ind_universes) base modeled wfbase eq_refl).1).
+ exact (tclosed_impl _ _ _ _ (fun c h => eq_refl)
+   (wfl_tclosed (base,md.(ind_universes)) (genv_of rest) base_sound _ (onParams checked))).
+Qed.
+
+Theorem nested_checked_constructor_scoped j body k ctor
+ (found : nth_error md.(ind_bodies) j = Some body)
+ (constructor_found : nth_error body.(ind_ctors) k = Some ctor) :
+ tclosed (fun _ => true) 0 (ptel md) /\
+ tclosed (fun _ => true) #|md.(ind_params)| (ctel ctor) /\
+ forallb (wfm (fun _ => true) (#|ctel ctor| + #|md.(ind_params)|)) ctor.(cstr_indices).
+Proof.
+ pose proof (Alli_nth_error _ _ _ _ _ _ (onInductives checked) found) as valid_body.
+ destruct (All2_nth_error_Some _ _ (onConstructors valid_body) constructor_found)
+   as [sorts [sorts_found valid_constructor]].
+ set (stage_sound := (nested_checked_unit_arity_sound md.(ind_universes)).1).
+ split.
+ - exact nested_checked_parameter_scoped.
+ - split.
+   + exact (tclosed_impl _ _ _ _ (fun c h => eq_refl) (sorts_tclosed (stage,md.(ind_universes)) nested_checked_unit_genv stage_sound _ _ _ (on_cargs valid_constructor))).
+   + eapply (ctx_inst_forallb _ _ _ _ (on_cindices valid_constructor)).
+     intros t U judgment. destruct (stage_sound _ _ _ judgment.1) as [closed _].
+     rw app_context_length in closed.
+     unfold ctel. rw List.length_rev.
+     exact (wfm_impl _ _ _ _ (fun c h => eq_refl) closed).
+Qed.
+
 (** Source sort bounds discharge the telescope bound; neither a generated
     telescope-typing hypothesis nor a separate smallness hypothesis is used. *)
 Theorem nested_checked_unit_constructor_small j body k ctor

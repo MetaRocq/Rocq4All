@@ -444,10 +444,11 @@ dependent result indices. A checked context substitution reconstructs the
 source parameter environment, including local definitions. This lifts the
 telescope result to constructor-fit and source-family monotonicity with
 different interpreted parameter values, including parameters interpreted in an
-enclosing constructor environment. Scoped source parameters, fields and indices
-connect that local environment to the model’s parameter environment. Regressions
-instantiate a parameter with the growing tree family and with a product that
-also refers to an enclosing local variable. The remaining general result must derive the required
+enclosing constructor environment. The checked source block now supplies the
+parameter, constructor-field and result-index scoping facts, including the empty
+constructor case; callers need not assume them separately. Regressions instantiate
+a parameter with the growing tree family and with a product that also refers to
+an enclosing local variable. The remaining general result must derive the required
 instantiated positive telescopes from generic positivity and connect them to the
 coupled recursive families, including administrative indices and source case
 correspondence. The finite-table construction alone
