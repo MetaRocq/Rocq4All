@@ -251,7 +251,11 @@ Proof.
     pose proof (IHcod _ _ Y Y' mB sb sb' sb codomainBridge
       codomain codomain' (sconv_conv codomains)) as codomainEqual.
     cbn [normal_form_eqb].
-    now rw equalBinder equalDomainSort equalCodomainSort domainEqual codomainEqual.
+    rw equalBinder equalDomainSort domainEqual
+      (normal_sort_eqb_product Σ _ _ _ _ equalDomainSort equalCodomainSort)
+      (normal_sort_eqb_relevance Σ _ _ equalCodomainSort) eqb_refl
+      (normal_form_eqb_el Σ _ _ _ _ codomainEqual equalCodomainSort).
+    reflexivity.
   - intros Γ Δ A B m S S' R bridge left right converted.
     destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
@@ -441,6 +445,115 @@ Proof.
       cbn in notUpA. discriminate notUpA.
     + rw strip core. split; assumption.
   - rw strip core (deep_type_whnf_not_up notUp cert). split; assumption.
+Qed.
+
+Lemma deep_type_whnf_up_sorts {Γ T s s' nA S} :
+  deep_type_whnf Σ Γ T (nfUp s s' nA) S -> normal_sort_eqb Σ s s' = false.
+Proof.
+  intro h. unfold deep_type_whnf in h. depelim h; try discriminate.
+  all: try (exfalso; match goal with H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+    pose proof (normal_derivation_neutral_nf _ _ H) as hf;
+    cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  repeat match goal with H : nfUp _ _ _ = nfUp _ _ _ |- _ => injection H as ? ? ?; subst end.
+  assumption.
+Qed.
+
+(** A weak-head normal lift is not trivial, and its body is a core form:
+    neither a lift (they merge by [dn_up_up]) nor a product ([dn_up_prod]). *)
+Lemma deep_type_whnf_up_core {Γ T s s' nA S} :
+  whnf Σ Γ T -> deep_type_whnf Σ Γ T (nfUp s s' nA) S ->
+  nf_el_core nA = true × normal_sort_eqb Σ s s' = false × normal_sort_eqb Σ S s' = true.
+Proof.
+  intros wh cert.
+  pose proof (deep_type_whnf_up_sorts cert) as hss'.
+  destruct (deep_type_whnf_up_inv Σ Γ T s s' nA S cert) as [A [-> [_ [_ [hSs' [_ hA]]]]]].
+  pose proof (whnf_up_not_intro Σ Γ s s' A wh) as noIntro.
+  split; [|split; assumption].
+  destruct nA; try reflexivity.
+  - destruct (deep_type_whnf_product_inv Γ A _ _ _ _ _ _ hA) as (na & A' & B' & -> & _).
+    cbn in noIntro. contradiction.
+  - destruct (deep_type_whnf_up_inv Σ Γ A _ _ _ _ hA) as [A' [-> _]].
+    cbn in noIntro. contradiction.
+Qed.
+
+Lemma nf_el_core_strip m : nf_el_core m = true ->
+  nf_strip_up m = m × forall S, nf_core_sort S m = S.
+Proof. destruct m; cbn; intro; try discriminate; split; reflexivity. Qed.
+
+(** Type forms equal up to lifts at equal sorts are strictly equal: a top
+    lift is never trivial ([dn_type_up]) and never nested or over a product
+    (the whnf reduct), so a top [nfUp] only faces a top [nfUp] with equal
+    inner sorts, and the [nfProd] clause of [normal_form_eqb] is the product
+    clause of [el_gen] itself. *)
+Lemma el_eqb_strict_at_sort {Γ Δ A B n m s s'} :
+  deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+  normal_sort_eqb Σ s s' = true ->
+  normal_type_el_eqb Σ s n s' m = true ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hA hB hs e.
+  destruct (deep_type_reduction_certificate Σ Γ A n s hA) as [A0 [redA hA0]].
+  destruct (deep_type_reduction_certificate Σ Δ B m s' hB) as [B0 [redB hB0]].
+  pose proof (deep_type_red_whnf redA) as whA.
+  pose proof (deep_type_red_whnf redB) as whB.
+  clear hA hB redA redB.
+  destruct (normal_form_up_cases m) as [[c [d [m' ->]]]|[notUpM [stripM coreM]]].
+  - destruct (deep_type_whnf_up_core whB hB0) as [coreM' [hcd hs'd]].
+    destruct (nf_el_core_strip _ coreM') as [stripM' coreSM'].
+    rw el_gen_up_r in e.
+    destruct (normal_form_up_cases n) as [[a [b [n' ->]]]|[notUpN [stripN coreN]]].
+    + destruct (deep_type_whnf_up_core whA hA0) as [coreN' [hab hsb]].
+      cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN') stripM' coreSM' in e.
+      apply andb_true_iff in e as [hac hn'm'].
+      cbn [normal_form_eqb]. rw hac hn'm'.
+      rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsb)
+            (normal_sort_eqb_trans _ _ _ _ hs hs'd)).
+      reflexivity.
+    + destruct (nf_el_core n) eqn:coreN'.
+      * rw (el_gen_generic _ _ _ _ _ _ coreN') stripM' coreSM' in e.
+        apply andb_true_iff in e as [hsc _].
+        exfalso.
+        rw (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hsc)
+              (normal_sort_eqb_trans _ _ _ _ hs hs'd)) in hcd.
+        discriminate hcd.
+      * destruct n; cbn in coreN'; try discriminate;
+          [|exfalso; eapply notUpN; reflexivity].
+        destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
+          as (sa' & sb' & a' & b' & em & _).
+        rw stripM' in em. subst m'. cbn in coreM'. discriminate coreM'.
+  - destruct (normal_form_up_cases n) as [[a [b [n' ->]]]|[notUpN [stripN coreN]]].
+    + destruct (deep_type_whnf_up_core whA hA0) as [coreN' [hab hsb]].
+      cbn [el_gen] in e.
+      rw (el_gen_generic _ _ _ _ _ _ coreN') stripM (coreM s') in e.
+      apply andb_true_iff in e as [has' _].
+      exfalso.
+      rw (normal_sort_eqb_trans _ _ _ _ has'
+            (normal_sort_eqb_trans _ _ _ _ (normal_sort_eqb_sym _ _ _ hs) hsb)) in hab.
+      discriminate hab.
+    + destruct (nf_el_core n) eqn:coreN'.
+      * rw (el_gen_generic _ _ _ _ _ _ coreN') stripM (coreM s') in e.
+        apply andb_true_iff in e as [_ e]. exact e.
+      * destruct n; cbn in coreN'; try discriminate;
+          [|exfalso; eapply notUpN; reflexivity].
+        destruct (el_gen_prod_inv _ _ _ _ _ _ _ _ _ _ e)
+          as (sa' & sb' & a' & b' & em & _).
+        rw stripM in em. subst m.
+        destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ hA0)
+          as (_ & _ & _ & _ & _ & _ & eSA & _).
+        destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ hB0)
+          as (_ & _ & _ & _ & _ & _ & eSB & _).
+        assert (eProd : normal_sort_eqb Σ
+          (Sort.sort_of_product domain_sort codomain_sort)
+          (Sort.sort_of_product sa' sb') = true).
+        { eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sym _ _ _ eSA)|].
+          eapply normal_sort_eqb_trans; [exact hs|exact eSB]. }
+        cbn [el_gen] in e. cbn [normal_form_eqb].
+        apply andb_true_iff in e as [e e5].
+        apply andb_true_iff in e as [e e4].
+        apply andb_true_iff in e as [e e3].
+        apply andb_true_iff in e as [e1 e2].
+        rw e1 e2 eProd e3 e4 e5. reflexivity.
 Qed.
 
 Lemma vass_tip_relevance {Γ na s A} :
