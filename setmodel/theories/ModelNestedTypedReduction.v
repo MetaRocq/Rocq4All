@@ -9,7 +9,7 @@ From MetaRocq.SafeChecker Require Import PCUICNestedPositivityBinderTyping
  PCUICNestedPositivityBinderNormalization.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedObservedFamily ModelGlobal NestedCapturePruning NestedCaptureZeta NestedGenericMaterialCaptures NestedUnaryObservations NestedGenericHeadCaptures
  NestedExpansionNumbering NestedGenericCopyCaptures NestedHeadTranslation.
-From Stdlib Require Import ssreflect ssrbool.
+From Stdlib Require Import ssreflect ssrbool Lia.
 Module ModelNestedTypedReduction (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelGlobal.ModelGlobal Z C.
 Import L.
@@ -77,6 +77,43 @@ Theorem nested_generic_projection_index g v E p pu parameters sort i :
 Proof.
  intros shape informative. unfold nested_generic_observation_index.
  exact (unary_projection_observation g _ _ view _ _ _ p pu parameters sort i shape informative).
+Qed.
+
+(** For an assumption-only parameter telescope, the observed parameter is
+    the corresponding actual argument, with de Bruijn order accounted for. *)
+Theorem nested_generic_projection_index_argument g v E p pu parameters sort i :
+ uov_type _ view = tProj p pu parameters sort (tRel i) ->
+ Sort.is_propositional sort = false ->
+ Forall (fun d : context_decl => d.(decl_body) = None)
+   (gco_block _ _ _ _ origin).(ind_params) ->
+ i < (gco_block _ _ _ _ origin).(ind_npars) ->
+ nested_generic_observation_index g v E ≡
+ dnth p.(proj_arg) (psnd (interp g v E
+   (nth i (List.rev (firstn (gco_block _ _ _ _ origin).(ind_npars)
+     copy.(nncopy_arguments))) (tRel 0)))).
+Proof.
+ intros shape informative assumptions bound.
+ refine (trans (nested_generic_projection_index g v E p pu parameters sort i shape informative) _).
+ apply fequal. apply fequal. unfold penv, ptel, nested_generic_observation_parameters.
+ set (Δ := (gco_block _ _ _ _ origin).(ind_params)).
+ set (n := (gco_block _ _ _ _ origin).(ind_npars)).
+ change (i < n) in bound.
+ assert (hn : n = #|Δ|).
+ { unfold n, Δ. rw (gco_parameters _ _ _ _ origin).
+   now apply context_assumptions_ass. }
+ assert (enough : n <= #|nncopy_arguments copy|) by exact (gco_enough _ _ _ _ origin).
+ assert (hf : #|firstn n (nncopy_arguments copy)| = n) by (apply firstn_length_le; exact enough).
+ assert (hl : #|map (interp g v E) (firstn n (nncopy_arguments copy))| = #|List.rev Δ|).
+ { now rw length_map List.length_rev hf. }
+ refine (trans (tenv_ass g (subst_instance_valuation (nncopy_instance copy) v)
+   (List.rev Δ) junk (map (interp g v E) (firstn n (nncopy_arguments copy))) i
+   (Forall_rev assumptions) hl) _).
+ assert (hb : i < #|List.rev Δ|) by (rw List.length_rev; lia).
+ unfold ctx_env. rw (proj2 (Nat.ltb_lt _ _) hb).
+ rw -map_rev.
+ rw (nth_indep _ _ (interp g v E (tRel 0))).
+ - now rw length_map List.length_rev hf.
+ - now rw map_nth.
 Qed.
 
 (** The projected index is bounded by the checked source record's first
