@@ -410,6 +410,17 @@ indexed observations, recursive/dependent telescope signatures, all source
 bounds and coupled source/copy correspondence still need construction before
 extending `only_supported` or the consistency theorem.
 
+The source-observation interface also identifies primitive-projection fields
+from the computed unary view: their index is the projected component of the
+parameter environment. Equality of that component suffices to factor the source
+family, even if the captured records differ elsewhere. When the selected record
+is a member of a source family whose first field is a sort, its membership
+derives the observation bound through `nested_generic_projection_index_bounded`.
+The accepted neutral
+projection regression proves that two recursive candidates share the same
+bounded auxiliary fibre. This establishes that particular factorization; a
+general extraction of observations and recursive signature remains open.
+
 ### Finite constructor observation tables
 
 `ModelInductive` computes an observation for each source constructor by
