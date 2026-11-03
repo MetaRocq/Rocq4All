@@ -850,6 +850,32 @@ implementation; please check.
    `QuotReductRetyping` gains that premise; (ii) typing forbids lifted
    (non principal) product annotations on application nodes; (iii) node
    congruences compare annotations up to `Chain` (reverses decision (a)).
+   (2026-11-03, ruling) Option (i) chosen: the computational and
+   certificate `Quot.ind` steps get the premise that the `Quot.mk` spine's
+   stored annotations are the principal ones (read off the declared type of
+   `Quot.mk` at its own instance and arguments, as `cstr_node_type` is for
+   iota), and `QuotReductRetyping` gains it; `cumul_quot_ind` is unchanged.
+   A redex with deliberately lifted spine annotations stays stuck for the
+   checker while the spec still converts it (the importer never produces
+   such annotations); the stuck rule `dn_whne_quot_ind_stuck` must then also
+   accept a non principal spine, or the normalization assumption fails on
+   it. This is harmless for the injectivity assumptions because `Quot.ind`
+   proves an SProp motive, and positive types exclude proof irrelevance.
+   `Quot.lift` must NOT get the premise: its reduct type does not mention the
+   spine, so the spec converts a lifted-spine `Quot.lift` redex to `f mk3`
+   at a relevant (possibly positive) type, and a stuck checker would
+   contradict `DeclarativeNeutralInjectivity`.
+   NOT YET IMPLEMENTED, blocked: both halves still need `quot_spine_injective`,
+   i.e. two `Quot` spines typing one term compare at a sort. The two types
+   are lift free (the spine walk returns the declared codomains), but the
+   `Chain` between them may pass through `tUp` (raise, convert at the larger
+   sort, lower). Collapsing it needs `tUp a b Y ≡ tUp c b X` (or `≡ X`) to
+   give `Y ≡ X` up to one lift, which is `dtca_Up` only after taking the
+   whnf of `Y` (a product code computes by `up_Prod`, a nested lift merges).
+   That needs the normalization assumption `DeepNormalizationIn`, which
+   `quot_reduct_retyping` and its callers (`PCUICComputationalNormalCertification.v:47`,
+   `PCUICComputationalNormalComparison.v:40`) do not take today; awaiting a
+   ruling on threading it (or another route).
 
 ---
 
