@@ -1183,6 +1183,52 @@ implementation; please check.
    codomain chains. Call sites that need `sconv` of the codomains (the
    application injectivity route through `Property2App`) may need an
    open-statement change. Decide before continuing.
+18. (2026-11-03) Restatements after the `lagree` ruling (no open statement
+   changed):
+   - ValueInjectivity: the section also takes `hNorm : DeepNormalizationIn Σ`.
+     New `converted_types_chain` (the endpoint types of a conversion are
+     chain related). `converted_types_agree` now returns `lagree` through
+     `chain_lagree` (and needs only the left sort). New
+     `converted_core_types_agree`: if the left type is not a product and
+     neither type is a lift (`lift_core X = X`), Property1 still gives
+     `deep_type_ctor_agree`, via `chain_core_collapse`. New
+     `positive_type_core`. The inductive call sites use the core version;
+     `positive_type_not_product` inverts `lagree`.
+     `typed_constructor_inductive_instances` uses `chain_ind_collapse`.
+     ConstructorObserver threads `hNorm` through every theorem that took
+     `injective`.
+   - AppInjectivity: `property2app_annotation_agreement` returns `lagree`.
+     The application route through `Property2App`
+     (`neutral_app_comparison_from_components` and
+     `neutral_app_structural_comparison`, which have no callers in any
+     package) is false with lifts. Counterexample: `g = f` stored at
+     `tProd na sa s'' A (tUp sb s'' B)`. Neither lemma can be proved from
+     `Property2App` plus chains. Instead of changing `Property2App`, both
+     lemmas now take the product agreement
+     `deep_type_ctor_agree Σ Γ Conv (tProd na sa sb A B) (tProd na' sa' sb' A' B')`
+     as a premise. To prove them unconditionally, `Property2App` would have
+     to conclude what `dna_app` concludes: `compare_sort sa sa'`,
+     `compare_sort sb sb'`, `A ≡ A'` at `sa` and `B ≡ B'` at `sb`.
+     `structural_neutral_type_chain_comparison` and
+     `structural_neutral_inferred_type_comparison` are now stated at left sort
+     `sSProp` (via `chain_sprop_conv`). At a general sort they are false: a
+     neutral `A` and `tUp s s' A` are chain related, but their normal forms
+     differ.
+   - ComparisonSteps: `proof_declarative_comparison_step` uses
+     `chain_sprop_conv` and the relevance form of `chain_sort_indices`.
+   STOP (rule change needed): `lambda_whnf_declarative_comparison_step`
+   (ComparisonSteps ~584) is false with lifts. Take `f = tLambda na sA sB A B b`
+   and `g = tLambda na sA s' A (tUp sB s' B) b` with `sB <= s'`, `sB <> s'`.
+   `f` is typed at `tProd na sA s' A (tUp sB s' B)` by `type_Raise` plus
+   `cumul_up_Prod`. `cumul_beta` allows the lambda's annotations to differ
+   from the application node's ("by lift placement"). So `f x` and `g x` both
+   reduce to `b`, and `cumul_η_fun` gives `f ≡ g`. But `normal_form_eqb`
+   compares nfLambda codomain sorts with `normal_sort_eqb` and codomains with
+   `normal_form_eqb`, so `sB` vs `s'` and `nB` vs `nfUp sB s' nB` fail.
+   Completeness needs the nfLambda case of `normal_form_eqb` to compare the
+   codomain sort by relevance and the codomain by `normal_type_el_eqb`, as for
+   products in `normal_type_el_eqb`, or to drop the codomain fields. This is
+   an algorithm change; awaiting a ruling.
 
 ---
 
