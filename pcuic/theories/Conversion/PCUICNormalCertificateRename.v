@@ -219,6 +219,50 @@ Proof.
   rw (rename_closedn f 3 A4). 2: reflexivity. assumption.
 Qed.
 
+Lemma eqb_rename_injective f x y : injective f ->
+  eqb (rename f x) (rename f y) = eqb x y.
+Proof.
+  intro hf. destruct (eqb_spec x y) as [->|ne].
+  - apply eqb_refl.
+  - destruct (eqb_spec (rename f x) (rename f y)) as [e|]; [|reflexivity].
+    exfalso. exact (ne (rename_injective x f y hf e)).
+Qed.
+
+(** The principal comparison is insensitive to an injective renaming. *)
+Lemma principal_annotsb_rename f ty args : injective f ->
+  principal_annotsb (rename f ty) (map (map_annot_shift rename shiftn f) args)
+  = principal_annotsb ty args.
+Proof.
+  intro hf. induction args as [|n args IH] in ty |- *; [reflexivity|].
+  destruct ty; try reflexivity.
+  cbn [rename map principal_annotsb map_annot_shift aa_arg aa_dom aa_cod aa_sdom aa_scod].
+  rw -rename_subst10 IH. f_equal.
+  exact (eqb_rename_injective f (tProd na sA sB ty1 ty2)
+    (tProd na n.(aa_sdom) n.(aa_scod) n.(aa_dom) n.(aa_cod)) hf).
+Qed.
+
+Lemma principal_annotsb_rename_closed f ty args : injective f -> closed ty ->
+  principal_annotsb ty (map (map_annot_shift rename shiftn f) args)
+  = principal_annotsb ty args.
+Proof.
+  intros hf hc. rw -{1}(rename_closed f ty hc). exact (principal_annotsb_rename f ty args hf).
+Qed.
+
+Lemma quot_mk_principal_spineb_rename f t : injective f ->
+  quot_mk_principal_spineb Σ (rename f t) = quot_mk_principal_spineb Σ t.
+Proof.
+  intro hf. unfold quot_mk_principal_spineb. destruct (decompose_app t) as [hd args] eqn:e.
+  rw (decompose_app_rename e). destruct hd; try reflexivity. cbn [rename].
+  destruct (lookup_constant Σ _) as [d|] eqn:hl; [|reflexivity].
+  destruct (cst_quot d) as [[]|]; try reflexivity.
+  rw length_map. f_equal.
+  apply principal_annotsb_rename_closed; [exact hf|].
+  rw closedn_subst_instance.
+  have dd : declared_constant Σ k d.
+  { apply declared_constant_from_gen; exact (lookup_constant_declared_gen hl). }
+  exact (declared_constant_closed_type dd).
+Qed.
+
 End Facts.
 
 (* ===================================================================== *)
@@ -1708,6 +1752,7 @@ Lemma ren_quot_ind {ind u decl mk u' decl' n1 n2 n3 n4 n5 mk1 mk2 mk3 na sA sB A
   declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
   declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
   n5.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+  principal_annotsb decl'.(cst_type)@[u'] [mk1; mk2; mk3] = true ->
   typing Σ Γ n5.(aa_arg) Tq -> is_relevant typing Σ Γ Tq ->
   quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B) ->
   typing Σ Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]) T ->
@@ -1716,13 +1761,18 @@ Lemma ren_quot_ind {ind u decl mk u' decl' n1 n2 n3 n4 n5 mk1 mk2 mk3 na sA sB A
     (rename g (mkApps (tConst ind u) [n1; n2; n3; n4; n5]))
     (rename g (tApp na sA sB A B n4.(aa_arg) mk3.(aa_arg)))).
 Proof.
-  intros hd hk dmk hmk hspine hq hrel hdom ht hu.
+  intros hd hk dmk hmk hspine hprin hq hrel hdom ht hu.
   rw rename_mkApps. cbn [rename map].
   eapply dn_quot_ind with (mk1 := map_annot_shift rename shiftn g mk1)
     (mk2 := map_annot_shift rename shiftn g mk2)
     (mk3 := map_annot_shift rename shiftn g mk3);
-    [exact hd|exact hk|exact dmk|exact hmk| | | | | |].
+    [exact hd|exact hk|exact dmk|exact hmk| | | | | | |].
   - cbn [map_annot_shift aa_arg]. rw hspine rename_mkApps. reflexivity.
+  - change [map_annot_shift rename shiftn g mk1; map_annot_shift rename shiftn g mk2;
+            map_annot_shift rename shiftn g mk3]
+      with (map (map_annot_shift rename shiftn g) [mk1; mk2; mk3]).
+    rw principal_annotsb_rename_closed; [exact (fst (snd hr))| |exact hprin].
+    rw closedn_subst_instance. exact (declared_constant_closed_type dmk).
   - exact (nren_typing hr hq).
   - exact (is_relevant_nren hr hrel).
   - exact (quot_function_domain_rename g (declared_constant_closed_type hd) hdom).
@@ -1774,13 +1824,14 @@ Defined.
 Lemma ren_whne_quot_ind_stuck {ind u decl n1 n2 n3 n4 n5} :
   declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
   certified_derivation Σ (nj_whne Δ (rename g n5.(aa_arg))) ->
-  quot_mk_spineb Σ n5.(aa_arg) = false ->
+  quot_mk_principal_spineb Σ n5.(aa_arg) = false ->
   certified_derivation Σ
     (nj_whne Δ (rename g (mkApps (tConst ind u) [n1; n2; n3; n4; n5]))).
 Proof.
   intros hd hk hne hb. rw rename_mkApps. cbn [rename map].
   eapply dn_whne_quot_ind_stuck; [exact hd|exact hk|exact hne|].
-  cbn [map_annot_shift aa_arg]. rw quot_mk_spineb_rename. exact hb.
+  cbn [map_annot_shift aa_arg]. rw quot_mk_principal_spineb_rename; [exact (fst (snd hr))|].
+  exact hb.
 Defined.
 
 Lemma ren_whne_quot_ind_irrel {ind u decl n1 n2 n3 n4 n5 Tq} :

@@ -203,6 +203,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     declared_constant Σ mk decl' -> decl'.(cst_quot) = Some QuotMk ->
     n5.(aa_arg) = mkApps (tConst mk u') [mk1; mk2; mk3] ->
+    principal_annotsb decl'.(cst_type)@[u'] [mk1; mk2; mk3] = true ->
     typing Σ Γ n5.(aa_arg) Tq ->
     is_relevant typing Σ Γ Tq ->
     quot_function_domain decl.(cst_type) u n1 n2 n3 = Some (tProd na sA sB A B) ->
@@ -303,7 +304,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_whne_quot_ind_stuck Γ ind u decl n1 n2 n3 n4 n5 :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
     certified_derivation (nj_whne Γ n5.(aa_arg)) ->
-    quot_mk_spineb Σ n5.(aa_arg) = false ->
+    quot_mk_principal_spineb Σ n5.(aa_arg) = false ->
     certified_derivation (nj_whne Γ (mkApps (tConst ind u) [n1; n2; n3; n4; n5]))
 | dn_whne_quot_ind_irrel Γ ind u decl n1 n2 n3 n4 n5 Tq :
     declared_constant Σ ind decl -> decl.(cst_quot) = Some QuotInd ->
