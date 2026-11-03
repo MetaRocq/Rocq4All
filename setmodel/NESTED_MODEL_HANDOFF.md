@@ -436,8 +436,9 @@ of the constructor-fit predicate. For a `postel` positive telescope it derives
 that preservation from family inclusion and agreement of parameter environments,
 including preservation of dependent result indices. It derives parameter
 agreement from checked declarations and owner freshness, including parameter
-definitions. The table itself can vary with the candidate when arguments are
-recursive. The remaining general result must derive positive telescope
+definitions. It lifts positive telescopes to source-family monotonicity when
+the interpreted actual arguments agree. The table itself can vary with the
+candidate when arguments are recursive. The remaining general result must derive positive telescope
 certificates from generic positivity and connect the coupled recursive families, including administrative
 indices and source case correspondence. The finite-table construction alone
 neither proves this monotonicity nor extends the consistency theorem.
