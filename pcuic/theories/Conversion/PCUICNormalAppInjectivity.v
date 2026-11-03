@@ -314,8 +314,9 @@ Proof.
   pose proof (headComplete _ _ _ _ _ _ head head' headAgreement heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
   cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort
-    domainEqual codomainEqual headEqual argumentEqual.
+  now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
+    (normal_sort_eqb_relevance _ _ _ equalCodomainSort)
+    (normal_form_eqb_el _ _ _ _ _ codomainEqual equalCodomainSort) eqb_refl.
 Qed.
 
 (** Full source injectivity gives the application step at every positive
@@ -430,8 +431,9 @@ Proof.
   pose proof (headComplete _ _ _ _ _ _ head head' heads) as headEqual.
   pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
   cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort
-    domainEqual codomainEqual headEqual argumentEqual.
+  now rw equalBinder equalDomainSort domainEqual headEqual argumentEqual
+    (normal_sort_eqb_relevance _ _ _ equalCodomainSort)
+    (normal_form_eqb_el _ _ _ _ _ codomainEqual equalCodomainSort) eqb_refl.
 Qed.
 
 (** Projection agreement supplies the declared parameter telescope and
