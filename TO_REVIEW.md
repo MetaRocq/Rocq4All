@@ -1146,6 +1146,44 @@ implementation; please check.
    (NormalSound, any type) added and used by
    `deep_type_of_neutral_context_sound`.
 
+17. (2026-11-03) Internal restatements and new lemmas for the relaxed
+   `dn_type_neutral` (no rule change, no new open statement):
+   - Determinism (DeepNormalDeterminism and the certificate copy in
+     NormalComplete): new `whnf_sort_type_no_step` /
+     `type_whnf_sort_el_no_step` (a whnf type whose normal form is a sort up
+     to lifts takes no step), `el_sort_eqb_trans`, `up_core_sort`,
+     `type_whnf_sort_el_core`, `neutral_not_sort_property`. Two derivations
+     of the relaxed rule reduce their inferred types to one whnf, so the
+     recorded sorts agree.
+   - `comp_deep_type_whnf_neutral_inv` (ComputationalNormalComparison) gives
+     only `∑ A' U, deep_neutral Γ T n A' U`, like its certificate analogue.
+   - Certification: `certification_type_whnf_sort_el` and
+     `certification_type_sort_el` (a term of a type whose normal form is
+     `nfSort s` up to lifts has type `tSort s`, through `type_Lower`).
+   - NormalComplete: `deep_normal_whnf_structural_sort` (false with lifts:
+     the raise reads a structural form at `tUp s s' X`) is replaced by
+     `deep_normal_whnf_structural_type`, which returns the deep type and moves
+     typings at the assigned type down to the sort. New
+     `deep_normal_whnf_lifted_sort_type`, the same for any assigned type with
+     `up_core_sort A <> None`. `deep_normal_typed_at_sort` goes through
+     `chain_lagree`, and `comparison_complete_observe` gets `s ≡ s'` from
+     `deep_normal_unique` after renormalizing `u` at `B : tSort s`, where
+     before it used `chain_sort_indices`.
+   - AppInjectivity: `deep_normal_whnf_not_proof` (new), used by
+     `deep_normal_proof_sort`.
+   OPEN (stopped here): `property2app_annotation_agreement` (AppInjectivity
+   ~245) and `converted_types_agree` (ValueInjectivity 68) call the deleted
+   `chain_comparison_at_sort`. Both conclude a `deep_type_ctor_agree` between
+   two whnf types related only by a `Chain`. With lifts this is false for
+   products: `dn_up_prod` lifts the codomain, so codomains are related by
+   chains and not by `sconv`. The planned fix restates them to return
+   `lagree` (from `chain_lagree`) and adapts the call sites
+   (ValueInjectivity 103, 123, 196, 237, 310; ComparisonSteps 889, 1179;
+   ConstructorObserver 3131). Products then give domain conversion plus
+   codomain chains. Call sites that need `sconv` of the codomains (the
+   application injectivity route through `Property2App`) may need an
+   open-statement change. Decide before continuing.
+
 ---
 
 ## 2. Decisions taken without you
