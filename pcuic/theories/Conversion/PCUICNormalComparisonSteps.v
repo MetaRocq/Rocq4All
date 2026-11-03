@@ -805,7 +805,9 @@ Qed.
 Inductive canonical_type_head : normal_form -> Type :=
 | cth_sort R : canonical_type_head (nfSort R)
 | cth_product r sa sb nD nC : canonical_type_head (nfProd r sa sb nD nC)
-| cth_inductive i u args : canonical_type_head (nfInd i (normal_instance u) args).
+| cth_inductive i u args : canonical_type_head (nfInd i (normal_instance u) args)
+(* A stuck lift read as a term of its sort (TO_REVIEW 1.12, note 23). *)
+| cth_up s s' n : canonical_type_head (nfUp s s' n).
 Derive Signature for canonical_type_head.
 
 (** A canonical type-valued normal form is a type: its weak-head type is a
@@ -845,9 +847,9 @@ Proof.
       discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2 end).
   all: eexists; split; [exact (deep_normal_whnf_sort_type wfΣ inner)|].
   all: intros v hv.
-  all: match goal with HT : Σ ;;; _ |- tUp _ _ _ : tSort _ |- _ =>
-    destruct (PCUICConversionBoundary.inversion_tUp HT) as [hA0 [w0 l0]] end.
-  all: exact (type_Lower _ _ _ _ _ _ hv hA0 w0 l0).
+  all: match goal with HT : Σ ;;; _ |- tUp _ _ (tSort _) : tSort _ |- _ =>
+    destruct (PCUICConversionBoundary.inversion_tUp HT) as [hBody [wTarget lTarget]];
+    exact (type_Lower _ _ _ _ _ _ hv hBody wTarget lTarget) end.
 Qed.
 
 Lemma normal_canonical_type_certificate {Γ t n A nA s} :
@@ -866,8 +868,42 @@ Proof.
   - depelim shape; discriminate.
 Qed.
 
+(** A stuck lift compares through its body: the body is strictly smaller
+    and chain related to the right side after lowering, so the lift erasing
+    comparison applies and is strict at the agreeing sorts. *)
+Theorem type_up_declarative_comparison_step
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
+    {k Γ Δ A B s0 s1 n' m s s' R} :
+  el_comparison_below Σ k -> normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfUp s0 s1 n') s -> deep_type Σ Δ B m s' ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort R) -> nf_size (nfUp s0 s1 n') <= k ->
+  normal_form_eqb Σ (nfUp s0 s1 n') m = true.
+Proof.
+  intros elComplete bridge left right converted smaller.
+  destruct (deep_type_reduction_certificate Σ Γ A _ s left)
+    as [A0 [redLeft headLeft]].
+  destruct (deep_type_reduction_certificate Σ Δ B _ s' right)
+    as [B0 [redRight headRight]].
+  pose proof (deep_type_reduct_conversion wfΣ bridge redLeft redRight converted) as headConv.
+  destruct (deep_type_whnf_up_inv Σ Γ A0 _ _ _ s headLeft)
+    as [A1 [-> [_ [w [_ [l hA1]]]]]].
+  destruct (certified_whnf_up_body Σ Γ _ _ A1 (deep_type_red_whnf redLeft)) as [whA1 _].
+  pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
+  pose proof (deep_type_whnf_to_type Σ _ _ _ _ (deep_type_red_whnf redRight) headRight) as tB0.
+  pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l
+    (chain_cons (existT _ s headConv) (chain_nil _ _ _))) as ch.
+  pose proof (elComplete n' ltac:(cbn [nf_size] in smaller; lia) Γ Δ A1 B0 m s0 s'
+    bridge tA1 tB0 ch) as el.
+  change (normal_type_el_eqb Σ s (nfUp s0 s1 n') s' m = true) in el.
+  pose proof (conv_sorts_agree wfΣ normalizes injective (deep_type_has_type Σ _ _ _ _ left)
+    (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ right)) converted)
+    as sorts.
+  exact (el_eqb_strict_at_sort left right sorts el).
+Qed.
+
 (** Reading a type-valued normal form as a type avoids comparing it twice.
-    The sort, product, and saturated inductive cases then use their own steps. *)
+    The sort, product, saturated inductive, and stuck lift cases then use
+    their own steps. *)
 Theorem canonical_type_term_comparison_step
     (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {k Γ Δ t u A B n m nA mA s s' T} :
@@ -893,6 +929,8 @@ Proof.
   - exact (type_product_declarative_comparison_step normalizes injective
       typesComplete elComplete bridge leftType rightType convertedAtSort smaller).
   - exact (type_ind_declarative_comparison_step injective termsComplete
+      bridge leftType rightType convertedAtSort smaller).
+  - exact (type_up_declarative_comparison_step normalizes injective elComplete
       bridge leftType rightType convertedAtSort smaller).
 Qed.
 
