@@ -331,6 +331,37 @@ Proof. apply el_gen_up_r. Qed.
 Lemma normal_type_el_eqb_refl phi s x : normal_type_el_eqb phi s x s x = true.
 Proof. exact (snd (normal_form_eqb_refl_both phi x) s). Qed.
 
+Lemma normal_sort_eqb_relevance phi s t :
+  normal_sort_eqb phi s t = true -> relevance_of_sort s = relevance_of_sort t.
+Proof.
+  rw normal_sort_eqb_spec. intro e. destruct s, t; cbn in e |- *; try contradiction;
+    reflexivity.
+Qed.
+
+(** Strictly equal forms at equal sorts compare equal up to lifts. *)
+Lemma normal_form_eqb_el phi x : forall y sx sy,
+  normal_form_eqb phi x y = true -> normal_sort_eqb phi sx sy = true ->
+  normal_type_el_eqb phi sx x sy y = true.
+Proof.
+  induction x; intros y sx sy h hs; destruct y; cbn [normal_form_eqb] in h;
+    try discriminate h.
+  all: try (match goal with |- el_gen _ _ _ ?x _ ?y = true =>
+      rewrite (el_gen_generic _ _ _ x _ y eq_refl) end;
+    cbn [nf_core_sort nf_strip_up];
+    apply andb_true_iff; split; [exact hs|exact h]).
+  - repeat match goal with h : (_ && _) = true |- _ =>
+      apply andb_true_iff in h; destruct h end.
+    cbn [el_gen].
+    repeat match goal with h : _ = true |- _ => rw h end.
+    rw (IHx2 _ _ _ H0 H2).
+    rw (normal_sort_eqb_relevance _ _ _ H2) eqb_refl.
+    reflexivity.
+  - apply andb_true_iff in h; destruct h as [h1 h2].
+    apply andb_true_iff in h1; destruct h1 as [h1 _].
+    cbn [el_gen]. rw el_gen_up_r.
+    exact (IHx _ _ _ h2 h1).
+Qed.
+
 (** Elimination permission also covers index-determined data. The projection
     reconstruction used by guarded singleton reduction requires proof fields. *)
 Definition normal_case_guard phi cd left right : bool :=
