@@ -5343,7 +5343,7 @@ Fixpoint spine_comparison_sound {cf : checker_flags} {gc : GuardChecker}
   | nfNil => unit
   | nfCons (nfArg _ _ _ nA nB narg) tail =>
       DeepTypeContextComparisonAt Σ nA ×
-      DeepTypeContextComparisonAt Σ nB ×
+      DeepTypeElUpperAt Σ nB ×
       DeepNormalContextComparisonAt Σ narg ×
       spine_comparison_sound Σ tail
   | _ => Empty_set
@@ -5401,31 +5401,43 @@ Proof.
     pose proof (hjL := (All_local_env_tip hwL).2).
     pose proof (cA := hDom Γ Δ _ _ _ _ _ hm hAL hAR eDom).
     pose proof (hmCod := normal_ctx_bridge_vass wfΣ hm hwL hwR erR cA eSA).
-    pose proof (cB := hCod _ _ _ _ _ _ _ hmCod hBL hBR eCod).
+    (* the two codomains are compared up to lifts, which relates them by a
+       chain under the left binder *)
+    pose proof (chB := deep_type_el_upper_chain wfΣ _ hCod _ _ _ _ _ _ _
+      hmCod hBL hBR eCod).
     pose proof (cArg := hArg Γ Δ _ _ _ _ _ _ _ _ _ _ hm hargL hargR eArg
       (normal_derivation_typing Σ _ hargL)).
-    (* the right node is typed on its own side, and the bridge carries that
-       typing over, which is what the alpha step of the congruence needs *)
-    assert (htgApp : typing Σ Δ (mkApp b g) ((aa_cod b){0 := aa_arg b})).
-    { unfold mkApp. eapply type_App;
-        [exact (All_local_env_tip hwR).2|
-         exact (deep_type_has_type Σ _ _ _ _ hBR)|exact htgP|
-         exact (normal_derivation_typing Σ _ hargR)]. }
-    assert (htfApp : typing Σ Γ (mkApp a f) ((aa_cod a){0 := aa_arg a})).
-    { unfold mkApp. eapply type_App;
-        [exact hjL|exact (deep_type_has_type Σ _ _ _ _ hBL)|exact htfP|
-         exact (normal_derivation_typing Σ _ hargL)]. }
-    pose proof (htgAppΓ := normal_ctx_bridge_typing wfΣ hm htgApp).
-    pose proof (cStep := normal_app_comparison_step_of_result_conv wfΣ Γ
+    pose proof (cumul_typing wfΣ _ _ _ _ _ cArg).2 as hbA.
+    pose proof (cumul_typing wfΣ _ _ _ _ _ cfgP).2 as hgL.
+    pose proof (deep_type_has_type Σ _ _ _ _ hBL) as tB.
+    assert (huL : typing Σ Γ (tApp (aa_name a) (aa_sdom a) (aa_scod a)
+      (aa_dom a) (aa_cod a) g (aa_arg b)) ((aa_cod a){0 := aa_arg b})).
+    { eapply type_App; [exact hjL|exact tB|exact hgL|exact hbA]. }
+    (* first the head and the argument, at the left node *)
+    pose proof (c1 := normal_app_comparison_step_of_result_conv wfΣ Γ
+      (aa_name a) (aa_name a) (aa_sdom a) (aa_sdom a) (aa_scod a) (aa_scod a)
+      (aa_dom a) (aa_dom a) (aa_cod a) (aa_cod a) f g (aa_arg a) (aa_arg b) CL
+      hjL tB
+      (cumul_Refl typing Σ Γ Conv (aa_dom a) (tSort (aa_sdom a)) (unlift_TypUniv hjL))
+      (cumul_Refl typing Σ _ Conv (aa_cod a) (tSort (aa_scod a)) tB)
+      cfgP cArg hnextL huL eq_refl
+      (normal_sort_eqb_refl Σ (aa_sdom a)) (normal_sort_eqb_refl Σ (aa_scod a))).
+    (* then the node, whose codomain is related to the right one up to lifts *)
+    pose proof (c2 := normal_app_codomain_transport wfΣ Γ Δ
       (aa_name a) (aa_name b) (aa_sdom a) (aa_sdom b) (aa_scod a) (aa_scod b)
-      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) f g (aa_arg a) (aa_arg b)
-      ((aa_cod a){0 := aa_arg a})
-      hjL (deep_type_has_type Σ _ _ _ _ hBL) cA cB cfgP cArg
-      htfApp htgAppΓ erR eSA eSB).
+      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) g (aa_arg b)
+      hm hmCod hjL tB (All_local_env_tip hwR).2
+      (deep_type_has_type Σ _ _ _ _ hBR) hgL htgP hbA (chain_sym chB)).
+    pose proof (typing_unique_path wfΣ Γ _ _ _ huL
+      (cumul_typing wfΣ _ _ _ _ _ c1).2) as hP.
+    pose proof (conversion_along_cumul_path Γ Conv _ _ _ _ hP c2) as c2T.
+    assert (cStep : cumulSpec0 typing Σ Γ Conv (mkApp a f) (mkApp b g) CL).
+    { unfold mkApp.
+      eapply cumul_Trans; [exact (typing_closed_context hnextL)|exact c1|exact c2T]. }
     (* each walk continues at the type its own step reads, at which the step's
        application is typed *)
     exact (IHnargs2 _ _ _ _ _ _ _ _ _ hm hspL hspR eTail hrest
-      hnextL hnextR (conversion_retype wfΣ cStep hnextL)).
+      hnextL hnextR cStep).
 Qed.
 
 (** The half of a block comparison that needs only the ambient bridge: the
@@ -6834,6 +6846,9 @@ Proof.
     exact (fst (snd hs)).
   - eapply (deep_normal_of_neutral_context_sound wfΣ);
       [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
+  - cbn [spine_comparison_sound].
+    repeat match goal with H : DeepTypeBothAt _ _ |- _ => destruct H end.
+    exact (d5, (d4, (IHh3, IHh7))).
 Qed.
 
 (** Deep comparison soundness, unrestricted: both terms normalized at the
