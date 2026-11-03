@@ -772,6 +772,55 @@ implementation; please check.
    Optionally `dn_normal_at_up` should also require `tUp s s' A` to be a
    whnf (note 6 says "stuck lift" but the rule does not check it); then a
    lambda can never sit under it and `_lambda_inv` keeps its statement.
+   Nested lifts merge definitionally (`dn_up_up`, `PCUICDeepNormal.v:740`),
+   so with the whnf premise of note 10 a stuck lift has depth one: one `tUp`
+   over a non-lift whnf (`dn_whnf_up_ne`, `_up_ind`, `_up_sort`). `tUp` is
+   not a smart constructor; merging stays a reduction rule.
+
+10. (2026-11-03, user ruling) `dn_normal_at_up` requires the lifted type to
+   be a whnf, in both copies: `normal_derivation (nj_whnf Γ (tUp s s' A))`
+   in `PCUICDeepNormal.v` and `certified_derivation (nj_whnf ...)` in
+   `PCUICNormalCertificate.v`, placed after the `leq_sort` premise. Done.
+   Internal restatements in `Conversion/PCUICNormalSound.v` (all proved):
+   - `raises Σ Γ A B` (zero or more lifts) with `raises_typing`,
+     `raises_cumul`, `deep_normal_whnf_peel` (strip the `dn_normal_at_up`
+     steps). By the depth-one remark of note 9 a `raises` has at most one
+     step; the inductive was kept because it was already written and is no
+     more complex than the two-case sum.
+   - `deep_normal_whnf_product_shape`, `_ind_shape`, `_record_shape`
+     conclude `raises Γ (tSort S) A` (resp. `raises Γ (tInd ..) A`) plus
+     the derivation at `tSort S` (resp. the record facts at `tInd`);
+     `_construct_positive_shape`, `_construct_nonrecord_shape`,
+     `_cofix_shape`, the four `_prim_*_shape` keep their statements.
+   - `deep_normal_product_reduction_certificate`,
+     `deep_normal_ind_reduction_certificate`, `deep_normal_record_certificate`
+     return the reduct `A'` of the type with a `raises` into it.
+   - `deep_normal_whnf_neutral_certificate`, `neutral_certificate_prop`,
+     `deep_normal_neutral_reduction_certificate` drop the unused
+     `normal_form_eqb nA nA'` conjunct (the neutral rule now compares with
+     `normal_type_el_eqb`).
+   - `deep_normal_whnf_lambda_inv` keeps its statement; the `at_up` case is
+     refuted by `whnf_up_not_intro` (a whnf `tUp s s' X` has `X` neither a
+     product nor a lift) and `certified_whnf_up_body` (its body is a whnf
+     and not a lift).
+   - New: `deep_type_up_context_comparison` and
+     `deep_normal_up_context_comparison` (the `nfUp` cases of the
+     comparison soundness), via `cumul_Up` and `deep_type_whnf_up_inv`.
+   - `PCUICNormalRenaming.v`: `rename_normal_type_el_eqb`.
+11. (2026-11-03) FALSE with lifts: `types_comparison`
+   (`Conversion/PCUICQuotReductRetyping.v:83`, two types of one term compare
+   at the sort of the first) and its computational twin
+   `typing_types_comparison` (`PCUICComputationalNormalSound.v`, used by
+   `PCUICNormalComplete.v` 2584, 2606, 4197). Counterexample: `t : A` with
+   `A : tSort s`, and `t : tUp s s' A` by `type_Raise`; `tUp s s' A` is not
+   typed at `tSort s` when `s <> s'`. Even with both types products the
+   statement fails, since a lifted product computes to a product of lifted
+   components at another sort. The callers (`spine_step` and the Quot
+   reduct lemmas) only need typing facts (an argument typed at a domain),
+   which survive by transport along `Chain` (`type_Raise`/`type_Lower` per
+   lift step, `conversion_retype` per conversion step), but the product
+   injectivity they apply is stated for a conversion at one sort. This is
+   the unicity phase; not yet restated.
 
 ---
 
