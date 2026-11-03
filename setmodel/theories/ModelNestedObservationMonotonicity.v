@@ -381,7 +381,7 @@ Theorem checked_generic_plain_source_in_context {cf : checker_flags}
  (checked : on_inductive (lift_typing typing)
    (mk_global_env univs rest retro,container.(ind_universes)) kn container)
  j body (found : nth_error container.(ind_bodies) j = Some body)
- g owner bound owner_md result u args prefix R R' v E iv :
+ g owner bound owner_md result Γ u args prefix R R' v E iv :
  context_subst container.(ind_params) args prefix ->
  container.(ind_npars) = context_assumptions container.(ind_params) ->
  (forall k cd, nth_error body.(ind_ctors) k = Some cd ->
@@ -389,7 +389,7 @@ Theorem checked_generic_plain_source_in_context {cf : checker_flags}
    let indices := map (subst prefix #|ctel cd|) cd.(cstr_indices) in
    plain_tel owner (List.rev fields) *
    generic_positive_constructor_using abstracts (mk_global_env univs rest retro,container.(ind_universes))
-     owner owner_md result []
+     owner owner_md result Γ
      (it_mkProd_or_LetIn (List.rev fields) Sort.type0
        (tInd (mkInd owner result) (abstract_ind_instance owner_md) indices)))%type ->
  fam_le R R' ->
@@ -403,7 +403,7 @@ Proof.
    j body found g owner bound owner_md result (mkInd owner result) (abstract_ind_instance owner_md)
    u args prefix R R' v E iv); try eassumption.
  intros k cd present. destruct (positive k cd present) as [plain cert].
- pose proof (postel_of_generic abstracts _ owner owner_md result _ []
+ pose proof (postel_of_generic abstracts _ owner owner_md result _ Γ
    (List.rev (subst_telescope prefix 0 (ctel cd))) Sort.type0
    (tInd (mkInd owner result) (abstract_ind_instance owner_md)
      (map (subst prefix #|ctel cd|) cd.(cstr_indices))) eq_refl plain cert) as telescope.
