@@ -1099,6 +1099,21 @@ implementation; please check.
    `comp_whnf_up_comparison` (both via `cumul_Up` and `conversion_retype`).
    The section gains `hNorm`.
 
+15. (2026-11-03) `dn_type_up`, `dn_normal_up` and `dn_normal_at_up` gain the
+   premise `wf_sort Σ S` (the stored sort of the lifted type), again a
+   premise under the strengthening licence. Without it certification of a
+   stuck lift is false: the certificate needs `tUp s s' A : tSort S`, and
+   `normal_sort_eqb S s'` does not transfer well-formedness from `s'`.
+   `structural_type_chain_comparison` is restated at `sSProp` (its only user
+   is the proof-irrelevance case) via the new `chain_sprop_conv`;
+   `chain_sort_relevance`, `relevance_irrelevant_sprop` and
+   `sort_of_type_compare` are added to `PCUICChainCollapse.v`.
+   `projection_retyping_full` is added and `projection_retyping` derived from
+   it. In `PCUICComputationalNormalCertification.v` the neutral application's
+   product conversion comes from comparison soundness on the head type's
+   normal form (`certification_app_compatible`) and the spine step from
+   `chain_product_collapse`; the projection site uses `chain_ind_collapse`.
+
 ---
 
 ## 2. Decisions taken without you

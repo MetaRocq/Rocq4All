@@ -762,13 +762,14 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_sort_eqb Σ s s' = false ->
     normal_derivation (nj_whnf Γ (tUp s s' (tSort k)))
 | dn_type_up Γ s s' A nA S :
-    wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
     normal_sort_eqb Σ s s' = false ->
     leq_sort (global_ext_constraints Σ) s s' ->
     normal_derivation (nj_type_whnf Γ A nA s) ->
     normal_derivation (nj_type_whnf Γ (tUp s s' A) (nfUp s s' nA) S)
 (* A stuck lift read as a term of a sort, as [dn_normal_ind]. *)
 | dn_normal_up Γ s s' A nA S U :
+    wf_sort Σ S ->
     normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
     normal_sort_eqb Σ S s' = true ->
     normal_sort_eqb Σ s s' = false ->
@@ -780,7 +781,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (tSort S) (nfSort S) U)
 (* A term at a stuck lift is normalized at the lifted type. *)
 | dn_normal_at_up Γ t n s s' A nA S :
-    wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
+    wf_sort Σ S -> wf_sort Σ s' -> normal_sort_eqb Σ S s' = true ->
     normal_sort_eqb Σ s s' = false ->
     leq_sort (global_ext_constraints Σ) s s' ->
     (* The lifted type is stuck (a whnf), so no redex hides under it. *)
