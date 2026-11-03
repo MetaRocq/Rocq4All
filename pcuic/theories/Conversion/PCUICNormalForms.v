@@ -80,6 +80,36 @@ Qed.
 Lemma prim_string_eqb_refl x : prim_string_eqb x x = true.
 Proof. now apply prim_string_eqb_spec. Qed.
 
+(** Comparison of two normal types as types of the same elements: explicit
+    lifts are erased at the top and in product codomains, where a lift on a
+    product moves to, and codomain sorts are compared by relevance only.  It is
+    parametrized by the comparison [eqf] used for every other subform, so that
+    [normal_form_eqb] can use it for the codomains of lambda and application
+    nodes, whose annotations may differ by lift placement; the comparison
+    proper is [normal_type_el_eqb] below. *)
+Fixpoint el_gen (eqf : normal_form -> normal_form -> bool)
+    (phi : UnivConstraintSet.t) (x : normal_form) {struct x}
+    : normal_form -> bool :=
+  match x with
+  | nfUp _ _ x' => el_gen eqf phi x'
+  | nfProd r sa sb a b =>
+      fix go y :=
+        match y with
+        | nfUp _ _ y' => go y'
+        | nfProd r' sa' sb' a' b' =>
+            eqb r r' && normal_sort_eqb phi sa sa'
+              && eqb (relevance_of_sort sb) (relevance_of_sort sb')
+              && eqf a a' && el_gen eqf phi b b'
+        | _ => false
+        end
+  | x =>
+      fix go y :=
+        match y with
+        | nfUp _ _ y' => go y'
+        | y => eqf x y
+        end
+  end.
+
 Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool :=
   match x, y with
   | nfProof a, nfProof b => normal_form_eqb phi a b
@@ -89,8 +119,9 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
       eqb r r' && normal_sort_eqb phi sa sa' && normal_sort_eqb phi sb sb'
         && normal_form_eqb phi a a' && normal_form_eqb phi b b'
   | nfLambda r sa sb a b t, nfLambda r' sa' sb' a' b' t' =>
-      eqb r r' && normal_sort_eqb phi sa sa' && normal_sort_eqb phi sb sb'
-        && normal_form_eqb phi a a' && normal_form_eqb phi b b'
+      eqb r r' && normal_sort_eqb phi sa sa'
+        && eqb (relevance_of_sort sb) (relevance_of_sort sb')
+        && normal_form_eqb phi a a' && el_gen (normal_form_eqb phi) phi b b'
         && normal_form_eqb phi t t'
   | nfConst c u, nfConst c' u' => eqb c c' && normal_form_eqb phi u u'
   | nfInd i u a, nfInd i' u' a' =>
@@ -98,9 +129,10 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
   | nfConstruct i k u a, nfConstruct i' k' u' a' =>
       eqb i i' && eqb k k' && normal_form_eqb phi u u' && normal_form_eqb phi a a'
   | nfApp r sa sb f a b t, nfApp r' sa' sb' f' a' b' t' =>
-      eqb r r' && normal_sort_eqb phi sa sa' && normal_sort_eqb phi sb sb'
+      eqb r r' && normal_sort_eqb phi sa sa'
+        && eqb (relevance_of_sort sb) (relevance_of_sort sb')
         && normal_form_eqb phi f f' && normal_form_eqb phi a a'
-        && normal_form_eqb phi b b' && normal_form_eqb phi t t'
+        && el_gen (normal_form_eqb phi) phi b b' && normal_form_eqb phi t t'
   | nfCase i n r s u a ctx p bs c ts, nfCase i' n' r' s' u' a' ctx' p' bs' c' ts' =>
       eqb i i' && eqb n n' && eqb r r' && normal_sort_eqb phi s s'
         && normal_form_eqb phi u u'
@@ -141,6 +173,8 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
       normal_sort_eqb phi s t && normal_sort_eqb phi s' t' && normal_form_eqb phi a b
   | _, _ => false
   end.
+
+Notation normal_type_el_eqb phi := (el_gen (normal_form_eqb phi) phi).
 
 Definition normal_form_eq phi x y : Prop := normal_form_eqb phi x y = true.
 
@@ -184,9 +218,70 @@ Lemma normal_sort_eqb_trans phi s t v :
   normal_sort_eqb phi s v = true.
 Proof. rw !normal_sort_eqb_spec. intros e e'. now transitivity t. Qed.
 
-Lemma normal_form_eqb_refl phi x : normal_form_eqb phi x x = true.
+Fixpoint nf_strip_up (n : normal_form) : normal_form :=
+  match n with nfUp _ _ n' => nf_strip_up n' | n => n end.
+
+(** The forms [el_gen] compares with [eqf] after erasing the lifts of the
+    other side: neither a lift nor a product. *)
+Definition nf_el_core (x : normal_form) : bool :=
+  match x with nfUp _ _ _ | nfProd _ _ _ _ _ => false | _ => true end.
+
+Lemma nf_strip_up_not_up n s s' m : nf_strip_up n <> nfUp s s' m.
+Proof. induction n; cbn; try discriminate. exact IHn. Qed.
+
+Lemma el_gen_up_r eqf phi x s s' y :
+  el_gen eqf phi x (nfUp s s' y) = el_gen eqf phi x y.
+Proof. induction x in y |- *; cbn; try reflexivity. apply IHx. Qed.
+
+Lemma el_gen_strip_r eqf phi x y :
+  el_gen eqf phi x y = el_gen eqf phi x (nf_strip_up y).
+Proof. induction y; cbn [nf_strip_up]; try reflexivity. rw el_gen_up_r. exact IHy. Qed.
+
+Lemma el_gen_strip_l eqf phi x y :
+  el_gen eqf phi x y = el_gen eqf phi (nf_strip_up x) y.
+Proof. induction x; cbn [nf_strip_up el_gen]; try reflexivity. exact IHx. Qed.
+
+Lemma el_gen_generic eqf phi x y : nf_el_core x = true ->
+  el_gen eqf phi x y = eqf x (nf_strip_up y).
 Proof.
-  induction x; cbn;
+  intro hx. induction y; destruct x; cbn in hx |- *; try discriminate; try reflexivity.
+  all: exact IHy.
+Qed.
+
+Lemma el_gen_prod_inv eqf phi r sa sb a b y :
+  el_gen eqf phi (nfProd r sa sb a b) y = true ->
+  ∑ sa' sb' a' b', (nf_strip_up y = nfProd r sa' sb' a' b') ×
+    (normal_sort_eqb phi sa sa' = true) ×
+    (eqb (relevance_of_sort sb) (relevance_of_sort sb') = true) ×
+    (eqf a a' = true) × (el_gen eqf phi b b' = true).
+Proof.
+  induction y; cbn [el_gen nf_strip_up]; intro h; try discriminate.
+  - repeat match goal with h : (_ && _) = true |- _ =>
+      apply andb_true_iff in h; destruct h end.
+    match goal with h : eqb r _ = true |- _ => apply eqb_eq in h; subst end.
+    eexists _, _, _, _. repeat split; eassumption.
+  - exact (IHy h).
+Qed.
+
+Lemma el_gen_prod_intro eqf phi r sa sb a b y sa' sb' a' b' :
+  nf_strip_up y = nfProd r sa' sb' a' b' ->
+  normal_sort_eqb phi sa sa' = true ->
+  eqb (relevance_of_sort sb) (relevance_of_sort sb') = true ->
+  eqf a a' = true -> el_gen eqf phi b b' = true ->
+  el_gen eqf phi (nfProd r sa sb a b) y = true.
+Proof.
+  intros e h1 h2 h3 h4. rw el_gen_strip_r e. cbn [el_gen].
+  rw eqb_refl h1 h2 h3 h4. reflexivity.
+Qed.
+
+Lemma normal_form_eqb_refl_both phi x :
+  (normal_form_eqb phi x x = true) × (normal_type_el_eqb phi x x = true).
+Proof.
+  induction x;
+    repeat match goal with h : _ × _ |- _ => destruct h end.
+  all: match goal with |- (normal_form_eqb _ ?x _ = true) × _ =>
+    assert (c1 : normal_form_eqb phi x x = true) end.
+  all: try (cbn [normal_form_eqb];
     repeat match goal with h : _ = true |- _ => rw h end;
     rw ?eqb_refl;
     repeat match goal with
@@ -195,48 +290,24 @@ Proof.
         rw (normal_universe_eqb_spec p u u); reflexivity
     | |- context [prim_string_eqb ?x ?x] => rw (prim_string_eqb_refl x)
     end;
-    reflexivity.
+    reflexivity).
+  all: split; [exact c1|].
+  all: first
+    [ cbn [el_gen]; rw el_gen_up_r; assumption
+    | cbn [el_gen]; rw ?eqb_refl ?normal_sort_eqb_refl;
+      repeat match goal with h : _ = true |- _ => rw h end; reflexivity
+    | rewrite el_gen_generic; [exact c1|reflexivity] ].
 Qed.
 
-(** Comparison of two normal types as types of the same elements: explicit
-    lifts are erased at the top and in product codomains, where a lift on a
-    product moves to, and codomain sorts are compared by relevance only. *)
-Fixpoint normal_type_el_eqb (phi : UnivConstraintSet.t) (x : normal_form) {struct x}
-    : normal_form -> bool :=
-  match x with
-  | nfUp _ _ x' => normal_type_el_eqb phi x'
-  | nfProd r sa sb a b =>
-      fix go y :=
-        match y with
-        | nfUp _ _ y' => go y'
-        | nfProd r' sa' sb' a' b' =>
-            eqb r r' && normal_sort_eqb phi sa sa'
-              && eqb (relevance_of_sort sb) (relevance_of_sort sb')
-              && normal_form_eqb phi a a' && normal_type_el_eqb phi b b'
-        | _ => false
-        end
-  | x =>
-      fix go y :=
-        match y with
-        | nfUp _ _ y' => go y'
-        | y => normal_form_eqb phi x y
-        end
-  end.
+Lemma normal_form_eqb_refl phi x : normal_form_eqb phi x x = true.
+Proof. exact (fst (normal_form_eqb_refl_both phi x)). Qed.
 
 Lemma normal_type_el_eqb_up_r phi x s s' y :
   normal_type_el_eqb phi x (nfUp s s' y) = normal_type_el_eqb phi x y.
-Proof. induction x in y |- *; cbn; try reflexivity. apply IHx. Qed.
+Proof. apply el_gen_up_r. Qed.
 
 Lemma normal_type_el_eqb_refl phi x : normal_type_el_eqb phi x x = true.
-Proof.
-  induction x; cbn [normal_type_el_eqb].
-  all: first [ rw normal_type_el_eqb_up_r; assumption
-             | exact (normal_form_eqb_refl _ _)
-             | idtac ].
-  all: cbn; rw ?eqb_refl ?normal_sort_eqb_refl ?normal_form_eqb_refl;
-    repeat match goal with h : normal_type_el_eqb _ ?b ?b = true |- _ => rw h end;
-    reflexivity.
-Qed.
+Proof. exact (snd (normal_form_eqb_refl_both phi x)). Qed.
 
 (** Elimination permission also covers index-determined data. The projection
     reconstruction used by guarded singleton reduction requires proof fields. *)
