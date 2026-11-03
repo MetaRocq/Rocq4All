@@ -491,6 +491,8 @@ neither proves this monotonicity nor extends the consistency theorem.
 The generic expansion certificate now records that every fresh opening marker
 has inductive index zero, as produced by the generic positivity rule. The
 original field and container positivity certificates can consequently be
-reconstructed from expansion evidence, including nested openings. This is a
-source-positivity bridge; positivity of materialized constructor telescopes
-and the coupled model remain to be established.
+reconstructed from expansion evidence, including nested openings. The
+certificate-guided materialization also preserves generic positivity: its
+proof transports witnesses across local contexts of equal length. Computed
+material capture sources now carry those certificates automatically. Deriving
+model positivity and the coupled recursive model remains to be established.
