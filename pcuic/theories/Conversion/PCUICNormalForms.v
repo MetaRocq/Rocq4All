@@ -121,7 +121,13 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
   | nfRel i, nfRel j => eqb i j
   | nfSort s, nfSort t => normal_sort_eqb phi s t
   | nfProd r sa sb a b, nfProd r' sa' sb' a' b' =>
+      (* Term-level products also agree on their own sort: a telescope spine
+         records no argument type, so two products compared as arguments must
+         sit at one sort for the comparison to be sound without assumptions
+         (TO_REVIEW 1.12, note 23). *)
       eqb r r' && normal_sort_eqb phi sa sa'
+        && normal_sort_eqb phi (Sort.sort_of_product sa sb)
+             (Sort.sort_of_product sa' sb')
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
         && normal_form_eqb phi a a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
   | nfLambda r sa sb a b t, nfLambda r' sa' sb' a' b' t' =>
@@ -351,7 +357,12 @@ Proof.
       rewrite (el_gen_generic _ _ _ x _ y eq_refl) end;
     cbn [nf_core_sort nf_strip_up];
     apply andb_true_iff; split; [exact hs|exact h]).
-  - cbn [el_gen]. exact h.
+  - apply andb_true_iff in h; destruct h as [h e5].
+    apply andb_true_iff in h; destruct h as [h e4].
+    apply andb_true_iff in h; destruct h as [h e3].
+    apply andb_true_iff in h; destruct h as [h _].
+    apply andb_true_iff in h; destruct h as [e1 e2].
+    cbn [el_gen]. rw e1 e2 e3 e4 e5. reflexivity.
   - apply andb_true_iff in h; destruct h as [h1 h2].
     apply andb_true_iff in h1; destruct h1 as [h1 _].
     cbn [el_gen]. rw el_gen_up_r.
