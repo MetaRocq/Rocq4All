@@ -922,6 +922,29 @@ implementation; please check.
      cannot relate to a product (`certified_whne_not_up` rules out
      `dtca_ne`), a contradiction. Property1 is used only at one conversion
      at one sort, so no assumption across a raise step is needed.
+   Done (2026-11-03, commit "Quot.ind reduces only on a principal Quot.mk
+   spine"): the premise as planned. `quot_mk_principal_spineb` matches the
+   head and the kind itself (it does not call `quot_mk_spineb`) and checks
+   `(#|args| =? 3) && principal_annotsb d.(cst_type)@[u] args`.
+   `QuotReductRetyping`'s `Quot.ind` half gains the same principal premise
+   (it is stated for the rule's instances). Internal restatements:
+   `quot_step_property` (Determinism and NormalComplete) carries
+   `m = 4 -> principal_annotsb decl'.(cst_type)@[u'] [m1; m2; m3] = true` in
+   its matched spine case; `quot_ind_contraction_not_whnf` (both files)
+   takes the principal premise; new `quot_mk_principal_spineb_eq` (both
+   files). New lemmas: `map_injective_All`, `rename_injective` (structural,
+   in `PCUICNormalRenaming.v`), `eqb_rename_injective`,
+   `principal_annotsb_rename(_closed)`, `quot_mk_principal_spineb_rename`
+   (`PCUICNormalCertificateRename.v`). `ren_quot_ind` and
+   `ren_whne_quot_ind_stuck` take the new premises.
+   Open statement gaining a lift case: `deep_type_ctor_agree` (the body of
+   Property1) had no case for two lifts, although `PCUICLiftDesign.v`
+   proposes `dtca_Up`; without it Property1 is refutable on a reflexive
+   stuck lift (`tUp s s' A ≡ tUp s s' A` with `A` neutral). Added as the last
+   constructor: `dtca_Up s s' t t' A A'`, with `compare_sort Conv s t`,
+   `wf_sort t`, `compare_sort Conv s' t'`, `wf_sort t'` and
+   `sconv Γ A A' s`. New `deep_whne_not_up`; `type_agreement_neutral_right`
+   gains the corresponding absurd case.
 
 ---
 
