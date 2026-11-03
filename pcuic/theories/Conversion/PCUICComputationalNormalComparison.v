@@ -2941,7 +2941,7 @@ Fixpoint comp_spine_comparison_sound (n : normal_form) : Type :=
   match n with
   | nfNil => unit
   | nfCons (nfArg _ _ _ nA nB narg) tail =>
-      CompTypeComparisonAt nA × CompTypeComparisonAt nB ×
+      CompTypeComparisonAt nA × CompTypeElUpperAt nB ×
       CompNormalComparisonAt narg × comp_spine_comparison_sound tail
   | _ => Empty_set
   end.
@@ -3035,24 +3035,44 @@ Proof.
     pose proof (cA := hDom Γ Δ _ _ _ _ _ hm hAL hAR
       (conv_boundary_vass_typ hjL) (conv_boundary_vass_typ hjR) eDom resAL resAR).
     pose proof (hmCod := normal_ctx_bridge_vass wfΣ hm hwL hwR erR cA eSA).
-    pose proof (cB := hCod _ _ _ _ _ _ _ hmCod hBL hBR hBtyL hBtyR eCod
-      resBL resBR).
+    (* the codomains are compared up to lifts, which yields a chain under the
+       left binder *)
+    pose proof (chB := comp_type_el_upper_chain _ hCod _ _ _ _ _ _ _ hmCod
+      hBL hBR hBtyL hBtyR eCod resBL resBR).
     pose proof (cArg := hArg Γ Δ _ _ _ _ _ _ _ _ _ _ hm hargL hargR
       (comp_sorted_at_here (conv_boundary_vass_typ hjL))
       (comp_sorted_at_here (conv_boundary_vass_typ hjR))
       hargTyL hargTyR eArg hargTyL resargL resargR).
+    pose proof (cumul_typing wfΣ _ _ _ _ _ cfgP).2 as hgL.
+    pose proof (cumul_typing wfΣ _ _ _ _ _ cArg).2 as hbA.
     assert (htfApp : typing Σ Γ (mkApp a f) ((aa_cod a){0 := aa_arg a})).
     { unfold mkApp. eapply type_App;
         [exact hjL|exact hBtyL|exact htfP|exact hargTyL]. }
-    assert (htgApp : typing Σ Δ (mkApp b g) ((aa_cod b){0 := aa_arg b})).
-    { unfold mkApp. eapply type_App;
-        [exact hjR|exact hBtyR|exact htgP|exact hargTyR]. }
-    pose proof (htgAppΓ := normal_ctx_bridge_typing wfΣ hm htgApp).
-    pose proof (cStep := normal_app_comparison_step_of_result_conv wfΣ Γ
+    assert (huL : typing Σ Γ (tApp (aa_name a) (aa_sdom a) (aa_scod a)
+      (aa_dom a) (aa_cod a) g (aa_arg b)) ((aa_cod a){0 := aa_arg b})).
+    { eapply type_App; [exact hjL|exact hBtyL|exact hgL|exact hbA]. }
+    (* first the head and the argument, at the left node *)
+    pose proof (c1 := normal_app_comparison_step_of_result_conv wfΣ Γ
+      (aa_name a) (aa_name a) (aa_sdom a) (aa_sdom a) (aa_scod a) (aa_scod a)
+      (aa_dom a) (aa_dom a) (aa_cod a) (aa_cod a) f g (aa_arg a) (aa_arg b)
+      ((aa_cod a){0 := aa_arg a}) hjL hBtyL
+      (cumul_Refl typing Σ Γ Conv (aa_dom a) (tSort (aa_sdom a))
+        (unlift_TypUniv hjL))
+      (cumul_Refl typing Σ _ Conv (aa_cod a) (tSort (aa_scod a)) hBtyL)
+      cfgP cArg htfApp huL eq_refl
+      (normal_sort_eqb_refl _ _) (normal_sort_eqb_refl _ _)).
+    (* then the node, whose codomain is related to the right one up to lifts *)
+    pose proof (c2 := normal_app_codomain_transport wfΣ Γ Δ
       (aa_name a) (aa_name b) (aa_sdom a) (aa_sdom b) (aa_scod a) (aa_scod b)
-      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) f g (aa_arg a) (aa_arg b)
-      ((aa_cod a){0 := aa_arg a})
-      hjL hBtyL cA cB cfgP cArg htfApp htgAppΓ erR eSA eSB).
+      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) g (aa_arg b)
+      hm hmCod hjL hBtyL hjR hBtyR hgL htgP hbA (chain_sym chB)).
+    pose proof (hP := typing_unique_path wfΣ Γ _ _ _ huL
+      (cumul_typing wfΣ _ _ _ _ _ c1).2).
+    pose proof (c2T := conversion_along_cumul_path Γ Conv _ _ _ _ hP c2).
+    assert (cStep : cumulSpec0 typing Σ Γ Conv (mkApp a f) (mkApp b g)
+      ((aa_cod a){0 := aa_arg a})).
+    { unfold mkApp. eapply cumul_Trans;
+        [exact (typing_closed_context htfApp)|exact c1|exact c2T]. }
     exact (IHnargs2 _ _ _ _ _ _ _ _ _ _ _ _ hspL hspR hm resspL resspR
       eTail hrest htL0 htR0 cStep).
 Qed.
@@ -4128,6 +4148,9 @@ Proof.
   1:{ eapply comp_whnf_of_neutral; [|exact IHh2].
       exact (normal_derivation_comp_neutral_nf h2). }
   (* the lift node, at the type and at the term level *)
+  (* the spine node, whose argument codomain is compared up to lifts *)
+  1:{ cbn [comp_spine_comparison_sound].
+      exact (IHh2.1, (IHh3.2, (IHh4, IHh8))). }
   1:{ exact (comp_type_up_both IHh). }
   1:{ exact (comp_whnf_up_comparison IHh3.1). }
 Qed.

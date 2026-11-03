@@ -2789,7 +2789,8 @@ Proof.
       destruct (IHh8 _ _ hm8) as [es ej].
       split; [|exact ej].
       cbn [normal_form_eqb].
-      rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
+      rw !eqb_refl !normal_sort_eqb_refl ea earg es
+        (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
       reflexivity. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
