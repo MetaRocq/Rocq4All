@@ -370,6 +370,10 @@ Lemma rename_nf_strip_up f y :
   rename_nf f (nf_strip_up y) = nf_strip_up (rename_nf f y).
 Proof. induction y; cbn; try reflexivity. exact IHy. Qed.
 
+Lemma rename_nf_core_sort f s y :
+  nf_core_sort s (rename_nf f y) = nf_core_sort s y.
+Proof. induction y in s |- *; cbn; try reflexivity. exact (IHy _). Qed.
+
 Lemma rename_nf_eqb_gen phi k :
   forall n, nf_size n < k -> forall f m, injective f ->
   (normal_form_eqb phi (rename_nf f n) (rename_nf f m) = normal_form_eqb phi n m)
@@ -377,8 +381,8 @@ Lemma rename_nf_eqb_gen phi k :
        = normal_form_eqb phi n m)
   × ((forall j, normal_form_eqb phi (rename_nf_mfix j f n) (rename_nf_mfix j f m)
        = normal_form_eqb phi n m)
-     × (normal_type_el_eqb phi (rename_nf f n) (rename_nf f m)
-       = normal_type_el_eqb phi n m)).
+     × (forall sn sm, normal_type_el_eqb phi sn (rename_nf f n) sm (rename_nf f m)
+       = normal_type_el_eqb phi sn n sm m)).
 Proof.
   induction k as [|k IH]; intros n hn f m hf; [cbn in hn; lia|].
   assert (hfs : forall j, injective (shiftn j f)) by (intro; now apply shiftn_injective).
@@ -395,7 +399,7 @@ Proof.
           rw (fst (IH x ltac:(lia) g y ltac:(auto)))
       | |- context [normal_form_eqb ?ph (rename_nf_ctx ?g ?x) (rename_nf_ctx ?g ?y)] =>
           rw (fst (snd (IH x ltac:(lia) g y ltac:(auto))))
-      | |- context [el_gen (normal_form_eqb ?ph) ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+      | |- context [el_gen (normal_form_eqb ?ph) ?ph _ (rename_nf ?g ?x) _ (rename_nf ?g ?y)] =>
           rw (snd (snd (snd (IH x ltac:(lia) g y ltac:(auto)))))
       end.
     all: try reflexivity.
@@ -453,27 +457,28 @@ Proof.
     all: reflexivity.
   - split; cycle 1.
     { (* the comparison up to lifts *)
+      intros sn sm.
       destruct (nf_el_core n) eqn:hc.
       - assert (hc' : nf_el_core (rename_nf f n) = true)
           by (destruct n; try discriminate hc; reflexivity).
-        rw (el_gen_generic _ phi n m hc) (el_gen_generic _ phi _ (rename_nf f m) hc').
-        rw -rename_nf_strip_up. exact (main _).
+        rw (el_gen_generic _ phi sn n sm m hc) (el_gen_generic _ phi sn _ sm (rename_nf f m) hc').
+        rw -rename_nf_strip_up rename_nf_core_sort. f_equal. exact (main _).
       - destruct n; try discriminate hc.
-        + rw (el_gen_strip_r _ phi _ m) (el_gen_strip_r _ phi _ (rename_nf f m)).
-          rw -rename_nf_strip_up.
+        + rw (el_gen_strip_r _ phi sn _ sm m) (el_gen_strip_r _ phi sn _ sm (rename_nf f m)).
+          rw -rename_nf_strip_up rename_nf_core_sort.
           pose proof (nf_strip_up_not_up m) as hnu.
           destruct (nf_strip_up m); cbn [rename_nf el_gen]; try reflexivity.
           * cbn [nf_size] in hn.
             repeat match goal with
             | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
                 rw (fst (IH x ltac:(lia) g y ltac:(auto)))
-            | |- context [el_gen (normal_form_eqb ?ph) ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+            | |- context [el_gen (normal_form_eqb ?ph) ?ph _ (rename_nf ?g ?x) _ (rename_nf ?g ?y)] =>
                 rw (snd (snd (snd (IH x ltac:(lia) g y ltac:(auto)))))
             end.
             reflexivity.
           * exfalso. exact (hnu _ _ _ eq_refl).
         + cbn [rename_nf el_gen nf_size] in hn |- *.
-          exact (snd (snd (snd (IH n ltac:(lia) f m hf)))). }
+          exact (snd (snd (snd (IH n ltac:(lia) f m hf))) _ _). }
     intro j.
     destruct n; try (destruct m; [..|rw rename_nf_mfix_cons; cbn; reflexivity|idtac]; exact (main _)).
     destruct m; try (rw rename_nf_mfix_cons; cbn; reflexivity).
@@ -563,12 +568,12 @@ Qed.
 
 (** The comparison of a term's normal type with an expected one ignores the
     lifts on both sides; renaming preserves it as it does [normal_form_eqb]. *)
-Theorem rename_normal_type_el_eqb phi f x y : injective f ->
-  normal_type_el_eqb phi (rename_nf f x) (rename_nf f y) =
-  normal_type_el_eqb phi x y.
+Theorem rename_normal_type_el_eqb phi f sx x sy y : injective f ->
+  normal_type_el_eqb phi sx (rename_nf f x) sy (rename_nf f y) =
+  normal_type_el_eqb phi sx x sy y.
 Proof.
   intro hf.
-  exact (snd (snd (snd (rename_nf_eqb_gen phi (S (nf_size x)) x ltac:(lia) f y hf)))).
+  exact (snd (snd (snd (rename_nf_eqb_gen phi (S (nf_size x)) x ltac:(lia) f y hf))) sx sy).
 Qed.
 
 (* ===================================================================== *)
