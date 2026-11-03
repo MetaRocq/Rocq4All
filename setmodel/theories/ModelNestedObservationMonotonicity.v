@@ -4,8 +4,9 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.SafeChecker Require Import PCUICNestedPositivityFreshness.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedConstructorObservations
  NestedExpansionNumbering NestedGenericCopyCaptures.
 Module ModelNestedObservationMonotonicity (Import Z : IZFU) (Import C : ChoiceOp Z).
@@ -95,6 +96,65 @@ Proof.
  intros found assumptions positive growth.
  eapply positive_constructor_observation_mono; [exact found|exact positive|exact growth|].
  intros i. unfold penv. apply assumption_telescope_environment_agree. exact assumptions.
+Qed.
+
+(** Parameters from an older block can also contain definitions: when their
+    syntax omits the new owner, both candidate interpretations agree on them. *)
+Corollary positive_constructor_observation_mono_noocc
+  g0 owner bound owner_md result result_ind result_u container body k cd R R' u v args :
+ nth_error body.(ind_ctors) k = Some cd ->
+ Forall (fun d : context_decl => no_ind_occ owner d.(decl_type) /\
+   option_default (no_ind_occ owner) d.(decl_body) true) (ptel container) ->
+ postel owner owner_md result (ctel cd) (tInd result_ind result_u cd.(cstr_indices)) ->
+ fam_le R R' ->
+ constructor_observation (gfam g0 owner bound R) container body u v args k ⊂
+ constructor_observation (gfam g0 owner bound R') container body u v args k.
+Proof.
+ intros found absent positive growth.
+ eapply positive_constructor_observation_mono; [exact found|exact positive|exact growth|].
+ apply penv_agree. eapply tagree_noocc; [intros; reflexivity|apply gfam_agree|exact absent].
+Qed.
+
+Lemma context_absence_to_forall owner (Γ : context) :
+ test_context (no_ind_occ owner) Γ ->
+ Forall (fun d : context_decl => no_ind_occ owner d.(decl_type) /\
+   option_default (no_ind_occ owner) d.(decl_body) true) Γ.
+Proof.
+ induction Γ as [|d Γ IH]; cbn; [constructor|].
+ intros valid. apply andb_true_iff in valid as [tail head].
+ apply andb_true_iff in head as [body ty].
+ constructor; [now split|now apply IH].
+Qed.
+
+(** A declared container's parameter context is owner-free when the owner is
+    fresh for its checked prefix. This includes local definitions. *)
+Lemma declared_parameters_omit_fresh_owner {cf : checker_flags} {gc : GuardChecker}
+ {gcc : GuardCheckerCorrect} Σ owner ind block body :
+ wf Σ -> fresh_global owner Σ.(declarations) ->
+ declared_inductive Σ ind block body ->
+ Forall (fun d : context_decl => no_ind_occ owner d.(decl_type) /\
+   option_default (no_ind_occ owner) d.(decl_body) true) (ptel block).
+Proof.
+ intros valid fresh declared. unfold ptel. apply Forall_rev.
+ pose proof (on_declared_inductive (wfΣ := valid) declared) as checked.
+ apply context_absence_to_forall.
+ exact (typing_context_fresh_absent (Σ := (Σ, ind_universes block)) owner (ind_params block) valid fresh (onParams checked.1)).
+Qed.
+
+Theorem declared_positive_constructor_observation_mono
+ {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+ Σ owner ind container body g0 bound owner_md result result_ind result_u k cd R R' u v args :
+ wf Σ -> fresh_global owner Σ.(declarations) ->
+ declared_inductive Σ ind container body ->
+ nth_error body.(ind_ctors) k = Some cd ->
+ postel owner owner_md result (ctel cd) (tInd result_ind result_u cd.(cstr_indices)) ->
+ fam_le R R' ->
+ constructor_observation (gfam g0 owner bound R) container body u v args k ⊂
+ constructor_observation (gfam g0 owner bound R') container body u v args k.
+Proof.
+ intros valid fresh declared found positive growth.
+ eapply positive_constructor_observation_mono_noocc; [exact found| |exact positive|exact growth].
+ exact (declared_parameters_omit_fresh_owner Σ owner ind container body valid fresh declared).
 Qed.
 
 Section Source.

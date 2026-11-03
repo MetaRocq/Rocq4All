@@ -434,11 +434,10 @@ an actual compiler origin with an ancestor argument.
 `ModelNestedObservationMonotonicity` reduces component growth to preservation
 of the constructor-fit predicate. For a `postel` positive telescope it derives
 that preservation from family inclusion and agreement of parameter environments,
-including preservation of dependent result indices. It discharges parameter
-agreement when the parameter telescope contains only assumptions; definitions
-still require a separate argument. The table itself can vary
-with the candidate when arguments are recursive. The remaining general result
-must derive those telescope and parameter-agreement premises from generic
-positivity and connect the coupled recursive families, including administrative
+including preservation of dependent result indices. It derives parameter
+agreement from checked declarations and owner freshness, including parameter
+definitions. The table itself can vary with the candidate when arguments are
+recursive. The remaining general result must derive positive telescope
+certificates from generic positivity and connect the coupled recursive families, including administrative
 indices and source case correspondence. The finite-table construction alone
 neither proves this monotonicity nor extends the consistency theorem.
