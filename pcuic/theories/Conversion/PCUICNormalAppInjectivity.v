@@ -678,7 +678,7 @@ Corollary structural_neutral_type_comparison_iff
 Proof.
   intros shape left right. split.
   - intro equal.
-    exact (normal_derivation_comparison_sound wfΣ _ left
+    exact ((normal_derivation_comparison_sound wfΣ _ left).1
       Γ Γ A B m S S'
       (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ left)))
       left right equal).

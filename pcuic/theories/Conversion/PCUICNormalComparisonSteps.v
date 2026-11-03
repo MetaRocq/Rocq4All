@@ -16,7 +16,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalRenaming PCUICNormalFormEquality
   PCUICNormalComplete PCUICNormalInjectivity PCUICNormalStructuralComplete
-  PCUICNormalReductionComplete PCUICNormalValueInjectivity PCUICConstructorObserver PCUICAlphaCase.
+  PCUICNormalReductionComplete PCUICNormalValueInjectivity PCUICConstructorObserver PCUICAlphaCase PCUICChainCollapse.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 
@@ -534,7 +534,7 @@ Proof.
     (deep_type_has_type Σ _ _ _ _ leftType)
     (normal_ctx_bridge_typing wfΣ bridge
       (deep_type_has_type Σ _ _ _ _ rightType))) as sorts.
-  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; tauto).
+  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; congruence).
   subst s'.
   pose proof (deep_normal_prop_form left eq_refl) as shape.
   rw shape in smaller.
@@ -542,8 +542,8 @@ Proof.
   cbn [normal_form_eqb].
   eapply typesComplete;
     [cbn [nf_size] in smaller; lia|exact bridge|exact leftType|exact rightType|].
-  exact (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ typesChain (deep_type_has_type Σ _ _ _ _ leftType)).
+  exact (chain_sprop_conv wfΣ normalizes injective typesChain
+    (deep_type_has_type Σ _ _ _ _ leftType)).1.
 Qed.
 
 Lemma eta_application_head_conversion {Γ na sa sb Dom Cod f g} :
