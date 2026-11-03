@@ -6,7 +6,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
-From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelNestedTelescopeSignature.
+From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint ModelNestedTelescopeSignature
+ NestedGenericPositivity SupportedSpec.
 Module ModelNestedTelescopeReconstruction (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedTelescopeSignature.ModelNestedTelescopeSignature Z C.
 Import L.
@@ -223,6 +224,35 @@ Proof.
      result_ok Q n i c bs md g0 R count valid (ltS_lt _ _ hc) matches constants agreement
      (independent c (ltS_lt _ _ hc) matches) (lets c (ltS_lt _ _ hc) matches) typed length' result forward).
  - exact (telescope_selected_source_step Q i x constants agreement independent lets ready backward).
+Qed.
+(** Generic positivity supplies the strong reconstruction shape for every
+    recursive field that has the model's plain product form. *)
+Theorem telescope_generic_source_selected_equation {cf : checker_flags} {gc : GuardChecker}
+ (abstracts : global_env_ext -> inductive -> inductive -> mutual_inductive_body ->
+   one_inductive_body -> constructor_body -> nat -> term -> Type)
+ (Σ : global_env_ext) (contexts : nat -> nat -> context) Q n i :
+ nb = #|md.(ind_bodies)| -> Valid n i ->
+ (forall name instance valuation, g_const g0 name instance valuation ≡ g_const (base i) name instance valuation) ->
+ genv_agree (fun name => negb (kn == name)) (gV g0 kn md R) (base i) ->
+ (forall c, c < kinds -> Matches i c -> rec_args_ok kn [] (T c)) ->
+ (forall c, c < kinds -> Matches i c -> forall q d,
+   nth_error (T c) q = Some d -> d.(decl_body) = None ->
+   no_ind_occ kn d.(decl_type) = false ->
+   (prod_ind_shape kn d.(decl_type) *
+    generic_positive_argument_using abstracts Σ kn md [] (contexts c q) d.(decl_type))%type) ->
+ (forall c, c < kinds -> Matches i c -> Forall (fun d => option_default (no_ind_occ kn) d.(decl_body) true) (T c)) ->
+ (forall c, c < kinds -> Matches i c -> tallD (gV g0 kn md R) (w i)
+   (fun ty E => no_ind_occ kn ty = false -> recursive_rebuild_ready (gV g0 kn md R) (w i) ty E) (T c) (env i)) ->
+ (forall j args a, R (wabs md (w i)) j args a -> Q (encode j args,a)) ->
+ (forall j args a, Q (encode j args,a) -> rebuilt_child md (w i) R j args a) ->
+ forall x, telescope_source_operator (i,x) ↔
+   telescope_selected_operator kn kinds T base w env encode Matches ctor_tag result_ok Q (i,x).
+Proof.
+ intros count valid constants agreement independent positive lets ready forward backward x.
+ eapply telescope_source_selected_equation; try eassumption.
+ intros c bound matches.
+ eapply generic_plain_rec_args_strong; [exact (independent c bound matches)|].
+ exact (positive c bound matches).
 Qed.
 End Operators.
 End ModelNestedTelescopeReconstruction.
