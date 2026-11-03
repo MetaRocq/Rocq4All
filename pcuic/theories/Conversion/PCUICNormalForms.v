@@ -121,8 +121,9 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
   | nfRel i, nfRel j => eqb i j
   | nfSort s, nfSort t => normal_sort_eqb phi s t
   | nfProd r sa sb a b, nfProd r' sa' sb' a' b' =>
-      eqb r r' && normal_sort_eqb phi sa sa' && normal_sort_eqb phi sb sb'
-        && normal_form_eqb phi a a' && normal_form_eqb phi b b'
+      eqb r r' && normal_sort_eqb phi sa sa'
+        && eqb (relevance_of_sort sb) (relevance_of_sort sb')
+        && normal_form_eqb phi a a' && el_gen (normal_form_eqb phi) phi sb b sb' b'
   | nfLambda r sa sb a b t, nfLambda r' sa' sb' a' b' t' =>
       eqb r r' && normal_sort_eqb phi sa sa'
         && eqb (relevance_of_sort sb) (relevance_of_sort sb')
@@ -350,13 +351,7 @@ Proof.
       rewrite (el_gen_generic _ _ _ x _ y eq_refl) end;
     cbn [nf_core_sort nf_strip_up];
     apply andb_true_iff; split; [exact hs|exact h]).
-  - repeat match goal with h : (_ && _) = true |- _ =>
-      apply andb_true_iff in h; destruct h end.
-    cbn [el_gen].
-    repeat match goal with h : _ = true |- _ => rw h end.
-    rw (IHx2 _ _ _ H0 H2).
-    rw (normal_sort_eqb_relevance _ _ _ H2) eqb_refl.
-    reflexivity.
+  - cbn [el_gen]. exact h.
   - apply andb_true_iff in h; destruct h as [h1 h2].
     apply andb_true_iff in h1; destruct h1 as [h1 _].
     cbn [el_gen]. rw el_gen_up_r.
