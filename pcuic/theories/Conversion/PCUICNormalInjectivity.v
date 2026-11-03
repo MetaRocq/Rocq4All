@@ -13,7 +13,7 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv.
+  PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv PCUICConversionChain.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
@@ -178,9 +178,13 @@ Inductive declarative_neutral_agree {cf : checker_flags} {gc : GuardChecker}
     declarative_neutral_agree Σ Γ (tConst c u) (tConst c u')
 | dna_app na na' sa sa' sb sb' A A' B B' f g a b :
     eq_binder_annot na na' ->
-    compare_sort Σ Conv sa sa' -> compare_sort Σ Conv sb sb' ->
+    compare_sort Σ Conv sa sa' ->
+    (* The codomain sorts agree by relevance only and the codomains are
+       related by a chain under the left binder: a head may be stored at a
+       product whose codomain is lifted (TO_REVIEW 1.12, note 18 (b)). *)
+    relevance_of_sort sb = relevance_of_sort sb' ->
     cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
-    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    Chain Σ (Γ ,, vass na sa A) B B' ->
     cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
     cumulSpec0 typing Σ Γ Conv a b A ->
     declarative_neutral_agree Σ Γ f g ->
@@ -271,9 +275,9 @@ Lemma declarative_neutral_app_left {cf : checker_flags} {gc : GuardChecker}
   ∑ na' sa' sb' A' B' g b,
     (y = tApp na' sa' sb' A' B' g b) ×
     eq_binder_annot na na' ×
-    compare_sort Σ Conv sa sa' × compare_sort Σ Conv sb sb' ×
+    compare_sort Σ Conv sa sa' × relevance_of_sort sb = relevance_of_sort sb' ×
     cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ×
-    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ×
+    Chain Σ (Γ ,, vass na sa A) B B' ×
     cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ×
     cumulSpec0 typing Σ Γ Conv a b A ×
     declarative_neutral_agree Σ Γ f g.

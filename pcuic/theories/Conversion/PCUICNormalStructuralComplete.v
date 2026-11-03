@@ -13,8 +13,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalSound PCUICNormalFormEquality.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
-From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse.
-From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.PCUIC.Conversion Require Import PCUICChainCollapse PCUICNormalRenaming.
+From Stdlib Require Import ssreflect ssrbool Lia Arith.Wf_nat.
 
 Section AbstractPositivity.
 Context {positivity_criterion : PositivityCriterion} {positivity_stable : PositivityStable}.
@@ -386,6 +386,189 @@ Proof.
   destruct (PCUICConversionBoundary.inversion_tUp tT) as [hA [_ _]].
   destruct (certified_whnf_up_body Σ _ _ _ _ wT) as [wA _].
   eexists _, _. repeat split; eassumption.
+Qed.
+
+(** ** Completeness of the lift-erasing type comparison
+
+    A chain between two types, whose derivations may lie at different
+    sorts, gives the lift-erasing comparison [normal_type_el_eqb]
+    (TO_REVIEW 1.12, note 20). The lemma is parameterized by a predicate on
+    the left form, closed under the lift body and the product parts, with
+    two oracles for the core forms reached after erasing lifts: weak-head
+    transport across the bridge and the strict comparison. *)
+
+Lemma deep_type_whnf_core_not_prod {Γ A n S} :
+  nf_el_core n = true -> deep_type_whnf Σ Γ A n S -> is_prod A = false.
+Proof.
+  intros core cert. unfold deep_type_whnf in cert.
+  depelim cert; cbn in core; try discriminate core; try reflexivity.
+  destruct A; try reflexivity. exfalso. eapply deep_whne_not_product; eassumption.
+Qed.
+
+Lemma deep_type_whnf_not_up {Γ A n S} :
+  (forall s0 s1 n', n <> nfUp s0 s1 n') -> deep_type_whnf Σ Γ A n S ->
+  lift_core A = A.
+Proof.
+  intros notUp cert. unfold deep_type_whnf in cert. depelim cert; try reflexivity.
+  - destruct A; try reflexivity. exfalso. eapply certified_whne_not_up; eassumption.
+  - exfalso. eapply notUp. reflexivity.
+Qed.
+
+Lemma normal_form_up_cases (m : normal_form) :
+  (∑ s0 s1 m', m = nfUp s0 s1 m') +
+  ((forall s0 s1 m', m <> nfUp s0 s1 m') × nf_strip_up m = m ×
+   forall S0, nf_core_sort S0 m = S0).
+Proof.
+  destruct m; try (right; split; [intros ? ? ? e; discriminate e|split; reflexivity]).
+  left. do 3 eexists. reflexivity.
+Qed.
+
+(** The core of a weak-head normal type carries the stripped form at the
+    core sort. *)
+Lemma deep_type_whnf_lift_core {Γ B m S} :
+  whnf Σ Γ B -> deep_type_whnf Σ Γ B m S ->
+  whnf Σ Γ (lift_core B) ×
+  deep_type_whnf Σ Γ (lift_core B) (nf_strip_up m) (nf_core_sort S m).
+Proof.
+  intros wh cert.
+  destruct (normal_form_up_cases m) as [[s0 [s1 [m' ->]]]|[notUp [strip core]]].
+  - destruct (deep_type_whnf_up_inv Σ Γ B s0 s1 m' S cert)
+      as [A [-> [_ [_ [_ [_ hA]]]]]].
+    destruct (certified_whnf_up_body Σ Γ s0 s1 A wh) as [whA notUpA].
+    cbn [lift_core nf_strip_up nf_core_sort].
+    destruct (normal_form_up_cases m') as [[t0 [t1 [m'' ->]]]|[_ [strip core]]].
+    + destruct (deep_type_whnf_up_inv Σ Γ A t0 t1 m'' s0 hA) as [A' [-> _]].
+      cbn in notUpA. discriminate notUpA.
+    + rw strip core. split; assumption.
+  - rw strip core (deep_type_whnf_not_up notUp cert). split; assumption.
+Qed.
+
+Lemma vass_tip_relevance {Γ na s A} :
+  wf_local Σ (Γ ,, vass na s A) -> relevance_of_sort s = na.(binder_relevance).
+Proof.
+  intro wf. destruct (All_local_env_tip wf).2 as [_ [s0 [_ [[e er]]]]].
+  cbn in *. subst. exact er.
+Qed.
+
+Theorem chain_el_comparison_complete_in (P : normal_form -> Type)
+  (P_up : forall s s' n, P (nfUp s s' n) -> P n)
+  (P_prod : forall r sa sb nA nB, P (nfProd r sa sb nA nB) -> P nA × P nB)
+  (whnfP : forall Γ Δ A n s, P n -> nf_el_core n = true ->
+    normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+    deep_type_whnf Σ Γ A n s -> whnf Σ Δ A)
+  (compP : forall Γ Δ A B n m s s' R, P n ->
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort R) -> normal_form_eqb Σ n m = true) :
+  forall n, P n -> forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    Chain Σ Γ A B -> normal_type_el_eqb Σ s n s' m = true.
+Proof.
+  intros n pn. remember (nf_size n) as k eqn:size. revert n pn size.
+  pattern k. apply lt_wf_ind. clear k.
+  intros k IH n pn size Γ Δ A B m s s' bridge hA hB ch.
+  destruct (deep_type_reduction_certificate Σ Γ A n s hA) as [A0 [redA hA0]].
+  destruct (deep_type_reduction_certificate Σ Δ B m s' hB) as [B0 [redB hB0]].
+  pose proof (chain_reducts bridge redA redB ch) as ch0.
+  pose proof (deep_type_red_whnf redA) as whA0.
+  pose proof (deep_type_red_whnf redB) as whB0.
+  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB)) as wfΔ.
+  pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA0 hA0) as tA0.
+  pose proof (deep_type_whnf_to_type Σ _ _ _ _ whB0 hB0) as tB0.
+  clear hA hB ch redA redB.
+  destruct (nf_el_core n) eqn:core.
+  - (* A core form: erase the lifts of the right side and compare strictly. *)
+    pose proof (whnfP Γ Δ A0 n s pn core bridge wfΔ hA0) as whA0Δ.
+    pose proof (chain_bridge_reverse bridge wfΔ ch0) as chΔ.
+    pose proof (normal_ctx_bridge_typing_reverse bridge wfΔ
+      (deep_type_has_type Σ _ _ _ _ tA0)) as tyA0Δ.
+    pose proof (deep_type_whnf_core_not_prod core hA0) as notProd.
+    assert (notUp : forall s0 s1 n', n <> nfUp s0 s1 n').
+    { intros s0 s1 n' e. subst n. discriminate core. }
+    pose proof (deep_type_whnf_not_up notUp hA0) as coreA0.
+    destruct (chain_core_right tyA0Δ whA0Δ notProd coreA0
+      (deep_type_has_type Σ _ _ _ _ tB0) whB0 chΔ)
+      as [r [R [_ [_ conv]]]].
+    destruct (deep_type_whnf_lift_core whB0 hB0) as [whCore hCore].
+    pose proof (deep_type_whnf_to_type Σ _ _ _ _ whCore hCore) as tCore.
+    pose proof (normal_ctx_bridge_cumul wfΣ bridge conv) as convΓ.
+    pose proof (compP Γ Δ A0 (lift_core B0) n (nf_strip_up m) s
+      (nf_core_sort s' m) r pn bridge tA0 tCore convΓ) as forms.
+    pose proof (conv_sorts_agree wfΣ hNorm hInj
+      (deep_type_has_type Σ _ _ _ _ tA0)
+      (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ tCore))
+      convΓ) as sorts.
+    rw (el_gen_generic _ _ _ _ _ _ core). now rw sorts forms.
+  - destruct n; cbn in core; try discriminate core.
+    + (* A product: compare the domains strictly and the codomains under the
+         left binder. *)
+      destruct (deep_type_whnf_product_inv Γ A0 _ _ _ _ _ s hA0)
+        as [na [A1 [B1 [-> [rel [tyProd [_ [hA1 hB1]]]]]]]].
+      destruct (chain_product_right bridge wfΔ tyProd whB0 ch0)
+        as [na' [sa' [sb' [A' [B' ->]]]]].
+      destruct (deep_type_whnf_product_parts hB0) as [mA [mB [-> [hA' hB']]]].
+      destruct (chain_product_collapse wfΣ hNorm hInj tyProd ch0) as [[r0 domains] _].
+      pose proof (chain_product_codomains wfΣ hNorm hInj tyProd ch0) as codomains.
+      pose proof (deep_type_has_type Σ _ _ _ _ hA1) as tyA1.
+      pose proof (normal_ctx_bridge_typing wfΣ bridge
+        (deep_type_has_type Σ _ _ _ _ hA')) as tyA'.
+      pose proof (conv_sorts_agree wfΣ hNorm hInj tyA1 tyA' domains) as domSorts.
+      pose proof (chain_sort_relevance wfΣ hNorm hInj
+        (chain_cons (r0; domains) (chain_nil _ _ _)) tyA1 tyA') as domRel.
+      change (relevance_of_sort domain_sort = relevance_of_sort sa') in domRel.
+      pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB1)) as wfL.
+      pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB')) as wfR.
+      pose proof (vass_tip_relevance wfL) as relL.
+      pose proof (vass_tip_relevance wfR) as relR.
+      assert (binders : eq_binder_annot na na').
+      { unfold eq_binder_annot. rw -relL -relR. exact domRel. }
+      pose proof (conversion_retype wfΣ domains tyA1) as domainsAt.
+      pose proof (normal_ctx_bridge_vass wfΣ bridge wfL wfR binders domainsAt domSorts)
+        as extended.
+      pose proof (normal_ctx_bridge_typing wfΣ extended
+        (deep_type_has_type Σ _ _ _ _ hB')) as tyB'.
+      pose proof (chain_sort_relevance wfΣ hNorm hInj codomains
+        (deep_type_has_type Σ _ _ _ _ hB1) tyB') as codRel.
+      change (relevance_of_sort codomain_sort = relevance_of_sort sb') in codRel.
+      destruct (P_prod _ _ _ _ _ pn) as [pA pB].
+      pose proof (compP Γ Δ A1 A' n1 mA domain_sort sa' r0 pA bridge hA1 hA' domains)
+        as domainEqual.
+      pose proof (IH (nf_size n2) ltac:(rw size; cbn [nf_size]; lia) n2 pB eq_refl
+        _ _ _ _ _ _ _ extended hB1 hB' codomains) as codomainEqual.
+      apply (el_gen_prod_intro _ _ _ _ _ _ _ _ _ _ sa' sb' mA mB).
+      * cbn [nf_strip_up]. unfold eq_binder_annot in binders. now rw -binders rel.
+      * exact domSorts.
+      * now rw codRel eqb_refl.
+      * exact domainEqual.
+      * exact codomainEqual.
+    + (* A lift: lower the left side along the chain. *)
+      destruct (deep_type_whnf_up_inv Σ Γ A0 _ _ _ s hA0)
+        as [A1 [-> [_ [w [_ [l hA1]]]]]].
+      destruct (certified_whnf_up_body Σ Γ _ _ A1 whA0) as [whA1 _].
+      pose proof (deep_type_whnf_to_type Σ _ _ _ _ whA1 hA1) as tA1.
+      pose proof (chain_raise (deep_type_has_type Σ _ _ _ _ tA1) w l ch0) as ch1.
+      match goal with |- el_gen ?f ?phi _ (nfUp ?s0 ?s1 ?n') ?sy ?y = true =>
+        change (el_gen f phi s0 n' sy y = true) end.
+      eapply (IH (nf_size _)); [|
+        exact (P_up _ _ _ pn)|reflexivity|exact bridge|exact tA1|exact tB0|exact ch1].
+      rw size; cbn [nf_size]; lia.
+Qed.
+
+(** The structural fragment closes the oracles by itself: its forms are
+    weak-head normal in every context and compare by
+    [structural_type_comparison_complete]. *)
+Theorem structural_chain_el_comparison_complete n :
+  structural_type_form n ->
+  forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    Chain Σ Γ A B -> normal_type_el_eqb Σ s n s' m = true.
+Proof.
+  refine (chain_el_comparison_complete_in structural_type_form _ _ _ _ n).
+  - intros s s' n0 h. exfalso. inversion h.
+  - intros r sa sb nA nB h. inversion h; subst. now split.
+  - intros Γ Δ A n0 s h _ bridge _ cert.
+    exact (deep_type_whnf_structural_head h cert Δ).
+  - intros Γ Δ A B n0 m s s' R h bridge hA hB conv.
+    exact (structural_type_comparison_complete n0 h Γ Δ A B m s s' R bridge hA hB conv).
 Qed.
 
 End StructuralCompleteness.
