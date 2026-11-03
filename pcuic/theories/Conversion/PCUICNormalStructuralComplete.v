@@ -313,6 +313,81 @@ Proof.
       (deep_type_has_type Σ _ _ _ _ left)).1.
 Qed.
 
+(** Chains transport across a bridge to a well formed target context, as
+    conversions and typings do. *)
+Lemma chain_bridge_reverse {Γ Δ X Z} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ -> Chain Σ Γ X Z -> Chain Σ Δ X Z.
+Proof.
+  intros bridge wfΔ ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (normal_ctx_bridge_cumul_reverse bridge wfΔ st).
+  - exact (chain_raise (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
+  - exact (chain_lower (normal_ctx_bridge_typing_reverse bridge wfΔ h) w l IH).
+Qed.
+
+(** A chain between two types is a chain between their weak-head reducts,
+    including reducts certified in a bridged context. *)
+Lemma chain_reducts {Γ Δ A A0 B B0 S S'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_red_type Σ Γ A A0 S -> deep_red_type Σ Δ B B0 S' ->
+  Chain Σ Γ A B -> Chain Σ Γ A0 B0.
+Proof.
+  intros bridge left right ch.
+  destruct (normal_derivation_atom_sound wfΣ _ left) as [_ cLeft].
+  destruct (normal_derivation_atom_sound wfΣ _ right) as [_ cRight].
+  eapply chain_cons; [exists S; exact (cumul_Sym typing Σ Γ Conv _ _ _ cLeft)|].
+  eapply chain_snoc; [exact ch|].
+  exists S'. exact (normal_ctx_bridge_cumul wfΣ bridge cRight).
+Qed.
+
+(** A weak-head normal type chain related to a product is a product, even
+    when its normality is certified across a bridge: the chain collapses in
+    the target context, where the product is normal too. *)
+Lemma chain_product_right {Γ Δ na sa sb A B T S} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+  typing Σ Γ (tProd na sa sb A B) (tSort S) -> whnf Σ Δ T ->
+  Chain Σ Γ (tProd na sa sb A B) T ->
+  ∑ na' sa' sb' A' B', T = tProd na' sa' sb' A' B'.
+Proof.
+  intros bridge wfΔ sorted wT ch.
+  pose proof (chain_lagree wfΣ hNorm hInj
+    (normal_ctx_bridge_typing_reverse bridge wfΔ sorted)
+    (dn_whnf_prod _ _ _ _ _ _ _) wT (chain_bridge_reverse bridge wfΔ ch)) as la.
+  depelim la; [do 5 eexists; reflexivity|discriminate].
+Qed.
+
+(** Raising a type is a chain of lift steps. *)
+Lemma raises_chain {Γ A B Z} :
+  raises Σ Γ A B -> Chain Σ Γ B Z -> Chain Σ Γ A Z.
+Proof.
+  induction 1; intro ch; [exact ch|].
+  apply IHX. exact (chain_raise t w l ch).
+Qed.
+
+(** A chain from a lift-free non-product type to a weak head normal form
+    converts the source to the lift core of the target, which is itself a
+    sorted weak head normal form. *)
+Lemma chain_core_right {Δ X T S S'} :
+  typing Σ Δ X (tSort S) -> whnf Σ Δ X -> is_prod X = false -> lift_core X = X ->
+  typing Σ Δ T (tSort S') -> whnf Σ Δ T -> Chain Σ Δ X T ->
+  ∑ r R, typing Σ Δ (lift_core T) (tSort R) × whnf Σ Δ (lift_core T) ×
+    cumulSpec0 typing Σ Δ Conv X (lift_core T) (tSort r).
+Proof.
+  intros tX wX notProd coreX tT wT ch.
+  pose proof (chain_lagree wfΣ hNorm hInj tX wX wT ch) as la.
+  depelim la; [cbn in notProd; discriminate notProd|].
+  match goal with hc : cumulSpec0 _ _ _ Conv (lift_core _) _ (tSort _) |- _ =>
+    rw coreX in hc; rename hc into coreConv end.
+  match goal with |- context [lift_core ?V] => destruct V end;
+    cbn [lift_core] in coreConv |- *;
+    try (eexists _, _; repeat split; eassumption).
+  destruct (PCUICConversionBoundary.inversion_tUp tT) as [hA [_ _]].
+  destruct (certified_whnf_up_body Σ _ _ _ _ wT) as [wA _].
+  eexists _, _. repeat split; eassumption.
+Qed.
+
 End StructuralCompleteness.
 
 End AbstractPositivity.

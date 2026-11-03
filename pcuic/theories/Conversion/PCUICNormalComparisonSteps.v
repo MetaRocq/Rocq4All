@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection
   PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus PCUICGlobalEnv PCUICContextConversionTyp PCUICCases PCUICCtxInst PCUICRenameTyp
   PCUICAnnotatedSpine PCUICCaseInstantiation PCUICBranchInstantiation PCUICSubstitution PCUICClosed
-  PCUICContextSubst PCUICSubstCongr PCUICSubslet PCUICInstDef PCUICWeakeningEnvTyp.
+  PCUICContextSubst PCUICSubstCongr PCUICSubslet PCUICInstDef PCUICWeakeningEnvTyp PCUICConversionChain PCUICTelescopeWf.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalRenaming PCUICNormalFormEquality
@@ -47,6 +47,16 @@ Definition neutral_comparison_below {cf : checker_flags} {gc : GuardChecker} (Σ
     deep_neutral Σ Γ t n A s -> deep_neutral Σ Δ u m B s' ->
     declarative_neutral_agree Σ Γ t u ->
     normal_form_eqb Σ n m = true.
+
+(** Completeness of the lift erasing comparison of types: chain related
+    types, each certified at its own sort, compare equal up to lifts with the
+    carried sorts. *)
+Definition el_comparison_below {cf : checker_flags} {gc : GuardChecker} (Σ : global_env_ext) k : Type :=
+  forall n, nf_size n < k -> forall Γ Δ A B m s s',
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+    Chain Σ Γ A B ->
+    normal_type_el_eqb Σ s n s' m = true.
 
 Definition spine_entry_declarative_agreement {cf : checker_flags} {gc : GuardChecker}
     (Σ : global_env_ext) (Γ : context) (a b : app_annot) : Type :=
@@ -583,9 +593,10 @@ Qed.
 (** Function forms compare domains, codomains, and eta-expanded bodies.
     Both body certificates remain in their own converted binder contexts. *)
 Theorem lambda_whnf_declarative_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {k Γ Δ f g TL TR nTL nTR S S' r r' sa sb sa' sb' nD nC nf mD mC mf T} :
   type_comparison_below Σ k -> term_comparison_below Σ k ->
+  el_comparison_below Σ k ->
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal_whnf Σ Γ f (nfLambda r sa sb nD nC nf) TL nTL S ->
   deep_normal_whnf Σ Δ g (nfLambda r' sa' sb' mD mC mf) TR nTR S' ->
@@ -594,61 +605,86 @@ Theorem lambda_whnf_declarative_comparison_step
   normal_form_eqb Σ (nfLambda r sa sb nD nC nf)
     (nfLambda r' sa' sb' mD mC mf) = true.
 Proof.
-  intros typesComplete termsComplete bridge left right converted smaller.
+  intros typesComplete termsComplete elComplete bridge left right converted smaller.
   destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S r sa sb nD nC nf left)
     as (na & Dom & Cod & node & typeForm & rel & typed & sorted & sortEq & domain & codomain & body).
   destruct (deep_normal_whnf_lambda_inv Σ Δ g TR nTR S' r' sa' sb' mD mC mf right)
     as (na' & Dom' & Cod' & node' & typeForm' & rel' & typed' & sorted' & sortEq' & domain' & codomain' & body').
   subst TL TR.
   pose proof (conversion_retype wfΣ converted typed) as convertedAtProduct.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge typed') as tgΓ.
   pose proof (typing_unique wfΣ Γ g _ _
-    (cumul_typing wfΣ _ _ _ _ _ convertedAtProduct).2
-    (normal_ctx_bridge_typing wfΣ bridge typed')) as typesChain.
-  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ typesChain sorted) as productConversion.
-  pose proof (injective Γ Conv _ _ S S' S
-    (dn_whnf_prod Σ Γ na sa sb Dom Cod)
-    (dn_whnf_prod Σ Γ na' sa' sb' Dom' Cod') sorted
-    (normal_ctx_bridge_typing wfΣ bridge sorted') productConversion) as agreement.
-  destruct (deep_product_agreement agreement)
-    as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
+    (cumul_typing wfΣ _ _ _ _ _ convertedAtProduct).2 tgΓ) as typesChain.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge sorted') as sortedΓ.
+  destruct (chain_product_collapse wfΣ normalizes injective sorted typesChain)
+    as [[r0 domConv] _].
+  pose proof (chain_product_codomains wfΣ normalizes injective sorted typesChain) as chCod.
+  pose proof (deep_type_has_type Σ _ _ _ _ domain) as tDom.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge
+    (deep_type_has_type Σ _ _ _ _ domain')) as tDom'.
+  pose proof (conversion_retype wfΣ domConv tDom) as cDom.
   assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
-  { now apply normal_sort_eqb_spec. }
-  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-  { now apply normal_sort_eqb_spec. }
+  { exact (conv_sorts_agree wfΣ normalizes injective tDom tDom' domConv). }
+  assert (binders : eq_binder_annot na na').
+  { destruct (annotated_prod_decl sorted) as [_ [sr [_ [[esr hr]]]]].
+    destruct (annotated_prod_decl sortedΓ) as [_ [sr' [_ [[esr' hr']]]]].
+    cbn in esr, esr', hr, hr'. subst sr sr'.
+    unfold eq_binder_annot. rw -hr -hr'.
+    exact (normal_sort_eqb_relevance _ _ _ equalDomainSort). }
+  pose proof (deep_type_has_type Σ _ _ _ _ codomain) as tCod.
+  pose proof (typing_wf_local tCod) as hwL.
+  pose proof (normal_ctx_bridge_vass wfΣ bridge hwL
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain'))
+    binders cDom equalDomainSort) as extended.
+  pose proof (normal_ctx_bridge_typing wfΣ extended
+    (deep_type_has_type Σ _ _ _ _ codomain')) as tCod'.
   assert (equalBinder : (r == r') = true).
   { rw -rel -rel'. unfold eq_binder_annot in binders. now rw binders eqb_refl. }
+  assert (equalCodomainRel :
+    (relevance_of_sort sb == relevance_of_sort sb') = true).
+  { rw (chain_sort_relevance wfΣ normalizes injective chCod tCod tCod'). apply eqb_refl. }
   assert (domainEqual : normal_form_eqb Σ nD mD = true).
   { eapply typesComplete;
-      [cbn [nf_size] in smaller; lia|exact bridge|exact domain|exact domain'|exact (sconv_conv domains)]. }
-  pose proof (normal_ctx_bridge_vass wfΣ bridge
-    (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain))
-    (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain'))
-    binders (sconv_conv domains) equalDomainSort) as extended.
-  assert (codomainEqual : normal_form_eqb Σ nC mC = true).
-  { eapply typesComplete;
-      [cbn [nf_size] in smaller; lia|exact extended|exact codomain|exact codomain'|exact (sconv_conv codomains)]. }
-  pose proof (deep_type_has_type Σ _ _ _ _ codomain) as tCod.
+      [cbn [nf_size] in smaller; lia|exact bridge|exact domain|exact domain'|exact cDom]. }
+  assert (codomainEqual : normal_type_el_eqb Σ sb nC sb' mC = true).
+  { eapply elComplete;
+      [cbn [nf_size] in smaller; lia|exact extended|exact codomain|exact codomain'|exact chCod]. }
   pose proof (eta_application_head_conversion tCod convertedAtProduct) as canonical.
-  pose proof (normal_eta_app_component_transport wfΣ Γ na sa sb Dom Dom' Cod Cod' g
-    tCod (cumul_typing wfΣ _ _ _ _ _ convertedAtProduct).2
-    (sconv_conv domains) (sconv_conv codomains)) as components.
-  pose proof (normal_ctx_bridge_typing wfΣ extended
-    (deep_normal_soundness Σ _ _ _ _ _ _ body')) as actualTyping.
-  pose proof (normal_eta_app_annotation_alpha wfΣ Γ na na' sa sb sa' sb'
-    Dom Dom' Cod Cod' g tCod (sconv_conv codomains) binders
-    equalDomainSort equalCodomainSort (cumul_typing wfΣ _ _ _ _ _ components).2
-    actualTyping) as annotations.
+  pose proof (weakening Σ Γ [vass na sa Dom] g _ wfΣ hwL
+    (cumul_typing wfΣ _ _ _ _ _ convertedAtProduct).2) as tgL1.
+  pose proof (weakening Σ Γ [vass na sa Dom] g _ wfΣ hwL tgΓ) as tgR1.
+  pose proof (weakening Σ Γ [vass na sa Dom] _ _ wfΣ hwL sorted) as tPiL1.
+  pose proof (weakening Σ Γ [vass na sa Dom] _ _ wfΣ hwL sortedΓ) as tPiR1.
+  cbn in tgL1, tgR1, tPiL1, tPiR1.
+  pose proof (annotated_prod_decl tPiL1) as hjL1.
+  pose proof (annotated_prod_decl tPiR1) as hjR1.
+  pose proof (inversion_Prod_codom tPiL1) as tCodL1.
+  pose proof (inversion_Prod_codom tPiR1) as tCodR1.
+  pose proof (type_Rel Σ _ 0 (vass na sa Dom) hwL eq_refl) as hRel.
+  cbn in hRel.
+  pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ)
+    (Γ' := [vass na sa Dom]) hwL (typing_closed_context tDom) cDom) as cDom1.
+  cbn in cDom1.
+  pose proof (chain_weakening wfΣ (Γ := Γ) (Γ' := [vass na sa Dom])
+    (Γ'' := [vass na sa Dom]) hwL (chain_sym chCod)) as chCod1.
+  cbn in chCod1.
+  pose proof (normal_ctx_bridge_vass wfΣ (normal_ctx_bridge_refl hwL)
+    (typing_wf_local tCodL1) (typing_wf_local tCodR1) binders cDom1 equalDomainSort)
+    as hmCod1.
+  pose proof (normal_app_codomain_transport wfΣ _ _ na na' sa sa' sb sb'
+    (lift0 1 Dom) (lift0 1 Dom') (lift 1 1 Cod) (lift 1 1 Cod')
+    (lift0 1 g) (tRel 0) (normal_ctx_bridge_refl hwL) hmCod1
+    hjL1 tCodL1 hjR1 tCodR1 tgL1 tgR1 hRel chCod1) as cTransport.
+  rw normal_lift_subst_rel0 in cTransport.
   assert (bodyConversion : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
     (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
     (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod') (lift0 1 g) (tRel 0)) Cod).
-  { eapply cumul_Trans; [exact (typing_closed_context tCod)|exact canonical|].
-    eapply cumul_Trans; [exact (typing_closed_context tCod)|exact components|exact annotations]. }
+  { eapply cumul_Trans; [exact (typing_closed_context tCod)|exact canonical|exact cTransport]. }
   assert (bodyEqual : normal_form_eqb Σ nf mf = true).
   { eapply termsComplete;
       [cbn [nf_size] in smaller; lia|exact extended|exact body|exact body'|exact bodyConversion]. }
   cbn [normal_form_eqb].
-  now rw equalBinder equalDomainSort equalCodomainSort domainEqual codomainEqual bodyEqual.
+  now rw equalBinder equalDomainSort equalCodomainRel domainEqual codomainEqual bodyEqual.
 Qed.
 
 Lemma normal_reduct_conversion {Γ Δ f f' g g' A B s s' T} :
@@ -697,6 +733,7 @@ Theorem lambda_declarative_comparison_step
     (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {k Γ Δ f g A B nA mA S S' r sa sb nD nC nf m T} :
   type_comparison_below Σ k -> term_comparison_below Σ k ->
+  el_comparison_below Σ k ->
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ f (nfLambda r sa sb nD nC nf) A nA S ->
   deep_normal Σ Δ g m B mA S' ->
@@ -704,7 +741,7 @@ Theorem lambda_declarative_comparison_step
   nf_size (nfLambda r sa sb nD nC nf) <= k ->
   normal_form_eqb Σ (nfLambda r sa sb nD nC nf) m = true.
 Proof.
-  intros typesComplete termsComplete bridge left right converted smaller.
+  intros typesComplete termsComplete elComplete bridge left right converted smaller.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
   pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
   pose proof (conversion_retype wfΣ converted
@@ -718,7 +755,7 @@ Proof.
     (normal_ctx_bridge_typing wfΣ bridge
       (deep_type_has_type Σ _ _ _ _ rightType))) as sorts.
   assert (sameProofSort : Sort.is_sprop S = Sort.is_sprop S').
-  { destruct S, S'; cbn in sorts |- *; tauto. }
+  { exact (relevance_is_sprop _ _ sorts). }
   assert (rightRelevant : Sort.is_sprop S' = false).
   { rw -sameProofSort. exact (normal_lambda_relevant_sort left). }
   destruct (deep_normal_lambda_reduction_certificate Σ Γ f A nA S
@@ -736,20 +773,15 @@ Proof.
     (cumul_typing wfΣ _ _ _ _ _ headConv).2
     (normal_ctx_bridge_typing wfΣ bridge
       (normal_derivation_typing Σ _ headRight))) as headTypes.
-  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ headTypes sorted) as productConversion.
   pose proof (typing_wf_local rightSorted) as wfΔ.
-  pose proof (injective Δ Conv _ TR S S' S
-    (dn_whnf_prod Σ Δ na sa sb Dom Cod) (deep_type_red_whnf typeRedRight)
-    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ sorted) rightSorted
-    (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ productConversion)) as agreement.
-  destruct (deep_product_agreement_left agreement)
-    as (na' & sa' & sb' & Dom' & Cod' & node' & rest).
+  destruct (chain_product_right wfΣ normalizes injective bridge wfΔ sorted
+    (deep_type_red_whnf typeRedRight) headTypes)
+    as (na' & sa' & sb' & Dom' & Cod' & node').
   subst TR.
   destruct (normal_whnf_product_form headRight) as (mD & mC & mf & shape).
   subst m.
-  exact (lambda_whnf_declarative_comparison_step injective
-    typesComplete termsComplete bridge headLeft headRight headConv smaller).
+  exact (lambda_whnf_declarative_comparison_step normalizes injective
+    typesComplete termsComplete elComplete bridge headLeft headRight headConv smaller).
 Qed.
 
 Inductive canonical_type_head : normal_form -> Type :=
@@ -758,17 +790,46 @@ Inductive canonical_type_head : normal_form -> Type :=
 | cth_inductive i u args : canonical_type_head (nfInd i (normal_instance u) args).
 Derive Signature for canonical_type_head.
 
+(** A canonical type-valued normal form is a type: its weak-head type is a
+    sort, possibly under a stuck lift, in which case its inhabitants lower to
+    the sort. *)
 Lemma normal_whnf_canonical_type_sort {Γ t n A nA s} :
   canonical_type_head n -> deep_normal_whnf Σ Γ t n A nA s ->
-  ∑ R, A = tSort R.
+  ∑ R, deep_type_whnf Σ Γ t n R
+    × (forall u, typing Σ Γ u A -> typing Σ Γ u (tSort R)).
 Proof.
-  intros shape cert. destruct shape; unfold deep_normal_whnf in cert;
-    depelim cert; try discriminate; try (eexists; reflexivity).
-  all: exfalso; match goal with
+  intros shape cert. pose proof cert as cert0.
+  unfold deep_normal_whnf in cert.
+  depelim cert.
+  all: try (eexists; split;
+    [exact (deep_normal_whnf_sort_type wfΣ cert0)|intros v hv; exact hv]).
+  all: try (exfalso; match goal with
     H : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf Σ _ H) as neutral;
-      cbn [neutral_nf_property neutral_nf] in neutral; discriminate neutral
-  end.
+      cbn [neutral_nf_property neutral_nf] in neutral;
+      destruct shape; discriminate neutral
+    end).
+  all: try (exfalso; inversion shape; fail).
+  (* the stuck lift: the inner derivation is at a sort, which the lifted
+     type lowers to *)
+  clear cert0.
+  match goal with H : certified_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ =>
+    pose proof H as inner; depelim H end.
+  all: try (exfalso; inversion shape; fail).
+  all: try (exfalso; match goal with
+    H' : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H') as neutral;
+      cbn [neutral_nf_property neutral_nf] in neutral;
+      destruct shape; discriminate neutral
+    end).
+  all: try (exfalso; match goal with
+    HW : certified_derivation _ (nj_whnf _ (tUp _ _ (tUp _ _ _))) |- _ =>
+      discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2 end).
+  all: eexists; split; [exact (deep_normal_whnf_sort_type wfΣ inner)|].
+  all: intros v hv.
+  all: match goal with HT : Σ ;;; _ |- tUp _ _ _ : tSort _ |- _ =>
+    destruct (PCUICConversionBoundary.inversion_tUp HT) as [hA0 [w0 l0]] end.
+  all: exact (type_Lower _ _ _ _ _ _ hv hA0 w0 l0).
 Qed.
 
 Lemma normal_canonical_type_certificate {Γ t n A nA s} :
@@ -776,11 +837,14 @@ Lemma normal_canonical_type_certificate {Γ t n A nA s} :
   ∑ R, deep_type Σ Γ t n R.
 Proof.
   intros shape cert. unfold deep_normal in cert. depelim cert.
-  - destruct (normal_whnf_canonical_type_sort shape cert3) as [R node].
-    subst A'. exists R. eapply dn_type_red.
-    + unfold deep_red_term in cert2. depelim cert2.
-      eapply dn_red_type; eassumption.
-    + exact (deep_normal_whnf_sort_type wfΣ cert3).
+  - destruct (normal_whnf_canonical_type_sort shape cert3) as [R [typeWhnf lower]].
+    exists R. eapply dn_type_red; [|exact typeWhnf].
+    unfold deep_red_term in cert2. depelim cert2.
+    match goal with
+      ht : Σ ;;; _ |- t : _, c : cumulSpec0 _ _ _ Conv t _ _ |- _ =>
+        eapply dn_red_type; [exact (lower _ ht)|eassumption|eassumption|];
+        exact (conversion_retype wfΣ c (lower _ ht))
+    end.
   - depelim shape; discriminate.
 Qed.
 
@@ -862,7 +926,7 @@ Qed.
     are strict children of the constructor form. No record-value comparison
     is required to compare one of those children. *)
 Theorem record_normal_forms_declarative_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ t w ind u v nargs margs md id cd A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
@@ -875,9 +939,11 @@ Theorem record_normal_forms_declarative_comparison_step
 Proof.
   intros termsComplete bridge declared record left right converted smaller.
   destruct (deep_normal_record_certificate wfΣ Γ t A nA s ind u nargs md id cd declared record left)
-    as (t' & params & mdL & idL & cdL & reduced & declaredL & typed & sorted & arguments).
+    as (t' & AL & params & mdL & idL & cdL & nIL & sIL & reduced & _ & declaredL & typed & sorted
+      & arguments).
   destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind v margs md id cd declared record right)
-    as (w' & params' & mdR & idR & cdR & reduced' & declaredR & typed' & sorted' & arguments').
+    as (w' & AR & params' & mdR & idR & cdR & nIR & sIR & reduced' & _ & declaredR & typed' & sorted'
+      & arguments').
   pose proof declared as dg. pose proof declaredL as dl. pose proof declaredR as dr.
   unshelve eapply declared_constructor_to_gen in dg, dl, dr; tea.
   destruct (declared_constructor_inj dg dl) as [<- [<- <-]].
@@ -887,8 +953,9 @@ Proof.
   pose proof (normal_derivation_type_sorting Σ _ sorted) as sortedLeft.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
     (normal_derivation_type_sorting Σ _ sorted')) as sortedRight.
-  pose proof (converted_types_agree wfΣ injective headsConverted typed typedHere
-    sortedLeft sortedRight (dn_whnf_ind Σ Γ ind u params) (dn_whnf_ind Σ Γ ind v params')) as types.
+  pose proof (converted_core_types_agree wfΣ injective normalizes headsConverted typed typedHere
+    sortedLeft sortedRight (dn_whnf_ind Σ Γ ind u params) (dn_whnf_ind Σ Γ ind v params')
+    eq_refl eq_refl eq_refl) as types.
   destruct (deep_ind_agreement_left types)
     as (v0 & params0 & md0 & id0 & node & declaration & consistent & consistent' & instances & parameters).
   noconf node.
@@ -939,6 +1006,26 @@ Proof.
   - exfalso. specialize (e ind u params md id eq_refl (proj1 declared)). congruence.
 Qed.
 
+(** The record form is also read through a stuck lift over the record type,
+    under which the certificate normalizes the term at the record type. *)
+Lemma normal_whnf_record_form_core {Γ t T ind u params n nI S md id cd} :
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  lift_core T = tInd ind u params ->
+  deep_normal_whnf Σ Γ t n T nI S ->
+  ∑ args, n = nfConstruct ind 0 (normal_instance u) args.
+Proof.
+  intros declared record core cert.
+  destruct T; cbn [lift_core] in core; try discriminate core.
+  all: try (noconf core; exact (normal_whnf_record_form declared record cert)).
+  subst. unfold deep_normal_whnf in cert. depelim cert; try contradiction.
+    all: try (match goal with
+      | H : prim_type _ _ = _ |- _ => simp prim_type in H; discriminate H
+      | H : _ = prim_type _ _ |- _ => simp prim_type in H; discriminate H
+      end).
+    match goal with H : certified_derivation _ (nj_normal_whnf _ _ _ (tInd _ _ _) _ _) |- _ =>
+      exact (normal_whnf_record_form declared record H) end.
+Qed.
+
 (** Type injectivity recovers the record eta form on an unrestricted target.
     Field comparison then uses only strict children of the supplied form. *)
 Theorem record_declarative_comparison_step
@@ -966,11 +1053,12 @@ Proof.
     (normal_ctx_bridge_typing wfΣ bridge
       (deep_type_has_type Σ _ _ _ _ rightType))) as sorts.
   assert (sameProofSort : Sort.is_sprop S = Sort.is_sprop S').
-  { destruct S, S'; cbn in sorts |- *; tauto. }
+  { exact (relevance_is_sprop _ _ sorts). }
   assert (rightRelevant : Sort.is_sprop S' = false).
   { rw -sameProofSort. exact (normal_construct_relevant_sort left). }
   destruct (deep_normal_record_certificate wfΣ Γ t A nA S ind u nargs md id cd declared record left)
-    as (t' & params & mdL & idL & cdL & redLeft & declaredL & typed & sorted & arguments).
+    as (t' & AL & params & mdL & idL & cdL & nIL & sIL & redLeft & raisedL & declaredL & typed
+      & sorted & arguments).
   destruct (deep_normal_reduction_certificate right rightRelevant)
     as (TR & w' & [typeRedRight redRight] & headRight).
   pose proof (normal_reduct_conversion bridge redLeft redRight converted) as headConv.
@@ -981,26 +1069,29 @@ Proof.
     (cumul_typing wfΣ _ _ _ _ _ headConv).2
     (normal_ctx_bridge_typing wfΣ bridge
       (normal_derivation_typing Σ _ headRight))) as headTypes.
-  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
-    wfΣ headTypes leftSorted) as recordConversion.
   pose proof (typing_wf_local rightSorted) as wfΔ.
-  pose proof (injective Δ Conv _ TR S S' S
-    (dn_whnf_ind Σ Δ ind u params) (deep_type_red_whnf typeRedRight)
-    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted) rightSorted
-    (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ recordConversion)) as agreement.
+  destruct (chain_core_right wfΣ normalizes injective
+    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted)
+    (dn_whnf_ind Σ Δ ind u params) eq_refl eq_refl rightSorted
+    (deep_type_red_whnf typeRedRight)
+    (chain_bridge_reverse wfΣ bridge wfΔ (raises_chain raisedL headTypes)))
+    as (r & R & coreSorted & coreWhnf & coreConv).
+  pose proof (injective Δ Conv _ (lift_core TR) sIL R r
+    (dn_whnf_ind Σ Δ ind u params) coreWhnf
+    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted) coreSorted coreConv)
+    as agreement.
   destruct (deep_ind_agreement_left agreement)
     as (v & params' & md0 & id0 & node & rest).
-  subst TR.
-  destruct (normal_whnf_record_form declared record headRight) as (margs & shape).
+  destruct (normal_whnf_record_form_core declared record node headRight) as (margs & shape).
   subst m.
-  exact (record_normal_forms_declarative_comparison_step injective termsComplete bridge
+  exact (record_normal_forms_declarative_comparison_step normalizes injective termsComplete bridge
     declared record left right converted smaller).
 Qed.
 
 (** For non-record constructors, the argument certificates use the declared
     telescope. Its two instantiations need not have equal annotations. *)
 Theorem construct_nonrecord_field_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
@@ -1017,7 +1108,7 @@ Theorem construct_nonrecord_field_comparison_step
 Proof.
   intros termsComplete bridge declaration nonrecord converted agreement
     left right smaller.
-  pose proof (converted_constructor_instances wfΣ injective converted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes converted) as instances.
   destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Γ _ A nA s
     i ctor u n md id cd declaration nonrecord left)
     as (ar & mdL & idL & cdL & node & declaredL & formsL).
@@ -1038,7 +1129,7 @@ Proof.
 Qed.
 
 Theorem construct_nonrecord_declarative_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
@@ -1055,7 +1146,7 @@ Theorem construct_nonrecord_declarative_comparison_step
     (nfConstruct i ctor (normal_instance u') m) = true.
 Proof.
   intros termsComplete bridge declaration nonrecord converted agreement left right smaller.
-  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+  exact (construct_nonrecord_field_comparison_step normalizes injective termsComplete bridge
     declaration nonrecord converted (cumul_ctx_inst_All2 agreement) left right smaller).
 Qed.
 
@@ -1063,7 +1154,7 @@ Qed.
     constructor comparison step. Argument conversion along the declared
     telescope remains an explicit premise. *)
 Theorem construct_nonrecord_case_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T
       ci p brs oldT} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
@@ -1086,17 +1177,17 @@ Proof.
   intros termsComplete bridge declaration nonrecord relevant family
     typed allowed converted agreement left right smaller.
   subst i.
-  pose proof (constructor_tags_equal_from_case injective
+  pose proof (constructor_tags_equal_from_case injective normalizes
     (proj1 declaration) relevant typed allowed converted) as tags.
   subst ctor'.
-  exact (construct_nonrecord_declarative_comparison_step injective termsComplete bridge
+  exact (construct_nonrecord_declarative_comparison_step normalizes injective termsComplete bridge
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
 (** Both tags and field conversions are recovered by generated observers
     from the declarations and constructor conversion. *)
 Theorem indexed_construct_nonrecord_declarative_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
@@ -1118,7 +1209,7 @@ Theorem indexed_construct_nonrecord_declarative_comparison_step
 Proof.
   intros termsComplete bridge declaration nonrecord relevant noParameters indexAssumptions fields
     finite allowed converted left right smaller.
-  pose proof (indexed_constructor_tags_equal injective declaration relevant
+  pose proof (indexed_constructor_tags_equal injective normalizes declaration relevant
     noParameters indexAssumptions fields finite nonrecord allowed converted) as tags.
   subst ctor'.
   pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
@@ -1126,9 +1217,9 @@ Proof.
     is_allowed_ind_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
     is_allowed_ind_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
   { intros field d atField. rw unrestricted. split; reflexivity. }
-  pose proof (indexed_constructor_arguments_convert injective declaration relevant
+  pose proof (indexed_constructor_arguments_convert injective normalizes declaration relevant
     noParameters indexAssumptions fields finite nonrecord fieldElimination converted) as agreement.
-  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+  exact (construct_nonrecord_field_comparison_step normalizes injective termsComplete bridge
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
@@ -1150,21 +1241,50 @@ Proof.
   rewrite <- sorts. destruct s; cbn in relevant; try discriminate; reflexivity.
 Qed.
 
-Lemma cofix_whnf_inductive_type {Γ t idx nds nargs A nA s} :
-  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
-  ∑ i u args, A = tInd i u args.
+(** A source term converted to a reduct inherits every type of the reduct. *)
+Lemma source_typing_of_reduct {Γ t t' A A0} :
+  cumulSpec0 typing Σ Γ Conv t t' A -> typing Σ Γ t' A0 -> typing Σ Γ t A0.
 Proof.
-  intro cert. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
-  - do 3 eexists. reflexivity.
-  - match goal with
-    | H : certified_derivation Σ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+  intros reduction typed.
+  exact (cumul_typing wfΣ _ _ _ _ _ (conversion_retype wfΣ
+    (cumul_Sym typing Σ Γ Conv t t' A reduction) typed)).2.
+Qed.
+
+(** A cofixpoint or constructor value is certified at an inductive type,
+    possibly under a stuck lift of that type; the inner certificate types the
+    value at the inductive type itself. *)
+Ltac whnf_inductive_type_of_head :=
+  let cert := fresh "cert" in
+  intro cert; unfold deep_normal_whnf in cert; depelim cert; try discriminate;
+  try (match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
       discriminate impossible
-    end.
+    end);
+  try (do 3 eexists; eassumption);
+  match goal with
+  | H : certified_derivation Σ (nj_normal_whnf _ _ _ _ _ _),
+    HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)) |- _ =>
+      let inner := fresh "inner" in
+      pose proof H as inner; depelim H; try discriminate;
+      try (match goal with
+        | H' : certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+          pose proof (normal_derivation_neutral_nf Σ _ H') as impossible;
+          discriminate impossible
+        end);
+      try (exfalso; discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2);
+      do 3 eexists; exact (normal_derivation_typing Σ _ inner)
+  end.
+
+Lemma cofix_whnf_inductive_type {Γ t idx nds nargs A nA s} :
+  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ i u args, typing Σ Γ t (tInd i u args).
+Proof.
+  whnf_inductive_type_of_head.
 Qed.
 
 Lemma inductive_typed_term_canonical_type_no_confusion
-    (typeInjective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
     {Γ Δ t u i v args m B mA s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   typing Σ Γ t (tInd i v args) ->
@@ -1177,19 +1297,24 @@ Proof.
     (deep_type_has_type Σ _ _ _ _ sortedRight)) as rightAtSort.
   destruct (annotated_typing_boundary leftAtInd) as [si sortedInd].
   destruct (annotated_typing_boundary rightAtSort) as [sr sortedSort].
-  pose proof (converted_types_agree wfΣ typeInjective converted leftAtInd
-    rightAtSort sortedInd sortedSort
+  pose proof (converted_types_agree wfΣ typeInjective normalizes converted leftAtInd
+    rightAtSort sortedInd
     (dn_whnf_ind Σ Γ i v args) (dn_whnf_sort Σ Γ R)) as agreement.
-  destruct (deep_ind_agreement_left agreement)
-    as (v' & args' & md & id & impossible & rest).
-  discriminate impossible.
+  depelim agreement.
+  match goal with hc : cumulSpec0 _ _ _ Conv (lift_core _) (lift_core _) (tSort _) |- _ =>
+    cbn [lift_core] in hc;
+    destruct (deep_ind_agreement_left (typeInjective Γ Conv _ _ _ _ _
+      (dn_whnf_ind Σ Γ i v args) (dn_whnf_sort Σ Γ R) sortedInd sortedSort hc))
+      as (v' & args' & md & id & impossible & rest);
+    discriminate impossible
+  end.
 Qed.
 
 (** A cofixpoint value inhabits an inductive family, whereas a sort,
     product, or inductive type inhabits a universe. Type injectivity keeps
     these forms separate through arbitrary conversion and context changes. *)
 Theorem cofix_canonical_type_normal_forms_no_confusion
-    (typeInjective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
     {Γ Δ t u idx nds nargs m A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
@@ -1198,30 +1323,24 @@ Theorem cofix_canonical_type_normal_forms_no_confusion
 Proof.
   intros bridge left shape right converted.
   unfold deep_normal in left. depelim left; try discriminate.
-  destruct (cofix_whnf_inductive_type left3) as (i & v & args & node).
-  subst A'.
-  destruct (normal_derivation_atom_sound wfΣ _ left2) as [typed reduction].
-  exact (inductive_typed_term_canonical_type_no_confusion typeInjective
+  destruct (cofix_whnf_inductive_type left3) as (i & v & args & typedReduct).
+  destruct (normal_derivation_atom_sound wfΣ _ left2) as [_ reduction].
+  pose proof (source_typing_of_reduct reduction typedReduct) as typed.
+  exact (inductive_typed_term_canonical_type_no_confusion normalizes typeInjective
     bridge typed shape right converted).
 Qed.
 
 Lemma constructor_whnf_inductive_type {Γ t i ctor v args A nA s} :
   deep_normal_whnf Σ Γ t (nfConstruct i ctor v args) A nA s ->
-  ∑ j u params, A = tInd j u params.
+  ∑ j u params, typing Σ Γ t (tInd j u params).
 Proof.
-  intro cert. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
-  all: try solve [do 3 eexists; reflexivity].
-  match goal with
-  | H : certified_derivation Σ (nj_neutral _ _ (nfConstruct _ _ _ _) _ _) |- _ =>
-    pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
-    discriminate impossible
-  end.
+  whnf_inductive_type_of_head.
 Qed.
 
 (** The same exclusion covers constructor forms, including eta-expanded
     records. It does not require constructor-tag or field injectivity. *)
 Theorem constructor_canonical_type_normal_forms_no_confusion
-    (typeInjective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
     {Γ Δ t u i ctor v args m A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfConstruct i ctor v args) A nA s ->
@@ -1230,39 +1349,74 @@ Theorem constructor_canonical_type_normal_forms_no_confusion
 Proof.
   intros bridge left shape right converted.
   unfold deep_normal in left. depelim left; try discriminate.
-  destruct (constructor_whnf_inductive_type left3) as (j & u' & params & node).
-  subst A'.
-  destruct (normal_derivation_atom_sound wfΣ _ left2) as [typed reduction].
-  exact (inductive_typed_term_canonical_type_no_confusion typeInjective
+  destruct (constructor_whnf_inductive_type left3) as (j & u' & params & typedReduct).
+  destruct (normal_derivation_atom_sound wfΣ _ left2) as [_ reduction].
+  pose proof (source_typing_of_reduct reduction typedReduct) as typed.
+  exact (inductive_typed_term_canonical_type_no_confusion normalizes typeInjective
     bridge typed shape right converted).
+Qed.
+
+(** With explicit lifts the certified type may be a stuck lift of the
+    positive inductive type; the inner certificate types the value at the
+    inductive type itself, whose sort is relevant because lifts preserve
+    the proof-irrelevance status of sorts. *)
+Lemma leq_sort_is_sprop {s s'} :
+  leq_sort Σ s s' -> Sort.is_sprop s = Sort.is_sprop s'.
+Proof.
+  destruct s, s'; cbn; intro l; try contradiction; reflexivity.
 Qed.
 
 Lemma cofix_whnf_positive_type {Γ t idx nds nargs A nA s} :
   deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
-  Sort.is_sprop s = false -> declarative_positive_type Σ Γ A.
+  Sort.is_sprop s = false ->
+  ∑ A0, typing Σ Γ t A0 × declarative_positive_type Σ Γ A0.
 Proof.
   intros cert relevant. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
-  - eapply nonrecord_ind_type_positive; eassumption.
+  - eexists; split; [eassumption|eapply nonrecord_ind_type_positive; eassumption].
   - match goal with
     | H : certified_derivation Σ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
       discriminate impossible
     end.
+  - match goal with
+    | H : certified_derivation Σ (nj_normal_whnf _ _ _ _ _ _),
+      HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)),
+      HS : normal_sort_eqb _ s _ = true, HL : leq_sort _ _ _ |- _ =>
+        pose proof H as inner;
+        pose proof (normal_sort_eqb_relevance _ _ _ HS) as rel;
+        apply relevance_is_sprop in rel;
+        pose proof (leq_sort_is_sprop HL) as rel';
+        depelim H; try discriminate
+    end.
+    + eexists; split; [exact (normal_derivation_typing Σ _ inner)|].
+      eapply nonrecord_ind_type_positive; [eassumption|eassumption| |eassumption].
+      congruence.
+    + match goal with
+      | H' : certified_derivation Σ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+        pose proof (normal_derivation_neutral_nf Σ _ H') as impossible;
+        discriminate impossible
+      end.
+    + exfalso; match goal with
+      | HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)) |- _ =>
+        discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2
+      end.
 Qed.
 
 Lemma cofix_positive_reduct {Γ t idx nds nargs A nA s} :
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
-  ∑ t' A', deep_red_term Σ Γ t t' A' s ×
-    declarative_positive_type Σ Γ A'.
+  ∑ t' A' A0, deep_red_term Σ Γ t t' A' s × typing Σ Γ t' A0 × typing Σ Γ t A0 ×
+    declarative_positive_type Σ Γ A0.
 Proof.
   intro cert. unfold deep_normal in cert. depelim cert; try discriminate.
-  exists t', A'. split; [exact cert2|].
-  exact (cofix_whnf_positive_type cert3 e).
+  destruct (cofix_whnf_positive_type cert3 e) as (A0 & typed & positive).
+  destruct (normal_derivation_atom_sound wfΣ _ cert2) as [_ reduction].
+  exists t', A', A0. split; [exact cert2|]. split; [exact typed|].
+  split; [exact (source_typing_of_reduct reduction typed)|exact positive].
 Qed.
 
 (** At a positive type, a cofixpoint spine retains its opaque head during
     normalization: function eta, record eta, and proof erasure are excluded. *)
-Lemma positive_cofix_whnf_form (injective : Property1 Σ)
+Lemma positive_cofix_whnf_form (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ defs idx args n A nA s T} :
   declarative_positive_type Σ Γ T ->
   typing Σ Γ (mkApps (tCoFix defs idx) args) T ->
@@ -1270,22 +1424,27 @@ Lemma positive_cofix_whnf_form (injective : Property1 Σ)
   ∑ nds nargs, n = nfCoFix idx nds nargs.
 Proof.
   intros positive typed cert. unfold deep_normal_whnf in cert. depelim cert.
+  all: try (match goal with
+    | H : certified_derivation Σ (nj_normal_whnf _ _ _ _ _ _),
+      HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)) |- _ =>
+        depelim H; try (exfalso; discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2)
+    end).
   all: try head_absurd.
-  all: try solve [exfalso; eapply (positive_type_not_product wfΣ injective);
+  all: try solve [exfalso; eapply (positive_type_not_product wfΣ injective normalizes);
     eassumption].
-  all: try solve [exfalso; eapply (positive_type_not_eta_record wfΣ injective);
+  all: try solve [exfalso; eapply (positive_type_not_eta_record wfΣ injective normalizes);
     [exact positive|eapply declared_constructor_inductive'; eassumption|
      eassumption|exact typed|eassumption]].
   all: try solve [exfalso; match goal with
     | H : certified_derivation Σ (nj_neutral _ (mkApps (tCoFix _ _) _) _ _ _) |- _ =>
       exact (whne_not_mkApps_cofix _ _ _ _ (normal_derivation_neutral_whne wfΣ H))
     end].
-  match goal with
+  all: match goal with
   | node : mkApps (tCoFix _ _) _ = mkApps (tCoFix _ _) _ |- _ =>
     apply mkApps_notApp_inj in node as [heads spines];
       [noconf heads|reflexivity|reflexivity]
   end.
-  do 2 eexists. reflexivity.
+  all: do 2 eexists; reflexivity.
 Qed.
 
 Lemma positive_cofix_normal_form
@@ -1299,7 +1458,7 @@ Proof.
   intros positive typed cert. unfold deep_normal in cert. depelim cert.
   - pose proof (whnf_whred_identity wfΣ normalizes injective
       (dn_whnf_cofix_app Σ Γ defs idx args) (deep_red_term_parts cert2).1) as node.
-    subst t'. exact (positive_cofix_whnf_form injective positive typed cert3).
+    subst t'. exact (positive_cofix_whnf_form normalizes injective positive typed cert3).
   - exfalso. eapply (positive_type_not_irrelevant wfΣ injective normalizes);
       [exact positive|exact typed|eassumption|].
     exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|constructor; reflexivity].
@@ -1412,14 +1571,15 @@ Theorem cofix_normal_forms_comparison_from_injectivity
 Proof.
   intros typesComplete termsComplete bridge converted left right smaller.
   unfold deep_normal in left. depelim left; try discriminate.
-  pose proof (cofix_whnf_positive_type left3 e) as positive.
+  destruct (cofix_whnf_positive_type left3 e) as (A0 & typedPositive & positive).
   destruct (deep_normal_whnf_cofix_shape left3)
     as (defs & decl & args & R & node & declared & guard & types & bodies & check & block & spine).
   subst t'.
   pose proof (normal_derivation_typing Σ _ left3) as typed.
   destruct (deep_normal_cofix_certificate right)
     as (defs' & decl' & args' & R' & TR & reduced' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
-  pose proof (normal_reduct_conversion bridge left2 reduced' converted) as headsConverted.
+  pose proof (conversion_retype wfΣ
+    (normal_reduct_conversion bridge left2 reduced' converted) typedPositive) as headsConverted.
   destruct (declarative_cofix_spine_left
     (headInjective Γ _ _ _ positive
       (doh_cofix Σ Γ defs idx args) (doh_cofix Σ Γ defs' idx' args') headsConverted))
@@ -1441,7 +1601,7 @@ Qed.
 (** Generated indexed discriminators distinguish constructor tags after
     reduction, including across converted ambient contexts. *)
 Theorem indexed_constructor_normal_form_tags_equal
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -1465,7 +1625,7 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & rest').
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  exact (indexed_constructor_tags_equal injective declared relevant noParameters
+  exact (indexed_constructor_tags_equal injective normalizes declared relevant noParameters
     indices fields finite noEta allowed headsConverted).
 Qed.
 
@@ -1473,7 +1633,7 @@ Qed.
     indexed constructor forms. The declaration supplies tags and field
     conversions; the induction hypothesis compares only smaller field forms. *)
 Theorem indexed_constructor_normal_forms_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -1500,7 +1660,7 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (indexed_constructor_tags_equal injective declared relevant noParameters
+  pose proof (indexed_constructor_tags_equal injective normalizes declared relevant noParameters
     indices fields finite noEta allowed headsConverted) as tags.
   subst k'.
   pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
@@ -1508,11 +1668,11 @@ Proof.
     is_allowed_ind_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
     is_allowed_ind_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
   { intros field d atField. rw unrestricted. split; reflexivity. }
-  pose proof (indexed_constructor_arguments_convert injective declared relevant noParameters
+  pose proof (indexed_constructor_arguments_convert injective normalizes declared relevant noParameters
     indices fields finite noEta fieldElimination headsConverted) as agreement.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes headsConverted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
@@ -1520,7 +1680,7 @@ Qed.
 (** The generated case exposes all fields to one neutral handler. Source
     injectivity then compares fields without any normal-form comparison. *)
 Theorem constructor_spine_observer_fields_convert
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' pars indices args args' handler U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -1580,7 +1740,7 @@ Proof.
   assert (count' : #|List.skipn md.(ind_npars) args'| = #|cd.(cstr_args)|).
   { rw List.length_skipn. unfold br in arity'. cbn in arity'.
     rw cache in arity'. lia. }
-  pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
+  pose proof (converted_constructor_case_results wfΣ injective normalizes (ci := ci)
     (proj1 declared) relevant atBranch atBranch arity arity' observed converted) as results.
   change (cumulSpec0 typing Σ Γ Conv (iota_red md.(ind_npars) p args br)
     (iota_red md.(ind_npars) p args' br) (tSort observer_tag_sort)) in results.
@@ -1603,7 +1763,7 @@ Qed.
 (** Field injectivity at any positive observer result type, including a
     neutral proposition when only Prop elimination is available. *)
 Theorem constant_spine_observer_fields_convert_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' pars indices args args' X sx handler fallback U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -1659,7 +1819,7 @@ Proof.
   assert (count' : #|List.skipn md.(ind_npars) args'| = context_assumptions cd.(cstr_args)).
   { rw List.length_skipn. unfold br in arity'. cbn in arity'.
     rw cache in arity'. lia. }
-  pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
+  pose proof (converted_constructor_case_results wfΣ injective normalizes (ci := ci)
     (proj1 declared) relevant atBranch atBranch arity arity' observed converted) as results.
   change (cumulSpec0 typing Σ Γ Conv (iota_red md.(ind_npars) p args br)
     (iota_red md.(ind_npars) p args' br) X) in results.
@@ -1680,7 +1840,7 @@ Proof.
 Qed.
 
 Theorem prop_spine_observer_fields_convert_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' pars indices args args' X handler fallback U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -1702,7 +1862,7 @@ Theorem prop_spine_observer_fields_convert_with_lets
 Proof.
   intros declared relevant consistent parameterCount finite noEta allowed typedConstructor typedX typedFallback neutralX
     typedHandler head ordinary plain neutral converted.
-  exact (constant_spine_observer_fields_convert_with_lets injective headInjective
+  exact (constant_spine_observer_fields_convert_with_lets normalizes injective headInjective
     declared relevant consistent parameterCount finite noEta allowed typedConstructor typedX typedFallback
     (dpt_neutral Σ Γ X sProp neutralX typedX eq_refl)
     typedHandler head ordinary plain neutral converted).
@@ -1757,7 +1917,7 @@ Qed.
     Substituting that inhabitant removes the auxiliary context from the field
     conversions supplied by declarative neutral injectivity. *)
 Theorem constructor_spine_observer_fields_convert_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' pars indices args args' handler U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -1781,14 +1941,14 @@ Proof.
   pose proof (type_Sort Σ Γ observer_tag_sort wfΓ
     (wf_sort_super (wf_sort_type0 Σ))) as typedX.
   pose proof (type_Sort Σ Γ Sort.type0 wfΓ (wf_sort_type0 Σ)) as typedFallback.
-  exact (constant_spine_observer_fields_convert_with_lets injective headInjective
+  exact (constant_spine_observer_fields_convert_with_lets normalizes injective headInjective
     declared relevant consistent parameterCount finite noEta allowed typedConstructor
     typedX typedFallback (dpt_sort Σ Γ observer_tag_sort)
     typedHandler head ordinary plain neutral converted).
 Qed.
 
 Theorem parameterized_constructor_arguments_convert_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -1846,7 +2006,7 @@ Proof.
   change (cumulSpec0 typing Σ Γh Conv
     (tConstruct ind ctor u (map (lift0 1) args))
     (tConstruct ind ctor u' (map (lift0 1) args')) (lift0 1 U)) in liftedConversion.
-  pose proof (constructor_spine_observer_fields_convert_with_lets injective headInjective
+  pose proof (constructor_spine_observer_fields_convert_with_lets normalizes injective headInjective
     (pars := map (lift0 1) pars) (indices := map (lift0 1) indices) declared relevant
     consistent ltac:(now rw length_map) finite noEta allowed
     liftedConstructor typedHandler eq_refl eq_refl eq_refl
@@ -1863,13 +2023,13 @@ Proof.
     rw (simpl_subst_k [constant] a 0 1 eq_refl)
       (simpl_subst_k [constant] b 0 1 eq_refl) in substituted.
     eexists. exact substituted. }
-  pose proof (constructor_parameters_convert injective declared declared converted) as parameterConversions.
+  pose proof (constructor_parameters_convert injective normalizes declared declared converted) as parameterConversions.
   pose proof (All2_app _ _ _ _ _ _ _ parameterConversions fieldConversions) as arguments.
   now rw !firstn_skipn in arguments.
 Qed.
 
 Theorem parameterized_constructor_arguments_convert
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   assumption_context id.(ind_indices) ->
@@ -1882,13 +2042,13 @@ Theorem parameterized_constructor_arguments_convert
   All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args'.
 Proof.
   intros declared relevant _ _ finite noEta allowed converted.
-  exact (parameterized_constructor_arguments_convert_with_lets injective headInjective
+  exact (parameterized_constructor_arguments_convert_with_lets normalizes injective headInjective
     declared relevant finite noEta allowed converted).
 Qed.
 
 
 Theorem parameterized_constructor_arguments_convert_at_prop_variable_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U proposition fallback} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -1960,7 +2120,7 @@ Proof.
   change (cumulSpec0 typing Σ Γh Conv
     (tConstruct ind ctor u (map (lift0 1) args))
     (tConstruct ind ctor u' (map (lift0 1) args')) (lift0 1 U)) in liftedConversion.
-  pose proof (prop_spine_observer_fields_convert_with_lets injective headInjective
+  pose proof (prop_spine_observer_fields_convert_with_lets normalizes injective headInjective
     (pars := map (lift0 1) pars) (indices := map (lift0 1) indices) declared relevant
     consistent ltac:(now rw length_map) finite noEta allowed
     liftedConstructor liftedProposition handlerFallback
@@ -1978,7 +2138,7 @@ Proof.
     rw (simpl_subst_k [constant] a 0 1 eq_refl)
       (simpl_subst_k [constant] b 0 1 eq_refl) in substituted.
     eexists. exact substituted. }
-  pose proof (constructor_parameters_convert injective declared declared converted) as parameterConversions.
+  pose proof (constructor_parameters_convert injective normalizes declared declared converted) as parameterConversions.
   pose proof (All2_app _ _ _ _ _ _ _ parameterConversions fieldConversions) as arguments.
   now rw !firstn_skipn in arguments.
 Qed.
@@ -1986,7 +2146,7 @@ Qed.
 (** Restricted elimination observes fields in Prop. Fresh variables keep the
     result proposition neutral; an inhabited proposition removes them again. *)
 Theorem parameterized_constructor_arguments_convert_prop_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U P p} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -2007,7 +2167,7 @@ Proof.
   change (cumulSpec0 typing Σ (Γ ,,, declarations) Conv
     (tConstruct ind ctor u (map (lift0 2) args))
     (tConstruct ind ctor u' (map (lift0 2) args')) (lift0 2 U)) in liftedConversion.
-  pose proof (parameterized_constructor_arguments_convert_at_prop_variable_with_lets
+  pose proof (parameterized_constructor_arguments_convert_at_prop_variable_with_lets normalizes
     (Γ := Γ ,,, declarations) (proposition := 1)
     injective headInjective declared relevant finite noEta allowed
     eq_refl typedVariableP typedVariablep liftedConversion) as observations.
@@ -2022,7 +2182,7 @@ Proof.
 Qed.
 
 Theorem prop_constructor_arguments_convert_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   id.(ind_sort) = sProp ->
@@ -2042,12 +2202,12 @@ Proof.
   pose proof (PCUICConversionBoundary.conv_boundary_cstr_type_sorting
     (typing_wf_local typed) declared consistent walk) as sorted.
   rw prop in sorted.
-  exact (parameterized_constructor_arguments_convert_prop_with_lets injective headInjective
+  exact (parameterized_constructor_arguments_convert_prop_with_lets normalizes injective headInjective
     declared relevant finite noEta allowed sorted principal converted).
 Qed.
 
 Theorem parameterized_construct_nonrecord_declarative_comparison_step
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
@@ -2069,17 +2229,17 @@ Theorem parameterized_construct_nonrecord_declarative_comparison_step
 Proof.
   intros termsComplete bridge declaration nonrecord relevant indexAssumptions fields
     finite allowed converted left right smaller.
-  pose proof (parameterized_constructor_tags_equal injective declaration relevant
+  pose proof (parameterized_constructor_tags_equal injective normalizes declaration relevant
     indexAssumptions fields finite nonrecord allowed converted) as tags.
   subst ctor'.
-  pose proof (parameterized_constructor_arguments_convert injective headInjective declaration relevant
+  pose proof (parameterized_constructor_arguments_convert normalizes injective headInjective declaration relevant
     indexAssumptions fields finite nonrecord allowed converted) as agreement.
-  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+  exact (construct_nonrecord_field_comparison_step normalizes injective termsComplete bridge
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
 Theorem parameterized_constructor_normal_forms_comparison_step_with_lets
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -2103,20 +2263,20 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (parameterized_constructor_tags_equal_with_lets injective declared relevant
+  pose proof (parameterized_constructor_tags_equal_with_lets injective normalizes declared relevant
     finite noEta allowed headsConverted) as tags.
   subst k'.
-  pose proof (parameterized_constructor_arguments_convert_with_lets injective headInjective declared relevant
+  pose proof (parameterized_constructor_arguments_convert_with_lets normalizes injective headInjective declared relevant
     finite noEta allowed headsConverted) as agreement.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes headsConverted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
 Theorem parameterized_constructor_normal_forms_comparison_step
-    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -2143,14 +2303,14 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (parameterized_constructor_tags_equal injective declared relevant
+  pose proof (parameterized_constructor_tags_equal injective normalizes declared relevant
     indices fields finite noEta allowed headsConverted) as tags.
   subst k'.
-  pose proof (parameterized_constructor_arguments_convert injective headInjective declared relevant
+  pose proof (parameterized_constructor_arguments_convert normalizes injective headInjective declared relevant
     indices fields finite noEta allowed headsConverted) as agreement.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes headsConverted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
@@ -2158,7 +2318,7 @@ Qed.
 (** Constructors with parameters but no fields compare by type injectivity
     and the recursive comparison of their parameter forms. *)
 Theorem parameter_only_constructor_normal_forms_comparison_step
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd -> cd.(cstr_args) = [] ->
@@ -2185,13 +2345,13 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (parameterized_constructor_tags_equal injective declared relevant indices
+  pose proof (parameterized_constructor_tags_equal injective normalizes declared relevant indices
     fields finite noEta allowed headsConverted) as tags.
-  pose proof (constructor_parameter_only_arguments_convert injective declared noFields
+  pose proof (constructor_parameter_only_arguments_convert injective normalizes declared noFields
     declared' noFields' headsConverted) as agreement.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
-  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes headsConverted) as instances.
   subst k'. cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
@@ -2199,7 +2359,7 @@ Qed.
 (** For nullary indexed families the discriminator completes comparison
     of arbitrary source terms; there are no field comparisons to recurse on. *)
 Theorem indexed_nullary_constructor_normal_forms_comparison
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -2228,7 +2388,7 @@ Proof.
   assert (fields : forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)).
   { intros j branchDecl atBranch. rw (noFields j branchDecl atBranch). constructor. }
-  pose proof (indexed_constructor_tags_equal injective declared relevant noParameters
+  pose proof (indexed_constructor_tags_equal injective normalizes declared relevant noParameters
     indices fields finite noEta allowed headsConverted) as tags.
   assert (emptyArgs : args = []).
   { pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing
@@ -2245,7 +2405,7 @@ Proof.
   subst args args' k'.
   pose proof (deep_args_nil_form Σ Γ _ nargs formsL) as ->.
   pose proof (deep_args_nil_form Σ Δ _ margs formsR) as ->.
-  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  pose proof (converted_constructor_instances wfΣ injective normalizes headsConverted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
@@ -2253,7 +2413,7 @@ Qed.
 (** A constructor form cannot coincide with a neutral form when its indexed
     family admits the generated discriminator. *)
 Theorem parameterized_constructor_neutral_normal_forms_no_confusion
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
   declared_constructor Σ (i, k) md id cd ->
   id.(ind_relevance) = Relevant ->
@@ -2276,7 +2436,7 @@ Proof.
   pose proof (normal_reduct_conversion
     (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
     reduced reduced' converted) as headsConverted.
-  exact (parameterized_constructor_neutral_distinct injective declared relevant
+  exact (parameterized_constructor_neutral_distinct injective normalizes declared relevant
     indices fields finite noEta allowed headsConverted
     (normal_derivation_neutral_whne wfΣ neutral)).
 Qed.
@@ -2284,7 +2444,7 @@ Qed.
 (** A constructor form cannot coincide with a neutral form when its indexed
     family admits the generated discriminator. *)
 Theorem indexed_constructor_neutral_normal_forms_no_confusion
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
   declared_constructor Σ (i, k) md id cd ->
   id.(ind_relevance) = Relevant ->
@@ -2298,7 +2458,7 @@ Theorem indexed_constructor_neutral_normal_forms_no_confusion
   cumulSpec0 typing Σ Γ Conv t v T -> False.
 Proof.
   intros declared relevant noParameters indices fields finite noEta allowed left neutralForm right converted.
-  exact (parameterized_constructor_neutral_normal_forms_no_confusion injective declared relevant
+  exact (parameterized_constructor_neutral_normal_forms_no_confusion normalizes injective declared relevant
     indices fields finite noEta allowed left neutralForm right converted).
 
 Qed.
@@ -2306,7 +2466,7 @@ Qed.
 (** Finite constructor families exclude cofixpoint normal forms, without
     a case observer or an elimination-sort restriction. *)
 Theorem finite_constructor_cofix_normal_forms_no_confusion
-    (injective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
     {Γ Δ t v i k u nargs idx nds margs md id cd A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, k) md id cd ->
@@ -2322,7 +2482,7 @@ Proof.
   destruct (deep_normal_cofix_certificate right)
     as (defs & decl & args' & R & TR & reduced' & rest').
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  exact (finite_constructor_not_cofix wfΣ injective declared finite headsConverted).
+  exact (finite_constructor_not_cofix wfΣ injective normalizes declared finite headsConverted).
 Qed.
 
 (** At a positive type, an opaque cofixpoint cannot convert to a neutral
@@ -2350,14 +2510,14 @@ Theorem cofix_neutral_normal_forms_no_confusion
 Proof.
   intros left neutralForm right converted.
   unfold deep_normal in left. depelim left; try discriminate.
-  pose proof (cofix_whnf_positive_type left3 e) as positive.
+  destruct (cofix_whnf_positive_type left3 e) as (A0 & typedPositive & positive).
   destruct (deep_normal_whnf_cofix_shape left3)
     as (defs & decl & args & R & node & rest). subst t'.
   destruct (deep_normal_neutral_reduction_certificate Σ _ _ _ _ _ _ neutralForm right)
     as (u' & T' & B' & mA' & sr & reduced & neutral & rest').
-  pose proof (normal_reduct_conversion
+  pose proof (conversion_retype wfΣ (normal_reduct_conversion
     (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
-    left2 reduced converted) as headsConverted.
+    left2 reduced converted) typedPositive) as headsConverted.
   exact (converted_cofix_not_neutral headInjective positive
     (normal_derivation_neutral_whne wfΣ neutral) headsConverted).
 Qed.
@@ -2394,30 +2554,38 @@ Qed.
 
 Lemma prim_nf_certificate {Γ t n A nA s} :
   prim_nf n = true -> deep_normal Σ Γ t n A nA s ->
-  ∑ p c cd, deep_red_term Σ Γ t (tPrim p) (prim_type p c) s ×
+  ∑ p c cd A1 nA1 s0, deep_red_term Σ Γ t (tPrim p) A1 s ×
+    typing Σ Γ t (prim_type p c) ×
     primitive_constant Σ (prim_val_tag p) = Some c ×
     declared_constant Σ c cd × primitive_invariants (prim_val_tag p) cd ×
     primitive_typing_hyps typing Σ Γ p ×
-    deep_normal_whnf Σ Γ (tPrim p) n (prim_type p c) nA s.
+    deep_normal_whnf Σ Γ (tPrim p) n (prim_type p c) nA1 s0.
 Proof.
   intros shape cert. unfold deep_normal in cert. depelim cert; try discriminate shape.
   pose proof (cert3' := cert3).
+  destruct (normal_derivation_atom_sound wfΣ _ cert2) as [_ reduction].
   unfold deep_normal_whnf in cert3. depelim cert3; try discriminate shape.
+  all: try (match goal with
+    | H : certified_derivation Σ (nj_normal_whnf _ _ _ _ _ _),
+      HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)) |- _ =>
+        clear cert3'; pose proof (cert3' := H); depelim H; try discriminate shape;
+        try (exfalso; discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2)
+    end).
   all: try solve [exfalso; match goal with h : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
     pose proof (normal_derivation_neutral_nf Σ _ h) as hf; rw hf in shape; discriminate shape end].
   all: try solve [exfalso; match goal with h : certified_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
     pose proof (normal_derivation_neutral_nf Σ _ h) as hf; cbn in hf;
     destruct n; cbn in hf, shape; discriminate end].
-  all: try subst t'; try subst A'.
+  all: try subst t'.
   all: pose proof (hT := normal_derivation_typing Σ _ cert3'); cbn [normalization_typing] in hT.
   all: destruct (inversion_tPrim hT) as (c' & cd & _ & hc & hd & hinv & hyps).
   all: match goal with hc0 : primitive_constant _ _ = Some _ |- _ =>
     rw hc0 in hc; injection hc as <- end.
-  all: eexists _, _, cd; repeat split; try eassumption.
-  all: first [exact cert2|exact cert3'].
+  all: eexists _, _, cd, _, _, _; repeat split; try eassumption.
+  all: first [exact cert2|exact cert3'|exact (source_typing_of_reduct reduction hT)].
 Qed.
 Theorem cofix_lambda_normal_forms_no_confusion
-    (typeInjective : Property1 Σ)
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
     {Γ Δ t u idx nds nargs r sa sb nD nC nf A B nA mA s s' T} :
   normal_ctx_bridge Σ Γ Δ ->
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
@@ -2425,13 +2593,14 @@ Theorem cofix_lambda_normal_forms_no_confusion
   cumulSpec0 typing Σ Γ Conv t u T -> False.
 Proof.
   intros bridge left right converted.
-  destruct (cofix_positive_reduct left) as (t' & A' & reduced & positive).
+  destruct (cofix_positive_reduct left) as (t' & A' & A0 & reduced & typedPositive & _ & positive).
   destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right)
     as (u' & B' & reduced' & form).
   destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
     as (na & Dom & Cod & node & rest). subst B'.
-  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  eapply (positive_type_not_product wfΣ typeInjective positive).
+  pose proof (conversion_retype wfΣ
+    (normal_reduct_conversion bridge reduced reduced' converted) typedPositive) as headsConverted.
+  eapply (positive_type_not_product wfΣ typeInjective normalizes positive).
   - exact (cumul_typing wfΣ _ _ _ _ _ headsConverted).2.
   - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
 Qed.
@@ -2441,7 +2610,13 @@ Lemma proof_form_type_irrelevant {Γ t p A nA s} :
 Proof.
   intro cert. unfold deep_normal in cert. depelim cert.
   - unfold deep_normal_whnf in cert3. depelim cert3; try discriminate.
-    match goal with
+    all: try (match goal with
+      | H : certified_derivation Σ (nj_normal_whnf _ _ _ _ _ _),
+        HW : certified_derivation Σ (nj_whnf _ (tUp _ _ _)) |- _ =>
+          depelim H; try discriminate;
+          try (exfalso; discriminate (certified_whnf_up_body Σ _ _ _ _ HW).2)
+      end).
+    all: match goal with
     | H : certified_derivation Σ (nj_neutral _ _ (nfProof _) _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
       discriminate impossible
@@ -2461,9 +2636,8 @@ Theorem cofix_proof_normal_forms_no_confusion
   cumulSpec0 typing Σ Γ Conv t u T -> False.
 Proof.
   intros bridge left right converted.
-  destruct (cofix_positive_reduct left) as (t' & A' & reduced & positive).
-  destruct (normal_derivation_atom_sound wfΣ _ reduced) as [typed reduction].
-  pose proof (conversion_retype wfΣ converted typed) as convertedAtPositive.
+  destruct (cofix_positive_reduct left) as (t' & A' & A0 & reduced & _ & typedPositive & positive).
+  pose proof (conversion_retype wfΣ converted typedPositive) as convertedAtPositive.
   pose proof (normal_ctx_bridge_typing wfΣ bridge
     (deep_normal_soundness Σ _ _ _ _ _ _ right)) as rightTyped.
   destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].

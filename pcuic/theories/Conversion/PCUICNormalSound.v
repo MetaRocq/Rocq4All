@@ -3571,6 +3571,45 @@ Proof.
   rw (subst_reli_lift_id 0 0 t (le_n 0)). apply lift0_id.
 Qed.
 
+(** Chains weaken: each step weakens, and the sortings of the lift steps
+    weaken to the same sorts. *)
+Lemma chain_weakening {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' Γ'' X Z} :
+  wf_local Σ (Γ ,,, Γ'') ->
+  Chain Σ (Γ ,,, Γ') X Z ->
+  Chain Σ (Γ ,,, Γ'' ,,, lift_context #|Γ''| 0 Γ')
+    (lift #|Γ''| #|Γ'| X) (lift #|Γ''| #|Γ'| Z).
+Proof.
+  intros hw ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (weakening_cumulSpec0 (wfΣ := wfΣ) hw
+      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
+    cbn [lift] in IH. exact (chain_raise h' w l IH).
+  - pose proof (weakening_typing (wfΣ := wfΣ) hw h) as h'. cbn [lift] in h'.
+    cbn [lift]. exact (chain_lower h' w l IH).
+Qed.
+
+Lemma chain_weakening_0 {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Γ' X Z} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Chain Σ Γ X Z ->
+  Chain Σ (Γ ,,, Γ') (lift0 #|Γ'| X) (lift0 #|Γ'| Z).
+Proof.
+  intros hw ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (weakening_cumulSpec0_0 (wfΣ := wfΣ) hw
+      (typing_closed_context (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
+    cbn [lift] in IH. exact (chain_raise h' w l IH).
+  - pose proof (weakening Σ Γ Γ' _ _ wfΣ hw h) as h'. cbn [lift] in h'.
+    cbn [lift]. exact (chain_lower h' w l IH).
+Qed.
+
 Lemma normal_eta_expansion_conv_gen {cf : checker_flags} {gc : GuardChecker} {gcc : PCUICGuardSpecification.GuardCheckerCorrect}
     {Σ : global_env_ext} (wfΣ : wf Σ) D na sa sb A B g body :
   body = tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 g) (tRel 0) ->

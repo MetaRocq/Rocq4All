@@ -984,6 +984,10 @@ Lemma compare_sort_is_prop pb s s' :
   compare_sort Σ pb s s' -> Sort.is_sprop s = Sort.is_sprop s'.
 Proof. destruct pb, s, s'; cbn; try now idtac. Qed.
 
+Lemma relevance_is_sprop (s s' : sort) :
+  relevance_of_sort s = relevance_of_sort s' -> Sort.is_sprop s = Sort.is_sprop s'.
+Proof. destruct s, s'; cbn; intro e; try reflexivity; discriminate e. Qed.
+
 (** A term whose type lives in [sSProp] is read as a proof and one whose type
     does not is read through its head, so [dn_normal_proof] and
     [dn_normal_red] never both apply. *)
