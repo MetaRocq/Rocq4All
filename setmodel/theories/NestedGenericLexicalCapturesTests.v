@@ -76,6 +76,9 @@ Defined.
 Lemma ngl_expansion_positive : generic_positive_argument ngh_env nm_source nmd_rose [] cp_context
  (tInd (mkInd nm_target 0) [] [ngl_function]).
 Proof. eapply generic_expansion_field_positive; exact ngl_expansion. Qed.
+Lemma ngl_material_positive : generic_positive_argument ngh_env nm_source nmd_rose [] cp_context
+ (material_field_term nm_source (abstract_ind_instance nmd_rose) ngl_tree).
+Proof. eapply generic_material_field_positive; exact ngl_expansion. Qed.
 Context {gcc : GuardCheckerCorrect} (wfenv : wf ngh_env.1).
 Definition ngl_plans := generic_lexical_field ngh_env wfenv nm_source nm_target nmd_rose []
  (fun _ _ => false) [] cp_context _ ngl_tree ngl_expansion
