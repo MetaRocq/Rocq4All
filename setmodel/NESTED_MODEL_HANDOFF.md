@@ -409,3 +409,36 @@ This closes this leaf case, not the general encoding: multi-constructor and
 indexed observations, recursive/dependent telescope signatures, all source
 bounds and coupled source/copy correspondence still need construction before
 extending `only_supported` or the consistency theorem.
+
+### Finite constructor observation tables
+
+`ModelInductive` computes an observation for each source constructor by
+filtering its interpreted telescope assignments through the constructor's
+result-index check. Its source-values theorem retains the original constructor
+number and encoded fields. `ModelNestedObservedConstructors` realizes any
+finite vector of these observations as small auxiliary fibres with those same
+constructor values, and proves dependent elimination and covariance when the
+components grow. Empty constructor lists have empty source interpretation.
+
+`generic_compilation_source_observations` records the source/copy constructor
+count agreement. `ModelNestedConstructorObservations` connects this compiler
+record to the finite table and derives component bounds from `em_small` and
+source parameter satisfaction; it relates the modeled source to the auxiliary
+family under the existing informative-block, instance and parameter contracts.
+The semantic regression includes a two-constructor body and a separate indexed
+metadata example; the latter tests interpretation and is not a source-typing
+certificate. `ModelNestedCandidateObservations` additionally derives candidate
+independence when all copy arguments omit the new block, and a regression uses
+an actual compiler origin with an ancestor argument.
+
+`ModelNestedObservationMonotonicity` reduces component growth to preservation
+of the constructor-fit predicate. For a `postel` positive telescope it derives
+that preservation from family inclusion and agreement of parameter environments,
+including preservation of dependent result indices. It discharges parameter
+agreement when the parameter telescope contains only assumptions; definitions
+still require a separate argument. The table itself can vary
+with the candidate when arguments are recursive. The remaining general result
+must derive those telescope and parameter-agreement premises from generic
+positivity and connect the coupled recursive families, including administrative
+indices and source case correspondence. The finite-table construction alone
+neither proves this monotonicity nor extends the consistency theorem.
