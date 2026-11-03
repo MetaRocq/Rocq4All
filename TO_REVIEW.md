@@ -1128,16 +1128,23 @@ implementation; please check.
    (`prim_type_not_up`), and the lift cases of determinism are ported from
    `PCUICDeepNormalDeterminism.v`.
 
-   OPEN (needs a ruling, see the handoff): `deep_normal_whnf_sort_type` (a
-   term normalized at `tSort S` has a type normal form at `S`) is false. For
+   RULED (coordinator, 2026-11-03): `deep_normal_whnf_sort_type` (a term
+   normalized at `tSort S` has a type normal form at `S`) was false: for
    `x : tUp s s1 (tSort S)` in context, `x` lowered to `tSort S` is read by
    `dn_normal_neutral` (inferred type `tUp s s1 (tSort S)`, forms equal up to
-   lifts), but `dn_type_neutral` demands the neutral be inferred at a sort
-   exactly, so no `deep_type` of `x` at `S` exists. Proposed fix: relax
-   `dn_type_neutral` (DeepNormal and certificate) to a neutral inferred at
-   `A'` with `nj_type Γ A' nA' _` and `normal_type_el_eqb (nfSort s') nA'`,
-   mirroring `dn_normal_neutral`. This adds derivations, so it was not done
-   without approval.
+   lifts), but `dn_type_neutral` demanded the neutral be inferred at a sort
+   exactly. `dn_type_neutral` (DeepNormal and certificate) is relaxed as
+   `dn_normal_neutral` already works: the neutral is inferred at any `A'`
+   with `nj_type Γ A' nA' S` and `normal_type_el_eqb (nfSort s) nA' = true`,
+   replacing the premises `nj_neutral Γ A nA (tSort s') S`,
+   `normal_sort_eqb s s'` and `normal_sort_eqb S (super s')`. This completes
+   the design's rule that stored-versus-inferred comparisons are up to lifts
+   at every such site; the design list had omitted the type-level neutral.
+   Consequences so far: `ren_type_neutral` (CertificateRename) restated with
+   the new premises; `deep_type_whnf_neutral_inv` (NormalSound) now gives
+   only `∑ A' U, deep_neutral Γ T n A' U`; `normal_conversion_retype`
+   (NormalSound, any type) added and used by
+   `deep_type_of_neutral_context_sound`.
 
 ---
 

@@ -361,12 +361,13 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (List.rev (ind_telescope mdecl idecl u)) nargs) ->
     certified_derivation (nj_type_whnf Γ (tInd i u args)
       (nfInd i (normal_instance u) nargs) S)
-| dn_type_neutral Γ A nA s s' S :
+| dn_type_neutral Γ A nA s A' nA' S :
     typing Σ Γ A (tSort s) -> certified_derivation (nj_whne Γ A) ->
-    certified_derivation (nj_neutral Γ A nA (tSort s') S) ->
-    normal_sort_eqb Σ s s' = true ->
-    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
-    normal_sort_eqb Σ S (Sort.super s') = true ->
+    (* The neutral stands at an inferred type [A'] of sort [S] whose normal
+       form is the sort [s] up to lifts, as at [dn_normal_neutral]. *)
+    certified_derivation (nj_neutral Γ A nA A' S) ->
+    certified_derivation (nj_type Γ A' nA' S) ->
+    normal_type_el_eqb Σ (nfSort s) nA' = true ->
     certified_derivation (nj_type_whnf Γ A nA s)
 
 | dn_normal_red Γ t t' A A' n nA s :
