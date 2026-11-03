@@ -945,6 +945,38 @@ implementation; please check.
    `wf_sort t`, `compare_sort Conv s' t'`, `wf_sort t'` and
    `sconv Γ A A' s`. New `deep_whne_not_up`; `type_agreement_neutral_right`
    gains the corresponding absurd case.
+   Collapse design refined (2026-11-03, not yet implemented). Sort
+   uniqueness is needed inside the collapse (to merge `tUp s1 s' (tUp a b R)`
+   and to move `tUp s1 s' P` to `tUp (sort_of_product ..) s' P`), and it is
+   itself a chain collapse, so it cannot be used. It comes from hNorm
+   instead: normalizing a whnf `W : tSort s1` as a term at `tSort s1`, the
+   rule `dn_normal_prod` gives `normal_sort_eqb s1 (sort_of_product sA sB)`
+   and `dn_normal_up` gives `normal_sort_eqb s1 b` for `W = tUp a b R`. So:
+   (M1) certified whnf: `Z : tSort s1` gives `W` whnf, `Z ≡ W` at `s1`, and
+   `deep_normal_whnf W n (tSort s1) nA U` (extend `type_whnf_at`, which
+   already destructs this certificate), whence those two index facts.
+   (lagree) `lagree Γ T U`: either both products with domains converting at
+   some sort and `forall x : A_T, Chain B_T{x} B_U{x}`, or both non products
+   with `core T ≡ core U` at some sort, `core` stripping one lift.
+   (E1) `lagree W0 T`, `T`, `T'` whnf, `T ≡ T'` at a sort gives
+   `lagree W0 T'`: Property1 once, then each constructor (`dtca_Up` gives
+   the cores' conversion; `dtca_ne` against a product or a lift is absurd).
+   (M2) lift of a whnf: from M1's `W`, `wf s'`, `leq s1 s'`: some whnf `V`
+   with `tUp s1 s' Z ≡ V` at `s'`, `lagree W0 W <-> lagree W0 V`. If
+   `normal_sort_eqb s1 s'`, `V = W` (`cumul_up_refl`); else classify `W` by
+   Property1 on `W ≡ W`: sort/ind/ne gives `V = tUp s1 s' W` (stuck); a
+   product gives `V = tProd na sA s' A (tUp sB s' B)` (`cumul_Up` to the
+   product sort, `cumul_up_Prod`; codomain chains gain a raise forward, a
+   lower backward); `tUp a b R` gives `cumul_up_up` to `tUp a s' R`, which is
+   `V` if stuck and `R` (`cumul_up_refl`) otherwise.
+   Chain induction, invariant `∑ T, whnf T × X ≡ T at a sort × lagree W0 T`:
+   conversion steps compose; raise: M1 on `X`, E1, M2; lower: M1 on `Z`, M2,
+   E1 on `V`, back through M2. Corollaries: `chain_sorts` (cores are sorts,
+   then `whnf_conv_sort`), the product case for `spine_step`, the neutral
+   case for `quot_spine_injective` (cores `Q1 ≡ Q2`). Property1 is used only
+   at one conversion at one sort. Planned home: a new file
+   `pcuic/theories/Conversion/PCUICChainCollapse.v` before
+   `PCUICQuotReductRetyping.v`, section with `hNorm` and `hInj`.
 
 ---
 
