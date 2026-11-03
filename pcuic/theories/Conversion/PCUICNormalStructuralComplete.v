@@ -182,15 +182,18 @@ Proof.
   - exfalso. eapply deep_whne_not_ind; eassumption.
 Qed.
 
-Theorem structural_type_comparison_complete n :
-  structural_type_form n ->
+(** The core structural forms (sorts and argument-free inductives) compare
+    strictly along a conversion; products go through the chain comparison
+    below, since their codomains are only related up to lifts. *)
+Lemma structural_core_comparison_complete n :
+  structural_type_form n -> nf_el_core n = true ->
   forall Γ Δ A B m S S' R,
     normal_ctx_bridge Σ Γ Δ ->
     deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
     cumulSpec0 typing Σ Γ Conv A B (tSort R) ->
     normal_form_eqb Σ n m = true.
 Proof.
-  intro shape. induction shape as [s|r sa sb nA nB dom IHdom cod IHcod|i u].
+  intros shape core. destruct shape as [s|r sa sb nA nB dom cod|i u].
   - intros Γ Δ A B m S S' R bridge left right converted.
     destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
@@ -207,55 +210,7 @@ Proof.
     destruct (deep_sort_agreement_left agreement) as [s' [node sorts]].
     subst B0. pose proof (deep_type_whnf_sort_form headRight) as ->.
     cbn [normal_form_eqb]. apply normal_sort_eqb_spec. exact sorts.
-  - intros Γ Δ A B m S S' R bridge left right converted.
-    destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
-    destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
-    pose proof (deep_type_reduct_conversion bridge redLeft redRight converted) as headConv.
-    pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
-    pose proof (hInj Δ Conv A0 B0 S S' S
-      (deep_type_whnf_structural_head (stf_prod r sa sb nA nB dom cod) headLeft Δ)
-      (deep_type_red_whnf redRight)
-      (normal_ctx_bridge_typing_reverse bridge wfΔ
-        (normal_derivation_type_sorting Σ _ headLeft))
-      (normal_derivation_type_sorting Σ _ headRight)
-      (normal_ctx_bridge_cumul_reverse bridge wfΔ headConv)) as agreementΔ.
-    destruct (deep_type_whnf_product_inv _ _ _ _ _ _ _ _ headLeft)
-      as (na & X & Y & node & rel & sorted & sortEq & domain & codomain).
-    subst A0.
-    destruct (deep_product_agreement_left agreementΔ)
-      as (na' & sa' & sb' & X' & Y' & node' & rest).
-    subst B0.
-    pose proof (hInj Γ Conv _ _ S S' S
-      (dn_whnf_prod Σ Γ na sa sb X Y)
-      (dn_whnf_prod Σ Γ na' sa' sb' X' Y') sorted
-      (normal_ctx_bridge_typing wfΣ bridge
-        (normal_derivation_type_sorting Σ _ headRight)) headConv) as agreement.
-    destruct (deep_type_whnf_product_parts headRight)
-      as (mA & mB & shape' & domain' & codomain').
-    subst m.
-    destruct (deep_product_agreement agreement)
-      as [binders [domainSort [domainWf [codomainSort [codomainWf [domains codomains]]]]]].
-    assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
-    { apply normal_sort_eqb_spec. exact domainSort. }
-    assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
-    { apply normal_sort_eqb_spec. exact codomainSort. }
-    assert (equalBinder : (r == na'.(binder_relevance)) = true).
-    { rewrite <- rel. unfold eq_binder_annot in binders.
-      now rw binders eqb_refl. }
-    pose proof (IHdom Γ Δ X X' mA sa sa' sa bridge
-      domain domain' (sconv_conv domains)) as domainEqual.
-    pose proof (normal_ctx_bridge_vass wfΣ bridge
-      (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain))
-      (typing_wf_local (deep_type_has_type Σ _ _ _ _ codomain'))
-      binders (sconv_conv domains) equalDomainSort) as codomainBridge.
-    pose proof (IHcod _ _ Y Y' mB sb sb' sb codomainBridge
-      codomain codomain' (sconv_conv codomains)) as codomainEqual.
-    cbn [normal_form_eqb].
-    rw equalBinder equalDomainSort domainEqual
-      (normal_sort_eqb_product Σ _ _ _ _ equalDomainSort equalCodomainSort)
-      (normal_sort_eqb_relevance Σ _ _ equalCodomainSort) eqb_refl
-      (normal_form_eqb_el Σ _ _ _ _ codomainEqual equalCodomainSort).
-    reflexivity.
+  - discriminate core.
   - intros Γ Δ A B m S S' R bridge left right converted.
     destruct (deep_type_reduction_certificate Σ Γ A _ S left) as [A0 [redLeft headLeft]].
     destruct (deep_type_reduction_certificate Σ Δ B _ S' right) as [B0 [redRight headRight]].
@@ -286,39 +241,6 @@ Proof.
 
 Qed.
 
-Corollary structural_type_comparison_iff {Γ Δ A B n m S S'} :
-  structural_type_form n -> normal_ctx_bridge Σ Γ Δ ->
-  deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
-  (normal_form_eqb Σ n m = true <~>
-    cumulSpec0 typing Σ Γ Conv A B (tSort S)).
-Proof.
-  intros shape bridge left right. split.
-  - intro equal.
-    exact ((normal_derivation_comparison_sound wfΣ _ left).1
-      Γ Δ A B m S S' bridge left right equal).
-  - intro converted.
-    exact (structural_type_comparison_complete _ shape _ _ _ _ _ _ _ _
-      bridge left right converted).
-Qed.
-
-Corollary structural_type_chain_comparison {Γ A B n m S'} :
-  structural_type_form n -> Chain Σ Γ A B ->
-  deep_type Σ Γ A n sSProp -> deep_type Σ Γ B m S' ->
-  normal_form_eqb Σ n m = true.
-Proof.
-  intros shape chain left right.
-  eapply structural_type_comparison_complete.
-  - exact shape.
-  - exact (normal_ctx_bridge_refl
-      (typing_wf_local (deep_type_has_type Σ _ _ _ _ left))).
-  - exact left.
-  - exact right.
-  - exact (chain_sprop_conv wfΣ hNorm hInj chain
-      (deep_type_has_type Σ _ _ _ _ left)).1.
-Qed.
-
-(** Chains transport across a bridge to a well formed target context, as
-    conversions and typings do. *)
 Lemma chain_bridge_reverse {Γ Δ X Z} :
   normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ -> Chain Σ Γ X Z -> Chain Σ Δ X Z.
 Proof.
@@ -569,7 +491,7 @@ Theorem chain_el_comparison_complete_in (P : normal_form -> Type)
   (whnfP : forall Γ Δ A n s, P n -> nf_el_core n = true ->
     normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
     deep_type_whnf Σ Γ A n s -> whnf Σ Δ A)
-  (compP : forall Γ Δ A B n m s s' R, P n ->
+  (compP : forall Γ Δ A B n m s s' R, P n -> nf_el_core n = true ->
     normal_ctx_bridge Σ Γ Δ -> deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
     cumulSpec0 typing Σ Γ Conv A B (tSort R) -> normal_form_eqb Σ n m = true) :
   forall n, P n -> forall Γ Δ A B m s s',
@@ -605,7 +527,7 @@ Proof.
     pose proof (deep_type_whnf_to_type Σ _ _ _ _ whCore hCore) as tCore.
     pose proof (normal_ctx_bridge_cumul wfΣ bridge conv) as convΓ.
     pose proof (compP Γ Δ A0 (lift_core B0) n (nf_strip_up m) s
-      (nf_core_sort s' m) r pn bridge tA0 tCore convΓ) as forms.
+      (nf_core_sort s' m) r pn core bridge tA0 tCore convΓ) as forms.
     pose proof (conv_sorts_agree wfΣ hNorm hInj
       (deep_type_has_type Σ _ _ _ _ tA0)
       (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ tCore))
@@ -643,8 +565,10 @@ Proof.
         (deep_type_has_type Σ _ _ _ _ hB1) tyB') as codRel.
       change (relevance_of_sort codomain_sort = relevance_of_sort sb') in codRel.
       destruct (P_prod _ _ _ _ _ pn) as [pA pB].
-      pose proof (compP Γ Δ A1 A' n1 mA domain_sort sa' r0 pA bridge hA1 hA' domains)
-        as domainEqual.
+      pose proof (IH (nf_size n1) ltac:(rw size; cbn [nf_size]; lia) n1 pA eq_refl
+        _ _ _ _ _ _ _ bridge hA1 hA'
+        (chain_cons (existT _ r0 domains) (chain_nil _ _ _))) as domainEl.
+      pose proof (el_eqb_strict_at_sort hA1 hA' domSorts domainEl) as domainEqual.
       pose proof (IH (nf_size n2) ltac:(rw size; cbn [nf_size]; lia) n2 pB eq_refl
         _ _ _ _ _ _ _ extended hB1 hB' codomains) as codomainEqual.
       apply (el_gen_prod_intro _ _ _ _ _ _ _ _ _ _ sa' sb' mA mB).
@@ -680,9 +604,61 @@ Proof.
   - intros r sa sb nA nB h. inversion h; subst. now split.
   - intros Γ Δ A n0 s h _ bridge _ cert.
     exact (deep_type_whnf_structural_head h cert Δ).
-  - intros Γ Δ A B n0 m s s' R h bridge hA hB conv.
-    exact (structural_type_comparison_complete n0 h Γ Δ A B m s s' R bridge hA hB conv).
+  - intros Γ Δ A B n0 m s s' R h core bridge hA hB conv.
+    exact (structural_core_comparison_complete n0 h core Γ Δ A B m s s' R bridge hA hB conv).
 Qed.
+
+(** Strict comparison of a structural form along a conversion: the chain
+    comparison gives el equality, and the sorts agree along the conversion. *)
+Theorem structural_type_comparison_complete n :
+  structural_type_form n ->
+  forall Γ Δ A B m S S' R,
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort R) ->
+    normal_form_eqb Σ n m = true.
+Proof.
+  intros shape Γ Δ A B m S S' R bridge hA hB conv.
+  pose proof (structural_chain_el_comparison_complete n shape Γ Δ A B m S S'
+    bridge hA hB (chain_cons (existT _ R conv) (chain_nil _ _ _))) as el.
+  pose proof (conv_sorts_agree wfΣ hNorm hInj (deep_type_has_type Σ _ _ _ _ hA)
+    (normal_ctx_bridge_typing wfΣ bridge (deep_type_has_type Σ _ _ _ _ hB)) conv) as sorts.
+  exact (el_eqb_strict_at_sort hA hB sorts el).
+Qed.
+
+Corollary structural_type_comparison_iff {Γ Δ A B n m S S'} :
+  structural_type_form n -> normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
+  (normal_form_eqb Σ n m = true <~>
+    cumulSpec0 typing Σ Γ Conv A B (tSort S)).
+Proof.
+  intros shape bridge left right. split.
+  - intro equal.
+    exact ((normal_derivation_comparison_sound wfΣ _ left).1
+      Γ Δ A B m S S' bridge left right equal).
+  - intro converted.
+    exact (structural_type_comparison_complete _ shape _ _ _ _ _ _ _ _
+      bridge left right converted).
+Qed.
+
+Corollary structural_type_chain_comparison {Γ A B n m S'} :
+  structural_type_form n -> Chain Σ Γ A B ->
+  deep_type Σ Γ A n sSProp -> deep_type Σ Γ B m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros shape chain left right.
+  eapply structural_type_comparison_complete.
+  - exact shape.
+  - exact (normal_ctx_bridge_refl
+      (typing_wf_local (deep_type_has_type Σ _ _ _ _ left))).
+  - exact left.
+  - exact right.
+  - exact (chain_sprop_conv wfΣ hNorm hInj chain
+      (deep_type_has_type Σ _ _ _ _ left)).1.
+Qed.
+
+(** Chains transport across a bridge to a well formed target context, as
+    conversions and typings do. *)
 
 End StructuralCompleteness.
 
