@@ -965,8 +965,10 @@ Proof.
        | H : normal_derivation Σ (nj_whne _ (tProd _ _ _ _ _)) |- _ =>
            pose proof (whne_not_value_former _ _ H) as hv; discriminate hv
        end).
-  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
-  rw (htype _ _ _ _ _ _ h1 h'1) (htype _ _ _ _ _ _ h2 h'2).
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (htype _ _ _ _ _ _ h1 h'1).
+  rw (normal_form_eqb_el _ _ _ _ _ (htype _ _ _ _ _ _ h2 h'2)
+    (normal_sort_eqb_refl _ _)).
   reflexivity.
 Qed.
 
@@ -2156,7 +2158,7 @@ Proof.
         destruct (IHh2 _ _ hm2) as [eb _].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + eapply normal_sort_eqb_trans;
             [eassumption|apply normal_sort_eqb_sym; eassumption].
@@ -2255,7 +2257,7 @@ Proof.
         destruct (IHh1 _ _ hm1) as [_ es].
         split.
         + cbn [normal_form_eqb].
-          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
           reflexivity.
         + split; [apply normal_form_eqb_refl|exact es].
       - exfalso.
@@ -2281,7 +2283,7 @@ Proof.
             reflexivity.
           * split.
             -- cbn [normal_form_eqb].
-               rw !eqb_refl !normal_sort_eqb_refl ea eb.
+               rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
                reflexivity.
             -- eapply normal_sort_eqb_trans;
                  [eassumption|apply normal_sort_eqb_sym; eassumption].
@@ -2294,7 +2296,7 @@ Proof.
           destruct (IHh3 _ _ hm2) as [eb _].
           split.
           * cbn [normal_form_eqb].
-            rw !eqb_refl !normal_sort_eqb_refl ea eb.
+            rw !eqb_refl !normal_sort_eqb_refl ea (normal_form_eqb_el _ _ _ _ _ eb (normal_sort_eqb_refl _ _)).
             reflexivity.
           * eapply normal_sort_eqb_trans;
               [eassumption|apply normal_sort_eqb_sym; eassumption].
