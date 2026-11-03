@@ -534,7 +534,8 @@ Proof.
     (deep_type_has_type Σ _ _ _ _ leftType)
     (normal_ctx_bridge_typing wfΣ bridge
       (deep_type_has_type Σ _ _ _ _ rightType))) as sorts.
-  assert (isSProp' : s' = sSProp) by (destruct s'; cbn in sorts; congruence).
+  assert (isSProp' : s' = sSProp)
+    by (destruct s'; cbn in sorts; first [reflexivity|discriminate sorts]).
   subst s'.
   pose proof (deep_normal_prop_form left eq_refl) as shape.
   rw shape in smaller.

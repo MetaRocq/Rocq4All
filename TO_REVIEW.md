@@ -1251,6 +1251,52 @@ implementation; please check.
    It would have to conclude relevance agreement of `sb sb'` and a chain
    between `B` and `B'` (both under the left binder) instead, which is a
    change beyond adding lift cases. `Property2App` is unaffected.
+   APPLIED (2026-11-03): (a) is applied (`normal_form_eqb`'s nfApp case,
+   `PCUICNormalForms.v`; soundness in `PCUICNormalSound.v` and
+   `PCUICComputationalNormalComparison.v` through `DeepTypeBothAt` /
+   `CompTypeBothAt`, the pair of the strict comparison and the el-upper
+   comparison; completeness readers in `PCUICNormalComplete.v`,
+   `PCUICNormalAppInjectivity.v`, `PCUICNormalCongruenceComplete.v` lift
+   their strict codomain equalities with `normal_form_eqb_el`). (b) is
+   approved in principle; its consumers are the sites listed in note 19.
+
+19. (2026-11-03) RULING (i), recorded: the soundness lambda step
+   (`normal_whnf_lambda_context_comparison_step`,
+   `comp_whnf_lambda_comparison`) needs a `Chain` between the two products
+   built through a common upper sort `U := Sort.sup (sort_of_product sa sb)
+   (sort_of_product sa' sb')` (`cumul_up_Prod` on each side, `cumul_Prod` at
+   the lifted codomains in the middle), which needs the core sorts of the
+   codomain forms to compare; so `el_gen` carries the sorts of both forms
+   (`normal_type_el_eqb Σ s n s' m`) and `DeepTypeElUpperAt` returns a common
+   lower bound of the two sorts plus the lifted conversion at every common
+   upper sort.
+   OPEN, pending ruling (the el-completeness lemma): "a `Chain` under the
+   left binder between the codomains, with derivations at `sb` and `sb'`,
+   gives `normal_type_el_eqb Σ sb nB sb' mB = true`". Sketch: from the chain
+   between the whnf reducts, `chain_lagree` (`PCUICChainCollapse.v`) gives
+   `lagree`; the core case compares the stripped forms with
+   `type_comparison_below` at the conversion's sort (`el_gen_strip_l`,
+   `el_gen_generic`, sort agreement by `sort_of_type_compare`); the product
+   case recurses on the codomain after weakening the chain under the left
+   binder (a chain weakening lemma is needed; `lagree_prod` gives the
+   codomain chains at every instance, instantiate at `tRel 0` and use
+   `normal_lift_subst_rel0`); binder relevance agreement comes from the sort
+   agreement through `j_vass_s`. Its consumers (all the former
+   `chain_comparison_at_sort` uses, removed with note 11):
+   `PCUICNormalComparisonSteps.v` 607 and 739 (lambda steps; the body
+   conversion then goes through `normal_app_codomain_transport` with the
+   codomain chain instead of `normal_eta_app_component_transport`), 984
+   (record step: the right whnf type may be a lifted inductive, to check),
+   2757 (context declaration types: use the declaration conversion of the
+   context comparison, if it carries one, since the chain alone does not give
+   a strict `normal_form_eqb`), 3271 and 3292 (irrelevant case tests: a chain
+   between the case types does not give the strict comparison of the tests;
+   if the tests are compared strictly this is a rule question),
+   `PCUICNormalComparisonInduction.v` 361 (spine product agreement through
+   `chain_product_collapse`) and 1267 (`comparison_assigned_inductive_head`
+   is FALSE as stated with lifts: `t : tUp s s' (tInd i u params)` is whnf
+   and `t : tInd i u params` by `cumul_Raise`; it must conclude
+   `lift_core A = tInd i u' params'`).
 
 ---
 
