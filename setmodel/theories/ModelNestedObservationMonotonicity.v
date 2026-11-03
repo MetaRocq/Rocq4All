@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Relate monotonicity of a source constructor's dependent telescope and
     result-index guard to monotonicity of its material observation. *)
-From Stdlib Require Import ssreflect.
+From Stdlib Require Import ssreflect Lia.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICWeakeningEnvTyp.
@@ -186,5 +186,38 @@ Proof.
  eapply constructor_observation_mono; [intros bs valid; exact (fit k bs bounded valid)|].
  exact (transpS (fun data => encoded ∈ data) left present).
 Qed.
+(** The remaining syntactic premise is the positive telescope supplied for
+    each opened constructor; checked-prefix freshness supplies the parameter
+    agreement and the result-index guards are preserved by [postel_mono]. *)
+Theorem generic_source_mono_from_positive_telescopes {gcc : GuardCheckerCorrect}
+ g0 bound R R' v E E' :
+ wf Σ.1 -> fresh_global owner Σ.1.(declarations) ->
+ Sort.is_propositional (gco_body _ _ _ _ origin).(ind_sort) = false ->
+ fam_le R R' ->
+ generic_constructor_arguments copy (gfam g0 owner bound R) v E ≡
+ generic_constructor_arguments copy (gfam g0 owner bound R') v E' ->
+ (forall k cd, nth_error (gco_body _ _ _ _ origin).(ind_ctors) k = Some cd ->
+   ∑ result result_ind result_u,
+     postel owner md result (ctel cd) (tInd result_ind result_u cd.(cstr_indices))) ->
+ ind_sem (gfam g0 owner bound R) (gco_block _ _ _ _ origin) (gco_body _ _ _ _ origin)
+   copy.(nncopy_instance) v (generic_constructor_arguments copy (gfam g0 owner bound R) v E) ⊂
+ ind_sem (gfam g0 owner bound R') (gco_block _ _ _ _ origin) (gco_body _ _ _ _ origin)
+   copy.(nncopy_instance) v (generic_constructor_arguments copy (gfam g0 owner bound R') v E').
+Proof.
+ intros valid fresh informative growth arguments positive.
+ apply generic_constructor_source_mono_from_fits; [exact informative|].
+ intros k bs bounded fits.
+ destruct (nth_error (gco_body _ _ _ _ origin).(ind_ctors) k) as [cd|] eqn:found.
+ 2:{ apply nth_error_None in found. lia. }
+ destruct (positive k cd found) as [result [result_ind [result_u telescope]]].
+ apply (transpS (fun args => ctor_fits (gfam g0 owner bound R')
+   (subst_instance_valuation copy.(nncopy_instance) v) (gco_block _ _ _ _ origin)
+   (gco_body _ _ _ _ origin) (firstn (gco_block _ _ _ _ origin).(ind_npars) args)
+   (skipn (gco_block _ _ _ _ origin).(ind_npars) args) k bs) arguments).
+ eapply positive_constructor_fits_mono; [exact found|reflexivity|exact telescope|exact growth| |exact fits].
+ apply penv_agree. eapply tagree_noocc; [intros; reflexivity|apply gfam_agree|].
+ eapply declared_parameters_omit_fresh_owner; [exact valid|exact fresh|exact (gco_declared _ _ _ _ origin)].
+Qed.
+
 End Source.
 End ModelNestedObservationMonotonicity.
