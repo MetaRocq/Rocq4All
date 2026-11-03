@@ -308,7 +308,7 @@ Proof.
   pose (hd := dn_type_red Σ Γ _ _ _ S
     (dn_red_type Σ Γ _ _ S (dn_red_refl Σ Γ _) (dn_whnf_prod Σ Γ na sA sB A B)) hp).
   pose proof (normal_derivation_comp_comparison_sound wfΣ hNorm hInj hT) as hs.
-  cbn [comp_comparison_property] in hs.
+  cbn [comp_comparison_property] in hs. destruct hs as [hs _].
   pose proof (t2' := typing_retype_sort_eqb wfΣ w e t2).
   pose proof (hs Γ Γ _ _ _ S S (normal_ctx_bridge_refl (typing_wf_local t1)) hT hd t1 t2' eq
     (normal_derivation_comp_residuals wfΣ hNorm hInj hHeads hT)
@@ -333,6 +333,7 @@ Proof.
     | H : C.certified_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf _ _ H) as hf;
       cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
+  all: try (cbn in hel; rw andb_false_r in hel; discriminate hel).
   - cbn in hel. apply andb_true_iff in hel. destruct hel as [_ hel].
     exact (typing_retype_sort_eqb wfΣ ws hel ht).
   - rw normal_type_el_eqb_up_r in hel.
