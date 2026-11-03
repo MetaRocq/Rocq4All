@@ -669,10 +669,9 @@ Proof.
     pose proof (ha' := type_Conv Σ Γ a A A' sA ha (cumul_typing wfΣ _ Conv _ _ _ cA).2 cA).
     pose proof (type_App Σ Γ f na A B sA sB a hj hB hf ha) as hc.
     pose proof (hres := substitution0 (wfΣ := wfΣ) hB' ha').
-    assert (cBa : cumulSpec0 typing Σ Γ Conv (B{0 := a}) (B'{0 := a}) (tSort sB)).
-    { exact (substitution_cumulSpec0_0 (wfΣ := wfΣ) (Γ' := [vass na sA A])
-        (subslet_ass_tip ha) (typing_wf_local hB) cB). }
-    pose proof (hc' := type_Conv Σ Γ _ _ _ sB hc (cumul_typing wfΣ _ Conv _ _ _ cBa).2 cBa).
+    pose proof (cBa := chain_substitution_0 wfΣ ha cB).
+    pose proof (hc' := type_chain_with_sortings cBa
+      (chain_target_sortings_of wfΣ cBa) _ hc).
     refine (hc', (hres, _)). eapply C.dn_neutral_app.
     - exact (IHh1 _ ht).
     - exact e.
