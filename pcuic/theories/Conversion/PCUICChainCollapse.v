@@ -442,5 +442,46 @@ Proof.
   exfalso. exact (certified_whne_not_sort w).
 Qed.
 
+(** Weak-head normal types that are neither products nor lifts, related by a
+    chain, convert at the sort of the first. *)
+Corollary chain_core_collapse {Γ X Y s0} :
+  typing Σ Γ X (tSort s0) -> whnf Σ Γ X -> whnf Σ Γ Y ->
+  is_prod X = false -> lift_core X = X -> lift_core Y = Y ->
+  Chain Σ Γ X Y -> conv Γ X Y (tSort s0).
+Proof.
+  intros h wX wY pX cX cY ch.
+  pose proof (chain_lagree h wX wY ch) as la.
+  destruct la as [na sA sB A B na' sA' sB' A' B' r hd hcod|T U r pT pU c].
+  - discriminate pX.
+  - rewrite cX cY in c. exact (conversion_retype wfΣ c h).
+Qed.
+
+Corollary chain_ind_collapse {Γ i u l i' u' l' s0} :
+  typing Σ Γ (tInd i u l) (tSort s0) -> Chain Σ Γ (tInd i u l) (tInd i' u' l') ->
+  conv Γ (tInd i u l) (tInd i' u' l') (tSort s0).
+Proof.
+  intros h ch.
+  exact (chain_core_collapse h ltac:(apply dn_whnf_ind) ltac:(apply dn_whnf_ind)
+    eq_refl eq_refl eq_refl ch).
+Qed.
+
+Lemma chain_ind_prod_absurd {Γ i u l na sA sB A B s0} :
+  typing Σ Γ (tInd i u l) (tSort s0) ->
+  Chain Σ Γ (tInd i u l) (tProd na sA sB A B) -> False.
+Proof.
+  intros h ch.
+  pose proof (chain_lagree h ltac:(apply dn_whnf_ind) ltac:(apply dn_whnf_prod) ch) as la.
+  depelim la. cbn in *. discriminate.
+Qed.
+
+Lemma chain_prod_ind_absurd {Γ i u l na sA sB A B s0} :
+  typing Σ Γ (tProd na sA sB A B) (tSort s0) ->
+  Chain Σ Γ (tProd na sA sB A B) (tInd i u l) -> False.
+Proof.
+  intros h ch.
+  pose proof (chain_lagree h ltac:(apply dn_whnf_prod) ltac:(apply dn_whnf_ind) ch) as la.
+  depelim la. cbn in *. discriminate.
+Qed.
+
 End ChainCollapse.
 End AbstractPositivity.
