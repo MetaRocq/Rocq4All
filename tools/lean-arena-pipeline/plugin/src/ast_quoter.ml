@@ -236,14 +236,16 @@ struct
     | Sorts.Prop -> MC.Universes.Sort.Rocq_sProp
     | Sorts.SProp -> MC.Universes.Sort.Rocq_sSProp
     | Sorts.Type u -> MC.Universes.Sort.Rocq_sType (quote_universe u)
-    | Sorts.GSort _ | Sorts.VSort _ -> CErrors.user_err Pp.(str "Unresolved sort quality after specialization.")
+    (* template qualities: a template block is quoted at its [Type] reading,
+       Prop-lowered occurrences go to its copy at [Prop] (see [Quoter]) *)
+    | Sorts.GSort (_, u) | Sorts.VSort (_, u) -> MC.Universes.Sort.Rocq_sType (quote_universe u)
 
   let quote_sort_quality_or_set = function
     | UnivGen.QualityOrSet.(Qual (QConstant QProp)) -> MC.Universes.IntoProp
     | UnivGen.QualityOrSet.(Qual (QConstant QSProp)) -> MC.Universes.IntoSProp
     | UnivGen.QualityOrSet.Set -> MC.Universes.IntoAny
     | UnivGen.QualityOrSet.(Qual (QConstant QType)) -> MC.Universes.IntoAny
-    | UnivGen.QualityOrSet.(Qual (QVar _ | QGlobal _)) -> CErrors.user_err Pp.(str "Unresolved elimination quality after specialization.")
+    | UnivGen.QualityOrSet.(Qual (QVar _ | QGlobal _)) -> MC.Universes.IntoAny
 
   let quote_constraint_type = function
     | Univ.UnivConstraint.Lt | Univ.UnivConstraint.Le -> MC.UnivConstraintType.ConstraintType.Le
