@@ -202,6 +202,24 @@ Proof.
   rewrite <- e. assumption.
 Qed.
 
+(** A chain under a binder substitutes along a term of the binder's type. *)
+Lemma chain_substitution_0 {Γ na sA A a B B'} :
+  typing Σ Γ a A ->
+  Chain Σ (Γ ,, vass na sA A) B B' ->
+  Chain Σ Γ (B {0 := a}) (B' {0 := a}).
+Proof.
+  intros ha ch.
+  induction ch as [X|X Y Z [s st] ch IH|X s s' Z h w l ch IH|X s s' Z h w l ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (substitution_cumulSpec0 (Γ' := [vass na sA A]) (Δ := []) (s := [a])
+      (subslet_ass_tip ha) (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ st).1) st).
+  - pose proof (substitution0 h ha) as h'. cbn in h'.
+    cbn in IH. exact (chain_raise h' w l IH).
+  - pose proof (substitution0 h ha) as h'. cbn in h'.
+    cbn. exact (chain_lower h' w l IH).
+Qed.
+
 (** (E1) Agreement moves along one conversion between weak-head normal
     forms.  This is the only use of Property 1. *)
 Lemma lagree_conv {Γ W0 T T' S} :
@@ -221,7 +239,7 @@ Proof.
     | H : sconv _ _ _ _ _ |- _ => destruct H as [tA [tA' cA]]
     end.
     match goal with
-    | H : sconv_pb _ _ _ _ _ _ |- _ => destruct H as [tB [tB' cB]]
+    | H : PbChain _ _ _ _ _ |- _ => pose proof (pbchain_chain H) as cB
     end.
     match goal with
     | hd : conv _ _ _ (tSort ?r), hcod : forall a, _ -> Chain _ _ _ _ |- _ =>
@@ -230,9 +248,7 @@ Proof.
       intros a ha;
       pose proof (cumul_typing wfΣ Γ Conv _ _ _ hd) as [_ hA];
       pose proof (type_Conv _ _ _ _ _ _ ha hA hd) as haA;
-      refine (chain_snoc (hcod a ha) _); eexists;
-      exact (substitution_cumulSpec0 (Γ' := [vass _ _ _]) (Δ := []) (s := [a])
-        (subslet_ass_tip haA) (typing_wf_local tB) cB)
+      exact (chain_trans (hcod a ha) (chain_substitution_0 haA cB))
     end.
   - depelim la. core_close hc.
   - depelim la.
