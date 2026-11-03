@@ -140,9 +140,13 @@ declared.
 
 `Property1` (`DeepTypeCtorInjStatement`, `Conversion/PCUICNormalInjectivity.v`)
 relates two weak head normal types, EACH typed at a sort, that are related by
-`cumulSpec0` at a sort. Its product case returns the domain and codomain
-comparisons with their endpoints typed at the comparison's sort. Its neutral
-case types both sides at the conversion's own sort.
+`cumulSpec0` at a sort. Its product case returns the domain comparison with
+its endpoints typed at the comparison's sort, the relevance agreement of the
+two codomain sorts, and the codomains related by `PbChain pb` under the
+binder (conversion steps at `pb` interleaved with lift insertions and
+removals; see 1.12 note 23: with explicit lifts the codomain sorts need not
+agree, `tProd na sA sB A B ≡ tProd na sA S A (tUp sB S B) : tSort S`). Its
+neutral case types both sides at the conversion's own sort.
 
 The reason: the unsorted form returns conversions at existential sorts, with
 nothing typing the components there. Bridging that gap is the conversion
@@ -611,11 +615,13 @@ canonical code; it is identified with `tSort k` where it matters, as a type
 **Restated metatheory.**
 - Unicity: two types of a term are related by `Chain` (conversion up to lift
   insertion), as now.
-- Property1 (`DeepTypeCtorInjStatement`): statement unchanged; `deep_type_ctor_agree`
+- Property1 (`DeepTypeCtorInjStatement`): `deep_type_ctor_agree`
   gains `dtca_Up` (two stuck lifts with converted sorts and codes); the
   no-confusion lemmas gain "a stuck lift is not a sort/product/inductive".
   `A` and `tUp s s' A` are never related by cumulSpec0 (different sorts),
-  so Property1 never sees them.
+  so Property1 never sees them. Its product case was later restated (note
+  23): codomain sorts agree only in relevance and the codomains are related
+  by `PbChain pb` under the binder.
 - Normal forms: `normal_form_eqb` gets a strict `nfUp` case. The certificate
   sites that compare a STORED type with an INFERRED one (`dn_normal_neutral`,
   `dn_spine_cons`, `dn_normal_construct`, `dn_normal_cofix`) switch to a new
@@ -1469,8 +1475,41 @@ implementation; please check.
    `DeepTypeContextComparisonAt`; `el_eqb_strict_at_sort` still holds
    (`dn_type_prod` pins `S ≈ sort_of_product sA sB` on both sides);
    completeness at term level holds since two products convertible at
-   `tSort S` are both certified with `S ≈` their product sort. Not applied:
-   awaiting the ruling.
+   `tSort S` are both certified with `S ≈` their product sort.
+   RULED (user, 2026-11-03): the amendment is approved. Applied: the
+   `nfProd` clause of `normal_form_eqb` tests `eqb r r'`, the domain sorts,
+   the two product sorts, the codomain relevances, the domains strictly and
+   the codomains by `el_gen` (`PCUICNormalForms.v`); `el_eqb_strict_at_sort`
+   (`PCUICNormalStructuralComplete.v`) is proved; `PCUICNormalSound.v` keeps
+   `DeepTypeContextComparisonAt`/`DeepNormalContextComparisonAt` unchanged
+   and reaches the strict product comparison from `deep_type_el_prod_upper`
+   through `deep_type_upper_context_comparison` (collapse at `U := S`, both
+   lifts erased by `cumul_up_refl`); the dead `normal_product_comparison_step`
+   and `deep_type_product_whnf_comparison_step` are removed;
+   `PCUICComputationalNormalComparison.v` mirrors this with
+   `comp_type_upper_comparison`, `comp_type_product_comparison` and
+   `comp_whnf_product_comparison` taking the codomain as `CompTypeElUpperAt`.
+   `dtca_Prod` now concludes `relevance_of_sort sB = relevance_of_sort sB'`
+   and `PbChain pb Σ (Γ ,, vass na sA A) B B'`, where `PbChain pb` (defined
+   in `PCUICNormalInjectivity.v`) is `Chain` with its conversion steps at
+   `pb` (`pbchain_chain : PbChain Conv -> Chain`, `chain_pbchain`); the
+   codomain is at `pb` because `cumul_Prod` compares codomains at `pb`, and
+   every external use of `Property1` is at `Conv`, where the conclusion is
+   the `Chain` of ruling (b). `property1_product_injective` returns the
+   relevance agreement and the `Chain`. Consumers: `lagree_conv`
+   (`PCUICChainCollapse.v`) substitutes the codomain chain with the new
+   `chain_substitution_0`; `obs_products_agree`
+   (`PCUICProductSortAgreement.v`); `conv_app_step` and `prod_cod_chain`
+   (`PCUICQuotReductRetyping.v`) take and return chains, collapsing with
+   `chain_product_collapse`/`chain_product_codomains` and rebuilding the
+   application through `normal_app_codomain_transport` (the earlier claim of
+   note 18 that the Quot retyping destructs did not depend on the changed
+   components no longer holds for products);
+   `structural_type_comparison_complete` is now derived from
+   `chain_el_comparison_complete_in` (whose comparison oracle `compP` is
+   restricted to `nf_el_core` forms, `structural_core_comparison_complete`)
+   plus `conv_sorts_agree` and `el_eqb_strict_at_sort`; the determinism
+   product cases read the codomain through `normal_form_eqb_el`.
 
 22. (2026-11-03) Internal restatements made in `PCUICNormalComparisonSteps.v`
    while rebuilding it with lifts (none changes an exported theorem):
@@ -1843,7 +1882,7 @@ it at `8571bf412`.
 | --- | --- |
 | `wf Σ` | The environment is well formed. |
 | `DeepNormalizationIn Σ` | A typed term has a certified normalization at a supplied sort of its type (unary). |
-| `Property1 Σ` | Two sorted weak head normal types related at a sort agree on their head (1.5). |
+| `Property1 Σ` | Two sorted weak head normal types related at a sort agree on their head; at products the domains convert at the comparison's sort and the codomains are related by a chain of conversions and lifts under the binder (1.5, 1.12 note 23). |
 | `DeclarativeComparisonInjectivity Σ` | Injectivity of opaque neutral heads at positive types, and of coinductive constructors (section 2). |
 
 Normalization is assumed, not proved.
