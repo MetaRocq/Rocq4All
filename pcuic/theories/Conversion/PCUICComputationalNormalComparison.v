@@ -206,10 +206,10 @@ Lemma comp_deep_type_whnf_product_inv {Γ T n S}
     comp_residuals hA × comp_residuals hB.
 Proof.
   unfold deep_type_whnf in h.
-  depelim h; intros r sa sb nA' nB' en;
+  depelim h; intros r sa sb nA0 nB0 en;
     cbn [comp_residuals]; try discriminate en.
   - injection en as hr hsa hsb hnA hnB.
-    subst r sa sb nA' nB'.
+    subst r sa sb nA0 nB0.
     intros [r1 r2].
     exists na, A, B, h1, h2.
     exact (eq_refl, (eq_refl, (e0, (r1, r2)))).
@@ -225,13 +225,12 @@ Qed.
 Lemma comp_deep_type_whnf_neutral_inv {Γ T n S}
     (h : deep_type_whnf Σ Γ T n S) :
   neutral_nf n = true -> comp_residuals h ->
-  ∑ s' U (hne : deep_neutral Σ Γ T n (tSort s') U),
-    normal_sort_eqb Σ S s' = true × comp_residuals hne.
+  ∑ A' U (hne : deep_neutral Σ Γ T n A' U), comp_residuals hne.
 Proof.
   unfold deep_type_whnf in h.
   depelim h; intros hn; cbn [neutral_nf] in hn; try discriminate hn.
-  cbn [comp_residuals]. intros [_ r2].
-  exists s', S0, h2. exact (e0, r2).
+  cbn [comp_residuals]. intros [_ [_ r3]].
+  eexists _, _, _. exact r3.
 Qed.
 
 (** ** The reduction bridge
@@ -3447,10 +3446,10 @@ Proof.
     hresRed hresR).
   intros Δ0 X p R hX hm0 htX ep hresX.
   destruct (comp_deep_type_whnf_neutral_inv hA'whnf hn hresW)
-    as [sL [UL [hNL [_ hresNL]]]].
+    as [TL [UL [hNL hresNL]]].
   destruct (comp_deep_type_whnf_neutral_inv hX
-    (neutral_nf_eqb Σ n p hn ep) hresX) as [sR [UR [hNR [_ hresNR]]]].
-  exact (hNeutral Γ Δ0 A' X (tSort sL) (tSort sR) UL UR p
+    (neutral_nf_eqb Σ n p hn ep) hresX) as [TR [UR [hNR hresNR]]].
+  exact (hNeutral Γ Δ0 A' X TL TR UL UR p
     (tSort S) (tSort R) hm0 hNL hNR ep htA' htX hresNL hresNR).
 Qed.
 
@@ -3669,8 +3668,8 @@ Proof.
     comp_neutral_fix_comparison].
   all: try solve [apply comp_whnf_prim_comparison; [reflexivity|cbn; repeat split; assumption]].
   (* a neutral form read as a type *)
-  1:{ eapply comp_type_of_neutral; [|exact IHh2].
-      exact (normal_derivation_comp_neutral_nf h2). }
+  1:{ eapply comp_type_of_neutral; [|exact IHh3].
+      exact (normal_derivation_comp_neutral_nf h3). }
   (* the bridge from the weak-head layer to the normal judgement *)
   1:{ apply comp_normal_of_whnf; [|exact IHh3].
       destruct n; cbn [proof_form]; try reflexivity.
