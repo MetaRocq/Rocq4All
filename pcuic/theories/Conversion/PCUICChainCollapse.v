@@ -483,5 +483,74 @@ Proof.
   depelim la. cbn in *. discriminate.
 Qed.
 
+(** Sorts of one type compare. *)
+Lemma sort_of_type_compare {Γ X s s'} :
+  typing Σ Γ X (tSort s) -> typing Σ Γ X (tSort s') -> compare_sort Σ Conv s s'.
+Proof.
+  intros h h'.
+  exact (chain_sorts_collapse (typing_wf_local h) (typing_wf_sort wfΣ h)
+    (typing_unique wfΣ Γ X _ _ h h')).
+Qed.
+
+(** Along a chain the sorts of the points change only by lifts, which keep the
+    relevance: the ends of a chain have sorts of the same relevance.  This
+    replaces the comparison of the two sorts, which lifts falsify (TO_REVIEW
+    1.12, note 4). *)
+Lemma chain_sort_relevance {Γ A B s s'} :
+  Chain Σ Γ A B -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
+  relevance_of_sort s = relevance_of_sort s'.
+Proof.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
+    |A s0 s1 B h w l ch IH] in s, s' |- *; intros hA hB.
+  - exact (compare_sort_relevance (sort_of_type_compare hA hB)).
+  - destruct (cumul_typing wfΣ Γ Conv _ _ _ st) as [hAr hXr].
+    rw (compare_sort_relevance (sort_of_type_compare hA hAr)).
+    exact (IH _ _ hXr hB).
+  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+    rw (compare_sort_relevance (sort_of_type_compare hA h)).
+    rw (leq_relevance_eq l).
+    exact (IH _ _ hU hB).
+  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+    rw (compare_sort_relevance (sort_of_type_compare hA hU)).
+    rw -(leq_relevance_eq l).
+    exact (IH _ _ h hB).
+Qed.
+
+Lemma relevance_irrelevant_sprop (s : sort) :
+  relevance_of_sort s = Irrelevant -> s = sSProp.
+Proof. destruct s; cbn; try reflexivity; discriminate. Qed.
+
+(** A chain starting at a type of [SProp] stays in [SProp], where every lift
+    is trivial, so it collapses to one conversion. *)
+Lemma chain_sprop_conv {Γ A B} :
+  Chain Σ Γ A B -> typing Σ Γ A (tSort sSProp) ->
+  conv Γ A B (tSort sSProp) × typing Σ Γ B (tSort sSProp).
+Proof.
+  intro ch. induction ch as [A|A X B [r st] ch IH|A s0 s1 B h w l ch IH
+    |A s0 s1 B h w l ch IH]; intros hA.
+  - split; [now apply cumul_Refl|exact hA].
+  - pose proof (conversion_retype wfΣ st hA) as c.
+    pose proof ((cumul_typing wfΣ Γ Conv _ _ _ c).2) as hX.
+    destruct (IH hX) as [c' hB].
+    split; [|exact hB].
+    eapply cumul_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
+  - pose proof (relevance_irrelevant_sprop s0 (eq_sym
+      (compare_sort_relevance (sort_of_type_compare hA h)))) as ->.
+    pose proof (relevance_irrelevant_sprop s1 (eq_sym (leq_relevance_eq l))) as ->.
+    pose proof (type_Up _ _ _ _ _ h w l) as hU.
+    destruct (IH hU) as [c' hB]. split; [|exact hB].
+    assert (c : conv Γ A (tUp sSProp sSProp A) (tSort sSProp)).
+    { apply cumul_Sym. apply cumul_up_refl; [exact h|exact w|reflexivity]. }
+    eapply cumul_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
+  - pose proof (type_Up _ _ _ _ _ h w l) as hU.
+    pose proof (relevance_irrelevant_sprop s1 (eq_sym
+      (compare_sort_relevance (sort_of_type_compare hA hU)))) as ->.
+    pose proof (relevance_irrelevant_sprop s0 (leq_relevance_eq l)) as ->.
+    destruct (IH h) as [c' hB]. split; [|exact hB].
+    assert (c : conv Γ (tUp sSProp sSProp A) A (tSort sSProp)).
+    { apply cumul_up_refl; [exact h|exact w|reflexivity]. }
+    eapply cumul_Trans; [exact (typing_closed_context hA)|exact c|exact c'].
+Qed.
+
 End ChainCollapse.
 End AbstractPositivity.
