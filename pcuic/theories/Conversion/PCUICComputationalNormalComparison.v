@@ -328,69 +328,6 @@ Qed.
     property, and their codomains by the codomain's, in the two contexts the
     bridge relates.  Every typing the product congruence needs is read off the
     left representative's typing. *)
-Lemma comp_type_product_whnf_step {Γ Δ na sA sB A B S nA nB T r sa sb mA mB S'}
-    (hA : deep_type Σ Γ A nA sA)
-    (hB : deep_type Σ (Γ ,, vass na sA A) B nB sB)
-    (hRight : deep_type_whnf Σ Δ T (nfProd r sa sb mA mB) S') :
-  normal_ctx_bridge Σ Γ Δ ->
-  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
-  typing Σ Δ T (tSort S') ->
-  normal_form_eqb Σ (nfProd na.(binder_relevance) sA sB nA nB)
-    (nfProd r sa sb mA mB) = true ->
-  comp_residuals hA -> comp_residuals hB -> comp_residuals hRight ->
-  CompTypeComparisonAt nA ->
-  CompTypeComparisonAt nB ->
-  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) T (tSort S).
-Proof.
-  intros hm hLeft eS htRight e hresA hresB hresRight hDom hCod.
-  destruct (comp_deep_type_whnf_product_inv hRight _ _ _ _ _ eq_refl hresRight)
-    as [na' [A' [B' [hA' [hB' [-> [er [eS' [hresA' hresB']]]]]]]]].
-  cbn [normal_form_eqb] in e.
-  apply andb_true_iff in e as [e0 eB].
-  apply andb_true_iff in e0 as [e1 eA].
-  apply andb_true_iff in e1 as [e2 eSB].
-  apply andb_true_iff in e2 as [eRel eSA].
-  apply eqb_eq in eRel.
-  (* the left product's own parts, read off its typing *)
-  pose proof (inversion_Prod_codom hLeft) as hBty.
-  pose proof (All_local_env_tip (typing_wf_local hBty)).2 as hj.
-  (* the right product's parts, read off its typing *)
-  pose proof (inversion_Prod_codom htRight) as hB'ty.
-  pose proof (All_local_env_tip (typing_wf_local hB'ty)).2 as hj'.
-  pose proof (hDom Γ Δ A A' mA sA sa hm hA hA' (conv_boundary_vass_typ hj)
-    (conv_boundary_vass_typ hj') eA hresA hresA') as cA.
-  assert (eRel' : eq_binder_annot na na').
-  { unfold eq_binder_annot. congruence. }
-  pose proof (normal_ctx_bridge_vass wfΣ hm (typing_wf_local hBty)
-    (typing_wf_local hB'ty) eRel' cA eSA) as hm'.
-  pose proof (hCod _ _ B B' mB sB sb hm' hB hB' hBty hB'ty eB
-    hresB hresB') as cB.
-  pose proof (normal_ctx_bridge_typing wfΣ hm htRight) as hRightΓ.
-  exact (normal_product_comparison_from_components wfΣ hj hLeft hRightΓ hBty
-    eRel' cA cB eSA eSB eS eS').
-Qed.
-
-Theorem comp_type_product_comparison {r sa sb nA nB} :
-  CompTypeComparisonAt nA -> CompTypeComparisonAt nB ->
-  CompTypeComparisonAt (nfProd r sa sb nA nB).
-Proof.
-  intros hDom hCod Γ Δ A B m S S' hm hA hB htA htB e hresL hresR.
-  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
-  destruct (comp_deep_type_split hA hresL)
-    as [A' [hRed [hA'whnf [hresRed hresW]]]].
-  destruct (comp_deep_red_type_conv hRed hresRed htA) as [htA' _].
-  destruct (comp_deep_type_whnf_product_inv hA'whnf _ _ _ _ _ eq_refl hresW)
-    as [na [Dom [Cod [hDomN [hCodN [eA' [er [eS [hresDom hresCod]]]]]]]]].
-  subst A'.
-  eapply (comp_type_reduction_step hRed hA'whnf hB hm htA htB e
-    hresRed hresR).
-  intros Δ0 X p R hX hm0 htX ep hresX.
-  destruct p; cbn [normal_form_eqb] in ep; try discriminate ep.
-  eapply (comp_type_product_whnf_step hDomN hCodN hX hm0 htA' eS htX);
-    [|exact hresDom|exact hresCod|exact hresX|exact hDom|exact hCod].
-  rw er. exact ep.
-Qed.
 
 (** ** The lift node
 
@@ -862,12 +799,70 @@ Qed.
 Lemma comp_type_sort_both {a} : CompTypeBothAt (nfSort a).
 Proof. apply comp_type_core_both; [reflexivity|exact comp_type_sort_comparison]. Qed.
 
+(** A strict comparison from the comparison up to lifts, at forms whose
+    strict clause pins the two sorts together: the lifts to the shared sort
+    are trivial and [cumul_up_refl] erases them on both sides. *)
+Lemma comp_type_upper_comparison n :
+  CompTypeElUpperAt n ->
+  (forall Γ Δ A B m S S', normal_ctx_bridge Σ Γ Δ ->
+    forall (hA : deep_type Σ Γ A n S) (hB : deep_type Σ Δ B m S'),
+    normal_form_eqb Σ n m = true ->
+    comp_residuals hA -> comp_residuals hB -> normal_sort_eqb Σ S S' = true) ->
+  CompTypeComparisonAt n.
+Proof.
+  intros hUp hS Γ Δ A B m S S' hm hA hB tA tB0 e resA resB.
+  pose proof (hS Γ Δ A B m S S' hm hA hB e resA resB) as eSS'.
+  pose proof (normal_form_eqb_el Σ n m S S' e eSS') as el.
+  destruct (hUp Γ Δ A B m S S' hm hA hB tA tB0 el resA resB) as [_ cUp].
+  pose proof (normal_ctx_bridge_typing wfΣ hm tB0) as tB.
+  pose proof (typing_wf_sort wfΣ tA) as wS.
+  assert (eS : compare_sort Σ Conv S S') by now apply normal_sort_eqb_spec.
+  assert (lS'S : leq_sort (global_ext_constraints Σ) S' S).
+  { apply eq_leq_sort. symmetry. exact eS. }
+  assert (lSS : leq_sort (global_ext_constraints Σ) S S) by reflexivity.
+  assert (eSS : compare_sort Σ Conv S S) by reflexivity.
+  assert (eS'S : compare_sort Σ Conv S' S) by (symmetry; exact eS).
+  pose proof (cUp S wS lSS lS'S) as c.
+  pose proof (cumul_up_refl typing Σ Γ Conv A S S tA wS eSS) as cA.
+  pose proof (cumul_up_refl typing Σ Γ Conv B S' S tB wS eS'S) as cB.
+  pose proof (typing_closed_context tA) as hcl.
+  eapply cumul_Trans; [exact hcl|exact (cumul_Sym _ _ _ _ _ _ _ cA)|].
+  eapply cumul_Trans; [exact hcl|exact c|exact cB].
+Qed.
+
+(** A product compared strictly: the clause pins the two product sorts
+    together, each certificate pins its sort to its product sort, and the
+    comparison up to lifts collapses at that sort (TO_REVIEW 1.12, note 23). *)
+Theorem comp_type_product_comparison {r sa sb nA nB} :
+  CompTypeComparisonAt nA -> CompTypeElUpperAt nB ->
+  CompTypeComparisonAt (nfProd r sa sb nA nB).
+Proof.
+  intros hDom hCod.
+  apply comp_type_upper_comparison;
+    [exact (comp_type_el_prod_upper r sa sb nA nB hDom hCod)|].
+  intros Γ Δ A B m S S' hm hA hB e resA resB.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  apply andb_true_iff in e as [e _].
+  apply andb_true_iff in e as [e _].
+  apply andb_true_iff in e as [e _].
+  apply andb_true_iff in e as [_ eProd].
+  destruct (comp_deep_type_split hA resA) as [A' [_ [hAwh [_ rAwh]]]].
+  destruct (comp_deep_type_whnf_product_inv hAwh _ _ _ _ _ eq_refl rAwh)
+    as [na [Dom [Cod [_ [_ [_ [_ [eS _]]]]]]]].
+  destruct (comp_deep_type_split hB resB) as [B' [_ [hBwh [_ rBwh]]]].
+  destruct (comp_deep_type_whnf_product_inv hBwh _ _ _ _ _ eq_refl rBwh)
+    as [na' [Dom' [Cod' [_ [_ [_ [_ [eS' _]]]]]]]].
+  eapply normal_sort_eqb_trans; [exact eS|].
+  eapply normal_sort_eqb_trans; [exact eProd|].
+  now apply normal_sort_eqb_sym.
+Qed.
+
 Lemma comp_type_product_both {r sa sb nDom nCod} :
   CompTypeBothAt nDom -> CompTypeBothAt nCod ->
   CompTypeBothAt (nfProd r sa sb nDom nCod).
 Proof.
   intros hDom hCod. split.
-  - exact (comp_type_product_comparison hDom.1 hCod.1).
+  - exact (comp_type_product_comparison hDom.1 hCod.2).
   - exact (comp_type_el_prod_upper r sa sb nDom nCod hDom.1 hCod.2).
 Qed.
 
@@ -1116,7 +1111,7 @@ Proof.
 Qed.
 
 Theorem comp_whnf_product_comparison {r sa sb nD nC} :
-  CompTypeComparisonAt nD -> CompTypeComparisonAt nC ->
+  CompTypeComparisonAt nD -> CompTypeElUpperAt nC ->
   CompWhnfComparisonAt (nfProd r sa sb nD nC).
 Proof.
   intros hDom hCod Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT hresL hresR.
@@ -3919,6 +3914,9 @@ Qed.
 Lemma comp_type_both_strict {n} : CompTypeBothAt n -> CompTypeComparisonAt n.
 Proof. exact fst. Qed.
 
+Lemma comp_type_both_upper {n} : CompTypeBothAt n -> CompTypeElUpperAt n.
+Proof. exact snd. Qed.
+
 (** ** The guard of the irrelevant iota step
 
     The step's rule normalizes its two tested types at the PREDICATE's sort,
@@ -4125,6 +4123,7 @@ Proof.
     first [assumption|apply comp_type_both_strict; assumption]].
   all: try solve [eauto 7 using comp_type_sort_both,
     comp_type_product_both, comp_type_ind_both, comp_type_both_strict,
+    comp_type_both_upper,
     comp_normal_proof_comparison, comp_whnf_sort_comparison,
     comp_whnf_product_comparison, comp_whnf_lambda_comparison,
     comp_whnf_ind_comparison, comp_whnf_cofix_comparison,
