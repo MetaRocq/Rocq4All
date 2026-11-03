@@ -821,6 +821,35 @@ implementation; please check.
    lift step, `conversion_retype` per conversion step), but the product
    injectivity they apply is stated for a conversion at one sort. This is
    the unicity phase; not yet restated.
+   (2026-11-03, follow-up) STOPPED: the Quot.ind half of
+   `QuotReductRetyping` (`Conversion/PCUICNormalInjectivity.v:126`, proved
+   by `quot_ind_reduct_retyping`) is FALSE with lifts, so the Chain
+   restatement of `types_comparison` cannot save it. `type_App` lets a node
+   store any product type of its head, so the matched `Quot.mk` spine can
+   store lifted annotations: `tConst mk u'` has its declared type
+   `tProd α _ sB (Sort u) B1`, `type_Raise` then `type_Conv` along
+   `cumul_up_Prod` give it `tProd α _ s' (Sort u) (tUp sB s' B1)` with
+   `sB < s'`, and the same at nodes 2 and 3; the spine `n5` then has type
+   `tUp _ s' (Quot α r)` and `type_Lower` types it at `Quot α r`, so the
+   redex `Quot.ind n1 .. n5` is typed at `T`, which is `β n5` up to
+   `Chain`. The reduct `n4 mk3` has its annotations fixed by
+   `quot_function_domain`, hence type `β (Quot.mk_schema r mk3)` with the
+   schema's unlifted annotations. Under homogeneous congruences (decision
+   (a)) `n5` and the schema spine are not convertible (`cumul_App` would
+   compare `B1` with `tUp sB s' B1` at one sort), so `β n5` and
+   `β (schema spine)` are not `Chain`-related and the reduct is not typed
+   at `T`. The spec rule `cumul_quot_ind` stays sound (it carries the
+   reduct's typing), but the computational step, whose soundness is what
+   `QuotReductRetyping` provides, fires on this redex. The `Quot.lift`
+   half survives (its reduct type `β` does not mention the spine), modulo
+   collapsing a `Chain` between `Quot α r` and `tUp _ _ (Quot α' r')` for
+   `quot_spine_injective`. A rule change is needed; options: (i) the
+   computational and normal-derivation `Quot.ind` steps check that the
+   `Quot.mk` spine's stored annotations are the schema's (as the iota rules
+   require `cstr_node_type` to BE the eliminator's type), and
+   `QuotReductRetyping` gains that premise; (ii) typing forbids lifted
+   (non principal) product annotations on application nodes; (iii) node
+   congruences compare annotations up to `Chain` (reverses decision (a)).
 
 ---
 
