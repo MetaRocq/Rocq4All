@@ -5,10 +5,10 @@
 From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes Environment.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
-From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv PCUICCtxInst PCUICGuardSpecification PCUICWeakeningEnvTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv PCUICNormalSound.
 From MetaRocq.SetModel Require Import SetLogic SetTheory ModelNestedConstructorObservations
- NestedExpansionNumbering NestedGenericCompilation NestedGenericCopyCaptures NestedGenericMaterialCaptures NestedUnaryObservations.
+ ModelPCUICLemmas NestedExpansionNumbering NestedGenericCompilation NestedGenericCopyCaptures NestedGenericMaterialCaptures NestedUnaryObservations.
 Module ModelNestedCandidateObservations (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelNestedConstructorObservations.ModelNestedConstructorObservations Z C.
 Import L.
@@ -84,6 +84,64 @@ Proof.
    { apply firstn_length_le. unfold arguments. apply generic_constructor_arguments_enough. }
    rw count. exact (gco_parameters _ _ _ _ origin).
  - rw -(gso_count_source _ _ _ _ observation). exact bounded.
+Qed.
+
+(** The typed source application supplies its own parameter-instantiation
+    judgment, including the split between parameters and indices. *)
+Lemma nested_candidate_application_parameters Γ T :
+ let stage := (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro,φ) in
+ wf stage.1 ->
+ typing stage Γ (tInd copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments)) T ->
+ consistent_instance_ext stage (gco_block _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_universes)
+   copy.(nncopy_instance) ×
+ ctx_inst (typing stage) Γ (firstn (gco_block _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_npars)
+   copy.(nncopy_arguments))
+   (List.rev (subst_instance copy.(nncopy_instance)
+     (gco_block _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_params))).
+Proof.
+ cbn zeta. intros valid typed.
+ set (origin := gso_origin _ _ _ _ observation).
+ assert (declared : declared_inductive (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro) copy.(nncopy_ind)
+   (gco_block _ _ _ _ origin) (gco_body _ _ _ _ origin)).
+ { destruct (gco_declared _ _ _ _ origin) as [present lookup].
+   split; [right; exact present|exact lookup]. }
+ destruct (typing_ind_args typed copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments) eq_refl)
+   as [block [body [found [consistent arguments]]]].
+ destruct (declared_inductive_inj
+   (declared_inductive_to_gen (wfΣ:=valid) declared)
+   (declared_inductive_to_gen (wfΣ:=valid) found)) as [same_block same_body].
+ subst block body. split; [exact consistent|].
+ unfold ind_telescope, app_context in arguments.
+ rw subst_instance_app List.rev_app_distr in arguments.
+ pose proof (ctx_inst_app_inv arguments).π1 as parameters.
+ rw context_assumptions_rev context_assumptions_subst_instance in parameters.
+ rw (gco_parameters _ _ _ _ origin).
+ exact parameters.
+Qed.
+
+Lemma nested_candidate_application_universes {gcc : GuardCheckerCorrect} Γ T v :
+ let stage := (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro,φ) in
+ wf stage.1 ->
+ typing stage Γ (tInd copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments)) T ->
+ satisfies v (global_ext_constraints stage) ->
+ satisfies (subst_instance_valuation copy.(nncopy_instance) v)
+   (global_ext_constraints (base,(gco_block _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_universes))).
+Proof.
+ cbn zeta. intros valid typed universes.
+ destruct (nested_candidate_application_parameters Γ T valid typed) as [instance _].
+ set (origin := gso_origin _ _ _ _ observation).
+ pose proof (em_udecl base modeled copy.(nncopy_ind).(inductive_mind) _
+   (declared_inductive_minductive' (gco_declared _ _ _ _ origin))) as hud.
+ change (satisfies (subst_instance_valuation copy.(nncopy_instance) v)
+   (global_ext_constraints (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro,
+     (gco_block _ _ _ _ origin).(ind_universes)))).
+ eapply satisfies_subst_instance; [|exact universes].
+ eapply (@consistent_instance_valid_constraints (@pcuic_positivity_criterion cf gc)
+   (@PCUICWeakeningEnvTyp.comparison_positivity_stable cf gc gcc) cf gc _); [|exact instance].
+ split; [exact valid|].
+ destruct (gco_block _ _ _ _ origin).(ind_universes) as [|ctx];
+   [intros x hx; cbn in hx; ucsets|].
+ now apply on_udecl_on_udecl_prop.
 Qed.
 
 (** Typed actual parameters supply the semantic fit used for the candidate
@@ -201,6 +259,28 @@ Proof.
  cbn zeta. intros sound good universes environment typed source_universes informative.
  apply nested_candidate_auxiliary_realization; [exact source_universes|exact informative|].
  exact (nested_candidate_typed_parameters_fit X Γ v E sound good universes environment typed).
+Qed.
+
+Theorem nested_candidate_application_auxiliary_realization {gcc : GuardCheckerCorrect} X Γ T v E :
+ let stage := (mk_global_env univs ((owner,InductiveDecl (arities_decl md)) :: rest) retro,φ) in
+ let g := gAr rest owner md X in
+ (forall Δ t T, typing stage Δ t T -> Pty stage g Δ t T) ->
+ genv_ok g -> satisfies v (global_ext_constraints stage) -> sat_ctx g v E Γ ->
+ wf stage.1 ->
+ typing stage Γ (tInd copy.(nncopy_ind) copy.(nncopy_instance) copy.(nncopy_arguments)) T ->
+ Sort.is_propositional (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_sort) = false ->
+ ind_sem g (gco_block _ _ _ _ (gso_origin _ _ _ _ observation))
+   (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)) copy.(nncopy_instance) v
+   (generic_constructor_arguments copy g v E) ≡
+ Constructors.observed_constructor_family (gso_constructor_count _ _ _ _ observation)
+   (lvl (subst_instance_valuation copy.(nncopy_instance) v)
+     (gco_body _ _ _ _ (gso_origin _ _ _ _ observation)).(ind_sort))
+   (compiled_constructor_index Σ owner md copy observation g v E).
+Proof.
+ cbn zeta. intros sound good universes environment valid typed informative.
+ destruct (nested_candidate_application_parameters Γ T valid typed) as [_ parameters].
+ eapply nested_candidate_typed_auxiliary_realization; try eassumption.
+ exact (nested_candidate_application_universes Γ T v valid typed universes).
 Qed.
 
 (** Projection leaves can ignore recursive parameters they do not observe. *)

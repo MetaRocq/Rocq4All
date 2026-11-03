@@ -448,6 +448,9 @@ the modeled source telescope, even when those values change with the candidate.
 `nested_candidate_typed_auxiliary_realization` derives this fit from typed actual
 parameters and typing soundness in the candidate arity stage; it retains the
 existing source-universe satisfaction and semantic-environment hypotheses.
+`nested_candidate_application_auxiliary_realization` obtains parameter
+instantiation and source-universe satisfaction directly from typing the source
+application in the arity stage, using the existing guard-correctness contract.
 It relates the modeled source to the auxiliary
 family under the existing informative-block, instance and parameter contracts.
 The semantic regression includes a two-constructor body and a separate indexed
