@@ -1,13 +1,15 @@
 (* Distributed under the terms of the MIT license. *)
 (** Selected head-reduction accessibility from the existing normalization
     certificates, for terms whose type is not in SProp. *)
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity PartialFixpointGraph.
 From Equations Require Import Equations.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification PCUICWfUniverses PCUICAnnotatedTypingBoundary.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete.
-From MetaRocq.SafeChecker Require Import PCUICPositivityTypedReduction TemplateNestedPositivityNormalization TemplateNestedPositivityUniform TemplateNestedPositivity TemplateConversionFoundations TemplateConversionEnvironmentModel.
+From MetaRocq.SafeChecker Require Import PCUICPositivityTypedReduction TemplateNestedPositivityNormalization TemplateNestedPositivity TemplateConversionFoundations TemplateConversionEnvironmentModel.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
@@ -60,17 +62,4 @@ Proof.
  destruct s; cbn in *; congruence.
 Qed.
 
-Corollary nested_template_prop_uniform_terminates
- (prop_mode:use_sprop=false)
- {declarations:Ast.Env.global_declarations}(view:template_environment_view Σ declarations)
- kn instance arities Γ args parameters
- (inputs:All(fun t=>∑ T,typing Σ Γ t T) args) :
- exists result, template_nested_positivity declarations kn instance arities
-   (nt_uniform(map trans args) parameters) ↦ result.
-Proof.
- apply(nested_template_typed_uniform_terminates wfΣ hInj hHeads view kn instance arities Γ args parameters).
- eapply All_impl; [exact inputs|]. intros t [T typed]. split.
- - exists T. exact typed.
- - exact(positivity_typed_prop_accessible prop_mode _ _ _ typed).
-Qed.
 End Normalization.

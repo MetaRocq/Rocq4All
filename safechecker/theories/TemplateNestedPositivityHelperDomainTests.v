@@ -6,9 +6,14 @@
     Substituting proof-irrelevant conversion for uniformity would therefore
     change the current criterion. All typing results hold for any guard. *)
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.Template Require Ast.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity TemplateNestedPositivityNormalization TemplateDirectPositivityReduction PCUICPositivityTypedReduction TemplateConversionFoundations TemplateConversionEnvironmentModel.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence PCUICToTemplate.
+From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICWeakeningEnvTyp PCUICGuardSpecification PCUICPositivityReduction.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuard.
-From MetaRocq.SafeChecker Require Import TemplateNestedPositivity TemplateNestedPositivityUniform TemplateNestedPositivityHelperDomain PartialFixpoint PartialFixpointGraph.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivity PartialFixpoint PartialFixpointGraph.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool Program.Equality.
 Local Open Scope type_scope.
@@ -58,43 +63,5 @@ Proof.
  change(typing Σ proof_variables_context(tRel 0)(lift0 1(tRel 1))).
  apply type_Rel with(decl:=proof_second_decl);[exact proof_variables_local|reflexivity].
 Qed.
-Theorem proof_variables_convertible:
- cumulSpec0 typing Σ proof_variables_context Conv(tRel 0)(tRel 1)(tRel 2).
-Proof.
- apply cumul_PI;[exact proof_variables_second|exact proof_variables_first|].
- exists sSProp. split;[exact proof_variables_sorted|constructor;reflexivity].
-Qed.
 End ProofVariables.
-Theorem proof_variables_uniform_rejected declarations kn u arities:
- template_nested_positivity declarations kn u arities(nt_uniform [Ast.tRel 0][Ast.tRel 1]) ↦ false.
-Proof. apply template_nested_positivity_graph_value. constructor. Qed.
-Theorem proof_variables_not_uniform declarations:
- ~∥nested_uniform_reduction declarations(Ast.tRel 0)(Ast.tRel 1)∥.
-Proof.
- intros[reduction]. dependent destruction reduction.
-Qed.
 
-Theorem proof_variables_uniform_reflexive declarations kn u arities:
- template_nested_positivity declarations kn u arities(nt_uniform [Ast.tRel 1][Ast.tRel 1]) ↦ true.
-Proof.
- apply template_nested_positivity_graph_value,nested_template_uniform_complete.
- constructor;constructor.
-Qed.
-Theorem proof_irrelevance_changes_uniformity {gc:GuardChecker} declarations kn u arities:
- cumulSpec0 typing (empty_ext {|universes:=ContextSet.empty;declarations:=[];retroknowledge:=Retroknowledge.empty|})
-   proof_variables_context Conv(tRel 0)(tRel 1)(tRel 2) *
- ((template_nested_positivity declarations kn u arities(nt_uniform [Ast.tRel 1][Ast.tRel 1]) ↦ true) *
-  (template_nested_positivity declarations kn u arities(nt_uniform [Ast.tRel 0][Ast.tRel 1]) ↦ false)).
-Proof.
- split;[exact proof_variables_convertible|].
- split;[apply proof_variables_uniform_reflexive|apply proof_variables_uniform_rejected].
-Qed.
-Theorem proof_variables_abstraction_rejected declarations kn u arities owner marker instance:
- template_nested_positivity declarations kn u arities
-   (nt_abstract owner marker instance 1 [Ast.tRel 1]
-     (Ast.mkApps(Ast.tInd owner instance)[Ast.tRel 0])) ↦ None.
-Proof.
- apply template_nested_positivity_graph_value. unfold graph. apply orec_returns_graph.
- rw(nested_recursive_abstraction_body declarations kn u arities owner marker instance(Ast.tRel 0)1 eq_refl).
- eapply returns_call with(value:=false);[constructor|constructor].
-Qed.

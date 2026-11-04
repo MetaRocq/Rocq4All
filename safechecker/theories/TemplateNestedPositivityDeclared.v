@@ -29,38 +29,6 @@ Context {cf : checker_flags} {gc : GuardChecker} {pc : PositivityCriterion} {pst
  {Σ : global_env_ext} (wfΣ : wf Σ)
  (declarations : Ast.Env.global_declarations).
 
-Theorem nested_declared_constructor_instantiation_sound
- kn instance arities container_name md body cd c raw marker nrec u actual output
- (declared : declared_constructor Σ (mkInd container_name 0, c) md body cd)
- (translated : trans_minductive_body container_name md = Some raw)
- (source_injectivity : Property1 (Σ.1, md.(ind_universes)))
- (source_heads : DeclarativeNeutralInjectivity (Σ.1, md.(ind_universes)))
- (view : template_environment_view Σ declarations)
- (execution : graph (nested_template_body declarations kn instance arities)
-   (nt_abstract (mkInd container_name 0) marker (abstract_ind_instance md) nrec
-     (firstn nrec (map Ast.tRel (List.rev (seq 0 raw.(Ast.Env.ind_npars)))))
-     (nested_template_source (mkInd container_name 0) raw
-       (trans_constructor_body container_name 1 #|md.(ind_params)|
-         (abstract_ind_instance md) cd))) (Some output)) :
- ∥ ∑ abstracted,
-   abstract_nested_constructor Σ (mkInd container_name 0) marker (abstract_ind_instance md) nrec
-     (firstn nrec (to_extended_list (smash_context [] md.(ind_params))))
-     (smash_context [] md.(ind_params))
-     (nested_constructor_source container_name md body cd) abstracted *
-   (trans (nested_constructor_instance u actual abstracted) =
-     Ast.subst0 (List.rev (map trans actual)) (subst_instance u output)) ∥.
-Proof.
- pose proof (nested_template_environment_view_universes Σ md.(ind_universes) declarations view) as source_view.
- destruct (on_declared_constructor (wfΣ := wfΣ) declared) as [[formed _] _].
- destruct (nested_declared_constructor_source_typed (wfΣ := wfΣ) _ _ _ _ _ declared) as [T typed].
- destruct (nested_template_constructor_instantiation_sound (Σ := (Σ.1, md.(ind_universes))) wfΣ source_injectivity source_heads declarations source_view
-   kn instance arities container_name md body cd raw marker nrec u actual T output
-   translated (onNpars formed) typed execution) as [[abstracted [checked erased]]].
- apply sq. exists abstracted. split; [|exact erased].
- eapply abstract_nested_constructor_red_impl; [|exact checked].
- intros Γ t result reduces. destruct Σ as [global universes].
- exact (nested_positivity_reduction_universes global md.(ind_universes) universes Γ t result reduces).
-Qed.
 Theorem nested_declared_constructor_instance_closed
  container_name md body cd c marker nrec abstracted u args k
  (declared : declared_constructor Σ (mkInd container_name 0, c) md body cd)

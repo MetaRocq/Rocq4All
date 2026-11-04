@@ -1,16 +1,16 @@
 (* Distributed under the terms of the MIT license. *)
 (** Erase typed declarative abstractions to raw certificates. *)
+From MetaRocq.PCUIC Require Import PCUICGlobalEnv PCUICPositivityReduction.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivityReflection TemplateDirectPositivityReduction TemplateDirectPositivity PartialFixpointGraph.
+From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICNestedPositivity
  PCUICTelescopeWf PCUICAnnotatedSpine PCUICGuardSpecification.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate PCUICToTemplateOccurrence.
-From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionEnvironmentModel
- TemplateConversionSimulations PCUICPositivityStaged PCUICPositivityTypedReduction
- TemplateNestedPositivityAbstraction TemplateNestedPositivityUniformReflection
- TemplateNestedPositivityAbstractionReflection TemplateNestedPositivityUniform
- TemplateNestedPositivity TemplateNestedPositivityAbstractionNormal.
+From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateConversionSimulations PCUICPositivityStaged PCUICPositivityTypedReduction TemplateNestedPositivityAbstraction TemplateNestedPositivityAbstractionReflection TemplateNestedPositivity.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityUniform TemplateNestedPositivityUniformReflection.
 From Partial Require Import Util Partial PFix.
 From Stdlib Require Import ssreflect ssrbool.
 Import TemplateConversionTranslation TemplateConversionEnvironment TemplateConversionSimulation.
@@ -76,31 +76,4 @@ Proof.
    + exact(reflect _ _ _ _ rest _ (positivity_reduction_typing wfΣ hInj hHeads _ _ _ reduction _ typed)).
 Defined.
 
-Corollary nested_typed_normal_abstraction_complete kn instance arities parameters Γ source output T
- (typed:typing Σ Γ source T)
- (normal:nested_abstraction_normal declarations (trans source))
- (witness:abstract_nested_constructor Σ owner marker u nrec parameters Γ source output) :
- template_nested_positivity declarations kn instance arities
-   (nt_abstract owner marker u nrec (map trans parameters) (trans source)) ↦ Some(trans output).
-Proof.
- apply template_nested_normal_abstraction_complete; [exact normal|].
- exact(nested_abstraction_trans _ _ _ _ witness _ typed).
-Qed.
-
-Theorem nested_typed_normal_abstraction_iff kn instance arities variables Γ source T raw_output
- (typed:typing Σ Γ source T)
- (normal:nested_abstraction_normal declarations (trans source)) :
- graph(nested_template_body declarations kn instance arities)
-   (nt_abstract owner marker u nrec (map Ast.tRel variables) (trans source))(Some raw_output) <->
- squash(∑ output, abstract_nested_constructor Σ owner marker u nrec (map tRel variables) Γ source output *
-   (trans output=raw_output)).
-Proof.
- split.
- - exact(nested_template_abstraction_typed_sound wfΣ hInj hHeads view owner marker u nrec
-     kn instance arities variables Γ source T raw_output typed).
- - intros [[output [witness erased]]]. subst raw_output.
-   change(map Ast.tRel variables) with (map (fun i=>trans(tRel i)) variables).
-   rw -map_map. apply nested_normal_abstraction_complete; [|exact normal].
-   exact(nested_abstraction_trans _ _ _ _ witness _ typed).
-Qed.
 End Typed.

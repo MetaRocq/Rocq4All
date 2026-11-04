@@ -6,6 +6,9 @@
     controls field computation and source-child traversal, not repeated
     opening of foreign containers. *)
 From MetaRocq.Utils Require Import utils.
+From MetaRocq.Template Require Ast AstUtils.
+From MetaRocq.TemplatePCUIC Require Import PCUICToTemplateOccurrence.
+From MetaRocq.SafeChecker Require Import TemplateDirectPositivity PartialFixpointGraph TemplateNestedPositivityAbstraction PartialFixpoint.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity
  PCUICAnnotatedSpine PCUICUnivSubst PCUICSubstitution PCUICSubslet PCUICGuardSpecification PCUICTelescopeWf PCUICAstUtils PCUICGlobalEnv
@@ -13,11 +16,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICNestedPositivity
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.PCUIC.Typing Require Import PCUICUnivSubstitutionTyp PCUICWeakeningTyp PCUICWeakeningEnvTyp.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
-From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionEnvironmentModel
- TemplateNestedPositivityAbstractionTotal TemplateNestedPositivityAbstractionPreservation
- TemplateNestedPositivityAbstractionReflection TemplateNestedPositivityNormalization TemplateNestedPositivityDeclared TemplateNestedPositivity
- PCUICNestedPositivitySourceNormalization PCUICPositivityStaged PCUICNestedPositivitySourceTyping TemplateDirectKernelCore.
+From MetaRocq.SafeChecker Require Import TemplateConversionFoundations TemplateConversionEnvironmentModel TemplateNestedPositivityAbstractionReflection TemplateNestedPositivityNormalization TemplateNestedPositivityDeclared TemplateNestedPositivity PCUICNestedPositivitySourceNormalization PCUICPositivityStaged PCUICNestedPositivitySourceTyping TemplateDirectKernelCore.
 From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.SafeChecker Require Import TemplateNestedPositivityAbstractionTotal.
 From Partial Require Import Util Partial PFix.
 From Equations Require Import Equations.
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault.
@@ -262,26 +263,4 @@ Proof.
     exact(typing_wf_local typed)|exact parameters|exact abstraction].
 Qed.
 
-Theorem nested_executed_typed_field_accessible kn instance arities
- name c md body cd raw marker nrec Γ u args T output
- (declared:declared_constructor Σ (mkInd name 0,c) md body cd)
- (typed:typing Σ Γ (tInd (mkInd name 0) u args) T)
- (translated:trans_minductive_body name md=Some raw)
- (execution:graph (nested_template_body declarations kn instance arities)
-   (nt_abstract (mkInd name 0) marker (abstract_ind_instance md) nrec
-     (firstn nrec (map Ast.tRel (List.rev(seq 0 raw.(Ast.Env.ind_npars)))))
-     (nested_template_source (mkInd name 0) raw
-       (trans_constructor_body name 1 #|md.(ind_params)| (abstract_ind_instance md) cd)))
-   (Some output)) :
- Acc(nested_abstraction_descent declarations)
-   (Ast.subst0 (List.rev(map trans(firstn md.(ind_npars) args))) (subst_instance u output)).
-Proof.
- destruct(kernel_injectivity assumptions (Σ.1,md.(ind_universes)) wfΣ) as [injectivity].
- destruct(kernel_comparison assumptions (Σ.1,md.(ind_universes)) wfΣ) as [comparison].
- destruct(nested_declared_constructor_instantiation_sound wfΣ declarations
-   kn instance arities name md body cd c raw marker nrec u (firstn md.(ind_npars) args) output
-   declared translated injectivity (comparison_neutral_injectivity comparison) view execution) as [[abstracted [abstraction erased]]].
- rw -erased. exact(nested_typed_opening_field_accessible name c md body cd marker nrec Γ u args T
-   abstracted declared typed abstraction).
-Qed.
 End TypedOpening.

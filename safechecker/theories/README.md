@@ -301,24 +301,25 @@ eliminating parameter lets. It rejects contravariant fields, hidden nonuniform
 recursion, recursive index values, and equality at the recursive carrier. Foreign
 mutual containers remain excluded; ordinary mutual recursion remains available.
 
-`TemplateNestedPositivityTests.v` certifies positive and negative executions.
-`tools/test-nested-positivity.py` runs the extracted OCaml worker after proof
-erasure. The native regression checks all 14 actual quoted PCUIC typing
-constructors, including their nested conversion premises. Finite call traces
-generated from the extracted worker replace expensive tactic search; each trace
-is checked by `trace_run_sound` and carries no trusted answers. Regenerate them
-with `tools/test-nested-positivity.py --generate-native-traces`, then rebuild the
-tests. The extraction harness resolves the opam environment once for all OCaml
-files.
+The raw worker's untyped entry point and its Rocq execution tests have been
+removed; only the typed worker (`TemplateNestedPositivityTypedExhaustive.v`) is
+executable. `TemplateNestedPositivityTypedExhaustiveTests.v` keeps the positive
+and negative fixtures, and `tools/test-nested-positivity.py` runs the extracted
+OCaml typed worker after proof erasure and fails unless it accepts all 15
+actual quoted PCUIC typing constructors (`nte_native_run`, using the native
+environment's constraints and retroknowledge). This native acceptance check is
+an extracted run, not a Rocq proof: the typed worker's proof guards carry typed
+conversion obligations that a finite call trace cannot discharge. The
+Rocq-level evidence that `typing` satisfies the comparison specification comes
+from the `PCUICNativeTyping*PositivityTests.v` witness files.
+The extraction harness resolves the opam environment once for
+all OCaml files.
 
-`TemplateNestedPositivityCorrectness.v` proves that accepted argument,
+`TemplateNestedPositivityTypedCorrectness.v` proves that accepted typed argument,
 constructor-list and whole-block executions imply PCUIC nested positivity.
 Inputs are typed in the checked arities environment and declarations completely
-translate the well-formed prefix. Constructors also have their canonical
-shape and exact metadata encoding. `PCUICNestedPositivityInitialSignature.v`
-derives the initial symbolic signature from that arities environment; typing
-supplies closure and head saturation. The result is positivity in the completed
-prefix, without requiring symbolic fields to be typable.
+translate the well-formed prefix. `PCUICNestedPositivityInitialSignature.v`
+derives the initial symbolic signature from that arities environment.
 
 `TemplateNestedPositivityEvidence.v` obtains those constructor inputs from the
 existing direct checker's evidence, including canonical shape, and turns accepted
@@ -336,26 +337,6 @@ including products, lets, and positivity reductions. Its constructor-list
 corollary consumes the existing direct checker's typed constructor evidence.
 These successful executions require no additional normalization premise; this
 compatibility result does not establish completeness for nested witnesses.
-
-`TemplateNestedPositivityTotal.v` proves termination of recursive field
-inspection, prefix trials, constructor lists and whole blocks from two explicit
-proof-only accessibility obligations. One covers original constructor-source
-abstraction. The other covers inspection descent, including instantiated fields
-of opened containers; its edges use syntax and raw abstraction witnesses, not
-worker execution graphs. `TemplateNestedPositivityTotalReflection.v` supplies
-the first obligation from typed annotated source accessibility and complete
-prefix translation. In Prop mode, `TemplateNestedPositivityPropNormalization.v`
-derives the source obligation from the existing kernel assumptions; only the
-field-inspection obligation remains explicit. Neither is an execution bound.
-
-`TemplateNestedPositivityAPI.v` packages these obligations in a `Prop`
-certificate and exposes `check_template_nested_positive_block`, a Boolean
-function with certified execution and PCUIC soundness. Certificates disappear
-under extraction. `TemplateNestedPositivityAPITests.v` constructs structural
-certificates for acceptance and rejection and checks both the kernel proofs and
-extracted API behavior. This is a separate certified entry point: deriving its
-certificate from the existing public kernel assumptions remains unfinished. Its
-exhaustive companion below additionally provides unrestricted-source completeness.
 
 `TemplateNestedInductiveCheck.v` integrates the nested worker into mutual
 inductive declaration checking. It reuses arity and constructor typing checks,
@@ -464,28 +445,19 @@ completeness proofs below.
 `TemplateNestedPositivityRawSoundness.v` first turns successful executions into
 structural certificates recording the selected declaration, original abstraction,
 uniformity, fresh marker, parameter prefix and every instantiated field.
-`TemplateNestedPositivityFieldInterpretation.v` interprets these certificates by
+`TemplateNestedPositivityTypedFieldInterpretation.v` interprets these certificates by
 mutual structural recursion, including all nested fields, and handles outer
 constructors separately. Its opaque instantiation lemma keeps independent
 readback and invariant proofs outside the recursive proof term. The field and
 opening readback modules supply canonical telescope, absence and metadata facts.
 
-`TemplateNestedPositivityUniform.v` proves uniform-parameter checking sound and
-complete for its selected reduction relation, and terminating when reductions
-are accessible. `UniformReflection` relates these executions to typed PCUIC
-reduction, with exact reflection at formal-variable endpoints.
+`TemplateNestedPositivityUniform.v` defines the selected uniform reduction
+relation; `UniformReflection` relates it to typed PCUIC reduction.
 `Abstraction` and `AbstractionReflection` certify abstraction of original typed
 constructors, including products, lambdas, nested arguments and reductions.
 `TemplateNestedPositivityAbstractionSimulation.v` erases typed PCUIC abstraction
 witnesses into raw abstraction certificates, including original-parameter
-uniformity and selected reduction chains. `TemplateNestedPositivityAbstractionNormal.v`
-proves exact executable completeness when the source and the computational
-children visited by abstraction have no selected redex, with canonical raw
-inductive applications. Normality also supplies abstraction accessibility. The
-typed simulation combines with this result and existing reflection to give an
-if-and-only-if characterization of successful abstraction on that fragment.
-This does not assume that the abstracted output is typed, and does not establish
-completeness for general reducible sources.
+uniformity and selected reduction chains.
 `PCUICNestedPositivityConstructorPrefix.v` recovers each container's actual
 checking prefix, its fresh name, and source typings in the staged arities
 before completion. Original source reductions cannot introduce a previously
@@ -525,15 +497,14 @@ domains/codomains and lambda domains/bodies. Its `nested_binder_reduction` relat
 `PCUICNestedPositivityBinderTyping.v` proves source typing/conversion and metadata
 preservation, plus commutation with universes and actual substitutions.
 
-`TemplateNestedPositivityAbstractionTotal.v` proves termination when the source
-is accessible under selected head reduction and the computational children that
-abstraction visits. `TemplateNestedPositivityNormalization.v` reflects each
+`TemplateNestedPositivityAbstractionTotal.v` defines the abstraction descent
+relation (selected head reduction and the computational children visited by
+abstraction) and its structural accessibility lemmas. `TemplateNestedPositivityNormalization.v` reflects each
 such descent to a typed PCUIC source child, including the extended contexts under
 binders, and transfers source accessibility to erased accessibility. It also
 proves uniformity termination from source head-reduction accessibility alone.
 For declared constructors, it transports these results through source readback
-at the container's universes; `nested_declared_abstraction_correct` combines
-termination with annotated abstraction and exact instantiated readback on success.
+at the container's universes.
 
 `TemplateNestedPositivityHeadNormalization.v` derives selected head-reduction
 accessibility from the existing deep-normalization contract for typed terms
@@ -641,8 +612,6 @@ finite sequence of those calls followed by one container opening. Inspection
 is accessible iff that frontier is accessible and each frontier-reachable
 request has accessible local computation. A generic well-founded measure on
 frontiers, and a natural-number specialization, supply the opening obligation.
-The block-level conditions convert in both directions to the existing
-`nested_block_accessible` premise, without changing the checker or its contract.
 
 `PCUICNestedPositivityNormalizationOrder.v` establishes structural normal-form
 ranks, preservation of normal forms by selected reductions, smaller normalized
@@ -654,17 +623,8 @@ comparison assumption; eta contraction supplies the smaller body certificate.
 A nested induction combines decreasing normal-form size with accessibility of
 head reductions.
 
-`TemplateNestedPositivityPropNormalization.v` derives abstraction termination
-for every typed source and the declared-source obligation directly from the
-unchanged `direct_kernel_assumptions`. Pointwise squashed resources are opened
-only within accessibility proofs. Its block-totality and certificate corollaries
-therefore require only the remaining instantiated-field accessibility premise
-in Prop mode.
-
-`TemplateNestedPositivityAbstractionPreservation.v` proves that successful
-marker abstraction preserves accessibility for source-child traversal and
-selected computation, including the suffix left by recursive-head abstraction.
-`TemplateNestedPositivityInstantiatedNormalization.v` extends this through
+`TemplateNestedPositivityInstantiatedNormalization.v` proves that successful
+marker abstraction preserves accessibility, including through
 typed parameter substitutions and universe instantiation in Prop mode. It
 uses typing only for original sources and their reducts; marker-containing
 outputs are not assigned a typing judgment. The caller context may be arbitrary.
@@ -675,34 +635,12 @@ successful abstraction, under the unchanged kernel assumptions. This controls
 computation and source-child traversal within that field. It does not bound
 successive container openings or establish typing of later symbolic arguments.
 
-`TemplateNestedPositivityStructuralSimulation.v` proves exact forward erasure
-of all selected positivity steps when the existing reduction guard passes,
-without typing the symbolic source. Together with saturated reduction readback,
-it characterizes a successful raw step by its guard and a matching PCUIC step.
-The structural lemma keeps its guard premise; the metadata preservation
-theorems below discharge it for fields reached in the completeness proof.
-`TemplateNestedPositivityReductionCompleteness.v` uses this simulation to
-transport argument and instantiated-constructor acceptance backwards through
-PCUIC reduction chains. It requires the guard only on steps along the chain,
-and needs no typing judgment for the intermediate symbolic fields.
-
-`TemplateNestedPositivityOpeningCompleteness.v` composes exact normal-source
-abstraction completeness with constructor-list checking and the finite prefix
-search. Its opening theorem chooses the executable fresh marker, uses a witness
-for that marker, and proves that preceding prefix attempts terminate from the
-inspection-accessibility premise. Recursive field completeness remains an
-explicit induction hypothesis. This establishes the opening step of a
-completeness proof, not general completeness of recursive inspection.
-
 `TemplateNestedPositivityOpeningSimulation.v` translates the declarative
 container-opening premises to the executable checks, including parameter lets,
 instantiated index domains and definitions, candidate-prefix coverage, and the
 original constructor-source order. It translates original typed abstractions
 at the container's universe declaration and reflects freshness of the actual
-worker-selected marker. `nested_declarative_normal_open_complete` proves worker
-acceptance for the foreign-container rule when the original sources are normal,
-inspection is accessible, and recursively positive fields execute successfully.
-The recursive-field execution premise remains explicit at this compositional layer.
+worker-selected marker.
 
 `PCUICNestedPositivityReductionMetadata.v` combines exact constructor arities
 with case elimination permission, parameter counts and universe reconstruction.
@@ -787,51 +725,12 @@ first and enumerates alternatives only after rejection. Under termination of
 the field checks, it accepts exactly when an admissible abstraction's field
 check accepts. Preferred acceptance needs no fallback-accessibility premise.
 
-`TemplateNestedPositivityExhaustive.v` applies the preferred/fallback search at
-all recursively opened constructor sources, retaining the original opening
-restrictions and guarded reductions. Auxiliary uniformity, freshness and preferred
-abstraction computations reuse the existing certified worker. Its Soundness and
-Correctness companions interpret accepted executions with the existing raw and
-PCUIC certificates. Its Total companion uses exactly the source and inspection
-accessibility obligations already packaged by `nested_block_termination_certificate`.
-All candidate fields correspond to existing inspection-descent edges.
+`TemplateNestedPositivityExhaustive.v` provides the generic `_with` worker that
+applies a preferred/fallback search at all recursively opened constructor
+sources, retaining the original opening restrictions and guarded reductions.
+`TemplateNestedPositivityTypedExhaustive.v` instantiates it with the typed
+container reader; this is the only executable nested worker.
 
-`TemplateNestedPositivityExhaustiveOpening.v` translates the declaration's
-universally quantified marker/constructor witnesses into an accepting search for
-the marker actually selected. `TemplateNestedPositivityExhaustiveCompleteness.v`
-combines totality with completed-execution correctness to derive acceptance
-through whole blocks. This reuses one recursive correctness proof; the source
-normality premise is gone. Computational metadata still derives every symbolic
-guard.
-
-`TemplateNestedPositivityExecutionPost.v` and ExecutionOpening establish
-postconditions of completed candidate and prefix searches, without requiring
-termination of unexplored calls. ExecutionCompleteness lifts them through all
-recursive argument/container calls and initial constructor/body lists. Its
-`nested_executed_block_correct` proves that **any returned Boolean** is correct on
-typed inputs: acceptance implies the full declarative criterion, and rejection
-refutes every fixpoint-free derivation (`TemplateNestedPositivityFixfree.v`).
-Inside an opened container the checker refuses to unfold a fixpoint, so it can
-reject blocks whose only derivations unfold one there. Neither source
-accessibility nor inspection accessibility is a premise. This is correctness of
-completed executions, not a proof that every execution completes.
-
-`check_template_nested_exhaustive_defined_block_correct` exposes this for any
-proof of definedness; callers need not construct the stronger accessibility
-certificate. The certificate-based `check_template_nested_exhaustive_block_correct`
-remains available.
-In Prop mode, source accessibility follows from existing kernel assumptions;
-repeated-opening accessibility and general definedness remain to be proved.
-
-The nested declaration/environment checker now uses this exhaustive engine.
-ExhaustiveEvidence feeds its accepted constructor witnesses to the shared metadata
-assembly. ExhaustiveOrdinary preserves successful ordinary constructor checking,
-so the existing declaration/environment refinement and ordinary completeness
-results continue to apply without a new termination premise. The ordinary direct
-checker itself is unchanged.
-
-ExhaustiveTests reuses the 24 positivity fixtures and all 14 actual PCUIC typing
-constructors for native execution. Its Boolean API acceptance/rejection examples
-carry kernel-checked termination certificates. The existing full-environment
-regressions exercise the new engine through the public nested environment API.
-Native success on these examples is distinct from universal termination.
+The nested declaration/environment checker uses the typed exhaustive engine;
+its accepted constructor witnesses feed the shared metadata assembly. The
+ordinary direct checker itself is unchanged.

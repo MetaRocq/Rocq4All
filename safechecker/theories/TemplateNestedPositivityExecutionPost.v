@@ -70,23 +70,4 @@ Proof.
  - eapply nested_orec_post_bind;[exact checked|]. intros result ->. reflexivity.
  - eapply nested_orec_post_bind;[apply nested_orec_post_true|]. intros[|]unused;[reflexivity|]. now apply ih.
 Qed.
-Lemma nested_candidate_preferred_post output
- (abstracted:TemplateNestedPositivityAbstraction.nested_raw_abstraction declarations owner marker u nrec parameters source output)
- (checked:nested_orec_post post(check output)(fun result=>result=true)):
- nested_orec_post post(nested_candidate_preferred declarations kn instance arities owner marker u nrec parameters source check)
-  (fun result=>result=true).
-Proof.
- assert(fallback:nested_orec_post post(nested_candidate_fallback declarations kn instance arities owner marker u nrec parameters source check)
-  (fun result=>result=true)).
- { unfold nested_candidate_fallback. eapply nested_orec_post_bind with(P:=fun results=>In output results).
-   - apply nested_orec_post_lift. intros results enumerated.
-     eapply nested_abstraction_candidates_complete;[exact abstracted|].
-     exact(proj2(computational_pfix_graph_iff _ _ _)enumerated).
-   - intros results member. eapply nested_candidate_search_post;eassumption. }
- unfold nested_candidate_preferred.
- eapply nested_orec_post_bind;[apply nested_orec_post_true|].
- intros[preferred|]unused;[|exact fallback].
- eapply nested_orec_post_bind;[apply nested_orec_post_true|].
- intros[|]unused2;[reflexivity|exact fallback].
-Qed.
 End Candidate.
