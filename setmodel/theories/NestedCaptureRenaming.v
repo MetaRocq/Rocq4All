@@ -92,6 +92,31 @@ Proof.
    + destruct b; cbn in selected; [|discriminate]. injection found as <-. exact hd.
    + destruct b; cbn in selected |- *; eapply IH; eassumption.
 Qed.
+(** The dependency test is exactly the context-side support condition used
+    by MetaRocq's conditional renaming argument. Removed declarations are
+    ignored; retained declarations may refer only to retained older bindings. *)
+Lemma capture_dependencies_context_support mask Γ :
+ capture_dependencies mask Γ -> on_ctx_free_vars (capture_selected mask) Γ.
+Proof.
+ intro dependencies. unfold on_ctx_free_vars. apply alli_Alli.
+ apply forall_nth_error_Alli. intros i d found. rw Nat.add_0_l.
+ destruct (capture_selected mask i) eqn:selected; cbn [implb]; [|reflexivity].
+ pose proof (capture_dependency_lookup mask Γ i d dependencies selected found) as supported.
+ assert (same : forall k, addnP (S i) (capture_selected mask) k =
+   capture_selected (skipn (S i) mask) k).
+ { intro k. unfold addnP. apply capture_selected_above. }
+ destruct d as [na body ty sort]. destruct body as [body|];
+ unfold on_free_vars_decl, test_decl in *; cbn in *;
+ now rw !(on_free_vars_ext _ _ _ same).
+Qed.
+Corollary capture_prune_context_support Γ roots protected mask :
+ capture_prune Γ roots protected = Some mask ->
+ on_ctx_free_vars (capture_selected mask) Γ.
+Proof.
+ intro computed. pose proof (capture_prune_valid _ _ _ _ computed) as valid.
+ move/andP: valid=> [/andP [dependencies _] _].
+ now apply capture_dependencies_context_support.
+Qed.
 Lemma capture_lifted_restore mask i t : capture_selected mask i ->
  on_free_vars (capture_selected (skipn (S i) mask)) t ->
  rename (capture_up mask ∘ rshiftk (S (capture_down mask i))) (capture_term (skipn (S i) mask) t) =

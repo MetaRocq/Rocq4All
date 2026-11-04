@@ -90,6 +90,10 @@ annotations; the upstream theorem has not yet been ported or applied here.
 principal-typing foundations to investigate for that port. The conditional
 instantiation theorem in `NestedCaptureTyping.v` is not a replacement for
 strengthening: removed bindings need not have inhabitants.
+`NestedCaptureRenaming.capture_prune_context_support` now derives the
+context free-variable condition used by upstream conditional renaming from
+the pruning dependency check. The conditional typing-renaming theorem and
+well-formedness of the compressed context still need proofs in this fork.
 
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive
