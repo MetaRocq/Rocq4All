@@ -66,7 +66,7 @@ Proof.
     exact (IH _ _ hU hB).
   - pose proof (type_Up _ _ _ _ _ h wu l) as hU.
     rewrite (compare_sort_kind (sort_of_type_compare w norm inj hA hU)).
-    rewrite -(leq_sort_kind _ l).
+    rewrite <- (leq_sort_kind _ l).
     exact (IH _ _ h hB).
 Qed.
 
@@ -96,6 +96,13 @@ Defined.
 Lemma product_type_sort sa u : { v & Sort.sort_of_product sa (sType u) = sType v }.
 Proof. destruct sa; cbn; eexists; reflexivity. Defined.
 
+Lemma mkApps_not_up f args :
+  (forall s s' A, f <> tUp s s' A) -> forall s s' A, mkApps f args <> tUp s s' A.
+Proof.
+  induction args as [|a args IH] in f |- *; intros head s s' A; cbn; [exact (head s s' A)|].
+  apply IH. intros ? ? ? e. discriminate e.
+Qed.
+
 (** The core of a stuck lift has a certificate no larger than the type's:
     the lift node is dropped and the reduction to the lift becomes reflexive.
     Without a lift the weak-head normal form itself is the core. *)
@@ -116,33 +123,33 @@ Proof.
         (cumul_Refl typing Σ Γ Conv _ _ tW)) normal2);
     cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
       certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia].
-  destruct (inversion_tUp tW) as [[tW0 _] _].
-  depelim normal2.
-  1: { exfalso. match goal with h : C.certified_derivation Σ (C.nj_whne _ (tUp _ _ _)) |- _ =>
-         exact (whne_not_up _ _ _ _ h) end. }
-  match goal with child : C.certified_derivation Σ (C.nj_type_whnf _ W _ _) |- _ =>
-    rename child into core end.
-  depelim normal1_2.
-  1: { exfalso. match goal with h : C.certified_derivation Σ (C.nj_whne _ (tUp _ _ _)) |- _ =>
-         exact (whne_not_up _ _ _ _ h) end. }
-  - exists nA, (C.dn_type_red Σ Γ _ _ nA _
-      (C.dn_red_type Σ Γ _ _ _ tW0 (C.dn_red_refl Σ Γ _) (C.dn_whnf_ne Σ Γ _ normal1_2)
-        (cumul_Refl typing Σ Γ Conv _ _ tW0)) core).
-    cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
-      certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
-  - exists nA, (C.dn_type_red Σ Γ _ _ nA _
-      (C.dn_red_type Σ Γ _ _ _ tW0 (C.dn_red_refl Σ Γ _) (C.dn_whnf_ind Σ Γ _ _ _)
-        (cumul_Refl typing Σ Γ Conv _ _ tW0)) core).
-    cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
-      certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
-  - exists nA, (C.dn_type_red Σ Γ _ _ nA _
-      (C.dn_red_type Σ Γ _ _ _ tW0 (C.dn_red_refl Σ Γ _) (C.dn_whnf_sort Σ Γ _)
-        (cumul_Refl typing Σ Γ Conv _ _ tW0)) core).
-    cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
+  lazymatch goal with tW : typing _ _ (tUp ?c ?s1 ?X0) _ |- _ =>
+    destruct (inversion_tUp tW) as [tW0 _];
+    depelim normal2;
+    try solve [exfalso; match goal with h : C.certified_derivation Σ (C.nj_whne _ (tUp _ _ _)) |- _ =>
+       exact (whne_not_up _ _ _ _ h) end];
+    match goal with child : C.certified_derivation Σ (C.nj_type_whnf _ X0 _ _) |- _ =>
+      rename child into core end;
+    depelim normal1_2;
+    try solve [exfalso; match goal with h : C.certified_derivation Σ (C.nj_whne _ (tUp _ _ _)) |- _ =>
+       exact (whne_not_up _ _ _ _ h) end];
+    try solve [exfalso; match goal with h : tUp _ _ _ = mkApps _ _ |- _ =>
+       exact (mkApps_not_up _ _ (fun _ _ _ e => ltac:(discriminate e)) _ _ _ (eq_sym h)) end]
+  end.
+  all: try solve [exfalso; match goal with h : tUp _ _ _ = mkApps _ _ |- _ =>
+    eapply mkApps_not_up; [|symmetry; exact h]; intros ? ? ? e'; discriminate e' end].
+  all: match goal with core : C.certified_derivation Σ (C.nj_type_whnf _ _ ?nA _) |- _ =>
+    exists nA end.
+  all: unshelve eexists (C.dn_type_red Σ Γ _ _ _ _
+      (C.dn_red_type Σ Γ _ _ _ tW0 (C.dn_red_refl Σ Γ _) _
+        (cumul_Refl typing Σ Γ Conv _ _ tW0)) core);
+    [try exact (C.dn_whnf_ne Σ Γ _ ltac:(eassumption));
+     try exact (C.dn_whnf_ind Σ Γ _ _ _); try exact (C.dn_whnf_sort Σ Γ _)|].
+  all: cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
       certified_derivation_size C.certified_derivation_rec projT1 projT2] in *; lia.
 Qed.
 
-Lemma vass_relevance {Γ na A s} :
+Lemma vass_relevance {Γ} {na : aname} {A s} :
   lift_typing typing Σ Γ (j_vass_s na A s) -> relevance_of_sort s = binder_relevance na.
 Proof. intros [_ (s0 & _ & [[e r]])]. cbn in e, r. subst s0. exact r. Qed.
 
@@ -150,21 +157,21 @@ Lemma core_typing {Γ W S} :
   typing Σ Γ W (tSort S) -> typing Σ Γ (lift_core W) (tSort (core_sort W S)).
 Proof.
   intro h. destruct W; cbn [lift_core core_sort]; try exact h.
-  exact (inversion_tUp h).1.1.
+  exact (inversion_tUp h).1.
 Qed.
 
 Lemma chain_core_left {Γ W Z S} :
   typing Σ Γ W (tSort S) -> Chain Σ Γ (lift_core W) Z -> Chain Σ Γ W Z.
 Proof.
   intros h ch. destruct W; cbn [lift_core] in ch; try exact ch.
-  destruct (inversion_tUp h) as [[h0 ws] l]. exact (chain_up_left h0 ws l ch).
+  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_left h0 ws l ch).
 Qed.
 
 Lemma chain_core_right {Γ W Z S} :
   typing Σ Γ Z (tSort S) -> Chain Σ Γ W (lift_core Z) -> Chain Σ Γ W Z.
 Proof.
   intros h ch. destruct Z; cbn [lift_core] in ch; try exact ch.
-  destruct (inversion_tUp h) as [[h0 ws] l]. exact (chain_up_right h0 ws l ch).
+  destruct (inversion_tUp h) as [h0 [ws l]]. exact (chain_up_right h0 ws l ch).
 Qed.
 
 (** Refutations of a chain between weak-head normal types. *)
@@ -181,7 +188,7 @@ Proof.
   pose proof (conv_boundary_vass_typ hj') as tA'.
   pose proof (conv_sorts_agree w norm inj tA tA' cd) as e.
   split; [|split; [exact e|exact (conversion_retype w cd tA)]].
-  unfold eq_binder_annot. rewrite -(vass_relevance hj) -(vass_relevance hj').
+  unfold eq_binder_annot. rewrite <- (vass_relevance hj), <- (vass_relevance hj').
   exact (normal_sort_eqb_relevance _ _ _ e).
 Qed.
 
@@ -241,9 +248,9 @@ Proof.
     destruct (product_type_sort sa' u') as [v' ev'].
     set (U := Sort.sup (Sort.sort_of_product sa (sType u)) (Sort.sort_of_product sa' (sType u'))).
     assert (lPU : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa (sType u)) U).
-    { subst U. rewrite ev ev'. apply leq_sort_sup_l. }
+    { subst U. rewrite ev, ev'. apply leq_sort_sup_l. }
     assert (lPU' : leq_sort (global_ext_constraints Σ) (Sort.sort_of_product sa' (sType u')) U).
-    { subst U. rewrite ev ev'. apply leq_sort_sup_r. }
+    { subst U. rewrite ev, ev'. apply leq_sort_sup_r. }
     pose proof (wf_sort_sup (wf_sort_product wsa wsb) (wf_sort_product wsa' wsb')) as wU.
     change (wf_sort Σ U) in wU.
     pose proof (leq_sort_product (global_ext_constraints Σ) sa (sType u)) as lsb.
