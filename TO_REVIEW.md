@@ -1611,7 +1611,12 @@ implementation; please check.
    `tUp s s' A ~> A` is not a `whred1` step unless `s = s'`;
    (c) a positivity-only skeleton in the safechecker keeping lifts, with the
    guard skeleton unchanged: same Template consequence as (a), no open
-   statement changed. Recommended: (c). Not done; awaiting a decision.
+   statement changed. RULED (2026-11-04): option (c). A positivity-only
+   skeleton inside the safechecker keeps lifts; `annotation_skeleton` and
+   `guard_term_reannotation_condition` stay unchanged; positivity reduction
+   gains no lift step; the one-directional simulation (PCUIC source with
+   lifts, lift-free restoration) needed by the Template positivity completeness
+   proofs is to be proved. Implementation pending.
 
 26. (2026-11-04) STOP, root question: the Template Cumul mode cannot keep both
    Template kernel roots at their present wording.
@@ -1632,6 +1637,22 @@ implementation; please check.
    up to lift erasure and eta (the `adapt_up`/`adapt_eta` plan of the Template
    design note) is a restatement of the soundness root. Not done; awaiting a
    decision.
+   RULED (2026-11-04), user's wording: "the checker infers the principal type
+   (in infer mode) but checks up to cumulativity". Inference keeps computing
+   principal types of the erasure. Every check of a term against an expected
+   type (application arguments, `direct_check` for declarations, let bodies,
+   branch and return checks, constructor arguments) compares at Cumul, with
+   `pb` threaded through the comparison functions and requests; at Cumul only
+   sorts (`leq_sort`) and products (domain Conv, codomain pb) differ, all else
+   Conv; pure conversion checks stay Conv. The soundness root
+   `check_template_kernel_environment_sound` is restated to read the checked
+   environment back up to lift erasure and eta (the PCUIC environment has
+   `tUp` coercions where checking used Cumul, and its `trans` agrees with the
+   input up to that relation, defined once). Completeness then holds again
+   (counterexample (i) is accepted). Tests to add: `d_simple : Type := nat`
+   and `d : nat -> Type := h 0`. `isconv_template_split_total` and
+   `isconv_template_iff` keep their Conv wording, with Cumul versions if
+   natural. Implementation pending.
 
 ---
 
