@@ -583,6 +583,12 @@ and produces a scoped compressed context. Renaming retained variables back
 restores each requested term exactly. `nested_typed_capture_prune_total` derives
 success from source context/term typing, without asserting output typing.
 
+[`NestedCapturePrincipal.v`](theories/NestedCapturePrincipal.v) proves that
+principal types for local annotated nodes, constants, inductive references,
+fixpoints and cofixpoints remain supported and commute with capture renaming. Typed source
+nodes in this fragment have a typed source principal type with this property
+and a conversion chain to their assigned type. These equations do not yet establish typing in the compressed context.
+
 [`NestedCaptureSupport.v`](theories/NestedCaptureSupport.v) proves intersection
 of support predicates for the complete annotated syntax.
 [`NestedCaptureMinimality.v`](theories/NestedCaptureMinimality.v) uses this to

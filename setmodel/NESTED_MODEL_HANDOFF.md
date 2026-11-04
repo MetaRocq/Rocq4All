@@ -94,6 +94,12 @@ strengthening: removed bindings need not have inhabitants.
 context free-variable condition used by upstream conditional renaming from
 the pruning dependency check. The conditional typing-renaming theorem and
 well-formedness of the compressed context still need proofs in this fork.
+`NestedCapturePrincipal.v` proves that principal types of variables, sorts,
+products, lambdas, lets, applications, constants, inductive references,
+fixpoints and cofixpoints retain their support and commute with capture compression. For
+a typed source node, it also supplies a typed source principal type and a
+conversion chain to its assigned type. The proof covers annotations and does not require inhabitants for removed binders;
+it does not establish target typing or handle other syntax heads.
 
 3. **Construct the semantic mutual signature.** Use finite certificate
    expansion to allocate original and specialized families, nonrecursive
