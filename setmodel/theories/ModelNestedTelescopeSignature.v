@@ -12,10 +12,11 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SetModel Require Import SetLogic SetTheory NestedFixedPoint
- ModelRelBlock ModelNestedStratified NestedGenericPositivity NestedGenericExpansion
+ ModelRelBlock ModelNestedStratified ModelNestedFamilyEncoding NestedFixedPointEncoding NestedGenericPositivity NestedGenericExpansion
  NestedGenericMaterialReduction SupportedSpec.
 Module ModelNestedTelescopeSignature (Import Z : IZFU) (Import C : ChoiceOp Z).
 Include ModelRelBlock.ModelRelBlock Z C.
+Module FamilyEncoding := ModelNestedFamilyEncoding.ModelNestedFamilyEncoding Z.
 Module F := ModelNestedStratified.ModelNestedStratified Z.
 Import L.
 Set Default Goal Selector "!".
@@ -345,6 +346,59 @@ Proof.
  exact (F.stratified_nested_set_model kinds telescope_positions telescope_data telescope_domain telescope_child telescope_value Valid
  telescope_child_valid telescope_data_small telescope_domain_small telescope_value_ext telescope_value_small telescope_value_inj
  main_code container_code main_level container_level main_valid container_valid).
+Qed.
+
+(** A source constructor equation at family codes connects the checked
+    telescope signature directly to universe-small source fixed-point sets.
+    The bound is supplied by this signature's W-type construction above. *)
+Definition telescope_source_family_code (i : nat * list ZFSet) : ZFSet :=
+ FamilyEncoding.Families.nested_family_index_code i.1 i.2.
+Definition telescope_empty_family_code (i : Empty_set) : ZFSet := match i with end.
+Lemma telescope_source_family_merge P (Y : nested_pred (Empty_set * ZFSet)) ix :
+ F.stratified_merge telescope_source_family_code telescope_empty_family_code P Y ix ↔
+ FamilyEncoding.nested_encode_family (FamilyEncoding.Families.nested_unpack_family P) ix.
+Proof.
+ destruct ix as [i x]. split.
+ - intros [[[j args] [same member]]|[empty _]]; [|destruct empty].
+   exists ((j,args),x). split; [|exact member]. exact (fequal (fun k => (k,x)) same).
+ - intros [[[j args] a] [same member]]. left. exists (j,args). split.
+   + exact (fequal fst same).
+   + exact (transpS (fun b => P ((j,args),b)) (sym (fequal snd same)) member).
+Qed.
+Theorem telescope_source_family_set_model
+ (result_ok : ZFSet -> nat -> list ZFSet -> SProp)
+ (source_operator : fam -> fam) (levels : nat -> list ZFSet -> nat)
+ (valid : forall j args, Valid (levels j args) (telescope_source_family_code (j,args)))
+ (source_step : forall R j args x, source_operator R j args x ↔
+   telescope_selected_operator result_ok (FamilyEncoding.nested_encode_family R)
+     (telescope_source_family_code (j,args),x)) :
+ exS (nat -> list ZFSet -> ZFSet) (fun source => forall j args,
+ source j args ∈ 𝕍 (levels j args) ∧
+ (forall x, x ∈ source j args ↔ lfp_fam source_operator j args x)).
+Proof.
+ destruct (telescope_selected_nested_set_model result_ok telescope_source_family_code
+   telescope_empty_family_code (fun i => levels i.1 i.2) (fun _ => 0)
+   (fun i => valid i.1 i.2) (fun e => match e with end))
+   as [Main [Container [main_small [container_small [main_member container_member]]]]].
+ exists (fun j args => Main (j,args)). intros j args. split; [exact (main_small (j,args))|].
+ let main := constr:(telescope_selected_main result_ok telescope_source_family_code telescope_empty_family_code) in
+ let container := constr:(telescope_selected_container result_ok telescope_source_family_code telescope_empty_family_code) in
+ assert (equation : forall P ix,
+   FamilyEncoding.Families.nested_family_operator source_operator P ix ↔
+   nested_operator main container P ix).
+ { intros P [[k vs] a]. split.
+   - intro member. refine (telescope_selected_mono result_ok _ _ _ _
+       (fstS (source_step (FamilyEncoding.Families.nested_unpack_family P) k vs a) member)).
+     intros ix hx. exact (sndS (telescope_source_family_merge P _ ix) hx).
+   - intro member. apply (sndS (source_step (FamilyEncoding.Families.nested_unpack_family P) k vs a)).
+     refine (telescope_selected_mono result_ok _ _ _ _ member).
+     intros ix hx. exact (fstS (telescope_source_family_merge P _ ix) hx). }
+ intro x.
+ have encoded := nested_lfp_operator_equivalence _ _ equation ((j,args),x).
+ have packed := FamilyEncoding.Families.nested_existing_family_lfp source_operator j args x.
+ split.
+ - intro member. exact (sndS packed (sndS encoded (fstS (main_member (j,args) x) member))).
+ - intro member. exact (sndS (main_member (j,args) x) (fstS encoded (fstS packed member))).
 Qed.
 End Signature.
 End ModelNestedTelescopeSignature.

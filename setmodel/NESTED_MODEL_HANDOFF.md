@@ -19,6 +19,14 @@ the detailed inventory and limitations of the existing results.
 - New continuation: injective least-fixed-point encoding, canonical indexed
   operators, and connection to the existing family representation; see
   `NestedFixedPointEncoding.v` and `ModelNestedFamilyEncoding.v`.
+- The next encoding increment derives source monotonicity and fixed-point
+  agreement from constructor equations only at encoded indices. Projection
+  supplies the unused-index condition and preserves closed signature bounds;
+  `nested_family_local_model` constructs source sets from those bounds,
+  with unfolding and induction laws for the original constructor operator.
+  `telescope_source_family_set_model` also supplies the bounds from the existing
+  telescope signature construction. Deriving that signature's obligations and
+  the declaration-to-signature equations remains the required gate.
 - General model construction remains unfinished; the original `4303834b9`
   checkpoint and its proof inventory below are historical reference points.
 

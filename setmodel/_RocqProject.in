@@ -3,6 +3,7 @@
 theories/SetLogic.v
 theories/NestedFixedPoint.v
 theories/NestedFixedPointEncoding.v
+theories/NestedFixedPointEncodingTests.v
 theories/NestedFixedPointTransport.v
 theories/NestedCapturedParameters.v
 theories/SetTheory.v

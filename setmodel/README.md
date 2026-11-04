@@ -94,10 +94,30 @@ outside the encoding; these abstract results use no axioms.
 [`ModelNestedFamilyEncoding.v`](theories/ModelNestedFamilyEncoding.v) applies
 this to the model's canonical family-number/argument-list codes, preserving
 constructor values and per-fibre universe bounds. The same codes are shared
-with telescope reconstruction. Identifying a separately constructed mutual
-signature still requires its complete constructor-operator equation, including
-indices outside the encoding; a local child-correspondence theorem alone is
-insufficient.
+with telescope reconstruction. For a separately constructed selected operator,
+`nested_local_encoding_lfp` projects its inputs and outputs onto encoded
+indices. Constructor equations at those indices now suffice: source
+monotonicity and exclusion of unrelated indices are derived. The projection
+is a suboperator of the selected operator, so every closed bound for the latter
+also bounds the projected fixed point.
+`nested_family_local_model` uses such a closed, universe-small bound to
+construct actual source sets with exactly the existing `lfp_fam` membership;
+no source-monotonicity or target-fixed-point equation is assumed.
+The resulting source sets satisfy the original constructor-operator unfolding
+equation and its induction rule (`nested_family_local_unfold` and
+`nested_family_local_induction`).
+[`NestedFixedPointEncodingTests.v`](theories/NestedFixedPointEncodingTests.v)
+checks a target operator that admits an unused index: its projected fixed
+point retains the encoded source and excludes that extra index.
+`ModelNestedTelescopeSignature.telescope_source_family_set_model` connects
+this argument to the existing finite telescope signature: its W-type
+construction supplies the bounds, and local constructor equations identify
+the resulting small sets with the source family fixed point. This theorem
+retains the signature's existing shape/local-typing/validity obligations and
+the local source-operator equation.
+Deriving these signature obligations and constructor equations
+from every eligible nested declaration remains unfinished; these transport
+results do not supply that source-to-signature construction.
 
 [`ModelNestedRose.v`](theories/ModelNestedRose.v) proves the paper's rose-tree/list
 example concretely. For any label set `A ∈ 𝕍 n`, `rose_set_model` constructs tree
