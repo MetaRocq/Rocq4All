@@ -14028,11 +14028,152 @@ Proof.
     apply Nat.add_le_mono; [exact le'|reflexivity].
 Qed.
 
+Lemma el_common_whnf st (head : ∥ C.whnf Σ st.(el_own) st.(el_right) ∥) :
+  ∥ C.whnf Σ st.(el_context) st.(el_right) ∥.
+Proof.
+  pose proof st.(el_own_typed) as typed. pose proof typed as [o].
+  pose proof st.(el_left_typed) as [l]. pose proof st.(el_contexts) as [contexts].
+  destruct wfΣ as [w].
+  eapply (positive_whnf_context_conversion typed
+    (sort_of_sort_typing (typing_context typed) (typing_wf_sort w o)) head
+    (sq (dpt_sort Σ _ _))).
+  - destruct st.(el_right_sort); reflexivity.
+  - exact (sq (conv_ctx_sym (wfΣ := w) (typing_wf_local l) (typing_wf_local o) contexts)).
+  - exact (sq (typing_wf_local l)).
+Qed.
+
+(** Guard queries met by the chain comparison lie under the certificates of
+    its state (TO_REVIEW 1.12, note 31). *)
+Lemma el_type_guard_bound Γ X n S (normal : C.deep_type Σ Γ X n S) :
+  singleton_spine_bound Γ X (comparison_certificate_size (pack_comparison_certificate normal)).
+Proof. exact (retained_singleton_spine_requests _ normal). Qed.
+
+Lemma el_up_guard_bound Γ c c' X0 n S (normal : C.deep_type Σ Γ (tUp c c' X0) n S)
+    (stuck : normal_sort_eqb Σ c c' = false) :
+  singleton_spine_bound Γ X0 (comparison_certificate_size (pack_comparison_certificate normal)).
+Proof.
+  intros query located. pose proof (retained_guard_position_head _ _ _ located) as shape.
+  unfold C.deep_type in normal. depelim normal. depelim normal1.
+  match goal with h : C.certified_derivation Σ (C.nj_red _ _ _) |- _ => depelim h end.
+  all: try match goal with h : C.certified_derivation Σ (C.nj_whnf _ (tUp _ _ _)) |- _ => depelim h end.
+  all: try match goal with h : C.certified_derivation Σ (C.nj_step _ (tUp _ _ _) _) |- _ => depelim h end.
+  all: try solve [exfalso; match goal with h : C.certified_derivation Σ (C.nj_whne _ (tUp _ _ _)) |- _ =>
+    exact (PCUICNormalComplete.whne_not_up _ _ _ _ h) end].
+  all: try solve [exfalso; cbn in shape; exact shape].
+  all: try congruence.
+  all: try solve [exfalso; match goal with h : tUp _ _ _ = mkApps _ _ |- _ =>
+    eapply EC.mkApps_not_up; [|symmetry; exact h]; let neq := fresh "neq" in intros ? ? ? neq; discriminate neq end].
+  all: try solve [exfalso; match goal with h : mkApps _ _ = tUp _ _ _ |- _ =>
+    eapply EC.mkApps_not_up; [|exact h]; let neq := fresh "neq" in intros ? ? ? neq; discriminate neq end].
+  all: match goal with
+    | h : C.certified_derivation Σ _ |- _ =>
+      let hb := fresh "hb" in pose proof (retained_singleton_spine_requests _ h) as hb;
+      cbn [singleton_spine_requests] in hb;
+      eapply singleton_guard_bound_weaken; [exact (hb _ located)|guard_spine_size]
+    end.
+Qed.
+
+Definition el_guards_bounded st Γ' t : Prop :=
+  forall certs, el_represents st certs ->
+    exists bound, singleton_spine_bound Γ' t bound /\ bound <= comparison_forest_size certs.
+
+Lemma el_left_guards_bounded st : el_guards_bounded st st.(el_context) st.(el_left).
+Proof.
+  intros certs [nl [nr [l [r ->]]]]. eexists. split; [exact (el_type_guard_bound _ _ _ _ l)|].
+  cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma el_right_guards_bounded st : el_guards_bounded st st.(el_own) st.(el_right).
+Proof.
+  intros certs [nl [nr [l [r ->]]]]. eexists. split; [exact (el_type_guard_bound _ _ _ _ r)|].
+  cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma el_left_core_guards_bounded st c c' X0 (shape : st.(el_left) = tUp c c' X0)
+    (stuck : normal_sort_eqb Σ c c' = false) : el_guards_bounded st st.(el_context) X0.
+Proof.
+  intros certs [nl [nr [l [r ->]]]]. revert l. rewrite shape. intro l.
+  eexists. split; [exact (el_up_guard_bound _ _ _ _ _ _ l stuck)|].
+  cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma el_right_core_guards_bounded st c c' X0 (shape : st.(el_right) = tUp c c' X0)
+    (stuck : normal_sort_eqb Σ c c' = false) : el_guards_bounded st st.(el_own) X0.
+Proof.
+  intros certs [nl [nr [l [r ->]]]]. revert r. rewrite shape. intro r.
+  eexists. split; [exact (el_up_guard_bound _ _ _ _ _ _ r stuck)|].
+  cbn [comparison_forest_size]. lia.
+Qed.
+
+Lemma el_guard_lower st parent (supported : origin_forest_supported parent)
+    (below : el_below st parent) Γ' t (bounded : el_guards_bounded st Γ' t)
+    (found : retained_guard_query Γ' t) :
+  origin_forest_lt (origin_own_request (singleton_guard_problem found.(rq_view) found.(rq_typed))) parent.
+Proof.
+  split; [exact supported|]. intros certs represented.
+  destruct (below certs represented) as [certs' [rep' smaller']].
+  destruct (bounded certs' rep') as [bound [covered le]].
+  destruct (covered _ found.(rq_position) found.(rq_view) _ found.(rq_typed))
+    as [nl [nr [left [right smaller]]]].
+  exists [pack_comparison_certificate left; pack_comparison_certificate right]. split.
+  - apply origin_own_represents.
+    do 2 eexists. split; [reflexivity|].
+    split; right; exists found.(rq_predicate).(psort); (split; [reflexivity|]).
+    + exists nl, left. reflexivity.
+    + exists nr, right. reflexivity.
+  - unfold comparison_forest_lt in *. cbn [comparison_forest_size] in *. lia.
+Qed.
+
 Section ElCompare.
 Context (guards : typed_view_attempt) (parent : origin_view_problem)
   (supported : origin_forest_supported parent)
   (later : forall child, origin_forest_lt child parent ->
     option (retained_view_result child.(origin_request))).
+
+(** A guard query met in the chain comparison is answered by the parent's
+    recursion and cached (TO_REVIEW 1.12, note 31). *)
+Definition el_discover (otherwise : typed_view_attempt) Γ' t T (typed : ∥ typing Σ Γ' t T ∥)
+    (lower : forall found : retained_guard_query Γ' t,
+      origin_forest_lt (origin_own_request (singleton_guard_problem found.(rq_view) found.(rq_typed))) parent) :
+    typed_view_attempt :=
+  match find_retained_guard_query Γ' t T typed with
+  | Some found =>
+    let query := singleton_guard_problem found.(rq_view) found.(rq_typed) in
+    let answer := match otherwise query.(problem_context) query.(problem_left) query.(problem_right)
+        query.(problem_type) query.(problem_sort) query.(problem_left_typed)
+        query.(problem_right_typed) query.(problem_type_sorted) with
+      | Some known => Some known
+      | None => option_map (retained_value_decision query eq_refl) (later _ (lower found)) end in
+    match answer with Some answer => cached_guard_attempt query answer otherwise | None => otherwise end
+  | None => otherwise
+  end.
+
+Definition el_discover_core (otherwise : typed_view_attempt) Γ' X s (typed : ∥ typing Σ Γ' X (tSort s) ∥)
+    (lower : forall c c' X0, X = tUp c c' X0 -> normal_sort_eqb Σ c c' = false ->
+      forall found : retained_guard_query Γ' X0,
+      origin_forest_lt (origin_own_request (singleton_guard_problem found.(rq_view) found.(rq_typed))) parent) :
+    typed_view_attempt.
+Proof.
+  refine (match X as X' return X = X' -> typed_view_attempt with
+    | tUp c c' X0 => fun shape => _ | _ => fun _ => otherwise end eq_refl).
+  destruct (normal_sort_eqb Σ c c') eqn:stuck; [exact otherwise|].
+  exact (el_discover otherwise Γ' X0 (tSort c)
+    (map_squash (fun h => fst (PCUICConversionBoundary.inversion_tUp h))
+      (eq_rect X (fun Z => ∥ typing Σ Γ' Z (tSort s) ∥) typed _ shape))
+    (lower c c' X0 shape stuck)).
+Defined.
+
+Definition el_state_guards (st : el_state) (below : el_below st parent) : typed_view_attempt :=
+  let g := el_discover guards st.(el_context) st.(el_left) _ st.(el_left_typed)
+    (el_guard_lower st parent supported below _ _ (el_left_guards_bounded st)) in
+  let g := el_discover_core g st.(el_context) st.(el_left) _ st.(el_left_typed)
+    (fun c c' X0 shape stuck => el_guard_lower st parent supported below _ _
+      (el_left_core_guards_bounded st c c' X0 shape stuck)) in
+  let g := el_discover g st.(el_own) st.(el_right) _ st.(el_own_typed)
+    (el_guard_lower st parent supported below _ _ (el_right_guards_bounded st)) in
+  el_discover_core g st.(el_own) st.(el_right) _ st.(el_own_typed)
+    (fun c c' X0 shape stuck => el_guard_lower st parent supported below _ _
+      (el_right_core_guards_bounded st c c' X0 shape stuck)).
 
 Definition el_cores {Γ Δ X Y sX sY}
     (hX : ∥ typing Σ Γ X (tSort sX) ∥) (hY : ∥ typing Σ Γ Y (tSort sY) ∥)
@@ -14158,7 +14299,8 @@ Proof.
   destruct accessible as [lower].
   pose (recurse := fun st' (smaller : el_lt st' st) =>
     el_compare st' (el_below_lower st' st parent smaller below) (lower st' smaller)).
-  destruct (guarded_head_step_using guards st.(el_context) st.(el_left) _ st.(el_left_typed))
+  pose (g := el_state_guards st below).
+  destruct (guarded_head_step_using g st.(el_context) st.(el_left) _ st.(el_left_typed))
     as [[u [step both]]|].
   { pose (typed := map_squash fst both). pose (converted := map_squash snd both).
     assert (smaller : el_lt (el_step_left st u typed) st)
@@ -14171,7 +14313,7 @@ Proof.
       intros [chain]. apply no. pose proof converted as [c]. apply sq.
       cbn [el_step_left el_context el_left el_right].
       eapply EC.chain_step_left; [eapply cumul_Sym; exact c|exact chain]. }
-  destruct (guarded_head_step_using guards st.(el_own) st.(el_right) _ st.(el_own_typed))
+  destruct (guarded_head_step_using g st.(el_own) st.(el_right) _ st.(el_own_typed))
     as [[u [step both]]|].
   { pose (typed := map_squash fst both).
     pose (converted := el_own_conversion st u (map_squash snd both)).
@@ -14185,9 +14327,9 @@ Proof.
       intros [chain]. apply no. pose proof converted as [c]. apply sq.
       cbn [el_step_right el_context el_left el_right].
       eapply EC.chain_step_right; [eapply cumul_Sym; exact c|exact chain]. }
-  destruct (el_whnf guards st.(el_context) st.(el_left) _ st.(el_left_typed)) as [wX|]; [|exact None].
-  destruct (el_whnf guards st.(el_context) st.(el_right) _ (el_right_common st)) as [wY|]; [|exact None].
-  exact (el_dispatch st below wX wY recurse).
+  destruct (el_whnf g st.(el_context) st.(el_left) _ st.(el_left_typed)) as [wX|]; [|exact None].
+  destruct (el_whnf g st.(el_own) st.(el_right) _ st.(el_own_typed)) as [wY|]; [|exact None].
+  exact (el_dispatch st below wX (el_common_whnf st wY) recurse).
 Defined.
 End ElCompare.
 
