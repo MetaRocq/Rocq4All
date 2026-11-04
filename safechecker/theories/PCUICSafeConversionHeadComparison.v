@@ -69,6 +69,45 @@ Proof.
  discriminate.
 Qed.
 
+(** Two stuck lifts at a sort get an answer. *)
+Lemma try_origin_lifts_optional_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
+ S S' s s' X t t' Y
+ (type_shape : parent.(origin_request).(problem_type) = tSort S)
+ (own_shape : parent.(request_origin).(origin_type) = tSort S')
+ (left_shape : parent.(origin_request).(problem_left) = tUp s s' X)
+ (right_shape : parent.(origin_request).(problem_right) = tUp t t' Y)
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (head : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥)
+ (ownHead : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥)
+ (leftGuards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
+ (rightGuards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
+ try_origin_lifts_optional wfΣ hInj hHeads hNorm hComparison guards parent value nonproof supported later <> None.
+Proof.
+ destruct parent as [[Γ l r A sp kind ht hu hs] [Δ R sr own ownSort contexts osorts]]. cbn in *. subst A R l r kind.
+ unfold try_origin_lifts_optional.
+ cbn [origin_request request_origin problem_context problem_left problem_right problem_type problem_sort problem_kind
+   problem_left_typed problem_right_typed problem_type_sorted origin_context origin_type origin_sort
+   origin_right_typed origin_type_sorted origin_contexts origin_sorts].
+ destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ ht) eqn:leftHead.
+ 2: { exfalso. destruct head as [head]. exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards leftGuards ht head leftHead). }
+ destruct (guarded_whnf_head_using wfΣ hInj hHeads hNorm hComparison guards _ _ own) eqn:rightHead.
+ 2: { exfalso. destruct ownHead as [ownHeadWitness]. exact (guarded_whnf_head_total wfΣ hInj hHeads hNorm hComparison guards rightGuards own ownHeadWitness rightHead). }
+ cbv beta iota zeta.
+ eapply boolean_cases_progress; [intro agree|intro agree; discriminate].
+ cbv beta iota zeta.
+ destruct (andb_prop _ _ agree) as [eS eS'].
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [later ?child ?lower] =>
+     let r := fresh "answer" in let c := fresh "computed" in
+     destruct (later child lower) as [r|] eqn:c; [|exfalso; exact (later_total child lower c)] end
+ | lazymatch goal with |- context [retained_value_decision ?q ?v ?a] => destruct (retained_value_decision q v a) end
+ | lazymatch goal with |- context [match ?answer with _ => _ end] => destruct answer end ]); try discriminate.
+Qed.
+
 Lemma try_origin_value_neutral_total (guards : typed_view_attempt (Σ := Σ)) (parent : origin_view_problem (Σ := Σ))
  (value : parent.(origin_request).(problem_kind) = CompareValue)
  (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
@@ -832,6 +871,11 @@ Qed.
 Lemma source_prim_tag_shape t (tag : source_head_tag t = 7) : exists p, t = tPrim p.
 Proof.
  destruct t; cbn [source_head_tag] in tag; try discriminate tag; try solve [eexists; reflexivity].
+ all: lazymatch type of tag with context [if ?test then _ else _] => destruct test; discriminate tag end.
+Qed.
+Lemma source_up_tag_shape t (tag : source_head_tag t = 8) : exists s s' X, t = tUp s s' X.
+Proof.
+ destruct t; cbn [source_head_tag] in tag; try discriminate tag; try solve [do 3 eexists; reflexivity].
  all: lazymatch type of tag with context [if ?test then _ else _] => destruct test; discriminate tag end.
 Qed.
 Lemma source_constructor_tag_shape t (tag : source_head_tag t = 4) : exists ind k inst args, t = tConstruct ind k inst args.
