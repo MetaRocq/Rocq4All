@@ -49,6 +49,18 @@ Each theorem has three variants with axioms, stated after the axiom shapes:
 
 The observation-based continuation avoids treating syntactic context
 strengthening as a prerequisite for every mutual encoding.
+The current generalization also retains source result-index constraints when
+sharing observed fibres. `ModelNestedExpandedSource.v` proves that original
+checked constructor observations factor into material field membership and a
+computed result guard; `ModelNestedExpandedGuards.v` derives the guard's
+recursive-interpretation independence from finite generic positivity.
+`ModelNestedGuardedSignature.v` uses constrained reachable W-bounds, whose
+injectivity obligation applies only to admissible source nodes. These results
+avoid context strengthening and arbitrary choice of tree representatives.
+They do **not** yet extract the complete signature or its obligations from
+arbitrary eligible blocks. The current proof boundaries and regression scope
+are recorded in [the continuation handoff](NESTED_MODEL_HANDOFF.md).
+
 `NestedObservationMutual.v` proves fixed-point transport and nested/mutual
 correspondence along a possibly noninjective, nonsurjective observation map.
 `ModelNestedObservedCapture.v` derives a bounded recursive model for the

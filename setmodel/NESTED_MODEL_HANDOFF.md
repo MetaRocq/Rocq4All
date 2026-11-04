@@ -7,6 +7,80 @@ The existing consistency theorem's `only_supported` fragment has not yet been
 extended. See [README](README.md#nested-inductives-semantic-mutualization) for
 the detailed inventory and limitations of the existing results.
 
+## General observation/constraint continuation after `a3bdf1dc7`
+
+The user asked to continue rather than stop at the projection example. Work
+remains on this branch. This is a verified intermediate development, **not**
+the general model-extension theorem. No support predicate/checker policy or
+consistency statement has been broadened.
+
+New compiled components:
+
+- `NestedGuardedObservation` transports fixed points with a source-index/value
+  guard; `NestedGuardedObservationTests` tests indexed lists, including rejection
+  of a wrong length despite membership in the shared unindexed auxiliary.
+  `ModelNestedSourceIndexGuard` derives the actual result guard from constructor
+  metadata; its singleton-index regression proves that forgetting this guard
+  would accept a wrong source index.
+- `ModelNestedExpandedGuards` derives absence of the recursive owner in expanded
+  conclusion arguments from finite generic positivity. It proves independence
+  of the computed result guard when the recursive interpretation changes.
+  `ModelNestedExpandedSource` connects original typed source telescopes to that
+  guard and material-field membership, following certified lets/reductions and
+  original dependent contexts. `expanded_constructor_fits` and
+  `expanded_family_source_values` retain actual metadata and constructor codes.
+  Their source typing/conversion resources remain explicit; no generated/pruned
+  context typing is assumed.
+- `ModelNestedObservedChildren` gives both bounded child correspondence directions
+  for observation indices, without recovering the original argument list or even
+  its length. The checked reconstruction theorem it reuses is still restricted
+  to ordinary product-shaped recursive fields. Tests include discarded recursive
+  payloads and different raw capture-list lengths.
+- `ModelNestedProjectionData` proves that primitive projection of a nonrecursive
+  field is unchanged by recursive-child reconstruction, skipping parameter/local
+  definitions and deriving sort-valued observation bounds from telescope typing.
+- `ModelNestedGuardedW`, `ModelNestedGuardedPathBound`,
+  `ModelNestedConstrainedFibres`, and `ModelNestedConstrainedStratified` extend
+  the existing reachable W-bound construction with candidate-independent node
+  constraints. Constructor injectivity is required only for admissible nodes;
+  the unique-tree argument still uses definite description, not arbitrary
+  choice. Administrative family indices still need no global smallness bound.
+  `ModelNestedObservationRecovery` recovers duplicated observation data from
+  original constructor values through these constraints. Its regression stores
+  only the recursive record and recovers its observed code, with no added field.
+- `ModelNestedObservedTransport`/`ModelNestedObservedSignature` provide unguarded
+  source realization. `ModelNestedGuardedTransport`/`ModelNestedGuardedSignature`
+  provide guarded source realization, fixed-point equations, induction and
+  per-fibre universe bounds. The guarded signature now uses the constrained
+  reachable bounds above. Signature data, source commutation and domination
+  are still premises to be derived for arbitrary checked sources.
+- `ModelNestedInvariantFixedPoint` connects `ModelRecursive.block_lfp` to an
+  ordinary predicate fixed point via the valuation-invariant core. It requires
+  monotonicity between invariant candidates; it does not derive nested block
+  monotonicity. `NestedFixedPointLocality` proves restriction to parameter
+  regions, including a bounded version needing locality only below the existing
+  source family. The semantic locality proof for general typed uniform-prefix
+  certificates is still outstanding; one-step opening equations alone do not
+  identify the source container with the required specialized least fixed point.
+
+Verification: 25 focused registered targets passed, including the original
+projection model, direct encoding round trips, computed observation fixture,
+and source-capture kernel fixtures. Coverage accounts for 899 Rocq sources.
+`git diff --check` passed. `/tmp/ObservedGeneralAssumptions.v` audits guarded
+transport, bounded locality, indexed tests, the guarded signature/source-value
+bridge, invariant fixed-point bridge, observation recovery, and projection
+bounds. Predicate-only results are closed; set/model results use the existing
+IZFU interface and, where syntax is involved, existing primitive types. No new
+axiom/admission, stronger choice principle, root full build, or acceptance
+restriction was introduced.
+
+Next substantive obligations remain: construct the complete finite coupled
+signature from arbitrary checked generic expansions; derive its data/domain
+bounds, source-observation recovery and monotonicity; establish uniform-source
+least-fixed-point locality; integrate the resulting source model into global
+constructor/case soundness and consistency. Do not present the generic
+signature theorem with these premises as completion of that work.
+
 ## Observation-based mutualization (current continuation)
 
 Work resumed from `db42904ce` on `nested-inductive-set-model`, after the user
