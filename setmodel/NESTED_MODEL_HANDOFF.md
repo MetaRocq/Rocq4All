@@ -561,3 +561,10 @@ obligations and proves successful encoding plus full declaration/environment
 checking in `nati_complete_typed_encoding`, under a well-formed prior prefix.
 The next general step is deriving these local judgments from typed source
 expansion and capture/head translation, including dependent captures and universes.
+
+`NestedCaptureTyping.v` additionally proves forward typing and conversion for
+a capture mask when a well-typed instantiation maps retained variables to their
+compressed indices and supplies the removed variables. A regression deletes a
+binder with such an instantiation. This condition does not settle general
+strengthening: a removed variable can have an uninhabited type, so a suitable
+instantiation need not exist. The target context must also be well formed.

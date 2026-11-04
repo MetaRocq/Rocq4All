@@ -2,14 +2,14 @@
 From MetaRocq.PCUIC Require Import PCUICPositivityDefault PCUICComparisonPositivity.
 (** The pruned context embeds back into its source by a total renaming. Thus
     checking compressed terms/conversions can be validated in the original
-    context. The forward direction below handles variables and local unfolding;
-    full typing strengthening and well-formedness of the compressed context
-    are not established here. *)
+    context. Forward typing and conversion also follow when a well-typed
+    instantiation supplies removed variables. General strengthening and
+    well-formedness of the compressed context are not established here. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICSigmaCalculus
  PCUICRenameDef PCUICRenameConv PCUICRenameTyp PCUICOnFreeVars PCUICClosedTyp
- PCUICGuardSpecification.
+ PCUICGuardSpecification PCUICInstDef PCUICInstConv PCUICInstTyp PCUICWeakeningTyp.
 From MetaRocq.SetModel Require Import NestedCapturePruning NestedCaptureRenaming.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -91,3 +91,48 @@ Proof.
  - cbn. now rw defined.
 Qed.
 End Typing.
+
+(** A typed instantiation provides forward strengthening whenever it maps each
+    retained variable to its compressed index. The instantiation also assigns
+    removed variables, so its existence is an explicit substantive condition. *)
+Lemma capture_instantiation_term mask σ t :
+ (forall i, capture_selected mask i -> σ i = tRel (capture_down mask i)) ->
+ on_free_vars (capture_selected mask) t ->
+ inst σ t = capture_term mask t.
+Proof.
+ intros agrees supported. unfold capture_term. rw rename_inst.
+ eapply inst_ext_cond; [|exact supported]. intros i selected. exact (agrees i selected).
+Qed.
+
+Section ForwardInstantiation.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+ (Σ : global_env_ext) (wfΣ : wf Σ).
+Theorem capture_typing_forward_instantiated mask Γ σ t A :
+ wf_local Σ (capture_context mask Γ) ->
+ well_subst Σ Γ σ (capture_context mask Γ) ->
+ (forall i, capture_selected mask i -> σ i = tRel (capture_down mask i)) ->
+ on_free_vars (capture_selected mask) t -> on_free_vars (capture_selected mask) A ->
+ typing Σ Γ t A -> typing Σ (capture_context mask Γ) (capture_term mask t) (capture_term mask A).
+Proof.
+ intros local_ok inst_ok agrees term_ok type_ok typed.
+ pose proof (type_inst (wfΣ := wfΣ) local_ok inst_ok typed) as transported.
+ now rw (capture_instantiation_term _ _ _ agrees term_ok)
+        (capture_instantiation_term _ _ _ agrees type_ok) in transported.
+Qed.
+Theorem capture_conversion_forward_instantiated mask Γ σ pb t u A :
+ wf_local Σ (capture_context mask Γ) ->
+ well_subst Σ Γ σ (capture_context mask Γ) ->
+ (forall i, capture_selected mask i -> σ i = tRel (capture_down mask i)) ->
+ on_free_vars (capture_selected mask) t -> on_free_vars (capture_selected mask) u ->
+ on_free_vars (capture_selected mask) A ->
+ cumulSpec0 typing Σ Γ pb t u A ->
+ cumulSpec0 typing Σ (capture_context mask Γ) pb (capture_term mask t) (capture_term mask u) (capture_term mask A).
+Proof.
+ intros local_ok inst_ok agrees term_ok other_ok type_ok compared.
+ pose proof (cumulSpec0_inst (wfΣ := wfΣ) local_ok inst_ok
+   (wf_local_closed_context (cumulSpec0_wf_local compared)) compared) as transported.
+ now rw (capture_instantiation_term _ _ _ agrees term_ok)
+   (capture_instantiation_term _ _ _ agrees other_ok)
+   (capture_instantiation_term _ _ _ agrees type_ok) in transported.
+Qed.
+End ForwardInstantiation.

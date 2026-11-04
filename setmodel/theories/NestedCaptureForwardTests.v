@@ -1,0 +1,48 @@
+(* Distributed under the terms of the MIT license. *)
+(** Forward typing across an actually deleted binder using a typed replacement. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGuardSpecification
+ PCUICPositivityDefault PCUICComparisonPositivity PCUICInstDef.
+From MetaRocq.SetModel Require Import NestedCaptureTyping NestedMutualTypingTests
+ NestedMutualDeclarations NestedCapturePruning.
+From Stdlib Require Import ssreflect ssrbool.
+Set Default Goal Selector "!".
+
+Section Test.
+Context {cf : checker_flags} {gc : GuardChecker} {gcc : GuardCheckerCorrect}
+ (Σ : global_env_ext) (wfΣ : wf Σ).
+Let decl := nested_binder_decl nmt_capture.
+Let source := [decl;decl].
+Let mask := [false;true].
+Let σ : nat -> term := fun _ => tRel 0.
+Lemma capture_forward_target : wf_local Σ (capture_context mask source).
+Proof. exact (nmt_capture_context Σ). Qed.
+Lemma capture_forward_substitution : well_subst Σ source σ (capture_context mask source).
+Proof.
+ split.
+ - intros [|[|i]] d found; cbn in found.
+   + inversion found; subst; cbn; exact (nmt_capture_argument Σ).
+   + inversion found; subst; cbn; exact (nmt_capture_argument Σ).
+   + destruct i; discriminate.
+ - intros [|[|i]] d found b definition; cbn in found.
+   + inversion found; subst; discriminate.
+   + inversion found; subst; discriminate.
+   + destruct i; discriminate.
+Qed.
+Lemma capture_forward_agrees : forall i, capture_selected mask i -> σ i = tRel (capture_down mask i).
+Proof. intros [|[|i]] selected; cbn in *.
+ - discriminate.
+ - reflexivity.
+ - destruct i; discriminate. Qed.
+Example capture_forward_removed_binder :
+ typing Σ (capture_context mask source) (capture_term mask (tRel 1))
+   (capture_term mask (tSort Sort.type0)).
+Proof.
+ eapply (capture_typing_forward_instantiated Σ wfΣ mask source σ); try apply capture_forward_target;
+   try apply capture_forward_substitution; try apply capture_forward_agrees; try reflexivity.
+ eapply type_Rel with (decl := decl); [|reflexivity].
+ apply localenv_cons_abs; [apply nmt_capture_context|].
+ apply nmt_capture_binder, nmt_capture_context.
+Qed.
+End Test.

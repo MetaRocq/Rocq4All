@@ -626,8 +626,11 @@ embeds into the original context by a total renaming.
 [`NestedCaptureTyping.v`](theories/NestedCaptureTyping.v) uses that embedding to
 restore typing and typed conversion of compressed terms to their original forms.
 Variable typing and local-definition unfolding also transport forward, provided
-the compressed context is well formed. These theorems do not establish that
-well-formedness or general forward typing/conversion strengthening.
+the compressed context is well formed. A well-typed instantiation agreeing with
+the compressed indices yields forward typing and conversion for any supported
+terms. Such an instantiation must supply values for removed variables, which may
+have uninhabited types; it is not derived for general pruning. These theorems
+do not establish compressed-context well-formedness or general strengthening.
 
 [`ModelCapturePruning.v`](theories/ModelCapturePruning.v) proves that the compressed
 terms have the same set interpretation under the environment selecting retained
